@@ -1,6 +1,6 @@
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
-import { BAG_ART, FACES, FOUND_ART, START_ART, photoOf, printOf } from "./art.ts";
+import { BAG_ART, FACES, FOUND_ART, FREE_ART, START_ART, photoOf, printOf } from "./art.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { FIRST_SHIP, adrift, connected, ensureBridge, entry, looseOf, furnish, isInside, newRoom, plainPiece, planOf, readPiece, readPlan, refit, shake, trimOf, weightOf, whyNot, enginesOf, type Plan, type Square, type Trim } from "./build.ts";
 import { Loot, newLedger, newPerson, type Ledger, type LootHost, type Person } from "./crates.ts";
@@ -649,9 +649,9 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     const q = typeof o.id === "string" ? this.state.players.get(o.id) : undefined, whole = (v: unknown, m: number) => typeof v === "number" && Math.abs(v) <= m;
     if (!q?.alive || !this.owns(id, o.art) || (o.art as number) > 65535 || (q !== p && (q.ship !== p.ship || q.on !== p.on || Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > 4))) return false;
     if (q !== p && q.calm) { this.say(id, `${q.name} wants to be left alone.`); return false; }
-    if (![o.x, o.y, o.z].every((v) => whole(v, 2500)) || ![o.nx, o.ny, o.nz].every((v) => whole(v, 127)) || !whole(o.turn, 255) || !whole(o.size, 60) || (o.size as number) < 8) return false;
+    if (![o.x, o.y, o.z].every((v) => whole(v, 2500)) || ![o.nx, o.ny, o.nz].every((v) => whole(v, 127)) || (o.on !== 0 && o.on !== 1) || !whole(o.turn, 255) || !whole(o.size, 60) || (o.size as number) < 8) return false;
     const w = new Worn();
-    for (const f of ["art", "size", "turn", "x", "y", "z", "nx", "ny", "nz"] as const) w[f] = Math.round(o[f] as number);
+    for (const f of ["art", "size", "turn", "x", "y", "z", "nx", "ny", "nz", "on"] as const) w[f] = Math.round(o[f] as number);
     w.by = p.name;
     if (q.worn.length >= WORN) q.worn.shift();
     q.worn.push(w);
@@ -660,7 +660,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     return true;
   }
   /** Has somebody this sticker? */
-  private owns(id: string, art: unknown, none = false): boolean { return (none && art === 0) || (Number.isInteger(art) && (this.person(id).album.includes(art as number) || !!this.meta.get(id)?.brain)); }
+  private owns(id: string, art: unknown, none = false): boolean { return (none && art === 0) || (Number.isInteger(art) && (this.person(id).album.includes(art as number) || FREE_ART.includes(art as number) || !!this.meta.get(id)?.brain)); }
 
   /** Another game has something to say. See "What other games can ask" in the README. */
   onSay(from: string, id: string, what: unknown): unknown {

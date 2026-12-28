@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SIDES, deckOf, postsOf, type Deck } from "../deck.ts";
 import { C, H } from "../parts.ts";
-import { ROOF, blocksOf, isSeat, roams } from "../pieces.ts";
+import { PAINT, ROOF, blocksOf, isSeat, roams } from "../pieces.ts";
 import type { Fx, Piece, Room, Ship } from "../schema.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
 import { Sling, nearest, rails } from "./crane.ts";
@@ -12,7 +12,7 @@ import { Beams } from "./sky.ts";
 import { free, group, solidMesh } from "./kit.ts";
 import { modern, packs } from "./models.ts";
 import { pieceView, pose, thingKey, thingView, type Around, type PieceView } from "./pieces.ts";
-import { cutOut, stickerInk, stickerMesh } from "./stickers.ts";
+import { Flap, SLAP, STUCK, cutOut, stickerInk, stickerMesh, type Look } from "./stickers.ts";
 
 /** The two large stickers on the sides, on top of the skin of the ship, and whose the stolen rooms are. */
 function sides(ship: Ship, names: Names, inside: boolean): THREE.Object3D[] {
@@ -33,7 +33,7 @@ function sides(ship: Ship, names: Names, inside: boolean): THREE.Object3D[] {
 type Names = { get(id: string): string | undefined };
 const owners = (ship: Ship) => [...ship.rooms.values()].map((r) => r.owner).join();
 const poseKey = (p: Piece) => `${p.x},${p.y},${p.z},${p.qx},${p.qy},${p.qz},${p.qw},${p.size},${p.flip}`;
-const lookKey = (p: Piece, owner: string, gold: string) => `${p.what},${p.out},${p.color},${p.look},${owner},${gold},${modern(p.what)}`;
+const lookKey = (p: Piece, owner: string, gold: string) => `${p.what},${p.text},${p.out},${p.color},${p.look},${owner},${gold},${modern(p.what)}`;
 
 interface RoomEntry { key: string; view: Shell; box: THREE.Group; marks: THREE.Mesh | null; stuck: string }
 interface PieceEntry { key: string; at: string; view: PieceView; marks: THREE.Mesh | null; stuck: string; around: Around; p: Piece; lift: number }
@@ -85,7 +85,7 @@ export class NearShip {
     for (const p of ship.pieces.values()) {
       if (p.out) continue;
       const l = SHINES[p.what], x = p.x / 1000, z = p.y / 1000, k = p.size / 100;
-      if (l && !(l[3] && p.on)) lamps.push({ x, z, color: l[0] || "#ffd9a0", power: l[1] * Math.min(2, k), reach: l[2] });
+      if (l && !(l[3] && p.on)) lamps.push({ x, z, color: (p.color && TINTED.has(p.what) && PAINT[p.color]) || l[0], power: l[1] * Math.min(2, k), reach: l[2] });
       for (const b of blocksOf(p)) if (b.low < 0.4) feet.push({ x: b.x, z: b.y, r: b.r + 0.05, k: 0.85 });
     }
     this.lamps.build(rooms, C, lamps, feet);
@@ -147,6 +147,7 @@ export class NearShip {
     if (!this.ground) this.relight(ship, dt);
     this.jets?.burn(ship.burn, around.t);
     this.settle(dt, builds || !!ship.lift);
+    if (this.flaps.length) this.flaps = this.flaps.filter((q) => q.tick(dt));
     this.roll(ship, dt);
     this.carry(ship, color, dt, around.note);
   }
@@ -253,13 +254,25 @@ export class NearShip {
     const side = `${ship.hull.join()}|${key}|${owners(ship)}`;
     if (side !== this.sideKey && !this.ground) { this.sideKey = side; for (const m of this.sides) free(m); this.sides = sides(ship, this.names, true); if (this.sides.length) this.obj.add(...this.sides); }
   }
+  /** What was stuck on every room and piece the last time, when each sticker lands, and what is still in the air. */
+  private seen = new Map<string, Map<string, Look>>();
+  private born = new Map<string, number>();
+  private flaps: Flap[] = [];
   /** Melts the stickers of one room or piece together. */
   private stick(ship: Ship, e: { marks: THREE.Mesh | null; stuck: string }, id: string, key: string, on: THREE.Mesh[], to: THREE.Object3D, late: () => boolean): void {
     if (e.stuck === key) return;
     if (late()) { this.busy = true; return; }
     e.stuck = key;
     if (e.marks) { e.marks.removeFromParent(); e.marks.geometry.dispose(); e.marks = null; }
-    const g = key && cutOut([...ship.stickers].filter(([, s]) => String(s.to) === id).sort((a, b) => Number(a[0]) - Number(b[0])).map(([, s]) => s), on.map((m) => m.geometry));
+    const mine = [...ship.stickers].filter(([, s]) => String(s.to) === id).sort((a, b) => Number(a[0]) - Number(b[0])), old = this.seen.get(id), now = STUCK.time.value;
+    // What is new flies to its place, and what is gone peels off. Not when you only just came in.
+    if (old && this.eye) {
+      const fresh = mine.filter(([k]) => !old.has(k)), gone = [...old].filter(([k]) => !ship.stickers.has(k)), eye = to.worldToLocal(this.eye.clone()), far = (s: Look) => Math.hypot(s.x / 1000 - eye.x, s.z / 1000 - eye.y, s.y / 1000 - eye.z);
+      if (fresh.length < 6) for (const [k, s] of fresh) { this.born.set(k, now + SLAP - 0.02); this.flaps.push(new Flap(to, s, false, far(s))); }
+      if (gone.length < 12) for (const [, s] of gone) this.flaps.push(new Flap(to, s, true, far(s)));
+    }
+    this.seen.set(id, new Map(mine.map(([k, s]) => [k, { art: s.art, size: s.size, turn: s.turn, x: s.x, y: s.y, z: s.z, nx: s.nx, ny: s.ny, nz: s.nz }])));
+    const g = key && cutOut(mine.map(([, s]) => s), on.map((m) => m.geometry), (i) => this.born.get(mine[i][0]) ?? 0);
     if (g) to.add((e.marks = stickerMesh(g)));
   }
   private roll(ship: Ship, dt: number): void {
@@ -325,12 +338,15 @@ export class NearShip {
     for (const e of this.pieces.values()) e.view.dispose();
     for (const e of this.things.values()) e.obj.removeFromParent();
     for (const m of this.sides) free(m);
+    for (const q of this.flaps) q.stop(); this.flaps = []; this.seen.clear(); this.born.clear();
     this.rooms.clear(); this.pieces.clear(); this.things.clear(); this.arounds.clear(); this.lifted.clear();
     this.sides = []; this.sideKey = this.frameKey = ""; this.lampKey = ""; this.check = 0; this.held = null;
   }
 }
 /** What gives light: its colour, how strong, how far, and in which state it is off. */
-export const SHINES: Record<string, [string, number, number, number?]> = { torch: ["#ff9a45", 0.6, 1], lamp: ["#ffd9a0", 0.7, 1.3], lava: ["#ff6a9a", 0.45, 0.9], neon: ["#ff5fa2", 0.5, 1.2], fairy: ["#ffd9a0", 0.35, 1.1], holo: ["#4cc9f0", 0.75, 1.5], fire: ["#ff8a3a", 0.8, 1.3], fridge: ["#dff2ff", 0.2, 0.8] };
+export const SHINES: Record<string, [string, number, number, number?]> = { torch: ["#ff9a45", 0.6, 1], lamp: ["#ffd9a0", 0.7, 1.3], lava: ["#ff4f8a", 0.45, 0.8, 1], neon: ["#ff5fa2", 0.6, 1.1, 1], fairy: ["#ffd9a0", 0.4, 1.1, 1], lantern: ["#ff9a4a", 0.6, 1.1], jukebox: ["#ff8fc7", 0.35, 0.8], holo: ["#4cc9f0", 0.75, 1.5], fire: ["#ff8a3a", 0.8, 1.3], fridge: ["#dff2ff", 0.2, 0.8] };
+/** The light of these has the colour that you give them. */
+const TINTED = new Set(["lamp", "lava", "neon", "lantern", "jukebox"]);
 /** Fire for all the tail pipes in one shape. It shoots out when the ship leaves, and shrinks back to a glow. */
 class Jets {
   readonly obj: THREE.Mesh;

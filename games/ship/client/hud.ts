@@ -1,5 +1,6 @@
-import { colorOf } from "../../../core/client/character.ts";
+import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { face } from "../../../core/client/portraits.ts";
 import { isBridge } from "../bridge.ts";
 import { enginesOf } from "../build.ts";
 import { roomAt } from "../deck.ts";
@@ -10,12 +11,13 @@ import { HOME, homeAt, placeAt, placeOf } from "../home.ts";
 import { PLACES } from "../places.ts";
 import type { Aim } from "./aim.ts";
 import { colorOfHome } from "./home.ts";
-import type { Desk, Mode, Tools } from "./tools.ts";
+import type { Desk, Tools } from "./tools.ts";
 import type { ShipView } from "./view.ts";
 import { war } from "./war.ts";
 
 const title = (name: string) => name.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
-const MODES: [mode: Mode, name: string, key: string][] = [["stick", "Stickers", "1"], ["inside", "Build", "2"], ["plan", "Plan", "3"], ["ships", "Visit", "4"]];
+/** The way into the round menu: you, in a bubble. */
+const LABEL = "Decorate";
 
 /** Keys for what you can do in some places. */
 export const KEYS: Record<string, string> = { in: "B", out: "B", stand: "Q", land: "L", home: "O", answer: "P", claim: "K", planet: "N", helm: "H", map: "G" };
@@ -32,6 +34,8 @@ export class ShipHud {
   private grab = el("button", { id: "grab" });
   private acts = $("acts");
   private bar = $("bar");
+  private you = el("button", { className: "you", ariaLabel: LABEL });
+  private looks = "";
   private goes = $("goes");
   private way = el("button", { id: "way", hidden: true }, "Fly to a place");
   private list = false;
@@ -50,11 +54,8 @@ export class ShipHud {
     this.tip.after(this.grab);
     this.grab.onclick = () => { glove(); this.grab.blur(); };
     this.tip.onclick = () => { use(); this.tip.blur(); };
-    for (const [mode, name, key] of MODES) {
-      const b = el("button", { onclick: () => { act(`Digit${key}`); b.blur(); } }, el("kbd", {}, key), name);
-      b.dataset.mode = mode;
-      this.bar.append(b);
-    }
+    this.you.onclick = () => { act("KeyC"); this.you.blur(); };
+    this.bar.append(this.you);
     // A long list, so it only opens when you ask for it.
     this.goes.before(this.way);
     this.way.onclick = () => { this.list = !this.list; this.measured = 0; this.way.blur(); };
@@ -71,7 +72,9 @@ export class ShipHud {
     if (!show || !ship) return;
     const owner = state.players.get(p.ship), sits = !p.on && ship.pieces.get(String(p.seat))?.what === "captain", pilot = !!p.seat && !p.on && !sits, home = homeAt(state, p.on);
     setText(this.name, home ? (home.id === me ? "Your planet" : title(home.name)) : p.on ? `On ${placeAt(state, p.on)?.name ?? "a planet"}` : p.ship === me ? "Your ship" : `The ship of ${owner?.name ?? (this.desk.state.names.get(p.ship) || "somebody")}`);
-    for (const b of this.bar.children) b.classList.toggle("on", (b as HTMLElement).dataset.mode === this.tools.mode || ((b as HTMLElement).dataset.mode === "inside" && this.tools.mode === "outside"));
+const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
+    if (looks !== this.looks) { this.looks = looks; this.you.style.setProperty("--you", color); this.you.replaceChildren(face(color, skinOf(this.desk.content() as never, p)), el("b", {}, LABEL), ...(touch ? [] : [el("kbd", {}, "C")])); }
+    this.bar.hidden = free;
     $("cross").hidden = free;
     this.tip.hidden = free || !aim;
     if (aim) this.tip.replaceChildren(...(touch ? [] : [el("kbd", {}, "E")]), aim.label);

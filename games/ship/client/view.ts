@@ -26,7 +26,9 @@ import { Suds, driveVan } from "./outings.ts";
 import { placeView, type PlaceView } from "./places.ts";
 import { FarShip, NearShip } from "./ship.ts";
 import { SUN, Sky } from "./sky.ts";
-import { engines, note } from "./sounds.ts";
+import { engines, note, plop, slap } from "./sounds.ts";
+import { STUCK } from "./stickers.ts";
+import { dressUp, spotOn, type Spot } from "./worn.ts";
 
 export interface At { x: number; y: number; z: number; aim: number; pitch: number }
 export interface Orbit { yaw: number; pitch: number; far: number; x: number; y: number; z: number }
@@ -156,7 +158,7 @@ export class ShipView {
   }
   update(state: ShipState, content: Content, me: string, at: (id: string, p: Player) => At, dt: number): void {
     const start = performance.now(), self = state.players.get(me)!, id = state.ships.has(self.ship) ? self.ship : me, ship = state.ships.get(id);
-    this.time += dt;
+    this.time += dt; STUCK.time.value = this.time;
     const level = content.levels[state.level] ?? Object.values(content.levels)[0];
     this.sky(level);
     if (!ship) return;
@@ -244,7 +246,8 @@ export class ShipView {
   /** Tells the bridge whose ship this is and what they won. */
   private brief(state: ShipState, content: Content, me: string, id: string): void {
     const self = state.players.get(me)!, h = state.homes.get(id), color = colorOf(self), skin = skinOf(content, self), key = `${color}|${JSON.stringify(skin)}`;
-    if (war.you.key !== key) war.you = { color, skin, key };
+    if (war.you.key !== key) war.you = { color, skin, key, worn: null };
+    war.you.worn = self.worn;
     war.owner = state.players.get(id)?.name || state.names.get(id) || ""; war.color = this.colorOfShip(state, id, state.ships.get(id)!);
     const rev = `${id}|${h?.rev}|${h?.pieces.size}`;
     if (rev === war.wonKey) return;
@@ -353,6 +356,7 @@ export class ShipView {
       a.x = q.x; a.y = q.y; a.z = q.z;
       const pose = { dt, vx: p.seat ? 0 : on ? p.vx : moved[0], vy: p.seat ? 0 : on ? p.vy : moved[1], aim: p.aim, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: p.dance, air: !p.ground && !p.seat, size: 1 };
       a.body.pose(pose as never);
+      dressUp(a.body.obj, p.worn);
       const gun = (a.body as unknown as { gun: THREE.Object3D | null }).gun;
       if (gun) gun.visible = false;
       if (on) {
@@ -408,6 +412,15 @@ export class ShipView {
     if (g?.color !== color) { g?.dispose(); this.gloves.set(id, (g = new GloveView(color))); this.scene.add(g.obj); }
     return g;
   }
+  /** Who is at this place on the screen, closer than `far`, and where exactly. */
+  person(x: number, y: number, far: number): (Spot & { id: string }) | null {
+    const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera); r.far = Math.min(4, far);
+    let best: (Spot & { id: string }) | null = null;
+    for (const [id, a] of this.actors) { if (!a.obj.visible || r.ray.distanceToPoint(a.obj.localToWorld(new THREE.Vector3(0, 0.95, 0))) > 1.2) continue; const s = spotOn(a.body.obj, r); if (s && (!best || s.far < best.far)) best = { ...s, id }; }
+    return best;
+  }
+  /** Sparks out of all corners of a room that just changed. */
+  flashRoom(x: number, y: number): void { const o = this.near.obj.position; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; this.fx.burst(o.x + x * C + Math.cos(a) * 1.1, o.y + 0.3 + (i % 4) * 0.6, o.z + y * C + Math.sin(a) * 1.1, 5, ["#ffd166", "#ff8fc7", "#6fd3ff", "#9ff0a0"][i % 4], { speed: 2.2, size: 0.07, life: 0.9 }); } note(520, 0.12, "triangle", 780); setTimeout(() => note(780, 0.2, "triangle", 1170), 90); }
   /** Where the name of somebody goes on the screen, or null when you can't see it. */
   plate(id: string): THREE.Vector3 | null {
     const a = this.actors.get(id);
@@ -448,6 +461,7 @@ export class ShipView {
     const self = state.players.get(me)!, here = "ship" in f && f.ship === this.near.owner && (!self.on || !!this.orbit);
     if (f.k === "touch") { if (self.on === f.on) { this.places[f.on - 1]?.react(f.n, f.v); if (f.on < FIRST_PLACE) note(f.on === 5 ? 90 : f.on === 1 ? 400 : 620, 0.3, f.on === 5 ? "square" : "triangle", f.on === 5 ? 300 : 330); } return; }
     if (f.k === "home") { this.homes.event(f, self.on); return; }
+    if (f.k === "wear") { const a = this.actors.get(f.id); if (f.id === me || a) slap(f.id === me ? 0 : 2, 0.2); if (a) this.fx.burst(a.obj.position.x, a.obj.position.y + 1.2, a.obj.position.z, 6, "#ffffff", { speed: 1.4, size: 0.05, life: 0.4 }); return; }
     if (f.k === "came") { if (f.id !== me && (here || (this.atHome && state.players.get(f.id)?.on === self.on))) { note(520, 0.1); note(780, 0.16); } return; }
     if (f.k === "throw") { play("throw", 0.5); return; }
     if (f.k === "glove" || f.k === "hurled" || f.k === "loose" || f.k === "bonk") {
@@ -472,9 +486,8 @@ export class ShipView {
     }
     if (!here) return;
     if (f.k === "use") this.near.react(f);
-    else if (f.k === "stick") note(520, 0.07, "triangle", 780);
     else if (f.k === "undo" || f.k === "clean") note(600, 0.09, "triangle", 300);
-    else if (f.k === "put") { note(240, 0.1, "square", 180); const o = this.near.pieceObject(String(f.id)); if (o) this.fx.burst(o.position.x, o.position.y, o.position.z, 12, "#ffffff", { speed: 2, size: 0.08, life: 0.4 }); }
+    else if (f.k === "put") { plop(0, 1); const o = this.near.pieceObject(String(f.id)); if (o) this.fx.burst(o.position.x, o.position.y, o.position.z, 12, "#ffffff", { speed: 2, size: 0.08, life: 0.4 }); }
     else if (f.k === "built" || f.k === "folded") { for (let i = 0; i < 4; i++) this.fx.burst(f.x * C + (i % 2 ? 1 : -1), 0.3 + i * 0.5, f.y * C + (i < 2 ? 1 : -1), 14, f.k === "built" ? "#ffd166" : "#c9d1dd", { speed: 3, size: 0.12, life: 0.6 }); play(f.k === "built" ? "wall" : "break", 0.7); }
     else if (f.k === "thump") { for (let i = 0; i < 8; i++) this.fx.burst(f.x * C + Math.cos(i * 0.785) * 1.7, 0, f.y * C + Math.sin(i * 0.785) * 1.7, 10, "#dfe5ee", { speed: 3, size: 0.2, life: 0.7 }); play("smash", 0.7); note(70, 0.4, "square", 40); if (!this.orbit) this.tilt = 0.12; }
     else if (f.k === "shaken") { this.fx.burst(0, 2, 0, 60, "#ffd166", { speed: 7, size: 0.14, life: 0.7 }); play("wall", 0.8); }

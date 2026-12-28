@@ -1,26 +1,30 @@
 import * as THREE from "three";
 import { el, setText } from "../../../core/client/dom.ts";
-import { artName } from "../art.ts";
+import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { FREE_ART, artName } from "../art.ts";
 import { SIZES, plainPiece, trimOf, weightOf } from "../build.ts";
 import { groupOf } from "../crates.ts";
 import { GROUND, MOST, homeAt, upright } from "../home.ts";
+import { isBridge } from "../bridge.ts";
+import { roomAt } from "../deck.ts";
 import { C, isPart } from "../parts.ts";
-import { MATERIALS, PAINT, PIECES, pieceOf, rotate, turnOf, type Turn, type Vec } from "../pieces.ts";
+import { PIECES, pieceOf, rotate, turnOf, type Turn, type Vec } from "../pieces.ts";
 import { dot, cross, unit } from "../move.ts";
 import { about, both, pickUp, poseOf, snapped, towards, undone, type Hand } from "../pose.ts";
 import { Piece, type Order, type Placing, type Ship, type ShipState } from "../schema.ts";
 import type { Content, Rules } from "../spec.ts";
 import { asShip } from "./home.ts";
-import { colorOfRoom } from "./hull.ts";
 import type { Hands, Looker } from "./input.ts";
-import { free } from "./kit.ts";
+import { Popit, icon, type Pop } from "./popit.ts";
+import { tick, unpeel } from "./sounds.ts";
 import { partName, type Pictures } from "./pictures.ts";
 import { pieceView, pose, type PieceView } from "./pieces.ts";
 import type { Hit } from "./ship.ts";
 import { axes, cutOut, stickerMesh } from "./stickers.ts";
 import type { ShipView } from "./view.ts";
+import { spotOnMe } from "./worn.ts";
 
-export type Mode = "" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail";
+export type Mode = "" | "pop" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail";
 export interface Album { album: number[]; gold: string[]; small: string[] }
 export interface Desk { state: ShipState; me: string; order(o: Order): void; content(): Content; album(): Album; tell(text: string): void; may(part: string): boolean }
 
@@ -38,7 +42,7 @@ const swap = (v: THREE.Vector3): Vec => [v.x, v.z, v.y];
 const button = (text: string, onclick: () => void, title = "") => { const b = el("button", { onclick: () => { onclick(); b.blur(); }, title, ariaLabel: title || text }, text); return b; };
 
 /** Everything that you hold in your hand to build: stickers, new pieces and pieces that you change. */
-export class Tools implements Hands {
+export class Tools implements Hands, Pop {
   mode: Mode = "";
   /** The sticker you hold. */
   art = 0;
@@ -52,8 +56,6 @@ export class Tools implements Hands {
   private dragging = false;
   /** From your finger to the piece, so that it does not jump and you can see it. */
   private hold0: [number, number] = [0, 0];
-  /** The colours take a lot of a small screen, so there they only open when you ask. */
-  private colours = false;
   /** What two fingers turned and stretched, until it is enough for a step. */
   private pinch = { turn: 0, size: 0 };
   private snap = true;
@@ -68,6 +70,10 @@ export class Tools implements Hands {
   /** The next piece that comes from us is the one that we want to change. */
   private waits = false;
   onMode: () => void = () => {};
+  /** The round menu. */
+  readonly pop: Popit;
+  /** The next piece with words on it says this. */
+  private text = "HELLO";
 
   constructor(view: ShipView, look: Looker, desk: Desk, pics: Pictures) {
     this.view = view; this.look = look; this.desk = desk; this.pics = pics;
@@ -75,6 +81,7 @@ export class Tools implements Hands {
     (this.frame.material as THREE.LineBasicMaterial).depthTest = false;
     this.frame.renderOrder = 9;
     view.scene.add(this.frame);
+    this.pop = new Popit(desk, this, pics);
   }
   get free(): boolean { return this.mode !== ""; }
   get round(): boolean { return this.mode === "outside"; }
@@ -86,12 +93,13 @@ export class Tools implements Hands {
   private get home() { return homeAt(this.desk.state, this.self.on); }
   /** What you build on and stick things to: the ship where you are, or a planet. */
   private get ship(): Ship | undefined { const h = this.home; return h ? asShip(this.desk.state.homes.get(h.id)!) : this.desk.state.ships.get(this.self.ship); }
-  private get own(): boolean { return (this.home?.id ?? this.self.ship) === this.desk.me; }
+  get own(): boolean { return (this.home?.id ?? this.self.ship) === this.desk.me; }
+  get planet(): boolean { return !!this.home; }
   private place = 0;
 
   set(mode: Mode): void {
     const p = this.self, home = this.home;
-    if (mode && ((p.on && !home) || (p.seat && !(home && mode === "mail"))) && mode !== "plan" && mode !== "ships") { this.desk.tell(p.seat ? "Stand up first." : "Go back to your ship first."); return; }
+    if (mode && ((p.on && !home) || (p.seat && !(home && mode === "mail"))) && mode !== "plan" && mode !== "ships" && mode !== "pop") { this.desk.tell(p.seat ? "Stand up first." : "Go back to your ship first."); return; }
     if ((mode === "inside" || mode === "outside") && !this.own) { this.desk.tell(`You can only build on your own ${home ? "planet" : "ship"}. Stickers work everywhere.`); return; }
     this.let();
     this.mode = mode;
@@ -107,8 +115,26 @@ export class Tools implements Hands {
       this.view.orbit = { yaw: 1.1, pitch: 0.5, far: 9 + wide * 1.5, x: x * C, y: y * C, z: 1.4 };
     } else this.view.orbit = null;
     this.key = "";
+    // The menu stays open while it brings you somewhere, and its first page belongs to a mode of its own.
+    if (mode === "pop") this.pop.open("home"); else if (mode !== "stick" && mode !== "inside") this.pop.open(""); else if (this.pop.page === "home") this.pop.open("");
     this.onMode();
   }
+  go(mode: Mode): void { this.set(mode); }
+  /** Opens a page of the round menu, wherever you are. */
+  openPage(mode: "stick" | "inside", page: "stickers" | "deco" | "things" | "paint"): void { if (this.mode !== mode) this.set(mode); if (this.mode === mode) this.pop.open(page); }
+  take(what: string): void { this.pop.open(""); this.hold({ what }); }
+  stickWith(art: number): void { this.art = art; this.spin = 0; this.pop.open(""); }
+  undo(): void { this.desk.order({ k: this.mode === "stick" ? "undo" : "back" }); }
+  /** What gets the paint: what you hold or tapped, and else the room where you are. */
+  paints(): { color: number; look: number; theme: number | null; name: string } | null {
+    const ship = this.ship, c = this.chosen, p = this.fresh?.piece ?? (c?.kind === "piece" ? this.edit?.p ?? ship?.pieces.get(String(c.id)) : undefined);
+    if (p) return { color: p.color, look: p.look, theme: null, name: PIECES[p.what].name };
+    const r = ship?.rooms.get(String(c?.kind === "room" ? c.id : this.here()));
+    return r && !this.home ? { color: r.color, look: r.look, theme: r.theme, name: isBridge(r) ? "The bridge" : partName(r.part) } : null;
+  }
+  /** The number of the room where you stand. */
+  private here(): string { const d = this.view.near.deck, r = d && roomAt(d, this.self.x - d.ox, this.self.y)?.[1], ship = this.ship; return (r && ship && [...ship.rooms].find(([, q]) => q.x === r.x && q.y === r.y)?.[0]) || ""; }
+  dress(theme: number): void { const c = this.chosen, id = c?.kind === "room" ? String(c.id) : this.here(), r = this.ship?.rooms.get(id); if (r) { this.desk.order({ k: "paint", id: Number(id), color: r.color, look: r.look, theme }); this.view.flashRoom(r.x, r.y); } }
   /** Lets go of everything. */
   let(): void {
     this.flush();
@@ -121,6 +147,7 @@ export class Tools implements Hands {
   /** One step back: from what you hold, to the tray, to walking. Returns false when there is nothing to leave. */
   back(): boolean {
     if (!this.mode) return false;
+    if (this.pop.page) { if (this.mode === "pop") this.set(""); else if (this.fresh || this.chosen || this.art) this.pop.open(""); else this.set("pop"); return true; }
     if (this.fresh || this.chosen || this.art) this.let(); else this.set("");
     return true;
   }
@@ -187,7 +214,12 @@ export class Tools implements Hands {
     if (!this.ship) return;
     this.at = { x, y };
     if (this.mode === "stick") {
-      const h = this.art ? this.ray(x, y) : null, s = h && this.sticker(h);
+      const h = this.ray(x, y);
+      if (!this.art) { this.lift2(x, y, h); return; }
+      // Somebody who stands in front of it gets the sticker.
+      const who = this.view.person(x, y, h?.far ?? 5);
+      if (who) { const { id, far, ...at } = who; void far; this.desk.order({ k: "wear", id, art: this.art, ...at, turn: this.turned, size: Math.max(8, Math.min(60, Math.round(this.size * 0.45))) }); return; }
+      const s = h && this.sticker(h);
       if (s) this.desk.order({ k: "stick", ...s });
       return;
     }
@@ -208,6 +240,24 @@ export class Tools implements Hands {
     this.chosen = h && (h.kind === "piece" || (this.mode === "inside" && !this.home)) ? { kind: h.kind, id: h.id } : null;
   }
   onPlus: (x: number, y: number) => void = () => {};
+  private get turned(): number { return ((Math.round((this.spin / (Math.PI * 2)) * 256) % 256) + 256) % 256; }
+  /** Takes a sticker off the wall, and gives it to you to stick somewhere else. */
+  private lift2(x: number, y: number, h: Hit | null): void {
+    const l = h && this.view.work.local(h), ship = this.ship!;
+    if (!h || !l) return;
+    let got = "", size = 0;
+    for (const [id, s] of ship.stickers) {
+      if (s.to !== h.id || (s.nx * l.n.x + s.ny * l.n.z + s.nz * l.n.y) / 127 < 0.6 || Math.hypot(s.x / 1000 - l.at.x, s.y / 1000 - l.at.z, s.z / 1000 - l.at.y) > s.size / 210) continue;
+      got = id; size = s.size * l.k;
+    }
+    const s = ship.stickers.get(got);
+    if (!s) return;
+    if (!this.own && this.desk.state.ships.get(this.self.ship) && ship.authors[s.by] !== this.desk.me) { this.desk.tell("Somebody else stuck that one here."); return; }
+    this.desk.order({ k: "peel", id: got }); unpeel(9);
+    if (this.desk.album().album.includes(s.art) || FREE_ART.includes(s.art)) { this.art = s.art; this.size = Math.max(12, Math.min(240, size)); this.spin = 0; }
+  }
+  /** A sticker on yourself. */
+  private onMe(head: boolean): void { const p = this.self, s = spotOnMe(colorOf(p), skinOf(this.desk.content() as never, p), head); if (!s || !this.art) return; const { far, ...at } = s; void far; this.desk.order({ k: "wear", id: this.desk.me, art: this.art, ...at, turn: this.turned, size: head ? 24 : 20 }); }
   turn(dx: number, dy: number, speed: number): void {
     const o = this.view.orbit;
     if (!o) { this.look.turn(-dx, -dy, speed * 0.8); return; }
@@ -261,6 +311,14 @@ export class Tools implements Hands {
     const hangs = what === "disco" && n[2] < -0.5;
     hand.n = hangs ? [0, 0, 1] : n;
     hand.at = this.snap ? snapped(at, n) : at;
+    // A new thing on a wall hangs with its top up, and one on the floor looks at you.
+    const f = this.fresh;
+    if (f?.hand !== hand || f.turned) return;
+    if (Math.abs(n[2]) < 0.6) { if (pieceOf(what).wall) hand.rest = both(undone(towards(n)), upright(n, [0, 0, 1])); }
+    else if (!hangs) {
+      const eye = o.worldToLocal(this.view.camera.position.clone()), a = Math.atan2(eye.z - at[1], eye.x - at[0]), k = this.snap ? (Math.round(a / (Math.PI / 4)) * Math.PI) / 4 : a;
+      hand.rest = both(undone(towards(hand.n)), upright(hand.n, [Math.cos(k), Math.sin(k), 0]));
+    }
   }
   /** On a planet: straight up, wherever that is. A new thing looks at you, and one that you drag keeps looking the same way. */
   private stand(hand: Hand, at: Vec, n: Vec): void {
@@ -297,9 +355,9 @@ export class Tools implements Hands {
   private twist(axis: 0 | 1 | 2, d: number, again = false): void { if (this.fresh) this.fresh.turned = true; const a = (this.snap ? Math.PI / 12 : Math.PI / 60) * d * (again && this.snap ? 0.5 : 1); this.change((_, h) => { h.rest = both(about(axis, a), h.rest); }); }
   private scale(d: number): void { this.change((p) => { p.size = Math.max(SIZES[0], Math.min(SIZES[1], p.size + d * (this.snap ? 10 : 3))); }); }
   private raise(d: number): void { this.change((_, h) => { h.high = Math.max(-2, Math.min(4, h.high + d * (this.snap ? 0.05 : 0.02))); }); }
-  private paint(color: number | null, look: number | null): void {
-    const c = this.chosen, r = c?.kind === "room" ? this.ship?.rooms.get(String(c.id)) : null;
-    if (r) { this.desk.order({ k: "paint", id: c!.id, color: color ?? r.color, look: look ?? r.look }); return; }
+  paint(color: number | null, look: number | null): void {
+    const c = this.chosen, id = c?.kind === "room" ? c.id : !c && !this.fresh && !this.home ? Number(this.here()) : 0, r = id ? this.ship?.rooms.get(String(id)) : null;
+    if (r) { this.desk.order({ k: "paint", id, color: color ?? r.color, look: look ?? r.look }); return; }
     this.change((p) => { if (color !== null) p.color = color; if (look !== null) p.look = look; });
     if (this.fresh) this.remake(); else if (this.edit) { this.edit.send = 1; this.flush(); }
     this.key = "";
@@ -314,27 +372,10 @@ export class Tools implements Hands {
     if (r) this.desk.order({ k: "remove", x: r.x, y: r.y }); else if (c) this.desk.order({ k: "drop", id: c.id });
     this.edit = null; this.view.work.held = null; this.chosen = null;
   }
-  /** Drag a new piece out of the tray, straight to where it goes. */
-  private pull(b: HTMLButtonElement, what: string): HTMLButtonElement {
-    b.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "mouse") return;
-      // Next to the picture you pull to the side, above it you pull down.
-      const box = this.tray.getBoundingClientRect(), beside = box.left > innerWidth / 3, id = e.pointerId, x = e.clientX, y = e.clientY, gone = new AbortController(), o = { signal: gone.signal };
-      let out = false;
-      addEventListener("pointermove", (v) => {
-        if (v.pointerId !== id) return;
-        const down = v.clientY - y, left = x - v.clientX;
-        if (!out && (beside ? left > 14 && left > Math.abs(down) : down > 14 && down > Math.abs(left))) { out = true; this.hold({ what }); }
-        if (out) this.hover(v.clientX, v.clientY - 54);
-      }, o);
-      addEventListener("pointerup", (v) => { if (v.pointerId !== id) return; gone.abort(); if (out && (beside ? v.clientX < box.left : v.clientY > this.tray.getBoundingClientRect().bottom)) this.tap(v.clientX, v.clientY - 54); }, o);
-      addEventListener("pointercancel", (v) => { if (v.pointerId === id) gone.abort(); }, o);
-    });
-    return b;
-  }
   /** Takes a new piece in your hand. */
   hold(o: Partial<Placing> & { what: string }): void {
     this.let();
+    if (pieceOf(o.what).text) o = { text: this.text, ...o };
     const piece = Object.assign(new Piece(), o, { out: this.mode === "outside" && !this.home }), rest: Turn = o.qw === undefined ? [0, 0, 0, 1] : pickUp(piece).rest;
     this.fresh = { piece, hand: { at: [0, 0, 0], n: [0, 0, 1], high: 0, rest }, view: null as never, shown: false, turned: false };
     this.remake();
@@ -367,7 +408,8 @@ export class Tools implements Hands {
     // From outside the ship stays in the part of the screen that is free.
     this.view.shade = this.round && this.thumbs ? this.tray.getBoundingClientRect().bottom : 0;
     const ship = this.ship;
-    this.tray.hidden = !this.mode || this.paper;
+    this.tray.hidden = !this.mode || this.paper || this.mode === "pop";
+    this.pop.update();
     const above = this.mode === "outside" && !!this.home;
     document.body.classList.toggle("above", above);
     if (above) {
@@ -376,7 +418,7 @@ export class Tools implements Hands {
       s.x += (to.x - s.x) * 0.15; s.y += (to.y - s.y) * 0.15;
     }
     if (!ship || !this.mode) { this.frame.visible = false; return; }
-    if (this.mode !== "mail" && !this.paper && (this.self.on !== this.place || this.self.seat || (this.self.on && !this.home) || (this.builds && !this.own))) { this.set(""); return; }
+    if (this.mode !== "mail" && this.mode !== "pop" && !this.paper && (this.self.on !== this.place || this.self.seat || (this.self.on && !this.home) || (this.builds && !this.own))) { this.set(""); return; }
     const e = this.edit;
     if (e) {
       if (e.send && now > e.send && !this.dragging) this.flush();
@@ -419,52 +461,44 @@ export class Tools implements Hands {
     if (c.kind === "room") b.applyMatrix4(o.matrixWorld);
   }
 
-  // ---------------------------------------------------------------- the tray
+  // ---------------------------------------------------------------- what you do with it
 
+  /** The round buttons under your hand. */
   private build(ship: Ship): void {
-    const own = this.own, home = this.home, c = this.chosen, what = c?.kind === "piece" ? (this.edit?.p ?? ship.pieces.get(String(c.id))) : this.fresh?.piece, room = c?.kind === "room" ? ship.rooms.get(String(c.id)) : undefined;
-    const album = this.desk.album(), key = [this.mode, own, home?.id, this.art, c?.kind, c?.id, what?.what, what?.color, what?.look, room?.color, room?.look, this.snap, album.album.length, this.desk.state.shared.length, this.desk.state.found.size, !!this.fresh, ship.hull.join(), this.thumbs, this.colours].join();
+    const own = this.own, home = this.home, c = this.chosen, what = c?.kind === "piece" ? (this.edit?.p ?? ship.pieces.get(String(c.id))) : this.fresh?.piece, room = c?.kind === "room" ? ship.rooms.get(String(c.id)) : undefined, page = this.pop.page;
+    const key = [this.mode, own, home?.id, this.art, c?.kind, c?.id, what?.what, what?.text, room?.part, this.snap, !!this.fresh, ship.hull.join(), this.thumbs, page].join();
     if (key === this.key) return;
-    const old = this.tray.querySelector(".strip, .slim")?.scrollLeft ?? 0, same = this.key.split(",")[0] === this.mode;
+    const fresh = this.key.split(",")[0] !== this.mode || !this.tray.children.length;
     this.key = key;
-    const close = button("✕", () => this.set(""), "Close"), kids: Node[] = [];
+    this.tray.classList.toggle("covered", !!page);
+    const b = (name: string, title: string, does: () => void, on = false) => { const q = el("button", { title, ariaLabel: title, className: `r${on ? " on" : ""}`, onclick: () => { tick(700); does(); q.blur(); } }, icon(name)); return q; };
+    const t = (name: string, title: string, does: (again: boolean) => void) => steady(el("button", { title, ariaLabel: title, className: "r" }, icon(name)), does);
+    const word = (label: string, does: () => void, on = false) => { const q = button(label, () => { tick(700); does(); }); q.classList.toggle("on", on); return q; };
+    const pic = (node: Node, title: string, does: () => void) => { const q = el("button", { className: "r pick", title, ariaLabel: title, onclick: () => { does(); q.blur(); } }, node); return q; };
+    const undo = b("undo", "Undo", () => this.undo()), done = (does: () => void) => { const q = b("ok", "Done", does); q.classList.add("go"); return q; }, say = (text: string) => el("p", {}, text), row = (...k: Node[]) => el("div", { className: "row" }, ...k);
+    const kids: Node[] = [];
     if (this.mode === "stick") {
-      const strip = el("div", { className: "strip" }, ...album.album.map((n) => { const b = el("button", { className: n === this.art ? "on" : "", title: artName(n), ariaLabel: artName(n), onclick: () => { this.art = this.art === n ? 0 : n; this.spin = 0; b.blur(); } }, this.pics.art(n)); return b; }));
-      const side = (i: number, name: string) => button(ship.hull[i] && ship.hull[i] === this.art ? `Take off the ${name}` : `Large on the ${name}`, () => this.desk.order({ k: "hull", side: i, art: ship.hull[i] === this.art ? 0 : this.art }), "A large one on the outside of your ship");
-      kids.push(el("div", { className: "row" }, el("b", {}, this.art ? `${artName(this.art)}: tap where it goes` : "Pick a sticker"), close),
-        el("div", { className: "row" }, ...(this.art ? [steady(el("button", { title: "Turn left", className: "turn" }, "⟲"), () => { this.spin -= Math.PI / 24; }), steady(el("button", { title: "Turn right", className: "turn" }, "⟳"), () => { this.spin += Math.PI / 24; }), steady(el("button", { title: "Smaller", className: "turn" }, "−"), () => this.grow(-1)), steady(el("button", { title: "Larger", className: "turn" }, "+"), () => this.grow(1)), ...(own && !home ? [side(0, "left"), side(1, "right")] : [])] : []),
-          button("Undo", () => this.desk.order({ k: "undo" })), ...(own ? [button("Remove stickers from guests", () => this.desk.order({ k: "clean" }))] : [])), strip);
-    } else {
-      const snap = button(`Snap: ${this.snap ? "on" : "off"}`, () => { this.snap = !this.snap; }, "Straight places and steps of 15 degrees");
-      if (what || room) {
-        const swatches = el("div", { className: "row paint" }, ...PAINT.map((p, i) => { const b = el("button", { className: `swatch${(what ?? room)!.color === i ? " on" : ""}`, title: i ? p : "As it comes", ariaLabel: `Colour ${i}`, onclick: () => { this.paint(i, null); b.blur(); } }, i ? "" : "×"); b.style.background = p || (room ? colorOfRoom({ part: room.part, color: 0 }) : "#2f3850"); return b; }));
-        const looks = el("div", { className: "row" }, ...MATERIALS.map((m, i) => { const b = button(m, () => this.paint(null, i)); b.classList.toggle("on", (what ?? room)!.look === i); return b; }));
-        const t = (text: string, title: string, does: (again: boolean) => void) => steady(el("button", { title, ariaLabel: title, className: text.length === 1 ? "turn" : "" }, text), does);
-        kids.push(el("div", { className: "row" }, el("b", {}, what ? `${PIECES[what.what].name}: ${this.fresh ? "tap where it goes" : this.thumbs ? "drag it, two fingers turn it" : "drag it"}` : partName(room!.part)), ...(this.thumbs ? [button("Done", () => this.let())] : []), close));
-        if (what) kids.push(el("div", { className: "row" }, t("⟲", "Turn left", (a) => this.twist(2, -1, a)), t("⟳", "Turn right", (a) => this.twist(2, 1, a)), t("Tilt", "Tilt", (a) => this.twist(0, 1, a)), t("Roll", "Roll", (a) => this.twist(1, 1, a)), t("−", "Smaller", () => this.scale(-1)), t("+", "Larger", () => this.scale(1)), t("Down", "Lower", () => this.raise(-1)), t("Up", "Higher", () => this.raise(1)), button("Mirror", () => this.change((p) => { p.flip = !p.flip; })), snap));
-        const war = !!what && pieceOf(what.what).war, copy = what && !this.fresh && !war ? [button("Copy", () => this.copy())] : [], gone = war ? [] : [button(this.fresh ? "Put it back" : what ? "Remove" : "Fold up this room", () => this.remove())];
-        // On a phone everything is in one row that slides, so you keep seeing what you do.
-        if (this.thumbs) {
-          const row = what ? (kids.pop() as HTMLElement) : el("div", { className: "row" }), shows = this.colours || !what;
-          for (const e of [row, swatches, looks]) e.classList.add("slim");
-          const more = button("Colour", () => { this.colours = !this.colours; });
-          more.classList.toggle("on", this.colours);
-          if (what) row.insertBefore(more, row.children[6]);
-          row.append(...copy, ...gone, button("Undo", () => this.desk.order({ k: "back" })));
-          kids.push(row, ...(shows ? [swatches, looks] : []));
-        } else kids.push(swatches, looks, el("div", { className: "row" }, ...copy, ...gone, button("Undo", () => this.desk.order({ k: "back" })), button("Done", () => this.let())));
-      } else {
-        // First the shapes, then the parts that you have.
-        const plants = home ? Object.entries(PIECES).filter(([, d]) => d.home) : [];
-        const list = Object.entries(PIECES).filter(([, d]) => d.shape || (d.part && this.desk.may(d.part))).sort((a, b) => Number(!!b[1].shape) - Number(!!a[1].shape));
-        list.unshift(...plants);
-        kids.push(el("div", { className: "row" }, el("b", {}, "Tap a thing to change it, or take a new one"), close), el("div", { className: "row" }, button(home ? (this.mode === "inside" ? "From above" : "Back to the ground") : this.mode === "inside" ? "Go outside" : "Go inside", () => this.set(this.mode === "inside" ? "outside" : "inside")), snap, button("Undo", () => this.desk.order({ k: "back" })), this.stats),
-          el("div", { className: "strip" }, ...list.map(([id, d]) => this.pull(el("button", { title: d.name, onclick: () => this.hold({ what: id }) }, this.pics.piece(id), el("small", {}, d.name)), id))));
+      const book = pic(this.pics.art(this.art || FREE_ART[0]), "Open the sticker book", () => this.pop.open("stickers"));
+      if (this.art) {
+        const side = (i: number, name: string) => word(ship.hull[i] && ship.hull[i] === this.art ? `Off the ${name} side` : `Big, ${name} side`, () => this.desk.order({ k: "hull", side: i, art: ship.hull[i] === this.art ? 0 : this.art }), ship.hull[i] === this.art);
+        kids.push(say(this.thumbs ? "Tap where it goes. Two fingers turn and stretch." : "Click where it goes. The wheel turns it."), row(book, t("left", "Turn left", () => { this.spin += Math.PI / 24; }), t("right", "Turn right", () => { this.spin -= Math.PI / 24; }), t("minus", "Smaller", () => this.grow(-1)), t("plus", "Larger", () => this.grow(1)), b("head", "On my head", () => this.onMe(true)), b("me", "On my chest", () => this.onMe(false)), undo, done(() => { this.art = 0; this.hide(); this.pop.open("stickers"); })), ...(own && !home && !this.thumbs ? [row(side(0, "left"), side(1, "right"))] : []));
+      } else kids.push(say("Tap a sticker to peel it off."), row(book, undo, ...(this.self.worn.length ? [b("me", "Take everything off me", () => this.desk.order({ k: "wipe" }))] : []), ...(own ? [b("clean", "Take off what guests stuck", () => this.desk.order({ k: "clean" }))] : []), done(() => this.set(""))));
+    } else if (what) {
+      const war = pieceOf(what.what).war;
+      kids.push(say(`${PIECES[what.what].name}. ${this.fresh ? (this.thumbs ? "Tap where it goes." : "Click where it goes.") : "Drag it anywhere."}`));
+      if (pieceOf(what.what).text) {
+        const i = el("input", { value: what.text, maxLength: 14, className: "words", ariaLabel: "What it says", placeholder: "Your words" });
+        i.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") i.blur(); };
+        i.onchange = () => { this.text = i.value.trim() || "HELLO"; this.change((p) => { p.text = this.text; }); if (this.fresh) this.remake(); else if (this.edit) { this.edit.send = 1; this.flush(); } };
+        kids.push(row(i));
       }
-    }
+      kids.push(row(t("left", "Turn left", (a) => this.twist(2, 1, a)), t("right", "Turn right", (a) => this.twist(2, -1, a)), t("minus", "Smaller", () => this.scale(-1)), t("plus", "Larger", () => this.scale(1)), t("tilt", "Tilt", (a) => this.twist(0, 1, a)), t("roll", "Roll", (a) => this.twist(1, 1, a)), t("down", "Lower", () => this.raise(-1)), t("up", "Higher", () => this.raise(1))),
+        row(b("paint", "Colour and material", () => this.pop.open("paint")), b("mirror", "Mirror it", () => this.change((p) => { p.flip = !p.flip; })), b("snap", "Neat places and steps", () => { this.snap = !this.snap; }, this.snap), ...(this.fresh || war ? [] : [b("copy", "One more", () => this.copy())]), ...(war ? [] : [b("trash", this.fresh ? "Put it back" : "Take it away", () => this.remove())]), undo, done(() => this.let())));
+    } else if (room) {
+      kids.push(say(isBridge(room) ? "The bridge" : partName(room.part)), row(b("paint", "Colour, material and theme", () => this.pop.open("paint")), ...(isBridge(room) ? [] : [b("trash", "Fold up this room", () => this.remove())]), undo, done(() => this.let())));
+    } else kids.push(say("Tap a thing to change it."), row(pic(this.pics.piece("teddy"), "Decorate", () => { if (this.mode === "outside" && !home) this.set("inside"); this.pop.open("deco"); }), pic(this.pics.piece(home ? "tree" : "rocket"), "Build", () => this.pop.open("things")), b(this.mode === "inside" ? (home ? "planet" : "out") : "me", home ? (this.mode === "inside" ? "From above" : "Back to the ground") : this.mode === "inside" ? "Go outside" : "Go inside", () => this.set(this.mode === "inside" ? "outside" : "inside")), b("snap", "Neat places and steps", () => { this.snap = !this.snap; }, this.snap), undo, done(() => this.set(""))), this.stats);
     this.tray.replaceChildren(...kids);
-    const s = this.tray.querySelector(".strip, .slim");
-    if (s && same) s.scrollLeft = old;
+    if (fresh) { this.tray.classList.remove("in"); void this.tray.offsetWidth; this.tray.classList.add("in"); }
   }
 }
 /** May this person use a part? The server checks it too. */

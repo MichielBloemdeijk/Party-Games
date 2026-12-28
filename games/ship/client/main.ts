@@ -153,6 +153,8 @@ const key = (code: string): void => {
   if (derby.on) { if (code === "KeyT") admin.toggle(); return; }
   if (show.picks && /^Digit[123]$/.test(code)) { order({ k: "pick", n: Number(code[5]) - 1 }); return; }
   const mode = { Digit1: "stick", Digit2: "inside", Digit3: "plan", Digit4: "ships", Tab: "ships" }[code] as Tools["mode"] | undefined, p = state.players.get(me)!;
+  if (code === "Digit1" || code === "Digit2") { if (tools.mode === (code === "Digit1" ? "stick" : "inside") || (code === "Digit2" && tools.mode === "outside")) tools.set(""); else if (code === "Digit1") tools.openPage("stick", "stickers"); else tools.openPage("inside", "deco"); return; }
+  if (code === "KeyC" && (!tools.free || tools.mode === "pop")) { tools.set(tools.free ? "" : "pop"); return; }
   if (mode) { tools.set(tools.mode === mode || (mode === "inside" && tools.mode === "outside") ? "" : mode); return; }
   if (tools.onKey(code)) return;
   if (code === "KeyT") { controls.unlock(); admin.toggle(); }

@@ -1,3 +1,4 @@
+import { DECO } from "./deco.ts";
 import { GARDEN, type HomeDeed } from "./garden.ts";
 import { H, isPart, type PartId } from "./parts.ts";
 import type { Piece } from "./schema.ts";
@@ -24,6 +25,8 @@ export interface PieceDef {
   text?: boolean;
   /** Something to make a room nice with, in a menu of its own. */
   deco?: boolean;
+  /** Hangs on a wall with its top up. */
+  wall?: boolean;
   /** Only for a home planet: you can put it there, or it came out of a war. See garden.ts. */
   home?: boolean; war?: boolean;
 }
@@ -96,6 +99,7 @@ export const PIECES: Record<string, PieceDef> = {
   table: { name: "Table", shape: true, mass: 12, solids: [[0, 0, 0.5, 0.75]] },
   stool: { name: "Stool", shape: true, mass: 4, solids: [[0, 0, 0.2, 0.5]] },
   plant: { name: "Plant", shape: true, mass: 5, solids: [[0, 0, 0.22, 0.9]] },
+  ...DECO,
   ...GARDEN,
 };
 /** Can it be on a ship? */

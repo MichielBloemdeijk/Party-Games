@@ -3,6 +3,7 @@ import { software } from "../../../core/client/device.ts";
 import { C, THINGS, partOf } from "../parts.ts";
 import { PAINT, PIECES } from "../pieces.ts";
 import type { Home, Piece } from "../schema.ts";
+import { DECO_BUILD, DECO_COLORS } from "./deco.ts";
 import { GARDEN_BUILD, GARDEN_COLORS } from "./garden.ts";
 import { grey, material, ball, box, clear, cone, cyl, flame, free, fuse, glow, group, mat, melt, mesh, ring, rock, sign, solidMesh, type Melted } from "./kit.ts";
 import { SHAPES, modern, part, toy } from "./models.ts";
@@ -48,6 +49,7 @@ const BUILD: Record<string, (b: Build) => Live | void> = {
   holo, captain, mirror, trophies,
   ...TOYS,
   ...SHAPE_BUILD,
+  ...DECO_BUILD,
   ...GARDEN_BUILD,
   bathtub: (b) => { seat("bathtub")(b); return splash([0, 0.8, -0.2]); },
   chair: seat("chair"),
@@ -224,7 +226,7 @@ function fire(live: THREE.Group, k: number, y = 0, colors?: string[]): Live {
 /** These come in one colour, so paint goes over everything. */
 const PLAIN = new Set(["plank", "crate", "anchor", "sheep", "disco", "bench", "winch", "trough", "keys", "button", "eye", "flowers", "campfire", "pond", "hut", "colony", "cup", "rocketcup"]);
 /** Shapes that are not in the colour of the owner. */
-const OWN: Record<string, string> = { block: "#f4f1e8", plate: "#c9d1dd", beam: "#c58b52", tube: "#dfe5ee", paint: "#ff6b6b", plant: "#d98a5a", table: "#c58b52", horn: GOLD, ball: "#ffd166", hoop: "#ff9f43", ...SHAPE_COLORS, ...GARDEN_COLORS };
+const OWN: Record<string, string> = { block: "#f4f1e8", plate: "#c9d1dd", beam: "#c58b52", tube: "#dfe5ee", paint: "#ff6b6b", plant: "#d98a5a", table: "#c58b52", horn: GOLD, ball: "#ffd166", hoop: "#ff9f43", ...SHAPE_COLORS, ...GARDEN_COLORS, ...DECO_COLORS };
 export const colorFor = (p: Pick<Piece, "what" | "color">, owner: string, gold: readonly string[]): string => PAINT[p.color] || (gold.includes(PIECES[p.what]?.part ?? "-") && partOf(PIECES[p.what].part!).rare ? GOLD : OWN[p.what] ?? owner);
 
 const cache = new Map<string, Melted[]>();

@@ -7,7 +7,7 @@ Encoder.BUFFER_SIZE = 512 * 1024;
 
 // As in Splat, x and y are the ground and z is height. On a small planet x, y, z is measured from its middle.
 /** A sticker on somebody. The place is in millimetres from their feet, with x to the front. */
-export const Worn = schema({ art: t.uint16(), size: t.uint8(), turn: t.uint8(), x: t.int16(), y: t.int16(), z: t.int16(), nx: t.int8(), ny: t.int8(), nz: t.int8(), by: t.string().default("") }, "Worn");
+export const Worn = schema({ art: t.uint16(), size: t.uint8(), turn: t.uint8(), x: t.int16(), y: t.int16(), z: t.int16(), nx: t.int8(), ny: t.int8(), nz: t.int8(), on: t.uint8().default(0), by: t.string().default("") }, "Worn");
 export type Worn = SchemaType<typeof Worn>;
 
 export const Player = schema({
@@ -177,7 +177,7 @@ export type Order =
   | { k: "drop"; id: number }
   | { k: "paint"; id: number; color: number; look: number; theme?: number } // a room
   | { k: "peel"; id: string } // takes one sticker off
-  | { k: "wear"; id: string; art: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; turn: number; size: number } // sticks something on somebody
+  | { k: "wear"; id: string; art: number; on: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; turn: number; size: number } // sticks something on somebody
   | { k: "wipe" } // takes all stickers off yourself
   | { k: "bridge" } // to your own bridge
   | { k: "pilot" } // from anywhere aboard to the seat that flies

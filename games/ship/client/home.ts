@@ -8,7 +8,7 @@ import { free, fuse, group, random } from "./kit.ts";
 import { modern } from "./models.ts";
 import { pieceView, pose, type Around } from "./pieces.ts";
 import { NearShip, join } from "./ship.ts";
-import { note, tune } from "./sounds.ts";
+import { note, plop, tune } from "./sounds.ts";
 
 /** The tools and the picture know ships. For them a home is a ship with one room: the ground. */
 const ships = new WeakMap<Home, Ship>();
@@ -113,8 +113,8 @@ export class HomesView {
   event(f: Extract<Fx, { k: "home" }>, on: number): void {
     if (f.on !== on) return;
     const o = this.near.pieceObject(String(f.piece));
-    if (f.does === "put") { note(240, 0.1, "square", 180); if (o) this.burst?.(o.getWorldPosition(new THREE.Vector3())); }
-    else if (f.does === "stick") note(520, 0.07, "triangle", 780);
+    if (f.does === "put") { plop(0, 1); if (o) this.burst?.(o.getWorldPosition(new THREE.Vector3())); }
+    else if (f.does === "stick") return;
     else if (f.does === "posted") tune([659, 880], 0.08);
     else this.near.react(f);
   }

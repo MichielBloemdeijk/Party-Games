@@ -15,7 +15,7 @@ export const war = {
   /** Whose ship it is, for the screen when there is no war. */
   owner: "", color: "#4cc9f0",
   /** Who stands in front of the mirror: their colour and outfit. */
-  you: { color: "#4cc9f0", skin: null as unknown, key: "" },
+  you: { color: "#4cc9f0", skin: null as unknown, key: "", worn: [] as unknown },
   /** Set while you look at the war on its own screen, and nothing here has to be drawn. */
   away: false,
 };

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { ModernBody } from "../../../core/client/models.ts";
+import { dressUp, type WornLook } from "./worn.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import { ball, box, cone, cyl, fuse, glow, group, melt, mesh, random, ring } from "./kit.ts";
 import { board, of, pad, screw, stitches } from "./hull.ts";
@@ -316,6 +317,7 @@ export function mirror({ still, live, c }: Build): Live {
       // It stands where you stand, on the other side of the glass.
       const x = near ? THREE.MathUtils.clamp(me!.x * 0.5, -0.5, 0.5) : 0;
       body.obj.position.set(x, 0, 0);
+      if (war.you.worn) dressUp(body.obj, war.you.worn as Iterable<WornLook>);
       (body as unknown as { pose(o: object): void }).pose({ dt, vx: 0, vy: 0, aim: Math.PI / 2 - (near ? Math.atan2(me!.x - x, Math.max(0.6, me!.z)) * 0.6 : 0), dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: cheer > 0, air: false, size: 1 });
       const gun = (body as unknown as { gun: THREE.Object3D | null }).gun; if (gun) gun.visible = false;
       cam.position.set(x * 0.4, 1.15, 3.7); cam.lookAt(x * 0.7, 0.92, 0);
