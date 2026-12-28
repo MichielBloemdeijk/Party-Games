@@ -3,13 +3,14 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
+import { openBrowser } from "./browser.ts";
 
 const want = process.argv.slice(2), modes = Object.keys((JSON.parse(readFileSync("games/minigames/game.json", "utf8")) as { rounds: object }).rounds).filter((m) => !want.length || want.includes(m)), to = "games/minigames/rounds";
 /** When there is most to see, in seconds after the countdown. */
 const WAIT: Record<string, number> = { chairs: 0.1, photo: 6, chute: 2, lift: 8, midnight: 7, rocket: 6 };
-const args = ["--mute-audio", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])]; let browser: Browser | null = null;
-for (const channel of ["chrome", "msedge"]) browser ??= await chromium.launch({ channel, args }).catch(() => null);
+const args = ["--mute-audio", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])];
+const browser = await openBrowser(args, ["chrome", "msedge"]);
 if (!browser) throw new Error("This needs Chrome or Edge");
 mkdirSync(to, { recursive: true });
 type Room = { send(type: string, m: object): void };

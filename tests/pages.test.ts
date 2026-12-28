@@ -3,15 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
-import { chromium, devices, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { devices, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { allGames, tables } from "../core/server/games.ts";
+import { openBrowser } from "../scripts/browser.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
 const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
 const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"];
-let browser: Browser | null = null, server: ChildProcess;
-for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args }).catch(() => null);
+const browser = await openBrowser(args); let server: ChildProcess;
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
 if (!browser) console.warn("Skipping the page tests: there is no Edge or Chrome on this PC");
 const there = test.skipIf(!browser);

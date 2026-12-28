@@ -1,10 +1,9 @@
-import { chromium, type Browser } from "playwright-core";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { openBrowser } from "../scripts/browser.ts";
 
 // Draws all effects of the graphics kit in a real browser, and reads the picture back.
-let browser: Browser | null = null, server: ViteDevServer;
-for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"] }).catch(() => null);
+const browser = await openBrowser(["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"]); let server: ViteDevServer;
 beforeAll(async () => { if (browser) { server = await createServer({ configFile: false, cacheDir: `node_modules/.vite/film-${process.pid}`, server: { port: 6200 + (process.pid % 90), hmr: false }, logLevel: "silent" }); await server.listen(); } }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
