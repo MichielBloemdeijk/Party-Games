@@ -3,7 +3,7 @@ import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
 // x and y are the ground and z is up. `aim` is where the nose points: it keeps counting and never jumps from pi to -pi.
 export const Player = schema({
-  ...playerFields(), // place in `place`, points of the Grand Prix in `kos`, races won in `falls`
+  ...playerFields(), // place in `place`, points of the Grand Prix in `kos`, falls off the road in `falls`
   // ---- the car itself, also moved by the page of whoever drives it (drive.ts)
   x: t.float64().default(0), y: t.float64().default(0), z: t.float64().default(0),
   vx: t.float64().default(0), vy: t.float64().default(0), vz: t.float64().default(0),

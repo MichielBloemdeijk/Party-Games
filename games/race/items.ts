@@ -23,7 +23,6 @@ export class Items {
   private away: number[] = [];
   private lives = new Map<string, number>(); private toys = new Map<string, Toy>();
   private next = 1; private quiet = SAFETY_FROM;
-  /** The last thing that people hit, for the achievements. */
   private sim: RaceSim;
   constructor(sim: RaceSim) { this.sim = sim; }
   private get rules() { return this.sim.content.items.main; }
@@ -43,7 +42,7 @@ export class Items {
   }
 
   tick(dt: number): void {
-    const { sim } = this, s = sim.state, R = this.rules, D = sim.content.drive.main, t = sim.track;
+    const { sim } = this, s = sim.state, R = this.rules, t = sim.track;
     this.quiet -= dt;
     if (this.on) {
       let changed = false;
@@ -71,7 +70,7 @@ export class Items {
         break;
       }
     }
-    this.waiting(dt, D.top);
+    this.waiting(dt);
   }
   private remove(k: string): void { this.lives.delete(k); this.toys.delete(k); this.sim.state.things.delete(k); }
 
@@ -126,7 +125,7 @@ export class Items {
   }
 
   /** The Safety Car stays in front of the leader. Whoever is close behind has to wait too. */
-  private waiting(dt: number, _top: number): void {
+  private waiting(dt: number): void {
     const s = this.sim.state, R = this.rules, lead = this.sim.ranks.runs.get(s.safetyFor);
     if (s.safety > 0) {
       s.safety = Math.max(0, s.safety - dt);
