@@ -12,8 +12,10 @@ export interface Brain {
   /** Decides whether it attacks or guards, and what it likes to buy. */
   nature: number;
   foe: string; miss: number; act: number; dist: number; aim: number;
+  /** The way out of the blast of a bomb, or nothing. */
+  flee: number | undefined;
 }
-export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0 });
+export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, flee: undefined });
 
 /** What they save for, by nature. */
 const WISHES: Kind[][] = [
@@ -34,6 +36,8 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
     b.look = sim.bot.reaction * (0.7 + sim.rng() * 0.6);
     b.miss = (sim.rng() - 0.5) * 2 * sim.bot.miss;
     b.foe = "";
+    b.flee = undefined;
+    for (const bomb of sim.state.bombs.values()) if (Math.hypot(p.x - bomb.tx, p.y - bomb.ty) < sim.rules.bombRadius + 0.3) b.flee = Math.atan2(p.y - bomb.ty, p.x - bomb.tx);
     let near = 8;
     for (const [other, o] of sim.state.players) {
       const d = Math.hypot(o.x - p.x, o.y - p.y);
@@ -76,6 +80,8 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
     }
     if (!busy && d > 2 && d < 3.5 && b.miss > 0 && !risky(cmd.mx, cmd.my, 2.4)) cmd.dash = true;
   }
+  // Out of the way of a bomb, but not into lava.
+  if (b.flee !== undefined && !inside && !risky(Math.cos(b.flee), Math.sin(b.flee), 1.2)) { cmd.mx = Math.cos(b.flee); cmd.my = Math.sin(b.flee); }
   // Bombs are for turrets and the core.
   if (open && p.bombs) {
     for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
@@ -117,23 +123,26 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   for (const c of known) if (teamOf(c) === p.team && (c & 15) < 3) walls++;
 
   const wishes = WISHES[Math.floor(b.nature * 997) % WISHES.length], have: Partial<Record<Kind, number>> = {};
-  let wish: Kind | undefined;
+  // What they want most, and the first thing on the list that the pile can pay for now.
+  let wish: Kind | undefined, buy: Kind | undefined;
   for (const k of wishes) {
     have[k] = (have[k] ?? 0) + 1;
     const level = k === "bomb" ? p.bombs : k === "pick" || k === "sword" ? p[k] - 1 : k === "bow" || k === "armour" ? p[k] : 0;
-    if (level < have[k]!) { wish = k; break; }
+    if (level >= have[k]!) continue;
+    wish ??= k;
+    if (canPay(k)) { buy = k; break; }
   }
   const f = forges[p.team], atForge = Math.hypot(f.x - p.x, f.y - p.y) < sim.rules.forgeReach - 0.3, homeRow = mine(6, mid), middle = mine(w / 2 - 1, teams > 2 ? h / 2 - 1 : mid);
-  // In the last minute the pile is for the defence first.
-  const fortify = !open && sim.wallIn < 60 && walls < 8;
-  if (mayBuy && wish && canPay(wish) && (!open || atForge) && !fortify) {
-    if (atForge) { b.act = KINDS.indexOf(wish) + 1; b.path = []; b.plan = 0.4; return; }
+  if (mayBuy && buy && (!open || atForge)) {
+    if (atForge) { b.act = KINDS.indexOf(buy) + 1; b.path = []; b.plan = 0.4; return; }
     return go(mine(6, mid - 2));
   }
 
   // Whoever has nothing left to wish for helps with that.
   if ((builds || (!wish && !open)) && walls < 16 && (open ? !raider : sim.wallIn < 60 || !wish)) {
-    const kind: Kind | undefined = canPay("turret") ? "turret" : canPay("barricade") && sim.rng() < 0.5 ? "barricade" : canPay("spikes") ? "spikes" : undefined;
+    // Cheap walls leave what the next wish needs: better gear comes first.
+    const goal = wish && next(wish), spare = (k: Kind) => canPay(k) && next(k)!.cost.every((much, n) => !much || pile[n] - much >= (goal?.cost[n] ?? 0));
+    const kind: Kind | undefined = canPay("turret") ? "turret" : spare("barricade") && sim.rng() < 0.5 ? "barricade" : spare("spikes") ? "spikes" : undefined;
     if (kind) {
       // Counted from the back of the hall, so that all clans build in the same places. In a corner the enemy comes from two sides.
       const out = kind === "turret" ? 6 + Math.floor(sim.rng() * 2) : 7 + Math.floor(sim.rng() * 2), along = Math.floor(sim.rng() * 6), { x, y } = teams > 2 && sim.rng() < 0.5 ? spot(p.team, 2.5 + along, mid + out - 4.5) : spot(p.team, out + 0.5, mid - 2.5 + along);

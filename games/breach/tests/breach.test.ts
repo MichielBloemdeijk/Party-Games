@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
+import { botThink, newBrain } from "../bots.ts";
 import { BLOCKS, CELL, buildCave, built, freeWay, passable, teamOf } from "../cave.ts";
 import { rulesOf } from "../client/rules.ts";
 import { defaultContent } from "../library.ts";
-import { IDLE, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
+import { Bomb, IDLE, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
 import { offer } from "../forge.ts";
 import { BreachSim } from "../sim.ts";
 import { GEAR, KINDS, MATERIALS, goodOf, type Kind } from "../spec.ts";
@@ -221,6 +222,48 @@ test("the cave ends every round, also when nobody fights", () => {
   for (let t = 0; t < 40 && sim.state.phase === "playing"; t += DT) run(DT);
   expect(sim.state.cores[1] + sim.state.cores[2]).toBe(0);
   expect(sim.state.winner).not.toBe("");
+});
+
+test("a bot buys what the pile can pay for, and keeps what better gear needs from cheap walls", () => {
+  const { sim, toForge } = match();
+  const bot = sim.addPlayer("bo", "bo", true);
+  sim.setProfile("bo", { team: 1 });
+  bot.inGame = true;
+  sim.spawn("bo");
+  const stock = (wood: number, stone: number) => [wood, stone, 0, 0].forEach((much, m) => { sim.state.piles[pileAt(1, m)] = much; });
+  /** What it orders from the forge or the builder, over a few plans. */
+  const orders = () => {
+    const b = newBrain(rngFrom(1)), seen = new Set<string>(), { x, y } = bot;
+    for (let i = 0; i < 40; i++) { b.plan = 0; const { act } = botThink(sim, "bo", bot, b, DT); if (act) seen.add(KINDS[act - 1]); Object.assign(bot, { x, y }); }
+    return [...seen];
+  };
+  // Only timber: not enough for what it wants first, but enough for a bow.
+  toForge();
+  const f = sim.cave.forges[1];
+  Object.assign(bot, { x: f.x, y: f.y + 1.2 });
+  stock(10, 0);
+  expect(orders()).toEqual(["bow"]);
+  // Near the end: a barricade would eat the stone that the next pickaxe or armour needs.
+  Object.assign(bot, sim.cave.spot(1, 8, sim.cave.mid));
+  sim.state.timer = sim.mode.prepare - 30;
+  stock(8, 9);
+  expect(orders()).toEqual([]);
+  // With nothing left to wish for, the same stone goes into a barricade.
+  Object.assign(bot, { pick: 3, sword: 3, bow: 3, armour: 3, bombs: 1 });
+  expect(orders()).toEqual(["barricade"]);
+});
+
+test("a bot walks out of the blast of a bomb", () => {
+  const { sim } = match();
+  const bot = sim.addPlayer("bo", "bo", true);
+  sim.setProfile("bo", { team: 1 });
+  bot.inGame = true;
+  sim.spawn("bo");
+  const { x, y } = bot;
+  sim.state.bombs.set("b1", new Bomb().assign({ x, y, tx: x - 1, ty: y, team: 2, owner: "bob" }));
+  const move = botThink(sim, "bo", bot, newBrain(rngFrom(1)), DT);
+  expect(move.mx).toBeCloseTo(1);
+  expect(move.my).toBeCloseTo(0);
 });
 
 test("bots dig, forge, build and finish whole matches on every difficulty", () => {
