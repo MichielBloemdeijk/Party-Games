@@ -460,3 +460,6 @@ body.touch #tray .row { border-radius: 24px; padding: 8px 8px 7px; gap: 3px; fle
 @keyframes gift { from { transform: translate(-50%, -50%) scale(.1) rotate(40deg); } }
 @media (max-height: 480px) { #eve i { width: 34px; height: 34px; } #eve svg { width: 21px; height: 21px; } #gift .pic, #gift canvas { width: 96px; height: 96px; } }
 @media (orientation: portrait) { #eve { top: 31%; } #party { top: 30%; } }
+/* One hint at a time: first how to walk, then what the war wants, and then what happens aboard. */
+body.first-hint :is(#hint, #tip, #turn, #moment, #say, #eve), body:has(#turn:not([hidden])) #moment { visibility: hidden; }
+#hud .you kbd { background: #fff; }

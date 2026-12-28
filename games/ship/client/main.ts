@@ -307,6 +307,8 @@ function frame(now: number): void {
     visitHint = 0;
     if (!tools.free) toast(walkHint());
   }
+  // The first thing you read aboard is how to walk. Everything else waits for that.
+  document.body.classList.toggle("first-hint", visiting && (visitHint > 0 || (message.classList.contains("show") && message.textContent === walkHint())));
   // Whatever happened, nobody sits in front of a menu without a mouse.
   if (!menu.visible || !controls.locked) stuck = 0; else if ((stuck += dt) > 1.2) { stuck = 0; meant = true; controls.unlock(); }
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }
