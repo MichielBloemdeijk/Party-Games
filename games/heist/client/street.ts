@@ -41,12 +41,12 @@ export class Street {
     }
     this.obj.add(still(stuff));
     // Houses all around, except where the camera is.
-    const town = new Town({ street: -0.05, lit: 0.5, seed: Math.round(W * 7 + p.cars[0].s * 3), walls: ["#7a4a52", "#5d5c86", "#8f6a58", "#4b5a88", "#7d7486", "#5f4668"], haze: "#ff9a50" }), E = LANE + 2 + 2.2;
+    const town = new Town({ street: -0.05, lit: 0.5, seed: Math.round(W * 7 + p.cars[0].s * 3), walls: ["#7a4a52", "#5d5c86", "#8f6a58", "#4b5a88", "#7d7486", "#5f4668"], haze: "#4a2614" }), E = LANE + 2 + 2.2;
     const row = (from: number, to: number, at: (u: number, w: number) => { x: number; z: number; w: number; d: number }, seed: number) => { for (let u = from, i = 0; u < to - 2.5; i++) { const w = Math.min(to - u, 4.6 + some(seed + i) * 3.2); town.house({ ...at(u + w / 2, w - 0.15), top: 4.6 + some(seed + i * 3) * 4.4, roof: some(seed + i * 5) < 0.45 ? "gable" : "flat" }); u += w; } };
     const back = LANE - E, D = 7;
     for (const k of [0, 1]) row(LANE + E, W - LANE - E, (u, w) => ({ x: u, z: back - D / 2 - k * (D + 2.4), w, d: D }), 3 + k * 50);
     for (const side of [-1, 1]) { const x = side < 0 ? back - 3.4 : W - back + 3.4; row(LANE + E, H - LANE - E, (u, w) => ({ x, z: u, w: 6.8, d: w }), side * 9 + 40); for (const k of [0, 1]) row(0, 17, (u, w) => ({ x: side < 0 ? back - u : W - back + u, z: back - D / 2 - k * (D + 2.4), w, d: D }), side * 13 + 90 + k * 31); }
-    const houses = town.mesh(); lit(houses.material as THREE.Material, { glow: "1." }); houses.layers.enable(1);
+    const houses = town.mesh(); shops(houses.material as THREE.Material); lit(houses.material as THREE.Material, { glow: "1." }); houses.layers.enable(1);
     this.obj.add(houses); this.free.push(houses.userData.free as () => void);
     // A park on the side of the camera.
     for (let i = 0; i < 15; i++) { const x = (i + 0.2 + some(i + 70) * 0.7) * (W + 14) / 15 - 7; green.push({ x, y: 0, z: H + 3.6 + some(i + 20) * 5, r: some(i) * 6, s: 0.5 + some(i + 33) }); }
@@ -101,10 +101,10 @@ export class Street {
     lit(m);
     if (!software) patch(m, {
       key: "street-mirror",
-      end: `vec4 w1 = texture2D(noise, vAt.xz * .9 + time * .012), w2 = texture2D(noise, vAt.xz * .27); vec2 uv = vMir.xy / vMir.w, bump = (w1.rg - .5) * mix(.05, .012, wet_) + (w2.rg - .5) * .008;
+      end: `vec4 w1 = texture2D(noise, vAt.xz * .9 + time * .012), w2 = texture2D(noise, vAt.xz * .27); vec2 uv = vMir.xy / vMir.w, bump = (w1.rg - .5) * mix(.012, .007, wet_) + (w2.rg - .5) * .008; float jit = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
         // Wet asphalt smears what it mirrors downwards, puddles hardly do.
-        vec3 r = vec3(0.); float sm = mix(.034, .004, wet_); for (int i = 0; i < 5; i++) r += min(texture2D(mirror, uv + bump + vec2(0., (float(i) - 2.) * sm)).rgb, vec3(6.)); r /= 5.;
-        float face = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += r * mirrorOn * mix(.2, .72, wet_) * (.55 + .6 * face);`,
+        vec3 r = vec3(0.); float sm = mix(.05, .005, wet_); for (int i = 0; i < 6; i++) { float o = float(i) - 2.5 + jit - .5; r += min(texture2D(mirror, uv + bump + vec2(o * sm * .16, o * sm)).rgb, vec3(4.)); } r /= 6.;
+        float face = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += r * mirrorOn * mix(.15, .62, wet_) * (.55 + .6 * face);`,
     });
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true;
     this.obj.add(mesh); this.free.push(() => { g.dispose(); m.dispose(); });
@@ -123,4 +123,13 @@ function hydrant(to: THREE.Object3D, x: number, y: number): void {
   const red = mat("#c23b32", { rough: 0.4 });
   put(to, turned([[0.17, 0], [0.17, 0.06], [0.12, 0.08], [0.12, 0.44], [0.15, 0.46], [0.15, 0.5], [0.1, 0.6], [0.03, 0.66], [0, 0.67]], 14), red, x, 0, y);
   put(to, G.tube, red, x, 0.34, y, [0.06, 0.42, 0.06], [0, 0, Math.PI / 2]);
+}
+
+/** Behind the windows of the shops there are shelves with things, lamps and somebody who works late. */
+function shops(m: THREE.Material): void {
+  patch(m, { key: "shops", end: `if (vKind.x < .5 && vWall.y < 2.3) {
+    vec2 q = vWall.xy; float s = vKind.y, e = length(fwidth(q)), x = q.x, y = q.y - .35, shelf = floor(y / .55), cell = floor(x / .3), h = rnd(vec2(cell + s, shelf)), fx = abs(fract(x / .3) - .5) * .3, fy = mod(y, .55);
+    float thing = step(.25, h) * smoothstep(e, -e, max(fx - .06 - .07 * fract(h * 7.), fy - .16 - .26 * fract(h * 13.))), board = smoothstep(.05 + e, .05, fy), post = smoothstep(.05 + e, .03, abs(fract(x / 1.5) - .5) * 1.5), lamp = smoothstep(.5, 0., length(vec2(fract(x / 1.5) - .25, (y - 1.75) * .8)));
+    vec3 g = totalEmissiveRadiance; float k = .16 + .3 * smoothstep(0., 1.8, y) + 1.1 * lamp; vec3 tint = .5 + .5 * cos(6.28 * (fract(h * 5.) + vec3(0., .33, .67)));
+    vec3 o = g * k * mix(vec3(1.), tint * .35 + .1, thing * .85) * (1. - .75 * board) * (1. - .9 * post); outgoingLight += o - g; totalEmissiveRadiance = o; }` });
 }

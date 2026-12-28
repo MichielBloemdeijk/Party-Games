@@ -45,10 +45,11 @@ export class View {
   readonly spots = new Map<string, { x: number; y: number }>();
   shake = 1;
   zoom = 14;
-  /** Which part of the screen has text at the bottom, 0 to 1. The whole building is drawn above it. */
-  below = 0;
+  private below = 0;
   /** Which car the scene at the end of the alarm is about. */
   stage = -1;
+  /** A fixed camera, for pictures. */
+  fixed: Shot | null = null;
   private mirror = new Mirror();
   private building: Building | null = null;
   private made = ""; private level = "";
@@ -418,6 +419,7 @@ export class View {
       to = { x: c.x + (to.x - c.x) * k, y: c.y + 0.4 + (to.y - c.y - 0.4) * k, zoom: 8.5 * upright + (to.zoom - 8.5 * upright) * k, tilt: 27 + 30 * k, yaw: 0.45 * (1 - k) }; speed = t < 0.1 ? 1e3 : 14;
       if (left < 0.9) { to = { x: a.x, y: a.y, zoom: this.zoom * upright, tilt: 51, yaw: 0 }; speed = 4; }
     }
+    if (this.fixed) { to = this.fixed; this.cut = true; }
     const k = this.cut ? 1 : 1 - Math.exp(-(this.stage >= 0 ? real : Math.max(dt, real * 0.5)) * speed), k2 = this.cut ? 1 : 1 - Math.exp(-real * Math.min(speed, 4.5)); this.cut = false;
     s.x += (to.x - s.x) * k; s.y += (to.y - s.y) * k; s.zoom += (to.zoom - s.zoom) * k2; s.tilt += (to.tilt - s.tilt) * k2; s.yaw += (to.yaw - s.yaw) * k2;
     this.fx.update(dt);

@@ -62,7 +62,7 @@ export class Hero {
     this.rig.traverse((o) => { if (o instanceof THREE.SkinnedMesh) found.add(o.material as THREE.Material); });
     this.skin = [...found].filter((m): m is THREE.MeshStandardMaterial => "emissive" in m);
     // The light of the room falls on them too, but never so little that you lose them.
-    this.obj.traverse((o) => { o.layers.enable(1); if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if ("roughness" in m) lit(m as THREE.Material, { glow: "1.", lift: 0.2 }); });
+    this.obj.traverse((o) => { o.layers.enable(1); if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if ("roughness" in m) lit(m as THREE.Material, { glow: "1.", lift: 0.42 }); });
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of Object.keys(PARTS) as Part[]) {
       const a = (this.acts[k] = this.mixer.clipAction(clips[k]));
