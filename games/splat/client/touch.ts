@@ -3,9 +3,13 @@ import { HELD, REWARD_NAMES } from "../streaks.ts";
 import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
+import { sign } from "../../../core/client/game-signs.ts";
 
 /** The biggest reward that somebody kept, as a number for `cmd.use`. */
 export const best = (held: number): number => (held ? 32 - Math.clz32(held) : 0);
+/** Somebody who sits low. */
+const LOW = '<circle cx="14.500" cy="6" r="4"/><path d="M13 11c-4.500-1-8.500 1-9 6l-.5 4h4l.6-3.500 4.400 1.200V21h7.500v-3h-4v-3l-1-4z"/>';
+const SIGNS: Partial<Record<Action, string>> = { a: "shoot", jump: "jump", duck: LOW, dash: "dash", b: "bomb", zoom: "aim", barrier: "cover", reload: "turn", use: "star" };
 const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", zoom: "Aim", leanL: "◀ Lean", leanR: "Lean ▶", barrier: "Bunker", reload: "Reload", use: "" } as const;
 type Action = keyof typeof NAMES;
 
@@ -30,7 +34,7 @@ export class Touch {
     this.onChange = onChange;
     this.root.append(this.base);
     for (const k of Object.keys(NAMES) as Action[]) {
-      const b = (this.buttons[k] = el("div", { className: `act ${k}` }, el("span", {}, NAMES[k])));
+      const b = (this.buttons[k] = el("div", { className: `act ${k}` }, el("span", {}, NAMES[k]), ...(SIGNS[k] ? [sign(SIGNS[k])] : [])));
       this.root.append(b);
       b.addEventListener("pointerdown", (e) => {
         e.stopPropagation(); e.preventDefault();
@@ -93,7 +97,7 @@ export class Touch {
     this.base.classList.toggle("live", !!m);
     this.base.style.translate = m ? `${m.ox - this.base.offsetLeft - 62}px ${m.oy - this.base.offsetTop - 62}px` : "";
     knob.style.translate = m ? `${(m.x / d) * REACH}px ${(m.y / d) * REACH}px` : "";
-    this.show("a", w?.magazine ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", 1);
+    this.show("a", w?.magazine ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", w?.magazine ? self.a.ammo / w.magazine : 1);
     this.show("b", second ? second.name.split(" ").pop()! : "", second ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
     this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
     this.show("dash", "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd));
@@ -105,7 +109,7 @@ export class Touch {
   private show(k: Action, name: string, ready: number): void {
     const b = this.buttons[k], r = Math.max(0, Math.min(1, ready));
     b.hidden = !name;
-    if (b.textContent !== name) b.firstElementChild!.textContent = name;
+    if (b.firstElementChild!.textContent !== name) b.firstElementChild!.textContent = name;
     b.style.setProperty("--ready", `${Math.round(r * 100)}%`);
     b.classList.toggle("wait", r < 1);
   }

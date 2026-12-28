@@ -21,7 +21,7 @@ export function bodyOf(p: Leaning, radius: number): Solid[] {
 }
 
 export interface Mover {
-  x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number; pitch: number; duck: number; zoom: number; lean: number; air: number;
+  x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number; pitch: number; duck: number; zoom: number; lean: number; air: number; slide: number;
   dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean;
 }
 /** A placed bunker as a shape. `id` tells the server which one was hit. */
@@ -89,6 +89,11 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
   // Crouching. You stay down while there is no room to stand up.
   let duck = cmd.duck;
   if (!duck && p.duck > 0) duck = solids.some((s) => s.z0 < p.z + TALL && s.z0 >= p.z + SMALL - 0.05 && pushOut(s, p.x, p.y, r * 0.95));
+  // Crouching at full speed makes you slide: fast at first, then slower. Jumping out of it keeps the speed.
+  const pace = Math.hypot(p.mx, p.my), full = C.moveSpeed * R.speedScale;
+  if (p.slide < 0) p.slide = Math.min(0, p.slide + dt);
+  if (p.slide > 0) { p.slide -= dt; if (p.slide <= 1e-9 || !duck || p.air > 0.1 || p.dashT > 0) p.slide = -R.slideWait; }
+  else if (duck && cmd.duck && p.duck === 0 && p.slide === 0 && p.air === 0 && p.dashT <= 0 && R.slideTime > 0 && pace > full * R.slideFrom) { p.slide = R.slideTime; const k = Math.max(1, (full * R.slideSpeed) / pace); p.mx *= k; p.my *= k; }
   p.duck = duck ? Math.min(1, p.duck + dt / 0.12) : Math.max(0, p.duck - dt / 0.12);
   const tall = tallness(p), grounded = p.air === 0;
 
@@ -112,6 +117,13 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
     p.dashT = p.dashT - dt <= 1e-9 ? 0 : p.dashT - dt;
     p.mx = p.dashX * speed;
     p.my = p.dashY * speed;
+  } else if (p.slide > 0) {
+    // You can only steer a little.
+    const now = Math.hypot(p.mx, p.my) || 1, want = Math.max(full * 0.5, now - ((full * (R.slideSpeed - 0.5)) / R.slideTime) * dt), x = p.mx / now + ix * R.slideSteer * dt, y = p.my / now + iy * R.slideSteer * dt, l = Math.hypot(x, y) || 1;
+    p.mx = (x / l) * want;
+    p.my = (y / l) * want;
+    p.x += p.mx * dt;
+    p.y += p.my * dt;
   } else {
     const dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), max = C.moveAccel * (grounded ? 1 : R.airControl) * dt, k = d > max ? max / d : 1;
     p.mx += dx * k;

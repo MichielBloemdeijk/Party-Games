@@ -27,6 +27,16 @@ function setup(rows: string[], ...ids: string[]) {
 const FLAT = Array<string>(5).fill("..........");
 const lane = (row: string) => ["..........", "..........", row, "..........", ".........."];
 
+describe("time is up", () => {
+  const late = (a: number, b: number) => { const g = setup(FLAT, "a", "b"); g.sim.setMode("splatrace"); g.sim.startMatch(); while (g.sim.state.phase !== "playing") g.sim.tick(DT); g.p("a").kos = a; g.p("b").kos = b; g.sim.state.timer = g.sim.content.modes.splatrace.timeLimit - DT; g.run(0.1); return g; };
+  test("whoever is ahead wins", () => { expect(late(3, 2).sim.state.winner).toBe("a wins the match!"); });
+  test("after a tie the next splat wins", () => {
+    const g = late(2, 2); expect(g.sim.state.phase).toBe("playing"); g.run(3); expect(g.sim.state.phase).toBe("playing");
+    g.p("b").kos++; g.run(0.1); expect(g.sim.state.winner).toBe("b wins the match!");
+  });
+  test("but it does not go on for ever", () => { const g = late(0, 0); g.run(g.sim.content.modes.splatrace.overtime + 0.2); expect(g.sim.state.winner).toBe("Draw"); });
+});
+
 describe("shapes", () => {
   test("lines hit boxes, barrels and slopes from the right side", () => {
     const box = makeSolid({ w: 2, d: 2, z1: 2 }), ramp = makeSolid({ kind: "ramp", w: 2, d: 2, z1: 2 }), can = makeSolid({ kind: "can", w: 2, z1: 2 });
@@ -67,9 +77,58 @@ describe("moving in 3D", () => {
     g.run(0.3); expect(g.p("a").duck).toBe(1);
     g.run(1, { a: { mx: 1 } }); expect(g.p("a").x).toBeGreaterThan(1.4); expect(g.p("a").duck).toBe(0);
   });
+  test("crouching while you run is a slide, crouching from standing still is not", () => {
+    const far = (run: boolean) => {
+      const g = setup(FLAT, "a"); g.put("a", -8, 0);
+      if (run) g.run(0.5, { a: { mx: 1 } });
+      const from = g.p("a").x; g.run(0.5, { a: { mx: 1, duck: true } }); return g.p("a").x - from;
+    };
+    expect(far(true)).toBeGreaterThan(far(false) * 1.8);
+  });
   test("nobody leaves the field", () => {
     const g = setup(FLAT, "a"); g.put("a", 8, 0); g.run(2, { a: { mx: 1, dash: true, jump: true } });
     expect(g.p("a").x).toBeLessThan(10);
+  });
+});
+
+/** A match of bots, without anybody watching. */
+function bots(level: string, seed: number, n: number, emit: (f: Fx, sim: PaintSim) => void = () => {}) {
+  const content = defaultContent(); Object.assign(content.modes.splatrace, { countdown: 0, koTarget: 99, timeLimit: 0 });
+  const sim: PaintSim = new PaintSim({ content, rng: rngFrom(seed), emit: (f) => emit(f, sim) });
+  sim.toLobby(); sim.setMode("splatrace"); sim.setLevel(level); sim.setBots(n); sim.startMatch();
+  return sim;
+}
+describe("starting and coming back", () => {
+  const levels = Object.keys(defaultContent().levels);
+  test.each(levels)("everybody starts out of sight and looks at open ground on %s", (level) => {
+    for (let seed = 1; seed < 5; seed++) {
+      const sim = bots(level, seed, 8), all = [...sim.state.players.values()];
+      let near = Infinity, seen = 0;
+      for (const a of all) for (const b of all) if (a !== b) { near = Math.min(near, Math.hypot(a.x - b.x, a.y - b.y)); if (sim.clear(a.x, a.y, 1.4, b.x, b.y, 1.4)) seen++; }
+      expect(near).toBeGreaterThan(5.5); expect(seen).toBeLessThanOrEqual(2);
+      for (const p of all) expect((castRay(sim.solids(), p.x, p.y, 1.4, Math.cos(p.aim) * 20, Math.sin(p.aim) * 20, 0)?.t ?? 1) * 20).toBeGreaterThan(6);
+    }
+  });
+  test("every life has its own number, so that a player looks the new way", () => {
+    const sim = bots("towers", 1, 2), [id, p] = [...sim.state.players][0], was = p.born; sim.spawn(id); expect(p.born).toBe((was + 1) % 256);
+  });
+  test("a life is hardly ever over before it began", () => {
+    const share: Record<string, number> = {};
+    for (const level of levels) {
+      let all = 0, short = 0;
+      for (let seed = 1; seed < 4; seed++) {
+        const born = new Map<string, number>(), sim = bots(level, seed, 6, (f, s) => { if (f.k === "out") { all++; if (s.time - (born.get(f.id) ?? 0) < 5) short++; } }), was = new Map<string, number>();
+        for (let i = 0; i < 60 * 100; i++) { sim.tick(DT); for (const [id, p] of sim.state.players) if (was.get(id) !== p.born) { was.set(id, p.born); born.set(id, sim.time); } }
+      }
+      share[level] = Math.round((100 * short) / all);
+    }
+    console.log("% of lives under 5 seconds", share);
+    for (const [level, s] of Object.entries(share)) expect(s, level).toBeLessThan(12);
+    expect(Object.values(share).reduce((a, b) => a + b, 0) / levels.length).toBeLessThan(9);
+  }, 120000);
+  test("one balloon or grenade never takes out somebody who was not hit yet", () => {
+    const { weapons: W, world, classes } = defaultContent();
+    for (const id of ["launcher", "grenade"]) expect(W[id].damage).toBeLessThan(world.main.health * classes.allrounder.health);
   });
 });
 
@@ -86,7 +145,7 @@ describe("paint", () => {
   });
   test("a block stops paint and gets a mark, a crouched player is hidden behind it", () => {
     const g = setup(lane("....1....."), "a", "b"); g.put("a", -6, 0); g.put("b", 1, 0);
-    g.run(0.8, { a: { a: true, pitch: 0 }, b: { duck: true } });
+    g.run(0.8, { a: { a: true, pitch: -0.05 }, b: { duck: true } });
     expect(g.p("b").hp).toBe(100); expect(g.fx.some((f) => f.k === "splat")).toBe(true);
   });
   test("high ground can shoot down over cover", () => {
