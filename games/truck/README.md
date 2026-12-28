@@ -54,11 +54,14 @@ dirt 8  : quarry, . 503 208 ford, plaza
 place harbour The_Harbour harbour right
 town 150 285 75 14                x, y, radius, how many houses
 wood 190 90 120 90                x, y, radius, how many trees
+thing windmill 326 404 60         something to steer by: what, x, y, and where it looks in degrees
 # This is a comment
 ```
 
 - A road is a name and a place per point. `.` is a point without a name, that only bends the road. A name that was there before needs no place: that is a crossing.
 - After the place come the height, when it matters, and `bridge` or `ford`.
+- Houses stand in rows along the roads of a town, with their front to the street, and the middle fills up first.
+- Things are `lighthouse`, `windmill`, `church`, `mast`, `tower`, `barn`, `silo` and `wheel` (a big wheel at the fair). A hill can also have a height below 0: that is a pit.
 - `place look Name_With_Underscores node side` makes a yard next to a named point, on the left or the right of the road. Looks are `harbour`, `town`, `hut`, `market`, `quarry`, `zoo` and `mill`.
 - The land bends towards the roads by itself. Trees and houses keep away from them.
 

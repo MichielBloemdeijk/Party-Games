@@ -14,6 +14,8 @@ export interface Dock { x: number; y: number; a: number; depot: number; n: numbe
 export interface Stand { x: number; y: number; a: number; depot: number; n: number }
 export interface Depot { n: number; look: string; name: string; node: number; x: number; y: number; h: number; /** From the building to the road. */ a: number; docks: Dock[]; stands: Stand[] }
 export interface Box { kind: "house" | "shed" | "post"; x: number; y: number; a: number; /** Along `a`, and across. Half of it. */ hx: number; hy: number; tall: number; h: number; seed: number; r: number }
+/** Something to steer by, that you see from far away: a windmill, a lighthouse. `a` is where its front points. */
+export interface Thing { what: string; x: number; y: number; h: number; a: number }
 export interface Tree { x: number; y: number; h: number; size: number; kind: "pine" | "round" }
 export interface Ground { /** On a road or in a yard. */ hard: boolean; h: number; road: number; s: number; /** Metres to the right of the middle of the road. */ side: number; /** Metres to the edge of the road. Below 0 is on it. */ off: number; depot: number; ford: boolean; bridge: boolean }
 
@@ -32,7 +34,7 @@ interface Blob { x: number; y: number; r: number; h: number }
 export class Country {
   readonly w: number; readonly d: number;
   readonly roads: Road[] = []; readonly nodes: Node[] = []; readonly depots: Depot[] = [];
-  readonly boxes: Box[] = []; readonly trees: Tree[] = [];
+  readonly boxes: Box[] = []; readonly trees: Tree[] = []; readonly things: Thing[] = [];
   /** Lines of water with their half width. */
   readonly rivers: { half: number; pts: { x: number; y: number }[] }[] = [];
   readonly names = new Map<string, number>();
@@ -45,7 +47,7 @@ export class Country {
 
   constructor(text: string) {
     let size = 1, w = 800, d = 560;
-    const roads: { kind: RoadKind; half: number; at: string[][] }[] = [], places: string[][] = [], towns: string[][] = [], woods: string[][] = [];
+    const roads: { kind: RoadKind; half: number; at: string[][] }[] = [], places: string[][] = [], towns: string[][] = [], woods: string[][] = [], things: string[][] = [];
     for (const raw of text.split("\n")) {
       const line = raw.trim(), [word, ...rest] = line.split(/\s+/);
       if (!line || word === "#") continue;
@@ -57,6 +59,7 @@ export class Country {
       else if (word === "place") places.push(rest);
       else if (word === "town") towns.push(rest);
       else if (word === "wood") woods.push(rest);
+      else if (word === "thing") things.push(rest);
     }
     this.w = w * size; this.d = d * size;
     this.nx = Math.ceil(this.w / GRID) + 1; this.ny = Math.ceil(this.d / GRID) + 1; this.high = new Float64Array(this.nx * this.ny);
@@ -67,6 +70,11 @@ export class Country {
     for (const s of this.depots) s.h = this.nodes[s.node].h;
     this.ways();
     for (const d of this.depots) this.boxes.push({ kind: "shed", ...this.out(d, -YARD.deep / 2 - YARD.shed / 2 - 0.2, 0), a: d.a, hx: YARD.shed / 2, hy: YARD.wide / 2, tall: 8, h: d.h, seed: d.n, r: Math.hypot(YARD.shed, YARD.wide) / 2 });
+    for (const [what, x, y, turn] of things) {
+      const px = Number(x) * size, py = Number(y) * size, a = (Number(turn) || 0) / 180 * Math.PI, foot = FEET[what], h = this.land(px, py);
+      this.things.push({ what, x: px, y: py, h, a });
+      if (foot) this.boxes.push({ kind: "post", x: px, y: py, a, hx: foot[0], hy: foot[1], tall: foot[2], h, seed: this.things.length, r: Math.hypot(foot[0], foot[1]) });
+    }
     towns.forEach((t, n) => this.town(Number(t[0]) * size, Number(t[1]) * size, Number(t[2]) * size, Number(t[3]), rngFrom(n + 11)));
     woods.forEach((t, n) => this.wood(Number(t[0]) * size, Number(t[1]) * size, Number(t[2]) * size, Number(t[3]), rngFrom(n + 77)));
     for (const b of this.boxes) for (let x = Math.floor((b.x - b.r - 3) / CELL); x <= Math.floor((b.x + b.r + 3) / CELL); x++) for (let y = Math.floor((b.y - b.r - 3) / CELL); y <= Math.floor((b.y + b.r + 3) / CELL); y++) { const k = y * 4096 + x, l = this.boxCells.get(k); if (l) l.push(b); else this.boxCells.set(k, [b]); }
@@ -78,9 +86,9 @@ export class Country {
   private base(x: number, y: number): number {
     let h = 3 + Math.sin(x * 0.021 + 1.3) * Math.sin(y * 0.026 + 0.4) * 1.6 + Math.sin(x * 0.009 - y * 0.013) * 1.2;
     for (const b of this.hills) { const d = Math.hypot(x - b.x, y - b.y) / b.r; if (d < 1) h += b.h * (1 - d * d) * (1 - d * d); }
-    // The edge of the world is steep, so nobody wonders why it ends.
-    const edge = Math.min(x, y, this.w - x, this.d - y);
-    return h + 16 * smooth(1 - edge / 34) ** 2;
+    // Hills around the edge of the world, one higher than the other.
+    const edge = Math.min(x, y, this.w - x, this.d - y), high = 11 + Math.sin(x * 0.017 + 2) * 4 + Math.sin(y * 0.023 + x * 0.006) * 5;
+    return h + high * smooth(1 - edge / 44) ** 2;
   }
 
   private road(kind: RoadKind, half: number, at: string[][], size: number): void {
@@ -169,14 +177,23 @@ export class Country {
     for (const d of this.depots) { const dx = x - d.x, dy = y - d.y, c = Math.cos(d.a), s = Math.sin(d.a); if (Math.abs(dx * c + dy * s + 7) < YARD.deep / 2 + 10 + gap && Math.abs(dy * c - dx * s) < YARD.wide / 2 + 3 + gap) return false; }
     return true;
   }
+  /** Houses in rows along the roads, with their front to the street. The middle of the town fills up first. */
   private town(x: number, y: number, r: number, count: number, rng: () => number): void {
-    for (let tries = 0, made = 0; tries < count * 40 && made < count; tries++) {
-      const a = rng() * Math.PI * 2, far = Math.sqrt(rng()) * r, px = x + Math.cos(a) * far, py = y + Math.sin(a) * far, hx = 4 + rng() * 1.6, hy = 4 + rng() * 3, big = Math.hypot(hx, hy);
-      if (!this.free(px, py, big + 1.5) || this.boxes.some((b) => Math.hypot(b.x - px, b.y - py) < b.r + big + 2.5)) continue;
-      const g = this.nearest(px, py), t = this.at(this.roads[g.road], g.s);
-      if (g.off > 26) continue;
-      this.boxes.push({ kind: "house", x: px, y: py, a: Math.atan2(t.dy, t.dx) + Math.PI / 2, hx, hy, tall: 4.5 + Math.floor(rng() * 3) * 2.6, h: this.land(px, py), seed: Math.floor(rng() * 1e6), r: big });
-      made++;
+    const rows: { road: Road; side: number; way: number; s: number; done: boolean }[] = [];
+    for (const road of this.roads) {
+      if (road.kind === "dirt") continue;
+      const mid = road.pts.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a));
+      if (Math.hypot(mid.x - x, mid.y - y) < r) for (const side of [1, -1]) for (const way of [1, -1]) rows.push({ road, side, way, s: mid.s + way * 1.5, done: false });
+    }
+    for (let made = 0, tries = 0; made < count && tries < 900 && rows.some((q) => !q.done); tries++) {
+      const row = rows[tries % rows.length];
+      if (row.done) continue;
+      const hx = 4 + rng() * 1.4, hy = 3.6 + rng() * 2.6, s = row.s + row.way * hy, p = this.at(row.road, clamp(s, 0, row.road.len)), far = row.road.half + 5.5 + rng() * 2 + hx, px = p.x - p.dy * row.side * far, py = p.y + p.dx * row.side * far, big = Math.hypot(hx, hy);
+      if (s < 0 || s > row.road.len || Math.hypot(px - x, py - y) > r) { row.done = true; continue; }
+      const fits = this.free(px, py, hx + 2.5) && this.boxes.every((b) => Math.hypot(b.x - px, b.y - py) > (b.kind === "house" ? Math.min(b.hx + hx, b.hy + hy) * 0.98 : b.r + big));
+      if (fits) { this.boxes.push({ kind: "house", x: px, y: py, a: Math.atan2(-p.dx * row.side, p.dy * row.side), hx, hy, tall: 3.2 + Math.floor(rng() * 2.6) * 2.8, h: this.land(px, py), seed: Math.floor(rng() * 1e6), r: big }); made++; }
+      // Mostly wall to wall, with a garden here and there.
+      row.s = s + row.way * (fits ? hy + (rng() < 0.55 ? 0.3 : 3 + rng() * 5) : 3);
     }
   }
   private wood(x: number, y: number, r: number, count: number, rng: () => number): void {
@@ -272,6 +289,8 @@ export class Country {
   }
 }
 const NONE: readonly never[] = [];
+/** What you can bump into at the foot of a thing: half of it along and across, and how tall. */
+const FEET: Record<string, [number, number, number]> = { windmill: [3.4, 3.4, 14], lighthouse: [3, 3, 24], church: [8, 4.6, 12], tower: [3.4, 3.4, 16], mast: [1.6, 1.6, 30], silo: [3.2, 6.4, 14], wheel: [2, 7, 26], barn: [6, 9, 8] };
 
 /** How far a point is from a line. */
 export function lineGap(pts: readonly { x: number; y: number }[], x: number, y: number): number {

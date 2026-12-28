@@ -4,24 +4,28 @@ import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 
 /** Pudding Hills. README.md explains the words. */
 const PUDDING = `
-size 800 560 1.18
-hill 290 70 190 30
+size 800 600 1
+hill 290 70 190 31
 hill 430 50 130 22
-hill 620 60 150 17
-hill 215 385 80 8
-hill 600 400 90 9
-hill 470 420 60 6
-hill 60 200 70 9
-water 26 : 500 135, 503 210, 498 300, 520 400, 515 512, 530 575
-water 70 : 0 545, 130 562, 260 572
+hill 620 50 150 15
+hill 205 385 70 9
+hill 590 410 80 9
+hill 460 420 60 6
+hill 50 190 80 12
+hill 690 385 50 8
+hill 560 215 55 7
+hill 648 172 40 -7
+water 26 : 500 135, 503 210, 498 300, 520 400, 515 512, 530 600
 water 40 : 500 120, 500 150
-main 17 : harbour 130 462, . 205 482, m1 285 502, cross 395 508, . 478 508 6 bridge, . 556 506 6 bridge, . 625 494, mill 690 478
+water 110 : -100 594, 900 598
+main 17 : harbour 130 462, . 205 482, m1 285 502, cross 395 506, . 478 504 7 bridge, . 556 502 7 bridge, . 625 494, mill 690 478
 road 11 : harbour, . 72 425, . 66 340, town 118 272, . 130 208, . 196 186, . 262 176, . 272 130, . 206 118, . 196 74, . 262 58, hut 340 70, . 425 74, . 515 88, quarry 606 104, . 695 122, . 742 195, zoo 716 290, . 748 365, . 738 435, mill
-road 11 : town, . 185 246, market 262 268, plaza 372 286, . 446 298 5 bridge, . 548 296 5 bridge, farm 630 300, zoo
+road 11 : town, . 185 246, market 262 268, plaza 372 286, . 446 298 6 bridge, . 548 296 6 bridge, farm 630 300, zoo
 road 11 : cross, . 384 440, . 392 360, plaza, . 366 205, . 336 150, hut
 road 9 : farm, . 612 375, . 640 430, mill
 dirt 8 : quarry, . 566 172, . 503 208 ford, . 436 232, plaza
 dirt 8 : harbour, . 178 405, . 238 352, . 306 332, plaza
+dirt 8 : quarry, . 641 158, . 652 228, farm
 place harbour The_Harbour harbour right
 place town Old_Pudding town left
 place hut Thin_Air_Inn hut left
@@ -29,23 +33,32 @@ place market The_Market market right
 place quarry The_Big_Hole quarry left
 place zoo Knees_Zoo zoo left
 place mill The_Soup_Works mill right
-town 150 285 75 14
-town 360 285 90 22
-town 285 250 70 8
-town 640 325 60 7
-town 670 455 60 5
-town 95 430 60 6
-wood 190 90 120 90
-wood 440 160 80 50
-wood 230 420 80 45
-wood 560 230 70 40
-wood 460 420 60 35
-wood 680 390 60 30
-wood 60 180 70 35
-wood 700 60 80 40
-wood 600 420 70 35
-wood 330 400 60 30
-wood 320 440 90 25
+town 160 254 80 20
+town 340 285 90 20
+town 640 312 60 10
+town 660 460 55 6
+town 90 440 55 8
+wood 190 90 130 130
+wood 440 160 80 60
+wood 230 420 70 50
+wood 560 230 60 40
+wood 460 420 60 45
+wood 680 390 60 40
+wood 50 180 70 45
+wood 710 60 90 60
+wood 600 420 70 40
+wood 330 400 60 40
+wood 320 440 90 30
+wood 420 40 90 40
+thing lighthouse 38 520
+thing windmill 326 404 60
+thing windmill 296 424 40
+thing church 214 208 80
+thing mast 372 34
+thing tower 566 330 0
+thing barn 446 352 100
+thing silo 470 366 100
+thing wheel 768 262 180
 `;
 
 /** The built-in content. Each entry lists only what differs from the defaults in spec.ts. */
