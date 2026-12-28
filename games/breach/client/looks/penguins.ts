@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { ball, bead, block as cut, box, can, cone, dome, gemShape, glow, hoop, bones, keg, shell as spiral, join, many, mesh, moves, simple, slab, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { ball, bead, block as cut, box, can, cone, dome, gemShape, glow, hoop, bones, keg, shell as spiral, join, many, melt, mesh, moves, simple, slab, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { plain } from "../bake.ts";
 
 // Rounding costs nine times the triangles.
 const soft = simple ? box : new RoundedBoxGeometry(1, 1, 1, 1, 0.13);
@@ -186,6 +187,8 @@ export const penguins: Look = {
       const side = n % 4, along = some(n) * 1.3 - 0.15, off = 2 + some(n + 50) * 12, s = 0.5 + some(n + 9) * 1.3;
       mesh(g, soft, "#e6f3fb", [side < 2 ? along * w : side === 2 ? -off : w + off, -1.05, side > 1 ? along * h : side ? h + off : -off], [s * 1.5, 0.3, s], {}, [0, some(n + 3) * 6, 0]);
     }
+    // One draw instead of forty, and no shadow: nobody walks there.
+    melt(g, plain()); g.traverse((o) => { o.castShadow = false; });
     return g;
   },
 };

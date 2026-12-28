@@ -100,7 +100,9 @@ export class Rock {
     // One ring of pieces more than the map has, so that the mountain never ends.
     for (let y = -SIZE; y < h + SIZE; y += SIZE) for (let x = -SIZE; x < w + SIZE; x += SIZE) {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
-      mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.obj.add(mesh);
+      mesh.receiveShadow = true; mesh.visible = false; this.obj.add(mesh);
+      // Nobody walks outside the map, so the shadows there are not worth a draw.
+      mesh.castShadow = x >= 0 && y >= 0 && x < w && y < h;
       this.chunks.push({ mesh, x, y, stale: true });
     }
   }

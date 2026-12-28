@@ -346,6 +346,8 @@ export class BreachView {
     }
     for (const [id, f] of this.flying) if (!state.arrows.has(id) && !state.bombs.has(id) && !state.sacks.has(id)) { trash(f.obj); this.flying.delete(id); }
 
+    // From so far away nobody sees the shadow of a fence, and each of them costs a draw.
+    const shade = !wide; for (const t of this.things.values()) if (t.obj.userData.shade !== shade) { t.obj.userData.shade = shade; t.obj.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = shade; }); }
     for (const t of this.things.values()) {
       t.obj.visible = near(t.x, t.y, 3); if (!t.obj.visible) continue;
       t.move?.(now);
