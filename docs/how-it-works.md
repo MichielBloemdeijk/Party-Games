@@ -152,6 +152,8 @@ Only games started together offer rounds to each other. For example, with `npm r
 
 Such a game can also go on for days: `unsaved()` and `restore()` keep the match itself in `saves/<game>/match.json`, and `call()` shows people in other games that they are needed. `stays()` says whether the match goes on when nobody is there. What such games share is in `core/`:
 
+If a match file cannot be read or the game reports an unknown format, the server first keeps a copy beside it as `match.json.unreadable-<timestamp>`. If the copy fails, that room stops writing match saves until restart. Check the server log for the filename.
+
 | Path | What it has |
 |---|---|
 | `core/shared/trip.ts` | Asking for a round, and an order when no answer comes |

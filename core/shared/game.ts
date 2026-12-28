@@ -56,8 +56,8 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   keepSeat?(id: string, seat: number): void;
   /** Only for games that go on for days. Asked after every step: everything needed to go on after a restart, or undefined when nothing has changed since. It is kept in SAVE_DIR/<game>/match.json. */
   unsaved?(): object | undefined;
-  /** What unsaved() gave before the restart. Anything that cannot be used is ignored. */
-  restore?(saved: unknown): void;
+  /** What unsaved() gave before the restart. Return false for an unknown format so the server keeps a recovery copy. */
+  restore?(saved: unknown): void | false;
   /** Whether this match goes on while nobody is here. Only for games with restore() that also have short matches. Without this it always does. */
   stays?(): boolean;
   /** Only for games that people leave for a while. Whom it needs now, if anybody. */

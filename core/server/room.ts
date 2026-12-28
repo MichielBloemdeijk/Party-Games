@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
@@ -340,11 +340,26 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
     /** The match itself, for games that go on for days. */
     matchFile = join(dirname(saveFile), game, "match.json");
+    private canWriteMatch = true;
     goOn() {
-      try { if (existsSync(this.matchFile)) this.sim.restore!(JSON.parse(readFileSync(this.matchFile, "utf8"))); }
-      catch (e) { console.warn(`Could not go on with ${this.matchFile}`, e); }
+      if (!existsSync(this.matchFile)) return;
+      try {
+        const saved = JSON.parse(readFileSync(this.matchFile, "utf8"));
+        if (this.sim.restore!(saved) !== false) return;
+        console.warn("Unknown match format", this.matchFile);
+      } catch (e) { console.warn(`Could not go on with ${this.matchFile}`, e); }
+      // A new lobby can write on its very first tick. Preserve the original bytes before allowing that.
+      const copy = `${this.matchFile}.unreadable-${Date.now()}`;
+      try {
+        copyFileSync(this.matchFile, copy, constants.COPYFILE_EXCL);
+        console.warn("Kept the original match at", copy);
+      } catch (e) {
+        this.canWriteMatch = false;
+        console.warn(`Could not back up ${this.matchFile}. Match saving disabled for this room.`, e);
+      }
     }
     writeMatch(match: object) {
+      if (!this.canWriteMatch) return;
       // Written next to it first, so that a crash halfway cannot break the old one.
       try { mkdirSync(dirname(this.matchFile), { recursive: true }); writeFileSync(`${this.matchFile}.new`, JSON.stringify(match)); renameSync(`${this.matchFile}.new`, this.matchFile); }
       catch (e) { console.warn(`Could not save ${this.matchFile}`, e); }
