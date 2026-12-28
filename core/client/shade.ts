@@ -108,3 +108,10 @@ export function rim<M extends THREE.Material>(m: M, strength = 1, width = 2.6): 
       outgoingLight += rimColor * (re * rs * rimPower) * (.35 + .65 * diffuseColor.rgb);`,
   });
 }
+
+const last = new Map<string, THREE.Material>();
+/**
+ * Disposes of a material as soon as the next one of its kind goes. three.js throws a shader away together with the last material that
+ * uses it, and making it again for the next bomb takes long enough to see. This way one always stays.
+ */
+export function retire(kind: string, m: THREE.Material): void { const was = last.get(kind); if (was === m) return; last.set(kind, m); was?.dispose(); }

@@ -12,6 +12,7 @@ import express from "express";
 import type { Overview } from "../shared/game.ts";
 import { PERIODS } from "../shared/stats.ts";
 import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
+import { compressed, forever } from "./files.ts";
 import { ROOT, pick, tables } from "./games.ts";
 import { History } from "./history.ts";
 import { playerId } from "./player.ts";
@@ -117,8 +118,10 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 if (serving) {
+  const dist = join(ROOT, "dist");
+  app.use(compressed(dist, (path) => (games.includes(path.slice(1)) ? `games${path}/index.html` : null)));
   for (const id of games) app.get(`/${id}`, (_req, res) => res.sendFile(join(ROOT, "dist/games", id, "index.html")));
-  app.use(express.static(join(ROOT, "dist")));
+  app.use(express.static(dist, { setHeaders: (res, file) => { const long = forever(file.slice(dist.length)); if (long) res.setHeader("Cache-Control", long); } }));
 } else {
   // Every copy has its own cache, because two that start together would break each other's.
   const vite = await (await import("vite")).createServer({ root: ROOT, cacheDir: `node_modules/.vite/${port}`, appType: "mpa", server: { middlewareMode: true, hmr: { server } } });

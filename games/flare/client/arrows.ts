@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ADD, Many, SHARED, VEIL, X, Z, screen, shared } from "./look.ts";
+import { Many, VEIL, X, Z, screen, shared } from "./look.ts";
 
 export interface Arrow { from: number; to: number; owner: number; /** 0..1: how much of it is there. */ on: number; /** Into a system of somebody else. */ attack: boolean; /** A number that shifts it to the side, for arrows that cross. */ side?: number; jump?: boolean; fade?: number; /** To a fleet of your own: a dashed line. */ join?: boolean }
 const STEPS = 22;
@@ -42,9 +42,26 @@ export class Arrows {
     const dark = (of: THREE.Mesh, vertexShader: string, dash: string) => { const m = new THREE.Mesh(of.geometry, new THREE.ShaderMaterial({ ...flat, uniforms: uniforms(1), vertexShader, fragmentShader: `varying vec2 p; varying vec4 c, k; uniform float t; void main() { ${dash} float a = .92 * c.a * dash * smoothstep(1., .9, ${of === this.bodies.mesh ? "abs(p.x)" : "0."}); gl_FragColor = vec4(vec3(.012, .016, .045) * a, a); }` })); m.frustumCulled = false; m.renderOrder = 10; of.add(m); };
     dark(this.bodies.mesh, bodyV, DASH.replace(".62, .56", ".86, .8")); dark(this.heads.mesh, headV.replace("o = position.xy * (1. + big * .3) * 1.12", "o = (position.xy + vec2(0., 17.)) * 1.42 - vec2(0., 17.)"), "float dash = 1.;");
     this.lanes = new Many(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
-      ...ADD, uniforms: shared(), side: THREE.DoubleSide,
-      vertexShader: "attribute vec4 at, tint; varying vec2 p; varying vec4 c; varying float l; void main() { vec2 d = at.zw - at.xy; l = length(d); vec2 f = d / l, s = vec2(-f.y, f.x), m = at.xy + d * position.y + s * position.x * .13; p = vec2(position.x * 2., position.y); c = tint; gl_Position = projectionMatrix * viewMatrix * vec4(m.x, .03, m.y, 1.); }",
-      fragmentShader: `varying vec2 p; varying vec4 c; varying float l; ${SHARED} void main() { float w = abs(p.x), end = smoothstep(0., .22, p.y) * smoothstep(1., .78, p.y), dots = smoothstep(.3, .1, length(vec2(w * .13, (fract(p.y * l * 3.2 - t * .22 * c.a) - .5) / 3.2)) / .13); gl_FragColor = vec4(c.rgb * end * (exp(-w * w * 5.) * .3 + dots * .85), 1.); }`,
+      ...VEIL, uniforms: { ...shared(), scr: screen }, side: THREE.DoubleSide,
+      vertexShader: `attribute vec4 at, tint; uniform vec3 scr; varying vec2 p; varying vec4 c;
+        void main() {
+          vec4 a = projectionMatrix * viewMatrix * vec4(at.x, .03, at.y, 1.);
+          vec4 b = projectionMatrix * viewMatrix * vec4(at.z, .03, at.w, 1.);
+          vec2 d = (b.xy / b.w - a.xy / a.w) * scr.xy;
+          vec4 q = mix(a, b, position.y);
+          // Keep the lane readable when zoomed out. The darker edge also shows up against bright stars.
+          q.xy += vec2(-d.y, d.x) / max(length(d), .001) * position.x * (9. * scr.z) * q.w / scr.xy;
+          gl_Position = q; p = vec2(position.x * 2., position.y); c = tint;
+        }`,
+      fragmentShader: `varying vec2 p; varying vec4 c; uniform float t;
+        void main() {
+          float w = abs(p.x), end = smoothstep(0., .14, min(p.y, 1. - p.y));
+          float edge = 1. - smoothstep(.65, 1., w), core = 1. - smoothstep(.24, .58, w);
+          float pulse = c.a * pow(.5 + .5 * cos(6.283 * (p.y - t * .6)), 6.);
+          vec3 ink = mix(vec3(.016, .012, .064), c.rgb + pulse * .36, core);
+          float alpha = end * edge * .94;
+          gl_FragColor = vec4(ink * alpha, alpha);
+        }`,
     }), 1400, { at: 4, tint: 4 }, 1);
     this.obj.add(this.lanes.mesh, this.bodies.mesh, this.heads.mesh);
   }
@@ -52,9 +69,9 @@ export class Arrows {
     this.lanes.clear();
     each((a, b, c) => {
       if (!this.lanes.room) return;
-      const x = X(a), z = Z(a), dx = X(b) - x, dz = Z(b) - z, cut = 0.24;
+      const x = X(a), z = Z(a), dx = X(b) - x, dz = Z(b) - z, cut = 0.19;
       this.lanes.set("at", x + dx * cut, z + dz * cut, x + dx * (1 - cut), z + dz * (1 - cut));
-      if (c) this.lanes.set("tint", c.r * 0.75 + 0.12, c.g * 0.75 + 0.12, c.b * 0.75 + 0.12, 1); else this.lanes.set("tint", 0.2, 0.27, 0.4, 0);
+      if (c) this.lanes.set("tint", c.r * 0.94 + 0.32, c.g * 0.94 + 0.32, c.b * 0.94 + 0.32, 1); else this.lanes.set("tint", 0.48, 0.64, 0.96, 0);
       this.lanes.next();
     });
     this.lanes.done();

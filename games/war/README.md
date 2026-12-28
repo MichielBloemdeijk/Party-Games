@@ -41,6 +41,28 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 
 It has a room, settings and a big screen (`/war?table=battle&watch`) of its own, so a war of days waits while you play. A battle is not saved, and stops when everybody has gone. It uses the same rules as the end of a war, with `battle: true` in `sim.ts` and its modes in `library.ts`.
 
+### Last Battle controls
+
+Press **K** for the in-game guide. The battle keeps running while you read. Keycaps on buttons and flight times match the keyboard controls. You can also tap the controls or drag a fleet to its destination.
+
+| Keys | Action |
+| --- | --- |
+| Enter | Ready at the start of an act |
+| Space or Shift + Space | Next or previous fleet |
+| R or B | Select your home ship or cycle production sites |
+| S or A | Choose half or all. Small fleets that cannot split start on all. |
+| 1 through 9 and 0 | Launch to the matching number beside a flight time or EXIT. A launch clears the selection. |
+| Q, W, E | Build darts, tanks or bombers at your selected base |
+| F | Find a fleet in danger. Choose an EXIT to send it away. |
+| [ or ] | Inspect the previous or next place. Shift-click also inspects without launching. |
+| I, L, C | Show your territory, the leader’s territory or the full map |
+| Arrows, + and minus, Z and X | Pan, zoom and rotate |
+| V | Fly or return to the map. In flight, use the numbered actions or Enter for the main action. |
+| H or Esc | Rules or cancel. Esc opens the menu when nothing is selected. |
+| C, P, Shift + N on the podium | Map, prizes or another battle as host |
+
+The desktop bar shows how many crowns you earn in ten seconds. A full base stops building until ships leave. A bot with no planets and a full home fleet attacks the weakest reachable defence before time runs out.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:

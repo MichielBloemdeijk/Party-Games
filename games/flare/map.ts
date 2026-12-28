@@ -105,5 +105,28 @@ function attemptGalaxy(level: LevelDef, empires: number, rng: () => number, hole
   for (let i = 0; i < SIZE; i++) if (isOpen(land[i]) && find(i) === home) size++;
   if ((starts.some((s) => find(s) !== home) || size < empires * 14) && holes) return null;
   for (let i = 0; i < SIZE; i++) if (isOpen(land[i]) && find(i) !== home) { land[i] = LAND.VOID; lanes[i] = 0; }
+  // Once connected, keep Narrow Lanes sparse but give every choke point a way around.
+  if (level.detours) {
+    const stars = land.flatMap((kind, i) => isOpen(kind) ? [i] : []);
+    for (const blocked of stars) {
+      // Join the remaining lanes with this star removed. Adding links can never undo an earlier detour.
+      for (const i of stars) root[i] = i;
+      let groups = stars.length - 1;
+      const join = (i: number, k: number) => {
+        const j = AROUND[i][k];
+        if (i === blocked || j === blocked || !isOpen(land[i]) || !isOpen(land[j])) return false;
+        const a = find(i), b = find(j);
+        if (a === b) return false;
+        root[a] = b; groups--; return true;
+      };
+      for (const i of stars) for (let k = 0; k < 3; k++) if (lanes[i] & (1 << k)) join(i, k);
+      if (groups === 1) continue;
+      for (const [i, k] of rest) {
+        if (join(i, k)) link(i, k);
+        if (groups === 1) break;
+      }
+      if (groups > 1) return null; // A gap in the terrain itself. Retry with fewer holes.
+    }
+  }
   return { land, lanes, starts };
 }

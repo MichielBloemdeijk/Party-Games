@@ -118,7 +118,7 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
   // In a campaign other systems count by what they give, and more when there is little of that in stock.
   const x = w.extra, need = x ? (x.minerals < 15 ? 1.3 : x.minerals < 40 ? 0.9 : 0.4) : 0;
   const land = (i: number) => x && b.land[i] === LAND.DWARF ? need * x.dwarf * (x.boom === "minerals" ? 2 : 1) : x && b.land[i] === LAND.NEBULA ? 0.3 + (x.science ? x.nebula * (x.boom === "science" ? 2 : 1) : 0) : (b.land[i] === LAND.GIANT ? rules.giantYield : b.land[i] === LAND.NEBULA ? 0.4 : rules.systemYield);
-  const worth = (i: number) => m.hold * (land(i) + (b.build[i] & BUILD.MINE ? rules.mineYield : 0) + (b.build[i] & (BUILD.SHIELD | BUILD.FORT | BUILD.GATE) ? 2 : 0)) + (b.build[i] & BUILD.CORE ? m.home : 0);
+  const worth = (i: number) => m.hold * (land(i) + (b.build[i] & BUILD.MINE ? (rules.mineYield - rules.mineUpkeep) : 0) + (b.build[i] & (BUILD.SHIELD | BUILD.FORT | BUILD.GATE) ? 2 : 0)) + (b.build[i] & BUILD.CORE ? m.home : 0);
   /** What a protection of `s` in system `at` saves. `now` is the protection without it. */
   const guards = (at: number, s: number, now: (i: number) => number, area: readonly number[] = [at, ...linked(b, at)]): number => {
     let v = 0;
@@ -159,7 +159,7 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
       const p = power(o);
       v += m.hurt * land(i) + m.kill * b.ship[i] * 10 + m.cut * cutOff(w, i, p, know);
       if (b.build[i] & BUILD.CORE) v += m.core;
-      if (b.build[i] & BUILD.MINE) v += m.loot * rules.mineYield;
+      if (b.build[i] & BUILD.MINE) v += m.loot * (rules.mineYield - rules.mineUpkeep);
       if (b.build[i] & (BUILD.SHIELD | BUILD.FORT | BUILD.GATE)) v += m.loot * 3;
     }
     v *= 1 - burns(i);
@@ -170,6 +170,17 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
   /** What it costs that a fleet may not live long in this place. */
   const risk = (i: number, s: number) => { const t = danger4(i); return t > s ? m.risk * s * 10 : t === s ? m.risk * m.duel * 10 : 0; };
   const flare = (i: number, s: number) => (danger >= 0 && wedgeOf(i) === danger ? 8 / s : 0) + burns(i) * 12 * s;
+
+  const afford = (price: number, upkeep: number, turns: number) => energy >= price && energy - price + (money.net - upkeep) * turns >= 0;
+  // Keep the front line connected. A ship further back cannot win a head-on tie on the marked lane.
+  for (const mark of w.breakthroughs ?? []) {
+    if (mark.by !== me || friends(w, me, b.owner[mark.to]) || burns(mark.to) === 1) continue;
+    const ready = mark.from < 0 ? fleets : fleets.filter((i) => i === mark.from);
+    for (const from of ready) if (b.ship[from] === MAX_SHIP && reach(w, from, power).has(mark.to)) return { k: "move", from, to: mark.to };
+    const extra = shipDef(w.content, MAX_SHIP).upkeep - shipDef(w.content, MAX_SHIP - 1).upkeep;
+    if (!afford(costOf(w, me, "ship1"), extra, m.turns)) continue;
+    for (const at of ready) if (b.ship[at] === MAX_SHIP - 1 && mine.has(at) && linked(b, at).includes(mark.to)) return { k: "build", at, what: "ship1" };
+  }
 
   // ---- fleets
   let front: Int16Array | undefined;
@@ -203,7 +214,6 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
   if (best) return best;
 
   // ---- energy
-  const afford = (price: number, upkeep: number, turns: number) => energy >= price && energy - price + (money.net - upkeep) * turns >= 0;
   const now = new Map<number, number>(), current = (i: number) => { let d = now.get(i); if (d === undefined) now.set(i, (d = defence(w, i, mine))); return d; };
   for (let s = 1; s <= MAX_SHIP; s++) {
     const what = `ship${s}` as Buildable, price = costOf(w, me, what), upkeep = shipDef(w.content, s).upkeep;
@@ -224,7 +234,7 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
   }
   // Minerals are only for improvements, so they are cheaper than energy.
   const mines = costOf(w, me, "mine"), purse = x ? x.minerals : energy, rate = x ? 0.5 : 1, room = (price: number, upkeep: number, turns: number) => (x ? purse >= price && energy + (money.net - upkeep) * turns >= 0 : afford(price, upkeep, turns));
-  const digs = (at: number) => (!x || b.land[at] === LAND.SUN || b.land[at] === LAND.GIANT ? rules.mineYield : b.land[at] === LAND.DWARF ? x.mineMinerals * need : x.science ? x.mineScience : 0);
+  const digs = (at: number) => (!x || b.land[at] === LAND.SUN || b.land[at] === LAND.GIANT ? (rules.mineYield - rules.mineUpkeep) : b.land[at] === LAND.DWARF ? x.mineMinerals * need : x.science ? x.mineScience : 0);
   if (purse >= mines) for (const at of sites(w, me, "mine", power).keys()) offer({ k: "build", what: "mine", at }, m.mine * digs(at) - mines * rate - (danger4(at) > current(at) ? m.fear : 0) - burns(at) * 200);
   for (const [what, d, upkeep] of [["shield", rules.shieldDefence, rules.shieldUpkeep], ["fort", rules.fortDefence, rules.fortUpkeep]] as const) {
     const price = costOf(w, me, what);

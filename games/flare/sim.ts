@@ -10,7 +10,7 @@ import { spread, stormAt } from "./storms.ts";
 import { BUILD, WRECK, budget, friends, isStorm, powerCache, reach, shielded, type Extra, type Order, type World } from "./rules.ts";
 import { burnReach, burst, burstOf, chooseCard, dealCards, fireOf, isLate, kindle, firstSun, DOUBT, reborn, settle, tuned } from "./suns.ts";
 import { MINDS } from "./minds.ts";
-import { FlareState, Player, type Fx, type Note, type Plan } from "./schema.ts";
+import { Breakthrough, FlareState, Player, type Fx, type Note, type Plan } from "./schema.ts";
 import type { CardId, Content } from "./spec.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -57,6 +57,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   /** The cards to choose from, by seat. They stay until you play one or get new ones. */
   protected hands = new Map<number, CardId[]>();
   private fire: Map<number, number> | undefined;
+  /** Last owner to get priority at each contested lane or system. */
+  private lastBreak = new Map<string, number>();
 
   constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; note?: (f: Note) => void; rng?: () => number } = {}) {
     super();
@@ -81,6 +83,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       board: { land: this.land, lanes: this.lanes, owner: d.owners, ship: d.ships, done: d.done, build: d.builds, wreck: d.wrecks },
       content: this.tuned, lit: this.state.lit, start,
       extra: this.extra(d), fire: this.fire, calm: this.state.calm,
+      breakthroughs: this.state.breakthroughs.length ? [...this.state.breakthroughs] : undefined,
       ...(d.card?.id === "overcharge" ? { strong: d.card.by } : d.card?.id === "bulwark" ? { hard: new Set([d.card.by]) } : {}),
       cls: (o) => this.empire(o)?.cls ?? "", team: (o) => this.teamOf(o),
     };
@@ -209,6 +212,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.fire = undefined;
     this.film = 0; this.verdict = undefined;
     this.hands.clear();
+    this.lastBreak.clear();
+    if (s.breakthroughs.length) s.breakthroughs.clear();
     s.seats.splice(0, s.seats.length);
     s.seats.push(...ids);
     ids.forEach((id, n) => {
@@ -223,7 +228,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.young.clear();
     // Homes start without storms, and so do the systems around them.
     const calm = new Set(starts.flatMap((h) => [h, ...AROUND[h]]).flatMap((i) => (i < 0 ? [] : [i, ...AROUND[i]])));
-    for (let i = 0; i < SIZE; i++) if (isOpen(land[i]) && !calm.has(i) && this.rng() < level.storms) s.wrecks[i] = stormAt(land, i);
+    for (let i = 0; i < SIZE; i++) if (isOpen(land[i]) && !calm.has(i) && this.rng() < level.storms * this.tuned.world.main.stormShare) s.wrecks[i] = stormAt(land, i);
     s.round = 1;
     s.turn = s.lit = 0;
     this.aimFlare();
@@ -319,7 +324,16 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state, r = this.tuned.world.main;
     if (this.mode.suns) return;
     const flat = { land: this.land, ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks] };
-    for (const [i, kind] of spread(flat, this.young, r.stormGrow, r.stormRim, this.rng)) s.wrecks[i] = kind;
+    const room = Math.floor(this.land.filter(isOpen).length * r.stormLimit) - flat.wrecks.filter(isStorm).length;
+    if (room > 0) {
+      const growth = [...spread(flat, this.young, r.stormGrow, r.stormRim, this.rng)];
+      // Sample without replacement when the last few spaces are contested.
+      while (growth.length > room) {
+        const i = Math.floor(this.rng() * growth.length);
+        growth[i] = growth[growth.length - 1]; growth.pop();
+      }
+      for (const [i, kind] of growth) s.wrecks[i] = kind;
+    }
     this.young.clear();
     for (const i of this.old) if (s.wrecks[i] === WRECK.WRECK) { s.wrecks[i] = stormAt(this.land, i); this.young.add(i); }
     this.old.clear();
@@ -339,6 +353,24 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.aimFlare();
   }
 
+  /** Draw the first turn at each bottleneck, then take turns there. Sort first so order of play cannot affect the draw. */
+  private markTies(w: World, ties: Claim[][]): void {
+    const s = this.state;
+    if (s.breakthroughs.length) s.breakthroughs.clear();
+    if (!this.mode.together || this.mode.chapters) return;
+    for (const tied of ties) tied.sort((a, b) => a.by - b.by);
+    for (const tied of ties.sort((a, b) => a[0].to - b[0].to || a[0].from - b[0].from)) {
+      const { from, to } = tied[0], lane = to !== tied[1].to;
+      // A Capital can fall, settlers can claim a target or a sun can burst in the very same round.
+      const rivals = tied.filter((c) => this.empire(c.by)?.alive && isOpen(this.land[c.to]) && !friends(w, c.by, s.owners[c.to]) && (!lane || s.owners[c.from] === c.by));
+      if (rivals.length < 2) continue;
+      const key = lane ? [from, to].sort().join("/") : String(to), last = this.lastBreak.get(key);
+      const next = last === undefined ? rivals[Math.floor(this.rng() * rivals.length)] : rivals.find((c) => c.by > last) ?? rivals[0];
+      this.lastBreak.set(key, next.by);
+      s.breakthroughs.push(Object.assign(new Breakthrough(), { from: lane ? next.from : -1, to: next.to, by: next.by }));
+    }
+  }
+
   /** Carries out all plans at the same moment, and starts the next round. */
   finish(): void {
     const s = this.state, now: Layers = { owners: [...s.owners], ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0) }, w = this.worldOf(now), claims: Claim[] = [];
@@ -355,7 +387,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     w.hard = new Set(played("bulwark").map((c) => c.by));
     const flights = this.shows ? [...this.drafts].flatMap(([n, d]) => d.log.map((h) => ({ by: n + 1, ...h }))) : [], before = this.shows ? { snap: snap(s), world: this.worldOf({ ...now, owners: [...now.owners], ships: [...now.ships], builds: [...now.builds] }) } : null;
     if (before) before.world.hard = w.hard;
-    const { gains, fallen, fx, fates } = resolve(w, claims, this.edge() ?? { strong: (o) => cards.some((c) => c.id === "overcharge" && c.by === o), rank: () => 0, attack: true });
+    const { gains, fallen, fx, fates, ties } = resolve(w, claims, this.edge() ?? { strong: (o) => cards.some((c) => c.id === "overcharge" && c.by === o), rank: () => 0, attack: true });
     for (const f of fx) this.emit(f);
     if (this.remark) for (const f of fx) if (f.k === "take" && this.throughGate(claims.find((c) => c.by === f.by && c.to === f.at))) this.remark({ k: "gate", at: f.at, by: f.by });
     const loot = [...fallen].map(([o, by]) => [by, Math.floor(this.empire(o)!.energy * this.tuned.world.main.coreLoot)] as const);
@@ -383,6 +415,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       this.emit({ k: "film", ...film });
     }
 
+    this.markTies(w, ties);
     if (this.mode.together) this.endOfRound();
     else for (let n = 0; n < s.seats.length; n++) {
       s.turn = (s.turn + 1) % s.seats.length;
