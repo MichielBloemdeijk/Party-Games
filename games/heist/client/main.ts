@@ -9,7 +9,7 @@ import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../
 import { Ground } from "../ground.ts";
 import { store } from "../library.ts";
 import { stepPlayer, type Lump, type Mover, type MoveWorld } from "../move.ts";
-import { readPlace } from "../place.ts";
+import { DOOR, readPlace } from "../place.ts";
 import { Input, LIE, PREDICTED, type Command, type Fx, type HeistState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { Controls } from "./controls.ts";
@@ -30,7 +30,7 @@ await loadHeroes();
 const session = await Session.join<HeistState, Content>("heist"), { room, state, me } = session;
 const view = new View(canvas), controls = new Controls(canvas, () => {}), help = new Help("heist");
 let content: Content | null = null, ground: Ground | null = null, made = "", open = "";
-const hud = new Hud(() => { menu.open = true; }, help.button());
+const hud = new Hud(() => { menu.open = true; });
 
 /** A small floor plan for the menu. Every robbery has another one, so this only shows the kind of building. */
 function plan(l: LevelDef): SVGSVGElement {
@@ -59,14 +59,17 @@ document.getElementById("menu")!.addEventListener("click", (e) => {
 const TONE: Partial<Record<Fx["k"], [ToneName, number]>> = {
   drop: ["drop", 0.6], throw: ["throw", 0.7], catch: ["grab", 0.8], load: ["cash", 0.8], heave: ["heave", 0.7], honk: ["honk", 0.7], bite: ["honk", 1], wake: ["huh", 1], splash: ["splash", 0.7],
   open: ["lock", 1], ram: ["ram", 0.9], shove: ["shove", 0.8], caught: ["cuffs", 1], free: ["free", 0.9], wriggle: ["wriggle", 0.5], camera: ["camera", 0.8], phone: ["phone", 1], dark: ["dark", 1], alarm: ["alarm", 1],
-  sit: ["sit", 0.8], pull: ["pull", 1], kick: ["shove", 1], go: ["engine", 1], bin: ["bin", 0.9], cling: ["grab", 1], fall: ["fall", 0.9], cone: ["throw", 0.6], hit: ["bonk", 0.9], tally: ["tally", 0.9],
+  sit: ["sit", 0.8], pull: ["pull", 1], kick: ["shove", 1], go: ["engine", 1], bin: ["bin", 0.9], cling: ["grab", 1], fall: ["fall", 0.9], cone: ["throw", 0.6], hit: ["bonk", 0.9], tally: ["tally", 0.9], smash: ["ram", 1], laser: ["zap", 0.9], full: ["gasp", 1], shut: ["slam", 1],
+  tug: ["heave", 0.8], belt: ["free", 0.9], junk: ["throw", 0.9], block: ["ram", 1], spill: ["drop", 0.9],
 };
 /** These matter to everybody, wherever they are. */
-const FAR = new Set<Fx["k"]>(["alarm", "phone", "dark", "go", "tally"]);
+const FAR = new Set<Fx["k"]>(["alarm", "phone", "dark", "go", "tally", "full", "shut"]);
 function hear(f: Fx): void {
   if (f.k === "say") return;
   const self = state.players.get(me), far = self && !FAR.has(f.k) ? Math.hypot(f.x - self.x, f.y - self.y) : 0, near = Math.max(0, 1 - far / 17), kind = state.loot.get(f.id)?.kind ?? "", def = content?.loot[kind];
+  if (f.k === "open" && f.n === DOOR.VAULT) { view.heard = (k) => tone(k === "bolt" ? "lock" : "vault", Math.max(0.35, near)); return; }
   if (f.k === "tick") return tone("tick", 0.7);
+  if (f.k === "prize") return tone(f.n ? "cash" : "tally", 0.9);
   if (near <= 0) return;
   if (f.k === "grab") return tone(def?.trick === "goose" ? "honk" : f.n > 1 ? "heavy" : "grab", near * 0.7);
   if (f.k === "bump") return tone(def?.trick === "piano" ? "piano" : def && ["vase", "tank", "chandelier"].includes(def.shape) ? "glass" : "bump", near * Math.min(1, 0.45 + f.n * 0.5));
@@ -76,7 +79,7 @@ function hear(f: Fx): void {
   const t = TONE[f.k];
   if (t) tone(t[0], near * t[1]);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state, me); hear(f); } });
+room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f, me, state); hud.event(f, state, me); if (view.wrecked) { hud.shout(view.wrecked); view.wrecked = ""; } hear(f); } });
 
 // ---------------------------------------------------------------- prediction
 
@@ -91,25 +94,25 @@ const pos = (id: string, p: Player): Spot => ({ x: predict.value(p, "x"), y: pre
 function build(): Ground | null {
   if (!state.place) return null;
   if (made !== state.place) { made = state.place; ground = new Ground(readPlace(state.place)); open = ""; }
-  const now = [...state.locks].map((l) => (l > 0 ? 1 : 0)).join("") + [...state.cars].map((c) => (c.gone ? 1 : 0)).join("");
-  if (now !== open) { open = now; ground!.update((n) => state.locks[n] ?? 0, (n) => !!state.cars[n]?.gone); }
+  const now = [...state.locks].map((l) => (l > 0 ? 1 : 0)).join("") + [...state.cars].map((c) => (c.gone ? 1 : 0)).join("") + state.broken.length;
+  if (now !== open) { open = now; ground!.update((n) => state.locks[n] ?? 0, (n) => !!state.cars[n]?.gone, state.broken); }
   return ground;
 }
 function moving(g: Ground, c: Content): MoveWorld {
   const lumps: Lump[] = [];
   for (const l of state.loot.values()) { const d = c.loot[l.kind]; if (d && d.people > 1 && l.state === LIE) lumps.push({ x: l.x, y: l.y, a: l.a, long: d.long / 2, wide: d.wide / 2 }); }
-  return { rules: c.world.main, frozen: state.phase === "countdown" || (state.phase === "playing" && state.stage === "plan"), solid: g.solid, lumps, wet: [...state.bits.values()].filter((b) => b.kind === "water") };
+  return { rules: c.world.main, frozen: state.phase === "countdown" || (state.phase === "playing" && (state.stage === "plan" || state.stage === "door")), solid: g.solid, lumps, wet: [...state.bits.values()].filter((b) => b.kind === "water") };
 }
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  if (!session.update(admin, { content: (c) => { content = c; view.shake = c.view.main.shake; view.zoom = c.view.main.zoom; } })) return;
+  if (!session.update(admin, { content: (c) => { content = c; view.kinds = c.loot; view.shake = c.view.main.shake; view.zoom = c.view.main.zoom; } })) return;
   const self = state.players.get(me)!, c = content!, g = build();
   if (!g) return;
   world = moving(g, c);
-  mine ??= predict.reconciler(self, { input, fields: PREDICTED, smoothMs: 60, snap: 4, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt) });
+  mine ??= predict.reconciler(self, { input, fields: PREDICTED, smoothMs: 60, snap: 4, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt * (state.slow || 1)) });
   const steps = predict.tick(now), busy = menu.visible;
   for (let i = 0; i < steps; i++) {
     const axis = busy ? { x: 0, y: 0 } : controls.axis(), d = input.data;
@@ -123,14 +126,15 @@ function frame(now: number): void {
   help.set(rulesOf(c, state, controls.touching));
   const playing = state.phase === "playing", wide = !self.inGame || state.phase === "lobby" || state.phase === "countdown" || state.phase === "results" || state.stage === "plan" || state.stage === "tally", mode = c.modes[state.mode] ?? Object.values(c.modes)[0];
   view.update(state, c, g, made, me, pos, dt, wide, playing && state.stage === "quiet" ? mode.quiet - state.clock : 0);
-  hud.update(state, c, g, me, view, controls.touching, dt, wide);
   const lit = view.spots.get(me);
   if (lit) lightAt(lit);
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.inGame && p.alive && !p.seat ? pos(id, p) : null; }, 1.5);
   if (state.phase === "results" && won !== state.winner) play("win", 1, 1);
   won = state.phase === "results" ? state.winner : "";
   const R = c.world.main, dash = self.seat ? R.kickWait : R.dashCooldown;
-  controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan", hud.labels, [1, 1 - self.dashCd / Math.max(0.1, dash), 1 - self.whistleCd / Math.max(0.1, R.whistleWait)]);
+  const ready: [number, number, number] = [1, 1 - self.dashCd / Math.max(0.1, dash), 1 - self.whistleCd / Math.max(0.1, R.whistleWait)];
+  hud.update(state, c, g, me, view, controls.touching, dt, wide, (k) => !busy && controls.down(k), ready);
+  controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan" && state.stage !== "door", hud.labels, ready);
 }
 requestAnimationFrame(frame);
 
