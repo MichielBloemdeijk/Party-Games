@@ -27,7 +27,7 @@ import { placeView, type PlaceView } from "./places.ts";
 import { FarShip, NearShip } from "./ship.ts";
 import { SUN, Sky } from "./sky.ts";
 import { engines, note, plop, slap } from "./sounds.ts";
-import { WIND } from "./nature.ts";
+import { VIEWER, WIND } from "./nature.ts";
 import { STUCK } from "./stickers.ts";
 import { dressUp, spotOn, type Spot } from "./worn.ts";
 
@@ -236,7 +236,7 @@ export class ShipView {
     engines(ship.burn && !place && !this.orbit ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.fx.update(dt);
     drawMirrors(this.renderer, this.scene.environment);
-    this.renderer.render(this.scene, this.camera);
+    VIEWER.copy(this.camera.position); this.renderer.render(this.scene, this.camera);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
   /** Whose face is on the cake. Until somebody came last, it is the owner of the ship. */

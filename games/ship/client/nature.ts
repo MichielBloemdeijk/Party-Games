@@ -99,24 +99,32 @@ function swaying(o: THREE.MeshLambertMaterialParameters, tall: number, blade: TH
 }
 export interface Spot { at: THREE.Vector3; r: number }
 /** Grass and flowers all over a planet, except where something stands. */
+/** Where the camera is. Grass on the other side of a planet, or far away, is not drawn. */
+export const VIEWER = new THREE.Vector3();
 export class Meadow {
   readonly obj = new THREE.Group();
-  private all: { m: THREE.InstancedMesh; base: THREE.Matrix4[]; at: THREE.Vector3[]; own: number[] }[] = [];
+  private all: { m: THREE.InstancedMesh; base: THREE.Matrix4[]; at: THREE.Vector3[]; own: number[]; mid: THREE.Vector3; wide: number }[] = [];
   private r: number;
   constructor(place: PlaceDef, color: THREE.Color, petals: string[], rnd: () => number, bare: Spot | null, thick = 1) {
     this.r = place.r;
     if (software) return;
+    const deeper = this.obj.updateMatrixWorld.bind(this.obj); this.obj.updateMatrixWorld = (force) => { deeper(force); this.see(); };
     const area = (place.r / 10) ** 2 * thick, q = new THREE.Quaternion(), spin = new THREE.Quaternion(), size = new THREE.Vector3();
     const plant = (geo: THREE.BufferGeometry, m: THREE.Material, n: number, where: (i: number) => THREE.Vector3, tall: (i: number) => [number, number], tint?: (i: number) => THREE.Color) => {
-      const o = new THREE.InstancedMesh(geo, m, n), e = { m: o, base: [] as THREE.Matrix4[], at: [] as THREE.Vector3[], own: [] as number[] };
+      // In eight parts, so that the parts behind the hill cost nothing.
+      const parts: { m: THREE.Matrix4[]; at: THREE.Vector3[]; own: number[]; c: THREE.Color[] }[] = Array.from({ length: 8 }, () => ({ m: [], at: [], own: [], c: [] }));
       for (let i = 0; i < n; i++) {
-        const v = where(i), [w, h] = tall(i), edge = bare ? THREE.MathUtils.clamp((v.angleTo(bare.at) * place.r - bare.r) / 0.9, 0, 1) : 1, k = 0.45 + 0.55 * edge;
+        const v = where(i), [w, h] = tall(i), edge = bare ? THREE.MathUtils.clamp((v.angleTo(bare.at) * place.r - bare.r) / 0.9, 0, 1) : 1, k = 0.45 + 0.55 * edge, e = parts[(v.x > 0 ? 1 : 0) + (v.y > 0 ? 2 : 0) + (v.z > 0 ? 4 : 0)];
         q.setFromUnitVectors(UP, v).multiply(spin.setFromAxisAngle(UP, rnd() * 6.283));
-        e.base.push(new THREE.Matrix4().compose(v.clone().multiplyScalar(heightOf(place, v.x, v.z, v.y) - 0.015), q, size.set(w, h * k, w))); e.at.push(v); e.own.push(edge > 0.02 ? 0 : 1);
-        if (tint) o.setColorAt(i, tint(i));
+        e.m.push(new THREE.Matrix4().compose(v.clone().multiplyScalar(heightOf(place, v.x, v.z, v.y) - 0.015), q, size.set(w, h * k, w))); e.at.push(v); e.own.push(edge > 0.02 ? 0 : 1);
+        if (tint) e.c.push(tint(i));
       }
-      o.frustumCulled = false; o.receiveShadow = true; o.raycast = () => {};
-      this.all.push(e); this.obj.add(o);
+      parts.forEach((e, i) => {
+        if (!e.m.length) return;
+        const o = new THREE.InstancedMesh(geo, m, e.m.length); e.c.forEach((c, k) => o.setColorAt(k, c));
+        o.frustumCulled = false; o.receiveShadow = true; o.raycast = () => {};
+        this.all.push({ m: o, base: e.m, at: e.at, own: e.own, mid: new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).normalize(), wide: 0.955 }); this.obj.add(o);
+      });
     };
     const n = Math.round((lite ? 3400 : 12500) * area), low = new THREE.Color(color).multiplyScalar(1.05);
     plant(tuft(lite ? 5 : 7, rnd), swaying({}, 1, low), n, () => anywhere(rnd), () => { const k = rnd(); return [0.8 + rnd() * 0.6, 0.09 + k * k * 0.2]; });
@@ -125,6 +133,15 @@ export class Meadow {
     plant(flower(), swaying({ vertexColors: true }, 0.7, null), Math.round((lite ? 130 : 330) * area), (i) => { bed = i % beds.length; return rnd() < 0.2 ? anywhere(rnd) : beds[bed].clone().addScaledVector(anywhere(rnd), 0.13 * Math.sqrt(rnd()) + 0.02).normalize(); }, () => { const k = 0.4 + rnd() * 0.42; return [k * 1.05, k]; }, () => new THREE.Color(petals[(bed + (rnd() < 0.15 ? 1 : 0)) % petals.length]));
     this.trim([]);
   }
+  private see(): void {
+    if (!this.all.length) return;
+    const e = this.obj.matrixWorld.elements, at = this.toEye.set(VIEWER.x - e[12], VIEWER.y - e[13], VIEWER.z - e[14]), d = at.length(), far = Math.max(0, d - this.r), hide = Math.acos(Math.min(1, this.r / Math.max(this.r, d))) + 0.12;
+    // The planet can be turned: put the eye in its own directions.
+    at.set(at.x * e[0] + at.y * e[1] + at.z * e[2], at.x * e[4] + at.y * e[5] + at.z * e[6], at.x * e[8] + at.y * e[9] + at.z * e[10]).normalize();
+    const part = far < 5 ? 1 : far > 45 ? 0 : Math.max(0.12, 5 / far);
+    for (const g of this.all) { g.m.count = Math.round(g.base.length * part); g.m.visible = part > 0 && Math.acos(Math.max(-1, Math.min(1, g.mid.dot(at)))) < g.wide + hide; }
+  }
+  private toEye = new THREE.Vector3();
   /** Takes the grass away under everything that stands here. */
   trim(spots: readonly Spot[]): void {
     const none = new THREE.Matrix4().makeScale(0, 0, 0), near = spots.map((s) => ({ at: s.at, c: Math.cos(Math.min(1.5, s.r / this.r)) }));
