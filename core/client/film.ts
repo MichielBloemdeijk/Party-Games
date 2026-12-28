@@ -41,6 +41,8 @@ const SOFT = [0.52, 0.36, 0.23, 0.13];
 
 const VERT = "varying vec2 u; void main() { u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }";
 const DEPTH = "uniform float near, far; float metres(float d) { return near * far / (far - d * (far - near)); }";
+/** One pixel that is not a number would grow into a black hole in the glow and the blur, so it counts as nothing. */
+const SAFE = "vec3 safe(vec3 c) { return mix(vec3(0.), c, lessThan(abs(c), vec3(6e4))); }";
 const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, o: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, ...o });
 const target = (type: THREE.TextureDataType = THREE.HalfFloatType, format: THREE.PixelFormat = THREE.RGBAFormat, filter: THREE.MagnificationTextureFilter = THREE.LinearFilter) => new THREE.WebGLRenderTarget(4, 4, { type, format, minFilter: filter, magFilter: filter, depthBuffer: false });
 
@@ -113,7 +115,7 @@ export class Film {
 
     // Glow: only what is brighter than a white wall in the sun, smaller and smaller, and then back on top of each other.
     const KERNEL = "vec3 s(vec2 o) { return min(texture2D(map, u + o * px).rgb, vec3(24.)); } vec3 box() { return s(vec2(0.)) * .25 + (s(vec2(-1., -1.)) + s(vec2(1., -1.)) + s(vec2(-1., 1.)) + s(vec2(1., 1.))) * .125 + (s(vec2(-2., 0.)) + s(vec2(2., 0.)) + s(vec2(0., -2.)) + s(vec2(0., 2.))) * .0625; }";
-    this.cut = pass(`varying vec2 u; uniform sampler2D map; uniform vec2 px; uniform float from; vec3 s(vec2 o) { vec3 c = min(texture2D(map, u + o * px).rgb, vec3(24.)); float l = max(c.r, max(c.g, c.b)), k = max(0., l - from); k = k * k / (k + .35); return c * (k / max(l, .001)) / (1. + l * .15); }
+    this.cut = pass(`varying vec2 u; uniform sampler2D map; uniform vec2 px; uniform float from; ${SAFE} vec3 s(vec2 o) { vec3 c = min(safe(texture2D(map, u + o * px).rgb), vec3(24.)); float l = max(c.r, max(c.g, c.b)), k = max(0., l - from); k = k * k / (k + .35); return c * (k / max(l, .001)) / (1. + l * .15); }
       void main() { gl_FragColor = vec4((s(vec2(-1., -1.)) + s(vec2(1., -1.)) + s(vec2(-1., 1.)) + s(vec2(1., 1.))) * .25, 1.); }`, { map: { value: null }, px: { value: new THREE.Vector2() }, from: { value: 1 } });
     this.down = pass(`varying vec2 u; uniform sampler2D map; uniform vec2 px; ${KERNEL} void main() { gl_FragColor = vec4(box(), 1.); }`, { map: { value: null }, px: { value: new THREE.Vector2() } });
     this.up = pass(`varying vec2 u; uniform sampler2D map; uniform vec2 px; uniform float k; vec3 s(vec2 o) { return texture2D(map, u + o * px).rgb; }
@@ -122,15 +124,15 @@ export class Film {
     // Blur: a small copy of only what is out of focus, so that sharp things don't leak into it.
     const AWAY = `${DEPTH} uniform vec2 focus; float away(float z) { return smoothstep(focus.y, focus.y * 3.4, z - focus.x) + .45 * smoothstep(focus.y * .6, focus.y * 1.3, focus.x - z); }`;
     const F = { focus: { value: new THREE.Vector2(20, 9) } };
-    this.far = pass(`varying vec2 u; uniform sampler2D map; uniform highp sampler2D depth; uniform vec2 px; ${AWAY} void main() { vec4 s = vec4(0.); for (int i = 0; i < 4; i++) { vec2 p = u + (vec2(float(i & 1), float(i >> 1)) * 2. - 1.) * px; float k = clamp(away(metres(texture2D(depth, p).r)), 0., 1.) + .0001; s += vec4(min(texture2D(map, p).rgb, vec3(6.)) * k, k); } gl_FragColor = s * .25; }`, { map: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: L.near, far: L.far, focus: F.focus });
+    this.far = pass(`varying vec2 u; uniform sampler2D map; uniform highp sampler2D depth; uniform vec2 px; ${AWAY} ${SAFE} void main() { vec4 s = vec4(0.); for (int i = 0; i < 4; i++) { vec2 p = u + (vec2(float(i & 1), float(i >> 1)) * 2. - 1.) * px; float k = clamp(away(metres(texture2D(depth, p).r)), 0., 1.) + .0001; s += vec4(min(safe(texture2D(map, p).rgb), vec3(6.)) * k, k); } gl_FragColor = s * .25; }`, { map: { value: null }, depth: { value: null }, px: { value: new THREE.Vector2() }, near: L.near, far: L.far, focus: F.focus });
     this.farBlur = pass(`varying vec2 u; uniform sampler2D map; uniform vec2 way; void main() { vec4 s = texture2D(map, u) * .2; s += (texture2D(map, u + way * 1.4) + texture2D(map, u - way * 1.4)) * .24; s += (texture2D(map, u + way * 3.2) + texture2D(map, u - way * 3.2)) * .16; gl_FragColor = s; }`, { map: { value: null }, way: { value: new THREE.Vector2() } });
 
-    this.out = pass(`varying vec2 u; uniform sampler2D map, glow, soft; uniform highp sampler2D depth, corner; uniform vec2 half_; uniform vec4 on; uniform vec3 lift, gamma, gain; uniform float exposure, saturation, contrast, vignette, aspect; ${AWAY}
+    this.out = pass(`varying vec2 u; uniform sampler2D map, glow, soft; uniform highp sampler2D depth, corner; uniform vec2 half_; uniform vec4 on; uniform vec3 lift, gamma, gain; uniform float exposure, saturation, contrast, vignette, aspect; ${AWAY} ${SAFE}
       vec3 clear(vec3 c) { float x = min(c.r, min(c.g, c.b)), o = x < .08 ? x - 6.25 * x * x : .04; c -= o; float p = max(c.r, max(c.g, c.b)); if (p < .76) return c; float d = .24, n = 1. - d * d / (p + d - .76); c *= n / p; return mix(c, vec3(n), 1. - 1. / (.15 * (p - n) + 1.)); }
       vec3 aces(vec3 v) { v = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777) * v / .6; vec3 a = v * (v + .0245786) - .000090537, b = v * (.983729 * v + .432951) + .238081; return mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * (a / b); }
       float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       void main() {
-        vec4 px = texture2D(map, u); vec3 c = px.rgb; float z = metres(texture2D(depth, u).r);
+        vec4 px = texture2D(map, u); vec3 c = safe(px.rgb); if (!(px.a < 2.)) px.a = 1.; float z = metres(texture2D(depth, u).r);
         if (on.x > 0.) {
           vec2 q = u / half_ - .5, i = floor(q), f = q - i; float s = 0., w = 0.;
           for (int k = 0; k < 4; k++) { vec2 o = vec2(float(k & 1), float(k >> 1)); vec2 a = texture2D(corner, (i + o + .5) * half_).rg; float g = mix(1. - f.x, f.x, o.x) * mix(1. - f.y, f.y, o.y) / (.02 + abs(a.g - z) / z * 12.) + 1e-4; s += a.r * g; w += g; }
@@ -190,7 +192,19 @@ export class Film {
   private draw(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
     this.tri.material = m; this.renderer.setRenderTarget(to); this.renderer.render(this.tri, this.eye);
   }
+  /**
+   * How long one picture takes here, by drawing it again and waiting for it. `pace` needs seconds of late frames before it knows, and
+   * nobody likes seconds of late frames, so this starts a slow laptop or phone at the right step.
+   */
+  private test(): void {
+    const gl = this.renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let ms = 1e9;
+    wait(); for (let i = 0; i < 3 && ms > 9; i++) { const from = performance.now(); this.render(0); wait(); ms = Math.min(ms, performance.now() - from); }
+    const step = Math.min(this.steps.length - 1, ms > 34 ? 3 : ms > 22 ? 2 : ms > 13 ? 1 : 0);
+    if (step > this.step) { this.step = step; this.resize(this.w, this.h, this.phone); this.onStep(step); }
+  }
+  private frames = 0;
   render(dt: number): void {
+    if (!software && dt > 0 && !document.hidden && [12, 240].includes(++this.frames)) this.test();
     clock.value += dt;
     const r = this.renderer, g = this.grade, cam = this.camera; r.info.reset();
     if (software || !this.main) { r.toneMappingExposure = software && this.tone === "clear" ? 1 : g.exposure; r.render(this.scene, cam); return; }
@@ -226,6 +240,8 @@ export class Film {
     this.draw(this.out, null);
     r.autoClear = auto; r.shadowMap.autoUpdate = shadows;
   }
+  /** The picture before the last step, with colours above 1. Null when the processor does the drawing. */
+  get raw(): THREE.WebGLRenderTarget | null { return this.main; }
   /** How many pixels the picture is high. */
   get height(): number { return this.renderer.domElement.height; }
 

@@ -37,7 +37,7 @@ scene.add(trees("round", [{ x: 4, z: -6, size: 1.2 }]), rocks([{ x: 2, z: 3 }]),
 feet.clear(); feet.add(player.x, 0, player.z); // every frame: grass bends away
 ```
 
-`depthAt(x, z)` is how deep the water is there, and below 0 on land. Trees are `round`, `tall`, `pine`, `bush` or `hedge`. `thin(scene, 0.5)` leaves out half of the grass. `wind` and `cloudShade` in `shade.ts` are for everything together.
+`depthAt(x, z)` is how deep the water is there, and below 0 on land. Trees are `round`, `tall`, `pine`, `bush` or `hedge`. Water is as dark as the light around it. Give it `lamps: [{ x, y, z, color }]` and each gets a long glint, and give the ground next to it `wet: y` in `surface`. `thin(scene, 0.5)` leaves out half of the grass. `wind` and `cloudShade` in `shade.ts` are for everything together.
 
 ## Town: `town.ts`
 
@@ -53,7 +53,7 @@ const town = new Town({ street: -17, lit: 0.4 }); town.house({ x: 20, z: -12, w:
 new THREE.Mesh(bevel(4, 0.2, 2), surface("wood", { color: "#b9814d" }));
 ```
 
-The patterns are `wood`, `tiles`, `bricks`, `carpet`, `metal`, `snow`, `sand`, `dirt`, `fabric`, `grass`, `plaster`, `tar` and `paint`. They are measured in metres, so do not make the shape bigger with `scale`. Use `own: true` for things that move, otherwise the pattern stays where it is. `bevel` is a box and `puck` something round, both with slanted edges that get worn. These are shared: never dispose of them. `rim(material)` gives a character a light edge.
+The patterns are `wood`, `tiles`, `bricks`, `carpet`, `metal`, `snow`, `sand`, `dirt`, `fabric`, `grass`, `plaster`, `tar`, `roofing` and `paint`. They are measured in metres, so do not make the shape bigger with `scale`. Use `own: true` for things that move, otherwise the pattern stays where it is. `bevel` is a box and `puck` something round, both with slanted edges that get worn. Plaster comes off at corners, and at the foot of the wall when you say where that is with `foot: y`. These are shared: never dispose of them. `rim(material)` gives a character a light edge.
 
 ## Effects and feel: `effects.ts`, `feel.ts`
 
@@ -63,10 +63,30 @@ feel.hit(0.06); feel.kick(dx, dz, 0.3); // time stands still for a moment, and t
 dt = feel.step(dt); /* move everything */ feel.aim(camera);
 ```
 
-`Ribbon` is a trail behind something fast.
+`boom` plays in order: a star for two frames, a white core, yellow and orange fire, and dark smoke. `Ribbon` is a trail of three thin streaks behind something fast: call `add(x, y, z)` every frame, and set `strength` from 1 to 0.
+
+`burst` picks what flies around: a bit of everything, or `{ kind: "stars" }` for people, `"wool"`, `"feathers"`, `"leaves"` and `"stones"`. Smoke and dust take the colour of the light around them.
+
+## On the floor: `marks.ts`
+Rings, aim lines and danger spots. They have a dark edge, they lie on top of grass and below people, and all of them are one draw call.
+```ts
+const marks = new Marks(scene);
+// every frame: say everything that is there now, and then draw
+marks.ring(x, z, 0.7, "#ffffff"); marks.line(x, z, toX, toZ, "#ff2f26", { urgent: 0.8 }); marks.spot(x, z, 2, "#ff5a3a", 0.6);
+marks.draw();
+```
+`urgent` (0 to 1) makes one wider and lets it beat, three times a second. Do not go faster: quick flashes are bad for some people. In a minigame this is `this.k.marks`, and drawing is done for you.
+
+Fire leaves a mark that stays until the next round: `const burnt = new Scorch(root); burnt.add(x, z, 1.7);`
+
+## One draw call for a character: `weld.ts`
+`weld(rig, kind)` melts body, helmet, hat, cape and eyes into one mesh with cloth, gloss and seams. Its shadow comes from a rough copy, and `simple(true)` uses fewer corners on a small screen. `lighter(geo, small)` does the same for a model that is there many times. With `own: color` the lower half of a hat gets the colour of the player.
+
+Make `through.visible` true and a character shows as one flat colour where something solid stands in front of it. In a minigame that happens by itself. A stage where hiding is the game sets `outlines = false`.
 
 ## Good to know
 
 - Most shapes free themselves with `userData.free()`. Call it when you take them away.
+- Look for broken pixels after a change to a shader: `npx vitest run tests/film.test.ts` draws every effect and counts them. `/docs/gallery/check.html` is the page behind it. `<html data-graphics="full">` draws everything, also without a graphics card.
 - `patch(material, { ... })` in `shade.ts` adds to the shader of a normal material. Patches can be combined.
 - Watch `renderer.info.render`: stay below 200 calls. It counts shadows and the film too.

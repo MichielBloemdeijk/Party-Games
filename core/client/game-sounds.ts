@@ -29,6 +29,10 @@ export const sounds = {
   /** The card flies in. */
   card(): void { air(260, 2600, 0.34, 0.5, 0, "bandpass", 0.12); drum(0.8, 0.2); brass(392, 0.16, 0.16, 0.22); brass(523, 0.3, 0.17, 0.34); },
   away(): void { air(2600, 300, 0.3, 0.4, 0, "bandpass", 0.05); },
+  /** You are ready. */
+  ready(): void { drum(0.5); note("triangle", 523, 523, 0.12, 0.22); note("triangle", 784, 784, 0.24, 0.22, 0.09); },
+  /** The best have just as many lives, so one mistake is enough now. */
+  sudden(): void { drum(1.2); drum(1.2, 0.22); for (const [at, f] of [[0, 220], [0.22, 220], [0.44, 175]] as const) { brass(f, at === 0.44 ? 0.8 : 0.18, 0.22, at); brass(f * 1.5, at === 0.44 ? 0.8 : 0.18, 0.12, at); } },
   /** 3, 2 and 1. */
   count(n: number): void { drum(1); const f = n === 1 ? 587 : 440; brass(f, 0.22, 0.2); note("sine", f * 2, f * 2, 0.4, 0.14); },
   go(): void { drum(1.2); air(700, 5200, 0.5, 0.35, 0, "bandpass", 0.03); for (const f of [587, 740, 880, 1175]) brass(f, 0.6, 0.13); note("sine", 2350, 2350, 0.5, 0.08, 0.05); },
@@ -40,6 +44,8 @@ export const sounds = {
   /** Somebody is out. `me` is worse. */
   out(me: boolean): void { drum(me ? 1.2 : 0.7); if (me) { brass(311, 0.24, 0.2, 0.05); brass(262, 0.3, 0.2, 0.25); note("sawtooth", 220, 110, 0.7, 0.18, 0.48, 0.02); } else note("square", 420, 160, 0.2, 0.12, 0.03); },
   versus(): void { drum(1); drum(1, 0.16); brass(196, 0.5, 0.2, 0.16); brass(294, 0.5, 0.16, 0.16); },
+  /** Your own goal: you made it, or not. */
+  duel(won: boolean): void { drum(1.1); if (won) for (const [i, f] of [523, 659, 784, 1047].entries()) note("triangle", f, f, 0.26, 0.2, 0.05 + i * 0.07); else { brass(294, 0.2, 0.15, 0.05); brass(233, 0.45, 0.15, 0.24); } },
   /** Two blows on a whistle, and a cymbal. */
   finish(): void { for (const [at, time] of [[0, 0.12], [0.17, 0.5]] as const) { note("square", 2380, 2320, time, 0.07, at, 0.01); note("sine", 2490, 2440, time, 0.16, at, 0.01); air(2400, 2500, time, 0.2, at, "bandpass", 0.01, 6); } drum(1.3); air(7000, 3500, 1.3, 0.3, 0.02, "highpass"); },
   /** Somebody wins. */

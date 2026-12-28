@@ -15,10 +15,10 @@ T console, Esc menu.
 
 | Minigame | In one line | Buttons |
 |---|---|---|
-| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on | Dash, Launch your rocket |
+| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on, or launch yourself at them. With two people left it is a duel: both get one. A ring breaks off the edge of the roof every 15 seconds, and when somebody is out for good, and then the fuses get shorter | Dash, Launch your rocket |
 | **The Last Bitterbal** (`bitterbal`) | The longer it lies there, the more it is worth. With two hands on one plate, both burn. The last one, in the middle, is worth twice as much | Grab, Shove |
 | **Magnets** (`magnets`) | The same pushes, different pulls. Flip next to somebody to sling them away, and wait a moment between two flips. All of that on a floor that gets smaller. The big magnet in the middle flips by itself, after a warning | Flip |
-| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. After a while they also shoot by themselves | Boo!, Dodge |
+| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. A shot scares the sheep next to it, and the one it hits, so one shout can set off half the field. After a while they also shoot by themselves. In the end, or when half of the people are out, the fence closes in and all sheep aim and shoot together | Boo!, Dodge |
 | **Airlock** (`airlock`) | The door opens again and again, and there are fewer bars every time. Hold on to one, or to somebody who does. Resting between two waves gives your grip back | Hold (keep it pressed), Kick |
 | **Fire Extinguisher Grand Prix** (`chairs`) | Three laps through an office at night, on chairs, by spraying backwards. Half of the people go the other way around, and at the doors there is only room for one. In a crash whoever is slower spins. Just missing somebody gives you foam back, and in a doorway a push as well. The foam stays on the floor and is slow. Right behind somebody you go faster, and whoever is far behind gets help. In the last lap the fire alarm goes off and the floor gets wet. After the first one finishes the others have 18 seconds, and whoever is in sprays at them from the side | Spray, and let go to refill |
 | **Let Go of Me** (`chute`) | Five jumps out of a plane. The lower you open your parachute the more it is worth, too low is nothing, and landing on the target gives extra. The ring below you closes when it is time. Fly through golden rings, stay away from the geese, bounce off the balloon. You cannot open while somebody holds your leg, and they get points if you crash. There is a jump with wind, one in the clouds and a fast one, and the last one counts double | Open, and hold somebody |
@@ -33,6 +33,8 @@ T console, Esc menu.
 | **Group Photo** (`photo`) | Get in the frame. Pose on the floor or climb on a friend. If you are in the air at the flash you get nothing | Jump, Push then Pose |
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody for a high five. Or let go just before you meet so they fall over and your nose grows | Hold |
+
+**Hearts.** In Rocket Night and Armed Sheep you take a heart from somebody you hit who has more of them than you.
 
 **Rocket Night with Musical Statues.** On blue **Freeze**, release the stick or movement keys. You can still launch. When the rocket lights, steer into somebody, even while the music is off. On landing, freeze again if the blue sign returns. Green **Go** means you can run again.
 
@@ -50,7 +52,7 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 **How long, and how many lives.** With few players everybody has more lives, so that a round takes about as long as with twelve. `limit` of a minigame is when it ends at the latest.
 
-**The last moment.** The last five seconds before the time is up are counted out loud. When a round is over everything goes slow and the camera moves in on whoever decided it, and only then you see the order. That is only on the screen, the rules know nothing about it.
+**The last moment.** In the last ten seconds the clock turns red and ticks. When a round is over everything goes slow and the camera moves in on whoever decided it, and only then the winner is there, big and in their own colour, followed by the order. That is only on the screen, the rules know nothing about it.
 
 **Bots.** They play like people: they react late, don't pay attention now and then, and don't aim or walk quite straight. How much is in `bots` of the settings, for each level. Somebody who has played a game a few times does clearly better than normal bots in most games, and hard bots are a match for them.
 
@@ -71,9 +73,9 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/stages/<id>.ts` | How one minigame looks. It only reads the state, so it can be replaced without touching the rules |
 | `client/models.ts` | The models in the arenas, made by `art/models/minigames.py` ([how](../../art/models/README.md)). A stage draws simple shapes until they are here |
 | `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
-| `client/finale.ts` | Slow motion at the end of a round |
+| `client/finale.ts`, `client/party.ts` | Slow motion at the end of a round, and then everybody on blocks around the winner. A stage with a camera of its own (`from`, `to`) has no blocks |
 | `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
-| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and the texts |
+| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The three or four words on the card before the start are `GOALS` |
 
 **Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.
 
@@ -81,7 +83,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 1. Add its id to `GAMES` in `spec.ts`, with a group of settings, and to `library.ts`, with a mode.
 2. Write `rules/<id>.ts` and add it to `rules/index.ts`. Start from the smallest one that looks like it.
-3. Write `client/stages/<id>.ts` and add it to `client/stages/index.ts`. `rocket.ts` and `sheep.ts` show how to make a whole place around the arena.
+3. Write `client/stages/<id>.ts` and add it to `client/stages/index.ts`. `rocket.ts` (with its scenery in `roof.ts`) and `sheep.ts` show how to make a whole place around the arena. Draw what people must see on the floor with `this.k.marks`, and give dangers in `threats()`: they get an arrow at the edge of a small screen. A stage that is built for one size (`fixed`) but can show a smaller arena by itself during a round sets `closes`.
 4. Add it to `rounds` in `game.json`, with a name, an icon and the laws that do something in it. Then planets in the [War](../war/README.md) can have it. What a law changes is in `game.ts`. Laws like Handcuffs and Trading Places move people around: say in your rules with `push`, `fair()`, `movable()` and `moved()` (`rules/mini.ts`) when they may, and leave the law out when it would only be unfair.
 
 The tests in `tests/minigames.test.ts` then check it by themselves: it ends in time with a complete order for 1 to 12 players, also when nobody does anything and under every law, and none of the simple tricks in `arena.ts` (standing still, running away, mashing a button) wins too often. `npm run arena minigames mode=<id>` compares more.

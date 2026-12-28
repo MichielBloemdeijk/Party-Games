@@ -10,7 +10,7 @@ export interface RoundPlayer { id: string; name: string; color: number; skin: st
 export interface Stake {
   /** Two to four big words, like "Battle for Grumble". */
   title: string;
-  /** What follows the name of whoever wins it, like "takes Grumble". Empty when only the game that asked can tell who that is. */
+  /** What follows the name of whoever wins it, like "takes Grumble": a verb with an s, because the winner reads "You take Grumble". Empty when only the game that asked can tell who that is. */
   prize: string;
   /** A short line below the title. */
   about?: string;
@@ -26,6 +26,41 @@ export interface Stake {
   top?: number;
   /** By id: how many places better somebody counts, for example because of a fleet. */
   ahead?: Record<string, number>;
+  /** By id: what somebody plays for themselves. This is what they see biggest, because everybody cares most about their own. */
+  goals?: Record<string, Goal>;
+  /** What whoever wins the round always gets, like "+10 points". */
+  spoils?: string;
+}
+/** What one person plays for in a round, against whom, and what it takes. */
+export interface Goal {
+  /** Two to four big words, like "Take Mopsy!". */
+  title: string;
+  /** One short line: what it takes. */
+  about?: string;
+  /** Two colours of a planet to draw next to it. Left out: a star. */
+  planet?: [string, string];
+  /** The ids of those who want the same thing, or who have it. */
+  foes?: string[];
+  /** The ids of those on the same side. The best of them counts. */
+  mates?: string[];
+  /** It is theirs already, so others have to come before them. */
+  holds?: boolean;
+  /** Whoever wants to take it has to be among the first so many. */
+  top?: number;
+  /** By id: how many places better somebody counts. */
+  ahead?: Record<string, number>;
+  /** For points: how many they are behind the first of `foes`, below 0 when they are in front, and what every place is worth. */
+  behind?: number; pays?: number[];
+  /** What it says when it worked, like "Mopsy is yours!", and when it did not. Left out when only the game that asked can tell. */
+  won?: string; lost?: string;
+}
+/** How somebody's own goal ended: whether they made it, and who of the others came closest. */
+export function duelOf(g: Goal, me: string, order: { id: string; place: number }[]): { won: boolean; foe: string } {
+  const place = (id: string) => order.find((o) => o.id === id)?.place || order.length + 1, at = (id: string) => place(id) - (g.ahead?.[id] ?? 0), pay = (id: string) => g.pays?.[Math.min(place(id), g.pays.length) - 1] ?? 0;
+  const mine = Math.min(at(me), ...(g.mates ?? []).map(at)), foes = [...(g.foes ?? [])].sort((a, b) => at(a) - at(b)), foe = foes[0] ?? "", top = g.top ?? Infinity;
+  if (g.behind !== undefined) return { won: !foe || pay(me) - pay(foe) > g.behind, foe };
+  if (g.holds) return { won: !foe || mine <= at(foe) || at(foe) > top, foe };
+  return { won: mine <= top && (!foe || mine < at(foe)), foe };
 }
 /** Who gets what a round was about, once the order is known: the first of those who can win it. Null when nobody does, or when two of them came equally far. */
 export function takerOf(s: Stake, order: { id: string; place: number }[]): { id: string; kept: boolean } | null {
