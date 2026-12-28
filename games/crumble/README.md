@@ -12,7 +12,7 @@ The number above somebody is how hurt they are. Below 60% a hit makes them stumb
 - **KO Race:** most knockouts after two minutes. Whoever is alone in front wears the crown, and pushing the crown off counts double.
 - **The end:** after a minute the edge starts to fall, ring by ring, until only a small island is left. A tile glows orange before it goes. In the last half minute every knockout counts twice and everybody flies further. The match always goes on until the clock is at zero.
 - **The giant star:** now and then a beam shows where a star comes down. Whoever takes it is a giant for seven seconds. Bullets and dashes do nothing to them. They lift both fists and slam: the spot on the floor shows where, so get out of it.
-- **Last One Standing:** no second chance, and here the edge falls from the start of the round. Whoever is out haunts the others as a ghost.
+- **Last One Standing:** the edge falls from the start of the round. Even with only two players left, you can dash back just after you slip. Whoever is out haunts the others as a ghost.
 
 ## Where things are
 

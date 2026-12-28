@@ -163,9 +163,12 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     if (worn.has(p.skin) && free.length) p.skin = free[Math.floor(this.rng() * free.length)];
     return p;
   }
-  /** Time is up. With the same number of knockouts, whoever fell least wins, so that a match always has a winner. */
+  /** In Last One Standing a player over the edge can still dash back. Count the fall before announcing a winner. */
   protected override forced(): string | undefined {
     const m = this.mode;
+    if (m.winBy === "last" && !m.respawn) {
+      for (const [id, p] of this.state.players) if (p.inGame && p.alive && p.fall > 0 && !this.meta.get(id)!.fell) return "";
+    }
     if (m.winBy !== "kos" || m.finale <= 0 || m.timeLimit <= 0 || this.teams || this.state.timer < m.timeLimit) return undefined;
     let best = "", score = -Infinity;
     for (const [id, p] of this.state.players) { const v = p.kos * 1000 - p.falls; if (p.inGame && v > score) { best = id; score = v; } }
@@ -746,7 +749,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       if (this.state.phase !== "countdown") p.shield = Math.max(0, p.shield - dt);
       this.fitHealth(p);
       if (this.active(p) && p.hp < p.maxHp && this.time - m.hitAt > this.mode.regenDelay) p.hp = Math.min(p.maxHp, p.hp + this.mode.regenRate * dt);
-      if (p.alive && p.fall > this.rules.edgeSave && !m.fell) {
+      if (p.alive && p.fall > Math.min(this.rules.edgeSave, this.rules.fallTime) && !m.fell) {
         m.fell = true;
         const by = this.time - m.lastHitAt < 5 ? m.lastHitBy : "";
         this.score(p, by);
