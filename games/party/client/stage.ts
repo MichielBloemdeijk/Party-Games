@@ -13,7 +13,7 @@ export interface Box { left: number; top: number; width: number; height: number 
 interface Pillar { group: THREE.Group; shaft: THREE.Mesh; cap: THREE.Group; body: ModernBody; /** On top of their hat, and it moves along with their head. */ head: THREE.Object3D; hat: number; key: string; born: number; high: number; x: number; z: number; ring: THREE.MeshStandardMaterial; crown: THREE.Mesh; /** Seconds since it came. */ worn: number; /** Where they walk to another place from, and how far along they are. */ from: number; to: number; walk: number; /** Just got a point: 1, and then less. */ bump: number }
 
 /** In metres: between two people, the lowest and highest pillar, and how much every row is behind and above the one in front of it. */
-const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 1.7, STEP = 2.62, ROWS = 0.75, FALL = 0.5;
+const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 1.7, STEP = 3.34, ROWS = 0.75, FALL = 0.5;
 const shaftGeo = new THREE.CylinderGeometry(0.56, 0.62, 1, 40).translate(0, -0.5, 0), capGeo = new THREE.CylinderGeometry(0.68, 0.64, 0.14, 48), ringGeo = new THREE.TorusGeometry(0.655, 0.035, 12, 56).rotateX(Math.PI / 2);
 const steel = solid({ color: "#3a4468", roughness: 0.45, metalness: 0.45 }), dark = solid({ color: "#232a45", roughness: 0.6, metalness: 0.35 }), plate = solid({ color: "#59658a", roughness: 0.5, metalness: 0.4 }), gold = solid({ color: "#ffc34d", roughness: 0.28, metalness: 0.55, side: THREE.DoubleSide });
 /** A crown: a band whose upper edge goes up and down. */
@@ -114,7 +114,7 @@ export class Stage {
       if (!p) this.pillars.set(a.id, (p = this.make(a, key)));
       const [x, z, lift] = spots[i], aside = this.stars.length > 0 && !this.stars.includes(a.id), to = aside ? -2.8 : LOW + lift + a.high * grow;
       // In a shot of its own the others go down into the floor for a moment.
-      if (Number.isNaN(p.x)) { p.x = p.from = p.to = x; p.z = z; }
+      if (!this.set || Number.isNaN(p.x)) { p.x = p.from = p.to = x; p.z = z; p.high = to; p.walk = 1; }
       if (Math.abs(p.to - x) > 0.3) { p.from = p.x; p.to = x; p.walk = 0; }
       // Whoever goes up in the order passes in front, and the others make room behind.
       p.walk = Math.min(1, p.walk + dt / 0.9); p.bump *= Math.exp(-dt * 7);
@@ -131,10 +131,10 @@ export class Stage {
     });
     for (const id of gone) this.drop(id);
     // ---- the camera: as far away as needed, with the platform in its part of the screen
-    const w = wide + 0.7, tall = up + LOW + grow * Math.max(0.35, ...all.map((a) => a.high)) + 2.75 + 0.8, tan = Math.tan(this.camera.fov * Math.PI / 360);
+    const w = wide + 0.7, tall = up + LOW + grow * Math.max(0.35, ...all.map((a) => a.high)) + 2.75 + 1.15, tan = Math.tan(this.camera.fov * Math.PI / 360);
     const far = innerHeight / (2 * tan) * Math.max(w / Math.max(60, at.width), tall / Math.max(60, at.height)), v = this.view, e = this.set ? 1 - Math.exp(-dt * 2.6) : 1;
     this.set = true;
-    v.far += (far - v.far) * e; v.x += (at.left + at.width / 2 - innerWidth / 2 - v.x) * e; v.y += (at.top + at.height / 2 - innerHeight / 2 - v.y) * e; v.aim += (tall / 2 - 1.05 - v.aim) * e;
+    v.far += (far - v.far) * e; v.x += (at.left + at.width / 2 - innerWidth / 2 - v.x) * e; v.y += (at.top + at.height / 2 - innerHeight / 2 - v.y) * e; v.aim += (tall / 2 - 1.45 - v.aim) * e;
     // ---- a shot of its own: only these people, and all of them, in one part of the screen
     const star = this.stars.map((id) => this.pillars.get(id)).filter((p): p is Pillar => !!p);
     this.near = Math.max(0, Math.min(1, this.near + (this.stars.length && star.length ? dt : -dt) / 0.45));
