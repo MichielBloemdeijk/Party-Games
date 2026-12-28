@@ -17,9 +17,9 @@ export const lamplight = {
 };
 const HEAD = `${WORLD}
 uniform sampler2D lampColor, lampWay, rockMap; uniform vec2 mapSize; uniform float lampPower; uniform vec4 cave;
-/** The light that reaches this place, on something with this normal. */
+/** The light that reaches this place, on something with this normal. Many lamps together do not get much brighter than two: in a fight you want to see who is who. */
 vec3 lampAt(vec3 at, vec3 n, float wrap) {
-  vec2 uv = (at.xz + n.xz * .32) / mapSize; vec3 c = texture2D(lampColor, uv).rgb; vec3 w = texture2D(lampWay, uv).rgb;
+  vec2 uv = (at.xz + n.xz * .32) / mapSize; vec3 c = texture2D(lampColor, uv).rgb; c /= 1. + max(0., max(c.r, max(c.g, c.b)) - 1.5) * .42; vec3 w = texture2D(lampWay, uv).rgb;
   vec2 way = w.xy / (w.z + .002); vec3 l = normalize(vec3(way.x, mix(.85, .22, smoothstep(.5, 1.5, at.y)), way.y));
   return c * max(0., (dot(n, l) + wrap) / (1. + wrap)) * lampPower * smoothstep(3.4, 1.2, at.y);
 }`;

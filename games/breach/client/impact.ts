@@ -57,7 +57,7 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       // Everything flies the way of the blow, from where it lands, in the colour of who did it. No flash: you want to see who is who.
       const by = state.players.get(f.by), a = by ? Math.atan2(y - by.y, x - by.x) : 0, mine = f.id === me || f.by === me, col = by ? TEAM_COLORS[by.team] ?? "#ffd9a0" : "#ffd9a0", px = x - Math.cos(a) * 0.36, py = y - Math.sin(a) * 0.36;
       view.hit(f.id, col, by ? Math.cos(a) : 0, by ? Math.sin(a) : 0); if (!close) break;
-      fx.sparks(px, 0.85, py, 6, "#ffe0a0", { a, cone: 1.1, speed: 6.5, up: 3, size: 0.05, life: 0.24 }); fx.burst(px, 0.8, py, 6, col, { a, cone: 1.3, speed: 5, up: 4, size: 0.11 });
+      fx.sparks(px, 0.85, py, 6, "#ffe0a0", { a, cone: 1.1, speed: 6.5, up: 3, size: 0.05, life: 0.24 }); fx.burst(px, 0.8, py, 6, col, { a, cone: 1.3, speed: 5.5, up: 4.5, size: 0.13, kind: "stones" });
       fx.dust(x + Math.cos(a) * 0.2, y + Math.sin(a) * 0.2, 2, { color: C.dust, a, cone: 1, speed: 2.6, alpha: 0.4 });
       if (mine) { view.kick(Math.cos(a), Math.sin(a), f.id === me ? 0.3 : 0.16); view.feel.hit(0.07); }
       if (f.id === me) fx.shake(0.26);
@@ -72,7 +72,7 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       if (near > 0.5) { const a = self ? Math.atan2(self.y - y, self.x - x) : 0; view.kick(Math.cos(a), Math.sin(a), 0.5 * near); view.feel.hit(0.07); view.punch(0.4 * near); }
       tone("boom", (f.keg ? 1.15 : 0.95) * Math.max(0.12, near)); break;
     }
-    case "burn": fx.burst(x, 0.3, y, 14, SKINS[skinOf(content)].hazard.hot, { speed: 2, up: 6, size: 0.14, glow: 2 }); fx.smoke(x, 0.6, y, 3, "#5b5164", { up: 2, size: 0.5 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) fx.shake(0.2); break;
+    case "burn": fx.burst(x, 0.3, y, 14, SKINS[skinOf(content)].hazard.hot, { speed: 2, up: 6, size: 0.14, glow: 2 }); fx.smoke(x, 0.9, y, 2, "#8a7f8f", { up: 3, size: 0.34, alpha: 0.4 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) fx.shake(0.2); break;
     case "quake":
       fx.shake(1); tone("quake", 1); view.punch(0.3);
       for (const i of f.at) { const a = i % known.w + 0.5, b = Math.floor(i / known.w) + 0.5; if (self && Math.hypot(a - self.x, b - self.y) < 13) { rubble.throw(a, 0.5, b, 5, content.levels[state.level]?.rockColor ?? C.rubble, { speed: 1.8, up: 5, size: 0.22, life: 4 }); fx.dust(a, b, 3, { color: C.dust, size: 0.9, life: 1.3, alpha: 0.5 }); } }
@@ -80,7 +80,7 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
     case "vein": tone("vein", 0.8); view.light(x, y, 8, content.blocks.gem.blockColor, 4, 2); break;
     case "ko": {
       const p = state.players.get(f.id), col = colorOf(p), by = state.players.get(f.by), a = by ? Math.atan2(y - by.y, x - by.x) : 0;
-      fx.burst(x, 0.6, y, 30, col, { a, cone: 3.2, speed: 8, up: 9, size: 0.2, life: 0.9 }); fx.ring(x, y, 2.4, col, 0.5, 0.06, 1.6); fx.smoke(x, 0.6, y, 6, "#9d94b8", { speed: 3, up: 2, size: 0.45, life: 0.6 });
+      fx.burst(x, 0.6, y, 12, col, { a, cone: 3.2, speed: 7, up: 8, size: 0.15, life: 0.7 }); fx.burst(x, 0.7, y, 16, col, { a, cone: 3.2, speed: 8, up: 9, size: 0.17, life: 1, kind: "stones" }); fx.ring(x, y, 2.4, col, 0.5, 0.06, 1.6); fx.smoke(x, 0.6, y, 6, "#9d94b8", { speed: 3, up: 2, size: 0.45, life: 0.6 });
       view.light(x, y, 5, "#ffd9a0", 1.4, 0.3);
       if (f.id === me || f.by === me) { view.feel.hit(0.14); view.punch(0.6); view.kick(Math.cos(a), Math.sin(a), 0.5); fx.shake(0.4); }
       tone("ko", 0.85 * Math.max(near, f.by === me ? 0.8 : 0)); break;
