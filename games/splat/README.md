@@ -1,10 +1,12 @@
 # Splat
 
-A 3D paintball shooter in first person, with towers, ramps, bridges, windows and cover.
+A 3D paintball shooter in first person, in places you will know again: a harbour at sunset, an old paint factory, a skate park, rooftops at night, a village square and a pine forest. Paint stays where it lands, runs down walls and sticks to people.
 
 ## Playing
 
 WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
+
+**Sliding.** Crouch while you run and you slide: fast and low for a moment, and still able to shoot. Slide off an edge or jump out of it to keep your speed.
 
 **Aiming and leaning.** While you aim you look along the sights, or through the scope of the Longshot. You walk slower, turn slower and shoot straighter. Hold Q or E while aiming to lean left or right, around a corner or a tree. Your head and gun really move there, so others can hit them. How slowly you turn while aiming is a slider in the menu, the rest is under World and Weapons in the console.
 
@@ -12,11 +14,22 @@ WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see t
 
 ## Where things are
 
-Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop. `client/` has the camera, controls, field and screen.
+Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop. `client/` has the camera, controls, field and screen:
+
+| File | What it does |
+| --- | --- |
+| `places.ts` | The six places: light, sky, what every block of a map looks like, and everything around the field |
+| `builder.ts`, `bits.ts`, `signs.ts` | Put thousands of small shapes and signs into a few objects |
+| `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down |
+| `drops.ts` | Drops of paint that fly around |
+| `marker.ts`, `hands.ts` | The markers, and the hands that hold, aim and fill them |
+| `hud.ts` | What is on the screen, on top of `core/client/game-hud.ts` |
 
 ## Levels
 
 Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `#` a wall two levels high, `W` a wall with a window, `H` a hedge, `T` a tree (only the trunk stops paint), `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
+
+Every level has a `place`, which is one of the six in `client/places.ts`. The same map in another place plays the same and looks different.
 
 Old Town and Pine Hill are bigger, for slower games: one side is full of cover, the other is open with long lines of sight.
 
@@ -36,9 +49,15 @@ Splats in one life earn rewards, in the modes where you respawn:
 
 Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike or rain does. Ending a streak of 10 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the nuke's animation is in `client/nuke.ts`.
 
-## Without graphics acceleration
+## Coming back to life
 
-Splat aims for 60 frames per second. `client/soft.ts` works out light and colour per corner instead of per pixel, and the shadows of the field are painted into the grass once. `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Be careful with instanced meshes here: every copy costs time, even an invisible one.
+You start far from everybody who can hurt you, never close to them, and best where nobody looks. You face the way with the longest view, and nothing can hurt you for a moment.
+
+## Speed
+
+Splat aims for 60 frames per second on built-in graphics. A place is about 100 to 170 draw calls with nine people in it. `core/client/studio.ts` lowers the sharpness and effects when a device cannot keep up, and phones get a smaller picture of the paint and fewer plants.
+
+Without graphics acceleration there is no paint picture, no shadows and no small detail: `client/bits.ts` leaves out what is thin and makes plain boxes. `client/soft.ts` works out light and colour per corner instead of per pixel, and `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Draw everything with one camera there: a second one made it many times slower.
 
 ## Classes
 

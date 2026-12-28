@@ -73,7 +73,7 @@ const crouchName = () => { crouch.textContent = controls.toggleCrouch ? "Crouch:
 crouchName();
 controls.crouchKey = saved("crouchKey") === "C" ? "C" : "Ctrl";
 const crouchKey = el("button", { onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
-const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey}`; hud?.setCrouchKey(controls.crouchKey); };
+const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey}`; };
 // Only in full screen may a page keep Ctrl and W for itself, and only in some browsers and on a safe address such as localhost.
 const full = el("button", { onclick: async () => {
   full.blur();

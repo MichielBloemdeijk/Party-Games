@@ -34,7 +34,7 @@ export class Hands {
   private key = ""; private kind = "";
   private kick = new Spring(420, 26); private roll = new Spring(260, 18); private dip = new Spring(190, 17); private swayX = new Spring(130, 15); private swayY = new Spring(130, 15); private tilt = new Spring(90, 14);
   private raise = 0; private bob = 0; private walk = 0; private yaw = 0; private pitch = 0; private turn = 0; private fast = 0; private wasAir = 0; private fall = 0; private was = 0; private poured = 0;
-  private m = new THREE.Matrix4(); private o = new THREE.Object3D();
+  private o = new THREE.Object3D();
   /** How low your head goes for a moment after a jump, and how far it swings while running. */
   head = { dip: 0, x: 0, y: 0, roll: 0 };
 

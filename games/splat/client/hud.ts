@@ -38,7 +38,6 @@ export class PaintHud {
   private combo = 0; private comboAt = -9;
   /** Who got you last, and how many splats the one in front still needs. */
   private grudge = ""; private near = 99;
-  private crouchKey = "Ctrl";
   private cross = $("cross"); private goggles = $("goggles");
   // You: your head, your health and the way to the next reward.
   private pic = el("i", { className: "pic" }); private hp = el("b"); private bar = el("div", { className: "bar" }, el("u"), el("i")); private lead = el("div", { className: "lead" });
@@ -49,7 +48,6 @@ export class PaintHud {
   private fell = el("div", { id: "fell", hidden: true });
   private keys: Record<string, string> = {};
 
-  setCrouchKey(key: string): void { this.crouchKey = key; }
 
   constructor(onMenu: () => void) {
     this.kit = new GameHud({ menu: onMenu });

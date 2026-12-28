@@ -65,12 +65,13 @@ export function paintable<M extends Lit | THREE.Material>(m: M): M {
         // Thick at the edge, where it stopped flowing, with soft bumps in the middle.
         pH = big.g * .05;
         if (k.a > .02) { vec2 e = 1.3 / across; vec2 g_ = vec2(texture2D(paintMap, vPaint + vec2(e.x, 0.)).a - texture2D(paintMap, vPaint - vec2(e.x, 0.)).a, texture2D(paintMap, vPaint + vec2(0., e.y)).a - texture2D(paintMap, vPaint - vec2(0., e.y)).a) / 2.6; pG = vec2(dot(g_, ux), dot(g_, uy)) * smoothstep(.98, .6, k.a) * .055; }
-        diffuseColor.rgb = mix(diffuseColor.rgb, pC * (.86 + .2 * smoothstep(.45, .75, a)), pOn); diffuseColor.a = max(diffuseColor.a, pOn);
+        pC = max(mix(vec3(dot(pC, vec3(.3, .59, .11))), pC, 1.14), 0.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, pC * (.86 + .2 * smoothstep(.45, .75, a)), pOn);
       }\n#include <alphatest_fragment>`)
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - pOn; roughnessFactor = mix(roughnessFactor, .11, pOn);")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - pOn; roughnessFactor = mix(roughnessFactor, .2, pOn);")
       .replace("#include <emissivemap_fragment>", `{
         vec3 flat_ = normalize(mix(normal, nonPerturbedNormal, pOn * .85)), sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), A = cross(sy, flat_), B = cross(flat_, sx); float det = dot(sx, A); vec2 dh = (vec2(dFdx(pH), dFdy(pH)) * 1.5 + pG) * pOn;
-        normal = normalize(max(abs(det), 1e-9) * flat_ - sign(det) * (dh.x * A + dh.y * B)); float rim_ = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); totalEmissiveRadiance += pOn * (pC * .13 + rim_ * (pC * .3 + .1));
+        normal = normalize(max(abs(det), 1e-9) * flat_ - sign(det) * (dh.x * A + dh.y * B)); float rim_ = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); totalEmissiveRadiance += pOn * (pC * .13 + rim_ * (pC * .3 + .015));
       }\n#include <emissivemap_fragment>`);
   };
   m.customProgramCacheKey = () => `${key}|paint`;

@@ -239,7 +239,17 @@ export class PaintView {
       const a = (i / 16) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), ray = (x: number, y: number, z: number, w: number, d: number) => castRay(this.field.solids, x, y, z, dx * d, dy * d, 0, w)?.t ?? 1;
       if (Math.abs(s.x - dx * 6) > this.field.hx || Math.abs(s.y - dy * 6) > this.field.hy || ray(s.x - dx * 6, s.y - dy * 6, 1, 0.7, 7.5) < 1) continue;
       const score = ray(s.x, s.y, 1.2, 0, 34) * 26 - (dx * from[0] + dy * from[2]) * 7 + Math.min(0, Math.abs(s.x) - 4) - Math.abs(s.x + dx * 8) * 0.2 - Math.abs(s.y + dy * 8) * 0.3;
-      if (score > most) { most = score; best = { x: s.x, y: s.y, yaw: a }; }
+      if (score < most) continue;
+      // Everybody has to be in the picture, so nothing may stand in front of the others.
+      let hidden = 0; const cx = s.x - dx * 4.3, cy = s.y - dy * 4.3;
+      for (const side of [-3, -2, -1, 1, 2, 3]) { const back = 0.9 + Math.abs(side) * 0.55, x = s.x + dx * back - dy * side * 1.15, y = s.y + dy * back + dx * side * 1.15; if (Math.abs(x) > this.field.hx - 0.5 || Math.abs(y) > this.field.hy - 0.5 || (castRay(this.field.solids, cx, cy, 0.7, x - cx, y - cy, 0, 0.3)?.t ?? 1) < 1) hidden += 4 - Math.abs(side); }
+      if (score - hidden * 30 > most) { most = score - hidden * 30; best = { x: s.x, y: s.y, yaw: a }; }
+    }
+    // They have been at it already: fresh paint around them.
+    const fresh = ["#ff4d9d", "#29c5f6", "#ffd23d", "#57e06b", "#a566ff", "#ff8a3d"], c = Math.cos(best.yaw), n = Math.sin(best.yaw), at = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 26; i++) {
+      const far = -2.4 + Math.random() * 9, side = (Math.random() - 0.5) * 9, x = best.x + c * far - n * side, y = best.y + n * far + c * side, color = fresh[i % fresh.length], hit = i % 2 ? castRay(this.field.solids, best.x, best.y, 0.5 + Math.random(), (x - best.x) * 3, (y - best.y) * 3, 0) : null;
+      if (hit) this.work.splat(at.set(best.x + (x - best.x) * 3 * hit.t, 0.6 + Math.random() * 0.9, best.y + (y - best.y) * 3 * hit.t), this.v.set(hit.nx, hit.nz, hit.ny), 0.7 + Math.random() * 0.7, color); else if (!this.field.solids.some((q) => Math.hypot(q.x - x, q.y - y) < Math.max(q.w, q.d) * 0.7)) this.work.splat(at.set(x, 0, y), up, 0.6 + Math.random() * 0.9, color, 0);
     }
     return (this.spot = best);
   }
