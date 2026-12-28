@@ -7,7 +7,7 @@ import { allGames, rounds } from "../core/server/games.ts";
 import { playerId } from "../core/server/player.ts";
 import type { GameDef } from "../core/shared/game.ts";
 import { LIVE, type LawMessage } from "../core/shared/lawbook.ts";
-import { COUNT } from "../core/shared/match.ts";
+import { COUNT, GROW } from "../core/shared/match.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult, Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
@@ -80,8 +80,8 @@ test("a borrowed Flare round leaves the saved campaign and its replies alone", a
   expect(askers.get("flare")).toBe(reply);
   await join_(room, "ann"); await join_(room, "bob");
   await until(() => room.started);
-  // Advance the clock through the countdown, the round and its result.
-  for (let i = 0; i < 1200 && heard.length < 2; i++) room.step(0.05);
+  // Advance the clock through the practice, the card, the round and its result.
+  for (let i = 0; i < 4000 && heard.length < 2; i++) room.step(0.05);
   await until(() => heard.length > 1);
   expect(heard[1]).toMatchObject({ id: "borrowed", players: expect.any(Array) });
   expect(readFileSync(file, "utf8")).toBe(original);
@@ -132,7 +132,8 @@ test("a minigame keeps an early ready vote but waits for the other person, never
   room.step(1 / 60);
   expect(s.players.get("bot-x")).toMatchObject({ inGame: true, bot: true, ready: false });
   expect(s.phase).toBe("countdown");
-  expect(s.timer).toBeLessThanOrEqual(COUNT);
+  // Both practised, and the window grows before 3, 2, 1.
+  expect(s.timer).toBeLessThanOrEqual(COUNT + GROW);
 });
 
 test("a round counts for the leaderboards unless it has laws, and news for the game stays in its normal room", async () => {

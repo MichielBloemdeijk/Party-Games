@@ -14,16 +14,16 @@ export class VisitBar {
     this.round = round; this.name = name;
     this.box.append(el("span", {}, this.before, this.left, this.go), el("button", { className: "main", onclick: () => { round.leave(); } }, "Back to the map"));
   }
-  /** `ready` of `all` people want to go on. With `need` everything waits until so many people are there. */
+  /** `seconds` is -1 when nothing hurries. `ready` of `all` people want to go on. With `need` everything waits until so many people are there. */
   update(seconds: number, ready: number, all: number, need = 0): void {
     this.box.hidden = !this.round.visiting;
     // The other game starts below the bar with the time.
     document.body.classList.toggle("aboard", !!this.round.visiting);
     if (!this.round.visiting) return;
-    const t = Math.max(0, Math.ceil(seconds)), text = need ? `${all} of ${need} people` : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`, before = `The ${this.name} ${need ? "waits:" : "goes on in"} `, more = need ? " are here" : ready ? `, ${ready} of ${all} are ready` : "";
+    const t = Math.max(0, Math.ceil(seconds)), text = need ? `${all} of ${need} people` : seconds < 0 ? "Take your time" : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`, before = seconds < 0 && !need ? "" : `The ${this.name} ${need ? "waits:" : "goes on in"} `, more = need ? " are here" : ready ? `, ${ready} of ${all} are ready` : "";
     if (this.before.textContent !== before) this.before.textContent = before;
     if (this.left.textContent !== text) this.left.textContent = text;
     if (this.go.textContent !== more) this.go.textContent = more;
-    this.box.classList.toggle("soon", !need && t <= 15);
+    this.box.classList.toggle("soon", !need && seconds >= 0 && t <= 15);
   }
 }

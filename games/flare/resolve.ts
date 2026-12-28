@@ -15,33 +15,51 @@ export interface Outcome {
   fx: Fx[];
   /** Unresolved Dreadnought clashes, to mark for the next round. */
   ties: Claim[][];
+  /** Dreadnought clashes that luck decided. */
+  broken: { won: Claim; tied: Claim[] }[];
 }
 
 /** What a game decided, by owner: who fights one stronger, and in which order everybody came (0 = best), which breaks ties. */
 export interface Edge { strong(owner: number): boolean; rank(owner: number): number; /** Strength only counts for whoever attacks. */ attack?: boolean }
+
+/** The lane or the system where fleets meet. */
+export const placeOf = (c: { from: number; to: number }, lane: boolean): string => (lane ? `${Math.min(c.from, c.to)}/${Math.max(c.from, c.to)}` : String(c.to));
 
 /**
  * Carries out everybody's claims at once. `w.board` already holds what everybody did inside their own space.
  * Nothing here depends on the order of the claims, so it never matters who was faster:
  * - Several fleets want the same system: the strongest gets it. Equally strong ones block and damage each other.
  * - Two fleets swap places head-on: only the stronger one gets through.
- * - Last round's mark breaks ties between Dreadnoughts only at the marked lane or system.
+ * - A second tie between the same Dreadnoughts at the same lane or system is decided by `luck`, a number from 0 to 1 for that place.
+ *   Without it, or at a first tie, nobody wins.
  * - The protection counts as it is after everybody has moved. If it holds, the fleet goes back.
  * - A fleet that has to go back is lost when its own system was taken meanwhile.
  */
-export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcome {
+export function resolve(w: World, claims: readonly Claim[], edge?: Edge, luck?: (place: string) => number): Outcome {
   const b = w.board, gains = new Map<number, number>(), fallen = new Map<number, number>(), fx: Fx[] = [], fates = new Map<Claim, Fate>(), back = new Set<Claim>(), hurt = new Set<Claim>();
   const gain = (o: number, n: number) => gains.set(o, (gains.get(o) ?? 0) + Math.round(n));
 
   /** How strong a fleet fights. What is left of it afterwards goes by its real strength. */
   const force = (c: Claim) => (edge ? c.strength + (edge.strong(c.by) ? 1 : 0) - edge.rank(c.by) / 1000 : c.strength), plus = (o: number) => (edge && o && edge.strong(o) ? 1 : 0), wall = (o: number) => (edge?.attack ? 0 : plus(o));
 
-  const ties: Claim[][] = [], through = new Set<Claim>();
+  const ties: Claim[][] = [], broken: Outcome["broken"] = [], through = new Set<Claim>();
+  const draw = (tied: Claim[], lane: boolean, luck: (place: string) => number): Claim | undefined => {
+    const list = [...tied].sort((a, b) => a.by - b.by), marks = list.map((c) => w.breakthroughs?.find((p) => p.by === c.by && p.to === c.to && p.from === (lane ? c.from : -1))?.chance ?? 0);
+    const all = marks.reduce((n, x) => n + x, 0), none = w.content.world.main.tieDraw;
+    if (!all) return;
+    // When one of three stays away, the others share that chance. The draw is in the middle: evenly spread numbers then give a loss, a draw and a win.
+    let u = luck(placeOf(tied[0], lane));
+    const share = marks.map((x) => (x / all) * (1 - none));
+    if (u < share[0]) return list[0];
+    if ((u -= share[0]) < none) return;
+    u -= none;
+    for (let i = 1; i < list.length; i++) { if (u < share[i]) return list[i]; u -= share[i]; }
+  };
   // Rank and Overcharge have already counted. A shared target and a head-on clash are separate decisions.
   const breakTie = (tied: Claim[], lane: boolean) => {
     if (!tied.every((c) => c.strength === MAX_SHIP)) return;
-    const winner = tied.find((c) => w.breakthroughs?.some((p) => p.by === c.by && p.to === c.to && p.from === (lane ? c.from : -1)));
-    if (winner) through.add(winner);
+    const winner = luck && draw(tied, lane, luck);
+    if (winner) { through.add(winner); broken.push({ won: winner, tied }); }
     else ties.push(tied);
     return winner;
   };
@@ -103,7 +121,7 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
     fates.set(c, { left: home ? left : 0, won: false, wall: held.get(c) });
     fx.push(home ? { k: "bounce", from: c.to, to: c.from, by: c.by } : { k: "wreck", at: c.from });
   }
-  return { gains, fallen, fx, fates, ties };
+  return { gains, fallen, fx, fates, ties, broken };
 }
 
 /**

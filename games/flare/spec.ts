@@ -1,5 +1,5 @@
 import { MINDS, type MindId } from "./minds.ts";
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, noneOrHalf, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** What the galaxy looks and sounds like. See client/skins/. */
@@ -9,6 +9,7 @@ export type SkinId = (typeof SKIN_IDS)[number];
 export const SPEC = {
   world: {
     skin: fair(anyway, pick("space", SKIN_IDS, "Where you are. Only changes looks, sounds and words")),
+    practice: practiceField(60),
     factions: bool(false, "Everybody picks a faction with an advantage of its own. Off = all empires are equal"),
     startEnergy: num(14, 0, 200, "Energy everybody starts with"),
     systemYield: num(1, 0, 10, "Energy per round from a normal system"),
@@ -36,6 +37,9 @@ export const SPEC = {
     gateCost: num(35, 1, 200, "Fleets can fly from your gates to other gates"),
     gateRise: num(10, 0, 100, "Each gate you own makes the next one this much more expensive"),
     gateUpkeep: num(6, 0, 50),
+    tieDraw: num(0.2, 0, 1, "When the same Dreadnoughts tie again, one of them wins. This is the chance that nobody does"),
+    tieOnce: num(3, 1, 1000, "Whoever lost the last tie counts for this much in the next one, where somebody who did not lose counts for 1"),
+    tieTwice: num(1000, 1, 1000, "The same after two losses in a row or more. 1000 is as good as certain"),
     fleetRise: num(0, 0, 20, "Every strength you have makes the next fleet this much more expensive"),
     wither: bool(true, "Fleets without a connection to their Capital lose strength every round"),
     stormShare: num(1, 0, 3, "How many of the storms of a galaxy there really are"),
@@ -158,12 +162,20 @@ export const SPEC = {
     flareEvery: num(0, 0, 30, "Rounds between flares. 0 = never"),
     suns: bool(false, "Suns swell and burst, everybody gets cards, and nobody is ever out. The numbers are under Nova"),
     finalRound: fair(noneOrHalf, num(60, 0, 200, "After this round only the largest empire survives. 0 = never")),
+    dominion: fair(noneOrHalf, num(0, 0, 100, "Percent of all systems with which an empire or a team wins at once. 0 = never")),
     undo: fair(anyway, bool(true, "Moves can be taken back while you are planning")),
     about: text("", "Shown in the menu", true),
     chapters: num(0, 0, 40, "0 = a normal match. Otherwise a campaign with so many chapters. The players can change it on the way"),
     acts: num(4, 1, 8, "Acts of the finale of a campaign"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
+
+/** The tiny galaxy where people practise before a match, see practice.ts. */
+export const PRACTICE = {
+  /** Strength of your fleet, of the one next to it that you beat, and of the other one of your rival. */ fleet: 3, guard: 1, other: 1,
+  energy: 6,
+  /** A shorter film, because everybody wants to see what they did and go on. */ film: { reveal: 0.35, fly: 0.9, fight: 2.6, end: 0.5 },
+} as const;
 
 export type Group = keyof typeof SPEC;
 export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;

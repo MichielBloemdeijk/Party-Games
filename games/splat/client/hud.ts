@@ -8,10 +8,12 @@ import type { NukeStage } from "./nuke.ts";
 import { playTune } from "./sounds.ts";
 import type { PaintView, Place } from "./view.ts";
 import { el, setText } from "../../../core/client/dom.ts";
+import { save, saved } from "../../../core/client/session.ts";
 import { GameHud, type Action, type Someone } from "../../../core/client/game-hud.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { face } from "../../../core/client/portraits.ts";
+import { practising } from "../../../core/client/practice.ts";
 import { gooOn } from "./goo.ts";
 import { BLOCKS_AT, SLOW } from "./podium.ts";
 
@@ -63,6 +65,18 @@ export class PaintHud {
   private crowned = false; private extra = false;
   // ---- one at a time in the middle. Whoever was just splatted first sees by whom.
   private show: GameHud["call"] = () => {};
+  /** What you have not done yet. It is explained when you need it, a few seconds at a time, until you do it once. */
+  private lessons = { jump: !saved("splat-jumped"), aim: !saved("splat-aimed") }; private stuck = 0; private teach = { text: "", until: 0, next: 0 }; private stood = { x: 0, y: 0 };
+  private lesson(self: Player, at: Place, foe: boolean, zooms: boolean, down: (k: string) => boolean, touch: boolean, dt: number): string {
+    const L = this.lessons, T = this.teach; if (!L.jump && !L.aim) return "";
+    if (L.jump && down("jump")) { L.jump = false; save("splat-jumped", "yes"); T.until = 0; }
+    if (L.aim && zooms && down("zoom")) { L.aim = false; save("splat-aimed", "yes"); T.until = 0; }
+    const moved = Math.hypot(at.x - this.stood.x, at.y - this.stood.y); this.stood.x = at.x; this.stood.y = at.y;
+    this.stuck = down("move") && moved < dt * 1.2 ? this.stuck + dt : Math.max(0, this.stuck - dt * 3);
+    if (this.now < T.until) return T.text; if (this.now < T.next || !self.alive) return "";
+    T.text = L.jump && this.stuck > 0.35 ? (touch ? "Tap Jump to get on top" : "Press Space to jump") : L.aim && foe && zooms ? (touch ? "Far away? Tap Aim" : "Far away? Hold right click to aim") : "";
+    if (T.text) { T.until = this.now + 4; T.next = this.now + 12; } return this.now < T.until ? T.text : "";
+  }
   private queue: { text: string; o: NonNullable<Parameters<GameHud["call"]>[1]>; rank: number; till: number }[] = []; private free = 0; private rank = 0;
   /** How important: your own splats go first, then what everybody has to know, then the rest. */
   private say(text: string, o: NonNullable<Parameters<GameHud["call"]>[1]> = {}, rank = 1): void { this.queue.push({ text, o, rank, till: this.now + 3.5 }); if (this.queue.length > 4) this.queue.splice(this.queue.findIndex((q) => q.rank === Math.min(...this.queue.map((x) => x.rank))), 1); }
@@ -128,11 +142,11 @@ export class PaintHud {
 
   private pings = new Map<string, { root: HTMLElement; x: number; y: number; z: number }>();
   private looked = -99;
-  /** With a UAV you see where enemies were a moment ago, through walls. */
+  /** With a UAV the whole team sees where enemies were a moment ago, through walls. It goes on while you or whoever called it are out. */
   private drawPings(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place): void {
     const self = state.players.get(me), mate = (p: Player) => p === self || (teams.count > 0 && p.team === self?.team), S = content.streaks.main, now = performance.now() / 1000;
     let on = false;
-    if (self?.alive && state.phase === "playing") for (const p of state.players.values()) if (p.uav > 0 && mate(p)) { on = true; break; }
+    if (self?.inGame && state.phase === "playing") for (const p of state.players.values()) if (p.uav > 0 && mate(p)) { on = true; break; }
     if (!on) this.looked = -99;
     else if (now - this.looked >= S.uavEvery) {
       this.looked = now;
@@ -152,7 +166,9 @@ export class PaintHud {
       if (s) v.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
       v.root.style.opacity = String(Math.max(0.35, 1 - (now - this.looked) / Math.max(0.1, S.uavEvery)));
     }
-    if ($("uav").hidden === on) $("uav").hidden = !on;
+    // The label would cover who splatted you.
+    const label = on && !!self?.alive;
+    if ($("uav").hidden === label) $("uav").hidden = !label;
   }
 
   private stage: NukeStage = "";
@@ -207,11 +223,15 @@ export class PaintHud {
     if (n) again(this.lead, "up");
   }
 
+  /** The match that you play, or that you practise for. */
+  match: Content | null = null;
   private card(state: PaintState, content: Content) {
+    content = this.match ?? content;
     const mode = content.modes[state.mode], level = content.levels[state.level], team = (mode?.teams ?? 0) > 1;
     const goal = mode?.winBy === "kos" ? `First to ${mode.koTarget} splats!` : mode?.winBy === "last" ? (mode.oneHit ? "One hit and you're out!" : "Be the last one standing!") : "Paint everything!";
     const about = mode?.oneHit && mode.winBy === "kos" ? "One ball is enough. Aim well, and don't stand still." : mode?.streaks ? "Splat them in a row without being hit, and you get something big." : "Paint hurts. Hide behind something, and shoot from where they don't look.";
-    return { name: mode?.winBy === "none" ? "Splat" : mode?.name ?? "Splat", icon: GAMES.splat.rounds?.splatrace.icon ?? DROP, goal: team ? `${goal.slice(0, -1)}, as a team!` : goal, about: `${level?.name ?? ""}. ${about}`, colors: ["#f0438c", "#7a2bb8", "#38e0c0"] as [string, string, string] };
+    return { name: mode?.winBy === "none" ? "Splat" : mode?.name ?? "Splat", icon: GAMES.splat.rounds?.splatrace.icon ?? DROP, goal: team ? `${goal.slice(0, -1)}, as a team!` : goal, about: `${level?.name ?? ""}. ${about}`, colors: ["#f0438c", "#7a2bb8", "#38e0c0"] as [string, string, string],
+      tip: mode?.oneHit ? "Aim at somebody and shoot. One hit is enough." : "Aim at somebody and keep shooting." };
   }
 
   /** Who is in it, for the board and for the end. */
@@ -295,7 +315,7 @@ export class PaintHud {
     if ($("hint").hidden === needsClick) $("hint").hidden = !needsClick;
 
     // Names: teammates always, others only when you can see them, so nobody is given away.
-    const check = this.tick++ % 6 === 0; let friend = false;
+    const check = this.tick++ % 6 === 0; let friend = false, foe = false;
     for (const id of this.seen.keys()) if (!state.players.has(id)) { this.seen.delete(id); this.heads.delete(id); }
     for (const [id, p] of state.players) {
       const at = pos(id, p), top = at.z + tallness(p), head = eyeOf({ ...at, duck: p.duck }), mate = teams.count > 0 && self?.team === p.team;
@@ -303,7 +323,7 @@ export class PaintHud {
       if (check || this.bars.has(id) || !this.seen.has(id)) this.seen.set(id, mate || view.sees(head.x, head.y, top - 0.2));
       const s = this.seen.get(id) && p.alive && p.inGame && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame && !this.stage ? view.toScreen(head.x, head.y, top + 0.3) : null;
       // An enemy only gets a name when you point at them, or when they wear the crown: that keeps the picture clear.
-      const close = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z) < 15;
+      const away = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z), close = away < 15; if (s && !mate && id !== me && away > 14 && s.x > 0 && s.x < innerWidth) foe = true;
       if (s && s.x > -6 && s.x < innerWidth + 6 && (mate || (near && close) || id === me || id === state.leader)) this.heads.set(id, { x: Math.min(innerWidth - 24, Math.max(24, s.x)), y: s.y }); else this.heads.delete(id);
       const b = this.bars.get(id);
       if (!b) continue;
@@ -314,7 +334,9 @@ export class PaintHud {
 
     this.cross.classList.toggle("friend", friend);
     const C = self ? content.classes[self.cls] : undefined, cd = M.cooldownScale, w = self ? content.weapons[self.a.weapon] : undefined, second = self ? content.weapons[self.b.weapon] : undefined;
-    const live = !!self?.alive && playing, before = state.phase === "countdown";
+    const live = !!self?.alive && playing, before = state.phase === "countdown" || practising();
+    // Not before the goal is gone: that has the same line. Practice has every key on its card, and what you do there counts.
+    const lesson = self && live && state.timer >= 6 ? this.lesson(self, pos(me, self), foe, (w?.zoom ?? 1) > 1, down, touch, dt) : "";
     const actions: Action[] = !self ? [] : [
       { label: "", key: "Click", how: before ? "Shoot" : "", sign: "shoot" },
       { label: "", key: "Right click", how: before && (w?.zoom ?? 1) > 1 ? "Aim" : "", sign: "aim" },
@@ -329,7 +351,7 @@ export class PaintHud {
     if (!rushing) this.kit.update({
       phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content), actions, heads: this.heads,
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
-      line: !playing || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : "",
+      line: !playing || practising() || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
       winner: teams.count && state.phase === "results" ? this.team(state) : undefined,
     }, dt);
 
@@ -431,7 +453,11 @@ export class PaintHud {
     if (f.k === "prize") this.say("Golden marker!", { small: "It lands in the middle. Get it!", color: "#ffc94d", seconds: 2.2 }, 2);
     if (f.k === "crown") { if (own) this.say("You wear the crown!", { small: "Watch out: you are worth 2", color: "#ffc94d", seconds: 1.8 }, 2); else kit.tell(id, "wears the crown: worth 2"); }
     // The small ones only matter to whoever called them.
-    if (f.k === "called" && f.r !== "nuke" && (own || !["uav", "drop"].includes(f.r))) {
+    // A UAV is for the whole team, so all of them hear about it.
+    if (f.k === "called" && f.r === "uav" && !own && teams.count > 0 && state.players.get(id)?.team === state.players.get(me)?.team) {
+      kit.call("UAV!", { small: `${state.players.get(id)?.name ?? "Your team"} called it: you see everybody`, color: "#ffc94d", seconds: 1.8 });
+      playTune("reward", 0.6);
+    } else if (f.k === "called" && f.r !== "nuke" && (own || !["uav", "drop"].includes(f.r))) {
       if (own && ["uav", "rain", "gold"].includes(f.r)) kit.call(`${REWARD_NAMES[f.r]}!`, { small: f.r === "uav" ? "You see everybody" : f.r === "gold" ? "You shoot much faster" : "Look at the sky", color: "#ffc94d", seconds: 1.8 });
       else kit.tell(id, `${REWARD_NAMES[f.r]}!`);
       playTune(own ? "reward" : f.r === "strike" || f.r === "rain" ? "warning" : "tick", own ? 1 : 0.6);

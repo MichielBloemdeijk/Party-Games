@@ -6,9 +6,13 @@ import type { News, PlayerResult, Report, SavedPlayer } from "../shared/result.t
 import type { BoardQuery, Boards, StatInfo } from "../shared/stats.ts";
 import { ACROSS, measure } from "./across.ts";
 import { Leaderboards } from "./boards.ts";
+import { tables } from "./games.ts";
 import { isPlayerId } from "./player.ts";
 
 export interface PlayedMatch { id: number; game: string; mode: string; level: string; ended: string; seconds: number; teams: boolean; tuned: boolean; players: PlayerResult[] }
+
+/** What somebody is called who never chose a name. */
+const NOBODY = "Player";
 
 /** An achievement as the list in the menu shows it. */
 export type Earnable = Pick<Progress, "id" | "title" | "about" | "goal">;
@@ -29,7 +33,9 @@ export class History {
       CREATE INDEX IF NOT EXISTS results_match ON results (match);
       CREATE INDEX IF NOT EXISTS results_player ON results (player);
       -- times is counted over all matches. earned is when somebody got the achievement, or empty.
-      CREATE TABLE IF NOT EXISTS achievements (player TEXT NOT NULL, game TEXT NOT NULL, achievement TEXT NOT NULL, times INTEGER NOT NULL, earned TEXT, PRIMARY KEY (player, game, achievement)) STRICT;`);
+      CREATE TABLE IF NOT EXISTS achievements (player TEXT NOT NULL, game TEXT NOT NULL, achievement TEXT NOT NULL, times INTEGER NOT NULL, earned TEXT, PRIMARY KEY (player, game, achievement)) STRICT;
+      -- Who tried what kind of game before playing it. name is what they were called then.
+      CREATE TABLE IF NOT EXISTS practised (player TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (player, game, kind)) STRICT;`);
     this.leaderboards = new Leaderboards(this.db);
   }
 
@@ -37,6 +43,7 @@ export class History {
   add(r: Report): News | undefined {
     try {
       if (r.k === "player") { this.player(r); return { k: "standing", game: r.game, player: r.id, list: this.standing(r.id, r.game) }; }
+      else if (r.k === "learned") this.db.prepare("INSERT OR IGNORE INTO practised VALUES (?, ?, ?, ?)").run(r.player, r.name, r.game, r.kind);
       else if (r.k === "stopped") this.leaderboards.stopped(r.player, r.game, r.mode);
       else {
         const list = r.k === "match" ? this.across(r, this.match(r)) : this.progress(r);
@@ -48,11 +55,24 @@ export class History {
   report(r: Report): News[] {
     try {
       const before = r.k === "match" ? this.leaderboards.places(r.game) : null, news = [this.add(r) ?? []].flat();
+      if (r.k === "player") { const game = tables[r.game] ?? r.game; news.push({ k: "knows", game, player: r.id, kinds: this.knows(r.id, r.name, game) }); }
       if (r.k !== "match" || !before) return news;
       const now = this.leaderboards.places(r.game), list = r.result.players.map((p) => ({ player: p.id, place: now.get(p.id) ?? 0, before: before.get(p.id) ?? 0 }));
       const up = list.filter((p) => p.place && (!p.before || p.place < p.before));
       return up.length ? [...news, { k: "ranked", game: r.game, list: up }] : news;
     } catch (e) { console.warn("  Could not work out the leaderboard", e); return []; }
+  }
+  /** What somebody practised in a game. The same name on another device is the same person, unless they never chose one. */
+  private knows(player: string, name: string, game: string): string[] {
+    return this.db.prepare("SELECT DISTINCT kind FROM practised WHERE game = ? AND (player = ? OR lower(name) = ?)").all(game, player, name === NOBODY ? "" : name.toLowerCase()).map((r) => String(r.kind));
+  }
+  private nameOf(player: string): string { return String(this.db.prepare("SELECT name FROM players WHERE id = ?").get(player)?.name ?? NOBODY); }
+  practised(player: string, game: string): string[] { return this.knows(player, this.nameOf(player), game); }
+  /** Somebody wants to practise this game again, as if it were the first time. */
+  again(player: string, game: string): News {
+    const name = this.nameOf(player);
+    this.db.prepare("DELETE FROM practised WHERE game = ? AND (player = ? OR lower(name) = ?)").run(game, player, name === NOBODY ? "" : name.toLowerCase());
+    return { k: "knows", game, player, kinds: [], all: true };
   }
   boards(q: BoardQuery, player: string, games: Record<string, StatInfo>): Boards { return this.leaderboards.show(q, player, games); }
   /** All of it or nothing. */

@@ -141,6 +141,8 @@ export class BreachView {
   private cell(x: number, y: number): number { const k = this.known; return !k || x < 0 || y < 0 || x >= k.w || y >= k.h ? CELL.BEDROCK : k.cells[Math.floor(y) * k.w + Math.floor(x)]; }
 
   /** The map changed, or somebody edited the blocks. */
+  /** Takes away who and what lies around, for when it all begins again. */
+  sweep(): void { this.fallen.clear(); this.rubble.clear(); }
   setMap(known: Known, level: LevelDef, content: Content): void {
     this.dress(skinOf(content), content.blocks.iron.blockColor);
     this.known = known; this.rocks = { level, content }; this.left.clear(); this.burning.clear(); this.dirty = []; this.stale = this.fresh = true;
@@ -551,7 +553,8 @@ export class BreachView {
       const t = now - party.since, side = Math.min(1, Math.max(0, (t - 1.7) / 0.5)), tall = innerHeight > innerWidth; wide = false; this.at.zoom = tall ? 10 : 7.6;
       focus = { x: party.core.x + (tall ? 0 : side * 2.6), y: party.core.y + (tall ? 1.6 + side * 1.4 : 1.25) };
       L.add(party.core.x, party.core.y + 2.6, 8, this.tmp.set("#ffc98a"), this.look.floor.kind === "ice" ? 0.6 : 1.6); L.add(party.core.x, party.core.y, 7, this.tmp.set(TEAM_COLORS[party.team]), (this.look.floor.kind === "ice" ? 0.7 : 1.5) + Math.sin(now * 5) * 0.3);
-      if (Math.random() < dt * (t < 1.5 ? 14 : 3)) this.fx.confetti(party.core.x + (Math.random() - 0.5) * 6, 3.4, party.core.y + (Math.random() - 0.3) * 4, 6, { colors: [TEAM_COLORS[party.team], "#ffffff", "#ffd34d"] });
+      // Paper is only for the end of the match.
+      if (party.last && Math.random() < dt * (t < 1.5 ? 14 : 3)) this.fx.confetti(party.core.x + (Math.random() - 0.5) * 6, 3.4, party.core.y + (Math.random() - 0.3) * 4, 6, { colors: [TEAM_COLORS[party.team], "#ffffff", "#ffd34d"] });
     }
     const show = this.show; if (!show) this.seen = false;
     if (this.wall.standing && !this.seen) { const mouth = (s: { x: number; y: number; across: boolean }) => [-1.5, 1.5].some((d) => { const x = s.x + (s.across ? 0 : d), y = s.y + (s.across ? d : 0); return this.cell(x, y) === CELL.FLOOR; }); this.far = this.wall.near(focus.x, focus.y, this.spotted, mouth); this.seen = show > 0;
@@ -615,7 +618,7 @@ export class BreachView {
     g.putImageData(out, 0, 0); return c.toDataURL("image/png");
   }
 
-  private feast: { team: number; at: Map<string, Pos>; core: { x: number; y: number }; obj: THREE.Group; since: number } | null = null;
+  private feast: { team: number; at: Map<string, Pos>; core: { x: number; y: number }; obj: THREE.Group; since: number; last: boolean } | null = null;
   /** The clan that won stands in its own hall around its core, whole again. 0 is nobody. */
   celebrate(team: number, state: BreachState): void {
     if ((this.feast?.team ?? 0) === team) return;
@@ -624,7 +627,7 @@ export class BreachView {
     const at = new Map<string, Pos>(), places = [[-0.85, 1.75], [0.85, 1.75], [-2.05, 0.95], [2.05, 0.95], [0, 2.75], [-1.75, 2.7], [1.75, 2.7], [-2.2, -0.4], [2.2, -0.4]].filter(([x, y]) => this.isFloor(Math.floor(core.y + y) * k.w + Math.floor(core.x + x)));
     let n = 0; for (const [id, p] of state.players) if (p.team === team && p.inGame && n < 9) { const [x, y] = places[n] ?? [(n % 3 - 1) * 1.2, 1.8 + n * 0.3]; n++; at.set(id, { x: core.x + x, y: core.y + y, aim: Math.PI / 2 - x * 0.12 }); }
     const obj = new THREE.Group(); this.look.furnish("core", obj, TEAM_COLORS[team], 0); melt(obj, plain()); obj.position.set(core.x - 0.5, 0, core.y - 0.5); this.scene.add(obj);
-    this.feast = { team, at, core, obj, since: this.now }; this.cavein.obj.visible = false; this.rubble.clear(); this.fallen.clear(); this.blow = null;
+    this.feast = { team, at, core, obj, since: this.now, last: !state.winner.endsWith("round") }; this.cavein.obj.visible = false; this.rubble.clear(); this.fallen.clear(); this.blow = null;
     this.at.x = core.x; this.at.y = core.y + 1; this.at.zoom = 9; this.punch(0.5);
   }
   private stage = new THREE.Scene();

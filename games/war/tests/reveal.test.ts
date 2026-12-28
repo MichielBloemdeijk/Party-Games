@@ -31,11 +31,11 @@ it("tells everybody what their round is about", () => {
   expect(Object.keys(stake!.goals!).sort()).toEqual(bots.map((b) => b.id).sort());
 });
 it("never says that somebody takes a planet when the map says something else", () => {
-  let said = 0, lost = 0;
-  for (let seed = 1; seed < 7; seed++) {
+  let said = 0, lost = 0, odd = 0;
+  for (let seed = 1; seed < 13; seed++) {
     const rng = rngFrom(seed * 77); let order: RoundOrder | null = null;
     const sim: WarSim = new WarSim({ rng: rngFrom(seed), rounds: { one: { race: { name: "Race", laws: [] } }, two: { race: { name: "Race", laws: [] } } }, ask: (o) => { order = o; sim.onRound({ id: o.id, room: "r" }); } });
-    sim.setBots(3 + seed); sim.startMatch();
+    if (seed > 6) sim.setMode("evening"); sim.setBots(3 + (seed % 7)); sim.startMatch();
     for (let i = 0; i < 20 * 60 * 30 && sim.stage !== "finale"; i++) {
       sim.tick(0.05);
       if (!order || sim.stage !== "play") continue;
@@ -45,17 +45,23 @@ it("never says that somebody takes a planet when the map says something else", (
       sim.tick(0.05);
       for (const [id, g] of Object.entries(o.stake!.goals!)) {
         if (off.has(id)) { expect([g.title, g.won, g.lost]).toEqual(["Your day off", undefined, undefined]); continue; }
+        // At the end of a chapter a planet can walk over to a neighbour by itself. That is not about this round.
+        if (sim.war!.state.news.some((n) => n.k === "culture" && n.planet === went[id])) continue;
         const { won } = duelOf(g, id, places), mine = sim.war!.state.planets[went[id]].owner === sim.war!.sideOf(id);
         expect(won, `${id} on ${went[id]}: ${JSON.stringify(g)} ${JSON.stringify(places)}`).toBe(mine);
         expect(won ? g.won : g.lost).toBeTruthy();
         if (!won) lost++;
+        // Fleets and leaders move people up. Whenever the places alone say the opposite, the result says why.
+        const { foe } = duelOf(g, id, places), place = (p: string) => places.find((x) => x.id === p)!.place;
+        if (foe && place(foe) > place(id) && !won && !(g.top && place(id) - (g.ahead?.[id] ?? 0) > g.top)) { odd++; expect(g.lost, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−][\d.]+ places?: /); }
+        if (foe && place(foe) < place(id) && won) { odd++; expect(g.won, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−][\d.]+ places?: |The best of you counts|It took a|Too well defended/); }
       }
       if (!taker) continue;
       said++;
       expect(sim.war!.state.planets[i].owner, `${JSON.stringify(o.stake)} ${JSON.stringify(places)}`).toBe(sim.war!.sideOf(taker.id));
     }
   }
-  expect(said).toBeGreaterThan(20); expect(lost).toBeGreaterThan(20);
+  expect(said).toBeGreaterThan(20); expect(lost).toBeGreaterThan(20); expect(odd).toBeGreaterThan(5);
 });
 it("has no planet that is called like one of the bots", () => { expect(PLANETS.filter((p) => BOT_NAMES.includes(p))).toEqual([]); });
 

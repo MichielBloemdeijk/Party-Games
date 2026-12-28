@@ -191,6 +191,8 @@ export class PaintView {
     g.add(new THREE.Mesh(this.blot, solid({ color: "#ffffff", roughness: 0.14 })));
     g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -40; this.scene.add(g);
   }
+  /** After practice, as if nobody was ever here. */
+  wipe(): void { this.fresh(); }
   /** Only old paint, from games before this one. */
   private fresh(): void {
     this.splats?.clear(); this.work.clear();
@@ -618,7 +620,7 @@ export class PaintView {
         D.burst(f.x, f.z, f.y, 9, color, { speed: 5.4, up: 6.4, size: 0.17, life: 0.75, thread: 1 }); D.burst(f.x, f.z, f.y, 34, color, { a: way, cone: 4, speed: 6.5, up: 6, size: 0.2, life: 0.85 }); D.burst(f.x, f.z + 0.2, f.y, 36, color, { speed: 3.4, up: 4.4, size: 0.09, life: 0.7 });
         this.mark(f.x, f.y, low, 0, 0, 1, 2.1 * size, color); for (let i = 0; i < 6; i++) this.spray(f.x, f.y, f.z, 3, color, size * 1.3);
         play("fall", mine ? 1 : near * 0.6);
-        if (f.by === me && !mine) play("ko");
+        if (mine) play("down"); else if (f.by === me) play("ko");
         break;
       }
       case "boom": {

@@ -5,16 +5,20 @@ import { COLORS, TEAM_COLORS, colorOf, skinOf as clothesOf } from "../../../core
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
+import { pointed } from "../../../core/client/frame.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
 import { tune } from "../../../core/client/menu-sounds.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { Practice } from "../../../core/client/practice.ts";
 import { Session, lawsNow, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
+import { TICK_RATE } from "../../../core/shared/config.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
 import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
 import { stepPlayer, swingBlock, type Mover, type MoveWorld } from "../move.ts";
+import { lessonOf } from "../practice.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
 import { KINDS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
 import { BreachHud } from "./hud.ts";
@@ -30,11 +34,15 @@ import { BreachView, type Known } from "./view.ts";
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
 await loadModels();
-const session = await Session.join<BreachState, Content>("breach"), { room, state, me } = session;
+const session = await Session.join<BreachState, Content>("breach"), { room, me } = session, match = session.state;
 const view = new BreachView(canvas); let thud = 0;
 view.thud = (near) => { const t = performance.now(); if (t > thud) { thud = t + 90; tone("knock", 0.25 + near * 0.45); } };
 /** The settings as the skin of this match shows them, and as they are. The numbers are the same. */
-let content: Content | null = null, raw: Content | null = null, known: Known | null = null, last = performance.now();
+let dressed: Content | null = null, raw: Content | null = null;
+/** What you know of the mountain of the match. */
+let own: Known | null = null;
+/** What is on the screen now: the match, or in practice the lesson. */
+let state = match, content: Content | null = null, known: Known | null = null, last = performance.now();
 const self = () => state.players.get(me)!;
 const live = () => !menu.visible && state.phase !== "lobby" && !!self()?.inGame;
 const levelOf = () => content!.levels[state.level] ?? Object.values(content!.levels)[0];
@@ -50,11 +58,17 @@ const say = (text: string) => (content ? sayIn(skinOf(content), text) : text);
 // ---------------------------------------------------------------- what the server tells
 
 room.onMessage("cells", (m: CellsMessage) => {
-  if ("all" in m) { known = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (content) view.setMap(known, levelOf(), content); }
-  else if (known) { m.at.forEach((i, n) => { known!.cells[i] = m.to[n]; }); view.changed(m.at); }
+  own = learn(own, m, !lesson);
+  if (!lesson) known = own;
 });
+/** A map with what is new in it, also in the picture when that is where you are. */
+function learn(k: Known | null, m: CellsMessage, seen = true): Known | null {
+  if ("all" in m) { k = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (seen && content) view.setMap(k, levelOf(), content); }
+  else if (k) { m.at.forEach((i, n) => { k!.cells[i] = m.to[n]; }); if (seen) view.changed(m.at); }
+  return k;
+}
 // Ask for the full team map again after missing tile changes.
-session.onResume(() => { known = null; });
+session.onResume(() => { own = null; if (!lesson) known = null; });
 let peek = 0;
 /** The last knockout. When the match ends right after it, everybody gets to see it again from close by. */
 let blow: { x: number; y: number; at: number } | null = null;
@@ -66,7 +80,13 @@ function show(f: Fx): void {
   impact(f, { view, state, content: content!, known, me });
   hud.event(f, { state, content: content!, me, view, known });
 }
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) show(f); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) show(f); });
+
+// The room owns the clock and who is ready. Only this browser sees the practice game.
+let lesson: ReturnType<typeof lessonOf> | null = null;
+/** Nobody holds anything, and nothing is being made. */
+const drop = (): void => { held.clear(); tapped.clear(); acts.length = 0; building = null; lastAct = 0; touch.release(); hud.reset(); blow = null; };
+const practice = new Practice(() => { drop(); return lessonOf(match, dressed!, me, show, (m) => { if ("all" in m) view.sweep(); known = learn(known, m); }); }, () => { drop(); known = own; if (own) view.setMap(own, levelOf(), dressed!); });
 
 // ---------------------------------------------------------------- controls
 
@@ -103,11 +123,11 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { held.delete(KEYS[e.code]); });
 addEventListener("blur", () => { held.clear(); tapped.clear(); });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("pointermove", (e) => { mouse = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointermove", (e) => { mouse = pointed(e); });
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom = Math.max(9, Math.min(30, view.zoom * Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002))); }, { passive: false });
 canvas.addEventListener("pointerdown", (e) => {
   (document.activeElement as HTMLElement | null)?.blur();
-  mouse = { x: e.clientX, y: e.clientY };
+  mouse = pointed(e);
   if (building) {
     if (e.button === 0) place(view.pointAt(mouse.x, mouse.y));
     else building = null;
@@ -128,7 +148,7 @@ addEventListener("click", (e) => { if (touch.active && (e.target as HTMLElement)
 // ---------------------------------------------------------------- menu
 
 /** What a mountain may look like. Every round digs a new one. */
-const teamsNow = () => Math.floor((content!.modes[state.mode] ?? Object.values(content!.modes)[0]).teams);
+const teamsNow = () => Math.floor((dressed!.modes[match.mode] ?? Object.values(dressed!.modes)[0]).teams);
 const levelMap = (l: LevelDef, c: Content): SVGSVGElement => drawing(JSON.stringify([l, c.blocks, teamsNow(), skinOf(c)]), () => {
   const { colors: { map }, hazard } = SKINS[skinOf(c)];
   const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? map.wall : k === CELL.FLOOR ? map.floor : k === CELL.HAZARD ? hazard.map : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
@@ -145,7 +165,7 @@ let helped = false;
 function playStory(p: Player, now: number): void {
   if (!plays.isConnected) helpBox.prepend(plays, more);
   const open = !helpBox.hidden; if (!open && !menu.visible) { helped = false; return; }
-  const c = clothesOf(content as never, p), who = { coat: colorOf(p), own: COLORS[p.color % COLORS.length], hat: c.hat, accent: c.accent, foe: p.team === 1 ? 2 : 1, gem: content!.blocks.gem.blockColor };
+  const c = clothesOf(dressed as never, p), who = { coat: colorOf(p), own: COLORS[p.color % COLORS.length], hat: c.hat, accent: c.accent, foe: p.team === 1 ? 2 : 1, gem: dressed!.blocks.gem.blockColor };
   const part = view.story(open ? cards.map((k) => k.c) : [portrait], who, now, open !== helped); helped = open;
   cards.forEach((k, n) => { setText(k.b, say(PLAYS[n])); k.root.classList.toggle("on", n === part); });
   setText(caption, `${part + 1}. ${say(PLAYS[part])}`);
@@ -154,11 +174,11 @@ function playStory(p: Player, now: number): void {
 interface Choice { title: string; note: () => string; now: () => unknown; options: [string, unknown][]; set: (v: unknown) => void }
 const main = (key: string) => (value: unknown) => room.send("content", { op: "set", group: "world", id: "main", key, value });
 const CHOICES: Choice[] = [
-  { title: "Skin", note: () => "How everything looks, sounds and is called. The rules stay the same.", now: () => skinOf(content!), options: SKIN_CHOICES, set: main("skin") },
-  { title: "Clans", note: () => (teamsNow() > 2 ? "Everybody gets a corner of the mountain." : "Each clan gets half of the mountain."), now: teamsNow, options: [["2", 2], ["3", 3], ["4", 4]], set: (value) => room.send("content", { op: "set", group: "modes", id: state.mode, key: "teams", value }) },
-  { title: "Materials", note: () => (content!.world.main.materials === "shared" ? "One pile for the whole clan." : "What you dig up is yours."), now: () => content!.world.main.materials, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("materials") },
-  { title: "Gear", note: () => (content!.world.main.gear === "shared" ? "Forge something, and your whole clan gets it. It costs more in a bigger clan." : "What you forge is only for you."), now: () => content!.world.main.gear, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("gear") },
-  { title: "Surprises", note: () => ({ both: "Before the wall falls, the ground may shake and gems may appear. The same for every clan.", quake: "Earthquakes open new tunnels before the wall falls.", vein: "Gem veins appear before the wall falls.", off: "Nothing happens before the wall falls." })[content!.world.main.events], now: () => content!.world.main.events, options: [["Both", "both"], ["Earthquakes", "quake"], ["Gem veins", "vein"], ["Off", "off"]], set: main("events") },
+  { title: "Skin", note: () => "How everything looks, sounds and is called. The rules stay the same.", now: () => skinOf(dressed!), options: SKIN_CHOICES, set: main("skin") },
+  { title: "Clans", note: () => (teamsNow() > 2 ? "Everybody gets a corner of the mountain." : "Each clan gets half of the mountain."), now: teamsNow, options: [["2", 2], ["3", 3], ["4", 4]], set: (value) => room.send("content", { op: "set", group: "modes", id: match.mode, key: "teams", value }) },
+  { title: "Materials", note: () => (dressed!.world.main.materials === "shared" ? "One pile for the whole clan." : "What you dig up is yours."), now: () => dressed!.world.main.materials, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("materials") },
+  { title: "Gear", note: () => (dressed!.world.main.gear === "shared" ? "Forge something, and your whole clan gets it. It costs more in a bigger clan." : "What you forge is only for you."), now: () => dressed!.world.main.gear, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("gear") },
+  { title: "Surprises", note: () => ({ both: "Before the wall falls, the ground may shake and gems may appear. The same for every clan.", quake: "Earthquakes open new tunnels before the wall falls.", vein: "Gem veins appear before the wall falls.", off: "Nothing happens before the wall falls." })[dressed!.world.main.events], now: () => dressed!.world.main.events, options: [["Both", "both"], ["Earthquakes", "quake"], ["Gem veins", "vein"], ["Off", "off"]], set: main("events") },
 ];
 const choices = CHOICES.map((c) => ({ c, title: el("h2", {}, c.title), note: el("p", { className: "note" }), buttons: c.options.map(([label, v]) => el("button", { onclick: () => c.set(v) }, label)) }));
 function showChoices(may: boolean): void {
@@ -170,7 +190,7 @@ function showChoices(may: boolean): void {
   }
 }
 const hud = new BreachHud(() => { menu.open = true; }, choose);
-const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note])], help: () => help.toggle(true) };
+const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", minutes: (m: Content["modes"][string]) => (m.prepare + m.fight + m.collapse / 2) * (3 * m.winsNeeded - 1) / 120, classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note])], help: () => help.toggle(true) };
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, menuOptions);
 // In place of the character of the other games.
 const portrait = el("canvas", { className: "portrait" });
@@ -186,9 +206,9 @@ const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as 
 predict.attachAll("players", { mode: "lerp", fields: ["x", "y"], snap: 3 });
 const input = (room as any).input({ type: Input });
 const world: MoveWorld = {
-  get rules() { return content!.world.main; },
-  get frozen() { return state.phase === "countdown" || state.phase === "lobby" || heldByWall(state, prepare(), content!.world.main); },
-  get self() { return self(); }, get team() { return self().team; }, others: () => state.players.values() as never,
+  get rules() { return dressed!.world.main; },
+  get frozen() { return match.phase === "countdown" || match.phase === "lobby" || heldByWall(match, prepare(), dressed!.world.main); },
+  get self() { return match.players.get(me)!; }, get team() { return match.players.get(me)!.team; }, others: () => match.players.values() as never,
   solid: (x, y) => !passable(cellAt(x, y), self().team) || (free && fallen(x, y, known!.w, known!.h, state.safe)),
   hazard: (x, y) => cellAt(x, y) === CELL.HAZARD,
 };
@@ -197,7 +217,7 @@ let free = false;
 const prepare = () => (content!.modes[state.mode] ?? Object.values(content!.modes)[0]).prepare;
 let mine: any = null, asked = 0, lastAct = 0, tremor = 0;
 function pos(p: Player): { x: number; y: number; aim: number } {
-  const x = predict.value(p, "x"), y = predict.value(p, "y");
+  const { x, y } = lesson ? practice.at([...state.players].find(([, q]) => q === p)![0], p) : { x: predict.value(p, "x"), y: predict.value(p, "y") };
   return { x, y, aim: p === self() && p.alive && live() ? Math.atan2(aimAt.y - y, aimAt.x - x) : p.aim };
 }
 const atForge = () => {
@@ -231,30 +251,35 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  if (!session.update(admin, { content: (c) => { raw = c; content = dress(c); document.body.dataset.skin = skinOf(c); setTones(skinOf(c)); menuOptions.classes = say("Clan member"); view.zoom ||= c.view.main.zoom; view.shake = c.view.main.shake; if (known) view.setMap(known, levelOf(), content); }, phase: () => { building = null; hud.reset(); } })) return;
-  const p = self();
+  if (!session.update(admin, { content: (c) => { raw = c; dressed = dress(c); if (!lesson) content = dressed; document.body.dataset.skin = skinOf(c); setTones(skinOf(c)); menuOptions.classes = say("Clan member"); view.zoom ||= c.view.main.zoom; view.shake = c.view.main.shake; if (known) view.setMap(known, levelOf(), dressed); }, phase: () => { building = null; hud.reset(); } })) return;
+  lesson = practice.update();
+  // In practice everything on the screen comes from the lesson, and the match only hears that you do nothing.
+  state = lesson?.sim.state ?? match; content = lesson?.sim.content ?? dressed;
+  const p = self(), real = match.players.get(me)!;
   music.update(skinOf(content!), p.inGame ? moodOf(state, prepare(), content!.world.main) : null, musical());
-  mine ??= predict.reconciler(p, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt), smoothMs: 50, snap: 3 });
+  mine ??= predict.reconciler(real, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt), smoothMs: 50, snap: 3 });
 
   const steps = predict.tick(now), on = live() && p.alive;
   for (let i = 0; i < steps; i++) {
-    free = state.safe < 1 && !!known && isSafe(mine.state.x, mine.state.y, known.w, known.h, state.safe);
-    const s = mine.state as Mover, { x, y } = touch.active ? touch.axis() : { x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) }, n = Math.max(1, Math.hypot(x, y)), d: Command = input.data;
+    free = !lesson && state.safe < 1 && !!known && isSafe(mine.state.x, mine.state.y, known.w, known.h, state.safe);
+    const s = lesson ? p : mine.state as Mover, { x, y } = touch.active ? touch.axis() : { x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) }, n = Math.max(1, Math.hypot(x, y)), d: Command = lesson ? { ...IDLE } : input.data;
     Object.assign(d, IDLE);
     if (on) Object.assign(d, { mx: Math.fround(x / n * mirror), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });
     // The map may have been sent before this page was listening.
-    if (!known && now - asked > 500 && !lastAct) { asked = now; acts.unshift({ act: SYNC }); }
+    const lost = !own && now - asked > 500 && !lastAct; if (lost) asked = now;
+    if (lost && !lesson) acts.unshift({ act: SYNC });
     const order = lastAct ? undefined : acts.shift(), to = order?.at ?? aimAt;
     lastAct = d.act = order?.act ?? 0;
     d.aim = Math.fround(on ? Math.atan2(to.y - s.y, to.x - s.x) : p.aim);
     d.dist = Math.fround(Math.min(60, Math.hypot(to.x - s.x, to.y - s.y)));
+    if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE, { aim: real.aim, act: lost ? SYNC : 0 }); }
     input.send();
     tapped.clear();
   }
 
   help.set(rulesOf(content!, state, touch.active));
-  showChoices(p.host || state.openAdmin);
-  menu.update(state as never, content as unknown as MenuContent, me);
+  showChoices(real.host || match.openAdmin);
+  menu.update(match as never, dressed as unknown as MenuContent, me);
   document.getElementById("plates")!.hidden = menu.visible;
   if (!known) return;
   const at = pos(p), lobby = state.phase === "lobby" || !p.inGame;
@@ -269,7 +294,7 @@ function frame(now: number): void {
   playStory(p, now);
   view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
-  const pick = on && state.phase === "playing" && !world.frozen && !building && !hud.wheel.open && !shot && !down("shoot") && !enemies.some((e) => Math.hypot(e.x, e.y) < 2);
+  const pick = on && state.phase === "playing" && (lesson || !world.frozen) && !building && !hud.wheel.open && !shot && !down("shoot") && !enemies.some((e) => Math.hypot(e.x, e.y) < 2);
   view.setMark(pick ? swingBlock(pos(p), p.team, R.swingReach, known.cells, known.w) : -1);
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   const visited = spirits.update(state, p), following = visited ?? company(p, now), home = !p.alive && !following && downAt && now - downAt > 1000 ? view.coreAt(p.team) : null;
@@ -280,7 +305,7 @@ function frame(now: number): void {
   view.celebrate(over && now > Math.max(over, final) + 900 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);
   document.body.classList.toggle("final", now < final);
   spirits.place(state, view, pos);
-  hud.update({ state, content: content!, me, known, view, pos, sees, building, atForge: atForge(), touch: touch.active, down, final: now < final }, dt);
+  hud.update({ state, content: content!, me, known, view, pos, sees, building, atForge: atForge(), touch: touch.active, down, final: now < final, step: lesson?.sim.step ?? null }, dt);
   lightAt(view.toScreen(at.x, at.y, 0.5));
   // Not through the wall, and not where your clan has never been.
   showLaws(view.camera, (id) => { const q = state.players.get(id), o = q?.alive ? pos(q) : null; return o && (q!.team === p.team || sees(o.x, o.y)) ? o : null; }, 1.1);
@@ -294,4 +319,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { breach: { room, state, view, menu, fx: (f: Fx) => show(f), touch, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });
+Object.assign(window, { breach: { room, state: match, view, menu, lesson: () => lesson, fx: (f: Fx) => show(f), touch, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });

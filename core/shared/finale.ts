@@ -19,6 +19,12 @@ export const FINALE = {
   fort: 1.5, yard: 1.5,
   /** How much faster a ship builds than a planet, normally and for a side that has no planet left. */
   ship: 1, lonely: 2,
+  /** Whoever holds every planet for so many seconds ends the act, and in the last act wins the battle. */
+  grip: 20,
+  /** How much harder a side without any planet hits. It has nothing to lose. */
+  brave: 1.5,
+  /** The share of the crowns of its owner that you steal with every planet you take. So the leader is always the best target. */
+  loot: 0.1,
   /** A planet with this many units of its owner stops building. */
   full: 30,
   /** What you start with, plus what every fleet of the war is worth. */
@@ -36,7 +42,11 @@ export interface FinaleState { nodes: Node[]; moves: Move[]; act: number; left: 
   /** Crowns: every planet gives its owner one every ten seconds, times the number of the act. The most crowns wins. */
   crowns: number[]; winner: number;
   /** Sides that had to draw lots for first place after counting crowns and units. */
-  draw?: number[] }
+  draw?: number[];
+  /** Somebody holds every planet, and this is how long the others still have to take one back. */
+  grip?: { side: number; left: number };
+  /** The battle ended early, because the winner held every planet. */
+  swept?: true }
 
 export type SpotBuilding = "" | "mine" | "fort" | "yard" | "monument";
 /** A planet at the start of the finale. A fort protects, and a yard builds faster. */
@@ -105,15 +115,32 @@ export class Finale {
       if (n.owner >= 0 && !n.home) s.crowns[n.owner] += dt / 10 * s.act;
     }
     s.left -= dt;
-    if (s.left <= 0) this.endAct();
+    this.squeeze(dt);
+    if (s.phase === "map" && s.left <= 0) this.endAct();
+  }
+  /** With every planet in one hand there is nothing to wait for. Only taking one back stops the clock, because a single ship at a time could stretch it forever. */
+  private squeeze(dt: number): void {
+    const s = this.state, open = s.nodes.filter((n) => !n.gone && !n.home), side = open[0]?.owner ?? -1;
+    if (side < 0 || open.some((n) => n.owner !== side)) { delete s.grip; return; }
+    if (s.grip?.side !== side) s.grip = { side, left: FINALE.grip };
+    s.grip.left -= dt;
+    // Whoever is about to take a planet may finish that fight. That can't last: the smaller side is always nearly gone.
+    if (s.grip.left <= 0 && open.some((n) => Object.keys(n.armies).some((i) => +i !== side && sizeOf(n.armies[+i]) > sizeOf(n.armies[side] ?? armyOf())))) s.grip.left = Math.min(0.1, s.left);
+    if (s.grip.left > 0 || s.left <= 0) return;
+    delete s.grip;
+    // They would have earned these anyway.
+    s.crowns[side] += open.length * s.left / 10 * s.act;
+    s.left = 0;
+    if (s.act >= s.acts) { s.swept = true; this.end(side); }
   }
   private fight(n: Node, dt: number): void {
     const here = Object.keys(n.armies).map(Number).filter((i) => sizeOf(n.armies[i]) > 0);
     if (here.length > 1) {
+      const brave = new Set(here.filter((i) => !this.held(i)));
       const hurt = new Map<number, Army>(here.map((i) => [i, armyOf()]));
       for (const a of here) {
         // Everybody spreads their fire over all others, so a fight of three has no favourite.
-        const foes = here.filter((b) => b !== a), total = foes.reduce((t, b) => t + sizeOf(n.armies[b]), 0), strong = n.owner === a && n.building === "fort" ? FINALE.fort : 1;
+        const foes = here.filter((b) => b !== a), total = foes.reduce((t, b) => t + sizeOf(n.armies[b]), 0), strong = n.owner === a && n.building === "fort" ? FINALE.fort : brave.has(a) ? FINALE.brave : 1;
         for (const b of foes) for (const v of UNIT_IDS) for (const u of UNIT_IDS)
           hurt.get(b)![v] += n.armies[a][u] * n.armies[b][v] / total * (UNITS[u].beats === v ? FINALE.beats : 1) * FINALE.hit * strong / UNITS[v].life * dt;
       }
@@ -121,7 +148,14 @@ export class Finale {
       for (const i of here) if (sizeOf(n.armies[i]) < 0.5) delete n.armies[i];
     }
     const left = Object.keys(n.armies).map(Number).filter((i) => sizeOf(n.armies[i]) > 0);
-    if (left.length === 1 && left[0] !== n.owner) { if (n.owner >= 0) n.building = n.building === "fort" ? "" : n.building; n.owner = left[0]; n.ready = 0; }
+    if (left.length === 1 && left[0] !== n.owner) {
+      if (n.owner >= 0) {
+        n.building = n.building === "fort" ? "" : n.building;
+        const { crowns } = this.state, loot = crowns[n.owner] * FINALE.loot;
+        crowns[n.owner] -= loot; crowns[left[0]] += loot;
+      }
+      n.owner = left[0]; n.ready = 0;
+    }
   }
   private produce(n: Node, dt: number): void {
     if (n.owner < 0 || Object.keys(n.armies).some((i) => +i !== n.owner && sizeOf(n.armies[+i]) > 0)) return;
@@ -142,6 +176,7 @@ export class Finale {
     const s = this.state;
     for (const n of s.nodes) if (n.doomed && !n.gone) { n.gone = true; n.doomed = false; n.owner = -1; n.armies = {}; }
     s.moves = s.moves.filter((m) => !s.nodes[m.to].gone);
+    delete s.grip;
     for (const n of s.nodes) n.next = n.next.filter((i) => !s.nodes[i].gone);
     // A ship is never eaten. It flies on to the two planets that are now closest.
     s.nodes.forEach((h, id) => {

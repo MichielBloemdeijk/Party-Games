@@ -1,10 +1,11 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units (1 = the width of a player). Times are in seconds.
 // "Knock" is how many units a hit pushes somebody.
 export const SPEC = {
   world: {
+    practice: practiceField(60),
     knockDecay: num(4, 1, 15, "Higher = knockback is snappier over the same distance"),
     knockControlLoss: num(0.7, 0, 1, "How much steering you lose during strong knockback"),
     moveAccel: num(60, 5, 300, "Lower = more slippery"),

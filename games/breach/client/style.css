@@ -15,6 +15,8 @@ html, body { background: #0b0806; }
 #help .more { width: 100%; min-height: 40px; margin-bottom: 12px; }
 @media (max-width: 560px) { #help .plays { grid-template-columns: 1fr; gap: 8px; } #help .card { display: grid; grid-template-columns: 52% 1fr; } #help .card b { font-size: 19px; } }
 @media (max-width: 1000px) and (min-height: 521px) { #menu .story { margin-bottom: 14px; } #menu .story canvas { aspect-ratio: 21 / 9; } #menu .story b { font-size: 21px; } }
+/* On a phone everybody stands right below it, and the question mark shows the same. */
+@media (max-width: 899px) and (min-height: 521px) { #menu.lobby .story { display: none; } }
 @media (max-height: 520px) { #menu .story b { font-size: 14px; padding: 14px 8px 5px; } #help .card b { min-height: 38px; font-size: 15px; } #help .more { margin-bottom: 8px; } }
 #hud b, .arrow b, .flier b { font-weight: 900; }
 
@@ -28,6 +30,9 @@ html, body { background: #0b0806; }
 .crest > div { flex: 1; height: calc(20 * var(--u)); margin: 0 calc(-9 * var(--u)); background: #131a44; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(6 * var(--u)); transform: skewX(-9deg); overflow: hidden; }
 .crest:nth-child(even) > div { transform-origin: left; } .crest u { display: block; height: 100%; background: linear-gradient(#fff6 0 32%, #0000 32% 72%, #0003 72%) var(--c); transform-origin: left; transition: transform .25s; } .crest:nth-child(odd) u { transform-origin: right; }
 .crest.own > i { scale: 1.16; }
+/* One light for every round that wins the match, and lit for the ones they have. */
+.crest .won { position: absolute; top: calc(33 * var(--u)); right: calc(46 * var(--u)); display: flex; flex-direction: row-reverse; gap: calc(4 * var(--u)); } .crest:nth-child(even) .won { right: auto; left: calc(46 * var(--u)); flex-direction: row; }
+.crest .won i { width: calc(17 * var(--u)); height: calc(17 * var(--u)); background: #8f97c4; border: calc(3 * var(--u)) solid var(--ink); border-radius: 50%; } .crest .won .on { background: var(--gold, #ffc94d); }
 .crest.own > div::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(120deg, #fff4 0 5px, transparent 5px 10px); }
 .crest.own > div { position: relative; border-color: #fff; box-shadow: 0 0 0 calc(2 * var(--u)) var(--ink); }
 .crest.dead { filter: grayscale(1) brightness(.55); } .crest.dead > i { rotate: 24deg; }
@@ -69,7 +74,7 @@ html, body { background: #0b0806; }
 .arrow.feet > i, .arrow.feet > b, .arrow.feet > u::before { display: none; } .arrow.feet > u { left: calc(-90 * var(--u)); } .arrow.feet > u::after { background: var(--c); filter: drop-shadow(0 0 4px var(--c)); }
 .arrow b { position: absolute; top: calc(28 * var(--u)); left: 0; translate: -50% 0; font-size: calc(21 * var(--u)); white-space: nowrap; color: #fff; z-index: 2; } .tiny .arrow b { font-size: calc(26 * var(--u)); }
 /* What you can make right now stands in front of the words. */
-#gh.gear-offer .gh-line { padding-left: calc(62 * var(--u)); } #gh.gear-offer .gh-line::after { content: ""; position: absolute; left: calc(8 * var(--u)); top: 50%; translate: 0 -50%; width: calc(54 * var(--u)); height: calc(54 * var(--u)); background: var(--pic) center / contain no-repeat; filter: drop-shadow(0 2px 0 #0b103066); }
+#gh.gear-offer .gh-line { padding-left: calc(72 * var(--u)); } #gh.gear-offer .gh-line::after { content: ""; position: absolute; left: calc(8 * var(--u)); top: 50%; translate: 0 -50%; width: calc(54 * var(--u)); height: calc(54 * var(--u)); background: var(--pic) center / contain no-repeat; filter: drop-shadow(0 2px 0 #0b103066); }
 
 /* ---- the wheel */
 .wheel-back { position: fixed; inset: 0; pointer-events: auto; touch-action: none; background: linear-gradient(90deg, #0b103000 40%, #0b103088); animation: fade .12s; } @keyframes fade { from { opacity: 0; } }
@@ -120,7 +125,7 @@ body.touch .gh-feed { left: auto; right: var(--safe-r); justify-items: end; top:
 }
 @media (min-aspect-ratio: 1/1) {
   /* Everybody stands at the right of the clock, so the clans go to the left of it. */
-  body.touch #crests .crest { --w: calc(92 * var(--u)); right: auto; left: auto; flex-direction: row-reverse; } body.touch #crests .crest u { transform-origin: right; }
+  body.touch #crests .crest { --w: calc(92 * var(--u)); right: auto; left: auto; flex-direction: row-reverse; } body.touch #crests .crest u { transform-origin: right; } body.touch #crests .crest .won { left: auto; right: calc(46 * var(--u)); flex-direction: row-reverse; }
   body.touch #crests .crest:nth-child(1) { right: calc(70 * var(--u)); } body.touch #crests .crest:nth-child(2) { right: calc(166 * var(--u)); } body.touch #crests .crest:nth-child(3) { right: calc(262 * var(--u)); } body.touch #crests .crest:nth-child(4) { right: calc(358 * var(--u)); }
   body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest { --w: calc(70 * var(--u)); } body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest:nth-child(2) { right: calc(144 * var(--u)); } body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest:nth-child(3) { right: calc(218 * var(--u)); } body.touch #crests .crest:nth-child(4) { right: calc(292 * var(--u)); }
   body.touch .gh-feed { right: 162px; zoom: .8; } body.touch #small { width: min(112px, 64px * var(--shape, 1.5)); }
@@ -131,6 +136,9 @@ body.wheeling #touch { opacity: 0; pointer-events: none; }
 
 /* ---- knocked out: a ghost instead of a pile */
 #hud.down #chips, #hud.down .gh-acts { visibility: hidden; }
+/* When you come back stays at the top: at the bottom are your ghost and the buttons to cheer. */
+#hud.down #gh.aside .gh-line { bottom: auto; top: calc(var(--safe-t) + 66 * var(--u)); }
+@media (max-aspect-ratio: 1/1) { #hud.down #gh.aside .gh-line { top: calc(var(--safe-t) + 160 * var(--u)); } }
 #spirits { position: absolute; left: 50%; translate: -50% 0; bottom: var(--safe-b); width: min(840px, calc(100vw - 24px)); display: flex; gap: 14px; justify-content: center; font-family: var(--title); }
 .cheer { --tint: #7dffc4; --deep: #14695a; } .boo { --tint: #d3b2ff; --deep: #5a3a94; }
 #spirits > div { position: relative; isolation: isolate; padding: 8px 14px; display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; color: #fff; font-size: 17px; font-weight: 900; }
@@ -179,3 +187,20 @@ body.show :is(#chips, #small, #plates, #pointers, #touch, #hud .gh-list, #hud .g
 
 /* ---- the last blow: nothing on the screen but that */
 #hud > *, #gh > * { transition: opacity .2s; } body.final :is(#chips, #small, #crests, #touch, #pointers, #spirits, #gh .gh-acts, #gh .gh-line, #gh .gh-board, #gh .gh-clock, #gh .gh-feed, #gh .gh-calls) { opacity: 0 !important; }
+
+/* Practice: the picture is small, so only what you can pay with, and a balloon at the next thing to do. */
+html.framed :is(#small, #crests, #chips .bag, #chips .chip:nth-child(3), #chips .chip:nth-child(5)) { display: none !important; }
+html.framed body #hud #chips { left: calc(var(--safe-l) + 60 * var(--u)); right: auto; top: var(--safe-t); bottom: auto; display: flex; }
+#guide { position: fixed; inset: 0; pointer-events: none; font-family: var(--title); color: #fff; z-index: 3; } #guide[hidden], html:not(.framed) #guide { display: none; }
+#guide .box { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(6 * var(--u)) calc(16 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u)); background: #1c2760; border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(14 * var(--u)); box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--c), 0 calc(4 * var(--u)) 0 #0b103066; white-space: nowrap; will-change: transform; }
+#guide .box i { width: calc(46 * var(--u)); height: calc(46 * var(--u)); flex: none; } #guide .box svg { display: block; width: 100%; height: 100%; }
+#guide .box span { display: grid; gap: calc(2 * var(--u)); } #guide b { font-size: calc(27 * var(--u)); line-height: 1; font-weight: 900; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; } #guide small { font-size: max(15px, calc(20 * var(--u))); line-height: 1.05; font-weight: 800; color: #ffe9b0; }
+#guide .box.new { animation: guide-in .28s var(--slam); } @keyframes guide-in { from { scale: .4; opacity: 0; } }
+#guide > u { position: absolute; left: calc(-12 * var(--u)); top: 0; width: calc(24 * var(--u)); transform-origin: 50% 0; background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); } #guide > u::after { content: ""; position: absolute; inset: 0 0 10%; background: var(--c); clip-path: polygon(22% 0, 78% 0, 50% 88%); }
+/* The thumb that you need next, and in the wheel the one thing that you can make. */
+html.framed body:is([data-step="dig"], [data-step="fight"], [data-step="core"]) .stick.right:not(.live), html.framed body[data-step="walk"] .stick.left:not(.live) { animation: guide-on .55s infinite alternate ease-in-out; } @keyframes guide-on { to { scale: 1.14; box-shadow: 0 0 0 5px #ffd23f, 0 0 24px #ffb02e; } }
+html.framed .wheel > svg path.can { animation: guide-can .5s infinite alternate ease-in-out; } @keyframes guide-can { to { fill: #ffd23f; transform: scale(1.05); } }
+html.framed .wheel :is(.slice:not(.can)) { opacity: .4; }
+/* The names stay out of the wheel, and what you made stays above your own. */
+html.framed body.wheeling :is(#plates, .gh-tag) { visibility: hidden; } @media (max-height: 520px) { html.framed .gh-call span { display: none; } }
+html.framed[class] body .gh-calls { top: calc(var(--safe-t) + 34 * var(--u)); } @media (max-aspect-ratio: 1/1) { html.framed[class] body:not(#none) .gh-calls { top: calc(var(--safe-t) + 146 * var(--u)); } }

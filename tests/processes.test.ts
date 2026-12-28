@@ -1,6 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,6 +33,8 @@ const games = ["crumble", "flare", "party"];
 const open: Room[] = [];
 afterEach(() => { for (const room of open.splice(0)) void room.leave().catch(() => {}); });
 beforeAll(async () => {
+  // These people are new here, and a match should not wait for them to practise.
+  writeFileSync(join(saves, "practice.json"), '{"when":"never"}');
   server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", ...games], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "inherit" });
   await until(async () => (await running()).length === games.length);
 }, 40000);

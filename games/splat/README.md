@@ -6,11 +6,15 @@ A 3D paintball shooter in first person, in places you will know again: a harbour
 
 WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim while shooting, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), Enter skip, F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
 
+**Practice.** Before the first match somebody stands in plain sight in front of you, in the same place as the match. Splat them, and from then on the others shoot back, but softly. It takes a minute at most, and nothing of it counts. It is the same for all modes and in `practice.ts`.
+
 **Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. A tie becomes a draw after one extra minute, or ten seconds in Party and War. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
 
 **Skipping.** In the modes where you don't come back, Skip appears as soon as everybody who plays is out and only bots go on. Anybody who is out can press it (or Enter): the bots play the rest of the round about twenty times as fast, so the result is real, and the next round starts. If they still need three minutes, whoever has the most splats wins. Rounds in Party and War can't be skipped.
 
 **Hits.** The number by the sights adds up damage in a burst. Red means a helmet hit and gold means a splat. A coloured arrow shows which way the paint came from as you turn. The yellow ring fills as you reload.
+
+**The first time.** Splat Race is the round you start with. Practice is right behind it on the game card. If you are stuck behind something the game tells you how to jump, and with somebody far away how to aim, until you have done it once.
 
 **Spawn protection.** The blue bar runs down while you are safe. Shooting or dashing into a rival ends protection early. If you hit a protected rival you see "Shield" at your sights.
 
@@ -51,7 +55,7 @@ Splats in one life earn rewards, in the modes where you respawn:
 
 | Streak | Reward | |
 | --- | --- | --- |
-| 3 | UAV | Shows where enemies are, through walls, for you or your team |
+| 3 | UAV | Shows where enemies are, through walls, for you or your whole team. It lasts 8 seconds, also when you are splatted |
 | 5 | Paint Drop (Z) | A crate with a faster reload and an extra grenade (a bigger magazine for classes without one). Anybody can take it |
 | 7 | Sentry (X) | Shoots enemies for 25 seconds. Paint, grenades and dashes break it |
 | 9 | Airstrike (G) | Balloons along a line. The ground shows where, and roofs protect |
@@ -93,11 +97,14 @@ The classes are balanced with [simulated matches](../../docs/balance.md): `npm r
 
 Bots play by the rules for people. They only know what is on their screen, what they hear and where they are hit from. They need a moment to notice you, longer at the edge of their view, and nobody sees behind their back. They remember where you were for a few seconds and go and look there. Their hand shakes, they turn and follow at a limited speed, and sidestepping makes you harder to hit. So sneaking, hiding and coming from behind work.
 
+Good bots throw a grenade when it promises more than shooting: at somebody who just went behind a wall or a bunker, around a corner or off a wall, or at people close together. They only guess from where they last saw or heard about you, so moving on after you hide helps.
+
 | File | What it does |
 | --- | --- |
 | `senses.ts` | What a bot sees, hears and remembers. The only one that may look at enemies |
 | `terrain.ts` | What can be seen from every place on the field, and routes that avoid danger |
 | `tactics.ts` | How every kind of weapon is played: distance, cover, flanking, aiming |
+| `grenades.ts` | How a grenade flies, and where a bot throws one |
 | `bots.ts` | Chooses a plan and a place, walks, aims and shoots |
 
 Difficulty levels are picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `library.ts`. Tactics follow from the first weapon of a class, so classes that you make in the console get fitting ones too.

@@ -1,5 +1,5 @@
 import { LAND, SIZE, distance, isOpen, wedgeOf } from "./map.ts";
-import { MINDS, type Mind } from "./minds.ts";
+import { MINDS, type Mood } from "./minds.ts";
 import { BUILD, MAX_SHIP, against, beats, budget, costOf, covered, defence, friends, isStorm, linked, powerCache, powered, reach, shipDef, sites, standing, systemYield, type Buildable, type Order, type World } from "./rules.ts";
 import type { Entry } from "./spec.ts";
 
@@ -102,7 +102,7 @@ export function botOrder(w: World, me: number, energy: number, skill: Pick<Entry
  * Everything is worth an amount of energy. The bot does the best thing first, until nothing is worth it.
  * The numbers in a mind decide how much it cares about each part. They were found by training, see minds.ts.
  */
-export function think(world: World, me: number, energy: number, m: Mind, rng: () => number, danger: number, blunder = 0, loose = 0.3): Order | null {
+export function think(world: World, me: number, energy: number, m: Mood, rng: () => number, danger: number, blunder = 0, loose = 0.3): Order | null {
   // Who is who does not change while a bot thinks, and it asks that thousands of times.
   const names: string[] = [], teams: number[] = [], w: World = { ...world, cls: (o) => (names[o] ??= world.cls(o)), team: (o) => (teams[o] ??= world.team(o)) };
   const b = w.board, rules = w.content.world.main, power = powerCache(w), mine = power(me), money = budget(w, me, mine), know = scout(w, me), { threat } = know;
@@ -177,8 +177,9 @@ export function think(world: World, me: number, energy: number, m: Mind, rng: ()
 
   const afford = (price: number, upkeep: number, turns: number) => energy >= price && energy - price + (money.net - upkeep) * turns >= 0;
   // Keep the front line connected. A ship further back cannot win a head-on tie on the marked lane.
+  const nerve = (m.nerve ?? 0.5) * (1 - rules.tieDraw) - 1e-6;
   for (const mark of w.breakthroughs ?? []) {
-    if (mark.by !== me || friends(w, me, b.owner[mark.to]) || burns(mark.to) === 1) continue;
+    if (mark.by !== me || mark.chance < nerve || friends(w, me, b.owner[mark.to]) || burns(mark.to) === 1) continue;
     const ready = mark.from < 0 ? fleets : fleets.filter((i) => i === mark.from);
     for (const from of ready) if (b.ship[from] === MAX_SHIP && reach(w, from, power).has(mark.to)) return { k: "move", from, to: mark.to };
     const extra = shipDef(w.content, MAX_SHIP).upkeep - shipDef(w.content, MAX_SHIP - 1).upkeep;
@@ -197,6 +198,8 @@ export function think(world: World, me: number, energy: number, m: Mind, rng: ()
     const leaves = m.expose * guards(from, s, without);
     for (const to of all.keys()) {
       if (to === from) continue;
+      // Probably a lost tie, so this fleet can do something better.
+      if (s === MAX_SHIP && w.breakthroughs?.some((x) => x.by === me && x.to === to && (x.from < 0 || x.from === from) && x.chance < nerve)) continue;
       if (b.owner[to] !== me) {
         const d = guarded(to);
         offer({ k: "move", from, to }, prize(to) - m.waste * Math.max(0, s - 1 - d) - risk(to, s) - leaves - flare(to, s) + flare(from, s));

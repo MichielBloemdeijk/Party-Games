@@ -54,7 +54,7 @@ export class Fights {
   /** A ship is gone: a white flash, fire with dark smoke around it, hot pieces that draw lines, a ring, and its two halves. */
   boom(p: THREE.Vector3, size: number, c: THREE.Color, way?: THREE.Vector3): void {
     const { fx } = this, r = size, { x, y, z } = p;
-    fx.glow(x, y, z, r * 3.2, "#ffffff", 0.12, 3); fx.glow(x, y, z, r * 2.4, "#ffc27a", 0.5, 1.6);
+    fx.glow(x, y, z, r * 2.1, "#ffffff", 0.1, 1.9); fx.glow(x, y, z, r * 2.4, "#ffc27a", 0.5, 1.6);
     fx.smoke(x, y, z, 12, "#3a3440", { speed: r * 1.5, up: r * 0.5, size: r * 0.85, life: 2.2, alpha: 0.7, gravity: 0 });
     fx.smoke(x, y, z, 10, "#ff7a2a", { speed: r * 1.7, up: r * 0.6, size: r * 0.7, life: 0.75, glow: 1.5, gravity: 0 }); fx.smoke(x, y, z, 7, "#ffd27a", { speed: r, up: r * 0.4, size: r * 0.55, life: 0.4, glow: 2, gravity: 0 });
     for (const up of [1, -1]) fx.sparks(x, y, z, 14, "#ffb35a", { speed: r * 5.5, up: r * 4 * up, gravity: 0, life: 1.1, size: 0.05 * r, glow: 3 });

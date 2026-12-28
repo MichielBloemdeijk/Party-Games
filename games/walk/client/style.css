@@ -56,7 +56,9 @@ body.touch #legs > span { margin-top: 18px; }
 @media (max-aspect-ratio: 1/1) {
   body.touch #legs { top: calc(var(--under) + 78 * var(--u)); } #road { width: 66vw; } #gh .gh-calls { top: 36%; } #gh .gh-feed { top: calc(var(--under) + 190 * var(--u)); }
 }
-@media (max-height: 520px) and (min-aspect-ratio: 1/1) { #road { width: min(calc(330 * var(--u)), 34vw); } #gh .gh-calls { top: 42%; } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 122px); } }
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) { #road { width: min(calc(330 * var(--u)), 34vw); } #gh .gh-calls { top: 42%; } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 138px); } body.touch #gh .gh-feed > :nth-last-child(n+3) { display: none; }
+  /* How many are still in goes below the first head: next to it is the mirror. */
+  body.touch #gh .gh-board.small .gh-left { translate: 100% calc(37 * var(--u)); } }
 
 /* Two ways to go: an arrow, a name, and who walks there */
 #fork { position: absolute; inset: calc(var(--under) + 84 * var(--u)) 0 auto; display: flex; justify-content: center; gap: calc(170 * var(--u)); pointer-events: none; } #fork[hidden] { display: none; }

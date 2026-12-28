@@ -18,13 +18,14 @@ body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { vis
 
 /* The games to choose from */
 #cards { display: flex; justify-content: center; gap: calc(20 * var(--u)); width: 100%; perspective: 1100px; }
-.option { --c: #388afa; position: relative; display: flex; flex-direction: column; flex: 0 1 calc(290 * var(--u)); min-width: 0; padding: 0 0 calc(12 * var(--u)); text-align: left; border-radius: calc(12 * var(--u)); border: calc(4 * var(--u)) solid var(--ink); background: #1c2760; box-shadow: inset 0 calc(-7 * var(--u)) 0 #121a45, 0 calc(6 * var(--u)) 0 #0b103088; animation: deal .5s backwards var(--slam); transition: transform .22s var(--spring), opacity .3s, background .12s; }
+/* A large picture with whoever voted at its feet, and words that you can read from the couch. `--pic` is how high the picture is, `--room` how wide the row of heads. */
+.option { --c: #388afa; --pic: calc(188 * var(--u)); --room: 95cqw; container-type: inline-size; position: relative; display: flex; flex-direction: column; flex: 0 1 calc(390 * var(--u)); min-width: 0; padding: 0 0 calc(12 * var(--u)); text-align: left; border-radius: calc(12 * var(--u)); border: calc(4 * var(--u)) solid var(--ink); background: #1c2760; box-shadow: inset 0 calc(-7 * var(--u)) 0 #121a45, 0 calc(6 * var(--u)) 0 #0b103088; animation: deal .5s backwards var(--slam); transition: transform .22s var(--spring), opacity .3s, background .12s; }
 .option:nth-child(2) { --c: #fc5263; animation-delay: .08s; } .option:nth-child(3) { --c: #20c597; animation-delay: .16s; }
 .option:nth-child(1) { rotate: -1.6deg; } .option:nth-child(3) { rotate: 1.6deg; }
 @keyframes deal { from { opacity: 0; transform: translateY(-70px) rotateX(60deg) rotate(9deg); } }
 .option:disabled { opacity: 1; color: inherit; cursor: default; }
 .option:hover:enabled { transform: translateY(-8px) scale(1.03); filter: none; } .option:active:enabled { transform: scale(.95); }
-.picture { position: relative; height: clamp(74px, 19vh, 300px); overflow: hidden; border-radius: calc(8 * var(--u)) calc(8 * var(--u)) 0 0; background: var(--c); border-bottom: calc(4 * var(--u)) solid var(--ink); }
+.picture { position: relative; flex: none; height: var(--pic); overflow: hidden; border-radius: calc(8 * var(--u)) calc(8 * var(--u)) 0 0; background: var(--c); border-bottom: calc(4 * var(--u)) solid var(--ink); }
 .picture::before { content: ""; position: absolute; left: 50%; top: 50%; width: 200%; aspect-ratio: 1; translate: -50% -50%; background: repeating-conic-gradient(#ffffff30 0 10deg, transparent 10deg 24deg); animation: gh-spin 30s linear infinite; }
 .picture img { width: 100%; height: 100%; object-fit: cover; filter: saturate(.75) brightness(.62); }
 .picture.own img { filter: none; } .picture.own .sign, .picture::before { display: none; }
@@ -32,12 +33,13 @@ body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { vis
 .picture .sign, .badge .sign { position: absolute; inset: 0; margin: auto; width: 50%; height: 74%; background: none; border: 0; box-shadow: none; color: #fff; }
 .sign svg { width: 100%; height: 100%; overflow: visible; } .picture .sign svg, .badge .sign svg { stroke: var(--ink); stroke-width: 2.4; paint-order: stroke; stroke-linejoin: round; filter: drop-shadow(0 calc(4 * var(--u)) 0 var(--ink)); } .picture .sign svg [opacity], .badge .sign svg [opacity] { opacity: 1; fill: color-mix(in srgb, var(--c) 40%, #fff); }
 .option.on .picture .sign { animation: gh-bob .7s infinite alternate ease-in-out; }
-.option > b { margin: calc(10 * var(--u)) calc(14 * var(--u)) 0; font: 900 calc(26 * var(--u))/.98 var(--title); text-transform: uppercase; }
-.option > span { margin: calc(4 * var(--u)) calc(14 * var(--u)) calc(8 * var(--u)); color: #b9c6f5; font: 700 max(12px, calc(15 * var(--u)))/1.2 var(--title); }
-.voters { grid-row: 4; display: flex; align-items: center; gap: calc(3 * var(--u)); min-height: calc(42 * var(--u)); margin: auto calc(12 * var(--u)) 0; font-size: calc(28 * var(--u)); }
+.option > b { margin: calc(11 * var(--u)) calc(14 * var(--u)) 0; font: 900 max(calc(24 * var(--u)), min(calc(36 * var(--u)), 160cqw / var(--letters, 1)))/.98 var(--title); text-transform: uppercase; }
+.option > span { margin: calc(5 * var(--u)) calc(14 * var(--u)) calc(8 * var(--u)); color: #d3dcff; font: 700 max(14px, calc(23 * var(--u)))/1.14 var(--title); text-wrap: balance; }
+.option > .detail { position: absolute; right: calc(8 * var(--u)); top: calc(8 * var(--u)); max-width: 72%; margin: 0; padding: .12em .5em .2em; font-size: max(13px, calc(19 * var(--u))); color: var(--ink); background: #fff; border: calc(3 * var(--u)) solid var(--ink); border-radius: .35em; }
+.voters { grid-row: 4; position: absolute; left: 2.5cqw; right: 2.5cqw; top: 0; height: calc(var(--pic) - 5 * var(--u)); display: flex; align-items: flex-end; font-size: min(var(--head, calc(38 * var(--u))), var(--room) / (var(--n, 1) * 1.2 + .3)); }
 .mug { animation: pop .34s var(--spring); }
 @keyframes pop { from { transform: scale(0) rotate(-30deg); } }
-.option.on { background: var(--accent); color: var(--ink); box-shadow: inset 0 calc(-7 * var(--u)) 0 #dc8f1c, 0 calc(6 * var(--u)) 0 #0b103088; } .option.on > span { color: #5d3c00; }
+.option.on { background: var(--accent); color: var(--ink); box-shadow: inset 0 calc(-7 * var(--u)) 0 #dc8f1c, 0 calc(6 * var(--u)) 0 #0b103088; } .option.on > .about { color: #5d3c00; }
 #hud .gh-menu { z-index: 1; }
 .dots[hidden], .tickets[hidden] { display: none; }
 .seen #top h1, .seen .bill, .seen .badge { animation: none; }
@@ -47,8 +49,6 @@ body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { vis
 #hud { grid-template-columns: minmax(0, 1fr); }
 .tickets { position: absolute; top: 5px; left: 6px; background: var(--c); border: 3px solid var(--ink); padding: 1px .46em 3px; border-radius: .35em; box-shadow: inset 0 -4px 0 #0002; color: white; font: 900 max(18px, calc(26 * var(--u)))/1 var(--title); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; transform: skewX(-7deg); }
 .voters .mug + .mug { margin-left: -.3em; }
-.voters b { font-size: .75em; }
-.voters { overflow: clip; overflow-clip-margin: 4px; }
 .option.on { border-color: var(--accent); }
 .writer b:last-child { white-space: nowrap; color: var(--accent); }
 #round { animation: join-round .38s .28s both; }
@@ -106,8 +106,7 @@ body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { vis
 .laws { width: min(100%, calc(980 * var(--u))); animation: bill .45s var(--slam); } #dock .laws p { margin: 0 0 calc(8 * var(--u)); text-align: center; font: 900 max(15px, calc(24 * var(--u)))/1.1 var(--title); -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill; }
 
 .seen .option, .seen .laws, .seen .edict { animation: none; }
-/* Three games and three laws at once: everything is lower, so there is room left for the people. */
-.choosing .picture { height: clamp(60px, 11vh, 150px); }
+/* Three games and three laws at once. The people wait below the screen then. */
 @media (min-width: 721px) and (min-height: 521px) { .laws .edicts .edict { --seal: calc(64 * var(--u)); flex-direction: row; justify-content: flex-start; text-align: left; padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); } .laws .edicts .edict > div { flex: 1; } }
 
 /* Names below everybody's feet */
@@ -138,9 +137,9 @@ body.playing #labels { display: none; }
 @media (max-width: 720px) and (min-height: 521px) {
   #hud { gap: 9px; padding-left: 10px; padding-right: 10px; }
   #cards { gap: 8px; } #cards.vote { flex-direction: column; }
-  .option:nth-child(n) { rotate: none; } .option { flex: none; display: grid; grid-template-columns: 104px 1fr; grid-template-rows: auto auto auto 1fr; padding: 0 0 6px; min-height: 84px; }
+  .option:nth-child(n) { rotate: none; } .option { flex: none; display: grid; --room: 58cqw; --head: 20px; grid-template-columns: 36% 1fr; grid-template-rows: auto auto auto 1fr; padding: 0 0 6px; min-height: 102px; }
   .picture { grid-row: 1 / 5; height: calc(100% + 6px); border-radius: 7px 0 0 7px; border-bottom: 0; border-right: calc(4 * var(--u)) solid var(--ink); } .picture .sign { width: 60%; }
-  .option > b { margin: 7px 12px 0; font-size: min(5vw, 21px); } .option > span { margin: 2px 12px 3px; } .voters { min-height: 30px; margin: 0 10px 0; font-size: 20px; }
+  .option > b { margin: 8px 12px 0; font-size: min(5.7vw, 24px, 104cqw / var(--letters, 1)); } .option > span { margin: 3px 12px; font-size: 15px; } .voters { position: static; height: auto; min-height: 30px; margin: 0 10px 0; }
   #top h1 { font-size: min(7vw, 36px); margin-top: 15px; }
   .bill { flex-direction: column; padding: 0 14px 24px; text-align: center; } .bill::before { inset: min(70px, 9vh) 4px 0; transform: skewX(-3deg); } .badge { margin: 0; width: min(140px, 18vh); height: min(140px, 18vh); } .bill .stakes { justify-content: center; }
  #dock { flex-wrap: wrap; width: 100%; } .laws { width: 100%; }
@@ -150,7 +149,6 @@ body.playing #labels { display: none; }
 @media (max-height: 520px) {
   #hud { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
   #top h1 { font-size: 30px; margin: 3px 0 0; } #top p { font-size: 13.5px; margin-top: 2px; }
-  .option { flex-basis: 230px; padding-bottom: 7px; } .voters { margin: auto 8px 0; }
   .bill { padding: 10px 26px 14px 0; } .badge { width: 170px; height: 170px; } .bill h1 { font-size: 36px; } .bill .edict { margin-top: 6px; --seal: 34px; padding: 3px 10px 7px; }
   #dock .big { min-height: 46px; font-size: 21px; } .edicts .edict { --seal: 34px; padding: 4px 9px 8px; }
   .payer { height: 32px; font-size: 17px; } .payer .mug { font-size: 18px; }
@@ -173,11 +171,11 @@ body.playing #labels { display: none; }
 /* Fit small screens without hiding the law or making a player scroll during the vote. */
 @media (max-width: 720px) and (min-height: 521px) {
   .option .picture { grid-row: 1 / 5; height: calc(100% + 6px); }
-  .option > .detail { grid-column: 2; }
+  .option > .detail { position: static; grid-column: 2; justify-self: start; max-width: none; margin: 2px 12px 3px; font-size: 13px; border-width: 2px; }
   #hud.choosing { gap: 6px; padding-block: 8px; }
-  .choosing .option { grid-template-columns: 25% 1fr; min-height: 68px; }
+  .choosing .option { --room: 70cqw; --head: 15px; grid-template-columns: 25% 1fr; min-height: 68px; }
   .choosing .option > b, .choosing .option > span { margin: 3px 6px 0; }
-  .choosing .voters { font-size: 15px; min-height: 20px; }
+  .choosing .voters { min-height: 20px; }
   .choosing .edicts { gap: 4px; }
   .choosing .edict { --seal: 34px; padding: 4px 7px 8px; }
   .choosing .edict b { font-size: 16px; }
@@ -202,12 +200,14 @@ body.playing #labels { display: none; }
   #hud { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
   #top h1 { font-size: min(6.7vh, 30px); max-width: 82vw; margin-inline: auto; }
   #cards { gap: 8px; }
-  .option > b { font-size: clamp(15px, 2.4vw, 18px); margin: 4px 6px 0; }
-  .option > span { margin: 1px 6px 2px; }
+  /* The question and the clock next to each other, so that the pictures get what is left. */
+  #top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 14px; } #top .count { flex: none; } #top .count + * { margin-left: 0; } #top::before { content: ""; order: 1; flex-basis: 100%; } #top > :not(.count) { order: 2; margin: 2px 0 0; }
+  .option { --pic: clamp(56px, 100vh - 240px, 190px); --head: 25px; flex-basis: calc(182px + 18vw); padding-bottom: 8px; }
+  .choosing .option { --pic: clamp(48px, 100vh - 278px, 150px); }
+  .option > b { font-size: min(21px, 158cqw / var(--letters, 1)); margin: 5px 8px 0; }
+  .option > span { margin: 1px 8px 2px; font-size: 14.5px; }
+  .option > .detail { right: 5px; top: 5px; font-size: 12.5px; border-width: 2px; }
   .option:nth-child(n) { rotate: none; }
-  .voters { font-size: 16px; min-height: 22px; }
-  .picture { height: min(15vh, 68px); }
-  .choosing .picture { height: 10vh; }
   .choosing .edicts { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
   .choosing .edicts .edict { gap: 5px; padding: 5px 7px 9px; }
   .choosing .edict b { font-size: 16px; }
@@ -224,7 +224,7 @@ body.playing #labels { display: none; }
   .prizes .gh-order { gap: 3px; --row: min(36px, (100vh - 74px) / var(--n) - 3px); }
 }
 @media (max-height: 385px) {
-  .choosing .voters, .choosing .edict .seal { display: none; }
+  .choosing .edict .seal { display: none; }
   .choosing .option { padding-bottom: 5px; }
   .choosing #top h1 { display: none; }
   .choosing .edict b { font-size: 14px; }

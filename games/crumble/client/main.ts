@@ -1,11 +1,13 @@
 import { Predict } from "@colyseus/sdk";
 import { TICK_RATE } from "../../../core/shared/config.ts";
+import { PRACTICE } from "../../../core/shared/match.ts";
 import type { Content } from "../spec.ts";
 import { store } from "../library.ts";
 import { circleHitsWall } from "../geometry.ts";
 import { MAX_TILES, circleHitsBlock, gridOf, wallBetween } from "../grid.ts";
+import { lessonOf } from "../practice.ts";
 import { solids, stepPlayer, type Mover, type MoveWorld } from "../move.ts";
-import { Input, PREDICTED, TILE, type Command, type Fx, type GameState, type Player } from "../schema.ts";
+import { IDLE, Input, PREDICTED, TILE, type Command, type Fx, type GameState, type Player } from "../schema.ts";
 import { Admin } from "../../../core/client/admin.ts";
 import { audioState, played } from "../../../core/client/audio.ts";
 import { Controls } from "./controls.ts";
@@ -14,6 +16,7 @@ import { colorOf, teams } from "../../../core/client/character.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
 import { sign } from "../../../core/client/game-signs.ts";
+import { Practice } from "../../../core/client/practice.ts";
 import { Session, lightAt, showLaws, mirror, saved, startSound } from "../../../core/client/session.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -21,6 +24,8 @@ import { Hud } from "./hud.ts";
 import { levelMap } from "./map.ts";
 import { painter } from "./painter.ts";
 import { Select } from "./select.ts";
+import { Help } from "../../../core/client/help.ts";
+import { howTo } from "./intro.ts";
 import { Touch } from "./touch.ts";
 import { View } from "./view.ts";
 
@@ -40,16 +45,26 @@ const view = new View(canvas), controls = new Controls(canvas), touch = new Touc
 view.setMobile(touch.active);
 let content: Content | null = null;
 
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view); } });
+/** Something happened, in the match or in practice. */
+function happened(f: Fx, state: GameState, content: Content, quiet = false): void { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view, quiet); }
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state, content); });
 
-const pick = (cls: string) => profile({ cls });
+// The room owns the clock and who is ready. Only this browser sees the practice game.
+let lesson: ReturnType<typeof lessonOf> | null = null;
+const practice = new Practice(() => { view.wipe(); return lessonOf(state, content!, me, (f) => { const { sim } = lesson!; happened(f, sim.state, sim.content, !lesson!.got); }); }, () => { controls.reset(); touch.release(); view.wipe(); });
+
+const pick = (cls: string) => { profile({ cls }); lesson?.sim.setClass(me, cls); };
 const hud = new Hud(() => { menu.open = true; }), select = new Select(pick);
 // The same screen is one tap away during a match.
 const swap = el("button", { id: "swap", type: "button", title: "Change fighter", onclick: () => { select.open = true; } }, sign("swap"));
 hud.kit.root.append(swap); view.onSave = (a, mine) => hud.saved(a, mine);
+const help = new Help("crumble");
+let explained: boolean | null = null;
+const explain = () => { if (touch.active !== explained) { explained = touch.active; help.set(rules()); } };
+const rules = (): [string, string[]][] => [["Knock them off the edge", [howTo(), touch.active ? "Left thumb walks. Right thumb aims, and shoots when you push it further." : "<b>W A S D</b> walk, <b>mouse</b> aim and shoot, <b>Space</b> dash. The buttons at the bottom name the rest."]]];
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(),
-}, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, extra: [select.button] });
+}, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, help: () => help.toggle(true), extra: [select.button] });
 const admin: Admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
   ...session.console, content: () => content!,
@@ -86,6 +101,7 @@ let mine: any = null;
 const fallback = { x: 0, y: 0 };
 
 function pos(p: Player): { x: number; y: number; aim: number } {
+  if (lesson) for (const [id, q] of lesson.sim.state.players) if (p === q) { const { x, y } = practice.at(id, p); return { x, y, aim: id === me ? Math.atan2(aimAt.y - y, aimAt.x - x) : p.aim }; }
   const own = p === state.players.get(me);
   return { x: predict.value(p, "x"), y: predict.value(p, "y"), aim: own ? Math.atan2(aimAt.y - predict.value(p, "y"), aimAt.x - predict.value(p, "x")) : p.aim };
 }
@@ -93,24 +109,26 @@ function pos(p: Player): { x: number; y: number; aim: number } {
 /** Previews of what the held touch buttons would do. */
 function showHeld(self: Player, at: { x: number; y: number }): void {
   const { b, barrier, dash } = menu.visible || !self.alive || self.fall > 0 ? {} as typeof touch.held : touch.held;
-  const C = content!.classes[self.cls] ?? Object.values(content!.classes)[0], R = content!.world.main;
-  view.setTarget(b ? { x: at.x + b.x, y: at.y + b.y } : null, content!.weapons[self.b?.weapon ?? ""]?.blastRadius || 0.5);
+  // The same questions about the floor and the walls, asked of the game that is on the screen.
+  const { state: now, content: settings } = lesson?.sim ?? { state, content: content! }, floor = now.tiles as unknown as ArrayLike<number>, solid = (x: number, y: number) => { const i = world.grid.at(x, y); return i >= 0 && floor[i] !== TILE.GONE; };
+  const C = settings.classes[self.cls] ?? Object.values(settings.classes)[0], R = settings.world.main;
+  view.setTarget(b ? { x: at.x + b.x, y: at.y + b.y } : null, settings.weapons[self.b?.weapon ?? ""]?.blastRadius || 0.5);
 
   let wall = null, run = null;
   if (barrier) {
     const w = { x: at.x + barrier.x * C.barrierDistance, y: at.y + barrier.y * C.barrierDistance, a: Math.atan2(barrier.y, barrier.x), len: C.barrierLength };
-    const blocked = circleHitsBlock(world.grid, world.tiles, w.x, w.y, 0.05) || wallBetween(world.grid, world.tiles, at.x, at.y, w.x, w.y) || (R.barriersNeedFloor && !world.solid(w.x, w.y)) || [...state.obstacles.values()].some((o) => Math.hypot(o.x - w.x, o.y - w.y) < o.r) || [...state.players.values()].some((p) => p.alive && p.fall === 0 && circleHitsWall(predict.value(p, "x"), predict.value(p, "y"), R.playerRadius, w));
+    const blocked = circleHitsBlock(world.grid, floor, w.x, w.y, 0.05) || wallBetween(world.grid, floor, at.x, at.y, w.x, w.y) || (R.barriersNeedFloor && !solid(w.x, w.y)) || [...now.obstacles.values()].some((o) => Math.hypot(o.x - w.x, o.y - w.y) < o.r) || [...now.players.values()].some((p) => p.alive && p.fall === 0 && circleHitsWall(pos(p).x, pos(p).y, R.playerRadius, w));
     wall = { ...w, ok: !blocked, ready: self.barrierCd <= 0 };
   }
   if (dash) {
     // Runs the real movement code on a copy, so the preview stops at walls just like the dash will.
     const s = {} as Record<string, unknown>;
-    for (const k of PREDICTED) s[k] = mine.state[k];
+    for (const k of PREDICTED) s[k] = lesson ? self[k] : mine.state[k];
     const m = Object.assign(s as unknown as Mover, { x: at.x, y: at.y, dashT: 0, dashCd: 0 });
     const cmd: Command = { mx: dash.x * mirror, my: dash.y, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: true, reload: false };
-    const still = { rules: R, frozen: false, solid: world.solid, walls: world.walls, grid: world.grid, tiles: world.tiles };
+    const still = { rules: R, frozen: false, solid: solid, walls: () => solids(now), grid: world.grid, tiles: floor };
     for (let i = 0; i < TICK_RATE; i++) { stepPlayer(m, cmd, C, still, 1 / TICK_RATE); if (m.dashT <= 0) break; }
-    run = { to: { x: m.x, y: m.y }, ok: state.tiles[world.grid.at(m.x, m.y)] < TILE.FALLING, ready: self.dashCd <= 0 };
+    run = { to: { x: m.x, y: m.y }, ok: floor[world.grid.at(m.x, m.y)] < TILE.FALLING, ready: self.dashCd <= 0 };
   }
   view.setGhosts(wall, run);
 }
@@ -122,20 +140,22 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; } }) || state.tiles.length < MAX_TILES) return;
-  const self = state.players.get(me)!;
+  lesson = practice.update();
+  // In practice everything on the screen comes from the lesson, and the match only hears that you do nothing.
+  const real = state.players.get(me)!, shown = lesson?.sim.state ?? state, settings = lesson?.sim.content ?? content!, self = shown.players.get(me)!;
 
-  mine ??= predict.reconciler(self, {
+  mine ??= predict.reconciler(real, {
     input,
     fields: PREDICTED,
-    step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, content!.classes[self.cls] ?? Object.values(content!.classes)[0], world, ctx.dt),
+    step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, content!.classes[real.cls] ?? Object.values(content!.classes)[0], world, ctx.dt),
     smoothMs: 50,
     snap: 3,
   });
 
   const steps = predict.tick(now);
   if (touch.active) {
-    const at = pos(self), enemies = [...state.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !view.hidden.has(id) && !(teams.count && p.team === self.team)).map(([, p]) => p);
-    const v = touch.update(state, content!, self, at, enemies, !menu.visible && !select.open && state.phase !== "results");
+    const at = pos(self), enemies = [...shown.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !view.hidden.has(id) && !(!lesson && teams.count && p.team === self.team)).map(([, p]) => p);
+    const v = touch.update(shown, settings, self, at, enemies, !menu.visible && !select.open && state.phase !== "results");
     aimAt = { x: at.x + v.x, y: at.y + v.y };
     showHeld(self, at);
   } else {
@@ -145,31 +165,33 @@ function frame(now: number): void {
     view.setGhosts(null, null);
   }
   for (let i = 0; i < steps; i++) {
-    const busy = menu.visible || select.open, s = mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = aimAt.x - s.x, dy = aimAt.y - s.y;
-    const d = input.data;
+    const busy = menu.visible || select.open, s = lesson ? self : mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = aimAt.x - s.x, dy = aimAt.y - s.y;
+    const d: Command = lesson ? { ...IDLE } : input.data;
     d.mx = Math.fround(axis.x * mirror);
     d.my = Math.fround(axis.y);
     view.steer.set(d.mx, d.my);
     d.aim = Math.fround(Math.atan2(dy, dx));
     d.dist = Math.min(60, Math.hypot(dx, dy));
     for (const k of ["a", "b", "barrier", "dash", "reload"] as const) d[k] = !busy && (touch.active ? touch.down(k) : controls.down(k));
+    if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE, { aim: real.aim }); }
     input.send();
     controls.used();
   }
 
   menu.update(state, content!, me); choose();
   setCrosshair(colorOf(self));
-  view.update(state, content!, me, pos, aimAt, dt, state.phase === "lobby" || !self.inGame);
-  hud.update(state, content!, me, view, touch.active, (k) => !menu.visible && !select.open && (touch.active ? touch.down(k) : controls.down(k)), dt);
-  select.update(state, content!, me);
+  view.update(shown, settings, me, pos, aimAt, dt, state.phase === "lobby" || !real.inGame);
+  hud.update(shown, settings, me, view, touch.active, (k) => !menu.visible && !select.open && (touch.active ? touch.down(k) : controls.down(k)), dt, state.practice);
+  select.update(shown, settings, me);
+  explain();
   const lit = pos(self);
   lightAt(view.toScreen(lit.x, 0.5, lit.y));
-  showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive && p.fall === 0 ? { ...pos(p), hidden: view.hidden.has(id) } : null; });
+  showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive && p.fall === 0 ? { ...pos(p), hidden: view.hidden.has(id) } : null; });
 }
 /** Before the first match everybody chooses a fighter. Then the pictures, and then it starts. */
 let choosing = false;
 function choose(): void {
-  const m = content!.modes[state.mode], on = state.phase === "countdown" && !!m && state.players.get(me)!.inGame && state.timer > m.countdown + m.introTime + 0.05 && Object.keys(content!.classes).length > 1;
+  const m = content!.modes[state.mode], on = state.phase === "countdown" && state.practice !== PRACTICE.on && !!m && state.players.get(me)!.inGame && state.timer > m.countdown + m.introTime + 0.05 && Object.keys(content!.classes).length > 1;
   if (on && !choosing) { select.open = true; select.wait = state.timer - m.countdown - m.introTime; }
   if (on && !select.open && !state.players.get(me)!.ready) profile({ ready: true });
   if (!on && choosing) select.open = false;
@@ -178,4 +200,4 @@ function choose(): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { crumble: { hud, select, audioState, played, room, menu, touch, state, view, controls, predict, reconciler: () => mine, content: () => content } });
+Object.assign(window, { crumble: { lesson: () => lesson, hud, select, audioState, played, room, menu, touch, state, view, controls, predict, reconciler: () => mine, content: () => content } });

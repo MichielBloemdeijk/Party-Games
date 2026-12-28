@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** Keep a tied Party or War round inside the time the parent game waits for a result. */
@@ -33,6 +33,7 @@ export const SPEC = {
     leanDistance: num(0.55, 0, 1.2, "How far your head moves sideways when you lean. 0 = no leaning"),
     respawnDelay: num(2.5, 0, 15),
     spawnShield: num(4, 0, 10, "Seconds you cannot be hit after spawning. Ends when you shoot or dash into a rival"),
+    practice: practiceField(60),
   },
   view: {
     fov: num(80, 50, 110, "Field of view"),
@@ -54,7 +55,8 @@ export const SPEC = {
     memory: num(8, 0, 30, "Seconds they go after somebody they no longer see"),
     careful: num(1, 0, 1, "How well they use cover: safe routes, hiding while hurt or reloading, and leaning around corners"),
     dodge: num(1, 0, 1, "How much they move sideways in a fight"),
-    abilityRate: num(1, 0, 3, "How eagerly they use grenades, bunkers and dashes"),
+    abilityRate: num(1, 0, 3, "How eagerly they use bunkers and dashes"),
+    grenades: num(1, 0, 1, "How well they use grenades: around corners, off walls and at the right moment. 0 = never"),
   },
   weapons: {
     name: text("New weapon"),
@@ -97,7 +99,7 @@ export const SPEC = {
     barrierHealth: num(30, 1, 500),
     barrierLife: num(15, 0.5, 120),
     barrierLength: num(2.4, 0.5, 10),
-    barrierHeight: num(1.25, 0.4, 4),
+    barrierHeight: num(1.1, 0.4, 4),
     barrierDistance: num(1.5, 0.8, 5),
   },
   streaks: {

@@ -15,7 +15,7 @@ function setup(rows: string[], ...ids: string[]) {
   content.levels.test = { ...content.levels.towers, map: rows.join("\n"), mirror: false };
   content.world.main.spawnShield = 0;
   const sim = new PaintSim({ content, emit: (f) => fx.push(f), rng: rngFrom(2) });
-  sim.setLevel("test");
+  sim.setMode("practice"); sim.setLevel("test");
   ids.forEach((id) => { sim.addPlayer(id, id); sim.enter(id); });
   const p = (id: string) => sim.state.players.get(id)!;
   const put = (id: string, x: number, y: number, z = 0, aim = 0) => Object.assign(p(id), { x, y, z, aim, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, air: 0 });

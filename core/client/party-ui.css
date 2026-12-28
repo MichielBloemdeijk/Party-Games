@@ -102,11 +102,8 @@ body.touch #help#help { padding: 0; font-size: 15px; } body.touch #help .page { 
 /* The scoreboard and medal stay within reach while the team fills the lobby. */
 .records { display: flex; flex: none; gap: 9px; align-items: center; }
 .records button::before { content: ""; flex: none; width: 23px; height: 23px; background: var(--cream); clip-path: polygon(0 100%, 0 42%, 28% 42%, 28% 90%, 36% 90%, 36% 8%, 64% 8%, 64% 90%, 72% 90%, 72% 62%, 100% 62%, 100% 100%); }
-.records button:last-child::before { background: var(--sun); clip-path: polygon(0 0, 33% 0, 50% 32%, 67% 0, 100% 0, 74% 40%, 83% 57%, 83% 80%, 66% 97%, 34% 97%, 17% 80%, 17% 57%, 26% 40%); }
-:is(#boards, #list).pane { border: 3px solid var(--ink); border-radius: 22px; background: linear-gradient(160deg, #342783, #211557); box-shadow: inset 0 2px 0 #ffffff40, 0 8px 0 var(--ink), 0 0 0 100vmax #150a3d8c; color: white; }
-:is(#boards, #list).pane .close { border-radius: 12px; background: var(--sun); font: 400 17px/1 var(--fat); text-transform: uppercase; }
-#boards .tabs button { border-radius: 12px; }
-#list.pane h2 { font: 400 20px/1.2 var(--fat); }
+.records button[data-kind="practice"]::before { background: #7ff09a; clip-path: polygon(0 48%, 17% 30%, 39% 53%, 81% 9%, 100% 28%, 39% 92%); }
+.records button[data-kind="achievements"]::before { background: var(--sun); clip-path: polygon(0 0, 33% 0, 50% 32%, 67% 0, 100% 0, 74% 40%, 83% 57%, 83% 80%, 66% 97%, 34% 97%, 17% 80%, 17% 57%, 26% 40%); }
 @media (max-width: 1050px), (max-height: 520px) {
   #title .corner { gap: 9px; }
   #title .records .candy { font-size: 0; width: 44px; height: 44px; border-radius: 50%; }

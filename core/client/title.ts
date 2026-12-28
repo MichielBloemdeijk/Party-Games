@@ -2,6 +2,7 @@ import "./title.css";
 import type { GameInfo, Overview } from "../shared/game.ts";
 import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
 import { mixed } from "../shared/outfit.ts";
+import { backCloses, wasOpen } from "./back.ts";
 import { Records, openPane } from "./records.ts";
 import { COLORS } from "./character.ts";
 import { go, pilot, raise } from "./curtain.ts";
@@ -28,17 +29,21 @@ const session = { get: (k: string) => { try { return sessionStorage.getItem(k) ?
 type Page = "title" | "home" | "you" | "free";
 interface Choice { id: Place; name: string; say: string; color: string; art: string; act(): void }
 const enter = (id: string, live = false) => { menuSounds.launch(); go(GAMES[id].href + (live ? "#join" : ""), GAMES[id].name, GAMES[id].image); };
-/** The four big ways to go. The planet has a place for each. */
+/** The big ways to go. The planet has a place for each. */
 const CHOICES: Choice[] = [
-  { id: "party", name: "Party", say: "A round of every game. One winner.", color: "#ff4f86", act: () => enterIf("party"),
+  { id: "party", name: "Party", say: "Vote, play, collect points. One winner.", color: "#ff4f86", act: () => enterIf("party"),
     art: '<path d="M18 10h28v13c0 9-5 16-14 17-9-1-14-8-14-17z" fill="#ffd23f"/><path d="M18 14H8c0 9 3 15 11 16M46 14h10c0 9-3 15-11 16" fill="none" stroke="#ffd23f" stroke-width="5"/><path d="M28 39h8v8h-8z" fill="#f29a1c"/><path d="M19 47h26v8H19z" fill="#fff3d8"/><path d="M32 14l2.700 5.500 6 .9-4.300 4.200 1 6L32 27.800l-5.400 2.800 1-6-4.300-4.200 6-.9z" fill="#fff"/>' },
   { id: "war", name: "War", say: "Your ship. Your friends. The whole galaxy.", color: "#ff7a2f", act: () => enterIf("war"),
     art: '<circle cx="28" cy="37" r="18" fill="#45c8ff"/><path d="M14 29c6-3 11 2 16-1s7-7 12-6a18 18 0 0 1 3 9c-6 2-8 7-14 6s-8 4-15 7a18 18 0 0 1-2-15z" fill="#5fe08a"/><path d="M4 45c9 8 40-6 50-22" fill="none" stroke="#fff3d8" stroke-width="4" stroke-linecap="round"/><path d="M59 5c-9-1-16 4-20 13l7 7c9-4 14-11 13-20z" fill="#fff"/><path d="M39 18l-8 1 5 3zM46 25l-1 8-3-5z" fill="#ff4f5f"/><circle cx="50" cy="14" r="3.600" fill="#3b2f78"/>' },
   { id: "arcade", name: "One game", say: "Pick a machine and play.", color: "#3f8cff", act: () => show("free"),
     art: '<rect x="8" y="40" width="48" height="16" rx="5" fill="#fff3d8"/><path d="M8 48h48v3a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z" fill="#c9bff2"/><path d="M24 22h6v20h-6z" fill="#3b2f78"/><circle cx="27" cy="16" r="11" fill="#ff4f5f"/><circle cx="23" cy="12" r="3" fill="#fff" opacity=".8"/><circle cx="42" cy="38" r="5" fill="#ffd23f"/><circle cx="51" cy="37" r="4" fill="#4fe08a"/>' },
+  // Your ship is not a game that starts: you walk straight in.
+  { id: "ship", name: "My ship", say: "Build it, decorate it, visit your friends.", color: "#12ab9b", act: () => enterIf("ship"),
+    art: '<path d="M44 20c3-1 7-10 13-11 3 0 3 3 2 5l-3 12z" fill="#ff4f5f"/><path d="M8 42h40c4 0 7 3 7 6s-3 6-7 6H18C10 54 4 51 3 48c1-3 2-5 5-6z" fill="#ff4f5f"/><path d="M18 42h30c4 0 7 3 7 6s-3 6-7 6H18z" fill="#fff3d8"/><rect x="18" y="20" width="38" height="22" rx="5" fill="#ffd23f"/><rect x="16" y="17" width="42" height="6" rx="3" fill="#fff3d8"/><path d="M19 24v18H7c0-10 4-17 12-18z" fill="#a8efff"/><circle cx="29" cy="32" r="5" fill="#45b8ff"/><path d="M39 42V31a4 4 0 0 1 8 0v11z" fill="#8a4f22"/>' },
   { id: "mirror", name: "My look", say: "Hats, faces and a lot of paint.", color: "#9a5bff", act: () => show("you"),
     art: '<path d="M14 40c0-18 6-30 18-30s18 12 18 30z" fill="#ff7ab4"/><path d="M15 32h34l1 8H14z" fill="#ffd23f"/><path d="M4 42c8-4 48-4 56 0 0 7-9 10-28 10S4 49 4 42z" fill="#ff4f86"/><path d="M32 3l2 4.500 5 .6-3.700 3.300 1 5L32 13.900l-4.300 2.500 1-5L25 8.100l5-.6z" fill="#fff"/>' },
 ];
+const way = (id: Place): Choice => CHOICES.find((c) => c.id === id)!;
 const drawn = (art: string) => { const s = icon(art); s.setAttribute("viewBox", "0 0 64 64"); return s; };
 
 // ---------------------------------------------------------------- the scene
@@ -48,7 +53,9 @@ try { scene = new TitleScene($("scene") as HTMLCanvasElement, back ? first.id : 
 const wardrobe = new Wardrobe((p) => {
   for (const k of ["name", "color", "skin"] as const) if (p[k] !== undefined) { Object.assign(me, { [k]: p[k] }); save(k, String(p[k])); }
   dress();
-}, () => { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); if (newHere) chosen = CHOICES[0]; newHere = false; menuSounds.ready(); show("home"); });
+}, () => { settle(); menuSounds.ready(); show("home"); });
+/** From now on this is how you look, and the dressing room is only one of the ways to go. */
+function settle(): void { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); if (newHere) chosen = CHOICES[0]; newHere = false; }
 if (scene) scene.onTouch = (t) => { if (page === "you") wardrobe.touched(t); };
 wardrobe.onTab = (tab, coat) => scene?.choose(tab, coat);
 function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s); scene?.wear(COLORS[me.color], s); pilot(COLORS[me.color], s); }
@@ -56,7 +63,7 @@ function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s);
 // ---------------------------------------------------------------- what lies over it
 let now: Overview | null = null, page: Page | "" = "", chosen = back ? first : CHOICES[0], full = false;
 const live = (g?: GameInfo) => g?.phase === "playing" || g?.phase === "countdown";
-function enterIf(id: string): void { if (now && !now.games[id]) { toast("Not running on this computer"); return; } enter(id, false); }
+function enterIf(id: string): void { if (now && !now.games[id]) { toast("Not running on this computer"); return; } enter(id, id === "ship"); }
 
 const name = el("h1"), say = el("p"), busy = el("p", { className: "busy" });
 const tiles = CHOICES.map((c) => {
@@ -78,7 +85,7 @@ function words(): void {
   tiles.forEach((t, i) => t.classList.toggle("on", CHOICES[i] === chosen));
   if (name.textContent !== chosen.name) { setText(name, chosen.name); setText(say, chosen.say); for (const e of [name, say]) { e.getAnimations().forEach((a) => a.cancel()); e.animate([{ opacity: 0, transform: "translateX(-34px) skewX(8deg)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,1.5,.4,1)" }); } }
   const g = now?.games[chosen.id];
-  setText(busy, chosen.id === "arcade" || chosen.id === "mirror" || chosen.id === onward.dataset.game ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${live(g) ? "playing now" : "in the lobby"}` : "");
+  setText(busy, chosen.id === "arcade" || chosen.id === "mirror" || chosen.id === onward.dataset.game ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${chosen.id === "ship" ? "aboard now" : live(g) ? "playing now" : "in the lobby"}` : "");
 }
 const records = new Records();
 const cover = el("img", { alt: "" }), action = el("b"), playing = el("small");
@@ -130,7 +137,7 @@ const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (
   el("div", { className: "two" }, screen, music), graphicsSettings(true), ...accelerationHint(),
   el("h2", { className: "fat" }, "Another device"), el("p", { className: "note2" }, "The same code makes you the same player there. Keep it to yourself."), el("div", { className: "code" }, code, el("button", { className: "candy", onclick: () => void use() }, "Use")), said,
   el("button", { className: "candy gold", onclick: () => { menuSounds.back(); more(false); } }, "Close")));
-function more(on: boolean): void { full = on; box.hidden = !on; if (on) screen.focus({ preventScroll: true }); else cog.focus({ preventScroll: true }); }
+function more(on: boolean): void { full = on; box.hidden = !on; if (on) screen.focus({ preventScroll: true }); else cog.focus({ preventScroll: true }); keep(); }
 
 const pages: Record<Page, HTMLElement> = {
   title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, el("span", {}, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start"))),
@@ -139,15 +146,21 @@ const pages: Record<Page, HTMLElement> = {
   free: el("section", { className: "free" }, el("header", {}, arrow("Back"), el("h1", {}, "Pick a game"), all), stand, shelf),
 };
 $("title").append(...Object.values(pages), box);
+/** Closes what is on top: a window, the settings, or a page over the main menu. */
+function close(): void { const p = openPane(); if (p) p.querySelector<HTMLElement>(".close")?.click(); else leave(); }
+const over = () => page === "free" || page === "you", before = wasOpen();
+const keep = backCloses({ deep: () => Number(over()) + Number(full) + Number(!!openPane()) + Number(!!invited()), close: () => { if (newHere) settle(); close(); }, name: () => page });
+addEventListener("layer", keep);
 function show(next: Page): void {
   if (next === page) return;
   page = next;
   for (const [id, p] of Object.entries(pages)) p.hidden = id !== next;
   document.body.dataset.page = next;
   if (next === "home") { words(); scene?.to(chosen.id); tiles[CHOICES.indexOf(chosen)].focus({ preventScroll: true }); }
-  if (next === "you") { chosen = CHOICES[3]; scene?.to("mirror"); }
+  if (next === "you") { chosen = way("mirror"); scene?.to("mirror"); }
   scene?.browse(next === "free");
-  if (next === "free") { chosen = CHOICES[2]; scene?.to("arcade"); machine(at, true); overviewOf(wall); }
+  if (next === "free") { chosen = way("arcade"); scene?.to("arcade"); machine(at, true); overviewOf(wall); }
+  keep();
 }
 /** The first press: sound, confetti, and off to the planet. */
 let begun = false;
@@ -166,10 +179,10 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") leave();
 });
 function leave(): void { if (uninvite()) menuSounds.back(); else if (full) { menuSounds.back(); more(false); } else if (page === "free" || (page === "you" && !newHere)) { menuSounds.back(); show("home"); } }
-steer({ root: () => openPane() ?? invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => openPane()?.querySelector<HTMLElement>(".close") ?? (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? (wall ? cards[at] : play) : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: () => { const p = openPane(); if (p) p.querySelector<HTMLElement>(".close")?.click(); else leave(); }, way: (w) => { if (page !== "free" || wall || full || invited() || (w !== "left" && w !== "right")) return false; machine(at + (w === "left" ? -1 : 1)); play.focus({ preventScroll: true }); return true; } });
+steer({ root: () => openPane() ?? invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => openPane()?.querySelector<HTMLElement>(".close") ?? (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? (wall ? cards[at] : play) : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: close, way: (w) => { if (page !== "free" || wall || full || invited() || (w !== "left" && w !== "right")) return false; machine(at + (w === "left" ? -1 : 1)); play.focus({ preventScroll: true }); return true; } });
 dress();
 if (back) { begun = true; tune.play(); }
-show(back ? "home" : "title");
+show(back ? before === "free" || before === "you" ? before : "home" : "title");
 
 // ---------------------------------------------------------------- who is playing what
 let address = "";
@@ -182,7 +195,7 @@ function news(next: Overview | null): void {
   onward.hidden = !on;
   if (on) {
     if (onward.dataset.game !== on) cover.src = GAMES[on].image;
-    setText(action, `${on === last ? "Continue" : "Join"} ${GAMES[on].name}`);
+    setText(action, on === "ship" ? "Back to my ship" : `${on === last ? "Continue" : "Join"} ${GAMES[on].name}`);
     setText(playing, `Live · ${count(games[on].people)}`);
     onward.onclick = () => enter(on, true);
   }

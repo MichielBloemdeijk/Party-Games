@@ -19,18 +19,20 @@ import type { Keepsake } from "./postcards.ts";
 import { GOLD, pieceView, thingView } from "./pieces.ts";
 
 const SIZE = matchMedia("(pointer: coarse)").matches ? 144 : 224;
+/** Ships are shown large, on the page with your friends. */
+const LARGE = 384;
 const UP = new THREE.Vector3(0, 1, 0), WALL_UP = new THREE.Vector3(0, 0, 1), FRONT = new THREE.Vector3(-0.62, 0.5, 1).normalize(), WALL_FRONT = new THREE.Vector3(-0.3, 1, -0.22).normalize();
 type View = boolean | "room";
 const ROOM_FRONT = new THREE.Vector3(-0.8, 0.16, 1).normalize();
 /** The colour that shows a material best. */
 const BALLS = [1, 7, 2, 12, 7, 5, 11, 6, 11, 8, 13, 12, 10];
 /** Fits the picture in its square, so that thin and small things are as clear as big ones. */
-function fit(img: ImageData, c: HTMLCanvasElement): void {
-  let x0 = SIZE, x1 = 0, y0 = SIZE, y1 = 0;
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (img.data[(y * SIZE + x) * 4 + 3] > 24) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+function fit(img: ImageData, c: HTMLCanvasElement, S: number): void {
+  let x0 = S, x1 = 0, y0 = S, y1 = 0;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (img.data[(y * S + x) * 4 + 3] > 24) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   if (x1 <= x0) return;
-  const all = el("canvas", { width: SIZE, height: SIZE }), side = Math.max(x1 - x0, y1 - y0, SIZE / 4) + 4, g = c.getContext("2d")!; all.getContext("2d")!.putImageData(img, 0, 0);
-  g.imageSmoothingQuality = "high"; g.drawImage(all, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, SIZE, SIZE);
+  const all = el("canvas", { width: S, height: S }), side = Math.max(x1 - x0, y1 - y0, S / 4) + 4, g = c.getContext("2d")!; all.getContext("2d")!.putImageData(img, 0, 0);
+  g.imageSmoothingQuality = "high"; g.drawImage(all, (x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side, 0, 0, S, S);
 }
 /** Small pictures of parts, pieces and things, made with the same models as in the game. Never more than one per frame. */
 export class Pictures {
@@ -46,17 +48,17 @@ export class Pictures {
     sun.position.set(3, 6, 5);
     this.scene.add(new THREE.HemisphereLight("#f0f4ff", "#b7a9c8", 2.4), sun);
   }
-  private prepare(key: string, make: () => THREE.Object3D, wall: View = false): HTMLCanvasElement {
+  private prepare(key: string, make: () => THREE.Object3D, wall: View = false, size = SIZE): HTMLCanvasElement {
     let c = this.made.get(key);
-    if (!c) { c = el("canvas", { width: SIZE, height: SIZE }); this.made.set(key, c); this.queue.push({ c, make, wall }); }
+    if (!c) { c = el("canvas", { width: size, height: size }); this.made.set(key, c); this.queue.push({ c, make, wall }); }
     return c;
   }
-  private get(key: string, make: () => THREE.Object3D, wall: View = false): HTMLCanvasElement {
-    return this.copy(this.prepare(key, make, wall));
+  private get(key: string, make: () => THREE.Object3D, wall: View = false, size = SIZE): HTMLCanvasElement {
+    return this.copy(this.prepare(key, make, wall, size));
   }
   private copy(src: HTMLCanvasElement): HTMLCanvasElement {
     // A canvas can only be in one place, so everybody gets a copy that is filled in when it is ready.
-    const copy = el("canvas", { width: SIZE, height: SIZE, className: "pic" }), fill = () => { if (this.queue.some((q) => q.c === src)) { if (copy.isConnected || performance.now() < until) requestAnimationFrame(fill); } else copy.getContext("2d")!.drawImage(src, 0, 0); }, until = performance.now() + 4000;
+    const copy = el("canvas", { width: src.width, height: src.height, className: "pic" }), fill = () => { if (this.queue.some((q) => q.c === src)) { if (copy.isConnected || performance.now() < until) requestAnimationFrame(fill); } else copy.getContext("2d")!.drawImage(src, 0, 0); }, until = performance.now() + 4000;
     fill();
     return copy;
   }
@@ -65,7 +67,7 @@ export class Pictures {
   /** A whole ship from outside. When it changes it gets a new picture. */
   ship(id: string, s: Ship, color: string): HTMLCanvasElement {
     const key = `ship ${id} ${color} ${[...s.rooms.values()].map((r) => `${r.part}${r.x}${r.y}${r.color}`).join()} ${s.pieces.size} ${s.hull.join()}`;
-    return this.get(key, () => { const f = new FarShip(); f.check = 0; f.update(s, color, 0, 0, true); return f.obj; });
+    return this.get(key, () => { const f = new FarShip(); f.check = 0; f.update(s, color, 0, 0, true); return f.obj; }, false, LARGE);
   }
   /** One of the places in space, and somebody's planet. */
   place(i: number): HTMLCanvasElement { return this.get(`place ${i}`, () => { const v = placeView(i); v.see(0); return v.obj; }); }
@@ -92,6 +94,7 @@ export class Pictures {
     // A picture stays, so it is better to wait for the real models.
     const q = SHAPES.settled && RARE.settled && this.queue.shift();
     if (!q) return;
+    const S = q.c.width; if (this.target.width !== S) this.target.setSize(S, S);
     const o = q.make(), g = group(o), box = new THREE.Box3(), r = this.renderer, old = r.getRenderTarget(), color = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
     this.scene.add(g);
     // Light around a lamp would become a dark square here.
@@ -107,17 +110,17 @@ export class Pictures {
     r.setRenderTarget(this.target);
     r.clear();
     const night = WIND.night.value, sun = WIND.sun.value.clone(); WIND.night.value = 1; WIND.sun.value.set(0.25, 0.62, 0.74); plainly(() => r.render(this.scene, this.camera)); WIND.night.value = night; WIND.sun.value.copy(sun);
-    const px = new Uint8Array(SIZE * SIZE * 4), img = new ImageData(SIZE, SIZE);
-    r.readRenderTargetPixels(this.target, 0, 0, SIZE, SIZE, px);
+    const px = new Uint8Array(S * S * 4), img = new ImageData(S, S);
+    r.readRenderTargetPixels(this.target, 0, 0, S, S, px);
     r.setRenderTarget(old);
     r.setClearColor(color, alpha);
     // The picture comes upside down, and without the correction that a screen needs.
-    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE * 4; x += 4) {
-      const i = y * SIZE * 4 + x, j = (SIZE - 1 - y) * SIZE * 4 + x, a = px[i + 3] || 1;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S * 4; x += 4) {
+      const i = y * S * 4 + x, j = (S - 1 - y) * S * 4 + x, a = px[i + 3] || 1;
       for (let k = 0; k < 3; k++) img.data[j + k] = Math.min(255, 255 * Math.min(1, px[i + k] / a) ** (1 / 2.2));
       img.data[j + 3] = px[i + 3];
     }
-    fit(img, q.c);
+    fit(img, q.c, S);
     free(g);
   }
 }

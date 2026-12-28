@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gridOf, wallBetween, type Grid } from "../grid.ts";
 import { buildLevel, buildObstacles, sized } from "../level.ts";
 import { TILE, type Barrier, type Bomb, type Bullet, type Fx, type GameState, type Obstacle, type Player } from "../schema.ts";
+import type { Free } from "../../../core/client/game-hud.ts";
 import type { Content } from "../spec.ts";
 import { BOMB_R, BULLET_R } from "../config.ts";
 import { play } from "../../../core/client/audio.ts";
@@ -117,6 +118,15 @@ export class View {
   private onFloor(x: number, z: number): boolean { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; }
   private near(x: number, y: number): number { return Math.max(0, 1 - Math.hypot(x - this.focus.x, y - this.focus.z) / 24); }
   private drop(v: { obj: THREE.Object3D; dispose(): void }): void { this.scene.remove(v.obj); v.dispose(); }
+  /** Everything that was flying or standing around goes at once, because the next picture is of another game: practice, or the match after it. */
+  wipe(): void {
+    for (const v of this.bullets.values()) if (v.rocket) this.scene.remove(v.rocket);
+    for (const v of this.bombs.values()) this.drop(v);
+    for (const v of [...this.walls.values(), ...this.obstacles.values()]) this.drop(v.look);
+    for (const a of this.actors.values()) this.undress(a);
+    this.bullets.clear(); this.bombs.clear(); this.walls.clear(); this.obstacles.clear(); this.actors.clear(); this.saving.clear();
+    this.later = []; this.landing = null; this.fresh = true; this.wide = 1; this.pull.x = this.pull.y = 0; this.lean.t = 9; this.rim.t = 0; this.fx.trauma = 0; this.finish = 9; this.wasPlaying = false;
+  }
   private after(t: number, go: () => void): void { this.later.push({ t, go }); }
 
   /** Shows where a dragged bomb would land. */
@@ -306,6 +316,10 @@ export class View {
     }
     // Before the start you fly in over the edge, and see where you are. On an upright phone the middle of the level would leave you out of the picture.
     if (state.phase === "countdown") { const s = smooth((state.timer - 0.35) / 2.5); height += (this.size.r * 0.62 - height) * s; back += (this.size.r * 1.75 - back) * s; const off = s * (aspect < 1 ? 0.2 : 1); x *= 1 - off; z *= 1 - off; yaw = -0.75 * s; y = -1.5 * s; speed = 14; }
+    // Next to the card that everybody knows you see your own fighter, and then the picture slides back to the middle.
+    const B = this.beside, near = state.phase === "countdown" && a ? this.free : null;
+    if (near) { x = a!.x; z = a!.y; y = 0.4; yaw = 0; const far = clamp(0.5 / near.h, 1, 2.2); height = 4.6 * far; back = 7.4 * far; speed = 14; if (!B.on) this.fresh = true; }
+    B.on = !!near; const out = Math.exp(-6 * dt); B.x = near ? near.x + near.w / 2 - 0.5 : B.x * out; B.y = near ? near.y + near.h / 2 - 0.5 : B.y * out; if (Math.abs(B.x) + Math.abs(B.y) < 0.002) B.x = B.y = 0;
     if (this.fresh || party !== this.wasParty) { this.fresh = false; this.wasParty = party; F.set(x, y, z); Object.assign(G, { height, back, yaw }); }
     const k = 1 - Math.exp(-speed * dt), slow = 1 - Math.exp(-Math.min(speed, 6) * dt); F.x += (x - F.x) * k; F.z += (z - F.z) * k; F.y += (y - F.y) * k; G.height += (height - G.height) * slow; G.back += (back - G.back) * slow; G.yaw += Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)) * slow;
     // A respawn across the map or another player's KO should never pan you off screen.
@@ -316,12 +330,14 @@ export class View {
     }
     const shake = this.fx.trauma ** 2 * (this.landing ? 0.12 : 0.48) * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake, C = this.camera;
     // Upright, thumbs cover the lower half: the picture moves up.
-    const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && state.phase === "playing" ? 0.09 : 0, left = party && !tall ? 0.03 : 0, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
+    const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && state.phase === "playing" ? 0.09 : -B.y, left = party && !tall ? 0.03 : -B.x, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
     if (shift !== this.shifted) { this.shifted = shift; if (up || left) C.setViewOffset(innerWidth, innerHeight, innerWidth * left, innerHeight * up, innerWidth, innerHeight); else C.clearViewOffset(); }
     C.position.set(F.x + Math.sin(G.yaw) * G.back + sx, F.y + G.height, F.z + Math.cos(G.yaw) * G.back + sy); C.lookAt(F.x + sx, F.y, F.z + sy); C.rotateZ(Math.sin(t * 47) * shake * 0.035);
     this.feel.aim(C, Math.hypot(G.height, G.back)); C.updateMatrixWorld();
   }
-  private shifted = ""; private wasParty = false;
+  private shifted = ""; private wasParty = false; private beside = { x: 0, y: 0, on: false };
+  /** The part of the screen that the card leaves free, when it is there. */
+  free: Free | null = null;
 
   /** Works out what you and your teammates can see. Whoever is watching sees everything. */
   private lookAround(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number }, dt: number): void {
@@ -570,11 +586,11 @@ export class View {
       // Bullets bounce off a giant.
       case "shrug": if (near > 0) { F.star(at.x - Math.cos(f.a) * 0.9, 1.5, at.y - Math.sin(f.a) * 0.9, 0.26, "#ffe27a", 0.08); F.sparks(at.x - Math.cos(f.a) * 0.9, 1.4, at.y - Math.sin(f.a) * 0.9, 4, "#ffe27a", { a: f.a + Math.PI, cone: 1.6, speed: 7, up: 4, life: 0.25, size: 0.05 }); play("chip", near * 0.8); } break;
       case "boom": {
-        this.fire.add(at.x, 0.5, at.y, f.r * 0.8, "#ff9a2e"); F.glow(at.x, 0.8, at.y, f.r * 2.4, "#ffb14a", 0.32, 2.2); this.hits.add(at.x, 0.8, at.y, f.r * 1.35, "#ff8a1e", 0.16); F.ring(at.x, at.y, f.r * 1.4, "#fff0d0", 0.42, 0.06, 1.6); F.sparks(at.x, 0.5, at.y, 26, "#ffc861", { speed: f.r * 4.8, up: f.r * 3.8, life: 0.7, size: 0.065, glow: 3 }); F.dust(at.x, at.y, 9, { color: T.dust, speed: f.r * 3, size: 0.8 }); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near, f.r / 2.6); break;
+        this.fire.add(at.x, 0.5, at.y, f.r * 0.8, "#ff9a2e"); F.glow(at.x, 0.8, at.y, f.r * 2.4, "#ffb14a", 0.32, 2.2); this.hits.add(at.x, 0.8, at.y, f.r * 1.35, "#ff8a1e", 0.16); F.ring(at.x, at.y, f.r * 1.4, "#fff0d0", 0.42, 0.06, 1.6); F.sparks(at.x, 0.5, at.y, 26, "#ffc861", { speed: f.r * 4.8, up: f.r * 3.8, life: 0.7, size: 0.065, glow: 3 }); F.dust(at.x, at.y, 9, { color: T.dust, speed: f.r * 3, size: 0.8 }); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near * 0.85, f.r / 2.6); break;
       }
-      case "chip": F.sparks(at.x, 0.7, at.y, 5, "#ffe9b8", { a: f.a + Math.PI, cone: 1.8, speed: 5, life: 0.25 }); F.burst(at.x, 0.6, at.y, 2, "#e8ecf8", { speed: 3, size: 0.1, life: 0.3 }); play("chip", near); break;
+      case "chip": F.sparks(at.x, 0.7, at.y, 5, "#ffe9b8", { a: f.a + Math.PI, cone: 1.8, speed: 5, life: 0.25 }); F.burst(at.x, 0.6, at.y, 2, "#e8ecf8", { speed: 3, size: 0.1, life: 0.3 }); play("chip", near * 0.8); break;
       case "wall": F.dust(at.x, at.y, 5, { color: T.dust, speed: 2.4 }); this.arena.press(at.x, at.y, 2); play("wall", near); break;
-      case "break": F.glow(at.x, 0.7, at.y, 2.2, "#cfe4ff", 0.2); this.chunks.add(at.x, 0.4, at.y, 8, "#5a6190", { size: 0.24, speed: 5, up: 6, spread: 0.9 }); F.sparks(at.x, 0.7, at.y, 14, "#cfe4ff", { speed: 7, up: 5 }); play("break", near); break;
+      case "break": F.glow(at.x, 0.7, at.y, 2.2, "#cfe4ff", 0.2); this.chunks.add(at.x, 0.4, at.y, 8, "#5a6190", { size: 0.24, speed: 5, up: 6, spread: 0.9 }); F.sparks(at.x, 0.7, at.y, 14, "#cfe4ff", { speed: 7, up: 5 }); play("break", near * 0.8); break;
       case "smash": {
         const o = content.obstacles[f.kind], h = o?.height ?? 1, wood = o?.look === "crate"; this.chunks.add(at.x, h * 0.3, at.y, wood ? 11 : 9, o?.color ?? "#cfd6ea", { size: wood ? 0.3 : 0.36, long: wood ? 3 : undefined, speed: 6, up: 8, spread: 0.6 });
         F.smoke(at.x, h * 0.4, at.y, 6, wood ? "#e2c79c" : T.dust, { speed: 2.4, up: 1.4, size: 0.9, life: 0.7 }); F.burst(at.x, h * 0.5, at.y, 10, o?.color ?? "#cfd6ea", { speed: 6, up: 6, size: 0.18, life: 0.6 }); this.arena.press(at.x, at.y, 2.5); F.shake(0.2 * near); play("smash", near); break;
@@ -591,7 +607,7 @@ export class View {
         const color = colorOf(state.players.get(f.id)), seen = near > 0 && !this.hidden.has(f.id);
         if (seen) { this.beams.add(at.x, at.y, color, 1.1, 0.6, -0.3); this.hits.add(at.x, 0.9, at.y, 2.6, color, 0.26); F.glow(at.x, 0.8, at.y, 4, color, 0.35, 2); F.burst(at.x, 0.8, at.y, 24, color, { a: f.a, cone: 2.4, speed: 9, up: 6, size: 0.26, life: 0.8, glow: 1.3 }); F.smoke(at.x, 0.5, at.y, 8, "#f3edf8", { speed: 3, size: 0.9, life: 0.7 }); F.ring(at.x, at.y, 2.4, color, 0.4); }
         if (mine) { F.shake(0.6); feel.hit(0.1); } else if (f.by === me) { F.shake(0.3); feel.hit(0.07); feel.punch(0.5); }
-        play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (f.by === me && !mine) play("ko"); break;
+        play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (mine) play("down"); else if (f.by === me) play("ko"); break;
       }
       case "star": F.flash(f.x, f.y, 2.4, "#ffd84a", 0.5); play("win", 0.35); break;
       case "giant": {
@@ -602,7 +618,7 @@ export class View {
       case "bonus": if (mine) play("ko", 0.7); break;
       case "fall": {
         const by = f.by === me && !mine; if (actor?.drop) actor.drop.by = f.by === f.id ? "" : f.by; this.lastFall = { x: at.x, y: at.y, at: this.time };
-        play("fall", mine ? 1 : Math.max(near, by ? 0.7 : 0) * 0.8);
+        play("fall", mine ? 1 : Math.max(near, by ? 0.7 : 0) * 0.8); if (mine) play("down");
         if (by) {
           this.toward(at.x, at.y, 0.3);
           this.beams.add(at.x, at.y, colorOf(state.players.get(f.id)), 1.25, 0.68, -8);

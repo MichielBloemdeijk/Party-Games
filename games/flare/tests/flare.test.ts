@@ -18,7 +18,7 @@ function duel(mode = "conquest", cat = false) {
   const fx: Fx[] = [], sim = new FlareSim({ rng: rngFrom(4), emit: (f) => fx.push(f) }), ids = ["ann", "bob", ...(cat ? ["cat"] : [])];
   sim.setBots(0);
   for (const id of ids) sim.addPlayer(id, id);
-  sim.setMode(mode);
+  sim.setMode(mode); sim.content.modes[mode].countdown = 0;
   for (const id of ids) sim.setClass(id, "miners");
   sim.startMatch(); sim.tick(DT);
   const s = sim.state;
@@ -139,48 +139,56 @@ describe("everything happens at once", () => {
     };
     return { ...d, a, b, clash };
   }
-  test("four Dreadnoughts on a single lane can break through on the second clash", () => {
-    const { s, fx, clash, a, b } = lane();
+  test("Dreadnoughts that tie twice on a lane let luck decide, and the film shows who broke through", () => {
+    const { sim, s, fx, clash, a, b } = lane();
     clash();
     expect([s.owners[a], s.owners[b], s.ships[a], s.ships[b]]).toEqual([1, 2, 3, 3]);
-    expect(s.breakthroughs.length).toBe(1);
-    const { by, from, to } = s.breakthroughs[0];
-    expect([s.owners[from], s.owners[to]]).toEqual([by, 3 - by]);
-    clash(true);
-    expect([s.owners[a], s.owners[b], s.ships[to], s.ships[from], s.breakthroughs.length]).toEqual([by, by, 4, 0, 0]);
+    expect([...s.breakthroughs].map((x) => [x.by, x.from, x.to, x.chance.toFixed(2)])).toEqual([[1, a, b, "0.40"], [2, b, a, "0.40"]]);
+    (sim as any).rng = () => 0.1; clash(true);
+    expect([s.owners[a], s.owners[b], s.ships[b], s.ships[a], s.breakthroughs.length]).toEqual([1, 1, 4, 0, 0]);
     const film = fx.find((e) => e.k === "film" && e.round === 2);
-    expect(film?.k === "film" && film.fights[0].breakthrough).toBe(by);
+    expect(film?.k === "film" && film.fights[0].breakthrough).toBe(1);
   });
-  test("a shared target gets its own priority for one round, then the turn rotates", () => {
-    const { s, end, clash, a, b } = lane(1);
-    clash();
-    const { by, from, to } = s.breakthroughs[0];
-    expect([from, to, s.owners[to]]).toEqual([-1, at(0), 0]);
-    end();
-    expect(s.breakthroughs.length).toBe(0);
-    clash(true);
-    expect(s.breakthroughs[0].by).toBe(3 - by);
-    clash(true);
-    expect([s.owners[to], s.ships[to], s.ships[by === 1 ? a : b]]).toEqual([3 - by, 4, 4]);
+  test("a second tie can also be a draw, and is then drawn again", () => {
+    const { sim, s, clash, a, b } = lane(1);
+    clash(); (sim as any).rng = () => 0.5; clash(true);
+    expect([s.owners[at(0)], s.ships[a], s.ships[b], s.breakthroughs.length]).toEqual([0, 3, 3, 2]);
+    (sim as any).rng = () => 0.9; clash(true);
+    expect([s.owners[at(0)], s.ships[at(0)]]).toEqual([2, 4]);
+  });
+  test("whoever lost the last ties gets better odds, and practically never loses three in a row", () => {
+    const odds = (...lost: [number, number][]) => { const { sim, s, clash } = lane(1); for (const [o, n] of lost) (sim as any).unlucky.set(o, n); clash(); return [...s.breakthroughs].map((x) => Number(x.chance.toFixed(2))); };
+    expect([odds(), odds([1, 1]), odds([1, 1], [2, 1]), odds([2, 2]), odds([1, 5], [2, 2])]).toEqual([[0.4, 0.4], [0.6, 0.2], [0.4, 0.4], [0, 0.8], [0.4, 0.4]]);
+  });
+  test("losing a tie counts for the next one, and winning starts again", () => {
+    const { sim, clash } = lane(1), lost = (sim as any).unlucky as Map<number, number>;
+    clash(); (sim as any).rng = () => 0.1; clash(true);
+    expect([lost.get(1), lost.get(2)]).toEqual([0, 1]);
+  });
+  test("the odds are gone when nobody ties there for a round", () => {
+    const { s, end, clash } = lane(1);
+    clash(); expect(s.breakthroughs[0].from).toBe(-1);
+    end(); expect(s.breakthroughs.length).toBe(0);
   });
   test("the marked bot repairs its front fleet and pushes it through, keeping its supply line", () => {
     const { sim, s, clash } = lane();
     clash();
-    const { from, to, by } = s.breakthroughs[0], id = s.seats[by - 1], draft = sim.draftOf(id)!;
+    const { from, to, by } = s.breakthroughs[0]; s.breakthroughs[0].chance = 0.6;
+    const id = s.seats[by - 1], draft = sim.draftOf(id)!;
     const play = () => think(sim.worldOf(draft), by, draft.energy, MINDS[sim.content.bots.medium.mind], rngFrom(4), -1);
     const repair = play();
     expect(repair).toEqual({ k: "build", at: from, what: "ship1" });
     expect(sim.order(id, repair!)).toBe(true);
     expect(play()).toEqual(move(from, to));
   });
-  test("a three-way tie respects the mark, but stronger attacks, ranks and other targets ignore it", () => {
+  test("a three-way tie goes by the odds, but stronger attacks, ranks and other targets ignore it", () => {
     const { sim } = duel("conquest", true);
     for (const order of [[1, 2, 3], [3, 2, 1]]) {
       const fight = (to: number, strong = 0, first = 0, priority = 2) => {
         const w = sim.world;
-        w.breakthroughs = [{ from: -1, to: at(0), by: priority }];
+        w.breakthroughs = [{ from: -1, to: at(0), by: priority, chance: 0.8 }];
         const claims: Claim[] = order.map((by) => ({ by, to, from: at(by), strength: 4 }));
-        resolve(w, claims, { strong: (o) => o === strong, rank: (o) => Number(o !== first), attack: true });
+        resolve(w, claims, { strong: (o) => o === strong, rank: (o) => Number(o !== first), attack: true }, () => 0.9);
         return w.board.owner[to];
       };
       expect([fight(at(0)), fight(at(0), 3), fight(at(0), 0, 1), fight(at(-1)), fight(at(0), 0, 0, 4)]).toEqual([2, 3, 1, 0, 0]);
@@ -194,7 +202,7 @@ describe("everything happens at once", () => {
     end();
     expect([ann.alive, s.owners[at(0)], s.breakthroughs.length]).toEqual([false, 0, 0]);
   });
-  test("the mark does not break ties between damaged fleets", () => {
+  test("luck does not break ties between damaged fleets", () => {
     const { s, clash, a, b } = lane(1);
     clash(); clash();
     expect([s.owners[a], s.owners[b], s.ships[a], s.ships[b], s.breakthroughs.length]).toEqual([1, 2, 2, 2, 0]);
@@ -384,6 +392,21 @@ test("after the final round only the largest empire survives", () => {
   const { sim, s, put, go, end } = duel();
   put(1, at(-4)); go(); s.round = 60; end(); sim.tick(DT);
   expect([s.phase, s.winner]).toEqual(["results", "ann wins the match!"]);
+});
+
+test("in Last Empire 60% of the galaxy wins at once, and everybody keeps their place", () => {
+  const { sim, s, fx, put, go, end } = duel("conquest", true), open = sim.land.filter(isOpen).length, need = Math.ceil(open * 0.6);
+  const free = [...sim.land.keys()].filter((i) => isOpen(sim.land[i]) && !s.owners[i]);
+  for (let n = 0; n < 5; n++) put(2, free.pop()!);
+  for (const i of free.slice(0, need - 2)) put(1, i);
+  go(); end(); sim.tick(DT);
+  expect(s.phase).toBe("playing");
+  put(1, free[need - 2]); go(); end(); sim.tick(DT);
+  expect([s.phase, s.winner, fx.some((f) => f.k === "reign" && f.by === 1), s.players.get("bob")!.alive, s.players.get("bob")!.kos > 0]).toEqual(["results", "ann wins the match!", true, true, true]);
+});
+
+test("only the modes that are won by staying last end early", () => {
+  expect(Object.entries(defaultContent().modes).filter(([, m]) => m.dominion).map(([id]) => id)).toEqual(["conquest", "alliance", "flares", "classic"]);
 });
 
 test("late arrivals watch, and the lobby cleans up", () => {

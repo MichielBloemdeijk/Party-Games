@@ -50,6 +50,8 @@ export class WorkerHost {
   /** The game hears what `onReport` answers. */
   constructor(id: string, onReport: (r: Report) => News[] | void, onMessage: (m: GameMessage) => void) { this.id = id; this.onReport = onReport; this.onMessage = onMessage; }
 
+  /** Tells the game something that it did not ask for. */
+  hear(n: News): void { if (this.ready && this.child?.connected) this.child.send(n, () => {}); }
   /** Passes on what another game asks or answers. Returns false when this game is not running now. */
   tell(m: GameMessage): boolean {
     if (!this.ready || !this.child?.connected) return false;
@@ -77,7 +79,7 @@ export class WorkerHost {
           const { id, games } = m as InfoReply;
           polls.get(id)?.(games);
         }
-        else if (["player", "match", "progress", "stopped"].includes((m as Partial<Report> | null)?.k ?? "")) {
+        else if (["player", "match", "progress", "stopped", "learned"].includes((m as Partial<Report> | null)?.k ?? "")) {
           const news = this.onReport(m as Report) ?? [];
           // The game may have stopped in the meantime.
           for (const n of news) if (child.connected) child.send(n, () => {});
@@ -142,6 +144,8 @@ export class WorkerHost {
   }
   /** What people can earn in this game. */
   achievements(): Promise<Record<string, Earnable[]>> { return this.ask("achievements"); }
+  /** What can be practised in this game. */
+  lessons(): Promise<Record<string, { id: string; name: string }[]>> { return this.ask("lessons"); }
   /** What is counted in this game. */
   stats(): Promise<Record<string, StatInfo>> { return this.ask("stats"); }
 
