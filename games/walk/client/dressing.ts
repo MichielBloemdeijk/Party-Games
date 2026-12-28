@@ -207,6 +207,24 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   let n = 0;
   // Narrow houses shoulder to shoulder, each a bit different, like in every old street.
   for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2; if (x + w / 2 > at + 6 && x + w / 2 < end + 2 && x + w <= x1 + 1) { town.house({ x: x + w / 2 - mid, z: s * (edge + 5.4 + luck(x, s + 3) * 1.1), w: w - 0.1, d: 7, top: 5 + luck(x * 5, s) * 3.4, roof: "gable" }); n++; } x += w; }
+  // Behind the glass: a frame, a shelf, and what they sell. Every shop sells one sort of thing.
+  for (const s of [-1, 1]) for (let x = x0; x < x1;) {
+    const w = 4.6 + luck(x * 3, s) * 3.2, c = x + w / 2;
+    if (c > at + 6 && c < end + 2 && x + w <= x1 + 1) {
+      const o = spot(c, s * (edge + 1.82 + luck(x, s + 3) * 1.1), 0), dark = mat("#3a2636"), sort = Math.floor(luck(x, s + 31) * 4), many = Math.floor(w / 0.62), wide = w - 1.1;
+      put(o, G.box, dark, 0, 1.28, 0, [w - 0.7, 0.07, 0.12]);
+      for (let i = 0; i <= 3; i++) put(o, G.box, dark, (i / 3 - 0.5) * (w - 0.7), 1.45, 0, [0.07, 1.9, 0.1]);
+      for (let i = 0; i < many; i++) {
+        const q = ((i + 0.5) / many - 0.5) * wide, m = mat(GOODS[sort][i % 3]), h = 0.3 + luck(i, x) * 0.16;
+        if (sort === 0) { put(o, G.tube, m, q, 1.32 + h * 0.6, 0, [0.09, h * 1.2, 0.09]); put(o, G.tube, m, q, 1.4 + h * 1.3, 0, [0.035, 0.2, 0.035]); }
+        else if (sort === 1) put(o, G.ball, m, q, 1.42, 0, [0.24, 0.13, 0.14]);
+        else if (sort === 2) { put(o, G.tube, dark, q, 1.4, 0, [0.03, 0.2, 0.03]); put(o, G.ball, m, q, 1.62, 0, [0.2, 0.16, 0.14]); }
+        else put(o, G.box, m, q, 1.32 + h, 0, [0.4, h * 2, 0.1]);
+        if (i % 2) put(o, G.box, m, q, 0.72 + h * 0.4, 0, [0.42, h * 0.8, 0.12]);
+      }
+    }
+    x += w;
+  }
   // Over the shop windows an awning, and now and then a sign that sticks out
   for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2, c = x + w / 2; if (c > at + 6 && c < end + 2 && x + w <= x1 + 1 && luck(x, s + 21) < 0.6) { const o = spot(c, s * (edge + 1.25 + luck(x, s + 3) * 1.1), 0), k = Math.floor(luck(x, s + 22) * AWNINGS.length), many = Math.max(5, Math.round((w - 0.9) / 0.62)); for (let i = 0; i < many; i++) { const q = ((i + 0.5) / many - 0.5) * (w - 0.8), m = mat(i % 2 ? "#fff3e0" : AWNINGS[k]); put(o, G.box, m, q, 2.72, 0, [(w - 0.8) / many, 0.07, 1.5]).rotation.x = s * -0.42 * -1 * -1; put(o, G.ball, m, q, 2.4, s * -0.7, [(w - 0.8) / many / 2, 0.17, 0.05]); } if (luck(x, s + 23) < 0.5) { put(o, G.box, mat("#2c2434"), w / 2 - 0.5, 4.1, 0.1 * s, [0.06, 0.06, 1.3]); put(o, G.coin, mat(AWNINGS[(k + 1) % 5]), w / 2 - 0.5, 3.6, -0.35 * s, [0.42, 0.12, 0.42]).rotation.z = Math.PI / 2; } } x += w; }
   if (n) { P.at(mid, 0, -0.04, wall.position); wall.rotation.y = -P.turn(mid); const m = town.mesh(true); m.receiveShadow = false; wall.add(m); wall.userData.free = m.userData.free; g.add(wall); }
@@ -219,6 +237,8 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   const line = spot(end, 0, 0.05); for (let i = 0; i < 28; i++) put(line, G.box, mat((i + Math.floor(i / 14)) % 2 ? "#f6f0e2" : "#1d1a26"), Math.floor(i / 14) * 0.5 - 0.25, 0, (i % 14) * 0.5 - 3.25, [0.5, 0.02, 0.5]);
   for (const s of [-1, 1]) { const chips = spot(end + 1.4, s * (W.half + 1.9), 0); put(chips, G.cone, mat("#f3ead8"), 0, 0.95, 0, [0.75, 1.9, 0.75]).rotation.x = Math.PI; put(chips, G.cone, mat("#d8443c"), 0, 1.35, 0, [0.63, 1.12, 0.63]).rotation.x = Math.PI; for (let i = 0; i < 14; i++) { const c = put(chips, G.soft, FRIES, Math.cos(i * 2.4) * 0.45 * luck(i), 2.1 + luck(i, 2) * 0.35, Math.sin(i * 2.4) * 0.45, [0.14, 1, 0.14]); c.rotation.set((luck(i, 3) - 0.5) * 0.7, 0, (luck(i, 4) - 0.5) * 0.7); } }
 }
+/** Bottles, bread, hats and books. */
+const GOODS = [["#2f7a5c", "#8a3a4a", "#c98a2c"], ["#c9853c", "#a8602c", "#e0a85a"], ["#c2527e", "#4a68b8", "#3f8a78"], ["#b8423c", "#35608a", "#d8a03a"]];
 const AWNINGS = ["#d8443c", "#3f8a78", "#e8a02c", "#4a68b8", "#c2527e"];
 const BULBS = ["#ffd27a", "#ff8a6a", "#8ae0ff", "#ffa0d8"].map((c) => { const m = new THREE.MeshBasicMaterial({ color: c }); m.color.multiplyScalar(1.9); return m; }), FRIES = mat("#ffcf4a", { glow: 0.3 });
 
