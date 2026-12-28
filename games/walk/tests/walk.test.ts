@@ -62,6 +62,13 @@ describe("walking", () => {
     }
     expect(cat.alive).toBe(true); sim.takeOut("cat"); for (let i = 0; i < 6; i++) sim.helped("cat"); expect(cat.alive).toBe(false);
   });
+  it("a crow flying back to the bus stays in front of the windscreen", () => {
+    const { sim, ann, run } = pair();
+    run(1); sim.takeOut("ann"); expect(ann.form).toBe(CROW);
+    ann.x = sim.state.bus;
+    sim.apply("ann", { ...IDLE, my: 1 }, DT);
+    expect(ann.x).toBeGreaterThan(sim.state.bus);
+  });
   it("without touching anything the bus gets you, with a warning first", () => {
     const { sim, ann, run } = pair();
     run(60);

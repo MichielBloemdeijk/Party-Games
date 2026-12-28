@@ -225,6 +225,13 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
     if (c > at + 6 && c < end + 2 && x + w <= x1 + 1) {
       const o = spot(c, s * (edge + 1.82 + luck(x, s + 3) * 1.1), 0), dark = mat("#3a2636"), sort = Math.floor(luck(x, s + 31) * 4), many = Math.floor(w / 0.62), wide = w - 1.1;
       put(o, G.box, dark, 0, 1.28, 0, [w - 0.7, 0.07, 0.12]);
+      // A wooden front with panels below the glass, a door, and the name over all of it.
+      const paint = mat(FRONTS[Math.floor(luck(x, s + 33) * FRONTS.length)]), side = luck(x, s + 34) < 0.5 ? -1 : 1, d = side * (w / 2 - 0.95);
+      put(o, G.soft, paint, 0, 2.5, -s * 0.04, [w - 0.36, 0.52, 0.22]); put(o, G.box, dark, 0, 2.79, -s * 0.08, [w - 0.24, 0.07, 0.34]); put(o, G.box, paint, 0, 0.3, -s * 0.02, [w - 0.44, 0.6, 0.14]);
+      for (let i = 0; i < 4; i++) put(o, G.box, dark, (i - 1.5) * (w - 1) / 4, 0.32, -s * 0.095, [(w - 1.6) / 4, 0.34, 0.02], false);
+      for (const q of [-1, 1]) put(o, G.soft, paint, q * (w / 2 - 0.26), 1.3, -s * 0.04, [0.26, 2.6, 0.24]);
+      put(o, G.soft, paint, d, 1.06, -s * 0.07, [0.98, 2.12, 0.12]); put(o, G.box, GLOW, d, 1.45, -s * 0.14, [0.62, 0.95, 0.02], false); put(o, G.box, dark, d, 1.45, -s * 0.15, [0.05, 0.95, 0.02], false); put(o, G.ball, mat("#ffcf4a"), d - side * 0.38, 0.98, -s * 0.16, 0.05); put(o, G.box, mat("#8d8794"), d, 0.06, -s * 0.3, [1.2, 0.12, 0.5]);
+      const name = put(o, NAMES[sort], SHOP, -side * 0.4, 2.51, -s * 0.156, [2.5, 0.42, 1], false); name.rotation.y = s > 0 ? Math.PI : 0;
       for (let i = 0; i <= 3; i++) put(o, G.box, dark, (i / 3 - 0.5) * (w - 0.7), 1.45, 0, [0.07, 1.9, 0.1]);
       for (let i = 0; i < many; i++) {
         const q = ((i + 0.5) / many - 0.5) * wide, m = mat(GOODS[sort][i % 3]), h = 0.3 + luck(i, x) * 0.16;
@@ -253,6 +260,10 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   const line = spot(end, 0, 0.05); for (let i = 0; i < 28; i++) put(line, G.box, mat((i + Math.floor(i / 14)) % 2 ? "#f6f0e2" : "#1d1a26"), Math.floor(i / 14) * 0.5 - 0.25, 0, (i % 14) * 0.5 - 3.25, [0.5, 0.02, 0.5]);
   for (const s of [-1, 1]) { const chips = spot(end + 1.4, s * (W.half + 1.9), 0); put(chips, G.cone, mat("#f3ead8"), 0, 0.95, 0, [0.75, 1.9, 0.75]).rotation.x = Math.PI; put(chips, G.cone, mat("#d8443c"), 0, 1.35, 0, [0.63, 1.12, 0.63]).rotation.x = Math.PI; for (let i = 0; i < 14; i++) { const c = put(chips, G.soft, FRIES, Math.cos(i * 2.4) * 0.45 * luck(i), 2.1 + luck(i, 2) * 0.35, Math.sin(i * 2.4) * 0.45, [0.14, 1, 0.14]); c.rotation.set((luck(i, 3) - 0.5) * 0.7, 0, (luck(i, 4) - 0.5) * 0.7); } }
 }
+const FRONTS = ["#2f5a56", "#7a3040", "#3a4a80", "#6a4a2c", "#4a5a34"];
+/** What the shops are called, in one picture. */
+const SHOP = new THREE.MeshLambertMaterial({ transparent: true, emissive: "#ffffff", emissiveIntensity: 0.5, map: drawn(512, (g, s) => { ["LATE WINE", "OLD BREAD", "NICE HATS", "SAD BOOKS"].forEach((t, i) => { g.font = "900 78px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffe9b0"; g.fillText(t, s / 2, (i + 0.5) * s / 4, s * 0.94); }); }) }); SHOP.emissiveMap = SHOP.map;
+const NAMES = [0, 1, 2, 3].map((i) => { const p = new THREE.PlaneGeometry(1, 1), uv = p.attributes.uv; for (let k = 0; k < 4; k++) uv.setY(k, (3 - i + uv.getY(k)) / 4); return p; });
 /** Bottles, bread, hats and books. */
 const GOODS = [["#2f7a5c", "#8a3a4a", "#c98a2c"], ["#c9853c", "#a8602c", "#e0a85a"], ["#c2527e", "#4a68b8", "#3f8a78"], ["#b8423c", "#35608a", "#d8a03a"]];
 const AWNINGS = ["#d8443c", "#3f8a78", "#e8a02c", "#4a68b8", "#c2527e"];

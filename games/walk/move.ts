@@ -1,6 +1,6 @@
 import { BARRIER, BRIDGE, DITCH, LANE, LANES, YARD, dry, holesIn, inSplit, sideOf, slope, spot, within, type Hole } from "./road.ts";
 import { CAR, FAN, type Command, type WalkState } from "./schema.ts";
-import type { World } from "./spec.ts";
+import { CROW_CLEARANCE, type World } from "./spec.ts";
 
 /** The part of a player that movement touches, and what it needs to know from the server. */
 export interface Mover {
@@ -139,7 +139,7 @@ function ride(p: Mover, cmd: Command, G: Ground, dt: number): void {
   // The crow flies along with the walkers by itself, and back to them when you let go.
   const rest = Math.abs(my) < 0.1 ? clamp(((G.front + G.rear) / 2 - 1.5 - p.x) * 0.9, -4, 5) : 0;
   p.v += ((G.frozen ? 0 : W.pace + my * 7.5 + rest) - p.v) * k; p.s += (mx * 6.5 - p.s) * k;
-  p.x = clamp(p.x + p.v * dt, G.rear - 6, G.front + 26); p.y = clamp(p.y + p.s * dt, -wide - 3, wide + 3);
+  p.x = clamp(p.x + p.v * dt, Math.max(G.rear - 6, G.bus + CROW_CLEARANCE), G.front + 26); p.y = clamp(p.y + p.s * dt, -wide - 3, wide + 3);
   p.z += (3.1 - p.z) * k;
   p.aim = Math.atan2(p.s, Math.max(2, p.v));
 }

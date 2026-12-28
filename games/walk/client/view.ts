@@ -482,7 +482,7 @@ export class View {
       // Behind you, over the edge of the roof of the bus when it is close. See lens.ts.
       const crow = self && !self.alive && self.form === CROW, dark = P.dark(at.x - 3, 6), with_ = !state.side || at.y * state.side > 0, wide = Math.min(1, P.split(at.x - 4) / 3);
       if (crow) at = this.sky(at, P);
-      const walk = VIEW.walk(aspect, race, V), far = crow ? 6.6 : walk.back - (self && !self.alive ? 1.6 : 0), gap = with_ ? at.x - state.bus : Infinity;
+      const walk = VIEW.walk(aspect, race, V), far = crow ? 4.2 + 2.4 * near01((at.x - state.bus) / 5) : walk.back - (self && !self.alive ? 1.6 : 0), gap = with_ ? at.x - state.bus : Infinity;
       const lens = crow ? { back: far, high: at.z + 3.1, down: tall ? 0.52 : 0.45, fov: tall ? 66 : 54 } : behind(gap, far, walk.high, walk.fov, walk.feet, P.h(state.bus - 1) - P.h(at.x), lerp(9, VIEW.vault, Math.min(1, dark * 2)));
       const x = at.x - lens.back, y = lerp(at.y * (0.72 + 0.18 * wide), Math.max(-2, Math.min(2, at.y * 0.72)), dark);
       P.at(x, y, 0, eye); eye.y = Math.max(P.h(at.x) + lens.high, P.h(x) + P.land(x, y) + 1.9); P.at(x + 10, at.y * (0.5 + 0.4 * wide), 0, look); look.y = eye.y - Math.tan(lens.down) * 10; fov = lens.fov;

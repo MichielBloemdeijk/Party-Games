@@ -9,7 +9,7 @@ import { flora, type Flora, type Plant } from "./flora.ts";
 import { BANK, bank, colours, foam, mist, pooled, road, soil, water } from "./ground.ts";
 import { EDGE, FAR, NEAR, SEA, Path, WATER, bankTree, luck, noise } from "./path.ts";
 import { release } from "./release.ts";
-import { G, drawn } from "./shapes.ts";
+import { G, drawn, mat, put, still } from "./shapes.ts";
 
 export const CHUNK = 30;
 const ROW = 2;
@@ -220,11 +220,18 @@ export class Land {
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(id); geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, inner ? STONES : ROOF); mesh.receiveShadow = true; mesh.castShadow = !inner; mesh.userData.own = true; g.add(mesh);
     }
-    for (const x of [from, to]) if (has(x - 0.01, x + 0.01)) for (let k = 0; k < 15; k++) {
-      const [y, z] = arch((k + 0.5) / 15, W.half + 1.1, 9.3), stone = new THREE.Mesh(G.soft, BLOCK);
-      P.at(x, y, z, stone.position); stone.rotation.set(0, -P.turn(x), 0); stone.rotateX(-(Math.PI * (k + 0.5)) / 15 + Math.PI / 2);
-      stone.scale.set(1.3, 2.1, 1.75 + luck(k, 3) * 0.1); stone.castShadow = stone.receiveShadow = true;
-      g.add(stone);
+    // The gate: wedges of stone that lean on each other, with mortar between them, one big one at the top, and moss.
+    for (const x of [from, to]) if (has(x - 0.01, x + 0.01)) {
+      const gate = new THREE.Group(), way = x === from ? -1 : 1, M = 17, w0 = W.half + 0.2, h0 = 8.05; P.at(x, 0, 0, gate.position); gate.rotation.y = -P.turn(x);
+      const ring = (a: number, b: number, inn: number, out: number, from_: number, to_: number, m: THREE.Material) => {
+        const q = (k: number, r: number): [number, number] => { const [y, z] = arch(k, w0 + r, h0 + r * 1.05); return [y, z]; }, [p0, p1, p2, p3] = [q(a, inn), q(b, inn), q(b, out), q(a, out)], c = [from_, to_].flatMap((d) => [p0, p1, p2, p3].map(([y, z]) => [d, z, y])), f = [[4, 5, 6, 7], [1, 0, 3, 2], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]], pos: number[] = [];
+        for (const [A, B, C, D] of f) for (const k of [A, B, C, A, C, D]) pos.push(...c[k]);
+        const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g2.computeVertexNormals(); put(gate, g2, m, 0, 0, 0, 1);
+      };
+      const dark = mat("#4a4450"), tones = ["#a59a9c", "#978c92", "#b0a49e", "#8c838c"].map((c) => mat(c)), top = (M - 1) / 2;
+      for (let k = 0; k < M; k++) { const key = k === top, gap = 0.0035, out = key ? 2.15 : 1.75 + luck(k, x) * 0.14; ring(k / M, (k + 1) / M, 0.06, 1.62, -0.55, 0.55, dark); ring(k / M + gap, (k + 1) / M - gap, key ? -0.22 : 0, out, way > 0 ? -0.5 : -0.72 - luck(k, 5) * 0.1 - (key ? 0.2 : 0), way > 0 ? 0.72 + luck(k, 5) * 0.1 + (key ? 0.2 : 0) : 0.5, tones[Math.floor(luck(k, x + 3) * 4)]); }
+      for (let k = 0; k < 16; k++) { const u = 0.12 + luck(k, x + 8) * 0.76, [y, z] = arch(u, w0 + 1.7, h0 + 1.8); put(gate, G.low, mat(k % 3 ? "#6d7a3c" : "#55662f"), way * (0.1 + luck(k, 9) * 0.6), z, y, [0.35 + luck(k, 10) * 0.5, 0.14, 0.3 + luck(k, 11) * 0.5]); }
+      g.add(still(gate));
     }
     for (const h of holesIn(P.seed, Math.round(at / W.part), W)) if (has(h.x, h.x)) {
       const hole = new THREE.Mesh(G.spot, HOLE), rim = new THREE.Mesh(G.flat, RIM);
@@ -238,7 +245,7 @@ const stripes = (color: string, line: string, n: number, rough: number) => { con
 const PLANKS = stripes("#9a744d", "#3a2618", 10, 0.8);
 const STONES = (() => { const map = drawn(256, (g, s) => { g.fillStyle = "#4b4754"; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${255 + luck(r * 5 + k) * 25} 9% ${34 + luck(r * 7 + k, 2) * 12}%)`; g.fillRect((k + (r % 2) / 2) * (s / 5) + 2 - (r % 2 && k === 4 ? s : 0), r * (s / 8) + 2, s / 5 - 4, s / 8 - 4); if (r % 2 && k === 4) g.fillRect((k + 0.5) * (s / 5) + 2, r * (s / 8) + 2, s / 5, s / 8 - 4); } }); map.wrapS = map.wrapT = THREE.RepeatWrapping; return solid({ map, roughness: 0.9 }); })();
 const PAVES = (() => { const map = drawn(256, (g, s) => { g.fillStyle = "#5a4c58"; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) { g.fillStyle = `hsl(${(330 + luck(r * 9 + k) * 40) % 360} 14% ${46 + luck(r * 7 + k, 2) * 14}%)`; g.fillRect((k + (r % 2) / 2) * (s / 8) + 2 - (r % 2 && k === 7 ? s : 0), (r * s) / 8 + 2, s / 8 - 4, s / 8 - 4); if (r % 2 && k === 7) g.fillRect(-s / 16 + 2, (r * s) / 8 + 2, s / 8 - 4, s / 8 - 4); } }); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(2.5, 1.2); return solid({ map, roughness: 0.85 }); })(), KERB = solid({ color: "#cfc6c4", roughness: 0.8 });
-const ROOF = solid({ color: "#5f6148", roughness: 1 }), BLOCK = solid({ color: "#8b8594", roughness: 0.85 });
+const ROOF = solid({ color: "#5f6148", roughness: 1 });
 /** Mud and the dry path through it: tyre tracks, clods and wet places. */
 const dirt = (base: string, darker: string, lighter: string, rough: number, seed: number) => { const map = drawn(512, (g, s) => { g.fillStyle = base; g.fillRect(0, 0, s, s); const blob = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; for (const q of [-s, 0, s]) { g.beginPath(); g.ellipse(x + q, y, w, h, 0, 0, 7); g.fill(); } }; for (let i = 0; i < 260; i++) blob(luck(i, seed) * s, luck(i, seed + 1) * s, 8 + luck(i, seed + 2) * 42, 3 + luck(i, seed + 3) * 9, i % 3 ? darker : lighter); for (let i = 0; i < 160; i++) blob(luck(i, seed + 4) * s, luck(i, seed + 5) * s, 3 + luck(i, seed + 6) * 7, 2 + luck(i, seed + 7) * 5, i % 2 ? lighter : darker); }); map.wrapS = map.wrapT = THREE.RepeatWrapping; return solid({ map, roughness: rough }); };
 const MUD = dirt("#5a3a26", "#3c251a88", "#7a523666", 0.42, 71), DRY = dirt("#b8966a", "#96764e88", "#d8ba8a77", 0.95, 81), YARDS = stripes("#77717e", "#5e5866", 4, 0.8);

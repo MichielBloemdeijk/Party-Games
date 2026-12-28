@@ -27,7 +27,7 @@ T console, H help, Esc menu.
 - **Your legs:** the foot at the bottom shows how much is left. The ring under you is green behind others, out of the wind, orange alone in front, and white in between.
 - **Look where you walk:** branches, bottles and loose bricks make you sway.
 
-**On the bus** you are not out of the game. You come back as a crow, with a bottle for a friend or a peel for somebody else, as a car that drives by, or as a fan next to the road with a high five and a garden hose. In the long mode whoever did the most of that gets off again at the next bus stop.
+**On the bus** you are not out of the game. You come back as a crow, with a bottle for a friend or a peel for somebody else, as a car that drives by, or as a fan next to the road with a high five and a garden hose. The crow stays ahead of the windscreen, even when you fly back to the bus. In the long mode whoever did the most of that gets off again at the next bus stop.
 
 ### Modes
 

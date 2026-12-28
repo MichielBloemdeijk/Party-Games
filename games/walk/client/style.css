@@ -74,4 +74,4 @@ body.homing #gh .gh-count b.finish { animation-delay: 1.9s; animation-fill-mode:
 /* One thing at a time */
 body:has(#fork:not([hidden])) #gh .gh-feed { visibility: hidden; }
 /* Who is behind the camera is in the mirror */
-.gh-far { display: none; }
+#gh .gh-far { display: none; }

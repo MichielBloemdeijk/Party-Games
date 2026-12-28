@@ -1,6 +1,9 @@
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
 import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
+/** Keep the flying player just ahead of the windscreen. */
+export const CROW_CLEARANCE = 0.4;
+
 // Distances are in metres, times in seconds, legs go from 0 (jelly) to 100 (fresh).
 export const SPEC = {
   world: {
