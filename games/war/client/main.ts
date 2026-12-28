@@ -32,7 +32,9 @@ import "./fly.css";
 import "./phone.css";
 import { Labels, wallsNow, type Disc, type Tag } from "./labels.ts";
 import { MapMusic } from "./music.ts";
+import { brave, gripOf, lootOf, planetsOf, turnOf, waysBack, type Grip } from "./grip.ts";
 import { Omen } from "./omen.ts";
+import { Spoils } from "./spoils.ts";
 import { readyCount } from "./recap.ts";
 import { mapForShip } from "./shipmap.ts";
 import { battleStory, taleOf, warStory } from "./story.ts";
@@ -128,8 +130,16 @@ let arrivals: ReturnType<typeof destinations> = new Map();
 const targets = () => front ? destinations(front, selected, side(), share) : new Map();
 const canChoose = () => stage === "choose" && side() >= 0;
 function select(i: number): void {
-  if (front && stage === "finale" && i !== selected) share = initialShare(front.nodes[i]?.armies[side()]);
-  selected = i; dirty = true;
+  if (front && stage === "finale" && i !== selected) share = brave(front, side()) ? 1 : initialShare(front.nodes[i]?.armies[side()]);
+  selected = i; given = false; dirty = true;
+}
+/** Your ship was chosen for you, so a tap on it does not let go of it. */
+let given = false;
+/** Somebody holds everything and a flight takes most of the time that is left, so your ship is ready to send: one tap on a planet is enough. */
+function readyShip(): void {
+  const s = side(), i = front?.nodes.findIndex((v) => v.home && v.owner === s) ?? -1;
+  if (watch || selected >= 0 || i < 0 || sizeOf(front!.nodes[i].armies[s]) < 1) return;
+  select(i); given = true;
 }
 function dispatch(to: number): boolean {
   if (watch || stage !== "finale" || !targets().has(to)) return false;
@@ -144,7 +154,8 @@ function tap(i: number): void {
   hud.panel = "";
   if (front && stage === "finale") {
     if (front.pause > 0 || dispatch(i)) return;
-    tone("select"); return select(i === selected ? -1 : i);
+    tone("select"); if (i === selected && given) { given = false; return; }
+    return select(i === selected ? -1 : i);
   }
   if (canChoose() && flying >= 0) {
     // The next tap is for the fleet. A tap next to everything lets go of it, and one on your own ship calls it home.
@@ -371,15 +382,17 @@ addEventListener("keydown", (e) => {
 });
 const opening = new Opening(view, (n) => tone(n, 0.45));
 let opened = saved("war-opening");
+/** The rules that end a battle which is decided, and that let people come back into it. */
+const HOLD = `Whoever holds every planet for ${FINALE.grip} seconds ends the act, and wins in the last one. Take one back in time and it goes on. Without any planet your ships hit ${FINALE.brave} times as hard, and every planet you take steals a tenth of the crowns of its owner.`;
 function explain(eco: boolean, pairs: boolean): HelpPart[] {
   if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Fighting", ["Tap a fleet to see how many ships will leave. Tap a flight time to send them there, or drag between planets. A red time means they may arrive too late. Press K for controls. Space picks a fleet and the number beside a flight time sends ships.", "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
-    ["The black hole", ["The black hole eats the planets with striped rings. When the alarm sounds, tap Find, then an EXIT to send ships away.", "Your own ship can't be taken or eaten, so you are never out."]]];
+    ["The black hole", ["The black hole eats the planets with striped rings. When the alarm sounds, tap Find, then an EXIT to send ships away.", "Your own ship can't be taken or eaten, so you are never out."]], ["Coming back", [HOLD]]];
   return [["The idea", ["A war over planets, fought with all the other games. It takes as long as you like, and it is saved after every step.", `<b>Two winners:</b> whoever has the most stars after the last chapter, and whoever wins the last battle.${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Every turn", ["Tap a planet next to yours. Nobody sees where the others go until the bell.", "The planet where most people go decides the game. <b>Everybody plays it, also if you went somewhere else.</b>", "The card of a planet shows the places that win it. If somebody defends it, or goes there too, you also have to finish above them.", "Finish last on the busiest planet, and you write a <b>law</b> for that planet."]],
     ...(eco ? [["Resources", ["Every planet gives energy, minerals or science every turn. Some also have something special, like star steel or old relics.", "Minerals buy buildings and fleets, science buys technology, and energy opens gates to planets far away. You can give or trade anything with anybody.", "The big button says what you can still do. End your turn when you are done."]] as HelpPart, ["Fleets", ["Tap a fleet in the list and then a planet, or tap a planet and then + next to the fleets.", "<b>With you</b> it makes your place in the game count better, but it is lost if you fail. <b>Alone</b> it takes a planet where nobody lives, or stops a planet of somebody else from giving anything that turn. <b>On your own planet</b> it stands guard."]] as HelpPart] : []),
     ["Flying", ["Tap <b>Fly</b> to fly over the map in your own small rocket. Drag to steer, or hold the mouse where you want to go. Tap Boost twice to roll.", "Close to a planet you can do everything that you can do on the map. Land on your own planet, or dock at the ship of a friend.", "Tap <b>Ship</b> to walk around in your own ship. The star map on the bridge brings you back here, and from the captain's chair you fly."]],
-    ["The last battle", ["Tap your fleet, then tap a flight time to send ships. A red time means they may arrive too late. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time. The black hole eats planets with striped rings. When the alarm sounds, tap Find and choose an EXIT."]]];
+    ["The last battle", ["Tap your fleet, then tap a flight time to send ships. A red time means they may arrive too late. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time. The black hole eats planets with striped rings. When the alarm sounds, tap Find and choose an EXIT.", HOLD]]];
 }
 let menuKey = "";
 function updateMenu(): void {
@@ -409,7 +422,7 @@ function drawLabels(dt: number): void {
     const f = front?.nodes[i];
     if (f) {
       if (f.gone || stage === "over") return;
-      const armies = Object.entries(f.armies).map(([k, a]) => ({ ...fleet(a), color: all[+k], mine: +k === s })).filter((a) => a.total);
+      const armies = Object.entries(f.armies).map(([k, a]) => ({ ...fleet(a), color: all[+k], mine: +k === s, brave: brave(front, +k) })).filter((a) => a.total);
       if (armies.length) add(i, { id: `p${i}`, key: JSON.stringify([armies, compact]), build: () => fleetMarks(armies, compact), cls: "fleets", rank: armies.some((a) => a.mine) ? 60 : 40 }, 1.7);
       return;
     }
@@ -425,9 +438,9 @@ function drawLabels(dt: number): void {
     const a = front?.nodes[w.planets.length + i]?.armies[i], army = a && fleet(a), name = x.people.map((id) => (id === me ? "You" : seen!.people[id].name)).join(" & "), here = fleets(-1 - i);
     if (stage === "over" && !watch) return;
     const hide = (compact && i !== s && (name.length > 6 || w.sides.length > 8)) || (tight && i !== s);
-    add(-1 - i, { id: `h${i}`, key: JSON.stringify([name, army, all[i], hide, here]), cls: "home", rank: i === s ? 45 : 10, build: () => {
+    add(-1 - i, { id: `h${i}`, key: JSON.stringify([name, army, all[i], hide, here, brave(front, i)]), cls: "home", rank: i === s ? 45 : 10, build: () => {
       const b = el("b", { className: "own" }, emblem(all[i]), name); b.style.setProperty("--own", all[i]);
-      return [...(army?.total ? [badge(army, all[i], hide)] : []), ...(hide && army?.total ? [] : [b]), ...ships(here, i)];
+      return [...(army?.total ? [badge(army, all[i], hide, brave(front, i))] : []), ...(hide && army?.total ? [] : [b]), ...ships(here, i)];
     } }, 1.2);
   });
   // Point at the actual tap targets, even when a fleet badge is offset or a planet is empty.
@@ -462,13 +475,16 @@ function changed(before: Stage | ""): void {
   if (stage === "finale" || stage === "result") selected = lastLaunch = -1;
   // Nothing can be picked while the war waits, and the card says who is missing.
   if (stage === "wait") { selected = -1; hud.panel = ""; }
-  if (stage === "over") { hud.panel = ""; selected = -1; end = before === "finale" && !matchMedia("(prefers-reduced-motion: reduce)").matches ? performance.now() + 1900 : 0; if (!end) victory.start(); }
+  if (stage === "over") { hud.panel = ""; selected = -1; end = before === "finale" && !matchMedia("(prefers-reduced-motion: reduce)").matches ? performance.now() + (front?.swept ? 2500 : 1900) : 0; if (!end) victory.start(); }
   else if (before === "over") victory.clear();
   if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop(view);
   if (stage === "chapter" && before === "result") ceremony.start(seen, { side: side(), colors: colors(), name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), camera: (k) => { if (k >= 0) view.close(-1 - k); else { fitKey = ""; view.show(); } dirty = true; } }); else ceremony.end();
   whole = false; fitKey = "";
   if (stage !== "finale") { omen.stop(); document.body.classList.toggle("eating", stage === "over" && end > 0); }
-  if (stage === "over" && end) { omen.say("Time is up!", "", 1.8, "next"); view.finish(); tone("bell", 0.7); tone("gulp", 0.8); buzz(120); }
+  if (stage === "over" && end) {
+    const w = front?.swept ? front.winner : -1, many = w === side() && !watch || (seen.war.sides[w]?.people.length ?? 0) > 1;
+    if (w < 0) omen.say("Time is up!", "", 1.8, "next"); else { omen.say(`${w === side() && !watch ? "You" : seen.war.sides[w].people.map((id) => seen!.people[id].name).join(" and ")} ${many ? "hold" : "holds"} everything!`, "That wins the battle", 2.4, "next"); view.triumph(w); }
+    view.finish(); tone("bell", 0.7); tone("gulp", 0.8); buzz(120); }
   if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else if (stage !== "play") bell.end();
 }
 /** What the camera shows: the whole map between the panels, as big as it can be. Only when planets would be too small for a finger it starts at your own. */
@@ -526,22 +542,51 @@ function fold(): void {
 const headOf = (id: string): HTMLElement => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; };
 let last = performance.now();
 const omen = new Omen($("hud"));
+/** The words look for a place where they cover the least: first of all not your own ship, then the other ships and the planets. */
+omen.room = (w, h) => {
+  const W = innerWidth, H = innerHeight, own = -1 - side(), edge = 10, y0 = $("top").getBoundingClientRect().bottom + 12;
+  const things = [...view.places()].filter((p) => p.i < 0 || !front?.nodes[p.i]?.gone).map((p) => { const at = view.screen(p.i), r = Math.max(24, view.sizeOf(p.i) * 1.5); return { x0: at.x - r, x1: at.x + r, y0: at.y - r, y1: at.y + r + 22, k: p.i === own ? 5 : 1 }; });
+  const hole = view.holeSpot(); things.push({ x0: hole.x - hole.r, x1: hole.x + hole.r, y0: hole.y - hole.r, y1: hole.y + hole.r, k: 2 });
+  for (const id of ["card", "sides", "pilot"]) { const b = document.getElementById(id)?.getBoundingClientRect(); if (b?.width) things.push({ x0: b.left, x1: b.right, y0: b.top, y1: b.bottom, k: 4 }); }
+  let best = { x: W / 2, y: y0 }, least = Infinity;
+  for (let i = 0; i <= 6; i++) for (let j = 0; j <= 8; j++) {
+    const x = edge + w / 2 + (Math.max(0, W - w - edge * 2) * i) / 6, y = y0 + (Math.max(0, H - h - y0 - edge) * j) / 8;
+    let cost = (Math.abs(x - W / 2) / W + (y - y0) / H) * 500;
+    for (const t of things) cost += Math.max(0, Math.min(t.x1, x + w / 2 + 6) - Math.max(t.x0, x - w / 2 - 6)) * Math.max(0, Math.min(t.y1, y + h + 6) - Math.max(t.y0, y - 6)) * t.k;
+    if (cost < least) { least = cost; best = { x, y }; }
+  }
+  return best;
+};
 /** Until when the map stays after the last second, so that everybody sees where it stopped. */
 let end = 0;
 /** Who was in front in the last act, the last time that it was said. */
 let lead = -1;
 let owed: Meal | null = null;
+/** Who held every planet until the act was over, until that is said. */
+let holder = -1;
+const spoils = new Spoils($("hud"));
 /** The moments of a battle that everybody has to notice: the hole gets hungry, it eats, the next act begins, and the end comes near. */
 function herald(was: Front | null, now: Front | null): void {
   if (!was || !now || now.phase === "over" || !seen) return;
   const s = watch ? -1 : side(), who = (k: number) => (k === s ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), last = now.act === now.acts;
-  const act = () => omen.say(last ? "Final act" : `Act ${now.act}`, `Every planet earns ${now.act} crowns`, 1.7, "next"), next = now.act > was.act;
+  const many = (k: number) => k === s || seen!.war.sides[k].people.length > 1, harder = `Your ships hit ${FINALE.brave} times as hard`, turn = turnOf(was, now), next = now.act > was.act;
+  const act = () => omen.say(last ? "Final act" : `Act ${now.act}`, brave(now, s) ? harder : `Every planet earns ${now.act} crowns`, 1.7, "next");
+  if (!round.frame && !flight.helm.on) for (const l of lootOf(was, now)) { const mine = l.to === s ? 1 : l.from === s ? -1 : 0, a = view.screen(-1 - l.from), b = view.screen(-1 - l.to); spoils.fly({ x: a.x, y: a.y }, { x: b.x, y: b.y }, l.crowns, mine, seen.war.sides.length > 6); if (mine > 0) tone("coin", 0.4); }
+  // The words of the countdown stay as long as it runs, see omens().
+  if (turn?.k === "begins") { tone("alarm", 0.7); buzz(90); if (brave(now, s)) readyShip(); return; }
+  if (turn?.k === "broken") { view.ripple(turn.planet, turn.by >= 0 ? colors()[turn.by] : "#ffffff"); tone("won", 0.6); buzz(60); return omen.say(`${turn.by >= 0 ? who(turn.by) : "Somebody"} took ${planetName(turn.planet)}!`, "The battle goes on", 1.9, "next"); }
+  if (turn?.k === "held") holder = turn.side;
   // With a game between the acts the hole waits until the map is back, and so do the words.
-  const fresh = meal(was, now, s); if (fresh && !next) { owed = fresh; return; }
+  const fresh = meal(was, now, s); if (!next && (fresh || turn)) { owed = fresh; return; }
   const eaten = fresh ?? (next ? owed : null); if (next) owed = null;
-  if (eaten) return omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), 2.7, "hole", act);
-  if (next) return act();
+  const early = next ? holder : -1; if (next) holder = -1;
+  const ate = () => (eaten ? omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), early >= 0 ? 1.7 : 2.7, "hole", act) : act());
+  if (early >= 0) { tone("won", 0.5); return omen.say(`${who(early)} held everything`, `So act ${now.act - 1} ended early`, 1.6, "next", ate); }
+  if (next) return ate();
   if (was.pause > 0 && now.pause <= 0) return omen.say("Go!", "", 0.8, "next");
+  // The countdown says all there is to say.
+  if (gripOf(now)) return;
+  if (brave(now, s) && planetsOf(was, s)) return omen.say("No planets left", `${harder} now`, 2.2, "hole");
   // Somebody goes past the one in front. In the last act everybody hears it.
   const ahead = now.crowns.reduce((a, c, k) => (c > now.crowns[a] ? k : a), 0);
   if (!last) lead = -1; else if (lead < 0) lead = ahead;
@@ -551,9 +596,21 @@ function herald(was: Front | null, now: Front | null): void {
   if (last && passed(30)) { const order = now.crowns.map((c, k) => [c, k]).sort((a, b) => b[0] - a[0]), gap = Math.round((order[0][0] - (order[1]?.[0] ?? 0)) * 10) / 10; omen.say("Last 30 seconds", gap ? `${who(order[0][1])} ${order[0][1] === s ? "are" : "is"} ${gap} ${gap === 1 ? "crown" : "crowns"} ahead` : "It is a tie", 2.4, "next"); }
 }
 view.swallowed = () => { if (!document.hidden && !round.frame) { tone("gulp", 0.8); buzz(60); } };
+/** What the countdown says to you. */
+function gripWords(g: Grip): { title: string; task: string; extra: string; color: string } {
+  const s = watch ? -1 : side(), people = seen!.war.sides[g.side].people, you = g.side === s, many = you || people.length > 1, name = you ? "You" : people.map((id) => seen!.people[id].name).join(" and ");
+  return { color: colors()[g.side], title: `${name} ${many ? "hold" : "holds"} everything`, task: you ? "Hold on!" : s < 0 ? "Can anybody take one back?" : "Take one planet back!",
+    extra: you ? (g.wins ? "Then you win the battle" : "Then the act ends early") : s >= 0 ? `Your ships hit ${FINALE.brave} times as hard` : g.wins ? `Or ${name} ${many ? "win" : "wins"} the battle` : "Or the act ends early" };
+}
 /** Every frame: the number in the hole, and room to see it eat. */
 function omens(now: number): void {
   omen.update(now); document.body.classList.toggle("eating", end > 0 || stage === "finale" && !!front && front.pause > 0 && view.eating);
+  const grip = stage === "finale" && !menu?.visible && !round.frame ? gripOf(front) : null;
+  if (omen.grip(grip, grip && gripWords(grip), FINALE.grip, flight.helm.on ? { x: innerWidth / 2, y: innerHeight * 0.42, r: 30 } : view.holeSpot()) && !document.hidden) { tone("gulp", grip!.left <= 5 ? 0.6 : 0.35); view.beat(); if (grip!.left <= 5) buzz(35); 
+    // The planets next to your ship pulse, as long as you have ships there to send.
+    const home = watch ? undefined : front!.nodes.find((v) => v.home && v.owner === side()); if (home && Math.ceil(grip!.left) % 2 === 0 && sizeOf(home.armies[side()]) >= 5) { const ways = waysBack(front, side()); for (const i of home.next) if (ways.has(i)) view.ripple(i, colors()[side()]); }
+  }
+  if (grip) return;
   const on = stage === "finale" && front && front.phase === "map" && front.pause <= 0 && !flight.helm.on && !menu?.visible, last = !!front && front.act === front.acts, from = last ? 10 : 5;
   if (omen.count(on && state.clock <= from ? state.clock : -1, on && state.clock <= from ? view.holeSpot() : null, last) && last && state.clock <= 3 && !document.hidden) { tone("gulp", 0.5); view.beat(); buzz(30); }
 }
@@ -604,7 +661,8 @@ function frame(now: number): void {
   if (end && now >= end) { end = 0; dirty = true; document.body.classList.remove("eating"); if (stage === "over") victory.start(); }
   // The last ten seconds of a battle have the tune of the last ten seconds of a turn.
   const close = stage === "finale" && !!front && front.act === front.acts && front.pause <= 0 && state.clock >= 0 && state.clock <= 10;
-  music.update(stage === "choose" || close, close ? state.clock : near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
+  const grip = stage === "finale" ? gripOf(front) : null, tight = grip && grip.left <= 10 ? Math.ceil(grip.left) : close && !grip ? state.clock : -1;
+  music.update(stage === "choose" || tight >= 0, tight >= 0 ? tight : near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
   if (dirty) {
     danger = warning(stage === "finale" ? front : null, state.clock, watch ? -1 : side());
     const cue = holeSound.update(front, state.clock, danger);
@@ -637,7 +695,7 @@ function frame(now: number): void {
     const s = side(), eager = canChoose();
     arrivals = stage === "finale" ? targets() : new Map();
     view.later = stage === "bell" || stage === "play";
-    view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
+    view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : stage === "finale" && !watch ? waysBack(front, s) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
     if (stage === "over" && front && !end) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
     hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost() }, danger);
     fold();

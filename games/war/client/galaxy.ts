@@ -279,7 +279,7 @@ export class Traffic {
 }
 
 /** What a ring around a planet says. */
-export const RING = { owner: 0, reach: 1, chosen: 2, doomed: 3, region: 4, look: 5 } as const;
+export const RING = { owner: 0, reach: 1, chosen: 2, doomed: 3, region: 4, look: 5, brave: 6 } as const;
 /** A planet has four at most: its sector, its owner, that it is doomed, and what you can do there. The biggest map has 24 planets, and every home can have one. */
 export const MOST_RINGS = 24 * 4 + 12;
 /** Rings of light around planets, all in one go. */
@@ -304,6 +304,9 @@ export class Rings {
             // White and black, like the tape around a hole in the road, and it is pulled in. No empire has that.
             float q = smoothstep(.44, .5, abs(fract(a * 1.9098593 + r * 5. + t * .55) - .5) * 2.), in_ = smoothstep(.70, .72, r) * smoothstep(.93, .91, r); v = in_ * q * .62 + band(r, .955, w) * .5 + band(r, .675, w) * .5;
             float s = fract(r * 2.2 + t * .5); v += smoothstep(.3, .68, r) * step(r, .68) * smoothstep(.9, 1., s) * .5; }
+          else if (kind == 6) {
+            // Fire around a ship that has nothing to lose.
+            float s = .64, n = sin(a * 9. + t * 3.1) * .5 + sin(a * 17. - t * 4.7) * .3 + sin(a * 5. - t * 1.9) * .4, top = .13 + .09 * n; v = smoothstep(s - .06, s, r) * smoothstep(s + top, s, r) * 1.3 + band(r, s, w) * .7; }
           else { float q = abs(fract(a * 5.7295779) - .5); v = smoothstep(w, w * .4, abs(r - .96)) * smoothstep(.2, .14, q) * .5; }
           if (v < .003) discard; gl_FragColor = vec4(c.rgb * v * soft * smoothstep(1., .985, r), 1.); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;

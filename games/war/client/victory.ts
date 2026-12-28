@@ -6,6 +6,7 @@ import { Triumph, type Shot } from "../../../core/client/game-hero.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
+import { FINALE } from "../finale.ts";
 import type { Front, Seen } from "../schema.ts";
 import { tagged } from "./commands.ts";
 import { behindBy, between, champions, comeback, legsOf, standings, turning, type Leg } from "./recap.ts";
@@ -115,16 +116,22 @@ export class Victory {
     const leg = this.legs[this.leg], last = leg.rows.length - 1, long = Math.max(RUN[0], Math.min(RUN[1], last * 0.22)), k = Math.max(0, Math.min(1, (this.t - WAIT) / long));
     // Slower towards the finish, where it was decided.
     const at = (k < 0.6 ? k * 1.25 : 0.75 + (1 - (1 - (k - 0.6) / 0.4) ** 1.7) * 0.25) * last;
-    this.place(between(leg.rows, at));
+    // Whoever held every planet goes to the top at the end, whatever the crowns say.
+    const swept = leg.kind === "crown" && this.told!.front.swept;
+    this.place(between(leg.rows, at), k >= 1 && swept ? this.told!.front.winner : -1);
     const part = leg.parts.findLast((p) => p.at <= at + 0.01)?.text ?? "", [, label, news] = this.race.children;
     if (label.textContent !== part) { setText(label, part); again(label as HTMLElement, "new"); }
     if (this.t - this.said > 1.1 && news.textContent && k < 1) setText(news, "");
     if (k < 1) return;
-    if (!this.race.classList.contains("done")) { this.race.classList.add("done"); sounds.stamp(); }
-    if (this.t > WAIT + long + SHINE) this.skip();
+    if (!this.race.classList.contains("done")) {
+      this.race.classList.add("done"); sounds.stamp();
+      const { front, name, side, people } = this.told!, w = front.winner;
+      if (swept) { setText(news, `${name(w)} ${w === side || people(w).length > 1 ? "hold" : "holds"} every planet!`); (news as HTMLElement).style.setProperty("--c", people(w)[0].color); again(news as HTMLElement, "new"); }
+    }
+    if (this.t > WAIT + long + SHINE + (swept ? 0.7 : 0)) this.skip();
   }
-  private place(scores: number[]): void {
-    const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a] || (this.rows[a].at < 0 ? a - b : this.rows[a].at - this.rows[b].at)), top = Math.max(1, scores[order[0]]);
+  private place(scores: number[], sweeper = -1): void {
+    const order = scores.map((_, i) => i).sort((a, b) => Number(b === sweeper) - Number(a === sweeper) || scores[b] - scores[a] || (this.rows[a].at < 0 ? a - b : this.rows[a].at - this.rows[b].at)), top = Math.max(1, ...scores);
     order.forEach((s, i) => {
       const r = this.rows[s];
       if (r.at !== i) { r.at = i; r.box.style.setProperty("--at", String(i)); setText(r.rank, String(i + 1)); r.box.classList.toggle("first", i === 0); }
@@ -132,7 +139,7 @@ export class Victory {
       setText(r.score, String(Math.round(scores[s])));
     });
     const now = order[0];
-    if (now === this.leader || scores[now] <= (scores[order[1]] ?? 0)) return;
+    if (sweeper >= 0 || now === this.leader || scores[now] <= (scores[order[1]] ?? 0)) return;
     const before = this.leader; this.leader = now;
     if (before < 0 || this.t - this.said < 0.5) return;
     this.said = this.t; const { name, side } = this.told!, news = this.race.children[2] as HTMLElement;
@@ -156,7 +163,8 @@ export class Victory {
     const names = teams.map((t) => name(t.side)).sort((a, b) => Number(b.startsWith("You")) - Number(a.startsWith("You"))), who = names.join(" & ");
     const rise = story && comeback(war, story, battle), turn = story ? turning(story, war.standing) : "", they = name(war.standing), say = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
     const lead = Math.round((front.crowns[war.standing] - Math.max(...front.crowns.filter((_, i) => i !== war.standing))) * 10) / 10;
-    const how = front.tiebreak === "draw" ? `Crowns and fleets were level, so a draw decided it for ${they}`
+    const how = front.swept ? `${teams.length > 1 ? `${they} held` : "Held"} every planet for ${FINALE.grip} seconds`
+      : front.tiebreak === "draw" ? `Crowns and fleets were level, so a draw decided it for ${they}`
       : front.tiebreak === "ships" ? `Level on crowns, but ${they} had the strongest fleet`
       : front.tiebreak === "fraction" ? "Won by less than a tenth of a crown"
       : lead > 0 ? `${teams.length > 1 ? `${they} won` : "Won"} the battle by ${lead} ${lead === 1 ? "crown" : "crowns"}` : "";

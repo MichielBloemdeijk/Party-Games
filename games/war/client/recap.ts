@@ -110,5 +110,5 @@ export function behindBy(rows: ReturnType<typeof standings>, side: number, battl
   const me = rows.find((r) => r.side === side), next = me && rows.findLast((r) => r.place < me.place);
   if (!me || !next || me.place === 1) return "";
   const d = tenth(next.score - me.score), what = battle ? "crown" : "star";
-  return d > 0 ? `${d} ${what}${d === 1 ? "" : "s"} behind ${name(next.side)}` : d < 0 ? "" : `As many ${what}s as ${name(next.side)}`;
+  return d > 0 ? `${d} ${what}${d === 1 ? "" : "s"} behind ${name(next.side)}` : d < 0 ? (battle ? `More crowns than ${name(next.side)}, but no planets` : "") : `As many ${what}s as ${name(next.side)}`;
 }

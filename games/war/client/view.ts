@@ -16,6 +16,7 @@ import { Crests } from "./crests.ts";
 import { clear } from "./emblems.ts";
 import { Jolt, Stream, road } from "./feast.ts";
 import { Fights, attack, type Target } from "./fights.ts";
+import { brave } from "./grip.ts";
 import { flightTime, formation, launch } from "./fleets.ts";
 import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
 import { MODELS, unitModel } from "./models.ts";
@@ -32,7 +33,7 @@ const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 7.6, FAR = 330, TILT = [0.24, 1
 const SUN = new THREE.Vector3(-0.8, 0.42, 0.36).normalize();
 /** Everything that you choose or order. */
 const ORDER = "#f6fbff";
-const EMBER = new THREE.Color("#ff8a4a");
+const EMBER = new THREE.Color("#ff8a4a"), HOT = new THREE.Color("#ff7a2c");
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Not everything lies in one flat plane. */
 const lift = (i: number) => Math.sin(i * 2.4 + 0.6) * 2.1;
@@ -367,7 +368,7 @@ export class WarView {
         this.durations.set(m, group ? flightTime(front, m.from, m.to, group.speed) : Infinity);
       }
     }
-    this.front = front; this.allies = seen.war.pacts ?? [];
+    this.front = front; this.brave = war.sides.map((_, k) => brave(front, k)); this.allies = seen.war.pacts ?? [];
     this.drawLanes(seen, front, colors, marks.side ?? -1);
     const mapIndex = (i: number) => i < war.planets.length ? i : war.planets.length - 1 - i;
     this.drawRoutes(front ? [...marks.targets].map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes);
@@ -384,6 +385,8 @@ export class WarView {
   }
   private front: Front | null = null;
   private allies: string[] = [];
+  /** Sides without any planet hit harder, so their ships burn. */
+  private brave: boolean[] = [];
   private colors: THREE.Color[] = [];
   private dropHome(h: Home): void { this.scene.remove(h.obj); h.free(); h.isle?.dispose(); for (const b of h.bodies) { h.obj.remove(b.body.obj); b.body.dispose(); } }
   private dropGlobe(g: Globe): void { this.scene.remove(g.obj); this.studio.drop(g.world); g.free(); g.town?.free(); g.world.dispose(); g.moon?.dispose(); }
@@ -408,7 +411,7 @@ export class WarView {
       else if (marks.selected === i || eye === i) add(i, RING.look, "#ccfaff", 1.3, R * 2.15);
       else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, this.colors[marks.side ?? -1] ?? "#dfeaff", 1, R * 2.35);
     });
-    this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, ORDER, 1.15, R * 2.3); });
+    this.homes.forEach((_, k) => { if (this.brave[k]) add(-1 - k, RING.brave, HOT, 1, R * 2.9); if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, ORDER, 1.15, R * 2.3); });
     const key = JSON.stringify(list.map((o) => [o.at.x, o.at.z, o.r, o.color, o.kind]));
     if (key !== this.ringKey) { this.ringKey = key; this.rings.set(list); }
   }
@@ -500,6 +503,8 @@ export class WarView {
   beat(): void { this.hole.swell(0.1); }
   /** The battle is over: light runs over the whole map. */
   finish(): void { this.hole.swell(0.45); this.jolt.bump(1.1); this.p0.set(0, 0, 0); this.flash(this.p0, EMBER, 9); for (const r of [3, 9, 16]) this.wave(this.p0, r === 9 ? EMBER : new THREE.Color("#ffe2ae"), r); }
+  /** Somebody held everything until the end: their colour runs from planet to planet. */
+  triumph(side: number): void { this.globes.forEach((g, i) => { if (g.gone < 0) setTimeout(() => this.ripple(i, `#${this.colors[side]?.getHexString() ?? "ffffff"}`), i * 70); }); }
   private feast(dt: number): void {
     const f = this.front, eats = this.eating, left = f && f.phase === "map" && f.pause <= 0 && f.act < f.acts && f.left < FINALE.warning ? 1 - f.left / FINALE.warning : -1, to = eats ? 1 : left < 0 ? 0 : 0.3 + 0.7 * left * left;
     this.pull += (to - this.pull) * Math.min(1, dt * (to ? 2 : 5));
@@ -612,12 +617,12 @@ export class WarView {
   // Armies are immutable between snapshots from the server.
   private formations = new WeakMap<Army, number[]>();
   private o = new THREE.Object3D();
-  private put(u: number, x: number, y: number, z: number, face: number, bank: number, size: number, c: THREE.Color, dive = 0): void {
+  private put(u: number, x: number, y: number, z: number, face: number, bank: number, size: number, c: THREE.Color, dive = 0, hot = false): void {
     const m = this.units[u];
     if (m.count >= MAX) return;
     this.o.position.set(x, y, z); this.o.rotation.set(dive, face, bank, "YXZ"); this.o.scale.setScalar(size); this.o.updateMatrix();
     m.setMatrixAt(m.count, this.o.matrix); m.setColorAt(m.count, c); m.count++;
-    this.armada.flames.put(this.o.matrix, 0, 0.02, -0.32, 0.07, 0.75, this.fire);
+    if (hot) this.armada.flames.put(this.o.matrix, 0, 0.02, -0.3, 0.13, 1.5, HOT); else this.armada.flames.put(this.o.matrix, 0, 0.02, -0.32, 0.07, 0.75, this.fire);
   }
   private fire = new THREE.Color("#5fc0ff");
   private travel = 0;
@@ -633,13 +638,13 @@ export class WarView {
       f.nodes.forEach((v, i) => {
         if (v.gone) return;
         const sides = Object.keys(v.armies).map(Number), fight = sides.length > 1, part = Math.PI * 2 / Math.max(1, sides.length), c = at(i, this.a), r = R * grow * 1.95;
-        if (!fight) { sides.forEach((s, k) => { const list = ships(v.armies[s], 9); list.forEach((u, n) => { const a = T * 0.22 + k * part + (n / list.length) * part; this.put(u, c.x + Math.cos(a) * r, c.y + 0.4 + Math.sin(T * 2 + n * 2) * 0.25, c.z - Math.sin(a) * r, a + Math.PI, 0.35, big, this.colors[s]); }); }); return; }
+        if (!fight) { sides.forEach((s, k) => { const list = ships(v.armies[s], 9); list.forEach((u, n) => { const a = T * 0.22 + k * part + (n / list.length) * part; this.put(u, c.x + Math.cos(a) * r, c.y + 0.4 + Math.sin(T * 2 + n * 2) * 0.25, c.z - Math.sin(a) * r, a + Math.PI, 0.35, big, this.colors[s], 0, this.brave[s]); }); }); return; }
         // Every side has its own corner, on the outer side of the planet. From there they dive at the others in pairs.
         const l = Math.hypot(c.x, c.z) || 1, ox = c.x / l, oz = c.z / l, rr = R * grow * 2.3 + big, half = 2.5 * (1 + this.far * 0.6), px = c.x + ox * rr, pz = c.z + oz * rr;
         const corner = (k: number, out: THREE.Vector3) => { const a = (k / sides.length) * Math.PI * 2, x = Math.cos(a) * half, z = sides.length > 2 ? Math.sin(a) * half : 0; return out.set(px - oz * x + ox * z, c.y + 0.6, pz + ox * x + oz * z); };
         sides.forEach((s, k) => {
           const list = ships(v.armies[s], Math.max(2, Math.floor(10 / sides.length))), to = (k + 1 + (Math.floor(T / 6) % (sides.length - 1))) % sides.length; corner(k, this.b); corner(to, this.p1);
-          list.forEach((u, n) => { const g = this.run; attack(n + k, this.b, this.p1, T + k * 1.3, big, g); this.put(u, g.p.x, g.p.y, g.p.z, Math.atan2(g.way.x, g.way.z), g.bank, big, this.colors[s], -Math.asin(g.way.y)); const mark = (this.marks[`${i}/${s}/${n}`] ??= { p: new THREE.Vector3(), way: new THREE.Vector3(), size: 1, round: 0 }); mark.p.copy(g.p); mark.way.copy(g.way); mark.size = big * 0.46; mark.gone = false; mark.round = this.round; if (g.fires && Math.random() < dt * 7) { const other = this.marks[`${i}/${sides[to]}/${Math.floor(Math.random() * 3)}`]; if (other && !other.gone) this.fights.shoot(g.p, other, this.colors[s], 1); } });
+          list.forEach((u, n) => { const g = this.run; attack(n + k, this.b, this.p1, T + k * 1.3, big, g); this.put(u, g.p.x, g.p.y, g.p.z, Math.atan2(g.way.x, g.way.z), g.bank, big, this.colors[s], -Math.asin(g.way.y), this.brave[s]); const mark = (this.marks[`${i}/${s}/${n}`] ??= { p: new THREE.Vector3(), way: new THREE.Vector3(), size: 1, round: 0 }); mark.p.copy(g.p); mark.way.copy(g.way); mark.size = big * 0.46; mark.gone = false; mark.round = this.round; if (g.fires && Math.random() < dt * 7) { const other = this.marks[`${i}/${sides[to]}/${Math.floor(Math.random() * 3)}`]; if (other && !other.gone) this.fights.shoot(g.p, other, this.colors[s], 1); } });
         });
         if (Math.random() < dt * 0.55) { const s = sides[Math.floor(Math.random() * sides.length)], one = this.marks[`${i}/${s}/0`]; if (one && !one.gone) this.fights.boom(one.p, 0.55 + this.far * 0.5, this.colors[s]); }
       });
@@ -651,7 +656,7 @@ export class WarView {
       for (const m of f.moves) {
         const t = Math.min(1, m.at + this.travel / this.durations.get(m)!);
         const a = at(m.from, this.a), b = at(m.to, this.b), face = Math.atan2(b.x - a.x, b.z - a.z), sx = Math.cos(face), sz = -Math.sin(face), x = mix(a.x, b.x, t), y = mix(a.y, b.y, t) + Math.sin(t * Math.PI) * 1.6, z = mix(a.z, b.z, t);
-        ships(m.army, 5).forEach((u, n) => { const row = Math.ceil(n / 2), wing = row * (n % 2 ? -1 : 1) * 0.95 * big * 0.62, back = row * 0.9 * big * 0.7; this.put(u, x + sx * wing - Math.sin(face) * back, y + Math.sin(T * 3 + n) * 0.12, z + sz * wing - Math.cos(face) * back, face, Math.sin(T * 1.1 + n) * 0.12, big * 1.15, this.colors[m.side]); });
+        ships(m.army, 5).forEach((u, n) => { const row = Math.ceil(n / 2), wing = row * (n % 2 ? -1 : 1) * 0.95 * big * 0.62, back = row * 0.9 * big * 0.7; this.put(u, x + sx * wing - Math.sin(face) * back, y + Math.sin(T * 3 + n) * 0.12, z + sz * wing - Math.cos(face) * back, face, Math.sin(T * 1.1 + n) * 0.12, big * 1.15, this.colors[m.side], 0, this.brave[m.side]); });
       }
       this.armada.flames.end();
     }
