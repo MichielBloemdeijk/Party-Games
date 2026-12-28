@@ -390,7 +390,7 @@ export class View {
       a.hero.obj.position.set(f.x, 0.1, f.y);
       a.hero.obj.scale.setScalar(1);
       this.feel.hit(mine ? 0.12 : 0.06 * near); this.feel.kick(Math.cos(f.a), Math.sin(f.a), mine ? 0.5 : 0.2 * near);
-      if (mine) { F.shake(0.5); navigator.vibrate?.(120); }
+      if (mine) { F.shake(0.5); navigator.vibrate?.(120); play("down"); }
     }
     if (this.stage.event(f)) return;
     switch (f.k) {

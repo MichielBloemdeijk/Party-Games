@@ -591,7 +591,7 @@ export class View {
         const color = colorOf(state.players.get(f.id)), seen = near > 0 && !this.hidden.has(f.id);
         if (seen) { this.beams.add(at.x, at.y, color, 1.1, 0.6, -0.3); this.hits.add(at.x, 0.9, at.y, 2.6, color, 0.26); F.glow(at.x, 0.8, at.y, 4, color, 0.35, 2); F.burst(at.x, 0.8, at.y, 24, color, { a: f.a, cone: 2.4, speed: 9, up: 6, size: 0.26, life: 0.8, glow: 1.3 }); F.smoke(at.x, 0.5, at.y, 8, "#f3edf8", { speed: 3, size: 0.9, life: 0.7 }); F.ring(at.x, at.y, 2.4, color, 0.4); }
         if (mine) { F.shake(0.6); feel.hit(0.1); } else if (f.by === me) { F.shake(0.3); feel.hit(0.07); feel.punch(0.5); }
-        play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (f.by === me && !mine) play("ko"); break;
+        play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (mine) play("down"); else if (f.by === me) play("ko"); break;
       }
       case "star": F.flash(f.x, f.y, 2.4, "#ffd84a", 0.5); play("win", 0.35); break;
       case "giant": {
@@ -602,7 +602,7 @@ export class View {
       case "bonus": if (mine) play("ko", 0.7); break;
       case "fall": {
         const by = f.by === me && !mine; if (actor?.drop) actor.drop.by = f.by === f.id ? "" : f.by; this.lastFall = { x: at.x, y: at.y, at: this.time };
-        play("fall", mine ? 1 : Math.max(near, by ? 0.7 : 0) * 0.8);
+        play("fall", mine ? 1 : Math.max(near, by ? 0.7 : 0) * 0.8); if (mine) play("down");
         if (by) {
           this.toward(at.x, at.y, 0.3);
           this.beams.add(at.x, at.y, colorOf(state.players.get(f.id)), 1.25, 0.68, -8);
