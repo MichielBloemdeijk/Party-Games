@@ -45,6 +45,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   private starIn = 0;
   /** When every tile lets go because the edge crumbles. */
   private doom: Float32Array = new Float32Array(0);
+  /** How far every tile is from a goal, for the bots. Forgotten as soon as a tile or an obstacle changes. */
+  readonly ways = new Map<number, Int16Array>();
   private few = 1;
   private blasts: { t: number; x: number; y: number; blast: Blast; owner: string }[] = [];
 
@@ -449,7 +451,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     o.hp -= amount / needed;
     if (o.hp > 1e-4) return this.emit({ k: "chip", x, y, a: 0 });
     o.hp = 0;
-    for (const [id, v] of this.state.obstacles) if (v === o) this.state.obstacles.delete(id);
+    for (const [id, v] of this.state.obstacles) if (v === o) this.removeObstacle(id);
     this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind });
     if (def.blastRadius > 0) this.blasts.push({ t: CHAIN, x: o.x, y: o.y, blast: blastOf(def), owner: by });
   }
@@ -461,6 +463,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   }
   /** The only way to change a tile. */
   setTile(i: number, s: number): void {
+    this.ways.clear();
     this.state.tiles[i] = s;
     this.changed.add(i);
     this.tileAge[i] = 0;
@@ -606,7 +609,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     const standing = new Set<number>();
     for (const [id, o] of [...this.state.obstacles]) {
       if (this.solidAt(o.x, o.y)) standing.add(this.grid.at(o.x, o.y));
-      else this.state.obstacles.delete(id); // falls with its tile
+      else this.removeObstacle(id); // falls with its tile
     }
     const wait = this.mode.obstacleRegrow;
     for (const [i, place] of this.places) {
@@ -618,7 +621,9 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       this.addObstacle(i, place.kind);
     }
   }
+  private removeObstacle(id: string): void { this.state.obstacles.delete(id); this.ways.clear(); }
   private addObstacle(i: number, kind: string): void {
+    this.ways.clear();
     const def = this.content.obstacles[kind];
     if (!def) return;
     const o = new Obstacle();
@@ -630,7 +635,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     if (this.base.length) this.plan();
     for (const [id, o] of [...this.state.obstacles]) {
       const def = this.content.obstacles[o.kind];
-      if (def) o.r = def.size; else this.state.obstacles.delete(id);
+      if (def) o.r = def.size; else this.removeObstacle(id);
     }
   }
 
@@ -710,7 +715,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   }
   private crush(o: Obstacle, by: string): void {
     const def = this.content.obstacles[o.kind];
-    for (const [id, v] of this.state.obstacles) if (v === o) this.state.obstacles.delete(id);
+    for (const [id, v] of this.state.obstacles) if (v === o) this.removeObstacle(id);
     this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind });
     if (def?.blastRadius > 0) this.blasts.push({ t: CHAIN, x: o.x, y: o.y, blast: blastOf(def), owner: by });
   }
@@ -830,7 +835,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     s.bullets.clear(); this.bullets.clear();
     s.bombs.clear(); this.bombs.clear();
     s.barriers.clear();
-    s.obstacles.clear();
+    s.obstacles.clear(); this.ways.clear();
     this.blasts = [];
     this.places.clear();
     for (const [i, kind] of buildObstacles(level, this.content.obstacles)) { this.places.set(i, { kind, gone: 0 }); this.addObstacle(i, kind); }

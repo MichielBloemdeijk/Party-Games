@@ -23,10 +23,12 @@ export function thinkInRooms(sim: Sim, id: string, p: Player, b: Brain): void {
   const obstacles = [...state.obstacles.values()].map((o) => ({ x: o.x, y: o.y, r: o.r, kind: o.kind }));
   const taken = new Set(obstacles.map((o) => grid.at(o.x, o.y))), blocked = (i: number) => sim.tile(i) >= TILE.FALLING || taken.has(i);
   const here = grid.at(p.x, p.y);
+  /** All bots share these, because the map is the same for everybody. */
+  const wayTo = (goal: number): Int16Array => { let way = sim.ways.get(goal); if (!way) sim.ways.set(goal, (way = distancesTo(grid, goal, blocked))); return way; };
   /** Walks there around walls and obstacles. */
   const walkTo = (goal: number): { x: number; y: number } => {
     if (goal < 0 || here < 0 || goal === here) return { x: 0, y: 0 };
-    const way = distancesTo(grid, goal, blocked), wide = radius * 0.9;
+    const way = wayTo(goal), wide = radius * 0.9;
     const clear = (i: number) => {
       const t = grid.tiles[i], dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1, sx = (-dy / d) * wide, sy = (dx / d) * wide;
       return !sim.walled(p.x + sx, p.y + sy, t.x + sx, t.y + sy) && !sim.walled(p.x - sx, p.y - sy, t.x - sx, t.y - sy)
@@ -51,7 +53,7 @@ export function thinkInRooms(sim: Sim, id: string, p: Player, b: Brain): void {
   // Hurt or out of ammo: get out of sight, unless the other one is nearly out too.
   if (h.hide >= 0 && (health > 0.75 && !empty || sim.time > h.until)) h.hide = -1;
   if (h.hide < 0 && enemies.length && sim.time > h.until && health < 0.4 && smart() && !(target && target.maxHp > 0 && target.hp < p.hp)) {
-    const way = distancesTo(grid, here, blocked);
+    const way = wayTo(here);
     let score = 14;
     for (let n = 0; n < 40; n++) {
       const i = Math.floor(sim.rng() * grid.tiles.length), t = grid.tiles[i];
@@ -106,7 +108,7 @@ export function thinkInRooms(sim: Sim, id: string, p: Player, b: Brain): void {
     }
     // Something breakable blocks the only way.
     const near = obstacles.find((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 1.6 && sim.content.obstacles[o.kind]?.shotsToBreak > 0);
-    if (near && h.goal >= 0 && !reachable(distancesTo(grid, h.goal, blocked)[here])) { b.aim = Math.atan2(near.y - p.y, near.x - p.x); b.a = true; }
+    if (near && h.goal >= 0 && !reachable(wayTo(h.goal)[here])) { b.aim = Math.atan2(near.y - p.y, near.x - p.x); b.a = true; }
   }
   if (h.hide >= 0) { const to = walkTo(h.hide); wx = to.x; wy = to.y; }
 
