@@ -391,7 +391,7 @@ function frame(now: number): void {
   if (round.visiting && seen) {
     shortVisit.hidden = breather();
     if (!shortVisit.hidden) {
-      setText(waitingFor, stage === "choose" ? (mine.planet < 0 ? "Where do you go this turn?" : `You go to ${planetName(mine.planet)}`) : gameName(seen.round?.game ?? ""));
+      setText(waitingFor, stage === "choose" ? (mine.planet < 0 ? "Where to this turn?" : `You go to ${planetName(mine.planet)}`) : gameName(seen.round?.game ?? ""));
       setText(returnWhen, stage === "choose" ? (mine.planet < 0 ? "Pick a planet on the map" : "Back at the ten-second bell") : "Back when the game ends");
     }
     aboardReady.hidden = stage !== "chapter";
