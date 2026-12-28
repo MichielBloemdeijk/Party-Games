@@ -24,7 +24,7 @@ body.helm .mark:not(.flyer) { opacity: .9; } body.helm .mark .res { display: non
 .going { position: fixed; z-index: 6; left: 50%; bottom: 14%; margin: 0; translate: -50% 0; padding: 10px 22px; border-radius: 30px; background: #0b0f26d9; font: 750 22px/1.1 var(--title); color: #fff; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
 .stay { position: fixed; z-index: 6; left: 14px; top: 156px; border-radius: 22px; padding: 8px 16px; min-height: 44px; background: #0b0f26e6; border: 1px solid #ffffff33; font-weight: 700; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
 .going[hidden], .stay[hidden] { display: none; }
-body.playing .stay, body.in-menu #pilot, body.playing .guest:not(.in) ~ .stay { display: none; }
+body.playing .stay, body.in-menu #pilot { display: none; }
 
 /* On a small screen the rules of this chapter are one button, so that the map has the room. */
 body.rules-folded #card { display: none; }
@@ -32,6 +32,11 @@ body.rules-folded #card { display: none; }
 /* Look at a planet from close by. */
 #hud .lens { flex: none; width: 40px; height: 40px; min-height: 0; margin: -4px -6px -4px 0; padding: 0; display: grid; place-content: center; border-radius: 50%; background: #ffffff1f; border: 1px solid #ffffff38; color: #fff; pointer-events: auto; } .lens .ico { width: 21px; height: 21px; } #hud .lens.on { background: #ffc94d; color: #2a1a02; }
 #card .build { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } #card .build > * { min-width: 0; overflow: hidden; }
+
+/* Between the map and the ship: gate.ts */
+#gate { position: fixed; z-index: 9; inset: 0; width: 100%; height: 100%; pointer-events: none; } #gate[hidden] { display: none; }
+#hud, #labels { transition: opacity .24s; } body.away #hud, body.away #labels { opacity: 0; pointer-events: none; } body.away #hud * { pointer-events: none !important; }
+#visit { z-index: 10; transition: translate .4s .25s cubic-bezier(.2, .9, .3, 1); } body:not(.inside) #visit { translate: 0 -110%; transition: none; }
 
 /* At the helm */
 #helm-pad { position: fixed; inset: 0; touch-action: none; cursor: crosshair; }
@@ -102,3 +107,25 @@ body:not(.touch) .helm-boost { width: 74px; height: 74px; font-size: 12px; } bod
 
 /* The menu of the war, on the bar above the ship. */
 #visit .visit-menu { width: 44px; min-height: 40px; padding: 0; display: inline-grid; place-content: center; gap: 4px; flex: none; } .visit-menu i { width: 18px; height: 2px; border-radius: 1px; background: currentColor; }
+
+/* The bell: reveal.ts */
+body.reveal #hud, body.reveal #labels, body.reveal #pilot { opacity: 0; pointer-events: none; } body.reveal #hud * { pointer-events: none !important; }
+#reveal { position: fixed; z-index: 4; inset: 0; overflow: hidden; pointer-events: none; transition: opacity .4s; } #reveal[hidden] { display: none; } #reveal.out { opacity: 0; }
+#reveal .night, #reveal > svg { position: absolute; inset: 0; } #reveal > svg { width: 100%; height: 100%; }
+#reveal > svg path { fill: none; stroke: var(--own); stroke-linecap: round; stroke-dasharray: 1 2; } #reveal .line { stroke-width: 4; } #reveal .glow { stroke-width: 16; opacity: .26; } #reveal circle { fill: #fff; stroke: var(--own); stroke-width: 5; }
+#reveal .says { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 1.4vh; padding: 56vh 16px 0; text-align: center; }
+#reveal p { margin: 0; font-size: clamp(15px, 2.4vh, 22px); font-weight: 750; color: #dfe6ff; text-shadow: 0 2px 8px #000a; }
+#reveal h1 { margin: 0; display: flex; align-items: center; justify-content: center; gap: .22em; font: 800 clamp(38px, min(13vh, 13vw), 132px)/.95 var(--title); color: #ffd35c; text-transform: uppercase; letter-spacing: .01em; paint-order: stroke; -webkit-text-stroke: .1em #14182e; filter: drop-shadow(0 .06em 0 #14182e) drop-shadow(0 .12em .3em #000a); animation: slam .42s cubic-bezier(.2, 1.3, .4, 1) backwards; }
+#reveal h1 .sign { width: .86em; height: .86em; flex: none; display: grid; place-items: center; padding: .1em; border-radius: .2em; background: #ffd35c; color: #14182e; } #reveal h1 .sign svg { position: static; width: 100%; height: 100%; }
+@keyframes slam { from { scale: 2.6; opacity: 0; } 60% { opacity: 1; } } @keyframes thud { 20% { translate: 0 9px; } 45% { translate: 0 -5px; } 70% { translate: 0 2px; } }
+#reveal.hit .says { animation: thud .35s .2s; }
+#reveal .fight { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; } #reveal .fight p b { color: #ffd35c; }
+#reveal .faces { display: flex; gap: 8px; } #reveal .faces span { display: flex; flex-direction: column; align-items: center; gap: 2px; animation: popin .35s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+#reveal .faces img { width: clamp(44px, 8vh, 76px); height: clamp(44px, 8vh, 76px); object-fit: cover; border-radius: 50%; background: #1b2142; border: 3px solid var(--own); } #reveal .faces b { font-size: 13px; color: #fff; text-shadow: 0 1px 4px #000; }
+@keyframes popin { from { scale: 0; opacity: 0; } }
+#reveal .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } #reveal .card { max-width: clamp(230px, 22vw, 330px); padding: 9px 14px; display: flex; flex-direction: column; gap: 2px; text-align: left; background: #fff4df; color: #2b1d22; border-radius: 6px; border-top: 7px solid #ff4d5e; box-shadow: 0 6px 18px #0009; rotate: -2deg; animation: stamp .3s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+#reveal .card:nth-child(even) { rotate: 1.6deg; } #reveal .card b { font-size: clamp(17px, 2.3vh, 24px); } #reveal .card span { font-size: clamp(14px, 1.8vh, 19px); line-height: 1.25; } #reveal .card small { font-size: 12px; opacity: .65; }
+@keyframes stamp { from { scale: 2; opacity: 0; rotate: 9deg; } }
+@media (max-height: 520px) { #reveal .says { left: 44%; padding: 0 12px; justify-content: center; gap: 7px; } #reveal h1 { font-size: clamp(34px, 6.6vw, 60px); } #reveal .card { padding: 6px 10px; border-top-width: 5px; max-width: 215px; } #reveal .card b { font-size: 15px; } #reveal .card span { font-size: 12.5px; } #reveal .faces img { width: 38px; height: 38px; } }
+@media (max-width: 720px) and (min-height: 521px) { #reveal .says { padding-top: 52vh; gap: 2vh; } }
+@media (prefers-reduced-motion: reduce) { #reveal h1, #reveal .card, #reveal .faces span, #reveal.hit .says { animation: none; } }

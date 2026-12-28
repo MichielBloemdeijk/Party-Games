@@ -7,6 +7,7 @@ import { SHIP } from "../../../core/shared/ship.ts";
 import type { Seen } from "../schema.ts";
 import { mayBoard, mayFly, startsAboard } from "./boarding.ts";
 import { Helm, type Page } from "./helm.ts";
+import { Gate, type Way } from "./gate.ts";
 import { icon } from "./icons.ts";
 import type { WarView } from "./view.ts";
 
@@ -19,7 +20,7 @@ export class Flight {
   private going = el("p", { className: "going", hidden: true });
   private stay = el("button", { className: "stay", hidden: true, onclick: () => { save("war-start", "map"); this.stay.hidden = true; } }, "Always start on the map");
   private stage = ""; private sent = ""; private barKey = ""; private resume = false; private auto = false; private offered = 0; private aboard = false; private due = 0; private before = "";
-  private pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 46 }; private turn = 0; private m = new THREE.Matrix4(); private a = new THREE.Vector3(); private b = new THREE.Vector3();
+  private pose = { to: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 46 }; private turn = 0; private dive = -1; private way: Way = "door"; private come: (() => void) | null = null; private leaving = -1; private to = ""; private gate = new Gate(); private m = new THREE.Matrix4(); private a = new THREE.Vector3(); private b = new THREE.Vector3();
 
   constructor(private w: Where, page: Omit<Page, "view" | "me" | "seen" | "side" | "visit" | "left">) {
     this.helm = new Helm({ ...page, view: w.view, me: w.me, seen: w.seen, side: w.side, visit: (at) => { this.resume = true; this.board(at); }, left: () => { this.barKey = ""; } });
@@ -28,30 +29,55 @@ export class Flight {
       if (e.origin !== location.origin || !w.round.guest || e.source !== w.round.guest.contentWindow || !toWar(e.data)) return;
       if (e.data.k === "hello") { this.sent = ""; this.tell(); }
       if (e.data.k === "map") w.round.leave();
-      if (e.data.k === "helm") { w.round.leave(); this.resume = false; this.fly(); }
+      if (e.data.k === "helm") { this.resume = false; this.fromShip = true; w.round.leave(); }
     });
     w.round.keep = true;
+    w.round.gate = { come: (now) => { this.come = now; }, go: (now) => this.back(now) };
     for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; });
   }
   /** To your ship, or to the planet of somebody. */
   board(at = ""): void {
     const s = this.w.seen(); if (!s) return;
     this.w.tone("select"); this.stay.hidden = true; this.auto = false;
-    this.w.round.visiting = SHIP; this.w.round.at = at;
+    this.away(true); this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; this.way = at ? "cloud" : "door";
     const k = at && at !== this.w.me ? s.war.sides.findIndex((x) => x.people.includes(at)) : this.w.side();
     if (this.helm.on) this.helm.stop();
-    this.turn = 0; this.look(k, 0); this.w.view.hand(this.pose, 0.8);
+    this.turn = 0; this.look(k, 0); this.w.view.hand(this.pose, 0.95);
   }
+  /** The menus go before you go, and come back after you do. */
+  /** On the way from or to the ship. */
+  get moving(): boolean { return this.gate.busy; }
+  private away(on: boolean): void { document.body.classList.toggle("away", on); }
+  /** The menus of the page on top, which is one of ours. */
+  private inside(on: boolean): void { try { const h = this.w.round.guest?.contentDocument?.getElementById("hud"); if (h) { h.style.transition = "opacity .3s"; h.style.opacity = on ? "" : "0"; } } catch { /* not there yet */ } }
+  /** Out of the ship: the door closes, and the camera backs away from it. */
+  private back(now: () => void): void {
+    this.come = null; this.dive = -1; this.leaving = -1; const { view } = this.w, open = !!this.w.round.guest?.classList.contains("in");
+    const home = () => {
+      this.aboard = false; const s = this.w.seen(); if (!s) return;
+      if (this.helm.on) { /* The ship sent you straight to your rocket. */ }
+      else if (this.resume && mayFly(s, this.w.me, this.w.clock(), this.w.chosen())) this.helm.start();
+      else { view.hand(null, 1.1); if (this.auto && mayBoard(s, this.w.me, this.w.clock())) { this.stay.hidden = false; this.offered = performance.now() + 7000; } }
+      this.resume = false;
+    };
+    if (!open) { now(); this.away(false); home(); return; }
+    this.inside(false);
+    this.gate.go(this.way, true, () => { now(); this.inside(true); this.turn = 0.4; this.look(-1, 0, 1); view.jump(this.pose); if (this.fromShip) { this.fromShip = false; this.fly(); } home(); }, () => this.away(false));
+  }
+  private fromShip = false;
   fly(): void {
     const s = this.w.seen(); if (!s || !mayFly(s, this.w.me, this.w.clock(), this.w.chosen())) return;
     this.stay.hidden = true; this.helm.start();
   }
   /** The camera goes down to a ship, and slowly around it until the door is open. */
   private seat = 0;
-  private look(k: number, dt: number): void {
+  private look(k: number, dt: number, dive = Math.max(0, this.dive)): void {
     if (k >= 0) this.seat = k;
-    this.turn += dt * 0.16; const o = this.w.view.spot(-1 - this.seat, this.a), d = 6.4 - Math.min(2.4, this.turn * 7), at = 0.7 + this.turn;
-    this.b.copy(o).y += 0.9; this.pose.p.set(o.x + Math.sin(at) * d, o.y + 2.3 + d * 0.12, o.z + Math.cos(at) * d);
+    this.turn += dt * 0.16; const { view } = this.w, isle = this.way === "cloud" ? view.isleOf(this.seat, this.a) : null, o = isle ?? view.spot(-1 - this.seat, this.a), e = dive * dive, at = (isle ? -1.0 : 0.7) + this.turn;
+    // The last bit goes straight in: into the lit hatch below the rim, or down through the clouds.
+    const d = isle ? 4.4 + (0.95 - 4.4) * e : 6.2 - Math.min(1.6, this.turn * 7) + (0.9 - 4.8) * e, high = isle ? 1.5 * (1 - e) : (2.3 + d * 0.12) * (1 - e) + 0.1 * e;
+    this.b.copy(o); if (!isle) this.b.y += 0.9 - 0.85 * e;
+    this.pose.p.set(o.x + Math.sin(at) * d, o.y + high, o.z + Math.cos(at) * d); this.pose.fov = 46 + 18 * e; this.pose.to.copy(this.b);
     this.pose.q.setFromRotationMatrix(this.m.lookAt(this.pose.p, this.b, THREE.Object3D.DEFAULT_UP));
   }
   private tell(): void {
@@ -76,17 +102,20 @@ export class Flight {
     if (round.visiting && !may) round.visiting = "";
     if (this.helm.on && !mayFly(s, me, clock, this.w.chosen())) { this.helm.stop(); this.w.tone("reveal"); }
     if (s.homes && may) round.prepare(SHIP);
-    if (this.aboard && !round.visiting) {
-      this.aboard = false;
-      if (this.helm.on) { /* The ship sent you straight to your rocket. */ }
-      else if (this.resume && mayFly(s, me, clock, this.w.chosen())) this.helm.start();
-      else { this.w.view.hand(null, 0.9); if (this.auto && may) { this.stay.hidden = false; this.offered = performance.now() + 7000; } }
-      this.resume = false;
-    }
-    if (round.visiting) { this.aboard = true; this.due = 0; if (!round.covers) this.look(-1, dt); }
+    if (this.leaving >= 0 && (this.leaving -= dt) < 0) { if (may && !this.helm.on) { round.at = this.to; round.visiting = SHIP; } else this.away(false); }
+    if (this.gate.busy) { const h = this.a; if (this.way === "door") { this.w.view.spot(-1 - this.seat, h); h.y += 0.1; } else if (!this.w.view.isleOf(this.seat, h)) this.w.view.spot(-1 - this.seat, h); this.w.view.project(h); if (h.z < 1) { this.gate.x0 = Math.min(1, Math.max(0, h.x / innerWidth)); this.gate.y0 = Math.min(1, Math.max(0, h.y / innerHeight)); } }
+    this.gate.update(dt);
+    if (round.visiting) {
+      this.aboard = true; this.due = 0;
+      // The page is ready and the camera is there: in we go.
+      if (this.come && this.dive < 0 && this.turn > 0.13) { this.dive = 0; const now = this.come; this.come = null; this.inside(false); this.gate.go(this.way, false, () => { now(); document.body.classList.add("inside"); }, () => this.inside(true)); }
+      if (this.dive >= 0) this.dive = Math.min(1, this.dive + dt / 0.5);
+      if (!round.covers) this.look(-1, dt);
+    } else if (this.leaving >= 0) this.look(-1, dt);
+    if (!round.visiting) { document.body.classList.remove("inside"); if (this.leaving < 0 && !this.gate.busy) this.away(false); }
     if (!this.stay.hidden && performance.now() > this.offered) this.stay.hidden = true;
-    const going = !!round.visiting && !round.covers && !round.guest?.classList.contains("in");
-    if (this.going.hidden === going) { this.going.hidden = !going; this.going.textContent = round.at && round.at !== me ? `To the ship of ${s.people[round.at]?.name ?? "a friend"}` : round.at ? "Landing on your planet" : "Going aboard"; }
+    const going = (!!round.visiting || this.leaving >= 0) && !round.covers && !round.guest?.classList.contains("in");
+    if (this.going.hidden === going) { this.going.hidden = !going; this.going.textContent = this.to && this.to !== me ? `To ${s.people[this.to]?.name ?? "a friend"}` : this.to ? "To your planet" : "Going aboard"; }
     this.tell(); this.buttons(s, may, clock);
   }
   private buttons(s: Seen, may: boolean, clock: number): void {

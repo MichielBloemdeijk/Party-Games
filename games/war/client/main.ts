@@ -19,6 +19,7 @@ import { BlackHoleSound, warning, type Risk, type Warning } from "./black-hole.t
 import { badge, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { Flight } from "./flight.ts";
+import { Reveal } from "./reveal.ts";
 import { FIND_ICONS, icon } from "./icons.ts";
 import "./fly.css";
 import { Labels, wallsNow, type Disc, type Tag } from "./labels.ts";
@@ -202,7 +203,9 @@ const victory = new Victory((page) => story.show(page), () => view.show(), () =>
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 /** Aboard your ship, or at the helm of your small rocket. */
 const flight = new Flight({ view, round, me, seen: () => seen, clock: () => state.clock, side, chosen: () => mine.planet >= 0, busy: () => !!hud.panel || !!menu?.visible || watch || document.getElementById("help")?.hidden === false, tone: (n) => tone(n), map: () => (seen ? mapForShip(seen, side(), mine.planet, colors(), gameName) : null) },
-  { send, front: () => front, mine: () => mine, rules, choosing: canChoose, color: (id) => face(id), skin: (id) => content!.skins[seen!.people[id]?.skin ?? ""] ?? Object.values(content!.skins)[0], colors, calm: () => !!round.frame || document.hidden });
+  { send, front: () => front, mine: () => mine, rules, choosing: canChoose, color: (id) => face(id), skin: (id) => skinOf(id), colors, calm: () => !!round.frame || document.hidden });
+const skinOf = (id: string) => content!.skins[seen!.people[id]?.skin ?? ""] ?? Object.values(content!.skins)[0];
+const reveal = new Reveal({ view, me, color: (id) => face(id), skin: skinOf, tone: (n) => tone(n, 0.55) });
 view.extra = (dt, t) => flight.helm.update(dt, t, !round.frame && !hud.panel && !menu?.visible && !story.open);
 const musicButton = el("button", { className: "line music", onclick: () => {
   musicOn = !musicOn;
@@ -304,11 +307,12 @@ function changed(before: Stage | ""): void {
   if (stage === "over") { hud.panel = ""; selected = -1; victory.start(); }
   else if (before === "over") victory.clear();
   whole = false; fitKey = "";
+  if (stage === "bell") reveal.start(seen, Math.max(1, state.clock), !!front); else reveal.end();
 }
 /** What the camera shows: the whole map between the panels, as big as it can be. Only when planets would be too small for a finger it starts at your own. */
 function aim(): void {
   // The menu hides the HUD. Its zero-sized dock would put the map above the screen.
-  if (!seen || stage === "over" || menu?.visible || round.frame || flight.helm.on) return;
+  if (!seen || stage === "over" || menu?.visible || round.frame || flight.helm.on || (stage === "play" && !front)) return;
   const s = side(), key = JSON.stringify([innerWidth, innerHeight, stage, front?.act, seen.war.planets.length, folded()]);
   if (key === fitKey) return;
   fitKey = key;
@@ -321,6 +325,8 @@ function aim(): void {
     view.walls.push({ x0: 0, y0: innerHeight - space, x1: innerWidth, y1: innerHeight });
     $("card").style.setProperty("--fleet-space", `${space}px`);
   }
+  // At the bell the map has the whole screen.
+  if (stage === "bell") { view.walls = []; view.room = { side: 20, low: 14 }; }
   view.show();
   if (tiny && canChoose() && !whole && view.gap() < 40) view.show([...rules().reach(s), ...rules().owned(s), -1 - s]);
 }
@@ -390,6 +396,7 @@ function frame(now: number): void {
     }
   }
   if (round.covers) return;
+  reveal.update(dt, !round.visiting && !flight.moving);
   if (seen && dirty) {
     dirty = false;
     const s = side(), eager = canChoose();

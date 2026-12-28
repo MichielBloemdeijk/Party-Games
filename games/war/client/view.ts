@@ -30,10 +30,11 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: num
 const lift = (i: number) => Math.sin(i * 2.4 + 0.6) * 2.1;
 interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; c: THREE.Color; still?: boolean }
 interface Globe { world: World; obj: THREE.Group; top: THREE.Group; free: () => void; town: { obj: THREE.Group; free: () => void } | null; townKey: string; key: string; kind: string; x: number; y: number; z: number; gone: number; moon: World | null; owner: number; color: string }
-interface Home { key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; y: number; z: number }
+interface Home { isle: World | null; key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; y: number; z: number }
 export interface Wall { x0: number; y0: number; x1: number; y1: number }
 const tall = () => innerHeight > innerWidth * 1.15;
-interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number }
+/** `to` is what it looks at, if that matters on the way there. */
+interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number; to?: THREE.Vector3 }
 /** What the page adds to what everybody sees. */
 export interface Marks { reach: Set<number>; mine: number; selected: number; targets: Set<number>;
   /** Where you and your fleets go, as lines. Homes are below zero. */
@@ -47,7 +48,7 @@ export class WarView {
   private globes: Globe[] = [];
   private homes: Home[] = [];
   private studio: Studio;
-  private moon: World;
+  private moon: World; private isle: World;
   private shields: THREE.Mesh[] = [];
   private beam = makeBeam("#ffd166");
   private hole: Hole; private belts = new Belts(); private borders = new Borders(); private lanes = new Lines(); private routes = new Lines(); private traffic = new Traffic(); private rings = new Rings();
@@ -104,6 +105,7 @@ export class WarView {
     this.beam.visible = false; this.beam.scale.set(R / MODEL, R / MODEL * 1.6, R / MODEL);
     this.studio = new Studio(this.renderer);
     this.moon = new World("rock", 91, 1); this.studio.add(this.moon);
+    this.isle = new World("desert", 7, 1); this.studio.add(this.isle);
     if (!software) this.film = new Film(this.renderer, this.scene, this.camera);
     const geo = new THREE.BufferGeometry();
     for (const [k, n] of [["position", 3], ["color", 3], ["size", 1]] as const) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(SPARKS * n), n));
@@ -245,6 +247,8 @@ export class WarView {
   private ray = new THREE.Raycaster();
   private floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private ground(x: number, y: number, from = this.look): THREE.Vector3 | null { this.place(from); this.camera.updateMatrixWorld(); this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera); return this.ray.ray.intersectPlane(this.floor, new THREE.Vector3()); }
+  /** The small planet next to a home, where its people have their garden. */
+  isleOf(side: number, out = new THREE.Vector3()): THREE.Vector3 | null { const h = this.homes[side]; return h?.isle ? h.isle.obj.getWorldPosition(out) : null; }
   /** Where something is in space. */
   spot(i: number, out = new THREE.Vector3()): THREE.Vector3 { const g = i < 0 ? this.homes[-1 - i] : this.globes[i]; return out.set(g?.x ?? 0, g?.y ?? 0, g?.z ?? 0); }
   /** Where something is on the screen. Homes are below zero. `up` is in sizes of a planet. */
@@ -276,7 +280,13 @@ export class WarView {
     return best;
   }
   /** Hands the camera to somebody else and back, as one flight. */
-  hand(to: Pose | null, seconds = 1.1): void { if (to) this.other = to; this.want = to ? 1 : 0; this.pace_ = 1 / Math.max(0.05, seconds); }
+  hand(to: Pose | null, seconds = 1.1): void {
+    // From one ship to another it flies too.
+    if (to && to !== this.other && this.k > 0.01) { this.was = { p: this.camera.position.clone(), q: this.camera.quaternion.clone(), fov: this.camera.fov }; this.turned = 0; }
+    if (to) this.other = to; this.want = to ? 1 : 0; this.pace_ = 1 / Math.max(0.05, seconds); }
+  private was: Pose | null = null; private p1 = new THREE.Vector3(); private p2 = new THREE.Vector3(); private m0 = new THREE.Matrix4(); private turned = 1;
+  /** At once, for behind a closed door. */
+  jump(to: Pose): void { this.other = to; this.k = this.want = 1; this.was = null; }
 
   // ---------------------------------------------------------------- the map
 
@@ -314,9 +324,11 @@ export class WarView {
       const at = homeAt(s.seat, n), paint = s.people.map((id) => seen.ship?.paint[id] ?? []).find((c) => c.length), key = JSON.stringify([colors[i], s.people.map((id) => [faces[id], seen.people[id]?.skin]), s.away, paint, MODELS.ready]), old = this.homes[i];
       if (old?.key === key) return;
       if (old) this.dropHome(old);
-      const { obj, free } = makeHome(colors[i], paint), h: Home = { key, obj: new THREE.Group(), free, bodies: [], x: at.x * S * WIDE, y: 0, z: at.y * S };
+      const { obj, free } = makeHome(colors[i], paint), h: Home = { isle: null, key, obj: new THREE.Group(), free, bodies: [], x: at.x * S * WIDE, y: 0, z: at.y * S };
       obj.scale.setScalar(R / MODEL); h.obj.add(obj); h.obj.position.set(h.x, 0, h.z);
       h.bodies = s.away ? [] : s.people.map((id, k) => { const body = new ModernBody(faces[id], skins[seen.people[id].skin] ?? Object.values(skins)[0]), dx = (k - (s.people.length - 1) / 2) * 2.5; body.obj.position.set(dx, 0.34, 0); body.obj.scale.setScalar(2.1); h.obj.add(body.obj); return { body, x: dx }; });
+      // Everybody has a small sandy planet of their own next to their ship.
+      if (!s.away && s.people.some((id) => !seen.people[id]?.bot)) { h.isle = new World("desert", 7, R * 0.4); h.isle.obj.position.set(2.9, -0.5, 1.9); h.isle.dress({ owner: colors[i], grey: false, dark: false, gold: false }); h.obj.add(h.isle.obj); }
       this.homes[i] = h;
       this.scene.add(h.obj);
     });
@@ -329,7 +341,7 @@ export class WarView {
     for (const m of this.shields) if (m) m.visible = false;
     if (!front) war.planets.forEach((p, i) => { if (!p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
     this.drawRings(seen, front, marks);
-    const host = war.host, busy = (seen.stage === "bell" || seen.stage === "play") && !front && host >= 0;
+    const host = war.host, busy = seen.stage === "play" && !front && host >= 0;
     this.beam.visible = busy;
     if (busy) this.beam.position.copy(this.spot(host));
     const inner = Math.min(...this.globes.filter((g) => g.gone < 0).map((g) => Math.hypot(g.x, g.z)), 40);
@@ -338,7 +350,7 @@ export class WarView {
   private front: Front | null = null;
   private allies: string[] = [];
   private colors: THREE.Color[] = [];
-  private dropHome(h: Home): void { this.scene.remove(h.obj); h.free(); for (const b of h.bodies) { h.obj.remove(b.body.obj); b.body.dispose(); } }
+  private dropHome(h: Home): void { this.scene.remove(h.obj); h.free(); h.isle?.dispose(); for (const b of h.bodies) { h.obj.remove(b.body.obj); b.body.dispose(); } }
   private dropGlobe(g: Globe): void { this.scene.remove(g.obj); this.studio.drop(g.world); g.free(); g.town?.free(); g.world.dispose(); g.moon?.dispose(); }
   clear(): void {
     for (const g of this.globes) this.dropGlobe(g);
@@ -401,6 +413,10 @@ export class WarView {
     this.flying = seen.flights;
     this.sail(seen, instant);
   }
+  /** For a moment that matters: the camera goes right up to a planet, and a bit to the side so that there is room for words. */
+  dive(i: number): void { const o = this.globes[i]; if (!o) return; this.near_ = null; this.target = null; this.back = { ...this.rest }; const up = innerHeight > innerWidth, low = innerHeight < 521, k = up ? 3.6 : low ? 0 : 2.7, side = low ? 6 : 0, yaw = this.goal.yaw; this.goal = { x: o.x + Math.sin(yaw) * k + Math.cos(yaw) * side, z: o.z + Math.cos(yaw) * k - Math.sin(yaw) * side, d: up ? 26 : 16, yaw }; }
+  /** How much the picture streaks. */
+  set rush(v: number) { if (this.film) this.film.look.rush = v; }
   land(): void { this.people = []; this.flying = null; this.again?.(); }
   ripple(i: number, color: string): void {
     const p = this.spot(i), c = new THREE.Color(color);
@@ -437,7 +453,13 @@ export class WarView {
     this.place(l);
     this.k = this.want > this.k ? Math.min(this.want, this.k + dt * this.pace_) : Math.max(this.want, this.k - dt * this.pace_);
     let fov = 40;
-    if (this.k > 0 && this.other) { const e = this.k * this.k * this.k * (this.k * (this.k * 6 - 15) + 10); this.p0.copy(this.camera.position).lerp(this.other.p, e); this.camera.position.copy(this.p0); this.q0.copy(this.camera.quaternion).slerp(this.other.q, e); this.camera.quaternion.copy(this.q0); fov = mix(40, this.other.fov, e); }
+    if (this.k > 0 && this.other) { const e = this.k * this.k * this.k * (this.k * (this.k * 6 - 15) + 10); const c = this.camera, o = this.other;
+      // On the way the picture stays on something: from the middle of the map to what the other looks at. Never on empty sky.
+      this.p1.set(0, 0, -1).applyQuaternion(c.quaternion); this.p1.multiplyScalar(this.p1.y < -0.1 ? c.position.y / -this.p1.y : 20).add(c.position);
+      if (o.to) this.p2.copy(o.to); else this.p2.set(0, 0, -14).applyQuaternion(o.q).add(o.p);
+      const early = 1 - (1 - e) * (1 - e); this.p1.lerp(this.p2, early); this.p0.copy(c.position).lerp(o.p, e); c.position.copy(this.p0);
+      this.q0.setFromRotationMatrix(this.m0.lookAt(this.p0, this.p1, THREE.Object3D.DEFAULT_UP)).slerp(o.q, e ** 5); c.quaternion.copy(this.q0); fov = mix(40, this.other.fov, e); }
+    if (this.was) { this.turned = Math.min(1, this.turned + dt * this.pace_); const e = 1 - this.turned ** 3 * (this.turned * (this.turned * 6 - 15) + 10); this.camera.position.lerp(this.was.p, e); this.camera.quaternion.slerp(this.was.q, e); fov = mix(fov, this.was.fov, e); if (this.turned >= 1) this.was = null; }
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     this.camera.updateMatrixWorld();
   }
@@ -477,6 +499,7 @@ export class WarView {
     for (const m of this.shields) if (m?.visible) m.scale.setScalar(R / MODEL * grow);
     this.homes.forEach((h, i) => {
       h.y = Math.sin(T * 0.8 + i * 2.1) * 0.3; h.obj.position.y = h.y; h.obj.children[0].rotation.y += dt * 0.12; h.obj.scale.setScalar(grow);
+      if (h.isle) { if (this.isle.rough?.ready) h.isle.show(this.isle.rough, null); h.isle.obj.rotation.y += dt * 0.05; h.isle.update(dt, Math.hypot(eye.x - h.x, eye.y, eye.z - h.z) / R < 7 ? 6 : 99); }
       for (const b of h.bodies) b.body.pose({ dt, vx: 0, vy: 0, aim: Math.PI / 2 + Math.sin(T * 0.5 + i) * 0.4, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, weapon: undefined, size: 1 } as never);
     });
     this.armada.update(dt, T, this.colors, far, grow, busy, (a, b) => a !== b && !this.allies.some((p) => p === `${a}-${b}` || p === `${b}-${a}`));
