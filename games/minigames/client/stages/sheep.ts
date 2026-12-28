@@ -242,7 +242,7 @@ export class SheepStage extends Stage {
     // The last blink, in which a shout turns it around. Only you see that, and only when it hears you.
     const self = this.k.actor(this.k.me), hears = scared && !over && t.v <= S.blink + 0.05 && !!self?.alive && Math.hypot(self.x - t.x, self.y - t.y) < S.shout;
     if (hears) { u.mark.material = sign("BOO!", "#3fd68a"); u.mark.scale.set(3, 1.5, 1); M.ring(t.x + u.x, t.y + u.y, 1.25, "#3fd68a", { width: 0.14, urgent: 1 }); }
-    if (scared && !t.target) M.line(o.position.x + u.x + Math.cos(u.a) * 0.8, o.position.z + u.y + Math.sin(u.a) * 0.8, o.position.x + u.x + Math.cos(u.a) * 9, o.position.z + u.y + Math.sin(u.a) * 9, "#ffc22e", { width: 0.34, urgent: 1 });
+    if (scared && !over && !t.target) M.line(o.position.x + u.x + Math.cos(u.a) * 0.8, o.position.z + u.y + Math.sin(u.a) * 0.8, o.position.x + u.x + Math.cos(u.a) * 5, o.position.z + u.y + Math.sin(u.a) * 5, "#ffc22e", { width: 0.34, urgent: 1 });
     const p = t.target ? this.k.actor(t.target) : undefined;
     if (!p || t.n === EMPTY || this.k.state().phase === "results") return;
     // Where it looks, and on whom. Everybody sees it when a shot comes, and your own is always clear.

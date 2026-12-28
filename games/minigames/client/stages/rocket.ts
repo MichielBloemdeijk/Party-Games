@@ -125,7 +125,7 @@ export class RocketStage extends Stage {
     if (f.k !== "do") return false;
     const near = f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.6;
     if (f.what === "tape") { play("throw", near); this.k.fx.burst(f.x, 1, f.y, 10, "#e6dfd2", { speed: 4, size: 0.18 }); this.k.fx.star(f.x, 1.2, f.y, 0.8, "#ffe27a", 0.15); if (f.id === this.k.me) { this.k.fx.shake(0.2); navigator.vibrate?.(60); } }
-    if (f.what === "slam") { sound("whoom", near, 1.5); play("smash", near * 0.5, 1.6); this.k.fx.star(f.x, 1.1, f.y, 1.6, "#ff8a4a", 0.18); this.k.fx.ring(f.x, f.y, 1.9, "#ffb04a", 0.35); this.k.fx.dust(f.x, f.y, 8, { color: "#b9a8c4", a: f.a, cone: 1, speed: 8, size: 0.6, life: 0.5 }); this.k.fx.sparks(f.x, 1.1, f.y, 14, "#ffd08a", { a: f.a, cone: 1.2, speed: 10, up: 4, life: 0.35 }); if (near > 0.5) this.k.fx.shake(0.3); }
+    if (f.what === "slam") { sound("whoom", near, 1.5); play("smash", near * 0.5, 1.6); this.k.fx.star(f.x, 1.1, f.y, 1.2, "#ff8a4a", 0.15); this.k.fx.ring(f.x, f.y, 1.9, "#ffb04a", 0.35); this.k.fx.dust(f.x, f.y, 8, { color: "#b9a8c4", a: f.a, cone: 1, speed: 8, size: 0.6, life: 0.5 }); this.k.fx.sparks(f.x, 1.1, f.y, 14, "#ffd08a", { a: f.a, cone: 1.2, speed: 10, up: 4, life: 0.35 }); if (near > 0.5) this.k.fx.shake(0.3); }
     if (f.what === "slip") { sound("whistle", near * 0.7, 1.9); this.k.fx.ring(f.x, f.y, 1.7, "#7fe0ff", 0.35); this.k.fx.star(f.x, 1.1, f.y, 0.9, "#c8f4ff", 0.14); }
     if (f.what === "crack") { sound("whoom", 0.7, 0.6); this.k.fx.shake(0.25); }
     if (f.what === "fall") { play("smash", 0.8); this.k.fx.shake(0.55); navigator.vibrate?.(60); }
