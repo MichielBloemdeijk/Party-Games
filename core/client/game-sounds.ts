@@ -40,6 +40,10 @@ export const sounds = {
   tick(left: number): void { const f = 620 + (10 - left) * 46; note("square", f, f, 0.07, 0.1); note("sine", f * 2, f * 2, 0.12, 0.12); if (left <= 5) drum(0.55); },
   /** Something good happened on the board. */
   up(): void { note("triangle", 700, 1050, 0.12, 0.2); note("triangle", 1050, 1400, 0.2, 0.17, 0.07); },
+  /** A drum roll that grows, for so many seconds. */
+  roll(time: number): void { const n = Math.round(time * 19); for (let i = 0; i < n; i++) { const g = 0.12 + 0.4 * (i / n) ** 2; note("sine", 150, 90, 0.07, g, (i / n) * time); air(2600, 1500, 0.05, g * 0.8, (i / n) * time); } },
+  /** One rocket of fireworks. */
+  burst(): void { air(5200, 260, 0.7, 0.26); note("sine", 110, 40, 0.3, 0.34); air(9000, 5000, 0.7, 0.07, 0.16, "highpass", 0.05); },
   stamp(): void { drum(0.9); air(3000, 700, 0.12, 0.3); },
   /** Somebody is out. `me` is worse. */
   out(me: boolean): void { drum(me ? 1.2 : 0.7); if (me) { brass(311, 0.24, 0.2, 0.05); brass(262, 0.3, 0.2, 0.25); note("sawtooth", 220, 110, 0.7, 0.18, 0.48, 0.02); } else note("square", 420, 160, 0.2, 0.12, 0.03); },

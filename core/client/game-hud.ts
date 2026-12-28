@@ -1,7 +1,7 @@
 import "./game-hud.css";
 import type { Stake } from "../shared/round.ts";
 import { el, setText } from "./dom.ts";
-import { again, clamp, head, nth, unit, type Frame, type Free, type Someone } from "./game-bits.ts";
+import { again, clamp, head, nth, prizePicture, unit, type Frame, type Free, type Someone } from "./game-bits.ts";
 import { Board } from "./game-board.ts";
 import { StartCard } from "./game-card.ts";
 import { Ending } from "./game-end.ts";
@@ -12,7 +12,7 @@ import { stakeOf } from "./session.ts";
 // The screen on top of a game, the same in every game: docs/screen.md tells how to use it.
 export type { Action, Card, Frame, Free, Someone } from "./game-bits.ts";
 
-interface Tag { root: HTMLElement; badge: HTMLElement; name: HTMLElement; w: number; text: string; said: string; up: number; seen: number; big: boolean; hearts: number; points: number; fresh: number }
+interface Tag { root: HTMLElement; badge: HTMLElement; name: HTMLElement; w: number; text: string; said: string; /** Their head at the edge of the screen, for when they are outside of it. */ far: HTMLElement | null; up: number; seen: number; big: boolean; hearts: number; points: number; fresh: number }
 
 /** Everything on top of the picture: who is winning, the clock, your buttons, the card before the start and the party at the end. */
 export class GameHud {
@@ -51,7 +51,7 @@ export class GameHud {
   constructor(o: { menu: () => void; into?: HTMLElement; tags?: HTMLElement }) {
     this.menu = el("button", { className: "gh-menu", title: "Menu (Esc)", onclick: (e) => { o.menu(); (e.currentTarget as HTMLElement).blur(); } }, sign("menu"));
     this.menu.setAttribute("aria-label", "Menu");
-    this.root.append(this.stakeChip, this.clock, this.line, this.board.root, this.acts, this.feed, this.calls, this.card.root, this.end.root, this.mine, this.count, this.menu, this.end.paper.canvas);
+    this.root.append(this.stakeChip, this.clock, this.line, this.board.root, this.acts, this.feed, this.calls, this.card.root, this.end.root, this.mine, this.count, this.menu);
     (o.into ?? document.getElementById("hud")!).append(this.root);
     this.tagsIn = o.tags ?? document.getElementById("plates")!;
     this.board.onOut = (id) => this.losses.push({ id, at: this.time + 0.14 });
@@ -61,6 +61,10 @@ export class GameHud {
 
   /** The part of the picture that nothing covers while a card is up, or null when that is nearly all of it. Point the camera there. */
   get free(): Free | null { return this.open; }
+  /** The part of the picture where the game can happen: below the board and the clock, and on a phone above the thumbs. */
+  get safe(): Free { const W = innerWidth, H = innerHeight, u = unit(), tall = W < H, top = tall ? 118 * u / H : 0.02; return { x: 0, y: top, w: 1, h: (tall ? 0.8 : 1) - top }; }
+  /** True once the ending covers the whole game: you don't have to draw it then. */
+  get covers(): boolean { return this.phase === "results" && this.end.covers; }
   /** A word in the middle: "Double!". Keep it short. */
   call(text: string, o: { small?: string; color?: string; seconds?: number } = {}): void {
     const e = el("div", { className: "gh-call" }, el("b", {}, text), ...(o.small ? [el("span", {}, o.small)] : []));
@@ -84,9 +88,17 @@ export class GameHud {
     while (this.feed.childElementCount > 3) this.feed.firstElementChild!.remove();
     setTimeout(() => e.classList.add("off"), 2600); setTimeout(() => e.remove(), 2900);
   }
-  /** A number or word that hits the screen, on the side where `away` is not. */
-  private hit(text: string, how: string, away?: { x: number; y: number }): void {
-    this.count.classList.toggle("low", !!away && away.y < innerHeight * 0.44);
+  /** A number or word that hits the screen, in the largest gap between the people. `star` is somebody it may not cover at all. */
+  private hit(text: string, how: string, f: Frame, star = f.me): void {
+    const W = innerWidth, H = innerHeight, u = unit(), wide = (text.length > 3 ? 330 : text.length > 1 ? 190 : 120) * u, high = 105 * u, tall = W < H, box = this.safe;
+    let x = 0, y = 0, most = -Infinity;
+    if (this.phase === "countdown" && !this.card.folded) { const o = this.card.free(W, H); x = (o.x + o.w / 2 - 0.5) * W; y = tall ? (o.y - 0.5) * H - 20 * u : -0.14 * H; }
+    else for (const cx of tall ? [0.5] : [0.5, 0.3, 0.7]) for (let cy = Math.max(0.16, box.y + 0.06); cy < 0.82; cy += 0.05) {
+      let free = 2.6;
+      for (const [id, h] of f.heads) { const d = Math.hypot((h.x - cx * W) / (wide * 0.62 + 34 * u), (h.y + 34 * u - cy * H) / (high * 0.6 + 46 * u)); free = Math.min(free, id === star ? d * 0.6 : d); }
+      const score = free - Math.abs(cy - 0.4) * 0.8 - Math.abs(cx - 0.5) * 1.2; if (score > most) { most = score; x = (cx - 0.5) * W; y = (cy - 0.5) * H; }
+    }
+    this.count.style.translate = `${x.toFixed(0)}px ${y.toFixed(0)}px`;
     this.count.replaceChildren(el("i", { className: how }), el("b", { className: how }, text));
   }
 
@@ -100,7 +112,7 @@ export class GameHud {
     if (live) this.during(f, me, H, u, dt);
     this.board.update(f, dt, W, H, u);
     if (f.phase === "results") this.end.update(f, this.stake, me, this.t, dt);
-    this.open = f.phase === "countdown" && !this.card.folded ? this.card.free(W, H) : f.phase === "results" ? this.end.free(W, H) : null;
+    this.open = f.phase === "countdown" && !this.card.folded ? this.card.free(W, H) : null;
     this.press(f, live && !f.touch);
     this.names(f, live, dt, u, W, H);
   }
@@ -117,13 +129,13 @@ export class GameHud {
     if (f.phase !== "countdown") this.card.drop(f.phase === "playing");
     if (f.phase === "playing") {
       this.stake ??= stakeOf();
-      if (before === "countdown") { this.hit("GO!", "go", f.heads.get(f.me)); sounds.go(); }
+      if (before === "countdown") { this.hit("GO!", "go", f); sounds.go(); }
     } else if (f.phase !== "countdown") this.count.replaceChildren();
     if (f.phase === "lobby") this.stake = null;
     if (f.phase === "results" && before) {
       // On the side where the winner is not, because they are what everybody wants to see.
       const first = f.people.find((p) => p.place === 1);
-      this.hit("Finish!", "finish", (first && f.heads.get(first.id)) ?? f.heads.get(f.me)); sounds.finish(); again(this.root, "flash");
+      this.hit("Finish!", "finish", f, first?.id); sounds.finish(); again(this.root, "flash");
       this.calls.replaceChildren(); this.feed.replaceChildren();
     }
     this.line.hidden = this.clock.hidden = true; this.root.classList.remove("edge", "aside");
@@ -134,14 +146,15 @@ export class GameHud {
     const s = this.stake;
     this.stakeChip.hidden = !s || this.phase !== "playing";
     this.stakeChip.replaceChildren();
-    if (s) { this.stakeChip.append(sign("flag"), el("b", {}, (s.goals?.[me]?.title ?? s.title).replace(/!$/, ""))); this.stakeChip.style.setProperty("--c", s.color ?? "#ffc94d"); }
+    const planet = s?.goals?.[me]?.planet ?? s?.planet;
+    if (s) { this.stakeChip.append(planet ? prizePicture(planet) : sign("flag"), el("b", {}, (s.goals?.[me]?.title ?? s.title).replace(/!$/, ""))); this.stakeChip.style.setProperty("--c", s.color ?? "#ffc94d"); }
   }
 
   private before(f: Frame): void {
     this.stake = stakeOf();
     this.card.update(f, this.stake);
     const n = Math.ceil(f.timer);
-    if (n <= 3 && n >= 1 && n < this.counted) { this.counted = n; this.hit(String(n), `n${n}`, this.card.folded ? f.heads.get(f.me) : undefined); this.count.classList.toggle("side", !this.card.folded); sounds.count(n); }
+    if (n <= 3 && n >= 1 && n < this.counted) { this.counted = n; this.hit(String(n), `n${n}`, f); sounds.count(n); }
   }
 
   // ---------------------------------------------------------------- while it is going on
@@ -235,10 +248,22 @@ export class GameHud {
 
   // ---------------------------------------------------------------- names
 
+  private readonly edges: number[] = [];
+  /** Somebody who can still win but is outside the picture: their head at the edge, with an arrow towards them. */
+  private edge(t: Tag, p: Someone, at: { x: number; y: number; behind?: boolean } | undefined, W: number, H: number, u: number): void {
+    const box = this.safe, m = 24 * u, top = box.y * H + m, low = (box.y + box.h) * H - m, off = at && !at.behind && (at.x < -4 || at.x > W + 4 || at.y < box.y * H * 0.4 || at.y > H + 30 * u);
+    if (!off) { if (t.far && !t.far.hidden) t.far.hidden = true; return; }
+    if (!t.far) { t.far = head(p); t.far.classList.add("gh-far"); this.tagsIn.append(t.far); }
+    const x = clamp(at.x, m, W - m); let y = clamp(at.y, top, low);
+    // Next to each other, and not on top of each other.
+    for (let i = 0; i < this.edges.length; i += 2) if (Math.abs(this.edges[i] - x) < 30 * u && Math.abs(this.edges[i + 1] - y) < 34 * u) { y = this.edges[i + 1] + 36 * u; }
+    this.edges.push(x, y);
+    t.far.hidden = y > low + 40 * u; t.far.style.translate = `${(x - 12.5 * u).toFixed(1)}px ${(y - 12.5 * u).toFixed(1)}px`; t.far.style.setProperty("--way", `${Math.atan2(at.y - y, at.x - x).toFixed(2)}rad`);
+  }
   private readonly taken: number[] = [];
   private names(f: Frame, live: boolean, dt: number, u: number, W: number, H: number): void {
-    if (this.tags.size > f.people.length) for (const [id, t] of this.tags) if (!f.people.some((p) => p.id === id)) { t.root.remove(); this.tags.delete(id); }
-    const taken = this.taken, early = !live || this.t < 4, h = (early ? 20 : 15) * u, near = 58 * u; taken.length = 0;
+    if (this.tags.size > f.people.length) for (const [id, t] of this.tags) if (!f.people.some((p) => p.id === id)) { t.root.remove(); t.far?.remove(); this.tags.delete(id); }
+    const taken = this.taken, early = !live || this.t < 4, h = (early ? 20 : 15) * u, near = 58 * u; taken.length = this.edges.length = 0;
     // You first, then whoever is in front.
     for (let pass = 0; pass < 2; pass++) for (const p of f.people) {
       const mine = p.id === f.me;
@@ -246,12 +271,13 @@ export class GameHud {
       let t = this.tags.get(p.id);
       if (!t) {
         const badge = el("b"), name = el("span");
-        t = { root: el("div", { className: `plate gh-tag${mine ? " mine" : ""}` }, badge, name), badge, name, w: 0, text: "", said: "", up: 0, seen: 1, big: false, hearts: -1, points: 0, fresh: 0 };
+        t = { root: el("div", { className: `plate gh-tag${mine ? " mine" : ""}` }, badge, name), badge, name, w: 0, text: "", said: "", far: null, up: 0, seen: 1, big: false, hearts: -1, points: 0, fresh: 0 };
         t.root.style.setProperty("--c", p.color);
         (mine ? this.mine : this.tagsIn).append(t.root); this.tags.set(p.id, t);
       }
       const at = f.phase === "lobby" || (f.phase === "results" && this.t > 1) ? undefined : f.heads.get(p.id), badge = live && f.badge ? f.badge(p.id) : "";
       // Nobody needs the name of somebody they can't see. You are always somewhere.
+      this.edge(t, p, live && !mine && !p.out ? f.heads.get(p.id) : undefined, W, H, u);
       if (!at || (!mine && (at.x < 4 || at.x > W - 4 || at.y < 0 || at.y > H))) { if (t.root.style.display !== "none") t.root.style.display = "none"; continue; }
       if (t.root.style.display) t.root.style.display = "";
       if (t.root.dataset.c !== p.color) { t.root.dataset.c = p.color; t.root.style.setProperty("--c", p.color); }
@@ -275,7 +301,7 @@ export class GameHud {
       if (free) taken.push(at.x, at.y - up * h, t.w); else up = 0;
       const k = 1 - Math.exp(-14 * dt);
       t.up += (up * h - t.up) * k; t.seen += ((free || badge || mine ? 1 : 0) - t.seen) * k;
-      const x = clamp(at.x, t.w / 2 + 2, W - t.w / 2 - 2), y = mine ? clamp(at.y, 34 * u, H - 8 * u) : at.y - t.up;
+      const x = clamp(at.x, t.w / 2 + 2 + (mine && this.open && f.phase === "countdown" ? this.open.x * W : 0), W - t.w / 2 - 2), y = mine ? clamp(at.y, 34 * u + (this.open && f.phase === "countdown" ? this.open.y * H : 0), H - 8 * u) : at.y - t.up;
       t.root.style.transform = `translate(${x.toFixed(1)}px, ${(y - 3 * u).toFixed(1)}px) translate(-50%, -100%)`;
       const seen = t.seen.toFixed(2); if (t.root.style.opacity !== seen) t.root.style.opacity = seen;
     }

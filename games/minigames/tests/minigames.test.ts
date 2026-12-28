@@ -37,7 +37,7 @@ it("the best with just as many lives play on with one life each, and the others 
 }, 20_000);
 
 /** One winner, and behind somebody who shares a place comes the place that is left: 1 2 2 4. */
-const inOrder = (places: number[]) => { const all = [...places].sort((a, b) => a - b); return all.filter((p) => p === 1).length === 1 && all.every((p, i) => p === i + 1 || (p === all[i - 1] && i > 0)); };
+const inOrder = (places: number[]) => { const all = [...places].sort((a, b) => a - b); return all[0] === 1 && all.every((p, i) => p === i + 1 || (p === all[i - 1] && i > 0)); };
 
 describe.each(modes)("%s", (mode) => {
   it("ends in time with a complete order under every law, and under all of them", () => {

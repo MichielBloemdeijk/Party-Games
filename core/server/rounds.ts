@@ -38,7 +38,7 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
   if (!mode) throw new Error(`${game} has no mode called ${order.mode}`);
   sim.single = true;
   sim.setBots(0);
-  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + READ * (order.laws.length + (order.stake ? 1 : 0)), resultsTime: END });
+  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + READ * Math.min(3, order.laws.length + (order.stake ? 1 : 0)), resultsTime: END });
   for (const law of order.laws) def.laws?.[law]?.(content);
   const book = new LawBook(sim as Game<any>, order);
   sim.contentChanged();

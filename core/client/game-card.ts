@@ -4,8 +4,9 @@ import { COUNT } from "../shared/match.ts";
 import { el } from "./dom.ts";
 import { again, clamp, head, prizePicture, type Action, type Frame, type Free, type Someone } from "./game-bits.ts";
 import { demoFor, film } from "./game-demos.ts";
-import { LAW_SIGNS, sign, signFor } from "./game-signs.ts";
+import { sign, signFor } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
+import { lawCard } from "./law-cards.ts";
 import { isReady, lawsNow, sayReady } from "./session.ts";
 
 /** At most this many words, or it can't be read while somebody looks for their character. */
@@ -32,7 +33,7 @@ export class StartCard {
   private say(): void { this.said = true; sayReady(); sounds.ready(); this.root.classList.add("said"); }
 
   /** The part of the picture that nothing covers, for the camera of the game. */
-  free(W: number, H: number): Free { return W > H ? { x: 0.6, y: 0.1, w: 0.4, h: 0.66 } : { x: 0, y: 0.585, w: 1, h: 0.215 }; }
+  free(W: number, H: number): Free { const n = lawsNow().length * (H < 520 ? 0.2 : 0.16); return W > H ? { x: 0.6, y: 0.1 + n, w: 0.4, h: 0.66 - n } : { x: 0, y: 0.585, w: 1, h: 0.215 }; }
 
   update(f: Frame, stake: Stake | null): void {
     this.total = Math.max(this.total, f.timer);
@@ -58,6 +59,12 @@ export class StartCard {
     const was = this.who; this.who = key;
     this.root.classList.toggle("quick", !long);
     if (!long) return;
+    // No room for all those heads on a phone, so there it is a number.
+    if (people.length > 6 && Math.min(innerWidth, innerHeight) < 520) {
+      const on = people.filter((p) => (p.id === me ? this.said || isReady(me) : isReady(p.id))).length, text = `${on} of ${people.length} ready`;
+      if (this.crew.textContent !== text) { this.crew.replaceChildren(el("b", {}, text)); if (was) again(this.crew, "pop"); }
+      return;
+    }
     if (this.crew.childElementCount !== people.length || !was) this.crew.replaceChildren(...[...people].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((p) => { const h = head(p); h.dataset.id = p.id; return h; }));
     for (const h of this.crew.children as Iterable<HTMLElement>) { const on = h.dataset.id === me ? this.said || isReady(me) : isReady(h.dataset.id!); if (on !== h.classList.contains("on")) { h.classList.toggle("on", on); if (on && was) again(h, "pop"); } }
   }
@@ -67,10 +74,12 @@ export class StartCard {
     style.setProperty("--a", card.colors[0]); style.setProperty("--b", card.colors[1]); style.setProperty("--c", card.colors[2]);
     const keys = (a: Action, i: number) => touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : el("kbd", { className: "gh-key" }, a.key);
     const move = touch ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => el("kbd", { className: "gh-key" }, k)));
+    // On a phone there is only room for the word on the button.
+    const tiny = Math.min(innerWidth, innerHeight) < 520;
     const words = card.name.split(" "), acts = f.actions.filter((a) => a.how ?? a.label);
     // As big as the longest word allows, and smaller for a name of many lines.
     let lines = 1, on = 0; const longest = Math.max(7, ...words.map((w) => w.length)); for (const w of words) { if (on && on + w.length + 1 > longest + 1) { lines++; on = 0; } on += w.length + 1; }
-    style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5)));
+    style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5) * (s && lines > 1 ? 0.7 : 1)));
     this.button.replaceChildren(touch ? el("i", { className: "tap" }) : el("kbd", { className: "gh-key" }, f.actions[0]?.key ?? "Space"), el("b", {}, touch ? "Tap when ready" : "Ready?"), el("em", {}, "Ready!"));
     const first1 = acts[0], demo = card.demo ?? demoFor(first1 && (first1.sign ?? signFor(first1.label || first1.how || "")));
     root.replaceChildren(
@@ -81,11 +90,11 @@ export class StartCard {
         ...(s ? [this.ribbon(s, f.people, me)] : []),
         el("h1", {}, ...words.map((w) => el("span", {}, w))),
         el("p", { className: "goal" }, card.goal), el("p", { className: "about" }, card.tip ?? short(card.about)),
-        el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, a.how ?? a.label))))),
-      ...(laws.length ? [el("div", { className: "gh-laws" }, ...laws.map((l) => { const by = f.people.find((p) => p.id === l.by); return el("div", {}, el("i", { className: "seal" }, sign(LAW_SIGNS[l.law])), el("div", {}, el("b", {}, LAWS[l.law][0]), el("span", {}, LAWS[l.law][1])), ...(by ? [head(by)] : [])); }))] : []),
+        el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, tiny && a.label && (a.how ?? "").length > 20 ? a.label : a.how ?? a.label))))),
+      ...(laws.length ? [el("div", { className: "gh-laws" }, ...laws.map((l) => { const by = f.people.find((p) => p.id === l.by); return lawCard(l.law, { ...(by ? { extra: head(by) } : {}), over: [l.title && l.title !== LAWS[l.law][0] ? `“${l.title}”` : "The law"] }); }))] : []),
       el("div", { className: "gh-crew" }, this.crew, this.button), this.wait,
     );
-    root.hidden = false; root.classList.remove("gone"); root.classList.toggle("said", this.said); root.classList.toggle("fold", this.folded); root.classList.toggle("lawful", laws.length > 0); this.who = "";
+    root.hidden = false; root.classList.remove("gone"); root.classList.toggle("said", this.said); root.classList.toggle("fold", this.folded); root.classList.toggle("lawful", laws.length > 0); root.classList.toggle("two", laws.length > 1); this.who = "";
     if (first) { again(root, "in"); sounds.card(); }
   }
   /** What you play for. Your own goal comes first, and otherwise what it is about for everybody. */
@@ -95,7 +104,7 @@ export class StartCard {
     if (g && me) e = el("div", { className: "gh-ribbon mine" }, prizePicture(g.planet), el("div", {}, el("b", {}, g.title), ...(g.about ? [el("small", {}, g.about)] : [])), ...(foes.length ? [el("div", { className: "sides" }, head(me), el("em", {}, "vs"), ...foes.slice(0, 2).map(head))] : [spoils]));
     else {
       const about = me && s.own?.[me.id] ? `You: ${s.own[me.id]}` : s.about, who = people.filter((p) => p.id !== s.holder && s.wants?.includes(p.id)), has = people.find((p) => p.id === s.holder);
-      e = el("div", { className: "gh-ribbon" }, sign("flag"), el("div", {}, el("b", {}, s.title), ...(about ? [el("small", {}, about)] : [])), ...(who.length || has ? [el("div", { className: "sides" }, ...who.slice(0, 4).map(head), ...(has ? [el("em", {}, "vs"), head(has)] : []))] : [spoils]));
+      e = el("div", { className: "gh-ribbon" }, s.planet ? prizePicture(s.planet) : sign("flag"), el("div", {}, el("b", {}, s.title), ...(about ? [el("small", {}, about)] : [])), ...(who.length || has ? [el("div", { className: "sides" }, ...who.slice(0, 4).map(head), ...(has ? [el("em", {}, "vs"), head(has)] : []))] : [spoils]));
     }
     e.style.setProperty("--c", s.color ?? "#ffc94d");
     return e;

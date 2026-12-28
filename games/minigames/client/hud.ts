@@ -43,6 +43,7 @@ export class Hud {
   private slot: unknown = null;
   /** By id: why they came before somebody with the same score. */
   private why = new Map<string, string>();
+  private none = new Set<string>();
 
   constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); }
 
@@ -57,8 +58,9 @@ export class Hud {
       if (f.targets.includes(me)) this.kit.tell(f.id, "pushed you!");
     }
     if (f.k === "out") this.kit.by(f.id, f.by);
-    if (f.k === "do" && f.what === "sudden") { this.limit = state.timer + f.n; this.kit.sudden(); }
-    if (f.k === "do" && f.what === "tie") this.why.set(f.id, f.n === 1 ? "Got there first" : "Won the coin toss");
+    if (f.k === "do" && f.what === "sudden") { this.limit = state.timer + f.n; if (f.a) this.kit.call("One more!", { small: "First place is still open", color: "#ffc94d", seconds: 1.8 }); else this.kit.sudden(); }
+    if (f.k === "do" && f.what === "none") this.none.add(f.id);
+    if (f.k === "do" && f.what === "tie") this.why.set(f.id, "Got there first");
   }
 
   /** Seconds that this minigame lasts at most. The rules know, and need nothing but the settings to say so. */
@@ -84,7 +86,7 @@ export class Hud {
     const how = self ? stage.how(self) : labels, before = state.phase === "countdown";
     const hint = this.cursor.update(haunting ? self : undefined, view, dt);
 
-    if (before) { this.why.clear(); if (this.ran) { this.ran = false; this.limitKey = ""; } } else this.ran ||= live;
+    if (before) { this.why.clear(); this.none.clear(); if (this.ran) { this.ran = false; this.limitKey = ""; } } else this.ran ||= live;
     const game = content.modes[state.mode].game, n = state.players.size;
     if (this.people.length > n) this.people.length = 0;
     let i = 0, hearts = false;
@@ -93,7 +95,7 @@ export class Hud {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
       const score = stage.score(p), out = p.lives <= 0;
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.out = out; s.place = p.place; s.why = p.place ? this.why.get(id) : undefined;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.out = out; s.place = p.place; s.why = p.place ? this.why.get(id) : undefined; s.none = this.none.has(id);
       s.hearts = hearts ? p.lives : undefined; s.points = game === "shade" ? Math.round(100 - p.meter * 100) : p.score; s.text = hearts || /^\d+$/.test(score) ? undefined : score;
     }
     this.people.length = i;
@@ -108,7 +110,7 @@ export class Hud {
       line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
       badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },
     }, dt);
-    view.free = this.kit.free;
+    view.free = this.kit.free; view.covered = this.kit.covers; view.safe = this.kit.safe;
     if (this.slot !== stage) { this.slot = stage; if (game in OWN) for (const id of ["lift", "photo", "cheers", "five"]) { const e = document.getElementById(`${id}-board`); if (e) e.className = `${e.className} gh-own ${OWN[game]}`.trim(); } }
     this.kit.root.classList.toggle("steering", steering);
     this.kit.root.classList.toggle("aimed", this.cursor.aimed);

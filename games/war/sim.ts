@@ -416,30 +416,34 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   /** What the round is about: the busiest planet for everybody, and for each person the planet that they chose. */
   private stake(): Stake {
     const war = this.war!, s = war.state, half = Math.ceil(Object.keys(s.choices).length / 2), prize = this.rules.prize;
+    const called = new Set(Object.values(this.people).map((p) => p.name.trim().toLowerCase())), nameOf = (i: number) => (called.has(planetName(i).toLowerCase()) ? `planet ${planetName(i)}` : planetName(i));
     const at = (i: number) => Object.keys(s.choices).filter((id) => s.choices[id] === i), named = (id: string) => this.people[id]?.name ?? "somebody", owner = (i: number) => s.planets[i].owner;
     // The same sums as in Campaign.settle.
     const ahead = (i: number) => Object.fromEntries(at(i).map((id) => [id, this.escort(war.sideOf(id), i) + (war.sideOf(id) === owner(i) && war.knows(owner(i), "guards") ? 1 : 0)] as const).filter(([, n]) => n));
     const strong = (i: number) => owner(i) >= 0 && (s.planets[i].building === "fort" || s.sides[owner(i)].orders.includes(i)), free = (i: number, id: string) => (war.has("coalition") && owner(i) === war.leader()) || war.knows(war.sideOf(id), "raiders");
     const goals: Record<string, Goal> = {}, first = prize ? ` Play for the win: ${stars(prize)}` : "";
     for (const [id, i] of Object.entries(s.choices)) {
-      const planet = planetName(i), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), mates = at(i).filter((q) => q !== id && war.sideOf(q) === mine), guards = others.filter((q) => war.sideOf(q) === home);
-      const rest = { planet: PLANET[s.planets[i].kind], foes: guards.length ? [...guards, ...others.filter((q) => !guards.includes(q))] : others, ahead: ahead(i), ...(mates.length ? { mates } : {}) }, foe = rest.foes[0], names = rest.foes.length > 2 ? `${rest.foes.length} others` : rest.foes.map(named).join(" and ");
+      const planet = nameOf(i), Planet = planet[0].toUpperCase() + planet.slice(1), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), mates = at(i).filter((q) => q !== id && war.sideOf(q) === mine), guards = others.filter((q) => war.sideOf(q) === home);
+      // From two who come just as far the smaller side gets it, and a guard always.
+      const small = (q: string) => war.owned(mine).length - war.owned(war.sideOf(q)).length || mine - war.sideOf(q), even = home === mine ? [] : others.filter((q) => war.sideOf(q) !== home && small(q) < 0);
+      const size = (q: string) => war.owned(war.sideOf(q)).length, ties = Object.fromEntries(others.map((q) => [q, home === mine || war.sideOf(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: just as many planets, so the first side in the list gets it"]));
+      const rest = { ...(even.length ? { even } : {}), ...(others.length ? { ties } : {}), planet: PLANET[s.planets[i].kind], foes: guards.length ? [...guards, ...others.filter((q) => !guards.includes(q))] : others, ahead: ahead(i), ...(mates.length ? { mates } : {}) }, foe = rest.foes[0], names = rest.foes.length > 2 ? `${rest.foes.length} others` : rest.foes.map(named).join(" and ");
       if (home === mine) goals[id] = foe
         // Somebody who knows how to raid does not have to be in the top half.
-        ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}`, holds: true, ...(others.some((q) => free(i, q)) ? {} : { top: half }), won: `${planet} stays yours!`, lost: `You lose ${planet}` }
-        : { ...rest, title: `${planet} is safe`, about: `Nobody attacks it.${first}`, won: `${planet} stays yours` };
+        ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}`, holds: true, ...(others.some((q) => free(i, q)) ? {} : { top: half }), won: `${Planet} stays yours!`, lost: `You lose ${planet}` }
+        : { ...rest, title: `${Planet} is safe`, about: `Nobody attacks it.${first}`, won: `${Planet} stays yours` };
       else {
         const top = (guards.length || strong(i)) && !free(i, id) ? half : 0, bar = top ? `in the top ${top}` : "";
-        goals[id] = foe ? { ...rest, title: `Take ${planet}!`, about: `Finish above ${names}${bar ? ` and ${bar}` : ""}`, ...(top ? { top } : {}), won: `${planet} is yours!`, lost: `${planet} is not yours` }
-          : top ? { ...rest, title: `Take ${planet}!`, about: `Finish ${bar} to get past its ${s.planets[i].building === "fort" ? "fort" : "fleet"}`, top, won: `${planet} is yours!`, lost: `${planet} holds` }
-          : { ...rest, title: `${planet} is yours!`, about: `Nobody ${home >= 0 ? "defends" : "else wants"} it.${first}`, won: `${planet} is yours!` };
+        goals[id] = foe ? { ...rest, title: `Take ${planet}!`, about: `Finish above ${names}${bar ? ` and ${bar}` : ""}`, ...(top ? { top } : {}), won: `${Planet} is yours!`, lost: `${Planet} is not yours` }
+          : top ? { ...rest, title: `Take ${planet}!`, about: `Finish ${bar} to get past its ${s.planets[i].building === "fort" ? "fort" : "fleet"}`, top, won: `${Planet} is yours!`, lost: `${Planet} holds` }
+          : { ...rest, title: `${Planet} is yours!`, about: `Nobody ${home >= 0 ? "defends" : "else wants"} it.${first}`, won: `${Planet} is yours!` };
       }
     }
-    const i = s.host, planet = planetName(i), here = at(i), guards = here.filter((id) => war.sideOf(id) === owner(i)), raid = here.filter((id) => war.sideOf(id) !== owner(i));
+    const i = s.host, planet = nameOf(i), here = at(i), guards = here.filter((id) => war.sideOf(id) === owner(i)), raid = here.filter((id) => war.sideOf(id) !== owner(i));
     // With two guards or with raiders it is less simple, and then only the map tells.
     const plain = guards.length < 2 && !raid.some((id) => war.knows(war.sideOf(id), "raiders")), all = war.has("coalition") && owner(i) === war.leader();
     return {
-      title: `Battle for ${planet}`, prize: plain && raid.length ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, ahead: ahead(i), goals, ...(prize ? { spoils: `+${stars(prize)}` } : {}),
+      title: `Battle for ${planet}`, planet: PLANET[s.planets[i].kind], prize: plain && raid.length ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, ahead: ahead(i), goals, ...(prize ? { spoils: `+${stars(prize)}` } : {}),
       ...(guards.length ? { holder: guards[0] } : {}), ...(!all && (guards.length || strong(i)) ? { top: half } : {}),
     };
   }
