@@ -1,13 +1,14 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
-import { software } from "../../../core/client/device.ts";
+import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import type { Look } from "../../../core/client/light.ts";
 import { feet } from "../../../core/client/nature.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { offBeat } from "../move.ts";
-import { choices, finish, parts, spot, within } from "../road.ts";
+import { SPLIT, choices, finish, parts, spot, within } from "../road.ts";
 import { CAR, CROW, FAN, type Fx, type Player, type Thing, type WalkState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { AIR, Air } from "./air.ts";
@@ -34,7 +35,17 @@ interface Actor {
   /** Seconds until the next breath that you can see. */
   breath: number; stride: number; grip: THREE.Vector3;
 }
-const LOW = { a: new THREE.Vector3(), b: new THREE.Vector3() };
+const LOW = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() };
+const ease01 = (t: number) => { const k = near01(t); return k * k * (3 - 2 * k); };
+/** Much too big, in both hands. */
+function kebab(scene: THREE.Object3D): THREE.InstancedMesh {
+  const g: THREE.BufferGeometry[] = [], add = (q: THREE.BufferGeometry, color: string, x: number, y: number, z: number, tilt = 0) => { const p = q.toNonIndexed(), c = new THREE.Color(color), n = p.attributes.position.count, a = new Float32Array(n * 3); p.deleteAttribute("uv"); for (let i = 0; i < n; i++) c.toArray(a, i * 3); p.setAttribute("color", new THREE.BufferAttribute(a, 3)); if (tilt) p.rotateZ(tilt); p.translate(x, y, z); g.push(p); };
+  add(new THREE.ConeGeometry(0.26, 0.5, 12).rotateX(Math.PI), "#e9b46a", 0, 0, 0); add(new THREE.CylinderGeometry(0.22, 0.17, 0.26, 12), "#f4f1ea", 0, -0.1, 0); add(new THREE.CylinderGeometry(0.225, 0.2, 0.06, 12), "#d8443c", 0, -0.06, 0);
+  for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.17, 0.05, 0.1), i % 3 ? "#8a4524" : "#6d3318", Math.cos(i * 2.4) * 0.13, 0.27 + (i % 3) * 0.05, Math.sin(i * 2.4) * 0.13, i);
+  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.075, 7, 5), i % 2 ? "#7cc04a" : "#e8483a", Math.cos(i * 1.05) * 0.19, 0.25, Math.sin(i * 1.05) * 0.19); for (let i = 0; i < 3; i++) add(new THREE.SphereGeometry(0.06, 7, 5), "#fff8e8", Math.cos(i * 2.1) * 0.1, 0.4, Math.sin(i * 2.1) * 0.1);
+  const m = new THREE.InstancedMesh(mergeGeometries(g), solid({ color: "#ffffff", vertexColors: true, roughness: 0.6 }), 4); m.frustumCulled = false; m.castShadow = true; m.count = 0; scene.add(m); return m;
+}
+const TURN_ = new THREE.Matrix4();
 const X_ = (first: Place | null, at: number) => (first ? first.x : at);
 const near01 = (v: number) => Math.max(0, Math.min(1, v));
 
@@ -48,7 +59,7 @@ export class View {
   readonly studio: Studio;
   readonly air = new Air(this.scene);
   readonly feel = new Feel();
-  private street = new Street(this.scene); private beams = new Beams(this.scene); private crowd_ = new Crowd(this.scene); private finale = new Finale(this.scene); private steps = new Steps(this.scene);
+  private street = new Street(this.scene); private beams = new Beams(this.scene); private crowd_ = new Crowd(this.scene); private finale = new Finale(this.scene); private steps = new Steps(this.scene); private kebab = kebab(this.scene);
   readonly bus = new Bus();
   private actors = new Map<string, Actor>();
   private things = new Map<string, { t: Thing; o: THREE.Object3D; x: number; y: number; speed: number }>();
@@ -61,7 +72,7 @@ export class View {
   private mobile = false;
   get quality(): number { return this.studio.film.step; }
   /** Seconds since the horn and since the doors opened, and since somebody won. */
-  private honk = 9; private doors = 9; /** Is the snack bar close enough to end there? And what already happened there. */ private home = false; private beats = 0; private busAt = 0;
+  private honk = 9; private doors = 9; /** On a split road: the side of the bus, and how far from the middle it is. */ private lane = 1; private busY = 0; /** Is the snack bar close enough to end there? And what already happened there. */ private home = false; private beats = 0; private busAt = 0;
   /** A picture from the front, in the mirror: who, how long still, and how big. */
   private shot = { id: "", left: 0, big: 0 };
   /** The camera swings low to the side when the driver honks for you, so that you see him come. */
@@ -70,7 +81,7 @@ export class View {
   private state!: WalkState; private content!: Content; private me = "";
   /** Where everybody is on screen, for names and texts. */
   readonly spots = new Map<string, { x: number; y: number }>();
-  private close: [number, string][] = [];
+  private close: [number, string][] = []; private w2 = new THREE.Vector3();
   private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private w = new THREE.Vector3();
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private fresh = true; private road = "";
   private far = 0; private round = 0; private zoom = 50; private beside = 1;
@@ -206,19 +217,19 @@ export class View {
     const o = this.bus.obj, P = this.land.path, night = AIR.night.value;
     // In the last picture it fills the background, and then it waits outside.
     if (first) { const to = this.won < CUT || !this.home ? first.x - 4.6 : end - 15; this.busAt = this.won > CUT && this.home ? to : this.busAt + (to - this.busAt) * Math.min(1, this.won * 0.2 + dt * 4); }
-    const bus = first ? this.busAt : state.bus;
-    P.at(bus, 0, 0, o.position); o.rotation.set(0, -P.turn(bus - 3), Math.atan2(P.h(bus) - P.h(bus - 7), 7), "YZX");
+    const bus = first ? this.busAt : state.bus; const b = spot(state.route, this.content!.world.main, bus), LP = this.content!.world.main.part; if (b.kind === "fork" && state.side) this.lane = state.side; const by = b.kind === "fork" ? this.lane * 1.95 * ease01((b.u - SPLIT[0] * LP + 9) / 9) * ease01((SPLIT[1] * LP + 11 - b.u) / 9) : 0; this.busY = by;
+    P.at(bus, by, 0, o.position); o.rotation.set(0, -P.turn(bus - 3), Math.atan2(P.h(bus) - P.h(bus - 7), 7), "YZX");
     this.bus.passengers([...state.players.values()].filter((p) => p.inGame && !p.alive).map((p) => colorOf(p)));
     let near: Player | null = null; for (const p of state.players.values()) if (p.inGame && p.alive && (!near || p.x < near.x)) near = p;
     const gap = near ? near.x - bus : 20;
     this.bus.update({ speed: state.phase === "playing" ? state.busV : 0, angry: state.angry > 0, close: near01(1 - (gap - 1) / 11), rain, door: this.doors < 1.3 || (state.phase === "playing" && within(spot(state.route, this.content.world.main, state.bus), "stop", this.content.world.main) && state.busV < 0.5), horn: this.honk, hunt: state.hunt > 0 || (!!first && this.won < CUT), bend: P.turn(state.bus + 1) - P.turn(state.bus - 1), at: near ? this.w.set(gap, 0, near.y) : null, night }, dt, now);
-    for (const z of [-0.9, 0.9]) { P.at(bus + 0.2, z, 1.08, this.v); this.street.extra(this.v.x, this.v.y, this.v.z, "#ffd68a", 1.1 + night * 1.5, 0, 0, 0.5 + night * 0.5); }
-    P.at(bus - 4.5, 0, 0, this.v); this.street.extra(this.v.x, this.v.y + 1.4, this.v.z, "#ffb25e", 0.01, 7, this.v.y, night * 0.4);
+    for (const z of [-0.9, 0.9]) { P.at(bus + 0.2, by + z, 1.08, this.v); this.street.extra(this.v.x, this.v.y, this.v.z, "#ffd68a", 1.1 + night * 1.5, 0, 0, 0.5 + night * 0.5); }
+    P.at(bus - 4.5, by, 0, this.v); this.street.extra(this.v.x, this.v.y + 1.4, this.v.z, "#ffb25e", 0.01, 7, this.v.y, night * 0.4);
     // Cold air: it breathes. Out of the grille when it waits, out of its back when it drives.
     if ((this.puffs -= dt) < 0 && this.won < 0) {
       this.puffs = gap < 5 ? 0.16 : 0.34; const a = P.turn(bus);
-      P.at(bus + 0.3, (Math.random() - 0.5) * 1.2, 0.55, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#cdd3ea", { a, cone: 0.7, speed: 1.6 + this.bus.light.intensity * 0.01, up: 0.7, size: 0.5, life: 1.1, alpha: 0.16 + night * 0.1 });
-      P.at(bus - 9.3, 0.8, 0.4, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#6d6a7c", { a: a + Math.PI, cone: 0.4, speed: 1.4, up: 0.8, size: 0.6, life: 1.4, alpha: 0.3 });
+      P.at(bus + 0.3, by + (Math.random() - 0.5) * 1.2, 0.55, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#cdd3ea", { a, cone: 0.7, speed: 1.6 + this.bus.light.intensity * 0.01, up: 0.7, size: 0.5, life: 1.1, alpha: 0.16 + night * 0.1 });
+      P.at(bus - 9.3, by + 0.8, 0.4, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#6d6a7c", { a: a + Math.PI, cone: 0.4, speed: 1.4, up: 0.8, size: 0.6, life: 1.4, alpha: 0.3 });
     }
   }
 
@@ -253,7 +264,7 @@ export class View {
   private drawPlayers(state: WalkState, content: Content, pos: (id: string, p: Player) => Place, dt: number, now: number, _steps: boolean): void {
     const night = AIR.night.value, over = state.phase === "results", W = content.world.main;
     const size = content.world.main.size, P = this.land.path;
-    let blobs = 0, extra = 0; const many = [...state.players.values()].filter((p) => p.inGame).length, door = finish(state.route, W, content.modes[state.mode] ?? Object.values(content.modes)[0]), top = over ? [...state.players].find(([, p]) => p.place === 1) : undefined, best = top ? pos(top[0], top[1]) : null;
+    let blobs = 0, extra = 0; this.kebab.count = 0; const many = [...state.players.values()].filter((p) => p.inGame).length, door = finish(state.route, W, content.modes[state.mode] ?? Object.values(content.modes)[0]), top = over ? [...state.players].find(([, p]) => p.place === 1) : undefined, best = top ? pos(top[0], top[1]) : null;
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.dropActor(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
@@ -334,8 +345,10 @@ export class View {
       }
       if (state.things.has(p.by)) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.12; }
       else if (p.by) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.35; }
+      if (p.eat > 0) pose.eat = true;
       hero.pose(pose);
-      if (!over && !p.by) this.beams.add(P, state.bus, at.x, at.y, (0.4 + night * 0.6) * (1 - P.dark(at.x) * 0.3), (hero.phase < 0.5 ? 1 : -1) * hero.open * 1.6, pose.arms === "up" || pose.body === "cheer" ? 1 : 0, size * (1 - a.low * 0.7));
+      if (p.eat > 0 && this.kebab.count < 4) { hero.mouth(this.w); const k = (0.75 + Math.min(1, p.eat / 6) * 0.4) * size; this.m.makeRotationZ(-0.35).premultiply(TURN_.makeRotationY(-pose.aim)).scale(this.w2.setScalar(k)).setPosition(this.w.x + Math.cos(pose.aim) * 0.06, this.w.y - 0.16 * size, this.w.z + Math.sin(pose.aim) * 0.06); this.kebab.setMatrixAt(this.kebab.count++, this.m); this.kebab.instanceMatrix.needsUpdate = true; }
+      if (!over && !p.by) if (!this.busY || at.y * this.busY > 0 || P.split(at.x) < 0.3) this.beams.add(P, state.bus, at.x, at.y, this.busY, (0.4 + night * 0.6) * (1 - P.dark(at.x) * 0.3), (hero.phase < 0.5 ? 1 : -1) * hero.open * 1.6, pose.arms === "up" || pose.body === "cheer" ? 1 : 0, size * (1 - a.low * 0.7));
       if ((a.breath -= dt) < 0 && !over && Math.abs(at.x - this.far) < 22) {
         a.breath = 0.75 + p.legs * 0.012 + Math.random() * 0.2; const hx = Math.cos(heading), hz = Math.sin(heading);
         if (night > 0.35 && p.down <= 0) this.fx.smoke(this.v.x + hx * 0.45, this.v.y + 1.42 * size, this.v.z + hz * 0.45, 1, "#dfe6ff", { a: heading, cone: 0.3, speed: 1 + a.speed * 0.5, up: 0.35, size: 0.26, life: 0.9, alpha: 0.34 });
@@ -442,11 +455,19 @@ export class View {
       const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), back = V.back + (tall ? 1.6 : 0) + close * (tall ? 1.6 : 0.4) - dark * 2 - race * 1.2, high = V.height + (tall ? 1.3 : 0) + close * (tall ? 1.5 : -1) - dark * 1 - race * 0.9;
       // The bus comes into the picture beside you, so that you look it in the face.
       if (close < 0.05) this.beside = at.y < -0.4 ? -1 : 1; const s = this.beside * close * (tall ? 2.6 : 4.7);
-      P.at(at.x - back, at.y * (0.72 + close * 0.2) + s, high, eye); P.at(at.x + 10 - close * 5, at.y * 0.45 - s * 0.16, (tall ? 0.9 : 1.55) - close * 0.35, look);
+      // Never inside of him: next to him on the road, and over the ditch where the road is split.
+      const clear = near01((state.bus + 1.8 - at.x + back) / 2) * (1 - dark), b = this.beside, wide = Math.min(1, P.split(at.x - back * 0.5) / 3), with_ = !state.side || at.y * state.side > 0; let yc = at.y * (0.72 + close * 0.2) + s;
+      if (!with_ && wide > 0) yc += (at.y * 0.9 - yc) * wide;
+      else if (clear > 0) { yc = b * Math.max(b * yc, 3.2 * clear + b * this.busY); if (wide > 0) yc += ((b === state.side ? b * 5.3 : state.side * 0.33) - yc) * wide * clear; }
+      P.at(at.x - back, yc, high, eye); P.at(at.x + 10 - close * 5, at.y * (0.45 + 0.4 * wide) - s * 0.16, (tall ? 0.9 : 1.55) - close * 0.35, look);
       // He honks for you: for a second you look him in the face, over your own shoulder.
-      const hunt = state.hunt > 0; if (hunt && !this.hunted && (state.prey === this.me || at.x - state.bus < 11) && now - this.swung > 24 && dark < 0.2 && at.x < start) { this.swing = 1; this.swung = now; } this.hunted = hunt;
+      const hunt = state.hunt > 0, W_ = content.world.main.half; if (hunt && !this.hunted && (state.prey === this.me || at.x - state.bus < 11) && now - this.swung > (this.swung < 0 ? 0 : 38) && dark < 0.2 && at.x < start) { this.swing = 1; this.swung = now; } this.hunted = hunt;
       this.swing = Math.max(0, this.swing - dt / 1.35); const turn = Math.sin(Math.min(1, (1 - this.swing) * 1.6) * Math.PI / 2) * near01(this.swing * 3.2);
-      if (this.swing > 0) { const s = this.beside || 1, a = LOW.a, b = LOW.b; P.at(at.x + 2.6, at.y + s * (tall ? 2.6 : 3.1), 0.95, a); P.at(at.x - 4, at.y * 0.4 - s * 0.5, 1.5, b); eye.lerp(a, turn); look.lerp(b, turn); quick = 13; }
+      if (this.swing > 0) {
+        // Along the edge of the road, so that nobody is between you and him: from behind, past your side, to in front of you.
+        const s = at.y >= 0 ? 1 : -1, out = W_ + 1.5, a = LOW.a, b = LOW.b, mid = LOW.c; P.at(at.x + 3.4, s * out, tall ? 1.7 : 1.25, a); P.at(at.x - 3.5, s * (out + 1), 2.6, mid); P.at(at.x - 3.2, at.y * 0.35, 1.4, b);
+        const k = turn; eye.multiplyScalar((1 - k) ** 2).addScaledVector(mid, 2 * k * (1 - k)).addScaledVector(a, k * k); look.lerp(b, k); fov += k * 6; quick = 14;
+      }
       if (this.swing <= 0) eye.y = Math.max(eye.y, P.h(at.x - back) + 2.1); fov += race * 8 + near01((at.x - end + 60) / 60) * 5; if (at.x > start) quick = V.follow * 1.4;
     }
     const k = this.fresh ? 1 : 1 - Math.exp(-quick * dt);
@@ -506,6 +527,7 @@ export class View {
       case "bells": tone("bells", 0.9 * Math.max(0.3, this.near(f.x))); break;
       case "train": tone("train", 1); break; case "open": tone("gate", 0.5); break;
       case "coffee": t("drink"); t("good"); puff(10, "#ffd9a0", { gravity: -1, speed: 1.6 }, 0.9); break;
+      case "grab": t("eat"); t("push"); puff(8, "#f2b33c", { gravity: 5, speed: 2.5 }, 1); a?.hero.act("throw"); break;
       case "kebab": t("eat"); t("heart", 0.6); puff(12, "#f2b33c", { gravity: 5, speed: 2.5 }, 1); a?.hero.act("throw"); break;
       case "umbrella": t("open"); break; case "bike": case "ring": t("ring"); break;
     }

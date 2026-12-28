@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Town } from "../../../core/client/town.ts";
 import { AIR } from "./air.ts";
 import { cow } from "./props.ts";
-import { dry, BARRIER, LANE, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "../road.ts";
+import { dry, BARRIER, LANE, SPLIT, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "../road.ts";
 import type { Entry, World } from "../spec.ts";
 import { luck, type Path } from "./path.ts";
 import { G, drawn, mat, put, still } from "./shapes.ts";
@@ -89,11 +89,10 @@ export function dress(D: Piece): void {
   if (kind === "hill" && here(at + 0.56 * L)) { const o = spot(at + 0.56 * L, edge - 0.3); post(o, 1.6); plate(o, board("Nice view", "", "#7a5a3a"), 1.3, 0, 1.2, 0.7); put(o, B, mat(wood), -1.4, 0.45, 0, [1.6, 0.1, 0.5]); for (const s of [-0.6, 0.6]) put(o, B, mat(wood), -1.4 + s, 0.2, 0, [0.12, 0.45, 0.4]); }
   if (kind === "fork") {
     const [l, r] = D.offered(part + 1 - 1), end = at + ZONE.fork[1] * L;
-    for (let x = Math.max(at + 0.3 * L, x0); x < Math.min(end, x1); x += 4) { const o = spot(x, 0); put(o, G.cone, mat("#ff7a3c"), 0, 0.32, 0, [0.2, 0.64, 0.2]); put(o, T, mat("#ffffff"), 0, 0.34, 0, [0.125, 0.12, 0.125]); }
-    for (const x of [at + 0.34 * L, end - 1]) if (here(x)) for (const [s, k, c] of [[-1, l, "#2f6f94"], [1, r, "#9a4a6e"]] as const) {
-      const o = spot(x, 0); for (const z of [s * 0.25, s * (W.half + 0.4)]) put(o, T, mat(dark), 0, 2.2, z, [0.08, 4.4, 0.08]);
-      plate(o, board(TITLE[k as Kind][0], s < 0 ? "left" : "right", c), 3.7, s * (W.half / 2 + 0.3), 2.5, 1.7);
-    }
+    // The nose of the island: cones, an arrow to each side, and a light that nobody can miss.
+    for (const x of [at + SPLIT[0] * L - 1.5, at + SPLIT[0] * L + 0.5, at + SPLIT[1] * L - 0.6]) if (here(x)) { const o = spot(x, 0); put(o, G.cone, mat("#ff7a3c"), 0, 0.32, 0, [0.2, 0.64, 0.2]); put(o, T, mat("#ffffff"), 0, 0.34, 0, [0.125, 0.12, 0.125]); }
+    if (here(at + SPLIT[0] * L + 2)) { const o = spot(at + SPLIT[0] * L + 2, 0); put(o, T, mat(dark), 0, 0.7, 0, [0.07, 1.4, 0.07]); plate(o, board("< >", "", "#e0a92e", "#2b2230", 1.4), 1.35, 0, 1, 0.75); }
+    for (const [s, k, c] of [[-1, l, "#2f6f94"], [1, r, "#9a4a6e"]] as const) if (here(at + 0.2 * L)) { const o = spot(at + 0.2 * L, s * (W.half + 4.6)); for (const z of [-0.9, 0.9]) put(o, T, mat(dark), 0.08, 1.7, z, [0.07, 3.4, 0.07]); plate(o, board(TITLE[k as Kind][0], s < 0 ? "left" : "right", c), 2.9, 0, 2.5, 1.5); }
   }
   if (kind === "piano" && here(at + ZONE.piano[1] * L)) {
     const o = spot(at + ZONE.piano[1] * L, 0, 0);

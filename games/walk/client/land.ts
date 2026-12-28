@@ -2,19 +2,19 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
 import { flowers, grass, thin, type PlantSpot } from "../../../core/client/nature.ts";
-import { LANE, LANES, YARD, ZONE, dry, holesIn, parts, rails, type Kind } from "../road.ts";
+import { LANE, LANES, SPLIT, YARD, ZONE, dry, holesIn, parts, rails, type Kind } from "../road.ts";
 import type { Entry, World } from "../spec.ts";
 import { dress, type Piece } from "./dressing.ts";
 import { flora, type Flora, type Plant } from "./flora.ts";
 import { BANK, bank, colours, mist, pooled, road, soil, water } from "./ground.ts";
-import { FAR, NEAR, Path, WATER, bankTree, luck, noise } from "./path.ts";
+import { EDGE, FAR, NEAR, Path, WATER, bankTree, luck, noise } from "./path.ts";
 import { release } from "./release.ts";
 import { G, drawn } from "./shapes.ts";
 
 export const CHUNK = 30;
 const ROW = 2;
 /** Where the land gets its corners, from the middle of the road outwards. */
-const LEFT = [0, 2.6, 5, 7.6, 8.6, 9.4, 10.2, 11.5, 15, 21, 29, 40, 54, 72, 96, 130], RIGHT = [2.6, 5, 7.6, 9.6, 11, 12, 13, 16, 19, 20, 21.2, 22.6, 26, 32, 42, 56, 74, 98, 130];
+const LEFT = [0, 0.18, 0.37, 0.55, 2.6, 5, 7.6, 8.6, 9.4, 10.2, 11.5, 15, 21, 29, 40, 54, 72, 96, 130], RIGHT = [0.18, 0.37, 0.55, 2.6, 5, 7.6, 9.6, 11, 12, 13, 16, 19, 20, 21.2, 22.6, 26, 32, 42, 56, 74, 98, 130];
 const YS = [...LEFT.slice().reverse().map((y) => -y), ...RIGHT];
 
 interface Chunk { g: THREE.Group; key: string; age: number; near: THREE.Group | null; share: number; fine: boolean }
@@ -78,7 +78,7 @@ export class Land {
     for (const o of this.spin) o.rotation.x += dt * (o.userData.speed ?? 0.5);
   }
 
-  private kindOf(i: number): { kind: Kind; at: number; part: number } { const all = parts(this.route), x0 = i * CHUNK, part = Math.max(0, Math.min(all.length - 1, Math.floor((x0 + 1) / this.W.part))); return { part, at: part * this.W.part, kind: x0 < 0 ? "road" : this.path.kind(x0 + CHUNK / 2) }; }
+  private kindOf(i: number): { kind: Kind; at: number; part: number } { const all = parts(this.route), x0 = i * CHUNK, part = Math.max(0, Math.min(all.length - 1, Math.floor((x0 + CHUNK / 2) / this.W.part))); return { part, at: part * this.W.part, kind: x0 < 0 ? "road" : this.path.kind(x0 + CHUNK / 2) }; }
   /** May something grow here? Not on tarmac, rails, water, and not in front of doors. */
   private free(x: number, y: number, kind: Kind, at: number, tall: boolean): boolean {
     const P = this.path, u = x - at, L = this.W.part;
@@ -108,6 +108,10 @@ export class Land {
       tarmac(x0, Math.min(x1, a)); tarmac(Math.max(x0, b), x1);
       const r = has(a - 8, b + 8);
       if (r) this.wet(g, Array.from({ length: 7 }, (_, k) => r[0] + ((r[1] - r[0]) * k) / 6), -96, 96, -6.2, 900);
+    } else if (kind === "fork") {
+      // Two roads: with a ditch in between where they are apart.
+      const a = at + SPLIT[0] * L_ - 0.5, b = at + SPLIT[1] * L_ + 0.5, r = has(a, b); tarmac(x0, Math.min(x1, a)); tarmac(Math.max(x0, b), x1);
+      if (r) { for (const s of [-1, 1]) { line(r[0], r[1], () => (s < 0 ? [-7.5, -EDGE] : [EDGE, 7.5]), road, 0.03); line(r[0], r[1], (x) => { const w = 0.16 + luck(Math.round(x * 2), 90) * 0.12; return s < 0 ? [-EDGE - w, -EDGE + 0.02] : [EDGE - 0.02, EDGE + w]; }, DRY, 0.05); } const n = Math.ceil((r[1] - r[0]) / 1.5); this.wet(g, Array.from({ length: n + 1 }, (_, k) => r[0] + ((r[1] - r[0]) * k) / n), -0.4, 0.4, -0.75, 5); }
     } else tarmac(x0, x1);
     if (P.plants !== "coast" && [x0, x0 + 15, x1].some((x) => P.canal(x) > 0.01)) this.wet(g, xs, NEAR - 1, FAR + 1, WATER);
     if (kind === "mud") {
@@ -171,6 +175,8 @@ export class Land {
     const wet = P.plants !== "coast", clump = (x: number, k: number) => noise(x * 9 + k * 50, k * 30) > -0.1;
     const tall = wet ? spots(light ? 90 : 330, 54, (q) => { const x = x0 + luck(i * 23 + q, 54) * CHUNK, r = luck(q + i, 55), c = P.canal(x) > 0.4; if (!clump(x, r < 0.4 ? 1 : 2)) return null; return r < 0.4 || !c ? [-9.4 + (luck(q, 56) - 0.5) * 1.1, 0.62 + luck(q, 57) * 0.4] : null; }) : [];
     if (wet) for (let q = 0; q < (light ? 80 : 300); q++) { const x = x0 + luck(i * 41 + q, 58) * CHUNK, far = luck(q, 59) < 0.35, y = far ? FAR - 0.1 + luck(q, 60) * 0.8 : NEAR - 0.2 + luck(q, 60) ** 1.5 * 1.3; if (P.canal(x) < 0.6 || !clump(x, far ? 3 : 4)) continue; P.at(x, y, Math.max(WATER - 0.1, P.land(x, y) - 0.05), v); tall.push({ x: v.x, y: v.y, z: v.z, s: 0.75 + luck(q, 61) * 0.55 }); }
+    // And in the ditch of a fork.
+    for (let q = 0; q < (light ? 60 : 260) && kind === "fork"; q++) { const x = x0 + luck(i * 43 + q, 91) * CHUNK, y = (luck(q + i, 92) - 0.5) * 2 * EDGE * 0.85; if (P.split(x) < 1.6 || Math.abs(y) < 0.12) continue; P.at(x, y, P.land(x, y) - 0.05, v); tall.push({ x: v.x, y: v.y, z: v.z, s: 0.35 + luck(q, 93) * 0.45 }); }
     if (tall.length) add(grass(tall, { color: "#5d6a35", tip: "#d8b06a", high: 1.75, blades: 5, wide: 0.04, seed: i + 3 }));
     if (!light && !software) {
       const colors = L.plants === "coast" ? ["#f4a9bd", "#fff3d8", "#ffd76a"] : L.plants === "forest" ? ["#f6efe0", "#c9a2f2", "#ffcf5a"] : ["#c85ad8", "#e58af0", "#8f5ae0", "#fff0d2", "#ff7a5a"];

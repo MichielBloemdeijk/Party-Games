@@ -98,9 +98,9 @@ export class Beams {
   }
   clear(): void { this.n = 0; }
   /** Somebody at (x, y) on the road, in front of a bus at `bus`. */
-  add(P: Path, bus: number, x: number, y: number, power: number, legs: number, up: number, size: number): void {
+  add(P: Path, bus: number, x: number, y: number, mid: number, power: number, legs: number, up: number, size: number): void {
     const d0 = x - bus; if (d0 < 0.8 || d0 > 30 || power <= 0.01) return;
-    for (const lamp of [-0.95, 0.95]) {
+    for (const lamp of [mid - 0.95, mid + 0.95]) {
       if (this.n >= FOLK * 2) return;
       const d = Math.hypot(d0, y - lamp), dx = d0 / d, dy = (y - lamp) / d, long = Math.min(13, 3.4 + d * 0.85) * size, dark = power * smooth((30 - d) / 20) * 0.8, i0 = this.n++ * ROWS * 2;
       for (let r = 0; r < ROWS; r++) { const u = r / (ROWS - 1), s = u * long - 0.15, w = 0.62 * size * (1 + (s / (d + 3)) * 0.9); for (const k of [-1, 1]) { const i = i0 + r * 2 + (k + 1) / 2; P.at(x + dx * s - dy * w * k, y + dy * s + dx * w * k, 0.06, this.v); this.at.set([this.v.x, this.v.y, this.v.z], i * 3); this.more.set([dark, legs, up, long], i * 4); } }

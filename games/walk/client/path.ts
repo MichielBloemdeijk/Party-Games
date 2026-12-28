@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { height, parts, rails, spot, within, type Kind } from "../road.ts";
+import { DITCH, SPLIT, height, parts, rails, spot, within, type Kind } from "../road.ts";
 import type { Entry, World } from "../spec.ts";
 
 const STEP = 2, BEFORE = 120;
@@ -28,8 +28,11 @@ export class Path {
   }
   /** The direction of the road, as an angle from the x-axis to the z-axis. */
   turn(x: number): number { const t = Math.max(0, (x + BEFORE) / STEP), i = Math.floor(t), a = this.node(i).a; return a + (this.node(i + 1).a - a) * (t - i); }
+  /** How far the two halves of the road are apart, on each side. */
+  split(x: number): number { const s = spot(this.route, this.W, x), L = this.W.part; return s.kind === "fork" ? WIDE * smooth((s.u / L - SPLIT[0] - 0.005) * 9) * smooth((SPLIT[1] - 0.005 - s.u / L) * 9) : 0; }
   /** From a place on the road to a place in the world. */
   at(x: number, y: number, z = 0, out = new THREE.Vector3()): THREE.Vector3 {
+    const wide = this.split(x); if (wide > 0) y += wide * Math.max(-1, Math.min(1, y / EDGE));
     const t = (x + BEFORE) / STEP, i = Math.max(0, Math.floor(t)), n = this.node(i), a = this.turn(x), d = (t - i) * STEP;
     return out.set(n.x + Math.cos(n.a) * d - Math.sin(a) * y, this.h(x) + z, n.z + Math.sin(n.a) * d + Math.cos(a) * y);
   }
@@ -55,6 +58,7 @@ export class Path {
   land(x: number, y: number): number {
     const a = Math.abs(y), out = a - this.W.half - this.W.verge, side = y > 0 ? 1 : -1, open = 1 - this.river(x), wild = this.plants === "forest" ? 2.6 : 1;
     let h = out > 0 ? smooth((out - 4) / 40) * (noise(x, y) * 1.5 + 0.35) * wild + smooth((out - 50) / 50) * (noise(x * 0.6, y * 0.6) * 5 + 3) + noise(x * 5, y * 5) * 0.14 * smooth(out / 4) : -0.02;
+    const wide = this.split(x); if (wide > 0 && a < EDGE) h -= Math.min(1.5, wide * 0.7) * (1 - (a / EDGE) ** 2);
     // A ditch on the left, and a canal on the right.
     if (side < 0 && this.plants !== "coast") h -= 0.55 * Math.exp(-(((a - 9.4) / 0.7) ** 2)) * (1 - this.dark(x, 2.5));
     const wet = side > 0 ? this.canal(x) : 0;
@@ -66,6 +70,8 @@ export class Path {
     return h * (0.4 + 0.6 * open) - (1 - open) * 9;
   }
 }
+/** How far apart the two roads of a fork get, and where in the rules their inner edges are. */
+const WIDE = 4.4; export const EDGE = DITCH - 0.2;
 /** Where the canal is, to the right of the middle of the road, and how high the water stands. */
 export const NEAR = 11.4, FAR = 20.6, WATER = -0.62;
 const CANAL: readonly Kind[] = ["road", "cows", "mud", "storm", "rain", "fork", "piano", "bike", "kebab"];

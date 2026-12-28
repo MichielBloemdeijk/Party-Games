@@ -4,7 +4,7 @@ import { bool, color, num, pick, text, type EntryOf, type Field } from "../../co
 // Distances are in metres, times in seconds, legs go from 0 (jelly) to 100 (fresh).
 export const SPEC = {
   world: {
-    part: num(92, 40, 300, "Length of one part of the road. Every part has its own moment"),
+    part: num(90, 40, 300, "Length of one part of the road. Every part has its own moment"),
     half: num(3.5, 2, 8, "Half the width of the road"),
     verge: num(2.6, 0, 8, "Grass on both sides. Walking there is slow"),
     size: num(1, 0.5, 2, "How big everybody is"),
@@ -30,7 +30,8 @@ export const SPEC = {
     stumble: num(0.46, 0, 2, "How much a branch or a loose brick makes you sway"),
     coffee: num(16, 0, 100, "What coffee does for your legs. It also makes every step a good one for a while"),
     kebab: num(42, 0, 100, "What a kebab does for your legs"),
-    queue: num(1, 0.2, 5, "Seconds that you must stand still for one"),
+    eating: num(8, 1, 30, "Seconds that a kebab lasts. Until then somebody can grab it"),
+    queue: num(0.8, 0.2, 5, "Seconds that you must stand still for one"),
     wet: num(0.55, 0, 4, "How much of your legs the rain takes every second, away from the umbrella"),
     dry: num(2.1, 0.5, 6, "Metres around the umbrella where it does not rain"),
     ride: num(7.5, 1, 30, "Seconds on the back of a bicycle"),

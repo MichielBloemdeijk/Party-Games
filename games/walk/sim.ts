@@ -6,7 +6,7 @@ import { heartsOf, offer } from "./acts.ts";
 import { newBrain, think, type Brain } from "./bots.ts";
 import { defaultContent } from "./library.ts";
 import { DECAY, groundOf, step, tired, type Ground } from "./move.ts";
-import { TITLE, choices, finish, makeRoute, parts, spot, within, type Kind } from "./road.ts";
+import { BARRIER, SPLIT, apart, inSplit, sideOf, TITLE, choices, finish, makeRoute, parts, spot, within, type Kind } from "./road.ts";
 import { CAR, CROW, FAN, IDLE, Player, Thing, WalkState, mirrored, type Command, type Fx, type Sound, type ThingKind } from "./schema.ts";
 import * as moments from "./moments.ts";
 import type { Content } from "./spec.ts";
@@ -101,7 +101,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
   }
   private reset(p: Player, m: WalkMeta): void {
     p.alive = true; p.form = 0;
-    p.z = p.vx = p.vy = p.vz = p.v = p.s = p.tilt = p.down = p.aim = p.groove = p.missed = p.lead = p.load = p.snake = p.safe = p.cd2 = p.near = p.dashCd = p.barrierCd = 0;
+    p.z = p.vx = p.vy = p.vz = p.v = p.s = p.tilt = p.down = p.aim = p.groove = p.missed = p.lead = p.load = p.snake = p.eat = p.safe = p.cd2 = p.near = p.dashCd = p.barrierCd = 0;
     p.slow = 1; p.arm = p.hold = p.by = "";
     m.outAt = Infinity; m.pushedBy = ""; m.help = m.piano = 0; m.done.clear();
   }
@@ -110,7 +110,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     s.things.clear();
     s.seed = 1 + Math.floor(this.rng() * 1e6);
     s.route = makeRoute(level, this.mode, this.rng).join(",");
-    s.bus = -this.B.start; s.busV = 0; s.angry = s.wind = s.gust = s.hunt = 0; s.prey = "";
+    s.side = 0; s.bus = -this.B.start; s.busV = 0; s.angry = s.wind = s.gust = s.hunt = 0; s.prey = "";
     this.clock = this.busStop = this.hits = 0; this.calm = this.B.first; this.made = 0; this.told = -1; this.boarded = 0; this.winner = "";
     this.notes = moments.notes();
     for (const p of s.players.values()) p.place = 0;
@@ -252,6 +252,8 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
   private behind(far: number): boolean {
     return !this.few && (this.short(far) > 0 || this.hits + 0.6 < this.plan(this.all, far));
   }
+  /** On the other side of the ditch, where the bus is not. */
+  beyond(p: { x: number; y: number }): boolean { const side = this.state.side; return side !== 0 && sideOf(p.y) !== side && inSplit(this.spotOf(p.x), this.W); }
   takeOut(id: string): void {
     const p = this.state.players.get(id)!, x = p.x, y = p.y;
     this.free(id);
@@ -280,7 +282,12 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
   private drive(dt: number): void {
     const s = this.state, B = this.B, up = this.up(), start = parts(s.route).length * this.W.part - this.W.part;
     if (!up.length) return;
-    const last = up.reduce((a, b) => (b[1].x < a[1].x ? b : a)), rear = last[1].x, front = Math.max(...up.map(([, p]) => p.x)), far = this.far();
+    // Where the road splits he takes the side of whoever is last, and the other side has a free road.
+    const fork = this.spotOf(s.bus + 2), split = fork.kind === "fork" && fork.u > SPLIT[0] * this.W.part - 6 && fork.u < SPLIT[1] * this.W.part;
+    if (!split) s.side = 0;
+    else if (!s.side) { s.side = sideOf(up.reduce((a, b) => (b[1].x < a[1].x ? b : a))[1].y); this.news(s.side < 0 ? "The bus goes left!" : "The bus goes right!", "The others have the road to themselves", false); this.do("horn", "", s.bus, 0, "", 1); }
+    const mine = up.filter(([, p]) => !this.beyond(p)), those = mine.length ? mine : up;
+    const last = those.reduce((a, b) => (b[1].x < a[1].x ? b : a)), rear = last[1].x, front = Math.max(...up.map(([, p]) => p.x)), far = this.far();
     if (!this.notes.last && front >= start) { this.notes.last = true; s.hunt = 0; s.prey = ""; this.news(...TITLE.last); this.do("horn", "", s.bus, 0, "", 2); }
     const pace = this.W.pace * (1 + this.mode.faster * far) * (s.angry > 0 ? 1.08 : 1), space = rear - s.bus;
     s.angry = Math.max(0, s.angry - dt); this.busStop = Math.max(0, this.busStop - dt);
@@ -291,7 +298,9 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     } else if (this.busStop > 0) want = 0;
     else if (s.hunt > 0) {
       // He honks first. Then he is right behind the last one, and stays there for as long as he wants.
-      s.hunt += dt; s.prey = last[0];
+      s.hunt += dt; const prey = s.players.get(s.prey);
+      // He keeps his eyes on one person, until somebody else is clearly behind.
+      if (!prey?.alive || this.beyond(prey) || prey.x > rear + 0.7) s.prey = last[0];
       const t = s.hunt - B.honk, needs = this.behind(far);
       if (t > B.chase + (needs ? B.more : 0)) this.caught();
       else if (t > 0) want = space > B.near && t < B.chase * 0.6 ? pace * 3 : pace * (needs ? B.fast + (B.fastest - B.fast) * Math.min(1, t / B.chase) : this.few ? B.easy * this.W.pace / pace : B.fast);
@@ -305,11 +314,11 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     const was = s.bus; s.bus += s.busV * dt;
     const gap = this.last ? B.gap * 0.6 : B.gap;
     if (rear - s.bus > gap) s.bus += Math.min(rear - s.bus - gap, 6 * dt);
-    // The barriers are down for a bus too.
-    for (const t of s.things.values()) if (t.kind === "train" && t.n === 2 && was <= t.x - 8.5 && s.bus > t.x - 8.5) { s.bus = t.x - 8.5; s.busV = 0; }
+    // The barriers are down for a bus too. But he rolls on until he touches whoever stands in front of them.
+    for (const t of s.things.values()) if (t.kind === "train" && t.n === 2) { const stop = t.x - BARRIER - (this.few ? 4 : 0.3); if (was <= stop && s.bus > stop) { s.bus = stop; s.busV = 0; } else if (was <= stop && s.bus > t.x - 11) s.bus = Math.min(s.bus, was + 2.4 * dt); }
     // One at a time, from the back. The last one who walks has won, so the bus never takes everybody.
     for (const [id, p] of up.sort((a, b) => a[1].x - b[1].x)) {
-      if (p.x > s.bus + 0.5 || p.safe > 0 || !p.alive) continue;
+      if (p.x > s.bus + 0.5 || p.safe > 0 || !p.alive || this.beyond(p)) continue;
       if (this.contestants > 1 && this.up().length <= 1) break;
       this.touch(id, p);
       if (!this.last) break;
@@ -396,6 +405,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     if (!q) return;
     const m = this.meta.get(to)!, braced = q.arm ? 0.6 : 1;
     m.pushedBy = id; m.pushedAt = this.time;
+    if (q.eat > 0) { p.eat = Math.min(W.eating, q.eat + 0.8); q.eat = 0; this.do("grab", id, p.x, p.y, to); }
     q.vy += side * 4.2 * W.push * braced; q.vx -= 0.7 * W.push; q.v *= 0.75;
     q.tilt += side * (0.62 + 0.55 * tired(q.legs)) * W.push * braced;
     if (q.hold) q.tilt += side * 0.35;
@@ -427,7 +437,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
       const m = this.meta.get(id)!;
       p.dashCd = Math.max(0, p.dashCd - dt); p.snake = Math.max(0, p.snake - dt); p.safe = Math.max(0, p.safe - dt);
       let near = 0;
-      for (const [i, q] of up) if (i !== id && Math.abs(q.x - p.x) < 3.4 && Math.abs(q.y - p.y) < 3.2) near++;
+      for (const [i, q] of up) if (i !== id && Math.abs(q.x - p.x) < 3.4 && Math.abs(q.y - p.y) < 3.2 && !apart(this.state.route, W, p, q)) near++;
       p.near = near; p.lead = up.length > 1 ? Math.max(0, p.x - mean) : 0; p.kos = Math.max(0, Math.floor(p.x));
       if (p.arm) {
         const q = this.state.players.get(p.arm);
@@ -442,6 +452,8 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
           if (m.help > 7) { m.help = 0; this.thank(id, p.hold, 5); }
         } else if (t) { t.x = p.x + (t.kind === "umbrella" ? 0.15 : 0.4); t.y = p.y + 0.35; t.z = 1.1; } else { p.hold = ""; p.load = 0; }
       }
+      // It takes a while to eat, and until then it is anybody's.
+      if (p.eat > 0) { p.eat = Math.max(0, p.eat - dt); p.legs = Math.min(100, p.legs + W.kebab / W.eating * dt); }
       if (Math.abs(p.tilt) > 1 && p.down <= 0) this.fall(id, Math.sign(p.tilt));
       // You drink by yourself when your legs ask for it. Arm in arm you share.
       if (p.bag && p.legs < 45 && p.down <= 0 && !p.by) {
@@ -457,7 +469,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
   /** Two people arm in arm: they walk equally fast, and the strong one pulls the tired one along. */
   private linked(a: string, p: Player, m: WalkMeta, b: string, q: Player, dt: number): void {
     const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
-    if (d > 3.2 || p.snake > 0 || q.snake > 0) { this.loose(a); this.do("loose", a, p.x, p.y); return; }
+    if (d > 3.2 || p.snake > 0 || q.snake > 0 || apart(this.state.route, this.W, p, q)) { this.loose(a); this.do("loose", a, p.x, p.y); return; }
     const pull = Math.max(-1.4, Math.min(1.4, (d - 0.74) * 5)) * dt, w = 0.5;
     p.x += dx / d * pull * w; p.y += dy / d * pull * w; q.x -= dx / d * pull * (1 - w); q.y -= dy / d * pull * (1 - w);
     // Side by side, not behind each other.

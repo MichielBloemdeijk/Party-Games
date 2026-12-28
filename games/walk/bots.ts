@@ -1,6 +1,6 @@
 import { offer } from "./acts.ts";
 import { offBeat } from "./move.ts";
-import { BARRIER, LANE, ZONE, bumpsIn, dry, finish, holesIn, within } from "./road.ts";
+import { BARRIER, LANE, ZONE, bumpsIn, dry, finish, holesIn, inSplit, sideOf, within } from "./road.ts";
 import { CAR, CROW, FAN, type Player } from "./schema.ts";
 import type { WalkSim } from "./sim.ts";
 
@@ -61,7 +61,7 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
     if (t.kind === "umbrella" && t.owner && t.owner !== id && Math.abs(dx) < 5) { to = t.y + (dy > 0 ? -1.2 : 1.2); urgent = 1; }
     if (t.kind === "coffee" && dx > 0 && dx < 11 && gap > 8 && b.bold > 0.3) { to = t.y; urgent = 1.3; }
     if (t.kind === "bike" && t.n === 0 && dx > -0.5 && dx < 9) { to = t.y; urgent = 1; }
-    if (t.kind === "van" && t.n > 0 && dx > -1.2 && dx < 9 && p.legs < 72 && gap > 7) { to = W.half - 0.7; urgent = 1.2; }
+    if (t.kind === "van" && t.n > 0 && dx > -1.2 && dx < 11 && p.legs < 88 && gap > 6 && !p.eat) { to = W.half - 0.9; urgent = 1.2; }
     if (t.kind === "gate" && t.n > 0 && dx > 0 && dx < 16 && b.kind < 0.8) { to = LANE + 1; urgent = 1; }
   }
   // Whoever drives behind you with a car
@@ -78,7 +78,7 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
     if (b.part !== at.part) { b.part = at.part; b.side = rng() < 0.5 ? -1 : 1; }
     // People follow the others, except a few.
     const left = up.filter(([, q]) => q.y < 0).length; if (rng() < 0.02 * (1 + b.kind)) b.side = left * 2 > up.length ? -1 : 1;
-    to = b.side * (1 + Math.abs(b.lane) * 1.4);
+    if (inSplit(at, W)) b.side = sideOf(p.y); to = b.side * (1.2 + Math.abs(b.lane) * 1.4);
   }
   const heavy = [...s.things].find(([i, t]) => t.kind === "piano" && !sim.notes.piano.has(i));
   let behind = 99;
@@ -104,8 +104,8 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
   if (sim.last) b.my = end < 60 || p.legs > 30 + end * 0.35 || gap < 5 ? -1 : -clamp((s.busV / W.pace) - W.stroll + 0.25, 0, 1);
   if (at.kind === "stop" && within(at, "stop", W) && p.legs < 92 && gap > 7 + (1 - skill) * 3) b.my = 1;
   for (const t of s.things.values()) {
-    if (t.kind === "train" && t.n && Math.abs(t.x - p.x) < 20) { const far = t.x - p.x; if (far > -3 && far < BARRIER) b.my = -1; else if (t.n === 1 && far >= BARRIER) b.my = far < 9 && p.legs > 20 && b.bold > 0.25 ? -1 : -0.1; else if (t.n === 2 && far > 0) b.my = gap > 9 ? 1 : 0; }
-    if (t.kind === "van" && t.n > 0 && Math.abs(t.x - p.x) < 1.5 && p.y > W.half - 1.9 && p.legs < 80 && gap > 5.5 && !sim.notes.fed.has([...s.things].find(([, v]) => v === t)![0] + id)) b.my = 1;
+    if (t.kind === "train" && t.n && Math.abs(t.x - p.x) < 20) { const far = t.x - p.x; if (far > -3 && far < BARRIER) b.my = -1; else if (t.n === 1 && far >= BARRIER) b.my = far < 12 && p.legs > 12 && b.bold > 0.12 ? -1 : -0.35; else if (t.n === 2 && far > 0) b.my = gap > 9 ? 1 : 0; }
+    if (t.kind === "van" && t.n > 0 && Math.abs(t.x - p.x) < 1.5 && p.y > W.half - 2.3 && p.legs < 90 && !p.eat && gap > 4.5 && !sim.notes.fed.has([...s.things].find(([, v]) => v === t)![0] + id)) b.my = 1;
   }
   // Behind the piano, and waiting for it when you are already too far.
   if (behind < 99 && gap > 5) b.my = behind < 0.6 ? 1 : behind < 2 ? -0.75 : Math.min(b.my, -0.5);
@@ -135,8 +135,8 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
       if (rng() < (need ? 0.35 : 0) + (help ? b.kind * 0.12 : 0) + (storm ? 0.2 : 0)) b.c = true;
     }
     if (enemy && p.dashCd <= 0 && o.b === "push") {
-      const weak = enemy.legs < 35 || Math.abs(enemy.tilt) > 0.4, close = enemy.x - s.bus < 7 && gap > 5, rich = enemy.bag && !p.bag, revenge = o.bTo === b.grudge;
-      const chance = (sim.last ? 0.25 : 0) + (1 - b.kind) * ((close ? 0.12 : 0) + (weak ? 0.05 : 0) + (rich ? 0.03 : 0) + 0.002) + (revenge ? 0.25 : 0);
+      const weak = enemy.legs < 35 || Math.abs(enemy.tilt) > 0.4, close = enemy.x - s.bus < 7 && gap > 5, rich = (enemy.bag && !p.bag) || (enemy.eat > 1 && !p.eat && p.legs < 85), revenge = o.bTo === b.grudge;
+      const chance = (sim.last ? 0.25 : 0) + (1 - b.kind) * ((close ? 0.12 : 0) + (weak ? 0.05 : 0) + (enemy.eat > 1 && rich ? 0.14 : rich ? 0.03 : 0) + 0.002) + (revenge ? 0.25 : 0);
       if (enemy.safe <= 0 && rng() < chance) { b.b = true; if (rng() < 0.35 && !revenge) say(SORRY); if (revenge) b.grudge = ""; }
     }
     if (p.hold && s.players.has(p.hold)) { if (b.kind < 0.4 && gap < 9 && rng() < 0.06) b.b = true; }

@@ -3,9 +3,9 @@ import { playMatch } from "../arena.ts";
 import game from "../game.ts";
 import info from "../game.json" with { type: "json" };
 import { defaultContent } from "../library.ts";
-import { offer } from "../acts.ts";
+import { heartsOf, offer } from "../acts.ts";
 import { bumpsIn, choices, finish, height, makeRoute } from "../road.ts";
-import { CROW, IDLE, Input, mirrored } from "../schema.ts";
+import { CROW, IDLE, Input, mirrored, type Fx } from "../schema.ts";
 import { WalkSim } from "../sim.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
@@ -209,13 +209,14 @@ describe("on the way", () => {
     return { ...all, t, part, go, W };
   }
   it("the barriers stop people and the bus, until the train is gone", () => {
-    const { sim, ann, t, go, W } = near("crossing", "train", 12);
+    const { sim, ann, bob, t, go, W } = near("crossing", "train", 12);
     go(0.2); expect(t.n).toBe(1);
     ann.x = t.x - 8; go(W.bells + 0.1); expect(t.n).toBe(2);
     ann.x = t.x - 6; ann.v = 0; go(2, { ann: { my: -1 } });
     expect(ann.x).toBeLessThan(t.x - 3); expect(ann.x).toBeGreaterThan(t.x - 4);
-    sim.state.bus = t.x - 11; for (let q = 0; q < 1; q += DT) sim.tick(DT);
-    expect(sim.state.bus).toBeLessThan(t.x - 8);
+    // He rolls on, up to whoever stands in front of them.
+    bob.x = ann.x; bob.y = -1.5; sim.state.bus = t.x - 11; for (let q = 0; q < 1; q += DT) sim.tick(DT);
+    expect(sim.state.bus).toBeLessThan(t.x - 3);
     go(W.train); expect(t.n).toBe(0);
     go(1.5, { ann: { my: -1 } }); expect(ann.x).toBeGreaterThan(t.x - 3);
   });
@@ -224,7 +225,24 @@ describe("on the way", () => {
     const k = near("kebab", "van", 0); k.ann.y = k.W.half - 0.5; k.bob.x -= 6; const had = k.t.n;
     k.ann.v = k.W.pace; k.go(0.3, { ann: { my: -1 } }); expect(k.t.n).toBe(had);
     k.ann.x = k.t.x; k.ann.v = 0; for (let q = 0; q < 2.2; q += DT) { k.ann.x = k.t.x; k.ann.v = 0; k.sim.tick(DT); }
-    expect(k.t.n).toBe(had - 1); expect(k.ann.legs).toBeGreaterThan(70);
+    expect(k.t.n).toBe(had - 1); expect(k.ann.eat).toBeGreaterThan(5); k.ann.eat = k.W.eating; const legs = k.ann.legs;
+    // It works while you eat it, and until it is gone somebody else can grab it.
+    k.go(2); expect(k.ann.legs).toBeGreaterThan(legs + 5);
+    k.bob.x = k.ann.x - 0.4; k.bob.y = k.ann.y - 0.7; k.bob.eat = 0; k.bob.safe = k.ann.safe = 9; k.sim.apply("bob", { ...IDLE, b: true }, DT); k.sim.tick(DT);
+    expect(k.ann.eat).toBe(0); expect(k.bob.eat).toBeGreaterThan(3);
+  });
+  it("a fork is two roads: nobody crosses the ditch, and the bus is only on one of them", () => {
+    const { sim, ann, bob, W, part } = near("fork", "", 0), mid = (part + 0.6) * W.part, push = { ...IDLE, my: -0.3 };
+    ann.x = bob.x = mid; ann.y = -1.5; bob.y = 1.5; ann.arm = "bob"; bob.arm = "ann"; sim.state.bus = mid - 48;
+    for (let q = 0; q < 1; q += DT) { sim.apply("ann", { ...push, mx: 1 }, DT); sim.apply("bob", { ...push, mx: -1 }, DT); sim.tick(DT); }
+    expect(ann.y).toBeLessThanOrEqual(-0.7); expect(bob.y).toBeGreaterThanOrEqual(0.7); expect(ann.arm).toBe(""); expect(ann.near).toBe(0);
+    ann.x = mid - 8; bob.x = mid; sim.state.bus = mid - 13; sim.tick(DT); expect(sim.state.side).toBe(-1);
+    const hearts = bob.cards; bob.x = sim.state.bus - 0.2; bob.safe = 0; ann.x = sim.state.bus + 9; for (let q = 0; q < 0.3; q += DT) sim.tick(DT); expect(bob.cards).toBe(hearts);
+    ann.safe = 0; ann.x = sim.state.bus; const cards = ann.cards; sim.tick(DT); expect(ann.cards).toBe(cards + 1);
+  });
+  it("the text about your hearts says the same as the score", () => {
+    const { sim, ann } = near("road", "", 0), told: number[] = [], emit = sim.emit; (sim as { emit: unknown }).emit = (f: Fx) => { if (f.k === "card" && f.id === "ann") told.push(f.n - heartsOf(ann, sim.mode.warnings)); emit.call(sim, f); };
+    for (let i = 0; i < 2; i++) { ann.safe = 0; ann.x = sim.state.bus; sim.tick(DT); } expect(told).toEqual([0, 0]);
   });
   it("it is dry under an umbrella, for two", () => {
     const { ann, bob, t, go, W, part } = near("rain", "umbrella", 0.2);

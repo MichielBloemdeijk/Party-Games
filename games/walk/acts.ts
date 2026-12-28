@@ -1,4 +1,4 @@
-import { within, spot } from "./road.ts";
+import { apart, within, spot } from "./road.ts";
 import { CAR, CROW, FAN, type Player, type WalkState } from "./schema.ts";
 import type { World } from "./spec.ts";
 
@@ -33,6 +33,7 @@ export function offer(state: WalkState, id: string, p: Player, W: World): Offer 
   for (const [i, q] of state.players) {
     if (i === id || !q.alive || !q.inGame || q.by) continue;
     const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+    if (d > reach + 0.5 || apart(state.route, W, p, q)) continue;
     if (q.down > 0) { if (d < down && q.z < 0.6) { down = d; o.a = "help"; o.aTo = i; } continue; }
     if (d < near && !q.arm && !q.hold && q.snake <= 0) { near = d; o.cTo = i; }
     // In front of you or next to you, not behind your back.

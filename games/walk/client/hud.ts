@@ -5,7 +5,7 @@ import type { Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { save, saved } from "../../../core/client/session.ts";
 import { heartsOf, offer, LABEL, type Offer } from "../acts.ts";
-import { TITLE, choices, finish, parts, spot, within } from "../road.ts";
+import { SPLIT, inSplit, sideOf, TITLE, choices, finish, parts, spot, within } from "../road.ts";
 import { CAR, FAN, type Fx, type Player, type WalkState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import type { View } from "./view.ts";
@@ -40,9 +40,9 @@ export class Hud {
   offer: Offer | null = null;
   private keys: Record<string, string> = {};
   /** How long a big word is still on the screen: until then nothing else asks for your eyes, except the bus. */
-  private quiet = 0; private danger = false;
+  private quiet = 0; private alarm: [string, number] = ["", 0]; private danger = false;
   /** What you have already found out, one thing at a time: to walk behind somebody, the beat, and somebody's arm. */
-  private learned = Number(saved("walk-learned") || 0); private lesson = 0; private walked = 0;
+  private learned = Number(saved("walk-learned") || 0); private lesson = 0; private taught = 0; private dt = 0; private walked = 0;
   private fork = el("div", { id: "fork", hidden: true }); private forkKey = "";
   private talk = new Map<string, { e: HTMLElement; t: number }>();
   private people: Someone[] = [];
@@ -90,7 +90,9 @@ export class Hud {
     // Then what you can do right here, but never something that no button or place offers.
     const train = [...state.things.values()].find((t) => t.kind === "train" && t.n && t.x > p.x - 1 && t.x - p.x < 45);
     if (train) return [train.n === 1 ? "Get across before it closes!" : "Wait for the train...", train.n === 1];
+    if (inSplit(here, W) && state.side) return state.side === sideOf(p.y) ? ["The bus is on your side!", true] : ["This side is free. Get ahead!", false];
     if (within(here, "fork", W)) return ["", false];
+    if (p.eat > 0) return ["Kebab! Do not let them grab it", false];
     if (state.gust) return [state.gust < 0 ? "Wind from the right!" : "Wind from the left!", true];
     if (here.kind === "piano" && [...state.things.values()].some((t) => t.kind === "piano" && t.n > 0 && t.n < 3)) return ["The piano needs more people", false];
     if (within(here, "station", W) && p.y < 3) return ["Free coffee on the right", false];
@@ -103,13 +105,13 @@ export class Hud {
   /** The first evening: one thing at a time, and the next one when you have done it. */
   private teach(p: Player, state: WalkState): string {
     const n = this.learned; if (n >= 3 || !p.alive) return "";
-    if (n === 0 && p.near > 1) this.lesson += 1 / 60; if (n === 1 && p.groove >= 2) this.lesson = 9; if (n === 2 && p.arm) this.lesson = 9;
-    if (this.lesson > 2.5 || (n === 2 && this.walked > 75)) { this.learned++; this.lesson = 0; save("walk-learned", String(this.learned)); }
+    if (n === 0 && p.near > 1) this.lesson += this.dt; if (n === 1 && p.groove >= 2) this.lesson = 9; if (n === 2 && p.arm) this.lesson = 9;
+    this.taught += this.dt; if (this.taught > 14 || this.lesson > 2.5 || (n === 2 && this.walked > 75)) { this.learned++; this.lesson = this.taught = 0; save("walk-learned", String(this.learned)); }
     void state; return n === 0 ? "Walk close to others: your legs last longer" : n === 1 ? (this.labels[0] === "Step" ? "Press Step when the ring is at your feet" : "") : this.labels[2] === "Arm in arm" ? "Tired? Take somebody's arm" : "";
   }
   /** Two ways: an arrow and a name on each side, and who walks there. */
   private drawFork(state: WalkState, content: Content, self: Player | undefined): void {
-    const W = content.world.main, here = self ? spot(state.route, W, self.x) : null, on = !!here && !!self?.alive && state.phase === "playing" && here.kind === "fork" && here.u > 2 && here.u < 0.84 * W.part; if (this.fork.hidden !== !on) this.fork.hidden = !on; if (!on) { this.forkKey = ""; return; }
+    const W = content.world.main, here = self ? spot(state.route, W, self.x) : null, on = !!here && !!self?.alive && state.phase === "playing" && here.kind === "fork" && here.u > 2 && here.u < SPLIT[0] * W.part; if (this.fork.hidden !== !on) this.fork.hidden = !on; if (!on) { this.forkKey = ""; return; }
     const names = choices(content.levels[state.level] ?? Object.values(content.levels)[0], state.seed, here!.part), sides = [0, 1].map((s) => [...state.players.values()].filter((q) => q.inGame && q.alive && (q.y < 0 ? 0 : 1) === s).map((q) => colorOf(q)));
     const key = JSON.stringify([names, sides, self!.y < 0]); if (key === this.forkKey) return; this.forkKey = key;
     this.fork.replaceChildren(...[0, 1].map((s) => el("div", { className: `way ${s ? "right" : "left"} ${(self!.y < 0 ? 0 : 1) === s ? "mine" : ""}` }, pic('<path d="M22 8.500H12V2L1 12l11 10v-6.500h10z"/>', "arrow"), el("b", {}, TITLE[names[s]][0]), el("span", { className: "heads" }, ...sides[s].map((c) => { const d = el("i"); d.style.background = c; return d; })))));
@@ -140,7 +142,8 @@ export class Hud {
     // ---- below the mirror: the bus, everybody in front of it, and how far it still is
     $("road").hidden = !live;
     if (live) this.drawRoad(state, content, me);
-    const gap = self ? self.x - state.bus : 99, [text, bad] = live && self?.inGame ? this.line(state, content, self, gap, me) : ["", false];
+    const gap = self ? self.x - state.bus : 99; let [text, bad] = live && self?.inGame ? this.line(state, content, self, gap, me) : ["", false];
+    this.dt = dt; if (bad) this.alarm = [text, 1.4]; else if ((this.alarm[1] -= dt) > 0 && self?.alive && self.down <= 0) [text, bad] = [this.alarm[0], true];
     this.quiet -= dt; this.walked = self ? self.x : 0; this.danger = bad && gap < 12; this.drawFork(state, content, self);
     $("tip").hidden = !text || (this.quiet > 0 && !this.danger); $("tip").classList.toggle("bad", bad);
     this.once("tip", text, () => { const e = $("tip"); e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); return [el("span", {}, text)]; });

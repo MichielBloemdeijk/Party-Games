@@ -12,15 +12,15 @@ export const TITLE: Record<Kind, [name: string, what: string]> = {
   tunnel: ["The Tunnel", "One lamp for everybody, and there are holes in the road"],
   dog: ["The Farm Dog", "It loves sandwiches. Otherwise it takes the last one"],
   storm: ["The Storm", "Walk arm in arm, or behind somebody"],
-  fork: ["Left or Right?", "Walk on the side you want. The biggest group decides"],
+  fork: ["Left or Right?", "The driver follows whoever is last"],
   gap: ["The Shortcut", "On the right, but only for the first few"],
   piano: ["The Piano", "It has to come along. Push it with at least two"],
   cows: ["Cows", "They have all the time in the world"],
   mud: ["The Mud", "There is a dry path, for about one person"],
   rain: ["Rain", "There is one umbrella. Stay close to it"],
-  crossing: ["The Train", "When the bells ring you run, or you wait"],
+  crossing: ["The Train", "Over the rails you are safe. In front of them the bus is coming"],
   station: ["Petrol Station", "Hot coffee, if you dare to leave the road for it"],
-  kebab: ["The Kebab Van", "Stand still at the window. But so does nobody else"],
+  kebab: ["The Kebab Van", "There are only two left. Grab one, or grab it from a friend"],
   bike: ["A Friend on a Bike", "There is room for one on the back"],
   stop: ["Bus Stop", "Stand still to rest your legs, for as long as you dare"],
   last: ["The Last Stretch", "No more warnings. First at the snack bar wins"],
@@ -75,6 +75,13 @@ export const ZONE: Record<Moment | "stop", [from: number, to: number]> = {
   rain: [0.06, 0.94], crossing: [0.5, 0.56], station: [0.34, 0.66], kebab: [0.46, 0.58], bike: [0.06, 0.94],
 };
 export const within = (s: Spot, kind: Moment | "stop", W: World): boolean => s.kind === kind && s.u >= ZONE[kind][0] * W.part && s.u <= ZONE[kind][1] * W.part;
+
+/** Where a fork really goes two ways: from here to there is a ditch in the middle, and nobody crosses it. */
+export const SPLIT: readonly [number, number] = [0.33, 0.86], DITCH = 0.75;
+export const inSplit = (s: Spot, W: World): boolean => s.kind === "fork" && s.u >= SPLIT[0] * W.part && s.u <= SPLIT[1] * W.part;
+export const sideOf = (y: number): -1 | 1 => (y < 0 ? -1 : 1);
+/** Is there a ditch between these two? */
+export const apart = (route: string, W: World, a: { x: number; y: number }, b: { x: number; y: number }): boolean => sideOf(a.y) !== sideOf(b.y) && (inSplit(spot(route, W, a.x), W) || inSplit(spot(route, W, b.x), W));
 
 /** How high the road is. */
 export function height(route: string, W: World, x: number): number {

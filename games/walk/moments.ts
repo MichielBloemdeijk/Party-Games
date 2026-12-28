@@ -40,7 +40,7 @@ function prepare(sim: WalkSim, part: number): void {
   if (kind === "dog") sim.put("dog", at + 0.3 * L, -half - 2);
   if (kind === "rain") sim.put("umbrella", at + (ZONE.rain[0] + 0.05) * L, any(0) * 0.5);
   if (kind === "station") for (let i = 0; i < Math.max(1, Math.ceil(n / 3)); i++) sim.put("coffee", at + 0.5 * L - 4 + (i - (Math.ceil(n / 3) - 1) / 2) * 1.5, half + 1.5);
-  if (kind === "kebab") sim.put("van", at + 0.52 * L, half + 1.75, Math.max(1, Math.ceil(n / 3)));
+  if (kind === "kebab") sim.put("van", at + 0.52 * L, half + 1.25, n > 2 ? 2 : 1);
   if (kind === "bike") sim.put("bike", at + 0.24 * L, half - 0.5);
   if (kind === "crossing") sim.put("train", rails(part, sim.W), -110);
   if (kind === "gap") sim.put("gate", at + ZONE.gap[0] * L, 5.1, Math.max(1, Math.floor(n / 4)));
@@ -74,7 +74,7 @@ function choose(sim: WalkSim, up: [string, Player][], front: number): void {
   const left = up.filter(([, p]) => p.y < 0).length, right = up.length - left, lead = up.find(([, p]) => p.x === front)![1], goes = left === right ? (lead.y < 0 ? 0 : 1) : left > right ? 0 : 1, next = sim.offered(part)[goes];
   kinds[part + 1] = next;
   s.route = kinds.join(",");
-  sim.news(goes ? "Everybody goes right" : "Everybody goes left", `${Math.max(left, right)} against ${Math.min(left, right)}: ${TITLE[next][0]}`);
+  sim.news(TITLE[next][0], `${Math.max(left, right)} against ${Math.min(left, right)}: that is where we go`);
   sim.do("gate", "", lead.x, 0, "", goes);
 }
 
@@ -218,7 +218,7 @@ function van(sim: WalkSim, id: string, t: Thing, up: [string, Player][], dt: num
   if (!t.n) return;
   let best = "", most = -1;
   for (const [i, p] of up) {
-    const key = id + i, close = Math.abs(p.x - t.x) < 1.7 && p.y > W.half - 1.9 && p.v < W.pace * 0.55 && p.down <= 0 && !p.by && !N.fed.has(key);
+    const key = id + i, close = Math.abs(p.x - t.x) < 1.7 && p.y > W.half - 2.3 && p.v < W.pace * 0.55 && p.down <= 0 && !p.by && !p.eat && !N.fed.has(key);
     if (!close) { N.queue.delete(key); continue; }
     if ((N.queue.get(key) ?? 0) > most) { best = i; most = N.queue.get(key) ?? 0; }
     if (!N.queue.has(key)) N.queue.set(key, 0);
@@ -228,7 +228,7 @@ function van(sim: WalkSim, id: string, t: Thing, up: [string, Player][], dt: num
   if (most + dt < W.queue) return;
   const p = sim.state.players.get(best)!;
   N.queue.delete(id + best); N.fed.add(id + best); t.n--;
-  p.legs = Math.min(100, p.legs + W.kebab); sim.do("kebab", best, p.x, p.y, "", t.n);
+  p.eat = W.eating; p.groove = 5; p.missed = -W.beat * 4; sim.do("kebab", best, p.x, p.y, "", t.n);
 }
 
 /** A friend who waits for one of you, brings them a bit further and has to go home. */

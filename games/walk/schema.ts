@@ -33,6 +33,7 @@ export const Player = schema({
   cards: t.uint8().default(0),
   hearts: t.uint8().default(0),
   bag: t.string().default(""), // w = water, f = food
+  eat: t.float32().default(0), // seconds of kebab that are left. Somebody else can grab it
   snake: t.float32().default(0),
   safe: t.float32().default(0), // seconds in which the bus does nothing
   arm: t.string().default(""), // who you walk arm in arm with
@@ -69,6 +70,7 @@ export const WalkState = schema({
   angry: t.float32().default(0), // seconds that the driver is furious
   hunt: t.float32().default(0), // the driver has honked: seconds since then, 0 when nothing is going on
   prey: t.string().default(""), // who is last while it does
+  side: t.int8().default(0), // where the road is split: the side that the bus is on, -1 or 1
   wind: t.float32().default(0), // the gust that blows now
   gust: t.float32().default(0), // the next one: seconds until it comes, negative from the right
   botLevel: t.string().default("normal"),
@@ -84,7 +86,7 @@ export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 /** Left and right swapped. Field by field, because what comes over the network has getters, and `...` skips those. */
 export const mirrored = ({ mx, my, a, b, c }: Command): Command => ({ mx: -mx, my, a, b, c });
 
-export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" | "lift" | "take" | "drink" | "share" | "splash" | "slip" | "hole" | "bump" | "bark" | "shoo" | "bite" | "caw" | "drop" | "peel" | "horn" | "crash" | "five" | "hose" | "form" | "lamp" | "gate" | "together" | "moo" | "stumble" | "bells" | "train" | "open" | "coffee" | "kebab" | "umbrella" | "bike" | "ring" | "wet";
+export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" | "lift" | "take" | "drink" | "share" | "splash" | "slip" | "hole" | "bump" | "bark" | "shoo" | "bite" | "caw" | "drop" | "peel" | "horn" | "crash" | "five" | "hose" | "form" | "lamp" | "gate" | "together" | "moo" | "stumble" | "bells" | "train" | "open" | "coffee" | "kebab" | "grab" | "umbrella" | "bike" | "ring" | "wet";
 /** One-shot effects. */
 export type Fx =
   | { k: "do"; what: Sound; id: string; to: string; x: number; y: number; n: number }
