@@ -28,14 +28,7 @@ export class Flight {
     $("hud").append(this.bar); document.body.append(this.going, this.stay);
     addEventListener("message", (e) => {
       if (e.origin !== location.origin || !w.round.guest || e.source !== w.round.guest.contentWindow || !toWar(e.data)) return;
-      const message = e.data as { k: string; profile?: Pick<Profile, "name" | "skin" | "color"> };
-      if (message.k === "mirror" && message.profile) {
-        const { name, skin, color } = message.profile, look: Pick<Profile, "name" | "skin" | "color"> = {};
-        if (typeof name === "string") look.name = name;
-        if (typeof skin === "string") look.skin = skin;
-        if (Number.isInteger(color)) look.color = color;
-        if (Object.keys(look).length) w.mirror(look);
-      }
+      if (e.data.k === "mirror") w.mirror(e.data.profile);
       if (e.data.k === "hello") { this.sent = ""; this.tell(); }
       if (e.data.k === "map") w.round.leave();
       if (e.data.k === "helm") { this.resume = false; this.fromShip = true; w.round.leave(); }
