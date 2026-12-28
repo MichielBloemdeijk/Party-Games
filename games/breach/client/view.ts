@@ -291,7 +291,7 @@ export class BreachView {
     const r = new THREE.InstancedMesh(old?.geometry ?? (name.startsWith("fossil") ? many(FOSSILS[Number(name[6])]) : this.look.shapes[name]()), plain(), old ? n * 2 : 128);
     r.setColorAt(0, WHITE);
     if (old) { r.instanceMatrix.array.set(old.instanceMatrix.array); r.instanceColor!.array.set(old.instanceColor!.array); old.removeFromParent(); old.dispose(); }
-    r.castShadow = r.receiveShadow = true; r.frustumCulled = false;
+    r.castShadow = name !== "nugget" && name !== "crystal"; r.receiveShadow = true; r.frustumCulled = false;
     this.layers.set(name, r); this.scene.add(r);
     return r;
   }

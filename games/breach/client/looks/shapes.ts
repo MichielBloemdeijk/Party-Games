@@ -24,12 +24,12 @@ export const block = bevel(1, 1, 1, 0.09), slab = bevel(1, 1, 1, 0.2);
 export const log = new THREE.CylinderGeometry(1, 1, 1, 12).rotateX(Math.PI / 2);
 /** An old trunk along z: bark with grooves in it, and sawn ends with rings and a crack. With colours of its own. */
 export const trunk = (() => {
-  const at: number[] = [], color: number[] = [], index: number[] = [], S = simple ? 10 : 16, groove = (k: number, z: number) => 1 - (k % 2 ? 0.1 : 0) + (some(k % S * 3.7 + z * 9) - 0.5) * 0.09, add = (x: number, y: number, z: number, c: [number, number, number]) => { at.push(x, y, z); color.push(...c); return at.length / 3 - 1; };
-  const L = [-0.5, -0.17, 0.2, 0.5], rows = L.map((z, n) => Array.from({ length: S }, (_, k) => { const a = k / S * Math.PI * 2, r = groove(k, n), b = k % 2 ? 0.5 : 0.95 + some(k + n * 5) * 0.4; return add(Math.cos(a) * r, Math.sin(a) * r, z + (n && n < 3 ? (some(k + n) - 0.5) * 0.1 : 0), [b, b, b]); }));
-  for (let n = 0; n < 3; n++) for (let k = 0; k < S; k++) { const a = rows[n][k], b = rows[n][(k + 1) % S], c = rows[n + 1][k], d = rows[n + 1][(k + 1) % S]; index.push(a, b, c, b, d, c); }
+  const at: number[] = [], color: number[] = [], index: number[] = [], S = simple ? 8 : 12, groove = (k: number, z: number) => 1 - (k % 2 ? 0.1 : 0) + (some(k % S * 3.7 + z * 9) - 0.5) * 0.09, add = (x: number, y: number, z: number, c: [number, number, number]) => { at.push(x, y, z); color.push(...c); return at.length / 3 - 1; };
+  const L = [-0.5, 0.06, 0.5], rows = L.map((z, n) => Array.from({ length: S }, (_, k) => { const a = k / S * Math.PI * 2, r = groove(k, n), b = k % 2 ? 0.5 : 0.95 + some(k + n * 5) * 0.4; return add(Math.cos(a) * r, Math.sin(a) * r, z + (n === 1 ? (some(k + n) - 0.5) * 0.1 : 0), [b, b, b]); }));
+  for (let n = 0; n < 2; n++) for (let k = 0; k < S; k++) { const a = rows[n][k], b = rows[n][(k + 1) % S], c = rows[n + 1][k], d = rows[n + 1][(k + 1) % S]; index.push(a, b, c, b, d, c); }
   for (const s of [-1, 1]) {
-    const ring = (r: number, c: [number, number, number], out: number) => Array.from({ length: S }, (_, k) => { const a = k / S * Math.PI * 2, g = r * groove(k, s < 0 ? 0 : 3); return add(Math.cos(a) * g, Math.sin(a) * g, s * (0.5 + out), c); });
-    const light: [number, number, number] = [2.5, 2.05, 1.55], dark: [number, number, number] = [1.3, 1, 0.72], rings = [ring(1, [0.7, 0.62, 0.55], 0), ring(0.88, light, 0.004), ring(0.68, light, 0.006), ring(0.62, dark, 0.006), ring(0.55, light, 0.006), ring(0.36, light, 0.008), ring(0.3, dark, 0.008), ring(0.22, light, 0.008)], mid = add(0, 0, s * 0.508, dark);
+    const ring = (r: number, c: [number, number, number], out: number) => Array.from({ length: S }, (_, k) => { const a = k / S * Math.PI * 2, g = r * groove(k, s < 0 ? 0 : 2); return add(Math.cos(a) * g, Math.sin(a) * g, s * (0.5 + out), c); });
+    const light: [number, number, number] = [2.5, 2.05, 1.55], dark: [number, number, number] = [1.3, 1, 0.72], rings = [ring(1, [0.7, 0.62, 0.55], 0), ring(0.88, light, 0.004), ring(0.62, light, 0.006), ring(0.54, dark, 0.006), ring(0.46, light, 0.006)], mid = add(0, 0, s * 0.508, dark);
     const face = (a: number, b: number, c: number) => (s > 0 ? index.push(a, b, c) : index.push(a, c, b));
     for (let n = 0; n + 1 < rings.length; n++) for (let k = 0; k < S; k++) { const l = (k + 1) % S; face(rings[n][k], rings[n][l], rings[n + 1][k]); face(rings[n][l], rings[n + 1][l], rings[n + 1][k]); }
     const last = rings[rings.length - 1]; for (let k = 0; k < S; k++) face(last[k], last[(k + 1) % S], mid);

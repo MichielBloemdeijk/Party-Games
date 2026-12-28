@@ -305,7 +305,9 @@ export class BreachHud {
       case "alarm": if (f.team === self?.team) { if (this.t - this.at.alarm > 8) again(this.kit.root, "hurt"); this.at.alarm = this.t; } break;
       case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: f.team === self?.team ? `You come back ${R.lastLives} more times` : `${clan(f.team)} has few lives left`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
       case "open": this.at.open = this.t; this.wheel.close(); this.kit.call(say("The wall falls!"), { color: "#ffd23f", seconds: 1.7 }); break;
-      case "cave": this.at.cave = this.t; this.kit.call("Last stand!", { small: self && self.lives > 0 ? `You have ${self.lives + Number(self.alive)} lives` : "This is your last life", color: "#ff5a3c", seconds: 1.8 }); break;
+      case "cave": this.at.cave = this.t;
+        // The news comes a moment before the number of lives does.
+        setTimeout(() => { const n = self ? self.lives + Number(self.alive) : 0; this.kit.call("Last stand!", { small: n > 1 ? `You have ${n} lives` : n ? "This is your last life" : "", color: "#ff5a3c", seconds: 1.8 }); }, 120); break;
       case "crack": { const mine = f.team === self?.team; if (f.left < 1) break; this.kit.call(mine ? say("Your core cracks!") : say("Core cracked!"), { small: mine ? `${f.left} of 3 parts left` : f.by === self?.team ? "Your clan heals, and there is loot" : `${clan(f.team)}: ${f.left} of 3 parts left`, color: TEAM_COLORS[f.team], seconds: 1.3 }); break; }
       case "quake": this.kit.call(say("Earthquake!"), { small: "New tunnels", seconds: 1.2 }); break;
       case "vein": this.vein = { i: f.i, until: performance.now() + 12000 }; this.kit.call(say("Gems!"), { small: "Follow the arrow", color: "#5cf2d6", seconds: 1.2 }); break;

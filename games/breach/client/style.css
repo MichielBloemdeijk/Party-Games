@@ -101,7 +101,7 @@ body.touch .gh-feed { left: auto; right: var(--safe-r); justify-items: end; top:
   #crests:has(.crest:nth-child(3):not([hidden])) .crest { --w: calc(80 * var(--u)); } #crests:has(.crest:nth-child(3):not([hidden])) .crest > i { width: calc(36 * var(--u)); height: calc(36 * var(--u)); } #crests:has(.crest:nth-child(3):not([hidden])) .crest > div { height: calc(17 * var(--u)); }
   .crest:nth-child(3) { right: calc(150 * var(--u)); } .crest:nth-child(4) { left: calc(150 * var(--u)); }
   /* What is called out comes below the bag and the map. */
-  body.touch .gh-calls { top: calc(var(--safe-t) + 372 * var(--u)); } .gh-call b { font-size: calc(54 * var(--u)); }
+  body.touch .gh-calls { top: calc(var(--safe-t) + 372 * var(--u)); } .gh-call b { font-size: calc(47 * var(--u)); }
   body.touch #chips { top: calc(var(--safe-t) + 190 * var(--u)); grid-template-columns: auto; } body.touch #small { top: calc(var(--safe-t) + 190 * var(--u)); } body.touch .gh-feed { top: calc(var(--safe-t) + 300 * var(--u)); }
 }
 @media (min-aspect-ratio: 1/1) {
@@ -146,4 +146,9 @@ body.show :is(#chips, #small, #plates, #touch, #hud .gh-list, #hud .gh-acts, #hu
 /* ---- the buttons always say what they are, also when you know them */
 #gh .gh-act.known { translate: none; } #gh .gh-act.known .hint { opacity: 1; transform: none; }
 /* A screen that is not wide: the pile goes on top of the map. */
-@media (max-aspect-ratio: 31/20) { body:not(.touch) #chips { left: var(--safe-l); bottom: calc(var(--safe-b) + 226 * var(--u) / var(--shape, 1.5)); } }
+@media (max-aspect-ratio: 31/20), (max-width: 900px) { body:not(.touch) #chips { left: var(--safe-l); bottom: calc(var(--safe-b) + 226 * var(--u) / var(--shape, 1.5)); } }
+@media (max-width: 560px) { body:not(.touch) #small { bottom: calc(var(--safe-b) + 112 * var(--u)); } body:not(.touch) #chips { bottom: calc(var(--safe-b) + 336 * var(--u) / var(--shape, 1.5)); } }
+/* Lives: small enough for four next to each other, and on a phone one heart with a number in it. */
+#gh .gh-row.me .hearts svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
+#gh .gh-board.small .hearts { counter-reset: lives; display: grid; place-items: center; width: calc(17 * var(--u)); height: calc(17 * var(--u)); } #gh .gh-board.small .hearts svg { grid-area: 1 / 1; width: calc(18 * var(--u)); height: calc(18 * var(--u)); } #gh .gh-board.small .hearts svg:not(.lost) { counter-increment: lives; z-index: 1; }
+#gh .gh-board.small .hearts::after { content: counter(lives); grid-area: 1 / 1; z-index: 2; font: 800 calc(11 * var(--u))/1 var(--title); color: #fff; } #gh .gh-board.small .gh-row.out .hearts { display: none; }
