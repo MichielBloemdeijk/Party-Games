@@ -109,7 +109,7 @@ export class MagnetStage extends Stage {
     if (push > 7) { pose.body = "fall"; pose.spin = this.time * 13 + a.x; pose.lean = 0.7; a.hero.obj.position.y = Math.min(0.5, (push - 7) * 0.06); }
     else if (push > 3.5) { pose.lean = 0.42; pose.arms = "up"; }
     const i = this.shown; if (i >= MAX) return; this.shown++;
-    const t = tone(p.tag), size = pose.size, safe = (p.shield > 0 ? 0.35 : 1) * (this.k.state().phase === "results" ? 0.3 : 1), wide = 0.8 * size * (1 + (own.snap ?? 0) ** 2 * 0.5);
+    const t = tone(p.tag), size = pose.size, safe = (p.shield > 0 ? 0.35 : 1) * (this.k.state().phase === "results" ? 0 : 1), wide = 0.8 * size * (1 + (own.snap ?? 0) ** 2 * 0.5);
     this.ghost(a, size);
     this.marks.mesh.setMatrixAt(i, this.m.makeScale(wide, 1, wide).setPosition(a.x, 0.035, a.y)); this.marks.look.setXYZW(i, p.tag === PLUS ? 1 : 0, full, 0, 0); this.marks.tint.setXYZW(i, t.r, t.g, t.b, safe);
     const k = (0.98 + 0.03 * Math.sin(this.time * 9 + i) * full + own.pop * 0.4) * size; this.shells.setMatrixAt(i, this.m.makeScale(k * 0.92, k * 1.1, k * 0.92).setPosition(a.x, 0.92 * size + a.z, a.y)); this.shellTint.setXYZW(i, t.r, t.g, t.b, (0.22 + 0.3 * full * full + own.pop * 0.2) * safe);

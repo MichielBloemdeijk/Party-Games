@@ -13,7 +13,7 @@ import { model } from "../models.ts";
 import { G, drawn, mat, paint, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Crowd, Many, PLATES, decal } from "./bits.ts";
+import { Crowd, Many, PLATES, bake, decal } from "./bits.ts";
 import { Limbs } from "./limbs.ts";
 
 /** How high the hands are. */
@@ -104,7 +104,7 @@ export class AirlockStage extends Stage {
     put(hull, bevel(X * 2 + 0.8, 0.24, 0.9, 0.06), hazard, 0, -0.1, front - 0.75); put(hull, bevel(X * 2 + 3, 0.7, 2.6, 0.12), dark, 0, -0.5, front - 2.6); for (let i = -3; i <= 3; i++) put(hull, puck(0.13, 0.12, 0.03, 12), mat(i % 2 ? "#ff5a3a" : "#7fe0ff", { glow: 2 }), i * X * 0.3, -0.1, front - 3.6, 1, false);
     const solar = mat("#2a4fb8", { metal: 0.5, rough: 0.25 });
     for (const s of [-1, 1]) { const g = new THREE.Group(); g.position.set(s * (X * 1.1 + 5), -6.4, front - 19); g.rotation.set(0.35, s * -0.35, s * 0.12); hull.add(g); put(g, G.tube, steel, 0, 0, 0, [0.22, 15, 0.22], false).rotation.z = Math.PI / 2; for (const k of [-1, 1]) for (let i = 0; i < 3; i++) put(g, bevel(2.1, 0.08, 4.4, 0.03), solar, s * (i * 2.25 - 1), 0, k * 2.6, 1, false); }
-    root.add(still(hull));
+    root.add(bake(hull));
 
     // The two halves of the door.
     const lock = this.wheel = new THREE.Group();
@@ -112,10 +112,10 @@ export class AirlockStage extends Stage {
       const d = new THREE.Group(), z = front - 0.62, w = X + 0.1, c = (s * w) / 2, ribs = 5;
       put(d, bevel(w, HIGH + 0.1, 0.42, 0.1), slate, c, HIGH / 2, z); for (let i = 0; i < 3; i++) put(d, bevel(w - 0.9, 1.12, 0.2, 0.12), cream, c + s * 0.3, 0.82 + i * 1.42, z + 0.24); put(d, bevel(w - 1.6, 0.34, 0.12, 0.06), teal, c + s * 0.4, 2.24, z + 0.36);
       for (let i = 0; i < ribs; i++) put(d, bevel(0.14, HIGH - 0.3, 0.26, 0.05), dark, s * (1 + ((w - 1.4) * i) / (ribs - 1)), HIGH / 2, z + 0.22);
-      put(d, bevel(0.56, HIGH + 0.1, 0.62, 0.1), hazard, s * 0.29, HIGH / 2, z); still(d); this.doors.push(d); root.add(d);
+      put(d, bevel(0.56, HIGH + 0.1, 0.62, 0.1), hazard, s * 0.29, HIGH / 2, z); bake(d); this.doors.push(d); root.add(d);
     }
     put(lock, puck(1.02, 0.24, 0.08, 40), mat(DARK, { metal: 0.3 }), 0, 0, 0).rotation.x = Math.PI / 2; const ring = own(new THREE.TorusGeometry(0.8, 0.15, 12, 40)); put(lock, ring, orange, 0, 0, 0.22); for (let i = 0; i < 3; i++) { const o = put(lock, bevel(1.5, 0.19, 0.18, 0.06), orange, 0, 0, 0.2); o.rotation.z = (i * Math.PI) / 3; } put(lock, puck(0.3, 0.36, 0.08, 24), steel, 0, 0, 0.24).rotation.x = Math.PI / 2;
-    still(lock); lock.position.set(0, HIGH / 2, front - 0.12); root.add(lock);
+    bake(lock); lock.position.set(0, HIGH / 2, front - 0.12); root.add(lock);
     // Two screens above the door that count.
     for (const s of [-1, 1]) {
       const c = document.createElement("canvas"); c.width = 256; c.height = 128; const t = own(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace;
@@ -135,7 +135,7 @@ export class AirlockStage extends Stage {
         float e = 1. - max(0., dot(N, V)); col += vec3(.18, .55, 1.) * pow(e, 3.2) * 1.5 * smoothstep(-.3, .3, day); col += vec3(1., .72, .3) * step(.76, d.a) * h * (1. - li) * .5; gl_FragColor = vec4(col, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })));
     const halo = new THREE.Mesh(sphere, own(new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { sun }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, vertexShader: vert, fragmentShader: "varying vec3 n, w, q; uniform vec3 sun; void main() { vec3 V = normalize(cameraPosition - w); float e = max(0., dot(-normalize(n), V)); float k = pow(smoothstep(0., .42, e), 2.4); gl_FragColor = vec4(vec3(.2, .55, 1.) * k * 1.3 * smoothstep(-.4, .5, dot(normalize(n), sun)), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }))); halo.scale.setScalar(1.075);
     this.planet.add(ball, halo); root.add(this.planet);
-    const boat = this.ship = new THREE.Group(); put(boat, G.ball, mat("#f4efe2"), 0, 0, 0, [1.6, 0.4, 0.5], false); put(boat, G.box, mat(ORANGE), -0.7, 0.1, 0, [0.8, 0.12, 2.2], false); put(boat, G.ball, mat("#7fe6ff", { glow: 3 }), -1.7, 0, 0, 0.32, false); still(boat); root.add(boat);
+    const boat = this.ship = new THREE.Group(); put(boat, G.ball, mat("#f4efe2"), 0, 0, 0, [1.6, 0.4, 0.5], false); put(boat, G.box, mat(ORANGE), -0.7, 0.1, 0, [0.8, 0.12, 2.2], false); put(boat, G.ball, mat("#7fe6ff", { glow: 3 }), -1.7, 0, 0, 0.32, false); bake(boat, false); root.add(boat);
 
     // Air that you can see.
     const count = this.k.mobile ? 70 : 150, sg = new THREE.InstancedBufferGeometry(), at = new Float32Array(count * 4); for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) at[i * 4 + c] = Math.abs(Math.sin(i * 12.9898 + c * 78.233) * 43758.5453) % 1;
@@ -162,10 +162,10 @@ export class AirlockStage extends Stage {
     if (t.kind === "junk") return this.junk(t);
     // A post with a wide grip on top, that turns to whoever hangs on it.
     const g = new THREE.Group(), turn = new THREE.Group(), pole = new THREE.Group(), post = new THREE.Group(), light = new THREE.MeshStandardMaterial({ color: "#7dffb0", emissive: "#3dff8a", emissiveIntensity: 1.6, roughness: 0.4 }), steel = mat(STEEL, { metal: 0.6, rough: 0.25 });
-    put(post, puck(0.5, 0.14, 0.05, 28), mat(DARK, { metal: 0.3 }), 0, 0.07, 0); put(post, puck(0.36, 0.2, 0.06, 24), steel, 0, 0.16, 0); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(post, puck(0.06, 0.08, 0.02, 6), steel, Math.cos(a) * 0.42, 0.17, Math.sin(a) * 0.42); } still(post);
+    put(post, puck(0.5, 0.14, 0.05, 28), mat(DARK, { metal: 0.3 }), 0, 0.07, 0); put(post, puck(0.36, 0.2, 0.06, 24), steel, 0, 0.16, 0); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(post, puck(0.06, 0.08, 0.02, 6), steel, Math.cos(a) * 0.42, 0.17, Math.sin(a) * 0.42); } bake(post);
     for (let i = 0; i < 4; i++) put(pole, puck(0.12, 0.25, 0.025, 18), mat(i % 2 ? "#f8efdd" : ORANGE, { rough: 0.4 }), 0, 0.33 + i * 0.24, 0);
     put(pole, puck(0.17, 0.12, 0.04, 18), steel, 0, GRIP - 0.1, 0); const cross = put(pole, puck(0.075, 1.02, 0.03, 14), steel, 0, GRIP, 0); cross.rotation.z = Math.PI / 2; for (const k of [-1, 1]) { put(pole, G.ball, steel, k * 0.52, GRIP, 0, 0.105); }
-    still(pole); for (const k of [-1, 1]) { const o = put(pole, puck(0.1, 0.27, 0.04, 16), light, k * 0.32, GRIP, 0, 1, false); o.rotation.z = Math.PI / 2; } const ring = new THREE.Mesh(G.flat, paint("#7dffb0", 0.8)); ring.position.y = 0.05; ring.scale.setScalar(0.85);
+    bake(pole); for (const k of [-1, 1]) { const o = put(pole, puck(0.1, 0.27, 0.04, 16), light, k * 0.32, GRIP, 0, 1, false); o.rotation.z = Math.PI / 2; } const ring = new THREE.Mesh(G.flat, paint("#7dffb0", 0.8)); ring.position.y = 0.05; ring.scale.setScalar(0.85);
     const ends = [-1, 1].map((k) => { const o = new THREE.Object3D(); o.position.set(k * 0.32, GRIP, 0); pole.add(o); return o; });
     turn.add(pole); g.add(post, turn, ring); Object.assign(g.userData, { ring, turn, pole, light, ends, free: () => { light.dispose(); ring.material.dispose(); this.grab.delete(this.keyOf(t)); } }); this.grab.set(this.keyOf(t), ends);
     return g;
