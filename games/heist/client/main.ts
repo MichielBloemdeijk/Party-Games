@@ -79,7 +79,7 @@ function hear(f: Fx): void {
   const t = TONE[f.k];
   if (t) tone(t[0], near * t[1]);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f, me, state); hud.event(f, state, me); hear(f); } });
+room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f, me, state); hud.event(f, state, me); if (view.wrecked) { hud.shout(view.wrecked); view.wrecked = ""; } hear(f); } });
 
 // ---------------------------------------------------------------- prediction
 

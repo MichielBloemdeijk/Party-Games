@@ -337,10 +337,12 @@ export class HeistSim extends Match<Player, Content, Meta> {
   smash(cell: number, vx: number, vy: number): void {
     const s = this.state, w = this.ground.place.w, x = cell % w + 0.5, y = Math.floor(cell / w) + 0.5;
     if (s.broken.includes(cell)) return;
-    s.broken.push(cell);
+    // The big piece in the middle of a room breaks as a whole.
+    const isle = this.ground.place.islands.find((i) => x > i.x && x < i.x + i.w && y > i.y && y < i.y + i.h);
+    if (isle) { for (let v = isle.y; v < isle.y + isle.h; v++) for (let u = isle.x; u < isle.x + isle.w; u++) s.broken.push(v * w + u); } else s.broken.push(cell);
     this.refresh();
-    this.fx("smash", String(cell), x, y, 1, Math.atan2(vy, vx));
-    this.noise(x, y, this.rules.wreckNoise);
+    this.fx("smash", String(cell), x, y, isle ? 3 : 1, Math.atan2(vy, vx));
+    this.noise(x, y, this.rules.wreckNoise * (isle ? 1.5 : 1));
     if (Object.hasOwn(this.content.loot, "bag") && this.rng() < this.rules.wreckCash) this.addLoot("bag", x, y, 0, Math.max(1, Math.round(this.lootDef("bag").value / 2)));
   }
   puddle(x: number, y: number): void { const b = new Bit(); Object.assign(b, { kind: "water", x, y, r: 0.85 }); this.state.bits.set(`b${++this.made}`, b); }

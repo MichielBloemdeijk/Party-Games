@@ -13,50 +13,52 @@ export const FLOOR = { planks: 0, bone: 1, checker: 2, carpet: 3, kitchen: 4, sa
 /** Walls: painted with panels below, stripes, damask, wood, stone, tiles, steel. 7 and up are outside. */
 export const PAPER = { paint: 0, stripes: 1, damask: 2, wood: 3, stone: 4, tiles: 5, steel: 6, brick: 7, ashlar: 8 } as const;
 export type Art = "pictures" | "shelves" | "banners" | "screens" | "pipes" | "none";
-export interface Theme extends Tones { name: string; floor: number; a: string; b: string; rug?: string; wall: number; wa: string; wb: string; trim: string; lamp: string; power: number; low: string[]; tall: string[]; art: Art }
+export interface Theme extends Tones { name: string; floor: number; a: string; b: string; rug?: string; weave: number; wall: number; wa: string; wb: string; trim: string; lamp: string; power: number; low: string[]; tall: string[]; art: Art }
 const T = (name: string, floor: keyof typeof FLOOR, a: string, b: string, wall: keyof typeof PAPER, wa: string, wb: string, trim: string, lamp: string, low: string, tall: string, art: Art, tones: [string, string, string], rug = "", power = 1): Theme =>
-  ({ name, floor: FLOOR[floor], a, b, wall: PAPER[wall], wa, wb, trim, lamp, low: low.split(" "), tall: tall.split(" "), art, wood: tones[0], cloth: tones[1], accent: tones[2], rug: rug || undefined, power });
+  ({ name, floor: FLOOR[floor], a, b, wall: PAPER[wall], wa, wb, trim, lamp, low: low.split(" "), tall: tall.split(" "), art, wood: tones[0], cloth: tones[1], accent: tones[2], rug: rug.split(":")[0] || undefined, weave: Number(rug.split(":")[1] ?? 1), power });
 
+/** Rugs: a colour, and one of eight designs. 1 medallion, 2 stripes, 3 round with rays, 4 diamonds, 5 frames in frames, 6 zebra, 7 round with rings, 8 waves. */
 /** Every building has rooms of its own, so that you know where you are. */
 const ROOMS: Record<string, Theme[]> = {
   museum: [
-    T("gallery", "bone", "#a8754a", "#8c5c38", "damask", "#8f2f3a", "#a8434a", "#e8d9b8", "#ffd9a0", "case chair", "bust column", "pictures", ["#6b3f28", "#8f2f3a", "#d9a441"], "#7a2432"),
-    T("egypt", "sand", "#cfa873", "#b98f5b", "stone", "#c9a66e", "#b18b55", "#2b6a8a", "#ffc27a", "case crate", "mummy mummy column", "banners", ["#8a6238", "#2b5fa8", "#d8a53c"]),
-    T("armoury", "marble", "#4d5468", "#39405a", "paint", "#3c5a86", "#2b3d63", "#cfd6e6", "#ffe2b4", "case chest", "knight knight column", "banners", ["#4a3528", "#a33b3f", "#c93b45"], "#7d2a38"),
-    T("bones", "planks", "#8a6a4a", "#6f5338", "paint", "#3f7f6d", "#2c5a4e", "#e9dfc6", "#ffe3ae", "case planter", "palm globe", "pictures", ["#7a4a2c", "#2f6f5f", "#d98a3c"], "#2f5f55"),
-    T("porcelain", "checker", "#eee9df", "#3f5f94", "stripes", "#dfe7f2", "#a9c0e2", "#ffffff", "#ffeccc", "case chest", "column palm", "shelves", ["#e4dccb", "#3f5f94", "#4f7fc4"]),
+    T("gallery", "bone", "#a8754a", "#8c5c38", "damask", "#8f2f3a", "#a8434a", "#e8d9b8", "#ffd9a0", "case chair", "bust column", "pictures", ["#6b3f28", "#8f2f3a", "#d9a441"], "#7a2432:1"),
+    T("egypt", "sand", "#cfa873", "#b98f5b", "stone", "#c9a66e", "#b18b55", "#2b6a8a", "#ffc27a", "case crate", "mummy mummy column", "banners", ["#8a6238", "#2b5fa8", "#d8a53c"], "#2b6a8a:2"),
+    T("armoury", "marble", "#4d5468", "#39405a", "paint", "#3c5a86", "#2b3d63", "#cfd6e6", "#ffe2b4", "case chest", "knight knight column", "banners", ["#4a3528", "#a33b3f", "#c93b45"], "#7d2a38:5"),
+    T("bones", "planks", "#8a6a4a", "#6f5338", "paint", "#3f7f6d", "#2c5a4e", "#e9dfc6", "#ffe3ae", "case planter", "palm globe", "pictures", ["#7a4a2c", "#2f6f5f", "#d98a3c"], "#d8cfb8:6"),
+    T("porcelain", "checker", "#eee9df", "#3f5f94", "stripes", "#dfe7f2", "#a9c0e2", "#ffffff", "#ffeccc", "case chest", "column palm", "shelves", ["#e4dccb", "#3f5f94", "#4f7fc4"], "#3f5f94:8"),
   ],
   villa: [
-    T("salon", "bone", "#b5794a", "#955c35", "damask", "#2f6f6a", "#3f877f", "#f0e2c4", "#ffcf8e", "chair chest", "clock lamp palm", "pictures", ["#7a4428", "#c4693f", "#e0a63c"], "#8f3a3f"),
-    T("library", "planks", "#7d5030", "#643d24", "wood", "#6b3f28", "#83502f", "#c99a5a", "#ffc276", "desk chair", "bookcase bookcase globe", "shelves", ["#6b3f28", "#2f5d4c", "#c39a3f"], "#5a2a2f"),
+    T("salon", "bone", "#b5794a", "#955c35", "damask", "#2f6f6a", "#3f877f", "#f0e2c4", "#ffcf8e", "chair chest", "clock lamp palm", "pictures", ["#7a4428", "#c4693f", "#e0a63c"], "#8f3a3f:3"),
+    T("library", "planks", "#7d5030", "#643d24", "wood", "#6b3f28", "#83502f", "#c99a5a", "#ffc276", "desk chair", "bookcase bookcase globe", "shelves", ["#6b3f28", "#2f5d4c", "#c39a3f"], "#5a2a2f:4"),
     T("kitchen", "kitchen", "#f0e9dc", "#c5533f", "tiles", "#f3ead8", "#e0c9a0", "#8fd0c8", "#fff0c9", "stove counter crate", "fridge barrel", "shelves", ["#d9a066", "#c8553d", "#8fd0c8"]),
-    T("bedroom", "carpet", "#6f5a94", "#8a74ae", "stripes", "#c9b6dc", "#b09acb", "#fff4e0", "#ffd2a4", "bed chest", "wardrobe lamp", "pictures", ["#8a5638", "#7a5fa8", "#ff9fb0"], "#4f3f78"),
+    T("bedroom", "carpet", "#6f5a94", "#8a74ae", "stripes", "#c9b6dc", "#b09acb", "#fff4e0", "#ffd2a4", "bed chest", "wardrobe lamp", "pictures", ["#8a5638", "#7a5fa8", "#ff9fb0"], "#e9d3e4:7"),
     T("garden", "sand", "#b9c2a4", "#96a383", "paint", "#8fbf8a", "#5f9a6a", "#f4f7e6", "#fff0b8", "planter planter chair", "palm palm", "none", ["#9a6a40", "#e8b84a", "#ff8a5c"]),
   ],
   hotel: [
-    T("lobby", "marble", "#ecdcc6", "#d3bb9a", "damask", "#b8873a", "#cda055", "#fff0cf", "#ffcf86", "counter chair", "column palm", "pictures", ["#6b3a26", "#a33b3f", "#d9a441"], "#a2333f"),
-    T("restaurant", "checker", "#f1e8da", "#2f3148", "wood", "#7a3f34", "#94503f", "#e9c27a", "#ffbe72", "table table table", "palm lamp", "pictures", ["#5f3226", "#b23a48", "#e9c27a"]),
-    T("suite", "carpet", "#a8566a", "#c27384", "stripes", "#f0c9bd", "#e2aa9f", "#fff6e6", "#ffd0a0", "bed chest chair", "wardrobe lamp", "pictures", ["#8a5236", "#c05a70", "#4c9aa8"], "#7d3550"),
-    T("bar", "planks", "#5f3f34", "#4a2f28", "paint", "#24506a", "#193a50", "#e0ae4e", "#ff9f5e", "counter table chair", "barrel lamp", "shelves", ["#5a3020", "#c8553d", "#e0ae4e"], "#27465e"),
+    T("lobby", "marble", "#ecdcc6", "#d3bb9a", "damask", "#b8873a", "#cda055", "#fff0cf", "#ffcf86", "counter chair", "column palm", "pictures", ["#6b3a26", "#a33b3f", "#d9a441"], "#a2333f:7"),
+    T("restaurant", "checker", "#f1e8da", "#2f3148", "wood", "#7a3f34", "#94503f", "#e9c27a", "#ffbe72", "table table table", "palm lamp", "pictures", ["#5f3226", "#b23a48", "#e9c27a"], "#8f2f3f:4"),
+    T("suite", "carpet", "#a8566a", "#c27384", "stripes", "#f0c9bd", "#e2aa9f", "#fff6e6", "#ffd0a0", "bed chest chair", "wardrobe lamp", "pictures", ["#8a5236", "#c05a70", "#4c9aa8"], "#f0d2c4:8"),
+    T("bar", "planks", "#5f3f34", "#4a2f28", "paint", "#24506a", "#193a50", "#e0ae4e", "#ff9f5e", "counter table chair", "barrel lamp", "shelves", ["#5a3020", "#c8553d", "#e0ae4e"], "#a8452f:2"),
     T("laundry", "kitchen", "#e6eef2", "#8ec3cf", "tiles", "#f2f6f6", "#9fd0d8", "#ff9f7a", "#f4fbff", "crate chest", "fridge barrel", "pipes", ["#c9a06a", "#5fa8b8", "#ff9f7a"]),
   ],
   bank: [
-    T("hall", "marble", "#dfe3ea", "#b7c0ce", "stone", "#cdd3de", "#b3bccb", "#d9a94a", "#ffe6ba", "counter counter chair", "column column palm", "banners", ["#5a3a28", "#2f5f8f", "#d9a94a"], "#2f4f84"),
+    T("hall", "marble", "#dfe3ea", "#b7c0ce", "stone", "#cdd3de", "#b3bccb", "#d9a94a", "#ffe6ba", "counter counter chair", "column column palm", "banners", ["#5a3a28", "#2f5f8f", "#d9a94a"], "#2f4f84:3"),
     T("office", "carpet", "#3f6a72", "#4f7f86", "paint", "#8fb0b4", "#5f858c", "#f0ead8", "#ffe9c4", "desk desk computer", "bookcase palm", "pictures", ["#8a5a38", "#2f6a5a", "#e0783f"]),
     T("security", "steel", "#56607a", "#454e66", "paint", "#4a5878", "#333e5c", "#ffb347", "#a8dcff", "computer computer crate", "server server", "screens", ["#5b6478", "#31508a", "#ffb347"]),
-    T("board", "bone", "#9a6238", "#7d4c2a", "wood", "#7a4a2c", "#935c38", "#dcb06a", "#ffd294", "table chair desk", "clock globe bookcase", "pictures", ["#5f3522", "#8f2f3a", "#d9a441"], "#23406b"),
-    T("archive", "planks", "#93805f", "#7a694c", "paint", "#a89a78", "#7f7458", "#e8dcbc", "#fff0c4", "crate crate desk", "bookcase server barrel", "pipes", ["#8a6a42", "#5f7a5a", "#c8553d"]),
+    T("board", "bone", "#9a6238", "#7d4c2a", "wood", "#7a4a2c", "#935c38", "#dcb06a", "#ffd294", "table chair desk", "clock globe bookcase", "pictures", ["#5f3522", "#8f2f3a", "#d9a441"], "#23406b:5"),
+    T("archive", "planks", "#93805f", "#7a694c", "paint", "#a89a78", "#7f7458", "#e8dcbc", "#fff0c4", "crate crate desk", "bookcase server barrel", "pipes", ["#8a6a42", "#5f7a5a", "#c8553d"], "#5f7a5a:2"),
   ],
 };
 export const SAFE = T("vault", "steel", "#77859c", "#5f6c84", "steel", "#8c9ab0", "#6f7d95", "#f0b83c", "#ffd36a", "gold gold", "boxes boxes", "none", ["#6f7c92", "#b08a3c", "#ffc83d"], "", 1.25);
 
 /** Which kind of room each room is. Everybody works out the same, because it only depends on the building. */
 export function themesOf(p: Place, building: string, level: LevelDef): Theme[] {
-  const all = ROOMS[building] ?? ROOMS[["museum", "villa", "hotel", "bank"][Math.floor(some(level.name.length + level.rooms) * 4)]], used = new Map<Theme, number>();
+  const all = ROOMS[building] ?? ROOMS[["museum", "villa", "hotel", "bank"][Math.floor(some(level.name.length + level.rooms) * 4)]], used = new Map<Theme, number>(), list: Theme[] = [];
   return p.rooms.map((r, n) => {
-    if (r.vault) return SAFE;
+    if (r.vault) { list.push(SAFE); return SAFE; }
     // Another one than the neighbours, and all of them before one comes again.
-    const seed = r.x * 3 + r.y * 7 + p.cars[0].x, list = [...all].sort((a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0) || some(seed + all.indexOf(a) * 5) - some(seed + all.indexOf(b) * 5)), t = n === 0 && r.w * r.h > 40 ? list.find((x) => x === all[0]) ?? list[0] : list[0];
+    const cost = (x: Theme) => (used.get(x) ?? 0) + Math.max(0, ...p.rooms.slice(0, n).map((q, m) => (list[m] === x ? Math.max(0, 2.2 - 0.17 * Math.hypot(q.x + q.w / 2 - r.x - r.w / 2, q.y + q.h / 2 - r.y - r.h / 2)) : 0))) + some(r.x * 3 + r.y * 7 + p.cars[0].x + all.indexOf(x) * 5) * 0.4;
+    const t = n === 0 && r.w * r.h > 40 ? all[0] : [...all].sort((x, y) => cost(x) - cost(y))[0]; list.push(t);
     used.set(t, (used.get(t) ?? 0) + 1);
     return t;
   });
@@ -71,7 +73,7 @@ export function floors(p: Place, themes: Theme[], mirror: Mirror): { mesh: THREE
   const at: number[] = [], kind: number[] = [], a: number[] = [], b: number[] = [], rug: number[] = [], room: number[] = [], c = new THREE.Color();
   const quad = (x: number, y: number, w: number, h: number, t: Theme, r: Room, rugs: boolean) => {
     for (const [u, v] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) {
-      at.push(x + u * w, 0.012, y + v * h); room.push(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2); kind.push(t.floor, rugs ? 1 : 0);
+      at.push(x + u * w, 0.012, y + v * h); room.push(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2); kind.push(t.floor, rugs ? t.weave : 0);
       c.set(t.a); a.push(c.r, c.g, c.b); c.set(t.b); b.push(c.r, c.g, c.b); c.set(t.rug ?? t.a); rug.push(c.r, c.g, c.b);
     }
   };
@@ -110,12 +112,25 @@ export function floors(p: Place, themes: Theme[], mirror: Mirror): { mesh: THREE
       }
       // A band of darker stone or wood along the walls.
       if (k != 3 && vKind.y > -.5) { float bd = line(wall - .3, .1, e); c = mix(c, vB * .55, bd * .75); c = mix(c, c * 1.3, line(wall - .2, .012, e) + line(wall - .4, .012, e)); }
-      if (vKind.y > .5) { // A rug with a border, a medallion and fringes.
-        vec2 half_ = min(vRoom.zw - 1.15, vec2(3.4, 2.6)), q = p - vRoom.xy, a = half_ - abs(q); float i = min(a.x, a.y), fr = step(-.1, a.x) * step(a.x, .0) * step(0., a.y) * step(.35, fract(q.y * 9.));
-        if (i > 0. || fr > .5) { vec3 g = vRug, gold = vec3(.8, .6, .28), dk = vRug * .45; vec2 z = q / .52, w = abs(fract(vec2(z.x + z.y, z.x - z.y)) - .5); g = mix(g, g * 1.45, smoothstep(.1, .06, length(w)) * .8); g = mix(g, dk, smoothstep(.02, .01, abs(max(w.x, w.y) - .46)) * .5);
-          float md = length(q / vec2(1.25, 1.)); float star_ = md + .07 * cos(atan(q.y, q.x) * 8.); if (half_.y > 1.2) { g = mix(g, dk, smoothstep(.86, .84, star_)); g = mix(g, gold, line(star_ - .85, .03, e)); g = mix(g, vRug * 1.5, smoothstep(.52, .5, star_)); g = mix(g, gold, line(star_ - .5, .025, e) + smoothstep(.17, .15, md)); }
-          g = mix(g, dk, step(i, .42)); g = mix(g, gold, line(i - .42, .025, e) + line(i - .1, .025, e)); g = mix(g, vRug * 1.6, step(i, .4) * step(.13, i) * smoothstep(.09, .06, length(vec2(fract((abs(a.x - i) < .001 ? q.y : q.x) / .34) - .5, (i - .26) / .34)))); g = mix(g, vec3(.85, .78, .6), step(i, 0.));
-          g *= .8 + .36 * mix(.5, s.b, far) + .08 * n.g; c = g; fR = .95; fH = .02 + s.b * .01 * far; fShine = 0.; } else c *= 1. - .35 * smoothstep(-.18, 0., i); }
+      if (vKind.y > .5) { // A rug, in one of eight designs. Long ones have a border and fringes, round ones only an edge.
+        int w_ = int(vKind.y + .5); bool round_ = w_ == 3 || w_ == 7; vec2 half_ = min(vRoom.zw - .95, vec2(3.4, 2.6)), q = p - vRoom.xy; if (round_) half_ = vec2(min(half_.x, half_.y) + .25); vec2 a = half_ - abs(q); float rad = length(q), ang = atan(q.y, q.x), i = round_ ? half_.x - rad : min(a.x, a.y);
+        if (w_ == 6) i += .22 * sin(ang * 5.) + .12 * sin(ang * 9. + 1.) - .25;
+        float fr = round_ || w_ == 6 ? 0. : step(-.1, a.x) * step(a.x, .0) * step(0., a.y) * step(.35, fract(q.y * 9.));
+        if (i > 0. || fr > .5) {
+          vec3 g = vRug, gold = vec3(.8, .6, .28), dk = vRug * .42, lt = mix(vRug * 1.5, vec3(.93, .86, .72), .45); float bo = 1.;
+          if (w_ == 1) { vec2 z = q / .52, w = abs(fract(vec2(z.x + z.y, z.x - z.y)) - .5); g = mix(g, g * 1.45, smoothstep(.1, .06, length(w)) * .8); g = mix(g, dk, smoothstep(.02, .01, abs(max(w.x, w.y) - .46)) * .5);
+            float md = length(q / vec2(1.25, 1.)), star_ = md + .07 * cos(ang * 8.); g = mix(g, dk, smoothstep(.86, .84, star_)); g = mix(g, gold, line(star_ - .85, .03, e)); g = mix(g, vRug * 1.5, smoothstep(.52, .5, star_)); g = mix(g, gold, line(star_ - .5, .025, e)); }
+          else if (w_ == 2) { float u = q.x / .56, s_ = floor(u), v = fract(u); int c_ = int(mod(s_, 4.)); g = c_ == 0 ? vRug : c_ == 1 ? lt : c_ == 2 ? dk : gold * .9; float zz = abs(fract(q.y / .34) - .5) * .5; g = mix(g, c_ == 1 ? vRug : lt, line(abs(v - .5) * .56 - .02 - zz * .36, .03, e) * (c_ == 3 ? 0. : 1.)); g = mix(g, dk, line(min(v, 1. - v) * .56, .02, e)); }
+          else if (w_ == 3) { float ray = step(0., sin(ang * 16.)); g = mix(vRug, lt, ray * smoothstep(half_.x - .55, half_.x - .57, rad) * smoothstep(.62, .64, rad)); g = mix(g, gold, line(rad - .62, .04, e) + line(rad - half_.x + .52, .035, e)); g = mix(g, dk, smoothstep(.58, .56, rad)); }
+          else if (w_ == 4) { vec2 z = q / vec2(1.1, 1.1), d_ = vec2(z.x + z.y, z.x - z.y), id = floor(d_); float od = mod(id.x + id.y, 2.); g = od > .5 ? vRug : mix(vRug, dk, .75); if (mod(id.x, 2.) > .5 && od < .5) g = lt * .8; vec2 th = abs(fract(d_ + .5) - .5); g = mix(g, gold, line(min(th.x, th.y), .012, e) * step(.3, fract(dot(q, vec2(6.))))); }
+          else if (w_ == 5) { float ri = i / .34; int c_ = int(mod(floor(ri), 4.)); g = c_ == 0 ? dk : c_ == 1 ? vRug : c_ == 2 ? lt * .85 : vRug * .75; g = mix(g, gold, line(fract(ri + .5) * .34 - .17, .02, e)); vec2 co = abs(q); if (abs(co.x - half_.x - co.y + half_.y) < .03) g = gold; bo = 0.; }
+          else if (w_ == 6) { float st = sin(q.x * 6.5 + sin(q.y * 2.6) * 1.5 + texture2D(noise, q * .16).r * 7.); g = mix(vec3(.9, .86, .76), vec3(.09, .08, .1), smoothstep(-.12, .12, st)); bo = 0.; }
+          else if (w_ == 7) { int c_ = int(mod(floor(rad / .42), 3.)); g = c_ == 0 ? vRug : c_ == 1 ? lt : vRug * .72; float pe = abs(fract(ang * 14. / 6.2832) - .5); g = mix(g, gold, smoothstep(.1, .07, length(vec2(pe * rad * .45, mod(rad, .42) - .21))) * step(.4, rad)); }
+          else { float wv = fract((q.y + .16 * sin(q.x * 3.2)) / .46); g = mix(vRug, dk * 1.3, smoothstep(.5, .48, wv)); g = mix(g, lt, line((wv - .5) * .46, .022, e) + line(min(wv, 1. - wv) * .46, .022, e)); }
+          if (round_) { g = mix(g, dk, step(i, .16)); g = mix(g, gold, line(i - .17, .025, e)); }
+          else if (bo > .5) { g = mix(g, dk, step(i, .42)); g = mix(g, gold, line(i - .42, .025, e) + line(i - .1, .025, e)); g = mix(g, lt, step(i, .4) * step(.13, i) * smoothstep(.09, .06, length(vec2(fract((abs(a.x - i) < .001 ? q.y : q.x) / .34) - .5, (i - .26) / .34)))); }
+          g = mix(g, vec3(.85, .78, .6), fr); g *= .8 + .36 * mix(.5, s.b, far) + .08 * n.g; c = g; fR = .95; fH = .02 + s.b * .01 * far; fShine = 0.;
+        } else c *= 1. - .35 * smoothstep(-.18, 0., i); }
       // Corners gather dust and shadow.
       c *= .62 + .38 * smoothstep(.0, .55, wall); diffuseColor.rgb = c;`,
     rough: "roughnessFactor = fR;",

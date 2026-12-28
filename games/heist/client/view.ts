@@ -137,7 +137,7 @@ export class View {
     this.things.clear(); this.bits.clear(); this.cops = [];
     this.building = new Building(ground.place, level, state.building, this.mirror, colors);
     this.scene.add(this.building.obj);
-    for (const i of state.broken) this.building.smash(i, true);
+    for (const i of state.broken) this.building.smash(i);
     this.watch = []; this.rides = [];
     this.eyes = ground.place.cameras.map(() => { const c = new Cone(1.7); this.scene.add(c.obj); return c; });
     this.beams = ground.place.lasers.map((l) => { const b = new Beam(l); this.scene.add(b.obj); return b; });
@@ -447,6 +447,10 @@ export class View {
       case "ram": if (f.id === "car") e.sparks(f.x, 0.6, f.y, 26, "#ffd27a", { speed: 6, up: 4 }); e.burst(f.x, 0.8, f.y, 14, "#a4683f", { speed: 5, size: 0.16 }); e.dust(f.x, f.y, 5); e.shake(0.3 * close); if (close > 0.5) F.hit(0.07); break;
       case "smash": {
         const b = this.building?.smash(Number(f.id)); e.burst(f.x, 0.6, f.y, 20, b?.tones.wood ?? "#a4683f", { speed: 6, up: 5, size: 0.2, a: f.a, cone: 2.4 } as never); e.confetti(f.x, 0.9, f.y, 12, { colors: ["#f8f4e8", "#efe6d0", "#ffffff"], speed: 3, up: 4 } as never); e.dust(f.x, f.y, 8);
+        if (b?.name) { // The big piece of the room. Everybody hears that.
+          for (let i = 0; i < 5; i++) { const x = b.x + (some(i) - 0.5) * 2.4, y = b.y + (some(i + 5) - 0.5) * 1.6; e.burst(x, 0.8, y, 16, b.tones.wood, { speed: 7, up: 7, size: 0.26, a: f.a, cone: 3 } as never); e.dust(x, y, 7); }
+          e.ring(b.x, b.y, 7, "#fff0c8", 0.5); e.shake(0.35 * close); if (close > 0.5) F.hit(0.12); this.wrecked = b.name;
+        }
         e.shake(0.4 * close); if (close > 0.5) { F.hit(0.07); F.kick(dx, dy, 0.5 * close); } break;
       }
       case "laser": this.beams[Number(f.id)]?.hit(); e.sparks(f.x, 0.9, f.y, 22, "#ff5a4a", { speed: 4 }); e.ring(f.x, f.y, 6, "#ff3b30", 0.6); if (mine) { F.hit(0.08); e.shake(0.35); } break;
@@ -498,6 +502,8 @@ export class View {
   /** Sounds that belong to a moment in the picture. */
   heard: (what: "bolt" | "vault") => void = () => {};
   /** Across the road that leads out of town, from the moment that the alarm rings. A car goes right through it. */
+  /** The big thing that somebody just ran through, for the words on the screen. */
+  wrecked = "";
   private blocks: { obj: THREE.Group; broken: number; a: number; flies: { x: number; y: number; z: number; r: number }[] }[] = [];
   private breakBlock(x: number, y: number, a: number): void { for (const b of this.blocks) if (!b.broken && Math.hypot(b.obj.position.x - x, b.obj.position.z - y) < 6) { b.broken = 0.001; b.a = a; b.flies = b.obj.children.map((_, i) => ({ x: 9 + some(i) * 5, y: 6 + some(i + 3) * 4, z: (i % 2 ? 1 : -1) * (2 + some(i + 6) * 4), r: 5 + some(i + 9) * 8 })); } }
   private drawBlocks(on: boolean, dt: number): void {

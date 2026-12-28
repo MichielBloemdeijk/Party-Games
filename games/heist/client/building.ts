@@ -8,10 +8,23 @@ import type { Mirror } from "./mirror.ts";
 import { GAP, floors, themesOf, windowsOf, type Theme } from "./rooms.ts";
 import { G, drop, mat, put, shade, soft, some, still, turned } from "./shapes.ts";
 import { Street } from "./street.ts";
+import { SHOWPIECES } from "./showpieces.ts";
 import { cameraModel, fuseModel, phoneModel } from "./things.ts";
 import { Movers, walls, type Clear } from "./walls.ts";
 
 const H = Math.PI / 2, BRASS = () => mat("#e0ae4e", { metal: 0.75, rough: 0.28 });
+/** How high the chandeliers hang. */
+const LAMP = 3.3;
+/** The chain of a chandelier, that fades away where the ceiling would be. */
+let links: THREE.Mesh | null = null;
+function chain(): THREE.Object3D {
+  if (!links) {
+    const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = 32; c.height = 512; g.lineWidth = 5;
+    for (let i = 0; i < 20; i++) { g.strokeStyle = i % 2 ? "#ffd98a" : "#c8913c"; g.globalAlpha = Math.min(1, i / 13); g.beginPath(); g.ellipse(16, 12 + i * 25.6, i % 2 ? 4 : 9, 17, 0, 0, 7); g.stroke(); }
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; links = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 3).translate(0, 2, 0), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+  }
+  return links.clone();
+}
 /** A door that can open: how far it is, and how far it wants to be. */
 interface Gate { obj: THREE.Group; left: THREE.Group; right: THREE.Group | null; wheel: THREE.Group | null; bolts: THREE.Object3D[] | null; kind: number; open: number; want: number; speed: number; turn: number }
 
@@ -29,7 +42,7 @@ export class Building {
   readonly beacons: { x: number; y: number }[] = [];
   /** What goes down when it stands in the way. */
   readonly movers: Movers;
-  private low = new THREE.Group(); private rooms_ = new THREE.Group();
+  private low = new THREE.Group(); private tall = new THREE.Group(); private rooms_ = new THREE.Group();
   private broken = new Set<number>();
   private free: (() => void)[] = [];
   private place: Place;
@@ -46,10 +59,18 @@ export class Building {
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= p.w || y >= p.h ? 0 : p.cells[y * p.w + x]), roomAt = (x: number, y: number) => p.rooms.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 
     // ------------------------------------------------ what stands in the rooms
-    const tall = new THREE.Group(), hung = new THREE.Group();
+    const tall = this.tall, hung = new THREE.Group(), isle = new Set<number>();
+    // One big piece in the middle of a room, over several squares.
+    p.islands.forEach((i, k) => {
+      const t = themes[roomAt(i.x, i.y)] ?? themes[0], s = SHOWPIECES[t.name], g = new THREE.Group(), cells: number[] = [], x = i.x + i.w / 2, y = i.y + i.h / 2;
+      for (let v = i.y; v < i.y + i.h; v++) for (let u = i.x; u < i.x + i.w; u++) { const n = v * p.w + u; cells.push(n); isle.add(n); this.tones.set(n, s ? { ...t, wood: s.bits } : t); }
+      g.position.set(x, 0.01, y); g.rotation.y = i.h > i.w ? -H : 0; g.userData.tag = `i${k}`; s?.draw(g, Math.max(i.w, i.h), t);
+      if (s?.high) { g.userData.cell = [i.x, i.y]; movers.add(cells, i.y + i.h - 0.2, 1.7); (g.userData as { high?: boolean }).high = true; }
+      (s?.high ? tall : this.low).add(g); lights.push({ x, y, color: s?.light ?? t.lamp, reach: 3.6, power: 0.7 });
+    });
     for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
       const c = at(x, y), n = y * p.w + x;
-      if (c !== CELL.TALL && c !== CELL.LOW) continue;
+      if ((c !== CELL.TALL && c !== CELL.LOW) || isle.has(n)) continue;
       const t = themes[roomAt(x, y)] ?? themes[0], g = new THREE.Group(), list = c === CELL.TALL ? t.tall : t.low, kind = list[Math.floor(some(n * 1.7 + 3) * list.length)];
       // The back goes against the wall.
       const back = at(x, y - 1) === CELL.WALL ? 0 : at(x - 1, y) === CELL.WALL ? H : at(x + 1, y) === CELL.WALL ? -H : at(x, y + 1) === CELL.WALL ? 0 : some(n) < 0.5 ? 0 : (Math.floor(some(n + 5) * 4) - 1) * H;
@@ -85,7 +106,7 @@ export class Building {
       for (let n = 0; n < many; n++) {
         const x = cx + (many > 1 && r.w >= r.h ? (n - 0.5) * r.w * 0.5 : 0), y = cy + (many > 1 && r.h > r.w ? (n - 0.5) * r.h * 0.5 : 0);
         lights.push({ x, y, color: t.lamp, reach: Math.max(5.5, Math.min(9, Math.hypot(r.w, r.h) * 0.72)), power: 1.18 * t.power });
-        if (r.w >= 6 && r.h >= 6 && !r.vault && !["security", "archive", "laundry", "kitchen", "garden"].includes(t.name) && !software) { const g = new THREE.Group(); chandelier(g, r.w * r.h > 60); still(g, { shadow: false }); g.position.set(x, 2.75, y); this.obj.add(g); this.lamps.push({ obj: g, x, y, up: 0 }); }
+        if (r.w >= 6 && r.h >= 6 && !r.vault && ["salon", "lobby", "hall", "gallery", "restaurant", "board"].includes(t.name) && many < 2 && this.lamps.length < 3 && !software) { const g = new THREE.Group(); chandelier(g, r.w * r.h > 48); still(g, { shadow: false }); g.add(chain()); g.position.set(x, LAMP, y); this.obj.add(g); this.lamps.push({ obj: g, x, y, up: 0 }); }
       }
       // A red lamp on the back wall, next to a door and never above it.
       let bx = r.x + r.w / 2; { let least = 99; for (let x = r.x + 0.7; x <= r.x + r.w - 0.7; x += 0.35) { const free = p.doors.every((d) => !d.flat || Math.abs(d.y + 0.5 - r.y) > 1.2 || Math.abs(d.x + 1 - x) > 1.35), far = Math.abs(x - r.x - r.w / 2 - 0.8); if (free && at(Math.floor(x), r.y - 1) === CELL.WALL && far < least) { least = far; bx = x; } } }
@@ -197,15 +218,15 @@ export class Building {
     return { obj: g, left: hinge, right: null, wheel, bolts, kind: DOOR.VAULT, open: 0, want: 0, speed: 0, turn: 0 };
   }
 
-  /** What is broken cannot be made whole again. */
-  smash(cell: number, quiet = false): { x: number; y: number; tones: Tones } | null {
+  /** What is broken cannot be made whole again. The big piece in the middle of a room goes as a whole, and says its name. */
+  smash(cell: number): { x: number; y: number; tones: Tones; name: string } | null {
     if (this.broken.has(cell)) return null;
-    this.broken.add(cell);
-    (this.low.userData.lose as (t: string) => void)(String(cell));
-    const x = cell % this.place.w + 0.5, y = Math.floor(cell / this.place.w) + 0.5, g = new THREE.Group(), tones = this.tones.get(cell) ?? this.themes[0];
-    wreck(g, cell, tones); still(g); g.position.set(x, 0.01, y); this.obj.add(g);
-    void quiet;
-    return { x, y, tones };
+    const p = this.place, W = p.w, x = cell % W, y = Math.floor(cell / W), k = p.islands.findIndex((i) => x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h), i = p.islands[k], tones = this.tones.get(cell) ?? this.themes[0], g = new THREE.Group(), all: number[] = [];
+    if (i) for (let v = i.y; v < i.y + i.h; v++) for (let u = i.x; u < i.x + i.w; u++) all.push(v * W + u); else all.push(cell);
+    for (const n of all) { this.broken.add(n); const o = new THREE.Group(); wreck(o, n, tones); o.position.set(n % W + 0.5, 0, Math.floor(n / W) + 0.5); g.add(o); }
+    for (const from of [this.low, this.tall]) (from.userData.lose as (t: string) => void)(i ? `i${k}` : String(cell));
+    still(g); g.position.y = 0.01; this.obj.add(g);
+    return i ? { x: i.x + i.w / 2, y: i.y + i.h / 2, tones, name: SHOWPIECES[this.themes[p.rooms.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)]?.name]?.name ?? "" } : { x: x + 0.5, y: y + 0.5, tones, name: "" };
   }
 
   /** For the door of the vault: how long ago it was unlocked, in seconds. */
@@ -234,7 +255,7 @@ export class Building {
     for (const l of this.lamps) {
       // A lamp between you and the camera goes up, out of the way.
       const near = shut || (!!me && me.all) || (!!me && Math.abs(me.x - l.x) < 2 && me.y - l.y < 1.4 && me.y - l.y > -3.6) ? 1 : 0; l.up += (near - l.up) * Math.min(1, dt * 5);
-      l.obj.position.y = 2.75 + l.up * 5; l.obj.visible = l.up < 0.96; l.obj.rotation.set(Math.sin(now * 0.9 + l.x) * 0.03, 0, Math.cos(now * 0.7 + l.y) * 0.03);
+      l.obj.position.y = LAMP + l.up * 5; l.obj.visible = l.up < 0.96; l.obj.rotation.set(Math.sin(now * 0.9 + l.x) * 0.03, 0, Math.cos(now * 0.7 + l.y) * 0.03);
     }
   }
   dispose(): void { for (const f of this.free) f(); this.movers.free(); this.street.dispose(); drop(this.obj); }

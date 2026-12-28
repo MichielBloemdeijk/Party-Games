@@ -31,6 +31,8 @@ export interface Place {
   phone: Spot & { a: number }; fuse: Spot & { a: number };
   /** Where the prize stands, on its own stage. */
   stage: Spot | null;
+  /** One big thing in the middle of a room, over several squares. Run into it, and all of it breaks. */
+  islands: { x: number; y: number; w: number; h: number }[];
   /** Things that block one half of the road, for the cars that leave. */
   bins: { s: number; side: number }[];
 }
@@ -143,18 +145,29 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   for (let n = 0; n < 1 + (crews > 2 ? 1 : 0); n++) wayIn(int(rng, 0, 3), rng() < 0.5 ? DOOR.LOCKED : DOOR.OPEN);
   for (const d of doors) { set(d.x, d.y, CELL.FLOOR); if (d.flat) set(d.x + 1, d.y, CELL.FLOOR); else set(d.x, d.y + 1, CELL.FLOOR); }
 
-  const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, stage: null, bins: [] };
+  const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, stage: null, islands: [], bins: [] };
   // The prize stands in the middle of the largest room, with nothing else around it.
   const hall = level.guarded && vault >= 0 ? rooms[vault] : rooms.filter((r) => !r.vault).sort((a, b) => Math.min(b.w, b.h, 9) * 9 + b.w * b.h - Math.min(a.w, a.h, 9) * 9 - a.w * a.h)[0], prized = !!sizes(level.prize);
   if (prized) place.stage = { x: Math.round(hall.x + hall.w / 2), y: Math.round(hall.y + hall.h / 2) };
   const byDoor = (x: number, y: number, far: number) => doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y) < far);
   // Something to hide behind, most of it along the walls, as in a real room. It never makes a way narrower than two squares.
-  for (const r of rooms) for (let n = Math.floor(r.w * r.h * 1.3), left = Math.floor(r.w * r.h / 6.5), mid = Math.floor(r.w * r.h / 26); n > 0 && left > 0; n--) {
+  // First one big piece in the middle of every room that has space for people to walk around it.
+  for (const r of rooms) {
+    if (r.vault || (place.stage && r === hall) || Math.min(r.w, r.h) < 6) continue;
+    const long = Math.max(r.w, r.h) >= 7 ? 3 : 2, w_ = r.w >= r.h ? long : 2, h_ = r.w >= r.h ? 2 : long, x0 = r.x + Math.round((r.w - w_) / 2), y0 = r.y + Math.round((r.h - h_) / 2);
+    let fits = true;
+    for (let y = y0; y < y0 + h_; y++) for (let x = x0; x < x0 + w_; x++) if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.3)) fits = false;
+    if (!fits) continue;
+    for (let y = y0; y < y0 + h_; y++) for (let x = x0; x < x0 + w_; x++) set(x, y, CELL.LOW);
+    if (roomy(place, r)) place.islands.push({ x: x0, y: y0, w: w_, h: h_ }); else for (let y = y0; y < y0 + h_; y++) for (let x = x0; x < x0 + w_; x++) set(x, y, CELL.FLOOR);
+  }
+  const isle = (r: Room) => place.islands.some((i) => i.x >= r.x && i.x < r.x + r.w && i.y >= r.y && i.y < r.y + r.h);
+  for (const r of rooms) for (let n = Math.floor(r.w * r.h * 1.3), left = Math.floor(r.w * r.h / 6.5), mid = isle(r) ? 0 : Math.floor(r.w * r.h / 26); n > 0 && left > 0; n--) {
     let x = int(rng, r.x, r.x + r.w - 1), y = int(rng, r.y, r.y + r.h - 1);
     if (n > r.w * r.h / 3) { const k = int(rng, 0, 4); if (k < 2) y = r.y; else if (k === 2) y = r.y + r.h - 1; else if (k === 3) x = r.x; else x = r.x + r.w - 1; }
     const back = y === r.y, wall = x === r.x || back || x === r.x + r.w - 1 || y === r.y + r.h - 1;
     if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.6) || (place.stage && r === hall && Math.hypot(place.stage.x - x - 0.5, place.stage.y - y - 0.5) < (r.vault ? 1.9 : 2.7)) || (!wall && mid <= 0)) continue;
-    set(x, y, rng() < (back ? 0.4 : wall ? 0.8 : 0.35) ? CELL.LOW : CELL.TALL);
+    set(x, y, !wall || rng() < (back ? 0.4 : 0.8) ? CELL.LOW : CELL.TALL);
     if (!roomy(place, r)) set(x, y, CELL.FLOOR); else { left--; if (!wall) mid--; }
   }
 

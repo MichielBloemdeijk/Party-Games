@@ -77,6 +77,8 @@ export class Hud {
     document.getElementById("hud")!.prepend(this.cars, this.noise, this.arrow, this.way, this.tally, this.left);
   }
 
+  /** Somebody ran through the big thing in the middle of a room. */
+  shout(name: string): void { this.kit.call(name, { small: "Everybody heard that", color: "#ffd34d", seconds: 1.5 }); }
   event(f: Fx, state: HeistState, me: string): void {
     const self = state.players.get(me), who = state.players.get(f.id), kit = this.kit;
     if (f.k === "say") {

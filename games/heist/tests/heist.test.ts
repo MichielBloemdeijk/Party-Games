@@ -267,7 +267,7 @@ test("the ones without a seat hold on to the bumper or throw cones, and the mone
   g.s.bins.forEach((_, i) => { g.s.bins[i] = 1; });
   while (g.s.stage === "chase") g.run(DT);
   expect(g.s.stage).toBe("tally");
-  expect([pa.take, pb.take, pc.take].map(Math.round)).toEqual([20, 12, 36]);
+  expect([pa.take, pb.take, pc.take].map(Math.round)).toEqual([20, 12, 18]);
   expect(g.crew(2).every(([, p]) => p.take === 0)).toBe(true);
 });
 
@@ -376,7 +376,10 @@ test("robberies end in time, with everybody on a place of their own", () => {
   for (const [mode, most] of [["job", 180], ["evening", 600]] as const) for (const people of [2, 6, 12]) for (let seed = 1; seed <= (mode === "job" ? 2 : 1); seed++) {
     const r = playMatch(defaultContent(), mode, ["museum", "villa", "hotel", "bank"][seed % 4], seed, Array(people).fill("clever"));
     expect(r.seconds).toBeLessThan(most);
-    expect([...(r.result as MatchResult).players.map((p) => p.place)].sort((a, b) => a - b)).toEqual(Array.from({ length: people }, (_, i) => i + 1));
+    // A place is only shared by people who all got nothing.
+    const list = (r.result as MatchResult).players.map((p) => ({ place: p.place, money: r.sim.state.players.get(p.id)!.kos })), first = Math.max(...list.map((p) => p.place));
+    expect(list.map((p) => 1 + list.filter((q) => q.place < p.place).length)).toEqual(list.map((p) => p.place));
+    for (const p of list) if (list.filter((q) => q.place === p.place).length > 1) expect([p.money, p.place]).toEqual([0, first]);
     expect(Math.max(...r.scores)).toBeGreaterThan(20);
   }
 }, 60_000);

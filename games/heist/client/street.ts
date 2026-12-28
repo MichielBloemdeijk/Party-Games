@@ -24,6 +24,8 @@ export class Street {
   /** Steam comes out of these. */
   readonly drains: { x: number; y: number }[] = [];
 
+  private shines: [number, number, number, number][] = [];
+
   constructor(p: Place, level: LevelDef, mirror: Mirror, colors: string[]) {
     this.ground(p, level, mirror, colors);
     const stuff = new THREE.Group(), round = lap(p), W = p.w, H = p.h, far = (x: number, y: number, k: number) => p.cars.every((c) => Math.hypot(c.x - x, c.y - y) > k) && p.doors.every((d) => Math.hypot(d.x + 0.5 - x, d.y + 0.5 - y) > 3);
@@ -52,6 +54,7 @@ export class Street {
     const back = LANE - E, D = 7;
     for (const k of [0, 1]) row(LANE + E, W - LANE - E, (u, w) => ({ x: u, z: back - D / 2 - k * (D + 2.4), w, d: D }), 3 + k * 50);
     for (const side of [-1, 1]) { const x = side < 0 ? back - 3.4 : W - back + 3.4; row(LANE + E, H - LANE - E, (u, w) => ({ x, z: u, w: 6.8, d: w }), side * 9 + 40); for (const k of [0, 1]) row(0, 17, (u, w) => ({ x: side < 0 ? back - u : W - back + u, z: back - D / 2 - k * (D + 2.4), w, d: D }), side * 13 + 90 + k * 31); }
+    if (!software && this.shines.length) this.streaks(p);
     const houses = town.mesh(); shops(houses.material as THREE.Material); lit(houses.material as THREE.Material, { glow: "1." }); houses.layers.enable(1);
     this.obj.add(houses); this.free.push(houses.userData.free as () => void);
     // A park on the side of the camera.
@@ -61,13 +64,28 @@ export class Street {
     this.obj.add(this.lamps.obj); this.lamps.obj.traverse((o) => o.layers.enable(1));
   }
   private lantern(to: THREE.Object3D, x: number, y: number, a: number, small = 0): void {
-    const iron = mat("#1d2433", { rough: 0.45, metal: 0.6 }), h = 2.7 - small * 0.3, ox = Math.cos(a) * 0.42, oy = Math.sin(a) * 0.42;
+    const iron = mat("#1d2433", { rough: 0.45, metal: 0.6 }), h = 2.7 - small * 0.3, arm = small ? 0.6 : 0.95, ox = Math.cos(a) * arm, oy = Math.sin(a) * arm;
     put(to, turned([[0.17, 0], [0.17, 0.08], [0.1, 0.14], [0.085, 0.42], [0.05, 0.5], [0.042, h], [0, h]], 12), iron, x, 0, y);
-    put(to, G.tube, iron, x + ox / 2, h - 0.04, y + oy / 2, [0.028, 0.46, 0.028], [0, -a, Math.PI / 2]);
+    put(to, G.tube, iron, x + ox / 2, h - 0.04, y + oy / 2, [0.028, arm + 0.04, 0.028], [0, -a, Math.PI / 2]); put(to, G.tube, iron, x + ox * 0.22, h - 0.2, y + oy * 0.22, [0.016, 0.5, 0.016], [0, -a, Math.PI / 2 + 0.7]);
     put(to, turned([[0.2, 0], [0.16, 0.1], [0.05, 0.19], [0, 0.22]], 14), iron, x + ox, h - 0.12, y + oy);
     put(to, G.ball, mat("#ffd79a", { glow: 3.2 }), x + ox, h - 0.16, y + oy, [0.13, 0.1, 0.13]);
     this.lamps.add({ x: x + ox, y: h - 0.2, z: y + oy, color: "#ffb766", size: 0.95, pool: software ? 3.4 : 0, power: 1 });
+    this.shines.push([x + ox, h - 0.2, y + oy, 1 - small * 0.25]);
     this.lights.push({ x: x + ox, y: y + oy, color: "#ffb060", reach: 7.5, power: 1.75, own: true });
+  }
+
+  /** What a wet road makes of a lamp: one long soft streak towards whoever looks, only on the road and never on the stones. */
+  private streaks(p: Place): void {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.instanceCount = this.shines.length;
+    g.setAttribute("lamp", new THREE.InstancedBufferAttribute(new Float32Array(this.shines.flat()), 4));
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { size: { value: new THREE.Vector2(p.w, p.h) }, noise: noiseUniform, time: clock },
+      vertexShader: `attribute vec4 lamp; varying vec2 vUv, vP; varying float vPow; void main() { vec2 to = cameraPosition.xz - lamp.xz; float far = length(to), k = lamp.y / (lamp.y + cameraPosition.y); vec2 dir = to / far, side = vec2(-dir.y, dir.x); float shift = far * k, len = .9 + shift * .62;
+        vec2 at = lamp.xz + dir * (shift + position.y * len) + side * position.x * .75; vUv = position.xy; vP = at; vPow = lamp.w; gl_Position = projectionMatrix * viewMatrix * vec4(at.x, .03, at.y, 1.); }`,
+      fragmentShader: `${ROADS} uniform vec2 size; uniform float time; uniform sampler2D noise; varying vec2 vUv, vP; varying float vPow;
+        void main() { float al, ring = ringAt(vP, size, al), arms = min(min(abs(vP.y - 3.), abs(vP.y - size.y + 3.)), min(abs(vP.x - 3.), abs(vP.x - size.x + 3.))), out_ = max(max(-vP.x, vP.x - size.x), max(-vP.y, vP.y - size.y)), road = smoothstep(2., 1.8, out_ > -1.2 ? min(ring, arms) : ring);
+        float x = vUv.x * (1. + .25 * vUv.y), core = exp(-x * x * 34.), wide = exp(-x * x * 7.), y = 1. - vUv.y * vUv.y, n = texture2D(noise, vP * vec2(.12, .5) + time * .004).r;
+        float a = road * y * y * (core * .6 + wide * .42) * (.72 + .56 * n) * vPow; gl_FragColor = vec4(vec3(1., .6, .26) * a, 1.); }` });
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; this.obj.add(mesh); this.free.push(() => { g.dispose(); m.dispose(); });
   }
 
   private ground(p: Place, level: LevelDef, mirror: Mirror, colors: string[]): void {
@@ -78,12 +96,12 @@ export class Street {
     const ways = p.doors.filter((d) => d.rooms[1] < 0).slice(0, 6).map((d) => new THREE.Vector4(d.x + (d.flat ? 1 : 0.5), d.y + (d.flat ? 0.5 : 1), d.flat ? 0 : 1, 1)); while (ways.length < 6) ways.push(new THREE.Vector4());
     if (!software) patch(m, {
       key: "street", uniforms: { noise: noiseUniform, size: { value: new THREE.Vector2(p.w, p.h) }, time: clock, cars: { value: cars }, tints: { value: tints }, ways: { value: ways }, mirror: mirror.texture, mirrorAt: mirror.at, mirrorOn: mirror.on, inner: { value: OUTSIDE }, yard: { value: new THREE.Color("#5b6178").lerp(new THREE.Color(level.outColor), 0.3) } },
-      head: `varying vec3 vAt; uniform mat4 mirrorAt; varying vec4 vMir; uniform sampler2D noise, mirror; uniform vec2 size; uniform float time, mirrorOn, inner; uniform vec4 cars[4], ways[6]; uniform vec3 tints[4], yard; float wet_, high_; ${ROADS}
+      head: `varying vec3 vAt; uniform mat4 mirrorAt; varying vec4 vMir; uniform sampler2D noise, mirror; uniform vec2 size; uniform float time, mirrorOn, inner; uniform vec4 cars[4], ways[6]; uniform vec3 tints[4], yard; float wet_, high_, ring_; ${ROADS}
         float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`,
       vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vMir = mirrorAt * vec4(vAt, 1.);",
       color: `vec2 p = vAt.xz; vec4 n = texture2D(noise, p * .043), k = texture2D(noise, p * .31), f = texture2D(noise, p * 1.9); float al, e = length(fwidth(p)) + .004;
         float ring = ringAt(p, size, al), arms = min(min(abs(p.y - 3.), abs(p.y - size.y + 3.)), min(abs(p.x - 3.), abs(p.x - size.x + 3.))), out_ = max(max(-p.x, p.x - size.x), max(-p.y, p.y - size.y));
-        float d = out_ > -1.2 ? min(ring, arms) : ring; bool grid = arms < ring; float road = smoothstep(2. + e, 2. - e, d), detail = 1. - smoothstep(.02, .09, e);
+        float d = out_ > -1.2 ? min(ring, arms) : ring; bool grid = arms < ring; ring_ = d; float road = smoothstep(2. + e, 2. - e, d), detail = 1. - smoothstep(.02, .09, e);
         // Asphalt: patches, cracks, tracks of tyres, a drain here and there.
         vec3 tar = vec3(.085, .095, .13) * (.72 + .5 * n.r) * (.8 + .4 * mix(.5, f.b, detail)); float patch_ = step(.8, rnd(floor(p / vec2(3.7, 2.9)))) * step(.35, k.r); tar *= 1. - .22 * patch_; float crack = smoothstep(.035, .0, abs(k.g - .5)) * smoothstep(.45, .6, n.b); tar *= 1. - .5 * crack * detail; tar += .035 * smoothstep(.93, 1., rnd(floor(p * 21.))) * detail;
         tar = mix(tar, tar * .8, smoothstep(.35, .1, abs(d - .95)));
@@ -94,23 +112,25 @@ export class Street {
         // A bay in the colour of the crew under every car.
         float bay = 0.; vec3 tint = vec3(0.); for (int i = 0; i < 4; i++) { if (cars[i].w < .5) continue; vec2 q = p - cars[i].xy; if (cars[i].z > .5) q = q.yx; q = abs(q) - vec2(2.5, 1.32); float b = max(q.x, q.y), l = smoothstep(.1 + e, .1 - e, abs(b + .1)) * step(.0, max(step(1.2, abs(q.x + 2.5)), 0.) + .0) , fill = step(b, 0.) * .3 * step(.5, fract((p.x + p.y) * .9)); if (l + fill > bay) { bay = max(l, fill); tint = tints[i]; } } tar = mix(tar, tint * .55 * (.65 + .6 * k.b), clamp(bay, 0., 1.) * .9);
         // Slabs of stone, with a kerb.
-        vec2 slab = vec2(1., 1.), id = floor(p / slab), q = fract(p / slab) - .5, a = abs(q); float gap = smoothstep(.485 - e * .5, .465 - e * .5, max(a.x, a.y)), t = rnd(id); vec3 stone = yard * (.62 + .22 * t) * (.8 + .35 * n.g) * (.88 + .24 * mix(.5, f.g, detail)); stone = mix(stone * .45, stone, gap); stone *= 1. + .16 * smoothstep(.46, .4, max(a.x, a.y)) * (1. - smoothstep(.4, .3, max(a.x, a.y))) * detail;
+        // Rows of different widths with long and short stones in them, and joints that you hardly see.
+        float ry = p.y / 3.1, rr = fract(ry), bandN = floor(ry) * 3. + (rr < .29 ? 0. : rr < .68 ? 1. : 2.); vec2 rowAt = rr < .29 ? vec2(0., .29) : rr < .68 ? vec2(.29, .68) : vec2(.68, 1.); float rh = (rowAt.y - rowAt.x) * 3.1, sl = 1.05 + .75 * rnd(vec2(bandN, 4.)), px = p.x / sl + rnd(vec2(bandN, 9.)) * 5.; vec2 slab = vec2(sl, rh), id = vec2(floor(px), bandN), q = vec2(fract(px), (rr * 3.1 - rowAt.x * 3.1) / rh) - .5, a = .5 - max(vec2(0.), (abs(q) * slab - slab * .5 + .5)) * 0. - (.5 - abs(q)) * slab;
+        float gap = smoothstep(.49, .465 - e, max(a.x, a.y)), t = rnd(id); vec3 stone = yard * (.66 + .13 * t) * (.8 + .35 * n.g) * (.88 + .24 * mix(.5, f.g, detail)); stone = mix(stone * .72, stone, gap); stone *= 1. + .16 * smoothstep(.46, .4, max(a.x, a.y)) * (1. - smoothstep(.4, .3, max(a.x, a.y))) * detail;
         float kerb = smoothstep(2.32 + e, 2.3, d) * (1. - road); vec3 edge = vec3(.42, .43, .5) * (.7 + .35 * k.r) * (1. - .5 * smoothstep(.02 + e, .0, abs(fract(al * .8) - .5) * 1.25 - .0)); stone = mix(stone, edge, kerb); 
         vec3 c = mix(stone, tar, road); c *= 1. - .55 * smoothstep(.5, .0, abs(d - 2.) * 3.) * road;
         // The park.
         float park = smoothstep(size.y + 2.1, size.y + 2.3, p.y) * step(5., d); vec3 lawn = vec3(.075, .15, .085) * (.6 + .5 * n.r + .35 * k.g) * (.8 + .4 * f.b); c = mix(c, lawn, park); 
         // Rain lies in the low places. It mirrors, and the rest is only damp.
-        float low = n.r * .62 + k.r * .2 + n.b * .22; wet_ = smoothstep(.5, .6, low + (1. - road) * -.13) * (1. - park); wet_ = max(wet_, smoothstep(1.72, 1.94, d) * road * smoothstep(.42, .6, k.g + .1)); high_ = (gap * .02 * (1. - road) + f.b * .012 * detail) * (1. - wet_); c *= 1. - .45 * wet_; diffuseColor.rgb = c;`,
+        float low = n.r * .62 + k.r * .2 + n.b * .22; wet_ = smoothstep(.5, .56, low + (1. - road) * -.2) * (1. - park); wet_ = max(wet_, smoothstep(1.72, 1.94, d) * road * smoothstep(.42, .6, k.g + .1)); high_ = (gap * .02 * (1. - road) + f.b * .012 * detail) * (1. - wet_); c *= 1. - .45 * wet_; diffuseColor.rgb = c;`,
       rough: "roughnessFactor = mix(mix(.62, .5, texture2D(noise, vAt.xz * .4).g), .07, wet_);",
       normal: "vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(high_), dFdy(high_)) * 1.4; normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));",
     });
     lit(m);
     if (!software) patch(m, {
       key: "street-mirror",
-      end: `vec4 w1 = texture2D(noise, vAt.xz * .9 + time * .012), w2 = texture2D(noise, vAt.xz * .27); vec2 uv = vMir.xy / vMir.w, bump = (w1.rg - .5) * mix(.012, .007, wet_) + (w2.rg - .5) * .008; float jit = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
+      end: `vec4 w1 = texture2D(noise, vAt.xz * .9 + time * .012), w2 = texture2D(noise, vAt.xz * .27); vec2 uv = vMir.xy / vMir.w, bump = vec2(w1.r - .5, 0.) * mix(.006, .004, wet_) + (w2.rg - .5) * vec2(.005, .003); float jit = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
         // Wet asphalt smears what it mirrors downwards, puddles hardly do.
-        vec3 r = vec3(0.); float sm = mix(.05, .005, wet_); for (int i = 0; i < 6; i++) { float o = float(i) - 2.5 + jit - .5; r += min(texture2D(mirror, uv + bump + vec2(o * sm * .16, o * sm)).rgb, vec3(4.)); } r /= 6.;
-        float face = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += r * mirrorOn * mix(.15, .62, wet_) * (.55 + .6 * face);`,
+        vec3 r = vec3(0.); float sm = mix(.034, .006, wet_), sum = 0., dry = smoothstep(1.9, 2.4, ring_); for (int i = 0; i < 9; i++) { float o = float(i) - 4.5 + mix(jit, .5, wet_ * .8), w = exp(-o * o * .11); r += w * min(texture2D(mirror, uv + bump + vec2(o * sm * .05, o * sm)).rgb, vec3(mix(1.1, 2.6, wet_))); sum += w; } r /= sum;
+        float face = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += wet_ * (1. - dry) * vec3(.03, .034, .085) * (.7 + .6 * w1.g); outgoingLight += r * mirrorOn * mix(.2 * (1. - dry), .6, wet_) * (.55 + .6 * face);`,
     });
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true;
     this.obj.add(mesh); this.free.push(() => { g.dispose(); m.dispose(); });
