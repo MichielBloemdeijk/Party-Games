@@ -131,6 +131,8 @@ export class Behind extends Mini {
     const q = this.s.players.get(best)!; p.aim = Math.atan2(q.y - p.y, q.x - p.x);
     this.sim.add("call", { owner: id, target: best, v: this.B.callTime }); this.sim.do("shout", id, p.x, p.y, p.aim);
   }
+  /** Ghosts stay in the hall too, otherwise nobody can warn you. True when it is at a wall. */
+  private wall(g: Thing): boolean { const { hx, hy } = this.size, x = Math.max(-hx, Math.min(hx, g.x)), y = Math.max(-hy, Math.min(hy, g.y)), at = Math.abs(x - g.x) + Math.abs(y - g.y) > 0 || Math.abs(x) === hx || Math.abs(y) === hy; g.x = x; g.y = y; return at; }
   /** Ghosts rest less and less. */
   private get calm(): number { return Math.max(0.15, 1 - this.s.timer / this.B.time); }
 
@@ -143,8 +145,8 @@ export class Behind extends Mini {
       if (!p || p.lives <= 0) { S.remove(g); this.speed.delete(g); continue; }
       const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 0.01;
       if (g.n || !p.alive || p.shield > 0) {
-        if (p.alive && d > 7) g.n = 0;
-        const k = d < 9 ? B.speed * 1.5 : 0; g.x -= (dx / d) * k * dt; g.y -= (dy / d) * k * dt; g.a = Math.atan2(-dy, -dx); g.v = 0;
+        if (p.alive && (d > 7 || (d > 4.5 && this.wall(g)))) g.n = 0;
+        const k = d < 9 ? B.speed * 1.5 : 0; g.x -= (dx / d) * k * dt; g.y -= (dy / d) * k * dt; g.a = Math.atan2(-dy, -dx); g.v = 0; this.wall(g);
         if (!p.alive || p.shield > 0) m.rest = Math.max(m.rest, 0.8);
         continue;
       }
@@ -155,7 +157,7 @@ export class Behind extends Mini {
         // Around somebody, not through them.
         const side = d < B.keep * 0.7 ? 1 : 0;
         g.x += ((ex / e) * v * (1 - side * 0.6) - (dx / d) * side * v * 0.9) * dt; g.y += ((ey / e) * v * (1 - side * 0.6) - (dy / d) * side * v * 0.9) * dt;
-        m.v = 0;
+        m.v = 0; this.wall(g);
         continue;
       }
       // Coming. Sometimes it stops halfway, so that counting does not help.
@@ -165,7 +167,7 @@ export class Behind extends Mini {
       if (d < B.touch) {
         const lost = Math.min(Math.ceil(p.score * B.lose), 24), warned = [...this.kind("call")].some(([, c]) => c.target === g.owner);
         S.do("caught", g.owner, p.x, p.y, g.a, lost);
-        S.say(p.x, p.y, warned ? "I told you!" : lost ? `-${lost}` : "Boo!", false, g.owner);
+        S.say(p.x, p.y, warned ? "Told you!" : lost ? `-${lost}` : "Boo!", false, g.owner);
         if (lost) { S.give(g.owner, -lost, ""); this.spill(p.x, p.y, lost); }
         S.out(g.owner, "", "poof");
         m.rest = B.rest * this.calm + 1;

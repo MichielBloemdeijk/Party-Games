@@ -45,8 +45,8 @@ export class BehindStage extends Stage {
     this.pupils = many(G.ball, mat("#140c14", { rough: 0.2 }), 8, false); this.pupils.count = this.place.paintings.length * 2;
     // Coins stand up and turn. A jewel is hard to miss.
     const coin = new THREE.LatheGeometry([[0, 0.04], [0.19, 0.04], [0.2, 0.065], [0.27, 0.065], [0.29, 0.045], [0.29, -0.045], [0.27, -0.065], [0.2, -0.065], [0.19, -0.04], [0, -0.04]].map(([x, y]) => new THREE.Vector2(x, y)), 22).rotateX(Math.PI / 2);
-    this.coins = many(coin, new THREE.MeshStandardMaterial({ color: "#ffc93a", emissive: "#ff9a1e", emissiveIntensity: 0.85, metalness: 0.45, roughness: 0.28 }), 90); this.coins.castShadow = true; const free = this.coins.userData.free; this.coins.userData.free = () => { free(); (this.coins.material as THREE.Material).dispose(); };
-    this.gems = many(new THREE.CylinderGeometry(0.3, 0.44, 0.2, 8, 1).translate(0, 0.35, 0), new THREE.MeshBasicMaterial(), 16); this.gems.renderOrder = 5; this.gems.setColorAt(0, this.c);
+    this.coins = many(coin, new THREE.MeshStandardMaterial({ color: "#ffd84a", emissive: "#ffb01e", emissiveIntensity: 0.8, metalness: 0.45, roughness: 0.28 }), 90); this.coins.castShadow = true; const free = this.coins.userData.free; this.coins.userData.free = () => { free(); (this.coins.material as THREE.Material).dispose(); };
+    this.gems = many(new THREE.CylinderGeometry(0.3, 0.46, 0.2, 7, 1).translate(0, 0.35, 0), new THREE.MeshStandardMaterial({ flatShading: true, emissive: "#ff2fc0", emissiveIntensity: 0.55, roughness: 0.12 }), 16); const gone = this.gems.userData.free; this.gems.userData.free = () => { gone(); (this.gems.material as THREE.Material).dispose(); }; this.gems.renderOrder = 5; this.gems.setColorAt(0, this.c);
     this.bags = many(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshStandardMaterial({ color: "#b98a4e", roughness: 0.95 }), 34); this.bags.castShadow = true;
   }
 
@@ -62,7 +62,7 @@ export class BehindStage extends Stage {
     const T = this.time, s = this.k.state();
     if (t.kind === "gold") {
       const q = this.o, p = o.position;
-      if (t.r > 0.45) { if (this.nGem < 8) { q.position.set(p.x, 0.35 + Math.sin(T * 3) * 0.12 + p.y, p.z); q.rotation.set(0.12, T * 1.6, 0); q.scale.setScalar(1.05 + Math.sin(T * 6) * 0.05); q.updateMatrix(); this.gems.setMatrixAt(this.nGem * 2, q.matrix); q.position.y -= 0.17 * 1.05; q.rotation.set(0.12 + Math.PI, -T * 1.6, 0, "XYZ"); q.position.y += 0.7; q.scale.set(1.05, 1.5, 1.05); q.updateMatrix(); this.gems.setMatrixAt(this.nGem * 2 + 1, q.matrix); this.nGem++; if (Math.random() < dt * 5) this.k.fx.sparks(p.x, 0.9, p.z, 1, "#ffb0f4", { speed: 2, up: 2 }); } return; }
+      if (t.r > 0.45) { this.dark.add(p.x, 0.8, p.z, 2.3, "#ff9af0", 0.7); if (this.nGem < 8) { q.position.set(p.x, 0.35 + Math.sin(T * 3) * 0.12 + p.y, p.z); q.rotation.set(0.12, T * 1.6, 0); q.scale.setScalar(1.05 + Math.sin(T * 6) * 0.05); q.updateMatrix(); this.gems.setMatrixAt(this.nGem * 2, q.matrix); q.position.y -= 0.17 * 1.05; q.rotation.set(0.12 + Math.PI, -T * 1.6, 0, "XYZ"); q.position.y += 0.7; q.scale.set(1.05, 1.5, 1.05); q.updateMatrix(); this.gems.setMatrixAt(this.nGem * 2 + 1, q.matrix); this.nGem++; if (Math.random() < dt * 5) this.k.fx.sparks(p.x, 0.9, p.z, 1, "#ffb0f4", { speed: 2, up: 2 }); } return; }
       if (this.nCoin < 90) { const big = t.v > 1 ? 1.25 : 1; q.position.set(p.x, 0.42 * big + p.y + Math.sin(T * 3.2 + p.x) * 0.06, p.z); q.rotation.set(0, Math.sin(T * 2.2 + p.x * 2 + p.z) * 1.1, p.y > 0.05 ? T * 14 : 0); q.scale.setScalar(big); q.updateMatrix(); this.coins.setMatrixAt(this.nCoin++, q.matrix); }
       return;
     }
@@ -75,18 +75,18 @@ export class BehindStage extends Stage {
       return;
     }
     if (t.kind === "call") {
-      const from = this.k.actor(t.owner), to = this.k.actor(t.target), u = o.userData as { s: THREE.Sprite; m: THREE.Sprite; t: number }; u.t += dt; if (!from || !to) { o.visible = false; return; }
+      const from = this.k.actor(t.owner), to = this.k.actor(t.target), u = o.userData as { s: THREE.Sprite; m: THREE.Sprite; t: number }; u.t += dt; if (!from || !to || s.phase === "results") { o.visible = false; return; }
       const k = Math.min(1, u.t * 7), pop = k < 1 ? k * 1.25 : 1 + Math.max(0, 0.25 - (u.t - 0.14) * 2), me = t.target === this.k.me; o.position.set(0, 0, 0); const loud = me || t.owner === this.k.me; u.s.position.set(from.x, 2.75, from.y); u.s.visible = loud || u.t < 0.9; u.s.scale.setScalar((loud ? 2.8 : 1.5) * pop); u.m.position.set(to.x + 0.5, 2.05 + Math.abs(Math.sin(T * 9)) * 0.2, to.y); u.m.scale.setScalar(me ? 1.1 : 0.7); return;
     }
     if (t.kind !== "ghost") return;
     const me = s.players.get(this.k.me), mine = t.owner === this.k.me, hidden = mine && !!me?.alive && !t.n && s.phase === "playing" && this.scare <= 0, owner = this.k.actor(t.owner), d = owner ? Math.hypot(owner.x - t.x, owner.y - t.y) : 9, u = o.userData as Spook & { all: THREE.Material[]; seen?: number };
-    if (s.phase === "results" && owner) { const w = this.winner(), n = [...s.players.keys()].indexOf(t.owner), a = T * 0.9 + (n / Math.max(1, s.players.size)) * Math.PI * 2; o.position.set(w.x + Math.cos(a) * 2.4, 0, w.y + Math.sin(a) * 1.7 - 0.6); u.body.rotation.y = -a - Math.PI / 2; }
+    if (s.phase === "results" && owner) { const w = this.winner(), n = [...s.players.keys()].indexOf(t.owner), a = T * 0.9 + (n / Math.max(1, s.players.size)) * Math.PI * 2; o.position.set(w.x + Math.cos(a) * 3.1, 1.5 + Math.sin(a * 2 + n) * 0.5, Math.max(-hall(s.r).hy + 0.7, w.y - 2.4 + Math.sin(a) * 0.9)); u.body.rotation.y = -Math.PI / 2 + Math.sin(T * 5 + n) * 0.6; u.body.rotation.z = Math.sin(T * 6 + n * 2) * 0.25; }
     // The whole game: you do not get to see your own.
     u.seen = (u.seen ?? 0) + ((hidden ? 0 : t.n ? 0.8 : 1) - (u.seen ?? 0)) * Math.min(1, dt * (hidden ? 12 : 9)); o.visible = u.seen > 0.02; if (!o.visible) return;
     const mean = s.phase === "playing" && !t.n && !!t.v && d < 6 && !!owner?.alive, near = mean ? clamp(1 - (d - 1) / 5) : 0, bob = Math.sin(T * 2.6 + t.x);
     u.cloth.opacity = 0.92 * u.seen; for (const m of u.all) m.opacity = u.seen;
     u.calm.visible = !mean && !t.n; u.mean.visible = mean; u.dizzy.visible = !!t.n;
-    if (s.phase !== "results") u.body.rotation.y = -Math.atan2(Math.sin(t.a) * 0.62 + 0.62, Math.cos(t.a)); u.body.rotation.z = t.n ? 0.35 : -near * 0.4; u.body.rotation.x = bob * 0.06; u.body.position.y = 0.32 + bob * 0.1 + (t.n ? 0.2 : 0);
+    if (s.phase !== "results") u.body.rotation.y = -Math.atan2(Math.sin(t.a) * 0.62 + 0.62, Math.cos(t.a)); if (s.phase !== "results") u.body.rotation.z = t.n ? 0.35 : -near * 0.4; u.body.rotation.x = bob * 0.06; u.body.position.y = 0.32 + bob * 0.1 + (t.n ? 0.2 : 0);
     const big = (this.scare > 0 && mine ? 1.7 : 1) * (t.n ? 0.8 : 1 + near * 0.35); u.body.scale.set(big * (1 - near * 0.05), big * (1 + near * 0.12 + Math.sin(T * 5 + t.y) * 0.02), big); u.hat.rotation.y = Math.sin(T * 1.7) * 0.2;
     // Hands up to grab, or in front of a giggling mouth.
     u.arms.forEach((a, i) => { const q = i ? 1 : -1; a.rotation.set(0, q * (mean ? 0.15 : 0.9 + Math.sin(T * 6 + i) * 0.1), mean ? 0.75 + Math.sin(T * 16 + i * 2) * 0.22 : 0.1); a.scale.setScalar(1 + near * 0.5); });
@@ -139,7 +139,7 @@ export class BehindStage extends Stage {
       this.dark.add(x, 0.7, z, (self ? 5.2 : 3.6) * (1 - fear * 0.38) * (1 - (1 - this.lit) * 0.12), fear > 0.62 ? "#a8dcff" : "#ffdcae", (self ? 1.25 : 1) * flick); if (lamp < 70) this.lamps.set(lamp++, { x, y: 0.85, z, color, size: 0.95, pool: self ? 2.6 : 1.9, floor: 0.05, power: (self ? 0.5 : 0.36) * flick });
       if (self) { this.own.position.set(x + Math.cos(q.aim) * 0.2, 1.25, z + Math.sin(q.aim) * 0.2 + 0.25); this.own.color.set(color); this.own.intensity = 7 * flick; }
       // The richer, the bigger the bag.
-      const size = Math.min(1.7, 0.45 + Math.sqrt(p.score) * 0.17); if (p.score > 0 && bags < 34 && s.phase !== "lobby") { o.position.set(q.x - Math.cos(q.aim) * (0.3 + size * 0.14), 0.82 + size * 0.06 + Math.abs(Math.sin(T * 9)) * 0.04 * Math.min(1, q.speed / 3), q.y - Math.sin(q.aim) * (0.3 + size * 0.14)); o.rotation.set(0, -q.aim, 0.2); o.scale.set(size * 0.9, size * 1.05, size); o.updateMatrix(); this.bags.setMatrixAt(bags++, o.matrix); }
+      const size = Math.min(1.25, 0.45 + Math.sqrt(p.score) * 0.17); if (p.score > 0 && bags < 34 && s.phase !== "lobby") { o.position.set(q.x - Math.cos(q.aim) * (0.3 + size * 0.14), 0.82 + size * 0.06 + Math.abs(Math.sin(T * 9)) * 0.04 * Math.min(1, q.speed / 3), q.y - Math.sin(q.aim) * (0.3 + size * 0.14)); o.rotation.set(0, -q.aim, 0.2); o.scale.set(size * 0.9, size * 1.05, size); o.updateMatrix(); this.bags.setMatrixAt(bags++, o.matrix); }
     }
     this.bags.count = bags; this.bags.instanceMatrix.needsUpdate = true; if (!me?.alive) this.own.intensity = 0;
     for (const g of ghosts) { const t = g as Thing; if (t.owner === this.k.me && me?.alive && playing) continue; const c = this.k.color(t.owner); this.dark.add(t.x, 1, t.y, 1.9, c, 0.32); if (lamp < 77) this.lamps.set(lamp++, { x: t.x, y: 1.1, z: t.y, color: c, size: 1.3, pool: 1.5, floor: 0.05, power: 0.2 }); }
@@ -149,12 +149,14 @@ export class BehindStage extends Stage {
     // Far away, a storm.
     if ((this.storm -= dt) < 0) { this.storm = 9 + Math.random() * 9; this.flash.intensity = 60; const w = this.storm; setTimeout(() => { if (this.storm <= w && this.root.parent) night("thunder", 0.35, 0.8 + Math.random() * 0.3); }, 500); }
     this.flash.intensity = this.flash.intensity > 0.05 ? this.flash.intensity * Math.exp(-6 * dt) * (Math.random() < 0.06 ? 2.2 : 1) : 0; const lightning = Math.min(1, this.flash.intensity / 30), b = this.late ? 0.19 : 0.34;
-    this.dark.done(s.phase === "results" || s.phase === "lobby" ? [0.72, 0.72, 0.9] : [b * 0.95 + lightning * 0.5, b * 1.0 + lightning * 0.55, b * 1.55 + lightning * 0.7], on * on);
+    this.dark.done(s.phase === "results" || s.phase === "lobby" ? [0.95, 0.9, 1.05] : [b * 0.95 + lightning * 0.5, b * 1.0 + lightning * 0.55, b * 1.55 + lightning * 0.7], on * on);
 
     this.moon.material.uniforms.light.value = 1 + lightning * 4;
     // The clock.
     const left = playing ? Math.max(0, B.time - s.timer) : B.time; this.place.minute.rotation.z = (left / 60) * Math.PI * 2; this.place.hour.rotation.z = (left / B.time) * 1.2; this.place.pendulum.rotation.z = Math.sin(T * 3.1) * 0.2;
-    this.coins.count = this.nCoin; this.coins.instanceMatrix.needsUpdate = true; this.gems.count = this.nGem * 2; this.gems.instanceMatrix.needsUpdate = true; for (let i = 0; i < this.gems.count; i++) this.gems.setColorAt(i, this.c.set(i % 2 ? "#ff4fd8" : "#ffb8f4").multiplyScalar(1.5 + 0.5 * Math.sin(T * 8 + i))); if (this.gems.instanceColor) this.gems.instanceColor.needsUpdate = true; this.nCoin = this.nGem = 0;
+    // Whoever wins stands in a rain of gold.
+    if (s.phase === "results") { const w = this.winner(); for (let i = 0; i < 60 && this.nCoin < 90; i++) { const q = Math.sin(i * 91.7) * 43758.5, a = q - Math.floor(q), fall = (T * 0.45 + i * 0.137) % 1; o.position.set(w.x + (a - 0.5) * 9, 6.4 * (1 - fall * fall) - 0.1, w.y - 3.2 + ((i * 0.618) % 1) * 4.6); o.rotation.set(T * 5 + i, T * 3 + i * 2, 0); o.scale.setScalar(0.9); o.updateMatrix(); this.coins.setMatrixAt(this.nCoin++, o.matrix); } }
+    this.coins.count = this.nCoin; this.coins.instanceMatrix.needsUpdate = true; this.gems.count = this.nGem * 2; this.gems.instanceMatrix.needsUpdate = true; for (let i = 0; i < this.gems.count; i++) this.gems.setColorAt(i, this.c.set(i % 2 ? "#ff5fdc" : "#ffc0f6").multiplyScalar(1 + 0.25 * Math.sin(T * 8 + i))); if (this.gems.instanceColor) this.gems.instanceColor.needsUpdate = true; this.nCoin = this.nGem = 0;
 
     // Your heart is the only thing that tells you something is close, but not what.
     this.beat += dt * (0.8 + on * 2.6); if (this.beat > 1) { this.beat = 0; if (on > 0.02) { night("heart", 0.3 + on * 0.7, 0.9 + on * 0.35); if (on > 0.55) navigator.vibrate?.(35); } }
@@ -164,7 +166,7 @@ export class BehindStage extends Stage {
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
     const s = this.k.state(), { hx, hy } = hall(s.r), tall = innerHeight > innerWidth;
-    if (s.phase === "results") { const w = this.winner(), x = Math.max(-hx + 2, Math.min(hx - 2, w.x)); return this.frame.go([x * 0.9, 3.1, w.y + (tall ? 10 : 7.4)], [x, 1.6, w.y - 2.5], 2.6); }
+    if (s.phase === "results") { const w = this.winner(), x = Math.max(-hx + 2, Math.min(hx - 2, w.x)); return this.frame.go([x * 0.9, 2.7, w.y + (tall ? 10 : 7.6)], [x, 2.1, w.y - 2.5], 2.6); }
     const room = { x0: -hx - 0.3, x1: hx + 0.3, z0: -hy - 0.2, z1: hy + 0.5, high: 1.3 };
     if (overview) return this.frame.shot({ ...room, high: 3 }, 0.56, openPart(0.6, true), { x: 0, y: 0 }, 60);
     const part = openPart(0.5); if (!tall) part[2] = -0.98;
@@ -179,7 +181,7 @@ export class BehindStage extends Stage {
       case "bigcoin": night("jewel", mine ? 1 : 0.5); F.burst(f.x, 1, f.y, 22, "#ff9ff0", { speed: 6, up: 6, size: 0.22, life: 0.9 }); F.ring(f.x, f.y, 2.4, "#ffb0f4"); F.star(f.x, 1, f.y, 1.8, "#ffd0fa"); if (mine) F.shake(0.15); break;
       case "gem": night("jewel", 0.55, 0.7); F.ring(f.x, f.y, 3, "#ff9ff0", 0.7); F.sparks(f.x, 1, f.y, 14, "#ffb0f4", { speed: 6, up: 5 }); break;
       case "late": night("doom", 1); F.shake(0.4); this.flash.intensity = 80; for (const [x, y, z] of this.place.candles) F.smoke(x, y + 0.1, z, 2, "#a9a6c8", { speed: 0.3, up: 1, size: 0.3, life: 1.4, alpha: 0.5 }); break;
-      case "gotcha": night("eek", near); a?.hero.act("throw"); F.flash(f.x, f.y, 2.4, "#cfe0ff", 0.35); F.star(f.x, 1.2, f.y, 0.7, "#cfe0ff"); F.burst(f.x, 1, f.y, 14, "#b9c8ff", { speed: 5, up: 4, size: 0.15, gravity: 2 }); if (mine) F.shake(0.2); break;
+      case "gotcha": night("eek", near); a?.hero.act("throw"); F.flash(f.x, f.y, 1.2, "#9fb4ff", 0.25); F.star(f.x, 1.2, f.y, 0.7, "#cfe0ff"); F.burst(f.x, 1, f.y, 14, "#b9c8ff", { speed: 5, up: 4, size: 0.15, gravity: 2 }); if (mine) F.shake(0.2); break;
       case "thanks": night("coin", mine ? 1 : near, 1.3); F.burst(f.x, 1.6, f.y, 8, "#ff8fa8", { speed: 2, up: 3, size: 0.2 }); break;
       case "fooled": night("giggle", near, 1.4); break;
       case "shout": a?.hero.act("throw"); night("hey", mine ? 0.9 : near, 0.9 + ((f.id.charCodeAt(0) + f.id.length) % 5) * 0.12); break;
@@ -189,7 +191,7 @@ export class BehindStage extends Stage {
     return true;
   }
   override buttons(): [string, string] { return ["Look back", "Shout"]; }
-  override how(): [string, string] { return ["Look back. Your ghost has to be close", "Shout \"Behind you!\" at somebody. It does not have to be true"]; }
+  override how(): [string, string] { return ["Look back when your ghost is close", "Shout. It may be a lie"]; }
   override ready(p: Player, b: 0 | 1): number { const B = this.k.content().behind.main; return b ? 1 - p.barrierCd / B.shoutPause : 1 - p.dashCd / B.pause; }
   override score(p: Player): string { return `${Math.round(p.score)}`; }
   override status(p?: Player): string {

@@ -136,7 +136,7 @@ export class BlanketStage extends Stage {
       const x = this.L + step * i; let j = 0; while (j < at.length && at[j].x <= x) j++;
       const p = at[Math.max(0, j - 1)], q = at[Math.min(at.length - 1, j)], f = p === q ? 0 : ease(clamp(((x - p.x) / (q.x - p.x) - 0.3) / 0.4)), v = p.v + (q.v - p.v) * f, pull = p.pull * (1 - f) + q.pull * f, sag = Math.sin(f * Math.PI);
       // Where the upper edge wants to be: at the chin of whoever has everything. Whoever sits up loses hold of it.
-      const sit = p.sit * (1 - f) + q.sit * f, long = 0.45 + Math.min(v, 1) * 1.42 - sag * 0.12 - sit * Math.min(0.55, v * 0.8);
+      const sit = p.sit * (1 - f) + q.sit * f, long = 0.45 + Math.min(v, 1) * 1.33 - sag * 0.12 - sit * Math.min(0.55, v * 0.8);
       this.edgeV[i] += ((long - this.edge[i]) * 170 - this.edgeV[i] * 15) * h; this.edge[i] += this.edgeV[i] * h; this.side[i] += (pull - this.side[i]) * Math.min(1, dt * 9);
       // More cloth in one place means that the pattern is closer together there.
       this.slide[i] = m; const dense = 0.62 + 0.38 * clamp(v / mean, 0.2, 2); m += dense * step; total = m;
@@ -226,10 +226,10 @@ export class BlanketStage extends Stage {
       case "lie": night("hinge", 0.8, 0.9 + Math.random() * 0.25); this.lie = 0.9; break;
       case "light": night("gasp", 1); F.shake(0.12); break;
       case "dark": night("shut", 0.7); break;
-      case "caught": play("boo", mine ? 1 : 0.45, 1); F.star(f.x, HIGH + 1.7, -0.4, 1.5, "#ffe08a"); F.burst(f.x, HIGH + 1.4, -0.3, 12, "#ffe08a", { speed: 3, up: 4, size: 0.16 }); if (a) a.flash = 0.8; if (mine) { F.shake(0.5); navigator.vibrate?.(150); } break;
+      case "caught": play("boo", mine ? 1 : 0.45, 1); F.star(f.x, HIGH + 1.9, -1, 0.7, "#ffe08a"); F.burst(f.x, HIGH + 1.4, -0.3, 12, "#ffe08a", { speed: 3, up: 4, size: 0.16 }); if (a) a.flash = 0.8; if (mine) { F.shake(0.5); navigator.vibrate?.(150); } break;
       case "feet": {
         const to = this.k.actor([...this.k.state().players].find(([, p]) => Math.abs(p.x - f.x) < 0.3)?.[0] ?? ""), from = a?.x ?? f.x; this.kicks.push({ x0: from, x1: f.n ? f.x : from + Math.cos(f.a) * 0.7, t: 0 }); night("rub", near);
-        if (f.n) { night("yelp", mine || to?.id === this.k.me ? 1 : 0.5, 0.85 + Math.random() * 0.4); if (to) { to.hero.act("hit"); to.flash = 0.6; if (to.id === this.k.me) { F.shake(0.3); navigator.vibrate?.(60); } } F.burst(f.x, HIGH + 0.9, 0.7, 14, "#9fdcff", { speed: 3, up: 3.5, size: 0.17, life: 0.7 }); F.star(f.x, HIGH + 1.7, -0.2, 1.2, "#bfeaff"); } break;
+        if (f.n) { night("yelp", mine || to?.id === this.k.me ? 1 : 0.5, 0.85 + Math.random() * 0.4); if (to) { to.hero.act("hit"); to.flash = 0.6; if (to.id === this.k.me) { F.shake(0.3); navigator.vibrate?.(60); } } F.burst(f.x, HIGH + 0.9, 0.7, 14, "#9fdcff", { speed: 3, up: 3.5, size: 0.17, life: 0.7 }); F.star(f.x, HIGH + 1.9, -1, 0.6, "#bfeaff"); } break;
       }
       case "cat": night("meow", 0.6); break; case "meow": night("meow", 0.7, 1.15); break; case "purr": night("purr", f.id === this.k.me ? 0.8 : 0.3); break;
       case "storm": night("gust", 1); play("smash", 0.6, 1); F.shake(0.4); F.burst(this.winX, 2.6, WALL + 0.5, 30, "#ffffff", { speed: 5, up: 2, size: 0.16, life: 1.2 }); break;
@@ -238,7 +238,7 @@ export class BlanketStage extends Stage {
   }
   override haunt(): [string, string] { return ["Creak", "Fake a creak at the door"]; }
   override buttons(): [string, string] { return ["Pull", "Cold feet"]; }
-  override how(): [string, string] { return ["Keep it pressed to pull the blanket away from the left or the right", "Your neighbour sits up straight. Best just before the door opens"]; }
+  override how(): [string, string] { return ["Hold to pull the blanket", "Make a neighbour jump"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / this.k.content().blanket.main.feetPause : p.vz; }
   override score(p: Player): string { return p.alive ? `${Math.max(1, Math.round(p.meter * 100))}%` : "out"; }
   override plate(p: Player): string { return p.alive && p.tag === REST && p.meter < 0.25 ? "brr" : ""; }
