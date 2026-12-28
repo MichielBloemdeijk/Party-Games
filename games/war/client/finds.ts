@@ -74,7 +74,7 @@ export class Finds {
       if (g.pull >= 0) { g.pull += dt / 0.24; if (g.pull >= 1) { g.got = true; this.caught.n++; if (!--this.rows[g.row]) this.caught.rows++; continue; } k = (1 - g.pull) ** 1.6; }
       const at = this.a.copy(g.p); if (g.pull >= 0) at.multiplyScalar(k).add(me);
       // Never between you and your own ship.
-      if (eye) { const t = Math.max(0, Math.min(1.1, this.c.subVectors(at, eye).dot(this.b) / long)); if (g.pull < 0 && this.c.addScaledVector(this.b, -t).lengthSq() < 2.25 || at.distanceToSquared(eye) < 9) continue; }
+      if (eye) { const t = Math.max(0, Math.min(1.1, this.c.subVectors(at, eye).dot(this.b) / long)); if (g.pull < 0 && this.c.addScaledVector(this.b, -t).lengthSq() < 2.25 || at.distanceToSquared(eye) < 9) continue; k *= Math.min(1, (at.distanceTo(eye) - 2.5) / 7); }
       this.o.position.copy(at); this.o.position.y += Math.sin(T * 2 + g.home.x) * 0.12; this.o.rotation.y = T * 2 + g.home.z; this.o.scale.setScalar((0.35 + 0.65 * k) * (1 + 0.15 * Math.sin(T * 5 + g.home.x * 3))); this.o.updateMatrix(); this.dust.setMatrixAt(n++, this.o.matrix);
     }
     this.dust.count = n; this.dust.instanceMatrix.needsUpdate = true;

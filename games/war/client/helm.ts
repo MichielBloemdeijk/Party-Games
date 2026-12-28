@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
+import { face as portrait } from "../../../core/client/portraits.ts";
 import { save, saved } from "../../../core/client/session.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Campaign } from "../campaign.ts";
@@ -404,7 +405,12 @@ export class Helm {
     const s = view.project(o.clone()), b = this.card.getBoundingClientRect(), l = this.link.children[0]; this.link.style.setProperty("--own", gold ? "#ffc94d" : this.card.style.getPropertyValue("--own"));
     const low = innerWidth < 560, x0 = low ? Math.max(b.left + 20, Math.min(b.right - 20, s.x)) : b.right, y0 = low ? b.bottom : b.top + 26, q = this.b; let best = 1e9, x1 = 0, y1 = 0;
     for (let i = 0; i < 20 && s.z < 1; i++) { const t = i / 20 * Math.PI * 2; view.project(this.halo.localToWorld(q.set(Math.cos(t), Math.sin(t), 0))); const d = Math.hypot(q.x - x0, q.y - y0); if (q.z < 1 && d < best) { best = d; x1 = q.x; y1 = q.y; } }
-    l.setAttribute("d", best < 1e9 && best > 12 && !(x1 > b.left && x1 < b.right && y1 > b.top && y1 < b.bottom) ? `M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}` : "");
+    l.setAttribute("d", best < 1e9 && best > 12 && !(x1 > b.left && x1 < b.right && y1 > b.top && y1 < b.bottom) ? this.tail(x0, y0, x1, y1, low) : "");
+  }
+  /** A short tail on the card, that bends towards what it is about. The ring says the rest. */
+  private tail(x0: number, y0: number, x1: number, y1: number, low: boolean): string {
+    const d = Math.hypot(x1 - x0, y1 - y0) || 1, long = Math.min(44, d - 6), x = x0 + (x1 - x0) / d * long, y = y0 + (y1 - y0) / d * long, f = (n: number) => n.toFixed(1), w = 11;
+    return low ? `M${f(x0 - w)} ${f(y0 - 2)}Q${f(x0 - w * 0.2)} ${f(y0 + long * 0.4)} ${f(x)} ${f(y)}Q${f(x0 + w * 0.6)} ${f(y0 + long * 0.3)} ${f(x0 + w)} ${f(y0 - 2)}Z` : `M${f(x0 - 2)} ${f(y0 - w)}Q${f(x0 + long * 0.4)} ${f(y0 - w * 0.2)} ${f(x)} ${f(y)}Q${f(x0 + long * 0.3)} ${f(y0 + w * 0.6)} ${f(x0 - 2)} ${f(y0 + w)}Z`;
   }
   private mark(text: string): void { this.stamp.textContent = text; this.stamp.hidden = false; this.stamp.style.animation = "none"; void this.stamp.offsetWidth; this.stamp.style.animation = ""; clearTimeout(this.stamped); this.stamped = window.setTimeout(() => { this.stamp.hidden = true; }, 1500); }
   private stamped = 0; private flag = el("div", { className: "helm-arrow gate" }, el("i"));
@@ -419,10 +425,13 @@ export class Helm {
       if (look) {
         const colors = this.page.colors(), color = look.side >= 0 ? colors[look.side] : "#aab6d8";
         this.card.style.setProperty("--own", color);
-        const button = (a: Act) => el("button", { className: `${a.main ? "main" : ""}${a.on ? " on" : ""}`, disabled: !!a.off, onclick: () => this.act(a) }, icon(a.icon), el("span", {}, a.text), ...(a.cost ? [amount(a.cost[0], a.cost[1])] : a.n ? [el("em", {}, String(a.n))] : []));
-        this.card.replaceChildren(el("header", {}, el("b", {}, look.title), el("small", {}, look.owner)),
-          el("div", { className: "facts" }, ...(look.game ? [el("span", {}, gameIcon(look.game), gameName(look.game))] : []), ...(look.kind ? [el("span", {}, icon(look.kind as never), look.kind)] : []), ...look.facts.map(([i, t]) => el("span", {}, icon(i), t)), ...look.fleets.map(([k, n]) => { const e = el("i", { className: "ships" }, icon("fleet"), String(n)); e.style.background = colors[k]; return e; })),
-          ...(look.text ? [el("p", {}, look.text)] : []), ...(look.acts.length ? [el("div", { className: "acts" }, ...look.acts.slice(0, 6).map(button))] : []));
+        const small = (a: Act) => (a.cost ? [amount(a.cost[0], a.cost[1])] : a.n ? [el("em", {}, String(a.n))] : []), button = (a: Act) => el("button", { className: `${a.main ? "main" : "wide"}${a.on ? " on" : ""}`, disabled: !!a.off, onclick: () => this.act(a) }, icon(a.icon), el("span", {}, a.text), ...small(a));
+        const round = (a: Act) => el("button", { className: `round${a.on ? " on" : ""}`, disabled: !!a.off, title: a.text, ariaLabel: a.text, onclick: () => this.act(a) }, el("i", {}, icon(a.icon), ...(a.n ? small(a) : [])), el("span", {}, a.short!), ...(a.cost ? small(a) : []));
+        const lord = look.side >= 0 ? seen.war.sides[look.side].people[0] : "", wide = look.acts.filter((a) => !a.short), rest = look.acts.filter((a) => a.short).slice(0, 5);
+        this.card.replaceChildren(
+          el("header", {}, ...(look.game ? [gameIcon(look.game)] : []), el("div", {}, el("b", {}, look.title), el("small", {}, look.game ? gameName(look.game) : look.owner)), ...(lord ? [el("figure", { title: look.owner }, portrait(this.page.color(lord), this.page.skin(lord)))] : [])),
+          el("div", { className: "facts" }, ...(look.kind ? [el("span", {}, icon(look.kind as never))] : []), ...look.facts.map(([i, t]) => el("span", {}, icon(i), t)), ...look.fleets.map(([k, n]) => { const e = el("i", { className: "ships" }, icon("fleet"), String(n)); e.style.background = colors[k]; return e; })),
+          ...(look.text ? [el("p", {}, look.text)] : []), ...(wide.length ? [el("div", { className: "acts" }, ...wide.map(button))] : []), ...(rest.length ? [el("div", { className: `rounds${rest.length < 4 ? " few" : ""}` }, ...rest.map(round))] : []));
         if (fresh) { this.card.style.animation = "none"; void this.card.offsetWidth; this.card.style.animation = ""; }
       }
     }
