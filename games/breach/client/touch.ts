@@ -1,4 +1,5 @@
 import { el, setText } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 
 interface Vec { x: number; y: number }
 interface Thumb { id: number; ox: number; oy: number; x: number; y: number; at: number; moved: boolean }
@@ -70,13 +71,13 @@ export class Touch {
     this.root.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       (document.activeElement as HTMLElement | null)?.blur();
-      if (e.clientX < innerWidth / 2) this.walk ??= this.start(e); else this.aim ??= this.start(e);
+      if (pointed(e).x < innerWidth / 2) this.walk ??= this.start(e); else this.aim ??= this.start(e);
     });
     addEventListener("pointermove", (e) => {
       if (e.pointerType === "mouse") { if (e.movementX || e.movementY) this.set(false); return; }
       for (const s of [this.walk, this.aim, ...Object.values(this.drags)]) {
         if (s?.id !== e.pointerId) continue;
-        s.x = (e.clientX - s.ox) / REACH; s.y = (e.clientY - s.oy) / REACH;
+        const at = pointed(e); s.x = (at.x - s.ox) / REACH; s.y = (at.y - s.oy) / REACH;
         if (size(s) > (s === this.walk || s === this.aim ? DEAD : DRAG_AT)) s.moved = true;
       }
     });
@@ -98,8 +99,9 @@ export class Touch {
     this.release();
     document.body.classList.toggle("touch", on);
   }
-  private release(): void { this.walk = this.aim = null; this.drags = {}; this.shots.clear(); for (const b of Object.values(this.buttons)) b.classList.remove("down"); }
-  private start(e: PointerEvent): Thumb { return { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, at: performance.now(), moved: false }; }
+  /** Lets go of everything. */
+  release(): void { this.walk = this.aim = null; this.drags = {}; this.shots.clear(); for (const b of Object.values(this.buttons)) b.classList.remove("down"); }
+  private start(e: PointerEvent): Thumb { const at = pointed(e); return { id: e.pointerId, ox: at.x, oy: at.y, x: 0, y: 0, at: performance.now(), moved: false }; }
   private end(e: PointerEvent, cancelled: boolean): void {
     for (const k of BUTTONS) {
       const s = this.drags[k];
@@ -114,7 +116,7 @@ export class Touch {
       if (s?.id !== e.pointerId) continue;
       this[which] = null;
       if (cancelled || s.moved || performance.now() - s.at > 250) continue;
-      if (this.around.building) this.onTap(e.clientX, e.clientY);
+      if (this.around.building) { const at = pointed(e); this.onTap(at.x, at.y); }
       else if (which === "aim") this.shots.set("use", { to: this.closest(this.around.enemies, 3) ?? this.ahead(), until: performance.now() + HOLD });
     }
   }
