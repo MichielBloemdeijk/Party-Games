@@ -264,3 +264,77 @@ body.watch .army svg { width: 21px; height: 21px; }
   .ships.pick b { display: inline; font-size: 12px; }
   .ships.pick button { min-height: 44px; }
 }
+
+/* The winners get the whole screen. The map stays underneath for anyone who wants it. */
+#hud:has(> #victory:not([hidden])) > :not(#victory), body:has(#victory:not([hidden])) #labels { display: none; }
+#victory {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  padding: max(4vh, env(safe-area-inset-top)) 10px max(4vh, env(safe-area-inset-bottom)); gap: 3vh;
+  background: radial-gradient(ellipse at 50% 40%, transparent 25%, #100c3255 65%, #07081cda 100%);
+  text-align: center; pointer-events: auto;
+}
+#victory h1 {
+  margin: 0; font-size: min(7.5vh, 8.3vw); font-weight: 1000; line-height: 1.15; letter-spacing: -.035em;
+  color: #ffe295; text-shadow: 0 .065em #9c4a26, 0 .12em #281a44, 0 0 .8em #ff9a4670;
+}
+#victory header p { margin: 1.25vh 0 0; font-weight: 650; font-size: clamp(14px, 2.7vh, 23px); text-shadow: 0 2px 6px #140628; text-wrap: balance; overflow-wrap: anywhere; }
+#victory h1::before, #victory h1::after { content: "✦"; font-size: .56em; vertical-align: middle; margin: 0 .45em; }
+.champions { display: flex; flex: 1; min-height: 0; width: min(100%, 140vh); justify-content: center; gap: 4vw; }
+.champ { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; --medal: #ffda7e; }
+.champ + .champ { --medal: #89eeff; }
+.spot { flex: 1; width: 100%; min-height: 0; }
+.honour { display: grid; width: 100%; justify-items: center; gap: .45vh; text-shadow: 0 2px 6px #100920; }
+.honour strong { font-size: clamp(13px, 2.4vh, 22px); color: var(--medal); letter-spacing: .11em; text-transform: uppercase; }
+.honour > b { font-size: min(6.6vh, 6vw); font-weight: 900; line-height: 1.12; overflow-wrap: anywhere; max-width: 100%; }
+.honour > b.long { font-size: min(4.5vh, 3.8vw); }
+.totals, #victory footer { display: flex; align-items: center; justify-content: center; gap: 10px; }
+#victory button { min-height: 46px; padding: 6px 18px; border-radius: 12px; font-size: 16px; font-weight: 750; }
+#victory .totals button { display: flex; align-items: center; gap: 7px; background: #100e2da8; color: var(--medal); border-color: #ffffff33; }
+#victory .totals button:disabled { opacity: 1; }
+#victory .totals button:enabled:hover { border-color: var(--medal); }
+.totals b { font-size: 1.26em; }
+.totals svg { width: 58px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; }
+#victory footer { margin-top: 1.5vh; }
+#victory footer .main { padding-inline: 28px; box-shadow: 0 4px #a45427; }
+@media (max-height: 520px), (max-width: 600px) {
+  #victory { gap: 1.25vh; padding-block: 2.7vh; }
+  #victory button, #victory footer .main { min-height: 44px; padding: 4px 12px; font-size: 14px; }
+  #victory .totals button { gap: 5px; }
+  #victory footer, .totals { gap: 6px; }
+}
+@media (orientation: portrait) {
+  #victory { padding-block: 6vh; }
+  .champions { flex-direction: column; gap: 2vh; }
+  .champ:not(:only-child) { display: grid; grid-template-columns: 46% 54%; align-items: center; min-height: 0; }
+  .spot { height: 100%; }
+  .honour > b { font-size: 7.5vw; }
+  .honour > b.long { font-size: 4.8vw; }
+  .honour strong { font-size: 3.5vw; }
+  .totals svg { width: min(11vw, 46px); }
+  #victory header p { font-size: 4.1vw; }
+  #victory footer { flex-wrap: wrap; }
+}
+@media (max-width: 370px) {
+  .totals svg { display: none; }
+  #victory button, #victory footer .main { padding-inline: 8px; }
+}
+
+/* The black hole countdown takes the act clock's place. Nothing covers the lanes. */
+#top.collapse { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 6px 12px; background: #211a33f5; color: #ffcd83; border: 2px solid #d99058; font-variant-numeric: tabular-nums; }
+#top.collapse span { color: #fff4e8; }
+#top.urgent { gap: 10px; padding: 5px 6px 5px 14px; background: #471e34fa; border-color: #ff8167; color: #ffae91; box-shadow: 0 0 20px #ff604449; }
+#top .find { min-width: 62px; min-height: 46px; border: 0; border-radius: 9px; background: #ff9976; color: #260e23; font-size: 16px; font-weight: 850; }
+#top .find:active { background: white; }
+.mark.risk, .mark.escape { z-index: 1; translate: 0 -50%; border: 2px solid #220e28; color: #230e21; text-shadow: none; font-weight: 950; }
+.mark.risk { width: 26px; height: 26px; background: #ff8969; border-radius: 50%; font-size: 19px; line-height: 1; box-shadow: 0 0 0 2px #ffd9bf, 0 0 12px 5px #ff4735aa; }
+.mark.escape { padding: 3px 6px; border-radius: 7px; color: #092c25; background: #7fffd1; box-shadow: 0 0 0 2px #dcfff3, 0 0 10px #43ffbb; }
+#card .route { font-weight: 800; color: #7fffd1; }
+@media (max-height: 520px) {
+  #top.collapse { padding: 4px; }
+  #top.urgent { gap: 6px; justify-content: space-between; padding: 3px 4px 3px 9px; }
+  #top .find { min-width: 54px; min-height: 44px; font-size: 14px; }
+}
+@media (max-width: 720px), (max-height: 520px) {
+  .mark.risk { width: 21px; height: 21px; font-size: 16px; }
+  .mark.escape { font-size: 11px; padding: 2px 4px; }
+}

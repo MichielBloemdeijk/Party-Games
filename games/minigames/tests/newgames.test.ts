@@ -5,7 +5,7 @@ import { FALLING } from "../rules/swapshot.ts";
 import { photoCrown, TALL } from "../rules/photo.ts";
 import { CALL, DOWN, UP, WAITING } from "../rules/lift.ts";
 import { HAND } from "../rules/tooslow.ts";
-import { IDLE, type Command, type Player } from "../schema.ts";
+import { IDLE, type Command, type Fx, type Player } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
 const DT = 1 / 60;
@@ -14,14 +14,15 @@ function round(mode: string, n: number, change?: (c: ReturnType<typeof defaultCo
   const content = defaultContent();
   for (const m of Object.values(content.modes)) m.countdown = 0;
   change?.(content);
-  const sim = new PartySim({ content, rng: rngFrom(5) });
+  const events: Fx[] = [];
+  const sim = new PartySim({ content, rng: rngFrom(5), emit: (e) => events.push(e) });
   sim.toLobby(); sim.setMode(mode); sim.setBots(0);
   for (let i = 0; i < n; i++) sim.addPlayer(`f${i}`, `F${i}`);
   sim.startMatch();
   const people = [...sim.state.players.values()] as Player[];
   const run = (seconds: number, cmds: Partial<Command>[] = []) => { for (let t = 0; t < seconds; t += DT) { people.forEach((_, i) => sim.apply(`f${i}`, { ...IDLE, ...cmds[i] }, DT)); sim.tick(DT); } };
   run(0.1);
-  return { sim, s: sim.state, people, run };
+  return { sim, s: sim.state, people, run, events };
 }
 const put = (p: Player, x: number, y: number, aim = 0) => Object.assign(p, { x, y, vx: 0, vy: 0, mx: 0, my: 0, aim });
 
@@ -307,6 +308,42 @@ describe("One Too Many", () => {
 });
 
 describe("Too Slow", () => {
+  it("finds a hand ahead of you, then skips a partner you just met", () => {
+    const { people: [a, b, behind, side], run } = round("tooslow", 4);
+    put(a, 0, 0); put(b, 3, 0, Math.PI); put(behind, -2, 0); put(side, 1, 2, -Math.PI / 2);
+    const up = [a, b, behind, side].map(() => ({ a: true }));
+    run(0.1, up);
+    expect(a.hold).toBe("f1");
+    put(b, 1.2, 0, Math.PI);
+    run(0.05, up);
+    expect(a.hold).toBe("f3");
+    expect(b.hold).not.toBe("f0");
+  });
+  it("only credits the two hands that met, even with a third player beside them", () => {
+    const { people: [a, b, c], run, events } = round("tooslow", 3);
+    put(a, -1.6, 0); put(b, 0.6, 0, Math.PI); put(c, 0, 1.3);
+    run(0.3, [{ a: true, mx: 1 }, { a: true }]);
+    expect(events.filter((e) => e.k === "greet")).toEqual([expect.objectContaining({ kind: "five", id: "f0", other: "f1", points: 2, otherPoints: 1 })]);
+    expect(events.some((e) => e.k === "say")).toBe(false);
+    expect(c.score).toBe(0);
+  });
+  it("names the player who pulled back and reports only the points the victim could lose", () => {
+    const { people: [a, b], run, events } = round("tooslow", 2);
+    put(a, 0, 0); put(b, 3.4, 0, Math.PI);
+    a.score = 1;
+    run(0.4, [{ a: true }, { a: true }]);
+    b.x = 1.8;
+    run(0.5, [{ a: true, mx: 1 }, {}]);
+    expect(events.filter((e) => e.k === "greet")).toEqual([expect.objectContaining({ kind: "trick", id: "f1", other: "f0", points: 3, otherPoints: -1 })]);
+    expect(events.some((e) => e.k === "do" && e.what === "miss")).toBe(false);
+  });
+  it("reports a missed fake once, even when the player has no points left", () => {
+    const { people: [a, b], run, events } = round("tooslow", 2);
+    put(a, 0, 0); put(b, 2, 0, Math.PI);
+    run(0.4, [{ a: true }]);
+    run(0.6);
+    expect(events.filter((e) => e.k === "do" && e.what === "miss")).toEqual([expect.objectContaining({ id: "f0", n: 0 })]);
+  });
   it("two hands are a high five, and only once in a while", () => {
     const { people: [a, b], run } = round("tooslow", 2);
     put(a, -1.4, 0, 0); put(b, 1.4, 0, Math.PI);

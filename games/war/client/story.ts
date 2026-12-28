@@ -5,9 +5,9 @@ import { sizeOf } from "../finale.ts";
 import type { Now } from "./hud.ts";
 
 /** After a battle without a war there is less to tell. */
-export const battleStory = (again: () => void): StoryView => new StoryView({ again: "Another battle", back: "Back to the map", stars: "", lands: "", map: "", tabs: ["battle", "prizes", "games", "numbers"] }, again);
+export const battleStory = (again: () => void): StoryView => new StoryView({ again: "Another battle", back: "Winners", stars: "", lands: "", map: "", tabs: ["battle", "prizes", "games", "numbers"] }, again);
 /** How everybody did in a war. It is there once the war is over. */
-export const warStory = (again: () => void): StoryView => new StoryView({ again: "New war", back: "Back to the map", stars: "Stars during the war", lands: "Planets", map: "Planets of everybody" }, again);
+export const warStory = (again: () => void): StoryView => new StoryView({ again: "New war", back: "Winners", stars: "Stars during the war", lands: "Planets", map: "Planets of everybody" }, again);
 
 export function taleOf(n: Now): Tale | null {
   const s = n.seen.story, { sides, emperor, standing } = n.seen.war;

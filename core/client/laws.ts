@@ -1,6 +1,6 @@
 import type { Room } from "@colyseus/sdk";
 import { Vector3, type Camera } from "three";
-import type { LawEvent, LawMessage, LawNews } from "../shared/lawbook.ts";
+import { RULES, type LawEvent, type LawMessage, type LawNews } from "../shared/lawbook.ts";
 import { LAWS } from "../shared/laws.ts";
 
 import { colorOf } from "./character.ts";
@@ -32,11 +32,17 @@ export class LawScreen {
   private readonly g = this.ink.getContext("2d")!;
   private readonly tale?: Tattletale;
   private readonly music = new sound.Music();
-  private time = 0; private last = performance.now(); private began = 0;
+  private time = 0; private last = performance.now(); private playing = false;
   private rung = 0; private sway = 0;
   private lineUntil = 0;
   private swapAt = 0; private ticked = 9; private swapped = -9;
-  private stopUntil = 0;
+  private readonly cue = el("b");
+  private readonly culprit = el("span");
+  private readonly remaining = el("i");
+  private readonly statues = el("div", { id: "statues", hidden: true, role: "status" }, this.cue, this.culprit, this.remaining);
+  private goUntil = 0;
+  private caughtUntil = 0;
+  private caughtMe = false;
   private holdUntil = 0; private passes = 0;
   private ahAt = -9;
   private puffs: { x: number; y: number; at: number; color: string }[] = [];
@@ -54,7 +60,14 @@ export class LawScreen {
     // Under the names, buttons and scores, so that those can always be read.
     document.querySelector("#game")!.after(this.ink, ...(this.on.has("silent") ? [el("div", { id: "film" })] : []));
     document.body.append(this.cards, this.line);
-    room.onMessage("law", (m: LawMessage) => { if (m.news) { this.news = m.news; this.show(); } if (m.event) this.happen(m.event); });
+    if (this.on.has("statues")) document.body.append(this.statues);
+    room.onMessage("law", (m: LawMessage) => {
+      if (m.news) {
+        this.news = m.news;
+        if (!this.cards.childElementCount) this.show();
+      }
+      if (m.event) this.happen(m.event);
+    });
     room.send("law", {});
   }
 
@@ -62,15 +75,13 @@ export class LawScreen {
   look(camera: Camera, where: Where, tall = 1.75): void {
     const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000), { state } = this;
     this.last = now; this.time += dt; this.camera = camera; this.where = where;
-    const before = this.began;
-    if (state.phase !== "playing") this.began = 0; else if (!this.began) this.began = this.time;
-    this.cards.classList.toggle("gone", state.phase !== "countdown" && (state.phase !== "playing" || this.time - this.began > 1.2));
     if (this.time > this.lineUntil) this.line.hidden = true;
-    if (before && !this.began && state.phase === "results" && this.passes) this.say("Give everybody their own device back", 9, "big");
-    this.judging?.update(state, this.news, this.me, state.phase === "playing");
+    if (this.playing && state.phase === "results" && this.passes) this.say("Give everybody their own device back", 9, "big");
+    this.playing = state.phase === "playing";
+    this.cards.classList.toggle("gone", state.phase !== "countdown" && (!this.playing || state.timer > 1.2));
+    this.judging?.update(state, this.news, this.me, this.playing);
     this.tale?.update(state);
-    this.music.play(this.on.has("statues") && state.phase === "playing" && this.time > this.stopUntil && this.time > this.holdUntil);
-    document.body.classList.toggle("stopped", this.time < this.stopUntil && state.phase === "playing");
+    if (this.on.has("statues")) this.signal();
     if (this.pass) { const left = Math.ceil(this.holdUntil - this.time); setText(this.pass.querySelector("i")!, String(Math.max(1, left))); if (left <= -2) this.release(); }
     this.draw(tall, dt);
   }
@@ -87,13 +98,36 @@ export class LawScreen {
   }
   private who(id: string): string { return id === this.me ? "You" : nameOf(this.state.players.get(id)); }
 
+  /** The music stops for the room. Only people who can be caught have to freeze. */
+  private signal(): void {
+    const { playing: live, news: { freeze } } = this;
+    this.music.play(live && !freeze && this.time > this.holdUntil);
+    const stop = live && freeze !== undefined && freeze.who.includes(this.me);
+    document.body.classList.toggle("stopped", stop);
+    const go = live && !freeze && this.time < this.goUntil;
+    this.statues.hidden = !stop && !go;
+    if (this.statues.hidden) return;
+    setText(this.cue, stop ? "Freeze!" : "Go!");
+    if (!stop || this.time >= this.caughtUntil) setText(this.culprit, "");
+    if (stop) {
+      const left = (freeze.until - this.state.timer) / RULES.statues.stop;
+      this.remaining.style.transform = `scaleX(${Math.max(0, Math.min(1, left))})`;
+    }
+  }
+
   private happen(e: LawEvent): void {
     const mine = "id" in e && e.id === this.me, pan = "id" in e ? this.side(e.id) : 0;
     if (e.k === "soon") { this.swapAt = this.time + e.in; this.ticked = 9; }
     if (e.k === "swap") { this.swapped = this.time; this.swapAt = 0; for (const id of e.who) this.puff(id, "#c9b6ff"); sound.whoosh(); if (e.who.includes(this.me)) this.say("You are here now", 1.2); else this.line.hidden = true; }
-    if (e.k === "stop") { this.stopUntil = this.time + e.for; sound.scratch(); this.say("Stand still!", e.for, "big"); }
-    if (e.k === "go") { this.stopUntil = 0; this.say("Go on", 0.7); }
-    if (e.k === "caught") { this.puff(e.id, "#ffffff"); sound.boing(pan); this.say(mine ? "You moved! Stand still!" : `Stand still! ${this.who(e.id)} moved.`, Math.max(1.6, this.stopUntil - this.time), "big"); }
+    if (e.k === "stop") sound.scratch();
+    if (e.k === "go" && this.news.freeze?.who.includes(this.me)) { this.goUntil = this.time + 0.9; sound.resume(); }
+    if (e.k === "caught") {
+      this.puff(e.id, "#ffffff"); sound.boing(pan);
+      if (mine || !this.caughtMe || this.time >= this.caughtUntil) {
+        this.caughtMe = mine; this.caughtUntil = this.time + 1.2;
+        setText(this.culprit, `${this.who(e.id)} moved!`);
+      }
+    }
     if (e.k === "ah") { this.ahAt = this.time; sound.ahh(pan, mine ? 1 : 0.6); if (mine) this.say("Ah... aaah...", 1.1); }
     if (e.k === "sneeze") { this.puff(e.id, "#b8f2a0"); this.ahAt = -9; sound.sneeze(pan, mine ? 1 : 0.7); if (e.to === this.me) this.say(`You caught it from ${this.who(e.id)}`, 1.8, "big"); else if (mine) this.say(e.to ? `${this.who(e.to)} has it now` : "Nobody close enough", 1.6); }
     if (e.k === "pass") this.hold(e.for);

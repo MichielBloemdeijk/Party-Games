@@ -12,7 +12,7 @@ export const LAWS = {
   wrong: ["Wrong Hands", "Left and right are swapped."],
   swap: ["Trading Places", "Every 20 seconds everybody swaps places."],
   dark: ["Lights Out", "You only see a circle around yourself."],
-  statues: ["Musical Statues", "When the music stops, stand still. Whoever moves gets launched."],
+  statues: ["Musical Statues", "When the music stops, freeze on blue or get flung back. Green means go."],
   cold: ["A Cold Going Around", "One of you is ill. Every sneeze blows people away, and the closest one catches it."],
   snitch: ["Tattletale", "Your own device tells the whole room what you did wrong."],
   pass: ["Pass It On", "When the horn sounds, give your device to the person on your left."],

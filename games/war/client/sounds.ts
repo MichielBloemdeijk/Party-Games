@@ -23,6 +23,8 @@ export const TONES = {
   tank: { length: 0.32, notes: [[0, 155, 73, 0.08, 0.55], [0.09, 220, 110, 0.06, 0.35]], noise: [0.2, 0.04, 1300, 200] },
   bomber: { length: 0.42, notes: [[0, 392, 196, 0.13, 0.3], [0.05, 494, 247, 0.13, 0.23]] },
   send: { length: 0.5, notes: [[0, 170, 330, 0.16, 0.4]], noise: [0.5, 0.14, 500, 2600] },
+  // The map's G to C, then a short fall. Keep it high enough for a phone speaker.
+  alarm: { length: 0.76, notes: [[0, 784, 784, 0.085, 0.48], [0, 392, 392, 0.1, 0.28], [0.14, 1046, 1046, 0.09, 0.42], [0.14, 523, 523, 0.12, 0.28], [0.32, 932, 587, 0.105, 0.43]] },
   hole: { length: 2, notes: [[0, 220, 50, 0.6, 0.9], [0.15, 165, 38, 0.7, 0.8]], noise: [1.4, 0.5, 1800, 90] },
   no: { length: 0.2, notes: [[0, 180, 140, 0.07, 0.4]] },
 } satisfies Record<string, Tone>;

@@ -101,7 +101,7 @@ export class RocketStage extends Stage {
     if (f.what === "fly") { play("dash", 1, 2); play("shot", near * 0.5); }
     return true;
   }
-  override buttons(p: Player): [string, string] { return ["Dash", p.tag === TAPED ? "Launch" : ""]; }
+  override buttons(p: Player): [string, string] { return !p.alive || p.tag >= LIT ? ["", ""] : ["Dash", p.tag === TAPED ? "Launch" : ""]; }
   override how(): [string, string] { return ["Dash", "Launch your rocket"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 : super.ready(p, b); }
   override status(p?: Player): string {

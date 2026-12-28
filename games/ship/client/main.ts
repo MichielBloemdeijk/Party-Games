@@ -101,7 +101,7 @@ const rules = (on: boolean): HelpPart[] => [
     "Sit by the fire, sing, raise your own flag, and tickle the nose.",
   ]],
   ["Out there", [
-    "Fly hard into a ship to knock a room off, then fly close to it to pull it in. Is it yours? Catch it first, or go aboard, stand in it and take it back. After half an hour it comes home by itself. Land, or keep building, and nobody can take anything.", "Pick a place from the seat, or fly there yourself. Step out and look around: every small planet hides something, and it is more fun together: the campfire, the car wash, the museum of everybody who wrote a law.", "Bags and crates give new stickers and parts. Whoever finds a part has it in gold, and later everybody can build it."]],
+    "Fly hard into a ship to knock a room off, then fly close to it to pull it in. Is it yours? Catch it first, or go aboard, stand in it and take it back. After half an hour it comes home by itself. Land, or keep building, and nobody can take anything.", "Pick a place from the seat, or fly there yourself. Step out and look around: every small planet hides something, and it is more fun together: the campfire, the car wash, the museum of everybody who wrote a law.", "After the crates, open <b>Plan</b> and look under <b>Your finds</b>. Only your copy is gold."]],
 ];
 
 const speed = el("input", { type: "range", min: "0.2", max: "3", step: "0.05", value: String(look.sensitivity), ariaLabel: "Look speed" });
@@ -263,7 +263,7 @@ function frame(now: number): void {
     }
   } else if (visitHint && now >= visitHint && !busy) {
     visitHint = 0;
-    toast(walkHint());
+    if (!tools.free) toast(walkHint());
   }
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);

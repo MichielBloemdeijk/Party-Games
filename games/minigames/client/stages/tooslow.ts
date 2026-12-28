@@ -1,11 +1,27 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
+import { $, el, setText } from "../../../../core/client/dom.ts";
 import { HAND, PULLED } from "../../rules/tooslow.ts";
 import type { Fx, Player } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, mat, paint, put, roundFloor, shade, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor } from "../stage.ts";
+
+const signed = (n: number) => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
+
+/** Mirrored gloves. Each cuff takes its player's colour. */
+const palms = `<svg viewBox="0 0 100 66" aria-hidden="true" stroke="#29192f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+  <defs><g id="five-glove">
+    <path fill="#fffdf3" d="M17 49Q8 43 7 28Q7 22 13 24L12 15Q12 8 19 11L20 7Q23 1 28 7Q35 2 36 11L35 28Q43 18 46 25Q47 27 41 36L31 50Z"/>
+    <path fill="none" d="M13 24L14 30M19 11L20 24M28 7L27 23M35 28Q28 29 27 35"/>
+    <path fill="currentColor" d="M12 47Q19 43 34 47L33 58Q23 61 12 57Z"/>
+    <path stroke="white" d="M17 51H21"/>
+  </g></defs>
+  <path class="spark" fill="#ffdb52" d="M50 0L56 15L74 5L69 25L91 30L68 38L74 57L55 47L49 65L43 47L24 57L30 38L9 30L31 25L26 5L44 15Z"/>
+  <use class="mine" href="#five-glove"/>
+  <g transform="translate(100 0) scale(-1 1)"><use class="theirs" href="#five-glove"/></g>
+</svg>`;
 
 /** A schoolyard, enormous hands, and noses that tell the truth. */
 export class TooSlowStage extends Stage {
@@ -14,7 +30,21 @@ export class TooSlowStage extends Stage {
   private stars: { o: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number }[] = [];
   private star!: THREE.BufferGeometry;
 
+  private clock = el("b");
+  private total = el("b");
+  private title = el("strong");
+  private detail = el("small");
+  private board = el("div", { id: "five-board", hidden: true },
+    el("div", {}, this.total, this.clock), el("i", { innerHTML: palms }), this.title, this.detail);
+  private result?: { until: number; other: string; title: string; detail: string; style: string };
+  private marked?: Player;
+  private ring = new THREE.Group();
+
   build(): void {
+    $("hud").append(this.board);
+    put(this.ring, G.ring, mat("#412039"), 0, 0, 0, [0.96, 0.4, 0.96], false);
+    put(this.ring, G.ring, mat("#ffda37", { glow: 0.8 }), 0, 0.04, 0, [0.83, 0.5, 0.83], false);
+    this.root.add(this.ring);
     const m = this.k.mode(), root = this.root, R = this.k.state().r;
     const floor = roundFloor(m.floorColor, m.edgeColor, (g, s) => {
       g.strokeStyle = shade(m.floorColor, 0.12); g.lineWidth = s * 0.012;
@@ -60,35 +90,87 @@ export class TooSlowStage extends Stage {
   }
   override update(dt: number): void {
     super.update(dt);
+    this.showBoard();
     const s = this.k.state(), on = s.beat > 0 && s.phase === "playing";
     this.lights.forEach((l, i) => { l.visible = on; if (on) l.material.color.set((i + Math.floor(this.time * 7)) % 3 ? "#ffd84a" : "#ff5fa8"); });
     this.stars = this.stars.filter((q) => { q.t += dt; const k = q.t / 0.32; q.o.scale.setScalar(0.4 + Math.sqrt(k) * 1.4); q.o.material.opacity = 1 - k; q.o.lookAt(q.o.position.x, 40, q.o.position.z + 24); q.o.rotateZ(q.t * 3); if (k < 1) return true; q.o.removeFromParent(); q.o.material.dispose(); return false; });
   }
-  override dispose(): void { this.star?.dispose(); for (const q of this.stars) q.o.material.dispose(); }
-  override event(f: Fx): boolean {
-    if (f.k !== "do") return false;
-    const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.5, a = this.k.actor(f.id);
-    if (f.what === "hand") play("chip", near * 0.5);
-    if (f.what === "pull") play("throw", near * 0.7);
-    if (f.what === "five") {
-      sound("slap", Math.max(near, 0.35)); F.burst(f.x, 1.2, f.y, 14, "#ffe27a", { speed: 6, up: 5, size: 0.2 });
-      const o = new THREE.Mesh(this.star, paint("#fff6c8", 1)); o.position.set(f.x, 1.5, f.y); this.root.add(o); this.stars.push({ o, t: 0 });
-      // The other hand of this one is of whoever stands closest to it.
-      for (const id of this.k.state().players.keys()) { const q = this.k.actor(id); if (q && Math.hypot(q.x - f.x, q.y - f.y) < 1.7) { q.own.slap = 1; if (id === this.k.me) { F.shake(0.18); navigator.vibrate?.(35); if (!mine) sound("slap", 0.7); } } }
+  private showBoard(): void {
+    const s = this.k.state(), me = s.players.get(this.k.me), T = this.k.content().tooslow.main;
+    this.ring.visible = false;
+    this.marked = undefined;
+    this.board.hidden = s.phase !== "playing" || !me?.alive || !me.inGame;
+    if (this.board.hidden || !me) { this.result = undefined; return; }
+    const limit = this.k.mode().timeLimit;
+    const left = Math.max(0, Math.ceil((limit > 0 ? Math.min(T.time, limit) : T.time) - s.timer));
+    const r = this.result && this.result.until > this.time ? this.result : undefined;
+    const target = r ? r.other : me.hold, actor = this.k.actor(target);
+    if (actor?.alive) {
+      this.marked = s.players.get(target);
+      this.ring.visible = true;
+      this.ring.position.set(actor.x, 0.095, actor.y);
+      this.ring.scale.setScalar(this.k.content().world.main.size * (1 + 0.05 * Math.sin(this.time * 10)));
     }
-    if (f.what === "slow") { play("throw", near, 2); setTimeout(() => { play("smash", near * 0.8); F.burst(f.x + Math.cos(f.a) * 0.8, 0.2, f.y + Math.sin(f.a) * 0.8, 10, "#ffffff", { speed: 4, up: 2, size: 0.22 }); }, 180); if (mine) { F.shake(0.4); navigator.vibrate?.(140); } }
-    if (f.what === "ha") { if (a) a.own.laugh = 0.8; sound("haha", Math.max(near, 0.3)); }
-    if (f.what === "double") { play("win", 0.7); }
+    const up = me.tag === HAND, wait = me.dashCd > 0 || me.stun > 0;
+    const title = wait ? "Get ready" : this.marked ? `${this.marked.name} is ready` : up ? "Hand up!" : "Hold to high five";
+    const hint = wait ? `Hand back in ${Math.ceil(Math.max(me.dashCd, me.stun))}s` : !this.marked ? "Run to a raised hand" : up ? "Let go to fake a high five" : "Hold and run to the ring";
+    setText(this.total, `You  ${Math.round(me.score)}`);
+    setText(this.clock, `${s.beat ? "×2  " : ""}${left}s`);
+    setText(this.title, r?.title ?? title);
+    setText(this.detail, r?.detail ?? hint);
+    const style = r?.style ?? (this.marked ? "offer" : "");
+    if (this.board.className !== style) this.board.className = style;
+    this.board.style.setProperty("--mine", this.k.color(this.k.me));
+    this.board.style.setProperty("--theirs", this.marked ? this.k.color(target) : "#b7adc4");
+    this.clock.classList.toggle("last", left <= 5);
+  }
+  override dispose(): void { this.board.remove(); this.star?.dispose(); for (const q of this.stars) q.o.material.dispose(); }
+  override event(f: Fx): boolean {
+    if (f.k !== "do" && f.k !== "greet") return false;
+    const F = this.k.fx, mine = f.id === this.k.me, near = this.k.near(f.x, f.y);
+    if (f.k === "do") {
+      if (f.what === "hand") play("chip", mine ? 0.6 : near * 0.12);
+      if (f.what === "pull") play("throw", mine ? 0.7 : near * 0.18);
+      if (f.what === "miss" && mine) {
+        this.result = { until: this.time + 1.4, other: "", style: "miss", title: "Nobody fell for it", detail: f.n ? `You ${signed(-f.n)}` : "No points lost" };
+        sound("plop", 0.7);
+      }
+      if (f.what === "double") play("win", 0.7);
+      return true;
+    }
+
+    const involved = mine || f.other === this.k.me, volume = involved ? 1 : near * 0.24;
+    if (involved) {
+      const other = mine ? f.other : f.id, name = this.k.state().players.get(other)?.name ?? "Someone";
+      const title = f.kind === "five" ? "High five!" : mine ? `You fooled ${name}` : `${name} fooled you`;
+      const detail = `You ${signed(mine ? f.points : f.otherPoints)}  ·  ${name} ${signed(mine ? f.otherPoints : f.points)}`;
+      this.result = { until: this.time + 1.4, other, title, detail, style: f.kind === "five" ? "five" : mine ? "trick" : "fall" };
+    }
+    if (f.kind === "five") {
+      sound("slap", volume);
+      F.burst(f.x, 1.2, f.y, involved ? 14 : 5, "#ffe27a", { speed: 6, up: 5, size: 0.2 });
+      const o = new THREE.Mesh(this.star, paint("#fff6c8", 1)); o.position.set(f.x, 1.5, f.y); this.root.add(o); this.stars.push({ o, t: 0 });
+      for (const id of [f.id, f.other]) { const a = this.k.actor(id); if (a) a.own.slap = 1; }
+      if (involved) { F.shake(0.18); navigator.vibrate?.(35); }
+    } else {
+      const liar = this.k.actor(f.id);
+      if (liar) liar.own.laugh = 0.8;
+      sound("haha", volume);
+      play("throw", volume, 2);
+      setTimeout(() => {
+        play("smash", volume * 0.8);
+        F.burst(f.x + Math.cos(f.a) * 0.8, 0.2, f.y + Math.sin(f.a) * 0.8, 10, "#ffffff", { speed: 4, up: 2, size: 0.22 });
+      }, 180);
+      if (f.other === this.k.me) { F.shake(0.4); navigator.vibrate?.(140); }
+    }
     return true;
   }
-  override buttons(): [string, string] { return ["Hand", ""]; }
-  override how(): [string, string] { return ["Hold: hand out. Let go: too slow!", ""]; }
-  override ready(p: Player): number { return p.tag === HAND ? 1 : 1 - p.dashCd / this.k.content().tooslow.main.pause; }
-  override score(p: Player): string { return String(Math.round(p.score)); }
-  override status(p?: Player): string {
-    const s = this.k.state();
-    if (!p || s.phase === "results") return "";
-    if (s.beat) return "Everything counts double!";
-    return s.timer < 7 ? "Run with your hand out for a high five" : s.timer < 13 ? "Let go just before they hit it: too slow!" : p.meter > 0.6 ? "Everybody can see your nose" : "";
+  override plate(p: Player): string { return p === this.marked ? p.name : ""; }
+  override buttons(p: Player): [string, string] { return [p.tag === HAND ? "Hand up" : p.dashCd > 0 || p.stun > 0 ? "Wait" : "Hold", ""]; }
+  override how(): [string, string] { return ["Hold to high five. Release to fake.", ""]; }
+  override ready(p: Player): number {
+    const t = this.k.content().tooslow.main;
+    return 1 - Math.max(p.dashCd / t.pause, p.stun / Math.max(t.fall, 0.01));
   }
+  override score(p: Player): string { return String(Math.round(p.score)); }
 }

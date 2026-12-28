@@ -11,6 +11,7 @@ import { UNIT_IDS, type Army } from "../finale.ts";
 import { homeAt } from "../map.ts";
 import type { Front, Seen } from "../schema.ts";
 import { KIND_COLORS, R, clock, groundOf, makeBeam, makeHole, makeHome, makePlanet, makeShield, makeSky, makeSpiral, softDot, unitShape } from "./art.ts";
+import type { Podium } from "./podium.ts";
 import { formation } from "./fleets.ts";
 import { MODELS, unitModel } from "./models.ts";
 
@@ -46,7 +47,6 @@ export class WarView {
   private dots: THREE.Points;
   private ripples: { mesh: THREE.Mesh; at: number }[] = [];
   private flights: { from: THREE.Vector3; to: number; at: number; n: number; of: number; color: THREE.Color; fleet: boolean }[] = [];
-  private stars: { body: ModernBody; x: number }[] = [];
   private quality = 0;
   private slow = 0;
   private look = { x: 0, z: 0, d: 48 };
@@ -240,7 +240,6 @@ export class WarView {
     for (const m of [...this.rings, ...this.regions, ...this.shields]) if (m) m.visible = false;
     this.beam.visible = this.lanes.visible = false;
     this.globes = []; this.homes = []; this.flights = []; this.laneKey = ""; this.front = null; this.again = null;
-    this.celebrate([]);
   }
   private drawLanes(seen: Seen, front: Front | null, colors: string[]): void {
     const { war } = seen, nodes = front?.nodes ?? war.planets.map((p) => ({ x: p.x, y: p.y, next: p.next, owner: p.owner, gone: false }));
@@ -278,15 +277,8 @@ export class WarView {
   private burst(p: THREE.Vector3, c: THREE.Color, n: number, up = 0): void {
     for (let i = 0; i < n && this.sparks.length < SPARKS; i++) { const a = Math.random() * 7, v = 1.5 + Math.random() * 4; this.sparks.push({ p: p.clone().add(new THREE.Vector3(0, up, 0)), v: new THREE.Vector3(Math.cos(a) * v, 2 + Math.random() * 4, Math.sin(a) * v), life: 0, max: 0.7 + Math.random() * 0.7, size: 0.3 + Math.random() * 0.4, c }); }
   }
-  /** The winners, on a stage in the middle. */
-  celebrate(who: { color: string; skin: SkinDef }[]): void {
-    for (const s of this.stars) { this.scene.remove(s.body.obj); s.body.dispose(); }
-    this.stars = who.map((w, i) => { const body = new ModernBody(w.color, w.skin), x = (i - (who.length - 1) / 2) * 3.4; body.obj.position.set(x, 0.9, 5); body.obj.scale.setScalar(2.2); this.scene.add(body.obj); return { body, x }; });
-    // Far enough to see all of them, also on a phone that is held upright.
-    if (who.length) this.goal = { x: 0, z: 3.5, d: Math.max(17, (who.length * 3.4 + 1.5) / (2 * Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect)) };
-  }
-
-  render(dt: number): void {
+  render(dt: number, podium?: Podium): void {
+    if (podium) { podium.draw(dt, this.renderer, this.looks, this.scene.background); return; }
     const now = performance.now(), T = (clock.value += dt), k = 1 - Math.exp(-dt * 5);
     this.look.x = mix(this.look.x, this.goal.x, k); this.look.z = mix(this.look.z, this.goal.z, k); this.look.d = mix(this.look.d, this.goal.d, k);
     this.place(this.look.x, this.look.z, this.look.d);
@@ -306,7 +298,6 @@ export class WarView {
       h.obj.position.y = Math.sin(T * 1.1 + i * 2.1) * 0.15; h.obj.rotation.y += dt * 0.2;
       for (const b of h.bodies) { b.body.obj.position.y = h.obj.position.y + 0.15; b.body.pose({ dt, vx: 0, vy: 0, aim: Math.PI / 2 + Math.sin(T * 0.5 + i) * 0.4, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, weapon: undefined, size: 1 } as never); }
     });
-    this.stars.forEach((s) => { s.body.pose({ dt, vx: 0, vy: 0, aim: Math.PI / 2, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: true, weapon: undefined, size: 1 } as never); if (Math.random() < dt * 7) this.burst(new THREE.Vector3(s.x + (Math.random() - 0.5) * 3, 5, 4), new THREE.Color().setHSL(Math.random(), 0.9, 0.6), 5); });
     for (const m of this.rings) if (m?.visible) { const s = 1 + Math.sin(T * 4) * 0.05; m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = m.userData.strong ? 0.95 : 0.5 + 0.28 * Math.sin(T * 4); }
 
     this.drawUnits(dt, T);

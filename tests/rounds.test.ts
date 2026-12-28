@@ -6,7 +6,7 @@ import { rmSync } from "node:fs";
 import { allGames, rounds } from "../core/server/games.ts";
 import { playerId } from "../core/server/player.ts";
 import type { GameDef } from "../core/shared/game.ts";
-import { LIVE } from "../core/shared/lawbook.ts";
+import { LIVE, type LawMessage } from "../core/shared/lawbook.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
@@ -95,6 +95,27 @@ test("everybody sees the laws with their writers, also whoever comes in late, an
   await bob.c.leave();
   expect((await listen("bob")).news).toMatchObject({ written, judge: by });
 }, 30_000);
+
+test("reloading during Musical Statues keeps your lives and the freeze, a late arrival is a ghost", async () => {
+  const { room } = await start(order({ id: "roof", game: "minigames", mode: "rocket", laws: ["statues"] }));
+  const s = room.state, ann = playerId("ann"), first = await join_(room, "ann");
+  room.waited = 14;
+  await until(() => room.started);
+  s.phase = "playing"; s.timer = 14;
+  await until(() => room.book.news.freeze?.who.includes(ann));
+  const lives = s.players.get(ann).lives, untilTime = room.book.news.freeze.until;
+  expect(lives).toBeGreaterThan(0);
+  await first.leave();
+  const back = await join_(room, "ann"), messages: LawMessage[] = [];
+  back.onMessage("law", (m: LawMessage) => messages.push(m));
+  back.send("law", {});
+  await until(() => messages.some((m) => m.news));
+  expect(s.players.get(ann)).toMatchObject({ alive: true, ghost: false, lives });
+  expect(messages.find((m) => m.news)?.news?.freeze).toEqual({ until: untilTime, who: expect.arrayContaining([ann]) });
+  await join_(room, "bob");
+  expect(s.players.get(playerId("bob"))).toMatchObject({ ghost: true, lives: 0 });
+  expect(room.book.news.freeze.who).not.toContain(playerId("bob"));
+}, 15_000);
 
 test("nobody comes, or somebody stays away: it starts anyway and there is an order", async () => {
   const { room } = await start(order({ id: "r2" })), s = room.state;

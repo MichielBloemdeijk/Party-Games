@@ -16,18 +16,22 @@ import { battleStore, store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
 import { planetName, type Content, type LevelDef } from "../spec.ts";
+import { BlackHoleSound, warning, type Risk, type Warning } from "./black-hole.ts";
 import { badge, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { MapMusic } from "./music.ts";
 import { canWaitAboard, readyCount } from "./recap.ts";
 import { battleStory, taleOf, warStory } from "./story.ts";
 import { initTones, tone } from "./sounds.ts";
+import { Victory } from "./victory.ts";
 import { WarView } from "./view.ts";
 
 const query = new URLSearchParams(location.search), watch = query.has("watch"), battle = table === "battle", canvas = $("game") as HTMLCanvasElement;
 $("banner").textContent = "Loading…";
 startSound(initTones);
 const music = new MapMusic();
+const holeSound = new BlackHoleSound();
+let danger: Warning | null = null;
 let musicOn = saved("war-music") !== "off";
 document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
 window.addEventListener("pagehide", () => music.quiet());
@@ -146,8 +150,22 @@ addEventListener("resize", () => { fitKey = ""; dirty = true; });
 
 // ---------------------------------------------------------------- menu
 
-const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show(), again: () => session?.room.send("match", { restart: true }) });
+// The battle counts homes after the planets. The map counts them from -1 down.
+function mapIndex(i: number): number {
+  const count = seen!.war.planets.length;
+  return i < count ? i : count - 1 - i;
+}
+/** Find only selects the fleet. Its commander still picks how many ships leave and where they go. */
+function findFleet(risk: Risk): void {
+  if (!seen || !front) return;
+  select(risk.at);
+  const routes = risk.exits.length ? risk.exits : [...targets()];
+  view.show([risk.at, ...routes.map(mapIndex)]);
+  tone("select");
+}
+const hud = new WarHud({ send, select, findFleet, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, winners: () => victory.show() });
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
+const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }));
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 const musicButton = el("button", { className: "line music", onclick: () => {
   musicOn = !musicOn;
@@ -172,11 +190,11 @@ if (help) $("menu").querySelector(".mid h1")?.after(help.button());
 function explain(eco: boolean, pairs: boolean): HelpPart[] {
   if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns 👑 all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Fighting", ["Tap a planet of yours and then the one next to it to send ships, or drag from one to the other.", "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
-    ["The black hole", ["After every act it eats the planets with a red ring, with everything on them. Leave in time.", "Your own ship can't be taken or eaten, so you are never out."]]];
+    ["The black hole", ["The black hole eats the planets with red rings. When the alarm sounds, tap Find, then an EXIT to send ships away.", "Your own ship can't be taken or eaten, so you are never out."]]];
   return [["The idea", ["A war over planets, fought with all the other games. It takes as long as you like, and it is saved after every step.", `<b>Two winners:</b> whoever has the most stars after the last chapter, and whoever wins the last battle.${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Every turn", ["Tap a planet next to yours. Nobody sees where the others go until the bell.", "The planet where most people go decides the game. <b>Everybody plays it, also if you went somewhere else.</b>", "Nobody lives there? The best of the people who went there gets the planet. If the owner stays to defend, you have to finish above them and in the top half.", "Finish last on the busiest planet, and you write a <b>law</b> for that planet."]],
     ...(eco ? [["Resources", ["Every planet gives ⚡, 💎 or 🧪 every turn. Buy with them while everybody picks a planet.", "💎 buys buildings on your own planets, and fleets. A fleet makes your place in the game count better, but it is gone if you fail.", "🧪 buys ideas, ⚡ opens gates to planets far away and feeds your fleets.", "You can give or trade anything with anybody."]] as HelpPart] : []),
-    ["The last battle", ["The map comes alive. Tap your planet and then the next one to send ships. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time, and there is a game after every act. The black hole eats the red planets."]]];
+    ["The last battle", ["The map comes alive. Tap your planet and then the next one to send ships. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time. The black hole eats planets with red rings. When the alarm sounds, tap Find and choose an EXIT."]]];
 }
 let menuKey = "";
 function updateMenu(): void {
@@ -197,13 +215,13 @@ function drawLabels(): void {
   if (!seen) { labels.replaceChildren(); marks.clear(); return; }
   const w = seen.war, big = rules().big, all = colors(), s = side(), near = canChoose() ? new Set(rules().reach(s)) : null, tight = small(), used = new Set<number>(), count = (list: Record<string, number>, i: number) => Object.values(list).filter((x) => x === i).length;
   const compact = !!front && view.laneWidth < (watch ? 116 : 90);
-  const put = (i: number, key: string, build: () => (Node | string)[], cls = "", up = 0) => {
+  const put = (i: number, key: string, build: () => (Node | string)[], cls = "", up = 0, position = i) => {
     used.add(i);
     let l = marks.get(i);
     if (!l) { l = { box: el("div"), key: "", half: 0 }; labels.append(l.box); marks.set(i, l); }
     if (l.key !== key + cls) { l.key = key + cls; l.box.className = `mark ${cls}`; l.box.replaceChildren(...build()); l.box.hidden = false; l.half = l.box.offsetWidth / 2 + 4; }
-    const at = view.screen(i, up);
-    l.box.style.transform = `translate(${Math.round(at.x > -30 && at.x < innerWidth + 30 ? Math.max(l.half, Math.min(innerWidth - l.half, at.x)) : at.x)}px, ${Math.round(at.y)}px) translate(-50%, 0)`;
+    const at = view.screen(position, up);
+    l.box.style.transform = `translate(${Math.round(position === i && at.x > -30 && at.x < innerWidth + 30 ? Math.max(l.half, Math.min(innerWidth - l.half, at.x)) : at.x)}px, ${Math.round(at.y)}px) translate(-50%, 0)`;
     l.box.hidden = at.z > 1;
   };
   w.planets.forEach((p, i) => {
@@ -226,6 +244,15 @@ function drawLabels(): void {
       return [badge(army, all[i]), ...(hide ? [] : [b])];
     }, "home", -2.1);
   });
+  // Point at the actual tap targets, even when a fleet badge is offset or a planet is empty.
+  const marker = (i: number, exit: boolean) => {
+    const key = w.planets.length + w.sides.length + i;
+    put(key, "", () => [exit ? "EXIT" : "!"], exit ? "escape" : "risk", 0.2, mapIndex(i));
+  };
+  for (const risk of danger?.fleets ?? []) {
+    marker(risk.at, false);
+    if (selected === risk.at) for (const i of risk.exits) marker(i, true);
+  }
   for (const [i, l] of marks) if (!used.has(i)) { l.box.remove(); marks.delete(i); }
 }
 
@@ -239,9 +266,8 @@ function changed(before: Stage | ""): void {
   if (stage === "choose") { selected = -1; mine = { ...mine, planet: -1, fleet: false }; send({ k: "sync" }); if (before) tone("reveal", 0.35); }
   if (stage === "bell" || (stage === "play" && before !== "bell")) { selected = -1; hud.panel = ""; if (!front) view.fly(seen, seen.choices, seen.escorts, (id) => c.sideOf(id), stage === "play"); tone(stage === "bell" ? "bell" : "reveal", 0.6); }
   if (stage === "finale" || stage === "result") selected = -1;
-  if (stage === "over") view.celebrate([...new Set([seen.war.emperor, seen.war.standing])].flatMap((s) => seen!.war.sides[s].people).map((id) => ({ color: face(id), skin: content!.skins[seen!.people[id].skin] ?? Object.values(content!.skins)[0] }))); else view.celebrate([]);
-  // First the party around the winners.
-  if (stage === "over") setTimeout(() => { if (stage === "over") story.show(); }, before ? 7000 : 1500);
+  if (stage === "over") { hud.panel = ""; selected = -1; victory.start(); }
+  else if (before === "over") victory.clear();
   whole = false; fitKey = "";
 }
 /** What the camera shows: on a small screen only where you can go, until everybody has chosen. */
@@ -272,7 +298,7 @@ function frame(now: number): void {
   if (state.war !== warText) {
     warText = state.war;
     seen = warText ? JSON.parse(warText) as Seen : null;
-    if (!seen) { view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
+    if (!seen) { victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
     dirty = true;
   }
   if (state.front !== frontText) { frontText = state.front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale" && front.nodes[selected]?.gone) selected = -1; }
@@ -294,21 +320,31 @@ function frame(now: number): void {
     }
   }
   if (stage === "chapter" && state.clock > 0 && state.clock <= 10 && lastTick > 10) { tone("bell", 0.6); buzz(40); }
-  if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick >= 0 && !round.frame) { tone(lastTick === content!.world.main.bell ? "bell" : "tick", 0.5); if (mine.planet < 0 && side() >= 0) buzz(40); } if (stage === "finale" && lastTick === 20 && front?.nodes.some((v) => v.doomed && !v.gone)) tone("hole", 0.6); }
+  if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick >= 0 && !round.frame) { tone(lastTick === content!.world.main.bell ? "bell" : "tick", 0.5); if (mine.planet < 0 && side() >= 0) buzz(40); } }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
   if (session) { updateMenu(); menu!.update(state as never, content as never, me, "modern"); }
-  music.update(stage === "choose", state.clock, musicOn && !document.hidden && !round.frame && !menu?.visible);
+  music.update(stage === "choose", state.clock, musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over");
+  if (dirty) {
+    danger = warning(stage === "finale" ? front : null, state.clock, watch ? -1 : side());
+    const cue = holeSound.update(front, state.clock, danger);
+    if (cue && !document.hidden && !round.frame) {
+      tone(cue, cue === "tick" ? 0.46 : 0.6);
+      if (cue === "alarm") buzz(70);
+    }
+  }
   if (round.frame) return;
   if (seen && dirty) {
     dirty = false;
     const s = side(), eager = canChoose();
     view.update(seen, front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, targets: stage === "finale" ? targets() : new Set() });
-    hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, battle, host: isHost() });
+    if (stage === "over" && front) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
+    hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, battle, host: isHost() }, danger);
   }
   if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch, battle, host: isHost() }), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
   if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
   aim();
+  if (!victory.root.hidden && !story.open && !menu?.visible) { view.render(dt, victory.podium); return; }
   view.render(dt);
   drawLabels();
 }

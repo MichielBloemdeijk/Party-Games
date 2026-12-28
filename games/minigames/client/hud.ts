@@ -1,5 +1,6 @@
 import { colorOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { LIT } from "../rules/rocket.ts";
 import type { Fx, PartyState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { Ghost } from "./ghost.ts";
@@ -73,6 +74,9 @@ export class Hud {
     const hint = this.cursor.update(left ? self : undefined, view, dt);
     $("banner").classList.toggle("haunting", !!left && this.hurry.t <= 0);
     $("banner").classList.toggle("aimed", this.cursor.aimed);
+    const rocket = live && mode.game === "rocket" && !!self?.alive;
+    $("banner").classList.toggle("rocket", rocket);
+    $("banner").classList.toggle("steering", rocket && self.tag >= LIT);
     const sub = live ? (left ? hint : stage.status(self)) : "";
     this.once("banner", big + sub, () => [big, el("small", {}, sub)]);
 
@@ -100,7 +104,9 @@ export class Hud {
       e.style.display = at ? "" : "none";
       if (!at) continue;
       e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
-      setText(e.firstElementChild!, live ? stage.plate(p) : "");
+      const label = live ? stage.plate(p) : "";
+      setText(e.firstElementChild!, label);
+      if (label) e.style.setProperty("--spot-x", `${at.x.toFixed(1)}px`);
       setText(e.lastElementChild!, id === me && state.phase !== "lobby" ? "" : p.name);
     }
     this.texts = this.texts.filter((x) => {

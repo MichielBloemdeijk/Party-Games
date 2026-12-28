@@ -2,7 +2,7 @@ import { audioState, speaker, volume } from "../../../core/client/audio.ts";
 
 type Voice = "keys" | "bass" | "pluck";
 type Note = { at: number; pitch: number; duration: number; voice: Voice };
-type Part = "map" | "rush";
+type Part = "map" | "rush" | "victory";
 
 // Two bars in C. The same leap up from G starts both the question and its answer.
 const hook = [[0, 67], [0.75, 72], [1.5, 76], [2.5, 74], [3, 72], [4, 69], [4.75, 72], [5.5, 79], [6.5, 76], [7, 74]];
@@ -14,6 +14,15 @@ export function score(part: Part): Note[] {
   const add = (voice: Voice, length: number, line: number[][]) => {
     for (const [at, pitch] of line) notes.push({ at: at * beat, pitch, duration: length * beat, voice });
   };
+  if (part === "victory") {
+    // The map's opening leap resolves on a high C, with both hands together.
+    add("keys", 0.82, [...hook.slice(0, 3), [2.25, 79], [3, 76], [3.5, 79]]);
+    add("bass", 1.55, [[0, 48], [2, 43]]);
+    add("pluck", 0.36, [[1.75, 72], [2.5, 74], [3.25, 76]]);
+    add("keys", 2.4, [[4, 76], [4, 79], [4, 84]]);
+    add("bass", 2.4, [[4, 48]]);
+    return notes.sort((a, b) => a.at - b.at);
+  }
   add("keys", 0.94, rush ? [...hook, ...answer] : [...hook, [8, 72]]);
   add("bass", 1.8, [[0, 48], [2, 43], [4, 41], [6, 43]]);
   if (rush) {
@@ -23,7 +32,7 @@ export function score(part: Part): Note[] {
   } else add("bass", 2, [[8, 48]]);
   return notes.sort((a, b) => a.at - b.at);
 }
-const parts = { map: score("map"), rush: score("rush") };
+const parts = { map: score("map"), rush: score("rush"), victory: score("victory") };
 const replies = [72, 76, 79, 81, 84, 79, 76, 74];
 
 /** One warm, rounded attack per key. A little second harmonic keeps the bass audible on phones. */
@@ -65,8 +74,8 @@ export class MapMusic {
     this.out = undefined;
   }
 
-  update(choosing: boolean, clock: number, audible: boolean): void {
-    const part = !choosing ? undefined : clock >= 0 && clock <= 10 ? "rush" : "map";
+  update(choosing: boolean, clock: number, audible: boolean, won = false): void {
+    const part = won ? "victory" : !choosing ? undefined : clock >= 0 && clock <= 10 ? "rush" : "map";
     if (this.part !== part) {
       this.quiet();
       this.part = part;

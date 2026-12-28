@@ -83,7 +83,8 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
     override onJoin(client: Client, options: any) {
       const id = playerId(String(options.uid)), { name, color, skin } = this.order.people.find((p) => p.id === id)!;
       super.onJoin(client, { ...options, name, color, skin });
-      this.sim.enter(id);
+      // Reconnecting to a player we kept is different from arriving halfway through an elimination game.
+      if (!this.state.players.get(id)?.inGame) this.sim.enter(id);
     }
 
     override step(dt: number) {
