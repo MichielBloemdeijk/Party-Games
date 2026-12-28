@@ -54,6 +54,8 @@ export class Path {
   }
   private has(part: number, all: readonly Kind[]): boolean { const k = all[part]; return !!k && CANAL.includes(k) && (this.plants === "field" || luck(this.seed + part * 3, 4) < 0.4); }
 
+  /** Where the water of the sea begins, to the right of the middle of the road. */
+  shore(x: number): number { return this.W.half + this.W.verge + 11 + noise(x * 1.7, 40) * 3.4 + noise(x * 6, 9) * 0.7; }
   /** How high the land is, next to the road too. Relative to the road itself. */
   land(x: number, y: number): number {
     const a = Math.abs(y), out = a - this.W.half - this.W.verge, side = y > 0 ? 1 : -1, open = 1 - this.river(x), wild = this.plants === "forest" ? 2.6 : 1;
@@ -63,7 +65,8 @@ export class Path {
     if (side < 0 && this.plants !== "coast") h -= 0.55 * Math.exp(-(((a - 9.4) / 0.7) ** 2)) * (1 - this.dark(x, 2.5));
     const wet = side > 0 ? this.canal(x) : 0;
     if (wet > 0) { const mid = Math.abs(a - (NEAR + FAR) / 2) / ((FAR - NEAR) / 2), k = wet * smooth((1.28 - mid * (1.9 - 0.9 * wet)) / 0.34); h = h * (1 - smooth((26 - Math.abs(a - 17)) / 14) * wet) - k * 1.7; }
-    if (this.plants === "coast" && side > 0 && out > -0.5) h = -smooth((out + 0.5) / 15) * (this.h(x) + 9) + smooth(out / 3) * noise(x * 4, y * 3) * 0.3;
+    // Down through the dunes to a beach, and into the sea.
+    if (this.plants === "coast" && side > 0 && out > -0.5) { const t = a - this.shore(x), beach = SEA + (t < 0 ? Math.min(1.1, -t * 0.17) : -t * 0.22), k = smooth((out + 0.4) / Math.max(2.5, this.shore(x) - 6.5 - this.W.half - this.W.verge)); h = (beach - this.h(x)) * k + noise(x * 4, y * 3) * 0.32 * k * (1 - k) * 4 + noise(x * 5, y * 5) * 0.06; }
     // Rails need flat land, all the way to the horizon.
     const s = spot(this.route, this.W, x); if (s.kind === "crossing") h *= smooth((Math.abs(x - rails(s.part, this.W)) - 2.6) / 12);
     if (a > this.W.half + 0.5) h += this.dark(x, 2.5) * smooth((a - this.W.half - 0.5) / 2.4) * (9 + noise(x * 2, y) * 2);
@@ -73,7 +76,7 @@ export class Path {
 /** How far apart the two roads of a fork get, and where in the rules their inner edges are. */
 const WIDE = 4.4; export const EDGE = DITCH - 0.2;
 /** Where the canal is, to the right of the middle of the road, and how high the water stands. */
-export const NEAR = 11.4, FAR = 20.6, WATER = -0.62;
+export const SEA = -3.3, NEAR = 11.4, FAR = 20.6, WATER = -0.62;
 const CANAL: readonly Kind[] = ["road", "cows", "mud", "storm", "rain", "fork", "piano", "bike", "kebab"];
 /** The trees on the other side of the canal: how big number `i` is, or 0 for none. The same ones come back after 256 metres, because the water draws them too. */
 export const bankTree = (i: number): number => { const k = ((i % 32) + 32) % 32; return luck(k, 41) < 0.24 ? 0 : 0.8 + luck(k, 42) * 0.55; };

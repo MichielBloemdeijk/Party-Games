@@ -70,6 +70,7 @@ function horizon(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
     vertexShader: `varying vec2 w; varying vec3 d; void main() { d = position; w = vec2(uv.x * ${(R * 6.2832).toFixed(1)}, position.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `varying vec2 w; varying vec3 d; uniform float time, night; uniform vec3 haze, horizon, top, sun, way;
       float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float line(float x) { float i = floor(x), f = fract(x); f *= f * (3. - 2. * f); return mix(rnd(vec2(i, 3.7)), rnd(vec2(i + 1., 3.7)), f); }
       float box(vec2 p, vec2 b) { vec2 q = abs(p) - b; return max(q.x, q.y); }
       float mill(vec2 p, float t) {
         float s = max(abs(p.x) - mix(2.6, 1.4, clamp(p.y / 9., 0., 1.)), p.y - 9.); s = min(s, length((p - vec2(0., 9.2)) * vec2(1., 1.3)) - 1.7); s = min(s, box(p - vec2(0., 3.4), vec2(3.3, .22)));
@@ -84,8 +85,11 @@ function horizon(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
         for (int l = 0; l < 3; l++) {
           float k = float(2 - l), z = 1. - k * .27, cell = 150. - k * 26.; vec2 p = vec2(w.x + k * 71., (w.y - k * 3.2) / z); p.x /= z; float i = floor(p.x / cell), h = rnd(vec2(i, k + 1.)), x = (fract(p.x / cell) - .5) * cell - (rnd(vec2(i, k + 7.)) - .5) * cell * .3, e = .09 / z;
           // The land itself, with hedges and rows of trees.
-          float q = 1.2 + sin(p.x * .013 + k * 2.) * 1.5 + sin(p.x * .037) * .5, tree = floor(p.x / 3.4), t = rnd(vec2(tree, k)), u = (fract(p.x / 3.4) - .5) * 3.4, row = step(.42, rnd(vec2(floor(p.x / 41.), k + 3.)));
-          float s = p.y - q; s = min(s, (length(vec2(u, (p.y - q - 3.2 - t) * .42)) - 1.35 - t * .5) + (1. - row) * 9.); s = min(s, length(vec2(u * .8, p.y - q - .4)) - 1.6 - t * .6);
+          // Every layer has its own: woods with an uneven top, gaps, a row of poplars, a lonely round tree, and low hedges.
+          float q = 1.2 + sin(p.x * .013 + k * 2.) * 1.5 + sin(p.x * .037) * .5, s = p.y - q, place = floor(p.x / 47.), what = rnd(vec2(place, k + 3.)), in_ = (fract(p.x / 47.) - .5) * 47.;
+          float wood = smoothstep(.38, .62, line(p.x * .018 + k * 5.3)) * (2.6 + 3.4 * line(p.x * .06 + 3.)) + .9 * line(p.x * .4) + .35 * abs(sin(p.x * 1.7 + line(p.x * .9) * 4.)); s = min(s, (p.y - q - wood) * .75);
+          if (what < .34) { float c = floor(p.x / 3.1), t = rnd(vec2(c, k)), u = (fract(p.x / 3.1) - .5) * 3.1 + (t - .5) * .8; s = min(s, length(vec2(u, (p.y - q - 4.2 - t * 2.2) * .24)) - .75 - t * .35 + step(18., abs(in_)) * 9.); }
+          else if (what < .62) { vec2 r = vec2(in_ - (what - .48) * 60., p.y - q - 5.); s = min(s, min(length(r * vec2(.8, 1.)) - 2.4 - .35 * sin(atan(r.y, r.x) * 5. + place), box(r + vec2(0., 3.), vec2(.3, 2.5)))); }
           float lamp = 0.;
           #ifndef SOFT
           if (h < .3) s = min(s, mill(vec2(x, p.y - q), time * (.35 + h) + h * 40.)); else if (h < .55) { vec2 a = vec2(x, p.y - q); s = min(s, town(a, i)); vec2 g = a / vec2(2.1, 1.7), c = floor(g), f = fract(g) - .5; lamp = step(.55, rnd(c + i)) * smoothstep(.3, .18, max(abs(f.x) * 1.2, abs(f.y))) * step(abs(a.x), 25.) * step(a.y, 5.) * step(.6, a.y); }

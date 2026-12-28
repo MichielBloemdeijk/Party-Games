@@ -4,7 +4,7 @@ import { AIR } from "./air.ts";
 import { cow } from "./props.ts";
 import { dry, BARRIER, LANE, SPLIT, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "../road.ts";
 import type { Entry, World } from "../spec.ts";
-import { luck, type Path } from "./path.ts";
+import { SEA, luck, type Path } from "./path.ts";
 import { G, drawn, mat, put, still } from "./shapes.ts";
 
 /** What a piece of road needs to know to put things next to it. */
@@ -138,7 +138,8 @@ type Spot = (x: number, y: number, up?: number) => THREE.Group;
 function country(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   const { P, W, x0, kind, L } = D, i = Math.round(x0 / 30), edge = W.half + W.verge, B = G.box, coast = L.plants === "coast", at = (k: number) => x0 + 3 + luck(i * 7, k) * 24;
   if (L.plants !== "forest" && ((i % 5) + 5) % 5 === 1) { const s = coast || luck(i, 70) < 0.6 ? -1 : 1, y = s * (34 + luck(i, 71) * 14); mill(spot(at(72), y), D, 1.25 + luck(i, 73) * 0.35, i); }
-  else if (L.plants !== "forest" && ((i % 5) + 5) % 5 === 3) { const s = coast || luck(i, 74) < 0.5 ? -1 : 1, x = at(75), y = s * (33 + luck(i, 76) * 12), o = spot(x, y); o.rotation.y += s > 0 ? Math.PI : 0; farmhouse(o, i); }
+  if (coast && x0 >= 0 && P.river(x0 + 15) < 0.01 && !P.inTunnel(x0)) groyne(D, spot, i);
+  if (L.plants !== "forest" && ((i % 5) + 5) % 5 === 3) { const s = coast || luck(i, 74) < 0.5 ? -1 : 1, x = at(75), y = s * (33 + luck(i, 76) * 12), o = spot(x, y); o.rotation.y += s > 0 ? Math.PI : 0; farmhouse(o, i); }
   if (L.plants === "field" && luck(i, 77) < 0.5) for (let k = 0; k < 4; k++) { const o = spot(at(78 + k), -(15 + luck(i, 80 + k) * 9)); put(o, G.coin, mat(k % 2 ? "#d9b866" : "#cda551"), 0, 0.72, 0, [0.78, 1.3, 0.78]).rotation.z = Math.PI / 2; o.rotation.y += luck(i, 84 + k) * 3; }
   if (L.plants === "forest" && luck(i, 86) < 0.6) for (let k = 0; k < 5; k++) { const o = spot(at(87), 9 * (luck(i, 88) < 0.5 ? -1 : 1)); put(o, G.tube, mat(k % 2 ? "#7a5b44" : "#8a694e"), 0, 0.3 + (k > 2 ? 0.5 : 0), (k % 3) * 0.62 - 0.6 + (k > 2 ? 0.3 : 0), [0.3, 3, 0.3]).rotation.z = Math.PI / 2; }
   // Cows, who have seen a bus before
@@ -172,6 +173,13 @@ const PRISM = (() => { const g = new THREE.BufferGeometry(), p: number[] = []; c
 function farm(o: THREE.Object3D, kennel: THREE.Object3D): void {
   farmhouse(o, 1); o.rotation.y += 0.06;
   put(kennel, G.soft, mat("#b5713e"), 0, 0.5, 0, [1.3, 1, 1.1]); for (const s of [-1, 1]) { const r = put(kennel, G.box, mat("#6b2f35"), 0, 1.15, s * 0.32, [1.5, 0.08, 0.85]); r.rotation.x = s * 0.7; } put(kennel, G.box, mat("#1b1420"), 0, 0.42, 0.56, [0.6, 0.7, 0.02]);
+}
+
+/** A row of old posts into the sea, and rocks that got left behind. */
+function groyne(D: Piece, spot: Spot, i: number): void {
+  const { P, x0 } = D, wood = mat("#4a3b3a"), rock = mat("#6f6878", { rough: 0.95 }), x = x0 + 6 + luck(i, 120) * 16, s = P.shore(x);
+  for (let k = 0; k < 13; k++) { const y = s - 3.6 + k * 1.05, h = 1.5 - k * 0.05 + luck(i * 9 + k, 121) * 0.35, o = spot(x + (luck(k, 122) - 0.5) * 0.14, y, SEA - 0.9 - P.h(x)); put(o, G.tube, wood, 0, h / 2 + 0.3, 0, [0.15, h + 0.5, 0.15]).rotation.z = (luck(k + i, 123) - 0.5) * 0.12; }
+  for (let k = 0; k < 6; k++) { const rx = x0 + luck(i * 5 + k, 124) * 29, y = P.shore(rx) + (luck(k + i, 125) - 0.6) * 7, r = 0.28 + luck(k * 3 + i, 126) ** 2 * 0.9, o = spot(rx, y, P.land(rx, y)); o.rotation.y = luck(k, 127) * 6; put(o, G.low, rock, 0, r * 0.2, 0, [r * 1.3, r * 0.8, r]); }
 }
 
 /** Rails across the road, with red lights that blink. The barriers and the train move, so they are in props.ts. */

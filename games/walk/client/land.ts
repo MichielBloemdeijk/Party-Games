@@ -6,8 +6,8 @@ import { LANE, LANES, SPLIT, YARD, ZONE, dry, holesIn, parts, rails, type Kind }
 import type { Entry, World } from "../spec.ts";
 import { dress, type Piece } from "./dressing.ts";
 import { flora, type Flora, type Plant } from "./flora.ts";
-import { BANK, bank, colours, mist, pooled, road, soil, water } from "./ground.ts";
-import { EDGE, FAR, NEAR, Path, WATER, bankTree, luck, noise } from "./path.ts";
+import { BANK, bank, colours, foam, mist, pooled, road, soil, water } from "./ground.ts";
+import { EDGE, FAR, NEAR, SEA, Path, WATER, bankTree, luck, noise } from "./path.ts";
 import { release } from "./release.ts";
 import { G, drawn } from "./shapes.ts";
 
@@ -39,7 +39,7 @@ export class Land {
     this.path = new Path(seed, route, W, L.plants);
     this.plants?.free(); this.plants = flora(L, light); colours(L, W.half);
     const t = bank.value.image.data as Uint8Array;
-    for (let i = 0; i < BANK * 2; i++) { let h = 0; for (let k = -2; k <= 2; k++) { const n = Math.floor(i / 16) + k, s = bankTree(n), d = Math.abs(i / 2 - n * 8 - 4 - (luck(((n % 32) + 32) % 32, 43) - 0.5) * 3); if (s) h = Math.max(h, d < 0.35 * s ? 4.6 * s : d < 1.9 * s ? s * (4.6 - (d - 0.4) ** 2 * 0.5) : 0); } t[i * 4] = Math.min(255, (h / 14) * 255); t[i * 4 + 3] = 255; }
+    for (let i = 0; i < BANK * 2; i++) { let h = 0; for (let k = -2; k <= 2; k++) { const n = Math.floor(i / 16) + k, s = bankTree(n), d = Math.abs(i / 2 - n * 8 - 4 - (luck(((n % 32) + 32) % 32, 43) - 0.5) * 3); if (s) h = Math.max(h, d < 0.35 * s ? 4.4 * s : d < 1.15 * s ? s * (4.3 - (d / s) ** 2 * 1.5) : 0); } t[i * 4] = Math.min(255, (h / 14) * 255); t[i * 4 + 3] = 255; }
     bank.value.needsUpdate = true;
   }
   private drop(i: number): void {
@@ -54,7 +54,7 @@ export class Land {
     if (fresh) { this.made = key; this.stretch = stretch; this.start(seed, L, W, route, light); }
     this.path.route = this.route = route;
     this.sea.visible = L.plants === "coast" && this.path.dark(at) < 0.9;
-    if (this.sea.visible) { this.path.at(at, 0, 0, this.sea.position); this.sea.position.y = -6.4; }
+    if (this.sea.visible) { this.path.at(at, 0, 0, this.sea.position); this.sea.position.y = SEA; }
     const kinds = parts(route), first = Math.floor((at - 40) / CHUNK), count = light ? 6 : 7;
     for (const i of [...this.chunks.keys()]) if (i < first || i >= first + count + 1) this.drop(i);
     let made = 0;
@@ -114,6 +114,8 @@ export class Land {
       if (r) { for (const s of [-1, 1]) { line(r[0], r[1], () => (s < 0 ? [-7.5, -EDGE] : [EDGE, 7.5]), road, 0.03); line(r[0], r[1], (x) => { const w = 0.16 + luck(Math.round(x * 2), 90) * 0.12; return s < 0 ? [-EDGE - w, -EDGE + 0.02] : [EDGE - 0.02, EDGE + w]; }, DRY, 0.05); } const n = Math.ceil((r[1] - r[0]) / 1.5); this.wet(g, Array.from({ length: n + 1 }, (_, k) => r[0] + ((r[1] - r[0]) * k) / n), -0.4, 0.4, -0.75, 5); }
     } else tarmac(x0, x1);
     if (P.plants !== "coast" && [x0, x0 + 15, x1].some((x) => P.canal(x) > 0.01)) this.wet(g, xs, NEAR - 1, FAR + 1, WATER);
+    // Waves that roll up the sand, and pull back again.
+    if (P.plants === "coast" && !P.inTunnel(x0) && !software) { const m = this.grid(g, Array.from({ length: 21 }, (_, r) => x0 + r * 1.5), [-3.4, -1.7, 0, 3.5, 7], () => 0, foam, (x) => { const s = P.shore(x); return [s, s + 1]; }), q = m.geometry.attributes.position; for (let k = 0; k < q.count; k++) q.setY(k, SEA + 0.05 + Math.max(0, -[-3.4, -1.7, 0, 3.5, 7][k % 5] * 0.17)); m.receiveShadow = false; m.renderOrder = 1; }
     if (kind === "mud") {
       const r = has(at + ZONE.mud[0] * L_, at + ZONE.mud[1] * L_);
       if (r) { const mid = (x: number) => dry(P.seed, W, x - at); line(r[0], r[1], (x) => [-W.half - 0.4, mid(x) - 1.05], MUD, 0.055); line(r[0], r[1], (x) => [mid(x) + 1.05, W.half + 0.4], MUD, 0.055); line(r[0], r[1], (x) => [mid(x) - 1.15, mid(x) + 1.15], DRY, 0.07); }
@@ -130,7 +132,7 @@ export class Land {
     // ---- trees and bushes
     const F = this.plants!, o = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), mid = new THREE.Vector3(), edge = W.half + W.verge;
     const plant = (p: Plant, all: [x: number, y: number, s: number][], shadow = true, away = false) => {
-      const spots = all.filter(([x, y]) => this.free(x, y, kind, at, true) && !(L.plants === "coast" && y > 13));
+      const spots = all.filter(([x, y]) => this.free(x, y, kind, at, true) && !(L.plants === "coast" && y > P.shore(x) - 5.5));
       if (!spots.length) return;
       const m = new THREE.InstancedMesh(p.low, p.mat, spots.length); if (!away) m.userData.plant = { p, shadow };
       spots.forEach(([x, y, s], k) => { P.at(x, y, P.land(x, y) - 0.05, v); o.position.copy(v); o.rotation.y = luck(i * 97 + k, 20) * 6.28; o.scale.set(s, s * (0.92 + luck(k + i, 21) * 0.2), s); o.updateMatrix(); m.setMatrixAt(k, o.matrix); const t = 0.86 + luck(i * 31 + k, 22) * 0.24; m.setColorAt(k, c.setRGB(t, t * (0.95 + luck(k, 23) * 0.1), t * 0.95)); });
@@ -164,7 +166,7 @@ export class Land {
     const g = new THREE.Group(), P = this.path, W = this.W, L = this.L, x0 = i * CHUNK, { kind, at } = this.kindOf(i), v = new THREE.Vector3(), ball = new THREE.Sphere(P.at(x0 + 15, 0, 0).clone(), 34);
     const spots = (n: number, k0: number, where: (q: number) => [y: number, s: number] | null): PlantSpot[] => {
       const all: PlantSpot[] = [];
-      for (let q = 0; q < n; q++) { const w = where(q), x = x0 + luck(i * 23 + q, k0) * CHUNK; if (!w || !this.free(x, w[0], kind, at, false) || (L.plants === "coast" && w[0] > 10)) continue; P.at(x, w[0], P.land(x, w[0]) - 0.03, v); all.push({ x: v.x, y: v.y, z: v.z, s: w[1] }); }
+      for (let q = 0; q < n; q++) { const w = where(q), x = x0 + luck(i * 23 + q, k0) * CHUNK; if (!w || !this.free(x, w[0], kind, at, false) || (L.plants === "coast" && w[0] > P.shore(x) - 5)) continue; P.at(x, w[0], P.land(x, w[0]) - 0.03, v); all.push({ x: v.x, y: v.y, z: v.z, s: w[1] }); }
       return all;
     };
     const add = (m: THREE.Mesh) => { if (!software) { m.geometry.boundingSphere = ball; m.frustumCulled = true; } m.receiveShadow = !light; g.add(m); };
