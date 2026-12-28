@@ -19,7 +19,8 @@ export class Wall {
           // It is made of the same clouds everywhere, so there is no seam where the ring closes.
           vec4 a = n4(q.xz * .21 + vec2(k.z, q.y * .3 - t * .34)), b = n4(q.zx * .55 + vec2(q.y * .5 - t * .7, k.z)); float n = a.r * .62 + b.g * .5, v = p.y, foot = smoothstep(0., mix(.3, .06, smoothstep(-.1, .3, side)), v);
           float body = smoothstep(v - .12, v + .22, n * 1.25 - .12 - (1. - k.y) * .5) * foot, heat = clamp(n * 1.5 - v * 1.25 + .18, 0., 1.);
-          if (k.w > .5) { float s = smoothstep(v * .8, v * .8 + .4, n * 1.2) * smoothstep(1., .6, v) * k.y * .8 * foot; gl_FragColor = vec4((vec3(.03, .02, .028) + vec3(.8, .16, .03) * pow(heat, 4.) * .5) * s, s); return; }
+          // Smoke that you see from its side would be a dark line.
+          if (k.w > .5) { float s = smoothstep(v * .8, v * .8 + .4, n * 1.2) * smoothstep(1., .6, v) * k.y * .8 * foot * smoothstep(.05, .5, abs(side)); gl_FragColor = vec4((vec3(.03, .02, .028) + vec3(.8, .16, .03) * pow(heat, 4.) * .5) * s, s); return; }
           vec3 col = mix(vec3(.24, .02, .01), vec3(1., .22, .02), smoothstep(.05, .38, heat)); col = mix(col, vec3(1.25, .62, .1), smoothstep(.35, .66, heat)); col = mix(col, vec3(1.6, 1.4, .95), smoothstep(.68, .98, heat));
           float al = body * k.y; gl_FragColor = vec4(col * al * (1.05 + .5 * b.b), al * (.35 + .6 * smoothstep(.1, .5, heat)));
         }`,

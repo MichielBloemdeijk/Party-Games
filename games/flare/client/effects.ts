@@ -27,7 +27,8 @@ export class Effects {
     this.dots.frustumCulled = false; this.dots.renderOrder = 8;
     this.cards = new Many(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       ...VEIL, uniforms: shared(),
-      vertexShader: "attribute vec4 at, tint, look; varying vec2 p; varying vec4 c, k; void main() { p = position.xy; c = tint; k = look; vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += position.xy * at.w; m.z += .2; gl_Position = projectionMatrix * m; }",
+      vertexShader: "attribute vec4 at, tint, look; varying vec2 p; varying vec4 c, k; void main() { p = position.xy; c = tint; k = look; vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += position.xy * at.w; m.z += .2; gl_Position = projectionMatrix * m; vec4 d = projectionMatrix * vec4(m.xy, min(m.z + at.w * smoothstep(1.5, 2.6, at.w), -.5), 1.); gl_Position.z = d.z / d.w * gl_Position.w; }",
+      // A big flash is a flat card, so it stands in front of the balls around it. Otherwise it cuts them in half.
       // Kinds: 0 a flash with rays, 1 a ball of fire that becomes smoke, 2 a shield that is hit, 3 a jump, 4 a puff of smoke.
       fragmentShader: `varying vec2 p; varying vec4 c, k; ${SHARED}
         void main() { float r = length(p), a = atan(p.y, p.x), f = k.x; if (r > 1.) discard; vec3 o; float dark = 0.;
