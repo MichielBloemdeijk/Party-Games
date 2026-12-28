@@ -246,6 +246,37 @@ def council():
     return m
 
 
+def law():
+    """The judge with a wig, a big hammer and a paper that never ends."""
+    m = Card("law", "gold", look=(0.1, 1.38, 0), eye=(-0.3, 1.75, 7.6), size=WIDE, ground="#5a3f9a")
+    m.box((0, 0.5, 0.5), (3.0, 1.0, 0.7), "#8a4f2f", 0.08); m.box((0, 1.04, 0.5), (3.3, 0.14, 0.95), "#c47a45", 0.05); stars_of(m, (0.1, 0.55, 0.9), 0.24, thick=0.1)
+    one(m, (-0.35, 0.75, -0.25), "#ff8a5a", 1.15, 0.12, (0.25, -0.15), -0.05, False, 2)
+    for k in range(3):
+        for sx in (-1, 1): m.ball((-0.35 + sx * (0.42 + k * 0.03), 2.12 - k * 0.24, -0.15), 0.17, "#f4f0ff", 20)
+    for k in range(5): a = -0.9 + k * 0.45; m.ball((-0.35 + math.sin(a) * 0.38, 2.22 + math.cos(a) * 0.2, -0.12), 0.18, "#f4f0ff", 20)
+    m.pipe([(1.0, 1.35, 0.55), (1.75, 2.15, 0.35)], 0.06, "#ffbe7a", 14); m.cyl((1.75, 2.15, 0.35), 0.25, 0.25, 0.7, "#e0533f", 36, r=0.05, turn=(0, 0, 0.82))
+    m.cyl((1.0, 1.15, 0.7), 0.3, 0.33, 0.08, "#5a2f1c", 32, r=0.02)
+    for i in range(7): t = i / 6; m.box((-1.25 - t * 0.12, 1.14 - max(0, t - 0.12) * 1.25, 0.62 + min(1, t * 6) * 0.42 + max(0, t - 0.7) * 1.2), (0.72, 0.03 if i == 0 else 0.24, 0.5 if i == 0 else 0.03), "#fff4dc", 0.01)
+    for i in range(4): m.box((-1.33, 0.84 - i * 0.17, 1.075), (0.46 - (i % 2) * 0.12, 0.035, 0.02), "#6b5a8a", 0.01)
+    m.ball((-1.36, 0.2, 1.12), (0.11, 0.11, 0.04), "#ff4d6a", 24, glow="shine")
+    m.lamp((0.3, 1.9, 1.6), "#ffcf8a", 25)
+    return m
+
+
+def secret():
+    """Somebody with a hat and a lamp, and a letter that nobody else may see."""
+    m = Card("secret", "night", look=(0.1, 1.22, 0), eye=(0.2, 1.4, 6.9), size=WIDE, ground="#2c3a7a")
+    one(m, (-0.75, 0.05, 0), "#5ad1ff", 1.3, 0.3, (0.5, -0.1), 0.06, False, 2)
+    m.cyl((-0.72, 1.72, 0.02), 0.72, 0.76, 0.07, "#3a2a5c", 48, r=0.03, turn=(0.12, 0, -0.08)); m.cyl((-0.7, 2.0, 0), 0.38, 0.45, 0.5, "#3a2a5c", 44, r=0.1, turn=(0.12, 0, -0.08)); m.ring((-0.71, 1.82, 0.01), 0.45, 0.05, "#ff5a8a", 44)
+    m.box((0.85, 1.0, 0.45), (1.25, 0.82, 0.06), "#fff1d0", 0.03, turn=(0, -0.2, 0.12), glow=0.25)
+    for sx in (-1, 1): m.pipe([(0.85 + sx * 0.58, 1.36 + sx * 0.07, 0.5 + sx * 0.1), (0.87, 0.98, 0.53)], 0.018, "#c9a77a", 8)
+    m.ball((0.87, 0.98, 0.54), (0.17, 0.17, 0.06), "#ff3d5a", 28, glow="shine"); stars_of(m, (0.87, 0.98, 0.61), 0.09, thick=0.04)
+    m.pipe([(-0.6, 0.62, 0.35), (-0.15, 0.62, 0.55), (0.28, 0.82, 0.55)], [0.12, 0.1, 0.11], "#5ad1ff", 14); m.ball((0.3, 0.83, 0.55), 0.13, "#5ad1ff", 20)
+    for i, (x, y, r) in enumerate(((-2.3, 1.9, 0.16), (2.1, 2.0, 0.2), (2.4, 0.9, 0.12), (-2.1, 0.8, 0.12), (1.5, 2.35, 0.1))): stars_of(m, (x, y, -0.6), r, turn=(0, 0, i), glow=2.6)
+    m.lamp((0.9, 1.6, 1.4), "#ffe0a0", 26)
+    return m
+
+
 def comet():
     m = Card("comet", "night", look=(0, 1.0, 0), eye=(0, 1.0, 6.0), size=WIDE)
     m.ball((2.9, -1.9, -1), 2.2, "#4a9a6a", 64); [m.ball((2.9 + math.cos(a) * 2.05, -1.9 + math.sin(a) * 2.05, -0.6), 0.45, "#5fb87a", 24) for a in (1.6, 2.1, 2.7)]
@@ -297,5 +328,5 @@ def monument():
     return m
 
 
-CARDS = [sheep, wreck, show, egg, casino, strike, machine, birthday, wormhole, teacher, gnome, duckling, toilet, crab, council, comet, mine, fort, yard, monument]
+CARDS = [sheep, wreck, show, egg, casino, strike, machine, birthday, wormhole, teacher, gnome, duckling, toilet, crab, council, law, secret, comet, mine, fort, yard, monument]
 if __name__ == "__main__": main(CARDS)

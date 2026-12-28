@@ -238,6 +238,24 @@ def dayoff():
     return m
 
 
+def palace():
+    """At home, and nobody can take it: towers with gold roofs around a fat onion dome."""
+    m = Card("palace", "gold", look=(0, 1.95, 0), eye=(-1.6, 1.7, 9.6), ground="#7a5bd0")
+    m.cyl((0, 0.12, 0), 2.35, 2.5, 0.24, "#9a86d8", 64, r=0.05); m.cyl((0, 0.32, 0), 2.05, 2.15, 0.2, "#b9a8ea", 64, r=0.05)
+    m.box((0, 0.95, 0), (2.5, 1.15, 1.5), "#e9c9a8", 0.08); m.box((0, 1.58, 0), (2.7, 0.14, 1.7), "#ffd84d", 0.05, glow="metal")
+    m.cyl((0, 1.85, 0), 0.72, 0.78, 0.5, "#e9c9a8", 48, r=0.03)
+    m.lathe((0, 2.08, 0), [(0.7, 0), (0.88, 0.12), (0.98, 0.32), (0.98, 0.55), (0.88, 0.8), (0.68, 1.02), (0.44, 1.2), (0.24, 1.36), (0.1, 1.55), (0.04, 1.8), (0, 1.86)], "#ffc93d", 52, glow="metal"); m.ball((0, 3.95, 0), 0.12, "#ff5a8a", 20, glow=1.4)
+    for x, z, h, c in ((-1.45, 0.55, 1.9, "#ff5a8a"), (1.45, 0.55, 1.9, "#5ad1ff"), (-1.75, -0.6, 2.5, "#8f5cff"), (1.75, -0.6, 2.5, "#8f5cff")):
+        m.cyl((x, 0.3 + h / 2, z), 0.36, 0.4, h, "#dcb894", 36, r=0.03); m.ring((x, 0.32 + h, z), 0.4, 0.06, "#ffd84d", 36, glow="metal")
+        m.lathe((x, 0.34 + h, z), [(0.42, 0), (0.52, 0.06), (0.44, 0.24), (0.3, 0.5), (0.16, 0.78), (0.05, 1.0), (0, 1.08)], c, 36, glow="shine"); m.ball((x, 1.42 + h, z), 0.07, "#ffd84d", 16, glow="metal")
+        for y in (0.55, 0.8): m.ball((x, 0.3 + h * y, z + 0.37), (0.1, 0.17, 0.04), "#ffdf8a", 18, glow=0.8)
+    m.ball((0, 0.86, 0.76), (0.36, 0.62, 0.08), "#4a2f8a", 32); m.box((0, 0.5, 0.78), (0.72, 0.5, 0.16), "#4a2f8a", 0.02)
+    for x in (-0.85, 0.85): m.ball((x, 1.05, 0.77), (0.2, 0.32, 0.05), "#ffdf8a", 24, glow=0.8)
+    for i in range(4): m.box((0, 0.3 - i * 0.075, 1.15 + i * 0.3), (0.95 + i * 0.14, 0.08, 0.32), "#ff4d6a", 0.02)
+    people(m, [(-1.5, 2.75), (1.2, 2.8), (1.95, 2.5)], 5, 0.7); m.lamp((0, 0.8, 1.6), "#ffb36a", 7)
+    return m
+
+
 duck_.__name__ = "duck"
-CARDS = [disco, kettle, telescope, duck_, library, cheese, elevator, statue, natives, monster, pirates, boast, feud, study, allin, dayoff]
+CARDS = [disco, kettle, telescope, duck_, library, cheese, elevator, statue, palace, natives, monster, pirates, boast, feud, study, allin, dayoff]
 if __name__ == "__main__": main(CARDS)
