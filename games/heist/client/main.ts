@@ -1,0 +1,138 @@
+import { Predict } from "@colyseus/sdk";
+import { Admin } from "../../../core/client/admin.ts";
+import { play } from "../../../core/client/audio.ts";
+import { noGraphics } from "../../../core/client/device.ts";
+import { drawing } from "../../../core/client/drawing.ts";
+import { Help } from "../../../core/client/help.ts";
+import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
+import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
+import { Ground } from "../ground.ts";
+import { store } from "../library.ts";
+import { stepPlayer, type Lump, type Mover, type MoveWorld } from "../move.ts";
+import { readPlace } from "../place.ts";
+import { Input, LIE, PREDICTED, type Command, type Fx, type HeistState, type Player } from "../schema.ts";
+import type { Content, LevelDef } from "../spec.ts";
+import { Controls } from "./controls.ts";
+import { loadHeroes } from "./hero.ts";
+import { Hud } from "./hud.ts";
+import { rulesOf } from "./rules.ts";
+import { some } from "./shapes.ts";
+import { initTones, tone, type ToneName } from "./sounds.ts";
+import { View, type Spot } from "./view.ts";
+
+const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
+if (noGraphics) {
+  banner.replaceChildren("This browser can't draw 3D", Object.assign(document.createElement("small"), { textContent: "Turn on graphics acceleration in the browser's settings, restart it and try again" }));
+  throw new Error("WebGL 2 is not available");
+}
+banner.textContent = "Loading…";
+await loadHeroes();
+const session = await Session.join<HeistState, Content>("heist"), { room, state, me } = session;
+const view = new View(canvas), controls = new Controls(canvas, () => {}), help = new Help("heist");
+let content: Content | null = null, ground: Ground | null = null, made = "", open = "";
+const hud = new Hud(() => { menu.open = true; }, help.button());
+
+/** A small floor plan for the menu. Every robbery has another one, so this only shows the kind of building. */
+function plan(l: LevelDef): SVGSVGElement {
+  return drawing(JSON.stringify([l.name, l.wallColor, l.floorColor, l.rugColor, l.rooms, l.width, l.height]), () => {
+    const seed = [...l.name].reduce((n, c) => n * 31 + c.charCodeAt(0) & 0xffff, 7), rooms = [{ x: 0, y: 0, w: l.width, h: l.height }];
+    for (let i = 0; rooms.length < l.rooms && i < 60; i++) {
+      const n = rooms.reduce((b, r, k) => (r.w * r.h > rooms[b].w * rooms[b].h ? k : b), 0), r = rooms[n], cut = 0.38 + some(seed + i) * 0.24;
+      rooms.splice(n, 1, ...(r.w > r.h ? [{ ...r, w: r.w * cut }, { ...r, x: r.x + r.w * cut, w: r.w * (1 - cut) }] : [{ ...r, h: r.h * cut }, { ...r, y: r.y + r.h * cut, h: r.h * (1 - cut) }]));
+    }
+    return { viewBox: `-5 -4 ${l.width + 10} ${l.height + 8}`, svg: `<rect x="-5" y="-4" width="${l.width + 10}" height="${l.height + 8}" fill="${l.outColor}"/>${rooms.map((r, i) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${i % 3 === 1 ? l.rugColor : l.floorColor}" stroke="${l.wallColor}" stroke-width=".9"/>`).join("")}<rect x="-4" y="${l.height / 2 - 2}" width="2.2" height="4" rx=".7" fill="#ff5a5a"/><rect x="${l.width + 1.8}" y="${l.height / 2 - 2}" width="2.2" height="4" rx=".7" fill="#4a8dff"/>` };
+  });
+}
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, { game: "heist", points: "thousand", styles: ["modern"], map: plan as never, extra: [help.button()] } satisfies MenuOptions);
+const admin = new Admin({ store, ...session.console, content: () => content! });
+controls.onKey = (code) => {
+  if (code === "KeyT") admin.toggle();
+  if (code === "Escape") menu.open = !menu.open;
+};
+startSound(initTones);
+document.getElementById("menu")!.addEventListener("click", (e) => {
+  if (controls.touching && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+});
+
+// ---------------------------------------------------------------- sounds
+
+const TONE: Partial<Record<Fx["k"], [ToneName, number]>> = {
+  drop: ["drop", 0.6], throw: ["throw", 0.7], catch: ["grab", 0.8], load: ["cash", 0.8], heave: ["heave", 0.7], honk: ["honk", 0.7], bite: ["honk", 1], wake: ["huh", 1], splash: ["splash", 0.7],
+  open: ["lock", 1], ram: ["ram", 0.9], shove: ["shove", 0.8], caught: ["cuffs", 1], free: ["free", 0.9], wriggle: ["wriggle", 0.5], camera: ["camera", 0.8], phone: ["phone", 1], dark: ["dark", 1], alarm: ["alarm", 1],
+  sit: ["sit", 0.8], pull: ["pull", 1], kick: ["shove", 1], go: ["engine", 1], bin: ["bin", 0.9], cling: ["grab", 1], fall: ["fall", 0.9], cone: ["throw", 0.6], hit: ["bonk", 0.9], tally: ["tally", 0.9],
+};
+/** These matter to everybody, wherever they are. */
+const FAR = new Set<Fx["k"]>(["alarm", "phone", "dark", "go", "tally"]);
+function hear(f: Fx): void {
+  if (f.k === "say") return;
+  const self = state.players.get(me), far = self && !FAR.has(f.k) ? Math.hypot(f.x - self.x, f.y - self.y) : 0, near = Math.max(0, 1 - far / 17), kind = state.loot.get(f.id)?.kind ?? "", def = content?.loot[kind];
+  if (f.k === "tick") return tone("tick", 0.7);
+  if (near <= 0) return;
+  if (f.k === "grab") return tone(def?.trick === "goose" ? "honk" : f.n > 1 ? "heavy" : "grab", near * 0.7);
+  if (f.k === "bump") return tone(def?.trick === "piano" ? "piano" : def && ["vase", "tank", "chandelier"].includes(def.shape) ? "glass" : "bump", near * Math.min(1, 0.45 + f.n * 0.5));
+  if (f.k === "steal") return tone(f.n ? "horn" : "grab", near * 0.7);
+  if (f.k === "whistle") return tone(f.n ? "horn" : "whistle", near * 0.7);
+  if (f.k === "spot") return tone(f.n ? "hey" : "huh", near * 0.8);
+  const t = TONE[f.k];
+  if (t) tone(t[0], near * t[1]);
+}
+room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state, me); hear(f); } });
+
+// ---------------------------------------------------------------- prediction
+
+const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
+predict.attachAll("players", { mode: "lerp", fields: ["x", "y"], snap: 4 });
+const input = (room as any).input({ type: Input });
+let mine: any = null, last = performance.now(), won = "";
+let world: MoveWorld;
+const pos = (id: string, p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), aim: id === me && mine ? (mine.state as Mover).aim ?? p.aim : p.aim });
+
+/** The same building as on the server, with the doors that are open there. */
+function build(): Ground | null {
+  if (!state.place) return null;
+  if (made !== state.place) { made = state.place; ground = new Ground(readPlace(state.place)); open = ""; }
+  const now = [...state.locks].map((l) => (l > 0 ? 1 : 0)).join("") + [...state.cars].map((c) => (c.gone ? 1 : 0)).join("");
+  if (now !== open) { open = now; ground!.update((n) => state.locks[n] ?? 0, (n) => !!state.cars[n]?.gone); }
+  return ground;
+}
+function moving(g: Ground, c: Content): MoveWorld {
+  const lumps: Lump[] = [];
+  for (const l of state.loot.values()) { const d = c.loot[l.kind]; if (d && d.people > 1 && l.state === LIE) lumps.push({ x: l.x, y: l.y, a: l.a, long: d.long / 2, wide: d.wide / 2 }); }
+  return { rules: c.world.main, frozen: state.phase === "countdown" || (state.phase === "playing" && state.stage === "plan"), solid: g.solid, lumps, wet: [...state.bits.values()].filter((b) => b.kind === "water") };
+}
+
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
+  last = now;
+  if (!session.update(admin, { content: (c) => { content = c; view.shake = c.view.main.shake; view.zoom = c.view.main.zoom; } })) return;
+  const self = state.players.get(me)!, c = content!, g = build();
+  if (!g) return;
+  world = moving(g, c);
+  mine ??= predict.reconciler(self, { input, fields: PREDICTED, smoothMs: 60, snap: 4, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt) });
+  const steps = predict.tick(now), busy = menu.visible;
+  for (let i = 0; i < steps; i++) {
+    const axis = busy ? { x: 0, y: 0 } : controls.axis(), d = input.data;
+    d.mx = Math.fround(axis.x * mirror); d.my = Math.fround(axis.y);
+    d.a = !busy && controls.down("a"); d.b = !busy && controls.down("b"); d.c = !busy && controls.down("c");
+    input.send();
+    controls.used();
+  }
+
+  menu.update(state as never, c as never, me, "modern");
+  help.set(rulesOf(c, state, controls.touching));
+  const playing = state.phase === "playing", wide = !self.inGame || state.phase === "lobby" || state.phase === "countdown" || state.phase === "results" || state.stage === "plan" || state.stage === "tally", mode = c.modes[state.mode] ?? Object.values(c.modes)[0];
+  view.update(state, c, g, made, me, pos, dt, wide, playing && state.stage === "quiet" ? mode.quiet - state.clock : 0);
+  hud.update(state, c, g, me, view, controls.touching, dt, wide);
+  const lit = view.spots.get(me);
+  if (lit) lightAt(lit);
+  showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.inGame && p.alive && !p.seat ? pos(id, p) : null; }, 1.5);
+  if (state.phase === "results" && won !== state.winner) play("win", 1, 1);
+  won = state.phase === "results" ? state.winner : "";
+  const R = c.world.main, dash = self.seat ? R.kickWait : R.dashCooldown;
+  controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan", hud.labels, [1, 1 - self.dashCd / Math.max(0.1, dash), 1 - self.whistleCd / Math.max(0.1, R.whistleWait)]);
+}
+requestAnimationFrame(frame);
+
+// For automated tests and debugging in the browser console.
+Object.assign(window, { heist: { room, state, me, view, controls, menu, predict, content: () => content, ground: () => ground } });

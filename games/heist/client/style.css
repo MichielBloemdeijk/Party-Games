@@ -1,0 +1,64 @@
+/* On top of core/client/style.css */
+#game { cursor: default; }
+[hidden]:is(#intro, #order, #scores, #noise, #arrow, .tag) { display: none; }
+#intro { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; width: min(620px, calc(100vw - 28px)); padding: 12px 18px 14px; border-radius: 12px; background: var(--bg); text-align: center; }
+#intro h1 { margin: 0 0 2px; font-size: 30px; font-weight: 850; letter-spacing: -.02em; color: var(--accent); }
+#intro p { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
+.how { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-weight: 700; }
+.how kbd, #keys kbd { font: inherit; font-weight: 700; margin-right: 7px; padding: 2px 8px; border-radius: 6px; background: #2b3552; color: var(--accent); }
+#keys { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; display: flex; gap: 14px; padding: 8px 14px; border-radius: 9px; background: var(--bg); font-weight: 700; }
+#keys:empty { display: none; }
+#banner { top: 12px; font-size: 40px; font-variant-numeric: tabular-nums; }
+#banner small { color: #fff; font-size: 17px; text-shadow: 0 1px 5px #000; }
+#banner.hot { color: #ff6b5a; }
+#banner.news small { font-size: 21px; font-weight: 800; color: #ffd166; }
+#noise { position: absolute; left: 50%; top: 92px; translate: -50% 0; width: 170px; height: 17px; border-radius: 9px; overflow: hidden; background: var(--bg); font-size: 11px; font-weight: 800; line-height: 17px; text-align: center; }
+#noise i { position: absolute; inset: 0 auto 0 0; background: #5b8f6a; }
+#noise.loud i { background: #d8513f; }
+#noise span { position: relative; text-shadow: 0 1px 2px #000; }
+#scores div { grid-template-columns: 10px 1fr auto auto; }
+#scores .me span { color: var(--accent); }
+#scores .own { margin-top: 5px; padding-top: 5px; border-top: 1px solid #ffffff22; }
+#order { position: absolute; left: 50%; top: 84px; translate: -50% 0; display: grid; gap: 5px; padding: 12px 18px; border-radius: 12px; background: var(--bg); font-size: 17px; font-weight: 700; max-height: calc(100vh - 100px); overflow: hidden; }
+#order div { display: grid; grid-template-columns: 40px 12px minmax(150px, 1fr) 62px 64px; gap: 8px; align-items: center; white-space: nowrap; }
+#order i { width: 12px; height: 12px; border-radius: 3px; }
+#order b { color: var(--dim); text-align: right; }
+#order small { margin-left: 8px; font-size: 13px; font-weight: 600; color: var(--dim); }
+#order em { font-style: normal; color: #9dffb0; text-align: right; } #order strong { text-align: right; font-variant-numeric: tabular-nums; }
+#order div:first-child b, #order .me span { color: var(--accent); }
+.plate u { display: none; width: 54px; height: 8px; margin: 3px auto 0; border-radius: 4px; background: #10141fcc; overflow: hidden; text-decoration: none; }
+.plate u.on { display: block; } .plate u i { display: block; height: 100%; background: var(--accent); }
+.say, .tag, #arrow { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.say { font-size: 22px; font-weight: 850; color: #fff; text-shadow: 0 2px 5px #000b, 0 0 2px #000; }
+.say.good { color: #9dffb0; } .say.bad { color: #ff9a8a; } .say.mine { font-size: 28px; }
+.tag { padding: 3px 9px; border-radius: 8px; background: #10141fd0; font-size: 15px; font-weight: 800; text-align: center; }
+.tag span { display: block; font-size: 12px; font-weight: 700; color: #ffd166; } .tag span:empty { display: none; }
+#arrow { display: grid; justify-items: center; gap: 1px; font-size: 12px; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+#arrow i { width: 26px; height: 26px; background: currentColor; clip-path: polygon(100% 50%, 10% 0, 34% 50%, 10% 100%); filter: drop-shadow(0 1px 2px #000); }
+.act.one { width: 96px; height: 96px; right: calc(var(--right) + 4px); bottom: calc(var(--bottom) + 10px); font-size: 16px; text-align: center; line-height: 1.05; }
+.act.two { width: 76px; height: 76px; right: calc(var(--right) + 104px); bottom: calc(var(--bottom) + 2px); font-size: 14px; }
+.act.three { width: 64px; height: 64px; right: calc(var(--right) + 76px); bottom: calc(var(--bottom) + 96px); font-size: 12px; }
+body.touch #keys { display: none; }
+body.touch .plate { font-size: 11px; }
+body.touch #info button + button::after { content: "Rules"; }
+body.touch .tag { padding: 2px 7px; font-size: 12px; } body.touch .tag span { font-size: 11px; }
+@media (max-width: 560px) {
+  #banner { top: 62px; font-size: 32px; } #banner small { font-size: 15px; } #banner.news small { font-size: 18px; }
+  #noise { top: 126px; width: 140px; }
+  #scores .crew { display: none; } body.touch #feed { top: 152px; }
+  #intro h1 { font-size: 24px; } #intro p { font-size: 16px; }
+  .how { font-size: 13px; gap: 7px 12px; }
+  #order { top: 118px; font-size: 14px; padding: 10px 12px; width: calc(100vw - 20px); } #order div { grid-template-columns: 32px 12px 1fr 50px 52px; gap: 6px; } #order span { overflow: hidden; text-overflow: ellipsis; } #order small { font-size: 11px; margin-left: 6px; }
+}
+@media (max-height: 520px) {
+  #banner { top: 6px; font-size: 30px; } #banner small { font-size: 14px; } #banner.news small { font-size: 17px; }
+  #noise { top: 68px; width: 130px; height: 14px; line-height: 14px; font-size: 10px; }
+  #intro { bottom: 10px; padding: 7px 12px 8px; width: min(560px, calc(100vw - 28px)); } #intro h1 { font-size: 20px; } #intro p { font-size: 14px; margin-bottom: 5px; } .how { font-size: 12px; gap: 5px 12px; }
+  #order { top: 46px; font-size: 13px; gap: 2px; padding: 8px 14px; max-height: calc(100vh - 52px); }
+}
+/* The laws of a round are at the bottom before the start, so who is in your crew goes to the top. */
+body:has(#laws:not(.gone)) #intro { top: 70px; bottom: auto; padding: 8px 16px; }
+body:has(#laws:not(.gone)) #intro p { margin: 0; }
+body:has(#laws:not(.gone)) .how { display: none; }
+@media (max-width: 560px) { body:has(#laws:not(.gone)) #intro { top: 108px; } }
+@media (max-height: 520px) { body:has(#laws:not(.gone)) #intro { top: 48px; padding: 4px 12px; } }
