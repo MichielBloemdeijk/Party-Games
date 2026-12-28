@@ -89,6 +89,8 @@ test("a round reports exactly the order that people saw, also when somebody was 
     // One is really out, and one only waits for their next life.
     for (const [, p] of all) if (p !== late && p.alive) p.lives = 1;
     all[0][1].alive = true; all[0][1].lives = 1; sim.out(all[0][0]);
+    // In Behind You only the gold in the chest counts, not lives.
+    if (mode === "behind") late.score = 9;
     late.alive = true; late.lives = 4; sim.out(id); sim.meta.get(id).respawnIn = 9;
     for (let i = 0; i < 60 * 3 && !reports.length; i++) sim.tick(1 / 60);
     expect(late.alive).toBe(false);
