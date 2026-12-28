@@ -6,6 +6,7 @@ import { BUILD, WRECK } from "../rules.ts";
 import type { Fx } from "../schema.ts";
 import { FlareSim } from "../sim.ts";
 import { burst, burstOf, fireOf } from "../suns.ts";
+import game from "../game.json" with { type: "json" };
 import { rngFrom } from "../../../core/shared/random.ts";
 
 const DT = 1 / 30, MIDDLE = SIZE >> 1;
@@ -86,4 +87,13 @@ test("a film tells who had what before and after", () => {
   const { films } = match(5, 2);
   for (const f of films) for (const x of f.flights) { expect(unpack(f.before.owners).length).toBe(SIZE); expect(x.by).toBeGreaterThan(0); expect(x.strength).toBeGreaterThan(0); }
   for (let i = 1; i < films.length; i++) expect(films[i].before.owners).toBe(films[i - 1].after.owners);
+});
+
+test("as a round of a war it has burning suns too, and it ends in time", () => {
+  const round = (game as { rounds: Record<string, { big: number; set: Record<string, number> }> }).rounds.conquest, sim = new FlareSim({ rng: rngFrom(3), emit: () => {} });
+  sim.setBots(5); sim.setMode("conquest"); Object.assign(sim.mode, round.set, { timeLimit: round.big, resultsTime: 3 }); sim.startMatch();
+  let t = 0, burning = false;
+  for (; t < round.big + 60 && sim.state.phase !== "results"; t += DT) { sim.tick(DT); burning ||= sim.state.suns.some((x) => x > 0); }
+  expect([burning, sim.state.phase]).toEqual([true, "results"]);
+  expect([...sim.state.players.values()].every((p) => p.alive)).toBe(true);
 });

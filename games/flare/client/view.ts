@@ -98,14 +98,17 @@ export class FlareView {
   /** Where a system is on the screen. */
   project(i: number, high = 0): { x: number; y: number } { return this.spot(X(i), high, Z(i)); }
   spot(x: number, y: number, z: number): { x: number; y: number } { const v = this.v.set(x, y, z).project(this.camera); return { x: ((v.x + 1) * innerWidth) / 2, y: ((1 - v.y) * innerHeight) / 2 }; }
+  /** Did somebody move the map themselves? Then it stays where they put it. */
+  touched = false;
   drag(x0: number, y0: number, x1: number, y1: number): void {
     const a = this.ground(x0, y0), b = this.ground(x1, y1);
     if (!a || !b) return;
+    this.touched = true;
     const lim = this.size * 1.1;
     this.goal.x = clamp(this.goal.x + a.x - b.x, -lim, lim); this.goal.z = clamp(this.goal.z + a.z - b.z, -lim, lim);
     this.look.x = this.goal.x; this.look.z = this.goal.z;
   }
-  zoom(by: number): void { this.goal.d = clamp(this.goal.d * by, 7, this.size * 3.6); }
+  zoom(by: number): void { this.touched = true; this.goal.d = clamp(this.goal.d * by, 7, this.size * 3.6); }
   focus(i: number, d = this.goal.d): void { this.goal = { x: X(i), z: Z(i), d }; }
   /** The camera of a film: goes there, and stays until somebody asks for something else. */
   shot(s: Shot, at_once = false): void { this.goal = { ...s }; if (at_once) this.look = { x: s.x, y: s.y ?? 0.2, z: s.z, d: s.d, steep: s.steep ?? this.steepFor(s.d), turn: s.turn ?? 0 }; }

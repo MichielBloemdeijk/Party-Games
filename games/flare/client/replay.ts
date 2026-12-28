@@ -17,6 +17,7 @@ export interface Stage {
   /** A word in the middle of the screen. */ call(text: string, small: string, color: string, seconds: number): void;
   /** Who fights whom, below the picture. Null takes it away. */ versus(f: Fight | null): void;
   verdict(f: Fight): void;
+  /** Where the camera goes when the film is over. */ home(): Shot;
 }
 type Act = { k: "reveal" | "fly" | "burst" | "end"; from: number; to: number } | { k: "fight"; from: number; to: number; fight: Fight };
 interface Mover { f: Fleet; flight: Flight; x: number; y: number; z: number; tx: number; ty: number; tz: number; from: number; long: number; /** It waits here until its battle is shown. */ fight: Fight | null; gone: boolean; bow: number }
@@ -44,7 +45,7 @@ export class Replay {
     this.film = film; this.t = 0; this.act = -1; this.movers = []; this.fighters = []; this.waves = []; this.stageOf = "calm"; this.fight = null; this.launched.clear();
     this.land = known.land.slice(); this.lanes = known.lanes.slice(); this.suns = known.suns.slice();
     this.seen = { owners: unpack(b.owners), ships: unpack(b.ships), builds: unpack(b.builds), wrecks: unpack(b.wrecks), done: Array(SIZE).fill(0) };
-    this.home = { ...view.goal };
+    this.home = this.s.home();
     // Your own battles first, and then the biggest of the others.
     const mine = (f: Fight) => f.holder === me || f.sides.some((x) => x.by === me), best = [...film.fights].sort((x, y) => Number(mine(y)) - Number(mine(x)) || y.score - x.score).slice(0, P.fights);
     // The best one last.
@@ -173,8 +174,8 @@ export class Replay {
     view.speed = 3.6;
     // From the side of the attack, so that both are in the picture, and never through the black hole.
     const back = 5, side = (v: number) => Math.atan2(Math.sin(v), Math.cos(v)), clear = (v: number) => { let near = 99; for (let k = 0.3; k <= 1; k += 0.1) near = Math.min(near, Math.hypot(x + Math.sin(v) * back * k, z + Math.cos(v) * back * k)); return near - view.holeSize * 1.6; };
-    const ways = [0.5, 0.35, 0.65, 0.2, 0.8].flatMap((k) => [first + Math.PI * k, first - Math.PI * k]).map(side), good = ways.map((v, n) => ({ v, cost: Math.abs(v) * 0.5 + Math.floor(n / 2) * 0.25 + Math.max(0, 1 - clear(v)) * 5 })).sort((p, q) => p.cost - q.cost)[0].v;
-    view.shot({ x, z, y: 0.75, d: (4 + Math.min(1.4, (this.fighters.length - 2) * 0.6)) * clamp(1.25 / view.camera.aspect, 1, 1.9), steep: 0.27, turn: good });
+    const ways = (view.camera.aspect < 0.8 ? [0.2, 0.8, 0.28, 0.72, 0.14] : [0.5, 0.35, 0.65, 0.2, 0.8]).flatMap((k) => [first + Math.PI * k, first - Math.PI * k]).map(side), good = ways.map((v, n) => ({ v, cost: Math.abs(v) * 0.5 + Math.floor(n / 2) * 0.25 + Math.max(0, 1 - clear(v)) * 5 })).sort((p, q) => p.cost - q.cost)[0].v;
+    view.shot({ x, z, y: 0.75, d: (4 + Math.min(1.4, (this.fighters.length - 2) * 0.6)) * clamp(1.25 / view.camera.aspect, 1, 2.15), steep: 0.27, turn: good });
     this.s.versus(g); this.s.tone("jump", 0.5);
     this.s.dirty();
   }

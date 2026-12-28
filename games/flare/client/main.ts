@@ -80,7 +80,7 @@ let fireKey = "", fireNow = new Map<number, number>();
 const fire = (): Map<number, number> => { const k = `${state.serial}${[...state.suns].join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(state.suns as unknown as number[], reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
-  call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f) => hud.versus(f, state, content!, hex), verdict: (f) => hud.verdict(f),
+  call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f) => hud.versus(f, state, content!, hex), verdict: (f) => hud.verdict(f), home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
 });
 
 let ending: Fx | null = null;
@@ -387,7 +387,7 @@ function frame(now: number): void {
     document.body.style.setProperty("--bar", `${bar.hidden ? 0 : innerHeight - bar.getBoundingClientRect().top}px`);
     // The map moves up to where nothing covers it.
     const cards = document.getElementById("hand")!, high = act && !cards.hidden && !cards.classList.contains("aside") ? innerHeight - cards.getBoundingClientRect().top + 30 : bar.hidden || camp.finale ? 0 : innerHeight - bar.getBoundingClientRect().top;
-    view.covered = free ? 0 : Math.min(innerHeight * 0.62, high);
+    view.covered = replay.active ? innerHeight * (view.camera.aspect < 0.8 ? 0.24 : 0.12) : free ? 0 : Math.min(innerHeight * 0.62, high);
     // Start a match close to your own Capital.
     const home = state.phase === "lobby" || !o ? "" : `${state.seats.join()}${state.level}${state.round < 2}`;
     if (home !== homeFor) {
@@ -409,10 +409,11 @@ let holding = false, ended = false, modeKey = "", rememberKey = "", against: Map
 let you: Parameters<FlareHud["update"]>[2] | null = null;
 const heat = new Float32Array(SIZE), arrows: Arrow[] = [], counts: number[] = [], labels: Label[] = [];
 /** Your own empire, with room around it to go somewhere. */
-function homely(o: number): void {
+function homeShot(o: number): Shot | null {
   const own: number[] = []; for (let i = 0; i < SIZE; i++) if (state.owners[i] === o) own.push(i);
-  if (own.length) view.shot(view.frame(own, view.camera.aspect < 0.8 ? 3.6 : 5.6));
+  return own.length ? view.frame(own, view.camera.aspect < 0.8 ? 3.6 : 5.6) : null;
 }
+function homely(o: number): void { const s = homeShot(o); view.touched = false; if (s) view.shot(s); }
 const heads = new Map<string, { x: number; y: number }>();
 /** Names float above the Capitals. */
 function capitals(): ReadonlyMap<string, { x: number; y: number }> {
