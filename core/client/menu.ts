@@ -41,7 +41,7 @@ export type MenuContent = Omit<MatchContent, "modes" | "classes" | "weapons" | "
   weapons?: Record<string, GunLook & { name: string }>; levels: Record<string, Level>; skins: Record<string, SkinDef>;
   bots?: Record<string, object>;
 };
-export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: boolean; botLevel?: string };
+export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: boolean; botLevel?: string; rehearse?: string };
 /** What differs between games. */
 export interface MenuOptions {
   /** The name of its folder. */
@@ -364,10 +364,11 @@ export class Menu {
     const bots = () => el("div", { className: "bots" }, ...crew.map((p) => el("button", { className: "out", ariaLabel: `Send ${p.name} away`, title: `Send ${p.name} away`, onclick: press(() => act.match({ botCount: count - 1 })) }, face(colorOf(p), skinOf(content, p)))), ...(!full && count < 8 ? [el("button", { className: "more", ariaLabel: "One more bot", title: "One more bot", onclick: press(() => act.match({ botCount: count + 1 })) }, icon(PLUS))] : []));
     const heads = crew.map((p) => [p.color, p.skin, p.name]), alone = (count || !full) && canEdit && !pause && !document.body.classList.contains("round");
     this.part("crew", [alone, heads, full], () => (alone ? [el("b", {}, count ? "Bots" : "Add a bot"), bots()] : []));
-    this.part("rules", [canEdit, pause && unfair, !lobby && !pause, this.sure, self.host, state.openAdmin, full, state.botLevel, content.bots, heads], () => (!canEdit ? [] : [el("div", { className: "hosting" },
+    this.part("rules", [canEdit, pause && unfair, !lobby && !pause, this.sure, self.host, state.rehearse, state.openAdmin, full, state.botLevel, content.bots, heads], () => (!canEdit ? [] : [el("div", { className: "hosting" },
       ...(pause && unfair ? [el("p", { className: "unfair" }, unfair)] : []),
       el("div", {}, el("h3", {}, "Bots"), full && !count ? el("p", { className: "note2" }, "All seats have players") : bots()),
       ...(state.botLevel && Object.keys(content.bots ?? {}).length > 1 ? [el("div", {}, el("h3", {}, "How good they are"), el("div", { className: "seg" }, ...Object.keys(content.bots!).map((id) => el("button", { className: "candy small" + (id === state.botLevel ? " on" : ""), onclick: press(() => act.match({ botLevel: id })) }, botName(content, id)))))] : []),
+      ...(self.host && state.rehearse ? [el("div", {}, el("h3", {}, "Practise before a game"), el("div", { className: "seg" }, ...Object.entries({ first: "First time", always: "Always", never: "Never" }).map(([id, name]) => el("button", { className: "candy small" + (id === state.rehearse ? " on" : ""), onclick: press(() => act.match({ practice: id })) }, name))))] : []),
       ...(self.host ? [el("button", { className: "switch" + (state.openAdmin ? " on" : ""), ariaPressed: String(state.openAdmin), onclick: press(() => act.match({ openAdmin: !state.openAdmin })) }, "Friends may change things too", el("i"))] : []),
       el("button", { className: "candy", title: "Every number of the game (T)", onclick: press(() => { this.turn(""); act.console(); }) }, "More settings"),
       ...(!lobby && !pause && self.host ? [this.twice("End match for everyone", () => act.match({ lobby: true }), true)] : []))]));

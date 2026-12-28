@@ -7,6 +7,7 @@ import { StartCard } from "./game-card.ts";
 import { Ending } from "./game-end.ts";
 import { sign, signFor, type Sign } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
+import { practising, showPractice } from "./practice.ts";
 import { stakeOf } from "./session.ts";
 
 // The screen on top of a game, the same in every game: docs/screen.md tells how to use it.
@@ -120,6 +121,8 @@ export class GameHud {
   // ---------------------------------------------------------------- every frame
 
   update(f: Frame, dt: number): void {
+    // In practice only you, your buttons and the names: what else there is to say is around the window.
+    if (practising()) { showPractice(f); f = { ...f, phase: "practice" }; }
     this.time += dt; this.t += dt; this.people = f.people;
     if (f.phase !== this.phase) this.turn(f);
     const live = f.phase === "playing", W = innerWidth, H = innerHeight, u = unit(), me = f.people.find((p) => p.id === f.me);
@@ -128,15 +131,15 @@ export class GameHud {
     this.board.update(f, dt, W, H, u);
     if (f.phase === "results") this.end.update(f, this.stake, me, this.t, dt);
     this.open = f.phase === "countdown" && !this.card.folded ? this.card.free(W, H) : null;
-    this.press(f, live && !f.touch);
-    this.names(f, live, dt, u, W, H);
+    this.press(f, (live || f.phase === "practice") && !f.touch);
+    this.names(f, live || f.phase === "practice", dt, u, W, H);
   }
 
   /** Another phase: put the old one away. */
   private turn(f: Frame): void {
     const before = this.phase;
     this.phase = f.phase; this.t = 0;
-    if (f.phase === "countdown" || f.phase === "lobby") {
+    if (f.phase === "countdown" || f.phase === "lobby" || f.phase === "practice") {
       this.board.clear(); this.card.clear(); this.losses = []; this.blame.clear(); this.calls.replaceChildren(); this.feed.replaceChildren();
       this.counted = 9; this.alive = 0; this.led = false; this.second = 99; this.suddenly = -9; this.aside = 0;
     }
@@ -289,7 +292,7 @@ export class GameHud {
   private readonly visible: Tag[] = [];
   private names(f: Frame, live: boolean, dt: number, u: number, W: number, H: number): void {
     if (this.tags.size > f.people.length) for (const [id, t] of this.tags) if (!f.people.some((p) => p.id === id)) { t.root.remove(); t.far?.remove(); this.tags.delete(id); }
-    const visible = this.visible, box = this.safe, early = !live || this.t < 4;
+    const visible = this.visible, box = this.safe, rehearsing = f.phase === "practice", early = !live || this.t < 4 || rehearsing;
     visible.length = this.edges.length = 0; this.corner(f, u, live);
     // You first, then whoever is in front.
     for (let pass = 0; pass < 2; pass++) for (const p of f.people) {
@@ -310,7 +313,7 @@ export class GameHud {
       if (t.root.dataset.c !== p.color) { t.root.dataset.c = p.color; t.root.style.setProperty("--c", p.color); }
       if (t.said !== badge) { t.said = badge; setText(t.badge, badge); t.w = 0; }
       if (badge) t.root.style.setProperty("--spot-x", `${at.x.toFixed(1)}px`);
-      const text = mine ? (f.phase === "countdown" ? "You" : "") : p.name;
+      const text = mine ? (f.phase === "countdown" || rehearsing ? "You" : "") : p.name;
       if (t.big !== early) { t.big = early; t.root.classList.toggle("big", early); t.w = 0; }
       if (text !== t.text) { t.text = text; setText(t.name, text); t.w = 0; }
       // Something happened to them, so for a moment it matters who it is.

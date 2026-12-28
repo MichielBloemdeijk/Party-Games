@@ -73,12 +73,12 @@ export class Hud {
   }
   private cardOf(state: PartyState, content: Content): Card {
     const m = content.modes[state.mode], key = [state.mode, m.name, m.floorColor, m.edgeColor].join();
-    if (key !== this.cardKey) { this.cardKey = key; this.card = { interactive: true, name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: GOALS[m.game], about: m.about, tip: TIPS[m.game][0], demo: TIPS[m.game][1], colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) }; }
+    if (key !== this.cardKey) { this.cardKey = key; this.card = { name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: GOALS[m.game], about: m.about, tip: TIPS[m.game][0], demo: TIPS[m.game][1], colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) }; }
     return this.card!;
   }
 
-  update(state: PartyState, content: Content, me: string, view: View, touch: boolean, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number, practiceTimer?: number): void {
-    const phase = practiceTimer === undefined ? state.phase : "countdown";
+  update(state: PartyState, content: Content, me: string, view: View, touch: boolean, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number): void {
+    const { phase } = state;
     const self = state.players.get(me), stage = view.stage!, live = phase === "playing", haunting = !!self?.ghost && self.inGame && live;
     this.ghost = haunting ? this.ghost + dt : 0;
     const labels: [string, string] = haunting ? [content.world.main.ghostPush > 0 ? stage.haunt()[0] : "", ""] : self ? stage.buttons(self) : ["", ""];
@@ -101,11 +101,11 @@ export class Hud {
     this.people.length = i;
 
     const steering = live && game === "rocket" && !!self?.alive && self.tag >= LIT, actions: Action[] = [
-      { label: labels[0], key: "Space", how: before ? how[0] : undefined, ready: ready[0], down: down("a") },
-      { label: labels[1], key: "Shift", how: before ? how[1] : undefined, ready: ready[1], down: down("b") },
+      { label: labels[0], key: "Space", how: how[0], ready: ready[0], down: down("a") },
+      { label: labels[1], key: "Shift", how: how[1], ready: ready[1], down: down("b") },
     ];
     this.kit.update({
-      phase, timer: practiceTimer ?? state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
+      phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
       clock: live && this.lasts(state, content) ? this.limit - state.timer : null,
       line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
       badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { PracticeSim } from "../client/practice-sim.ts";
 import { defaultContent } from "../library.ts";
+import { lessonOf } from "../practice.ts";
 import { FALLING, OPEN, openingHeight } from "../rules/chute.ts";
 import { IDLE, type Fx } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -21,49 +21,49 @@ function countdown(mode: string) {
 it.each(Object.keys(defaultContent().modes))("%s accepts input immediately and leaves the countdown untouched", (mode) => {
   const live = countdown(mode), before = JSON.stringify(live.state), settings = structuredClone(live.content);
   const fx: Fx[] = [];
-  const play = new PracticeSim(live.state, live.content, me, (f) => fx.push(f));
-  const idle = new PracticeSim(live.state, live.content, me, () => {});
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f));
+  const idle = lessonOf(live.state, live.content, me, () => {});
   expect(fx).toEqual([]);
-  expect(play.state.phase).toBe("playing");
-  expect(play.state.mode).toBe(mode);
-  expect(play.state.players.has("friend")).toBe(false);
-  expect([...play.state.players.values()].filter((p) => p.bot)).toHaveLength(3);
-  const self = () => play.state.players.get(me)!;
+  expect(play.sim.state.phase).toBe("playing");
+  expect(play.sim.state.mode).toBe(mode);
+  expect(play.sim.state.players.has("friend")).toBe(false);
+  expect([...play.sim.state.players.values()].filter((p) => p.bot)).toHaveLength(3);
+  const self = () => play.sim.state.players.get(me)!;
   expect(self()).toMatchObject({ color: 6, skin: "mix-aaaaaa-abcdef", name: "Pilot", bot: false });
   expect(self().a).not.toBe(live.state.players.get(me)!.a);
-  expect(play.content.world.main).not.toBe(live.content.world.main);
-  expect(play.state.toJSON()).toEqual(idle.state.toJSON());
+  expect(play.sim.content.world.main).not.toBe(live.content.world.main);
+  expect(play.sim.state.toJSON()).toEqual(idle.sim.state.toJSON());
   play.step({ ...IDLE, a: mode !== "rocket", b: mode === "rocket" }, dt);
   idle.step(IDLE, dt);
-  expect(self().toJSON()).not.toEqual(idle.state.players.get(me)!.toJSON());
+  expect(self().toJSON()).not.toEqual(idle.sim.state.players.get(me)!.toJSON());
 
   for (let i = 1; i < 348; i++) {
     play.step({ mx: Math.cos(i * dt), my: Math.sin(i * dt), a: i % 60 < 30, b: i % 72 < 24 }, dt);
-    if (!self().alive || play.state.phase !== "playing") throw new Error(`Practice stopped at step ${i}`);
+    if (!self().alive || play.sim.state.phase !== "playing") throw new Error(`Practice stopped at step ${i}`);
   }
-  for (const p of play.state.players.values()) expect(Number.isFinite(p.x + p.y + p.z + p.score)).toBe(true);
+  for (const p of play.sim.state.players.values()) expect(Number.isFinite(p.x + p.y + p.z + p.score)).toBe(true);
   expect(JSON.stringify(live.state)).toBe(before);
   expect(live.content).toEqual(settings);
 });
 
 it("gives a fresh try after losing a life or reaching results", () => {
-  const live = countdown("rocket"), play = new PracticeSim(live.state, live.content, me, () => {});
-  const initial = play.state.toJSON();
-  const p = play.state.players.get(me)!;
+  const live = countdown("rocket"), play = lessonOf(live.state, live.content, me, () => {});
+  const initial = play.sim.state.toJSON();
+  const p = play.sim.state.players.get(me)!;
   p.score = 27;
   p.alive = false;
   p.lives = 0;
   play.step(IDLE, dt);
-  expect(play.state.toJSON()).toEqual(initial);
-  play.state.phase = "results";
-  play.state.timer = 3;
+  expect(play.sim.state.toJSON()).toEqual(initial);
+  play.sim.state.phase = "results";
+  play.sim.state.timer = 3;
   play.step(IDLE, dt);
-  expect(play.state.toJSON()).toEqual(initial);
+  expect(play.sim.state.toJSON()).toEqual(initial);
 });
 
 it("reaches the red warning ring and lets the player open in time", () => {
-  const live = countdown("chute"), play = new PracticeSim(live.state, live.content, me, () => {});
-  const p = play.state.players.get(me)!, c = play.content.chute.main;
+  const live = countdown("chute"), play = lessonOf(live.state, live.content, me, () => {});
+  const p = play.sim.state.players.get(me)!, c = play.sim.content.chute.main;
   expect(p.tag).toBe(FALLING);
   for (let i = 0; i < 215; i++) play.step(IDLE, dt);
   expect(p.z).toBeGreaterThan(openingHeight(c, 0));
@@ -74,7 +74,7 @@ it("reaches the red warning ring and lets the player open in time", () => {
 
 it("puts a high five within reach in Too Slow", () => {
   const live = countdown("tooslow"), fx: Fx[] = [];
-  const play = new PracticeSim(live.state, live.content, me, (f) => fx.push(f));
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f));
   for (let i = 0; i < 150; i++) play.step({ ...IDLE, a: true }, dt);
   expect(fx.some((f) => f.k === "greet" && (f.id === me || f.other === me))).toBe(true);
 });
@@ -85,16 +85,16 @@ it("keeps a custom round playable when the small-party floor would miss the spaw
   live.content.modes.custom = { ...live.content.modes.magnets, name: "Small floor" };
   live.state.mode = "custom";
   live.state.level = "small";
-  const play = new PracticeSim(live.state, live.content, me, () => {});
-  expect(play.state.mode).toBe("custom");
-  expect(play.state.level).toBe("small");
-  expect(play.state.players.get(me)!.alive).toBe(true);
+  const play = lessonOf(live.state, live.content, me, () => {});
+  expect(play.sim.state.mode).toBe("custom");
+  expect(play.sim.state.level).toBe("small");
+  expect(play.sim.state.players.get(me)!.alive).toBe(true);
   expect(live.content.magnets.main.few).toBe(0.3);
 });
 
 it("gives time to read before the first knock-off in Magnets", () => {
-  const live = countdown("magnets"), play = new PracticeSim(live.state, live.content, me, () => {});
-  const p = play.state.players.get(me)!;
+  const live = countdown("magnets"), play = lessonOf(live.state, live.content, me, () => {});
+  const p = play.sim.state.players.get(me)!;
   for (let i = 0; i < 180; i++) play.step(IDLE, dt);
-  expect(play.state.players.get(me)).toBe(p);
+  expect(play.sim.state.players.get(me)).toBe(p);
 });
