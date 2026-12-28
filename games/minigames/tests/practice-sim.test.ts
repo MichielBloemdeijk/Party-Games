@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
+import { magnetTarget } from "../client/magnet-target.ts";
 import { PracticeSim } from "../client/practice-sim.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING, OPEN, openingHeight } from "../rules/chute.ts";
@@ -27,7 +28,7 @@ it.each(Object.keys(defaultContent().modes))("%s accepts input immediately and l
   expect(play.state.phase).toBe("playing");
   expect(play.state.mode).toBe(mode);
   expect(play.state.players.has("friend")).toBe(false);
-  expect([...play.state.players.values()].filter((p) => p.bot)).toHaveLength(3);
+  expect([...play.state.players.values()].filter((p) => p.bot)).toHaveLength(mode === "magnets" ? 1 : 3);
   const self = () => play.state.players.get(me)!;
   expect(self()).toMatchObject({ color: 6, skin: "mix-aaaaaa-abcdef", name: "Pilot", bot: false });
   expect(self().a).not.toBe(live.state.players.get(me)!.a);
@@ -97,4 +98,37 @@ it("gives time to read before the first knock-off in Magnets", () => {
   const p = play.state.players.get(me)!;
   for (let i = 0; i < 180; i++) play.step(IDLE, dt);
   expect(play.state.players.get(me)).toBe(p);
+});
+
+it("keeps a clear first flip available while reading and launches the marked rival", () => {
+  const live = countdown("magnets"), events: Fx[] = [];
+  const play = new PracticeSim(live.state, live.content, me, (fx) => events.push(fx));
+  const target = () => magnetTarget(play.state, me, play.content.magnets.main.kickRange);
+  const rival = target();
+  expect(rival).toBeTruthy();
+  for (let i = 0; i < 240; i++) play.step(IDLE, dt);
+  expect(target()).toBe(rival);
+  play.step({ ...IDLE, a: true }, dt);
+  expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "sling", id: rival }));
+  expect(play.state.players.get(rival!)!.vx).toBeGreaterThan(0);
+  expect(target()).toBeUndefined();
+});
+
+it("marks only a reachable, unshielded rival of the opposite colour at full charge", () => {
+  const live = countdown("magnets"), play = new PracticeSim(live.state, live.content, me, () => {});
+  const range = play.content.magnets.main.kickRange;
+  const target = () => magnetTarget(play.state, me, range);
+  const p = play.state.players.get(me)!, rival = play.state.players.get(target()!)!;
+  p.barrierCd = 0.7;
+  expect(target()).toBeUndefined();
+  p.barrierCd = 1;
+  rival.shield = 1;
+  expect(target()).toBeUndefined();
+  rival.shield = 0;
+  rival.x = p.x + range + 0.1;
+  expect(target()).toBeUndefined();
+  rival.x = p.x + range;
+  expect(target()).toBeTruthy();
+  rival.tag = p.tag;
+  expect(target()).toBeUndefined();
 });

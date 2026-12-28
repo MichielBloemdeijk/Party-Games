@@ -1,29 +1,30 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { SHARED, VEIL, clock, shared } from "./look.ts";
+import type { Skin } from "./skins/skin.ts";
 
 /**
  * All models are made in code and then baked into one shape each, see models.ts. `ink` says what the colour of an empire does:
  * 1 is paint in that colour, 2 is light in it. Everything else keeps its own colour.
  */
-const ink = (color: string, what = 0, smooth = false): THREE.MeshStandardMaterial => { const m = new THREE.MeshStandardMaterial({ color }); m.userData = { ink: what, smooth }; return m; };
+export const ink = (color: string, what = 0, smooth = false): THREE.MeshStandardMaterial => { const m = new THREE.MeshStandardMaterial({ color }); m.userData = { ink: what, smooth }; return m; };
 const hull = ink("#c3cde0"), pale = ink("#eef2fa"), dark = ink("#2d364e"), mid = ink("#76829e"), glass = ink("#1c4f7a", 0, true), panel = ink("#ffffff", 1), shade = ink("#8a8a9a", 1), light = ink("#ffffff", 2);
 const bubble = new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending });
 const shapes = new Map<string, THREE.BufferGeometry>();
-const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = shapes.get(key); if (!g) shapes.set(key, (g = make())); return g; };
-const box = (x: number, y: number, z: number) => shape(`b${x},${y},${z}`, () => new THREE.BoxGeometry(x, y, z));
-const cone = (r: number, h: number, n: number, r2 = 0) => shape(`c${r},${h},${n},${r2}`, () => new THREE.CylinderGeometry(r2, r, h, n));
-const ring = (r: number, w: number, n = 32) => shape(`r${r},${w},${n}`, () => new THREE.TorusGeometry(r, w, 6, n));
-const ball = (r: number, d = 2) => shape(`s${r},${d}`, () => new THREE.IcosahedronGeometry(r, d));
-const gem = (r: number) => shape(`g${r}`, () => new THREE.OctahedronGeometry(r));
+export const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = shapes.get(key); if (!g) shapes.set(key, (g = make())); return g; };
+export const box = (x: number, y: number, z: number) => shape(`b${x},${y},${z}`, () => new THREE.BoxGeometry(x, y, z));
+export const cone = (r: number, h: number, n: number, r2 = 0) => shape(`c${r},${h},${n},${r2}`, () => new THREE.CylinderGeometry(r2, r, h, n));
+export const ring = (r: number, w: number, n = 32) => shape(`r${r},${w},${n}`, () => new THREE.TorusGeometry(r, w, 6, n));
+export const ball = (r: number, d = 2) => shape(`s${r},${d}`, () => new THREE.IcosahedronGeometry(r, d));
+export const gem = (r: number) => shape(`g${r}`, () => new THREE.OctahedronGeometry(r));
 /** A plate with a slanted edge, drawn from above: half of its outline, from the nose to the back. */
-const plate = (half: readonly [number, number][], high: number, slant: number) => shape(`p${half.join()},${high},${slant}`, () => {
+export const plate = (half: readonly [number, number][], high: number, slant: number) => shape(`p${half.join()},${high},${slant}`, () => {
   const s = new THREE.Shape(), all = [...half, ...[...half].reverse().filter(([x]) => x > 0.001).map(([x, z]) => [-x, z] as const)];
   all.forEach(([x, z], i) => (i ? s.lineTo(x, z) : s.moveTo(x, z))); s.closePath();
   return new THREE.ExtrudeGeometry(s, { depth: Math.max(0.005, high - slant * 1.4), bevelEnabled: true, bevelThickness: slant * 0.7, bevelSize: slant, bevelOffset: -slant, bevelSegments: 1 }).translate(0, 0, -(high - slant * 1.4) / 2).rotateX(-Math.PI / 2).scale(1, 1, -1);
 });
 
-function part(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, turn: [number, number, number] = [0, 0, 0], size: [number, number, number] = [1, 1, 1]): THREE.Mesh {
+export function part(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, turn: [number, number, number] = [0, 0, 0], size: [number, number, number] = [1, 1, 1]): THREE.Mesh {
   const mesh = new THREE.Mesh(g, m);
   mesh.position.set(x, y, z);
   mesh.rotation.set(...turn);
@@ -167,6 +168,16 @@ export function makeHole(color: string, radius: number): { obj: THREE.Mesh; radi
       }`,
   }));
   m.frustumCulled = false; m.renderOrder = 2;
+  return { obj: m, radius };
+}
+
+/** What a skin has in the middle instead of a black hole: a flat disc. */
+export function makeMiddle(skin: Skin, radius: number): { obj: THREE.Mesh; radius: number } {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2).scale(radius * 1.9, 1, radius * 1.9), new THREE.ShaderMaterial({
+    ...VEIL, uniforms: shared(), vertexShader: "varying vec2 p; void main() { p = vec2(uv.x * 2. - 1., 1. - uv.y * 2.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: `varying vec2 p; ${SHARED} ${skin.middle} void main() { vec4 c = middle(p); c.a *= smoothstep(1., .96, length(p)); gl_FragColor = vec4(c.rgb * c.a, c.a); }`,
+  }));
+  m.renderOrder = 2;
   return { obj: m, radius };
 }
 

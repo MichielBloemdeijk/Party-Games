@@ -2,13 +2,13 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { openBrowser } from "../../../scripts/browser.ts";
 
 // Plays the ship on a phone-sized screen in a real browser, like tests/pages.test.ts does for every game.
 const PORT = 6100 + (process.pid % 80), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-ship-"));
-let browser: Browser | null = null, server: ChildProcess;
-for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"] }).catch(() => null);
+const browser = await openBrowser(["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"]); let server: ChildProcess;
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
 const there = test.skipIf(!browser);
 

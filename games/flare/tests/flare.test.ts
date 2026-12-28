@@ -6,6 +6,7 @@ import { defaultContent } from "../library.ts";
 import { AROUND, LAND, SIZE, buildGalaxy, isOpen, wedgeOf } from "../map.ts";
 import { BUILD, WRECK, budget, costOf, defence, powerCache, reach, type Order } from "../rules.ts";
 import type { Fx } from "../schema.ts";
+import { resolve, type Claim } from "../resolve.ts";
 import { FlareSim } from "../sim.ts";
 import { spread } from "../storms.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
@@ -119,6 +120,90 @@ describe("everything happens at once", () => {
     const setup = (d: ReturnType<typeof duel>) => { for (const q of [-4, -3, -2, -1]) d.put(1, at(q)); for (const q of [4, 3, 2, 1, 0]) d.put(2, at(q)); d.put(1, at(-1), { ship: 3 }); d.put(2, at(0), { ship: 2 }); };
     both((d) => { setup(d); d.s.ships[at(-1)] = 4; d.s.ships[at(0)] = 4; }, [["ann", move(at(-1), at(0))], ["bob", move(at(0), at(-1))]], ({ s }) => expect([s.owners[at(-1)], s.owners[at(0)], s.ships[at(-1)], s.ships[at(0)]]).toEqual([1, 2, 3, 3]));
     both((d) => { setup(d); }, [["ann", move(at(-1), at(0))]], ({ s }) => expect([s.owners[at(0)], s.ships[at(0)]]).toEqual([1, 3]));
+  });
+  /** Two Dreadnoughts on each side and a steady supply of Scouts to repair them. */
+  function lane(gap = 0, mode = "conquest") {
+    const d = duel(mode), { sim, s, put, go } = d;
+    sim.land.fill(LAND.VOID); sim.lanes.fill(0);
+    for (let q = -10; q <= 9 + gap; q++) {
+      const i = at(q);
+      sim.land[i] = LAND.SUN; sim.lanes[i] = (q > -10 ? 8 : 0) | (q < 9 + gap ? 1 : 0);
+      if (q < 0 || q >= gap) put(q < 0 ? 1 : 2, i, { ship: q >= -2 && q <= 1 + gap ? 4 : 0, build: BUILD.MINE | (Math.abs(q) === 5 ? BUILD.CORE : 0) });
+    }
+    go();
+    const a = at(-1), b = at(gap);
+    const clash = (repair = false) => {
+      if (repair) expect(d.all(["ann", { k: "build", at: a, what: "ship1" }], ["bob", { k: "build", at: b, what: "ship1" }])).toBe(true);
+      expect(d.all(["ann", move(a, at(0))], ["bob", move(b, gap ? at(0) : a)])).toBe(true);
+      d.end();
+    };
+    return { ...d, a, b, clash };
+  }
+  test("four Dreadnoughts on a single lane can break through on the second clash", () => {
+    const { s, fx, clash, a, b } = lane();
+    clash();
+    expect([s.owners[a], s.owners[b], s.ships[a], s.ships[b]]).toEqual([1, 2, 3, 3]);
+    expect(s.breakthroughs.length).toBe(1);
+    const { by, from, to } = s.breakthroughs[0];
+    expect([s.owners[from], s.owners[to]]).toEqual([by, 3 - by]);
+    clash(true);
+    expect([s.owners[a], s.owners[b], s.ships[to], s.ships[from], s.breakthroughs.length]).toEqual([by, by, 4, 0, 0]);
+    const film = fx.find((e) => e.k === "film" && e.round === 2);
+    expect(film?.k === "film" && film.fights[0].breakthrough).toBe(by);
+  });
+  test("a shared target gets its own priority for one round, then the turn rotates", () => {
+    const { s, end, clash, a, b } = lane(1);
+    clash();
+    const { by, from, to } = s.breakthroughs[0];
+    expect([from, to, s.owners[to]]).toEqual([-1, at(0), 0]);
+    end();
+    expect(s.breakthroughs.length).toBe(0);
+    clash(true);
+    expect(s.breakthroughs[0].by).toBe(3 - by);
+    clash(true);
+    expect([s.owners[to], s.ships[to], s.ships[by === 1 ? a : b]]).toEqual([3 - by, 4, 4]);
+  });
+  test("the marked bot repairs its front fleet and pushes it through, keeping its supply line", () => {
+    const { sim, s, clash } = lane();
+    clash();
+    const { from, to, by } = s.breakthroughs[0], id = s.seats[by - 1], draft = sim.draftOf(id)!;
+    const play = () => think(sim.worldOf(draft), by, draft.energy, MINDS[sim.content.bots.medium.mind], rngFrom(4), -1);
+    const repair = play();
+    expect(repair).toEqual({ k: "build", at: from, what: "ship1" });
+    expect(sim.order(id, repair!)).toBe(true);
+    expect(play()).toEqual(move(from, to));
+  });
+  test("a three-way tie respects the mark, but stronger attacks, ranks and other targets ignore it", () => {
+    const { sim } = duel("conquest", true);
+    for (const order of [[1, 2, 3], [3, 2, 1]]) {
+      const fight = (to: number, strong = 0, first = 0, priority = 2) => {
+        const w = sim.world;
+        w.breakthroughs = [{ from: -1, to: at(0), by: priority }];
+        const claims: Claim[] = order.map((by) => ({ by, to, from: at(by), strength: 4 }));
+        resolve(w, claims, { strong: (o) => o === strong, rank: (o) => Number(o !== first), attack: true });
+        return w.board.owner[to];
+      };
+      expect([fight(at(0)), fight(at(0), 3), fight(at(0), 0, 1), fight(at(-1)), fight(at(0), 0, 0, 4)]).toEqual([2, 3, 1, 0, 0]);
+    }
+  });
+  test("a race ends if another fleet eliminates one of the rivals that same round", () => {
+    const { s, put, go, all, end, ann } = duel("conquest", true);
+    put(1, at(-1), { ship: 4 }); put(2, at(1), { ship: 4 }); put(3, at(-4), { ship: 4 });
+    go();
+    expect(all(["ann", move(at(-1), at(0))], ["bob", move(at(1), at(0))], ["cat", move(at(-4), at(-5))])).toBe(true);
+    end();
+    expect([ann.alive, s.owners[at(0)], s.breakthroughs.length]).toEqual([false, 0, 0]);
+  });
+  test("the mark does not break ties between damaged fleets", () => {
+    const { s, clash, a, b } = lane(1);
+    clash(); clash();
+    expect([s.owners[a], s.owners[b], s.ships[a], s.ships[b], s.breakthroughs.length]).toEqual([1, 2, 2, 2, 0]);
+  });
+  test("One by One lets the attacker take an equally strong fleet immediately", () => {
+    const { s, all, end, a, b } = lane(0, "classic");
+    expect(all(["ann", move(a, b)])).toBe(true);
+    end();
+    expect([s.owners[b], s.ships[b], s.breakthroughs.length]).toEqual([1, 4, 0]);
   });
   test("protection counts after everybody has moved", () => {
     const setup = (d: ReturnType<typeof duel>) => { for (const q of [-4, -3, -2, -1]) d.put(1, at(q)); d.put(1, at(-1), { ship: 2 }); for (const q of [0, 1, 2, 3, 4]) d.put(2, at(q)); d.put(2, at(3), { ship: 2 }); };

@@ -2,13 +2,13 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { defaultContent } from "./library.ts";
+import { openBrowser } from "../../scripts/browser.ts";
 
 // npx tsx games/splat/screens.ts [mode]: plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other.
 const SIZES = [["PC", 1280, 720, false], ["phone sideways", 780, 390, true], ["phone upright", 390, 780, true]] as const;
 /** What must stay apart. Things with the same name may touch: they make one row. */
-const PARTS = { health: "#me", paint: "#jar", clock: ".gh-clock", teams: "#sides b", board: ".gh-row > div", menu: ".gh-menu", button: ".act", action: ".gh-act", call: ".gh-call", feed: ".gh-news", line: ".gh-line", "splatted by": "#fell .who", classes: "#fell .cards button", "back in": "#fell p", count: ".gh-count b", stick: ".stick", winner: "#stage .won", prizes: "#stage .prizes > div" };
+const PARTS = { health: "#me", paint: "#jar", clock: ".gh-clock", teams: "#sides b", board: ".gh-row > div", menu: ".gh-menu", button: ".act", action: ".gh-act", call: ".gh-call", feed: ".gh-news", line: ".gh-line", "splatted by": "#fell .who", classes: "#fell .cards button", "back in": "#fell p", skip: "#fell .skip", count: ".gh-count b", stick: ".stick", winner: "#stage .won", prizes: "#stage .prizes > div" };
 const PORT = 5700 + (process.pid % 90), saves = mkdtempSync(join(tmpdir(), "splat-screens-")), modes = process.argv[2] ? [process.argv[2]] : Object.keys(defaultContent().modes);
 
 /** Runs in the page. Whatever is on its way in or out does not count. */
@@ -27,7 +27,7 @@ let browser, wrong = 0;
 try {
   const up = async () => { try { return (await fetch(`http://localhost:${PORT}/games`)).ok; } catch { return false; } };
   while (!await up()) await new Promise((r) => setTimeout(r, 200));
-  for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args: ["--mute-audio"] }).catch(() => undefined);
+  browser = await openBrowser(["--mute-audio"]);
   if (!browser) throw new Error("There is no Edge or Chrome on this PC");
   for (const [size, width, height, touch] of SIZES) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), page = await context.newPage(); page.setDefaultTimeout(60_000);
