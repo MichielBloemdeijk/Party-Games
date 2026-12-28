@@ -17,7 +17,7 @@ export const SPEC = {
     drain: num(1, 0, 5, "How much of your legs a second costs, alone and as fast as the bus"),
     rest: num(3.2, 0, 20, "How much a second of standing still gives back"),
     company: num(0.52, 0.1, 1, "What walking costs with three or more people around you"),
-    wind: num(18, 4, 200, "Metres in front of the others where walking costs twice as much"),
+    wind: num(14, 4, 200, "Metres in front of the others where walking costs twice as much"),
     groove: num(0.075, 0, 0.18, "What every good step saves. It counts up to five"),
     beat: num(2.5, 1, 8, "Metres between two steps on the beat"),
     wobble: num(1, 0, 3, "How much tired legs sway"),
