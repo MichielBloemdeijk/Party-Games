@@ -142,8 +142,8 @@ there("the round of a party fills the screen, and its vote has a picture and a l
     // What is in the middle and in the corners is the round, and nothing of the party.
     expect(await page.evaluate(() => [[640, 360], [5, 5], [1275, 5], [5, 715], [1275, 715]].map(([x, y]) => document.elementFromPoint(x, y)?.id))).toEqual(Array(5).fill("round"));
     await page.waitForTimeout(3000); await page.screenshot({ path: "test-results/party-round.png" });
-    // The next tests start a party of their own.
-    await page.evaluate(() => (window as unknown as { party: { room: Room } }).party.room.send("match", { lobby: true }));
+    // The next tests start a party of their own, with the normal settings.
+    await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const key of ["vote", "draw"]) room.send("content", { op: "reset", group: "world", id: "main", key }); room.send("match", { lobby: true }); });
     await page.getByRole("button", { name: "Start match" }).waitFor({ timeout: 20_000 });
     expect(errors).toEqual([]);
   } finally { await device.close(); }
