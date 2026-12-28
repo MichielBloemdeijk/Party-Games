@@ -57,7 +57,7 @@ const CODE: Record<Surface, string> = {
     vec2 pz = vec2(3.3, 2.9), pi_ = floor(q / pz), pf = (fract(q / pz) - .5) * pz - (vec2(rnd(pi_ + 5.), rnd(pi_ + 9.)) - .5) * 1.1, pb = abs(pf) - (.3 + .35 * vec2(rnd(pi_ + 2.), rnd(pi_ + 3.))); float pd = length(max(pb, 0.)) + min(max(pb.x, pb.y), 0.) + w, some = step(.62, rnd(pi_));
     c = mix(c, seam * 1.25, some * smoothstep(.05, .03, abs(pd)) * .8); c = mix(c, c * (rnd(pi_ + 7.) > .5 ? 1.25 : .8), some * smoothstep(.0, -.02, pd));
     c = mix(c, c * 1.3 + .015, high * .8); c = mix(c, seam, clamp(low, 0., 1.) * .85);
-    float wet = smoothstep(.6, .635, n.g * .72 + m.r * .28) * wear; c *= 1. - .5 * wet; h = (high * .01 + some * smoothstep(.0, -.02, pd) * .012 + k.b * .005 * fade) * (1. - wet); r = -.78 * wet;`,
+    float wet = smoothstep(.66, .69, n.g * .78 + m.r * .22) * wear; c *= 1. - .5 * wet; h = (high * .01 + some * smoothstep(.0, -.02, pd) * .012 + k.b * .005 * fade) * (1. - wet); r = -.78 * wet;`,
 };
 const DEFAULT: Record<Surface, { size: number; rough: number; metal?: number; second: number }> = {
   wood: { size: 0.42, rough: 0.62, second: -0.07 }, tiles: { size: 1.1, rough: 0.7, second: -0.035 }, bricks: { size: 0.5, rough: 0.85, second: -0.09 }, carpet: { size: 1.6, rough: 0.95, second: 0.09 },

@@ -20,7 +20,7 @@ export interface HeroPose {
 export type Act = "throw" | "hit" | "land" | "back" | "dash";
 
 /** How high the neck is. */
-const HEAD = 1.24;
+const HEAD = 1.15;
 const RIG = 0.8, UPPER = /^(spine|chest|upperarm|lowerarm|wrist|hand|head)/;
 type Part = "idleLow" | "idleUp" | "runLow" | "runUp" | "hold" | "wave" | "fall" | "cheer" | "throw" | "hit" | "land";
 const PARTS: Record<Part, [clip: string, half?: "up" | "low"]> = {
@@ -74,7 +74,7 @@ export class Hero {
       const m = o.material as THREE.MeshStandardMaterial, c = m.color.getHexString();
       return o instanceof THREE.SkinnedMesh ? CLOTH : c === "0b0e1a" ? GLASS : c === "262d42" ? DARK : m.emissive?.getHexString() === "dff6ff" ? EYE : m.map || m.side === THREE.DoubleSide || c === "ffffff" ? HAT : SHELL;
     });
-    this.top = Math.max(1.75, (HEAD + this.suit.top) * RIG + 0.12);
+    this.top = Math.max(1.75, (HEAD + this.suit.top) * RIG);
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of Object.keys(PARTS) as Part[]) {
       const a = (this.acts[k] = this.mixer.clipAction(clips[k]));

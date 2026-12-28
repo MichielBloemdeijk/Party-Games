@@ -4,7 +4,7 @@ import { dice, trees } from "../../../../core/client/nature.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { Town, Traffic, streets, washing, type Cloth } from "../../../../core/client/town.ts";
-import { G, drawn, mat, put, still } from "../shapes.ts";
+import { G, drawn, dyed, mat, put, still } from "../shapes.ts";
 
 /** How far below the roof the street is, and the flat roof next to the round one. */
 const STREET = -14, LOW = -1.5;
@@ -32,7 +32,7 @@ export class Roof {
 
     // The floor, and what is painted and left on it.
     const felt = `#${new THREE.Color(floor).lerp(new THREE.Color("#6a5658"), 0.45).offsetHSL(0, -0.04, -0.06).getHexString()}`;
-    const top = new THREE.Mesh(puck(r + 0.3, 0.2, 0.02, 72), surface("roofing", { color: felt, wear: 0.9, turn: 0.22 })); top.position.y = -0.1; top.receiveShadow = true; root.add(top);
+    const top = new THREE.Mesh(puck(r + 0.3, 0.2, 0.02, 72), surface("roofing", { color: felt, wear: 0.75, turn: 0.22 })); top.position.y = -0.1; top.receiveShadow = true; root.add(top);
     this.sign(root, Math.min(2.7, r * 0.34));
     this.floor(root, things, r, rnd);
 
@@ -112,14 +112,14 @@ export class Roof {
 
   /** Lamps on a string around the far half, where nobody hides behind them, and washing across the street. */
   private lines(root: THREE.Object3D, solid: (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, turn?: number) => THREE.Mesh, r: number, wide: number, dark: THREE.Material, wood: THREE.Material): void {
-    const poles = 7, ph = 2.5, pr = r + 0.3, glass = ["#ffc46a", "#ff9a5a", "#ffd98a", "#ff8f7a", "#ffc46a"], black = mat("#23263d"), spots: THREE.Vector3[] = [], cable = (pts: THREE.Vector3[], thick = 0.016) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, thick, 4), o = solid(g, black, 0, 0, 0); o.userData.free = () => g.dispose(); };
+    const poles = 7, ph = 2.5, pr = r + 0.3, glass = ["#ffd98a", "#ffc46a", "#ffe2a0", "#ffb070", "#ffd98a"], black = mat("#23263d"), spots: THREE.Vector3[] = [], cable = (pts: THREE.Vector3[], thick = 0.016) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, thick, 4), o = solid(g, black, 0, 0, 0); o.userData.free = () => g.dispose(); };
     let prev: THREE.Vector3 | null = null;
     for (let i = 0; i < poles; i++) {
       const a = Math.PI + 0.12 + (i / (poles - 1)) * (Math.PI - 0.24), p = new THREE.Vector3(Math.cos(a) * pr, ph, Math.sin(a) * pr); solid(puck(0.045, ph - 0.4, 0.01, 8), dark, p.x, 0.4 + (ph - 0.4) / 2, p.z); solid(puck(0.09, 0.1, 0.02, 10), dark, p.x, 0.46, p.z);
       if (prev) { const n = 6, pts: THREE.Vector3[] = []; for (let k = 0; k <= n * 2; k++) { const t = k / (n * 2), q = prev.clone().lerp(p, t); q.y -= Math.sin(t * Math.PI) * 0.5; pts.push(q); if (k % 2) spots.push(q.clone().setY(q.y - 0.1)); } cable(pts); }
       prev = p;
     }
-    spots.forEach((p, i) => { const color = glass[i % glass.length], o = solid(G.ball, mat(color, { glow: 2.4 }), p.x, p.y, p.z); o.scale.setScalar(0.09); if (i % 3 === 1) this.lights.add({ x: p.x * 0.93, y: p.y, z: p.z * 0.93, color, size: 0.9, pool: 3.7, power: 0.75, floor: 0 }); });
+    spots.forEach((p, i) => { const color = glass[i % glass.length], o = solid(G.ball, mat(color, { glow: 2.4 }), p.x, p.y, p.z); o.scale.setScalar(0.09); if (i % 3 === 1) this.lights.add({ x: p.x * 0.93, y: p.y, z: p.z * 0.93, color, size: 0.9, pool: 3.9, power: 0.5, floor: 0 }); });
     // The whole roof is a bit warm in the middle.
     this.lights.add({ x: 0, y: -60, z: 0.5, color: "#ffb878", size: 0, pool: r * 1.1, power: 0.2, floor: 0 });
     const cloth: Cloth[] = [], colors = ["#f3e2cc", "#e2604f", "#58b0c8", "#f0b94a", "#7ac58a", "#f3e2cc", "#c78ad8"], kinds: Cloth["kind"][] = ["sheet", "shirt", "trousers", "shirt", "sheet", "shirt"];
@@ -147,6 +147,8 @@ export class Roof {
       }
     }
     root.add(town.mesh(), streets(STREET, xs, zs, WIDE, "#453a58", "#ffb066"), skyline("city", { ...LOOKS.night, haze: "#4d3f86" }, { near: 75, far: 120, layers: 3, high: 4, foot: STREET }));
+    // Trees along the avenue.
+    root.add(trees("round", Array.from({ length: light ? 6 : 12 }, (_, i) => ({ x: AVENUE + (i % 2 ? 1 : -1) * (half + 1.6), z: 14 - Math.floor(i / 2) * 7.5 + (i % 2) * 2, y: STREET, size: 0.8 + rnd() * 0.3, turn: i })), { dark: "#3d5a4a", light: "#c9954e" }, 0.3));
     // Warm mist above the avenue, from all its lamps.
     for (let i = 0; i < 9; i++) this.lights.add({ x: AVENUE + (i % 2 ? 2 : -2), y: STREET + 3.5, z: 16 - i * 7.5, color: "#ff8a4a", size: 6.5, pool: 0, power: 0.13 });
     for (let i = 0; i < (light ? 1 : 2); i++) { const o = this.tram(i ? "#c9503f" : "#e0a83c"); this.trams.push({ o, way: i ? 1 : -1, at: 12 + i * 31 }); root.add(o); }
@@ -167,16 +169,16 @@ export class Roof {
   }
 }
 
-/** Four chimneys, each with its own height, pots and wear. Nothing sticks out further than people can walk, so that heads stay out of it. */
+/** Four chimneys, each with its own height, pots and wear. Nothing sticks out further than people can walk, so that heads stay out of it. Two materials in all, whatever its colours are. */
 export function chimney(n: number): THREE.Group {
-  const g = new THREE.Group(), kind = n % 4, high = [1.3, 1.62, 1.12, 1.45][kind], walls = [brick("#a9604e", "#8a4b42"), brick("#96554a", "#74423f"), brick("#b06a50", "#925044"), brick("#9a5f58", "#7a4a4c")][kind], lid = surface("plaster", { color: ["#b89072", "#a5836c", "#c09a74", "#a98a78"][kind], second: "#7d6258", wear: 1 }), clay = surface("paint", { color: ["#a9583e", "#8c4a3c", "#b5633f", "#9a5040"][kind], wear: 1, own: true }), soot = mat("#17141f", { rough: 1 }), steel = mat("#a4aabc", { metal: 0.55, rough: 0.35 });
-  put(g, bevel(1.14, 0.2, 1.14, 0.03), lid, 0, 0.1, 0); put(g, bevel(1.02, high, 1.02, 0.02), walls, 0, high / 2, 0);
-  if (kind % 2) put(g, bevel(1.1, 0.13, 1.1, 0.02), walls, 0, high - 0.12, 0);
-  put(g, bevel(1.2, 0.13, 1.2, 0.05), lid, 0, high + 0.06, 0); put(g, bevel(0.96, 0.08, 0.96, 0.04), lid, 0, high + 0.15, 0);
-  const pot = (x: number, z: number, r: number, h: number) => { const y = high + 0.17; put(g, puck(r * 0.82, h, 0.02, 18, r), clay, x, y + h / 2, z); put(g, puck(r * 1.1, 0.07, 0.025, 18), clay, x, y + h - 0.02, z); put(g, puck(r * 0.72, 0.02, 0.005, 16), soot, x, y + h + 0.02, z); };
+  const g = new THREE.Group(), kind = n % 4, high = [1.3, 1.62, 1.12, 1.45][kind], walls = surface("bricks", { color: "#ffffff", second: "#c2b4b4", seam: "#4a3a44", wear: 1, vertexColors: true }), clay = surface("plaster", { color: "#ffffff", second: "#a8928c", wear: 1, vertexColors: true });
+  const red = ["#a9604e", "#96554a", "#b06a50", "#9a5f58"][kind], lid = ["#b89072", "#a5836c", "#c09a74", "#a98a78"][kind], pots = ["#a9583e", "#8c4a3c", "#b5633f", "#9a5040"][kind], steel = "#b4bacb", dark = "#3a3d52", part = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, m = clay) => put(g, dyed(geo, color), m, x, y, z);
+  part(bevel(1.14, 0.2, 1.14, 0.03), lid, 0, 0.1, 0); part(bevel(1.02, high, 1.02, 0.02), red, 0, high / 2, 0, walls); if (kind % 2) part(bevel(1.1, 0.13, 1.1, 0.02), red, 0, high - 0.12, 0, walls);
+  part(bevel(1.2, 0.13, 1.2, 0.05), lid, 0, high + 0.06, 0); part(bevel(0.96, 0.08, 0.96, 0.04), lid, 0, high + 0.15, 0);
+  const pot = (x: number, z: number, r: number, h: number) => { const y = high + 0.17; part(puck(r * 0.82, h, 0.02, 14, r), pots, x, y + h / 2, z); part(puck(r * 1.1, 0.07, 0.025, 14), pots, x, y + h - 0.02, z); part(puck(r * 0.72, 0.02, 0.005, 12), "#17141f", x, y + h + 0.02, z); };
   if (kind === 0) { pot(-0.22, 0.1, 0.19, 0.44); pot(0.24, -0.1, 0.16, 0.3); }
-  else if (kind === 1) { put(g, puck(0.15, 0.4, 0.01, 16), steel, 0, high + 0.36, 0); put(g, puck(0.27, 0.04, 0.01, 20), steel, 0, high + 0.72, 0); const hat = put(g, G.cone, steel, 0, high + 0.8, 0, [0.28, 0.14, 0.28]); hat.castShadow = true; for (const a of [0, 2.1, 4.2]) put(g, bevel(0.025, 0.2, 0.025, 0.005), steel, Math.cos(a) * 0.16, high + 0.62, Math.sin(a) * 0.16); }
+  else if (kind === 1) { part(puck(0.15, 0.4, 0.01, 14), steel, 0, high + 0.36, 0); part(puck(0.27, 0.04, 0.01, 18), steel, 0, high + 0.72, 0); part(puck(0.03, 0.15, 0.01, 18, 0.28), steel, 0, high + 0.81, 0); for (const a of [0, 2.1, 4.2]) part(bevel(0.025, 0.2, 0.025, 0.005), steel, Math.cos(a) * 0.16, high + 0.62, Math.sin(a) * 0.16); }
   else if (kind === 2) for (const [x, h] of [[-0.31, 0.26], [0, 0.4], [0.31, 0.32]]) pot(x, 0, 0.135, h);
-  else { pot(0.05, 0.05, 0.24, 0.36); put(g, puck(0.03, 1.1, 0.01, 8), mat("#3a3d52"), -0.4, high + 0.6, -0.38); put(g, bevel(0.5, 0.025, 0.025, 0.005), mat("#3a3d52"), -0.4, high + 1.05, -0.38); put(g, bevel(0.36, 0.025, 0.025, 0.005), mat("#3a3d52"), -0.4, high + 0.9, -0.38); }
-  g.userData.top = high + 0.55; g.rotation.y = n * 0.4; const all = new THREE.Group(); all.add(g); all.userData.top = g.userData.top; return still(all);
+  else { pot(0.05, 0.05, 0.24, 0.36); part(puck(0.03, 1.1, 0.01, 8), dark, -0.4, high + 0.6, -0.38); for (const [w, y] of [[0.5, 1.05], [0.36, 0.9]]) part(bevel(w, 0.025, 0.025, 0.005), dark, -0.4, high + y, -0.38); }
+  g.rotation.y = n * 0.4; const all = new THREE.Group(); all.add(g); return still(all);
 }

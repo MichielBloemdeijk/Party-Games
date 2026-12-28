@@ -191,7 +191,7 @@ export class Effects {
   boom(x: number, y: number, z: number, r = 2.6, color: THREE.ColorRepresentation = "#ffab3d"): void {
     this.glow(x, y + 0.3, z, r * 1.7, color, 0.14, 1.1); this.star(x, y + 0.3, z, r * 1.05, "#fff3c4", 0.13);
     this.ring(x, z, r * 1.35, "#fff0d0", 0.42, Math.max(0.06, y - 0.7), 1.6);
-    this.smoke(x, y, z, 12, "#5b5164", { speed: r * 1.8, up: r * 1.5, size: r * 0.55, life: 1.25, gravity: -0.8 });
+    this.smoke(x, y, z, 12, "#9a8ea2", { speed: r * 1.8, up: r * 1.5, size: r * 0.55, life: 1, alpha: 0.7, gravity: -0.8 });
     this.smoke(x, y, z, 12, color, { speed: r * 1.7, up: r * 1.5, size: r * 0.42, life: 0.38, glow: 1.7 }); this.smoke(x, y, z, 7, "#fff1b8", { speed: r, up: r, size: r * 0.3, life: 0.2, glow: 2 });
     this.sparks(x, y, z, 26, "#ffc861", { speed: r * 4.6, up: r * 3.6, life: 0.7, size: 0.06 });
     this.shake(Math.min(0.6, r * 0.14));

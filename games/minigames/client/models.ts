@@ -52,3 +52,17 @@ export class Circle {
     for (const m of this.obj.children as THREE.InstancedMesh[]) { m.count = Math.min(m.count, Math.ceil(this.n / this.kinds)); m.instanceMatrix.needsUpdate = true; }
   }
 }
+
+/** Many of the same model that all move, drawn at once. Every frame: `put` for each one, and then `draw`. */
+export class Flock {
+  readonly obj = new THREE.Group();
+  /** False when there is no such model. */
+  readonly ok: boolean;
+  private n = 0;
+  constructor(name: string, max = 48) {
+    const t = MODELS.get(name); this.ok = !!t;
+    for (const [geo, mat] of [[t?.body, toyMat], [t?.glow, glowMat]] as const) if (geo) { const m = new THREE.InstancedMesh(geo, mat, max); m.frustumCulled = false; m.count = 0; m.castShadow = m.receiveShadow = mat === toyMat; m.userData.free = () => m.dispose(); this.obj.add(m); }
+  }
+  put(at: THREE.Matrix4): void { for (const m of this.obj.children as THREE.InstancedMesh[]) if (this.n < m.instanceMatrix.count) m.setMatrixAt(this.n, at); this.n++; }
+  draw(): void { for (const m of this.obj.children as THREE.InstancedMesh[]) { m.count = Math.min(this.n, m.instanceMatrix.count); m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; } this.n = 0; }
+}

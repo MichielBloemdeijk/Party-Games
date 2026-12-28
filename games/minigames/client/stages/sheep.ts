@@ -10,7 +10,7 @@ import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { CALM, EMPTY, SCARED } from "../../rules/sheep.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import { G, mat, paint, put, shade, sign, sprite, still } from "../shapes.ts";
-import { Circle, model } from "../models.ts";
+import { Circle, Flock, model } from "../models.ts";
 import { Stage } from "../stage.ts";
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -40,7 +40,7 @@ export class SheepStage extends Stage {
     };
     const level = hill(PX, PZ); this.high = (x, z) => { const p = pond(x, z), h = hill(x, z); return h + (level - h) * smooth(-0.55, -0.05, p) - smooth(-0.05, 0.4, p) * 0.9; };
     const high = this.high, ground = surface("grass", { color: tone(-0.05, 0.02), second: tone(-0.12, 0.01) });
-    root.add(land(-70, -80, 70, 34, high, ground, light ? 80 : 130));
+    root.add(land(-70, -80, 70, 34, high, ground, light ? 64 : 90));
 
     // Fields in the valley, laid over the land.
     const fields: [number, number, number, number, string, string][] = [[-34, -36, -20, -25, "wheat", "#d9b24e"], [-18, -44, -4, -33, "earth", "#8a6242"], [-36, -50, -21, -39, "green", "#8fbf55"], [18, -34, 32, -23, "wheat", "#e2bb55"], [24, -50, 40, -38, "earth", "#94694a"], [-17, -58, -3, -47, "wheat", "#cfae52"]];
@@ -57,10 +57,10 @@ export class SheepStage extends Stage {
     const field = (x: number, z: number) => fields.some(([a, b, c, d]) => x > a - 0.5 && x < c + 0.5 && z > b - 0.5 && z < d + 0.5);
 
     // Grass: short where people play, long next to it.
-    root.add(grass(scatter(Math.round(5200 * part), -r, -r, r, r, (x, z, k) => (Math.hypot(x, z) < r - 0.1 && !onPath(x, z, 0.8) ? 0.7 + k() * 0.5 : 0), 3), { color: tone(-0.1, 0.02), tip: tone(0.06, 0.05), high: 0.17, wide: 0.026, blades: 7 }));
-    const long = scatter(Math.round(19000 * part), -24, -27, 24, 17, (x, z, k) => { const d = Math.hypot(x, z); return d < r + 0.25 || onPath(x, z, 1) || field(x, z) || pond(x, z) > -0.06 || river(x, z) > 0.2 || (z < -E - 8 && k() < 0.4) ? 0 : 0.7 + k() * 0.8 - Math.max(0, 0.3 - (d - r) * 0.6); }, 5);
+    root.add(grass(scatter(Math.round(5200 * part), -r, -r, r, r, (x, z, k) => (Math.hypot(x, z) < r - 0.1 && !onPath(x, z, 0.8) ? 0.7 + k() * 0.5 : 0), 3), { color: tone(-0.1, 0.02), tip: tone(0.06, 0.05), high: 0.17, wide: 0.04, blades: 6 }));
+    const long = scatter(Math.round(11500 * part), -24, -27, 24, 17, (x, z, k) => { const d = Math.hypot(x, z); return d < r + 0.25 || onPath(x, z, 1) || field(x, z) || pond(x, z) > -0.06 || river(x, z) > 0.2 || (z < -E - 8 && k() < 0.4) ? 0 : 0.7 + k() * 0.8 - Math.max(0, 0.3 - (d - r) * 0.6); }, 5);
     for (const p of long) p.y = high(p.x, p.z);
-    root.add(grass(long, { color: tone(-0.16, 0.01), tip: tone(0.03, 0.03), high: 0.38, seed: 2 }));
+    root.add(grass(long, { color: tone(-0.16, 0.01), tip: tone(0.03, 0.03), high: 0.37, wide: 0.052, blades: 6, seed: 2 }));
     const tint = ["#ffffff", "#ffd84a", "#ff8fb4", "#b9a0ff", "#ff6a55"], patch = (x: number, z: number) => Math.sin(x * 0.7 + 2) * Math.cos(z * 0.8) > 0.05;
     const bloom = scatter(Math.round(900 * Math.max(0.12, part)), -20, -17, 20, 17, (x, z, k) => { const d = Math.hypot(x, z); return (d < r - 0.4 ? k() < 0.12 : d > r + 0.5 && patch(x, z)) && !onPath(x, z, 1) && pond(x, z) < -0.1 ? 0.8 + k() * 0.5 : 0; }, 9);
     bloom.forEach((p, i) => { p.y = high(p.x, p.z); p.color = tint[(i + Math.floor(p.x * 0.4 + p.z * 0.2) * 3) % 5 < 0 ? 0 : Math.abs(i + Math.floor(p.x * 0.4) * 3) % 5]; });
@@ -71,12 +71,16 @@ export class SheepStage extends Stage {
     root.add(water(-6, -80, 40, -E - 7, -8.15, LOOKS.day, (x, z) => river(x, z) * 1.4 - 0.45, { parts: 70, flow: [0, 0.6] }));
 
     const at = (x: number, z: number, size = 1): TreeSpot => ({ x, z, y: high(x, z) - 0.05, size, turn: rnd() * 7 });
-    root.add(trees("round", [at(-E - 3.6, -4.5, 1.05), at(-E - 5.6, -1, 1.25), at(E + 4.6, -3.4, 1.15), at(E + 7.5, -1, 1), at(-E - 5.2, 6, 1.1), at(5, -E - 6, 1), at(-15.5, -E - 8, 1.2), at(-23, -21, 1.2), at(15.5, -25, 1.3), at(-2, -30, 1.2), at(-19, -31, 1.3), at(34, -26, 1.4)], {}, light ? 0.5 : 1));
-    root.add(trees("round", [at(E + 7.6, -10.5, 1.05), at(-E - 2.2, -8.2, 0.85)], { dark: "#b8557f", light: "#ffc0d6" }, light ? 0.5 : 1, 4));
-    root.add(trees("tall", [at(11.5, -E - 9), at(13, -E - 9.6), at(14.5, -E - 10.4), at(-33, -23, 1.3), at(-31, -23.4, 1.2)], {}, light ? 0.5 : 1));
-    root.add(trees("bush", [at(-E - 1.4, 3.6, 0.9), at(-E - 2.4, 4.6, 1.15), at(E + 1.2, 1, 0.9), at(E + 1.5, -2.2, 1.05), at(-6.5, E + 1.6, 0.9), at(7.2, E + 1.2, 1), at(-E - 0.9, -3.6, 0.8), at(2.6, -E - 1.6, 0.9)], { dots: "#ff5f6d" }, light ? 0.5 : 1));
+    // What is behind the fence has all its leaves and a shadow. In the valley it has a third of them, and no shadow.
+    const near = light ? 0.4 : 0.62, far = light ? 0.18 : 0.3, calm = <T extends THREE.Object3D>(o: T) => { o.traverse((c) => { c.castShadow = false; }); return o; };
+    root.add(trees("round", [at(-E - 3.6, -4.5, 1.05), at(-E - 5.6, -1, 1.25), at(E + 4.6, -3.4, 1.15), at(-E - 5.2, 6, 1.1), at(5, -E - 6, 1)], {}, near));
+    root.add(calm(trees("round", [at(E + 7.5, -1, 1), at(-15.5, -E - 8, 1.2), at(-23, -21, 1.2), at(15.5, -25, 1.3), at(-2, -30, 1.2), at(-19, -31, 1.3), at(34, -26, 1.4)], {}, far, 6)));
+    root.add(trees("round", [at(E + 7.6, -10.5, 1.05), at(-E - 2.2, -8.2, 0.85)], { dark: "#b8557f", light: "#ffc0d6" }, near, 4));
+    root.add(calm(trees("tall", [at(11.5, -E - 9), at(13, -E - 9.6), at(14.5, -E - 10.4), at(-33, -23, 1.3), at(-31, -23.4, 1.2)], {}, far)));
+    root.add(trees("bush", [at(-E - 1.4, 3.6, 0.9), at(-E - 2.4, 4.6, 1.15), at(E + 1.2, 1, 0.9), at(E + 1.5, -2.2, 1.05), at(-6.5, E + 1.6, 0.9), at(7.2, E + 1.2, 1), at(-E - 0.9, -3.6, 0.8), at(2.6, -E - 1.6, 0.9)], { dots: "#ff5f6d" }, light ? 0.35 : 0.5));
     root.add(rocks([at(PX - 3.4, PZ + 1.6, 0.7), at(PX - 2.5, PZ + 2.3, 0.45), at(PX + 3.6, PZ + 1.2, 0.6), at(PX - 2.6, PZ - 2.2, 0.5), at(-E - 1.1, 0.8, 0.6), at(-E - 1.7, 1.5, 0.38), at(8.5, -E - 1.6, 0.6)], "#a3a3ad", 3, "#86ad58"));
 
+    this.wool = new Flock("sheep"); this.heads = new Flock("sheephead"); this.guns = new Flock("shotgun"); this.hay = new Flock("bale", 16); root.add(this.wool.obj, this.heads.obj, this.guns.obj, this.hay.obj);
     // The fence.
     const fence = new THREE.Group(), n = 30, wide = (2 * Math.PI * (r + 0.15)) / n;
     if (this.posts.build(root)) { this.rails.build(root); this.posts.spread(r + 0.15); this.rails.spread(r + 0.15, (o) => { o.scale.z = wide; }); }
@@ -121,7 +125,7 @@ export class SheepStage extends Stage {
     const mill = group(19.5, -20, -0.5); add(mill, puck(1.15, 5.4, 0.05, 12, 1.9), plaster, 0, 2.7, 0); add(mill, puck(1.95, 0.5, 0.05, 12), tile, 0, 0.25, 0); add(mill, G.half, mat("#b5533f"), 0, 5.35, 0).scale.set(1.3, 1.2, 1.3); add(mill, bevel(0.8, 1.4, 0.12), wood, 0, 1.1, 1.82); add(mill, bevel(0.5, 0.6, 0.12), mat("#4a3a48"), 0, 3.4, 1.4);
     const wing = new THREE.Group(); for (let i = 0; i < 4; i++) { const w = new THREE.Group(); w.rotation.z = (i * Math.PI) / 2; put(w, bevel(0.12, 3.6, 0.1, 0.02), wood, 0, 1.9, 0); put(w, bevel(0.8, 2.7, 0.04, 0.01), white, 0.44, 2.2, 0); for (let k = 0; k < 5; k++) put(w, bevel(0.86, 0.05, 0.07, 0.01), wood, 0.44, 1 + k * 0.6, 0.02); wing.add(w); } put(wing, puck(0.26, 0.3, 0.05, 12), wood, 0, 0, 0).rotation.x = Math.PI / 2; this.sails.add(still(wing));
     this.sails.position.set(19.5 + Math.sin(-0.5) * 1.75, at(19.5, -20).y! + 5.2, -20 + Math.cos(-0.5) * 1.75); this.sails.rotation.order = "YXZ"; this.sails.rotation.y = -0.5; this.root.add(this.sails);
-    for (const [x, z] of [[-13.5, -18.5], [-14.8, -17.6], [22, -27], [25, -30], [29, -26.5], [-27, -28], [-23, -33], [-31, -31]] as const) { const y = at(x, z).y! + 0.05; if (!model(things, "bale", [], x, y, z, 1.15, x)) put(things, G.tube, mat("#e0b955"), x, y + 0.8, z, [0.8, 1.3, 0.8]).rotation.set(Math.PI / 2, 0, x); }
+    for (const [x, z] of [[-13.5, -18.5], [-14.8, -17.6], [22, -27], [25, -30], [-27, -28]] as const) { const y = at(x, z).y! + 0.05; if (!model(things, "bale", [], x, y, z, 1.15, x)) put(things, G.tube, mat("#e0b955"), x, y + 0.8, z, [0.8, 1.3, 0.8]).rotation.set(Math.PI / 2, 0, x); }
     this.root.add(still(things)); own.forEach((g) => g.dispose());
     const t = new THREE.Group(), green = mat("#3f9a4c", { rough: 0.4 }), black = mat("#2b2830", { rough: 0.9 }), yellow = mat("#ffd23e"); put(t, bevel(1.5, 0.6, 0.8, 0.08), green, 0.35, 0.95, 0); put(t, bevel(0.9, 0.9, 1, 0.08), mat("#bfe3ee", { rough: 0.2 }), -0.55, 1.6, 0); put(t, bevel(1.05, 0.1, 1.15, 0.04), green, -0.55, 2.1, 0); put(t, bevel(0.95, 0.6, 1.05, 0.06), green, -0.55, 0.95, 0); put(t, puck(0.05, 0.7, 0.01, 8), black, 0.75, 1.5, 0.2); for (const z of [-0.62, 0.62]) { for (const [x, k] of [[-0.6, 0.68], [0.8, 0.42]]) { put(t, puck(k, 0.3, 0.06, 18), black, x, k, z).rotation.x = Math.PI / 2; put(t, puck(k * 0.5, 0.33, 0.02, 12), yellow, x, k, z).rotation.x = Math.PI / 2; } } put(t, bevel(2, 0.7, 1.2, 0.05), wood, -2.6, 0.95, 0); put(t, bevel(1.9, 0.4, 1.1, 0.15), mat("#e3bd58"), -2.6, 1.4, 0); for (const z of [-0.62, 0.62]) put(t, puck(0.4, 0.2, 0.04, 16), black, -2.6, 0.4, z).rotation.x = Math.PI / 2;
     this.tractor.add(still(t)); this.root.add(this.tractor);
@@ -132,24 +136,24 @@ export class SheepStage extends Stage {
   private posts = new Circle("post", 30);
   private rails = new Circle("rail", 30, 0.5);
 
+  /** Sheep and bales in a few draw calls, however many there are. */
+  private wool!: Flock; private heads!: Flock; private guns!: Flock; private hay!: Flock;
   override thing(t: Thing): THREE.Object3D {
     const g = new THREE.Group();
     if (t.kind === "bale") {
-      if (model(g, "bale")) return g;
+      if (this.hay.ok) return g;
       const roll = new THREE.Group();
       put(roll, G.tube, mat("#e0b955"), 0, 0.72, 0, [0.72, 1.25, 0.72]).rotation.x = Math.PI / 2;
       put(roll, G.tube, mat("#c99b3c"), 0, 0.72, 0, [0.52, 1.28, 0.52]).rotation.x = Math.PI / 2;
       put(roll, G.tube, mat("#e8c76c"), 0, 0.72, 0, [0.3, 1.3, 0.3]).rotation.x = Math.PI / 2;
       return still(roll);
     }
-    const head = new THREE.Group(), holder = new THREE.Group();
+    const body = new THREE.Group(), head = new THREE.Group(), holder = new THREE.Group();
     head.position.set(0.56, 0.82, 0); holder.position.set(0.05, 1.22, 0);
-    if (model(g, "sheep")) { model(head, "sheephead", [], 0, 0, 0, 1.12); model(holder, "shotgun"); }
-    else this.simple(g, head, holder);
+    if (this.wool.ok) head.scale.setScalar(1.12); else this.simple(body, head, holder);
     const mark = sprite(1); mark.position.y = 2.1;
-    const line = new THREE.Mesh(G.plane, paint("#ff4b3e", 0.25)); line.position.y = 0.06;
-    g.add(head, holder, mark, line);
-    g.userData = { head, holder, mark, line, jump: 0, a: t.a };
+    body.add(head, holder); g.add(body, mark);
+    g.userData = { body, head, holder, mark, jump: 0, a: t.a, x: 0, y: 0, squash: 0 };
     return g;
   }
   /** A sheep without the models. */
@@ -171,28 +175,38 @@ export class SheepStage extends Stage {
     holder.add(still(gun));
   }
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
-    if (t.kind !== "sheep") return;
-    const u = o.userData, line = u.line as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, me = t.target === this.k.me;
+    if (t.kind === "bale") { if (this.hay.ok) { o.updateMatrixWorld(); this.hay.put(o.matrixWorld); } return; }
+    const u = o.userData, me = t.target === this.k.me, body = u.body as THREE.Group, M = this.k.marks, S = this.k.content().sheep.main;
     u.a += Math.atan2(Math.sin(t.a - u.a), Math.cos(t.a - u.a)) * Math.min(1, dt * 14);
-    o.rotation.y = -u.a;
+    body.rotation.y = -u.a;
     if (this.hop.delete(t)) u.jump = 1;
     u.jump = Math.max(0, u.jump - dt * 2.4);
-    o.position.y = Math.sin(u.jump * Math.PI) * 0.9 + (t.n === CALM ? Math.abs(Math.sin(this.time * 5 + t.x)) * 0.04 : 0);
-    o.rotation.z = t.n === SCARED ? Math.sin(this.time * 60) * 0.09 : 0;
-    u.head.rotation.z = t.n === EMPTY ? -0.5 : 0;
+    // Wool is wider than what the rules count with, so a sheep makes room for hay, for others and for people.
+    let ax = 0, ay = 0; const away = (x: number, y: number, r: number) => { const dx = t.x + ax - x, dy = t.y + ay - y, d = Math.hypot(dx, dy) || 0.01; if (d < r) { ax += (dx / d) * (r - d); ay += (dy / d) * (r - d); } };
+    for (let i = 0; i < 2; i++) for (const q of this.k.state().things.values()) if (q !== t) { if (q.kind === "bale") away(q.x, q.y, 1.72); else if (i === 0) { const dx = t.x - q.x, dy = t.y - q.y, d = Math.hypot(dx, dy) || 0.01; if (d < 1.55) { ax += (dx / d) * (1.55 - d) * 0.5; ay += (dy / d) * (1.55 - d) * 0.5; } } }
+    const k = Math.min(1, dt * 12); u.x += (ax - u.x) * k; u.y += (ay - u.y) * k; body.position.x = u.x; body.position.z = u.y;
+    const scared = t.n === SCARED, fear = scared ? 1 - Math.min(1, t.v / Math.max(0.1, S.fright)) : 0, walk = Math.sin(this.time * 9 + t.x * 3);
+    body.position.y = Math.sin(u.jump * Math.PI) * 0.9 + (t.n === CALM ? Math.abs(walk) * 0.05 : 0);
+    // It crouches before the shot, and the kick stretches it.
+    const tall = scared ? 1 - fear * 0.2 : 1 + Math.sin(u.jump * Math.PI) * 0.22 - Math.max(0, 0.25 - Math.abs(u.jump - 0.08)) * 0.6; body.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
+    body.rotation.z = scared ? Math.sin(this.time * 60) * 0.07 : u.jump * 0.35; body.rotation.x = t.n === CALM ? walk * 0.05 : 0;
+    u.head.rotation.z = t.n === EMPTY ? -0.5 : scared ? 0.16 : 0;
     u.holder.rotation.z = t.n === EMPTY ? 0.5 : 0;
-    u.mark.visible = t.n === SCARED || (t.n === CALM && me);
-    if (u.mark.visible) { u.mark.material = t.n === SCARED ? sign("!!", "#ff5a4b") : sign("!", "#ffd23e"); u.mark.scale.setScalar(t.n === SCARED ? 1.5 + Math.sin(this.time * 40) * 0.15 : 0.9); }
-    const p = t.target ? this.k.actor(t.target) : undefined, far = p ? Math.max(1, Math.hypot(p.x - t.x, p.y - t.y) - 0.5) : 2.4;
-    line.visible = t.n !== EMPTY && !!t.target;
-    line.scale.set(far, 1, t.n === SCARED ? 0.22 : 0.09); line.position.x = far / 2; line.position.y = 0.05 - o.position.y;
-    line.material.opacity = t.n === SCARED ? 0.85 : me ? 0.6 : 0.22;
-    line.material.color.set(t.n === SCARED || me ? "#ff3b2e" : "#5b2a1c");
+    if (this.wool.ok) { o.updateMatrixWorld(); this.wool.put(body.matrixWorld); this.heads.put(u.head.matrixWorld); this.guns.put(u.holder.matrixWorld); }
+    u.mark.visible = scared || (t.n === CALM && me); u.mark.position.x = u.x; u.mark.position.z = u.y;
+    if (u.mark.visible) { u.mark.material = scared ? sign("!!", "#ff5a4b") : sign("!", "#ffd23e"); u.mark.scale.setScalar(scared ? 1.5 + Math.sin(this.time * 40) * 0.15 : 0.9); u.mark.position.y = 2.1 + body.position.y; }
+    const p = t.target ? this.k.actor(t.target) : undefined;
+    if (!p || t.n === EMPTY) return;
+    // Where it looks, and on whom. Everybody sees it when a shot comes, and your own is always clear.
+    const x = o.position.x + u.x, z = o.position.z + u.y, far = Math.max(1, Math.hypot(p.x - x, p.y - z) - 0.62), c = Math.cos(u.a), s = Math.sin(u.a);
+    if (scared) { M.line(x + c * 0.8, z + s * 0.8, x + c * far, z + s * far, "#ff2f26", { width: 0.3, urgent: 0.35 + fear * 0.65 }); M.ring(p.x, p.y, 0.92 - fear * 0.16, "#ff2f26", { width: 0.16, urgent: 1 }); }
+    else if (me) M.line(x + c * 0.8, z + s * 0.8, x + c * far, z + s * far, "#ff5a3a", { width: 0.16, alpha: 0.85 });
+    else M.line(x + c * 0.8, z + s * 0.8, x + c * Math.min(far, 2.6), z + s * Math.min(far, 2.6), "#7a3b26", { width: 0.1, alpha: 0.4 });
   }
 
   override update(dt: number): void {
     super.update(dt);
-    const t = this.time, o = this.o;
+    const t = this.time, o = this.o; for (const f of [this.wool, this.heads, this.guns, this.hay]) f.draw();
     this.sails.rotation.z = t * 0.7;
     // Up and down between the fields, on a long round.
     const a = t * 0.12, x = -12 + Math.cos(a) * 17, z = -30.5 + Math.sin(a) * 2.6 - Math.cos(a * 2) * 1, y = this.high(x, z);
@@ -204,7 +218,7 @@ export class SheepStage extends Stage {
     }
     this.flies.instanceMatrix.needsUpdate = true;
     for (const p of this.k.state().things.values()) if (p.kind === "sheep") feet.add(p.x, p.z, p.y, 0.7); else if (p.kind === "bale") feet.add(p.x, p.z, p.y, 0.9);
-    for (const s of this.shots) { s.t = Math.max(0, s.t - dt * 5); s.m.visible = s.t > 0; s.m.material.opacity = s.t; }
+    for (const s of this.shots) { s.t = Math.max(0, s.t - dt * 9); s.m.visible = s.t > 0; s.m.material.opacity = s.t; }
   }
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
@@ -213,9 +227,9 @@ export class SheepStage extends Stage {
     if (f.what === "scared") play("wall", near, 1.6);
     if (f.what === "shot") {
       const s = this.shots.sort((a, b) => a.t - b.t)[0];
-      s.t = 1; s.m.position.set(f.x + (Math.cos(f.a) * f.n) / 2, 1, f.y + (Math.sin(f.a) * f.n) / 2); s.m.rotation.y = -f.a; s.m.scale.set(f.n, 0.12, 0.3);
-      const mx = f.x + Math.cos(f.a) * 0.9, mz = f.y + Math.sin(f.a) * 0.9; F.sparks(mx, 1.15, mz, 16, "#ffd08a", { a: f.a, cone: 0.6, speed: 15, up: 2, life: 0.3 }); F.star(mx, 1.2, mz, 0.9, "#ffd86a", 0.12); F.glow(mx, 1.2, mz, 2.2, "#ffb04a", 0.16); F.smoke(mx, 1.2, mz, 6, "#f2efe8", { a: f.a, cone: 1, speed: 4, up: 1.2, size: 0.6, life: 0.8 }); this.k.fx.dust(f.x - Math.cos(f.a) * 0.4, f.y - Math.sin(f.a) * 0.4, 3);
-      F.burst(f.x, 1, f.y, 8, "#ffffff", { speed: 3, up: 4, size: 0.24, life: 0.8, gravity: 3 });
+      s.t = 1; s.m.position.set(f.x + (Math.cos(f.a) * f.n) / 2, 1, f.y + (Math.sin(f.a) * f.n) / 2); s.m.rotation.y = -f.a; s.m.scale.set(f.n, 0.05, 0.05);
+      const mx = f.x + Math.cos(f.a) * 0.9, mz = f.y + Math.sin(f.a) * 0.9; F.sparks(mx, 1.15, mz, 16, "#ffd08a", { a: f.a, cone: 0.6, speed: 15, up: 2, life: 0.3 }); F.star(mx, 1.2, mz, 0.9, "#ffd86a", 0.12); F.glow(mx, 1.2, mz, 2.2, "#ffb04a", 0.16); for (let i = 0; i < 4; i++) F.smoke(mx + Math.cos(f.a) * i * 0.3, 1.2, mz + Math.sin(f.a) * i * 0.3, 2, "#f6f1e6", { a: f.a, cone: 0.8, speed: 6, up: 1.2, size: 0.5 - i * 0.08, life: 0.6 }); for (let d = 1; d < f.n; d += 0.8) F.sparks(f.x + Math.cos(f.a) * d, 1.1, f.y + Math.sin(f.a) * d, 1, "#ffe09a", { a: f.a, cone: 0.3, speed: 16, up: 1, life: 0.16 }); this.k.fx.dust(f.x - Math.cos(f.a) * 0.4, f.y - Math.sin(f.a) * 0.4, 3);
+      F.burst(f.x - Math.cos(f.a) * 0.3, 0.9, f.y - Math.sin(f.a) * 0.3, 14, "#fbf6ea", { a: f.a + Math.PI, cone: 2.6, speed: 5, up: 4, size: 0.3, life: 0.7, gravity: 8, kind: "wool" });
       F.shake(0.2 * near); play("shot", near + 0.3, 2.2);
       for (const [, o] of [...this.k.state().things].filter(([, t]) => t.kind === "sheep" && Math.hypot(t.x - f.x, t.y - f.y) < 0.8)) this.hop.add(o);
     }

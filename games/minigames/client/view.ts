@@ -12,6 +12,7 @@ import { Studio, type StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content, MiniId } from "../spec.ts";
 import { Finale } from "./finale.ts";
+import { Party } from "./party.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { MODELS } from "./models.ts";
 import { release } from "./release.ts";
@@ -39,11 +40,12 @@ export class View {
   readonly fx = new Effects(this.scene);
   readonly marks = new Marks(this.scene);
   readonly finale = new Finale();
+  readonly party = new Party(this.scene);
   stage: Stage | null = null;
   private stageKey = "";
   private root = new THREE.Group();
   private actors = new Map<string, Actor>();
-  private things = new Map<string, { t: Thing; o: THREE.Object3D | null; kind: string }>();
+  private things = new Map<string, { t: Thing; o: THREE.Object3D | null; kind: string; hidden?: boolean }>();
   readonly studio: Studio;
   /** Freezes the picture for a moment when something hits, and pushes the camera. */
   readonly feel = new Feel();
@@ -55,7 +57,7 @@ export class View {
   private me = "";
   /** Where everybody is on screen, for names and texts. */
   readonly spots = new Map<string, { x: number; y: number }>();
-  private m = new THREE.Matrix4();
+  private m = new THREE.Matrix4(); private eye = new THREE.Vector3(); private to = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
@@ -86,7 +88,7 @@ export class View {
     this.things.clear();
     for (const a of this.actors.values()) this.dropActor(a);
     this.actors.clear();
-    this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.6).getHexString()}`;
+    this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.35).getHexString()}`;
     this.stage = new STAGES[mode.game](this.root, {
       fx: this.fx, marks: this.marks, me: this.me, mobile: this.mobile || software,
       state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
@@ -127,22 +129,34 @@ export class View {
   /** Dust below running feet, and a ribbon behind whoever goes really fast. */
   private trail(a: Actor, at: Place, dt: number): void {
     const own = a.own, fast = a.speed > 8.5 && at.z < 4;
-    own.step = (own.step ?? 0) + Math.min(a.speed, 14) * dt;
-    if (own.step > 1.5 && a.speed > 3 && dt > 0) { own.step = 0; this.fx.dust(at.x - Math.cos(a.aim) * 0.3, at.y - Math.sin(a.aim) * 0.3, a.speed > 8 ? 2 : 1, { color: this.dust, y: at.z, size: a.speed > 8 ? 0.5 : 0.3, alpha: a.speed > 8 ? 0.6 : 0.4 }); }
+    // Only when they start, turn or stop, and now and then on a fast run.
+    const was = own.was ?? 0, vx = Math.cos(a.aim), vz = Math.sin(a.aim), turned = own.vx === undefined ? 0 : 1 - (vx * own.vx + vz * own.vz); own.rest = (own.rest ?? 0) - dt;
+    if (dt > 0 && at.z < 0.6) {
+      const go = a.speed > 2.5 && was <= 2.5, stop = a.speed < 3 && was >= 3 && (own.top ?? 0) > 5, bend = turned > 0.5 && a.speed > 3; own.top = Math.max(a.speed, (own.top ?? 0) - dt * 12); own.step = (own.step ?? 0) + a.speed * dt;
+      if (own.rest < 0 && (go || stop || bend || (a.speed > 8 && own.step > 1.6))) { own.rest = 0.16; own.step = 0; this.fx.dust(at.x - vx * (stop ? -0.3 : 0.25), at.y - vz * (stop ? -0.3 : 0.25), go || stop || bend ? 4 : 2, { color: this.dust, a: a.aim + (stop ? 0 : Math.PI), cone: 1.3, y: at.z, size: 0.26, speed: 2.6 }); if (bend || go) { own.vx = vx; own.vz = vz; } }
+      own.was = a.speed; const k = Math.min(1, dt * 6); own.vx = (own.vx ?? vx) + (vx - (own.vx ?? vx)) * k; own.vz = (own.vz ?? vz) + (vz - (own.vz ?? vz)) * k;
+    }
     if (fast && !own.ribbon) { own.ribbon = new Ribbon(colorOf(this.state.players.get(a.id)), 0.55, 16, 1.1); this.root.add(own.ribbon.obj); own.ribbon.obj.userData.free = () => own.ribbon.dispose(); }
     if (own.ribbon) { own.hot = fast ? 1 : Math.max(0, own.hot - dt * 5); own.ribbon.strength = own.hot; if (own.hot) own.ribbon.add(at.x, at.z + 0.55 * this.content.world.main.size, at.y); else own.ribbon.cut(); }
   }
   /** Colour of what people kick up. */
   private dust = "#e6dcc8";
-  private phase = ""; private party = 0;
-  /** Paper for whoever won. */
+  private phase = "";
+  /** The party after a round. A stage with a camera of its own has no floor for it, so there the winner gets paper where they are. */
   private cheer(state: PartyState, dt: number): void {
-    if (state.phase !== this.phase) { this.phase = state.phase; this.party = state.phase === "results" ? 0.5 : -1; }
-    if (this.party <= 0 || state.phase !== "results") return;
-    if ((this.party -= dt) > 0) return;
-    this.party = 1.1;
+    if (state.phase !== this.phase) {
+      this.phase = state.phase; this.bang = 0.5; this.party.stop();
+      const own = this.stage!.camera({ x: 0, y: 0, z: 0, aim: 0 }, state.players.get(this.me), false);
+      if (state.phase === "results" && !(own && "from" in own)) this.party.start(state, this.actors, [...state.things.values()].filter((t) => t.kind !== "rocket"));
+    }
+    if (state.phase !== "results") return;
+    const first = [...state.players].find(([, p]) => p.place === 1), color = first ? colorOf(first[1]) : "#ffd34d";
+    if (this.party.at) { this.party.update(dt, this.fx, color, (id) => colorOf(state.players.get(id))); return; }
+    if ((this.bang -= dt) > 0) return;
+    this.bang = 1.1;
     for (const [id, p] of state.players) { const a = this.actors.get(id); if (p.place === 1 && p.alive && a) for (const s of [-1, 1]) this.fx.confetti(a.x + s * 1.1, a.z + 0.4, a.y, 26, { up: 9, speed: 2.5 }); }
   }
+  private bang = 0;
 
   private drawThings(state: PartyState, dt: number): void {
     const stage = this.stage!;
@@ -155,6 +169,9 @@ export class View {
         this.things.set(id, v);
       }
       if (!v.o) continue;
+      // Nothing stands in front of the party.
+      const party = this.party.at, hide = !!party && this.party.near > 0.35 && Math.hypot(t.x - party.x, t.y - party.y - 1.2) < 5.2;
+      if (hide !== !v.o.visible && (hide || v.hidden)) { v.o.visible = !hide; if (hide) this.fx.smoke(t.x, 0.7, t.y, 5, this.dust, { speed: 1.5, up: 1.5, size: 0.8, life: 0.5 }); } v.hidden = hide; if (hide) continue;
       const o = v.o.position, k = Math.hypot(t.x - o.x, t.y - o.z) > 4 ? 1 : 1 - Math.exp(-22 * dt);
       o.x += (t.x - o.x) * k; o.z += (t.y - o.z) * k; o.y += (t.z - o.y) * k;
       stage.moveThing(t, v.o, dt);
@@ -183,13 +200,15 @@ export class View {
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 16);
       a.flash = Math.max(0, a.flash - dt * 5);
-      const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: Math.max(a.flash, p.shield > 0 ? 0.3 + 0.3 * Math.sin(performance.now() / 60) : 0), body: "stand" };
+      const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: Math.max(a.flash, p.shield > 0 ? 0.14 + 0.14 * Math.sin(performance.now() / 60) : 0), body: "stand" };
+      if (this.party.at && this.party.pose(a, p, pose, size)) { a.gone = null; stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.cut(); } hero.obj.scale.setScalar(1); hero.pose(pose); feet.add(a.x, a.z, a.y, 0.75 * size); continue; }
       hero.obj.visible = (p.inGame && p.alive) || !!a.gone;
       if (!p.alive || !p.inGame) { stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.strength = 0; a.own.ribbon.cut(); } }
       if (a.gone) this.leave(a, a.gone, pose, dt);
       else if (p.alive) {
         hero.obj.position.set(at.x, at.z, at.y);
         if (state.phase === "results") pose.body = p.place === 1 ? "cheer" : "stand";
+        if (p.shield > 0) this.marks.ring(at.x, at.y, 0.95 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.07, alpha: Math.min(0.9, p.shield * 2) });
         if (p.stun > 0) pose.spin = Math.sin(performance.now() / 45) * 0.25;
         stage.player(a, p, pose, dt);
         hero.pose(pose);
@@ -219,7 +238,7 @@ export class View {
     if (g.t > (g.how === "poof" ? 0.32 : g.how === "up" ? 0.78 : 1.2)) { a.gone = null; o.scale.setScalar(1); o.visible = false; }
   }
   private firework(p: THREE.Vector3, color: string): void {
-    for (const c of [color, "#ffffff", color]) this.fx.burst(p.x, p.y, p.z, 24, c, { speed: 9, up: 5, size: 0.24, life: 1, gravity: 9 });
+    for (const c of [color, "#ffffff", color]) this.fx.burst(p.x, p.y, p.z, 24, c, { speed: 9, up: 5, size: 0.24, life: 1, gravity: 9, kind: "stars" });
     this.fx.flash(p.x, p.z, 3, color, 0.4, p.y);
     play("boom", 0.55, 1);
   }
@@ -240,7 +259,7 @@ export class View {
     const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     const half = Math.tan((fov / 2) * (Math.PI / 180)), R = state.r;
-    let x = 0, y = 0, h: number, a = Math.atan(up ? V.tilt * 0.75 : V.tilt), sharp = R * 0.8 + 3;
+    let x = 0, y = 0, h: number, a = Math.atan(up ? V.tilt * 0.62 : V.tilt * 1.14), sharp = R * 0.8 + 3;
     if (free) { x = free.to[0]; y = free.to[2]; h = 20; }
     else if (own && "x" in own) { x = own.x; y = own.y; h = own.height * 1.05; if (own.tilt) a = Math.atan(own.tilt); sharp = 9; }
     else {
@@ -261,6 +280,11 @@ export class View {
         }
       }
     }
+    // Upright, the thumbs cover the bottom and the page the top. Whoever you are stays in the box between them.
+    if (up && !free && !overview && self && state.phase !== "results") {
+      const tall = half * h, sin = Math.sin(a), cos = Math.cos(a), zAt = (v: number) => (v * tall) / (cos + v * half * sin), low = zAt(-0.22), high = zAt(0.72), side = half * aspect * h * 0.68;
+      y = Math.max(at.y + low, Math.min(at.y + high, y)); x = Math.max(at.x - side, Math.min(at.x + side, x));
+    }
     // The last moment of a round is seen from close by.
     const close = overview ? 0 : this.finale.near;
     if (close && !free) { x += (this.finale.spot.x - x) * close; y += (this.finale.spot.y - y) * close; h *= 1 - 0.42 * close; }
@@ -274,11 +298,16 @@ export class View {
       // Falling is fast, so only the sideways part is smooth.
       this.camera.position.set(ax + sx, ay + sy, az); this.camera.lookAt(bx + sx, by + sy, bz);
     }
+    const party = this.party.near;
+    if (party) {
+      const s = this.party.shot(aspect, half), p = this.camera.position, [px, py, pz] = [p.x, p.y, p.z], e = this.eye.set(f.x, 0, f.z).lerp(this.to.set(...s.to), party);
+      p.set(px + (s.from[0] - px) * party, py + (s.from[1] - py) * party, pz + (s.from[2] - pz) * party); this.camera.lookAt(e);
+    }
     this.feel.aim(this.camera, f.y);
     this.studio.film.depth = free ? 12 : sharp * (1 - close * 0.5);
     this.studio.look(f.x, free ? free.to[1] : 0, f.z, free ? 18 : Math.min(20, Math.max(12, R + 5)));
     this.camera.updateMatrixWorld();
-    for (const [id, p] of state.players) { const a2 = this.actors.get(id), o = a2?.hero.obj.position; if (o && p.alive) { const s = this.toScreen(o.x, o.y + (a2!.own.head ? a2!.own.head[0] : 1.75) * content.world.main.size, o.z + (a2!.own.head ? a2!.own.head[1] : 0)); this.spots.set(id, s); } else this.spots.delete(id); }
+    for (const [id, p] of state.players) { const a2 = this.actors.get(id), o = a2?.hero.obj.position; if (o && p.alive) { const s = this.toScreen(o.x, o.y + (a2!.own.head ? a2!.own.head[0] : a2!.hero.top - 0.1) * content.world.main.size, o.z + (a2!.own.head ? a2!.own.head[1] : 0)); this.spots.set(id, s); } else this.spots.delete(id); }
   }
 
   /** Particles, shake and sound of an effect. */
@@ -299,12 +328,12 @@ export class View {
     switch (f.k) {
       case "out": {
         const c = colorOf(this.state.players.get(f.id));
-        F.burst(f.x, 0.8, f.y, 20, c, { speed: 7, up: 5, size: 0.28, life: 0.7 }); F.star(f.x, 0.9, f.y, 1.5); F.ring(f.x, f.y, 2, c, 0.4);
+        F.burst(f.x, 0.8, f.y, 20, c, { speed: 7, up: 5, size: 0.28, life: 0.7, kind: "stars" }); F.star(f.x, 0.9, f.y, 1.5); F.ring(f.x, f.y, 2, c, 0.4);
         play(f.how === "down" || f.how === "away" ? "fall" : "smash", mine ? 1 : near * 0.7);
         if (f.by === this.me) play("ko");
         break;
       }
-      case "hit": if (a) { a.flash = Math.min(1, f.power * 0.5); if (f.power > 1) a.hero.act("hit"); } F.star(f.x, 0.95, f.y, Math.min(1.1, 0.55 + f.power * 0.2), "#fff0b0"); F.sparks(f.x, 0.8, f.y, 4 + f.power * 4, "#ffd98a", { a: f.a, cone: 1.6, speed: 7, up: 3 }); F.dust(f.x, f.y, 2, { color: this.dust, a: f.a, cone: 1.5, speed: 3 }); this.feel.hit(0.035 * f.power * (mine ? 1 : near * 0.5)); if (mine || f.power > 1) this.feel.kick(Math.cos(f.a), Math.sin(f.a), 0.16 * f.power * (mine ? 1 : near * 0.5)); play("hit", (mine ? 1 : near * 0.6) * 0.7, f.power * 0.6); if (mine) F.shake(0.1 * f.power); break;
+      case "hit": if (a) { a.flash = Math.min(1, f.power * 0.5); if (f.power > 1) a.hero.act("hit"); } if (f.power > 0.6 || mine) F.star(f.x, 1.1, f.y, Math.min(0.95, 0.3 + f.power * 0.3), "#fff0b0", 0.15); F.sparks(f.x, 0.8, f.y, 4 + f.power * 4, "#ffd98a", { a: f.a, cone: 1.6, speed: 7, up: 3 }); F.dust(f.x, f.y, 2, { color: this.dust, a: f.a, cone: 1.5, speed: 3 }); this.feel.hit(0.035 * f.power * (mine ? 1 : near * 0.5)); if (mine || f.power > 1) this.feel.kick(Math.cos(f.a), Math.sin(f.a), 0.16 * f.power * (mine ? 1 : near * 0.5)); play("hit", (mine ? 1 : near * 0.6) * 0.7, f.power * 0.6); if (mine) F.shake(0.1 * f.power); break;
       case "boom": F.boom(f.x, 0.7, f.y, f.r); this.feel.hit(0.07 * near); this.feel.punch(0.35 * near); F.shake(0.4 * near); play("boom", near, f.r / 2.6); break;
       case "dash": a?.hero.act("dash"); F.dust(f.x, f.y, 5, { color: this.dust, a: (a?.aim ?? 0) + Math.PI, cone: 1.1, speed: 4.5, size: 0.5 }); play("dash", mine ? 0.9 : near * 0.5); break;
       case "boo": {
@@ -315,7 +344,7 @@ export class View {
           const target = this.actors.get(id);
           if (!target) continue;
           target.flash = 0.65;
-          F.burst(target.x, 0.7, target.y, 8, color, { a: Math.atan2(target.y - f.y, target.x - f.x), cone: 1.4, speed: 5, up: 3 });
+          F.burst(target.x, 0.7, target.y, 8, color, { a: Math.atan2(target.y - f.y, target.x - f.x), cone: 1.4, speed: 5, up: 3, kind: "stars" });
         }
         if (mine && f.targets.length) sound("plop", 0.8, 1.5);
         if (pushed) { F.shake(0.13); navigator.vibrate?.(35); }
