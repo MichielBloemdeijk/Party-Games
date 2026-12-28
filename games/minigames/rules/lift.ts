@@ -14,7 +14,7 @@ const GRAVITY = 54;
 export const CASE = 0.55;
 
 /** The size of the landing and the lift. The rules, the prediction and the picture all use this. */
-export const hall = (r: number) => ({ hx: r * 1.12, hy: r * 0.72 });
+export const hall = (r: number) => ({ hx: r * 1.04, hy: r * 0.64 });
 export const cab = (t: { r: number }) => ({ hx: t.r * 1.16, hy: t.r * 0.8 });
 /** How far somebody is outside of the lift. Less than 0 is inside. */
 export function outside(t: { x: number; y: number; r: number }, x: number, y: number): number { const b = cab(t); return Math.max(Math.abs(x - t.x) - b.hx, y - t.y - b.hy); }
@@ -53,7 +53,7 @@ interface Case { t: Thing; vx: number; vy: number; since: number }
 /** The lift carries so many people, and not one more. Get on, get off, or make sure that it is one too many. */
 export class Lift extends Mini {
   private get L() { return this.sim.content.lift.main; }
-  get limit() { return this.L.rides * (this.L.wait * 1.15 + this.L.ride) + this.L.first + 4; }
+  get limit() { return this.L.rides * (this.L.wait * 1.15 + this.L.ride) + this.L.first + 8; }
   private lift!: Thing;
   private cases: Case[] = [];
   private done = -1;

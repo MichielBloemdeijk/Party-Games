@@ -33,6 +33,7 @@ export class CheersStage extends Stage {
   private says = el("strong");
   private board = el("div", { className: "pub-board", hidden: true }, el("div", { className: "time" }, this.clock), el("div", { className: "say" }, this.says));
   private lastTick = 9;
+  private many = 0;
   private toast = 9;
   private firefly: THREE.Vector3[] = [];
 
@@ -126,17 +127,17 @@ export class CheersStage extends Stage {
     put(b, puck(0.09, 0.5, 0.02, 12), brass, 1.08, 0.82, 0).rotation.z = Math.PI / 2; put(b, puck(0.07, 0.26, 0.02, 12), brass, 1.28, 0.72, 0); put(b, bevel(0.09, 0.34, 0.26, 0.03), mat("#d8402e", { rough: 0.35 }), 1.2, 1.05, 0); still(b); void disc;
     const ring = new THREE.Mesh(G.flat, paint("#ffd25e", 0.9)), spot = new THREE.Mesh(G.spot, paint("#ffbf4a", 0.16)), flow = put(g, G.tube, mat("#ffb52e", { glow: 0.7 }), 1.3, 0.5, 0, [0.045, 0.7, 0.045], false), arrow = new THREE.Group(); ring.position.y = 0.05; spot.position.y = 0.04; ring.renderOrder = spot.renderOrder = 2;
     const am = mat("#ff9a00", { glow: 0.3 }); put(arrow, G.cone, am, 0, 0, 0, [0.5, 0.72, 0.5]).rotation.x = Math.PI; put(arrow, puck(0.2, 0.55, 0.04, 16), am, 0, 0.58, 0); arrow.position.set(0.2, 3.3, 0); g.add(ring, spot, arrow);
-    g.userData = { ring, spot, flow, arrow, free: () => { b.userData.free?.(); face.dispose(); fm.dispose(); ring.material.dispose(); spot.material.dispose(); } };
+    g.userData = { ring, spot, flow, arrow, slot: this.many++ % 5, free: () => { b.userData.free?.(); face.dispose(); fm.dispose(); ring.material.dispose(); spot.material.dispose(); } };
     return g;
   }
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     const u = o.userData;
     if (t.kind === "wet") { const k = Math.min(1, t.v * 0.8); o.scale.setScalar(o.scale.x + (t.r * (0.75 + 0.25 * k) - o.scale.x) * Math.min(1, dt * 7)); u.m.opacity = 0.62 * k; return; }
     if (t.kind !== "tap") return;
-    const on = t.n > 0, r = t.r + this.k.content().cheers.main.tapRange, i = this.open[Math.round((((Math.atan2(t.y, t.x) + Math.PI * 1.5) % (Math.PI * 2)) - Math.PI * 0.5 + 0.16) / (Math.PI + 0.32) * 4) % 5];
+    const on = t.n > 0, r = t.r + this.k.content().cheers.main.tapRange, i = this.open[u.slot];
     u.ring.visible = u.spot.visible = u.arrow.visible = on; u.flow.visible = on && !!t.owner;
     this.lights.set(i, on ? { x: t.x * 0.9, y: 2.2, z: t.y * 0.9, color: "#ffc45a", size: 0, pool: 3.4, power: 0.5, floor: 0 } : { x: 0, y: -99, z: 0, color: "#000000", power: 0 });
-    if (!on) return;
+    o.rotation.y = -t.a; if (!on) return;
     u.ring.scale.setScalar(r * (t.owner ? 1 : 1 + Math.sin(this.time * 4) * 0.03)); u.spot.scale.setScalar(r); u.arrow.position.y = 3.35 + Math.sin(this.time * 4.5) * 0.22; u.arrow.rotation.y = this.time * 2;
     const a = t.owner ? this.k.actor(t.owner) : undefined;
     if (!a) return;
@@ -208,7 +209,7 @@ export class CheersStage extends Stage {
       case "miss": pubSound("splash", near * 0.7, 1.2); F.burst(f.x, 1.3, f.y, 9, BEER, { speed: 4, up: 4, size: 0.18 }); break;
       case "slip": pubSound("slip", near + 0.1); pubSound("splash", near * 0.7); F.burst(f.x, 0.5, f.y, 18, BEER, { a: f.a, cone: 2, speed: 5, up: 5, size: 0.2 }); F.burst(f.x, 1.2, f.y, 8, FOAM, { speed: 3, up: 6, size: 0.2 }); if (mine) { F.shake(0.35); navigator.vibrate?.(70); } break;
       case "foam": pubSound("splash", near, 0.8); sound("plop", near, 0.8); F.burst(f.x, 1.6, f.y, 34, FOAM, { speed: 4, up: 8, size: 0.3 }); F.smoke(f.x, 1.5, f.y, 6, "#fff6df", { speed: 2, up: 2, size: 0.7, alpha: 0.7 }); break;
-      case "tap": F.ring(f.x, f.y, 3, "#ffd25e", 0.6); F.glow(f.x, 2, f.y, 3, "#ffd25e", 0.5); sound("ding", 0.4, f.n ? 0.7 : 1.2); break;
+      case "tap": if (f.n) { pubSound("thud", 1, 0.7); F.shake(0.4); F.smoke(f.x, 0.6, f.y, 16, "#f0dcc0", { speed: 6, up: 1.5, size: 1.1, alpha: 0.5 }); F.confetti(f.x, 2, f.y, 30, { up: 8, speed: 4 }); } F.ring(f.x, f.y, 3, "#ffd25e", 0.6); F.glow(f.x, 2, f.y, 3, "#ffd25e", 0.5); sound("ding", 0.4, f.n ? 0.7 : 1.2); break;
       case "toast": {
         this.toast = 0; pubSound("cheer", 1, f.n === this.k.content().cheers.main.toasts ? 0.9 : 1); pubSound("clink", 0.9, 0.8); F.shake(0.3); feel?.punch?.(0.35); const r = this.k.state().r;
         for (const [id, p] of this.k.state().players) { const o = this.k.actor(id); if (!o || !p.alive || !p.inGame) continue; if (o.own.mug) o.own.mug.up = 1.35; if (p.hold) continue; F.burst(o.x, 2.4, o.y, 8, FOAM, { speed: 3, up: 5, size: 0.2 }); F.burst(o.x, 2.4, o.y, 6, BEER, { speed: 3, up: 5, size: 0.17 }); }

@@ -35,7 +35,8 @@ export function partner(s: Seen, p: Player, reach: number): Player | undefined {
 /** Fill your glass, carry it without spilling, and make two glasses equal with a hard clink. A hand on your glass stops a clink, but nobody can toast like that. */
 export class Cheers extends Mini {
   private get C() { return this.sim.content.cheers.main; }
-  get limit() { return this.C.first + this.C.every * (this.C.toasts - 1) + 2; }
+  /** Only a net under it: the game counts down to every toast itself. */
+  get limit() { return this.C.first + this.C.every * (this.C.toasts - 1) + 8; }
   private taps: Thing[] = [];
   private wet: { t: Thing; age: number; by: string }[] = [];
   private done = -1;
@@ -64,6 +65,8 @@ export class Cheers extends Mini {
     for (const t of this.taps) { t.n = 0; t.owner = ""; }
     for (let i = 0; i < many && shut.length; i++) {
       const t = last ? this.taps[2] : shut.splice(Math.floor(this.rng() * shut.length), 1)[0];
+      // For the last toast somebody rolls it right into the middle.
+      if (last) { t.x = t.y = 0; t.a = Math.PI / 2; }
       t.n = 1; this.sim.do("tap", "", t.x, t.y, 0, last ? 1 : 0);
     }
   }
@@ -143,7 +146,8 @@ export class Cheers extends Mini {
     for (const t of this.taps) {
       let closest = t.r + C.tapRange, owner = "";
       if (t.n) for (const [id, p] of all) {
-        if (p.stun > 0 || p.hold) continue;
+        // Whoever waves a glass about does not get it filled.
+        if (p.stun > 0 || p.hold || p.dashCd > C.cheersPause * 0.4) continue;
         const d = Math.hypot(p.x - t.x, p.y - t.y);
         if (d < closest) { closest = d; owner = id; }
       }
@@ -183,7 +187,7 @@ export class Cheers extends Mini {
     if (at) {
       const { t } = at, far = Math.hypot(t.x - p.x, t.y - p.y), slow = p.meter > 1.1 - skill * 0.8 ? (C.calm / S.W.speed) * 0.97 : 1;
       if (p.meter < (skill > 0.8 ? 0.86 : 0.8) && !(soon && p.meter > 0.7)) go(b, p, t.x * 0.92, t.y * 0.92, far < t.r + C.tapRange * 0.6 ? 0.1 : slow);
-      else if (far < t.r + C.tapRange + 0.9) { go(b, p, 0, 0, slow); if (one && one.d < 3) { b.mx += ((p.x - one.q.x) / one.d) * 0.4; b.my += ((p.y - one.q.y) / one.d) * 0.4; } }
+      else if (far < t.r + C.tapRange + 0.9) { if (t.x || t.y) go(b, p, 0, 0, slow); else go(b, p, p.x * 3, p.y * 3, slow); if (one && one.d < 3) { b.mx += ((p.x - one.q.x) / one.d) * 0.4; b.my += ((p.y - one.q.y) / one.d) * 0.4; } }
       else if (one && one.d < 3.5) { go(b, p, p.x * 2 - one.q.x, p.y * 2 - one.q.y, slow); stayIn(b, p, this.s.r); }
     }
     // Around a puddle.
