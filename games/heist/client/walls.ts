@@ -106,7 +106,7 @@ export function walls(p: Place, themes: Theme[], level: LevelDef, building: stri
   const g = new THREE.BufferGeometry(), F = (v: number[], n: number) => new THREE.Float32BufferAttribute(v, n);
   g.setAttribute("position", F(at, 3)); g.setAttribute("normal", F(up, 3)); g.setAttribute("kind", F(kind, 2)); g.setAttribute("fa", F(a, 3)); g.setAttribute("fb", F(b, 3)); g.setAttribute("trim", F(trim, 3)); g.setAttribute("cell", F(own, 2)); g.setIndex(index);
   if (software) g.setAttribute("color", F(a, 3));
-  const m = solid({ color: "#ffffff", roughness: 0.8, vertexColors: software });
+  const m = solid({ color: software ? "#a09cb4" : "#ffffff", roughness: 0.8, vertexColors: software });
   if (!software) patch(m, {
     key: "walls", uniforms: { noise: noiseUniform }, attributes: "attribute vec2 kind; attribute vec3 fa, fb, trim;",
     head: `varying vec3 vAt, vN, vA, vB, vTrim; varying vec2 vKind; varying float vY; uniform sampler2D noise; float fR, fH; vec3 fGlow; ${PATTERN}`,

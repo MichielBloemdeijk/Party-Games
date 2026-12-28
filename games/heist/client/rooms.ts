@@ -68,6 +68,22 @@ export function themesOf(p: Place, building: string, level: LevelDef): Theme[] {
 export const GAP = 0.2;
 export const PATTERN = `float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float line(float d, float w, float e) { return smoothstep(w + e, w - e * .5, abs(d)); }`;
+/** Without a graphics card there are no patterns: squares of plain colour, with the rug in the middle and darker towards the walls. */
+function plain(g: THREE.BufferGeometry, p: Place, themes: Theme[]): void {
+  const at: number[] = [], to: number[] = [], c = new THREE.Color();
+  const tile = (x: number, y: number, w: number, h: number, color: string, k: number, up = 0.014) => { c.set(color).multiplyScalar(k); for (const [u, v] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) { at.push(x + u * w, up, y + v * h); to.push(c.r, c.g, c.b * 1.06); } };
+  p.rooms.forEach((r, i) => {
+    const t = themes[i], rugs = !!t.rug && r.w >= 5 && r.h >= 5, wood = t.floor === FLOOR.planks || t.floor === FLOOR.bone;
+    tile(r.x - GAP, r.y - GAP, r.w + GAP * 2, r.h + GAP * 2, t.a, 0.3, 0.004);
+    for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
+      const edge = Math.min(x, y, r.w - 1 - x, r.h - 1 - y), rug = rugs && edge >= 1;
+      tile(r.x + x, r.y + y, 1, 1, rug ? t.rug! : (wood ? y % 2 : (x + y) % 2) ? t.b : t.a, 0.34 + 0.07 * Math.min(3, edge) + (rug && edge === 1 ? 0.22 : 0));
+    }
+  });
+  for (const d of p.doors) tile(d.x + (d.flat ? 0 : GAP), d.y + (d.flat ? GAP : 0), d.flat ? 2 : 1 - GAP * 2, d.flat ? 1 - GAP * 2 : 2, "#8d8794", 0.4);
+  g.deleteAttribute("kind"); g.deleteAttribute("fa"); g.deleteAttribute("fb"); g.deleteAttribute("rug"); g.deleteAttribute("room");
+  g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(to, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(at.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+}
 /** All floors in one draw call: every kind of floor is a pattern in the shader, in metres. */
 export function floors(p: Place, themes: Theme[], mirror: Mirror): { mesh: THREE.Mesh; free: () => void } {
   const at: number[] = [], kind: number[] = [], a: number[] = [], b: number[] = [], rug: number[] = [], room: number[] = [], c = new THREE.Color();
@@ -83,7 +99,7 @@ export function floors(p: Place, themes: Theme[], mirror: Mirror): { mesh: THREE
   for (const d of p.doors) { const i = d.rooms[0], r = p.rooms[i]; quad(d.x + (d.flat ? 0 : GAP), d.y + (d.flat ? GAP : 0), d.flat ? 2 : 1 - GAP * 2, d.flat ? 1 - GAP * 2 : 2, { ...themes[i], floor: FLOOR.marble, a: "#8d8794", b: "#6f6a78" }, { x: d.x - 9, y: d.y - 9, w: 20, h: 20, vault: r.vault }, false); }
   const g = new THREE.BufferGeometry(), F = (v: number[], n: number) => new THREE.Float32BufferAttribute(v, n);
   g.setAttribute("position", F(at, 3)); g.setAttribute("normal", F(at.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute("kind", F(kind, 2)); g.setAttribute("fa", F(a, 3)); g.setAttribute("fb", F(b, 3)); g.setAttribute("rug", F(rug, 3)); g.setAttribute("room", F(room, 4));
-  if (software) g.setAttribute("color", F(a, 3));
+  if (software) plain(g, p, themes);
   const m = solid({ color: "#ffffff", roughness: 0.5, vertexColors: software });
   if (!software) patch(m, {
     key: "floors", uniforms: { noise: noiseUniform }, attributes: "attribute vec2 kind; attribute vec3 fa, fb, rug; attribute vec4 room;",

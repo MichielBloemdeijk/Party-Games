@@ -29,7 +29,7 @@ The last moment goes in slow motion, the doors slam shut, and everybody sees who
 
 | Mode | |
 |---|---|
-| **Three Robberies** (`evening`) | Three buildings with new crews every time, about nine minutes |
+| **Three Robberies** (`evening`) | Three buildings with new crews every time, about six minutes |
 | **One Robbery** (`job`) | One building, about two minutes. This is also the big game that the [War](../war/README.md) can pick |
 
 ### Things to do

@@ -54,6 +54,10 @@ export class Street {
       const at = onRoad(p, s, 3.5 + some(i) * 1.1), g = new THREE.Group(); if (at.y > H + 1.6 || !open(at.x, at.y, 0.4)) continue;
       g.position.set(at.x, 0, at.y); g.rotation.y = -at.a; [mailbox, papers, flowers, bags, bike][Math.floor(some(i * 3 + 2) * 5)](g, i); stuff.add(g);
     }
+    if (software) {
+      for (let s = 0; s < round; s += 2.6) { const at = onRoad(p, s, 0); if (p.cars.every((c) => Math.hypot(c.x - at.x, c.y - at.y) > 3)) put(stuff, G.box, mat("#b98f3a"), at.x, 0.012, at.y, [1.1, 0.006, 0.1], [0, -at.a, 0]); }
+      p.cars.forEach((c, i) => { const tint = mat(colors[i] ?? "#ffffff"), u = Math.cos(c.a), v = Math.sin(c.a); for (const k of [-1, 1]) { put(stuff, G.box, tint, c.x - v * 1.32 * k, 0.012, c.y + u * 1.32 * k, [5, 0.006, 0.12], [0, -c.a, 0]); put(stuff, G.box, tint, c.x + u * 2.5 * k, 0.012, c.y + v * 2.5 * k, [0.12, 0.006, 2.64], [0, -c.a, 0]); } });
+    }
     this.obj.add(still(stuff));
     // Houses all around, except where the camera is.
     const town = new Town({ street: -0.05, lit: 0.5, seed: Math.round(W * 7 + p.cars[0].s * 3), walls: ["#7a4a52", "#5d5c86", "#8f6a58", "#4b5a88", "#7d7486", "#5f4668"], haze: "#4a2614" }), E = LANE + 2 + 2.2;
@@ -139,6 +143,13 @@ export class Street {
         vec3 r = vec3(0.); float sm = mix(.034, .006, wet_), sum = 0., dry = smoothstep(1.9, 2.4, ring_); for (int i = 0; i < 9; i++) { float o = float(i) - 4.5 + mix(jit, .5, wet_ * .8), w = exp(-o * o * .11); r += w * min(texture2D(mirror, uv + bump + vec2(o * sm * .05, o * sm)).rgb, vec3(mix(1.1, 2.6, wet_))); sum += w; } r /= sum;
         float face = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += wet_ * (1. - dry) * vec3(.03, .034, .085) * (.7 + .6 * w1.g); outgoingLight += r * mirrorOn * mix(.2 * (1. - dry), .6, wet_) * (.55 + .6 * face);`,
     });
+    if (software) {
+      // Without a graphics card the road is one flat ring.
+      const round = (o: THREE.Path, d: number, r: number) => { const X = p.w - d, Y = p.h - d; o.moveTo(d + r, d); o.lineTo(X - r, d); o.absarc(X - r, d + r, r, -Math.PI / 2, 0, false); o.lineTo(X, Y - r); o.absarc(X - r, Y - r, r, 0, Math.PI / 2, false); o.lineTo(d + r, Y); o.absarc(d + r, Y - r, r, Math.PI / 2, Math.PI, false); o.lineTo(d, d + r); o.absarc(d + r, d + r, r, Math.PI, Math.PI * 1.5, false); return o; };
+      const shape = round(new THREE.Shape(), LANE - 2, 5) as THREE.Shape; shape.holes.push(round(new THREE.Path(), LANE + 2, 1));
+      const ring = new THREE.ShapeGeometry(shape, 8).rotateX(Math.PI / 2), dark = solid({ color: "#262d47" }), road = new THREE.Mesh(ring, dark); ring.setIndex([...ring.index!.array].reverse()); ring.setAttribute("normal", new THREE.Float32BufferAttribute(Array.from({ length: ring.getAttribute("position").count * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+      road.position.y = 0.006; this.obj.add(road); this.free.push(() => { ring.dispose(); dark.dispose(); });
+    }
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true;
     this.obj.add(mesh); this.free.push(() => { g.dispose(); m.dispose(); });
   }

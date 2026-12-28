@@ -62,7 +62,7 @@ export function clay(glass = false, hung = false, bright = false): THREE.Materia
   const key = `${glass}${hung}${bright}`;
   let m = made.get(key);
   if (m) return m;
-  m = solid({ color: "#ffffff", vertexColors: true, roughness: 1, metalness: 1, ...(glass ? { transparent: true, opacity: 0.45, depthWrite: false } : {}) });
+  m = solid({ color: software ? "#c4bfcf" : "#ffffff", vertexColors: true, roughness: 1, metalness: 1, ...(glass ? { transparent: true, opacity: 0.45, depthWrite: false } : {}) });
   if (software) { made.set(key, m); return m; }
   patch(m, {
     key: `clay${glass}`, uniforms: { noise: noiseUniform }, attributes: "attribute vec3 stuff; attribute float edge;", head: "varying vec3 vStuff, vOwn; varying float vWorn; uniform sampler2D noise;",
