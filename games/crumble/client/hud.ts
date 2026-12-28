@@ -23,7 +23,7 @@ export class Hud {
   readonly kit: GameHud;
   private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private spots: { x: number; y: number }[] = [];
   private card: Card | null = null; private cardKey = "";
-  private said = ""; private last = false; private leader = ""; private ended = 0; private sides: HTMLElement[] = []; private tags: HTMLElement[] = []; private heat = new WeakMap<HTMLElement, string>();
+  private said = ""; private last = false; private leader = ""; private ended = 0; private told = -9; private sides: HTMLElement[] = []; private tags: HTMLElement[] = []; private heat = new WeakMap<HTMLElement, string>();
   private pops: { e: HTMLElement; x: number; y: number; t: number; up: number }[] = [];
   private hurt = document.getElementById("hurt")!; private plates = document.getElementById("plates")!;
 
@@ -63,8 +63,8 @@ export class Hud {
     this.ended = state.phase === "results" ? this.ended + dt : 0;
     if (live && falling && this.said !== "edge") { this.said = "edge"; this.kit.call("The edge is falling!", { small: "Stay in the middle", color: "#ff5a3c", seconds: 1.8 }); }
     if (live && isFinale(mode, state.timer) && !this.last) { this.last = true; this.kit.call("Double points!", { small: "Every knockout counts twice", color: "#ffc23a", seconds: 2.2 }); sounds.up(); }
-    if (view.leader !== this.leader) { this.leader = view.leader; if (live && view.leader && view.leader !== me && mode.crown) this.kit.tell(view.leader, "has the crown"); }
-    if (!live) { this.said = ""; this.last = false; }
+    if (view.leader !== this.leader) { this.leader = view.leader; if (live && view.leader && view.leader !== me && mode.crown && state.timer - this.told > 5) { this.told = state.timer; this.kit.tell(view.leader, "has the crown"); } }
+    if (!live) { this.told = -9; this.said = ""; this.last = false; }
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.cardOf(state, content, view), people: this.people, actions, heads: this.heads, clock: live ? left : null, hold: this.ended > 0 && this.ended < 1.7,
       line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
