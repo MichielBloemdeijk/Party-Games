@@ -77,7 +77,7 @@ In a campaign the calm music is for the map and the dark one for the finale. The
 - Factions are off. Turn them on in the console under World. The Guild pays 15% less for mines. The separate campaign idea still saves a quarter.
 - Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
 - In the mode Black Hole Flares, the black hole flares every few rounds in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
-- In Last Empire you win as soon as you hold 60% of all systems (`dominion`, a setting of the mode). A bar at the top shows how close the largest empire is, and everybody hears it when somebody is 10% away. With bots, 96 to 100% of the empires that got there also won when the match went on. After the final round (60, also a setting) only the largest empire survives.
+- In Last Empire, Alliances, Black Hole Flares and One by One you win as soon as you hold 60% of all systems, together with your team (`dominion`, a setting of the mode). In Blitz that is 40% (`koTarget`). A bar at the top shows how close the largest empire is, and everybody hears it when somebody is 10% away. With bots, 96 to 100% of the empires that got there also won when the match went on. After the final round (60, also a setting) only the largest empire survives.
 - If somebody leaves, the computer plays for them after 10 seconds. When they come back, they get their empire and plan back.
 
 ## Everybody at once
