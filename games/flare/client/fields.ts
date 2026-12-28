@@ -73,7 +73,7 @@ export class Fields {
           if (burnt > .02) { float k = smoothstep(.1, .7, burnt), crack = pow(n4(w * .3 + soft.gr * .3).b, 5.); col = mix(col, col * .25 + vec3(.012, .007, .008), k * .75) + vec3(1., .3, .06) * crack * k * (.5 + .3 * sin(t * 1.3 + w.x)); a = max(a, k * .55); }
           if (campaign > .5) {
             float s0 = get(parts, base).r, near = 9.; for (int i = 1; i < 7; i++) { float s = get(parts, base + OFF[i]).r; if (s >= 0. && s != s0) { vec2 o = mid(OFF[i]); near = min(near, 1. - dot(at, o) * .5); } }
-            col += vec3(.75, .85, 1.) * smoothstep(.07, .03, near) * step(.42, fract((w.x * 1.7 + w.y) * .8)) * .5; if (get(parts, base).g > .5) col += vec3(.12, .1, .06) * (1. + .4 * sin(t * 4.));
+            col += vec3(.6, .74, 1.) * (smoothstep(.075, .02, near) * .34 + smoothstep(.4, .0, near) * .07); if (get(parts, base).g > .5) col += vec3(.12, .1, .06) * (1. + .4 * sin(t * 4.));
           }
           if ((flags & 2) > 0) { float s = smoothstep(.35, .65, sin(length(w) * 2.6 - t * 3.) * .5 + .5); col += vec3(1., .34, .06) * (.06 + .15 * s) * fine.b; }
           if ((flags & 4) > 0) col += vec3(1., .7, .25) * (.1 + .06 * sin(length(w) * 1.5 - t * 2.)) * fine.r;

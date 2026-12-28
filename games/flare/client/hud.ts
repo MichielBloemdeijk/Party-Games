@@ -97,7 +97,8 @@ export class FlareHud {
     // The first turn explains itself, so the rules wait until somebody asks for them.
     if (!saved("flare-help")) save("flare-help", "seen");
     this.help = new Help("flare");
-    $("info").append(el("button", { onclick: act.menu }, "Menu", el("span", { className: "key" }, " (Esc)")), this.help.button(), el("button", { className: "finger", onclick: act.overview }, "Whole galaxy"));
+    const help = this.help.button(); help.className = "gh-menu ask"; help.title = "How to play (H)"; help.replaceChildren("?");
+    $("info").append(el("button", { className: "gh-menu", title: "Menu (Esc)", onclick: act.menu }, sign("menu")), help, el("button", { className: "finger gh-menu", title: "Whole galaxy", onclick: act.overview }, drawn("galaxy")));
     this.help.set(HELP_SUNS);
     this.game = new GameHud({ menu: act.menu });
     $("skip").append(drawn("skip"), el("b", {}, "Skip")); $("skip").onclick = () => { act.skip(); $("skip").blur(); };
@@ -118,7 +119,7 @@ export class FlareHud {
     const root = $("gh"), mode = c.modes[s.mode], playing = s.phase === "playing";
     root.hidden = !on;
     document.body.classList.toggle("fl-kit", on);
-    if (!on) return;
+    if (!on) { $("track").hidden = true; return; }
     const last = Math.round(mode?.finalRound ?? 0), seats = [...s.seats], people: Someone[] = [];
     // A team shares its systems, and its place.
     const size = seats.map((id, n) => (s.players.get(id)?.alive ? counts[n + 1] ?? 0 : 0)), side = seats.map((id, n) => (teams.count ? s.players.get(id)?.team ?? 0 : n)), all = new Map<number, number>();

@@ -111,7 +111,6 @@ body.campaign #toast { z-index: 7; bottom: calc(var(--bar, 0px) + 66px); }
 /* Phones held upright */
 @media (max-width: 640px) {
   body.campaign #hud #info { flex-direction: row; top: 82px; left: 8px; right: 8px; }
-  body.campaign #hud #info button { padding: 7px 10px; font-size: 13px; }
   body.campaign #hud #scores { flex-direction: row; top: 122px; left: 0; right: 0; gap: 5px; padding: 0 8px; overflow-x: auto; background: none; border: 0; pointer-events: auto; scrollbar-width: none; }
   body.campaign #scores button { display: flex; flex: none; gap: 5px; min-height: 30px; padding: 3px 8px; background: var(--bg); border-color: var(--line); white-space: nowrap; }
   body.campaign #scores .ok:empty { display: none; }
@@ -124,12 +123,12 @@ body.campaign #toast { z-index: 7; bottom: calc(var(--bar, 0px) + 66px); }
 }
 /* Phones held sideways: everything is lower, and the windows are wider */
 @media (max-height: 520px) {
-  body.campaign #hud #info { flex-direction: row; } body.campaign #info button { font-size: 12px; padding: 6px 8px; }
+  body.campaign #hud #info { flex-direction: row; }
   body.campaign #turn { max-width: 38vw; min-width: 0; padding: 3px 12px; } #turn span { font-size: 12px; } body.campaign #turn small { font-size: 11px; }
   body.campaign #hud #scores { min-width: 0; padding: 3px; max-height: calc(100vh - var(--bar, 0px) - 12px); overflow: hidden; } body.campaign #scores button { min-height: 0; font-size: 11.5px; gap: 5px; } body.campaign #scores span:nth-child(2) { max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  body.campaign #bar { flex-wrap: nowrap; padding: 4px; gap: 5px; bottom: 4px; } body.campaign .items { order: 0; width: auto; flex: 1; } body.campaign .item { flex: 1 0 50px; padding: 3px 1px; } .item b { font-size: 10.5px; }
+  body.campaign #bar { gap: 5px; bottom: 4px; width: calc(100vw - 14px); } body.campaign .items { flex: 1; gap: 4px; } body.campaign #bar .items .item.item { flex: 1 1 0; width: auto; }
   .wallet.goods { display: grid; min-width: 78px; gap: 0; padding: 0 4px; } .wallet.goods b { font-size: 14px; } .wallet.goods div { font-size: 12px; line-height: 1.15; }
-  body.campaign .acts { width: auto; min-width: 92px; flex-direction: column; gap: 3px; order: 0; } body.campaign .acts button { min-height: 0; padding: 2px 6px; font-size: 12px; } body.campaign .acts .finger { display: none; }
+  body.campaign #bar .acts .undo { width: 40px; } body.campaign #bar .acts .end { width: 84px; }
   body.campaign #hud #feed { top: 76px; font-size: 13px; }
   #tools { left: 8px; translate: none; bottom: calc(max(var(--bar, 0px), 4px) + 4px); } #tools button { min-height: 34px; padding: 3px 10px; font-size: 12.5px; }
   #tasks { left: 6px; top: 50px; width: 230px; font-size: 12.5px; z-index: 1; } .task { padding: 6px 9px; }
@@ -148,3 +147,17 @@ body.watch #turn b { font-size: 34px; } body.watch #turn span { font-size: 19px;
 body.watch #hud #scores { font-size: 18px; } body.watch #scores button { pointer-events: none; }
 body.watch #card { bottom: 16px; width: 390px; font-size: 17px; max-height: calc(100vh - 32px); }
 body.watch .mark { font-size: 18px; max-width: 220px; } body.watch .mark.busy { font-size: 26px; } body.watch .sign { width: 28px; height: 28px; }
+
+/* The same thick lines and slanted buttons as the rest of the screen. */
+#hud #info .gh-menu { position: relative; left: 0; top: 0; } #hud #info .gh-menu.ask { font: 900 24px/1 var(--title); }
+#card, #panel { background: linear-gradient(#33246f, #21164d); border: 4px solid var(--ink); border-radius: 14px; box-shadow: inset 0 3px 0 var(--box-high), inset 0 -6px 0 var(--box-low), 0 8px 0 #05030f66; }
+#card { width: 330px; font-size: 16px; line-height: 1.3; } #card h2, #panel h2 { font: 900 25px/1.05 var(--title); } #panel { font-size: 16px; }
+#card .wide, #panel .wide, #tools button, .task { font-family: var(--title); font-weight: 900; border: 3px solid var(--ink); border-radius: 9px; box-shadow: inset 0 -5px 0 #0003, 0 3px 0 #05030f66; }
+#card .wide, #panel .wide { min-height: 48px; font-size: 20px; } #card > .foot { background: none; } #card > .wide:last-child { box-shadow: inset 0 -5px 0 #0003, 0 0 0 5px #21164d; }
+#tools button { min-height: 44px; background: #fff; color: var(--ink); font-size: 17px; } #tools button:hover { background: #ffe08a; } #tools .hot { background: #6dffb4; color: var(--ink); border-color: var(--ink); }
+.task { background: var(--box); font-size: 16px; } .law { border-left-width: 6px; } .mark { font: 900 15px/1.1 var(--title); } .mark b { font-weight: 900; }
+@media (max-width: 640px) { #card { width: auto; } .mark { font-size: 12.5px; } #tools button { font-size: 15px; } }
+@media (max-height: 520px) { #card { width: 270px; font-size: 14px; } #card h2 { font-size: 18px; } #card .wide, #panel .wide { min-height: 40px; font-size: 16px; } #tools button { min-height: 38px; font-size: 14.5px; } .mark { font-size: 12.5px; } body.campaign #hud #info button { padding: 0; font-size: 22px; } }
+#hud #info .gh-menu.gh-menu { font-size: 24px; } #hud #info .gh-menu.gh-menu::after { content: none; } body:not(.touch) #hud #info .finger { display: none; }
+@media (max-width: 640px) { body.campaign .items { flex-wrap: wrap; } body.campaign #bar .items .item.item { flex: 1 0 21%; width: auto; min-height: 58px; } body.campaign #bar .item em { font-size: 24px; } body.campaign #bar .item > span { font-size: 16px; } body.campaign #bar .acts .end { min-height: 50px; } }
+@media (max-height: 520px) { .wallet.goods.goods { padding: 0 9px; min-width: 84px; } .wallet.goods b { font-size: 16px; } }
