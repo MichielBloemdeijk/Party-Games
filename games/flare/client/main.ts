@@ -149,6 +149,7 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
 
 // ---------------------------------------------------------------- orders
 
+let returning: { to: Shot; at: number } | null = null;
 let aiming: CardId | null = null, before: Shot | null = null;
 function clear(): void { if (before) { view.shot(before); before = null; } selected = -1; chosen = null; aiming = null; camp.raising = false; dirty = true; }
 /** What you have for this. In a campaign everything except fleets costs minerals. */
@@ -210,7 +211,10 @@ function click(i: number): void {
     if (!aims(aiming).includes(i)) { tone("no"); return clear(); }
     tone("card", 0.6); hud.game.call(`${CARDS[aiming].name}!`, { small: cardText(aiming, content!), seconds: 1.4 });
     send({ k: "card", id: aiming, at: i });
-    return clear();
+    // First look at what it did, and then go back to your own empire.
+    const back = before; before = null; clear();
+    if (back) { view.shot({ x: X(i), z: Z(i), d: 15 }); returning = { to: back, at: performance.now() + 1900 }; view.touched = false; }
+    return;
   }
   if (chosen) {
     if (!sites(w, o, chosen, power).has(i)) { tone("no"); return toast(isShip(chosen) ? "New fleets go to your own systems, or over a lane into the next one" : chosen === "mine" ? "A mine goes next to your Capital or another mine, along a lane" : "This needs a system of your own with a free planet"); }
@@ -344,6 +348,7 @@ function frame(now: number): void {
   replay.render(dt);
   if (wasFilm && !replay.active && myTurn()) { tone("turn", 0.7); if (state.round > 1) dirty = true; }
   const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); told.clear(); dirty = true; }
+  if (returning && (replay.active || view.touched || now > returning.at)) { if (!replay.active && !view.touched) view.shot(returning.to); returning = null; }
   const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); against = null; stepped = false; }
   if (myTurn() && mode.turnTime && !replay.active && camp.on && state.clock <= 5 && state.clock !== lastClock) tone("tick", 0.5);
@@ -364,7 +369,8 @@ function frame(now: number): void {
       if (selected >= 0 && (v.owners[selected] !== o || !v.ships[selected] || v.done[selected])) selected = -1;
       const to = chosen ? sites(w, o, chosen, power).keys() : selected >= 0 ? reach(w, selected, power).keys() : [];
       for (const i of to) marks.set(i, v.owners[i] && !friends(w, o, v.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : v.owners[i] === o ? MARK.OWN : MARK.MOVE);
-      if (aiming) for (const i of aims(aiming)) marks.set(i, MARK.CARD);
+      // Where nearly everything is possible, only what belongs to somebody gets a ring.
+      if (aiming) { const all = aims(aiming), many = all.length > 24; for (const i of all) marks.set(i, many && !v.owners[i] ? MARK.OWN : MARK.CARD); }
       focus = !!chosen || !!aiming || selected >= 0;
     }
     if (free) for (const i of replay.spotlight) { marks.set(i, MARK.SPOT); focus = true; }
@@ -403,7 +409,7 @@ function frame(now: number): void {
     const bar = document.getElementById("bar")!;
     document.body.style.setProperty("--bar", `${bar.hidden ? 0 : innerHeight - bar.getBoundingClientRect().top}px`);
     // The map moves up to where nothing covers it.
-    const cards = document.getElementById("hand")!, high = act && !cards.hidden && !cards.classList.contains("aside") ? innerHeight - cards.getBoundingClientRect().top + 30 : bar.hidden || camp.finale ? 0 : innerHeight - bar.getBoundingClientRect().top;
+    const cards = document.getElementById("hand")!, high = act && !cards.hidden && (!cards.classList.contains("aside") || view.camera.aspect < 0.8) ? innerHeight - cards.getBoundingClientRect().top + 30 : bar.hidden || camp.finale ? 0 : innerHeight - bar.getBoundingClientRect().top;
     view.covered = replay.active ? innerHeight * (view.camera.aspect < 0.8 ? 0.24 : 0.12) : free ? 0 : Math.min(innerHeight * 0.62, high);
     // Start a match close to your own Capital.
     const home = state.phase === "lobby" || !o ? "" : `${state.seats.join()}${state.level}${state.round < 2}${state.phase === "playing"}${innerWidth > innerHeight}`;
@@ -419,7 +425,7 @@ function frame(now: number): void {
   hud.tip(state, w, menu?.visible || camp.hud.panel || selected >= 0 || chosen || aiming || camp.raising || state.phase !== "playing" ? -1 : over, cold(), over >= 0 && camp.on ? camp.tip(w, over) : []);
   camp.render(dt);
   menu?.update(state as never, menuContent(content!), me);
-  view.stars.pointer = over; view.stars.near = free && view.stars.staged < 0.1 && view.goal.d < 12 ? 1 : 0;
+  view.stars.pointer = over; view.stars.near = free && view.stars.staged < 0.1 && view.goal.d < 9 ? 1 : 0;
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);
@@ -455,10 +461,10 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known): void 
   const card = mine()?.card; if (card?.id === "cool" && state.suns[card.at]) labels.push({ key: `s${card.at}`, kind: "cold", at: card.at, high: 1.25 });
   for (const c of outlook.claims) labels.push({ key: `c${c.at}`, kind: c.luck, at: c.at, high: 0.3, n: c.strength + (card?.id === "overcharge" ? 1 : 0) });
   // Your systems in the fire: which ones burn, and which ones a shield saves.
-  for (const i of [...outlook.burning, ...outlook.later]) if (!outlook.claims.some((c) => c.at === i)) labels.push({ key: `f${i}`, kind: "fire", at: i, high: 0.3, hot: outlook.burning.includes(i) });
+  for (const i of [...outlook.burning, ...outlook.later]) if (!places.suns[i] && !outlook.claims.some((c) => c.at === i)) labels.push({ key: `f${i}`, kind: "fire", at: i, high: 0.3, hot: outlook.burning.includes(i) });
   for (const i of outlook.safe) labels.push({ key: `f${i}`, kind: "safe", at: i, high: 0.3 });
   if (selected >= 0) for (const [i, n] of walls(w, selected)) if (n <= 5) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, n });
-  if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
+  if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i] && !places.suns[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
 }
 /** What the explanation may not cover: your own systems, and every fleet. */
 const keepOff = (): { x: number; y: number }[] => { const out: { x: number; y: number }[] = [], o = seat(); for (let i = 0; i < SIZE; i++) if (state.owners[i] === o || view.shipAt(i)) { const p = view.project(i, 0.2); if (p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight) out.push(p); } return out; };

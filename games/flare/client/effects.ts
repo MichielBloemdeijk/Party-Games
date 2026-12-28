@@ -43,10 +43,12 @@ export class Effects {
       fragmentShader: "varying vec2 p; varying vec4 c; void main() { float w = abs(p.x), end = mix(smoothstep(0., .35, p.y) * smoothstep(1., .9, p.y), smoothstep(0., .02, p.y), step(1.5, c.a)); gl_FragColor = vec4((c.rgb * exp(-w * w * 5.) * 2.6 + vec3(1.) * exp(-w * w * 60.) * 2.4) * end * fract(c.a) * 1.02, 1.); }",
     }), 220, { at: 4, to: 4, tint: 4 }, 9);
     this.rings = new Many(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      ...ADD, uniforms: shared(), side: THREE.DoubleSide,
+      // Below every star and ship, so that a ring never cuts a ball in half.
+      ...ADD, transparent: false, depthTest: false, uniforms: shared(), side: THREE.DoubleSide,
       vertexShader: "attribute vec4 at, tint, look; varying vec2 p; varying vec4 c, k; void main() { p = position.xz; c = tint; k = look; gl_Position = projectionMatrix * viewMatrix * vec4(position * at.w + at.xyz, 1.); }",
       fragmentShader: `varying vec2 p; varying vec4 c, k; ${SHARED} void main() { float r = length(p), f = k.x, e = 1. - (1. - f) * (1. - f), n = n4(p * .4 + k.z).b, w = r - e * .92; float line = exp(-abs(w) * 42.) * 1.3 + step(w, 0.) * exp(w * 7.) * .55 * (.3 + n); gl_FragColor = vec4(mix(c.rgb, vec3(1.), exp(-abs(w) * 60.) * .5) * line * (1. - f) * c.a * smoothstep(1., .94, r), 1.); }`,
     }), 90, { at: 4, tint: 4, look: 4 }, 7);
+    this.rings.mesh.renderOrder = -1;
     this.obj.add(this.dots, this.cards.mesh, this.beams.mesh, this.rings.mesh);
   }
   resize(height: number, fov: number): void { this.k.value = height / Math.tan((fov * Math.PI) / 360) / 2; }

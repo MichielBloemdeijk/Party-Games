@@ -124,10 +124,10 @@ export class FlareView {
     return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, d: clamp(Math.max(wide, high) * 1.5, 9, this.size * 3.2) };
   }
   /** How far the whole galaxy sits above the middle, as a part of its size. */
-  lift = 0.1;
+  lift = 0.04;
   /** The place in the middle of the screen. */
   near(): number { return Math.max(0, tileAt(this.goal.x, this.goal.z)); }
-  private whole(): Shot { return { x: 0, z: this.size * this.lift, d: this.size * 2.55 * Math.max(1, 1.16 / this.camera.aspect) }; }
+  private whole(): Shot { return { x: 0, z: this.size * this.lift, d: this.size * 2.72 * Math.max(1, 1.16 / this.camera.aspect) }; }
   /** Shows the whole galaxy. */
   overview(): void { this.goal = this.whole(); }
   private steepFor(d: number): number { return mix(0.5, 0.68, clamp((d - 9) / 26)); }
@@ -234,7 +234,7 @@ export class FlareView {
     const j = this.shake * this.shake * 0.35, D = l.d * 1.2, e = l.steep * Math.PI * 0.5, back = Math.cos(e) * D;
     this.camera.position.set(l.x + Math.sin(l.turn) * back + Math.sin(T * 71) * j, l.y - 0.2 + Math.sin(e) * D + Math.sin(T * 83) * j, l.z + Math.cos(l.turn) * back + Math.sin(T * 97) * j);
     this.camera.lookAt(l.x, l.y, l.z);
-    this.up = mix(this.up, this.covered * 0.42, 1 - Math.exp(-dt * 6));
+    this.up = mix(this.up, this.camera.aspect < 0.8 && this.covered && !staged ? Math.max(0, this.covered - 90) / 2 : this.covered * 0.42, 1 - Math.exp(-dt * 6));
     if (this.up > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, 0, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     this.space.update(dt, this.camera, this.film.height);
     this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D;

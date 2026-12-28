@@ -43,11 +43,11 @@ export class Fields {
         float wave(vec4 k, vec2 p) { if (k.z < 0.) return 0.; float d = distance(p, k.xy) - k.z; return k.w * (exp(-abs(d) * 2.4) * 1.5 + step(d, 0.) * exp(d * .42) * .55); }
         void main() {
           vec4 soft = n4(w * .045 + vec2(t * .0016, 0.)), fine = n4(w * .16 - vec2(t * .004, t * .002));
-          vec2 p = w + (soft.rg - .5) * .95 + (fine.rg - .5) * .22, base = tile(w); float A[7], O[7]; vec3 C[7]; float zone = 0., soon = 0., all = 0., burnt = 0., live = 0.;
+          vec2 p = w + (soft.rg - .5) * .95 + (fine.rg - .5) * .22, base = tile(w); float A[7], O[7]; vec3 C[7]; float zone = 0., soon = 0., all = 0., burnt = 0., live = 0., cut = 0., owned = 1e-4;
           for (int i = 0; i < 7; i++) {
             vec2 c = base + OFF[i], m = mid(c); vec4 a = get(who, c), b = get(what, c); float d = dot(p - m, p - m), d2 = dot(w - m, w - m);
             O[i] = floor(a.a); A[i] = exp(-d * 1.05) * fract(a.a) + 1e-5; C[i] = a.rgb;
-            float k = exp(-d2 * 1.5); zone += k * b.b; soon += k * b.b * get(parts, c).b; burnt += k * b.a; live += k * min(1., b.r); all += k;
+            float k = exp(-d2 * 1.5); zone += k * b.b; soon += k * b.b * get(parts, c).b; burnt += k * b.a; live += k * min(1., b.r); all += k; float k2 = exp(-d * 2.6) * step(.5, O[i]); owned += k2; cut += k2 * mod(floor(b.g + .5), 2.);
           }
           soon /= max(1e-4, zone); zone /= all; burnt /= all; live /= all;
           float best = -1., second = 0., own = 0.; vec3 c = vec3(0.);
@@ -58,8 +58,8 @@ export class Fields {
           if (seen > 0.) {
             float edge = exp(-f * 5.5), line = smoothstep(.13, .045, f) * smoothstep(-.01, .02, f), mine = own == me ? 1. : 0.;
             float flow = pow(fine.b, 1.8) * .55 + soft.r * .4;
-            bool dead = (flags & 1) > 0;
-            vec3 k = c; if (dead) k = mix(vec3(dot(c, vec3(.33))), c, .3) * (.55 + .25 * sin((w.x + w.y) * 5. + t));
+            // Cut off from the Capital: grey, with stripes.
+            vec3 k = mix(c, mix(vec3(dot(c, vec3(.33))), c, .3) * (.6 + .2 * sin((w.x + w.y) * 5. + t)), smoothstep(.3, .7, cut / owned));
             // Light runs along your own border.
             float run = .72 + .5 * smoothstep(.35, .8, n4(vec2(w.x + w.y, w.x - w.y) * .06 + t * .035).g);
             col += k * thick * (.13 + .24 * flow + edge * (.26 + .4 * flow) + line * (.62 + .5 * mine * run)); col += vec3(1.) * k * line * thick * .18;
@@ -72,7 +72,7 @@ export class Fields {
             float fill = in_ * mix(.14, .9, smoothstep(.3, 1., soon)); vec3 own_ = col;
             float crack = pow(n4(w * .27 + soft.rg * .2 + vec2(0., t * .01)).b, 3.2);
             col = mix(col, vec3(.028, .010, .008) + own_ * .16, fill * .92);
-            col += (vec3(1., .26, .04) * crack * 1.5 + vec3(1., .6, .2) * crack * crack * 1.6) * fill * beat;
+            col += (vec3(1., .26, .04) * crack * 1.5 + vec3(1., .6, .2) * crack * crack * 1.6) * fill * beat * mix(.62, 1., last);
             // Embers that drift away from the sun.
             for (int i = 0; i < 2; i++) { float f = float(i); vec2 g = w * (1.7 + f * 1.3) + vec2(sin(t * .23 + f) * .5, -t * (.22 + .1 * f)), id = floor(g); float h = h1(dot(id, vec2(3.71, 97.3)) + f * 7.); vec2 o = vec2(h1(h * 71.), h1(h * 37.)) * .6 + .2; col += vec3(1., .5, .14) * smoothstep(.09, 0., length(fract(g) - o)) * step(1. - .55 * fill, h) * (1. + sin(t * 6. + h * 50.)) * 1.5 * in_; }
             float flame = in_ * exp(-max(0., e) * mix(9., 5., soon)), hotl = exp(-pow(abs(e - .035) * 17., 2.)), black = exp(-pow(abs(e + .085) * 13., 2.));
