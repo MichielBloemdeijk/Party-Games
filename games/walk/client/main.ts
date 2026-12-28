@@ -12,6 +12,7 @@ import { groundOf, step, type Ground, type Mover } from "../move.ts";
 import { within, spot, parts } from "../road.ts";
 import { Input, PREDICTED, mirrored, type Command, type Fx, type Player, type WalkState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { AIR } from "./air.ts";
 import { Controls } from "./controls.ts";
 import { loadHeroes } from "./hero.ts";
 import { HELP, Hud } from "./hud.ts";
@@ -30,9 +31,10 @@ const help = new Help("walk"), view = new View(canvas), controls = new Controls(
 view.setMobile(controls.touching);
 help.set(HELP(controls.touching));
 let content: Content | null = null;
-const hud = new Hud(() => { menu.open = true; }, help.button());
+banner.textContent = "";
+const hud = new Hud(() => { menu.open = true; });
 
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state); } });
+room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state, me); } });
 
 const LOOK: Record<string, string> = {
   field: '<circle cx="-22" cy="-3" r="5"/><rect x="-23" y="0" width="2" height="8"/><circle cx="23" cy="-1" r="4"/><rect x="22" y="1" width="2" height="7"/>',
@@ -66,6 +68,8 @@ const own = () => (mine ? (mine.state as Mover) : null);
 const pos = (id: string, p: Player): Place => {
   // Whoever is carried sits on the back of somebody else, without any delay in between.
   const by = p.by ? state.players.get(p.by) : undefined;
+  const bike = p.by ? state.things.get(p.by) : undefined;
+  if (bike) { const x = predict.value(p, "x"); return { x: x - 0.25, y: predict.value(p, "y"), z: 0.62, aim: 0 }; }
   if (by) { const b = pos(p.by, by); return { x: b.x - 0.3, y: b.y, z: b.z + 0.75, aim: b.aim }; }
   return { x: predict.value(p, "x"), y: predict.value(p, "y"), z: Math.max(0, predict.value(p, "z")), aim: id === me && mine ? own()!.aim ?? p.aim : p.aim };
 };
@@ -76,7 +80,7 @@ function given(s: Mover, p: Player): Mover {
 }
 
 /** Footsteps, the motor behind you, wind, and a beat for the last stretch. */
-const heard = { step: 0, beat: 0, motor: 0, gust: 0, groove: 0, piano: 0 };
+const heard = { step: 0, beat: 0, motor: 0, gust: 0, groove: 0, piano: 0, wild: 0 };
 function listen(self: Player, dt: number): void {
   const p = own(), W = content!.world.main;
   if (state.phase !== "playing" || !p) return;
@@ -86,6 +90,7 @@ function listen(self: Player, dt: number): void {
   heard.groove = p.groove;
   const near = Math.max(0, 1 - (p.x - state.bus - 2) / 16);
   if ((heard.motor -= dt) < 0) { heard.motor = 0.2 - Math.min(0.08, state.busV * 0.015); tone("motor", 0.1 + near * near * 0.75); }
+  if ((heard.wild -= dt) < 0) { heard.wild = 1.2 + Math.random() * 2.6; const late = AIR.night.value; tone(late > 0.5 ? (Math.random() < 0.16 ? "owl" : "cricket") : Math.random() < 0.5 ? "cricket" : "bird", 0.35); }
   if ((heard.gust -= dt) < 0 && (state.wind || state.gust)) { heard.gust = 1.3; tone("gust", state.wind ? 0.9 : 0.4); }
   for (const t of state.things.values()) if (t.kind === "piano" && t.n && (heard.piano -= dt) < 0) { heard.piano = 0.22 + Math.random() * 0.4; tone("key", Math.max(0, 1 - Math.abs(t.x - p.x) / 25) * 0.5); }
   // The last stretch
@@ -121,12 +126,12 @@ function frame(now: number): void {
   menu.update(state as never, content! as never, me);
   const overview = state.phase === "lobby" || !self.inGame, p = own()!;
   view.update(state, content!, me, pos, p, ground.steps, dt, overview);
-  hud.update(state, content!, me, view, controls.touching, p, dt);
   // On the bends of the road that you see, not on the straight one of the rules.
   showLaws(view.camera, (id) => { const q = state.players.get(id); if (!q?.inGame || !q.alive) return null; const o = pos(id, q), v = view.land.path.at(o.x, o.y, o.z, spare); return { x: v.x, y: v.z, z: v.y }; }, 1.75 * W.size);
   document.body.classList.toggle("mirror", view.mirrorOn);
   if (self.inGame) { listen(self, dt); const at = pos(me, self); lightAt(view.onScreen(at.x, at.y, at.z + 0.8)); }
   const ready = self.alive ? [1, 1 - self.dashCd / W.pushCooldown, 1] : [1 - self.dashCd / 11, 1 - self.barrierCd / 8, 1 - self.cd2 / 6];
+  hud.update(state, content!, me, view, controls.touching, p, (k) => !busy && controls.down(k), ready as [number, number, number], dt);
   controls.show(!busy && self.inGame && state.phase !== "results" && state.phase !== "lobby", hud.labels, ready as [number, number, number]);
 }
 requestAnimationFrame(frame);

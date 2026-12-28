@@ -107,6 +107,8 @@ export class View {
   private get top(): number { return innerWidth < 560 ? 72 : 10; }
   pace(ms: number): void { this.studio.pace(ms); }
 
+  /** The winner first gets a moment in slow motion. */
+  get busy(): boolean { return this.won >= 0 && this.won < 2.1; }
   toScreen(p: THREE.Vector3): { x: number; y: number; behind: boolean } {
     const v = this.w.copy(p).project(this.camera);
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 };
