@@ -16,6 +16,8 @@ export const Player = schema({
   dashY: t.float64().default(0),
   hp: t.float32().default(100),
   back: t.float32().default(0), // seconds until they are back
+  guard: t.float32().default(0), // seconds that nobody can hurt them, because they only just came back
+  lives: t.uint8().default(0), // how often they still come back in the last stand
   swings: t.uint8().default(0), // goes up with every swing
   // Levels, 0 = none
   pick: t.uint8().default(1),
@@ -28,6 +30,11 @@ export const Player = schema({
   stone: t.uint16().default(0),
   iron: t.uint16().default(0),
   gem: t.uint16().default(0),
+  // What is in their bag, on its way home
+  gotWood: t.uint16().default(0),
+  gotStone: t.uint16().default(0),
+  gotIron: t.uint16().default(0),
+  gotGem: t.uint16().default(0),
 }, "BreachPlayer");
 export type Player = SchemaType<typeof Player>;
 
@@ -41,12 +48,20 @@ export type Arrow = SchemaType<typeof Arrow>;
 export const Bomb = schema({ x: t.float32(), y: t.float32(), tx: t.float32(), ty: t.float32(), fly: t.float32(), fuse: t.float32(), team: t.uint8(), owner: t.string() }, "BreachBomb");
 export type Bomb = SchemaType<typeof Bomb>;
 
+/** What fell out of a bag, or did not fit in one. For whoever comes first. */
+export const Sack = schema({ x: t.float32(), y: t.float32(), wood: t.uint16(), stone: t.uint16(), iron: t.uint16(), gem: t.uint16() }, "BreachSack");
+export type Sack = SchemaType<typeof Sack>;
+/** What is in somebody's bag, in the order of MATERIALS. */
+export const BAG = ["gotWood", "gotStone", "gotIron", "gotGem"] as const;
+export const bagOf = (p: Player): number => p.gotWood + p.gotStone + p.gotIron + p.gotGem;
+
 /** The map is not in here: everybody only gets the part their clan can see, as the message "cells". */
 export const BreachState = schema({
   ...matchFields({ mode: "clans", level: "mountain", bots: 5 }),
   players: t.map(Player),
   arrows: t.map(Arrow),
   bombs: t.map(Bomb),
+  sacks: t.map(Sack),
   botLevel: t.string().default("medium"), // an entry of the bots settings
   open: t.boolean().default(false), // the wall has fallen
   safe: t.float32().default(1), // the part of the cave that still stands, from the middle
@@ -71,22 +86,31 @@ export const SPIRIT = 32;
 /** The message "cells": the whole map of a clan, or only what changed. */
 export type CellsMessage = { w: number; h: number; all: number[] } | { at: number[]; to: number[] };
 
+/** Why you can't have something right now. */
+export type No = "best" | "full" | "open" | "looking" | "pay" | "forge" | "far" | "room" | "taken";
 /** Before the wall falls, these only go to the clans that can see the place. */
 export type Fx =
   | { k: "chip"; i: number; left: number }
-  | { k: "gone"; i: number; was: number; id: string }
+  | { k: "gone"; i: number; was: number; id: string; got: number[] }
+  | { k: "fuse"; i: number }
+  | { k: "sack"; id: string; x: number; y: number; got: number[] }
+  | { k: "bank"; id: string; got: number[] }
+  | { k: "full"; id: string }
   | { k: "built"; i: number }
   | { k: "bought"; id: string; what: number; level: number }
+  /** The forge says no: what for, why, and which material is missing. Only to whoever asked. */
+  | { k: "no"; id: string; what: number; why: No; m?: number }
   | { k: "hit"; id: string; x: number; y: number; by: string }
   | { k: "clink"; x: number; y: number }
   | { k: "twang"; x: number; y: number }
-  | { k: "boom"; x: number; y: number; r: number }
+  | { k: "boom"; x: number; y: number; r: number; keg?: boolean }
   | { k: "burn"; id: string; x: number; y: number }
   | { k: "quake"; at: number[] }
   | { k: "vein"; i: number }
   | { k: "ko"; id: string; by: string; x: number; y: number }
   | { k: "spirit"; id: string; to: string; cheer: boolean; until: number }
   | { k: "core"; team: number }
+  | { k: "crack"; team: number; left: number; by: number }
   | { k: "alarm"; team: number }
   | { k: "knock"; x: number; y: number }
   | { k: "peek"; team: number }

@@ -29,7 +29,7 @@ const unit = (v: Vec): Vec => { const d = size(v) || 1; return { x: v.x / d, y: 
 const times = (v: Vec, n: number): Vec => ({ x: v.x * n, y: v.y * n });
 
 /**
- * Two sticks and three buttons, for phones and tablets. They come when the screen is touched, and go when a mouse is used.
+ * Two sticks and four buttons, for phones and tablets. They come when the screen is touched, and go when a mouse is used.
  * The left thumb walks. The right one aims, and digs and fights when it goes further. A button that is tapped picks
  * the closest enemy, and one that is dragged goes where you drag it.
  */
@@ -41,6 +41,7 @@ export class Touch {
   onTap: (x: number, y: number) => void = () => {};
   onPlace: () => void = () => {};
   onStop: () => void = () => {};
+  onMake: () => void = () => {};
   private root = document.getElementById("touch")!;
   private walk: Thumb | null = null;
   private aim: Thumb | null = null;
@@ -51,7 +52,12 @@ export class Touch {
   private sticks = { walk: this.stick("left"), aim: this.stick("right") };
   private buttons = { dash: this.act("dash"), shoot: this.act("shoot"), bomb: this.act("bomb") };
 
+  private make = this.act("make" as Button);
+  /** What the button of the forge says. */
+  makes(word: string): void { setText(this.make.firstElementChild!, word); this.make.hidden = !word || this.around.building; }
+
   constructor() {
+    this.make.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.release(); this.onMake(); });
     for (const k of BUTTONS) {
       const b = this.buttons[k];
       b.addEventListener("pointerdown", (e) => {
@@ -153,13 +159,16 @@ export class Touch {
     for (const [k, s] of [["walk", this.walk], ["aim", this.aim]] as const) {
       const { base, knob } = this.sticks[k], p = this.lean(s) ?? { x: 0, y: 0 };
       base.classList.toggle("live", !!s);
-      base.style.translate = s ? `${s.ox - base.offsetLeft - base.offsetWidth / 2}px ${s.oy - base.offsetTop - base.offsetHeight / 2}px` : "";
-      knob.style.translate = `${p.x * REACH}px ${p.y * REACH}px`;
+      // It comes to your thumb, but never over the buttons.
+      let dx = s ? s.ox - base.offsetLeft - base.offsetWidth / 2 : 0, dy = s ? s.oy - base.offsetTop - base.offsetHeight / 2 : 0;
+      if (innerWidth < innerHeight) dy = Math.max(-12, dy); else dx = k === "walk" ? Math.min(4, dx) : Math.max(-4, dx);
+      base.style.translate = s ? `${dx}px ${dy}px` : "";
+      knob.style.translate = `${p.x * REACH * 0.56}px ${p.y * REACH * 0.56}px`;
     }
     const { building, bow, bombs, words } = around;
     this.button("dash", words.dash, 1 - around.dashing);
     this.button("shoot", building ? "Place" : bow ? words.shoot : "");
-    this.button("bomb", building ? "Stop" : bombs ? `${words.bomb} ×${bombs}` : "");
+    this.button("bomb", building ? "Stop" : bombs ? `×${bombs}` : "");
 
     const shot = this.first(), dragged = (["shoot", "bomb"] as const).find((k) => this.drags[k]?.moved);
     const to = dragged ? this.target(dragged, this.drags[dragged]!) : null;

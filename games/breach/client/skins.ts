@@ -1,3 +1,6 @@
+import * as THREE from "three";
+import type { Grade } from "../../../core/client/film.ts";
+import type { Look as Mountainlight } from "../../../core/client/light.ts";
 import { store } from "../library.ts";
 import { SKIN_IDS, type Content, type LevelDef, type SkinId } from "../spec.ts";
 
@@ -17,7 +20,7 @@ export interface Skin {
   colors: {
     background: string;
     /** Behind the character in the menu. */
-    stage: string;
+
     unknown: string; bedrock: string; wall: [string, string];
     /** How bright rock is that nobody can reach yet: plain rock, and rock with something in it. */
     deep: [number, number];
@@ -25,7 +28,8 @@ export interface Skin {
     map: { floor: string; rock?: string; stone?: string; iron?: string; wall: string };
     dust: string; rubble: string; knock: string; falling: string; boom: [string, string]; spark: string;
   };
-  light: { sky: string; ground: string; much: number; sun: string; bright: number; lamp: string; glow: number };
+  /** The dim light of the mountain itself, on top of which the lamps shine, how the picture is coloured, and how much light hangs in the air. */
+  light: { look: Partial<Mountainlight>; grade: Partial<Grade>; dust: number };
   /** Ground that hurts: what flows, its brightest veins, what drifts on it, its edge, its colour on a small map, and how often something jumps out. And the planks across it. */
   hazard: { name: string; flow: string; hot: string; crust: string; edge: string; map: string; sparks: number };
   bridge: { name: string; planks: [string, string] };
@@ -37,11 +41,11 @@ export const SKINS: Record<SkinId, Skin> = {
     name: "Dwarves in the mountain",
     content: {}, words: {},
     colors: {
-      background: "#0b0806", stage: "#33261c", unknown: "#0d0a09", bedrock: "#1d1816", wall: ["#59606f", "#69707f"], deep: [0.5, 0.75],
+      background: "#0b0806", unknown: "#0d0a09", bedrock: "#1d1816", wall: ["#59606f", "#69707f"], deep: [0.5, 0.75],
       map: { floor: "#a08468", stone: "#6d717c", iron: "#ffa66e", wall: "#c9cfda" },
       dust: "#b99a72", rubble: "#69707f", knock: "#c9cfda", falling: "#6e5846", boom: ["#ffb347", "#ff9a3c"], spark: "#ffe9a8",
     },
-    light: { sky: "#eef0ff", ground: "#5a4a46", much: 1.35, sun: "#fff0dc", bright: 2.2, lamp: "#ffc080", glow: 6 },
+    light: { look: { key: "#a9bcff", power: 0.95, from: [-0.5, 1, -0.28], sky: "#8794d8", ground: "#5b4238", fill: 0.62, shine: 0.35, edge: "#9db8ff", edgePower: 1.1, top: "#07060a", mid: "#0a080c", horizon: "#0c090c", low: "#050406" }, grade: { exposure: 1.12, lift: new THREE.Color("#0c0a14"), saturation: 1.08, contrast: 1.08, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0.3 }, dust: 0.075 },
     hazard: { name: "Lava", flow: "#ff5a0a", hot: "#ffd34a", crust: "#5a1408", edge: "#1c0f0c", map: "#f0400a", sparks: 1 },
     bridge: { name: "Bridge", planks: ["#a8763f", "#8a5c33"] },
   },
@@ -70,7 +74,7 @@ export const SKINS: Record<SkinId, Skin> = {
     words: {
       clan: "colony", clans: "colonies", dwarf: "penguin", dwarves: "penguins",
       core: "egg", cores: "eggs", "a core": "an egg", "cores go out": "eggs crack", "cores are out": "eggs are gone",
-      forge: "igloo", "forge and build": "craft and build", "</kbd> forge": "</kbd> craft", "<b>Forge</b> with": "<b>Craft</b> with", "what you forge": "what you make", "forge something": "make something", forges: "crafts",
+      forge: "igloo", "forge and build": "craft and build", "</kbd> forge": "</kbd> craft", "<b>Forge</b> close": "<b>Craft</b> close", "what you forge": "what you make", "forge something": "make something", forges: "crafts",
       wall: "ice wall", walls: "ice walls", "a wall": "an ice wall", "walls and turrets": "fences and snowmen", turret: "snowman", turrets: "snowmen", barricade: "fence", barricades: "fences", spikes: "icicles",
       mountain: "iceberg", mountains: "icebergs", cave: "iceberg", "cave comes down": "iceberg breaks up", "cave is coming down": "iceberg is breaking up", "come down": "break up",
       pickaxe: "ice pick", sword: "fish", bow: "sling", bomb: "puffer fish", bombs: "puffer fish", arrow: "snowball", arrows: "snowballs",
@@ -79,11 +83,11 @@ export const SKINS: Record<SkinId, Skin> = {
     },
     ground: { rock: "#dce9f3", floor: "#38586c" },
     colors: {
-      background: "#0f3247", stage: "#2b6483", unknown: "#142a38", bedrock: "#5b7d94", wall: ["#7fb4d6", "#92c4e2"], deep: [0.74, 0.8],
+      background: "#0f3247", unknown: "#142a38", bedrock: "#5b7d94", wall: ["#7fb4d6", "#92c4e2"], deep: [0.74, 0.8],
       map: { floor: "#3d5d70", rock: "#c3d5e2", wall: "#5b9cc8" },
       dust: "#ffffff", rubble: "#bfe3f5", knock: "#ffffff", falling: "#cfe6f3", boom: ["#fff0b8", "#ffc94d"], spark: "#e2f7ff",
     },
-    light: { sky: "#e4f3ff", ground: "#7fa3ba", much: 1.5, sun: "#fff3e0", bright: 2.5, lamp: "#ffe2b8", glow: 3 },
+    light: { look: { key: "#c3e2ff", power: 1.25, from: [-0.5, 1, -0.28], sky: "#a9d2f4", ground: "#4d7c9a", fill: 0.78, shine: 0.55, edge: "#d6f1ff", edgePower: 1.1, top: "#0a2434", mid: "#0c2a3d", horizon: "#0f3247", low: "#0a2434" }, grade: { exposure: 1.02, lift: new THREE.Color("#081826"), saturation: 1.08, contrast: 1.08, bloom: 0.5, glowFrom: 1.2, vignette: 0.36, tilt: 0.3 }, dust: 0.06 },
     hazard: { name: "Freezing water", flow: "#0a4fa8", hot: "#8fe6ff", crust: "#073a86", edge: "#d8f3ff", map: "#1557c0", sparks: 0.3 },
     bridge: { name: "Bridge of driftwood", planks: ["#b98d62", "#a97c50"] },
   },
@@ -112,7 +116,7 @@ export const SKINS: Record<SkinId, Skin> = {
     words: {
       clan: "crew", clans: "crews", dwarf: "astronaut", dwarves: "astronauts",
       core: "rocket", cores: "rockets", "cores go out": "rockets break down", "cores are out": "rockets are gone",
-      forge: "printer", "forge and build": "print and build", "</kbd> forge": "</kbd> print", "<b>Forge</b> with": "<b>Print</b> with", "what you forge": "what you print", "forge something": "print something", forges: "prints",
+      forge: "printer", "forge and build": "print and build", "</kbd> forge": "</kbd> print", "<b>Forge</b> close": "<b>Print</b> close", "what you forge": "what you print", "forge something": "print something", forges: "prints",
       wall: "shield", walls: "shields", "wall falls": "shield drops", "wall is about to fall": "shield is about to drop", "walls and turrets": "barriers and turrets", barricade: "barrier", barricades: "barriers", spikes: "shock plates",
       mountain: "asteroid", mountains: "asteroids", "one mountain": "one asteroid", "a corner of the mountain": "a corner of the asteroid", cave: "asteroid", "cave comes down": "asteroid breaks up", "cave is coming down": "asteroid is breaking up", "come down": "break up",
       peek: "scan", pickaxe: "drill", sword: "blade", bow: "blaster", armour: "suit", bomb: "gravity bomb", bombs: "gravity bombs", arrow: "laser", arrows: "lasers",
@@ -120,11 +124,11 @@ export const SKINS: Record<SkinId, Skin> = {
     },
     ground: { rock: "#8d88a3", floor: "#403c54" },
     colors: {
-      background: "#05050d", stage: "#221c44", unknown: "#0a0914", bedrock: "#3a3650", wall: ["#2fd6ff", "#5ae4ff"], deep: [0.55, 0.75],
+      background: "#05050d", unknown: "#0a0914", bedrock: "#3a3650", wall: ["#2fd6ff", "#5ae4ff"], deep: [0.55, 0.75],
       map: { floor: "#2d2a3b", rock: "#77728c", wall: "#5ae4ff" },
       dust: "#c9c4dc", rubble: "#7feaff", knock: "#8ff0ff", falling: "#8d88a3", boom: ["#c9a0ff", "#8f5cff"], spark: "#ffffff",
     },
-    light: { sky: "#dfe4ff", ground: "#3f3a5c", much: 1.2, sun: "#fff6ea", bright: 2.5, lamp: "#bfe6ff", glow: 5 },
+    light: { look: { key: "#c2bcff", power: 1.05, from: [-0.5, 1, -0.28], sky: "#8f86e0", ground: "#3f3560", fill: 0.62, shine: 0.45, edge: "#a8c4ff", edgePower: 1.2, top: "#04040b", mid: "#070713", horizon: "#0a0918", low: "#04040b", stars: 0 }, grade: { exposure: 1.1, lift: new THREE.Color("#0a081c"), saturation: 1.1, contrast: 1.08, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0.3 }, dust: 0.06 },
     hazard: { name: "Plasma", flow: "#ff2f9e", hot: "#ffd0f0", crust: "#7a1370", edge: "#24061f", map: "#ff2f9e", sparks: 1 },
     bridge: { name: "Steel walkway", planks: ["#aeb8c8", "#8e98aa"] },
   },
