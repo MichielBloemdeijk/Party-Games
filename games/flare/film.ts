@@ -18,6 +18,8 @@ export interface Fight {
   winner: number; capital: boolean; score: number;
   /** Two fleets that met halfway. */
   between: number;
+  /** Owner who won an equal Dreadnought fight with a marked attack. */
+  breakthrough?: number;
 }
 export interface Film {
   round: number; before: Snap; after: Snap; flights: Flight[]; fights: Fight[]; bursts: Burst[]; cards: Played[];
@@ -35,11 +37,12 @@ export const unpack = (s: string): number[] => Array.from(s, (c) => parseInt(c, 
 export function battles(w: World, claims: readonly Claim[], fates: ReadonlyMap<Claim, Fate>, after: ArrayLike<number>, /** Whose attacks are one stronger. */ sharp: (owner: number) => boolean = () => false): Fight[] {
   const b = w.board, by = new Map<number, Claim[]>(), out: Fight[] = [], met = new Set<Claim>();
   const side = (c: Claim): Side => ({ by: c.by, from: c.from, strength: c.strength, left: fates.get(c)?.left ?? 0, why: [["fleet", c.strength], ...(sharp(c.by) ? [["card", 1]] : [])] as Why });
+  const breakthrough = (c: Claim | null | undefined) => c && fates.get(c)?.breakthrough ? { breakthrough: c.by } : {};
   for (const a of claims) for (const c of claims) {
     if (a.to !== c.from || a.from !== c.to || a.by >= c.by) continue;
     met.add(a).add(c);
     const won = fates.get(a)?.won ? a : fates.get(c)?.won ? c : null, at = won?.to ?? a.to;
-    out.push({ at, sides: [side(a), side(c)], holder: 0, guard: 0, wall: 0, why: [], shield: false, winner: after[at], capital: !!(b.build[at] & BUILD.CORE), between: at === a.to ? a.from : a.to, score: (a.strength + c.strength) * 2 });
+    out.push({ at, ...breakthrough(won), sides: [side(a), side(c)], holder: 0, guard: 0, wall: 0, why: [], shield: false, winner: after[at], capital: !!(b.build[at] & BUILD.CORE), between: at === a.to ? a.from : a.to, score: (a.strength + c.strength) * 2 });
   }
   for (const c of claims) if (!met.has(c)) by.set(c.to, [...(by.get(c.to) ?? []), c]);
   for (const [at, list] of by) {
@@ -49,7 +52,7 @@ export function battles(w: World, claims: readonly Claim[], fates: ReadonlyMap<C
     const capital = !!(b.build[at] & BUILD.CORE), sides = list.map(side), best = won && sides.find((x) => x.by === won.by);
     // The strongest fleet of all breaks through everything.
     if (best && holder && won.strength >= MAX_SHIP && total(best.why) <= wall) best.why.push(["max", wall + 1 - total(best.why)]);
-    out.push({ at, sides, holder, guard, wall, why, shield: !!holder && shielded(w, at, power), winner: after[at], capital, between: -1, score: list.reduce((n, c) => n + c.strength * 2, 0) + guard * 2 + wall + (capital ? 12 : 0) + (list.length - 1) * 2 });
+    out.push({ at, ...breakthrough(won), sides, holder, guard, wall, why, shield: !!holder && shielded(w, at, power), winner: after[at], capital, between: -1, score: list.reduce((n, c) => n + c.strength * 2, 0) + guard * 2 + wall + (capital ? 12 : 0) + (list.length - 1) * 2 });
   }
   return out.sort((x, y) => y.score - x.score || x.at - y.at);
 }

@@ -67,7 +67,11 @@ Flare in a War is also Burning Suns, in ten rounds.
 
 ## Everybody at once
 
-All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system. Tied leaders go back with one less strength, down to a minimum of 1. Protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system. On a tie the leaders usually go back with one less strength, down to a minimum of 1. Protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+
+**Breaking a deadlock.** If Dreadnoughts tie head-on or race to the same star, the first clash damages both as usual. The 4v4 marker shows who wins another Dreadnought tie there next round. Tap it in the controls to find the fight. Merge a Scout into your damaged fleet to reach strength 4 and attack again. For a head-on fight, start at the marked end of the lane. For a race, fly to the marked star from anywhere in range.
+
+The mark expires after one round. The game draws lots among the tied empires the first time, then takes turns among them at that lane or star. Overcharge can still win by making an attack stronger. Campaign keeps its own ranking rules.
 
 ## The campaign
 

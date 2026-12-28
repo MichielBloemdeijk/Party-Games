@@ -50,6 +50,7 @@ room.onMessage("designs", (d: Panels["designs"]) => { panels.designs = d; });
 view.evening.picture = (part) => (isPart(part) ? pics.part(part) : null);
 room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
+session.onResume(() => order({ k: "mine" }));
 /** Where to go at once, for who comes from the map of a war: the planet of somebody, or with "ship:" in front of it their ship. */
 const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = host || place;
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.

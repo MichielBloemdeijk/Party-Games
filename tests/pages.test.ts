@@ -80,6 +80,36 @@ there("graphics start at Max and follow the browser into a game", async () => {
   } finally { await page.close(); }
 }, 60_000);
 
+there("Low graphics keeps the same room and controls through repeated network drops", async () => {
+  const page = await browser!.newPage();
+  try {
+    await page.addInitScript(() => localStorage.setItem("graphics", "low"));
+    await page.goto(url + "/splat?as=slow");
+    await page.waitForFunction(() => (window as any).splat?.state.players?.size);
+    const result = await page.evaluate(async () => {
+      const { room, state } = (window as any).splat;
+      const session = room.sessionId;
+      for (const name of ["Back", "Back again"]) {
+        const snapshot = new Promise<void>((resolve) => room.onReconnect.once(() => room.onStateChange.once(() => resolve())));
+        window.dispatchEvent(new Event("offline"));
+        await snapshot;
+        const changed = new Promise<void>((resolve) => {
+          const seen = () => {
+            if (![...state.players.values()].some((p) => p.name === name)) return;
+            room.onStateChange.remove(seen);
+            resolve();
+          };
+          room.onStateChange(seen);
+        });
+        room.send("profile", { name });
+        await changed;
+      }
+      return room.sessionId === session && state === room.state && !document.querySelector(".notice");
+    });
+    expect(result).toBe(true);
+  } finally { await page.close(); }
+}, 45_000);
+
 there("the main menu shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
