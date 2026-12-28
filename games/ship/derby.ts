@@ -227,8 +227,9 @@ export class Derby {
     let push = 0;
     if (f.spin > 0) f.w = 10;
     else if (much > 0.15) {
-      // A ship that is heavy on one side never points exactly where you want.
-      const off = turnTo(Math.atan2(f.x, f.y) + F.lean * 0.28 + wool - p.a), w = limit(off * 5, -1, 1) * B.turn * F.turn;
+      // Uneven thrust helps one turn and resists the other, but never spoils a straight run.
+      const off = turnTo(Math.atan2(f.x, f.y) + wool - p.a), turn = limit(off * 5, -1, 1);
+      const w = turn * B.turn * F.turn * (1 + turn * F.lean * 0.28);
       f.w += (w - f.w) * Math.min(1, dt * 9);
       push = much * Math.max(0.12, Math.cos(off));
     } else f.w *= Math.exp(-6 * dt);

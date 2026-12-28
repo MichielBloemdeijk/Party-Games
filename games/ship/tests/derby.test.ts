@@ -42,6 +42,18 @@ describe("the courses", () => {
 });
 
 describe("the toilet race", () => {
+  test("all twelve ships start on the road, with no speed penalty in the back row", () => {
+    const { sim, fly, pilot } = play("race", 12);
+    for (const id of sim.state.pilots.keys()) expect(sim.derby.rules!.speed(id, pilot(id), fly(id))).toBe(1);
+  });
+  test("an uneven build can still hold a straight heading", () => {
+    const { sim, run, fly, pilot } = play("race", 1);
+    const p = pilot("p0"), a = p.a;
+    fly("p0").frame.lean = 0.3;
+    run(1, () => sim.apply("p0", { ...IDLE, mx: Math.sin(a), my: Math.cos(a) }, DT));
+    expect(p.a).toBeCloseTo(a, 5);
+    expect(Math.hypot(p.vx, p.vy)).toBeGreaterThan(5);
+  });
   test("bots reach the toilet, and everybody gets a place of their own", () => {
     for (const seed of [3, 4]) {
       const { sim, results, run } = play("race", 0, 8, seed);
@@ -116,6 +128,48 @@ describe("the toilet race", () => {
 });
 
 describe("the scrapyard", () => {
+  test("timing a ram protects the nose but leaves the sides exposed", () => {
+    const damage = (ram: boolean, a: number) => {
+      const { sim, run, pilot } = play("scrap", 3);
+      run(1.5);
+      if (ram) { sim.apply("p0", { ...IDLE, jump: true }, DT); run(DT); }
+      Object.assign(pilot("p0"), { x: 0, y: 0, a });
+      Object.assign(pilot("p1"), { x: 0, y: 10, a: Math.PI });
+      sim.derby.rules!.crash("p0", "p1", { x: 0, y: 5, nx: 0, ny: 1, a: 0, b: 19 });
+      return pilot("p0").worn;
+    };
+    const exposed = damage(false, 0);
+    expect(exposed).toBeGreaterThan(0);
+    expect(damage(true, 0)).toBeLessThan(exposed);
+    expect(damage(true, Math.PI / 2)).toBe(exposed);
+  });
+  test("both hits count when two ships ram each other down to their seats", () => {
+    const { sim, run, pilot, fly } = play("scrap", 3);
+    run(1.5);
+    for (const id of ["p0", "p1"]) {
+      while (fly(id).rooms.length > 2) sim.derby.tear(id, 0, 0);
+    }
+    sim.derby.rules!.crash("p0", "p1", { x: 0, y: 0, nx: 1, ny: 0, a: 500, b: 500 });
+    for (const id of ["p0", "p1"]) {
+      expect(pilot(id).pest).toBe(true);
+      expect(pilot(id).hits).toBe(1);
+    }
+    const out = pilot("p0").done;
+    sim.leaveMatch("p0"); sim.enter("p0");
+    expect(pilot("p0").done).toBe(out);
+    expect(pilot("p0").pest).toBe(true);
+  });
+  test("rejoining cannot repair a ship or improve its elimination time", () => {
+    const { sim, run, pilot } = play("scrap", 3);
+    run(3);
+    sim.leaveMatch("p0"); run(1); sim.enter("p0");
+    expect(pilot("p0").pest).toBe(true);
+    const out = pilot("p0").done;
+    sim.leaveMatch("p0"); run(22); sim.enter("p0");
+    expect(pilot("p0").done).toBe(out);
+    sim.addPlayer("late", "Late"); sim.enter("late"); run(DT);
+    expect(pilot("late").place).toBeGreaterThan(pilot("p0").place);
+  });
   test("it always ends with one winner, and no real ship changes", () => {
     for (const [seed, bots] of [[1, 2], [2, 8]] as const) {
       const { sim, results, run } = play("scrap", 0, bots, seed), before = shipOf(sim);

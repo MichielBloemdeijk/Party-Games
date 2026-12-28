@@ -4,17 +4,19 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { Effects } from "../../../core/client/effects.ts";
+import { sign } from "../../../core/client/game-signs.ts";
 import type { Help, HelpPart } from "../../../core/client/help.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { lightAt, mirror } from "../../../core/client/session.ts";
 import { TALENTS, middle, seatRoom, type Talent } from "../derby.ts";
 import { ON, type Pilot } from "../derbySchema.ts";
 import { C } from "../parts.ts";
+import { NOSE } from "../scrap.ts";
 import { ITEMS, type Item } from "../race.ts";
 import { NARROW, follow, pointAt, within } from "../course.ts";
 import type { Fx, Order, Ship, ShipState } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { clear, cone, dot, fuse, group, mat, mesh } from "./kit.ts";
+import { FIRE, clear, cone, dot, flame, free, fuse, group, mat, mesh } from "./kit.ts";
 import { GloveView } from "./glove.ts";
 import { part as model } from "./models.ts";
 import { RaceWorld } from "./race.ts";
@@ -36,7 +38,7 @@ const ICONS: Record<Item | "ram" | "throw" | "none", string> = {
   plunger: '<path d="M12 2v11M6 20c0-5 2.500-7 6-7s6 2 6 7ZM5 20h14"/>',
   swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>',
   flush: '<path d="M12 12a1.500 1.500 0 1 1 1.500 1.500c-3 0-4.500-2-4.500-4C9 7 11 5.500 13.500 5.500 17 5.500 19 8 19 11.500c0 4.500-3.500 7-7.500 7C7 18.500 4 15 4 11"/>',
-  ram: '<path d="M3 12h11M9 6l6 6-6 6M19 4v16"/>', throw: '<path d="M4 18c1-8 6-12 14-12M13 2.500 18.500 6 14 10.500"/>', none: '<circle cx="12" cy="12" r="3"/>',
+  ram: '<path d="M3 12h11M9 6l6 6-6 6M19 4v16"/>', throw: '<path d="M4 18c1-8 6-12 14-12M13 2.500 18.500 6 14 10.500"/>', none: '<rect x="2" y="2" width="20" height="20" rx="4"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17.5v.1"/>',
 };
 const icon = (k: keyof typeof ICONS) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${ICONS[k]}</svg>`;
 const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
@@ -44,7 +46,7 @@ const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : (["th", 
 const LIFT = 0.75, FROM = new THREE.Vector3(), TO = new THREE.Vector3(), UP = new THREE.Vector3(0, 0, 1);
 interface Flyer {
   far: FarShip; obj: THREE.Group; hull: THREE.Group; circle: THREE.Mesh; body: ModernBody; seat: THREE.Vector3; plate: HTMLElement;
-  key: string; ship: Ship; mid: [number, number]; x: number; y: number; a: number; roll: number; gone: number; look: string; extra: Partial<Record<"sheep" | "duck" | "paper", THREE.Object3D>>; rope: THREE.Mesh | null; flame: THREE.Mesh; reach: number; /** The glove carries them from here. */ lift?: { x: number; y: number; a: number; t: number } | null; glove?: GloveView; from: [number, number]; pin: HTMLElement;
+  key: string; ship: Ship; mid: [number, number]; x: number; y: number; a: number; roll: number; gone: number; look: string; extra: Partial<Record<"sheep" | "duck" | "paper", THREE.Object3D>>; rope: THREE.Mesh | null; flame: THREE.Group; reach: number; /** The glove carries them from here. */ lift?: { x: number; y: number; a: number; t: number } | null; glove?: GloveView; from: [number, number]; pin: HTMLElement;
 }
 interface Needs { view: ShipView; state: ShipState; me: string; order: (o: Order) => void; menu: () => void; help: Help; touch: () => boolean; visiting: boolean; round: boolean }
 
@@ -59,6 +61,7 @@ export class DerbyView {
   private flyers = new Map<string, Flyer>();
   /** Dark spots under the ships, so you see how high they fly. */
   private under = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: dot(), color: "#05050f", transparent: true, opacity: 0.62, depthWrite: false }), 16);
+  private guards = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 32, 1, -Math.PI / 2 - Math.acos(NOSE), 2 * Math.acos(NOSE)).rotateX(-Math.PI / 2), clear("#63ffef", 0.96), 16);
   private spot = new THREE.Object3D();
   private cam = new THREE.Vector3();
   private ahead = new THREE.Vector2();
@@ -84,6 +87,7 @@ export class DerbyView {
   private note = el("div", { className: "status" });
   private big = el("div", { className: "big" });
   private say = el("div", { className: "say" });
+  private recharge = 0;
   private button = el("button", { className: "do" }, el("span"), el("b"));
   private plan = el("div", { className: "plan" });
   private planKey = "";
@@ -96,13 +100,14 @@ export class DerbyView {
   constructor(needs: Needs) {
     this.n = needs;
     this.scene.environment = needs.view.scene.environment;
-    this.under.frustumCulled = false; this.scene.add(this.under);
+    this.under.frustumCulled = this.guards.frustumCulled = false; this.scene.add(this.under, this.guards);
     this.scene.environmentIntensity = 0.5;
     const sun = new THREE.DirectionalLight("#ffeccc", software ? 2.1 : 2.7);
     sun.position.set(0.5, 1, -0.45);
     this.scene.add(new THREE.HemisphereLight("#cfd8ff", "#7a5a9c", software ? 2.6 : 1.05), sun);
-    const menu = el("button", { className: "menu", onclick: () => { needs.menu(); menu.blur(); } }, "Menu");
-    this.home.innerHTML = '<svg viewBox="0 0 60 44"><path d="M4 15h28V4l24 18-24 18V29H4Z" fill="#ffd166" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/></svg>';
+    const menu = el("button", { className: "gh-menu", onclick: () => { needs.menu(); menu.blur(); } }, sign("menu"));
+    menu.setAttribute("aria-label", "Menu");
+    this.home.innerHTML = '<svg viewBox="0 0 60 44"><path d="M4 4l21 18L4 40V29l8-7-8-7Z" fill="#fff" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/><path d="M23 3l33 19-33 19 9-19Z" fill="#ffd166" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/></svg>';
     this.root.append(this.wrap, this.pins, this.home, this.knob, this.top, this.place, this.plan, this.big, this.say, this.button, this.end, menu);
     document.getElementById("menu")!.before(this.root);
     this.button.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.press(); });
@@ -188,7 +193,7 @@ export class DerbyView {
       if (!this.on) { this.clear(); this.root.hidden = true; engines(0); }
     }
     if (!this.on) return false;
-    this.t += dt;
+    this.t += dt; FIRE.value = this.t;
     const lobby = state.phase === "lobby", key = `${state.derby}${state.course}`;
     if (key !== this.worldKey) {
       this.worldKey = key;
@@ -206,10 +211,11 @@ export class DerbyView {
     if (this.staged) this.stage!.update(dt);
     this.ships(content, dt); this.shades();
     if (this.staged) this.stage!.aim(this.camera, dt); else this.look(dt, lobby);
+    if (!this.staged && this.world instanceof RaceWorld) this.world.cull(this.camera);
     this.fx.update(dt);
     this.sound();
     this.root.hidden = busy;
-    if (!busy) { this.hud(now); this.astray(this.self, state.phase === "playing", dt); }
+    if (!busy) { this.hud(now); this.guide(); }
     this.n.help.set(this.rules());
     view.heavens(dt, this.camera, this.scene);
     view.renderer.render(this.scene, this.camera);
@@ -232,10 +238,11 @@ export class DerbyView {
     for (const d of this.dots.values()) d.remove();
     this.dots.clear();
   }
-  private drop(f: Flyer): void { f.far.dispose(); f.body.dispose(); f.obj.removeFromParent(); f.rope?.removeFromParent(); if (f.glove) { f.glove.obj.removeFromParent(); f.glove.dispose(); } f.plate.remove(); f.pin.remove(); }
+  private drop(f: Flyer): void { f.far.dispose(); f.body.dispose(); free(f.flame); free(f.circle); f.obj.removeFromParent(); f.rope?.removeFromParent(); if (f.glove) { f.glove.obj.removeFromParent(); f.glove.dispose(); } f.plate.remove(); f.pin.remove(); }
 
   private ships(content: Content, dt: number): void {
     const { state, me } = this.n;
+    this.guards.count = 0;
     let may = true;
     for (const [id, f] of this.flyers) if (!state.pilots.has(id)) { this.drop(f); this.flyers.delete(id); this.dots.get(id)?.remove(); this.dots.delete(id); }
     for (const [id, p] of state.pilots) {
@@ -247,14 +254,14 @@ export class DerbyView {
       if (!f) {
         const far = new FarShip(), hull = new THREE.Group(), obj = new THREE.Group(), color = this.color(id), body = new ModernBody(color, skinOf(content, who));
         const circle = mesh(new THREE.RingGeometry(0.9, 1, 48), clear(color, id === me ? 0.95 : 0.5, { side: THREE.DoubleSide }), [0, -2, 0], [-Math.PI / 2, 0, 0]);
-        const flame = mesh(cone(1.5, 7, 14).translate(0, 3.5, 0), clear("#ff9a3c", 0.95, software ? {} : { blending: THREE.AdditiveBlending }), [0, 1, 0], [-Math.PI / 2, 0, 0]);
+        const jet = flame();
         body.obj.scale.setScalar(2.1);
-        hull.add(far.obj, body.obj, flame); obj.add(hull, circle);
+        hull.add(far.obj, body.obj, jet); obj.add(hull, circle);
         this.scene.add(obj);
-        const plate = el("div", { className: "plate" }, who.name), pin = el("i", { className: "pin" });
+        const plate = el("div", { className: id === me ? "plate self" : "plate" }, id === me ? "YOU" : who.name), pin = el("i", { className: "pin" });
         plate.style.color = pin.style.color = color;
         this.pins.append(plate, pin);
-        f = { far, obj, hull, circle, body, plate, pin, flame, seat: new THREE.Vector3(), key: "", ship: whole, mid: [0, 0], x: p.x, y: p.y, a: p.a, roll: 0, gone: 0, look, extra: {}, rope: null, reach: 6, from: [p.x, p.y] };
+        f = { far, obj, hull, circle, body, plate, pin, flame: jet, seat: new THREE.Vector3(), key: "", ship: whole, mid: [0, 0], x: p.x, y: p.y, a: p.a, roll: 0, gone: 0, look, extra: {}, rope: null, reach: 6, from: [p.x, p.y] };
         this.flyers.set(id, f);
       }
       // What is left of the ship, seen from its middle.
@@ -268,7 +275,9 @@ export class DerbyView {
         const r = whole.rooms.get(seat) ?? { x: 0, y: 0 };
         f.seat.set(r.x * C - mid[0], 1.5, r.y * C - mid[1]);
         f.reach = left.reduce((n, [, q]) => Math.max(n, Math.hypot(q.x * C - mid[0], q.y * C - mid[1])), 0) + 2.4;
-        f.flame.position.z = Math.min(...left.map(([, q]) => q.y * C - mid[1])) - 2;
+        // Attach the jet to a real room even on a ship with a gap in its tail.
+        const tail = left.reduce((a, b) => b[1].y < a[1].y || (b[1].y === a[1].y && Math.abs(b[1].x * C - mid[0]) < Math.abs(a[1].x * C - mid[0])) ? b : a)[1];
+        f.flame.position.set(tail.x * C - mid[0], 0, tail.y * C - mid[1] - 1);
       }
       // Drawn a bit ahead of what the server said last, and never with a jerk.
       const k = 1 - Math.exp(-dt * 13);
@@ -301,9 +310,19 @@ export class DerbyView {
       }
       f.circle.scale.setScalar(f.reach); f.circle.visible = !over;
       const boost = (p.on & ON.boost) !== 0;
-      f.flame.visible = p.burn && !p.done && !over;
-      f.flame.scale.set(boost ? 1.8 : 0.7, 1, (boost ? 2.1 : 0.7) * (0.85 + Math.sin(this.t * 50 + f.x) * 0.15));
-      if (boost && Math.random() < dt * 40) this.fx.burst(f.x - Math.sin(f.a) * f.reach, 0, f.y - Math.cos(f.a) * f.reach, 1, "#ffd166", { speed: 5, size: 1.1, life: 0.6, gravity: 0, up: 1 });
+      if (boost && !p.pest && state.derby === "scrap" && state.phase === "playing" && content.scrap.main.guard > 0) {
+        const o = this.spot;
+        o.position.set(f.x, 0, f.y); o.rotation.y = f.a; o.scale.setScalar(f.reach + 1);
+        o.updateMatrix(); this.guards.setMatrixAt(this.guards.count++, o.matrix);
+      }
+      f.flame.visible = p.burn && (!p.done || p.pest) && !over && !f.lift;
+      f.flame.scale.set(boost ? 8 : 4, boost ? 8 : 4, boost ? 12 : 5);
+      if (boost && f.flame.visible) {
+        const c = Math.cos(f.a), s = Math.sin(f.a), tail = f.flame.position;
+        const x = f.x + c * tail.x + s * tail.z, y = f.y - s * tail.x + c * tail.z;
+        this.fx.glow(x - s * 3, 0, y - c * 3, 5, "#ff8e35", 0.1, 0.32);
+        this.fx.sparks(x, 0, y, 2, "#ffd166", { a: -Math.PI / 2 - f.a, cone: 0.48, speed: 32, life: 0.55, size: 0.25, gravity: 0, up: 1 });
+      }
       f.body.obj.position.copy(f.seat);
       f.body.obj.visible = !p.done || p.pest || over;
       f.body.pose({ dt, vx: 0, vy: 0, aim: p.pest ? 0 : 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: state.phase === "results" && p.place <= (over ? 3 : 1), size: 1 } as Parameters<ModernBody["pose"]>[0]);
@@ -313,7 +332,8 @@ export class DerbyView {
     }
   }
   private shades(): void {
-    let n = 0; const o = this.spot;
+    if (this.guards.count) this.guards.instanceMatrix.needsUpdate = true;
+    let n = 0; const o = this.spot; o.rotation.y = 0;
     for (const f of this.flyers.values()) { if (n > 15 || !f.obj.visible) continue; o.position.set(f.x - 2.6, this.world instanceof RaceWorld ? -6.7 : -5.8, f.y + 2.3); o.scale.setScalar(f.reach * 1.5 * f.obj.scale.x); o.updateMatrix(); this.under.setMatrixAt(n++, o.matrix); }
     this.under.count = n; this.under.instanceMatrix.needsUpdate = true;
   }
@@ -382,7 +402,11 @@ export class DerbyView {
         const n = this.near(e.x, e.y), own = e.a === me || e.b === me;
         if (n <= 0) return;
         this.fx.burst(e.x, 1, e.y, Math.min(16, 3 + e.hard * 0.5), "#ffe2a8", { speed: 6 + e.hard * 0.5, size: 0.9, life: 0.5, gravity: 6, up: 9 });
-        if (e.hard > 16) this.fx.flash(e.x, e.y, 3 + e.hard * 0.12, "#ffffff", 0.2, 1);
+        if (e.hard > 16) {
+          this.fx.star(e.x, 2, e.y, 5 + e.hard * 0.1);
+          this.fx.sparks(e.x, 2, e.y, 14, "#ffbc54", { speed: 34, size: 0.32 });
+          if (own) this.fx.ring(e.x, e.y, 16, "#ffb94b", 0.32, 1);
+        }
         play(e.hard > 20 ? "smash" : "hit", n * (own ? 0.9 : 0.35), Math.min(1.4, e.hard / 22));
         return;
       }
@@ -444,13 +468,25 @@ export class DerbyView {
     const box = (art: string, text: string) => { const d = el("div"); d.innerHTML = `<svg viewBox="0 0 124 88">${art}</svg>`; d.append(el("span", {}, text)); return d; };
     const card = el("div", { className: "card" }, box(`${way}<g transform="translate(34 68) rotate(35)">${ship}</g>${hand}`, touch ? "Point with your thumb" : "Fly to your mouse"), box(press + what, `${touch ? "Tap" : "Click"} ${race ? "to use a box" : "to ram"}`)); card.style.setProperty("--ship", this.color(this.n.me)); return card;
   }
-  private lost = 0;
-  /** Beside the course for a while: an arrow shows where the road is. */
-  private astray(p: Pilot | undefined, live: boolean, dt: number): void {
-    const f = this.flyers.get(this.n.me), w = this.world, on = !!p && !!f && live && w instanceof RaceWorld && !p.done && !f.lift; let q: { x: number; y: number } | null = null;
-    if (on) { const c = (w as RaceWorld).course, k = follow(c, f!.x, f!.y, p!.far), cut = c.cuts.some((o) => { const g = within(o, f!.x, f!.y); return g.along > -10 && g.along < o.long + 10 && Math.abs(g.side) < NARROW + 9; }); this.lost = k.off > this.rust.wide + 6 && !cut ? this.lost + dt : 0; q = pointAt(c, k.at + 12); } else this.lost = 0;
-    this.home.hidden = this.lost < 1.5; if (this.home.hidden || !q || !f) return;
-    const a = this.toScreen(f.x, 0, f.y), x = a.x, y = a.y, b = this.toScreen(q.x, 0, q.y); this.home.style.transform = `translate(${x}px, ${y}px) rotate(${Math.atan2(b.y - y, b.x - x)}rad)`;
+  /** The arrow gives a bearing before launch, when going backwards and when off the road.
+   * In the yard it marks the nose so the pilot can line up a ram. */
+  private guide(): void {
+    const { state, me } = this.n, p = this.self, f = this.flyers.get(me);
+    this.home.hidden = true;
+    if (!p || !f || f.lift || (p.done && !p.pest) || !(state.phase === "playing" || (state.phase === "countdown" && state.timer <= 3))) return;
+    let x = f.x + Math.sin(f.a) * f.reach, y = f.y + Math.cos(f.a) * f.reach;
+    const c = this.world instanceof RaceWorld ? this.world.course : null;
+    if (c) {
+      const k = follow(c, f.x, f.y, p.far), q = pointAt(c, k.at + 32);
+      if (c.cuts.some((cut) => { const g = within(cut, f.x, f.y); return g.along > -10 && g.along < cut.long + 10 && Math.abs(g.side) < NARROW + 9; })) return;
+      if (k.at > 55 && k.off < this.rust.wide && (q.x - f.x) * p.vx + (q.y - f.y) * p.vy >= 0) return;
+      x = q.x; y = q.y;
+    }
+    const a = this.toScreen(f.x, 0, f.y), b = this.toScreen(x, 0, y);
+    const radius = Math.max(26, Math.abs(this.toScreen(f.x + f.reach, 0, f.y).x - a.x));
+    this.home.hidden = false;
+    this.home.classList.toggle("nose", !c);
+    this.home.style.transform = `translate(${a.x}px, ${a.y}px) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad) translateX(${radius + 4}px)`;
   }
 
   private hud(now: number): void {
@@ -459,11 +495,12 @@ export class DerbyView {
     const shown: { x: number; y: number }[] = [];
     for (const [id, f] of [...this.flyers].sort((a) => (a[0] === me ? -1 : 0))) {
       const q = state.pilots.get(id)!, s = this.toScreen(f.x, 0, f.y), off = s.x < 0 || s.y < 0 || s.x > innerWidth || s.y > innerHeight, h = this.toScreen(f.x, 0, f.y + f.reach + 1.5), away = race && q.done > 0;
-      f.plate.hidden = off || away || id === me || over;
+      f.plate.hidden = off || away || over || (id === me && (state.phase !== "playing" || state.timer > 4));
       if (!f.plate.hidden) {
-        let y = h.y - 14;
-        for (const b of shown) if (Math.abs(b.x - s.x) < 70 && Math.abs(b.y - y) < 15) y = b.y - 15;
-        shown.push({ x: s.x, y });
+        let y = h.y - (id === me ? 5 : 16);
+        while (shown.some((b) => Math.abs(b.x - s.x) < 84 && Math.abs(b.y - y) < 20)) y -= 20;
+        if (y < 12 || (y < 58 && Math.abs(s.x - innerWidth / 2) < 125)) f.plate.hidden = true;
+        else shown.push({ x: s.x, y });
         f.plate.style.transform = `translate(${s.x}px, ${y}px) translate(-50%, -50%)`;
         f.plate.classList.toggle("weak", q.pest);
       }
@@ -515,7 +552,11 @@ export class DerbyView {
     if (!p || this.button.hidden) return;
     const what = (race ? p.has || "none" : p.pest && p.has ? "throw" : "ram") as keyof typeof ICONS, text = race ? (ITEMS[p.has as Item]?.name ?? "") : p.pest ? (p.has ? "Throw" : "Push") : "Ram";
     if (what !== this.was.has) { this.was.has = what; this.button.firstElementChild!.innerHTML = icon(what); this.button.lastElementChild!.textContent = text; this.button.classList.toggle("full", race && what !== "none"); }
-    this.button.classList.toggle("empty", race ? what === "none" : p.rest > 0);
+    const waiting = !race && p.rest > 0;
+    this.button.classList.toggle("empty", race ? what === "none" : waiting);
+    this.button.classList.toggle("waiting", waiting);
+    this.recharge = waiting ? Math.max(this.recharge, p.rest) : 0;
+    if (waiting) this.button.style.setProperty("--charge", `${100 - 100 * p.rest / this.recharge}%`);
   }
   /** Your own ship from above: what is still on it. */
   private planOf(p: Pilot | undefined, hide: boolean): void {
@@ -551,9 +592,9 @@ export class DerbyView {
       ["Toilet Race", [steer, `Boxes give you something. ${tap} to use it, or wait and it goes off by itself.`, "Rings give you a push. Stay on the road. Next to it you are slow, and after a while the glove puts you back.", "Whoever is behind flies a bit faster and finds better things."]],
       ["Shortcuts", ["The <b>sewer</b> only opens when its lamp is green.", "The narrow way between the rocks is for small ships."]],
       ["What is in the boxes", Object.values(ITEMS).map((i) => `<b>${i.name}</b>: ${i.about}.`)],
-      ["Your ship", ["It flies the way you built it. Small ones turn fast, heavy ones are fast and push others away. A ship that is heavy on one side pulls to that side.", ...Object.values(TALENTS).map(([a, b]) => `<b>${a}</b>: ${b}.`)]],
+      ["Your ship", ["It flies the way you built it. Small ones turn fast, heavy ones are fast and push others away. An uneven ship turns faster one way but can still fly straight.", ...Object.values(TALENTS).map(([a, b]) => `<b>${a}</b>: ${b}.`)]],
     ] : [
-      ["Scrapyard", [steer, `${tap} for a run-up. Hit them with your nose, because that breaks the most.`, "Rooms break off where they are hit. The last one with more than a seat wins.", "Breaking a room of somebody repairs most of the damage on yours.", "The press gets smaller, and in the end everything rusts."]],
+      ["Scrapyard", [steer, `${tap} for a run-up. Hit them with your nose. The blue arc blocks some of the hit. Aim for their sides.`, "Rooms break off where they are hit. The last one with more than a seat wins.", "Breaking a room of somebody repairs most of the damage on yours.", "The press gets smaller, and in the end everything rusts."]],
       ["Only a seat left?", ["Then you are a <b>pest</b>. Nobody can hurt you. Fly over scrap to grab it, and throw it at whoever is still whole."]],
       ["Your ship", ["Nothing happens to your real ship. After this it is whole again.", ...Object.values(TALENTS).map(([a, b]) => `<b>${a}</b>: ${b}.`)]],
     ];

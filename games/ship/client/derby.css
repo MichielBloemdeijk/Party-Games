@@ -1,43 +1,49 @@
 /* The race and the scrapyard */
-#derby { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; --side: max(14px, env(safe-area-inset-left)); --low: max(16px, env(safe-area-inset-bottom)); }
+#derby { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; font-family: var(--title); --side: max(14px, env(safe-area-inset-left)); --low: max(16px, env(safe-area-inset-bottom)); }
 body.derby #hud > :not(#banner), body.derby #plates, body.derby #touch { display: none !important; }
-#derby .menu { position: absolute; left: var(--side); top: max(12px, env(safe-area-inset-top)); min-height: 38px; padding: 6px 14px; border-radius: 8px; background: var(--bg); font-weight: 600; }
 #derby .top { position: absolute; left: 50%; top: max(14px, env(safe-area-inset-top)); translate: -50% 0; width: min(560px, calc(100vw - 210px)); text-align: center; pointer-events: none; }
-#derby .way { position: relative; height: 16px; margin: 4px 26px 0 8px; border-radius: 4px; background: repeating-linear-gradient(90deg, #fff 0 46px, #b9c2dc 46px 48px); box-shadow: 0 2px 8px #0006; }
-#derby .way::after { content: ""; position: absolute; right: -26px; top: -6px; width: 24px; height: 28px; background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 28'%3E%3Cpath d='M4 2h7v11h11a9 9 0 0 1-6 8.500V26H7v-5a11 11 0 0 1-3-8Z' fill='%23fff' stroke='%23161b29' stroke-width='1.500'/%3E%3C/svg%3E"); }
+#derby .top .way { position: relative; height: 16px; margin: 4px 26px 0 8px; border-radius: 5px; background: repeating-linear-gradient(90deg, #fff6e2 0 46px, #b9c2dc 46px 48px); box-shadow: inset 0 -4px 0 #23325735, 0 0 0 3px var(--ink), 0 6px 6px #0006; }
+#derby .top .way::after { content: ""; position: absolute; right: -26px; top: -6px; width: 24px; height: 28px; background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 28'%3E%3Cpath d='M4 2h7v11h11a9 9 0 0 1-6 8.500V26H7v-5a11 11 0 0 1-3-8Z' fill='%23fff' stroke='%23161b29' stroke-width='1.500'/%3E%3C/svg%3E"); }
 #derby .way i { position: absolute; top: 50%; width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; border: 2px solid #161b29; transition: left .2s linear; }
 #derby .way i.me { width: 22px; height: 22px; margin: -11px; border: 3px solid #161b29; outline: 2px solid #fff; z-index: 1; }
-#derby .status { margin-top: 9px; font-size: 16px; font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 3px #000; }
-#derby .place { position: absolute; left: calc(var(--side) + 2px); top: calc(max(12px, env(safe-area-inset-top)) + 46px); display: flex; align-items: baseline; font-weight: 850; text-shadow: 0 3px 10px #000c, 0 0 3px #000; pointer-events: none; transform-origin: left; }
+#derby .status { margin-top: 9px; display: inline-block; padding: 5px 16px; background: #2b3a86; border-radius: 9px; border: 3px solid var(--ink); font: 800 17px/1.1 var(--title); box-shadow: inset 0 -4px 0 #1a2460, 0 3px 0 #0b103055; }
+#derby .status:empty { display: none; }
+#derby .place { position: absolute; left: calc(var(--side) + 2px); top: calc(max(12px, env(safe-area-inset-top)) + 46px); display: flex; align-items: baseline; font-weight: 850; transform: skewX(-7deg); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink); pointer-events: none; transform-origin: left; }
 #derby .place b { font-size: 62px; line-height: 1; font-variant-numeric: tabular-nums; }
 #derby .place span { font-size: 24px; }
+#derby .place span, #derby .place small { -webkit-text-stroke-width: 3px; }
 #derby .place small { margin-left: 7px; font-size: 17px; font-weight: 700; }
 #derby .place.go { animation: pop .3s ease-out; }
 #derby .big { position: absolute; left: 50%; top: 31%; translate: -50% -50%; font-size: clamp(52px, 12vmin, 110px); font-weight: 900; line-height: 1; white-space: nowrap; text-shadow: 0 5px 22px #000c, 0 0 5px #000; pointer-events: none; }
 #derby .big.go { animation: pop .35s ease-out; }
-#derby .big.how { top: 50%; width: max-content; max-width: calc(100vw - 24px); padding: 18px 22px 16px; border-radius: 22px; background: #1b2136f2; border: 3px dashed #ffffff30; box-shadow: 0 10px 40px #0009; text-align: center; white-space: normal; text-shadow: none; }
-#derby .big.how b { display: block; font-size: clamp(26px, 6vmin, 42px); }
-#derby .big.how small { display: block; max-width: 420px; margin: 12px auto 0; font-size: 14.5px; line-height: 1.3; font-weight: 600; color: #ffffffc0; text-wrap: balance; }
+#derby .big.how { top: 50%; width: max-content; max-width: calc(100vw - 24px); padding: 18px 22px 16px; border-radius: 22px; background: #2b3a86; border: 4px solid var(--ink); box-shadow: inset 0 -7px 0 #1a2460, inset 0 4px 0 #5c70cf, 0 7px 0 #0b103055; text-align: center; white-space: normal; text-shadow: none; }
+#derby .big.how b { display: block; color: var(--accent); font-size: clamp(26px, 6vmin, 42px); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; transform: skewX(-6deg); }
+#derby .big.how small { display: block; max-width: 420px; margin: 12px auto 0; font-size: 14.5px; line-height: 1.3; font-weight: 600; color: #fff6e2; text-wrap: balance; }
 #derby .card { display: flex; justify-content: center; gap: 14px; margin-top: 14px; }
-#derby .card div { width: 178px; padding: 8px 8px 10px; border-radius: 16px; background: #ffffff12; }
+#derby .card div { width: 178px; padding: 8px 8px 10px; border-radius: 12px; background: #192657; box-shadow: inset 0 3px 0 #0b103059; }
 #derby .card svg { display: block; width: 100%; color: var(--ship); }
 #derby .card span { display: block; font-size: 16px; line-height: 1.2; font-weight: 750; }
 #derby .card .way { animation: run 1s linear infinite; }
 #derby .card .tap { animation: blink 1s ease-in-out infinite; transform-origin: 34px 38px; }
 #derby .home { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
-#derby .home svg { position: absolute; left: 66px; top: -26px; width: 72px; height: 52px; filter: drop-shadow(0 3px 5px #000a); animation: nudge .55s ease-in-out infinite alternate; }
+#derby .home svg { position: absolute; left: 0; top: 0; translate: 0 -50%; width: clamp(38px, 7vmin, 58px); filter: drop-shadow(0 3px 5px #000a); animation: nudge .55s ease-in-out infinite alternate; }
+#derby .home.nose svg { width: clamp(27px, 5vmin, 42px); animation: none; }
+#derby .home.nose path:first-child { display: none; }
 @keyframes run { to { stroke-dashoffset: -22; } }
 @keyframes blink { 50% { opacity: .15; } }
-@keyframes nudge { to { translate: 14px 0; } }
+@keyframes nudge { to { transform: translateX(8px); } }
 #derby .say { position: absolute; left: 50%; bottom: calc(var(--low) + 92px); translate: -50% 0; width: max-content; max-width: calc(100vw - 28px); text-align: center; text-wrap: balance; font-size: 19px; font-weight: 700; text-shadow: 0 1px 4px #000, 0 0 4px #000; pointer-events: none; }
-#derby .do { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(var(--low) + 6px); width: 104px; height: 104px; padding: 8px 4px; border: 4px solid #161b29; border-radius: 50%; background: var(--accent); color: #161b29; display: grid; align-content: center; justify-items: center; gap: 1px; touch-action: none; }
+#derby .do { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(var(--low) + 6px); width: 104px; height: 104px; padding: 8px 4px; border: 4px solid #161b29; border-radius: 50%; background: var(--accent); color: var(--ink); box-shadow: inset 0 -6px 0 #d98a1a, inset 0 4px 0 #fff7, 0 4px 0 #0b103055; display: grid; align-content: center; justify-items: center; gap: 1px; touch-action: none; }
 #derby .do svg { width: 46px; height: 46px; display: block; }
-#derby .do b { font-size: 12.5px; line-height: 1.05; max-width: 82px; }
-#derby .do.empty { background: #232b40cc; color: #ffffff70; border-color: #ffffff30; }
+#derby .do b { font: 800 14px/1 var(--title); max-width: 82px; }
+#derby .do.empty { background: #232b40cc; color: #ffffff70; border-color: #ffffff30; box-shadow: none; }
+#derby .do.waiting { background: #172348ee; color: #fff6e2; }
+#derby .do.waiting::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: conic-gradient(var(--accent) var(--charge), #ffffff22 0); mask-image: radial-gradient(closest-side, transparent 85%, black 87%); }
 #derby .do.full { animation: pop .3s ease-out; }
 #derby .do:active { scale: .94; }
 #derby .pins { position: absolute; inset: 0; pointer-events: none; }
-#derby .plate { font-size: 14px; font-weight: 750; }
+#derby .plate { font: 850 16px/1 var(--title); -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill; text-shadow: none; max-width: 82px; overflow: hidden; text-overflow: ellipsis; padding: 2px; }
+#derby .plate.self { font-size: 14px; -webkit-text-stroke: 0; background: var(--ink); padding: 3px 9px; border-radius: 10px; }
 #derby .plate.weak { opacity: .55; }
 #derby .pin { position: absolute; left: 0; top: 0; width: 0; height: 0; border: 9px solid transparent; border-left: 15px solid currentColor; border-right: 0; filter: drop-shadow(0 0 2px #000); }
 #derby .stick { left: 0; top: 0; bottom: auto; opacity: .9; }

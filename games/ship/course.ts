@@ -112,12 +112,17 @@ function shortcuts(c: Course, clear: (x: number, y: number) => number): Cut[] {
   return out;
 }
 
+/** The strip behind the start line holds three rows of ships. */
+export const GRID = 10 * STEP;
+
 /** How far somebody is, never far from where they just were. `off` is how far they are from the middle of the course. */
 export function follow(c: Course, x: number, y: number, was: number): { at: number; off: number } {
   let best = 0, d = Infinity;
   const i0 = Math.max(0, Math.floor(was / STEP) - 10), i1 = Math.min(c.line.length - 1, Math.floor(was / STEP) + 12);
   for (let i = i0; i <= i1; i++) { const l = Math.hypot(c.line[i].x - x, c.line[i].y - y); if (l < d) { d = l; best = i; } }
   const p = c.line[best], dx = x - p.x, dy = y - p.y, along = dx * Math.sin(p.a) + dy * Math.cos(p.a);
+  // Negative metres do not count as progress, but the grid is still road.
+  if (!best && along < 0) d = Math.hypot(dx * Math.cos(p.a) - dy * Math.sin(p.a), Math.min(0, GRID + along));
   return { at: Math.max(0, Math.min(c.long, best * STEP + Math.max(-STEP, Math.min(STEP, along)))), off: d };
 }
 /** Where somebody is in a shortcut: along it and beside it. */
