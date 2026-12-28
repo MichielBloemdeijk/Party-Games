@@ -72,10 +72,13 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
   }
 
   const person = mates.some(([, m]) => !m.bot);
+  // A yank ends one step from me, on their side. There has to be floor there.
+  const room = (m: Player) => { const d = Math.hypot(m.x - p.x, m.y - p.y) || 1; return safe(p.x + ((m.x - p.x) / d) * 1.1, p.y + ((m.y - p.y) / d) * 1.1); };
   if (saving && q) {
     // It takes a moment to notice. A bot that plays with a person is always quick.
     b.saveAt ||= sim.time + B.reaction * (q.bot ? 2 + sim.rng() * 5 : 1.5);
-    b.yank = sim.time > b.saveAt && sim.solidAt(p.x, p.y);
+    // Not to drop them again: first a step inwards, unless time runs out.
+    b.yank = sim.time > b.saveAt && sim.solidAt(p.x, p.y) && (room(q) || q.hang < 1.2);
     b.next = 0.08;
     if (!drifting) { const d = Math.hypot(q.x - p.x, q.y - p.y) || 1, back = d < mode.bandLength ? 1 : 0.4; walk(((p.x - q.x) / d) * back, ((p.y - q.y) / d) * back); }
     return;
@@ -100,7 +103,7 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
       if (!sim.active(o) || o.shield > 0 || sim.sameTeam(p, o)) continue;
       const k = ((o.x - p.x) * gx + (o.y - p.y) * gy) / (gap * gap);
       if (k < 0.1 || k > 0.9 || Math.hypot(o.x - p.x - gx * k, o.y - p.y - gy * k) > 0.9) continue;
-      if (sim.rng() < B.yanks * (person ? 0.12 : 0.3)) b.yank = true;
+      if (room(m) && sim.rng() < B.yanks * (person ? 0.12 : 0.3)) b.yank = true;
     }
   };
   // Where the band pulls you, and how far it is stretched. For two that is simply the other one.

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { TILE, HEX_FLOOR } from "../../../core/shared/floor.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
+import { botThink, newBrain } from "../bots.ts";
 import { hanging, matesOf, strandsOf, tension } from "../group.ts";
 import { IDLE, Input, type Command, type Fx } from "../schema.ts";
 import { ElasticSim } from "../sim.ts";
@@ -198,6 +199,23 @@ describe("who plays with whom", () => {
     for (let i = 0; i < 60 * 600 && !results.length; i++) sim.tick(DT);
     expect(results).toHaveLength(1); expect(results[0].players.filter((p) => p.place === 1)).toHaveLength(2);
     expect(results[0].players.reduce((n, p) => n + p.score, 0)).toBeGreaterThan(2);
+  });
+});
+
+describe("bots", () => {
+  test("one at the very edge steps inwards before it yanks, so that its partner lands on floor", () => {
+    // It has noticed already, so only the floor can make it wait.
+    const g = setup(), brain = { ...newBrain(), saveAt: 1e-9 };
+    let edge = 14; while (g.sim.solidAt(edge + 0.05, 0)) edge += 0.05;
+    g.put("a", edge - 0.1, 0); g.put("b", edge + 2.5, 0); g.run(0.2);
+    expect(hanging(g.p("b"))).toBe(true);
+    let landing: boolean | undefined;
+    for (let i = 0; i < 180 && landing === undefined; i++) {
+      const cmd = botThink(g.sim, "a", g.p("a"), brain, DT), a = g.p("a"), d = g.gap();
+      if (cmd.yank) landing = g.sim.solidAt(a.x + ((g.p("b").x - a.x) / d) * 1.1, a.y + ((g.p("b").y - a.y) / d) * 1.1);
+      g.sim.apply("a", cmd, DT); g.sim.tick(DT);
+    }
+    expect(landing).toBe(true);
   });
 });
 
