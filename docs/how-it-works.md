@@ -97,6 +97,22 @@ A game that is about the other games can ask for one round of them, without impo
 - `written` in the order says who wrote which law, with its title. The page shows that during the countdown, which is a little longer then.
 - The browser shows the round in a frame inside the page that asked (`/crumble?round=<room>&laws=dark`), so sound and full screen stay on. The page gets the message `party-round-over` when it can take over again. A game can also open the normal room of another one like that, with `?visit` (`visiting` in `core/client/session.ts`).
 
+Such a game can also go on for days: `unsaved()` and `restore()` keep the match itself in `saves/<game>/match.json`, and `call()` shows people in other games that they are needed. `stays()` says whether the match goes on when nobody is there. What such games share is in `core/`:
+
+| Path | What it has |
+|---|---|
+| `core/shared/trip.ts` | Asking for a round, and an order when no answer comes |
+| `core/shared/laws.ts` | The laws, and which ones do something in a game |
+| `core/shared/lawbook.ts` | The laws that are played on top of any game: chains, swapping, the judge and so on |
+| `core/client/laws.ts` | What you see and hear of those. `tattletale.ts` has the sentences, `law-sounds.ts` the sounds |
+| `core/shared/long.ts` | How many people it needs to go on, and voting on the length |
+| `core/shared/finale.ts` | A battle in real time with three kinds of units, on any map of places and lanes |
+| `core/shared/story.ts`, `core/client/story.ts` | What is counted during a long game, the prizes at the end, and the pages with graphs and tables. Each game adds its own prizes |
+| `core/shared/news.ts` | News for the home planets in the ship: laws, places, wins and prizes. It is saved, and told until the ship has heard it |
+| `core/shared/ship.ts`, `core/client/visit.ts` | Talking to the ships between chapters, and the bar with the way back from a visit |
+| `core/client/long.css` | The style of those pages |
+| `core/client/long.ts` | The round in a frame on top of the map, and the big screen (`?watch`) |
+
 ## One game says something to another
 
 Anything else goes with `say(to, id, what)`: the other game hears it in `onSay()`, and what that returns comes back in `onHeard()` with the same id (`core/shared/talk.ts`). The answer is `null` when the other game is not running or does not listen, so always make your game work without one. What the two say to each other is described in their own README, because neither may import the other.
