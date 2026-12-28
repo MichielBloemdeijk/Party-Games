@@ -168,6 +168,14 @@ there.each(all)("%s works on an Android phone", async (id) => {
     expect(await wrong()).toEqual([]);
     await page.screenshot({ path: `test-results/${id}-phone-menu-${size === upright ? "upright" : "sideways"}.png` });
   }
+  // The leaderboards fit too, with their button to close them.
+  await page.getByRole("button", { name: "Leaderboards" }).tap();
+  for (const tab of ["Stats", "Awards", "Skill"]) await page.locator("#boards .tabs").getByRole("button", { name: tab }).tap();
+  await page.locator("#boards .board p").first().waitFor();
+  expect(await page.locator("#boards").evaluate((b) => { const r = b.getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth, r.bottom <= innerHeight, b.scrollWidth <= b.clientWidth]; })).toEqual([true, true, true, true]);
+  await page.screenshot({ path: `test-results/${id}-phone-leaderboards.png` });
+  await page.locator("#boards .close").tap();
+  expect(await page.locator("#menu .unfair").textContent()).toBe("");
   await page.locator("#menu .big").tap();
   await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
   await page.waitForTimeout(1500);

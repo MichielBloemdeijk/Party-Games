@@ -2,10 +2,10 @@
 
 Games for friends on the same network. One PC runs them, and everybody else only needs a browser, also on a phone. Nothing to install for them, no accounts, and bots fill the empty places.
 
-| [Crumble](games/crumble/README.md) | [Splat](games/splat/README.md) | [Flare](games/flare/README.md) | [Breach](games/breach/README.md) | [Ship](games/ship/README.md) | [Minigames](games/minigames/README.md) | [Should've Taken the Bus](games/walk/README.md) | [Two Seats](games/heist/README.md) | [War](games/war/README.md) |
-|---|---|---|---|---|---|---|---|---|
-| <img src="games/crumble/cover.jpg" alt="Crumble" width="200"> | <img src="games/splat/cover.jpg" alt="Splat" width="200"> | <img src="games/flare/cover.jpg" alt="Flare" width="200"> | <img src="games/breach/cover.jpg" alt="Breach" width="200"> | <img src="games/ship/cover.jpg" alt="Ship" width="200"> | <img src="games/minigames/cover.jpg" alt="Minigames" width="200"> | <img src="games/walk/cover.jpg" alt="Should've Taken the Bus" width="200"> | <img src="games/heist/cover.jpg" alt="Two Seats" width="200"> | <img src="games/war/cover.jpg" alt="War" width="200"> |
-| Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once | Dig, forge and build, until the wall between the clans falls | Build your own ship, put stickers on it and fly it with friends | Short games of about a minute, everybody for themselves | Walk home together, with the night bus right behind you | Rob a building with your crew, and find out who gets a seat in the car | All games together: fight over planets, write laws, and end with one big battle |
+| [Crumble](games/crumble/README.md) | [Splat](games/splat/README.md) | [Flare](games/flare/README.md) | [Breach](games/breach/README.md) | [Elastic](games/elastic/README.md) | [Ship](games/ship/README.md) | [Minigames](games/minigames/README.md) | [Should've Taken the Bus](games/walk/README.md) | [Two Seats](games/heist/README.md) | [War](games/war/README.md) |
+|---|---|---|---|---|---|---|---|---|---|
+| <img src="games/crumble/cover.jpg" alt="Crumble" width="200"> | <img src="games/splat/cover.jpg" alt="Splat" width="200"> | <img src="games/flare/cover.jpg" alt="Flare" width="200"> | <img src="games/breach/cover.jpg" alt="Breach" width="200"> | <img src="games/elastic/cover.jpg" alt="Elastic" width="200"> | <img src="games/ship/cover.jpg" alt="Ship" width="200"> | <img src="games/minigames/cover.jpg" alt="Minigames" width="200"> | <img src="games/walk/cover.jpg" alt="Should've Taken the Bus" width="200"> | <img src="games/heist/cover.jpg" alt="Two Seats" width="200"> | <img src="games/war/cover.jpg" alt="War" width="200"> |
+| Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once | Dig, forge and build, until the wall between the clans falls | Pairs on a rubber band sweep each other off the floor | Build your own ship, put stickers on it and fly it with friends | Short games of about a minute, everybody for themselves | Walk home together, with the night bus right behind you | Rob a building with your crew, and find out who gets a seat in the car | All games together: fight over planets, write laws, and end with one big battle |
 
 **Works on:** Windows and Android, in Chrome or Edge. A Windows PC runs the games. Every game can be played with touch controls. Other systems may work too, but nobody tests them for now.
 
@@ -62,7 +62,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Make a change, share it, work together, or add a game |
 | [docs/how-it-works.md](docs/how-it-works.md) | See how the parts fit together and which file does what |
-| [Crumble](games/crumble/README.md), [Splat](games/splat/README.md), [Flare](games/flare/README.md), [Breach](games/breach/README.md), [Ship](games/ship/README.md), [Minigames](games/minigames/README.md), [Should've Taken the Bus](games/walk/README.md), [Two Seats](games/heist/README.md), [War](games/war/README.md) | Learn the controls and code of one game |
+| [Crumble](games/crumble/README.md), [Splat](games/splat/README.md), [Flare](games/flare/README.md), [Breach](games/breach/README.md), [Elastic](games/elastic/README.md), [Ship](games/ship/README.md), [Minigames](games/minigames/README.md), [Should've Taken the Bus](games/walk/README.md), [Two Seats](games/heist/README.md), [War](games/war/README.md) | Learn the controls and code of one game |
 | [docs/balance.md](docs/balance.md) | Find out what is too strong or too weak |
 | [docs/porting.md](docs/porting.md) | Make a version in Godot, Unreal or another engine |
 | [AGENTS.md](AGENTS.md) | Let an AI agent work on it. Most of them read this by themselves |
@@ -72,8 +72,8 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 In this order, because each step uses the one before. The groundwork is there: lasting players, and the result of every finished match.
 
 1. **Party mode.** A main game with single rounds of the other games in between. Needs a way to start a game from outside with a mode, time limit and players, to get the places back, and to move everybody to the next page. Starts small, with rounds of Crumble and Splat.
-2. **Leaderboards**, per game and mode, from the stored results. Matches with changed settings are marked, so they can be left out.
-3. **Achievements**, from results and from things that happen during a match.
+2. **Leaderboards**: done. Skill, stats and awards, per game and for all games together, see [how it works](docs/how-it-works.md#leaderboards).
+3. **Achievements**: done. Every game has its own, and there are a few across all games. The list is in the menu.
 4. **More games.** The shared player still has two weapons, a dash and a barrier. Those become optional with the first game that is not about shooting.
 5. **Better graphics with Godot or Unreal, and Blender.** The server stays, and only the screen is made again, see [docs/porting.md](docs/porting.md). This is also when real apps for Windows and Android come in. Until then the browser is enough. First a small test that joins a Flare lobby, which can be done at any time.
 

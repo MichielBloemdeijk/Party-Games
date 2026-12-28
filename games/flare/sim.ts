@@ -6,9 +6,9 @@ import { defaultContent } from "./library.ts";
 import { AROUND, SIZE, buildGalaxy, isOpen, wedgeOf } from "./map.ts";
 import { relocate, resolve, type Claim, type Edge } from "./resolve.ts";
 import { spread, stormAt } from "./storms.ts";
-import { BUILD, WRECK, budget, friends, isStorm, powerCache, shielded, type Extra, type Order, type World } from "./rules.ts";
+import { BUILD, WRECK, budget, friends, isStorm, powerCache, reach, shielded, type Extra, type Order, type World } from "./rules.ts";
 import { MINDS } from "./minds.ts";
-import { FlareState, Player, type Fx, type Plan } from "./schema.ts";
+import { FlareState, Player, type Fx, type Note, type Plan } from "./schema.ts";
 import type { Content } from "./spec.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -28,6 +28,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   readonly rng: () => number;
   protected emit: (f: Fx) => void;
   protected tell: (id: string, type: string, data: unknown) => void;
+  /** Called `note` everywhere else, but the campaign has its own with that name. */
+  private remark?: (f: Note) => void;
   /** The galaxy as plain lists, because those are much faster to read than the synced ones. */
   land: number[] = Array(SIZE).fill(0);
   lanes: number[] = Array(SIZE).fill(0);
@@ -47,11 +49,12 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   protected clock = 0;
   private age = 0;
 
-  constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; rng?: () => number } = {}) {
+  constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; note?: (f: Note) => void; rng?: () => number } = {}) {
     super();
     this.content = opts.content ?? defaultContent();
     this.emit = opts.emit ?? (() => {});
     this.tell = opts.tell ?? (() => {});
+    this.remark = opts.note;
     this.rng = opts.rng ?? Math.random;
     for (const k of ["land", "lanes", ...LAYERS] as const) for (let i = 0; i < SIZE; i++) this.state[k].push(0);
     this.contentChanged();
@@ -313,6 +316,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     }
     const { gains, fallen, fx } = resolve(w, claims, this.edge());
     for (const f of fx) this.emit(f);
+    if (this.remark) for (const f of fx) if (f.k === "take" && this.throughGate(claims.find((c) => c.by === f.by && c.to === f.at))) this.remark({ k: "gate", at: f.at, by: f.by });
     const loot = [...fallen].map(([o, by]) => [by, Math.floor(this.empire(o)!.energy * this.content.world.main.coreLoot)] as const);
     for (const [o, n] of [...gains, ...loot]) this.empire(o)!.energy += n;
     for (const [o, by] of fallen) {
@@ -334,6 +338,16 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const last = Math.round(this.mode.finalRound);
     if (last && s.round > last && this.contestants > 1) this.collapse();
     this.next();
+  }
+
+  /** Did this fleet need a hypergate to get there? */
+  private throughGate(c?: Claim): boolean {
+    // The galaxy of the plan just before the fleet arrived there. New fleets are launched along a lane.
+    const d = c && this.drafts.get(c.by - 1), h = d?.history.findLast((x) => x.owners[c!.to] !== c!.by);
+    // A plan of a campaign that goes on after a restart has no history.
+    if (!c || !d || !h) return false;
+    const m = d.log[h.log], w = this.worldOf(h);
+    return m?.to === c.to && m.from === c.from && !reach(w, c.from, powerCache(w), false).has(c.to);
   }
 
   /** The end of the galaxy: only the largest side survives. When that is a tie, the one with the most energy. */

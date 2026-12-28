@@ -1,18 +1,16 @@
-import { TILES, tileAt, type Tile } from "../../core/shared/hex.ts";
+import { HEX_FLOOR, type FloorGrid } from "../../core/shared/floor.ts";
+import type { Tile } from "../../core/shared/hex.ts";
 import { TILE } from "./schema.ts";
 import type { LevelDef } from "./spec.ts";
 
 /** How a level is divided into tiles. Hexagons for floors that fall apart, squares for rooms with walls. */
-export interface Grid {
+export interface Grid extends FloorGrid {
   readonly kind: LevelDef["grid"];
-  readonly tiles: readonly Tile[];
-  /** Index of the tile under a point, or -1 outside the grid. */
-  at(x: number, y: number): number;
   /** Ghosts can wander off this far from the middle. */
   readonly reach: number;
 }
 
-export const HEX: Grid = { kind: "hex", tiles: TILES, at: tileAt, reach: 24 };
+export const HEX: Grid = { ...HEX_FLOOR, reach: 24 };
 
 /** Square tiles are this wide. Two of them make a comfortable door. */
 export const SQUARE_SIZE = 1.5;
@@ -35,7 +33,7 @@ export const SQUARE: Grid = { kind: "square", tiles: squares, at: (x, y) => cell
 
 export const gridOf = (level: LevelDef | undefined): Grid => (level?.grid === "square" ? SQUARE : HEX);
 /** The state always holds this many tiles. Smaller grids leave the rest empty. */
-export const MAX_TILES = Math.max(TILES.length, squares.length);
+export const MAX_TILES = Math.max(HEX.tiles.length, squares.length);
 
 type States = ArrayLike<number>;
 

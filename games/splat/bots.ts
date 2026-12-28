@@ -455,7 +455,7 @@ function blocked(s: Self, a: number, up: number): boolean {
   if (gun?.blastRadius) {
     // Not onto its own feet. Somebody this close is only worth it with health to spare.
     const r = gun.blastRadius + 0.5, wall = castRay(sim.solids(), eye.x, eye.y, eye.z, Math.cos(p.aim) * Math.cos(p.pitch) * r, Math.sin(p.aim) * Math.cos(p.pitch) * r, Math.sin(p.pitch) * r, size);
-    if (wall || (d + 1 < r && (sim.mode.oneHit || p.hp < gun.damage || foe!.hp > gun.damage * 1.5))) return true;
+    if (wall || (foe && d + 1 < r && (sim.mode.oneHit || p.hp < gun.damage || foe.hp > gun.damage * 1.5))) return true;
   }
   if (d <= 0.5) return false;
   if (gun?.blastRadius && foe && !foe.seen) {
