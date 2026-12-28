@@ -92,7 +92,7 @@ export class Cars {
       if (p.drift && !c.wasDrift) c.heave.v += 1.7; c.wasDrift = p.drift;
       if (on && c.rise < -2) c.heave.v += Math.max(-4.5, c.rise * 0.42); c.rise = on ? 0 : c.rise + (fall - c.rise) * k(20);
       const bump = c.rough * Math.sin(T * 61 + c.seed) * 0.6 + c.rough * Math.sin(T * 43 + c.seed * 3) * 0.4;
-      const lean = c.roll.step(Math.max(-0.13, Math.min(0.13, -p.yaw * v * 0.0021 - p.drift * 0.03)) + bump * 0.02, dt), dive = c.pitch.step(Math.max(-0.05, Math.min(0.045, c.speedUp * 0.0011)) + bump * 0.012, dt), heave = c.heave.step(on ? bump * 0.02 : 0.05, dt);
+      const lean = c.roll.step(Math.max(-0.11, Math.min(0.11, -p.yaw * v * 0.0021 - p.drift * 0.03)) + bump * 0.02, dt), dive = c.pitch.step(Math.max(-0.05, Math.min(0.045, c.speedUp * 0.0011)) + bump * 0.012, dt), heave = c.heave.step(on ? bump * 0.02 : 0.05, dt);
 
       // ---- where it is, and which way it points
       if (p.spin > 0) { if (!c.spinFrom) c.spinFrom = p.spin; const t = 1 - p.spin / c.spinFrom; c.spin = (1 - (1 - t) ** 1.7) * Math.PI * 4; } else { c.spinFrom = 0; c.spin = 0; }
@@ -135,7 +135,7 @@ export class Cars {
       // The road under a car is dark, also without real shadows.
       G.spot(x, y, z, f.clone().multiplyScalar(2.55 + lift * 0.2), s.clone().multiplyScalar(1.35 + lift * 0.2), "#05060f", (software ? 0.62 : 0.5) * close, 1);
       // Neon below it: your own colour, and brighter with a boost, sparks or Surge.
-      const neon = p.surge > 0 ? SURGE : p.boosting ? BOOST : spark ? SPARKS[spark] : own, strong = (p.surge > 0 ? 0.75 + 0.15 * Math.sin(this.time * 7) : p.boosting ? 0.8 : spark ? 0.7 : 0.26) * close;
+      const neon = p.surge > 0 ? SURGE : p.boosting ? BOOST : spark ? SPARKS[spark] : own, strong = (p.surge > 0 ? 0.75 + 0.15 * Math.sin(this.time * 7) : p.boosting ? 0.8 : spark ? 0.7 : 0.4) * close;
       G.spot(x, y + 0.01, z, f.clone().multiplyScalar(3.4), s.clone().multiplyScalar(2.3), neon, strong, 0);
       if (far < 60) G.spot(x + f.x * 7.4, y + f.y * 7.4 + 0.02, z + f.z * 7.4, f.clone().multiplyScalar(5.6), s.clone().multiplyScalar(2.7), "#dfe8ff", (o.mine ? 0.2 : 0.14) * close, 0, true);
     }

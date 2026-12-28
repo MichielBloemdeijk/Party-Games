@@ -135,7 +135,7 @@ export class Shaper {
 export function carMaterial(map: THREE.Texture): Solid {
   return patch(solid({ vertexColors: true, map, roughness: 1, metalness: 1 }), {
     key: "race-car", attributes: "attribute vec4 stuff;", head: "varying vec4 vStuff;", move: "vStuff = stuff;", rough: "roughnessFactor = vStuff.x;", normal: "metalnessFactor = vStuff.y;",
-    light: "totalEmissiveRadiance += diffuseColor.rgb * vStuff.z * 2.6;",
+    light: "totalEmissiveRadiance += diffuseColor.rgb * (vStuff.z * 2.6 + vStuff.w * .14);",
     end: `vec3 cv = normalize(vViewPosition); float cf = 1. - saturate(dot(normal, cv)), cs = dot(reflect(-cv, normal), normalize(vec3(-.35, .78, .5)));
       outgoingLight += vStuff.w * ((.35 + .65 * diffuseColor.rgb) * cf * cf * cf * .22 + vec3(.9, .95, 1.) * (smoothstep(.86, .96, cs) * .06 + smoothstep(.955, .975, cs) * .2));`,
   });

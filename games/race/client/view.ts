@@ -26,7 +26,7 @@ export class View {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: software, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "night", { grade: { tilt: 0 } });
-    this.cars = new Cars(this.scene); this.show = new Show(this.scene);
+    this.cars = new Cars(this.scene); this.show = new Show(this.scene, this.cars);
   }
   setPhone(on: boolean): void { this.phone = on; this.w = 0; }
 
@@ -38,7 +38,7 @@ export class View {
     this.world?.dispose(); this.things?.dispose();
     this.world = new World(this.scene, { track: this.track, id, rules: content.drive.main }); this.things = new Things(this.scene, this.track);
     this.studio.set(this.world.place.mood, { ...this.world.place.light, grade: { tilt: 0, ...this.world.place.light?.grade } });
-    this.chase.cut();
+    this.chase.cut(); this.show.clear();
   }
 
   update(state: RaceState, content: Content, list: readonly Seen[], dt: number, tour: boolean): void {
@@ -47,8 +47,8 @@ export class View {
     this.world?.update(state, dt); this.things?.update(state, dt);
     this.cars.update(list, state, content, dt, this.camera, this.track);
     const o = list.find((q) => q.id === this.target) ?? list[0];
-    if (tour || !o) this.chase.tour(this.camera, this.track, this.time, content); else this.chase.update(this.camera, o, content, dt, this.show.fx.trauma);
-    this.show.update(list, content, this.camera, dt);
+    if (tour || !o) this.chase.tour(this.camera, this.track, this.time, content); else this.chase.update(this.camera, o, content, dt, this.show.fx.trauma, this.track);
+    this.show.update(list, content, this.camera, dt, this.track);
     if (o && !tour) this.studio.look(o.x, o.z, o.y, 30); else this.studio.look(this.camera.position.x, this.camera.position.y - 8, this.camera.position.z, 40);
     this.studio.render(dt);
     showLaws(this.camera, new Map(list.map((q) => [q.id, { x: q.x, y: q.y, z: q.z }])) as never, 1.6);

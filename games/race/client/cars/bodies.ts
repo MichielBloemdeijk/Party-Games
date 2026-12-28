@@ -144,7 +144,7 @@ function rearWing(s: Shaper, model: Model, own: string, trim: string, deep: stri
   // The flap: a board with the name of the car, that lies flat when the wing is open.
   s.bone = BONE.flap; s.mat = LACQUER; const L = F.long, wide = w - 0.03;
   s.wing([[-L, 0.03], [-L, 0], [-0.02, -0.02], [0.03, 0], [0.02, 0.035]], [-wide, -wide * 0.72, wide * 0.72, wide].map((z) => ({ z })), (i) => (i === 1 ? own : trim));
-  if (near) { s.mat = { ...LACQUER, coat: 0.3 }; s.picture(NAME[model], 2, [-L / 2, -0.024, 0], [0, 0, wide * 0.68], [-L * 0.46, 0.004, 0], own); }
+  if (near) { s.mat = { ...LACQUER, coat: 0.3, glow: 0.12 }; s.picture(NAME[model], 2, [-L / 2, -0.024, 0], [0, 0, wide * 0.68], [-L * 0.46, 0.004, 0], mix(own, "#ffffff", 0.25)); }
   s.bone = BONE.body;
 }
 
