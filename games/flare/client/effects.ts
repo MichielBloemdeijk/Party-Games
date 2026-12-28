@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { softDot } from "./art.ts";
 import { ADD, Many, SHARED, VEIL, clamp, clock, shared } from "./look.ts";
+import { BEADS, FOAM, cards } from "./water.ts";
 
 interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; r: number; g: number; b: number; drag: number }
 interface Flash { x: number; y: number; z: number; at: number; long: number; size: number; r: number; g: number; b: number; kind: number }
@@ -52,10 +53,18 @@ export class Effects {
     this.rings.mesh.renderOrder = -1;
     this.obj.add(this.dots, this.cards.mesh, this.beams.mesh, this.rings.mesh);
   }
+  /** Under water everything that burns is foam and bubbles instead. */
+  private water = false; private dry: Record<"dots" | "cards", string> | null = null;
+  wear(water: boolean): void {
+    if (water === this.water) return;
+    const dots = this.dots.material as THREE.ShaderMaterial, card = this.cards.mesh.material as THREE.ShaderMaterial; this.dry ??= { dots: dots.fragmentShader, cards: card.fragmentShader };
+    this.water = water; dots.fragmentShader = water ? BEADS : this.dry.dots; card.fragmentShader = water ? cards(this.dry.cards) : this.dry.cards; dots.needsUpdate = card.needsUpdate = true; this.clear();
+  }
+  private wet(c: THREE.Color): THREE.Color { return this.water && (c === FIRE || c === WHITE) ? FOAM : c; }
   resize(height: number, fov: number): void { this.k.value = height / Math.tan((fov * Math.PI) / 360) / 2; }
 
   spark(x: number, y: number, z: number, c: THREE.Color, vx: number, vy: number, vz: number, life: number, size: number, drag = 2.2): void {
-    const p = this.sparks[(this.at = (this.at + 1) % MAX)];
+    const p = this.sparks[(this.at = (this.at + 1) % MAX)]; c = this.wet(c); if (this.water) { life *= 1.5; drag += 1; }
     p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.life = p.max = life; p.size = size; p.r = c.r; p.g = c.g; p.b = c.b; p.drag = drag;
   }
   burst(x: number, y: number, z: number, c: THREE.Color, n: number, power: number, size = 1): void {
@@ -64,12 +73,12 @@ export class Effects {
       this.spark(x, y, z, c, Math.cos(a) * s * v, u * v, Math.sin(a) * s * v, 0.4 + Math.random() * 0.9, (0.07 + Math.random() ** 3 * 0.2) * size);
     }
   }
-  flash(kind: 0 | 1 | 2 | 3 | 4, x: number, y: number, z: number, c: THREE.Color, size: number, long: number): void { if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind }); }
+  flash(kind: 0 | 1 | 2 | 3 | 4, x: number, y: number, z: number, c: THREE.Color, size: number, long: number): void { c = this.wet(c); if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind }); }
   /** Nothing of somewhere else in the next picture. */
   clear(): void { this.flashes.length = this.shots.length = 0; for (const p of this.sparks) p.life = 0; }
   /** What burns stays behind, when everything else flies on. */
   readonly wind = new THREE.Vector3();
-  ring(x: number, z: number, c: THREE.Color, size: number, long = 0.8, y = 0.06): void { if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind: 9 }); }
+  ring(x: number, z: number, c: THREE.Color, size: number, long = 0.8, y = 0.06): void { c = this.wet(c); if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind: 9 }); }
   /** A shot that flies, and does something when it lands. */
   shot(x: number, y: number, z: number, tx: number, ty: number, tz: number, c: THREE.Color, wide: number, land: () => void = () => {}, speed = 9, tail = 0.32): void {
     if (this.shots.length < 200) this.shots.push({ x, y, z, tx, ty, tz, at: clock.value, long: Math.hypot(tx - x, ty - y, tz - z) / speed + 0.04, r: c.r, g: c.g, b: c.b, wide, tail, hit: false, land });
@@ -87,7 +96,7 @@ export class Effects {
       if (p.life <= 0) continue;
       p.life -= dt;
       const k = Math.exp(-dt * p.drag), f = clamp(p.life / p.max);
-      p.vx *= k; p.vy *= k; p.vz *= k; p.x += (p.vx + wind.x) * dt; p.y += (p.vy + wind.y) * dt; p.z += (p.vz + wind.z) * dt;
+      p.vx *= k; p.vy *= k; p.vz *= k; if (this.water) p.vy += dt * 2.6; p.x += (p.vx + wind.x) * dt; p.y += (p.vy + wind.y) * dt; p.z += (p.vz + wind.z) * dt;
       P.setXYZ(n, p.x, p.y, p.z); C.setXYZ(n, p.r * f * 2.2, p.g * f * 2.2, p.b * f * 2.2); S.setX(n, p.size * (0.5 + 0.7 * f)); n++;
     }
     this.dots.geometry.setDrawRange(0, n); this.dots.visible = n > 0; P.needsUpdate = C.needsUpdate = S.needsUpdate = n > 0;
