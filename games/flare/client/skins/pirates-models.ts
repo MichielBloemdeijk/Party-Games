@@ -18,6 +18,8 @@ const mauveGrass = ink("#a58fc0"), mauveCliff = ink("#8d7a9e"), mauveRock = ink(
 const clay = ink("#7a564e"), clay2 = ink("#63423c"), clayUnder = ink("#40292d"), clayTop = ink("#967062");
 const basalt = ink("#4a3f48"), basalt2 = ink("#383039"), basaltUnder = ink("#241f2a"), lava = ink("#ff7a2e", 3);
 
+/** Planks that have been in the wind for years. */
+const worn = ink("#8a745c"), tan2 = ink("#9c8769");
 const clodTop = ink("#8b8f86");
 
 /** A skin over rows of points. `pick` says which of the strips along it are there, so that each can have its own paint. */
@@ -57,11 +59,11 @@ function flag(add: Add, x: number, y: number, z: number, tall: number, long: num
   g.position.set(x + (way[0] * 0.495 - way[1] * 0.038) * long, y + tall - high * 0.45, z + (way[1] * 0.495 + way[0] * 0.038) * long); g.rotation.y = -Math.atan2(way[1] * 0.33 - way[0] * 0.104, way[0] * 0.33 + way[1] * 0.104); add(g);
 }
 /** A skull, lying on its back with its chin towards -z. */
-function skull(add: Add, x: number, y: number, z: number, s: number, tip = 0): void {
+function skull(add: Add, x: number, y: number, z: number, s: number, tip = 0, turn = 0): void {
   const g = new THREE.Group();
   g.add(part(ball(s, 1), bone, 0, 0, s * 0.18, [0, 0, 0], [1, 0.34, 0.86]), part(box(s * 0.95, s * 0.4, s * 0.5), bone, 0, -0.02 * s, -s * 0.72));
   both((k) => g.add(part(cone(s * 0.27, s * 0.12, 6, s * 0.27), hole, k * s * 0.4, s * 0.32, s * 0.04), part(box(s * 0.07, s * 0.1, s * 0.4), hole, k * s * 0.17, s * 0.17, -s * 0.8)));
-  g.position.set(x, y, z); g.rotation.x = tip; add(g);
+  g.position.set(x, y, z); g.rotation.set(tip, turn, 0); add(g);
 }
 
 /** A balloon, sewn of long strips in two shades, with a net around it, a cap on its nose and fins on its tail. */
@@ -106,7 +108,7 @@ function cannon(add: Add, x: number, y: number, z: number, s: number, side: numb
   const turn: V = side ? [0, 0, -side * Math.PI / 2] : [Math.PI / 2, 0, 0], k = (u: number): V => (side ? [x + side * u * s, y, z] : [x, y, z + u * s]);
   add(part(barrel, iron, ...k(0.4), turn, [s * 0.27, s * 1.3, s * 0.27]), part(cone(s * 0.27, s * 0.2, 6, s * 0.27), steel, ...k(1.02), turn));
 }
-function lantern(add: Add, x: number, y: number, z: number, s: number): void { add(part(box(s, s * 1.25, s), lamp, x, y, z), part(cone(s * 0.9, s * 0.6, 4, 0), dark, x, y + s * 0.9, z, [0, Math.PI / 4, 0]), part(box(s * 1.2, s * 0.2, s * 1.2), dark, x, y - s * 0.7, z)); }
+function lantern(add: Add, x: number, y: number, z: number, s: number): void { add(part(box(s, s * 1.25, s), lamp, x, y, z), part(cone(s * 0.9, s * 0.6, 4, 0), dark, x, y + s * 0.9, z, [0, Math.PI / 4, 0])); }
 /** A sail like the wing of a bat, on the side of a ship: poles from one point, and cloth between them. */
 function wing(add: Add, side: number, from: V, tips: V[]): void {
   const [x, y, z] = from, root: V = [side * x, y, z], line = tips.map((p): V => [side * p[0], p[1], p[2]]), rows: V[][] = [];
@@ -179,14 +181,14 @@ export function airship(strength: number): THREE.Group {
         add(rod([s * 0.38, -0.42, z], [s * 0.7, 0.02, z], 0.024, dark));
       }
       propeller(add, s * 0.86, 0.3, -1.38, 0.2, 3, s * 0.4);
-      for (const z of [-0.56, -0.2, 0.16, 0.52]) { cannon(add, s * 0.41, -0.46, z, 0.15, s); add(part(box(0.02, 0.15, 0.15), deep, s * 0.42, -0.46, z)); }
+      for (const z of [-0.56, -0.2, 0.16, 0.52]) { cannon(add, s * 0.41, -0.46, z, 0.15, s); add(part(sheet, deep, s * 0.43, -0.46, z, [0, Math.PI / 2, 0], [0.16, 0.16, 1])); }
       // Two towers of the castle.
       add(part(cone(0.1, 0.56, 8, 0.095), pine, s * 0.29, 0.26, -1.06), part(cone(0.15, 0.24, 8, 0), team, s * 0.29, 0.65, -1.06), part(cone(0.125, 0.05, 8, 0.125), dark, s * 0.29, 0.53, -1.06), part(box(0.05, 0.09, 0.02), pane, s * 0.29, 0.38, -0.96));
       flag(add, s * 0.29, 0.74, -1.06, 0.2, 0.17); lantern(add, s * 0.36, 0.16, -0.72, 0.075); lantern(add, s * 0.12, 0.13, 0.98, 0.06);
       for (const x of [0.09, 0.22]) add(part(sheet, pane, s * x, -0.02, -1.147, [0, 0, 0], [0.09, 0.12, 1]), part(sheet, pane, s * x, 0.24, -1.147, [0, 0, 0], [0.08, 0.1, 1]));
     });
     add(part(box(0.66, 0.26, 0.5), oak, 0, -0.02, -0.89), part(box(0.72, 0.045, 0.56), team, 0, 0.12, -0.89), part(box(0.5, 0.22, 0.34), pine, 0, 0.24, -0.97), part(box(0.58, 0.045, 0.42), team, 0, 0.36, -0.97), part(box(0.1, 0.17, 0.02), dark, 0, -0.03, -0.635));
-    add(part(ring(0.09, 0.016, 10), dark, 0, 0.27, -0.76)); for (const a of [0, 1.05, 2.1]) add(part(box(0.2, 0.014, 0.014), dark, 0, 0.27, -0.76, [0, 0, a]));
+    add(part(new THREE.TorusGeometry(0.09, 0.016, 4, 10), dark, 0, 0.27, -0.76)); for (const a of [0, 1.05, 2.1]) add(part(box(0.2, 0.014, 0.014), dark, 0, 0.27, -0.76, [0, 0, a]));
     // The masts.
     add(rod([0, -0.3, 0.6], [0, 1.0, 0.6], 0.032, dark), rod([0, -0.3, -0.1], [0, 1.2, -0.1], 0.036, dark), rod([0, 0.02, 1.04], [0, 0.28, 1.47], 0.034, dark));
     sail(add, 0, 0.56, 0.62, 0.8, 0.42, canvas, team); sail(add, 0, 0.93, 0.62, 0.56, 0.32, team);
@@ -194,7 +196,7 @@ export function airship(strength: number): THREE.Group {
     add(part(cone(0.07, 0.09, 8, 0.1), oak, 0, 1.13, -0.1), part(loft([[[0, 0.27, 1.44], [0, 0.06, 1.1]], [[0.04, 0.5, 1.0], [0.06, 0.08, 0.86]], [[0, 0.86, 0.62], [0, 0.1, 0.72]]]), tan));
     flag(add, 0, 1.12, -0.1, 0.34, 0.46, [0, -1], team, false);
     // The figurehead, all of gold, and the skull on the big sail.
-    add(part(gem(0.1), gold, 0, -0.02, 1.2, [0.5, 0, 0], [0.7, 1, 1.4])); skull(add, 0, 0.88, 0.13, 0.13, Math.PI / 2);
+    add(part(gem(0.1), gold, 0, -0.02, 1.2, [0.5, 0, 0], [0.7, 1, 1.4])); skull(add, 0, 0.9, 0.13, 0.13, Math.PI / 2, Math.PI);
     propeller(add, 0, -0.5, -1.3, 0.24, 4, 0.2);
   }
   return g;
@@ -212,7 +214,7 @@ function palm(add: Add, x: number, y: number, z: number, tall: number, lean: num
   const c = Math.cos(turn), s = Math.sin(turn), at = (u: number): V => [x + c * lean * u * u, y + tall * u, z + s * lean * u * u], tip = at(1);
   add(rod(at(0), at(0.5), tall * 0.075, bark), rod(at(0.48), tip, tall * 0.055, bark));
   for (let i = 0; i < 7; i++) {
-    const a = turn + (i / 7) * Math.PI * 2, r = tall * 0.62, p = (u: number, h: number, w: number): V => [tip[0] + Math.cos(a) * r * u - Math.sin(a) * w * r, tip[1] + h * tall, tip[2] + Math.sin(a) * r * u + Math.cos(a) * w * r];
+    const a = turn + (i / 7) * Math.PI * 2, r = 0.12 + tall * 0.46, p = (u: number, h: number, w: number): V => [tip[0] + Math.cos(a) * r * u - Math.sin(a) * w * r, tip[1] + h * tall, tip[2] + Math.sin(a) * r * u + Math.cos(a) * w * r];
     add(part(loft([[p(0, 0, 0), p(0, 0, 0)], [p(0.45, 0.13, -0.17), p(0.45, 0.13, 0.17)], [p(1, -0.12, -0.03), p(1, -0.12, 0.03)]]), i % 2 ? leaf : leaf2));
   }
 }
@@ -233,8 +235,8 @@ export function isle(kind: Place): THREE.Group {
     // Palms, a beach and a hut.
     island(add, { wide: 0.96, top: 0.08, low: -0.92, seed: 5, paint: [sand, grass, sand, cliff, under] });
     add(part(cone(0.44, 0.08, 9, 0.34), moss, -0.12, 0.14, -0.14));
-    house(add, -0.1, 0.16, -0.12, 0.42, 0.5); flag(add, 0.24, 0.1, -0.36, 0.8, 0.46, [0.8, 0.6]);
-    palm(add, 0.5, 0.08, 0.2, 0.5, 0.18, 0.6); palm(add, -0.56, 0.08, 0.3, 0.42, 0.16, 2.6); palm(add, -0.4, 0.08, -0.62, 0.46, 0.14, 4.1);
+    house(add, -0.1, 0.16, -0.12, 0.38, 0.5); flag(add, 0.24, 0.1, -0.36, 0.54, 0.5, [0.8, 0.6]);
+    palm(add, 0.5, 0.08, 0.2, 0.36, 0.18, 0.6); palm(add, -0.56, 0.08, 0.3, 0.32, 0.16, 2.6); palm(add, -0.4, 0.08, -0.62, 0.35, 0.14, 4.1);
     for (const [x, z, s] of [[0.24, 0.12, 0.08], [-0.42, 0.12, 0.09], [0.1, -0.52, 0.09], [0.36, -0.12, 0.06], [-0.6, -0.2, 0.07]]) add(part(ball(s, 0), leaf, x, 0.11 + s * 0.5, z, [0, x * 9, 0], [1.2, 0.9, 1.2]));
     for (const [x, z, a] of [[0.62, -0.36, 0], [-0.5, 0.56, 1], [0.7, -0.06, 2], [-0.8, -0.1, 0.6]]) add(part(ball(0.045, 0), a % 2 ? rock : cliff, x, 0.08, z, [a, a, 0]));
     // A chest that somebody forgot.
@@ -244,38 +246,40 @@ export function isle(kind: Place): THREE.Group {
   } else if (kind === "nebula") {
     // Blossom in the mist.
     island(add, { wide: 0.86, top: 0.02, low: -0.95, seed: 21, corners: 11, paint: [mauveGrass, pink2, mauveCliff, mauveRock, mauveUnder] });
-    for (const [x, z, s, h] of [[-0.3, -0.24, 0.36, 0.42], [0.38, -0.12, 0.27, 0.28], [-0.12, 0.46, 0.23, 0.22]]) {
+    for (const [x, z, s, h] of [[-0.3, -0.24, 0.36, 0.24], [0.38, -0.12, 0.27, 0.2], [-0.12, 0.46, 0.23, 0.16]]) {
       add(rod([x + 0.05, 0.02, z], [x, h * 0.6, z], s * 0.13, bark), rod([x, h * 0.5, z], [x + s * 0.5, h, z + s * 0.2], s * 0.08, bark));
-      add(part(ball(s, 1), pink, x, h + 0.06, z, [0, 0, 0], [1, 0.62, 1]), part(ball(s * 0.62, 1), pink2, x - s * 0.3, h + s * 0.44, z - s * 0.1, [0, 1, 0], [1, 0.7, 1]), part(ball(s * 0.6, 1), pink3, x + s * 0.7, h, z + s * 0.35, [0, 2, 0], [1, 0.7, 1]));
+      add(part(ball(s, 1), pink, x, h + 0.06, z, [0, 0, 0], [1, 0.62, 1]), part(ball(s * 0.62, 1), pink2, x - s * 0.3, h + s * 0.36, z - s * 0.1, [0, 1, 0], [1, 0.7, 1]), part(ball(s * 0.6, 1), pink3, x + s * 0.7, h, z + s * 0.35, [0, 2, 0], [1, 0.7, 1]));
     }
     // A gate, as in front of a shrine.
     both((s) => add(rod([0.36 + s * 0.17, 0.02, 0.4 - s * 0.1], [0.36 + s * 0.15, 0.44, 0.4 - s * 0.09], 0.035, team))); add(part(box(0.54, 0.06, 0.09), team, 0.36, 0.45, 0.4, [0, 0.53, 0]), part(box(0.42, 0.04, 0.06), deep, 0.36, 0.34, 0.4, [0, 0.53, 0]));
     for (const [a, y, s] of [[0.2, -0.1, 0.2], [1.25, -0.16, 0.24], [2.2, -0.08, 0.2], [3.2, -0.14, 0.24], [4.2, -0.06, 0.18], [5.2, -0.14, 0.22]]) add(part(ball(s, 1), mist, Math.cos(a) * (0.98 - s), y, Math.sin(a) * (0.98 - s), [0, a, 0], [1, 0.45, 1]));
-    flag(add, -0.52, 0.02, 0.3, 0.7, 0.4, [-0.6, 0.6]);
+    // A shrine between the trees.
+    house(add, 0.1, 0.02, 0.06, 0.3, 0.5, bone);
+    flag(add, -0.56, 0.02, 0.34, 0.54, 0.46, [-0.6, 0.6]);
   } else if (kind === "giant") {
     // Rich: two levels, a lighthouse, a waterfall, crystals and a village.
     island(add, { wide: 0.99, top: 0, low: -0.97, seed: 8, corners: 15, paint: [tealGrass, tealMoss, blueCliff, blueRock, blueUnder] });
-    island(add, { wide: 0.54, top: 0.3, low: -0.1, seed: 17, corners: 10, x: -0.22, z: -0.26, paint: [tealGrass, tealMoss, blueCliff, blueCliff, blueRock] });
+    island(add, { wide: 0.54, top: 0.2, low: -0.1, seed: 17, corners: 10, x: -0.22, z: -0.26, paint: [tealGrass, tealMoss, blueCliff, blueCliff, blueRock] });
     // The lighthouse.
     const [x, z] = [-0.42, -0.42];
-    [0.16, 0.14, 0.12, 0.1].forEach((r, i) => add(part(cone(r, 0.09, 9, r - 0.018), i % 2 ? wall : team, x, 0.355 + i * 0.09, z)));
-    add(part(cone(0.13, 0.03, 9, 0.13), dark, x, 0.685, z), part(cone(0.07, 0.08, 8, 0.07), pane, x, 0.735, z), part(cone(0.12, 0.1, 9, 0), team, x, 0.82, z), part(box(0.07, 0.12, 0.05), dark, x + 0.09, 0.37, z + 0.115, [0, 0.66, 0]));
+    [0.16, 0.14, 0.12, 0.1].forEach((r, i) => add(part(cone(r, 0.065, 9, r - 0.018), i % 2 ? wall : team, x, 0.24 + i * 0.065, z)));
+    add(part(cone(0.13, 0.03, 9, 0.13), dark, x, 0.48, z), part(cone(0.07, 0.06, 8, 0.07), pane, x, 0.52, z), part(cone(0.13, 0.09, 9, 0), team, x, 0.59, z), part(box(0.07, 0.1, 0.05), dark, x + 0.09, 0.26, z + 0.115, [0, 0.66, 0]));
     // Water: a pool, a fall, a brook and one more fall over the edge.
     const fall = (w: number, line: V[]) => part(loft(line.map(([px, py, pz]): V[] => [[px - w, py, pz + w], [px - w * 0.3, py + 0.012, pz + w * 0.3], [px + w * 0.3, py + 0.012, pz - w * 0.3], [px + w, py, pz - w]]), false, (c) => c !== 1), water);
-    const line: V[] = [[-0.06, 0.35, -0.06], [0.14, 0.32, 0.14], [0.2, 0.2, 0.2], [0.24, 0.045, 0.24], [0.42, 0.045, 0.42], [0.63, 0.015, 0.63], [0.69, -0.12, 0.69], [0.7, -0.62, 0.7]];
+    const line: V[] = [[-0.06, 0.25, -0.06], [0.14, 0.22, 0.14], [0.2, 0.14, 0.2], [0.24, 0.045, 0.24], [0.42, 0.045, 0.42], [0.63, 0.015, 0.63], [0.69, -0.12, 0.69], [0.7, -0.62, 0.7]];
     add(fall(0.09, line), part(loft(line.map(([px, py, pz]): V[] => [[px - 0.027, py + 0.012, pz + 0.027], [px + 0.027, py + 0.012, pz - 0.027]])), foam), part(ball(0.13, 1), foam, 0.7, -0.64, 0.7, [0, 0, 0], [1, 0.5, 1]), part(ball(0.1, 0), foam, 0.24, 0.05, 0.24, [0, 0, 0], [1, 0.4, 1]));
     for (const [px, pz, s, tilt] of [[0.62, -0.3, 0.17, 0.2], [0.74, -0.14, 0.11, -0.3], [0.5, -0.48, 0.12, 0.4], [-0.72, 0.28, 0.12, 0.3], [-0.6, 0.42, 0.08, -0.2]]) add(part(gem(s), s > 0.11 ? crystal : crystal2, px, s * 1.1, pz, [tilt, px * 5, tilt], [0.62, 1.75, 0.62]));
-    house(add, -0.24, 0.02, 0.5, 0.25, 0.4, wall); house(add, 0.1, 0.02, 0.74, 0.2, -0.3, wall); house(add, 0.6, 0.02, 0.2, 0.22, 1.3, wall); house(add, 0.05, 0.32, -0.5, 0.2, 0.9, wall);
-    for (const [px, pz, py, s] of [[-0.5, 0.62, 0, 0.12], [0.32, -0.7, 0, 0.15], [-0.6, -0.12, 0.3, 0.12], [0.34, 0.06, 0, 0.1], [0.46, -0.66, 0, 0.11], [-0.08, -0.68, 0.3, 0.09], [-0.78, 0.02, 0, 0.1], [-0.36, 0.78, 0, 0.09]]) pine3(add, px, py, pz, s);
+    house(add, -0.24, 0.02, 0.5, 0.25, 0.4, wall); house(add, 0.1, 0.02, 0.74, 0.2, -0.3, wall); house(add, 0.6, 0.02, 0.2, 0.22, 1.3, wall); house(add, 0.05, 0.22, -0.5, 0.2, 0.9, wall);
+    for (const [px, pz, py, s] of [[-0.5, 0.62, 0, 0.12], [0.32, -0.7, 0, 0.15], [-0.6, -0.12, 0.2, 0.1], [0.34, 0.06, 0, 0.1], [0.46, -0.66, 0, 0.11], [-0.08, -0.68, 0.2, 0.08], [-0.78, 0.02, 0, 0.1], [-0.36, 0.78, 0, 0.09]]) pine3(add, px, py, pz, s);
     // Bushes, stones and a path between the houses.
-    for (const [px, pz, py, s] of [[0.12, -0.18, 0.3, 0.06], [-0.44, 0.0, 0.3, 0.05], [0.04, 0.4, 0, 0.06], [-0.02, 0.86, 0, 0.05], [0.78, 0.14, 0, 0.06]]) add(part(ball(s, 0), leaf2, px, py + s * 0.6, pz, [0, px * 9, 0], [1.2, 0.9, 1.2]));
+    for (const [px, pz, py, s] of [[0.12, -0.18, 0.2, 0.06], [-0.44, 0.0, 0.2, 0.05], [0.04, 0.4, 0, 0.06], [-0.02, 0.86, 0, 0.05], [0.78, 0.14, 0, 0.06]]) add(part(ball(s, 0), leaf2, px, py + s * 0.6, pz, [0, px * 9, 0], [1.2, 0.9, 1.2]));
     for (const [px, pz, w] of [[-0.2, 0.68, 0.07], [-0.08, 0.6, 0.06], [0.03, 0.56, 0.06], [0.12, 0.5, 0.05]]) add(part(cone(w, 0.02, 6, w * 0.9), sand, px, 0.035, pz));
-    flag(add, -0.5, 0.0, 0.66, 0.55, 0.36, [-0.7, 0.5]);
+    flag(add, -0.5, 0.0, 0.66, 0.5, 0.42, [-0.7, 0.5]);
   } else {
     // Bare rock, where somebody has put up a tent.
     island(add, { wide: 0.88, top: -0.02, low: -0.8, seed: 33, corners: 9, paint: [clayTop, clay, clay, clay2, clayUnder] });
-    for (const [x, z, r, h, a] of [[-0.42, -0.3, 0.34, 0.8, 0.2], [-0.1, -0.52, 0.24, 0.5, 1], [-0.62, 0.12, 0.2, 0.36, 2]]) add(part(cone(r, h, 5, r * 0.3), clay2, x, h / 2 - 0.06, z, [0.06, a, 0.05]), part(cone(r * 0.33, h * 0.16, 5, r * 0.12), clayTop, x - 0.02, h + 0.01, z, [0.06, a, 0.05]));
-    add(part(cone(0.32, 0.4, 6, 0.02), team, 0.26, 0.18, 0.2), part(box(0.12, 0.17, 0.02), hole, 0.31, 0.08, 0.46, [-0.5, 0.2, 0])); flag(add, 0.26, 0.34, 0.2, 0.46, 0.38, [0.8, 0.4]);
+    for (const [x, z, r, h, a] of [[-0.42, -0.3, 0.36, 0.42, 0.2], [-0.02, -0.52, 0.26, 0.3, 1], [-0.62, 0.14, 0.2, 0.22, 2]]) add(part(cone(r, h, 5, r * 0.42), clay2, x, h / 2 - 0.06, z, [0.06, a, 0.05]), part(cone(r * 0.45, h * 0.18, 5, r * 0.26), clayTop, x - 0.02, h + 0.01, z, [0.06, a, 0.05]));
+    add(part(cone(0.38, 0.38, 6, 0.02), team, 0.26, 0.17, 0.2), part(box(0.12, 0.17, 0.02), hole, 0.31, 0.07, 0.51, [-0.5, 0.2, 0])); flag(add, 0.26, 0.32, 0.2, 0.26, 0.4, [0.8, 0.4]);
     add(part(ball(0.1, 0), clay2, -0.2, 0.02, 0.5), part(ball(0.07, 0), clay, 0.62, 0.0, -0.24), rod([0.45, -0.02, -0.42], [0.5, 0.3, -0.46], 0.03, bark), rod([0.48, 0.18, -0.44], [0.62, 0.34, -0.36], 0.018, bark), rod([0.49, 0.24, -0.45], [0.38, 0.4, -0.5], 0.018, bark));
   }
   return g;
@@ -308,7 +312,7 @@ export function post(kind: Kind): THREE.Group {
   if (kind === "core") {
     // A ring of jetties around the island, with towers, flags and lanterns.
     const n = 18, R = 0.4, at = (a: number, r: number, y: number): V => [Math.cos(a) * r, y, Math.sin(a) * r];
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; add(part(box(0.1, 0.022, 0.118), i % 2 ? plank : pine, ...at(a, R, 0), [0, -a, 0])); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; add(part(box(0.1, 0.022, 0.118), i % 2 ? worn : tan2, ...at(a, R, 0), [0, -a, 0])); }
     const hoop = (r: number, y: number, h: number, m: Paint) => add(part(loft([0, h].map((d) => Array.from({ length: n }, (_, i): V => at((i + 0.5) / n * Math.PI * 2, r, y + d))), true), m));
     hoop(0.456, -0.022, 0.05, team); hoop(0.35, -0.022, 0.04, team); add(part(loft([0.388, 0.414].map((r) => Array.from({ length: n }, (_, i): V => at((i / n) * Math.PI * 2, r, 0.02))), true), lamp));
     for (let i = 0; i < 4; i++) {

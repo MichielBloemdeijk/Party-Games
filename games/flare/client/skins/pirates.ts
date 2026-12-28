@@ -22,17 +22,19 @@ export const pirates: Skin = {
     // Below the edge of the world: the sea of clouds.
     return mix(col, mix(vec3(.05, .035, .11), vec3(.2, .1, .17), west) * (.7 + .6 * n), smoothstep(.0, -.16, up));
   }`,
-  // Two layers of clouds, round on top with dark seams between them, and lit from the side of the sunset. In the gaps it is deep blue.
-  ground: `float puff(vec2 p) { vec4 a = n4(p), b = n4(mat2(.8, .6, -.6, .8) * p * 2.8 + a.rg * .2); return a.r * .55 + a.g * .2 + (1. - b.b) * .3; }
+  // A soft carpet of haze far below, and on it heaps of cloud: every cell holds one round puff, and where they touch they melt together.
+  // They are lit from the side of the sunset, and in the gaps it is deep blue.
+  ground: `vec3 heap(vec2 p) { vec2 i = floor(p), f = p - i; vec3 sum = vec3(0.); float all = 0.;
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = vec2(x, y); float a = h1(dot(i + c, vec2(1.31, 7.17))), b = h1(a * 13.7 + .3); vec2 o = (f - c - vec2(a, b)) / (.55 + .5 * h1(a * 5.1 + b)); float h = 1. - dot(o, o), w = exp(h * 3.2); sum += vec3(o, h) * w; all += w; }
+      return sum / all; }
     vec3 ground(vec2 p, vec2 slope, float r) {
-      vec2 a = mat2(.83, -.56, .56, .83) * (p + slope * 15.) * .024 + t * vec2(.0011, .0005), b = mat2(.54, .84, -.84, .54) * (p + slope * 7.) * .037 + t * vec2(.002, .0008) + .37;
-      vec3 col = mix(vec3(.006, .011, .042), vec3(.02, .02, .07), n4(a * .7 + .2).g);
-      float n = puff(a), l = n - puff(a + vec2(.011, -.012)), k = smoothstep(.42, .66, n);
-      col = mix(col, mix(vec3(.022, .02, .075), vec3(.105, .058, .135), clamp(.4 + l * 3.6, 0., 1.)), k);
-      n = puff(b); l = n - puff(b + vec2(.012, .012)); k = smoothstep(.56, .72, n);
-      col *= 1. - .3 * smoothstep(.5, .64, n) * (1. - k);
-      col = mix(col, mix(vec3(.036, .027, .1), vec3(.2, .1, .165), clamp(.36 + l * 3.6, 0., 1.)), k * .85);
-      return col * (1.05 - .3 * smoothstep(.2, 1.4, r));
+      vec2 go = t * vec2(.03, .012), a = p + slope * 15. + go, b = p + slope * 7. + go * 1.8, sun = normalize(vec2(.55, -.83));
+      vec4 far = n4(mat2(.83, -.56, .56, .83) * a * .017), wide = n4(mat2(.54, .84, -.84, .54) * b * .013 + .37), fine = n4(b * .06);
+      vec3 col = mix(vec3(.008, .012, .046), vec3(.05, .032, .1), smoothstep(.3, .75, far.r));
+      vec2 q = b + (fine.rg - .5) * 2.4; mat2 m = mat2(.6, .8, -.8, .6); vec3 big = heap(q * .3), small = heap(m * q * .78 + 5.3); small.xy = small.xy * m;
+      float n = big.z * .6 + small.z * .26 + (wide.r - .5) * 2.6 + (fine.b - .4) * .35, k = smoothstep(-.1, .75, n), lit = clamp(.36 + dot(big.xy * .34 + small.xy * .15, sun) + .24 * n + (fine.g - .5) * .3, 0., 1.);
+      col = mix(col, mix(vec3(.034, .026, .098), mix(vec3(.12, .07, .155), vec3(.27, .145, .2), lit), smoothstep(.1, .75, lit)), k * .88);
+      return col * (1.02 - .3 * smoothstep(.2, 1.4, r));
     }`,
   // A maelstrom: arms of heavy cloud that run into a dark eye, with lightning deep inside.
   middle: `vec4 middle(vec2 p) {
