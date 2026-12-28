@@ -99,8 +99,9 @@ describe("The end of a round", () => {
     const sim: PartySim = new PartySim({ content, rng: rngFrom(seed), emit: (f) => { if (f.k === "do" && f.what === "last") last = sim.state.timer; if (f.k === "out" && !f.left) out.push(sim.state.timer); } });
     sim.toLobby(); sim.setMode(mode); sim.setBots(n); sim.onResult = () => { done = true; }; sim.startMatch();
     for (let t = 0; !done && t < 120; t += DT) sim.tick(DT);
+    const end = sim.state.timer; for (let t = 0; t < 2; t += DT) sim.tick(DT);
     const winners = [...sim.state.players.values()].filter((p) => p.place === 1);
-    return { last, end: sim.state.timer, out: out.at(-1) ?? -1, winners };
+    return { last, end, out: out.at(-1) ?? -1, winners };
   };
   for (const mode of ["magnets", "airlock", "swapshot"]) it(`${mode} ends in its finale, with a winner who still stands`, () => {
     for (const [n, seed] of [[2, 4], [5, 11], [9, 23], [12, 31]]) {

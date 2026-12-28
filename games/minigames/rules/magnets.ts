@@ -103,8 +103,12 @@ export class Magnets extends Mini {
     this.sim.do("last", "", 0, 0);
   }
 
+  /** The round is decided, but it runs on for a moment. Nothing may happen to the winner anymore. */
+  private won = false;
   override over(): boolean {
     if (!super.over()) return false;
+    this.won = true; this.core.v = 99;
+    for (const [, p] of this.sim.left()) p.vx = p.vy = 0;
     // The winner can be on the way down as well, with a heart left. Then the machine gives them back.
     for (const [, p] of this.sim.left()) if (!p.alive) Object.assign(p, { alive: true, x: 0, y: (this.core.r + this.s.r) / 2, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0, aim: Math.PI / 2, tag: this.core.n });
     return true;
@@ -112,6 +116,7 @@ export class Magnets extends Mini {
 
   step(dt: number): void {
     const S = this.sim, M = this.M, all = S.up(), c = this.core, s = this.s, now = s.timer;
+    if (this.won) { for (const [, p] of all) { const d = Math.hypot(p.x, p.y), most = s.r - 0.5; if (d > most) { p.x *= most / d; p.y *= most / d; } } return; }
     // Only a few left: the machine does not wait for its clock.
     const hurry = s.clock > M.ringWarn && S.left().length <= Math.min(3, S.all().length - 1) ? M.hurry : 1;
     if (this.finale >= 0) this.finale += dt;

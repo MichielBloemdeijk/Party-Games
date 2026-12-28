@@ -260,6 +260,8 @@ export class Airlock extends Mini {
   }
   override over(): boolean {
     if (!super.over()) return false;
+    // The round runs on for a moment: with the door shut, nothing can happen to the winner.
+    this.s.beat = CLOSED; this.s.clock = 9;
     // Whoever is left is pulled back in, because then the door shuts.
     for (const [, p] of this.sim.left()) if (!p.alive) Object.assign(p, { alive: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0 });
     for (const [, p] of this.sim.up()) { p.y = Math.max(p.y, 3 - this.s.r * DEEP); p.vx = p.vy = p.mx = p.my = p.tag = 0; }

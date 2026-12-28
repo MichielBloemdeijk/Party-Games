@@ -155,6 +155,7 @@ export class SwapShot extends Mini {
 
   step(dt: number): void {
     const S = this.sim, W = this.W, now = this.s.timer, late = Math.min(1, now / W.time);
+    if (this.won) { for (const [, p] of S.up()) if (!this.solid(tileAt(p.x, p.y))) { const t = this.nearest(p); p.x = t.x; p.y = t.y; p.vx = p.vy = 0; } return; }
     if (this.finale < 0) this.trade(dt);
     if (this.finale >= 0) this.finale += dt; else if (this.ripe()) this.middle();
     // Tiles don't like being stood on.
@@ -227,8 +228,11 @@ export class SwapShot extends Mini {
     // No more trades: from here it is only you and them.
     this.s.beat = 0; this.s.clock = 99;
   }
+  /** The round is decided, but it runs on for a moment. Nothing may happen to the winner anymore. */
+  private won = false;
   override over(): boolean {
     if (!super.over()) return false;
+    this.won = true;
     // Nobody wins in the air: whoever is left stands on a stone again.
     for (const [, p] of this.sim.left()) if (!p.alive || p.tag === FALLING || !this.solid(tileAt(p.x, p.y))) { const t = this.nearest(p); Object.assign(p, { alive: true, x: t.x, y: t.y, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0, tag: 0, meter: 0 }); }
     return true;
