@@ -4,8 +4,10 @@ import { TUNES, renderTune, type Tune } from "../client/sounds.ts";
 import { defaultContent } from "../library.ts";
 import { makeSolid } from "../solids.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
+import { newSenses, sense } from "../senses.ts";
 import { PaintSim } from "../sim.ts";
 import { NUKE_SHOW, ladder } from "../streaks.ts";
+import { placeOf, terrainOf } from "../terrain.ts";
 
 const DT = 1 / 60, FLAT = Array<string>(8).fill("............").join("\n");
 /** Everybody stands on an empty field of 24 by 16. */
@@ -39,10 +41,23 @@ describe("streaks", () => {
     g.splat("b", "a", 1);
     expect(g.p("a")).toMatchObject({ streak: 0, gold: false, held: 7 }); expect(g.p("b").kos).toBe(3); expect(g.has("shutdown", { id: "b", n: 13 })).toBe(true);
   });
+  test("a UAV lasts just as long when whoever called it is splatted, and shows enemies to the whole team", () => {
+    const g = setup("teamsplat", "a", "b", "c", "d"), S = g.sim.content.streaks.main, mate = [...g.s.players].find(([id, p]) => id !== "a" && p.team === g.p("a").team)![0], foe = [...g.s.players].find(([, p]) => p.team !== g.p("a").team)![0];
+    g.splat("a", foe, 3); expect(g.p("a").uav).toBe(S.uavTime);
+    g.splat(foe, "a", 1); expect(g.p("a").alive).toBe(false);
+    g.run(1); expect(g.p("a").uav).toBeCloseTo(S.uavTime - 1, 1);
+    if (!g.p(foe).alive) g.sim.spawn(foe);
+    // What a teammate knows, without seeing or hearing anything.
+    const senses = newSenses(), t = terrainOf(g.sim.field), q = g.p(mate);
+    sense(g.sim, mate, q, senses, g.sim.content.bots.hard, t, placeOf(t, q), DT); senses.pinged = -99; sense(g.sim, mate, q, senses, g.sim.content.bots.hard, t, placeOf(t, q), DT);
+    expect(senses.contacts.get(foe)).toMatchObject({ x: g.p(foe).x, y: g.p(foe).y, gone: false });
+    g.run(S.uavTime - 1.1); expect(g.p("a").uav).toBeGreaterThan(0);
+    g.run(0.2); expect(g.p("a").uav).toBe(0);
+  });
   test("only exist in modes that use them, and can be switched off", () => {
     const M = defaultContent().modes;
-    expect(Object.keys(M).filter((m) => M[m].streaks)).toEqual(["splatrace", "practice", "teamsplat", "realistic", "teamrealistic"]);
-    for (const m of Object.values(M)) if (m.streaks && m.winBy === "kos") expect(m.koTarget).toBeGreaterThan(defaultContent().streaks.main.nukeAt);
+    expect(Object.keys(M).filter((m) => M[m].streaks)).toEqual(["splatrace", "practice", "teamsplat", "realistic", "teamrealistic", "checkpoints", "hotspot", "flags", "tags", "battle"]);
+    for (const m of Object.values(M)) if (m.streaks && m.winBy === "kos" && m.goal === "splats") expect(m.koTarget).toBeGreaterThan(defaultContent().streaks.main.nukeAt);
     const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.on = false; g.splat("a", "b", 16);
     expect(g.p("a").streak).toBe(0); expect(g.s.nukeBy).toBe("");
     expect(ladder(defaultContent().streaks.main).map((r) => r.reward)).toEqual(["uav", "drop", "sentry", "strike", "rain", "gold", "nuke"]);

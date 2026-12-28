@@ -81,7 +81,7 @@ test("the rules note a fleet that needed a hypergate, once the plan is carried o
   /** Ann has a gate and a fleet far away from Bob, who has the other gate. Cat's system is next to Ann. */
   const play = (...orders: Order[]) => {
     const notes: Note[] = [], sim = new FlareSim({ rng: rngFrom(4), note: (f) => notes.push(f) }), s = sim.state;
-    sim.setBots(0); sim.setMode("conquest");
+    sim.setBots(0); sim.setMode("conquest"); sim.content.modes.conquest.countdown = 0;
     for (const id of SEATS) sim.addPlayer(id, id);
     sim.startMatch(); sim.tick(1 / 60);
     sim.land.fill(LAND.SUN); sim.lanes.fill(63);

@@ -14,5 +14,7 @@ export default defineGame({
     rink: (c) => { c.world.main.accel = 7; },
     coffee: (c) => { c.world.main.speed *= 1.4; c.world.main.dashCooldown *= 0.7; },
   },
+  // Every mode is about the same: dig, make gear and fight.
+  practice: { kind: () => "breach", seconds: (c) => c.world.main.practice },
   create: (opts) => new BreachSim(opts),
 });

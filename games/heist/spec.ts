@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** What makes a piece of loot special. See loot.ts for what each of these does. */
@@ -12,6 +12,7 @@ export type Shape = (typeof SHAPES)[number];
 export const SPEC = {
   world: {
     crews: pick("mix", ["mix", "stay"], "Mix: every robbery has new crews. Stay: you keep the crew of the first one"),
+    practice: practiceField(60),
     crewSize: num(3, 2, 4, "The largest crew. The car has one seat less"),
     speed: num(4.7, 1, 12, "Walking speed with empty hands"),
     accel: num(42, 5, 200),

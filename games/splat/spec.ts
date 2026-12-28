@@ -6,6 +6,32 @@ export const ROUND_OVERTIME = 10;
 /** Skipping what is left of a round: how many times faster the bots play it, and after how many seconds of their time whoever is ahead wins. */
 export const SKIP = { speed: 20, longest: 180 };
 
+/** What a mode is about. The rules are in goals.ts. */
+export const GOALS = ["splats", "ladder", "sticks", "lastball", "infected", "zones", "hill", "flags", "tags", "battle"] as const;
+
+const CLASS_FIELDS = {
+  name: text("New class"),
+  primary: ref("marker", "weapons", "Left mouse"),
+  secondary: ref("grenade", "weapons", "Right mouse", true),
+  health: num(1, 0.1, 5, "Multiplies health"),
+  moveSpeed: num(6.5, 1, 20),
+  moveAccel: num(60, 5, 300, "Lower = more slippery"),
+  jumpSpeed: num(8.6, 0, 25),
+  dashSpeed: num(17, 5, 60),
+  dashTime: num(0.2, 0.05, 1),
+  dashCooldown: num(3, 0, 20),
+  dashKnock: num(2, 0, 20),
+  dashDamage: num(20, 0, 200),
+  dashBreaksWalls: bool(true),
+  barrierMax: num(2, 0, 10, "0 = no bunkers"),
+  barrierCooldown: num(8, 0, 60),
+  barrierHealth: num(30, 1, 500),
+  barrierLife: num(15, 0.5, 120),
+  barrierLength: num(2.4, 0.5, 10),
+  barrierHeight: num(1.1, 0.4, 4),
+  barrierDistance: num(1.5, 0.8, 5),
+} as const satisfies Record<string, Field>;
+
 // Distances are in units (a player is about 1.6 tall). Times are in seconds.
 export const SPEC = {
   world: {
@@ -55,7 +81,8 @@ export const SPEC = {
     memory: num(8, 0, 30, "Seconds they go after somebody they no longer see"),
     careful: num(1, 0, 1, "How well they use cover: safe routes, hiding while hurt or reloading, and leaning around corners"),
     dodge: num(1, 0, 1, "How much they move sideways in a fight"),
-    abilityRate: num(1, 0, 3, "How eagerly they use grenades, bunkers and dashes"),
+    abilityRate: num(1, 0, 3, "How eagerly they use bunkers and dashes"),
+    grenades: num(1, 0, 1, "How well they use grenades: around corners, off walls and at the right moment. 0 = never"),
   },
   weapons: {
     name: text("New weapon"),
@@ -71,6 +98,7 @@ export const SPEC = {
     spread: num(0.012, 0, 0.6, "Radians"),
     speed: num(46, 5, 150),
     range: num(70, 2, 150),
+    look: pick("gun", ["gun", "brush", "roller", "bow", "can"], "What it looks like in your hands"),
     drop: num(6, 0, 40, "How strongly gravity pulls it down"),
     size: num(1, 0.3, 5, "Paintball size"),
     zoom: num(1.5, 1, 8, "How much closer everything looks while you aim. From 2 you look through a scope"),
@@ -79,27 +107,11 @@ export const SPEC = {
     fuse: num(1.4, 0.1, 10, "Thrown only: seconds until it bursts"),
     bounce: num(0.4, 0, 0.95, "Thrown only"),
   },
-  classes: {
-    name: text("New class"),
-    primary: ref("marker", "weapons", "Left mouse"),
-    secondary: ref("grenade", "weapons", "Right mouse", true),
-    health: num(1, 0.1, 5, "Multiplies health"),
-    moveSpeed: num(6.5, 1, 20),
-    moveAccel: num(60, 5, 300, "Lower = more slippery"),
-    jumpSpeed: num(8.6, 0, 25),
-    dashSpeed: num(17, 5, 60),
-    dashTime: num(0.2, 0.05, 1),
-    dashCooldown: num(3, 0, 20),
-    dashKnock: num(2, 0, 20),
-    dashDamage: num(20, 0, 200),
-    dashBreaksWalls: bool(true),
-    barrierMax: num(2, 0, 10, "0 = no bunkers"),
-    barrierCooldown: num(8, 0, 60),
-    barrierHealth: num(30, 1, 500),
-    barrierLife: num(15, 0.5, 120),
-    barrierLength: num(2.4, 0.5, 10),
-    barrierHeight: num(1.25, 0.4, 4),
-    barrierDistance: num(1.5, 0.8, 5),
+  classes: CLASS_FIELDS,
+  kits: {
+    ...CLASS_FIELDS,
+    step: num(0, 0, 40, "Its turn in Gun Game, lowest first. 0 = not in it"),
+    refill: bool(true, "Reloads by itself. If not, only a splat gives paint back"),
   },
   streaks: {
     on: fair(anyway, bool(true, "Kill streaks in the modes that use them")),
@@ -137,10 +149,36 @@ export const SPEC = {
     prizeFall: num(7, 0, 30, "Seconds that everybody sees it coming"),
     prizeLife: num(30, 1, 120),
   },
+  goals: {
+    ladderBack: num(1, 0, 10, "Gun Game: guns you lose when somebody dashes into you, or when you splat yourself"),
+    lives: num(3, 1, 20, "One Ball Left: how often you can be splatted"),
+    ballsBack: num(1, 0, 10, "One Ball Left: balls you get for a splat"),
+    infectAfter: num(8, 0, 60, "Infected: seconds to run and hide before the first ones turn"),
+    infectOneIn: num(6, 2, 50, "Infected: one in this many players starts infected"),
+    infectPoints: num(2, 0, 20, "Infected: points for infecting somebody"),
+    outlivePoints: num(1, 0, 20, "Infected: points for every survivor when somebody else is infected"),
+    survivePoints: num(5, 0, 50, "Infected: points for whoever is still clean at the end"),
+    huntBelow: num(2, 0, 50, "Infected: with this many survivors left, the infected see where they are"),
+    huntLast: num(30, 0, 300, "Infected: the same in the last seconds"),
+    zoneRadius: num(3.4, 1, 10, "How big a checkpoint is"),
+    zoneTake: num(4, 0.2, 60, "Seconds for one player to paint a checkpoint. Taking it from others takes twice as long"),
+    zoneHelp: num(0.5, 0, 2, "How much every teammate speeds that up"),
+    zoneMost: num(4, 1, 25, "More people than this don't make it faster"),
+    zoneEvery: num(5, 0.5, 60, "Checkpoints: seconds for a point, for every checkpoint you have"),
+    hillEvery: num(1, 0.2, 30, "Hot Spot: seconds for a point"),
+    hillMove: num(40, 5, 300, "Hot Spot: seconds before it moves"),
+    flagReach: num(1.3, 0.5, 5, "How close you must be to take a flag or a tag"),
+    flagBack: num(20, 1, 120, "Seconds before a flag on the ground goes home by itself"),
+    tagLife: num(20, 1, 120, "Splat Confirmed: seconds that a tag lies there"),
+    bleed: num(5, 0.5, 60, "Big Battle: seconds for a ticket, for every checkpoint that the others have more"),
+    roomEach: num(13, 2, 200, "Big Battle: squares of floor for every player, so that a small field gets fewer bots"),
+    zonePoints: num(2, 0, 20, "For yourself, when you paint a checkpoint"),
+    flagPoints: num(5, 0, 50, "For yourself, when you bring in a flag"),
+  },
   skins: SKIN_FIELDS,
   levels: {
     name: text("New field"),
-    map: text("", "Every character is 2 by 2 units. . floor, 1 to 5 block of that height, > < ^ v slope going up that way, = bridge at height 2, # wall, W wall with a window, H hedge, T tree, o and O low and tall barrel, x crate, A to D where teams start.", true),
+    map: text("", "Every character is 2 by 2 units. . floor, 1 to 5 block of that height, > < ^ v slope going up that way, = bridge at height 2, P checkpoint, F flag, # wall, W wall with a window, H hedge, T tree, o and O low and tall barrel, x crate, A to D where teams start.", true),
     mirror: bool(true, "The map is one half. The other half is the same, turned around"),
     place: pick("skatepark", ["harbour", "skatepark", "factory", "roofs", "village", "forest"], "What it looks like, and what is around it"),
     floorColor: color("#cfcac6"),
@@ -150,9 +188,15 @@ export const SPEC = {
   },
   modes: {
     ...MODE_FIELDS,
+    about: text("", "One or two sentences for the menu, instead of the usual ones"),
+    goal: pick("splats", GOALS, "What it is about. Each has its own rules, with numbers under Goals"),
+    kit: ref("", "kits", "Everybody plays with this instead of a class", true),
+    zones: fair(anyway, num(3, 1, 5, "How many checkpoints there are, in the modes that have them")),
+    fill: num(0, 0, 50, "Bots join until there are this many players. 0 = as many bots as the host wants"),
+    level: ref("", "levels", "The field that comes with it when the host picks this mode", true),
     respawn: bool(false, "Come back after being splatted"),
     friendlyFire: fair(anyway, bool(false, "Teammates can hurt each other")),
-    koTarget: fair(halfOrMore, num(15, 1, 100, "Splats needed when winning by kos")),
+    koTarget: fair(halfOrMore, num(15, 1, 1000, "Splats needed when winning by kos. In a mode with another goal: points, flags or tickets")),
     timeLimit: fair(longEnough, num(0, 0, 900, "0 = no limit. Most splats wins")),
     overtime: num(60, 0, 600, "Seconds to go on when time is up and nobody is ahead. The next splat wins. 0 = a draw"),
     oneHit: bool(false, "Real paintball: one hit and you are out"),
@@ -168,4 +212,5 @@ export type WeaponDef = Entry<"weapons">;
 export type ClassDef = Entry<"classes">;
 export type LevelDef = Entry<"levels">;
 export type ModeDef = Entry<"modes">;
-export const SINGLES: readonly Group[] = ["world", "view", "streaks"];
+export type KitDef = Entry<"kits">;
+export const SINGLES: readonly Group[] = ["world", "view", "streaks", "goals"];

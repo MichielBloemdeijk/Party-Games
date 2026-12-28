@@ -3,8 +3,10 @@ import { Admin } from "../../../core/client/admin.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { mouseLent } from "../../../core/client/mouse.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
+import { classFor } from "../goals.ts";
 import { UNIT, fieldOf } from "../level.ts";
 import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
@@ -37,7 +39,7 @@ let content: Content | null = null, wasAlive = false, born = -1;
 const happened = (f: Fx, state: PaintState, content: Content) => {
   if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(30);
   view.event(f, state, content, me);
-  hud.event(f, state, me, look.yaw, content.modes[state.mode]?.respawn ?? true);
+  hud.event(f, state, content, me, look.yaw);
 };
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state, content); });
 
@@ -112,8 +114,16 @@ const rules = (): HelpPart[] => [
   touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke."]]
     : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
 ];
+/** A big battle needs its own field. After it, the one from before comes back. */
+let usual = "";
+function withField(m: { mode?: string; level?: string }): object {
+  if (!content || !m.mode || m.level) return m;
+  const own = content.modes[m.mode]?.level, now = content.modes[state.mode]?.level;
+  if (own && own !== state.level) { usual = state.level; return { ...m, level: own }; }
+  return !own && now && state.level === now && usual ? { ...m, level: usual } : m;
+}
 const menu = new Menu(saved("name"), {
-  ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
+  ...session.actions, match: (m) => { session.actions.match(withField(m as { mode?: string; level?: string })); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
 }, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
@@ -137,7 +147,7 @@ controls.onKey = (code) => {
 };
 // Escape first lets go of the mouse without telling the page, so open the menu then.
 // In practice it only means that you want to click "I'm ready".
-controls.onLock = (on) => { if (on) lent = false; else if (!lent && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
+controls.onLock = (on) => { if (on) lent = false; else if (!lent && !mouseLent() && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
 
 /** The game let go of the mouse by itself, so that you can press Skip. */
 let lent = false, offered = false;
@@ -187,7 +197,7 @@ function frame(now: number): void {
   solids = [...field().solids, ...placedSolids(state)];
   mine ??= predict.reconciler(real, {
     input, fields: PREDICTED, smoothMs: 50, snap: 3,
-    step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, content!.classes[real.cls] ?? Object.values(content!.classes)[0], world, ctx.dt),
+    step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, classFor(content!, real), world, ctx.dt),
   });
 
   const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = settings.weapons[self.a.weapon];

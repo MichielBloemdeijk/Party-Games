@@ -191,7 +191,7 @@ test("the front door adds up over matches, and says it once", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   expect(h.add({ k: "progress", game: "splat", list: [{ ...p, times: 1 }, { ...p, times: null as never }] })).toBeUndefined();
   warn.mockRestore();
-  expect(h.add({ k: "progress", game: "splat", list: [{ ...p, times: 1 }] })?.game).toBe("splat");
+  expect(h.add({ k: "progress", game: "splat", list: [{ ...p, times: 1 }] })).toMatchObject({ game: "splat" });
 });
 
 /** Plays matches and tells what people earned across all games. A name is a person, a number that many bots. Everybody comes in the order that they finished. */

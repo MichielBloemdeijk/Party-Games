@@ -24,7 +24,7 @@ test("Narrow Lanes stays connected past any one blocked star", () => {
 function match() {
   const sim = new FlareSim({ rng: rngFrom(41), emit: () => {} });
   sim.setBots(0); sim.addPlayer("a", "Ada"); sim.addPlayer("b", "Bo");
-  sim.setMode("conquest"); sim.setLevel("skirmish"); sim.startMatch(); sim.tick(1 / 60);
+  sim.setMode("conquest"); sim.content.modes.conquest.countdown = 0; sim.setLevel("skirmish"); sim.startMatch(); sim.tick(1 / 60);
   return sim;
 }
 
