@@ -38,7 +38,7 @@ test("a first-turn mine is affordable and four mines can support a Dreadnought a
   for (const i of own) d.ships[i] = 0;
   d.ships[home] = 4;
   for (const i of AROUND[home].slice(0, 3)) d.builds[i] |= BUILD.MINE;
-  expect(budget(w, owner, own)).toEqual({ income: 25, upkeep: 24, net: 1 });
+  expect(budget(w, owner, own)).toEqual({ income: 29, upkeep: 28, net: 1 });
 });
 
 test("even fast storms stop spreading at the configured limit", () => {
