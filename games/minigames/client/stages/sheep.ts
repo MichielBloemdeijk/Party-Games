@@ -11,6 +11,7 @@ import { CALM, EMPTY, SCARED } from "../../rules/sheep.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import { G, mat, paint, put, shade, sign, sprite, still } from "../shapes.ts";
 import { Circle, model } from "../models.ts";
+import { sound } from "../sounds.ts";
 import { Stage } from "../stage.ts";
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -210,6 +211,7 @@ export class SheepStage extends Stage {
     if (f.k !== "do") return false;
     const F = this.k.fx, mine = f.id === this.k.me, near = 0.3 + this.k.near(f.x, f.y) * 0.5;
     if (f.what === "shout") { F.flash(f.x, f.y, this.k.content().sheep.main.shout, "#ffffff", 0.3); play("boo", mine ? 0.9 : near * 0.6); this.k.actor(f.id)?.hero.act("throw"); }
+    if (f.what === "chain") { sound("plop", near, 1.5); F.star(f.x, 1.5, f.y, 0.7, "#ffffff", 0.16); F.burst(f.x, 0.9, f.y, 12, "#ffffff", { speed: 4, up: 4, size: 0.24, life: 0.7 }); }
     if (f.what === "scared") play("wall", near, 1.6);
     if (f.what === "shot") {
       const s = this.shots.sort((a, b) => a.t - b.t)[0];
@@ -229,6 +231,6 @@ export class SheepStage extends Stage {
   override status(p?: Player): string {
     if (!p?.alive) return "";
     const s = this.k.state(), on = [...s.things.values()].filter((t) => t.kind === "sheep" && t.target === this.k.me);
-    return on.some((t) => t.n === SCARED) ? "Get out of the way!" : s.timer > this.k.content().sheep.main.panicFrom && s.timer < this.k.content().sheep.main.panicFrom + 4 ? "The sheep are getting nervous…" : "";
+    return on.some((t) => t.n === SCARED) ? "Get out of the way!" : s.timer > this.k.content().sheep.main.panicFrom && s.timer < this.k.content().sheep.main.panicFrom + 4 ? "The sheep get nervous" : "";
   }
 }

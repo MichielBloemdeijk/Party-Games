@@ -12,6 +12,7 @@ import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, mat, paint, put, shade, still } from "../shapes.ts";
 import { model } from "../models.ts";
+import { sound } from "../sounds.ts";
 import { Stage, type Actor } from "../stage.ts";
 
 const OFF = { x: 0, y: -99, z: 0, color: "#000000", power: 0 };
@@ -181,6 +182,7 @@ export class RocketStage extends Stage {
     const near = f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.6;
     if (f.what === "tape") { play("throw", near); this.k.fx.burst(f.x, 1, f.y, 8, "#d8dde6", { speed: 4, size: 0.14 }); if (f.id === this.k.me) { this.k.fx.shake(0.2); navigator.vibrate?.(60); } }
     if (f.what === "light") play("wall", near);
+    if (f.what === "joust") { sound("ding", 1, 0.75); sound("whoom", 0.9, 1.2); this.k.fx.shake(0.25); }
     if (f.what === "fly") { play("dash", 1, 2); play("shot", near * 0.5); }
     return true;
   }
@@ -189,6 +191,9 @@ export class RocketStage extends Stage {
   override ready(p: Player, b: 0 | 1): number { return b ? 1 : super.ready(p, b); }
   override status(p?: Player): string {
     if (!p?.alive) return "";
+    // Two left, and both have one.
+    const up = [...this.k.state().players.values()].filter((q) => q.inGame && q.alive);
+    if (up.length === 2 && up.every((q) => q.tag)) return p.tag === TAPED ? "Duel! Launch and hit first!" : "Steer into them!";
     return p.tag === TAPED ? "Touch somebody, or launch yourself at them!" : p.tag ? "Steer into somebody!" : "";
   }
 }

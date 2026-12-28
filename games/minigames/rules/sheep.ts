@@ -35,7 +35,7 @@ export class Sheep extends Mini {
     this.panic = this.C.panicFrom;
   }
   override spot(n: number, of: number) { const a = (n / of) * Math.PI * 2 + 0.4, r = this.s.r * 0.86; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }
-  override ready(): void { this.sim.giveLives(3, 3, 3); }
+  override ready(): void { this.sim.giveLives(4, 3, 3); }
   override blocks() { return this.bales; }
   private get flock(): Thing[] { return [...this.minds.keys()]; }
 
@@ -71,7 +71,8 @@ export class Sheep extends Mini {
       const ready = this.flock.filter((t) => t.n === CALM && t.target);
       if (ready.length) this.scare(ready[Math.floor(this.rng() * ready.length)], "");
       const late = (this.s.timer - C.panicFrom) / Math.max(1, C.time - C.panicFrom);
-      this.panic = this.s.timer + C.panicPause * Math.max(0.12, 1 - late * 1.1) * (6 / Math.max(4, this.flock.length));
+      // With two people left it is a storm.
+      this.panic = this.s.timer + C.panicPause * (S.all().length > 2 && S.left().length <= 2 ? 0.22 : Math.max(0.12, 1 - late * 1.1)) * (6 / Math.max(4, this.flock.length));
     }
   }
   /** Looks at whoever is closest in front of it, and turns along with them. What happens behind its back it does not see. */
@@ -104,16 +105,23 @@ export class Sheep extends Mini {
   }
   private shoot(t: Thing, m: { vx: number; vy: number }, all: [string, Player][]): void {
     const C = this.C, S = this.sim, cx = Math.cos(t.a), cy = Math.sin(t.a);
-    let far = C.range, hit = "";
+    let far = C.range, hit = "", wool: Thing | null = null;
     const along = (x: number, y: number, r: number) => { const dx = x - t.x, dy = y - t.y, l = dx * cx + dy * cy, side = Math.abs(dx * cy - dy * cx); return l > 0.2 && side < r ? l : Infinity; };
     for (const b of this.bales) far = Math.min(far, along(b.x, b.y, b.r));
-    for (const [id, p] of all) { if (p.shield > 0) continue; const l = along(p.x, p.y, S.radius + C.spread * Math.hypot(p.x - t.x, p.y - t.y) + 0.08); if (l < far) { far = l; hit = id; } }
+    for (const o of this.minds.keys()) { const l = o === t ? Infinity : along(o.x, o.y, o.r); if (l < far) { far = l; wool = o; } }
+    for (const [id, p] of all) { if (p.shield > 0) continue; const l = along(p.x, p.y, S.radius + C.spread * Math.hypot(p.x - t.x, p.y - t.y) + 0.08); if (l < far) { far = l; hit = id; wool = null; } }
     S.do("shot", t.owner, t.x, t.y, t.a, far);
     m.vx = -cx * 7; m.vy = -cy * 7;
     t.n = EMPTY; t.v = C.reload * (0.8 + this.rng() * 0.4);
     const by = this.s.players.get(t.owner);
-    if (hit && by && hit !== t.owner) by.score++;
-    if (hit) S.out(hit, t.owner, "away", t.a);
+    if (hit) {
+      const q = this.s.players.get(hit)!, more = !!by && hit !== t.owner && q.lives > by.lives;
+      if (by && hit !== t.owner) by.score++;
+      // Whoever is behind takes the heart of somebody who has more.
+      if (S.out(hit, t.owner, "away", t.a) && by && more && by.inGame && by.lives > 0) { by.lives++; S.say(by.x, by.y, "+1 ♥", true, t.owner); }
+    } else if (wool) { const w = this.minds.get(wool)!; w.vx += cx * 4; w.vy += cy * 4; }
+    // Wool stops everything, but whoever is hit gets a fright, and so does the next one that hears it from close by. So it goes on and on.
+    for (const o of this.minds.keys()) if (o !== t && o.n === CALM && (o === wool || Math.hypot(o.x - t.x, o.y - t.y) < C.hears)) { this.scare(o, t.owner); o.v = C.chain; S.do("chain", t.owner, o.x, o.y); }
     t.owner = "";
   }
 
