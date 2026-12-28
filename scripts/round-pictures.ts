@@ -18,6 +18,7 @@ type Handle = { minigames: { room: Room; state: { phase: string; mode: string } 
 /** One server that takes its own part of the list, because a server plays one minigame at a time. */
 async function work(n: number, list: string[]): Promise<void> {
   const PORT = 6200 + (process.pid % 90) * 4 + n, url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-pictures-"));
+  writeFileSync(join(saves, "practice.json"), '{"when":"never"}');
   const server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", "minigames"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
   try {
     for (let i = 0; !await fetch(`${url}/games`).then((r) => r.ok, () => false); i++) { if (i > 300) throw new Error("The server does not start"); await new Promise((r) => setTimeout(r, 300)); }
