@@ -58,11 +58,14 @@ export class Controls {
       this.acts[k].classList.add("down");
       press(k);
     });
-    this.root.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      if (!this.stick && e.clientX < innerWidth * 0.6) this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
-    });
-    addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") this.setTouch(true); }, true);
+    this.root.addEventListener("pointerdown", (e) => e.preventDefault());
+    // Also when there is nothing to steer yet: a thumb that waits for the start works from the first moment.
+    addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return;
+      this.setTouch(true);
+      const t = e.target as HTMLElement;
+      if (!this.stick && e.clientX < innerWidth * 0.6 && !t.closest?.("button, a, input, select, #menu, #help, #admin, .act")) this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+    }, true);
     addEventListener("pointermove", (e) => {
       const s = this.stick;
       if (s?.id !== e.pointerId) return;
