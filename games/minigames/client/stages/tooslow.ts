@@ -246,7 +246,7 @@ export class TooSlowStage extends Stage {
     this.kick = Math.max(0, this.kick - dt * 2.6);
     // Light on every pair, and brighter on yours.
     let n = 0, some = false; const spots = this.dusk.uniforms.spots.value as THREE.Vector4[]; for (const [id, p] of s.players) { const o = live && n < 6 ? rival(s, id) : ""; if (!o || o < id) continue; const a = this.k.actor(id), b = this.k.actor(o); if (!a || !b) continue; some = true; const own = id === this.k.me || o === this.k.me, t = Math.min(1, (this.last.get(id + o) ?? 0) + dt * 6); this.last.set(id + o, t); spots[n++].set((a.x + b.x) / 2, (a.y + b.y) / 2, Math.max(1.35, Math.hypot(a.x - b.x, a.y - b.y) / 2 + 0.85), t + (own ? 1 : 0)); }
-    if (!some) this.last.clear(); for (; n < 6; n++) spots[n].w = 0; const dark = this.dusk.uniforms.dark; dark.value += ((some ? 0.55 : 0) - dark.value) * Math.min(1, dt * 7); (this.dusk.uniforms.mine.value as THREE.Color).set(this.k.color(this.k.me));
+    if (!some) this.last.clear(); for (; n < 6; n++) spots[n].w = 0; const dark = this.dusk.uniforms.dark; dark.value += ((some ? 0.5 : 0) - dark.value) * Math.min(1, dt * (some ? 5 : 1.2)); (this.dusk.uniforms.mine.value as THREE.Color).set(this.k.color(this.k.me));
     const offer = live && me && !rival(s, this.k.me) ? this.k.actor(me.hold) : undefined; this.ring.visible = !!offer?.alive; if (offer?.alive) { this.ring.position.set(offer.x, 0.06, offer.y); this.target.position.y = 2.9 + Math.sin(this.time * 9) * 0.14; }
     // Ropes: somebody hangs in them, or was just thrown back.
     for (const r of this.ropes) r.side = 0;
@@ -269,7 +269,7 @@ export class TooSlowStage extends Stage {
     const s = this.k.state(), T = this.k.content().tooslow.main, up = p.tag === HAND, foe = rival(s, this.k.me); let text = "";
     if (s.timer < 1) this.seen.clear();
     const say = (key: string, line: string) => { if (!text && (this.seen.get(key) ?? 0) < 4) text = key + "|" + line; };
-    if (p.stun > 0) return "";
+    if (p.stun > 0 || s.timer < 3.6) return "";
     if (p.meter >= T.red) say("red", "Your nose is red! Run, or hold up your hand");
     else if ([...s.players].some(([id, q]) => id !== this.k.me && q.alive && q.meter >= T.red && q.tag !== HAND)) say("slap", "A red nose! Slap it with your hand");
     if (foe) say("duel", "Run into them. Or let go just before!"); else if (up) say("look", "Look at somebody with a hand up"); else say("hand", "Hold your hand up");
@@ -289,7 +289,7 @@ export class TooSlowStage extends Stage {
     return { from: near([at.x * 0.3, 8.5 * k, 11.7 * k + at.y * 0.16], z, x0, y0), to: [at.x * 0.28, 0.55, -1.2 * k + at.y * 0.14] };
   }
   /** A word in the ring, where everybody can see who it is about. */
-  private word(text: string, color: string, x: number, y: number, size = 0.8, late = 0): void { for (const q of this.words) if (Math.hypot(q.o.position.x - x, q.o.position.z - y) < 3) q.t = Math.max(q.t, 1); const o = sprite(0.01); o.material = shout(text, color); o.renderOrder = 8; const R = this.k.state().r - 1.6; o.position.set(Math.max(-R, Math.min(R, x)), 1.05, y + 1.5); this.root.add(o); this.words.push({ o, t: -late, size }); }
+  private word(text: string, color: string, x: number, y: number, size = 0.8, late = 0): void { for (const q of this.words) if (Math.hypot(q.o.position.x - x, q.o.position.z - y) < 3) q.t = Math.max(q.t, 1); const o = sprite(0.01); o.material = shout(text, color); o.renderOrder = 8; const R = this.k.state().r - (innerHeight > innerWidth ? 2.6 : 1.8); o.position.set(Math.max(-R, Math.min(R, x)), 1.05, y + 1.5); this.root.add(o); this.words.push({ o, t: -late, size }); }
   override event(f: Fx): boolean {
     if (f.k !== "do" && f.k !== "greet") return false;
     const F = this.k.fx, me = this.k.me, mine = f.id === me, near = this.k.near(f.x, f.y), S = this.k.state(), a = this.k.actor(f.id);

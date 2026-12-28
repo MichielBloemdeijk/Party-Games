@@ -252,8 +252,9 @@ export class PhotoStage extends Stage {
     let high = 2.4; for (const q of s.players.values()) if (q.alive && q.inGame && inFrame(q, f)) high = Math.max(high, q.z + 2.1 * size);
     const r = f.r + 0.35, [l0, t0] = at(f.x - r, Math.max(high + (f.owner ? 1 : 0.6), r * (f.v === HIDE ? 0.95 : 1.35))), [r0, b0] = at(f.x + r, f.v === HIDE ? -0.45 : -0.65), l = Math.max(0, l0), t = Math.max(0, t0), w = Math.min(innerWidth, r0) - l, h = Math.min(innerHeight, b0) - t; if (w < 20 || h < 20) return;
     const inside = [...s.players].filter(([, p]) => p.alive && p.inGame && inFrame(p, f)).sort(([, a], [, b]) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x)); for (const [id] of inside) this.seen.set(id, (this.seen.get(id) ?? 0) + 1);
+    this.points = judge(s.players, f, this.k.content().photo.main, size).points;
     const people = inside.map(([id, p]) => { const [x, y] = at(p.x, p.z + 1.95 * size); return { id, x: (x - l) / w, y: (y - t) / h, n: this.points.get(id) ?? 0 }; }).filter((q) => q.n > 0 && q.x > 0 && q.x < 1);
-    const last = !!f.n, wish = f.v, top = f.owner, name = (test: (p: Player) => boolean) => inside.filter(([, p]) => test(p)).map(([, p]) => p.name), tall = Math.round((high - 2.1 * size) / (TALL * size));
+    const last = !!f.n, wish = f.v, top = f.owner, name = (test: (p: Player) => boolean) => inside.filter(([, p]) => test(p)).map(([, p]) => p.name), tall = Math.round(Math.max(0, ...inside.map(([, p]) => (s.players.has(p.hold) ? p.z : 0))) / (TALL * size));
     const about = { wish, n, top: s.players.get(top)?.name ?? "", inside: name(() => true), air: name((p) => !p.hold), floor: name((p) => !!p.hold), low: name((p) => p.meter > 0 && !s.players.has(p.hold)), tall: inside.length ? tall : 0 };
     queueMicrotask(() => {
       this.man.visible = this.line.visible = true;

@@ -47,7 +47,7 @@ export function wear(a: Actor, p: Player, content: Content, mood: Mood | null): 
     const head = a.hero.obj.getObjectByName("head"); if (!head) return;
     const [front, wide] = GLASS[skinOf(content, p).shape] ?? GLASS.capsule;
     paper ??= new THREE.MeshBasicMaterial({ map: faces(), toneMapped: false });
-    o = a.own.face = new THREE.Mesh(plate(0), paper); o.position.set(0, 0.42, front); o.scale.set(wide * 1.04, 0.33, 0.352); o.frustumCulled = false; head.add(o);
+    o = a.own.face = new THREE.Mesh(plate(0), paper); o.position.set(0, 0.42, front); o.scale.set(wide * 1.04, 0.33, 0.352); o.frustumCulled = false; o.renderOrder = 2; head.add(o);
   }
   o.visible = true; o.geometry = plate(FACES.indexOf(mood));
 }
@@ -61,6 +61,6 @@ export function outline(a: Actor, color: string): () => void {
   const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.25), depthFunc: THREE.GreaterDepth, depthWrite: false }), o = new THREE.SkinnedMesh(from.geometry, m);
   // Stripes, so that you still see who is in front.
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", `if (mod(gl_FragCoord.x + gl_FragCoord.y, ${(7 * Math.min(2, devicePixelRatio)).toFixed(1)}) > ${(3.6 * Math.min(2, devicePixelRatio)).toFixed(1)}) discard;`); };
-  o.bind(from.skeleton, from.bindMatrix); o.frustumCulled = false; o.renderOrder = 1; o.castShadow = false; from.renderOrder = 2; from.parent!.add(o);
+  o.bind(from.skeleton, from.bindMatrix); o.frustumCulled = false; o.renderOrder = 1; o.castShadow = false; a.hero.obj.traverse((q) => { if (q instanceof THREE.Mesh) q.renderOrder = 2; }); o.renderOrder = 1; from.parent!.add(o);
   return () => { o.removeFromParent(); m.dispose(); from.renderOrder = 0; };
 }
