@@ -19,7 +19,7 @@ import { Wardrobe, icon, LEFT } from "./wardrobe.ts";
 const blank = Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def]));
 const skins = Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, { ...blank, ...s } as SkinDef]));
 const wears = (id: string): SkinDef | null => skins[id] ?? mixed(id);
-const me = { name: saved("name"), color: saved("color") ? Number(saved("color")) % COLORS.length : Math.floor(Math.random() * COLORS.length), skin: wears(saved("skin")) ? saved("skin") : "rookie" };
+const me = { name: saved("name"), color: saved("color") ? Number(saved("color")) % COLORS.length : [0, 1, 2, 3, 4, 5, 6, 7, 9][Math.floor(Math.random() * 9)], skin: wears(saved("skin")) ? saved("skin") : "rookie" };
 /** Everybody gets a name by themselves, so that says nothing. */
 let newHere = !saved("skin") && !saved("color") && !saved("last");
 const session = { get: (k: string) => { try { return sessionStorage.getItem(k) ?? ""; } catch { return ""; } }, set: (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* private browsing */ } } };

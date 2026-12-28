@@ -41,7 +41,7 @@ export class TitleScene {
     addEventListener("resize", () => { this.aim(); w.cut(); });
   }
   private people(): void {
-    const w = this.world, all = Object.values(SKINS).map(wide), used = COLORS.indexOf(this.look.color), color = (i: number) => COLORS[(used + 1 + i) % COLORS.length];
+    const w = this.world, all = Object.values(SKINS).map(wide), used = COLORS.indexOf(this.look.color), bright = COLORS.filter((c, i) => i !== used && !["#a1887f", "#dce775", "#f1f3f8"].includes(c)), color = (i: number) => bright[(Math.max(0, used) + i) % bright.length];
     this.hero = new Actor(this.look.color, this.look.skin); w.scene.add(this.hero.obj);
     this.twin = new Actor(this.look.color, this.look.skin); this.twin.obj.scale.set(0.8, 0.8, -0.28); this.twin.obj.position.set(-0.28, 0.64, -0.6); parts.mirror!.glass.add(this.twin.obj);
     // Who sits on the letters, and who dances in front of them.

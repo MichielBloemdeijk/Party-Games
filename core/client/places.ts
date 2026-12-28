@@ -58,6 +58,18 @@ const BUILD: Record<Place, Build> = {
     const pad = new THREE.Group(), ship = (parts.rocket = rocket(w.paint)), x = 8.6, z = -2.2, a = x / ROUND; pad.position.set(Math.sin(a) * ROUND, Math.cos(a) * ROUND - ROUND, z); pad.rotation.z = -a * 0.72; ship.scale.setScalar(1.12); ship.position.y = 0.25; ship.rotation.y = -0.35; pad.add(ship); s.root.add(pad);
     const p = new Clay(); p.add(puck(2.1, 0.5, 0.1), "#4b4478", 0, 0.05, 0, { top: "#8b83c4" }); bulbs(p, (k) => [Math.cos(k * TAU) * 1.95, 0.32, Math.sin(k * TAU) * 1.95], 16, 0.07, "#ff8ac4"); pad.add(p.bake());
     for (const [px, pz, h] of [[-8.6, -1.4, 4.4], [6.0, -2.6, 3.9]] as const) { const y = round(px, pz); c.add(rod(0.07, h, 0.05, 10), "#5a4a94", px, y + h / 2, pz); c.add(ball(12), "#ffd98f", px, y + h + 0.05, pz, { size: 0.17, glow: 2.2 }); }
+    // Close to the camera, in the corners: toadstools on one side and large flowers on the other.
+    const stool = (px: number, pz: number, k: number, lean: number, cap: string, top: string) => {
+      const y = round(px, pz) - 0.15, up = (h: number): [number, number, number] => [px - Math.sin(lean) * h * k, y + Math.cos(lean) * h * k, pz], turn: [number, number, number] = [0, 0, lean];
+      c.add(lathe([[0.17, 0], [0.11, 0.3], [0.12, 0.62]], 18), "#d9c3b4", ...up(0), { size: k, turn, top: "#fff4e2" }); c.add(lathe([[0.03, 0], [0.4, 0.02], [0.46, 0.12], [0.36, 0.32], [0.18, 0.43], [0.001, 0.46]], 30), cap, ...up(0.5), { size: k, turn, top });
+      for (let i = 0; i < 7; i++) { const b = i * 0.9 + k, r = i % 2 ? 0.4 : 0.24, h = i % 2 ? 0.68 : 0.88, [ux, uy, uz] = up(h); c.add(ball(10), "#fff3dc", ux + Math.cos(b) * r * k * Math.cos(lean), uy + Math.cos(b) * r * k * Math.sin(lean), uz + Math.sin(b) * r * k, { size: [0.075 * k, 0.05 * k, 0.075 * k] }); }
+    };
+    stool(-7.5, 5.6, 3.3, 0.1, "#d8324a", "#ff7d63"); stool(-5.7, 6.4, 1.8, -0.2, "#d8324a", "#ff7d63"); stool(-9.0, 4.6, 2.3, 0.3, "#7a4bd8", "#b99bff");
+    for (const [fx, fz, h, k, col] of [[6.0, 6.4, 1.15, 0.62, "#ff8ac4"], [7.3, 5.8, 2.1, 0.9, "#ffd23f"], [8.7, 5.0, 1.5, 0.75, "#7ce0ff"]] as const) {
+      const y = round(fx, fz) - 0.1, ty = y + h; c.add(rod(0.06, h, 0.045, 8), "#1f8a55", fx, y + h / 2, fz, { top: "#7fdc7a" });
+      for (let i = 0; i < 7; i++) { const b = (i / 7) * TAU; c.add(ball(12), col, fx + Math.cos(b) * k * 0.55, ty + Math.sin(b) * k * 0.55, fz + 0.04, { size: [k * 0.34, k * 0.2, k * 0.1], turn: [0, 0, b], top: "#ffffff" }); } c.add(ball(14), "#ff9f1c", fx, ty, fz + 0.12, { size: [k * 0.32, k * 0.32, k * 0.16], top: "#ffd23f" });
+      c.add(ball(10), "#27975c", fx + 0.24, y + h * 0.4, fz, { size: [0.3, 0.09, 0.12], turn: [0, 0, 0.5], top: "#8fe27f" });
+    }
     s.root.add(c.bake());
     s.lamps.push({ x: 0, y: 0.6, z: 1.6, color: WARM, size: 0, pool: 6, power: 0.55 }, { x: -8.6, y: round(-8.6, -1.4) + 4.4, z: -1.4, color: WARM, size: 1.6, pool: 0 }, { x: 6, y: round(6, -2.6) + 3.9, z: -2.6, color: WARM, size: 1.6, pool: 0 });
     s.tick = (dt) => { logo.update(dt); ship.rotation.z = Math.sin(w.time * 1.3) * 0.012; };
