@@ -87,6 +87,7 @@ export class Land {
     if (kind === "station" && y > 0 && y < (tall ? 24 : 21) && Math.abs(u - 0.5 * L) < 0.25 * L) return false;
     if (kind === "crossing" && Math.abs(x - rails(at / L, this.W)) < (tall ? 7 : 2.4)) return false;
     if (tall && (kind === "stop" || kind === "dog" || kind === "last") && Math.abs(y) < 16) return false;
+    if (kind === "last" && x > at + 3 && x < at + this.stretch + 12 && Math.abs(y) < this.W.half + this.W.verge + 2.6) return false;
     if (kind === "gap" && y > 0 && y < LANES + (tall ? 3 : 0.4) && u > 0.2 * L && u < 0.86 * L) return false;
     return true;
   }
@@ -115,6 +116,7 @@ export class Land {
     }
     if (kind === "gap") { const r = has(at + ZONE.gap[0] * L_, at + ZONE.gap[1] * L_); if (r) line(r[0], r[1], () => [LANE - 0.1, LANES + 0.4], PLANKS, 0.06); }
     if (kind === "station") { const r = has(at + 0.27 * L_, at + 0.73 * L_); if (r) line(r[0], r[1], (x) => { const u = (x - at) / L_, k = Math.min(1, Math.max(0, Math.min(u - 0.27, 0.73 - u) * 12)); return [W.half - 0.2, W.half + 0.2 + (YARD + 8 - W.half) * k]; }, YARDS, 0.045); }
+    if (kind === "last") { const r = has(at + 4, at + this.stretch + 14); if (r) for (const s of [-1, 1]) { const w = W.half + 0.42, out = W.half + W.verge + 3; line(r[0], r[1], () => (s < 0 ? [-out, -w] : [w, out]), PAVES, 0.11, 3); line(r[0], r[1], () => (s < 0 ? [-w, -w + 0.2] : [w - 0.2, w]), KERB, 0.13, 3); } }
     if (P.inTunnel(x0 + 1) || P.inTunnel(x1 - 1) || P.inTunnel(x0 + CHUNK / 2)) this.tunnel(g, at, has);
     // ---- mist
     if (!software && !P.inTunnel(x0) && !P.inTunnel(x1)) {
@@ -226,6 +228,7 @@ function sheet(): THREE.BufferGeometry { const g = new THREE.PlaneGeometry(900, 
 const stripes = (color: string, line: string, n: number, rough: number) => { const map = drawn(256, (g, s) => { g.fillStyle = color; g.fillRect(0, 0, s, s); for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? "#ffffff10" : "#00000012"; g.fillRect((i * s) / n, 0, s / n, s); g.fillStyle = line; g.fillRect((i * s) / n, 0, 3, s); } }); map.wrapS = map.wrapT = THREE.RepeatWrapping; return solid({ map, roughness: rough }); };
 const PLANKS = stripes("#9a744d", "#3a2618", 10, 0.8);
 const STONES = (() => { const map = drawn(256, (g, s) => { g.fillStyle = "#4b4754"; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${255 + luck(r * 5 + k) * 25} 9% ${34 + luck(r * 7 + k, 2) * 12}%)`; g.fillRect((k + (r % 2) / 2) * (s / 5) + 2 - (r % 2 && k === 4 ? s : 0), r * (s / 8) + 2, s / 5 - 4, s / 8 - 4); if (r % 2 && k === 4) g.fillRect((k + 0.5) * (s / 5) + 2, r * (s / 8) + 2, s / 5, s / 8 - 4); } }); map.wrapS = map.wrapT = THREE.RepeatWrapping; return solid({ map, roughness: 0.9 }); })();
+const PAVES = (() => { const map = drawn(256, (g, s) => { g.fillStyle = "#5a4c58"; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) { g.fillStyle = `hsl(${(330 + luck(r * 9 + k) * 40) % 360} 14% ${46 + luck(r * 7 + k, 2) * 14}%)`; g.fillRect((k + (r % 2) / 2) * (s / 8) + 2 - (r % 2 && k === 7 ? s : 0), (r * s) / 8 + 2, s / 8 - 4, s / 8 - 4); if (r % 2 && k === 7) g.fillRect(-s / 16 + 2, (r * s) / 8 + 2, s / 8 - 4, s / 8 - 4); } }); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(2.5, 1.2); return solid({ map, roughness: 0.85 }); })(), KERB = solid({ color: "#cfc6c4", roughness: 0.8 });
 const ROOF = solid({ color: "#5f6148", roughness: 1 }), BLOCK = solid({ color: "#8b8594", roughness: 0.85 });
 const MUD = solid({ color: "#3a2417", roughness: 0.32 }), DRY = solid({ color: "#a88a62", roughness: 0.95 }), YARDS = stripes("#77717e", "#5e5866", 4, 0.8);
 const HOLE = new THREE.MeshBasicMaterial({ color: "#08070b" }), RIM = solid({ color: "#a39cae", roughness: 0.9, side: THREE.DoubleSide });

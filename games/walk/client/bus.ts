@@ -40,7 +40,7 @@ export class Bus {
       const lid = new THREE.Group(), l = put(lid, new THREE.SphereGeometry(0.315, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), red, 0, 0, 0, [0.62, 1, 1]); l.castShadow = false; lid.position.set(0.06, 1.08, z * 0.9); this.body.add(lid); this.lids.push(lid);
       put(f, S, mat("#ff9a3c", { glow: 0.5 }), 0.03, 0.72, z * 1.14, [0.06, 0.1, 0.1]);
       put(f, T, dark, 0.2, 2.86, z * 1.36, [0.025, 0.5, 0.025]).rotation.set(z * 0.5, 0, 0.6); put(f, bevel(0.12, 0.52, 0.28, 0.05), dark, 0.34, 2.5, z * 1.52);
-      const c = new THREE.Mesh(CONE, BEAM); c.position.set(0.3, 1.06, z * 0.9); c.scale.set(17, 2.5, 2.5); c.rotation.set(0, -z * 0.06, -0.03); c.renderOrder = 4; this.body.add(c); this.beams.push(c);
+      const c = new THREE.Mesh(CONE, BEAM); c.position.set(0.3, 1.06, z * 0.9); c.scale.set(16, 1.7, 1.9); c.rotation.set(0, -z * 0.06, 0.03); c.renderOrder = 4; this.body.add(c); this.beams.push(c);
       const w = new THREE.Group(); put(w, B, dark, 0, 0.44, 0, [0.035, 0.9, 0.035], false); put(w, B, dark, 0.01, 0.68, 0, [0.03, 0.66, 0.06], false); still(w); w.position.set(0.02, 1.8, z * 0.52 - 0.35); this.body.add(w); this.wipers.push(w);
     }
     this.mouth.position.set(0.05, 0.72, 0); put(this.mouth, bevel(0.1, 0.36, 1.05, 0.05), dark, 0, 0, 0, 1, false); for (let i = 0; i < 4; i++) put(this.mouth, B, chrome, 0.055, -0.12 + i * 0.08, 0, [0.03, 0.025, 0.95], false); still(this.mouth); this.body.add(this.mouth);

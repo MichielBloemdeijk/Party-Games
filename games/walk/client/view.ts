@@ -12,6 +12,7 @@ import { CAR, CROW, FAN, type Fx, type Player, type Thing, type WalkState } from
 import type { Content } from "../spec.ts";
 import { AIR, Air } from "./air.ts";
 import { Bus } from "./bus.ts";
+import { Crowd } from "./crowd.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { Land } from "./land.ts";
 import { Beams, Street } from "./night.ts";
@@ -43,7 +44,7 @@ export class View {
   readonly studio: Studio;
   readonly air = new Air(this.scene);
   readonly feel = new Feel();
-  private street = new Street(this.scene); private beams = new Beams(this.scene);
+  private street = new Street(this.scene); private beams = new Beams(this.scene); private crowd_ = new Crowd(this.scene);
   readonly bus = new Bus();
   private actors = new Map<string, Actor>();
   private things = new Map<string, { t: Thing; o: THREE.Object3D; x: number; y: number; speed: number }>();
@@ -64,10 +65,10 @@ export class View {
   readonly spots = new Map<string, { x: number; y: number }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private w = new THREE.Vector3();
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private fresh = true; private road = "";
-  private far = 0; private round = 0; private zoom = 50;
+  private far = 0; private round = 0; private zoom = 50; private beside = 1;
   /** The rear mirror: a small second picture of what is behind you. */
-  private mirror = new THREE.PerspectiveCamera(36, 3.3, 0.1, 90); private glass: THREE.WebGLRenderTarget; private pane = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private plate: THREE.Mesh; private wait = 0;
-  mirrorOn = false;
+  private mirror = new THREE.PerspectiveCamera(31, 3.3, 0.1, 90); private glass: THREE.WebGLRenderTarget; private pane = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private plate: THREE.Mesh; private wait = 0;
+  mirrorOn = false; private threat = 0;
   /** Draw calls of the last picture, for measuring. */
   calls = 0;
 
@@ -99,9 +100,15 @@ export class View {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.studio.resize(w, h, this.mobile);
-    // Its place on the screen, in the middle at the top
-    const wide = Math.min(h < 520 ? 210 : 300, w * 0.44), high = wide / 3.3;
-    this.plate.scale.set((wide / w) * 2, (high / h) * 2, 1); this.plate.position.set(0, 1 - ((this.top + high / 2) / h) * 2, 0);
+    this.shown = -1; this.placeMirror();
+  }
+  private shown = -1;
+  /** Its place on the screen, in the middle at the top. */
+  private placeMirror(): void {
+    const w = innerWidth, h = Math.max(1, innerHeight), k = this.threat, size = Math.round(Math.min(h < 520 ? 205 : 300, w * 0.44) * (1 + k * (h < 520 ? 0.2 : 0.42)) / 4) * 4;
+    if (size === this.shown) return; this.shown = size;
+    const high = size / 3.3;
+    this.plate.scale.set((size / w) * 2, (high / h) * 2, 1); this.plate.position.set(0, 1 - ((this.top + high / 2) / h) * 2, 0);
     document.documentElement.style.setProperty("--mirror", `${Math.round(this.top + high)}px`);
   }
   private get top(): number { return innerWidth < 560 ? 72 : 10; }
@@ -131,12 +138,15 @@ export class View {
     this.honk += dt; this.doors += dt;
     if (state.phase === "results") { if (this.won < 0) { this.won = 0; this.feel.hit(0.16); } this.won += dt; dt *= this.won < 1.5 ? 0.22 : 1; } else this.won = -1;
     dt = this.feel.step(dt);
+    // The closer the bus, the bigger it gets in the mirror.
+    const threat = self?.alive && state.phase === "playing" ? near01((15 - (at.x - state.bus)) / 11) : 0; this.threat += (threat - this.threat) * Math.min(1, real * 3); this.placeMirror();
     this.air.update(L, late, wet, dark, V.fog, this.camera.position, real);
     this.studio.rig.set(this.air.look as Look, false); this.studio.sky.set(this.air.look as Look);
     const G = this.studio.film.grade, night = AIR.night.value; G.bloom = 0.34 + night * 0.26; G.glowFrom = 1.35 - night * 0.3; G.exposure = 1.04 + night * 0.12; G.vignette = 0.2 + night * 0.12;
     this.blobs.visible = !this.studio.shadows;
 
     this.street.update(P, W, at.x, this.air.time, state.phase, dt, (n) => tone("tink", n * 0.5));
+    this.crowd_.update(P, start + mode.stretch, W.half + W.verge, W.half, at.x, state.phase === "results", now);
     this.beams.clear(); feet.clear();
     this.drawThings(state, dt, now, dark);
     this.drawPlayers(state, content, pos, dt, now, steps);
@@ -282,7 +292,7 @@ export class View {
       if (state.things.has(p.by)) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.12; }
       else if (p.by) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.35; }
       hero.pose(pose);
-      if (!over && !p.by) this.beams.add(P, state.bus, at.x, at.y, (0.1 + night * 0.9) * (1 - P.dark(at.x) * 0.3), Math.sin(a.stride * 3.8), pose.arms === "up" || pose.body === "cheer" ? 1 : 0, size * (1 - a.low * 0.7));
+      if (!over && !p.by) this.beams.add(P, state.bus, at.x, at.y, (0.4 + night * 0.6) * (1 - P.dark(at.x) * 0.3), Math.sin(a.stride * 3.8), pose.arms === "up" || pose.body === "cheer" ? 1 : 0, size * (1 - a.low * 0.7));
       if ((a.breath -= dt) < 0 && !over && Math.abs(at.x - this.far) < 22) {
         a.breath = 0.75 + p.legs * 0.012 + Math.random() * 0.2; const hx = Math.cos(heading), hz = Math.sin(heading);
         if (night > 0.35 && p.down <= 0) this.fx.smoke(this.v.x + hx * 0.45, this.v.y + 1.42 * size, this.v.z + hz * 0.45, 1, "#dfe6ff", { a: heading, cone: 0.3, speed: 1 + a.speed * 0.5, up: 0.35, size: 0.26, life: 0.9, alpha: 0.34 });
@@ -365,8 +375,10 @@ export class View {
       if (self.form === FAN) { const s = Math.sign(at.y) || 1; P.at(at.x + 5.5, at.y + s * 2.2, 3.8, eye); eye.y = Math.max(eye.y, P.h(at.x) + P.land(at.x + 5, at.y + s * 2) + 2); P.at(at.x - 8, 0, 0.7, look); }
       else { const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * 4.5; P.at(at.x - back, at.y * 0.85, high, eye); P.at(at.x + 6, at.y * 0.7, 0.3, look); }
     } else {
-      const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), back = V.back + (tall ? 1.6 : 0) + close * 2.2 - dark * 2 - race * 1.2, high = V.height + (tall ? 1.3 : 0) + close * 1.9 - dark * 1 - race * 0.9;
-      P.at(at.x - back, at.y * 0.72, high, eye); P.at(at.x + 10 - close * 4, at.y * 0.45, (tall ? 0.9 : 1.55) - close * 0.7, look);
+      const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), back = V.back + (tall ? 1.6 : 0) + close * (tall ? 1.6 : 0.4) - dark * 2 - race * 1.2, high = V.height + (tall ? 1.3 : 0) + close * (tall ? 1.5 : -1) - dark * 1 - race * 0.9;
+      // The bus comes into the picture beside you, so that you look it in the face.
+      if (close < 0.05) this.beside = at.y < -0.4 ? -1 : 1; const s = this.beside * close * (tall ? 2.6 : 4.7);
+      P.at(at.x - back, at.y * (0.72 + close * 0.2) + s, high, eye); P.at(at.x + 10 - close * 5, at.y * 0.45 - s * 0.16, (tall ? 0.9 : 1.55) - close * 0.35, look);
       eye.y = Math.max(eye.y, P.h(at.x - back) + 2.1); fov += race * 8 + near01((at.x - end + 60) / 60) * 5; if (at.x > start) quick = V.follow * 1.4;
     }
     const k = this.fresh ? 1 : 1 - Math.exp(-quick * dt);
