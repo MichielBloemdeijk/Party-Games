@@ -1,5 +1,6 @@
 import { colorOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { isBridge } from "../bridge.ts";
 import { enginesOf } from "../build.ts";
 import { roomAt } from "../deck.ts";
 import { nearest } from "../flight.ts";
@@ -11,12 +12,13 @@ import type { Aim } from "./aim.ts";
 import { colorOfHome } from "./home.ts";
 import type { Desk, Mode, Tools } from "./tools.ts";
 import type { ShipView } from "./view.ts";
+import { war } from "./war.ts";
 
 const title = (name: string) => name.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
 const MODES: [mode: Mode, name: string, key: string][] = [["stick", "Stickers", "1"], ["inside", "Build", "2"], ["plan", "Plan", "3"], ["ships", "Visit", "4"]];
 
 /** Keys for what you can do in some places. */
-export const KEYS: Record<string, string> = { in: "B", out: "B", stand: "Q", land: "L", home: "O", answer: "P", claim: "K", planet: "N" };
+export const KEYS: Record<string, string> = { in: "B", out: "B", stand: "Q", land: "L", home: "O", answer: "P", claim: "K", planet: "N", helm: "H", map: "G" };
 
 /** A name on the screen: its place, its size, and how far it was moved to stay clear of the rest. */
 interface Plate { e: HTMLElement; text: string; w: number; h: number; x: number; y: number; far: number; up: number; seen: boolean }
@@ -67,7 +69,7 @@ export class ShipHud {
     for (const e of [this.bar, $("cross"), this.tip, this.grab, this.acts, this.goes, this.way, $("say")]) e.hidden = !show;
     this.plate(show);
     if (!show || !ship) return;
-    const owner = state.players.get(p.ship), pilot = !!p.seat && !p.on, home = homeAt(state, p.on);
+    const owner = state.players.get(p.ship), sits = !p.on && ship.pieces.get(String(p.seat))?.what === "captain", pilot = !!p.seat && !p.on && !sits, home = homeAt(state, p.on);
     setText(this.name, home ? (home.id === me ? "Your planet" : title(home.name)) : p.on ? `On ${placeAt(state, p.on)?.name ?? "a planet"}` : p.ship === me ? "Your ship" : `The ship of ${owner?.name ?? (this.desk.state.names.get(p.ship) || "somebody")}`);
     for (const b of this.bar.children) b.classList.toggle("on", (b as HTMLElement).dataset.mode === this.tools.mode || ((b as HTMLElement).dataset.mode === "inside" && this.tools.mode === "outside"));
     $("cross").hidden = free;
@@ -88,8 +90,9 @@ export class ShipHud {
     this.way.classList.toggle("on", this.list);
     const own = HOME + (state.homes.get(me)?.slot ?? 99);
     [...this.goes.children].forEach((b, i) => { const n = i || own; b.classList.toggle("on", ship.goes === n || ship.at === n); });
+    const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // What you can always do here, whatever you look at.
-    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(ship.at ? [["out", `Step out on ${this.placeName(ship.at)}`] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(p.ship !== me ? [["home", "My ship"] as [string, string]] : []), ...(pilot ? [] : [["planet", "My planet"] as [string, string]])];
+    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(at ? [["map", "Open the star map"] as [string, string]] : []), ...(ship.at ? [["out", `Step out on ${this.placeName(ship.at)}`] as [string, string]] : []), ...(sits ? [["helm", "Take the helm"] as [string, string], ["stand", "Stand up"] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(p.ship !== me ? [["home", "My ship"] as [string, string]] : []), ...(pilot || sits ? [] : [["planet", "My planet"] as [string, string]])];
     const d = p.on || p.seat ? null : this.view.near.deck, room = d && this.view.near.owner === p.ship ? roomAt(d, p.x - d.ox, p.y)?.[1] : undefined;
     if (room && ship.rooms.size && [...ship.rooms.values()].some((r) => r.x === room.x && r.y === room.y && r.owner === me)) list.unshift(["claim", "Take your room back"]);
     if (p.call) list.unshift(["answer", `Pick up: ${state.players.get(p.call)?.name ?? "somebody"} calls`]);
@@ -120,7 +123,7 @@ export class ShipHud {
       const visit = (id: string) => () => this.desk.order({ k: "visit", id });
       for (const [id, p] of state.players) if (id !== me) put(id, this.view.plate(id), p.name, colorOf(p), p.ship !== id && state.ships.has(id) ? visit(id) : undefined);
       // From the pilot's seat, a planet and outside you also see what is far away.
-      if (self.seat || self.on || this.view.orbit) {
+      if ((self.seat && state.ships.get(self.ship)?.pieces.get(String(self.seat))?.what !== "captain") || self.on || this.view.orbit) {
         for (const [id] of state.ships) if (id !== self.ship) { const p = state.players.get(id); if (p) put(`ship ${id}`, this.view.shipPlate(id), `Ship of ${id === me ? "you" : p.name}`, colorOf(p), visit(id)); }
         for (const [id, w] of state.wrecks) { const r = [...w.rooms.values()][0]; if (r) put(`wreck ${id}`, this.view.wreckPlate(id), r.owner === me ? `Your ${partOf(r.part).name.toLowerCase()}` : `The ${partOf(r.part).name.toLowerCase()} of ${this.nameOf(r.owner)}`, "#ffd166"); }
         // People who are here, and whatever is close.

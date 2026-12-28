@@ -180,6 +180,7 @@ export type Order =
   | { k: "wear"; id: string; art: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; turn: number; size: number } // sticks something on somebody
   | { k: "wipe" } // takes all stickers off yourself
   | { k: "bridge" } // to your own bridge
+  | { k: "pilot" } // from anywhere aboard to the seat that flies
   | { k: "back" } // undo building
   | { k: "keep" | "load"; n: number } // a design
   | { k: "visit"; id: string }

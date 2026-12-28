@@ -572,11 +572,20 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
         return true;
       }
       case "wear": return this.wear(id, p, o);
+      case "pilot": {
+        const [uid, seat] = [...ship.pieces].find(([, q]) => isSeat(q.what) && !q.out) ?? [], at = this.deck(p.ship);
+        if (!seat || !at || p.on || this.steers(p)) return false;
+        const from = { x: p.x, y: p.y }, [x, y] = placed(seat, [0, 0, 0]);
+        Object.assign(p, { x: Math.fround(x + at.ox), y: Math.fround(y) });
+        if (this.use(id, p, ship, h, Number(uid), (pieceOf(seat.what).uses ?? []).findIndex((u) => u.does === "sit"))) return true;
+        Object.assign(p, from);
+        return false;
+      }
       case "bridge": {
         if (p.ship !== id || p.on) this.board(id, id);
         const own = this.state.ships.get(id)!, r = bridgeOf(own), at = this.deck(id)!;
         if (!r) return false;
-        const b = turnOfBow(r, [...own.rooms.values()]) * Math.PI * 2, [x, y] = this.spot(p, at, r.x * C + Math.sin(b) * 1, r.y * C - Math.cos(b) * 1);
+        const b = turnOfBow(r, [...own.rooms.values()]) * Math.PI * 2, [x, y] = this.spot(p, at, r.x * C + Math.sin(b) * 1.18, r.y * C - Math.cos(b) * 1.18);
         Object.assign(p, { seat: 0, x: Math.fround(x + at.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: b + Math.PI / 2, pitch: 0.12, tumble: false, dance: false });
         return true;
       }

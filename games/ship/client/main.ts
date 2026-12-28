@@ -17,6 +17,7 @@ import { PLACES } from "../places.ts";
 import { Input, type Command, type Fx, type Order, type Player, type Prize, type Ship, type ShipState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { findAim, whoStuck, type Aim } from "./aim.ts";
+import { Captain } from "./captain.ts";
 import { DerbyView } from "./derby.ts";
 import { asShip } from "./home.ts";
 import { KEYS, ShipHud } from "./hud.ts";
@@ -27,13 +28,14 @@ import { Pictures } from "./pictures.ts";
 import { initNotes, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { ShipView, type At } from "./view.ts";
+import { onWar, pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
-const order = (o: Order) => room.send("order", o);
+const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else room.send("order", o); };
 const desk: Desk = { state, me, order, content: () => content!, album: () => album, tell: toast, may: (part) => mayUse(state, me, part, content!.world.main) };
 
 const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics);
@@ -45,6 +47,9 @@ room.onMessage("album", (a: Album) => { album = a; });
 room.onMessage("designs", (d: Panels["designs"]) => { panels.designs = d; });
 room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
+// Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.
+let wakes = true;
+onWar(() => { if (wakes && !straight) { wakes = false; setTimeout(() => { const p = state.players.get(me); if (p?.alive && !p.on) order({ k: "bridge" }); }, 900); } });
 /** Somebody's planet to go to at once, for who comes from the map of a war. */
 const straight = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "";
 room.onMessage("fx", (list: Fx[]) => {
@@ -135,12 +140,14 @@ tools.onMode = () => {
 tools.onPlus = (x, y) => panels.fill(x, y);
 const lift = new LiftShow(view, look, () => tools.set(""));
 panels.onLift = () => lift.watch();
-const use = () => { if (aim) order(aim.order); };
+const captain = new Captain(desk, look, session.profile, (text) => hud.say(text), (on) => { if (on && controls.locked) { meant = true; controls.unlock(); } else if (!on) catchMouse(); });
+const use = () => { if (!aim) return; order(aim.order); captain.use(aim.order); };
 /** The giant glove: takes what is in front of you, or throws what you have. */
 const glove = () => { const p = state.players.get(me)!; order(p.holds || p.grip ? { k: "throw" } : { k: "glove", id: prey?.id ?? "" }); };
 controls.onUse = (b) => { if (b === 0 && aim) use(); else if (b === 2 || prey || state.players.get(me)?.holds || state.players.get(me)?.grip) glove(); };
 touch.onAct = (a) => { if (a === "use") use(); else glove(); };
 const key = (code: string): void => {
+  if (captain.open) { if (code === "Escape" || code === "KeyE") captain.close(); return; }
   if (code === "Escape") { if (!menu.visible && tools.back()) return; menu.open = !menu.open; return; }
   if (menu.visible) { if (code === "KeyT") admin.toggle(); return; }
   if (derby.on) { if (code === "KeyT") admin.toggle(); return; }
@@ -154,7 +161,7 @@ const key = (code: string): void => {
   if (code === "KeyM") panels.openMail();
   if (code === "KeyE") use();
   if (code === "KeyF") glove();
-  for (const [k, letter] of Object.entries(KEYS)) if (code === `Key${letter}` && (k === "in" ? p.on : k === "out" ? !p.on && state.ships.get(p.ship)?.at : k === "claim" ? !p.seat && !p.on : k === "answer" ? p.call : k === "stand" ? p.seat : k === "land" ? p.seat && !p.on : k === "planet" ? homeAt(state, p.on)?.id !== me : p.ship !== me && !p.on)) order((k === "planet" ? { k, id: me } : { k }) as Order);
+  for (const [k, letter] of Object.entries(KEYS)) if (code === `Key${letter}` && (k === "in" ? p.on : k === "out" ? !p.on && state.ships.get(p.ship)?.at : k === "claim" ? !p.seat && !p.on : k === "helm" ? captain.sits : k === "map" ? !!war.map && captain.here : k === "answer" ? p.call : k === "stand" ? p.seat : k === "land" ? p.seat && !p.on : k === "planet" ? homeAt(state, p.on)?.id !== me : p.ship !== me && !p.on)) order((k === "planet" ? { k, id: me } : { k }) as Order);
 };
 controls.onKey = key;
 const hud = new ShipHud(desk, view, tools, () => { menu.open = true; }, use, glove, key);
@@ -192,8 +199,16 @@ function arrive(p: Player): void {
   else if (before.split(",")[2] === "0" || !before) { const r = [...ship.rooms.values()], cx = (r.reduce((n, q) => n + q.x, 0) / r.length) * C, cy = (r.reduce((n, q) => n + q.y, 0) / r.length) * C; look.yaw = Math.atan2(cy - p.y, cx - (p.x - ship.slot * 100)); look.pitch = 0; }
 }
 
+/** While the war shows its own map over this page, nothing has to be drawn. It is all still here when you come back. */
+let shows = true, looked = 0;
+function asleep(now: number): boolean {
+  if (now - looked > 180) { looked = now; const on = seen(); if (on !== shows) { shows = on; war.away = !on; view.hush(); last = now; } }
+  if (!shows && now - looked < 17) session.update(admin, { content: (c) => { content = c; } });
+  return !shows;
+}
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  if (asleep(now)) { last = now; return; }
   view.pace(now - last);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
@@ -219,7 +234,7 @@ function frame(now: number): void {
     input, fields: FIELDS, smoothMs: 50, snap: 3,
     step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, { rules: content!.world.main, frozen: state.phase === "countdown" || state.phase === "lobby", deck, perks: self.perks, held: self.held !== "", home: homeAt(state, s.on) }, ctx.dt),
   });
-  const steps = predict.tick(now), source = touch.active ? touch : controls, still = busy || tools.round || tools.paper;
+  const steps = predict.tick(now), source = touch.active ? touch : controls, still = busy || tools.round || tools.paper || captain.open;
   for (let i = 0; i < steps; i++) {
     const { f, r } = still ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw), d = input.data;
     // In the seat it is the ship that turns, and on a planet the ground turns with you.
@@ -238,7 +253,7 @@ function frame(now: number): void {
 
   crates.hidden = (!self.host && !state.openAdmin) || lobby || visiting;
   help.set(rules(touch.active));
-  if (beat % 3 === 0) { aim = tools.free || busy || self.grip || self.held ? null : findAim(state, ship, self, at(me, self)); if (self.seat && aim?.order.k === "use" && aim.order.id === self.seat && aim.order.n === 0) aim = null; }
+  if (beat % 3 === 0) { aim = tools.free || busy || captain.open || self.grip || self.held ? null : captain.label(findAim(state, ship, self, at(me, self))); if (self.seat && aim?.order.k === "use" && aim.order.id === self.seat && aim.order.n === 0) aim = null; }
   if (beat % 3 === 0) {
     prey = tools.free || busy || self.seat || self.holds || self.grip || self.held || self.tumble ? null : pick(state, me, { ...at(me, self), on: self.on, fx: self.fx, fy: self.fy, fz: self.fz }, deck, content!.glove.main.reach);
     const who = prey?.who ? state.players.get(prey.id) : null;
@@ -248,7 +263,7 @@ function frame(now: number): void {
   if (beat % 30 === 0 && self.calm !== (calm.checked || tools.free)) order({ k: "calm", on: !self.calm });
   if (self.call && now > rings) { rings = now + 1600; for (const [hz, at] of [[880, 0], [1100, 70], [880, 140], [1100, 210]]) setTimeout(() => note(hz, 0.09, "square"), at); }
   if (beat % 9 === 0) { const h = homeAt(state, self.on); sticker = tools.free || busy || (self.on && !h) ? "" : whoStuck(state, h ? asShip(state.homes.get(h.id)!) : ship, view); }
-  touch.update(!busy, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim, throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
+  touch.update(!busy && !captain.open, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim, throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
   if (!busy) tools.update(now); else document.getElementById("tray")!.hidden = true;
   panels.update(!busy && !consoleOpen() && !show.visible);
   if (busy) document.getElementById("panel")!.hidden = true;
@@ -265,10 +280,12 @@ function frame(now: number): void {
   }
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
-  hud.update(now, aim, prey, sticker, !busy && !consoleOpen(), touch.active, controls.locked);
+  captain.update(now, dt, !busy && !consoleOpen() && !show.visible && !tools.free);
+  hud.update(now, aim, prey, sticker, !busy && !consoleOpen() && !captain.open, touch.active, controls.locked);
   pics.work();
 }
 requestAnimationFrame(frame);
+tell("hello");
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { ship: { room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });
+Object.assign(window, { ship: { war, hear, pretend, captain, room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });

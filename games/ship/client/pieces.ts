@@ -6,6 +6,7 @@ import type { Home, Piece } from "../schema.ts";
 import { GARDEN_BUILD, GARDEN_COLORS } from "./garden.ts";
 import { grey, material, ball, box, clear, cone, cyl, flame, free, fuse, glow, group, mat, melt, mesh, ring, rock, sign, solidMesh, type Melted } from "./kit.ts";
 import { SHAPES, modern, part, toy } from "./models.ts";
+import { captain, holo, mirror, trophies } from "./bridge.ts";
 import { THINGS_MORE } from "./more.ts";
 import { SHAPE_BUILD, SHAPE_COLORS } from "./shapes.ts";
 import { TOYS } from "./toys.ts";
@@ -44,6 +45,7 @@ const prism = (x: number, y: number, z: number): THREE.BufferGeometry => {
 
 /** What does not fill its own square yet: `still` is melted together, `live` keeps moving. */
 const BUILD: Record<string, (b: Build) => Live | void> = {
+  holo, captain, mirror, trophies,
   ...TOYS,
   ...SHAPE_BUILD,
   ...GARDEN_BUILD,

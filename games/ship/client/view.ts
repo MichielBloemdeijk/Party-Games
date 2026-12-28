@@ -13,7 +13,10 @@ import { FIRST_PLACE, PLACES } from "../places.ts";
 import type { Fx, Player, Ship, ShipState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { lastColor } from "../toys.ts";
+import { isSeat, pieceOf } from "../pieces.ts";
+import { drawMirrors } from "./bridge.ts";
 import { LAMPS, dressAll, weave } from "./craft.ts";
+import { calls, war } from "./war.ts";
 import { GloveView, stars } from "./glove.ts";
 import { cyl, free, fuse, group, mesh, random, ring } from "./kit.ts";
 import { packs } from "./models.ts";
@@ -119,6 +122,8 @@ export class ShipView {
     addEventListener("resize", () => this.resize());
     this.resize();
   }
+  /** Nobody looks: no sound of engines either. */
+  hush(): void { engines(0); this.boost = 0; this.gaps = []; }
   setMobile(on: boolean): void { this.mobile = on; this.resize(); }
   private resize(): void {
     let ratio = Math.min(this.mobile ? 1.5 : 2, devicePixelRatio) * [1, 0.8, 0.65, 0.5][this.quality];
@@ -163,9 +168,10 @@ export class ShipView {
     const own = this.flown(id, ship, dt), ax = place?.x ?? own.x, ay = place?.y ?? own.y, aa = place ? 0 : own.a, high = place ? place.r * 0.55 - 1 : 0, ca = Math.cos(aa), sa = Math.sin(aa);
     const put = (o: THREE.Object3D, x: number, y: number, z: number, a: number) => { const dx = x - ax, dy = y - ay; o.position.set(dx * ca - dy * sa, z + high, dx * sa + dy * ca); o.rotation.y = a - aa; };
 
+    this.brief(state, content, me, id);
     this.aim(self, ship, mine, place !== null, dt, content.view.main.fov);
     for (const s of this.near.lifted) if (![...state.players.values()].some((p) => p.ship === id && !p.on && String(p.seat) === s)) this.near.lifted.delete(s);
-    for (const p of state.players.values()) if (p.alive && p.ship === id && p.seat && !p.on) this.near.lifted.add(String(p.seat));
+    for (const p of state.players.values()) if (p.alive && p.ship === id && p.seat && !p.on && isSeat(ship.pieces.get(String(p.seat))?.what ?? "")) this.near.lifted.add(String(p.seat));
     put(this.near.obj, own.x, own.y, 0, own.a);
     this.near.update(ship, id, this.colorOfShip(state, id, ship), { t: this.time, engines: ship.burn, note: (hz, time, type, to) => note(hz, time, type, to), last: () => this.last(state) }, this.orbit || place ? null : this.eye, (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), dt, this.pluses && !place, this.pluses || !!this.orbit);
 
@@ -216,12 +222,16 @@ export class ShipView {
     this.crowd(state, content, me, id, on, at, dt);
     this.piano(state, id, ship);
     this.lights(ship, mine, !!place, -aa);
+    // All lamps ask for you while it is your turn in the war.
+    const pulse = calls() ? 0.5 + 0.5 * Math.sin(this.time * 2.6) : 0; this.asks += (pulse - this.asks) * Math.min(1, dt * 5);
+    LAMPS.call.value.setRGB(1, 0.62, 0.2).multiplyScalar(this.asks * 0.55);
     this.near.obj.updateMatrixWorld(); LAMPS.at.value.copy(this.near.obj.matrixWorld).invert();
     this.near.beams.obj.visible = !place && !this.orbit;
     if (!place) this.near.beams.update(this.time, this.beam, this.camera.position);
     this.heaven.update(dt, this.camera, this.scene, -aa);
     engines(ship.burn && !place && !this.orbit ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.fx.update(dt);
+    drawMirrors(this.renderer, this.scene.environment);
     this.renderer.render(this.scene, this.camera);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
@@ -229,6 +239,16 @@ export class ShipView {
   private last(state: ShipState): { name: string; color: string; title: string } {
     const id = state.last || this.near.owner;
     return { name: state.players.get(id)?.name || state.names.get(id) || "Somebody", color: colorOf({ color: lastColor(state, id), team: 0 }), title: state.last ? "Last place" : "Cake of" };
+  }
+  private asks = 0;
+  /** Tells the bridge whose ship this is and what they won. */
+  private brief(state: ShipState, content: Content, me: string, id: string): void {
+    const self = state.players.get(me)!, h = state.homes.get(id), color = colorOf(self), skin = skinOf(content, self), key = `${color}|${JSON.stringify(skin)}`;
+    if (war.you.key !== key) war.you = { color, skin, key };
+    war.owner = state.players.get(id)?.name || state.names.get(id) || ""; war.color = this.colorOfShip(state, id, state.ships.get(id)!);
+    const rev = `${id}|${h?.rev}|${h?.pieces.size}`;
+    if (rev === war.wonKey) return;
+    war.wonKey = rev; war.won = h ? [...h.pieces].filter(([, p]) => pieceOf(p.what).war).map(([k, p]) => ({ what: p.what, text: h.words.get(k) ?? "" })) : [];
   }
   private shown = "";
   /** Closes the picture for a moment when you go somewhere else. */

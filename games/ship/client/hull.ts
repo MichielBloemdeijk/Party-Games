@@ -284,8 +284,13 @@ function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (
       for (const z of [-0.62, 0, 0.62]) { const m = glow("#ffd08a", 1.15); g.add(mesh(board(0.46, 0.2, 0.02, 0.01, 0.09), m, [s * (wide + 0.195), y + 0.14, z], [0, s * Math.PI / 2, 0]), mesh(ring(0.13, 0.03, 16), own, [s * (wide + 0.2), y + 0.14, z], [0, Math.PI / 2, 0], [1.95, 1, 1])); if (s < 0) g.add(mesh(board(0.46, 0.2, 0.02, 0.01, 0.09), m, [z, y + 0.14, -(wide + 0.195)], [0, Math.PI, 0]), mesh(ring(0.13, 0.03, 16), own, [z, y + 0.14, -(wide + 0.2)], [0, 0, 0], [1.95, 1, 1])); }
     }
     const cap = new THREE.LatheGeometry([[0, 0.34], [0.5, 0.31], [0.95, 0.2], [1.24, 0.06], [1.34, -0.06], [1.3, -0.12]].map(([a, b]) => new THREE.Vector2(a, b)), 4, Math.PI / 4).toNonIndexed(); cap.computeVertexNormals();
-    g.add(mesh(cap, own, [0, ROOF + h, 0], [0, 0, 0], [1.42, 1, 1.42]), mesh(box(wide * 2 + 0.5, 0.09, wide * 2 + 0.5, 0.04), of("#cfd5de", "metal"), [0, ROOF + h - 0.07, 0]), mesh(box(wide * 2 + 0.52, 0.12, wide * 2 + 0.52, 0.05), own, [0, ROOF + 0.05, 0]));
-    if (inside) g.add(mesh(new THREE.PlaneGeometry(wide * 2, wide * 2), of(tone(st.up, 0.8), "cloth"), [0, ROOF + h - 0.08, 0], [Math.PI / 2, 0, 0]));
+    g.add(mesh(cap, own, [0, ROOF + h, 0], [0, 0, 0], [1.42, 1, 1.42]), mesh(box(wide * 2 + 0.5, 0.09, wide * 2 + 0.5, 0.04), of("#cfd5de", "metal"), [0, ROOF + h - 0.07, 0]), ...[-1, 1].flatMap((s) => [mesh(box(wide * 2 + 0.52, 0.12, 0.26, 0.05), own, [0, ROOF + 0.05, s * (wide + 0.13)]), mesh(box(0.26, 0.12, wide * 2 + 0.52, 0.05), own, [s * (wide + 0.13), ROOF + 0.05, 0])]));
+    if (inside) {
+      // A sky of felt, with stars sewn on it.
+      g.add(mesh(new THREE.PlaneGeometry(wide * 2, wide * 2), of(tone(st.up, 0.5), "felt"), [0, ROOF + h - 0.16, 0], [Math.PI / 2, 0, 0]));
+      const r = random(8), star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const q = (i * Math.PI) / 5, k = i % 2 ? 0.45 : 1; star[i ? "lineTo" : "moveTo"](Math.sin(q) * k, Math.cos(q) * k); } star.closePath();
+      for (let i = 0; i < 22; i++) { const k = 0.03 + r() * 0.055; g.add(mesh(new THREE.ShapeGeometry(star), i % 3 ? glow("#ffdf9a", 0.9 + r() * 0.3) : of("#e8edf4", "metal"), [(r() - 0.5) * wide * 1.8, ROOF + h - 0.166, (r() - 0.5) * wide * 1.8], [Math.PI / 2, 0, r() * 6], k)); }
+    }
     // The ears of the ship.
     g.add(mesh(cyl(0.035, 0.05, 0.5, 8), of("#cfd5de", "metal"), [0.62, ROOF + h + 0.35, 0.5]), mesh(cyl(0.012, 0.018, 1.1, 6), of("#cfd5de", "metal"), [-0.75, ROOF + h + 0.7, -0.6]), mesh(ball(0.06, 10), glow("#ff5a4d", 1.6), [-0.75, ROOF + h + 1.27, -0.6]));
     const dish = group(mesh(new THREE.LatheGeometry([[0, 0], [0.2, 0.03], [0.36, 0.11], [0.46, 0.22], [0.48, 0.21], [0.37, 0.09], [0.2, 0.0], [0, -0.03]].map(([a, b]) => new THREE.Vector2(a, b)), 22), of(CREAM, "hull"), [0, 0.12, 0], [1.05, 0, 0]), mesh(cyl(0.012, 0.012, 0.3, 6), of("#cfd5de", "metal"), [0, 0.2, 0.15], [1.05, 0, 0]), mesh(ball(0.035, 8), of(color, "china"), [0, 0.28, 0.28]));

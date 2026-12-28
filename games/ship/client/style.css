@@ -277,3 +277,18 @@ body #hud:has(> #panel.post:not([hidden])) ~ #toast { top: 6px; bottom: auto; wi
   .feature { grid-template-columns: 88px 1fr; }
   #panel .feature p { font-size: 14px; }
 }
+
+/* At the mirror, and the bell of the bridge */
+#mirror { position: absolute; right: max(18px, env(safe-area-inset-right)); top: 50%; translate: 0 -50%; width: min(400px, 46vw); max-height: calc(100% - 28px); overflow-y: auto; pointer-events: auto; padding: 20px 22px; border-radius: 26px; background: #2a3b66 radial-gradient(circle at 20% 0, #46609f, transparent 60%); box-shadow: 0 18px 44px #000a, inset 0 0 0 7px #2a3b66, inset 0 0 0 9px #f1d9a266; animation: pop .34s cubic-bezier(.2, 1.5, .4, 1); scrollbar-width: none; }
+#mirror h2 { margin: 0 0 12px; font: 800 30px/1 var(--title); }
+#mirror h3 { margin: 12px 0 6px; font: 700 15px/1 var(--title); color: #c6d5fb; }
+#mirror .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; }
+#hud #mirror .swatch { width: auto; min-height: 0; border-radius: 50%; }
+#hud #mirror .swatch.on { border: 2px solid #fff; }
+#hud #mirror .outfits button { border-radius: 14px; }
+#hud #mirror .go { margin-top: 16px; width: 100%; min-height: 50px; font: 800 21px/1 var(--title); background: var(--accent); color: #23180a; border: 0; border-radius: 16px; box-shadow: 0 4px #a86a10; }
+@keyframes pop { from { opacity: 0; scale: .8; } }
+#hud #turn { position: absolute; left: 50%; top: max(14px, env(safe-area-inset-top)); translate: -50% 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 18px 6px 14px; border: 0; border-radius: 24px; background: #ffc94d; color: #23180a; box-shadow: 0 5px 0 #a86a10, 0 0 0 5px #ffc94d44, 0 12px 30px #0008; font: 700 17px/1 var(--title); animation: ring 1.6s ease-in-out infinite; }
+#turn b { padding: 7px 12px; border-radius: 14px; background: #23180a; color: #ffdf94; font: 800 19px/1 var(--title); }
+@keyframes ring { 0%, 100% { rotate: 0deg; } 6% { rotate: -2.4deg; } 12% { rotate: 2.4deg; } 18% { rotate: -1.4deg; } 24% { rotate: 0deg; box-shadow: 0 5px 0 #a86a10, 0 0 0 12px #ffc94d00, 0 12px 30px #0008; } }
+@media (orientation: portrait) and (max-width: 700px) { #mirror { right: 10px; left: 10px; width: auto; top: auto; bottom: 10px; translate: none; max-height: 52%; } #mirror .swatches { grid-template-columns: repeat(8, 1fr); } #hud #turn { top: calc(60px + env(safe-area-inset-top)); } }
