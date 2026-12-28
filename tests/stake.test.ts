@@ -30,3 +30,12 @@ test("your own goal says whether you made it, and against whom", () => {
   expect([payOf(pays, same[1], same), payOf(pays, { ...same[1], none: true }, same)]).toEqual([6, 0]);
   expect(duelOf(goal({ foes: ["a"], behind: { a: -9 }, pays }), "e", order).won).toBe(true);
 });
+
+test("a personal bonus changes the duel for both players after a shared place", () => {
+  const tie = [{ id: "a", place: 1 }, { id: "b", place: 1 }];
+  const rates = { pays: [10, 7], multipliers: { b: 1.5 } };
+  expect(payOf(rates.pays, tie[1], tie, rates.multipliers)).toBe(14);
+  expect(payOf(rates.pays, { ...tie[1], none: true }, tie, rates.multipliers)).toBe(0);
+  expect(duelOf(goal({ ...rates, foes: ["a"], behind: { a: 4 } }), "b", tie).won).toBe(true);
+  expect(duelOf(goal({ ...rates, foes: ["b"], behind: { b: -4 } }), "a", tie).won).toBe(false);
+});

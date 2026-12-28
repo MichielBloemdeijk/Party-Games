@@ -42,7 +42,14 @@ export class Ending {
   private win(f: Frame, done: Someone[], s: Stake | null): void {
     const first = done.filter((p) => p.place === 1), own = first.some((p) => p.id === f.me), names = first.map((p) => (p.id === f.me ? "You" : p.name)).sort((a, b) => Number(b === "You") - Number(a === "You"));
     const name = f.winner || (names.length > 2 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : names.join(" & ")), many = !f.winner && (own || first.length > 1);
-    const order: Came[] = done.map((p) => ({ id: p.id, place: p.place! })), text = s?.spoils && s.pays && first.length > 1 && !f.winner ? `+${payOf(s.pays, order[0], order)} each` : s?.spoils;
+    let text = s?.spoils;
+    if (s?.pays && text && !f.winner) {
+      const order = done.map(({ id, place, none }) => ({ id, place: place!, none }));
+      const awards = order.filter((p) => p.place === 1).map((p) => payOf(s.pays!, p, order, s.multipliers));
+      const [low, high] = [Math.min(...awards), Math.max(...awards)];
+      if (first.length > 1) text = low === high ? `+${low} each` : `+${low} to +${high} points`;
+      else if (awards.length) text = `+${low} ${low === 1 ? "point" : "points"}`;
+    }
     const spoils = text ? el("p", { className: "gh-spoils" }, sign("star"), text) : null;
     this.hero ??= new Triumph();
     this.root.replaceChildren(this.hero.root, el("div", { className: "gh-name" }, sign("crown"), el("b", { className: name.length > 14 ? "long" : name.length > 8 ? "mid" : "" }, name), el("em", {}, many ? "win!" : "wins!"), ...(spoils ? [spoils] : [])));

@@ -29,7 +29,7 @@ export interface Stake {
   /** By id: what somebody plays for themselves. This is what they see biggest, because everybody cares most about their own. */
   goals?: Record<string, Goal>;
   /** What whoever wins the round always gets, like "+10 points". With `pays` (what every place is worth) people who share the win read what is left of it. */
-  spoils?: string; pays?: number[];
+  spoils?: string; pays?: number[]; multipliers?: Record<string, number>;
 }
 /** What one person plays for in a round, against whom, and what it takes. */
 export interface Goal {
@@ -52,7 +52,7 @@ export interface Goal {
   /** By id: how many places better somebody counts. */
   ahead?: Record<string, number>;
   /** For points, by id of a foe: how many somebody is behind them, below 0 when they are in front, and what every place is worth. The foe who ends highest counts. */
-  behind?: Record<string, number>; pays?: number[];
+  behind?: Record<string, number>; pays?: number[]; multipliers?: Record<string, number>;
   /** What it says when it worked, like "Mopsy is yours!", and when it did not. Left out when only the game that asked can tell. `tied` is for points: nobody passed anybody. {foe} becomes the name of whoever came closest. */
   won?: string; lost?: string; tied?: string;
   /** By id of a foe: which rule decides when they come just as far, like "Tie: the smaller side gets it". */
@@ -61,15 +61,16 @@ export interface Goal {
 /** Where somebody came. `none`: they did not score at all, in a game about points. */
 export interface Came { id: string; place: number; none?: boolean }
 /** What a place is worth. People who share one also share what those places are worth together, and nothing done is nothing earned. */
-export function payOf(pays: number[], me: Came | undefined, all: readonly Came[]): number {
+export function payOf(pays: number[], me: Came | undefined, all: readonly Came[], multipliers?: Record<string, number>): number {
   if (!me || me.place < 1 || me.none || !pays.length) return 0;
   const n = Math.max(1, all.filter((o) => o.place === me.place).length); let sum = 0;
   for (let i = 0; i < n; i++) sum += pays[Math.min(me.place - 1 + i, pays.length - 1)];
-  return Math.round(sum / n);
+  // Split a shared place first, then apply any personal bonus to that share.
+  return Math.round(Math.round(sum / n) * (multipliers?.[me.id] ?? 1));
 }
 /** How somebody's own goal ended: whether they made it, and who of the others came closest. `level`: just as far, so a rule decided. `tied`: nothing changed between them, so nobody won. */
 export function duelOf(g: Goal, me: string, order: Came[]): { won: boolean; tied: boolean; level: boolean; foe: string } {
-  const place = (id: string) => order.find((o) => o.id === id)?.place || order.length + 1, at = (id: string) => place(id) - (g.ahead?.[id] ?? 0), pay = (id: string) => payOf(g.pays ?? [], order.find((o) => o.id === id), order);
+  const place = (id: string) => order.find((o) => o.id === id)?.place || order.length + 1, at = (id: string) => place(id) - (g.ahead?.[id] ?? 0), pay = (id: string) => payOf(g.pays ?? [], order.find((o) => o.id === id), order, g.multipliers);
   if (g.behind) {
     const b = g.behind, far = (id: string) => (b[id] ?? 0) + pay(id), foe = [...(g.foes ?? [])].sort((a, b) => far(b) - far(a) || place(a) - place(b))[0] ?? "", more = foe ? pay(me) - far(foe) : 1;
     return { won: more > 0, tied: more === 0, level: more === 0, foe };
