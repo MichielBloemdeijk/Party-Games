@@ -48,3 +48,24 @@ export class BlackHoleSound {
     return first || beat > ticks ? "alarm" : "tick";
   }
 }
+
+export interface Meal { planets: number; /** Of your own. */ yours: number; ships: number; /** The other side that lost the most ships, if any. */ worst: { side: number; ships: number } | null }
+/** What went down with the planets between two pictures of the battle, or null when nothing did. */
+export function meal(before: Front | null, after: Front | null, side: number): Meal | null {
+  if (!before || !after) return null;
+  const out: Meal = { planets: 0, yours: 0, ships: 0, worst: null }, lost: Record<number, number> = {};
+  before.nodes.forEach((n, i) => {
+    if (n.gone || !after.nodes[i]?.gone) return;
+    out.planets++; if (n.owner === side && side >= 0) out.yours++;
+    for (const k in n.armies) lost[k] = (lost[k] ?? 0) + sizeOf(n.armies[k]);
+  });
+  out.ships = Math.round(lost[side] ?? 0);
+  for (const k in lost) if (+k !== side && Math.round(lost[k]) > (out.worst?.ships ?? 0)) out.worst = { side: +k, ships: Math.round(lost[k]) };
+  return out.planets ? out : null;
+}
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+/** In one sentence. First what you lost, and otherwise who lost the most. */
+export function mealText(m: Meal, name: (side: number) => string): string {
+  if (m.yours || m.ships) return `You lost ${[m.yours && many(m.yours, "planet"), m.ships && many(m.ships, "ship")].filter(Boolean).join(" and ")}`;
+  return m.worst ? `${name(m.worst.side)} lost ${many(m.worst.ships, "ship")}` : "Nobody was there";
+}

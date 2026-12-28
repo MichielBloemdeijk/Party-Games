@@ -162,6 +162,8 @@ export class Hole {
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor })); this.core.renderOrder = 0.5;
     this.obj.add(this.card, this.core);
   }
+  /** It just ate something: for a moment it is bigger. */
+  swell(k: number): void { this.k += k * this.want; }
   update(dt: number, camera: THREE.Camera, soft = 1): void {
     if (this.mat) this.mat.uniforms.soft.value = soft;
     this.k += (this.want - this.k) * Math.min(1, dt * 1.5);

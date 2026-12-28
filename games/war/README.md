@@ -33,7 +33,7 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 - **Afterwards** you see the whole race once more, from the first turn or act to the last. Then the winners take the stage, and then everybody in order, with your own place on top and what decided it. One tap, **Skip** or S goes to the next step. If nobody touches anything the prizes open after a while. **Winners** takes you back, and **Map** shows the final positions. The prizes, graphs and tables stay until the host starts again. With fewer than five people the bots get prizes too.
 - **A big screen for everybody:** open `/war?watch`. It shows the map without buttons, and does not count as a player.
 
-**The black hole.** In both versions of the battle, the last 25 seconds show which of your fleets are on planets with striped rings. The alarm sounds when you have ships to move. Tap **Find** to zoom in, choose **Send half** or **Send all**, then tap an **EXIT**. These destinations survive this act, but rivals can still fight you there. Your own ship is always safe. Ships already in flight are only lost to the black hole if their destination disappears.
+**The black hole.** In both versions of the battle, the last 25 seconds show which of your fleets are on planets with striped rings. The alarm sounds when you have ships to move. Tap **Find** to zoom in, choose **Send half** or **Send all**, then tap an **EXIT**. These destinations survive this act, but rivals can still fight you there. Your own ship is always safe. Ships already in flight are only lost to the black hole if their destination disappears. The striped planets lose dust to the hole, faster and faster, and the last five seconds count down inside it. Then it tears them off one by one, and you read what everybody lost. The camera leans in for that moment, because nobody can give orders then. If you moved the map yourself, it stays where you put it.
 
 ## Only the last battle
 
@@ -79,6 +79,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts` | The map in 3D: the camera and everything that comes and goes |
 | `client/worlds.ts`, `client/noise.ts`, `client/town.ts`, `client/landmark.ts` | Planets with mountains, clouds, city lights and houses, painted on the graphics card when you come close, and the big mine, fort, shipyard or monument that is at work there |
 | `client/galaxy.ts`, `client/art.ts` | The sky, the black hole, borders, lanes and rings |
+| `client/feast.ts`, `client/omen.ts` | What the black hole does while it eats, and the big words and the countdown in a battle |
 | `client/emblems.ts` | The emblem of every empire, for whoever finds two colours too much alike |
 | `client/hulls.ts`, `client/armada.ts` | The shapes of the ships, and how fleets fly, jump and fight |
 | `client/film.ts` | The last step of the picture: glow without flashes, and colours |

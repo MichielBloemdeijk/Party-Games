@@ -16,9 +16,9 @@ import { battleStore, store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
 import { planetName, type Content, type LevelDef } from "../spec.ts";
-import { BlackHoleSound, warning, type Risk, type Warning } from "./black-hole.ts";
+import { BlackHoleSound, meal, mealText, warning, type Risk, type Warning } from "./black-hole.ts";
 import "./battle.css";
-import { UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
+import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
 import { builds, cap, cycle, digits, initialShare, keyGuide } from "./commands.ts";
 import { badge, destinations, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
@@ -32,6 +32,7 @@ import "./fly.css";
 import "./phone.css";
 import { Labels, wallsNow, type Disc, type Tag } from "./labels.ts";
 import { MapMusic } from "./music.ts";
+import { Omen } from "./omen.ts";
 import { readyCount } from "./recap.ts";
 import { mapForShip } from "./shipmap.ts";
 import { battleStory, taleOf, warStory } from "./story.ts";
@@ -58,7 +59,7 @@ const view = new WarView(canvas), labels = $("labels");
 let content: Content | null = null, seen: Seen | null = null, front: Front | null = null, mine: Mine = { planet: -1, orders: [], goal: "", plan: "", foe: -1, charm: -1 };
 /** The fleet you are sending somewhere, or -1. */
 let flying = -1;
-let warText = "", frontText = "", stage: Stage | "" = "", rang = false, holding = false, selected = -1, share = 0.5, dirty = true, whole = false, fitKey = "", lastTick = -1;
+let warText = "", frontText = "", stage: Stage | "" = "", rang = false, holding = false, selected = -1, share = 0.5, dirty = true, whole = false, fitKey = "", turnKey = "", lastTick = -1;
 const send = (o: Order) => room.send("order", o);
 
 const side = () => (seen ? seen.war.sides.findIndex((s) => s.people.includes(me)) : -1);
@@ -466,6 +467,7 @@ function changed(before: Stage | ""): void {
   if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop(view);
   if (stage === "chapter" && before === "result") ceremony.start(seen, { side: side(), colors: colors(), name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), camera: (k) => { if (k >= 0) view.close(-1 - k); else { fitKey = ""; view.show(); } dirty = true; } }); else ceremony.end();
   whole = false; fitKey = "";
+  if (stage !== "finale") { omen.stop(); document.body.classList.remove("eating"); }
   if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else if (stage !== "play") bell.end();
 }
 /** What the camera shows: the whole map between the panels, as big as it can be. Only when planets would be too small for a finger it starts at your own. */
@@ -495,6 +497,9 @@ function aim(): void {
   }
   // At the bell the map has the whole screen.
   if (stage === "bell") { view.walls = []; view.room = { side: 20, low: 14 }; }
+  // In a battle the map keeps the turn that it got, also when planets are gone. Only another screen can need another one.
+  const turned = stage === "finale" ? `${innerWidth} ${innerHeight} ${seen.war.planets.length} ${seen.war.sides.length}` : "";
+  if (turned !== turnKey) { turnKey = turned; if (turned) view.widest(); else view.swing = 0; }
   view.show();
   if (tiny && canChoose() && !whole && view.gap() < 40) view.show([...rules().reach(s), ...rules().owned(s), -1 - s]);
 }
@@ -519,6 +524,26 @@ function fold(): void {
 /** Somebody's head in a window of their colour. */
 const headOf = (id: string): HTMLElement => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; };
 let last = performance.now();
+const omen = new Omen($("hud"));
+/** The moments of a battle that everybody has to notice: the hole gets hungry, it eats, the next act begins, and the end comes near. */
+function herald(was: Front | null, now: Front | null): void {
+  if (!was || !now || now.phase === "over" || !seen) return;
+  const s = watch ? -1 : side(), who = (k: number) => (k === s ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), last = now.act === now.acts;
+  const act = () => omen.say(last ? "Final act" : `Act ${now.act}`, `Every planet earns ${now.act} crowns`, 1.7, "next"), eaten = meal(was, now, s), next = now.act > was.act;
+  if (eaten) return omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), 2.7, "hole", next ? act : null);
+  if (next) return act();
+  if (was.pause > 0 && now.pause <= 0) return omen.say("Go!", "", 0.8, "next");
+  const passed = (left: number) => now.pause <= 0 && was.left > left && now.left <= left;
+  if (!last && passed(FINALE.warning)) { const risk = warning(now, now.left, s), ships = risk?.fleets.reduce((a, f) => a + f.ships, 0) ?? 0; if (risk) omen.say("The black hole is hungry", ships ? `Get your ${ships === 1 ? "ship" : `${ships} ships`} off the striped planets` : `${risk.planets === 1 ? "The striped planet is" : `${risk.planets} striped planets are`} next`, 2.4, "hole"); }
+  if (last && passed(30)) { const order = now.crowns.map((c, k) => [c, k]).sort((a, b) => b[0] - a[0]), gap = Math.round((order[0][0] - (order[1]?.[0] ?? 0)) * 10) / 10; omen.say("Last 30 seconds", gap ? `${who(order[0][1])} ${order[0][1] === s ? "are" : "is"} ${gap} ${gap === 1 ? "crown" : "crowns"} ahead` : "It is a tie", 2.4, "next"); }
+}
+view.swallowed = () => { if (!document.hidden && !round.frame) { tone("gulp", 0.8); buzz(60); } };
+/** Every frame: the number in the hole, and room to see it eat. */
+function omens(now: number): void {
+  omen.update(now); document.body.classList.toggle("eating", stage === "finale" && !!front && front.pause > 0 && view.eating);
+  const on = stage === "finale" && front && front.phase === "map" && front.pause <= 0 && !flight.helm.on && !menu?.visible, last = !!front && front.act === front.acts, from = last ? 10 : 5;
+  omen.count(on && state.clock <= from ? state.clock : -1, on && state.clock <= from ? view.holeSpot() : null, last);
+}
 function frame(now: number): void {
   requestAnimationFrame(frame);
   // The other game has the screen, so it also gets the graphics card.
@@ -533,7 +558,7 @@ function frame(now: number): void {
     if (!seen) { victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
     dirty = true;
   }
-  if (state.front !== frontText) { frontText = state.front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } }
+  if (state.front !== frontText) { frontText = state.front; const before = front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } if (stage === "finale") herald(before, front); }
   const next = seen?.stage ?? "";
   if (next !== "finale" && guide.open) guide.close();
   if (next !== stage) { const before = stage; stage = next; changed(before); }
@@ -605,7 +630,7 @@ function frame(now: number): void {
   if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
   aim();
   if (!victory.root.hidden && !story.open && !menu?.visible) { victory.frame(dt); if (!victory.covers) view.render(dt); return; }
-  view.render(dt);
+  view.render(dt); omens(now);
   drawLabels(dt);
 }
 requestAnimationFrame(frame);

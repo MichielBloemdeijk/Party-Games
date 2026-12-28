@@ -199,6 +199,8 @@ body.touch #toast { bottom: 45vh; }
 /* The big screen */
 body.watch #menu { display: none; }
 body.watch #top b { font-size: 38px; } body.watch #top span { font-size: 19px; }
+/* In a battle the map gets the room. */
+@media (min-width: 1000px) and (min-height: 481px) { body.fight:not(.watch) #sides { width: 216px; } body.fight:not(.watch) #sides button { grid-template-columns: 26px 1fr auto 30px 34px; gap: 6px; min-height: 30px; padding-block: 0; } body.fight:not(.watch) #sides .face { width: 26px; height: 26px; } }
 body.watch #sides { font-size: 18px; width: 300px; top: 12px; max-height: none; } body.watch #sides button { pointer-events: none; }
 body.watch #card { font-size: 17px; bottom: 16px; width: 380px; }
 body.watch .mark { font-size: 17px; max-width: 190px; } body.watch .mark b { font-size: 19px; } body.watch .sign { width: 28px; height: 28px; }
