@@ -13,6 +13,8 @@ export interface SurfaceOptions {
   /** How deep the relief is, 1 is normal. */ relief?: number;
   /** For things that move or turn: the pattern sticks to the shape instead of the world. */ own?: boolean;
   /** The colours of the points of the shape count too. */ vertexColors?: boolean;
+  /** Height of the ground at the foot of a wall. Plaster gets dirty and comes off there, and at corners. */ foot?: number;
+  /** Height of water close by. What is just above it is dark and wet. */ wet?: number;
   rough?: number; metal?: number; side?: THREE.Side;
 }
 
@@ -46,7 +48,8 @@ const CODE: Record<Surface, string> = {
   grass: `vec4 n = nz(q * .045), m = nz(q * .3 + n.rg * .1), k = nz(q * .8); c = mix(color, second, smoothstep(.34, .7, n.r * .65 + m.g * .35)); c *= .88 + .22 * mix(.5, k.b, fade * .8); c *= .92 + .16 * m.r; h = (m.r * .05 + k.b * .018) * fade; r = .15;`,
   // One colour that is not flat: for painted wood, plastic and everything without a pattern.
   paint: `vec4 n = nz(q * .16), m = nz(q * .9); c = color * (.9 + .17 * n.r) * (.96 + .08 * m.g); c = mix(c, second, smoothstep(.6, .8, n.g) * .35 * wear); h = m.r * .003 * fade; r = .12 * (n.g - .5);`,
-  plaster: `vec4 n = nz(q * .07), m = nz(q * .6), k = nz(q * 2.7); float d = smoothstep(.62, .72, n.r + (m.b - .5) * .2) * wear; c = mix(color, second, d); c *= .92 + .14 * n.g; c *= .96 + .08 * m.b; h = (-d * .02 + k.b * .005 * fade); r = .1;`,
+  // The wall itself only has big soft clouds. It comes off at corners and at the foot, where walls really get hit.
+  plaster: `vec4 n = nz(q * .07), m = nz(q * .45), k = nz(q * 2.7); float near_ = max(vEdge * .8, smoothstep(1.1, .1, vAt.y - ground.x + (n.g - .5) * .6)), d = smoothstep(.5, .6, n.g * .45 + m.r * .55 + (near_ - .8) * .32) * step(.01, near_) * wear; c = mix(color, second, d); c *= .9 + .18 * n.r; c *= .97 + .06 * m.b; c *= 1. - .22 * smoothstep(.55, .0, vAt.y - ground.x); h = (-d * .02 + k.b * .005 * fade); r = .1;`,
   // A flat roof: strips of tar paper with gravel in it, patches, and puddles that reflect.
   tar: `float row = floor(q.y / size + (nz(q * .05).r - .5) * .04); vec4 n = nz(q * .06), m = nz(q * .45), k = nz(q * 3.3); float f = fract(q.y / size) * size, seam_ = smoothstep(.05, .02, f) + smoothstep(size - .02, size, f), t = rnd(vec2(row, floor(q.x / (size * 4.) + rnd(vec2(row, 1.)))));
     c = mix(color, second, t * .6 + (n.g - .5) * .6); c *= .8 + .4 * mix(.5, k.b, fade * .9); c = mix(c, c * 1.35, smoothstep(.8, .95, rnd(floor(q * 19.))) * fade * .5); c = mix(c, seam, clamp(seam_, 0., 1.) * .7); float wet = smoothstep(.66, .74, n.r + (m.r - .5) * .16) * wear; c *= 1. - .42 * wet; h = (k.b * .012 * fade + smoothstep(.02, .1, f) * .012) * (1. - wet); r = -.62 * wet;`,
@@ -80,13 +83,14 @@ export function surface(kind: Surface, o: SurfaceOptions): Solid {
   m = solid({ color: software ? base : "#ffffff", roughness: o.rough ?? D.rough, metalness: o.metal ?? D.metal ?? 0, side: o.side ?? THREE.FrontSide, vertexColors: !!o.vertexColors });
   if (!software) patch(m, {
     key: `surface-${kind}${o.own ? "-own" : ""}`,
-    uniforms: { noise: noiseUniform, time: clock, clouds: cloudShade, sColor: { value: base }, sSecond: { value: other }, sSeam: { value: seam }, set: { value: new THREE.Vector4(o.size ?? D.size, o.wear ?? 0.6, Math.cos(o.turn ?? 0), Math.sin(o.turn ?? 0)) }, relief: { value: o.relief ?? 1 } },
-    attributes: "attribute float edge;", head: `${WORLD} varying float vEdge; uniform sampler2D noise; uniform vec3 sColor, sSecond, sSeam; uniform vec4 set; uniform float relief; uniform float time; float surfH, surfR; ${CLOUDS}
+    uniforms: { noise: noiseUniform, time: clock, clouds: cloudShade, sColor: { value: base }, sSecond: { value: other }, sSeam: { value: seam }, set: { value: new THREE.Vector4(o.size ?? D.size, o.wear ?? 0.6, Math.cos(o.turn ?? 0), Math.sin(o.turn ?? 0)) }, relief: { value: o.relief ?? 1 }, ground: { value: new THREE.Vector2(o.foot ?? -1e3, o.wet ?? -1e3) } },
+    attributes: "attribute float edge;", head: `${WORLD} varying float vEdge; uniform sampler2D noise; uniform vec3 sColor, sSecond, sSeam; uniform vec4 set; uniform vec2 ground; uniform float relief; uniform float time; float surfH, surfR; ${CLOUDS}
       vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`,
     bend: "vEdge = edge;",
     vertex: o.own ? "vec3 k_ = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vAt = transformed * k_; vUp = objectNormal;" : WORLD_AT,
     color: `vec3 up_ = abs(vUp); vec2 q0 = up_.y > .55 ? vAt.xz : up_.x > up_.z ? vAt.zy : vAt.xy, q = mat2(set.z, set.w, -set.w, set.z) * q0; vec3 color = sColor, second = sSecond, seam = sSeam; float size = set.x, wear = set.y, h = 0., r = 0., fade = 1. - smoothstep(.008, .036, length(fwidth(q))); vec3 c = color;
       ${CODE[kind]}
+      float wet_ = smoothstep(.17, .05, vAt.y - ground.y + (nz(vAt.xz * .4).g - .5) * .09); c *= 1. - .42 * wet_; r -= .45 * wet_;
       c = mix(c, c * 1.3 + .035, vEdge * wear * (.45 + .55 * nz(q * .7).g)); surfH = h * relief; surfR = r; diffuseColor.rgb *= c * cloudy(vAt.xz);`,
     rough: "roughnessFactor = clamp(roughnessFactor + surfR, .08, 1.);",
     normal: `vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(surfH), dFdy(surfH)) * .9; vec3 g = sign(det) * (dh.x * a + dh.y * b); normal = normalize(max(abs(det), 1e-9) * normal - g);`,
