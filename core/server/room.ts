@@ -8,7 +8,7 @@ import type { ContentOp, Store } from "../shared/store.ts";
 import type { Game, GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
 import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
-import type { News, PlayerResult, Report } from "../shared/result.ts";
+import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { describe } from "../shared/trouble.ts";
 import { isThisPc } from "./address.ts";
@@ -37,8 +37,11 @@ const listeners = new Map<string, (n: News) => void>();
 /** The answer of the front door: somebody earned something, or moved up on the leaderboard. */
 export const hear = (n: News): void => {
   if (n.k === "knows") for (const f of students) f(n);
+  if (n.k === "when") { for (const f of clocks) f(n.when); return; }
   listeners.get(n.game)?.(n);
 };
+/** Every room that says when to practise. */
+const clocks = new Set<(when: string) => void>();
 /** Every room where somebody may have to practise, also those of a single round. */
 const students = new Set<(n: Extract<News, { k: "knows" }>) => void>();
 
@@ -128,7 +131,6 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.rehearse();
       this.sim.onResult = (result) => {
         this.decided = this.sim.matchId;
-        this.finished(result.players);
         outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result, tally: this.tally.result(result, this.sim) });
         this.watcher.result(result, this.sim);
       };
@@ -230,6 +232,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       if (!def.practice && !this.sim.onRound) return;
       const when = () => { const w = readWhen(this.whenFile); if (this.state.rehearse !== w) this.state.rehearse = w; return w; };
       when();
+      clocks.add(this.timing);
       if (!def.practice) return;
       students.add(this.student);
       const kind = () => this.kindOf(this.state.mode);
@@ -239,12 +242,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         here: (id) => { for (const [session, player] of this.ids) if (player === id) return !this.resuming.has(session); return false; },
       };
     }
-    student = (n: Extract<News, { k: "knows" }>) => { if (n.game === game) { remember(n, (m) => this.kindOf(m)); this.sim.knew(n.player); } };
+    student = (n: Extract<News, { k: "knows" }>) => { if (n.game === game) { remember(n); this.sim.knew(n.player); } };
+    timing = (when: string) => { this.state.rehearse = when; };
     learned(id: string, kind: string) {
       if (learn(game, id, kind) && isPlayerId(id)) outbox.send({ k: "learned", game, player: id, name: this.state.players.get(id)?.name ?? "", kind });
     }
-    /** Whoever was there for most of a match knows it. The front door sees that in the results by itself. */
-    finished(list: PlayerResult[]) { for (const p of list) if (!p.bot && (p.came ?? 1) < 0.5) learn(game, p.id, this.kindOf(this.state.mode)); }
 
     announce() {
       if (this.sim.onRound) askers.set(game, (r) => this.sim.onRound!(r));
@@ -252,7 +254,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       live.set(game, () => ({ people: this.ids.size, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
       modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));
       listeners.set(game, (n) => {
-        if (n.k === "knows") return;
+        if (n.k === "knows" || n.k === "when") return;
         if (n.k === "standing") return this.watcher.know(n.player, n.list);
         if (n.k === "ranked") {
           for (const { player, place, before } of n.list) this.clients.find((c) => this.idOf(c) === player)?.send("toast", before ? `You went up from ${nth(before)} to ${nth(place)} on the leaderboard` : `You are ${nth(place)} on the leaderboard now`);
@@ -385,7 +387,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     onDispose() {
-      students.delete(this.student);
+      students.delete(this.student); clocks.delete(this.timing);
       this.progress(this.watcher.stop());
       if (this.saveTimer) { clearTimeout(this.saveTimer); this.writeSave(); }
     }

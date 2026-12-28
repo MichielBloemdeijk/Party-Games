@@ -10,11 +10,13 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import express from "express";
 import type { Overview } from "../shared/game.ts";
+import type { Practised } from "../shared/result.ts";
 import { PERIODS } from "../shared/stats.ts";
 import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
 import { compressed, forever } from "./files.ts";
 import { ROOT, pick, tables } from "./games.ts";
 import { History } from "./history.ts";
+import { isWhen, readWhen, writeWhen } from "./knowing.ts";
 import { playerId } from "./player.ts";
 import { WorkerHost, passOn } from "./worker-host.ts";
 
@@ -62,6 +64,7 @@ process.env.JOIN_URL = publicUrl(port);
 process.env.HOSTED_GAMES = games.join(",");
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
+const whenFile = join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "practice.json");
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r), (m) => pass(m))]));
 // A table runs in the process of its game.
 const pass = passOn({ get: (id) => hosts.get(tables[id] ?? id) });
@@ -99,6 +102,15 @@ app.post("/boards", express.json({ limit: "1kb" }), async (req, res) => {
   const { code, game, mode, period } = req.body ?? {}, text = (v: unknown) => (typeof v === "string" ? v.slice(0, 40) : "");
   const stats = await Promise.all([...hosts.values()].map((h) => h.stats()));
   res.json(history.boards({ game: text(game), mode: text(mode), period: PERIODS.find((p) => p === period) ?? "all" }, typeof code === "string" ? playerId(code) : "", Object.assign({}, ...stats)));
+});
+// What you practised, and whoever wants to practise something again. On this PC you also choose when that happens.
+app.post("/practised", express.json({ limit: "1kb" }), async (req, res) => {
+  const { code, again, when } = req.body ?? {}, me = typeof code === "string" ? playerId(code) : "", yours = isThisPc(req.socket.remoteAddress);
+  const lessons = Object.assign({}, ...await Promise.all([...hosts.values()].map((h) => h.lessons()))) as Record<string, { id: string; name: string }[]>;
+  if (yours && isWhen(when)) { writeWhen(whenFile, when); for (const h of hosts.values()) h.hear({ k: "when", when }); }
+  if (me) for (const id of Object.keys(lessons)) if (again === id || again === "*") hosts.get(tables[id] ?? id)?.hear(history.again(me, id));
+  const games = Object.fromEntries(Object.entries(lessons).map(([id, list]) => { const done = me ? history.practised(me, id) : []; return [id, list.map((l) => ({ ...l, done: done.includes(l.id) }))]; }));
+  res.json({ when: readWhen(whenFile), yours, games } satisfies Practised);
 });
 // For `npm run restart flare`. Other websites can't send this header.
 app.post("/restart/:id", async (req, res) => {
