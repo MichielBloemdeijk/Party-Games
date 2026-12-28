@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { Looks } from "../../../core/client/looks/index.ts";
 import type { Entry } from "../spec.ts";
 
 /** Where the sun is, low over the road. It never moves, so it can be part of the shaders. */
@@ -8,7 +7,6 @@ const V = (v: THREE.Vector3) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.
 
 /**
  * Fog that glows on the side of the sun. All materials share it, so this changes the shader that three.js puts in each of them.
- * Another look puts the shaders of three.js back first, so then this has to happen again.
  */
 function glowingFog(): void {
   THREE.ShaderChunk.fog_pars_vertex = "#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogAt;\n#endif";
@@ -22,9 +20,6 @@ function glowingFog(): void {
 #endif`;
 }
 glowingFog();
-export class WalkLooks extends Looks {
-  override use(...keys: string[]) { const look = super.use(...keys); glowingFog(); return look; }
-}
 
 const FRAGMENT = `
 varying vec3 vWay;

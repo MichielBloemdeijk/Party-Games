@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { ModernBody } from "../../../core/client/models.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
-import type { Looks } from "../../../core/client/looks/index.ts";
 
 export interface Platform {
   slot: HTMLElement;
@@ -57,7 +56,7 @@ export class Podium {
     }
   }
 
-  draw(dt: number, renderer: THREE.WebGLRenderer, looks: Looks, sky: THREE.Scene["background"]): void {
+  draw(dt: number, renderer: THREE.WebGLRenderer, sky: THREE.Scene["background"]): void {
     this.time += dt;
     const t = this.still ? 1 : this.time, h = this.camera.position.z * 2 * Math.tan(this.camera.fov * Math.PI / 360);
     if (innerWidth !== this.width || innerHeight !== this.height) {
@@ -84,8 +83,7 @@ export class Podium {
     }
     this.confetti.instanceMatrix.needsUpdate = true;
     this.scene.background = sky;
-    looks.use("war");
-    if (!looks.render(this.scene, this.camera, { sky: "#261f50" })) renderer.render(this.scene, this.camera);
+    renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {

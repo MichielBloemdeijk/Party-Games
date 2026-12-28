@@ -52,7 +52,7 @@ A bump against a wall costs a part of the value and makes noise. Sliding along i
 
 Everything is in the console (T): loot, buildings, guards, seats, times and shares. A building has rooms, locks, guards, cameras and a list of what may be inside, such as `piano 2, goose 1`. With `crews` on `stay`, everybody keeps the same crew for all robberies.
 
-The page [/looks](../../docs/how-it-works.md#looks) can draw it in pastel, as a comic, or at night with only your torch. In the [War](../war/README.md) most laws count here too. When a sneeze or the end of the music blows you away, you let go of the piano, and whoever trades places keeps a bag but not a piano.
+In the [War](../war/README.md) most laws count here too. When a sneeze or the end of the music blows you away, you let go of the piano, and whoever trades places keeps a bag but not a piano.
 
 ## Where things are
 

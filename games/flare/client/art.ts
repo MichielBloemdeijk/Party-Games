@@ -1,15 +1,6 @@
 import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
 
-/** How Flare looks. Everybody picks their own, and it never affects the game. */
-export const STYLES = { galaxy: "Galaxy", clear: "Clear" } as const;
-export type Style = keyof typeof STYLES;
-export const isStyle = (s: string): s is Style => s in STYLES;
-/** 1 in the clear style: shaders then draw the scenery softer, and what matters for the game stronger. */
-export const calm = { value: 0 };
-/** For shaders of the clear style, which mix colours as you see them. The result is then the same with and without a graphics card. */
-export const SEEN = "vec3 seen(vec3 c) { return pow(max(c, 0.), vec3(1. / 2.2)); } vec4 show(vec3 c, float a) { return linearToOutputTexel(vec4(pow(max(c, 0.), vec3(2.2)), a)); }";
-
 /** Plates with seams, a few of them lighter or darker, and here and there a lit window. */
 function plates(): THREE.Texture {
   const c = document.createElement("canvas"), x = c.getContext("2d")!, n = 4, s = 32;
@@ -32,17 +23,16 @@ const dark = solid({ color: "#39425c", metalness: 0.6, roughness: 0.5, flatShadi
 const paints = new Map<string, { panel: THREE.Material; light: THREE.Material; bubble: THREE.Material; hull: THREE.Material; flame: THREE.Material }>();
 /** The materials in the colour of one empire. */
 export function paint(color: string) {
-  const key = color + calm.value;
-  let p = paints.get(key);
+  let p = paints.get(color);
   if (!p) {
-    const c = new THREE.Color(color).offsetHSL(0, calm.value * 0.1, calm.value * -0.06), white = new THREE.Color("#fff");
-    paints.set(key, (p = {
-      panel: solid({ color: c, emissive: c, emissiveIntensity: calm.value ? 0.3 : 0.35, roughness: 0.5, metalness: calm.value ? 0 : 0.2, flatShading: true }),
-      light: new THREE.MeshBasicMaterial({ color: c.clone().lerp(white, 0.35).multiplyScalar(calm.value ? 1.05 : 1.7) }),
-      bubble: new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: calm.value ? 0.2 : 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    const c = new THREE.Color(color), white = new THREE.Color("#fff");
+    paints.set(color, (p = {
+      panel: solid({ color: c, emissive: c, emissiveIntensity: 0.35, roughness: 0.5, metalness: 0.2, flatShading: true }),
+      light: new THREE.MeshBasicMaterial({ color: c.clone().lerp(white, 0.35).multiplyScalar(1.7) }),
+      bubble: new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
       // The hull carries some of the colour too, so that a fleet can be recognised from far away.
-      hull: solid({ color: new THREE.Color("#dbe2f2").lerp(c, calm.value ? 0.22 : 0.12), map: plating, metalness: 0.35, roughness: 0.45, flatShading: true }),
-      flame: new THREE.MeshBasicMaterial({ color: c.clone().lerp(white, calm.value ? 0.2 : 0.45).multiplyScalar(calm.value ? 0.9 : 1.5), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }),
+      hull: solid({ color: new THREE.Color("#dbe2f2").lerp(c, 0.12), map: plating, metalness: 0.35, roughness: 0.45, flatShading: true }),
+      flame: new THREE.MeshBasicMaterial({ color: c.clone().lerp(white, 0.45).multiplyScalar(1.5), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }),
     }));
   }
   return p;
@@ -106,37 +96,6 @@ export function makeShip(strength: number, color: string): THREE.Group {
   return g;
 }
 
-/**
- * Lies below a fleet in the clear style: a ring in its colour, and one bright mark per strength at the front.
- * `state` is 0 for a fleet of somebody else, 1 for one of yours that has moved, and 2 for one that can still move.
- */
-export function makeBase(): THREE.Mesh {
-  const m = new THREE.Mesh(shape("base", () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { t: clock, c: { value: new THREE.Color() }, strength: { value: 1 }, state: { value: 0 } },
-    vertexShader: "varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 p; uniform float t, strength, state; uniform vec3 c; ${SEEN}
-      void main() {
-        float r = length(p), ready = step(1.5, state), beat = .5 + .5 * sin(t * 4.);
-        float disc = smoothstep(.56, .53, r), ring = smoothstep(.035, .015, abs(r - .56)) * (.75 + ready * .25);
-        float glow = ready * smoothstep(.12, 0., abs(r - .58)) * (.25 + .35 * beat);
-        float pips = 0., dark = 0.;
-        for (float i = 0.; i < 4.; i++) { if (i >= strength) break; vec2 q = p - vec2((i - (strength - 1.) * .5) * .27, .7); float d = max(abs(q.x) * .87 + abs(q.y) * .5, abs(q.y)); pips = max(pips, smoothstep(.115, .095, d)); dark = max(dark, smoothstep(.165, .14, d)); }
-        vec3 k = seen(c), lit = mix(k, vec3(1.), ready * .6);
-        vec3 col = mix(k * .12, lit, max(ring, glow));
-        float a = max(max(disc * .72, ring), glow);
-        col = mix(col, vec3(.01, .015, .03), dark); a = max(a, dark * .9);
-        col = mix(col, state > .5 && state < 1.5 ? vec3(.42, .46, .55) : vec3(1.), pips); a = max(a, pips);
-        gl_FragColor = show(col, a);
-      }`,
-  }));
-  m.renderOrder = 2;
-  return m;
-}
-export function setBase(m: THREE.Mesh, color: string, strength: number, state: number): void {
-  const u = (m.material as THREE.ShaderMaterial).uniforms;
-  u.c.value.set(color); u.strength.value = strength; u.state.value = state;
-}
-
 /** An improvement on a planet, about 0.2 in size. `spin` turns all the time. */
 export interface Building { obj: THREE.Group; spin: THREE.Object3D[] }
 const lava = solid({ color: "#b5653a", roughness: 0.9, flatShading: true }), ice = solid({ color: "#cfe4f5", roughness: 0.4 });
@@ -198,12 +157,12 @@ export function makeWreck(): THREE.Group {
 /** A storm that hides a system. All of them share one material. */
 export function makeStorm(): THREE.Mesh {
   const m = new THREE.Mesh(shape("storm", () => new THREE.CircleGeometry(0.95, 32).rotateX(-Math.PI / 2)), stormy ??= new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { t: clock, calm },
+    transparent: true, depthWrite: false, uniforms: { t: clock },
     vertexShader: "varying vec2 p; flat varying float id; void main() { p = position.xz; id = floor(modelMatrix[3].x) * 1.7 + floor(modelMatrix[3].z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 p; flat varying float id; uniform float t, calm; ${NOISE}
+    fragmentShader: `varying vec2 p; flat varying float id; uniform float t; ${NOISE}
       void main() { float r = length(p) / .95, a = atan(p.y, p.x) + r * 3.2 - t * .5;
         float n = fbm(vec3(cos(a) * r * 3., sin(a) * r * 3., id + t * .08)), cloud = smoothstep(.22, .62, n) * smoothstep(1., .45, r);
-        float bolt = smoothstep(.035, 0., abs(noise(vec3(p * 4., id + floor(t * 7.))) - .5)) * step(.8, hash(vec3(id, floor(t * 5.), 2.))) * smoothstep(.9, .3, r) * (1. - calm * .75);
+        float bolt = smoothstep(.035, 0., abs(noise(vec3(p * 4., id + floor(t * 7.))) - .5)) * step(.8, hash(vec3(id, floor(t * 5.), 2.))) * smoothstep(.9, .3, r);
         gl_FragColor = vec4(mix(vec3(.05, .1, .09), vec3(.3, .62, .5), n * n * 1.6) + vec3(.7, 1., .85) * bolt * 1.5, max(cloud * .9, bolt)); }`,
   }));
   m.position.y = 0.4;
@@ -250,7 +209,7 @@ export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: st
     fragmentShader: `varying vec2 p; uniform vec3 c, k; ${NOISE}
       void main() {
         float r = length(p), a = atan(p.y, p.x), turn = a - log(r + .06) * 2.6; vec2 q = vec2(cos(turn), sin(turn)) * r;
-        float dust = fbm(vec3(q * 5., 1.)), fine = fbm(vec3(q * 15., 7.)), arm = pow(.5 + .5 * cos(turn * 3. + dust * 2.2), 1.7), fade = smoothstep(1., .25, r);
+        float dust = fbm(vec3(q * 5., 1.)), fine = fbm(vec3(q * 15., 7.)), arm = pow(max(0., .5 + .5 * cos(turn * 3. + dust * 2.2)), 1.7), fade = smoothstep(1., .25, r);
         vec3 col = mix(c, vec3(1., .75, .9), .22 * fine) * (arm * .75 + .1) * (dust * 1.1 + .15) * fade * .62;
         col += vec3(.95, .3, .5) * pow(arm * fine, 3.) * fade * 1.1;
         col += mix(k, vec3(1.), .3) * (exp(-r * 9.) * .75 + exp(-r * 3.6) * .14);
@@ -277,12 +236,12 @@ function bake(renderer: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: 
 export function makeHole(color: string, radius: number): { obj: THREE.Group; face: THREE.Object3D } {
   const g = new THREE.Group(), c = new THREE.Color(color), R = radius * 2.5;
   const disc = new THREE.Mesh(new THREE.RingGeometry(radius * 0.95, R, 96, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: clock, calm, c: { value: c }, r0: { value: radius * 0.95 }, r1: { value: R } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: clock, c: { value: c }, r0: { value: radius * 0.95 }, r1: { value: R } },
     vertexShader: "varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 p; uniform float t, r0, r1, calm; uniform vec3 c; ${NOISE}
+    fragmentShader: `varying vec2 p; uniform float t, r0, r1; uniform vec3 c; ${NOISE}
       void main() { float r = length(p), f = (r - r0) / (r1 - r0), a = atan(p.y, p.x) + t * (.9 - f * .5) + f * 5.;
-        float n = fbm(vec3(cos(a) * 2.2, sin(a) * 2.2, f * 7.)), hot = pow(1. - f, 2.2); float glow = (.35 + n * 1.3) * hot * smoothstep(0., .06, f);
-        gl_FragColor = vec4(mix(c, vec3(1., .95, .88), hot * .75) * glow * 1.5 * (1. + .45 * p.x / r1), min(1., glow * 1.6) * smoothstep(1., .6, f)) * (1. - calm * .65); }`,
+        float n = fbm(vec3(cos(a) * 2.2, sin(a) * 2.2, f * 7.)), hot = pow(max(0., 1. - f), 2.2); float glow = (.35 + n * 1.3) * hot * smoothstep(0., .06, f);
+        gl_FragColor = vec4(mix(c, vec3(1., .95, .88), hot * .75) * glow * 1.5 * (1. + .45 * p.x / r1), min(1., glow * 1.6) * smoothstep(1., .6, f)); }`,
   }));
   disc.position.y = 0.12;
   const face = new THREE.Group();

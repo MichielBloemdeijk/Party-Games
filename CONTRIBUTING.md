@@ -36,7 +36,6 @@ Keep the art styles consistent, and similar between the games where possible, so
 - **Start from what is shared:** the characters and guns in `core/client/models.ts`, the way to make models in `art/models`, the colours and menus in `core/client/style.css`, and the sounds in `core/client/audio.ts`.
 - **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
-- **It has to work in every look.** Players can pick another [look](docs/how-it-works.md#looks) for each game. Use normal three.js materials and lights, and draw with `this.looks.render(...)`. List the three looks that suit a game or minigame in `"looks"` in its `game.json`, with the default first. Take its pictures with `npm run looks`.
 - **Compare before you share:** put a screenshot of your change next to the other games.
 
 ## Adding something to a game

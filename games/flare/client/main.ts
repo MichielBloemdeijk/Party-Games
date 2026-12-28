@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Admin } from "../../../core/client/admin.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
-import { Session, save, saved, startSound } from "../../../core/client/session.ts";
+import { Session, saved, startSound } from "../../../core/client/session.ts";
 import { joinToWatch } from "../../../core/client/long.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { volume } from "../../../core/client/audio.ts";
@@ -13,7 +13,6 @@ import { BUILD, BUILDABLES, costOf, covered, friends, isShip, powerCache, powere
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
-import { STYLES, isStyle, type Style } from "./art.ts";
 import { MARK } from "./board.ts";
 import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
@@ -222,7 +221,6 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyT") admin!.toggle();
   if (e.code === "Escape" && camp.hud.panel) { camp.hud.panel = ""; dirty = true; }
   else if (e.code === "Escape") { if (!menu!.open && (chosen || selected >= 0 || camp.raising)) clear(); else menu!.open = !menu!.open; }
-  if (e.code === "KeyV") setStyle(style === "clear" ? "galaxy" : "clear");
   if (menu!.visible) return;
   if (e.code === "KeyX") clear();
   if (e.code === "KeyZ") undo();
@@ -242,21 +240,10 @@ const hud = new FlareHud({ wonder, menu: () => { if (menu) menu.open = true; }, 
 } });
 // The help opens by itself the first time, but nobody can close it on a big screen.
 if (watch) document.getElementById("help")!.hidden = true;
-const looks = (Object.keys(STYLES) as Style[]).map((s) => el("button", { title: "Changes how the game looks, only for you (V)", onclick: () => setStyle(s) }, STYLES[s]));
-let style: Style = "galaxy";
-function setStyle(next: Style, keep = true): void {
-  style = next;
-  if (keep) save("flare-style", next);
-  view.setStyle(next);
-  looks.forEach((b, n) => b.classList.toggle("on", Object.keys(STYLES)[n] === next));
-  dirty = true;
-}
-const wish = saved("flare-style");
-setStyle(isStyle(wish) ? wish : "galaxy", false);
 const extra = el("div");
 const menu = session && new Menu(saved("name"), {
-  ...session.actions, console: () => admin!.toggle(), style: () => {},
-}, { game: "flare", points: "percent of all systems", classes: "Faction", styles: ["modern"], extra: [el("h2", {}, "Look"), el("div", { className: "style" }, ...looks), extra], map: levelMap as (l: never) => SVGSVGElement });
+  ...session.actions, console: () => admin!.toggle()
+}, { game: "flare", points: "percent of all systems", classes: "Faction", extra: [extra], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
@@ -275,7 +262,7 @@ function frame(now: number): void {
   if (state.land.length < SIZE || !state.seats.length) return;
   camp.read();
   // The other game has the screen, so it also gets the graphics card.
-  if (camp.round.frame) { menu?.update(state as never, menuContent(content!), me, "modern"); return; }
+  if (camp.round.frame) { menu?.update(state as never, menuContent(content!), me); return; }
   const self = state.players.get(me);
   const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); }
@@ -324,7 +311,7 @@ function frame(now: number): void {
   }
   hud.tip(state, w, menu?.visible || camp.hud.panel ? -1 : over, mouse.x, mouse.y, over >= 0 && camp.on ? camp.tip(w, over) : []);
   camp.render(dt);
-  menu?.update(state as never, menuContent(content!), me, "modern");
+  menu?.update(state as never, menuContent(content!), me);
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);
@@ -345,4 +332,4 @@ function menuContent(c: Content): MenuContent {
 }
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { flare: { room, state, view, menu, setStyle, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan, camp, send } });
+Object.assign(window, { flare: { room, state, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan, camp, send } });

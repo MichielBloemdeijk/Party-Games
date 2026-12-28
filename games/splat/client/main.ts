@@ -100,8 +100,8 @@ const streaks = el("button", { onclick: () => { session.console.edit({ op: "set"
 hud = new PaintHud(() => { menu.open = true; });
 keyName();
 const menu = new Menu(saved("name"), {
-  ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle(), style: () => {},
-}, { game: "splat", points: "splats", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash, streaks] });
+  ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
+}, { game: "splat", points: "splats", map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash, streaks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active) controls.lock(); }
@@ -189,7 +189,7 @@ function frame(now: number): void {
   streaks.hidden = !self.host && !state.openAdmin;
   const streaksText = `Kill streaks for everyone: ${content!.streaks.main.on ? "on" : "off"}`;
   if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
-  menu.update(state as never, content as unknown as MenuContent, me, "modern");
+  menu.update(state as never, content as unknown as MenuContent, me);
   view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
   hud.nuke(state, content!, view.stage, soft, blots);
   hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen());

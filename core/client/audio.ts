@@ -1,17 +1,14 @@
 import { BLASTS, renderBlast, type BlastName } from "./blast.ts";
-import { gunKind, type GunLook, type Style } from "./look.ts";
+import { gunKind, type GunLook } from "./look.ts";
 
-/** All sounds are synthesized: one set per look, so there are no audio files to load. */
+/** All sounds are synthesized: so there are no audio files to load. */
 let ctx: AudioContext | null = null;
-/** Retro plays straight into `master`. Modern goes through `bus`, which adds bite, brightness and volume. */
+/** Everything goes through `bus`, which adds bite, brightness and volume. */
 let master: GainNode, bus: GainNode, loud: GainNode, punchy: GainNode, room: GainNode;
-let noise: AudioBuffer, crunch: AudioBuffer;
-let kit: Style = "modern";
+let noise: AudioBuffer;
 /** A few versions of each heavy sound, so that repeated shots do not sound like copies. */
 const blasts = {} as Record<BlastName, AudioBuffer[]>;
-const duty = {} as Record<"thin" | "half", PeriodicWave>;
 export const volume = { value: 0.5 };
-export const setSounds = (style: Style) => { kit = style; };
 
 /** Browsers keep audio paused until the first key press or click. */
 export function unlockAudio(): void {
@@ -54,19 +51,12 @@ export function initAudio(): void {
     return b;
   });
   noise = buffer(1, () => Math.random() * 2 - 1);
-  // Old sound chips only changed their noise a few thousand times per second.
-  crunch = buffer(1, (i, d) => (i % 6 ? d[i - 1] : Math.random() < 0.5 ? -0.8 : 0.8));
   // A short room echo gives the modern sounds some depth.
   const echo = c.createConvolver();
   echo.buffer = buffer(0.7, (i) => (Math.random() * 2 - 1) * Math.exp((-i / c.sampleRate) * 9));
   room = c.createGain();
   room.gain.value = 0.22;
   room.connect(echo).connect(bus);
-  for (const [k, w] of [["thin", 0.125], ["half", 0.25]] as const) {
-    const n = 24, re = new Float32Array(n), im = new Float32Array(n);
-    for (let i = 1; i < n; i++) { re[i] = (2 / (i * Math.PI)) * Math.sin(2 * Math.PI * i * w); im[i] = (2 / (i * Math.PI)) * (1 - Math.cos(2 * Math.PI * i * w)); }
-    duty[k] = c.createPeriodicWave(re, im);
-  }
 }
 
 function envelope(t: number, time: number, gain: number, attack: number, wet: boolean): GainNode {
@@ -133,58 +123,6 @@ function modern(sound: Sound, n: number, p: number, w?: GunLook): void {
   }
 }
 
-// ---------------------------------------------------------------- retro: pulse waves, stepped pitch, crunchy noise
-
-/** Plays pitches one after another in hard steps, like a sound chip. */
-function chip(notes: number[], each: number, gain: number, wave: "thin" | "half" | "square" | "triangle" = "half", hold = 1): void {
-  const t = ctx!.currentTime, o = ctx!.createOscillator(), g = ctx!.createGain(), end = notes.length * each;
-  if (wave === "square" || wave === "triangle") o.type = wave; else o.setPeriodicWave(duty[wave]);
-  notes.forEach((f, i) => {
-    o.frequency.setValueAtTime(f, t + i * each);
-    // Volume also only had a few levels.
-    g.gain.setValueAtTime((gain * Math.ceil(8 * (1 - (i / notes.length) * hold))) / 8, t + i * each);
-  });
-  g.gain.setValueAtTime(0, t + end);
-  o.connect(g).connect(master);
-  o.start(t); o.stop(t + end + 0.01);
-}
-function crackle(rates: number[], each: number, gain: number): void {
-  const t = ctx!.currentTime, s = ctx!.createBufferSource(), g = ctx!.createGain(), end = rates.length * each;
-  s.buffer = crunch; s.loop = true;
-  rates.forEach((r, i) => { s.playbackRate.setValueAtTime(r, t + i * each); g.gain.setValueAtTime((gain * Math.ceil(8 * (1 - i / rates.length))) / 8, t + i * each); });
-  g.gain.setValueAtTime(0, t + end);
-  s.connect(g).connect(master);
-  s.start(t, Math.random() * 0.5); s.stop(t + end + 0.01);
-}
-const slide = (from: number, to: number, steps: number) => Array.from({ length: steps }, (_, i) => from * (to / from) ** (i / Math.max(1, steps - 1)));
-
-function retro(sound: Sound, n: number, p: number, w?: GunLook): void {
-  const v = 2 ** ((Math.floor(Math.random() * 3) - 1) / 12), g = 0.13 * n, F = 1 / 60;
-  switch (sound) {
-    case "shot":
-      switch (gunKind(w)) {
-        case "minigun": chip(slide(980 * v, 330, 3), F, g * 0.7, "thin"); break;
-        case "sniper": chip(slide(2100 * v, 110, 14), F, g, "thin"); crackle(slide(1.6, 0.4, 8), F, g * 0.8); break;
-        case "shotgun": crackle(slide(1.2 * v, 0.25, 10), F, g * 1.9); chip(slide(240, 70, 5), F, g, "square"); break;
-        case "launcher": chip(slide(160 * v, 520, 10), F, g, "half"); crackle(slide(0.5, 1, 9), F, g * 0.7); break;
-        default: chip(slide(1250 * v, 260, 7), F, g, "half");
-      }
-      break;
-    case "hit": crackle(slide(0.9 * v, 0.3, 3 + Math.round(p * 2)), F, g * 1.4); chip(slide(420 * v, 90, 4 + Math.round(p * 2)), F, g * 1.1, "square"); break;
-    case "boom": crackle(slide(0.75, 0.06, 26), F * 1.4, g * 3); chip(slide(170, 32, 16), F, g * 1.6, "triangle"); break;
-    case "dash": crackle(slide(0.5, 2, 7), F, g * 0.8); chip(slide(300 * v, 1100, 7), F, g * 0.6, "thin"); break;
-    case "throw": chip(slide(330 * v, 760, 8), F * 1.2, g * 0.8, "thin"); break;
-    case "boo": chip([...slide(300 * v, 620, 7), ...slide(620 * v, 180, 16).map((f, i) => f * (i & 2 ? 1.05 : 1))], F * 1.4, g * 1.1, "square", 0.8); break;
-    case "wall": chip([196, 262, 330, 392], F * 2, g, "square"); break;
-    case "chip": chip([1568 * v, 1175], F, g * 0.6, "thin"); break;
-    case "smash": crackle([0.9, 0.5, 0.7, 0.35, 0.45, 0.25, 0.3], F * 2, g * 1.9); break;
-    case "break": crackle([1.4, 0.7, 1.2, 0.5, 0.9, 0.35, 0.5, 0.2], F * 2, g * 1.7); break;
-    case "fall": chip(slide(1050, 85, 34).map((f, i) => f * (i & 2 ? 1.06 : 1)), F * 1.3, g, "half", 0.7); break;
-    case "ko": chip([988, 988, 1319, 1319, 1319, 1319, 1319, 1319], F * 3, g, "half"); break;
-    case "win": chip([523, 659, 784, 1047, 784, 1047, 1319, 1319, 1319, 1319], F * 6, 0.12, "half", 0.6); chip([131, 131, 196, 196, 165, 165, 262, 262, 262, 262], F * 6, 0.16, "triangle", 0.4); break;
-  }
-}
-
 /** For tests: how many sounds were really started. */
 export const played = { count: 0 };
 
@@ -196,7 +134,7 @@ export function play(sound: Sound, near = 1, power = 1, weapon?: GunLook): void 
   master.gain.value = volume.value;
   loud.gain.value = volume.value * 1.1;
   punchy.gain.value = volume.value * 1.3;
-  (kit === "retro" ? retro : modern)(sound, near, Math.min(3, power), weapon);
+  modern(sound, near, Math.min(3, power), weapon);
 }
 
 /** For sounds that are made somewhere else: where they go, from the left (-1) to the right (1). Null as long as nothing can be heard. */

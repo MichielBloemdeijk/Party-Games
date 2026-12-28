@@ -19,7 +19,7 @@ export class Hud {
 
   constructor(onMenu: () => void) {
     const help = el("div");
-    help.innerHTML = "<kbd>WASD</kbd> move · <kbd>Space</kbd> dash · <kbd>LMB</kbd> shoot · <kbd>RMB</kbd> second weapon<br><kbd>E</kbd> barrier · <kbd>R</kbd> reload · <kbd>1-9</kbd> class · <kbd>V</kbd> look · <kbd>H</kbd> hide help";
+    help.innerHTML = "<kbd>WASD</kbd> move · <kbd>Space</kbd> dash · <kbd>LMB</kbd> shoot · <kbd>RMB</kbd> second weapon<br><kbd>E</kbd> barrier · <kbd>R</kbd> reload · <kbd>1-9</kbd> class · <kbd>H</kbd> hide help";
     $("info").append(el("button", { onclick: onMenu }, "Menu (Esc)"), help);
   }
   toggleHelp(): void { $("info").hidden = !$("info").hidden; }

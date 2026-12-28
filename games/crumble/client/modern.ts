@@ -9,8 +9,6 @@ import { fuse } from "../../../core/client/fuse.ts";
 import { ModernGhost } from "./ghost.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import type { Body, BombLook, Look, Shot, WallLook } from "./look.ts";
-import { Looks, type Scene } from "../../../core/client/looks/index.ts";
-import { PixelBody } from "./pixels.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { ModernObstacles } from "./obstacles.ts";
 import { BOMB_R, BULLET_R } from "../config.ts";
@@ -79,9 +77,6 @@ export class ModernLook implements Look {
   readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 200);
   readonly arena: Arena;
   readonly fx: Effects;
-  readonly looks: Looks;
-  /** What the looks want to know about the picture. */
-  readonly about: Scene = { focus: new THREE.Vector3() };
   readonly plate = 1.95;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -112,7 +107,6 @@ export class ModernLook implements Look {
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
     this.renderer = renderer;
     this.scene = scene;
-    this.looks = new Looks(renderer);
     renderer.shadowMap.enabled = true;
     renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -167,8 +161,6 @@ export class ModernLook implements Look {
     this.sky.material.uniforms.map.value.colorSpace = THREE.NoColorSpace;
     this.sky.material.uniforms.map.value.generateMipmaps = false;
     this.sky.material.uniforms.map.value.minFilter = THREE.LinearFilter;
-    this.about.sky = l.skyColor;
-    this.about.hide = [this.sky, this.glow];
     this.scene.fog = new THREE.Fog(sky.clone().lerp(floor, 0.12));
     // Light adds a lot of white, so start from a deeper tone to end up at the chosen colour.
     this.arena.setColor(`#${floor.clone().offsetHSL(0, 0.14, -0.1).getHexString()}`, l.wallColor);
@@ -177,7 +169,7 @@ export class ModernLook implements Look {
   }
 
   body(color: string, skin: SkinDef): Body {
-    const body = new PixelBody(new ModernBody(color, skin), color, skin, () => this.looks.now === "pixel", this.camera), blob = new THREE.Mesh(this.blobGeo, this.blobMat), pose = body.pose.bind(body);
+    const body = new ModernBody(color, skin), blob = new THREE.Mesh(this.blobGeo, this.blobMat), pose = body.pose.bind(body);
     blob.position.set(0.12, 0.025, -0.08);
     body.obj.add(blob);
     body.pose = (p) => { blob.visible = p.fall === 0; pose(p); };
@@ -274,7 +266,6 @@ export class ModernLook implements Look {
 
   aim(x: number, y: number, height: number, back: number): void {
     this.height = height;
-    this.about.focus!.set(x, 0, y);
     this.camera.position.set(x, height, y + back);
     this.camera.lookAt(x, 0, y);
     this.camera.updateMatrixWorld();
@@ -318,8 +309,7 @@ export class ModernLook implements Look {
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) { fog.near = this.height + 14; fog.far = this.height + 45; }
     this.arena.cull(this.camera);
-    this.looks.use("crumble");
-    if (!this.looks.render(this.scene, this.camera, this.about)) this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {

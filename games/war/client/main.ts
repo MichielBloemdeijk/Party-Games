@@ -183,7 +183,7 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
   return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
     + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
 });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle(), style: () => {} }, { game: roomOf("war"), points: battle ? "crowns" : "stars", styles: ["modern"], extra: [partners, revive, ...(battle ? [] : [musicButton]), screen_], map: levelMap as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), points: battle ? "crowns" : "stars", extra: [partners, revive, ...(battle ? [] : [musicButton]), screen_], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 const help = watch ? null : new Help(roomOf("war"));
 if (help) $("menu").querySelector(".mid h1")?.after(help.button());
@@ -322,7 +322,7 @@ function frame(now: number): void {
   if (stage === "chapter" && state.clock > 0 && state.clock <= 10 && lastTick > 10) { tone("bell", 0.6); buzz(40); }
   if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick >= 0 && !round.frame) { tone(lastTick === content!.world.main.bell ? "bell" : "tick", 0.5); if (mine.planet < 0 && side() >= 0) buzz(40); } }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
-  if (session) { updateMenu(); menu!.update(state as never, content as never, me, "modern"); }
+  if (session) { updateMenu(); menu!.update(state as never, content as never, me); }
   music.update(stage === "choose", state.clock, musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over");
   if (dirty) {
     danger = warning(stage === "finale" ? front : null, state.clock, watch ? -1 : side());

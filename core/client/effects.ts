@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { bang, makeBang } from "./looks/bang.ts";
 
 const MAX = 900;
 interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; gravity: number; r: number; g: number; b: number }
@@ -17,14 +16,9 @@ export class Effects {
   private next = 0;
   private scene: THREE.Scene;
 
-  /** Particle sizes snap to this many units, for pixel art. 0 = smooth. */
-  private grid: number;
-
-  constructor(scene: THREE.Scene, grid = 0) {
+  constructor(scene: THREE.Scene) {
     this.scene = scene;
-    this.grid = grid;
     this.mesh.frustumCulled = false;
-    this.mesh.material.userData.bits = true;
     this.mesh.setColorAt(0, this.c.set("#fff"));
     this.mesh.count = 0;
     scene.add(this.mesh);
@@ -42,7 +36,7 @@ export class Effects {
   }
 
   flash(x: number, z: number, r: number, color: THREE.ColorRepresentation, time = 0.28, height = 0.3): void {
-    const mesh = bang.on ? makeBang(color) : new THREE.Mesh(this.sphere, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+    const mesh = new THREE.Mesh(this.sphere, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
     mesh.position.set(x, height, z);
     this.scene.add(mesh);
     this.flashes.push({ mesh, t: 0, time, r });
@@ -69,8 +63,7 @@ export class Effects {
       if (b.life <= 0) continue;
       b.vy -= b.gravity * dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      let s = Math.max(0, b.life / b.max) * b.size;
-      if (this.grid) s = Math.max(1, Math.round((s * 1.2) / this.grid)) * this.grid;
+      const s = Math.max(0, b.life / b.max) * b.size;
       this.mesh.setMatrixAt(live, this.m.makeScale(s, s, s).setPosition(b.x, b.y, b.z));
       this.mesh.setColorAt(live++, this.c.setRGB(b.r, b.g, b.b));
     }
@@ -80,9 +73,7 @@ export class Effects {
     this.flashes = this.flashes.filter((f) => {
       f.t += dt;
       const u = f.t / f.time;
-      if (u >= 1) { this.scene.remove(f.mesh); f.mesh.traverse((o) => ((o as THREE.Mesh).material as THREE.Material).dispose()); return false; }
-      // A drawn bang jumps out, stays, and is gone.
-      if (f.mesh.children.length) { f.mesh.scale.setScalar(f.r * Math.min(1, 0.45 + u * 4) * Math.min(1, (1 - u) * 4)); return true; }
+      if (u >= 1) { this.scene.remove(f.mesh); f.mesh.material.dispose(); return false; }
       f.mesh.scale.setScalar(f.r * (0.4 + 0.6 * Math.sqrt(u)));
       f.mesh.material.opacity = 0.75 * (1 - u) ** 1.5;
       return true;

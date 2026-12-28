@@ -11,7 +11,7 @@ export interface Shot { obj: THREE.Object3D; dispose(): void }
 export interface BombLook { obj: THREE.Object3D; set(height: number, fuse: number): void; dispose(): void }
 export interface WallLook { obj: THREE.Object3D; set(grow: number, health: number, shake: number, blink: boolean): void; dispose(): void }
 
-/** One complete visual style. To add another, implement this and list it in STYLES and in View.setStyle. */
+/** How everything in Crumble is drawn. View decides what is where. */
 export interface Look {
   readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   readonly arena: Arena;

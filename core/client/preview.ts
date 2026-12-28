@@ -2,15 +2,11 @@ import * as THREE from "three";
 import { ModernBody } from "./models.ts";
 import { software } from "./device.ts";
 import type { SkinDef } from "../shared/common.ts";
-import type { GunLook, Style } from "./look.ts";
+import type { GunLook } from "./look.ts";
 
-/** Draws the character on a canvas. `aim` is where it looks, `now` the time in seconds. */
-export type Painter = (canvas: HTMLCanvasElement, color: string, skin: SkinDef, weapon: GunLook | undefined, now: number, aim: number) => void;
-
-/** The slowly turning character in the menu, in the current look. */
+/** The slowly turning character in the menu. */
 export class Preview {
-  readonly modern = document.createElement("canvas");
-  readonly retro = document.createElement("canvas");
+  readonly canvas = document.createElement("canvas");
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(30, 1.7, 0.1, 20);
@@ -18,21 +14,12 @@ export class Preview {
   private key = "";
   private last = 0;
   private skip = 0;
-  private painter?: Painter;
 
-  constructor(painter?: Painter) { this.painter = painter; }
-
-  show(style: Style, color: string, skin: SkinDef, weapon: GunLook | undefined): void {
-    this.modern.hidden = style !== "modern";
-    this.retro.hidden = style !== "retro";
+  show(color: string, skin: SkinDef, weapon: GunLook | undefined): void {
     const now = performance.now() / 1000, dt = Math.min(0.05, now - this.last), aim = 1.15 + Math.sin(now / 1.5) * 0.7;
     this.last = now;
-    if (style === "retro") {
-      this.painter?.(this.retro, color, skin, weapon, now, aim);
-      return;
-    }
     if (!this.renderer) {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.modern, antialias: !software, alpha: true });
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !software, alpha: true });
       this.renderer.setPixelRatio(Math.min(2, devicePixelRatio));
       this.renderer.setSize(272, 160, false);
       this.renderer.toneMapping = THREE.NeutralToneMapping;

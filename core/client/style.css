@@ -198,13 +198,6 @@ body.touch #menu button, body.touch #admin nav button { min-height: 38px; }
   body.touch #feed { top: 45%; }
 }
 
-/* Look switch */
-#menu .style { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 8px; }
-#menu .style button { border-radius: 0; font-weight: 700; padding: 7px 4px; }
-#menu .style button:first-child { border-radius: 6px 0 0 6px; }
-#menu .style button:last-child { border-radius: 0 6px 6px 0; }
-#menu canvas[hidden] { display: none; }
-
 body.touch #feed { left: max(12px, env(safe-area-inset-left)); right: auto; top: 66px; bottom: auto; text-align: left; opacity: .9; }
 
 #menu .hint { pointer-events: auto; width: 100%; max-width: 460px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--bg); font-size: 14px; text-align: left; }

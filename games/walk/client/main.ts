@@ -39,8 +39,8 @@ const LOOK: Record<string, string> = {
   forest: '<path d="M-26 8l5-15 5 15zM-17 8l4-11 4 11zM17 8l5-16 5 16zM11 8l3-9 3 9z"/>',
   coast: '<path d="M8 4q4-3 8 0t8 0 8 0v14H8z" opacity=".5"/><path d="M-26 8q2-9 8-9t8 9z"/>',
 };
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, {
-  game: "walk", points: "metres", styles: ["modern"], extra: [help.button()],
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, {
+  game: "walk", points: "metres", extra: [help.button()],
   map: ((l: Content["levels"][string]) => drawing([l.skyColor, l.glowColor, l.sunColor, l.grassColor, l.roadColor, l.treeColor, l.plants].join(), () => ({
     viewBox: "-32 -18 64 36", svg: `<defs><linearGradient id="w${l.plants}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${l.skyColor}"/><stop offset="1" stop-color="${l.glowColor}"/></linearGradient></defs><rect x="-32" y="-18" width="64" height="24" fill="url(#w${l.plants})"/><circle cx="4" cy="2" r="6" fill="${l.sunColor}"/><rect x="-32" y="4" width="64" height="14" fill="${l.grassColor}"/><path d="M-13 18L1 4h4l10 14z" fill="${l.roadColor}"/><path d="M1 18l1.700-6h.8l.6 6zM2.900 10l.4-4h.5l.2 4z" fill="#efe6d2"/><g fill="${l.treeColor}">${LOOK[l.plants]}</g>`,
   }))) as (l: never) => SVGSVGElement,
@@ -118,7 +118,7 @@ function frame(now: number): void {
     controls.used();
   }
 
-  menu.update(state as never, content! as never, me, "modern");
+  menu.update(state as never, content! as never, me);
   const overview = state.phase === "lobby" || !self.inGame, p = own()!;
   view.update(state, content!, me, pos, p, ground.steps, dt, overview);
   hud.update(state, content!, me, view, controls.touching, p, dt);
