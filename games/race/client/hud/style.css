@@ -6,7 +6,9 @@
 body.touch .gh-how > div:first-child > span::after, body.touch #practice .how > div:first-child > span::after { content: "Steer"; }
 .gh-wasd .gh-key:first-child { visibility: hidden; }
 /* Nothing in front of the points between two races. */
-.race-hud.tabled ~ .gh-calls, .race-hud.tabled ~ .gh-feed, .race-hud.tabled ~ .gh-acts { visibility: hidden; } body:has(.race-hud.alone) :is(#plates, .gh-tag.mine, #touch) { opacity: 0; }
+.race-hud.tabled ~ .gh-calls, .race-hud.tabled ~ .gh-feed, .race-hud.tabled ~ .gh-acts { visibility: hidden; } body:has(.race-hud.alone) :is(#plates, #touch) { opacity: 0; }
+/* The camera is always behind your own car, and from there your name would hang over the car in front of you. */
+.gh-tag.mine { visibility: hidden; }
 /* The tower is where the news usually is. */
 #gh .gh-feed { top: auto; bottom: calc(var(--safe-b) + 90 * var(--u)); }
 #gh .race-hud.small ~ .gh-feed { top: calc(var(--safe-t) + 154px); bottom: auto; }

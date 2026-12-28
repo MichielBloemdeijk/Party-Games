@@ -78,7 +78,9 @@ export class Things {
   }
   private below(x: number, y: number, z: number, size: number, color: string): void { const n = this.spots.count; this.put(this.spots, x, y, z + 0.06, 0, size); if (this.spots.count > n) this.spots.setColorAt(n, tone.set(color)); }
 
-  update(state: RaceState, dt: number): void {
+  update(state: RaceState, dt: number, eye?: THREE.Vector3): void {
+    // Nothing may fill your whole screen, so what comes too close to the camera gets smaller.
+    const room = (x: number, y: number, h: number) => (eye ? Math.min(1, Math.max(0, (Math.hypot(x - eye.x, y - eye.z, h - eye.y) - 2.2) / 4)) : 1);
     this.t += dt; for (const x of [this.boxes, this.cones, this.toys, this.keys, this.spots]) x.count = 0;
     this.track.boxes.forEach((b, i) => {
       const gone = state.taken[i] === "1"; if (gone && this.size[i] > 0.5) this.pop[i] = 0.001;
@@ -92,14 +94,14 @@ export class Things {
     const k = 1 - Math.exp(-dt * 22);
     for (const [id, o] of state.things) {
       let at = this.smooth.get(id); if (!at) this.smooth.set(id, (at = { kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, t: 0 })); at.t += dt;
-      const born = Math.min(1, at.t / 0.22), size = born < 1 ? born * (1.7 - 0.7 * born) : 1;
+      const born = Math.min(1, at.t / 0.22), size = (born < 1 ? born * (1.7 - 0.7 * born) : 1) * (o.kind === "toy" ? room(at.x, at.y, at.z) : 1);
       if (o.kind === "cone") { this.put(this.cones, o.x, o.y, o.z, o.a, size); this.below(o.x, o.y, o.z, 2.6, "#140c24"); continue; }
       at.x += (o.x + Math.cos(o.a) * 3 - at.x) * k; at.y += (o.y + Math.sin(o.a) * 3 - at.y) * k; at.z += (o.z - at.z) * k; at.a = o.a;
       const hop = Math.abs(Math.sin(at.t * 17)) * 0.09, lean = Math.sin(at.t * 23) * 0.05;
       this.put(this.toys, at.x, at.y, at.z + hop, o.a, size * 1.12, lean); this.put(this.keys, at.x - Math.cos(o.a) * 0.45, at.y - Math.sin(o.a) * 0.45, at.z + hop + 1.4, o.a + at.t * 9, size * 1.1); this.below(at.x, at.y, at.z, 3.4, "#140c24");
     }
     // Something that was hit flies away.
-    for (const o of this.loose) { o.t += dt; const h = o.z + 0.3 + 13 * o.t - 16 * o.t * o.t; o.x += o.vx * dt; o.y += o.vy * dt; if (h < o.z - 0.5) o.t = 9; else this.put(o.kind === "toy" ? this.toys : this.cones, o.x, o.y, h, o.a + o.t * 5, 1 - o.t * 0.4, o.t * 13, o.t * 8); }
+    for (const o of this.loose) { o.t += dt; const h = o.z + 0.3 + 13 * o.t - 16 * o.t * o.t; o.x += o.vx * dt; o.y += o.vy * dt; if (h < o.z - 0.5) o.t = 9; else this.put(o.kind === "toy" ? this.toys : this.cones, o.x, o.y, h, o.a + o.t * 5, (1 - o.t * 0.4) * room(o.x, o.y, h), o.t * 13, o.t * 8); }
     this.loose = this.loose.filter((o) => o.t < 1);
     for (const x of [this.boxes, this.cones, this.toys, this.keys, this.spots]) x.instanceMatrix.needsUpdate = true;
     if (this.spots.instanceColor) this.spots.instanceColor.needsUpdate = true;

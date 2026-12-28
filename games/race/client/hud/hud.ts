@@ -149,7 +149,7 @@ export class Hud {
   private teach(p: PracticeSim | undefined, own: Shown["own"], touch: boolean, dt: number): void {
     this.root.classList.toggle("learning", !!p); this.stepped += dt; if (!p) return;
     const key = (k: string, name: string) => (touch ? `<kbd>${name}</kbd>` : `<kbd>${k}</kbd>`), side = p.corner.dir < 0 ? "left" : "right", arrow = side === "left" ? "&#9664;" : "&#9654;";
-    const text = p.step === 1 ? (own.drift ? (p.sparks ? "Sparks! Let go after the corner" : "Yes! Hold it until you see sparks") : `In the corner: hold ${key("Space", "Drift")} and steer ${side} ${arrow}`)
+    const text = p.step === 1 ? (own.drift ? (p.sparks ? "Sparks! Let go after the corner" : "Yes! Hold it until you see sparks") : `Corner: hold ${key("Space", "Drift")}, steer ${side} ${arrow}`)
       : p.step === 2 ? `Your battery is full. Hold ${key("Shift", "Boost")} and overtake!` : "Drift, boost, overtake. That is all of it!";
     if (text !== this.step) { const next = this.step.slice(0, 6) !== text.slice(0, 6); this.step = text; this.lesson.innerHTML = text; this.stepped = 0; if (next) again(this.lesson, "in"); }
     this.lesson.dataset.step = p.step === 1 && own.drift ? "good" : String(p.step); this.lesson.classList.toggle("on", p.step < 3 || this.stepped < 4);
