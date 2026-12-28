@@ -22,6 +22,9 @@ export const GAMES: Record<string, GameCard> = Object.fromEntries(Object.entries
   return [[id, { ...info, href: address(id), image: image("cover") }], ...Object.entries(tables).map(([t, about]) => [`${id}-${t}`, { ...info, main: false, rounds: undefined, table: true, ...about, href: address(id, t), image: image(t) }])] as [string, GameCard][];
 }));
 
+/** The picture of a round like "crumble/korace". */
+export const roundImage = (game: string): string => { const [id, mode] = game.split("/"); return stillOf(id, "rounds", mode) ?? GAMES[id]?.image ?? ""; };
+
 /** What is going on in every game right now, or null when the server does not answer. */
 export async function overview(): Promise<Overview | null> {
   try { return await (await fetch("/games", { signal: AbortSignal.timeout(3000) })).json(); }

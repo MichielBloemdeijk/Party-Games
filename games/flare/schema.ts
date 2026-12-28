@@ -61,6 +61,9 @@ export type Fx =
   | { k: "stage"; stage: string } | { k: "law"; sector: number } | { k: "length"; chapters: number } | { k: "wonder"; at: number; by: number; n: number }
   | { k: "deal"; from: number; to: number; pact?: boolean } | { k: "betray"; from: number; to: number };
 
+/** Only for the achievements. `gate`: a fleet took a system of somebody else that it could not reach without a hypergate. */
+export type Note = { k: "gate"; at: number; by: number };
+
 /** What you are planning. Only you get to see it, until the round is over. */
 export interface Plan {
   serial: number; locked: boolean; canUndo: boolean; energy: number; /** Only in a campaign. */ minerals?: number;

@@ -21,6 +21,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   options: string[] = [];
   votes: Record<string, number> = {};
   writer = ""; cards: Law[] = [];
+  /** Who is last, and how many times this round counts for them on top. */
+  behind = ""; boost = 1;
   private written: Law | "" = "";
   private title = "";
   private chosen = -1;
@@ -52,6 +54,9 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private get on(): boolean { return this.stage !== ""; }
   get rounds(): number { return Math.max(this.round, Math.round(this.mode.rounds)); }
   private get worthTimes(): number { return this.round >= this.rounds && this.rounds > 1 ? this.rules.final : 1; }
+
+  /** What whoever is last gets on top. In a small group everybody comes back by themselves. */
+  private get extra(): number { const n = this.here.length; return n < 6 ? 0 : this.rules.behind / (n < 8 ? 2 : 1); }
 
   // ---------------------------------------------------------------- players
 
@@ -109,6 +114,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     Object.assign(this.guests[id], { points, won, place, gain, color: free ? p.color : color });
     if (bot in this.votes) { this.votes[id] = this.votes[bot]; delete this.votes[bot]; }
     if (this.writer === bot) this.writer = id;
+    if (this.behind === bot) this.behind = id;
     delete this.guests[bot];
     super.removePlayer(bot);
     this.dress(p, this.guests[id]);
@@ -166,12 +172,14 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const last = this.ranking.findLast((id) => this.isHere(id)) ?? "";
     this.cards = this.mode.laws && this.round > 1 ? this.dealLaws() : [];
     this.writer = this.cards.length ? last : "";
+    this.behind = this.extra > 0 && last && this.guests[last].points < this.guests[this.ranking[0]].points ? last : "";
+    this.boost = this.behind ? 1 + this.extra : 1;
     this.plans = new Map(this.here.filter((id) => this.guests[id].bot).map((id) => [id, this.rules.vote * (0.35 + 0.55 * this.rng())]));
     this.begin("vote", this.rules.vote);
   }
   /** What to vote for: what was played least. Now and then one of them is a long game. */
   private deal(): string[] {
-    const kind = this.content.levels[this.state.level]?.long ?? "some", short = this.trip.games, long = this.trip.bigs, n = Math.round(this.rules.choices);
+    const kind = this.content.levels[this.state.level]?.long ?? "some", out = new Set(this.rules.skip.split(",").map((g) => g.trim())), fair = (g: string) => !out.has(g), short = this.trip.games.filter(fair), long = this.trip.bigs.filter(fair), n = Math.round(this.rules.choices);
     const draw = (from: string[], count: number) => from.filter((g) => g !== this.last || from.length === 1).map((g) => ({ g, k: (this.times.get(g) ?? 0) + this.rng() })).sort((a, b) => a.k - b.k).slice(0, count).map(({ g }) => g);
     if (kind === "only" && long.length) return draw(long, n);
     const big = kind === "some" && this.round % Math.round(this.rules.every) === 0 ? draw(long, 1) : [];
@@ -242,7 +250,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     for (const came of order) {
       const { id, place } = came, g = this.guests[id];
       if (!g) continue;
-      g.place = place; g.gain = payOf(pays, came, order); g.points += g.gain;
+      g.place = place; g.gain = Math.round(payOf(pays, came, order) * (id === this.behind ? this.boost : 1)); g.points += g.gain;
       if (place === 1) g.won++;
       const p = this.state.players.get(id);
       if (p) { p.kos = g.points; p.wins = g.won; }
@@ -313,7 +321,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
 
   private publish(): void {
     this.state.party = JSON.stringify({
-      stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, guests: this.guests, here: this.here, order: this.ranking,
+      stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, boost: this.behind ? { id: this.behind, times: this.boost } : null, guests: this.guests, here: this.here, order: this.ranking,
       options: this.options, votes: this.votes, won: this.chosen, writer: this.writer, cards: this.cards, law: this.written, title: this.title,
       trip: this.trip.now && { ...this.trip.now }, invited: this.trip.now?.room ? this.invited : [], dice: this.dice, go: [...this.go],
     } satisfies Seen);

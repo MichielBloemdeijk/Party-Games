@@ -2,18 +2,24 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
+import type { Achievements, Earned, Progress } from "../shared/achievements.ts";
+import type { GameStats } from "../shared/stats.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { Game, GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
-import type { Report } from "../shared/result.ts";
+import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { isThisPc } from "./address.ts";
 import { rounds } from "./games.ts";
 import { isPlayerId, playerId } from "./player.ts";
+import { Tally } from "./tally.ts";
+import { Watcher } from "./watcher.ts";
 
 /** One entry per running game. */
 export const live = new Map<string, () => GameInfo>();
+/** The names of the modes of every running game. */
+export const modesOf = new Map<string, () => Record<string, string>>();
 /** Where results and players go. Without a front door, as in tests, nowhere. */
 export const outbox = { send: (_r: Report): void => {} };
 /** Where a game asks for a round of another game. Filled in by app.ts. */
@@ -25,10 +31,19 @@ export const askers = new Map<string, (r: RoundReport) => void>();
 export const mouth = { say: (_from: string, _to: string, _id: string, _what: unknown): void => {} };
 export const ears = new Map<string, Pick<Game<unknown>, "onSay" | "onHeard">>();
 
+const listeners = new Map<string, (n: News) => void>();
+/** The answer of the front door: somebody earned something, or moved up on the leaderboard. */
+export const hear = (n: News): void => listeners.get(n.game)?.(n);
+
 /** After losing the connection or reloading, the host has this many ms to come back and still be the host. */
 const HOST_GRACE = 8000;
 /** Somebody who loses the connection during a match stays in it for this many seconds, so they can come back as if nothing happened. */
 const AWAY = 15;
+/** What people have to do many times is saved every so many seconds, because a round of Practice never ends. */
+const SAVE_EVERY = 5;
+/** Ending a match after less than this many seconds of playing is not worth mentioning. */
+const JUST_BEGUN = 30;
+const nth = (n: number) => `${n}${["th", "st", "nd", "rd"][Math.floor(n / 10) % 10 === 1 ? 0 : n % 10] ?? "th"}`;
 
 function readSaved<C>(store: Store<C>, file: string): C {
   try {
@@ -49,7 +64,7 @@ interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big 
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
 /** `saveFile` is where edits made in the console go, as differences from the built-in library. */
-export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string) {
+export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string, achievements: Achievements = {}, stats?: GameStats) {
   return class GameRoom extends Room {
     // MAX_PLAYERS is checked in onAuth. The spare places let somebody back in before the server has noticed that they were gone.
     maxClients = MAX_PLAYERS * 2;
@@ -58,7 +73,17 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     maxMessagesPerSecond = 1500;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
-    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data), ask: (order) => ask.send(game, order), say: (to, id, what) => mouth.say(game, to, id, what), rounds });
+    watcher = new Watcher(achievements, def.store);
+    tally = new Tally(stats, def.store);
+    /** The last match that somebody won. */
+    decided = -1;
+    /** What people earned in this round and saw already. */
+    shown: Earned[] = [];
+    /** The front door did not confirm these yet. */
+    popped = new Set<string>();
+    /** Seconds since what people do many times was saved. */
+    unsaved = 0;
+    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data), ask: (order) => ask.send(game, order), say: (to, id, what) => mouth.say(game, to, id, what), rounds });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */
@@ -81,7 +106,25 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     onCreate() {
       this.state.joinUrl = process.env.JOIN_URL ?? "";
       this.announce();
-      this.sim.onResult = (result) => outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result });
+      this.sim.onResult = (result) => {
+        this.decided = this.sim.matchId;
+        outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result, tally: this.tally.result(result, this.sim) });
+        this.watcher.result(result, this.sim);
+      };
+      this.sim.onBell = (now) => {
+        if (now === "start") { this.tally.start(this.sim); this.shown = []; return this.progress(this.watcher.start(this.sim)); }
+        const list = this.watcher.end();
+        if (this.shown.length) this.broadcast("earned", this.shown);
+        this.shown = [];
+        this.progress(list);
+      };
+      // At once, but only on the screen of who earned it. The others see it when the round is over.
+      if (!def.quiet) this.watcher.onEarned = (p) => {
+        outbox.send({ k: "progress", game, list: [p] });
+        this.shown.push(this.card(p));
+        this.popped.add(`${p.player} ${p.id}`);
+        this.clients.find((c) => this.idOf(c) === p.player)?.send("popup", p.title);
+      };
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       if (this.sim.restore) this.goOn();
@@ -121,12 +164,16 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         const error = def.store.applyOp(this.sim.content, op);
         if (error) return c.send("toast", error);
         this.sim.contentChanged();
+        this.watcher.check(this.sim);
+        this.tally.check(this.sim);
         const cosmetic = op.op === "set" && def.cosmetic.test(op.key);
         if (op.group === "levels" && op.id === this.state.level && !cosmetic) this.sim.setLevel(op.id);
         this.save();
       });
       this.onMessage("match", (c, m: MatchSettings) => {
         if (!this.mayAdmin(c) || !m || typeof m !== "object") return;
+        const { matchId } = this.sim, { mode } = this.state, people = [...this.sim.state.players.values()].filter((p) => p.inGame && !p.bot).length;
+        const busy = this.state.phase !== "lobby" && this.decided !== matchId && (this.sim.mode as { winBy: string }).winBy !== "none" && this.sim.played > JUST_BEGUN && people > 1 && isPlayerId(this.idOf(c));
         if (typeof m.openAdmin === "boolean" && this.idOf(c) === this.hostId) this.state.openAdmin = m.openAdmin;
         if (["still", "wander", "fight"].includes(m.botMode!)) this.state.botMode = m.botMode!;
         if (typeof m.botLevel === "string") this.sim.setBotLevel?.(m.botLevel);
@@ -135,13 +182,30 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (typeof m.mode === "string") this.sim.setMode(m.mode);
         if (m.lobby === true) this.sim.toLobby();
         else if (m.restart === true || (m.start === true && this.state.phase === "lobby")) this.sim.startMatch();
+        if (busy && (this.sim.matchId !== matchId || this.state.phase === "lobby")) outbox.send({ k: "stopped", game, mode, player: this.idOf(c) });
       });
     }
 
     announce() {
       ears.set(game, this.sim);
       live.set(game, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
+      modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));
+      listeners.set(game, (n) => {
+        if (n.k === "standing") return this.watcher.know(n.player, n.list);
+        if (n.k === "ranked") {
+          for (const { player, place, before } of n.list) this.clients.find((c) => this.idOf(c) === player)?.send("toast", before ? `You went up from ${nth(before)} to ${nth(place)} on the leaderboard` : `You are ${nth(place)} on the leaderboard now`);
+          return;
+        }
+        // What somebody saw as a popup comes back too, and is on the card already.
+        const list = n.list.filter((p) => !this.popped.delete(`${p.player} ${p.id}`));
+        if (list.length) this.broadcast("earned", list.map((p) => this.card(p)));
+      });
     }
+
+    progress(list: Progress[]) { if (list.length) outbox.send({ k: "progress", game, list }); }
+    card({ player, name, color, title, about }: Progress): Earned { return { player, name, color: this.state.players.get(player)?.color ?? color, title, about }; }
+    /** Looks for achievements and stats. The first match starts before the simulation is ready, and nobody is there yet. */
+    watch(f: { k: string }) { if (this.sim) { this.watcher.see(f, this.sim); this.tally.see(f, this.sim); } }
 
     /** The player behind a connection. Somebody who comes back gets the same id again. */
     idOf(c: Client): string { return this.ids.get(c.sessionId) ?? c.sessionId; }
@@ -229,6 +293,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     onDispose() {
+      this.progress(this.watcher.stop());
       if (this.saveTimer) { clearTimeout(this.saveTimer); this.writeSave(); }
     }
 
@@ -259,6 +324,9 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.sim.tick(dt);
       const unsaved = this.sim.unsaved?.();
       if (unsaved) this.writeMatch(unsaved);
+      this.unsaved += dt;
+      if (this.state.phase === "lobby") this.progress(this.watcher.stop());
+      else if (this.unsaved >= SAVE_EVERY && !def.quiet) { this.unsaved = 0; this.progress(this.watcher.soFar()); }
       if (this.fx.length) {
         this.broadcast("fx", this.fx);
         this.fx = [];

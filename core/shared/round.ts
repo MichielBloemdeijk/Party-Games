@@ -110,7 +110,7 @@ export type RoundMessage = { k: "ask"; from: string; order: RoundOrder } | { k: 
 export const ROUND_OVER = "party-round-over";
 
 /** In game.json: the modes that another game can ask for, with the laws that do something there. */
-export type RoundModes = Record<string, { name: string; laws: string[]; levels?: string[]; /** One colour, as the inside of an SVG of 24 by 24. */ icon?: string;
+export type RoundModes = Record<string, { name: string; /** What you do in it, in a few words. For whoever has to choose. */ about?: string; laws: string[]; levels?: string[]; /** One colour, as the inside of an SVG of 24 by 24. */ icon?: string;
   /** For a long game: how many seconds it takes at most. Whoever asks can keep it for special moments. */
   big?: number;
   /** Numbers of the mode that are different in a round, so that a long game fits in one. */

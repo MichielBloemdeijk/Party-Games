@@ -4,6 +4,7 @@ export const TICK_RATE = 60;
 export const MAX_PLAYERS = 12;
 /** Players pick from this many colours. The palettes are in core/client/character.ts. */
 export const NUM_COLORS = 12;
-export const TEAM_NAMES = ["", "Red", "Blue", "Green", "Yellow"];
+/** By team number, and 0 is no team. The mode of a game says how many of them it uses. */
+export const TEAM_NAMES = ["", "Red", "Blue", "Green", "Yellow", "White", "Purple"];
 /** The connection was closed because the same person joined again somewhere else. */
 export const REPLACED = 4100;

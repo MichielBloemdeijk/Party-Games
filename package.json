@@ -15,6 +15,7 @@
     "export": "tsx scripts/export.ts",
     "arena": "tsx scripts/arena.ts",
     "covers": "tsx scripts/covers.ts",
+    "round-pictures": "tsx scripts/round-pictures.ts",
     "playthrough": "tsx scripts/playthrough.ts"
   },
   "dependencies": {

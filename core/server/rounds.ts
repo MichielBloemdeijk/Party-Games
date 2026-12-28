@@ -3,6 +3,7 @@ import type { Game, GameDef } from "../shared/game.ts";
 import { LawBook } from "../shared/lawbook.ts";
 import type { PlayerResult } from "../shared/result.ts";
 import type { RoundOrder } from "../shared/round.ts";
+import type { GameStats } from "../shared/stats.ts";
 import type { GameMessage } from "../shared/talk.ts";
 import { rounds } from "./games.ts";
 import { playerId } from "./player.ts";
@@ -51,8 +52,8 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
 }
 
 /** A room that plays one round for another game, says who came where, and closes. */
-export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string) {
-  return class RoundRoom extends createRoom(game, def, saveFile) {
+export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string, stats?: GameStats) {
+  return class RoundRoom extends createRoom(game, def, saveFile, {}, stats) {
     order!: RoundOrder;
     book!: LawBook;
     from = "";
@@ -68,9 +69,14 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       this.book.send = (m) => this.broadcast("law", m);
       // A page asks what the laws are, or points at somebody who made a sound.
       this.onMessage("law", (c, m) => { if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
-      this.sim.onResult = (r) => { this.result = r.players; outbox.send({ k: "match", game, tuned: this.order.laws.length > 0, result: r }); };
+      this.sim.onResult = (r) => {
+        this.result = r.players;
+        // With a law it is no normal match. Without one, the tally looks at the settings of the round, as in any other match.
+        const tally = this.tally.result(r, this.sim), tuned = this.order.laws.length > 0;
+        outbox.send({ k: "match", game, tuned, result: r, tally: tuned ? { ...tally, fair: 0 } : tally });
+      };
     }
-    /** Not the room that people see from outside. */
+    /** Not the room that people see from outside, and news for people in this game is not for here. */
     override announce() {}
     override save() {}
     /** Nobody can change anything here. */

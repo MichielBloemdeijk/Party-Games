@@ -36,7 +36,7 @@ button.candy.on { --c: var(--mint); background: linear-gradient(180deg, color-mi
 /* ---- the dressing room: the name on top, and at the bottom one row of tabs with one row of pictures */
 .ward { --card: clamp(104px, 13.6vh, 190px); position: absolute; inset: 0; pointer-events: none; display: grid; grid-template: "who" auto "." 1fr "rack" auto / minmax(0, 1fr); padding: max(26px, env(safe-area-inset-top)) 0 max(22px, env(safe-area-inset-bottom)); }
 .ward input, .ward button, .ward .strip { pointer-events: auto; }
-.ward .who { grid-area: who; justify-self: start; margin-left: max(40px, env(safe-area-inset-left)); } .ward input.name { width: clamp(220px, 22vw, 420px); padding: 12px 18px 10px; border: 4px solid var(--ink); border-radius: 18px; background: var(--cream); color: var(--ink); font: 400 clamp(24px, 2.1vw, 40px)/1.1 var(--fat); text-align: center; text-transform: uppercase; box-shadow: inset 0 4px 0 #0000001f, 0 6px 0 var(--ink); transform: rotate(-1.4deg); }
+.ward .player-name { grid-area: who; justify-self: start; margin-left: max(40px, env(safe-area-inset-left)); } .ward input.name { width: clamp(220px, 22vw, 420px); padding: 12px 18px 10px; border: 4px solid var(--ink); border-radius: 18px; background: var(--cream); color: var(--ink); font: 400 clamp(24px, 2.1vw, 40px)/1.1 var(--fat); text-align: center; text-transform: uppercase; box-shadow: inset 0 4px 0 #0000001f, 0 6px 0 var(--ink); transform: rotate(-1.4deg); }
 .ward .rack { grid-area: rack; display: grid; grid-template: "tabs brush" auto "strip strip" auto / auto 1fr; align-items: end; gap: 10px 26px; min-width: 0; padding: 0 max(0px, env(safe-area-inset-right)) 0 max(0px, env(safe-area-inset-left)); }
 .ward .tabs { grid-area: tabs; display: flex; gap: clamp(6px, .7vw, 12px); padding-left: 40px; }
 .tab { display: grid; justify-items: center; gap: 5px; min-width: clamp(64px, 5.6vw, 104px); min-height: 0; padding: 9px 10px 8px; border: 3px solid var(--ink); border-radius: 18px; background: #3b2a94; color: #d9d0ff; box-shadow: inset 0 2px 0 #ffffff40, 0 5px 0 var(--ink); transition: transform .16s cubic-bezier(.3, 1.8, .5, 1); }
@@ -59,14 +59,14 @@ button.tab.on { border-color: var(--ink); background: var(--sun); color: var(--i
 .ward .end { grid-area: rack; align-self: end; justify-self: end; display: flex; align-items: center; gap: 16px; padding: 0 max(40px, env(safe-area-inset-right)) calc(var(--card) * .22) 0; } .ward .done { min-width: 190px; min-height: 76px; font-size: 32px; } .ward .dice { --c: #ff4f86; width: 64px; height: 64px; } .ward .dice svg { width: 60%; height: 60%; fill: #fff; }
 @media (max-aspect-ratio: 1/1) {
   .ward { --card: 98px; padding: max(12px, env(safe-area-inset-top)) 0 max(14px, env(safe-area-inset-bottom)); grid-template: "who" auto "." 1fr "rack" auto "end" auto / minmax(0, 1fr); }
-  .ward .who { justify-self: center; margin: 0; } .ward input.name { width: 56vw; padding: 8px 12px 6px; font-size: 22px; border-width: 3px; }
+  .ward .player-name { justify-self: center; margin: 0; } .ward input.name { width: 56vw; padding: 8px 12px 6px; font-size: 22px; border-width: 3px; }
   .ward .rack { grid-template: "brush" auto "tabs" auto "strip" auto / minmax(0, 1fr); gap: 9px; } .ward .coats { justify-self: center; }
   .ward .tabs { padding: 0 10px; gap: 5px; justify-content: space-between; } .tab { flex: 1; min-width: 0; padding: 7px 2px 6px; border-radius: 14px; } .tab svg { width: 25px; height: 25px; } .tab b { font-size: 10px; } .tab:first-child b { font-size: 0; } .tab:first-child b::after { content: "Ready"; font-size: 10px; }
   .ward .strip { padding: 10px 16px 14px; -webkit-mask: none; mask: none; } .look { border-width: 3px; border-radius: 20px; } .look span { font-size: 11px; } .look.pot { width: 66px; height: 66px; }
   .ward .end { grid-area: end; justify-self: stretch; padding: 4px 16px 0; } .ward .done { flex: 1; min-height: 58px; font-size: 25px; } .ward .dice { width: 58px; height: 58px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  .ward { --card: 82px; padding: 10px 0 8px; grid-template: "who" auto "." 1fr "rack" auto / minmax(0, 1fr); } .ward .who { margin-left: max(16px, env(safe-area-inset-left)); } .ward input.name { width: 170px; padding: 7px 10px 5px; font-size: 18px; border-width: 3px; border-radius: 13px; }
+  .ward { --card: 82px; padding: 10px 0 8px; grid-template: "who" auto "." 1fr "rack" auto / minmax(0, 1fr); } .ward .player-name { margin-left: max(16px, env(safe-area-inset-left)); } .ward input.name { width: 170px; padding: 7px 10px 5px; font-size: 18px; border-width: 3px; border-radius: 13px; }
   .ward .rack { gap: 6px 14px; } .ward .tabs { padding-left: 16px; gap: 5px; } .tab { min-width: 50px; padding: 5px 6px 4px; gap: 2px; border-radius: 13px; } .tab svg { width: 22px; height: 22px; } .tab b { font-size: 9px; } .coat { min-height: 38px; font-size: 13px; padding: 6px 11px 4px; }
   .ward .strip { gap: 8px; padding: 8px 226px 11px 16px; -webkit-mask: linear-gradient(270deg, transparent 190px, #000 230px); mask: linear-gradient(270deg, transparent 190px, #000 230px); } .look { border-width: 3px; border-radius: 17px; } .look span { font-size: 9px; padding: 4px 6px 2px; } .look.pot { width: 60px; height: 60px; }
   .ward .end { gap: 9px; padding: 0 max(14px, env(safe-area-inset-right)) 18px 0; } .ward .done { min-width: 118px; min-height: 54px; font-size: 21px; } .ward .dice { width: 48px; height: 48px; }
@@ -81,3 +81,16 @@ button.tab.on { border-color: var(--ink); background: var(--sun); color: var(--i
 #help#help .close { position: static; width: auto; min-width: 160px; min-height: 54px; margin-left: auto; } #help .turn ~ .close { margin-left: 0; } #help .next { min-height: 54px; min-width: 116px; }
 body.touch #help#help { padding: 0; font-size: 15px; } body.touch #help .page { padding: 17px 17px 8px; } body.touch #help li { padding: 9px 12px; } body.touch #help .foot { padding: 9px 15px 14px; gap: 10px; } body.touch #help#help :is(.close, .next) { min-height: 46px; min-width: 96px; font-size: 16px; padding: 8px 12px; } body.touch #help#help ul { gap: 7px; }
 @media (min-width: 1700px) and (min-height: 850px) { #help#help { zoom: 1.35; } }
+
+/* The scoreboard and medal stay within reach while the team fills the lobby. */
+.records { display: flex; flex: none; gap: 9px; align-items: center; }
+.records button::before { content: ""; flex: none; width: 23px; height: 23px; background: var(--cream); clip-path: polygon(0 100%, 0 42%, 28% 42%, 28% 90%, 36% 90%, 36% 8%, 64% 8%, 64% 90%, 72% 90%, 72% 62%, 100% 62%, 100% 100%); }
+.records button:last-child::before { background: var(--sun); clip-path: polygon(0 0, 33% 0, 50% 32%, 67% 0, 100% 0, 74% 40%, 83% 57%, 83% 80%, 66% 97%, 34% 97%, 17% 80%, 17% 57%, 26% 40%); }
+:is(#boards, #list).pane { border: 3px solid var(--ink); border-radius: 22px; background: linear-gradient(160deg, #342783, #211557); box-shadow: inset 0 2px 0 #ffffff40, 0 8px 0 var(--ink), 0 0 0 100vmax #150a3d8c; color: white; }
+:is(#boards, #list).pane .close { border-radius: 12px; background: var(--sun); font: 400 17px/1 var(--fat); text-transform: uppercase; }
+#boards .tabs button { border-radius: 12px; }
+#list.pane h2 { font: 400 20px/1.2 var(--fat); }
+@media (max-width: 1050px), (max-height: 520px) {
+  #title .corner { gap: 9px; }
+  #title .records .candy { font-size: 0; width: 44px; height: 44px; border-radius: 50%; }
+}

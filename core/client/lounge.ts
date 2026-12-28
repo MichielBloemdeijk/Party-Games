@@ -81,7 +81,7 @@ export class Lounge {
   }
 
   // ---------------------------------------------------------------- who is there
-  private order = ""; 
+  private order = "";
   sync(people: Someone[], teams: number): void {
     if (!this.loaded) return;
     this.teams = teams;
@@ -112,6 +112,12 @@ export class Lounge {
     const group = this.teams ? people.filter((q) => q.team === p.team) : people, sorted = [...group].sort((a, b) => Number(a.bot) - Number(b.bot)), i = sorted.findIndex((q) => q.id === p.id), n = sorted.length, tall = innerHeight > innerWidth;
     // From the middle to the sides, so that whoever comes first is in the middle.
     const spread = (k: number, many: number) => (k % 2 ? -1 : 1) * Math.ceil(k / 2) + (many % 2 ? 0 : 0.5);
+    // Up to six pairs fit on the floor in two rows. A single line puts the outer pairs on top of each other at the edge.
+    if (this.teams > 3 && n <= 3) {
+      const row = +(p.team > 3), teams = row ? this.teams - 3 : 3;
+      const x = (p.team - 1 - row * 3 - (teams - 1) / 2) * 2.45 + spread(i, n) * 1.05;
+      return [x, row ? -1.7 : 1.25];
+    }
     if (this.teams) {
       const cols = tall || this.teams > 2 ? 2 : 3, row = Math.floor(i / cols), many = Math.min(cols, n - row * cols), middle = (p.team - 1 - (this.teams - 1) / 2) * (this.teams > 2 ? 2.3 : tall ? 2.5 : 4.2), x = middle + spread(i % cols, many) * (tall ? 1.05 : 1.2), z = [1.3, -0.5, -2.9][Math.min(2, row)] + (row > 2 ? -0.6 : 0);
       const reach = Math.sqrt(EDGE * EDGE - z * z); return [Math.max(-reach, Math.min(reach, x)), z];

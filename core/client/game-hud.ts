@@ -93,7 +93,7 @@ export class GameHud {
     const W = innerWidth, H = innerHeight, u = unit(), wide = (text.length > 3 ? 330 : text.length > 1 ? 190 : 120) * u, high = 105 * u, tall = W < H, box = this.safe;
     let x = 0, y = 0, most = -Infinity;
     if (this.phase === "countdown" && !this.card.folded) { const o = this.card.free(W, H); x = (o.x + o.w / 2 - 0.5) * W; y = tall ? (o.y - 0.5) * H - 20 * u : -0.14 * H; }
-    else for (const cx of tall ? [0.5] : [0.5, 0.3, 0.7]) for (let cy = Math.max(0.16, box.y + 0.06); cy < 0.82; cy += 0.05) {
+    else for (const cx of tall ? [0.5] : [0.5, 0.3, 0.7]) for (let cy = Math.max(0.16, box.y + (tall ? 0.13 : 0.06)); cy < 0.82; cy += 0.05) {
       let free = 2.6;
       for (const [id, h] of f.heads) { const d = Math.hypot((h.x - cx * W) / (wide * 0.62 + 34 * u), (h.y + 34 * u - cy * H) / (high * 0.6 + 46 * u)); free = Math.min(free, id === star ? d * 0.6 : d); }
       const score = free - Math.abs(cy - 0.4) * 0.8 - Math.abs(cx - 0.5) * 1.2; if (score > most) { most = score; x = (cx - 0.5) * W; y = (cy - 0.5) * H; }
@@ -257,8 +257,9 @@ export class GameHud {
     const x = clamp(at.x, m, W - m); let y = clamp(at.y, top, low);
     // Next to each other, and not on top of each other.
     for (let i = 0; i < this.edges.length; i += 2) if (Math.abs(this.edges[i] - x) < 30 * u && Math.abs(this.edges[i + 1] - y) < 34 * u) { y = this.edges[i + 1] + 36 * u; }
-    this.edges.push(x, y);
-    t.far.hidden = y > low + 40 * u; t.far.style.translate = `${(x - 12.5 * u).toFixed(1)}px ${(y - 12.5 * u).toFixed(1)}px`; t.far.style.setProperty("--way", `${Math.atan2(at.y - y, at.x - x).toFixed(2)}rad`);
+    // No more than three in a pile: a whole crowd at the edge would hide whoever stands there.
+    const pile = y > clamp(at.y, top, low) + 80 * u; if (!pile) this.edges.push(x, y);
+    t.far.hidden = pile || y > low + 40 * u; t.far.style.translate = `${(x - 12.5 * u).toFixed(1)}px ${(y - 12.5 * u).toFixed(1)}px`; t.far.style.setProperty("--way", `${Math.atan2(at.y - y, at.x - x).toFixed(2)}rad`);
   }
   private readonly taken: number[] = [];
   private names(f: Frame, live: boolean, dt: number, u: number, W: number, H: number): void {

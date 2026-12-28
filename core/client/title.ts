@@ -2,6 +2,7 @@ import "./title.css";
 import type { GameInfo, Overview } from "../shared/game.ts";
 import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
 import { mixed } from "../shared/outfit.ts";
+import { Records, openPane } from "./records.ts";
 import { COLORS } from "./character.ts";
 import { go, pilot, raise } from "./curtain.ts";
 import { $, el, setText, toast } from "./dom.ts";
@@ -79,6 +80,7 @@ function words(): void {
   const g = now?.games[chosen.id];
   setText(busy, chosen.id === "arcade" || chosen.id === "mirror" ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${live(g) ? "playing now" : "in the lobby"}` : "");
 }
+const records = new Records();
 const onward = el("button", { className: "candy gold onward", hidden: true }), share = el("div", { className: "friends" });
 const gear = icon('<path fill-rule="evenodd" d="M10 0h4l.700 3.200 2.300 1 2.800-1.800 2.800 2.800-1.800 2.800 1 2.300L24 11v4l-3.200.700-1 2.300 1.800 2.800-2.800 2.800-2.800-1.800-2.300 1L13 24h-3l-.700-3.200-2.300-1-2.800 1.800-2.800-2.800 1.800-2.800-1-2.300L0 13V10l3.200-.700 1-2.300L2.400 4.200l2.800-2.800L8 3.200l1.300-.500zM12 7.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9z"/>');
 const cog = el("button", { className: "candy round", ariaLabel: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
@@ -130,7 +132,7 @@ function more(on: boolean): void { full = on; box.hidden = !on; if (on) screen.f
 
 const pages: Record<Page, HTMLElement> = {
   title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start")),
-  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy, onward), el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, cog)),
+  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy, onward), el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, cog)),
   you: el("section", { className: "you" }, wardrobe.root),
   free: el("section", { className: "free" }, el("header", {}, arrow("Back"), el("h1", {}, "Pick a game"), all), stand, shelf),
 };
@@ -162,7 +164,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") leave();
 });
 function leave(): void { if (uninvite()) menuSounds.back(); else if (full) { menuSounds.back(); more(false); } else if (page === "free" || (page === "you" && !newHere)) { menuSounds.back(); show("home"); } }
-steer({ root: () => invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? (wall ? cards[at] : play) : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: leave, way: (w) => { if (page !== "free" || wall || full || invited() || (w !== "left" && w !== "right")) return false; machine(at + (w === "left" ? -1 : 1)); play.focus({ preventScroll: true }); return true; } });
+steer({ root: () => openPane() ?? invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => openPane()?.querySelector<HTMLElement>(".close") ?? (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? (wall ? cards[at] : play) : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: () => { const p = openPane(); if (p) p.querySelector<HTMLElement>(".close")?.click(); else leave(); }, way: (w) => { if (page !== "free" || wall || full || invited() || (w !== "left" && w !== "right")) return false; machine(at + (w === "left" ? -1 : 1)); play.focus({ preventScroll: true }); return true; } });
 dress();
 if (back) { begun = true; tune.play(); }
 show(back ? "home" : "title");
@@ -183,7 +185,11 @@ function news(next: Overview | null): void {
   }
 }
 async function refresh(): Promise<void> {
-  if (!document.hidden) news(await overview());
+  if (!document.hidden) {
+    news(await overview());
+    // Only when the games have started, there is something to earn.
+    if (records.list.button.hidden) void records.list.refresh();
+  }
   setTimeout(refresh, 2000);
 }
 void refresh();

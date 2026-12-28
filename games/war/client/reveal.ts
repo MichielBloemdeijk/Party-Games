@@ -1,9 +1,11 @@
 import "./reveal.css";
 import { el } from "../../../core/client/dom.ts";
+import { prizePicture } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
+import { paintOf } from "../worlds.ts";
 import { stepsOf, type Step } from "./recap.ts";
 import type { WarView } from "./view.ts";
 
@@ -49,9 +51,11 @@ export class Reveal {
     if (t > this.long) { this.next(); if (!this.running) return true; }
     const s = this.steps[this.at];
     if (!this.words.childElementCount) {
-      const high = innerHeight, tall = innerHeight > innerWidth;
-      view.inset = s.all ? { left: 0, right: 0, top: high * 0.24, bottom: high * 0.05 } : { left: 0, right: 0, top: high * (tall ? 0.36 : high < 520 ? 0.5 : 0.44), bottom: high * (tall ? 0.24 : 0.06) }; view.show(s.all ? undefined : [s.planet]);
       this.build(s, look); dirty = true;
+      // The text is measured as it will be once the flag is down. The planet and its flag get the middle of what is left below it, and the dark goes as far as the text.
+      this.root.classList.add("hit"); const low = this.words.getBoundingClientRect().bottom, flag = this.flags.querySelector(".rv-flag")?.clientHeight ?? 0; this.root.classList.remove("hit");
+      this.root.style.setProperty("--low", `${low.toFixed(0)}px`);
+      view.inset = { left: 0, right: 0, top: Math.min(innerHeight * 0.72, low + flag * (s.all ? 0.6 : 1)), bottom: innerHeight * (s.all ? 0.04 : 0.02) }; view.show(s.all ? undefined : [s.planet]);
     }
     if (!this.hit && t > Math.min(HIT, this.long * 0.6)) {
       this.hit = true; dirty = true;
@@ -67,21 +71,23 @@ export class Reveal {
     e.style.setProperty("--c", look.color(side));
     return e;
   }
+  /** The name of a planet always has its picture in front, because it could be somebody. */
+  private name(i: number, after = "!"): HTMLElement { return el("span", { className: "rv-name" }, prizePicture(paintOf(this.seen!.war, i)), `${planetName(i)}${after}`); }
   private build(s: Step, look: Look): void {
     const { war } = this.seen!, dots = el("p", { className: "rv-count" }, ...this.steps.map((_, i) => el("i", { className: i < this.at ? "done" : i === this.at ? "now" : "" })));
     if (s.all) {
       this.flags.replaceChildren(...s.all.map((x, i) => { const f = this.flag(x.to, x.by[0]?.id ?? war.sides[x.to].people[0], look, "lands"); f.style.setProperty("--wait", `${i * 0.09}s`); return el("div", { className: "rv-spot small" }, f); }));
       const own = s.all.find((x) => look.name(x.to) === "You");
-      this.words.append(dots, el("h2", {}, "New flags"), el("h1", {}, own ? el("b", {}, "You") : `${s.all.length}`, own ? ` take ${planetName(own.planet)}!` : " new flags!")); this.words.style.setProperty("--c", look.color(own?.to ?? s.to));
+      this.words.append(dots, el("h2", {}, "New flags"), el("h1", {}, own ? el("b", {}, "You") : `${s.all.length}`, ...(own ? [" take ", this.name(own.planet)] : [" new flags!"]))); this.words.style.setProperty("--c", look.color(own?.to ?? s.to));
       return;
     }
-    const spot = el("div", { className: "rv-spot" }), side = (id: string) => war.sides.findIndex((x) => x.people.includes(id)), of = (k: number) => s.by.find((b) => side(b.id) === k)?.id ?? war.sides[k].people[0], foe = s.by.find((b) => side(b.id) !== s.to), planet = planetName(s.planet), you = look.name(s.to) === "You";
+    const spot = el("div", { className: "rv-spot" }), side = (id: string) => war.sides.findIndex((x) => x.people.includes(id)), of = (k: number) => s.by.find((b) => side(b.id) === k)?.id ?? war.sides[k].people[0], foe = s.by.find((b) => side(b.id) !== s.to), you = look.name(s.to) === "You";
     this.flags.append(spot);
     if (s.kept) spot.append(this.flag(s.to, of(s.to), look, "stays"), ...(foe ? [this.flag(side(foe.id), foe.id, look, "bounces")] : []));
     else spot.append(...(s.from >= 0 ? [this.flag(s.from, of(s.from), look, "falls")] : []), this.flag(s.to, of(s.to), look, "lands"));
     spot.append(el("i", { className: "rv-ring" }));
     const verb = s.kept ? (you ? "keep" : "keeps") : you ? "take" : "takes", winner = s.by.find((b) => side(b.id) === s.to)?.id;
-    this.words.append(dots, el("h2", {}, planet), el("h1", {}, el("b", {}, look.name(s.to)), ` ${verb} `, planet, "!"),
+    this.words.append(dots, el("h2", {}, this.name(s.planet, "")), el("h1", {}, el("b", {}, look.name(s.to)), ` ${verb} `, this.name(s.planet)),
       el("div", { className: "rv-by" }, ...(s.by.length ? s.by.slice(0, 6).map((b) => { const e = el("span", { className: b.id === winner ? "best" : "" }, look.head(b.id) ?? "", el("b", {}, nth(b.place))); e.style.setProperty("--c", look.color(side(b.id))); return e; }) : [el("span", { className: "best" }, el("b", {}, "with a fleet"))])), ...(s.tie ? [el("p", { className: "rv-tie" }, s.kept ? "Just as far, so it stays" : "Just as far, so the smaller side gets it")] : []));
     this.words.style.setProperty("--c", look.color(s.to));
   }

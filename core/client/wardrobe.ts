@@ -51,7 +51,7 @@ export class Wardrobe {
     const coat = (id: Coat, label: string) => el("button", { className: "coat", onclick: () => { menuSounds.press(); this.open("paint", id); } }, label);
     this.coats = { body: coat("body", "Body"), hat: coat("hat", "Hat and cape") }; this.brush = el("div", { className: "coats" }, this.coats.body, this.coats.hat);
     this.swipe();
-    this.root.append(el("label", { className: "who" }, this.name),
+    this.root.append(el("label", { className: "player-name" }, this.name),
       el("div", { className: "rack" }, el("nav", { className: "tabs" }, ...this.tabs), this.brush, this.strip),
       el("div", { className: "end" }, el("button", { className: "candy round dice", ariaLabel: "Surprise me", title: "Surprise me", onclick: () => this.dice() }, svg(DICE)), el("button", { className: "candy gold done", onclick: done }, "Done")));
   }

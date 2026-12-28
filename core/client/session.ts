@@ -1,4 +1,5 @@
 import { Client, type Room } from "@colyseus/sdk";
+import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import type { SkinDef } from "../shared/common.ts";
 import type { SignedLaw } from "../shared/laws.ts";
@@ -13,6 +14,7 @@ import { teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
+import { EarnedCard, EarnedPopup } from "./earned.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
 
@@ -124,6 +126,8 @@ export class Session<S extends object, C extends object> {
   private text = "";
   private match = "";
   private phase = "";
+  private earned = new EarnedCard();
+  private popup = new EarnedPopup();
 
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
@@ -149,6 +153,8 @@ export class Session<S extends object, C extends object> {
     current = { room, state: this.any, me };
     if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
     room.onMessage("toast", (t: string) => toast(t));
+    room.onMessage("popup", (title: string) => this.popup.show(title));
+    room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
 
   private get any() { return this.state as unknown as AnyState; }
@@ -205,8 +211,12 @@ export class Session<S extends object, C extends object> {
       const before = this.phase;
       this.phase = s.phase;
       if (s.phase === "results" && before) play("win");
+      // During a countdown there is still time to read it.
+      if (s.phase === "playing" || s.phase === "lobby") this.earned.hide();
+      if (s.phase === "results") this.popup.clear();
       on.phase?.(s.phase, before);
     }
+    this.earned.place();
     return true;
   }
   private modes: Record<string, MatchMode> = {};

@@ -1,4 +1,5 @@
 import { el } from "./dom.ts";
+import { Pane } from "./pane.ts";
 import { save, saved } from "./session.ts";
 
 /** One part of the rules: a heading with a list below it. Items are HTML. */
@@ -8,22 +9,19 @@ export type HelpPart = [title: string, items: readonly string[]];
  * A window that explains the game. H and the buttons open and close it. It never opens by itself.
  * The game brings the text, and can change it at any time.
  */
-export class Help {
-  private box = el("div", { id: "help", hidden: true });
+export class Help extends Pane {
   private key = "";
   private page = 0; private seen: () => void;
   private pages: HTMLElement[] = [];
 
   constructor(game: string) {
-    document.body.append(this.box);
+    super("help");
     // It never opens by itself: the lobby is full of friends. The question mark there waves at whoever is new.
     this.seen = () => { if (!saved(`${game}-help`)) save(`${game}-help`, "seen"); };
-    // Before the keys of the game itself, so that Escape only closes this window.
     addEventListener("keydown", (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
       if (e.code === "KeyH") this.toggle();
       else if (!this.box.hidden && (e.code === "ArrowRight" || e.code === "ArrowLeft") && this.pages.length > 1) { this.turn(this.page + (e.code === "ArrowRight" ? 1 : -1)); e.stopImmediatePropagation(); }
-      else if (e.code === "Escape" && !this.box.hidden) { this.toggle(false); e.stopImmediatePropagation(); }
     }, true);
   }
   toggle(on = this.box.hidden): void { if (on && this.box.hidden) { this.turn(0); this.seen(); } this.box.hidden = !on; }
