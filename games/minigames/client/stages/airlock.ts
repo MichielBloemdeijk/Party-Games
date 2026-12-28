@@ -6,15 +6,18 @@ import { Lamps } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { BAR, CLOSED, DEEP, DUCK, OPEN, WARNING } from "../../rules/airlock.ts";
+import { BAR, CLOSED, DEEP, DUCK, OPEN, SOMEBODY, WARNING, lastDoor } from "../../rules/airlock.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { model } from "../models.ts";
 import { G, drawn, mat, paint, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Crowd, Many, decal } from "./bits.ts";
+import { Crowd, Many, PLATES, decal } from "./bits.ts";
+import { Limbs } from "./limbs.ts";
 
+/** How high the hands are. */
+const GRIP = 1.22;
 const CREAM = "#efe4d0", ORANGE = "#f0762b", SLATE = "#52688a", TEAL = "#2f8f94", DARK = "#2b3550", STEEL = "#aebbd0", YELLOW = "#ffc531";
 /** How high the door is, and the walls at the sides. */
 const HIGH = 4.5, WALL = 2.7;
@@ -44,17 +47,21 @@ export class AirlockStage extends Stage {
     float low = k.x < .3 ? .6 + .4 * sin(time * 22.) : 1.; o = vec4(mix(vec3(.05, .07, .13), g * (1.1 + low * .5), on), ring * edge * mix(.55, 1., on) * c.a);`);
   private shown = 0;
   private m = new THREE.Matrix4();
-  private spot!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private last = false;
+  private spot!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private last = false; private dt = 0.016;
   private planet!: THREE.Group; private ship!: THREE.Object3D;
-  private cam = new THREE.Vector2(); private seen = false;
-  private count = -1; private hush = 0;
+  private cam = new THREE.Vector2(); private far = 20; private seen = false;
+  private count = -1; private hush = 0; private shut = false;
+  /** Is there wind? When the round is over the door shuts at once, so that whoever won stays inside. */
+  private get windy(): boolean { const s = this.k.state(); return s.beat === OPEN && s.phase === "playing"; }
 
   build(): void {
     const root = this.root, X = this.k.state().r, Y = X * DEEP, free: (() => void)[] = [], own = <T extends { dispose(): void }>(g: T) => { free.push(() => g.dispose()); return g; };
     air.value.set(0, 0, 0, 0); room.value.set(X, Y);
-    const cream = lit(surface("paint", { color: CREAM, second: "#cdbb9d", wear: 0.7, rough: 0.5 })), orange = lit(surface("paint", { color: ORANGE, second: "#b9531a", wear: 0.8, rough: 0.45 })), slate = lit(surface("metal", { color: SLATE, second: "#465a7c", size: 1.5, wear: 0.8 })), teal = lit(surface("paint", { color: TEAL, second: "#1f6a72", wear: 0.7 })), dark = lit(surface("paint", { color: DARK, second: "#1d2540", rough: 0.6 })), steel = mat(STEEL, { metal: 0.55, rough: 0.3 });
+    const cream = lit(surface("paint", { color: CREAM, second: "#cdbb9d", wear: 0.7, rough: 0.5 })), orange = lit(surface("paint", { color: ORANGE, second: "#b9531a", wear: 0.8, rough: 0.45 })), slate = lit(surface("paint", { color: SLATE, second: "#3d4f70", wear: 0.9, rough: 0.4 })), teal = lit(surface("paint", { color: TEAL, second: "#1f6a72", wear: 0.7 })), dark = lit(surface("paint", { color: DARK, second: "#1d2540", rough: 0.6 })), steel = mat(STEEL, { metal: 0.55, rough: 0.3 });
     const map = drawn(this.k.mobile ? 1024 : 2048, (g, s) => floorArt(g, s, Y / X)), ground = lit(own(solid({ map, roughness: 0.42, metalness: 0.25 })));
-    patch(ground, { key: "airlock-floor", uniforms: { grime: noiseUniform }, head: "uniform sampler2D grime;", color: "vec3 n = texture2D(grime, vAir.xz * .13).rgb, s = texture2D(grime, vec2(vAir.x * 1.7, vAir.z * .16)).rgb; diffuseColor.rgb *= .84 + .3 * n.r; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + .03, smoothstep(.62, .78, s.g) * .35);", rough: "roughnessFactor += .25 * (texture2D(grime, vAir.xz * .21).g - .5);" });
+    patch(ground, { key: "airlock-floor", uniforms: { grime: noiseUniform }, head: `uniform sampler2D grime; ${PLATES}`, color: "plateRough = .46; plates(vAir.xz + vec2(room.x + .45, room.y), (room.x * 2. + .9) / 9., diffuseColor.rgb, plateRough);", rough: "roughnessFactor = plateRough;",
+      // The lamps along the walls shine back from the floor, and that light walks with you.
+      light: "vec3 see = reflect(normalize(vAir - cameraPosition), normalize(vec3((texture2D(grime, vAir.xz * .9).rg - .5) * .09, 1.).xzy)); float side = see.x < 0. ? -1. : 1., far = (side * (room.x + .3) - vAir.x) / (side * max(.02, abs(see.x))), high = see.y * far; totalEmissiveRadiance += mix(vec3(.5, .78, 1.), vec3(1., .08, .04), air.x) * exp(-(high - 2.56) * (high - 2.56) * 3.3) * exp(-clamp(far, 0., 60.) * .16) * (1. - plateRough) * .8;" });
     free.push(() => map.dispose());
     const floor = new THREE.Mesh(G.plane, ground); floor.scale.set(X * 2 + 0.9, 1, Y * 2 + 1.2); floor.receiveShadow = true; root.add(floor);
 
@@ -141,7 +148,7 @@ export class AirlockStage extends Stage {
     // Papers, cups and screws.
     const sheet = own(new THREE.BoxGeometry(0.34, 0.015, 0.26)); this.paper = new Many(sheet, own(solid({ color: "#ffffff", roughness: 0.7 })), this.k.mobile ? 16 : 34); this.paper.mesh.receiveShadow = false; const tones = ["#fff6e0", "#fff6e0", "#ffd27a", "#8fd8ff", "#ff9a7a"].map((c) => new THREE.Color(c)); for (let i = 0; i < this.paper.mesh.count; i++) { this.paper.mesh.setColorAt(i, tones[i % 5]); this.bits.push({ x: 0, y: 0, z: 0, v: 0, s: i }); this.lay(this.bits[i], i); } root.add(this.paper.mesh);
     // The crew behind the glass.
-    this.crew = new Crowd(this.crewAt.map(([x, y, z], i) => ({ x, y, z, color: [ORANGE, "#f4efe2", TEAL, "#ffc93c"][i % 4] })), "crew", 1.35); root.add(this.crew.many.mesh);
+    this.crew = new Crowd(this.crewAt.map(([x, y, z], i) => ({ x, y, z, color: [ORANGE, "#f4efe2", TEAL, "#ffc93c"][i % 4] })), "crew", 1.35); root.add(this.crew.obj);
     // Light on the last bar.
     const beam = own(new THREE.CylinderGeometry(0.25, 1.5, 7, 40, 1, true)); this.spot = new THREE.Mesh(beam, own(new THREE.MeshBasicMaterial({ color: "#ffe9a8", transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }))); this.spot.position.y = 3.5; this.spot.visible = false; root.add(this.spot);
     const lamps = new Lamps(24); lamps.obj.userData.free = () => lamps.dispose(); for (const s of [-1, 1]) { for (let i = 0; i < 3; i++) lamps.add({ x: s * (X - 0.4), y: WALL, z: (i - 1) * Y * 0.75, color: "#a8dcff", size: 0, pool: 3.4, power: 0.16 }); for (let i = 0; i < 4; i++) lamps.add({ x: s * (W + 2), y: WALL + 0.6, z: front + (i + 0.55) * (long / 4), color: i % 2 ? "#ffb25a" : "#5ee6d0", size: 1.6, pool: 2.2, floor: WALL - 0.4, power: 0.4 }); } root.add(lamps.obj);
@@ -153,13 +160,19 @@ export class AirlockStage extends Stage {
 
   override thing(t: Thing): THREE.Object3D {
     if (t.kind === "junk") return this.junk(t);
-    const g = new THREE.Group(), pole = new THREE.Group(), post = new THREE.Group(), light = new THREE.MeshStandardMaterial({ color: "#7dffb0", emissive: "#3dff8a", emissiveIntensity: 1.6 });
-    put(post, puck(0.5, 0.14, 0.05, 28), mat(DARK, { metal: 0.3 }), 0, 0.07, 0); put(post, puck(0.36, 0.2, 0.06, 24), mat(STEEL, { metal: 0.6, rough: 0.25 }), 0, 0.16, 0); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(post, puck(0.06, 0.08, 0.02, 6), mat(STEEL, { metal: 0.6, rough: 0.25 }), Math.cos(a) * 0.42, 0.17, Math.sin(a) * 0.42); } still(post);
-    for (let i = 0; i < 5; i++) put(pole, puck(0.13, 0.27, 0.025, 18), mat(i % 2 ? "#f8efdd" : ORANGE, { rough: 0.4 }), 0, 0.36 + i * 0.27, 0); put(pole, puck(0.19, 0.1, 0.04, 18), mat(STEEL, { metal: 0.6, rough: 0.25 }), 0, 1.6, 0); still(pole);
-    put(pole, G.ball, light, 0, 1.76, 0, 0.17, false); const ring = new THREE.Mesh(G.flat, paint("#7dffb0", 0.8)); ring.position.y = 0.05; ring.scale.setScalar(0.85);
-    g.add(post, pole, ring); Object.assign(g.userData, { ring, pole, light, free: () => { light.dispose(); ring.material.dispose(); } });
+    // A post with a wide grip on top, that turns to whoever hangs on it.
+    const g = new THREE.Group(), turn = new THREE.Group(), pole = new THREE.Group(), post = new THREE.Group(), light = new THREE.MeshStandardMaterial({ color: "#7dffb0", emissive: "#3dff8a", emissiveIntensity: 1.6, roughness: 0.4 }), steel = mat(STEEL, { metal: 0.6, rough: 0.25 });
+    put(post, puck(0.5, 0.14, 0.05, 28), mat(DARK, { metal: 0.3 }), 0, 0.07, 0); put(post, puck(0.36, 0.2, 0.06, 24), steel, 0, 0.16, 0); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(post, puck(0.06, 0.08, 0.02, 6), steel, Math.cos(a) * 0.42, 0.17, Math.sin(a) * 0.42); } still(post);
+    for (let i = 0; i < 4; i++) put(pole, puck(0.12, 0.25, 0.025, 18), mat(i % 2 ? "#f8efdd" : ORANGE, { rough: 0.4 }), 0, 0.33 + i * 0.24, 0);
+    put(pole, puck(0.17, 0.12, 0.04, 18), steel, 0, GRIP - 0.1, 0); const cross = put(pole, puck(0.075, 1.02, 0.03, 14), steel, 0, GRIP, 0); cross.rotation.z = Math.PI / 2; for (const k of [-1, 1]) { put(pole, G.ball, steel, k * 0.52, GRIP, 0, 0.105); }
+    still(pole); for (const k of [-1, 1]) { const o = put(pole, puck(0.1, 0.27, 0.04, 16), light, k * 0.32, GRIP, 0, 1, false); o.rotation.z = Math.PI / 2; } const ring = new THREE.Mesh(G.flat, paint("#7dffb0", 0.8)); ring.position.y = 0.05; ring.scale.setScalar(0.85);
+    const ends = [-1, 1].map((k) => { const o = new THREE.Object3D(); o.position.set(k * 0.32, GRIP, 0); pole.add(o); return o; });
+    turn.add(pole); g.add(post, turn, ring); Object.assign(g.userData, { ring, turn, pole, light, ends, free: () => { light.dispose(); ring.material.dispose(); this.grab.delete(this.keyOf(t)); } }); this.grab.set(this.keyOf(t), ends);
     return g;
   }
+  /** The two ends of each grip, by the name of its bar. */
+  private grab = new Map<string, THREE.Object3D[]>();
+  private keyOf(t: Thing): string { for (const [k, v] of this.k.state().things) if (v === t) return k; return ""; }
   private junk(t: Thing): THREE.Group {
     const g = new THREE.Group(), o = new THREE.Group(), k = t.r / 0.5, steel = mat(STEEL, { metal: 0.5, rough: 0.35 });
     if (t.n === DUCK) { if (!model(o, "duck", [], 0, -0.9, 0, t.r * 4.2)) { put(o, G.ball, mat("#ffd23a"), 0, 0, 0, t.r); put(o, G.ball, mat("#ffd23a"), 0.6, 1, 0, t.r * 0.6); } }
@@ -182,34 +195,91 @@ export class AirlockStage extends Stage {
     const s = this.k.state(), u = o.userData;
     if (t.kind === "junk") {
       u.age += dt; const fly = t.v <= 0, on = (u.lane as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.on, big = t.n === DUCK;
-      on.value += ((t.y > -s.r * DEEP * 0.4 ? 1 : 0) - on.value) * Math.min(1, dt * 14); o.visible = fly;
+      on.value += ((s.phase === "playing" && t.y > -s.r * DEEP * 0.4 ? 1 : 0) - on.value) * Math.min(1, dt * 14); o.visible = fly;
       const i = u.o as THREE.Object3D, w = u.age * (big ? 2.2 : 7); i.position.y = big ? 1 + Math.sin(u.age * 6) * 0.15 : 0.35 + Math.sin(u.age * 9 + u.spin) * 0.15; i.rotation.set(w * Math.sin(u.spin), w * (big ? 0.6 : 0.4), w * Math.cos(u.spin) * (big ? 0.35 : 1));
+      if (fly) this.crew.duck(t.x || 1, t.y, 1.7);
       if (fly && Math.random() < dt * 40) this.k.fx.burst(t.x + (Math.random() - 0.5) * t.r * 2, 0.2 + Math.random() * t.r * 1.6, t.y + t.r, 1, "#e8f6ff", { a: Math.PI / 2, cone: 0.2, speed: 1, up: 0, size: 0.1, life: 0.3, gravity: 0 });
       return;
     }
-    const free = !t.owner, light = u.light as THREE.MeshStandardMaterial, ring = u.ring as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, blink = s.beat === WARNING && free, k = blink ? 0.5 + 0.5 * Math.sin(this.time * 16) : 1;
+    const free = !t.owner, light = u.light as THREE.MeshStandardMaterial, ring = u.ring as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, blink = (s.beat === WARNING || (s.beat === OPEN && lastDoor(s))) && free, k = blink ? 0.5 + 0.5 * Math.sin(this.time * 16) : 1;
     light.color.set(free ? "#7dffb0" : this.k.color(t.owner)); light.emissive.copy(light.color); light.emissiveIntensity = free ? 1 + k * 1.6 : 0.5;
     ring.visible = free; ring.material.opacity = blink ? 0.4 + 0.6 * k : 0.45; ring.scale.setScalar(blink ? 0.85 + (1 - k) * 0.35 : 0.85);
-    const pull = this.wind * (free ? 0.04 : 0.2) + (this.wind ? Math.sin(this.time * 41 + t.x * 3) * 0.02 : 0); (u.pole as THREE.Object3D).rotation.x = -pull;
+    const pull = this.wind * (free ? 0.04 : 0.2) + (this.wind ? Math.sin(this.time * 41 + t.x * 3) * 0.02 : 0); 
+    const a = t.owner ? this.k.actor(t.owner) : undefined, turn = u.turn as THREE.Object3D, to = a ? Math.PI / 2 - Math.atan2(a.y - t.y, a.x - t.x) - Math.PI : 0; turn.rotation.y += Math.atan2(Math.sin(to - turn.rotation.y), Math.cos(to - turn.rotation.y)) * Math.min(1, dt * 12); (u.pole as THREE.Object3D).rotation.x = -pull;
   }
 
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
-    const s = this.k.state(), windy = s.beat === OPEN, own = a.own, obj = a.hero.obj;
-    own.air = (own.air ?? 0) + ((windy && p.tag ? 1 : 0) - (own.air ?? 0)) * Math.min(1, dt * 9); own.kick = Math.max(0, (own.kick ?? 0) - dt * 3.4);
+    const windy = this.windy, own = a.own, loose = windy && !p.tag && !p.shield && this.wind > 0.4;
+    // How fast the wind takes somebody along: past a point nobody walks any more.
+    own.vy = (own.vy ?? 0) + (Math.max(-20, Math.min(20, (a.y - (own.wasY ?? a.y)) / Math.max(dt, 1e-3))) - (own.vy ?? 0)) * Math.min(1, dt * 12); own.wasY = a.y;
+    own.air = (own.air ?? 0) + ((windy && p.tag ? 1 : 0) - (own.air ?? 0)) * Math.min(1, dt * 8); own.kick = Math.max(0, (own.kick ?? 0) - dt * 3.4); own.held = (own.held ?? 0) + ((p.tag ? 1 : 0) - (own.held ?? 0)) * Math.min(1, dt * 14);
+    own.slide = (own.slide ?? 0) + ((loose && own.vy < -2.2 ? 1 : 0) - (own.slide ?? 0)) * Math.min(1, dt * 9); own.weak = (own.weak ?? 0) + ((p.tag && windy && p.meter < 0.3 ? 1 : 0) - (own.weak ?? 0)) * Math.min(1, dt * 7);
+    own.tag = p.tag; own.hold = p.hold; own.done = 0; own.head = undefined;
+    const flap = own.flap = Math.sin(this.time * 11 + a.x * 3) * 0.05 + Math.sin(this.time * 23 + a.x * 2) * 0.03 + own.weak * Math.sin(this.time * 47) * 0.05;
     if (p.tag && windy) {
-      // Stretched out like a flag, with the hands on what they hold.
-      const flap = Math.sin(this.time * 17 + a.x * 3) * 0.07 + Math.sin(this.time * 29 + a.y * 2) * 0.04;
-      pose.body = "stand"; pose.speed = 0; pose.arms = "up"; pose.lean = own.air * 1.42 + flap; pose.spin = flap * 0.7;
-      obj.position.y = 0.72 * own.air + flap * 0.8;
-      own.head = [0.55, 0];
-      if (p.meter < 0.3) { obj.position.x += Math.sin(this.time * 61) * 0.035; pose.flash = Math.max(pose.flash, 0.25 + 0.25 * Math.sin(this.time * 26)); if (Math.random() < dt * 9) this.k.fx.burst(a.x + Math.cos(a.aim), 1.2, a.y + Math.sin(a.aim), 1, "#9fe6ff", { a: -Math.PI / 2, cone: 0.7, speed: 6, up: 2, size: 0.12, life: 0.4 }); }
-    } else {
-      own.head = undefined;
-      if (p.tag) { pose.arms = "hold"; pose.lean = 0.12; }
-      else if (windy && !p.shield) { pose.lean = 0.5 * Math.sin(a.aim); pose.speed = Math.max(pose.speed, 6); if (Math.random() < dt * 14) this.k.fx.dust(a.x, a.y, 1, { a: -Math.PI / 2, cone: 0.4, speed: 6 }); }
-    }
-    if (own.kick > 0) { pose.lean = (pose.lean ?? 0) - Math.sin(own.kick * Math.PI) * 0.8; pose.body = p.tag && windy ? "stand" : "fall"; }
+      // Flat in the wind. update() puts the hands on what they hold.
+      pose.body = "stand"; pose.speed = 0; pose.arms = "hold"; pose.lean = own.air * 1.78 + flap; pose.spin = flap * 0.8 + own.weak * 0.16 * (a.id.charCodeAt(a.id.length - 1) % 2 ? 1 : -1);
+      if (p.meter < 0.3) { pose.flash = Math.max(pose.flash, 0.16 + 0.16 * Math.sin(this.time * 22)); if (Math.random() < dt * 12 && own.face) this.k.fx.burst(own.face.x, own.face.y + 0.2, own.face.z, 1, "#9fe6ff", { a: -Math.PI / 2, cone: 0.7, speed: 6, up: 2.5, size: 0.13, life: 0.45 }); }
+    } else if (p.tag) { pose.arms = "hold"; pose.lean = 0.1 + own.air * 1.3; pose.speed = 0; }
+    else if (own.slide > 0.03) {
+      // On the belly, with the nails in the floor.
+      pose.aim = Math.PI / 2 + Math.sin(this.time * 9 + a.x) * 0.2; pose.body = "stand"; pose.speed = 0; pose.arms = "hold"; pose.lean = own.slide * 1.5;
+      if (Math.random() < dt * 30) for (const k of [-0.3, 0.3]) this.k.fx.sparks(a.x + k, 0.06, a.y + 1.15, 1, "#ffd98a", { a: Math.PI / 2, cone: 0.5, speed: 3, up: 1.5 });
+    } else if (loose) { pose.lean = -0.55 * Math.sin(-a.aim) * this.wind; pose.speed = Math.max(pose.speed, 6); if (Math.random() < dt * 14) this.k.fx.dust(a.x, a.y, 1, { a: -Math.PI / 2, cone: 0.4, speed: 6 }); }
+    if (own.kick > 0 && !(p.tag && windy)) { pose.lean = (pose.lean ?? 0) - Math.sin(own.kick * Math.PI) * 0.8; pose.body = "fall"; }
     const i = this.shown; if (i < 16 && (p.tag || p.meter < 0.985)) { this.shown++; this.grips.mesh.setMatrixAt(i, this.m.makeScale(0.82, 1, 0.82).setPosition(a.x, 0.05, a.y)); this.grips.look.setXYZW(i, p.meter, 0, 0, 0); this.grips.tint.setXYZW(i, 1, 1, 1, 1); }
+  }
+  override away(a: Actor): void { const own = a.own; own.air = own.slide = own.held = own.tag = 0; own.head = undefined; (own.limbs as Limbs | undefined)?.rest(); }
+
+  /** Everybody holds what they hold: first who has a bar, then who hangs on to them, and so on. */
+  private hang(): void {
+    const s = this.k.state(); let more = true;
+    for (const [id] of s.players) { const a = this.k.actor(id); if (a && !a.alive) a.own.done = 2; }
+    for (let round = 0; more && round < 14; round++) {
+      more = false;
+      for (const [id, p] of s.players) {
+        const a = this.k.actor(id), own = a?.own; if (!a || !p.alive || own!.done) continue;
+        const from = own!.tag === SOMEBODY ? this.k.actor(own!.hold) : undefined;
+        if (from && from.alive && !from.own.done && round < 13) { more = true; continue; }
+        own!.done = 1; this.stretch(a, from);
+      }
+    }
+  }
+  private stretch(a: Actor, from: Actor | undefined): void {
+    const own = a.own, size = this.k.content().world.main.size, obj = a.hero.obj, limbs = (own.limbs ??= new Limbs(a.hero)) as Limbs, air = own.air as number, slide = own.slide as number, weak = own.weak as number, odd = a.id.charCodeAt(a.id.length - 1) % 2;
+    limbs.rest();
+    const ends = own.tag === BAR ? this.grab.get(own.hold) : undefined;
+    if (!ends && !from) {
+      if (slide > 0.05) {
+        obj.position.y = 0.3 * slide; limbs.nod(-0.9 * slide); const t = this.time * 14; for (const k of [0, 1]) { limbs.kick(k, 0.3 + Math.sin(t + k * 3) * 0.5, 0.4); limbs.hand(k, L.set(a.x + (k ? -0.42 : 0.42), 0.1 + Math.max(0, Math.sin(t * 1.3 + k * 3)) * 0.25, a.y + 1.5 + Math.sin(t * 1.3 + k * 3) * 0.18), O.set(k ? -1 : 1, 0.3, 0), 1.6); }
+        own.head = [0.9, 0.9];
+      }
+      return;
+    }
+    // Both ends of what I hold, left and right of me.
+    if (ends) { ends[0].getWorldPosition(L); ends[1].getWorldPosition(N); }
+    else {
+      const o = from!.own.limbs as Limbs | undefined, w = 0.2 * size, x = -Math.sin(a.aim), z = Math.cos(a.aim); L.set(from!.x + x * -w - Math.cos(a.aim) * 0.24, 0.72 * size, from!.y + z * -w - Math.sin(a.aim) * 0.24); N.set(from!.x + x * w - Math.cos(a.aim) * 0.24, 0.72 * size, from!.y + z * w - Math.sin(a.aim) * 0.24);
+      const k = from!.own.air as number; if (o && k > 0.02) { o.foot(0, O); L.lerp(O, k); o.foot(1, O); N.lerp(O, k); }
+    }
+    const cx = (L.x + N.x) / 2, cy = (L.y + N.y) / 2, cz = (L.z + N.z) / 2; let ux = a.x - cx, uz = a.y - cz; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+    // The left hand takes the end on the left. Somebody who looks along -u has their left at (-uz, ux).
+    if ((L.x - cx) * -uz + (L.z - cz) * ux < 0) { H.copy(L); L.copy(N); N.copy(H); }
+    if (air > 0.01) {
+      // The shoulders are an arm away from the hands and a bit lower, and the feet are where the wind blows them.
+      const lean = air * 1.78 + own.flap, tall = 0.89 * size, arm = (ends ? 0.78 : 0.86) * size, back = arm + tall * Math.sin(lean), low = Math.max(0.12, cy - 0.12 - Math.cos(lean) * tall + own.flap * 1.6);
+      obj.position.x += (cx + ux * back - obj.position.x) * air; obj.position.z += (cz + uz * back - obj.position.z) * air; obj.position.y += (low - obj.position.y) * air;
+      const t = this.time * 13 + a.x * 2; limbs.bend(-0.1 * air + Math.sin(t) * 0.07 * air, Math.sin(t * 0.6) * 0.05 * air); for (const k of [0, 1]) limbs.kick(k, (0.12 + Math.sin(t - 1.1 + k * 1.4) * 0.26) * air, (0.22 + Math.sin(t - 2.2 + k * 1.4) * 0.3) * air + own.kick * (k ? 1.4 : 0));
+      if (own.kick > 0) limbs.kick(1, -1.5 * Math.sin(own.kick * Math.PI), 0);
+      limbs.nod(-1.15 * air, Math.sin(this.time * 7 + a.x) * 0.12 * air + weak * (odd ? 0.3 : -0.3));
+    }
+    obj.updateWorldMatrix(true, true); const face = (own.face ??= new THREE.Vector3()) as THREE.Vector3; limbs.head.getWorldPosition(face); if (air > 0.3) own.head = [(face.y - obj.position.y) / size + 0.62, face.z - obj.position.z];
+    // One hand slips when there is not much grip left, and grabs around in the air.
+    for (const k of [0, 1]) {
+      const at = k ? N : L; O.set(-uz * (k ? -1 : 1), 0.25, ux * (k ? -1 : 1));
+      if (weak > 0.02 && k === odd) { limbs.shoulder(k, H); const w = this.time * 19; H.x += O.x * 0.55 + ux * (0.1 + Math.sin(w) * 0.25); H.y += 0.3 + Math.cos(w) * 0.22; H.z += O.z * 0.55 + uz * (0.1 + Math.sin(w) * 0.25); at.lerp(H, weak); }
+      limbs.hand(k, at, O, 2);
+    }
   }
 
   private write(text: string, color: string): void {
@@ -220,8 +290,8 @@ export class AirlockStage extends Stage {
   }
 
   override update(dt: number): void {
-    super.update(dt);
-    const s = this.k.state(), X = s.r, Y = X * DEEP, windy = s.beat === OPEN, warn = s.beat === WARNING, F = this.k.fx, go = Math.min(1, dt * (windy ? 7 : 8)), playing = s.phase === "playing";
+    super.update(dt); this.dt = dt; this.hang();
+    const s = this.k.state(), X = s.r, Y = X * DEEP, windy = this.windy, warn = s.beat === WARNING, F = this.k.fx, go = Math.min(1, dt * (windy ? 7 : 8)), playing = s.phase === "playing";
     this.open += ((windy ? 1 : 0) - this.open) * go; this.wind += ((windy ? 1 : 0) - this.wind) * Math.min(1, dt * 5); this.alarm += ((s.beat === CLOSED ? 0 : warn ? 1 : 0.42) - this.alarm) * Math.min(1, dt * 7);
     const crack = warn && s.clock < 0.35 ? 0.05 + Math.sin(this.time * 50) * 0.012 : 0;
     this.doors.forEach((d, i) => { d.position.x = (i ? 1 : -1) * (this.open * (X + 0.4) + crack * 2); d.visible = this.open < 0.985; }); this.wheel.position.x = this.open * (X + 2) + crack * 2; this.wheel.visible = this.open < 0.8;
@@ -229,10 +299,11 @@ export class AirlockStage extends Stage {
     air.value.set(this.alarm, this.open, 0, 0);
     this.strip.emissive.set("#bfe6ff").lerp(RED, this.alarm); this.strip.emissiveIntensity = 1.4 + this.alarm * (0.8 + 0.7 * Math.sin(this.time * 12)); this.beacon.emissiveIntensity = 0.25 + this.alarm * 3.2 * (0.5 + 0.5 * Math.sin(this.time * 8.4));
     const u = this.streaks.material.uniforms; u.t.value += dt * 1.55 * this.wind; u.power.value = this.wind * 0.9; this.streaks.visible = this.wind > 0.02;
+    if (s.phase === "results" && !this.shut) { play("boom", 0.8, 1.2); sound("doors", 1, 0.6); F.shake(0.4); } this.shut = s.phase === "results";
     // Somebody counts out loud.
     const left = Math.ceil(s.clock);
     if (playing) { if (warn && left !== this.count) { sound("tick", 1, 0.8 + (3 - left) * 0.15); play("wall", 0.4, 1.3); } this.count = left; }
-    this.write(!playing ? "OK" : windy ? "OPEN" : String(left), windy || warn ? "#ff5038" : "#5ef0c0");
+    this.write(!playing ? "SAFE" : windy ? "OPEN" : String(left), windy || warn ? "#ff5038" : "#5ef0c0");
     // Mist where the cold comes in.
     if (windy) { if (Math.random() < dt * 26) F.smoke((Math.random() * 2 - 1) * X, 0.2 + Math.random() * 2.5, -Y * (0.2 + Math.random() * 0.8), 1, "#dff2ff", { a: -Math.PI / 2, cone: 0.2, speed: 15, up: 0.3, size: 0.8, life: 0.5, alpha: 0.2 }); }
     if (warn && Math.random() < dt * 30) for (const k of [-1, 1]) F.smoke(k * (X - 0.1), 0.2, -Y + 0.2, 1, "#eef6ff", { a: k > 0 ? Math.PI * 0.85 : Math.PI * 0.15, cone: 0.5, speed: 5, up: 1.5, size: 0.7, life: 0.7, alpha: 0.5 });
@@ -241,18 +312,21 @@ export class AirlockStage extends Stage {
       if (this.wind > 0.1) { b.v += dt * this.wind * (12 + (i % 7) * 2.6); b.z -= b.v * dt; b.y += (0.4 + (i % 5) * 0.55 - b.y) * Math.min(1, dt * 2.5); b.s += dt * 9; } else if (b.z > -Y) { b.v *= Math.exp(-4 * dt); b.z -= b.v * dt; b.y = Math.max(0.03, b.y - dt * 1.6); if (b.y > 0.05) b.s += dt * 3; } else b.z -= b.v * dt;
       o.position.set(b.x, b.y, b.z); o.rotation.set(b.y > 0.05 ? b.s : 0, b.s * 0.6 + i, b.y > 0.05 ? b.s * 0.7 : 0); o.scale.setScalar(b.z < -Y - 24 ? 0 : 1); this.paper.set(i);
     }); this.paper.show();
-    if (this.alarm > 0.3 || this.hush > 0) this.crew.cheer(this.hush > 0 ? 1 : 0.35); this.crew.update(dt, this.time); this.hush = Math.max(0, this.hush - dt);
+    if (this.hush > 0) this.crew.cheer(0.9); this.crew.worry(playing ? (warn ? 1 : this.wind * 0.75) : 0); this.crew.update(dt, this.time); this.hush = Math.max(0, this.hush - dt);
     this.grips.mesh.count = this.shown; this.shown = 0; this.grips.mesh.instanceMatrix.needsUpdate = this.grips.look.needsUpdate = this.grips.tint.needsUpdate = true;
-    const bars = [...s.things.values()].filter((t) => t.kind === "bar"); this.spot.visible = this.last && bars.length === 1; if (this.spot.visible) { this.spot.position.set(bars[0].x, 3.5, bars[0].y); this.spot.material.opacity = 0.17 + 0.03 * Math.sin(this.time * 5); }
-    if (!playing) this.last = false;
+    const bars = [...s.things.values()].filter((t) => t.kind === "bar"); this.last = playing && bars.length === 1; this.spot.visible = this.last; if (this.spot.visible) { this.spot.position.set(bars[0].x, 3.5, bars[0].y); this.spot.material.opacity = 0.17 + 0.03 * Math.sin(this.time * 5); }
     const t = this.time * 0.02; this.ship.position.set(((t * 40) % 90) - 45, -13 - Math.sin(t) * 2, -Y - 46); this.ship.scale.setScalar(1.3);
   }
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     if (overview) { this.seen = false; this.place(0, 11, 14); return null; }
-    const X = this.k.state().r, Y = X * DEEP, aspect = innerWidth / Math.max(1, innerHeight), tall = aspect < 1.05, half = 0.4245, want = tall ? Math.min(X + 0.6, 4.4) : X + 1.3, far = Math.max(want / (half * aspect), tall ? 0 : Y * 2.95), up = tall ? 0.7 : 0.53, back = Math.sqrt(1 - up * up);
-    const side = tall ? Math.max(-(X - want + 0.8), Math.min(X - want + 0.8, self ? at.x : 0)) : (self ? at.x : 0) * 0.13, k = this.seen ? 0.09 : 1; this.seen = true;
-    this.cam.x += (side - this.cam.x) * k; const tz = tall ? -Y * 0.1 : -Y * 0.24, x = this.cam.x, from: [number, number, number] = [x * (tall ? 1 : 0.6), 0.5 + far * up, tz + far * back];
+    const s = this.k.state(), X = s.r, Y = X * DEEP, aspect = innerWidth / Math.max(1, innerHeight), tall = aspect < 1.05, half = 0.4245;
+    // Upright, everybody and every free bar is in the picture. On a wide screen the whole room is, until the last bar.
+    let a = 99, b = -99, near = 99, deep = -99; const see = (x: number, y: number) => { a = Math.min(a, x); b = Math.max(b, x); near = Math.min(near, y); deep = Math.max(deep, y); };
+    for (const [, p] of s.players) if (p.alive) see(p.x, p.y); for (const [, t] of s.things) if (t.kind === "bar") see(t.x, t.y); if (a > b) see(0, 0);
+    const wide = tall ? Math.max(this.last ? 3.1 : 4, Math.min(X + 0.4, (b - a) / 2 + 1)) : this.last ? Math.max(5.2, Math.min(X + 1.3, Math.max(Math.abs(a), b) + 3)) : X + 1.3, cx = tall ? Math.max(wide - X - 0.6, Math.min(X + 0.6 - wide, (a + b) / 2)) : (self ? at.x : 0) * 0.13, up = tall ? 0.8 : 0.62, back = Math.sqrt(1 - up * up);
+    const far = Math.max(wide / (half * aspect), tall ? (deep - near + 5) / (half * 1.1) : Y * (this.last ? 2.2 : 2.85)), cz = tall ? Math.max(-Y * 0.45, Math.min(Y * 0.3, (near + deep) / 2 - 0.6)) + far * half * 0.12 : -Y * 0.2, k = this.seen ? 1 - Math.exp(-this.dt * 3.2) : 1; this.seen = true;
+    this.cam.x += (cx - this.cam.x) * k; this.cam.y += (cz - this.cam.y) * k; this.far += (far - this.far) * k; const x = this.cam.x, tz = this.cam.y, from: [number, number, number] = [x * (tall ? 1 : 0.6), 0.5 + this.far * up, tz + this.far * back];
     this.place(from[0], from[1], from[2]);
     return { from, to: [x, 0.5, tz] };
   }
@@ -267,15 +341,16 @@ export class AirlockStage extends Stage {
     const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : 0.2 + this.k.near(f.x, f.y) * 0.4, X = this.k.state().r, Y = X * DEEP;
     if (f.what === "warn") { sound("doors", 1, 0.7); play("wall", 0.8, 0.8); }
     if (f.what === "open") { play("dash", 1, 2.6); play("fall", 0.7); sound("whoom", 1, 1.2); F.shake(0.6); for (let i = 0; i < 16; i++) F.smoke((i / 7.5 - 1) * X, 0.3 + (i % 4) * 0.8, -Y + 0.5, 1, "#eef8ff", { a: -Math.PI / 2, cone: 0.9, speed: 13, up: 1, size: 0.9, life: 0.6, alpha: 0.4 }); }
-    if (f.what === "close") { play("boom", 0.8, 1.2); sound("doors", 1, 0.6); F.shake(0.45); for (let i = 0; i < 8; i++) F.dust((i / 3.5 - 1) * X * 0.8, -Y + 0.2, 2, { a: Math.PI / 2, cone: 1, speed: 4, size: 0.7 }); }
+    if (f.what === "close") { play("boom", 0.8, 1.2); sound("doors", 1, 0.6); F.shake(0.45); this.crew.duck(-1, -Y, 4); this.crew.duck(1, -Y, 4); for (let i = 0; i < 8; i++) F.dust((i / 3.5 - 1) * X * 0.8, -Y + 0.2, 2, { a: Math.PI / 2, cone: 1, speed: 4, size: 0.7 }); }
     if (f.what === "grab") { play("chip", near, 1.3); sound("slap", near * 0.6, 1.3); F.star(f.x, 1, f.y, 0.6, "#ffffff"); }
+    if (f.what === "heir") { play("chip", near, 1); sound("slap", near, 1); F.star(f.x, 1.2, f.y + 0.6, 0.7, "#ffe27a"); }
     if (f.what === "climb") { sound("leap", near, 1); play("throw", near); F.ring(f.x, f.y, 1.3, "#ffffff", 0.3); if (mine) F.shake(0.2); }
     if (f.what === "slip") { sound("creak", near); sound("plop", near); }
     if (f.what === "loose" && f.a !== undefined) { sound(f.n ? "honk" : "tick", f.n ? 1 : 0.5, f.n ? 0.6 : 1.8); }
     if (f.what === "bonk") { play("smash", near); if (f.n === DUCK) sound("honk", 1, 1.4); F.star(f.x, 1.1, f.y, 1.6); if (mine) { F.shake(0.5); navigator.vibrate?.(120); } }
     if (f.what === "kick") { play(f.n ? "hit" : "throw", near, 1.5); const a = this.k.actor(f.id); if (a) a.own.kick = 1; if (f.n) F.burst(f.x + Math.cos(f.a) * 0.8, 0.8, f.y + Math.sin(f.a) * 0.8, 8, "#ffe27a", { a: f.a, cone: 1, speed: 6 }); }
     if (f.what === "snap") { play("break", 0.7); F.burst(f.x, 0.8, f.y, 14, ORANGE, { speed: 6, up: 6, size: 0.24 }); F.burst(f.x, 0.4, f.y, 8, "#f8efdd", { speed: 5, up: 4, size: 0.22 }); F.sparks(f.x, 0.4, f.y, 10, "#ffd98a", { speed: 6, up: 4 }); }
-    if (f.what === "last") { this.last = true; sound("ding", 1, 0.8); F.flash(0, 0, 2.4, "#ffe9a8", 0.6); }
+    if (f.what === "last") { sound("ding", 1, 0.8); sound("whoom", 0.8, 0.7); F.ring(f.x, f.y, 2.6, "#ffe9a8", 0.6); }
     return true;
   }
   override dispose(): void { air.value.set(0, 0, 0, 0); this.strip.dispose(); this.beacon.dispose(); }
@@ -285,13 +360,13 @@ export class AirlockStage extends Stage {
   override status(p?: Player): string {
     const s = this.k.state();
     if (!p?.alive || s.phase !== "playing") return "";
-    if (s.beat === WARNING) return "Find a bar!";
+    if (s.beat === WARNING) return this.last ? "One bar left!" : "Find a bar!";
     if (s.beat === OPEN) return p.tag ? ([...s.things.values()].some((t) => t.kind === "junk" && t.y > p.y && Math.abs(t.x - p.x) < t.r + 0.8) ? "Swing!" : "") : "Hold on!";
     if (p.tag && s.clock > 0.8 && p.meter < 0.85) return "Let go, rest!";
-    return this.last ? "One bar left!" : "";
+    return this.last ? "Last bar. Last heart!" : "";
   }
 }
-const RED = new THREE.Color("#ff2a18");
+const RED = new THREE.Color("#ff2a18"), L = new THREE.Vector3(), N = new THREE.Vector3(), H = new THREE.Vector3(), O = new THREE.Vector3();
 
 /** Plates, lines, a way out that nobody should take, and stripes at the door. */
 function floorArt(g: CanvasRenderingContext2D, s: number, k: number): void {

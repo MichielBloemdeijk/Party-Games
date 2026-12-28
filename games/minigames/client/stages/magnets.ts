@@ -259,7 +259,7 @@ class Field {
     // Screws and nuts that came to watch.
     const seats: Seat[] = [], full: [number, number, number][] = [...spots.map(([x, z]): [number, number, number] => [x * (P + 5.4), z * (P + 5.4), 3.6]), ...this.coils.map((c): [number, number, number] => [c.x, c.z, 1.7]), ...[[-1.32, 0.86], [-1.68, 0.36], [1.32, 0.86], [1.68, 0.36]].map(([x, z]): [number, number, number] => [x * (P + 3.2), z * (P + 3.2), 3.2])];
     for (let row = 0; row < 3; row++) { const q = P + 4.6 + row * 1.25, n = Math.round((q * Math.PI * 2) / 1.2); for (let i = 0; i < n; i++) { const a = ((i + (row % 2) * 0.5) / n) * Math.PI * 2, x = Math.cos(a) * q, z = Math.sin(a) * q; if (z > P * 0.55 || (light && row > 1) || full.some(([u, v, d]) => Math.hypot(x - u, z - v) < d)) continue; seats.push({ x, z, y: TABLE + row * 0.22, color: ["#b8323f", "#3a63b8", "#c9983a", "#8a3fc0", "#3aa890"][(i * 7 + row * 3) % 5] }); } }
-    this.crowd = new Crowd(seats, "bolt", 1.15); this.obj.add(this.crowd.many.mesh);
+    this.crowd = new Crowd(seats, "bolt", 1.15); this.obj.add(this.crowd.obj);
     // Lamps that run around the edge.
     const n = 60, bulb = new THREE.InstancedMesh(own(new THREE.SphereGeometry(0.15, 10, 8)), own(new THREE.MeshBasicMaterial()), n), o = new THREE.Object3D(); bulb.frustumCulled = false; free.push(() => bulb.dispose());
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; o.position.set(Math.cos(a) * (P + 0.2), TABLE + 0.38, Math.sin(a) * (P + 0.2)); o.updateMatrix(); bulb.setMatrixAt(i, o.matrix); bulb.setColorAt(i, new THREE.Color("#fff")); } this.bulbs = bulb; this.obj.add(bulb);

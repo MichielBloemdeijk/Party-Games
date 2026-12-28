@@ -131,26 +131,71 @@ function together(parts: [THREE.BufferGeometry, string, number, number, number, 
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3)); g.setAttribute("own", new THREE.Float32BufferAttribute(own, 1)); g.setIndex(index); return g;
 }
 
+/** A piece of a ball with a clean oval edge, from `a` to `b` of the way to that edge. Angles in radians: `w` and `h` are half the size, `x` and `y` the middle. */
+function shell(r: number, w: number, h: number, a = 0, b = 1, x = 0, y = 0, thick = 0): THREE.BufferGeometry {
+  const at: number[] = [], up: number[] = [], index: number[] = [], N = 26, M = 5;
+  for (let i = 0; i <= M; i++) for (let k = 0; k <= N; k++) {
+    const t = (k / N) * Math.PI * 2, u = a + ((b - a) * i) / M, c = Math.abs(Math.cos(t)) ** 0.8 * Math.sign(Math.cos(t)), s = Math.abs(Math.sin(t)) ** 0.8 * Math.sign(Math.sin(t)), p = x + c * w * u, q = y + s * h * u, R = r + thick * Math.sin((i / M) * Math.PI), X = Math.sin(p) * Math.cos(q), Y = Math.sin(q), Z = Math.cos(p) * Math.cos(q);
+    at.push(X * R, Y * R, Z * R); up.push(X, Y, Z);
+    if (i && k) { const o = i * (N + 1) + k, l = o - N - 1; index.push(l - 1, o - 1, o, l - 1, o, l); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setIndex(index); return g;
+}
+
 export interface Seat { x: number; y: number; z: number; color: string }
-/** A crowd that looks at the middle, waves its arms, and jumps when something happens. `bolt` = screws with a face, `crew` = people in space suits. */
+const LOOK = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { key: "mini-crowd", attributes: "attribute float own;", vertex: "vColor.rgb = mix(vColor.rgb, color.rgb, own);" });
+/** A crowd that looks at the middle and jumps when something happens. `bolt` = screws with a face, `crew` = people in space suits, who also hold their head in fear, wave and duck. */
 export class Crowd {
-  readonly many: Many; private joy = 0; private away: number[] = [];
-  constructor(private seats: Seat[], kind: "bolt" | "crew", private size = 1) {
-    const ball = new THREE.SphereGeometry(1, kind === "bolt" ? 8 : 14, kind === "bolt" ? 6 : 10), rod = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), hex = new THREE.CylinderGeometry(1, 1, 1, 6), arm = new THREE.CapsuleGeometry(1, 3, 1, 5), white = "#ffffff", dark = "#1a1730", steel = "#c9cede";
+  readonly obj = new THREE.Group();
+  private many: Many; private arms: Many | null = null; private joy = 0; private fear = 0; private scared = 0; private away: number[] = []; private low: number[] = []; private seats: Seat[]; private size: number;
+  constructor(seats: Seat[], kind: "bolt" | "crew", size = 1) {
+    this.seats = seats; this.size = size;
+    const ball = new THREE.SphereGeometry(1, kind === "bolt" ? 8 : 20, kind === "bolt" ? 6 : 14), rod = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), hex = new THREE.CylinderGeometry(1, 1, 1, 6), arm = new THREE.CapsuleGeometry(1, 3, 2, 7), white = "#ffffff", dark = "#151a33", steel = "#c9cede";
+    const face = shell(1, 0.86, 0.58), rim = shell(1, 0.86, 0.58, 0.97, 1.2, 0, 0, 0.05), eye = [-1, 1].map((k) => shell(1.012, 0.1, 0.19, 0, 1, k * 0.3, 0.02)), shine = shell(1.012, 0.2, 0.06, 0, 1, -0.42, 0.36);
     const geo = kind === "bolt"
       ? together([[rod, steel, 0, 0.38, 0, 0.2, 0.76, 0.2], ...[0.14, 0.3, 0.46, 0.62].map((y) => [hex, "#8b90ad", 0, y, 0, 0.25, 0.05, 0.25] as [THREE.BufferGeometry, string, number, number, number, number, number, number]), [hex, white, 0, 0.98, 0, 0.44, 0.5, 0.44], [ball, "#fdfdfd", -0.15, 1.02, 0.36, 0.13, 0.16, 0.08], [ball, "#fdfdfd", 0.15, 1.02, 0.36, 0.13, 0.16, 0.08], [ball, dark, -0.14, 1.02, 0.43, 0.06, 0.09, 0.03], [ball, dark, 0.14, 1.02, 0.43, 0.06, 0.09, 0.03], [arm, steel, -0.36, 0.72, 0, 0.06, 0.09, 0.06, 0.75], [arm, steel, 0.36, 0.72, 0, 0.06, 0.09, 0.06, -0.75]])
-      : together([[ball, white, 0, 0.42, 0, 0.32, 0.44, 0.27], [ball, "#fff6e6", 0, 1.08, 0, 0.36, 0.36, 0.36], [ball, dark, 0, 1.08, 0.14, 0.29, 0.22, 0.25], [ball, "#8ff0ff", -0.09, 1.1, 0.37, 0.035, 0.07, 0.03], [ball, "#8ff0ff", 0.09, 1.1, 0.37, 0.035, 0.07, 0.03], [ball, white, -0.36, 1.08, 0, 0.07, 0.13, 0.13], [ball, white, 0.36, 1.08, 0, 0.07, 0.13, 0.13], [arm, white, -0.4, 0.62, 0.05, 0.09, 0.1, 0.09, 0.85], [arm, white, 0.4, 0.62, 0.05, 0.09, 0.1, 0.09, -0.85]]);
-    for (const g of [ball, rod, hex, arm]) g.dispose();
-    this.many = new Many(geo, patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { key: "mini-crowd", attributes: "attribute float own;", vertex: "vColor.rgb = mix(vColor.rgb, color.rgb, own);" }), seats.length, kind === "crew", true);
-    const c = new THREE.Color(); seats.forEach((q, i) => { this.many.mesh.setColorAt(i, c.set(q.color)); this.away.push(Math.atan2(-q.x, -q.z)); });
+      : together([[ball, white, 0, 0.42, 0, 0.32, 0.44, 0.27], [rod, "#d9d2c4", 0, 0.76, 0, 0.2, 0.1, 0.2], [ball, "#fff6e6", 0, 1.08, 0, 0.37, 0.36, 0.37], [face, dark, 0, 1.08, 0, 0.378, 0.368, 0.378], [rim, white, 0, 1.08, 0, 0.378, 0.368, 0.378], [eye[0], "#8ff0ff", 0, 1.08, 0, 0.378, 0.368, 0.378], [eye[1], "#8ff0ff", 0, 1.08, 0, 0.378, 0.368, 0.378], [shine, "#5d6b9c", 0, 1.08, 0, 0.378, 0.368, 0.378], [ball, white, -0.37, 1.06, 0, 0.06, 0.12, 0.12], [ball, white, 0.37, 1.06, 0, 0.06, 0.12, 0.12], [hex, "#d9d2c4", 0, 0.5, 0.25, 0.1, 0.12, 0.05]]);
+    for (const g of [ball, rod, hex, face, rim, shine, ...eye]) g.dispose();
+    this.many = new Many(geo, LOOK(), seats.length, kind === "crew", true); this.obj.add(this.many.mesh);
+    if (kind === "crew") { const hand = new THREE.SphereGeometry(1, 10, 8); this.arms = new Many(together([[arm, white, 0, 0.17, 0, 0.075, 0.075, 0.075], [hand, "#d9d2c4", 0, 0.38, 0, 0.1, 0.1, 0.1]]), LOOK(), seats.length * 2, false, true); hand.dispose(); this.obj.add(this.arms.mesh); }
+    arm.dispose();
+    const c = new THREE.Color(); seats.forEach((q, i) => { this.many.mesh.setColorAt(i, c.set(q.color)); this.arms?.mesh.setColorAt(i * 2, c); this.arms?.mesh.setColorAt(i * 2 + 1, c); this.away.push(Math.atan2(-q.x, -q.z)); this.low.push(0); });
   }
   cheer(k = 1): void { this.joy = Math.max(this.joy, k); }
+  /** Hands on the helmet: something bad is about to happen. Call it every frame. */
+  worry(k: number): void { this.fear = k; }
+  /** Something flies by, close to here. */
+  duck(x: number, z: number, reach = 3): void { this.seats.forEach((q, i) => { if (Math.abs(q.z - z) < reach && Math.sign(q.x) === Math.sign(x)) this.low[i] = 1; }); }
   update(dt: number, time: number): void {
-    this.joy = Math.max(0, this.joy - dt * 0.7); const o = this.many.o, s = this.size, k = Math.min(1, this.joy * 1.6);
+    this.joy = Math.max(0, this.joy - dt * 0.7); this.scared += (this.fear - this.scared) * Math.min(1, dt * 6); const o = this.many.o, s = this.size, k = Math.min(1, this.joy * 1.6);
     for (let i = 0; i < this.seats.length; i++) {
-      const q = this.seats[i], t = time * (8 + (i % 5) * 0.7) + i * 1.9, hop = Math.abs(Math.sin(t * 0.5)) * 0.55 * k, land = 1 - Math.max(0, 1 - hop * 6) * 0.18 * k, sway = Math.sin(time * 1.7 + i * 2.1);
-      o.position.set(q.x, q.y + hop * s, q.z); o.rotation.set(0, this.away[i] + sway * 0.18, sway * 0.05 + Math.sin(t) * 0.14 * k); o.scale.set(s * (2 - land), s * (land + sway * 0.015), s * (2 - land)); this.many.set(i);
+      const q = this.seats[i], t = time * (8 + (i % 5) * 0.7) + i * 1.9, hop = Math.abs(Math.sin(t * 0.5)) * 0.55 * k, d = (this.low[i] = Math.max(0, this.low[i] - dt * 1.7)), dip = Math.min(1, d * 2.2) * 0.42, shiver = Math.sin(time * 34 + i) * 0.02 * this.scared, land = (1 - Math.max(0, 1 - hop * 6) * 0.18 * k) * (1 - dip), sway = Math.sin(time * 1.7 + i * 2.1), turn = this.away[i] + sway * 0.18, lean = 0.22 * this.scared;
+      o.position.set(q.x + shiver, q.y + hop * s, q.z); o.rotation.set(lean, turn, sway * 0.05 + Math.sin(t) * 0.14 * k, "YXZ"); o.scale.set(s * (2 - land), s * land * (1 + sway * 0.015), s * (2 - land)); this.many.set(i);
+      if (!this.arms) continue;
+      const a = this.arms.o, c = Math.cos(turn), n = Math.sin(turn), fear = Math.max(this.scared, Math.min(1, d * 2)) * (1 - k);
+      for (const e of [-1, 1]) {
+        // Down along the body, up in the air, or on the helmet.
+        const up = Math.max(k, fear), x = e * 0.3, y = 0.68 * land, swing = Math.sin(t * 1.3 + e) * 0.4 * k;
+        a.position.set(q.x + shiver + (x * c + 0.03 * n) * s, q.y + (hop + y) * s, q.z + (-x * n + 0.03 * c) * s); a.rotation.set(0.35 * fear + 0.2 * (1 - up), turn, e * (-2.5 + (2.05 - 0.12 * k + (k > fear ? 0.1 : 0)) * up) + swing - e * 0.28 * fear, "YXZ"); a.scale.setScalar(s * (1 + 0.1 * fear)); this.arms.set(i * 2 + (e > 0 ? 1 : 0));
+      }
     }
-    this.many.show();
+    this.many.show(); this.arms?.show();
   }
 }
+
+/** GLSL for a floor of steel plates. `plates(where, metres of a plate, colour, roughness)`: fine scratches in one direction on each plate, chipped paint, oil near the bolts and rust between them. Needs `grime` = the shared noise. */
+export const PLATES = `
+#ifndef attribute
+float plateRough = 0.;
+float phash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void plates(vec2 p, float size, inout vec3 c, inout float ro) {
+  vec2 id = floor(p / size), f = fract(p / size), e2 = min(f, 1. - f) * size; float h = phash(id), h2 = phash(id + 7.3), e = min(e2.x, e2.y), aa = fwidth(p.x) + fwidth(p.y);
+  vec2 q = h < .5 ? p : p.yx; vec3 lo = texture2D(grime, p * .11 + h).rgb, mid = texture2D(grime, p * .47 + h2 * 3.).rgb;
+  float near = smoothstep(.045, .012, aa), fine = texture2D(grime, vec2(q.x * .35 + h * 5., q.y * 3.7 + h2)).g - .5, cut = smoothstep(.74, .8, texture2D(grime, vec2(q.x * .13 + h2 * 9., q.y * 1.9 + h)).r) * near;
+  c *= .9 + .16 * h + .14 * (lo.r - .5); c *= 1. + fine * .16 * near; c += vec3(.09, .1, .12) * cut * .35;
+  float chip = smoothstep(.0, .05, mid.r - .56 - e * 2.6), rim = smoothstep(-.035, .0, mid.r - .56 - e * 2.6) * (1. - chip); c = mix(c, vec3(.2, .21, .24) * (.8 + .5 * mid.g), chip * .75); c += vec3(.16, .17, .18) * rim * near;
+  float rust = smoothstep(.09, .0, e) * smoothstep(.45, .7, lo.g); c = mix(c, vec3(.2, .075, .025), rust * .32);
+  float oil = smoothstep(.34, .0, length(e2 - .12)) * smoothstep(.4, .75, mid.b) * step(.55, h2); c *= 1. - .5 * oil; ro += .16 * (mid.g - .5) + .2 * rust - .3 * oil - .12 * chip + (h - .5) * .1; ro = clamp(ro, .16, .95);
+}
+#endif
+`;
