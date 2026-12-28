@@ -7,7 +7,7 @@ import type { GameStats } from "../shared/stats.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { Game, GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
-import { REPLACED } from "../shared/config.ts";
+import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { isThisPc } from "./address.ts";
@@ -260,7 +260,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       if (!this.ids.has(client.sessionId)) return;
       this.resuming.add(client.sessionId);
       // Colyseus calls onLeave if the reservation expires. A normal departure never holds a seat.
-      void this.allowReconnection(client, 5).catch(() => {});
+      void this.allowReconnection(client, RESUME_SECONDS).catch(() => {});
     }
 
     onReconnect(client: Client) {

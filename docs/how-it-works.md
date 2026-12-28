@@ -33,9 +33,9 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 
 ## When the connection drops
 
-The server pings each browser every 3 seconds. It waits for four missed replies before closing a silent socket. During a short disconnect, the server holds the player’s seat for up to 5 seconds and applies idle controls. The browser retries in the same page. Once it receives a fresh snapshot, it resumes input and asks again for private data such as orders and team maps through `session.onResume`.
+The server pings each browser every 3 seconds. It waits for four missed replies before closing a silent socket. During a short disconnect, the server holds the player’s seat for up to 8 seconds and applies idle controls. The browser retries in the same page. Once it receives a fresh snapshot, it resumes input and asks again for private data such as orders and team maps through `session.onResume`.
 
-A restart or failed recovery sends the player through the usual fresh join once the game answers. A newer tab takes priority over an old connection trying to return.
+A restart or failed recovery sends the player through the usual fresh join once the game appears in the list and responds on a fresh socket. A newer tab takes priority over an old connection trying to return.
 
 ## The parts of a game
 

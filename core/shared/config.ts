@@ -8,3 +8,5 @@ export const NUM_COLORS = 12;
 export const TEAM_NAMES = ["", "Red", "Blue", "Green", "Yellow", "White", "Purple"];
 /** The connection was closed because the same person joined again somewhere else. */
 export const REPLACED = 4100;
+/** Seconds to recover a broken socket, including a stalled rendering thread. */
+export const RESUME_SECONDS = 8;
