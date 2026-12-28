@@ -149,6 +149,7 @@ button:disabled { opacity: .45; cursor: default; }
 #panel .line b, #panel .line span { display: block; } #panel .line b { font: 750 18px/1.15 var(--title); }
 #panel .line span { color: var(--dim); font-size: 13px; }
 #panel input { width: 100%; padding: 10px; font: inherit; font-size: 16px; text-align: center; background: #070b1d; color: var(--text); border: 1px solid var(--line); border-radius: 4px; }
+#panel:has(.edicts) { width: min(900px, calc(100vw - 20px)); } #panel .edicts { margin: 0 0 12px; } #panel .law-name { display: block; margin-bottom: 8px; text-align: center; font: 800 14px/1.4 var(--title); color: #b5c4ee; } #panel .law-name input { font: 900 20px/1.2 var(--title); color: var(--accent); }
 #panel .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 #panel .chips button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

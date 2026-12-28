@@ -171,6 +171,8 @@ export class Photo extends Mini {
     S.do("flash", top, this.frame.x, 0, 0, this.s.beat);
   }
   override over(): boolean { return this.done >= 0; }
+  /** One more photo for whoever is level. */
+  override again(): boolean { this.done = -1; this.s.clock = this.P.every; this.aim(); return true; }
   override rank(_id: string, p: Player): number[] { return [p.score]; }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
