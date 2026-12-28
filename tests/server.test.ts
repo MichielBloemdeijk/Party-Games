@@ -1,5 +1,5 @@
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
-import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -91,6 +91,33 @@ test("a new tab keeps the seat even if the old socket comes back", async () => {
   expect(room.clients).toHaveLength(1);
   expect(room.clients[0].sessionId).toBe(fresh.sessionId);
   await fresh.leave();
+});
+
+test("the window of the server says why a connection ended", async () => {
+  const lines: string[] = [], spy = vi.spyOn(console, "log").mockImplementation((l) => { lines.push(String(l)); });
+  onTestFinished(() => spy.mockRestore());
+  const room = await server.createRoom("crumble", {});
+  const join = async (name: string, back = false) => {
+    const c = await server.connectTo(room, { name, uid: name });
+    Object.assign(c.reconnection, { enabled: back, minUptime: 0 });
+    c.onMessage("*", () => {});
+    return { c, ref: (room.clients as any[]).find((x) => x.sessionId === c.sessionId).ref };
+  };
+  const ann = await join("Ann"), bob = await join("Bob", true), cat = await join("Cat"), dan = await join("Dan", true);
+  await join("Eve"); await join("Eve");
+  await ann.c.leave();
+  bob.ref.terminate();
+  cat.c.send("nonsense");
+  // As if the last questions got no answer.
+  dan.ref.pingCount = 4; dan.ref.terminate();
+  const said = (name: string) => lines.filter((l) => l.includes(`crumble: ${name} `)).map((l) => l.split(`${name} `)[1].replace(/[\d.]+ seconds$/, "# seconds"));
+  await expect.poll(() => ["Ann", "Bob", "Cat", "Dan", "Eve"].map(said), { timeout: 5000 }).toEqual([
+    ["left or reloaded the page"],
+    ["lost the connection: it broke", "is back after # seconds"],
+    ["was sent away: an error, or too many messages"],
+    ["lost the connection: no answer for # seconds", "is back after # seconds"],
+    ["opened the game again, so the older connection ends"],
+  ]);
 });
 
 test("a phone that catches up after a bad moment stays, somebody who sends far too much does not", async () => {

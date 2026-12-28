@@ -7,7 +7,7 @@ import type { Achievements } from "../shared/achievements.ts";
 import type { GameDef } from "../shared/game.ts";
 import type { GameStats, StatInfo } from "../shared/stats.ts";
 import { ROOT, pick } from "./games.ts";
-import { ask, createRoom, live, modesOf, mouth } from "./room.ts";
+import { PING, ask, createRoom, live, modesOf, mouth } from "./room.ts";
 import { createRoundRoom, wire } from "./rounds.ts";
 
 // Everybody gets the whole content library when they join.
@@ -44,7 +44,7 @@ export default defineServer({
   rooms,
   greet: false,
   // Give slow devices room to catch up. Four unanswered pings allow 12 to 15 seconds of silence.
-  transport: new WebSocketTransport({ pingInterval: 3000, pingMaxRetries: 4 }),
+  transport: new WebSocketTransport({ pingInterval: PING.every, pingMaxRetries: PING.missed }),
   express: (app) => {
     // Otherwise error pages show where the files are.
     app.set("env", "production");
