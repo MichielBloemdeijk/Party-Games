@@ -355,8 +355,8 @@ export class CheersStage extends Stage {
   }
   /** On a small screen the open barrels can be out of the picture. */
   override threats(): { x: number; y: number; color: string }[] { const s = this.k.state(); return s.clock < 0 ? [] : [...s.things.values()].filter((t) => t.kind === "tap" && t.n).map((t) => ({ ...spout(t), color: "#ffc94d" })); }
-  override buttons(p: Player): [string, string] { return this.k.state().clock < 0 ? ["", ""] : [p.hold ? "" : "Cheers", "Cover"]; }
-  override how(): [string, string] { return ["Cheers makes both glasses equally full", "Hold to cover. Let go to toast"]; }
+  override buttons(p: Player): [string, string] { return this.k.state().clock < 0 ? ["", ""] : [p.hold ? "" : "Cheers", "Hold: cover"]; }
+  override how(): [string, string] { return ["Cheers makes both glasses equally full", "Hold to cover your glass. Let go for the toast"]; }
   override haunt(): [string, string, number] { return ["Boo!", "Make them spill", this.k.content().world.main.ghostRange]; }
   override ready(p: Player, b: 0 | 1): number { const C = this.k.content().cheers.main; return b ? 1 : p.meter < C.least ? 0 : 1 - p.dashCd / Math.max(0.01, C.cheersPause); }
   override textAt(x: number, y: number): [number, number, number] { return [x, 2.6, y]; }

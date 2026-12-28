@@ -28,6 +28,8 @@ export class RoundTrip<L extends string = string> {
   get games(): string[] { return this.list(false); }
   /** The ones that take minutes, in another order every time. A short war plays only a few of them, and not always the same. */
   get bigs(): string[] { return this.list(true).map((game) => ({ game, at: this.rng() })).sort((a, b) => a.at - b.at).map(({ game }) => game); }
+  /** Which of these can still be played. A saved war may have planned a game that is hidden or gone by now. */
+  still(games: string[] = []): string[] { const left = games.filter((g) => this.modeOf(g)); return left.length ? left : games; }
   modeOf(game: string) { const [id, mode] = game.split("/"); return this.modes[id]?.[mode]; }
 
   clear(): void { this.now = this.places = null; }

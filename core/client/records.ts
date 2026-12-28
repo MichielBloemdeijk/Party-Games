@@ -1,3 +1,4 @@
+import "./records.css";
 import { BoardsPane } from "./boards.ts";
 import { el } from "./dom.ts";
 import { GAMES } from "./games.ts";

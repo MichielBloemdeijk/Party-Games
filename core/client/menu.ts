@@ -54,6 +54,10 @@ export interface MenuOptions {
   classes?: string;
   /** Headings for choices that mean something else in this game. */
   pickerLabels?: Partial<Record<Step, string>>;
+  /** What a mode is in two or three words each, such as how long it takes. It is on the card of the mode, and on the ticket in the lobby. */
+  facts?(mode: never): string[];
+  /** Draws a mode, when a picture of the game would be the same for all of them. */
+  modeMap?(mode: never): SVGSVGElement;
   map(l: never, content: never): SVGSVGElement;
   /** Anything else in the content that the level drawings depend on. */
   mapNeeds?(content: never): unknown;
@@ -352,11 +356,11 @@ export class Menu {
     // The host's bot target stays the same when people take seats. Show who is actually here.
     const crew = players.filter((p) => p.bot), count = crew.length, full = players.length >= MAX_PLAYERS;
     this.part("now", [pause, canEdit, state.mode, state.level, count, mode, level, this.opts.mapNeeds?.(content as never)], () => {
-      const sign = (GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined)?.[state.mode]?.icon, small = el("i");
+      const sign = (GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined)?.[state.mode]?.icon, small = el("i"), facts = mode ? this.opts.facts?.(mode as never) ?? [] : [];
       // The front of the box, with a small sign on it: that of the round when there is one, and otherwise the map.
       if (sign && Object.keys(content.modes).length > 6) small.innerHTML = `<svg viewBox="0 0 24 24">${sign}</svg>`; else if (level) small.append(levelMap(level));
-      const inner = [el("div", { className: "art" }, el("img", { src: stillOf(this.opts.game, "rounds", state.mode) ?? GAMES[this.opts.game].image, alt: "" }), small), el("b", {}, mode?.name ?? ""), el("span", {}, `${level?.name ?? ""}${count ? `, ${count}\u00a0${count === 1 ? "bot" : "bots"}` : ""}`)];
-      const long = mode && Math.round(this.opts.minutes?.(mode as never, state.mode) ?? minutesOf(mode));
+      const inner = [el("div", { className: "art" }, el("img", { src: stillOf(this.opts.game, "rounds", state.mode) ?? GAMES[this.opts.game].image, alt: "" }), small), el("b", {}, mode?.name ?? ""), el("span", {}, ...(facts.length ? [el("strong", {}, facts.join(", "))] : []), `${level?.name ?? ""}${count ? `, ${count}\u00a0${count === 1 ? "bot" : "bots"}` : ""}`)];
+      const long = mode && !facts.length && Math.round(this.opts.minutes?.(mode as never, state.mode) ?? minutesOf(mode));
       if (long) inner[2].append(el("strong", {}, `About ${long} ${long === 1 ? "minute" : "minutes"}`));
       return [canEdit && !pause ? el("button", { className: "ticket", onclick: press(() => this.turn("match")) }, ...inner, el("em", {}, "Change")) : el("div", { className: "ticket" }, ...inner)];
     });
@@ -375,7 +379,7 @@ export class Menu {
     if (canEdit && this.page === "match") {
       const signs = GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined;
       this.picker.update(content, { game: this.opts.game, mode: state.mode, level: state.level, travel: lobby && self.host && !this.opts.back }, () => ({
-        modes: Object.entries(content.modes).map(([id, m]): Choice => ({ id, name: m.name, about: describeMode(m, points), image: stillOf(this.opts.game, "rounds", id) ?? GAMES[this.opts.game].image, sign: signs?.[id]?.icon })),
+        modes: Object.entries(content.modes).map(([id, m]): Choice => ({ id, name: m.name, about: describeMode(m, points), image: stillOf(this.opts.game, "rounds", id) ?? (this.opts.modeMap ? undefined : GAMES[this.opts.game].image), draw: () => this.opts.modeMap!(m as never), facts: this.opts.facts?.(m as never), sign: signs?.[id]?.icon })),
         levels: Object.entries(content.levels).map(([id, l]): Choice => ({ id, name: l.name, about: (l as { about?: string }).about ?? "", image: stillOf(this.opts.game, "places", id), draw: () => levelMap(l) })) }));
     }
     // Everybody came along to this game: whoever chose it goes on choosing.
