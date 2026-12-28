@@ -87,6 +87,20 @@ describe("walls", () => {
 });
 
 describe("health", () => {
+  test("respawns near a teammate without landing on them or on missing floor", () => {
+    const g = setup("teamshootout", "a", "b");
+    g.p("b").team = g.p("a").team;
+    g.put("b", 4.5, 0);
+    // Leave only the occupied tile, its neighbour, and one across the room.
+    SQUARE.tiles.forEach((t, i) => {
+      if (g.sim.tile(i) === TILE.SOLID && (t.y !== 0 || ![-4.5, 3, 4.5].includes(t.x))) g.sim.setTile(i, TILE.GONE);
+    });
+    g.sim.spawn("a");
+    expect(g.p("a").x).toBe(3);
+    g.sim.setTile(SQUARE.at(3, 0), TILE.GONE);
+    g.sim.spawn("a");
+    expect(g.p("a").x).toBe(-4.5);
+  });
   test("shots take health, and at zero you are out and come back", () => {
     const g = setup("shootout", "a", "b"); g.put("a", -4, 4); g.put("b", 4, 4);
     g.run(0.4, { a: { a: true } });
