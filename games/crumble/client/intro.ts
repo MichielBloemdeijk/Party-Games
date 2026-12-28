@@ -30,7 +30,7 @@ export class Intro {
   readonly root = el("div", { className: "how", hidden: true }); private name = el("div", { className: "place", hidden: true });
   private stage = "";
   constructor(into: HTMLElement) {
-    this.root.append(el("div", { className: "rays" }), ...PICTURES.map(([text, color, svg], i) => { const e = el("div", { className: "pane" }); e.style.setProperty("--c", color); e.style.setProperty("--i", String(i)); e.innerHTML = `<i>${i + 1}</i><svg viewBox="0 0 310 232" preserveAspectRatio="xMidYMid slice">${svg}</svg><b>${text}</b>`; return e; }));
+    this.root.append(el("div", { className: "rays" }), ...PICTURES.map(([text, color, svg], i) => { const e = el("div", { className: "lesson" }); e.style.setProperty("--c", color); e.style.setProperty("--i", String(i)); e.innerHTML = `<i>${i + 1}</i><svg viewBox="0 0 310 232" preserveAspectRatio="xMidYMid slice">${svg}</svg><b>${text}</b>`; return e; }));
     into.append(this.root, this.name);
   }
   /** What to show: the pictures, the name, or nothing. */

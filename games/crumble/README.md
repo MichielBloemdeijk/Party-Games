@@ -6,6 +6,8 @@ A knockback brawler on floating islands that fall apart. Every hit pushes you fu
 
 WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q uses your second weapon, E barrier, Space or Shift dash, R reload, C or the arrows button picks another fighter (1-9 also works), H help, T console, Esc menu. [Phones and tablets](#phones-and-tablets) have touch controls.
 
+In the lobby, tap **Change** on the game card to choose a round and a place. If they do not fit together, the last choice decides and the other follows. Tap your fighter’s name to change fighter.
+
 The number above somebody is how hurt they are. Below 60% a hit makes them stumble, from there on it is a real shove, and from about 120% they fly off.
 
 - **The first match of an evening** starts with a moment to choose a fighter, and three pictures that show how it works. It goes on as soon as everybody is ready. After that only the name of the place shows.
@@ -26,7 +28,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `tactics.ts` | How bots play each class |
 | `roombots.ts`, `paths.ts` | How bots fight in rooms, and find their way |
 | `client/view.ts` | What is where on the screen, the camera, and what every event looks like |
-| `client/lobby.ts`, `client/intro.ts` | The cards next to the island in the menu, and what everybody sees before the first match |
+| `client/intro.ts` | What everybody sees before the first match |
 | `client/ko.ts`, `client/faces.ts`, `client/finale.ts` | The card of a knockout, the row of faces with points, the arrows at the edge of the screen, and the music and heartbeat at the end |
 | `client/themes.ts` | The six places: meadow, blossom, ice, lava, ruins and city |
 | `client/arena.ts`, `client/decor.ts` | The tiles: their shape, material, cracks, how they shake and fall, and what grows on them |

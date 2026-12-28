@@ -18,7 +18,6 @@ import { Session, lightAt, showLaws, mirror, saved, startSound } from "../../../
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Hud } from "./hud.ts";
-import { Lobby } from "./lobby.ts";
 import { levelMap } from "./map.ts";
 import { painter } from "./painter.ts";
 import { Select } from "./select.ts";
@@ -51,8 +50,6 @@ hud.kit.root.append(swap); view.onSave = (a, mine) => hud.saved(a, mine);
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(),
 }, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, extra: [select.button] });
-const lobby = new Lobby((m) => session.actions.match(m), (team) => profile({ team }), () => admin.toggle());
-document.querySelector("#menu .match")!.append(lobby.root); document.getElementById("menu")!.append(lobby.tags);
 const admin: Admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
   ...session.console, content: () => content!,
@@ -163,7 +160,7 @@ function frame(now: number): void {
   if (!touch.active) aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
   view.update(state, content!, me, pos, aimAt, dt, state.phase === "lobby" || !self.inGame);
   hud.update(state, content!, me, view, touch.active, (k) => !menu.visible && !select.open && (touch.active ? touch.down(k) : controls.down(k)), dt);
-  select.update(state, content!, me); lobby.update(state, content!, me, view, dt, menu.visible && !select.open);
+  select.update(state, content!, me);
   const lit = pos(self);
   lightAt(view.toScreen(lit.x, 0.5, lit.y));
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive && p.fall === 0 ? { ...pos(p), hidden: view.hidden.has(id) } : null; });
