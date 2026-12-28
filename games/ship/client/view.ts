@@ -28,7 +28,7 @@ import { GloveView, stars } from "./glove.ts";
 import { FIRE, cyl, dot, free, fuse, group, level, mesh, random, ring, seal, shadows, FLEET, SPACE, STEMS } from "./kit.ts";
 import { packs } from "./models.ts";
 import { thingKey, thingView } from "./pieces.ts";
-import { HomesView } from "./home.ts";
+import { HomesView, colorOfHome } from "./home.ts";
 import { Suds, driveVan } from "./outings.ts";
 import { placeView, type PlaceView } from "./places.ts";
 import { FarShip, NearShip } from "./ship.ts";
@@ -322,7 +322,7 @@ export class ShipView {
     const id = state.last || this.near.owner;
     return { name: state.players.get(id)?.name || state.names.get(id) || "Somebody", color: colorOf({ color: lastColor(state, id), team: 0 }), title: state.last ? "Last place" : "Cake of" };
   }
-  private asks = 0;
+  private asks = 0; private looks = 0;
   /** Tells the bridge whose ship this is and what they won. */
   private brief(state: ShipState, content: Content, me: string, id: string): void {
     const self = state.players.get(me)!, h = state.homes.get(id), color = colorOf(self), skin = skinOf(content, self), key = `${color}|${JSON.stringify(skin)}`;
@@ -330,6 +330,10 @@ export class ShipView {
     war.you.worn = self.worn;
     war.home = h;
     war.owner = state.players.get(id)?.name || state.names.get(id) || ""; war.color = this.colorOfShip(state, id, state.ships.get(id)!);
+    if (!war.map && this.time > this.looks) {
+      this.looks = this.time + 1; war.folk = [...state.homes].map(([k, q]) => { const p = state.players.get(k); return { name: p?.name || q.name, color: colorOfHome(q), here: !!p?.alive, you: k === me }; });
+      war.folkKey = war.folk.map((p) => `${p.name}${p.color}${p.here}`).join();
+    }
     const rev = `${id}|${h?.rev}|${h?.pieces.size}`;
     if (rev === war.wonKey) return;
     war.wonKey = rev; war.won = h ? [...h.pieces].filter(([, p]) => pieceOf(p.what).war).map(([k, p]) => ({ what: p.what, text: h.words.get(k) ?? "" })) : [];
