@@ -1,10 +1,14 @@
 import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
 import { fuse } from "../../../core/client/fuse.ts";
+import { WORLD, WORLD_AT, noiseUniform, patch } from "../../../core/client/shade.ts";
+import { AIR } from "./air.ts";
+import { bevel, puck } from "../../../core/client/surface.ts";
 
 /** Simple shapes of size 1, shared by everything on screen. */
 export const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
+  /** Cubes and a disc with round edges. Not for anything very flat. */ soft: bevel(1, 1, 1, 0.09), plush: bevel(1, 1, 1, 0.24), coin: puck(1, 1, 0.12, 24),
   ball: new THREE.SphereGeometry(1, 20, 14),
   low: new THREE.IcosahedronGeometry(1, 1),
   tube: new THREE.CylinderGeometry(1, 1, 1, 20),
@@ -22,11 +26,11 @@ const mats = new Map<string, THREE.Material>();
 export function mat(color: string, o: { glow?: number; rough?: number; metal?: number; side?: THREE.Side; clear?: number } = {}): THREE.Material {
   const key = color + JSON.stringify(o);
   let m = mats.get(key);
-  if (!m) mats.set(key, (m = solid({ color, roughness: o.rough ?? 0.6, metalness: o.metal ?? 0, side: o.side ?? THREE.FrontSide, ...(o.clear ? { transparent: true, opacity: o.clear } : {}), ...(o.glow ? { emissive: color, emissiveIntensity: o.glow } : {}) })));
+  if (!m) { mats.set(key, (m = solid({ color, roughness: o.rough ?? 0.6, metalness: o.metal ?? 0, side: o.side ?? THREE.FrontSide, ...(o.clear ? { transparent: true, opacity: o.clear } : {}), ...(o.glow ? { emissive: color, emissiveIntensity: o.glow } : {}) }))); if (!o.glow && !o.clear && !o.metal && !o.side) m.userData.flat = new THREE.Color(color); }
   return m;
 }
 /** A see-through colour without light on it, for rings and marks on the floor. */
-export const paint = (color: string, opacity = 1, add = false) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, ...(add ? { blending: THREE.AdditiveBlending } : {}) });
+export const paint = (color: string, opacity = 1, add = false) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...(add ? { blending: THREE.AdditiveBlending } : {}) });
 
 type Size = number | [number, number, number];
 export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, s: Size = 1, shadow = true): THREE.Mesh {
@@ -37,11 +41,34 @@ export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Mate
   to.add(mesh);
   return mesh;
 }
-/** Turns a group of many still shapes into one shape per material, which is much faster. */
-export function still(g: THREE.Group): THREE.Group {
-  const free = fuse(g, () => true);
+/** All plain colours of still things in one material: the colour is in the points. */
+const PAINTED = patch(solid({ color: "#ffffff", vertexColors: true, roughness: 0.72 }), { key: "painted", uniforms: { noise: noiseUniform }, head: `${WORLD} uniform sampler2D noise;`, vertex: WORLD_AT,
+  // Never quite flat: a bit of dirt, and darker where it stands on the ground.
+  color: "vec2 q = abs(vUp.y) > .6 ? vAt.xz : vec2(vAt.x + vAt.z, vAt.y); vec4 n = texture2D(noise, q * .13), m = texture2D(noise, q * .8); diffuseColor.rgb *= (.8 + .34 * n.r) * (.92 + .16 * m.b);" });
+/** The same with a shine, for paint on metal. */
+const GLOSSY = PAINTED.clone(); (GLOSSY as THREE.MeshStandardMaterial).roughness = 0.34; GLOSSY.onBeforeCompile = PAINTED.onBeforeCompile; GLOSSY.customProgramCacheKey = PAINTED.customProgramCacheKey;
+/** Everything that gives light by itself, in one material. In `uv.x` is how much of it is left by day. */
+const LIT = patch(new THREE.MeshBasicMaterial({ color: "#ffffff", vertexColors: true }), { key: "lit", uniforms: { night: AIR.night }, head: "varying float vDay; uniform float night;", vertex: "vDay = uv.x;", attributes: "",
+  color: "diffuseColor.rgb *= mix(vDay, 1., min(1., night * 1.6));" });
+/** Turns a group of many still shapes into one shape per material, which is much faster. All plain colours become one, and so does all that glows. */
+export function still(g: THREE.Group, glossy = false): THREE.Group {
+  const paint = glossy ? GLOSSY : PAINTED;
+  g.updateWorldMatrix(true, true);
+  g.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+    const m = o.material as THREE.MeshBasicMaterial & { emissiveIntensity?: number; emissive?: THREE.Color }, flat = m.userData.flat as THREE.Color | undefined, shine = !flat && !m.map && !m.transparent && (m.userData.day !== undefined || m.isMeshBasicMaterial || (m.emissive && m.emissiveIntensity! > 0.05 && m.emissive.getHex() > 0));
+    if (!flat && !shine) return;
+    const c = flat ?? new THREE.Color((m.userData.night as THREE.Color | undefined) ?? m.color); if (shine && m.emissive) c.multiplyScalar(0.5 + m.emissiveIntensity! * 0.9);
+    const from = o.geometry as THREE.BufferGeometry, geo = new THREE.BufferGeometry(), n = from.attributes.position.count, col = new Float32Array(n * 3);
+    for (const k of ["position", "normal"]) geo.setAttribute(k, from.attributes[k]);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.setIndex(from.index);
+    if (shine) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2).fill((m.userData.day as number | undefined) ?? 1), 2));
+    o.geometry = geo; o.material = shine ? LIT : paint;
+  });
+  const free = fuse(g, (m) => m === paint || !m.transparent && !(m instanceof THREE.MeshBasicMaterial));
   g.userData.free = free;
-  g.traverse((o) => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.receiveShadow = true; o.frustumCulled = true; } });
   return g;
 }
 /** A picture for a floor, drawn once. `draw` works in a square of `size` pixels. */
