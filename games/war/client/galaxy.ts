@@ -267,7 +267,9 @@ export class Rings {
       fragmentShader: `varying vec2 p; varying vec4 c; uniform float t, far, soft; float band(float r, float at, float w) { float x = abs(r - at); return smoothstep(w, w * .3, x) + smoothstep(w * 5., 0., x) * .22; }
         void main() { float r = length(p), a = atan(p.y, p.x), w = .012 + .016 * far, v = 0.; int kind = int(c.a + .5);
           if (kind == 0) { v = band(r, .8, w) * .75 + band(r, .8, w * 1.6) * smoothstep(.9, 1., sin(a * 3. - t * .7)) * .9; v *= 1. - far; }
-          else if (kind == 1) { float s = .86; v = smoothstep(w * .9, w * .35, abs(r - s)) * (.5 + .12 * sin(t * 2.2)) + smoothstep(.62, s, r) * step(r, s) * .05; }
+          else if (kind == 1) { float s = .84, k = .5 + .5 * sin(t * 2.6), q = (fract((a + t * .16) / 6.2831853 * 6.) - .5) * 6.2831853 / 6. * r, x = r - s - .055 - .02 * k; v = band(r, s, w * 1.25) * (.75 + .4 * k) + smoothstep(.45, s, r) * step(r, s) * (.1 + .07 * k);
+            // Small arrows around it that point at the planet.
+            v += step(abs(q), x * .95) * smoothstep(.1, .09, x) * step(0., x) * (.7 + .4 * k) * far; }
           else if (kind == 5) { float s = .86; v = band(r, s, w * 1.1) * .95 + smoothstep(.5, s, r) * step(r, s) * .1; }
           else if (kind == 2) { float k = .5 + .5 * sin(t * 4.2), q = abs(fract((a - t * .35) / 1.5707963) - .5); v = band(r, .85, w * 1.7) * (1.05 + .45 * k) + smoothstep(w * 1.6, w * .6, abs(r - .94 - .02 * k)) * smoothstep(.2, .16, q) * 1.1 + smoothstep(.42, .85, r) * step(r, .85) * (.14 + .1 * k); }
           else if (kind == 3) { float q = step(.5, fract(a * 5.7295779 * .5 - t * .8)); v = (smoothstep(.02, .0, abs(r - .88) - .035)) * (.35 + .8 * q) * (.7 + .5 * sin(t * 6.)); v += smoothstep(.3, .9, r) * step(r, .9) * .2; }

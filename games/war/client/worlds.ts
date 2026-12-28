@@ -258,8 +258,11 @@ export class World {
   }
   dress(d: Dress): void {
     const u = this.mat.uniforms;
-    (u.owner.value as THREE.Color).set(d.owner || "#000000"); u.dim.value = d.grey ? 0.85 : d.dark ? 0.62 : 0; u.gold.value = d.gold ? 0.85 : 0;
+    (u.owner.value as THREE.Color).set(d.owner || "#000000"); u.dim.value = this.still = d.grey ? 0.85 : d.dark ? 0.62 : 0; u.gold.value = d.gold ? 0.85 : 0;
   }
+  private still = 0;
+  /** Darker for a while, such as when it is too far to go to. */
+  soft(k: number): void { this.mat.uniforms.dim.value = Math.max(this.still, k); }
   /** Warm light from the middle of the galaxy. */
   warm(from: THREE.Vector3, k: number): void { (this.mat.uniforms.core.value as THREE.Vector4).set(from.x, from.y, from.z, k); }
   show(rough: Maps, _fine: null): void { this.mat.uniforms.a0.value = rough.a.texture; this.mat.uniforms.b0.value = rough.b.texture; }

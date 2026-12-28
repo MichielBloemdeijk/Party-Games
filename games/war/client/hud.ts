@@ -281,7 +281,7 @@ export class WarHud {
     const bare = eco && choosing ? c.owned(side).find((i) => !war.planets[i].building && S.goods.minerals >= c.buildCost(i, "mine")) : undefined, idle = eco && choosing ? S.fleets.findIndex((at, k) => at < 0 && (n.mine.orders[k] ?? at) === at) : -1;
     type Step = { id: string; icon: Icon; text: string; sub: string; go: () => void; must?: boolean };
     const steps: Step[] = !choosing || n.watch ? [] : ([
-      n.mine.planet < 0 && { id: "go", icon: "target", text: "Choose a planet", sub: "Tap one with a white ring", go: () => this.does.focus(side), must: true },
+      n.mine.planet < 0 && { id: "go", icon: "target", text: "Choose a planet", sub: "Tap one with a ring of arrows", go: () => this.does.focus(side), must: true },
       goal && { id: "goal", icon: "target", text: "Pick a secret goal", sub: "For extra stars", go: () => this.open("goal") },
       writer && { id: "law", icon: "law", text: "Write your law", sub: `For ${planetName(war.writes)}`, go: () => this.open("law") },
       idle >= 0 && { id: `fleet${idle}`, icon: "fleet", text: "Send your fleet", sub: n.fleet === idle ? "Tap where it goes" : `Fleet ${idle + 1} waits at home`, go: () => this.does.pickFleet(idle) },
