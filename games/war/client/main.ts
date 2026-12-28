@@ -462,12 +462,13 @@ function changed(before: Stage | ""): void {
   if (stage === "finale" || stage === "result") selected = lastLaunch = -1;
   // Nothing can be picked while the war waits, and the card says who is missing.
   if (stage === "wait") { selected = -1; hud.panel = ""; }
-  if (stage === "over") { hud.panel = ""; selected = -1; victory.start(); }
+  if (stage === "over") { hud.panel = ""; selected = -1; end = before === "finale" && !matchMedia("(prefers-reduced-motion: reduce)").matches ? performance.now() + 1900 : 0; if (!end) victory.start(); }
   else if (before === "over") victory.clear();
   if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop(view);
   if (stage === "chapter" && before === "result") ceremony.start(seen, { side: side(), colors: colors(), name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), camera: (k) => { if (k >= 0) view.close(-1 - k); else { fitKey = ""; view.show(); } dirty = true; } }); else ceremony.end();
   whole = false; fitKey = "";
-  if (stage !== "finale") { omen.stop(); document.body.classList.remove("eating"); }
+  if (stage !== "finale") { omen.stop(); document.body.classList.toggle("eating", stage === "over" && end > 0); }
+  if (stage === "over" && end) { omen.say("Time is up!", "", 1.8, "next"); view.finish(); tone("bell", 0.7); tone("gulp", 0.8); buzz(120); }
   if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else if (stage !== "play") bell.end();
 }
 /** What the camera shows: the whole map between the panels, as big as it can be. Only when planets would be too small for a finger it starts at your own. */
@@ -525,6 +526,10 @@ function fold(): void {
 const headOf = (id: string): HTMLElement => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; };
 let last = performance.now();
 const omen = new Omen($("hud"));
+/** Until when the map stays after the last second, so that everybody sees where it stopped. */
+let end = 0;
+/** Who was in front in the last act, the last time that it was said. */
+let lead = -1;
 /** The moments of a battle that everybody has to notice: the hole gets hungry, it eats, the next act begins, and the end comes near. */
 function herald(was: Front | null, now: Front | null): void {
   if (!was || !now || now.phase === "over" || !seen) return;
@@ -533,6 +538,10 @@ function herald(was: Front | null, now: Front | null): void {
   if (eaten) return omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), 2.7, "hole", next ? act : null);
   if (next) return act();
   if (was.pause > 0 && now.pause <= 0) return omen.say("Go!", "", 0.8, "next");
+  // Somebody goes past the one in front. In the last act everybody hears it.
+  const ahead = now.crowns.reduce((a, c, k) => (c > now.crowns[a] ? k : a), 0);
+  if (!last) lead = -1; else if (lead < 0) lead = ahead;
+  else if (ahead !== lead && now.left > 1 && !omen.on && now.crowns[ahead] - now.crowns[lead] > 0.15) { lead = ahead; tone(ahead === s ? "take" : "alarm", 0.6); buzz(50); return omen.say(`${who(ahead)} ${ahead === s ? "take" : "takes"} the lead!`, "", 1.5, "next"); }
   const passed = (left: number) => now.pause <= 0 && was.left > left && now.left <= left;
   if (!last && passed(FINALE.warning)) { const risk = warning(now, now.left, s), ships = risk?.fleets.reduce((a, f) => a + f.ships, 0) ?? 0; if (risk) omen.say("The black hole is hungry", ships ? `Get your ${ships === 1 ? "ship" : `${ships} ships`} off the striped planets` : `${risk.planets === 1 ? "The striped planet is" : `${risk.planets} striped planets are`} next`, 2.4, "hole"); }
   if (last && passed(30)) { const order = now.crowns.map((c, k) => [c, k]).sort((a, b) => b[0] - a[0]), gap = Math.round((order[0][0] - (order[1]?.[0] ?? 0)) * 10) / 10; omen.say("Last 30 seconds", gap ? `${who(order[0][1])} ${order[0][1] === s ? "are" : "is"} ${gap} ${gap === 1 ? "crown" : "crowns"} ahead` : "It is a tie", 2.4, "next"); }
@@ -540,9 +549,9 @@ function herald(was: Front | null, now: Front | null): void {
 view.swallowed = () => { if (!document.hidden && !round.frame) { tone("gulp", 0.8); buzz(60); } };
 /** Every frame: the number in the hole, and room to see it eat. */
 function omens(now: number): void {
-  omen.update(now); document.body.classList.toggle("eating", stage === "finale" && !!front && front.pause > 0 && view.eating);
+  omen.update(now); document.body.classList.toggle("eating", end > 0 || stage === "finale" && !!front && front.pause > 0 && view.eating);
   const on = stage === "finale" && front && front.phase === "map" && front.pause <= 0 && !flight.helm.on && !menu?.visible, last = !!front && front.act === front.acts, from = last ? 10 : 5;
-  omen.count(on && state.clock <= from ? state.clock : -1, on && state.clock <= from ? view.holeSpot() : null, last);
+  if (omen.count(on && state.clock <= from ? state.clock : -1, on && state.clock <= from ? view.holeSpot() : null, last) && last && state.clock <= 3 && !document.hidden) { tone("gulp", 0.5); view.beat(); buzz(30); }
 }
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -588,7 +597,10 @@ function frame(now: number): void {
   if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick === content!.world.main.warn && mine.planet < 0 && side() >= 0) { tone("bell", 0.4); buzz(40); } if (near() >= 0 && stage === "choose" && !round.frame) { tone(rang ? "tick" : "bell", 0.5); rang = true; if (mine.planet < 0 && side() >= 0) buzz(40); } else if (near() < 0) rang = false; }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
   if (session) { updateMenu(); menu!.update(state as never, content as never, me); }
-  music.update(stage === "choose", near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
+  if (end && now >= end) { end = 0; dirty = true; document.body.classList.remove("eating"); if (stage === "over") victory.start(); }
+  // The last ten seconds of a battle have the tune of the last ten seconds of a turn.
+  const close = stage === "finale" && !!front && front.act === front.acts && front.pause <= 0 && state.clock >= 0 && state.clock <= 10;
+  music.update(stage === "choose" || close, close ? state.clock : near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
   if (dirty) {
     danger = warning(stage === "finale" ? front : null, state.clock, watch ? -1 : side());
     const cue = holeSound.update(front, state.clock, danger);
@@ -621,7 +633,7 @@ function frame(now: number): void {
     const s = side(), eager = canChoose();
     arrivals = stage === "finale" ? targets() : new Map();
     view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
-    if (stage === "over" && front) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
+    if (stage === "over" && front && !end) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
     hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost() }, danger);
     fold();
   }

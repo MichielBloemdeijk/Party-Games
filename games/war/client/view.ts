@@ -493,6 +493,10 @@ export class WarView {
   swallowed: (() => void) | null = null;
   /** Another one is down: the hole swells, and everything shakes. */
   private gulp(): void { this.hole.swell(0.16); this.jolt.bump(0.8); this.wave(this.p0.set(0, 0, 0), EMBER, 4); this.flash(this.p0, EMBER, 4); this.swallowed?.(); }
+  /** One of the last seconds: the hole beats like a heart. */
+  beat(): void { this.hole.swell(0.1); }
+  /** The battle is over: light runs over the whole map. */
+  finish(): void { this.hole.swell(0.45); this.jolt.bump(1.1); this.p0.set(0, 0, 0); this.flash(this.p0, EMBER, 9); for (const r of [3, 9, 16]) this.wave(this.p0, r === 9 ? EMBER : new THREE.Color("#ffe2ae"), r); }
   private feast(dt: number): void {
     const f = this.front, eats = this.eating, left = f && f.phase === "map" && f.pause <= 0 && f.act < f.acts && f.left < FINALE.warning ? 1 - f.left / FINALE.warning : -1, to = eats ? 1 : left < 0 ? 0 : 0.3 + 0.7 * left * left;
     this.pull += (to - this.pull) * Math.min(1, dt * (to ? 2 : 5));

@@ -17,12 +17,14 @@ export class Omen {
     if (this.words.hidden || now < this.until) return;
     this.words.hidden = true; const next = this.next; this.next = null; next?.();
   }
-  /** The last seconds: a number in the middle of the black hole, or nothing below zero. */
-  count(n: number, at: { x: number; y: number; r: number } | null, last = false): void {
+  /** The last seconds: a number in the middle of the black hole, or nothing below zero. True when it is a new number. */
+  count(n: number, at: { x: number; y: number; r: number } | null, last = false): boolean {
     const show = n > 0 && !!at; if (this.digit.hidden === show) this.digit.hidden = !show;
-    if (!show) { this.count_ = -1; return; }
-    if (n !== this.count_) { this.count_ = n; setText(this.digit, String(n)); this.digit.className = `omen-count${last ? " last" : ""}`; this.digit.style.animation = "none"; void this.digit.offsetWidth; this.digit.style.animation = ""; }
+    if (!show) { this.count_ = -1; return false; }
+    const fresh = n !== this.count_;
+    if (fresh) { this.count_ = n; setText(this.digit, String(n)); this.digit.className = `omen-count${last ? " last" : ""}`; this.digit.style.animation = "none"; void this.digit.offsetWidth; this.digit.style.animation = ""; }
     this.digit.style.translate = `calc(${at!.x.toFixed(1)}px - 50%) calc(${at!.y.toFixed(1)}px - 52%)`; const size = `${Math.round(Math.max(42, at!.r * 1.75))}px`; if (this.digit.style.fontSize !== size) this.digit.style.fontSize = size;
+    return fresh;
   }
   stop(): void { this.words.hidden = this.digit.hidden = true; this.next = null; this.count_ = -1; }
 }
