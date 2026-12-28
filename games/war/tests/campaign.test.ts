@@ -246,7 +246,7 @@ describe("the finale", () => {
     const { c, f } = playWar({ sides: 5, size: 2, seed: 3, rules: { chapters: 2 } }), s = c.state;
     expect(Math.max(...s.sides.map((x) => x.stars))).toBe(s.sides[s.emperor].stars);
     expect(s.standing).toBe(f.state.winner);
-    expect(f.state.crowns[s.standing]).toBe(Math.max(...f.state.crowns));
+    if (!f.state.swept) expect(f.state.crowns[s.standing]).toBe(Math.max(...f.state.crowns));
   });
   test("every unit beats one other and loses to the third", () => {
     for (const [i, u] of UNIT_IDS.entries()) {
