@@ -147,7 +147,7 @@ export class BreachHud {
 
     const here = pos(self), mid = view.toScreen(here.x, here.y, 0.7), block = Math.hypot(view.toScreen(here.x + 1, here.y, 0.7).x - mid.x, 0), free = alive && !this.wheel.open;
     this.pointers.root.hidden = !playing || !!document.querySelector("#menu:not([hidden])");
-    this.pointers.begin(free ? mid : null, block, dt);
+    this.pointers.begin(free ? mid : null, block, dt, state.open);
     const to = (k: number, at: Spot | null, icon: string, word: string, color: string, big = 0): void => this.pointers.point(k, at && free ? view.toScreen(at.x, at.y, at === core ? 1.5 : 1.2) : null, icon, word, color, big);
     const foe = alive && state.open && state.safe >= 1 ? this.foe(known, state, self, here) : null, fresh = view.since - R.wallAfter - 0.4;
     // Right after the wall you see it large in the middle, and then it flies to the edge.

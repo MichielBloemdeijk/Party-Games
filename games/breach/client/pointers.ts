@@ -19,7 +19,7 @@ export class Pointers {
   constructor() { document.getElementById("hud")!.after(this.root); }
 
   /** Every frame, before the arrows. `me` is your own dwarf on the screen, and `block` how large a block is there. */
-  begin(me: Spot | null, block: number, dt: number): void {
+  begin(me: Spot | null, block: number, dt: number, fight = false): void {
     this.me = me; this.block = block; this.t += dt; this.dt = dt; this.turn++;
     const small = Math.min(innerWidth, innerHeight) < 500, unit = Math.max(0.8, Math.min(2, Math.min(innerWidth, innerHeight) / 720));
     this.size = small ? 0.62 : 1; this.reach = 60 * unit * this.size; this.root.classList.toggle("tiny", small);
@@ -27,6 +27,8 @@ export class Pointers {
     if (this.t - this.looked > 0.16) {
       this.looked = this.t; this.boxes = [];
       for (const e of document.querySelectorAll<HTMLElement>(PANELS)) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) this.boxes.push(r); }
+      // News comes in at any moment, so its place stays free during the fight.
+      const feed = fight && document.querySelector(".gh-feed"); if (feed) { const r = feed.getBoundingClientRect(), wide = (small ? 150 : 215 * unit), high = (small ? 112 : 150 * unit), right = r.left > innerWidth / 2; this.boxes.push({ left: right ? r.right - wide : r.left, right: right ? r.right : r.left + wide, top: r.top, bottom: r.top + high }); }
     }
   }
   private free(k: number, x: number, y: number): boolean {

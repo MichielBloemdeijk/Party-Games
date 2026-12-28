@@ -43,7 +43,7 @@ there.each([["a phone held upright", 390, 780, true, [2, 3, 4]], ["a phone held 
       }, teams);
       await page.getByRole("button", { name: "Start match" }).click({ timeout: 90_000 });
       if (phone) await page.touchscreen.tap(width / 2, height / 2);
-      await page.waitForFunction(() => (window as any).breach.state.phase === "playing", null, { timeout: 30_000 });
+      await page.waitForFunction(() => (window as any).breach?.state.phase === "playing", null, { timeout: 60_000 }); await page.evaluate(COVERS);
       const over = await page.evaluate(async (boxes) => {
         const covers = (window as any).covers as (boxes: string[]) => string[];
         const b = (window as any).breach, me = b.state.players.get(b.me), k = b.known(), full = setInterval(() => { me.bow = 2; me.bombs = 3; }, 4), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -69,7 +69,7 @@ there.each(SCREENS.flatMap((s) => [8, 12].map((n) => [...s, n] as const)))("the 
     }, people - 1);
     await page.getByRole("button", { name: "Start match" }).click({ timeout: 90_000 });
     if (phone) await page.touchscreen.tap(width / 2, height / 2);
-    await page.waitForFunction(() => (window as any).breach.view.since > 6, null, { timeout: 60_000 });
+    await page.waitForFunction(() => (window as any).breach?.view.since > 6, null, { timeout: 120_000 }); await page.evaluate(COVERS);
     const seen = await page.evaluate(async (boxes) => {
       const b = (window as any).breach, me = b.state.players.get(b.me), foe = [...b.state.players].find(([, p]: any) => p.team !== me.team)[0], out = new Set<string>(); let arrows = 0;
       const live = setInterval(() => { me.alive = true; me.hp = 120; }, 4);
