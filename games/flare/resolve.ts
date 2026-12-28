@@ -1,11 +1,11 @@
 import { SIZE } from "./map.ts";
-import { BUILD, MAX_SHIP, beats, closed, defence, faction, isStorm, powerCache, region, type World } from "./rules.ts";
+import { BUILD, MAX_SHIP, beats, closed, defence, faction, isStorm, powerCache, reasons, region, type Why, type World } from "./rules.ts";
 import type { Fx } from "./schema.ts";
 
 /** A fleet that wants to enter a system that is not yours. */
 export interface Claim { by: number; to: number; from: number; strength: number }
 /** What became of a fleet: what is left of it, and whether it got what it wanted. */
-export interface Fate { left: number; won: boolean }
+export interface Fate { left: number; won: boolean; /** What protected the system at the moment that decided it. */ wall?: Why }
 export interface Outcome {
   fates: Map<Claim, Fate>;
   /** Energy won, by owner. */
@@ -61,9 +61,10 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
       return wall(o) > plus(c.by) ? c.strength > d + 1 : beats(c.strength + plus(c.by) - wall(o), d);
     });
     if (!won.length) break;
+    const walls = new Map(won.map((c) => [c, reasons(w, c.to, power(b.owner[c.to]))]));
     open = open.filter((c) => !won.includes(c));
     for (const c of won) {
-      fates.set(c, { left: c.strength, won: true });
+      fates.set(c, { left: c.strength, won: true, wall: walls.get(c) });
       const old = b.owner[c.to];
       if (old) { gain(c.by, faction(w, c.by).raidEnergy); fx.push({ k: "take", at: c.to, by: c.by, lost: b.ship[c.to] }); }
       if (old && b.build[c.to] & BUILD.CORE) fallen.set(old, c.by);
@@ -75,6 +76,7 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
       b.build[c.to] &= ~(BUILD.CORE | (old && w.content.world.main.shieldsFall ? BUILD.SHIELD | BUILD.FORT : 0));
     }
   }
+  const held = new Map(open.map((c) => [c, reasons(w, c.to, power(b.owner[c.to]))]));
   for (const c of open) { back.add(c); fx.push({ k: "clash", at: c.to }); }
 
   // Strongest first, and then in a fixed order, so that this does not depend on the list either.
@@ -82,7 +84,7 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
     // The smallest fleets get away unharmed.
     const left = Math.max(1, c.strength - (hurt.has(c) ? 1 : 0)), home = b.owner[c.from] === c.by && b.ship[c.from] + left <= MAX_SHIP;
     if (home) b.ship[c.from] += left;
-    fates.set(c, { left: home ? left : 0, won: false });
+    fates.set(c, { left: home ? left : 0, won: false, wall: held.get(c) });
     fx.push(home ? { k: "bounce", from: c.to, to: c.from, by: c.by } : { k: "wreck", at: c.from });
   }
   return { gains, fallen, fx, fates };

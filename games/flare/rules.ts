@@ -115,6 +115,24 @@ export function defence(w: World, i: number, power: Set<number>): number {
   if (w.hard?.has(owner)) d++;
   return d + (d && b.land[i] === LAND.NEBULA ? rules.nebulaDefence : 0);
 }
+/** Why somebody is as strong as they are: the numbers behind `defence`, and what helps an attack. The screen shows them as symbols. */
+export type Reason = "fleet" | "friend" | "crown" | "shield" | "fort" | "gas" | "weak" | "card" | "max";
+export type Why = [what: Reason, n: number][];
+export const total = (w: Why): number => w.reduce((n, [, v]) => n + v, 0);
+/** The parts of `defence`. The first is the strongest thing that protects this system, and the others are added to it. */
+export function reasons(w: World, i: number, power: Set<number>): Why {
+  const b = w.board, owner = b.owner[i], rules = w.content.world.main;
+  if (!owner) return [];
+  let best: Why[number] = ["fleet", b.ship[i]];
+  const more = (k: Reason, n: number) => { if (n > best[1]) best = [k, n]; };
+  for (const j of [i, ...linked(b, i)]) { if (b.owner[j] !== owner) continue; if (j !== i) more("friend", b.ship[j]); if (b.build[j] & BUILD.CORE) more("crown", rules.coreDefence); }
+  for (const j of covered(w, i)) if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) more(b.build[j] & BUILD.FORT ? "fort" : "shield", (b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence) + faction(w, owner).shieldBonus);
+  const out: Why = best[1] ? [best] : [];
+  if (best[1] && w.extra?.weak === owner) out.push(["weak", -1]);
+  if (w.hard?.has(owner)) out.push(["card", 1]);
+  if (total(out) && b.land[i] === LAND.NEBULA && rules.nebulaDefence) out.push(["gas", rules.nebulaDefence]);
+  return out;
+}
 /** The protection of a system without counting fleets. */
 export function standing(w: World, i: number, power: ReadonlySet<number>): number {
   const b = w.board, rules = w.content.world.main;

@@ -24,7 +24,7 @@ const PARTS: Record<Improvement, Kind> = { mine: "mine", shield: "shield", fort:
 
 interface World { i: number; radius: number; angle: number; speed: number; size: number; look: number; built: Improvement | null; born: number }
 /** The place where a film has its set: one star becomes huge, the ones around it leave, and the rest is far away in the dark. */
-export interface Set3 { at: number; /** How much bigger. */ grow: number; x: number; z: number; /** Everything this close to it is gone. */ clear: number }
+export interface Set3 { at: number; /** Where it hangs, and how big it is. */ x: number; y: number; z: number; r: number; /** It rolls by below the ships: around which line, and how fast. */ ax: number; az: number; spin: number; since: number; /** Everything this close to it is gone. */ clear: number }
 
 /** Every star, its light, its planets and what is built there. */
 export class Stars {
@@ -59,7 +59,8 @@ export class Stars {
   pointer = -1; near = 0; private show = new Float32Array(SIZE);
   /** A defence station on the stage of a battle, when no fleet protects a system. */
   station: { x: number; y: number; z: number; size: number; owner: number; shield: boolean } | null = null;
-  set: Set3 | null = null; private last: Set3 = { at: -1, grow: 1, x: 0, z: 0, clear: 0 }; /** How far the set is built, 0..1. */ staged = 0;
+  set: Set3 | null = null; private last: Set3 = { at: -1, x: 0, y: 0, z: 0, r: 1, ax: 0, az: 1, spin: 0, since: 0, clear: 0 }; /** 1 while a film has its set. */ staged = 0; private roll = { value: new THREE.Vector4(0, 0, 1, 0) };
+  /** The light of the star below a battle. */ readonly glow = new THREE.Color();
   private c = new THREE.Color(); private e = new THREE.Color();
 
   constructor() {
@@ -67,19 +68,21 @@ export class Stars {
     // A star is one flat card that looks at the camera, and every pixel works out where it hits the ball. So it is perfectly round from any distance.
     const FACE = "vec3 V = cameraPosition - at.xyz; float D = length(V); V /= D; vec3 R = normalize(cross(vec3(0., 1., 0.), V)), U = cross(V, R);";
     this.balls = new Many(card, new THREE.ShaderMaterial({
-      uniforms: { ...shared(), gr: grainMap },
-      vertexShader: `attribute vec4 at, tint, edge, kin; varying vec2 p; varying vec4 c, e, k; flat varying vec3 v, r, u; void main() { ${FACE} p = position.xy * 1.02; c = tint; e = edge; k = kin; v = V; r = R; u = U; float s = at.w / sqrt(max(.05, 1. - at.w * at.w / (D * D))); gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + (R * p.x + U * p.y) * s, 1.); }`,
-      fragmentShader: `varying vec2 p; varying vec4 c, e, k; flat varying vec3 v, r, u; uniform sampler2D gr; ${SHARED}
+      uniforms: { ...shared(), gr: grainMap, roll: this.roll },
+      vertexShader: `attribute vec4 at, tint, edge, kin; varying vec2 p; varying vec3 w; varying vec4 c, e, k; flat varying vec4 b; void main() { ${FACE} p = position.xy * 1.02; c = tint; e = edge; k = kin; b = at; float s = at.w / sqrt(max(.002, 1. - at.w * at.w / (D * D))); w = at.xyz + (R * p.x + U * p.y) * s - cameraPosition; gl_Position = projectionMatrix * viewMatrix * vec4(w + cameraPosition, 1.); }`,
+      fragmentShader: `varying vec2 p; varying vec3 w; varying vec4 c, e, k; flat varying vec4 b; uniform sampler2D gr; uniform vec4 roll; ${SHARED}
         // k: a number of its own, spots, depth of the grains, frost. e.a: how far it has swollen. c.a: light.
         vec4 skin(vec3 o, vec3 w, float s, vec2 go) { return texture2D(gr, o.yz * s + go) * w.x + texture2D(gr, o.zx * s + go.yx) * w.y + texture2D(gr, o.xy * s - go) * w.z; }
         void main() {
-          float q = dot(p, p); if (q > 1.) discard; float mu = sqrt(1. - q); vec3 n = r * p.x + u * p.y + v * mu;
+          if (dot(p, p) > 1.) discard; vec3 d = normalize(w), m0 = cameraPosition - b.xyz; float h = dot(m0, d), q = sqrt(max(0., h * h - dot(m0, m0) + b.w * b.w)); vec3 n = normalize(m0 + d * (-h - q)); float mu = clamp(-dot(n, d), 0., 1.), own = fract(k.x + 1.), near = max(0., b.w - 1.) * step(k.x, 0.);
           // Every star turns around its own axis.
-          float a1 = k.x * 6.28, a2 = k.x * 17.; vec3 ax = normalize(vec3(sin(a1) * .6, 1., cos(a2) * .6)); float w = a2 + t * .05, cs = cos(w), sn = sin(w); vec3 o = n * cs + cross(ax, n) * sn + ax * dot(ax, n) * (1. - cs);
-          float hot = e.a; vec3 b = pow(abs(o), vec3(5.)); b /= b.x + b.y + b.z;
+          float a1 = own * 6.28, a2 = own * 17.; vec3 ax = normalize(vec3(sin(a1) * .6, 1., cos(a2) * .6)); float wd = a2 + t * .05; if (k.x < 0.) { ax = roll.xyz; wd = roll.w; } float cs = cos(wd), sn = sin(wd); vec3 o = n * cs + cross(ax, n) * sn + ax * dot(ax, n) * (1. - cs);
+          float hot = e.a; vec3 B = pow(abs(o), vec3(5.)); B /= B.x + B.y + B.z;
           // Boiling: the skin slides over itself twice, and fades from one to the other.
-          vec4 flow = n4(o.xy * .23 + o.z * .17 + k.x + t * .004); vec2 f = (flow.rg - .5) * .34; float p1 = fract(t * .11 + k.x), p2 = fract(p1 + .5), m = abs(p1 * 2. - 1.), S = .62 - .2 * min(1., hot);
-          vec4 g = mix(skin(o, b, S, f * p1 + k.x), skin(o, b, S, f * p2 + k.x + .37), m);
+          vec4 flow = n4(o.xy * .23 + o.z * .17 + k.x + t * .004); vec2 f = (flow.rg - .5) * .34; float p1 = fract(t * .11 + k.x), p2 = fract(p1 + .5), m = abs(p1 * 2. - 1.), S = (.62 - .2 * min(1., hot)) * (1. + near * .19);
+          vec4 g = mix(skin(o, B, S, f * p1 + own), skin(o, B, S, f * p2 + own + .37), m);
+          // From close by: the big cells, with smaller ones in them.
+          if (near > 0.) { vec4 h2 = skin(o, B, S * .27, f * .4 + own), h3 = skin(o, B, S * 3.1, vec2(own)); g = vec4(g.r * (.55 + .5 * h3.r), g.g * (.5 + .7 * h2.g), h2.b, mix(g.a, h2.a, .5)); }
           float cell = mix(1., .34 + .66 * g.r, k.z), big = mix(1., .6 + .5 * g.g, k.z), spot = g.b * k.y * smoothstep(.95, .5, abs(dot(ax, n)));
           float v0 = cell * big * (.86 + .3 * g.a) * (1. - .82 * spot);
           float limb = pow(mu, .52);
@@ -98,7 +101,7 @@ export class Stars {
     }), 480, { at: 4, tint: 4, edge: 4, kin: 4 }, 0);
     this.halos = new Many(card, new THREE.ShaderMaterial({
       ...ADD, uniforms: shared(),
-      vertexShader: `attribute vec4 at, tint, edge, look; varying vec2 p; varying vec4 c, e, k; void main() { ${FACE} p = position.xy * edge.a; c = tint; e = edge; k = look; float s = at.w / sqrt(max(.05, 1. - at.w * at.w / (D * D))); gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + V * at.w * .12 + (R * p.x + U * p.y) * s, 1.); }`,
+      vertexShader: `attribute vec4 at, tint, edge, look; varying vec2 p; varying vec4 c, e, k; void main() { ${FACE} p = position.xy * edge.a; c = tint; e = edge; k = look; float s = at.w / sqrt(max(.002, 1. - at.w * at.w / (D * D))) * (1. - .12 * at.w / D); gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + V * at.w * .12 + (R * p.x + U * p.y) * s, 1.); }`,
       fragmentShader: `varying vec2 p; varying vec4 c, e, k; ${SHARED}
         // p in sizes of the star. k: a number of its own, arcs, how far it has swollen, a bright lens. e.a: how far the card goes. c.a: light.
         void main() {
@@ -194,14 +197,14 @@ export class Stars {
   }
 
   /** How much of a system is there while a film has its set, and how much light it still has. */
-  private size(i: number): number { const s = this.last, k = this.staged; return !k ? 1 : i === s.at ? mix(1, s.grow, k) : mix(1, 0.6 * clamp((Math.hypot(X(i) - s.x, Z(i) - s.z) - s.clear) / 1.2), k); }
+  private size(i: number): number { const s = this.last; return !this.staged || i === s.at ? 1 : 0.6 * clamp((Math.hypot(X(i) - s.x, Z(i) - s.z) - s.clear) / 1.2); }
   private far(i: number): number { return !this.staged || i === this.last.at ? 1 : mix(1, 0.1 + 0.12 * clamp(1 - (distance(i, this.last.at) - 3) / 8), this.staged); }
 
   render(dt: number): void {
     const T = clock.value, { c, e, balls, halos, worlds, orbits, domes, fires, ghosts } = this;
     for (const m of [balls, halos, worlds, orbits, domes, fires, ghosts, ...Object.values(this.built)]) m.clear();
     if (this.set) this.last = this.set;
-    this.staged = clamp(this.staged + (this.set ? dt * 2.6 : -dt * 2)); this.dim.value = 1 - 0.75 * this.staged;
+    this.staged = Number(!!this.set); { const s = this.last; this.roll.value.set(s.ax, 0, s.az, (T - s.since) * s.spin + 1); } this.dim.value = 1 - 0.75 * this.staged;
     for (let i = 0; i < SIZE; i++) {
       const s0 = KINDS[this.land[i]];
       if (!s0) continue;
@@ -213,33 +216,36 @@ export class Stars {
       const lit = (this.lit[i] += (this.bright[i] - this.lit[i]) * k8) * (1 - 0.72 * ash) * this.far(i) * (1 + white * 3);
       // The closer to the end, the faster it beats: once, twice, and then without a pause.
       this.beat[i] += dt * (hot > 0.9 ? 2.5 : hot > 0.55 ? 1.25 : 0.62); const b = this.beat[i] % 1, thump = hot > 0.02 ? (Math.exp(-b * 7) + 0.6 * Math.exp(-Math.max(0, b - 0.22) * 9) * Number(b > 0.22)) * Math.min(1, hot) : 0;
-      const r = mix(s.size * (mine ? 0.92 : 0.74), Math.max(0.62, s.size * 1.15) + 0.14 * hot, Math.min(1, hot)) * big * (1 + 0.11 * thump) * (0.94 + ((i * 13) % 7) * 0.02) * (1 - 0.35 * ash) * (1 + white * 0.4), own = (i * 0.317) % 1;
+      const hero = this.staged > 0 && i === this.last.at, at = this.last, y0 = hero ? at.y : 0.05;
+      const r = hero ? at.r : mix(s.size * (mine ? 0.92 : 0.74), Math.max(0.62, s.size * 1.15) + 0.14 * hot, Math.min(1, hot)) * big * (1 + 0.11 * thump) * (0.94 + ((i * 13) % 7) * 0.02) * (1 - 0.35 * ash) * (1 + white * 0.4), own = (i * 0.317) % 1;
       c.set(s === s0 && this.land[i] === LAND.SUN ? SUNS[(i * 7) % SUNS.length] : s.color); e.set(s.edge);
       if (hot > 0.02) { c.lerp(HOT, Math.min(1, hot * 2)); e.lerp(BLOOD, Math.min(1, hot * 2)); } if (ash > 0.02) { c.lerp(COAL, ash); e.lerp(CINDER, ash); } if (white > 0.02) { c.lerp(PALE, white); e.lerp(PALE, white); }
       const power = s.power * (mine || hot > 0.02 ? 1.12 : 0.62) * lit * (1 + 0.35 * thump), wide = (s.wide + hot * (big > 1.04 && !this.staged ? 2.2 : 1)) * (ash > 0.5 ? 0.6 : 1);
-      balls.set("at", x, 0.05, z, r); balls.set("tint", c.r, c.g, c.b, power); balls.set("edge", e.r, e.g, e.b, hot); balls.set("kin", own, s.spots, s.grain, cold); balls.next();
+      if (hero) this.glow.copy(c).lerp(PALE, 0.25);
+      balls.set("at", x, y0, z, r); balls.set("tint", c.r, c.g, c.b, hero ? power * 0.86 : power); balls.set("edge", e.r, e.g, e.b, hot); balls.set("kin", hero ? own - 1 : own, s.spots, s.grain, cold); balls.next();
       const glow = s.halo * ((mine ? 1 : 0.46) + 0.7 * hot + (big > 1.04 && hot > 0.1 ? 0.5 : 0)) * Math.min(1.2, big) * lit * (1 - 0.7 * ash) * (1 + 0.5 * thump);
-      halos.set("at", x, 0.05, z, r); halos.set("tint", c.r, c.g, c.b, glow); halos.set("edge", e.r, e.g, e.b, Math.max(1.4, wide)); halos.set("look", own, (mine || big > 1.5 ? s.arcs : 0) + 3 * hot * Number(ash < 0.5), hot, this.land[i] === LAND.GIANT && !cold ? (mine ? 1 : 0.4) : hot * 0.5); halos.next();
+      halos.set("at", x, y0, z, r); halos.set("tint", c.r, c.g, c.b, hero ? glow * 0.6 : glow); halos.set("edge", e.r, e.g, e.b, hero ? 1.7 : Math.max(1.4, wide)); halos.set("look", own, (mine || big > 1.5 ? s.arcs : 0) + 3 * hot * Number(ash < 0.5), hot, this.land[i] === LAND.GIANT && !cold ? (mine ? 1 : 0.4) : hot * 0.5); halos.next();
       if (hot > 0.25 && !this.staged) for (let k = 0; k < 6; k++) { const j = AROUND[i][k]; if (j < 0 || !isOpen(this.land[j]) || !fires.room) continue; const go = clamp(hot * 1.15 - 0.22 + 0.07 * Math.sin(T * 1.3 + k * 2)); fires.set("at", x, z, X(j), Z(j)); fires.set("look", go, own + k * 0.17, (0.35 + 0.75 * hot) * Math.min(1, big) * lit, k % 2 ? 1 : -1); fires.next(); }
     }
     for (const p of this.planets) {
       const big = this.scale[p.i] * this.size(p.i), blow = this.struck.get(p.i), gone = blow ? T - blow.at : 0;
       if (big <= 0.01) continue;
-      const a = p.angle + T * p.speed, hero = this.staged > 0 && p.i === this.last.at, far = p.radius * (hero ? mix(1, this.last.grow * 0.82, this.staged) : Math.min(1.25, big)), show = hero ? 1 : this.show[p.i];
-      let x = X(p.i) + Math.cos(a) * far, z = Z(p.i) + Math.sin(a) * far, y = 0.06;
+      const a = p.angle + T * p.speed, hero = this.staged > 0 && p.i === this.last.at, far = hero ? this.last.r * (1.15 + p.radius * 1.1) : p.radius * Math.min(1.25, big), show = hero ? 1 : this.show[p.i];
+      let x = X(p.i) + Math.cos(a) * far, z = Z(p.i) + Math.sin(a) * far, y = hero ? this.last.y + this.last.r * 0.5 : 0.06;
       // A front of fire takes the planets with it.
       if (blow) { const dx = x - blow.x, dz = z - blow.z, l = Math.hypot(dx, dz) || 1, v = gone * (3.6 + (p.look % 3) * 0.9) * Math.exp(-gone * 0.4); x += (dx / l) * v; z += (dz / l) * v; y += gone * (0.9 + (p.look % 4) * 0.4) - gone * gone * 0.35; }
-      if (show > 0.02 && !blow) { orbits.set("at", X(p.i), show * Math.min(1, big) * this.far(p.i), Z(p.i), far); orbits.next(); }
+      if (show > 0.02 && !blow && !hero) { orbits.set("at", X(p.i), show * Math.min(1, big) * this.far(p.i), Z(p.i), far); orbits.next(); }
       const keep = blow ? clamp(1.5 - gone) : 1;
       if (p.built) { if (!hero) this.build(PARTS[p.built], p.i, x, y + 0.04, z, 1.55 * pop((T - p.born) / 0.55) * Math.min(1, big) * keep, T * 0.5 + p.i); continue; }
-      const size = p.size * (hero ? 2.2 : 1) * Math.min(1, big) * (blow ? 1.5 * keep : mix(0.55, 1.25, show)) * (1 - this.ash[p.i] * Number(!blow)), dark = this.lit[p.i] * this.far(p.i) * mix(0.62, 1, show);
+      const size = p.size * (hero ? 1.6 * this.last.r : 1) * Math.min(1, big) * (blow ? 1.5 * keep : mix(0.55, 1.25, show)) * (1 - this.ash[p.i] * Number(!blow)), dark = this.lit[p.i] * this.far(p.i) * mix(0.62, 1, show);
       if (size < 0.01) continue;
       const w = WORLDS[p.look]; worlds.set("at", x, y, z, size); c.set(w[0]).multiplyScalar(dark); worlds.set("a", c.r, c.g, c.b, Z(p.i)); c.set(w[1]).multiplyScalar(dark); worlds.set("b", c.r - w[2] * 2, c.g, c.b, X(p.i)); worlds.next();
     }
-    for (const k of this.cores) this.build("core", k.i, X(k.i), 0.06, Z(k.i), 1.55 * pop((T - k.born) / 0.7) * this.scale[k.i] * this.size(k.i), T * 0.22);
+    for (const k of this.cores) if (!this.staged || k.i !== this.last.at) this.build("core", k.i, X(k.i), 0.06, Z(k.i), 1.55 * pop((T - k.born) / 0.7) * this.scale[k.i] * this.size(k.i), T * 0.22);
     const st = this.station;
     if (st) { const m = this.built.fort, q = this.color(st.owner); m.set("at", st.x, st.y, st.z, st.size); m.set("turn", T * 0.25, 0.12, 0, 0); m.set("tint", q.r, q.g, q.b, 1); m.set("lamp", st.x, st.y - 2, st.z, 0); m.next(); if (st.shield) { domes.set("at", st.x, st.y - 0.34 * st.size, st.z, 0.62 * st.size); domes.set("tint", q.r, q.g, q.b, 1.1); domes.next(); } }
     for (const d of this.shields) {
+      if (this.staged && d.i === this.last.at) continue;
       const q = this.color(this.owners[d.i]), on = pop((T - d.born) / 0.7) * this.size(d.i), war = this.held.has(d.i) ? clamp(1 - (T - this.held.get(d.i)!) / 1.6) : 0;
       if (on < 0.02) continue;
       domes.set("at", X(d.i), -0.02, Z(d.i), (d.strong ? 1.08 : 0.98) * on * (1 + 0.05 * war)); domes.set("tint", q.r, q.g, q.b, war ? 2 + 1.6 * war : d.strong ? 1.5 : 1); domes.next();

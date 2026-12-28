@@ -5,12 +5,12 @@ import { SIZE, isOpen } from "../map.ts";
 import type { Content } from "../spec.ts";
 import { fireOf } from "../suns.ts";
 import type { Arrow } from "./arrows.ts";
-import { BEATS, HULL, clockOf, lens, pose, stage, type Actor, type Party, type Pose, type Stage as Set } from "./choreo.ts";
+import { HULL, KILL, clockOf, lens, pose, staging, trail, type Actor, type Party, type Pose, type Stage as Set, type V3 } from "./choreo.ts";
 import { FIRE, WHITE } from "./effects.ts";
+import { ENGINES } from "./art.ts";
 import { BITS, type Fleet } from "./fleets.ts";
 import { X, Z, aim, clamp, clock, ease, mix } from "./look.ts";
 import type { ToneName } from "./sounds.ts";
-import { starSize } from "./stars.ts";
 import type { FlareView, Seen, Shot } from "./view.ts";
 
 export interface Known { land: number[]; lanes: number[]; suns: number[]; /** Suns that are cold. */ calm: number[] }
@@ -23,12 +23,12 @@ export interface Stage {
   /** These systems burnt, and a sun is gone. */ burnt(at: number, tiles: readonly number[]): void;
   /** Where the camera goes when the film is over. */ home(): Shot;
 }
-type Act = { k: "reveal" | "fly" | "card" | "burst" | "end"; from: number; to: number } | { k: "fight"; from: number; to: number; fight: Fight };
+type Act = { k: "reveal" | "fly" | "card" | "burst" | "end"; from: number; to: number } | { k: "fight"; from: number; to: number; fight: Fight; /** Its battle, and what still has to be worked out of it. */ set?: Set; work: Generator<void, Set>; order: number[] };
 interface Mover { f: Fleet; flight: Flight; x: number; y: number; z: number; tx: number; ty: number; tz: number; from: number; long: number; /** It waits here until its battle is shown. */ fight: Fight | null; gone: boolean; bow: number }
 /** A ship on the stage of a battle. */
 interface Player { a: Actor; q: Pose; f: Fleet; seen: boolean }
 /** A part of a ship that broke. */
-interface Bit { f: Fleet; vx: number; vy: number; vz: number; a: number; b: number; c: number; born: number; smoke: number; size: number; grow: number }
+interface Bit { f: Fleet; vx: number; vy: number; vz: number; a: number; b: number; c: number; born: number; smoke: number; size: number }
 
 /** Plays a round back: all plans at once, the best battles from close by, and the sun that bursts. */
 export class Replay {
@@ -51,17 +51,13 @@ export class Replay {
   get part(): string { return this.acts[this.act]?.k ?? ""; }
 
   start(film: Film, known: Known): void {
-    const c = this.s.content(), P = parts(film, c), me = this.s.me(), { view } = this.s, b = film.before;
+    const c = this.s.content(), me = this.s.me(), P = parts(film, c, me), { view } = this.s, b = film.before;
     this.film = film; this.t = 0; this.act = -1; this.movers = []; this.players = []; this.bits = []; this.set = null; this.waves = []; this.lost = 0; this.told = false; this.frost = new Set(known.calm.flatMap((v, i) => (v ? [i] : []))); this.stageOf = "calm"; this.fight = null; this.launched.clear();
     this.land = known.land.slice(); this.lanes = known.lanes.slice(); this.suns = known.suns.slice(); this.calm = known.calm.slice();
     this.seen = { owners: unpack(b.owners), ships: unpack(b.ships), builds: unpack(b.builds), wrecks: unpack(b.wrecks), done: Array(SIZE).fill(0) };
     this.home = this.s.home();
-    // Your own battles first, and then the biggest of the others.
-    const mine = (f: Fight) => f.holder === me || f.sides.some((x) => x.by === me), best = [...film.fights].sort((x, y) => Number(mine(y)) - Number(mine(x)) || y.score - x.score).slice(0, P.fights);
-    // The best one last.
-    best.reverse();
     let t = P.reveal; this.acts = [{ k: "reveal", from: 0, to: t }, { k: "fly", from: t, to: (t += P.fly) }];
-    for (const fight of best) this.acts.push({ k: "fight", from: t, to: (t += P.fight), fight });
+    for (const { fight, long } of P.fights) { const [parties, order] = this.cast(fight); this.acts.push({ k: "fight", from: t, to: (t += long), fight, order, work: staging(parties, view.camera.aspect, long, fight.at + film.round) }); }
     if (P.card) this.acts.push({ k: "card", from: t, to: (t += P.card) });
     if (P.burst) this.acts.push({ k: "burst", from: t, to: (t += P.burst) });
     this.acts.push({ k: "end", from: t, to: t + P.end });
@@ -70,7 +66,7 @@ export class Replay {
   skip(): void { if (this.film) this.finish(); }
   private finish(): void {
     for (const b of this.film!.bursts) this.s.burnt(b.at, [b.at, ...b.burnt]);
-    this.film = null; this.arrows = []; this.s.view.flying = []; this.s.view.stars.set = null; this.players = []; this.bits = []; this.s.versus(null); this.s.toll(-1, ""); this.s.view.wall.clear(); this.s.view.wall.done(); this.s.view.speed = 7; this.s.view.stars.scale.fill(1);
+    this.film = null; this.arrows = []; this.s.view.flying = []; this.s.view.stars.set = null; this.s.view.stars.station = null; this.s.view.eye = null; this.set = null; this.s.view.effects.wind.set(0, 0, 0); this.s.view.trails.clear(); this.s.view.trails.done(); this.players = []; this.bits = []; this.s.versus(null); this.s.toll(-1, ""); this.s.view.wall.clear(); this.s.view.wall.done(); this.s.view.speed = 7; this.s.view.stars.scale.fill(1);
     this.s.view.fields.shock(0, 0, 0, 0, 0); this.s.view.fields.shock(1, 0, 0, 0, 0); this.s.view.deep.flash(0, 0, 0, 1);
     this.s.view.goal = { ...this.home }; this.s.dirty();
   }
@@ -111,7 +107,7 @@ export class Replay {
       for (const [i, o] of f.settled) { seen.owners[i] = o; view.effects.ring(X(i), Z(i), this.s.color(o), 1.6, 0.9); }
       this.s.dirty();
     }
-    if (a.k === "fight") this.openFight(a.fight);
+    if (a.k === "fight") this.openFight(a);
     if (a.k === "card") this.openCard();
     if (a.k === "burst") {
       const own = f.bursts.map((b) => ({ b, v: b.burnt.filter((i) => seen.owners[i] === me).length * 10 + b.burnt.filter((i) => seen.owners[i]).length - Math.hypot(X(b.at) - this.home.x, Z(b.at) - this.home.z) * 0.05 })).sort((x, y) => y.v - x.v)[0].b;
@@ -130,7 +126,9 @@ export class Replay {
     }
   }
   private leave(a: Act): void {
-    if (a.k === "fight") { if (!this.done) this.decide(a.fight); this.rest(a.fight); this.s.view.stars.set = null; this.players = []; this.bits = []; this.set = null; this.s.versus(null); }
+    if (a.k === "fight") { if (!this.done) this.decide(a.fight); this.rest(a.fight); const { view } = this.s; view.stars.set = null; view.eye = null; view.effects.clear(); view.effects.wind.set(0, 0, 0); view.trails.clear(); view.trails.done(); this.players = []; this.bits = []; this.queue = []; this.set = null; this.s.versus(null);
+      // Back at the map: close to where it happened, and then up.
+      view.shot({ x: X(a.fight.at), z: Z(a.fight.at) + 0.4, d: 8.5, steep: 0.5 }, true); view.shot({ ...this.home }); }
     if (a.k === "fly") for (const m of this.movers) if (!m.gone && !m.fight) this.arrive(m);
   }
 
@@ -167,108 +165,118 @@ export class Replay {
 
   // ---------------------------------------------------------------- fighting
 
-  // The stage hangs above the star they fight for. `spin` is which way the camera goes around, and `ox` where its middle is.
-  private ox = 0; private oy = 0; private oz = 0; private way = 0; private from: number[] = [];
+  // The stage hangs above the star they fight for, turned by `way`.
+  private ox = 0; private oy = 0; private oz = 0; private way = 0; private queue: { t: number; f: () => void }[] = []; private clockT = 0; private flow = { x: 0, y: 0, z: 0 };
+  /** Who is in a battle. Whoever attacks is on the left, except when that is somebody else and you are the other one. */
+  private cast(g: Fight): [Party[], number[]] {
+    const p: Party[] = g.sides.slice(0, 3).map((s) => ({ by: s.by, strength: s.strength, left: s.left, back: s.left > 0 && s.by !== g.winner, station: false }));
+    if (g.holder && p.length < 3) p.push({ by: g.holder, strength: g.guard || Math.max(1, g.wall), left: g.winner === g.holder ? g.guard || 1 : 0, back: false, station: !g.guard });
+    if (p.length === 2 && p[1].by === this.s.me()) p.reverse();
+    return [p, p.map((x) => x.by)];
+  }
   /** A place of the stage in the galaxy. */
   private put(x: number, y: number, z: number, o: { x: number; y: number; z: number }): void { const s = Math.sin(this.way), c = Math.cos(this.way); o.x = this.ox + x * c + z * s; o.y = this.oy + y; o.z = this.oz - x * s + z * c; }
-  private openFight(g: Fight): void {
-    const { view } = this.s, me = this.s.me(), f = this.film!, x = X(g.at), z = Z(g.at), star = 2.1, aspect = view.camera.aspect;
-    this.fight = g; this.done = false; this.shots = 0; this.players = []; this.bits = []; this.spin = (g.at + f.round) % 2 ? 1 : -1;
+  /** Works on the battles that are still to come, for a few milliseconds. */
+  private prepare(): void { const until = performance.now() + 4; for (const a of this.acts) if (a.k === "fight" && !a.set) for (;;) { const r = a.work.next(); if (r.done) { a.set = r.value; break; } if (performance.now() > until) return; } }
+  private openFight(a: Extract<Act, { k: "fight" }>): void {
+    const { view } = this.s, g = a.fight, x = X(g.at), z = Z(g.at); while (!a.set) { const r = a.work.next(); if (r.done) a.set = r.value; }
+    const s = (this.set = a.set), sun = s.star; this.fight = g; this.done = false; this.shots = 0; this.bits = []; this.queue = []; this.clockT = s.start;
     for (const m of this.movers) if (!m.gone && m.fight === g) m.gone = true;
-    // The camera looks inwards, so that the black hole is far behind the battle and not in front of it.
-    const far = Math.hypot(x, z); this.way = (far > 1 ? Math.atan2(x, z) : 0) + this.spin * (far > 6 ? 0.72 : 0.3); this.way = Math.atan2(Math.sin(this.way), Math.cos(this.way));
-    const parties: (Party & { from: number })[] = g.sides.slice(0, 3).map((s) => ({ by: s.by, strength: s.strength, left: s.left, back: s.left > 0 && s.by !== g.winner, station: false, from: s.from }));
-    if (g.holder && parties.length < 3) parties.push({ by: g.holder, strength: g.guard || 1, left: g.winner === g.holder ? g.guard || 1 : 0, back: false, station: !g.guard, from: -1 });
-    // Everybody comes in from the side where they were on the map. On an upright screen you are always in front.
-    const right = (i: number) => (i < 0 ? 0 : (X(i) - x) * Math.cos(this.way) - (Z(i) - z) * Math.sin(this.way));
-    if (parties.length > 1) { const swap = aspect < 0.8 ? parties[1].by === me : right(parties[0].from) > right(parties[1].from) + 0.01; if (swap) [parties[0], parties[1]] = [parties[1], parties[0]]; }
-    this.from = parties.map((p) => p.from);
-    const s = (this.set = stage(parties, aspect)), grow = star / starSize(this.land[g.at]);
-    this.ox = x + Math.sin(this.way) * 2.7; this.oy = star + (s.tall ? 0.9 : 0.42); this.oz = z + Math.cos(this.way) * 2.7;
-    view.effects.clear(); view.stars.set = { at: g.at, grow, x, z, clear: 5.2 };
-    this.players = s.actors.map((a) => ({ a, seen: false, q: pose(s, a, -1), f: { x: 0, y: -9, z: 0, face: 0, bank: 0, pitch: 0, strength: 1, owner: parties[a.side].by, size: a.size, burn: 1, stretch: 0, lampX: x, lampZ: z, lampY: this.oy - 1.4, marks: 0, seed: a.n + a.side * 3.1, only: a.kind } }));
-    view.speed = 5.5; this.look(0, true);
-    // From one battle to the next it is a cut, and only the first one is a flight down from the map.
-    if (view.stars.staged > 0.6) { view.shot({ ...view.goal, d: view.goal.d * 1.22, turn: view.goal.turn! - this.spin * 0.16 }, true); this.look(0, true); } this.s.versus(g, parties.map((p) => p.by)); this.s.tone("jump", 0.5); this.s.dirty();
+    // The black hole should not be right behind the ships, so of all ways to turn the stage we take the one that keeps it to the side.
+    const spot = (w: number) => { this.way = w; this.ox = this.oy = this.oz = 0; const o = { x: 0, y: 0, z: 0 }; this.put(...sun.at, o); this.ox = x - o.x; this.oy = 0.05 - o.y; this.oz = z - o.z; };
+    let best = 0, most = -9; for (let k = 0; k < 8; k++) {
+      const w = ((k + (g.at % 8) / 8) / 8) * Math.PI * 2 - Math.PI, p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0 }; spot(w); let least = 9;
+      for (const c of s.cuts) { const l = lens(s, Math.min(c.from + 0.5, s.end)); this.put(...l.eye, p); this.put(...l.at, q); const d = Math.atan2(q.x - p.x, q.z - p.z) - Math.atan2(-p.x, -p.z); least = Math.min(least, Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))); } if (Math.min(least, 0.8) > most + 0.01) { most = Math.min(least, 0.8); best = w; }
+    }
+    spot(best);
+    const f = { x: 0, y: 0, z: 0 }, n = Math.sin(best), c = Math.cos(best); this.put(...s.drift, f); this.flow = { x: this.ox - f.x, y: this.oy - f.y, z: this.oz - f.z };
+    view.effects.clear(); view.effects.wind.set(this.flow.x, this.flow.y, this.flow.z); view.stars.set = { at: g.at, x, y: 0.05, z, r: sun.r, ax: n, az: c, spin: sun.spin, since: clock.value, clear: Math.max(8, sun.r + 3) };
+    this.players = s.actors.map((p, i) => ({ a: p, seen: false, q: pose(s, i, s.start), f: { x: 0, y: -99, z: 0, face: 0, bank: 0, pitch: 0, strength: 1, owner: s.parties[p.side].by, size: p.size, burn: 1, stretch: 0, lampX: x, lampZ: z, lampY: 0.05, marks: 0, seed: p.n + p.side * 3.1, only: p.kind, hurt: 0 } }));
+    this.look(s.start); this.s.versus(g, a.order); this.s.tone("jump", 0.5); this.s.dirty();
   }
   /** Points the camera at the battle. */
-  private look(T: number, first = false): void {
-    const { view } = this.s, l = lens(this.set!, T, this.s.content().film.main.fight, this.spin), o = { x: 0, y: 0, z: 0 };
-    this.put(l.x, l.y, 0, o); if (!first && T > 0.5) view.speed = 9;
-    view.goal = { x: o.x, y: o.y + 0.2, z: o.z, d: l.far / 1.2, steep: 0.07, turn: this.way + l.turn };
-  }
+  private look(t: number): void { const l = lens(this.set!, t), { o, o2 } = this; this.put(...l.eye, o); this.put(...l.at, o2); this.s.view.eye = { x: o.x, y: o.y, z: o.z, tx: o2.x, ty: o2.y, tz: o2.z, roll: l.roll }; }
   private o = { x: 0, y: 0, z: 0 }; private o2 = { x: 0, y: 0, z: 0 };
-  /** Somewhere on the hull of the big ship of a side. */
-  private hull(side: number, spread: number, o: { x: number; y: number; z: number }): void {
-    const p = this.players.find((q) => q.a.side === side && q.a.lead)!, [w, , up, , front] = HULL[p.a.kind], s = p.a.size, r = () => (Math.random() - 0.5) * 2 * spread;
-    this.put(p.q.x + p.q.dx * front * s * 0.35 + r() * w * s, p.q.y + up * s * 0.3 + r() * up * s * 0.6, p.q.z + p.q.dz * front * s * 0.35 + r() * w * s, o);
+  /** Somewhere on the hull of a ship. */
+  private hull(i: number, spread: number, o: { x: number; y: number; z: number }): void {
+    const { q, a } = this.players[i], [w, , up, back, front] = HULL[a.kind], s = a.size, r = () => (Math.random() - 0.5) * 2 * spread, k = mix(-back * 0.6, front * 0.5, 0.5 + r() * 0.5) * s;
+    this.put(q.x + q.dx * k + r() * w * s * 0.5, q.y + q.dy * k + up * s * (0.3 + r() * 0.4), q.z + q.dz * k + r() * w * s * 0.5, o);
   }
   private brawl(a: Extract<Act, { k: "fight" }>, dt: number): void {
-    const { view, tone } = this.s, e = view.effects, g = a.fight, T = this.t - a.from, s = this.set!, t = clockOf(T), { o, o2 } = this;
-    this.look(T);
-    for (const p of this.players) {
-      const was = p.seen, q = pose(s, p.a, t, p.q), f = p.f; p.seen = q.on;
-      if (!p.a.kind) { if (q.on) { this.put(q.x, q.y, q.z, f); view.stars.station = { x: f.x, y: f.y, z: f.z, size: p.a.size * Math.min(1, T * 3), owner: f.owner, shield: g.shield }; } else view.stars.station = null; continue; }
-      if (!q.on) { if (was && t > BEATS.kill && !p.a.lead) { view.effects.boom(f.x, f.y, f.z, this.s.color(f.owner), 0.7); this.wreck(f, p.a.kind, 1.6); tone("boom", 0.25); } continue; }
+    const { view, tone } = this.s, e = view.effects, g = a.fight, T = this.t - a.from, s = this.set!, t = clockOf(s, T), { o, o2 } = this, step = Math.max(0, t - this.clockT), c = Math.cos(this.way), n = Math.sin(this.way);
+    this.clockT = t; this.look(t); view.trails.clear();
+    this.players.forEach((p, i) => {
+      const was = p.seen, q = pose(s, i, t, p.q), f = p.f, col = this.s.color(f.owner), [w, , , back] = HULL[p.a.kind]; p.seen = q.on;
+      if (!p.a.kind) { if (q.on) { this.put(q.x, q.y, q.z, f); view.stars.station = { x: f.x, y: f.y, z: f.z, size: p.a.size, owner: f.owner, shield: g.shield || g.wall > 1 }; } else view.stars.station = null; return; }
+      if (!q.on) { if (was && !p.a.lead) { e.boom(f.x, f.y, f.z, col, 0.75 * p.a.size + 0.2); this.wreck(f, p.a.kind); tone("boom", 0.25); } return; }
       this.put(q.x, q.y, q.z, f);
-      const c = Math.cos(this.way), n = Math.sin(this.way), [face, pitch] = aim(q.dx * c + q.dz * n, q.dy, -q.dx * n + q.dz * c); f.face = face; f.pitch = pitch; f.bank = q.bank; f.burn = q.burn; f.stretch = q.stretch;
-      if (!was) { e.flash(3, f.x, f.y, f.z, this.s.color(f.owner), 1.4 * p.a.size + 0.6, 0.4); }
-      // The small ones draw lines through space.
-      if (!p.a.lead && q.burn > 0.7) e.spark(f.x, f.y, f.z, this.s.color(f.owner), 0, 0, 0, 0.5, 0.075, 0);
-      // A big ship that is losing burns before it goes.
-      const left = s.parties[p.a.side].left, hurt = left < s.parties[p.a.side].strength ? clamp((t - 1.3) / 0.9) : 0;
-      if (p.a.lead && hurt && Math.random() < dt * 26 * hurt) { this.hull(p.a.side, 0.6, o); if (Math.random() < 0.5) e.flash(4, o.x, o.y, o.z, WHITE, 0.4 + 0.4 * hurt, 0.9); e.spark(o.x, o.y, o.z, FIRE, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8, 0.6, 0.12); }
-    }
+      const [face, pitch] = aim(q.dx * c + q.dz * n, q.dy, -q.dx * n + q.dz * c); f.face = face; f.pitch = pitch; f.bank = q.bank; f.burn = q.burn; f.stretch = q.stretch;
+      if (!was && s.start < 0.4 && s.drift[0] < 5) e.flash(3, f.x, f.y, f.z, col, 1.4 * p.a.size + 0.6, 0.4);
+      // A ribbon of light after every engine. It bends with the flight.
+      const E = ENGINES[p.a.kind], side = Math.max(...E.map((x) => Math.abs(x[0]))), long = 0.3 + 0.12 * q.burn; for (const k of side > 0.05 ? [-1, 1] : [0]) {
+        const line: V3[] = Array.from({ length: 14 }, (_, m) => trail(s, i, t, (m / 13) * long)), rx = q.dz, rz = -q.dx; view.trails.add(line.map((v) => { const x = { x: 0, y: 0, z: 0 }; this.put(v[0] - q.dx * back * p.a.size + rx * side * k * p.a.size, v[1] - q.dy * back * p.a.size, v[2] - q.dz * back * p.a.size + rz * side * k * p.a.size, x); return x; }), col, (p.a.lead ? 0.1 : 0.06) * (0.6 + w * p.a.size), 0.9 * Math.min(1, q.burn));
+      }
+      // A ship that is losing burns before it goes.
+      const left = s.parties[p.a.side].left, hurt = p.a.dies < 90 ? clamp((t - p.a.dies + (p.a.lead ? 1.6 : 0.7)) / 1.4) : left < s.parties[p.a.side].strength && p.a.lead ? 0.55 * clamp((t - 1.5) / 1.4) : 0; f.hurt = hurt;
+      if (hurt && Math.random() < dt * (p.a.lead ? 34 : 14) * hurt) { this.hull(i, 0.7, o); if (Math.random() < 0.6) e.flash(4, o.x, o.y, o.z, WHITE, (0.3 + 0.35 * hurt) * p.a.size, 0.8); e.spark(o.x, o.y, o.z, FIRE, (Math.random() - 0.5) * 0.8, 0.4 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8, 0.5, 0.1); }
+    });
     while (this.shots < s.guns.length && s.guns[this.shots].t <= t) {
-      const n = s.guns[this.shots++], p = this.players[n.actor], from = p.a, q = p.q, c = this.s.color(s.parties[n.side].by), foe = s.parties[n.to], nose = HULL[from.kind][4] * from.size;
-      if (!q.on) continue;
-      this.put(q.x + q.dx * nose, q.y + q.dy * nose + 0.02, q.z + q.dz * nose, o); this.hull(n.to, n.look === "tracer" ? 0.9 : 0.4, o2);
-      const x1 = o2.x, y1 = o2.y, z1 = o2.z, big = n.look !== "tracer", last = n.last, hold = !last || foe.left > 0;
+      const m = s.guns[this.shots++], p = this.players[m.actor], aimed = this.players[m.to], from = p.a, q = p.q, col = this.s.color(p.f.owner), foe = s.parties[aimed.a.side], nose = HULL[from.kind][4] * from.size * 0.95, big = m.look !== "tracer", last = m.last;
+      if (!q.on || m.t < s.start || !aimed.q.on) continue;
+      // Big ships shoot from their decks, small ones from their nose.
+      if (from.kind === 0) this.put(q.x + (Math.random() - 0.5), q.y + 0.5, q.z + (Math.random() - 0.5), o); else if (from.kind > 2) { this.hull(m.actor, 0.8, o); o.y += 0.1; } else { const k = (this.shots % 2 ? 1 : -1) * 0.16 * from.size; this.put(q.x + q.dx * nose + q.dz * k, q.y + q.dy * nose, q.z + q.dz * nose - q.dx * k, o); }
+      this.hull(m.to, big ? 0.6 : 0.9, o2); if (m.miss) { const r = 0.5 + aimed.a.size * 0.5; o2.x += (Math.random() - 0.5) * r; o2.y += (Math.random() < 0.5 ? -1 : 1) * r; o2.z += (Math.random() - 0.5) * r; const k = 2.4; o2.x = o.x + (o2.x - o.x) * k; o2.y = o.y + (o2.y - o.y) * k; o2.z = o.z + (o2.z - o.z) * k; }
+      const station = !aimed.a.kind, dome = 0.62 * aimed.a.size; if (station && foe.left > 0 && !m.miss) { const f = aimed.f, d = Math.hypot(o.x - f.x, o.y - f.y, o.z - f.z), k = dome / Math.max(dome, d); o2.x = f.x + (o.x - f.x) * k; o2.y = Math.max(f.y - 0.3, f.y + (o.y - f.y) * k * 0.8); o2.z = f.z + (o.z - f.z) * k; }
+      const x1 = o2.x, y1 = o2.y, z1 = o2.z, hold = aimed.a.lead && (!last || foe.left > 0), size = aimed.a.size * (HULL[aimed.a.kind][3] + HULL[aimed.a.kind][4]) * 0.5;
       const land = () => {
-        if (this.set !== s) return;
-        const long = s.long[n.to];
+        if (this.set !== s || m.miss) return;
         // Its shield lights up where it is hit, as long as it still has one.
-        if (hold) e.flash(2, x1, y1, z1, this.s.color(foe.by), big ? 0.35 + long * 0.32 : 0.34, big ? 0.5 : 0.28);
-        e.flash(0, x1, y1, z1, FIRE, big ? 0.9 : 0.35, 0.18); e.burst(x1, y1, z1, FIRE, big ? 16 : 4, big ? 2.6 : 1.4, big ? 0.8 : 0.6);
-        if (big) { view.jolt(last ? 0.5 : 0.24); tone("clash", last ? 0.5 : 0.22); }
+        if (hold) e.flash(2, x1, y1, z1, this.s.color(foe.by), big ? 0.35 + size * 0.4 : 0.36, big ? 0.5 : 0.28);
+        e.flash(0, x1, y1, z1, FIRE, big ? 0.8 : 0.32, 0.16); e.burst(x1, y1, z1, FIRE, big ? 12 : 3, big ? 2.6 : 1.4, big ? 0.7 : 0.5);
+        if (big) { view.jolt(last ? 0.5 : 0.2); tone("clash", last ? 0.5 : 0.2); }
       };
-      e.flash(0, o.x, o.y, o.z, c, big ? 0.75 : 0.26, 0.14);
-      if (n.look === "beam") e.shot(o.x, o.y, o.z, x1, y1, z1, c, last ? 0.4 : 0.26, land, 60, 1);
-      else e.shot(o.x, o.y, o.z, x1, y1, z1, c, big ? (last ? 0.34 : 0.25) : 0.06, land, big ? (last ? 17 : 12) : 15, big ? 0.16 : 0.22);
+      e.flash(0, o.x, o.y, o.z, col, big ? 0.6 : 0.24, 0.12);
+      if (m.look === "beam") e.shot(o.x, o.y, o.z, x1, y1, z1, col, last ? 0.42 : 0.26, land, 90, 1); else e.shot(o.x, o.y, o.z, x1, y1, z1, col, big ? (last ? 0.3 : 0.2) : 0.055, land, big ? 26 : 32, big ? 0.16 : 0.2);
       tone("laser", big ? 0.2 : 0.07 + Math.random() * 0.04);
     }
-    if (!this.done && T >= BEATS.kill) this.decide(g);
-    this.drift(dt * (t === clockOf(T - 0.001) ? 0.02 : T < BEATS.kill + BEATS.freeze + BEATS.slow ? 0.45 : 1));
+    for (let i = this.queue.length - 1; i >= 0; i--) if (this.queue[i].t <= t) this.queue.splice(i, 1)[0].f();
+    if (!this.done && t >= KILL) this.decide(g);
+    this.drift(step); { const v = view.eye!; view.trails.fly(v, this.flow, t); }
+    e.wind.set(this.flow.x, this.flow.y, this.flow.z).multiplyScalar(dt ? step / dt : 0);
   }
-  /** A ship breaks in three, and the parts go their own way. */
-  private wreck(f: Fleet, kind: number, power: number, vx = 0, vz = 0, grow = 0): void {
+  /** A ship breaks in three, and the parts are gone from where it was before you can blink. They never stay in line. */
+  private wreck(f: Fleet, kind: number, vx = 0, vz = 0): void {
+    const s = Math.sin(f.face), c = Math.cos(f.face), long = (HULL[kind][3] + HULL[kind][4]) * f.size, v = long * 1.5 + 0.8, up = Math.random() < 0.5 ? 1 : -1;
     for (let part = 0; part < 3; part++) {
-      if (this.bits.length > 60) return;
-      const along = BITS[kind][part] * f.size, r = () => Math.random() - 0.5, s = Math.sin(f.face), c = Math.cos(f.face), away = (part - 1) * power * 0.55;
-      this.bits.push({ f: { ...f, only: kind, part, marks: 0, stretch: 0, x: f.x + s * along, y: f.y + Math.sin(f.pitch) * along, z: f.z + c * along }, vx: s * away + r() * power * 0.7 + vx, vy: r() * power * 0.6 + power * 0.12, vz: c * away + r() * power * 0.7 + vz, a: r() * 2.4 * power, b: r() * 3 * power, c: r() * 4 * power, born: clock.value, smoke: 0, size: f.size, grow });
+      if (this.bits.length > 70) return;
+      const along = BITS[kind][part] * f.size, r = () => Math.random() - 0.5, away = [-0.75, 0.15, 0.8][part], side = [0.75, -0.85, 0.5][part] * up, high = [0.55, -0.5, 0.7][part] * up;
+      this.bits.push({ f: { ...f, only: kind, part, marks: 0, stretch: 0, x: f.x + s * along, y: f.y + Math.sin(f.pitch) * along, z: f.z + c * along }, vx: (s * away + c * side) * v + vx, vy: (high + r() * 0.3) * v, vz: (c * away - s * side) * v + vz, a: r() * 7, b: (3 + r() * 3) * (part - 1 || 0.6), c: r() * 9, born: clock.value, smoke: 0, size: f.size });
     }
+    // And small pieces everywhere.
+    for (let i = 0; i < 3 + kind * 2 && this.bits.length < 70; i++) { const a = Math.random() * 7, u = Math.random() * 2 - 1, q = Math.sqrt(1 - u * u), w = v * (0.6 + Math.random()); this.bits.push({ f: { ...f, only: 1 + (i % 2), part: i % 3, marks: 0, stretch: 0, size: 0.1 }, vx: Math.cos(a) * q * w + vx, vy: u * w * 0.8, vz: Math.sin(a) * q * w + vz, a: Math.random() * 14 - 7, b: Math.random() * 14 - 7, c: Math.random() * 14 - 7, born: clock.value, smoke: i % 3 ? 99999 : 0, size: (0.1 + Math.random() * 0.16) * f.size }); }
   }
   private drift(dt: number): void {
-    const e = this.s.view.effects, T = clock.value;
+    const e = this.s.view.effects, T = clock.value, w = this.set ? this.flow : STILL;
     for (let i = this.bits.length - 1; i >= 0; i--) {
-      const b = this.bits[i], f = b.f, age = T - b.born, k = Math.exp(-dt * 0.55);
+      const b = this.bits[i], f = b.f, age = T - b.born, k = Math.exp(-dt * 0.7);
       if (age > 2.6) { this.bits.splice(i, 1); continue; }
-      b.vx *= k; b.vy *= k; b.vz *= k; f.x += b.vx * dt; f.y += b.vy * dt; f.z += b.vz * dt; f.face += b.a * dt; f.pitch += b.b * dt; f.bank += b.c * dt; f.size = b.size * clamp((2.6 - age) * 1.6);
-      if (T > b.smoke && age < 1.7) { b.smoke = T + 0.07 + Math.random() * 0.06; e.flash(age < 0.7 && Math.random() < 0.55 ? 1 : 4, f.x, f.y, f.z, FIRE, b.size * (0.34 + Math.random() * 0.24), 0.75); e.spark(f.x, f.y, f.z, FIRE, (Math.random() - 0.5) * 0.7, Math.random() * 0.5, (Math.random() - 0.5) * 0.7, 0.7, 0.09); }
+      // The wind of the flight takes them along little by little.
+      const drag = 0.45 * clamp(age * 1.5); b.vx *= k; b.vy *= k; b.vz *= k; f.x += (b.vx + w.x * drag) * dt; f.y += (b.vy + w.y * drag) * dt; f.z += (b.vz + w.z * drag) * dt; f.face += b.a * dt; f.pitch += b.b * dt; f.bank += b.c * dt; f.size = b.size * clamp((2.6 - age) * 1.6);
+      if (T > b.smoke && age < 1.7) { b.smoke = T + 0.06 + Math.random() * 0.05; e.flash(age < 0.7 && Math.random() < 0.55 ? 1 : 4, f.x, f.y, f.z, FIRE, b.size * (0.34 + Math.random() * 0.24), 0.7); if (Math.random() < 0.5) e.spark(f.x, f.y, f.z, FIRE, (Math.random() - 0.5) * 0.7, Math.random() * 0.5, (Math.random() - 0.5) * 0.7, 0.6, 0.08); }
     }
   }
-  /** The blow that ends it. */
+  /** The blow that ends it: one explosion after another along the hull, and then it breaks. */
   private decide(g: Fight): void {
     const { view, tone } = this.s, e = view.effects, { seen } = this, s = this.set;
     this.done = true;
     let lost = 0;
-    if (s) for (const p of this.players) if (p.a.lead && s.parties[p.a.side].left <= 0) {
-      const c = this.s.color(p.f.owner), n = s.parties[p.a.side].strength, big = 0.5 + s.long[p.a.side] * 0.62, { x, y, z } = p.f; lost += n;
-      e.flash(0, x, y, z, WHITE, 1.9 * big, 0.34); e.flash(1, x, y, z, FIRE, 0.95 * big, 1.5); e.burst(x, y, z, FIRE, 60, 5 * big, 1.1); e.burst(x, y, z, c, 26, 3.4 * big, 0.9); e.burst(x, y, z, WHITE, 24, 7 * big, 0.7);
-      for (let i = 0; i < 3; i++) e.flash(1, x + (Math.random() - 0.5) * big, y + (Math.random() - 0.5) * big * 0.5, z + (Math.random() - 0.5) * big, FIRE, 0.45 * big, 1 + 0.25 * i);
-      if (p.a.kind) this.wreck(p.f, p.a.kind, 0.95);
+    if (s) for (const p of this.players) if (p.a.lead && p.a.dies < 90) {
+      const f = p.f, c = this.s.color(f.owner), n = s.parties[p.a.side].strength, long = (HULL[p.a.kind][3] + HULL[p.a.kind][4]) * p.a.size, big = 0.45 + long * 0.34, { x, y, z } = f, fx = Math.sin(f.face), fz = Math.cos(f.face); lost += n;
+      e.flash(0, x, y, z, WHITE, 1.7 * big, 0.3); e.flash(1, x, y, z, FIRE, 0.85 * big, 1.2); e.burst(x, y, z, FIRE, 50, 5 * big, 0.9); e.burst(x, y, z, c, 24, 3.4 * big, 0.8); e.burst(x, y, z, WHITE, 24, 8 * big, 0.6);
+      for (let i = 0; i < 2 + p.a.kind; i++) this.queue.push({ t: this.clockT + 0.05 + i * 0.09, f: () => { const k = (Math.random() - 0.5) * long * 0.9, w = this.set ? this.flow : STILL, u = this.clockT - KILL, X0 = x + fx * k + w.x * u * 0.5 + (Math.random() - 0.5) * big, Y0 = y + (Math.random() - 0.5) * big * 0.8 + w.y * u * 0.5, Z0 = z + fz * k + w.z * u * 0.5 + (Math.random() - 0.5) * big; e.flash(0, X0, Y0, Z0, FIRE, 0.8 * big, 0.2); e.flash(1, X0, Y0, Z0, FIRE, (0.3 + Math.random() * 0.25) * big, 0.9 + Math.random() * 0.5); e.burst(X0, Y0, Z0, FIRE, 14, 4 * big, 0.7); } });
+      if (p.a.kind) this.wreck(f, p.a.kind);
     }
-    if (g.capital && g.winner !== g.holder) { e.flash(0, X(g.at), 0.4, Z(g.at), WHITE, 6, 0.9); tone("fall", 0.9); view.jolt(1); }
+    if (g.capital && g.winner !== g.holder) { tone("fall", 0.9); view.jolt(1); }
     tone("boom", 0.45 + lost * 0.08); view.jolt(0.7 + lost * 0.08);
     if (seen.owners[g.at] !== g.winner) { seen.owners[g.at] = g.winner; seen.builds[g.at] &= ~BUILD.CORE; }
     this.s.verdict(g, !!s?.draw); this.s.dirty();
@@ -370,7 +378,7 @@ export class Replay {
         if (!isOpen(this.land[i]) || view.stars.struck.has(i)) continue;
         const dx = X0 - x0, dz = Z0 - z0, l = Math.hypot(dx, dz) || 1;
         view.stars.struck.set(i, { at: clock.value, x: x0, z: z0 }); e.flash(0, X0, 0.3, Z0, WHITE, 1.7, 0.3); e.flash(1, X0, 0.4, Z0, FIRE, 0.8, 1); e.flash(4, X0, 0.8, Z0, FIRE, 1, 1.5);
-        if (seen.ships[i]) { const s = seen.ships[i], ship = view.shipAt(i), kind = Math.min(4, s); this.wreck({ x: ship?.x ?? X0, y: ship?.y ?? 0.6, z: ship?.z ?? Z0 + 0.6, face: ship?.face ?? 0, bank: 0, pitch: 0, strength: s, owner: who, size: 0.75, burn: 0, stretch: 0, lampX: x0, lampZ: z0, marks: 0, seed: i }, kind, 1.4, (dx / l) * 3.2, (dz / l) * 3.2); e.boom(X0 + 0.1, 0.6, Z0 + 0.6, c, 0.8 + s * 0.15); }
+        if (seen.ships[i]) { const s = seen.ships[i], ship = view.shipAt(i), kind = Math.min(4, s); this.wreck({ x: ship?.x ?? X0, y: ship?.y ?? 0.6, z: ship?.z ?? Z0 + 0.6, face: ship?.face ?? 0, bank: 0, pitch: 0, strength: s, owner: who, size: 0.75, burn: 0, stretch: 0, lampX: x0, lampZ: z0, marks: 0, seed: i }, kind, (dx / l) * 3.2, (dz / l) * 3.2); e.boom(X0 + 0.1, 0.6, Z0 + 0.6, c, 0.8 + s * 0.15); }
         else if (seen.builds[i]) e.boom(X0, 0.4, Z0, c, 0.7);
         for (let q = 0; q < 12; q++) { const v = 2 + Math.random() * 4; e.spark(X0 + (Math.random() - 0.5), 0.3, Z0 + (Math.random() - 0.5), FIRE, (dx / l) * v + (Math.random() - 0.5) * 2, Math.random() * 2, (dz / l) * v + (Math.random() - 0.5) * 2, 0.7 + Math.random() * 0.8, 0.13, 1.6); }
         if (who === me) { this.lost++; mine = true; }
@@ -399,8 +407,8 @@ export class Replay {
     if (a.k === "reveal") this.arrows.forEach((x, n) => { x.on = x.owner === this.s.me() ? 1 : ease(u * 2.2 - (n % 7) * 0.1); });
     else this.arrows.forEach((x) => { x.fade = Math.max(0, (x.fade ?? 1) - dt * 1.9); });
     if (a.k !== "reveal" && this.arrows.length && this.arrows.every((x) => !x.fade)) this.arrows = [];
-    this.fly(dt);
-    if (a.k === "fight") this.brawl(a, dt);
+    this.fly(dt); this.prepare();
+    if (a.k === "fight") { this.brawl(a, dt); view.trails.done(); }
     if (a.k === "burst") this.nova(a, dt);
     view.flying = [...this.movers.filter((m) => !m.gone).map((m) => m.f), ...this.players.filter((p) => p.seen && p.a.kind).map((p) => p.f), ...this.bits.map((b) => b.f)];
     if (a.k === "end" && u >= 1) this.finish();
@@ -411,4 +419,4 @@ export class Replay {
   fire(): Map<number, number> { return this.stageOf === "blast" ? fireOf(this.suns.map((v, i) => (this.film?.bursts.some((b) => b.at === i) ? 0 : v)), this.s.reach) : fireOf(this.suns, this.s.reach); }
 }
 export const heatOf = (left: number, fuse: number): number => (left ? clamp(1 - (left - 1) / Math.max(1, fuse), 0.3, 1) : 0);
-const ICE = new THREE.Color("#9fe4ff");
+const ICE = new THREE.Color("#9fe4ff"), STILL = { x: 0, y: 0, z: 0 };

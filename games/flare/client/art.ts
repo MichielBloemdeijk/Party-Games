@@ -139,12 +139,15 @@ float fbm(vec3 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a *
 export function makeHole(color: string, radius: number): { obj: THREE.Mesh; radius: number } {
   const size = radius / 2.45, m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     ...VEIL, defines: { STEPS: software ? 20 : 40, PACE: software ? "0.24" : "0.125" }, uniforms: { ...shared(), c: { value: new THREE.Color(color) }, size: { value: size }, light: { value: 1 } },
-    vertexShader: "uniform float size; varying vec3 w; void main() { vec3 at = modelMatrix[3].xyz, V = normalize(cameraPosition - at), R = normalize(cross(vec3(0., 1., 0.), V)), U = cross(V, R); w = at + (R * position.x + U * position.y) * size * 8.6; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }",
+    // A card in front of the hole. From close by it is the whole screen, because then the light around the hole is everywhere.
+    vertexShader: `uniform float size; varying vec3 w; void main() { vec3 at = modelMatrix[3].xyz, V = cameraPosition - at; float D = length(V) / size; V = normalize(V); vec3 R = normalize(cross(vec3(0., 1., 0.), V)), U = cross(V, R);
+      if (D < 11.) { vec3 e = vec3((position.x + projectionMatrix[2][0]) / projectionMatrix[0][0], (position.y + projectionMatrix[2][1]) / projectionMatrix[1][1], -1.); w = cameraPosition + transpose(mat3(viewMatrix)) * e; vec4 m = projectionMatrix * viewMatrix * vec4(at, 1.); gl_Position = vec4(position.xy, D < 9. ? .9 : clamp(m.z / max(m.w, .01), -.99, .999), 1.); return; }
+      w = at + (R * position.x + U * position.y) * size * 9. * D / sqrt(D * D - 81.); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
     fragmentShader: `varying vec3 w; uniform vec3 c; uniform float size, light; ${SHARED}
       void main() {
         vec3 at = vec3(0., .05, 0.), o = (cameraPosition - at) / size, d = normalize(w - cameraPosition), col = vec3(0.); float left = 1.;
         // Start close to the hole. Before that the light goes straight on.
-        float b = dot(o, d), k = b * b - dot(o, o) + 81.; if (k < 0.) discard; vec3 p = o + d * max(0., -b - sqrt(k)), l = cross(p, d); float h = dot(l, l); bool fell = false;
+        float b = dot(o, d), k = b * b - dot(o, o) + 81.; float miss = dot(o, o) - b * b; if (k < 0. || b > 0. && dot(o, o) > 81.) discard; vec3 p = o + d * max(0., -b - sqrt(k)), l = cross(p, d); float h = dot(l, l); bool fell = false;
         for (int i = 0; i < STEPS; i++) {
           float r = length(p); if (r < 1.) { fell = true; break; } if (r > 9.2 && dot(p, d) > 0.) break;
           float s = PACE * r; d += -1.5 * h * p / pow(r, 5.) * s; vec3 q = p + d * s;
@@ -160,7 +163,7 @@ export function makeHole(color: string, radius: number): { obj: THREE.Mesh; radi
           }
           p = q; if (left < .03) break;
         }
-        float a = fell ? 1. : 1. - left; gl_FragColor = vec4(col * light, a);
+        float a = fell ? 1. : 1. - left, rim = smoothstep(79., 58., miss); gl_FragColor = vec4(col * light, a) * rim;
       }`,
   }));
   m.frustumCulled = false; m.renderOrder = 2;

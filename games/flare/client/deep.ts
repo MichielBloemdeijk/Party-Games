@@ -34,7 +34,8 @@ export class Deep {
           }
           col += vec3(.0035, .007, .017) * (1. + left);
           float near = length(w.xz - flash.xy); col += warm * flash.z * exp(-near / max(1., flash.w)) * .5;
-          float edge = smoothstep(3.6, 1.7, length(w.xz) / size); gl_FragColor = vec4(col * edge * .72, edge);
+          // Far away it becomes the sky, without a line where the one ends and the other begins.
+          float edge = smoothstep(3.6, 1.7, length(w.xz) / size) * smoothstep(.015, .17, -d.y); gl_FragColor = vec4(col * edge * .72, edge);
         }`,
     }));
     this.mesh.position.y = -1.7; this.mesh.renderOrder = -10; this.mesh.frustumCulled = false;

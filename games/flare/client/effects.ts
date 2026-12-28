@@ -65,8 +65,10 @@ export class Effects {
     }
   }
   flash(kind: 0 | 1 | 2 | 3 | 4, x: number, y: number, z: number, c: THREE.Color, size: number, long: number): void { if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind }); }
-  /** No smoke of somewhere else in the next picture. */
-  clear(): void { this.flashes.length = 0; }
+  /** Nothing of somewhere else in the next picture. */
+  clear(): void { this.flashes.length = this.shots.length = 0; for (const p of this.sparks) p.life = 0; }
+  /** What burns stays behind, when everything else flies on. */
+  readonly wind = new THREE.Vector3();
   ring(x: number, z: number, c: THREE.Color, size: number, long = 0.8, y = 0.06): void { if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind: 9 }); }
   /** A shot that flies, and does something when it lands. */
   shot(x: number, y: number, z: number, tx: number, ty: number, tz: number, c: THREE.Color, wide: number, land: () => void = () => {}, speed = 9, tail = 0.32): void {
@@ -80,12 +82,12 @@ export class Effects {
 
   render(dt: number): void {
     const T = clock.value, P = this.dots.geometry.attributes.position as THREE.BufferAttribute, C = this.dots.geometry.attributes.color as THREE.BufferAttribute, S = this.dots.geometry.attributes.size as THREE.BufferAttribute;
-    let n = 0;
+    let n = 0; const { wind } = this;
     for (const p of this.sparks) {
       if (p.life <= 0) continue;
       p.life -= dt;
       const k = Math.exp(-dt * p.drag), f = clamp(p.life / p.max);
-      p.vx *= k; p.vy *= k; p.vz *= k; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.vx *= k; p.vy *= k; p.vz *= k; p.x += (p.vx + wind.x) * dt; p.y += (p.vy + wind.y) * dt; p.z += (p.vz + wind.z) * dt;
       P.setXYZ(n, p.x, p.y, p.z); C.setXYZ(n, p.r * f * 2.2, p.g * f * 2.2, p.b * f * 2.2); S.setX(n, p.size * (0.5 + 0.7 * f)); n++;
     }
     this.dots.geometry.setDrawRange(0, n); this.dots.visible = n > 0; P.needsUpdate = C.needsUpdate = S.needsUpdate = n > 0;
@@ -94,6 +96,7 @@ export class Effects {
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i], u = (T - f.at) / f.long, m = f.kind === 9 ? rings : cards;
       if (u >= 1) { this.flashes[i] = this.flashes[this.flashes.length - 1]; this.flashes.pop(); continue; }
+      if (f.kind !== 2) { f.x += wind.x * dt; f.y += wind.y * dt; f.z += wind.z * dt; }
       if (!m.room || u < 0) continue;
       m.set("at", f.x, f.y, f.z, f.size); m.set("tint", f.r, f.g, f.b, 1); m.set("look", u, f.kind, (f.at * 7.31) % 1, 0); m.next();
     }

@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { Film, GRADES } from "../../../core/client/film.ts";
-import { Space } from "../../../core/client/space.ts";
 import { TILES, tileAt } from "../../../core/shared/hex.ts";
 import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
 import { BUILD, WRECK, isStorm, type Cells } from "../rules.ts";
@@ -14,8 +13,10 @@ import { Effects, FIRE, WHITE } from "./effects.ts";
 import { Fields, type Paint } from "./fields.ts";
 import { Fleets, type Fleet } from "./fleets.ts";
 import { Many, X, Z, clamp, clock, ease, mix, setScreen } from "./look.ts";
-import { bakeModel, modelMaterial } from "./models.ts";
+import { bakeModel, modelMaterial, starlight } from "./models.ts";
+import { Sky } from "./sky.ts";
 import { Stars } from "./stars.ts";
+import { Trails } from "./trails.ts";
 import { Wall } from "./wall.ts";
 
 /** The galaxy as you see it: what everybody knows, your own plan, or a moment of a film. */
@@ -38,9 +39,9 @@ export class FlareView {
   readonly scene = new THREE.Scene();
   readonly renderer: THREE.WebGLRenderer;
   readonly film: Film;
-  readonly deep = new Deep(); readonly fields = new Fields(); readonly stars = new Stars(); readonly arrows = new Arrows(); readonly effects = new Effects(); readonly wall = new Wall();
+  readonly deep = new Deep(); readonly fields = new Fields(); readonly stars = new Stars(); readonly arrows = new Arrows(); readonly effects = new Effects(); readonly wall = new Wall(); readonly trails = new Trails();
   private fleets = new Fleets();
-  private space: Space;
+  private space: Sky;
   private hole: { obj: THREE.Mesh; size: number } | null = null;
   private storms = new Many(new THREE.CircleGeometry(0.95, 24).rotateX(-Math.PI / 2), stormMaterial(), 200, { at: 4 }, 3);
   private wrecks = new Many(bakeModel(makeWreck()), modelMaterial(), 80, { at: 4, turn: 4, tint: 4, lamp: 4 });
@@ -63,16 +64,18 @@ export class FlareView {
   speed = 7;
   size = 7;
   private list: Fleet[] = [];
+  /** A battle has a camera of its own: where it is, what it looks at, and how far it leans. */
+  eye: { x: number; y: number; z: number; tx: number; ty: number; tz: number; roll: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     const grade = { ...GRADES.space(), ao: 0, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0, exposure: 1.08, saturation: 1.1, contrast: 1.07 };
     this.film = new Film(this.renderer, this.scene, this.camera, grade, "clear");
-    this.space = new Space(this.renderer, { colors: { a: "#164a66", b: "#8a2f4e", sun: "#ff9a4a" }, seed: 5, clouds: 0, rocks: 0, near: 60, far: 260 });
-    this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.25;
+    this.space = new Sky(this.renderer);
+    this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.1;
     // Only what a campaign adds uses real lights.
     const key = new THREE.DirectionalLight("#dfe8ff", 2.4); key.position.set(-8, 16, 10);
-    this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.space.obj, this.deep.mesh, this.fields.mesh, this.arrows.obj, this.stars.obj, this.storms.mesh, this.wrecks.mesh, this.fleets.obj, this.wall.obj, this.effects.obj);
+    this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.space.obj, this.deep.mesh, this.fields.mesh, this.arrows.obj, this.stars.obj, this.storms.mesh, this.wrecks.mesh, this.fleets.obj, this.wall.obj, this.effects.obj, this.trails.obj);
     this.resize();
     addEventListener("resize", () => this.resize());
   }
@@ -224,7 +227,7 @@ export class FlareView {
   render(dt: number, content: Content): void {
     const T = (clock.value += dt), p = this.picture;
     if (!p) return;
-    this.stars.render(dt); const staged = this.stars.staged; this.fields.low = 1 - 0.86 * staged; this.fields.render(dt); this.arrows.obj.visible = staged < 0.5; if (this.hole) this.hole.obj.renderOrder = staged > 0.5 ? 6 : 2;
+    this.stars.render(dt); const staged = this.stars.staged; this.fields.low = 1 - 0.86 * staged; this.fields.render(dt); this.arrows.obj.visible = staged < 0.5; if (this.hole) { const q = this.stars.set; this.hole.obj.visible = !q || Math.hypot(q.x, q.y, q.z) > q.r + this.hole.size * 1.6; this.hole.obj.renderOrder = staged > 0.5 ? -1 : 2; } starlight.value.copy(this.stars.glow);
     const k = 1 - Math.exp(-dt * 9), list = this.list; list.length = 0;
     for (const m of this.ships.values()) {
       const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));
@@ -245,12 +248,17 @@ export class FlareView {
     const q = 1 - Math.exp(-dt * this.speed), l = this.look, g = this.goal;
     l.x = mix(l.x, g.x, q); l.z = mix(l.z, g.z, q); l.d = mix(l.d, g.d, q); l.steep = mix(l.steep, g.steep ?? this.steepFor(g.d), q); l.turn = mix(l.turn, g.turn ?? 0, q); l.y = mix(l.y, g.y ?? 0.2, q);
     this.shake = Math.max(0, this.shake - dt * 1.5);
-    const j = this.shake * this.shake * 0.35, D = l.d * 1.2, e = l.steep * Math.PI * 0.5, back = Math.cos(e) * D;
-    this.camera.position.set(l.x + Math.sin(l.turn) * back + Math.sin(T * 71) * j, l.y - 0.2 + Math.sin(e) * D + Math.sin(T * 83) * j, l.z + Math.cos(l.turn) * back + Math.sin(T * 97) * j);
-    this.camera.lookAt(l.x, l.y, l.z);
-    this.up = mix(this.up, this.camera.aspect < 0.8 && this.covered && !staged ? Math.max(0, this.covered - 90) / 2 : this.covered * 0.42, 1 - Math.exp(-dt * 6));
-    if (this.up > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, 0, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
-    this.space.update(dt, this.camera, this.film.height);
+    const j = this.shake * this.shake * 0.35, v = this.eye, D = v ? Math.hypot(v.x - v.tx, v.y - v.ty, v.z - v.tz) : l.d * 1.2, e = l.steep * Math.PI * 0.5, back = Math.cos(e) * D;
+    if (v) {
+      const s = j * D * 0.045; this.camera.position.set(v.x, v.y, v.z); this.camera.lookAt(v.tx + Math.sin(T * 71) * s, v.ty + Math.sin(T * 83) * s, v.tz + Math.sin(T * 97) * s); this.camera.rotateZ(v.roll + Math.sin(T * 61) * j * 0.05);
+      if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    } else {
+      this.camera.position.set(l.x + Math.sin(l.turn) * back + Math.sin(T * 71) * j, l.y - 0.2 + Math.sin(e) * D + Math.sin(T * 83) * j, l.z + Math.cos(l.turn) * back + Math.sin(T * 97) * j);
+      this.camera.lookAt(l.x, l.y, l.z);
+      this.up = mix(this.up, this.camera.aspect < 0.8 && this.covered ? Math.max(0, this.covered - 90) / 2 : this.covered * 0.42, 1 - Math.exp(-dt * 6));
+      if (this.up > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, 0, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    }
+    this.space.update(this.camera, this.film.height);
     this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D;
     this.film.render(dt);
   }

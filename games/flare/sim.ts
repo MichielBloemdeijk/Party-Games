@@ -364,7 +364,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       falls.push({ of: o, by, at, to });
     }
     // The battles show what they were about before a sun swallows the place.
-    const fights = before ? battles(before.world, claims, fates, now.owners) : [], settled: Film["settled"] = [], bursts: Film["bursts"] = [];
+    const fights = before ? battles(before.world, claims, fates, now.owners, (o) => played("overcharge").some((c) => c.by === o)) : [], settled: Film["settled"] = [], bursts: Film["bursts"] = [];
     if (this.mode.suns) this.nova(w, now, cards, settled, bursts, falls);
     for (const k of LAYERS) now[k].forEach((v, i) => { if (s[k][i] !== v) s[k][i] = v; });
     if (before) {
@@ -372,7 +372,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
         const claim = claims.find((c) => c.by === f.by && c.to === f.to), fate = claim && fates.get(claim), last = !!claim;
         return { by: f.by, from: f.from, to: f.to, strength: f.n, claim: last, left: last ? fate?.left ?? 0 : f.n, won: !last || !!fate?.won, ...(f.jump ? { jump: true } : {}), ...(f.fresh ? { fresh: true } : {}) };
       }) };
-      this.film = parts(film, this.content).all;
+      // As long as the longest film that anybody gets to see.
+      this.film = Math.max(...s.seats.map((id, n) => (s.players.get(id)?.bot ? 0 : parts(film, this.content, n + 1).all)), parts(film, this.content).all);
       this.emit({ k: "film", ...film });
     }
 
