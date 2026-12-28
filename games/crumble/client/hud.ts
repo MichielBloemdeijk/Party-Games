@@ -1,6 +1,7 @@
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
+import { series } from "../../../core/client/game-bits.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { signFor, type Sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
@@ -93,10 +94,12 @@ export class Hud {
     const before = state.phase === "countdown" ? state.timer - mode.countdown : 0, round = !!stakeOf(), card = this.cardOf(state, content, view);
     document.body.classList.toggle("own-card", !round);
     this.intro.update(state.phase !== "countdown" || round || before > mode.introTime ? "" : before > 0.02 ? "how" : state.timer > 3.05 ? "name" : "", card.name, card.goal, card.colors);
+    // The kit keeps your arrow beside its own card, which is not there. Over the name of the place it would point at nothing.
+    card.interactive = !round; if (this.intro.named) this.heads.delete(me);
     this.kit.update({
       phase: view.finishing && state.phase === "results" ? "playing" : before > 0.02 ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
       line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
-      winner: state.phase === "results" && teams ? state.winner.split(" wins")[0] : undefined,
+      winner: state.phase === "results" && (teams || state.winner === "Draw") ? state.winner.split(" wins")[0] : undefined, ...series(state, mode, TEAM_NAMES),
       badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
     this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt); this.music.update(live && left !== null && mode.finale > 0 && left <= mode.finale ? left : null);

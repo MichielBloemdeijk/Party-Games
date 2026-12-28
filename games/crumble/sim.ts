@@ -75,12 +75,12 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   // ---------------------------------------------------------------- the first match of an evening
 
-  private waited = 0; private introduced = false;
-  /** People who were in the lobby together get time to choose a fighter, and see how it works. Once. */
+  private waited = 0; private introduced = new Set<string>();
+  /** People who were in the lobby together get time to choose a fighter, and see how it works. Once, and again when somebody new is there: then it only waits for them. */
   startMatch(): void {
     super.startMatch(); const m = this.mode;
-    if (this.introduced || this.single || this.waited < 1 || this.state.phase !== "countdown" || ![...this.state.players.values()].some((p) => !p.bot)) return;
-    this.introduced = true; this.state.timer += m.pickTime + m.introTime; for (const p of this.state.players.values()) p.ready = p.bot;
+    if (this.single || this.waited < 1 || this.state.phase !== "countdown" || ![...this.state.players].some(([id, p]) => !p.bot && p.inGame && !this.introduced.has(id))) return;
+    this.state.timer += m.pickTime + m.introTime; for (const [id, p] of this.state.players) { p.ready = p.bot || this.introduced.has(id); if (!p.bot && p.inGame) this.introduced.add(id); }
   }
   private playing(): number { let n = 0; for (const p of this.state.players.values()) if (p.inGame) n++; return n; }
   protected stepPhase(dt: number): void {
