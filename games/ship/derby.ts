@@ -18,6 +18,8 @@ export interface DerbyHost {
   readonly state: ShipState; readonly content: Content; readonly rng: () => number; readonly kind: DerbyKind; readonly frozen: boolean; readonly limit: number;
   /** A round of the war. */
   readonly single: boolean;
+  /** Which course or yard. Left out, luck decides. */
+  readonly course?: number;
   emit(f: DerbyFx): void;
   /** Starts again, or goes back to walking around. */
   again(): void; quit(): void;
@@ -159,7 +161,7 @@ export class Derby {
   }
   measure(f: Fly): void { f.reach = f.rooms.reduce((n, r) => Math.max(n, Math.hypot(r.x, r.y)), 0) + ROOM_R; }
   /** A good ship for whoever has none. */
-  private lend(): Ship {
+  lend(): Ship {
     const { rng, content } = this.host, may = PART_IDS.filter((p) => !partOf(p).rare);
     let best: Ship | null = null, score = -Infinity;
     for (let i = 0; i < 6; i++) {
