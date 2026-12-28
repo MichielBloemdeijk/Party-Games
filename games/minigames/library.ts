@@ -56,7 +56,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     swapshot: { ...mini, name: "Swap Shot", game: "swapshot", about: "Your gun swaps you with whoever you hit. Falling? Shoot somebody, and they fall instead.", floorColor: "#9ab8e6", edgeColor: "#56709f", skyColor: "#1b2350" },
     photo: { ...mini, name: "Group Photo", game: "photo", about: "The photographer wants something else in every picture: a pile of people, a jump, or just you. Be there at the flash!", floorColor: "#c98f5a", edgeColor: "#d8455a", skyColor: "#7a3f9e" },
     lift: { ...mini, name: "One Too Many", game: "lift", about: "Get on before the bell. Too many riders and the lift drops. Jump off to save it, or stay for the big prize.", floorColor: "#d8c39a", edgeColor: "#8a6f4d", skyColor: "#4b5d7a" },
-    tooslow: { ...mini, name: "Too Slow", game: "tooslow", about: "Give high fives with an enormous hand. Or pull it back at the last moment. But liars get a red nose, and everybody may slap that.", floorColor: "#e6d3b4", edgeColor: "#c93f4e", skyColor: "#4a2f6e" },
+    tooslow: { ...mini, name: "Too Slow", game: "tooslow", about: "Give high fives with an enormous hand. Or pull it back at the last moment. But liars get a red nose, and everybody may slap that.", floorColor: "#cdb48e", edgeColor: "#c93f4e", skyColor: "#4a2f6e" },
   },
   skins: SKINS,
 };

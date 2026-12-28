@@ -20,7 +20,9 @@ const card = (draw: (g: C, w: number, h: number) => void) => (g: C, w: number, h
 };
 /** What makes paint look like paint: strokes, and light in the middle. */
 export function worn(g: C, w: number, h: number): void {
-  const r = dice(12); for (let i = 0; i < 260; i++) { g.globalAlpha = 0.025 + r() * 0.03; line(g, r() < 0.5 ? "#ffffff" : "#1c1030", 4 + r() * 22, [r() * w, r() * h], [r() * w * 0.1 + r() * w, r() * h]); } g.globalAlpha = 1;
+  // Long soft folds, and the weave of the cloth.
+  const r = dice(12); for (let i = 0; i < 9; i++) { const x = r() * w, d = w * (0.02 + r() * 0.03), k = g.createLinearGradient(x - d, 0, x + d, 0); k.addColorStop(0, "#2a154000"); k.addColorStop(0.45, "#2a154016"); k.addColorStop(0.55, "#ffffff18"); k.addColorStop(1, "#ffffff00"); g.fillStyle = k; g.fillRect(x - d, 0, d * 2, h); }
+  g.globalAlpha = 0.05; g.fillStyle = "#2a1540"; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1); for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1, h); g.globalAlpha = 1;
   const k = g.createRadialGradient(w / 2, h * 0.5, h * 0.3, w / 2, h * 0.5, w * 0.62); k.addColorStop(0, "#fff4d020"); k.addColorStop(1, "#1a083850"); g.fillStyle = k; g.fillRect(0, 0, w, h);
 }
 

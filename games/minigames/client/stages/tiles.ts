@@ -18,7 +18,7 @@ import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { CROWD, Fans, noise, type Fan } from "./fans.ts";
 
 /** How far down the street is. */
-const STREET = -40;
+const STREET = -27;
 const W = ACROSS * TILE, SHARDS = software ? 60 : 220, HANG = 0.3;
 const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
@@ -34,7 +34,7 @@ function glass(): THREE.Material {
         c = mix(c, vec3(1.35), clamp(max(line, web) * step(r, k * 1.7), 0., 1.)); vPaneA = max(line, web) * step(r, k * 1.7); }
       diffuseColor.rgb = c;`,
     light: "totalEmissiveRadiance += diffuseColor.rgb * .3;",
-    last: `vec2 b = abs(vQ) - ${(TILE * 0.46).toFixed(3)}; float edge = smoothstep(-.2, -.02, max(b.x, b.y)); gl_FragColor.a = clamp(.44 + .45 * edge + vPaneA, 0., .96) * vPane.y;`,
+    last: `vec2 b = abs(vQ) - ${(TILE * 0.46).toFixed(3)}; float edge = smoothstep(-.2, -.02, max(b.x, b.y)); gl_FragColor.a = clamp(.3 + .55 * edge + vPaneA, 0., .96) * vPane.y;`,
   });
 }
 /** A coin with the face of somebody: their colour, a visor and two eyes. */
@@ -64,7 +64,7 @@ export class TileStage extends Stage {
   private open = new Map<number, { t: number; end: number; burst: boolean }>();
   private dirty = new Set<number>();
   private traffic!: Traffic; private lamps!: Lamps; private fans?: Fans; private ship = new THREE.Group(); private beams: THREE.Mesh[] = []; private cannons: [number, number][] = [];
-  private o = new THREE.Object3D(); private c = new THREE.Color(); private low = 0; private wind = 0; private party = 0;
+  private o = new THREE.Object3D(); private c = new THREE.Color(); private low = 0; private wind = 0; private party = 0; private crosses: { s: THREE.Sprite; t: number }[] = []; private done = 0;
 
   build(): void {
     this.root.add(this.more, this.far);
@@ -96,7 +96,7 @@ export class TileStage extends Stage {
     const blocks: [number, number][] = [[-22, 22], [-64, 20], [20, 22]];
     for (const side of [-1, 1]) for (const [mid] of [[0], [-42], [-84], [42]] as const) for (const [x, w] of [[9.6, 8.6], [18.6, 8.2], [40, 8.6], [49, 8.2]] as const) for (const k of [-1, 0, 1]) {
       const z = mid + k * 11 + (rnd() - 0.5), d = 10 - rnd() * 1.4; if (z > 24 || (light && x > 30 && k === 0)) continue;
-      const beyond = z < end - 22, h = x < 12 ? -17 + rnd() * 8 : x < 25 ? -13 + rnd() * 11 : -8 + rnd() * 16;
+      const beyond = z < end - 22, h = x < 12 ? -13 + rnd() * 7 : x < 25 ? -10 + rnd() * 10 : -6 + rnd() * 15;
       if (x < 12 && ((z > -4 && z < 20) || (z < end + 6 && z > end - 20))) continue;
       town.house({ x: side * x, z, w: w - rnd(), d, top: beyond ? h + 5 + rnd() * 9 : h, roof: "flat" });
     }
@@ -104,9 +104,11 @@ export class TileStage extends Stage {
     void blocks;
     far.add(town.mesh(), streets(STREET, XS, ZS, wide, "#3a3066", "#ffab5e", 150), skyline("city", { ...LOOKS.night, haze: "#4a3888" }, { near: 105, far: 170, layers: 3, high: 13, foot: STREET, color: "#231e58" }));
     this.traffic = new Traffic(STREET, [0, 0, -31, 31], ZS, wide, light ? 40 : 110, 90); far.add(this.traffic.obj);
-    this.lamps = new Lamps(64); far.add(this.lamps.obj);
+    this.lamps = new Lamps(96); far.add(this.lamps.obj);
     this.lamps.add({ x: 7, y: 0.7, z: 3.6, color: "#ffb45e", size: 2.4, pool: 4, power: 0.8 });
     for (const s of [-1, 1]) for (const z of [-0.2, end + 0.2]) { solid_(bevel(0.34, 5, 0.34, 0.05), dark, s * (W / 2 + 0.45), 2.4, z + (z < -1 ? -0.5 : 0.5)); solid_(G.ball, mat("#ffd98a", { glow: 2.4 }), s * (W / 2 + 0.45), 5.05, z + (z < -1 ? -0.5 : 0.5)).scale.setScalar(0.24); this.lamps.add({ x: s * (W / 2 + 0.45), y: 5.05, z: z + (z < -1 ? -0.5 : 0.5), color: "#ffc070", size: 1.8, pool: 5, power: 0.75 }); }
+    // Street lamps, right below the glass. They are what you see when you look down.
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) this.lamps.add({ x: s * 3.4, y: STREET + 3, z: 4 - i * 9 + s * 2, floor: STREET, color: i % 3 === 2 ? "#ff8f6a" : "#ffb45a", size: 3.4, pool: 9, power: 1.15 });
     // Cables from tower to tower, with bulbs. They stay when the bridge does not.
     for (const s of [-1, 1]) {
       const x = s * (W / 2 + 0.45), sag = (z: number) => 1.15 + 3.7 * ((z - end / 2) / (end / 2)) ** 2, pts = Array.from({ length: 30 }, (_, i) => { const z = 0.5 + ((end - 1) * i) / 29; return new THREE.Vector3(x, sag(Math.max(end, Math.min(0, z))), z); }), g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.06, 6);
@@ -195,7 +197,7 @@ export class TileStage extends Stage {
     for (let i = 0; i <= ACROSS; i++) set(this.bars!, r * B + 1 + i, (i - ACROSS / 2) * TILE, -0.13, 0, i % ACROSS ? 0.12 : 0.22, i % ACROSS ? 0.18 : 0.3, TILE, safe && i % ACROSS > 0);
     for (const k of [0, 1]) set(this.neon!, r * 2 + k, (k ? 1 : -1) * (W / 2 + 0.13), 0.02, 0, 0.07, 0.07, TILE * 0.9);
     this.coinAt.forEach((d, i) => { if (d.row !== r) return; const h = this.open.get(r * ACROSS + d.col), k = h && h.t > HANG ? smooth((h.t - h.end + 0.4) / 0.4) : 1; set(this.coins!, i, d.x, 0.015, d.z - z0, d.r * k, 1, d.r * k, k <= 0); });
-    for (const p of this.more.children) if (p.userData.row === r) { p.visible = t < 0; }
+    for (const p of this.more.children) if (p.userData.row === r && t >= 0) p.visible = false;
   }
   private shatter(x: number, z: number, n: number, v = 1): void {
     for (let i = 0; i < n; i++) {
@@ -255,17 +257,22 @@ export class TileStage extends Stage {
     this.traffic?.update(dt); this.fans?.update(dt);
     const T = this.time, end = -this.rows * TILE; this.ship.position.set(-9 + Math.sin(T * 0.05) * 9, 8.4 + Math.sin(T * 0.4) * 0.4, end - 26); this.ship.rotation.set(0, Math.sin(T * 0.05 + 1.2) * 0.12, Math.sin(T * 0.5) * 0.03);
     this.beams.forEach((b, i) => { b.rotation.set(-0.5 + Math.sin(T * 0.31 + i * 2) * 0.25, 0, Math.sin(T * 0.43 + i * 2.6) * 0.5); });
+    this.crosses = this.crosses.filter((c) => { if ((c.t -= dt) > 0) return true; c.s.visible = this.down[c.s.userData.row] < 0; return false; });
+    this.done = s.players.get(this.k.me)?.hold ? this.done + dt : 0;
     if (this.party > 0) { this.party -= dt; for (const [x, z] of this.cannons) if (Math.random() < dt * 9) this.k.fx.confetti(x, 1.6, z, 14, { speed: 8, up: 11 }); }
   }
   override camera(at: Place, _self: Player | undefined, overview: boolean): Shot {
     // At the very end everybody looks at the winner.
     const s = this.k.state(), over = s.phase === "results"; if (over) at = [...s.players.values()].find((p) => p.place === 1 && p.alive) ?? at;
-    const up = innerHeight > innerWidth, y = overview ? 1 : at.y, me = this.k.actor(this.k.me), deep = !overview && !over ? Math.min(0, me?.own.deep ?? 0) : 0;
+    const up = innerHeight > innerWidth, y = overview && !over ? 1 : at.y, me = this.k.actor(this.k.me), deep = !overview && !over ? Math.min(0, me?.own.deep ?? 0) : 0;
     // Look after yourself when you fall.
     this.low += (Math.max(-9, deep * 0.6) - this.low) * 0.14;
     const x = at.x * (up ? 0.6 : 0.4), end = -this.rows * TILE;
     if (over) return { from: [x * 0.5 + 2.6, 3.4, Math.max(y, end - 8) + 8.5], to: [x * 0.6, 1.5, Math.min(y, end - 2) - 1] };
-    return up ? { from: [x, 14.5, y + 8.6], to: [x, this.low, y - 4.4 - this.low * 0.3] } : { from: [x, 9.4, y + 8.2], to: [x, this.low, y - 5 - this.low * 0.4] };
+    // First everybody cheers for you. Then you look back at the others, who are still out there.
+    if (this.done > 0 && this.done < 2) return { from: [x * 1.25, 2.9, end + 4.2], to: [x * 2.1, 1.25, end - 3] };
+    if (this.done) return { from: [x * 0.4, up ? 3.9 : 3.3, end - 9.6], to: [x * 0.3, 0.3, end + 7] };
+    return up ? { from: [x, 12.4, y + 9.2], to: [x, this.low, y - 6 - this.low * 0.3] } : { from: [x, 7.1, y + 7.7], to: [x, this.low, y - 7.8 - this.low * 0.55] };
   }
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
@@ -276,7 +283,7 @@ export class TileStage extends Stage {
       noise("crack", near * 1.3); setTimeout(() => sound("whistle", near, 1.1), 380);
       if (mine) { F.shake(0.25); navigator.vibrate?.([40, 200, 160]); }
       // What you found out yourself, you keep seeing.
-      if (mine && f.what === "fall") { const s = sprite(1.25); s.material = sign("✕", "#ff5a5a"); s.position.set(f.x, 0.25, f.y); s.userData.row = rowAt(f.y); this.more.add(s); }
+      if (mine && f.what === "fall") { const s = sprite(1.25); s.material = sign("✕", "#ff5a5a"); s.position.set(f.x, 0.25, f.y); s.userData.row = rowAt(f.y); s.visible = false; this.more.add(s); this.crosses.push({ s, t: 1.3 }); }
     }
     if (f.what === "break") { const n = this.k.near(0, f.y); noise("groan", n * 0.9); if (n > 0.55) F.shake(0.12 + (n - 0.55) * 0.5); }
     if (f.what === "finish") {

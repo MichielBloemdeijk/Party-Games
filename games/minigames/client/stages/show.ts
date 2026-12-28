@@ -11,7 +11,8 @@ export class Board {
   private line = el("div", { className: "gh-line", hidden: true });
   private calls = el("div", { className: "gh-calls" });
   private last = -1; private left = 0; private call_: HTMLElement | null = null;
-  constructor(icon: Sign | (string & {}), top = "") {
+  /** `top` = where the words are. `low` = the line of text goes near the bottom, on a screen that is wider than high. */
+  constructor(icon: Sign | (string & {}), top = "", private low = false) {
     this.box.append(sign(icon), this.time); if (top) this.calls.style.top = top;
     (document.getElementById("gh") ?? document.body).append(this.box, this.line, this.calls);
   }
@@ -29,7 +30,7 @@ export class Board {
     e.append(b); if (small) e.append(el("span", {}, small)); this.calls.append(e); this.left = seconds;
   }
   hush(): void { this.left = 0; this.call_?.remove(); this.call_ = null; }
-  update(dt: number): void { if (!this.call_) return; this.left -= dt; if (this.left < 0.2) this.call_.classList.add("off"); if (this.left < 0) this.hush(); }
+  update(dt: number): void { if (this.low) this.line.style.top = innerWidth > innerHeight ? "86%" : ""; if (!this.call_) return; this.left -= dt; if (this.left < 0.2) this.call_.classList.add("off"); if (this.left < 0) this.hush(); }
   dispose(): void { this.box.remove(); this.line.remove(); this.calls.remove(); }
 }
 

@@ -18,7 +18,8 @@ import { noise } from "./fans.ts";
 import { HOLIDAYS, worn } from "./sets.ts";
 import { Board } from "./show.ts";
 
-const HIGH = 6.4, BACK = -2.3, WHITE = "#ffffff", FOV = 46, HALF = Math.tan((FOV * Math.PI) / 360);
+/** The floor of the studio, below the stage. */
+const LOW = -0.95, BACK = -2.3, WHITE = "#ffffff", FOV = 46, HALF = Math.tan((FOV * Math.PI) / 360);
 /** What the photographer shouts, what that means, and what it says below the picture. */
 const WISHES: Record<number, { shout: string; means: string; color: string; sign: Sign }> = {
   [CLIMB]: { shout: "Climb!", means: "Highest head wins. Get on each other!", color: "#ffcf4d", sign: "crown" },
@@ -44,19 +45,19 @@ export class PhotoStage extends Stage {
   private album = el("div"); private big: HTMLElement | null = null; private shots: { url: HTMLCanvasElement; title: string }[] = [];
   private white = el("div"); private blink = 0; private kick = 0;
   private points = new Map<string, number>(); private top = ""; private ask = 0; private wish = -1;
-  private eye = { x: 0, d: 12 }; private lens = new THREE.PerspectiveCamera(FOV); private pending = 0;
+  private eye = { x: 0, d: 12 }; private high = 4.8; private lens = new THREE.PerspectiveCamera(FOV); private pending = 0;
 
   private frame(): Thing | undefined { for (const t of this.k.state().things.values()) if (t.kind === "frame") return t; return undefined; }
 
   build(): void {
-    this.board = new Board("photo", "17%");
+    this.board = new Board("photo", "12%");
     const root = this.root, R = this.k.state().r, g = new THREE.Group(), W = R * 2 + 1.9, H = 8.3, light = this.k.mobile || software; this.start = Math.abs(Math.round((this.frame()?.x ?? 0) * 100)) % HOLIDAYS.length;
     // ---- the studio
-    put(g, G.plane, surface("wood", { color: "#8a5f46", size: 0.5 }), 0, -0.42, 2, [60, 1, 34], false); put(g, bevel(60, 14, 0.3, 0.05), surface("bricks", { color: "#7d5a72", second: "#6d4e68" }), 0, 6.4, BACK - 2.6, 1, false); put(g, bevel(60, 0.5, 0.36, 0.05), surface("paint", { color: "#4e3a5e" }), 0, -0.2, BACK - 2.4, 1, false);
-    put(g, bevel(W + 1.2, 0.4, 6, 0.08), surface("wood", { color: "#b98358", size: 0.4 }), 0, -0.22, 0.35);
-    for (let i = 0; i < Math.floor(W); i++) put(g, G.ball, mat("#ffdf9a", { glow: 1.7 }), (i - Math.floor(W) / 2 + 0.5) * ((W + 0.6) / Math.floor(W)), -0.22, 3.4, 0.085, false);
+    put(g, G.plane, surface("wood", { color: "#8a5f46", size: 0.5 }), 0, LOW, 2, [60, 1, 34], false); put(g, bevel(60, 14, 0.3, 0.05), surface("bricks", { color: "#7d5a72", second: "#6d4e68" }), 0, 6.4, BACK - 2.6, 1, false); put(g, bevel(60, 0.5, 0.36, 0.05), surface("paint", { color: "#4e3a5e" }), 0, LOW + 0.24, BACK - 2.4, 1, false);
+    put(g, bevel(W + 1.2, 0.14, 5.4, 0.05), surface("wood", { color: "#c08a5c", size: 0.4 }), 0, -0.09, 0.05); put(g, bevel(W + 0.9, 0.85, 5.1, 0.04), surface("wood", { color: "#8a5546", size: 0.6, turn: Math.PI / 2 }), 0, -0.55, 0.05);
+    for (let i = 0; i < Math.floor(W); i++) put(g, G.ball, mat("#ffdf9a", { glow: 1.7 }), (i - Math.floor(W) / 2 + 0.5) * ((W + 0.6) / Math.floor(W)), -0.45, 2.63, 0.1, false);
     // A cloth on a roll. It comes all the way to the floor, and goes on under your feet.
-    this.floor = solid({ color: "#e8c98a", roughness: 0.85 }) as THREE.MeshStandardMaterial; put(root, bevel(W - 0.3, 0.03, 5.2, 0.01), this.floor, 0, 0, 0.2, 1, false); this.trash.push(this.floor);
+    this.floor = solid({ color: "#e8c98a", roughness: 0.85 }) as THREE.MeshStandardMaterial; put(root, bevel(W - 0.3, 0.03, 4.9, 0.01), this.floor, 0, 0, 0.1, 1, false); this.trash.push(this.floor);
     const c = document.createElement("canvas"); c.width = light ? 1024 : 1600; c.height = Math.round((c.width * H) / W); this.pen = c.getContext("2d")!; this.wall = new THREE.CanvasTexture(c); this.wall.colorSpace = THREE.SRGBColorSpace; this.wall.anisotropy = 4;
     const cg = new THREE.PlaneGeometry(W - 0.3, H, 40, 6).translate(0, -H / 2, 0), cm = patch(solid({ map: this.wall, roughness: 0.92, side: THREE.DoubleSide }) as THREE.MeshStandardMaterial, { key: "photocloth", uniforms: { time: clock }, head: "uniform float time; varying float vFold;", move: "float f = sin(position.x * 1.7 + sin(position.y * .4 + time * .5) * .5) * .06 + sin(position.x * 4.1 + 1.) * .02; f *= smoothstep(0., -3., position.y); transformed.z += f; vFold = f;", color: "diffuseColor.rgb *= .97 + vFold * 1.6;" });
     this.cloth = new THREE.Mesh(cg, cm); this.cloth.position.set(0, H, BACK); this.cloth.receiveShadow = true; root.add(this.cloth); this.trash.push(cg, cm, this.wall);
@@ -92,20 +93,20 @@ export class PhotoStage extends Stage {
     this.photographer();
     const k = (this.crown = new THREE.Group()), gold = mat("#ffd23e", { metal: 0.3, glow: 0.35 }); put(k, puck(0.33, 0.2, 0.03, 20, 0.38), gold); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(k, G.cone, gold, Math.cos(a) * 0.32, 0.22, Math.sin(a) * 0.32, [0.12, 0.3, 0.12]); put(k, G.ball, mat("#ff5f7a", { glow: 0.6 }), Math.cos(a) * 0.33, 0.4, Math.sin(a) * 0.33, 0.06); } root.add(k);
     this.white.style.cssText = "position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3";
-    this.album.style.cssText = "position:fixed;pointer-events:none;z-index:4;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));display:none;justify-content:center;align-items:flex-end;padding:0 8px";
+    this.album.style.cssText = "position:fixed;pointer-events:none;z-index:4;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));display:none";
     document.body.append(this.white, this.album);
     this.hang(this.start); this.down = 1;
   }
-  private sag(k: number): number { return 7.55 - (1 - k * k) * 0.5; }
+  private sag(k: number): number { return 5.75 - (1 - k * k) * 0.45; }
   /** From behind: a round person in a waistcoat and a beret, with a camera on three legs and a pan of light in one hand. */
   private photographer(): void {
     const m = this.man, body = new THREE.Group(), cam = new THREE.Group(), wood = surface("wood", { color: "#a8683c", own: true, size: 0.3 }), dark = mat("#26223c"), brass = mat("#ffcf5a", { metal: 0.5, rough: 0.3 });
     put(cam, bevel(0.95, 0.8, 0.5, 0.07), wood, 0, 1.2, -0.1); put(cam, bevel(0.8, 0.68, 0.4, 0.05), dark, 0, 1.2, -0.5); put(cam, puck(0.26, 0.4, 0.03, 20), brass, 0, 1.2, -0.85).rotation.x = Math.PI / 2; for (const x of [-0.4, 0.4]) for (const y of [0.88, 1.52]) put(cam, G.ball, brass, x, y, 0.15, 0.05, false);
     put(cam, bevel(0.7, 0.56, 0.02, 0.01), mat("#cfe8ff", { glow: 0.35 }), 0, 1.2, 0.17, 1, false); for (const [x, z] of [[-0.55, 0.35], [0.55, 0.35], [0, -0.7]]) { const l = put(cam, puck(0.05, 1.6, 0.01, 8), wood, x * 0.7, 0.2, z * 0.7 - 0.1); l.rotation.set(-z * 0.35, 0, x * 0.4); }
-    const w = mat("#f6efe2"), vest = surface("fabric", { color: "#d8455a", own: true }), skin = mat("#ffb98a"); put(body, puck(0.44, 0.95, 0.16, 24, 0.34), vest, 0, 0.75, 0); put(body, G.ball, skin, 0, 1.55, 0, 0.4); put(body, G.ball, mat("#4a2f2a"), 0, 1.62, 0.09, [0.41, 0.38, 0.36]); const hat = put(body, G.ball, mat("#2f4fa8"), 0.06, 1.88, 0.02, [0.5, 0.17, 0.48]); hat.rotation.z = -0.22; put(body, G.ball, mat("#2f4fa8"), 0.1, 2.06, 0.02, 0.06); put(body, G.box, brass, 0, 0.72, 0.41, [0.34, 0.05, 0.05]);
+    const w = mat("#f6efe2"), vest = surface("fabric", { color: "#d8455a", own: true, size: 0.06 }), skin = mat("#ffb98a"); put(body, puck(0.44, 0.95, 0.16, 24, 0.34), vest, 0, 0.75, 0); put(body, G.ball, skin, 0, 1.55, 0, 0.4); put(body, G.ball, mat("#4a2f2a"), 0, 1.62, 0.09, [0.41, 0.38, 0.36]); const hat = put(body, G.ball, mat("#2f4fa8"), 0.06, 1.88, 0.02, [0.5, 0.17, 0.48]); hat.rotation.z = -0.22; put(body, G.ball, mat("#2f4fa8"), 0.1, 2.06, 0.02, 0.06); put(body, G.box, brass, 0, 0.72, 0.41, [0.34, 0.05, 0.05]);
     for (const s of [-1, 1]) put(body, G.ball, skin, s * 0.39, 1.52, 0, 0.09); put(body, new THREE.CapsuleGeometry(0.11, 0.5, 4, 10), w, 0.42, 0.95, -0.3).rotation.x = -1.2;
     put(this.arm, new THREE.CapsuleGeometry(0.11, 0.55, 4, 10), w, 0, 0.35, 0); put(this.arm, G.ball, skin, 0, 0.75, 0, 0.13); put(this.arm, puck(0.035, 0.7, 0.01, 8), dark, 0, 1.05, 0); put(this.arm, puck(0.2, 0.06, 0.02, 20, 0.34), brass, 0, 1.4, 0); this.bulb = put(this.arm, G.ball, mat("#fff2c0", { glow: 1.4 }), 0, 1.5, 0, [0.2, 0.1, 0.2], false); this.arm.position.set(-0.42, 1.05, 0); this.arm.rotation.z = 0.5; body.add(this.arm); body.position.set(0.75, 0, 0.75); body.rotation.y = 0.25; m.userData.body = body;
-    m.add(cam, body); m.position.set(0, -0.42, 4.3); this.root.add(m);
+    m.add(cam, body); m.position.set(0, LOW + 0.3, 3.7); m.scale.setScalar(0.88); this.root.add(m);
   }
   override dispose(): void { this.board.dispose(); this.white.remove(); this.album.remove(); this.big?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
 
@@ -142,15 +143,15 @@ export class PhotoStage extends Stage {
     // What it would be worth right now. Ten times in a second is enough.
     if (live && !look && (this.ask -= dt) < 0) { this.ask = 0.1; const j = judge(s.players, f, P, size); this.points = j.points; this.top = j.top; }
     this.board.clock(live && !look ? (left <= 3 ? (Math.ceil(left * 10) / 10).toFixed(1) : `${Math.ceil(left)}`) : null, Math.ceil(left), near);
-    this.board.say(live && !look && me?.inGame ? this.hint(me, f, w.means) : "");
+    this.board.say(live && !look && me?.inGame && this.time > this.told ? this.hint(me, f, w.means) : "");
     if (live && !look && this.wish !== s.beat) { this.wish = s.beat; if (s.beat === 0) this.shout(f); }
 
     // The frame, and the dark outside of it
     const e = Math.min(1, dt * 8), cx = this.corners.userData, r = (cx.r ??= f.r) as number; cx.r += (f.r - r) * e; cx.x = (cx.x ?? f.x) + (f.x - (cx.x ?? f.x)) * e; const x = cx.x as number, R = s.r + 6, beat = near ? Math.max(0, (left % 1) - 0.7) : 0;
-    for (const c of this.corners.children) { const d = c.userData; c.position.set(x + d.x * cx.r * (1 + beat * 0.12), d.y ? HIGH : 0.12, 0.95); c.scale.setScalar(1 + beat); }
-    this.corners.visible = this.glow.visible = live && !look; const [l, m, t] = this.dim; for (const o of this.dim) o.visible = live && !look; l.position.set((x - cx.r - R) / 2, HIGH / 2 + 1, 0.9); l.scale.set(Math.max(0.01, x - cx.r + R), HIGH + 3, 0.02); m.position.set((x + cx.r + R) / 2, HIGH / 2 + 1, 0.9); m.scale.set(Math.max(0.01, R - x - cx.r), HIGH + 3, 0.02); t.position.set(x, HIGH + 1.3, 0.9); t.scale.set(cx.r * 2, 2.5, 0.02);
+    for (const c of this.corners.children) { const d = c.userData; c.position.set(x + d.x * cx.r * (1 + beat * 0.12), d.y ? this.high : 0.12, 0.95); c.scale.setScalar(1 + beat); }
+    this.corners.visible = this.glow.visible = live && !look; const [l, m, t] = this.dim; for (const o of this.dim) o.visible = live && !look; l.position.set((x - cx.r - R) / 2, 4, 0.9); l.scale.set(Math.max(0.01, x - cx.r + R), 8, 0.02); m.position.set((x + cx.r + R) / 2, 4, 0.9); m.scale.set(Math.max(0.01, R - x - cx.r), 8, 0.02); t.position.set(x, this.high / 2 + 4, 0.9); t.scale.set(cx.r * 2, 8 - this.high, 0.02);
     this.glow.position.x = x; this.glow.position.z = 0.1; this.glow.scale.set(cx.r * 2, 1, 2.4); this.glow.material.color.set(w.color); this.glow.material.opacity = near ? 0.4 + 0.2 * Math.sin(this.time * 14) : 0.28;
-    this.spot.visible = live && !look && f.v === MIDDLE; this.spot.position.set(x, HIGH / 2, -0.8); this.spot.scale.set(0.16, HIGH, 0.03); this.spot.material.opacity = 0.35 + 0.15 * Math.sin(this.time * 7);
+    this.spot.visible = live && !look && f.v === MIDDLE; this.spot.position.set(x, this.high / 2, -0.8); this.spot.scale.set(0.16, this.high, 0.03); this.spot.material.opacity = 0.35 + 0.15 * Math.sin(this.time * 7);
 
     // The photographer runs along, dives behind the camera, and holds up the light.
     const man = this.man, body = man.userData.body as THREE.Group, was = man.position.x; man.position.x += (x - man.position.x) * Math.min(1, dt * 3.2); const run = Math.min(1, Math.abs(man.position.x - was) / Math.max(dt, 1e-3) / 3); this.kick = Math.max(0, this.kick - dt * 1.6);
@@ -179,7 +180,8 @@ export class PhotoStage extends Stage {
     return s.beat < 4 || s.clock > 5 ? means : "";
   }
   /** Says what the next picture has to be. */
-  private shout(f: Thing): void { const w = WISHES[f.v] ?? WISHES[CLIMB]; this.board.call(w.shout, f.n ? "Last one. Double points!" : w.means, w.color, 1.9, w.sign); sound("whistle", 0.25, 1.3); }
+  private told = 0;
+  private shout(f: Thing): void { const w = WISHES[f.v] ?? WISHES[CLIMB]; this.told = this.time + 1.8; this.board.call(w.shout, f.n ? "Last one. Double points!" : w.means, w.color, 1.9, w.sign); sound("whistle", 0.25, 1.3); }
 
   // ---------------------------------------------------------------- real pictures
 
@@ -187,10 +189,12 @@ export class PhotoStage extends Stage {
   private snap(n: number): void {
     const game = document.getElementById("game") as HTMLCanvasElement | null, f = this.frame(); if (!game || !f) return;
     const cam = this.lens, s = this.k.state(), size = this.k.content().world.main.size, v = new THREE.Vector3(), at = (x: number, y: number) => { v.set(x, y, 0).project(cam); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight] as const; };
-    const r = f.r + 0.5, [l0, t0] = at(f.x - r, HIGH + 0.2), [r0, b0] = at(f.x + r, -0.55), l = Math.max(0, l0), t = Math.max(0, t0), w = Math.min(innerWidth, r0) - l, h = Math.min(innerHeight, b0) - t; if (w < 20 || h < 20) return;
+    let top_ = 2.4; for (const q of s.players.values()) if (q.alive && q.inGame && inFrame(q, f)) top_ = Math.max(top_, q.z + 2.1 * size);
+    const r = f.r + 0.35, [l0, t0] = at(f.x - r, Math.max(top_ + 0.5, r * 1.35)), [r0, b0] = at(f.x + r, -0.5), l = Math.max(0, l0), t = Math.max(0, t0), w = Math.min(innerWidth, r0) - l, h = Math.min(innerHeight, b0) - t; if (w < 20 || h < 20) return;
     const people = [...s.players].filter(([, p]) => p.alive && p.inGame).map(([id, p]) => { const [x, y] = at(p.x, p.z + 1.95 * size); return { id, x: (x - l) / w, y: (y - t) / h, n: this.points.get(id) ?? 0 }; }).filter((q) => q.n > 0 && q.x > 0 && q.x < 1);
     const last = !!f.n, wish = f.v, top = f.owner;
     queueMicrotask(() => {
+      this.man.visible = true;
       const sx = game.width / innerWidth, W = 640, H = Math.round((W * h) / w), c = document.createElement("canvas"), edge = 26, foot = 92; c.width = W + edge * 2; c.height = H + edge + foot; const g = c.getContext("2d")!;
       g.fillStyle = "#fffaf0"; g.fillRect(0, 0, c.width, c.height); g.filter = "brightness(1.12) contrast(1.1) saturate(1.12)"; g.drawImage(game, l * sx, t * sx, w * sx, h * sx, edge, edge, W, H); g.filter = "none";
       const k = g.createRadialGradient(edge + W / 2, edge + H * 0.5, H * 0.35, edge + W / 2, edge + H * 0.5, W * 0.75); k.addColorStop(0, "#fff6d818"); k.addColorStop(1, "#2a103c70"); g.fillStyle = k; g.fillRect(edge, edge, W, H);
@@ -217,25 +221,30 @@ export class PhotoStage extends Stage {
   }
   private albumFor = "";
   private showAlbum(on: boolean): void {
-    this.album.style.display = on && this.shots.length ? "flex" : "none"; if (!on) { this.albumFor = ""; return; }
+    this.album.style.display = on && this.shots.length ? "block" : "none"; if (!on) { this.albumFor = ""; return; }
     if (this.big) { this.big.remove(); this.big = null; }
     const up = innerHeight > innerWidth, n = this.shots.length, key = `${n}${innerWidth}`; if (!n || key === this.albumFor) return; this.albumFor = key;
-    const w = Math.min(up ? 128 : 210, (innerWidth - 24) / (up ? Math.min(3, n) : n) + (up ? 6 : 10)); this.album.style.flexWrap = up ? "wrap" : "nowrap"; this.album.replaceChildren(...this.shots.map((q, i) => { const d = el("div"); d.style.cssText = `width:${w}px;margin:0 ${up ? -3 : -5}px ${i % 2 ? 0 : 10}px;rotate:${((i * 37) % 9) - 4}deg;flex:none`; q.url.style.boxShadow = "0 6px 18px #0b061890"; d.append(q.url); d.animate([{ transform: "translateY(60vh) rotate(40deg)" }, { transform: "translateY(-14px)", offset: 0.75 }, { transform: "none" }], { duration: 520, delay: 1300 + i * 130, fill: "backwards", easing: "cubic-bezier(.2, .8, .3, 1)" }); return d; }));
+    // A hand full of pictures, in the corner below the order of this round. Or above it, when that is long.
+    let many = 0; for (const p of this.k.state().players.values()) if (p.inGame) many++;
+    const w = up ? Math.min(96, innerWidth / 4.6) : Math.min(innerWidth * 0.115, innerHeight * 0.205) * (many > 6 ? 0.75 : 1), room = up ? innerWidth * 0.94 : innerWidth * 0.47, from = up ? innerWidth * 0.03 : innerWidth * 0.52, step = Math.min(w * 0.92, (room - w) / Math.max(1, n - 1)), high = many > 6 && !up;
+    this.album.style.inset = high ? "8px 0 auto" : "auto 0 calc(12px + env(safe-area-inset-bottom))";
+    this.album.replaceChildren(...this.shots.map((q, i) => { const d = el("div"), k = n > 1 ? (i / (n - 1)) * 2 - 1 : 0; d.style.cssText = `position:absolute;${high ? "top" : "bottom"}:${(high ? k * k : 1 - k * k) * w * 0.12}px;left:${from + (room - w - step * (n - 1)) / 2 + i * step}px;width:${w}px;rotate:${(high ? -1 : 1) * k * 7 + ((i * 37) % 5) - 2}deg`; q.url.style.boxShadow = "0 6px 18px #0b061890"; d.append(q.url); d.animate([{ transform: "translateY(60vh) rotate(40deg)" }, { transform: "translateY(-14px)", offset: 0.75 }, { transform: "none" }], { duration: 520, delay: 1300 + i * 130, fill: "backwards", easing: "cubic-bezier(.2, .8, .3, 1)" }); return d; }));
   }
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
-    const s = this.k.state(), f = this.frame(), up = innerHeight > innerWidth, R = s.r, aspect = innerWidth / innerHeight, fx = f?.x ?? 0, tall = HIGH + 2.9;
-    // Fit the whole stage on a wide screen, and the picture and yourself on a narrow one.
-    const all = Math.max(tall / 2 / HALF, (R + 1.1) / HALF / aspect), d = overview ? Math.max(all, 16) : up ? Math.min(all, 22) : Math.min(all, 13.5), see = HALF * aspect * d;
+    const s = this.k.state(), f = this.frame(), up = innerHeight > innerWidth, R = s.r, aspect = innerWidth / innerHeight, fx = f?.x ?? 0, fr = f?.r ?? 3, size = this.k.content().world.main.size;
+    // The higher they climb, the higher the picture.
+    let head = 0; if (f) for (const q of s.players.values()) if (q.alive && q.inGame && Math.abs(q.x - f.x) < f.r + 1) head = Math.max(head, q.z + 2 * size); this.high += (Math.max(4.4, Math.min(7.6, head + 0.6)) - this.high) * 0.05;
+    const tall = this.high + 2.1, d = overview ? 14 : up ? Math.min(22, Math.max(tall / 2 / HALF, (fr + 1.3) / HALF / aspect)) : Math.max(tall / 2 / HALF, (fr + 2.6) / HALF / aspect), see = HALF * aspect * d;
     let x = 0;
     if (!overview) {
-      const room = Math.max(0, see * (up ? 1 : 0.62) - (f?.r ?? 0) - 0.45); x = fx - Math.max(-room, Math.min(room, fx));
-      if (s.clock > 1.3 && self?.inGame) { const reach = see * (up ? 0.77 : 0.6); x = Math.max(at.x - reach, Math.min(at.x + reach, x)); }
-      const most = Math.max(0, R + 1.6 - see); if (!up) x = Math.max(-most, Math.min(most, x));
+      const room = Math.max(0, see * (up ? 1 : 0.62) - fr - 0.45); x = fx - Math.max(-room, Math.min(room, fx));
+      if (s.clock > 1.3 && self?.inGame) { const reach = see * (up ? 0.77 : 0.72); x = Math.max(at.x - reach, Math.min(at.x + reach, x)); }
+      const most = Math.max(0, R + 2.4 - see); if (!up) x = Math.max(-most, Math.min(most, x));
     }
-    const e = this.eye; e.x += (x - e.x) * 0.1; e.d += (d - e.d) * 0.2; const y = up ? 3.6 : 2.85, from: [number, number, number] = [e.x * 0.98, y + 1.15, e.d], to: [number, number, number] = [e.x, y, 0];
+    const e = this.eye; e.x += (x - e.x) * 0.07; e.d += (d - e.d) * 0.08; const y = (up ? 0.6 : 0) + HALF * e.d - 1.65, from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
     const c = this.lens; if (c.aspect !== aspect) { c.aspect = aspect; c.updateProjectionMatrix(); } c.position.set(...from); c.lookAt(...to); c.updateMatrixWorld();
-    if (this.pending && s.clock < 0 && this.pending === s.beat) { const n = this.pending; this.pending = 0; this.snap(n); }
+    if (this.pending && s.clock < 0 && this.pending === s.beat) { const n = this.pending; this.pending = 0; this.man.visible = false; this.snap(n); }
     return { from, to };
   }
 
