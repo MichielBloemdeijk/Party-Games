@@ -22,7 +22,7 @@
 | `core/server/ranking.ts`, `boards.ts`, `core/client/boards.ts` | How strong everybody is, all leaderboards and awards, and their window |
 | `core/server/watcher.ts`, `core/client/earned.ts` | Notices achievements, and shows them after a round |
 | `core/server/across.ts`, `core/client/list.ts` | Achievements across all games, and the list in the menu |
-| `core/arena/` | Simulated matches and the balance report |
+| `core/arena/` | Simulated matches and the balance report. `plain.ts` makes them faster, see [Testing the balance](balance.md) |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), the lobby and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
 | `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
