@@ -72,7 +72,7 @@ export class View {
   private want = new THREE.Mesh(G.flat, paint("#ffd166", 1));
   private point_ = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.32, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: "#ffd166", toneMapped: false }));
   private blobs = new THREE.InstancedMesh(G.spot, paint("#05060f", 0.34), 80);
-  private shot: Shot = { x: 20, y: 17, zoom: 30, tilt: 56, yaw: 0 };
+  shot: Shot = { x: 20, y: 17, zoom: 30, tilt: 56, yaw: 0 };
   private cut = true;
   /** Something worth a closer look: the vault that opens. */
   private see = { x: 0, y: 0, t: 0 };

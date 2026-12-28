@@ -9,17 +9,19 @@ import { doorAt } from "../ground.ts";
 import { DOOR } from "../place.ts";
 import { FLY, type Fx, type HeistState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { three } from "./pictures.ts";
 import type { Three } from "./controls.ts";
 import type { View } from "./view.ts";
 
 export const money = (n: number) => `$${Math.round(n)}k`;
 const CREWS = ["", "Red", "Blue", "Green", "Yellow"];
-const DOES: Record<string, string> = { grab: "Grab", drop: "Let go", give: "Give", free: "Free", sit: "Get in", pull: "Pull out", out: "Get out", steal: "Steal", open: "Pick lock", phone: "Call", fuse: "Lights out", wriggle: "Wriggle", cling: "Hold on", cone: "Throw" };
+const DOES: Record<string, string> = { grab: "Grab", drop: "Let go", give: "Give", free: "Free", sit: "Get in", pull: "Pull out", out: "Get out", steal: "Steal", open: "Pick lock", phone: "Call", fuse: "Lights out", wriggle: "Wriggle", cling: "Hold on", cone: "Throw", hold: "Hold tight", junk: "Throw" };
 /** Symbols of this game, in the style of core/client/game-signs.ts. */
 const DRAWN = {
   car: '<path d="M1 15.500 2.700 10.200A2.200 2.200 0 0 1 4.800 8.700H11L14.500 13H21a2 2 0 0 1 2 2V18.500H1z"/><circle cx="6.500" cy="18.500" r="3.200"/><circle cx="18" cy="18.500" r="3.200"/>',
   seat: '<path d="M4 1.500h7.500a2 2 0 0 1 2 1.700L15 12h4.500a2 2 0 0 1 2 2v3.500h-14a2 2 0 0 1-2-1.700L3 3.500a2 2 0 0 1 1-2z"/><path d="M7 19h13v3.500H7z" opacity=".65"/>',
   bell: '<path d="M12 1.500a7 7 0 0 1 7 7c0 5 1.300 7 3 8.500H2c1.700-1.500 3-3.500 3-8.500a7 7 0 0 1 7-7zM9 18.500h6a3 3 0 0 1-6 0z"/>',
+  star: '<path d="m12 1 3.300 7 7.700 1-5.600 5.300 1.400 7.700-6.800-3.700L5.200 22l1.400-7.700L1 9l7.700-1z"/>',
   man: '<circle cx="12" cy="6.500" r="5"/><path d="M3 23c0-6 3.500-9.500 9-9.500s9 3.500 9 9.500z"/>',
   phone: '<path d="M1 9.500C1 5 6 3 12 3s11 2 11 6.500V12h-6V9.500H7V12H1z"/><path d="M7.500 11.500h9L20 21H4z"/>',
   fuse: '<path d="M13.500 0 3 14h7l-1.500 10L20 9h-7.500z"/>',
@@ -31,15 +33,18 @@ const DRAWN = {
 };
 type Drawn = keyof typeof DRAWN;
 const draw = (d: Drawn, how = "") => sign(DRAWN[d], how);
-const SIGN: Record<string, Sign | Drawn> = { "Pull out": "pull", Kick: "kick", Dash: "dash", Throw: "toss", Heave: "toss", "Get in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Whistle: "whistle", Honk: "whistle", "Hold on": "hand" };
+const SIGN: Record<string, Sign | Drawn> = { "Pull out": "pull", Kick: "kick", Dash: "dash", Throw: "toss", Heave: "toss", "Get in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Whistle: "whistle", Honk: "whistle", "Hold on": "hand", "Hold tight": "hand" };
 
 /** What the buttons do for this person right now. An empty text hides the button. */
 export function labelsOf(p: Player, state: HeistState, content: Content): Three<string> {
   if (state.phase !== "playing" || state.stage === "tally" || state.stage === "plan" || state.stage === "door") return ["", "", ""];
   if (p.cuffs > 0) return ["Wriggle", "", ""];
   const big = (content.loot[state.loot.get(p.hold)?.kind ?? ""]?.people ?? 1) > 1;
-  return [DOES[p.can] ?? "", p.bumper ? "" : p.seat ? "Kick" : p.hold ? (big ? "Heave" : "Throw") : "Dash", p.bumper ? "" : p.seat ? "Honk" : "Whistle"];
+  // On the road there is only something to kick when somebody hangs on.
+  const kick = state.stage !== "chase" || [...state.players.values()].some((q) => q.bumper === p.seat);
+  return [DOES[p.can] ?? "", p.bumper ? "" : p.seat ? (kick ? "Kick" : "") : p.hold ? (big ? "Heave" : "Throw") : "Dash", p.bumper ? "" : p.seat ? "Honk" : "Whistle"];
 }
+type Way = "price" | "coin" | "pin" | "word" | "prize";
 interface Row { root: HTMLElement; seats: HTMLElement; value: HTMLElement; key: string; was: number; shown: number }
 interface Tag { root: HTMLElement; mark: HTMLElement; text: HTMLElement; more: HTMLElement; key: string }
 
@@ -52,6 +57,9 @@ export class Hud {
   private left = el("div", { className: "hs-left", hidden: true });
   private tally = el("div", { className: "hs-tally", hidden: true });
   private arrow = el("div", { className: "hs-arrow", hidden: true }, el("i"), draw("car"));
+  private way = el("div", { className: "hs-arrow star", hidden: true }, el("i"), draw("star"));
+  /** What you carry, and for how long. */
+  private held = ""; private heldFor = 0; private content: Content | null = null;
   private rows: Row[] = [];
   private over: { root: HTMLElement; key: string }[] = [];
   private tags: Tag[] = [];
@@ -61,11 +69,12 @@ export class Hud {
   private heads = new Map<string, { x: number; y: number }>();
   private card: Card | null = null;
   private since = 0; private stage = ""; private bars = -1; private leftKey = ""; private tallyKey = "";
+  private me = "";
   private counts: { e: HTMLElement; to: number }[] = [];
 
   constructor(onMenu: () => void) {
     this.kit = new GameHud({ menu: onMenu });
-    document.getElementById("hud")!.prepend(this.cars, this.noise, this.arrow, this.tally, this.left);
+    document.getElementById("hud")!.prepend(this.cars, this.noise, this.arrow, this.way, this.tally, this.left);
   }
 
   event(f: Fx, state: HeistState, me: string): void {
@@ -88,30 +97,46 @@ export class Hud {
     if (f.k === "dark" && who) kit.tell(f.id, "turned the lights off");
     if (f.k === "steal" && f.n === 1 && self && f.id === String(self.team)) kit.call("Thief!", { small: "at your car", color: "#ff5a4f" });
     if (f.k === "pull" && who) { if (f.id === me) kit.call("Pulled out!", { color: "#ff5a4f", seconds: 1 }); else kit.tell(f.id, "lost a seat"); }
-    if (f.k === "sit" && f.id === me) kit.call("You're in!", { small: "Stay in", color: "#7dff8f", seconds: 1 });
-    if (f.k === "full") kit.call("All full!", { small: self?.seat ? "Hold your seat" : "Pull somebody out!", color: "#ffd34d", seconds: 1.6 });
+    if (f.k === "sit" && f.id === me) kit.call("You're in!", { small: "For now...", color: "#7dff8f", seconds: 1 });
+    if (f.k === "belt" && f.id === me) kit.call("Tight belt!", { small: "Harder to pull you out", color: "#7dff8f", seconds: 1.2 });
+    if (f.k === "full" && !self?.seat) kit.call("All full!", { small: "Pull somebody out!", color: "#ffd34d", seconds: 1.6 });
+    if (f.k === "prize") {
+      const crew = f.a, ours = crew === self?.team, name = this.prize(state).replace(/^The /, "the "), color = TEAM_COLORS[crew] ?? "#ffd34d";
+      kit.call(f.n ? `${CREWS[crew]} has it!` : ours ? "You found it!" : `${CREWS[crew]} takes it!`, { small: f.n ? `${name} is in the car` : ours ? `Drag ${name} to your car` : `Grab ${name}!`, color, seconds: 1.8 });
+    }
+    if (f.k === "block" && self && (self.seat || self.bumper) === Number(f.id)) kit.call("You got away!", { color: "#7dff8f", seconds: 1.6 });
+    if (f.k === "hit" && f.n === 4 && self && (self.seat || self.bumper) === Number(f.id)) kit.call("Rammed!", { small: "Throw things at them!", color: "#ff5a4f", seconds: 1 });
     if (f.k === "fall" && who) { if (f.id === me) kit.call("You fell off!", { small: "Now you are a guard", color: "#ff5a4f" }); else kit.tell(f.id, "fell off the car"); }
   }
 
+  /** The name of what everybody wants in this building. */
+  private prize(state: HeistState): string { const c = this.content, kind = c?.levels[state.building]?.prize ?? ""; return c?.loot[kind]?.name ?? ""; }
   private line(state: HeistState, self: Player | undefined, content: Content, ground: Ground): string {
     if (!self?.inGame) return "";
     const s = state.stage, car = state.cars[self.team - 1], big = (content.loot[state.loot.get(self.hold)?.kind ?? ""]?.people ?? 1) > 1;
     if (s === "plan") return "Look around...";
     if (s === "quiet") return self.cuffs > 0 ? "Press any button, fast!" : state.clock < 10 ? "The alarm goes soon!" : self.hold ? (this.since < 30 ? (big ? "Drag it to your car!" : "Bring it to your car!") : "") : this.since < 9 ? "Grab the loot!" : "";
     if (s === "alarm") {
-      if (self.seat) return "Kick them away!";
+      if (self.seat) { const c = state.cars[self.seat - 1]; return c?.who === this.me ? "Hold tight! Press fast!" : c?.who ? "Kick them away!" : "Somebody will pull you out..."; }
+      if (self.pulls) return "Pull! Press fast!";
+      if (self.hold) return "Last loot: it gives you a tight belt!";
       const free = car ? car.seats - [...state.players.values()].filter((p) => p.seat === self.team).length : 0;
       return free > 0 ? `Get in! ${free === 1 ? "1 seat" : `${free} seats`} left` : "Full! Pull somebody out!";
     }
-    if (s === "chase") return self.seat ? "Kick the one on the back!" : self.bumper ? "Lean away from the bins!" : this.since < 9 ? (ground.inside(self.x, self.y) ? "Run outside! Stop them!" : "Throw cones at them!") : "";
+    if (s === "chase") return self.seat ? [...state.players.values()].some((q) => q.bumper === self.seat) ? "Kick them off the back!" : (car && (state.cars[self.seat - 1]?.gap ?? 9) < 4 ? "Throw things at the police!" : "Steer around the bins!") : self.bumper ? "Lean away from the bins!" : this.since < 9 ? (ground.inside(self.x, self.y) ? "Run outside! Stop them!" : "Throw cones at them!") : "";
     return "";
   }
 
   update(state: HeistState, content: Content, ground: Ground, me: string, view: View, touch: boolean, dt: number, wide: boolean, down: (k: "a" | "b" | "c") => boolean, ready: Three<number>): void {
     const self = state.players.get(me), live = state.phase === "playing", mode = content.modes[state.mode] ?? Object.values(content.modes)[0], late = live && (state.stage === "alarm" || state.stage === "door"), level = content.levels[state.building];
-    if (state.phase + state.stage !== this.stage) { this.stage = state.phase + state.stage; this.since = 0; } this.since += dt;
+    this.content = content; this.me = me;
+    if (state.phase + state.stage !== this.stage) {
+      this.stage = state.phase + state.stage; this.since = 0;
+      if (live && state.stage === "chase" && self?.inGame) { if (self.seat) this.kit.call("Go go go!", { color: "#7dff8f", seconds: 1 }); else if (self.bumper) this.kit.call("Hanging on!", { small: "Lean left and right", color: "#ffd34d", seconds: 1.4 }); else this.kit.call("Left behind!", { small: "Throw cones at them!", color: "#ff5a4f", seconds: 1.6 }); }
+    }
+    this.since += dt; if (self?.hold !== this.held) { this.held = self?.hold ?? ""; this.heldFor = 0; } this.heldFor += dt;
     const labels = this.labels = self?.inGame ? labelsOf(self, state, content) : ["", "", ""], before = state.phase === "countdown";
-    this.card ??= { name: "Two Seats", icon: GAMES.heist.rounds?.job?.icon ?? DRAWN.car, goal: "Rob it, then get a seat!", about: "", colors: ["#3d4fd6", "#1d2470", "#ffc02e"] };
+    this.card ??= { name: "Two Seats", icon: GAMES.heist.rounds?.job?.icon ?? DRAWN.car, goal: "Rob it. Then get a seat!", about: "", colors: ["#3d4fd6", "#1d2470", "#ffc02e"] };
     this.card.about = `${level?.name ?? ""}. Fill the car of your crew. When the alarm rings, get in. There is one seat too few.`;
 
     let n = 0;
@@ -135,6 +160,8 @@ export class Hud {
     }, dt);
     if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, i) => { if (labels[i]) this.kit.dress(b, labels[i], actions[i].sign); });
 
+    // Three pictures say it quicker than a sentence.
+    if (before) { const a = document.querySelector<HTMLElement>(".gh-card .about"); if (a && !a.querySelector(".hs-three")) a.replaceChildren(three()); }
     // How loud it is
     const loud = live && state.stage === "quiet", bars = loud ? Math.round(Math.min(1, state.heat) * 12) : 0;
     this.noise.hidden = !loud;
@@ -177,15 +204,16 @@ export class Hud {
     r.key = key;
     (r.seats ?? r.root).replaceChildren(...Array.from({ length: many }, (_, n) => { const p = sit[n]?.[1], e = el("i", { className: p ? "taken" : "" }, p ? face(colorOf(p), skinOf(content, p)) : draw("seat")); if (p) e.style.setProperty("--p", colorOf(p)); return e; }));
   }
-  /** Above every car while the alarm rings: is there a seat? */
+  /** Above every car while the alarm rings: who sits there, and how tight is the belt? */
   private seats(state: HeistState, content: Content, view: View, on: boolean): void {
     state.cars.forEach((c, i) => {
       let o = this.over[i];
       if (!o) { const root = el("div", { className: "hs-over" }); root.style.setProperty("--c", TEAM_COLORS[i + 1]); document.getElementById("plates")!.append(root); this.over.push((o = { root, key: "" })); }
-      const at = view.carAt(i), s = on ? view.toScreen(at.x, at.y, 3.1) : null, seen = !!s && s.x > -40 && s.x < innerWidth + 40 && s.y > 0 && s.y < innerHeight + 60;
+      const at = view.carAt(i), s = on ? view.toScreen(at.x, at.y, 3) : null, seen = !!s && s.x > -40 && s.x < innerWidth + 40 && s.y > 0 && s.y < innerHeight + 60;
       if (o.root.hidden === seen) o.root.hidden = !seen;
       if (!seen || !s) return;
       this.chairs(o, state, content, i, c.seats);
+      let n = 0; for (const p of state.players.values()) if (p.seat === i + 1) { const e = o.root.children[n++] as HTMLElement | undefined; if (e) { e.style.setProperty("--b", `${Math.round(Math.min(1, 0.12 + p.belt) * 100)}%`); e.style.setProperty("--t", p.belt > 0.55 ? "#5dff8a" : p.belt > 0.2 ? "#ffd34d" : "#ff5a4f"); } }
       o.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
     for (let i = state.cars.length; i < this.over.length; i++) this.over[i].root.hidden = true;
@@ -196,13 +224,12 @@ export class Hud {
     const on = live && state.stage === "door";
     if (this.left.hidden === on) this.left.hidden = !on;
     if (!on) { this.leftKey = ""; return; }
-    const out = [...state.players].filter(([, p]) => p.inGame && !p.seat).sort((a, b) => Number(b[0] === me) - Number(a[0] === me)), key = String(out.map(([id]) => id));
+    const self = state.players.get(me), car = self?.seat || self?.team || 1, out = [...state.players].filter(([, p]) => p.inGame && !p.seat && p.team === car).sort((a, b) => Number(b[0] === me) - Number(a[0] === me)), key = `${String(out.map(([id]) => id))}.`;
     if (key === this.leftKey) return;
     this.leftKey = key; const mine = out[0]?.[0] === me;
     this.left.classList.toggle("mine", mine); this.left.style.setProperty("--n", String(Math.min(5, out.length)));
     this.left.replaceChildren(el("div", { className: "bar top" }), el("div", { className: "bar low" }),
-      el("div", { className: "who" }, ...out.slice(0, 5).map(([id, p]) => { const e = el("div", {}, el("i", {}, face(colorOf(p), skinOf(content, p))), el("b", {}, id === me ? "You" : p.name)); e.style.setProperty("--c", colorOf(p)); return e; })),
-      el("h2", {}, ...(out.length ? [el("span", {}, "Left"), " ", el("span", {}, "behind!")] : [el("span", {}, "All in!")])));
+      el("h2", {}, el("span", {}, out.length ? "No seat" : "All in!"), " ", el("span", { className: "to" }, out.length ? `for ${mine ? "you" : out.map(([, p]) => p.name).slice(0, 2).join(" and ")}!` : "")));
   }
 
   /** Who got what: a card for each car. */
@@ -237,26 +264,47 @@ export class Hud {
   /** What the first button is about, what that is worth, and where your car is. */
   private things(state: HeistState, content: Content, ground: Ground, self: Player | undefined, view: View, live: boolean, wide: boolean, touch: boolean): void {
     let n = 0;
-    const tag = (x: number, y: number, up: number, how: "price" | "pin" | "word", mark: Drawn | "", text: string, need = 0, have = 0, color = "") => {
+    const tag = (x: number, y: number, up: number, how: Way, mark: Drawn | "", text: string, need = 0, have = 0, color = "", dx = 0, dy = -100) => {
       let e = this.tags[n++];
       if (!e) { const m = el("i"), t = el("b"), more = el("span"), root = el("div", { className: "hs-tag" }, m, t, more); this.tags.push((e = { root, mark: m, text: t, more, key: "" })); document.getElementById("plates")!.append(root); }
       const s = view.toScreen(x, y, up), key = [how, mark, need, have, color].join();
       e.root.hidden = false; setText(e.text, text);
       if (key !== e.key) { e.key = key; e.root.className = `hs-tag ${how}`; e.mark.replaceChildren(...(mark ? [draw(mark)] : [])); e.more.replaceChildren(...Array.from({ length: need > 1 ? need : 0 }, (_, i) => draw("man", i < have ? "here" : ""))); e.root.style.setProperty("--c", color || "#ffd34d"); }
-      e.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
+      e.root.style.transform = `translate(${(s.x + dx).toFixed(1)}px, ${s.y.toFixed(1)}px) translate(${dx ? 0 : -50}%, ${dy}%)`;
+    };
+    /** An arrow at the edge of the screen, for what you do not see. */
+    const edge = (e: HTMLElement, at: { x: number; y: number }, color: string, hurry: boolean): boolean => {
+      const s = view.toScreen(at.x, at.y, 0.5), W = innerWidth, H = innerHeight, side = touch ? 34 : 52, top = H * (W < H ? 0.36 : 0.29), low = touch ? 40 : 60;
+      if (s.x >= 10 && s.x <= W - 10 && s.y >= 50 && s.y <= H - 10) return false;
+      let x = Math.max(side, Math.min(W - side, s.x)); const y = Math.max(top, Math.min(H - low, s.y));
+      // Not below your own thumbs.
+      if (y > H - 250 && x > W - 230) x = W - 250;
+      if (touch && y > H - 190 && x > W - 210) x = W - 230;
+      e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`; e.style.setProperty("--c", color); e.classList.toggle("hurry", hurry);
+      (e.firstElementChild as HTMLElement).style.rotate = `${Math.atan2(s.y - y, s.x - x)}rad`; return true;
     };
     const place = ground.place, arrow = this.arrow;
-    let point: { x: number; y: number; r: number; up?: number } | null = null, away = false;
+    let point: { x: number; y: number; r: number; up?: number } | null = null, away = false, there = false;
+    // What everybody wants, for everybody to see.
+    let best_ = ""; for (const [id, l] of state.loot) if (l.prize) best_ = id;
+    const star = state.loot.get(best_), worth = star && content.loot[star.kind];
+    if (star && worth && live && (state.stage === "plan" || state.stage === "quiet" || state.stage === "alarm") && self?.inGame) {
+      const by = [...state.players.values()].find((p) => p.hold === best_), color = by ? TEAM_COLORS[by.team] : "#ffd34d", at = view.lootAt(best_) ?? star;
+      if (wide) tag(at.x, at.y, 1.8, "prize", "star", `${worth.name} ${money(star.value)}`);
+      else if (self.hold !== best_ && !self.seat) { if (Math.hypot(at.x - self.x, at.y - self.y) > 3.2) tag(at.x, at.y, 2.1, "prize", "star", by ? `${CREWS[by.team]} has it!` : money(star.value), 0, 0, color); there = state.stage === "quiet" && edge(this.way, at, color, !!by); }
+    }
     if (wide && live && state.stage === "plan") {
       const v = place.rooms.find((r) => r.vault);
       if (self?.inGame && place.cars[self.team - 1]) tag(place.cars[self.team - 1].x, place.cars[self.team - 1].y, 1.4, "pin", "car", "Your car", 0, 0, TEAM_COLORS[self.team]);
-      if (v) tag(v.x + v.w / 2, v.y + v.h / 2 + 0.6, 0.6, "pin", "vault", "Vault");
+      if (v && !(star && star.x > v.x && star.x < v.x + v.w && star.y > v.y && star.y < v.y + v.h)) tag(v.x + v.w / 2, v.y + v.h / 2 + 0.6, 0.6, "pin", "vault", "Vault");
       tag(place.phone.x, place.phone.y, 1.1, "pin", "phone", "", 0, 0, "#ff6a5a"); tag(place.fuse.x, place.fuse.y, 1.1, "pin", "fuse", "", 0, 0, "#54d6ff");
     } else if (live && self?.inGame && !wide && !self.seat && !self.bumper && self.cuffs <= 0 && state.stage !== "tally" && state.stage !== "door") {
       const held = self.hold ? state.loot.get(self.hold) : undefined, dist = (x: number, y: number) => Math.hypot(x - self.x, y - self.y);
       if (held) {
         const d = content.loot[held.kind], at = view.lootAt(self.hold), hands = [...state.players.values()].filter((p) => p.hold === self.hold).length;
-        if (d && at) tag(at.x, at.y, d.people > 1 ? 2 : 2.5, "price", "", money(held.value), d.people, hands);
+        // Never in front of your own face: next to you, or on the other side of what you drag.
+        if (d && at && d.people > 1) { const low = self.y < at.y - 0.4; tag(at.x, at.y, low ? 0 : 1.9, this.heldFor < 1 || hands < d.people ? "price" : "coin", "", money(held.value), hands < d.people ? d.people : 0, hands, "", 0, low ? 20 : -100); }
+        else if (d) tag(self.x, self.y, 0.7, this.heldFor < 1 ? "price" : "coin", "", money(held.value), 0, 0, "", Math.max(26, innerHeight / view.shot.zoom * 0.62), -50);
       } else if (self.can === "grab") {
         let best = "", near = 9;
         for (const [id, l] of state.loot) { const d = content.loot[l.kind]; if (!d || l.state === FLY) continue; const c = Math.cos(l.a), s = Math.sin(l.a), dx = self.x - l.x, dy = self.y - l.y, r = Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - d.long / 2), Math.max(0, Math.abs(dy * c - dx * s) - d.wide / 2)); if (r < near) { near = r; best = id; } }
@@ -269,18 +317,11 @@ export class Hud {
       else if (self.can === "fuse") { tag(place.fuse.x, place.fuse.y, 2.2, "word", "fuse", "No cameras, no lasers", 0, 0, "#54d6ff"); point = { x: place.fuse.x, y: place.fuse.y, r: 0.6 }; }
       // Which way the car is, when it is off the screen
       if ((state.stage === "quiet" || state.stage === "alarm") && place.cars[self.team - 1]) {
-        const c = view.carAt(self.team - 1), s = view.toScreen(c.x, c.y, 0.5), W = innerWidth, H = innerHeight, side = touch ? 34 : 52, top = H * (W < H ? 0.36 : 0.29), low = touch ? 40 : 60;
-        if (s.x < 10 || s.x > W - 10 || s.y < 50 || s.y > H - 10) {
-          let x = Math.max(side, Math.min(W - side, s.x)); const y = Math.max(top, Math.min(H - low, s.y));
-          // Not below your own thumbs.
-          if (y > H - 250 && x > W - 230) x = W - 250;
-          if (touch && y > H - 190 && x > W - 210) x = W - 230;
-          away = true; arrow.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`; arrow.style.setProperty("--c", TEAM_COLORS[self.team]); arrow.classList.toggle("hurry", !!held || state.stage === "alarm");
-          (arrow.firstElementChild as HTMLElement).style.rotate = `${Math.atan2(s.y - y, s.x - x)}rad`;
-        }
+        away = edge(arrow, view.carAt(self.team - 1), TEAM_COLORS[self.team], !!held || state.stage === "alarm");
       }
     }
     if (arrow.hidden === away) arrow.hidden = !away;
+    if (this.way.hidden === there) this.way.hidden = !there;
     view.point(point);
     for (let i = n; i < this.tags.length; i++) if (!this.tags[i].root.hidden) this.tags[i].root.hidden = true;
   }
