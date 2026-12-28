@@ -175,7 +175,9 @@ export class Replay {
     // From the side of the attack, so that both are in the picture, and never through the black hole.
     const back = 5, side = (v: number) => Math.atan2(Math.sin(v), Math.cos(v)), clear = (v: number) => { let near = 99; for (let k = 0.3; k <= 1; k += 0.1) near = Math.min(near, Math.hypot(x + Math.sin(v) * back * k, z + Math.cos(v) * back * k)); return near - view.holeSize * 1.6; };
     const ways = (view.camera.aspect < 0.8 ? [0.2, 0.8, 0.28, 0.72, 0.14] : [0.5, 0.35, 0.65, 0.2, 0.8]).flatMap((k) => [first + Math.PI * k, first - Math.PI * k]).map(side), good = ways.map((v, n) => ({ v, cost: Math.abs(v) * 0.5 + Math.floor(n / 2) * 0.25 + Math.max(0, 1 - clear(v)) * 5 })).sort((p, q) => p.cost - q.cost)[0].v;
-    view.shot({ x, z, y: 0.75, d: (4 + Math.min(1.4, (this.fighters.length - 2) * 0.6)) * clamp(1.25 / view.camera.aspect, 1, 2.15), steep: 0.27, turn: good });
+    // One fleet against planets: look between the two.
+    const off = this.fighters.length < 2 ? 0.7 : 0;
+    view.shot({ x: x + Math.sin(first) * off, z: z + Math.cos(first) * off, y: view.camera.aspect < 0.8 ? 0.75 : 1.15, d: (4 + Math.min(1.4, (this.fighters.length - 2) * 0.6)) * clamp(1.25 / view.camera.aspect, 1, 2.15), steep: 0.27, turn: good });
     this.s.versus(g); this.s.tone("jump", 0.5);
     this.s.dirty();
   }

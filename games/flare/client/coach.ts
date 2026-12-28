@@ -32,7 +32,7 @@ export class Coach {
     this.box.hidden = !text || !at;
     if (!text || !at) return;
     if (text !== this.text) { this.text = text; this.box.lastElementChild!.textContent = text; this.box.className = cls; this.box.style.animation = "none"; void this.box.offsetWidth; this.box.style.animation = ""; }
-    const w = this.box.offsetWidth / 2 + 8, x = Math.max(w, Math.min(innerWidth - w, at.x)), low = at.y < 130 || under;
+    const w = (this.box.lastElementChild as HTMLElement).offsetWidth / 2 + 8, x = Math.max(w, Math.min(innerWidth - w, at.x)), low = at.y < 130 || under;
     this.box.classList.toggle("below", low);
     this.box.style.setProperty("--dx", `${(at.x - x).toFixed(0)}px`);
     this.box.style.transform = `translate(${x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;

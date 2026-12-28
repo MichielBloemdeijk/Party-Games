@@ -6,7 +6,7 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 
 A match is **Burning Suns**: twelve rounds, about ten minutes. Everybody plans in secret, and then it all happens at once, as a short film.
 
-1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. An arrow shows the order, and a mark at the end tells what will happen: a tick for free, a skull for a fight you lose.
+1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. An arrow shows the order, and a mark at the end tells what will happen: a tick when it is yours, a question mark when somebody else can get there too. A skull on your own star means that an enemy can take it.
 2. **Buy something.** A fleet, a mine for more energy, or a shield that protects everything around it.
 3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. At 0 it bursts, and all that is left there is coals. Get out, or put a shield there.
 4. **Pick a card**, every second round. They are better when you are behind.
