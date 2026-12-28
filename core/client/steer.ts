@@ -45,7 +45,7 @@ export function steer(s: Steering): void {
   const poll = () => {
     requestAnimationFrame(poll);
     const pad = navigator.getGamepads?.().find((p) => p?.connected); if (!pad || document.hidden || !document.hasFocus()) return;
-    const b = pad.buttons.map((q) => q.pressed), hit = (i: number) => b[i] && !old[i], [x = 0, y = 0] = pad.axes, now = performance.now(), before = old; old = b;
+    const b = pad.buttons.map((q) => q.pressed), before = old, hit = (i: number) => b[i] && !before[i], [x = 0, y = 0] = pad.axes, now = performance.now(); old = b;
     if (!s.root()) { held = null; return; }
     const way: Way | null = b[12] || y < -0.6 ? "up" : b[13] || y > 0.6 ? "down" : b[14] || x < -0.6 ? "left" : b[15] || x > 0.6 ? "right" : null;
     if (way && (way !== held || now > again)) { move(way); again = now + (way === held ? 130 : 380); }

@@ -144,10 +144,11 @@ export class Menu {
     for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => wake());
     addEventListener("keydown", (e) => { if (e.key === "Escape" && this.visible && (this.page || invited())) { e.stopImmediatePropagation(); if (uninvite()) menuSounds.back(); else back(); } }, true);
     const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "settings" ? ".you" : "");
+    const rules = () => { const h = document.getElementById("help"); return h && !h.hidden ? h : null; };
     steer({
-      root: () => (!this.visible || !document.getElementById("admin")?.hidden ? null : invited() ?? (document.getElementById("help")?.hidden === false ? document.getElementById("help") : over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
-      first: () => (this.page === "dress" ? this.root.querySelector<HTMLElement>(".look.on, .look") : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
-      back: () => { if (uninvite()) menuSounds.back(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
+      root: () => (!this.visible || !document.getElementById("admin")?.hidden ? null : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
+      first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.root.querySelector<HTMLElement>(".look.on, .look") : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
+      back: () => { if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
     });
   }
 
