@@ -525,7 +525,7 @@ function timber(look: number, color: string): { post: THREE.Material; foot: THRE
   if (look === 1) return { post: m("#fff4e4", "painted"), foot: m("#dfe6ee", "metal"), beam: m("#8fd9cf", "painted"), line: m("#e8574f", "painted"), thin: 0.86, rings: [...belt([0.9, 1.06], 0.022, m("#dfe6ee", "metal")), ...belt([0.98], 0.05, m("#e8574f", "painted"))] };
   if (look === 2) return { post: m("#4d7a7a", "hull"), foot: m("#c8743a", "metal"), beam: m("#3f6a6c", "hull"), line: m("#c98b3a", "metal"), thin: 0.92, rings: belt([0.55, 0.95, 1.35, 1.75, 2.15], 0.03, m("#c98b3a", "metal")) };
   if (look === 3) return { post: m("#9a9184", "stone"), foot: m("#7d7468", "stone"), beam: m("#5c3d24", "wood"), line: m("#6e4a2c", "wood"), thin: 0.95, rings: belt([0.62, 1.04, 1.46, 1.88], 0.016, m("#6d6459", "stone")) };
-  if (look === 4) return { post: m("#3a2470", "cloth"), foot: m("#c8c4ea", "metal"), beam: m("#4b2a86", "painted"), line: glow("#ff5fa2", 1.2), thin: 0.86, rings: belt([0.4, 2.2], 0.024, m("#c8c4ea", "metal")) };
+  if (look === 4) return { post: m("#3a2470", "cloth"), foot: m("#c8c4ea", "metal"), beam: m("#4b2a86", "painted"), line: m("#c93f86", "metal"), thin: 0.86, rings: belt([0.4, 2.2], 0.024, m("#c8c4ea", "metal")) };
   if (look === 5) return { post: m("#c9a653", "wood"), foot: m("#8a6a34", "wood"), beam: m("#a5814a", "wood"), line: m("#5e9a55", "felt"), thin: 0.84, rings: belt([0.5, 0.92, 1.34, 1.76, 2.18], 0.022, m("#a5803c", "wood")) };
   return { post: m(CREAM, "painted"), foot: m(OAK, "wood"), beam: m(OAK, "wood"), line: m(color, "painted"), thin: 0.9, rings: [...belt([0.95, 1.02], 0.03, m(color, "cloth")), ...belt([1.95], 0.018, m("#d9a441", "metal"))] };
 }
