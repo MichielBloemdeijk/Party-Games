@@ -509,7 +509,8 @@ export class GameHud {
     this.count.replaceChildren();
     this.end.style.setProperty("--c", color);
     this.line3d = new LineUp();
-    const prize = s && who && taker ? el("p", { className: `gh-prize${taker.id === heroes[0].id ? "" : " other"}` }, sign("flag"), ...(taker.id === heroes[0].id ? [] : [this.head(who)]), el("span", {}, `${taker.id === heroes[0].id ? "" : `${who.name} `}${taker.kept ? s.keeps ?? s.prize : s.prize}!`)) : null;
+    const wins = (taker && s ? taker.kept ? s.keeps ?? s.prize : s.prize : "");
+    const prize = s && who && taker ? el("p", { className: `gh-prize${taker.id === heroes[0].id ? "" : " other"}` }, sign("flag"), ...(taker.id === heroes[0].id ? [] : [this.head(who)]), el("span", {}, `${who.id === f.me ? "You " : taker.id === heroes[0].id ? "" : `${who.name} `}${who.id === f.me ? wins.replace(/^(\w+)s\b/, "$1") : wins}!`)) : null;
     if (prize) prize.style.setProperty("--c", s!.color ?? "#ffc94d");
     this.end.replaceChildren(
       el("div", { className: "gh-rays" }),
