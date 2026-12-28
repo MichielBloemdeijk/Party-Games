@@ -9,7 +9,7 @@ import { solids, stepPlayer, type MoveWorld } from "./move.ts";
 import { Barrier, Bomb, Bullet, GameState, Obstacle, Player, TILE, type Command, type Fx } from "./schema.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { BOMB_R, BULLET_R } from "./config.ts";
-import { STAR_FALL, doomTimes, isFinale, leaderOf, shoved } from "./stakes.ts";
+import { STAR_FALL, doomTimes, isFinale, leaderOf, racePlace, shoved } from "./stakes.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
 export type { Profile } from "../../core/shared/match.ts";
@@ -189,16 +189,18 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       for (const [id, p] of this.state.players) if (p.inGame && p.alive && p.fall > 0 && !this.meta.get(id)!.fell) return "";
     }
     if (m.winBy !== "kos" || m.finale <= 0 || m.timeLimit <= 0 || this.teams || this.state.timer < m.timeLimit) return undefined;
-    let best = "", score = -Infinity, tied = false;
-    for (const [id, p] of this.state.players) {
-      if (!p.inGame) continue;
-      const v = p.kos * 1000 - p.falls;
-      if (v > score) { best = id; score = v; tied = false; }
-      else if (v === score) tied = true;
-    }
+    const leaders = [...this.state.players].filter(([, p]) => p.inGame && racePlace(this.state, p) === 1);
     // The usual draw rule shares first place in Party or War, and replays a standalone round.
-    if (tied) return undefined;
-    return best || undefined;
+    return leaders.length === 1 ? leaders[0][0] : undefined;
+  }
+
+  protected override result() {
+    const result = super.result();
+    if (this.mode.winBy === "kos" && this.mode.finale > 0 && !this.teams && (this.single || this.mode.winsNeeded <= 1)) {
+      for (const entry of result.players) entry.place = racePlace(this.state, this.state.players.get(entry.id)!);
+      result.players.sort((a, b) => a.place - b.place);
+    }
+    return result;
   }
 
   // ---------------------------------------------------------------- ghosts

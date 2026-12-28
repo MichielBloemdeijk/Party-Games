@@ -9,7 +9,7 @@ import { stakeOf } from "../../../core/client/session.ts";
 import type { Slot } from "../../../core/shared/schema.ts";
 import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { isFinale } from "../stakes.ts";
+import { isFinale, racePlace } from "../stakes.ts";
 import { Arrows, Score } from "./faces.ts";
 import { Finale } from "./finale.ts";
 import { Intro } from "./intro.ts";
@@ -61,7 +61,8 @@ export class Hud {
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.place = state.phase === "results" ? placeOf(state, p, teams, byKos) : undefined;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.place = state.phase !== "results" ? undefined
+        : !teams && mode.winBy === "kos" && mode.finale > 0 ? racePlace(state, p) : placeOf(state, p, teams, byKos);
     }
     this.people.length = i;
 

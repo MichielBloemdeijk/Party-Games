@@ -10,6 +10,13 @@ export function leaderOf(state: Pick<GameState, "players" | "phase">, mode: Mode
   for (const [i, p] of state.players as unknown as Iterable<[string, Player]>) { if (!p.inGame) continue; if (p.kos > best) { best = p.kos; id = i; } else if (p.kos === best) id = ""; }
   return id;
 }
+/** KO Race breaks ties by fewer falls. Two equal winners still rank ahead of a third
+ * who scored as many knockouts but fell more often. */
+export function racePlace(state: GameState, p: Player): number {
+  let place = 1;
+  for (const q of state.players.values()) if (q.inGame && (q.kos > p.kos || (q.kos === p.kos && q.falls < p.falls))) place++;
+  return place;
+}
 /** Are these the last seconds, in which everybody flies further and a knockout counts twice? */
 export const isFinale = (mode: ModeDef | undefined, timer: number): boolean => !!mode && mode.finale > 0 && mode.timeLimit > 0 && timer >= mode.timeLimit - mode.finale;
 /** How much further a push sends somebody with this much damage. A stumble when fresh, a real shove from about 60%, a launch from 120%. */

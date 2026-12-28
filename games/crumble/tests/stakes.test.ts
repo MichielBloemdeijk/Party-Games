@@ -59,6 +59,14 @@ describe("the crown and the last seconds", () => {
     const g = match("a", "b"); g.sim.state.timer = race.timeLimit - DT / 2;
     g.run(DT); expect(g.sim.state.winner).toBe("Draw"); expect(g.p("a").wins).toBe(0);
   });
+  test("a shared win in Party ranks the player with more falls third", () => {
+    const g = match("a", "b", "c"); g.sim.single = true;
+    for (const id of ["a", "b", "c"]) Object.assign(g.p(id), { kos: 4, falls: id === "a" ? 5 : 1 });
+    const places: Record<string, number> = {};
+    g.sim.onResult = (r) => { for (const p of r.players) places[p.id] = p.place; };
+    g.sim.state.timer = race.timeLimit - DT / 2; g.run(DT);
+    expect(places).toEqual({ a: 3, b: 1, c: 1 });
+  });
   test("the crown is for whoever is alone in front", () => {
     const g = match("a", "b", "c"), s = g.sim.state; expect(leaderOf(s, race)).toBe("");
     g.p("a").kos = 1; expect(leaderOf(s, race)).toBe(""); g.p("a").kos = 3; expect(leaderOf(s, race)).toBe("a");
