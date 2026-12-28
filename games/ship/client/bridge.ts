@@ -168,8 +168,8 @@ class Hologram {
     } else if (this.model) this.model.obj.visible = false;
     this.galaxy.rotation.y = a.t * 0.06;
     const k = (this.galaxy.material as THREE.ShaderMaterial).uniforms.k, want = war.map ? 0.035 : war.home ? 0.22 : 1; k.value += (want - k.value) * Math.min(1, dt * 2);
-    this.labels.visible = far < 3.4;
-    this.gaze(dt, a, !!near && far < 2.6);
+    /* Names and stars keep their size, so they go before the map gets small. */ this.labels.visible = far < 3.4 && open > 0.8; this.galaxy.visible = open > 0.5;
+    this.gaze(dt, a, !!near && far < 2.6 && open > 0.8);
     this.fleets.forEach((f, i) => {
       const q = a.t * 0.7 + i * 1.3 + (f.i / f.of) * 6.283, r = f.at.home ? 0.13 : 0.1, hop = f.mine && war.map!.busy ? Math.abs(Math.sin(a.t * 3 + i)) * 0.035 : 0;
       o3.position.set(f.at.x * REACH + Math.cos(q) * r, lift(this.list.indexOf(f.at)) * (f.at.home ? 0 : 1) + 0.045 + hop + Math.sin(q * 2) * 0.01, f.at.y * REACH + Math.sin(q) * r);
@@ -200,9 +200,9 @@ class Hologram {
   }
   private size(i: number, k: number): void { const p = this.list[i]; o3.position.set(p.x * REACH, p.home ? 0.03 : lift(i), p.y * REACH); o3.rotation.set(0, 0, 0); o3.scale.setScalar((p.home ? 0.066 : 0.046) * k); o3.updateMatrix(); this.balls.m.setMatrixAt(i, o3.matrix); this.balls.m.instanceMatrix.needsUpdate = true; }
 }
-/** Where you look, in the world: from your eyes to a point in front of them. `tap` is 1 when `touch` is where a finger just was. */
 /** The middle of the mirror on this bridge. */
 const GLASS = new THREE.Vector3(0, -99, 0);
+/** Where you look, in the world: from your eyes to a point in front of them. `tap` is 1 when `touch` is where a finger just was. */
 export const GAZE = { from: new THREE.Vector3(), to: new THREE.Vector3(0, 0, 1), touch: new THREE.Vector3(), tap: 0 };
 /** A small card above a planet: its name, whose it is and what grows there. */
 class Card {
