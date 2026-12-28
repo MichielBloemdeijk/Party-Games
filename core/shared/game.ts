@@ -17,7 +17,7 @@ export interface GameDef<C, F> {
   cosmetic: RegExp;
   /**
    * `emit` shows something to everybody, `tell` sends something to one player.
-   * `note` is only for the achievements: something that happened, which nobody may see or needs to see.
+   * `note` is only for the achievements and stats: something that happened, which nobody may see or needs to see.
    */
   create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void; note?: (f: { k: string }) => void }): Game<C>;
 }

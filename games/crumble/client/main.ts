@@ -66,7 +66,7 @@ const pick = (cls: string) => profile({ cls });
 const hud = new Hud(() => { menu.open = true; });
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(), style: (s) => void setStyle(s),
-}, { game: "crumble", points: "knockouts", styles: Object.keys(STYLES) as Style[], map: levelMap, mapNeeds: (c: Content) => c.obstacles, painter: paintHero });
+}, { game: "crumble", store, points: "knockouts", styles: Object.keys(STYLES) as Style[], map: levelMap, mapNeeds: (c: Content) => c.obstacles, painter: paintHero });
 const admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
   ...session.console, content: () => content!,

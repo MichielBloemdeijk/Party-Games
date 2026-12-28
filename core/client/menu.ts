@@ -1,4 +1,8 @@
 import { NUM_COLORS, TEAM_NAMES } from "../shared/config.ts";
+import { compare } from "../shared/fair.ts";
+import type { Store } from "../shared/store.ts";
+import { words } from "./admin.ts";
+import { BoardsPane } from "./boards.ts";
 import { AchievementList } from "./list.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { COLORS, TEAM_COLORS, colorOf, skinOf } from "./character.ts";
@@ -34,6 +38,8 @@ export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: 
 export interface MenuOptions {
   /** The name of its folder. */
   game: string;
+  /** The settings of the game, to see whether matches count for the leaderboards. */
+  store: Store<any>;
   /** What taking somebody out is called. */
   points: string;
   /** What classes are called. */
@@ -90,19 +96,22 @@ export class Menu {
   private opts: MenuOptions;
   private games: Overview | null = null;
   private list: AchievementList;
+  private normal: object;
+  private counting: { content?: object; mode?: string; note: string } = { note: "" };
 
   constructor(name: string, act: MenuActions, opts: MenuOptions) {
     this.act = act;
     this.opts = opts;
     this.preview = new Preview(opts.painter);
     this.list = new AchievementList(opts.game, GAMES[opts.game].name);
+    this.normal = opts.store.defaultContent();
     const input = el("input", { value: name, maxLength: 14, placeholder: "Your name", ariaLabel: "Your name", className: "name", spellcheck: false });
     input.oninput = () => { if (input.value.trim()) act.profile({ name: input.value }); };
     input.onkeydown = (e) => { if (e.key === "Enter") input.blur(); };
     const part = (id: string) => (this.parts[id] = { box: el("div", { className: `part ${id}` }), key: "" }).box;
     this.root.append(
       el("section", { className: "you" }, part("style"), this.preview.modern, this.preview.retro, input, codeBox(), part("colors"), part("skins"), part("classes"), ...(opts.extra ?? [])),
-      el("section", { className: "mid" }, part("games"), el("h1", {}, GAMES[opts.game].name), part("join"), ...accelerationHint(), part("last"), this.list.button, el("div", { className: "gap" }), part("players"), part("go")),
+      el("section", { className: "mid" }, part("games"), el("h1", {}, GAMES[opts.game].name), part("join"), ...accelerationHint(), part("last"), el("div", { className: "chips" }, this.list.button, new BoardsPane(opts.game).button), el("div", { className: "gap" }), part("players"), part("unfair"), part("go")),
       el("section", { className: "match" }, part("rules")),
     );
     const poll = async () => {
@@ -116,6 +125,15 @@ export class Menu {
     setTimeout(poll, 100);
   }
 
+  /** Says so when the settings are too far from normal for the leaderboards. */
+  private unfair(content: object, mode: string): string {
+    if (this.counting.content !== content || this.counting.mode !== mode) {
+      const { odd } = compare(this.opts.store, this.normal, content, mode), [o] = odd, value = (v: unknown) => (v === true ? "on" : v === false ? "off" : String(v));
+      const name = (content as Record<string, Record<string, { name?: string }>>)[o?.group]?.[o?.id]?.name;
+      this.counting = { content, mode, note: o ? `Does not count for the leaderboards: ${words(o.key).toLowerCase()}${name ? ` of ${name}` : ""} is ${value(o.value)}, normal is ${value(o.normal)}${odd.length > 1 ? `, and ${odd.length - 1} more` : ""}.` : "" };
+    }
+    return this.counting.note;
+  }
   private part(id: string, key: unknown, build: () => (Node | string)[]): void {
     const p = this.parts[id], k = JSON.stringify(key);
     if (p.key === k) return;
@@ -186,6 +204,9 @@ export class Menu {
       }))];
     });
 
+    // Here, because the console covers the settings.
+    const unfair = mode?.winBy === "none" ? "" : this.unfair(content, state.mode);
+    this.part("unfair", unfair, () => (unfair ? [unfair] : []));
     const guests = people.filter((p) => !p.host), ready = guests.filter((p) => p.ready).length;
     this.part("go", [lobby, self.host, self.owner, self.ready, self.inGame, ready, guests.length, people.find((p) => p.host)?.name], () => {
       const big = (label: string, onclick: () => void, on = false) => el("button", { className: "big" + (on ? " on" : ""), onclick }, label);

@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
-import { bool, color, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units (a player is about 1.6 tall). Times are in seconds.
 export const SPEC = {
@@ -90,7 +90,7 @@ export const SPEC = {
     barrierDistance: num(1.5, 0.8, 5),
   },
   streaks: {
-    on: bool(true, "Kill streaks in the modes that use them"),
+    on: fair(anyway, bool(true, "Kill streaks in the modes that use them")),
     uavAt: num(3, 0, 100, "Splats in one life. 0 = never"),
     uavTime: num(8, 1, 60),
     uavEvery: num(2, 0.1, 10, "Seconds between looks at where enemies are"),
@@ -116,7 +116,7 @@ export const SPEC = {
     goldRate: num(1.5, 1, 4, "Multiplies the fire rate"),
     nukeAt: num(20, 0, 100, "Splats in one life. 0 = never"),
     nukeDelay: num(7, 3, 20, "Seconds until it lands"),
-    botNukes: bool(false, "Bots can win with a nuke too"),
+    botNukes: fair(anyway, bool(false, "Bots can win with a nuke too")),
     shutdownAt: num(10, 0, 100, "Ending a streak this long gives extra points. 0 = never"),
     shutdownBonus: num(2, 0, 20),
   },
@@ -133,11 +133,11 @@ export const SPEC = {
   modes: {
     ...MODE_FIELDS,
     respawn: bool(false, "Come back after being splatted"),
-    friendlyFire: bool(false, "Teammates can hurt each other"),
-    koTarget: num(15, 1, 100, "Splats needed when winning by kos"),
-    timeLimit: num(0, 0, 900, "0 = no limit. Most splats wins"),
+    friendlyFire: fair(anyway, bool(false, "Teammates can hurt each other")),
+    koTarget: fair(halfOrMore, num(15, 1, 100, "Splats needed when winning by kos")),
+    timeLimit: fair(longEnough, num(0, 0, 900, "0 = no limit. Most splats wins")),
     oneHit: bool(false, "Real paintball: one hit and you are out"),
-    streaks: bool(false, "Rewards for splats in one life"),
+    streaks: fair(anyway, bool(false, "Rewards for splats in one life")),
     respawnDelay: num(0, 0, 30, "Seconds until you come back. 0 = the usual time from World"),
   },
 } as const satisfies Record<string, Record<string, Field>>;

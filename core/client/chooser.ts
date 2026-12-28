@@ -1,4 +1,5 @@
 import { GAMES, count, overview } from "./games.ts";
+import { BoardsPane } from "./boards.ts";
 import { el, toast } from "./dom.ts";
 
 /** The first page: pick a game, and see where the others are. */
@@ -9,7 +10,7 @@ const cards = Object.keys(GAMES).map((id) => {
   return el("a", { href: g.href }, el("img", { src: g.image, alt: "" }), el("b", {}, g.name), el("span", {}, g.about), status[id]);
 });
 const share = el("p", { className: "share" });
-document.getElementById("chooser")!.append(el("h1", {}, "Pick a game"), el("div", { className: "cards" }, ...cards), share);
+document.getElementById("chooser")!.append(el("h1", {}, "Pick a game"), el("div", { className: "cards" }, ...cards), new BoardsPane().button, share);
 
 let address = "";
 async function refresh(): Promise<void> {
