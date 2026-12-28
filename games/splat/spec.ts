@@ -54,7 +54,8 @@ export const SPEC = {
     memory: num(8, 0, 30, "Seconds they go after somebody they no longer see"),
     careful: num(1, 0, 1, "How well they use cover: safe routes, hiding while hurt or reloading, and leaning around corners"),
     dodge: num(1, 0, 1, "How much they move sideways in a fight"),
-    abilityRate: num(1, 0, 3, "How eagerly they use grenades, bunkers and dashes"),
+    abilityRate: num(1, 0, 3, "How eagerly they use bunkers and dashes"),
+    grenades: num(1, 0, 1, "How well they use grenades: around corners, off walls and at the right moment. 0 = never"),
   },
   weapons: {
     name: text("New weapon"),
@@ -97,7 +98,7 @@ export const SPEC = {
     barrierHealth: num(30, 1, 500),
     barrierLife: num(15, 0.5, 120),
     barrierLength: num(2.4, 0.5, 10),
-    barrierHeight: num(1.25, 0.4, 4),
+    barrierHeight: num(1.1, 0.4, 4),
     barrierDistance: num(1.5, 0.8, 5),
   },
   streaks: {

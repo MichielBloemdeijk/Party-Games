@@ -51,7 +51,7 @@ Splats in one life earn rewards, in the modes where you respawn:
 
 | Streak | Reward | |
 | --- | --- | --- |
-| 3 | UAV | Shows where enemies are, through walls, for you or your team |
+| 3 | UAV | Shows where enemies are, through walls, for you or your whole team. It lasts 8 seconds, also when you are splatted |
 | 5 | Paint Drop (Z) | A crate with a faster reload and an extra grenade (a bigger magazine for classes without one). Anybody can take it |
 | 7 | Sentry (X) | Shoots enemies for 25 seconds. Paint, grenades and dashes break it |
 | 9 | Airstrike (G) | Balloons along a line. The ground shows where, and roofs protect |
@@ -93,11 +93,14 @@ The classes are balanced with [simulated matches](../../docs/balance.md): `npm r
 
 Bots play by the rules for people. They only know what is on their screen, what they hear and where they are hit from. They need a moment to notice you, longer at the edge of their view, and nobody sees behind their back. They remember where you were for a few seconds and go and look there. Their hand shakes, they turn and follow at a limited speed, and sidestepping makes you harder to hit. So sneaking, hiding and coming from behind work.
 
+Good bots throw a grenade when it promises more than shooting: at somebody who just went behind a wall or a bunker, around a corner or off a wall, or at people close together. They only guess from where they last saw or heard about you, so moving on after you hide helps.
+
 | File | What it does |
 | --- | --- |
 | `senses.ts` | What a bot sees, hears and remembers. The only one that may look at enemies |
 | `terrain.ts` | What can be seen from every place on the field, and routes that avoid danger |
 | `tactics.ts` | How every kind of weapon is played: distance, cover, flanking, aiming |
+| `grenades.ts` | How a grenade flies, and where a bot throws one |
 | `bots.ts` | Chooses a plan and a place, walks, aims and shoots |
 
 Difficulty levels are picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `library.ts`. Tactics follow from the first weapon of a class, so classes that you make in the console get fitting ones too.
