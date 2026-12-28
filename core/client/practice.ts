@@ -12,10 +12,10 @@ import { lawsNow, now, sayReady, stakeOf } from "./session.ts";
 // (core/shared/practice.ts), and does the rest of its page as always. "Practice" in CONTRIBUTING.md says how.
 
 /** How long the curtain takes to close, and to open again. */
-const CLOSE = 0.24, OPEN = 0.38;
+const CLOSE = 0.15, OPEN = 0.24;
 type Stage = "off" | "opening" | "on" | "closing" | "growing";
 type Shape = "wide" | "tall" | "flat";
-interface Taught { readonly goal: string; readonly tip: string; readonly got: boolean; step(command: any, dt: number): void }
+interface Taught { readonly got: boolean; step(command: any, dt: number): void }
 
 const key = (name: string) => el("kbd", { className: "gh-key" }, name);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && t.matches("textarea, select, input:not([type=range]):not([type=checkbox]):not([type=color])");
@@ -35,13 +35,16 @@ class Around {
   private readonly folk = el("div", { className: "folk" });
   private readonly word = el("b");
   private readonly wait = el("small");
-  private readonly button = el("button", { type: "button", className: "ready" }, el("span", {}, el("i", { className: "tick" }), this.word, key("Enter")), this.wait);
+  private readonly undo = el("em", {}, sign("turn"), el("span", {}, "Undo"));
+  private readonly button = el("button", { type: "button", className: "ready" }, el("span", {}, el("i", { className: "tick" }), this.word, key("Enter")), this.wait, this.undo);
+  /** Ready does not mean that you have to stop. */
+  private readonly more = el("p", { className: "more", hidden: true }, "Keep playing!");
   private readonly stamp = el("div", { className: "got", hidden: true }, el("i", { className: "burst" }), el("b", {}, "You got it!"));
   private readonly tag = el("div", { className: "tag" }, el("b", {}, "Practice"), el("span", {}, sign("wait"), this.clock));
   private readonly rim = el("div", { className: "rim" });
   private readonly badge = el("div", { className: "badge" });
   private readonly root = el("section", { id: "practice", hidden: true, ariaLabel: "Practice" },
-    this.rim, this.stamp,
+    this.rim, this.stamp, this.more,
     el("div", { className: "card" }, this.badge, this.title, el("div", { className: "say" }, this.goal, this.tip), this.how, this.laws), this.tag, this.folk, this.button);
   /** Over the picture itself, so that it grows along. */
   private readonly curtain = el("div", { id: "practice-curtain", hidden: true }, el("i"));
@@ -69,12 +72,16 @@ class Around {
   private toggle(): void {
     const s = now(), me = s?.state.players.get(s.me);
     if (!me || this.stage !== "on" || s!.state.practice !== PRACTICE.on) return;
-    sayReady(!me.ready); if (me.ready) sounds.unready(); else sounds.ready();
+    const yes = !me.ready;
+    sayReady(yes); if (yes) sounds.ready(); else sounds.unready();
+    // Only when somebody else is still busy: otherwise the match starts.
+    const busy = yes && [...s!.state.players].some(([id, p]) => id !== s!.me && p.inGame && !p.bot && !p.ready);
+    this.more.hidden = !busy; if (busy) again(this.more, "in");
     again(this.button, "press");
   }
 
   open(lesson: Taught): void {
-    this.lesson = lesson; this.got = false; this.built = this.who = ""; this.stamp.hidden = true; this.second = 0;
+    this.lesson = lesson; this.got = false; this.built = this.who = ""; this.stamp.hidden = this.more.hidden = true; this.second = 0;
     this.root.className = this.behind.className = "";
     document.body.append(this.curtain); this.shut(true);
     this.turn("opening");
@@ -90,7 +97,7 @@ class Around {
     } else if (this.stage === "on" && !wanted) {
       // Somebody stopped it, or went to the menu: no show then.
       if (now()?.state.phase !== "countdown" || away()) { this.close(); return false; }
-      this.shut(true); this.turn("closing"); sounds.away(); this.root.classList.add("leave");
+      this.shut(true); this.turn("closing"); sounds.away(); this.more.hidden = true; this.root.classList.add("leave");
     } else if (this.stage === "closing" && this.age > CLOSE) return false;
     return true;
   }
@@ -146,7 +153,7 @@ class Around {
     else {
       // The card is as high as its words, and the picture gets the rest.
       const edge = (side: string) => parseFloat(getComputedStyle(this.root).getPropertyValue(side)) || 0, box = (this.root.querySelector(".card") as HTMLElement).getBoundingClientRect();
-      if (shape === "tall") { const top = Math.max(96, box.bottom) + 7; at = { x: 7, y: top, w: W - 14, h: H - top - 8 - edge("padding-bottom") }; }
+      if (shape === "tall") { const top = Math.max(96, box.bottom) + 7 + (this.root.classList.contains("many") ? 38 : 0); at = { x: 7, y: top, w: W - 14, h: H - top - 8 - edge("padding-bottom") }; }
       else { const left = Math.max(150, box.right) + 9, right = 8 + edge("padding-right"); at = { x: left, y: 9, w: W - left - right, h: H - 18 }; }
     }
     setFrame(at);
@@ -166,15 +173,15 @@ class Around {
     if (this.lesson.got && !this.got) { this.got = true; this.stamp.hidden = false; again(this.stamp, "in"); this.root.classList.add("done"); sounds.got(); }
   }
   private build(f: Frame, acts: Action[], laws: string): void {
-    const { card, touch } = f, l = this.lesson!;
+    const { card, touch } = f;
     card.colors.forEach((c, i) => document.documentElement.style.setProperty(`--practice-${"abc"[i]}`, c));
     this.behind.replaceChildren(this.behind.firstElementChild!, sign(card.icon, "ghosted"));
     this.curtain.firstElementChild!.replaceChildren(sign(card.icon));
     this.badge.replaceChildren(el("i", { className: "burst" }), sign(card.icon));
-    setText(this.title, card.name); setText(this.goal, l.goal); setText(this.tip, l.tip); setText(this.laws, laws);
+    setText(this.title, card.name); setText(this.goal, card.goal); setText(this.tip, card.tip ?? ""); setText(this.laws, laws);
     const longest = Math.max(7, ...card.name.split(" ").map((w) => w.length)); this.title.style.setProperty("--fit", String(Math.min(1, 10.5 / longest, 21 / card.name.length)));
     const move = touch ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map(key));
-    this.how.replaceChildren(el("div", {}, move, el("span", {}, "Move")), ...acts.map((a, i) => el("div", {}, touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : key(a.key), el("span", {}, a.how ?? a.label))));
+    this.how.replaceChildren(el("div", {}, move, el("span", {}, "Move")), ...acts.map((a, i) => el("div", {}, touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : key(a.key), el("span", {}, a.how ?? a.label), ...(touch ? [] : [el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || "")))]))));
     this.root.classList.toggle("touched", touch);
   }
   private ready(me: string): void {
@@ -183,11 +190,14 @@ class Around {
     const k = this.shape + people.map(({ p, on }) => `${p.id}${p.name}${p.color}${on}`).join();
     if (k === this.who) return;
     const first = !this.who; this.who = k;
-    // You first, and then who we are waiting for. On a phone there is only room for a few.
+    // You first, and then who we are waiting for.
     people.sort((a, b) => Number(b.p.id === me) - Number(a.p.id === me) || Number(a.on) - Number(b.on));
-    const most = this.shape === "wide" ? 12 : 4, shown = people.length > most ? people.slice(0, most - 1) : people;
+    const most = this.shape === "wide" ? 14 : 12, shown = people.length > most ? people.slice(0, most - 1) : people, n = shown.length + Number(shown.length < people.length);
     const mine = !!people.find((q) => q.p.id === me)?.on, wait = people.filter((q) => !q.on && q.p.id !== me).map((q) => q.p.name), old = new Map([...this.folk.children].map((e) => [(e as HTMLElement).dataset.id, e as HTMLElement]));
-    this.folk.style.setProperty("--n", String(shown.length + Number(shown.length < people.length)));
+    // Upright, more than three do not fit next to the words. They get a row of their own, and the window moves down for it.
+    const row = n > 3, moved = row !== this.root.classList.contains("many") || n !== Number(this.folk.style.getPropertyValue("--n"));
+    this.root.classList.toggle("many", row); this.root.style.setProperty("--n", String(n)); this.folk.style.setProperty("--n", String(n));
+    if (moved && this.shape !== "wide" && this.boxed) this.place();
     this.folk.replaceChildren(...shown.map(({ p, on }) => {
       const e = old.get(p.id) ?? el("div", { className: "one" }, head(p), el("span")); e.dataset.id = p.id;
       setText(e.lastElementChild!, p.id === me ? "You" : p.name);
@@ -196,7 +206,7 @@ class Around {
     }), ...(shown.length < people.length ? [el("b", { className: "rest" }, `+${people.length - shown.length}`)] : []));
     this.root.classList.toggle("said", mine);
     setText(this.word, mine ? "Ready!" : "I'm ready");
-    setText(this.wait, !mine ? "" : wait.length ? `Waiting for ${wait.length > 2 ? `${wait.length} others` : wait.join(" and ")}` : "Here we go!");
+    setText(this.wait, !mine ? "" : wait.length ? `Waiting for ${wait.length > 1 ? wait.length : wait[0]}` : "Here we go!");
   }
 }
 /** The flight from another page still covers everything. */

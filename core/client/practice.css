@@ -9,6 +9,8 @@ html.framed #touch { --edge: 16px; --right: 14px; --bottom: 16px; }
 /* Only who you are and what you can do: the rest is next to the window. */
 #gh[data-phase="practice"] :is(.gh-board, .gh-clock, .gh-stake, .gh-feed, .gh-line), #gh[data-phase="practice"] ~ .pub-board, body:has(#gh[data-phase="practice"]) .pub-board { display: none !important; }
 body:has(#gh[data-phase="practice"]) #laws { display: none; }
+/* The card says which key it is, so the round buttons only show how ready they are. */
+#gh[data-phase="practice"] .gh-act .hint { display: none; } #gh[data-phase="practice"] .gh-act.known { translate: none; }
 
 #practice-behind { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: radial-gradient(ellipse 75% 85% at 36% 46%, color-mix(in srgb, var(--practice-a) 78%, #cfd6ff), color-mix(in srgb, var(--practice-a) 74%, var(--ink)) 48%, color-mix(in srgb, var(--practice-b) 74%, var(--ink)) 82%, color-mix(in srgb, var(--practice-b) 46%, var(--ink))); }
 #practice-behind .dots { position: absolute; inset: 0; background: radial-gradient(circle, #ffffff3d 32%, transparent 34%) 0 0 / calc(20 * var(--u)) calc(20 * var(--u)); mask-image: linear-gradient(205deg, #000, transparent 55%); opacity: .8; }
@@ -43,14 +45,15 @@ body:has(#gh[data-phase="practice"]) #laws { display: none; }
 #practice .how > div { position: relative; isolation: isolate; display: grid; grid-template-columns: calc(82 * var(--u)) 1fr; align-items: center; gap: calc(10 * var(--u)); min-height: calc(60 * var(--u)); padding: calc(6 * var(--u)) calc(14 * var(--u)); font: 900 max(14px, calc(18 * var(--u)))/1.08 var(--title); }
 #practice .how > div::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #1c2760; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); transform: skewX(-4deg); box-shadow: inset 0 calc(-5 * var(--u)) 0 #121a45, inset 0 calc(2 * var(--u)) 0 #43549f; }
 #practice .how > div > :first-child { justify-self: center; } #practice .how .gh-key { font-size: calc(15 * var(--u)); } #practice .how .gh-wasd .gh-key { font-size: calc(12 * var(--u)); }
+#practice .how > div:has(.gh-thumb):has(kbd) { grid-template-columns: calc(82 * var(--u)) 1fr auto; } #practice .how kbd ~ .gh-thumb { width: calc(38 * var(--u)); height: calc(38 * var(--u)); font-size: calc(20 * var(--u)); margin-right: calc(-4 * var(--u)); color: var(--ink); }
 #practice .laws { font-size: max(13px, calc(16 * var(--u))); line-height: 1.15; color: #aaffc6; text-shadow: 0 1px 2px var(--ink); } #practice .laws:empty { display: none; }
 
 /* Who is ready. */
 #practice .folk { position: absolute; left: var(--fx); bottom: calc(14 * var(--u)); height: calc(62 * var(--u)); display: flex; align-items: center; justify-content: flex-start; gap: calc(16 * var(--u)); font-size: calc(36 * var(--u)); }
-#practice .one { display: grid; justify-items: center; gap: calc(1 * var(--u)); } #practice .one span { font-size: calc(14 * var(--u)); line-height: 1.1; -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; }
-#practice .one .gh-head::after { content: "···"; position: absolute; right: -.3em; top: -.22em; min-width: .8em; padding: 0 .12em; font: 900 .5em/1 var(--title); letter-spacing: -.02em; color: var(--ink); background: #fff; border: .12em solid var(--ink); border-radius: .5em; }
-#practice .one .gh-head { transition: filter .2s; } #practice .one:not(.on) .gh-head { filter: saturate(.55) brightness(.82); }
-#practice .one.on .gh-head::after { content: ""; width: .62em; height: .62em; min-width: 0; right: -.24em; top: -.2em; font-size: 1em; border: .08em solid var(--ink); border-radius: 50%; background: #6df58a var(--check) center / 66% no-repeat; } #practice .one.pop { animation: gh-pop .4s var(--slam); }
+#practice .folk .one { display: grid; justify-items: center; gap: calc(1 * var(--u)); } #practice .folk .one { min-width: 0; } #practice .folk .one span { box-sizing: border-box; max-width: max(calc(54 * var(--u)), min(calc(120 * var(--u)), calc(var(--fw) / var(--n, 1) - 8 * var(--u)))); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .16em; font-size: calc(14 * var(--u)); line-height: 1.1; -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; }
+#practice .folk .one .gh-head::after { content: "···"; position: absolute; right: -.3em; top: -.22em; min-width: .8em; padding: 0 .12em; font: 900 .5em/1 var(--title); letter-spacing: -.02em; color: var(--ink); background: #fff; border: .12em solid var(--ink); border-radius: .5em; }
+#practice .folk .one .gh-head { transition: filter .2s; } #practice .folk .one:not(.on) .gh-head { filter: saturate(.55) brightness(.82); }
+#practice .folk .one.on .gh-head::after { content: ""; width: .62em; height: .62em; min-width: 0; right: -.24em; top: -.2em; font-size: 1em; border: .08em solid var(--ink); border-radius: 50%; background: #6df58a var(--check) center / 66% no-repeat; } #practice .folk .one.pop { animation: gh-pop .4s var(--slam); }
 
 #practice .ready { position: absolute; right: calc(24 * var(--u)); bottom: calc(16 * var(--u)); width: clamp(250px, calc(312 * var(--u)), 30vw); min-height: calc(66 * var(--u)); padding: calc(4 * var(--u)) calc(16 * var(--u)) calc(8 * var(--u)); display: grid; place-content: center; justify-items: center; pointer-events: auto; touch-action: manipulation; cursor: pointer; background: none; border: 0; isolation: isolate; color: var(--ink); font: 900 calc(30 * var(--u))/1 var(--title); text-transform: uppercase; filter: none; box-shadow: none; }
 #practice .ready::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent); border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); transform: skewX(-6deg); box-shadow: inset 0 calc(-8 * var(--u)) 0 #d98a1a, inset 0 calc(4 * var(--u)) 0 #fff7, 0 calc(5 * var(--u)) 0 #0b103055; }
@@ -58,6 +61,13 @@ body:has(#gh[data-phase="practice"]) #laws { display: none; }
 #practice .ready .tick { display: none; width: 1em; height: 1em; background: var(--check) center / contain no-repeat; }
 #practice.said .ready::before { background: #6df58a; box-shadow: inset 0 calc(-8 * var(--u)) 0 #2fae57, inset 0 calc(4 * var(--u)) 0 #fff7; } #practice.said .ready .tick { display: block; } #practice.said .ready .gh-key, #practice.touched .ready .gh-key { display: none; }
 #practice.done:not(.said) .ready { animation: gh-breathe .8s infinite alternate ease-in-out; } #practice .ready:active { transform: translateY(3px); } #practice .ready.press::before { animation: practice-press .25s; } @keyframes practice-press { 40% { transform: skewX(-6deg) scale(.94); } }
+
+/* A tap takes it back, and that is on the button. */
+#practice .ready em { display: none; position: absolute; right: calc(20 * var(--u)); top: 50%; translate: 0 calc(-50% - 2 * var(--u)); align-items: center; gap: .3em; font: 900 max(12px, calc(15 * var(--u)))/1 var(--title); text-transform: none; font-style: normal; color: #0b1030cc; } #practice .ready em .gh-sign { font-size: 1.5em; } #practice.said .ready em { display: grid; justify-items: center; }
+#practice.said .ready { place-content: center start; justify-items: start; padding-left: calc(26 * var(--u)); }
+#practice .ready small { max-width: calc(200 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#practice .more { position: absolute; left: calc(var(--fx) + var(--fw) / 2); top: calc(var(--fy) + var(--fh) * .2); translate: -50% -50%; isolation: isolate; padding: calc(9 * var(--u)) calc(24 * var(--u)) calc(12 * var(--u)); font-size: calc(34 * var(--u)); line-height: 1; white-space: nowrap; color: var(--ink); animation: practice-more 2.4s forwards; } #practice .more::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #6df58a; border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); transform: skewX(-9deg); }
+@keyframes practice-more { 0% { transform: translateY(-60%) scale(.6); opacity: 0; } 10% { transform: scale(1.06); opacity: 1; } 16%, 86% { transform: none; opacity: 1; } 100% { transform: translateY(-60%) scale(.8); opacity: 0; } }
 
 /* You did it once. */
 #practice .got { position: absolute; left: calc(var(--fx) + var(--fw) / 2); top: calc(var(--fy) + var(--fh) * .2); translate: -50% -50%; display: grid; place-items: center; animation: practice-got 2.3s forwards; } #practice .got > * { grid-area: 1 / 1; }
@@ -79,6 +89,10 @@ html.growing body { position: relative; z-index: 1; } html.growing { background:
 #practice-curtain i svg { overflow: visible; stroke: var(--ink); stroke-width: 2; paint-order: stroke; stroke-linejoin: round; transform: skewX(12deg); }
 #practice-curtain.shut i { transform: skewX(-12deg); } #practice-curtain.open i { transform: translateX(135%) skewX(-12deg); } #practice-curtain.now i { transition: none; }
 
+#practice:is([data-shape="tall"], [data-shape="flat"]) .ready em { right: 14px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .ready em span { display: none; } #practice.said:is([data-shape="tall"], [data-shape="flat"]) .ready { padding-left: 15px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .ready small { max-width: 112px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .more { font-size: 24px; padding: 7px 18px 10px; }
+
+#practice[data-shape="wide"].many .folk { gap: calc(8 * var(--u)); font-size: min(calc(36 * var(--u)), calc((var(--fw) / var(--n) - 8 * var(--u)) / 1.5)); } #practice[data-shape="wide"].many .folk .one { width: calc(var(--fw) / var(--n) - 8 * var(--u)); max-width: calc(120 * var(--u)); } #practice[data-shape="wide"].many .folk .one span { max-width: 100%; }
+
 /* On a phone the picture gets all the room that the words leave. Upright they are above it, and sideways to the left of it. */
 #practice:is([data-shape="tall"], [data-shape="flat"]) { --tag: 44px; }
 #practice:is([data-shape="tall"], [data-shape="flat"]) :is(.badge, .how, h2) { display: none; }
@@ -86,15 +100,16 @@ html.growing body { position: relative; z-index: 1; } html.growing { background:
 #practice:is([data-shape="tall"], [data-shape="flat"]) .tag { gap: 8px; padding: 0 12px 0 14px; translate: none; } #practice:is([data-shape="tall"], [data-shape="flat"]).leave .tag { translate: 0 -300%; }
 #practice:is([data-shape="tall"], [data-shape="flat"]) .ready { padding: 0 8px 4px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .ready small { font-size: 11px; }
 #practice:is([data-shape="tall"], [data-shape="flat"]) .goal { font-size: 20px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .tip { font-size: 15px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .say { padding: 7px 14px 11px; gap: 2px; }
-#practice:is([data-shape="tall"], [data-shape="flat"]) .folk { font-size: 25px; gap: 9px; height: auto; } #practice:is([data-shape="tall"], [data-shape="flat"]) .one span { display: none; }
+#practice:is([data-shape="tall"], [data-shape="flat"]) .folk { font-size: 25px; gap: 9px; height: auto; } #practice:is([data-shape="tall"], [data-shape="flat"]) .folk .one span { display: none; }
 #practice:is([data-shape="tall"], [data-shape="flat"]) .got b { font-size: 44px; } #practice:is([data-shape="tall"], [data-shape="flat"]) .got .burst { width: 140px; height: 140px; }
 #practice[data-shape="tall"] { padding-bottom: env(safe-area-inset-bottom); --top: calc(7px + env(safe-area-inset-top)); }
 #practice[data-shape="tall"] .tag { left: 10px; top: var(--top); } #practice[data-shape="tall"] .ready { left: auto; right: 10px; top: var(--top); bottom: auto; width: 168px; }
-#practice[data-shape="tall"] .card { left: 7px; right: 7px; top: calc(var(--top) + var(--tag) + 7px); width: auto; gap: 0; } #practice[data-shape="tall"] .say { padding-right: calc(22px + min(var(--n, 1), 4) * 41px); min-height: 64px; align-content: center; }
-#practice[data-shape="tall"] .folk { left: auto; right: 20px; bottom: auto; top: calc(var(--top) + var(--tag) + 21px); } #practice[data-shape="tall"].done .say::after { right: auto; left: -6px; top: -12px; width: 28px; height: 28px; }
+#practice[data-shape="tall"] .card { left: 7px; right: 7px; top: calc(var(--top) + var(--tag) + 7px); width: auto; gap: 0; } #practice[data-shape="tall"]:not(.many) .say { padding-right: calc(22px + var(--n, 1) * 41px); } #practice[data-shape="tall"] .say { min-height: 64px; align-content: center; }
+#practice[data-shape="tall"] .folk { left: auto; right: 20px; bottom: auto; top: calc(var(--top) + var(--tag) + 21px); } #practice[data-shape="tall"].many .folk { left: 12px; right: 12px; justify-content: center; top: calc(var(--fy) - 41px); font-size: min(25px, calc((100vw - 24px) / var(--n) / 1.78)); gap: .22em; }
+#practice[data-shape="tall"].done .say::after { right: auto; left: -6px; top: -12px; width: 28px; height: 28px; }
 #practice[data-shape="tall"].leave :is(.ready, .folk) { translate: 0 -330%; } #practice[data-shape="tall"].leave .card > * { translate: 0 -330%; }
 #practice[data-shape="flat"] { padding-right: env(safe-area-inset-right); --left: calc(9px + env(safe-area-inset-left)); --wide: 184px; }
 #practice[data-shape="flat"] .tag { left: var(--left); top: 9px; width: var(--wide); justify-content: space-between; box-sizing: border-box; } #practice[data-shape="flat"] .ready { left: var(--left); right: auto; bottom: 10px; width: var(--wide); height: 54px; }
 #practice[data-shape="flat"] .card { left: var(--left); right: auto; top: 62px; width: var(--wide); gap: 10px; } #practice[data-shape="flat"] .goal { font-size: 22px; } #practice[data-shape="flat"] .say { padding: 10px 14px 14px; gap: 6px; }
-#practice[data-shape="flat"] .folk { left: calc(var(--left) + 6px); bottom: 74px; flex-wrap: wrap; } #practice[data-shape="flat"].leave :is(.card > *, .tag) { translate: -130% 0; }
+#practice[data-shape="flat"] .folk { left: calc(var(--left) + 6px); bottom: 72px; flex-wrap: wrap; width: calc(var(--wide) - 6px); gap: 8px 9px; } #practice[data-shape="flat"].many .folk { font-size: 17px; gap: 7px 5px; } #practice[data-shape="flat"].leave :is(.card > *, .tag) { translate: -130% 0; }
 @media (prefers-reduced-motion: reduce) { #practice .badge .gh-sign, #practice.done:not(.said) .ready { animation: none !important; } }
