@@ -89,6 +89,8 @@ The host picks them under Mode in the menu. Everybody flies the ship they built,
 
 **Scrapyard.** Ram the others. Hard hits break off the room they hit, and the last one with more than a seat wins. A tap is a run-up. The ring around Ram shows when you can use it again. During a ram the turquoise arc on the nose blocks half the incoming damage. Aim for their sides. In a head-on crash both hits count before either ship gets repairs. Whoever has only the seat left is a pest: touch a piece of scrap to hook it, and tap to throw it. Leaving the round gives up your ship. If you come back you play as a pest. The yard gets smaller, and in the end everything rusts, so it is over in two and a half minutes.
 
+**Never played one of these?** Then you practise first, for as long as everybody else needs. In Toilet Race the first ring hangs right in front of you. In Scrapyard there is a ship with weak rooms to ram. Nothing in there counts, and your ship stays whole.
+
 **What your ship is good for.** It has one talent, which the game tells you at the start. A Rocket has longer boosts, a Bully hits harder, a Brick is hard to push, a Hoarder gets more out of everything, and a Darling gets hurt less.
 
 At the end the best three stand on a stage. Everybody can tap Again: it starts when the host did, or more than half of the people. "Back to the ships" is for the host. The war can play both as a [big game](../../docs/how-it-works.md).
@@ -122,6 +124,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `perks.ts` | What a ship is good for in another game. The war uses it |
 | `derby.ts`, `derbySpec.ts`, `derbySchema.ts` | What the race and the scrapyard share: whose ship flies, steering, bumping, places and rematches. Their settings and their state |
 | `race.ts`, `course.ts`, `scrap.ts` | The rules of each, and the six courses |
+| `practice.ts` | Practice before the race and the scrapyard. Its numbers are `PRACTICE` in `spec.ts` |
 | `derbyBots.ts`, `arena.ts` | Bots for both, and which ships to compare in `npm run arena ship built-in 600 mode=race` (or `scrap`) |
 | `client/derby.ts`, `client/race.ts`, `client/scrap.ts` | How they look, steer and sound. `client/track.ts` makes the road, the planets and the bumpers, and `client/stage.ts` the stage at the end |
 | `saves.ts` | Ships, stickers and finds, in their own folder where the server keeps its files |

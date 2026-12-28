@@ -106,3 +106,15 @@ body.derby #hud > :not(#banner), body.derby #plates, body.derby #touch { display
 }
 @media (orientation: portrait) { #derby .end { right: 50%; translate: 50% 0; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); max-height: 56%; } #derby .end li { min-height: 34px; } @keyframes paper { from { transform: translateY(120%) rotate(-6deg); } } }
 #derby .top[hidden] { display: none; }
+
+/* Practice before the match, in the small window. The card next to it says the rest. */
+html.framed #derby :is(.top, .place, .plan, .plate.self) { display: none; }
+#derby .hint { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 3px 5px #0008); }
+#derby .hint[hidden] { display: none; }
+#derby .hint b { display: block; width: max-content; padding: 6px 13px 8px; border: 3.5px solid var(--ink); border-radius: 9px; background: #ffe08a; color: var(--ink); font: 900 clamp(16px, 4.2vmin, 22px)/1.1 var(--title); animation: nudge-up .55s ease-in-out infinite alternate; }
+#derby .hint i { position: absolute; left: calc(50% + var(--to, 0px)); top: 100%; width: 24px; height: 16px; margin: -5px 0 0 -12px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); animation: nudge-up .55s ease-in-out infinite alternate; }
+#derby .hint i::after { content: ""; position: absolute; inset: 0 5px 6px; background: #ffe08a; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+#derby .do.now { animation: now .5s ease-in-out infinite alternate; }
+@keyframes nudge-up { to { transform: translateY(-5px); } }
+@keyframes now { to { scale: 1.1; box-shadow: 0 0 0 8px #ffe08a66; } }
+#derby .big .gh-try { margin-top: 12px; }
