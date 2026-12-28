@@ -160,8 +160,8 @@ body.show :is(#chips, #small, #plates, #pointers, #touch, #hud .gh-list, #hud .g
 
 /* ---- the buttons always say what they are, also when you know them */
 #gh .gh-act.known { translate: none; } #gh .gh-act.known .hint { opacity: 1; transform: none; }
-/* A screen that is not wide: the pile goes on top of the map. */
-@media (max-aspect-ratio: 31/20), (max-width: 900px) { body:not(.touch) #chips { left: var(--safe-l); bottom: calc(var(--safe-b) + 226 * var(--u) / var(--shape, 1.5)); } }
+/* Leave room for four actions and a full pile. On narrow screens the pile goes above the map. */
+@media (max-aspect-ratio: 7/4), (max-width: 1000px) { body:not(.touch) #chips { left: var(--safe-l); bottom: calc(var(--safe-b) + 226 * var(--u) / var(--shape, 1.5)); } }
 @media (max-width: 560px) { body:not(.touch) #small { bottom: calc(var(--safe-b) + 112 * var(--u)); } body:not(.touch) #chips { bottom: calc(var(--safe-b) + 336 * var(--u) / var(--shape, 1.5)); } }
 /* The knockouts stand in front of the hearts already. */
 #gh .gh-row .tie { display: none; }
