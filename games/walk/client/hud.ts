@@ -124,6 +124,8 @@ export class Hud {
     const o = (this.offer = self?.inGame ? offer(state, me, self, W) : null);
     this.labels = o && live ? [LABEL[o.a] ?? "", LABEL[o.b] ?? "", LABEL[o.c] ?? ""] : ["", "", ""];
 
+    // GO! has the screen for itself.
+    if (state.phase === "countdown") this.quiet = 1.3;
     let i = 0; const last = (parts(state.route).length - 1) * W.part;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
