@@ -1,0 +1,128 @@
+import { el, setText } from "./dom.ts";
+import { HEART, again, better, nth, type Frame, type Someone } from "./game-bits.ts";
+import { sounds } from "./game-sounds.ts";
+import { face } from "./portraits.ts";
+
+interface Row { root: HTMLElement; box: HTMLElement; rank: HTMLElement; name: HTMLElement; value: HTMLElement; hearts: HTMLElement; most: number; had: number; points: number; text: string; out: boolean; outAt: number; x: number; y: number; key: string; place: number; moving: number }
+
+/** Who is winning. On a large screen everybody in a list. On a phone the best three, you, and the rest behind a tap. */
+export class Board {
+  readonly root = el("div", { className: "gh-board" });
+  private readonly left = el("div", { className: "gh-left", hidden: true });
+  private readonly rows = new Map<string, Row>();
+  private order: string[] = [];
+  private sortAt = 0;
+  private t = 0;
+  private open = 0;
+  private shape = "";
+  /** Somebody just lost their last life. */
+  onOut: (id: string) => void = () => {};
+
+  constructor() {
+    this.root.append(this.left);
+    this.root.addEventListener("pointerdown", (e) => { if (!this.root.classList.contains("small")) return; e.stopPropagation(); this.open = this.open ? 0 : 4; this.sortAt = -1; });
+  }
+  clear(): void { for (const r of this.rows.values()) r.root.remove(); this.rows.clear(); this.order = []; this.sortAt = 0; this.open = 0; this.t = 0; }
+  /** Seconds after the start that somebody went out, or 0. */
+  outAt(id: string): number { return this.rows.get(id)?.outAt ?? 0; }
+  isOut(id: string): boolean { return !!this.rows.get(id)?.out; }
+
+  private row(p: Someone): Row {
+    const rank = el("i", { className: "rank" }), name = el("span", { className: "name" }), value = el("b", { className: "value" }), hearts = el("span", { className: "hearts" }), pic = el("i", { className: "pic" }, face(p.color, p.skin)), box = el("div", {}, pic, el("div", { className: "what" }, name, el("div", {}, value, hearts)));
+    const root = el("div", { className: "gh-row" }, box, rank);
+    root.style.setProperty("--c", p.color); this.root.append(root);
+    const r: Row = { root, box, rank, name, value, hearts, most: 0, had: -1, points: 0, text: "", out: !!p.out, outAt: 0, x: -1, y: -1, key: "", place: 0, moving: 0 };
+    r.root.classList.toggle("out", r.out);
+    this.rows.set(p.id, r);
+    return r;
+  }
+
+  update(f: Frame, dt: number, W: number, H: number, u: number): void {
+    const { people } = f, live = f.phase === "playing";
+    if (this.root.hidden !== !live) this.root.hidden = !live;
+    if (!live && f.phase !== "results") return;
+    if (live) this.t += dt;
+    if (people.length !== this.rows.size) for (const [id, r] of this.rows) if (!people.some((p) => p.id === id)) { r.root.remove(); this.rows.delete(id); }
+    let moved = false;
+    for (const p of people) {
+      let r = this.rows.get(p.id);
+      if (!r) { r = this.row(p); moved = true; }
+      if (r.name.textContent !== p.name) setText(r.name, p.name);
+      if (p.hearts !== undefined) {
+        const h = p.hearts;
+        if (h !== r.had) {
+          const lost = r.had > h; r.most = Math.max(r.most, h);
+          if (r.most > 4) { r.hearts.innerHTML = HEART; r.text = String(h); setText(r.value, r.text); }
+          else { while (r.hearts.childElementCount < r.most) r.hearts.insertAdjacentHTML("beforeend", HEART); for (let i = 0; i < r.hearts.childElementCount; i++) r.hearts.children[i].classList.toggle("lost", i >= h); }
+          if (lost) again(r.box, "hit");
+          r.had = h; moved = true;
+        }
+      } else {
+        const text = p.text ?? String(p.points ?? 0);
+        if (text !== r.text) { const n = p.points ?? 0; if (r.text !== "" && Math.abs(n - r.points) > 0.5) again(r.value, n > r.points ? "up" : "down"); r.text = text; setText(r.value, text); }
+      }
+      if ((p.points ?? 0) !== r.points) { r.points = p.points ?? 0; moved = true; }
+      if (!!p.out !== r.out) {
+        r.out = !!p.out; r.root.classList.toggle("out", r.out); moved = true; r.outAt = this.t;
+        if (r.out && live) this.onOut(p.id);
+      }
+      if (r.moving && (r.moving -= dt) <= 0) { r.moving = 0; r.root.classList.remove("moving"); r.root.style.zIndex = p.id === f.me ? "40" : "30"; }
+    }
+    if (!live) return;
+    if (this.open && (this.open -= dt) <= 0) { this.open = 0; this.sortAt = -1; }
+    const shape = `${W}x${H}${!!f.own}`;
+    if (shape !== this.shape) { this.shape = shape; this.sortAt = -1; }
+    if (this.sortAt < 0) this.sortAt = this.t;
+    else if (moved && this.t > this.sortAt) this.sortAt = this.t + 0.25;
+    if (!this.sortAt || this.t < this.sortAt) return;
+    this.sortAt = 0;
+    // With just as much, whoever had it first stays in front. That is how the rules see it too.
+    const was = this.order, at = (id: string) => this.rows.get(id)!.outAt, sorted = [...people].sort((a, b) => better(a, b, at) || was.indexOf(a.id) - was.indexOf(b.id));
+    this.order = sorted.map((p) => p.id);
+    this.place(f, sorted, W, H, u);
+  }
+
+  /** Puts everybody where they belong. They slide there. */
+  private place(f: Frame, sorted: Someone[], W: number, H: number, u: number): void {
+    const small = W < 700 || H < 520, n = sorted.length, lives = sorted.some((p) => p.hearts !== undefined), at = (id: string) => this.rows.get(id)!.outAt;
+    this.root.classList.toggle("small", small); this.root.classList.toggle("open", small && this.open > 0);
+    // As long as everybody has the same, nobody is first.
+    const same = better(sorted[0], sorted[n - 1], at) === 0, places: number[] = [];
+    sorted.forEach((p, i) => { places[i] = i && better(sorted[i - 1], p, at) === 0 ? places[i - 1] : i + 1; });
+    const high = small ? 34 * u : Math.min(46 * u, (H * 0.66) / (n + 0.4)), own = 34 * 1.4 * u, wide = 58 * u;
+    let y = 0, chips = 0, hidden = 0;
+    const others = sorted.filter((p) => p.id !== f.me);
+    sorted.forEach((p, i) => {
+      const r = this.rows.get(p.id)!, mine = p.id === f.me, place = same || (!lives && !(p.points ?? 0) && !mine) ? 0 : places[i];
+      let x = 0, top = 0, show = true, h = high;
+      if (!small) { h = mine ? high * 1.26 : high; top = y; y += h; }
+      else if (mine) h = own;
+      else {
+        const k = others.indexOf(p); show = k < 3 || this.open > 0;
+        // The best on the left, like people read. The rest hangs below in rows of the same three.
+        x = k < 3 ? -(wide * 1.4 + 12 * u + (Math.min(3, others.length) - 1 - k) * (wide + 5 * u)) : -(wide * 1.4 + 12 * u + (2 - (k % 3)) * (wide + 5 * u)); top = k < 3 ? 0 : Math.floor(k / 3) * 44 * u; if (k < 3) chips++; else hidden++;
+      }
+      if (r.x !== x || r.y !== top) {
+        if (r.x === -1) { r.root.style.transition = "none"; requestAnimationFrame(() => { r.root.style.transition = ""; }); }
+        r.root.style.transform = `translate(${x.toFixed(1)}px, ${top.toFixed(1)}px)`; r.x = x; r.y = top;
+      }
+      r.root.classList.toggle("away", !show);
+      const key = `${place}${mine}${small}`;
+      if (key !== r.key) {
+        const up = r.place > place && place > 0; r.key = key; r.place = place;
+        r.root.classList.toggle("me", mine); r.root.classList.toggle("first", place === 1 && !p.out);
+        setText(r.rank, !place ? "" : mine && small ? nth(place) : String(place));
+        // Only whoever goes up comes loose from the board, so that nobody lies on somebody else.
+        if (up && this.t > 1) { r.moving = 0.5; r.root.classList.add("moving"); r.root.style.zIndex = "50"; if (mine) { again(r.box, "rise"); sounds.up(); } }
+      }
+      r.root.style.setProperty("--h", `${(h - (small ? 0 : 6 * u)).toFixed(1)}px`);
+      if (!r.moving) r.root.style.zIndex = mine ? "40" : "30";
+    });
+    this.left.hidden = !small || (!lives && !hidden);
+    if (!this.left.hidden) {
+      const text = lives ? `${sorted.filter((p) => !p.out).length} in` : this.open ? "" : `+${hidden}`;
+      if (this.left.textContent !== text) { this.left.innerHTML = lives ? HEART : ""; this.left.append(text); again(this.left, "beat"); }
+      this.left.style.transform = `translate(${(-(wide * 1.4 + 12 * u + chips * (wide + 5 * u)) + 1 * u).toFixed(1)}px, ${(5 * u).toFixed(1)}px)`;
+    }
+  }
+}

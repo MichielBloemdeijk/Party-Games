@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { duelOf } from "../../../core/shared/round.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { takerOf, type RoundModes, type RoundOrder } from "../../../core/shared/round.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
@@ -87,8 +88,13 @@ describe("a party", () => {
   });
   it("says what every round is about", () => {
     const { sim, orders, to } = party({ wins: ["ann", "bob"] }); sim.startMatch(); to("play"); to("vote"); to("play");
-    expect(orders[0].stake).toMatchObject({ prize: "gets 10 points", about: "The winner gets 10 points" });
+    expect(orders[0].stake).toMatchObject({ spoils: "+10 points", about: "The winner gets 10 points" });
+    expect(orders[0].stake!.goals).toBeUndefined();
     expect(orders[1].stake!.about).toMatch(/^ann leads/);
+    const { ann, bob } = orders[1].stake!.goals!;
+    expect([ann.title, ann.foes, bob.title, bob.foes]).toEqual(["Keep the lead!", ["bob"], expect.stringMatching(/Take the lead!|Pass ann!/), ["ann"]]);
+    // What it says at the end is what the points say a moment later.
+    expect(duelOf(bob, "bob", [{ id: "bob", place: 1 }, { id: "ann", place: 2 }]).won).toBe(bob.behind! < bob.pays![0] - bob.pays![1]);
   });
   it("keeps the points of somebody who leaves and comes back", () => {
     const { sim, to, seen } = party({ people: ["ann", "bob", "cat"] }); sim.startMatch();

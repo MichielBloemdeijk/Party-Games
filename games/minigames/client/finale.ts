@@ -1,8 +1,8 @@
 import type { Fx, PartyState, Player } from "../schema.ts";
 import { sound } from "./sounds.ts";
 
-/** Seconds of slow motion, until the picture is back to normal, and until the page may show who won. */
-const SLOW = 0.6, BACK = 1.2, HOLD = 2.1;
+/** Seconds that everything stands still, then of slow motion, until the picture is back to normal, and until the page may show who won. */
+const STOP = 0.25, SLOW = 0.6, BACK = 1.1, HOLD = 1.55;
 /** The last moment of a round: everything goes slow and the camera moves in on whoever decided it. Only for the eyes, the rules don't know about it. */
 export class Finale {
   private t = 99;
@@ -25,7 +25,7 @@ export class Finale {
       }
       this.phase = state.phase;
     }
-    return this.t < SLOW ? dt * (0.22 + 0.78 * Math.max(0, this.t / SLOW - 0.6) * 2.5) : dt;
+    return this.t < STOP ? dt * 0.02 : this.t < SLOW ? dt * (0.22 + 0.78 * Math.max(0, this.t / SLOW - 0.6) * 2.5) : dt;
   }
   /** The order of the round has to wait for this. */
   get busy(): boolean { return this.t < HOLD; }

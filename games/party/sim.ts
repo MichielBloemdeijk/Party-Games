@@ -2,7 +2,7 @@ import type { Call } from "../../core/shared/game.ts";
 import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
-import type { RoundModes, RoundOrder, RoundReport, Stake } from "../../core/shared/round.ts";
+import type { Goal, RoundModes, RoundOrder, RoundReport, Stake } from "../../core/shared/round.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
 import { defaultContent } from "./library.ts";
@@ -199,11 +199,19 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : [], this.stake());
     this.begin("draw", this.rules.draw);
   }
-  /** What this round is about: the points, and who can take the lead with them. */
+  /** What this round is about: the points, who can take the lead with them, and for everybody whom they can pass. */
   private stake(): Stake {
-    const g = this.guests, [first, ...rest] = this.ranking, win = Math.round(worth(this.rules.prizes, 1) * this.worthTimes), last = this.round >= this.rounds, lead = g[first]?.points ?? 0, near = rest.filter((id) => g[id].points + win > lead).length;
+    const g = this.guests, all = this.ranking, [first, ...rest] = all, pays = all.map((_, i) => Math.round(worth(this.rules.prizes, i + 1) * this.worthTimes)), win = pays[0], last = this.round >= this.rounds, lead = g[first]?.points ?? 0, near = rest.filter((id) => g[id].points + win > lead).length;
+    const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`, goals: Record<string, Goal> = {};
+    if (lead) for (const [i, id] of all.entries()) {
+      // The lead when one win is enough for it, and otherwise the next one above.
+      const top = i > 0 && lead - g[id].points < win - (pays[1] ?? 0) + 1, foe = i === 0 ? all[1] : top ? first : all[i - 1], gap = g[foe].points - g[id].points, them = g[foe].name;
+      goals[id] = i === 0
+        ? { title: last ? "Win the party!" : "Keep the lead!", about: gap ? `${them} is ${points(-gap)} behind you` : `${them} has just as many points`, foes: [foe], behind: gap, pays, won: last ? "You win the party!" : "You still lead!", lost: `${them} passes you` }
+        : { title: top ? (last ? "Win the party!" : "Take the lead!") : `Pass ${them}!`, about: gap ? `You are ${points(gap)} behind ${top ? them : ""}`.trim() : `You have as many points as ${them}`, foes: [foe], behind: gap, pays, won: `You pass ${them}!`, lost: `${them} stays in front of you` };
+    }
     return {
-      title: last && this.rounds > 1 ? "The last round!" : `Round ${this.round} of ${this.rounds}`, prize: `gets ${win} points`, color: last ? "#ff8a5c" : "#ffc94d",
+      title: last && this.rounds > 1 ? "The last round!" : `Round ${this.round} of ${this.rounds}`, prize: "", spoils: `+${points(win)}`, color: last ? "#ff8a5c" : "#ffc94d", ...(lead ? { goals } : {}),
       about: !lead ? `The winner gets ${win} points` : !near ? `${g[first].name} leads by a lot. Stop them!` : last ? `${near + 1} people can still win the party` : `${g[first].name} leads. ${near === 1 ? "1 person" : `${near} people`} can pass them now`,
     };
   }
