@@ -158,7 +158,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     const mid = { x: innerWidth / 2, y: innerHeight * (flies ? 0.36 : 0.5) }, off = (f: Far) => Math.hypot(f.at.x - mid.x, (f.at.y - mid.y) * 0.8) - (f.key === this.aimed ? 30 : 0) - (f.key.startsWith("wreck") ? 400 : 0), wide = Math.min(innerWidth, innerHeight) * 0.24;
     const first = list.filter((f) => off(f) < wide && !(f.to && f.to === ship?.at)).sort((a, b) => off(a) - off(b))[0], near = flies ? list.filter((f) => f !== first && f.to && f.to !== ship?.at && f.at.z < 190).sort((a, b) => a.at.z - b.at.z)[0] : undefined;
     this.aimed = first?.key ?? ""; this.aims = flies ? first?.to ?? 0 : 0;
-    const spot = (f: Far) => ({ x: Math.max(90, Math.min(innerWidth - 90, f.at.x)), y: Math.max(top, Math.min(innerHeight * 0.72, f.at.y)) }), top = !document.body.classList.contains("touch") ? 110 : innerHeight > innerWidth ? 214 : 118;
+    const spot = (f: Far) => ({ x: Math.max(90, Math.min(innerWidth - 90, f.at.x)), y: Math.max(top, Math.min(innerHeight * low, f.at.y)) }), low = document.body.classList.contains("touch") && innerWidth > innerHeight ? 0.56 : 0.72, top = !document.body.classList.contains("touch") ? 110 : innerHeight > innerWidth ? 214 : 118;
     let next = near; if (first && next) { const a = spot(first), b = spot(next); if (Math.abs(a.x - b.x) < 190 && Math.abs(a.y - b.y) < 46) next = undefined; }
     [first, next].forEach((f, i) => {
       const q = this.posts[i]; q.e.hidden = !f; if (!f) { q.key = ""; return; }
