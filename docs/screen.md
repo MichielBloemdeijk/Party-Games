@@ -33,7 +33,10 @@ What is where: `game-hud.ts` is the only file that games import. `game-card.ts` 
 | `badge` | A word above somebody's head |
 | `own` | The game has a panel of its own at the top in the middle, so there is no clock and no line. Give that panel the class `gh-own`, and it stands in the right place on every screen. With `side` it is at the left |
 | `hold` | Wait with the ending, for a replay or slow motion |
-| `winner` | Who won, when that is not a person: "Red" |
+| `winner` | Who won, when that is not a person: "Red". "Draw" when nobody did |
+| `more` | Another round of this match follows, so no paper and no fanfare yet |
+| `verb` | What comes behind the name of who won. "wins!" when left out |
+| `note` | One line under who won: the score in rounds, or why there is one more. `series()` in `game-bits.ts` fills in these three for a match of several rounds |
 
 Things that happen are calls:
 
@@ -57,7 +60,7 @@ The card stays for nine seconds, and two more for every law and for a stake. Eve
 
 During play each `.gh-row` has the player’s `data-id` and current `data-place`. Use these when watching a round from another page. On phones the board keeps your own row in the corner whatever your place is, and hides some other rows.
 
-There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. Up to four winners can stand on the gold step. If more people tie, you still see yourself there when you win, and everybody gets their place in the list. Don't toss a coin: nobody can see why they lost.
+There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. Everybody who shares a place stands on that step, up to twelve people, in two rows when there are many. Don't toss a coin: nobody can see why they lost.
 
 ## What is at stake
 

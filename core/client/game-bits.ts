@@ -73,14 +73,30 @@ export interface Frame {
   badge?: (id: string) => string;
   /** The end has to wait for the picture: a replay, slow motion. */
   hold?: boolean;
-  /** Who won, when that is not a person. */
+  /** Who won, when that is not a person. "Draw" when nobody did. */
   winner?: string;
+  /** Another round of the same match follows, so this is not the real ending: no paper and no fanfare. */
+  more?: boolean;
+  /** What comes behind the name of who won. "wins!" when left out. */
+  verb?: string;
+  /** One line under who won: how many rounds everybody has, or why there is one more. */
+  note?: string;
   /** With hearts: what the points stand for that decide between people with just as many. Left out: how many they knocked out. */
   tie?: Sign;
 }
 /** A part of the screen, 0..1 from the top left. */
 export interface Free { x: number; y: number; w: number; h: number }
 
+/** For the end of a round: is this the end of the match, what is the score in rounds, and why is there another one? `clan` is what a team is called. */
+export function series(state: { phase: string; winner: string; teamWins: { [team: number]: number } }, mode: { teams: number; winsNeeded: number }, teams: readonly string[]): Pick<Frame, "more" | "verb" | "note"> {
+  // A round of another game is always the only one.
+  if (state.phase !== "results" || document.body.classList.contains("round")) return {};
+  const score = mode.winsNeeded > 1 && mode.teams >= 2 ? Array.from({ length: Math.floor(mode.teams) }, (_, i) => `${teams[i + 1]} ${state.teamWins[i + 1] ?? 0}`).join(", ") : "";
+  if (state.winner === "Draw") return { more: true, note: `Nobody was ahead, so there is one more round${score ? `. ${score}` : ""}` };
+  if (mode.winsNeeded <= 1) return {};
+  if (state.winner.endsWith("round")) return { more: true, verb: "the round", note: `${score ? `${score}. ` : ""}First to ${mode.winsNeeded} wins the match` };
+  return { verb: "the match", ...(score && { note: `Rounds: ${score}` }) };
+}
 export const nth = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** The size of everything: 1 on a laptop of 720 high. The same as --u in the stylesheet. */
