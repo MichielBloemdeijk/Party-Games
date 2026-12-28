@@ -4,7 +4,7 @@ import type { World } from "./spec.ts";
 
 /** What the three buttons do right now. The rules and the labels on the screen use the same one. */
 export interface Offer {
-  a: "step" | "help" | "carry" | "putdown" | "jump" | "shake" | "shoo" | "push" | "lamp" | "drop" | "five" | "horn";
+  a: "step" | "help" | "carry" | "putdown" | "jump" | "shake" | "shoo" | "push" | "lamp" | "umbrella" | "bike" | "drop" | "five" | "horn";
   aTo: string;
   b: "push" | "trip" | "throw" | "peel" | "hose" | "";
   bTo: string;
@@ -12,7 +12,7 @@ export interface Offer {
   cTo: string;
 }
 export const LABEL: Record<string, string> = {
-  step: "Step", help: "Help up", carry: "Carry", putdown: "Put down", jump: "Jump off", shake: "Shake!", shoo: "Shoo!", lamp: "Take lamp",
+  step: "Step", help: "Help up", carry: "Carry", putdown: "Put down", jump: "Jump off", shake: "Shake!", shoo: "Shoo!", lamp: "Take lamp", umbrella: "Umbrella", bike: "Hop on",
   push: "Push", trip: "Trip", throw: "Throw", arm: "Arm in arm", loose: "Let go", drop: "Bottle", five: "High five", horn: "Honk", peel: "Peel", hose: "Hose", form: "Change",
 };
 
@@ -56,6 +56,8 @@ export function offer(state: WalkState, id: string, p: Player, W: World): Offer 
     if (t.kind === "dog" && t.owner && (t.owner === id || d < reach + 0.6)) { o.a = t.owner === id ? "shake" : "shoo"; o.aTo = i; break; }
     if (o.a !== "step" && o.a !== "carry") continue;
     if (t.kind === "lamp" && !t.owner && !p.hold && !p.arm && d < reach + 0.4) { o.a = "lamp"; o.aTo = i; }
+    if (t.kind === "umbrella" && !t.owner && !p.hold && !p.arm && d < reach + 0.4) { o.a = "umbrella"; o.aTo = i; }
+    if (t.kind === "bike" && t.n === 0 && !p.hold && d < reach + 0.8) { o.a = "bike"; o.aTo = i; }
     if (t.kind === "piano" && atPiano(p, t) && within(spot(state.route, W, p.x), "piano", W)) { o.a = "push"; o.aTo = i; }
   }
   return o;

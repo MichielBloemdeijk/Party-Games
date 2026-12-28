@@ -1,5 +1,8 @@
 import * as THREE from "three";
-import { LANE, TITLE, ZONE, type Kind } from "../road.ts";
+import { Town } from "../../../core/client/town.ts";
+import { AIR } from "./air.ts";
+import { cow } from "./props.ts";
+import { BARRIER, LANE, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "../road.ts";
 import type { Entry, World } from "../spec.ts";
 import { luck, type Path } from "./path.ts";
 import { G, drawn, mat, put, still } from "./shapes.ts";
@@ -9,10 +12,12 @@ export interface Piece {
   g: THREE.Group; P: Path; W: World; L: Entry<"levels">; x0: number; x1: number;
   kind: Kind; at: number; part: number; light: boolean; stretch: number; last: number;
   offered: (part: number) => [string, string];
+  /** Put what turns in here. */
+  spin: Set<THREE.Object3D>;
 }
 const boards = new Map<string, THREE.Material>();
 /** A painted board. The first line is big. */
-function board(text: string, sub = "", back = "#2f4a66", ink = "#fff6e0", glow = 0): THREE.Material {
+export function board(text: string, sub = "", back = "#2f4a66", ink = "#fff6e0", glow = 0): THREE.Material {
   const key = [text, sub, back, ink].join("|");
   let m = boards.get(key);
   if (!m) {
@@ -45,8 +50,6 @@ export function dress(D: Piece): void {
   const lines = (points: THREE.Vector3[], m: THREE.LineBasicMaterial) => { const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), m); l.userData.own = true; g.add(l); };
   const post = (o: THREE.Object3D, h: number, z = 0, color = wood, r = 0.07) => put(o, T, mat(color), 0, h / 2, z, [r, h, r]);
   const plate = (o: THREE.Object3D, m: THREE.Material, y: number, z: number, w: number, h: number, x = -0.08) => { const p = put(o, FACE, m, x, y, z, [1, h, w], false); const b = put(o, B, mat(wood), 0, y, z, [0.1, h + 0.08, w + 0.08]); b.castShadow = true; return p; };
-  const lamp = (x: number, y: number, lit = true) => { const o = spot(x, y), s = y > 0 ? -1 : 1; post(o, 5, 0, dark, 0.07); put(o, B, mat(dark), 0, 5, s * 0.6, [0.08, 0.08, 1.3]); put(o, B, mat(dark), 0, 4.95, s * 1.2, [0.3, 0.12, 0.5]); if (lit) { put(o, B, GLOW, 0, 4.86, s * 1.2, [0.24, 0.06, 0.42], false); const c = put(o, SHINE, BEAM, 0, 2.4, s * 1.2, [1.9, 4.9, 1.9], false); c.receiveShadow = false; } };
-
   // Telegraph poles go all the way, except through a tunnel and over the sea.
   if (!P.inTunnel(x0) && !P.inTunnel(x1) && P.river(x0) < 0.1 && kind !== "last") {
     const y = -edge - 1.6, o = spot(x0, y);
@@ -98,46 +101,125 @@ export function dress(D: Piece): void {
       put(o, B, mat("#9fc4d6", { clear: 0.35 }), 0, 1.4, 1, [6, 2, 0.06], false); put(o, B, mat(wood), 0, 0.5, 0.5, [4.6, 0.1, 0.6]); for (const s of [-1.9, 1.9]) put(o, B, mat(dark), s, 0.25, 0.5, [0.12, 0.5, 0.5]);
       put(o, B, GLOW, 0, 2.55, 0, [4, 0.05, 0.3], false);
       const s = spot(x - 5, W.half + 0.8); post(s, 3, 0, dark); plate(s, board("BUS", "last one left", "#e0a92e", "#2b2230"), 2.7, 0, 1.1, 1);
-      lamp(x + 6, W.half + 1); lamp(x - 14, -W.half - 1);
     }
   }
-  if (kind === "last") village(D, spot, here, lamp);
+  if (kind === "crossing") railway(D, spot, here);
+  if (kind === "station") station(D, spot, here);
+  if (kind === "last") village(D, spot, here);
+  // What somebody left on the road, and everybody stumbles over
+  for (const p of [part, part + 1]) for (const b of x0 < 0 ? [] : bumpsIn(P.seed, p, W, P.kind(p * L + 1))) if (here(b.x) && Math.floor(b.x / L) === p && (kind !== "last" || b.x < at + stretchEnd(D))) {
+    const o = spot(b.x, b.y, 0.03), r = luck(b.x, 3) * 6.28; o.rotation.y += r;
+    if (b.kind === "branch") { put(o, T, mat("#6b4a34"), 0, 0.08, 0, [0.07, 1.5, 0.07]).rotation.set(Math.PI / 2, 0, 0.1); put(o, T, mat("#6b4a34"), 0.24, 0.13, 0.2, [0.04, 0.7, 0.04]).rotation.set(1.2, 0, -0.9); put(o, T, mat("#7a5640"), -0.2, 0.14, -0.3, [0.035, 0.6, 0.035]).rotation.set(1.9, 0, 0.8); for (let i = 0; i < 3; i++) put(o, G.low, mat("#7d8a3a"), 0.4 - i * 0.35, 0.16, 0.45 - i * 0.4, [0.16, 0.07, 0.13]); }
+    else if (b.kind === "brick") for (let i = 0; i < 3; i++) put(o, G.soft, mat(i ? "#b0533f" : "#c8694e"), i * 0.3 - 0.3, 0.09, luck(b.x, i) * 0.5 - 0.25, [0.42, 0.17, 0.21]).rotation.y = luck(b.x, i + 4) * 3;
+    else if (b.kind === "bag") { put(o, G.ball, mat("#2f3340"), 0, 0.24, 0, [0.34, 0.28, 0.3]); put(o, G.cone, mat("#2f3340"), 0, 0.54, 0, [0.1, 0.2, 0.1]); put(o, G.ball, mat("#c9c3b4"), 0.3, 0.09, 0.2, [0.11, 0.09, 0.09]); }
+    else { put(o, G.spot, HOLE, 0, 0.006, 0, [0.5, 1, 0.4], false); for (let i = 0; i < 7; i++) put(o, G.low, mat("#4a4552"), Math.cos(i * 0.9) * 0.52, 0.02, Math.sin(i * 0.9) * 0.43, [0.12, 0.05, 0.1]); }
+  }
+  if (kind !== "last" && kind !== "tunnel" && kind !== "bridge") country(D, spot, here);
   still(fixed);
   if (light) fixed.traverse((o) => { o.castShadow = false; });
 }
-const SHINE = new THREE.ConeGeometry(1, 1, 20, 1, true);
-const GLOW = new THREE.MeshBasicMaterial({ color: "#ffe2a0" }), BEAM = new THREE.MeshBasicMaterial({ color: "#ffcf80", transparent: true, opacity: 0.3, map: drawn(64, (g, s) => { const r = g.createLinearGradient(0, 0, 0, s); r.addColorStop(0, "#ffffff"); r.addColorStop(0.3, "#ffffff55"); r.addColorStop(1, "#ffffff00"); g.fillStyle = r; g.fillRect(0, 0, s, s); }), depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+const HOLE = new THREE.MeshBasicMaterial({ color: "#120e14" });
+const stretchEnd = (D: Piece) => D.stretch - 14;
+/** Lit things that only shine when it gets dark, like windows. */
+const lit = (day: string, night: string) => { const m = new THREE.MeshBasicMaterial({ color: "#ffffff" }); const a = new THREE.Color(day), b = new THREE.Color(night); m.onBeforeRender = () => { m.color.copy(a).lerp(b, Math.min(1, AIR.night.value * 1.6)); }; return m; };
+export const GLOW = lit("#8f7a58", "#ffd98a"), NEON = lit("#ff7a9a", "#ff5a8c");
+type Spot = (x: number, y: number, up?: number) => THREE.Group;
+
+/** What people put in the country: windmills, farms, hay, a gate, a bench, and signs that nobody reads. */
+function country(D: Piece, spot: Spot, here: (x: number) => boolean): void {
+  const { P, W, x0, kind, L } = D, i = Math.round(x0 / 30), edge = W.half + W.verge, B = G.box, coast = L.plants === "coast", at = (k: number) => x0 + 3 + luck(i * 7, k) * 24;
+  if (L.plants !== "forest" && ((i % 5) + 5) % 5 === 1) { const s = coast || luck(i, 70) < 0.6 ? -1 : 1, y = s * (34 + luck(i, 71) * 14); mill(spot(at(72), y), D, 1.25 + luck(i, 73) * 0.35, i); }
+  else if (L.plants !== "forest" && ((i % 5) + 5) % 5 === 3) { const s = coast || luck(i, 74) < 0.5 ? -1 : 1, x = at(75), y = s * (33 + luck(i, 76) * 12), o = spot(x, y); o.rotation.y += s > 0 ? Math.PI : 0; farmhouse(o, i); }
+  if (L.plants === "field" && luck(i, 77) < 0.5) for (let k = 0; k < 4; k++) { const o = spot(at(78 + k), -(15 + luck(i, 80 + k) * 9)); put(o, G.coin, mat(k % 2 ? "#d9b866" : "#cda551"), 0, 0.72, 0, [0.78, 1.3, 0.78]).rotation.z = Math.PI / 2; o.rotation.y += luck(i, 84 + k) * 3; }
+  if (L.plants === "forest" && luck(i, 86) < 0.6) for (let k = 0; k < 5; k++) { const o = spot(at(87), 9 * (luck(i, 88) < 0.5 ? -1 : 1)); put(o, G.tube, mat(k % 2 ? "#7a5b44" : "#8a694e"), 0, 0.3 + (k > 2 ? 0.5 : 0), (k % 3) * 0.62 - 0.6 + (k > 2 ? 0.3 : 0), [0.3, 3, 0.3]).rotation.z = Math.PI / 2; }
+  // Cows, who have seen a bus before
+  if (L.plants !== "forest" && luck(i, 98) < 0.75) for (let k = 0; k < 3; k++) { const y = -(14 + luck(i, 99 + k) * 12), x = at(102 + k); if (x > D.x1 - 1) continue; const o = spot(x, y); o.rotation.y += luck(i, 105 + k) * 6.28; const g = new THREE.Group(), f = new THREE.Group(); g.add(f); cow(g, f); g.scale.setScalar(1.15); o.add(g); }
+  // White posts with a red band along the road
+  for (let x = Math.ceil(x0 / 15) * 15; here(x); x += 15) if (P.river(x) < 0.05 && !(kind === "station" || kind === "crossing" || kind === "gap")) for (const s of [-1, 1]) { const o = spot(x + 4, s * (W.half + 0.75)); put(o, G.soft, mat("#e8e2d8"), 0, 0.42, 0, [0.11, 0.9, 0.13]); put(o, B, REFLECT, -0.062, 0.68, 0, [0.01, 0.13, 0.09], false); put(o, B, mat("#3a3644"), 0, 0.8, 0, [0.115, 0.1, 0.135]); }
+  if (luck(i, 90) < 0.35 && kind === "road") { const o = spot(at(91), -edge - 0.2); put(o, G.soft, mat("#8a6a4c"), 0, 0.5, 0, [1.8, 0.1, 0.5]); put(o, G.soft, mat("#8a6a4c"), 0, 0.9, -0.24, [1.8, 0.35, 0.08]); for (const s of [-0.7, 0.7]) put(o, B, mat("#3a3644"), s, 0.24, 0, [0.1, 0.5, 0.4]); }
+}
+const REFLECT = new THREE.MeshBasicMaterial({ color: "#ff4a3a" });
+
+/** A windmill. The sails turn, so they are not part of the rest. */
+function mill(o: THREE.Object3D, D: Piece, s: number, seed: number): void {
+  const thatch = mat("#7c5f45"), cap = mat("#4c3a38"), white = mat("#e9e2d2"), red = mat("#a8483a"); o.scale.setScalar(s); o.rotation.y += luck(seed, 95) * 0.9 - 0.45;
+  put(o, FRUSTUM, mat("#9c5a48"), 0, 1.6, 0, [2.9, 3.4, 2.9]); put(o, FRUSTUM, thatch, 0, 6, 0, [2.35, 6, 2.35]); put(o, G.coin, white, 0, 3.3, 0, [3.7, 0.16, 3.7]); for (let i = 0; i < 16; i++) put(o, G.box, white, Math.cos(i * 0.3927) * 3.6, 3.75, Math.sin(i * 0.3927) * 3.6, [0.07, 0.8, 0.07]); put(o, G.ring, white, 0, 4.15, 0, [3.6, 0.5, 3.6]);
+  put(o, G.ball, cap, 0, 9.3, 0, [1.95, 1.5, 1.75]); put(o, G.tube, cap, -1.9, 9.6, 0, [0.2, 1.6, 0.2]).rotation.z = Math.PI / 2; put(o, G.box, mat("#4a3040"), -2.65, 1.2, 0, [0.4, 2, 1]);
+  for (const [y, a] of [[1.9, 1.1], [1.9, -1.1], [6, 0.7], [6, -0.7], [7.6, 0]] as const) { const w = put(o, G.box, GLOW, -Math.cos(a) * (y < 3 ? 2.62 : 2.42 - y * 0.075), y, Math.sin(a) * (y < 3 ? 2.62 : 2.42 - y * 0.075), [0.12, 0.7, 0.5], false); w.rotation.y = a; }
+  const sails = new THREE.Group(), g = new THREE.Group(); g.add(sails); D.g.add(g); o.updateWorldMatrix(true, false); g.applyMatrix4(o.matrixWorld);
+  for (let i = 0; i < 4; i++) { const a = new THREE.Group(); a.rotation.x = (i * Math.PI) / 2; sails.add(a); put(a, G.box, red, 0, 3.4, 0, [0.18, 6.8, 0.2]); put(a, G.box, mat("#ece2cc"), 0.05, 4.2, 0.62, [0.05, 5, 1]); for (let k = 0; k < 6; k++) put(a, G.box, red, 0, 1.8 + k * 0.96, 0.6, [0.12, 0.07, 1.1]); }
+  put(sails, G.ball, red, 0, 0, 0, 0.35); still(sails); sails.position.set(-2.75, 9.6, 0); sails.rotation.x = luck(seed, 96) * 6; sails.userData.speed = 0.45 + luck(seed, 97) * 0.4; D.spin.add(sails);
+}
+const FRUSTUM = new THREE.CylinderGeometry(0.72, 1, 1, 8);
+function farmhouse(o: THREE.Object3D, n: number): void {
+  const wall = mat(luck(n, 1) < 0.5 ? "#a65a45" : "#d9cdb8"), roof = mat(luck(n, 2) < 0.5 ? "#5b4048" : "#8a4a3c"); put(o, G.box, wall, 0, 1.6, 0, [12, 3.2, 7]); gable(o, wall, roof, 12, 7, 3.2, 3.9);
+  for (const x of [-4.4, -1.6, 3.4]) { put(o, G.box, mat("#efe8da"), x, 1.7, 3.5, [1.5, 1.5, 0.08]); put(o, G.box, GLOW, x, 1.7, 3.54, [1.15, 1.15, 0.08], false); put(o, G.box, mat("#efe8da"), x, 1.7, 3.6, [0.08, 1.2, 0.06]); } put(o, G.box, mat("#3f6a50"), 0.9, 1.15, 3.52, [1.1, 2.2, 0.08]); put(o, G.box, mat("#8a4f48"), -3, 6.6, 0, [0.8, 1.8, 0.8]);
+  put(o, G.tube, mat("#a8adb8"), 9, 3, -1.5, [1.5, 6, 1.5]); put(o, G.half, mat("#c3c8d2"), 9, 6, -1.5, [1.5, 1, 1.5]);
+}
+/** A roof with two sides, along x. */
+function gable(o: THREE.Object3D, wall: THREE.Material, roof: THREE.Material, w: number, d: number, y: number, up: number): void { put(o, PRISM, wall, 0, y, 0, [w - 0.3, up - 0.25, d - 0.3]); const l = Math.hypot(d / 2 + 0.4, up), a = Math.atan2(up, d / 2); for (const s of [-1, 1]) { const r = put(o, G.box, roof, 0, y + up / 2 - 0.05, (s * (d / 2 + 0.25)) / 2, [w + 0.7, 0.2, l + 0.1]); r.rotation.x = s * a; } }
+const PRISM = (() => { const g = new THREE.BufferGeometry(), p: number[] = []; const a = [-0.5, 0, 0.5], b = [0.5, 0, 0.5], c = [0.5, 0, -0.5], d = [-0.5, 0, -0.5], e = [-0.5, 1, 0], f = [0.5, 1, 0]; for (const t of [[a, b, f], [a, f, e], [c, d, e], [c, e, f], [b, c, f], [d, a, e]]) for (const v of t) p.push(...v); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); g.setIndex(Array.from({ length: p.length / 3 }, (_, i) => i)); return g; })();
 
 function farm(o: THREE.Object3D, kennel: THREE.Object3D): void {
-  put(o, G.box, mat("#9b4a3a"), 0, 2, 0, [9, 4, 6]); const roof = put(o, G.box, mat("#4a3b44"), 0, 4.8, -1.6, [9.8, 0.25, 4.6]); roof.rotation.x = -0.62; const other = put(o, G.box, mat("#4a3b44"), 0, 4.8, 1.6, [9.8, 0.25, 4.6]); other.rotation.x = 0.62;
-  put(o, G.box, mat("#9b4a3a"), 0, 4.4, 0, [8.9, 1.6, 2.4]);
-  put(o, G.box, mat("#efe8da"), 0, 1.3, 3.03, [2.2, 2.6, 0.08]); for (const x of [-3, 3]) put(o, G.box, GLOW, x, 2.2, 3.03, [1.1, 1, 0.08], false);
-  put(kennel, G.box, mat("#b5713e"), 0, 0.5, 0, [1.3, 1, 1.1]); for (const s of [-1, 1]) { const r = put(kennel, G.box, mat("#6b2f35"), 0, 1.15, s * 0.32, [1.5, 0.08, 0.85]); r.rotation.x = s * 0.7; } put(kennel, G.box, mat("#1b1420"), 0, 0.42, 0.56, [0.6, 0.7, 0.02]);
+  farmhouse(o, 1); o.rotation.y += 0.06;
+  put(kennel, G.soft, mat("#b5713e"), 0, 0.5, 0, [1.3, 1, 1.1]); for (const s of [-1, 1]) { const r = put(kennel, G.box, mat("#6b2f35"), 0, 1.15, s * 0.32, [1.5, 0.08, 0.85]); r.rotation.x = s * 0.7; } put(kennel, G.box, mat("#1b1420"), 0, 0.42, 0.56, [0.6, 0.7, 0.02]);
 }
 
+/** Rails across the road, with red lights that blink. The barriers and the train move, so they are in props.ts. */
+function railway(D: Piece, spot: Spot, here: (x: number) => boolean): void {
+  const { W, part, P } = D, x = rails(part, W);
+  if (!here(x)) return;
+  const o = spot(x, 0, 0), reach = 100;
+  put(o, G.box, mat("#6a5f63"), 0, -0.12, 0, [3.6, 0.22, reach * 2]); put(o, G.box, mat("#57505c"), 0, 0.045, 0, [3.1, 0.05, W.half * 2 + 1.4]);
+  for (let z = -reach; z < reach; z += 1.5) if (Math.abs(z) > W.half + 0.6) put(o, G.box, mat("#5a4334"), 0, 0.02, z, [2.5, 0.12, 0.34]);
+  for (const s of [-0.75, 0.75]) put(o, G.box, STEEL, s, 0.1, 0, [0.1, 0.12, reach * 2]);
+  void P;
+}
+const STEEL = mat("#b9bccb", { metal: 0.7, rough: 0.3 });
+
+/** Two pumps under a roof full of light, a small shop, and coffee. */
+function station(D: Piece, spot: Spot, here: (x: number) => boolean): void {
+  const { W, at } = D, x = at + 0.5 * W.part;
+  if (!here(x)) return;
+  const o = spot(x, YARD - 0.4, 0.05), white = mat("#efeae2"), red = mat("#e0483c"), dark = mat("#2f3240"), pale = mat("#cfd3dc");
+  put(o, G.soft, white, 0, 4.7, 0, [17, 0.7, 6.4]); put(o, G.box, red, 0, 4.72, -3.24, [17, 0.34, 0.06]); put(o, G.box, NEON, 0, 4.42, -3.25, [17, 0.07, 0.07], false);
+  for (const [a, b] of [[-3.8, 0], [3.8, 0]] as const) for (const k of [-1.9, 1.9]) put(o, G.box, WHITE, a + k, 4.33, b, [1.7, 0.06, 3.4], false);
+  for (const s of [-1, 1]) { put(o, G.soft, white, s * 5, 2.2, 0.6, [0.4, 4.6, 0.4]); const p = s * 5 - s * 1.5; put(o, G.soft, pale, p, 0.14, 0.6, [2.2, 0.26, 1.3]); put(o, G.soft, red, p, 1.2, 0.6, [0.95, 2, 0.65]); put(o, G.box, WHITE, p, 1.68, 0.26, [0.66, 0.34, 0.04], false); put(o, G.box, dark, p, 1.12, 0.26, [0.66, 0.36, 0.04]); for (const k of [-0.56, 0.56]) { put(o, G.soft, dark, p + k, 1.15, 0.6, [0.12, 0.5, 0.24]); put(o, G.tube, dark, p + k * 1.15, 0.72, 0.6, [0.03, 0.9, 0.03]); } }
+  put(o, G.soft, white, 0, 1.75, 8, [15, 3.6, 5]); put(o, G.box, red, 0, 3.5, 5.44, [15.1, 0.5, 0.1]); put(o, G.box, WARM, -2.4, 1.6, 5.46, [8.6, 2.1, 0.06], false); put(o, G.box, WARM, 5.2, 1.35, 5.46, [1.7, 2.6, 0.06], false);
+  for (let i = 0; i < 5; i++) put(o, G.box, white, -6.7 + i * 2.15, 1.6, 5.42, [0.12, 2.2, 0.08]); for (let i = 0; i < 9; i++) put(o, G.box, mat(["#e0483c", "#f2b33c", "#4a9ad4", "#6fb35a"][i % 4]), -6 + i * 0.85, 0.95 + (i % 2) * 0.05, 5.38, [0.55, 0.8, 0.04]);
+  const s = spot(x - 14, W.half + 1.3); put(s, G.soft, white, 0, 3.1, 0, [0.4, 6.2, 1.9]); put(s, FACE, board("COFFEE", "open all night", "#d8402f", "#fff6e0", 1), -0.22, 4.7, 0, [1, 2.4, 1.7], false); put(s, FACE, board("2.19", "too much", "#1d2030", "#ffd84a", 1), -0.22, 2.6, 0, [1, 1.3, 1.7], false);
+  const t = spot(x - 4, YARD - 3.4, 0.05); put(t, G.soft, mat("#8a6a4c"), 0, 0.82, 0, [2.2, 0.1, 0.8]); for (const k of [-0.9, 0.9]) put(t, G.box, dark, k, 0.4, 0, [0.08, 0.8, 0.6]);
+}
+const WHITE = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.75, 1.85) }), WARM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.05, 0.55) });
+
 /** Houses with their lights on, and the snack bar at the end. */
-function village(D: Piece, spot: (x: number, y: number, up?: number) => THREE.Group, here: (x: number) => boolean, lamp: (x: number, y: number) => void): void {
-  const { x0, x1, at, W, stretch } = D, edge = W.half + W.verge, end = at + stretch, walls = ["#b98a72", "#a8796f", "#c4a184", "#8f8aa6", "#a69a7c"];
-  for (let x = x0 + 5; x < x1; x += 15) if (x < end + 6) for (const s of [-1, 1]) {
-    const n = Math.round(x * 3 + s), o = spot(x + luck(n) * 3, s * (edge + 7 + luck(n, 1) * 2)), h = 3.4 + luck(n, 2) * 2.2, w = 7 + luck(n, 3) * 3, f = -s;
-    put(o, G.box, mat(walls[Math.floor(luck(n, 4) * 5)]), 0, h / 2, 0, [w, h, 6]);
-    for (const q of [-1, 1]) { const r = put(o, G.box, mat(luck(n, 5) > 0.5 ? "#5a3c44" : "#40405a"), 0, h + 1.15, q * 1.65, [w + 0.7, 0.2, 4.3]); r.rotation.x = q * 0.62; }
-    for (const q of [-1, 1]) put(o, G.box, mat(walls[Math.floor(luck(n, 4) * 5)]), q * (w / 2 - 0.12), h + 0.75, 0, [0.2, 1.6, 2.8]);
-    for (const q of [-0.28, 0.28]) put(o, G.box, luck(n, 6 + q) > 0.35 ? GLOW : mat("#33324a"), q * w, h * 0.55, f * 3.03, [1.2, 1.1, 0.06], false);
-    put(o, G.box, mat("#4a3040"), 0, 1.05, f * 3.03, [1, 2.1, 0.08]);
-  }
-  for (let x = Math.ceil(x0 / 20) * 20; x < x1; x += 20) if (x > at && x < end) lamp(x, ((x / 20) % 2 ? 1 : -1) * (W.half + 0.9));
-  if (!here(end)) return;
-  // The road ends at its door.
-  const o = spot(end + 6.4, 0, -0.02);
-  put(o, G.box, mat("#e8dcc4"), 0, 1.8, 0, [7, 3.8, 14]); put(o, G.box, mat("#c23b3b"), -3.55, 3.35, 0, [0.3, 0.8, 14.2]);
-  put(o, G.box, mat("#5d3a3a"), 0, 3.85, 0, [7.6, 0.25, 14.8]);
-  for (let i = 0; i < 16; i++) { const s = put(o, G.box, mat(i % 2 ? "#ffffff" : "#d8443c"), -4.2, 2.75, -6.75 + i * 0.9, [1.6, 0.08, 0.88]); s.rotation.z = 0.32; }
-  put(o, G.box, GLOW, -3.52, 1.75, -3.8, [0.06, 1.3, 4.6], false); put(o, G.box, GLOW, -3.52, 1.75, 3.8, [0.06, 1.3, 4.6], false);
-  put(o, G.box, mat("#7a2f3a"), -3.55, 1.15, 0, [0.12, 2.3, 1.6]); put(o, G.box, GLOW, -3.62, 1.5, 0, [0.06, 0.9, 1], false);
-  put(o, FACE, board("SNACKS", "still open", "#3a1030", "#ffd84a", 1), -3.7, 5.3, 0, [1, 2.6, 5.4], false);
-  put(o, G.box, mat("#2a1622"), -3.5, 5.3, 0, [0.3, 2.8, 5.6]);
-  // A cone of chips as big as a person
-  const chips = spot(end + 1.6, -W.half - 1.6, 0); put(chips, G.cone, mat("#f3ead8"), 0, 0.95, 0, [0.7, 1.9, 0.7]).rotation.x = Math.PI;
-  for (let i = 0; i < 12; i++) { const c = put(chips, G.box, mat("#ffcf4a", { glow: 0.25 }), Math.cos(i * 2.4) * 0.4 * luck(i), 2 + luck(i, 2) * 0.3, Math.sin(i * 2.4) * 0.4, [0.12, 0.9, 0.12]); c.rotation.set((luck(i, 3) - 0.5) * 0.7, 0, (luck(i, 4) - 0.5) * 0.7); }
+function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
+  const { g, P, x0, x1, at, W, stretch } = D, edge = W.half + W.verge, end = at + stretch, mid = (x0 + x1) / 2;
+  const town = new Town({ street: 0, lit: 0.62, walls: ["#a8604c", "#8c4c44", "#c9a27c", "#b8785c", "#7a4a50", "#d3b896"], roofs: ["#5b3c46", "#474660", "#7a4038"], seed: Math.round(x0 + 700) }), wall = new THREE.Group();
+  let n = 0;
+  // Narrow houses shoulder to shoulder, each a bit different, like in every old street.
+  for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2; if (x + w / 2 > at + 6 && x + w / 2 < end + 2 && x + w <= x1 + 1) { town.house({ x: x + w / 2 - mid, z: s * (edge + 5.4 + luck(x, s + 3) * 1.1), w: w - 0.1, d: 7, top: 5 + luck(x * 5, s) * 3.4, roof: "gable" }); n++; } x += w; }
+  if (n) { P.at(mid, 0, -0.04, wall.position); wall.rotation.y = -P.turn(mid); const m = town.mesh(true); m.receiveShadow = false; wall.add(m); wall.userData.free = m.userData.free; g.add(wall); }
+  // Little lamps over the road, more of them the closer you get
+  for (let x = Math.ceil(x0 / 10) * 10; x < x1; x += x > end - 70 ? 10 : 20) if (x > at + 20 && x < end) for (let k = 0; k <= 12; k++) { const y = (k / 12 - 0.5) * 2, z = 5.6 - (1 - y * y) * 1.3, o = spot(x, y * (edge + 1.8), z); put(o, G.ball, BULBS[(k + Math.round(x / 10)) % 4], 0, 0, 0, 0.11, false); put(o, G.box, mat("#241f30"), 0, 0.12, 0, [0.03, 0.03, 1.4]); }
+  for (let x = x0 + 4; x < x1; x += 7) if (x > at + 8 && x < end - 4) for (const s of [-1, 1]) if (luck(x, s + 8) < 0.7) { const o = spot(x, s * (edge - 0.2)), k = luck(x, s + 9); if (k < 0.45) { put(o, G.soft, mat("#7a5440"), 0, 0.25, 0, [1.3, 0.5, 0.5]); for (let i = 0; i < 5; i++) put(o, G.low, mat(["#e8506a", "#ffd76a", "#c86ae0"][i % 3]), i * 0.26 - 0.52, 0.62, 0, 0.17); } else if (k < 0.75) { for (const q of [-0.45, 0.45]) put(o, G.ring, mat("#2c2a38"), q, 0.36, 0, [0.34, 0.4, 0.34]).rotation.x = Math.PI / 2; put(o, G.box, mat(k < 0.6 ? "#d9584f" : "#4a8ad0"), 0, 0.62, 0, [0.8, 0.07, 0.05]); put(o, G.box, mat("#2c2a38"), -0.3, 0.9, 0, [0.3, 0.07, 0.14]); } else { put(o, G.coin, mat("#5a6a78"), 0, 0.55, 0, [0.33, 1.1, 0.33]); } }
+  if (!here(end - 0.01)) return;
+  snackbar(spot(end + 7.4, 0, -0.02));
+  // A line on the road in squares, and a cone of chips as big as a person
+  const line = spot(end, 0, 0.05); for (let i = 0; i < 28; i++) put(line, G.box, mat((i + Math.floor(i / 14)) % 2 ? "#f6f0e2" : "#1d1a26"), Math.floor(i / 14) * 0.5 - 0.25, 0, (i % 14) * 0.5 - 3.25, [0.5, 0.02, 0.5]);
+  for (const s of [-1, 1]) { const chips = spot(end + 1.4, s * (W.half + 1.9), 0); put(chips, G.cone, mat("#f3ead8"), 0, 0.95, 0, [0.75, 1.9, 0.75]).rotation.x = Math.PI; put(chips, G.cone, mat("#d8443c"), 0, 1.35, 0, [0.63, 1.12, 0.63]).rotation.x = Math.PI; for (let i = 0; i < 14; i++) { const c = put(chips, G.soft, FRIES, Math.cos(i * 2.4) * 0.45 * luck(i), 2.1 + luck(i, 2) * 0.35, Math.sin(i * 2.4) * 0.45, [0.14, 1, 0.14]); c.rotation.set((luck(i, 3) - 0.5) * 0.7, 0, (luck(i, 4) - 0.5) * 0.7); } }
+}
+const BULBS = ["#ffd27a", "#ff8a6a", "#8ae0ff", "#ffa0d8"].map((c) => { const m = new THREE.MeshBasicMaterial({ color: c }); m.color.multiplyScalar(1.9); return m; }), FRIES = mat("#ffcf4a", { glow: 0.3 });
+
+/** The end of every evening: a counter with a light on, a name in neon, and the smell of hot fat. The road ends at its door. */
+function snackbar(o: THREE.Object3D): void {
+  const cream = mat("#f3e6cc"), red = mat("#d8443c"), dark = mat("#2c2434"), steel = mat("#c9ccd8", { metal: 0.6, rough: 0.3 });
+  put(o, G.soft, cream, 0.6, 2, 0, [6, 4.2, 15]); put(o, G.soft, dark, 0.6, 4.25, 0, [6.6, 0.4, 15.6]); put(o, G.box, red, -2.44, 0.55, 0, [0.1, 1, 14.6]);
+  put(o, G.box, WARM, -2.44, 2, 0, [0.06, 1.9, 13.4], false); for (let i = 0; i < 8; i++) put(o, G.box, cream, -2.5, 2, -6.65 + i * 1.9, [0.12, 2, 0.14]); put(o, G.soft, steel, -2.75, 1.08, 0, [0.9, 0.12, 13.8]);
+  for (let i = 0; i < 17; i++) { const s = put(o, G.box, mat(i % 2 ? "#fff8ea" : "#e0483c"), -3.35, 3.2, -7.2 + i * 0.9, [2, 0.09, 0.9]); s.rotation.z = 0.36; put(o, G.ball, mat(i % 2 ? "#fff8ea" : "#e0483c"), -4.26, 2.84, -7.2 + i * 0.9, [0.1, 0.16, 0.44]); }
+  // The one behind the counter, who has seen it all
+  put(o, G.plush, mat("#f6f2ea"), -1.9, 1.6, 2.6, [0.6, 1.1, 0.8]); put(o, G.ball, mat("#f0b48c"), -1.95, 2.5, 2.6, 0.36); put(o, G.plush, mat("#ffffff"), -1.95, 2.98, 2.6, [0.55, 0.42, 0.55]); for (const s of [-1, 1]) put(o, G.ball, mat("#1a1420"), -2.29, 2.56, 2.6 + s * 0.12, 0.045); put(o, G.box, mat("#6a4030"), -2.3, 2.4, 2.6, [0.06, 0.07, 0.3]);
+  for (let i = 0; i < 3; i++) put(o, G.coin, steel, -2.1, 1.25, -4 + i * 1.1, [0.36, 0.3, 0.36]);
+  put(o, G.soft, dark, -1.6, 6.5, 0, [0.5, 3.4, 11]); put(o, FACE, board("SNACKS", "still open", "#2a1038", "#ffe05a", 1), -1.9, 6.5, 0, [1, 3, 10.4], false); for (const y of [4.95, 8.05]) put(o, G.box, NEON, -1.92, y, 0, [0.12, 0.12, 10.8], false); for (const z of [-5.35, 5.35]) put(o, G.box, NEON, -1.92, 6.5, z, [0.12, 3.2, 0.12], false);
+  void BARRIER;
 }

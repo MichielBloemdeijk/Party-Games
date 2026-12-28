@@ -138,6 +138,9 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     if (p) p.arm = "";
   }
   putDown(id: string): void {
+    // Off the back of a bicycle
+    const bike = this.state.things.get(id);
+    if (bike) { const r = this.state.players.get(bike.owner); if (r?.by === id) { r.by = ""; r.z = 0; r.v = this.W.pace; } bike.owner = ""; bike.n = 1; return; }
     const p = this.state.players.get(id);
     if (!p?.hold) return;
     const q = this.state.players.get(p.hold), t = this.state.things.get(p.hold);
@@ -262,9 +265,11 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     this.busStop = Math.max(0, this.busStop - dt);
     if (this.busStop > 0 && !this.last) want = 0;
     s.busV += Math.max(-9 * dt, Math.min(3 * dt, want - s.busV));
-    s.bus += s.busV * dt;
+    const was = s.bus; s.bus += s.busV * dt;
     const gap = this.last ? B.gap * 0.6 : B.gap;
     if (rear - s.bus > gap) s.bus += Math.min(rear - s.bus - gap, 6 * dt);
+    // The barriers are down for a bus too.
+    for (const t of s.things.values()) if (t.kind === "train" && t.n === 2 && was <= t.x - 8.5 && s.bus > t.x - 8.5) { s.bus = t.x - 8.5; s.busV = 0; }
     // One at a time, from the back. The last one who walks has won, so the bus never takes everybody.
     for (const [id, p] of up.sort((a, b) => a[1].x - b[1].x)) {
       if (p.x > s.bus + 0.5 || p.safe > 0 || !p.alive) continue;
@@ -316,6 +321,8 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     } else if (what === "putdown") { this.putDown(id); this.do("loose", id, p.x, p.y); }
     else if (what === "jump") { const by = p.by; this.putDown(by); p.vz = 3; p.z = 0.6; p.vx = 1.5; this.do("loose", id, p.x, p.y); }
     else if (what === "lamp" && t && !t.owner) { t.owner = id; p.hold = to; p.load = 0.22; this.do("lamp", id, p.x, p.y); }
+    else if (what === "umbrella" && t && !t.owner) { t.owner = id; p.hold = to; p.load = 0.12; this.do("umbrella", id, p.x, p.y); }
+    else if (what === "bike" && t && t.n === 0) { this.free(id); t.owner = id; t.n = 2; p.by = to; p.tilt = 0; this.notes.ride.set(to, this.W.ride); this.do("bike", id, p.x, p.y); }
     else if ((what === "shake" || what === "shoo") && t) moments.shoo(this, id, t, what === "shoo");
   }
 
@@ -395,7 +402,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
           q.x = p.x - 0.15; q.y = p.y; q.z = p.z + 0.95; q.aim = p.aim;
           m.help += dt;
           if (m.help > 7) { m.help = 0; this.thank(id, p.hold, 5); }
-        } else if (t) { t.x = p.x + 0.4; t.y = p.y + 0.35; t.z = 1.1; } else { p.hold = ""; p.load = 0; }
+        } else if (t) { t.x = p.x + (t.kind === "umbrella" ? 0.15 : 0.4); t.y = p.y + 0.35; t.z = 1.1; } else { p.hold = ""; p.load = 0; }
       }
       if (Math.abs(p.tilt) > 1 && p.down <= 0) this.fall(id, Math.sign(p.tilt));
       // You drink by yourself when your legs ask for it. Arm in arm you share.

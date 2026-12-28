@@ -1,189 +1,195 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
-import { BRIDGE, LANE, LANES, ZONE, dry, holesIn, parts } from "../road.ts";
+import { flowers, grass, thin, type PlantSpot } from "../../../core/client/nature.ts";
+import { LANE, LANES, YARD, ZONE, dry, holesIn, parts, rails, type Kind } from "../road.ts";
 import type { Entry, World } from "../spec.ts";
-import { Path, luck, noise } from "./path.ts";
-import { dress } from "./dressing.ts";
+import { dress, type Piece } from "./dressing.ts";
+import { flora, type Flora, type Plant } from "./flora.ts";
+import { BANK, bank, colours, mist, road, soil, water } from "./ground.ts";
+import { FAR, NEAR, Path, WATER, bankTree, luck, noise } from "./path.ts";
 import { release } from "./release.ts";
-import { G, drawn, shade } from "./shapes.ts";
+import { G, drawn } from "./shapes.ts";
 
 export const CHUNK = 30;
 const ROW = 2;
 /** Where the land gets its corners, from the middle of the road outwards. */
-const ACROSS = [0, 1.9, 3.5, 4.4, 6.1, 7.6, 10, 14, 20, 29, 42, 60, 88];
+const LEFT = [0, 2.6, 5, 7.6, 8.6, 9.4, 10.2, 11.5, 15, 21, 29, 40, 54, 72, 96, 130], RIGHT = [2.6, 5, 7.6, 9.6, 11, 12, 13, 16, 19, 20, 21.2, 22.6, 26, 32, 42, 56, 74, 98, 130];
+const YS = [...LEFT.slice().reverse().map((y) => -y), ...RIGHT];
 
-type Bit = [geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, tilt?: number];
-/** Simple shapes with their colours baked in, as one shape. A darker foot makes them stand on the ground. */
-function plant(bits: Bit[], foot = 0.45): THREE.BufferGeometry {
-  const all = bits.map(([geo, color, x, y, z, sx, sy, sz, tilt]) => {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone(), m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, tilt ?? 0)), new THREE.Vector3(sx, sy, sz));
-    g.applyMatrix4(m);
-    const n = g.attributes.position.count, c = new Float32Array(n * 3), base = new THREE.Color(color);
-    for (let i = 0; i < n; i++) { const v = g.attributes.position.getY(i), k = foot + (1 - foot) * Math.min(1, Math.max(0, v / 3)); c.set([base.r * k, base.g * k, base.b * k], i * 3); }
-    g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-    g.deleteAttribute("uv");
-    // Grass takes its light from the sky, otherwise half of it is black.
-    if (geo === blade) for (let i = 0; i < n; i++) g.attributes.normal.setXYZ(i, 0, 1, 0);
-    return g;
-  });
-  return mergeGeometries(all)!;
-}
-const blade = new THREE.ConeGeometry(0.07, 1, 3).translate(0, 0.5, 0);
-const tuft = (color: string, tip: string, n = 5): Bit[] => Array.from({ length: n }, (_, i) => [blade, i % 2 ? color : tip, (luck(i, 1) - 0.5) * 0.5, 0, (luck(i, 2) - 0.5) * 0.5, 1, 0.45 + luck(i, 3) * 0.45, 1, (luck(i, 4) - 0.5) * 0.9]);
-const PLANTS: Record<Entry<"levels">["plants"], (tree: string, grass: string) => { tree: THREE.BufferGeometry; other: THREE.BufferGeometry; bush: THREE.BufferGeometry; tuft: THREE.BufferGeometry }> = {
-  field: (tree, grass) => ({
-    tree: plant([[G.tube, "#5a4336", 0, 1.3, 0, 0.2, 2.6, 0.2], [G.low, tree, 0, 4, 0, 1.9, 1.7, 1.9], [G.low, shade(tree, 0.04), 1.1, 3.3, 0.4, 1.2, 1, 1.2], [G.low, shade(tree, -0.03), -1, 3.5, -0.5, 1.3, 1.1, 1.3]]),
-    other: plant([[G.tube, "#5a4336", 0, 0.8, 0, 0.14, 1.6, 0.14], [G.low, shade(tree, -0.02), 0, 4.6, 0, 0.8, 3.7, 0.8]]),
-    bush: plant([[G.low, "#7a4a86", 0, 0.25, 0, 0.7, 0.42, 0.7], [G.low, "#9b62a4", 0.5, 0.2, 0.3, 0.5, 0.34, 0.5], [G.low, shade(tree, 0.02), -0.4, 0.18, -0.3, 0.5, 0.3, 0.5]], 0.6),
-    tuft: plant(tuft(shade(grass, -0.06), "#c69a6a"), 0.75),
-  }),
-  forest: (tree, grass) => ({
-    tree: plant([[G.tube, "#4c382e", 0, 0.9, 0, 0.2, 1.8, 0.2], [G.cone, tree, 0, 2.7, 0, 1.75, 2.8, 1.75], [G.cone, shade(tree, 0.025), 0, 4.4, 0, 1.35, 2.5, 1.35], [G.cone, shade(tree, 0.05), 0, 6, 0, 0.9, 2.2, 0.9]]),
-    other: plant([[G.tube, "#d9cfc0", 0, 2, 0, 0.11, 4, 0.11], [G.low, "#b98a3e", 0, 4.4, 0, 1.1, 1.5, 1.1], [G.low, "#c99d4d", 0.5, 3.6, 0.3, 0.75, 0.9, 0.75]]),
-    bush: plant([[G.low, shade(tree, 0.05), 0, 0.3, 0, 0.8, 0.5, 0.8], [G.low, shade(tree, -0.02), 0.6, 0.22, 0.2, 0.55, 0.4, 0.55], [G.tube, "#e9ddcc", -0.6, 0.12, 0.5, 0.05, 0.24, 0.05], [G.half, "#c5533d", -0.6, 0.22, 0.5, 0.17, 0.14, 0.17]], 0.6),
-    tuft: plant([...tuft(shade(grass, -0.05), shade(grass, 0.1)), [G.low, shade(grass, 0.02), 0.2, 0.05, 0.1, 0.25, 0.16, 0.25]], 0.75),
-  }),
-  coast: (tree, grass) => ({
-    tree: plant([[G.tube, "#6b5446", 0.25, 1.4, 0, 0.17, 2.9, 0.17, -0.18], [G.low, tree, 1.1, 3.1, 0, 2, 0.75, 1.5], [G.low, shade(tree, 0.04), 0.4, 3.6, 0.3, 1.3, 0.6, 1.1]]),
-    other: plant([[G.low, "#8b8392", 0, 0.35, 0, 1.3, 0.9, 1], [G.low, "#766f80", 0.9, 0.15, 0.4, 0.8, 0.6, 0.7]]),
-    bush: plant([[G.low, "#6f7c58", 0, 0.2, 0, 0.7, 0.4, 0.7], [G.low, "#d98ba0", 0.35, 0.3, 0.2, 0.24, 0.2, 0.24], [G.low, "#d98ba0", -0.3, 0.28, -0.2, 0.2, 0.18, 0.2]], 0.7),
-    tuft: plant(tuft(shade(grass, 0.02), "#dcc48e", 6), 0.75),
-  }),
-};
-
-/** The landscape around the road: made in pieces, a few in front of you and none behind the bus. */
+interface Chunk { g: THREE.Group; key: string; age: number; near: THREE.Group | null; share: number }
+type Strip = (x: number) => [number, number];
+/** The landscape around the road: made in pieces, a few in front of you and none behind the bus. Close to you it gets grass. */
 export class Land {
   readonly root = new THREE.Group();
   path!: Path;
-  private chunks = new Map<number, { g: THREE.Group; key: string; age: number }>();
+  private chunks = new Map<number, Chunk>();
   private made = "";
-  private plants!: ReturnType<(typeof PLANTS)["field"]>;
-  private leaf = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  private ground = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private road!: THREE.Material;
-  private asphalt: THREE.CanvasTexture | null = null;
-  private L!: Entry<"levels">;
-  private W!: World;
-  private stretch = 0;
-  private sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), WATER);
-  constructor(scene: THREE.Object3D) { scene.add(this.root, this.sea); }
+  private plants: Flora | null = null;
+  private L!: Entry<"levels">; private W!: World; private stretch = 0; private light = false; private route = "";
+  /** What turns: the sails of the windmills. */
+  readonly spin = new Set<THREE.Object3D>();
+  private sea = new THREE.Mesh(sheet(), water);
+  constructor(scene: THREE.Object3D) { this.sea.frustumCulled = false; scene.add(this.root, this.sea); }
 
   /** Another road: everything has to be made again. */
-  private start(seed: number, L: Entry<"levels">, W: World, route: string): void {
+  private start(seed: number, L: Entry<"levels">, W: World, route: string, light: boolean): void {
     for (const i of [...this.chunks.keys()]) this.drop(i);
-    this.L = L; this.W = W;
-    this.path = new Path(seed, route, W, L.plants === "coast");
-    if (this.plants) for (const g of Object.values(this.plants)) g.dispose();
-    this.plants = PLANTS[L.plants](L.treeColor, L.grassColor);
-    this.asphalt?.dispose(); (this.road as THREE.Material | undefined)?.dispose();
-    this.asphalt = drawn(512, (g, s) => {
-      g.fillStyle = L.roadColor; g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 2600; i++) { g.fillStyle = luck(i) > 0.5 ? "#ffffff0b" : "#00000014"; g.fillRect(luck(i, 1) * s, luck(i, 2) * s, 3 + luck(i, 3) * 5, 2 + luck(i, 4) * 4); }
-      // Repairs and cracks
-      for (let i = 0; i < 5; i++) { g.fillStyle = "#00000018"; g.fillRect(luck(i, 5) * s, luck(i, 6) * s * 0.8, 60 + luck(i, 7) * 80, 40 + luck(i, 8) * 50); }
-      g.strokeStyle = "#00000038"; g.lineWidth = 2;
-      for (let i = 0; i < 6; i++) { let x = luck(i, 9) * s, y = luck(i, 10) * s; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 7; k++) g.lineTo((x += (luck(i * 9 + k, 11) - 0.5) * 46), (y += (luck(i * 9 + k, 12) - 0.3) * 40)); g.stroke(); }
-      // The lines: u goes along the road, v across it.
-      g.fillStyle = "#efe6d2cc"; g.fillRect(0, s / 2 - 7, s * 0.3, 14); g.fillRect(s * 0.5, s / 2 - 7, s * 0.3, 14);
-      g.fillStyle = "#efe6d288"; g.fillRect(0, 20, s, 8); g.fillRect(0, s - 28, s, 8);
-      const edge = g.createLinearGradient(0, 0, 0, s); edge.addColorStop(0, "#2a1f2455"); edge.addColorStop(0.07, "#2a1f2400"); edge.addColorStop(0.93, "#2a1f2400"); edge.addColorStop(1, "#2a1f2455");
-      g.fillStyle = edge; g.fillRect(0, 0, s, s);
-    });
-    this.asphalt.wrapS = THREE.RepeatWrapping;
-    this.road = software ? new THREE.MeshLambertMaterial({ map: this.asphalt }) : solid({ map: this.asphalt, roughness: 0.72 });
+    this.L = L; this.W = W; this.light = light;
+    this.path = new Path(seed, route, W, L.plants);
+    this.plants?.free(); this.plants = flora(L, light); colours(L, W.half);
+    const t = bank.value.image.data as Uint8Array;
+    for (let i = 0; i < BANK * 2; i++) { let h = 0; for (let k = -2; k <= 2; k++) { const n = Math.floor(i / 16) + k, s = bankTree(n), d = Math.abs(i / 2 - n * 8 - 4 - (luck(((n % 32) + 32) % 32, 43) - 0.5) * 3); if (s) h = Math.max(h, d < 0.35 * s ? 4.6 * s : d < 1.9 * s ? s * (4.6 - (d - 0.4) ** 2 * 0.5) : 0); } t[i * 4] = Math.min(255, (h / 14) * 255); t[i * 4 + 3] = 255; }
+    bank.value.needsUpdate = true;
   }
   private drop(i: number): void {
     const c = this.chunks.get(i)!;
-    release(c.g);
-    c.g.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); if (o.userData.own) (o as THREE.Mesh).geometry.dispose(); });
-    c.g.removeFromParent();
+    for (const g of [c.g, c.near]) if (g) { release(g); g.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); if (o.userData.own) (o as THREE.Mesh).geometry.dispose(); this.spin.delete(o); }); g.removeFromParent(); }
     this.chunks.delete(i);
   }
 
   /** `at` is where the camera looks. At most one piece per frame, except at the start. */
   update(seed: number, route: string, L: Entry<"levels">, W: World, stretch: number, at: number, light: boolean, offered: (part: number) => [string, string], dt: number): void {
-    const key = [seed, L.name, L.plants, L.grassColor, L.roadColor, L.treeColor, W.part, W.half, W.verge, stretch].join();
-    const fresh = key !== this.made;
-    if (fresh) { this.made = key; this.stretch = stretch; this.start(seed, L, W, route); }
-    this.path.route = route;
+    const key = [seed, L.name, L.plants, L.grassColor, L.roadColor, L.treeColor, W.part, W.half, W.verge, stretch, light].join(), fresh = key !== this.made;
+    if (fresh) { this.made = key; this.stretch = stretch; this.start(seed, L, W, route, light); }
+    this.path.route = this.route = route;
     this.sea.visible = L.plants === "coast" && this.path.dark(at) < 0.9;
     if (this.sea.visible) { this.path.at(at, 0, 0, this.sea.position); this.sea.position.y = -6.4; }
-    const kinds = parts(route), first = Math.floor((at - 45) / CHUNK), count = light ? 6 : 7;
+    const kinds = parts(route), first = Math.floor((at - 40) / CHUNK), count = light ? 6 : 7;
     for (const i of [...this.chunks.keys()]) if (i < first || i >= first + count + 1) this.drop(i);
-    for (let i = first, made = 0; i < first + count && (fresh || made < 1); i++) {
-      const part = Math.max(0, Math.min(kinds.length - 1, Math.floor((i * CHUNK + CHUNK / 2) / W.part))), look = `${kinds[part]} ${kinds[Math.max(0, part - 1)]}`, old = this.chunks.get(i);
+    let made = 0;
+    for (let i = first; i < first + count && (fresh || made < 1); i++) {
+      const part = Math.max(0, Math.min(kinds.length - 1, Math.floor((i * CHUNK + CHUNK / 2) / W.part))), look = `${kinds[part - 1]} ${kinds[part]} ${kinds[part + 1]}`, old = this.chunks.get(i);
       if (old?.key === look) continue;
       if (old) this.drop(i);
-      this.chunks.set(i, { g: this.build(i, light, offered), key: look, age: old ? 0 : 9 });
+      this.chunks.set(i, { g: this.build(i, light, offered), key: look, age: old ? 0 : 9, near: null, share: 1 });
       made++;
     }
-    // A part that was only just chosen grows out of the ground.
-    for (const c of this.chunks.values()) if (c.age < 1) { c.age = Math.min(1, c.age + dt * 1.1); c.g.position.y = -4 * (1 - c.age) ** 2; }
+    for (const [i, c] of this.chunks) {
+      const far = i * CHUNK - at;
+      if (!c.near && far < (light ? 40 : 72) && far > -CHUNK - 14 && (fresh || !made)) { c.near = this.close(i, light); made++; c.share = 1; }
+      // Less of it further away.
+      const share = far > 45 ? 0.45 : 1; if (c.near && share !== c.share) { c.share = share; thin(c.near, share); }
+      // A part that was only just chosen grows out of the ground.
+      if (c.age < 1) { c.age = Math.min(1, c.age + dt * 1.1); c.g.position.y = -4 * (1 - c.age) ** 2; if (c.near) c.near.position.y = c.g.position.y; }
+    }
+    for (const o of this.spin) o.rotation.x += dt * (o.userData.speed ?? 0.5);
+  }
+
+  private kindOf(i: number): { kind: Kind; at: number; part: number } { const all = parts(this.route), x0 = i * CHUNK, part = Math.max(0, Math.min(all.length - 1, Math.floor((x0 + 1) / this.W.part))); return { part, at: part * this.W.part, kind: x0 < 0 ? "road" : this.path.kind(x0 + CHUNK / 2) }; }
+  /** May something grow here? Not on tarmac, rails, water, and not in front of doors. */
+  private free(x: number, y: number, kind: Kind, at: number, tall: boolean): boolean {
+    const P = this.path, u = x - at, L = this.W.part;
+    if (P.river(x) > 0.05 || (P.dark(x) > 0.02 && Math.abs(y) < 9)) return false;
+    if (y > NEAR - 0.4 && y < FAR + 0.8 && P.canal(x) > 0.02) return false;
+    if (kind === "station" && y > 0 && y < (tall ? 24 : 21) && Math.abs(u - 0.5 * L) < 0.25 * L) return false;
+    if (kind === "crossing" && Math.abs(x - rails(at / L, this.W)) < (tall ? 7 : 2.4)) return false;
+    if (tall && (kind === "stop" || kind === "dog" || kind === "last") && Math.abs(y) < 16) return false;
+    if (kind === "gap" && y > 0 && y < LANES + (tall ? 3 : 0.4) && u > 0.2 * L && u < 0.86 * L) return false;
+    return true;
   }
 
   private build(i: number, light: boolean, offered: (part: number) => [string, string]): THREE.Group {
-    const g = new THREE.Group(), P = this.path, W = this.W, L = this.L, x0 = i * CHUNK, x1 = x0 + CHUNK;
+    const g = new THREE.Group(), P = this.path, W = this.W, L = this.L, x0 = i * CHUNK, x1 = x0 + CHUNK, { kind, at, part } = this.kindOf(i), L_ = W.part;
     this.root.add(g);
     // ---- the land
-    const ys = [...ACROSS.slice(1).reverse().map((y) => -y), ...ACROSS], rows = CHUNK / ROW + 1, pos: number[] = [], col: number[] = [], idx: number[] = [], v = new THREE.Vector3(), c = new THREE.Color(), grass = new THREE.Color(L.grassColor), warm = new THREE.Color("#c08a58"), deep = new THREE.Color(L.treeColor), sand = new THREE.Color("#d8b98a"), rock = new THREE.Color("#7c7280");
-    for (let r = 0; r < rows; r++) for (const y of ys) {
-      const x = x0 + r * ROW, h = P.land(x, y), a = Math.abs(y);
-      P.at(x, y, h, v); pos.push(v.x, v.y, v.z);
-      const n = noise(x * 1.7, y * 1.7) * 0.5 + 0.5;
-      c.copy(grass).lerp(warm, n * 0.42).lerp(deep, Math.max(0, noise(x * 0.6 + 40, y * 0.6)) * 0.45).multiplyScalar(0.86 + luck(x * 3 + y, 5) * 0.2);
-      if (a > W.half + 0.2 && a < W.half + 1.4) c.lerp(sand, 0.3);
-      if (L.plants === "coast" && y > W.half + W.verge + 1) c.lerp(sand, 0.65);
-      c.lerp(rock, Math.min(1, P.river(x) * 0.8 + P.dark(x) * (a > W.half ? 0.35 : 0)));
-      col.push(c.r, c.g, c.b);
-    }
-    const n = ys.length;
-    for (let r = 0; r < rows - 1; r++) for (let k = 0; k < n - 1; k++) { const a = r * n + k; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
-    this.mesh(g, pos, idx, this.ground, { color: col });
-    // ---- the road on top of it
-    const line = (from: number, to: number, y: (x: number) => [number, number], material: THREE.Material, up = 0.02, step = 1.5) => {
-      const p: number[] = [], uv: number[] = [], id: number[] = [];
-      const m = Math.max(1, Math.ceil((to - from) / step));
-      for (let r = 0; r <= m; r++) { const x = from + ((to - from) * r) / m, [a, b] = y(x); for (const [s, t] of [[a, 0], [(a + b) / 2, 0.5], [b, 1]]) { P.at(x, s, up, v); p.push(v.x, v.y, v.z); uv.push(x / 8, t); } }
-      for (let r = 0; r < m; r++) for (const k of [0, 1]) { const a = r * 3 + k; id.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
-      return this.mesh(g, p, id, material, { uv });
-    };
-    const has = (from: number, to: number): [number, number] | null => (to > x0 && from < x1 ? [Math.max(from, x0), Math.min(to, x1)] : null), part = Math.max(0, Math.min(parts(P.route).length - 1, Math.floor((x0 + 1) / W.part))), kind = x0 < 0 ? "road" : P.kind(x0 + CHUNK / 2), at = part * W.part, L_ = W.part;
-    const road = (from: number, to: number) => { if (to > from) line(from, to, () => [-W.half, W.half], this.road); };
+    const xs = Array.from({ length: CHUNK / ROW + 1 }, (_, r) => x0 + r * ROW);
+    this.grid(g, xs, YS, (x, y) => P.land(x, y), soil);
+    const has = (from: number, to: number): [number, number] | null => (to > x0 && from < x1 ? [Math.max(from, x0), Math.min(to, x1)] : null);
+    const line = (from: number, to: number, y: Strip, m: THREE.Material, up = 0.02, step = 1.5) => { const n = Math.max(1, Math.ceil((to - from) / step)); return this.grid(g, Array.from({ length: n + 1 }, (_, r) => from + ((to - from) * r) / n), [0, 0.5, 1], () => up, m, y); };
+    // ---- the road on top of it, with its edges
+    const wide: Strip = (x) => { const w = P.dark(x, 4) > 0.01 ? W.half + 0.35 : P.river(x) > 0.01 ? W.half + 0.7 : 7.5; return [-w, w]; };
+    const tarmac = (from: number, to: number) => { if (to > from) line(from, to, wide, road, 0.03); };
     if (kind === "bridge") {
       const [a, b] = [at + ZONE.bridge[0] * L_, at + ZONE.bridge[1] * L_];
-      road(x0, Math.min(x1, a)); road(Math.max(x0, b), x1);
+      tarmac(x0, Math.min(x1, a)); tarmac(Math.max(x0, b), x1);
       const r = has(a - 8, b + 8);
-      if (r) { const water = line(r[0], r[1], () => [-88, 88], WATER, -6.2, 6); water.receiveShadow = false; }
-    } else road(x0, x1);
+      if (r) this.wet(g, Array.from({ length: 7 }, (_, k) => r[0] + ((r[1] - r[0]) * k) / 6), -96, 96, -6.2, 900);
+    } else tarmac(x0, x1);
+    if (P.plants !== "coast" && [x0, x0 + 15, x1].some((x) => P.canal(x) > 0.01)) this.wet(g, xs, NEAR - 1, FAR + 1, WATER);
     if (kind === "mud") {
       const r = has(at + ZONE.mud[0] * L_, at + ZONE.mud[1] * L_);
-      if (r) { const mid = (x: number) => dry(P.seed, W, x - at); line(r[0], r[1], (x) => [-W.half - 0.4, mid(x) - 1.05], MUD, 0.045); line(r[0], r[1], (x) => [mid(x) + 1.05, W.half + 0.4], MUD, 0.045); line(r[0], r[1], (x) => [mid(x) - 1.15, mid(x) + 1.15], DRY, 0.06); }
+      if (r) { const mid = (x: number) => dry(P.seed, W, x - at); line(r[0], r[1], (x) => [-W.half - 0.4, mid(x) - 1.05], MUD, 0.055); line(r[0], r[1], (x) => [mid(x) + 1.05, W.half + 0.4], MUD, 0.055); line(r[0], r[1], (x) => [mid(x) - 1.15, mid(x) + 1.15], DRY, 0.07); }
     }
-    if (kind === "gap") { const r = has(at + ZONE.gap[0] * L_, at + ZONE.gap[1] * L_); if (r) line(r[0], r[1], () => [LANE - 0.1, LANES + 0.4], PLANKS, 0.05); }
+    if (kind === "gap") { const r = has(at + ZONE.gap[0] * L_, at + ZONE.gap[1] * L_); if (r) line(r[0], r[1], () => [LANE - 0.1, LANES + 0.4], PLANKS, 0.06); }
+    if (kind === "station") { const r = has(at + 0.27 * L_, at + 0.73 * L_); if (r) line(r[0], r[1], (x) => { const u = (x - at) / L_, k = Math.min(1, Math.max(0, Math.min(u - 0.27, 0.73 - u) * 12)); return [W.half - 0.2, W.half + 0.2 + (YARD + 8 - W.half) * k]; }, YARDS, 0.045); }
     if (P.inTunnel(x0 + 1) || P.inTunnel(x1 - 1) || P.inTunnel(x0 + CHUNK / 2)) this.tunnel(g, at, has);
-    // ---- plants
-    const inst = (geo: THREE.BufferGeometry, count: number, where: (k: number) => [x: number, y: number, s: number] | null, shadow: boolean) => {
-      const m = new THREE.InstancedMesh(geo, this.leaf, count), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), mat4 = new THREE.Matrix4();
-      let used = 0;
-      for (let k = 0; k < count; k++) {
-        const w = where(k);
-        if (!w || P.river(w[0]) > 0.05 || (P.dark(w[0]) > 0.02 && Math.abs(w[1]) < 9)) continue;
-        P.at(w[0], w[1], P.land(w[0], w[1]) - 0.06, v);
-        if (L.plants === "coast" && w[1] > 14) continue;
-        m.setMatrixAt(used, mat4.compose(v, q.setFromAxisAngle(up, luck(i * 97 + k, 20) * 6.28), s.setScalar(w[2])));
-        const t = 0.82 + luck(i * 31 + k, 21) * 0.36; m.setColorAt(used++, c.setRGB(t, t * (0.95 + luck(k, 22) * 0.1), t * 0.95));
-      }
-      m.count = used; m.castShadow = shadow; m.receiveShadow = !light; m.frustumCulled = false;
-      if (used) { m.computeBoundingSphere(); m.frustumCulled = true; g.add(m); } else m.dispose();
+    // ---- mist
+    if (!software && !P.inTunnel(x0) && !P.inTunnel(x1)) for (const [h, side] of [[0.75, -1], [0.75, 1], [1.7, -1], [1.7, 1]]) this.grid(g, xs.filter((_, k) => k % 3 === 0), side < 0 ? [-110, -40, -18, -7.4] : [7.4, 18, 40, 110], (x, y) => h + Math.max(0, P.land(x, y) * 0.9), mist).renderOrder = 3;
+    // ---- trees and bushes
+    const F = this.plants!, o = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), mid = new THREE.Vector3(), edge = W.half + W.verge;
+    const plant = (p: Plant, all: [x: number, y: number, s: number][], shadow = true) => {
+      const spots = all.filter(([x, y]) => this.free(x, y, kind, at, true) && !(L.plants === "coast" && y > 13));
+      if (!spots.length) return;
+      const m = new THREE.InstancedMesh(p.geo, p.mat, spots.length);
+      spots.forEach(([x, y, s], k) => { P.at(x, y, P.land(x, y) - 0.05, v); o.position.copy(v); o.rotation.y = luck(i * 97 + k, 20) * 6.28; o.scale.set(s, s * (0.92 + luck(k + i, 21) * 0.2), s); o.updateMatrix(); m.setMatrixAt(k, o.matrix); const t = 0.86 + luck(i * 31 + k, 22) * 0.24; m.setColorAt(k, c.setRGB(t, t * (0.95 + luck(k, 23) * 0.1), t * 0.95)); });
+      m.castShadow = shadow; m.receiveShadow = !light; m.computeBoundingSphere(); g.add(m);
     };
-    const free = kind === "stop" || kind === "dog" || kind === "last" ? 14 : 8, edge = W.half + W.verge, dense = L.plants === "forest" ? 1 : L.plants === "field" ? 0.32 : 0.2, side = (k: number, s = 0) => (luck(i * 53 + k, 23 + s) < 0.5 ? -1 : 1);
-    inst(this.plants.tree, Math.round((light ? 34 : 60) * dense), (k) => [x0 + luck(i * 11 + k, 1) * CHUNK, side(k) * (free + 2 + luck(i * 7 + k, 2) ** 1.4 * 52), 0.75 + luck(k + i, 3) * 0.75], true);
-    inst(this.plants.other, Math.round(L.plants === "coast" ? 12 : 9 * (dense + 0.5)), (k) => [x0 + luck(i * 17 + k, 4) * CHUNK, side(k, 1) * (free + 1 + luck(i * 3 + k, 5) * 34), 0.7 + luck(k + i, 6) * 0.7], true);
-    inst(this.plants.bush, light ? 26 : 54, (k) => [x0 + luck(i * 19 + k, 7) * CHUNK, side(k, 2) * (edge + 0.6 + luck(i * 5 + k, 8) ** 1.5 * 26), 0.7 + luck(k + i, 9) * 0.8], !light);
-    inst(this.plants.tuft, light ? 130 : 420, (k) => [x0 + luck(i * 23 + k, 10) * CHUNK, side(k, 3) * (W.half + 0.35 + luck(i * 29 + k, 11) ** 2.2 * 17), 0.5 + luck(k + i, 12) * 0.75], false);
-    dress({ g, P, W, L, x0, x1, kind, at, part, light, stretch: this.stretch, last: parts(P.route).length - 1, offered });
+    const side = (k: number, s = 0) => (luck(i * 53 + k, 24 + s) < 0.5 ? -1 : 1), n = (k: number) => Math.round(k * (light ? 0.55 : 1)), some = <T,>(all: T[], k: number) => all[Math.abs(i * 3 + k) % all.length];
+    if (L.plants === "forest") {
+      for (let k = 0; k < 2; k++) plant(some(F.big, k), Array.from({ length: n(17) }, (_, q) => [x0 + luck(i * 11 + q, 1 + k * 5) * CHUNK, side(q + k * 30) * (9.5 + luck(i * 7 + q, 2 + k * 5) ** 1.2 * 44), 1.5 + luck(q + i, 3) * 1.1]));
+      plant(some(F.other, 0), Array.from({ length: n(5) }, (_, q) => [x0 + luck(i * 17 + q, 4) * CHUNK, side(q, 1) * (10 + luck(i * 3 + q, 5) * 26), 1.6 + luck(q + i, 6) * 0.9]));
+    } else {
+      // In rows along the road and the ditches, like people plant them, with room to look between.
+      const row = luck(Math.floor(i / 3), 30), y = -13 - luck(Math.floor(i / 3), 31) * 3;
+      plant(some(F.big, i), [...(row < 0.62 ? Array.from({ length: 4 }, (_, q): [number, number, number] => [x0 + 3.7 + q * 7.5 + luck(i * 5 + q, 32), y, 1.7 + luck(i + q, 33) * 0.35]) : []), ...(P.canal(x0 + 15) ? [] : Array.from({ length: 2 }, (_, q): [number, number, number] => [x0 + 6 + q * 15 + luck(i * 5 + q, 35) * 4, 15 + luck(i + q, 34) * 12, 1.6 + luck(q + i, 36) * 0.5]))]);
+      plant(some(F.big, i + 1), Array.from({ length: n(12) }, (_, q): [number, number, number] => { const s = side(q, 3), far = Math.floor(luck(i * 7 + q, 37) * 3); return [x0 + luck(i * 11 + q, 38) * CHUNK, s * ((s < 0 ? 27 : 27) + far * 26 + luck(q, 39) * 2), 1.8 + luck(q + i, 40) * 0.9]; }));
+      if (P.plants === "field") {
+        const all: [number, number, number][] = [];
+        for (let k = Math.floor(x0 / 8); k * 8 < x1; k++) { const s = bankTree(k), x = k * 8 + 4 + (luck(((k % 32) + 32) % 32, 43) - 0.5) * 3; if (s && x >= x0 && x < x1) all.push([x, FAR + 1.5, s]); }
+        plant(F.other[0], all.filter(([x]) => P.canal(x) > 0.3)); plant(F.other[1], Array.from({ length: 2 }, (_, q) => [x0 + 5 + q * 13 + luck(i + q, 44) * 5, -8 - luck(i * 3 + q, 45) * 0.5, 0.7 + luck(q + i, 46) * 0.25]));
+      } else plant(some(F.other, 0), Array.from({ length: n(6) }, (_, q) => [x0 + luck(i * 17 + q, 4) * CHUNK, -(10 + luck(i * 3 + q, 5) * 40), 1.4 + luck(q + i, 6) * 0.8]));
+    }
+    plant(F.bush[0], Array.from({ length: n(14) }, (_, q) => [x0 + luck(i * 19 + q, 7) * CHUNK, side(q, 2) * (edge + 1.6 + luck(i * 5 + q, 8) ** 1.5 * 24), 0.8 + luck(q + i, 9) * 0.9]), !light);
+    plant(F.bloom[0], Array.from({ length: n(L.plants === "field" ? 22 : 9) }, (_, q) => { const s = side(q, 4); return [x0 + luck(i * 23 + q, 10) * CHUNK, s * (edge + 0.9 + luck(i * 9 + q, 11) ** 1.7 * 17), 0.55 + luck(q + i, 12) * 0.75]; }), !light);
+    const D: Piece = { g, P, W, L, x0, x1, kind, at, part, light, stretch: this.stretch, last: parts(P.route).length - 1, offered, spin: this.spin };
+    dress(D);
+    P.at(x0 + 15, 0, 0, mid);
     return g;
+  }
+
+  /** Grass, reeds and flowers: only close to you. */
+  private close(i: number, light: boolean): THREE.Group {
+    const g = new THREE.Group(), P = this.path, W = this.W, L = this.L, x0 = i * CHUNK, { kind, at } = this.kindOf(i), v = new THREE.Vector3(), ball = new THREE.Sphere(P.at(x0 + 15, 0, 0).clone(), 34);
+    const spots = (n: number, k0: number, where: (q: number) => [y: number, s: number] | null): PlantSpot[] => {
+      const all: PlantSpot[] = [];
+      for (let q = 0; q < n; q++) { const w = where(q), x = x0 + luck(i * 23 + q, k0) * CHUNK; if (!w || !this.free(x, w[0], kind, at, false) || (L.plants === "coast" && w[0] > 10)) continue; P.at(x, w[0], P.land(x, w[0]) - 0.03, v); all.push({ x: v.x, y: v.y, z: v.z, s: w[1] }); }
+      return all;
+    };
+    const add = (m: THREE.Mesh) => { if (!software) { m.geometry.boundingSphere = ball; m.frustumCulled = true; } m.receiveShadow = !light; g.add(m); };
+    const sideOf = (q: number, k: number) => (luck(i * 29 + q, k) < 0.5 ? -1 : 1), base = new THREE.Color(L.grassColor).lerp(new THREE.Color(L.treeColor), 0.45), tint = (h: number, s: number, l: number) => `#${base.clone().offsetHSL(h, s, l).getHexString()}`, dryish = L.plants === "coast" ? "#e6cf92" : L.plants === "forest" ? "#a9b860" : "#d9bd72";
+    const low = spots(light ? 420 : 1500, 50, (q) => { const d = luck(i * 31 + q, 51) ** 1.5; return [sideOf(q, 52) * (W.half + 0.35 + d * 15), 0.65 + d * 0.9 + luck(q, 53) * 0.35]; });
+    if (low.length) add(grass(low, { color: tint(0.01, 0.12, -0.06), tip: dryish, high: 0.42, blades: light ? 4 : 6, wide: 0.035, seed: i + 9 }));
+    // Reeds along the ditch and the canal, in clumps.
+    const wet = P.plants !== "coast", clump = (x: number, k: number) => noise(x * 9 + k * 50, k * 30) > -0.1;
+    const tall = wet ? spots(light ? 90 : 330, 54, (q) => { const x = x0 + luck(i * 23 + q, 54) * CHUNK, r = luck(q + i, 55), c = P.canal(x) > 0.4; if (!clump(x, r < 0.4 ? 1 : 2)) return null; return r < 0.4 || !c ? [-9.4 + (luck(q, 56) - 0.5) * 1.1, 0.62 + luck(q, 57) * 0.4] : null; }) : [];
+    if (wet) for (let q = 0; q < (light ? 80 : 300); q++) { const x = x0 + luck(i * 41 + q, 58) * CHUNK, far = luck(q, 59) < 0.35, y = far ? FAR - 0.1 + luck(q, 60) * 0.8 : NEAR - 0.2 + luck(q, 60) ** 1.5 * 1.3; if (P.canal(x) < 0.6 || !clump(x, far ? 3 : 4)) continue; P.at(x, y, Math.max(WATER - 0.1, P.land(x, y) - 0.05), v); tall.push({ x: v.x, y: v.y, z: v.z, s: 0.75 + luck(q, 61) * 0.55 }); }
+    if (tall.length) add(grass(tall, { color: "#5d6a35", tip: "#d8b06a", high: 1.75, blades: 5, wide: 0.04, seed: i + 3 }));
+    if (!light && !software) {
+      const colors = L.plants === "coast" ? ["#f4a9bd", "#fff3d8", "#ffd76a"] : L.plants === "forest" ? ["#f6efe0", "#c9a2f2", "#ffcf5a"] : ["#c85ad8", "#e58af0", "#8f5ae0", "#fff0d2", "#ff7a5a"];
+      const f = spots(190, 62, (q) => { const y = sideOf(q, 63) * (W.half + 1.1 + luck(i * 7 + q, 64) ** 1.4 * 9); return noise(x0 * 3 + q * 0.4, y * 9) > -0.15 ? [y, 0.9 + luck(q, 65) * 0.7] : null; });
+      f.forEach((s, q) => { s.color = colors[Math.floor(luck(Math.floor(q / 9) + i * 5, 66) * colors.length)]; });
+      if (f.length) add(flowers(f, 0.34));
+    }
+    this.root.add(g);
+    return g;
+  }
+
+  /** A piece of water between two lines along the road. */
+  private wet(g: THREE.Group, xs: number[], from: number, to: number, up: number, bankAt = 0): void {
+    const m = this.grid(g, xs, [from, to], () => up, water), n = xs.length * 2, side = new Float32Array(n * 4);
+    xs.forEach((x, r) => { const a = this.path.turn(x); for (const k of [0, 1]) side.set([Math.cos(a), Math.sin(a), bankAt || FAR, bankAt ? -bankAt : NEAR], (r * 2 + k) * 4); });
+    m.geometry.setAttribute("side", new THREE.BufferAttribute(side, 4)); m.receiveShadow = false;
+  }
+
+  /** Points at every x and y, at the height that you say. `y` gives the outer lines when `ys` runs from 0 to 1. */
+  private grid(g: THREE.Group, xs: number[], ys: number[], high: (x: number, y: number) => number, m: THREE.Material, strip?: Strip): THREE.Mesh {
+    const P = this.path, n = ys.length, N = xs.length * n, pos = new Float32Array(N * 3), way = new Float32Array(N * 2), wild = new Float32Array(N), uv = new Float32Array(N * 2), idx: number[] = [], v = new THREE.Vector3(), col = software && m === soil ? new Float32Array(N * 3) : null, grass_ = new THREE.Color(this.L.grassColor), c = new THREE.Color();
+    xs.forEach((x, r) => { const s = strip?.(x), rock = P.river(x) * 0.85 + P.dark(x) * 0.5; ys.forEach((y0, k) => { const i = r * n + k, y = s ? s[0] + (s[1] - s[0]) * y0 : y0; P.at(x, y, high(x, y), v); pos.set([v.x, v.y, v.z], i * 3); way.set([x, y], i * 2); uv.set([x / 8, y0], i * 2); wild[i] = Math.min(1, rock); if (col) { c.copy(grass_).multiplyScalar(0.85 + luck(x * 3 + y, 5) * 0.25); col.set([c.r, c.g, c.b], i * 3); } }); });
+    for (let r = 0; r < xs.length - 1; r++) for (let k = 0; k < n - 1; k++) { const a = r * n + k; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+    const geo = new THREE.BufferGeometry(), F = (name: string, a: Float32Array, s: number) => geo.setAttribute(name, new THREE.BufferAttribute(a, s));
+    F("position", pos, 3); F("way", way, 2); F("wild", wild, 1); F("uv", uv, 2); if (col) F("color", col, 3); geo.setIndex(idx); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, m); mesh.receiveShadow = true; mesh.userData.own = true; g.add(mesh);
+    return mesh;
   }
 
   /** Stones on the inside, grass on the roof, and a gate on both sides. */
@@ -194,37 +200,27 @@ export class Land {
       const p: number[] = [], uv: number[] = [], id: number[] = [], m = Math.max(1, Math.round((r[1] - r[0]) / 2));
       for (let s = 0; s <= m; s++) for (let k = 0; k <= N; k++) { const x = r[0] + ((r[1] - r[0]) * s) / m, [y, z] = arch(k / N, wide, high); P.at(x, y, z - 0.1 + (inner ? 0 : noise(x * 3, k * 4) * 0.5), v); p.push(v.x, v.y, v.z); uv.push(x / 5, (k / N) * 4); }
       for (let s = 0; s < m; s++) for (let k = 0; k < N; k++) { const a = s * (N + 1) + k; if (inner) id.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); else id.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); }
-      this.mesh(g, p, id, inner ? STONES : ROOF, { uv }).castShadow = !inner;
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(id); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, inner ? STONES : ROOF); mesh.receiveShadow = true; mesh.castShadow = !inner; mesh.userData.own = true; g.add(mesh);
     }
     for (const x of [from, to]) if (has(x - 0.01, x + 0.01)) for (let k = 0; k < 15; k++) {
-      const [y, z] = arch((k + 0.5) / 15, W.half + 1.1, 9.3), stone = new THREE.Mesh(G.box, BLOCK);
+      const [y, z] = arch((k + 0.5) / 15, W.half + 1.1, 9.3), stone = new THREE.Mesh(G.soft, BLOCK);
       P.at(x, y, z, stone.position); stone.rotation.set(0, -P.turn(x), 0); stone.rotateX(-(Math.PI * (k + 0.5)) / 15 + Math.PI / 2);
       stone.scale.set(1.3, 2.1, 1.75 + luck(k, 3) * 0.1); stone.castShadow = stone.receiveShadow = true;
       g.add(stone);
     }
     for (const h of holesIn(P.seed, Math.round(at / W.part), W)) if (has(h.x, h.x)) {
       const hole = new THREE.Mesh(G.spot, HOLE), rim = new THREE.Mesh(G.flat, RIM);
-      for (const [o, up, s] of [[hole, 0.04, h.r], [rim, 0.05, h.r * 1.12]] as const) { P.at(h.x, h.y, up, o.position); o.scale.setScalar(s); g.add(o); }
+      for (const [o, up, s] of [[hole, 0.05, h.r], [rim, 0.06, h.r * 1.12]] as const) { P.at(h.x, h.y, up, o.position); o.scale.setScalar(s); g.add(o); }
     }
   }
-
-  private mesh(g: THREE.Group, pos: number[], idx: number[], material: THREE.Material, extra: { color?: number[]; uv?: number[] }): THREE.Mesh {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    if (extra.color) geo.setAttribute("color", new THREE.Float32BufferAttribute(extra.color, 3));
-    if (extra.uv) geo.setAttribute("uv", new THREE.Float32BufferAttribute(extra.uv, 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, material);
-    m.receiveShadow = true; m.userData.own = true;
-    g.add(m);
-    return m;
-  }
 }
+/** The sea: one big flat piece. It has no other side. */
+function sheet(): THREE.BufferGeometry { const g = new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), n = g.attributes.position.count, way = new Float32Array(n * 2), side = new Float32Array(n * 4); for (let i = 0; i < n; i++) side.set([1, 0, 1e4, -1e4], i * 4); g.setAttribute("way", new THREE.BufferAttribute(way, 2)); g.setAttribute("side", new THREE.BufferAttribute(side, 4)); g.setAttribute("wild", new THREE.BufferAttribute(new Float32Array(n), 1)); return g; }
 const stripes = (color: string, line: string, n: number, rough: number) => { const map = drawn(256, (g, s) => { g.fillStyle = color; g.fillRect(0, 0, s, s); for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? "#ffffff10" : "#00000012"; g.fillRect((i * s) / n, 0, s / n, s); g.fillStyle = line; g.fillRect((i * s) / n, 0, 3, s); } }); map.wrapS = map.wrapT = THREE.RepeatWrapping; return solid({ map, roughness: rough }); };
 const PLANKS = stripes("#9a744d", "#3a2618", 10, 0.8);
 const STONES = (() => { const map = drawn(256, (g, s) => { g.fillStyle = "#4b4754"; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${255 + luck(r * 5 + k) * 25} 9% ${34 + luck(r * 7 + k, 2) * 12}%)`; g.fillRect((k + (r % 2) / 2) * (s / 5) + 2 - (r % 2 && k === 4 ? s : 0), r * (s / 8) + 2, s / 5 - 4, s / 8 - 4); if (r % 2 && k === 4) g.fillRect((k + 0.5) * (s / 5) + 2, r * (s / 8) + 2, s / 5, s / 8 - 4); } }); map.wrapS = map.wrapT = THREE.RepeatWrapping; return solid({ map, roughness: 0.9 }); })();
 const ROOF = solid({ color: "#5f6148", roughness: 1 }), BLOCK = solid({ color: "#8b8594", roughness: 0.85 });
-const WATER = solid({ color: "#4d5f8f", roughness: 0.38 }), MUD = solid({ color: "#3d271b", roughness: 0.55 }), DRY = solid({ color: "#a88a62", roughness: 0.95 });
+const MUD = solid({ color: "#3a2417", roughness: 0.32 }), DRY = solid({ color: "#a88a62", roughness: 0.95 }), YARDS = stripes("#77717e", "#5e5866", 4, 0.8);
 const HOLE = new THREE.MeshBasicMaterial({ color: "#08070b" }), RIM = solid({ color: "#a39cae", roughness: 0.9, side: THREE.DoubleSide });
-export { BRIDGE };
+if (software) { soil.vertexColors = true; soil.color.set("#ffffff"); }

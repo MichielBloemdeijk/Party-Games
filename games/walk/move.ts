@@ -1,4 +1,4 @@
-import { BRIDGE, LANE, LANES, dry, holesIn, slope, spot, within, type Hole } from "./road.ts";
+import { BARRIER, BRIDGE, LANE, LANES, YARD, dry, holesIn, slope, spot, within, type Hole } from "./road.ts";
 import { CAR, FAN, type Command, type WalkState } from "./schema.ts";
 import type { World } from "./spec.ts";
 
@@ -15,6 +15,8 @@ export interface Ground {
   /** People on the bridge. */
   swing: number; time: number;
   cows: readonly { x: number; y: number }[];
+  /** Where the barriers of a railway are down, or Infinity. */
+  shut: number;
   /** The gate of the shortcut still lets somebody through. */
   open: boolean;
   /** Which way "Step" is not the first button: something else is near. */
@@ -37,6 +39,7 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
   if (p.by) { p.v = p.s = p.tilt = 0; p.tapped = cmd.a; p.legs = Math.min(100, p.legs + 4 * dt); return; }
   const W = G.world, far = Math.hypot(cmd.mx, cmd.my), k = far > 1 ? 1 / far : 1, mx = cmd.mx * k, ahead = Math.max(0, -cmd.my * k), back = Math.max(0, cmd.my * k);
   const up = G.frozen || p.down > 0 || p.z > 0.02, s = spot(G.route, W, p.x), w = tired(p.legs);
+  const from = p.x;
   // Pushes, which fade out. In the air they don't.
   const left = G.frozen ? Math.exp(-14 * dt) : p.z > 0.02 ? 1 : Math.exp(-DECAY * dt);
   p.x += p.vx * dt; p.y += p.vy * dt;
@@ -49,7 +52,7 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
 
   // ---- speed
   const steep = slope(G.route, W, p.x), strength = 0.6 + 0.4 * Math.min(1, p.legs / 22), wet = within(s, "mud", W) && Math.abs(p.y - dry(G.seed, W, s.u)) > 1.05;
-  const lane = p.y > LANE - 0.2 && within(s, "gap", W), edge = Math.abs(p.y) > W.half && !lane;
+  const lane = p.y > LANE - 0.2 && within(s, "gap", W), edge = Math.abs(p.y) > W.half && !lane && !(p.y > 0 && within(s, "station", W));
   const most = W.pace * W.top * strength * (1 - 0.32 * p.load) * (1 + 0.012 * p.groove), stroll = W.pace * W.stroll * Math.min(1, strength + 0.08);
   let want = up ? 0 : (stroll + ahead * Math.max(0, most - stroll)) * (1 - back);
   want *= p.slow * (wet ? 0.66 : 1) * (edge ? 0.72 : 1) * (lane ? 1.42 : 1) * clamp(1 - steep * 1.5, 0.7, 1.22);
@@ -96,7 +99,10 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
     const dx = p.x - c.x, dy = p.y - c.y, ex = dx / 1.35, ey = dy / 0.75, d = Math.hypot(ex, ey), lim = 1 + r;
     if (d < lim && p.z < 1.3) { const n = d > 1e-4 ? lim / d - 1 : 1; p.x += dx * n || -0.02; p.y += dy * n; if (Math.abs(ex) > Math.abs(ey)) p.v = Math.min(p.v, 0.6); }
   }
+  // Nobody walks through the barriers. Whoever is already behind them had better run.
+  if (from <= G.shut + 0.01 && p.x > G.shut) { p.x = G.shut; p.v = Math.min(p.v, 0.3); p.vx = Math.min(0, p.vx); }
   let most_ = W.half + W.verge;
+  if (within(S, "station", W) && p.y > 0) most_ = YARD - 0.9;
   if (within(S, "tunnel", W)) most_ = W.half - 0.3;
   if (within(S, "bridge", W)) most_ = 99;
   if (within(S, "gap", W)) {
@@ -133,15 +139,15 @@ function ride(p: Mover, cmd: Command, G: Ground, dt: number): void {
 
 /** Everything about the state that walking needs. */
 export function groundOf(state: WalkState, world: World, steps: (id: string) => boolean, id: string, time: number): Ground {
-  let swing = 0, front = -1e9, rear = 1e9, open = false;
+  let swing = 0, front = -1e9, rear = 1e9, open = false, shut = Infinity;
   for (const p of state.players.values()) if (p.inGame && p.alive) {
     front = Math.max(front, p.x); rear = Math.min(rear, p.x);
     if (within(spot(state.route, world, p.x), "bridge", world)) swing++;
   }
   if (front < rear) front = rear = state.bus + 12;
   const cows: { x: number; y: number }[] = [];
-  for (const t of state.things.values()) if (t.kind === "cow") cows.push(t); else if (t.kind === "gate" && t.n > 0) open = true;
-  return { world, route: state.route, seed: state.seed, bus: state.bus, busV: state.busV, wind: state.wind, frozen: state.phase !== "playing", swing, time, cows, open, steps: steps(id), front, rear };
+  for (const t of state.things.values()) if (t.kind === "cow") cows.push(t); else if (t.kind === "gate" && t.n > 0) open = true; else if (t.kind === "train" && t.n === 2) shut = t.x - BARRIER;
+  return { world, route: state.route, seed: state.seed, bus: state.bus, busV: state.busV, wind: state.wind, frozen: state.phase !== "playing", swing, time, cows, open, shut, steps: steps(id), front, rear };
 }
 export const holesNear = (G: { route: string; seed: number; world: World }, x: number): Hole[] => { const s = spot(G.route, G.world, x); return s.kind === "tunnel" ? holesIn(G.seed, s.part, G.world) : []; };
 export const onBridge = (y: number) => Math.abs(y) <= BRIDGE;

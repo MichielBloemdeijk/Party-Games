@@ -17,8 +17,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   classes: { walker: { name: "Walker" } },
   levels: {
     heath: { name: "Purple Heath", skyColor: "#3f4478", glowColor: "#ff9d62", sunColor: "#ffd08a", grassColor: "#7d6a7c", roadColor: "#5f5a68", treeColor: "#4a5a48" },
-    forest: { name: "Owl Forest", plants: "forest", moments: "hill,tunnel,dog,storm,fork,gap,piano,cows,mud,mud,dog", skyColor: "#2c3f5e", glowColor: "#f2a45c", sunColor: "#ffd79a", grassColor: "#5c6b41", roadColor: "#575a5c", treeColor: "#2f4a3c" },
-    coast: { name: "Seagull Road", plants: "coast", moments: "hill,bridge,bridge,tunnel,storm,storm,fork,gap,piano,cows", skyColor: "#4a4a86", glowColor: "#ff8a78", sunColor: "#ffc6a0", grassColor: "#8b8a5c", roadColor: "#66606c", treeColor: "#54684f" },
+    forest: { name: "Owl Forest", plants: "forest", moments: "hill,tunnel,dog,storm,fork,gap,piano,cows,mud,mud,dog,rain,crossing,station,kebab,bike", skyColor: "#2c3f5e", glowColor: "#f2a45c", sunColor: "#ffd79a", grassColor: "#5c6b41", roadColor: "#575a5c", treeColor: "#2f4a3c" },
+    coast: { name: "Seagull Road", plants: "coast", moments: "hill,bridge,bridge,tunnel,storm,storm,fork,gap,piano,cows,rain,crossing,station,kebab,bike", skyColor: "#4a4a86", glowColor: "#ff8a78", sunColor: "#ffc6a0", grassColor: "#8b8a5c", roadColor: "#66606c", treeColor: "#54684f" },
   },
   modes: {
     evening: { ...walk, name: "The Whole Way Home", about: "The bus drives behind you. Three warnings and you have to get on. A quarter of an hour, and at a bus stop somebody gets off again." },

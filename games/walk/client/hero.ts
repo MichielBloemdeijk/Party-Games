@@ -17,6 +17,10 @@ export interface HeroPose {
   roll?: number;
   /** 0 = all muscles work, 1 = none do: arms, legs and head go wherever they like. */
   limp?: number;
+  /** 0 = fresh, 1 = the longest evening of your life: a bent back, a hanging head, heavy arms and one foot that hurts. */
+  tired?: number;
+  /** Metres walked, for the foot that hurts. */
+  stride?: number;
   /** How far on the ground, from 0 to 1. */
   lying?: number;
 }
@@ -57,6 +61,7 @@ export class Hero {
   private bones: THREE.Object3D[] = [];
   private loose = 0;
   private luck = Math.random() * 9;
+  private worn = 0; private foot: THREE.Mesh | null = null;
 
   constructor(color: string, def: SkinDef) {
     this.body = new ModernBody(color, def);
@@ -115,15 +120,25 @@ export class Hero {
       const t = performance.now() / 1000 * (7 + (i % 4) * 1.7) + i * 2.1 + this.luck, k = this.loose * (b.name.startsWith("spine") ? 0.2 : b.name.startsWith("head") ? 0.45 : 0.95);
       b.rotateX(Math.sin(t) * k); b.rotateZ(Math.sin(t * 0.83 + 1) * k * 0.8);
     });
+    // Tired: everything hangs, and every other step hurts.
+    this.worn += ((p.body === "stand" && !p.lying ? p.tired ?? 0 : 0) - this.worn) * Math.min(1, dt * 4);
+    const w = this.worn, beat = (p.stride ?? 0) * 3.8, ouch = Math.max(0, Math.sin(beat)) * w;
+    if (w > 0.02) for (const b of this.bones) {
+      if (b.name.startsWith("spine")) b.rotateX(w * 0.42 + ouch * 0.1); else if (b.name.startsWith("head")) b.rotateX(w * 0.34 + Math.sin(beat * 0.5) * w * 0.14);
+      else if (b.name.startsWith("upperarm")) b.rotateZ((b.name.endsWith("l") ? 1 : -1) * w * 0.12); else if (b.name.startsWith("lowerarm")) b.rotateX(-w * 0.25);
+    }
+    if (!this.foot && w > 0.3) { const f = this.rig.getObjectByName("footr") ?? this.rig.getObjectByName("foot.r") ?? this.rig.getObjectByName("toesr"); if (f) { this.foot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshStandardMaterial({ color: "#ff5a48", emissive: "#ff2a1a", emissiveIntensity: 0.4, roughness: 0.5 })); f.add(this.foot); } }
+    if (this.foot) { this.foot.visible = w > 0.45; const k = (w - 0.3) * 1.5 * (1 + 0.28 * Math.max(0, Math.sin(performance.now() / 110)) ** 3); this.foot.scale.set(k, k * 0.85, k * 1.25); }
     const s = p.size * (0.4 + 0.6 * this.pop * (2 - this.pop)), squash = p.flash * 0.16;
     this.turn.rotation.y = -p.aim + (p.spin ?? 0);
     this.turn.scale.setScalar(s);
     this.rig.scale.set(RIG * (1 + squash), RIG * (1 - squash), RIG * (1 + squash));
     const lean = -(p.lean ?? Math.min(0.12, p.speed * 0.012)), roll = p.roll ?? 0, low = p.lying ?? 0;
-    this.inner.rotation.set(roll, 0, lean); this.gear.rotation.set(roll, 0, lean);
-    this.inner.position.y = this.high + low * 0.24;
+    const hop = Math.abs(Math.sin(beat)) * w * 0.05, sag = Math.sin(beat) * w * 0.09;
+    this.inner.rotation.set(roll + sag, 0, lean); this.gear.rotation.set(roll, 0, lean);
+    this.inner.position.y = this.high + low * 0.24 + hop;
     for (const m of this.skin) m.emissive.setScalar(p.flash * 0.8);
   }
 
-  dispose(): void { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.body.dispose(); }
+  dispose(): void { this.foot?.geometry.dispose(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.body.dispose(); }
 }

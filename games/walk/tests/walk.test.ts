@@ -38,7 +38,7 @@ describe("the road", () => {
       const [a, b] = choices(level, seed, 3);
       expect(a).not.toBe(b);
     }
-    expect(seen.size).toBe(14);
+    expect(seen.size).toBe(19);
   });
   it("is one line without steps", () => {
     const W = content.world.main, route = "road,hill,road,hill,last";

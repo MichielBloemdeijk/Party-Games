@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
+import { BARRIER } from "../road.ts";
 import type { Thing } from "../schema.ts";
+import { board, GLOW, NEON } from "./dressing.ts";
 import { G, drawn, mat, paint, put, sign, sprite, still } from "./shapes.ts";
 
 const B = G.box, T = G.tube, S = G.ball, spark = paint("#ffd98a", 0.55, true);
@@ -25,6 +27,11 @@ export function thing(t: Thing): THREE.Object3D {
       break;
     }
     case "cow": cow(g, fixed); break;
+    case "coffee": put(fixed, G.cone, mat("#fff6e6"), 0, 1.02, 0, [0.17, 0.42, 0.17]).rotation.x = Math.PI; put(fixed, T, mat("#e0483c"), 0, 1.0, 0, [0.145, 0.12, 0.145]); put(fixed, G.coin, mat("#3a2418"), 0, 1.24, 0, [0.18, 0.06, 0.18]); break;
+    case "umbrella": umbrella(g, fixed); break;
+    case "bike": bicycle(g, fixed); break;
+    case "van": van(g, fixed); break;
+    case "train": train(g); return g;
     case "dog": dog(g, fixed); break;
     case "gate": {
       for (const s of [-1, 1]) { put(fixed, B, mat("#33485c"), 0, 0.6, s * 1.05, [0.35, 1.2, 0.3]); put(fixed, B, mat("#e0a92e"), 0, 1.24, s * 1.05, [0.4, 0.1, 0.35]); }
@@ -36,8 +43,53 @@ export function thing(t: Thing): THREE.Object3D {
   if (t.kind === "water" || t.kind === "food") { const r = new THREE.Mesh(G.flat, spark); r.scale.setScalar(0.55); r.position.y = 0.06; r.name = "ring"; g.add(r); }
   return g;
 }
+/** Big enough for three, if they are good friends. */
+function umbrella(g: THREE.Group, f: THREE.Group): void {
+  const o = new THREE.Group(); o.name = "umbrella"; g.add(o); f.removeFromParent(); o.add(f);
+  const cloth = [mat("#e8463c", { rough: 0.5 }), mat("#fff3dc", { rough: 0.5 })];
+  for (let i = 0; i < 10; i++) { const a = new THREE.SphereGeometry(1.55, 5, 6, (i / 10) * Math.PI * 2, Math.PI / 5, 0, Math.PI * 0.36), m = put(f, a, cloth[i % 2], 0, 0.35, 0, [1, 0.72, 1]); m.userData.own = true; }
+  put(f, T, mat("#3a3440"), 0, 0.55, 0, [0.028, 1.9, 0.028]); put(f, S, mat("#3a3440"), 0, 1.5, 0, 0.06); put(f, G.ring, mat("#8a5a34"), 0.08, -0.42, 0, [0.09, 0.22, 0.09]).rotation.x = Math.PI / 2;
+}
+/** A friend who still had a bike. */
+function bicycle(g: THREE.Group, f: THREE.Group): void {
+  const teal = mat("#2fa8a0"), dark = mat("#262333"), skin = mat("#e8b08a"), coat = mat("#f2c53c"), jeans = mat("#3c4f8a");
+  for (const [x, n] of [[-0.55, "wheel0"], [0.55, "wheel1"]] as const) { const w = new THREE.Group(); w.name = n; w.position.set(x, 0.36, 0); put(w, new THREE.TorusGeometry(0.34, 0.035, 8, 28), dark); for (let i = 0; i < 4; i++) put(w, B, mat("#c9ccd8"), 0, 0, 0, [0.015, 0.66, 0.015], false).rotation.z = i * 0.785; still(w); g.add(w); }
+  const tube = (x: number, y: number, l: number, a: number, r = 0.03) => { put(f, T, teal, x, y, 0, [r, l, r]).rotation.z = a; };
+  tube(0.12, 0.62, 0.72, -0.9); tube(-0.12, 0.6, 0.62, 0.35); tube(-0.32, 0.38, 0.5, 1.57); tube(0.42, 0.7, 0.72, 0.24); tube(0.1, 0.86, 0.62, 1.57);
+  put(f, G.soft, dark, -0.22, 0.97, 0, [0.3, 0.08, 0.2]); put(f, B, dark, -0.62, 0.78, 0, [0.5, 0.05, 0.26]); put(f, B, dark, 0.38, 1.12, 0, [0.06, 0.05, 0.62]); put(f, S, new THREE.MeshBasicMaterial({ color: "#fff3c8" }), 0.56, 0.86, 0, 0.075, false); put(f, S, mat("#ff3a30", { glow: 1 }), -0.9, 0.72, 0, 0.05, false);
+  put(f, G.plush, coat, -0.1, 1.38, 0, [0.42, 0.62, 0.5]).rotation.z = -0.22; put(f, S, skin, 0.06, 1.95, 0, 0.27); put(f, G.half, mat("#c2453f"), 0.04, 2.02, 0, [0.29, 0.24, 0.29]); put(f, S, mat("#fff6e6"), 0.04, 2.29, 0, 0.08); put(f, S, skin, 0.32, 1.93, 0, 0.06); for (const s of [-1, 1]) { put(f, S, mat("#17101a"), 0.29, 2.0, s * 0.1, 0.035, false); put(f, T, coat, 0.16, 1.36, s * 0.27, [0.065, 0.62, 0.065]).rotation.z = 1.05; const l = new THREE.Group(); l.name = `pedal${s}`; l.position.set(-0.1, 1.05, s * 0.17); put(l, T, jeans, 0.12, -0.25, 0, [0.08, 0.55, 0.08]).rotation.z = 0.5; put(l, T, jeans, 0.18, -0.6, 0, [0.065, 0.45, 0.065]).rotation.z = -0.25; put(l, G.soft, dark, 0.18, -0.84, 0, [0.24, 0.1, 0.12]); still(l); g.add(l); }
+}
+/** Light, smoke and a cone of meat that turns. The window looks at the road, which is to its left. */
+function van(g: THREE.Group, f: THREE.Group): void {
+  const cream = mat("#f6ead2", { rough: 0.4 }), red = mat("#d8443c", { rough: 0.4 }), dark = mat("#262333"), warm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.08, 0.5) }), steel = mat("#c9ccd8", { metal: 0.6, rough: 0.3 });
+  put(f, G.soft, cream, 0, 1.55, 0.35, [4.6, 2.2, 2]); put(f, G.soft, red, 0, 0.78, 0.35, [4.66, 0.6, 2.06]); put(f, G.soft, cream, 2.6, 1.15, 0.35, [1.2, 1.5, 1.9]); put(f, B, mat("#7fa8c8", { rough: 0.1 }), 2.92, 1.5, 0.35, [0.62, 0.6, 1.7]);
+  put(f, B, warm, -0.2, 1.75, -0.6, [2.9, 1, 0.12], false); put(f, G.soft, steel, -0.2, 1.2, -0.85, [3.1, 0.09, 0.6]);
+  for (let i = 0; i < 9; i++) put(f, B, i % 2 ? mat("#fff8ea") : red, -1.6 + i * 0.35, 2.55, -1.2, [0.35, 0.06, 1.25]).rotation.x = -0.3;
+  put(f, G.plush, mat("#f6f2ea"), 0.55, 1.6, -0.4, [0.55, 0.8, 0.4]); put(f, S, mat("#c98a62"), 0.55, 2.15, -0.45, 0.27); put(f, G.half, mat("#fffaf0"), 0.55, 2.25, -0.45, [0.29, 0.24, 0.29]); put(f, B, mat("#2a1810"), 0.55, 2.06, -0.72, [0.26, 0.06, 0.05], false); for (const s of [-1, 1]) put(f, S, mat("#17101a"), 0.55 + s * 0.1, 2.2, -0.7, 0.035, false);
+  for (const x of [-1.6, 1.7]) for (const z of [-0.6, 1.3]) put(f, T, dark, x, 0.36, z, [0.36, 0.25, 0.36]).rotation.x = Math.PI / 2;
+  put(f, B, dark, -0.1, 3.02, -0.55, [3.4, 0.72, 0.14]); put(f, new THREE.PlaneGeometry(3.2, 0.62).rotateY(Math.PI), board("KEBAB", "", "#2a1038", "#ffd24a", 5), -0.1, 3.02, -0.63, 1, false); for (const y of [2.62, 3.42]) put(f, B, NEON, -0.1, y, -0.6, [3.5, 0.06, 0.06], false);
+  const meat = new THREE.Group(); meat.name = "meat"; meat.position.set(-0.75, 1.72, -0.5); put(meat, new THREE.CylinderGeometry(0.3, 0.16, 0.82, 9), mat("#a8592e", { rough: 0.35 }), 0, 0, 0, 1, false); for (let i = 0; i < 6; i++) put(meat, B, mat("#7a3a1c"), Math.cos(i) * 0.22, i * 0.13 - 0.32, Math.sin(i) * 0.22, [0.14, 0.05, 0.14], false); still(meat); g.add(meat);
+  const n = sprite(1.3); n.name = "n"; n.position.set(-0.1, 4.1, -0.6); g.add(n);
+}
+/** The barriers, two red lights on each side, and a train that is late as well. +z is where the train goes. */
+function train(g: THREE.Group): void {
+  const t = new THREE.Group(), body = new THREE.Group(), white = mat("#f2eee6"), red = mat("#e0382f"), dark = mat("#22202e"), yellow = mat("#ffc93c", { rough: 0.35 }), blue = mat("#2b4a9c", { rough: 0.35 });
+  t.name = "train"; t.add(body);
+  for (let i = 0; i < 4; i++) { const z = -8 - i * 15.6; put(body, new THREE.BoxGeometry(2.9, 2.8, 15), yellow, 0, 2.3, z); put(body, B, blue, 0, 1.25, z, [2.96, 0.7, 15.02]); put(body, G.soft, mat("#8a8d9c"), 0, 3.8, z, [2.6, 0.4, 14.8]); put(body, B, dark, 0, 0.55, z, [2.3, 0.7, 13.6]); for (const s of [-1, 1]) for (let k = 0; k < 7; k++) if (k !== 3) put(body, B, GLOW, s * 1.46, 2.6, z - 6 + k * 2, [0.06, 1, 1.4], false); }
+  put(body, G.plush, yellow, 0, 2.1, 0.1, [2.9, 3, 2.6]); put(body, B, mat("#1d2438", { rough: 0.1 }), 0, 2.75, 1.22, [2.2, 0.9, 0.4]); for (const s of [-1, 1]) put(body, S, new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.8, 2.2) }), s * 0.95, 1.35, 1.36, 0.2, false);
+  still(body); t.visible = false; g.add(t);
+  const half = 3.5 + 0.9;
+  for (const s of [-1, 1]) for (const side of [-1, 1]) {
+    const p = new THREE.Group(), arm = new THREE.Group(), bar = new THREE.Group(); p.position.set(s * (BARRIER - 0.55), 0, side * half);
+    put(p, B, dark, 0, 0.5, 0, [0.4, 1, 0.4]); put(p, T, white, 0, 1.6, side * 0.35, [0.07, 3.2, 0.07]); const x1 = put(p, B, white, s * 0.09, 3.1, side * 0.35, [0.05, 1.15, 0.17]), x2 = put(p, B, white, s * 0.09, 3.1, side * 0.35, [0.05, 1.15, 0.17]); x1.rotation.x = 0.9; x2.rotation.x = -0.9; put(p, G.soft, dark, s * 0.05, 2.35, side * 0.35, [0.14, 0.42, 0.9]);
+    still(p); g.add(p);
+    for (let i = 0; i < (side > 0 ? 9 : 0) || i < 4; i++) put(bar, B, i % 2 ? white : red, 0, 0, -side * (0.35 + i * 0.5), [0.09, 0.13, 0.5]);
+    still(bar); arm.add(bar); arm.position.set(s * (BARRIER - 0.55), 1.02, side * (half - 0.1)); arm.name = "arm"; arm.userData.side = side; g.add(arm);
+    for (const k of [0, 1]) { const l = put(g, S, new THREE.MeshBasicMaterial({ color: "#3a1018" }), s * (BARRIER - 0.55) + s * 0.14, 2.35, side * (half + 0.35) + (k ? 0.22 : -0.22), [0.05, 0.14, 0.14], false); l.name = `blink${k}`; }
+  }
+}
 function legs(g: THREE.Group, m: THREE.Material, at: [number, number][], h: number, r: number): void { at.forEach(([x, z], i) => { const l = new THREE.Group(); l.position.set(x, h, z); l.name = `leg${i}`; put(l, B, m, 0, -h / 2, 0, [r, h, r]); g.add(l); }); }
-function cow(g: THREE.Group, f: THREE.Group): void {
+export function cow(g: THREE.Group, f: THREE.Group): void {
   const w = mat("#f3ece0"), b = mat("#3a2c33"), pink = mat("#e8a5a0");
   put(f, S, w, 0, 1.05, 0, [0.95, 0.5, 0.46]); put(f, S, b, 0.25, 1.2, 0.2, [0.4, 0.36, 0.32]); put(f, S, b, -0.45, 1.15, -0.2, [0.36, 0.36, 0.32]); put(f, S, pink, -0.35, 0.66, 0, [0.2, 0.16, 0.18]);
   put(f, S, w, 1.1, 1.35, 0, [0.34, 0.28, 0.24]); put(f, S, pink, 1.36, 1.27, 0, [0.16, 0.16, 0.2]); for (const s of [-1, 1]) { put(f, S, b, 1.0, 1.5, s * 0.3, [0.07, 0.08, 0.17]); put(f, G.cone, mat("#d8c79f"), 1.02, 1.66, s * 0.15, [0.05, 0.2, 0.05]); put(f, S, mat("#120d16"), 1.28, 1.43, s * 0.17, 0.045); }
@@ -55,58 +107,20 @@ function dog(g: THREE.Group, f: THREE.Group): void {
 export function move(t: Thing, o: THREE.Object3D, speed: number, now: number): void {
   o.children.forEach((c) => { if (c.name.startsWith("leg")) c.rotation.z = Math.sin(now * (3 + speed * 2.4) + (c.name === "leg0" || c.name === "leg3" ? 0 : Math.PI)) * Math.min(0.8, speed * 0.16); });
   const tail = o.getObjectByName("tail"), ring = o.getObjectByName("ring"), n = o.getObjectByName("n") as THREE.Sprite | undefined, bar = o.getObjectByName("bar");
+  const meat = o.getObjectByName("meat"), roof = o.getObjectByName("umbrella");
+  if (meat) meat.rotation.y = now * 1.1;
+  if (roof) { roof.position.y = t.owner ? 0.95 : 0.62; roof.rotation.z = t.owner ? Math.sin(now * 2.1) * 0.05 : -1.15; roof.rotation.x = Math.sin(now * 1.7) * 0.04; }
+  if (t.kind === "bike") o.children.forEach((c) => { if (c.name.startsWith("wheel")) c.rotation.z -= speed * 0.045; if (c.name.startsWith("pedal")) c.rotation.z = Math.sin(now * Math.min(12, speed * 1.6) + (c.name === "pedal1" ? Math.PI : 0)) * Math.min(0.32, speed * 0.1); });
+  if (t.kind === "van") { if (n) { n.material = sign(t.n ? `${t.n} left` : "Sold out", t.n ? "#ffe28a" : "#ff8a7a"); } return; }
+  if (t.kind === "train") {
+    const run = o.getObjectByName("train")!; run.visible = t.n === 2; run.position.z = t.y;
+    o.children.forEach((c) => { if (c.name === "arm") { const to = t.n === 2 ? 0 : 1.35, k = (c.userData.at = (c.userData.at ?? to) + Math.max(-0.045, Math.min(0.045, to - (c.userData.at ?? to)))); c.rotation.x = c.userData.side * k; } if (c.name.startsWith("blink")) ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(t.n && Math.sin(now * 8) > 0 === (c.name === "blink1") ? "#ff2a1a" : "#3a1018").multiplyScalar(t.n ? 2.6 : 1); });
+    return;
+  }
   if (tail) tail.rotation.y = Math.sin(now * 16) * 0.7;
   if (ring) ring.scale.setScalar(0.5 + 0.09 * Math.sin(now * 4));
   if (n) n.material = sign(t.n ? `${t.n} ${t.n > 1 ? "tickets" : "ticket"}` : "Full", t.n ? "#9dffb0" : "#ff8a7a");
   if (bar) bar.visible = !t.n;
-}
-
-const POOL = drawn(256, (g, s) => { for (const y of [0.4, 0.6]) { const r = g.createRadialGradient(s * 0.2, s * y, 0, s * 0.35, s * y, s * 0.6); r.addColorStop(0, "#ffffffcc"); r.addColorStop(0.45, "#ffffff44"); r.addColorStop(1, "#ffffff00"); g.save(); g.translate(0, s * y * 0.55); g.scale(1, 0.45); g.fillStyle = r; g.fillRect(0, 0, s, s * 2); g.restore(); } g.globalCompositeOperation = "destination-in"; const e = g.createLinearGradient(0, 0, s, 0); e.addColorStop(0, "#fff0"); e.addColorStop(0.1, "#fff"); e.addColorStop(0.5, "#fffa"); e.addColorStop(1, "#fff0"); g.fillStyle = e; g.fillRect(0, 0, s, s); const v = g.createLinearGradient(0, 0, 0, s); v.addColorStop(0, "#fff0"); v.addColorStop(0.25, "#fff"); v.addColorStop(0.75, "#fff"); v.addColorStop(1, "#fff0"); g.fillStyle = v; g.fillRect(0, 0, s, s); });
-/** The last bus, with its lights on. +x is its front, and its front is at 0. */
-export class Bus {
-  readonly obj = new THREE.Group();
-  readonly light = new THREE.PointLight("#ffe3a8", 0, 26, 1.6);
-  private wheels: THREE.Object3D[] = [];
-  private body = new THREE.Group();
-  private heads: THREE.Mesh[] = [];
-  private door = new THREE.Group();
-  private beams: THREE.Mesh[] = [];
-  constructor() {
-    const f = new THREE.Group(), red = mat("#c2413a", { rough: 0.32 }), cream = mat("#f2e5c6", { rough: 0.4 }), dark = mat("#22202e", { rough: 0.4 }), lit = new THREE.MeshBasicMaterial({ color: "#ffd890" }), chrome = mat("#c9ccd8", { metal: 0.8, rough: 0.25 });
-    this.obj.add(this.body); this.body.add(f);
-    put(f, B, red, -4.6, 1.05, 0, [9, 1.3, 2.6]); put(f, B, cream, -4.6, 1.72, 0, [9.02, 0.12, 2.64]); put(f, B, cream, -4.6, 3.02, 0, [9, 0.4, 2.6]); put(f, B, cream, -4.6, 3.25, 0, [8.4, 0.16, 2.2]);
-    for (const z of [-1.29, 1.29]) for (let i = 0; i < 6; i++) { put(f, B, lit, -8.2 + i * 1.38, 2.3, z, [1.14, 0.96, 0.03], false); put(f, B, red, -8.9 + i * 1.38, 2.3, z, [0.16, 1.1, 0.06]); }
-    put(f, B, red, -9.05, 2.3, 0, [0.14, 1.1, 2.6]); put(f, B, red, -4.6, 2.3, 0, [8.6, 1.1, 0.1]);
-    // The face of the bus, a bit tired as well
-    put(f, B, red, -0.06, 0.95, 0, [0.2, 1.1, 2.6]); put(f, B, mat("#8fb6cc", { rough: 0.1, glow: 0.25 }), -0.04, 2.24, 0, [0.12, 1.1, 2.36]); put(f, B, red, 0, 2.25, 0, [0.14, 1.14, 0.1]);
-    put(f, B, new THREE.MeshBasicMaterial({ map: drawn(256, (g, s) => { g.fillStyle = "#1a1420"; g.fillRect(0, 0, s, s); g.fillStyle = "#ffb52e"; g.font = "900 46px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.scale(1, 4.6); g.fillText("LAST ONE", s / 2, s / 9.2); }) }), 0.04, 3.04, 0, [0.06, 0.38, 1.9], false);
-    put(f, B, chrome, 0.1, 0.42, 0, [0.24, 0.22, 2.7]); for (let i = 0; i < 5; i++) put(f, B, dark, 0.06, 0.72 + i * 0.09, 0, [0.06, 0.04, 1]);
-    for (const z of [-0.95, 0.95]) { put(f, T, chrome, 0.06, 0.95, z, [0.27, 0.12, 0.27]).rotation.z = Math.PI / 2; const h = put(this.body, S, new THREE.MeshBasicMaterial({ color: "#fff3cf" }), 0.1, 0.95, z, [0.1, 0.2, 0.2], false); this.heads.push(h); const s = halo(2.4); s.position.set(0.35, 0.95, z); this.body.add(s); put(f, B, mat("#14101a"), 0.02, 2.98, z * 1.45, [0.5, 0.05, 0.05]); put(f, B, dark, 0.35, 2.4, z * 1.5, [0.1, 0.46, 0.24]); }
-    // Tired eyebrows
-    for (const z of [-0.95, 0.95]) { const b = put(f, B, dark, 0.16, 1.27, z, [0.1, 0.09, 0.62]); b.rotation.x = -Math.sign(z) * 0.28; }
-    this.door.position.set(-1.1, 0, 1.33); put(this.door, B, dark, 0, 1.55, 0, [1.1, 2.4, 0.06]); put(this.door, B, lit, 0, 1.9, 0.04, [0.8, 1.3, 0.02], false); this.body.add(this.door);
-    still(f);
-    for (const [x, z] of [[-1.9, 1.15], [-1.9, -1.15], [-7.2, 1.15], [-7.2, -1.15]]) { const w = new THREE.Group(); w.position.set(x, 0.5, z); put(w, T, dark, 0, 0, 0, [0.5, 0.34, 0.5]).rotation.x = Math.PI / 2; put(w, T, chrome, 0, 0, Math.sign(z) * 0.16, [0.22, 0.06, 0.22]).rotation.x = Math.PI / 2; put(w, B, dark, 0, 0, Math.sign(z) * 0.2, [0.34, 0.07, 0.04]); this.obj.add(w); this.wheels.push(w); }
-    // What its lights do to the road
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(15, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: POOL, color: "#ffdf9a", transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); pool.position.set(7.6, 0.1, 0); this.obj.add(pool); this.beams.push(pool);
-    this.light.position.set(3.4, 2.1, 0); this.obj.add(this.light);
-  }
-  /** The people inside, as heads behind the windows. */
-  private heads_ = new THREE.Group(); private who = "";
-  passengers(colors: string[]): void {
-    const key = colors.join(); if (key === this.who) return; this.who = key;
-    if (!this.heads_.parent) this.body.add(this.heads_);
-    this.heads_.clear();
-    colors.slice(0, 12).forEach((c, i) => { for (const z of i % 2 ? [-1.33] : [1.33]) { const h = put(this.heads_, S, mat(c), -7.9 + Math.floor(i / 2) * 1.38, 2.12, z, [0.26, 0.3, 0.05], false); put(this.heads_, S, mat("#1b1626"), h.position.x + 0.05, 2.16, z * 1.03, [0.14, 0.06, 0.03], false); } });
-  }
-  update(speed: number, angry: boolean, close: number, dt: number, now: number): void {
-    for (const w of this.wheels) w.rotation.z -= (speed / 0.5) * dt;
-    this.body.position.y = Math.sin(now * 9) * 0.015 * Math.min(1, speed) + (angry ? Math.abs(Math.sin(now * 21)) * 0.06 : 0);
-    this.body.rotation.z = Math.sin(now * 2.1) * 0.006 + (angry ? Math.sin(now * 17) * 0.01 : 0);
-    this.light.intensity = 26 + close * 40; this.light.color.set(angry ? "#ff9a7a" : "#ffe3a8");
-    const blink = angry && Math.sin(now * 14) < 0; for (const b of this.beams) b.visible = !blink;
-    this.door.position.x = -1.1 - (speed < 0.3 ? 0.75 : 0);
-  }
 }
 
 /** A crow in the colour of its player, the small car, or what a fan holds. */

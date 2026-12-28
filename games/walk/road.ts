@@ -2,7 +2,7 @@ import { rngFrom } from "../../core/shared/random.ts";
 import type { Entry, World } from "./spec.ts";
 
 /** Everything that can happen in a part of the road. The settings of a level say which ones it has. */
-export const MOMENTS = ["hill", "bridge", "tunnel", "dog", "storm", "fork", "gap", "piano", "cows", "mud"] as const;
+export const MOMENTS = ["hill", "bridge", "tunnel", "dog", "storm", "fork", "gap", "piano", "cows", "mud", "rain", "crossing", "station", "kebab", "bike"] as const;
 export type Moment = (typeof MOMENTS)[number];
 export type Kind = Moment | "road" | "stop" | "last" | "?";
 export const TITLE: Record<Kind, [name: string, what: string]> = {
@@ -17,6 +17,11 @@ export const TITLE: Record<Kind, [name: string, what: string]> = {
   piano: ["The Piano", "It has to come along. Push it with at least two"],
   cows: ["Cows", "They have all the time in the world"],
   mud: ["The Mud", "There is a dry path, for about one person"],
+  rain: ["Rain", "There is one umbrella. Stay close to it"],
+  crossing: ["The Train", "When the bells ring you run, or you wait"],
+  station: ["Petrol Station", "Hot coffee, if you dare to leave the road for it"],
+  kebab: ["The Kebab Van", "Stand still at the window. But so does nobody else"],
+  bike: ["A Friend on a Bike", "There is room for one on the back"],
   stop: ["Bus Stop", "Stand still to rest your legs, for as long as you dare"],
   last: ["The Last Stretch", "No more warnings. First at the snack bar wins"],
   "?": ["", ""],
@@ -67,6 +72,7 @@ export const HILL = 10;
 /** Where each moment is, as a part of the length. */
 export const ZONE: Record<Moment | "stop", [from: number, to: number]> = {
   hill: [0.08, 0.95], bridge: [0.28, 0.72], tunnel: [0.2, 0.86], dog: [0.1, 0.95], storm: [0.08, 0.92], fork: [0.1, 0.84], gap: [0.24, 0.82], piano: [0.12, 0.86], cows: [0.2, 0.86], mud: [0.18, 0.84], stop: [0.36, 0.66],
+  rain: [0.06, 0.94], crossing: [0.5, 0.56], station: [0.34, 0.66], kebab: [0.46, 0.58], bike: [0.06, 0.94],
 };
 export const within = (s: Spot, kind: Moment | "stop", W: World): boolean => s.kind === kind && s.u >= ZONE[kind][0] * W.part && s.u <= ZONE[kind][1] * W.part;
 
@@ -98,3 +104,27 @@ export function holesIn(seed: number, part: number, W: World): Hole[] {
   }
   return list;
 }
+
+/** Where the rails cross the road, in metres into the part, and how far the barriers are from the middle. */
+export const rails = (part: number, W: World): number => (part + 0.53) * W.part;
+export const BARRIER = 3.2;
+/** Next to the petrol station the ground is tarmac, up to here. */
+export const YARD = 9.4;
+
+export interface Bump { x: number; y: number; kind: "branch" | "brick" | "pothole" | "bag" }
+const bumps = new Map<string, Bump[]>(), QUIET: readonly Kind[] = ["road", "hill", "rain", "station", "kebab", "bike", "crossing", "fork", "gap", "last"];
+/** What lies on the road to stumble over: always the same for everybody on this road. */
+export function bumpsIn(seed: number, part: number, W: World, kind: Kind): Bump[] {
+  if (!QUIET.includes(kind)) return NONE;
+  const key = `${seed} ${part} ${W.part} ${kind}`;
+  let list = bumps.get(key);
+  if (!list) {
+    const rng = rngFrom(seed + part * 197 + 5);
+    list = [];
+    for (let u = (part ? 0.06 : 0.3) * W.part; u < 0.95 * W.part; u += 9 + rng() * 17) list.push({ x: part * W.part + u, y: (rng() * 2 - 1) * (W.half - 0.6), kind: (["branch", "brick", "pothole", "bag"] as const)[Math.floor(rng() * 4)] });
+    if (bumps.size > 60) bumps.clear();
+    bumps.set(key, list);
+  }
+  return list;
+}
+const NONE: Bump[] = [];
