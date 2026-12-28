@@ -43,6 +43,13 @@ export function openAudio(): void {
   voices.connect(mix);
   center = { c, to: c.createStereoPanner() };
   center.to.connect(voices);
+  // The network goes on behind another tab, so without this the game would keep making noise there.
+  let slept = false;
+  document.addEventListener("visibilitychange", () => {
+    mix.gain.setTargetAtTime(document.hidden ? 0 : 1 / 6, c.currentTime, 0.012);
+    if (document.hidden) setTimeout(() => { if (document.hidden && c.state === "running") { slept = true; void c.suspend(); } }, 80);
+    else if (slept) { slept = false; void c.resume(); }
+  });
 }
 
 /** Opening the audio device can block for a second, so do it while loading. */
@@ -178,7 +185,9 @@ export const speaker = Object.defineProperty(channel, "volume", {
 
 /** Sounds that another game computes itself: a few versions, so that repeats do not sound like copies. */
 export const makeSounds = (render: (rate: number) => Float32Array<ArrayBuffer>, versions: number): AudioBuffer[] => ctx ? Array.from({ length: versions }, () => {
-  const d = render(ctx!.sampleRate), b = ctx!.createBuffer(1, d.length, ctx!.sampleRate);
+  const d = render(ctx!.sampleRate), b = ctx!.createBuffer(1, d.length, ctx!.sampleRate), end = Math.min(d.length, Math.floor(ctx!.sampleRate * 0.008));
+  // A sound that stops halfway ends with a click.
+  for (let i = 0; i < end; i++) d[d.length - 1 - i] *= i / end;
   b.copyToChannel(d, 0);
   return b;
 }) : [];
