@@ -45,6 +45,8 @@ async function calm(page: Page): Promise<void> {
   const quick = { timeout: 3000 }, tap = async (what: Locator) => { if (await what.isVisible()) await what.tap(quick).catch(() => {}); };
   await expect.poll(async () => {
     await tap(page.locator("#help .close"));
+    // Ending it is behind the cog of the host.
+    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) await tap(page.getByRole("button", { name: "For the host" }));
     await tap(page.getByRole("button", { name: "End match for everyone" }));
     await tap(page.getByRole("button", { name: "Sure? Press again" }));
     return await page.getByRole("button", { name: "Start match" }).isVisible() && !await page.locator("#help").isVisible();
@@ -357,8 +359,8 @@ there.each(all)("%s opens, starts a match and draws it without errors", async (i
 there.each(all)("%s works on an Android phone", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), { page, errors } = await visit(device, pageOf(id));
   // The bots of the test before this one may still be playing.
-  const stop = page.getByRole("button", { name: "End match for everyone" });
-  if (await stop.isVisible()) { await stop.tap(); await page.getByRole("button", { name: "Sure? Press again" }).tap(); }
+  const cog = page.getByRole("button", { name: "For the host" });
+  if (!await page.getByRole("button", { name: "Start match" }).isVisible() && await cog.isVisible()) { await cog.tap(); await page.getByRole("button", { name: "End match for everyone" }).tap(); await page.getByRole("button", { name: "Sure? Press again" }).tap(); }
   await page.getByRole("button", { name: "Start match" }).waitFor();
   /** What sticks out of the screen, and which round buttons are on top of each other. */
   const wrong = () => page.evaluate(() => {

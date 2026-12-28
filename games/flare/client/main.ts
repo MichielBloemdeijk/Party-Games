@@ -349,7 +349,7 @@ if (watch) document.getElementById("help")!.hidden = true;
 const extra = el("div");
 const menu = session && new Menu(saved("name"), {
   ...session.actions, console: () => admin!.toggle()
-}, { game: "flare", store, points: "percent of all systems", classes: "Faction", help: () => hud.help.toggle(true), extra: [extra], map: levelMap as (l: never) => SVGSVGElement });
+}, { game: "flare", store, points: "percent of all systems", minutes: (_, id) => (["suns", "sides"].includes(id) ? 10 : undefined), classes: "Faction", help: () => hud.help.toggle(true), extra: [extra], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
