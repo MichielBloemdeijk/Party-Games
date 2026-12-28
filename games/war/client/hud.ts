@@ -43,6 +43,7 @@ export class WarHud {
   private does: Does;
   /** What you are busy with in the windows. */
   private memory = memory();
+  private unfolded = false;
   /** The windows that came up by themselves. */
   private shown = new Set<string>();
   /** Steps of this turn that you do not want to be reminded of. */
@@ -173,10 +174,11 @@ export class WarHud {
       ...(learn ? [note(round(S.cards[0]), "A new technology", () => { tone("card", 0.4); this.panel = "ideas"; }, "learn")] : []),
       ...(busy && war.comet >= 0 ? [note(round("comet"), `A comet on ${planetName(war.comet)}`, () => this.does.select(war.comet))] : []),
       ...(rival >= 0 ? [note(round(war.planets[rival].great || "monument"), `${name(war.planets[rival].owner)} almost ${many(war.planets[rival].owner) ? "have" : "has"} ${war.planets[rival].great ? WONDERS[war.planets[rival].great!].name : "a wonder"}`, () => this.does.select(rival), "alarm")] : []),
-      ...offers.map((o) => {
+      // On a small screen the offers fold up into one button, so that they never cover the map.
+      ...(offers.length ? [el("div", { className: `offers${this.unfolded ? " open" : ""}` }, b([face(war.sides[offers[0].to === side ? offers[0].from : offers[0].to].leader, n.colors[offers[0].to === side ? offers[0].from : offers[0].to]), icon("deal"), el("i", {}, String(offers.length))], (e?: Event) => { this.unfolded = !this.unfolded; (e?.currentTarget as HTMLElement | undefined)?.parentElement?.classList.toggle("open", this.unfolded); tone("card", 0.4); }, "fold"), ...offers.map((o) => {
         const to = o.to === side, other = to ? o.from : o.to, text: (Node | string)[] = o.pact ? [to ? "No attacks, a promise?" : "You asked for a promise"] : o.route ? [to ? "A trade route?" : "You asked for a trade route"] : [...(o.give ? [amount(o.give[1], o.give[0])] : ["Nothing"]), " for ", ...(o.want ? [amount(o.want[1], o.want[0])] : ["nothing"])];
         return el("div", { className: "offer" }, face(war.sides[other].leader, n.colors[other]), el("span", {}, el("b", {}, to ? name(o.from) : `To ${name(o.to)}`), ...text), ...(to ? [b(icon("check"), () => { this.does.send({ k: "answer", id: o.id, yes: true }); tone("deal"); }, "yes")] : []), b(icon("close"), () => this.does.send({ k: "answer", id: o.id, yes: false }), "no"));
-      }),
+      }))] : []),
     ]);
 
     // ---- the card: the planet you tapped, or what just happened

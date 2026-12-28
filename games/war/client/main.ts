@@ -425,7 +425,7 @@ function frame(now: number): void {
     if (flips.update(view, { color: (k) => colors()[k], name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), head: (id) => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; } })) { dirty = true; fitKey = ""; }
   }
   if (ceremony.on) { ceremony.update(dt); if (!ceremony.on) dirty = true; }
-  hud.hold = flips.running || ceremony.on || opening.on;
+  hud.hold = flips.running || ceremony.on || opening.on || !!rulesBox?.matches(".short:not([hidden])");
   if (seen && dirty) {
     dirty = false;
     const s = side(), eager = canChoose();

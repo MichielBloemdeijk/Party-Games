@@ -8,5 +8,6 @@
 #war-goal em { font: 900 calc(29 * var(--u))/1 var(--title); font-style: normal; paint-order: stroke; -webkit-text-stroke: .16em #0b1030; } #war-goal em:empty { display: none; }
 #war-goal.new { animation: wg-new 3.1s both cubic-bezier(.3, 1.3, .4, 1); } @keyframes wg-new { 0% { transform: scale(0); } 12% { transform: scale(1.55); } 18%, 82% { transform: scale(1.4); } 100% { transform: none; } }
 #war-goal.turned::before { animation: wg-turn .5s; } @keyframes wg-turn { 0% { box-shadow: 0 0 0 calc(10 * var(--u)) #fff; } } #war-goal.late { animation: wg-late .9s infinite; } @keyframes wg-late { 50% { transform: scale(1.12); } }
-@media (max-width: 720px) and (min-height: 521px) { #war-goal { left: calc(14 * var(--u)); top: calc(110 * var(--u)); max-width: 52vw; } }
+/* Upright the clock is right beside it: your place comes instead of the picture. */
+@media (max-aspect-ratio: 1/1) { #war-goal { left: calc(14 * var(--u)); top: calc(110 * var(--u)); max-width: 35vw; gap: calc(6 * var(--u)); padding-left: calc(7 * var(--u)); } #war-goal .wg-view, #war-goal .wg-plan { display: none; } #war-goal em { order: -1; font-size: calc(26 * var(--u)); } #war-goal b { font-size: calc(17 * var(--u)); } #war-goal span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; line-height: 1; } }
 @media (prefers-reduced-motion: reduce) { #war-goal { animation: none !important; } }

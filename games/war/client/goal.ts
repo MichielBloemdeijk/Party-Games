@@ -30,7 +30,10 @@ export class GoalSign {
     const chip = d.querySelector<HTMLElement>(".gh-stake"), rows = read(d), kit = !!chip, on = kit ? !chip.hidden && chip.childElementCount > 0 : !!d.querySelector("canvas") && !d.querySelector("#menu:not([hidden])");
     if (on && this.root.hidden) { this.since = now; this.root.classList.add("new"); setTimeout(() => this.root.classList.remove("new"), 3200); }
     this.root.hidden = !on; if (!on) return;
-    if (chip) { chip.style.visibility = "hidden"; const r = chip.getBoundingClientRect(); this.root.style.left = `${r.left}px`; this.root.style.top = `${r.top}px`; }
+    // Next to the menu button of games that do not have the kit yet.
+    const beside = chip ?? [...d.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === "Menu"), r = beside?.getBoundingClientRect();
+    if (chip) chip.style.visibility = "hidden";
+    if (r && r.top < 200) { this.root.style.left = `${chip ? r.left : r.right + 8}px`; this.root.style.top = `${r.top}px`; }
     if (this.marked !== d && rows.length) this.mark(d, rows, seen);
     const g = this.goal, id = (r: Row) => (r.me ? me : Object.keys(seen.people).find((k) => seen.people[k].name === r.name) ?? r.name), order = rows.map(id), at = order.indexOf(me), open = rows.length > 0 && at >= 0 && new Set(rows.map((r) => r.value)).size > 1;
     // Who has the same number shares a place, for now.

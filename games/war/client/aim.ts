@@ -8,7 +8,7 @@ import { icon } from "./icons.ts";
 
 export const nth = (n: number): string => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 /** "3rd or better", or what else it takes. */
-export const needed = (need: number, count: number): string => (need < 1 ? "a miracle" : need === 1 ? "1st" : need >= count ? "any place" : `${nth(need)} or better`);
+export const needed = (need: number, count: number): string => (need < 1 ? "a miracle" : need === 1 ? "1st place" : need >= count ? "any place" : `${nth(need)} or better`);
 
 /** How it went for one side at one planet, in words. `name` says "You" for yourself. */
 export function aimWords(a: Aim, count: number, name: (side: number) => string, guest = ""): { title: string; text: string; good: boolean; quiet?: true } {
