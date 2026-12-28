@@ -12,9 +12,11 @@ export const lamplight = {
   /** Which blocks are rock: 1 is rock. Smooth between the blocks. */
   rockMap: { value: none() as THREE.Texture },
   mapSize: { value: new THREE.Vector2(1, 1) }, lampPower: { value: 1 },
+  /** What is left of the cave: its middle, and how far it goes from there. Behind that it is dark. */
+  cave: { value: new THREE.Vector4(0, 0, 1e4, 1e4) },
 };
 const HEAD = `${WORLD}
-uniform sampler2D lampColor, lampWay, rockMap; uniform vec2 mapSize; uniform float lampPower;
+uniform sampler2D lampColor, lampWay, rockMap; uniform vec2 mapSize; uniform float lampPower; uniform vec4 cave;
 /** The light that reaches this place, on something with this normal. */
 vec3 lampAt(vec3 at, vec3 n, float wrap) {
   vec2 uv = (at.xz + n.xz * .32) / mapSize; vec3 c = texture2D(lampColor, uv).rgb; vec3 w = texture2D(lampWay, uv).rgb;
@@ -27,7 +29,8 @@ export function lampLit<M extends THREE.Material>(m: M, wrap = 0.25): M {
     key: `lamps${wrap.toFixed(2)}`, uniforms: lamplight, head: HEAD, vertex: WORLD_AT,
     end: `vec3 wn_ = normalize((vec4(normal, 0.) * viewMatrix).xyz), li_ = lampAt(vAt, wn_, ${wrap.toFixed(2)}); outgoingLight += diffuseColor.rgb * li_;
       vec3 vv_ = normalize((vec4(vViewPosition, 0.) * viewMatrix).xyz); vec2 uv_ = (vAt.xz + wn_.xz * .32) / mapSize; vec3 w_ = texture2D(lampWay, uv_).rgb; vec3 hl_ = normalize(normalize(vec3(w_.x / (w_.z + .002), .6, w_.y / (w_.z + .002))) + vv_);
-      float g_ = 1. - roughnessFactor; outgoingLight += li_ * pow(max(0., dot(wn_, hl_)), mix(6., 70., g_)) * g_ * mix(vec3(.5), diffuseColor.rgb * 2., metalnessFactor) * 1.4;`,
+      float g_ = 1. - roughnessFactor; outgoingLight += li_ * pow(max(0., dot(wn_, hl_)), mix(6., 70., g_)) * g_ * mix(vec3(.5), diffuseColor.rgb * 2., metalnessFactor) * 1.4;
+      vec2 gone_ = abs(vAt.xz - cave.xy) - cave.zw; outgoingLight *= 1. - .9 * smoothstep(.6, 3.4, max(gone_.x, gone_.y));`,
   });
 }
 

@@ -49,6 +49,8 @@ export class Decor {
     }
     this.puts = next; this.stale = true;
   }
+  /** The roof comes down here: what stood there is gone. Says how many beams broke. */
+  lose(x: number, y: number): number { let n = 0; for (const [k, p] of this.puts) if (Math.abs(p.x - x) < 0.51 && Math.abs(p.y - y) < 0.51) { if (p.what === "frame" || p.what === "post") n++; this.puts.delete(k); this.stale = true; } return n; }
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private white = new THREE.Color("#ffffff");
   update(now: number, lamps: LampMap, at: { x: number; y: number }, reach: number): void {
     if (this.stale || now < this.young + 0.7) {

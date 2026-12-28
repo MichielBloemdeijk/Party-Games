@@ -28,7 +28,8 @@ const canvas = document.getElementById("game") as HTMLCanvasElement, banner = do
 banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<BreachState, Content>("breach"), { room, state, me } = session;
-const view = new BreachView(canvas);
+const view = new BreachView(canvas); let thud = 0;
+view.thud = (near) => { const t = performance.now(); if (t > thud) { thud = t + 90; tone("knock", 0.25 + near * 0.45); } };
 /** The settings as the skin of this match shows them, and as they are. The numbers are the same. */
 let content: Content | null = null, raw: Content | null = null, known: Known | null = null, last = performance.now();
 const self = () => state.players.get(me)!;

@@ -3,7 +3,7 @@ import { colorOf, COLORS, TEAM_COLORS } from "../../../core/client/character.ts"
 import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
-import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
+import { noiseUniform, patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { BLOCKS, BUILT, CELL, teamOf } from "../cave.ts";
 import type { BreachState, Player } from "../schema.ts";
@@ -11,10 +11,11 @@ import type { Build, Content, LevelDef, SkinId } from "../spec.ts";
 import { plain, stuff } from "./bake.ts";
 import { Decor } from "./decor.ts";
 import { GreatWall } from "./greatwall.ts";
+import { CaveIn } from "./cavein.ts";
 import { Hazard, bridge } from "./hazard.ts";
 import { LampMap, lampLit, lamplight } from "./lamplight.ts";
 import { LOOKS } from "./looks/index.ts";
-import { Character, block as cutStone, many, melt, mesh, sack, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
+import { Character, block as cutStone, boulder, many, melt, mesh, sack, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
 import { Rock, type Stone } from "./rock.ts";
 import { Rubble, brokenStone } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
@@ -53,7 +54,7 @@ export class BreachView {
   private ghosts = new Map<string, THREE.Mesh>(); private ghost: THREE.Mesh | null = null; private ghostLook = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false }); private plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private mark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private way: THREE.Mesh; private spot: THREE.Mesh;
-  private doom: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private cavein: CaveIn;
   private left = new Map<number, number>();
   private stale = true; private fresh = true; private dirty: number[] = [];
   private shining: { x: number; y: number; r: number; color: THREE.Color; power: number; flicker: number }[] = [];
@@ -87,6 +88,13 @@ export class BreachView {
     };
     this.rubble.solid = (x, y) => { const c = this.cell(x, y); return c > 0 && c !== CELL.HAZARD && c < 16; };
     this.rubble.landed = (x, y, size) => { if (Math.random() < 0.5) this.fx.dust(x, y, 2, { color: SKINS[this.skin!].colors.dust, y: 0.1, alpha: 0.3 }); if (size > 0.18) this.fx.shake(0.03); };
+    this.cavein = new CaveIn(many((g) => { mesh(g, boulder, "#ffffff", [0, 0, 0], [0.5, 0.5, 0.5], { roughness: 0.95 }); }), software ? stuff(0.2) : brokenStone(stuff(0.2), { value: 0 }, this.wall.heat));
+    this.cavein.landed = (x, y, up, size) => {
+      if (!this.isNear(x, y)) return;
+      const C = SKINS[this.skin!].colors, d = Math.hypot(x - this.at.x, y - this.at.y); this.fx.smoke(x, up, y, 2, this.dustColor.set(C.dust).multiplyScalar(0.32), { speed: 2.6, up: 0.6, size: 0.9, life: 0.9, alpha: 0.42 });
+      this.rubble.throw(x, up, y, 3, C.rubble, { speed: 4, up: 4, size: 0.14, life: 1.6, spread: 0.4 }); if (d < 9) { this.fx.shake(0.05 * size); this.thud(1 - d / 9); }
+    };
+    this.cavein.lost = (x, y) => { for (let n = this.decor.lose(x, y); n > 0; n--) if (this.isNear(x, y)) { this.rubble.throw(x, 1, y, 4, "#8a5a30", { speed: 3, up: 3, size: 0.24, life: 2 }); this.fx.sparks(x, 1, y, 6, "#ffb04a", { speed: 3, up: 3 }); } };
     this.scene.add(this.hazard.obj, this.rock.obj, this.wall.obj, this.decor.obj, this.rubble.obj, this.slashes.obj, this.lamps.air);
     if (this.soft) this.scene.add(this.soft);
     const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...o });
@@ -97,15 +105,7 @@ export class BreachView {
     this.way = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2).translate(0.5, 0, 0), aim);
     this.spot = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), aim);
     this.way.visible = this.spot.visible = false; this.way.renderOrder = this.spot.renderOrder = 9;
-    // The part of the mountain that is coming down: red stripes that run towards the middle, over everything.
-    this.doom = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: false, uniforms: { safe: { value: new THREE.Vector4() }, time: clock },
-      vertexShader: "varying vec2 p; void main() { vec4 w = modelMatrix * vec4(position, 1.); p = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: `varying vec2 p; uniform vec4 safe; uniform float time; void main() { vec2 d2 = abs(p - safe.xy) - safe.zw; float d = max(d2.x, d2.y); if (d < 0.) discard;
-        float edge = smoothstep(.5, 0., d), stripe = smoothstep(.42, .5, abs(fract((p.x + p.y) * .28 - time * .35) - .5)); vec3 c = mix(vec3(.5, .03, .01), vec3(1., .32, .06), edge); gl_FragColor = vec4(c, .2 + .1 * stripe * smoothstep(6., 0., d) + .6 * edge * (.75 + .25 * sin(time * 7.))); }`,
-    }));
-    this.doom.renderOrder = 6; this.doom.visible = false; this.doom.frustumCulled = false;
-    this.scene.add(this.plate, this.ring, this.mark, this.way, this.spot, this.doom);
+    this.scene.add(this.plate, this.ring, this.mark, this.way, this.spot, this.cavein.obj);
     for (const m of [this.mark, this.plate]) m.position.y = 0.05;
   }
   private cell(x: number, y: number): number { const k = this.known; return !k || x < 0 || y < 0 || x >= k.w || y >= k.h ? CELL.BEDROCK : k.cells[Math.floor(y) * k.w + Math.floor(x)]; }
@@ -157,6 +157,8 @@ export class BreachView {
   /** The fuse of this keg burns for so many seconds. */
   fuse(i: number, seconds: number): void { this.burning.set(i, this.now + seconds + 0.2); }
   private burning = new Map<number, number>();
+  /** A boulder comes down close by. */
+  thud: (near: number) => void = () => {};
   punch(much: number): void { this.feel.punch(much * this.shake); }
   /** Somebody is hit, from this way and by a clan of this colour. */
   hit(id: string, color?: string, dx = 0, dy = 0): void { this.bodies.get(id)?.body.hit(color, dx, dy); }
@@ -247,7 +249,7 @@ export class BreachView {
     const kindOf = (k: number) => BLOCKS[k] ?? (k === CELL.UNKNOWN ? "unknown" : k === CELL.WALL ? "edge" : k === CELL.KEG ? "keg" : "edge");
     this.rock.set(cells, (i) => this.left.get(i) ?? 1, (i) => this.stones[kindOf(cells[i])] ?? this.stones.dirt, fresh ? null : this.dirty);
     this.dirty = [];
-    if (fresh) { this.wall.set(this.look, cells, w, h); this.strain = 0; this.seen = false; }
+    if (fresh) { this.cavein.reset(w, h); this.wall.set(this.look, cells, w, h); this.strain = 0; this.seen = false; }
     this.rays = null;
 
     const used = new Map<string, number>(), other = new THREE.Color();
@@ -333,6 +335,9 @@ export class BreachView {
 
   // ---------------------------------------------------------------- every frame
 
+  private isFloor = (i: number) => { const c = this.known!.cells[i]; return c === CELL.FLOOR || c === CELL.HAZARD || (c >= 16 && c < CELL.UNKNOWN); }; private topOf = (i: number) => this.rock.top(i);
+  private isNear = (x: number, y: number) => Math.abs(x - this.at.x) < this.at.zoom * Math.max(1, innerWidth / innerHeight) * 0.62 + 3 && Math.abs(y - this.at.y) < this.at.zoom + 3;
+  private dustColor = new THREE.Color();
   private tmp = new THREE.Color(); private drip = 0; private away: { x: number; y: number } = { x: 0, y: 0 };
   /** `bag` says how full somebody's bag is, 0..1. */
   update(state: BreachState, me: string, pos: (p: Player) => Pos, dt: number, focus: { x: number; y: number }, wide: boolean, sees: (x: number, y: number) => boolean, bag: (p: Player) => number): void {
@@ -398,14 +403,14 @@ export class BreachView {
     // From so far away nobody sees the shadow of a fence, and each of them costs a draw.
     const shade = !wide; for (const t of this.things.values()) if (t.obj.userData.shade !== shade) { t.obj.userData.shade = shade; t.obj.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = shade; }); }
     for (const t of this.things.values()) {
-      t.obj.visible = near(t.x, t.y, 3); if (!t.obj.visible) continue;
+      t.obj.visible = near(t.x, t.y, 3) && !this.cavein.gone(t.x, t.y); if (!t.obj.visible) continue;
       t.move?.(now);
       const k = Math.min(1, (now - t.born) / 0.35); t.obj.scale.setScalar(k < 1 ? Math.max(0.01, 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2) : 1);
       if (t.light) L.add(t.x + (t.light.dx ?? 0), t.y + (t.light.dy ?? 0), t.light.r, t.tint, t.light.power * k * (1 - (t.light.flicker ?? 0) * (0.5 + 0.3 * Math.sin(now * 11 + t.x) + 0.2 * Math.sin(now * 23 + t.y))));
       if ((t.c & 15) === BUILT.core && t.light) { const left = this.thirds.get(teamOf(t.c)) ?? 3, heart = t.obj.children.find((o) => o.name === "moves"); if (heart && left < 3) { heart.scale.setScalar(0.55 + left * 0.14 + Math.sin(now * (22 - left * 5)) * 0.03); heart.rotation.z = Math.sin(now * 9) * 0.1; if (Math.random() < dt * 5) this.fx.sparks(t.x + 0.5, 1.1, t.y + 0.5, 2, t.tint, { speed: 3, up: 4, size: 0.05, life: 0.5 }); } }
       if ((t.c & 15) === BUILT.forge && Math.random() < dt * 5) { if (Math.random() < 0.6) this.fx.sparks(t.x, 0.5, t.y + 0.4, 2, "#ffb04a", { speed: 1.4, up: 3, size: 0.05, life: 0.7 }); else this.fx.smoke(t.x, 1.65, t.y - 0.2, 1, "#6a625c", { speed: 0.2, up: 0.9, size: 0.45, life: 1.6, alpha: 0.28 }); }
     }
-    for (const g of this.shining) if (near(g.x, g.y)) L.add(g.x, g.y, g.r, g.color, g.power * (1 - g.flicker * (0.5 + 0.5 * Math.sin(now * 1.9 + g.x * 3 + g.y * 5))));
+    for (const g of this.shining) if (near(g.x, g.y) && !this.cavein.gone(g.x, g.y)) L.add(g.x, g.y, g.r, g.color, g.power * (1 - g.flicker * (0.5 + 0.5 * Math.sin(now * 1.9 + g.x * 3 + g.y * 5))));
     const cold = SKINS[this.skin!].hazard.sparks < 0.5;
     for (const i of this.pools) { const x = i % w + 0.5, y = Math.floor(i / w) + 0.5; if (near(x, y)) L.add(x, y, cold ? 2 : 3, this.hot, (cold ? 0.22 : 0.62) + 0.1 * Math.sin(now * 1.3 + x * 2 + y)); }
     this.decor.update(now, L, this.at, reach);
@@ -418,9 +423,12 @@ export class BreachView {
 
     this.hazard.update(dt, this.fx, focus);
     const a = state.safe, bad = a < 1;
-    this.doom.visible = bad;
-    if (bad) { this.doom.position.set(w / 2, 0.06, h / 2); this.doom.scale.set(w, 1, h); this.doom.material.uniforms.safe.value.set(w / 2, h / 2, w / 2 * a, h / 2 * a);
-      for (let n = 0; n < 2; n++) if (Math.random() < dt * 16) { const x = this.at.x + (Math.random() - 0.5) * reach * 2, y = this.at.y + (Math.random() - 0.5) * reach * 1.6; if (x > 0 && y > 0 && x < w && y < h && (Math.abs(x - w / 2) > w / 2 * a || Math.abs(y - h / 2) > h / 2 * a)) { this.rubble.throw(x, 5, y, 2, SKINS[this.skin!].colors.falling, { speed: 0.7, up: -6, size: 0.42, life: 2 }); this.fx.dust(x, y, 1, { color: SKINS[this.skin!].colors.dust, alpha: 0.35 }); } } }
+    this.cavein.update(a, dt, this.isFloor, this.topOf, this.stones.dirt.color, this.isNear);
+    if (bad) {
+      // Dust rolls ahead of it, wherever you see the edge.
+      const C = SKINS[this.skin!].colors, X = w / 2 * a, Y = h / 2 * a; this.fx.trauma = Math.max(this.fx.trauma, 0.12);
+      for (let n = 0; n < 3; n++) if (Math.random() < dt * 22) { const side = Math.random() < 0.5, s = Math.random() < 0.5 ? -1 : 1, x = side ? w / 2 + s * X : this.at.x + (Math.random() - 0.5) * reach * 2, y = side ? this.at.y + (Math.random() - 0.5) * reach * 1.6 : h / 2 + s * Y; if (near(x, y, 1) && this.isFloor(Math.floor(y) * w + Math.floor(x))) this.fx.smoke(x, 0.4, y, 1, this.dustColor.set(C.dust).multiplyScalar(0.3), { a: side ? (s > 0 ? Math.PI : 0) : s > 0 ? -Math.PI / 2 : Math.PI / 2, cone: 0.8, speed: 2.2, up: 0.5, size: 1.1, life: 1.4, alpha: 0.4 }); }
+    }
     this.rubble.update(dt); this.slashes.update(dt);
 
     // Whoever is close to the wall sees it crack. And when it falls everybody goes there: the closest place with a tunnel that ends at it.

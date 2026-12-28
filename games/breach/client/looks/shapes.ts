@@ -24,6 +24,8 @@ export const dome = new THREE.SphereGeometry(1, n(18), 8, 0, Math.PI * 2, 0, Mat
 /** Thick at the top and pointed at the bottom, like a beard. From y = 0 down to -1. */
 export const drop = new THREE.LatheGeometry([[0, 0.02], [0.32, -0.02], [0.5, -0.16], [0.52, -0.32], [0.42, -0.55], [0.24, -0.78], [0.08, -0.95], [0, -1]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), n(12));
 // There are many of these, and they are small: few triangles.
+/** A rough lump of rock: a ball with flat sides knocked off it. */
+export const boulder = (() => { const g = new THREE.IcosahedronGeometry(1, software ? 0 : 1), P = g.attributes.position, v = new THREE.Vector3(), sides = [[0.9, 0.3, 0.2, 0.74], [-0.6, 0.7, 0.3, 0.7], [0.1, 0.95, -0.2, 0.68], [-0.3, -0.2, 0.93, 0.76], [0.3, 0.1, -0.95, 0.72], [-0.92, -0.3, -0.2, 0.78], [0.5, -0.7, 0.5, 0.74]].map(([x, y, z, d]) => ({ n: new THREE.Vector3(x, y, z).normalize(), d })); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); for (const s of sides) { const over = v.dot(s.n) - s.d; if (over > 0) v.addScaledVector(s.n, -over); } P.setXYZ(i, v.x * 1.18, v.y * 1.18, v.z * 1.18); } g.computeVertexNormals(); return g; })();
 export const rib = new THREE.TorusGeometry(1, 0.24, 4, 9, Math.PI).rotateY(Math.PI / 2), bit = new THREE.SphereGeometry(1, 6, 4), stick = new THREE.CylinderGeometry(1, 1, 1, 5), cap = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
 export const some = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
 
