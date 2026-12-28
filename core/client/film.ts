@@ -190,7 +190,19 @@ export class Film {
   private draw(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
     this.tri.material = m; this.renderer.setRenderTarget(to); this.renderer.render(this.tri, this.eye);
   }
+  /**
+   * How long one picture takes here, by drawing it again and waiting for it. `pace` needs seconds of late frames before it knows, and
+   * nobody likes seconds of late frames, so this starts a slow laptop or phone at the right step.
+   */
+  private test(): void {
+    const gl = this.renderer.getContext(), px = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let ms = 1e9;
+    wait(); for (let i = 0; i < 3 && ms > 9; i++) { const from = performance.now(); this.render(0); wait(); ms = Math.min(ms, performance.now() - from); }
+    const step = Math.min(this.steps.length - 1, ms > 34 ? 3 : ms > 22 ? 2 : ms > 13 ? 1 : 0);
+    if (step > this.step) { this.step = step; this.resize(this.w, this.h, this.phone); this.onStep(step); }
+  }
+  private frames = 0;
   render(dt: number): void {
+    if (!software && dt > 0 && !document.hidden && [12, 240].includes(++this.frames)) this.test();
     clock.value += dt;
     const r = this.renderer, g = this.grade, cam = this.camera; r.info.reset();
     if (software || !this.main) { r.toneMappingExposure = software && this.tone === "clear" ? 1 : g.exposure; r.render(this.scene, cam); return; }
