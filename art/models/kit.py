@@ -313,7 +313,7 @@ def finish(m):
     return out
 
 
-def write(models, path):
+def write(models, path, color_bytes):
     """One file for all of them. Every model is a node with its name, `<name>_glow` has the parts that give light."""
     data, views, accessors, meshes, nodes = bytearray(), [], [], [], []
     def push(raw, target, **acc):
@@ -321,6 +321,7 @@ def write(models, path):
         views.append({"buffer": 0, "byteOffset": len(data), "byteLength": len(raw), "target": target, **({"byteStride": acc.pop("stride")} if "stride" in acc else {})})
         data.extend(raw); accessors.append({"bufferView": len(views) - 1, **acc})
         return len(accessors) - 1
+    color, limit, component = {1: ("<4B", 255, 5121), 2: ("<4H", 65535, 5123)}[color_bytes]
     count = 0
     for m in models:
         for glow, (pts, idx) in finish(m).items():
@@ -331,7 +332,7 @@ def write(models, path):
                      min=[max(-1, min(p[i] for p in pos) / 32767) for i in range(3)], max=[max(p[i] for p in pos) / 32767 for i in range(3)])
             N = push(b"".join(struct.pack("<4b", *[max(-127, min(127, round(x * 127))) for x in n], 0) for _, n, _ in pts), 34962, componentType=5120, normalized=True, count=len(pts), type="VEC3", stride=4)
             # The fourth number says which colour of the game it takes: none, A, B or C.
-            K = push(b"".join(struct.pack("<4H", *[max(0, min(65535, round(x * 65535))) for x in c[:3]], round(c[3] * 21845)) for _, _, c in pts), 34962, componentType=5123, normalized=True, count=len(pts), type="VEC4", stride=8)
+            K = push(b"".join(struct.pack(color, *[max(0, min(limit, round(x * limit))) for x in c[:3]], round(c[3] * (limit // 3))) for _, _, c in pts), 34962, componentType=component, normalized=True, count=len(pts), type="VEC4", stride=4 * color_bytes)
             I = push(struct.pack(f"<{len(idx)}H", *idx), 34963, componentType=5123, count=len(idx), type="SCALAR")
             meshes.append({"primitives": [{"attributes": {"POSITION": P, "NORMAL": N, "COLOR_0": K}, "indices": I, "material": 0}]})
             nodes.append({"name": m.name + ("_glow" if glow else ""), "mesh": len(meshes) - 1, "scale": [far] * 3})
@@ -347,12 +348,12 @@ def write(models, path):
     print(f"{path}: {count} shapes, {(28 + len(text) + len(data)) // 1024} KB")
 
 
-def main(make):
+def main(make, *, color_bytes=2):
     """`make` is a list of functions that each return a model. `-- file.glb name name` makes only those."""
     args = sys.argv[sys.argv.index("--") + 1:]
     only = args[1:]
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    write([m for m in (f() for f in make) if not only or m.name in only], args[0])
+    write([m for m in (f() for f in make) if not only or m.name in only], args[0], color_bytes)
 
 
 # ---------------------------------------------------------------- planets

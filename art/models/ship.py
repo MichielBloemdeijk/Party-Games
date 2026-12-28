@@ -802,4 +802,4 @@ def lootbag():
 
 main([bathtub, wheel, chair, toilet, fishtank, rocket, fan, blades, bottle, plank, crate, trampoline, anchor, plunger, balloon, shed, sheep, blower, piano, coop, phonebox, booth, cannon, gnome, washer, copier,
       button, cap, paint_can, bench, winch, trough, lamp, table, stool, plant, horn, antenna, t_duck, t_roll, t_bottle, t_wrench, t_plunger, t_egg, t_cone, t_trophy, t_cactus, t_globe, t_crab, t_boot, t_cheese, t_skull,
-      chest, lid, sofa, telescope, mushroom, lootbox, lootbag])
+      chest, lid, sofa, telescope, mushroom, lootbox, lootbag], color_bytes=1)
