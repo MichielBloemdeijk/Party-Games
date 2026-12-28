@@ -1,5 +1,6 @@
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import type { MatchResult } from "../../core/shared/result.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { human, newBrain, newHands, type Brain, type Hands } from "./bots.ts";
 import { defaultContent } from "./library.ts";
@@ -35,6 +36,8 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   private winner: string | null = null;
   /** Until when sudden death lasts, or 0 while there is none. */
   private sudden = 0;
+  /** How often the best had to play on for points, and whether the first one to get something then wins at once. */
+  private extra = 0; private golden = false;
   private starting = 0;
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
@@ -92,7 +95,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     s.things.clear();
     s.beat = s.clock = 0;
     this.winner = null;
-    this.starting = this.sudden = 0;
+    this.starting = this.sudden = this.extra = 0; this.golden = false;
     this.mini = new MINIS[this.id].rules(this);
     this.mini.begin();
     this.now = this.ground();
@@ -222,9 +225,12 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
       }
       const left = (this.sudden || this.limit) - s.timer;
       if (this.winner === null && left < 6 && left > 0 && Math.ceil(left) !== Math.ceil(left - dt)) this.do("hurry", "", 0, 0, 0, Math.ceil(left - dt) || 1);
-      if (this.winner === null && (this.mini.over() || (s.timer + dt >= (this.sudden || this.limit) && !this.playOn()))) this.finish();
+      if (this.winner === null && (this.mini.over() || s.timer + dt >= (this.sudden || this.limit) || (this.golden && this.tied.length < 2)) && !this.playOn()) this.finish();
     }
+    const was = s.phase;
     this.stepPhase(dt);
+    // The core knows one winner, but the win can be shared.
+    if (was === "playing" && s.phase === "results") { const best = this.all().filter(([, p]) => p.place === 1).map(([, p]) => p); if (best.length > 1) { for (const p of best) p.wins = Math.max(p.wins, ...best.map((q) => q.wins)); s.winner = `${best.map((p) => p.name).join(" and ")} win the match!`; } }
     this.now = this.ground();
   }
 
@@ -262,12 +268,21 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
 
   /** The best first, by what everybody can see. */
   private get standing(): { id: string; p: Player; rank: number[] }[] { return this.all().map(([id, p]) => ({ id, p, rank: this.mini.rank(id, p) })).sort((x, y) => compare(y.rank, x.rank)); }
-  /** Time is up, but two or more people are first with just as many lives. They play on with one life each, and the others are out in the order they were in. */
+  /** Everybody who is first right now. */
+  private get tied(): { id: string; p: Player; rank: number[] }[] { const all = this.standing; return all.filter((o) => compare(o.rank, all[0].rank) === 0); }
+  /** It is over, but two or more people are first. With lives they play on with one each. With points they get one more turn, or until somebody gets something. The others are out in the order they were in. */
   private playOn(): boolean {
-    if (this.sudden || this.W.sudden <= 0) return false;
-    const all = this.standing, tied = all.filter((o) => compare(o.rank, all[0].rank) === 0), now = this.state.timer;
-    if (tied.length < 2 || !tied.every(({ id, p }) => p.lives > 0 && this.outAt(id) === Infinity && this.mini.rank(id, p)[0] === Infinity)) return false;
-    this.sudden = now + this.W.sudden;
+    if (this.W.sudden <= 0) return false;
+    const all = this.standing, tied = this.tied, now = this.state.timer;
+    if (tied.length < 2 || !tied.every(({ id, p }) => p.lives > 0 && this.outAt(id) === Infinity)) return false;
+    const lives = tied.every((o) => o.rank[0] === Infinity);
+    if (lives ? this.sudden > 0 : tied[0].p.score <= 0 || this.extra >= 3 || (this.golden && now + 0.001 >= this.sudden)) return false;
+    if (!lives) {
+      const clock = !this.mini.over();
+      if (!this.mini.again()) return false;
+      this.golden = clock; this.extra++;
+    }
+    this.sudden = now + (lives || this.golden ? this.W.sudden : 40);
     all.slice(tied.length).forEach(({ id, p }, i) => {
       if (this.outAt(id) !== Infinity) return;
       p.lives = 1;
@@ -275,24 +290,28 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
       this.meta.get(id)!.outAt = now - 0.001 * i;
     });
     for (const { p } of tied) p.lives = 1;
-    this.do("sudden", "", 0, 0, 0, this.W.sudden);
+    this.do("sudden", "", 0, 0, lives ? 0 : 1, this.sudden - now);
     return true;
   }
 
-  /** Puts everybody in order. From people with the same score the first to have it is in front, and otherwise they share the place. Only the win can't be shared, so there luck decides. */
+  /** Puts everybody in order. From people with the same score the first to have it is in front, and otherwise they share the place, also the first one: nobody likes to lose to a coin. */
   private finish(): void {
     const all = this.standing.map((o) => ({ ...o, first: o.p.score ? -this.scoreAt(o.id) : 0, luck: this.meta.get(o.id)!.luck }));
     all.sort((x, y) => compare(y.rank, x.rank) || y.first - x.first || y.luck - x.luck);
-    const even = (i: number) => compare(all[i].rank, all[i - 1].rank) === 0, same = (i: number) => i > 1 && even(i) && all[i].first === all[i - 1].first;
+    const even = (i: number) => compare(all[i].rank, all[i - 1].rank) === 0, same = (i: number) => i > 0 && even(i) && all[i].first === all[i - 1].first;
     all.forEach((o, i) => {
       o.p.place = same(i) ? all[i - 1].p.place : i + 1;
       // People see the same score, so say what decided.
-      if (i && even(i) && !same(i)) this.do("tie", all[i - 1].id, 0, 0, 0, o.first !== all[i - 1].first ? 1 : 2);
+      if (i && even(i) && !same(i)) this.do("tie", all[i - 1].id, 0, 0, 0, 1);
     });
+    for (const o of all) if (this.nothing(o.id)) this.do("none", o.id, 0, 0);
     // The core counts by `kos`, so the points of the result go up by at least one per place.
     let kos = -1;
     for (let i = all.length - 1; i >= 0; i--) all[i].p.kos = kos = i < all.length - 1 && same(i + 1) ? kos : Math.max(kos + 1, Math.min(60000, Math.round(all[i].p.score)));
     this.winner = all[0]?.id ?? "";
   }
   protected override forced(): string | undefined { return this.winner ?? ""; }
+  /** Who got no point at all, in a minigame where points decide. */
+  protected override result(): MatchResult { const r = super.result(); return { ...r, players: r.players.map((o) => (this.nothing(o.id) ? { ...o, none: true } : o)) }; }
+  private nothing(id: string): boolean { const p = this.state.players.get(id); return !!p && p.score <= 0 && this.mini.rank(id, p)[0] === 0; }
 }

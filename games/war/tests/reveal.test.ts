@@ -4,6 +4,8 @@ import { WarSim } from "../sim.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { duelOf, takerOf, type RoundOrder } from "../../../core/shared/round.ts";
 import { stepsOf } from "../client/recap.ts";
+import { BOT_NAMES } from "../../../core/shared/match.ts";
+import { PLANETS } from "../spec.ts";
 
 const war = { sides: [{ people: ["ann"] }, { people: ["bob"] }, { people: ["cat"] }, { people: ["dan"] }, { people: ["eva"] }], planets: Array.from({ length: 9 }, () => ({ owner: 0 })) } as never;
 const last = (o: Partial<Last>): Last => ({ game: "", dice: false, places: ["ann", "bob", "cat", "dan", "eva"].map((id, i) => ({ id, place: i + 1 })), host: 3, choices: {}, flights: [], falls: [], held: [], gains: null, ...o });
@@ -54,3 +56,4 @@ it("never says that somebody takes a planet when the map says something else", (
   }
   expect(said).toBeGreaterThan(20); expect(lost).toBeGreaterThan(20);
 });
+it("has no planet that is called like one of the bots", () => { expect(PLANETS.filter((p) => BOT_NAMES.includes(p))).toEqual([]); });

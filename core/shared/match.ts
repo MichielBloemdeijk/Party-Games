@@ -36,7 +36,8 @@ export interface Profile { name?: string; color?: number; skin?: string; cls?: s
 
 /** How long 3, 2, 1 takes. As soon as everybody is ready, only this is left of the time before the start. */
 export const COUNT = 3.2;
-const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
+/** Planets and other places need names that are not in here, or nobody knows who is meant. */
+export const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
 
 /**
  * Everything around the fight, shared by all games: players, classes, teams, bots, lobby, rounds and winning.
