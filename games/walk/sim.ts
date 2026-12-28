@@ -25,7 +25,7 @@ export interface WalkMeta extends MatchMeta {
   /** Already hit by this car, or already had a high five from this fan. */
   done: Set<string>;
   /** Pushed the piano for so many seconds. */
-  piano: number;
+  piano: number; /** Got off again for helping. */ back: boolean; /** The bus scared them once. */ spared: boolean;
 }
 const BUSY: Command = { ...IDLE };
 
@@ -89,14 +89,14 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string, bot: boolean): WalkMeta {
-    return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, outAt: Infinity, a: false, b: false, c: false, pushedBy: "", pushedAt: -9, thanks: new Map(), help: 0, done: new Set(), piano: 0 };
+    return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, outAt: Infinity, a: false, b: false, c: false, pushedBy: "", pushedAt: -9, thanks: new Map(), help: 0, done: new Set(), piano: 0, back: false, spared: false };
   }
 
   spawn(id: string): void {
     const p = this.state.players.get(id)!, m = this.meta.get(id)!, seat = [...this.state.players].filter(([i, q]) => q.inGame && i !== id && q.alive).length, wide = this.W.half * 2 - 1.2;
     this.reset(p, m);
     p.x = 2 - Math.floor(seat / 6) * 1.6; p.y = ((seat % 6) / 5 - 0.5) * wide * (Math.floor(seat / 6) % 2 ? -1 : 1);
-    p.legs = 100; p.cards = p.hearts = p.tickets = p.place = p.kos = 0; p.bag = ""; p.stride = 0;
+    p.legs = 100; m.back = m.spared = false; p.good = p.cards = p.hearts = p.tickets = p.place = p.kos = 0; p.bag = ""; p.stride = 0;
     m.thanks.clear();
   }
   private reset(p: Player, m: WalkMeta): void {
@@ -220,20 +220,31 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
       this.emit({ k: "spared", id, x, y });
       return;
     }
-    p.cards++;
+    // At the start he only wants to scare you: the first time is free, and nobody has to get on yet.
+    const soft = this.clock < B.grace && !this.last, m = this.meta.get(id)!, free = soft && (!m.spared || p.cards + 1 >= this.mode.warnings);
+    if (soft) m.spared = true;
+    if (!free) p.cards++;
     if (p.cards >= this.mode.warnings) return this.takeOut(id);
-    this.emit({ k: "card", id, n: heartsOf(p, this.mode.warnings), x, y });
+    if (free) this.emit({ k: "spared", id, x, y }); else this.emit({ k: "card", id, n: heartsOf(p, this.mode.warnings), x, y });
     this.free(id);
     p.down = 0;
-    this.meta.get(id)!.pushedBy = "";
+    m.pushedBy = "";
     p.tilt = 0; p.down = 1; p.vz = 5.5; p.z = 0.1; p.vx = B.shove * 1.05; p.vy = -p.y * 0.4; p.v = 0;
     p.safe = mercy; p.legs = Math.max(p.legs, 28);
+  }
+  /** Something black in front of his eyes: he brakes, and starts all over. */
+  blind(): void { this.caught(); this.state.busV *= 0.3; this.busStop = Math.max(this.busStop, this.B.pause * 0.6); }
+  /** Somebody on the bus helped. After a few times they get off again, once. */
+  helped(id: string): void {
+    const p = this.state.players.get(id), m = this.meta.get(id); if (!p || !m || p.alive) return;
+    p.tickets++; p.good++;
+    if (this.B.deeds > 0 && p.good >= this.B.deeds && !m.back && !this.last) { m.back = true; this.comeBack(id); }
   }
   /** The chase is over: the next one comes after a while. A furious driver waits less, and so does one who should have more people by now: sometimes he comes straight back. */
   private caught(): void {
     const s = this.state, far = this.far(), short = this.short(far); s.hunt = 0; s.prey = "";
     const again = short >= 1 && !this.twice; this.twice = again; this.took = 0;
-    this.calm = again ? this.B.pause + 1 : this.B.every * (s.angry > 0 || this.behind(far) ? 0.7 : this.few ? 2.2 : 1) * (0.85 + this.rng() * 0.3);
+    this.calm = again ? this.B.pause + 1 : this.B.every * (s.angry > 0 || this.behind(far) ? 0.5 : this.few ? 2.2 : 1) * (0.85 + this.rng() * 0.3);
   }
   /** How far the road is behind the bus, from 0 to 1 at the last stretch. */
   private far(): number { return Math.min(1, Math.max(0, this.state.bus / (this.finish - this.mode.stretch))); }
@@ -486,7 +497,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     if (Math.abs(more) > 12) { const h = this.meta.get(strong)!; h.help += dt; if (h.help > 9) { h.help = 0; this.thank(strong, weak, 20); } }
   }
   private bump(up: [string, Player][]): void {
-    const r = 0.43 * this.W.size;
+    const r = this.W.room / 2;
     for (let i = 0; i < up.length; i++) for (let k = i + 1; k < up.length; k++) {
       const p = up[i][1], q = up[k][1];
       if (p.by || q.by || p.z > 1 || q.z > 1) continue;

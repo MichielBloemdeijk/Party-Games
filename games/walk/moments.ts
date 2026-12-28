@@ -1,3 +1,4 @@
+import { offer } from "./acts.ts";
 import { BARRIER, BRIDGE, TITLE, ZONE, bumpsIn, holesIn, parts, rails, within } from "./road.ts";
 import { CAR, CROW, FAN, type Player, type Thing } from "./schema.ts";
 import type { WalkMeta, WalkSim } from "./sim.ts";
@@ -144,7 +145,7 @@ function underfoot(sim: WalkSim, id: string, p: Player): void {
       s.things.delete(i);
       p.bag += t.kind[0];
       const by = s.players.get(t.owner);
-      if (by && !by.alive) by.tickets++;
+      if (by && !by.alive) sim.helped(t.owner);
       sim.do("take", id, p.x, p.y, "", t.kind === "water" ? 0 : 1);
     }
   }
@@ -331,7 +332,7 @@ export function together(sim: WalkSim, id: string, p: Player): void {
 
 // ---------------------------------------------------------------- on the bus
 
-const LAPS = { drop: 11, peel: 8, horn: 1.5, five: 5, hose: 7, form: 1.5 };
+const LAPS = { drop: 9, peel: 8, fly: 7, horn: 1.5, five: 5, hose: 7, form: 1.5 };
 /** What somebody on the bus does. `dashCd` counts for the first button, `barrierCd` for the second, `cd2` for changing. */
 export function passenger(sim: WalkSim, id: string, p: Player, m: WalkMeta, a: boolean, b: boolean, c: boolean): void {
   const s = sim.state, W = sim.W, up = sim.up();
@@ -339,8 +340,18 @@ export function passenger(sim: WalkSim, id: string, p: Player, m: WalkMeta, a: b
   const front = Math.max(...up.map(([, q]) => q.x));
   if (c && p.cd2 <= 0 && p.form !== CAR) { change(sim, id, p, m, p.form === CROW ? CAR : CROW, front); return; }
   if (p.form === CROW) {
-    if (a && p.dashCd <= 0) { p.dashCd = LAPS.drop; const t = s.things.get(sim.put(sim.rng() < 0.6 ? "water" : "food", p.x + 1, inside(sim, p.y)))!; t.owner = id; sim.do("drop", id, p.x, p.y); }
-    if (b && p.barrierCd <= 0 && !sim.last) { p.barrierCd = LAPS.peel; const t = s.things.get(sim.put("peel", p.x + 1, inside(sim, p.y)))!; t.owner = id; sim.do("peel", id, p.x, p.y); }
+    const o = offer(s, id, p, W), q = s.players.get(o.bTo);
+    if (a && p.dashCd <= 0) {
+      p.dashCd = LAPS.drop;
+      if (o.a === "blind") { sim.do("blind", id, s.bus + 0.3, p.y); p.x = s.bus + 0.4; p.y *= 0.4; p.z = 2.4; sim.blind(); sim.helped(id); }
+      else { const t = s.things.get(sim.put(sim.rng() < 0.6 ? "water" : "food", p.x + 1, inside(sim, p.y)))!; t.owner = id; sim.do("drop", id, p.x, p.y); }
+    } else if (b && p.barrierCd <= 0) {
+      if (o.b === "fly" && q) {
+        // By the collar, over whatever is in the way.
+        p.barrierCd = LAPS.fly; sim.loose(o.bTo); q.down = 0; q.tilt = 0; q.vz = 5.2; q.z = 0.1; q.vx = Math.max(q.vx, 4.4 * W.push); q.safe = Math.max(q.safe, 0.9); q.legs = Math.min(100, q.legs + 5); p.v += 5;
+        sim.do("fly", id, q.x, q.y, o.bTo); sim.helped(id);
+      } else if (!sim.last) { p.barrierCd = LAPS.peel; const t = s.things.get(sim.put("peel", p.x + 1, inside(sim, p.y)))!; t.owner = id; sim.do("peel", id, p.x, p.y); }
+    }
   } else if (p.form === CAR) {
     if (a && p.dashCd <= 0) { p.dashCd = LAPS.horn; sim.do("horn", id, p.x, p.y, "", 1); for (const [, q] of up) if (q.x > p.x - 1 && q.x - p.x < 9 && Math.abs(q.y - p.y) < 2.5) q.tilt += (q.y >= p.y ? 1 : -1) * 0.3; }
     for (const [i, q] of up) {
@@ -357,7 +368,7 @@ export function passenger(sim: WalkSim, id: string, p: Player, m: WalkMeta, a: b
     const by = up.filter(([, q]) => Math.abs(q.x - p.x) < 2 && Math.abs(q.y - p.y) < 3.4);
     if (a && p.dashCd <= 0 && by.length) {
       p.dashCd = LAPS.five;
-      for (const [i, q] of by) if (!m.done.has(i)) { m.done.add(i); q.legs = Math.min(100, q.legs + 9); p.tickets++; sim.do("five", id, q.x, q.y, i); }
+      for (const [i, q] of by) if (!m.done.has(i)) { m.done.add(i); q.legs = Math.min(100, q.legs + 9); sim.do("five", id, q.x, q.y, i); sim.helped(id); if (p.alive) return; }
     }
     if (b && p.barrierCd <= 0) {
       p.barrierCd = LAPS.hose; sim.do("hose", id, p.x, p.y);

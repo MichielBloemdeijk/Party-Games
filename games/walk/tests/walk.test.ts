@@ -16,7 +16,7 @@ const people = (n: number, plays = mix) => Array.from({ length: n }, (_, i) => (
 /** Two people on an empty road. */
 function pair() {
   const sim = new WalkSim({ content: structuredClone(content), rng: rngFrom(3) });
-  sim.setBots(0); sim.content.levels.heath.moments = ""; sim.setMode("short"); sim.setLevel("heath");
+  sim.setBots(0); sim.content.levels.heath.moments = ""; sim.content.bus.main.grace = 0; sim.setMode("short"); sim.setLevel("heath");
   for (const id of ["ann", "bob"]) { sim.addPlayer(id, id); }
   sim.toLobby(); sim.startMatch();
   const ann = sim.state.players.get("ann")!, bob = sim.state.players.get("bob")!;
@@ -47,6 +47,21 @@ describe("the road", () => {
 });
 
 describe("walking", () => {
+  it("nobody has to get on in the first 45 seconds, and the first time it reaches you is free", () => {
+    const { sim, ann, run } = pair(), W = sim.content.bus.main; W.grace = 45; const seen: number[] = [];
+    for (let t = 0; t < 44; t += 1) { run(1, { bob: { my: -0.6 } }); seen.push(ann.cards); expect(ann.alive).toBe(true); }
+    expect(sim.state.bus).toBeGreaterThan(20); expect(Math.max(...seen)).toBeLessThan(sim.content.modes.short.warnings);
+  });
+  it("a crow carries a friend, blinds the driver, and after three good deeds it walks again, once", () => {
+    const { sim, ann, bob, run } = pair(); sim.addPlayer("cat", "cat"); sim.toLobby(); sim.startMatch(); const cat = sim.state.players.get("cat")!; run(1);
+    sim.takeOut("cat"); expect(cat.form).toBe(CROW);
+    for (const [k, what] of [[0, "fly"], [1, "fly"], [2, "blind"]] as const) {
+      expect(cat.alive).toBe(false); cat.dashCd = cat.barrierCd = 0; ann.legs = bob.legs = 90;
+      if (what === "fly") { cat.x = ann.x; cat.y = ann.y; ann.safe = 9; const x = ann.x; expect(offer(sim.state, "cat", cat, sim.W).b).toBe("fly"); sim.apply("cat", { ...IDLE }, DT); sim.apply("cat", { ...IDLE, b: true }, DT); run(1.2); expect(ann.x - x).toBeGreaterThan(3); expect(cat.good).toBe(k + 1); }
+      else { sim.state.hunt = 2; sim.state.prey = "ann"; cat.x = sim.state.bus; sim.apply("cat", { ...IDLE }, DT); sim.apply("cat", { ...IDLE, a: true }, DT); expect(sim.state.hunt).toBe(0); }
+    }
+    expect(cat.alive).toBe(true); sim.takeOut("cat"); for (let i = 0; i < 6; i++) sim.helped("cat"); expect(cat.alive).toBe(false);
+  });
   it("without touching anything the bus gets you, with a warning first", () => {
     const { sim, ann, run } = pair();
     run(60);

@@ -153,6 +153,8 @@ function passenger(sim: WalkSim, p: Player, b: Brain, up: [string, Player][]): v
     const lead = q.v * 0.6 + (nice ? 4 : 5);
     b.my = -clamp((q.x + lead - p.x) * 0.35); b.mx = clamp((q.y - p.y) * 0.6);
     if (Math.abs(q.x + lead - p.x) < 1.5 && Math.abs(q.y - p.y) < 0.8) { if (nice || rng() < 0.2) b.a = p.dashCd <= 0 && rng() < 0.3; if (!nice || rng() < 0.15) b.b = p.barrierCd <= 0 && rng() < 0.3; }
+    // In front of his eyes, for whoever walks last.
+    if (nice && sim.state.hunt > 0 && p.dashCd <= 0 && Math.abs(p.x - sim.state.bus) < 4.5 && rng() < 0.06) b.a = true;
     if (p.cd2 <= 0 && rng() < 0.008) b.c = true;
   } else if (p.form === CAR) {
     const next = up.filter(([, v]) => v.x > p.x).sort((x, y) => x[1].x - y[1].x)[0]?.[1];

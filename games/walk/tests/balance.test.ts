@@ -22,7 +22,7 @@ it("one bad apple among friends does well, but does not win most of the time", (
   expect(wins(["selfish", "kind", "kind", "kind", "kind", "kind", "kind", "kind"], 24)("selfish")).toBeLessThan(4);
 }, 20_000);
 it.each(Object.keys(TRICKS))("cannot be won by a simple trick: %s", (trick) => {
-  expect(wins([trick, "normal", "kind", "normal", "careful", "normal", "kind", "selfish"], 16)(trick)).toBeLessThan(1);
+  expect(wins([trick, "normal", "kind", "normal", "careful", "normal", "kind", "selfish"], 48)(trick)).toBeLessThan(1);
 }, 20_000);
 it("the bot levels differ", () => {
   let hard = 0;

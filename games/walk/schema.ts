@@ -41,6 +41,7 @@ export const Player = schema({
   by: t.string().default(""), // who carries you
   cd2: t.float32().default(0),
   tickets: t.uint8().default(0), // what you did for and against the walkers from the bus
+  good: t.uint8().default(0), // how often you helped the walkers from the bus
   place: t.uint8().default(0), // after the finish: 1 is the winner
 }, "Walker");
 export type Player = SchemaType<typeof Player>;
@@ -86,7 +87,7 @@ export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 /** Left and right swapped. Field by field, because what comes over the network has getters, and `...` skips those. */
 export const mirrored = ({ mx, my, a, b, c }: Command): Command => ({ mx: -mx, my, a, b, c });
 
-export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" | "lift" | "take" | "drink" | "share" | "splash" | "slip" | "hole" | "bump" | "bark" | "shoo" | "bite" | "caw" | "drop" | "peel" | "horn" | "crash" | "five" | "hose" | "form" | "lamp" | "gate" | "together" | "moo" | "stumble" | "bells" | "train" | "open" | "coffee" | "kebab" | "grab" | "umbrella" | "bike" | "ring" | "wet";
+export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" | "lift" | "take" | "drink" | "share" | "splash" | "slip" | "hole" | "bump" | "bark" | "shoo" | "bite" | "caw" | "drop" | "peel" | "horn" | "crash" | "five" | "hose" | "form" | "fly" | "blind" | "lamp" | "gate" | "together" | "moo" | "stumble" | "bells" | "train" | "open" | "coffee" | "kebab" | "grab" | "umbrella" | "bike" | "ring" | "wet";
 /** One-shot effects. */
 export type Fx =
   | { k: "do"; what: Sound; id: string; to: string; x: number; y: number; n: number }

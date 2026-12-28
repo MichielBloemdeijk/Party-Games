@@ -4,16 +4,16 @@ import type { World } from "./spec.ts";
 
 /** What the three buttons do right now. The rules and the labels on the screen use the same one. */
 export interface Offer {
-  a: "step" | "help" | "carry" | "putdown" | "jump" | "shake" | "shoo" | "push" | "lamp" | "umbrella" | "bike" | "drop" | "five" | "horn";
+  a: "step" | "help" | "carry" | "putdown" | "jump" | "shake" | "shoo" | "push" | "lamp" | "umbrella" | "bike" | "drop" | "blind" | "five" | "horn";
   aTo: string;
-  b: "push" | "trip" | "throw" | "peel" | "hose" | "";
+  b: "push" | "trip" | "throw" | "peel" | "fly" | "hose" | "";
   bTo: string;
   c: "arm" | "loose" | "form" | "";
   cTo: string;
 }
 export const LABEL: Record<string, string> = {
   step: "Step", help: "Help up", carry: "Carry", putdown: "Put down", jump: "Jump off", shake: "Shake!", shoo: "Shoo!", lamp: "Take lamp", umbrella: "Umbrella", bike: "Hop on",
-  push: "Push", trip: "Trip", throw: "Throw", arm: "Arm in arm", loose: "Let go", drop: "Bottle", five: "High five", horn: "Honk", peel: "Peel", hose: "Hose", form: "Change",
+  push: "Push", trip: "Trip", throw: "Throw", arm: "Arm in arm", loose: "Let go", drop: "Bottle", blind: "Blind him", fly: "Carry", five: "High five", horn: "Honk", peel: "Peel", hose: "Hose", form: "Change",
 };
 
 /** A piano is pushed from behind. */
@@ -22,7 +22,11 @@ export const atPiano = (p: { x: number; y: number }, t: { x: number; y: number }
 export function offer(state: WalkState, id: string, p: Player, W: World): Offer {
   const o: Offer = { a: "step", aTo: "", b: "", bTo: "", c: "", cTo: "" };
   if (!p.alive) {
-    if (p.form === CROW) { o.a = "drop"; o.b = "peel"; } else if (p.form === CAR) o.a = "horn"; else if (p.form === FAN) { o.a = "five"; o.b = "hose"; }
+    if (p.form === CROW) {
+      // In front of his windscreen, or above a friend.
+      o.a = state.hunt > 0 && Math.abs(p.x - state.bus) < 4.5 && p.dashCd <= 0 ? "blind" : "drop"; o.b = "peel"; let most = 1.9;
+      for (const [i, q] of state.players) { if (!q.alive || !q.inGame || q.by || q.z > 0.6) continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < most) { most = d; o.b = "fly"; o.bTo = i; } }
+    } else if (p.form === CAR) o.a = "horn"; else if (p.form === FAN) { o.a = "five"; o.b = "hose"; }
     if (p.form && p.form !== CAR) o.c = "form";
     return o;
   }

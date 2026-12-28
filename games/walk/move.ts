@@ -136,9 +136,10 @@ function ride(p: Mover, cmd: Command, G: Ground, dt: number): void {
     p.aim = p.y > 0 ? -Math.PI / 2 : Math.PI / 2;
     return;
   }
-  // The crow flies along with the walkers by itself.
-  p.v += ((G.frozen ? 0 : W.pace + my * 7.5) - p.v) * k; p.s += (mx * 6.5 - p.s) * k;
-  p.x = clamp(p.x + p.v * dt, G.rear - 12, G.front + 26); p.y = clamp(p.y + p.s * dt, -wide - 3, wide + 3);
+  // The crow flies along with the walkers by itself, and back to them when you let go.
+  const rest = Math.abs(my) < 0.1 ? clamp(((G.front + G.rear) / 2 - 1.5 - p.x) * 0.9, -4, 5) : 0;
+  p.v += ((G.frozen ? 0 : W.pace + my * 7.5 + rest) - p.v) * k; p.s += (mx * 6.5 - p.s) * k;
+  p.x = clamp(p.x + p.v * dt, G.rear - 6, G.front + 26); p.y = clamp(p.y + p.s * dt, -wide - 3, wide + 3);
   p.z += (3.1 - p.z) * k;
   p.aim = Math.atan2(p.s, Math.max(2, p.v));
 }
