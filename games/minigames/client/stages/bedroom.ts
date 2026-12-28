@@ -3,7 +3,7 @@ import { dice } from "../../../../core/client/nature.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { G, drawn, mat, put } from "../shapes.ts";
 import { model } from "../models.ts";
-import { soft } from "./quilt.ts";
+import { noiseGrid } from "./quilt.ts";
 import { bake } from "./snowtown.ts";
 
 /** Everything in a child's bedroom at night, seen from the foot of the bed. The wall behind stands at WALL. */
@@ -43,8 +43,9 @@ export function nightView(x: number, wide: number): THREE.Mesh {
 /** The sheet: fine cotton, with creases that somebody slept into it. */
 function sheet(wide: number, deep: number): THREE.Mesh {
   const nx = Math.min(180, Math.round(wide * 12)), g = new THREE.PlaneGeometry(wide, deep, nx, 40).rotateX(-Math.PI / 2), P = g.getAttribute("position");
+  const cotton = noiseGrid(9);
   for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), z = P.getZ(i), fold = (a: number, w: number) => { const v = Math.abs(Math.sin(a)); return Math.exp(-((v / w) ** 2)); }, n = soft(x * 0.13 + 5, z * 0.13 + 5, 9), edge = Math.min(1, Math.min(wide / 2 - Math.abs(x), deep / 2 - Math.abs(z)) / 0.12);
+    const x = P.getX(i), z = P.getZ(i), fold = (a: number, w: number) => { const v = Math.abs(Math.sin(a)); return Math.exp(-((v / w) ** 2)); }, n = cotton(x * 0.13 + 5, z * 0.13 + 5), edge = Math.min(1, Math.min(wide / 2 - Math.abs(x), deep / 2 - Math.abs(z)) / 0.12);
     P.setY(i, (fold(x * 1.9 + z * 1.3 + n * 5, 0.13) * 0.028 * n + fold(x * 0.7 - z * 2.3 + n * 6, 0.1) * 0.022 * (1 - n) + n * 0.03) * edge);
   }
   g.computeVertexNormals(); const m = new THREE.Mesh(g, mat("#d3daf2", { rough: 0.95 })); m.receiveShadow = true; m.userData.once = true; return m;

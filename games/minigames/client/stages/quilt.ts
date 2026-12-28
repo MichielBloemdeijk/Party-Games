@@ -16,9 +16,20 @@ export function slopes(size: number, deep: number, height: (u: number, v: number
   }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
-/** A number for a point on a grid that repeats, and the same one, smooth, in between. */
-const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-export function soft(u: number, v: number, n: number): number { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = ease(x - i), g = ease(y - j), at = (a: number, b: number) => hash((a + n) % n, (b + n) % n); return (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g; }
+/** Sample a repeating grid smoothly. Many pixels share the same four corners. */
+export function noiseGrid(n: number): (u: number, v: number) => number {
+  const values = new Float64Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+    values[j * n + i] = s - Math.floor(s);
+  }
+  const wrap = (i: number) => { const r = i % n; return r < 0 ? r + n : r; };
+  return (u, v) => {
+    const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = ease(x - i), g = ease(y - j);
+    const left = wrap(i), right = wrap(i + 1), top = wrap(j) * n, bottom = wrap(j + 1) * n;
+    return (values[top + left] * (1 - f) + values[top + right] * f) * (1 - g) + (values[bottom + left] * (1 - f) + values[bottom + right] * f) * g;
+  };
+}
 
 /** Patches with prints, sewn together. */
 function patches(): { map: THREE.CanvasTexture; normal: THREE.CanvasTexture | null } {
@@ -41,13 +52,17 @@ function patches(): { map: THREE.CanvasTexture; normal: THREE.CanvasTexture | nu
     });
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8;
-  // Every patch is a little pillow, with creases that come out of its seams.
-  const normal = software ? null : slopes(1024, 0.02, (u, v) => {
+  return { map, normal: software ? null : patchNormals() };
+}
+
+/** Every patch is a little pillow, with creases that come out of its seams. */
+function patchNormals(): THREE.CanvasTexture {
+  const folds = noiseGrid(24), cloth = noiseGrid(20), thread = noiseGrid(256);
+  return slopes(1024, 0.02, (u, v) => {
     const x = (u * N4) % 1, y = (v * N4) % 1, dx = Math.min(x, 1 - x), dy = Math.min(y, 1 - y), puff = (1 - Math.exp(-dx / 0.085)) * (1 - Math.exp(-dy / 0.085));
-    const crease = Math.exp(-dx / 0.09) * Math.sin(y * 44 + 3 * soft(u, v, 24)) + Math.exp(-dy / 0.09) * Math.sin(x * 44 + 3 * soft(v, u, 24)), sewn = Math.exp(-(((Math.min(dx, dy) - 0.074) / 0.012) ** 2));
-    return puff + crease * 0.075 - sewn * 0.05 + (soft(u, v, 20) - 0.5) * 0.12 + (soft(u, v, 256) - 0.5) * 0.012;
+    const crease = Math.exp(-dx / 0.09) * Math.sin(y * 44 + 3 * folds(u, v)) + Math.exp(-dy / 0.09) * Math.sin(x * 44 + 3 * folds(v, u)), sewn = Math.exp(-(((Math.min(dx, dy) - 0.074) / 0.012) ** 2));
+    return puff + crease * 0.075 - sewn * 0.05 + (cloth(u, v) - 0.5) * 0.12 + (thread(u, v) - 0.5) * 0.012;
   });
-  return { map, normal };
 }
 
 /** One sleeper, for the cloth. */
