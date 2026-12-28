@@ -8,11 +8,11 @@ import { MUSIC } from "./toys-music.ts";
 
 const PI = Math.PI, UP: [number, number, number] = [0, 0, 0], NOSE: [number, number, number] = [PI / 2, 0, 0], SIDE: [number, number, number] = [0, 0, PI / 2];
 const wood = ink("#c58a4e"), oak = ink("#8a5a33"), pine = ink("#e2b679"), cream = ink("#f6ead0"), milk = ink("#f6ead0", 0, true), tin = ink("#aeb9c6", 0, true), steel = ink("#7d8996"), brass = ink("#e3b23f"), gold = ink("#e3b23f", 0, true), coal = ink("#33303c"), glass = ink("#7fc4d8", 0, true);
-const butter = ink("#ffd34d"), honey = ink("#f0b93a"), mint = ink("#7ccdb0"), blush = ink("#e88f8f"), sky = ink("#7fb4ea");
+const birch = ink("#dcc39c"), walnut = ink("#75503a"), pane = ink("#3a2f3a", 2), bulb = ink("#c9962f", 2), mint = ink("#7ccdb0"), blush = ink("#e88f8f"), sky = ink("#7fb4ea");
 const pink = ink("#ff7fc4", 0, true), plum = ink("#8b45c9", 0, true), snow = ink("#fff2fb", 0, true), blue = ink("#2f74ea"), foam = ink("#dcebff");
-const rosewood = ink("#94422c", 0, true), fur = ink("#a06a3c", 0, true), muzzle = ink("#e6c394", 0, true), pig = ink("#f79ab4", 0, true), snout = ink("#d9718f", 0, true);
-const rubber = ink("#c81002", 2.54, true), knot = ink("#b3200e", 0, true), shine = ink("#fff1dc", 0, true), string = ink("#efe3cc");
-const roof = ink("#cfc3b6", 1), eave = ink("#a59a92", 1), hem = ink("#cfc3b6", 1, true);
+const rosewood = ink("#a5472d", 0, true), fur = ink("#a06a3c", 0, true), muzzle = ink("#e6c394", 0, true), pig = ink("#f79ab4", 0, true), snout = ink("#d9718f", 0, true);
+const rubber = ink("#c40c02", 2.52, true), knot = ink("#b3200e", 0, true), shine = ink("#fff1dc", 0, true), string = ink("#efe3cc");
+const roof = ink("#aea69f", 1), hem = ink("#aea69f", 1, true);
 const team = ink("#ffffff", 1), silk = ink("#ffffff", 1, true), shade = ink("#8f8f9d", 1), light = ink("#ffffff", 2);
 
 const group = (...m: THREE.Object3D[]) => { const g = new THREE.Group(); if (m.length) g.add(...m); return g; };
@@ -39,7 +39,7 @@ const propeller = (r: number, blades: number, turn = 0.5) => group(part(cone(r *
 const wheel = (r: number, w: number) => group(part(cone(r, w, 12, r), coal, 0, 0, 0, SIDE), part(cone(r * 0.55, w * 1.25, 10, r * 0.55), brass, 0, 0, 0, SIDE));
 /** The key that winds it up. It stands on y = 0. */
 const key = (h: number) => group(part(cone(h * 0.09, h * 0.55, 8, h * 0.09), gold, 0, h * 0.25), part(cone(h * 0.16, h * 0.08, 10, h * 0.13), brass, 0, h * 0.04), part(box(h * 0.2, h * 0.24, h * 0.14), brass, 0, h * 0.56),
-  ...pair((s) => [part(hoop(h * 0.23, h * 0.075, 12, 5), gold, s * h * 0.3, h * 0.68, 0)]));
+  ...pair((s) => [part(hoop(h * 0.23, h * 0.075, 12, 4), gold, s * h * 0.3, h * 0.68, 0)]));
 const pilot = (scarf: THREE.Material) => group(part(cone(0.055, 0.09, 8, 0.04), oak, 0, 0.02), part(bead(0.062), muzzle, 0, 0.11), part(shape("toy-cap", () => new THREE.SphereGeometry(0.068, 8, 4, 0, PI * 2, 0, PI * 0.5)), oak, 0, 0.118, -0.006),
   part(box(0.1, 0.028, 0.03), coal, 0, 0.12, 0.05), part(box(0.035, 0.03, 0.17), scarf, 0.035, 0.07, -0.12, [0.15, 0.25, 0]));
 const soldier = () => group(part(box(0.06, 0.09, 0.045), coal, 0, 0.045), part(cone(0.042, 0.1, 6, 0.05), team, 0, 0.14), part(gem(0.045), muzzle, 0, 0.225), part(cone(0.038, 0.09, 6, 0.042), coal, 0, 0.29), part(box(0.012, 0.22, 0.012), brass, 0.06, 0.18, 0.02));
@@ -69,9 +69,9 @@ function plane(s: number): THREE.Group {
     add(...pair((k) => [part(star(0.17), cream, k * 0.78, 0.068, 0.14), part(plate([[0, 0.2], [0.13, 0.13], [0.17, -0.06], [0, -0.12]], 0.05, 0.012), team, k * 0.48, 0.22, -0.84, [0, 0, PI / 2], [1.7, 1, 1]), part(box(0.055, 0.05, 0.3), cream, k * 0.48, 0.33, -0.84),
       part(turned([[-0.3, 0], [-0.28, 0.05], [0, 0.13], [0.28, 0.13], [0.34, 0.06], [0.35, 0]], 12), tin, k * 0.52, 0.02, 0.26, NOSE), put(propeller(0.27, 3, k * 0.4), k * 0.52, 0.02, 0.63), part(cone(0.055, 0.03, 10, 0.055), glass, k * 0.35, 0.06, 0.38, SIDE), put(wheel(0.12, 0.08), k * 0.52, -0.24, 0.24), part(box(0.035, 0.18, 0.06), steel, k * 0.52, -0.13, 0.24)]));
   } else {
-    const skin: [number, number][] = [[-1.36, 0.05], [-1.15, 0.2], [-0.7, 0.4], [-0.1, 0.52], [0.5, 0.51], [1, 0.37], [1.28, 0.18]];
+    const skin: [number, number][] = [[-1.36, 0.04], [-1.05, 0.25], [-0.55, 0.45], [0.05, 0.53], [0.6, 0.5], [1.28, 0.18]];
     for (let i = 0; i < 12; i++) add(part(turned(skin, 2, (i / 12) * PI * 2 + PI / 12, PI / 6), i % 2 ? milk : silk, 0, 0.12, 0, NOSE));
-    add(part(turned([[1.27, 0.2], [1.38, 0.13], [1.46, 0]], 12), gold, 0, 0.12, 0, NOSE), part(hoop(0.525, 0.022, 14, 3), gold, 0, 0.12, 0.2), part(hoop(0.405, 0.022, 14, 3), gold, 0, 0.12, -0.7), part(hoop(0.375, 0.022, 14, 3), gold, 0, 0.12, 1),
+    add(part(turned([[1.27, 0.2], [1.38, 0.13], [1.46, 0]], 12), gold, 0, 0.12, 0, NOSE), part(hoop(0.525, 0.022, 14, 3), gold, 0, 0.12, 0.2), part(hoop(0.395, 0.022, 12, 3), gold, 0, 0.12, -0.7), part(hoop(0.325, 0.022, 12, 3), gold, 0, 0.12, 1),
       part(wing(1.4, 0.44, 0.08, 0.16), team, 0, -0.06, 0.2), part(wing(0.82, 0.36, 0.06, 0.08), team, 0, 0.12, -1.14), part(plate([[0, 0.24], [0.2, 0.12], [0.26, -0.1], [0, -0.16]], 0.06, 0.012), team, 0, 0.42, -1.16, [0, 0, PI / 2], [1.9, 1, 1]), part(plate([[0, 0.24], [0.16, 0.12], [0.2, -0.1], [0, -0.16]], 0.06, 0.012), shade, 0, -0.16, -1.16, [0, 0, -PI / 2], [1.5, 1, 1]),
       part(box(0.34, 0.24, 0.95), wood, 0, -0.5, 0.2), part(box(0.36, 0.05, 1), cream, 0, -0.38, 0.2), part(box(0.3, 0.09, 0.06), glass, 0, -0.47, 0.67),
       put(key(0.72), 0, 0.6, -0.5, 1, [-0.18, 0.4, 0]), part(box(0.34, 0.05, 0.86), wood, 0, 0.64, 0.42), put(teddy(), 0, 0.66, 0.24, 1.25), put(soldier(), -0.1, 0.665, 0.64, 1.1), put(soldier(), 0.1, 0.665, 0.64, 1.1));
@@ -87,11 +87,60 @@ const horse = (coat: THREE.Material, saddle: THREE.Material) => group(part(cone(
 const PIPS: Record<number, [number, number][]> = { 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, 1], [1, -1], [-1, 1]], 5: [[-1, -1], [1, 1], [1, -1], [-1, 1], [0, 0]], 6: [[-1, -1], [1, 1], [1, -1], [-1, 1], [-1, 0], [1, 0]] };
 const die = (size: number) => {
   const h = size / 2, pip = (r: number) => shape(`toy-pip${r}`, () => new THREE.CircleGeometry(r, 10).rotateX(-PI / 2)), g = group(part(block(size, size, size, size * 0.13), rosewood));
-  const face = (n: number, turn: [number, number, number]) => { const f = group(...PIPS[n].flatMap(([x, z]) => [part(pip(size * 0.14), cream, x * size * 0.26, h + size * 0.004, z * size * 0.26), part(pip(size * 0.105), roof, x * size * 0.26, h + size * 0.012, z * size * 0.26)])); f.rotation.set(...turn); g.add(f); };
+  const face = (n: number, turn: [number, number, number]) => { const f = group(...PIPS[n].flatMap(([x, z]) => [part(pip(size * 0.155), cream, x * size * 0.26, h + size * 0.004, z * size * 0.26), part(pip(size * 0.12), roof, x * size * 0.26, h + size * 0.012, z * size * 0.26)])); f.rotation.set(...turn); g.add(f); };
   face(5, UP); face(3, [PI / 2, 0, 0]); face(4, [-PI / 2, 0, 0]); face(6, [0, 0, PI / 2]); face(2, [0, 0, -PI / 2]);
   return g;
 };
 const flag = (h: number, w: number) => group(part(cone(0.018, h, 5, 0.018), cream, 0, h / 2), part(box(w, w * 0.62, 0.025), team, w / 2, h - w * 0.33), part(gem(0.04), brass, 0, h));
+
+/** The walls of the room, in GLSL: what you see in direction d. The furniture goes on below the horizon, down to wherever the floor begins. */
+const ROOM = `
+    float soft(vec2 p, vec2 half_, float blur) { vec2 e = smoothstep(half_ + blur, half_ - blur, abs(p)); return e.x * e.y; }
+    vec3 room(vec3 d) {
+      // A square room. u goes along a wall from -1 to 1, h is how high it is on that wall.
+      float m = max(abs(d.x), abs(d.z)), h = d.y / m; bool ns = abs(d.z) > abs(d.x);
+      float u = (ns ? d.x * sign(d.z) : -d.z * sign(d.x)) / m, side = ns ? (d.z > 0. ? 0. : 2.) : (d.x > 0. ? 1. : 3.), top = .95;
+      vec3 lamp = normalize(vec3(-1., .34, .5)), moon = normalize(vec3(.42, .5, -1.)); float warm = max(0., dot(d, lamp)), near = exp((warm - 1.) * 3.2), hot = exp((warm - 1.) * 26.), cool = exp((max(0., dot(d, moon)) - 1.) * 5.);
+      // Wallpaper: broad stripes with small stars.
+      float s = u * 7., paper = smoothstep(.44, .5, abs(fract(s) - .5)) * .5 + step(.5, fract(s * .5)) * .5;
+      vec3 wall = mix(vec3(.105, .075, .15), vec3(.13, .095, .175), paper); vec2 g = vec2(u * 7., h * 7. + step(.5, fract(s * .5)) * .5), q = fract(g) - .5; wall += vec3(.09, .07, .06) * smoothstep(.1, .05, abs(q.x) + abs(q.y) + 3. * abs(q.x * q.y));
+      vec3 col = h < top ? wall : vec3(.12, .1, .15) * (.8 + .2 * top / h);
+      // Corners get less light, and a bright line runs below the ceiling.
+      col *= .55 + .45 * smoothstep(1., .8, abs(u)); col = mix(col, col * 1.6, smoothstep(.03, .0, abs(h - top)));
+      if (side == 2.) {
+        // The window: night, a moon and stars, with curtains.
+        vec2 w = vec2(u + .42, h - .5); vec3 night = mix(vec3(.05, .1, .26), vec3(.02, .04, .15), smoothstep(-.3, .3, w.y)); vec2 c = w - vec2(.07, .09);
+        float full = smoothstep(.085, .075, length(c)) * smoothstep(.06, .085, length(c - vec2(.045, .03))); night += vec3(1.5, 1.45, 1.2) * full + vec3(.25, .33, .55) * exp(-length(c) * 9.);
+        vec2 z = w * 22., i = floor(z); float r = h1(dot(i, vec2(3.1, 17.7))); if (r > .86) night += vec3(.7, .8, 1.) * smoothstep(.16, .02, length(fract(z) - .5)) * r;
+        float pane = soft(w, vec2(.24, .3), .008), bars = max(smoothstep(.016, .01, abs(w.x)), smoothstep(.016, .01, abs(w.y + .02)));
+        col = mix(col, vec3(.3, .27, .32), soft(w, vec2(.27, .33), .008)); col = mix(col, mix(night, vec3(.26, .24, .3), bars), pane);
+        float cloth = smoothstep(.04, .0, abs(abs(w.x) - .31) - .07 - .03 * (.4 - w.y)) * smoothstep(.41, .39, abs(w.y + .02)); col = mix(col, vec3(.2, .09, .19) * (.7 + .5 * sin(w.x * 120.)), cloth);
+        // The bed, with a quilt of patches. Below the window stands a chest of toys.
+        float bed = soft(vec2(u - .42, h + .22), vec2(.42, .44), .02), board = soft(vec2(u - .84, h + .14), vec2(.05, .6), .015), pillow = smoothstep(.02, -.02, length((vec2(u - .68, h - .24)) * vec2(1., 1.7)) - .13);
+        vec2 q8 = vec2(u * 11., h * 11. + .4), e8 = min(fract(q8), 1. - fract(q8)); vec3 patch_ = mix(vec3(.06, .11, .2), mix(vec3(.17, .09, .17), vec3(.07, .16, .17), step(.5, h1(floor(q8.x) + 9. * floor(q8.y)))), step(.45, h1(floor(q8.x) * 5. + floor(q8.y) * 3.)));
+        col = mix(col, patch_ * (.72 + .4 * smoothstep(.0, .12, min(e8.x, e8.y))), bed); col = mix(col, vec3(.3, .28, .34), pillow); col = mix(col, vec3(.11, .06, .04), board);
+        float chest = soft(vec2(u + .45, h + .36), vec2(.28, .34), .015), toy = smoothstep(.01, -.01, length(vec2(u + .55, h + .0)) - .1); col = mix(col, mix(vec3(.2, .06, .1), vec3(.25, .2, .2), step(.5, fract((u - h) * 9.))), toy); col = mix(col, vec3(.07, .12, .13) * (1. + smoothstep(.02, .0, abs(h + .1) - .01)), chest);
+      } else if (side == 1.) {
+        // Shelves with books.
+        vec2 w = vec2(u + .05, h - .28); float box_ = soft(vec2(w.x, h - .04), vec2(.55, .74), .02); vec2 c = vec2(w.x * 30., (w.y + .5) * 4.); float id = h1(floor(c.x) + floor(c.y) * 37.), tall = .45 + .4 * id, book = step(fract(c.y), tall) * step(.12, fract(c.y)) * smoothstep(.0, .12, fract(c.x)) * step(.16, h1(floor(c.x / 5.) + floor(c.y) * 11.));
+        vec3 hue = .5 + .5 * cos(6.283 * (id * 3. + vec3(0., .33, .67))); col = mix(col, vec3(.045, .028, .026), box_); col = mix(col, hue * vec3(.075, .06, .075) + .03, book * box_); col = mix(col, vec3(.14, .08, .05), box_ * smoothstep(.13, .1, abs(fract(c.y) - .02)));
+      } else if (side == 0.) {
+        // A wardrobe, a string of paper flags, and a pile of blocks.
+        float w = soft(vec2(u - .5, h - .13), vec2(.3, .73), .012), line = .74 + .1 * u * u - .06; vec2 f = vec2(fract(u * 9.) - .5, (line - h) * 9.);
+        col = mix(col, vec3(.085, .05, .04) * (.8 + .5 * n4(vec2(u * .6, h * .1)).r), w); col = mix(col, vec3(.03, .018, .016), w * smoothstep(.012, .006, abs(u - .5))); col += vec3(.3, .22, .1) * smoothstep(.02, .012, length(vec2(abs(u - .5) - .035, h - .16))) * w;
+        float tri = step(0., f.y) * smoothstep(.02, -.02, abs(f.x) - .36 * (1. - f.y / .9)) * step(f.y, .9); vec3 hue = .5 + .5 * cos(6.283 * (floor(u * 9.) * .37 + vec3(0., .33, .67))); col = mix(col, mix(hue, vec3(.6), .4) * .22, tri * (1. - w));
+        vec2 b = vec2(u + .45, h); col = mix(col, vec3(.1, .15, .19), soft(b - vec2(-.15, -.3), vec2(.14, .3), .01)); col = mix(col, vec3(.19, .1, .14), soft(b - vec2(.16, -.3), vec2(.14, .3), .01)); col = mix(col, vec3(.2, .16, .1), soft(b - vec2(.0, .14), vec2(.13, .13), .01)); col += .07 * smoothstep(.02, .0, abs(max(abs(b.x), abs(b.y - .14)) - .09)) * step(max(abs(b.x), abs(b.y - .14)), .13);
+      }
+      // The lamp on a table: a shade that glows, and its warm light on everything.
+      col *= .62 + vec3(3.2, 1.9, 1.15) * near + vec3(.25, .4, .8) * cool; col += vec3(.5, .24, .09) * hot * .8 + vec3(.05, .026, .012) * near;
+      if (side == 3.) {
+        // A dolls' house next to it.
+        vec2 b = vec2(u + .35, h + .1); float house = max(soft(b, vec2(.26, .3), .01), step(.3, b.y) * smoothstep(.01, -.01, abs(b.x) + (b.y - .3) * 1.1 - .3)); vec2 e = abs(fract(vec2(b.x * 4., b.y * 4.4) + .5) - .5); col = mix(col, b.y > .3 ? vec3(.2, .09, .11) : vec3(.3, .25, .24), house); col = mix(col, vec3(.55, .36, .16), house * step(b.y, .28) * step(max(e.x, e.y), .2) * step(abs(b.x), .3));
+        vec2 w = vec2(u - .5, h - .33); float shade_ = smoothstep(.012, -.012, abs(w.x) - mix(.2, .12, smoothstep(-.12, .14, w.y))) * smoothstep(.135, .125, abs(w.y - .01)), foot = smoothstep(.01, -.01, abs(w.x) - .025 - .06 * smoothstep(-.22, -.3, w.y)) * step(w.y, -.1) * step(-.32, w.y), table = soft(vec2(w.x, h + .3), vec2(.36, .31), .012);
+        col = mix(col, vec3(.12, .065, .035) * (1. + 1.6 * smoothstep(-.06, .0, h)) * (1. - .5 * smoothstep(.012, .006, abs(fract(h * 4.) - .5) * .25)), table); col = mix(col, vec3(.3, .2, .12), foot); col = mix(col, vec3(1.5, .92, .46) * (1.1 - 1.6 * abs(w.y + .02)) * (.92 + .08 * cos(w.x * 90.)), shade_);
+      }
+      return col;
+    }`;
 
 /** Toy planes, toys on the floor, and a balloon that swells until it goes bang. */
 export const toys: Skin = {
@@ -101,32 +150,39 @@ export const toys: Skin = {
   flame: 0,
   place(kind) {
     if (kind === "sun") {
-      // A little house of yellow building blocks, with a roof in the colour of the empire.
-      return group(part(block(1.16, 0.1, 1.16), wood, 0, -0.55), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([x, z], i) => [part(block(0.48, 0.44, 0.48), i % 2 ? butter : honey, x * 0.29, -0.28, z * 0.29), part(cone(0.12, 0.03, 12, 0.12), i % 2 ? cream : mint, x * 0.29, -0.28, z * 0.53, NOSE), part(box(0.2, 0.2, 0.03), i % 2 ? sky : cream, x * 0.53, -0.28, z * 0.29, [0, PI / 2, PI / 4])]),
-        part(block(1.14, 0.1, 0.8), butter, 0, 0), part(block(0.6, 0.38, 0.6), cream, 0, 0.24), part(shape("toy-door", () => new THREE.CylinderGeometry(0.13, 0.13, 0.64, 12)), coal, 0, 0.2, 0, NOSE), part(cone(0.58, 0.07, 4, 0.55), eave, 0, 0.46, 0, [0, PI / 4, 0]), part(cone(0.53, 0.38, 4, 0.03), roof, 0, 0.68, 0, [0, PI / 4, 0]), part(bead(0.055, 6), brass, 0, 0.9), part(box(0.11, 0.24, 0.11), blush, 0.19, 0.74, -0.12), part(box(0.14, 0.04, 0.14), cream, 0.19, 0.86, -0.12),
-        ...pair((s) => [part(cone(0.1, 0.2, 10, 0.1), s > 0 ? blush : mint, s * 0.45, 0.14), part(cone(0.15, 0.2, 10, 0), roof, s * 0.45, 0.34)]));
+      // A little house of plain wooden blocks, a colour that no empire has. The roof is painted, and somebody at home has a light on.
+      return group(part(block(1.16, 0.1, 1.16), walnut, 0, -0.55), ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([x, z], i) => [part(block(0.48, 0.44, 0.48), i % 2 ? birch : walnut, x * 0.29, -0.28, z * 0.29), part(cone(0.12, 0.03, 12, 0.12), i % 2 ? sky : birch, x * 0.29, -0.28, z * 0.53, NOSE), part(box(0.2, 0.2, 0.03), i % 2 ? blush : mint, x * 0.53, -0.28, z * 0.29, [0, PI / 2, PI / 4])]),
+        part(block(1.14, 0.1, 0.8), birch, 0, 0), part(block(0.6, 0.38, 0.6), birch, 0, 0.24), part(shape("toy-door", () => new THREE.CylinderGeometry(0.13, 0.13, 0.62, 12)), pane, 0, 0.2, 0, NOSE), part(cone(0.6, 0.07, 4, 0.57), walnut, 0, 0.45, 0, [0, PI / 4, 0]), part(cone(0.62, 0.4, 4, 0.03), roof, 0, 0.68, 0, [0, PI / 4, 0]), part(bead(0.055, 6), brass, 0, 0.9), part(box(0.11, 0.24, 0.11), walnut, 0.22, 0.74, -0.14), part(box(0.14, 0.04, 0.14), cream, 0.22, 0.86, -0.14),
+        ...pair((s) => [part(cone(0.1, 0.2, 10, 0.1), birch, s * 0.45, 0.14), part(cone(0.16, 0.2, 10, 0), roof, s * 0.45, 0.34)]));
     }
     if (kind === "nebula") {
       // A spinning top that leans over.
-      const g = group(part(turned([[-0.8, 0], [-0.74, 0.04], [-0.55, 0.07]], 10), tin), part(turned([[-0.55, 0.07], [-0.4, 0.4], [-0.2, 0.7]], 24), plum), part(turned([[-0.2, 0.7], [-0.06, 0.86], [0.04, 0.86], [0.13, 0.68]], 24), pink), part(turned([[0.13, 0.68], [0.24, 0.45]], 24), hem), part(turned([[0.24, 0.45], [0.28, 0.36]], 24), snow), part(turned([[0.28, 0.36], [0.36, 0.1]], 24), plum), part(turned([[0.34, 0.08], [0.72, 0.05]], 10), gold), part(bead(0.12, 10), pink, 0, 0.8),
-        ...around(8, (a) => [part(star(0.09), snow, Math.cos(a) * 0.77, 0.095, Math.sin(a) * 0.77, [Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45])]));
+      const g = group(part(turned([[-0.8, 0], [-0.74, 0.04], [-0.55, 0.07]], 10), tin), part(turned([[-0.55, 0.07], [-0.4, 0.4], [-0.2, 0.74]], 24), plum), part(turned([[-0.2, 0.74], [-0.06, 0.93], [0.04, 0.93], [0.13, 0.72]], 24), pink), part(turned([[0.13, 0.72], [0.24, 0.43]], 24), hem), part(turned([[0.24, 0.43], [0.28, 0.35]], 24), snow), part(turned([[0.28, 0.35], [0.36, 0.1]], 24), plum), part(turned([[0.34, 0.11], [0.68, 0.075]], 10), gold), part(bead(0.17, 10), pink, 0, 0.76),
+        ...around(8, (a) => [part(star(0.1), snow, Math.cos(a) * 0.83, 0.09, Math.sin(a) * 0.83, [Math.sin(a) * 0.42, 0, -Math.cos(a) * 0.42])]));
       g.rotation.set(0.42, 0, 0.18);
       return group(g);
     }
     if (kind === "giant") {
       // A carousel: the richest toy in the room.
       const n = 12, g = group(part(cone(0.83, 0.08, 24, 0.83), blue, 0, -0.52), part(flat(0.1, 0.8, 24), foam, 0, -0.475), part(hoop(0.83, 0.022, 24, 4), gold, 0, -0.5, 0, NOSE), part(cone(0.2, 0.7, 12, 0.16), blue, 0, -0.12), part(hoop(0.2, 0.03, 12, 4), gold, 0, -0.38, 0, NOSE));
-      for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, w = PI * 2 / n, m = a + w / 2; g.add(part(turned([[0.27, 0.62], [0.46, 0.36], [0.6, 0.2]], 1, a, w), i % 2 ? foam : blue), part(turned([[0.2, 0.78], [0.27, 0.62]], 1, a, w), roof), part(cone(0.16, 0.05, 3, 0.16), i % 2 ? foam : blue, Math.sin(m) * 0.75, 0.16, Math.cos(m) * 0.75, [PI / 2, 0, -m], [1, 0.4, 0.7]), part(gem(0.045), brass, Math.sin(a) * 0.79, 0.2, Math.cos(a) * 0.79)); }
+      for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2, w = PI * 2 / n, m = a + w / 2; g.add(part(turned([[0.27, 0.62], [0.46, 0.36], [0.6, 0.2]], 1, a, w), i % 2 ? foam : blue), part(turned([[0.2, 0.78], [0.27, 0.62]], 1, a, w), roof), part(cone(0.16, 0.05, 3, 0.16), i % 2 ? foam : blue, Math.sin(m) * 0.75, 0.16, Math.cos(m) * 0.75, [PI / 2, 0, -m], [1, 0.4, 0.7]), part(gem(0.05), bulb, Math.sin(a) * 0.79, 0.2, Math.cos(a) * 0.79)); }
       g.add(...around(6, (a, i) => [put(horse(i % 2 ? foam : sky, team), Math.sin(a) * 0.76, i % 2 ? -0.2 : -0.08, Math.cos(a) * 0.76, 1.15, [0, a + PI / 2, 0])]));
       g.add(part(cone(0.2, 0.12, 12, 0.2), gold, 0, 0.64), part(cone(0.26, 0.22, 12, 0), roof, 0, 0.8), part(bead(0.05, 6), gold, 0, 0.93));
       return g;
     }
-    return group(put(group(put(die(0.98), 0, -0.08, 0), put(die(0.3), 0.6, -0.42, 0.4, 1, [0, 0.5, 0]), put(flag(0.5, 0.34), 0, 0.4, 0)), 0, 0, 0, 0.94));
+    return group(put(die(1.08), 0, -0.06, 0), put(flag(0.45, 0.4), 0, 0.47, 0));
   },
   hot() {
     // A balloon on its side, so that you see the knot and the string.
-    const line: [number, number][] = [[-0.72, 0.05], [-0.62, 0.2], [-0.42, 0.45], [-0.14, 0.66], [0.16, 0.74], [0.42, 0.66], [0.64, 0.44], [0.76, 0.2], [0.79, 0]], gleam = (from: number, to: number, a: number, w: number) => part(turned(line.slice(from, to).map(([y, r]): [number, number] => [y, r + 0.012]), 3, a - w / 2, w), shine);
-    const g = group(part(turned(line, 28), rubber), part(turned([[-0.86, 0.13], [-0.8, 0.08], [-0.74, 0.05], [-0.68, 0.08]], 12), knot), gleam(3, 7, PI - 0.4, 0.3), gleam(4, 6, PI, 0.12));
+    const curve = new THREE.SplineCurve(([[-0.72, 0.05], [-0.62, 0.2], [-0.42, 0.45], [-0.14, 0.66], [0.16, 0.74], [0.42, 0.66], [0.64, 0.42], [0.76, 0.18], [0.79, 0]] as const).map(([y, r]) => new THREE.Vector2(y, r))), line = curve.getPoints(18).map(({ x, y }): [number, number] => [x, y]);
+    const wide = (y: number) => { const i = Math.max(1, line.findIndex(([v]) => v >= y)), [a, b] = [line[i - 1], line[i]]; return a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]); };
+    // A gleam: a round spot of light that follows the rubber. Where it is, how long and how wide, and how far it bends.
+    const gleam = (y: number, a: number, long: number, broad: number, bend = 0) => {
+      const n = 20, rings = 4, at: number[] = [], spot = (k: number, i: number) => { const f = (i / n) * PI * 2, v = Math.cos(f) * k, h = y + v * long, b = a + Math.sin(f) * k * broad + v * v * bend, r = wide(h) + 0.014; return [Math.sin(b) * r, h, Math.cos(b) * r]; };
+      for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) at.push(...spot(k / rings, i), ...spot((k + 1) / rings, i), ...spot((k + 1) / rings, i + 1), ...(k ? [...spot(k / rings, i), ...spot((k + 1) / rings, i + 1), ...spot(k / rings, i + 1)] : []));
+      const m = new THREE.BufferGeometry(); m.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at), 3)); m.computeVertexNormals(); return part(m, shine);
+    };
+    const g = group(part(turned(line, 32), rubber), part(turned([[-0.86, 0.13], [-0.8, 0.08], [-0.74, 0.05], [-0.68, 0.08]], 12), knot), gleam(0.2, PI - 0.42, 0.3, 0.13, 0.14), gleam(-0.2, PI - 0.4, 0.055, 0.075), gleam(0.36, PI + 0.42, 0.09, 0.07));
     g.rotation.set(1.05, 0, 0); g.position.set(0, 0.06, 0.04);
     return group(g, ...Array.from({ length: 5 }, (_, i) => part(box(0.02, 0.02, 0.07), string, Math.sin(i * 1.5) * 0.05, -0.42 - i * 0.01, -0.68 - i * 0.04, [0, Math.cos(i * 1.5), 0])));
   },
@@ -155,69 +211,35 @@ export const toys: Skin = {
   },
   // A button that fell on the floor.
   spot: () => group(part(turned([[-0.12, 0.7], [0.02, 0.85], [0.16, 0.8], [0.18, 0.66], [0.08, 0.58], [0.08, 0]], 14), ink("#8fa9b8", 0, true)), ...around(4, (a) => [part(cone(0.12, 0.02, 6, 0.12), coal, Math.cos(a) * 0.24, 0.09, Math.sin(a) * 0.24)])),
-  sky: `
-    float soft(vec2 p, vec2 half_, float blur) { vec2 e = smoothstep(half_ + blur, half_ - blur, abs(p)); return e.x * e.y; }
+  sky: `${ROOM}
     vec3 sky(vec3 d) {
-      // A square room. u goes along a wall from -1 to 1, h is how high it is on that wall.
-      float m = max(abs(d.x), abs(d.z)), h = d.y / m; bool ns = abs(d.z) > abs(d.x);
-      float u = (ns ? d.x * sign(d.z) : -d.z * sign(d.x)) / m, side = ns ? (d.z > 0. ? 0. : 2.) : (d.x > 0. ? 1. : 3.), top = .95;
-      vec3 lamp = normalize(vec3(-1., .34, .5)), moon = normalize(vec3(.42, .5, -1.)); float warm = max(0., dot(d, lamp)), near = exp((warm - 1.) * 3.2), hot = exp((warm - 1.) * 26.), cool = exp((max(0., dot(d, moon)) - 1.) * 5.);
-      // Wallpaper: broad stripes with small stars.
-      float s = u * 7., paper = smoothstep(.44, .5, abs(fract(s) - .5)) * .5 + step(.5, fract(s * .5)) * .5;
-      vec3 wall = mix(vec3(.105, .075, .15), vec3(.13, .095, .175), paper); vec2 g = vec2(u * 7., h * 7. + step(.5, fract(s * .5)) * .5), q = fract(g) - .5; wall += vec3(.09, .07, .06) * smoothstep(.1, .05, abs(q.x) + abs(q.y) + 3. * abs(q.x * q.y));
-      vec3 col = h < top ? wall : vec3(.12, .1, .15) * (.8 + .2 * top / h);
-      // A dark skirting board, and corners that get less light.
-      col *= .55 + .45 * smoothstep(1., .8, abs(u)); col = mix(col, col * 1.6, smoothstep(.03, .0, abs(h - top)));
-      if (side == 2.) {
-        // The window: night, a moon and stars, with curtains.
-        vec2 w = vec2(u + .42, h - .5); vec3 night = mix(vec3(.05, .1, .26), vec3(.02, .04, .15), smoothstep(-.3, .3, w.y)); vec2 c = w - vec2(.07, .09);
-        float full = smoothstep(.085, .075, length(c)) * smoothstep(.06, .085, length(c - vec2(.045, .03))); night += vec3(1.5, 1.45, 1.2) * full + vec3(.25, .33, .55) * exp(-length(c) * 9.);
-        vec2 z = w * 22., i = floor(z); float r = h1(dot(i, vec2(3.1, 17.7))); if (r > .86) night += vec3(.7, .8, 1.) * smoothstep(.16, .02, length(fract(z) - .5)) * r;
-        float pane = soft(w, vec2(.24, .3), .008), bars = max(smoothstep(.016, .01, abs(w.x)), smoothstep(.016, .01, abs(w.y + .02)));
-        col = mix(col, vec3(.3, .27, .32), soft(w, vec2(.27, .33), .008)); col = mix(col, mix(night, vec3(.26, .24, .3), bars), pane);
-        float cloth = smoothstep(.04, .0, abs(abs(w.x) - .31) - .07 - .03 * (.4 - w.y)) * smoothstep(.41, .39, abs(w.y + .02)); col = mix(col, vec3(.2, .09, .19) * (.7 + .5 * sin(w.x * 120.)), cloth);
-        // The bed below it.
-        float bed = soft(vec2(u - .42, h - .02), vec2(.42, .2), .03), board = soft(vec2(u - .84, h - .12), vec2(.05, .34), .02), pillow = smoothstep(.02, -.02, length((vec2(u - .68, h - .24)) * vec2(1., 1.7)) - .13);
-        // Its quilt is made of patches.
-        vec2 q8 = vec2(u * 11., h * 11. + .4), e8 = min(fract(q8), 1. - fract(q8)); vec3 patch_ = mix(vec3(.06, .11, .2), mix(vec3(.17, .09, .17), vec3(.07, .16, .17), step(.5, h1(floor(q8.x) + 9. * floor(q8.y)))), step(.45, h1(floor(q8.x) * 5. + floor(q8.y) * 3.)));
-        col = mix(col, patch_ * (.72 + .4 * smoothstep(.0, .12, min(e8.x, e8.y))), bed); col = mix(col, vec3(.3, .28, .34), pillow); col = mix(col, vec3(.11, .06, .04), board);
-      } else if (side == 1.) {
-        // Shelves with books and toys.
-        vec2 w = vec2(u + .05, h - .28); float box_ = soft(w, vec2(.55, .5), .02); vec2 c = vec2(w.x * 30., (w.y + .5) * 4.); float id = h1(floor(c.x) + floor(c.y) * 37.), tall = .45 + .4 * id, book = step(fract(c.y), tall) * step(.12, fract(c.y)) * smoothstep(.0, .12, fract(c.x)) * step(.16, h1(floor(c.x / 5.) + floor(c.y) * 11.));
-        vec3 hue = .5 + .5 * cos(6.283 * (id * 3. + vec3(0., .33, .67))); col = mix(col, vec3(.045, .028, .026), box_); col = mix(col, hue * vec3(.11, .085, .1) + .035, book * box_); col = mix(col, vec3(.14, .08, .05), box_ * smoothstep(.13, .1, abs(fract(c.y) - .02)));
-      } else if (side == 0.) {
-        // A wardrobe, and a string of paper flags.
-        float w = soft(vec2(u - .5, h - .3), vec2(.3, .56), .012), line = .74 + .1 * u * u - .06; vec2 f = vec2(fract(u * 9.) - .5, (line - h) * 9.);
-        col = mix(col, vec3(.085, .05, .04) * (.8 + .5 * n4(vec2(u * .6, h * .1)).r), w); col = mix(col, vec3(.03, .018, .016), w * smoothstep(.012, .006, abs(u - .5))); col += vec3(.3, .22, .1) * smoothstep(.02, .012, length(vec2(abs(u - .5) - .035, h - .26))) * w;
-        float tri = step(0., f.y) * smoothstep(.02, -.02, abs(f.x) - .36 * (1. - f.y / .9)) * step(f.y, .9); vec3 hue = .5 + .5 * cos(6.283 * (floor(u * 9.) * .37 + vec3(0., .33, .67))); col = mix(col, mix(hue, vec3(.6), .4) * .22, tri * (1. - w));
-      }
-      // The lamp on a table: a shade that glows, and its warm light on everything.
-      col *= .62 + vec3(3.2, 1.9, 1.15) * near + vec3(.25, .4, .8) * cool; col += vec3(.5, .24, .09) * hot * .8 + vec3(.05, .026, .012) * near;
-      if (side == 3.) {
-        vec2 w = vec2(u - .5, h - .33); float shade_ = smoothstep(.012, -.012, abs(w.x) - mix(.2, .12, smoothstep(-.12, .14, w.y))) * smoothstep(.135, .125, abs(w.y - .01)), foot = smoothstep(.01, -.01, abs(w.x) - .025 - .06 * smoothstep(-.22, -.3, w.y)) * step(w.y, -.1) * step(-.32, w.y), table = soft(vec2(w.x, h + .14), vec2(.36, .15), .012);
-        col = mix(col, vec3(.12, .065, .035) * (1. + 1.6 * smoothstep(-.06, .0, h)), table); col = mix(col, vec3(.3, .2, .12), foot); col = mix(col, vec3(1.5, .92, .46) * (1.1 - 1.6 * abs(w.y + .02)) * (.92 + .08 * cos(w.x * 90.)), shade_);
-      }
-      // Below the wall it becomes the floor.
-      col = mix(col, vec3(.15, .1, .1) * (.6 + 1.6 * near), smoothstep(.045, .035, h) * .8);
+      float h = d.y / max(abs(d.x), abs(d.z)); if (h > -.45) return room(d);
       // Boards, which go on where the floor of the map ends.
-      vec2 f = d.xz / max(.02, -d.y) * 3., b = vec2(f.x / 9., f.y / 1.25); float row = floor(b.y); b.x += h1(row) * 5.; float far = smoothstep(.05, .22, -d.y), id = h1(row * 7. + floor(b.x)), gap = smoothstep(.0, .05, min(fract(b.y), 1. - fract(b.y))) * smoothstep(.0, .008, min(fract(b.x), 1. - fract(b.x)));
-      vec3 boards = mix(vec3(.075, .036, .021), vec3(.15, .075, .04), .3 + mix(.18, n4(vec2(f.x * .03 + id, f.y * .4)).r * .3 + id * .35, far)) * mix(1., mix(.4, 1., gap), far);
-      return mix(col, boards * (.5 + 1.5 * near), smoothstep(.0, -.025, h));
+      vec2 f = d.xz / -d.y * 3., b = vec2(f.x / 9., f.y / 1.25); float row = floor(b.y); b.x += h1(row) * 5.; float id = h1(row * 7. + floor(b.x)), gap = smoothstep(.0, .05, min(fract(b.y), 1. - fract(b.y))) * smoothstep(.0, .008, min(fract(b.x), 1. - fract(b.x)));
+      return mix(vec3(.075, .036, .021), vec3(.15, .075, .04), .3 + n4(vec2(f.x * .03 + id, f.y * .4)).r * .3 + id * .35) * mix(.4, 1., gap) * .7;
     }`,
-  ground: `vec3 ground(vec2 p, vec2 slope, float r) {
+  ground: `${ROOM} vec3 ground(vec2 p, vec2 slope, float r) {
       // The floor lies right below the toys, much higher than the plane it is painted on.
-      p -= slope * 1.3; float R = length(p) * r / max(.001, length(p + slope * 1.3)), lamp = exp(-length(p / max(1., length(p) / max(R, .001)) - vec2(-1.15, .5)) * 1.1);
-      vec3 col; float w = fwidth(p.y) * 1.5 + .025;
-      if (R > 1.32) {
-        // Boards.
-        vec2 q = vec2(p.x / 9., p.y / 1.25); float row = floor(q.y); q.x += h1(row) * 5.; float id = h1(row * 7. + floor(q.x)), gap = smoothstep(0., w, min(fract(q.y), 1. - fract(q.y)) * 1.25) * smoothstep(0., w, min(fract(q.x), 1. - fract(q.x)) * 9.);
-        float grain = n4(vec2(p.x * .03 + id, p.y * .4)).r; col = mix(vec3(.075, .036, .021), vec3(.15, .075, .04), grain * .6 + id * .35) * mix(.35, 1., gap); col *= smoothstep(1.3, 1.42, R) * .6 + .4;
-      } else {
-        // The rug: calm in the middle, with a border at its edge.
-        float wool = n4(p * .9).a * .1 + n4(p * .13).g * .22, k = atan(p.y, p.x) / 6.2831853; col = mix(vec3(.036, .027, .062), vec3(.058, .036, .078), smoothstep(.2, 1.1, R)) * (.8 + wool);
-        float band = smoothstep(.012, .004, abs(R - 1.1) - .008) + smoothstep(.012, .004, abs(R - 1.27) - .012); float z = abs(fract(k * 44.) - .5) * 2.; col = mix(col, vec3(.075, .034, .07) * (.8 + wool), smoothstep(1.1, 1.11, R)); col = mix(col, vec3(.17, .115, .1) * (.7 + wool), clamp(band, 0., 1.) * .7 + smoothstep(.02, .0, abs(R - 1.15 - .07 * z) - .012) * .55);
+      p -= slope * 1.3; float R = length(p) / size, lamp = exp(-length(p / size - vec2(-1.15, .5)) * 1.1), w0 = fwidth(p.y) * 1.5 + .025;
+      // The walls stand around the rug, so that a low camera sees the room behind the battle. up: how high above the floor this is, or below 0 on the floor itself.
+      vec3 d = normalize(w - cameraPosition); float h = d.y / max(abs(d.x), abs(d.z)); vec2 way = max(abs(d.xz), vec2(.0001)), far = (size * 1.5 - cameraPosition.xz * sign(d.xz)) / way;
+      float up = min((cameraPosition.y + .4 + d.y * min(far.x, far.y)) / size, (h + .45) * 1.2), on = clamp(up / (fwidth(up) + .0005) + .5, 0., 1.);
+      vec3 col = vec3(0.), wall = vec3(0.); if (on > 0.) wall = mix(room(d), vec3(.12, .085, .09), smoothstep(.052, .046, up)) * (.55 + .45 * smoothstep(.0, .012, abs(up - .049)));
+      if (on < 1.) {
+        if (R > 1.32) {
+          // Boards.
+          vec2 q = vec2(p.x / 9., p.y / 1.25); float row = floor(q.y); q.x += h1(row) * 5.; float id = h1(row * 7. + floor(q.x)), gap = smoothstep(0., w0, min(fract(q.y), 1. - fract(q.y)) * 1.25) * smoothstep(0., w0, min(fract(q.x), 1. - fract(q.x)) * 9.);
+          float grain = n4(vec2(p.x * .03 + id, p.y * .4)).r; col = mix(vec3(.075, .036, .021), vec3(.15, .075, .04), grain * .6 + id * .35) * mix(.35, 1., gap); col *= (smoothstep(1.3, 1.42, R) * .6 + .4) * (1. - .55 * smoothstep(-.16, .0, up));
+        } else {
+          // The rug: calm in the middle, with a border at its edge.
+          float wool = n4(p * .9).a * .1 + n4(p * .13).g * .22, k = atan(p.y, p.x) / 6.2831853; col = mix(vec3(.036, .027, .062), vec3(.058, .036, .078), smoothstep(.2, 1.1, R)) * (.8 + wool);
+          float band = smoothstep(.012, .004, abs(R - 1.1) - .008) + smoothstep(.012, .004, abs(R - 1.27) - .012); float z = abs(fract(k * 44.) - .5) * 2.; col = mix(col, vec3(.075, .034, .07) * (.8 + wool), smoothstep(1.1, 1.11, R)); col = mix(col, vec3(.17, .115, .1) * (.7 + wool), clamp(band, 0., 1.) * .7 + smoothstep(.02, .0, abs(R - 1.15 - .07 * z) - .012) * .55);
+        }
+        col *= .75 + vec3(2.2, 1.45, .95) * lamp;
+        // Far away this plane fades into the sky, which shows a wall there. Take that out again, or the wall shines through the floor.
+        float full = smoothstep(3.6, 1.7, length(w.xz) / size) * smoothstep(.015, .17, -d.y); if (full < .99 && h > -.45) col = max(vec3(.01), (col - (1. - full) * room(d)) / max(full, .3));
       }
-      return col * (.75 + vec3(2.2, 1.45, .95) * lamp);
+      return mix(col, wall, on);
     }`,
   middle: `vec4 middle(vec2 p) {
       // A record that plays, with a hole in the middle where everything goes.
