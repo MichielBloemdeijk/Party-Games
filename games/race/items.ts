@@ -6,11 +6,11 @@ import { ahead, along, heightAt, lapOf, spot } from "./track.ts";
 // What is in the boxes. Whoever is behind gets the strong ones more often. Every hit costs about a second.
 
 export const ITEMS = {
-  juice: { name: "Juice Can", about: "Fills your battery and pushes", first: 2, last: 6 },
-  cone: { name: "Traffic Cone", about: "Drop it behind you", first: 5, last: 0.3 },
-  toy: { name: "Toy Car", about: "Chases whoever is in front of you", first: 1.2, last: 3.5 },
-  bag: { name: "Airbag", about: "Takes the next hit for you", first: 4, last: 1 },
-  safety: { name: "Safety Car", about: "The leader has to wait behind it", first: 0, last: 2.2 },
+  juice: { name: "Juice Can", short: "Juice", about: "Fills your battery", help: "a big gulp for your battery, and a push.", first: 2, last: 6 },
+  cone: { name: "Traffic Cone", short: "Cone", about: "Drops behind you", help: "lies on the road behind you. It also stops a Toy Car.", first: 5, last: 0.3 },
+  toy: { name: "Toy Car", short: "Toy Car", about: "Chases who is in front", help: "chases whoever is in front of you. Boost and it can hardly keep up.", first: 1.2, last: 3.5 },
+  bag: { name: "Airbag", short: "Airbag", about: "Takes the next hit", help: "takes the next hit for you, for a few seconds.", first: 4, last: 1 },
+  safety: { name: "Safety Car", short: "Safety", about: "Slows the leader", help: "the leader has to wait behind it, and fills the battery meanwhile.", first: 0, last: 2.2 },
 } as const;
 export type Item = keyof typeof ITEMS;
 export const ITEM_LIST = Object.keys(ITEMS) as Item[];

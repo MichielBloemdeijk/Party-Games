@@ -1,28 +1,35 @@
 import { colorOf, skinOf } from "../../../../core/client/character.ts";
 import { el, setText } from "../../../../core/client/dom.ts";
-import { head, nth } from "../../../../core/client/game-bits.ts";
+import { again, nth } from "../../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../../core/client/game-hud.ts";
 import type { HelpPart } from "../../../../core/client/help.ts";
+import { sounds } from "../../../../core/client/game-sounds.ts";
 import { stageOf } from "../../drive.ts";
-import { ITEMS, type Item } from "../../items.ts";
+import { ITEM_LIST, ITEMS, type Item } from "../../items.ts";
+import type { PracticeSim } from "../../practice.ts";
 import type { Fx, Player, RaceState } from "../../schema.ts";
 import type { Content } from "../../spec.ts";
 import { SPARKS } from "../cars/index.ts";
 import type { Seen } from "../seen.ts";
 import type { View } from "../view.ts";
+import { Behind } from "./behind.ts";
 import type { Key } from "./controls.ts";
+import { ICONS, icon } from "./icons.ts";
 import { MiniMap } from "./map.ts";
+import { Photo } from "./photo.ts";
+import { Table } from "./table.ts";
+import { clockOf, secondsOf } from "./times.ts";
+import { Tower } from "./tower.ts";
 
 /** What the speed on the screen is, for one metre per second. A little more than real, because that is more fun. */
 const SHOWN = 6.4;
-export const clockOf = (t: number): string => `${t >= 60 ? `${Math.floor(t / 60)}:` : ""}${(t % 60).toFixed(2).padStart(t >= 60 ? 5 : 1, "0")}`;
-const gapOf = (t: number): string => `+${t.toFixed(t < 10 ? 1 : 0)}`;
-const ICONS: Record<Item, string> = {
-  juice: '<path d="M7 5h10l1.500 4v11a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3V9zM14 0l3 1-1.500 4h-3z"/><path fill="#fff" d="M13 9l-5 7h3l-1 5 5-7h-3z"/>', cone: '<path d="M10 1h4l6 18h3v4H1v-4h3z"/><path fill="#fff" d="M8.700 7h6.600l1 3H7.700zM6.700 13h10.600l1 3H5.700z"/>',
-  toy: '<path d="M2 11l4-6h9l4 6h3v7H1v-7zM8 7l-2 4h5V7zm5 0v4h4l-2-4z"/><circle cx="6.500" cy="19" r="3.500"/><circle cx="17.500" cy="19" r="3.500"/><path d="M16 1h3v4h-3z"/>', bag: '<path d="M12 1a11 11 0 0 1 0 22 11 11 0 0 1 0-22z" opacity=".55"/><path d="M12 5a7 7 0 0 1 7 7h-3a4 4 0 0 0-4-4z" fill="#fff"/>',
-  safety: '<path d="M1 12l4-1 4-5h7l4 5 3 1v7H1zM10 8l-2 3h4V8zm4 0v3h3l-2-3z"/><circle cx="6.500" cy="19" r="3"/><circle cx="17.500" cy="19" r="3"/><path d="M8 2h8v3H8z" fill="#ffd23d"/>',
-};
-const icon = (i: string) => { const e = el("i"); e.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[i as Item] ?? ""}</svg>`; return e; };
+/** A finish this close, in seconds, gets a photo. */
+const CLOSE = 0.12;
+/** After the last race: seconds for its own order, before the winner of everything comes in. A round of another game has less time. */
+const OWN = 4.2, SHORT = 2.4;
+/** Seconds that the slot stays large after you got something. After that it is on the button. */
+const FRESH = 2.6;
+const STAR = "star";
 
 export function rulesText(content: Content, state: RaceState, touch: boolean): HelpPart[] {
   const m = content.modes[state.mode], items = m?.items && content.items.main.on;
@@ -32,84 +39,149 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
     "Your <b>battery</b> also fills when you brake late, and when you drive right behind somebody. <b>Boost</b> spends it.",
     "Close behind somebody on a straight with green lines? Your <b>wing</b> opens and you are faster.",
     "Drive over the pink arrows next to the road for <b>Surge</b>: you lose a moment, but your boost is stronger and cheaper for a while.",
-    ...(items ? ["Yellow boxes hold an item. Whoever is behind gets better ones."] : []),
     "Press Boost the moment the lights go out. Too early costs you.",
   ]];
-  return touch ? [["Controls", ["Left thumb: steer. Pull it down to brake.", "Buttons on the right: drift, boost and item."]], rules]
-    : [rules, ["Controls", ["<kbd>A</kbd> <kbd>D</kbd> or arrows: steer. <kbd>S</kbd> brake.", "<kbd>Space</kbd> drift. <kbd>Shift</kbd> boost. <kbd>E</kbd> or click: item.", "<kbd>H</kbd> this window, <kbd>Esc</kbd> menu."]]];
+  const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often."]]] : [];
+  return touch ? [["Controls", ["Left thumb: steer. Pull it down to brake.", "Buttons on the right: drift, boost and item."]], rules, ...boxes]
+    : [rules, ["Controls", ["<kbd>A</kbd> <kbd>D</kbd> or arrows: steer. <kbd>S</kbd> brake.", "<kbd>Space</kbd> drift. <kbd>Shift</kbd> boost. <kbd>E</kbd> or click: item.", "<kbd>H</kbd> this window, <kbd>Esc</kbd> menu."]], ...boxes];
 }
+
+export interface Shown { state: RaceState; content: Content; me: string; view: View; list: readonly Seen[]; own: Pick<Player, "power" | "spark" | "boosting" | "surge" | "drift">; touch: boolean; down: (k: Key) => boolean; dt: number; /** Your own practice, in the small window. */ practice?: PracticeSim }
 
 export class Hud {
   readonly kit: GameHud;
-  private place = el("b"); private of = el("span"); private lap = el("div", { className: "race-lap" }); private speed = el("b"); private bar = el("i"); private battery = el("div", { className: "race-battery" }, this.bar, el("span"));
-  private item = el("div", { className: "race-slot" }); private tower = el("div", { className: "race-tower" }); private lamps = el("div", { className: "race-lights" }, ...[0, 1, 2, 3, 4].map(() => el("i"))); private note = el("div", { className: "race-note" }); private table = el("div", { className: "race-table" });
-  private map = new MiniMap(); private root = el("div", { className: "race-hud" }, el("div", { className: "race-place" }, this.place, this.of), this.lap, this.map.root, this.tower, this.item, el("div", { className: "race-dash" }, el("div", { className: "race-speed" }, this.speed, el("span", {}, "km/h")), this.battery), this.lamps, this.note, this.table);
-  private rows = new Map<string, { row: HTMLElement; n: HTMLElement; gap: HTMLElement; key: string }>(); private slot = ""; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private flash = 0; private words = ""; private spin = 0; private tableKey = "";
-  private card: Card = { name: "Whoosh", icon: '<path d="M1 14l6-2 4-5h6l3 5 3 2v4H1z"/><circle cx="6.500" cy="18.500" r="3.200"/><circle cx="17.500" cy="18.500" r="3.200"/>', goal: "Get there first!", tip: "Drift to fill your battery.", about: "", colors: ["#7a3df0", "#2a1a66", "#4dffc3"] };
+  readonly photo = new Photo(); readonly behind = new Behind();
+  private place = el("b"); private of = el("span"); private rank = el("div", { className: "race-place" }, this.place, this.of);
+  private lapNo = el("b"); private lapTime = el("span"); private lap = el("div", { className: "race-lap" }, this.lapNo, this.lapTime);
+  private speed = el("b"); private bar = el("i"); private bank = el("u"); private battery = el("div", { className: "race-battery" }, this.bar, this.bank, el("span"));
+  private front = el("div", { className: "gap front" }, el("b"), el("em")); private back = el("div", { className: "gap back" }, el("b"), el("em")); private tag = el("div", { className: "race-tag" });
+  private item = el("div", { className: "race-slot" }); private lamps = el("div", { className: "race-lights" }, el("div", {}, ...[0, 1, 2, 3, 4].map(() => el("i"))), el("p")); private note = el("div", { className: "race-note" }); private title = el("div", { className: "race-title" }, el("small"), el("b"), el("span"));
+  private lesson = el("div", { className: "race-lesson" }); private step = ""; private stepped = 0; private map = new MiniMap(); private tower = new Tower(); private table = new Table();
+  private root = el("div", { className: "race-hud" }, this.rank, this.lap, this.map.root, this.tower.root, this.item,
+    el("div", { className: "race-dash" }, el("div", { className: "over" }, this.front, this.tag, this.back), el("div", { className: "race-speed" }, this.speed, el("span", {}, "km/h")), this.battery), this.behind.root, this.lamps, this.title, this.lesson, this.note, this.table.root, this.photo.root);
+  private slot = ""; private fresh = 0; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private flash = 0; private words = ""; private spin = 0; private was = 0; private ended = 0; private long = 0; private last: { id: string; n: number; t: number } | null = null; private touch = false;
+  private buttons: Record<"drift" | "boost" | "item", HTMLElement>;
+  private card: Card = { name: "Whoosh", icon: '<path d="M1 14l6-2 4-5h6l3 5 3 2v4H1z"/><circle cx="6.500" cy="18.500" r="3.200"/><circle cx="17.500" cy="18.500" r="3.200"/>', goal: "Get there first!", tip: "Drift to fill your battery. Boost to spend it.", about: "", demo: "race", colors: ["#7a3df0", "#2a1a66", "#4dffc3"] };
 
   constructor(onMenu: () => void, buttons: Record<"drift" | "boost" | "item", HTMLElement>) {
+    this.buttons = buttons;
     this.kit = new GameHud({ menu: onMenu }); this.kit.root.prepend(this.root);
-    this.kit.dress(buttons.drift, "Drift", "turn"); this.kit.dress(buttons.boost, "Boost", "launch"); this.kit.dress(buttons.item, "Item", "star");
+    this.kit.dress(buttons.drift, "Drift", "turn"); this.kit.dress(buttons.boost, "Boost", "launch"); this.kit.dress(buttons.item, "Item", STAR);
   }
-  say(text: string, seconds = 1.6): void { this.words = text; this.flash = seconds; }
+  /** A line below the lap. `kind` colours it. */
+  say(text: string, seconds = 1.6, kind = ""): void { this.words = text; this.flash = seconds; this.note.dataset.kind = kind; }
+  /** Nothing from before is left, when a race or a practice begins. */
+  clear(): void { this.flash = 0; this.photo.clear(); this.table.clear(); this.last = null; this.slot = ""; this.fresh = 0; }
 
-  update(o: { state: RaceState; content: Content; me: string; view: View; list: readonly Seen[]; own: Pick<Player, "power" | "spark" | "boosting" | "surge" | "drift">; touch: boolean; down: (k: Key) => boolean; dt: number }): void {
-    const { state: s, content, me, view, list, own, dt } = o, self = s.players.get(me)!, playing = s.phase === "playing", waiting = playing && (s.stage === "intro" || s.stage === "lights"), racing = playing && !waiting && s.stage !== "table";
-    this.people.length = 0; this.heads.clear();
-    for (const [id, p] of s.players) if (p.inGame) this.people.push({ id, name: p.name, color: colorOf(p), skin: skinOf(content, p), points: p.kos, place: s.phase === "results" ? p.place : undefined });
-    for (const q of list) { const at = view.toScreen(q.x, q.y, q.z + 1.9); if (!at.behind && (q.mine || Math.hypot(q.x - (view.camera.position.x), q.y - view.camera.position.z) < 75)) this.heads.set(q.id, at); }
-    if (!waiting && racing) this.heads.delete(me);
+  update(o: Shown): void {
+    const { state: s, content, me, view, list, own, dt } = o, self = s.players.get(me)!, playing = s.phase === "playing", waiting = playing && (s.stage === "intro" || s.stage === "lights"), racing = playing && !waiting && s.stage !== "table", small = o.touch || Math.min(innerWidth, innerHeight) < 530;
+    this.touch = o.touch; this.people.length = 0; this.heads.clear();
+    // The last race has its own order first, and the winner of everything after that.
+    if (s.phase === "results") { this.long = Math.max(this.long, s.timer); this.ended += dt; } else this.long = this.ended = 0;
+    const own2 = this.long > 11 ? OWN : SHORT, hold = s.phase === "results" && (this.ended < own2 || this.photo.on > 0) && s.timer > 5, tabled = this.photo.on <= 0 && ((playing && s.stage === "table") || hold);
+    for (const [id, p] of s.players) if (p.inGame) this.people.push({ id, name: p.name, color: colorOf(p), skin: skinOf(content, p), points: s.races > 1 ? p.kos : undefined, text: s.races > 1 ? undefined : p.time ? clockOf(p.time) : "Too late", place: s.phase === "results" ? p.place : undefined });
+    for (const q of list) { const at = view.toScreen(q.x, q.y, q.z + 1.9); if (!at.behind && (q.mine || Math.hypot(q.x - view.camera.position.x, q.y - view.camera.position.z) < 75)) this.heads.set(q.id, at); }
+    // On the grid you look for yourself, so a name in the same place has to go.
+    const you = this.heads.get(me); if (!waiting && racing) this.heads.delete(me); else if (you && !racing) for (const [id, at] of this.heads) if (id !== me && Math.abs(at.x - you.x) < 70 && Math.abs(at.y - you.y) < 60) this.heads.delete(id);
+    const held = self.item && !self.roll ? (self.item as Item) : "";
     // The numbers of the kit would run at the same time as the lights, so it stops at the number that takes the card away.
     const first = waiting && s.race === 0 && content.modes[s.mode]?.countdown > 0;
-    this.card.name = content.levels[s.level]?.name ?? "Whoosh"; this.card.about = `${s.races > 1 ? `${s.races} races. ` : ""}Most points wins.`;
+    this.card.name = (!o.practice && content.levels[s.level]?.name) || "Whoosh"; this.card.about = `${s.races > 1 ? `${s.races} races. ` : ""}Most points wins.`; this.card.goal = s.races > 1 ? `${s.races} races, most points wins!` : "Get there first!";
     this.kit.update({
-      phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null,
-      actions: [{ label: "Boost", key: "Shift", how: "Boost on the straights", sign: "launch", ready: own.power / 100, down: o.down("boost") }, { label: "Drift", key: "Space", how: "Drift for sparks", sign: "turn", down: o.down("drift") }, { label: "Item", key: "E", how: "Use what you found", sign: "star", ready: self.item && !self.roll ? 1 : 0, down: o.down("item") }],
+      phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null, hold,
+      actions: [{ label: "Boost", key: "Shift", how: "Boost on the straights", sign: "launch", ready: own.power / 100, down: o.down("boost") }, { label: "Drift", key: "Space", how: "Drift for sparks", sign: "turn", down: o.down("drift") }, { label: held ? ITEMS[held].short : "Item", key: "E", how: "Use what you found", sign: (held ? ICONS[held] : STAR) as never, ready: held ? 1 : 0, down: o.down("item") }],
       winner: s.winner.split(" wins")[0], verb: s.races > 1 ? "the Grand Prix" : "the race",
     }, dt);
+    if (o.touch) { this.kit.dress(this.buttons.item, "Item", (held ? ICONS[held] : STAR) as never); const word = this.buttons.item.querySelector("span"); if (word) setText(word, held ? ITEMS[held].short : "Item"); this.buttons.item.dataset.item = held; }
 
-    this.root.classList.toggle("on", playing || (s.phase === "countdown" && s.lights > 0)); this.root.classList.toggle("racing", racing); this.root.classList.toggle("tabled", playing && s.stage === "table");
+    this.root.classList.toggle("on", playing || hold || (s.phase === "countdown" && s.lights > 0)); this.root.classList.toggle("racing", racing); this.root.classList.toggle("tabled", tabled); this.root.classList.toggle("there", self.time > 0); this.root.classList.toggle("small", small);
     if (racing || waiting) {
-      const count = this.people.length; setText(this.place, String(self.place || count)); setText(this.of, `${nth(self.place || count).replace(/\d+/, "")} / ${count}`);
-      setText(this.lap, self.time ? "Finished" : `Lap ${self.lap}/${s.laps}`); setText(this.speed, String(Math.round((list.find((q) => q.mine)?.speed ?? 0) * SHOWN)));
-      this.map.draw(view.track, list); this.towers(s, me);
+      const count = this.people.length, place = self.place || count;
+      if (place !== this.was) { if (this.was && racing) { this.rank.classList.toggle("worse", place > this.was); again(this.rank, "moved"); } this.was = place; }
+      setText(this.place, String(place)); setText(this.of, `${nth(place).replace(/\d+/, "")} / ${count}`);
+      const final = self.lap >= s.laps && s.laps > 1 && !self.time; this.lap.classList.toggle("final", final);
+      setText(this.lapNo, self.time ? "Finished" : final ? "Last lap" : s.laps > 1 ? `Lap ${self.lap}/${s.laps}` : "Race"); setText(this.lapTime, waiting ? "" : self.time ? clockOf(self.time) : `${Math.floor(self.lapTime / 60)}:${(self.lapTime % 60).toFixed(1).padStart(4, "0")}`);
+      setText(this.speed, String(Math.round((list.find((q) => q.mine)?.speed ?? 0) * SHOWN)));
+      this.map.draw(view.track, list); this.tower.update(s, this.people, me, small); this.near(s, me, self);
     }
-    this.bar.style.width = `${own.power.toFixed(1)}%`; const stage = stageOf(content.drive.main, own.spark); this.battery.style.setProperty("--spark", own.drift && stage ? SPARKS[stage] : "transparent"); this.battery.classList.toggle("boosting", own.boosting); this.battery.classList.toggle("surge", own.surge > 0); this.battery.classList.toggle("low", own.power < 8);
-    this.spin += dt; const rolling = self.roll > 0, show = rolling ? Object.keys(ITEMS)[Math.floor(this.spin * 14) % 5] : self.item;
-    if (show !== this.slot) { this.slot = show; this.item.replaceChildren(...(show ? [icon(show), el("span", {}, rolling ? "" : ITEMS[show as Item]?.name ?? "")] : [])); this.item.dataset.item = show; }
-    this.item.classList.toggle("rolling", rolling); this.item.classList.toggle("got", !!self.item && !rolling);
-    const on = s.phase === "countdown" ? s.lights : waiting ? s.lights : 0, green = s.stage === "race" && s.clock < 1.2 && playing; this.lamps.classList.toggle("on", on > 0 || green || (waiting && s.stage === "lights")); this.lamps.classList.toggle("go", green); [...this.lamps.children].forEach((l, i) => l.classList.toggle("lit", on > i));
-    this.flash -= dt; const line = this.flash > 0 ? this.words : s.stage === "intro" && playing ? `Race ${s.race + 1} of ${s.races}: ${content.levels[s.track]?.name}` : racing && s.stage === "flag" && !self.time ? `${Math.ceil(s.left)} seconds left` : racing && self.wing ? "Wing open" : racing && self.draft > 0.45 ? "Slipstream" : "";
+    this.behind.update(s, list, { power: own.power, item: held, bag: self.bag }, racing && !self.time, o.touch);
+    this.energy(content, own, self, s);
+    this.holding(self, held, dt);
+    this.signals(s, content, self, waiting, playing, o); this.teach(o.practice, own, o.touch, dt);
+    this.flash -= dt; const line = this.flash > 0 ? this.words : racing && s.stage === "flag" ? (self.time ? "" : `${Math.ceil(s.left)} seconds left`) : "";
+    if (this.flash <= 0) this.note.dataset.kind = "";
     setText(this.note, line); this.note.classList.toggle("on", !!line);
-    if (playing && s.stage === "table") this.points(s, content);
+    if (playing && s.stage === "table") this.photo.hurry();
+    this.photo.update(dt); if (this.photo.on > 0 && !(racing || s.phase === "results" || tabled)) this.photo.clear();
+    if (tabled) this.table.update(s, content, this.people, me, dt);
   }
 
-  private towers(s: RaceState, me: string): void {
-    for (const [id, r] of this.rows) if (!s.players.get(id)?.inGame) { r.row.remove(); this.rows.delete(id); }
-    for (const p of this.people) {
-      const q = s.players.get(p.id)!, key = p.name + p.color + JSON.stringify(p.skin); let r = this.rows.get(p.id);
-      if (r?.key !== key) { r?.row.remove(); const n = el("b"), gap = el("em"), row = el("div", { className: p.id === me ? "mine" : "" }, n, head(p), el("span", {}, p.name), gap); row.style.setProperty("--c", p.color); this.tower.append(row); this.rows.set(p.id, (r = { row, n, gap, key })); }
-      setText(r.n, String(q.place)); setText(r.gap, q.time ? (q.place === 1 ? clockOf(q.time) : gapOf(q.gap)) : q.place === 1 ? "Leader" : gapOf(q.gap)); r.row.style.setProperty("--n", String(q.place - 1));
-    }
-    this.tower.style.setProperty("--count", String(this.people.length));
+  /** The battery, and what the drift you are in will pay. */
+  private energy(content: Content, own: Shown["own"], self: Player, s: RaceState): void {
+    const R = content.drive.main, stage = stageOf(R, own.spark), pays = own.drift && stage ? [0, R.charge1, R.charge2, R.charge3][stage] * (content.classes[self.cls]?.charge ?? 1) : 0, b = this.battery;
+    this.bar.style.width = `${own.power.toFixed(1)}%`; this.bank.style.left = `${own.power.toFixed(1)}%`; this.bank.style.width = `${Math.min(100 - own.power, pays).toFixed(1)}%`;
+    b.style.setProperty("--spark", pays ? SPARKS[stage] : "transparent"); b.classList.toggle("boosting", own.boosting); b.classList.toggle("surge", own.surge > 0); b.classList.toggle("low", own.power < 8);
+    // One word about what helps you now, and what does not.
+    const [text, kind] = self.time ? ["", ""] : self.slow < 0.93 ? ["Safety Car: charging", "wait"] : own.surge > 0 ? [`Surge ${Math.ceil(own.surge)}`, "surge"] : self.bag > 0 ? [`Airbag ${Math.ceil(self.bag)}`, "bag"] : self.wing ? ["Wing open", "wing"] : self.draft > 0.45 ? ["Slipstream", "draft"] : ["", ""];
+    if (text) setText(this.tag, text); this.tag.classList.toggle("on", !!text && s.stage !== "table"); if (kind) this.tag.dataset.kind = kind;
   }
-  private points(s: RaceState, content: Content): void {
-    const list = this.people.map((p) => ({ p, q: s.players.get(p.id)! })).sort((a, b) => b.q.kos - a.q.kos || a.q.place - b.q.place), key = `${s.race}|${list.map(({ p, q }) => p.id + q.kos).join()}`;
-    if (key === this.tableKey) return; this.tableKey = key;
-    this.table.replaceChildren(el("h2", {}, s.races > 1 ? `After race ${s.race + 1} of ${s.races}` : content.levels[s.track]?.name ?? ""), ...list.map(({ p, q }, i) => { const r = el("div", {}, el("b", {}, String(i + 1)), head(p), el("span", {}, p.name), el("em", {}, `+${q.got}`), el("strong", {}, String(q.kos))); r.style.setProperty("--c", p.color); return r; }));
+  /** The names and seconds of whoever is right in front of you and right behind you. */
+  private near(s: RaceState, me: string, self: Player): void {
+    const at = (n: number) => this.people.find((p) => s.players.get(p.id)!.place === n), a = self.time ? undefined : at(self.place - 1), b = self.time ? undefined : at(self.place + 1);
+    for (const [e, p, gap] of [[this.front, a, self.ahead], [this.back, b, b ? s.players.get(b.id)!.ahead : 0]] as const) {
+      e.classList.toggle("on", !!p && s.stage === "race" && s.clock > 4); if (!p) continue;
+      setText(e.children[0], p.name); setText(e.children[1], secondsOf(gap)); e.style.setProperty("--c", p.color); e.classList.toggle("close", gap < 0.6);
+    }
+  }
+  /** What is in your hands: first a roll, then large with what it does, and after that only on its button. */
+  private holding(self: Player, held: string, dt: number): void {
+    this.spin += dt; const rolling = self.roll > 0, show = rolling ? ITEM_LIST[Math.floor(this.spin * 13) % ITEM_LIST.length] : held;
+    if (show !== this.slot || (!rolling && this.item.classList.contains("rolling"))) {
+      this.slot = show; this.item.dataset.item = show;
+      if (show) this.item.replaceChildren(icon(show), ...(rolling ? [] : [el("div", {}, el("b", {}, ITEMS[show as Item].name), el("span", {}, ITEMS[show as Item].about))]));
+      if (show && !rolling) { this.fresh = FRESH; again(this.item, "in"); }
+    }
+    this.fresh -= dt; this.item.classList.toggle("rolling", rolling); this.item.classList.toggle("on", rolling || (!!held && this.fresh > 0));
+  }
+  /** In practice there is one line that says what to do now. */
+  private teach(p: PracticeSim | undefined, own: Shown["own"], touch: boolean, dt: number): void {
+    this.root.classList.toggle("learning", !!p); this.stepped += dt; if (!p) return;
+    const key = (k: string, name: string) => (touch ? `<kbd>${name}</kbd>` : `<kbd>${k}</kbd>`), side = p.corner.dir < 0 ? "left" : "right", arrow = side === "left" ? "&#9664;" : "&#9654;";
+    const text = p.step === 1 ? (own.drift ? (p.sparks ? "Sparks! Let go after the corner" : "Yes! Hold it until you see sparks") : `In the corner: hold ${key("Space", "Drift")} and steer ${side} ${arrow}`)
+      : p.step === 2 ? `Your battery is full. Hold ${key("Shift", "Boost")} and overtake!` : "Drift, boost, overtake. That is all of it!";
+    if (text !== this.step) { const next = this.step.slice(0, 6) !== text.slice(0, 6); this.step = text; this.lesson.innerHTML = text; this.stepped = 0; if (next) again(this.lesson, "in"); }
+    this.lesson.dataset.step = p.step === 1 && own.drift ? "good" : String(p.step); this.lesson.classList.toggle("on", p.step < 3 || this.stepped < 4);
+  }
+  /** The lamps above the road, and the name of the next track. */
+  private signals(s: RaceState, content: Content, self: Player, waiting: boolean, playing: boolean, o: Shown): void {
+    const on = s.phase === "countdown" || waiting ? s.lights : 0, green = s.stage === "race" && s.clock < 1 && playing && content.modes[s.mode]?.winBy !== "none" && !o.practice;
+    this.lamps.classList.toggle("on", !o.practice && (on > 0 || green || (waiting && s.stage === "lights"))); this.lamps.classList.toggle("go", green);
+    [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
+    setText(this.lamps.children[1], green ? (self.react ? "" : "Boost!") : `${o.touch ? "Tap Boost" : "Press Shift"} when they go out`);
+    const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
+    if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, `${s.laps} laps`); }
   }
 
   event(f: Fx, s: RaceState, me: string): void {
-    const name = (id: string) => s.players.get(id)?.name ?? "";
-    if (f.k === "go" && s.race > 0) this.kit.call("Go!", { seconds: 0.8, color: "#35ff6e" });
+    const name = (id: string) => s.players.get(id)?.name ?? "", self = s.players.get(me);
+    if (f.k === "go") { this.clear(); if (s.race > 0) this.kit.call("Go!", { seconds: 0.8, color: "#35ff6e" }); }
     if (f.k === "points" || !("id" in f)) return;
-    if (f.k === "start" && f.id === me) this.kit.call(f.t < 0 ? "Too early!" : f.t < 0.22 ? "Perfect start!" : "Good start!", { small: f.t > 0 ? `${f.t.toFixed(2)} seconds` : "", color: f.t < 0 ? "#ff5a4f" : "#4dffc3", seconds: 1.1 });
-    if (f.k === "surge" && f.id === me) this.kit.call("Surge!", { small: "Stronger boost", color: "#ff5cf0", seconds: 1 });
-    if (f.k === "lap" && f.id === me && f.n < s.laps) this.say(`${clockOf(f.t)}${f.best === 2 ? ", fastest lap!" : f.best ? ", your best" : ""}`, 2.4);
-    if (f.k === "last") this.kit.call("Last lap!", { seconds: 1.1, color: "#ffd23d" });
-    if (f.k === "finish" && f.id === me) this.kit.call(f.n === 1 ? "You win!" : `${nth(f.n)}!`, { small: clockOf(f.t), seconds: 2.4, color: "#ffd23d" });
-    if (f.k === "hit") { if (f.id === me) this.say(`${name(f.by) || "Something"} got you`, 1.2); else if (f.by === me) this.kit.tell(me, `hit ${name(f.id)}`, f.id); }
-    if (f.k === "saved" && f.id === me) this.say("Airbag!", 1);
-    if (f.k === "safety") { if (f.id === me) this.kit.call("Safety Car!", { small: `Sent by ${name(f.by)}`, color: "#ffb020", seconds: 1.6 }); else this.kit.tell(f.by, "sent the Safety Car to", f.id); }
+    const mine = f.id === me;
+    if (f.k === "start" && mine) this.kit.call(f.t < 0 ? "Too early!" : f.t < 0.22 ? "Perfect start!" : "Good start!", { small: f.t > 0 ? `${f.t.toFixed(2)} seconds` : "Your motor stutters", color: f.t < 0 ? "#ff5a4f" : "#4dffc3", seconds: 1.1 });
+    if (f.k === "surge" && mine) this.kit.call("Surge!", { small: "Stronger boost", color: "#ff5cf0", seconds: 1 });
+    if (f.k === "lap" && f.n < s.laps) {
+      if (f.best === 2 && f.n > 1) this.say(`Fastest lap: ${mine ? "you" : name(f.id)}, ${clockOf(f.t)}`, 2.6, "record");
+      else if (mine) this.say(`${clockOf(f.t)}${f.best ? ", your best" : ""}`, 2.4, f.best ? "best" : "");
+    }
+    if (f.k === "last") { const p = self; if (f.id === me || !p || !p.time) this.kit.call("Last lap!", { small: f.id === me ? "You lead" : `${name(f.id)} leads`, seconds: 1.2, color: "#ffd23d" }); }
+    if (f.k === "finish") {
+      if (mine) this.kit.call(f.n === 1 ? "You win!" : `${nth(f.n)}!`, { small: clockOf(f.t), seconds: 1.6, color: "#ffd23d" });
+      const a = this.last && this.people.find((p) => p.id === this.last!.id), b = this.people.find((p) => p.id === f.id);
+      if (a && b && this.last!.n === f.n - 1 && f.t - this.last!.t < CLOSE && (f.n === 2 || mine || this.last!.id === me)) { this.photo.show(a, b, f.t - this.last!.t, s.players.get(f.id) ? Math.hypot(s.players.get(f.id)!.vx, s.players.get(f.id)!.vy) : 50, f.n - 1); this.photo.root.classList.toggle("aside", !self?.time && !mine); sounds.stamp(); }
+      this.last = { id: f.id, n: f.n, t: f.t };
+    }
+    if (f.k === "hit") { if (mine) this.say(f.by === me ? "Your own cone!" : `${name(f.by) || "Something"} got you`, 1.3, "bad"); else if (f.by === me) this.kit.tell(me, "got", f.id); }
+    if (f.k === "saved") { if (mine) this.say("Your Airbag took it", 1.2, "best"); else if (f.by === me) this.say(`${name(f.id)} had an Airbag`, 1.2); }
+    if (f.k === "safety") { if (mine) this.kit.call("Safety Car!", { small: `Sent by ${name(f.by)}`, color: "#ffb020", seconds: 1.5 }); else this.kit.tell(f.by, "sent the Safety Car to", f.id); }
   }
 }

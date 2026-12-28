@@ -1,0 +1,49 @@
+import { el, setText } from "../../../../core/client/dom.ts";
+import { head, type Someone } from "../../../../core/client/game-bits.ts";
+import { sounds } from "../../../../core/client/game-sounds.ts";
+import type { RaceState } from "../../schema.ts";
+import type { Content } from "../../spec.ts";
+import { levelMap } from "./map.ts";
+import { clockOf, gapOf } from "./times.ts";
+
+/** Seconds that the order of this race is shown, before everybody moves to where they are in the whole Grand Prix. */
+const RACE = 2.7;
+interface Row { e: HTMLElement; n: HTMLElement; total: HTMLElement; id: string; first: number; then: number; before: number; now: number }
+
+/** After a race: how it went, then what that means for the points, and what comes next. */
+export class Table {
+  readonly root = el("div", { className: "race-table" });
+  private title = el("h2"); private list = el("div", { className: "rows" }); private next = el("div", { className: "next" });
+  private rows: Row[] = []; private key = ""; private t = 0; private turned = false;
+  constructor() { this.root.append(this.title, this.list, this.next); }
+  clear(): void { this.key = ""; }
+
+  /** `more`: there is another race after this one, or a total to show. */
+  update(s: RaceState, content: Content, people: readonly Someone[], me: string, dt: number): void {
+    const key = `${s.race}|${people.map((p) => p.id).sort().join()}`;
+    if (key !== this.key) { this.key = key; this.build(s, content, people, me); }
+    this.t += dt;
+    const long = s.races > 1, turn = long && this.t > RACE;
+    if (turn && !this.turned) { this.turned = true; setText(this.title, s.race + 1 < s.races ? `After ${s.race + 1} of ${s.races} races` : "Grand Prix"); this.root.classList.add("sum"); sounds.up(); }
+    for (const r of this.rows) {
+      r.e.style.setProperty("--n", String(turn ? r.then : r.first)); setText(r.n, String((turn ? r.then : r.first) + 1));
+      // The points count up while everybody moves.
+      const k = Math.max(0, Math.min(1, (this.t - RACE + 0.4) / 0.9)); setText(r.total, long ? String(Math.round(r.before + (r.now - r.before) * k)) : "");
+    }
+  }
+  private build(s: RaceState, content: Content, people: readonly Someone[], me: string): void {
+    this.t = 0; this.turned = false; this.root.classList.remove("sum");
+    const all = people.map((p) => ({ p, q: s.players.get(p.id)! })), order = [...all].sort((a, b) => a.q.place - b.q.place), sum = [...all].sort((a, b) => b.q.kos - a.q.kos || a.q.place - b.q.place), level = content.levels[s.track], first = Math.min(...all.map(({ q }) => q.time || Infinity)), after = s.race + 1 < s.races;
+    setText(this.title, s.races > 1 ? `Race ${s.race + 1}: ${level?.name ?? ""}` : level?.name ?? "");
+    this.root.style.setProperty("--count", String(all.length)); this.root.classList.toggle("many", all.length > 8); this.root.classList.toggle("points", s.races > 1);
+    this.rows = order.map(({ p, q }, i) => {
+      const n = el("b"), total = el("strong"), when = q.time ? (q.time === first ? clockOf(q.time) : gapOf(q.time - first)) : "Too late", e = el("div", { className: `${p.id === me ? "mine" : ""}${s.recordBy === p.id ? " fast" : ""}` }, n, head(p), el("span", {}, p.name), el("i", { className: "lap" }, s.recordBy === p.id ? `Fastest lap ${clockOf(s.record)}` : ""), el("em", {}, when), el("u", {}, `+${q.got}`), total);
+      e.style.setProperty("--c", p.color); e.style.setProperty("--i", String(i));
+      return { e, n, total, id: p.id, first: i, then: sum.findIndex((o) => o.p === p), before: q.kos - q.got, now: q.kos };
+    });
+    this.list.replaceChildren(...this.rows.map((r) => r.e));
+    const to = after ? this.after(s, content) : undefined;
+    this.next.hidden = !to; if (to) this.next.replaceChildren(levelMap(to), el("div", {}, el("small", {}, "Next"), el("b", {}, to.name)));
+  }
+  private after(s: RaceState, content: Content) { const ids = Object.keys(content.levels); return content.levels[ids[(Math.max(0, ids.indexOf(s.track)) + 1) % ids.length]]; }
+}

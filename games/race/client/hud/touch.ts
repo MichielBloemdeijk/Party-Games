@@ -1,4 +1,5 @@
 import { el } from "../../../../core/client/dom.ts";
+import { pointed } from "../../../../core/client/frame.ts";
 
 /** Pixels that the left thumb moves for a full turn of the wheel. */
 const REACH = 54;
@@ -25,7 +26,7 @@ export class Touch {
       e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur();
       const name = this.at(e.clientX, e.clientY);
       if (name) this.press(e.pointerId, name);
-      else if (e.clientX < innerWidth * 0.5) this.wheel ??= { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+      else { const { x, y } = pointed(e); if (x < innerWidth * 0.5) this.wheel ??= { id: e.pointerId, ox: x, oy: y, x: 0, y: 0 }; }
     };
     this.root.addEventListener("pointerdown", start);
     document.getElementById("game")!.addEventListener("pointerdown", start);
@@ -34,8 +35,8 @@ export class Touch {
       const w = this.wheel;
       if (w?.id === e.pointerId) {
         // The middle comes along when the thumb goes too far, so turning back is always at once.
-        const dx = e.clientX - w.ox; if (Math.abs(dx) > REACH * 1.25) w.ox = e.clientX - Math.sign(dx) * REACH * 1.25;
-        w.x = (e.clientX - w.ox) / REACH; w.y = (e.clientY - w.oy) / REACH;
+        const { x, y } = pointed(e), dx = x - w.ox; if (Math.abs(dx) > REACH * 1.25) w.ox = x - Math.sign(dx) * REACH * 1.25;
+        w.x = (x - w.ox) / REACH; w.y = (y - w.oy) / REACH;
         return;
       }
       // Slide from one button to the next without lifting the thumb.
