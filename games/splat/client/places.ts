@@ -41,7 +41,7 @@ function blimp(b: Builder): (t: number) => void {
   let start = 0;
   for (const [end, color] of [[0.21, red], [0.25, pale], [0.29, "#ffc64c"], [0.69, pale], [0.74, navy], [0.8, "#ffc64c"], [1, red]] as const) {
     const strip = new THREE.SphereGeometry(1, 16, Math.max(2, Math.ceil((end - start) * 18)), 0, Math.PI * 2, start * Math.PI, (end - start) * Math.PI);
-    skin.add(strip, 0, 0, 0, color, NONE, 0, 0, -HALF, 10, 4.2, 4.2);
+    skin.add(strip, 0, 0, 0, color, NONE, 0, 0, -HALF, 4.2, 10, 4.2);
     strip.dispose();
     start = end;
   }
