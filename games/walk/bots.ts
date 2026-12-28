@@ -1,6 +1,6 @@
 import { offer } from "./acts.ts";
 import { offBeat } from "./move.ts";
-import { LANE, ZONE, dry, finish, holesIn, within } from "./road.ts";
+import { BARRIER, LANE, ZONE, bumpsIn, dry, finish, holesIn, inSplit, sideOf, within } from "./road.ts";
 import { CAR, CROW, FAN, type Player } from "./schema.ts";
 import type { WalkSim } from "./sim.ts";
 
@@ -39,6 +39,7 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
   const say = (list: string[]) => { if (!p.bot) return; sim.emit({ k: "say", id, text: list[Math.floor(rng() * list.length)] }); b.chat = 18 + rng() * 40; };
   if ((b.chat -= sim.content.bots[s.botLevel]?.reaction ?? 0.2) < 0) say(p.legs < 35 ? TIRED : FINE);
   const o = offer(s, id, p, W), at = sim.spotOf(p.x), gap = p.x - s.bus, others = up.filter(([i]) => i !== id), xs = up.map(([, q]) => q.x).sort((x, y) => y - x), mean = xs.reduce((x, y) => x + y, 0) / xs.length;
+  if (s.things.has(p.by)) return;
   if (p.by) { b.a = p.legs > 80 || (rng() < 0.03 && gap < 9); return; }
   if (p.down > 0) return;
 
@@ -55,12 +56,19 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
     if (t.kind === "peel" && dx > 0 && dx < 3 + skill * 3 && Math.abs(dy) < 1 && rng() < 0.4 + skill * 0.5) { to = p.y + (dy > 0 ? -1.4 : 1.4); urgent = 1; }
     if (t.kind === "cow" && dx > -1 && dx < 6 && Math.abs(dy) < 1.7) { const way = Math.sin(t.a) > 0 ? 1 : -1; to = t.y - way * 2.2; if (Math.abs(to) > W.half) to = t.y + way * 2.2; urgent = 1; }
     if (t.kind === "lamp" && !t.owner && dx > -0.5 && dx < 6 && b.kind > 0.35) { to = t.y; urgent = 1; }
+    if (t.kind === "umbrella" && !t.owner && dx > -0.5 && dx < 6 && b.kind > 0.25) { to = t.y; urgent = 1; }
+    // Under the umbrella it is dry.
+    if (t.kind === "umbrella" && t.owner && t.owner !== id && Math.abs(dx) < 5) { to = t.y + (dy > 0 ? -1.2 : 1.2); urgent = 1; }
+    if (t.kind === "coffee" && dx > 0 && dx < 11 && gap > 8 && b.bold > 0.3) { to = t.y; urgent = 1.3; }
+    if (t.kind === "bike" && t.n === 0 && dx > -0.5 && dx < 9) { to = t.y; urgent = 1; }
+    if (t.kind === "van" && t.n > 0 && dx > -1.2 && dx < 11 && p.legs < 88 && gap > 6 && !p.eat) { to = W.half - 0.9; urgent = 1.2; }
     if (t.kind === "gate" && t.n > 0 && dx > 0 && dx < 16 && b.kind < 0.8) { to = LANE + 1; urgent = 1; }
   }
   // Whoever drives behind you with a car
   for (const q of s.players.values()) if (q.form === CAR && !q.alive && q.inGame && q.x < p.x && p.x - q.x < 5 + skill * 7 && Math.abs(q.y - p.y) < 1.5) { to = q.y + (p.y > q.y ? 2.3 : -2.3); if (Math.abs(to) > W.half + 1) to = q.y - Math.sign(to) * 2.3; urgent = 1; }
   if (within({ ...at, u: at.u + 7 }, "bridge", W) || within(at, "bridge", W)) { to = clamp(to, -0.5, 0.5) * (1.1 - skill * 0.6); urgent = 1.3; }
   if (within({ ...at, u: at.u + 3 }, "mud", W)) { to = dry(s.seed, W, at.u + 2) + clamp(b.lane, -1, 1) * (1 - skill) * 1.2; urgent = 1.3; }
+  if (Math.abs(p.tilt) < 0.5) for (const h of bumpsIn(s.seed, at.part, W, at.kind)) if (h.x > p.x - 0.2 && h.x < p.x + 3.2 && Math.abs(h.y - p.y) < 0.95 && (h.x * 7 + b.lane * 3 + 9) % 1 < 0.55 + skill * 0.4) { to = h.y + (p.y > h.y ? 1.15 : -1.15); if (Math.abs(to) > W.half) to = h.y - Math.sign(to) * 1.15; urgent = 1.1; }
   if (at.kind === "gap") { if (p.y > LANE - 0.3) { to = LANE + 1.1; urgent = 1; } else if (at.u > ZONE.gap[0] * W.part - 1 && to > W.half) to = W.half - 0.6; }
   if (at.kind === "tunnel") {
     const lamp = [...s.things.values()].find((t) => t.kind === "lamp"), lit = lamp && Math.abs(lamp.x - p.x) < 9 ? 0.85 : 0.18;
@@ -70,7 +78,7 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
     if (b.part !== at.part) { b.part = at.part; b.side = rng() < 0.5 ? -1 : 1; }
     // People follow the others, except a few.
     const left = up.filter(([, q]) => q.y < 0).length; if (rng() < 0.02 * (1 + b.kind)) b.side = left * 2 > up.length ? -1 : 1;
-    to = b.side * (1 + Math.abs(b.lane) * 1.4);
+    if (inSplit(at, W)) b.side = sideOf(p.y); to = b.side * (1.2 + Math.abs(b.lane) * 1.4);
   }
   const heavy = [...s.things].find(([i, t]) => t.kind === "piano" && !sim.notes.piano.has(i));
   let behind = 99;
@@ -88,9 +96,17 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
   const want = Math.max(6 + b.bold * 5 + (1 - skill) * 2, Math.min(13 + b.bold * 9, mean + (b.bold - 0.45) * 7 - s.bus)), end = finish(s.route, W, sim.mode) - p.x;
   b.my = -clamp((want - gap) * 0.16 + (s.busV / W.pace - W.stroll) * 1.35, 0, 1);
   if (p.legs < 25 && gap > 6) b.my *= 0.45;
+  // Never be the last one when the driver comes. Ahead of a few others you can save your legs.
+  const slower = others.filter(([, q]) => q.x < p.x - 0.4).length;
+  if (s.hunt > 0) b.my = slower === 0 || gap < 4 ? -1 : slower === 1 ? -0.75 : -clamp(0.3 + (7 - gap) * 0.1, 0.12, 0.7);
+  else if (slower === 0 && others.length && p.legs > 18) b.my = Math.min(b.my, -0.3 - 0.35 * skill);
   if (gap < 5) b.my = -1;
   if (sim.last) b.my = end < 60 || p.legs > 30 + end * 0.35 || gap < 5 ? -1 : -clamp((s.busV / W.pace) - W.stroll + 0.25, 0, 1);
   if (at.kind === "stop" && within(at, "stop", W) && p.legs < 92 && gap > 7 + (1 - skill) * 3) b.my = 1;
+  for (const t of s.things.values()) {
+    if (t.kind === "train" && t.n && Math.abs(t.x - p.x) < 20) { const far = t.x - p.x; if (far > -3 && far < BARRIER) b.my = -1; else if (t.n === 1 && far >= BARRIER) b.my = far < 12 && p.legs > 12 && b.bold > 0.12 ? -1 : -0.35; else if (t.n === 2 && far > 0) b.my = gap > 9 ? 1 : 0; }
+    if (t.kind === "van" && t.n > 0 && Math.abs(t.x - p.x) < 1.5 && p.y > W.half - 2.3 && p.legs < 90 && !p.eat && gap > 4.5 && !sim.notes.fed.has([...s.things].find(([, v]) => v === t)![0] + id)) b.my = 1;
+  }
   // Behind the piano, and waiting for it when you are already too far.
   if (behind < 99 && gap > 5) b.my = behind < 0.6 ? 1 : behind < 2 ? -0.75 : Math.min(b.my, -0.5);
   if (p.hold && s.players.has(p.hold)) b.my = -1;
@@ -99,7 +115,8 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
   // ---- the buttons
   if (o.a === "step") { if (Math.abs(offBeat(p.stride + p.v * 0.03, W)) < 0.05 + 0.08 * (1.2 - skill) && p.missed > W.beat * 0.6 && rng() < 0.12 + skill * 0.55) b.a = true; }
   else if (o.a === "help") { if (rng() < (b.kind * 0.75 + (p.hearts < sim.B.hearts ? 0.12 : 0)) * (gap > 5 ? 1 : 0.35) * (o.aTo === b.grudge ? 0 : 1)) b.a = true; }
-  else if (o.a === "shake" || o.a === "lamp") b.a = rng() < 0.7;
+  else if (o.a === "bike") b.a = rng() < 0.6;
+  else if (o.a === "shake" || o.a === "lamp" || o.a === "umbrella") b.a = rng() < 0.7;
   else if (o.a === "shoo") b.a = rng() < 0.15 + b.kind * 0.6;
   else if (o.a === "carry") b.a = b.kind > 0.75 && p.legs > 60 && gap > 8 && rng() < 0.06;
   else if (o.a === "putdown") b.a = p.legs < 32 || gap < 4;
@@ -118,8 +135,8 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
       if (rng() < (need ? 0.35 : 0) + (help ? b.kind * 0.12 : 0) + (storm ? 0.2 : 0)) b.c = true;
     }
     if (enemy && p.dashCd <= 0 && o.b === "push") {
-      const weak = enemy.legs < 35 || Math.abs(enemy.tilt) > 0.4, close = enemy.x - s.bus < 7 && gap > 5, rich = enemy.bag && !p.bag, revenge = o.bTo === b.grudge;
-      const chance = (sim.last ? 0.25 : 0) + (1 - b.kind) * ((close ? 0.12 : 0) + (weak ? 0.05 : 0) + (rich ? 0.03 : 0) + 0.002) + (revenge ? 0.25 : 0);
+      const weak = enemy.legs < 35 || Math.abs(enemy.tilt) > 0.4, close = enemy.x - s.bus < 7 && gap > 5, rich = (enemy.bag && !p.bag) || (enemy.eat > 1 && !p.eat && p.legs < 85), revenge = o.bTo === b.grudge;
+      const chance = (sim.last ? 0.25 : 0) + (1 - b.kind) * ((close ? 0.12 : 0) + (weak ? 0.05 : 0) + (enemy.eat > 1 && rich ? 0.14 : rich ? 0.03 : 0) + 0.002) + (revenge ? 0.25 : 0);
       if (enemy.safe <= 0 && rng() < chance) { b.b = true; if (rng() < 0.35 && !revenge) say(SORRY); if (revenge) b.grudge = ""; }
     }
     if (p.hold && s.players.has(p.hold)) { if (b.kind < 0.4 && gap < 9 && rng() < 0.06) b.b = true; }
@@ -136,6 +153,8 @@ function passenger(sim: WalkSim, p: Player, b: Brain, up: [string, Player][]): v
     const lead = q.v * 0.6 + (nice ? 4 : 5);
     b.my = -clamp((q.x + lead - p.x) * 0.35); b.mx = clamp((q.y - p.y) * 0.6);
     if (Math.abs(q.x + lead - p.x) < 1.5 && Math.abs(q.y - p.y) < 0.8) { if (nice || rng() < 0.2) b.a = p.dashCd <= 0 && rng() < 0.3; if (!nice || rng() < 0.15) b.b = p.barrierCd <= 0 && rng() < 0.3; }
+    // In front of his eyes, for whoever walks last.
+    if (nice && sim.state.hunt > 0 && p.dashCd <= 0 && Math.abs(p.x - sim.state.bus) < 4.5 && rng() < 0.06) b.a = true;
     if (p.cd2 <= 0 && rng() < 0.008) b.c = true;
   } else if (p.form === CAR) {
     const next = up.filter(([, v]) => v.x > p.x).sort((x, y) => x[1].x - y[1].x)[0]?.[1];

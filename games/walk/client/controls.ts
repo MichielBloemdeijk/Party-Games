@@ -9,6 +9,9 @@ const REACH = 52, DEAD = 0.13;
 export type Button = "a" | "b" | "c";
 const BUTTONS: Button[] = ["a", "b", "c"];
 
+/** What does not fit on a round button. */
+const SHORT: Record<string, string> = { "Arm in arm": "Arm", Umbrella: "Take" };
+
 const MOUSE: Record<number, Button> = { 0: "a", 1: "c", 2: "b" };
 /**
  * One stick and three buttons: keyboard, mouse buttons, or touch. The stick starts wherever the left thumb lands.
@@ -117,7 +120,8 @@ export class Controls {
     BUTTONS.forEach((k, i) => {
       const b = this.acts[k], r = Math.max(0, Math.min(1, ready[i]));
       b.hidden = !labels[i];
-      if (b.textContent !== labels[i]) b.firstElementChild!.textContent = labels[i];
+      const word = SHORT[labels[i]] ?? labels[i];
+      if (b.textContent !== word) b.firstElementChild!.textContent = word;
       b.style.setProperty("--ready", `${Math.round(r * 100)}%`);
       b.classList.toggle("wait", r < 1);
     });
