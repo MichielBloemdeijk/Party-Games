@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { software, solid } from "../../../core/client/device.ts";
 import { fuse } from "../../../core/client/fuse.ts";
 import { dice, trees } from "../../../core/client/nature.ts";
+import { retire } from "../../../core/client/shade.ts";
 import { bevel, puck, surface } from "../../../core/client/surface.ts";
 import { BOMB_R } from "../config.ts";
 import { uploadActive } from "./instances.ts";
@@ -142,7 +143,7 @@ export class Props {
         const beat = Math.sin(performance.now() * (left < 0.4 ? 0.06 : 0.022)), swell = left < 0.35 ? 1 + (0.35 - left) * 1.1 : 1;
         body.position.y = height + r * 0.55; body.rotation.set(spin + left * 7, 0, left * 5); body.scale.setScalar(r * swell * (1 + beat * 0.04)); (shell as THREE.MeshStandardMaterial).emissive.set("#ff2a10").multiplyScalar(beat > 0 ? 0.9 : 0.05);
       },
-      dispose() { free(); shell.dispose(); band.dispose(); light.dispose(); },
+      dispose() { free(); retire("bomb shell", shell); retire("bomb band", band); retire("bomb light", light); },
     };
   }
 
@@ -161,7 +162,7 @@ export class Props {
     return {
       obj,
       set(grow, health, shake, blink) { t += 0.012; const g = grow < 1 ? grow + Math.sin(grow * Math.PI) * 0.25 : 1; obj.scale.y = Math.max(0.01, g * (0.75 + 0.25 * health)); mesh.position.x = (Math.random() - 0.5) * 0.12 * shake; (glass.uniforms.k.value as THREE.Vector3).set(blink ? 0.1 : 0.4 + health * 0.6, shake, t); },
-      dispose() { for (const f of free) f(); pane.dispose(); glass.dispose(); edge.dispose(); },
+      dispose() { for (const f of free) f(); pane.dispose(); retire("shield glass", glass); retire("shield edge", edge); },
     };
   }
 
