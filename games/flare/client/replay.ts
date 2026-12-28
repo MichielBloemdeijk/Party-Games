@@ -3,7 +3,7 @@ import { parts, sunCards, unpack, type Fight, type Film, type Flight } from "../
 import { BUILD, WRECK } from "../rules.ts";
 import { SIZE, isOpen } from "../map.ts";
 import type { Content } from "../spec.ts";
-import { fireOf } from "../suns.ts";
+import { DOUBT, fireOf } from "../suns.ts";
 import type { Arrow } from "./arrows.ts";
 import { HULL, KILL, clockOf, lens, pose, staging, trail, type Actor, type Party, type Pose, type Stage as Set, type V3 } from "./choreo.ts";
 import { FIRE, WHITE } from "./effects.ts";
@@ -19,7 +19,7 @@ export interface Stage {
   /** A word in the middle of the screen. */ call(text: string, small: string, color: string, seconds: number): void;
   /** Who fights whom, below the picture. Null takes it away. */ versus(f: Fight | null, /** Who is on the left, and so on. */ order?: readonly number[]): void;
   verdict(f: Fight, draw: boolean): void;
-  /** What a burst costs you, one by one. Below 0 takes it away. */ toll(lost: number, text: string): void;
+  /** What a burst costs you, one by one. Below 0 takes it away. */ toll(lost: number, text: string, others?: readonly [owner: number, lost: number][]): void;
   /** These systems burnt, and a sun is gone. */ burnt(at: number, tiles: readonly number[]): void;
   /** Where the camera goes when the film is over. */ home(): Shot;
 }
@@ -311,15 +311,15 @@ export class Replay {
 
   // ---------------------------------------------------------------- the burst
 
-  /** Who pays for it, in a few words. */
+  /** Who pays for it: a few words about you, and everybody else with how many stars they lose. */
   private toll(f: Film): string {
-    const me = this.s.me(), { seen } = this, lost = new Map<number, number>(), many = (n: number) => `${n} ${n === 1 ? "star" : "stars"}`;
-    for (const b of f.bursts) for (const i of b.burnt) if (seen.owners[i]) lost.set(seen.owners[i], (lost.get(seen.owners[i]) ?? 0) + 1);
-    if (lost.get(me)) return `You lose ${many(lost.get(me)!)}`;
-    if (f.bursts.some((b) => b.safe.some((i) => seen.owners[i] === me))) return "Your shield holds";
-    const most = [...lost].sort((x, y) => y[1] - x[1])[0];
-    return most ? `${this.s.name(most[0])} loses ${many(most[1])}` : "";
+    const me = this.s.me(), { seen } = this, lost = new Map<number, number>();
+    for (const b of f.bursts) for (const i of [b.at, ...b.burnt]) if (seen.owners[i]) lost.set(seen.owners[i], (lost.get(seen.owners[i]) ?? 0) + 1);
+    this.losers = [...lost].filter(([o]) => o !== me).sort((x, y) => y[1] - x[1]).slice(0, 4);
+    const own = lost.get(me); if (own) return `You lose ${own} ${own === 1 ? "star" : "stars"}`;
+    return f.bursts.some((b) => b.safe.some((i) => seen.owners[i] === me)) ? "Your shield holds" : "";
   }
+  private losers: [number, number][] = [];
 
   /** When the fire gets to every system: one ring after the other, and around each ring one by one. */
   private plan(b: { at: number; burnt: number[]; safe: number[] }): { plan: { i: number; t: number }[]; next: number; end: number } {
@@ -339,7 +339,11 @@ export class Replay {
     const { view, tone } = this.s, e = view.effects, f = this.film!, u = this.t - a.from, long = a.to - a.from, squeeze = long * 0.35, go = this.stageOf, { seen } = this, me = this.s.me();
     if (u < squeeze) {
       const k = u / squeeze;
-      if (go === "calm") { this.stageOf = "shrink"; this.s.dirty(); }
+      if (go === "calm") {
+        this.stageOf = "shrink"; this.s.dirty();
+        // Now everybody sees which of the flickering suns it is. The others go out with a puff.
+        this.suns.forEach((v, i) => { if (v === DOUBT && !this.waves.some((w) => w.at === i)) { this.suns[i] = 0; e.flash(4, X(i), 0.5, Z(i), WHITE, 1.4, 1.2); e.ring(X(i), Z(i), ICE, 2, 0.8); } });
+      }
       for (const w of this.waves) {
         view.stars.scale[w.at] = k < 0.72 ? 1 + 0.55 * ease(k / 0.72) + 0.05 * Math.sin(this.t * 43) * k : mix(1.55, 0.16, ease((k - 0.72) / 0.24));
         // Everything is pulled in.
@@ -353,6 +357,7 @@ export class Replay {
       view.speed = 4.2;
       for (const w of this.waves) {
         const x = X(w.at), z = Z(w.at);
+        if (seen.owners[w.at] === me) this.lost++;
         this.land[w.at] = 0; seen.owners[w.at] = seen.ships[w.at] = seen.builds[w.at] = seen.wrecks[w.at] = 0; view.stars.scale[w.at] = 1;
         this.s.burnt(w.at, [w.at]);
         e.flash(0, x, 0.4, z, WHITE, 6 + w.reach * 2, 0.6); e.flash(1, x, 0.5, z, FIRE, 1.9 + w.reach * 0.5, 1.6); e.ring(x, z, WHITE, 5 + w.reach * 2.4, 1.1); e.burst(x, 0.5, z, FIRE, 150, 8, 1.9); e.burst(x, 0.5, z, WHITE, 60, 12, 1.3);
@@ -370,7 +375,7 @@ export class Replay {
       if (left > 0.3) for (const d of holds) if (Math.abs(Math.hypot(d.x - x0, d.z - z0) - r) < 1.1) for (let q = 0; q < 3; q++) { const g = Math.atan2(z0 - d.z, x0 - d.x) + (Math.random() - 0.5) * 2.4, up = Math.random() * 1.3, k = Math.cos(up); e.spark(d.x + Math.cos(g) * k, Math.sin(up), d.z + Math.sin(g) * k, q ? FIRE : ICE, Math.cos(g) * 3 + Math.random() - 0.5, 1 + Math.random() * 2, Math.sin(g) * 3 + Math.random() - 0.5, 0.4 + Math.random() * 0.3, 0.09, 1.5); }
       if (left > 0.25) for (let q = 0; q < 3; q++) { const g = Math.random() * 7; e.spark(x0 + Math.cos(g) * r, Math.random() * 1.4, z0 + Math.sin(g) * r, FIRE, Math.cos(g) * 2.4, 1 + Math.random() * 1.6, Math.sin(g) * 2.4, 0.7 + Math.random() * 0.5, 0.12, 1.2); }
       const x = f.bursts[n];
-      if (w.next < w.plan.length || b < w.end) over = false;
+      if (w.next < w.plan.length || b < w.end * 0.75) over = false;
       while (w.next < w.plan.length && w.plan[w.next].t <= b) {
         const { i } = w.plan[w.next++], X0 = X(i), Z0 = Z(i), who = seen.owners[i], c = this.s.color(who);
         if (x.safe.includes(i)) {
@@ -389,9 +394,10 @@ export class Replay {
     });
     for (const go2 of fires) go2();
     view.wall.done(); this.drift(dt);
-    if (mine) { this.s.toll(this.lost, ""); tone("count", 0.35 + this.lost * 0.03, 1 + this.lost * 0.09); }
+    if (this.lost && !this.told) this.s.toll(this.lost, "");
+    if (mine) { tone("count", 0.35 + this.lost * 0.03, 1 + this.lost * 0.09); }
     // The words come when the fire has passed.
-    if (over && !this.told) { this.told = true; this.s.toll(this.lost, this.sum); }
+    if (over && !this.told) { this.told = true; this.s.toll(this.lost, this.sum, this.losers); }
     view.deep.flash(X(this.waves[0].at), Z(this.waves[0].at), 2.2 * Math.exp(-b * 1.1), 5);
   }
   private sum = "";
@@ -421,5 +427,5 @@ export class Replay {
   /** How far every sun has swollen, and what will burn. */
   fire(): Map<number, number> { return this.stageOf === "blast" ? fireOf(this.suns.map((v, i) => (this.film?.bursts.some((b) => b.at === i) ? 0 : v)), this.s.reach) : fireOf(this.suns, this.s.reach); }
 }
-export const heatOf = (left: number, fuse: number): number => (left ? clamp(1 - (left - 1) / Math.max(1, fuse), 0.3, 1) : 0);
+export const heatOf = (left: number, fuse: number): number => (left === DOUBT ? 0.62 : left ? clamp(1 - (left - 1) / Math.max(1, fuse), 0.3, 1) : 0);
 const ICE = new THREE.Color("#9fe4ff"), STILL = { x: 0, y: 0, z: 0 };

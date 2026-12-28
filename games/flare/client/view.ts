@@ -59,7 +59,7 @@ export class FlareView {
   private look = { x: 0, y: 0.2, z: 0, d: 40, steep: 0.6, turn: 0 };
   goal: { x: number; y?: number; z: number; d: number; steep?: number; turn?: number } = { x: 0, z: 0, d: 30 };
   /** How many pixels at the bottom of the screen are behind buttons. */
-  covered = 0; private up = 0;
+  covered = 0; private up = 0; /** Pixels at the right that something covers: the map moves half as far to the left. */ aside = 0; private left = 0;
   /** How fast the camera follows. A film flies slower than a finger. */
   speed = 7;
   size = 7;
@@ -256,7 +256,8 @@ export class FlareView {
       this.camera.position.set(l.x + Math.sin(l.turn) * back + Math.sin(T * 71) * j, l.y - 0.2 + Math.sin(e) * D + Math.sin(T * 83) * j, l.z + Math.cos(l.turn) * back + Math.sin(T * 97) * j);
       this.camera.lookAt(l.x, l.y, l.z);
       this.up = mix(this.up, this.camera.aspect < 0.8 && this.covered ? Math.max(0, this.covered - 90) / 2 : this.covered * 0.42, 1 - Math.exp(-dt * 6));
-      if (this.up > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, 0, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+      this.left = mix(this.left, this.aside / 2, 1 - Math.exp(-dt * 6));
+      if (this.up > 0.5 || this.left > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, this.left, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     }
     this.space.update(this.camera, this.film.height);
     this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D;

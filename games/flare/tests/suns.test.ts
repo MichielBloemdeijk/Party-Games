@@ -5,7 +5,7 @@ import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
 import { BUILD, WRECK } from "../rules.ts";
 import type { Fx } from "../schema.ts";
 import { FlareSim } from "../sim.ts";
-import { burst, burstOf, fireOf, lightable } from "../suns.ts";
+import { DOUBT, burst, burstOf, fireOf, lightable } from "../suns.ts";
 import game from "../game.json" with { type: "json" };
 import { rngFrom } from "../../../core/shared/random.ts";
 
@@ -102,4 +102,38 @@ test("as a round of a war it has burning suns too, and it ends in time", () => {
   for (; t < round.big + 60 && sim.state.phase !== "results"; t += DT) { sim.tick(DT); burning ||= sim.state.suns.some((x) => x > 0); }
   expect([burning, sim.state.phase]).toEqual([true, "results"]);
   expect([...sim.state.players.values()].every((p) => p.alive)).toBe(true);
+});
+
+test("the first sun swells in free space, so that nobody is punished for a good first turn", () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const sim = new FlareSim({ rng: rngFrom(seed), emit: () => {} }), s = sim.state;
+    sim.setBots(4); sim.setMode("suns"); sim.startMatch();
+    for (let i = 0; i < 20_000 && !(s.phase === "playing" && s.round === 2); i++) sim.tick(DT);
+    const at = [...s.suns].findIndex((v) => v > 0);
+    expect(at).toBeGreaterThanOrEqual(0); expect(s.owners[at]).toBe(0);
+  }
+});
+
+test("more suns flicker in the final round than burst, and the rest go out", () => {
+  const sim = new FlareSim({ rng: rngFrom(8), emit: (f: Fx) => { if (f.k === "film") films.push(f); } }), s = sim.state, films: Film[] = [];
+  sim.setBots(4); sim.setMode("suns"); sim.startMatch();
+  let doubts: number[] = [];
+  for (let i = 0; i < 40_000 && s.phase !== "results"; i++) {
+    sim.tick(DT); const now = [...s.suns].flatMap((v, k) => (v === DOUBT ? [k] : []));
+    if (now.length) { expect(s.round).toBe(Math.round(sim.mode.finalRound)); doubts = now; }
+  }
+  const n = sim.content.nova.main; expect(doubts.length).toBe(Math.round(n.doubts));
+  expect(films.at(-1)!.bursts.filter((b) => doubts.includes(b.at)).length).toBe(Math.round(n.doubtful));
+  expect([...s.suns].every((v) => v === 0)).toBe(true);
+});
+
+test("the numbers of a battle add up to what decided it", () => {
+  const sum = (why: readonly (readonly [string, number])[]) => why.reduce((n, [, v]) => n + v, 0);
+  let seen = 0;
+  for (const seed of [5, 9]) for (const f of match(seed, 4).films) for (const x of f.fights) {
+    for (const side of x.sides) expect(sum(side.why as never)).toBeGreaterThanOrEqual(side.strength);
+    const won = x.sides.find((side) => side.by === x.winner); if (x.between >= 0 || !x.holder) continue;
+    seen++; if (won && x.winner !== x.holder) expect(sum(won.why as never)).toBeGreaterThan(sum(x.why as never));
+  }
+  expect(seen).toBeGreaterThan(5);
 });

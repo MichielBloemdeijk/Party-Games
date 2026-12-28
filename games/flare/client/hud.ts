@@ -7,6 +7,8 @@ import type { Forecast, Luck } from "../forecast.ts";
 import { el } from "../../../core/client/dom.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { GameHud, type Frame, type Someone } from "../../../core/client/game-hud.ts";
+import { Ranks } from "./ranks.ts";
+import { DOUBT } from "../suns.ts";
 import { unit } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { face } from "../../../core/client/portraits.ts";
@@ -140,13 +142,16 @@ export class FlareHud {
       clock: playing && mode?.turnTime && you.planning ? s.clock : null, line, heads: you.film || !playing ? new Map() : capitals, hold, winner: teams.count && s.phase === "results" ? s.winner.replace(/ wins?!?$/, "") : undefined,
     };
     this.game.update(f, dt);
+    if (!this.ranks.root.isConnected) $("gh").append(this.ranks.root);
+    this.ranks.update(people, me, f.phase === "playing", dt);
     this.track(s, c, last, playing, you.film ? s.round - 1 : Math.min(last, s.round));
   }
+  private ranks = new Ranks();
   /** All rounds as dots, with a flame where a sun will burst. */
   private track(s: FlareState, c: Content, last: number, on: boolean, round: number): void {
     const box = $("track"); box.hidden = !on || last < 2 || last > 30;
     if (box.hidden) return;
-    const hot = new Set<number>(); for (const v of s.suns) if (v) hot.add(s.round + v - 1);
+    const hot = new Set<number>(); for (const v of s.suns) if (v && v !== DOUBT) hot.add(s.round + v - 1);
     const late = Math.floor((last * 2) / 3), suns = c.modes[s.mode].suns;
     this.part("track", [round, last, [...hot]], () => Array.from({ length: last }, (_, k) => {
       const r = k + 1, e = el("i", { className: [r < round ? "past" : r === round ? "now" : "", suns && r > late ? "late" : "", hot.has(r) ? "hot" : "", r === last ? "end" : ""].join(" ").trim() });
@@ -168,7 +173,7 @@ export class FlareHud {
       if (b.key !== key) {
         b.key = key; b.box.className = `fl-mark ${l.kind}${l.hot ? " hot" : ""}${l.ghost ? " ghost" : ""}`;
         const pic: Drawn = l.kind === "sun" || l.kind === "burn" || l.kind === "fire" ? "flame" : l.kind === "cold" ? "snow" : l.kind === "go" ? "check" : l.kind === "risk" ? "ask" : "shield";
-        b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : [drawn(pic)]), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : l.n === undefined ? [] : [el("b", {}, String(l.n))]), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
+        b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : [drawn(pic)]), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : l.n === undefined ? [] : [el("b", {}, l.n === DOUBT ? "?" : String(l.n))]), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
         if (v) b.box.style.setProperty("--foe", v.color);
       }
       const p = project(l.at, l.high ?? 0), u = unit();
@@ -246,11 +251,11 @@ export class FlareHud {
     box.hidden = false; box.className = ""; void box.offsetWidth; box.className = `in n${sides.length}`;
   }
   /** How many of your systems a burst takes, while it happens, and then a few words about it. */
-  toll(n: number, text: string): void {
-    const box = $("toll"), key = n < 0 ? "" : `${n}|${text}`;
+  toll(n: number, text: string, others: { color: string; skin: unknown; n: number }[] = []): void {
+    const box = $("toll"), key = n < 0 ? "" : `${n}|${text}|${others.map((o) => o.color + o.n)}`;
     if (this.keys.toll === key) return;
-    this.keys.toll = key; box.hidden = !key || !n && !text;
-    box.replaceChildren(...(n > 0 ? [el("b", {}, drawn("sun"), signed(-n))] : []), ...(text ? [el("span", {}, text)] : []));
+    this.keys.toll = key; box.hidden = !key || !n && !text && !others.length;
+    box.replaceChildren(...(n > 0 ? [el("b", {}, drawn("sun"), signed(-n))] : []), ...(text ? [el("span", {}, text)] : []), ...(others.length ? [el("div", { className: "others" }, ...others.map((o) => { const e = el("i", {}, face(o.color, o.skin as never), el("em", {}, signed(-o.n))); e.style.setProperty("--c", o.color); return e; }))] : []));
   }
   /** Takes away everything that was said. */
   hush(): void { document.querySelector(".gh-calls")?.replaceChildren(); }
@@ -284,7 +289,7 @@ export class FlareHud {
     if (box.hidden !== i < 0) box.hidden = i < 0;
     if (i < 0) return;
     const b = w.board, o = b.owner[i], power = powered(w, o), p = o ? s.players.get(s.seats[o - 1]) : undefined, land = b.land[i], free = freePlanets(b, i), suns = !!w.content.modes[s.mode]?.suns, burn = w.fire?.get(i) ?? 0, storm = isStorm(b.wreck[i]);
-    const facts: [Drawn | "crown", string][] = [["bolt", o && !power.has(i) ? "0" : `+${systemYield(w, i)}`], ...(o ? [["shield", String(defence(w, i, power))] as [Drawn, string]] : []), ...(b.ship[i] ? [["fleet", String(b.ship[i])] as [Drawn, string]] : []), ...(burn ? [["flame", String(burn)] as [Drawn, string]] : [])];
+    const facts: [Drawn | "crown", string][] = [["bolt", o && !power.has(i) ? "0" : `+${systemYield(w, i)}`], ...(o ? [["shield", String(defence(w, i, power))] as [Drawn, string]] : []), ...(b.ship[i] ? [["fleet", String(b.ship[i])] as [Drawn, string]] : []), ...(burn ? [["flame", burn === DOUBT ? "?" : String(burn)] as [Drawn, string]] : [])];
     if (suns) {
       if (b.build[i] & BUILD.CORE) facts.unshift(["crown", ""]);
       if (storm) facts.push(["chest", `+${w.content.world.main.stormReward}`]);

@@ -8,7 +8,7 @@ import { AROUND, SIZE, buildGalaxy, isOpen, wedgeOf } from "./map.ts";
 import { relocate, resolve, type Claim, type Edge } from "./resolve.ts";
 import { spread, stormAt } from "./storms.ts";
 import { BUILD, WRECK, budget, friends, isStorm, powerCache, shielded, type Extra, type Order, type World } from "./rules.ts";
-import { burnReach, burst, burstOf, chooseCard, dealCards, fireOf, isLate, kindle, reborn, settle, tuned } from "./suns.ts";
+import { burnReach, burst, burstOf, chooseCard, dealCards, fireOf, isLate, kindle, firstSun, DOUBT, reborn, settle, tuned } from "./suns.ts";
 import { MINDS } from "./minds.ts";
 import { FlareState, Player, type Fx, type Plan } from "./schema.ts";
 import type { CardId, Content } from "./spec.ts";
@@ -235,15 +235,17 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state, n = this.content.nova.main, last = Math.round(this.mode.finalRound), alive = [...s.seats.keys()].filter((i) => this.empire(i + 1)?.alive), turn = s.round - Math.round(n.firstSun);
     if (turn >= 0 && turn % Math.round(n.sunEvery) === 0 && (!last || s.round + n.fuse - 1 <= last)) {
       const end = s.round + Math.round(n.fuse) - 1, more = Math.ceil(alive.length / n.perSun) + (isLate(end, last) ? Math.round(n.lastSuns) : 0);
-      for (let k = 0; k < more; k++) { const at = kindle(this.world, s.suns, burnReach(this.content, end, last), n.greed, this.rng); if (at >= 0) s.suns[at] = Math.round(n.fuse); }
+      for (let k = 0; k < more; k++) { const reach = burnReach(this.content, end, last), at = turn ? kindle(this.world, s.suns, reach, n.greed, this.rng) : firstSun(this.world, s.suns, reach, this.rng); if (at >= 0) s.suns[at] = Math.round(n.fuse); }
     }
+    // The final round is a gamble: more suns flicker than will burst, and nobody knows which.
+    if (last && s.round === last) for (let k = 0; k < Math.round(n.doubts * Math.max(1, alive.length / 4)); k++) { const at = kindle(this.world, s.suns, 0, n.doubtGreed, this.rng); if (at >= 0) s.suns[at] = DOUBT; }
     this.fire = fireOf(s.suns, (left) => burnReach(this.content, s.round + left - 1, last));
     const deal = s.round - Math.round(n.firstCard);
     if (deal < 0 || deal % Math.round(n.cardEvery)) return;
     const size = (i: number) => s.owners.filter((o) => o === i + 1).length, order = alive.map((i) => [i, size(i)] as const).sort((x, y) => y[1] - x[1]);
     order.forEach(([i, v]) => {
       const behind = alive.length > 1 ? order.filter(([, w]) => w > v).length / (alive.length - 1) : 0.5, hot = [...this.fire!.keys()].some((j) => s.owners[j] === i + 1);
-      this.hands.set(i, dealCards(Math.round(n.cards), behind, n.mercy, hot, this.rng));
+      this.hands.set(i, dealCards(Math.round(n.cards), behind, n.mercy, hot, this.rng, !last || s.round + n.fuse <= last));
     });
   }
 
@@ -280,7 +282,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     for (let i = 0; i < SIZE; i++) if (s.wrecks[i] === WRECK.WRECK) this.old.add(i);
     s.serial++;
     this.drafts.clear();
-    this.clock = this.mode.turnTime > 0 ? this.mode.turnTime + this.film : 0;
+    this.clock = this.mode.turnTime > 0 ? (this.mode.suns && s.round === 1 ? Math.max(this.mode.turnTime, this.content.nova.main.firstTurn) : this.mode.turnTime) + this.film : 0;
     s.clock = Math.ceil(this.clock);
     this.age = 0;
     this.began = [...s.owners];
@@ -407,6 +409,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       }
     }
     for (const seat of this.drafts) if (seat[1].card) this.hands.delete(seat[0]);
+    const doubts = suns.flatMap((v, i) => (v === DOUBT ? [i] : [])), yes = Math.round((doubts.length * n.doubtful) / Math.max(1, n.doubts));
+    for (let k = 0; doubts.length; k++) { const i = doubts.splice(Math.floor(this.rng() * doubts.length), 1)[0]; suns[i] = k < yes ? 1 : 0; }
     const all = suns.flatMap((left, i) => (left === 1 ? [burstOf(w, i, burnReach(this.content, s.round, last))] : []));
     for (const x of all) { burst(w, x); bursts.push(x); }
     suns.forEach((left, i) => { const v = isOpen(this.land[i]) ? Math.max(0, left - 1) : 0; if (s.suns[i] !== v) s.suns[i] = v; });
@@ -431,6 +435,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const top = Math.max(...alive.map(size));
     const best = alive.filter((o) => size(o) === top), one = best.every((o) => friends(w, o, best[0]));
     // With burning suns nobody is knocked out: the others keep their systems, so second place counts.
+    if (this.mode.suns) this.film += this.content.film.main.story;
     if (this.mode.suns) this.verdict = one ? s.seats[best[0] - 1] : "draw";
     else for (const o of alive) if (!one || !best.includes(o)) { this.empire(o)!.alive = false; this.empire(o)!.falls++; }
     this.emit({ k: "end" });

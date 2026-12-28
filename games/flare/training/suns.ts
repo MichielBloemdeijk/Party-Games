@@ -26,10 +26,11 @@ export function measure(matches: number, players: number, tweak: (n: Record<stri
     who.ships += [...s.ships].reduce((n, v) => n + v, 0) / players; who.energy += [...s.players.values()].reduce((n, p) => n + p.energy, 0) / players;
     who.leads += leaders.filter((x, i) => i && x !== leaders[i - 1]).length; who.last += leaders.at(-1) === won ? 0 : 1;
     for (const part of [1 / 3, 1 / 2, 2 / 3, 5 / 6]) if (leaders[Math.floor(leaders.length * part)] === won) at.set(part, (at.get(part) ?? 0) + 1);
+    const final = Math.round(content.modes[mode].finalRound); if (leaders[final - 1] === won) at.set(1, (at.get(1) ?? 0) + 1);
     for (const f of fx) if (f.k === "film") { who.fights += f.fights.length; who.falls += f.falls.length; who.bursts += f.bursts.length; for (const x of f.bursts) who.burnt += x.burnt.length; for (const c of f.cards) who.cards[c.id] = (who.cards[c.id] ?? 0) + 1; }
   }
   const n = (v: number) => +(v / matches).toFixed(2);
-  return { players, "leader wins at 1/3": n(at.get(1 / 3) ?? 0), "1/2": n(at.get(1 / 2) ?? 0), "2/3": n(at.get(2 / 3) ?? 0), "5/6": n(at.get(5 / 6) ?? 0), "changed in last round": n(who.last), leads: n(who.leads), rounds: n(who.rounds), margin: n(who.margin), top: n(who.top), low: n(who.low), ships: n(who.ships), energy: n(who.energy), fights: n(who.fights), falls: n(who.falls), bursts: n(who.bursts), burnt: n(who.burnt), cards: who.cards };
+  return { players, "leader wins at 1/3": n(at.get(1 / 3) ?? 0), "1/2": n(at.get(1 / 2) ?? 0), "2/3": n(at.get(2 / 3) ?? 0), "5/6": n(at.get(5 / 6) ?? 0), "start of the last": n(at.get(1) ?? 0), leads: n(who.leads), rounds: n(who.rounds), margin: n(who.margin), top: n(who.top), low: n(who.low), ships: n(who.ships), energy: n(who.energy), fights: n(who.fights), falls: n(who.falls), bursts: n(who.bursts), burnt: n(who.burnt), cards: who.cards };
 }
 if (process.argv[1]?.endsWith("suns.ts")) {
   const [, , matches = "40", bots = ""] = process.argv;

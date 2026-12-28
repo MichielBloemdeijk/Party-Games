@@ -14,12 +14,13 @@ import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { forecast, threats, walls, type Forecast } from "../forecast.ts";
-import { burnReach, fireOf, targets, tuned } from "../suns.ts";
+import { DOUBT, burnReach, fireOf, targets, tuned } from "../suns.ts";
 import type { CardId } from "../spec.ts";
 import { CARDS } from "../spec.ts";
 import type { Arrow } from "./arrows.ts";
 import { Coach } from "./coach.ts";
 import { MARK } from "./fields.ts";
+import { Tale } from "./tale.ts";
 import { Replay, heatOf, type Known } from "./replay.ts";
 import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
@@ -29,6 +30,7 @@ import { X, Z } from "./look.ts";
 import { FlareView, type Seen, type Shot } from "./view.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
+import { unit } from "../../../core/client/game-bits.ts";
 import { el, toast as say } from "../../../core/client/dom.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
@@ -56,9 +58,9 @@ let known: Known = { land: [], lanes: [], suns: [], calm: [] }, knownSerial = -1
 const fromState = (): Known => ({ land: [...state.land], lanes: [...state.lanes], suns: [...state.suns], calm: [...state.calm] });
 const remember = (): void => { known = fromState(); knownSerial = state.serial; };
 /** What everybody knows, or the moment that the film shows. */
-const now_ = (): Known => (replay.active ? replay : known.land.length ? known : fromState());
+const now_ = (): Known => (tale.active ? tale.known : replay.active ? replay : known.land.length ? known : fromState());
 /** What you see: your own plan, or else what everybody knows. */
-const seen = (): Seen => replay.active ? replay.seen : camp.finale ? finale() : mine() ?? { owners: state.owners as unknown as Cells, ships: state.ships as unknown as Cells, builds: state.builds as unknown as Cells, wrecks: state.wrecks as unknown as Cells, done: NONE };
+const seen = (): Seen => tale.active ? tale.seen : replay.active ? replay.seen : camp.finale ? finale() : mine() ?? { owners: state.owners as unknown as Cells, ships: state.ships as unknown as Cells, builds: state.builds as unknown as Cells, wrecks: state.wrecks as unknown as Cells, done: NONE };
 /** In the finale only the places that everybody fights for still have buildings. */
 const finale = (): Seen => { const at = new Set(camp.front!.tiles.filter((_, k) => !camp.front!.nodes[k].gone)); return { owners: camp.owners(), ships: NONE, builds: [...state.builds].map((b, i) => (at.has(i) ? b : 0)), wrecks: NONE, done: NONE }; };
 /** Fire is yellow and orange here, so nobody else may be: lemon, lime and peach instead. */
@@ -94,9 +96,11 @@ const suns = (): number[] => {
 const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
-  call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text) => hud.toll(n, text), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
+  call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text, others) => hud.toll(n, text, (others ?? []).map(([o, k]) => { const p = state.players.get([...state.seats][o - 1]); return { color: hex(o), skin: content!.skins[p?.skin ?? ""] ?? Object.values(content!.skins)[0], n: k }; })), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
 });
 
+/** The match once more, at the end. */
+const tale = new Tale({ color: hex, name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", dirty: () => { dirty = true; }, tone });
 let ending: Fx | null = null;
 /** Nothing that was said about your plan is still there when it is played. */
 const hush = (): void => { document.getElementById("toast")!.classList.remove("show"); hud.hush(); };
@@ -106,6 +110,7 @@ room.onMessage("fx", (list: Fx[]) => {
   // When a round is over everybody's moves arrive together. Your own were already shown while planning.
   const film = list.find((f) => f.k === "film");
   if (film && film.k === "film") {
+    if (content.modes[state.mode]?.suns) tale.add(film, known.land.length ? known : fromState());
     // Everything that happened is in the film, so nothing has to flash on the map before it.
     if (known.land.length && !document.hidden) { clear(); hush(); replay.start(film, known); }
     // The end of everything waits for the film, and suns that burst are an end by themselves.
@@ -306,13 +311,13 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyX") clear();
   if (e.code === "KeyZ") undo();
   if (e.code === "KeyC") view.overview();
-  if (e.code === "Space") { e.preventDefault(); if (replay.active) replay.skip(); else nextShip(); }
+  if (e.code === "Space") { e.preventDefault(); if (tale.active) tale.stop(); else if (replay.active) replay.skip(); else nextShip(); }
   if (e.code === "Enter" && !e.repeat) { e.preventDefault(); end(); }
   if (/^Digit[1-8]$/.test(e.code)) { const b = (content!.modes[state.mode].suns ? SHORT : BUILDABLES)[Number(e.code[5]) - 1]; if (b) choose(b); }
 });
 
 const SHORT: Buildable[] = ["ship1", "mine", "shield"], coach = new Coach();
-const hud = new FlareHud({ wonder, card, cards: () => { clear(); stepped = false; }, skip: () => replay.skip(), menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose: (b, note) => {
+const hud = new FlareHud({ wonder, card, cards: () => { clear(); stepped = false; }, skip: () => { if (tale.active) tale.stop(); else replay.skip(); dirty = true; }, menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose: (b, note) => {
   choose(b);
   // In words only once in a match. After that the button shows it with symbols.
   if (chosen && !told.has(b)) { told.add(b); toast(note); }
@@ -351,14 +356,22 @@ function frame(now: number): void {
   if (ending && !replay.active) { hud.say(camp.heard(ending)); view.event(ending, color, content!); hud.event(ending, state); tone("fall", 1); ending = null; }
   if (replay.active && (state.phase === "lobby" || state.phase === "countdown" || camp.on)) replay.skip();
   // A new round, but its film is still on the way. Keep showing the old one for a moment.
-  const late = films && state.phase !== "lobby" && state.phase !== "countdown" && state.round > 1 && knownSerial >= 0 && knownSerial !== state.serial && !replay.active;
+  const late = films && !tale.active && state.phase !== "lobby" && state.phase !== "countdown" && state.round > 1 && knownSerial >= 0 && knownSerial !== state.serial && !replay.active;
   waitFilm = late ? waitFilm + dt : 0;
-  holding = replay.active || late && waitFilm <= 0.5;
-  if (!replay.active && (!late || waitFilm > 0.5)) { const k = `${state.serial}${state.phase}`; if (k !== rememberKey || knownSerial !== state.serial) { rememberKey = k; remember(); dirty = true; } }
+  holding = replay.active || tale.active || late && waitFilm <= 0.5;
+  if (!replay.active && !tale.active && (!late || waitFilm > 0.5)) { const k = `${state.serial}${state.phase}`; if (k !== rememberKey || knownSerial !== state.serial) { rememberKey = k; remember(); dirty = true; } }
   const wasFilm = replay.active;
   replay.render(dt);
-  if (wasFilm && !replay.active && myTurn()) { tone("turn", 0.7); if (state.round > 1) dirty = true; }
-  const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); told.clear(); dirty = true; }
+  // The last film is over: the whole match once more, and then who won.
+  if (wasFilm && !replay.active && state.phase === "results" && !camp.on && mode?.suns && tale.start(seat(), (o) => teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : o)) { view.overview(); view.goal.d *= view.camera.aspect < 0.8 ? 1.1 : 1.3; view.speed = 3; }
+  if (tale.active && (state.phase !== "results" || !tale.render(dt))) { tale.stop(); dirty = true; }
+  if (wasFilm && !replay.active && myTurn()) {
+    tone("turn", 0.7);
+    // The gamble of the final round: first look at all of it.
+    const doubts = state.suns.filter((n) => n === DOUBT).length, n2 = content!.nova.main, hits = Math.round((doubts * n2.doubtful) / Math.max(1, n2.doubts));
+    if (doubts && state.round === Math.round(mode.finalRound)) { hud.game.call("Final round!", { small: `${hits} of the ${doubts} "?" suns will burst`, color: "#ff8a35", seconds: 2.4 }); if (!view.touched) { const back = { ...view.goal }; view.overview(); returning = { to: back, at: now + 2800 }; } }
+    if (state.round > 1) dirty = true; }
+  const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); told.clear(); tale.clear(); dirty = true; }
   if (returning && (replay.active || view.touched || now > returning.at)) { if (!replay.active && !view.touched) view.shot(returning.to); returning = null; }
   const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); against = null; stepped = false; }
@@ -397,7 +410,7 @@ function frame(now: number): void {
     const start: World = { ...w, board: { ...w.board, owner: state.owners as unknown as Cells, ship: state.ships as unknown as Cells, build: state.builds as unknown as Cells, wreck: state.wrecks as unknown as Cells, done: NONE }, strong: undefined, hard: undefined };
     const p = mine();
     outlook = p && !free && !camp.on ? forecast(start, w, o, p.moves, (against ??= threats(start))) : null;
-    const fires = free ? replay.fire() : camp.on ? undefined : fire(), places = { ...now_(), ...(free || camp.on || late ? {} : { suns: suns() }) }, embers = new Set<number>(), hot = free ? replay.heat : heat;
+    const fires = free ? replay.fire() : camp.on || tale.active ? undefined : fire(), places = { ...now_(), ...(free || camp.on || late || tale.active ? {} : { suns: suns() }) }, embers = new Set<number>(), hot = free ? replay.heat : heat;
     for (let i = 0; i < SIZE; i++) { if (v.wrecks[i] === WRECK.EMBER) embers.add(i); hot[i] = heatOf(places.suns[i] ?? 0, Math.round(content!.nova.main.fuse)); }
     arrows.length = 0;
     if (free) arrows.push(...replay.arrows);
@@ -408,10 +421,10 @@ function frame(now: number): void {
     if (free || !late || waitFilm > 0.5) view.update({ land: camp.on ? state.land as unknown as number[] : places.land, lanes: camp.on ? state.lanes as unknown as number[] : places.lanes, seen: v, level: numbers().levels[state.level] ?? Object.values(numbers().levels)[0], me: act ? o : 0, parked, ghosts, goals, arrows, heat: hot,
       frost: free ? replay.frost : cold(), scars: holes,
       paint: { ...(camp.on && !camp.finale ? { sectors: camp.sectors(), host: camp.host } : {}), color, dead, planned, marks, hover: over, selected, focus, spot: free ? replay.spotlight : [], fire: fires, embers, scars, warn: state.phase !== "lobby" && !camp.finale && state.flareIn && state.flareIn <= 2 ? state.flareDir : -1, lit: state.lit - 1 } });
-    counts.length = 0; for (let i = 0; i < SIZE; i++) counts[free ? v.owners[i] : state.owners[i]] = (counts[free ? v.owners[i] : state.owners[i]] ?? 0) + 1;
+    counts.length = 0; for (let i = 0; i < SIZE; i++) { const x = free || tale.active ? v.owners[i] : state.owners[i]; counts[x] = (counts[x] ?? 0) + 1; }
     camp.update(w, [...state.seats].map((_, n) => hex(n + 1)), act);
     const head = camp.head(), goods = camp.goods;
-    you = { owner: o, planning: act, locked: !!p?.locked, energy: p?.energy ?? self?.energy ?? 0, canUndo: !!p?.canUndo, chosen, fresh: act ? fresh().length : 0, hand: p?.hand ?? [], card: p?.card?.id ?? null, aiming, forecast: outlook, film: free, stepping: stepped };
+    you = { owner: o, planning: act, locked: !!p?.locked, energy: p?.energy ?? self?.energy ?? 0, canUndo: !!p?.canUndo, chosen, fresh: act ? fresh().length : 0, hand: p?.hand ?? [], card: p?.card?.id ?? null, aiming, forecast: outlook, film: free || tale.active, stepping: stepped };
     hud.update(state, w, you, hex, camp.on && head && goods ? { head, goods, planning: camp.planning, score: (n) => camp.score(n), note: (n) => camp.note(n), wonder: camp.canWonder && o ? { ...camp.wonder(w), on: camp.raising } : null } : undefined);
     if (watch && state.phase === "lobby") hud.idle(state.winner || "Nobody has started yet");
     extras();
@@ -421,7 +434,8 @@ function frame(now: number): void {
     document.body.style.setProperty("--bar", `${bar.hidden ? 0 : innerHeight - bar.getBoundingClientRect().top}px`);
     // The map moves up to where nothing covers it.
     const cards = document.getElementById("hand")!, high = act && !cards.hidden && innerHeight > 520 && (!cards.classList.contains("aside") || view.camera.aspect < 0.8) ? innerHeight - cards.getBoundingClientRect().top + 30 : bar.hidden || camp.finale ? 0 : innerHeight - bar.getBoundingClientRect().top;
-    view.covered = replay.active ? innerHeight * (view.camera.aspect < 0.8 ? 0.24 : 0.12) : free ? 0 : Math.min(innerHeight * 0.62, high);
+    view.aside = act && innerWidth >= 700 && innerHeight >= 520 && !camp.on ? 120 * unit() : 0;
+    view.covered = tale.active ? document.getElementById("tale")!.offsetHeight + 60 : replay.active ? innerHeight * (view.camera.aspect < 0.8 ? 0.24 : 0.12) : free ? 0 : Math.min(innerHeight * 0.62, high);
     // New cards need room, so the camera looks again at what is left.
     const fan = act && innerHeight > 520 && !cards.hidden && !cards.classList.contains("aside"); if (fan && fanned !== state.serial && !view.touched) { fanned = state.serial; room_ = true; homely(o); }
     // And comes closer again as soon as they are gone and you are not in the middle of an order.

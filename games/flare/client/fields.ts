@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { TILES } from "../../../core/shared/hex.ts";
 import { SIZE, isOpen, wedgeOf } from "../map.ts";
+import { DOUBT } from "../suns.ts";
 import { FLOOR, SHARED, clamp, clock, shared } from "./look.ts";
 
 export const MARK = { NONE: 0, MOVE: 1, ATTACK: 2, BUILD: 3, COVER: 4, CARD: 5, /** Yours already: a small dot. */ OWN: 7, /** Only light: everything else is darker. */ SPOT: 6 } as const;
@@ -125,7 +126,7 @@ export class Fields {
     const w = this.what.image.data as Float32Array, s = this.parts.image.data as Float32Array;
     for (let i = 0; i < SIZE; i++) {
       const open = isOpen(land[i]), at = cell(i) * 4, dir = wedgeOf(i), left = o.fire?.get(i) ?? 0;
-      this.next[i] = open ? owners[i] : 0; this.planned[i] = o.planned.has(i) ? 1 : 0; this.goal[i] = left ? 1 : 0; if (left) s[at + 2] = [0, 1, 0.66, 0.33, 0.2][Math.min(4, left)]; this.burnt[i] = open && o.embers?.has(i) ? 1 : o.scars?.has(i) ? 0.45 : 0;
+      this.next[i] = open ? owners[i] : 0; this.planned[i] = o.planned.has(i) ? 1 : 0; this.goal[i] = left ? 1 : 0; if (left) s[at + 2] = left === DOUBT ? 0.7 : [0, 1, 0.66, 0.33, 0.2][Math.min(4, left)]; this.burnt[i] = open && o.embers?.has(i) ? 1 : o.scars?.has(i) ? 0.45 : 0;
       if (this.fresh) { this.owner[i] = this.next[i]; this.strength[i] = 0.98; }
       w[at] = open ? o.marks.get(i) ?? 0 : 0;
       w[at + 1] = !open ? 0 : (o.dead.has(i) ? 1 : 0) | (o.warn === dir ? 2 : 0) | (o.lit === dir ? 4 : 0) | (o.hover === i ? 8 : 0) | (o.selected === i ? 16 : 0) | 32 | (o.planned.has(i) ? 64 : 0);

@@ -88,14 +88,16 @@ export const SPEC = {
     firstSun: num(2, 1, 50, "The round in which the first sun starts to swell"), sunEvery: num(2, 1, 20, "Rounds between suns"), fuse: num(3, 1, 9, "Rounds that a sun swells before it bursts"),
     perSun: num(5, 1, 20, "Empires for every sun that swells at the same time"), lastSuns: num(1, 0, 10, "This many more at once in the last third"),
     burn: num(1, 0, 4, "How many systems far a burst reaches"), lastBurn: num(2, 0, 4, "The same in the last third"),
-    greed: num(1.6, 0, 6, "How much suns prefer the largest empires"),
+    greed: num(1.6, 0, 6, "How much suns prefer the largest empires. The very first ones swell between the empires, so that everybody sees how it works"),
+    doubts: num(4, 0, 12, "In the final round this many suns start to flicker. Nobody knows which of them will burst"), doubtful: num(2, 0, 12, "How many of those really do"), doubtGreed: num(0.2, 0, 6, "How much the flickering ones prefer the largest empires"),
+    firstTurn: num(75, 0, 600, "Seconds to plan the first round, when somebody may have to learn how it works"),
     firstCard: num(3, 1, 50, "The round of the first card"), cardEvery: num(2, 1, 20), cards: num(3, 2, 4, "Cards to choose from"),
     mercy: num(1, 0, 3, "How much better the cards of smaller empires are"),
     chest: num(16, 1, 200), pirates: num(12, 1, 200), volunteers: num(2, 1, 4), wormhole: num(2, 1, 4), settlers: num(3, 1, 12),
     rebirth: num(2, 1, 4, "Strength of the fleet of an empire that starts again"),
   },
   /** Seconds of the film between two rounds. */
-  film: { reveal: num(0.9, 0.2, 5, "Everybody's plans"), fly: num(1.5, 0.3, 6), fight: num(5, 0.5, 10, "Your own battle, or one for a Capital. Others are shorter"), battles: num(8.2, 0, 40, "All battles of a round together"), card: num(1.1, 0, 4, "A sun that somebody lights or cools"), burst: num(4.3, 1, 12, "A sun that bursts"), end: num(0.9, 0, 5) },
+  film: { reveal: num(0.9, 0.2, 5, "Everybody's plans"), fly: num(1.5, 0.3, 6), fight: num(5, 0.5, 10, "Your own battle, or one for a Capital. Others are shorter"), battles: num(8.2, 0, 40, "All battles of a round together"), card: num(1.1, 0, 4, "A sun that somebody lights or cools"), burst: num(4.3, 1, 12, "A sun that bursts"), end: num(0.9, 0, 5), story: num(6, 0, 20, "The whole match once more, before the results") },
   view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1) },
   ships: {
     name: text("Fleet"),

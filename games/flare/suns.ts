@@ -76,9 +76,22 @@ export function kindle(w: World, suns: ArrayLike<number>, reach: number, greed: 
   return best;
 }
 
-/** `behind` is 0 for the largest empire and 1 for the smallest. The smaller you are, the better your cards. */
-export function dealCards(n: number, behind: number, mercy: number, threatened: boolean, rng: () => number): CardId[] {
-  const k = behind * mercy, odds: [CardId, number][] = [["chest", 1], ["volunteers", 0.8 + k * 0.4], ["overcharge", 1], ["bulwark", 0.9 - k * 0.5], ["stoke", 0.5 + k * 0.6], ["cool", threatened ? 1.6 : 0], ["settlers", 0.35 + k], ["wormhole", 0.15 + k], ["pirates", behind > 0 ? 0.2 + k : 0]];
+/** The first sun of a match: in free space, but close to as many empires as possible. Everybody sees what it does, and nobody is punished for a good first turn. */
+export function firstSun(w: World, suns: ArrayLike<number>, reach: number, rng: () => number): number {
+  const b = w.board; let best = -1, top = -Infinity;
+  for (const i of lightable(w, suns, reach + 2)) {
+    const near = new Set<number>(); let v = rng() * 2;
+    for (let j = 0; j < SIZE; j++) if (isOpen(b.land[j])) { const d = distance(i, j); if (b.owner[j] && d <= reach + 2) near.add(b.owner[j]); if (d <= reach) v += b.owner[j] ? -4 : 0.5; }
+    v += Math.min(3, near.size) * 3; if (v > top) { top = v; best = i; }
+  }
+  return best;
+}
+/** A sun that flickers in the final round: it may burst, or not. In `suns` it has this number instead of the rounds that are left. */
+export const DOUBT = 99;
+
+/** `behind` is 0 for the largest empire and 1 for the smallest. The smaller you are, the better your cards. Without `time` for a sun to burst nobody gets to light one. */
+export function dealCards(n: number, behind: number, mercy: number, threatened: boolean, rng: () => number, time = true): CardId[] {
+  const k = behind * mercy, odds: [CardId, number][] = [["chest", 1], ["volunteers", 0.8 + k * 0.4], ["overcharge", 1], ["bulwark", 0.9 - k * 0.5], ["stoke", time ? 0.5 + k * 0.6 : 0], ["cool", threatened ? 1.6 : 0], ["settlers", 0.35 + k], ["wormhole", 0.15 + k], ["pirates", behind > 0 ? 0.2 + k : 0]];
   const out: CardId[] = [];
   while (out.length < n) {
     let x = rng() * odds.reduce((s, [, v]) => s + Math.max(0, v), 0), i = 0;
