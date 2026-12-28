@@ -55,6 +55,11 @@ export class Labels {
       const spot = (slot: number): Box => {
         const [sx, sy, more, mini] = SLOTS[slot], w = mini ? me.sw : me.w, h = mini ? me.sh : me.h;
         let x = t.x + sx * (t.r + w / 2 + 4), y = t.fixed ? t.y : t.y + sy * (t.r + h / 2 + 2 + more);
+        // Keep a visible planet's name inside the viewport, including an offset home badge.
+        if (t.disc !== undefined && t.x >= 0 && t.x <= innerWidth && t.y >= 0 && t.y <= innerHeight && !t.fixed) {
+          x = Math.max(w / 2 + 5, Math.min(innerWidth - w / 2 - 5, x));
+          y = Math.max(h / 2 + 5, Math.min(innerHeight - h / 2 - 5, y));
+        }
         if (t.over) { x = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x)); y = Math.max(h / 2 + 84, t.y - t.r - h / 2 - 6); }
         return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
       };

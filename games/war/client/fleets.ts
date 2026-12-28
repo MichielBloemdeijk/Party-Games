@@ -1,5 +1,6 @@
 import { el } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
+import type { Front } from "../schema.ts";
 import { UNIT_IDS, UNITS, sizeOf, type Army, type Unit } from "../finale.ts";
 
 const names = { dart: "Darts", tank: "Tanks", bomber: "Bombers" } as const;
@@ -11,8 +12,17 @@ const shapes = {
 };
 const icon = (u: Unit) => drawing("war-" + u, () => ({ viewBox: "0 0 24 24", svg: `<path fill="currentColor" d="${shapes[u]}"/>` }));
 
+// The hangar view keeps the same silhouette as the tiny fleet counters.
+const hulls = {
+  dart: '<path fill="#638be6" d="M12 1 11 15 1 22Z M12 1 13 15 23 22Z"/><path fill="#122761" d="M12 6 14 14 12 16 10 14Z"/><path fill="#87fcff" d="M12 8 13 13 11 13Z"/>',
+  tank: '<path fill="#a56846" d="M1 5H3V23H1Z M18 5H20V23H18Z M8 16H16V21H8Z"/><path stroke="#88422a" stroke-width="1" d="M1 9H6M1 14H6M1 19H6 M18 9H23M18 14H23M18 19H23"/><circle fill="#332541" cx="12" cy="13" r="3"/><circle fill="#fff3ba" cx="12" cy="13" r="1.5"/>',
+  bomber: '<path fill="#793fa4" d="M0 13 10 9 10 15 0 16Z M24 13 14 9 14 15 24 16Z M6 21 18 21 18 23 6 23Z"/><path fill="#281854" d="M10 6Q12 1 14 6V12L12 15 10 12Z"/><path fill="#ffa8e6" d="M11 6H13V10H11Z"/>',
+};
+const hull = (u: Unit) => drawing("hangar-" + u, () => ({ viewBox: "-3 -3 30 30", svg:
+  `<path d="${shapes[u]}" fill="${{ dart: "#c5f8ff", tank: "#ffda85", bomber: "#e5baff" }[u]}" stroke="#100f38" stroke-width="2.5" stroke-linejoin="round"/>${hulls[u]}` }));
+
 export function unitKey(u: Unit): Node[] {
-  return [icon(u), el("b", {}, names[u]), el("small", {}, `beat ${names[UNITS[u].beats].toLowerCase()}`)];
+  return [hull(u), el("b", {}, names[u]), el("small", {}, `beat ${names[UNITS[u].beats].toLowerCase()}`)];
 }
 
 export function fleet(a: Army) {
@@ -69,4 +79,40 @@ export function roster(armies: Record<number, Army>, side: number, name: (k: num
     who.style.color = colors[k];
     return el("div", {}, who, ...UNIT_IDS.map((u) => el("span", { className: mix[u] ? "" : "zero" }, String(mix[u]))));
   })];
+}
+
+/** What leaves on the next tap. The slowest ship sets the pace for the whole group. */
+export function launch(army: Army | undefined, share: number) {
+  let total = 0, speed = Infinity;
+  if (army) for (const u of UNIT_IDS) {
+    const n = share === 1 ? army[u] : Math.floor(army[u] * share);
+    if (n > 0) { total += n; speed = Math.min(speed, UNITS[u].speed); }
+  }
+  return total >= 1 ? { total: Math.round(total), speed } : null;
+}
+
+/** Seconds of flight on the simulation map, before the camera stretches it to fit the screen. */
+export function flightTime(front: Front, from: number, to: number, speed: number) {
+  const a = front.nodes[from], b = front.nodes[to];
+  return Math.max(0.5, Math.hypot(a.x - b.x, a.y - b.y)) / speed;
+}
+
+export function destinations(front: Front, from: number, side: number, share: number) {
+  const a = front.nodes[from], group = launch(a?.armies[side], share);
+  const routes = new Map<number, { seconds: number; late: boolean }>();
+  if (!group || front.pause > 0 || front.phase !== "map") return routes;
+  for (const i of a.next) {
+    const b = front.nodes[i];
+    if (b.gone || (b.home && b.owner !== side)) continue;
+    const time = flightTime(front, from, i, group.speed);
+    // A surviving lane stays open across acts, even if the origin disappears.
+    routes.set(i, { seconds: Math.ceil(time), late: (front.act === front.acts || b.doomed) && time >= front.left });
+  }
+  return routes;
+}
+
+export function crownRace(front: Front, side: number) {
+  if (side < 0) return `×${front.act} crowns`;
+  const gap = Math.round((front.crowns[side] - Math.max(...front.crowns.filter((_, i) => i !== side))) * 10) / 10;
+  return !gap ? "Level on crowns" : `${Math.abs(gap)} ${Math.abs(gap) === 1 ? "crown" : "crowns"} ${gap > 0 ? "ahead" : "behind"}`;
 }

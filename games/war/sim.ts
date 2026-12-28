@@ -9,7 +9,7 @@ import { Courier, type Post } from "../../core/shared/news.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
 import { STYLES, decide } from "./bots.ts";
 import { Campaign, type WarState } from "./campaign.ts";
-import { Finale, armyOf, canSplit, command, sizeOf, type Army, type FinaleState } from "./finale.ts";
+import { Finale, UNIT_IDS, armyOf, command, sizeOf, type Army, type FinaleState } from "./finale.ts";
 import { Helm } from "./helm.ts";
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
@@ -29,10 +29,11 @@ interface Saved {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const small = (a: Army) => armyOf(r1(a.dart), r1(a.tank), r1(a.bomber));
 
-/** Keep the map compact unless rounding would change which orders the fleet accepts. */
+/** Keep the map compact unless rounding would change the ships or speed of either launch preview. */
 export function mapArmy(a: Army): Army {
   const rounded = small(a);
-  return (sizeOf(a) >= 1) === (sizeOf(rounded) >= 1) && canSplit(a) === canSplit(rounded) ? rounded : a;
+  if ((sizeOf(a) >= 1) !== (sizeOf(rounded) >= 1) || Math.round(sizeOf(a)) !== Math.round(sizeOf(rounded))) return a;
+  return UNIT_IDS.every((u) => (a[u] > 0) === (rounded[u] > 0) && Math.floor(a[u] / 2) === Math.floor(rounded[u] / 2)) ? rounded : a;
 }
 /** Seconds with too few people before the war waits. */
 const PATIENCE = 15;
@@ -562,6 +563,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const s = this.front!.state;
     this.state.front = JSON.stringify({
       act: s.act, acts: s.acts, left: r1(s.left), phase: s.phase, winner: s.winner, crowns: s.crowns.map(r1), pause: r1(Math.max(0, this.pause)),
+      tiebreak: this.front!.tiebreak(),
       moves: s.moves.map((m) => ({ ...m, at: Math.round(m.at * 1000) / 1000, army: small(m.army) })),
       nodes: s.nodes.map((n) => ({ ...n, ready: 0, armies: Object.fromEntries(Object.entries(n.armies).filter(([, a]) => sizeOf(a) > 0).map(([i, a]) => [i, mapArmy(a)])) })),
     } as Front);

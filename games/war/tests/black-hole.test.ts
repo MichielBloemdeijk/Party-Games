@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { BlackHoleSound, warning } from "../client/black-hole.ts";
+import { launch } from "../client/fleets.ts";
 import { mapArmy } from "../sim.ts";
 import { armyOf, Finale, FINALE } from "../finale.ts";
 
@@ -86,5 +87,11 @@ test("damage near a whole ship never makes the map offer an impossible escape", 
     const half = new Finale(() => 0, structuredClone(front));
     expect(!!risk).toBe(fight.send(0, 0, 2, 1));
     expect(!!risk?.canSplit).toBe(half.send(0, 0, 2, 0.5));
+  }
+});
+
+test("map rounding preserves which units set the launch speed and how many leave", () => {
+  for (const army of [armyOf(3.96, 2), armyOf(4, 1.99), armyOf(5, 0.02), armyOf(4.49, 1.03)]) {
+    for (const share of [0.5, 1]) expect(launch(mapArmy(army), share)).toEqual(launch(army, share));
   }
 });

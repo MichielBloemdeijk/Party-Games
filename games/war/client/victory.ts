@@ -76,7 +76,10 @@ export class Victory {
     const heading = battle ? (war.sides[war.standing].people.length > 1 ? "Battle champions" : "Battle champion") : teams.length === 1 ? "Double victory" : "Galaxy champions";
     const rise = story && comeback(war, story, battle);
     const lead = Math.round((front.crowns[war.standing] - Math.max(...front.crowns.filter((_, i) => i !== war.standing))) * 10) / 10;
-    const news = rise ? `${name(rise.side)} went from ${place(rise.from)} to 1st in the last ${rise.during}.`
+    const news = front.tiebreak === "draw" ? `Crowns and fleets tied. ${name(war.standing)} won the draw.`
+      : front.tiebreak === "ships" ? `Crowns tied. ${name(war.standing)} had the strongest fleet.`
+      : front.tiebreak === "fraction" ? `${name(war.standing)} won by less than a tenth of a crown.`
+      : rise ? `${name(rise.side)} went from ${place(rise.from)} to 1st in the last ${rise.during}.`
       : lead > 0 ? `${name(war.standing)} won the battle by ${lead} ${lead === 1 ? "crown" : "crowns"}.` : "";
     const map = () => { clearTimeout(this.timer); this.root.hidden = true; this.map(); };
     this.root.replaceChildren(el("header", {}, el("h1", {}, heading), ...(news ? [el("p", {}, news)] : [])), el("div", { className: "champions" }, ...awards),

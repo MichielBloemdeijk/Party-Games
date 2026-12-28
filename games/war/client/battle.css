@@ -1,0 +1,56 @@
+/* Launch routes and the short flight times belong to the same selection. */
+.mark.arrival {
+  color: #281803; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; text-shadow: none;
+  background: var(--gold); border: 1px solid #fff9d1; box-shadow: 0 0 0 2px #402642, 0 2px 8px #000b;
+  min-width: 27px; padding: 2px 4px; border-radius: 6px;
+}
+.mark.arrival.late { background: #fd9077; border-color: #ffd2be; }
+.mark.arrival.late::before { content: "!"; }
+body.fight #card:has(.roster, .objective, .ships.legend) {
+  border-radius: 12px; border-color: #667ac1; background: linear-gradient(150deg, #253465f7, #101431f7 65%);
+}
+body.fight #card .objective .ico { width: 25px; height: 25px; color: var(--accent); }
+body.fight .roster .types { background: #141d40; border-radius: 6px 6px 0 0; }
+body.fight .roster > div { padding: 3px 6px; }
+body.fight .target-hint { margin-left: auto; font: 800 12px/1.1 system-ui, sans-serif; color: var(--accent); text-transform: none; white-space: nowrap; }
+body.fight #card .send button { display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 8px; }
+body.fight #card .send b { font: 800 18px/1 var(--title); background: #0004; padding: 4px; min-width: 28px; border-radius: 6px; }
+body.fight #card .send button.on { background: var(--gold); color: #261700; border-color: #fff3af; }
+body.fight #card .send button.on b { background: #fff8; }
+body.fight #card .ships.pick button { border-radius: 8px; background: radial-gradient(ellipse at 50% 20%, #475897, #192551 78%); }
+body.fight #card .ships.pick button.on { color: #ffe192; border-color: #ffe48c; box-shadow: inset 0 0 0 1px #ffc545; background: radial-gradient(ellipse at 50% 20%, #9a6681, #492c3b 78%); }
+body.fight #card .ships.pick button:hover { filter: brightness(1.16); }
+body.fight .ships svg { width: 36px; height: 36px; margin-bottom: 0; transform: rotate(25deg); filter: drop-shadow(0 2px 1px #050922aa); }
+body.fight .ships.pick .on svg { transform: rotate(0); }
+body.fight #top.finish { background: linear-gradient(#63456d, #2a193e); color: #ffe194; font-variant-numeric: tabular-nums; }
+body.fight #top.rush { background: linear-gradient(#a44044, #501a42); }
+body.fight #top.collapse { clip-path: none; border-radius: 0 0 14px 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  body.fight #top.rush b { animation: final-beat 1s ease-out infinite; }
+  @keyframes final-beat { from { color: white; scale: 1.06; } 30% { scale: 1; } }
+}
+@media (max-width: 720px), (max-height: 520px) {
+  body.fight .ships svg { width: 27px; height: 27px; }
+  body.fight .roster > div { padding: 1px 3px; }
+  body.fight .target-hint { font-size: 11px; }
+  body.fight #card .send button { gap: 4px; }
+  body.fight #card .send b { font-size: 16px; }
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  body.fight:has(#top.collapse) #sides { top: calc(var(--bar) + 63px + env(safe-area-inset-top)); }
+  body.fight:has(#top.collapse) #pilot { top: calc(var(--bar) + 102px + env(safe-area-inset-top)); }
+}
+@media (max-height: 520px) {
+  body.fight #top.finish { left: 50%; right: auto; translate: -50% 0; max-width: 58vw; }
+  body.fight #top.urgent { left: 50%; max-width: 48vw; }
+  body.fight #card .ships.pick button { padding: 4px 1px; }
+}
+@media (max-width: 720px) and (max-height: 740px) { body.fight .ships.pick svg { width: 18px; height: 18px; } }
+
+@media (min-width: 721px) and (min-height: 521px) {
+  body.fight #sides button { grid-template-columns: 28px 1fr auto 36px 51px; }
+}
+@media (max-height: 520px) {
+  body.fight #sides button { grid-template-columns: 20px 1fr auto 39px; }
+}
+body.fight #sides b { min-width: 2.4em; }
