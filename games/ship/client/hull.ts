@@ -605,7 +605,7 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
     const f = group(mesh(pad(bent(0), 0.2, 0.07, 4, 12).translate(0, 0, -0.1), own), mesh(pad(bent(0.075), 0.11, 0.04, 3, 12).translate(0, 0, -0.055), hot), mesh(ball(0.055, 10), glow("#fff0c4", 1.3), [LIVERY.fins === 2 ? 1.5 : 1.36, LIVERY.fins === 2 ? 0.7 : 1.62, 0], [0, 0, 0], [1, 1, 2.6]));
     // A stripe and a big star on both sides.
     const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const q = i * 0.6283 - 1.571, r = i % 2 ? 0.13 : 0.29; star[i ? "lineTo" : "moveTo"](Math.cos(q) * r, Math.sin(q) * r); } star.closePath();
-    for (const s of [-1, 1]) f.add(mesh(pad(star, 0.03, 0.012, 1, 2), cream, [0.62, 0.95, s * 0.1], [s < 0 ? Math.PI : 0, 0, 0.3]));
+    for (const s of [-1, 1]) f.add(mesh(pad(star, 0.03, 0.012, 1, 2), cream, [0.62, 0.95, s * 0.095], [s < 0 ? Math.PI : 0, 0, 0.3]));
     const back = new THREE.Vector3(0, 0, -1), side = new THREE.Vector3().crossVectors(out, back);
     f.scale.setScalar(k); f.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(out, back, side)); f.position.copy(at);
     g.add(f);

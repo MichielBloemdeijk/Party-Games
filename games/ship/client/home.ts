@@ -144,6 +144,8 @@ export class HomesView {
   }
   /** All other planets, and how large they are. */
   balls(state: ShipState, add: (o: THREE.Object3D, r: number) => void): void { for (const [k, v] of this.far) { const h = state.homes.get(k); if (h) add(v.obj, placeOf(k, h).r); } }
+  seen(id: string): boolean { return !!this.far.get(id)?.obj.visible; }
+  each(f: (id: string, o: THREE.Object3D) => void): void { for (const [k, v] of this.far) f(k, v.obj); }
   /** Above somebody's planet, for its name. */
   above(id: string): THREE.Vector3 | null { const o = this.far.get(id)?.obj; return o ? new THREE.Vector3(0, 15, 0).add(o.position) : null; }
   event(f: Extract<Fx, { k: "home" }>, on: number): void {

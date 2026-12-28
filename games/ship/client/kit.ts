@@ -12,7 +12,15 @@ export type Spec = THREE.MeshStandardMaterialParameters;
 export const mat = (color: THREE.ColorRepresentation, o: Spec = {}) => dress(new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o }));
 /** The same, for something that is made of felt, cardboard, wood and so on. */
 export const fab = (color: THREE.ColorRepresentation, kind: Fab, o: Spec = {}) => { const m = mat(color, { ...(kind === "metal" ? { metalness: 0.7, roughness: 0.35 } : kind === "china" ? { roughness: 0.15 } : {}), ...o }); m.userData.fab = FAB[kind]; return m; };
-export const glow = (color: THREE.ColorRepresentation, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
+/** A lamp is hot in the middle and warmer to the edge, so that a globe looks round and not like a flat disc. */
+const lit = <T extends THREE.Material>(m: T): T => {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 glN, glV;").replace("#include <project_vertex>", "#include <project_vertex>\nglN = normalMatrix * normal; glV = -mvPosition.xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 glN, glV;").replace("#include <opaque_fragment>", "{ float q = abs(dot(glN, glV)) / (length(glN) * length(glV) + 1e-6); outgoingLight = mix(outgoingLight * mix(vec3(.5), vec3(.8), diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b)), outgoingLight * 1.15 + .25 * q, smoothstep(.1, .95, q)); }\n#include <opaque_fragment>");
+  };
+  m.customProgramCacheKey = () => "lit"; return m;
+};
+export const glow = (color: THREE.ColorRepresentation, k = 1.6) => lit(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) }));
 export const clear = (color: THREE.ColorRepresentation, opacity: number, o: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, ...o });
 export function mesh(geo: THREE.BufferGeometry, m: THREE.Material | string, at: V = [0, 0, 0], turn: V = [0, 0, 0], size: V | number = 1): THREE.Mesh {
   const o = new THREE.Mesh(geo, typeof m === "string" ? mat(m) : m);
@@ -71,7 +79,7 @@ export function material(look: string, side: THREE.Side = THREE.FrontSide): THRE
   const own = LOOKS[look] ? look : look === "glow" || look === "5" ? "glow" : "craft", key = `${own}${side}`;
   let m = shared.get(key);
   if (!m) {
-    m = own === "glow" ? new THREE.MeshBasicMaterial({ vertexColors: true, side }) : dress(solid({ vertexColors: own !== "pane", side, roughness: 0.6, metalness: 0, ...LOOKS[own] }), own === "craft");
+    m = own === "glow" ? lit(new THREE.MeshBasicMaterial({ vertexColors: true, side })) : dress(solid({ vertexColors: own !== "pane", side, roughness: 0.6, metalness: 0, ...LOOKS[own] }), own === "craft");
     m.userData.keep = true;
     shared.set(key, m);
   }

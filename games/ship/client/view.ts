@@ -8,7 +8,7 @@ import { ModernBody } from "../../../core/client/models.ts";
 import { roomAt } from "../deck.ts";
 import { EYE } from "../move.ts";
 import { C, H } from "../parts.ts";
-import { HOME, placeAt } from "../home.ts";
+import { HOME, homeAt, placeAt } from "../home.ts";
 import { FIRST_PLACE, PLACES } from "../places.ts";
 import type { Fx, Player, Ship, ShipState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -245,6 +245,7 @@ export class ShipView {
     if (place?.solids.some((s) => s.hot)) this.scorch(state, on, place.solids, me);
     this.near.names = state.names;
     let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, goes: ship.goes, x: ax, y: ay, eye: this.eye, put, spray: this.spray, last: () => this.last(state) });
+    if (place && !this.orbit) this.few(state, on);
     this.skies(state);
     for (const [k, f] of this.far) if (!state.ships.has(k) || (k === id && !(place && !this.orbit))) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
     for (const [k, s] of state.ships) {
@@ -347,7 +348,7 @@ export class ShipView {
 
   /** Puts the camera where your eyes are. */
   private aim(self: Player, ship: Ship, m: At, away: boolean, dt: number, fov: number): void {
-    const cam = this.camera, up = new THREE.Vector3(0, 1, 0), tallK = innerWidth > innerHeight ? 1 : 1.25, lens = this.orbit && !this.orbit.fov && !this.doll.open && !this.atHome, wide = lens ? LENS * tallK : this.orbit?.fov ? this.orbit.fov * tallK : Math.min(innerWidth > innerHeight ? 120 : 95, fov * tallK) + 26 * Math.max(0, this.leap - 0.35);
+    const cam = this.camera, up = new THREE.Vector3(0, 1, 0), tallK = innerWidth > innerHeight ? 1 : 1.25, lens = this.orbit && !this.orbit.fov && !this.doll.open && !this.atHome, wide = lens ? LENS * tallK : this.orbit?.fov ? this.orbit.fov * tallK : Math.min(innerWidth > innerHeight ? 120 : 95, fov * tallK * (away ? 0.86 : 1)) + 26 * Math.max(0, this.leap - 0.35);
     if (cam.fov !== wide) cam.fov = wide;
     // What covers the top of the screen moves the middle of the picture down.
     this.shaded = this.orbit && !this.atHome ? this.shaded + (this.shade - this.shaded) * Math.min(1, dt * 9) : 0;
@@ -433,6 +434,14 @@ export class ShipView {
     const l = e.length() || 1, t = -((at.x - e.x) * e.x + (at.y - e.y) * e.y + (at.z - e.z) * e.z) / l; if (t < -r || t > l - 7) return false;
     const k = Math.max(0, t) / l, x = at.x - e.x * (1 - k), y = at.y - e.y * (1 - k), z = at.z - e.z * (1 - k); return x * x + y * y + z * z < (r + 2.5) ** 2;
   }
+  /** From the ground only the two largest planets hang in the sky, so that it stays a sky. */
+  private few(state: ShipState, on: number): void {
+    const eye = this.camera.position, list = this.largest; list.length = 0;
+    this.places.forEach((p, i) => { if (i + 1 !== on) list.push({ o: p.obj, k: PLACES[i].r / Math.max(1, p.obj.position.distanceTo(eye)) }); });
+    const home = homeAt(state, on)?.id; this.homes.each((k, o) => { if (k !== home && o.visible) list.push({ o, k: 13 / Math.max(1, o.position.distanceTo(eye)) }); });
+    list.sort((p, q) => q.k - p.k); list.forEach((e, i) => { if (i > 1) e.o.visible = false; });
+  }
+  private largest: { o: THREE.Object3D; k: number }[] = [];
   /** Tells the air around you which planets hang in it. */
   private skies(state: ShipState): void {
     WIND.inside.value = this.atHome ? 1 : 0; if (!this.atHome) return;
@@ -590,8 +599,8 @@ export class ShipView {
   }
   shipPlate(id: string): THREE.Vector3 | null { const f = this.far.get(id); return f ? this.screen(new THREE.Vector3(0, 5.2, 0).add(f.obj.position)) : null; }
   wreckPlate(id: string): THREE.Vector3 | null { const w = this.wrecks.get(id); return w ? this.screen(new THREE.Vector3(0, 4.4, 0).add(w.far.obj.position)) : null; }
-  placePlate(i: number): THREE.Vector3 | null { const p = this.places[i]; return p ? this.screen(new THREE.Vector3(0, PLACES[i].r + 3, 0).add(p.obj.position)) : null; }
-  homePlate(id: string): THREE.Vector3 | null { const v = this.homes.above(id); return v && this.screen(v); }
+  placePlate(i: number): THREE.Vector3 | null { const p = this.places[i]; return p && (p.obj.visible || !this.ground) ? this.screen(new THREE.Vector3(0, PLACES[i].r + 3, 0).add(p.obj.position)) : null; }
+  homePlate(id: string): THREE.Vector3 | null { const v = this.homes.above(id); return v && (!this.ground || this.homes.seen(id)) ? this.screen(v) : null; }
   screen(v: THREE.Vector3): THREE.Vector3 | null { return this.hidden(v) ? null : this.flat(v); }
   /** Is the ground that you stand on in the way? */
   private hidden(v: THREE.Vector3): boolean {

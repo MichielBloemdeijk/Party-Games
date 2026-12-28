@@ -4,13 +4,12 @@ import { COLORS } from "../../../core/client/character.ts";
 import { BASE, CUPBASE, statueOf } from "../../../core/client/prizes.ts";
 import { software } from "../../../core/client/device.ts";
 import { heightOf, type PlaceDef } from "../places.ts";
-import { anywhere, fluff, ground, leaves, meadow, plume, skirt, water } from "./nature.ts";
+import { WIND, anywhere, fluff, ground, leaves, meadow, plume, skirt, water } from "./nature.ts";
 import { ART } from "../art.ts";
-import { COLS, ROWS, cellOf } from "./art.ts";
+import { picture } from "./art.ts";
 import { ball, box, clear, cone, cyl, fab, flame, free, fuse, glow, group, halos, mat, mesh, ring, rock, sign } from "./kit.ts";
 import { prize, toy } from "./models.ts";
 import type { Around, Live } from "./pieces.ts";
-import { stickerInk } from "./stickers.ts";
 
 // How everything looks that only stands on a home planet, see garden.ts next to the rules. Few and large shapes, because a planet has many of them.
 
@@ -74,32 +73,28 @@ function lines(text: string, wide: number, most = 4): string[] {
 }
 const board = (w: number, h: number, text: string[], at: V3, turn = 0, ink?: string, paper?: string) => { const s = sign(w, h, text.length ? text : [" "], ink, paper); s.position.set(...at); s.rotation.set(turn, 0, 0); return s; };
 
-/** A cloth in the wind, with a sticker on both sides of it. */
-function cloth(live: THREE.Group, w: number, h: number, at: V3, color: string): { m: THREE.Mesh; wave(t: number): void; art(n: number): void } {
-  const geo = () => new THREE.PlaneGeometry(w, h, 9, 1).translate(w / 2, 0, 0), g = geo(), m = mesh(g, fab(color, "cloth", { side: THREE.DoubleSide }), at), marks: THREE.Mesh[] = [];
-  live.add(m);
-  let shown = 0;
-  const bend = (p: THREE.BufferAttribute, x0: number, k: number, t: number, off: number) => { for (let i = 0; i < p.count; i++) { const x = x0 + p.getX(i); p.setZ(i, (Math.sin(x * 4.2 - t * 5) * 0.13 * Math.min(1, x * 1.4)) * k + off); } p.needsUpdate = true; };
+/** Eight soft puffs out of a chimney, that grow, drift and dissolve. */
+function fumes(at: V3): THREE.Points {
+  const n = 8, g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => at).flat(), 3)); g.setAttribute("seed", new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => i / n), 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: WIND.time, high: { value: 720 } },
+    vertexShader: "attribute float seed; uniform float t, high; varying float a, s; void main() { float k = fract(t * .13 + seed), w = t * .7 + seed * 19.; s = seed; a = smoothstep(0., .14, k) * pow(1. - k, 1.3) * .62; vec3 p = position + vec3(k * k * .9 + sin(w) * .1 * k, k * 1.9, cos(w * 1.3) * .12 * k); vec4 v = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = min(high * .4, (.3 + k * .85) * high * .5 * projectionMatrix[1][1] / gl_Position.w); }",
+    fragmentShader: "varying float a, s; void main() { vec2 q = gl_PointCoord * 2. - 1.; float r = length(q), wob = sin(atan(q.y, q.x) * 5. + s * 40.) * .06; float d = smoothstep(1., .15, r + wob); if (d < .01) discard; gl_FragColor = vec4(mix(vec3(.72, .76, .86), vec3(1., .98, .95), smoothstep(.7, -.7, q.y)), d * a);\n#include <colorspace_fragment>\n}" });
+  const o = new THREE.Points(g, m), size = new THREE.Vector2(); o.raycast = () => {}; o.frustumCulled = false; o.renderOrder = 4; o.visible = !software;
+  o.onBeforeRender = (r) => { const t = r.getRenderTarget(); m.uniforms.high.value = t ? t.height : r.getDrawingBufferSize(size).y; };
+  return o;
+}
+/** A cloth in the wind, with a sticker printed on it. */
+function cloth(live: THREE.Group, w: number, h: number, at: V3): { m: THREE.Mesh; wave(t: number): void; paint(color: string, n: number): void } {
+  const g = new THREE.PlaneGeometry(w, h, 16, 3).translate(w / 2, 0, 0), c = document.createElement("canvas"), q = c.getContext("2d")!; c.width = software ? 128 : 384; c.height = Math.round((c.width * h) / w);
+  // The picture is printed on the cloth itself, so nothing can ever come through anything.
+  const map = new THREE.CanvasTexture(c), m = mesh(g, fab("#ffffff", "cloth", { side: THREE.DoubleSide, map }), at); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; live.add(m);
   return {
     m,
-    wave: (t) => { bend(g.attributes.position as THREE.BufferAttribute, 0, 1, t, 0); marks.forEach((q) => bend(q.geometry.attributes.position as THREE.BufferAttribute, 0, 1, t, q.userData.off)); },
-    art: (n) => {
-      if (n === shown) return;
-      shown = n;
-      for (const q of marks.splice(0)) { q.removeFromParent(); q.geometry.dispose(); }
-      if (!n) return;
-      const s = h * 0.74, cx = cellOf(n) % COLS, cy = Math.floor(cellOf(n) / COLS);
-      // A round white patch under it, so it can be read on every colour.
-      for (const back of [0, 1]) { const o = mesh(new THREE.CircleGeometry(h * 0.44, 28).translate(w / 2, 0, 0), fab("#fff8ea", "cloth", { side: THREE.DoubleSide }), at); o.renderOrder = 0; o.userData.off = back ? -0.012 : 0.012; marks.push(o); live.add(o); }
-      for (const back of [false, true]) {
-        const q = new THREE.PlaneGeometry(s, s, 6, 1), uv = q.attributes.uv as THREE.BufferAttribute;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, (cx + (back ? 1 - uv.getX(i) : uv.getX(i))) / COLS, 1 - (cy + 1 - uv.getY(i)) / ROWS);
-        q.translate(w / 2, 0, 0);
-        if (back) { const ix = q.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, a); } }
-        const o = new THREE.Mesh(q, stickerInk());
-        o.position.set(...at); o.renderOrder = 1;
-        o.userData.off = back ? -0.024 : 0.024; marks.push(o); live.add(o);
-      }
+    wave: (t) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 4.2 - t * 5 + p.getY(i) * 0.7) * 0.13 * Math.min(1, x * 1.4)); } p.needsUpdate = true; g.computeVertexNormals(); },
+    paint: (color, n) => {
+      const W = c.width, H = c.height; q.fillStyle = color; q.fillRect(0, 0, W, H); q.fillStyle = "#fff8ea"; q.fillRect(0, 0, W * 0.05, H);
+      if (n) { q.beginPath(); q.arc(W / 2, H / 2, H * 0.42, 0, 7); q.fill(); q.drawImage(picture(n), W / 2 - H * 0.35, H * 0.15, H * 0.7, H * 0.7); }
+      q.strokeStyle = "#fff8eab0"; q.lineWidth = Math.max(1, H * 0.012); q.setLineDash([H * 0.035, H * 0.03]); q.strokeRect(H * 0.04, H * 0.04, W - H * 0.08, H * 0.92); map.needsUpdate = true;
     },
   };
 }
@@ -201,11 +196,11 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
   gardenbench: ({ still, c }) => { still.add(...[-0.17, 0.02, 0.21].map((z) => mesh(box(1.5, 0.06, 0.16, 0.02), c, [0, 0.45, z])), ...[0.68, 0.88].map((y) => mesh(box(1.5, 0.15, 0.05, 0.02), c, [0, y, -0.28 - (y - 0.68) * 0.25], [-0.2, 0, 0])), ...[-0.62, 0.62].flatMap((x) => [mesh(box(0.07, 0.46, 0.07, 0.01), "#3a4260", [x, 0.2, 0.18]), mesh(box(0.07, 0.95, 0.07, 0.01), "#3a4260", [x, 0.45, -0.24], [-0.1, 0, 0])])); },
   flagpole: ({ still, live, c }) => {
     still.add(mesh(cyl(0.24, 0.32, 0.22, 10), STONE, [0, 0.08, 0]), mesh(cyl(0.045, 0.06, 5.6, 8), "#f4f7ff", [0, 2.8, 0]), mesh(ball(0.12, 10), gold(), [0, 5.66, 0]), mesh(box(0.05, 0.22, 0.12, 0.01), "#3a4260", [0, 1.2, 0.07]));
-    const f = cloth(live, 1.9, 1.15, [0.05, 4.9, 0], c), tint = new THREE.Color();
+    const f = cloth(live, 1.9, 1.15, [0.05, 4.9, 0]); f.paint(c, 0);
     let up = 1, now = "";
     return { tick: (dt, a) => {
       const h = a.home, key = h ? `${h.flagBy},${h.flagColor},${h.flagArt},${h.color}` : "";
-      if (h && key !== now) { if (now) up = 0; now = key; f.m.material = (f.m.material as THREE.MeshStandardMaterial); (f.m.material as THREE.MeshStandardMaterial).color.copy(tint.set(COLORS[(h.flagBy ? h.flagColor : h.color) % COLORS.length])); f.art(h.flagArt || FLAGS[h.seed % FLAGS.length]); }
+      if (h && key !== now) { if (now) up = 0; now = key; f.paint(COLORS[(h.flagBy ? h.flagColor : h.color) % COLORS.length], h.flagArt || FLAGS[h.seed % FLAGS.length]); }
       up = Math.min(1, up + dt * 0.45);
       for (const o of live.children) o.position.y = 1.5 + (4.9 - 1.5) * (1 - (1 - up) ** 2);
       f.wave(a.t);
@@ -226,8 +221,8 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
       ...Array.from({ length: 6 }, (_, i) => { const a = i * 1.047 + 0.52; return mesh(cyl(0.05, 0.06, 1.95, 7), BARK, [Math.sin(a) * 1.16, 0.85, Math.cos(a) * 1.16]); }), mesh(ring(1.17, 0.035, 40), BARK, [0, 1.62, 0], [Math.PI / 2, 0, 0]), mesh(box(0.34, 0.8, 0.34, 0.03), "#b5564a", [0.72, 2.75, -0.35]),
       mesh(box(0.68, 1.4, 0.1, 0.03), WOOD, [0, 0.68, 1.14]), mesh(ball(0.05, 7), gold(), [0.22, 0.72, 1.2]), mesh(box(0.84, 0.1, 0.4, 0.03), c, [0, 1.52, 1.24], [0.25, 0, 0]), mesh(box(0.8, 0.09, 0.45, 0.02), STONE, [0, 0.03, 1.35]));
     for (const a of [1.35, -1.35, Math.PI]) { const w = group(mesh(box(0.56, 0.56, 0.08, 0.02), "#ffffff"), mesh(box(0.44, 0.44, 0.1, 0.01), glow("#ffdf8a", 1.15)), mesh(box(0.04, 0.46, 0.12, 0.01), "#ffffff"), mesh(box(0.46, 0.04, 0.12, 0.01), "#ffffff")); w.position.set(Math.sin(a) * 1.13, 1.2, Math.cos(a) * 1.13); w.rotation.y = a; still.add(w); }
-    let wait = 0;
-    return { tick: (dt, a) => { if (!software && (wait -= dt) < 0 && near(a, 22)) { wait = 0.32; a.spray([0.72, 3.2, -0.35], 1, "#f4f0ea", { smoke: true, speed: 0.15, up: 0.9, size: 0.42, life: 2.4, gravity: -0.35, alpha: 0.6 }); } }, react: (_n, _v, a) => { a.note(988, 0.35, "sine"); setTimeout(() => a.note(784, 0.6, "sine"), 260); } };
+    live.add(fumes([0.72, 3.18, -0.35]));
+    return { tick: () => {}, react: (_n, _v, a) => { a.note(988, 0.35, "sine"); setTimeout(() => a.note(784, 0.6, "sine"), 260); } };
   },
   lantern: ({ still, live, c }) => {
     const iron = fab("#39415c", "metal", { roughness: 0.55 }), roof = fab(c, "painted"), T = 26;
@@ -238,16 +233,16 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
     live.add(halos([{ at: [0, 1.83, 0], size: 1.5, color: "#ffc56e" }], 0.7), pool(1.9, "#ffb64f", 0.13));
   },
   nose: ({ still, live, c }) => {
-    const n = fused(mesh(ball(0.62, 14), c, [0, 0.42, 0.12], [0, 0, 0], [1, 0.95, 1.05]), mesh(ball(0.34, 10), mat(shade(c, 0.94)), [0.5, 0.22, 0.1]), mesh(ball(0.34, 10), mat(shade(c, 0.94)), [-0.5, 0.22, 0.1]), mesh(cyl(0.2, 0.34, 0.9, 10), c, [0, 0.95, -0.28], [-0.35, 0, 0]), mesh(ball(0.12, 8), mat(shade(c, 0.45)), [0.34, 0.12, 0.42]), mesh(ball(0.12, 8), mat(shade(c, 0.45)), [-0.34, 0.12, 0.42]));
+    const n = fused(mesh(ball(0.62, 26), c, [0, 0.42, 0.12], [0, 0, 0], [1, 0.95, 1.05]), mesh(ball(0.34, 20), mat(shade(c, 0.94)), [0.5, 0.22, 0.1]), mesh(ball(0.34, 20), mat(shade(c, 0.94)), [-0.5, 0.22, 0.1]), mesh(cyl(0.2, 0.34, 0.9, 20), c, [0, 0.95, -0.28], [-0.35, 0, 0]), mesh(ball(0.12, 8), mat(shade(c, 0.45)), [0.34, 0.12, 0.42]), mesh(ball(0.12, 8), mat(shade(c, 0.45)), [-0.34, 0.12, 0.42]));
     live.add(n);
-    const eyes = [-1, 1].map((s) => { const p = fused(mesh(ball(0.17, 10), "#10142a", [0, 0, 0.27], [0, 0, 0], [1, 1, 0.6]), mesh(ball(0.045, 6), "#ffffff", [0.05, 0.07, 0.35])); p.position.set(s * 0.44, 1.32, -0.42); still.add(mesh(ball(0.34, 12), mat("#ffffff", { roughness: 0.2 }), [s * 0.44, 1.32, -0.42]), mesh(cyl(0.12, 0.2, 0.9, 8), c, [s * 0.42, 0.7, -0.5])); live.add(p); return p; }), lids = [-1, 1].map((s) => { const b = fused(mesh(box(0.56, 0.11, 0.14, 0.04), "#5a3420")); b.position.set(s * 0.44, 1.78, -0.3); live.add(b); return b; });
+    const eyes = [-1, 1].map((s) => { const p = fused(mesh(ball(0.17, 20), "#10142a", [0, 0, 0.27], [0, 0, 0], [1, 1, 0.6]), mesh(ball(0.045, 6), "#ffffff", [0.05, 0.07, 0.35])); p.position.set(s * 0.44, 1.32, -0.42); still.add(mesh(ball(0.34, 26), mat("#ffffff", { roughness: 0.2 }), [s * 0.44, 1.32, -0.42]), mesh(cyl(0.12, 0.2, 0.9, 16), c, [s * 0.42, 0.7, -0.5])); live.add(p); return p; }), lids = [-1, 1].map((s) => { const b = fused(mesh(new THREE.CapsuleGeometry(0.065, 0.36, 6, 14), fab("#5a3420", "felt"), [0, 0, 0], [0, 0, Math.PI / 2])); b.position.set(s * 0.44, 1.62, -0.24); live.add(b); return b; });
     let k = 0, ah = 0;
     return { tick: (dt, a) => {
       k = Math.max(0, k - dt * 1.3); ah = Math.max(0, ah - dt * 0.12);
       n.scale.set(1 + Math.sin(k * 26) * k * 0.12, 1 - Math.sin(k * 26) * k * 0.1, 1 + ah * 0.12);
       n.rotation.x = -ah * 0.25;
       const me = a.me();
-      eyes.forEach((e, i) => { if (me) { const y = Math.atan2(me.x - e.position.x, me.z - e.position.z), x = -Math.atan2(me.y - 1.32, Math.hypot(me.x, me.z)); e.rotation.set(Math.max(-1, Math.min(1, x)), Math.max(-1.3, Math.min(1.3, y)), 0); } lids[i].position.y = 1.78 + ah * 0.22 + Math.sin(k * 26) * k * 0.05; lids[i].rotation.z = (i ? 1 : -1) * (0.12 - ah * 0.5); });
+      eyes.forEach((e, i) => { if (me) { const y = Math.atan2(me.x - e.position.x, me.z - e.position.z), x = -Math.atan2(me.y - 1.32, Math.hypot(me.x, me.z)); e.rotation.set(Math.max(-1, Math.min(1, x)), Math.max(-1.3, Math.min(1.3, y)), 0); } lids[i].position.y = 1.62 + ah * 0.1 + Math.sin(k * 26) * k * 0.03; lids[i].position.z = -0.24 - ah * 0.06; lids[i].rotation.z = (i ? 1 : -1) * (0.12 - ah * 0.5); });
     }, react: (_n, v, a) => {
       k = 1;
       if (v < 2) { ah = (v + 1) / 2; a.note(240 + v * 130, 0.55, "triangle", 420 + v * 200); return; }

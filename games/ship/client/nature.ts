@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
 import { heightOf, type PlaceDef } from "../places.ts";
+import { FAB } from "./craft.ts";
 import { rock } from "./kit.ts";
 
 // Ground, grass, water, leaves and air for every small planet that you can walk on.
@@ -129,7 +130,7 @@ function swaying(o: THREE.MeshLambertMaterialParameters, tall: number, blade: TH
         vec3 W = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz, L = instanceMatrix[3].xyz; vK = fract(sin(dot(L, vec3(12.9, 78.2, 37.7))) * 4375.85);
         float gust = sin(t * 1.3 + dot(L, vec3(.5, .4, .6))) * .5 + .5, s = tip * tip * ${tall.toFixed(2)}; transformed.x += s * (sin(t * 2.4 + vK * 5. + L.x) * .07 + gust * .16); transformed.z += s * cos(t * 1.9 + vK * 6. + L.z) * .07;
         vec3 aw = W - foot; float d = length(aw); if (d < .85) { vec3 q = normalize((inverse(mat3(modelMatrix * instanceMatrix))) * aw); transformed.xz += q.xz * s * (1. - d / .85) * .9; transformed.y *= 1. - .55 * tip * (1. - d / .85); }`);
-    p.fragmentShader = `varying float vTip, vK; uniform vec3 blade;\n${p.fragmentShader}`.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;").replace("#include <color_fragment>", blade ? "diffuseColor.rgb = blade * mix(vec3(.6), vec3(1.5, 1.55, .95), vTip * vTip) * (.82 + .36 * vK);" : "#include <color_fragment>");
+    p.fragmentShader = `varying float vTip, vK; uniform vec3 blade;\n${p.fragmentShader}`.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal), nonPerturbedNormal = normal;").replace("#include <color_fragment>", blade ? "diffuseColor.rgb = blade * mix(vec3(.72), vec3(1.32, 1.4, .98), vTip * vTip) * (.82 + .36 * vK);" : "#include <color_fragment>");
     if (!blade) p.fragmentShader = p.fragmentShader.replace("uniform vec3 blade;", "");
   };
   m.customProgramCacheKey = () => `sway${tall}${!!blade}`;
@@ -164,8 +165,8 @@ export class Meadow {
         this.all.push({ m: o, base: e.m, at: e.at, own: e.own, mid: new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).normalize(), wide: 0.955 }); this.obj.add(o);
       });
     };
-    const n = Math.round((lite ? 3400 : 12500) * area), low = new THREE.Color(color).multiplyScalar(1.05);
-    plant(tuft(lite ? 5 : 7, rnd), swaying({}, 1, low), n, () => anywhere(rnd), () => { const k = rnd(); return [0.8 + rnd() * 0.6, 0.09 + k * k * 0.2]; });
+    const n = Math.round((lite ? 3800 : 16500) * area), low = new THREE.Color(color).multiplyScalar(1.05);
+    plant(tuft(lite ? 5 : 7, rnd), swaying({}, 1, low), n, () => anywhere(rnd), () => { const k = rnd(); return [0.85 + rnd() * 0.6, 0.075 + k * k * 0.13]; });
     const beds = Array.from({ length: 15 }, () => anywhere(rnd));
     let bed = 0;
     plant(flower(), swaying({ vertexColors: true }, 0.7, null), Math.round((lite ? 130 : 330) * area), (i) => { bed = i % beds.length; return rnd() < 0.2 ? anywhere(rnd) : beds[bed].clone().addScaledVector(anywhere(rnd), 0.13 * Math.sqrt(rnd()) + 0.02).normalize(); }, () => { const k = 0.4 + rnd() * 0.42; return [k * 1.05, k]; }, () => new THREE.Color(petals[(bed + (rnd() < 0.15 ? 1 : 0)) % petals.length]));
@@ -193,15 +194,17 @@ export function fluff(r: number, color: THREE.ColorRepresentation, n = 150, seed
   if (lite || software) n = Math.round(n * 0.6);
   let s = seed * 97.13; const rnd = () => { s = (s * 16807 + 11.7) % 2147483; return (s % 1000) / 1000; };
   const push = (p: THREE.Vector3, nx: THREE.Vector3, l: number, y: number) => { at.push(p.x, p.y * flat, p.z); up.push(nx.x, nx.y, nx.z); k.copy(c).multiplyScalar(l * (0.62 + 0.55 * THREE.MathUtils.smoothstep(y, -0.9, 0.9))); if (y > 0.2) k.lerp(k.clone().multiply(warm), (y - 0.2) * 0.8); col.push(k.r, k.g, k.b); };
-  const core = rock(r * 0.8, 2), cp = core.attributes.position;
-  for (let i = 0; i < cp.count; i++) { v.fromBufferAttribute(cp, i); w.copy(v).normalize(); push(v, w, 0.5, w.y); }
-  core.dispose();
-  const long = (o.long ?? 0.42) * r, wide = (o.wide ?? 0.16) * r;
+  // A puffy ball of felt with soft bumps, and small leaves of felt sewn on it, most of them where you see the edge.
+  const core = new THREE.IcosahedronGeometry(r * 0.94, lite || software ? 3 : 5), cp = core.attributes.position, lump = Array.from({ length: 13 }, (_, i) => { const y = 1 - ((i + 0.5) / 13) * 2, a = i * 2.39996 + seed, q = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q); });
+  const swell = (d: THREE.Vector3): number => { let best = 0; for (const l of lump) best = Math.max(best, d.dot(l)); return 0.86 + 0.15 * THREE.MathUtils.smoothstep(best, 0.72, 1); };
+  for (let i = 0; i < cp.count; i++) { v.fromBufferAttribute(cp, i); w.copy(v).normalize(); const f = swell(w); v.multiplyScalar(f); push(v, w, 0.55 + (f - 0.86) * 2.9, w.y); }
+  core.dispose(); n = Math.round(n * 1.7);
+  const long = (o.long ?? 0.24) * r, wide = (o.wide ?? 0.085) * r;
   for (let i = 0; i < n; i++) {
     const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996 + rnd() * 0.7, q = Math.sqrt(Math.max(0, 1 - y * y)); v.set(Math.cos(a) * q, y, Math.sin(a) * q);
     // Along the head and a bit away from it, hanging down.
     t.set(rnd() - 0.5, -0.55 + (rnd() - 0.5) * 0.7, rnd() - 0.5).addScaledVector(v, -v.dot(t)).normalize().addScaledVector(v, o.lean ?? 0.5).normalize(); b.crossVectors(t, v).normalize();
-    const base = v.clone().multiplyScalar(r * (0.78 + rnd() * 0.12)), l = 0.84 + rnd() * 0.34, L = long * (0.8 + rnd() * 0.5), mid = base.clone().addScaledVector(t, L * 0.45).addScaledVector(v, L * 0.08), tip = base.clone().addScaledVector(t, L), n1 = v.clone().addScaledVector(b, 0.35).normalize(), n2 = v.clone().addScaledVector(b, -0.35).normalize();
+    const base = v.clone().multiplyScalar(r * swell(v) * (0.88 + rnd() * 0.08)), l = 0.84 + rnd() * 0.34, L = long * (0.8 + rnd() * 0.5), mid = base.clone().addScaledVector(t, L * 0.45).addScaledVector(v, L * 0.08), tip = base.clone().addScaledVector(t, L), n1 = v.clone().addScaledVector(b, 0.35).normalize(), n2 = v.clone().addScaledVector(b, -0.35).normalize();
     const A = mid.clone().addScaledVector(b, wide), B = mid.clone().addScaledVector(b, -wide);
     push(base, n1, l * 0.8, y); push(tip, n1, l * 1.12, y); push(A, n1, l, y); push(base, n2, l * 0.74, y); push(B, n2, l * 0.92, y); push(tip, n2, l * 1.05, y);
   }
@@ -222,7 +225,7 @@ export function skirt(r: number, h: number, color: THREE.ColorRepresentation, n 
   return g;
 }
 /** For shapes that have their colours in them. */
-export const leaves = (g: THREE.BufferGeometry, at: [number, number, number] = [0, 0, 0], turn = 0): THREE.Mesh => { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.98 })); m.position.set(...at); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; return m; };
+export const leaves = (g: THREE.BufferGeometry, at: [number, number, number] = [0, 0, 0], turn = 0): THREE.Mesh => { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.98 })); (m.material as THREE.Material).userData.fab = FAB.felt; m.position.set(...at); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; return m; };
 
 // ---------------------------------------------------------------- water and air
 
@@ -263,7 +266,7 @@ export function air(r: number, tint: THREE.Color, seed: number, clouds: boolean)
       float wisp = in_ <= 0. ? 0. : smoothstep(.5, .85, nf(d * vec3(3.2, 9., 3.2) + t * .012)) * smoothstep(.05, .4, h) * .38; sky = mix(sky, vec3(1.), wisp);
       float a = mix(.97, .5, smoothstep(.12, .95, h)) + pow(s, 40.) * .4 + wisp * .4;
       // Other planets hang in this sky: solid, and a little blue because they are far.
-      if (in_ > 0.) for (int i = 0; i < 8; i++) { vec4 q = balls[i]; if (q.w <= 0.) break; vec3 c = q.xyz - cameraPosition; float l = length(c), k = q.w / l, off = acos(clamp(dot(d, c / l), -1., 1.)) / asin(min(k, .99)); a = mix(a, clamp(.3 + l * .0016, .3, .7), smoothstep(1.03, .985, off)); }
+      if (in_ > 0.) for (int i = 0; i < 8; i++) { vec4 q = balls[i]; if (q.w <= 0.) break; vec3 c = q.xyz - cameraPosition; float l = length(c), k = q.w / l, off = acos(clamp(dot(d, c / l), -1., 1.)) / asin(min(k, .99)); a = mix(a, clamp(.3 + l * .0016, .3, .7), smoothstep(.995, .955, off)); }
       else if (inside > .5) discard;
       vec3 side_ = normalize(o - d * dot(o, d)); float day = smoothstep(-.12, .55, dot(side_, sun)), edge = pow(clamp(1. - (b - r) / (r * .26), 0., 1.), 3.) * .62 * day; vec3 rim = mix(vec3(.45, .75, 1.), tint * 1.3, .25) * 1.05;
       gl_FragColor = vec4(mix(max(rim, 0.), sky, in_), clamp(mix(edge, a, in_), 0., 1.));
