@@ -178,10 +178,10 @@ body.gh-titled #laws { left: auto; right: 2.5vw; translate: none; bottom: auto; 
   .gh-card h1 { --big: 68; } .gh-card .goal { font-size: calc(31 * var(--u)); }
   .gh-how { position: fixed; left: 50%; bottom: calc(20 * var(--u)); translate: -50% 0; flex-wrap: wrap; justify-content: center; width: 94vw; } .gh-how > div { max-width: 45vw; font-size: calc(18 * var(--u)); min-height: calc(66 * var(--u)); }
   .gh-count.side { padding: 48vh 30vw 0 0; } .gh-count.side b { font-size: calc(170 * var(--u)); } .gh-wait { top: auto; bottom: 24%; right: auto; left: 5%; }
-  body.gh-titled #laws { right: 5vw; left: 5vw; width: auto; top: auto; bottom: 14vh; } body.gh-titled:has(.law-card) .gh-badge { display: none; }
+  body.gh-titled #laws { right: 5vw; left: 5vw; width: auto; top: auto; bottom: 25vh; } body.gh-titled:has(.law-card) .gh-badge { display: none; }
   .gh-hero .figures { top: 10%; height: 42%; } .gh-name { bottom: auto; top: 54%; } .gh-name b, .gh-name em { font-size: calc(92 * var(--u)); } .gh-name b.mid { font-size: calc(70 * var(--u)); } .gh-prize { font-size: calc(32 * var(--u)); }
   .gh-order { left: 5vw; right: 5vw; top: auto; bottom: calc(22 * var(--u)); translate: none; width: auto; --row: min(calc(48 * var(--u)), (50vh - 50px) / var(--n) - 6px); }
-  .gh-end.listed .gh-hero { transform: translateY(-9vh) scale(.8); } .gh-end.listed .gh-name { left: 0; right: 0; } .gh-end.listed .gh-rays { clip-path: polygon(0 0, 100% 0, 100% 38%, 0 48%); }
+  .gh-end.listed .gh-hero { transform: translateY(-9vh) scale(.8); } .gh-end.listed .gh-name { left: 0; right: 0; } .gh-end.listed .gh-name > :not(:first-child), .gh-end.listed .gh-prize { opacity: 0; } .gh-end.listed .gh-rays { clip-path: polygon(0 0, 100% 0, 100% 38%, 0 48%); }
 }
 /* ---- a phone on its side */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {

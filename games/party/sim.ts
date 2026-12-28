@@ -2,7 +2,7 @@ import type { Call } from "../../core/shared/game.ts";
 import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
-import type { RoundModes, RoundOrder, RoundReport } from "../../core/shared/round.ts";
+import type { RoundModes, RoundOrder, RoundReport, Stake } from "../../core/shared/round.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
 import { defaultContent } from "./library.ts";
@@ -196,8 +196,16 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     }
     this.last = game;
     this.times.set(game, (this.times.get(game) ?? 0) + 1);
-    this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : []);
+    this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : [], this.stake());
     this.begin("draw", this.rules.draw);
+  }
+  /** What this round is about: the points, and who can take the lead with them. */
+  private stake(): Stake {
+    const g = this.guests, [first, ...rest] = this.ranking, win = Math.round(worth(this.rules.prizes, 1) * this.worthTimes), last = this.round >= this.rounds, lead = g[first]?.points ?? 0, near = rest.filter((id) => g[id].points + win > lead).length;
+    return {
+      title: last && this.rounds > 1 ? "The last round!" : `Round ${this.round} of ${this.rounds}`, prize: `gets ${win} points`, color: last ? "#ff8a5c" : "#ffc94d",
+      about: !lead ? `The winner gets ${win} points` : !near ? `${g[first].name} leads by a lot. Stop them!` : last ? `${near + 1} people can still win the party` : `${g[first].name} leads. ${near === 1 ? "1 person" : `${near} people`} can pass them now`,
+    };
   }
   private write(law: Law): void {
     this.written = law; this.title = TITLES[Math.floor(this.rng() * TITLES.length)];

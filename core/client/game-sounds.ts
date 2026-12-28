@@ -44,6 +44,10 @@ export const sounds = {
   finish(): void { for (const [at, time] of [[0, 0.12], [0.17, 0.5]] as const) { note("square", 2380, 2320, time, 0.07, at, 0.01); note("sine", 2490, 2440, time, 0.16, at, 0.01); air(2400, 2500, time, 0.2, at, "bandpass", 0.01, 6); } drum(1.3); air(7000, 3500, 1.3, 0.3, 0.02, "highpass"); },
   /** Somebody wins. */
   fanfare(): void { ([[0, 523], [0.13, 523], [0.26, 523], [0.39, 784]] as const).forEach(([at, f]) => { brass(f, at === 0.39 ? 1.1 : 0.14, 0.2, at); brass(f * 0.75, at === 0.39 ? 1.1 : 0.14, 0.12, at); }); brass(1047, 1, 0.12, 0.42); drum(1.1); drum(1.2, 0.39); air(6000, 3000, 1.2, 0.22, 0.39, "highpass"); },
+  /** A point lands, higher for every one after it. */
+  coin(k: number, pan = 0): void { const f = 880 * 2 ** (Math.min(k, 14) / 12); note("square", f, f, 0.05, 0.05, 0, 0.003, pan); note("sine", f * 1.5, f * 1.5, 0.16, 0.12, 0.03, 0.003, pan); },
+  /** Somebody goes past somebody. */
+  pass(): void { air(400, 2400, 0.28, 0.35, 0, "bandpass", 0.08); note("triangle", 440, 880, 0.24, 0.2, 0.05); },
   /** A row of the order lands. */
   row(i: number): void { note("triangle", 520 + i * 60, 520 + i * 60, 0.1, 0.14); },
 };
