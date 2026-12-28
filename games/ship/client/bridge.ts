@@ -67,6 +67,8 @@ class Hologram {
   private stamp = -1;
   private turn = 0;
   private show = 0;
+  /** How far the light sank into the table, because you look at the mirror behind it. */
+  private fold = 0; private folds = false; private air: THREE.Mesh;
   /** The planet that you look at or tapped, how big it is now, and until when a tap counts. */
   private pick = -1; private grown = 0; private kept = 0; private was = -1;
   private card = new Card();
@@ -107,7 +109,7 @@ class Hologram {
     const air = new THREE.Mesh(new THREE.SphereGeometry(0.84, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide,
       vertexShader: "varying vec3 n, e; varying float k; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; e = -m.xyz; k = smoothstep(.85, 1.25, length(modelViewMatrix[3].xyz)); gl_Position = projectionMatrix * m; }",
       fragmentShader: "varying vec3 n, e; varying float k; void main() { float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(.008, .016, .05, smoothstep(.0, .85, f) * .68 * k); }" }));
-    air.position.y = 1.24; air.scale.y = 0.66; air.renderOrder = 2;
+    air.position.y = 1.24; air.scale.y = 0.66; air.renderOrder = 2; this.air = air;
     this.obj.add(air, this.lean, beam);
   }
   private lay(): void {
@@ -147,17 +149,20 @@ class Hologram {
   update(dt: number, a: Around): void {
     if (this.stamp !== war.stamp) this.lay();
     time.value = a.t; alarm.value += ((calls() ? 0.55 + 0.45 * Math.sin(a.t * 3.4) : 0) - alarm.value) * Math.min(1, dt * 6);
+    // Nobody can look in the mirror through a map of light, so it makes room.
+    const seen = this.ray.copy(GLASS).sub(GAZE.from), off = seen.angleTo(this.from.copy(GAZE.to).sub(GAZE.from)); this.folds = seen.length() < 3 && off < (this.folds ? 0.55 : 0.4);
+    this.fold += ((this.folds ? 1 : 0) - this.fold) * Math.min(1, dt * 7); const open = 1 - this.fold; this.lean.visible = this.air.visible = open > 0.03; this.air.scale.set(open, 0.66 * open, open); this.air.position.y = 0.95 + 0.29 * open;
     // The map leans towards whoever looks at it, with its top away from them.
     const me = a.me(), far = me ? Math.hypot(me.x, me.z) : 9, near = me && far < 6 && me.y < 3, y = near ? Math.atan2(me.x, me.z) : Math.sin(a.t * 0.2) * 0.4;
     this.turn += Math.atan2(Math.sin(y - this.turn), Math.cos(y - this.turn)) * Math.min(1, dt * 3);
     this.show += ((near ? 1 : 0) - this.show) * Math.min(1, dt * 3);
     this.lean.rotation.set(0.28 + this.show * 0.24, this.turn, 0);
-    this.lean.position.y = (war.map ? 1.16 : 1.1) + Math.sin(a.t * 0.8) * 0.012;
+    this.lean.position.y = 0.92 + ((war.map ? 1.16 : 1.1) - 0.92) * open + Math.sin(a.t * 0.8) * 0.012;
     // Keep the edge planets inside the window of an upright phone.
-    this.lean.scale.setScalar(war.map ? Math.max(0.68, Math.min(0.84, innerWidth / innerHeight * 1.4)) : 1);
+    this.lean.scale.setScalar(war.map ? Math.max(0.68, Math.min(0.84, innerWidth / innerHeight * 1.4)) * open : open);
     if (!war.map && war.home) {
       if (!this.model) { this.model = new Orrery(); this.obj.add(this.model.obj); }
-      this.model.obj.visible = true;
+      this.model.obj.visible = open > 0.03; this.model.obj.scale.setScalar(open); this.model.obj.position.y = 0.92 * this.fold;
       this.model.update(war.home, war.color, a.t);
       this.model.obj.rotation.y = this.turn;
     } else if (this.model) this.model.obj.visible = false;
@@ -196,6 +201,8 @@ class Hologram {
   private size(i: number, k: number): void { const p = this.list[i]; o3.position.set(p.x * REACH, p.home ? 0.03 : lift(i), p.y * REACH); o3.rotation.set(0, 0, 0); o3.scale.setScalar((p.home ? 0.066 : 0.046) * k); o3.updateMatrix(); this.balls.m.setMatrixAt(i, o3.matrix); this.balls.m.instanceMatrix.needsUpdate = true; }
 }
 /** Where you look, in the world: from your eyes to a point in front of them. `tap` is 1 when `touch` is where a finger just was. */
+/** The middle of the mirror on this bridge. */
+const GLASS = new THREE.Vector3(0, -99, 0);
 export const GAZE = { from: new THREE.Vector3(), to: new THREE.Vector3(0, 0, 1), touch: new THREE.Vector3(), tap: 0 };
 /** A small card above a planet: its name, whose it is and what grows there. */
 class Card {
@@ -295,6 +302,9 @@ function pair(still: THREE.Group, c: string): THREE.Object3D {
     still.add(set, mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[s * 0.8, 0.42, 0.98], [s * 0.86, 0.8, 0.98], [s * 0.78, 1.02, 0.88], [s * 0.68, 1.15, 0.73]].map(([x, y, z]) => new THREE.Vector3(x, y, z))), 16, 0.022, 8), brass), mesh(ball(0.05, 12), own, [s * 0.86, 0.82, 0.98]));
     obj.add(pane);
   }
+  // On an upright phone both are out of sight, so there the map hangs from the window, next to the wheel.
+  const w = 0.42, h = w * HI / CUT, hang = group(mesh(board(w + 0.06, h + 0.06, 0.05, 0.02, 0.05), own, [0, 0, -0.04]), mesh(board(w + 0.024, h + 0.024, 0.03, 0.01, 0.03), dark, [0, 0, -0.016]), mesh(cyl(0.018, 0.018, 0.5, 8), brass, [0, h / 2 + 0.24, -0.05]), mesh(ball(0.035, 12), brass, [0, h / 2 + 0.03, -0.05])), glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lit(0, CUT));
+  glass.position.z = 0.02; fuse(hang); hang.add(glass); hang.position.set(0.212, 1.535, 0.98); hang.lookAt(0, 1.12, 0); obj.add(hang); obj.userData.hang = hang;
   return obj;
 }
 const mix = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
@@ -386,9 +396,9 @@ export function captain({ still, live, c }: Build): Live {
   top.add(mesh(cyl(0.01, 0.01, 0.09, 6), brass, [-0.33, 0.78, 0.16]), mesh(ball(0.026, 10), of("#e2433f", "china"), [-0.33, 0.83, 0.16]));
   // It turns, so it can not melt into the ship.
   fuse(top); live.add(top);
-  const helm = wheel(still, wood, brass, own); live.add(helm.obj, pair(still, c));
+  const helm = wheel(still, wood, brass, own); const two = pair(still, c); live.add(helm.obj, two);
   let v = 0, y = 0;
-  return { tick: (dt, a) => { v += (-y * 26 - v * 3.2) * dt; y += v * dt; top.rotation.y = y; helm.tick(dt, a.t); }, react: (_n, _v, a) => { v += 5.5; a.note(190, 0.2, "triangle", 260); a.note(90, 0.14, "square", 60); } };
+  return { tick: (dt, a) => { v += (-y * 26 - v * 3.2) * dt; y += v * dt; top.rotation.y = y; helm.tick(dt, a.t); const me = a.me(); (two.userData.hang as THREE.Object3D).visible = innerHeight > innerWidth && !!me && Math.hypot(me.x, me.z) < 0.5; }, react: (_n, _v, a) => { v += 5.5; a.note(190, 0.2, "triangle", 260); a.note(90, 0.14, "square", 60); } };
 }
 
 /** The wheel in front of the chair, with your hands on it once you sit. */
@@ -444,6 +454,7 @@ export function mirror({ still, live, c }: Build): Live {
   looks.add(view);
   return {
     tick: (dt, a) => {
+      pane.getWorldPosition(GLASS).y += 0.8;
       if (had !== war.you.key && war.you.skin) { had = war.you.key; if (body) { body.dispose(); body.obj.removeFromParent(); } body = new ModernBody(war.you.color, war.you.skin as SkinDef); scene.add(body.obj); cheer = first ? 0 : 1.2; first = false; if (cheer) a.spray([0, 1.2, 0.3], 26, war.you.color, { speed: 2, size: 0.07, life: 0.6, up: 1 }); }
       const me = a.me(), far = me ? Math.hypot(me.x, me.z) : 99, near = far < 3.4 && me!.z > -0.2; cheer -= dt;
       if (!body || (!near && !first && view.ready && (wait += dt) < 1.5)) return;
