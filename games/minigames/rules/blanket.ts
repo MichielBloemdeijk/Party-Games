@@ -88,6 +88,8 @@ export class Blanket extends Mini {
   }
 
   private fresh = new Set<string>();
+  /** Who has let go already, and only seems to hold on. Nobody is caught for that. */
+  private late = new Set<string>();
 
   /** A ghost can make the door creak. Whoever believes it lets go. */
   private lied = -9;
@@ -172,12 +174,13 @@ export class Blanket extends Mini {
     this.places(Math.min(1, dt * 6));
     for (const [id, c] of this.covers) if (!s.players.get(id)?.alive) { S.remove(c); this.covers.delete(id); }
     const ids = this.order, n = ids.length, of = (i: number) => this.covers.get(ids[i])!;
-    // Between two taps your hands stay on it.
-    for (const id of ids) { const p = s.players.get(id)!, t = this.taps.get(id); if (p.tag === REST && p.stun <= 0 && t && now - t.at < 0.26) p.tag = t.tag; }
+    // Between two taps your hands stay on it, long enough for the rhythm that pulls best.
+    this.late.clear();
+    for (const id of ids) { const p = s.players.get(id)!, t = this.taps.get(id), ago = t ? now - t.at : 9; if (p.tag === REST && p.stun <= 0 && t && ago < this.B.rhythm * 1.3) { p.tag = t.tag; if (ago > this.B.rhythm * 0.5) this.late.add(id); } }
     for (const id of ids) { this.calm.set(id, s.players.get(id)!.tag === REST ? (this.calm.get(id) ?? 0) + dt : 0); this.numb.set(id, Math.max(0, (this.numb.get(id) ?? 0) - dt)); }
     // Somebody comes to see whether everybody sleeps.
     this.visits(dt); this.pet(dt);
-    if (s.beat === LIGHT && this.since > B.grace) for (const id of ids) { const p = s.players.get(id)!; if (p.tag !== REST && this.seen(p.x)) this.catch(id, p); }
+    if (s.beat === LIGHT && this.since > B.grace) for (const id of ids) { const p = s.players.get(id)!; if (p.tag !== REST && !this.late.has(id) && this.seen(p.x)) this.catch(id, p); }
     this.tug(dt);
     // Pulling: from the nearest one on that side who still has something. During the creak it goes much faster, for whoever dares.
     const greed = s.beat === CREAK ? B.greed : 1;
