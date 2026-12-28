@@ -5,7 +5,7 @@ import { clock, patch } from "../../../../core/client/shade.ts";
 // Snow that falls, snow that remembers feet, lines that rockets are going to fly, and fireworks. Each is one draw call.
 
 const OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
-const LIGHT = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
+const LIGHT = { side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 const END = "\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n";
 const quads = (n: number, names: Record<string, number>) => {
   const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2), data = {} as Record<string, THREE.InstancedBufferAttribute>;

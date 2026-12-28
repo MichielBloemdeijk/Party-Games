@@ -10,7 +10,7 @@ import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { COUNTING, FLYING, SLIM, path } from "../../rules/midnight.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, mat, put, sign, sprite, still } from "../shapes.ts";
+import { G, mat, paint, put, sign, still } from "../shapes.ts";
 import { model } from "../models.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { Framing, openPart } from "./frame.ts";
@@ -25,10 +25,10 @@ export class MidnightStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#c3d0ff", power: 2.3, from: [-0.62, 0.62, -0.5], sky: "#7f8fe6", ground: "#6a4a72", fill: 1.05, haze: HAZE, hazeFrom: 30, hazeTo: 120, moon: 0.7, clouds: 0.15 }, grade: { tilt: 0.45, vignette: 0.34 } }];
   private lamps!: Lamps; private bulbs!: THREE.InstancedMesh; private tint: number[] = []; private hot: Float32Array = new Float32Array(0);
-  private hour!: THREE.Group; private minute!: THREE.Group;
+  private whole = 0; private hour!: THREE.Group; private minute!: THREE.Group;
   private crowd!: Crowd; private snow!: Snowfall; private tracks!: Tracks; private lanes!: Lanes; private fire!: Fireworks;
   private glow!: THREE.PointLight; private frame = new Framing();
-  private digits!: THREE.Sprite; private last = 0; private sky = 0; private show = 0; private puffs: [number, number, number][] = []; private puff = 0; private treeLamps = 0; private treeAt: [number, number, number, string][] = [];
+  private digits!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private alarm!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private hit = new Set<number>(); private last = 0; private sky = 0; private show = 0; private puffs: [number, number, number][] = []; private puff = 0; private treeLamps = 0; private treeAt: [number, number, number, string][] = [];
   private danger = new Set<string>(); private check = 0; private c = new THREE.Color(); private late: { t: number; f: () => void }[] = []; private phase = "";
 
   build(): void {
@@ -43,7 +43,7 @@ export class MidnightStage extends Stage {
     const row: [number, number, number, number, number, number][] = [[-170, 6.2, 4.2, 4.4, 4, 1], [-150, 6.4, 4.4, 5.2, 4.2, 5], [-84, 6.4, 4.2, 4.8, 4, 3], [-65, 8.2, 3.8, 5.4, 4, 9], [-45, 6.6, 4.6, 4.6, 4.2, 4], [-26, 6.4, 4.2, 5.4, 4, 7], [-7, 6.4, 4.4, 4.3, 4.4, 8], [14, 6.6, 4.4, 5, 4, 2], [-193, 6.6, 4.4, 5, 4, 12]];
     row.forEach(([deg, far, w, h, d, seed], i) => { const a = (deg * Math.PI) / 180, x = Math.cos(a) * (r + far), z = Math.sin(a) * (r + far); this.puffs.push(snowhouse(town, { x, z, w, h, d, turn: Math.atan2(-x, -z) * 0.92, color: colors[i % 7], seed })); });
     for (let i = 0; i < (light ? 4 : 7); i++) { const x = -19 + i * 6.4 + rnd() * 2, z = -r - 14 - rnd() * 4; snowhouse(town, { x, z, w: 4.4, h: 5 + rnd() * 2, d: 4, turn: -x * 0.02, color: colors[(i * 3 + 1) % 7], seed: 20 + i, door: false }); }
-    const face = new THREE.Group(), cx = -r * 0.66, cz = -r - 5.2, clock = church(town, cx, cz, face); this.hour = clock.hour; this.minute = clock.minute; root.add(face);
+    const face = new THREE.Group(), cx = -r * 0.6, cz = -r - 5.2, clock = church(town, cx, cz, face); this.hour = clock.hour; this.minute = clock.minute; root.add(face);
 
     // Lamps, the tree, shops, and what children made.
     this.lamps = new Lamps(96); root.add(this.lamps.obj);
@@ -79,7 +79,9 @@ export class MidnightStage extends Stage {
     this.lanes = new Lanes(110); root.add(this.lanes.obj);
     this.fire = new Fireworks(light ? 1100 : 2600); root.add(this.fire.obj);
     this.glow = new THREE.PointLight("#ffb35a", 0, 46, 1.1); this.glow.position.set(0, 11, -r - 2); root.add(this.glow);
-    this.digits = sprite(3.4); this.digits.position.set(0, 0.1, 0); this.digits.visible = false; root.add(this.digits);
+    // The last seconds stand on the snow, as if somebody holds a lamp behind them. And a red ring for whoever is about to be hit.
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), ink = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }); this.digits = new THREE.Mesh(flat, ink); this.digits.position.set(0, 0.07, 0); this.digits.renderOrder = 3; this.digits.visible = false; this.digits.userData.free = () => { flat.dispose(); ink.dispose(); }; root.add(this.digits);
+    this.alarm = new THREE.Mesh(G.flat, paint("#ff3b3b", 0)); this.alarm.position.y = 0.08; this.alarm.renderOrder = 4; root.add(this.alarm);
   }
 
   override thing(t: Thing): THREE.Object3D {
@@ -98,6 +100,7 @@ export class MidnightStage extends Stage {
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     const F = this.k.fx;
     if (t.kind === "ball") { o.rotation.set(this.time * 9, 0, this.time * 7); F.burst(o.position.x, o.position.y, o.position.z, 1, "#eaf1ff", { speed: 0.4, up: 0.2, size: 0.1, life: 0.35 }); return; }
+    if (this.show > 0 && this.show < 8.75) { o.visible = false; return; } // The winner gets the square.
     const u = o.userData as { body: THREE.Group; stand: THREE.Group; k: number; c: string; drop: number; ribbon?: Ribbon }, { body, stand, k } = u, s = this.k.state(), flying = !!t.n, soon = !flying && s.beat === COUNTING && s.clock < 1.5;
     stand.visible = !flying;
     // It falls into place, and trembles before it goes.
@@ -122,13 +125,13 @@ export class MidnightStage extends Stage {
   }
   /** Who stands where a rocket is going to come. */
   private look(lines: { l: number[]; wide: number; owner: string }[]): void {
-    this.danger.clear();
+    this.danger.clear(); this.hit.clear(); const me = this.k.me;
     const S = this.k.content();
     for (const [id, p] of this.k.state().players) {
       if (!p.alive || !p.inGame) continue;
-      for (const { l, wide, owner } of lines) {
+      for (const [n, { l, wide, owner }] of lines.entries()) {
         if (owner === id) continue;
-        for (let i = 0; i + 3 < l.length; i += 2) { const dx = l[i + 2] - l[i], dy = l[i + 3] - l[i + 1], q = Math.max(0, Math.min(1, ((p.x - l[i]) * dx + (p.y - l[i + 1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(p.x - l[i] - dx * q, p.y - l[i + 1] - dy * q) < wide + S.world.main.radius) { this.danger.add(id); break; } }
+        for (let i = 0; i + 3 < l.length; i += 2) { const dx = l[i + 2] - l[i], dy = l[i + 3] - l[i + 1], q = Math.max(0, Math.min(1, ((p.x - l[i]) * dx + (p.y - l[i + 1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(p.x - l[i] - dx * q, p.y - l[i + 1] - dy * q) < wide + S.world.main.radius) { this.danger.add(id); if (id === me) this.hit.add(n); break; } }
       }
     }
   }
@@ -137,7 +140,7 @@ export class MidnightStage extends Stage {
   /** A burst in the sky, with its light on the snow. */
   private burst(x: number, y: number, z: number, size: number, color: string, shape?: "ball" | "ring" | "willow" | "heart" | "star", many?: number, loud = 0.3): void {
     this.fire.burst(x, y, z, size, color, shape, pick(BRIGHT), many);
-    this.glow.color.set(color); this.glow.position.set(x * 0.7, Math.max(6, y), z * 0.7); this.glow.intensity = Math.max(this.glow.intensity, 34 * size);
+    this.glow.color.set(color); this.glow.position.set(x * 0.7, Math.max(6, y), z * 0.7); this.glow.intensity = Math.min(60, Math.max(this.glow.intensity, 11 * size));
     if (loud) night("far", loud, 0.85 + Math.random() * 0.4);
   }
   private after(t: number, f: () => void): void { this.late.push({ t, f }); }
@@ -153,23 +156,25 @@ export class MidnightStage extends Stage {
     this.lanes.clear();
     if (on && counting) for (const t of s.things.values()) {
       if (t.kind !== "rocket") continue;
-      const l = path(t, r), mine = t.owner === this.k.me && !!s.players.get(this.k.me)?.alive, c = t.owner ? this.k.color(t.owner) : "#ffffff", wide = (M.size * t.r) / SLIM; lines.push({ l, wide, owner: t.owner });
-      const k = s.phase === "countdown" ? 0.5 : s.clock < 2 ? 0.8 + 0.2 * Math.sin(this.time * 20) : 0.62; let far = 0;
-      for (let i = 0; i + 3 < l.length; i += 2) { this.lanes.add(l[i], l[i + 1], l[i + 2], l[i + 3], mine ? 0.09 : wide * 0.86, c, (mine ? 0.75 : k) * (1 - i * 0.12), far, s.clock < 2 ? 7 : 3, mine); far += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); }
+      const l = path(t, r), mine = t.owner === this.k.me && !!s.players.get(this.k.me)?.alive, c = t.owner ? this.k.color(t.owner) : "#ffffff", wide = (M.size * t.r) / SLIM; const hits = this.hit.has(lines.length), red = hits && Math.sin(this.time * 14) > -0.2; lines.push({ l, wide, owner: t.owner });
+      const k = hits ? 1.25 : s.phase === "countdown" ? 0.5 : s.clock < 2 ? 0.8 + 0.2 * Math.sin(this.time * 20) : 0.62; let far = 0;
+      for (let i = 0; i + 3 < l.length; i += 2) { this.lanes.add(l[i], l[i + 1], l[i + 2], l[i + 3], mine ? 0.09 : wide * 0.86, red ? "#ff4238" : c, (mine ? 0.75 : k) * (1 - i * 0.12), far, s.clock < 2 ? 7 : 3, mine); far += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); }
     }
     this.lanes.done();
     if ((this.check -= dt) < 0) { this.check = 0.1; this.look(lines); }
 
+    // The ones that are going to hit you are red.
+    const mind = this.danger.has(this.k.me) && counting && s.phase === "playing", self = this.k.actor(this.k.me), wave = (this.time * 2.2) % 1; this.alarm.visible = mind && !!self; if (self) { this.alarm.position.x = self.x; this.alarm.position.z = self.y; } this.alarm.scale.setScalar(1.7 - wave * 0.9); this.alarm.material.opacity = wave * 0.95;
     const left = Math.ceil(s.clock), show = on && counting && s.phase === "playing" && left <= 5 && left > 0;
     this.digits.visible = show;
     if (show) {
-      const f = s.clock % 1; this.digits.material = sign(String(left), left <= 2 ? "#ff6b5e" : "#ffd25e"); this.digits.scale.setScalar(2.1 + Math.max(0, f - 0.8) * 7 + (1 - f) * 0.25);
+      const f = s.clock % 1; this.digits.material.map = sign(String(left), left <= 2 ? "#ff6b5e" : "#ffd25e").map; this.digits.material.opacity = Math.min(1, f * 2.5) * 0.85; this.digits.scale.setScalar(r * (0.5 + Math.max(0, f - 0.85) * 3 + (1 - f) * 0.05));
       if (left !== this.last) { night("bell", 0.32 + (5 - left) * 0.12, 1 + (5 - left) * 0.02); this.crowd.joy = Math.max(this.crowd.joy, 0.25); if (left === 2) night("hiss", 0.8); }
     }
     this.last = left;
 
     // The other people of the town have rockets too, and at the end they keep nothing for next year.
-    if (s.phase !== this.phase) { if (s.phase === "results") { this.show = 9; night("bigbell", 1); play("win", 0.6); } else this.show = 0; if (s.phase === "countdown") this.frame.cut(); this.phase = s.phase; }
+    if (s.phase !== this.phase) { if (s.phase === "results") { this.show = 9; night("bigbell", 1); play("win", 0.6); const w = this.winner(); for (let i = 0; i < 6; i++) this.burst(w.x * 0.6 + (i - 2.5) * 5.2, 7.5 + (i % 3) * 2.6, -r - 7 - (i % 2) * 5, 3.4 + (i % 2), BRIGHT[i], i % 3 ? "ball" : "willow", 100, i % 3 ? 0 : 0.6); } else this.show = 0; if (s.phase === "countdown") this.frame.cut(); this.phase = s.phase; }
     const party = this.show > 0; this.show = Math.max(0, this.show - dt);
     if ((this.sky -= dt) < 0) {
       const color = pick(BRIGHT);
@@ -181,9 +186,10 @@ export class MidnightStage extends Stage {
     this.tracks.update(dt, 24);
     if ((this.puff -= dt) < 0) { this.puff = 0.16; const p = pick(this.puffs); F.smoke(p[0], p[1], p[2], 1, "#8f96c8", { speed: 0.3, up: 0.9, size: 0.5, life: 2.6, alpha: 0.35 }); }
 
-    // The lamps on the fence and in the tree.
+    // The lamps in the tree, and on the fence: that is a clock too. It is full at midnight.
+    const timing = on && counting && s.phase === "playing"; if (timing) this.whole = Math.max(this.whole, s.clock); else this.whole = 0; const gone = timing ? 1 - Math.max(0, s.clock) / (this.whole || 1) : 0;
     const n = this.hot.length, beat = Math.floor(this.time * 2.2);
-    for (let i = 0; i < n; i++) { const h = (this.hot[i] = Math.max(0, this.hot[i] - dt * 2)), k = (i + beat) % 3 ? 1.05 : 2.1; this.c.set(h > 0.05 ? "#ffffff" : ["#ffb84a", "#ff5f4f", "#5ad6ff", "#8dff8a", "#ff8ae0"][this.tint[i]]).multiplyScalar(k + h * 4); this.bulbs.setColorAt(i, this.c); }
+    for (let i = 0; i < n; i++) { const h = (this.hot[i] = Math.max(0, this.hot[i] - dt * 2)), lit = !timing || ((i + 0.5) / n + 0.25) % 1 < gone, k = timing ? (lit ? 2.3 : 0.28) : (i + beat) % 3 ? 1.05 : 2.1; this.c.set(h > 0.05 ? "#ffffff" : timing && lit ? (s.clock < 2 ? "#ff5a4a" : "#ffc64a") : ["#ffb84a", "#ff5f4f", "#5ad6ff", "#8dff8a", "#ff8ae0"][this.tint[i]]).multiplyScalar(k + h * 4); this.bulbs.setColorAt(i, this.c); }
     this.bulbs.instanceColor!.needsUpdate = true;
     for (let j = 0; j < 4; j++) { const i = Math.floor(Math.random() * this.treeAt.length), [x, y, z, color] = this.treeAt[i]; this.lamps.set(this.treeLamps + i, { x, y, z, color, size: 0.42, pool: 0, power: Math.random() < 0.3 ? 0.35 : 1.5 }); }
   }

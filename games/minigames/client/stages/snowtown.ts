@@ -71,23 +71,22 @@ export function snowhouse(to: THREE.Object3D, o: HouseSpec): [number, number, nu
 
 /** The church with a clock that everybody looks at. `hands` turn around z. */
 export function church(to: THREE.Object3D, x: number, z: number, face: THREE.Object3D): { hour: THREE.Group; minute: THREE.Group; y: number; z: number } {
-  const g = new THREE.Group(), stone = surface("bricks", { color: "#8d84a4", second: "#736c92", size: 0.8 }), trim = surface("paint", { color: "#b9b0cc" }), snow = SNOW(), W = 3.5, H = 9.2;
+  const g = new THREE.Group(), stone = surface("bricks", { color: "#8d84a4", second: "#736c92", size: 0.8 }), trim = surface("paint", { color: "#b9b0cc" }), snow = SNOW(), W = 3.5, H = 7.3;
   g.position.set(x, 0, z);
-  mesh(g, bevel(W, H, W, 0.06), stone, 0, H / 2, 0); for (const y of [0.5, 4.2, H - 0.1]) mesh(g, bevel(W + 0.4, 0.3, W + 0.4, 0.08), trim, 0, y, 0);
-  mesh(g, bevel(W + 0.3, 0.2, W + 0.3, 0.08), snow, 0, 4.42, 0);
+  mesh(g, bevel(W, H, W, 0.06), stone, 0, H / 2, 0); for (const y of [0.5, H - 0.1]) mesh(g, bevel(W + 0.4, 0.3, W + 0.4, 0.08), trim, 0, y, 0);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { mesh(g, bevel(0.6, H, 0.6, 0.06), trim, sx * W / 2, H / 2, sz * W / 2); put(g, G.cone, snow, sx * W / 2, H + 0.65, sz * W / 2, [0.42, 1.1, 0.42]); }
   const spire = put(g, new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4), surface("paint", { color: "#4d5f92" }), 0, H + 2.7, 0, [2.35, 5.2, 2.35]); spire.userData.once = true;
   const cap = put(g, new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4), snow, 0, H + 3.75, 0, [1.52, 3.5, 1.52]); cap.userData.once = true;
   put(g, G.tube, mat("#ffd45e", { metal: 0.4 }), 0, H + 5.6, 0, [0.06, 0.8, 0.06]); put(g, G.ball, mat("#ffd45e", { glow: 1 }), 0, H + 6.05, 0, 0.2);
   // The door and the bell window
   mesh(g, bevel(1.4, 2.3, 0.2, 0.06), trim, 0, 1.3, W / 2); mesh(g, bevel(1.1, 2.05, 0.24, 0.05), surface("wood", { color: "#7a4a3a", size: 0.22 }), 0, 1.15, W / 2);
-  for (const s of [-0.62, 0.62]) { mesh(g, bevel(0.62, 1.5, 0.14, 0.05), trim, s, 3, W / 2); mesh(g, bevel(0.42, 1.28, 0.18, 0.03), mat("#ffb04a", { glow: 1.3 }), s, 3, W / 2); }
+  for (const s of [-0.62, 0.62]) { mesh(g, bevel(0.62, 1.1, 0.14, 0.05), trim, s, 3.05, W / 2); mesh(g, bevel(0.42, 0.88, 0.18, 0.03), mat("#ffb04a", { glow: 1.3 }), s, 3.05, W / 2); }
   // The long house behind the tower
   const L = 8, nx = -L / 2 - W / 2 + 0.3; mesh(g, bevel(L, 4.6, 4.4, 0.06), stone, nx, 2.3, -0.7); const roof = mesh(g, gable(4.7, 3.2, L + 0.3), snow, nx, 4.6, -0.7); roof.rotation.y = Math.PI / 2;
   for (let i = 0; i < 4; i++) { const X = nx - 3 + i * 1.95; mesh(g, bevel(0.86, 2.5, 0.12, 0.08), trim, X, 2.6, 1.5); const colors = ["#ff7a5a", "#ffc24a", "#5ac8ff", "#c48aff"]; for (let k = 0; k < 4; k++) mesh(g, bevel(0.3, 0.52, 0.16, 0.02), mat(colors[(i + k) % 4], { glow: 1.1 }), X + (k % 2 ? 0.17 : -0.17), 2.05 + Math.floor(k / 2) * 0.62 + (k % 2) * 0.05, 1.51); mesh(g, bevel(0.5, 4.2, 0.6, 0.05), trim, X + 0.97, 2.1, 1.6); }
   to.add(g);
   // The clock
-  const R = 1.36, y = 6.75, front = z + W / 2 + 0.12, map = drawn(512, (c, s) => {
+  const R = 1.3, y = 5.12, front = z + W / 2 + 0.12, map = drawn(512, (c, s) => {
     const m = s / 2; c.fillStyle = "#fff3cf"; c.fillRect(0, 0, s, s); const gr = c.createRadialGradient(m, m, 0, m, m, m); gr.addColorStop(0, "#fff8e0"); gr.addColorStop(1, "#ffd98c"); c.fillStyle = gr; c.fillRect(0, 0, s, s);
     c.strokeStyle = "#2d2748"; c.lineWidth = 12; c.beginPath(); c.arc(m, m, m * 0.9, 0, 7); c.stroke(); c.lineWidth = 5; c.beginPath(); c.arc(m, m, m * 0.6, 0, 7); c.stroke();
     c.fillStyle = "#2d2748"; for (let i = 0; i < 60; i++) { c.save(); c.translate(m, m); c.rotate((i / 60) * Math.PI * 2); if (i % 5) c.fillRect(-2, -m * 0.88, 4, 16); else c.fillRect(i ? -9 : -14, -m * 0.88, i ? 18 : 28, i ? 58 : 70); c.restore(); }
