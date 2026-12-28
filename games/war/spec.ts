@@ -74,7 +74,7 @@ export interface WarRules {
     /** For every title you hold at the end of a chapter. */
     title: number;
     /** Every chapter: for a trade route, for a planet whose natives joined by themselves, and for a technology of the third step. */
-    route: number; friend: number; /** For a planet that was theirs since the chapter began. */ kept: number; /** For a side that attacked nobody the whole chapter. */ peace: number; peaceMore: number; palace: number; masterpiece: number;
+    route: number; friend: number; /** For a planet that was theirs since the chapter began. */ kept: number; /** For a side that attacked nobody the whole chapter, and what every such chapter in a row before it adds. */ peace: number; peaceMore: number; /** For every part of a palace. */ palace: number; masterpiece: number;
     /** At once: for taking a planet from the leader, for the comet, for a monster, and for a plan that needs a win. */
     bounty: number; comet: number; monster: number; allin: number };
   /** What a home, a planet and a mine give every turn, and how much of each a side can keep. Also per planet of a sector that is all yours, of everything for natives that joined you, for a trade route and for whoever is last. */
@@ -82,7 +82,7 @@ export interface WarRules {
   /** Minerals for a fleet and for each level of a building, energy for a gate, all three for a part of a wonder. Every fleet after the second costs `upkeep` energy per turn. A monument costs more than other buildings, and at the market you pay `market` for one of something else. Also science for the first idea and what each next one adds. */
   cost: { fleet: number; building: number; gate: number; upkeep: number; idea: number; ideaMore: number; ideaPlanet: number; wonder: number; monument: number; market: number;
     /** Energy for natives and for a trade route, and science for three other cards. */
-    natives: number; route: number; palace: number; palaceMore: number; shuffle: number };
+    natives: number; route: number; shuffle: number; /** Of all three, for the first part of a palace and what every next one adds. */ palace: number; palaceMore: number };
   maxIdeas: number; maxLevel: number; maxPalace: number; maxWonder: number; maxFleets: number;
   /** How many places better one fleet makes you, every one after that, and every rank of the best one. `learn` is what a fleet must have done for each rank. */
   escort: { first: number; more: number; rank: number; learn: number[] };
@@ -125,7 +125,7 @@ export const LIMITS = { chapters: [1, 40], turns: [2, 8] } as const;
 export const MINUTES_PER_TURN = 3;
 
 export const TWISTS = {
-  regions: "Whoever holds a whole region gets extra stars.",
+  regions: "Whoever holds a whole sector gets extra stars.",
   pacts: "Two sides can promise not to attack each other. Breaking it costs stars, which the victim gets.",
   goals: "Every side picks a secret goal for this chapter.",
   boom: "One kind of planet gives twice as much.",

@@ -20,7 +20,7 @@ export const TECHS = {
   settlers: { name: "Cozy Home", branch: "make", tier: 1, about: "Your home gives one more of everything." },
   drills: { name: "Bigger Drills", branch: "make", tier: 1, about: "Every planet with a mine gives two more." },
   admirals: { name: "Frying Oil", branch: "make", tier: 2, about: "Two more of your fleets need no energy." },
-  robots: { name: "Robot Builders", branch: "make", tier: 2, about: "Buildings and wonders cost a third less." },
+  robots: { name: "Robot Builders", branch: "make", tier: 2, about: "Buildings, wonders and your palace cost a third less." },
   night: { name: "Night Shift", branch: "make", tier: 3, about: "Finish in the top half, and every planet gives one more." },
   copy: { name: "Copy Machine", branch: "make", tier: 3, about: "Buy a fleet and get a second one for free." },
   scouts: { name: "Long Legs", branch: "folk", tier: 1, about: "You can go one planet further." },
@@ -41,7 +41,7 @@ export const LEADERS = {
   soup: { name: "Professor Soup", good: "Two more science every turn.", bad: "When you defend, your place counts as one worse." },
   thunder: { name: "Granny Thunder", good: "When you attack, your place counts as one better.", bad: "Technologies cost three more." },
   nap: { name: "Captain Nap", good: "Planets you leave alone are always guarded.", bad: "Technologies cost two more." },
-  glitter: { name: "Queen Glitter", good: "Wonders cost a third less.", bad: "Fleets cost two more." },
+  glitter: { name: "Queen Glitter", good: "Wonders and your palace cost a third less.", bad: "Fleets cost one more." },
   handshake: { name: "Mayor Handshake", good: "Natives join you for half the price, and you can have two trade routes.", bad: "You need a place in the top third to take a planet from somebody." },
   oops: { name: "Doctor Oops", good: "Picks from five technologies, and they cost two less.", bad: "Starts with one fleet less." },
   crumb: { name: "Baron Crumb", good: "Taking a planet from somebody also gives four of what it makes.", bad: "Your home gives no energy." },
@@ -94,7 +94,7 @@ export const WONDER_IDS = Object.keys(WONDERS) as Wonder[];
 // ---------------------------------------------------------------- who lives on a planet that nobody owns
 
 export const GUESTS = {
-  natives: { name: "Natives", about: "Pay them to join you, or win here from the top half. As friends they give one more of everything and a star every chapter." },
+  natives: { name: "Natives", about: "Pay them to join you, or win here from the top half. As friends they give one more of everything, and two stars every chapter." },
   monster: { name: "Space monster", about: "Only somebody in the top third beats it. That gives a star and a lot of loot." },
   pirates: { name: "Pirates", about: "Every turn they steal from whoever lives next to them. Win from the top half and their loot is yours." },
 } as const;

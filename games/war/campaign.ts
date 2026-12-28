@@ -443,7 +443,7 @@ export class Campaign {
   upkeep(side: number): number { return Math.max(0, this.state.sides[side].fleets.length - 2 - (this.knows(side, "admirals") ? 2 : 0) - Number(this.finds(side, "steel"))) * this.state.rules.cost.upkeep; }
   gateCost(side: number): number { const { cost, finds } = this.state.rules; return this.owns(side, "elevator") ? 0 : Math.max(1, cost.gate - (this.finds(side, "fuel") ? finds.fuel : 0)); }
   marketCost(side: number): number { const { cost, finds } = this.state.rules; return Math.max(1, cost.market - (this.finds(side, "spice") ? finds.spice : 0)); }
-  fleetCost(side: number): number { const n = Math.max(2, this.state.rules.cost.fleet - this.owned(side).filter((i) => this.state.planets[i].building === "yard").length + (this.led(side, "glitter") ? 2 : 0)); return this.owns(side, "elevator") ? Math.ceil(n / 2) : n; }
+  fleetCost(side: number): number { const n = Math.max(2, this.state.rules.cost.fleet - this.owned(side).filter((i) => this.state.planets[i].building === "yard").length + (this.led(side, "glitter") ? 1 : 0)); return this.owns(side, "elevator") ? Math.ceil(n / 2) : n; }
   /** Everything you pay for happens while people choose. */
   private pay(side: number, kind: Kind, n: number): boolean {
     const g = this.state.sides[side]?.goods;
@@ -479,7 +479,7 @@ export class Campaign {
   site(side: number): number { return this.owned(side).find((i) => { const p = this.state.planets[i]; return p.wonder > 0 && p.wonder < this.state.rules.maxWonder; }) ?? -1; }
   /** The next part of a wonder. A side builds one at a time, and everybody can see where. The first who finishes one has the only one. */
   /** What the next part of a palace costs, of everything. */
-  palaceCost(side: number): number { const { palace, palaceMore } = this.state.rules.cost; return Math.ceil((palace + (this.state.sides[side].palace ?? 0) * palaceMore) * (this.knows(side, "robots") ? 2 / 3 : 1)); }
+  palaceCost(side: number): number { const { palace, palaceMore } = this.state.rules.cost; return Math.ceil((palace + (this.state.sides[side].palace ?? 0) * palaceMore) * (this.led(side, "glitter") ? 2 / 3 : 1) * (this.knows(side, "robots") ? 2 / 3 : 1)); }
   palace(side: number): boolean {
     const s = this.state, x = s.sides[side], n = this.palaceCost(side);
     if (!x || s.phase !== "choose" || !s.rules.economy || (x.palace ?? 0) >= s.rules.maxPalace || KINDS.some((k) => x.goods[k] < n)) return false;

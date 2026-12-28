@@ -86,7 +86,7 @@ function playWar(job: Job): Outcome {
     }
     if (sim.stage !== "choose") return;
     const other = Math.floor(rng() * s.sides.length), some = () => [pick(KINDS), 1 + Math.floor(rng() * 4)];
-    for (const o of [{ k: "fleet" }, { k: "build", planet, what: pick(Object.keys(BUILDINGS)) }, { k: "raise", planet, what: pick(WONDER_IDS) }, { k: "learn", idea: pick(chance(0.8) && s.sides[side].cards.length ? s.sides[side].cards : IDEA_IDS) }, { k: "shuffle" }, { k: "trade", from: pick(KINDS), to: pick(KINDS), n: 1 },
+    for (const o of [{ k: "fleet" }, { k: "palace" }, { k: "build", planet, what: pick(Object.keys(BUILDINGS)) }, { k: "raise", planet, what: pick(WONDER_IDS) }, { k: "learn", idea: pick(chance(0.8) && s.sides[side].cards.length ? s.sides[side].cards : IDEA_IDS) }, { k: "shuffle" }, { k: "trade", from: pick(KINDS), to: pick(KINDS), n: 1 },
       { k: "leader", leader: pick(s.sides[side].leaders) }, { k: "plan", plan: pick([...Object.keys(PLANS), ""]), foe: other }, { k: "event", n: Math.floor(rng() * 3) }, { k: "vote", yes: chance(0.5) }, { k: "befriend", planet: pick(war.reach(side)) ?? planet }, { k: "goal", goal: pick(Object.keys(GOALS)) }, { k: "offer", to: other, give: chance(0.5) ? some() : null, want: chance(0.7) ? some() : null, pact: chance(0.2), route: chance(0.2) }, { k: "gate", planet }, { k: "answer", id: Math.floor(rng() * 50), yes: chance(0.5) }]) if (chance(0.25)) order(id, o);
     if (chance(0.3)) order(id, { k: "escort", planet: pick(war.reach(side)) ?? planet });
     if (chance(0.3)) order(id, { k: "fly", fleet: Math.floor(rng() * 3), to: pick([-1, ...war.reach(side)]) });
