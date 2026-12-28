@@ -118,8 +118,8 @@ export class ShadeStage extends Stage {
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     const S = this.k.content().shade.main, T = this.time;
     if (t.kind === "cloud") {
-      // It hangs exactly between the sun and its shadow.
-      const k = Math.min(1, t.v * 3), up = t.n ? 3.6 : 3, c = up / TALL * sunny.fall.value.z; (o.userData.puffs as THREE.Group).position.set(-sunny.fall.value.x * c, up + Math.sin(T * 1.7 + t.x) * 0.12, -sunny.fall.value.y * c); o.scale.setScalar(Math.max(0.01, k)); return;
+      // It hangs exactly between the sun and its shadow, and higher when the sun is, so that it never hides who stands below it.
+      const k = Math.min(1, t.v * 3), up = (t.n ? 3.6 : 3) * Math.max(1, S.long / sunny.fall.value.z), c = up / TALL * sunny.fall.value.z; (o.userData.puffs as THREE.Group).position.set(-sunny.fall.value.x * c, up + Math.sin(T * 1.7 + t.x) * 0.12, -sunny.fall.value.y * c); o.scale.setScalar(Math.max(0.01, k)); o.rotation.y = 0; return;
     }
     if (t.kind === "ice") {
       const { body, fly, ring, spot } = o.userData as { body: THREE.Group; fly: THREE.Group; ring: THREE.Mesh; spot: THREE.Mesh }, k = t.n ? 1 : 1 - t.v / S.iceFall, melt = t.n ? Math.max(0, 1 - t.v / S.iceMelt) : 0, big = t.n ? 0.8 + Math.sin(T * 6) * 0.06 : 2.3 - 1.5 * k;
