@@ -1,0 +1,6 @@
+/* Crowns on their way to somebody else (spoils.ts). */
+.spoils { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.spoils > * { position: absolute; left: 0; top: 0; }
+.spoils i { visibility: hidden; color: #ffd34d; font-size: 24px; line-height: 0; filter: drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 0 6px #ffb52e); } .spoils i.on { visibility: visible; }
+.spoils b { display: flex; align-items: center; gap: .2em; font: 900 clamp(20px, calc(30 * var(--u)), 44px)/1 var(--title); font-variant-numeric: tabular-nums; -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill; } .spoils b svg { width: .85em; height: .85em; }
+.spoils .plus { color: #ffd34d; } .spoils .minus { color: #ff9077; }

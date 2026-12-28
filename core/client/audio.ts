@@ -34,8 +34,9 @@ export function openAudio(): void {
   const c = (ctx = new AudioContext()), limit = c.createWaveShaper();
   mix = c.createGain();
   // Rounds off only what is too loud at that instant. A compressor would also push down the sounds that follow.
+  // It stops well below 1, because between two samples the wave can still go higher.
   mix.gain.value = 1 / 6;
-  limit.curve = Float32Array.from({ length: 6145 }, (_, i) => { const x = (i / 3072 - 1) * 6, a = Math.abs(x); return Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38)); });
+  limit.curve = Float32Array.from({ length: 6145 }, (_, i) => { const x = (i / 3072 - 1) * 6, a = Math.abs(x); return Math.sign(x) * (a < 0.55 ? a : 0.55 + 0.29 * Math.tanh((a - 0.55) / 0.29)); });
   mix.connect(limit).connect(c.destination);
   // Share the center channel. Reading the beat must not build audio nodes every frame.
   voices = c.createGain();
@@ -43,6 +44,13 @@ export function openAudio(): void {
   voices.connect(mix);
   center = { c, to: c.createStereoPanner() };
   center.to.connect(voices);
+  // The network goes on behind another tab, so without this the game would keep making noise there.
+  let slept = false;
+  document.addEventListener("visibilitychange", () => {
+    mix.gain.setTargetAtTime(document.hidden ? 0 : 1 / 6, c.currentTime, 0.012);
+    if (document.hidden) setTimeout(() => { if (document.hidden && c.state === "running") { slept = true; void c.suspend(); } }, 80);
+    else if (slept) { slept = false; void c.resume(); }
+  });
 }
 
 /** Opening the audio device can block for a second, so do it while loading. */
@@ -112,7 +120,7 @@ function air(from: number, to: number, time: number, gain: number, type: BiquadF
 }
 
 /** The minigun fires all the time, so it has to be quieter than single shots. */
-const LEVEL = { blaster: 0.7, minigun: 0.4, sniper: 0.95, shotgun: 0.9, launcher: 0.8 };
+const LEVEL = { blaster: 0.7, minigun: 0.4, sniper: 0.85, shotgun: 0.7, launcher: 0.6 };
 
 /** Plays one of the computed heavy sounds. `speed` changes pitch and length together. */
 function blast(name: BlastName, gain: number, speed = 1): void {
@@ -132,7 +140,7 @@ function modern(sound: Sound, n: number, p: number, w?: GunLook): void {
   switch (sound) {
     case "shot": { const kind = gunKind(w); blast(kind, LEVEL[kind] * n); if (kind === "shotgun") air(3200, 2200, 0.05, 0.25 * n, "bandpass", 0.3, 0, 4); break; }
     case "hit": blast("hit", Math.min(1, 0.4 + p * 0.17) * n, 1.15 - p * 0.1); break;
-    case "boom": blast("boom", n, 1.1 - p * 0.08); break;
+    case "boom": blast("boom", 0.6 * n, 1.1 - p * 0.08); break;
     case "dash": blast("dash", 0.62 * n); break;
     case "throw": air(1200, 3800, 0.15, 0.42 * n, "bandpass", 0, 0.02, 1.4); tone("triangle", 380, 700, 0.12, 0.08 * n); break;
     case "boo": tone("triangle", 300 * v, 560, 0.16, 0.3 * n, 0, 0.03); tone("triangle", 560 * v, 190, 0.5, 0.34 * n, 0.14, 0.02); tone("sawtooth", 575 * v, 195, 0.45, 0.07 * n, 0.14, 0.02); air(900, 2400, 0.5, 0.16 * n, "bandpass", 0, 0.12); break;
@@ -142,6 +150,8 @@ function modern(sound: Sound, n: number, p: number, w?: GunLook): void {
     case "smash": snap(0.3 * n, 2000); air(2600 * v, 350, 0.28, 0.5 * n, "bandpass", 0, 0, 0.8); tone("triangle", 190 * v, 60, 0.18, 0.4 * n); for (let i = 0; i < 5; i++) tone("square", (240 + Math.random() * 420) * v, 150, 0.05, 0.07 * n, 0.03 + i * 0.035 + Math.random() * 0.03); break;
     case "fall": tone("triangle", 880, 110, 0.9, 0.25 * n); air(900, 3600, 0.8, 0.18 * n, "bandpass", 0, 0.25); break;
     case "ko": [587, 880, 1175].forEach((f, i) => { tone("triangle", f, f, 0.35, 0.22, i * 0.07); tone("triangle", f * 2, f * 2, 0.25, 0.09, i * 0.07); }); break;
+    // The way down of the one above: it is you who goes.
+    case "down": tone("sine", 150, 45, 0.3, 0.45); [587, 440, 294].forEach((f, i) => { tone("triangle", f, f * 0.97, i === 2 ? 0.4 : 0.2, 0.26, i * 0.08, 0.005); tone("triangle", f * 2, f * 1.94, 0.16, 0.08, i * 0.08, 0.005); }); break;
     case "earned": [1175, 1568, 2349].forEach((f, i) => { tone("triangle", f, f, 0.4, 0.12, i * 0.08, 0.005); tone("sine", f * 2, f * 2, 0.3, 0.04, i * 0.08, 0.005); }); break;
     case "win": [392, 494, 587, 784, 988].forEach((f, i) => { tone("triangle", f, f, 0.68, 0.1, i * 0.1, 0.01); tone("sine", f * 2, f * 2, 0.42, 0.028, i * 0.1, 0.01); tone("sine", f / 2, f / 2, 0.7, 0.065, i * 0.1, 0.01); }); break;
   }
@@ -150,12 +160,21 @@ function modern(sound: Sound, n: number, p: number, w?: GunLook): void {
 /** For tests: how many sounds were really started. */
 export const played = { count: 0 };
 
-export type Sound = "shot" | "hit" | "boom" | "dash" | "wall" | "break" | "smash" | "chip" | "fall" | "throw" | "boo" | "win" | "ko" | "earned";
+export type Sound = "shot" | "hit" | "boom" | "dash" | "wall" | "break" | "smash" | "chip" | "fall" | "throw" | "boo" | "win" | "ko" | "down" | "earned";
+/** How much noise others made just now. It halves in a quarter of a second. */
+let crowd = 0, heard = 0;
+/** The busier it is, the softer the things that happen to others. What you do yourself, at 1, always sounds the same. `play` does this already. */
+export function crowded(near: number): number {
+  if (near >= 0.9 || !ctx) return near;
+  const now = ctx.currentTime;
+  crowd = crowd * 0.5 ** ((now - heard) / 0.25) + near; heard = now;
+  return near / Math.max(1, crowd) ** 0.7;
+}
 /** `near` is 0..1, `power` scales heavier hits and shots. */
 export function play(sound: Sound, near = 1, power = 1, weapon?: GunLook): void {
   if (!bus || ctx?.state !== "running" || volume.value <= 0 || near < 0.03) return;
   played.count++;
-  modern(sound, near, Math.min(3, power), weapon);
+  modern(sound, crowded(near), Math.min(3, power), weapon);
 }
 
 /** For sounds that are made somewhere else: where they go, from the left (-1) to the right (1). Null as long as nothing can be heard. */
@@ -178,7 +197,9 @@ export const speaker = Object.defineProperty(channel, "volume", {
 
 /** Sounds that another game computes itself: a few versions, so that repeats do not sound like copies. */
 export const makeSounds = (render: (rate: number) => Float32Array<ArrayBuffer>, versions: number): AudioBuffer[] => ctx ? Array.from({ length: versions }, () => {
-  const d = render(ctx!.sampleRate), b = ctx!.createBuffer(1, d.length, ctx!.sampleRate);
+  const d = render(ctx!.sampleRate), b = ctx!.createBuffer(1, d.length, ctx!.sampleRate), end = Math.min(d.length, Math.floor(ctx!.sampleRate * 0.008));
+  // A sound that stops halfway ends with a click.
+  for (let i = 0; i < end; i++) d[d.length - 1 - i] *= i / end;
   b.copyToChannel(d, 0);
   return b;
 }) : [];

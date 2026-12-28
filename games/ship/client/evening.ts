@@ -25,7 +25,7 @@ export function stars(g: CanvasRenderingContext2D, x: number, y: number, size: n
   }
 }
 /** What the screen says next to them. */
-export const wish = (): string => { const n = eve.of - eve.n; return n === 1 ? "One more star and there is a party!" : `${n} more stars and there is a party`; };
+export const wish = (): [string, string] => { const n = eve.of - eve.n; return [n === 1 ? "One more star" : `${n} more stars`, "and there is a party for everybody"]; };
 
 type Spray = (at: THREE.Vector3, n: number, color: string, how: object) => void;
 const svg = (d: string) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path"); s.setAttribute("viewBox", "0 0 24 24"); p.setAttribute("d", d); s.append(p); return s; };

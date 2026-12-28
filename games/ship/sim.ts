@@ -247,7 +247,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (!d) return;
     this.glove.free(id);
     if (p.holds) this.drop(p, p.ship);
-    const at = entry(this.state.ships.get(ship)!), hall = p.bot ? null : foyer(d, ...at), [x, y] = this.spot(p, d, ...(hall ? [hall[0], hall[1]] as const : at));
+    const at = entry(this.state.ships.get(ship)!), people = [...this.state.players.values()].filter((q) => q !== p && q.alive && !q.on && Math.abs(q.x - d.ox) < GAP / 2).map((q) => [q.x - d.ox, q.y] as const), hall = p.bot ? null : foyer(d, ...at, people), [x, y] = this.spot(p, d, ...(hall ? [hall[0], hall[1]] as const : at));
     const rooms = [...d.rooms.values()].map(([, q]) => q), cx = (rooms.reduce((n, q) => n + q.x, 0) / rooms.length) * C - x, cy = (rooms.reduce((n, q) => n + q.y, 0) / rooms.length) * C - y;
     Object.assign(p, { ship, on: 0, seat: 0, x: Math.fround(x + d.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: hall && x === hall[0] && y === hall[1] ? hall[2] : Math.atan2(cy, cx), pitch: 0, dance: false, tumble: false });
     const m = this.meta.get(id);
@@ -612,7 +612,8 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
         if (p.ship !== id || p.on) this.board(id, id);
         const own = this.state.ships.get(id)!, r = bridgeOf(own), at = this.deck(id)!;
         if (!r) return false;
-        const b = turnOfBow(r, [...own.rooms.values()]) * Math.PI * 2, [x, y] = this.spot(p, at, r.x * C + Math.sin(b) * 1.36, r.y * C - Math.cos(b) * 1.36);
+        // In the doorway when there is one, so that you see the table, the window and the screen at once.
+        const all = [...own.rooms.values()], b = turnOfBow(r, all) * Math.PI * 2, dx = Math.round(Math.sin(b)), dy = -Math.round(Math.cos(b)), far = all.some((q) => q.x === r.x + dx && q.y === r.y + dy) ? 1.46 : 1.36, [x, y] = this.spot(p, at, r.x * C + dx * far, r.y * C + dy * far);
         Object.assign(p, { seat: 0, x: Math.fround(x + at.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: b + Math.PI / 2, pitch: 0.16, tumble: false, dance: false });
         return true;
       }

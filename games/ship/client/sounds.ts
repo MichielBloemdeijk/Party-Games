@@ -1,23 +1,19 @@
-import { volume } from "../../../core/client/audio.ts";
+import { speaker, volume } from "../../../core/client/audio.ts";
 
 // Everything here is a clean tone, so it needs no samples. The heavier sounds come from core/client/audio.ts.
-let ctx: AudioContext | null = null;
-/** Browsers only allow sound after a tap, a click or a key. */
-export function initNotes(): void {
-  ctx = new AudioContext();
-  for (const type of ["pointerdown", "keydown", "pointerup"]) addEventListener(type, () => { if (ctx?.state === "suspended") void ctx.resume(); });
-}
+/** The mixer that all games share, or null while nothing may be heard. It already follows the volume. */
+const out = () => (volume.value > 0 ? speaker() : null);
 /** One note, that may slide to another pitch. */
 export function note(hz: number, time = 0.15, type: OscillatorType = "sine", to = hz, near = 1): void {
-  if (!ctx || ctx.state !== "running" || near < 0.05) return;
-  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime, loud = volume.value * near * (type === "sine" ? 0.22 : type === "triangle" ? 0.2 : 0.07);
+  const s = near < 0.05 ? null : out(); if (!s) return;
+  const { c, to: end } = s, o = c.createOscillator(), g = c.createGain(), t = c.currentTime, loud = near * (type === "sine" ? 0.32 : type === "triangle" ? 0.29 : 0.1);
   o.type = type;
   o.frequency.setValueAtTime(hz, t);
   if (to !== hz) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + time);
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(loud, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0004, t + time);
-  o.connect(g).connect(ctx.destination);
+  o.connect(g).connect(end);
   o.start(t);
   o.stop(t + time + 0.02);
 }
@@ -26,28 +22,31 @@ export const tune = (list: number[], step = 0.09, type: OscillatorType = "triang
 /** The hum of the engines, from 0 (off) to 1. */
 let hum: { o: OscillatorNode; g: GainNode } | null = null;
 export function engines(level: number): void {
-  if (!ctx || ctx.state !== "running") return;
+  const s = level > 0 || hum ? out() : null;
+  if (!s) { if (hum) hum.g.gain.setTargetAtTime(0, hum.g.context.currentTime, 0.12); return; }
+  const { c } = s;
   if (!hum) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
     o.type = "sawtooth"; o.frequency.value = 46; f.type = "lowpass"; f.frequency.value = 190; g.gain.value = 0;
-    o.connect(f).connect(g).connect(ctx.destination);
+    o.connect(f).connect(g).connect(s.to);
     o.start();
     hum = { o, g };
   }
-  hum.g.gain.setTargetAtTime(level * volume.value * 0.16, ctx.currentTime, 0.12);
-  hum.o.frequency.setTargetAtTime(44 + level * 14, ctx.currentTime, 0.2);
+  hum.g.gain.setTargetAtTime(level * 0.17, c.currentTime, 0.12);
+  hum.o.frequency.setTargetAtTime(44 + level * 14, c.currentTime, 0.2);
 }
 
 /** Noise through a filter, for everything that rustles, thumps and tears. */
 let hiss: AudioBuffer | null = null;
 export function rustle(time: number, from: number, to: number, loud = 0.3, q = 0.8, wait = 0): void {
-  if (!ctx || ctx.state !== "running" || loud < 0.01) return;
-  if (!hiss) { hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime + wait;
+  const o = loud < 0.01 ? null : out(); if (!o) return;
+  const { c, to: end } = o;
+  if (!hiss) { hiss = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + wait;
   s.buffer = hiss; s.playbackRate.value = 0.8 + Math.random() * 0.4;
   f.type = "bandpass"; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + time);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * volume.value, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, t + time);
-  s.connect(f).connect(g).connect(ctx.destination); s.start(t, Math.random() * 0.5, time + 0.05);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * 1.4, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, t + time);
+  s.connect(f).connect(g).connect(end); s.start(t, Math.random() * 0.5, time + 0.05);
 }
 /** How loud something is at this distance. */
 const loud = (far: number) => 1 / (1 + (far / 4) ** 2);
