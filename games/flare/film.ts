@@ -71,3 +71,16 @@ export function parts(f: Pick<Film, "fights" | "bursts" | "cards">, c: Content, 
   const t = c.film.main, fights = program(f, c, me), burst = f.bursts.length ? t.burst : 0, card = sunCards(f).length ? t.card : 0;
   return { reveal: t.reveal, fly: t.fly, fights, card, burst, end: t.end, all: t.reveal + t.fly + fights.reduce((n, x) => n + x.long, 0) + card + burst + t.end };
 }
+
+/** Share a place within each team. A server win breaks a tie in stars, including a win on energy. */
+export function places(stars: readonly number[], sides: readonly number[], wins: readonly number[]): number[] {
+  const sums = new Map<number, { stars: number; wins: number }>();
+  sides.forEach((side, i) => {
+    const score = sums.get(side) ?? { stars: 0, wins: 0 };
+    score.stars += stars[i]; score.wins = Math.max(score.wins, wins[i]); sums.set(side, score);
+  });
+  return sides.map((side) => {
+    const score = sums.get(side)!;
+    return 1 + [...sums.values()].filter((other) => other.stars > score.stars || other.stars === score.stars && other.wins > score.wins).length;
+  });
+}

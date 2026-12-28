@@ -348,6 +348,8 @@ export class Campaign {
     return true;
   }
   needed(people: number, minutes: number): number { return quorum(people, minutes, this.state.small); }
+  /** The smaller group may keep playing. The two-thirds rule returns at the next pause. */
+  minimumActive(people: number): number { return quorum(people, this.state.small ? Infinity : 0, false); }
 }
 
 /** Minerals and science from one system that is connected to its Capital. The energy is in systemYield(). */

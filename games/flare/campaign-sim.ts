@@ -254,7 +254,7 @@ export class CampaignSim extends FlareSim {
   }
   /** Asked after every step. Plans are saved too, but not at every tap. */
   unsaved(): object | undefined {
-    if (!this.unkept || (this.camp && this.kept_ < 2)) return undefined;
+    if (!this.unkept || (this.camp && this.stage !== "over" && this.kept_ < 2)) return undefined;
     this.unkept = false; this.kept_ = 0;
     return { now: this.busy || (this.camp && this.stage === "over") ? this.snapshot() : null, old: this.older, post: this.courier.post };
   }
@@ -357,7 +357,13 @@ export class CampaignSim extends FlareSim {
       case "chapter": if (this.left <= 0 || this.agreed()) { if (s.phase === "finale") this.startFinale(); else if (s.phase === "twist") this.begin("twist"); else this.beginPlanning(); } break;
       case "twist": if (this.left <= 0) c.pickTwist(s.chooser, s.offer[0], this.world.board); if (s.phase === "plan") { this.aimFlare(); this.beginPlanning(); } break;
       case "finale": this.stepFinale(dt); break;
-      case "wait": this.waited += dt / 60; if (this.around.length >= c.needed(this.crowd.length, this.waited)) this.resume(); break;
+      case "wait": {
+        const minute = Math.floor(this.waited);
+        this.waited += dt / 60;
+        if (Math.floor(this.waited) !== minute) this.changed();
+        if (this.around.length >= c.needed(this.crowd.length, this.waited)) this.resume();
+        break;
+      }
     }
   }
   private resume(): void {
@@ -374,10 +380,10 @@ export class CampaignSim extends FlareSim {
     if (this.stage !== "wait") for (const i of this.crowd) if (!this.isHere(i)) this.count(i, "away", dt);
     const c = this.camp!, n = this.around.length;
     if (["wait", "over", "play", "bell"].includes(this.stage)) return;
-    const few = n < c.needed(this.crowd.length, 0) && !(c.state.small && n >= c.needed(this.crowd.length, 20));
+    const few = n < c.minimumActive(this.crowd.length);
     this.short = few ? this.short + dt : 0;
     if (this.short < (n ? PATIENCE : 5)) return;
-    this.short = this.waited = 0; this.paused = this.stage; c.state.small = false;
+    this.short = this.waited = 0; this.paused = this.stage;
     const left = this.left;
     this.begin("wait");
     this.left = left;

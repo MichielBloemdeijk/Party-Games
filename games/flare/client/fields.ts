@@ -4,7 +4,7 @@ import { SIZE, isOpen, wedgeOf } from "../map.ts";
 import { DOUBT } from "../suns.ts";
 import { FLOOR, SHARED, clamp, clock, shared } from "./look.ts";
 
-export const MARK = { NONE: 0, MOVE: 1, ATTACK: 2, BUILD: 3, COVER: 4, CARD: 5, /** Yours already: a small dot. */ OWN: 7, /** Only light: everything else is darker. */ SPOT: 6 } as const;
+export const MARK = { NONE: 0, MOVE: 1, ATTACK: 2, BUILD: 3, COVER: 4, CARD: 5, /** Yours already: a small dot. */ OWN: 7, JOIN: 8, /** Only light: everything else is darker. */ SPOT: 6 } as const;
 export interface Paint {
   color: (owner: number) => THREE.Color; dead: Set<number>; marks: Map<number, number>; planned: Set<number>; hover: number; selected: number;
   /** The direction of a flare of the black hole that is near, and of the last one, or -1. */
@@ -104,6 +104,12 @@ export class Fields {
           // The light of its star keeps the middle of every system clear.
           col *= 1. - .35 * smoothstep(.55, .1, r); col *= low; a *= mix(1., low, .7);
           if (mark == 7) col += mix(c, vec3(1.), .5) * exp(-pow(abs(r - .62) * 34., 2.)) * .5;
+          if (mark == 8) {
+            // Paired blue arcs turn around a fleet that can join the selected one.
+            float arc = smoothstep(.08, .16, abs(sin(ang - t * .7)));
+            float pair = abs(abs(r - .82) - .065);
+            col += vec3(.16, .78, 1.) * arc * (1. - smoothstep(.01, .045, pair)) * 1.7;
+          }
           if (mark > 0 && mark < 6) {
             vec3 m = mark == 1 ? vec3(1., .86, .5) : mark == 2 ? vec3(1., .2, .13) : mark == 4 ? vec3(.7, .95, 1.) : mark == 5 ? vec3(.95, .6, 1.) : vec3(.35, 1., .65);
             float beat = fract(t * .55), ring = smoothstep(.05, .015, abs(r - .86)), out_ = smoothstep(.08, 0., abs(r - mix(.35, .95, beat))) * (1. - beat);

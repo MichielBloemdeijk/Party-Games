@@ -28,3 +28,9 @@ test("only sides still tied for first draw lots, and replaying the seed repeats 
   }
   expect(winners).toEqual(new Set([1, 3]));
 });
+
+test("equal planet time accumulated in a different order leaves the decision to fleets", () => {
+  const unexpected = () => { throw new Error("unexpected draw"); };
+  expect(finish([48.00499999998776, 48.0049999999811], [1, 3], unexpected).winner).toBe(1);
+  expect(finish([48.005, 48.004], [1, 3], unexpected).winner).toBe(0);
+});
