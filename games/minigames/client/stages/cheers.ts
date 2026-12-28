@@ -181,8 +181,9 @@ export class CheersStage extends Stage {
     const mine = t.owner === this.k.me, big = t.target === "last";
     u.ring.material.color.set(mine ? "#70ffbd" : "#ffd25e");
     u.spot.material.color.set(mine ? "#49edaa" : "#ffbf4a");
-    u.sign.position.set(t.r < 0.8 ? -0.3 : t.r * 0.85, (big ? 4.1 : t.r < 0.8 ? 1.25 : 2.9) + Math.sin(this.time * 4 + u.slot) * 0.08, 0);
-    u.sign.scale.setScalar(k * (big ? 1.4 : 1.04));
+    // Mount the final sign on the barrel face, below the countdown.
+    u.sign.position.set(big ? d : t.r < 0.8 ? -0.3 : t.r * 0.85, (t.r < 0.8 ? 1.25 : 2.9) + Math.sin(this.time * 4 + u.slot) * 0.08, 0);
+    u.sign.scale.setScalar(k * (big ? 1.18 : 1.04));
     u.ring.position.x = u.spot.position.x = d; u.ring.scale.setScalar(r * k); u.spot.scale.setScalar(r * k); u.knob.scale.setScalar(0.13 * (t.r / 0.95) * (1 + Math.sin(this.time * 7) * 0.18));
     const a = t.owner ? this.k.actor(t.owner) : undefined, m = a?.own.mug as Mug | undefined;
     if (!a || !m) return;
