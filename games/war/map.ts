@@ -16,6 +16,8 @@ export interface Planet { x: number; y: number; next: number[]; region: number; 
   guest?: Guest | ""; friend?: boolean;
   /** Whose it has been since the chapter began, or -1. */
   since?: number;
+  /** The side that began here. */
+  cradle?: number;
   /** How far the building is, up to three. */
   level: number;
   /** Finished parts of a wonder, and which one. Whoever takes the planet takes the wonder. */

@@ -44,9 +44,9 @@ export const LEADERS = {
   glitter: { name: "Queen Glitter", good: "Wonders and your palace cost a third less.", bad: "Fleets cost one more." },
   handshake: { name: "Mayor Handshake", good: "Natives join you for half the price, and you can have two trade routes.", bad: "You need a place in the top third to take a planet from somebody." },
   oops: { name: "Doctor Oops", good: "Picks from five technologies, and they cost two less.", bad: "Starts with one fleet less." },
-  crumb: { name: "Baron Crumb", good: "Taking a planet from somebody also gives four of what it makes.", bad: "Your home gives no energy." },
+  crumb: { name: "Baron Crumb", good: "Taking a planet from somebody also gives four of what it makes.", bad: "Your home gives one energy less." },
   fang: { name: "Uncle Fang", good: "Monsters are easy: the top half is enough, and you get double.", bad: "Natives never join you." },
-  sunny: { name: "Sister Sunny", good: "A day off gives three times as much instead of twice.", bad: "You can hold only 20 of everything." },
+  sunny: { name: "Sister Sunny", good: "A day off gives you twice as much.", bad: "You can hold only 20 of everything." },
 } as const;
 export type Leader = keyof typeof LEADERS;
 
@@ -55,9 +55,9 @@ export type Leader = keyof typeof LEADERS;
 export const PLANS = {
   boast: { name: "Big Mouth", about: "Say you end in the top third. Right: 4 of everything. Wrong: you lose 2 of everything." },
   feud: { name: "Grudge", about: "Pick somebody. End above them and take 4 from them, end below and they take it from you. From the leader you take 7." },
-  study: { name: "Take Notes", about: "Losing teaches you more: get 2 science for everybody who ends above you, up to 6." },
+  study: { name: "Take Notes", about: "Beat your own usual place and get 8 science. If you don't, you still get 2." },
   allin: { name: "All In", about: "Costs 4 energy. Win your fight and get a star at once. With nobody to fight you have to end in the top third." },
-  dayoff: { name: "Day Off", about: "You get double from everything you own. You play, but you stay home: you win and defend no planet yourself." },
+  dayoff: { name: "Day Off", about: "You get 2 of everything, and 4 if you still end in the top half. You stay home: you win and defend no planet yourself." },
 } as const;
 export type Plan = keyof typeof PLANS;
 

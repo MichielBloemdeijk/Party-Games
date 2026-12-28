@@ -8,7 +8,7 @@ import { LAWS, TWISTS, type Twist, type WarRules } from "../spec.ts";
 const people = [["ann"], ["bob"], ["cat"], ["dan"]];
 const start = (rules: Partial<WarRules> = {}, twists: Twist[] = []) => { const c = Campaign.start(rngFrom(5), people, rules); c.state.twists = twists; plain(c); return c; };
 /** Without leaders, natives and events, so that only what is tested happens. See depth.test.ts for those. */
-const plain = (c: Campaign) => { for (const x of c.state.sides) x.leaders = []; for (const p of c.state.planets) { p.guest = ""; p.hidden = false; } c.state.rules.turnsOf = { event: [], vote: [], comet: [] }; };
+const plain = (c: Campaign) => { for (const x of c.state.sides) x.leaders = []; for (const p of c.state.planets) { p.guest = ""; p.hidden = false; p.owner = -1; delete p.cradle; } c.state.rules.turnsOf = { event: [], vote: [], comet: [] }; };
 /** Puts people somewhere without looking at the way there, and lets them end in this order. */
 function turn(c: Campaign, at: Record<string, number>, order = Object.keys(at)) {
   c.state.choices = { ...at }; c.bell();
@@ -131,9 +131,9 @@ describe("resources", () => {
   const rich = (c: Campaign, n = 30) => { for (const x of c.state.sides) x.goods = { energy: n, minerals: n, science: n }; return c; };
   test("planets give what they are made of, and a mine gives more", () => {
     const c = rich(start()), kind = c.state.planets[0].kind; c.state.planets[0].owner = 0;
-    expect(c.yields(0)[kind]).toBe(3);
+    expect(c.yields(0)[kind]).toBe(4);
     expect(c.build(0, 0, "mine")).toBe(true); expect(c.build(0, 0, "mine")).toBe(true);
-    expect(c.yields(0)[kind]).toBe(7);
+    expect(c.yields(0)[kind]).toBe(8);
     expect(c.build(1, 0, "fort")).toBe(false);
   });
   test("a fleet can win a fight you would have lost, and is gone when you still lose", () => {
@@ -163,7 +163,7 @@ describe("resources", () => {
   test("a fleet alone never takes a planet from somebody, but nothing leaves the planet that turn", () => {
     const c = start(), p = c.state.planets[0], [a, b] = c.state.sides; p.owner = 1; a.fleets = [-1]; a.orders = [0]; b.fleets = []; b.orders = [];
     const had = b.goods[p.kind]; turn(c, { bob: 9 });
-    expect([p.owner, b.goods[p.kind] - had, a.fleets]).toEqual([1, 1, [-1]]);
+    expect([p.owner, b.goods[p.kind] - had, a.fleets]).toEqual([1, 2, [-1]]);
     p.building = "fort"; a.orders = [0]; turn(c, { bob: 9 });
     expect([p.owner, a.fleets.length]).toEqual([1, 0]);
   });

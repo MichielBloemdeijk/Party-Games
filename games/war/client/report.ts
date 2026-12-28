@@ -11,7 +11,7 @@ import type { Context } from "./hud.ts";
 const star = (n: number | string = "+1"): Node => { const e = amount(n, "star"); e.classList.add("chip", "plus"); return e; };
 const badge = (name: Parameters<typeof icon>[0]) => el("i", { className: "art badge" }, icon(name));
 /** How much people want to hear about it. */
-const WEIGHT: Record<News["k"], number> = { title: 6, wonder: 9, comet: 8, bounty: 8, beat: 7, council: 9, domino: 6, culture: 7, friends: 6, plan: 5, dare: 5, found: 3, robbed: 4, rank: 3, work: 4, gain: 0 };
+const WEIGHT: Record<News["k"], number> = { title: 6, wonder: 9, comet: 8, bounty: 8, beat: 7, council: 9, domino: 6, culture: 7, friends: 6, plan: 5, dare: 5, found: 3, robbed: 4, rank: 3, work: 4, gain: 0, sunk: 0, lesson: 0 };
 
 /** Everything that the last turn brought: first what it did for you, then what everybody talks about. */
 export function report(x: Context): Node[] {

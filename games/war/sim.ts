@@ -24,6 +24,7 @@ interface Saved {
   /** What the ship still has to hear, and what it answered. */
   told?: Told[]; ship?: Harbour | null;
 }
+const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const small = (a: Army) => armyOf(r1(a.dart), r1(a.tank), r1(a.bomber));
 
@@ -415,25 +416,25 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const written = planet && !big ? planet.laws.map((l) => ({ ...l, name: this.people[l.by]?.name ?? "" })) : [], seconds = this.trip.modeOf(game)?.big ?? (finale ? this.rules.shortRound : this.rules.round);
     this.trip.plan(`w${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, written.map((l) => l.law), seconds, written, finale ? { title: `Act ${this.front!.state.act} is over`, prize: "gets the most crowns", about: "The best third gets crowns", color: "#ffc94d" } : this.stake());
   }
-  private escort(side: number, planet: number): number { const { sides, rules } = this.war!.state, n = sides[side].orders.filter((to) => to === planet).length; return n ? rules.escort.first + (n - 1) * rules.escort.more : 0; }
-  /** What the round is about: the busiest planet for everybody, and for each person the planet that they chose. */
+  /** What the round is about: the busiest planet for everybody, and for each person the planet that they chose and the place they need there. */
   private stake(): Stake {
-    const war = this.war!, s = war.state;
+    const war = this.war!, s = war.state, count = Object.keys(s.choices).length;
     const at = (i: number) => Object.keys(s.choices).filter((id) => s.choices[id] === i), named = (id: string) => this.people[id]?.name ?? "somebody", owner = (i: number) => s.planets[i].owner;
     const own: Record<string, string> = {};
     for (const [id, i] of Object.entries(s.choices)) {
-      const planet = planetName(i), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), guards = others.filter((q) => war.sideOf(q) === home), foe = others[0];
-      own[id] = home === mine ? (foe ? `defend ${planet} against ${named(foe)}${others.length > 1 ? ` and ${others.length - 1} more` : ""}` : `nobody attacks ${planet}`)
-        : guards.length ? `beat ${named(guards[0])} to take ${planet}` : foe ? `beat ${others.length > 1 ? `${others.length} others` : named(foe)} to get ${planet}` : home >= 0 ? `take ${planet}, nobody defends it` : `take ${planet}, nobody else wants it`;
+      const planet = planetName(i), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), guards = others.filter((q) => war.sideOf(q) === home), foe = others[0], need = war.needs(mine, i, count, war.walled(i));
+      if (s.sides[mine].plan === "dayoff") { own[id] = "your day off, so just have fun"; continue; }
+      const goal = need >= count ? "" : need < 1 ? `only a miracle takes ${planet}` : `end ${nth(need)}${need > 1 ? " or better" : ""} to take ${planet}`;
+      own[id] = home === mine ? (foe ? `defend ${planet} against ${named(foe)}${others.length > 1 ? ` and ${others.length - 1} more` : ""}` : `nobody attacks ${planet}, so go and earn something`)
+        : guards.length ? `beat ${named(guards[0])}${goal ? ` and ${goal}` : ` to take ${planet}`}` : foe ? `beat ${others.length > 1 ? `${others.length} others` : named(foe)}${goal ? ` and ${goal}` : ` to get ${planet}`}` : goal || (home >= 0 ? `take ${planet}, nobody defends it` : `take ${planet}, nobody else wants it`);
     }
-    const i = s.host, planet = planetName(i), here = at(i), guards = here.filter((id) => war.sideOf(id) === owner(i)), raid = here.filter((id) => war.sideOf(id) !== owner(i)), p = s.planets[i];
-    // The same sums as in Campaign.settle. With two guards or with raiders it is less simple, and then only the map tells.
-    const from = owner(i), half = Math.ceil(Object.keys(s.choices).length / 2), posted = from >= 0 && s.sides[from].orders.includes(i), free = war.has("coalition") && from === war.leader();
-    const plain = guards.length < 2 && !raid.some((id) => war.knows(war.sideOf(id), "raiders"));
-    const ahead = Object.fromEntries(here.map((id) => [id, this.escort(war.sideOf(id), i) + (guards.includes(id) && war.knows(from, "guards") ? 1 : 0)] as const).filter(([, n]) => n));
+    const i = s.host, planet = planetName(i), sideAt = (id: string) => war.sideOf(id), rests = (id: string) => s.sides[sideAt(id)].plan === "dayoff", here = at(i).filter((id) => !rests(id)), guards = here.filter((id) => sideAt(id) === owner(i)), raid = here.filter((id) => sideAt(id) !== owner(i));
+    // The same sums as in Campaign.settle. When not everybody needs the same place, or with two guards, only the map can tell.
+    const limits = new Set(raid.map((id) => war.limit(sideAt(id), i, count, war.walled(i)))), limit = [...limits][0] ?? 0;
+    const ahead = Object.fromEntries(here.map((id) => [id, war.bonus(sideAt(id), i)] as const).filter(([, n]) => n));
     return {
-      title: `Battle for ${planet}`, prize: plain && raid.length ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, own, ahead,
-      ...(guards.length ? { holder: guards[0] } : {}), ...(!free && (guards.length || p.building === "fort" || posted) ? { top: half } : {}),
+      title: `Battle for ${planet}`, prize: guards.length < 2 && limits.size === 1 ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, own, ahead,
+      ...(guards.length ? { holder: guards[0] } : {}), ...(limit < count ? { top: limit } : {}),
     };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */

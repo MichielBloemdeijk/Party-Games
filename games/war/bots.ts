@@ -27,7 +27,7 @@ export function decide(c: Campaign, side: number, style: Style, rng: () => numbe
   if (x.away || s.phase !== "choose") return;
   const alone = !only || x.people.every(only);
   if (s.rules.economy && alone) {
-    if (!x.leader && x.leaders.length) c.pickLeader(side, any(x.leaders.filter((l) => Object.hasOwn(LEADERS, l))) as Leader);
+    if (!x.leader && x.leaders.length) { const known = x.leaders.filter((l) => Object.hasOwn(LEADERS, l)), free = known.filter((l) => !s.sides.some((o) => o.leader === l)); c.pickLeader(side, any(free.length ? free : known) as Leader); }
     if (x.event) react(c, side, rng);
     if (s.motion && x.vote < 0) c.vote(side, opinion(c, side, rng));
     spend(c, side, style, rng);
@@ -41,7 +41,7 @@ export function decide(c: Campaign, side: number, style: Style, rng: () => numbe
     for (const i of reach) {
       const p = s.planets[i], own = p.owner === side;
       const v = (own ? style.defend : p.owner < 0 ? style.empty : p.owner === lead ? style.leader + (s.rules.economy && s.chapter > 1 ? 0.8 : 0) : 0) + (p.building === "fort" && !own ? -0.5 : 0) + (i === s.gold ? 0.7 : 0)
-        + (own && p.wonder ? 1.2 : 0) - (p.owner >= 0 && !own && !x.raids ? style.calm ?? 0 : 0) + (!own && p.owner >= 0 && c.done(i) ? 1.2 : 0) + (i === s.comet ? 1.2 : 0) + (p.owner < 0 && p.guest && !p.hidden ? 0.4 : 0) - (i === charm ? 3 * few : 0)
+        + (own && p.wonder ? 1.2 : 0) - (p.owner >= 0 && !own && !x.raids ? style.calm ?? 0 : 0) + (!own && p.owner >= 0 && c.done(i) ? 1.2 : 0) + (i === s.comet ? 1.2 : 0) + (i === x.claim && !own ? 0.8 : 0) + (p.owner < 0 && p.guest && !p.hidden ? 0.4 : 0) - (i === charm ? 3 * few : 0)
         + (taken.has(i) ? style.together : 0) - (p.owner >= 0 && (c.allied(side, p.owner) || c.partners(side).includes(p.owner)) ? style.loyal : 0) - Math.log(-Math.log(rng() * 0.999 + 0.0005)) * style.luck;
       if (v > high) { high = v; best = i; }
     }
@@ -61,7 +61,7 @@ export function decide(c: Campaign, side: number, style: Style, rng: () => numbe
 function plan(c: Campaign, side: number, style: Style, target: number, rng: () => number): void {
   const s = c.state, x = s.sides[side], p = s.planets[target], own = c.owned(side), like = (k: Plan) => (style.plans ? style.plans[k] ?? 0.15 : 1), v: [Plan | "", number][] = [["", 0.5]];
   for (const k of Object.keys(PLANS) as Plan[]) {
-    const fits = k === "allin" ? !!p && x.goods.energy >= s.rules.plans.allin : k === "dayoff" ? own.length >= 3 && s.turn < s.rules.turns : k === "study" ? x.ideas.length < s.rules.maxIdeas && x.goods.science < c.ideaCost(side) : true;
+    const fits = k === "allin" ? !!p && x.goods.energy >= s.rules.plans.allin : k === "dayoff" ? own.length >= 1 && (own.includes(target) || own.length >= 3) : k === "study" ? x.ideas.length < s.rules.maxIdeas && x.goods.science < c.ideaCost(side) : true;
     if (fits) v.push([k, like(k)]);
   }
   let r = rng() * v.reduce((a, [, w]) => a + w, 0);
