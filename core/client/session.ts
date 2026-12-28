@@ -85,8 +85,8 @@ function notice(...text: (string | Node)[]): void {
 async function comeBack(game: string): Promise<void> {
   notice(el("b", {}, "Reconnecting…"));
   for (;;) {
-    await new Promise((r) => setTimeout(r, 1000));
     if ((await overview())?.games[game]) return location.reload();
+    await new Promise((r) => setTimeout(r, 500));
   }
 }
 /** Another game needs you back: shows it on top of this one. */
@@ -133,7 +133,7 @@ export class Session<S extends object, C extends object> {
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
     // Name, skin and colour are the same in all games. Classes differ, so each game remembers its own.
     const room = await connect(game);
-    // Coming back by ourselves is simpler than resuming the old connection, and also works after a restart of the server.
+    // Until we know our player id, a lost hello needs a fresh join.
     room.reconnection.enabled = false;
     let over = false;
     if (round) room.onMessage("over", () => { over = true; roundOver(); });
@@ -151,11 +151,41 @@ export class Session<S extends object, C extends object> {
     this.state = room.state as unknown as S;
     this.me = me;
     current = { room, state: this.any, me };
-    if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
+    // Retry an interrupted socket in place. Never queue old orders for the next connection.
+    Object.assign(room.reconnection, { enabled: true, minUptime: 0, maxRetries: 5, delay: 75, maxDelay: 1000, maxEnqueuedMessages: 0 });
+    let warning: number, deadline: number;
+    const stop = () => { clearTimeout(warning); clearTimeout(deadline); };
+    room.onLeave(stop);
+    room.onDrop(() => {
+      if (this.recovering) return;
+      this.recovering = true;
+      warning = window.setTimeout(() => notice(el("b", {}, "Reconnecting…")), 400);
+      // A socket stuck opening never consumes a retry. Fall back to a fresh join.
+      deadline = window.setTimeout(() => {
+        if (room.reconnection.isReconnecting) void room.leave();
+        else room.connection.close(1000); // Joined, but the snapshot never arrived.
+      }, 5000);
+    });
+    room.onReconnect(() => room.onStateChange.once(() => {
+      if (!this.recovering) return;
+      stop();
+      this.recovering = false;
+      document.querySelector(".notice")?.remove();
+      for (const refresh of this.refreshers) refresh();
+    }));
+    if (laws.some((l) => l)) {
+      screen = new LawScreen(room, me, laws);
+      this.onResume(() => room.send("law", {}));
+    }
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
+
+  private recovering = false;
+  private refreshers: (() => void)[] = [];
+  /** Request private information again after the room's fresh snapshot. */
+  onResume(refresh: () => void): void { this.refreshers.push(refresh); }
 
   private get any() { return this.state as unknown as AnyState; }
   isHost = (): boolean => !!this.any.players.get(this.me)?.host;
@@ -190,7 +220,7 @@ export class Session<S extends object, C extends object> {
   /** Call every frame, before drawing. Returns false as long as the game has not arrived yet. */
   update(admin: Admin, on: SessionEvents<C>): boolean {
     const s = this.any;
-    if (!s.players?.get(this.me) || !s.content || s.content === "{}") return false;
+    if (this.recovering || !s.players?.get(this.me) || !s.content || s.content === "{}") return false;
     if (s.content !== this.text) {
       this.text = s.content;
       const c = JSON.parse(s.content) as C & AnyContent;

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineRoom, defineServer } from "@colyseus/core";
+import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Encoder } from "@colyseus/schema";
 import type { Achievements } from "../shared/achievements.ts";
 import type { GameDef } from "../shared/game.ts";
@@ -42,6 +43,8 @@ export const gameInfo = () => Object.fromEntries([...live].map(([id, info]) => [
 export default defineServer({
   rooms,
   greet: false,
+  // Give slow devices room to catch up. Four unanswered pings allow 12 to 15 seconds of silence.
+  transport: new WebSocketTransport({ pingInterval: 3000, pingMaxRetries: 4 }),
   express: (app) => {
     // Otherwise error pages show where the files are.
     app.set("env", "production");
