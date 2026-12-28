@@ -48,11 +48,13 @@ export function rocket(paint: THREE.Material): THREE.Group {
   g.add(c.bake(), o); return g;
 }
 
-/** Every game that you can play by itself has a machine. The war and the party are made of the others, and have a place of their own. */
-export const MACHINES = Object.keys(GAMES).filter((id) => id !== "war" && id !== "party");
+/** These have a place of their own. The war and the party are made of the other games, and your ship is not a game at all: it is where you live. */
+export const OWN = ["party", "war", "ship"];
+/** Every game that you can play by itself has a machine. */
+export const MACHINES = Object.keys(GAMES).filter((id) => !OWN.includes(id));
 /** The roundabout with the machines. */
 interface Arcade { /** Brings a machine to the front, at once when `at`. */ turn(i: number, at?: boolean): void; /** Goes along with a finger. */ drag(angle: number): void; /** The machine that is most in front. */ nearest(): number; /** Nobody chooses any more: it goes round slowly. */ rest(): void; /** The machine below a finger, or -1. */ hit(ray: THREE.Ray): number }
-export const parts: { arcade?: Arcade; war?: { hop(): void }; logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
+export const parts: { arcade?: Arcade; war?: { hop(): void }; ship?: { /** The ship jumps on its legs. */ hop(): void }; logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
 
 const BUILD: Record<Place, Build> = {
   // ------------------------------------------------------------ the name of the game, with a rocket behind it
@@ -203,6 +205,58 @@ const BUILD: Record<Place, Build> = {
     };
   },
 
+  // ------------------------------------------------------------ your own ship, landed, with the door open
+  ship: (w) => {
+    const s = w.site("ship"), c = new Clay();
+    floor(c, 4.5, 0.26, "#2f8f8a", GOLD); bulbs(c, (k) => [Math.cos(k * TAU) * 4.52, 0.12, Math.sin(k * TAU) * 4.52], 30, 0.07);
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; if (i % 2) c.add(bevel(0.8, 0.05, 0.13, 0.02), CREAM, Math.cos(a) * 3.85, 0.3, Math.sin(a) * 3.85, { turn: [0, -a + Math.PI / 2, 0], top: CREAM }); }
+    s.root.add(c.bake());
+    // It is as wide as the stage, and shows its side and a bit of its nose.
+    const at = new THREE.Group(), ship = new THREE.Group(), body = new Clay(), own = new Clay(); at.position.set(0.75, 0.26, -1.25); at.rotation.y = 0.4; at.add(ship); s.root.add(at);
+    // Three rockets below, one of them long, with a striped nose.
+    const tube = (x: number, y: number, z: number, long: number, r: number, stripes: boolean) => {
+      const turn: [number, number, number] = [0, 0, Math.PI / 2];
+      body.add(lathe([[r * 0.94, 0], [r, 0.1], [r, long - 0.1], [r * 0.96, long]], 30), "#e6dcc4", x + long / 2, y, z, { turn, top: CREAM }); body.add(lathe([[r * 0.55, 0.3], [r * 0.7, 0.12], [r * 0.95, -0.22]].reverse() as [number, number][], 26), "#3a3560", x + long / 2, y, z, { turn: [0, 0, -Math.PI / 2], metal: true });
+      own.add(lathe([[r, 0], [r * 0.86, r * 0.8], [r * 0.5, r * 1.7], [r * 0.12, r * 2.25], [0.001, r * 2.3]], 30), "#c9c9c9", x - long / 2, y, z, { turn, top: "#ffffff" });
+      if (stripes) for (const [k, q] of [[0.55, 0.915], [1.2, 0.71]]) body.add(hoop(r * q, 0.055), CREAM, x - long / 2 - r * k, y, z, { turn: [0, Math.PI / 2, 0], top: "#ffffff" });
+      body.add(hoop(r * 1.01, 0.045), GOLD, x - long / 2, y, z, { turn: [0, Math.PI / 2, 0], metal: true, top: "#ffe08a" }); body.add(ball(12), "#fff6da", x - long / 2 - r * 2.36, y, z, { size: r * 0.16, glow: 2 });
+    };
+    tube(-0.35, 0.86, 0, 4.3, 0.5, true); tube(1.25, 1.32, 1.36, 1.9, 0.27, false); tube(1.25, 1.32, -1.36, 1.9, 0.27, false);
+    // The hull: a cream belly, walls in your own colour and a roof to stand on.
+    body.add(bevel(4.5, 0.62, 2.1, 0.24), "#d8cdb2", 0.25, 1.46, 0, { top: CREAM }); own.add(bevel(4.6, 1.42, 2.2, 0.2), "#c6c6c6", 0.25, 2.28, 0, { top: "#ffffff" }); body.add(bevel(4.78, 0.24, 2.38, 0.1), "#d8cdb2", 0.25, 3.02, 0, { top: CREAM }); body.add(bevel(4.36, 0.06, 1.96, 0.02), "#b9743a", 0.25, 3.16, 0, { top: "#e9ab69" });
+    body.add(bevel(4.66, 0.09, 2.26, 0.04), GOLD, 0.25, 1.72, 0, { top: "#ffe08a" });
+    // Round windows with the light on.
+    for (const x of [-1.2, 0.0, 2.15]) { body.add(hoop(0.35, 0.085), GOLD, x, 2.38, 1.12, { metal: true, top: "#ffe08a" }); body.add(ball(22), "#ffc870", x, 2.38, 1.06, { size: [0.34, 0.34, 0.1], glow: 1.35 }); body.add(rod(0.022, 0.64, 0.022, 8), GOLD, x, 2.38, 1.17); body.add(rod(0.022, 0.64, 0.022, 8), GOLD, x, 2.38, 1.17, { turn: [0, 0, Math.PI / 2] }); }
+    // The door stands open, and a plank with steps comes down.
+    body.add(bevel(0.92, 1.42, 0.1, 0.05), GOLD, 1.03, 2.12, 1.09, { top: "#ffe08a" }); body.add(bevel(0.72, 1.24, 0.1, 0.03), "#c8562a", 1.03, 2.08, 1.115, { top: "#ffb457", glow: 0.9 }); body.add(bevel(0.72, 0.16, 0.06, 0.02), "#7a3f24", 1.03, 1.56, 1.15, { top: "#a85f34" });
+    // In there: a lamp, a rug and somebody's plant. The door itself is swung to the side.
+    body.add(ball(12), "#fff3c4", 1.03, 2.5, 1.17, { size: [0.12, 0.1, 0.03], glow: 2.2 }); body.add(rod(0.012, 0.16, 0.012, 5), "#5a2f1c", 1.03, 2.63, 1.17); body.add(ball(12), "#2f8a4a", 0.82, 1.86, 1.17, { size: [0.11, 0.18, 0.03], top: "#8fe27f" }); body.add(bevel(0.13, 0.12, 0.04, 0.02), "#d8573a", 0.82, 1.68, 1.17, { top: "#ff9a6a" });
+    own.add(bevel(0.74, 1.26, 0.09, 0.04), "#c6c6c6", 1.6, 2.1, 1.42, { turn: [0, -1.15, 0], top: "#ffffff" }); body.add(hoop(0.15, 0.04), GOLD, 1.55, 2.4, 1.4, { turn: [0, -1.15, 0], metal: true, top: "#ffe08a" });
+    const slope = Math.atan2(1.42, 1.75); body.add(bevel(0.84, 0.09, 2.3, 0.03), "#b9743a", 1.03, 0.76, 1.98, { turn: [slope, 0, 0], top: "#eeb06e" }); for (let i = 0; i < 6; i++) { const k = (i + 0.5) / 6; body.add(bevel(0.84, 0.07, 0.08, 0.02), "#8a4f22", 1.03, 1.44 - k * 1.42 + 0.05, 1.13 + k * 1.75, { turn: [slope, 0, 0], top: "#c98a4c" }); }
+    // The nose is a cockpit of glass.
+    for (const a of [-0.9, -0.3, 0.3, 0.9]) body.add(hoop(1.0, 0.035, Math.PI / 2, 20), GOLD, -2.05, 1.62, 0, { turn: [0, Math.PI + a, 0], size: [0.98, 1.22, 0.98], metal: true, top: "#ffe08a" }); body.add(hoop(1.0, 0.07), GOLD, -2.05, 1.64, 0, { turn: [Math.PI / 2, 0, 0], metal: true, top: "#ffe08a" }); body.add(lathe([[0.3, -0.42], [0.8, -0.2], [1.0, 0]], 30), "#d8cdb2", -2.05, 1.62, 0, { top: CREAM });
+    // Fins, a flag of lamps and things that you stick on when you live somewhere.
+    const fin = new THREE.Shape(); fin.moveTo(-0.7, 0); fin.bezierCurveTo(-0.3, 0.3, 0.1, 1.2, 0.75, 1.4); fin.bezierCurveTo(0.95, 1.42, 0.95, 1.2, 0.85, 1.0); fin.bezierCurveTo(0.65, 0.6, 0.6, 0.3, 0.6, 0); fin.closePath(); const plate = new THREE.ExtrudeGeometry(fin, { depth: 0.14, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3, curveSegments: 12 }).translate(0, 0, -0.07);
+    own.add(plate, "#c4c4c4", 1.95, 3.1, 0, { top: "#ffffff" }); for (const q of [-1, 1]) own.add(plate, "#c4c4c4", 1.95, 1.9, q * 1.08, { turn: [q * 1.75, 0, 0], size: 0.72, top: "#ffffff" });
+    body.add(star(0.3, 0.05), "#ffd23f", -0.55, 1.98, 1.13, { turn: [0, 0, 0.25], top: "#fff0a8" }); body.add(star(0.17, 0.05), "#ff6fa8", 1.62, 2.72, 1.13, { turn: [0, 0, -0.3], top: "#ffc0da" }); body.add(ball(14), "#6fe0ff", -1.75, 1.95, 1.11, { size: [0.17, 0.17, 0.03], top: "#d9f7ff" });
+    for (const [x, z] of [[-1.5, 0.75], [-1.5, -0.75], [1.9, 0.75], [1.9, -0.75]]) { body.add(rod(0.075, 1.2, 0.075, 12), "#6d7ab8", x + Math.sign(x) * 0.12, 0.72, z * 1.25, { turn: [z * -0.35, 0, Math.sign(x) * 0.18], top: "#c5cff5" }); body.add(puck(0.26, 0.12, 0.04), "#4b5a9a", x + Math.sign(x) * 0.24, 0.07, z * 1.5, { top: "#8ea0e0" }); }
+    const o = own.bake(); (o.children[0] as THREE.Mesh).material = w.paint; w.paint.vertexColors = true; plate.dispose(); ship.add(body.bake(), o);
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(0.98, 32, 16, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#bfeaff", transparent: true, opacity: 0.24, roughness: 0.06, metalness: 0.1, depthWrite: false })); glass.scale.y = 1.22; glass.position.set(-2.05, 1.64, 0); glass.renderOrder = 3; ship.add(glass);
+    let sheep: THREE.Object3D | null = null;
+    toys("ship").whenReady(() => {
+      const t = new Clay(), g = new Clay(); t.toy("ship", "shed", [], 1.1, 3.18, -0.3, { size: 0.7, turn: [0, -0.35, 0] }); t.toy("ship", "antenna", [], -1.3, 3.18, -0.45, { size: 0.8 }); t.toy("ship", "chair", ["#ff7a9a"], -2.0, 1.62, 0, { size: 0.62, turn: [0, -Math.PI / 2, 0] }); t.toy("ship", "crate", [], -0.72, 3.18, 0.15, { size: 0.6, turn: [0, 0.4, 0] }); ship.add(t.bake());
+      g.toy("ship", "sheep", [], 0, 0, 0, { size: 0.7 }); sheep = g.bake(); sheep.position.set(0.12, 3.18, 0.35); sheep.rotation.y = -0.6; ship.add(sheep);
+      const f = new Clay(); f.toy("ship", "gnome", ["#ff5f57"], 3.55, 0.27, 1.35, { size: 1.05, turn: [0, -0.5, 0] }); f.toy("ship", "plant", [], -3.3, 0.27, -0.9, { size: 1.05 }); s.root.add(f.bake());
+    });
+    let up = 0, v = 0, smoke = 1; parts.ship = { hop: () => { v = 3.4; w.puffs.add(0.6, 0.35, 0.6, 12, 1.5, "#fff3dc"); } };
+    s.lamps.push({ x: 1.5, y: 1.6, z: 1.7, color: WARM, size: 0, pool: 2.6, floor: 0.27, power: 0.9 }, { x: -2.4, y: 2, z: 1.2, color: "#8ff0ff", size: 0, pool: 2.4, floor: 0.27, power: 0.5 }, { x: 0.8, y: 2.6, z: 0.4, color: WARM, size: 2.2, pool: 0, power: 0.35 });
+    s.tick = (dt, t) => {
+      v -= 16 * dt; up += v * dt; if (up < 0) { up = 0; if (v < -2) { v *= -0.32; w.puffs.add(0.6, 0.35, 0.6, 7, 1.1, "#fff3dc"); } else v = 0; }
+      ship.position.y = up; ship.rotation.z = Math.sin(t * 1.4) * 0.006 + up * 0.05; if (sheep) { sheep.position.y = 3.18 + up * 0.35 + Math.abs(Math.sin(t * 2.6)) * 0.03; sheep.rotation.y = -0.6 + Math.sin(t * 0.5) * 0.5; }
+      if ((smoke -= dt) < 0) { smoke = 0.9 + Math.sin(t) * 0.3; if (w.off("ship") < 0.05) w.puffs.add(3.4, 1.0, -2.3, 1, 0.7, "#ffffff"); }
+    };
+  },
+
   // ------------------------------------------------------------ the dressing room
   mirror: (w) => {
     const s = w.site("mirror"), c = new Clay();
@@ -287,6 +341,7 @@ export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
   party: { wide: { from: [-2.2, 2.7, 12.2], to: [-1.9, 1.35, -1], fov: 34 }, tall: { from: [0, 3.4, 17], to: [0, 0.6, -1], fov: 40 } },
   war: { wide: { from: [-2.4, 2.8, 12], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.4, 16.5], to: [0, 0.5, -1], fov: 40 } },
   arcade: { wide: { from: [-2.4, 2.6, 12.4], to: [-2.1, 1.8, -1], fov: 34 }, tall: { from: [0, 3.2, 18.5], to: [0, 0.7, -1], fov: 40 } },
+  ship: { wide: { from: [-2.4, 2.9, 12.8], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.6, 18.5], to: [0.45, 0.35, -1], fov: 40 } },
   mirror: { wide: { from: [2.0, 1.85, 7.0], to: [-0.12, 1.42, 0], fov: 32 }, tall: { from: [2.4, 2.1, 9.8], to: [-0.1, -0.05, 0], fov: 38 } },
   lobby: { wide: { from: [0, 5.0, 12.4], to: [0.25, 1.05, -0.9], fov: 34 }, tall: { from: [0, 6.6, 16.0], to: [0, 0.2, -0.4], fov: 38 } },
 };

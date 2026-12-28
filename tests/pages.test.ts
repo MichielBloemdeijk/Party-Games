@@ -98,8 +98,8 @@ there("the main menu shows every game", async () => {
   // One machine at a time, and a small button for all of them at once.
   await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: "All games" }).click();
-  // The war and the party have a button of their own.
-  const single = allGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
+  // The war, the party and your ship have a button of their own.
+  const single = allGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id));
   await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
   expect((await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort()).toEqual(single.map(pageOf).sort());
   expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
@@ -184,6 +184,22 @@ there("the back button of a phone closes what lies over the main menu, and only 
     expect(errors).toEqual([]);
   } finally { await device.close(); }
 }, 120_000);
+
+there("My ship in the main menu walks everybody straight into their own ship", async () => {
+  const people = await Promise.all([[1280, 720, false], [390, 780, true]].map(([width, height, touch]) => browser!.newContext({ viewport: { width: width as number, height: height as number }, hasTouch: !!touch, isMobile: !!touch })));
+  try {
+    for (const [i, device] of people.entries()) {
+      const page = await device.newPage(), errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await dockReady(page);
+      expect(await page.locator(".home nav button").evaluateAll((all) => all.filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).length)).toBe(0);
+      await page.locator(".tile", { hasText: "My ship" }).click(); await page.screenshot({ path: `test-results/main-menu-ship-${i}.png` });
+      await page.waitForURL("**/ship#join", { waitUntil: "commit", timeout: 30_000 });
+      // The badge says "Your ship" only aboard your own, also when somebody else is already in theirs.
+      await page.getByText("Your ship", { exact: true }).first().waitFor({ timeout: 60_000 });
+      expect(await page.locator("#menu").isVisible()).toBe(false); expect(errors).toEqual([]);
+    }
+  } finally { await Promise.all(people.map((p) => p.close())); }
+}, 150_000);
 
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
