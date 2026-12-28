@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { software } from "../../../../core/client/device.ts";
+import { software, solid } from "../../../../core/client/device.ts";
+import { fuse } from "../../../../core/client/fuse.ts";
 import { clock, patch } from "../../../../core/client/shade.ts";
 
 // Parts that Magnets, Airlock and Swap Shot share.
@@ -55,6 +56,29 @@ export class Many {
   /** Uses what is in `o`. */
   set(i: number): void { this.o.updateMatrix(); this.mesh.setMatrixAt(i, this.o.matrix); }
   show(n = this.mesh.count): void { this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
+}
+
+let baked: THREE.Material | null = null;
+/**
+ * All plain coloured parts below `root` become one mesh with one material: each point knows its own colour, roughness, metal and glow.
+ * So a thing with ten colours costs one draw call. Materials with a pattern stay apart. Parts that move on their own must not be in it.
+ */
+export function bake(root: THREE.Object3D, shadow = true): THREE.Object3D {
+  if (!baked) {
+    baked = solid({ color: "#ffffff", roughness: 0.5, metalness: 0.2, vertexColors: true });
+    patch(baked, { key: "baked", attributes: "attribute float edge;", head: "varying vec3 vStuff;", vertex: "vStuff = vec3(uv, edge);", rough: "roughnessFactor = vStuff.x;", light: "metalnessFactor = vStuff.y; totalEmissiveRadiance += diffuseColor.rgb * vStuff.z;" });
+  }
+  const made: THREE.BufferGeometry[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return; const m = o.material as THREE.MeshStandardMaterial; if (!m.color || m.map || m.transparent || m.vertexColors || m.userData.patches?.length || m === baked) return;
+    const g = o.geometry.clone() as THREE.BufferGeometry, n = g.attributes.position.count, rgb = new Float32Array(n * 3), uv = new Float32Array(n * 2), glow = new Float32Array(n), k = m.emissive && m.emissive.getHex() ? m.emissiveIntensity : 0;
+    for (let i = 0; i < n; i++) { m.color.toArray(rgb, i * 3); uv[i * 2] = m.roughness ?? 0.6; uv[i * 2 + 1] = m.metalness ?? 0; glow[i] = k; }
+    g.setAttribute("color", new THREE.BufferAttribute(rgb, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setAttribute("edge", new THREE.BufferAttribute(glow, 1)); made.push(g); o.geometry = g; o.material = baked!;
+  });
+  const free = fuse(root, () => shadow && !software), was = root.userData.free as (() => void) | undefined; for (const g of made) g.dispose();
+  root.userData.free = () => { free(); was?.(); };
+  root.traverse((o) => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
+  return root;
 }
 
 /** GLSL for a small picture on the floor below everybody. */

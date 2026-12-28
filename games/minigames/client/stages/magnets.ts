@@ -12,7 +12,7 @@ import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Bolts, Crowd, Eye, Many, decal, type Seat } from "./bits.ts";
+import { Arcs, Bolts, Crowd, Eye, Many, PLATES, bake, decal, type Seat } from "./bits.ts";
 
 const RED = "#ff3048", BLUE = "#2583ff", side = (n: number) => (n === PLUS ? RED : BLUE), red = new THREE.Color(RED), blue = new THREE.Color(BLUE), tone = (n: number) => (n === PLUS ? red : blue);
 const COPPER = "#d97b3f", GOLD = "#ffc24a", CREAM = "#f6e3bb", STEEL = "#cfd6ea";
@@ -34,6 +34,14 @@ export class MagnetStage extends Stage {
   private flips = new Map<string, number>();
   private m = new THREE.Matrix4();
   private lamps!: Lamps;
+  private arcs = new Arcs(6);
+  /** Rings that run over the floor. */
+  private waves: { x: number; y: number; r: number; t: number; long: number; c: string }[] = [];
+  /** Whoever is behind the big one: their outline shines through it. */
+  private ghosts!: THREE.InstancedMesh; private seen = 0;
+  /** Flat cans that the machine spits out: where, how fast, and since when. */
+  private cans!: Many; private flat: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number }[] = []; private nextCan = 0;
+  private fury = false; private calm = 0;
 
   build(): void {
     this.filings = new Filings(this.k.mobile ? 620 : 1500);
@@ -44,7 +52,12 @@ export class MagnetStage extends Stage {
       fragmentShader: "varying vec3 n, v, q; varying vec4 c; uniform float time; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), w = .5 + .5 * sin(q.y * 9. - time * 7.); gl_FragColor = vec4(c.rgb * (pow(e, 3.4) * .85 + pow(e, 2.2) * w * .1) * c.a, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }), MAX);
     this.shells.frustumCulled = false; this.shells.renderOrder = 5; this.shells.count = 0; const s = this.shells; s.userData.free = () => { shell.dispose(); (s.material as THREE.Material).dispose(); s.dispose(); };
     this.lamps = new Lamps(40); this.lamps.obj.userData.free = () => this.lamps.dispose();
-    this.root.add(this.filings.mesh, this.marks.mesh, this.shells, this.bolts.obj, this.lamps.obj);
+    const g = new THREE.CapsuleGeometry(0.46, 0.75, 4, 14); this.ghosts = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth,
+      vertexShader: "varying vec3 n, v, c; void main() { vec4 m = viewMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(viewMatrix) * normal); v = normalize(-m.xyz); c = instanceColor; gl_Position = projectionMatrix * m; }",
+      fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), line = smoothstep(.45, .7, e); gl_FragColor = vec4(mix(c, vec3(1.), line * .35) * (1. + line), .3 + .65 * line);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }), MAX);
+    this.ghosts.setColorAt(0, red); this.ghosts.frustumCulled = false; this.ghosts.renderOrder = 6; this.ghosts.count = 0; const h = this.ghosts; h.userData.free = () => { g.dispose(); (h.material as THREE.Material).dispose(); h.dispose(); };
+    this.cans = new Many(canShape(), solid({ color: "#ffffff", roughness: 0.35, metalness: 0.45, vertexColors: true }), 6, true, true); this.cans.mesh.setColorAt(0, red); this.cans.mesh.count = 0;
+    this.root.add(this.filings.mesh, this.marks.mesh, this.shells, this.bolts.obj, this.lamps.obj, this.arcs.obj, this.ghosts, this.cans.mesh);
   }
 
   override thing(t: Thing): THREE.Object3D | null {
@@ -57,19 +70,21 @@ export class MagnetStage extends Stage {
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     const M = this.k.content().magnets.main;
     if (t.kind === "core") {
-      const playing = this.k.state().phase === "playing", w = playing && t.v < M.coreWarn ? 1 - t.v / M.coreWarn : 0;
-      this.warn = w;
-      const n = w ? Math.ceil(t.v / (M.coreWarn / 4)) : 0;
+      const playing = this.k.state().phase === "playing", long = t.a || M.coreWarn, w = playing && t.v < long ? 1 - t.v / long : 0;
+      o.rotation.y = 0; this.warn = w; this.coming = 3 - t.n; this.calm -= dt; if (t.v > 0 && this.k.state().phase !== "playing") this.fury = false; if (this.field) this.field.fury = this.fury ? 1 : 0;
+      const n = w ? Math.ceil(t.v / (long / 4)) : 0;
       if (n !== this.ticked) { this.ticked = n; if (n) sound("tick", 0.9, 1.6 - n * 0.2); }
-      this.core!.update(t.n, w, dt, this.time, this.look(), this.k.state().r < t.r * 2.6 ? 0.66 : 1);
+      this.core!.update(t.n, w, dt, this.time, this.look(), this.duck());
       this.k.fx.floor = -1e3;
     }
     if (t.kind === "bumper") {
       const u = o.userData as { hit: number; cap: THREE.Object3D; glow: THREE.MeshStandardMaterial };
       u.hit = Math.max(0, u.hit - dt * 3.2);
-      const k = Math.sin(u.hit * 16) * u.hit * 0.3; u.cap.scale.set(1 - k, 1 + k, 1 - k); u.glow.emissiveIntensity = 0.5 + u.hit * 5 + 0.25 * Math.sin(this.time * 3 + t.n * 2);
+      const k = Math.sin(u.hit * 16) * u.hit * 0.3; u.cap.scale.set(1 - k, 1 + k, 1 - k); u.glow.emissiveIntensity = 0.5 + u.hit * 1.6 + 0.25 * Math.sin(this.time * 3 + t.n * 2);
     }
   }
+  /** 0 = the big one stands tall, 1 = it is deep in its coil. The smaller the floor, the less it may hide. */
+  private duck(): number { const f = this.field; return f ? Math.min(1, Math.max(0, (f.full - this.k.state().r) / Math.max(1, f.full - f.least))) : 0; }
   /** Who the big one looks at: whoever is closest, and now and then somebody else. */
   private look(): Actor | undefined {
     let best: Actor | undefined, least = 1e9; const s = this.k.state();
@@ -80,30 +95,62 @@ export class MagnetStage extends Stage {
   override player(a: Actor, p: Player, pose: HeroPose): void {
     const own = a.own, now = this.k.state().timer, M = this.k.content().magnets.main;
     if (!own.hat) {
-      const u = (own.hat = new THREE.Group()), arc = new THREE.TorusGeometry(0.25, 0.1, 10, 18, Math.PI);
-      own.coat = [mat(RED, { glow: 0.55, rough: 0.35 }), mat(BLUE, { glow: 0.55, rough: 0.35 })];
-      own.arc = put(u, arc, own.coat[0]); own.arc.userData.free = () => arc.dispose(); own.legs = [-0.25, 0.25].map((x) => put(u, G.tube, own.coat[0], x, -0.07, 0, [0.1, 0.16, 0.1]));
-      for (const x of [-0.25, 0.25]) put(u, G.tube, mat(STEEL, { metal: 0.6, rough: 0.25 }), x, -0.19, 0, [0.103, 0.11, 0.103]);
+      const u = (own.hat = new THREE.Group());
+      own.coat = [RED, BLUE].map((c) => { const g = new THREE.Group(), arc = new THREE.TorusGeometry(0.25, 0.1, 10, 18, Math.PI), m = mat(c, { glow: 0.55, rough: 0.35 }); put(g, arc, m); for (const x of [-0.25, 0.25]) { put(g, G.tube, m, x, -0.07, 0, [0.1, 0.16, 0.1]); put(g, G.tube, mat(STEEL, { metal: 0.6, rough: 0.25 }), x, -0.19, 0, [0.103, 0.11, 0.103]); } bake(g); arc.dispose(); u.add(g); return g; });
       u.rotation.set(0, Math.PI / 2, Math.PI); u.position.set(0, 1.93, 0); a.hero.gear.add(u); own.push = 0;
     }
-    const c = own.coat[p.tag === PLUS ? 0 : 1], full = Math.min(1, (now - (this.flips.get(a.id) ?? -9)) / Math.max(0.1, M.charge));
-    own.arc.material = own.legs[0].material = own.legs[1].material = c; own.full = full;
+    own.coat[0].visible = p.tag === PLUS; own.coat[1].visible = p.tag !== PLUS; const full = Math.min(1, (now - (this.flips.get(a.id) ?? -9)) / Math.max(0.1, M.charge));
+    own.smoky = push0(p) < 5;
+    // Loaded: the ring snaps shut, and you hear it.
+    if (full >= 1 && own.full < 1 && this.k.state().phase === "playing") { own.pop = Math.max(own.pop ?? 0, 0.45); own.snap = 1; if (a.id === this.k.me) { sound("ding", 0.32, 2.1); play("chip", 0.5, 1.7); } }
+    own.full = full; own.snap = Math.max(0, (own.snap ?? 0) - pose.dt * 3.5);
     own.pop = Math.max(0, (own.pop ?? 0) - pose.dt * 4); own.hat.scale.setScalar(1 + own.pop * 0.7);
     const push = Math.hypot(p.vx, p.vy); own.push += (push - own.push) * Math.min(1, pose.dt * 20);
     if (push > 7) { pose.body = "fall"; pose.spin = this.time * 13 + a.x; pose.lean = 0.7; a.hero.obj.position.y = Math.min(0.5, (push - 7) * 0.06); }
     else if (push > 3.5) { pose.lean = 0.42; pose.arms = "up"; }
     const i = this.shown; if (i >= MAX) return; this.shown++;
-    const t = tone(p.tag), size = pose.size, safe = p.shield > 0 ? 0.35 : 1;
-    this.marks.mesh.setMatrixAt(i, this.m.makeScale(0.8 * size, 1, 0.8 * size).setPosition(a.x, 0.035, a.y)); this.marks.look.setXYZW(i, p.tag === PLUS ? 1 : 0, full, 0, 0); this.marks.tint.setXYZW(i, t.r, t.g, t.b, safe);
-    const k = (0.98 + 0.03 * Math.sin(this.time * 9 + i) * full + own.pop * 0.4) * size; this.shells.setMatrixAt(i, this.m.makeScale(k * 0.92, k * 1.1, k * 0.92).setPosition(a.x, 0.92 * size + a.z, a.y)); this.shellTint.setXYZW(i, t.r, t.g, t.b, (0.35 + 0.6 * full * full + own.pop * 0.35) * safe);
+    const t = tone(p.tag), size = pose.size, safe = (p.shield > 0 ? 0.35 : 1) * (this.k.state().phase === "results" ? 0.3 : 1), wide = 0.8 * size * (1 + (own.snap ?? 0) ** 2 * 0.5);
+    this.ghost(a, size);
+    this.marks.mesh.setMatrixAt(i, this.m.makeScale(wide, 1, wide).setPosition(a.x, 0.035, a.y)); this.marks.look.setXYZW(i, p.tag === PLUS ? 1 : 0, full, 0, 0); this.marks.tint.setXYZW(i, t.r, t.g, t.b, safe);
+    const k = (0.98 + 0.03 * Math.sin(this.time * 9 + i) * full + own.pop * 0.4) * size; this.shells.setMatrixAt(i, this.m.makeScale(k * 0.92, k * 1.1, k * 0.92).setPosition(a.x, 0.92 * size + a.z, a.y)); this.shellTint.setXYZW(i, t.r, t.g, t.b, (0.22 + 0.3 * full * full + own.pop * 0.2) * safe);
     this.filings.pole(a.x, a.y, (p.tag === PLUS ? 1 : -1) * (0.55 + 0.6 * full) * safe);
     // Sparks crawl over whoever is loaded.
     if (full >= 1 && p.shield <= 0 && (Math.floor(this.time * 9) + i * 3) % 4 === 0) { const b = this.time * 5 + i * 2, h = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(b * 1.7)); this.bolts.add(a.x + Math.cos(b) * 0.55, h, a.y + Math.sin(b) * 0.55, a.x + Math.cos(b + 1.4) * 0.6, h + 0.6, a.y + Math.sin(b + 1.4) * 0.6, t, 0.05, 0.2, 0.9); }
-    if (this.warn > 0 && p.shield <= 0) { const w = this.warn; this.bolts.add(0, 2.5, 0.1, a.x, 1.2, a.y, t, 0.03 + w * 0.05, 0.35 + w * 0.3, 0.2 + 0.5 * w * w); }
+    if (this.warn > 0 && p.shield <= 0 && p.tag !== this.coming) { const w = this.warn; this.bolts.add(0, 1.7 - this.duck() * 0.7, 0.1, a.x, 1.2, a.y, t, 0.03 + w * 0.05, 0.35 + w * 0.3, 0.2 + 0.5 * w * w); }
+  }
+
+  private coming = 0;
+  /** Is the big one between the camera and somebody? Then draw who that is on top of it. */
+  private ghost(a: Actor, size: number): void {
+    if (software || a.y > -0.2 || this.seen >= MAX) return;
+    const e = this.eyeAt, dx = a.x - e[0], dz = a.y - e[2], l = Math.hypot(dx, dz) || 1, off = Math.abs((-e[0] * dz + e[2] * dx) / l), r = this.core?.r ?? 1; if (off > r * 1.5 || Math.hypot(a.x, a.y) > r * 4.2) return;
+    this.ghosts.setMatrixAt(this.seen, this.m.makeScale(size, size, size).setPosition(a.x, 0.95 * size + a.z, a.y)); this.ghosts.setColorAt(this.seen++, this.tint.set(this.k.color(a.id)));
+  }
+  private tint = new THREE.Color(); private eyeAt: readonly [number, number, number] = [0, 9, 9];
+  private shredded = new Set<string>();
+  /** Into the machine: an arc, between the teeth, and out again as a can. */
+  private shred(id: string, a: Actor): void {
+    const g = a.gone!, own = a.own, o = a.hero.obj, t = g.t;
+    if (!own.fall || own.fall.g !== g) { const c = Math.cos(g.a), z = Math.sin(g.a), P = (this.field?.full ?? 8) + 3, d = Math.min(P - 1.6, Math.hypot(a.x, a.y) + 2.7), gap = P * 0.43; own.fall = { g, x: a.x, y: a.y, tx: c * d, tz: (Math.floor((z * d) / gap) + 0.5) * gap, bit: 0 }; }
+    const f = own.fall, k = Math.min(1, t / 0.46), y = 0.2 + 2.6 * k - (0.2 + 2.6 - (HOT + 2.9)) * k * k; let deep = 0;
+    if (t > 0.46) deep = Math.min(1, (t - 0.46) / 0.4);
+    o.position.set(f.x + (f.tx - f.x) * k + (deep ? Math.sin(t * 90) * 0.12 : 0), y - deep * 1.5, f.y + (f.tz - f.y) * k); o.rotation.set(0, t * 5, 0); const flat = 1 - deep * 0.72; o.scale.set(1 + deep * 0.35, 1 + Math.sin(deep * 9) * 0.25, flat);
+    if (deep && f.bit < 1) { f.bit = 1; play("smash", id === this.k.me ? 1 : 0.5); this.k.fx.sparks(f.tx, HOT + 2.8, f.tz, 26, "#ffc35a", { speed: 8, up: 9, life: 0.6, size: 0.08 }); }
+    if (deep >= 1 && f.bit < 2) {
+      f.bit = 2; o.visible = false; const F = this.k.fx, i = (this.nextCan = (this.nextCan + 1) % 6), l = Math.hypot(f.tx, f.tz) || 1;
+      this.flat[i] = { x: f.tx, y: HOT + 2.6, z: f.tz, vx: (f.tx / l) * 2.6, vy: 19.5, vz: Math.abs(f.tz / l) * 1.5 + 1, t: 0 }; this.cans.mesh.setColorAt(i, this.tint.set(this.k.color(id)));
+      F.glow(f.tx, HOT + 2.6, f.tz, 4, "#ff9a3a", 0.3, 2); F.sparks(f.tx, HOT + 2.5, f.tz, 34, "#ffb347", { speed: 6, up: 16, life: 1, size: 0.08 }); F.smoke(f.tx, HOT + 3, f.tz, 5, "#5a4a5e", { speed: 2, up: 5, size: 1.2, life: 0.9 }); sound("plop", 0.9, 0.7); play("boom", id === this.k.me ? 0.7 : 0.3, 1.3); F.shake(id === this.k.me ? 0.45 : 0.15);
+    }
+    if (f.bit >= 2) o.visible = false;
   }
 
   override update(dt: number): void {
     super.update(dt); this.lastDt = dt;
+    for (const id of this.k.state().players.keys()) { const a = this.k.actor(id); if (!a) continue; if (a.gone?.how === "down") { this.shred(id, a); this.shredded.add(id); } else if (this.shredded.delete(id)) { a.hero.obj.scale.setScalar(1); a.hero.obj.rotation.set(0, 0, 0); } }
+    for (let i = 0; i < 6; i++) { const c = this.flat[i], o = this.cans.o; if (!c || (c.t += dt) > 2.4) { o.scale.setScalar(0); o.position.set(0, -50, 0); } else { c.vy -= 21 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; o.position.set(c.x, c.y, c.z); o.rotation.set(c.t * 9, c.t * 5, c.t * 3); o.scale.setScalar(1); if (Math.random() < 0.4) this.k.fx.sparks(c.x, c.y, c.z, 1, "#ffb347", { speed: 1.5, up: 0, life: 0.5, size: 0.06 }); } this.cans.set(i); } this.cans.show(6); this.cans.mesh.visible = this.flat.some((c) => c && c.t < 2.4);
+    this.ghosts.count = this.seen; this.seen = 0; this.ghosts.visible = this.ghosts.count > 0; this.ghosts.instanceMatrix.needsUpdate = true; if (this.ghosts.instanceColor) this.ghosts.instanceColor.needsUpdate = true;
+    for (let i = this.waves.length; i--;) { const w = this.waves[i]; if ((w.t += dt) > w.long || this.k.state().phase === "results") { this.waves.splice(i, 1); continue; } const k = w.t / w.long; this.k.marks.ring(w.x, w.y, w.r * (0.25 + 0.75 * Math.sqrt(k)), w.c, { y: 0.05, width: 0.1 * (1.3 - k), alpha: 1 - k * k }); }
+    this.show();
     const s = this.k.state(), M = this.k.content().magnets.main, all: { p: Player; a: Actor }[] = [];
     for (const [id, p] of s.players) { const a = this.k.actor(id); if (a && p.alive && p.inGame && p.shield <= 0) all.push({ p, a }); }
     this.marks.mesh.count = this.shells.count = this.shown; this.shown = 0;
@@ -122,59 +169,76 @@ export class MagnetStage extends Stage {
     this.bolts.end(); this.bolts.begin();
   }
 
+  /** What the force between you and whoever is closest does: arrows away from each other, or towards each other. */
+  private show(): void {
+    this.arcs.begin(); const s = this.k.state(), me = this.k.actor(this.k.me), p = s.players.get(this.k.me);
+    if (me && p?.alive && p.inGame && p.shield <= 0 && s.phase === "playing" && this.warn === 0) {
+      let best: Actor | undefined, least = 3.6; for (const [id, q] of s.players) { const a = this.k.actor(id); if (!a || id === this.k.me || !q.alive || !q.inGame || q.shield > 0) continue; const d = Math.hypot(a.x - me.x, a.y - me.y); if (d < least && d > 1.1) { least = d; best = a; } }
+      if (best) {
+        const same = s.players.get(best.id)!.tag === p.tag, dx = (best.x - me.x) / least, dy = (best.y - me.y) / least, c = tone(p.tag), k = Math.min(1, (3.6 - least) * 1.2);
+        if (same) for (const [a, w] of [[me, -1], [best, 1]] as const) this.arcs.add(a.x + dx * w * 0.6, 0.12, a.y + dy * w * 0.6, a.x + dx * w * 1.8, 0.12, a.y + dy * w * 1.8, c, { width: 0.2, flow: 2.6, power: k });
+        else { const x = (me.x + best.x) / 2, y = (me.y + best.y) / 2; this.arcs.add(me.x + dx * 0.55, 0.12, me.y + dy * 0.55, x, 0.12, y, GLOW, { width: 0.2, flow: 2.6, power: k }); this.arcs.add(best.x - dx * 0.55, 0.12, best.y - dy * 0.55, x, 0.12, y, GLOW, { width: 0.2, flow: 2.6, power: k }); }
+      }
+    }
+    this.arcs.end();
+  }
+
   private eye = new Eye(); private lastDt = 0.016;
   override camera(at: Place, _self: Player | undefined, overview: boolean): Shot | null {
     if (overview) return this.eye.rest();
-    return this.eye.at(this.k.state().r + 0.5, at, this.lastDt, { up: 0.73, top: 0.86, low: 0.97, tall: 1.9, wide: 0.9 });
+    // The smaller the floor, the steeper: nobody may be lost behind the big one.
+    const k = this.duck(), shot = this.eye.at(this.k.state().r + 0.5 + k * 0.5, at, this.lastDt, { up: 0.75 + 0.13 * k, top: 0.8, low: 0.95, tall: 1.9, wide: 0.9 }); this.eyeAt = shot.from; return shot;
   }
 
   override event(f: Fx): boolean {
     const F = this.k.fx, near = "id" in f && f.id === this.k.me ? 1 : 0.55;
-    if (f.k === "hit" && f.power < 1) return true;
-    if (f.k === "out") {
-      const c = this.k.color(f.id);
-      sound("whistle", near * 0.8, 1.6); this.core?.laugh(); this.field?.crowd.cheer();
-      setTimeout(() => { const x = f.x + Math.cos(f.a) * 2.6, y = f.y + Math.sin(f.a) * 2.6; F.glow(x, HOT + 1.5, y, 5, "#ff8a2a", 0.5, 2.6); F.sparks(x, HOT + 1, y, 34, "#ffb347", { speed: 6, up: 17, life: 1.1, size: 0.08 }); F.burst(x, HOT + 1, y, 16, c, { speed: 5, up: 17, size: 0.3, life: 1.2 }); play("smash", near); play("boom", near * 0.4, 0.6); }, 720);
-      return false;
-    }
+    if (f.k === "hit") { if (f.power >= 1) { this.k.fx.sparks(f.x, 0.9, f.y, Math.round(5 + f.power * 2), "#fff0c8", { a: f.a, cone: 0.9, speed: 8 + f.power * 2, up: 3, life: 0.35, size: 0.05 }); if (f.id === this.k.me) { F.shake(0.12 * f.power); play("hit", 0.6); } } return true; }
+    if (f.k === "out") { sound("whistle", near * 0.7, 1.9); this.core?.laugh(); this.field?.crowd.cheer(); return true; }
     if (f.k !== "do") return false;
     const a = this.k.actor(f.id), mine = f.id === this.k.me;
     if (f.what === "flip") {
       this.flips.set(f.id, this.k.state().timer); if (a) a.own.pop = 1;
       const c = side(f.n), big = f.a;
-      F.ring(f.x, f.y, 1.2 + big * 1.6, c, 0.35, 0.08, 2); if (big > 0.5) F.flash(f.x, f.y, this.k.content().magnets.main.kickRange, c, 0.3, 0.7);
-      play("wall", mine ? 0.8 : 0.2, 1.5); if (big > 0.5) zap(mine ? 0.7 : 0.3, 1.3);
+      if (big > 0.35) { this.wave(f.x, f.y, this.k.content().magnets.main.kickRange * (0.6 + big * 0.5), 0.25, c); zap(mine ? 0.7 : 0.25, 1.3); play("wall", mine ? 0.8 : 0.2, 1.5); }
+      else { sound("sizzle", mine ? 0.35 : 0.08, 2.6); F.smoke(f.x, 2, f.y, 2, "#c9c4d8", { speed: 0.6, up: 1.4, size: 0.3, life: 0.5 }); }
     }
     if (f.what === "sling" && f.n > 0.3) {
       const c = side(this.k.state().players.get(f.id)?.tag ?? PLUS);
-      F.sparks(f.x, 0.8, f.y, Math.round(16 * f.n), c, { a: f.a, cone: 1.1, speed: 13, up: 4, life: 0.5, size: 0.06 }); F.glow(f.x, 0.9, f.y, 2.4 * f.n, c, 0.2, 2.4); zap(mine ? 1 : 0.45, 1);
+      F.sparks(f.x, 0.8, f.y, Math.round(20 * f.n), c, { a: f.a, cone: 0.7, speed: 15, up: 3, life: 0.45, size: 0.06 }); F.burst(f.x, 0.5, f.y, Math.round(12 * f.n), "#474c66", { a: f.a, cone: 0.6, speed: 12, up: 3, life: 0.5, size: 0.09 }); zap(mine ? 1 : 0.45, 1);
       if (mine) { F.shake(0.4 * f.n); navigator.vibrate?.(90); }
     }
     if (f.what === "core") {
-      const c = side(f.n), R = this.k.state().r;
-      for (const [r, t] of [[R * 0.7, 0.35], [R * 1.05, 0.5], [R * 1.4, 0.65]]) F.ring(0, 0, r, c, t, 0.12, 1.3);
-      F.flash(0, 0, 2.6, c, 0.25, 0.7); F.glow(0, 1.6, 0, 6, c, 0.4, 2.2); F.sparks(0, 1.4, 0, 40, c, { speed: 13, up: 7, life: 0.7, size: 0.07 });
+      const c = side(f.n), R = this.k.state().r; this.wave(0, 0, R * 1.02, 0.34, c); this.wave(0, 0, R * 0.8, 0.42, "#ffffff"); F.sparks(0, 1.6 - this.duck() * 0.6, 0, 26, c, { speed: 12, up: 5, life: 0.5, size: 0.06 });
       this.core?.pop(); this.field?.kick(); this.field?.crowd.cheer(0.5); zap(1, 0.6); play("boom", 0.7, 1.4); F.shake(0.45);
     }
     if (f.what === "bump") {
       for (const o of this.k.state().things.values()) { if (o.kind === "bumper" && o.n === f.n) { const u = this.found(o); if (u) u.hit = 1; } }
-      F.star(f.x, 1.2, f.y, 1.5, "#fff0a8"); F.sparks(f.x, 0.8, f.y, 10, GOLD, { a: f.a, cone: 1.4, speed: 9 }); sound("ding", mine ? 0.8 : 0.35, 1.2 + f.n * 0.18); play("hit", mine ? 0.7 : 0.25); if (mine) F.shake(0.2);
+      F.sparks(f.x, 0.8, f.y, 10, GOLD, { a: f.a, cone: 1.4, speed: 9 }); sound("ding", mine ? 0.8 : 0.35, 1.2 + f.n * 0.18); play("hit", mine ? 0.7 : 0.25); if (mine) F.shake(0.2);
     }
     if (f.what === "ring") { this.field?.drop(f.n); play("break", 0.8); play("boom", 0.8, 1.2); F.shake(0.5); }
+    if (f.what === "last") { this.fury = true; this.calm = 2.4; this.core?.rage(); this.field?.crowd.cheer(1.5); sound("creak", 1, 0.7); sound("whoom", 0.9, 0.8); }
     return true;
   }
+  private wave(x: number, y: number, r: number, long: number, c: string): void { if (this.waves.length < 16) this.waves.push({ x, y, r, long, c, t: 0 }); }
   private found(t: Thing): { hit: number } | null { let u: { hit: number } | null = null; this.root.traverse((o) => { if (o.userData.thing === t) u = o.userData as { hit: number }; }); return u; }
 
   override buttons(p: Player): [string, string] { return [p.tag === PLUS ? "Turn blue" : "Turn red", ""]; }
-  override how(): [string, string] { return ["Change colour. Same colour pushes, the other pulls", ""]; }
+  override how(): [string, string] { return ["Same colour: push. Other colour: pull.", ""]; }
   override ready(p: Player): number { return 1 - p.meter / Math.max(0.05, this.k.content().magnets.main.flipPause); }
   override status(p?: Player): string {
     const s = this.k.state(), core = this.warn > 0 ? [...s.things.values()].find((t) => t.kind === "core") : undefined;
     if (!p?.alive) return "";
+    if (this.fury && this.calm > 0) return "Last floor. It is furious!";
     return core ? (p.tag === core.n ? "Stay as you are!" : `Turn ${core.n === PLUS ? "red" : "blue"}, quick!`) : s.beat < this.k.content().magnets.main.rings && s.clock < this.k.content().magnets.main.ringWarn ? "The edge falls!" : "";
   }
 }
-const GLOW = new THREE.Color("#ffe6a0");
+const GLOW = new THREE.Color("#ffe6a0"), push0 = (p: Player) => Math.hypot(p.vx, p.vy);
+/** What is left of somebody: a crushed can with a lid, a stripe and a dent. White takes the colour of who it was. */
+function canShape(): THREE.BufferGeometry {
+  const N = 20, rows: [number, number, number][] = [[0, -0.2, 0.5], [0.4, -0.2, 0.5], [0.46, -0.16, 0.75], [0.44, -0.08, 1], [0.5, -0.02, 1], [0.41, 0.04, 1.6], [0.48, 0.1, 1], [0.46, 0.16, 0.75], [0.4, 0.2, 0.9], [0, 0.17, 0.6]], at: number[] = [], rgb: number[] = [], index: number[] = [];
+  rows.forEach(([r, y, c], i) => { for (let k = 0; k <= N; k++) { const a = ((k % N) / N) * Math.PI * 2, d = 1 + 0.1 * Math.sin(a * 3 + i) + 0.06 * Math.sin(a * 7 - i * 2); at.push(Math.cos(a) * r * d * 1.15, y + 0.05 * Math.sin(a * 2 + 1) * (r ? 1 : 0), Math.sin(a) * r * d * 0.9); rgb.push(c, c, c); if (i && k) { const o = i * (N + 1) + k, l = o - N - 1; index.push(l - 1, o - 1, l, l, o - 1, o); } } });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3)); g.setIndex(index); g.computeVertexNormals(); return g;
+}
 
 // ---------------------------------------------------------------- sound
 
@@ -183,32 +247,42 @@ function zap(near: number, speed: number): void { sound("sizzle", near, speed * 
 
 // ---------------------------------------------------------------- the floor and the machine around it
 
+/** Steel plates on the world, with paint that wears off. */
+function steel(color: string, size: number, free: (() => void)[]) {
+  const m = solid({ color, roughness: 0.5, metalness: 0.45 }); free.push(() => m.dispose());
+  patch(m, { key: `magnet-steel${size}`, uniforms: { grime: noiseUniform }, head: `uniform sampler2D grime; varying vec3 vSteel; ${PLATES}`, vertex: "vSteel = (modelMatrix * vec4(transformed, 1.)).xyz;", color: `plateRough = .48; plates(vSteel.xz + vec2(40., 40. + vSteel.y), ${size.toFixed(2)}, diffuseColor.rgb, plateRough);`, rough: "roughnessFactor = plateRough;" });
+  return m;
+}
+
 class Field {
+  readonly full: number; readonly least: number; fury = 0;
   readonly obj = new THREE.Group();
   private drops = { value: new Float32Array(RINGS).fill(-1) };
   private next = { value: new THREE.Vector4(0, 0, 0, 0) };
   private rings: THREE.Mesh[] = [];
   private turning: { o: THREE.Object3D; speed: number; axis: "x" | "y" | "z" }[] = [];
   private coils: THREE.Vector3[] = [];
+  private drums!: Many; private gap = 4; private spun = 0;
   private balls!: Many; private lane = 0;
   private flippers: { o: THREE.Object3D; s: number }[] = []; private flap = 0;
   private bulbs!: THREE.InstancedMesh;
 
   constructor(R: number, M: Parameters<typeof ringAt>[2], light: boolean, lamps: Lamps) {
+    this.full = R; this.least = ringAt(R, M.rings, M);
     const size = light ? 1024 : 2048, map = drawn(size, (g, s) => art(g, s)), free: (() => void)[] = [() => map.dispose()], own = <T extends { dispose(): void }>(g: T) => { free.push(() => g.dispose()); return g; };
-    const top = own(solid({ map, roughness: 0.42, metalness: 0.35, vertexColors: true }));
-    patch(top, { key: "magnet-field", uniforms: { drops: this.drops, next: this.next, time: clock, noise: noiseUniform }, attributes: "attribute vec4 fall;",
-      head: `uniform float drops[${RINGS}]; uniform vec4 next; uniform float time; uniform sampler2D noise; varying vec3 vWhere; varying float vRing;`,
+    const top = own(solid({ map, roughness: 0.42, metalness: 0.42, vertexColors: true }));
+    patch(top, { key: "magnet-field", uniforms: { drops: this.drops, next: this.next, time: clock, noise: noiseUniform, grime: noiseUniform }, attributes: "attribute vec4 fall;", rough: "roughnessFactor = plateRough;",
+      head: `uniform float drops[${RINGS}]; uniform vec4 next; uniform float time; uniform sampler2D noise; varying vec3 vWhere; varying float vRing; uniform sampler2D grime; ${PLATES}`,
       move: `vRing = fall.z; vWhere = position; int i = int(fall.z + .5); float t = i < ${RINGS} ? drops[i] - fall.w * .5 : -1.;
         if (t > 0.) { vec3 o = vec3(fall.x, -.25, fall.y), d = transformed - o; float s = (fall.w - .5) * 5., a = t * (1.5 + s * .4), b = t * s; mat2 A = mat2(cos(a), -sin(a), sin(a), cos(a)), B = mat2(cos(b), -sin(b), sin(b), cos(b)); vec2 w = normalize(fall.xy); float al = dot(d.xz, w); vec3 e = vec3(d.x - w.x * al, d.y, d.z - w.y * al); vec2 q = A * vec2(al, d.y); d = vec3(e.x + w.x * q.x, q.y, e.z + w.y * q.x); d.xz = B * d.xz; transformed = o + d + vec3(w.x * t * 1.2, -t * t * 11., w.y * t * 1.2); }
         else if (abs(fall.z - next.x) < .5) transformed.y += sin(time * 52. + fall.w * 40.) * .03 * next.y - next.y * .05;`,
-      color: "vec2 q = vWhere.xz * .4; float n = texture2D(noise, q).r, s = texture2D(noise, vec2(q.x * .6 + q.y * .3, q.y * 6.)).g; diffuseColor.rgb *= .84 + .3 * n; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + .03, smoothstep(.62, .74, s) * .35 * step(-.05, vWhere.y)); if (vWhere.y < -.05) diffuseColor.rgb *= mix(vec3(1.), vec3(1.5, .62, .4), smoothstep(-.05, -.5, vWhere.y));",
+      color: "plateRough = .4; plates(vWhere.xz + 40., 2.3, diffuseColor.rgb, plateRough); if (vWhere.y < -.05) diffuseColor.rgb *= mix(vec3(1.), vec3(1.5, .62, .4), smoothstep(-.05, -.5, vWhere.y));",
       light: "if (abs(vRing - next.x) < .5 && next.y > 0.) { float w = .5 + .5 * sin(time * mix(8., 24., next.y)); totalEmissiveRadiance += vec3(1., .16, .03) * w * (.35 + next.y * .9); }" });
     // The rings, each in plates that fall one by one, and the part in the middle that stays.
     const cut = Array.from({ length: M.rings + 1 }, (_, i) => ringAt(R, i, M));
     for (let i = 0; i <= M.rings; i++) { const m = new THREE.Mesh(own(plates(i < M.rings ? cut[i + 1] : 0, cut[i], i < M.rings ? i : 99, R, i < M.rings ? Math.max(8, Math.round(cut[i] * 2.1)) : 1)), top); m.receiveShadow = true; m.frustumCulled = false; this.obj.add(m); this.rings.push(m); }
 
-    const P = R + 3, things = new THREE.Group(), dark = surface("metal", { color: "#3a3f78", size: 1.6 }), deep = surface("metal", { color: "#2c2a58", size: 2.4 }), copper = mat(COPPER, { metal: 0.65, rough: 0.32 }), chrome = mat(STEEL, { metal: 0.7, rough: 0.2 }), rose = mat(RED, { rough: 0.38, glow: 0.12 }), azure = mat(BLUE, { rough: 0.38, glow: 0.12 }), gold = mat(GOLD, { metal: 0.5, rough: 0.35 }), cream = mat(CREAM);
+    const P = R + 3, things = new THREE.Group(), dark = steel("#3b4278", 1.1, free), deep = steel("#2b2f5c", 2.6, free), copper = mat(COPPER, { metal: 0.65, rough: 0.32 }), chrome = mat(STEEL, { metal: 0.7, rough: 0.2 }), rose = mat(RED, { rough: 0.38, glow: 0.12 }), azure = mat(BLUE, { rough: 0.38, glow: 0.12 }), gold = mat(GOLD, { metal: 0.5, rough: 0.35 }), cream = mat(CREAM);
     const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = things) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     // What holds up the middle: a fat coil on a pillar.
     const mid = cut[M.rings];
@@ -216,13 +290,15 @@ class Field {
     const wind = own(new THREE.TorusGeometry(mid * 0.68, 0.16, 8, 40).rotateX(Math.PI / 2)); for (let i = 0; i < 12; i++) add(wind, copper, 0, -1.25 - i * 0.33, 0);
 
     // The hole: a hot wall, and what is at the bottom.
-    const wall = new THREE.Mesh(own(new THREE.CylinderGeometry(P, P * 0.96, TABLE - HOT, 72, 1, true)), own(new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { noise: noiseUniform, time: clock }, vertexShader: "varying vec2 q; varying float h; void main() { q = vec2(uv.x * 40., position.y); h = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: `varying vec2 q; varying float h; uniform sampler2D noise; uniform float time; void main() { vec2 f = fract(vec2(q.x, q.y * .7)); float seam = smoothstep(.0, .05, f.x) * smoothstep(.0, .06, f.y), n = texture2D(noise, q * .11).r; vec3 c = mix(vec3(.05, .035, .1), vec3(.11, .08, .2), n) * (.4 + .6 * seam); float heat = pow(1. - h, 1.7) * (.85 + .15 * sin(time * 2. + q.x)); c += vec3(1., .27, .05) * heat * (.35 + .65 * n) * (.35 + .65 * seam) * 1.1; gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }))); wall.position.y = (TABLE + HOT) / 2; this.obj.add(wall);
+    const lining = own(solid({ color: "#3a3a5e", roughness: 0.5, metalness: 0.5, side: THREE.BackSide })), wall = new THREE.Mesh(own(new THREE.CylinderGeometry(P, P * 0.96, TABLE - HOT, 72, 1, true)), lining);
+    patch(lining, { key: "magnet-wall", uniforms: { grime: noiseUniform, time: clock }, head: `uniform sampler2D grime; uniform float time; varying vec2 vPit; varying float vDeep; ${PLATES}`, vertex: `vPit = vec2(uv.x * ${(Math.round((P * Math.PI * 2) / 1.7) * 1.7).toFixed(2)}, position.y); vDeep = uv.y;`,
+      color: "plateRough = .5; plates(vPit + 60., 1.7, diffuseColor.rgb, plateRough); vec2 seam = abs(fract((vPit + 60.) / 1.7) - .5); diffuseColor.rgb *= 1. - .75 * smoothstep(.47, .5, max(seam.x, seam.y)); float bolt = length((abs(seam - .5) - .07) * 1.7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .5, .62), smoothstep(.06, .04, bolt));", rough: "roughnessFactor = plateRough;",
+      light: "float heat = pow(1. - vDeep, 2.) * (.85 + .15 * sin(time * 2. + vPit.x)); totalEmissiveRadiance += vec3(1., .24, .04) * heat * (.25 + 1.6 * diffuseColor.rgb);" }); wall.position.y = (TABLE + HOT) / 2; this.obj.add(wall);
     const fire = new THREE.Mesh(own(new THREE.CircleGeometry(P, 48).rotateX(-Math.PI / 2)), own(new THREE.ShaderMaterial({ uniforms: { noise: noiseUniform, time: clock }, vertexShader: "varying vec2 q; void main() { q = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: `varying vec2 q; uniform sampler2D noise; uniform float time; void main() { vec2 w = texture2D(noise, q * .03 + time * .01).rg - .5, p = q * .055 + w * .22; float a = texture2D(noise, p + time * vec2(.012, .006)).r, b = texture2D(noise, p * 2.3 - time * vec2(.01, .017)).g, crust = smoothstep(.42, .62, a * .6 + b * .4); vec3 hot = mix(vec3(2.6, .62, .06), vec3(3.4, 1.7, .35), smoothstep(.4, .15, a)); vec3 c = mix(hot, vec3(.16, .035, .03), crust); c *= .75 + .25 * sin(time * 1.7 + a * 9.); gl_FragColor = vec4(c, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }))); fire.position.y = HOT; this.obj.add(fire);
     // Rollers with teeth above the fire.
     const teeth = own(rollers(P)), iron = mat("#4a4468", { metal: 0.5, rough: 0.45 });
-    for (let i = -2; i <= 2; i++) { const holder = new THREE.Group(), r = new THREE.Mesh(teeth, iron); holder.position.set(0, HOT + 1.7, i * (P * 0.43)); holder.scale.x = Math.sqrt(Math.max(0.1, 1 - (i * 0.43) ** 2)); holder.add(r); this.obj.add(holder); this.turning.push({ o: r, speed: i % 2 ? 1.5 : -1.5, axis: "x" }); }
+    this.drums = new Many(teeth, iron, 5); this.drums.mesh.castShadow = false; this.obj.add(this.drums.mesh); this.gap = P * 0.43;
 
     // The table of the machine around the hole.
     const table = new THREE.Mesh(own(new THREE.RingGeometry(P - 0.05, 46, 72, 1).rotateX(-Math.PI / 2)), deep); table.position.y = TABLE; table.receiveShadow = true; this.obj.add(table);
@@ -248,12 +324,12 @@ class Field {
     [[-1.42, 0.12], [1.42, 0.12], [-0.72, 1.3], [0.72, 1.3], [-0.02, -1.42], [-1.55, -0.6], [1.55, -0.6]].forEach(([x, z], i) => { const l = P + 3.6, c = [GOLD, "#c04bff", RED, BLUE, GOLD, BLUE, RED][i]; add(puck(1.25, 0.24, 0.07, 32), chrome, x * l, TABLE + 0.12, z * l); add(puck(1.02, 0.3, 0.05, 32), mat(c, { glow: 0.7, rough: 0.3 }), x * l, TABLE + 0.16, z * l); const s = add(own(star(0.75, 0.34)), cream, x * l, TABLE + 0.32, z * l); s.rotation.y = i; });
     // Bolts and pipes.
     for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; add(puck(0.13, 0.1, 0.03, 6), chrome, Math.cos(a) * (P + 0.82), TABLE + 0.05, Math.sin(a) * (P + 0.82)); }
-    this.obj.add(still(things));
+    this.obj.add(bake(things));
 
     // Gears that turn into each other.
     for (const [x, z, r, n, s] of [[-1.32, 0.86, 2.6, 18, 0.35], [-1.68, 0.36, 1.75, 12, -0.525], [1.32, 0.86, 2.6, 18, -0.35], [1.68, 0.36, 1.75, 12, 0.525]]) { const o = new THREE.Mesh(own(gear(r, n)), gold); o.position.set(x * (P + 3.2), TABLE + 0.3, z * (P + 3.2)); o.castShadow = o.receiveShadow = true; this.obj.add(o); this.turning.push({ o, speed: s, axis: "y" }); }
     // The two flippers at the front, that everybody knows.
-    for (const s of [-1, 1]) { const o = new THREE.Group(); put(o, own(flipper(4.2, 0.62, 0.3, 0.7)), cream); put(o, own(flipper(4.35, 0.78, 0.44, 0.42)), rose, 0, 0, 0).position.y = -0.06; put(o, puck(0.34, 0.9, 0.05, 20), chrome, 0, 0.1, 0); o.position.set(s * (P * 0.62 + 2.1), TABLE + 0.62, P + 2.3); this.obj.add(o); this.flippers.push({ o, s }); }
+    for (const s of [-1, 1]) { const o = new THREE.Group(); put(o, own(flipper(4.2, 0.62, 0.3, 0.7)), cream); put(o, own(flipper(4.35, 0.78, 0.44, 0.42)), rose, 0, 0, 0).position.y = -0.06; put(o, puck(0.34, 0.9, 0.05, 20), chrome, 0, 0.1, 0); o.position.set(s * (P * 0.62 + 2.1), TABLE + 0.62, P + 2.3); bake(o); this.obj.add(o); this.flippers.push({ o, s }); }
     // Steel balls that race around the hole.
     this.balls = new Many(G.ball, mat("#eef2ff", { metal: 0.92, rough: 0.08 }), 5); this.obj.add(this.balls.mesh); this.lane = P + 2.02;
     // Screws and nuts that came to watch.
@@ -280,7 +356,8 @@ class Field {
     const d = this.drops.value;
     for (let i = 0; i < RINGS; i++) { if (i < gone) d[i] = d[i] < 0 ? 9 : d[i] + dt; else d[i] = -1; }
     this.rings.forEach((r, i) => { if (i < this.rings.length - 1) { r.visible = i >= gone || (d[i] < 2.2); if (software) { r.position.y = i < gone ? -d[i] * d[i] * 11 : 0; } } });
-    this.next.value.set(gone, warn, 0, 0); this.crowd.update(dt, time);
+    this.next.value.set(gone, warn, 0, 0); if (this.fury && !warn) warn = 0.01; this.crowd.update(dt, time);
+    this.spun += dt * (1.5 + this.fury * 2); for (let i = -2; i <= 2; i++) { const o = this.drums.o; o.position.set(0, HOT + 1.7, i * this.gap); o.scale.set(Math.sqrt(1 - (i * 0.43) ** 2), 1, 1); o.rotation.set(i % 2 ? this.spun : -this.spun, 0, 0); this.drums.set(i + 2); } this.drums.show(5);
     for (const t of this.turning) t.o.rotation[t.axis] += t.speed * dt;
     this.flap = Math.max(0, this.flap - dt * 2.2); const up = Math.sin(Math.min(1, this.flap * 1.6) * Math.PI) ** 0.5 || 0;
     for (const f of this.flippers) f.o.rotation.y = f.s < 0 ? -0.42 + up * 0.85 : Math.PI + 0.42 - up * 0.85;
@@ -346,8 +423,8 @@ function rollers(P: number): THREE.BufferGeometry {
 function bumper(t: Thing): THREE.Group {
   const g = new THREE.Group(), cap = new THREE.Group(), color = [GOLD, "#ff6bd0", "#4be0c0"][t.n % 3], r = t.r, glow = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.3 }), low = new THREE.Group();
   put(low, puck(r * 1.25, 0.12, 0.04, 28), mat(STEEL, { metal: 0.6, rough: 0.25 }), 0, 0.06, 0); put(low, puck(r * 0.92, 0.62, 0.03, 24, r * 1.02), mat(CREAM), 0, 0.42, 0); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.2832; put(low, G.box, mat("#d8445a"), Math.cos(a) * r * 0.95, 0.42, Math.sin(a) * r * 0.95, [0.06, 0.56, 0.17]).rotation.y = -a; }
-  still(low); put(cap, puck(r * 1.35, 0.2, 0.07, 32), glow, 0, 0.84, 0); put(cap, G.half, glow, 0, 0.92, 0, [r * 1.12, 0.24, r * 1.12]); const s = star(r * 0.7, r * 0.32), m = put(cap, s, mat("#fff8e6", { glow: 0.5 }), 0, 1.17, 0, 1, false);
-  m.position.y = 1.175; g.add(low, cap); g.userData = { hit: 0, cap, glow, thing: t, free: () => { glow.dispose(); s.dispose(); } };
+  bake(low); put(cap, puck(r * 1.35, 0.2, 0.07, 32), glow, 0, 0.84, 0); put(cap, G.half, glow, 0, 0.92, 0, [r * 1.12, 0.24, r * 1.12]); const s = star(r * 0.7, r * 0.32), m = put(cap, s, mat("#fff8e6", { glow: 0.5 }), 0, 1.17, 0, 1, false);
+  m.position.y = 1.175; still(cap); g.add(low, cap); g.userData = { hit: 0, cap, glow, thing: t, free: () => { glow.dispose(); s.dispose(); } };
   return g;
 }
 
@@ -358,43 +435,48 @@ class Core {
   readonly obj = new THREE.Group();
   private body = new THREE.Group(); private coat = new THREE.MeshStandardMaterial({ color: RED, emissive: RED, emissiveIntensity: 0.25, roughness: 0.32 });
   private eyes: { pupil: THREE.Object3D; lid: THREE.Object3D; at: THREE.Vector3 }[] = []; private brows: THREE.Object3D[] = []; private mouth!: THREE.Object3D; private teeth!: THREE.Object3D;
-  private tips: THREE.Vector3[] = []; private stretch = 0; private pull = 0; private ha = 0; private big = 1; private blink = 2; private r: number; private n = 1; private rings: THREE.Mesh;
+  private tips: THREE.Vector3[] = []; private stretch = 0; private pull = 0; private ha = 0; private low = 0; private mad = 0; private head = new THREE.Group(); private base = new THREE.Group(); private blink = 2; readonly r: number; private n = 1; private rings: THREE.Mesh;
   constructor(r: number) {
-    this.r = r; const still_ = new THREE.Group(), steel = mat(STEEL, { metal: 0.6, rough: 0.25 }), dark = mat("#262a52", { metal: 0.3, rough: 0.5 }), copper = mat(COPPER, { metal: 0.65, rough: 0.3 }), white = mat("#ffffff", { rough: 0.25 }), black = mat("#14122a", { rough: 0.2 }), geos: THREE.BufferGeometry[] = [], own = <T extends THREE.BufferGeometry>(g: T) => { geos.push(g); return g; };
+    this.r = r; const still_ = this.base, steel = mat(STEEL, { metal: 0.6, rough: 0.25 }), dark = mat("#262a52", { metal: 0.3, rough: 0.5 }), copper = mat(COPPER, { metal: 0.65, rough: 0.3 }), white = mat("#ffffff", { rough: 0.25 }), black = mat("#14122a", { rough: 0.2 }), geos: THREE.BufferGeometry[] = [], own = <T extends THREE.BufferGeometry>(g: T) => { geos.push(g); return g; };
     put(still_, puck(r * 1.12, 0.26, 0.07, 40), dark, 0, 0.13, 0); put(still_, puck(r * 1.0, 0.16, 0.05, 40), steel, 0, 0.32, 0); put(still_, puck(r * 0.74, 1, 0.02, 28), dark, 0, 0.8, 0);
     const w = own(new THREE.TorusGeometry(r * 0.8, 0.095, 8, 36).rotateX(Math.PI / 2)); for (let i = 0; i < 5; i++) put(still_, w, copper, 0, 0.5 + i * 0.155, 0); put(still_, puck(r * 1.0, 0.14, 0.04, 40), steel, 0, 1.24, 0);
-    this.body.add(still(still_));
+    this.body.add(bake(still_), this.head);
     // The head, with two arms of a horseshoe.
-    put(this.body, own(new THREE.SphereGeometry(1, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2)), this.coat, 0, 1.3, 0, [r * 1.02, r * 0.86, r * 1.02]);
+    const skin = new THREE.Group(), hard = new THREE.Group(), looks = new THREE.Group(); hard.add(looks);
+    put(skin, own(new THREE.SphereGeometry(1, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2)), this.coat, 0, 1.3, 0, [r * 1.02, r * 0.86, r * 1.02]);
     const line = new THREE.CatmullRomCurve3([[0.5, 0.55], [0.98, 0.62], [1.2, 0.95], [1.16, 1.42]].map(([x, y]) => new THREE.Vector3(x * r, 1.3 + y * r * 0.85, -0.1))), horn = own(new THREE.TubeGeometry(line, 14, r * 0.21, 12));
-    for (const s of [-1, 1]) { const h = put(this.body, horn, this.coat); if (s < 0) { h.scale.x = -1; const g = own(horn.clone()); g.scale(-1, 1, 1); const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } h.geometry = g; h.scale.x = 1; } const tip = put(this.body, puck(r * 0.225, r * 0.34, 0.04, 16), steel, s * 1.15 * r, 1.3 + 1.55 * r * 0.85, -0.1); this.tips.push(tip.position.clone().setY(tip.position.y + r * 0.2)); }
-    const face = new THREE.Group(); face.position.set(0, 1.3 + r * 0.3, r * 0.55); face.rotation.x = -0.52; this.body.add(face);
+    for (const s of [-1, 1]) { const h = put(skin, horn, this.coat); if (s < 0) { h.scale.x = -1; const g = own(horn.clone()); g.scale(-1, 1, 1); const ix = g.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i); ix.setX(i, ix.getX(i + 1)); ix.setX(i + 1, a); } h.geometry = g; h.scale.x = 1; } const tip = put(hard, puck(r * 0.225, r * 0.34, 0.04, 16), steel, s * 1.15 * r, 1.3 + 1.55 * r * 0.85, -0.1); this.tips.push(tip.position.clone().setY(tip.position.y + r * 0.2)); }
+    const face = new THREE.Group(); face.position.set(0, 1.3 + r * 0.3, r * 0.55); face.rotation.x = -0.52; this.head.add(face); looks.position.copy(face.position); looks.rotation.copy(face.rotation);
     for (const s of [-1, 1]) {
-      const e = new THREE.Group(); e.position.set(s * r * 0.36, r * 0.16, r * 0.24); face.add(e); put(e, G.ball, white, 0, 0, 0, [r * 0.31, r * 0.35, r * 0.24], false);
-      const pupil = new THREE.Group(); e.add(pupil); put(pupil, G.ball, black, 0, 0, r * 0.17, [r * 0.15, r * 0.18, r * 0.1], false); put(pupil, G.ball, mat("#ffffff", { glow: 1 }), r * 0.05, r * 0.07, r * 0.265, r * 0.04, false);
+      const e = new THREE.Group(); e.position.set(s * r * 0.36, r * 0.16, r * 0.24); face.add(e); put(looks, G.ball, white, s * r * 0.36, r * 0.16, r * 0.24, [r * 0.31, r * 0.35, r * 0.24], false);
+      const pupil = new THREE.Group(); e.add(pupil); put(pupil, G.ball, black, 0, 0, r * 0.17, [r * 0.15, r * 0.18, r * 0.1], false); put(pupil, G.ball, mat("#ffffff", { glow: 1 }), r * 0.05, r * 0.07, r * 0.265, r * 0.04, false); bake(pupil, false);
       const lid = put(e, own(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)), this.coat, 0, 0, 0, [r * 0.345, r * 0.385, r * 0.275], false); this.eyes.push({ pupil, lid, at: new THREE.Vector3() });
       const brow = put(face, bevel(r * 0.6, r * 0.14, r * 0.16, 0.03), dark, s * r * 0.37, r * 0.6, r * 0.36); this.brows.push(brow);
     }
-    const m = (this.mouth = new THREE.Group()); m.position.set(0, -r * 0.34, r * 0.44); face.add(m); put(m, G.ball, black, 0, 0, 0, [r * 0.36, r * 0.17, r * 0.1], false); this.teeth = put(m, bevel(r * 0.5, r * 0.1, r * 0.08, 0.02), white, 0, r * 0.08, r * 0.06, 1, false);
+    const m = (this.mouth = new THREE.Group()); m.position.set(0, -r * 0.34, r * 0.44); face.add(m); put(m, G.ball, black, 0, 0, 0, [r * 0.36, r * 0.17, r * 0.1], false); this.teeth = put(m, bevel(r * 0.5, r * 0.1, r * 0.08, 0.02), white, 0, r * 0.08, r * 0.06, 1, false); this.head.add(still(skin), bake(hard));
     const g = own(new THREE.TorusGeometry(1, 0.035, 8, 64).rotateX(Math.PI / 2)); this.rings = put(this.obj, g, mat("#ffffff", { glow: 1 }), 0, 0.05, 0, r * 1.3, false); this.rings.visible = false;
     this.obj.add(this.body); this.obj.userData.free = () => { this.coat.dispose(); geos.forEach((q) => q.dispose()); };
   }
   pop(): void { this.pull = 9; this.stretch = -0.25; }
+  rage(): void { this.mad = 2.4; this.pull = 5; }
   laugh(): void { this.ha = 1.1; }
-  update(n: number, warn: number, dt: number, time: number, at: Actor | undefined, size: number): void {
-    this.n = n; this.big += (size - this.big) * Math.min(1, dt * 3); const blinkTo = warn > 0 && Math.sin(time * (14 + warn * 22)) > 0, c = tone(blinkTo ? 3 - n : n);
-    this.coat.color.lerp(c, Math.min(1, dt * 26)); this.coat.emissive.copy(this.coat.color); this.coat.emissiveIntensity = 0.18 + warn * 0.55;
+  update(n: number, warn: number, dt: number, time: number, at: Actor | undefined, duck: number): void {
+    this.n = n; this.low += (duck - this.low) * Math.min(1, dt * 2.5); this.mad = Math.max(0, this.mad - dt);
+    // It jumps between the two real colours, slowly and then faster and faster, and ends on what it is going to be.
+    const c = tone(warn > 0 && Math.floor(1 + warn * warn * 12) % 2 ? 3 - n : n), size = 0.86 - 0.12 * this.low, coil = 0.74 - 0.5 * this.low;
+    this.base.scale.y = coil; this.head.position.y = -1.3 * (1 - coil);
+    this.coat.color.copy(c); this.coat.emissive.copy(this.coat.color); this.coat.emissiveIntensity = 0.2 + warn * 0.35 + Math.min(1, this.mad) * 0.4;
     for (let left = Math.min(dt, 0.05); left > 0; left -= 0.008) { const h = Math.min(left, 0.008), rest = -0.2 * warn; this.pull += ((rest - this.stretch) * 260 - this.pull * 11) * h; this.stretch += this.pull * h; }
     this.ha = Math.max(0, this.ha - dt); const ha = this.ha > 0 ? Math.abs(Math.sin(this.ha * 15)) * 0.09 : 0, breath = Math.sin(time * 2.1) * 0.015, tall = 1 + this.stretch + ha + breath, wide = 1 / Math.sqrt(Math.max(0.4, tall));
-    this.body.scale.set(wide * this.big, tall * this.big, wide * this.big); this.body.position.x = warn ? Math.sin(time * 70) * 0.03 * warn : 0; this.body.rotation.z = this.ha > 0 ? Math.sin(this.ha * 9) * 0.05 : 0;
+    this.body.scale.set(wide * size, tall * size, wide * size); this.body.position.x = warn || this.mad ? Math.sin(time * 70) * 0.03 * Math.max(warn, Math.min(1, this.mad) * 1.4) : 0; this.body.rotation.z = this.ha > 0 ? Math.sin(this.ha * 9) * 0.05 : 0;
     const a = at ? Math.atan2(at.x, Math.max(-0.5, at.y) + 3) : 0; this.body.rotation.y += (Math.max(-0.6, Math.min(0.6, a)) - this.body.rotation.y) * Math.min(1, dt * 5);
     if ((this.blink -= dt) < -0.12) this.blink = 1.5 + Math.random() * 3;
     const shut = this.blink < 0 ? 1 : this.ha > 0 ? 0.62 : 0;
     for (const e of this.eyes) { const x = at ? Math.max(-1, Math.min(1, (at.x - this.body.rotation.y * 3) / 4)) : 0, y = at ? Math.max(-1, Math.min(0.8, -at.y / 6)) : 0; e.pupil.rotation.y += (x * 0.55 - e.pupil.rotation.y) * Math.min(1, dt * 12); e.pupil.rotation.x += (-y * 0.4 - e.pupil.rotation.x) * Math.min(1, dt * 12); const s = 1 - warn * 0.25; e.pupil.scale.set(s, s, 1); e.lid.rotation.x += ((-0.95 + shut * 1.7 + warn * 0.5) - e.lid.rotation.x) * Math.min(1, dt * 30); }
-    this.brows.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.z = s * (warn > 0 ? 0.55 : this.ha > 0 ? -0.35 : 0.14); b.position.y = this.r * (0.62 - warn * 0.14 + (this.ha > 0 ? 0.12 : 0)); });
-    const open = warn > 0 ? 0.6 + warn * 0.9 : this.ha > 0 ? 1.3 + Math.sin(this.ha * 30) * 0.4 : 0.35; this.mouth.scale.y += (open - this.mouth.scale.y) * Math.min(1, dt * 20); this.teeth.visible = open > 0.5;
+    this.brows.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.z = s * (warn > 0 || this.mad > 0 ? 0.55 : this.ha > 0 ? -0.35 : 0.14); b.position.y = this.r * (0.62 - warn * 0.14 + (this.ha > 0 ? 0.12 : 0)); });
+    const open = this.mad > 0 ? 1.5 : warn > 0 ? 0.6 + warn * 0.9 : this.ha > 0 ? 1.3 + Math.sin(this.ha * 30) * 0.4 : 0.35; this.mouth.scale.y += (open - this.mouth.scale.y) * Math.min(1, dt * 20); this.teeth.visible = open > 0.5;
   }
-  spark(bolts: Bolts, time: number, warn: number): void { if (warn > 0 || Math.sin(time * 3.1) > 0.55) { const [a, b] = this.tips, y = this.body.scale.y; bolts.add(a.x, a.y * y, a.z, b.x, b.y * y, b.z, warn > 0 && Math.sin(time * 30) > 0 ? tone(3 - this.n) : tone(this.n), 0.07 + warn * 0.14, 0.3 + warn * 0.4, 0.7 + warn * 0.6); } }
+  spark(bolts: Bolts, time: number, warn: number): void { if (warn > 0 || Math.sin(time * 3.1) > 0.55) { const [a, b] = this.tips, y = this.body.scale.y, w = this.body.scale.x, h = this.head.position.y; bolts.add(a.x * w, (a.y + h) * y, a.z * w, b.x * w, (b.y + h) * y, b.z * w, warn > 0 && Math.sin(time * 30) > 0 ? tone(3 - this.n) : tone(this.n), 0.07 + warn * 0.14, 0.3 + warn * 0.4, 0.7 + warn * 0.6); } }
 }
 
 // ---------------------------------------------------------------- iron filings

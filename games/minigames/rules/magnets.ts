@@ -7,7 +7,8 @@ import { Mini, type Moves } from "./mini.ts";
 // The floor is made of rings that fall into the machine one by one. state.beat = how many are gone, state.clock = seconds until the next one goes.
 // Player: tag = PLUS or MINUS, meter = seconds until you can flip again.
 // Thing "field": the floor as it was at the start. r = its size.
-// Thing "core": the big magnet in the middle. n = PLUS or MINUS, v = seconds until it flips.
+// Thing "core": the big magnet in the middle. n = PLUS or MINUS, v = seconds until it flips, a = how long it warns before that.
+// When the last ring is gone it is the finale ("last"): the big one goes on and on, faster and harder, until one person is left.
 // Thing "bumper": throws back whoever touches it. n = which one.
 export const PLUS = 1, MINUS = 2;
 /** How big the floor is after so many rings fell. */
@@ -21,8 +22,10 @@ export const magnetMoves: Moves = {
 /** A pinball machine full of magnets. One button flips you, the big magnet flips everybody, and the floor falls away. */
 export class Magnets extends Mini {
   private get M() { return this.sim.content.magnets.main; }
-  get limit() { return this.M.time + 9; }
+  get limit() { return this.M.time + this.M.lastMost; }
   private full = 8;
+  /** Seconds that the finale lasts already. -1 = it is not there yet. */
+  private finale = -1;
   private core!: Thing;
   private bumpers: Thing[] = [];
   /** When somebody flipped last, and who flung somebody, for the credit. */
@@ -32,10 +35,10 @@ export class Magnets extends Mini {
 
   begin(): void {
     const M = this.M, S = this.sim;
-    this.full = this.s.r = S.fit(M.arena);
+    this.full = this.s.r = S.fit(M.arena) * (S.all().length <= 4 ? M.few : 1);
     this.s.beat = 0; this.s.clock = M.shrinkFrom + this.every;
     S.add("field", { r: this.full });
-    this.core = S.add("core", { r: M.coreSize, n: PLUS, v: M.coreFlip * 1.3 });
+    this.core = S.add("core", { r: M.coreSize, n: PLUS, v: M.coreFirst, a: M.coreWarn });
     // They stand where they block the way to the middle, and the way out.
     for (let i = 0; i < M.bumpers; i++) { const a = ((i + 0.5) / M.bumpers) * Math.PI * 2 + Math.PI / 2, r = this.full * 0.62; this.bumpers.push(S.add("bumper", { x: Math.cos(a) * r, y: Math.sin(a) * r, r: M.bumperSize, n: i })); }
   }
@@ -55,7 +58,7 @@ export class Magnets extends Mini {
     p.meter = this.M.flipPause;
     // Only somebody who waited has a real jolt.
     // While the big one gets ready, it takes the strength out of everybody else.
-    const charged = this.charge(id) ** 2 * (this.core.v < this.M.coreWarn ? 0.2 : 1);
+    const charged = this.charge(id) ** 2 * (this.core.v < this.core.a ? (this.finale < 0 ? 0.2 : 0.55) : 1);
     this.flips.set(id, this.s.timer);
     this.sim.do("flip", id, p.x, p.y, charged, p.tag);
     if (p.shield > 0) return;
@@ -66,7 +69,7 @@ export class Magnets extends Mini {
   private kick(id: string, p: Player, o: string, q: Player, charged: number): void {
     const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
     if (d > this.M.kickRange) return;
-    const k = charged * this.M.kick * (1.15 - (d / this.M.kickRange) * 0.6);
+    const edge = Math.min(1, Math.hypot(q.x, q.y) / Math.max(1, this.s.r)), k = charged * this.M.kick * (1.15 - (d / this.M.kickRange) * 0.6) * (1 + this.M.kickEdge * edge * edge);
     this.sim.shove(q, dx || 0.01, dy, k); this.sim.shove(p, -dx || 0.01, -dy, k * 0.35);
     this.flung.set(o, { by: id, at: this.s.timer });
     this.sim.do("sling", o, q.x, q.y, Math.atan2(dy, dx), charged);
@@ -80,23 +83,35 @@ export class Magnets extends Mini {
   }
   /** The big one changes sides. Everybody who is the same now is blown away, everybody else is pulled in. */
   private pulse(all: [string, Player][]): void {
-    const S = this.sim, M = this.M, c = this.core, late = Math.min(1, this.s.timer / M.time);
+    const S = this.sim, M = this.M, c = this.core, late = Math.min(1, this.s.timer / M.time), fury = Math.max(0, this.finale);
     c.n = 3 - c.n;
-    c.v = M.coreFlip * (1.15 - 0.5 * late) * (0.85 + this.rng() * 0.35);
+    c.v = M.coreFlip * (1.1 - 0.45 * late) * (0.85 + this.rng() * 0.35);
+    if (this.finale >= 0) { c.v = Math.max(M.lastFast, M.lastFlip * 0.86 ** (fury / 2)) * (0.75 + this.rng() * 0.5); c.a = Math.min(M.coreWarn, c.v * 0.7); }
     S.do("core", "", 0, 0, 0, c.n);
     for (const [id, p] of all) {
       if (p.shield > 0) continue;
       const d = Math.hypot(p.x, p.y) || 0.01, near = 1 - Math.min(1, (d - c.r) / Math.max(4, this.full));
-      if (p.tag === c.n) { const k = M.blast * (0.45 + 0.55 * near); S.shove(p, p.x || 0.01, p.y, k); p.stun = Math.max(p.stun, M.coreStun * near); S.emit({ k: "hit", id, x: p.x, y: p.y, a: Math.atan2(p.y, p.x), power: 1 + 2 * near }); }
+      if (p.tag === c.n) { const k = M.blast * (0.45 + 0.55 * near) * (1 + fury * M.lastPower); S.shove(p, p.x || 0.01, p.y, k); p.stun = Math.max(p.stun, M.coreStun * near * (1 + fury * 0.06)); S.emit({ k: "hit", id, x: p.x, y: p.y, a: Math.atan2(p.y, p.x), power: 1 + 2 * near }); }
       else S.shove(p, -p.x, -p.y, Math.min(M.yank, Math.max(0, d - c.r - 0.6) * 3.4));
     }
   }
 
+  /** The last ring is gone. Two hearts at most, and the big one gets its breath back once. */
+  private last(): void {
+    this.finale = 0; this.core.v = this.M.lastCalm; this.core.a = this.M.coreWarn;
+    for (const [, p] of this.sim.left()) p.lives = Math.min(this.M.lastLives, p.lives);
+    this.sim.do("last", "", 0, 0);
+  }
+
   step(dt: number): void {
     const S = this.sim, M = this.M, all = S.up(), c = this.core, s = this.s, now = s.timer;
-    if (s.beat < M.rings && (s.clock = Math.max(0, s.clock - dt)) <= 0) {
+    // Only a few left: the machine does not wait for its clock.
+    const hurry = s.clock > M.ringWarn && S.left().length <= Math.min(3, S.all().length - 1) ? M.hurry : 1;
+    if (this.finale >= 0) this.finale += dt;
+    if (s.beat < M.rings && (s.clock = Math.max(0, s.clock - dt * hurry)) <= 0) {
       s.beat++; s.clock = s.beat < M.rings ? this.every : 0; s.r = ringAt(this.full, s.beat, M);
       S.do("ring", "", 0, 0, 0, s.beat);
+      if (s.beat >= M.rings) this.last();
       for (const b of this.bumpers.filter((b) => Math.hypot(b.x, b.y) + b.r * 0.5 > s.r)) { S.remove(b); this.bumpers.splice(this.bumpers.indexOf(b), 1); }
     }
     c.v -= dt;
@@ -136,7 +151,7 @@ export class Magnets extends Mini {
   bot(id: string, p: Player, b: Brain, skill: number): void {
     const S = this.sim, M = this.M, clever = this.rng() < skill, others = S.up().filter(([o, q]) => o !== id && q.shield <= 0), d = Math.hypot(p.x, p.y) || 0.01, edge = d / this.s.r;
     // Before the big one flips, everybody wants to be what it is now.
-    if (this.core.v < M.coreWarn * 0.75) {
+    if (this.core.v < this.core.a * 0.75) {
       if (clever && p.tag !== this.core.n && p.meter <= 0) b.a = true;
       if (edge > 0.35) go(b, p, 0, 0);
       return;
