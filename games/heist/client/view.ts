@@ -411,6 +411,9 @@ export class View {
     if (!wide && a && live) {
       const near = state.stage === "alarm" && Math.hypot(own.x - a.x, own.y - a.y) < 6.5 && !ground.inside(a.x, a.y), last = near && state.slow < 1;
       to = { x: a.x, y: a.y - 0.4, zoom: this.zoom * (small ? 0.86 : 1) * upright * (state.stage === "chase" ? 1.2 : 1), tilt: 51, yaw: 0 }; speed = 8;
+      // In the car: close by, looking at the road ahead.
+      const ride = state.stage === "chase" ? self?.seat || self?.bumper || 0 : 0;
+      if (ride) { const c = this.carAt(ride - 1); to = { x: c.x + Math.cos(c.a) * 2.6, y: c.y + Math.sin(c.a) * 1.6 - 0.6, zoom: this.zoom * 0.86 * upright, tilt: 43, yaw: Math.cos(c.a) * -0.1 }; speed = 5; }
       if (near) to = { x: a.x * 0.5 + own.x * 0.5, y: a.y * 0.5 + own.y * 0.5, zoom: to.zoom * (last ? 0.62 : 0.8), tilt: last ? 38 : 45, yaw: last ? 0.16 : 0 };
       if ((this.see.t -= real) > 0) { to = { x: a.x * 0.35 + this.see.x * 0.65, y: a.y * 0.35 + this.see.y * 0.65, zoom: to.zoom * 0.6, tilt: 44, yaw: 0.14 }; speed = 6; }
       // Who has a seat and who has not: the scene that everybody talks about.
