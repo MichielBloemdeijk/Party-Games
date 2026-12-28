@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ball, block as cut, box, can, cone, dome, glow, hoop, bones, keg, shell as spiral, join, many, mesh, moves, slab, some, type Lit, type Look, type Rig } from "./shapes.ts";
+import { ball, block as cut, box, can, cone, dome, glow, hoop, keg, join, many, mesh, moves, slab, some, type Lit, type Look, type Rig } from "./shapes.ts";
 
 const chunk = new THREE.IcosahedronGeometry(1, 0), prism = new THREE.CylinderGeometry(0.8, 1, 1, 6), tip = new THREE.ConeGeometry(0.8, 1, 6);
 const crystal = join([prism, "#ffffff", [0, 0.3, 0], [0.12, 0.6, 0.12]], [tip, "#ffffff", [0, 0.7, 0], [0.12, 0.2, 0.12]]);
@@ -78,7 +78,7 @@ export const astronauts: Look = {
   cut: { sharp: 0.7, ledge: 0.05, layers: 0.55, rough: 0.9, worn: "#c9c2ff" },
   ore: { iron: [0.5, 0.9], gem: [0.4, 1], wood: [0, 0], chest: [0, 0], stone: [0.45, 0.25] },
   shapes: {
-    keg: () => many(keg), spiral: () => many(spiral), bones: () => many(bones),
+    keg: () => many(keg),
     pipes: () => many((g) => { mesh(g, pipe, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.4, metalness: 0.5 }); }),
     gears: () => many((g) => { mesh(g, gear, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.35, metalness: 0.6 }); }),
     ice: () => many((g) => { mesh(g, chunk, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }); mesh(g, chunk, "#ffffff", [0.7, -0.3, 0.5], [0.5, 0.5, 0.5], { roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }); }),
@@ -102,7 +102,6 @@ export const astronauts: Look = {
       for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.34); put("crystals", shade(color), a, high * 0.36, b, 0.75, 0.7, 0.75, n === 1 ? 1.1 : n === 3 ? -1.1 : 0, 0, n === 0 ? -1.1 : n === 2 ? 1.1 : 0); }
     } else if (kind === "chest") put("crates", shade("#ffffff", 1), x, high * 0.42, y, 1, 1, 1, 0, (r(1) - 0.5) * 0.4, 0);
     else if (kind === "keg") put("keg", shade("#ffffff", 1), x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
-    else if (kind === "dirt") put(some(i) > 0.5 ? "spiral" : "bones", shade("#8f7fd0", 0.8), x, high, y, 1, 0.8, 1, 0, some(i + 40) * 6, 0);
   },
   shine: { keg: { color: "#ff5a30", r: 2.1, power: 0.55, flicker: 0.12 }, gem: { color: "", r: 3, power: 1.1, flicker: 0.1 }, iron: { color: "", r: 2, power: 0.55, flicker: 0.12 }, chest: { color: "#ffb060", r: 1.6, power: 0.4 }, stone: { color: "", r: 1.2, power: 0.2 } },
   character,
@@ -173,6 +172,7 @@ export const astronauts: Look = {
     plant(g) { for (const [x, z, h] of [[0, 0, 0.42], [0.14, 0.1, 0.26], [-0.13, 0.08, 0.3]]) { mesh(g, can, "#8a5ad8", [x, h / 2, z], [0.025, h, 0.025], glow("#5a2ab8", 0.6)); mesh(g, ball, "#d79aff", [x, h, z], [0.075, 0.09, 0.075], glow("#a84cff", 1.4)); } },
     plantLight: { color: "#b070ff", r: 1.6, power: 0.6, flicker: 0.1 },
     stone(g) { mesh(g, chunk, "#ffffff", [0, 0.09, 0], [0.16, 0.13, 0.15], {}, [0.3, 0.5, 0]); mesh(g, chunk, "#ffffff", [0.2, 0.05, 0.1], [0.09, 0.08, 0.08], {}, [1, 0.5, 0]); },
+    rail: ["#3b4256", "#a7b1c6"],
   },
   floor: { second: "#5b5470", stones: 0.7, wet: 0, kind: "moon" },
   /** Nothing but stars. */

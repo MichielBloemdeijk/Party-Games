@@ -97,7 +97,7 @@ export class BreachHud {
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: clothesOf(content as never, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.place = state.phase === "results" ? (state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0) && state.open; s.hearts = live && state.safe < 1 ? p.lives + Number(p.alive) : undefined;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.place = state.phase === "results" ? (state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0) && state.open; s.hearts = live && state.open && (state.safe < 1 || !(state.cores[p.team] > 0)) ? p.lives + Number(p.alive) : undefined;
       const at = pos(p);
       if (!p.alive || state.phase === "lobby" || !sees(at.x, at.y)) { this.bar(id, null, 0, "", false); continue; }
       const up = view.toScreen(at.x, at.y, 1.62), spot = this.spots.get(id) ?? { x: 0, y: 0 }; this.spots.set(id, spot); spot.x = up.x; spot.y = up.y;

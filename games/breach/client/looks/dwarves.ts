@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, bit, bones, cap, stick, keg, shell, log, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
+import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, bit, cap, stick, keg, log, trunk, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
 
 const WOOD = "#8f5f36", DARK = "#54371f", IRON = "#8b95a5", STEEL = "#c3ccd8", GOLD = "#ffc03d", SKIN = "#f0b083", LEATHER = "#5a3823", LAMP = "#ffe2a0", CUT = "#d9ab74";
 const metal = { metalness: 0.75, roughness: 0.36 }, shiny = { metalness: 0.9, roughness: 0.24 }, rough = { roughness: 0.95 };
@@ -10,8 +10,8 @@ export const dwarves: Look = {
   cut: { sharp: 1, ledge: 0.075, layers: 1, rough: 1, worn: "#ffdcae" },
   ore: { iron: [0.42, 0.05], gem: [0.34, 1], wood: [0, 0], chest: [0, 0], stone: [0.62, 0] },
   shapes: {
-    keg: () => many(keg), shell: () => many(shell), bones: () => many(bones),
-    log: () => many((g) => { mesh(g, log, "#ffffff", [0, 0, 0], [0.5, 0.5, 1], rough); for (const s of [-1, 1]) { mesh(g, log, CUT, [0, 0, s * 0.5], [0.43, 0.43, 0.02], rough); mesh(g, log, "#a87643", [0, 0, s * 0.505], [0.26, 0.26, 0.02], rough); mesh(g, log, CUT, [0, 0, s * 0.51], [0.17, 0.17, 0.02], rough); } mesh(g, log, "#e6d5c4", [0.2, 0.36, 0.12], [0.11, 0.11, 0.24], rough, [1.2, 0, 0]); }),
+    keg: () => many(keg),
+    log: () => many((g) => { mesh(g, trunk, "#ffffff", [0, 0, 0], [0.5, 0.5, 1], { ...rough, vertexColors: true }); for (const s of [-1, 1]) mesh(g, box, "#2a1a10", [s * 0.09, 0.13, s * 0.507], [0.05, 0.62, 0.02], rough, [0, 0, -s * 0.6]); mesh(g, stick, "#d8c4ae", [0.24, 0.4, 0.14], [0.1, 0.3, 0.1], rough, [0.5, 0, -0.5]); }),
     nugget: () => many((g) => { mesh(g, block, "#ffffff", [0, 0, 0], [1, 0.8, 0.9], { metalness: 0.55, roughness: 0.35 }, [0.3, 0.5, 0.2]); mesh(g, block, "#ffffff", [0.42, -0.1, 0.24], [0.6, 0.5, 0.6], { metalness: 0.55, roughness: 0.35 }, [0.9, 0.2, 0.6]); mesh(g, block, "#ffd9b8", [-0.34, 0.12, -0.2], [0.5, 0.5, 0.5], { metalness: 0.55, roughness: 0.3 }, [0.2, 0.9, 0.3]); }),
     crystal: () => many((g) => {
       const c = (at: Three, w: number, h: number, turn: Three) => { const m = mesh(g, crystal, "#ffffff", at, [w, h, w], { roughness: 0.12, metalness: 0.1, emissive: "#ffffff", emissiveIntensity: 0.5 }, turn); return m; };
@@ -28,9 +28,9 @@ export const dwarves: Look = {
     if (kind === "wood") {
       // Old trunks lie in the rock, and their sawn ends look out.
       const turn = open[0] || open[2] ? Math.PI / 2 : 0;
-      const bark = color; put("log", shade(bark, 0.36), x - 0.22 * Math.cos(turn), high * 0.6, y + 0.22 * Math.sin(turn), 0.42, 0.42, 1.12, 0, turn);
-      put("log", shade(bark, 0.27), x + 0.22 * Math.cos(turn), high * 0.55, y - 0.22 * Math.sin(turn), 0.46, 0.46, 1.06, 0, turn);
-      put("log", shade(bark, 0.44), x + (A - 0.5) * 0.1, high * 0.6 + 0.34, y, 0.4, 0.4, 1.02, 0, turn + (B - 0.5) * 0.2);
+      // Each trunk has a length and a thickness of its own.
+      const trunk = (much: number, out: number, up: number, thick: number, n: number) => { const long = [0.82, 1.08, 1.34][Math.floor(some(i * 3 + n) * 3)], slide = (some(i * 5 + n) - 0.5) * 0.14; put("log", shade(color, much), x - out * Math.cos(turn) + slide * Math.sin(turn), up, y + out * Math.sin(turn) + slide * Math.cos(turn), thick, thick, long, 0, turn + (some(i + n * 9) - 0.5) * 0.16, some(i * 7 + n) * TAU); };
+      trunk(0.4, 0.24, high * 0.5, 0.4 + A * 0.12, 1); trunk(0.3, -0.22, high * 0.48, 0.44 + B * 0.1, 2); trunk(0.48, (A - 0.5) * 0.16, high * 0.5 + 0.35, 0.34 + B * 0.1, 3);
     } else if (kind === "iron") {
       const c = shade(color, 1.1);
       put("nugget", c, x + (A - 0.5) * 0.4, high * 0.97, y + (B - 0.5) * 0.4, 0.3, 0.3, 0.3, A * 3, B * 6);
@@ -40,8 +40,7 @@ export const dwarves: Look = {
       const c = shade(color, 1);
       put("crystal", c, x + (A - 0.5) * 0.24, high * 0.9, y + (B - 0.5) * 0.24, 0.62, 0.62 + A * 0.25, 0.62, 0, B * TAU);
       for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.36), w = (A - 0.5) * 0.36; put("crystal", c, a + (n % 2 ? w : 0), high * (0.34 + B * 0.2), b + (n % 2 ? 0 : w), 0.42, 0.46, 0.42, n === 1 ? 1.15 : n === 3 ? -1.15 : 0, B * 3, n === 0 ? -1.15 : n === 2 ? 1.15 : 0); }
-    } else if (kind === "dirt") put(A > 0.5 ? "shell" : "bones", shade("#cfc3ad", 0.75), x, high, y, 0.8 + B * 0.3, 0.8, 0.8 + B * 0.3, (B - 0.5) * 0.3, A * 20, 0);
-    else if (kind === "chest") put("chest", WHITE, x, high * 0.72, y, 1, 1, 1, 0, (A - 0.5) * 0.5);
+    } else if (kind === "chest") put("chest", WHITE, x, high * 0.72, y, 1, 1, 1, 0, (A - 0.5) * 0.5);
     else if (kind === "keg") put("keg", WHITE, x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
     void rock;
   },
@@ -161,7 +160,7 @@ export const dwarves: Look = {
     plant(g) { for (const [x, z, h, r] of [[0, 0, 0.3, 0.15], [0.17, 0.08, 0.2, 0.1], [-0.13, 0.12, 0.15, 0.085], [0.04, -0.15, 0.12, 0.06]] as const) { mesh(g, stick, "#d5e8e0", [x, h / 2, z], [0.03, h, 0.03], glow("#2a8f8a", 0.3)); mesh(g, cap, "#4fd8d0", [x, h - 0.02, z], [r, r * 0.8, r], glow("#1fb5c4", 1)); mesh(g, bit, "#e8fffb", [x + r * 0.4, h + r * 0.5, z + r * 0.3], [r * 0.2, r * 0.12, r * 0.2], glow("#9ff", 0.8)); } },
     plantLight: { color: "#35d6d8", r: 1.7, power: 0.7, flicker: 0.08 },
     stone(g) { mesh(g, block, "#ffffff", [0, 0.09, 0], [0.26, 0.2, 0.22], rough, [0.2, 0.5, 0.1]); mesh(g, block, "#d9d4cf", [0.2, 0.05, 0.1], [0.14, 0.11, 0.12], rough, [0.5, 0.2, 0.3]); mesh(g, block, "#eae5e0", [-0.1, 0.035, 0.19], [0.09, 0.08, 0.08], rough, [0.1, 1, 0.3]); },
-    rail(g) { for (const x of [-0.34, 0, 0.34]) mesh(g, slab, "#6a4a2e", [x, 0.03, 0], [0.13, 0.05, 0.78], rough); for (const s of [-1, 1]) mesh(g, box, "#9aa0ad", [0, 0.085, s * 0.24], [1.01, 0.06, 0.05], metal); },
+    rail: ["#6a4a2e", "#9aa0ad"],
   },
   floor: { second: "#7d6a58", stones: 1, wet: 0.5, kind: "dirt" },
 };

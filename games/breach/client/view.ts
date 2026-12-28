@@ -16,7 +16,7 @@ import { wear } from "./hats.ts";
 import { Hazard, bridge } from "./hazard.ts";
 import { LampMap, lampLit, lamplight } from "./lamplight.ts";
 import { LOOKS } from "./looks/index.ts";
-import { Character, block as cutStone, boulder, many, melt, mesh, sack, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
+import { Character, FOSSILS, block as cutStone, boulder, many, melt, mesh, sack, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
 import { Rock, type Stone } from "./rock.ts";
 import { Rubble, brokenStone } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
@@ -31,7 +31,7 @@ interface Thing { c: number; obj: THREE.Group; x: number; y: number; move: ((now
 /** A light that is gone in a moment. */
 interface Flash { x: number; y: number; r: number; color: THREE.Color; power: number; age: number; life: number }
 const SRGB = Uint8Array.from({ length: 256 }, (_, i) => { const v = Math.min(1, i / 255 * 1.05); return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
-const WHITE = new THREE.Color("#ffffff"), WARM = new THREE.Color("#ff9a4a");
+const WHITE = new THREE.Color("#ffffff"), WARM = new THREE.Color("#ff9a4a"), BONE = new THREE.Color("#d9cbb2");
 
 export class BreachView {
   readonly renderer: THREE.WebGLRenderer;
@@ -81,6 +81,8 @@ export class BreachView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.renderer.shadowMap.autoUpdate = true;
     this.studio = new Studio(this.renderer, this.scene, this.camera, "indoor", {});
+    // The ledges of the rock are thin, and the light comes low: without this their shadows have steps in them.
+    const soft = this.studio.rig.key.shadow; soft.radius = 2.3; soft.normalBias = 0.06;
     this.fx = new Effects(this.scene);
     this.rubble = new Rubble(many((g) => { mesh(g, cutStone, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.95 }); }), software ? stuff(0.2) : brokenStone(stuff(0.2), this.wall.hot, this.wall.heat));
     this.wall.puff = (x, y, across) => {
@@ -115,7 +117,7 @@ export class BreachView {
 
   /** The map changed, or somebody edited the blocks. */
   setMap(known: Known, level: LevelDef, content: Content): void {
-    this.dress(skinOf(content));
+    this.dress(skinOf(content), content.blocks.iron.blockColor);
     this.known = known; this.rocks = { level, content }; this.left.clear(); this.dirty = []; this.stale = this.fresh = true;
     const { colors } = SKINS[this.skin!], look = this.look, rock = new THREE.Color(level.rockColor), no = new THREE.Color("#000000");
     this.stones = {};
@@ -125,7 +127,7 @@ export class BreachView {
     }
   }
   /** Throws away everything that was made for another skin. */
-  private dress(skin: SkinId): void {
+  private dress(skin: SkinId, ore: string): void {
     if (skin === this.skin) return;
     this.skin = skin; this.look = LOOKS[skin];
     for (const m of this.layers.values()) this.drop(m);
@@ -138,7 +140,7 @@ export class BreachView {
     this.layFloor(null, 0, 0);
     this.play?.story.dispose(); this.play = null;
     const { colors, hazard, bridge, light } = SKINS[skin];
-    this.rock.style(this.look.cut); this.decor.dress(this.look);
+    this.rock.style(this.look.cut); this.decor.dress(this.look, ore);
     this.hazard.restyle(hazard); this.hot.set(hazard.hot).lerp(new THREE.Color(hazard.flow), 0.6);
     this.planks = bridge.planks;
     this.studio.set("indoor", { look: light.look, grade: light.grade });
@@ -214,7 +216,7 @@ export class BreachView {
     lampLit(m, 0.5);
     const more = {
       dirt: `// Trodden earth with gravel in it, and puddles where it is low.
-        vec2 pp = p * 3.4 + n.rg, pid = floor(pp), ph = fract(sin(vec2(dot(pid, vec2(12.9, 78.2)), dot(pid, vec2(39.3, 11.1)))) * 43758.5), pd = fract(pp) - .5 - (ph - .5) * .45; float pr = (.07 + .2 * fract(ph.x * 7.7)) * step(.58 - n.g * .3, fract(ph.y * 5.3)), dome = max(0., pr * pr - dot(pd, pd)), peb = smoothstep(0., .004, dome); c *= 1. - .35 * smoothstep(.09, .0, length(pd - vec2(-.03, .04)) - pr) * step(.01, pr); c = mix(c, c * (1.35 + ph.x) + .01, peb * stones); h = sqrt(dome) * .5 * stones + m.b * .025 + n.r * .03; wet_ = smoothstep(.62, .7, n.g * .7 + m.r * .3 + .06) * wet; c *= 1. - .62 * wet_; rough_ = mix(.95, .08, wet_); h *= 1. - wet_;`,
+        vec2 pp = p * 3.4 + n.rg, pid = floor(pp), ph = fract(sin(vec2(dot(pid, vec2(12.9, 78.2)), dot(pid, vec2(39.3, 11.1)))) * 43758.5), pd = fract(pp) - .5 - (ph - .5) * .45; float pr = (.07 + .2 * fract(ph.x * 7.7)) * step(mix(1.02 - .3 * smoothstep(.52, .7, n.b), .52, smoothstep(.02, .5, near)), fract(ph.y * 5.3)), dome = max(0., pr * pr - dot(pd, pd)), peb = smoothstep(0., .004, dome); c *= 1. - .35 * smoothstep(.09, .0, length(pd - vec2(-.03, .04)) - pr) * step(.01, pr); c = mix(c, c * (1.35 + ph.x) + .01, peb * stones); h = sqrt(dome) * .5 * stones + m.b * .025 + n.r * .03; wet_ = smoothstep(.62, .7, n.g * .7 + m.r * .3 + .06) * wet; c *= 1. - .62 * wet_; rough_ = mix(.95, .08, wet_); h *= 1. - wet_;`,
       ice: `// Clear ice: white cracks at two depths, and snow that was blown over it.
         float a = abs(m.g - .5), b = abs(texture2D(noise, p * .23 + 3.1).r - .5); c *= .8 + .4 * n.r; c += vec3(.16, .24, .28) * smoothstep(.022, .0, a) * smoothstep(.4, .6, n.g + .1) + vec3(.05, .1, .13) * smoothstep(.05, .0, b); float snow = smoothstep(.56, .8, n.r * .72 + texture2D(noise, p * .16 + 2.3).r * .28 + near * .5); c = mix(c, vec3(.62, .74, .84), snow * .8); rough_ = mix(.1, .95, snow); h = snow * .03;`,
       moon: `// Fine dust with craters of all sizes.
@@ -263,25 +265,30 @@ export class BreachView {
     for (let i = 0; i < cells.length; i++) {
       const k = cells[i], x = i % w, y = Math.floor(i / w);
       if (k === CELL.HAZARD && (x + y) % 2 === 0) this.pools.push(i);
-      if ((k < CELL.STONE && (k !== CELL.DIRT || software || some(i * 3.31 + 7) > 0.05)) || k === CELL.WALL || k === CELL.BEDROCK || k === CELL.HAZARD || k > 10) continue;
+      if (k < CELL.STONE || k === CELL.WALL || k === CELL.BEDROCK || k === CELL.HAZARD || k > 10) continue;
       const kind = kindOf(k), own = content.blocks[kind]?.blockColor ?? "#ffffff", left = this.left.get(i) ?? 1, sides: [boolean, boolean, boolean, boolean] = [x + 1 < w && open(i + 1), y + 1 < h && open(i + w), x > 0 && open(i - 1), y > 0 && open(i - w)], near = sides.includes(true);
-      const front = y > 0 && sides[3], high = k === CELL.DIRT ? this.rock.top(i) - 0.02 : (front ? Math.min(0.62, this.stones[kind].high) : this.stones[kind].high) * (0.5 + 0.5 * left);
+      const front = y > 0 && sides[3], high = (front ? Math.min(0.62, this.stones[kind].high) : this.stones[kind].high) * (0.5 + 0.5 * left);
       this.look.block({ i, x: x + 0.5, y: y + 0.5, high, kind, rock: this.stones.dirt.color, color: own, open: sides, shade: (c, much = near ? 1 : 0.55) => other.set(c).multiplyScalar(much) } satisfies Block, put);
       const L = this.look.shine[kind];
       if (L) this.shining.push({ x: x + 0.5, y: y + (sides[1] ? 1 : 0.5), r: L.r * (near ? 1 : 0.65), color: new THREE.Color(L.color || own), power: L.power * (near ? 1 : 0.6), flicker: L.flicker ?? 0 });
+    }
+    // Something old in the rock: never two on one screen, and never the same as the one next to it.
+    for (let gy = 0; gy * 12 < h && !software; gy++) for (let gx = 0; gx * 18 < w; gx++) {
+      const a = some(gx * 7.7 + gy * 3.1 + w), b = some(gx * 2.3 + gy * 9.9 + 5), i = Math.floor(gy * 12 + 3 + b * 6) * w + Math.floor(gx * 18 + 4 + a * 10); if (cells[i] !== CELL.DIRT) continue;
+      put(`fossil${(gx * 2 + gy * 3) % FOSSILS.length}`, other.set(this.stones.dirt.color).lerp(BONE, 0.5).multiplyScalar(0.62), i % w + 0.5, this.rock.top(i) - 0.035, Math.floor(i / w) + 0.5, 1.25, 1, 1.25, (a - 0.5) * 0.16, (b - 0.5) * 2.4, (b - 0.5) * 0.2);
     }
     for (const [name, r] of this.layers) { r.count = used.get(name) ?? 0; r.visible = r.count > 0; r.instanceMatrix.needsUpdate = true; if (r.instanceColor) r.instanceColor.needsUpdate = true; }
     for (const [i, t] of this.things) if (cells[i] !== t.c) { trash(t.obj); this.things.delete(i); }
     for (let i = 0; i < cells.length; i++) if (teamOf(cells[i]) && !this.things.has(i)) this.things.set(i, this.furnish(cells[i], i, fresh));
     if (fresh) { this.cores.clear(); this.thirds.clear(); }
     for (const t of this.things.values()) if ((t.c & 15) === BUILT.core && t.light) this.cores.set(teamOf(t.c), { x: t.x + 0.5, y: t.y + 0.5 });
-    this.decor.set(cells, w, h, level.rockColor, this.now, fresh);
+    this.decor.set(cells, w, h, level.rockColor, this.now, fresh, this.cores);
   }
   /** The mesh of this shape, with room for one more than `n`. It grows when it is full. */
   private layer(name: string, n: number): THREE.InstancedMesh {
     const old = this.layers.get(name);
     if (old && n < old.instanceMatrix.count) return old;
-    const r = new THREE.InstancedMesh(old?.geometry ?? this.look.shapes[name](), plain(), old ? n * 2 : 128);
+    const r = new THREE.InstancedMesh(old?.geometry ?? (name.startsWith("fossil") ? many(FOSSILS[Number(name[6])]) : this.look.shapes[name]()), plain(), old ? n * 2 : 128);
     r.setColorAt(0, WHITE);
     if (old) { r.instanceMatrix.array.set(old.instanceMatrix.array); r.instanceColor!.array.set(old.instanceColor!.array); old.removeFromParent(); old.dispose(); }
     r.castShadow = r.receiveShadow = true; r.frustumCulled = false;
@@ -416,7 +423,7 @@ export class BreachView {
     for (const g of this.shining) if (near(g.x, g.y) && !this.cavein.gone(g.x, g.y)) L.add(g.x, g.y, g.r, g.color, g.power * (1 - g.flicker * (0.5 + 0.5 * Math.sin(now * 1.9 + g.x * 3 + g.y * 5))));
     const cold = SKINS[this.skin!].hazard.sparks < 0.5;
     for (const i of this.pools) { const x = i % w + 0.5, y = Math.floor(i / w) + 0.5; if (near(x, y)) L.add(x, y, cold ? 2 : 3, this.hot, (cold ? 0.22 : 0.62) + 0.1 * Math.sin(now * 1.3 + x * 2 + y)); }
-    this.decor.update(now, L, this.at, reach);
+    this.decor.update(now, L, this.at, reach, dt, this.bodies.values(), this.bodies.get(me));
     this.wall.update(now, dt, this.strain, L, this.at, reach);
     if (this.strain > 0.05 && this.wall.standing) this.shine(this.known.cells, w, h, L);
     for (let n = this.flashes.length - 1; n >= 0; n--) { const f = this.flashes[n]; f.age += dt; if (f.age >= f.life) { this.flashes.splice(n, 1); continue; } L.add(f.x, f.y, f.r, f.color, f.power * (1 - f.age / f.life) ** 1.6); }

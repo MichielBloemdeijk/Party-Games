@@ -13,6 +13,8 @@ export const small = typeof matchMedia === "function" && matchMedia("(pointer: c
 /** Simpler shapes, for devices that are not that fast. */
 export const simple = software || small;
 
+/** A number from 0 to 1 that belongs to this one. */
+export const some = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
 // Shared by everything, so never disposed. Beads are for things that there are hundreds of.
 const q = simple ? 0.7 : 1, n = (v: number) => Math.round(v * q);
 export const box = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.SphereGeometry(1, n(18), n(12)), can = new THREE.CylinderGeometry(1, 1, 1, n(14)), cone = new THREE.ConeGeometry(1, 1, 8), bead = new THREE.SphereGeometry(1, 9, 6), gemShape = new THREE.OctahedronGeometry(1);
@@ -20,6 +22,20 @@ export const box = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.SphereGeomet
 export const block = bevel(1, 1, 1, 0.09), slab = bevel(1, 1, 1, 0.2);
 /** Lies along z, so that the sawn end faces the camera. */
 export const log = new THREE.CylinderGeometry(1, 1, 1, 12).rotateX(Math.PI / 2);
+/** An old trunk along z: bark with grooves in it, and sawn ends with rings and a crack. With colours of its own. */
+export const trunk = (() => {
+  const at: number[] = [], color: number[] = [], index: number[] = [], S = simple ? 10 : 16, groove = (k: number, z: number) => 1 - (k % 2 ? 0.1 : 0) + (some(k % S * 3.7 + z * 9) - 0.5) * 0.09, add = (x: number, y: number, z: number, c: [number, number, number]) => { at.push(x, y, z); color.push(...c); return at.length / 3 - 1; };
+  const L = [-0.5, -0.17, 0.2, 0.5], rows = L.map((z, n) => Array.from({ length: S }, (_, k) => { const a = k / S * Math.PI * 2, r = groove(k, n), b = k % 2 ? 0.5 : 0.95 + some(k + n * 5) * 0.4; return add(Math.cos(a) * r, Math.sin(a) * r, z + (n && n < 3 ? (some(k + n) - 0.5) * 0.1 : 0), [b, b, b]); }));
+  for (let n = 0; n < 3; n++) for (let k = 0; k < S; k++) { const a = rows[n][k], b = rows[n][(k + 1) % S], c = rows[n + 1][k], d = rows[n + 1][(k + 1) % S]; index.push(a, b, c, b, d, c); }
+  for (const s of [-1, 1]) {
+    const ring = (r: number, c: [number, number, number], out: number) => Array.from({ length: S }, (_, k) => { const a = k / S * Math.PI * 2, g = r * groove(k, s < 0 ? 0 : 3); return add(Math.cos(a) * g, Math.sin(a) * g, s * (0.5 + out), c); });
+    const light: [number, number, number] = [2.5, 2.05, 1.55], dark: [number, number, number] = [1.3, 1, 0.72], rings = [ring(1, [0.7, 0.62, 0.55], 0), ring(0.88, light, 0.004), ring(0.68, light, 0.006), ring(0.62, dark, 0.006), ring(0.55, light, 0.006), ring(0.36, light, 0.008), ring(0.3, dark, 0.008), ring(0.22, light, 0.008)], mid = add(0, 0, s * 0.508, dark);
+    const face = (a: number, b: number, c: number) => (s > 0 ? index.push(a, b, c) : index.push(a, c, b));
+    for (let n = 0; n + 1 < rings.length; n++) for (let k = 0; k < S; k++) { const l = (k + 1) % S; face(rings[n][k], rings[n][l], rings[n + 1][k]); face(rings[n][l], rings[n + 1][l], rings[n + 1][k]); }
+    const last = rings[rings.length - 1]; for (let k = 0; k < S; k++) face(last[k], last[(k + 1) % S], mid);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3)); g.setIndex(index); g.computeVertexNormals(); return g;
+})();
 export const dome = new THREE.SphereGeometry(1, n(18), 8, 0, Math.PI * 2, 0, Math.PI / 2), hoop = new THREE.TorusGeometry(1, 0.22, 8, n(22)).rotateX(Math.PI / 2);
 /** Thick at the top and pointed at the bottom, like a beard. From y = 0 down to -1. */
 export const drop = new THREE.LatheGeometry([[0, 0.02], [0.32, -0.02], [0.5, -0.16], [0.52, -0.32], [0.42, -0.55], [0.24, -0.78], [0.08, -0.95], [0, -1]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), n(12));
@@ -27,7 +43,6 @@ export const drop = new THREE.LatheGeometry([[0, 0.02], [0.32, -0.02], [0.5, -0.
 /** A rough lump of rock: a ball with flat sides knocked off it. */
 export const boulder = (() => { const g = new THREE.IcosahedronGeometry(1, software ? 0 : 1), P = g.attributes.position, v = new THREE.Vector3(), sides = [[0.9, 0.3, 0.2, 0.74], [-0.6, 0.7, 0.3, 0.7], [0.1, 0.95, -0.2, 0.68], [-0.3, -0.2, 0.93, 0.76], [0.3, 0.1, -0.95, 0.72], [-0.92, -0.3, -0.2, 0.78], [0.5, -0.7, 0.5, 0.74]].map(([x, y, z, d]) => ({ n: new THREE.Vector3(x, y, z).normalize(), d })); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); for (const s of sides) { const over = v.dot(s.n) - s.d; if (over > 0) v.addScaledVector(s.n, -over); } P.setXYZ(i, v.x * 1.18, v.y * 1.18, v.z * 1.18); } g.computeVertexNormals(); return g; })();
 export const rib = new THREE.TorusGeometry(1, 0.24, 4, 9, Math.PI).rotateY(Math.PI / 2), bit = new THREE.SphereGeometry(1, 6, 4), stick = new THREE.CylinderGeometry(1, 1, 1, 5), cap = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
-export const some = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
 
 export const TAU = Math.PI * 2;
 export type Three = [number, number, number];
@@ -115,8 +130,8 @@ export interface Look {
   /** One piece of the wall between the clans, 2 blocks thick (along x) and 2 long, with its foot at 0. `cracks` is what glows when it is about to fall. */
   wall(g: THREE.Group, n: number): void;
   wallLight: Shine;
-  /** What stands in tunnels: a frame that keeps the roof up across a tunnel along x, a lamp on it, something that grows, a loose stone, and a piece of rail along x. */
-  decor: { frame: (g: THREE.Group) => void; lamp: Shine & { up: number }; plant: (g: THREE.Group) => void; plantLight: Shine; stone: (g: THREE.Group) => void; rail?: (g: THREE.Group) => void };
+  /** What stands in tunnels: a frame that keeps the roof up across a tunnel along x, a lamp on it, something that grows, and a loose stone. */
+  decor: { frame: (g: THREE.Group) => void; lamp: Shine & { up: number }; plant: (g: THREE.Group) => void; plantLight: Shine; stone: (g: THREE.Group) => void; /** What the old railway is made of: wood, and metal. */ rail: [string, string] };
   /** The floor: its second colour, how bright its small stones are, and how much of it is wet. */
   floor: { second: string; stones: number; wet: number; kind: "dirt" | "ice" | "moon" };
   /** Whatever is around the map. */
@@ -257,12 +272,26 @@ export function sack(g: THREE.Group, gem: string, ore: string): void {
   mesh(g, bead, "#b98a54", [0, 0.17, 0], [0.27, 0.2, 0.25], cloth); mesh(g, can, "#b98a54", [0.03, 0.34, 0], [0.13, 0.12, 0.13], cloth); mesh(g, can, "#6b4526", [0.03, 0.31, 0], [0.145, 0.04, 0.145], cloth); mesh(g, cone, "#c99a63", [0.04, 0.4, 0], [0.19, 0.14, 0.19], cloth, [Math.PI, 0, 0]);
   mesh(g, gemShape, gem, [0.3, 0.09, 0.12], [0.1, 0.13, 0.1], glow(gem, 1), [0.5, 0.3, 0.9]); mesh(g, block, ore, [-0.24, 0.07, 0.2], [0.15, 0.13, 0.14], { metalness: 0.5, roughness: 0.4 }, [0.3, 0.7, 0.2]); mesh(g, gemShape, gem, [0.05, 0.46, 0], [0.09, 0.12, 0.09], glow(gem, 1), [0.2, 0, 0.4]);
 }
-/** What lies in the rock since long before anybody dug here: a curled shell, and the bones of something big. */
-export function shell(g: THREE.Group): void {
-  for (let n = 0; n < 15; n++) { const a = n * 0.62, r = 0.05 + n * 0.0215, w = 0.035 + n * 0.0068; mesh(g, bit, "#ffffff", [Math.cos(a) * r, 0.03 + w * 0.3, Math.sin(a) * r], [w * 1.25, w, w * 0.8], { roughness: 0.8 }, [0, -a, 0]); }
-}
-export function bones(g: THREE.Group): void {
-  mesh(g, stick, "#ffffff", [0, 0.05, 0], [0.045, 0.9, 0.045], { roughness: 0.8 }, [0, 0, Math.PI / 2]);
-  for (let n = 0; n < 5; n++) { const w = 0.3 - Math.abs(n - 1.6) * 0.045; mesh(g, rib, "#ffffff", [-0.3 + n * 0.14, 0.0, 0], [0.09, 0.13, w * 0.95], { roughness: 0.8 }, [0, 0, 0]); }
-  mesh(g, bit, "#ffffff", [0.52, 0.08, 0], [0.16, 0.11, 0.12], { roughness: 0.8 }); mesh(g, bit, "#ffffff", [0.64, 0.05, 0], [0.12, 0.06, 0.075], { roughness: 0.8 }); for (const s of [-1, 1]) mesh(g, bit, "#1d1816", [0.55, 0.14, s * 0.065], [0.04, 0.045, 0.035], { roughness: 1 });
-}
+const old = { roughness: 0.75 };
+/** What lies in the rock since long before anybody dug here. Flat on y = 0, about as big as a block. */
+export const FOSSILS: ((g: THREE.Group) => void)[] = [
+  // A curled shell.
+  (g) => { for (let n = 0; n < 17; n++) { const a = n * 0.56, r = 0.04 + n * 0.0215, w = 0.035 + n * 0.0068; mesh(g, bit, "#ffffff", [Math.cos(a) * r, 0.02 + w * 0.2, Math.sin(a) * r], [w * 1.3, w, w * 0.72], old, [0, -a, 0]); } },
+  // A big fish.
+  (g) => {
+    for (let n = 0; n < 8; n++) mesh(g, bit, "#ffffff", [-0.42 + n * 0.115, 0.03, Math.sin(n * 0.5) * 0.05], [0.055, 0.05, 0.05], old);
+    for (let n = 0; n < 6; n++) for (const s of [-1, 1]) { const l = 0.26 - Math.abs(n - 3.2) * 0.04; mesh(g, stick, "#ffffff", [-0.25 + n * 0.115 - l * 0.3, 0.02, s * l * 0.55 + 0.03], [0.02, l, 0.02], old, [Math.PI / 2, 0, s * 0.55]); }
+    mesh(g, bit, "#ffffff", [0.56, 0.05, -0.02], [0.17, 0.1, 0.13], old); mesh(g, bit, "#141010", [0.58, 0.12, 0.0], [0.045, 0.04, 0.045]); for (const s of [-1, 1]) mesh(g, stick, "#ffffff", [-0.55, 0.02, s * 0.11], [0.025, 0.28, 0.025], old, [Math.PI / 2, 0, s * 0.8]);
+  },
+  // The skull of something with horns.
+  (g) => {
+    mesh(g, bit, "#ffffff", [0, 0.06, -0.08], [0.24, 0.16, 0.22], old); mesh(g, bit, "#ffffff", [0, 0.05, 0.2], [0.14, 0.12, 0.24], old); for (const s of [-1, 1]) { mesh(g, bit, "#120e0e", [s * 0.115, 0.17, -0.02], [0.065, 0.05, 0.075]); mesh(g, bit, "#120e0e", [s * 0.045, 0.14, 0.36], [0.025, 0.03, 0.04]); for (let n = 0; n < 5; n++) mesh(g, bit, "#ffffff", [s * (0.24 + n * 0.085), 0.05, -0.16 - n * n * 0.022], [0.075, 0.062 - n * 0.009, 0.062 - n * 0.009], old, [0, s * n * 0.22, 0]); }
+  },
+  // A creature with many legs.
+  (g) => {
+    for (let n = 0; n < 9; n++) { const w = 0.25 * Math.sqrt(1 - (n / 10) ** 2); mesh(g, bit, "#ffffff", [0, 0.03, -0.16 + n * 0.066], [w, 0.065, 0.045], old); mesh(g, bit, "#ffffff", [0, 0.075, -0.16 + n * 0.066], [0.075, 0.05, 0.042], old); }
+    mesh(g, bit, "#ffffff", [0, 0.03, -0.26], [0.29, 0.09, 0.15], old); for (const s of [-1, 1]) { mesh(g, bit, "#1b1514", [s * 0.13, 0.11, -0.27], [0.045, 0.03, 0.035]); mesh(g, stick, "#ffffff", [s * 0.17, 0.02, -0.48], [0.012, 0.3, 0.012], old, [Math.PI / 2, 0, s * 0.4]); }
+  },
+  // A leaf.
+  (g) => { mesh(g, stick, "#ffffff", [0, 0.01, 0.02], [0.02, 1.05, 0.02], old, [Math.PI / 2, 0, 0]); for (let n = 0; n < 9; n++) for (const s of [-1, 1]) { const l = 0.31 - n * 0.028; mesh(g, bit, "#ffffff", [s * l * 0.52, 0.01, 0.36 - n * 0.1 - l * 0.22], [l * 0.52, 0.025, 0.036], old, [0, s * 0.42, 0]); } },
+];

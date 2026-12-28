@@ -56,7 +56,7 @@ export class Rock {
     patch(m, {
       key: "rock", uniforms: { noise: noiseUniform, time: clock, rockWorn: this.look.worn, rockLayers: this.look.layers, rockRough: this.look.rough, knocks: this.knocks },
       attributes: "attribute vec3 tint; attribute vec4 more;",
-      head: `varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform vec4 knocks[6]; uniform float rockLayers, rockRough, time; float rockH, rockOre; vec2 rockLean; vec3 rockGlow;
+      head: `varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform vec4 knocks[6]; uniform float rockLayers, rockRough, time; float rockH, rockOre; float rockUp, rockSmooth; vec2 rockLean; vec3 rockGlow;
         vec2 hash2(vec2 p) { vec3 a = fract(p.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
         /** Broken stone: how far it is to the gap, which way this piece leans, and a number of its own. */
         vec4 pieces(vec2 p) { vec2 g = floor(p), f = p - g, to = vec2(0.), id = vec2(0.); float a = 9., b = 9.;
@@ -69,11 +69,11 @@ export class Rock {
         // From above it is broken stone: big pieces with small ones between them. From the side it is laid down in layers, with a joint here and there.
         float line = vAt.y * 4.4 + n.g * 1.5 + vAt.x * .06 + vAt.z * .05, layer = floor(line), f = fract(line), shade_ = fract(sin(layer * 91.7) * 437.5), along = q.x * (.35 + shade_ * .5) + shade_ * 9. + (n.r - .5) * 1.5, joint = fract(along), gap_ = min(min(f, 1. - f) * 1.1, min(joint, 1. - joint) * 3. + step(shade_, .35));
         vec4 big = pieces(q * vec2(1.05, 1.2) + bend), few = pieces(q * 2.5 + bend * 1.4 + 5.);
-        float gap = smoothstep(.0, .13, big.x), fine = smoothstep(.0, .12, few.x), wall_ = smoothstep(.0, .17, gap_), one = fract(shade_ * 5. + floor(along) * .37);
+        float slit_ = .05 + .16 * smoothstep(.3, .7, n.b * .6 + m.g * .4), gap = smoothstep(.0, slit_, big.x), fine = smoothstep(.0, .12, few.x), wall_ = smoothstep(.0, slit_ * 1.25, gap_), one = fract(shade_ * 5. + floor(along) * .37);
         float rough_ = rockRough * mix(.55, 1., rockLayers), some_ = smoothstep(.38, .6, n.b);
         c *= mix(.8 + .42 * big.w + (few.w - .5) * .22 * some_, .72 + .5 * mix(one, shade_, .5), side);
         // The gaps are wide in one place and closed in another.
-        float torn = smoothstep(.36, .66, n.a * .55 + n.b * .45); c *= mix(1., mix(mix(mix(.86, .3, torn), 1., gap) * mix(1., mix(.62, 1., fine), some_), mix(.42, 1., wall_), side), rough_);
+        float torn = smoothstep(.36, .66, n.a * .55 + n.b * .45); c *= mix(1., mix(mix(mix(.95, .58, torn), 1., gap) * mix(1., mix(.84, 1., fine), some_), mix(.66, 1., wall_), side), rough_);
         c *= .74 + .52 * n.r; c *= 1. + .5 * smoothstep(1.15, 1.7, vAt.y) * (1. - side);
         // Bands of other stone run through the whole mountain, and something green grows in the damp ones.
         float band = sin(vAt.x * .21 + vAt.z * .34 + n.g * 5.); c = mix(c, c * vec3(1.5, 1.08, .86), smoothstep(.25, .75, band) * (1. - side) * rockLayers);
@@ -88,10 +88,12 @@ export class Rock {
         // What is in it sticks out as lumps between the stone.
         vec4 lump = side > .5 ? pieces(q * 2.1 + bend + 9.) : few; float in_ = step(lump.w, vMore.x * 1.15) * smoothstep(.05, .5, vMore.x); rockOre = in_ * smoothstep(.02, .12, lump.x);
         c = mix(c * (1. - .35 * in_), vTint * (.7 + .55 * lump.w + .25 * m.b), rockOre); rockGlow = vTint * rockOre * vMore.w * (.75 + .25 * sin(time * 1.7 + lump.w * 20.)) + vTint * flash_ * (rockOre * 2.2 + split * .8);
+        // Each layer looks up at its top and down at its bottom. Worked out here, because the difference between two points on the screen makes steps.
+        rockUp = side * rough_ * (smoothstep(slit_ * 1.6, .0, 1. - f) - smoothstep(slit_ * 1.6, .0, f)) * .75; rockSmooth = 1. - step(.4, max(fwidth(q.x), fwidth(q.y)));
         rockLean = (top_ ? big.yz * .5 * gap + few.yz * .3 * some_ : vec2(0.)) * rough_ + lump.yz * .8 * rockOre;
-        rockH = (m.r * .035 + (gap * .05 + fine * .02 * some_) * (1. - side) + wall_ * .05 * side - split * .09 + rockOre * .05) * rough_; diffuseColor.rgb = c;`,
+        rockH = (m.r * .035 + (gap * .05 + fine * .02 * some_) * (1. - side) - split * .09 + rockOre * .05) * rough_; diffuseColor.rgb = c;`,
       rough: "roughnessFactor = mix(roughnessFactor - .06 * rockRough, .3, rockOre);",
-      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, 0., rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = clamp(vec2(dFdx(rockH), dFdy(rockH)), -.45 * vec2(length(sx), length(sy)), .45 * vec2(length(sx), length(sy))); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
+      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, rockUp, rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = rockSmooth * clamp(vec2(dFdx(rockH), dFdy(rockH)), -.45 * vec2(length(sx), length(sy)), .45 * vec2(length(sx), length(sy))); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
       light: "totalEmissiveRadiance += rockGlow;",
     });
   }
