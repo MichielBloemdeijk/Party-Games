@@ -395,8 +395,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     }
     const phase = this.state.phase;
     this.stepPhase(dt);
-    // Leave time to watch the nuke.
-    if (phase === "playing" && this.state.phase === "results" && this.state.nukeBy) this.state.timer = Math.max(this.state.timer, NUKE_SHOW);
+    // As long as the nuke takes to watch, instead of the usual time for the end.
+    if (phase === "playing" && this.state.phase === "results" && this.state.nukeBy) this.state.timer = NUKE_SHOW;
   }
   protected override forced(): string | undefined { return this.rewards.forced() ?? (overtime(this.state, this.mode) ? "" : undefined); }
 
