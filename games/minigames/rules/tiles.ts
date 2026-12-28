@@ -5,8 +5,8 @@ import { Mini, type Moves } from "./mini.ts";
 
 // Everybody walks to -y over rows of glass, in four short runs. A gate holds everybody together before every run but the first.
 // state.beat = the number that decides which glass is fake for whom, state.r = half the width.
-// Player: tag = your number, from 1, meter = the furthest row you reached, hold = "done" after the finish and "late" for whoever comes there when it is over, barrierCd = seconds until you can warn again.
-// Thing "size": n = how many rows there are, v = for how many people every tile is fake, a = how many people there are, r = how many rows have fallen down from the start, z = seconds until the whole bridge comes down, 0 when nobody knows yet.
+// Player: tag = your number, from 1, meter = the furthest row you reached, hold = "done" after the finish, "late" for whoever comes there when it is over and "lift" while something carries you over the gap, barrierCd = seconds until you can warn again.
+// Thing "size": n = how many rows there are, v = for how many people every tile is fake, a = how many people there are, r = how many rows have fallen down from the start, z = seconds until the whole bridge comes down, 0 when nobody knows yet, and below 0 while it comes down.
 // Thing "gate": it stands behind row n - 1. v = seconds until it opens, which only count once somebody is there. a = 1 when it is open, r = how many people are there.
 // Thing "hole": glass that somebody broke. Nobody can stand there while it is open, v = for how many seconds.
 // Thing "no": somebody says that a tile is fake. True or not. v = for how many seconds, owner = who says so, target = whom they said it to.
@@ -40,9 +40,11 @@ export const sizeOf = (s: Pick<PartyState, "things">) => { for (const t of s.thi
 
 /** The first gate that is still closed. */
 export const gateOf = (s: Pick<PartyState, "things">) => { let g: Thing | undefined; for (const t of s.things.values()) if (t.kind === "gate" && !t.a && (!g || t.n < g.n)) g = t; return g; };
+/** The first run is for looking and counting: nobody can push you there, and nobody has anything to shout. */
+export const learning = (p: Pick<Player, "meter">) => p.meter < 4;
 /** On which tile your NO lands: the one that somebody close by is about to step on, or else the one that you look at. The rules and the screen both use this. */
 export function aimed(s: Pick<PartyState, "things" | "players">, id: string): { row: number; col: number; who: string } | null {
-  const p = s.players.get(id), z = sizeOf(s); if (!p || !z || p.z < 0 || p.hold) return null;
+  const p = s.players.get(id), z = sizeOf(s); if (!p || !z || p.z < 0 || p.hold || learning(p)) return null;
   const c = Math.cos(p.aim), d = Math.sin(p.aim), ok = (row: number, col: number) => !safeRow(row, z.n) && row >= z.r && col >= 0 && col < ACROSS;
   let best = 1e9, found: { row: number; col: number; who: string } | null = null;
   for (const [o, q] of s.players) {
@@ -77,7 +79,7 @@ interface Note { row: number; col: number; owner: string; t: number; seen: Map<s
 export class Tiles extends Mini {
   private get T() { return this.sim.content.tiles.main; }
   // Before it begins nobody knows how long it takes, so the screen shows no clock of its own. The stage does.
-  get limit() { return this.size ? this.T.time + 5 : 0; }
+  get limit() { return this.size ? this.T.time + this.T.show + 1 : 0; }
   private rows = 20;
   private many = 2;
   private done = 0;
@@ -89,6 +91,12 @@ export class Tiles extends Mini {
   private shoved = new Map<string, { by: string; t: number }>();
   /** How far the bridge may fall down now, and when that starts. */
   private fallTo = 0; private fallAt = Infinity; private end = Infinity;
+  /** Rows per second when all of it comes down. */
+  private crash = 3;
+  /** Who hangs below a balloon, from where to where. */
+  private lifts = new Map<string, { x: number; y: number; z: number; tx: number; ty: number; t: number; long: number }>();
+  /** Points for being early at the gate, which count when it opens. */
+  private owed = new Map<string, number>();
   /** Seconds since the last gate opened. */
   private alone = 0;
 
@@ -145,14 +153,14 @@ export class Tiles extends Mini {
   }
 
   override act(id: string, p: Player, _cmd: Command, pressed: { a: boolean; b: boolean }): void {
-    if (p.stun > 0 || p.z < 0 || p.hold) return;
+    if (p.stun > 0 || p.z < 0 || p.hold || learning(p)) return;
     if (pressed.b && p.barrierCd <= 0) { const at = aimed(this.s, id); if (at && this.warn(id, at.row, at.col, at.who)) p.barrierCd = this.T.warnPause; }
     if (!pressed.a || p.dashCd > 0) return;
     p.dashCd = this.T.pushPause;
     this.sim.do("push", id, p.x, p.y, p.aim);
     for (const [o, q] of this.sim.up()) {
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
-      if (o === id || q.z < 0 || q.shield > 0 || q.hold || d > this.T.reach || (dx * Math.cos(p.aim) + dy * Math.sin(p.aim)) / (d || 1) < 0.1) continue;
+      if (o === id || q.z < 0 || q.shield > 0 || q.hold || learning(q) || d > this.T.reach || (dx * Math.cos(p.aim) + dy * Math.sin(p.aim)) / (d || 1) < 0.1) continue;
       this.sim.shove(q, dx, dy, this.T.push); q.stun = 0.25; this.shoved.set(o, { by: id, t: 1.1 });
       this.sim.emit({ k: "hit", id: o, x: q.x, y: q.y, a: Math.atan2(dy, dx), power: 1.4 });
     }
@@ -171,6 +179,14 @@ export class Tiles extends Mini {
   }
   private get over_(): number { return Math.min(3, Math.max(1, this.sim.all().length - 1)); }
 
+  /** Something carries them through the air to the steel of that row. */
+  private lift(id: string, p: Player, row: number, from: { x: number; y: number; z: number }, long: number): void {
+    const at = row < 0 ? { x: 0, y: 1.2 } : middle(row, 2), wide = [...this.lifts.values()].map((l) => l.tx);
+    let x = 0, most = -1; for (let i = 0; i < 5; i++) { const to = (this.rng() - 0.5) * 7, free = Math.min(9, ...wide.map((w) => Math.abs(w - to))); if (free > most) { most = free; x = to; } }
+    this.lifts.set(id, { ...from, tx: x, ty: at.y, t: 0, long });
+    Object.assign(p, { hold: "lift", x: from.x, y: from.y, z: from.z, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, aim: -Math.PI / 2, stun: 0 }); p.meter = Math.max(p.meter, row);
+  }
+
   step(dt: number): void {
     const S = this.sim, T = this.T, now = this.s.timer, size = this.size!, was = Math.floor(size.r), all = S.up();
     for (const [, t] of this.s.things) if ((t.kind === "hole" || t.kind === "no") && (t.v -= dt) <= 0) S.remove(t);
@@ -183,7 +199,7 @@ export class Tiles extends Mini {
       this.alone += dt;
       if (all.some(([, p]) => p.meter >= gate.n - 1) || this.alone > T.patience) { const before = gate.v; if (gate.r >= Math.ceil(all.length * T.most)) gate.v = Math.min(gate.v, T.study); gate.v = Math.max(0, gate.v - dt); for (const k of [3, 2, 1]) if (before > k && gate.v <= k) S.do("tick", "", 0, gate.y, 0, k); }
       if (gate.v <= 0) {
-        gate.a = 1; this.alone = 0; this.fallTo = gate.n - 1; this.fallAt = now + T.breakAfter;
+        gate.a = 1; this.alone = 0; for (const [id, n] of this.owed) S.give(id, n); this.owed.clear(); this.fallTo = gate.n - 1; this.fallAt = now + T.breakAfter;
         if (gate.n + 5 >= this.rows) this.end = now + T.last;
         S.do("gate", "", 0, gate.y, 0, gate.n);
       }
@@ -191,23 +207,32 @@ export class Tiles extends Mini {
     // Behind everybody the bridge falls down, up to the last steel. At the end all of it does.
     if (this.done >= this.over_ && this.end > now + T.goodbye) this.end = now + T.goodbye;
     if (now > T.time) this.end = Math.min(this.end, now);
-    size.z = this.end < Infinity ? Math.max(0.01, this.end - now) : 0;
-    if (now > this.end && this.fallTo < this.rows) { this.fallTo = this.rows; for (const t of [...this.s.things.values()]) if (t.kind === "no") S.remove(t); S.do("collapse", "", 0, -this.rows * TILE * 0.7); }
-    if ((now > this.fallAt || now > this.end) && size.r < this.fallTo) size.r = Math.min(this.fallTo, size.r + (now > this.end ? T.breakSpeed * 3 : T.breakSpeed) * dt);
+    size.z = this.end < Infinity ? this.end - now || -0.01 : 0;
+    if (now > this.end && this.fallTo < this.rows) { this.fallTo = this.rows; this.crash = Math.max(T.crash, (this.rows - size.r) / Math.max(0.5, T.show - T.groan - 1)); this.lifts.clear(); for (const t of [...this.s.things.values()]) if (t.kind === "no") S.remove(t); S.do("collapse", "", 0, -this.rows * TILE * 0.7); }
+    if ((now > this.end ? now > this.end + T.groan : now > this.fallAt) && size.r < this.fallTo) size.r = Math.min(this.fallTo, size.r + (now > this.end ? this.crash : T.breakSpeed) * dt);
+    // Nobody stays behind on the first roof when the way to the others is gone.
+    if (now > this.fallAt && now <= this.end) for (const [id, p] of all) if (!p.hold && p.z >= 0 && rowAt(p.y) < 0 && this.fallTo < this.rows) { S.do("lift", id, p.x, p.y); this.lift(id, p, this.fallTo, { x: p.x, y: p.y, z: 0 }, T.lift); }
     for (let r = was; r < Math.floor(size.r); r++) S.do("break", "", 0, middle(r, 2).y, 0, r);
     for (const n of this.notes) for (const [id, p] of all) if (id !== n.owner && p.z >= 0 && rowAt(p.y) === n.row - 1) { const far = Math.abs(colAt(p.x) - n.col), fake = this.fake(p, n.row, n.col); if (fake ? far < 1 : far < 2) n.seen.set(id, fake); }
     // Whoever fell with the bridge climbs out on the other side, to clap for the winner.
-    if (now > this.end + 1.5) for (const [id, p] of all) if (!p.hold) { p.hold = "late"; Object.assign(p, { x: (this.rng() - 0.5) * 11, y: -this.rows * TILE - 4 - this.rng() * 3, z: 0, vz: 0, vx: 0, vy: 0, mx: 0, my: 0, aim: Math.PI / 2 }); S.emit({ k: "back", id, x: p.x, y: p.y }); }
+    if (now > this.end + T.show - 0.1) for (const [, p] of all) if (!p.hold) { p.hold = "late"; Object.assign(p, { x: (this.rng() - 0.5) * 11, y: -this.rows * TILE - 4 - this.rng() * 3, z: 0, vz: 0, vx: 0, vy: 0, mx: 0, my: 0, aim: Math.PI / 2 }); }
     for (const [id, p] of all) {
       p.barrierCd = Math.max(0, p.barrierCd - dt);
+      const lift = this.lifts.get(id);
+      if (p.hold === "lift") {
+        if (!lift) { p.hold = ""; p.z = -0.05; continue; }
+        const k = Math.min(1, (lift.t += dt) / lift.long), e = k * k * (3 - 2 * k);
+        Object.assign(p, { x: lift.x + (lift.tx - lift.x) * e, y: lift.y + (lift.ty - lift.y) * e, z: lift.z * (1 - e) + Math.sin(Math.PI * k) * (lift.z ? 0 : 3.4), vx: 0, vy: 0, mx: 0, my: 0, stun: 0.06, aim: -Math.PI / 2 });
+        if (k >= 1) { this.lifts.delete(id); Object.assign(p, { hold: "", z: 0, stun: 0, shield: 0.8 }); S.do("landed", id, p.x, p.y); }
+        continue;
+      }
       const row = rowAt(p.y), col = colAt(p.x);
       if (p.z < 0) {
         // Back to the last steel, after a moment. Or to the first one that is still there. When all of it came down, that was it.
         const wait = (this.back.get(id) ?? 0) - dt; this.back.set(id, wait);
         if (wait > 0 || now > this.end) continue;
         const own = Math.floor((p.meter + 1) / 5) * 5 - 1, there = this.fallTo > 0 && now > this.fallAt ? this.fallTo : -1, to = Math.max(own, there), at = to < 0 ? { x: 0, y: 1.2 } : middle(to, 2);
-        Object.assign(p, { x: at.x + (this.rng() - 0.5) * 7, y: at.y, z: 0, vz: 0, vx: 0, vy: 0, mx: 0, my: 0, aim: -Math.PI / 2, shield: 0.8, stun: 0 });
-        S.emit({ k: "back", id, x: p.x, y: p.y });
+        this.lift(id, p, to, { x: at.x, y: at.y, z: 4.5 }, T.land); const l = this.lifts.get(id)!; l.x = p.x = l.tx;
         continue;
       }
       if (p.hold) { p.y = Math.min(p.y, -this.rows * TILE - 0.6); continue; }
@@ -223,10 +248,11 @@ export class Tiles extends Mini {
       if (row > p.meter) {
         // The first ones at a gate get the most. Whoever comes after it opened gets nothing.
         const g = [...this.kind("gate")].find(([, t]) => t.n - 1 > p.meter && t.n - 1 <= row)?.[1]; p.meter = Math.min(this.rows, row);
-        if (g && !g.a) { const place = all.filter(([o, q]) => o !== id && q.meter >= g.n - 1).length + 1, points = Math.max(1, T.first + 1 - place); S.give(id, points); S.do("there", id, p.x, p.y, place, points); }
+        if (g && !g.a) { const place = all.filter(([o, q]) => o !== id && q.meter >= g.n - 1).length + 1, points = Math.max(1, T.first + 1 - place); this.owed.set(id, points); S.do("there", id, p.x, p.y, place, points); }
       }
       if (this.notes.length && this.sure(p, row, col)) this.heard(id, row, false);
-      if (row >= this.rows && now <= this.end) {
+      if (row >= this.rows && now > this.end) p.hold = "late";
+      else if (row >= this.rows) {
         p.hold = "done"; this.done++;
         const points = Math.max(1, Math.round(T.finish * [1, 0.7, 0.5][this.done - 1] || 1)); S.give(id, points);
         S.do("finish", id, p.x, p.y, points, this.done);
@@ -235,12 +261,12 @@ export class Tiles extends Mini {
   }
   /** Only when most of somebody is on the tile, so that nobody falls through a line. */
   private sure(p: Player, row: number, col: number): boolean { const m = middle(row, col); return Math.abs(p.x - m.x) < TILE * 0.37 && Math.abs(p.y - m.y) < TILE * 0.37; }
-  override over(): boolean { return this.s.timer > this.end + 2.3; }
+  override over(): boolean { return this.s.timer > this.end + this.T.show; }
   override rank(_id: string, p: Player): number[] { return [p.score, p.meter]; }
 
   /** Computer players shout too, mostly at people. Most of the time it is true. */
   private shout(id: string, p: Player, b: Brain): void {
-    if (p.barrierCd > 0 || this.rng() > 0.022) return;
+    if (p.barrierCd > 0 || learning(p) || this.rng() > 0.022) return;
     const at = aimed(this.s, id), q = at && this.s.players.get(at.who); if (!at || !q || (q.bot && this.rng() < 0.6)) return;
     const all = [at.col, at.col - 1, at.col + 1].filter((c) => c >= 0 && c < ACROSS && !this.at("no", at.row, c) && this.fake(q, at.row, c) !== (this.rng() < this.T.lies));
     if (all.length && this.warn(id, at.row, all[0], at.who)) { p.barrierCd = this.T.warnPause * 1.6; b.wait = Math.max(b.wait, this.s.timer + 0.3); }
@@ -259,7 +285,7 @@ export class Tiles extends Mini {
       b.wait = this.s.timer + (safeRow(b.gx, this.rows) ? 0 : this.T.think * (1.35 - skill * 0.45) * (0.5 + this.rng()) * (kind === COUNT ? 1 : 1.2));
     }
     const near = this.sim.up().find(([o, q]) => o !== id && q.z >= 0 && !q.hold && Math.hypot(q.x - p.x, q.y - p.y) < this.T.reach * 0.8);
-    if (near && this.rng() < (waits ? 0.05 : 0.035) * skill && p.dashCd <= 0) { b.mx = near[1].x - p.x; b.my = near[1].y - p.y; b.a = true; return; }
+    if (near && !learning(p) && !learning(near[1]) && this.rng() < (waits ? 0.05 : 0.035) * skill && p.dashCd <= 0) { b.mx = near[1].x - p.x; b.my = near[1].y - p.y; b.a = true; return; }
     // Fingers are late, so look at where you will be.
     const mine = middle(row, here), to = middle(b.gx, b.gy), ahead = 0.38, px = p.x + p.mx * ahead + p.vx * 0.15, py = p.y + p.my * ahead + p.vy * 0.15;
     if (waits && gate.v > 0.35) { b.goal = ""; const spread = ((p.tag * 2.4) % 5 - 2.5) * 1.8; b.mx = Math.max(-0.6, Math.min(0.6, (spread + Math.sin(this.s.timer * 0.9 + p.tag) - px) * 0.5)); b.my = Math.max(-0.6, Math.min(0.6, mine.y - 0.2 - py)); return; }

@@ -200,7 +200,7 @@ describe("Group Photo", () => {
     expect([a.score, b.score]).toEqual([0, P.hide]);
   });
   it("ends with the album, and only then with the results", () => {
-    const { s, run, P } = studio(CLIMB); s.beat = P.photos - 1; s.clock = 0.05;
+    const { s, run, P, people } = studio(CLIMB); people[0].score = 1; s.beat = P.photos - 1; s.clock = 0.05;
     run(P.look + 0.2);
     expect(s.clock).toBeLessThanOrEqual(ALBUM); expect(s.phase).toBe("playing");
     run(P.album + 0.2);
@@ -212,6 +212,15 @@ describe("Group Photo", () => {
     run(0.8, [{ b: true }]);
     expect(b.score).toBe(0);
     expect(a.score).toBeGreaterThan(0);
+  });
+  it("gives tied players one more photo without replaying the album", () => {
+    const { s, run, P, events } = studio(CLIMB); s.beat = P.photos - 1; s.clock = 0.05;
+    run(P.look + P.album + 0.3);
+    expect(s.phase).toBe("playing"); expect(s.clock).toBeGreaterThan(0);
+    run(P.every + P.look + 0.3);
+    expect(s.phase).toBe("results");
+    expect(events.filter((e) => e.k === "do" && e.what === "album")).toHaveLength(1);
+    expect(s.beat).toBe(P.photos + 1);
   });
   it("a late ghost can push a neighbour, but is never in the picture", () => {
     const { sim, s, people: [a, b], run } = studio(CLIMB);
@@ -313,6 +322,18 @@ describe("One Too Many", () => {
 });
 
 describe("Too Slow", () => {
+  it.each([3, 9, 11])("gives all %i players a turn, never in two circles at once", (n) => {
+    const { s, people, run, sim } = round("tooslow", n), T = sim.content.tooslow.main, seen = new Set<string>();
+    s.timer = T.time - 3 * (T.hop + T.turn);
+    for (let i = 0; i < 3; i++) {
+      run(i ? T.hop + T.turn : 0.25);
+      const ids = [...s.things.values()].filter((t) => t.kind === "spot").flatMap((t) => [t.owner, t.target]);
+      expect(ids.length).toBeGreaterThan(0);
+      expect(new Set(ids).size).toBe(ids.length);
+      ids.forEach((id) => seen.add(id));
+    }
+    expect(seen.size).toBe(people.length);
+  });
   it("makes a pair of two hands that face each other, and shows a free hand to whoever has none", () => {
     const { s, people: [a, b, side, far], run } = round("tooslow", 4);
     put(a, 0, 0); put(b, 3, 0, Math.PI); put(side, 1, 2.6, Math.PI / 2); put(far, -4, 0, 0);
@@ -441,7 +462,7 @@ describe("Your Floor, My Screen", () => {
     expect(g.events.some((e) => e.k === "do" && e.what === "fall" && e.id === "f0")).toBe(true);
     put(b, m.x, m.y); g.run(0.1);
     expect(b.z).toBeLessThan(0);
-    g.run(T.fall + 0.2);
+    g.run(T.fall + T.land + 0.2);
     expect([a.z, b.z]).toEqual([0, 0]);
     g.run(T.open);
     put(b, m.x, m.y); g.run(0.1);
@@ -449,7 +470,9 @@ describe("Your Floor, My Screen", () => {
   });
   it("a shout stays on the tile for everybody to see, true or not", () => {
     const g = round("tiles", 2), [a] = g.people, T = g.sim.content.tiles.main;
-    put(a, 0, 0.5, -Math.PI / 2); g.run(DT * 1.5, [{ b: true }]);
+    // Not in the first run, where everybody still learns to count.
+    put(a, 0, 0.5, -Math.PI / 2); g.run(DT * 1.5, [{ b: true }]); g.run(DT); expect([...g.s.things.values()].some((t) => t.kind === "no")).toBe(false);
+    a.meter = 4; g.run(DT * 1.5, [{ b: true }]);
     const no = [...g.s.things.values()].filter((t) => t.kind === "no");
     expect(no).toHaveLength(1);
     expect(no[0].owner).toBe("f0");
@@ -461,20 +484,22 @@ describe("Your Floor, My Screen", () => {
     const g = round("tiles", 4), [a, b, c, late] = g.people, T = g.sim.content.tiles.main, m = middle(4, 2), gate = gateOf(g.s)!;
     g.run(1); expect(gate.v).toBe(T.gate);
     put(a, m.x - 2, m.y); g.run(0.1); put(b, m.x, m.y); g.run(0.1);
-    expect([a.score, b.score]).toEqual([T.first, T.first - 1]);
+    expect([a.score, b.score]).toEqual([0, 0]);
     expect(gate.v).toBeLessThan(T.gate); expect(gate.v).toBeGreaterThan(T.study);
     // Nobody walks through it.
     g.run(1.5, [{ my: -1 }]); expect(rowAt(a.y)).toBe(4);
     put(c, m.x + 2, m.y); g.run(0.1);
     expect(gate.v).toBeLessThanOrEqual(T.study);
-    g.run(T.study); expect(gate.a).toBe(1);
-    put(late, 0, 0.5); g.run(T.breakAfter + 2);
+    g.run(T.study); expect(gate.a).toBe(1); expect([a.score, b.score, c.score]).toEqual([T.first, T.first - 1, T.first - 2]);
+    // Whoever is still on the first roof is carried over the gap. Nobody plays on alone there.
+    put(late, 0, 0.5); g.run(T.breakAfter + 0.3); expect(late.hold).toBe("lift"); expect(late.z).toBeGreaterThan(0);
+    g.run(T.lift); expect([late.hold, late.z, rowAt(late.y)]).toEqual(["", 0, 4]);
     expect(sizeOf(g.s)!.r).toBe(4);
     put(late, middle(3, 2).x, middle(3, 2).y); g.run(0.1); expect(late.z).toBeLessThan(0);
-    g.run(T.fall + 0.1); expect(rowAt(late.y)).toBe(4); expect(late.score).toBe(0);
+    g.run(T.fall + T.land + 0.1); expect(rowAt(late.y)).toBe(4); expect(late.z).toBe(0); expect(late.score).toBe(0);
   });
   it("a true NO that keeps somebody up pays, and so does a lie that drops them", () => {
-    const g = round("tiles", 2), [a, b] = g.people, T = g.sim.content.tiles.main, bad = trap(g, b, 0), good = [bad - 1, bad + 1].find((c) => c >= 0 && c < ACROSS)!;
+    const g = round("tiles", 2), [a, b] = g.people, T = g.sim.content.tiles.main, bad = trap(g, b, 0), good = [bad - 1, bad + 1].find((c) => c >= 0 && c < ACROSS)!; a.meter = b.meter = 4;
     const shout = (col: number) => { put(b, middle(-1, col).x, middle(-1, col).y); put(a, b.x, b.y + 1.6, -Math.PI / 2); a.barrierCd = 0; g.run(DT); g.run(DT * 2, [{ b: true }]); g.run(DT * 2); };
     shout(bad); expect(aimed(g.s, "f0")).toEqual({ row: 0, col: bad, who: "f1" });
     put(b, middle(0, good).x, middle(0, good).y); g.run(0.1);
@@ -482,12 +507,12 @@ describe("Your Floor, My Screen", () => {
     for (const [id, t] of [...g.s.things]) if (t.kind === "no") g.s.things.delete(id);
     shout(good); put(b, middle(0, bad).x, middle(0, bad).y); g.run(0.1);
     expect(b.z).toBeLessThan(0); expect(a.score).toBe(T.saved + T.lied);
-    g.run(T.fall + 0.1); shout(bad); put(b, middle(0, bad).x, middle(0, bad).y); g.run(0.1); expect(a.score).toBe(T.saved + T.lied);
+    g.run(T.fall + T.land + 0.1); shout(bad); put(b, middle(0, bad).x, middle(0, bad).y); g.run(0.1); expect(a.score).toBe(T.saved + T.lied);
   });
   it("ends for everybody at once when the whole bridge comes down, and nobody stays in the air", () => {
-    const g = round("tiles", 4, (c) => { c.tiles.main.rows = 5; c.tiles.main.last = 3; }), [a, b] = g.people, m = middle(5, 2);
+    const g = round("tiles", 4, (c) => { c.tiles.main.rows = 5; c.tiles.main.last = 3; }), [a, b] = g.people, m = middle(5, 2), T = g.sim.content.tiles.main;
     put(a, m.x, m.y); g.run(0.1); expect(a.hold).toBe("done"); expect(a.score).toBe(g.sim.content.tiles.main.finish);
-    put(b, 0, middle(4, 2).y); g.run(3.6); expect(b.z).toBeLessThan(0);
-    g.run(1.6); expect(g.people.every((p) => p.z === 0 && p.hold !== "")).toBe(true);
+    put(b, 0, middle(4, 2).y); g.run(3); expect(b.z).toBe(0); g.run(T.show - 1); expect(b.z).toBeLessThan(0); expect(g.s.phase).toBe("playing");
+    g.run(1.2); expect(g.s.phase).toBe("results"); expect(g.people.every((p) => p.z === 0 && p.hold !== "")).toBe(true);
   });
 });

@@ -144,7 +144,7 @@ export class Photo extends Mini {
     if (s.clock < 0) {
       s.clock -= dt;
       if (s.clock < -P.look) {
-        if (s.clock <= ALBUM ? s.clock < ALBUM - P.album : s.beat >= P.photos && P.album <= 0) this.done = s.timer;
+        if (s.beat > P.photos || (s.clock <= ALBUM ? s.clock < ALBUM - P.album : s.beat >= P.photos && P.album <= 0)) this.done = s.timer;
         else if (s.clock <= ALBUM) return;
         else if (s.beat >= P.photos) { s.clock = ALBUM; S.do("album", "", 0, 0); } else { s.clock = P.every; this.aim(); }
       }
@@ -182,7 +182,7 @@ export class Photo extends Mini {
   }
   override over(): boolean { return this.done >= 0; }
   /** One more photo for whoever is level. */
-  override again(): boolean { this.done = -1; this.s.clock = this.P.every; this.aim(); return true; }
+  override again(): boolean { if (this.s.beat !== this.P.photos || !this.over()) return false; this.done = -1; this.s.clock = this.P.every; this.aim(); return true; }
   override rank(_id: string, p: Player): number[] { return [p.score]; }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {

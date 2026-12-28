@@ -6,7 +6,7 @@ import type { Content } from "../../spec.ts";
 import { drawn } from "../shapes.ts";
 import type { Actor } from "../stage.ts";
 
-// What makes characters more alive in the games that are about people: a face with a mouth for the big moments, and an outline of yourself when somebody stands in front of you.
+// What makes characters more alive in the games that are about people: a face with a mouth for the big moments.
 
 /** The faces, in the order of the picture that they are cut from. */
 export const FACES = ["shock", "laugh", "dizzy", "squeeze", "sad", "happy", "panic", "cool"] as const;
@@ -53,14 +53,3 @@ export function wear(a: Actor, p: Player, content: Content, mood: Mood | null): 
 }
 /** The bone of somebody's head, to squash or to turn it after the animation: in `update` of a stage. */
 export const headOf = (a: Actor): THREE.Object3D | undefined => (a.own.headBone ??= a.hero.obj.getObjectByName("head"));
-
-/** Draws stripes in one colour wherever something stands in front of them. Call it once, for yourself. It returns what clears it away. */
-export function outline(a: Actor, color: string): () => void {
-  let suit: THREE.SkinnedMesh | null = null; a.hero.obj.traverse((o) => { if (o instanceof THREE.SkinnedMesh && o.visible) suit ??= o; });
-  const from = suit as THREE.SkinnedMesh | null; if (!from) return () => {};
-  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.25), depthFunc: THREE.GreaterDepth, depthWrite: false }), o = new THREE.SkinnedMesh(from.geometry, m);
-  // Stripes, so that you still see who is in front.
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", `if (mod(gl_FragCoord.x + gl_FragCoord.y, ${(7 * Math.min(2, devicePixelRatio)).toFixed(1)}) > ${(3.6 * Math.min(2, devicePixelRatio)).toFixed(1)}) discard;`); };
-  o.bind(from.skeleton, from.bindMatrix); o.frustumCulled = false; o.renderOrder = 1; o.castShadow = false; a.hero.obj.traverse((q) => { if (q instanceof THREE.Mesh) q.renderOrder = 2; }); o.renderOrder = 1; from.parent!.add(o);
-  return () => { o.removeFromParent(); m.dispose(); from.renderOrder = 0; };
-}
