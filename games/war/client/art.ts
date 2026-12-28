@@ -106,12 +106,17 @@ export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: st
     vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }",
     fragmentShader: `varying vec2 p; uniform vec3 c, k; ${NOISE}
       void main() {
-        float r = length(p), a = atan(p.y, p.x), turn = a - log(r + .06) * 2.6; vec2 q = vec2(cos(turn), sin(turn)) * r;
-        float dust = fbm(vec3(q * 5., 1.)), fine = fbm(vec3(q * 15., 7.)), arm = pow(max(0., .5 + .5 * cos(turn * 3. + dust * 2.2)), 1.7), fade = smoothstep(1., .25, r);
-        vec3 col = mix(c, vec3(1., .75, .9), .22 * fine) * (arm * .75 + .1) * (dust * 1.1 + .15) * fade * .62;
-        col += vec3(.95, .3, .5) * pow(arm * fine, 3.) * fade * 1.1;
-        col += mix(k, vec3(1.), .3) * (exp(-r * 9.) * .75 + exp(-r * 3.6) * .14);
-        col *= 1. - .55 * smoothstep(.5, .72, fbm(vec3(q * 8., 30.))) * arm;
+        // A broken blue ridge and a hotter, thinner inner lip. Bake the dust once.
+        float r = length(p), turn = atan(-p.y, p.x) - log(r + .06) * 2.6;
+        vec2 q = vec2(cos(turn), sin(turn)) * r;
+        float dust = fbm(vec3(q * 7., 1.)), fine = fbm(vec3(q * 39., 7.));
+        float a = turn * 3. + (dust - .5) * 2.5 + (fine - .5) * .9;
+        float ridge = .5 + .5 * cos(a), seam = .5 + .5 * cos(a + .52);
+        float fade = 1. - smoothstep(.34, 1., r), cloud = dust * (.18 + 1.65 * fine);
+        vec3 col = mix(c, vec3(.12, .68, 1.), dust) * (.04 + pow(ridge, 5.) * 1.25) * cloud;
+        col += mix(k, vec3(1., .16, .45), fine) * pow(seam, 26.) * cloud * cloud * 2.2;
+        col *= 1. - .86 * smoothstep(.48, .64, fbm(vec3(q * 15., 30.)));
+        col = col * fade + k * (exp(-r * 9.) * .62 + exp(-r * 3.6) * .09);
         gl_FragColor = vec4(col, 1.);
       }`,
   });

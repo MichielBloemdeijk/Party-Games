@@ -8,6 +8,7 @@ import type { Campaign } from "../campaign.ts";
 import { DOES, FLIGHT, HELM, flyers, hornOf, pack, style, trailOf, type Pose } from "../helm.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
+import { withOrders } from "./destinations.ts";
 import { cardOf, type Act } from "./helm-card.ts";
 import { Crew, type Rider } from "./crew.ts";
 import { Beams } from "./beams.ts";
@@ -24,7 +25,7 @@ import { Shouts, type Shout } from "./shouts.ts";
 import type { WarView } from "./view.ts";
 
 /** What the page knows and does for whoever flies. */
-export interface Page { view: WarView; send(o: Order): void; seen(): Seen | null; front(): Front | null; mine(): Mine; me: string; side(): number; rules(): Campaign; choosing(): boolean; color(id: string): string; skin(id: string): SkinDef; colors(): string[]; visit(at: string): void; left(): void; calm(): boolean }
+export interface Page { view: WarView; send(o: Order): void; seen(): Seen | null; front(): Front | null; mine(): Mine; me: string; side(): number; rules(): Campaign; choosing(): boolean; color(id: string): string; skin(id: string): SkinDef; colors(): string[]; visit(at: string): void; canBoard(): boolean; left(): void; calm(): boolean }
 interface Other { /** They are at your home now. */ door?: boolean; waved: number; rider: Rider; list: { t: number; p: Pose }[]; does: number; seen: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const LATE = 160;
@@ -150,7 +151,15 @@ export class Helm {
   private tap(x: number, y: number): void {
     let best: World["places"][number] | null = null, close = 60;
     for (const o of this.world.places) { const s = this.page.view.project(this.a.set(o.x, o.y, o.z)); if (s.z > 1) continue; const d = Math.hypot(s.x - x, s.y - y) - this.page.view.scaleAt(this.b.set(o.x, o.y, o.z)) * o.r; if (d < close) { close = d; best = o; } }
-    if (best) { this.pilot.auto = { x: best.x, z: best.z, stop: best.r * 2.5 }; helmTone("open", 0.4); }
+    if (best) {
+      this.pilot.auto = { x: best.x, z: best.z, stop: best.r * 2.5 };
+      this.hint.hidden = true;
+      const owner = this.page.seen()?.war.sides[-1 - best.i]?.people[0];
+      const name = best.i >= 0 ? planetName(best.i) : -1 - best.i === this.page.side() ? "home" : `the ship of ${this.page.seen()?.people[owner ?? ""]?.name ?? "a friend"}`;
+      this.say(`Flying to ${name}`, 1600);
+      this.page.view.ripple(best.i, "#7deaff");
+      helmTone("open", 0.4);
+    }
   }
   private read(): void {
     const k = this.keys, h = this.hands, s = this.stick, has = (...l: string[]) => l.some((c) => k.has(c));
@@ -421,7 +430,7 @@ export class Helm {
     const run = this.race.runners.get(this.page.me), at = this.pilot.speed > FLIGHT.boost * 0.62 || (run && run.next >= 0) ? null : this.closest(), mine = this.page.mine(), front = this.page.front(), choosing = this.page.choosing();
     const o = at === null ? null : this.world.places.find((q) => q.i === at); this.pilot.orbit = o ? { x: o.x, z: o.z, r: o.r } : null;
     if (at !== this.at) { this.at = at; if (at !== null) helmTone("open", 0.22); }
-    const look = at === null ? null : cardOf({ seen, front, mine, me: this.page.me, side, rules: this.page.rules(), choosing, at, carry: this.carry }), key = JSON.stringify([at, look]);
+    const look = at === null ? null : cardOf({ seen, front, mine, me: this.page.me, side, rules: choosing ? withOrders(seen, side, mine) : this.page.rules(), choosing, canBoard: this.page.canBoard(), at, carry: this.carry }), key = JSON.stringify([at, look]);
     if (key !== this.cardKey) {
       const fresh = !this.cardKey.startsWith(`[${at},`); this.cardKey = key; this.card.hidden = !look;
       if (look) {
