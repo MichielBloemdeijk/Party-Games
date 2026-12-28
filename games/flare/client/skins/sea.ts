@@ -20,9 +20,11 @@ const ring = (r: number, w: number, n = 24) => shape(`sea-r${r},${w},${n}`, () =
 const bead = (r: number, n = 6) => shape(`sea-s${r},${n}`, () => new THREE.SphereGeometry(r, n, n - 2));
 const dome = (r: number, n = 10) => shape(`sea-d${r},${n}`, () => new THREE.SphereGeometry(r, n, 4, 0, T, 0, Math.PI / 2));
 /** Half a bead for on a hull, a flat round pane, and a wall without a floor or a roof. */
-const stud = (r: number) => shape(`sea-h${r}`, () => new THREE.SphereGeometry(r, 7, 2, 0, T, 0, Math.PI / 2));
+const stud = (r: number) => shape(`sea-h${r}`, () => new THREE.SphereGeometry(r, 6, 2, 0, T, 0, Math.PI / 2));
 const disc = (r: number, n = 9) => shape(`sea-o${r},${n}`, () => new THREE.CircleGeometry(r, n));
 const wall = (r: number, h: number, n: number, r2: number) => shape(`sea-w${r},${h},${n},${r2}`, () => new THREE.CylinderGeometry(r2, r, h, n, 1, true));
+/** The round end of something: smooth, and open where nobody can see it. */
+const knob = (r: number, n = 8) => shape(`sea-k${r},${n}`, () => new THREE.SphereGeometry(r, n, 4, 0, T, 0, Math.PI * 0.74));
 /** A round body along z: how thick it is at each place, from the back to the front. */
 const hull = (key: string, line: readonly (readonly [z: number, r: number])[], n = 14) => shape(`sea-${key}`, () => new THREE.LatheGeometry(new THREE.SplineCurve(line.map(([z, r]) => new THREE.Vector2(r, z))).getPoints(line.length + 3).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y)), n).rotateX(Math.PI / 2));
 /** A cloth of points: `at` says where the point is that lies u to the side and v along it, both 0..1. */
@@ -49,14 +51,14 @@ const vine = (points: V3[], r1: number, r2: number, m: THREE.Material, n = 5) =>
 /** A window in the side, with a ring around it. */
 const porthole = (x: number, y: number, z: number, r: number, lean = 0) => [part(ring(r, r * 0.3, 8), cream, x, y, z, [0, Math.PI / 2, lean]), part(disc(r * 0.95), light, x + Math.sign(x) * r * 0.15, y, z, [0, Math.PI / 2, lean])];
 /** A propeller in its ring. */
-const screw = (x: number, y: number, z: number, r: number) => [part(ring(r, r * 0.13, 13), cream, x, y, z), part(wall(r * 0.26, r * 0.7, 6, r * 0.05), dark, x, y, z - r * 0.1, [-Math.PI / 2, 0, 0]),
+const screw = (x: number, y: number, z: number, r: number) => [part(ring(r, r * 0.13, 11), cream, x, y, z), part(wall(r * 0.26, r * 0.7, 6, r * 0.05), dark, x, y, z - r * 0.1, [-Math.PI / 2, 0, 0]),
   ...[0, 1, 2].map((i) => part(shape(`sea-b${r}`, () => new THREE.PlaneGeometry(r * 0.42, r * 0.95)), steel, x - Math.sin((i * T) / 3) * r * 0.5, y + Math.cos((i * T) / 3) * r * 0.5, z, [0, 0.5, (i * T) / 3]))];
 const scope = (x: number, y: number, z: number, h: number, r = 0.022) => [part(wall(r, h, 6, r), cream, x, y + h / 2, z), part(box(r * 2.6, r * 2.4, r * 5), cream, x, y + h, z + r * 1.2), part(bead(r * 1.3), light, x, y + h, z + r * 4)];
 /** A round window to look out of, with ribs and a gleam. */
-const bubble = (x: number, y: number, z: number, r: number) => [part(ball(r, 2), pane, x, y, z), part(ring(r * 1.01, r * 0.05, 24), cream, x, y, z, [0, Math.PI / 2, 0]), part(ring(r * 1.01, r * 0.05, 24), cream, x, y, z, [Math.PI / 2, 0, 0]), part(bead(r * 0.3), shine, x - r * 0.42, y + r * 0.72, z + r * 0.38, [0, 0, 0.5], [1, 0.45, 0.8])];
-const lamp = (x: number, y: number, z: number, r: number) => [part(wall(r * 0.8, r * 1.8, 8, r * 1.2), cream, x, y, z - r * 0.6, FLAT), part(bead(r), light, x, y, z + r * 0.3, [0, 0, 0], [1, 1, 0.55])];
+const bubble = (x: number, y: number, z: number, r: number, n = 24) => [part(ball(r, 2), pane, x, y, z), part(ring(r * 1.01, r * 0.05, n), cream, x, y, z, [0, Math.PI / 2, 0]), part(ring(r * 1.01, r * 0.05, n), cream, x, y, z, [Math.PI / 2, 0, 0]), part(bead(r * 0.3), shine, x - r * 0.42, y + r * 0.72, z + r * 0.38, [0, 0, 0.5], [1, 0.45, 0.8])];
+const lamp = (x: number, y: number, z: number, r: number) => [part(wall(r * 0.8, r * 1.8, 8, r * 1.2), cream, x, y, z - r * 0.6, FLAT), part(dome(r, 9), light, x, y, z + r * 0.25, FLAT, [1, 0.6, 1])];
 
-const bud = ink("#a9c9b4", 1, true);
+const bud = ink("#b6b6b6", 1, true);
 const both = (f: (s: number) => THREE.Object3D[]) => [...f(-1), ...f(1)];
 
 const WIDE = [[-0.86, 0.05], [-0.7, 0.2], [-0.3, 0.33], [0.25, 0.36], [0.7, 0.28], [0.9, 0.13], [0.94, 0]] as const;
@@ -69,9 +71,9 @@ function ship(strength: number): THREE.Group {
     ...both((s) => [part(hull("float1", [[-0.24, 0.02], [-0.18, 0.07], [0.05, 0.085], [0.2, 0.05], [0.25, 0]], 10), team, s * 0.39, -0.08, -0.06), part(box(0.2, 0.03, 0.12), cream, s * 0.27, -0.05, -0.06), part(ring(0.083, 0.014, 10), cream, s * 0.39, -0.08, 0.04), ...screw(s * 0.39, -0.08, -0.32, 0.07), ...lamp(s * 0.2, -0.17, 0.28, 0.04), ...porthole(s * 0.262, 0.05, 0, 0.05)]));
   if (strength === 2) return group(
     // Two long hulls, and the bridge between them.
-    part(fin("wing2", [[-0.36, 0.2], [0, 0.34], [0.36, 0.2], [0.36, -0.3], [0, -0.2], [-0.36, -0.3]], 0.07), deepTeam, 0, 0.02, 0), part(hull("mid2", [[-0.42, 0.03], [-0.3, 0.12], [0, 0.17], [0.2, 0.15]], 14), cream, 0, 0.08, 0), ...bubble(0, 0.1, 0.22, 0.155), ...scope(0, 0.2, -0.12, 0.26),
+    part(fin("wing2", [[-0.36, 0.2], [0, 0.34], [0.36, 0.2], [0.36, -0.3], [0, -0.2], [-0.36, -0.3]], 0.07), deepTeam, 0, 0.02, 0), part(hull("mid2", [[-0.42, 0.03], [-0.3, 0.12], [0, 0.17], [0.2, 0.15]], 14), cream, 0, 0.08, 0), ...bubble(0, 0.1, 0.22, 0.155, 14), ...scope(0, 0.2, -0.12, 0.26),
     part(ring(0.05, 0.02, 10), light, 0, 0.255, 0, FLAT),
-    ...both((s) => [part(hull("side2", [[-0.68, 0.04], [-0.5, 0.13], [-0.1, 0.19], [0.4, 0.18], [0.66, 0.11], [0.77, 0]]), team, s * 0.42, 0, 0), part(ring(0.187, 0.022, 18), cream, s * 0.42, 0, 0.36), part(ring(0.165, 0.02, 18), cream, s * 0.42, 0, -0.34),
+    ...both((s) => [part(hull("side2", [[-0.68, 0.04], [-0.5, 0.13], [-0.1, 0.19], [0.4, 0.18], [0.66, 0.11], [0.77, 0]]), team, s * 0.42, 0, 0), part(ring(0.187, 0.022, 14), cream, s * 0.42, 0, 0.36), part(ring(0.165, 0.02, 14), cream, s * 0.42, 0, -0.34),
       ...lamp(s * 0.42, 0.05, 0.71, 0.05), ...[0.18, 0, -0.18].flatMap((z) => porthole(s * 0.605, 0.03, z, 0.045)), ...[0.16, -0.02, -0.2].map((z) => part(stud(0.04), light, s * 0.42, 0.18, z, [0, 0, 0], [1, 0.4, 1])),
       part(fin("tail2", [[0, -0.1], [0.24, -0.2], [0.26, -0.06], [0, 0.2]]), team, s * 0.42, 0.08, -0.5, [0, 0, Math.PI / 2]), part(fin("tail2", [[0, -0.1], [0.24, -0.2], [0.26, -0.06], [0, 0.2]]), deepTeam, s * 0.5, 0, -0.5, [0, 0, s < 0 ? Math.PI : 0]), ...screw(s * 0.42, 0, -0.71, 0.13)]));
   if (strength === 3) return group(
@@ -83,26 +85,27 @@ function ship(strength: number): THREE.Group {
     part(fin("tail3", [[0, -0.12], [0.44, -0.26], [0.46, -0.06], [0, 0.34]], 0.05), team, 0, 0.1, -0.7, [0, 0, Math.PI / 2]),
     ...both((s) => [part(hull("side3", [[-0.5, 0.03], [-0.36, 0.11], [0, 0.15], [0.3, 0.12], [0.42, 0]], 12), deepTeam, s * 0.72, -0.05, -0.12), part(ring(0.146, 0.018, 14), cream, s * 0.72, -0.05, 0.06), ...screw(s * 0.72, -0.05, -0.64, 0.12), ...screw(s * 0.26, 0, -0.86, 0.16),
       part(fin("flap3", [[0, 0.22], [0.34, -0.06], [0.36, -0.2], [0, -0.16]], 0.04), team, s * 0.66, 0.02, 0.42, [s < 0 ? Math.PI : 0, s < 0 ? Math.PI : 0, 0]),
-      ...[0.17, 0.4].flatMap((x) => [part(cone(0.085, 0.3, 10, 0.085), cream, s * x, 0.02, 0.98 - x * 0.45, FLAT), part(cone(0.06, 0.02, 10, 0.06), dark, s * x, 0.02, 1.135 - x * 0.45 - 0.02, FLAT)]),
+      ...[0.17, 0.4].flatMap((x) => [part(wall(0.085, 0.3, 12, 0.085), cream, s * x, 0.02, 0.98 - x * 0.45, FLAT), part(disc(0.084, 12), cream, s * x, 0.02, 1.12 - x * 0.45), part(disc(0.06, 10), dark, s * x, 0.02, 1.13 - x * 0.45)]),
       ...[0.3, 0.1, -0.1, -0.3].map((z) => part(stud(0.05), light, s * 0.4, 0.22, z, [0, 0, s * -0.35], [1, 0.35, 1]))]));
   // A manta as big as a village, with towers on its back.
-  const lift = (s: number) => 0.3 * s * s, front = (s: number) => 1.02 - 1.2 * s ** 1.5, back = (s: number) => -0.95 + 0.62 * s ** 0.7, thick = (s: number) => 0.03 + 0.2 * (1 - s) ** 1.1 + 0.17 * Math.exp(-((s / 0.2) ** 2));
-  const wing = (up: number) => (u: number, v: number): V3 => { const s = Math.abs(u * 2 - 1); return [(u * 2 - 1) * 1.45, lift(s) + up * thick(s) * Math.sin(Math.PI * v ** 0.8) ** 0.7, front(s) + (back(s) - front(s)) * v]; };
-  const top = (x: number, z: number): V3 => { const s = Math.abs(x) / 1.45, v = Math.min(1, Math.max(0, (front(s) - z) / (front(s) - back(s)))); return [x, lift(s) + thick(s) * Math.sin(Math.PI * v ** 0.8) ** 0.7, z]; };
-  const tower = (x: number, z: number, r: number, h: number) => { const [, y] = top(x, z); return [part(wall(r, h, 12, r * 0.85), cream, x, y + h / 2 - 0.04, z), part(ring(r * 0.95, r * 0.14, 13), team, x, y + h - 0.05, z, FLAT), part(dome(r * 0.86), glass, x, y + h - 0.04, z), part(bead(r * 0.25), shine, x - r * 0.35, y + h - 0.04 + r * 0.7, z + r * 0.25), part(wall(r * 0.97, h * 0.16, 12, r * 0.95), light, x, y + h * 0.42, z)]; };
+  const SPAN = 1.25, lift = (s: number) => 0.3 * s * s, front = (s: number) => 1.02 - 1.2 * s ** 1.5, back = (s: number) => -0.95 + 0.62 * s ** 0.7, thick = (s: number) => 0.03 + 0.2 * (1 - s) ** 1.1 + 0.17 * Math.exp(-((s / 0.2) ** 2));
+  const wing = (up: number) => (u: number, v: number): V3 => { const s = Math.abs(u * 2 - 1); return [(u * 2 - 1) * SPAN, lift(s) + up * thick(s) * Math.sin(Math.PI * v ** 0.8) ** 0.7, front(s) + (back(s) - front(s)) * v]; };
+  const top = (x: number, z: number): V3 => { const s = Math.abs(x) / SPAN, v = Math.min(1, Math.max(0, (front(s) - z) / (front(s) - back(s)))); return [x, lift(s) + thick(s) * Math.sin(Math.PI * v ** 0.8) ** 0.7, z]; };
+  const tower = (x: number, z: number, r: number, h: number) => { const [, y] = top(x, z); return [part(wall(r, h, 10, r * 0.85), cream, x, y + h / 2 - 0.04, z), part(ring(r * 0.95, r * 0.14, 10), team, x, y + h - 0.05, z, FLAT), part(dome(r * 0.86, 9), glass, x, y + h - 0.04, z), part(stud(r * 0.25), shine, x - r * 0.35, y + h - 0.04 + r * 0.7, z + r * 0.25), part(wall(r * 0.97, h * 0.16, 10, r * 0.95), light, x, y + h * 0.42, z)]; };
+  const horn = cloth("horn", 7, 6, (u, v) => { const k = 0.105 * Math.sqrt(Math.max(0, 1 - v ** 3)) * (1 - 0.35 * v); return [0.25 + 0.1 * Math.sin(v * 2.6) - 0.06 * v * v + Math.cos(u * T) * k, 0.02 - 0.05 * v + Math.sin(u * T) * k, 0.8 + 0.68 * v]; });
   return group(
-    part(cloth("manta", 22, 7, wing(1)), team), part(cloth("manta2", 22, 4, wing(-0.7)), belly),
+    part(cloth("manta", 20, 7, wing(1)), team), part(cloth("manta2", 20, 3, wing(-0.7)), belly),
     ...tower(0, 0.1, 0.2, 0.28), ...tower(0, -0.42, 0.14, 0.2), ...both((s) => tower(s * 0.42, -0.2, 0.13, 0.22)), ...scope(0, 0.62, 0.1, 0.24, 0.03),
     // Tail and flukes.
     ...vine([[0, 0.08, -0.8], [0, 0.1, -1.1], [0, 0.14, -1.36]], 0.15, 0.06, team, 10), part(fin("fluke", [[0, 0.1], [0.4, -0.12], [0.5, -0.26], [0.2, -0.18], [0, -0.1], [-0.2, -0.18], [-0.5, -0.26], [-0.4, -0.12]], 0.05), team, 0, 0.15, -1.2),
     part(fin("back4", [[0, -0.14], [0.26, -0.24], [0.3, -0.1], [0, 0.24]], 0.05), deepTeam, 0, 0.18, -0.84, [0, 0, Math.PI / 2]),
     ...both((s) => [
       // The two horns beside its mouth, and lamps for eyes.
-      ...vine([[s * 0.26, 0.02, 0.86], [s * 0.33, 0, 1.14], [s * 0.29, -0.02, 1.36], [s * 0.2, -0.02, 1.46]], 0.1, 0.03, team, 8), ...lamp(s * 0.4, 0.1, 0.78, 0.07),
+      part(horn, team, 0, 0, 0, [0, 0, 0], [s, 1, 1]), ...lamp(s * 0.4, 0.1, 0.78, 0.07),
       // Lights along its wings.
-      ...[0.36, 0.56, 0.76, 0.95, 1.12, 1.26].map((x, i) => { const sx = x / 1.45, [, y, z] = top(x, front(sx) - 0.13 - 0.03 * i); return part(stud(0.05 - i * 0.004), light, s * x, y, z, [0, 0, 0], [1, 0.5, 1]); }),
-      ...[0.62, 0.86, 1.08].map((x) => { const [, y, z] = top(x, back(x / 1.45) + 0.24); return part(stud(0.07), cream, s * x, y - 0.005, z, [0, 0, 0], [1.3, 0.3, 1]); }),
-      part(hull("pod4", [[-0.4, 0.05], [-0.25, 0.13], [0.1, 0.16], [0.34, 0.1], [0.42, 0]], 12), cream, s * 0.62, -0.02, -0.46), ...screw(s * 0.62, -0.02, -0.92, 0.17), ...screw(s * 0.24, 0.02, -1, 0.15)]));
+      ...[0.36, 0.56, 0.76, 0.95, 1.12].map((x, i) => { const sx = x / SPAN, [, y, z] = top(x, front(sx) - 0.13 - 0.03 * i); return part(stud(0.05 - i * 0.004), light, s * x, y, z, [0, 0, 0], [1, 0.5, 1]); }),
+      ...[0.62, 0.86].map((x) => { const [, y, z] = top(x, back(x / SPAN) + 0.24); return part(stud(0.07), cream, s * x, y - 0.005, z, [0, 0, 0], [1.3, 0.3, 1]); }),
+      part(hull("pod4", [[-0.4, 0.05], [-0.25, 0.13], [0.1, 0.16], [0.34, 0.1], [0.42, 0]], 9), cream, s * 0.62, -0.02, -0.46), ...screw(s * 0.62, -0.02, -0.92, 0.17), ...screw(s * 0.24, 0.02, -1, 0.15)]));
 }
 
 /** Where the propellers are. */
@@ -114,16 +117,17 @@ const heap = (key: string, wide: number, high: number, wild: number, n = 13) => 
 /** Small round flowers in the colour of the empire, all around. */
 const garden = (r: number, y: number, n: number, size: number) => Array.from({ length: n }, (_, i) => { const a = ((i + 0.3 * Math.sin(i * 5)) / n) * T; return part(bead(size * (0.8 + 0.35 * Math.sin(i * 7) ** 2)), bud, Math.cos(a) * r, y, Math.sin(a) * r, [0, 0, 0], [1, 0.75, 1]); });
 
-const gold = ink("#ffb800", 0, true), lemon = ink("#ffd83a", 0, true), tip = ink("#fff0a0", 1, true);
+// Plum is nobody's colour. The big round tips are for the empire, and grey as long as there is none.
+const plum = ink("#a63aa0", 0, true), mauve = ink("#c45bbb", 0, true), tip = ink("#b6b6b6", 1, true);
 function reef(): THREE.Group {
-  const g = group(part(heap("reef", 0.8, 0.34, 0.12), rock), ...garden(0.74, -0.22, 9, 0.12)), rnd = dice(3);
+  const g = group(part(heap("reef", 0.8, 0.34, 0.12), rock), ...garden(0.74, -0.22, 6, 0.13)), rnd = dice(3);
   const grow = (a: V3, dir: THREE.Vector3, long: number, r: number, left: number) => {
     const b: V3 = [a[0] + dir.x * long, a[1] + dir.y * long, a[2] + dir.z * long];
-    g.add(limb(a, b, r, r * 0.78, left > 1 ? gold : lemon, 5), part(left ? bead(r * 0.8, 5) : bead(r * 1.35), left ? gold : tip, ...b));
-    if (left) for (const s of [-1, 1]) grow(b, dir.clone().applyAxisAngle(new THREE.Vector3(rnd() - 0.5, 1, rnd() - 0.5).normalize(), s * (0.55 + rnd() * 0.3)).add(new THREE.Vector3(0, 0.22, 0)).normalize(), long * 0.8, r * 0.76, left - 1);
+    g.add(limb(a, b, r, r * 0.8, left > 1 ? plum : mauve, 5), left ? part(bead(r * 0.82, 5), left > 1 ? plum : mauve, ...b) : part(knob(r * 2.05), tip, ...b));
+    if (left) for (const s of [-1, 1]) grow(b, dir.clone().applyAxisAngle(new THREE.Vector3(rnd() - 0.5, 1, rnd() - 0.5).normalize(), s * (0.6 + rnd() * 0.3)).add(new THREE.Vector3(0, 0.22, 0)).normalize(), long * 0.8, r * 0.8, left - 1);
   };
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * T + 0.3; grow([Math.cos(a) * 0.12, -0.12, Math.sin(a) * 0.12], new THREE.Vector3(Math.cos(a), 0.62 + 0.3 * (i % 2), Math.sin(a)).normalize(), 0.34, 0.085, 2); }
-  grow([0, -0.1, 0], new THREE.Vector3(0.1, 1, 0).normalize(), 0.36, 0.1, 2);
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * T + 0.3; grow([Math.cos(a) * 0.12, -0.12, Math.sin(a) * 0.12], new THREE.Vector3(Math.cos(a), 0.66 + 0.2 * (i % 2), Math.sin(a)).normalize(), 0.34, 0.095, 2); }
+  grow([0, -0.1, 0], new THREE.Vector3(0.1, 1, 0).normalize(), 0.34, 0.1, 2);
   return g;
 }
 
@@ -218,22 +222,22 @@ function building(kind: Kind): THREE.Group {
 /** Deep sea */
 export const sea: Skin = {
   name: "Deep sea",
-  ship, engines: SCREWS, flame: 0.6, bubbles: true,
+  ship, engines: SCREWS, flame: 0.6, bubbles: true, water: true,
   place: (k: Place) => k === "sun" ? reef() : k === "giant" ? clam() : k === "dwarf" ? worms() : group(...jelly(-0.24, 0.3, -0.1, 0.66, pink, rose, 1), ...jelly(0.55, 0.22, -0.5, 0.31, violet, lilac, 2), ...jelly(0.12, 0.02, 0.66, 0.3, violet, lilac, 3)),
   hot: smoker, building,
   // Bubbles that went around with the current.
   spot: () => group(part(ball(0.62, 2), glass), part(bead(0.2), shine, -0.22, 0.52, 0.2, [0, 0, 0.4], [1, 0.5, 0.8]), part(ball(0.28, 1), glass, 0.62, 0.3, 0.2), part(ball(0.18, 1), glass, -0.5, 0.5, -0.5)),
   sky: `vec3 sky(vec3 d) {
     vec3 up = normalize(vec3(.3, .8, -.5)), a = normalize(cross(up, vec3(0., 0., 1.))), b = cross(a, up); float y = d.y, near = max(0., dot(d, up));
-    vec3 c = mix(vec3(.002, .014, .04), vec3(.006, .07, .125), smoothstep(-.5, .12, y)); c = mix(c, vec3(.02, .22, .27), smoothstep(.0, .6, y));
+    vec3 c = mix(vec3(.002, .014, .04), vec3(.006, .07, .125), smoothstep(-.5, .12, y)); c = mix(c, vec3(.014, .17, .22), smoothstep(.0, .7, y));
     c *= .75 + .5 * fbm(d * 2.2 + 3.);
     // Mountains far away, in two rows, and the water between them.
     vec2 w = normalize(d.xz); for (int i = 0; i < 2; i++) { float f = float(i), h = fbm(vec3(w * (2.2 + f * 1.7), f * 9. + 2.)); h = h * h * .62 - .1 - f * .05; c = mix(c, mix(vec3(.006, .06, .10), vec3(.002, .024, .05), f) * (.7 + .6 * smoothstep(-.3, .3, y)), smoothstep(.012, -.004, y - h)); }
     // Shafts of light that all come from one place above.
     vec2 q = vec2(dot(d, a), dot(d, b)); q /= max(.001, length(q)); float ray = noise(vec3(q * 4. + 20., 1.)) * .55 + noise(vec3(q * 11. + 40., 5.)) * .45; ray = pow(smoothstep(.38, .85, ray), 1.5);
-    c += vec3(.16, .62, .6) * ray * smoothstep(-.6, .5, dot(d, up)) * smoothstep(-.35, .2, y) * .42 * (.45 + near);
+    c += vec3(.16, .62, .6) * ray * smoothstep(-.6, .5, dot(d, up)) * smoothstep(-.35, .2, y) * .26 * (.45 + .6 * near);
     // The surface, where the light breaks.
-    c += vec3(.3, .85, .78) * (pow(near, 5.) * .34 + pow(near, 28.) * .5); vec2 s = d.xz / max(.12, y); float net = 1. - abs(noise(vec3(s * 9. + 90., 2.) + fbm(vec3(s * 5. + 50., 7.)) * 1.4) * 2. - 1.); c += vec3(.3, .8, .75) * pow(net, 7.) * smoothstep(.45, .9, y) * .11;
+    c += vec3(.3, .85, .78) * (pow(near, 5.) * .16 + pow(near, 28.) * .4); vec2 s = d.xz / max(.12, y); float net = 1. - abs(noise(vec3(s * 9. + 90., 2.) + fbm(vec3(s * 5. + 50., 7.)) * 1.4) * 2. - 1.); c += vec3(.3, .8, .75) * pow(net, 7.) * smoothstep(.45, .9, y) * .11;
     // Little living things that drift by.
     vec3 g = d * 60., i3 = floor(g); float k = hash(i3 + 3.); if (k > .972) c += vec3(.4, .95, .85) * smoothstep(.16, 0., length(fract(g) - .5 - (vec3(hash(i3 + 1.), hash(i3 + 2.), hash(i3 + 5.)) - .5) * .5)) * (.1 + .5 * hash(i3 + 9.));
     return c; }`,
