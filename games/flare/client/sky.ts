@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { software } from "../../../core/client/device.ts";
+import { colourTarget, software } from "../../../core/client/device.ts";
 import { ADD, clock } from "./look.ts";
 
 const NOISE = `
@@ -19,7 +19,7 @@ export class Sky {
   private stars: THREE.Points;
   constructor(renderer: THREE.WebGLRenderer) {
     const size = software ? 256 : renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches ? 1024 : 640;
-    const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const target = new THREE.WebGLCubeRenderTarget(size, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const ball = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthTest: false, toneMapped: false, defines: { OCTAVES: software ? 4 : 7 },
       vertexShader: "varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",

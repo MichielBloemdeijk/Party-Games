@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { solid } from "../../../core/client/device.ts";
+import { colourTarget, solid } from "../../../core/client/device.ts";
 import { fuse } from "../../../core/client/fuse.ts";
 import type { Building } from "../map.ts";
 import type { Unit } from "../finale.ts";
@@ -100,7 +100,7 @@ float fbm(vec3 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a *
 
 /** Draws a spiral galaxy once into a texture, to lie below the systems. */
 export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: string, size: number): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLRenderTarget(size, size, { type: colourTarget });
   const mat = new THREE.ShaderMaterial({
     uniforms: { c: { value: new THREE.Color(arms) }, k: { value: new THREE.Color(core) } }, depthTest: false,
     vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }",

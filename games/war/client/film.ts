@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { filmSamples } from "../../../core/client/device.ts";
 
 /**
  * How the picture gets its glow and its colours. Written for this map, where hundreds of tiny shiny things are often smaller than one
@@ -20,7 +21,7 @@ export class Film {
   readonly look = { glow: 0.5, rush: 0 };
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.Camera, samples = 4) {
     const half = { type: THREE.HalfFloatType } as const;
-    this.scene_ = new THREE.WebGLRenderTarget(4, 4, { ...half, samples });
+    this.scene_ = new THREE.WebGLRenderTarget(4, 4, { ...half, samples: filmSamples(samples) });
     for (let i = 0; i < LEVELS; i++) { this.down.push(new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false })); if (i < LEVELS - 1) this.up.push(new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false })); }
     const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
     // The first step weighs bright pixels less, so that one of them does not decide what the glow does.

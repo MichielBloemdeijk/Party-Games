@@ -2,6 +2,14 @@
 
 Small parts in `core/client/` that make a game look good. They work together, and each also works alone. To see them all, run `npm run dev minigames` and open `/docs/gallery/?mood=day` on the address it prints. The moods are `day`, `dusk`, `night`, `indoor`, `space`, `party` and `plain`. Good examples to copy from: `games/minigames/client/stages/rocket.ts` and `sheep.ts`.
 
+## Graphics on this device
+
+Choose **Settings → Graphics** on the main menu. **Max** is the default. It starts with the usual full effects and keeps the existing adjustments for screen size and slow frames. **Low** uses the lighter materials, fewer effects and a smaller drawing buffer. Text and touch controls keep their normal size.
+
+The browser remembers the choice for all games at this address. Open a game or choose **Reload now** on the main menu to apply it. You can also change it in the lobby or pause settings. A running game keeps its renderer until the page loads again, so changing the setting never disconnects you.
+
+WebGL 2 is required. The browser uses the lighter path automatically if it renders on the CPU or lacks renderable half floats. In the latter case, use `colourTarget` from `device.ts` for sky and map textures so they work with ordinary colour buffers. Use `filmSamples` to choose a sample count supported by both colour and depth.
+
 ## Light, sky and film: `studio.ts`
 
 Take your own lights, background and `renderer.render` away, and use this:

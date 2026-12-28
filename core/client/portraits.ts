@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
-import { software } from "./device.ts";
+import { cpu, software } from "./device.ts";
 import { ModernBody, loadModels } from "./models.ts";
 
 /** Light for characters that are shown to look at, from the front, with a cold edge from behind. */
@@ -18,7 +18,7 @@ let tools: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Pe
 async function drawn(gl: WebGL2RenderingContext): Promise<void> {
   const sign = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!sign) return;
   gl.flush();
-  for (let i = 0; i < 200 && gl.getSyncParameter(sign, gl.SYNC_STATUS) === gl.UNSIGNALED; i++) await new Promise((r) => setTimeout(r, software ? 30 : 4));
+  for (let i = 0; i < 200 && gl.getSyncParameter(sign, gl.SYNC_STATUS) === gl.UNSIGNALED; i++) await new Promise((r) => setTimeout(r, cpu ? 30 : 4));
   gl.deleteSync(sign);
 }
 async function warm(color: string, skin: SkinDef): Promise<NonNullable<typeof tools>> {
@@ -46,7 +46,7 @@ export function portrait(color: string, skin: SkinDef, whole = false): Promise<s
   if (old) return old;
   const made = queue.then(loadModels).then(async () => {
     // One at a time, so that the page stays smooth. Without a graphics card every picture costs a lot, so there is more time in between.
-    await new Promise((r) => setTimeout(r, software ? 60 : 4));
+    await new Promise((r) => setTimeout(r, cpu ? 60 : 4));
     const tools = await warm(color, skin);
     const body = new ModernBody(color, skin);
     tools.scene.add(body.obj);
@@ -92,7 +92,7 @@ export class LineUp {
   draw(all: Someone[], spot: (id: string) => Element | null): void {
     const now = performance.now() / 1000, dt = Math.min(0.05, now - this.last), box = this.canvas.parentElement?.getBoundingClientRect();
     this.last = now;
-    if (!this.ready || !box?.width || (software && this.skip++ % 3)) return;
+    if (!this.ready || !box?.width || (cpu && this.skip++ % 3)) return;
     if (!this.renderer) {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !software, alpha: true });
       this.renderer.setPixelRatio(Math.min(2, devicePixelRatio) * (software ? 0.6 : 1));
@@ -120,7 +120,7 @@ export class LineUp {
       b.body.obj.visible = b.stand.visible = !!at?.width;
       if (!at?.width) return;
       const unit = Math.min(at.height / 2.75, at.width / 1.6), pop = Math.min(1, (now - b.born) / 0.35), grow = unit * (pop < 1 ? 1 - (1 - pop) ** 3 : 1), x = at.left - box.left + at.width / 2, y = box.bottom - at.bottom + unit * 0.36;
-      b.body.pose({ ...still, dt: software ? dt * 3 : dt, aim: Math.PI / 2 + Math.sin(now * 0.7 + i * 2.1) * 0.35, cheer: p.happy });
+      b.body.pose({ ...still, dt: cpu ? dt * 3 : dt, aim: Math.PI / 2 + Math.sin(now * 0.7 + i * 2.1) * 0.35, cheer: p.happy });
       b.body.obj.position.set(x, y, 0); b.body.obj.scale.setScalar(grow); b.body.obj.rotation.x = 0.12;
       b.stand.position.set(x, y - unit * 0.06, 0); b.stand.scale.setScalar(unit); b.stand.rotation.x = 0.3;
     });
