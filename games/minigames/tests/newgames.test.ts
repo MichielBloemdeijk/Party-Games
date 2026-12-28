@@ -110,7 +110,7 @@ describe("Cheers", () => {
   function bar() {
     const g = round("cheers", 3), [a, b, c] = g.people, C = g.sim.content.cheers.main;
     for (const t of g.s.things.values()) if (t.kind === "tap") t.n = 0;
-    put(a, 0, 0); put(b, 0, 1.3); put(c, 0, -4);
+    put(a, 0, 0); put(b, 0, 1.3); put(c, 0, -3);
     a.meter = 0.8; b.meter = 0.4; c.meter = 0.5;
     g.s.clock = 5;
     return { ...g, a, b, c, C };
@@ -139,7 +139,23 @@ describe("Cheers", () => {
     const { run, a, c, s, C } = bar();
     s.clock = 0.1;
     run(0.2, [{ b: true }]);
-    expect([a.score, c.score]).toEqual([Math.round(80 * C.covered), 50]);
+    expect(s.clock).toBeLessThan(0);
+    run(C.party, [{ b: true }]);
+    expect(a.score).toBe(Math.round(C.full * 0.8 * C.covered));
+    // The fullest glass of all gets a little extra, also when it is only half full.
+    expect(c.score).toBe(Math.round(C.full * 0.5) + C.best);
+  });
+  it("takes everybody to the middle, and pays them all at the same moment", () => {
+    const { run, a, b, c, s, events, C } = bar();
+    s.clock = 0.02; put(a, -5, 3); put(b, 5, -3);
+    run(0.9);
+    for (const p of [a, b, c]) expect(Math.hypot(p.x, p.y)).toBeLessThan(3);
+    expect([a.score, b.score, c.score]).toEqual([0, 0, 0]);
+    const first = () => [a, b, c].filter((p) => p.score > 0).length;
+    for (let t = 0; t < C.party; t += DT) { run(DT / 2); expect([0, 3]).toContain(first()); }
+    expect(first()).toBe(3);
+    expect(events.filter((e) => e.k === "do" && e.what === "paid")).toHaveLength(1);
+    expect(s.clock).toBeGreaterThan(C.every - 1.5);
   });
   it("lets you slip on a puddle, unless you walk slowly", () => {
     const { sim, run, a, c, C } = bar();
@@ -147,18 +163,18 @@ describe("Cheers", () => {
     sim.shove(a, 0, 1, 30); run(0.5);
     const wet = [...sim.state.things.values()].find((t) => t.kind === "wet")!;
     expect(wet).toBeTruthy();
-    a.x = 6; wet.x = 0; wet.y = -4; wet.v = 9; wet.owner = "";
-    put(c, -1.8, -4); run(0.8, [{}, {}, { mx: 0.4 }]);
+    a.x = 5; wet.x = 0; wet.y = -3; wet.v = 9; wet.owner = "";
+    put(c, -1.8, -3); run(0.8, [{}, {}, { mx: 0.4 }]);
     expect(c.stun).toBe(0);
-    put(c, -1.8, -4); run(0.35, [{}, {}, { mx: 1 }]);
+    put(c, -1.8, -3); run(0.35, [{}, {}, { mx: 1 }]);
     expect(c.stun).toBeGreaterThan(0);
     expect(C.slipFrom).toBeGreaterThan(C.calm);
   });
   it("doubles the last toast", () => {
     const { run, c, s, C } = bar();
     s.beat = C.toasts - 1; s.clock = 0.05;
-    run(0.1);
-    expect(c.score).toBe(100);
+    run(C.party * 1.5);
+    expect(c.score).toBe(Math.round(C.full * 0.5) * 2);
   });
 });
 
