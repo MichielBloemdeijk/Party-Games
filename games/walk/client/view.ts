@@ -101,7 +101,7 @@ export class View {
     const was = this.drive, tau = 0.32; this.drive = END - this.lag - (this.ending ? -W.speed * tau * (1 - Math.exp(-(this.won >= 0 || state.pause > 0 ? 9 : arrived) / tau)) : W.speed * (lastAt - T));
     const v = this.fresh ? W.speed : Math.max(0, Math.min(30, (this.drive - was) / Math.max(dt, 0.004))); if (dt > 0.001) this.speed = ease(this.speed, v, 12, dt);
     const X = this.drive, late = near01((T / length) * 0.9 + 0.08);
-    this.land.update(state.seed, routeOf(L.moments), L, ROAD, STRETCH, X + 14, this.light, () => ["road", "road"], dt);
+    this.land.update(state.seed, routeOf(L.moments), L, ROAD, STRETCH, X + 14, this.light, dt);
     const P = this.land.path;
     this.air.update(L, 0.12 + late * 0.6, 0, 0, V.fog, this.camera.position, real); this.studio.rig.set(this.air.look as Look, false); this.studio.sky.set(this.air.look as Look);
     const grade = this.studio.film.grade, night = AIR.night.value; grade.bloom = 0.32 + night * 0.24; grade.glowFrom = 1.35 - night * 0.25; grade.exposure = 1.1 + night * 0.16; grade.vignette = 0.16 + night * 0.1;
@@ -143,13 +143,13 @@ export class View {
   private lean: number[] = []; private brakes = 0;
 
   private moveCamera(state: BusState, dt: number): void {
-    const cam = this.camera, long = state.long + 5.4, wide = state.wide + 4.6, t = Math.tan((cam.fov * Math.PI) / 360), across = this.upright ? wide : long, down = this.upright ? long * 0.86 : wide * 0.95;
+    const cam = this.camera, long = state.long + 5.4, wide = state.wide + 4.6, t = Math.tan((cam.fov * Math.PI) / 360), across = this.upright ? wide : long, down = this.upright ? long * (state.long > 15 ? 0.95 : state.long > 10 ? 0.88 : 0.8) : wide * 0.95;
     // Room for the buttons of a phone, and for the board.
     const want = Math.max(across / (2 * t * cam.aspect), down / (2 * t)) * (this.upright ? 1.12 : this.mobile ? 1.08 : 1.04) * 1; this.ahead = this.fresh ? 0 : ease(this.ahead, this.ending > 0.3 ? 2.4 : 0, 2.2, dt); this.far = this.fresh ? want : this.far + (want - this.far) * Math.min(1, dt * 2.4);
     const steep = this.upright ? 1.02 : 0.94, back = Math.cos(steep) * this.far, up = Math.sin(steep) * this.far, a = this.a, trauma = Math.max(this.fx.trauma, this.out.trauma), k = trauma * trauma * 0.5 * this.content.view.main.shake, n = performance.now() / 1000;
-    const board = (this.mobile ? 0.9 : 1.5) + this.ahead, lx = this.upright ? -back - 0.4 + this.ahead * 0.6 : board, low = this.mobile ? 0.75 : 0.25, lz = this.upright ? 0 : back + low;
+    const rear = state.long > 15 ? 1.5 : 0.8, board = (this.mobile ? 0.9 : 1.5) + this.ahead, lx = this.upright ? -back - rear + this.ahead * 0.6 : board, low = this.mobile ? 0.75 : 0.25, lz = this.upright ? 0 : back + low;
     cam.position.set(this.mid.x + Math.cos(a) * lx - Math.sin(a) * lz, this.mid.y + up + 1, this.mid.z + Math.sin(a) * lx + Math.cos(a) * lz);
-    const tx = this.upright ? this.ahead * 0.6 : board, tz = this.upright ? 0 : low + 0.1; cam.lookAt(this.mid.x + Math.cos(a) * tx - Math.sin(a) * tz, this.mid.y + 1.3, this.mid.z + Math.sin(a) * tx + Math.cos(a) * tz);
+    const tx = this.upright ? 0.4 - rear + this.ahead * 0.6 : board, tz = this.upright ? 0 : low + 0.1; cam.lookAt(this.mid.x + Math.cos(a) * tx - Math.sin(a) * tz, this.mid.y + 1.3, this.mid.z + Math.sin(a) * tx + Math.cos(a) * tz);
     if (this.upright) { cam.up.set(0, 1, 0); }
     cam.position.x += Math.sin(n * 61) * k; cam.position.y += Math.sin(n * 53 + 1) * k; cam.position.z += Math.sin(n * 47 + 2) * k;
     this.feel.aim(cam, this.far * 0.6); cam.updateMatrixWorld();
@@ -186,7 +186,7 @@ export class View {
         const lean = this.lean[halfOf(o.x, n)] ?? 0, sway = Math.abs(lean) > 0.2 ? lean : 0, stuck = m.wall !== 0 && m.stun > 0, slide = !held && !seat && (brake || (Math.abs(sway) > 0.4 && !stuck)), dashing = m.dash > 0, stun = m.stun > 0;
         // Whoever holds on hangs like a flag.
         const flag = held ? Math.max(brake ? 1 : 0, Math.abs(sway) * 0.9) : 0; a.slack = ease(a.slack, flag, flag ? 14 : 8, dt); a.squash = ease(a.squash, stuck ? 1 : 0, 24, dt);
-        const root = a.root, pose: HeroPose = { dt, speed: slide || held || seat || stuck ? 0 : a.speed, aim: a.aim, size: 0.98 * W.size, flash: a.flash, body: done && p.place === 1 && !seat ? "cheer" : slide || a.slack > 0.5 ? "fall" : "stand", lean: dashing ? 0.75 : slide ? -0.4 : stun && !stuck ? -0.35 : Math.min(0.24, a.speed * 0.035), limp: slide ? 0.55 : stun ? 0.6 : a.slack * 0.35, spin: 0, hands: null };
+        const root = a.root, pose: HeroPose = { dt, speed: slide || held || seat || stuck ? 0 : a.speed, aim: a.aim, size: 0.98 * W.size, flash: a.flash, body: done && p.place === 1 && !seat ? "cheer" : slide || a.slack > 0.5 ? "fall" : "stand", lean: dashing ? 0.75 : slide ? (brake ? -0.4 : -0.15) : stun && !stuck ? -0.35 : Math.min(0.24, a.speed * 0.035), limp: slide ? 0.55 : stun ? 0.6 : a.slack * 0.35, spin: 0, hands: null };
         let hx = o.x, hy = o.y, h = 0; const upright = !held || a.slack < 0.02;
         root.scale.setScalar(1);
         if (seat) {

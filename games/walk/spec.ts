@@ -31,7 +31,7 @@ export const SPEC = {
     away: num(2.5, 0, 10, "Nobody drops closer to a wheel than this"),
     mirror: bool(false, "Left is right and right is left, for people and not for bots"),
     // The road outside. Only what you see.
-    part: num(90, 40, 300), half: num(3.5, 2, 8), verge: num(2.6, 0, 8), speed: num(11, 0, 30, "How fast the bus drives"),
+    speed: num(11, 0, 30, "How fast the bus drives"),
   },
   wheel: {
     pay: num(1.6, 0.2, 20, "Seconds at the wheel for one point"),
@@ -78,7 +78,7 @@ export const SPEC = {
   skins: SKIN_FIELDS,
   levels: {
     name: text("New road"),
-    moments: text("hill,bridge,road", "What the road looks like"),
+    moments: text("hill,bridge,road", "What the road looks like: road, hill, bridge, farm, crossing"),
     plants: pick("field", ["field", "forest", "coast"]),
     skyColor: color("#3d4470"), glowColor: color("#ff9a5a"), sunColor: color("#ffc27a"), grassColor: color("#6f7a4a"), roadColor: color("#5b5763"), treeColor: color("#3f5240"),
   },

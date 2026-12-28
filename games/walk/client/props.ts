@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
-import { G, mat, put, still } from "./shapes.ts";
+import { G, mat, put } from "./shapes.ts";
 
 const B = G.box, T = G.tube, S = G.ball;
 function legs(g: THREE.Group, m: THREE.Material, at: [number, number][], h: number, r: number): void { at.forEach(([x, z], i) => { const l = new THREE.Group(); l.position.set(x, h, z); l.name = `leg${i}`; put(l, B, m, 0, -h / 2, 0, [r, h, r]); g.add(l); }); }

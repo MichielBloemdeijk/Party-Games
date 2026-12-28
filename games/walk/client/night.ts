@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { Lamps } from "../../../core/client/light.ts";
-import { noiseUniform } from "../../../core/client/shade.ts";
 import { parts, rails, spot } from "./road.ts";
 import type { World } from "./road.ts";
 import { POOLS, pools } from "./ground.ts";
@@ -32,7 +31,7 @@ export class Street {
   /** Where lamp `k` stands on the road, or null when there is no place for it. */
   private place(P: Path, W: World, k: number): { x: number; side: number } | null {
     const x = 14 + k * STEP, s = spot(P.route, W, x);
-    if (x < 0 || s.kind === "tunnel" || P.river(x) > 0.01 || (s.kind === "crossing" && Math.abs(x - rails(s.part, W)) < 5)) return null;
+    if (x < 0 || P.river(x) > 0.01 || (s.kind === "crossing" && Math.abs(x - rails(s.part, W)) < 5)) return null;
     // Only on the far side: the camera hangs above the other one.
     return { x, side: -1 };
   }
@@ -77,34 +76,3 @@ export class Street {
   extra(x: number, y: number, z: number, color: THREE.ColorRepresentation, size: number, pool = 0, floor = 0, power = 1, flicker = 0): void { if (pool > 0 && !software) { this.pool(x, floor, z, color, pool * 1.55, power * 1.5); pool = 0; } if (this.n < MANY + SPARE) this.lamps.set(this.n++, { x, y, z, color, size, pool, floor, power, flicker }); }
 }
 const NONE = { x: 0, y: -99, z: 0, color: "#000000", size: 0, pool: 0 }, LIT = new THREE.Color(2.6, 2.1, 1.4);
-
-const FOLK = 16, ROWS = 6;
-/** The long shadows that the headlights of the bus throw ahead of everybody: legs first, then a body, then a head, all much too long. */
-export class Beams {
-  readonly mesh: THREE.Mesh;
-  private at = new Float32Array(FOLK * 2 * ROWS * 2 * 3); private more = new Float32Array(FOLK * 2 * ROWS * 2 * 4); private n = 0; private v = new THREE.Vector3();
-  constructor(scene: THREE.Object3D) {
-    const g = new THREE.BufferGeometry(), uv = new Float32Array(FOLK * 2 * ROWS * 2 * 2), idx: number[] = [];
-    for (let q = 0; q < FOLK * 2; q++) for (let r = 0; r < ROWS; r++) { const i = (q * ROWS + r) * 2; uv.set([r / (ROWS - 1), -1, r / (ROWS - 1), 1], i * 2); if (r) idx.push(i - 2, i, i - 1, i - 1, i, i + 1); }
-    g.setAttribute("position", new THREE.BufferAttribute(this.at, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setAttribute("more", new THREE.BufferAttribute(this.more, 4)); g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { noise: noiseUniform },
-      vertexShader: "attribute vec4 more; varying vec2 p; varying vec4 m; void main() { p = uv; m = more; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }",
-      // x: how dark, y: where the legs are, z: arms up, w: metres
-      fragmentShader: `varying vec2 p; varying vec4 m; float line(vec2 q, vec2 a, vec2 b, float r) { vec2 d = b - a; return length(q - a - d * clamp(dot(q - a, d) / dot(d, d), 0., 1.)) - r; }
-        void main() { vec2 q = vec2(p.x * 3.6, p.y * 1.15); float s = m.y, d = line(q, vec2(0., -.26 - s * .22), vec2(1.45, -.2), .15); d = min(d, line(q, vec2(0., .26 - s * .22), vec2(1.45, .2), .15)); d = min(d, line(q, vec2(1.5, 0.), vec2(2.35, 0.), .4));
-          float up = m.z; d = min(d, line(q, vec2(2.35, -.42), mix(vec2(1.5, -.72 - s * .1), vec2(3.2, -.85), up), .12)); d = min(d, line(q, vec2(2.35, .42), mix(vec2(1.5, .72 - s * .1), vec2(3.2, .85), up), .12)); d = min(d, length(q - vec2(3.02, 0.)) - .46);
-          float soft = .05 + p.x * .22, k = smoothstep(soft, -soft, d) * m.x * (1. - p.x * .72); if (k < .004) discard; gl_FragColor = vec4(.015, .014, .05, k); }` }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; scene.add(this.mesh);
-  }
-  clear(): void { this.n = 0; }
-  /** Somebody at (x, y) on the road, in front of a bus at `bus`. */
-  add(P: Path, bus: number, x: number, y: number, mid: number, power: number, legs: number, up: number, size: number): void {
-    const d0 = x - bus; if (d0 < 0.8 || d0 > 30 || power <= 0.01) return;
-    for (const lamp of [mid - 0.95, mid + 0.95]) {
-      if (this.n >= FOLK * 2) return;
-      const d = Math.hypot(d0, y - lamp), dx = d0 / d, dy = (y - lamp) / d, long = Math.min(13, 3.4 + d * 0.85) * size, dark = power * smooth((30 - d) / 20) * 0.8, i0 = this.n++ * ROWS * 2;
-      for (let r = 0; r < ROWS; r++) { const u = r / (ROWS - 1), s = u * long - 0.15, w = 0.62 * size * (1 + (s / (d + 3)) * 0.9); for (const k of [-1, 1]) { const i = i0 + r * 2 + (k + 1) / 2; P.at(x + dx * s - dy * w * k, y + dy * s + dx * w * k, 0.06, this.v); this.at.set([this.v.x, this.v.y, this.v.z], i * 3); this.more.set([dark, legs, up, long], i * 4); } }
-    }
-  }
-  done(): void { const g = this.mesh.geometry; g.setDrawRange(0, this.n * (ROWS - 1) * 6); g.attributes.position.needsUpdate = true; g.attributes.more.needsUpdate = true; this.mesh.visible = this.n > 0; }
-}

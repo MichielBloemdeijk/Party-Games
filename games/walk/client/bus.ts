@@ -4,7 +4,7 @@ import { software } from "../../../core/client/device.ts";
 import { bevel, puck } from "../../../core/client/surface.ts";
 import { buttonAt, buttonsFor, seatAt } from "../move.ts";
 import { AIR } from "./air.ts";
-import { G, drawn, mat, paint, put, sign, still } from "./shapes.ts";
+import { G, drawn, mat, paint, put, still } from "./shapes.ts";
 import { Meter } from "./meter.ts";
 import { release } from "./release.ts";
 
