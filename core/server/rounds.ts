@@ -78,6 +78,9 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
     }
     /** Not the room that people see from outside, and news for people in this game is not for here. */
     override announce() {}
+    /** A temporary round must never load or replace a campaign in the main room. */
+    override goOn() {}
+    override writeMatch(_match: object) {}
     override save() {}
     /** Nobody can change anything here. */
     override pickHost() {}

@@ -128,7 +128,6 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       if (this.sim.restore) this.goOn();
-      if (this.sim.onRound) askers.set(game, (r) => this.sim.onRound!(r));
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
 
       // Without this, Colyseus closes the connection with the name of the message as the reason. A long name does not fit, and that ended the whole game.
@@ -191,6 +190,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     announce() {
+      if (this.sim.onRound) askers.set(game, (r) => this.sim.onRound!(r));
       ears.set(game, this.sim);
       live.set(game, () => ({ people: this.ids.size, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
       modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));

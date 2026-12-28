@@ -2,7 +2,7 @@ import { ColyseusTestServer } from "@colyseus/testing";
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { allGames, rounds } from "../core/server/games.ts";
 import { playerId } from "../core/server/player.ts";
 import type { GameDef } from "../core/shared/game.ts";
@@ -51,6 +51,40 @@ test("game.json only offers modes and laws that exist", async () => {
     expect(def.store.loadContent(JSON.parse(JSON.stringify(def.store.diffContent(content))))).toEqual(content);
   }
 });
+
+test("a borrowed Flare round leaves the saved campaign and its replies alone", async () => {
+  const { CampaignSim } = await import("../games/flare/campaign-sim.ts");
+  const { defaultContent } = await import("../games/flare/library.ts");
+  const content = defaultContent();
+  content.modes.evening.countdown = 0;
+  const campaign = new CampaignSim({ content, rng: rngFrom(3) });
+  campaign.addPlayer("captain", "Captain");
+  campaign.setMode("evening"); campaign.setLevel("ember"); campaign.setBots(2);
+  campaign.startMatch();
+  for (let i = 0; i < 80; i++) campaign.tick(0.05);
+  const saved = campaign.unsaved();
+  expect(saved).toMatchObject({ now: { mode: "evening" } });
+  const dir = join(process.env.SAVE_DIR!, "flare"), file = join(dir, "match.json");
+  mkdirSync(dir, { recursive: true });
+  const original = JSON.stringify(saved, null, 2);
+  writeFileSync(file, original);
+  const previous = askers.get("flare"), reply = () => {};
+  askers.set("flare", reply);
+  onTestFinished(() => {
+    if (previous) askers.set("flare", previous); else askers.delete("flare");
+    rmSync(file, { force: true });
+  });
+  const { room } = await start(order({ id: "borrowed", game: "flare", mode: "conquest", level: "ember", seconds: 5 }));
+  expect(room.state.mode).toBe("conquest");
+  expect(askers.get("flare")).toBe(reply);
+  await join_(room, "ann"); await join_(room, "bob");
+  await until(() => room.started);
+  // Advance the clock through the countdown, the round and its result.
+  for (let i = 0; i < 1200 && heard.length < 2; i++) room.step(0.05);
+  await until(() => heard.length > 1);
+  expect(heard[1]).toMatchObject({ id: "borrowed", players: expect.any(Array) });
+  expect(readFileSync(file, "utf8")).toBe(original);
+}, 30_000);
 
 test("a round brings its own people and bots, leaves the normal room alone, and says who came where", async () => {
   const normal = await server.createRoom("crumble", {}), before = JSON.stringify([(normal.state as any).phase, (normal.state as any).mode, (normal.state as any).players.size]);
