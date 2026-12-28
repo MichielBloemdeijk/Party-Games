@@ -117,7 +117,7 @@ export class Hole {
     if (software) { this.plain = makeHole("#ff9a4d", 3.4); this.obj.add(this.plain.obj); return; }
     this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: clock, sky: { value: sky }, k: { value: 1 }, soft: { value: 1 } },
       vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-      fragmentShader: `varying vec3 w; uniform float t, k, soft; uniform sampler2D sky; ${NOISE}
+      fragmentShader: `varying vec3 w; uniform float t, k, soft; uniform sampler2D sky; uniform mat4 projectionMatrix; ${NOISE}
         const float RS = 1.25, OUT = 13.5;
         vec3 heavens(vec3 d) { return textureLod(sky, vec2(atan(d.z, d.x) * .15915494 + .5, asin(clamp(d.y, -1., 1.)) * .31830989 + .5), 0.).rgb; }
         vec4 gas(vec3 p, vec3 v) { float r = length(p.xz), f = (r - 3.3) / 6.4; if (f < 0. || f > 1.) return vec4(0.);
@@ -133,9 +133,12 @@ export class Hole {
             float s = clamp((r - RS * .8) * .2, .05, 1.1); v += p * (-1.5 * RS * h2 / (r2 * r2 * r)) * s; vec3 q = p + v * s;
             if (p.y * q.y < 0.) { vec4 g = gas(mix(p, q, p.y / (p.y - q.y)), normalize(v)); sum += g.rgb * hold; hold *= 1. - g.a; if (hold < .02) break; }
             p = q; }
-          float edge = smoothstep(OUT * .98, OUT * .5, far); vec3 back = in_ ? vec3(0.) : heavens(normalize(v)) + vec3(1., .62, .3) * .02 * smoothstep(.9, .2, far / OUT);
+          // Only close to the hole does it hide what is really there. Further out you see the planets themselves.
+          float edge = smoothstep(7.4, 4.2, far) * smoothstep(0., 5., -b); vec3 back = in_ ? vec3(0.) : heavens(normalize(v)) + vec3(1., .62, .3) * .02 * smoothstep(.5, .2, far / OUT);
           float glow = in_ ? 0. : exp(-max(0., far - 3.25) * .55) * .22; sum += vec3(1., .6, .28) * glow * hold * .8; sum *= soft;
-          float a = max(edge, 1. - hold); gl_FragColor = vec4((sum + back * hold * edge) / max(a, .001), a); }` });
+          float a = max(edge, 1. - hold); if (a < .004) discard; gl_FragColor = vec4((sum + back * hold * edge) / max(a, .001), a);
+          // It is as far away as the hole itself: whatever is closer goes in front of it.
+          vec4 z = projectionMatrix * viewMatrix * vec4((o + v0 * max(-b, 3.)) * k, 1.); gl_FragDepth = clamp(z.z / z.w * .5 + .5, 0., 1.); }` });
     this.card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.card.renderOrder = 0; this.card.frustumCulled = false;
     // After the picture of the hole comes its solid core: nothing behind it shines through, and no glow falls on it.
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor })); this.core.renderOrder = 0.5;

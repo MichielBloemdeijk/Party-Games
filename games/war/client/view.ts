@@ -59,6 +59,8 @@ export class WarView {
   /** A planet or a home that you can't see, because something closer is in front of it. */
   behind(i: number): boolean {
     const e = this.camera.position, o = this.spot(i, this.toward).sub(e), d = o.length(); o.divideScalar(d);
+    // Right behind the black hole you see its light, and not the planet.
+    const mid = -(e.x * o.x + e.y * o.y + e.z * o.z); if (mid > 0 && mid < d && e.lengthSq() - mid * mid < (4.2 * this.hole.want) ** 2) return true;
     for (const [j, g] of this.globes.entries()) { if (j === i || g.gone >= 0) continue; const x = g.x - e.x, y = g.y - e.y, z = g.z - e.z, along = x * o.x + y * o.y + z * o.z; if (along > 0 && along < d - 2 && x * x + y * y + z * z - along * along < R * R * 0.9) return true; }
     return false;
   }
