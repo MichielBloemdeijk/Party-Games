@@ -75,6 +75,8 @@ export interface WarState {
   routes: string[]; titles: Record<Title, number>;
   /** What the council votes about this turn, what it decided for this turn, and where a comet comes down, or -1. */
   motion: Motion | ""; mood: Mood; comet: number;
+  /** Whose vote counted twice at the bell, even if they win the round or somebody returns. */
+  doubleVote?: number;
   /** What the last turn brought, for everybody to see. */
   news: News[];
   /** How the last turn went for everybody at the planet they chose, and what the last chapter paid. */
@@ -366,7 +368,7 @@ export class Campaign {
     return true;
   }
   /** Votes for and against. Whoever is last counts double. */
-  votes(): [yes: number, no: number] { const last = this.behind(), n = (v: number) => this.state.sides.reduce((a, x, i) => a + (x.vote === v ? (i === last ? 2 : 1) : 0), 0); return [n(1), n(0)]; }
+  votes(): [yes: number, no: number] { const last = this.state.doubleVote ?? this.behind(), n = (v: number) => this.state.sides.reduce((a, x, i) => a + (x.vote === v ? (i === last ? 2 : 1) : 0), 0); return [n(1), n(0)]; }
 
   // Events
 
@@ -611,6 +613,7 @@ export class Campaign {
       if (s.rules.economy && !x.leader && x.leaders.length) this.pickLeader(i, x.leaders[0]);
       if (x.plan === "allin" && !this.pay(i, "energy", s.rules.plans.allin)) x.plan = "";
     });
+    if (s.motion) s.doubleVote = this.behind();
     s.phase = "play";
     return s.host = busy[Math.floor(this.rng() * busy.length)];
   }
@@ -751,13 +754,13 @@ export class Campaign {
         if (!played.has(i) || raw[i] > count) return;
         if (raw[i] === 1 && this.owns(i, "disco")) this.add(i, { energy: 3, minerals: 3, science: 3 });
         if (x.dare) { const ok = raw[i] <= half; if (ok) x.stars += this.prize(1); s.news.push({ k: "dare", side: i, ok }); }
-        this.payPlan(i, raw, count, fought.has(i), calm.has(i));
+        this.payPlan(i, raw, count, fought.has(i), calm.has(i), lead);
         if (count > 1) { const at = (raw[i] - 1) / (count - 1); x.points += 1 - at; x.form = [(x.form?.[0] ?? 0) + at, (x.form?.[1] ?? 0) + 1]; }
       });
       if (s.comet >= 0) { const o = s.planets[s.comet].owner; if (o >= 0) { s.sides[o].stars += this.prize(star.comet); s.news.push({ k: "comet", side: o, planet: s.comet }); } }
       // Pirates steal from everybody next door, from what their planet is made of.
       s.planets.forEach((p, i) => { if (p.guest === "pirates" && p.owner < 0) for (const o of new Set(p.next.map((j) => s.planets[j].owner))) if (o >= 0 && s.sides[o].goods[p.kind] > 0) { s.sides[o].goods[p.kind]--; s.news.push({ k: "robbed", side: o, planet: i }); } });
-      this.decide(raw);
+      this.decide(raw, lead);
       this.countTitles();
     }
     s.choices = {}; s.aims = aims;
@@ -803,7 +806,7 @@ export class Campaign {
   /** The place somebody has to reach to do better than they usually do. For whoever always wins, that is first again. */
   usual(side: number, count: number): number { const [sum, games] = this.state.sides[side].form ?? [0, 0]; return Math.max(1, Math.min(count, Math.ceil(1 + (games ? sum / games : 0.5) * (count - 1)) - 1)); }
   /** What the result meant for somebody with a plan. */
-  private payPlan(side: number, raw: number[], count: number, fought: boolean, calm: boolean): void {
+  private payPlan(side: number, raw: number[], count: number, fought: boolean, calm: boolean, lead: number): void {
     const s = this.state, x = s.sides[side], { plans, star } = s.rules, all = (n: number): Part => ({ energy: n, minerals: n, science: n });
     if (!x.plan) return;
     let ok = true, n = 0;
@@ -812,17 +815,18 @@ export class Campaign {
     if (x.plan === "dayoff") { ok = raw[side] <= Math.ceil(count / 2); n = (ok ? plans.rest + plans.tan : plans.rest) * (this.led(side, "sunny") ? 2 : 1); this.add(side, all(n)); }
     if (x.plan === "allin") { ok = fought || raw[side] === 1 || (calm && raw[side] <= Math.ceil(count / 3)); if (ok) { n = star.allin; x.stars += this.prize(n); } }
     if (x.plan === "feud") {
+      if (raw[x.foe] > count) return;
       ok = raw[side] < raw[x.foe]; const win = ok ? side : x.foe, lose = ok ? x.foe : side;
-      if (raw[side] !== raw[x.foe]) { const most = ok && x.foe === this.leader() ? plans.feudLeader : plans.feud; for (let k = 0; k < most; k++) { const g = s.sides[lose].goods, rich = [...KINDS].sort((a, b) => g[b] - g[a])[0]; if (g[rich] < 1) break; g[rich]--; this.add(win, { [rich]: 1 }); n++; } }
+      if (raw[side] !== raw[x.foe]) { const most = ok && x.foe === lead ? plans.feudLeader : plans.feud; for (let k = 0; k < most; k++) { const g = s.sides[lose].goods, rich = [...KINDS].sort((a, b) => g[b] - g[a])[0]; if (g[rich] < 1) break; g[rich]--; this.add(win, { [rich]: 1 }); n++; } }
     }
     s.news.push({ k: "plan", side, plan: x.plan, ok, n, foe: x.foe });
   }
   /** The council. More votes for than against, or it is a no. */
-  private decide(raw: number[]): void {
+  private decide(raw: number[], lead: number): void {
     const s = this.state, m = s.motion;
     s.mood = "";
     if (!m) return;
-    const [yes, no] = this.votes(), ok = yes > no, last = this.behind(), lead = this.leader(), won = s.sides.map((_, i) => i).filter((i) => raw[i] === 1), all = s.sides.map((_, i) => i).filter((i) => !s.sides[i].away);
+    const [yes, no] = this.votes(), ok = yes > no, last = s.doubleVote ?? this.behind(), won = s.sides.map((_, i) => i).filter((i) => raw[i] === 1), all = s.sides.map((_, i) => i).filter((i) => !s.sides[i].away);
     let side = -1;
     if (m === "tax") { if (ok) { side = last; if (lead >= 0) for (const k of KINDS) { const n = Math.min(3, s.sides[lead].goods[k]); s.sides[lead].goods[k] -= n; this.add(last, { [k]: n }); } } else for (const i of all) this.add(i, { energy: 2, minerals: 2, science: 2 }); }
     if (m === "parade") for (const i of all) { if (ok) for (const c of s.sides[i].crew) this.train(i, c, 2); else this.launch(i); }
@@ -830,6 +834,7 @@ export class Campaign {
     if (m === "fair") { for (const i of ok ? all : won) this.add(i, { science: ok ? 5 : 15 }); if (!ok) side = won[0] ?? -1; }
     if (m === "medal") { for (const i of ok ? [last] : won) s.sides[i].stars += this.prize(1); side = ok ? last : won[0] ?? -1; }
     if (m === "holiday") s.mood = ok ? "peace" : "wild";
+    delete s.doubleVote;
     s.news.push({ k: "council", motion: m, yes: ok, side });
   }
   /** What is new this turn: an event for everybody, something to vote about, or a comet. */
