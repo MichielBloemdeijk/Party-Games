@@ -77,23 +77,26 @@ export class Panels {
     const strip = this.root.querySelector(".strip");
     if (strip && offset) strip.scrollLeft = offset;
   }
-  /** All ships in a row, with the faces of who is aboard behind the portholes, and the planet of the same owner next to it. */
+  /** Your friends, each with their ship and where they are. One tap and you are there. Bots come last, and your own ship is the button at the top. */
   private ships(): Node[] {
     const { state, me } = this.desk, self = state.players.get(me)!, go = (o: { k: "visit" | "planet"; id: string }) => () => { this.desk.order(o); this.tools.set(""); tune([392, 587], 0.07); };
     const name = (text: string) => el("b", { className: "name" }, text), there = (yes: (q: Player) => boolean) => [...state.players.values()].filter((q) => q.alive && yes(q));
     const port = (q: Player) => { const w = el("span", { className: "port", title: q.name }, face(colorOf(q), skinOf(this.desk.content() as never, q))); w.style.setProperty("--c", colorOf(q)); return w; };
-    const globe = (id: string, big: boolean) => {
-      const h = state.homes.get(id)!, crowd = there((q) => q.on === HOME + h.slot), mail = id === me && h.unread, b = el("button", { className: `globe${self.on === HOME + h.slot ? " here" : ""}${mail ? " mail" : ""}`, ariaLabel: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, title: "Planet", onclick: go({ k: "planet", id }) }, el("i", {}, this.pics.home(id, h)), ...(big ? [name(h.name || "Somebody"), ...(keepsakes(h).length ? [el("small", {}, keepsakes(h)[0].title)] : [])] : []), ...(crowd.length ? [el("span", { className: "crowd" }, ...crowd.slice(0, 3).map(port))] : []));
+    const globe = (id: string, label = "") => {
+      const h = state.homes.get(id)!, crowd = there((q) => q.on === HOME + h.slot), mail = id === me && h.unread, b = el("button", { className: `globe${self.on === HOME + h.slot ? " here" : ""}${mail ? " mail" : ""}`, ariaLabel: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, title: "Planet", onclick: go({ k: "planet", id }) }, el("i", {}, this.pics.home(id, h)), ...(label ? [name(label), ...(id !== me && keepsakes(h).length ? [el("small", {}, keepsakes(h)[0].title)] : [])] : []), ...(crowd.length ? [el("span", { className: "crowd" }, ...crowd.slice(0, 3).map(port))] : []));
       b.style.setProperty("--c", colorOfHome(h)); return b;
     };
     if (document.body.classList.contains("flies")) return this.sights();
-    const list = [...state.ships].filter(([id]) => state.players.has(id)).sort(([a], [b]) => Number(b === me) - Number(a === me)), away = [...state.homes].filter(([id]) => !state.players.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name)).slice(0, 8);
+    const list = [...state.ships].filter(([id]) => id !== me && state.players.has(id)).sort(([a], [b]) => Number(state.players.get(a)!.bot) - Number(state.players.get(b)!.bot)), away = [...state.homes].filter(([id]) => id !== me && !state.players.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name)).slice(0, 8);
+    // Where the owner is, in the fewest words.
+    const where = (p: Player, id: string): string => p.on ? "On a planet" : p.ship === id ? "At home" : p.ship === me ? "On your ship" : `With ${state.players.get(p.ship)?.name ?? "a friend"}`;
     const cards = list.map(([id, s]) => {
-      const p = state.players.get(id)!, crowd = there((q) => q.ship === id && !q.on), here = self.ship === id && !self.on, lent = [...s.rooms.values()].find((r) => r.owner);
-      const b = el("button", { className: `berth${here ? " here" : ""}`, ariaLabel: `Go to the ship of ${p.name}`, onclick: go({ k: "visit", id }) }, this.pics.ship(id, s, colorOf(p)), name(id === me ? "Your ship" : p.name), el("span", { className: "ports" }, ...(crowd.length ? crowd.slice(0, 6).map(port) : [el("small", {}, "Nobody aboard")]), ...(here ? [el("em", {}, "You are here")] : lent ? [el("small", {}, `Has ${lent.owner === me ? "your" : "a stolen"} ${partName(lent.part).toLowerCase()}`)] : [])));
-      const w = el("div", { className: "dock" }, b); w.style.setProperty("--c", colorOf(p)); if (state.homes.has(id)) w.append(globe(id, false)); return w;
+      const p = state.players.get(id)!, crowd = there((q) => q.ship === id && !q.on), here = self.ship === id && !self.on, lent = [...s.rooms.values()].find((r) => r.owner), home = p.ship === id && !p.on;
+      const b = el("button", { className: `berth${here ? " here" : ""}${home ? " in" : ""}`, ariaLabel: `Go to the ship of ${p.name}`, onclick: go({ k: "visit", id }) }, this.pics.ship(id, s, colorOf(p)), name(p.name), el("small", {}, here ? "You are here" : lent ? `Has ${lent.owner === me ? "your" : "a stolen"} ${partName(lent.part).toLowerCase()}` : p.bot && home ? "Bot, at home" : where(p, id)), el("span", { className: "ports" }, ...crowd.slice(0, 5).map(port)));
+      const w = el("div", { className: "dock" }, b); w.style.setProperty("--c", colorOf(p)); if (state.homes.has(id)) w.append(globe(id)); return w;
     });
-    return [el("h2", {}, "Where to?"), el("div", { className: "docks" }, ...cards), ...(away.length ? [el("h3", {}, "Planets of friends who are away"), el("div", { className: "globes" }, ...away.map(([id]) => globe(id, true)))] : [])];
+    const mine = el("div", { className: "mine" }, ...(self.ship !== me || self.on ? [el("button", { className: "candy gold", onclick: go({ k: "visit", id: me }) }, "My ship")] : []), ...(state.homes.has(me) ? [globe(me, "My planet")] : []));
+    return [el("header", {}, el("h2", {}, "Visit"), mine), cards.length ? el("div", { className: "docks" }, ...cards) : el("p", { className: "alone" }, "Nobody else is here yet. Friends join at the address in the main menu."), ...(away.length ? [el("h3", {}, "Away, but their planet is open"), el("div", { className: "globes" }, ...away.map(([id]) => globe(id, state.homes.get(id)!.name || "Somebody")))] : [])];
   }
   /** Where the pilot can fly to, never more than eight: your own planet, the planets of who is here, and the places that are closest. */
   private sights(): Node[] {
@@ -101,7 +104,7 @@ export class Panels {
     for (const [id, h] of state.homes) if (id === me || state.players.get(id)?.alive) { const q = placeOf(id, h); all.push({ to: HOME + h.slot, name: id === me ? "Your planet" : h.name || "Somebody", d: id === me ? -1 : far(q.x, q.y) - 60, color: colorOfHome(h), pic: () => this.pics.home(id, h) }); }
     PLACES.forEach((q, i) => all.push({ to: i + 1, name: q.name.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase()), d: far(q.x, q.y), color: q.ground, pic: () => this.pics.place(i) }));
     const list = all.filter((q) => q.to !== s.at).sort((a, b) => a.d - b.d).slice(0, 8);
-    return [el("h2", {}, "Where to?"), el("div", { className: "sights" }, ...list.map((q) => { const b = el("button", { className: `sight${s.goes === q.to ? " here" : ""}`, ariaLabel: `Fly to ${q.name}`, onclick: () => { this.desk.order({ k: "go", to: q.to }); this.tools.set(""); tune([392, 587], 0.07); } }, q.pic(), el("b", { className: "name" }, q.name), el("small", {}, `${Math.max(5, Math.round((far(...(this.spotOf(q.to))) / 5)) * 5)} m`)); b.style.setProperty("--c", q.color); return b; }))];
+    return [el("header", {}, el("h2", {}, "Where to?")), el("div", { className: "sights" }, ...list.map((q) => { const b = el("button", { className: `sight${s.goes === q.to ? " here" : ""}`, ariaLabel: `Fly to ${q.name}`, onclick: () => { this.desk.order({ k: "go", to: q.to }); this.tools.set(""); tune([392, 587], 0.07); } }, q.pic(), el("b", { className: "name" }, q.name), el("small", {}, `${Math.max(5, Math.round((far(...(this.spotOf(q.to))) / 5)) * 5)} m`)); b.style.setProperty("--c", q.color); return b; }))];
   }
   private spotOf(n: number): [number, number] { const q = placeAt(this.desk.state, n); return q ? [q.x, q.y] : [0, 0]; }
   private warmed = 0;
