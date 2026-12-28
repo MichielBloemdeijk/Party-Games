@@ -50,6 +50,7 @@ interface Flyer {
 }
 interface Needs { view: ShipView; state: ShipState; me: string; order: (o: Order) => void; menu: () => void; help: Help; touch: () => boolean; visiting: boolean; round: boolean }
 
+const GUARD = new THREE.Color("#ffffff"), ARMOUR = new THREE.Color("#5c6f86");
 /** The race and the scrapyard on the screen: the picture, the thumb and everything around it. Off while people walk around on their ships. */
 export class DerbyView {
   private n: Needs;
@@ -72,7 +73,7 @@ export class DerbyView {
   private stick: { id: number; ox: number; oy: number; x: number; y: number; at: number; moved: boolean } | null = null;
   private last = { x: 0, y: 0, until: 0 };
   private act = 0;
-  private was = { phase: "", count: 0, place: 0, on: 0, has: "", pest: false, burn: 0 };
+  private was = { phase: "", count: 0, place: 0, hits: 0, on: 0, has: "", pest: false, burn: 0 };
   private says: { text: string; until: number; big: boolean }[] = [];
   private boo = 0;
   // Everything over the picture.
@@ -226,7 +227,7 @@ export class DerbyView {
   private get staged(): boolean { return this.over > 1.1; }
   private phase(to: string): void {
     const s = this.n.state, loan = s.loaners.has(this.n.me);
-    this.was = { phase: to, count: 99, place: 0, on: 0, has: "", pest: false, burn: 0 };
+    this.was = { phase: to, count: 99, place: 0, hits: 0, on: 0, has: "", pest: false, burn: 0 };
     // The big text says it in one line, and nobody wants to miss the start for the long version.
     if (to === "countdown") { this.n.help.toggle(false); this.says = []; this.fresh = true; this.boo = 0; const p = this.self; this.lent = !p ? "" : loan ? "You borrow this ship. Build your own in Hang Out." : `${TALENTS[p.talent as Talent]?.[0] ?? "Your ship"}: ${TALENTS[p.talent as Talent]?.[1] ?? ""}`; }
     if (to === "playing") { this.shout("GO!"); tune([523, 784, 1047], 0.07); }
@@ -311,10 +312,12 @@ export class DerbyView {
       }
       f.circle.scale.setScalar(f.reach); f.circle.visible = !over;
       const boost = (p.on & ON.boost) !== 0;
-      if (boost && !p.pest && state.derby === "scrap" && state.phase === "playing" && content.scrap.main.guard > 0) {
+      // The nose is armour, and it blocks more during a ram. Then the arc is bright.
+      const block = boost ? content.scrap.main.guard : content.scrap.main.armour;
+      if (block > 0 && !p.pest && state.derby === "scrap" && state.phase === "playing") {
         const o = this.spot;
         o.position.set(f.x, -2, f.y); o.rotation.y = f.a; o.scale.setScalar(f.reach + 1.5);
-        o.updateMatrix(); this.guards.setMatrixAt(this.guards.count++, o.matrix);
+        o.updateMatrix(); this.guards.setColorAt(this.guards.count, boost ? GUARD : ARMOUR); this.guards.setMatrixAt(this.guards.count++, o.matrix);
       }
       f.flame.visible = p.burn && (!p.done || p.pest) && !over && !f.lift;
       f.flame.scale.set(boost ? 8 : 4, boost ? 8 : 4, boost ? 12 : 5);
@@ -333,7 +336,7 @@ export class DerbyView {
     }
   }
   private shades(): void {
-    if (this.guards.count) this.guards.instanceMatrix.needsUpdate = true;
+    if (this.guards.count) { this.guards.instanceMatrix.needsUpdate = true; if (this.guards.instanceColor) this.guards.instanceColor.needsUpdate = true; }
     let n = 0; const o = this.spot; o.rotation.y = 0;
     for (const f of this.flyers.values()) { if (n > 15 || !f.obj.visible) continue; o.position.set(f.x - 2.6, this.world instanceof RaceWorld ? -6.7 : -5.8, f.y + 2.3); o.scale.setScalar(f.reach * 1.5 * f.obj.scale.x); o.updateMatrix(); this.under.setMatrixAt(n++, o.matrix); }
     this.under.count = n; this.under.instanceMatrix.needsUpdate = true;
@@ -526,9 +529,9 @@ export class DerbyView {
     setText(this.note, over ? "" : !live ? (race && this.world instanceof RaceWorld ? this.world.course.name : "Scrapyard")
       : race ? (first ? `${Math.max(0, Math.ceil(R.late - (state.timer - first[1].done)))} seconds left` : left < 30 ? `${left} seconds left` : "")
       : `${whole} ${whole === 1 ? "ship" : "ships"} left${state.timer > R.rust ? ", and everything rusts" : state.timer > R.shrinkFrom && state.timer < R.shrinkTo ? ", the press closes" : ""}`);
-    this.place.hidden = !p || over || !race || !live;
+    this.place.hidden = !p || over || !live;
     if (p && !this.place.hidden) {
-      if (this.was.place !== p.place) { this.place.replaceChildren(el("b", {}, String(p.place)), el("span", {}, nth(p.place).replace(/\d+/, "")), el("small", {}, `of ${all}`)); this.place.classList.remove("go"); void this.place.offsetWidth; this.place.classList.add("go"); this.was.place = p.place; }
+      if (this.was.place !== p.place || this.was.hits !== p.hits) { this.was.hits = p.hits; this.place.replaceChildren(el("b", {}, String(p.place)), el("span", {}, nth(p.place).replace(/\d+/, "")), el("small", {}, race ? `of ${all}` : `${p.hits} ${p.hits === 1 ? "point" : "points"}`)); this.place.classList.remove("go"); void this.place.offsetWidth; this.place.classList.add("go"); this.was.place = p.place; }
     }
     // The countdown.
     const count = Math.ceil(state.timer);
@@ -582,7 +585,7 @@ export class DerbyView {
     if (key === this.endKey) return;
     this.endKey = key;
     const best = rows.filter(([, q]) => q.place === 1), time = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
-    const score = (q: Pilot) => (race ? (q.done ? time(q.done) : `${Math.round((q.far / (this.world instanceof RaceWorld ? this.world.course.long : 1)) * 100)}%`) : `${q.hits} broken`);
+    const score = (q: Pilot) => (race ? (q.done ? time(q.done) : `${Math.round((q.far / (this.world instanceof RaceWorld ? this.world.course.long : 1)) * 100)}%`) : `${q.points} ${q.points === 1 ? "point" : "points"}, ${q.hits} broken`);
     const again = el("button", { className: "again", disabled: !!this.self?.again && !host, onclick: () => order({ k: "again" }) }, this.self?.again && !host ? `Again (${votes})` : votes && !host ? `Again (${votes})` : "Again"), back = el("button", { onclick: () => order({ k: "ships" }) }, "Back to the ships");
     this.end.replaceChildren(
       el("h2", {}, best.length === 1 ? (best[0][0] === me ? "You win!" : `${state.players.get(best[0][0])?.name ?? "Somebody"} wins!`) : "Nobody wins"),
@@ -599,7 +602,7 @@ export class DerbyView {
       ["What is in the boxes", Object.values(ITEMS).map((i) => `<b>${i.name}</b>: ${i.about}.`)],
       ["Your ship", ["It flies the way you built it. Small ones turn fast, heavy ones are fast and push others away. An uneven ship turns faster one way but can still fly straight.", ...Object.values(TALENTS).map(([a, b]) => `<b>${a}</b>: ${b}.`)]],
     ] : [
-      ["Scrapyard", [steer, `${tap} for a run-up. Hit them with your nose. The blue arc blocks some of the hit. Aim for their sides.`, "Rooms break off where they are hit. The last one with more than a seat wins.", "Breaking a room of somebody repairs most of the damage on yours.", "The press gets smaller, and in the end everything rusts."]],
+      ["Scrapyard", [steer, `${tap} for a run-up. The blue arc on your nose is armour, and while you ram nothing gets through it. So turn it to whoever comes at you, and go around theirs: hits on the side or the back break the most.`, "Every room you break is a point. The ships that last longest get a few more. Most points wins.", "Breaking a room of somebody repairs most of the damage on yours.", "The press gets smaller, and in the end everything rusts."]],
       ["Only a seat left?", ["Then you are a <b>pest</b>. Nobody can hurt you. Fly over scrap to grab it, and throw it at whoever is still whole."]],
       ["Your ship", ["Nothing happens to your real ship. After this it is whole again.", ...Object.values(TALENTS).map(([a, b]) => `<b>${a}</b>: ${b}.`)]],
     ];

@@ -76,8 +76,8 @@ export class Scrap implements Rules {
     const p = this.derby.pilot(by), q = this.derby.pilot(to), f = this.derby.flies.get(by)!, R = this.rules, over = fast - R.from;
     if (over <= 0 || q.pest) return 0;
     if (p.pest) { this.bodies.get(by)!.mean += 0.2; return 0; }
-    const block = headOn && this.derby.flies.get(to)!.boost > 0 ? R.guard : 0;
-    return over * (1 - block) * (nose ? 0.85 : 0.4) * (f.boost > 0 ? 1.25 : 1) * (p.talent === "attack" ? 1.2 : 1) * f.frame.mass ** 0.6;
+    const block = !headOn ? 0 : this.derby.flies.get(to)!.boost > 0 ? R.guard : R.armour;
+    return over * (headOn ? 1 - block : R.side) * (nose ? 0.85 : 0.4) * (f.boost > 0 ? 1.25 : 1) * (p.talent === "attack" ? 1.2 : 1) * f.frame.mass ** 0.6;
   }
   /** Breaks something. When a room is worn out, it comes off where it was hit. */
   damage(id: string, much: number, by: string, x: number, y: number, ram = false): number {
@@ -204,6 +204,7 @@ export class Scrap implements Rules {
       const all = [...this.bodies.keys()].map((id) => ({ id, v: of(id) })).sort((a, b) => b.v - a.v);
       if (all[0]?.v >= least && all[0].v > (all[1]?.v ?? 0)) out.set(all[0].id, name);
     };
+    for (const [id, f] of this.derby.flies) { const p = this.derby.pilot(id); p.points = this.score(id, p, f)[0]; }
     most((id) => this.derby.pilot(id).hits, 2, "Wrecking ball");
     most((id) => (this.derby.pilot(id).pest ? this.bodies.get(id)!.mean : 0), 1, "Worst pest");
     return out;
@@ -212,7 +213,15 @@ export class Scrap implements Rules {
     const all = [...this.derby.state.pilots.values()], whole = all.filter((p) => !p.pest).length;
     return whole === 0 || (all.length > 1 && whole === 1);
   }
+  /** A point for every room you broke, and at the end some for the ships that lasted longest. With equal points, whoever lasted longer is first. */
   score(id: string, p: Pilot, f: Fly): number[] {
+    const [whole, how] = this.lasted(id, p, f), { state, host, flies } = this.derby;
+    if (!this.over() && state.timer < host.limit) return [p.hits, whole, how];
+    const longer = [...state.pilots].filter(([k, q]) => { const [w, h] = this.lasted(k, q, flies.get(k)!); return w > whole || (w === whole && h > how); }).length;
+    return [p.hits + Math.max(0, this.rules.lasted - longer), whole, how];
+  }
+  /** Whether a ship is still whole, and then how much is left of it. Otherwise when it broke. */
+  private lasted(id: string, p: Pilot, f: Fly): [number, number] {
     if (p.pest) return [0, p.done];
     const b = this.bodies.get(id)!, whole = f.first * b.hp;
     return [1, Math.round((1 - ((f.first - f.rooms.length + 1) * b.hp + b.worn) / whole) * 1000)];
