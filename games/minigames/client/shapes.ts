@@ -28,6 +28,15 @@ export function mat(color: string, o: { glow?: number; rough?: number; metal?: n
 /** A see-through colour without light on it, for rings and marks on the floor. */
 export const paint = (color: string, opacity = 1, add = false) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, ...(add ? { blending: THREE.AdditiveBlending } : {}) });
 
+const dyes = new Map<string, THREE.BufferGeometry>();
+/** The same shape with a colour in it, for a material with `vertexColors`. So parts in many colours become one shape in `still`. Shared, never dispose of it. */
+export function dyed(geo: THREE.BufferGeometry, color: string): THREE.BufferGeometry {
+  const key = geo.uuid + color;
+  let g = dyes.get(key);
+  if (!g) { const c = new THREE.Color(color), n = geo.getAttribute("position").count; dyes.set(key, (g = geo.clone())); g.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); }
+  return g;
+}
+
 type Size = number | [number, number, number];
 export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, s: Size = 1, shadow = true): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, m);
