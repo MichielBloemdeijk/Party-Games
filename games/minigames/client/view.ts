@@ -326,7 +326,8 @@ export class View {
     else if (own && "x" in own) { x = own.x; y = own.y; h = own.height * 1.05; if (own.tilt) a = Math.atan(own.tilt); sharp = 9; }
     else {
       // The whole arena when it fits, and otherwise follow yourself up to its edge. In the lobby it stays clear of the menu.
-      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(R, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.8, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
+      // An arena that gets smaller during a round keeps some room around it, so that what falls off stays in the picture.
+      const room = this.stage!.closes ? R + Math.max(0, this.stage!.madeFor - R) * 0.4 : R, middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(room, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.8, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
       h = Math.min(all.d, most); y = all.z * (h / all.d);
       if (!overview && self) {
         const over = 1 - h / all.d;
