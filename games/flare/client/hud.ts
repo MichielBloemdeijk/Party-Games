@@ -106,7 +106,7 @@ export const standardHelp = (together: boolean, campaign: boolean): HelpPart[] =
     "Fleets without a connection to your Capital lose 1 strength each round.",
     "Green swirls are storms. They block energy and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
     "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress covers them. Afterwards those systems earn extra for a round.",
-    "In Last Empire you also win as soon as you hold enough of the galaxy. The bar at the top shows how close the largest empire is.",
+    "You also win as soon as you hold enough of the galaxy, together with your team if you have one. The bar at the top shows how close the largest one is.",
     "After the final round only the largest empire survives.",
   ]],
   ["Controls", FINGER],
@@ -153,6 +153,8 @@ export class FlareHud {
     root.hidden = !on;
     document.body.classList.toggle("fl-kit", on);
     if (!on) { $("track").hidden = true; return; }
+    // Blitz is won by size too, only by another setting.
+    const goal = mode?.suns || mode?.chapters ? 0 : mode?.dominion || (mode?.winBy === "kos" ? mode.koTarget : 0);
     const last = Math.round(mode?.finalRound ?? 0), seats = [...s.seats], people: Someone[] = [];
     // A team shares its systems, and its place.
     const size = seats.map((id, n) => (s.players.get(id)?.alive ? counts[n + 1] ?? 0 : 0)), side = seats.map((id, n) => (teams.count ? s.players.get(id)?.team ?? 0 : n));
@@ -165,7 +167,7 @@ export class FlareHud {
     const line = !playing || you.film ? "" : you.locked && waiting.length ? `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}` : !mode.together && !you.planning ? `${s.players.get(seats[s.turn])?.name ?? "Somebody"} is planning` : "";
     const f: Frame = {
       phase: hold && s.phase === "results" ? "playing" : s.phase, timer: s.timer, me, touch: document.body.classList.contains("touch"),
-      card: { name: "Flare", icon: ICON, goal: mode?.suns ? "Rule the most stars" : mode?.dominion ? `Hold ${mode.dominion}% of the galaxy` : "Conquer the galaxy", about: !mode?.together ? "Take turns planning. Press Done to carry out your orders." : mode.suns ? "Everybody plans in secret, and then it all happens at once. Get out before a sun bursts!" : "Everybody plans in secret, and then it all happens at once.", colors: ["#7a1f3d", "#1c0f33", "#ffb03b"] },
+      card: { name: "Flare", icon: ICON, goal: mode?.suns ? "Rule the most stars" : goal ? `Hold ${goal}% of the galaxy` : "Conquer the galaxy", about: !mode?.together ? "Take turns planning. Press Done to carry out your orders." : mode.suns ? "Everybody plans in secret, and then it all happens at once. Get out before a sun bursts!" : "Everybody plans in secret, and then it all happens at once.", colors: ["#7a1f3d", "#1c0f33", "#ffb03b"] },
       people, actions: s.phase === "countdown" ? [{ label: "Fly", key: "Click", how: "Pick a fleet, then a star", sign: "launch" }, { label: "Done", key: "Enter", how: mode?.together ? "Done? All plans happen at once" : "Finish your turn", sign: "star" }] : [],
       clock: playing && mode?.turnTime && you.planning ? s.clock : null, line, heads: you.film || !playing ? new Map() : capitals, hold, winner: teams.count && s.phase === "results" ? s.winner.replace(/ wins?(?: the (?:match|round))?!?$/, "") : undefined,
     };
@@ -173,7 +175,7 @@ export class FlareHud {
     if (!this.ranks.root.isConnected) $("gh").append(this.ranks.root);
     this.ranks.update(people, me, f.phase === "playing" && !!$("duel").hidden, dt);
     this.track(s, c, last, playing, you.film ? s.round - 1 : Math.min(last, s.round));
-    this.throne(s, mode?.dominion ?? 0, playing && !mode?.suns, counts, color, me);
+    this.throne(s, goal, playing, counts, color, me);
   }
   private ranks = new Ranks();
   private near = "";
