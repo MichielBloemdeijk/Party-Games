@@ -9,12 +9,13 @@ import { Mini, type Moves } from "./mini.ts";
 // Player: tag = FALLING over a hole, meter = seconds left of that, dashCd = seconds until the next shot, hold = who you are about to change places with.
 // In the finale only the stones in the middle are left, and two hearts at most.
 // Thing "tile": a tile that is not whole anymore. n = its number in TILES, over 255 goes into v, a = CRACKED or GONE.
+// Whoever swaps out of the air at the very last moment makes everybody stand still for a moment (pace 0), so that everybody sees it.
 // SAFE = just swapped by somebody else, and meter is how long nobody can do that again.
 export const FALLING = 1, SAFE = 2;
 export const CRACKED = 1, GONE = 2;
 export const TRADE = 1;
 /** The longest you can hang in the air, in seconds. Only for the picture. */
-export const LONGEST = 1.7;
+export const LONGEST = 2;
 /** Which tiles belong to a floor of this size. */
 export const inFloor = (i: number, r: number) => i >= 0 && Math.hypot(TILES[i].x, TILES[i].y) < r - 0.4;
 export const numberOf = (t: Thing) => t.n + t.v * 256;
@@ -27,6 +28,7 @@ export const swapshotMoves: Moves = {
     if (G.frozen) return;
     const s = stick(cmd);
     if (s.far > 0.1) p.aim = Math.atan2(s.y, s.x);
+    if (p.pace <= 0) return;
     p.meter = Math.max(0, p.meter - dt);
     p.z = -1.3 * (1 - Math.min(1, p.meter / LONGEST)) ** 2;
     p.mx = p.my = p.vx = p.vy = 0;
@@ -58,7 +60,8 @@ export function targetOf(id: string, p: { x: number; y: number; aim: number }, a
 /** Your gun swaps places with whoever you hit, and the tile they land on cracks. Now and then the crystal swaps everybody at once. */
 export class SwapShot extends Mini {
   private get W() { return this.sim.content.swapshot.main; }
-  get limit() { return this.W.time + 6; }
+  /** The screen asks this without a round, and then it gets the start of the finale: that is what the clock counts down to. */
+  get limit() { return "up" in this.sim ? this.W.time + 6 : Math.min(this.W.finaleAt, this.W.time + 6); }
   private whole = new Set<number>();
   private broken = new Map<number, { t: Thing; left: number }>();
   private wear = new Map<number, number>();
@@ -67,6 +70,8 @@ export class SwapShot extends Mini {
   /** Seconds since the finale began, or -1. */
   private finale = -1;
   private hurry = false;
+  /** Seconds that everybody still stands still, and when that was for the last time. */
+  private hush = 0; private hushed = -99;
   /** Who swapped somebody into the air, and how often this fall was passed on already. */
   private passed = new Map<string, { by: string; at: number; times: number }>();
 
@@ -77,7 +82,7 @@ export class SwapShot extends Mini {
     this.s.beat = 0; this.s.clock = this.W.firstTrade;
   }
   override spot(n: number, of: number) { const a = (n / Math.max(1, of)) * Math.PI * 2 + 0.4, t = TILES[tileAt(Math.cos(a) * this.s.r * 0.66, Math.sin(a) * this.s.r * 0.66)]; return { x: t.x, y: t.y }; }
-  override ready(): void { this.sim.giveLives(7, 6, 6); }
+  override ready(): void { this.sim.giveLives(4, 3, 3); }
   /** On a whole tile, far from everybody. */
   override comeback() {
     let best = { x: 0, y: 0 }, most = -1;
@@ -97,8 +102,8 @@ export class SwapShot extends Mini {
 
   target(id: string, p: Player): [string, Player] | undefined { return targetOf(id, p, this.sim.up(), this.W.range, helpFor(p, this.s.players, this.W.help), this.sim.radius); }
   override act(id: string, p: Player, _cmd: Command, pressed: { a: boolean; b: boolean }): void {
-    if (!pressed.a || p.dashCd > 0) return;
-    const S = this.sim, W = this.W, hit = this.target(id, p), up = p.tag === FALLING;
+    if (!pressed.a || p.dashCd > 0 || this.hush > 0) return;
+    const S = this.sim, W = this.W, hit = this.target(id, p), up = p.tag === FALLING, close = up && p.meter < W.close;
     p.dashCd = up ? W.pauseAir : pauseOf(this.s.players, W.pause, W.pauseMore);
     if (!hit) { S.do("shot", id, p.x, p.y, p.aim, W.range); return; }
     const [o, q] = hit, a = Math.atan2(q.y - p.y, q.x - p.x);
@@ -118,7 +123,11 @@ export class SwapShot extends Mini {
       this.crack(tileAt(q.x, q.y), this.finale >= 0 ? W.crackLast : W.crackShot);
       q.tag = SAFE; q.meter = W.safe;
     }
-    S.do("swap", o, p.x, p.y, a, up ? 1 : 0);
+    S.do("swap", o, p.x, p.y, a, close ? 2 : up ? 1 : 0);
+    if (!close || this.s.timer - this.hushed < W.hushRest) return;
+    this.hush = W.hush; this.hushed = this.s.timer;
+    for (const [, v] of S.up()) { v.pace = 0; v.mx = v.my = v.vx = v.vy = 0; }
+    S.do("save", id, p.x, p.y, 0, W.hush); S.do("saved", o, q.x, q.y);
   }
 
   /** Everybody gets somebody to change places with, and sees who. So run to the worst tile you can find. */
@@ -155,7 +164,8 @@ export class SwapShot extends Mini {
 
   step(dt: number): void {
     const S = this.sim, W = this.W, now = this.s.timer, late = Math.min(1, now / W.time);
-    if (this.won) { for (const [, p] of S.up()) if (!this.solid(tileAt(p.x, p.y))) { const t = this.nearest(p); p.x = t.x; p.y = t.y; p.vx = p.vy = 0; } return; }
+    if (this.won) { for (const [, p] of S.up()) p.pace = 1; for (const [, p] of S.up()) if (!this.solid(tileAt(p.x, p.y))) { const t = this.nearest(p); p.x = t.x; p.y = t.y; p.vx = p.vy = 0; } return; }
+    if (this.hush > 0) { if ((this.hush -= dt) <= 0) for (const [, p] of S.up()) p.pace = 1; return; }
     if (this.finale < 0) this.trade(dt);
     if (this.finale >= 0) this.finale += dt; else if (this.ripe()) this.middle();
     // Tiles don't like being stood on.
@@ -207,14 +217,14 @@ export class SwapShot extends Mini {
   private rings = 0;
   private ripe(): boolean {
     const n = this.sim.all().length, left = this.sim.left().length, W = this.W;
-    return this.hurry || this.s.timer > Math.min(W.finaleAt, this.limit * 0.62) || (left <= Math.min(3, n - 1) && this.s.timer > Math.min(W.finaleFrom, this.limit * 0.4));
+    return this.hurry || this.s.timer >= Math.min(W.finaleAt, this.limit * 0.62) || (left <= Math.min(3, n - 1) && this.s.timer > Math.min(W.finaleFrom, this.limit * 0.4));
   }
   /** How many rings are left around the stone in the middle. */
   private core = 1;
   /** The stones in the middle rise again, the crystals bring everybody there, and all other stones fall. */
   private middle(): void {
     const S = this.sim, up = S.up(), left = S.left();
-    this.finale = 0; this.fresh = 0; this.core = left.length > 3 ? 2 : 1; this.rings = Math.max(2, ...[...this.whole].map((i) => TILES[i].ring));
+    this.finale = 0; this.fresh = 0; this.core = left.length > 2 ? 2 : 1; this.rings = Math.max(2, ...[...this.whole].map((i) => TILES[i].ring));
     const spots: number[] = [];
     TILES.forEach((t, i) => { if (t.ring > this.core) return; const b = this.broken.get(i); if (b) { S.remove(b.t); this.broken.delete(i); } this.whole.add(i); this.wear.set(i, 0); if (t.ring === this.core) spots.push(i); });
     spots.sort((a, b) => Math.atan2(TILES[a].y, TILES[a].x) - Math.atan2(TILES[b].y, TILES[b].x));
@@ -234,7 +244,7 @@ export class SwapShot extends Mini {
     if (!super.over()) return false;
     this.won = true;
     // Nobody wins in the air: whoever is left stands on a stone again.
-    for (const [, p] of this.sim.left()) if (!p.alive || p.tag === FALLING || !this.solid(tileAt(p.x, p.y))) { const t = this.nearest(p); Object.assign(p, { alive: true, x: t.x, y: t.y, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0, tag: 0, meter: 0 }); }
+    for (const [, p] of this.sim.left()) if (!p.alive || p.tag === FALLING || !this.solid(tileAt(p.x, p.y))) { const t = this.nearest(p); Object.assign(p, { alive: true, x: t.x, y: t.y, z: 0, pace: 1, vx: 0, vy: 0, mx: 0, my: 0, stun: 0, tag: 0, meter: 0 }); }
     return true;
   }
   private nearest(p: { x: number; y: number }): { x: number; y: number } {

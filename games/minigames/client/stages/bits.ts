@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { software, solid } from "../../../../core/client/device.ts";
 import { fuse } from "../../../../core/client/fuse.ts";
-import { clock, patch } from "../../../../core/client/shade.ts";
+import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import type { Fx } from "../../schema.ts";
 import type { Stagehand } from "../stage.ts";
 
@@ -103,9 +103,22 @@ export class Arcs {
     this.max = max; const g = new THREE.InstancedBufferGeometry(), at: number[] = [], index: number[] = [], make = (n: number) => { const x = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); x.setUsage(THREE.DynamicDrawUsage); return x; };
     for (let i = 0; i <= seg; i++) { at.push(i / seg, -1, 0, i / seg, 1, 0); if (i < seg) { const o = i * 2; index.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
     g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(index); g.setAttribute("from", (this.a = make(3))); g.setAttribute("to", (this.b = make(3))); g.setAttribute("tint", (this.c = make(4))); g.setAttribute("way", (this.d = make(4))); g.instanceCount = 0;
-    this.obj = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time: clock }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: "attribute vec3 from, to; attribute vec4 tint, way; varying vec4 c; varying vec4 w; varying vec2 u; varying float len; vec3 at(float t) { return mix(from, to, t) + vec3(0., way.x * 4. * t * (1. - t), 0.); } void main() { float t = position.x; vec4 A = viewMatrix * vec4(at(t), 1.), B = viewMatrix * vec4(at(t + .02), 1.); vec2 d = normalize(B.xy - A.xy + .00001); float head = way.w - 2., fat = way.w >= 2. ? smoothstep(head - .75, head, t) * (1. - smoothstep(head, head + .02, t)) * smoothstep(1., .93, t) : 1.; A.xy += vec2(-d.y, d.x) * position.y * way.y * fat; u = vec2(t, position.y); c = tint; w = way; len = distance(from, to) + way.x * 1.2; gl_Position = projectionMatrix * A; }",
-      fragmentShader: "varying vec4 c; varying vec4 w; varying vec2 u; varying float len; uniform float time; void main() { float e = 1. - u.y * u.y, core = smoothstep(.55, .95, e), f = 1.; if (w.z != 0.) { float q = fract((u.x * len - abs(u.y) * w.y * 1.6 * sign(w.z)) * 1.1 - time * w.z); f = smoothstep(.0, .12, q) * smoothstep(.72, .55, q); } float ends = w.w >= 2. ? smoothstep(w.w - 2.75, w.w - 2.2, u.x) : mix(1., smoothstep(0., .08, u.x) * smoothstep(1., .92, u.x), w.w); vec3 g = c.rgb * (e * .5 + .55 + core * .5) + vec3(core * .7); float k = c.a * f * ends, line = smoothstep(.3, .42, e); g = mix(vec3(.09, .03, .16), g, line); k *= mix(.55, 1., line) * smoothstep(0., .12, e); gl_FragColor = vec4(g * k, k * .94);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+    this.obj = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time: clock, noise: noiseUniform }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      // Thin at both ends. A tail is thickest just behind its head. The white middle is narrow, the edges fade, and noise eats what gets old.
+      vertexShader: `attribute vec3 from, to; attribute vec4 tint, way; varying vec4 c, w; varying vec3 u; varying float len;
+        vec3 at(float t) { return mix(from, to, t) + vec3(0., way.x * 4. * t * (1. - t), 0.); }
+        void main() { float t = position.x; vec4 A = viewMatrix * vec4(at(t), 1.), B = viewMatrix * vec4(at(t + .02), 1.); vec2 d = normalize(B.xy - A.xy + .00001);
+          float head = way.w - 2., fat = way.w >= 2. ? pow(smoothstep(head - .8, head, t), 1.4) * (1. - smoothstep(head, head + .05, t)) : way.w < .5 ? smoothstep(0., .5, t) * smoothstep(1., .93, t) + .04 : mix(.35, 1., smoothstep(0., .2, t)) * smoothstep(1., .86, t);
+          A.xy += vec2(-d.y, d.x) * position.y * way.y * fat; u = vec3(t, position.y, from.x + to.z); c = tint; w = way; len = distance(from, to) + way.x * 1.2; gl_Position = projectionMatrix * A; }`,
+      fragmentShader: `varying vec4 c, w; varying vec3 u; varying float len; uniform float time; uniform sampler2D noise;
+        void main() { float e = 1. - abs(u.y), glow = e * e * (3. - 2. * e), core = smoothstep(.62, .95, e), k = min(1., c.a), run = 0.;
+          if (w.z != 0.) { float q = fract((u.x * len - abs(u.y) * w.y * 1.8 * sign(w.z)) * .85 - time * w.z); run = smoothstep(.05, .3, q) * smoothstep(.95, .6, q); }
+          float n = texture2D(noise, vec2(u.x * len * .16 - time * .9 + u.z, u.y * .16 + u.z * 1.7)).r, old = w.w >= 2. ? clamp((w.w - 2. - u.x) * 1.1, 0., 1.) : w.w < .5 ? 1. - k : .0;
+          float eaten = smoothstep(old * .75 - .08, old * .75 + .2, n * .75 + e * .45), a = glow * k * eaten * (w.z != 0. ? .28 + .72 * run : 1.) * smoothstep(0., .06, u.x) * smoothstep(1., .96, u.x);
+          vec3 g = c.rgb * (.75 + .6 * glow) + vec3(core * core * .85) * (w.z != 0. ? run : 1.); gl_FragColor = vec4(g * a, a * .8);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` }));
     this.obj.frustumCulled = false; this.obj.renderOrder = 7; this.obj.userData.free = () => { g.dispose(); this.obj.material.dispose(); };
   }
   begin(): void { this.n = 0; }
@@ -118,30 +131,33 @@ export class Arcs {
 }
 
 /**
- * A camera that is lower than the usual one, so that you see where you are. A round floor of radius R just fits, and on an upright phone it follows you.
+ * A camera that is lower than the usual one, so that you see where you are. A round floor of radius R just fits, also on an upright phone,
+ * where it looks down more steeply. Give it the floor that is left, and it comes closer while that gets smaller.
  * Use it for `camera()` of a stage, and call `rest()` while the stage is an overview.
  */
 export class Eye {
-  private x = 0; private y = 0; private z = 0; private near = 0; private fresh = true;
+  private x = 0; private y = 0; private z = 0; private near = 0; private R = 0; private fresh = true;
   rest(): null { this.fresh = true; return null; }
-  /** `up` 0..1 is how steep it looks down. `tight` 0..1 brings it closer to (at). `top` and `low` are how much of the picture the floor may fill. */
-  at(R: number, at: { x: number; y: number }, dt: number, o: { up?: number; tight?: number; top?: number; low?: number; tall?: number; wide?: number; follow?: number } = {}): { from: [number, number, number]; to: [number, number, number] } {
-    const aspect = innerWidth / Math.max(1, innerHeight), upright = aspect < 1.05, half = Math.tan((23 * Math.PI) / 180), up = upright ? Math.max(o.up ?? 0.72, 0.8) : (o.up ?? 0.72), back = Math.sqrt(1 - up * up), top = o.top ?? 0.8, low = o.low ?? 0.9, tall = o.tall ?? 1.8;
+  /** `up` 0..1 is how steep it looks down. `tight` 0..1 brings it closer to (at). `top` and `low` are how much of the picture the floor may fill. `mid` is the middle of the floor that is left. */
+  at(R: number, at: { x: number; y: number }, dt: number, o: { up?: number; tight?: number; top?: number; low?: number; tall?: number; wide?: number; follow?: number; mid?: { x: number; y: number }; fast?: number } = {}): { from: [number, number, number]; to: [number, number, number] } {
+    this.R += (R - this.R) * (this.fresh ? 1 : 1 - Math.exp(-2.2 * dt)); R = this.R;
+    const aspect = innerWidth / Math.max(1, innerHeight), upright = aspect < 1.05, half = Math.tan((23 * Math.PI) / 180), up = upright ? 0.89 : (o.up ?? 0.72), back = Math.sqrt(1 - up * up), top = o.top ?? 0.8, low = o.low ?? 0.9, tall = o.tall ?? 1.8, mid = o.mid ?? ZERO;
     // Height in the picture, -1..1, of a point (h high, z deep) when the camera looks at (0, 0, t) from D away.
     const seen = (h: number, z: number, t: number, D: number) => { const dy = h - D * up, dz = z - t - D * back; return (dy * back - dz * up) / ((-dy * up - dz * back) * half); };
-    let a = R, b = R * 8, t = 0;
+    let a = R, b = R * 9, t = 0;
     for (let i = 0; i < 20; i++) {
-      const D = (a + b) / 2; let p = -R, q = R; for (let k = 0; k < 14; k++) { t = (p + q) / 2; if (seen(tall, -R, t, D) > top) q = t; else p = t; }
+      const D = (a + b) / 2; let p = -R, q = R; if (upright) t = R * 0.1; else for (let k = 0; k < 14; k++) { t = (p + q) / 2; if (seen(tall, -R, t, D) > top) q = t; else p = t; }
       const side = R / ((D + t * back) * half * aspect);
-      if (seen(0, R, t, D) < -low || (!upright && side > (o.wide ?? 0.96))) a = D; else b = D;
+      if ((!upright && seen(0, R, t, D) < -low) || side > (upright ? 0.97 : (o.wide ?? 0.96))) a = D; else b = D;
     }
-    let D = b, x = at.x * (o.follow ?? 0.1), z = t + at.y * (o.follow ?? 0.1) * 0.6;
-    if (upright) { const want = Math.min(R + 0.4, 5.2), free = R + 0.8 - want; D = want / (half * aspect); x = Math.max(-free, Math.min(free, at.x)); z = Math.max(-R * 0.55, Math.min(R * 0.55, at.y * 0.8)) + D * 0.05; }
-    const tight = o.tight ?? 0; this.near += (tight - this.near) * (this.fresh ? 1 : Math.min(1, dt * 7)); x += (at.x - x) * this.near * 0.7; z += (at.y - z) * this.near * 0.7; D *= 1 - 0.34 * this.near;
-    const k = this.fresh ? 1 : 1 - Math.exp(-6 * dt); this.fresh = false; this.x += (x - this.x) * k; this.z += (z - this.z) * k; this.y += (D - this.y) * k;
+    let D = b, x = mid.x + (at.x - mid.x) * (o.follow ?? 0.1), z = mid.y + t + (at.y - mid.y) * (o.follow ?? 0.1) * 0.6;
+    if (upright) x = mid.x;
+    const tight = o.tight ?? 0; this.near += (tight - this.near) * (this.fresh ? 1 : Math.min(1, dt * (o.fast ?? 7))); x += (at.x - x) * this.near * 0.75; z += (at.y - z) * this.near * 0.75; D *= 1 - (upright ? 0.55 : 0.42) * this.near;
+    const k = this.fresh ? 1 : 1 - Math.exp(-(o.fast ?? 6) * dt); this.fresh = false; this.x += (x - this.x) * k; this.z += (z - this.z) * k; this.y += (D - this.y) * k;
     return { from: [this.x, this.y * up, this.z + this.y * back], to: [this.x, 0, this.z] };
   }
 }
+const ZERO = { x: 0, y: 0 };
 
 // ---------------------------------------------------------------- people who watch
 
@@ -226,19 +242,22 @@ void plates(vec2 p, float size, inout vec3 c, inout float ro) {
 #endif
 `;
 
+/** One way out of the picture: where they start, how fast they go, and how long they hang there before they really fall. */
+interface Drop { x: number; y: number; z: number; vx: number; vz: number; hang: number; g: number; t: number; aim: number; spin: number }
 /**
- * How somebody leaves the picture. The news that they are out can come a moment before the state says so, and then the view thinks they are back
- * and lets their body disappear. This remembers it, and lets them leave after all. Call `out` for the event, and `update` every frame.
+ * How somebody falls out of the picture, drawn by the stage: call `out` for the event and `update` every frame.
+ * The view moves them too, but the stage has its turn after that. So nobody shrinks, and nobody falls through what is next to them.
  */
-export class Leaving {
-  private list = new Map<string, { f: Extract<Fx, { k: "out" }>; t: number }>();
-  out(f: Extract<Fx, { k: "out" }>): void { this.list.set(f.id, { f, t: 0 }); }
+export class Falls {
+  private list = new Map<string, Drop>();
+  out(k: Stagehand, f: Extract<Fx, { k: "out" }>, o: Partial<Drop> = {}): void { const a = k.actor(f.id); this.list.set(f.id, { x: f.x, y: a?.z ?? 0, z: f.y, vx: 0, vz: 0, hang: 0, g: 26, t: 0, aim: a?.aim ?? f.a, spin: 0, ...o }); }
   update(k: Stagehand, dt: number): void {
-    for (const [id, l] of this.list) {
-      const a = k.actor(id), p = k.state().players.get(id); l.t += dt;
-      if (!a || !p || l.t > 0.7) { this.list.delete(id); continue; }
-      if (a.gone) { this.list.delete(id); if (p.alive) this.list.set(id, l); continue; }
-      if (!p.alive) { a.gone = { how: l.f.how, t: 0, a: l.f.a }; a.hero.obj.position.set(l.f.x, 0.1, l.f.y); a.hero.obj.scale.setScalar(1); a.hero.obj.visible = true; this.list.delete(id); }
+    const size = k.content().world.main.size;
+    for (const [id, d] of this.list) {
+      const a = k.actor(id); d.t += dt; if (!a?.gone || d.t > 1.3) { this.list.delete(id); continue; }
+      const t = Math.max(0, d.t - d.hang), air = d.t < d.hang, o = a.hero.obj; o.position.set(d.x + d.vx * t, d.y + (air ? Math.abs(Math.sin(d.t * 26)) * 0.09 : -d.g * t * t * 0.5), d.z + d.vz * t); o.visible = true;
+      const thin = 1 - Math.min(0.22, t * 0.5); o.scale.set(thin, 1 / (thin * thin), thin);
+      a.hero.pose({ dt: 0, speed: 17, aim: d.aim, size, flash: 0, body: air ? "stand" : "fall", spin: d.spin * t + (air ? Math.sin(d.t * 40) * 0.12 : 0), lean: air ? 0.1 : -0.35 + Math.sin(d.t * 15) * 0.3 });
     }
   }
 }

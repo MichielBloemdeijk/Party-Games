@@ -50,7 +50,7 @@ describe("Swap Shot", () => {
       p.aim = Math.atan2(q.y - p.y, q.x - p.x); p.dashCd = 0;
       run(DT, up ? [{}, { a: true }] : [{ a: true }]); run(DT * 4); swaps++;
     }
-    expect(swaps).toBeGreaterThan(3); expect(swaps).toBeLessThan(30);
+    expect(swaps).toBeGreaterThan(3); expect(swaps).toBeLessThan(40);
   });
 });
 

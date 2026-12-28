@@ -29,15 +29,15 @@ describe("Magnets", () => {
   /** Two people close to each other, and one of them turns into the same colour. */
   const flip = (core: number, waited: number) => {
     const { people: [a, b], run, kind } = round("magnets", 2);
-    kind("core")[0].v = 99; put(a, 2, 0, { tag: MINUS }); put(b, -2, 0, { tag: MINUS }); run(waited);
-    kind("core")[0].v = core; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0 });
+    kind("core")[0].v = 99; put(a, 4, 0, { tag: MINUS }); put(b, -4, 0, { tag: MINUS }); run(waited);
+    kind("core")[0].v = core; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0, vx: 0, vy: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0, vx: 0, vy: 0 });
     run(DT, [{ a: true }]);
     return speed(b);
   };
   it("a flip after a long wait slings much further than a quick one", () => {
     const { people: [a, b], run, kind } = round("magnets", 2);
-    kind("core")[0].v = 99; put(a, 2, 0, { tag: MINUS }); put(b, -2, 0, { tag: MINUS }); run(3.6); a.tag = PLUS; run(DT, [{ a: true }]); run(0.5);
-    kind("core")[0].v = 99; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0 }); run(DT, [{ a: true }]);
+    kind("core")[0].v = 99; put(a, 4, 0, { tag: MINUS }); put(b, -4, 0, { tag: MINUS }); run(3.6); a.tag = PLUS; run(DT, [{ a: true }]); run(0.5);
+    kind("core")[0].v = 99; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0, vx: 0, vy: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0, vx: 0, vy: 0 }); run(DT, [{ a: true }]);
     expect(flip(99, 3.6)).toBeGreaterThan(speed(b) * 2);
   });
   it("nobody slings far while the big magnet gets ready", () => { expect(flip(0.8, 3.6)).toBeLessThan(flip(99, 3.6) * 0.5); });
@@ -51,6 +51,19 @@ describe("Magnets", () => {
     people.forEach((p) => put(p, 2.2, 0)); s.clock = DT / 2; run(DT);
     expect(s.beat).toBe(1); expect(s.r).toBeCloseTo(ringAt(full, 1, M)); expect(s.r).toBeLessThan(full);
     expect(events.some((e) => e.k === "do" && e.what === "ring")).toBe(true);
+  });
+  it("whoever stays at the big magnet is shaken off, and a pad fills a jolt at once", () => {
+    const { people: [a, b], run, kind, events, content } = round("magnets", 2), M = content.magnets.main, core = kind("core")[0], pad = kind("pad")[0];
+    core.v = 99; put(b, -6, 0, { tag: MINUS, shield: 9 });
+    for (let t = 0; t < M.bite + 0.2; t += DT) { put(a, core.r + 0.6, 0, { tag: MINUS, shield: 0 }); run(DT); }
+    expect(events.some((e) => e.k === "do" && e.what === "bite" && e.id === "f0")).toBe(true); expect(events.some((e) => e.k === "do" && e.what === "bite" && e.id === "f1")).toBe(false);
+    put(a, pad.x, pad.y, { shield: 0 }); run(DT); expect(events.some((e) => e.k === "do" && e.what === "pad" && e.id === "f0")).toBe(true); expect(pad.v).toBeGreaterThan(1);
+  });
+  it("everybody is pulled to the middle before the last ring falls, and then the light blows away who is the same", () => {
+    const { s, people: [a, b], run, kind, content, events } = round("magnets", 2), M = content.magnets.main; s.beat = M.rings - 1; s.r = ringAt(kind("field")[0].r, s.beat, M); s.clock = M.gather; const lives = a.lives;
+    put(a, 3, s.r * 0 + 2, {}); put(b, -s.r + 0.6, 0, {}); run(M.gather + 0.05); expect(events.some((e) => e.k === "do" && e.what === "last")).toBe(true); expect(Math.hypot(b.x, b.y)).toBeLessThan(M.smallest); expect(a.lives).toBe(Math.min(lives, M.lastLives));
+    run(M.lastCalm); const beam = kind("beam")[0], at = (p: Player, tag: number, d: number) => put(p, Math.cos(beam.a + d) * 2.4, Math.sin(beam.a + d) * 2.4, { tag, shield: 0, stun: 0 });
+    a.vx = a.vy = b.vx = b.vy = 0; at(a, beam.n, 0); at(b, 3 - beam.n, 0.02); run(DT); expect(speed(a)).toBeGreaterThan(speed(b) + 1);
   });
 });
 

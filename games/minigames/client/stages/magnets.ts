@@ -6,13 +6,14 @@ import { Lamps } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { PLUS, ringAt } from "../../rules/magnets.ts";
+import { BEAM, PLUS, ringAt } from "../../rules/magnets.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
-import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Arcs, Bolts, Crowd, Eye, Leaving, Many, PLATES, bake, decal, type Seat } from "./bits.ts";
+import { Stage, type Actor, type Place, type Shot, type Stagehand } from "../stage.ts";
+import { Arcs, Bolts, Crowd, Eye, Falls, Many, PLATES, bake, decal, type Seat } from "./bits.ts";
+import { Signs } from "./signs.ts";
 
 const RED = "#ff3048", BLUE = "#2583ff", side = (n: number) => (n === PLUS ? RED : BLUE), red = new THREE.Color(RED), blue = new THREE.Color(BLUE), tone = (n: number) => (n === PLUS ? red : blue);
 const COPPER = "#d97b3f", GOLD = "#ffc24a", CREAM = "#f6e3bb", STEEL = "#cfd6ea";
@@ -41,7 +42,9 @@ export class MagnetStage extends Stage {
   private ghosts!: THREE.InstancedMesh; private seen = 0;
   /** Flat cans that the machine spits out: where, how fast, and since when. */
   private cans!: Many; private flat: { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number }[] = []; private nextCan = 0;
-  private fury = false; private calm = 0;
+  private fury = false; private calm = 0; private pulled = 0; private signs = new Signs(); private beams!: Beams;
+  /** Who still has a plate, and who has more than a full jolt. */
+  private plated = new Set<string>(); private extra = new Set<string>(); private ringAt = -9; private bitten = 0;
 
   build(): void {
     this.filings = new Filings(this.k.mobile ? 620 : 1500);
@@ -57,13 +60,17 @@ export class MagnetStage extends Stage {
       fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), line = smoothstep(.45, .7, e); gl_FragColor = vec4(mix(c, vec3(1.), line * .35) * (1. + line), .3 + .65 * line);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }), MAX);
     this.ghosts.setColorAt(0, red); this.ghosts.frustumCulled = false; this.ghosts.renderOrder = 6; this.ghosts.count = 0; const h = this.ghosts; h.userData.free = () => { g.dispose(); (h.material as THREE.Material).dispose(); h.dispose(); };
     this.cans = new Many(canShape(), solid({ color: "#ffffff", roughness: 0.35, metalness: 0.45, vertexColors: true }), 6, true, true); this.cans.mesh.setColorAt(0, red); this.cans.mesh.count = 0;
-    this.root.add(this.filings.mesh, this.marks.mesh, this.shells, this.bolts.obj, this.lamps.obj, this.arcs.obj, this.ghosts, this.cans.mesh);
+    this.beams = new Beams();
+    this.root.add(this.beams.mesh, this.filings.mesh, this.marks.mesh, this.shells, this.bolts.obj, this.lamps.obj, this.arcs.obj, this.ghosts, this.cans.mesh);
   }
 
   override thing(t: Thing): THREE.Object3D | null {
     if (t.kind === "field") { this.field = new Field(t.r, this.k.content().magnets.main, this.k.mobile, this.lamps); return this.field.obj; }
     if (t.kind === "core") { this.core = new Core(t.r); return this.core.obj; }
     if (t.kind === "bumper") return bumper(t);
+    if (t.kind === "pad") return pad(t);
+    // The light is drawn by `Beams`. This is only here so that it gets its turn in moveThing.
+    if (t.kind === "beam") return new THREE.Object3D();
     return null;
   }
   private ticked = 0; private warn = 0;
@@ -71,11 +78,17 @@ export class MagnetStage extends Stage {
     const M = this.k.content().magnets.main;
     if (t.kind === "core") {
       const playing = this.k.state().phase === "playing", long = t.a || M.coreWarn, w = playing && t.v < long ? 1 - t.v / long : 0;
-      o.rotation.y = 0; this.warn = w; this.coming = 3 - t.n; this.calm -= dt; if (t.v > 0 && this.k.state().phase !== "playing") this.fury = false; if (this.field) this.field.fury = this.fury ? 1 : 0;
+      o.rotation.y = 0; this.warn = w; this.coming = 3 - t.n; this.calm -= dt; if (!playing) { if (this.k.state().phase !== "results") this.fury = false; this.pulled = 0; this.plated.clear(); this.extra.clear(); } if (this.field) this.field.fury = this.fury ? 1 : 0;
       const n = w ? Math.ceil(t.v / (long / 4)) : 0;
       if (n !== this.ticked) { this.ticked = n; if (n) sound("tick", 0.9, 1.6 - n * 0.2); }
-      this.core!.update(t.n, w, dt, this.time, this.look(), this.duck());
+      let near = 0; if (playing && !this.fury) for (const [, p] of this.k.state().players) if (p.alive && p.inGame && Math.hypot(p.x, p.y) < t.r + 1.1) near = 1;
+      this.bitten += (near - this.bitten) * Math.min(1, dt * 2); const lead = this.beams.lead; this.core!.update(t.n, w, dt, this.time, this.look(), this.duck(), this.bitten, playing && lead !== null ? lead : null, this.pulled);
       this.k.fx.floor = -1e3;
+    }
+    if (t.kind === "beam") this.beams.set(t.a, tone(t.n), t.v);
+    if (t.kind === "pad") {
+      const u = o.userData as { glow: THREE.MeshStandardMaterial; sign: THREE.Object3D; full: number }, on = t.v <= 0 ? 1 : 0;
+      u.full += (on - u.full) * Math.min(1, dt * 7); u.glow.emissiveIntensity = 0.08 + u.full * (1.1 + 0.35 * Math.sin(this.time * 3.4 + t.n * 2)); u.sign.position.y = 0.12 + u.full * (0.5 + 0.09 * Math.sin(this.time * 2.6 + t.n)); u.sign.rotation.y = this.time * 1.8 * u.full; u.sign.scale.setScalar(0.35 + 0.65 * u.full);
     }
     if (t.kind === "bumper") {
       const u = o.userData as { hit: number; cap: THREE.Object3D; glow: THREE.MeshStandardMaterial };
@@ -99,6 +112,8 @@ export class MagnetStage extends Stage {
       own.coat = [RED, BLUE].map((c) => { const g = new THREE.Group(), arc = new THREE.TorusGeometry(0.25, 0.1, 10, 18, Math.PI), m = mat(c, { glow: 0.55, rough: 0.35 }); put(g, arc, m); for (const x of [-0.25, 0.25]) { put(g, G.tube, m, x, -0.07, 0, [0.1, 0.16, 0.1]); put(g, G.tube, mat(STEEL, { metal: 0.6, rough: 0.25 }), x, -0.19, 0, [0.103, 0.11, 0.103]); } bake(g); arc.dispose(); u.add(g); return g; });
       u.rotation.set(0, Math.PI / 2, Math.PI); u.position.set(0, 1.93, 0); a.hero.gear.add(u); own.push = 0;
     }
+    if (!own.plate) { const g = (own.plate = new THREE.Group()), gold = mat(GOLD, { metal: 0.65, rough: 0.22 }), ring = new THREE.TorusGeometry(0.47, 0.085, 8, 26).rotateX(Math.PI / 2); put(g, ring, gold, 0, 0.62, 0); put(g, ring, gold, 0, 0.84, 0, 0.94); for (let i = 0; i < 6; i++) { const b = (i / 6) * 6.2832; put(g, G.ball, mat(STEEL, { metal: 0.6, rough: 0.2 }), Math.cos(b) * 0.55, 0.73, Math.sin(b) * 0.55, 0.075); } bake(g); ring.dispose(); a.hero.gear.add(g); }
+    own.plate.visible = this.plated.has(a.id);
     own.coat[0].visible = p.tag === PLUS; own.coat[1].visible = p.tag !== PLUS; const full = Math.min(1, (now - (this.flips.get(a.id) ?? -9)) / Math.max(0.1, M.charge));
     own.smoky = push0(p) < 5;
     // Loaded: the ring snaps shut, and you hear it.
@@ -108,21 +123,21 @@ export class MagnetStage extends Stage {
     const push = Math.hypot(p.vx, p.vy); own.push += (push - own.push) * Math.min(1, pose.dt * 20);
     if (push > 7) { pose.body = "fall"; pose.spin = this.time * 13 + a.x; pose.lean = 0.7; a.hero.obj.position.y = Math.min(0.5, (push - 7) * 0.06); }
     else if (push > 3.5) { pose.lean = 0.42; pose.arms = "up"; }
-    const i = this.shown; if (i >= MAX) return; this.shown++;
+    const i = this.shown; if (i >= MAX) return; this.shown++; if (full < 1) this.extra.delete(a.id); const more = this.extra.has(a.id) ? 1 : 0;
     const t = tone(p.tag), size = pose.size, safe = (p.shield > 0 ? 0.35 : 1) * (this.k.state().phase === "results" ? 0 : 1), wide = 0.8 * size * (1 + (own.snap ?? 0) ** 2 * 0.5);
     this.ghost(a, size);
     this.marks.mesh.setMatrixAt(i, this.m.makeScale(wide, 1, wide).setPosition(a.x, 0.035, a.y)); this.marks.look.setXYZW(i, p.tag === PLUS ? 1 : 0, full, 0, 0); this.marks.tint.setXYZW(i, t.r, t.g, t.b, safe);
-    const k = (0.98 + 0.03 * Math.sin(this.time * 9 + i) * full + own.pop * 0.4) * size; this.shells.setMatrixAt(i, this.m.makeScale(k * 0.92, k * 1.1, k * 0.92).setPosition(a.x, 0.92 * size + a.z, a.y)); this.shellTint.setXYZW(i, t.r, t.g, t.b, (0.22 + 0.3 * full * full + own.pop * 0.2) * safe);
+    const k = (0.98 + 0.03 * Math.sin(this.time * 9 + i) * full + own.pop * 0.4 + more * (0.16 + 0.05 * Math.sin(this.time * 7))) * size; this.shells.setMatrixAt(i, this.m.makeScale(k * 0.92, k * 1.1, k * 0.92).setPosition(a.x, 0.92 * size + a.z, a.y)); this.shellTint.setXYZW(i, t.r, t.g, t.b, (0.22 + 0.3 * full * full + own.pop * 0.2 + more * 0.3) * safe);
     this.filings.pole(a.x, a.y, (p.tag === PLUS ? 1 : -1) * (0.55 + 0.6 * full) * safe);
     // Sparks crawl over whoever is loaded.
-    if (full >= 1 && p.shield <= 0 && (Math.floor(this.time * 9) + i * 3) % 4 === 0) { const b = this.time * 5 + i * 2, h = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(b * 1.7)); this.bolts.add(a.x + Math.cos(b) * 0.55, h, a.y + Math.sin(b) * 0.55, a.x + Math.cos(b + 1.4) * 0.6, h + 0.6, a.y + Math.sin(b + 1.4) * 0.6, t, 0.05, 0.2, 0.9); }
-    if (this.warn > 0 && p.shield <= 0 && p.tag !== this.coming) { const w = this.warn; this.bolts.add(0, 1.7 - this.duck() * 0.7, 0.1, a.x, 1.2, a.y, t, 0.03 + w * 0.05, 0.35 + w * 0.3, 0.2 + 0.5 * w * w); }
+    if (full >= 1 && (more || a.id === this.k.me) && p.shield <= 0 && (Math.floor(this.time * 9) + i * 3) % 4 === 0) { const b = this.time * 5 + i * 2, h = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(b * 1.7)); this.bolts.add(a.x + Math.cos(b) * 0.55, h, a.y + Math.sin(b) * 0.55, a.x + Math.cos(b + 1.4) * 0.6, h + 0.6, a.y + Math.sin(b + 1.4) * 0.6, t, 0.05, 0.2, 0.9); }
+    if (this.warn > 0.35 && a.id === this.k.me && p.shield <= 0 && p.tag !== this.coming) { const w = this.warn; this.bolts.add(0, 1.7 - this.duck() * 0.7, 0.1, a.x, 1.2, a.y, t, 0.03 + w * 0.05, 0.35 + w * 0.3, 0.2 + 0.5 * w * w); }
   }
 
-  private leaving = new Leaving(); private coming = 0;
+  private leaving = new Falls(); private coming = 0;
   /** Is the big one between the camera and somebody? Then draw who that is on top of it. */
   private ghost(a: Actor, size: number): void {
-    if (software || a.y > -0.2 || this.seen >= MAX) return;
+    if (software || a.id !== this.k.me || a.y > -0.2 || this.seen >= MAX) return;
     const e = this.eyeAt, dx = a.x - e[0], dz = a.y - e[2], l = Math.hypot(dx, dz) || 1, off = Math.abs((-e[0] * dz + e[2] * dx) / l), r = this.core?.r ?? 1; if (off > r * 1.5 || Math.hypot(a.x, a.y) > r * 4.2) return;
     this.ghosts.setMatrixAt(this.seen, this.m.makeScale(size, size, size).setPosition(a.x, 0.95 * size + a.z, a.y)); this.ghosts.setColorAt(this.seen++, this.tint.set(this.k.color(a.id)));
   }
@@ -130,9 +145,9 @@ export class MagnetStage extends Stage {
   private shredded = new Set<string>();
   /** Into the machine: an arc, between the teeth, and out again as a can. */
   private shred(id: string, a: Actor): void {
-    const g = a.gone!, own = a.own, o = a.hero.obj, t = g.t;
-    if (!own.fall || own.fall.g !== g) { const c = Math.cos(g.a), z = Math.sin(g.a), P = (this.field?.full ?? 8) + 3, d = Math.min(P - 1.6, Math.hypot(a.x, a.y) + 2.7), gap = P * 0.43; own.fall = { g, x: a.x, y: a.y, tx: c * d, tz: (Math.floor((z * d) / gap) + 0.5) * gap, bit: 0 }; }
-    const f = own.fall, k = Math.min(1, t / 0.46), y = 0.2 + 2.6 * k - (0.2 + 2.6 - (HOT + 2.9)) * k * k; let deep = 0;
+    const g = a.gone!, own = a.own, o = a.hero.obj;
+    if (!own.fall || own.fall.g !== g) { const c = Math.cos(g.a), z = Math.sin(g.a), P = (this.field?.full ?? 8) + 3, d = Math.min(P - 1.6, Math.hypot(a.x, a.y) + 2.7), gap = P * 0.43; own.fall = { g, x: a.x, y: a.y, hang: this.time - this.ringAt < 0.3 ? 0.5 : 0.14, tx: c * d, tz: (Math.floor((z * d) / gap) + 0.5) * gap, bit: 0 }; }
+    const f = own.fall, t = g.t - f.hang; if (t < 0) return; const k = Math.min(1, t / 0.46), y = 0.2 + 2.6 * k - (0.2 + 2.6 - (HOT + 2.9)) * k * k; let deep = 0;
     if (t > 0.46) deep = Math.min(1, (t - 0.46) / 0.4);
     const far = 1 - (1 - k) ** 2; o.position.set(f.x + (f.tx - f.x) * far + (deep ? Math.sin(t * 90) * 0.12 : 0), y - deep * 1.5, f.y + (f.tz - f.y) * far); o.rotation.set(0, t * 5, 0); const flat = 1 - deep * 0.72; o.scale.set(1 + deep * 0.35, 1 + Math.sin(deep * 9) * 0.25, flat);
     if (deep && f.bit < 1) { f.bit = 1; play("smash", id === this.k.me ? 1 : 0.5); this.k.fx.sparks(f.tx, HOT + 2.8, f.tz, 26, "#ffc35a", { speed: 8, up: 9, life: 0.6, size: 0.08 }); }
@@ -145,7 +160,9 @@ export class MagnetStage extends Stage {
   }
 
   override update(dt: number): void {
-    super.update(dt); this.lastDt = dt; this.leaving.update(this.k, dt);
+    super.update(dt); this.lastDt = dt; const S = this.k.state(), going = S.phase === "playing";
+    this.signs.update(this.k, going && (this.fury || this.pulled > 0) ? "Last floor!" : "", dt, "Be the other colour than the light!"); if (this.pulled > 0 && !this.fury) this.pulled = Math.min(1, this.pulled + dt * 3); else if (this.fury && this.calm < 0.8) this.pulled = Math.max(0, this.pulled - dt * 2);
+    this.beams.done(going || S.phase === "results" ? S.r : 0, this.core?.r ?? 1, dt); this.leaving.update(this.k, dt);
     for (const id of this.k.state().players.keys()) { const a = this.k.actor(id); if (!a) continue; if (a.gone?.how === "down") { this.shred(id, a); this.shredded.add(id); } else if (this.shredded.delete(id)) { a.hero.obj.scale.setScalar(1); a.hero.obj.rotation.set(0, 0, 0); } }
     for (let i = 0; i < 6; i++) { const c = this.flat[i], o = this.cans.o; if (!c || (c.t += dt) > 2.4) { o.scale.setScalar(0); o.position.set(0, -50, 0); } else { c.vy -= 21 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; o.position.set(c.x, c.y, c.z); o.rotation.set(c.t * 9, c.t * 5, c.t * 3); o.scale.setScalar(1); if (Math.random() < 0.4) this.k.fx.sparks(c.x, c.y, c.z, 1, "#ffb347", { speed: 1.5, up: 0, life: 0.5, size: 0.06 }); } this.cans.set(i); } this.cans.show(6); this.cans.mesh.visible = this.flat.some((c) => c && c.t < 2.4);
     this.ghosts.count = this.seen; this.seen = 0; this.ghosts.visible = this.ghosts.count > 0; this.ghosts.instanceMatrix.needsUpdate = true; if (this.ghosts.instanceColor) this.ghosts.instanceColor.needsUpdate = true;
@@ -161,10 +178,10 @@ export class MagnetStage extends Stage {
     // Electricity between people who pull at each other.
     if (s.phase === "playing") for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const p = all[i].a, q = all[j].a, d = Math.hypot(p.x - q.x, p.y - q.y);
-      if (all[i].p.tag === all[j].p.tag || d > 3.6 || d < 0.7) continue;
-      const k = 1 - d / 3.6; this.bolts.add(p.x, 1 + 0.2 * Math.sin(this.time * 20 + i), p.y, q.x, 0.9, q.y, GLOW, 0.06 + 0.07 * k, 0.32, 0.35 + 0.65 * k);
+      if (all[i].p.tag === all[j].p.tag || d > 2.9 || d < 0.7 || (all[i].a.id !== this.k.me && all[j].a.id !== this.k.me && d > 1.9)) continue;
+      const k = 1 - d / 2.9; this.bolts.add(p.x, 1 + 0.2 * Math.sin(this.time * 20 + i), p.y, q.x, 0.9, q.y, GLOW, 0.04 + 0.05 * k, 0.26, 0.25 + 0.5 * k);
     }
-    if (this.field) this.field.update(dt, s.beat, s.clock < M.ringWarn && s.phase === "playing" && s.beat < M.rings ? 1 - s.clock / M.ringWarn : 0, this.bolts, this.time);
+    if (this.field) this.field.update(dt, s.beat, s.clock < M.ringWarn && s.phase === "playing" && s.beat < M.rings ? 1 - s.clock / M.ringWarn : 0, this.bolts, this.time, this.k.fx, s.clock);
     if (this.core) this.core.spark(this.bolts, this.time, this.warn);
     this.bolts.end(); this.bolts.begin();
   }
@@ -187,13 +204,13 @@ export class MagnetStage extends Stage {
   override camera(at: Place, _self: Player | undefined, overview: boolean): Shot | null {
     if (overview) return this.eye.rest();
     // The smaller the floor, the steeper: nobody may be lost behind the big one.
-    const k = this.duck(), shot = this.eye.at(this.k.state().r + 0.5 + k * 0.5, at, this.lastDt, { up: 0.75 + 0.13 * k, top: 0.8, low: 0.95, tall: 1.9, wide: 0.9 }); this.eyeAt = shot.from; return shot;
+    const k = this.duck(), shot = this.eye.at(this.k.state().r + 0.5 + k * 0.5, this.pulled > 0 ? MIDDLE : at, this.lastDt, { up: 0.75 + 0.13 * k, top: 0.8, low: 0.95, tall: 1.9, wide: 0.9, tight: this.pulled > 0 && !this.fury ? 0.42 : 0, mid: undefined }); this.eyeAt = shot.from; return shot;
   }
 
   override event(f: Fx): boolean {
     const F = this.k.fx, near = "id" in f && f.id === this.k.me ? 1 : 0.55;
     if (f.k === "hit") { if (f.power >= 1) { this.k.fx.sparks(f.x, 0.9, f.y, Math.round(5 + f.power * 2), "#fff0c8", { a: f.a, cone: 0.9, speed: 8 + f.power * 2, up: 3, life: 0.35, size: 0.05 }); if (f.id === this.k.me) { F.shake(0.12 * f.power); play("hit", 0.6); } } return true; }
-    if (f.k === "out") { this.leaving.out(f); sound("whistle", near * 0.7, 1.9); this.core?.laugh(); this.field?.crowd.cheer(); return true; }
+    if (f.k === "out") { this.leaving.out(this.k, f, { hang: this.time - this.ringAt < 0.3 ? 0.5 : 0.14, g: 9 }); sound("whistle", near * 0.7, 1.9); this.core?.laugh(); this.field?.crowd.cheer(); return true; }
     if (f.k !== "do") return false;
     const a = this.k.actor(f.id), mine = f.id === this.k.me;
     if (f.what === "flip") {
@@ -211,27 +228,39 @@ export class MagnetStage extends Stage {
       const c = side(f.n), R = this.k.state().r; this.wave(0, 0, R * 1.02, 0.34, c); this.wave(0, 0, R * 0.8, 0.42, "#ffffff"); F.sparks(0, 1.6 - this.duck() * 0.6, 0, 26, c, { speed: 12, up: 5, life: 0.5, size: 0.06 });
       this.core?.pop(); this.field?.kick(); this.field?.crowd.cheer(0.5); zap(1, 0.6); play("boom", 0.7, 1.4); F.shake(0.45);
     }
-    if (f.what === "bump") {
-      for (const o of this.k.state().things.values()) { if (o.kind === "bumper" && o.n === f.n) { const u = this.found(o); if (u) u.hit = 1; } }
-      F.sparks(f.x, 0.8, f.y, 10, GOLD, { a: f.a, cone: 1.4, speed: 9 }); sound("ding", mine ? 0.8 : 0.35, 1.2 + f.n * 0.18); play("hit", mine ? 0.7 : 0.25); if (mine) F.shake(0.2);
+    if (f.what === "bite") {
+      this.core?.bite(); this.flips.set(f.id, this.k.state().timer); this.extra.delete(f.id); zap(mine ? 1 : 0.4, 0.8); play("wall", mine ? 0.8 : 0.25, 0.8); F.sparks(Math.cos(f.a) * 1.3, 1.1, Math.sin(f.a) * 1.3, 22, "#bfe4ff", { a: f.a, cone: 0.8, speed: 13, up: 3, life: 0.4, size: 0.055 }); F.smoke(f.x, 1.2, f.y, 3, "#cfd3ea", { speed: 1, up: 1.5, size: 0.4, life: 0.5 }); if (mine) { F.shake(0.3); navigator.vibrate?.(80); }
     }
-    if (f.what === "ring") { this.field?.drop(f.n); play("break", 0.8); play("boom", 0.8, 1.2); F.shake(0.5); }
-    if (f.what === "last") { this.fury = true; this.calm = 2.4; this.core?.rage(); this.field?.crowd.cheer(1.5); sound("creak", 1, 0.7); sound("whoom", 0.9, 0.8); }
+    if (f.what === "pad") { this.flips.set(f.id, -99); this.extra.add(f.id); if (a) { a.own.snap = 1; a.own.pop = 0.8; } this.wave(f.x, f.y, 1.7, 0.4, GOLD); F.sparks(f.x, 0.4, f.y, 16, GOLD, { speed: 4, up: 9, life: 0.55, size: 0.055 }); sound("zip", mine ? 0.7 : 0.2, 1.4); sound("ding", mine ? 0.6 : 0.12, 1.6); }
+    if (f.what === "gather") { this.pulled = 0.01; this.core?.pop(); sound("whoom", 1, 0.55); sound("focus", 0.8, 0.7); play("boom", 0.4, 0.6); this.wave(0, 0, this.k.state().r, 0.6, "#ffffff"); }
+    if (f.what === "armour") { this.plated.add(f.id); if (a) a.own.pop = 1; sound("ding", mine ? 0.8 : 0.3, 0.8); F.sparks(f.x, 0.9, f.y, 12, GOLD, { speed: 4, up: 4, life: 0.5, size: 0.06 }); }
+    if (f.what === "clang") { this.plated.delete(f.id); play("wall", mine ? 1 : 0.6, 0.7); sound("ding", mine ? 1 : 0.6, 0.6); F.burst(f.x, 0.8, f.y, 14, GOLD, { speed: 7, up: 6, life: 0.9, size: 0.13 }); if (mine) F.shake(0.4); }
+    if (f.what === "dodge") { this.flips.set(f.id, -99); if (a) { a.own.pop = 0.6; a.own.snap = 1; } F.sparks(f.x, 0.9, f.y, 8, side(f.n), { speed: 5, up: 4, life: 0.35, size: 0.045 }); sound("zip", mine ? 0.6 : 0.12, 1.9); }
+    if (f.what === "step" || f.what === "turn") { this.core?.pop(); if (f.what === "step") { this.core?.rage(); this.field?.crowd.cheer(1); sound("whoom", 0.8, 0.8 + f.n * 0.15); F.shake(0.3); } else zap(0.7, 0.7); this.wave(0, 0, this.k.state().r, 0.35, f.what === "turn" ? side(f.n) : "#ffffff"); }
+    if (f.what === "bump") {
+      const far = f.n > 9, no = f.n % 10; if (far) { this.wave(f.x, f.y, 2.6, 0.35, GOLD); play("boom", mine ? 0.6 : 0.3, 1.7); this.field?.kick(); this.field?.crowd.cheer(0.6); }
+      for (const o of this.k.state().things.values()) { if (o.kind === "bumper" && o.n === no) { const u = this.found(o); if (u) u.hit = far ? 1.6 : 1; } }
+      F.sparks(f.x, 0.8, f.y, far ? 30 : 10, GOLD, { a: f.a, cone: far ? 0.9 : 1.4, speed: far ? 15 : 9 }); sound("ding", mine ? 0.8 : 0.35, 1.2 + no * 0.18); play("hit", mine ? 0.7 : 0.25); if (mine) F.shake(0.2);
+    }
+    if (f.what === "ring") { this.ringAt = this.time; this.field?.drop(f.n); play("break", 0.8); play("boom", 0.8, 1.2); F.shake(0.5); }
+    if (f.what === "last") { this.fury = true; this.calm = 2.2; this.core?.rage(); this.pulled = 1; this.field?.crowd.cheer(1.5); sound("creak", 1, 0.7); sound("whoom", 0.9, 0.8); }
     return true;
   }
   private wave(x: number, y: number, r: number, long: number, c: string): void { if (this.waves.length < 16) this.waves.push({ x, y, r, long, c, t: 0 }); }
   private found(t: Thing): { hit: number } | null { let u: { hit: number } | null = null; this.root.traverse((o) => { if (o.userData.thing === t) u = o.userData as { hit: number }; }); return u; }
 
+  override dispose(): void { this.signs.dispose(); }
   override buttons(p: Player): [string, string] { return [p.tag === PLUS ? "Turn blue" : "Turn red", ""]; }
   override how(): [string, string] { return ["Same colour: push. Other colour: pull.", ""]; }
   override ready(p: Player): number { return 1 - p.meter / Math.max(0.05, this.k.content().magnets.main.flipPause); }
   override status(p?: Player): string {
     const s = this.k.state(), core = this.warn > 0 ? [...s.things.values()].find((t) => t.kind === "core") : undefined;
     if (!p?.alive) return "";
-    if (this.fury && this.calm > 0) return "Last floor. It is furious!";
+    if (this.fury) return "";
     return core ? (p.tag === core.n ? "Stay as you are!" : `Turn ${core.n === PLUS ? "red" : "blue"}, quick!`) : s.beat < this.k.content().magnets.main.rings && s.clock < this.k.content().magnets.main.ringWarn ? "The edge falls!" : "";
   }
 }
+const MIDDLE: Place = { x: 0, y: 0, z: 0, aim: 0 };
 const GLOW = new THREE.Color("#ffe6a0"), push0 = (p: Player) => Math.hypot(p.vx, p.vy);
 /** What is left of somebody: a crushed can with a lid, a stripe and a dent. White takes the colour of who it was. */
 function canShape(): THREE.BufferGeometry {
@@ -268,16 +297,16 @@ class Field {
   private bulbs!: THREE.InstancedMesh;
 
   constructor(R: number, M: Parameters<typeof ringAt>[2], light: boolean, lamps: Lamps) {
-    this.full = R; this.least = ringAt(R, M.rings, M);
+    this.full = R; this.rule = M; this.least = ringAt(R, M.rings, M);
     const size = light ? 1024 : 2048, map = drawn(size, (g, s) => art(g, s)), free: (() => void)[] = [() => map.dispose()], own = <T extends { dispose(): void }>(g: T) => { free.push(() => g.dispose()); return g; };
     const top = own(solid({ map, roughness: 0.42, metalness: 0.42, vertexColors: true }));
     patch(top, { key: "magnet-field", uniforms: { drops: this.drops, next: this.next, time: clock, noise: noiseUniform, grime: noiseUniform }, attributes: "attribute vec4 fall;", rough: "roughnessFactor = plateRough;",
       head: `uniform float drops[${RINGS}]; uniform vec4 next; uniform float time; uniform sampler2D noise; varying vec3 vWhere; varying float vRing; uniform sampler2D grime; ${PLATES}`,
-      move: `vRing = fall.z; vWhere = position; int i = int(fall.z + .5); float t = i < ${RINGS} ? drops[i] - fall.w * .5 : -1.;
+      move: `vRing = fall.z; vWhere = position; int i = int(fall.z + .5); float t = i < ${RINGS} ? drops[i] - fall.w * .3 : -1.;
         if (t > 0.) { vec3 o = vec3(fall.x, -.25, fall.y), d = transformed - o; float s = (fall.w - .5) * 5., a = t * (1.5 + s * .4), b = t * s; mat2 A = mat2(cos(a), -sin(a), sin(a), cos(a)), B = mat2(cos(b), -sin(b), sin(b), cos(b)); vec2 w = normalize(fall.xy); float al = dot(d.xz, w); vec3 e = vec3(d.x - w.x * al, d.y, d.z - w.y * al); vec2 q = A * vec2(al, d.y); d = vec3(e.x + w.x * q.x, q.y, e.z + w.y * q.x); d.xz = B * d.xz; transformed = o + d + vec3(w.x * t * 1.2, -t * t * 11., w.y * t * 1.2); }
-        else if (abs(fall.z - next.x) < .5) transformed.y += sin(time * 52. + fall.w * 40.) * .03 * next.y - next.y * .05;`,
+        else if (abs(fall.z - next.x) < .5) { float sag = smoothstep(fall.w * .55, 1., next.y), al = dot(transformed.xz, normalize(fall.xy)) - length(fall.xy); transformed.y += sin(time * 38. + fall.w * 40.) * .035 * next.y * next.y - sag * sag * (.16 + .1 * al); }`,
       color: "plateRough = .4; plates(vWhere.xz + 40., 2.3, diffuseColor.rgb, plateRough); if (vWhere.y < -.05) diffuseColor.rgb *= mix(vec3(1.), vec3(1.5, .62, .4), smoothstep(-.05, -.5, vWhere.y));",
-      light: "if (abs(vRing - next.x) < .5 && next.y > 0.) { float w = .5 + .5 * sin(time * mix(8., 24., next.y)); totalEmissiveRadiance += vec3(1., .16, .03) * w * (.35 + next.y * .9); }" });
+      light: "if (abs(vRing - next.x) < .5 && next.y > 0.) { float rim = smoothstep(next.z - .75, next.z - .05, length(vWhere.xz)), w = .62 + .38 * sin(time * 8.); totalEmissiveRadiance += vec3(1., .13, .03) * w * rim * smoothstep(0., .25, next.y) * 1.5; }" });
     // The rings, each in plates that fall one by one, and the part in the middle that stays.
     const cut = Array.from({ length: M.rings + 1 }, (_, i) => ringAt(R, i, M));
     for (let i = 0; i <= M.rings; i++) { const m = new THREE.Mesh(own(plates(i < M.rings ? cut[i + 1] : 0, cut[i], i < M.rings ? i : 99, R, i < M.rings ? Math.max(8, Math.round(cut[i] * 2.1)) : 1)), top); m.receiveShadow = true; m.frustumCulled = false; this.obj.add(m); this.rings.push(m); }
@@ -348,21 +377,23 @@ class Field {
     lamps.obj.userData.used = this.lampsAt;
     this.obj.userData.free = () => free.forEach((f) => f());
   }
-  private lampsAt = 0; crowd!: Crowd;
+  private lampsAt = 0; crowd!: Crowd; private popped = 0; private puffs = 0; private rule: Parameters<typeof ringAt>[2];
   drop(n: number): void { this.drops.value[n - 1] = 0.001; }
   kick(): void { this.flap = 1; }
   private c = new THREE.Color();
-  update(dt: number, gone: number, warn: number, bolts: Bolts, time: number): void {
+  update(dt: number, gone: number, warn: number, bolts: Bolts, time: number, fx: Stagehand["fx"], left: number): void {
     const d = this.drops.value;
     for (let i = 0; i < RINGS; i++) { if (i < gone) d[i] = d[i] < 0 ? 9 : d[i] + dt; else d[i] = -1; }
     this.rings.forEach((r, i) => { if (i < this.rings.length - 1) { r.visible = i >= gone || (d[i] < 2.2); if (software) { r.position.y = i < gone ? -d[i] * d[i] * 11 : 0; } } });
-    this.next.value.set(gone, warn, 0, 0); if (this.fury && !warn) warn = 0.01; this.crowd.update(dt, time);
+    const out = ringAt(this.full, gone, this.rule), inn = ringAt(this.full, gone + 1, this.rule); this.next.value.set(gone, warn, out, 0);
+    // Its bolts pop out one by one, and in the last second there is smoke from the seams.
+    if (warn > 0) { const n = Math.floor(warn * 16); if (n !== this.popped) { this.popped = n; const a = n * 2.4 + gone, q = n % 2 ? out - 0.3 : inn + 0.2; fx.burst(Math.cos(a) * q, 0.15, Math.sin(a) * q, 2, STEEL, { speed: 1.6, up: 7, life: 0.8, size: 0.13 }); fx.sparks(Math.cos(a) * q, 0.1, Math.sin(a) * q, 5, "#ffc35a", { speed: 2.5, up: 5, life: 0.35, size: 0.045 }); sound("tick", 0.5, 0.7 + (n % 3) * 0.12); } if (left < 1.1 && (this.puffs += dt * (software ? 6 : 26)) > 1) { this.puffs = 0; const a = Math.random() * 6.2832, q = Math.random() < 0.6 ? inn : inn + (out - inn) * Math.random(); fx.smoke(Math.cos(a) * q, 0.05, Math.sin(a) * q, 1, "#b9b2cc", { speed: 0.5, up: 1.7, size: 0.4, life: 0.6 }); } } else this.popped = 0; if (this.fury && !warn) warn = 0.01; this.crowd.update(dt, time);
     this.spun += dt * (1.5 + this.fury * 2); for (let i = -2; i <= 2; i++) { const o = this.drums.o; o.position.set(0, HOT + 1.7, i * this.gap); o.scale.set(Math.sqrt(1 - (i * 0.43) ** 2), 1, 1); o.rotation.set(i % 2 ? this.spun : -this.spun, 0, 0); this.drums.set(i + 2); } this.drums.show(5);
     for (const t of this.turning) t.o.rotation[t.axis] += t.speed * dt;
     this.flap = Math.max(0, this.flap - dt * 2.2); const up = Math.sin(Math.min(1, this.flap * 1.6) * Math.PI) ** 0.5 || 0;
     for (const f of this.flippers) f.o.rotation.y = f.s < 0 ? -0.42 + up * 0.85 : Math.PI + 0.42 - up * 0.85;
     const o = this.balls.o; for (let i = 0; i < 5; i++) { const a = time * 0.75 + i * 0.17 + (i > 2 ? 2.6 : 0); o.position.set(Math.cos(a) * this.lane, TABLE + 0.6, Math.sin(a) * this.lane); o.scale.setScalar(0.56); o.rotation.set(0, 0, 0); this.balls.set(i); } this.balls.show(5);
-    const n = this.bulbs.count; for (let i = 0; i < n; i++) { const on = (i + Math.floor(time * 7)) % 4 === 0; this.bulbs.setColorAt(i, warn ? this.c.set("#ff3a1e").multiplyScalar(Math.sin(time * 20) > 0 ? 3 : 0.4) : this.c.set(i % 2 ? "#ffd58a" : "#ffb04a").multiplyScalar(on ? 3 : 0.55)); } this.bulbs.instanceColor!.needsUpdate = true;
+    const n = this.bulbs.count; for (let i = 0; i < n; i++) { const on = (i + Math.floor(time * 4)) % 4 === 0; this.bulbs.setColorAt(i, warn ? this.c.set("#ff3a1e").multiplyScalar(1.7 + 0.9 * Math.sin(time * 8 - i * 0.42)) : this.c.set(i % 2 ? "#ffd58a" : "#ffb04a").multiplyScalar(on ? 3 : 0.55)); } this.bulbs.instanceColor!.needsUpdate = true;
     // Now and then two of the coils find each other.
     const beat = Math.floor(time * 1.6), k = 1 - (time * 1.6 - beat), a = beat % this.coils.length, b = (a + 2) % this.coils.length, p = this.coils[a], q = this.coils[a < 2 ? 1 - a : b];
     if (k > 0.45) bolts.add(p.x, p.y, p.z, q.x, q.y, q.z, SPARK, 0.13, 1.1, (k - 0.45) * 1.5);
@@ -435,7 +466,7 @@ class Core {
   readonly obj = new THREE.Group();
   private body = new THREE.Group(); private coat = new THREE.MeshStandardMaterial({ color: RED, emissive: RED, emissiveIntensity: 0.25, roughness: 0.32 });
   private eyes: { pupil: THREE.Object3D; lid: THREE.Object3D; at: THREE.Vector3 }[] = []; private brows: THREE.Object3D[] = []; private mouth!: THREE.Object3D; private teeth!: THREE.Object3D;
-  private tips: THREE.Vector3[] = []; private stretch = 0; private pull = 0; private ha = 0; private low = 0; private mad = 0; private head = new THREE.Group(); private base = new THREE.Group(); private blink = 2; readonly r: number; private n = 1; private rings: THREE.Mesh;
+  private tips: THREE.Vector3[] = []; private stretch = 0; private pull = 0; private ha = 0; private low = 0; private mad = 0; private head = new THREE.Group(); private base = new THREE.Group(); private blink = 2; readonly r: number; private n = 1; private now = new THREE.Color(); private rings: THREE.Mesh;
   constructor(r: number) {
     this.r = r; const still_ = this.base, steel = mat(STEEL, { metal: 0.6, rough: 0.25 }), dark = mat("#262a52", { metal: 0.3, rough: 0.5 }), copper = mat(COPPER, { metal: 0.65, rough: 0.3 }), white = mat("#ffffff", { rough: 0.25 }), black = mat("#14122a", { rough: 0.2 }), geos: THREE.BufferGeometry[] = [], own = <T extends THREE.BufferGeometry>(g: T) => { geos.push(g); return g; };
     put(still_, puck(r * 1.12, 0.26, 0.07, 40), dark, 0, 0.13, 0); put(still_, puck(r * 1.0, 0.16, 0.05, 40), steel, 0, 0.32, 0); put(still_, puck(r * 0.74, 1, 0.02, 28), dark, 0, 0.8, 0);
@@ -457,26 +488,66 @@ class Core {
     const g = own(new THREE.TorusGeometry(1, 0.035, 8, 64).rotateX(Math.PI / 2)); this.rings = put(this.obj, g, mat("#ffffff", { glow: 1 }), 0, 0.05, 0, r * 1.3, false); this.rings.visible = false;
     this.obj.add(this.body); this.obj.userData.free = () => { this.coat.dispose(); geos.forEach((q) => q.dispose()); };
   }
+  bite(): void { this.mad = Math.max(this.mad, 0.7); this.pull = 11; }
   pop(): void { this.pull = 9; this.stretch = -0.25; }
   rage(): void { this.mad = 2.4; this.pull = 5; }
   laugh(): void { this.ha = 1.1; }
-  update(n: number, warn: number, dt: number, time: number, at: Actor | undefined, duck: number): void {
+  update(n: number, warn: number, dt: number, time: number, at: Actor | undefined, duck: number, near = 0, turn: number | null = null, pulled = 0): void {
     this.n = n; this.low += (duck - this.low) * Math.min(1, dt * 2.5); this.mad = Math.max(0, this.mad - dt);
-    // It jumps between the two real colours, slowly and then faster and faster, and ends on what it is going to be.
-    const c = tone(warn > 0 && Math.floor(1 + warn * warn * 12) % 2 ? 3 - n : n), size = 0.86 - 0.12 * this.low, coil = 0.74 - 0.5 * this.low;
+    // It breathes between the two colours, twice a second at most, and ends on what it is going to be.
+    const over = warn > 0 ? Math.max(Math.min(1, Math.max(0, (warn - 0.75) * 6)), (0.5 - 0.5 * Math.cos(time * 11)) * Math.min(1, warn * 3) * 0.85) : 0, c = this.now.copy(tone(n)).lerp(tone(3 - n), over), size = 0.86 - 0.12 * this.low, coil = 0.74 - 0.5 * this.low;
     this.base.scale.y = coil; this.head.position.y = -1.3 * (1 - coil);
-    this.coat.color.copy(c); this.coat.emissive.copy(this.coat.color); this.coat.emissiveIntensity = 0.2 + warn * 0.35 + Math.min(1, this.mad) * 0.4;
+    near = Math.max(near * 0.6, pulled); this.coat.color.copy(c); this.coat.emissive.copy(this.coat.color); this.coat.emissiveIntensity = 0.2 + warn * 0.35 + Math.min(1, this.mad) * 0.4;
     for (let left = Math.min(dt, 0.05); left > 0; left -= 0.008) { const h = Math.min(left, 0.008), rest = -0.2 * warn; this.pull += ((rest - this.stretch) * 260 - this.pull * 11) * h; this.stretch += this.pull * h; }
     this.ha = Math.max(0, this.ha - dt); const ha = this.ha > 0 ? Math.abs(Math.sin(this.ha * 15)) * 0.09 : 0, breath = Math.sin(time * 2.1) * 0.015, tall = 1 + this.stretch + ha + breath, wide = 1 / Math.sqrt(Math.max(0.4, tall));
-    this.body.scale.set(wide * size, tall * size, wide * size); this.body.position.x = warn || this.mad ? Math.sin(time * 70) * 0.03 * Math.max(warn, Math.min(1, this.mad) * 1.4) : 0; this.body.rotation.z = this.ha > 0 ? Math.sin(this.ha * 9) * 0.05 : 0;
-    const a = at ? Math.atan2(at.x, Math.max(-0.5, at.y) + 3) : 0; this.body.rotation.y += (Math.max(-0.6, Math.min(0.6, a)) - this.body.rotation.y) * Math.min(1, dt * 5);
+    this.body.scale.set(wide * size, tall * size, wide * size); this.body.position.x = warn || this.mad || near > 0.1 ? Math.sin(time * 60) * 0.03 * Math.max(warn, Math.min(1, this.mad) * 1.4, near) : 0; this.body.rotation.z = this.ha > 0 ? Math.sin(this.ha * 9) * 0.05 : 0;
+    if (turn !== null) { const to = Math.PI / 2 - turn, d = Math.atan2(Math.sin(to - this.body.rotation.y), Math.cos(to - this.body.rotation.y)); this.body.rotation.y += d * Math.min(1, dt * 18); at = undefined; }
+    else {
+    const a = at ? Math.atan2(at.x, Math.max(-0.5, at.y) + 3) : 0; this.body.rotation.y += (Math.max(-0.6, Math.min(0.6, a)) - this.body.rotation.y) * Math.min(1, dt * 5); }
     if ((this.blink -= dt) < -0.12) this.blink = 1.5 + Math.random() * 3;
     const shut = this.blink < 0 ? 1 : this.ha > 0 ? 0.62 : 0;
     for (const e of this.eyes) { const x = at ? Math.max(-1, Math.min(1, (at.x - this.body.rotation.y * 3) / 4)) : 0, y = at ? Math.max(-1, Math.min(0.8, -at.y / 6)) : 0; e.pupil.rotation.y += (x * 0.55 - e.pupil.rotation.y) * Math.min(1, dt * 12); e.pupil.rotation.x += (-y * 0.4 - e.pupil.rotation.x) * Math.min(1, dt * 12); const s = 1 - warn * 0.25; e.pupil.scale.set(s, s, 1); e.lid.rotation.x += ((-0.95 + shut * 1.7 + warn * 0.5) - e.lid.rotation.x) * Math.min(1, dt * 30); }
-    this.brows.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.z = s * (warn > 0 || this.mad > 0 ? 0.55 : this.ha > 0 ? -0.35 : 0.14); b.position.y = this.r * (0.62 - warn * 0.14 + (this.ha > 0 ? 0.12 : 0)); });
-    const open = this.mad > 0 ? 1.5 : warn > 0 ? 0.6 + warn * 0.9 : this.ha > 0 ? 1.3 + Math.sin(this.ha * 30) * 0.4 : 0.35; this.mouth.scale.y += (open - this.mouth.scale.y) * Math.min(1, dt * 20); this.teeth.visible = open > 0.5;
+    this.brows.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.z = s * (warn > 0 || this.mad > 0 || near > 0.25 || turn !== null ? 0.55 : this.ha > 0 ? -0.35 : 0.14); b.position.y = this.r * (0.62 - warn * 0.14 + (this.ha > 0 ? 0.12 : 0)); });
+    const open = this.mad > 0 || turn !== null ? 1.5 : warn > 0 ? 0.6 + warn * 0.9 : this.ha > 0 ? 1.3 + Math.sin(this.ha * 30) * 0.4 : 0.35; this.mouth.scale.y += (open - this.mouth.scale.y) * Math.min(1, dt * 20); this.teeth.visible = open > 0.5;
   }
-  spark(bolts: Bolts, time: number, warn: number): void { if (warn > 0 || Math.sin(time * 3.1) > 0.55) { const [a, b] = this.tips, y = this.body.scale.y, w = this.body.scale.x, h = this.head.position.y; bolts.add(a.x * w, (a.y + h) * y, a.z * w, b.x * w, (b.y + h) * y, b.z * w, warn > 0 && Math.sin(time * 30) > 0 ? tone(3 - this.n) : tone(this.n), 0.07 + warn * 0.14, 0.3 + warn * 0.4, 0.7 + warn * 0.6); } }
+  spark(bolts: Bolts, time: number, warn: number): void { if (warn > 0 || Math.sin(time * 3.1) > 0.55) { const [a, b] = this.tips, y = this.body.scale.y, w = this.body.scale.x, h = this.head.position.y; bolts.add(a.x * w, (a.y + h) * y, a.z * w, b.x * w, (b.y + h) * y, b.z * w, warn > 0.6 ? tone(3 - this.n) : tone(this.n), 0.07 + warn * 0.14, 0.3 + warn * 0.4, 0.7 + warn * 0.6); } }
+}
+
+// ---------------------------------------------------------------- the light that turns
+
+/** The light of the big one, that sweeps over the last floor: a bright wedge with a tail behind it, and arrows in front that say which way it goes. In layers, so it fills the air. */
+class Beams {
+  readonly mesh: THREE.InstancedMesh; lead: number | null = null;
+  private a = [new THREE.Vector4(), new THREE.Vector4()]; private c = [new THREE.Color(), new THREE.Color()]; private n = 0; private size = { value: new THREE.Vector2(1, 4) }; private show = 0;
+  constructor() {
+    const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), layers = software ? 1 : 6;
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { beam: { value: this.a }, tint: { value: this.c }, size: this.size, time: clock, noise: noiseUniform }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: "varying vec2 p; varying float up; uniform vec2 size; void main() { vec4 w = instanceMatrix * vec4(position, 1.); up = w.y; w.xz *= size.y + 1.6; p = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }",
+      fragmentShader: `varying vec2 p; varying float up; uniform vec4 beam[2]; uniform vec3 tint[2]; uniform vec2 size; uniform float time; uniform sampler2D noise;
+        void main() { float r = length(p), a = atan(p.y, p.x), low = step(up, .06), end = smoothstep(size.x * .6, size.x * 1.15, r) * smoothstep(size.y + 1.5, size.y - .4, r); vec3 g = vec3(0.);
+          for (int i = 0; i < 2; i++) { if (beam[i].y <= 0.) continue; float d = a - beam[i].x; d = atan(sin(d), cos(d));
+            float w = ${BEAM.toFixed(2)}, e = abs(d) * r, body = smoothstep(w * r, w * r - .16 - .1 * up, e), core = smoothstep(w * r * .75, 0., e), dust = .7 + .5 * texture2D(noise, p * .16 + vec2(time * .05, up * .3)).r;
+            float tail = d < 0. ? exp(d * 3.4) * smoothstep(-2., -.4, d) : 0., front = low * step(w, d) * smoothstep(1.1, .25, d) * smoothstep(.12, .0, abs(fract((d - abs(fract(r * .9) - .5) * .22) * 4. - time * 1.6) - .5) - .16) * .5;
+            g += tint[i] * beam[i].y * (body * (low * 1.5 + (1. - low) * .22 * (1. - up * .5)) + low * (tail * .5 + front * 1.3) + (1. - low) * tail * .035) * dust + vec3(1., .95, .85) * core * body * beam[i].y * (low * .5 + (1. - low) * .1); }
+          gl_FragColor = vec4(g * end, 1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` });
+    this.mesh = new THREE.InstancedMesh(g, m, layers); const o = new THREE.Matrix4(); for (let i = 0; i < layers; i++) this.mesh.setMatrixAt(i, o.makeTranslation(0, i ? 0.15 + i * 0.27 : 0.03, 0));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 3; this.mesh.visible = false; this.mesh.userData.free = () => { g.dispose(); m.dispose(); this.mesh.dispose(); };
+  }
+  set(a: number, c: THREE.Color, speed: number): void { if (this.n > 1) return; const i = this.n++; if (!i) this.lead = a; this.a[i].set(a, i ? 1 : 0.35 + 0.65 * Math.min(1, speed * 2), 0, 0); this.c[i].lerp(c, 0.25); if (this.a[i].z === 0 && !this.show) this.c[i].copy(c); }
+  done(r: number, core: number, dt: number): void { for (let i = this.n; i < 2; i++) this.a[i].y = 0; this.show = this.n ? Math.min(1, this.show + dt * 2) : 0; for (let i = 0; i < this.n; i++) this.a[i].y *= this.show; if (!this.n) this.lead = null; this.size.value.set(core, r); this.mesh.visible = this.n > 0; this.n = 0; }
+}
+
+/** A round plate with lightning above it, that fills whoever steps on it. */
+function pad(t: Thing): THREE.Group {
+  const g = new THREE.Group(), low = new THREE.Group(), glow = new THREE.MeshStandardMaterial({ color: "#ffd23f", emissive: "#ffb400", emissiveIntensity: 1, roughness: 0.35 }), s = new THREE.Shape(), r = t.r;
+  for (const [x, y] of [[-0.06, 0.42], [0.2, 0.42], [0.08, 0.1], [0.24, 0.1], [-0.12, -0.42], [-0.02, -0.04], [-0.2, -0.04]]) if (s.curves.length || x !== -0.06) s.lineTo(x, y); else s.moveTo(x, y); s.closePath();
+  put(low, puck(r * 1.12, 0.09, 0.03, 32), mat(STEEL, { metal: 0.6, rough: 0.25 }), 0, 0.045, 0); put(low, puck(r * 0.74, 0.1, 0.03, 32), mat("#262a52", { rough: 0.4 }), 0, 0.07, 0); bake(low, false);
+  const ring = new THREE.TorusGeometry(r * 0.93, 0.05, 8, 36).rotateX(Math.PI / 2), flash = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 }).translate(0, 0, -0.06), sign = new THREE.Group();
+  put(g, ring, glow, 0, 0.1, 0, 1, false); put(sign, flash, glow, 0, 0.5, 0, 1.15, false); g.add(low, sign); g.userData = { glow, sign, full: 1, free: () => { glow.dispose(); ring.dispose(); flash.dispose(); } };
+  return g;
 }
 
 // ---------------------------------------------------------------- iron filings
