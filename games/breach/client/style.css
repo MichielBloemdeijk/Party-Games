@@ -28,6 +28,8 @@ html, body { background: #0b0806; }
 .crest > div { flex: 1; height: calc(20 * var(--u)); margin: 0 calc(-9 * var(--u)); background: #131a44; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(6 * var(--u)); transform: skewX(-9deg); overflow: hidden; }
 .crest:nth-child(even) > div { transform-origin: left; } .crest u { display: block; height: 100%; background: linear-gradient(#fff6 0 32%, #0000 32% 72%, #0003 72%) var(--c); transform-origin: left; transition: transform .25s; } .crest:nth-child(odd) u { transform-origin: right; }
 .crest.own > i { scale: 1.16; }
+.crest.own > div::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(120deg, #fff4 0 5px, transparent 5px 10px); }
+.crest.own > div { position: relative; border-color: #fff; box-shadow: 0 0 0 calc(2 * var(--u)) var(--ink); }
 .crest.dead { filter: grayscale(1) brightness(.55); } .crest.dead > i { rotate: 24deg; }
 .crest.hit { animation: crest-hit .3s; } .crest.gone { animation: crest-gone .8s; }
 @keyframes crest-hit { 25% { translate: calc(-5 * var(--u)) calc(2 * var(--u)); filter: brightness(1.9); } 60% { translate: calc(4 * var(--u)) 0; } }
@@ -56,7 +58,7 @@ html, body { background: #0b0806; }
 /* ---- health above a head, and arrows to where you have to be */
 .hp { position: absolute; left: 0; top: 0; width: calc(52 * var(--u)); height: calc(10 * var(--u)); background: #131a44; border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(4 * var(--u)); overflow: hidden; }
 .hp > * { position: absolute; inset: 0; transform-origin: left; } .hp u { background: linear-gradient(#fff7 0 34%, #0000 34%) var(--c); } .hp s { background: #fff; }
-.hp.mine { width: calc(76 * var(--u)); height: calc(14 * var(--u)); } .hp.mine u { background: linear-gradient(#fff7 0 34%, #0000 34%) #5fe36a; } .hp.low u { background: linear-gradient(#fff7 0 34%, #0000 34%) #ff4b3a; } .hp.hit { animation: hp-hit .22s; } @keyframes hp-hit { 40% { scale: 1.25 1.6; } }
+.hp.mine { z-index: 1; width: calc(76 * var(--u)); height: calc(14 * var(--u)); } .hp.mine u { background: linear-gradient(#fff7 0 34%, #0000 34%) #5fe36a; } .hp.low u { background: linear-gradient(#fff7 0 34%, #0000 34%) #ff4b3a; } .hp.hit { animation: hp-hit .22s; } @keyframes hp-hit { 40% { scale: 1.25 1.6; } }
 #pointers { position: fixed; inset: 0; overflow: hidden; pointer-events: none; transition: opacity .25s; }
 .arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; font-family: var(--title); will-change: transform; filter: drop-shadow(0 calc(3 * var(--u)) 0 #0b103055); }
 .arrow > i { position: absolute; width: calc(50 * var(--u)); height: calc(50 * var(--u)); left: calc(-25 * var(--u)); top: calc(-25 * var(--u)); z-index: 1; }
@@ -67,12 +69,12 @@ html, body { background: #0b0806; }
 .arrow.feet > i, .arrow.feet > b, .arrow.feet > u::before { display: none; } .arrow.feet > u { left: calc(-90 * var(--u)); } .arrow.feet > u::after { background: var(--c); filter: drop-shadow(0 0 4px var(--c)); }
 .arrow b { position: absolute; top: calc(28 * var(--u)); left: 0; translate: -50% 0; font-size: calc(21 * var(--u)); white-space: nowrap; color: #fff; z-index: 2; } .tiny .arrow b { font-size: calc(26 * var(--u)); }
 /* What you can make right now stands in front of the words. */
-#gh.pic .gh-line { padding-left: calc(62 * var(--u)); } #gh.pic .gh-line::after { content: ""; position: absolute; left: calc(8 * var(--u)); top: 50%; translate: 0 -50%; width: calc(54 * var(--u)); height: calc(54 * var(--u)); background: var(--pic) center / contain no-repeat; filter: drop-shadow(0 2px 0 #0b103066); }
+#gh.gear-offer .gh-line { padding-left: calc(62 * var(--u)); } #gh.gear-offer .gh-line::after { content: ""; position: absolute; left: calc(8 * var(--u)); top: 50%; translate: 0 -50%; width: calc(54 * var(--u)); height: calc(54 * var(--u)); background: var(--pic) center / contain no-repeat; filter: drop-shadow(0 2px 0 #0b103066); }
 
 /* ---- the wheel */
 .wheel-back { position: fixed; inset: 0; pointer-events: auto; touch-action: none; background: linear-gradient(90deg, #0b103000 40%, #0b103088); animation: fade .12s; } @keyframes fade { from { opacity: 0; } }
 .wheel { --size: min(88vw, 86vh, calc(540 * var(--u))); --r: calc(var(--size) / 212 * 100); position: fixed; left: min(50% + var(--size) / 2 + 74 * var(--u), 100% - var(--size) / 2 - 10px); top: 50%; width: var(--size); height: var(--size); translate: -50% -50%; pointer-events: none; font-family: var(--title); color: #fff; animation: wheel-in .24s var(--slam); }
-@keyframes wheel-in { from { transform: scale(.4) rotate(-50deg); opacity: 0; } }
+@keyframes wheel-in { from { opacity: 0; } }
 .wheel > svg { overflow: visible; filter: drop-shadow(0 6px 0 #0b103066); }
 .wheel > svg path { fill: #46518c; stroke: var(--ink); stroke-width: 2.6; stroke-linejoin: round; transition: transform .16s var(--slam), fill .12s; } .wheel > svg path.build { fill: #3a6a78; }
 .wheel > svg path.can { fill: #e2792c; } .wheel > svg path.build.can { fill: #1f9ed0; } .wheel > svg path.over { transform: scale(1.06); fill: #6573bd; } .wheel > svg path.can.over { fill: #ffb02e; } .wheel > svg path.build.can.over { fill: #54d6ff; }
@@ -85,11 +87,14 @@ html, body { background: #0b0806; }
 .slice kbd { position: absolute; left: calc(var(--r) * var(--kx)); top: calc(var(--r) * var(--ky)); translate: -50% -50%; display: grid; place-items: center; width: 1.7em; height: 1.7em; font: 900 calc(13 * var(--u))/1 var(--title); color: var(--ink); background: #fff; border: .13em solid var(--ink); border-radius: .4em; } body.touch .slice kbd { display: none; }
 .slice.yes .in { animation: yes .4s var(--slam); } .slice.nope .in { animation: nope .3s; } @keyframes yes { 30% { transform: scale(1.5) rotate(-12deg); } } @keyframes nope { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 .hub { position: absolute; inset: 0; margin: auto; width: calc(var(--r) * .76); height: calc(var(--r) * .76); border-radius: 50%; display: grid; align-content: center; justify-items: center; gap: calc(var(--r) * .03); text-align: center; background: #2b3a86; border: calc(4 * var(--u)) solid var(--ink); box-shadow: inset 0 calc(5 * var(--u)) 0 #6377d8, inset 0 calc(-7 * var(--u)) 0 #1a2560; }
-.hub > b { font-size: calc(var(--r) * .125); line-height: 1; padding: 0 6%; } .hub > span { font-size: calc(var(--r) * .078); line-height: 1.1; font-weight: 800; color: #cfdaff; padding: 0 10%; } .hub .price.big { font-size: calc(var(--r) * .12); } .hub .price:empty { display: none; } .hub.lack > span { display: none; } .hub.lack .price.big { font-size: calc(var(--r) * .2); animation: lack .5s; } .hub.lack .price .no, .slice.nope .price .no { color: #ff5a48; }
+.hub > b { font-size: calc(var(--r) * .125); line-height: 1; padding: 0 6%; } .hub > span { font-size: calc(var(--r) * .078); line-height: 1.1; font-weight: 800; color: #cfdaff; padding: 0 10%; } .hub .price.big { font-size: calc(var(--r) * .12); }
+.hub .price.big:has(span:nth-child(3)) { font-size: calc(var(--r) * .095); }
+.hub.made { background: #136c65; box-shadow: inset 0 calc(5 * var(--u)) 0 #51cea0, inset 0 calc(-7 * var(--u)) 0 #11504d; }
+.hub.made > span { color: #b7ffbe; } .hub .price:empty { display: none; } .hub.lack > span { display: none; } .hub.lack .price.big { font-size: calc(var(--r) * .145); animation: lack .5s; } .hub.lack .price .no, .slice.nope .price .no { color: #ff5a48; }
 .wheel > svg path.nope { animation: slice-no .5s; } @keyframes slice-no { 20%, 60% { fill: #c93a36; } } .slice.nope .price .no { animation: lack .5s; } .chip.lack { animation: lack .5s; } .chip.lack::before { background: #a8302e; } @keyframes lack { 20%, 60% { translate: -5px 0; scale: 1.15; } 40%, 80% { translate: 5px 0; } }
 /* The hammer jumps as soon as there is something to make with it. */
 #gh.ready .gh-act:nth-child(2) .round, .act.ready { animation: ready .55s infinite alternate ease-in-out; } @keyframes ready { from { transform: scale(1); } to { transform: scale(1.16) rotate(-8deg); box-shadow: 0 0 0 calc(5 * var(--u)) #ffd23f, 0 0 24px #ffb02e; } }
-body.wheeling :is(.gh-line, .gh-calls, .gh-feed, .gh-board) { opacity: 0; } body.wheeling .gh-board { pointer-events: none !important; }
+body.wheeling :is(.gh-line, .gh-calls, .gh-feed, .gh-board, .gh-acts) { opacity: 0; } body.wheeling .gh-board { pointer-events: none !important; }
 
 /* ---- phones */
 .act.shoot { right: calc(var(--right) + 82px); bottom: calc(var(--bottom) + 138px); }
@@ -143,7 +148,9 @@ body.wheeling #touch { opacity: 0; pointer-events: none; }
 @media (max-width: 680px) and (orientation: portrait) { #spirits .names { grid-template-columns: repeat(auto-fit,minmax(62px,1fr)); } #spirits { flex-direction: column; gap: 20px; } }
 @media (max-height: 520px) { #spirits { bottom: max(6px, env(safe-area-inset-bottom)); gap: 8px; } #spirits > div { padding: 5px 10px; gap: 6px; font-size: 15px; } #spirits svg { width: 54px; } #spirits .names { grid-template-columns: repeat(auto-fit,minmax(66px,1fr)); gap: 4px; } #spirits button { font-size: 14px; } .spirit svg { width: 38px; } }
 /* A phone: the clans stand next to the clock, so only you. Everybody else comes when you tap it. */
-#gh .gh-board.small { width: calc(150 * var(--u)); } #gh .gh-board.small:not(.open) .gh-row:not(.me) { opacity: 0; } #gh .gh-board.small .gh-left:not(:has(svg)) { display: none; } #gh .gh-board.small:not(.open) .gh-left { transform: translate(calc(-114 * var(--u)), calc(9 * var(--u))) !important; }
+#gh .gh-board.small:not(.open) { width: calc(150 * var(--u)); } #gh .gh-board.small:not(.open) .gh-row:not(.me) { opacity: 0; pointer-events: none; } #gh .gh-board.small .gh-left:not(:has(svg)) { display: none; } #gh .gh-board.small:not(.open) .gh-left { transform: translate(calc(-114 * var(--u)), calc(9 * var(--u))) !important; }
+/* The expanded list replaces the map for a moment. Keep the bomb and bow within reach. */
+body.touch #hud:has(.gh-board.small.open) #small { visibility: hidden; }
 .gh-close { display: none; } /* It counts points, and here a clan wins. */
 
 /* ---- while the wall falls there is only the wall */

@@ -16,7 +16,8 @@ const HARD: Record<string, { sparks: number; color: string; hard: number }> = {
 /** Everything you see, hear and feel when something happens. What it says on the screen is in hud.ts. */
 export function impact(f: Fx, { view, state, content, known, me }: Scene): void {
   const { fx, rubble } = view, C = SKINS[skinOf(content)].colors, self = state.players.get(me);
-  const x = "i" in f ? f.i % known.w + 0.5 : "x" in f ? f.x : 0, y = "i" in f ? Math.floor(f.i / known.w) + 0.5 : "y" in f ? f.y : 0;
+  const buyer = f.k === "bought" ? state.players.get(f.id) : undefined;
+  const x = "i" in f ? f.i % known.w + 0.5 : "x" in f ? f.x : buyer?.x ?? 0, y = "i" in f ? Math.floor(f.i / known.w) + 0.5 : "y" in f ? f.y : buyer?.y ?? 0;
   const near = self ? Math.max(0, 1 - Math.hypot(self.x - x, self.y - y) / 18) : 0, close = near > 0.25;
   const colorAt = (c: number) => (teamOf(c) ? TEAM_COLORS[teamOf(c)] : c === CELL.DIRT ? content.levels[state.level]?.rockColor ?? "#8a5c33" : content.blocks[BLOCKS[c] ?? ""]?.blockColor ?? "#8a5c33");
   /** Who struck here: whoever stands closest. Chips fly back at them. */
@@ -59,6 +60,7 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       view.hit(f.id, col, by ? Math.cos(a) : 0, by ? Math.sin(a) : 0); if (!close) break;
       fx.sparks(px, 0.85, py, 6, "#ffe0a0", { a, cone: 1.1, speed: 6.5, up: 3, size: 0.05, life: 0.24 }); fx.sparks(px, 0.8, py, 5, col, { a, cone: 1.5, speed: 5, up: 4.5, size: 0.075, life: 0.4 }); rubble.throw(px, 0.7, py, 2, content.levels[state.level]?.rockColor ?? C.rubble, { a, cone: 1.3, speed: 4, up: 3.5, size: 0.08, life: 1 });
       fx.dust(x + Math.cos(a) * 0.2, y + Math.sin(a) * 0.2, 2, { color: C.dust, a, cone: 1, speed: 2.6, alpha: 0.4 });
+      if (f.by === me && f.id !== me) { fx.star(px, 0.85, py, 0.58, "#fff8ad", 0.12); view.light(px, py, 2.2, "#ffc677", 1.5, 0.12); }
       if (mine) { view.kick(Math.cos(a), Math.sin(a), f.id === me ? 0.3 : 0.16); view.feel.hit(0.07); }
       if (f.id === me) fx.shake(0.26);
       tone("hit", 0.75 * near); break;

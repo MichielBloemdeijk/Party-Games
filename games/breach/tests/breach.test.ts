@@ -6,6 +6,7 @@ import { rulesOf } from "../client/rules.ts";
 import { defaultContent } from "../library.ts";
 import { Bomb, IDLE, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
 import { offer, pay } from "../forge.ts";
+import { swingBlock } from "../move.ts";
 import { BreachSim } from "../sim.ts";
 import { GEAR, KINDS, MATERIALS, goodOf, type Kind } from "../spec.ts";
 
@@ -30,6 +31,17 @@ function match(change: (c: ReturnType<typeof defaultContent>) => void = () => {}
   return { sim, fx, told, ann, bob, run, rich, toForge, order, open };
 }
 const cell = (sim: BreachSim, x: number, y: number) => Math.floor(y) * sim.cave.w + Math.floor(x);
+
+test("the pick aims through friendly defences and bridges, then widens a narrow tunnel", () => {
+  const cells = new Uint8Array(24), p = { x: 1.5, y: 1.85, aim: 0 };
+  cells[8] = built(1, "barricade"); cells[9] = built(2, "bridge");
+  cells[14] = CELL.WOOD; cells[10] = CELL.IRON;
+  expect(swingBlock(p, 1, 3, cells, 6)).toBe(10);
+  expect(swingBlock(p, 1, 1, cells, 6)).toBe(14);
+  expect(swingBlock(p, 1, 0.4, cells, 6)).toBe(-1);
+  cells[8] = built(2, "barricade");
+  expect(swingBlock(p, 1, 3, cells, 6)).toBe(8);
+});
 
 test("both clans get the same mountain, with a wall in between", () => {
   const level = defaultContent().levels.mountain;
