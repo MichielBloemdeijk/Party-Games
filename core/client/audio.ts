@@ -3,12 +3,22 @@ import { gunKind, type GunLook } from "./look.ts";
 
 /** All sounds are synthesized: so there are no audio files to load. */
 let ctx: AudioContext | null = null;
-/** Everything goes through `bus`, which adds bite, brightness and volume. */
-let master: GainNode, bus: GainNode, loud: GainNode, punchy: GainNode, room: GainNode;
+let mix: GainNode, voices: GainNode, center: { c: AudioContext; to: AudioNode };
+let bus: GainNode, loud: GainNode, punchy: GainNode, room: GainNode;
 let noise: AudioBuffer;
 /** A few versions of each heavy sound, so that repeated shots do not sound like copies. */
 const blasts = {} as Record<BlastName, AudioBuffer[]>;
-export const volume = { value: 0.5 };
+// Move the faders even for notes already queued, with a short ramp to avoid clicks.
+let effectsLevel = 0.5, voiceLevel = 0.5;
+export const volume = {
+  get value(): number { return effectsLevel; },
+  set value(level: number) {
+    effectsLevel = level;
+    if (!loud) return;
+    loud.gain.setTargetAtTime(level * 1.1, loud.context.currentTime, 0.006);
+    punchy.gain.setTargetAtTime(level * 1.3, punchy.context.currentTime, 0.006);
+  },
+};
 
 /** Browsers keep audio paused until the first key press or click. */
 export function unlockAudio(): void {
@@ -18,33 +28,46 @@ export function unlockAudio(): void {
 /** "running" once sound can be heard. */
 export const audioState = () => ctx?.state ?? "off";
 
+/** The title only needs the mixer. Games add the heavier effects during loading. */
+export function openAudio(): void {
+  if (ctx) return;
+  const c = (ctx = new AudioContext()), limit = c.createWaveShaper();
+  mix = c.createGain();
+  // Rounds off only what is too loud at that instant. A compressor would also push down the sounds that follow.
+  mix.gain.value = 1 / 6;
+  limit.curve = Float32Array.from({ length: 6145 }, (_, i) => { const x = (i / 3072 - 1) * 6, a = Math.abs(x); return Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38)); });
+  mix.connect(limit).connect(c.destination);
+  // Share the center channel. Reading the beat must not build audio nodes every frame.
+  voices = c.createGain();
+  voices.gain.value = voiceLevel * 1.4;
+  voices.connect(mix);
+  center = { c, to: c.createStereoPanner() };
+  center.to.connect(voices);
+}
+
 /** Opening the audio device can block for a second, so do it while loading. */
 export function initAudio(): void {
-  const c = (ctx = new AudioContext());
-  master = c.createGain();
-  const squash = c.createDynamicsCompressor();
-  master.connect(squash).connect(c.destination);
+  openAudio();
+  const c = ctx!;
   bus = c.createGain();
   bus.gain.value = 1.5;
-  const bite = c.createWaveShaper(), low = c.createBiquadFilter(), high = c.createBiquadFilter(), fit = c.createGain(), limit = c.createWaveShaper();
+  const bite = c.createWaveShaper(), low = c.createBiquadFilter(), high = c.createBiquadFilter();
   // Gentle overdrive gives deep tones overtones, so that small speakers can play them too.
   bite.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2) / Math.tanh(2));
   bite.oversample = "2x";
   low.type = "highpass"; low.frequency.value = 45;
   high.type = "highshelf"; high.frequency.value = 2200; high.gain.value = 5;
-  // Rounds off only what is too loud at that instant. A compressor would also push down the sounds that follow.
-  fit.gain.value = 1 / 6;
-  limit.curve = Float32Array.from({ length: 6145 }, (_, i) => { const x = (i / 3072 - 1) * 6, a = Math.abs(x); return Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.38 * Math.tanh((a - 0.6) / 0.38)); });
-  fit.connect(limit).connect(c.destination);
   loud = c.createGain();
-  bus.connect(bite).connect(low).connect(high).connect(loud).connect(fit);
+  loud.gain.value = effectsLevel * 1.1;
+  bus.connect(bite).connect(low).connect(high).connect(loud).connect(mix);
   const buffer = (seconds: number, make: (i: number, d: Float32Array) => number) => {
     const b = c.createBuffer(1, Math.floor(c.sampleRate * seconds), c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = make(i, d);
     return b;
   };
   punchy = c.createGain();
-  punchy.connect(fit);
+  punchy.gain.value = effectsLevel * 1.3;
+  punchy.connect(mix);
   for (const name of Object.keys(BLASTS) as BlastName[]) blasts[name] = [0, 1, 2].map(() => {
     const d = renderBlast(BLASTS[name], c.sampleRate), b = c.createBuffer(1, d.length, c.sampleRate);
     b.copyToChannel(d, 0);
@@ -120,7 +143,7 @@ function modern(sound: Sound, n: number, p: number, w?: GunLook): void {
     case "fall": tone("triangle", 880, 110, 0.9, 0.25 * n); air(900, 3600, 0.8, 0.18 * n, "bandpass", 0, 0.25); break;
     case "ko": [587, 880, 1175].forEach((f, i) => { tone("triangle", f, f, 0.35, 0.22, i * 0.07); tone("triangle", f * 2, f * 2, 0.25, 0.09, i * 0.07); }); break;
     case "earned": [1175, 1568, 2349].forEach((f, i) => { tone("triangle", f, f, 0.4, 0.12, i * 0.08, 0.005); tone("sine", f * 2, f * 2, 0.3, 0.04, i * 0.08, 0.005); }); break;
-    case "win": [392, 494, 587, 784, 988].forEach((f, i) => { tone("triangle", f, f, 0.7, 0.15, i * 0.1, 0.01); tone("triangle", f * 2, f * 2, 0.5, 0.06, i * 0.1, 0.01); tone("sine", f / 2, f / 2, 0.7, 0.08, i * 0.1, 0.01); }); break;
+    case "win": [392, 494, 587, 784, 988].forEach((f, i) => { tone("triangle", f, f, 0.68, 0.1, i * 0.1, 0.01); tone("sine", f * 2, f * 2, 0.42, 0.028, i * 0.1, 0.01); tone("sine", f / 2, f / 2, 0.7, 0.065, i * 0.1, 0.01); }); break;
   }
 }
 
@@ -130,24 +153,28 @@ export const played = { count: 0 };
 export type Sound = "shot" | "hit" | "boom" | "dash" | "wall" | "break" | "smash" | "chip" | "fall" | "throw" | "boo" | "win" | "ko" | "earned";
 /** `near` is 0..1, `power` scales heavier hits and shots. */
 export function play(sound: Sound, near = 1, power = 1, weapon?: GunLook): void {
-  if (!ctx || ctx.state !== "running" || near < 0.03) return;
+  if (!bus || ctx?.state !== "running" || volume.value <= 0 || near < 0.03) return;
   played.count++;
-  master.gain.value = volume.value;
-  loud.gain.value = volume.value * 1.1;
-  punchy.gain.value = volume.value * 1.3;
   modern(sound, near, Math.min(3, power), weapon);
 }
 
 /** For sounds that are made somewhere else: where they go, from the left (-1) to the right (1). Null as long as nothing can be heard. */
-export function speaker(pan = 0): { c: AudioContext; to: AudioNode } | null {
-  if (!ctx || ctx.state !== "running" || speaker.volume <= 0) return null;
-  const p = ctx.createStereoPanner(), g = ctx.createGain();
-  p.pan.value = Math.max(-1, Math.min(1, pan)); g.gain.value = speaker.volume * 1.4;
-  p.connect(g).connect(ctx.destination);
+function channel(pan = 0): { c: AudioContext; to: AudioNode } | null {
+  if (ctx?.state !== "running" || voiceLevel <= 0) return null;
+  if (!pan) return center;
+  const p = ctx.createStereoPanner();
+  p.pan.value = Math.max(-1, Math.min(1, pan));
+  p.connect(voices);
   return { c: ctx, to: p };
 }
-/** The volume of those, which goes on when `volume` is turned off. */
-speaker.volume = 0.5;
+/** A silent movie can turn down game effects and still play its own soundtrack. */
+export const speaker = Object.defineProperty(channel, "volume", {
+  get: () => voiceLevel,
+  set(level: number) {
+    voiceLevel = level;
+    if (voices) voices.gain.setTargetAtTime(level * 1.4, voices.context.currentTime, 0.006);
+  },
+}) as typeof channel & { volume: number };
 
 /** Sounds that another game computes itself: a few versions, so that repeats do not sound like copies. */
 export const makeSounds = (render: (rate: number) => Float32Array<ArrayBuffer>, versions: number): AudioBuffer[] => ctx ? Array.from({ length: versions }, () => {
@@ -156,9 +183,8 @@ export const makeSounds = (render: (rate: number) => Float32Array<ArrayBuffer>, 
   return b;
 }) : [];
 export function playSound(versions: AudioBuffer[], gain: number, speed = 1): void {
-  if (!ctx || ctx.state !== "running" || gain < 0.02 || !versions.length) return;
+  if (!punchy || ctx?.state !== "running" || volume.value <= 0 || gain < 0.02 || !versions.length) return;
   played.count++;
-  punchy.gain.value = volume.value * 1.3;
   const s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = versions[Math.floor(Math.random() * versions.length)];
   s.playbackRate.value = speed * (0.93 + Math.random() * 0.14);

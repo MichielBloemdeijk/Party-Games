@@ -4,21 +4,21 @@ import { speaker } from "./audio.ts";
 
 type Wave = OscillatorType;
 /** One note: a tone that slides from one pitch to another and dies out. */
-function note(pan: number, wave: Wave, from: number, to: number, time: number, gain: number, at = 0): void {
+function note(pan: number, wave: Wave, from: number, to: number, time: number, gain: number, at = 0, track?: AudioNode): void {
   const s = speaker(pan); if (!s) return;
   const { c, to: out } = s, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
   o.type = wave; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + time);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, t + time);
-  o.connect(g).connect(out); o.start(t); o.stop(t + time + 0.02);
+  o.connect(g).connect(track ?? out); o.start(t); o.stop(t + time + 0.02);
 }
 let hiss: AudioBuffer | null = null;
-function noise(pan: number, from: number, to: number, time: number, gain: number, at = 0, type: BiquadFilterType = "bandpass", attack = 0.006): void {
+function noise(pan: number, from: number, to: number, time: number, gain: number, at = 0, type: BiquadFilterType = "bandpass", attack = 0.006, track?: AudioNode): void {
   const s = speaker(pan); if (!s) return;
   const { c, to: out } = s, t = c.currentTime + at, b = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
   if (!hiss) { hiss = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   b.buffer = hiss; f.type = type; f.Q.value = 0.9; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + time);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0008, t + time);
-  b.connect(f).connect(g).connect(out); b.start(t, Math.random() * 0.4); b.stop(t + time + 0.02);
+  b.connect(f).connect(g).connect(track ?? out); b.start(t, Math.random() * 0.4); b.stop(t + time + 0.02);
 }
 
 /** Two tones that don't fit together: that is what makes it a cowbell. */
@@ -48,17 +48,28 @@ const MELODY = [0, 4, 7, 4, 9, 7, 4, 0, 2, 5, 9, 5, 11, 7, 5, 2, 0, 4, 7, 12, 11
 export class Music {
   private next = 0;
   private step = 0;
-  private playing = false;
+  private march?: GainNode;
   /** Call every frame. */
   play(on: boolean): void {
-    const now = speaker()?.c.currentTime ?? 0, beat = 0.17;
-    if (!on) { this.playing = false; return; }
-    if (!this.playing) { this.playing = true; this.next = now + 0.05; this.step = 0; }
+    const s = on ? speaker() : null;
+    if (!s) {
+      // Freeze cuts the queued notes too, leaving the record scratch audible.
+      if (this.march) this.march.gain.setTargetAtTime(0, this.march.context.currentTime, 0.004);
+      this.march = undefined;
+      return;
+    }
+    const now = s.c.currentTime, beat = 0.17;
+    if (!this.march) {
+      this.march = s.c.createGain();
+      this.march.connect(s.to);
+      this.next = now + 0.05; this.step = 0;
+    }
     if (this.next < now - 0.3) this.next = now + 0.02;
     for (; this.next < now + 0.12; this.next += beat, this.step++) {
       const at = Math.max(0, this.next - now), n = MELODY[this.step % MELODY.length];
-      note(0, "square", 523 * 2 ** (n / 12), 523 * 2 ** (n / 12), 0.12, 0.05, at);
-      if (this.step % 2 === 0) note(0, "triangle", 131 * 2 ** (BASS[(this.step / 2) % BASS.length] / 12), 128, 0.16, 0.2, at); else noise(0, 6000, 5000, 0.04, 0.09, at, "highpass");
+      note(0, "square", 523 * 2 ** (n / 12), 523 * 2 ** (n / 12), 0.12, 0.05, at, this.march);
+      if (this.step % 2 === 0) note(0, "triangle", 131 * 2 ** (BASS[(this.step / 2) % BASS.length] / 12), 128, 0.16, 0.2, at, this.march);
+      else noise(0, 6000, 5000, 0.04, 0.09, at, "highpass", 0.006, this.march);
     }
   }
 }
