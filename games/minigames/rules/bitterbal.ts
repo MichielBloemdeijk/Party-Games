@@ -232,7 +232,8 @@ export class Bitterbal extends Mini {
     if ((h.v -= dt) > 0) return;
     const ball = this.balls.find(({ t }) => t.n >= HOT && t.n <= LOOSE && !t.target && Math.hypot(t.x - h.x, t.y - h.y) < B.fingers), near = S.up().map(([id, p]) => ({ id, p, d: Math.hypot(p.x - h.x, p.y - h.y) })).filter((o) => o.d < B.fingers + 0.3 && o.p.tag !== TAKEN && o.p.shield <= 0).sort((x, y) => x.d - y.d);
     h.n = 2; h.v = B.air;
-    if (ball) { S.do("gobble", "", h.x, h.y, 0, Math.round(ball.t.v)); this.drop(ball); }
+    // Whoever stands in the ring goes first. A ball only when it is alone.
+    if (ball && !near.length) { S.do("gobble", "", h.x, h.y, 0, Math.round(ball.t.v)); this.drop(ball); }
     else if (near[0]) {
       const { id, p } = near.shift()!, a = this.rng() * 6.283, r = this.s.r * (0.35 + this.rng() * 0.4);
       this.knock(id, p, p.x - h.x || 0.1, p.y - h.y, "");
