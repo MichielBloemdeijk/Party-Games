@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { cutOpen } from "../rules/chairs.ts";
 import { course, cutAt, DOORS, nearest, spotOn } from "../rules/course.ts";
-import { CART, CRASHED, FALLING, HOLDING, LANDED, OPEN, SMALL } from "../rules/chute.ts";
+import { CART, CRASHED, FALLING, FAST, HOLDING, LANDED, OPEN, SMALL, openingHeight } from "../rules/chute.ts";
 import { ALERT, DUG, GOOD, SHAPES } from "../rules/walkies.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -44,6 +44,28 @@ describe("Fire Extinguisher Grand Prix", () => {
     run(0.05);
     expect(a.meter).toBeGreaterThan(0.9); expect(a.dashCd).toBeGreaterThan(0.5); expect(t.n).toBe(0);
   });
+  it("lets both chairs recover together after an even head-on collision", () => {
+    const { s, people: [a, b], run, did } = round("chairs", 2), line = spotOn(course(s.r), 0);
+    for (const [i, p] of [a, b].entries()) {
+      const side = i ? -1 : 1;
+      Object.assign(p, { x: line.x - line.dx * side, y: line.y - line.dy * side, vx: line.dx * 9 * side, vy: line.dy * 9 * side });
+    }
+    run(0.25);
+    expect(did("crash")).toHaveLength(1); expect(a.stun).toBeGreaterThan(0); expect(a.stun).toBeCloseTo(b.stun);
+  });
+  it("steering without spraying cuts sideways drift", () => {
+    const drift = (steer: boolean) => {
+      const { people: [a], run } = round("chairs", 2);
+      Object.assign(a, { vx: 8, vy: 0 }); run(0.25, [{ my: steer ? 1 : 0 }]);
+      return a.vx;
+    };
+    expect(drift(true)).toBeLessThan(drift(false) * 0.75);
+  });
+  it("can turn off puddles without turning off the spray", () => {
+    const { people: [a], run, content, things } = round("chairs", 2);
+    content.chairs.main.foamMost = 0; run(0.5, [{ a: true }]);
+    expect(things("foam")).toHaveLength(0); expect(a.meter).toBeLessThan(1);
+  });
   it("foam stays on the floor and holds you back", () => {
     const { sim, s, people: [a, b], run } = round("chairs", 2), p = spotOn(course(s.r), 0.98, 1), q = spotOn(course(s.r), 0.98, -1);
     Object.assign(a, { x: p.x, y: p.y, vx: p.dx * 6, vy: p.dy * 6 }); Object.assign(b, { x: q.x, y: q.y, vx: q.dx * 6, vy: q.dy * 6 });
@@ -74,6 +96,20 @@ describe("The finish of the Grand Prix", () => {
     const bring = (i: number) => { const p = g.people[i]; for (let k = 0; k < 40 && !p.hold; k++) for (const d of [0.3, 0.6, 0.9, 0.01]) { if (p.hold) break; const q = spotOn(c, d * (p.tag === 2 ? -1 : 1)); Object.assign(p, { x: q.x, y: q.y, vx: 0, vy: 0, stun: 0 }); g.run(DT); } };
     return { ...g, c, bring };
   }
+  it("uses the painted line and the fraction of a tick for a photo finish", () => {
+    const { s, people: [a, b], run, c } = race(2);
+    function roll(first: number, second: number) {
+      for (const [i, p] of [a, b].entries()) {
+        const q = spotOn(c, i ? -second : first, i ? -1 : 1);
+        Object.assign(p, { x: q.x, y: q.y, vx: 0, vy: 0, stun: 0 });
+      }
+      run(DT);
+    }
+    for (let lap = 0; lap < s.clock; lap++) for (const d of [0.3, 0.6, 0.9, 0.999]) roll(d, d);
+    expect(a.hold).toBe(""); expect(b.hold).toBe("");
+    roll(0.0002, 0.0008);
+    expect(b.vz).toBeLessThan(a.vz); expect(b.place).toBe(1); expect(a.place).toBe(2);
+  });
   it("the others get a while to come in as well, and it ends when everybody is there", () => {
     const { s, bring, people, things, content, run } = race(3);
     bring(0); expect(people[0].hold).toBe("done"); expect(things("flag").length).toBe(1);
@@ -130,6 +166,25 @@ describe("Let Go of Me", () => {
     run(1.6);
     expect(a.tag).toBe(CRASHED); expect(b.score).toBeGreaterThan(0);
   });
+  it("lets you shake off somebody even after opening, without reopening for more points", () => {
+    const { people: [a, b], run, did } = fall(2);
+    Object.assign(b, { x: a.x + 1, y: a.y, z: a.z, dashCd: 0 });
+    run(DT, [{ a: true }, { b: true }]);
+    expect(a.tag).toBe(OPEN); expect(b.tag).toBe(HOLDING);
+    for (let i = 0; i < 8; i++) { run(DT, [{}, { b: true }]); run(DT, [{ a: true }, { b: true }]); }
+    expect(b.tag).toBe(FALLING); expect(a.tag).toBe(OPEN); expect(a.pace).toBe(1); expect(did("open")).toHaveLength(1);
+  });
+  it("leaves enough room to slow down on the fast jump", () => {
+    const { content, s, people: [a, b], run } = fall(2), C = content.chute.main;
+    s.beat = FAST;
+    const height = openingHeight(C, FAST);
+    expect(height).toBeGreaterThan(openingHeight(C, 0));
+    // The command is applied after moving once. Start one step above the chosen opening height.
+    run(DT);
+    a.vz = b.vz = C.fast * C.fall; a.z = height + a.vz * DT; b.z = a.z - 1;
+    run(DT, [{ a: true }, { a: true }]); expect(a.z).toBeCloseTo(height); run(1.2);
+    expect(a.tag).toBe(LANDED); expect(b.tag).toBe(CRASHED);
+  });
   it("only the first one through a ring gets the points", () => {
     const { people: [a, b], run, things } = fall(2), r = things("ring")[0];
     Object.assign(r, { x: 0, y: 0, z: 50 }); Object.assign(a, { x: 0, y: 0, z: 52 }); Object.assign(b, { x: 0.5, y: 0, z: 60 });
@@ -162,6 +217,23 @@ describe("Let Go of Me", () => {
 });
 
 describe("Walkies", () => {
+  it("lures the nearest dog to where the sausage is headed, even when it joined later", () => {
+    const { people: [a, b, c], run, things, s, content } = round("walkies", 3);
+    for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 });
+    Object.assign(a, { x: 0, y: 0, aim: 0 }); a.shield = b.shield = c.shield = 0;
+    const [, early, late] = things("dog");
+    Object.assign(early, { x: 1, y: 0 }); Object.assign(late, { x: 5, y: 1 });
+    const bark = s.timer; run(DT, [{ a: true }]);
+    expect(early.target).toBe(""); expect(late.n).toBe(ALERT); expect(late.r).toBeCloseTo(bark + content.walkies.main.warn);
+  });
+  it("only rewards survivors when two players fall together in the final", () => {
+    const { s, content, people: [a, b, c], run, things } = round("walkies", 3);
+    s.timer = content.walkies.main.final + 1;
+    for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 });
+    a.shield = b.shield = c.shield = 0; a.x = 40; b.x = -40; c.x = c.y = 0;
+    run(DT);
+    expect([a.score, b.score, c.score]).toEqual([0, 0, 2]);
+  });
   it("digging in your heels stops the dog from pulling you away, but not forever", () => {
     const pull = (b: boolean) => { const { sim, people: [p], run, things } = round("walkies", 2), dog = things("dog")[0]; p.shield = 0; for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); Object.assign(p, { x: 0, y: 0, mx: 0, my: 0, vx: 0, vy: 0 }); Object.assign(dog, { x: 1, y: 0 }); sim.add("sausage", { owner: "f1", x: 4.5, y: 0, z: 0, v: 2, r: 0.3 }); run(1.2, [{ b }]); const was = { x: p.x, tag: p.tag }; run(1.2, [{ b }]); return { ...was, later: p.tag }; };
     const free = pull(false), dug = pull(true);
