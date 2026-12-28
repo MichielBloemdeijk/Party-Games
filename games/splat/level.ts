@@ -19,6 +19,8 @@ export interface Field {
   starts: Spot[][];
   /** All floor cells. */
   open: Spot[];
+  /** Where the map wants checkpoints and flags. */
+  marks: Spot[]; flags: Spot[];
   /** Walkable places: the ground or block top of every cell, then the bridge decks. See `nodeAt`. */
   links: { to: number; jump: boolean }[][];
 }
@@ -29,7 +31,7 @@ const TURNED: Record<string, string> = { ">": "<", "<": ">", "^": "v", v: "^", A
 function readGrid(level: Pick<LevelDef, "map" | "mirror">): string[] {
   let rows = level.map.split("\n").map((r) => r.replace(/\s/g, "")).filter(Boolean).slice(0, 40);
   if (!rows.length) rows = Array<string>(8).fill(".".repeat(16));
-  const cols = Math.min(48, Math.max(6, ...rows.map((r) => r.length)));
+  const cols = Math.min(64, Math.max(6, ...rows.map((r) => r.length)));
   rows = rows.map((r) => r.slice(0, cols).padEnd(cols, "."));
   while (rows.length < 4) rows.push(".".repeat(cols));
   if (level.mirror) rows = [...rows, ...[...rows].reverse().map((r) => [...r].reverse().map((c) => TURNED[c] ?? c).join(""))];
@@ -80,11 +82,13 @@ export function buildField(level: Pick<LevelDef, "map" | "mirror">): Field {
     }
   }
 
-  const starts: Spot[][] = [[], [], [], [], []], open: Spot[] = [];
+  const starts: Spot[][] = [[], [], [], [], []], open: Spot[] = [], marks: Spot[] = [], flags: Spot[] = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const team = "ABCD".indexOf(at(c, r)) + 1, spot = { x: cx(c), y: cy(r) };
     if (team) starts[team].push(spot);
-    if (team || at(c, r) === ".") open.push(spot);
+    if (at(c, r) === "P") marks.push(spot);
+    if (at(c, r) === "F") flags.push(spot);
+    if (team || ".PF".includes(at(c, r))) open.push(spot);
   }
 
   // Which places connect, for bots.
@@ -111,7 +115,7 @@ export function buildField(level: Pick<LevelDef, "map" | "mirror">): Field {
     });
     return out;
   });
-  return { cols, rows, hx, hy, grid, solids, starts, open, links };
+  return { cols, rows, hx, hy, grid, solids, starts, open, marks, flags, links };
 }
 
 export function nodeAt(f: Field, x: number, y: number, z: number): number {

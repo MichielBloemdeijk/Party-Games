@@ -10,6 +10,22 @@ WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see t
 
 **Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. A tie becomes a draw after one extra minute, or ten seconds in Party and War. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
 
+**Other modes.** Besides racing for splats and staying in the longest, there are modes with rules of their own. Bots play all of them.
+
+| Mode | What it is about |
+| --- | --- |
+| Gun Game | Every splat gives you the next of twelve guns, from the Squirt pistol to the Big brush. Dash into somebody and they go back one |
+| Sticks and Cans | A bow that needs one hit, and a can of paint to throw. The can takes all points from whoever it hits |
+| One Ball Left | One ball, and one more for every splat. You have three lives. Without a ball you can still dash into people |
+| Infected | After eight seconds somebody turns, and gets a paint roller. Whoever they get joins them. Whoever is clean after 100 seconds wins. The places are by your own points |
+| Checkpoints | Three places to paint by standing on them. Each one gives your team a point every five seconds |
+| Hot Spot | One place that counts, and it moves every 40 seconds. Only a team that is there alone gets points |
+| Capture the Flag | Bring their flag to yours, three times. Yours has to be at home |
+| Splat Confirmed | Everybody leaves a blot behind. Pick up theirs for a point, or your own to deny it |
+| Big Battle | Two teams of 25 on Paintburg, with five checkpoints. A splat costs a ticket, and so does having fewer checkpoints than they have. You come back at home or at a checkpoint that you have |
+
+The rules are in `goals.ts`. Their numbers are under Goals in the console, and what everybody holds is under Kits. In Big Battle, bots join until there are fifty players, and they are gone again in the lobby. On a smaller field there are fewer. For a slower host PC, lower "Fill" of that mode. Picking Big Battle picks its field too.
+
 **Skipping.** In the modes where you don't come back, Skip appears as soon as everybody who plays is out and only bots go on. Anybody who is out can press it (or Enter): the bots play the rest of the round about twenty times as fast, so the result is real, and the next round starts. If they still need three minutes, whoever has the most splats wins. Rounds in Party and War can't be skipped.
 
 **Hits.** The number by the sights adds up damage in a burst. Red means a helmet hit and gold means a splat. A coloured arrow shows which way the paint came from as you turn. The yellow ring fills as you reload.
@@ -38,7 +54,8 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `bunker.ts` | The blow-up bunkers: they fill up, wobble when they are hit, and go soft |
 | `podium.ts` | The blocks at the end |
 | `howto.ts` | The three moving pictures in the help |
-| `marker.ts`, `hands.ts` | The markers, and the hands that hold, aim and fill them |
+| `objectives.ts`, `marks.ts` | Checkpoints, flags and blots in the world, and the signs on the screen that tell where they are |
+| `marker.ts`, `hands.ts` | The markers, brushes, bow and can, and the hands that hold, aim and fill them |
 | `hud.ts` | What is on the screen, on top of `core/client/game-hud.ts` |
 
 ## Levels
@@ -46,6 +63,10 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `#` a wall two levels high, `W` a wall with a window, `H` a hedge, `T` a tree (only the trunk stops paint), `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
 
 Every level has a `place`, which is one of the six in `client/places.ts`. The same map in another place plays the same and looks different.
+
+`P` is where a checkpoint goes and `F` is for a flag. Both are optional: without them the game looks for good places itself, just as far from both teams.
+
+Little Dock is small and full of corners, for Gun Game, Sticks and Cans and One Ball Left. Paint Works has three lanes with a room in two of them, for flags and checkpoints. Paintburg is for Big Battle, almost five times as big as Paint Works.
 
 Old Town and Pine Hill are bigger, for slower games: one side is full of cover, the other is open with long lines of sight.
 
@@ -73,11 +94,13 @@ You start far from everybody who can hurt you, never close to them, and best whe
 
 Splat aims for 60 frames per second on built-in graphics. With twelve people it takes about 150 to 190 draw calls, and the forest has the most triangles: about 1.1 million. From 8 metres on, a helmet is one thing to draw instead of six. Everything that shows up later in a match is drawn once below the ground while the place loads (`showRare` in `view.ts`), because a new kind of thing takes long the first time. Add yours there. `core/client/studio.ts` lowers the sharpness and effects when a device cannot keep up, and phones get a smaller picture of the paint and fewer plants.
 
+Big Battle has rules of its own to keep up. The browser leaves out whoever is outside the picture or behind a wall (`inView` and `inSight` in `view.ts`), and the list shows the best of your own team. On the server bots take turns thinking from 17 players on (`CROWDED` in `sim.ts`). That is 3 to 4 ms of the 16 there are for a step, and about 160 KB per second to every player.
+
 Without graphics acceleration there is no paint picture, no shadows and no small detail: `client/bits.ts` leaves out what is thin and makes plain boxes. `client/soft.ts` works out light and colour per corner instead of per pixel, and `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Draw everything with one camera there: a second one made it many times slower.
 
 ## Checking the screen
 
-`npx tsx games/splat/screens.ts` plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other. It takes about six minutes. Put a mode behind it to play only that one.
+`npx tsx games/splat/screens.ts` plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other. It takes about twenty minutes. Put a mode behind it to play only that one.
 
 ## Classes
 
@@ -106,6 +129,8 @@ Good bots throw a grenade when it promises more than shooting: at somebody who j
 | `tactics.ts` | How every kind of weapon is played: distance, cover, flanking, aiming |
 | `grenades.ts` | How a grenade flies, and where a bot throws one |
 | `bots.ts` | Chooses a plan and a place, walks, aims and shoots |
+
+In a mode with a goal, `goals.ts` tells a bot what is worth going to (`wishes`), and `bots.ts` weighs that against everything else. Not all of them want the same, so some stay to guard. With a brush they run straight at you, and they walk backwards from somebody who has one.
 
 Difficulty levels are picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `library.ts`. Tactics follow from the first weapon of a class, so classes that you make in the console get fitting ones too.
 

@@ -55,6 +55,7 @@ export interface Marker { geometry: THREE.BufferGeometry; /** Where the paint co
 /** Which of the five it looks like. Only what you look through from far away is the long one. */
 export const kindOf = (w: WeaponDef | undefined): GunKind => { const k = gunKind(w); return k === "sniper" && (w?.zoom ?? 1) < 2 ? (w!.fireRate >= 9 ? "minigun" : "blaster") : k; };
 export function buildMarker(w: WeaponDef | undefined, paint: string, gold = false): Marker {
+  if (w && w.look !== "gun") return buildTool(w, paint);
   const p = new Parts(), kind = kindOf(w), main = gold ? "#ffc62e" : (w?.color ?? "#ffffff"), dark = gold ? "#a8741c" : DARK, grey = gold ? "#ffe08a" : GREY, deep = `#${new THREE.Color(main).offsetHSL(0, 0.02, -0.14).getHexString()}`;
   // The grip with a trigger, and a tank of air behind it.
   const grip = () => {
@@ -114,6 +115,36 @@ export function buildMarker(w: WeaponDef | undefined, paint: string, gold = fals
   // The hopper: a bowl with a lid. Whoever holds it sees the balls inside.
   p.add(BALL, "gloss", `#${new THREE.Color(paint).lerp(new THREE.Color("#20243a"), 0.62).getHexString()}`, hopper.x, hopper.y - round * 0.12, hopper.z, 0, 0, 0, round * 0.98, round * 0.72, round * 1.32).add(RING(round, round * 0.09), "plastic", dark, hopper.x, hopper.y + round * 0.02, hopper.z, FLAT, 0, 0, 1, 1.33, 1);
   return { geometry: p.geometry(), tip, hopper, round, sight, front, spin };
+}
+
+/** What is not a gun: a brush, a roller, a bow or a can. The hand holds it at the middle, just like a marker. */
+function buildTool(w: WeaponDef, paint: string): Marker {
+  const p = new Parts(), main = w.color, wood = "#c98f55", tip = new THREE.Vector3(0, 0.12, 0.9), front = new THREE.Vector3(0, -0.02, 0.34); let sight = 0.34;
+  if (w.look === "brush") {
+    p.add(puck(0.034, 0.95, 0.016, 14), "gloss", main, 0, 0.02, 0.12, FLAT).add(puck(0.037, 0.2, 0.014, 14), "rubber", BLACK, 0, 0.02, 0.02, FLAT).add(BALL, "gloss", main, 0, 0.02, -0.36, 0, 0, 0, 0.042, 0.042, 0.05);
+    p.add(bevel(0.24, 0.1, 0.16, 0.025), "metal", STEEL, 0, 0.02, 0.66).add(bevel(0.25, 0.025, 0.03, 0.008), "metal", GREY, 0, 0.068, 0.64);
+    for (let i = 0; i < 7; i++) p.add(bevel(0.036, 0.085, 0.24 + (i % 3) * 0.025, 0.012), "cloth", "#e9d3ae", (i - 3) * 0.033, 0.02, 0.84);
+    for (let i = 0; i < 7; i++) p.add(BALL, "paint", paint, (i - 3) * 0.034, 0.02 - (i % 2) * 0.012, 0.97 + (i % 3) * 0.02, 0, 0, 0, 0.034, 0.056, 0.085);
+    tip.set(0, 0.02, 1.05);
+  } else if (w.look === "roller") {
+    p.add(puck(0.036, 0.5, 0.014, 14), "rubber", BLACK, 0, 0.0, 0.05, FLAT).tube([[0, 0, 0.28], [0, 0, 0.5], [0.2, 0.0, 0.56], [0.24, 0.0, 0.7], [0.2, 0.0, 0.78]], 0.017, "metal", STEEL, 22);
+    p.add(puck(0.1, 0.4, 0.025, 22), "cloth", main, 0, 0, 0.78, 0, 0, FLAT).add(puck(0.105, 0.33, 0.03, 22), "paint", paint, 0, 0, 0.78, 0, 0, FLAT);
+    for (let i = 0; i < 4; i++) p.add(BALL, "paint", paint, -0.13 + i * 0.09, -0.11 - (i % 2) * 0.03, 0.78, 0, 0, 0, 0.018, 0.04 + (i % 3) * 0.012, 0.018);
+    tip.set(0, 0, 0.9);
+  } else if (w.look === "bow") {
+    p.tube([[0, 0.62, -0.1], [0, 0.5, 0.06], [0, 0.26, 0.13], [0, 0.0, 0.08], [0, -0.26, 0.13], [0, -0.5, 0.06], [0, -0.62, -0.1]], 0.026, "gloss", main, 34, 10).add(bevel(0.06, 0.22, 0.075, 0.02), "rubber", BLACK, 0, 0, 0.08);
+    for (const s of [-1, 1]) p.add(BALL, "gloss", paint, 0, s * 0.62, -0.1, 0, 0, 0, 0.034, 0.034, 0.034).tube([[0, s * 0.62, -0.1], [0, s * 0.3, -0.17], [0, 0.13 * Math.max(0, s), -0.22]], 0.006, "cloth", "#ffffff", 8, 5);
+    // The arrow is a brush, dipped in paint.
+    p.add(puck(0.013, 0.84, 0.005, 10), "plastic", wood, 0, 0.13, 0.2, FLAT).add(puck(0.024, 0.08, 0.008, 12), "metal", STEEL, 0, 0.13, 0.64, FLAT).add(BALL, "paint", paint, 0, 0.13, 0.73, 0, 0, 0, 0.032, 0.032, 0.085);
+    for (let i = 0; i < 3; i++) p.add(bevel(0.004, 0.05, 0.11, 0.001), "plastic", paint, Math.sin(i * 2.094) * 0.028, 0.13 + Math.cos(i * 2.094) * 0.028, -0.14, 0, 0, -i * 2.094);
+    tip.set(0, 0.13, 0.8); front.set(0, 0.13, -0.16); sight = 0.24;
+  } else {
+    p.add(puck(0.19, 0.4, 0.02, 28), "metal", STEEL, 0, 0.12, 0.24).add(puck(0.194, 0.24, 0.006, 28), "gloss", main, 0, 0.11, 0.24).add(puck(0.196, 0.06, 0.004, 28), "gloss", "#ffffff", 0, 0.11, 0.24).add(RING(0.19, 0.014), "metal", GREY, 0, 0.325, 0.24, FLAT).add(puck(0.175, 0.03, 0.008, 26), "paint", paint, 0, 0.325, 0.24);
+    p.add(RING(0.2, 0.011, 3.1416), "metal", GREY, 0, 0.3, 0.24, 0.25);
+    for (let i = 0; i < 5; i++) { const a = i * 1.35 - 2.2, l = 0.07 + (i % 3) * 0.05; p.add(BALL, "paint", paint, Math.cos(a) * 0.192, 0.31 - l * 0.6, 0.24 + Math.sin(a) * 0.192, 0, 0, 0, 0.03, l, 0.03); }
+    tip.set(0, 0.2, 0.5); front.set(-0.17, -0.02, 0.24); sight = 0.46;
+  }
+  return { geometry: p.geometry(), tip, hopper: new THREE.Vector3(), round: 0, sight, front };
 }
 
 /** A gloved hand around a pole that stands up at the middle, with the arm behind it. `side` is 1 for right. */

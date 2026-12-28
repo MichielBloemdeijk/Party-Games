@@ -1,6 +1,8 @@
 import type { LawHooks } from "../../core/shared/lawbook.ts";
-import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { BOT_NAMES, Match, type MatchMeta } from "../../core/shared/match.ts";
+import type { MatchResult } from "../../core/shared/result.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
+import { Goals, classFor, comesBack, pointsOf, refills } from "./goals.ts";
 import { defaultContent } from "./library.ts";
 import { fieldOf, type Field, type Spot } from "./level.ts";
 import { falloff, fly, launch, wallAhead } from "./grenades.ts";
@@ -8,7 +10,8 @@ import { BALL_R, GRENADE_R, bodyOf, bunkerSolid, eyeOf, floorAt, placedSolids, s
 import { Ball, Bunker, Grenade, PaintState, Player, type Command, type Fx } from "./schema.ts";
 import type { Noise } from "./senses.ts";
 import { castRay, pushOut, passes, rayHit } from "./solids.ts";
-import { styleOf, type Style } from "./tactics.ts";
+import { terrainOf } from "./terrain.ts";
+import { STYLES, styleOf, type Style } from "./tactics.ts";
 import { REACH, solidsNear, squareOf, wallBetween } from "./squares.ts";
 import { NUKE_SHOW, Rewards, magazineOf, overtime } from "./streaks.ts";
 import { SKIP, type ClassDef, type Content, type WeaponDef } from "./spec.ts";
@@ -17,6 +20,11 @@ import { Slot } from "../../core/shared/schema.ts";
 export { BALL_R, GRENADE_R };
 /** Hits above this share of a player's height count as the helmet. */
 const HEAD = 0.76;
+
+/** From more players than this on, everything that is not about people gets a bit less precise. */
+export const CROWDED = 16;
+/** For big battles, after the usual names. */
+const CROWD_NAMES = ["Dot", "Smudge", "Blot", "Drip", "Dab", "Swirl", "Speck", "Dribble", "Ochre", "Teal", "Umber", "Coral", "Mint", "Plum", "Rusty", "Sunny", "Inky", "Chalk", "Crayon", "Pastel", "Glitter", "Gloss", "Matte", "Primer", "Roller", "Easel", "Canvas", "Fresco", "Doodle", "Scribble", "Stencil", "Sketch", "Pixel", "Marble", "Velvet", "Bubbles", "Pickle", "Noodle", "Waffle", "Biscuit"];
 
 interface PlayerMeta extends MatchMeta { lastHit: number; brain: Brain | null }
 
@@ -34,6 +42,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   private world: MoveWorld;
   readonly emit: (fx: Fx) => void;
   readonly rewards = new Rewards(this);
+  readonly goals = new Goals(this);
   readonly rng: () => number;
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; note?: (fx: Fx) => void; rng?: () => number } = {}) {
@@ -60,8 +69,9 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   get rules() { return this.content.world.main; }
   /** How good a bot is. For now all bots are equally good. */
   skillOf(_p: Player) { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
-  /** How a bot plays its class. */
-  styleOf(p: Player): Style { return styleOf(this.content, this.classOf(p)); }
+  /** How a bot plays its class. With an empty gun that stays empty, only a dash is left. */
+  styleOf(p: Player): Style { return !p.a.ammo && !refills(this.content, p) ? STYLES.melee : styleOf(this.content, this.classOf(p)); }
+  override classOf(p: Player): ClassDef { return classFor(this.content, p); }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
   get frozen(): boolean { return this.state.phase === "countdown" || this.state.phase === "lobby"; }
   readonly law: LawHooks = { push: () => this.rules.knockDecay * Math.min(2, this.rules.knockScale) };
@@ -129,6 +139,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     }
   }
 
+  /** Gives somebody everything of their kit or class again. */
+  outfit(p: Player): void { this.equip(p, p.cls); }
   /** Fills the first weapon, after its magazine became bigger. */
   fill(p: Player): void {
     const w = this.content.weapons[p.a.weapon];
@@ -142,15 +154,53 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     Rewards.lose(p);
     m.lastHit = -99;
     if (m.brain) Object.assign(m.brain, newBrain(), { gaze: p.aim });
+    p.kit = this.goals.kitFor(p);
     this.equip(p, m.nextClass);
   }
+
+  // ---------------------------------------------------------------- many players
+
+  /** Bots that only came for a big battle. They are never in the lobby. */
+  private crowd = new Set<string>();
+  private get extras(): number {
+    if (!this.mode.fill || !this.goals.on) return 0;
+    const f = fieldOf(this.content.levels[this.state.level] ?? Object.values(this.content.levels)[0]), room = Math.floor(f.open.length / this.content.goals.main.roomEach);
+    const others = [...this.state.players.values()].filter((p) => p.inGame).length - this.crowd.size;
+    return Math.max(0, Math.min(this.mode.fill, Math.max(12, room)) - others);
+  }
+  private gather(): void {
+    const want = this.extras;
+    // Whoever leaves comes from the biggest side.
+    while (this.crowd.size > want) {
+      const size = (t: number) => [...this.state.players.values()].filter((p) => p.inGame && p.team === t).length, id = [...this.crowd].reduce((a, b) => (size(this.state.players.get(b)!.team) > size(this.state.players.get(a)!.team) ? b : a));
+      this.crowd.delete(id); super.removePlayer(id);
+    }
+    while (this.crowd.size < want) {
+      const id = `crowd${this.nextId++}`, used = new Set([...this.state.players.values()].map((p) => p.name));
+      this.crowd.add(id);
+      super.addPlayer(id, [...BOT_NAMES, ...CROWD_NAMES].find((n) => !used.has(n)) ?? `Bot ${this.crowd.size}`, true);
+    }
+  }
+  private dismiss(): void { for (const id of this.crowd) super.removePlayer(id); this.crowd.clear(); }
+  override startMatch(): void { this.goals.on = true; if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true; this.goals.restore(); this.dismiss(); this.gather(); super.startMatch(); }
+  override toLobby(): void { this.goals.on = false; this.goals.restore(); this.dismiss(); super.toLobby(); }
+  override setBots(count: number): void { const live = this.goals.on && this.crowd.size > 0; if (live) this.dismiss(); super.setBots(count); if (live) this.gather(); }
+  override setLevel(level: string): void { super.setLevel(level); if (this.goals.on && this.state.phase !== "lobby") this.gather(); }
+  override enter(id: string): void {
+    const p = this.state.players.get(id), late = !!p && !p.inGame;
+    if (p && late) { p.inGame = true; this.goals.join(id, p); if (this.crowd.size) this.gather(); }
+    super.enter(id);
+  }
+  override leaveMatch(id: string): void { super.leaveMatch(id); if (this.crowd.size) this.gather(); }
+  override removePlayer(id: string): void { this.crowd.delete(id); super.removePlayer(id); if (this.crowd.size) this.gather(); }
+  protected override result(): MatchResult { return this.goals.rank(super.result()); }
 
   /** Where everybody starts when a round begins. Empty as soon as they stand there. */
   private plan: Map<string, Spot> | null = null;
   private first(id: string): Spot | undefined {
     if (!this.plan) return undefined;
     // Teams start at home, everyone for themselves is spread out all at once.
-    if (!this.plan.size && !this.teams) this.plan = this.scatter([...this.state.players].filter(([, p]) => p.inGame && !p.alive).map(([k]) => k));
+    if (!this.plan.size && !this.goals.atHome) this.plan = this.scatter([...this.state.players].filter(([, p]) => p.inGame && !p.alive).map(([k]) => k));
     const spot = this.plan.get(id);
     this.plan.delete(id);
     if (!this.plan.size) this.plan = null;
@@ -185,7 +235,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   }
   /** Where to come back in the middle of a fight. */
   private place(p: Player): Spot {
-    const f = this.field, live = [...this.state.players.values()].filter((q) => q !== p && q.alive), foes = live.filter((q) => !this.sameTeam(p, q)), home = this.teams ? f.starts[p.team] ?? [] : [];
+    const f = this.field, live = [...this.state.players.values()].filter((q) => q !== p && q.alive), foes = live.filter((q) => !this.sameTeam(p, q)), home = this.goals.bases(p) ?? (this.goals.atHome ? f.starts[p.team] ?? [] : []);
     const spots = home.length ? home : this.roomy(), taken = (s: Spot) => live.some((q) => Math.hypot(q.x - s.x, q.y - s.y) < 1.2), all = this.solids();
     let best = spots[0], bestScore = -Infinity;
     for (const s of spots) {
@@ -243,8 +293,10 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const w = this.content.weapons[weapon];
     slot.cd = Math.max(0, slot.cd - dt);
     if (!w) return;
+    const fills = slot !== p.a || refills(this.content, p);
+    if (!fills && slot.ammo <= 0) return;
     const scale = this.rules.cooldownScale, S = this.content.streaks.main, first = slot === p.a, size = first ? magazineOf(p, w, this.content.weapons[p.b.weapon], S) : w.magazine;
-    if (w.magazine > 0) {
+    if (w.magazine > 0 && fills) {
       if (slot.ammo > size) slot.ammo = size;
       if (slot.reload > 0) {
         slot.reload = Math.max(0, slot.reload - dt);
@@ -338,7 +390,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   /** The one way to hurt anybody. (dx, dy) is the direction of the push. */
   hurt(id: string, dx: number, dy: number, knock: number, damage: number, by: string, weapon: string, at?: { x: number; y: number; z: number }, head = false): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
-    if (!p || !m || !p.alive || this.state.phase !== "playing" || !this.canHurt(by, p)) return;
+    if (!p || !m || !p.alive || this.state.phase !== "playing" || !this.canHurt(by, p) || this.goals.peace) return;
     if (p.shield > 0) {
       if (by !== id) this.emit({ k: "blocked", id, by });
       return;
@@ -361,6 +413,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     if (enemy) { enemy.kos++; enemy.far = Math.max(enemy.far, Math.round(Math.hypot(enemy.x - p.x, enemy.y - p.y))); }
     this.emit({ k: "out", x: p.x, y: p.y, z: p.z + 0.8, id, by, w: weapon });
     if (enemy) this.rewards.scored(by, enemy, streak, weapon, id);
+    this.goals.out(id, p, by, enemy, weapon);
   }
 
   explode(x: number, y: number, z: number, weapon: string, w: WeaponDef, owner: string): void {
@@ -408,22 +461,32 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     for (let i = 1; i < SKIP.speed && this.state.skip === "on"; i++) this.step(dt);
   }
 
+  private turn = 0;
   private step(dt: number): void {
     this.time += dt;
     while (this.noises.length && (this.noises[0].t < this.time - 0.15 || this.noises.length > 80)) this.noises.shift();
+    // In a big battle bots think half as often, taking turns. In between they go on with what they were doing.
+    const rest = this.state.players.size > CROWDED ? 1 : 0;
+    // Getting to know a big field takes a moment, so that is done before the start.
+    if (rest && this.state.phase === "countdown") terrainOf(this.field);
+    let turn = (this.turn = (this.turn + 1) % 2);
     for (const [id, p] of this.state.players) {
       const brain = this.meta.get(id)?.brain;
-      if (brain) this.apply(id, botThink(this, id, p, brain, dt), dt);
+      if (!brain) continue;
+      const waits = rest && (turn = 1 - turn) && brain.cmd;
+      if (waits) Object.assign(brain.cmd, { jump: false, dash: false, use: 0, barrier: false, b: false });
+      this.apply(id, waits ? brain.cmd : botThink(this, id, p, brain, dt * (1 + rest)), dt);
     }
     for (const [key, b] of [...this.state.bullets]) if (!this.flyBall(key, b, dt)) { this.state.bullets.delete(key); this.left.delete(key); this.flight.delete(key); }
     for (const [key, b] of [...this.state.bombs]) if (!this.flyGrenade(key, b, dt)) { this.state.bombs.delete(key); this.throws.delete(key); }
     for (const [id, b] of [...this.state.barriers]) if ((b.life -= dt) <= 0) this.breakBunker(id);
     this.stepContacts();
     this.rewards.tick(dt);
+    this.goals.tick(dt);
     for (const [id, p] of this.state.players) {
       const m = this.meta.get(id)!, R = this.rules;
       if (!p.alive) {
-        if (p.inGame && this.mode.respawn && (m.respawnIn -= dt) <= 0) this.spawn(id);
+        if (p.inGame && comesBack(this.mode, p) && (m.respawnIn -= dt) <= 0) this.spawn(id);
       } else if (R.regenRate > 0 && p.hp < p.maxHp && this.time - m.lastHit > R.regenDelay) p.hp = Math.min(p.maxHp, p.hp + R.regenRate * dt);
     }
     const phase = this.state.phase;
@@ -442,9 +505,9 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
    * the connection plays until the room gives up on them. A round for another game is never skipped.
    */
   private onlyBots(): boolean {
-    if (this.state.phase !== "playing" || this.mode.respawn || this.mode.winBy === "none" || this.single) return false;
+    if (this.state.phase !== "playing" || (this.mode.respawn && this.mode.goal !== "lastball") || this.mode.winBy === "none" || this.single) return false;
     let people = 0;
-    for (const p of this.state.players.values()) if (p.inGame && !p.bot) { if (p.alive) return false; people++; }
+    for (const p of this.state.players.values()) if (p.inGame && !p.bot) { if (p.alive || comesBack(this.mode, p)) return false; people++; }
     return people > 0;
   }
   /** Anybody who is out may do this, because nobody else is playing. */
@@ -458,13 +521,12 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   }
   /** Somebody of the side with the most splats, or nobody after a tie: the same as when time is up. */
   private ahead(): string {
-    const sides = new Map<string | number, { id: string; kos: number }>();
-    for (const [id, p] of this.state.players) if (p.inGame) { const key = this.teams ? p.team : id; sides.set(key, { id, kos: (sides.get(key)?.kos ?? 0) + p.kos }); }
-    const [a, b] = [...sides.values()].sort((x, y) => y.kos - x.kos);
-    return !a || a.kos === b?.kos ? "nobody" : a.id;
+    const [a, b] = [...pointsOf(this.state, this.mode)].sort((x, y) => y[1] - x[1]);
+    if (!a || a[1] === b?.[1]) return "nobody";
+    return typeof a[0] === "string" ? a[0] : [...this.state.players].find(([, p]) => p.inGame && p.team === a[0])?.[0] ?? "nobody";
   }
 
-  protected override forced(): string | undefined { return this.rewards.forced() ?? (this.skipped >= SKIP.longest ? this.ahead() : undefined) ?? (overtime(this.state, this.mode, this.single) ? "" : undefined); }
+  protected override forced(): string | undefined { return this.rewards.forced() ?? this.goals.forced() ?? (this.skipped >= SKIP.longest ? this.ahead() : undefined) ?? (overtime(this.state, this.mode, this.single) ? "" : undefined); }
 
   /** The synced position of a paintball stays at its start, so the current one is kept here. */
   private flight = new Map<string, { x: number; y: number; z: number; vz: number }>();
@@ -558,6 +620,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     s.barriers.clear();
     this.solidsChanged();
     this.rewards.clear(true);
+    this.goals.reset();
     s.skip = "";
     this.skipped = 0;
     this.plan = new Map();

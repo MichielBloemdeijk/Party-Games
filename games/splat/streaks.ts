@@ -1,3 +1,4 @@
+import { pointsOf } from "./goals.ts";
 import { floorAt, tallness, turretSolid } from "./move.ts";
 import { Crate, Strike, Turret, type PaintState, type Player } from "./schema.ts";
 import { cellAt, findPath, nodeAt, nodeSpot } from "./level.ts";
@@ -16,8 +17,7 @@ export const ladder = (S: Settings): { at: number; reward: Reward }[] =>
 /** Time is up, but nobody is ahead: they go on until somebody is, for a while. */
 export function overtime(s: PaintState, mode: Entry<"modes"> | undefined, single = false): boolean {
   if (s.phase !== "playing" || mode?.winBy !== "kos" || !(mode.timeLimit > 0) || s.timer < mode.timeLimit || s.timer >= mode.timeLimit + (single ? Math.min(mode.overtime, ROUND_OVERTIME) : mode.overtime)) return false;
-  const points = new Map<string | number, number>(); for (const [id, p] of s.players) if (p.inGame) { const side = mode.teams > 1 ? p.team : id; points.set(side, (points.get(side) ?? 0) + p.kos); }
-  const all = [...points.values()], best = Math.max(...all); return all.filter((n) => n === best).length > 1;
+  const all = [...pointsOf(s, mode).values()], best = Math.max(...all); return all.filter((n) => n === best).length > 1;
 }
 /** These shoot for you, so what they hit scores points but does not make your streak longer. */
 export const HELPERS = new Set(["sentry", "strike", "rain"]);
@@ -40,22 +40,24 @@ export class Rewards {
   constructor(sim: PaintSim) { this.sim = sim; }
 
   private get S(): Settings { return this.sim.content.streaks.main; }
+  /** The crown, the golden marker and extra points are about splats, so they are only there when those decide who wins. */
+  private get plain(): boolean { return this.sim.mode.goal === "splats"; }
   get on(): boolean { return this.S.on && this.sim.mode.streaks; }
 
   /** Somebody was just splatted by an enemy. */
   scored(by: string, killer: Player, ended: number, weapon: string, victim = ""): void {
     if (!this.on) return;
     const S = this.S;
-    if (victim && victim === this.sim.state.leader && S.crownBonus > 0) {
+    if (victim && victim === this.sim.state.leader && S.crownBonus > 0 && this.plain) {
       killer.kos += Math.round(S.crownBonus);
       this.sim.emit({ k: "crown", id: by, from: victim });
     }
-    if (S.shutdownAt > 0 && ended >= S.shutdownAt) {
+    if (this.plain && S.shutdownAt > 0 && ended >= S.shutdownAt) {
       killer.kos += Math.round(S.shutdownBonus);
       this.sim.emit({ k: "shutdown", id: by, n: ended, bonus: Math.round(S.shutdownBonus) });
     }
     if (HELPERS.has(weapon) || !killer.alive) return;
-    const n = ++killer.streak, nukes = S.nukeAt > 0 && (!killer.bot || S.botNukes);
+    const n = ++killer.streak, nukes = S.nukeAt > 0 && this.sim.mode.goal !== "battle" && (!killer.bot || S.botNukes);
     for (const { at, reward } of ladder(S)) if (at === n && (reward !== "nuke" || nukes)) this.earn(by, killer, reward);
     if (n % 5 === 0 || (nukes && n === S.nukeAt - 2)) this.sim.emit({ k: "streak", id: by, n, left: nukes && n < S.nukeAt ? S.nukeAt - n : 0 });
   }
@@ -77,7 +79,7 @@ export class Rewards {
   private crown(): void {
     const s = this.sim.state, from = this.S.crownFrom;
     let top = "", most = 0, even = false;
-    if (this.on && from > 0 && this.sim.mode.winBy === "kos") for (const [id, p] of s.players) if (p.inGame && p.kos >= from && p.kos >= most) { even = p.kos === most; most = p.kos; top = id; }
+    if (this.on && this.plain && from > 0 && this.sim.mode.winBy === "kos") for (const [id, p] of s.players) if (p.inGame && p.kos >= from && p.kos >= most) { even = p.kos === most; most = p.kos; top = id; }
     // With the same score, whoever had it keeps it.
     if (even && top) { const had = s.players.get(s.leader); top = had && had.kos === most ? s.leader : ""; }
     if (s.leader !== top) s.leader = top;
@@ -86,7 +88,7 @@ export class Rewards {
   /** Now and then a golden marker lands in the middle, for whoever gets there first. */
   private prize(dt: number): void {
     const S = this.S;
-    if (!S.prizeEvery || !this.on || this.sim.mode.winBy !== "kos" || (this.nextPrize -= dt) > 0) return;
+    if (!S.prizeEvery || !this.on || !this.plain || this.sim.mode.winBy !== "kos" || (this.nextPrize -= dt) > 0) return;
     this.nextPrize = S.prizeEvery;
     if ([...this.sim.state.crates.values()].some((c) => !c.owner)) return;
     const c = new Crate(), at = this.middle();

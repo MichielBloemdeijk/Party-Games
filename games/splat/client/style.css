@@ -235,3 +235,24 @@ body.blocks #earned { left: max(12px, env(safe-area-inset-left)); top: calc(max(
   #stage .prizes { flex-direction: column; align-items: center; gap: 6px; } #stage .prizes > div { width: min(300px, 80vw); box-sizing: border-box; } #stage .label:not(.top) { display: none !important; }
   #gh .gh-calls { top: 34%; } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 160px) !important; } body.touch #gh:has(.gh-line:not([hidden])) .gh-feed { top: calc(var(--safe-t) + 204px) !important; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 40%; } body:has(#fell:not([hidden])) #gh .gh-feed { display: none; } body.touch #gh .gh-feed > :nth-child(n+3) { display: none; } #fell .who { top: 25%; }
 }
+
+/* What a mode is about: a row below the clock, and signs over the places themselves. */
+#gh #goals { position: absolute; left: 50%; top: calc(var(--safe-t) + 58 * var(--u)); translate: -50% 0; display: flex; gap: calc(7 * var(--u)); }
+#gh #goals b { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: calc(5 * var(--u)); min-width: calc(30 * var(--u)); height: calc(30 * var(--u)); font: 900 calc(18 * var(--u))/1 var(--title); color: var(--ink); white-space: nowrap; }
+#gh #goals b.wide { padding: 0 calc(11 * var(--u)); font-size: calc(16 * var(--u)); text-transform: uppercase; }
+#gh #goals b::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--by) var(--take), var(--c) var(--take)); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); transform: skewX(-9deg); box-shadow: inset 0 calc(-4 * var(--u)) 0 #0002, 0 calc(3 * var(--u)) 0 #0b103055; }
+#gh:has(.gh-line:not([hidden])) #goals { display: none; }
+#marks { position: absolute; inset: 0; z-index: 1; }
+#marks .mark { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font-family: var(--title); will-change: transform; }
+#marks .mark b { position: relative; isolation: isolate; min-width: calc(32 * var(--u)); height: calc(32 * var(--u)); padding: 0 calc(5 * var(--u)); display: grid; place-items: center; font-size: calc(19 * var(--u)); line-height: 1; font-weight: 900; color: var(--ink); }
+#marks .mark.word b { font-size: calc(15 * var(--u)); height: calc(26 * var(--u)); padding: 0 calc(9 * var(--u)); text-transform: uppercase; }
+#marks .mark b::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, var(--by) var(--take), var(--c) var(--take)); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(8 * var(--u)); transform: skewX(-9deg); }
+#marks .mark i { display: none; }
+#marks .mark small { font: 900 calc(13 * var(--u))/1.2 var(--title); color: #fff; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
+#marks .mark.hot b { animation: throb .4s infinite alternate; }
+#marks .mark.out small { display: none; }
+body:has(#fell:not([hidden])) #marks { visibility: hidden; }
+body.finale #goals { display: none !important; }
+body:has(#goals:not([hidden])) #uav { top: calc(var(--safe-t) + 97 * var(--u)); }
+@media (max-height: 519px) { body:has(#fell:not([hidden])) #goals { display: none !important; } }
+@media (max-width: 560px) { body.touch #gh:has(.gh-line:not([hidden])) .gh-feed > :nth-child(n+2) { display: none; } }

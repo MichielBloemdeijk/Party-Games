@@ -39,6 +39,9 @@ export const Player = schema({
   painted: t.uint16().default(0), // marks on the place
   far: t.uint16().default(0), // the longest splat, in units
   own: t.uint16().default(0), // paint from your own grenades
+  // Modes with another goal, see goals.ts
+  kit: t.string().default(""), // an entry of the kits, instead of the class
+  lives: t.uint8().default(0), // only counts where you have a few
 }, "PaintPlayer");
 export type Player = SchemaType<typeof Player>;
 export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "slide", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
@@ -74,6 +77,22 @@ export const Strike = schema({
 }, "Strike");
 export type Strike = SchemaType<typeof Strike>;
 
+/** A checkpoint or hot spot. `take` goes from 0 to 1 while the team `by` paints it. */
+export const Zone = schema({
+  x: t.float32(), y: t.float32(), z: t.float32(), r: t.float32(), team: t.uint8().default(0), by: t.uint8().default(0), take: t.float32().default(0), on: t.boolean().default(true), fight: t.boolean().default(false),
+}, "Zone");
+export type Zone = SchemaType<typeof Zone>;
+/** The flag of a team, by team number. While somebody carries it, it is where they are. */
+export const Flag = schema({
+  x: t.float32(), y: t.float32(), z: t.float32(), home: t.boolean().default(true), by: t.string().default(""), left: t.float32().default(0),
+}, "Flag");
+export type Flag = SchemaType<typeof Flag>;
+/** What somebody leaves behind in Splat Confirmed. */
+export const Tag = schema({
+  x: t.float32(), y: t.float32(), z: t.float32(), team: t.uint8(), owner: t.string(), left: t.float32(),
+}, "Tag");
+export type Tag = SchemaType<typeof Tag>;
+
 export const PaintState = schema({
   ...matchFields({ mode: "splatrace", level: "towers", bots: 5 }),
   players: t.map(Player),
@@ -88,6 +107,10 @@ export const PaintState = schema({
   nukeT: t.float32().default(0), // seconds since then
   botLevel: t.string().default("medium"), // an entry of the bots settings
   skip: t.string().default(""), // can: only bots are left, so people may skip the rest of the round | on: that is happening now
+  scores: t.array("uint16"), // by team number, in modes where splats are not what counts. In a big battle: tickets left
+  zones: t.map(Zone),
+  flags: t.map(Flag),
+  tags: t.map(Tag),
 }, "PaintState");
 export type PaintState = SchemaType<typeof PaintState>;
 
@@ -132,4 +155,11 @@ export type Fx =
   | { k: "crown"; id: string; from: string } // the crown was splatted
   | { k: "denied"; id: string }
   | { k: "pickup"; id: string; x: number; y: number; z: number; by: string }
-  | { k: "nuke"; id: string };
+  | { k: "nuke"; id: string }
+  | { k: "gun"; id: string; up: boolean } // another gun in Gun Game
+  | { k: "broke"; id: string; by: string; n: number } // lost all points to a paint can
+  | { k: "infected"; id: string; by: string } // nobody: one of the first
+  | { k: "zone"; n: string; team: number; from: number; x: number; y: number; z: number } // painted, or lost when `team` is 0
+  | { k: "hill"; x: number; y: number; z: number } // the hot spot moved
+  | { k: "flag"; what: "taken" | "dropped" | "back" | "scored"; id: string; team: number; x: number; y: number; z: number } // `team` is whose flag
+  | { k: "tag"; id: string; own: boolean; x: number; y: number; z: number };
