@@ -27,7 +27,7 @@ import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
 import { FlareMusic, SPACE, sceneOf } from "./music.ts";
 import { SKINS, skinOf } from "./skins/index.ts";
-import { FlareHud, standardHelp, sunsHelp, cardText, type Label } from "./hud.ts";
+import { FlareHud, standardHelp, sunsHelp, cardText, type Label, clashes } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
 import { X, Z } from "./look.ts";
 import { FlareView, type Seen, type Shot } from "./view.ts";
@@ -122,7 +122,7 @@ room.onMessage("fx", (list: Fx[]) => {
     // Everything that happened is in the film, so nothing has to flash on the map before it.
     if (known.land.length && !document.hidden) { clear(); hush(); replay.start(film, known); }
     // The end of everything waits for the film, and suns that burst are an end by themselves.
-    ending = list.find((f) => f.k === "end" && !content!.modes[state.mode]?.suns) ?? null;
+    ending = list.find((f) => f.k === "reign" || f.k === "end" && !content!.modes[state.mode]?.suns) ?? null;
     list = list.filter((f) => f.k === "broke");
     if (replay.active) { remember(); dirty = true; }
   }
@@ -397,7 +397,7 @@ function frame(now: number): void {
   const self = state.players.get(me), mode = content.modes[state.mode], films = !camp.on && !!mode;
   if (modeKey !== state.mode) { modeKey = state.mode; rules = null; dirty = true; }
   if (state.phase === "results" && !holding && !camp.on && !ended) { ended = true; view.speed = 2.2; view.overview(); } else if (state.phase !== "results") ended = false;
-  if (ending && !replay.active) { hud.say(camp.heard(ending)); view.event(ending, color, content!); hud.event(ending, state); tone("fall", 1); ending = null; }
+  if (ending && !replay.active) { hud.say(camp.heard(ending)); view.event(ending, color, content!); hud.event(ending, state); if (ending.k === "end") tone("fall", 1); ending = null; }
   if (replay.active && (state.phase === "lobby" || state.phase === "countdown" || camp.on)) replay.skip();
   // A new round, but its film is still on the way. Keep showing the old one for a moment.
   const late = films && !tale.active && state.phase !== "lobby" && state.phase !== "countdown" && state.round > 1 && knownSerial >= 0 && knownSerial !== state.serial && !replay.active;
@@ -552,7 +552,11 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known, marks:
   }
   if (camp.on || state.phase === "lobby" || state.phase === "results" && !replay.active) return;
   if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1, ghost: !replay.active && !state.suns[i], edge: act && threat.has(i) }); });
-  if (act) for (const b of state.breakthroughs) labels.push({ key: `tie${b.from}/${b.to}`, kind: "breakthrough", at: b.to, high: b.from < 0 ? 0.8 : 0.1, clash: { from: b.from, color: hex(b.by) } });
+  // One label for every tie that luck decides next: with your chance if you are in it, and otherwise with the best one.
+  if (act) for (const list of clashes(state.breakthroughs)) {
+    const b = list.find((x) => x.by === seat()) ?? list.reduce((a, x) => (x.chance > a.chance ? x : a));
+    labels.push({ key: `tie${b.from}/${b.to}`, kind: "breakthrough", at: b.to, high: b.from < 0 ? 0.8 : 0.1, clash: { from: b.from, color: hex(b.by), chance: b.chance } });
+  }
   if (!act || !outlook) return;
   // What your plan does with a sun: a snowflake where one goes out, and a pale flame where one will light up.
   const card = mine()?.card; if (card?.id === "cool" && state.suns[card.at]) labels.push({ key: `s${card.at}`, kind: "cold", at: card.at, high: 1.25 });
@@ -591,7 +595,7 @@ function extras(): void {
   extraKey = key;
   // Nobody can take a Capital in a campaign, and there is no final round.
   const help = mode?.suns && !long ? sunsHelp(mode.together) : standardHelp(!!mode?.together, long);
-  hud.explain(long ? [...CAMPAIGN_HELP, ...help.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^In the mode Black/.test(x))])] : help);
+  hud.explain(long ? [...CAMPAIGN_HELP, ...help.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^In Last Empire|^In the mode Black/.test(x))])] : help);
   extra.replaceChildren(...(old ? [el("h2", {}, "The campaign before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${old}.`))] : []),
     ...(long ? [el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/flare?watch", target: "_blank" }, "open the map without buttons"), ".")] : []));
 }

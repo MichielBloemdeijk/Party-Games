@@ -172,6 +172,7 @@ export class FlareView {
     if (f.k === "place") { e.ring(X(f.at), Z(f.at), color(f.by), 1.4); e.flash(3, X(f.at), 0.5, Z(f.at), color(f.by), 1.6, 0.45); hit(f.at, color(f.by), 14, 1.8); }
     if (f.k === "clash") { e.ring(X(f.at), Z(f.at), WHITE, 2); e.boom(X(f.at), 0.6, Z(f.at), WHITE, 0.8); shake(0.25); }
     if (f.k === "end") { e.flash(0, 0, 0.5, 0, FIRE, this.size * 1.6, 1.4); e.ring(0, 0, FIRE, this.size * 1.5, 2.2); e.burst(0, 0.5, 0, FIRE, 260, 14, 2); shake(1); }
+    if (f.k === "reign") { e.ring(0, 0, color(f.by), this.size * 1.5, 2.2); e.flash(3, 0, 0.5, 0, color(f.by), this.size, 1.2); }
     if (f.k === "wreck") e.boom(X(f.at), 0.5, Z(f.at), FIRE, 0.7);
     if (f.k === "salvage") hit(f.at, new THREE.Color("#8dffb0"), 18, 2);
     if (f.k === "fall") { e.flash(0, X(f.at), 0.4, Z(f.at), FIRE, 4, 0.8); e.boom(X(f.at), 0.5, Z(f.at), FIRE, 2.2); e.ring(X(f.at), Z(f.at), FIRE, 5, 1.2); shake(0.9); }

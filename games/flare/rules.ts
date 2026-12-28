@@ -53,8 +53,8 @@ export interface World {
   calm?: ArrayLike<number>;
   /** Owners whose fleets fight one stronger, and whose systems are one stronger. */
   strong?: number; hard?: ReadonlySet<number>;
-  /** An owner wins an otherwise equal Dreadnought clash here. From -1 means any approach to a shared target. */
-  breakthroughs?: readonly { from: number; to: number; by: number }[];
+  /** Chances to win an otherwise equal Dreadnought clash here. From -1 means any approach to a shared target. */
+  breakthroughs?: readonly { from: number; to: number; by: number; chance: number }[];
 }
 export type Improvement = "mine" | "shield" | "fort" | "gate";
 export type Buildable = "ship1" | "ship2" | "ship3" | "ship4" | Improvement;
