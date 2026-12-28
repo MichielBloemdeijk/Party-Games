@@ -74,6 +74,8 @@ body:has(#earned:not([hidden])) .we-side { top: calc(13vh + 26px); } body:has(#e
   #victory footer:not(.ready) { bottom: auto; top: 7px; }
   #victory footer button { min-height: 44px; font-size: 15px; } #victory footer { bottom: 7px; }
 }
+/* Small screens have no room for the names of keys, also in a small window on a computer. */
+@media (max-aspect-ratio: 1/1), (max-height: 480px) { #victory footer kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { .we-race.done .we-row.first, .we-order .we-row, .we-own { animation: none; } }
 
 /* ---- prizes, graphs and tables: core/client/story.ts */
