@@ -33,6 +33,7 @@ export const Player = schema({
   cards: t.uint8().default(0),
   hearts: t.uint8().default(0),
   bag: t.string().default(""), // w = water, f = food
+  eat: t.float32().default(0), // seconds of kebab that are left. Somebody else can grab it
   snake: t.float32().default(0),
   safe: t.float32().default(0), // seconds in which the bus does nothing
   arm: t.string().default(""), // who you walk arm in arm with
@@ -40,19 +41,20 @@ export const Player = schema({
   by: t.string().default(""), // who carries you
   cd2: t.float32().default(0),
   tickets: t.uint8().default(0), // what you did for and against the walkers from the bus
+  good: t.uint8().default(0), // how often you helped the walkers from the bus
   place: t.uint8().default(0), // after the finish: 1 is the winner
 }, "Walker");
 export type Player = SchemaType<typeof Player>;
 export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "v", "s", "tilt", "legs", "stride", "groove", "missed", "tapped", "down", "aim", "alive"] as const;
 
-export const THINGS = ["water", "food", "peel", "lamp", "piano", "cow", "dog", "gate"] as const;
+export const THINGS = ["water", "food", "peel", "lamp", "piano", "cow", "dog", "gate", "train", "coffee", "van", "umbrella", "bike"] as const;
 export type ThingKind = (typeof THINGS)[number];
 /** Anything on the road that is not a player. */
 export const Thing = schema({
   kind: t.string(),
   x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0),
   a: t.float32().default(0), // direction
-  n: t.uint8().default(0), // tickets left, pushers, how often the dog must be shaken
+  n: t.uint8().default(0), // tickets or portions left, pushers, how often the dog must be shaken, train: 1 = bells, 2 = shut
   owner: t.string().default(""), // who carries it, or whom it bites
 }, "WalkThing");
 export type Thing = SchemaType<typeof Thing>;
@@ -67,6 +69,9 @@ export const WalkState = schema({
   bus: t.float64().default(-20), // its front
   busV: t.float32().default(0),
   angry: t.float32().default(0), // seconds that the driver is furious
+  hunt: t.float32().default(0), // the driver has honked: seconds since then, 0 when nothing is going on
+  prey: t.string().default(""), // who is last while it does
+  side: t.int8().default(0), // where the road is split: the side that the bus is on, -1 or 1
   wind: t.float32().default(0), // the gust that blows now
   gust: t.float32().default(0), // the next one: seconds until it comes, negative from the right
   botLevel: t.string().default("normal"),
@@ -82,10 +87,11 @@ export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 /** Left and right swapped. Field by field, because what comes over the network has getters, and `...` skips those. */
 export const mirrored = ({ mx, my, a, b, c }: Command): Command => ({ mx: -mx, my, a, b, c });
 
-export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" | "lift" | "take" | "drink" | "share" | "splash" | "slip" | "hole" | "bump" | "bark" | "shoo" | "bite" | "caw" | "drop" | "peel" | "horn" | "crash" | "five" | "hose" | "form" | "lamp" | "gate" | "together" | "moo";
+export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" | "lift" | "take" | "drink" | "share" | "splash" | "slip" | "hole" | "bump" | "bark" | "shoo" | "bite" | "caw" | "drop" | "peel" | "horn" | "crash" | "five" | "hose" | "form" | "fly" | "blind" | "lamp" | "gate" | "together" | "moo" | "stumble" | "bells" | "train" | "open" | "coffee" | "kebab" | "grab" | "umbrella" | "bike" | "ring" | "wet";
 /** One-shot effects. */
 export type Fx =
   | { k: "do"; what: Sound; id: string; to: string; x: number; y: number; n: number }
+  /** `n` is how many hearts are left. */
   | { k: "card"; id: string; n: number; x: number; y: number }
   /** The driver looked away. */
   | { k: "spared"; id: string; x: number; y: number }
