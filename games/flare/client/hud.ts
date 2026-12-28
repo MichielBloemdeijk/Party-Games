@@ -52,7 +52,7 @@ export const HELP: HelpPart[] = [
 export class FlareHud {
   private keys: Record<string, string> = {};
   private act: HudActions;
-  private help = new Help("flare");
+  readonly help = new Help("flare");
   constructor(act: HudActions) {
     this.act = act;
     $("info").append(el("button", { onclick: act.menu }, "Menu", el("span", { className: "key" }, " (Esc)")), this.help.button(), el("button", { className: "finger", onclick: act.overview }, "Whole galaxy"));

@@ -67,7 +67,7 @@ export function loadModels(): Promise<void> {
         clips = {
           idle: part(by("Idle"), false), run: part(by("Running_A"), false), left: part(by("Running_Strafe_Left"), false), right: part(by("Running_Strafe_Right"), false), back: part(by("Walking_Backwards"), false),
           aim: part(by("2H_Ranged_Aiming"), true), shoot: part(by("2H_Ranged_Shoot"), true), reload: part(by("2H_Ranged_Reload"), true), throw: part(by("Throw"), true), hit: part(by("Hit_A"), true),
-          dash: by("Dodge_Forward"), fall: by("Jump_Idle"), land: by("Jump_Land"), cheer: by("Cheer"),
+          rest: part(by("Idle"), true), dash: by("Dodge_Forward"), fall: by("Jump_Idle"), land: by("Jump_Land"), cheer: by("Cheer"),
         };
       }
     }));
@@ -122,8 +122,8 @@ export function buildGun(kind: GunKind, add: Add, dark: Mat, glow: Mat): void {
   }
 }
 
-type Clip = "idle" | "run" | "left" | "right" | "back" | "aim" | "shoot" | "reload" | "throw" | "hit" | "dash" | "fall" | "land" | "cheer";
-const MOVES: Clip[] = ["idle", "run", "left", "right", "back"], ARMS: Clip[] = ["aim", "shoot", "reload", "throw", "hit"], FULL: Clip[] = ["dash", "fall", "land", "cheer"];
+type Clip = "rest" | "idle" | "run" | "left" | "right" | "back" | "aim" | "shoot" | "reload" | "throw" | "hit" | "dash" | "fall" | "land" | "cheer";
+const MOVES: Clip[] = ["idle", "run", "left", "right", "back"], ARMS: Clip[] = ["rest", "aim", "shoot", "reload", "throw", "hit"], FULL: Clip[] = ["dash", "fall", "land", "cheer"];
 
 /** KayKit body and animations, with our own coloured suit, helmet, face, hat and gun. */
 export class ModernBody implements Body {
@@ -279,6 +279,7 @@ export class ModernBody implements Body {
 
   pose(p: Pose): void {
     this.setGun(p.weapon);
+    if (this.gun) this.gun.visible = !p.bare;
     const dt = p.dt, speed = Math.hypot(p.vx, p.vy), A = this.actions, want = {} as Record<Clip, number>;
     if (this.once && (this.once.left -= dt) <= 0) this.once = null;
     this.land = Math.max(0, this.land - dt);
@@ -296,7 +297,7 @@ export class ModernBody implements Body {
       want.back = (go * Math.max(0, -f)) / sum;
       want.right = (go * Math.max(0, s)) / sum;
       want.left = (go * Math.max(0, -s)) / sum;
-      want[this.once?.clip ?? (p.reloading ? "reload" : "aim")] = 1;
+      want[this.once?.clip ?? (p.reloading ? "reload" : p.bare ? "rest" : "aim")] = 1;
       if (p.air) { want.fall = 0.8; for (const k of MOVES) want[k] = 0; }
       const pace = Math.max(0.6, Math.min(2.2, speed / 4.4));
       A.run.timeScale = A.left.timeScale = A.right.timeScale = pace;

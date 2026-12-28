@@ -1,4 +1,5 @@
 import { Client, type Room } from "@colyseus/sdk";
+import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
 import { ROUND_OVER } from "../shared/round.ts";
@@ -7,8 +8,10 @@ import type { Admin } from "./admin.ts";
 import type { Camera } from "three";
 import { initAudio, play, speaker, unlockAudio, volume } from "./audio.ts";
 import { teams } from "./character.ts";
+import { raise } from "./curtain.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
+import { EarnedCard, EarnedPopup } from "./earned.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
 
@@ -48,6 +51,7 @@ async function connect(game: string): Promise<Room> {
       // It is over already.
       if (round && /not found|locked/i.test(String(e))) { roundOver(); return new Promise(() => {}); }
       console.warn("Could not join", e);
+      raise();
       $("banner").textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
       await new Promise((r) => setTimeout(r, 1000));
     }
@@ -56,6 +60,7 @@ async function connect(game: string): Promise<Room> {
 
 /** Covers everything, also the menu. */
 function notice(...text: (string | Node)[]): void {
+  raise();
   document.querySelector(".notice")?.remove();
   document.body.append(el("div", { className: "notice", role: "alert" }, ...text));
 }
@@ -102,6 +107,8 @@ export class Session<S extends object, C extends object> {
   private text = "";
   private match = "";
   private phase = "";
+  private earned = new EarnedCard();
+  private popup = new EarnedPopup();
 
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
@@ -114,7 +121,8 @@ export class Session<S extends object, C extends object> {
     room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game)); });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     $("banner").textContent = "";
-    if (!round && !visiting) listen(roomOf(game), me);
+    // The main menu offers to go on here.
+    if (!round && !visiting) { save("last", roomOf(game)); listen(roomOf(game), me); }
     return new Session<S, C>(game, room, me);
   }
 
@@ -125,6 +133,8 @@ export class Session<S extends object, C extends object> {
     this.me = me;
     if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
     room.onMessage("toast", (t: string) => toast(t));
+    room.onMessage("popup", (title: string) => this.popup.show(title));
+    room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
 
   private get any() { return this.state as unknown as AnyState; }
@@ -166,6 +176,7 @@ export class Session<S extends object, C extends object> {
       this.modes = c.modes;
       on.content(c);
       admin.refresh();
+      raise();
     }
     const match = [s.mode, s.level, s.botCount, s.botMode, s.botLevel, s.openAdmin, this.isHost()].join();
     if (match !== this.match) { this.match = match; admin.refresh(); }
@@ -175,8 +186,12 @@ export class Session<S extends object, C extends object> {
       const before = this.phase;
       this.phase = s.phase;
       if (s.phase === "results" && before) play("win");
+      // During a countdown there is still time to read it.
+      if (s.phase === "playing" || s.phase === "lobby") this.earned.hide();
+      if (s.phase === "results") this.popup.clear();
       on.phase?.(s.phase, before);
     }
+    this.earned.place();
     return true;
   }
   private modes: Record<string, MatchMode> = {};

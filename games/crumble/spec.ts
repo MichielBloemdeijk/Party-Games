@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS } from "../../core/shared/common.ts";
-import { bool, color, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, fair, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units (1 = default player width). Times are in seconds.
 // "Knock" is how many units a hit pushes a target that has 0% damage.
@@ -18,7 +18,7 @@ export const SPEC = {
     respawnDelay: num(0.6, 0, 10),
     tileWarning: num(0.5, 0, 3, "How long a tile shakes before it drops"),
     barriersNeedFloor: bool(true, "Barriers fall with the tile below them"),
-    ghosts: bool(true, "Knocked out for the rest of the round? Then you float around and can push the others a little"),
+    ghosts: fair(anyway, bool(true, "Knocked out for the rest of the round? Then you float around and can push the others a little")),
     ghostSpeed: num(6, 1, 20),
     ghostPush: num(1, 0, 10, "How far a boo pushes, in units. Does no damage"),
     ghostRange: num(2, 0.5, 8, "How close a ghost has to be"),
@@ -94,7 +94,7 @@ export const SPEC = {
   obstacles: {
     name: text("New obstacle"),
     symbol: text("", "The letter that places it in a level's Map text. Not x"),
-    look: pick("crate", ["crate", "barrel", "rock", "pillar", "hedge"]),
+    look: fair(anyway, pick("crate", ["crate", "barrel", "rock", "pillar", "hedge"])),
     color: color("#c58b4b"),
     size: num(0.88, 0.3, 1.2, "Radius. From 0.75 nobody fits between two neighbours"),
     height: num(1.2, 0.3, 4, "Thrown bombs fly over it when they are higher than this"),

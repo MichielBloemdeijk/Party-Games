@@ -12,6 +12,8 @@ export interface Pose {
   flash: number; kick: number;
   reloading: boolean; cheer: boolean;
   weapon?: GunLook;
+  /** Empty hands. */
+  bare?: boolean;
   /** Radius relative to the default player. */
   size: number;
 }

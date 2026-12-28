@@ -21,7 +21,7 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 
 ## Only the last battle
 
-**Last Battle** on the first page (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away.
+**Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away.
 
 It has a room, settings and a big screen (`/war?table=battle&watch`) of its own, so a war of days waits while you play. A battle is not saved, and stops when everybody has gone. It uses the same rules as the end of a war, with `battle: true` in `sim.ts` and its modes in `library.ts`.
 

@@ -112,9 +112,7 @@ calm.onchange = () => save("calm", calm.checked ? "1" : "");
 const crates = el("button", { onclick: () => { order({ k: "award" }); menu.open = false; crates.blur(); } }, "Open bags and crates now");
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "ship", points: "rooms", map: skyMap as (l: never) => SVGSVGElement, extra: [help.button(), el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
-// Here from another game: the way back is the first thing in the menu.
-if (visiting) document.querySelector("#menu .mid h1")!.after(el("button", { className: "wide", id: "back", onclick: roundOver }, "Back to the map"));
+}, { game: "ship", store, points: "rooms", map: skyMap as (l: never) => SVGSVGElement, help: () => help.toggle(true), ...(visiting ? { back: { label: "Back to the map", act: roundOver } } : {}), extra: [el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active && !derby.on && !tools.free) controls.lock(); }

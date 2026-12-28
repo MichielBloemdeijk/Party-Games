@@ -9,7 +9,6 @@ html, body { background: #05060f; }
 body.playing #hud, body.playing #labels, body.playing #panel { display: none; }
 body.in-menu #labels, body.in-menu #panel { display: none; }
 #hud button, #hud .task { pointer-events: auto; }
-#menu h1 { background: linear-gradient(#fff3d6, #ffb03a 60%, #ff5f7a); background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 18px #ff8a3d88); }
 #menu .partners .chips { justify-content: flex-start; }
 #menu a { color: var(--accent); }
 

@@ -146,6 +146,11 @@ addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true
 addEventListener("click", (e) => { if (document.body.classList.contains("touch") && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, true);
 // The windows and buttons keep a few things to themselves.
 addEventListener("click", () => { dirty = true; });
+addEventListener("keydown", (e) => {
+  if (e.code !== "Escape" || !menu || round.frame) return;
+  if (hud.panel && !menu.open) hud.panel = ""; else menu.open = !menu.open;
+  dirty = true;
+});
 addEventListener("resize", () => { fitKey = ""; dirty = true; });
 
 // ---------------------------------------------------------------- menu
@@ -183,10 +188,9 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
   return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
     + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
 });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), points: battle ? "crowns" : "stars", extra: [partners, revive, ...(battle ? [] : [musicButton]), screen_], map: levelMap as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton]), screen_], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 const help = watch ? null : new Help(roomOf("war"));
-if (help) $("menu").querySelector(".mid h1")?.after(help.button());
 function explain(eco: boolean, pairs: boolean): HelpPart[] {
   if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns 👑 all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Fighting", ["Tap a planet of yours and then the one next to it to send ships, or drag from one to the other.", "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],

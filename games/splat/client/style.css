@@ -45,8 +45,6 @@
 .act.reload { right: calc(var(--right) + 190px); bottom: calc(var(--bottom) + 24px); width: 54px; height: 54px; font-size: 11px; }
 body.touch #health { bottom: 14px; width: 150px; }
 body.touch #hint { display: none; }
-#menu .mid { overflow-x: hidden; }
-#menu .join strong { font-size: 16px; overflow-wrap: anywhere; }
 #banner small { color: #fff; text-shadow: 0 1px 4px #000c; }
 /* Kill streaks */
 #news { position: absolute; top: calc(11% + 92px); width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 18px; font-weight: 700; text-shadow: 0 1px 4px #000c; }

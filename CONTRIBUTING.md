@@ -41,7 +41,9 @@ Keep the art styles consistent, and similar between the games where possible, so
 ## Adding something to a game
 
 - **Weapon, class, skin, level, obstacle or mode:** press Duplicate in the console (T), or add an entry to `library.ts`.
-- **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free.
+- **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free. Does changing it make nothing easier, or does "half to double" not fit? Then give it a rule for the leaderboards with `fair`.
+- **Achievement:** add a few lines to `achievements.ts` of the game, see [how it works](docs/how-it-works.md#achievements). Rather something funny than "win 10 matches", and nothing that makes people spoil the game for others.
+- **Something for the leaderboards to count:** add a line to `stats.ts` of the game, see [how it works](docs/how-it-works.md#leaderboards). It only counts matches from then on.
 - **New behaviour** (homing shots, teleport, capture zones): add a setting for it in `spec.ts`, then its code in `sim.ts` or `move.ts`.
 
 ## Good to know
@@ -54,7 +56,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 
 ## Adding a game
 
-Make a folder in `games/`. Its name becomes the address of the page and the name of the room. The server, the first page and the build find it by themselves, so nothing else needs to change. Lobby, hosting, bots, console, saving and networking come from the core.
+Make a folder in `games/`. Its name becomes the address of the page and the name of the room. The server, the main menu and the build find it by themselves, so nothing else needs to change. Lobby, hosting, bots, console, saving and networking come from the core.
 
 Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for examples. A game needs:
 

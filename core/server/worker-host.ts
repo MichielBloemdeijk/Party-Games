@@ -3,8 +3,10 @@ import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import type { Earnable } from "./history.ts";
 import type { GameInfo } from "../shared/game.ts";
-import type { Report } from "../shared/result.ts";
+import type { News, Report } from "../shared/result.ts";
+import type { StatInfo } from "../shared/stats.ts";
 import { isMessage, type GameMessage } from "../shared/talk.ts";
 import { ROOT } from "./games.ts";
 
@@ -36,9 +38,10 @@ export class WorkerHost {
   private ready = false;
   private stopped = false;
   private starting: Promise<void> | null = null;
-  private onReport: (r: Report) => void;
+  private onReport: (r: Report) => News[] | void;
   private onMessage: (m: GameMessage) => void;
-  constructor(id: string, onReport: (r: Report) => void, onMessage: (m: GameMessage) => void) { this.id = id; this.onReport = onReport; this.onMessage = onMessage; }
+  /** The game hears what `onReport` answers. */
+  constructor(id: string, onReport: (r: Report) => News[] | void, onMessage: (m: GameMessage) => void) { this.id = id; this.onReport = onReport; this.onMessage = onMessage; }
 
   /** Passes on what another game asks or answers. Returns false when this game is not running now. */
   tell(m: GameMessage): boolean {
@@ -60,7 +63,11 @@ export class WorkerHost {
       // tsx sends messages of its own too.
       child.on("message", (m) => {
         if (m === "ready") { this.ready = true; done(); }
-        else if (["player", "match"].includes((m as Partial<Report> | null)?.k ?? "")) this.onReport(m as Report);
+        else if (["player", "match", "progress", "stopped"].includes((m as Partial<Report> | null)?.k ?? "")) {
+          const news = this.onReport(m as Report) ?? [];
+          // The game may have stopped in the meantime.
+          for (const n of news) if (child.connected) child.send(n, () => {});
+        }
         else if (isMessage(m)) this.onMessage(m);
       });
       child.once("exit", (code) => {
@@ -98,11 +105,16 @@ export class WorkerHost {
     if (old) await this.end(old);
   }
 
-  async info(): Promise<Record<string, GameInfo>> {
+  private async ask<T>(what: string): Promise<Record<string, T>> {
     if (!this.ready) return {};
-    try { return await (await fetch(`http://127.0.0.1:${this.port}/info`, { signal: AbortSignal.timeout(1500) })).json() as Record<string, GameInfo>; }
+    try { return await (await fetch(`http://127.0.0.1:${this.port}/${what}`, { signal: AbortSignal.timeout(1500) })).json() as Record<string, T>; }
     catch { return {}; }
   }
+  info(): Promise<Record<string, GameInfo>> { return this.ask("info"); }
+  /** What people can earn in this game. */
+  achievements(): Promise<Record<string, Earnable[]>> { return this.ask("achievements"); }
+  /** What is counted in this game. */
+  stats(): Promise<Record<string, StatInfo>> { return this.ask("stats"); }
 
   /** The game sees this process instead of the player, so tell it who is really there. What the player claims about that is dropped. */
   private headers(req: IncomingMessage) {

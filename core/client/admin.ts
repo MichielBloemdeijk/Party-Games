@@ -5,7 +5,8 @@ import { el, toast } from "./dom.ts";
 type Group = string;
 type Tab = string;
 const TABS: [Tab, string][] = [["match", "Match"], ["world", "World"], ["weapons", "Weapons"], ["ships", "Ships"], ["classes", "Classes"], ["skins", "Skins"], ["levels", "Levels"], ["obstacles", "Obstacles"], ["modes", "Modes"], ["bots", "Bots"], ["view", "Camera"]];
-const words = (k: string) => k.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+/** "damageScale" becomes "Damage scale". */
+export const words = (k: string) => k.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 type Entries = Record<string, Record<string, Value>>;
 
 export interface AdminHost {

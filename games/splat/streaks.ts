@@ -13,7 +13,7 @@ type Settings = Entry<"streaks">;
 export const ladder = (S: Settings): { at: number; reward: Reward }[] =>
   (Object.keys(REWARD_NAMES) as Reward[]).map((reward) => ({ at: S[`${reward}At`], reward })).filter((r) => r.at > 0).sort((a, b) => a.at - b.at);
 /** These shoot for you, so what they hit scores points but does not make your streak longer. */
-const HELPERS = new Set(["sentry", "strike", "rain"]);
+export const HELPERS = new Set(["sentry", "strike", "rain"]);
 export const TURRET_EYE = 0.85;
 
 /** How much fits in the first weapon. A Paint Drop gives more to classes that have no grenade to add. */
