@@ -11,7 +11,9 @@ export function autoOrder(sim: WarSim, id: string, rng: () => number): Order | n
   if (!war || side < 0) return null;
   const s = war.state, any = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
   if (s.writer === id && s.cards.length) return { k: "law", law: any(s.cards), title: `The rule of ${id}` };
-  if (sim.stage === "choose" && !(id in s.choices)) return { k: "choose", planet: any(war.reach(side)), fleet: rng() < 0.4 };
+  if (sim.stage === "choose" && rng() < 0.2) return { k: "escort", planet: any(war.reach(side)) };
+  if (sim.stage === "choose" && !(id in s.choices)) return { k: "choose", planet: any(war.reach(side)) };
+  if (sim.stage === "choose") return !sim.go.has(id) && rng() < 0.1 ? { k: "go" } : null;
   if (sim.stage === "result" || sim.stage === "chapter") return rng() < 0.05 ? { k: "go" } : null;
   if (sim.stage === "twist" && s.chooser === side) return { k: "twist", twist: any(s.offer) };
   if (sim.stage === "finale" && rng() < 0.1) {

@@ -76,7 +76,7 @@ function playWar(job: Job): Outcome {
   const live = (id: string) => {
     const war = sim.war!, s = war.state, side = war.sideOf(id), own = war.owned(side), planet = own.length && chance(0.7) ? pick(own) : Math.floor(rng() * s.planets.length), f = sim.front;
     if (s.writer === id && chance(0.5)) order(id, { k: "law", law: pick(s.cards.length ? s.cards : Object.keys(LAWS)), title: chance(0.5) ? "Because I said so" : "" });
-    if (["result", "chapter"].includes(sim.stage) || (f && sim.stage === "finale")) order(id, { k: "go" });
+    if (["result", "chapter"].includes(sim.stage) || (f && sim.stage === "finale") || (sim.stage === "choose" && !sim.go.has(id) && chance(0.3))) order(id, { k: "go" });
     if (sim.stage === "twist") order(id, { k: "twist", twist: pick(s.offer) });
     if (sim.stage === "finale" && f) for (let n = 0; n < 3; n++) {
       const held = f.state.nodes.map((_, i) => i).filter((i) => f.state.nodes[i].owner === side), from = held.length && chance(0.9) ? pick(held) : Math.floor(rng() * f.state.nodes.length);
@@ -87,7 +87,9 @@ function playWar(job: Job): Outcome {
     const other = Math.floor(rng() * s.sides.length), some = () => [pick(KINDS), 1 + Math.floor(rng() * 4)];
     for (const o of [{ k: "fleet" }, { k: "build", planet, what: pick(Object.keys(BUILDINGS)) }, { k: "raise", planet }, { k: "learn", idea: pick(Object.keys(IDEAS)) }, { k: "trade", from: pick(KINDS), to: pick(KINDS), n: 1 },
       { k: "goal", goal: pick(Object.keys(GOALS)) }, { k: "offer", to: other, give: chance(0.5) ? some() : null, want: chance(0.7) ? some() : null, pact: chance(0.2) }, { k: "gate", planet }, { k: "answer", id: Math.floor(rng() * 50), yes: chance(0.5) }]) if (chance(0.25)) order(id, o);
-    if (!(id in s.choices) && chance(0.4)) { const r = war.reach(side); order(id, { k: "choose", planet: r.length && chance(0.95) ? pick(r) : planet, fleet: chance(0.3) }); }
+    if (chance(0.3)) order(id, { k: "escort", planet: pick(war.reach(side)) ?? planet });
+    if (chance(0.3)) order(id, { k: "fly", fleet: Math.floor(rng() * 3), to: pick([-1, ...war.reach(side)]) });
+    if (!(id in s.choices) && chance(0.4)) { const r = war.reach(side); order(id, { k: "choose", planet: r.length && chance(0.95) ? pick(r) : planet }); }
   };
 
   let stage = "", since = 0, same = 0, spot = "";

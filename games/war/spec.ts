@@ -1,13 +1,13 @@
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
 import { bool, num, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
-import type { Building, Kind } from "./map.ts";
+import type { Building, Kind, Find } from "./map.ts";
 export { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 
 /** What can be tuned in the console. The rules themselves are further down. */
 export const SPEC = {
   world: {
     choose: num(60, 5, 600, "Seconds to choose a planet. Nobody sees this clock, only the bell at the end"),
-    think: num(30, 0, 600, "Seconds more when there are resources to spend"),
+    think: num(60, 0, 600, "Seconds more when there are resources to spend"),
     bell: num(10, 3, 30, "Seconds of bell. It also rings as soon as everybody has chosen"),
     reveal: num(7, 2, 30, "Seconds to see who goes where, before the game"),
     round: num(180, 10, 900, "Seconds of a game between two turns"),
@@ -72,9 +72,13 @@ export interface WarRules {
   star: { planet: number; region: number; gold: number; goal: number; monument: number; wonder: number; traitor: number; rebels: number };
   /** What a home, a planet and a mine give every turn, and how much of each a side can keep. */
   gives: { home: number; planet: number; mine: number; store: number };
-  /** Minerals for a fleet and for each level of a building, energy for a gate, all three for a part of a wonder. The second fleet costs `upkeep` energy per turn, the third twice that, and so on. A monument costs more than other buildings, and at the market you pay `market` for one of something else. Also science for the first idea and what each next one adds. */
+  /** Minerals for a fleet and for each level of a building, energy for a gate, all three for a part of a wonder. Every fleet after the second costs `upkeep` energy per turn. A monument costs more than other buildings, and at the market you pay `market` for one of something else. Also science for the first idea and what each next one adds. */
   cost: { fleet: number; building: number; gate: number; upkeep: number; idea: number; ideaMore: number; ideaPlanet: number; wonder: number; monument: number; market: number };
-  maxIdeas: number; maxLevel: number; maxWonder: number;
+  maxIdeas: number; maxLevel: number; maxWonder: number; maxFleets: number;
+  /** How many places better one fleet makes you, and every one after that. */
+  escort: { first: number; more: number };
+  /** What the things you can find on planets do. */
+  finds: { fuel: number; coral: number; spice: number; relic: number };
   /** How many acts the finale has, of two and a half minutes each with a game in between. */
   acts: number;
   /** The most that a ship may bring in every chapter. */
@@ -84,8 +88,8 @@ export const defaultRules = (): WarRules => ({
   chapters: 4, turns: 6, economy: true, twists: true, maxTwists: 3, growth: 0.5,
   star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 2, traitor: 2, rebels: 2 },
   gives: { home: 1, planet: 2, mine: 2, store: 30 },
-  cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 10, ideaMore: 8, ideaPlanet: 2, wonder: 18, monument: 11, market: 3 },
-  maxIdeas: 5, maxLevel: 3, maxWonder: 5, acts: 4, shipGift: 2,
+  cost: { fleet: 4, building: 6, gate: 4, upkeep: 1, idea: 10, ideaMore: 8, ideaPlanet: 2, wonder: 18, monument: 11, market: 3 },
+  maxIdeas: 5, maxLevel: 3, maxWonder: 5, maxFleets: 8, escort: { first: 1.5, more: 0.5 }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, acts: 4, shipGift: 2,
 });
 /** What you can pick when you start a war. */
 export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }> = {
@@ -110,9 +114,16 @@ export type Twist = keyof typeof TWISTS;
 
 export const BUILDINGS: Record<Exclude<Building, "">, string> = {
   mine: "The planet gives two more every turn, for every level.",
-  fort: "When nobody defends it, only somebody in the top half can take it. Also strong in the finale.",
+  fort: "When nobody defends it, only somebody in the top half can take it. It also shoots down one fleet that comes alone, and is strong in the finale.",
   yard: "Your fleets cost one mineral less for every yard. In the finale this planet builds faster, for every level.",
   monument: "One more star every chapter, for every level.",
+};
+export const FOUND: Record<Find, [name: string, about: string]> = {
+  fuel: ["Dark fuel", "Your gates cost two energy less."],
+  steel: ["Star steel", "One more of your fleets needs no energy."],
+  spice: ["Moon spice", "The market asks one less from you."],
+  coral: ["Thinking coral", "Your ideas cost three science less."],
+  relic: ["Old relics", "One more star every chapter."],
 };
 export const IDEAS = {
   scouts: "You can go one planet further.",

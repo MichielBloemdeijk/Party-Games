@@ -30,8 +30,16 @@ export function decide(c: Campaign, side: number, style: Style, rng: () => numbe
         + (taken.has(i) ? style.together : 0) - (p.owner >= 0 && c.allied(side, p.owner) ? style.loyal : 0) - Math.log(-Math.log(rng() * 0.999 + 0.0005)) * style.luck;
       if (v > high) { high = v; best = i; }
     }
-    if (best >= 0) { taken.add(best); c.choose(id, best, rng() < style.fleets) || c.choose(id, best); }
+    if (best >= 0) { taken.add(best); c.choose(id, best); if (rng() < style.fleets) c.escort(side, best); }
   }
+  // The other fleets take what is free, or guard a planet next to somebody else.
+  if (alone) x.fleets.forEach((at, k) => {
+    if (x.orders[k] !== at) return;
+    const free = c.reach(side).filter((i) => s.planets[i].owner < 0 && !taken.has(i)), near = c.owned(side).filter((i) => !x.orders.includes(i) && s.planets[i].next.some((j) => s.planets[j].owner >= 0 && s.planets[j].owner !== side)), all = free.length && rng() < 0.8 ? free : near;
+    if (!all.length || (all === near && at >= 0)) return;
+    const to = all[Math.floor(rng() * all.length)];
+    taken.add(to); c.fly(side, k, to);
+  });
 }
 /** Ideas first, then a building or a fleet. */
 function spend(c: Campaign, side: number, style: Style, rng: () => number): void {
@@ -42,5 +50,5 @@ function spend(c: Campaign, side: number, style: Style, rng: () => number): void
   const mine = c.owned(side), started = mine.find((i) => s.planets[i].wonder % s.rules.maxWonder > 0) ?? mine[0], open = mine.filter((i) => s.planets[i].building !== style.likes || s.planets[i].level < s.rules.maxLevel);
   if (started !== undefined) c.raise(side, started);
   if (open.length && rng() < 0.6) c.build(side, open[Math.floor(rng() * open.length)], s.planets[open[0]].building || style.likes);
-  if (rng() < style.fleets && c.yields(side).energy > c.upkeep(side) + s.sides[side].fleets) c.buyFleet(side);
+  if (rng() < style.fleets && c.yields(side).energy > c.upkeep(side) + 1) c.buyFleet(side);
 }

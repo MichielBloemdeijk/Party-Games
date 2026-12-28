@@ -3,7 +3,12 @@ import type { Law } from "./spec.ts";
 export const KINDS = ["energy", "minerals", "science"] as const;
 export type Kind = typeof KINDS[number];
 export type Building = "" | "mine" | "fort" | "yard" | "monument";
+/** Found on some planets. Whoever holds one gets something that nobody else has. */
+export const FINDS = ["fuel", "steel", "spice", "coral", "relic"] as const;
+export type Find = typeof FINDS[number];
 export interface Planet { x: number; y: number; next: number[]; region: number; kind: Kind; owner: number; dark: boolean; shield: boolean; building: Building;
+  /** Wars from before there were any have none. */
+  find?: Find | "";
   /** How far the building is, up to three. */
   level: number;
   /** Finished parts of a wonder. Whoever takes the planet takes the wonder. */
@@ -12,16 +17,25 @@ export interface Planet { x: number; y: number; next: number[]; region: number; 
   game: string; laws: { law: Law; title: string; by: string }[];
 }
 
-/** An outer ring with a planet between every two homes, and an inner ring where the regions meet. */
+/** How far the rings are from the black hole in the middle. A big group gets a wider map, and a small one gets a ring more. */
+const rings = (sides: number): number[] => (sides < 6 ? [2.1, 1.5, 0.88] : sides < 9 ? [2, 1.15] : [2 + (sides - 8) * 0.13, 1.25 + (sides - 8) * 0.1]);
+
+/** Rings around the black hole. Every second ring is turned a little, so that a planet has neighbours on all sides. */
 export function buildMap(sides: number, rng: () => number): Planet[] {
-  const inner = Math.ceil(sides / 2), planets: Planet[] = [], turn = Math.PI * 2 / sides, start = Math.floor(rng() * 3);
-  const add = (region: number, a: number, r: number) => planets.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, next: [], region, kind: KINDS[(planets.length + start) % 3], owner: -1, dark: false, shield: false, building: "", level: 0, wonder: 0, game: "", laws: [] });
+  const planets: Planet[] = [], turn = Math.PI * 2 / sides, start = Math.floor(rng() * 3), all = rings(sides);
   const link = (a: number, b: number) => { if (a !== b && !planets[a].next.includes(b)) { planets[a].next.push(b); planets[b].next.push(a); } };
-  for (let i = 0; i < sides; i++) add(i >> 1, i * turn, 2);
-  for (let i = 0; i < inner; i++) add(i, (i * 2 + (i * 2 + 1 < sides ? 0.5 : 0)) * turn, 1);
-  for (let i = 0; i < sides; i++) { link(i, (i + 1) % sides); link(i, sides + (i >> 1)); }
-  for (let i = 0; i < inner; i++) link(sides + i, sides + (i + 1) % inner);
+  all.forEach((r, ring) => { for (let i = 0; i < sides; i++) { const a = (i + (ring % 2) / 2) * turn; planets.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, next: [], region: i, kind: KINDS[(planets.length + ring + start) % 3], owner: -1, dark: false, shield: false, building: "", find: "", level: 0, wonder: 0, game: "", laws: [] }); } });
+  all.forEach((_, ring) => {
+    for (let i = 0; i < sides; i++) {
+      const me = ring * sides + i;
+      link(me, ring * sides + (i + 1) % sides);
+      if (ring) { link(me, me - sides); link(me, (ring - 1) * sides + (i + (ring % 2 ? 1 : sides - 1)) % sides); }
+    }
+  });
+  // The best things are close to the black hole, where everybody can get to. Everybody has something near their home too.
+  const left: Find[] = [], draw = (): Find => { if (!left.length) left.push(...FINDS); return left.splice(Math.floor(rng() * left.length), 1)[0]; };
+  for (let i = planets.length - 1; i >= 0; i--) if (i >= planets.length - sides ? i % 2 === 0 || sides < 4 : i < sides && i % 2 === 1) planets[i].find = draw();
   return planets;
 }
 /** The planets next to a home, and where the home is. */
-export const homeAt = (seat: number, sides: number) => ({ next: [...new Set([seat, (seat + sides - 1) % sides])], x: Math.cos((seat - 0.5) * Math.PI * 2 / sides) * 3, y: Math.sin((seat - 0.5) * Math.PI * 2 / sides) * 3 });
+export const homeAt = (seat: number, sides: number) => { const r = rings(sides)[0] + 1; return { next: [...new Set([seat, (seat + sides - 1) % sides])], x: Math.cos((seat - 0.5) * Math.PI * 2 / sides) * r, y: Math.sin((seat - 0.5) * Math.PI * 2 / sides) * r }; };

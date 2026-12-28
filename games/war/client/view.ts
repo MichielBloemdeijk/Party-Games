@@ -1,15 +1,18 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { software } from "../../../core/client/device.ts";
+import { planetTime } from "../../../core/client/planet.ts";
+import { Space } from "../../../core/client/space.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import { UNIT_IDS, type Army } from "../finale.ts";
 import { homeAt } from "../map.ts";
 import type { Front, Seen } from "../schema.ts";
-import { KIND_COLORS, R, clock, groundOf, makeBeam, makeHole, makeHome, makePlanet, makeShield, makeSky, makeSpiral, softDot, unitShape } from "./art.ts";
+import { R, SUN, clock, cruiser, makeBeam, makeGlobe, makeHole, makeHome, makePlanet, makeShield, makeSpiral, softDot, unitShape, worldOf } from "./art.ts";
 import type { Podium } from "./podium.ts";
 import { formation } from "./fleets.ts";
 import { MODELS, unitModel } from "./models.ts";
@@ -20,7 +23,9 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; c: THREE.Color }
 interface Globe { obj: THREE.Group; key: string; free: () => void; x: number; z: number; gone: number }
 /** What the page adds to what everybody sees. */
-export interface Marks { reach: Set<number>; mine: number; selected: number; targets: Set<number> }
+export interface Marks { reach: Set<number>; mine: number; selected: number; targets: Set<number>;
+  /** Where you and your fleets go, as lines. Homes are below zero. */
+  routes: { from: number; to: number; you: boolean }[] }
 
 export class WarView {
   readonly camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
@@ -37,6 +42,8 @@ export class WarView {
   private beam = makeBeam("#ffd166");
   private hole = makeHole("#ff9a4d", 1.25);
   private units = UNIT_IDS.map((u) => { const m = new THREE.InstancedMesh(unitShape(u), new THREE.MeshLambertMaterial({ color: "#fff", flatShading: true, emissive: "#30364a" }), MAX); m.frustumCulled = false; m.count = 0; return m; });
+  /** The ships of the fleets: painted, not painted, and the light behind them. */
+  private ships: THREE.InstancedMesh[] = [];
   /** The parts of the units that are the same for everybody, once the models are here. */
   private trims: THREE.InstancedMesh[] = [];
   private again: (() => void) | null = null;
@@ -44,6 +51,13 @@ export class WarView {
   private dots: THREE.Points;
   private ripples: { mesh: THREE.Mesh; at: number }[] = [];
   private flights: { from: THREE.Vector3; to: number; at: number; n: number; of: number; color: THREE.Color; fleet: boolean }[] = [];
+  /** Fleets that stay where they are: above which planet or home, of whom, and how many. */
+  private posts: { at: number; side: number; n: number }[] = [];
+  private space: Space;
+  private routes = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: clock },
+    vertexShader: "attribute vec3 tint; attribute float far; varying vec3 c; varying float d; void main() { c = tint; d = far; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: "uniform float t; varying vec3 c; varying float d; void main() { gl_FragColor = vec4(c, .18 + .82 * smoothstep(.42, .5, abs(fract(d * .9 - t * .9) - .5) * 2.)); }" }));
+  private routeKey = "";
   private quality = 0;
   private slow = 0;
   private look = { x: 0, z: 0, d: 48 };
@@ -55,7 +69,7 @@ export class WarView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const key = new THREE.DirectionalLight("#fff0dc", 2.6), rim = new THREE.DirectionalLight("#8fb0ff", 1.1);
-    key.position.set(-8, 16, 12); rim.position.set(10, 5, -12);
+    key.position.copy(SUN); rim.position.set(10, 5, -12);
     this.scene.add(new THREE.HemisphereLight("#c4d2ff", "#3a2f5c", 1.5), key, rim, this.lanes, this.hole.obj, this.beam, ...this.units);
     this.lanes.position.y = -0.9; this.lanes.renderOrder = 1; this.lanes.frustumCulled = false;
     this.hole.obj.position.y = -0.5;
@@ -66,9 +80,11 @@ export class WarView {
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.45, 0.88));
       this.composer.addPass(new OutputPass());
     }
-    const sky = makeSky(this.renderer, "#5a3fa8", software ? 512 : 1024);
-    this.scene.background = sky.texture;
-    const disc = new THREE.Mesh(new THREE.PlaneGeometry(58, 58).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: makeSpiral(this.renderer, "#5b6cff", "#ffb36b", software ? 512 : 1024).texture, color: new THREE.Color().setScalar(0.2), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    this.space = new Space(this.renderer, { colors: { a: "#6a43c8", b: "#1d86b8", sun: "#ffb27a" }, seed: 12, near: 62, far: 260, clouds: 11, rocks: 90, sun: new THREE.Vector3(-0.5, -0.45, -0.75) });
+    this.scene.background = this.space.background;
+    this.scene.add(this.space.obj, this.routes);
+    this.routes.frustumCulled = false; this.routes.visible = false; this.routes.renderOrder = 2;
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(76, 76).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: makeSpiral(this.renderer, "#5b6cff", "#ffb36b", software ? 512 : 1024).texture, color: new THREE.Color().setScalar(0.16), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     disc.position.y = -4; disc.renderOrder = -1;
     this.scene.add(disc);
     const geo = new THREE.BufferGeometry();
@@ -82,6 +98,10 @@ export class WarView {
     this.scene.add(this.dots);
     this.resize();
     addEventListener("resize", () => this.resize());
+    const { hull, rest } = cruiser(), steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 });
+    const trail = new THREE.ConeGeometry(0.08, 0.7, 8, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.05);
+    this.ships = [new THREE.InstancedMesh(hull, steel, MAX), new THREE.InstancedMesh(rest, steel, MAX), new THREE.InstancedMesh(mergeGeometries([trail.clone().translate(-0.2, 0, 0), trail.translate(0.2, 0, 0)])!, new THREE.MeshBasicMaterial({ color: "#58c8ff", transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), MAX)];
+    for (const m of this.ships) { m.frustumCulled = false; m.count = 0; this.scene.add(m); }
     MODELS.whenReady(() => { this.useModels(); this.again?.(); });
   }
   private useModels(): void {
@@ -173,12 +193,13 @@ export class WarView {
     if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S) > 0.01)) this.clear();
     war.planets.forEach((p, i) => {
       const f = front?.nodes[i], owner = f ? f.owner : p.owner, building = f ? f.building : p.building;
-      const look = { seed: i, ground: eco ? KIND_COLORS[p.kind] : groundOf(i), owner: owner >= 0 ? colors[owner] : "", grey: still, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
+      const look = { seed: i, world: worldOf(eco ? p.kind : "", i), owner: owner >= 0 ? colors[owner] : "", grey: still, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
       const key = JSON.stringify([look, MODELS.ready]), old = this.globes[i];
       if (f?.gone && old && old.gone < 0) { old.gone = 0; this.ripple(i, "#ff7a4d"); }
       if (old?.key === key) return;
       if (old) { this.scene.remove(old.obj); old.free(); }
-      const { obj, free } = makePlanet(look), g: Globe = { obj, free, key, x: p.x * S, z: p.y * S, gone: old?.gone ?? (f?.gone ? 9 : -1) };
+      const { obj, free: drop } = makePlanet(look), globe = makeGlobe(look), free = () => { drop(); globe.dispose(); }, g: Globe = { obj, free, key, x: p.x * S, z: p.y * S, gone: old?.gone ?? (f?.gone ? 9 : -1) };
+      obj.add(globe.obj);
       obj.position.set(g.x, 0, g.z);
       if (old) obj.rotation.y = old.obj.rotation.y;
       this.globes[i] = g;
@@ -195,6 +216,10 @@ export class WarView {
       this.scene.add(obj);
     });
     this.drawLanes(seen, front, colors);
+    this.drawRoutes(front ? [] : marks.routes);
+    const flown = [...seen.flights], posts = new Map<string, { at: number; side: number; n: number }>();
+    if (!front) war.sides.forEach((s, side) => { for (const at of s.fleets) { const k = flown.findIndex((f) => f.side === side && f.from === at); if (k >= 0) { flown.splice(k, 1); continue; } const key = `${at}/${side}`; (posts.get(key) ?? posts.set(key, { at: at < 0 ? -1 - side : at, side, n: 0 }).get(key)!).n++; } });
+    this.posts = [...posts.values()];
     // Who holds a region, for the rule that pays for that.
     for (const m of this.regions) if (m) m.visible = false;
     if (!front && war.twists.includes("regions")) war.planets.forEach((p, i) => { const m = (this.regions[i] ??= this.disc(R * 2.6, 0.13)); m.visible = true; m.position.set(p.x * S, -1.1, p.y * S); (m.material as THREE.MeshBasicMaterial).color.setHSL((p.region * 0.37) % 1, 0.8, 0.6); });
@@ -233,7 +258,7 @@ export class WarView {
     for (const g of this.globes) { this.scene.remove(g.obj); g.free(); }
     for (const h of this.homes) this.dropHome(h);
     for (const m of [...this.rings, ...this.regions, ...this.shields]) if (m) m.visible = false;
-    this.beam.visible = this.lanes.visible = false;
+    this.beam.visible = this.lanes.visible = this.routes.visible = false; this.routeKey = ""; this.posts = [];
     this.globes = []; this.homes = []; this.flights = []; this.laneKey = ""; this.front = null; this.again = null;
   }
   private drawLanes(seen: Seen, front: Front | null, colors: string[]): void {
@@ -256,14 +281,15 @@ export class WarView {
   // ---------------------------------------------------------------- what happens
 
   /** Everybody flies from home to where they go. */
-  fly(seen: Seen, choices: Record<string, number>, escorts: string[], sideOf: (id: string) => number, instant = false): void {
+  fly(seen: Seen, choices: Record<string, number>, sideOf: (id: string) => number, instant = false): void {
     const at = new Map<number, string[]>();
     for (const [id, p] of Object.entries(choices)) at.set(p, [...(at.get(p) ?? []), id]);
     this.flights = [];
-    for (const [p, ids] of at) ids.forEach((id, n) => { const s = sideOf(id), h = this.homes[s]; if (h) this.flights.push({ from: new THREE.Vector3(h.x, 0.5, h.z), to: p, at: instant ? 1 : -0.12 * n, n, of: ids.length, color: new THREE.Color(this.colors[s]), fleet: escorts.includes(id) }); });
+    for (const [p, ids] of at) ids.forEach((id, n) => { const s = sideOf(id), h = this.homes[s]; if (h) this.flights.push({ from: new THREE.Vector3(h.x, 0.5, h.z), to: p, at: instant ? 1 : -0.12 * n, n, of: ids.length, color: new THREE.Color(this.colors[s]), fleet: false }); });
+    seen.flights.forEach((f, n) => { this.flights.push({ from: this.at(f.from < 0 ? -1 - f.side : f.from).setY(0.5), to: f.to < 0 ? -1 - f.side : f.to, at: instant ? 1 : -0.05 * n, n: n * 0.37 + 0.5, of: 3, color: new THREE.Color(this.colors[f.side]), fleet: true }); });
   }
   land(): void { this.flights = []; }
-  private at(i: number): THREE.Vector3 { const g = this.globes[i], h = this.hosts.get(i); return g ? new THREE.Vector3(g.x, 0, g.z) : h ?? new THREE.Vector3(); }
+  private at(i: number): THREE.Vector3 { const g = i < 0 ? this.homes[-1 - i] : this.globes[i], h = this.hosts.get(i); return g ? new THREE.Vector3(g.x, 0, g.z) : h ?? new THREE.Vector3(); }
   ripple(i: number, color: string): void {
     const p = this.at(i), c = new THREE.Color(color), m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     m.position.set(p.x, 0.1, p.z); this.scene.add(m); this.ripples.push({ mesh: m, at: performance.now() });
@@ -278,6 +304,7 @@ export class WarView {
     this.look.x = mix(this.look.x, this.goal.x, k); this.look.z = mix(this.look.z, this.goal.z, k); this.look.d = mix(this.look.d, this.goal.d, k);
     this.place(this.look.x, this.look.z, this.look.d);
     this.camera.updateMatrixWorld();
+    planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height);
     this.hole.face.quaternion.copy(this.camera.quaternion);
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) {
@@ -314,16 +341,52 @@ export class WarView {
     this.o.position.set(x, y, z); this.o.rotation.set(0, face, 0); this.o.scale.setScalar(size); this.o.updateMatrix();
     m.setMatrixAt(m.count, this.o.matrix); m.setColorAt(m.count, c); m.count++;
   }
+  /** One fleet: a big ship in the middle and two small ones behind it. */
+  private squad(x: number, y: number, z: number, face: number, c: THREE.Color): void {
+    const s = Math.sin(face), k = Math.cos(face);
+    this.sail(x, y, z, face, 0.95, c);
+    for (const q of [-1, 1]) this.sail(x + k * q * 0.72 - s * 0.62, y - 0.06, z - s * q * 0.72 - k * 0.62, face, 0.42, c);
+  }
+  private sail(x: number, y: number, z: number, face: number, size: number, c: THREE.Color): void {
+    const [hull] = this.ships, i = hull.count;
+    if (i >= MAX) return;
+    this.o.position.set(x, y, z); this.o.rotation.set(0, face, 0); this.o.scale.setScalar(size); this.o.updateMatrix();
+    for (const m of this.ships) { m.setMatrixAt(i, this.o.matrix); m.count = i + 1; }
+    hull.setColorAt(i, c);
+  }
+  private drawRoutes(all: Marks["routes"]): void {
+    const key = JSON.stringify(all);
+    if (key === this.routeKey) return;
+    this.routeKey = key; this.routes.visible = all.length > 0;
+    const pos: number[] = [], tint: number[] = [], far: number[] = [], up = new THREE.Vector3(0, 1, 0);
+    for (const r of all) {
+      const a = this.at(r.from), b = this.at(r.to), way = b.clone().sub(a), long = way.length(), c = new THREE.Color(r.you ? "#ffd166" : "#8fe3ff"), w = r.you ? 0.13 : 0.09, n = 24;
+      if (long < 0.1) continue;
+      const side = way.clone().normalize().cross(up).multiplyScalar(w), start = Math.min(0.4, R * 1.5 / long), at = (t: number) => { const q = start + (1 - start * 2) * t; return a.clone().addScaledVector(way, q).setY(0.3 + Math.sin(q * Math.PI) * (r.you ? 1.5 : 0.9)); };
+      for (let i = 0; i < n; i++) {
+        const p = at(i / n), q = at((i + 1) / n), quad = [[p, 1, i], [q, 1, i + 1], [q, -1, i + 1], [p, 1, i], [q, -1, i + 1], [p, -1, i]] as const;
+        for (const [v, s, d] of quad) { pos.push(v.x + side.x * s, v.y, v.z + side.z * s); tint.push(c.r, c.g, c.b); far.push(d / n * long * (1 - start * 2)); }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("tint", new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute("far", new THREE.Float32BufferAttribute(far, 1));
+    this.routes.geometry.dispose(); this.routes.geometry = g;
+  }
   /** Small ships: where everybody goes, and the armies of the finale. */
   private drawUnits(dt: number, T: number): void {
     for (const m of this.units) m.count = 0;
+    for (const m of this.ships) m.count = 0;
     for (const f of this.flights) {
       f.at = Math.min(1, f.at + dt / 1.7);
       const to = this.at(f.to), a = (f.n / f.of) * Math.PI * 2 + T * 0.5, goal = new THREE.Vector3(to.x + Math.cos(a) * R * 1.75, 0.5, to.z + Math.sin(a) * R * 1.75), e = Math.max(0, f.at), s = e * e * (3 - 2 * e), p = f.from.clone().lerp(goal, s);
       p.y += Math.sin(s * Math.PI) * 2.2;
       const face = e < 1 ? Math.atan2(goal.x - f.from.x, goal.z - f.from.z) : -a;
-      this.put(0, p.x, p.y, p.z, face, 1.7, f.color);
-      if (f.fleet) for (const q of [-1, 1]) this.put(2, p.x + q * 0.55, p.y - 0.1, p.z + 0.3, face, 0.8, f.color);
+      if (f.fleet) this.squad(p.x, p.y, p.z, face, f.color); else this.put(0, p.x, p.y, p.z, face, 1.7, f.color);
+    }
+    // Fleets with nothing to do fly slow rounds.
+    if (!this.front) for (const q of this.posts) {
+      const c = this.at(q.at), r = R * (q.at < 0 ? 1.9 : 1.72);
+      for (let n = 0; n < q.n; n++) { const a = T * 0.35 + (n / q.n) * Math.PI * 2 + q.side; this.squad(c.x + Math.cos(a) * r, 0.35, c.z + Math.sin(a) * r, -a, this.colors[q.side]); }
     }
     const f = this.front;
     if (f) {
@@ -350,6 +413,7 @@ export class WarView {
       }
     }
     this.trims.forEach((m, i) => { m.count = this.units[i].count; });
+    for (const m of this.ships) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     for (const m of this.units) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 }
