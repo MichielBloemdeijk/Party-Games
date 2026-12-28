@@ -340,8 +340,8 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     if (pusher && pusher !== by) this.points(pusher, B.shove, "shove", id, p);
     else if (swing) { this.points(swing, B.each, "swing", id, p); this.meta.get(swing)!.did.swung++; }
     m.pushedBy = "";
-    // Back above the middle of the bus.
-    p.x = s.wheels.length > 1 ? 0 : -s.long * 0.12; p.y = Math.max(-s.wide / 2 + 0.6, Math.min(s.wide / 2 - 0.6, p.y));
+    // Back above the middle of the bus, and not all in the same place.
+    p.x = (s.wheels.length > 1 ? 0 : -s.long * 0.12) + (this.rng() - 0.5) * s.long * 0.36; p.y = Math.max(-s.wide / 2 + 0.6, Math.min(s.wide / 2 - 0.6, p.y));
   }
   /** Whoever comes down on somebody knocks them over. */
   private land(id: string, p: Player, tough: number): void {
