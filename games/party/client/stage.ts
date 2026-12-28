@@ -12,8 +12,8 @@ export interface Actor { id: string; color: string; skin: SkinDef; /** How high 
 export interface Box { left: number; top: number; width: number; height: number }
 interface Pillar { group: THREE.Group; shaft: THREE.Mesh; cap: THREE.Group; body: ModernBody; /** On top of their hat, and it moves along with their head. */ head: THREE.Object3D; hat: number; key: string; born: number; high: number; x: number; z: number; ring: THREE.MeshStandardMaterial; crown: THREE.Mesh; /** Seconds since it came. */ worn: number; /** Where they walk to another place from, and how far along they are. */ from: number; to: number; walk: number; /** Just got a point: 1, and then less. */ bump: number }
 
-/** In metres: between two people, the lowest and highest pillar, and how much every row is behind and above the one in front of it. */
-const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 1.7, STEP = 3.34, ROWS = 0.75, FALL = 0.5;
+/** In metres: between two people, the lowest and highest pillar, how far every row is behind the one in front of it, and the highest pillar when there are rows. FROM is how far the camera looks down, with one row and with more. */
+const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 4.7, ROWS = 1.7, FROM = [0.13, 0.8], FALL = 0.5;
 const shaftGeo = new THREE.CylinderGeometry(0.56, 0.62, 1, 40).translate(0, -0.5, 0), capGeo = new THREE.CylinderGeometry(0.68, 0.64, 0.14, 48), ringGeo = new THREE.TorusGeometry(0.655, 0.035, 12, 56).rotateX(Math.PI / 2);
 const steel = solid({ color: "#3a4468", roughness: 0.45, metalness: 0.45 }), dark = solid({ color: "#232a45", roughness: 0.6, metalness: 0.35 }), plate = solid({ color: "#59658a", roughness: 0.5, metalness: 0.4 }), gold = solid({ color: "#ffc34d", roughness: 0.28, metalness: 0.55, side: THREE.DoubleSide });
 const lamp = new THREE.MeshStandardMaterial({ color: "#1b2036" }), lights = [new THREE.Color("#5fd4ff"), new THREE.Color("#ffb14d")];
@@ -43,7 +43,7 @@ export class Stage {
   private pillars = new Map<string, Pillar>();
   private time = 0;
   /** Where the camera is, and where the picture is on the screen. It glides to a new place. */
-  private view = { far: 30, x: 0, y: 0, high: 2, aim: 1.5 };
+  private view = { far: 30, x: 0, y: 0, high: 2, aim: 1.5, from: FROM[0] };
   private set = false;
   private size = { w: 6, d: 1 };
 
@@ -104,13 +104,13 @@ export class Stage {
     // ---- who stands where: in rows when the place is narrow
     const n = all.length, shape = at.width / Math.max(1, at.height);
     const cols = n <= 3 || shape > n * 0.21 ? n : even(n, Math.max(3, Math.min(n, Math.ceil(Math.sqrt(n * shape * 1.7))))), rows = Math.max(1, Math.ceil(n / Math.max(1, cols)));
-    /** From left to right, forwards, and up. Higher is always better: the best stand in the last row, on the tallest pillars, and everybody looks out over the row in front. */
-    const spots = all.map((_, i): [number, number, number] => {
+    /** From left to right, and forwards. All pillars stand on the same floor, so a higher one always means more points. The best are in the last row, and the camera looks down over the others. */
+    const spots = all.map((_, i): [number, number] => {
       const row = Math.floor(i / cols), many = Math.min(cols, n - row * cols), shift = row % 2 && many === cols ? GAP / 2 : 0, back = rows - 1 - row;
-      return [(i % cols - (many - 1) / 2) * GAP + shift, -back * BACK, back * STEP];
+      return [(i % cols - (many - 1) / 2) * GAP + shift, -back * BACK];
     });
     const grow = rows > 1 ? ROWS : HIGH - LOW;
-    const deep = (rows - 1) * BACK, up = Math.max(0, ...spots.map((s) => s[2])), wide = Math.max(1, ...spots.map((s) => Math.abs(s[0]) * 2)) + GAP;
+    const deep = (rows - 1) * BACK, from = FROM[rows > 1 ? 1 : 0], cos = rows > 1 ? 1 / Math.hypot(1, from) : 1, wide = Math.max(1, ...spots.map((s) => Math.abs(s[0]) * 2)) + GAP;
     if (Math.abs(this.size.w - wide) > 0.1 || Math.abs(this.size.d - deep) > 0.1 || !this.floor.children.length) this.build(wide, deep);
     this.floor.position.z = -deep / 2;
     // ---- the people
@@ -120,7 +120,7 @@ export class Stage {
       const key = a.color + JSON.stringify(a.skin); let p = this.pillars.get(a.id);
       if (p && p.key !== key) { this.drop(a.id); p = undefined; }
       if (!p) this.pillars.set(a.id, (p = this.make(a, key)));
-      const [x, z, lift] = spots[i], aside = this.stars.length > 0 && !this.stars.includes(a.id), to = aside ? -2.8 : LOW + lift + a.high * grow;
+      const [x, z] = spots[i], aside = this.stars.length > 0 && !this.stars.includes(a.id), to = aside ? -2.8 : LOW + a.high * grow;
       // In a shot of its own the others go down into the floor for a moment.
       if (!this.set || Number.isNaN(p.x)) { p.x = p.from = p.to = x; p.z = z; p.high = to; p.walk = 1; }
       if (Math.abs(p.to - x) > 0.3) { p.from = p.x; p.to = x; p.walk = 0; }
@@ -139,14 +139,14 @@ export class Stage {
     });
     for (const id of gone) this.drop(id);
     // ---- the camera: as far away as needed, with the platform in its part of the screen
-    const w = wide + 0.7, tall = up + LOW + grow * Math.max(0.35, ...all.map((a) => a.high)) + 2.75 + 1.15, tan = Math.tan(this.camera.fov * Math.PI / 360);
+    const w = wide + 0.7, high = LOW + grow * Math.max(0.35, ...all.map((a) => a.high)) + 2.75 + 1.15, tall = (high + deep * from) * cos + (rows > 1 ? 1 : 0), tan = Math.tan(this.camera.fov * Math.PI / 360);
     const far = innerHeight / (2 * tan) * Math.max(w / Math.max(60, at.width), tall / Math.max(60, at.height)), v = this.view, e = this.set ? 1 - Math.exp(-dt * 2.6) : 1;
     this.set = true;
-    v.far += (far - v.far) * e; v.x += (at.left + at.width / 2 - innerWidth / 2 - v.x) * e; v.y += (at.top + at.height / 2 - innerHeight / 2 - v.y) * e; v.aim += (tall / 2 - 1.45 - v.aim) * e;
+    v.far += (far - v.far) * e; v.x += (at.left + at.width / 2 - innerWidth / 2 - v.x) * e; v.y += (at.top + at.height / 2 - innerHeight / 2 - v.y) * e; v.aim += (high / 2 - (rows > 1 ? 1.75 : 1.45) - v.aim) * e; v.from += (from - v.from) * e;
     // ---- a shot of its own: only these people, and all of them, in one part of the screen
     const star = this.stars.map((id) => this.pillars.get(id)).filter((p): p is Pillar => !!p);
     this.near = Math.max(0, Math.min(1, this.near + (this.stars.length && star.length ? dt : -dt) / 0.45));
-    const L = this.look.set(0, v.aim, -deep / 2); let dist = v.far, sx = v.x, sy = v.y, rise = 0.13;
+    const L = this.look.set(0, v.aim, -deep / 2); let dist = v.far, sx = v.x, sy = v.y, rise = v.from;
     if (this.near > 0) {
       if (star.length) {
         const xs = star.map((p) => p.x), ys = star.map((p) => p.high), low = Math.min(...ys) - 1.4, high = Math.max(...ys) + 2.95, b = this.box, m = Math.max((high - low) / b.height, (Math.max(...xs) - Math.min(...xs) + 1.9) / b.width);
@@ -157,7 +157,7 @@ export class Stage {
     }
     this.camera.setViewOffset(innerWidth, innerHeight, -sx, -sy, innerWidth, innerHeight);
     const sway = Math.sin(this.time * 0.14) * 0.05 + (this.near > 0 ? Math.sin(this.time * 0.9) * 0.05 * this.near : 0);
-    this.camera.position.set(L.x + Math.sin(sway) * dist, L.y + dist * rise, L.z + Math.cos(sway) * dist); this.camera.lookAt(L);
+    this.camera.position.set(L.x + Math.sin(sway) * dist, L.y + dist * rise, L.z + Math.cos(sway) * dist).sub(L).setLength(dist).add(L); this.camera.lookAt(L);
     this.camera.updateMatrixWorld();
     // ---- everything else
     this.space.update(dt, this.camera, this.film.height);

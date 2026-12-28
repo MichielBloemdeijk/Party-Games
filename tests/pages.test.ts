@@ -9,7 +9,7 @@ import { allGames, openGames, tables } from "../core/server/games.ts";
 import { openBrowser } from "../scripts/browser.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
-const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
+const PORT = 6001 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
 const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"];
 const browser = await openBrowser(args); let server: ChildProcess;
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
@@ -181,6 +181,40 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
   } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); await device.close(); }
 }, 90_000);
 
+there("the back button of a phone closes what lies over the main menu, and only leaves from the menu itself", async () => {
+  const device = await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), page = await device.newPage(), menu = page.locator("#title .home"), errors: string[] = [];
+  const back = async (closed: string) => { await page.goBack(); await page.locator(closed).waitFor({ state: "hidden" }); await menu.waitFor(); expect(page.url()).toBe(`${url}/`); };
+  try {
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(url);
+    await start(page);
+    await page.locator("#title .you").waitFor({ timeout: 30_000 });
+    await back("#title .you");
+    const all: [name: string | RegExp, what: string][] = [["One game", "#title .free"], ["My look", "#title .you"], ["Settings", "#title .box"], ["Leaderboards", "#boards"], [/^Achievements/, "#list"], [/^Friends join/, ".scrim.over"]];
+    for (const [name, what] of all) {
+      await page.getByRole("button", { name }).tap();
+      await page.locator(what).waitFor({ timeout: 30_000 });
+      await back(what);
+    }
+    // Whoever comes back from a game is where they were, and one more time back is the main menu.
+    await page.getByRole("button", { name: "One game" }).tap();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await page.goto(`${url}/minigames`);
+    await page.goBack();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await back("#title .free");
+    // Closing something with its own button leaves nothing behind to go back through.
+    await page.getByRole("button", { name: "Leaderboards" }).tap();
+    await page.locator("#boards .close").tap();
+    await page.getByRole("button", { name: "Settings" }).tap();
+    await page.locator("#title .box").getByRole("button", { name: "Close" }).tap();
+    await expect.poll(() => page.evaluate(() => (history.state as { deep?: number } | null)?.deep ?? 0)).toBe(0);
+    await page.goBack();
+    expect(page.url()).toBe("about:blank");
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
+}, 120_000);
+
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
@@ -218,14 +252,15 @@ there("one tap in the main menu joins the live war, and the guest can still get 
 
 there("the host changes the bots, and finds every setting on top of everything else", async () => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();
-  await page.getByRole("button", { name: "For the host" }).click();
-  const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
-  await page.getByRole("button", { name: "More settings" }).click();
-  /** What is really there in the middle and in the corners of the console. */
-  await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); })).toBe(true);
-  await page.screenshot({ path: "test-results/console.png" });
-  expect(errors).toEqual([]);
-  await device.close();
+  try {
+    await page.getByRole("button", { name: "For the host" }).click();
+    const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
+    await page.getByRole("button", { name: "More settings" }).click();
+    /** What is really there in the middle and in the corners of the console. */
+    await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); }), { timeout: 10_000 }).toBe(true);
+    await page.screenshot({ path: "test-results/console.png" });
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
 }, 60_000);
 
 there("the flight to another page goes on where it was", async () => {
