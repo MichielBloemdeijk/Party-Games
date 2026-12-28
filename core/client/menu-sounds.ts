@@ -1,22 +1,12 @@
-import { speaker, volume } from "./audio.ts";
+import { openAudio, speaker, unlockAudio, volume } from "./audio.ts";
 import { save, saved } from "./player.ts";
 
 // Everything you hear in the title, the menu and the lobby: soft wood, air, paint, and a tune that everybody dances to.
 
-let own: AudioContext | null = null, bus: GainNode | null = null;
-/** The sound of the game when it has that open, otherwise one of our own. Null as long as nobody has touched the page. */
-function out(): { c: AudioContext; to: AudioNode } | null {
-  if (volume.value <= 0) return null;
-  const s = speaker(); if (s) return s;
-  if (!own || own.state !== "running") return null;
-  return { c: own, to: bus! };
-}
-/** Call it when somebody touches or presses something: only then a browser lets you make a sound. */
+const out = () => volume.value > 0 ? speaker() : null;
+/** A tap can unlock the same mixer that the game prepared while loading. */
 export function wake(): void {
-  try {
-    if (!own) { own = new AudioContext(); bus = own.createGain(); bus.gain.value = 0.7; const soft = own.createDynamicsCompressor(); bus.connect(soft).connect(own.destination); }
-    if (own.state !== "running") void own.resume();
-  } catch { /* no sound on this device */ }
+  try { openAudio(); unlockAudio(); } catch { /* no sound on this device */ }
 }
 interface Tone { type?: OscillatorType; from: number; to?: number; time: number; gain: number; at?: number; attack?: number; dull?: number }
 function tone(o: Tone, s = out(), t0 = 0): void {
@@ -36,6 +26,7 @@ function air(from: number, to: number, time: number, gain: number, at = 0, q = 0
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0005, t + time);
   b.connect(f).connect(g).connect(end); b.start(t, Math.random() * 0.5); b.stop(t + time + 0.02);
 }
+let lastLanding = -1;
 const NOTES = [392, 440, 523, 587, 659, 784];
 export const menuSounds = {
   /** The choice under your finger changes. */
@@ -47,7 +38,14 @@ export const menuSounds = {
   /** A letter of the name lands. `k` counts them. */
   thump(k: number, last = false): void { tone({ from: last ? 150 : 190 - k * 4, to: 42, time: last ? 0.6 : 0.3, gain: last ? 0.95 : 0.6 }); air(900, 220, last ? 0.4 : 0.14, last ? 0.5 : 0.28, 0, 0.7); if (last) for (const f of [262, 392, 523]) tone({ type: "triangle", from: f, time: 1.1, gain: 0.13, at: 0.05 }); },
   /** Somebody lands on the floor of the lobby. */
-  land(hard = 1): void { tone({ from: 160, to: 50, time: 0.24, gain: 0.5 * hard }); air(700, 200, 0.12, 0.22 * hard); tone({ type: "triangle", from: 587, to: 880, time: 0.16, gain: 0.12, at: 0.06 }); },
+  land(hard = 1): void {
+    // When the whole group arrives in one frame it should sound like one landing.
+    const s = out(); if (!s || s.c.currentTime - lastLanding < 0.045 || hard <= 0) return;
+    lastLanding = s.c.currentTime;
+    tone({ from: 160, to: 50, time: 0.24, gain: 0.5 * hard });
+    air(700, 200, 0.12, 0.22 * hard);
+    tone({ type: "triangle", from: 587, to: 880, time: 0.16, gain: 0.12, at: 0.06 });
+  },
   start(): void { ([[0, 392], [0.09, 523], [0.18, 659], [0.27, 784], [0.42, 1047]] as const).forEach(([at, f]) => { tone({ type: "sawtooth", from: f, time: at > 0.4 ? 0.9 : 0.13, gain: 0.15, at, dull: 3200 }); tone({ type: "triangle", from: f, time: at > 0.4 ? 1.1 : 0.16, gain: 0.26, at }); tone({ type: "triangle", from: f * 0.75, time: at > 0.4 ? 1 : 0.13, gain: 0.13, at }); }); tone({ from: 170, to: 44, time: 0.5, gain: 0.8, at: 0.42 }); air(700, 6500, 0.7, 0.24, 0.4); },
   paint(): void { air(500, 1800, 0.16, 0.4, 0, 1.6); tone({ from: 240, to: 520, time: 0.12, gain: 0.3 }); tone({ from: 420, to: 180, time: 0.16, gain: 0.22, at: 0.1 }); },
   wear(k = 0): void { const f = NOTES[((k % 6) + 6) % 6]; tone({ type: "triangle", from: f, to: f * 1.5, time: 0.13, gain: 0.24 }); air(2400, 900, 0.12, 0.22); },
@@ -59,36 +57,88 @@ export const menuSounds = {
 };
 
 // ---------------------------------------------------------------- the tune
-/** Eight bars of four beats, over and over. Numbers are steps above A2, in halves. */
-const CHORDS = [[-2, 5, 9, 14], [-7, 3, 7, 12], [-4, 5, 8, 12], [-5, 4, 7, 14]], BASS = [0, -1, 0, 12, -1, 0, 7, 0], LEAD = [[21, -1, 24, -1, 26, 24, -1, 21, -1, 19, -1, 21, -1, -1, -1, -1], [22, -1, 24, -1, 27, 24, -1, 22, 19, -1, -1, 17, -1, -1, 19, -1]];
-const hz = (n: number) => 110 * 2 ** (n / 12);
+/** Semitones above C3. A little wooden mallet calls, then another one answers. */
+const hz = (n: number) => 130.81 * 2 ** (n / 12);
+const CHORDS = [
+  [0, 4, 7, 9], [-3, 0, 4, 7], [-7, 0, 5, 9], [-5, 2, 5, 11],
+  [0, 4, 7, 12], [-3, 4, 7, 12], [-7, 0, 5, 9], [-5, 2, 5, 11],
+];
+const MELODY = [
+  [19, -1, -1, 24, 28, -1, 26, -1], [24, -1, -1, 19, 21, -1, -1, -1],
+  [-1, 17, 21, -1, 24, -1, -1, 21], [19, -1, 14, -1, -1, -1, -1, -1],
+  [19, -1, -1, 24, 28, -1, 31, -1], [28, 26, 24, -1, -1, 21, -1, -1],
+  [17, -1, -1, 21, 19, -1, 17, -1], [14, -1, 19, -1, -1, -1, 23, -1],
+];
 /** The music of the menus. Everything that dances follows `beat`. */
 export const tune = {
   on: saved("tune") !== "off", loud: 0, want: 0, start: 0, next: 0, timer: 0,
-  bpm: 112,
-  /** Beats since the start, or null while it is quiet. */
-  beat(): number | null { const s = out(); return s && this.timer && this.start && s.c.currentTime > this.start ? ((s.c.currentTime - this.start) * this.bpm) / 60 : null; },
-  play(loud = 1): void { this.want = loud; if (!this.timer) this.timer = window.setInterval(() => this.step(), 90); },
-  stop(): void { this.want = 0; },
-  toggle(): boolean { this.on = !this.on; save("tune", this.on ? "on" : "off"); return this.on; },
+  bpm: 112, mix: null as GainNode | null,
+  beat(): number | null {
+    const now = this.mix?.context.currentTime ?? 0;
+    return this.start && now > this.start ? ((now - this.start) * this.bpm) / 60 : null;
+  },
+  play(loud = 1): void {
+    this.want = loud;
+    if (this.on && !this.timer) this.timer = window.setInterval(() => this.step(), 90);
+  },
+  /** Fade the notes already scheduled. A new play starts on a fresh downbeat. */
+  fade(seconds: number): void {
+    if (this.mix) this.mix.gain.setTargetAtTime(0, this.mix.context.currentTime, seconds);
+    this.mix = null; this.start = this.loud = 0;
+  },
+  stop(): void {
+    clearInterval(this.timer);
+    this.timer = this.want = 0;
+    this.fade(0.055);
+  },
+  toggle(): boolean {
+    this.on = !this.on;
+    save("tune", this.on ? "on" : "off");
+    if (this.on && this.want) this.play(this.want);
+    if (!this.on) { clearInterval(this.timer); this.timer = 0; this.fade(0.012); }
+    return this.on;
+  },
   step(): void {
-    const s = out(); if (!s || document.hidden) { this.start = 0; return; }
+    const s = out();
+    if (!s || document.hidden || !this.on || !this.want) { this.fade(0.012); return; }
     const { c } = s, half = 30 / this.bpm;
-    if (!this.start || c !== this.ctx) { this.ctx = c; this.start = c.currentTime + 0.08; this.next = 0; this.mix = c.createGain(); this.mix.gain.value = 0; this.mix.connect(c.destination); }
-    const want = this.on ? this.want * 0.32 * (speaker() ? speaker.volume * 2 : 1) : 0; this.mix!.gain.setTargetAtTime(want, c.currentTime, want > this.loud ? 0.5 : 0.18); this.loud = want;
-    if (!want) { this.next = Math.max(this.next, Math.ceil((c.currentTime - this.start) / half)); if (!this.want) { clearInterval(this.timer); this.timer = 0; this.start = 0; } return; }
+    if (!this.mix) {
+      this.start = c.currentTime + 0.08; this.next = 0;
+      this.mix = c.createGain(); this.mix.gain.value = 0; this.mix.connect(s.to);
+    }
+    if (this.loud !== this.want) {
+      this.loud = this.want;
+      this.mix.gain.setTargetAtTime(this.loud * 0.58, c.currentTime, 0.09);
+    }
     // Behind after a pause: go on from here.
     if (this.start + this.next * half < c.currentTime) this.next = Math.ceil((c.currentTime - this.start) / half);
-    while (this.start + this.next * half < c.currentTime + 0.3) { this.eighth(this.next, this.start + this.next * half, { c, to: this.mix! }); this.next++; }
+    while (this.start + this.next * half < c.currentTime + 0.3) {
+      this.eighth(this.next, this.start + this.next * half, { c, to: this.mix });
+      this.next++;
+    }
   },
-  ctx: null as AudioContext | null, mix: null as GainNode | null,
   eighth(i: number, t: number, s: { c: AudioContext; to: AudioNode }): void {
-    const bar = Math.floor(i / 8), k = i % 8, ch = CHORDS[bar % 4], round = Math.floor(bar / 8) % 3, sw = k % 2 ? 0.028 : 0, b = BASS[k];
-    if (k % 4 === 0 || k === 5) tone({ from: 130, to: 42, time: 0.2, gain: k === 5 ? 0.4 : 0.8 }, s, t + (k === 5 ? sw : 0));
-    if (k % 4 === 2) { air(1900, 1200, 0.1, 0.42, 0, 0.8, "bandpass", 0.003, s, t); air(3800, 3000, 0.05, 0.2, 0, 1, "bandpass", 0.002, s, t + 0.012); }
-    air(8200, 7600, k % 2 ? 0.07 : 0.03, k % 2 ? 0.14 : 0.08, 0, 0.7, "highpass", 0.002, s, t + sw);
-    if (b >= 0) { const f = hz(ch[0] + b - 12); tone({ type: "sawtooth", from: f, time: 0.2, gain: 0.34, dull: 480 }, s, t + sw); tone({ from: f, time: 0.22, gain: 0.42 }, s, t + sw); }
-    if ([1, 4, 7].includes(k)) for (const n of ch.slice(1)) tone({ type: "triangle", from: hz(n + 12), time: 0.17, gain: 0.115 }, s, t + sw);
-    if (round) { const n = LEAD[(bar >> 1) % 2][(bar % 2) * 8 + k]; if (n >= 0) { const f = hz(n + (round === 2 ? 12 : 0) - (bar % 4 === 1 ? 2 : 0)); tone({ from: f, time: 0.3, gain: 0.26 }, s, t + sw); tone({ from: f * 4, time: 0.06, gain: 0.08 }, s, t + sw); } }
+    const bar = Math.floor(i / 8) % 8, k = i % 8, ch = CHORDS[bar], turn = Math.floor(i / 64) % 3;
+    // Swap the two voices on the repeat, then let the rhythm section play alone.
+    const at = t + (k % 2 ? 0.028 : 0), sparse = turn === 2 && bar < 6;
+    if (k === 0 || (!sparse && k === 4)) tone({ from: 155, to: 51, time: 0.26, gain: 0.53 }, s, t);
+    if (!sparse && k % 4 === 2) air(1700, 950, 0.12, 0.29, 0, 0.85, "bandpass", 0.003, s, t);
+    if (k === 3 || (!sparse && k === 7)) air(5800, 4500, 0.085, 0.065, 0, 0.7, "highpass", 0.004, s, at);
+    if (k === 0 || k === 5 || (!sparse && k === 3 && bar % 2)) {
+      const f = hz(ch[0] + (k === 0 ? 0 : k === 5 ? 7 : 12));
+      tone({ type: "triangle", from: f, time: k === 0 ? 0.58 : 0.32, gain: 0.42 }, s, at);
+      tone({ from: f * 2, time: 0.19, gain: 0.1 }, s, at);
+    }
+    if (k === 1 || (k === 6 && !sparse)) for (const n of ch.slice(1)) {
+      tone({ type: "triangle", from: hz(n + 12), time: sparse ? 0.68 : 0.38, gain: 0.085 }, s, at);
+    }
+    const n = MELODY[bar][k];
+    if (n >= 0 && !sparse) {
+      const reply = (bar + turn) % 2, f = hz(n - reply * 12);
+      const ring = MELODY[bar][k + 1] === -1 ? 0.84 : 0.46;
+      tone({ from: f, time: ring, gain: reply ? 0.26 : 0.22 }, s, at);
+      tone({ from: f * 3.01, time: 0.11, gain: 0.05 }, s, at);
+    }
   },
 };
+document.addEventListener("visibilitychange", () => { if (document.hidden) tune.fade(0.012); });
