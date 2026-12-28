@@ -10,6 +10,7 @@ import type { Profile } from "../shared/match.ts";
 import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
+import { describe } from "../shared/trouble.ts";
 import { isThisPc } from "./address.ts";
 import { rounds } from "./games.ts";
 import { isPlayerId, playerId } from "./player.ts";
@@ -172,6 +173,15 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (!m || typeof m !== "object" || ++l.n > 12) return;
         const far = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-9, Math.min(9, v)) : undefined), word = (v: unknown) => (typeof v === "string" && /^[a-z-]{1,24}$/.test(v) ? v : undefined);
         this.broadcast("lobby", [this.idOf(c), { x: far(m.x), z: far(m.z), now: m.now === true || undefined, act: word(m.act), go: this.idOf(c) === this.hostId ? word(m.go) : undefined }], { except: c });
+      });
+      // How a bad moment looked from the other side.
+      const told = new Map<string, number>();
+      fromPlayer("trouble", (c, m) => {
+        const id = this.idOf(c), text = describe(m), now = Date.now();
+        if (!text || now - (told.get(id) ?? 0) < 3000) return;
+        if (told.size > 200) told.clear();
+        told.set(id, now);
+        this.log(id, text);
       });
       fromPlayer("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
       fromPlayer("content", (c, op: ContentOp) => {

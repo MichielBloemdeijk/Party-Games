@@ -17,6 +17,7 @@ import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
+import { keepDiary } from "./trouble.ts";
 
 export { save, saved };
 
@@ -179,6 +180,7 @@ export class Session<S extends object, C extends object> {
       screen = new LawScreen(room, me, laws);
       this.onResume(() => room.send("law", {}));
     }
+    keepDiary(room, round ?? roomOf(game));
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
