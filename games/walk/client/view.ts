@@ -13,12 +13,14 @@ import type { Content } from "../spec.ts";
 import { AIR, Air } from "./air.ts";
 import { Bus } from "./bus.ts";
 import { Crowd } from "./crowd.ts";
+import { CHIPS, COUNTER, CUT, DONE, Finale, SLAM, SLOW, TURN, type Role } from "./finale.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { Land } from "./land.ts";
+import type { Path } from "./path.ts";
 import { Beams, Street } from "./night.ts";
 import { Car, Crow, move, thing } from "./props.ts";
 import { release } from "./release.ts";
-import { paint } from "./shapes.ts";
+import { drawn, paint } from "./shapes.ts";
 import { tone, type ToneName } from "./sounds.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number }
@@ -32,6 +34,8 @@ interface Actor {
   /** Seconds until the next breath that you can see. */
   breath: number; stride: number; grip: THREE.Vector3;
 }
+const LOW = { a: new THREE.Vector3(), b: new THREE.Vector3() };
+const X_ = (first: Place | null, at: number) => (first ? first.x : at);
 const near01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Draws the walk: people, bus, landscape and camera. */
@@ -44,7 +48,7 @@ export class View {
   readonly studio: Studio;
   readonly air = new Air(this.scene);
   readonly feel = new Feel();
-  private street = new Street(this.scene); private beams = new Beams(this.scene); private crowd_ = new Crowd(this.scene);
+  private street = new Street(this.scene); private beams = new Beams(this.scene); private crowd_ = new Crowd(this.scene); private finale = new Finale(this.scene); private steps = new Steps(this.scene);
   readonly bus = new Bus();
   private actors = new Map<string, Actor>();
   private things = new Map<string, { t: Thing; o: THREE.Object3D; x: number; y: number; speed: number }>();
@@ -57,11 +61,16 @@ export class View {
   private mobile = false;
   get quality(): number { return this.studio.film.step; }
   /** Seconds since the horn and since the doors opened, and since somebody won. */
-  private honk = 9; private doors = 9; private won = -1; private puffs = 0; private crowd = 0;
+  private honk = 9; private doors = 9; /** Is the snack bar close enough to end there? And what already happened there. */ private home = false; private beats = 0; private busAt = 0;
+  /** A picture from the front, in the mirror: who, how long still, and how big. */
+  private shot = { id: "", left: 0, big: 0 };
+  /** The camera swings low to the side when the driver honks for you, so that you see him come. */
+  private swing = 0; private swung = -99; private hunted = false; private won = -1; private puffs = 0; private crowd = 0;
   private streaks: THREE.LineSegments; private lines = new Float32Array(26 * 6);
   private state!: WalkState; private content!: Content; private me = "";
   /** Where everybody is on screen, for names and texts. */
   readonly spots = new Map<string, { x: number; y: number }>();
+  private close: [number, string][] = [];
   private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private w = new THREE.Vector3();
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private fresh = true; private road = "";
   private far = 0; private round = 0; private zoom = 50; private beside = 1;
@@ -83,8 +92,8 @@ export class View {
     this.streaks = new THREE.LineSegments(wind, new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.4, depthWrite: false })); this.streaks.frustumCulled = false; this.streaks.visible = false; this.scene.add(this.streaks);
     this.rain = new THREE.LineSegments(rain, new THREE.LineBasicMaterial({ color: "#c6d2ee", transparent: true, opacity: 0.42 })); this.rain.frustumCulled = false; this.rain.visible = false;
     this.glass = new THREE.WebGLRenderTarget(396, 120, { samples: software ? 0 : 2, type: software ? THREE.UnsignedByteType : THREE.HalfFloatType });
-    this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, transparent: true, uniforms: { map: { value: this.glass.texture }, red: { value: 0 } }, vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(1.0 - at.x, at.y)).rgb; c = c * 1.25 / (1.0 + c * 0.35); gl_FragColor = vec4(mix(mix(vec3(0.003, 0.005, 0.03), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
+    this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, transparent: true, uniforms: { map: { value: this.glass.texture }, red: { value: 0 }, turn: { value: 1 } }, vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red, turn; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(mix(at.x, 1.0 - at.x, turn), at.y)).rgb; c = c * 1.25 / (1.0 + c * 0.35); gl_FragColor = vec4(mix(mix(vec3(0.003, 0.005, 0.03), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
     this.pane.add(this.plate);
     this.scene.add(this.bus.obj, this.ring, this.beat, this.arrow, this.blobs, this.lamp, this.rain);
     addEventListener("resize", () => this.resize());
@@ -103,7 +112,7 @@ export class View {
   private shown = -1;
   /** Its place on the screen, in the middle at the top. */
   private placeMirror(): void {
-    const w = innerWidth, h = Math.max(1, innerHeight), k = this.threat, size = Math.round(Math.min(h < 520 ? 205 : 300, w * 0.44) * (1 + k * (h < 520 ? 0.2 : 0.42)) / 4) * 4;
+    const w = innerWidth, h = Math.max(1, innerHeight), k = Math.max(this.threat, this.shot.big), size = Math.round(Math.min(h < 520 ? 205 : 300, w * 0.44) * (1 + k * (h < 520 ? 0.2 : 0.42)) / 4) * 4;
     if (size === this.shown) return; this.shown = size;
     const high = size / 3.3;
     this.plate.scale.set((size / w) * 2, (high / h) * 2, 1); this.plate.position.set(0, 1 - ((this.top + high / 2) / h) * 2, 0);
@@ -113,7 +122,7 @@ export class View {
   pace(ms: number): void { this.studio.pace(ms); }
 
   /** The winner first gets a moment in slow motion. */
-  get busy(): boolean { return this.won >= 0 && this.won < 2.1; }
+  get busy(): boolean { return this.won >= 0 && this.won < (this.home ? DONE : 3.3); }
   toScreen(p: THREE.Vector3): { x: number; y: number; behind: boolean } {
     const v = this.w.copy(p).project(this.camera);
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 };
@@ -128,42 +137,48 @@ export class View {
     this.fx.amount = V.particles;
     const road = `${state.seed} ${state.level}`;
     if (road !== this.road) { this.road = road; this.fresh = true; for (const v of this.things.values()) { release(v.o); v.o.removeFromParent(); } this.things.clear(); }
-    this.far = at.x;
-    this.land.update(state.seed, state.route, L, W, mode.stretch, at.x, this.light, (part) => choices(L, state.seed, part), dt);
-    const P = this.land.path, here = spot(state.route, W, at.x), dark = P.dark(at.x + 2, 7), start = (parts(state.route).length - 1) * W.part, soon = { ...here, u: here.u + 8 }, wet = within(soon, "storm", W) || within(soon, "rain", W) ? 1 : 0;
+    if (state.phase === "results") { if (this.won < 0) { this.won = this.beats = 0; this.feel.hit(0.2); this.busAt = state.bus; } } else this.won = -1;
+    const end = finish(state.route, W, mode), best = this.won >= 0 ? [...state.players].find(([, p]) => p.place === 1) : undefined, first = best ? pos(best[0], best[1]) : null, real = dt;
+    if (first && this.won === 0) this.home = Math.abs(end - first.x) < 95;
+    if (this.won >= 0) { this.won += dt; dt *= this.won < SLOW ? 0.2 : 1; }
+    const X = first ? (this.home && this.won > CUT ? end : first.x) : at.x; this.far = X;
+    this.land.update(state.seed, state.route, L, W, mode.stretch, first ? (this.home ? Math.max(first.x, end - 60) : first.x) : at.x, this.light, (part) => choices(L, state.seed, part), dt);
+    const P = this.land.path, here = spot(state.route, W, X), dark = P.dark(X + 2, 7), start = (parts(state.route).length - 1) * W.part, soon = { ...here, u: here.u + 8 }, wet = within(soon, "storm", W) || within(soon, "rain", W) ? 1 : 0;
     // The sun is down halfway, and comes up again in the last stretch, right behind the snack bar.
-    const late = at.x < start ? near01(at.x / start) * 0.76 : 0.76 + 0.24 * near01((at.x - start) / (mode.stretch * 0.86)), real = dt;
+    const late = X < start ? near01(X / start) * 0.76 : 0.76 + 0.24 * near01((X - start) / (mode.stretch * 0.86));
     this.honk += dt; this.doors += dt;
-    if (state.phase === "results") { if (this.won < 0) { this.won = 0; this.feel.hit(0.16); } this.won += dt; dt *= this.won < 1.5 ? 0.22 : 1; } else this.won = -1;
     dt = this.feel.step(dt);
     // The closer the bus, the bigger it gets in the mirror.
+    this.shot.left = Math.max(0, this.shot.left - real); this.shot.big += ((this.shot.left > 0 ? 1.15 : 0) - this.shot.big) * Math.min(1, real * 9);
     const threat = self?.alive && state.phase === "playing" ? near01((15 - (at.x - state.bus)) / 11) : 0; this.threat += (threat - this.threat) * Math.min(1, real * 3); this.placeMirror();
     this.air.update(L, late, wet, dark, V.fog, this.camera.position, real);
     this.studio.rig.set(this.air.look as Look, false); this.studio.sky.set(this.air.look as Look);
     const G = this.studio.film.grade, night = AIR.night.value; G.bloom = 0.34 + night * 0.26; G.glowFrom = 1.35 - night * 0.3; G.exposure = 1.04 + night * 0.12; G.vignette = 0.2 + night * 0.12;
     this.blobs.visible = !this.studio.shadows;
 
-    this.street.update(P, W, at.x, this.air.time, state.phase, dt, (n) => tone("tink", n * 0.5));
-    this.crowd_.update(P, start + mode.stretch, W.half + W.verge, W.half, at.x, state.phase === "results", now, this.camera.position);
-    this.beams.clear(); feet.clear();
+    this.street.update(P, W, X, this.air.time, state.phase, dt, (n) => tone("tink", n * 0.5));
+    this.crowd_.update(P, start, start + mode.stretch, W.half + W.verge, W.half, X, state.phase === "results", now, this.camera.position);
+    this.beams.clear(); feet.clear(); this.end(P, state, end, W, first, at.x, now);
     this.drawThings(state, dt, now, dark);
     this.drawPlayers(state, content, pos, dt, now, steps);
     this.beams.done();
-    this.drawBus(state, dt, now, wet);
-    this.drawSelf(state, content, self, at, own, steps, now);
+    this.drawBus(state, dt, now, wet, first, end); this.street.done();
+    this.drawSelf(state, content, self, at, own, steps, now); this.steps.update(P, state, me, self, own, at, W, dt);
     this.drawRain(wet, state.wind, at, dt); this.drawWind(self, at, state, dt);
     this.fx.update(dt);
     this.moveCamera(state, content, self, at, real, overview, now);
     this.feel.aim(this.camera, 9);
-    P.at(at.x + 5, 0, 0.5, this.v); this.studio.look(this.v.x, this.v.y, this.v.z, this.light ? 13 : 19);
+    P.at(first ? X : at.x + 5, 0, 0.5, this.v); this.studio.look(this.v.x, this.v.y, this.v.z, this.light ? 13 : 19);
     this.renderer.setRenderTarget(null);
     this.drawMirror(state, self, at, real, overview);
     this.studio.render(real);
     this.calls = this.renderer.info.render.calls;
     if (this.mirrorOn) { this.renderer.autoClear = false; this.renderer.render(this.pane, this.flat); this.renderer.autoClear = true; }
+    this.close.length = 0; for (const [id, a] of this.actors) { const p = state.players.get(id); if (id !== me && p?.alive) this.close.push([Math.hypot(a.x - at.x, a.y - at.y) - (p.down > 0 || p.arm === me || state.prey === id ? 50 : 0), id]); } this.close.sort((a, b) => a[0] - b[0]);
     for (const [id, a] of this.actors) {
+      if (id !== me && !this.close.slice(0, 2).some((c) => c[1] === id)) { this.spots.delete(id); continue; }
       const p = state.players.get(id)!, up = p.form === CROW ? 0.7 : p.form === CAR ? 2.1 : a.low > 0.5 ? 1 : (state.things.has(p.by) ? 1.55 : 1.75) * W.size;
-      if (!p.inGame || (!p.alive && !p.form)) { this.spots.delete(id); continue; }
+      if (!p.inGame || this.won >= 0 || (!p.alive && !p.form)) { this.spots.delete(id); continue; }
       const s = this.toScreen(this.v.copy(a.hero.obj.position).setY(a.hero.obj.position.y + up));
       if (s.behind || s.x < -30 || s.x > innerWidth + 30 || this.v.distanceTo(this.camera.position) > 60) this.spots.delete(id); else this.spots.set(id, s);
     }
@@ -176,29 +191,34 @@ export class View {
     if ((this.wait -= dt) <= 0) {
       this.wait = this.light ? 0.12 : 0.05;
       const P = this.land.path, shadow = this.renderer.shadowMap.autoUpdate;
-      P.at(at.x + 0.6, at.y * 0.8, 2.5, this.mirror.position); this.mirror.lookAt(P.at(at.x - 9, at.y * 0.3, 1.1, this.w));
+      const who = this.shot.left > 0 ? this.actors.get(this.shot.id) : undefined, M = (this.plate.material as THREE.ShaderMaterial).uniforms, fov = who ? 40 : 31; M.turn.value = who ? 0 : 1; if (this.mirror.fov !== fov) { this.mirror.fov = fov; this.mirror.updateProjectionMatrix(); }
+      if (who) { P.at(who.x + 3.6, who.y * 0.6 + 0.9, 0.75, this.mirror.position); this.mirror.lookAt(P.at(who.x - 1.5, who.y * 0.8, 1.15, this.w)); }
+      else { P.at(at.x + 0.6, at.y * 0.8, 2.5, this.mirror.position); this.mirror.lookAt(P.at(at.x - 9, at.y * 0.3, 1.1, this.w)); }
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.setRenderTarget(this.glass); this.renderer.render(this.scene, this.mirror); this.renderer.setRenderTarget(null);
       this.renderer.shadowMap.autoUpdate = shadow;
     }
     const gap = at.x - state.bus;
-    (this.plate.material as THREE.ShaderMaterial).uniforms.red.value = gap < 6 ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
+    (this.plate.material as THREE.ShaderMaterial).uniforms.red.value = this.shot.left > 0 ? 0 : gap < 6 || (state.hunt > 0 && gap < 12) ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
   }
 
-  private drawBus(state: WalkState, dt: number, now: number, rain: number): void {
+  private drawBus(state: WalkState, dt: number, now: number, rain: number, first: Place | null, end: number): void {
     const o = this.bus.obj, P = this.land.path, night = AIR.night.value;
-    P.at(state.bus, 0, 0, o.position); o.rotation.set(0, -P.turn(state.bus - 3), Math.atan2(P.h(state.bus) - P.h(state.bus - 7), 7), "YZX");
+    // In the last picture it fills the background, and then it waits outside.
+    if (first) { const to = this.won < CUT || !this.home ? first.x - 4.6 : end - 15; this.busAt = this.won > CUT && this.home ? to : this.busAt + (to - this.busAt) * Math.min(1, this.won * 0.2 + dt * 4); }
+    const bus = first ? this.busAt : state.bus;
+    P.at(bus, 0, 0, o.position); o.rotation.set(0, -P.turn(bus - 3), Math.atan2(P.h(bus) - P.h(bus - 7), 7), "YZX");
     this.bus.passengers([...state.players.values()].filter((p) => p.inGame && !p.alive).map((p) => colorOf(p)));
     let near: Player | null = null; for (const p of state.players.values()) if (p.inGame && p.alive && (!near || p.x < near.x)) near = p;
-    const gap = near ? near.x - state.bus : 20;
-    this.bus.update({ speed: state.phase === "playing" ? state.busV : 0, angry: state.angry > 0, close: near01(1 - (gap - 1) / 11), rain, door: this.doors < 1.3 || (state.phase === "playing" && within(spot(state.route, this.content.world.main, state.bus), "stop", this.content.world.main) && state.busV < 0.5), horn: this.honk, hunt: state.hunt > 0, bend: P.turn(state.bus + 1) - P.turn(state.bus - 1), at: near ? this.w.set(gap, 0, near.y) : null, night }, dt, now);
-    for (const z of [-0.9, 0.9]) { P.at(state.bus + 0.2, z, 1.08, this.v); this.street.extra(this.v.x, this.v.y, this.v.z, "#ffd68a", 1.1 + night * 1.5, 0, 0, 0.5 + night * 0.5); }
-    P.at(state.bus - 4.5, 0, 0, this.v); this.street.extra(this.v.x, this.v.y + 1.4, this.v.z, "#ffb25e", 0.01, 7, this.v.y, night * 0.4);
+    const gap = near ? near.x - bus : 20;
+    this.bus.update({ speed: state.phase === "playing" ? state.busV : 0, angry: state.angry > 0, close: near01(1 - (gap - 1) / 11), rain, door: this.doors < 1.3 || (state.phase === "playing" && within(spot(state.route, this.content.world.main, state.bus), "stop", this.content.world.main) && state.busV < 0.5), horn: this.honk, hunt: state.hunt > 0 || (!!first && this.won < CUT), bend: P.turn(state.bus + 1) - P.turn(state.bus - 1), at: near ? this.w.set(gap, 0, near.y) : null, night }, dt, now);
+    for (const z of [-0.9, 0.9]) { P.at(bus + 0.2, z, 1.08, this.v); this.street.extra(this.v.x, this.v.y, this.v.z, "#ffd68a", 1.1 + night * 1.5, 0, 0, 0.5 + night * 0.5); }
+    P.at(bus - 4.5, 0, 0, this.v); this.street.extra(this.v.x, this.v.y + 1.4, this.v.z, "#ffb25e", 0.01, 7, this.v.y, night * 0.4);
     // Cold air: it breathes. Out of the grille when it waits, out of its back when it drives.
     if ((this.puffs -= dt) < 0 && this.won < 0) {
-      this.puffs = gap < 5 ? 0.16 : 0.34; const a = P.turn(state.bus);
-      P.at(state.bus + 0.3, (Math.random() - 0.5) * 1.2, 0.55, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#cdd3ea", { a, cone: 0.7, speed: 1.6 + this.bus.light.intensity * 0.01, up: 0.7, size: 0.5, life: 1.1, alpha: 0.16 + night * 0.1 });
-      P.at(state.bus - 9.3, 0.8, 0.4, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#6d6a7c", { a: a + Math.PI, cone: 0.4, speed: 1.4, up: 0.8, size: 0.6, life: 1.4, alpha: 0.3 });
+      this.puffs = gap < 5 ? 0.16 : 0.34; const a = P.turn(bus);
+      P.at(bus + 0.3, (Math.random() - 0.5) * 1.2, 0.55, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#cdd3ea", { a, cone: 0.7, speed: 1.6 + this.bus.light.intensity * 0.01, up: 0.7, size: 0.5, life: 1.1, alpha: 0.16 + night * 0.1 });
+      P.at(bus - 9.3, 0.8, 0.4, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#6d6a7c", { a: a + Math.PI, cone: 0.4, speed: 1.4, up: 0.8, size: 0.6, life: 1.4, alpha: 0.3 });
     }
   }
 
@@ -233,7 +253,7 @@ export class View {
   private drawPlayers(state: WalkState, content: Content, pos: (id: string, p: Player) => Place, dt: number, now: number, _steps: boolean): void {
     const night = AIR.night.value, over = state.phase === "results", W = content.world.main;
     const size = content.world.main.size, P = this.land.path;
-    let blobs = 0;
+    let blobs = 0, extra = 0; const many = [...state.players.values()].filter((p) => p.inGame).length, door = finish(state.route, W, content.modes[state.mode] ?? Object.values(content.modes)[0]), top = over ? [...state.players].find(([, p]) => p.place === 1) : undefined, best = top ? pos(top[0], top[1]) : null;
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.dropActor(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
@@ -244,7 +264,12 @@ export class View {
         this.scene.add(a.hero.obj);
         this.actors.set(id, a);
       }
-      const at = pos(id, p), hero = a.hero, o = hero.obj;
+      // At the end everybody has a place of their own: nobody stands in front of the winner, and no toy car either.
+      let at = pos(id, p), role: Role | null = null; const hero = a.hero, o = hero.obj;
+      if (best && p.inGame) {
+        if (p.place === 1) role = this.finale.winner(this.won, best.x, best.y, door, this.home); else { const i = extra++; if (this.won > CUT) role = this.finale.friend(i, many, this.won, best.x + SLOW * 0.75, best.y, door, this.home); else if (!p.alive) { o.visible = false; if (a.crow) a.crow.obj.visible = false; if (a.car) a.car.obj.visible = false; continue; } }
+        if (role) { if (a.crow) a.crow.obj.visible = false; if (a.car) a.car.obj.visible = false; a.gone = 0; at = { x: role.x, y: role.y, z: 0, aim: role.aim }; if (Math.abs(role.x - a.x) > 3) { a.x = role.x; a.y = role.y; a.aim = role.aim; a.low = a.fell = 0; } }
+      }
       if (Math.hypot(at.x - a.x, at.y - a.y) > 6) { a.x = at.x; a.y = at.y; }
       const speed = Math.hypot(at.x - a.x, at.y - a.y) / Math.max(dt, 1e-3);
       a.speed += (Math.min(12, speed) - a.speed) * Math.min(1, dt * 12);
@@ -253,10 +278,10 @@ export class View {
       a.aim += turn * Math.min(1, dt * 12);
       a.flash = Math.max(0, a.flash - dt * 4);
       a.form = p.form;
-      const flying = p.inGame && !p.alive && p.form === CROW, driving = p.inGame && !p.alive && p.form === CAR, fan = p.inGame && !p.alive && p.form === FAN;
+      const flying = !role && p.inGame && !p.alive && p.form === CROW, driving = !role && p.inGame && !p.alive && p.form === CAR, fan = !role && p.inGame && !p.alive && p.form === FAN;
       if (flying) a.crow ??= this.add(new Crow(colorOf(p))); if (driving) a.car ??= this.add(new Car(colorOf(p)));
       if (a.crow) a.crow.obj.visible = flying && a.gone <= 0; if (a.car) a.car.obj.visible = driving;
-      o.visible = (p.inGame && p.alive) || a.gone > 0 || driving || fan;
+      o.visible = (p.inGame && p.alive) || !!role || a.gone > 0 || driving || fan;
       const heading = P.turn(at.x) + a.aim, pose: HeroPose = { dt, speed: a.speed, aim: heading, size, flash: Math.max(a.flash, p.alive && p.safe > 0.9 && Math.sin(now * 20) > 0.4 ? 0.35 : 0), body: "stand" };
       P.at(at.x, at.y, at.z, this.v);
       if (a.gone > 0) {
@@ -274,15 +299,24 @@ export class View {
       if (flying) { const c = a.crow!.obj; if (at.x < state.bus + 0.6 && at.x > state.bus - 9.6) this.v.y += 1.1; c.position.copy(this.v); c.rotation.set(0, -heading, 0); c.rotation.x = Math.max(-0.5, Math.min(0.5, p.s * 0.09)); a.crow!.update(now + a.way, near01(p.v / 9)); if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(0.6, 1, 0.6).setPosition(this.v.x, P.h(at.x) + 0.04, this.v.z)); continue; }
       if (driving) { const c = a.car!.obj; c.position.copy(this.v); c.rotation.set(0, -heading, 0); a.car!.update(now); o.position.y += 0.35; pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; o.visible = false; hero.pose(pose); continue; }
       if (fan) { o.position.y += Math.max(0, P.land(at.x, at.y)); pose.body = "cheer"; pose.speed = 0; hero.pose(pose); if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(1, 1, 1).setPosition(o.position.x, o.position.y + 0.04, o.position.z)); continue; }
+      if (role) {
+        o.visible = true; a.low = a.fell = 0; pose.speed = role.speed; pose.tired = 0;
+        if (role.cheer) pose.body = "cheer";
+        if (p.place === 1 && this.won > CUT && this.home) {
+          if (this.won > COUNTER && this.won < CHIPS) { const down = near01((this.won - SLAM + 0.12) / 0.12); pose.hands = P.at(role.x + 0.55, role.y, 1.75 - down * 0.62, a.grip); pose.lean = 0.06 + down * 0.1; }
+          else if (this.won >= CHIPS && this.won < TURN + 0.4) { pose.eat = true; }
+        }
+        hero.pose(pose); if (p.place === 1) this.hold(hero, role, P);
+        if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(this.v.x, P.h(at.x) + 0.045, this.v.z)); continue;
+      }
       if (!p.alive) continue;
       // ---- walking, wobbling and falling
-      const won = state.phase === "results" && p.place === 1;
+      const won = false;
       if (p.down > 0 && !won) { a.fell += dt; } else if (a.fell > 0) { a.fell = 0; hero.act("land"); }
       const flat = p.down > 0 && !won ? near01(a.fell * 3.4) : 0;
       a.low += (flat - a.low) * Math.min(1, dt * (flat ? 14 : 7));
       pose.roll = p.tilt * 0.5 * (1 - a.low) + a.low * a.way * 0.5;
-      if (won) { pose.body = "cheer"; pose.speed = 0; pose.roll = 0; pose.aim = P.turn(at.x) + Math.PI; }
-      else if (p.down > 0) { pose.body = "fall"; pose.speed = 0; pose.limp = at.z > 0.15 ? 1 : near01(p.down * 0.7) * 0.55; pose.lean = at.z > 0.3 ? 0.9 + a.fell * 5.5 : 1.45; pose.lying = a.low; }
+      if (p.down > 0) { pose.body = "fall"; pose.speed = 0; pose.limp = at.z > 0.15 ? 1 : near01(p.down * 0.7) * 0.55; pose.lean = at.z > 0.3 ? 0.9 + a.fell * 5.5 : 1.45; pose.lying = a.low; }
       else if (Math.abs(p.tilt) > 0.55) pose.arms = "up";
       else if (p.load > 0 || p.arm) pose.arms = p.arm ? undefined : "hold";
       // Not everybody is tired in the same way, but everybody is.
@@ -311,6 +345,23 @@ export class View {
     }
     this.blobs.count = blobs; this.blobs.instanceMatrix.needsUpdate = true;
   }
+  /** The chips in the winner's hand, and the ribbon. */
+  private hold(hero: Hero, role: Role, P: Path): void {
+    const c = this.finale.chips; c.visible = this.home && this.won > CHIPS - 0.35; if (!c.visible) return;
+    if (this.won < CHIPS) { const k = near01((this.won - CHIPS + 0.35) / 0.3); P.at(role.x + 0.95 - k * 0.2, role.y + 0.5 * (1 - k), 1.36, c.position); } else { hero.mouth(c.position); c.position.y += 0.1; }
+    c.rotation.set(0, this.won * 0.8, 0);
+  }
+  private end(P: Path, state: WalkState, end: number, W: Content["world"]["main"], first: Place | null, at: number, now: number): void {
+    const t = this.won, hit = first && Math.abs(first.x - end) < 6 ? { x: first.x + Math.min(t, SLOW) * 0.75, y: first.y } : null; if (!first) this.finale.chips.visible = false;
+    this.finale.update(P, end, W.half, first ? first.x : at, hit, hit ? t * (t < SLOW ? 0.5 : 1) : -1, now); void state;
+    if (Math.abs(X_(first, at) - end) < 45 && Math.random() < 0.12) { P.at(end + 7.7, -5 + Math.floor(Math.random() * 4) * 1.25, 1.6, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#fff0dc", { speed: 0.2, up: 0.9, size: 0.4, life: 1.2, alpha: 0.22 }); }
+    if (t < 0) return;
+    const beat = (n: number, when: number) => { if (this.beats < n && t >= when) { this.beats = n; return true; } return false; };
+    if (beat(1, 0) && first) { for (const s of [-1.2, 0, 1.2]) { P.at(first.x + 0.6, first.y + s, 1.6, this.v); this.fx.burst(this.v.x, this.v.y, this.v.z, 16, s ? "#ffd34d" : "#ff5a4f", { speed: 5, up: 5, size: 0.17, life: 1.3 }); } tone("horn", 0.5); }
+    if (this.home && beat(2, SLAM)) { P.at(end + 4.4, 1.4, 1.25, this.v); this.fx.shake(0.5); this.fx.star(this.v.x, this.v.y, this.v.z, 0.7); this.fx.burst(this.v.x, this.v.y, this.v.z, 10, "#ffcf4a", { speed: 3, up: 4, size: 0.09, life: 0.6 }); tone("thud", 1); tone("card", 0.5); }
+    if (this.home && beat(3, CHIPS)) { P.at(end + 3.9, 1.4, 1.7, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 3, "#fff4e6", { speed: 0.3, up: 0.9, size: 0.2, life: 1, alpha: 0.28 }); tone("news", 0.8); tone("eat", 0.7); }
+    if (beat(4, this.home ? TURN + 0.35 : 2)) for (let i = 0; i < 6; i++) { P.at((this.home ? end + 2.2 : first!.x), (i - 2.5) * 1.3, 2.6, this.v); this.fx.burst(this.v.x, this.v.y, this.v.z, 9, ["#ffd34d", "#ff5a8c", "#8ae0ff"][i % 3], { speed: 4, up: 6, size: 0.15, life: 1.6 }); }
+  }
   private add<T extends { obj: THREE.Object3D }>(o: T): T { this.scene.add(o.obj); return o; }
   private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); a.crow?.obj.removeFromParent(); a.car?.obj.removeFromParent(); }
 
@@ -323,7 +374,7 @@ export class View {
     const set = (o: THREE.Object3D, x: number, y: number, up: number) => { P.at(x, y, up, o.position); o.rotation.set(0, turn, tiltUp, "YZX"); };
     set(this.ring, at.x, at.y, 0.055); this.ring.scale.setScalar(W.size * (1 + own.groove * 0.03));
     // Green between the others, red when you break the wind for everybody.
-    (this.ring.material as THREE.MeshBasicMaterial).color.set(self!.lead > 9 ? "#ff8a5c" : self!.near > 1 ? "#8dffb0" : own.groove ? GROOVE[own.groove - 1] : "#ffffff");
+    (this.ring.material as THREE.MeshBasicMaterial).color.set(self!.lead > 8 ? "#ff8a5c" : self!.near > 1 ? "#8dffb0" : "#ffffff");
     if (this.beat.visible) {
       // Shrinks to the ring under your feet. That is the moment.
       const off = offBeat(own.stride, W), k = off < 0 ? -off * 2 : 1 - off * 2;
@@ -373,17 +424,30 @@ export class View {
       if (u > 0) { const k = u * u * (3 - 2 * u), a = P.at(at.x - V.back - (tall ? 3.4 : 2), at.y * 0.7, V.height + (tall ? 1.6 : 0.5), new THREE.Vector3()), b = P.at(at.x + 5, at.y * 0.5, tall ? 0.2 : 0.4, new THREE.Vector3()), up = Math.sin(k * Math.PI) * 5; eye.lerp(a, k); eye.y += up; eye.addScaledVector(new THREE.Vector3(-Math.sin(P.turn(at.x)), 0, Math.cos(P.turn(at.x))), Math.sin(k * Math.PI) * (tall ? 6 : 9)); look.lerp(b, k); look.lerp(P.at(at.x, at.y, 1, new THREE.Vector3()), Math.sin(k * Math.PI) * 0.7); }
       quick = 30;
     } else if (state.phase === "results") {
-      const best = [...state.players].find(([, p]) => p.place === 1), w = best ? this.actors.get(best[0]) : null, x = w?.x ?? at.x, a = P.turn(x) + Math.PI + Math.sin(now * 0.3) * 0.75;
-      P.at(x, w?.y ?? 0, 0, look); eye.copy(look); eye.x += Math.cos(a) * 6.5; eye.z += Math.sin(a) * 6.5; eye.y += 1.5; look.y += tall ? 2.6 : innerWidth > 900 ? 1.6 : 2.2; quick = 3; fov = tall ? 60 : 44;
+      const best = [...state.players].find(([, p]) => p.place === 1), w = best ? this.actors.get(best[0]) : null, x = w?.x ?? at.x, y = w?.y ?? at.y, t = this.won;
+      if (t < CUT || !this.home) {
+        // From the front, as low as a knee: a face, a ribbon, and the lights of the bus behind it.
+        const k = Math.min(1, t / 6), late = near01((t - CUT) / 0.8); P.at(x + (tall ? 4.6 : 3.5) + k * 0.8 + late * 2.2, y * 0.8 + 0.75 - k * 0.6, 0.55 + late * 0.8, eye); P.at(x - 1.4, y * 0.85, (tall ? 1.35 : 1.42) + late * 0.15, look); fov = tall ? 60 : 47;
+        quick = t < 0.02 || this.fresh ? 60 : 12; if (t < 0.12) { this.eye.copy(eye); this.look.copy(look); this.zoom = fov; }
+      } else if (t < TURN - 0.05) {
+        // Over the shoulder at the counter.
+        P.at(end + 1.5 + (t - CUT) * 0.2, tall ? -0.6 : -0.9, 1.8, eye); P.at(end + 4.5, 1.45, 1.35, look); fov = tall ? 62 : 48; quick = 8; if (t < CUT + 0.12) { this.eye.copy(eye); this.look.copy(look); this.zoom = fov; }
+      } else {
+        const a = Math.sin(now * 0.3) * 0.7; P.at(end - (tall ? 5.8 : 4.4), 1 + a, 1, eye); P.at(end + 3, 0.9, tall ? 2.6 : 2.35, look); fov = tall ? 64 : 52; quick = 5;
+      }
     } else if (self && !self.alive && self.form) {
       if (self.form === FAN) { const s = Math.sign(at.y) || 1; P.at(at.x + 5.5, at.y + s * 2.2, 3.8, eye); eye.y = Math.max(eye.y, P.h(at.x) + P.land(at.x + 5, at.y + s * 2) + 2); P.at(at.x - 8, 0, 0.7, look); }
-      else { const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * (self.form === CROW ? 2.4 : 4.5); P.at(at.x - back, at.y * 0.85, high, eye); P.at(at.x + (self.form === CROW ? 15 : 6), at.y * 0.7, self.form === CROW ? 1.4 : 0.3, look); }
+      else { let rear = Infinity, front = -Infinity; for (const p of state.players.values()) if (p.inGame && p.alive) { rear = Math.min(rear, p.x); front = Math.max(front, p.x); } if (front > 0 && self.form === CROW) at = { ...at, x: Math.max(rear - 5, Math.min(front - 1, at.x)) }; const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * (self.form === CROW ? 2.4 : 4.5); P.at(at.x - back, at.y * 0.85, high, eye); P.at(at.x + (self.form === CROW ? 15 : 6), at.y * 0.7, self.form === CROW ? 1.4 : 0.3, look); }
     } else {
       const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), back = V.back + (tall ? 1.6 : 0) + close * (tall ? 1.6 : 0.4) - dark * 2 - race * 1.2, high = V.height + (tall ? 1.3 : 0) + close * (tall ? 1.5 : -1) - dark * 1 - race * 0.9;
       // The bus comes into the picture beside you, so that you look it in the face.
       if (close < 0.05) this.beside = at.y < -0.4 ? -1 : 1; const s = this.beside * close * (tall ? 2.6 : 4.7);
       P.at(at.x - back, at.y * (0.72 + close * 0.2) + s, high, eye); P.at(at.x + 10 - close * 5, at.y * 0.45 - s * 0.16, (tall ? 0.9 : 1.55) - close * 0.35, look);
-      eye.y = Math.max(eye.y, P.h(at.x - back) + 2.1); fov += race * 8 + near01((at.x - end + 60) / 60) * 5; if (at.x > start) quick = V.follow * 1.4;
+      // He honks for you: for a second you look him in the face, over your own shoulder.
+      const hunt = state.hunt > 0; if (hunt && !this.hunted && (state.prey === this.me || at.x - state.bus < 11) && now - this.swung > 24 && dark < 0.2 && at.x < start) { this.swing = 1; this.swung = now; } this.hunted = hunt;
+      this.swing = Math.max(0, this.swing - dt / 1.35); const turn = Math.sin(Math.min(1, (1 - this.swing) * 1.6) * Math.PI / 2) * near01(this.swing * 3.2);
+      if (this.swing > 0) { const s = this.beside || 1, a = LOW.a, b = LOW.b; P.at(at.x + 2.6, at.y + s * (tall ? 2.6 : 3.1), 0.95, a); P.at(at.x - 4, at.y * 0.4 - s * 0.5, 1.5, b); eye.lerp(a, turn); look.lerp(b, turn); quick = 13; }
+      if (this.swing <= 0) eye.y = Math.max(eye.y, P.h(at.x - back) + 2.1); fov += race * 8 + near01((at.x - end + 60) / 60) * 5; if (at.x > start) quick = V.follow * 1.4;
     }
     const k = this.fresh ? 1 : 1 - Math.exp(-quick * dt);
     if (this.fresh || this.eye.distanceTo(eye) > 60) { this.eye.copy(eye); this.look.copy(look); this.fresh = false; }
@@ -395,6 +459,7 @@ export class View {
     C.updateMatrixWorld();
   }
 
+  private film(id: string, seconds: number): void { if (this.shot.left > 0 || this.threat > 0.75) return; this.shot.id = id; this.shot.left = seconds; this.wait = 0; }
   private near(x: number): number { return near01(1 - Math.abs(x - this.far) / 26); }
   /** Particles, shake and sound of an effect. */
   event(f: Fx): void {
@@ -406,6 +471,8 @@ export class View {
     const c = colorOf(this.state.players.get(f.id)), puff = (n: number, color: string, o: object = {}, up = 0) => F.burst(p.x, p.y + up, p.z, n, color, { speed: 3, up: 3, size: 0.2, life: 0.6, ...o });
     if (mine && (f.k === "card" || f.k === "out")) { F.shake(0.9); this.feel.hit(0.12); this.feel.punch(0.6); navigator.vibrate?.(150); }
     if (f.k === "card" || f.k === "spared") this.honk = 0;
+    // The best picture is from the front. Whatever just happened there is in the mirror for a moment.
+    if ((f.k === "card" || f.k === "heart" || f.k === "betray" || (f.k === "do" && f.what === "up")) && !mine || (f.k === "do" && f.what === "arm" && mine)) this.film(f.k === "betray" ? f.to : f.id, 1.6);
     if (f.k === "out") { this.doors = 0; P.at(this.state.bus + 0.1, 1.2, 1, this.w); F.smoke(this.w.x, this.w.y, this.w.z, 9, "#e6e9f6", { speed: 2.4, up: 0.8, size: 0.8, life: 0.8, alpha: 0.5 }); }
     if (f.k === "card") { puff(16, "#ffd23c", { speed: 5, up: 6 }, 1); t("horn", 0.9); t("thud"); t("card"); if (a) a.flash = 1; return; }
     if (f.k === "spared") { puff(14, "#ff8fb0", { gravity: -1, speed: 2 }, 1); t("horn", 0.5); t("heart"); return; }
@@ -444,4 +511,19 @@ export class View {
     }
   }
 }
-const GROOVE = ["#fff2b8", "#ffe28a", "#ffd166", "#ffb347", "#9dffb0"];
+/** Your last steps on the road: grey, and gold for as long as you walk on the beat. */
+class Steps {
+  private mesh: THREE.InstancedMesh; private n = 0; private was = -1; private o = new THREE.Object3D(); private v = new THREE.Vector3(); private c = new THREE.Color(); private born = new Float32Array(24).fill(-99); private good = new Float32Array(24); private t = 0;
+  constructor(scene: THREE.Object3D) {
+    const map = drawn(64, (g) => { g.fillStyle = "#fff"; g.beginPath(); g.ellipse(24, 32, 17, 11, 0, 0, 7); g.fill(); for (const [x, y, r] of [[46, 23, 6], [50, 32, 5], [48, 40, 4.5], [43, 46, 4]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } });
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.34).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 24); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+    this.o.scale.setScalar(0); this.o.updateMatrix(); for (let i = 0; i < 24; i++) { this.mesh.setMatrixAt(i, this.o.matrix); this.mesh.setColorAt(i, this.c.set("#000")); } scene.add(this.mesh);
+  }
+  update(P: Path, state: WalkState, _me: string, self: Player | undefined, own: { stride: number; groove: number } | null, at: Place, W: Content["world"]["main"], dt: number): void {
+    this.t += dt; const on = !!self?.alive && !!own && state.phase === "playing" && !self.by && self.down <= 0; this.mesh.visible = state.phase === "playing";
+    const k = own ? Math.floor((own.stride / W.beat) * 2) : 0;
+    if (on && k !== this.was) { this.was = k; const i = this.n++ % 24, s = k % 2 ? 1 : -1; P.at(at.x - 0.05, at.y + s * 0.15, 0.035, this.v); this.o.position.copy(this.v); this.o.rotation.set(0, -P.turn(at.x) - at.aim, 0); this.o.scale.set(1, 1, s); this.o.updateMatrix(); this.mesh.setMatrixAt(i, this.o.matrix); this.mesh.instanceMatrix.needsUpdate = true; this.born[i] = this.t; this.good[i] = own!.groove; }
+    for (let i = 0; i < 24; i++) { const a = near01(1 - (this.t - this.born[i]) / 3.2), g = this.good[i]; this.mesh.setColorAt(i, this.c.setRGB(0.12, 0.12, 0.15).lerp(GOLD, g / 5).multiplyScalar(a * (g ? 1 : 0.6))); } this.mesh.instanceColor!.needsUpdate = true;
+  }
+}
+const GOLD = new THREE.Color(1.5, 0.95, 0.25);

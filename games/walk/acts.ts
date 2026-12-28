@@ -62,3 +62,6 @@ export function offer(state: WalkState, id: string, p: Player, W: World): Offer 
   }
   return o;
 }
+
+/** The hearts that somebody has left, for the score and for every text about them: 0 is on the bus. */
+export const heartsOf = (p: { alive: boolean; cards: number; hearts: number }, warnings: number): number => (p.alive ? Math.max(1, warnings - p.cards) + p.hearts : 0);

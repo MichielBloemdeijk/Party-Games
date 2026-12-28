@@ -88,6 +88,7 @@ export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" 
 /** One-shot effects. */
 export type Fx =
   | { k: "do"; what: Sound; id: string; to: string; x: number; y: number; n: number }
+  /** `n` is how many hearts are left. */
   | { k: "card"; id: string; n: number; x: number; y: number }
   /** The driver looked away. */
   | { k: "spared"; id: string; x: number; y: number }

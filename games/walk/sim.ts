@@ -2,7 +2,7 @@ import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
 import { Slot } from "../../core/shared/schema.ts";
-import { offer } from "./acts.ts";
+import { heartsOf, offer } from "./acts.ts";
 import { newBrain, think, type Brain } from "./bots.ts";
 import { defaultContent } from "./library.ts";
 import { DECAY, groundOf, step, tired, type Ground } from "./move.ts";
@@ -222,7 +222,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     }
     p.cards++;
     if (p.cards >= this.mode.warnings) return this.takeOut(id);
-    this.emit({ k: "card", id, n: p.cards, x, y });
+    this.emit({ k: "card", id, n: heartsOf(p, this.mode.warnings), x, y });
     this.free(id);
     p.down = 0;
     this.meta.get(id)!.pushedBy = "";

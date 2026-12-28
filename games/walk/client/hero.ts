@@ -31,6 +31,8 @@ export interface HeroPose {
   look?: number;
   /** Something in one hand to eat. */
   eat?: boolean;
+  /** Both hands go here, in the world: on a counter, or up in the air. */
+  hands?: THREE.Vector3 | null;
 }
 export type Act = "throw" | "hit" | "land" | "back";
 
@@ -102,9 +104,9 @@ export class Hero {
   private kept: THREE.Quaternion[] = []; private keptAt: THREE.Vector3[] = [];
   private footQ = [new THREE.Quaternion(), new THREE.Quaternion()];
   private feet = [new THREE.Vector3(), new THREE.Vector3()]; private pitch = [0, 0];
-  private loose = 0; private worn = 0; private walk = 1; private go = 0; private held = 0; private side = 1; private over = false; private gripAt = new THREE.Vector3(); private armsUp = 0; private bite = 0;
+  private loose = 0; private worn = 0; private walk = 1; private go = 0; private held = 0; private side = 1; private over = false; private gripAt = new THREE.Vector3(); private reach = 0; private reachAt = new THREE.Vector3();
   private blink = Math.random() * 3; private nod = 0; private nodV = 0; private lastHip = 0; private hang = [0, 0]; private hangV = [0, 0];
-  private foot: THREE.Mesh | null = null; private food: THREE.Mesh | null = null;
+  private foot: THREE.Mesh | null = null;
   /** Not everybody walks in the same way: long or short steps, wide or narrow, which foot hurts, how much they swing. */
   private own = { step: 0.88 + Math.random() * 0.24, hurt: Math.random() < 0.5 ? 0 : 1, swing: 0.75 + Math.random() * 0.6, wide: 0.075 + Math.random() * 0.045, bounce: 0.7 + Math.random() * 0.7, slouch: Math.random() * 0.12, luck: Math.random() * 9, sway: 0.7 + Math.random() * 0.7 };
 
@@ -249,14 +251,15 @@ export class Hero {
       POLE.set(1, 0, side * 0.25).transformDirection(this.turn.matrixWorld);
       limb(i ? b.upperlegr : b.upperlegl, i ? b.lowerlegr : b.lowerlegl, foot, T, POLE);
       // The sole flat on the road, whatever the leg does.
-      const flat = new THREE.Quaternion().copy(face).multiply(turnOut).multiply(PITCH.setFromAxisAngle(X, this.pitch[i])).multiply(this.footQ[i]);
+      const flat = SOLE.copy(face).multiply(turnOut).multiply(PITCH.setFromAxisAngle(X, this.pitch[i])).multiply(this.footQ[i]);
       foot.parent!.matrixWorld.decompose(D, PQ, E); foot.quaternion.copy(PQ.invert().multiply(flat)); refresh(foot);
     }
 
     // ---- arms
+    this.reach += ((p.hands ? 1 : 0) - this.reach) * Math.min(1, dt * 16); if (p.hands) this.reachAt.copy(p.hands);
     const free = this.weights.idleUp; this.held += ((p.friend ? 1 : 0) - this.held) * Math.min(1, dt * 9); if (p.friend) { this.side = p.friend.side; this.over = p.friend.over; this.gripAt.copy(p.friend.at); }
     for (let i = 0; i < 2; i++) {
-      const side = i ? 1 : -1, up = i ? b.upperarmr : b.upperarml, lowArm = i ? b.lowerarmr : b.lowerarml, hand = i ? b.wristr : b.wristl, mine = this.held * (side === this.side ? 1 : 0), k = Math.max(free, mine);
+      const side = i ? 1 : -1, up = i ? b.upperarmr : b.upperarml, lowArm = i ? b.lowerarmr : b.lowerarml, hand = i ? b.wristr : b.wristl, mine = this.held * (side === this.side ? 1 : 0), k = Math.max(free, mine, this.reach);
       if (k < 0.02) continue;
       refresh(up); A.setFromMatrixPosition(up.matrixWorld);
       // Opposite to the legs. A heavy arm hangs, and swings a bit later than it should.
@@ -271,6 +274,7 @@ export class Hero {
         const which = done * (i === hurt ? 1 : 0.55 + 0.45 * Math.sin(seconds * 0.8 + O.luck)); T.lerp(S, clamp(which, 0, 1));
       }
       if (p.eat && i !== (this.held > 0.5 ? (this.side > 0 ? 1 : 0) : 0)) { S.setFromMatrixPosition(b.head.matrixWorld); turned(D.set(0.42 * unit, 0.16 * unit + Math.sin(seconds * 7) * 0.05 * unit, side * 0.12 * unit), this.turn.matrixWorld); S.add(D); T.lerp(S, 0.95); }
+      if (this.reach > 0.01) { turned(S.set(0, 0, side * 0.24 * unit), this.turn.matrixWorld).add(this.reachAt); T.lerp(S, this.reach); }
       if (mine > 0.01) { S.copy(this.gripAt); T.lerp(S, mine); }
       POLE.set(-1, this.over && mine > 0.3 ? -0.8 : -0.15, side * 0.55).transformDirection(this.turn.matrixWorld);
       const upQ = AQ.copy(up.quaternion), lowQ = BQ.copy(lowArm.quaternion);
@@ -289,7 +293,7 @@ export class Hero {
 
   dispose(): void { this.foot?.removeFromParent(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.suit.dispose(); this.body.dispose(); }
 }
-const CHAIN: THREE.Object3D[] = [], PITCH = new THREE.Quaternion(), AQ = new THREE.Quaternion(), BQ = new THREE.Quaternion(), W1 = new THREE.Quaternion(), W2 = new THREE.Quaternion();
+const CHAIN: THREE.Object3D[] = [], SOLE = new THREE.Quaternion(), PITCH = new THREE.Quaternion(), AQ = new THREE.Quaternion(), BQ = new THREE.Quaternion(), W1 = new THREE.Quaternion(), W2 = new THREE.Quaternion();
 /** Turned like an object, without its place and its size. */
 function turned(v: THREE.Vector3, m: THREE.Matrix4): THREE.Vector3 { const l = v.length(); return l < 1e-6 ? v : v.transformDirection(m).multiplyScalar(l); }
 

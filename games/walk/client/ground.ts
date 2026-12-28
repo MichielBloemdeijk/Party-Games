@@ -11,10 +11,16 @@ export const BANK = 256;
 export const bank = { value: new THREE.DataTexture(new Uint8Array(BANK * 2 * 4), BANK * 2, 1) };
 bank.value.wrapS = THREE.RepeatWrapping; bank.value.magFilter = bank.value.minFilter = THREE.LinearFilter;
 
+/** The lamps that light the ground: the nearest ones to you, each with where it hangs, how wide its light falls (w) and its colour times its strength. One list for every piece of land, so their light never stops at a seam. */
+export const POOLS = 12;
+export const pools = { at: { value: Array.from({ length: POOLS }, () => new THREE.Vector4(0, -99, 0, 1)) }, tint: { value: Array.from({ length: POOLS }, () => new THREE.Vector3()) } };
+const POOL = `uniform vec4 poolAt[${POOLS}]; uniform vec3 poolTint[${POOLS}]; vec3 pool(vec3 p) { vec3 c = vec3(0.); for (int i = 0; i < ${POOLS}; i++) { vec3 d = p - poolAt[i].xyz; float w = poolAt[i].w, r = dot(d.xz, d.xz) / (w * w), k = max(0., 1. - r); c += poolTint[i] * k * k * (.35 + .65 / (1. + r * 6.)); } return c; }`;
+/** For any other floor that lamps shine on. */
+export const pooled = <M extends THREE.Material>(m: M): M => patch(m, { key: "pools", uniforms: { poolAt: pools.at, poolTint: pools.tint }, head: `${WORLD} ${POOL}`, vertex: WORLD_AT, end: "outgoingLight += diffuseColor.rgb * pool(vAt);" });
 const NOISE = `uniform sampler2D noise; uniform float time; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;
 const SKY = "uniform vec3 aTop, aMid, aHorizon, aHaze, aSun, aWay; uniform float aNight, aWet; vec3 sky(vec3 r) { float y = max(r.y, 0.); vec3 c = mix(mix(aHorizon, aMid, smoothstep(0., .28, y)), aTop, smoothstep(.2, .85, y)); float s = max(0., dot(r, aWay)); return c + aSun * (pow(s, 6.) * .3 + pow(s, 60.) * 1.2 + pow(s, 900.) * 14.); }";
 const sky = { aTop: AIR.top, aMid: AIR.mid, aHorizon: AIR.horizon, aHaze: AIR.haze, aSun: AIR.sun, aWay: AIR.way, aNight: AIR.night, aWet: AIR.wet };
-const HEAD = `${WORLD} ${NOISE} ${SKY} varying vec2 vWay; varying float vWild; uniform vec3 grass, dry, bloom, crop, tarmac; uniform float half_; uniform vec2 much; float gH, gR, gW;
+const HEAD = `${WORLD} ${NOISE} ${POOL} ${SKY} varying vec2 vWay; varying float vWild; uniform vec3 grass, dry, bloom, crop, tarmac; uniform float half_; uniform vec2 much; float gH, gR, gW;
 
 #ifdef gl_FragColor
   /** What the land looks like. \`w\` is metres along the road and to the right of it. */
@@ -28,11 +34,11 @@ const HEAD = `${WORLD} ${NOISE} ${SKY} varying vec2 vWay; varying float vWild; u
 #endif
 `;
 const RELIEF = "vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(gH), dFdy(gH)) * 1.5; vec3 g = sign(det) * (dh.x * a + dh.y * b); normal = normalize(max(abs(det), 1e-9) * normal - g);";
-const uniforms = { noise: noiseUniform, time: clock, ...sky, grass: LAND.grass, dry: LAND.dry, bloom: LAND.bloom, crop: LAND.crop, tarmac: LAND.road, half_: LAND.half, much: LAND.much };
+const uniforms = { noise: noiseUniform, time: clock, ...sky, grass: LAND.grass, dry: LAND.dry, bloom: LAND.bloom, crop: LAND.crop, tarmac: LAND.road, half_: LAND.half, much: LAND.much, poolAt: pools.at, poolTint: pools.tint };
 const WAY = "attribute vec2 way; attribute float wild;", PASS = `${WORLD_AT} vWay = way; vWild = wild;`, FLAT = "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = vec3(0., 1., 0.); vWay = way; vWild = wild;";
 
 /** Everything next to the road. */
-export const soil = patch(solid({ color: software ? "#7d7a55" : "#ffffff", roughness: 1 }), { key: "soil", uniforms, head: HEAD, attributes: WAY, vertex: PASS, color: "diffuseColor.rgb = soil(vAt.xz, vWay, vWild); gH = nz(vAt.xz * .3).r * .12 + nz(vAt.xz * 1.1).b * .05 * (1. - smoothstep(.02, .08, length(fwidth(vAt.xz))));", normal: RELIEF });
+export const soil = patch(solid({ color: software ? "#7d7a55" : "#ffffff", roughness: 1 }), { key: "soil", uniforms, head: HEAD, attributes: WAY, vertex: PASS, color: "diffuseColor.rgb = soil(vAt.xz, vWay, vWild); gH = nz(vAt.xz * .3).r * .12 + nz(vAt.xz * 1.1).b * .05 * (1. - smoothstep(.02, .08, length(fwidth(vAt.xz))));", normal: RELIEF, end: "outgoingLight += diffuseColor.rgb * pool(vAt);" });
 
 /**
  * The road: tarmac with old repairs, cracks with tar in them, worn lines, tracks of wheels, puddles that show the sky,
@@ -54,7 +60,7 @@ export const road = patch(solid({ color: software ? "#5b5763" : "#ffffff", rough
     // Gravel, and then grass.
     float gravel = smoothstep(e - .16, e + .06, side), turf = smoothstep(e + .22, e + .75 + (k.g - .5) * .8, side); vec3 stones = mix(vec3(.36, .3, .26), vec3(.62, .55, .48), rnd(floor(at * 11.))) * (.65 + .6 * smoothstep(.34, .1, g.a)) * (.8 + .3 * m.r); c = mix(c, stones, gravel); gH += gravel * (1. - turf) * smoothstep(.34, .08, g.a) * .03 * fade; gR += gravel * .3; c = mix(c, soil(at, w, vWild) * mix(.62, 1., smoothstep(e + .3, e + 1.6, side)), turf); gW *= 1. - gravel; c = mix(c, vec3(.2, .17, .19) * (.7 + .8 * m.r), vWild * .8 * gravel); diffuseColor.rgb = c;`,
   rough: "roughnessFactor = clamp(roughnessFactor + gR, .05, 1.);", normal: `if (gW < .5) { ${RELIEF} } else { vec2 r = (nz(vAt.xz * .9 + time * .05).rg - .5) * .05 * aWet; normal = normalize((viewMatrix * vec4(r.x, 1., r.y, 0.)).xyz); }`,
-  end: "if (gW > .01) { vec3 v = normalize(vAt - cameraPosition), r = reflect(v, normalize(vec3((nz(vAt.xz * .5 + time * .02).rg - .5) * .06, 1.).xzy)); float fr = .25 + .75 * pow(1. - saturate(-v.y), 3.); outgoingLight = mix(outgoingLight, sky(r) * .9 + outgoingLight * .4, gW * fr); }",
+  end: "outgoingLight += diffuseColor.rgb * pool(vAt); if (gW > .01) { vec3 v = normalize(vAt - cameraPosition), r = reflect(v, normalize(vec3((nz(vAt.xz * .5 + time * .02).rg - .5) * .06, 1.).xzy)); float fr = .25 + .75 * pow(1. - saturate(-v.y), 3.); outgoingLight = mix(outgoingLight, sky(r) * .9 + outgoingLight * .4, gW * fr); }",
 });
 
 /** Still water: the sky, the trees on the other side upside down, and long stripes of light. `way.y` runs across it and `far` is where the other side is. */

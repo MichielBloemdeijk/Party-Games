@@ -4,6 +4,7 @@ import { Lamps } from "../../../core/client/light.ts";
 import { noiseUniform } from "../../../core/client/shade.ts";
 import { parts, rails, spot } from "../road.ts";
 import type { World } from "../spec.ts";
+import { POOLS, pools } from "./ground.ts";
 import { luck, type Path } from "./path.ts";
 import { G, mat, put, still } from "./shapes.ts";
 
@@ -15,6 +16,8 @@ export class Street {
   private lamps = new Lamps(MANY + SPARE);
   private poles: THREE.InstancedMesh[] = [];
   private on = new Map<number, number>(); private slots: number[] = []; private o = new THREE.Object3D(); private v = new THREE.Vector3(); private seed = -1; private n = 0;
+  /** What shines on the ground this frame, and where you are. */
+  private shine: { x: number; y: number; z: number; w: number; r: number; g: number; b: number; d: number }[] = Array.from({ length: MANY + SPARE }, () => ({ x: 0, y: 0, z: 0, w: 1, r: 0, g: 0, b: 0, d: 0 })); private shines = 0; private me = new THREE.Vector3(); private c = new THREE.Color();
   /** Two of them give real light to whoever walks below. */
   readonly real = [0, 1].map(() => new THREE.PointLight("#ffc27a", 0, 17, 1.3));
   constructor(scene: THREE.Object3D) {
@@ -36,7 +39,7 @@ export class Street {
   /** `glow` lamps are for whatever else shines: call `extra` after this, every frame. */
   update(P: Path, W: World, at: number, late: number, phase: string, dt: number, sound: (near: number) => void): void {
     if (P.seed !== this.seed) { this.seed = P.seed; this.on.clear(); }
-    this.n = MANY;
+    this.n = MANY; this.shines = 0; P.at(at + 6, 0, 0, this.me);
     const first = Math.floor((at - 40) / STEP), c = new THREE.Color(), bulb = this.poles[this.poles.length - 1], dusk = 0.27, last = (parts(P.route).length - 1) * W.part;
     for (const r of this.real) r.intensity = 0;
     let real = 0;
@@ -51,13 +54,27 @@ export class Street {
       P.at(p.x, y, P.land(p.x, y) - 0.05, this.o.position); this.o.scale.setScalar(1); this.o.rotation.set(0, -P.turn(p.x) + (p.side > 0 ? Math.PI : 0), 0); this.o.updateMatrix();
       for (const m of this.poles) if (m !== bulb) m.setMatrixAt(slot, this.o.matrix);
       const in_ = y - p.side * 1.15; P.at(p.x, in_, 4.92, this.v); this.o.position.copy(this.v); this.o.updateMatrix(); bulb.setMatrixAt(slot, this.o.matrix); bulb.setColorAt(slot, c.set("#4a4a58").lerp(LIT, life));
-      this.lamps.set(slot, { x: this.v.x, y: this.v.y, z: this.v.z, color: "#ffb25e", size: 2.1 * life, pool: 6.2, floor: this.v.y - 4.88, power: life * 0.9 });
+      this.lamps.set(slot, { x: this.v.x, y: this.v.y, z: this.v.z, color: "#ffb25e", size: 2.1 * life, pool: software ? 6.2 : 0, floor: this.v.y - 4.88, power: life * 0.9 });
+      this.pool(this.v.x, this.v.y - 4.9, this.v.z, "#ffb25e", 9.5, life * 2.3);
       const near = 1 - Math.abs(p.x - at - 1.5) / 24; if (life > 0 && near > 0 && real < 2) { const r = this.real[real++]; r.position.copy(this.v); r.position.y -= 0.5; r.intensity = 34 * smooth(near) * life; }
     }
     for (const m of this.poles) m.instanceMatrix.needsUpdate = true; bulb.instanceColor!.needsUpdate = true;
     for (let i = MANY; i < MANY + SPARE; i++) this.lamps.set(i, NONE);
   }
-  extra(x: number, y: number, z: number, color: THREE.ColorRepresentation, size: number, pool = 0, floor = 0, power = 1, flicker = 0): void { if (this.n < MANY + SPARE) this.lamps.set(this.n++, { x, y, z, color, size, pool, floor, power, flicker }); }
+  /** Light on the ground around a place. */
+  private pool(x: number, y: number, z: number, color: THREE.ColorRepresentation, wide: number, power: number): void {
+    if (software || power <= 0.002 || this.shines >= this.shine.length) return; const s = this.shine[this.shines++], d = Math.hypot(x - this.me.x, z - this.me.z), k = power * smooth((150 - d) / 40); this.c.set(color);
+    s.x = x; s.y = y; s.z = z; s.w = wide; s.r = this.c.r * k; s.g = this.c.g * k; s.b = this.c.b * k; s.d = d;
+  }
+  /** After the last `extra` of a frame: the nearest ones light the ground. */
+  done(): void {
+    for (let i = 0; i < POOLS; i++) {
+      let best = -1; for (let k = 0; k < this.shines; k++) if (this.shine[k].d >= 0 && (best < 0 || this.shine[k].d < this.shine[best].d)) best = k;
+      if (best < 0) { pools.tint.value[i].set(0, 0, 0); continue; }
+      const s = this.shine[best]; pools.at.value[i].set(s.x, s.y, s.z, s.w); pools.tint.value[i].set(s.r, s.g, s.b); s.d = -1;
+    }
+  }
+  extra(x: number, y: number, z: number, color: THREE.ColorRepresentation, size: number, pool = 0, floor = 0, power = 1, flicker = 0): void { if (pool > 0 && !software) { this.pool(x, floor, z, color, pool * 1.55, power * 1.5); pool = 0; } if (this.n < MANY + SPARE) this.lamps.set(this.n++, { x, y, z, color, size, pool, floor, power, flicker }); }
 }
 const NONE = { x: 0, y: -99, z: 0, color: "#000000", size: 0, pool: 0 }, LIT = new THREE.Color(2.6, 2.1, 1.4);
 

@@ -6,7 +6,7 @@ import { LANE, LANES, YARD, ZONE, dry, holesIn, parts, rails, type Kind } from "
 import type { Entry, World } from "../spec.ts";
 import { dress, type Piece } from "./dressing.ts";
 import { flora, type Flora, type Plant } from "./flora.ts";
-import { BANK, bank, colours, mist, road, soil, water } from "./ground.ts";
+import { BANK, bank, colours, mist, pooled, road, soil, water } from "./ground.ts";
 import { FAR, NEAR, Path, WATER, bankTree, luck, noise } from "./path.ts";
 import { release } from "./release.ts";
 import { G, drawn } from "./shapes.ts";
@@ -234,4 +234,5 @@ const ROOF = solid({ color: "#5f6148", roughness: 1 }), BLOCK = solid({ color: "
 const dirt = (base: string, darker: string, lighter: string, rough: number, seed: number) => { const map = drawn(512, (g, s) => { g.fillStyle = base; g.fillRect(0, 0, s, s); const blob = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; for (const q of [-s, 0, s]) { g.beginPath(); g.ellipse(x + q, y, w, h, 0, 0, 7); g.fill(); } }; for (let i = 0; i < 260; i++) blob(luck(i, seed) * s, luck(i, seed + 1) * s, 8 + luck(i, seed + 2) * 42, 3 + luck(i, seed + 3) * 9, i % 3 ? darker : lighter); for (let i = 0; i < 160; i++) blob(luck(i, seed + 4) * s, luck(i, seed + 5) * s, 3 + luck(i, seed + 6) * 7, 2 + luck(i, seed + 7) * 5, i % 2 ? lighter : darker); }); map.wrapS = map.wrapT = THREE.RepeatWrapping; return solid({ map, roughness: rough }); };
 const MUD = dirt("#5a3a26", "#3c251a88", "#7a523666", 0.42, 71), DRY = dirt("#b8966a", "#96764e88", "#d8ba8a77", 0.95, 81), YARDS = stripes("#77717e", "#5e5866", 4, 0.8);
 const HOLE = new THREE.MeshBasicMaterial({ color: "#08070b" }), RIM = solid({ color: "#a39cae", roughness: 0.9, side: THREE.DoubleSide });
+for (const m of [MUD, DRY, YARDS, PLANKS, PAVES, KERB]) pooled(m);
 if (software) { soil.vertexColors = true; soil.color.set("#ffffff"); }

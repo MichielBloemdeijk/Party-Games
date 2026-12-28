@@ -63,8 +63,8 @@ export const SPEC = {
     last: num(1.75, 1, 4, "Speed at the snack bar, compared to the start"),
   },
   view: {
-    height: num(4.6, 2, 20, "How high the camera is"),
-    back: num(7.6, 3, 30, "How far behind you it is"),
+    height: num(4.9, 2, 20, "How high the camera is"),
+    back: num(8.4, 3, 30, "How far behind you it is"),
     follow: num(6, 1, 20),
     fog: num(1, 0.2, 3, "Higher = you see less far"),
     shake: num(1, 0, 4),

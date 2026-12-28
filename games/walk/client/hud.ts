@@ -3,19 +3,12 @@ import { $, el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import type { Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
-import { offer, LABEL, type Offer } from "../acts.ts";
+import { save, saved } from "../../../core/client/session.ts";
+import { heartsOf, offer, LABEL, type Offer } from "../acts.ts";
 import { TITLE, choices, finish, parts, spot, within } from "../road.ts";
 import { CAR, FAN, type Fx, type Player, type WalkState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import type { View } from "./view.ts";
-
-export const HELP = (touch: boolean): [string, string[]][] => [
-  ["Walk home", ["You missed the last bus with room for everybody. It drives behind you, and it never gets tired.", "Is the bus at your heels? Then you get a push, and you lose a <b>heart</b>. Without hearts you have to get on.", "The last one who still walks <b>wins</b>. Are there more of you at the end? Then it is a race to the snack bar."]],
-  ["Walking", [touch ? "<b>Left thumb</b>: up is faster, down is slower, and left and right is steering. Let go and you stroll along by yourself, a bit slower than the bus." : "<b>WASD or arrows</b>: up is faster, down is slower. Let go and you stroll along by yourself, a bit slower than the bus.", "Tired legs sway. Do you lean over? <b>Step to that side</b>, where the arrow points.", `Press <b>${touch ? "Step" : "Space or click"}</b> when the ring reaches your feet: free speed. Five in a row and you fly.`, "With people around you walking costs half as much. Alone in front you catch all the wind."]],
-  ["Each other", [`<b>${touch ? "Arm in arm" : "E or middle click"}</b>: the strong one pulls the tired one along, and you share what you drink. But when one falls, so may the other.`, "Help somebody up, pull or carry them, or push the piano: that is an extra <b>heart</b>. The driver likes nice people.", `<b>${touch ? "Push" : "Shift or right click"}</b>: give somebody a push. Arm in arm it is a trip. And whoever you carry, you can throw to the bus. Everybody sees it.`]],
-  ["On the way", ["<b>Coffee</b> at the petrol station and a <b>kebab</b> from the van give you new legs. Will you stop for it?", "At the <b>level crossing</b> the bells ring first. Then the gate closes, and the bus does not wait.", "It rains harder than you think. Share the <b>umbrella</b>. And a friend on a bicycle has room for one."]],
-  ["On the bus", ["Then you come back as a crow. Drop a bottle for a friend, or a peel for somebody else.", "Change into a car that drives by, or into a fan next to the road with a high five and a garden hose.", "At a bus stop, whoever did the most from the bus may get off and walk again."]],
-];
 
 const FOOT = '<path d="M8.500 23c-3 0-4.500-2-4.500-4.800 0-3 1.500-4.200 1.500-7C5.500 8.500 7.500 7 10.500 7c4 0 6 2.600 6 6.500 0 5-3.500 9.500-8 9.500z"/><circle cx="6.500" cy="4.500" r="2.900"/><circle cx="11.700" cy="3" r="2.100"/><circle cx="15.600" cy="4.300" r="1.800"/><circle cx="18.300" cy="7" r="1.600"/>';
 const PLASTER = '<g transform="rotate(-32 11 14)"><rect x="4" y="11.300" width="14" height="5.600" rx="2.800" fill="#ffd9b0" stroke="#0b1030" stroke-width="1.200"/><rect x="8.600" y="11.300" width="4.800" height="5.600" fill="#ffb98a"/></g>';
@@ -24,6 +17,18 @@ const DROP = '<path d="M9 0h6v4l3 5v12.500a2.500 2.500 0 0 1-2.500 2.500h-7A2.50
 const SNAKE = '<path d="M21 5c0 2.500-2 4-4.500 4H9.500a1.500 1.500 0 0 0 0 3H15a5.500 5.500 0 0 1 0 11H3v-4h12a1.500 1.500 0 0 0 0-3H9.500a5.500 5.500 0 0 1 0-11H14c0-2 1.500-4 3.500-4S21 3 21 5z" fill="#7fe05a"/>';
 const BIKE = '<path fill-rule="evenodd" d="M5.500 11a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zM18.500 11a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z"/><path d="M8 6h7l3.500 10-2.500.9L13.500 9H9.500l-3 8-2.500-1zM5.500 4h5v2.500h-5zM13 3h5v2.500h-5z"/>';
 const BROLLY = '<path d="M12 1c6.500 0 11 4.500 11.500 10.500C21 9.500 18.500 9.500 16 11.500c-2.500-2-5.500-2-8 0-2.500-2-5-2-7.500 0C1 5.500 5.500 1 12 1z"/><path d="M10.800 10h2.700v9.500a3.700 3.700 0 0 1-7.400 0h2.600a1.100 1.100 0 0 0 2.100 0z"/>';
+
+const man = (x: number, c: string, bent = 0) => `<g transform="translate(${x} 0) rotate(${bent} 0 52)"><circle cy="19" r="11" fill="${c}" stroke="#0b1030" stroke-width="3"/><path d="M-8 32h16l2 17H-10z" fill="${c}" stroke="#0b1030" stroke-width="3" stroke-linejoin="round"/><path d="M-4 49l-7 14M4 49l6 14" stroke="#0b1030" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M4 16h5M4 21h4" stroke="#0b1030" stroke-width="3"/></g>`;
+const draw = (inside: string, words: string) => `<figure><svg viewBox="0 0 150 76"><rect width="150" height="76" rx="9" fill="#5b4a86"/><rect y="62" width="150" height="14" fill="#2b2440"/><path d="M6 69h22M44 69h22M82 69h22M120 69h22" stroke="#efe6d2" stroke-width="2.500"/>${inside}</svg><figcaption>${words}</figcaption></figure>`;
+const BUS = '<g stroke="#0b1030" stroke-width="3"><rect x="4" y="14" width="50" height="46" rx="7" fill="#e0402c"/><rect x="10" y="20" width="38" height="17" rx="3" fill="#ffe2a0"/><circle cx="16" cy="48" r="5" fill="#fff6c8"/><circle cx="42" cy="48" r="5" fill="#fff6c8"/></g><path d="M56 48l40-12v30l-40-12z" fill="#ffe9a8" opacity=".35"/>';
+/** Four pictures say most of it. The rest is for whoever wants to know. */
+export const HELP = (touch: boolean): [string, string[]][] => [
+  ["In four pictures", [`<div class="cards">${draw(BUS + man(112, "#5fd0ff", 8), "<b>Stay ahead of the bus</b>")}${draw(`<path d="M150 30h-34M150 42h-30M150 54h-34" stroke="#cfe4ff" stroke-width="3" stroke-linecap="round"/>${man(96, "#ffd34d", 6)}${man(62, "#5fd0ff")}${man(30, "#ff8fb0")}`, "<b>Walk behind others</b>")}${draw(`<ellipse cx="75" cy="64" rx="24" ry="7" fill="none" stroke="#9dffb0" stroke-width="4"/><ellipse cx="75" cy="64" rx="44" ry="11" fill="none" stroke="#ffd34d" stroke-width="3" stroke-dasharray="7 5"/>${man(75, "#5fd0ff")}`, "<b>Step on the ring</b>")}${draw(`${man(52, "#ff8fb0", 10)}${man(78, "#5fd0ff", -4)}<path d="M45 40q16-9 32 0" stroke="#0b1030" stroke-width="7" stroke-linecap="round" fill="none"/>${man(122, "#8fe06a", 62)}`, "<b>Help, or trip them</b>")}</div>`]],
+  ["Winning", ["The bus honks, and then it comes for the last one. Does it get you? That costs a <b>heart</b>. No hearts left? Then you have to get on.", "The last one who still walks wins. Or the first one at the snack bar."]],
+  ["Buttons", [touch ? "<b>Left thumb</b>: up is faster, down is slower, left and right is steering." : "<b>WASD or arrows</b>: up is faster, down is slower.", `<b>${touch ? "Step" : "Space or click"}</b> on the ring, <b>${touch ? "Push" : "Shift or right click"}</b> to push, <b>${touch ? "Arm" : "E or middle click"}</b> to hold on to each other.`, "Do you lean over? Step to the side of the arrow."]],
+  ["On the bus", ["You come back as a crow, a car or a fan. Help your friends, or not.", "At a bus stop, whoever did the most may get off again."]],
+];
+
 /** The symbols that the kit does not have. */
 const SIGN: Record<string, string> = { Step: FOOT, "Arm in arm": ARMS, "Let go": ARMS, "Hop on": BIKE, Umbrella: BROLLY, Carry: "pull", "Help up": "five", "Shake!": "turn", "Shoo!": "boo", Trip: "kick", Honk: '<path d="M1 8h6L17 2v20L7 16H1z"/><path d="M19 7.500a6 6 0 0 1 0 9zM19 2.500a10 10 0 0 1 0 19v-3a7 7 0 0 0 0-13z"/>', Bottle: DROP.replace(' fill="#6fd0ff"', ""), Change: "swap", "Take lamp": "star", "Jump off": "jump", "Put down": "wait", Peel: "sausage", Hose: "spray" };
 const pic = (inside: string, cls = "") => el("i", { className: `pic ${cls}`, innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${inside}</svg>` });
@@ -34,6 +39,11 @@ export class Hud {
   labels: [string, string, string] = ["", "", ""];
   offer: Offer | null = null;
   private keys: Record<string, string> = {};
+  /** How long a big word is still on the screen: until then nothing else asks for your eyes, except the bus. */
+  private quiet = 0; private danger = false;
+  /** What you have already found out, one thing at a time: to walk behind somebody, the beat, and somebody's arm. */
+  private learned = Number(saved("walk-learned") || 0); private lesson = 0; private walked = 0;
+  private fork = el("div", { id: "fork", hidden: true }); private forkKey = "";
   private talk = new Map<string, { e: HTMLElement; t: number }>();
   private people: Someone[] = [];
   private card: Card = { name: "Should've Taken the Bus", icon: GAMES.walk.rounds!.dash!.icon ?? "", goal: "Don't end up on the bus!", about: "It drives right behind you and never gets tired. Stay together to save your legs. Be the last one who still walks.", colors: ["#e8622c", "#8c2350", "#ffd34d"] };
@@ -44,7 +54,7 @@ export class Hud {
     this.kit = new GameHud({ menu: onMenu });
     const L = this.legs;
     L.box.append(L.beat, el("div", { className: "row" }, L.foot, el("div", { className: "bar" }, L.fill, el("em"), el("em"), el("em")), L.bag), L.word);
-    $("hud").append(L.box);
+    $("hud").append(L.box, this.fork);
   }
 
   private once(id: string, key: string, build: () => (Node | string)[]): void {
@@ -54,10 +64,11 @@ export class Hud {
   }
 
   event(f: Fx, state: WalkState, me: string): void {
-    if (f.k === "news") this.kit.call(f.text, { small: f.sub, color: f.good ? "#ffd34d" : "#ff6b4a", seconds: 2.3 });
+    if (f.k === "news" && !(this.danger && f.good)) { this.quiet = 2.2; this.kit.call(f.text, { small: f.sub, color: f.good ? "#ffd34d" : "#ff6b4a", seconds: 2 }); }
     if (f.k === "say") { const old = this.talk.get(f.id); old?.e.remove(); const e = el("div", { className: "talk" }, f.text); $("plates").append(e); this.talk.set(f.id, { e, t: 2.4 }); }
     if (f.k === "card") {
-      const left = (this.people.find((p) => p.id === f.id)?.hearts ?? 1) - 0;
+      // The number comes with the event, because the score may still be on its way.
+      const left = f.n; if (f.id === me) this.quiet = 1.6;
       if (f.id === me) this.kit.call("Too slow!", { small: left > 1 ? `${left} hearts left` : "One heart left", color: "#ff5a4f", seconds: 1.5 }); else this.kit.tell(f.id, "is too slow");
     }
     if (f.k === "spared") { if (f.id === me) this.kit.call("Lucky!", { small: "The driver looked away", color: "#ff8fb0", seconds: 1.4 }); else this.kit.tell(f.id, "got lucky"); }
@@ -67,22 +78,41 @@ export class Hud {
   }
 
   /** One line for what matters most at this moment. */
-  private line(state: WalkState, content: Content, self: Player, gap: number): [string, boolean] {
+  private line(state: WalkState, content: Content, self: Player, gap: number, me: string): [string, boolean] {
     const W = content.world.main, here = spot(state.route, W, self.x), p = self;
     if (!p.alive) return [p.form === CAR ? "You are a car. Honk behind somebody!" : p.form === FAN ? "Wait for them with a high five, or the hose" : "You are a crow. Help them, or don't", false];
     if (state.things.has(p.by)) return ["Enjoy the ride!", false];
     if (p.by) return [`${state.players.get(p.by)?.name} carries you`, false];
-    if (gap < 6 && p.safe <= 0) return ["The bus is behind you! Walk!", true];
+    // First the bus.
+    if (state.hunt > 0 && state.prey === me && gap < 16) return [p.arm ? "He wants you! Hold on and walk!" : "He wants you! Walk!", true];
+    if (gap < 4.5 && p.safe <= 0) return ["The bus is right behind you!", true];
     if (p.down > 0) return ["", false];
+    // Then what you can do right here, but never something that no button or place offers.
     const train = [...state.things.values()].find((t) => t.kind === "train" && t.n && t.x > p.x - 1 && t.x - p.x < 45);
     if (train) return [train.n === 1 ? "Get across before it closes!" : "Wait for the train...", train.n === 1];
-    if (within(here, "fork", W)) { const l = [...state.players.values()].filter((q) => q.inGame && q.alive), n = l.filter((q) => q.y < 0).length, [a, b] = choices(content.levels[state.level] ?? Object.values(content.levels)[0], state.seed, here.part); return [`${TITLE[a][0]} ${n}  or  ${l.length - n} ${TITLE[b][0]}`, false]; }
+    if (within(here, "fork", W)) return ["", false];
     if (state.gust) return [state.gust < 0 ? "Wind from the right!" : "Wind from the left!", true];
     if (here.kind === "piano" && [...state.things.values()].some((t) => t.kind === "piano" && t.n > 0 && t.n < 3)) return ["The piano needs more people", false];
     if (within(here, "station", W) && p.y < 3) return ["Free coffee on the right", false];
-    if (p.legs < 14) return ["Your legs are gone. Take somebody's arm!", true];
-    if (within(here, "stop", W)) return ["Stand still to rest", false];
-    return ["", false];
+    if (within(here, "kebab", W) && [...state.things.values()].some((t) => t.kind === "van" && t.n)) return ["Kebab! Stand still at the window", false];
+    if (p.legs < 14) return [this.labels[2] === "Arm in arm" ? "Your legs are gone. Take an arm!" : p.near < 2 ? "Your legs are gone. Walk behind somebody" : "", false];
+    if (within(here, "stop", W) && gap > 9) return ["Bus stop: stand still to rest", false];
+    return [this.teach(p, state), false];
+  }
+
+  /** The first evening: one thing at a time, and the next one when you have done it. */
+  private teach(p: Player, state: WalkState): string {
+    const n = this.learned; if (n >= 3 || !p.alive) return "";
+    if (n === 0 && p.near > 1) this.lesson += 1 / 60; if (n === 1 && p.groove >= 2) this.lesson = 9; if (n === 2 && p.arm) this.lesson = 9;
+    if (this.lesson > 2.5 || (n === 2 && this.walked > 75)) { this.learned++; this.lesson = 0; save("walk-learned", String(this.learned)); }
+    void state; return n === 0 ? "Walk close to others: your legs last longer" : n === 1 ? (this.labels[0] === "Step" ? "Press Step when the ring is at your feet" : "") : this.labels[2] === "Arm in arm" ? "Tired? Take somebody's arm" : "";
+  }
+  /** Two ways: an arrow and a name on each side, and who walks there. */
+  private drawFork(state: WalkState, content: Content, self: Player | undefined): void {
+    const W = content.world.main, here = self ? spot(state.route, W, self.x) : null, on = !!here && !!self?.alive && state.phase === "playing" && here.kind === "fork" && here.u > 2 && here.u < 0.84 * W.part; if (this.fork.hidden !== !on) this.fork.hidden = !on; if (!on) { this.forkKey = ""; return; }
+    const names = choices(content.levels[state.level] ?? Object.values(content.levels)[0], state.seed, here!.part), sides = [0, 1].map((s) => [...state.players.values()].filter((q) => q.inGame && q.alive && (q.y < 0 ? 0 : 1) === s).map((q) => colorOf(q)));
+    const key = JSON.stringify([names, sides, self!.y < 0]); if (key === this.forkKey) return; this.forkKey = key;
+    this.fork.replaceChildren(...[0, 1].map((s) => el("div", { className: `way ${s ? "right" : "left"} ${(self!.y < 0 ? 0 : 1) === s ? "mine" : ""}` }, pic('<path d="M22 8.500H12V2L1 12l11 10v-6.500h10z"/>', "arrow"), el("b", {}, TITLE[names[s]][0]), el("span", { className: "heads" }, ...sides[s].map((c) => { const d = el("i"); d.style.background = c; return d; })))));
   }
 
   update(state: WalkState, content: Content, me: string, view: View, touch: boolean, own: { legs: number; groove: number } | null, down: (k: "a" | "b" | "c") => boolean, ready: [number, number, number], dt: number): void {
@@ -94,7 +124,7 @@ export class Hud {
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.out = !p.alive; s.place = p.place; s.hearts = p.alive ? Math.max(1, mode.warnings - p.cards) + p.hearts : 0; s.text = `${p.kos} m`;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.out = !p.alive; s.place = p.place; s.hearts = heartsOf(p, mode.warnings); s.text = `${p.kos} m`;
     }
     this.people.length = i;
     const how = ["Step", "Push", "Arm in arm"], tips = ["Step on the beat", "Push", "Arm in arm"], actions: Action[] = (["a", "b", "c"] as const).map((k, n) => {
@@ -103,15 +133,16 @@ export class Hud {
     });
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: view.spots, own: true, hold: view.busy, winner: undefined,
-      badge: (id) => { const p = state.players.get(id); return !p?.alive || id === me ? "" : p.down > 0 ? "Help!" : p.snake > 0 ? "Snake" : p.legs < 16 ? "Tired" : ""; },
+      badge: (id) => { const p = state.players.get(id); return !p?.alive || id === me ? "" : p.down > 0 ? "Help!" : p.snake > 0 ? "Snake" : state.prey === id ? "Run!" : ""; },
     }, dt);
     if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, n) => { if (this.labels[n]) this.kit.dress(b, this.labels[n], SIGN[this.labels[n]] as Sign | undefined); });
 
     // ---- below the mirror: the bus, everybody in front of it, and how far it still is
     $("road").hidden = !live;
     if (live) this.drawRoad(state, content, me);
-    const gap = self ? self.x - state.bus : 99, [text, bad] = live && self?.inGame ? this.line(state, content, self, gap) : ["", false];
-    $("tip").hidden = !text; $("tip").classList.toggle("bad", bad);
+    const gap = self ? self.x - state.bus : 99, [text, bad] = live && self?.inGame ? this.line(state, content, self, gap, me) : ["", false];
+    this.quiet -= dt; this.walked = self ? self.x : 0; this.danger = bad && gap < 12; this.drawFork(state, content, self);
+    $("tip").hidden = !text || (this.quiet > 0 && !this.danger); $("tip").classList.toggle("bad", bad);
     this.once("tip", text, () => { const e = $("tip"); e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); return [el("span", {}, text)]; });
     document.body.classList.toggle("chased", live && walking && gap < 6 && self!.safe <= 0);
     document.body.classList.toggle("final", live && !!self && self.x > last);
@@ -139,7 +170,7 @@ export class Hud {
     L.fill.style.width = `${legs}%`;
     L.box.className = `${legs < 25 ? "low" : legs < 50 ? "mid" : ""} ${state}`;
     L.box.style.setProperty("--fast", `${Math.max(0.35, 1.5 - Math.abs(L.rate) * 0.35).toFixed(2)}s`);
-    setText(L.word, state === "up" ? "New legs!" : legs < 25 && !easy ? "Slow down!" : alone ? "All the wind is yours" : easy ? "Out of the wind" : "Walk with others");
+    setText(L.word, state === "up" ? "New legs!" : alone ? "All the wind is yours" : easy ? "Out of the wind" : "");
     const pips = String(own.groove); if (L.beat.dataset.n !== pips) { L.beat.dataset.n = pips; L.beat.replaceChildren(...Array.from({ length: 5 }, (_, n) => { const e = pic(FOOT, n < own.groove ? "on" : ""); if (n % 2) e.classList.add("other"); return e; })); }
     const bag = self.bag + (self.snake > 0 ? "s" : ""); if (L.bag.dataset.n !== bag) { L.bag.dataset.n = bag; L.bag.replaceChildren(...[...bag].map((b) => pic(b === "w" ? DROP : b === "f" ? BUN : SNAKE))); }
   }

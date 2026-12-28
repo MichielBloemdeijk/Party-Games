@@ -14,6 +14,8 @@ export interface Piece {
   offered: (part: number) => [string, string];
   /** Put what turns in here. */
   spin: Set<THREE.Object3D>;
+  /** What stands still, and becomes one shape. */
+  fixed?: THREE.Group;
 }
 const boards = new Map<string, THREE.Material>();
 /** A painted board. The first line is big. */
@@ -44,7 +46,7 @@ const wires = new THREE.LineBasicMaterial({ color: "#1d1a26" }), rope = new THRE
 /** Everything next to and on the road that does not move. */
 export function dress(D: Piece): void {
   const { g, P, W, x0, x1, kind, at, part, light } = D, fixed = new THREE.Group(), edge = W.half + W.verge, v = new THREE.Vector3(), L = W.part;
-  g.add(fixed);
+  g.add(fixed); D.fixed = fixed;
   /** A group on the road: +x is ahead, +z is right. */
   const spot = (x: number, y: number, up = P.land(x, y)) => { const o = new THREE.Group(); P.at(x, y, up, o.position); o.rotation.y = -P.turn(x); fixed.add(o); return o; };
   const here = (x: number) => x >= x0 && x < x1, B = G.box, T = G.tube;
@@ -200,6 +202,7 @@ function station(D: Piece, spot: Spot, here: (x: number) => boolean): void {
 }
 const WHITE = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.75, 1.85) }), WARM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.05, 0.55) });
 
+const o_ = (D: Piece) => { const g = D.fixed!; return g; };
 /** Houses with their lights on, and the snack bar at the end. */
 function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   const { g, P, x0, x1, at, W, stretch } = D, edge = W.half + W.verge, end = at + stretch, mid = (x0 + x1) / 2;
@@ -228,8 +231,12 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   // Over the shop windows an awning, and now and then a sign that sticks out
   for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2, c = x + w / 2; if (c > at + 6 && c < end + 2 && x + w <= x1 + 1 && luck(x, s + 21) < 0.6) { const o = spot(c, s * (edge + 1.25 + luck(x, s + 3) * 1.1), 0), k = Math.floor(luck(x, s + 22) * AWNINGS.length), many = Math.max(5, Math.round((w - 0.9) / 0.62)); for (let i = 0; i < many; i++) { const q = ((i + 0.5) / many - 0.5) * (w - 0.8), m = mat(i % 2 ? "#fff3e0" : AWNINGS[k]); put(o, G.box, m, q, 2.72, 0, [(w - 0.8) / many, 0.07, 1.5]).rotation.x = s * -0.42 * -1 * -1; put(o, G.ball, m, q, 2.4, s * -0.7, [(w - 0.8) / many / 2, 0.17, 0.05]); } if (luck(x, s + 23) < 0.5) { put(o, G.box, mat("#2c2434"), w / 2 - 0.5, 4.1, 0.1 * s, [0.06, 0.06, 1.3]); put(o, G.coin, mat(AWNINGS[(k + 1) % 5]), w / 2 - 0.5, 3.6, -0.35 * s, [0.42, 0.12, 0.42]).rotation.z = Math.PI / 2; } } x += w; }
   if (n) { P.at(mid, 0, -0.04, wall.position); wall.rotation.y = -P.turn(mid); const m = town.mesh(true); m.receiveShadow = false; wall.add(m); wall.userData.free = m.userData.free; g.add(wall); }
-  // Little lamps over the road, more of them the closer you get
-  for (let x = Math.ceil(x0 / 10) * 10; x < x1; x += x > end - 70 ? 10 : 20) if (x > at + 20 && x < end) for (let k = 0; k <= 12; k++) { const y = (k / 12 - 0.5) * 2, z = 5.6 - (1 - y * y) * 1.3, o = spot(x, y * (edge + 1.8), z); put(o, G.ball, BULBS[(k + Math.round(x / 10)) % 4], 0, 0, 0, 0.11, false); put(o, G.box, mat("#241f30"), 0, 0.12, 0, [0.03, 0.03, 1.4]); }
+  // Little lamps on one long cable over the road, more of them the closer you get
+  for (let x = Math.ceil(x0 / 10) * 10; x < x1; x += x > end - 70 ? 10 : 20) if (x > at + 20 && x < end - 3) {
+    const wide = edge + 2.2, hang = (y: number) => 5.9 - (1 - (y / wide) ** 2) * 1.35, line = Array.from({ length: 15 }, (_, k) => { const y = (k / 14 - 0.5) * 2 * wide; return P.at(x + Math.sin(k * 0.9 + x) * 0.05, y, hang(y)); });
+    const cable = put(o_(D), new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 26, 0.022, 4), mat("#241f30"), 0, 0, 0, 1, false); cable.userData.own = true;
+    for (let k = 0; k < 13; k++) { const y = ((k + 0.5) / 13 - 0.5) * 2 * wide, o = spot(x + Math.sin(((y / wide + 1) * 7) * 0.9 + x) * 0.05, y, hang(y)); put(o, G.tube, mat("#241f30"), 0, -0.06, 0, [0.035, 0.09, 0.035], false); put(o, G.ball, BULBS[(k + Math.round(x / 10)) % 4], 0, -0.18, 0, [0.095, 0.12, 0.095], false); }
+  }
   for (let x = x0 + 4; x < x1; x += 7) if (x > at + 8 && x < end - 4) for (const s of [-1, 1]) if (luck(x, s + 8) < 0.7) { const o = spot(x, s * (edge - 0.2)), k = luck(x, s + 9); if (k < 0.45) { put(o, G.soft, mat("#7a5440"), 0, 0.25, 0, [1.3, 0.5, 0.5]); for (let i = 0; i < 5; i++) put(o, G.low, mat(["#e8506a", "#ffd76a", "#c86ae0"][i % 3]), i * 0.26 - 0.52, 0.62, 0, 0.17); } else if (k < 0.75) { for (const q of [-0.45, 0.45]) put(o, G.ring, mat("#2c2a38"), q, 0.36, 0, [0.34, 0.4, 0.34]).rotation.x = Math.PI / 2; put(o, G.box, mat(k < 0.6 ? "#d9584f" : "#4a8ad0"), 0, 0.62, 0, [0.8, 0.07, 0.05]); put(o, G.box, mat("#2c2a38"), -0.3, 0.9, 0, [0.3, 0.07, 0.14]); } else { put(o, G.coin, mat("#5a6a78"), 0, 0.55, 0, [0.33, 1.1, 0.33]); } }
   if (!here(end - 0.01)) return;
   snackbar(spot(end + 7.4, 0, -0.02));
@@ -242,15 +249,24 @@ const GOODS = [["#2f7a5c", "#8a3a4a", "#c98a2c"], ["#c9853c", "#a8602c", "#e0a85
 const AWNINGS = ["#d8443c", "#3f8a78", "#e8a02c", "#4a68b8", "#c2527e"];
 const BULBS = ["#ffd27a", "#ff8a6a", "#8ae0ff", "#ffa0d8"].map((c) => { const m = new THREE.MeshBasicMaterial({ color: c }); m.color.multiplyScalar(1.9); return m; }), FRIES = mat("#ffcf4a", { glow: 0.3 });
 
-/** The end of every evening: a counter with a light on, a name in neon, and the smell of hot fat. The road ends at its door. */
+/** The end of every evening: an open hatch full of light, a name in neon, and the smell of hot fat. The road ends at its counter. Who works there is in finale.ts. */
 function snackbar(o: THREE.Object3D): void {
-  const cream = mat("#f3e6cc"), red = mat("#d8443c"), dark = mat("#2c2434"), steel = mat("#c9ccd8", { metal: 0.6, rough: 0.3 });
-  put(o, G.soft, cream, 0.6, 2, 0, [6, 4.2, 15]); put(o, G.soft, dark, 0.6, 4.25, 0, [6.6, 0.4, 15.6]); put(o, G.box, red, -2.44, 0.55, 0, [0.1, 1, 14.6]);
-  put(o, G.box, WARM, -2.44, 2, 0, [0.06, 1.9, 13.4], false); for (let i = 0; i < 8; i++) put(o, G.box, cream, -2.5, 2, -6.65 + i * 1.9, [0.12, 2, 0.14]); put(o, G.soft, steel, -2.75, 1.08, 0, [0.9, 0.12, 13.8]);
-  for (let i = 0; i < 17; i++) { const s = put(o, G.box, mat(i % 2 ? "#fff8ea" : "#e0483c"), -3.35, 3.2, -7.2 + i * 0.9, [2, 0.09, 0.9]); s.rotation.z = 0.36; put(o, G.ball, mat(i % 2 ? "#fff8ea" : "#e0483c"), -4.26, 2.84, -7.2 + i * 0.9, [0.1, 0.16, 0.44]); }
-  // The one behind the counter, who has seen it all
-  put(o, G.plush, mat("#f6f2ea"), -1.9, 1.6, 2.6, [0.6, 1.1, 0.8]); put(o, G.ball, mat("#f0b48c"), -1.95, 2.5, 2.6, 0.36); put(o, G.plush, mat("#ffffff"), -1.95, 2.98, 2.6, [0.55, 0.42, 0.55]); for (const s of [-1, 1]) put(o, G.ball, mat("#1a1420"), -2.29, 2.56, 2.6 + s * 0.12, 0.045); put(o, G.box, mat("#6a4030"), -2.3, 2.4, 2.6, [0.06, 0.07, 0.3]);
-  for (let i = 0; i < 3; i++) put(o, G.coin, steel, -2.1, 1.25, -4 + i * 1.1, [0.36, 0.3, 0.36]);
-  put(o, G.soft, dark, -1.6, 6.5, 0, [0.5, 3.4, 11]); put(o, FACE, board("SNACKS", "still open", "#2a1038", "#ffe05a", 1, 3.4), -1.9, 6.5, 0, [1, 3, 10.4], false); for (const y of [4.95, 8.05]) put(o, G.box, NEON, -1.92, y, 0, [0.12, 0.12, 10.8], false); for (const z of [-5.35, 5.35]) put(o, G.box, NEON, -1.92, 6.5, z, [0.12, 3.2, 0.12], false);
+  const cream = mat("#f3e6cc"), red = mat("#d8443c"), dark = mat("#2c2434"), steel = mat("#c9ccd8", { metal: 0.6, rough: 0.3 }), tile = mat("#ffe2a8", { glow: 0.42 }), wood = mat("#8a5a3a"), W = 13.4;
+  // Outside: a red front, two walls, a roof and an awning.
+  put(o, G.soft, red, -2.2, 0.5, 0, [0.5, 1.05, W + 1.2]); for (let i = 0; i < 15; i++) put(o, G.box, cream, -2.47, 0.52, -6.6 + i * 0.943, [0.02, 0.74, 0.5], false); for (const z of [-1, 1]) { put(o, G.soft, cream, 0.6, 1.75, z * (W / 2 + 0.35), [6, 3.7, 0.7]); put(o, G.soft, red, -2.46, 1.75, z * (W / 2 + 0.35), [0.14, 3.6, 0.8]); }
+  put(o, G.soft, cream, 3.4, 1.75, 0, [0.4, 3.7, W + 1]); put(o, G.soft, dark, 0.5, 3.66, 0, [6.6, 0.34, W + 2]); put(o, G.soft, steel, -2.7, 1.1, 0, [1.15, 0.12, W + 0.5]);
+  for (let i = 0; i < 16; i++) { const m = mat(i % 2 ? "#fff8ea" : "#e0483c"), z = -(W + 1.2) / 2 + (i + 0.5) * ((W + 1.2) / 16), s = put(o, G.box, m, -3.2, 3.14, z, [1.9, 0.08, (W + 1.2) / 16]); s.rotation.z = 0.34; put(o, G.ball, m, -4.08, 2.78, z, [0.09, 0.15, (W + 1.2) / 32]); }
+  // Inside: warm tiles, a menu that shines, shelves, fryers, a grill, and lamps over the counter.
+  put(o, G.box, tile, 1.2, 1.8, 0, [0.1, 3.3, W], false); put(o, G.box, wood, -0.4, 0.06, 0, [4, 0.1, W], false); for (let z = -6; z <= 6; z += 1.5) put(o, G.box, mat("#e0a860", { glow: 0.25 }), 1.13, 1.8, z, [0.03, 3.2, 0.04], false); for (const y of [1.2, 2.1]) put(o, G.box, mat("#e0a860", { glow: 0.25 }), 1.13, y, 0, [0.03, 0.04, W], false);
+  for (const [z, a, b, c] of [[-4.2, "Fries", "2.19", "#8c2350"], [-1.35, "Kebab", "still warm", "#2f6f94"], [3.5, "Soup", "do not ask", "#3e7a54"]] as const) put(o, FACE, board(a, b, c, "#fff3c8", 1.2), 1.1, 2.55, z, [1, 1, 2.2], false);
+  put(o, G.soft, steel, 0.5, 0.75, 0, [1.1, 1.3, W - 0.6], false); for (let i = 0; i < 4; i++) { const z = -5 + i * 1.25; put(o, G.soft, dark, 0.3, 1.42, z, [0.7, 0.1, 0.9], false); put(o, G.box, mat("#ffb52e", { glow: 0.5 }), 0.3, 1.475, z, [0.56, 0.02, 0.74], false); put(o, G.tube, steel, -0.1, 1.58, z, [0.02, 0.5, 0.02], false).rotation.z = 1.1; }
+  put(o, G.tube, mat("#b0603a", { glow: 0.12 }), 0.35, 2.05, 5.6, [0.34, 1.15, 0.34], false); put(o, G.tube, mat("#8a4028"), 0.35, 2.68, 5.6, [0.24, 0.14, 0.24], false); put(o, G.box, mat("#ff5a2a", { glow: 1 }), 0.78, 2.05, 5.6, [0.05, 1, 0.6], false);
+  for (let i = 0; i < 9; i++) if (i < 3 || i > 5) { const z = -6 + i * 1.5; put(o, G.tube, dark, -2.1, 2.75, z, [0.015, 0.5, 0.015], false); put(o, G.cone, red, -2.1, 2.5, z, [0.2, 0.2, 0.2], false); put(o, G.ball, WARM, -2.1, 2.4, z, 0.09, false); }
+  // On the counter: sauces, napkins, a bell, and a row of paper cones.
+  for (const [z, c] of [[-3.2, "#e8402f"], [-3, "#ffcf4a"], [-2.8, "#fff6e0"], [4, "#e8402f"], [4.2, "#ffcf4a"]] as const) { put(o, G.tube, mat(c), -2.75, 1.33, z, [0.065, 0.34, 0.065]); put(o, G.cone, mat(c), -2.75, 1.57, z, [0.05, 0.14, 0.05]); }
+  put(o, G.half, steel, -2.9, 1.17, 3.1, 0.12); put(o, G.ball, dark, -2.9, 1.3, 3.1, 0.025); put(o, G.soft, dark, -2.7, 1.27, -4.4, [0.3, 0.22, 0.3]); put(o, G.box, mat("#ffffff"), -2.7, 1.4, -4.4, [0.2, 0.1, 0.2]);
+  for (const z of [-5.6, -5.3, 5.4]) { put(o, G.cone, mat("#f6f0e2"), -2.7, 1.34, z, [0.12, 0.36, 0.12]).rotation.x = Math.PI; for (let i = 0; i < 5; i++) put(o, G.box, FRIES, -2.7 + Math.cos(i * 2.4) * 0.05, 1.56, z + Math.sin(i * 2.4) * 0.05, [0.03, 0.16, 0.03]); }
+  // Its name
+  for (const z of [-4, 4]) put(o, G.tube, dark, -1.6, 4, z, [0.07, 0.8, 0.07]); put(o, G.soft, dark, -1.6, 5.1, 0, [0.4, 2.3, 9.4]); put(o, FACE, board("SNACKS", "still open", "#2a1038", "#ffe05a", 1, 4), -1.82, 5.1, 0, [1, 2, 9], false); for (const y of [4.02, 6.18]) put(o, G.box, NEON, -1.84, y, 0, [0.1, 0.09, 9.3], false); for (const z of [-4.6, 4.6]) put(o, G.box, NEON, -1.84, 5.1, z, [0.1, 2.2, 0.09], false);
   void BARRIER;
 }
