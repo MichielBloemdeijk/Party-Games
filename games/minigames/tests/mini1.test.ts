@@ -26,18 +26,20 @@ const put = (p: Player, x: number, y: number, more: Partial<Player> = {}) => Obj
 const speed = (p: Player) => Math.hypot(p.vx, p.vy);
 
 describe("Magnets", () => {
+  /** The direction between a bumper and a pad. */
+  const C = Math.cos(0.4), Z = Math.sin(0.4);
   /** Two people close to each other, and one of them turns into the same colour. */
   const flip = (core: number, waited: number) => {
     const { people: [a, b], run, kind } = round("magnets", 2);
     kind("core")[0].v = 99; put(a, 4, 0, { tag: MINUS }); put(b, -4, 0, { tag: MINUS }); run(waited);
-    kind("core")[0].v = core; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0, vx: 0, vy: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0, vx: 0, vy: 0 });
+    kind("core")[0].v = core; put(a, 2.4 * C, 2.4 * Z, { tag: PLUS, alive: true, meter: 0, shield: 0, vx: 0, vy: 0 }); put(b, 3.6 * C, 3.6 * Z, { tag: MINUS, shield: 0, vx: 0, vy: 0 });
     run(DT, [{ a: true }]);
     return speed(b);
   };
   it("a flip after a long wait slings much further than a quick one", () => {
     const { people: [a, b], run, kind } = round("magnets", 2);
     kind("core")[0].v = 99; put(a, 4, 0, { tag: MINUS }); put(b, -4, 0, { tag: MINUS }); run(3.6); a.tag = PLUS; run(DT, [{ a: true }]); run(0.5);
-    kind("core")[0].v = 99; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0, vx: 0, vy: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0, vx: 0, vy: 0 }); run(DT, [{ a: true }]);
+    kind("core")[0].v = 99; put(a, 2.4 * C, 2.4 * Z, { tag: PLUS, alive: true, meter: 0, shield: 0, vx: 0, vy: 0 }); put(b, 3.6 * C, 3.6 * Z, { tag: MINUS, shield: 0, vx: 0, vy: 0 }); run(DT, [{ a: true }]);
     expect(flip(99, 3.6)).toBeGreaterThan(speed(b) * 2);
   });
   it("nobody slings far while the big magnet gets ready", () => { expect(flip(0.8, 3.6)).toBeLessThan(flip(99, 3.6) * 0.5); });
