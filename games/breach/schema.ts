@@ -92,3 +92,10 @@ export type Fx =
   | { k: "peek"; team: number }
   | { k: "open" }
   | { k: "cave" };
+
+/** Only for the achievements, so these never go to a player. */
+export type Note =
+  | { k: "broke"; id: string; team: number }
+  | { k: "build"; id: string }
+  /** Went down in a hazard. `by` is who pushed them, or "". */
+  | { k: "sank"; id: string; by: string };

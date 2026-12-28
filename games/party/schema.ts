@@ -34,6 +34,8 @@ export interface Seen {
   round: number; rounds: number;
   /** How many times this round counts. */
   times: number;
+  /** Whoever is last, and how many times this round counts for them on top of that. */
+  boost: { id: string; times: number } | null;
   guests: Record<string, Guest>; here: string[];
   /** Everybody, the best first. */
   order: string[];

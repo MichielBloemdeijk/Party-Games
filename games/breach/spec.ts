@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
-import { color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, color, fair, halfOrMore, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** Everything the forge sells, in the order of the keys 1 to 9. Things to wear come first, things to build last. */
 export const KINDS = ["pick", "sword", "bow", "armour", "bomb", "peek", "barricade", "spikes", "turret"] as const;
@@ -26,9 +26,9 @@ const cost = () => ({ wood: num(0, 0, 200), stone: num(0, 0, 200), iron: num(0, 
 // Distances are in units (one block). Times are in seconds.
 export const SPEC = {
   world: {
-    skin: pick("dwarves", SKIN_IDS, "Who you are and where. Only changes looks, sounds and words"),
-    materials: pick("shared", ["shared", "personal"], "Who can use what you dig up: your whole clan, or only you"),
-    gear: pick("personal", ["personal", "shared"], "Whether a better pickaxe, sword, bow or armour is for you, or for your whole clan"),
+    skin: fair(anyway, pick("dwarves", SKIN_IDS, "Who you are and where. Only changes looks, sounds and words")),
+    materials: fair(anyway, pick("shared", ["shared", "personal"], "Who can use what you dig up: your whole clan, or only you")),
+    gear: fair(anyway, pick("personal", ["personal", "shared"], "Whether a better pickaxe, sword, bow or armour is for you, or for your whole clan")),
     sharedPrice: num(0.5, 0, 2, "How much more shared gear costs for every other member of the clan"),
     speed: num(4.4, 1, 12, "Walking speed"),
     accel: num(45, 5, 200),
@@ -52,7 +52,7 @@ export const SPEC = {
     hear: num(6, 0, 40, "How close to the wall the others hear you dig"),
     hazardDamage: num(40, 0, 500, "Per second, for whoever stands in lava. A dash takes you over it"),
     hazardSpeed: num(0.5, 0.05, 1, "How fast you wade through lava, as a part of your walking speed"),
-    events: pick("both", ["both", "quake", "vein", "off"], "What happens while everybody prepares: earthquakes that open tunnels, and gem veins that appear"),
+    events: fair(anyway, pick("both", ["both", "quake", "vein", "off"], "What happens while everybody prepares: earthquakes that open tunnels, and gem veins that appear")),
     caveDamage: num(12, 0, 200, "Per second, for whoever is outside when the cave comes down"),
   },
   view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(13, 6, 40, "How many blocks you see from top to bottom") },
@@ -101,14 +101,14 @@ export const SPEC = {
   modes: {
     ...(({ respawn: _r, winBy: _w, koTarget: _k, timeLimit: _t, ...rest }) => rest)(MODE_FIELDS),
     about: text("", "Shown in the menu"),
-    teams: num(2, 2, 4, "Clans"),
+    teams: fair(anyway, num(2, 2, 4, "Clans")),
     winBy: pick("last", ["last"]),
     koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0),
     prepare: num(180, 5, 1800, "Seconds before the wall falls"),
     fight: num(75, 5, 1800, "Seconds of fighting before the cave starts to come down"),
     collapse: num(90, 5, 1800, "Seconds until nothing is left of it"),
-    winsNeeded: num(2, 1, 20, "Round wins to take the match"),
-    resultsTime: num(7, 0.5, 30),
+    winsNeeded: fair(halfOrMore, num(2, 1, 20, "Round wins to take the match")),
+    resultsTime: fair(anyway, num(7, 0.5, 30)),
   },
 } as const satisfies Record<string, Record<string, Field>>;
 

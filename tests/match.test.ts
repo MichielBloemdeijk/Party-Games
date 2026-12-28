@@ -24,7 +24,8 @@ test.each(allGames)("%s has a fair place for twelve people in every level and mo
     if (all[0].x === undefined) continue;
     for (const [i, p] of all.entries()) for (const q of all.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${level} ${mode}`).toBeGreaterThan(0.8);
   }
-  sim.toLobby();
+  // The first mode again, because in some modes bots come in groups.
+  sim.setMode(Object.keys(content.modes)[0]); sim.toLobby();
   for (const [p] of people) sim.removePlayer(p);
   expect([...sim.state.players].length).toBe(8);
 }, 60_000);
@@ -44,6 +45,19 @@ test.each(allGames)("%s goes on after somebody deletes the level or mode that is
   sim.contentChanged();
   expect([sim.state.level, sim.state.mode]).toEqual([Object.keys(content.levels)[0], Object.keys(content.modes)[0]]);
   sim.toLobby(); sim.startMatch(); sim.tick(1 / 60);
+});
+
+test.each(allGames)("%s only lets you pick a team that it has", async (id) => {
+  const def = await load(id), sim = create(def), { modes } = sim.content as { modes: Record<string, { teams: number }> };
+  sim.setBots(0); sim.toLobby(); sim.addPlayer("a", "a"); sim.addPlayer("b", "b");
+  for (const mode of Object.keys(modes)) {
+    sim.setMode(mode);
+    for (const team of [1, 2, 3, 4, 5, 6, 7, 0, -1, 1.5]) {
+      sim.setProfile("a", { team });
+      const p = sim.state.players.get("a")!;
+      if (modes[mode].teams >= 2) expect(p.team >= 1 && p.team <= modes[mode].teams, `${mode} ${team}`).toBe(true);
+    }
+  }
 });
 
 test.each(allGames)("%s reports who won", async (id) => {

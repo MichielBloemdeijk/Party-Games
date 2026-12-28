@@ -9,8 +9,8 @@ import { sounds } from "../../../core/client/game-sounds.ts";
 import { Help } from "../../../core/client/help.ts";
 import { lawCard, lawCards } from "../../../core/client/law-cards.ts";
 import { chord, tick, whoosh } from "../../../core/client/law-sounds.ts";
-import { RoundFrame, gameIcon, gameName, joinToWatch } from "../../../core/client/long.ts";
-import { GAMES } from "../../../core/client/games.ts";
+import { RoundFrame, gameAbout, gameIcon, gameName, joinToWatch } from "../../../core/client/long.ts";
+import { GAMES, roundImage } from "../../../core/client/games.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { face } from "../../../core/client/portraits.ts";
@@ -38,7 +38,7 @@ help?.set([
   ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: "party", points: "points", help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
 
 /** A collection of games as a picture: small tiles are short games, wide ones are long. */
 function collection(l: { long: string }): SVGSVGElement {
@@ -79,11 +79,13 @@ function top(...kids: (Node | string)[]): void {
 const clock = el("em", { className: "clock" });
 const title = (words: string, ...rest: (Node | string)[]) => el("h1", {}, words, ...rest);
 
+/** With its own picture a sign on top of it is not needed. */
+function picture(game: string): HTMLElement { const src = roundImage(game), own = src !== GAMES[game.split("/")[0]]?.image; return el("div", { className: `picture${own ? " own" : ""}` }, el("img", { src, alt: "" }), gameIcon(game)); }
 function option(game: string, i: number): HTMLElement {
   const s = seen!, voters = Object.keys(s.votes).filter((id) => s.votes[id] === i && s.guests[id]);
   return el("button", { className: `option${s.votes[me] === i ? " on" : ""}`, disabled: !mine() || part !== "vote", onclick: () => vote(i) },
-    el("div", { className: "picture" }, el("img", { src: GAMES[game.split("/")[0]]?.image ?? "", alt: "" }), gameIcon(game)),
-    el("b", {}, gameName(game)), el("span", {}, [from(game), minutes(game)].filter(Boolean).join(" · ")),
+    picture(game),
+    el("b", {}, gameName(game)), el("span", { className: "about" }, gameAbout(game)), el("span", {}, [from(game), minutes(game)].filter(Boolean).join(" · ")),
     el("div", { className: "voters" }, ...voters.map((id) => mug(id))));
 }
 
@@ -97,9 +99,10 @@ function build(): void {
     const chosen = Object.keys(s.votes).length;
     top(title(s.times > 1 ? "The last one counts double" : "What do we play next?"), el("p", {}, clock, mine() ? s.votes[me] === undefined ? "Tap a game. Every vote is a ticket for the wheel." : `${chosen} of ${s.here.length} voted` : "Everybody is voting"));
     cards.replaceChildren(...s.options.map(option));
+    if (s.boost && s.writer !== s.boost.id) dock.append(...behind());
     if (s.writer) dock.append(s.writer === me && !s.law
-      ? el("div", { className: "laws" }, el("p", {}, "You are last, so choose a law"), lawCards(s.cards, s.law, (l) => { chime(true); send({ k: "law", law: l }); }))
-      : el("p", { className: "writer" }, mug(s.writer), s.writer === me ? "You wrote the law: " : name(s.writer), s.law ? s.writer === me ? el("b", {}, LAWS[s.law][0]) : " wrote a law. You will see it soon" : " is last, and chooses a law"));
+      ? el("div", { className: "laws" }, el("p", {}, s.boost?.id === me ? `You are last: ${s.boost.times === 2 ? "double points" : `points × ${s.boost.times}`}. Choose a law:` : "You are last, so you make the rules. Choose a law:"), lawCards(s.cards, s.law, (l) => { chime(true); send({ k: "law", law: l }); }))
+      : el("p", { className: "writer" }, mug(s.writer), s.writer === me ? "You wrote the law: " : name(s.writer), s.law ? s.writer === me ? el("b", {}, LAWS[s.law][0]) : " wrote a law. You will see it soon" : s.boost?.id === s.writer ? ` is last: ${s.boost.times === 2 ? "double" : `${s.boost.times} times the`} points, and chooses a law` : " is last, and chooses a law"));
   }
   if (part === "draw") {
     top(title("The wheel turns"));
@@ -135,6 +138,12 @@ function close(): string {
   return i ? d ? `${p} behind ${at(i - 1).name}` : `As many as ${at(i - 1).name}` : d ? `You lead by ${p}` : "You lead by a hair";
 }
 const nth = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
+/** Whoever is last can come back in this round. */
+function behind(): HTMLElement[] {
+  const s = seen!, b = s.boost; if (!b || !s.guests[b.id]) return [];
+  const more = b.times === 2 ? "double" : `${b.times} times as many`;
+  return [el("p", { className: "behind" }, mug(b.id), b.id === me ? "You are last, so you get " : `${s.guests[b.id].name} is last and gets `, el("b", {}, `${more} points`))];
+}
 /** After the wheel: what everybody is about to play. */
 function reveal(): void {
   const s = seen!, game = s.options[s.won], [a, b, c] = worths();
@@ -142,7 +151,7 @@ function reveal(): void {
   $("cards").className = "reveal";
   $("cards").replaceChildren(el("div", { className: "bill" },
     el("div", { className: "badge" }, el("i", { className: "burst" }), gameIcon(game)),
-    el("div", {}, el("small", {}, s.round >= s.rounds && s.rounds > 1 ? s.trip?.stake?.title ?? "" : "Next up"), el("h1", {}, gameName(game)), el("p", {}, s.trip?.stake?.about ?? ""), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, "Counts double")] : [])),
+    el("div", {}, el("small", {}, s.round >= s.rounds && s.rounds > 1 ? s.trip?.stake?.title ?? "" : "Next up"), el("h1", {}, gameName(game)), el("p", {}, gameAbout(game)), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, "Counts double")] : [])), ...behind(),
       ...(s.law ? [lawCard(s.law, { extra: mug(s.writer), over: [`“${s.title}”, by ${s.writer === me ? "you" : s.guests[s.writer]?.name ?? "nobody"}`] })] : []))));
 }
 

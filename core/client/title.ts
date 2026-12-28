@@ -1,12 +1,14 @@
 import "./title.css";
 import type { GameInfo, Overview } from "../shared/game.ts";
 import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
+import { BoardsPane } from "./boards.ts";
 import { COLORS } from "./character.ts";
 import { chime } from "./chime.ts";
 import { go, raise } from "./curtain.ts";
 import { $, el, setText, toast } from "./dom.ts";
 import { GAMES, count, overview } from "./games.ts";
 import { accelerationHint } from "./hint.ts";
+import { AchievementList } from "./list.ts";
 import { becomePlayer, playerCode, save, saved } from "./player.ts";
 import { TitleScene } from "./title-scene.ts";
 import { Wardrobe } from "./wardrobe.ts";
@@ -42,6 +44,8 @@ const enter = (id: string, live = false) => go(GAMES[id].href + (live ? "#join" 
 const onward = entry("Continue", "", () => {}, "main"), war = entry("War", "Conquer the galaxy from your own ship", () => enter("war")), party = entry("Party", "Rounds from every game, one winner", () => enter("party"));
 onward.root.hidden = true;
 const small = (label: string, page: Page) => el("button", { className: "small", onclick: () => { chime(true); show(page); } }, label);
+const boards = new BoardsPane(), earnable = new AchievementList();
+for (const b of [boards.button, earnable.button]) { b.classList.add("small"); b.addEventListener("click", () => chime(true)); }
 const share = el("div", { className: "share" });
 
 const statuses: Record<string, HTMLElement> = {};
@@ -60,7 +64,7 @@ const done = el("button", { className: "big", onclick: () => { for (const k of [
 const pages: Record<Page, HTMLElement> = {
   home: el("section", { className: "home" },
     el("h1", { className: "logo" }, el("span", {}, "Party"), el("span", {}, "Games")),
-    el("nav", {}, onward.root, war.root, party.root, el("div", { className: "row" }, small("Character", "you"), small("Free play", "free"), small("Settings", "settings"))),
+    el("nav", {}, onward.root, war.root, party.root, el("div", { className: "row" }, small("Character", "you"), small("Free play", "free"), small("Settings", "settings")), el("div", { className: "row won" }, boards.button, earnable.button)),
     ...accelerationHint()),
   you: el("section", { className: "sheet you" }, el("h2", {}, newHere ? "Who are you?" : "Your character"), wardrobe.root, done),
   free: el("section", { className: "sheet free" }, el("header", {}, el("h2", {}, "Free play"), back()), el("p", { className: "note" }, "Any game by itself, to practise or just for fun."), el("div", { className: "cards" }, ...cards)),
@@ -113,7 +117,11 @@ function news(now: Overview | null): void {
   }
 }
 async function refresh(): Promise<void> {
-  if (!document.hidden) news(await overview());
+  if (!document.hidden) {
+    news(await overview());
+    // Only when the games have started, there is something to earn.
+    if (earnable.button.hidden) void earnable.refresh();
+  }
   setTimeout(refresh, 2000);
 }
 void refresh();
