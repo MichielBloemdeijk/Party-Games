@@ -30,6 +30,33 @@ There are two looks. Everybody picks their own in the menu, and they show the sa
 
 All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system, equally strong ones go back damaged, and protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
 
+## The campaign
+
+The mode Campaign: One Evening is Flare with the other games in it: four chapters, meant for about two and a half hours. The mode Campaign has twelve, for a few days. People can vote for more or fewer chapters while they play. The other modes don't change.
+
+1. **Plan.** In secret, as always.
+2. **Play.** Every second round there is a game first. The most contested sector picks it, and the laws of that sector count.
+3. **Resolve.** All fleets move at once. The best third in the game fights one stronger this round, attacking and defending, and between equally strong fleets the finishing order decides.
+4. **Law.** Whoever came last writes a law for that sector. A sector has at most two.
+
+- Nobody is ever out: a Capital and the systems next to it can't be taken. Without the second part, simulated empires could end with 2 systems.
+- Yellow stars and blue giants give energy for fleets, red dwarfs minerals for improvements, and nebulas science for ideas.
+- After a chapter there are stars for systems, for more than half of a sector (double for all of it), for wonders and for secret goals. Later chapters are worth more. Whoever is last picks a rule for the next one.
+- Chapter 2 opens science, ideas, deals and the market, and chapter 3 wonders.
+- At the end there are two winners: most stars, and the finale. That is a battle in real time over the same galaxy, in acts, while the black hole eats it.
+- It needs two thirds of the people. Otherwise it waits, and after 20 minutes half is enough. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, Go on with it in the menu brings it back.
+- After a chapter there is time to visit your ship and open the crates that it got. A ship with the right parts gives a little back: at most `shipGift` (2) of energy, minerals or science.
+- Everybody also has a planet in the ship. Laws, sectors you won, finished wonders, wins and prizes from every campaign stand there. During a break a tap on a name or a Capital brings you to the planet of that person, when the ship is running.
+- Every second chapter ends with a big game of a few minutes, such as Breach, and without laws.
+- At the end everybody gets a prize, and there are graphs of the stars, systems, crowns and every game. They stay for half an hour, or until the host starts something new.
+- `/flare?watch` shows the map without buttons, for a big screen.
+
+The games come from whichever other games are running and have `rounds` in their `game.json`, so start more than Flare alone: `npm run dev flare crumble splat`.
+
+**The balance.** `npx tsx games/flare/training/campaign.ts 10 40` plays 40 campaigns with ten computer players who are not equally good at the games. One run of 40 says little, because the outcome varies a lot (8 to 28%), so use several seeds. Over 200 campaigns with a game every second round, the best of them became Emperor in 20%, where chance is 10%, and whoever led halfway won 49%. With a game every round the first number was 25%, every third round 16%. 
+
+Whoever has the most stars should not also win the last battle too often. That was so in 33 to 39% of the campaigns, and the last four had no chance. The reason was not only that the largest empire started with more: neighbours in a crowded corner had to share the same places. Now every Capital has two places of its own (`lastPlaces`), and everybody has at least three fleets (`lastFleets`). Over 400 campaigns with ten empires the same one wins both in 17%, and by place in stars the chances to win the last battle are 17, 18, 15, 11, 12, 8, 6, 6, 3 and 4%. With seven empires it is also 17%, over 300 campaigns. `lastPlaces=3` makes it 24%. `npm run playthrough 8 campaign` plays them with the real games, restarts and people who walk away, and says what goes wrong. Add settings to try them, such as `every=3`.
+
 ## Where things are
 
 Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
@@ -43,8 +70,11 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `sim.ts`, `drafts.ts` | Planning, rounds, flares and winning, and what an empire may do in its plan |
 | `bots.ts`, `minds.ts` | How bots choose their orders, and the numbers that decide what they care about |
 | `foresight.ts` | How Expert bots compare plans by guessing what their neighbours do |
-| `training/` | Bots playing each other without a screen, for [ratings and training](#training-the-bots) |
-| `client/` | Models and the two looks (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
+| `campaign.ts`, `campaign-sim.ts` | The rules of the campaign, and how its rounds follow each other, with saving and waiting |
+| `campaign-story.ts` | What is counted for the graphs, and the prizes that only the campaign has |
+| `campaign-bots.ts`, `campaign-finale.ts` | What bots do with laws, ideas, deals and wonders, and how the galaxy becomes the map of the finale |
+| `training/` | Bots playing each other without a screen, for [ratings and training](#training-the-bots). `campaign.ts` plays whole campaigns |
+| `client/` | Models and the two looks (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds. The `campaign` files are what a campaign adds |
 
 ## Training the bots
 

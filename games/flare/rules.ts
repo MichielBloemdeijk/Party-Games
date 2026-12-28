@@ -1,5 +1,5 @@
 import { AROUND, LAND, PLANETS, SIZE, isOpen, wedgeOf } from "./map.ts";
-import type { Content } from "./spec.ts";
+import type { Content, Kind } from "./spec.ts";
 
 /** The rules that the server, the bots and the screen all need. Nothing in here changes the board. */
 
@@ -19,6 +19,24 @@ export interface Board {
   /** 1 = this fleet has moved. */
   done: Cells; build: Cells; wreck: Cells;
 }
+/** The advantages of an empire. */
+export interface Perks { rangeBonus: number; industryDiscount: number; shieldBonus: number; raidEnergy: number; flareEnergy: number; upkeepDiscount: number; coreBonus: number }
+/** What is different in a campaign, see campaign.ts. Capitals can't be taken, and improvements cost minerals. */
+export interface Extra {
+  /** Of whoever is planning. */
+  readonly minerals: number;
+  perks(owner: number): Perks;
+  /** The systems of this owner are easier to take. 0 = nobody. */
+  weak: number;
+  /** This resource comes in double. */
+  boom: Kind | "";
+  /** The systems next to a Capital are safe too. */
+  homes: boolean;
+  /** Nebulas give science. */
+  science: boolean;
+  /** What a red dwarf, a nebula, a Capital and mining worlds there give. */
+  dwarf: number; nebula: number; core: number; mineMinerals: number; mineScience: number;
+}
 export interface World {
   board: Board; content: Content;
   /** Who owned what when this round began. Everything you do starts from there. */
@@ -27,6 +45,8 @@ export interface World {
   cls(owner: number): string; team(owner: number): number;
   /** The direction that was swept last round plus 1, or 0. */
   lit: number;
+  /** Only in a campaign. */
+  extra?: Extra;
 }
 export type Improvement = "mine" | "shield" | "fort" | "gate";
 export type Buildable = "ship1" | "ship2" | "ship3" | "ship4" | Improvement;
@@ -36,9 +56,9 @@ export const isShip = (b: Buildable) => b.startsWith("ship");
 export type Order = { k: "move"; from: number; to: number } | { k: "build"; what: Buildable; at: number } | { k: "undo" } | { k: "end" } | { k: "open" } | { k: "sync" };
 
 export const shipDef = (c: Content, strength: number) => { const all = Object.values(c.ships); return all[Math.min(all.length, strength) - 1]; };
-const EQUAL = { rangeBonus: 0, industryDiscount: 0, shieldBonus: 0, raidEnergy: 0, flareEnergy: 0 };
+const EQUAL: Omit<Perks, "upkeepDiscount" | "coreBonus"> = { rangeBonus: 0, industryDiscount: 0, shieldBonus: 0, raidEnergy: 0, flareEnergy: 0 };
 /** The advantages of an owner. Without factions nobody has any. */
-export const faction = (w: World, owner: number) => (w.content.world.main.factions ? w.content.classes[w.cls(owner)] ?? Object.values(w.content.classes)[0] : EQUAL);
+export const faction = (w: World, owner: number) => (w.extra && owner ? w.extra.perks(owner) : w.content.world.main.factions ? w.content.classes[w.cls(owner)] ?? Object.values(w.content.classes)[0] : EQUAL);
 export const friends = (w: World, a: number, b: number) => a === b || (a > 0 && b > 0 && w.team(a) > 0 && w.team(a) === w.team(b));
 /** The systems at the other end of the hyperspace lanes. */
 export const linked = (b: Board, i: number): readonly number[] => (LINKS[i * 64 + b.lanes[i]] ??= AROUND[i].filter((_, k) => (b.lanes[i] >> k) & 1));
@@ -85,6 +105,7 @@ export function defence(w: World, i: number, power: Set<number>): number {
     if (b.build[j] & BUILD.CORE) d = Math.max(d, rules.coreDefence);
   }
   for (const j of covered(w, i)) if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) d = Math.max(d, (b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence) + faction(w, owner).shieldBonus);
+  if (d && w.extra?.weak === owner) d--;
   return d + (d && b.land[i] === LAND.NEBULA ? rules.nebulaDefence : 0);
 }
 /** The protection of a system without counting fleets. */
@@ -95,6 +116,8 @@ export function standing(w: World, i: number, power: ReadonlySet<number>): numbe
   for (const j of covered(w, i)) if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) d = Math.max(d, b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence);
   return d;
 }
+/** In a campaign nobody can enter a Capital, or the systems of its owner next to it. So everybody always has a home to come back from. */
+export const closed = (w: World, i: number) => !!w.extra && w.board.owner[i] > 0 && (!!(w.board.build[i] & BUILD.CORE) || (w.extra.homes && linked(w.board, i).some((j) => w.board.build[j] & BUILD.CORE && w.board.owner[j] === w.board.owner[i])));
 /** The strongest fleet can break through anything. */
 export const beats = (strength: number, def: number) => strength > def || strength >= MAX_SHIP;
 export function shielded(w: World, i: number, power: Set<number>): boolean {
@@ -127,7 +150,7 @@ export function reach(w: World, from: number, power: Power): Map<number, number>
         // Only what you held when the round began is safe to fly through. You can pass allies, but not stop there.
         if (friends(w, me, w.start[j])) queue.push(j);
         if (o === me && (!b.ship[j] || b.ship[j] + s <= MAX_SHIP)) out.set(j, i);
-      } else if (beats(s, defence(w, j, power(o)))) { steps.set(j, n); out.set(j, i); }
+      } else if (!closed(w, j) && beats(s, defence(w, j, power(o)))) { steps.set(j, n); out.set(j, i); }
     }
   }
   return out;
@@ -155,7 +178,7 @@ export function sites(w: World, owner: number, what: Buildable, power: Power): M
     if (!s) { if (w.start[i] === owner && !b.wreck[i] && fits(b, i, what as Improvement) && (what !== "mine" || canMine(b, i))) out.set(i, i); continue; }
     if (b.ship[i] + s <= MAX_SHIP) out.set(i, i);
     if (w.start[i] !== owner) continue;
-    for (const j of linked(b, i)) if (!out.has(j) && !friends(w, owner, b.owner[j]) && beats(s, defence(w, j, power(b.owner[j])))) out.set(j, i);
+    for (const j of linked(b, i)) if (!out.has(j) && !friends(w, owner, b.owner[j]) && !closed(w, j) && beats(s, defence(w, j, power(b.owner[j])))) out.set(j, i);
   }
   return out;
 }
@@ -164,19 +187,22 @@ export interface Budget { income: number; upkeep: number; net: number }
 export function systemYield(w: World, i: number): number {
   const b = w.board, r = w.content.world.main, kind = b.land[i];
   if (b.wreck[i]) return 0;
-  let v = kind === LAND.GIANT ? r.giantYield : kind === LAND.NEBULA ? 0 : r.systemYield;
+  // In a campaign red dwarfs give minerals, and nebulas science.
+  const other = w.extra && (kind === LAND.DWARF || kind === LAND.NEBULA);
+  let v = other ? 0 : kind === LAND.GIANT ? r.giantYield : kind === LAND.NEBULA ? 0 : r.systemYield;
   if (w.lit > 0 && wedgeOf(i) === w.lit - 1) v += 1 + faction(w, b.owner[i]).flareEnergy;
-  if (b.build[i] & BUILD.CORE) v += r.coreYield;
-  if (b.build[i] & BUILD.MINE) v += r.mineYield;
-  return v;
+  if (b.build[i] & BUILD.CORE) v += r.coreYield + (w.extra ? w.extra.core + w.extra.perks(b.owner[i]).coreBonus : 0);
+  if (b.build[i] & BUILD.MINE && !other) v += r.mineYield;
+  return w.extra?.boom === "energy" && !other ? v * 2 : v;
 }
 export function budget(w: World, owner: number, power: Set<number>): Budget {
   const b = w.board, r = w.content.world.main;
   let income = 0, upkeep = 0;
+  const pay = 1 - (w.extra?.perks(owner).upkeepDiscount ?? 0);
   for (let i = 0; i < SIZE; i++) {
     if (b.owner[i] !== owner) continue;
     if (power.has(i)) income += systemYield(w, i);
-    if (b.ship[i]) upkeep += shipDef(w.content, b.ship[i]).upkeep;
+    if (b.ship[i]) upkeep += shipDef(w.content, b.ship[i]).upkeep * pay;
     if (b.build[i] & BUILD.SHIELD) upkeep += r.shieldUpkeep;
     if (b.build[i] & BUILD.FORT) upkeep += r.fortUpkeep;
     if (b.build[i] & BUILD.GATE) upkeep += r.gateUpkeep;

@@ -99,7 +99,9 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
 
   const luck = () => rng() * (blunder && rng() < blunder ? 25 : loose);
   const danger4 = (i: number) => Math.max(threat[i], know.border[i] ? Math.round(m.alarm) : 0);
-  const land = (i: number) => (b.land[i] === LAND.GIANT ? rules.giantYield : b.land[i] === LAND.NEBULA ? 0.4 : rules.systemYield);
+  // In a campaign other systems count by what they give, and more when there is little of that in stock.
+  const x = w.extra, need = x ? (x.minerals < 15 ? 1.3 : x.minerals < 40 ? 0.9 : 0.4) : 0;
+  const land = (i: number) => x && b.land[i] === LAND.DWARF ? need * x.dwarf * (x.boom === "minerals" ? 2 : 1) : x && b.land[i] === LAND.NEBULA ? 0.3 + (x.science ? x.nebula * (x.boom === "science" ? 2 : 1) : 0) : (b.land[i] === LAND.GIANT ? rules.giantYield : b.land[i] === LAND.NEBULA ? 0.4 : rules.systemYield);
   const worth = (i: number) => m.hold * (land(i) + (b.build[i] & BUILD.MINE ? rules.mineYield : 0) + (b.build[i] & (BUILD.SHIELD | BUILD.FORT | BUILD.GATE) ? 2 : 0)) + (b.build[i] & BUILD.CORE ? m.home : 0);
   /** What a protection of `s` in system `at` saves. `now` is the protection without it. */
   const guards = (at: number, s: number, now: (i: number) => number, area: readonly number[] = [at, ...linked(b, at)]): number => {
@@ -201,19 +203,21 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
       }
     }
   }
-  const mines = costOf(w, me, "mine");
-  if (energy >= mines) for (const at of sites(w, me, "mine", power).keys()) offer({ k: "build", what: "mine", at }, m.mine * rules.mineYield - mines - (danger4(at) > current(at) ? m.fear : 0));
+  // Minerals are only for improvements, so they are cheaper than energy.
+  const mines = costOf(w, me, "mine"), purse = x ? x.minerals : energy, rate = x ? 0.5 : 1, room = (price: number, upkeep: number, turns: number) => (x ? purse >= price && energy + (money.net - upkeep) * turns >= 0 : afford(price, upkeep, turns));
+  const digs = (at: number) => (!x || b.land[at] === LAND.SUN || b.land[at] === LAND.GIANT ? rules.mineYield : b.land[at] === LAND.DWARF ? x.mineMinerals * need : x.science ? x.mineScience : 0);
+  if (purse >= mines) for (const at of sites(w, me, "mine", power).keys()) offer({ k: "build", what: "mine", at }, m.mine * digs(at) - mines * rate - (danger4(at) > current(at) ? m.fear : 0));
   for (const [what, d, upkeep] of [["shield", rules.shieldDefence, rules.shieldUpkeep], ["fort", rules.fortDefence, rules.fortUpkeep]] as const) {
     const price = costOf(w, me, what);
-    if (afford(price, upkeep, m.turns)) for (const at of sites(w, me, what, power).keys()) offer({ k: "build", what, at }, m.wall * guards(at, d, current, covered(w, at)) + (m.grid ? m.grid * screens(at, d) : 0) - price - upkeep * m.keep);
+    if (room(price, upkeep, m.turns)) for (const at of sites(w, me, what, power).keys()) offer({ k: "build", what, at }, m.wall * guards(at, d, current, covered(w, at)) + (m.grid ? m.grid * screens(at, d) : 0) - price * rate - upkeep * m.keep);
   }
   const gate = costOf(w, me, "gate");
-  if (m.gate > 0 && afford(gate, rules.gateUpkeep, 8)) {
+  if (m.gate > 0 && room(gate, rules.gateUpkeep, 8)) {
     // Gates belong far apart: one at home, and one behind each front.
     const far = new Int16Array(SIZE).fill(99), start = owned.filter((i) => b.build[i] & BUILD.GATE), from = start.length ? start : owned.filter((i) => b.build[i] & BUILD.CORE);
     for (const i of from) far[i] = 0;
     for (const i of from) for (const j of linked(b, i)) if (b.owner[j] === me && far[j] > far[i] + 1) { far[j] = far[i] + 1; from.push(j); }
-    for (const at of sites(w, me, "gate", power).keys()) if (far[at] < 99) offer({ k: "build", what: "gate", at }, m.gate * (far[at] - 4) - gate - rules.gateUpkeep * m.keep - (danger4(at) > current(at) ? m.fear : 0));
+    for (const at of sites(w, me, "gate", power).keys()) if (far[at] < 99) offer({ k: "build", what: "gate", at }, m.gate * (far[at] - 4) - gate * rate - rules.gateUpkeep * m.keep - (danger4(at) > current(at) ? m.fear : 0));
   }
   return best;
 }

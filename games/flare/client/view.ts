@@ -4,6 +4,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { software } from "../../../core/client/device.ts";
+import { Looks } from "../../../core/client/looks/index.ts";
 import { TILES, tileAt } from "../../../core/shared/hex.ts";
 import { LAND, SIZE, isOpen } from "../map.ts";
 import { BUILD, isStorm, type Cells } from "../rules.ts";
@@ -23,8 +24,10 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export class FlareView {
   readonly camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
   private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
+  readonly scene = new THREE.Scene();
   private composer: EffectComposer | null = null;
+  readonly looks: Looks;
+  private arm = "#5b3fd6";
   private bloom: UnrealBloomPass | null = null;
   private board = new BoardMesh();
   private systems = new Systems();
@@ -52,6 +55,7 @@ export class FlareView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
+    this.looks = new Looks(this.renderer);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const key = new THREE.DirectionalLight("#dfe8ff", 2.4);
     key.position.set(-8, 16, 10);
@@ -153,8 +157,10 @@ export class FlareView {
   }
   zoom(by: number): void { this.goal.d = Math.max(9, Math.min(this.size * 4.2, this.goal.d * by)); }
   focus(i: number, d = this.goal.d): void { this.goal = { x: TILES[i].x, z: TILES[i].y, d }; }
+  /** How far the whole galaxy sits above the middle, as a part of its size. */
+  lift = 0.16;
   /** Shows the whole galaxy. */
-  overview(): void { this.goal = { x: 0, z: this.size * 0.16, d: this.size * 2.75 * Math.max(1, 1.25 / this.camera.aspect) }; }
+  overview(): void { this.goal = { x: 0, z: this.size * this.lift, d: this.size * 2.75 * Math.max(1, 1.25 / this.camera.aspect) }; }
 
   // ---------------------------------------------------------------- what is where
 
@@ -193,6 +199,7 @@ export class FlareView {
     if (this.skyKey !== look) {
       this.skyKey = look;
       this.sky?.dispose();
+      this.arm = level.armColor;
       this.sky = makeSky(this.renderer, level.armColor, software ? 512 : 1024);
       this.scene.background = this.sky.texture;
       if (this.spiral) { this.scene.remove(this.spiral.mesh); this.spiral.target.dispose(); (this.spiral.mesh.material as THREE.Material).dispose(); }
@@ -327,6 +334,8 @@ export class FlareView {
     this.camera.position.set(x + (Math.random() - 0.5) * j, d * 0.82 + (Math.random() - 0.5) * j, z + d * 0.6);
     this.camera.lookAt(x, 0, z);
     if (this.bloom) this.bloom.strength = content.view.main.bloom * (calm.value ? 0.45 : 1);
+    this.looks.use("flare");
+    if (this.looks.render(this.scene, this.camera, { focus: new THREE.Vector3(this.look.x, 0, this.look.z), sky: this.arm, hide: [this.spiral?.mesh] })) return;
     if (this.composer && this.quality < 3) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
 }

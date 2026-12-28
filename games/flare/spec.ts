@@ -31,6 +31,49 @@ export const SPEC = {
     gateUpkeep: num(6, 0, 50),
     gatesShared: bool(true, "Gates also lead to those of enemies, so whoever captures one can use the whole network"),
   },
+  /** Everything in the mode Campaign that the other modes don't have. The numbers come from `npx tsx games/flare/training/campaign.ts`. */
+  campaign: {
+    rounds: num(6, 2, 20, "Rounds in a chapter"),
+    every: num(2, 1, 20, "A game before the battles of every so many rounds"),
+    bigEvery: num(2, 0, 20, "At the end of every so many chapters a game that takes minutes. 0 = never"),
+    best: num(0.33, 0.1, 1, "Share of the empires that fight 1 stronger after a game"),
+    safeHomes: bool(true, "Not only Capitals, but also the systems next to them can't be taken"),
+    growth: num(0.5, 0, 3, "How much more stars every chapter is worth than the one before, compared to the first"),
+    maxTwists: num(3, 1, 6, "How many extra rules count at once"),
+    scienceFrom: num(2, 1, 40, "From this chapter nebulas give science, for ideas"),
+    dealsFrom: num(2, 1, 40, "From this chapter there are deals and a market"),
+    wondersFrom: num(3, 1, 40, "From this chapter wonders can be built"),
+    starSystems: num(8, 1, 50, "Systems for one star"),
+    starSector: num(3, 0, 20, "Stars for more than half of a sector"),
+    starWhole: num(3, 0, 20, "Extra stars for a whole sector"),
+    starGold: num(2, 0, 20, "Extra stars for the gold sector, with that rule"),
+    starWonder: num(2, 0, 20, "Stars for every part of a wonder"),
+    starGoal: num(5, 0, 20, "Stars for a secret goal"),
+    traitor: num(2, 0, 20, "Stars that you lose to the victim when you break a pact"),
+    goalGrow: num(4, 1, 50), goalHold: num(2, 0, 50), goalHunt: num(2, 1, 50), goalWin: num(2, 1, 10),
+    startMinerals: num(12, 0, 200),
+    dwarfMinerals: num(1, 0, 10, "Minerals per round from a red dwarf"),
+    nebulaScience: num(1, 0, 10, "Science per round from a nebula"),
+    coreGives: num(1, 0, 10, "What a Capital gives per round of everything"),
+    mineMinerals: num(3, 0, 20, "Extra minerals from a mining world at a red dwarf"),
+    mineScience: num(2, 0, 20, "Extra science from a mining world at a nebula"),
+    store: num(80, 10, 500, "How much minerals and science an empire can keep"),
+    market: num(3, 1, 10, "What you pay at the market for one of something else"),
+    ideaCost: num(12, 1, 200), ideaMore: num(8, 0, 100, "Every idea makes the next one this much more expensive"),
+    ideaFree: num(12, 0, 100, "Every system above this many makes ideas more expensive"), ideaSystem: num(0.5, 0, 10),
+    maxIdeas: num(5, 1, 7),
+    guild: num(0.25, 0, 0.9), raid: num(3, 0, 20), quarters: num(0.25, 0, 0.9), settlers: num(2, 0, 10),
+    wonderEnergy: num(15, 0, 200), wonderMinerals: num(15, 0, 200), wonderScience: num(8, 0, 200), wonderParts: num(5, 1, 10), wonderMore: num(0.5, 0, 3, "Every part of a wonder you have makes the next one this much more expensive"),
+    bell: num(7, 2, 30, "Seconds to see where the game is, before it starts"),
+    round: num(180, 10, 900, "Seconds of a game between two rounds"), shortRound: num(120, 10, 900, "Seconds of a game in the finale"),
+    result: num(8, 1, 60, "Seconds to see who fights stronger, before the battles"),
+    chapter: num(150, 2, 600, "Seconds after a chapter, long enough to open the crates in your ship. Everybody can agree to go on earlier"), twist: num(40, 5, 300, "Seconds for the last empire to pick the new rule"),
+    act: num(150, 20, 600, "Seconds of an act of the finale"),
+    lastPlaces: num(2, 2, 20, "Places that an empire has at most when the finale starts. Everybody has at least 2"),
+    lastFleets: num(3, 0, 5, "Fleets that everybody has at least when the finale starts. The most is 5"),
+    shipGift: num(2, 0, 20, "The most that a ship brings in a chapter"),
+    end: num(1800, 1, 7200, "Seconds that the prizes and graphs stay at the end, if the host does not start something new"),
+  },
   view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1) },
   ships: {
     name: text("Fleet"),
@@ -81,6 +124,9 @@ export const SPEC = {
     flareEvery: num(0, 0, 30, "Rounds between flares. 0 = never"),
     finalRound: num(60, 0, 200, "After this round only the largest empire survives. 0 = never"),
     undo: bool(true, "Moves can be taken back while you are planning"),
+    about: text("", "Shown in the menu", true),
+    chapters: num(0, 0, 40, "0 = a normal match. Otherwise a campaign with so many chapters. The players can change it on the way"),
+    acts: num(4, 1, 8, "Acts of the finale of a campaign"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
 
@@ -88,4 +134,39 @@ export type Group = keyof typeof SPEC;
 export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
 export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>> } & { skins: Record<string, SkinDef> };
 export type LevelDef = Entry<"levels">;
-export const SINGLES: readonly Group[] = ["world", "view"];
+export const SINGLES: readonly Group[] = ["world", "campaign", "view"];
+
+// ---------------------------------------------------------------- only in a campaign
+
+export type CampaignSettings = Entry<"campaign">;
+export const KINDS = ["energy", "minerals", "science"] as const;
+export type Kind = (typeof KINDS)[number];
+/** New rules, one for every chapter after the first. */
+export const TWISTS = {
+  pacts: ["Pacts", "Two empires can promise not to attack each other. Breaking it costs stars, which the victim gets."],
+  goals: ["Secret goals", "Everybody picks a secret goal for this chapter, for extra stars."],
+  boom: ["Boom", "One resource comes in double."],
+  coalition: ["Coalition", "The systems of the leader have 1 less protection."],
+  gold: ["Gold rush", "One sector is worth extra stars."],
+  flares: ["Black hole flares", "The black hole flares every three rounds. Fleets there lose 1 strength without a shield."],
+} as const;
+export type Twist = keyof typeof TWISTS;
+export const IDEAS = {
+  warp: ["Warp Drive", "Your fleets fly one lane further."],
+  guild: ["Miners' Guild", "Your mining worlds are a quarter cheaper."],
+  wardens: ["Hard Shell", "Your shields and fortresses protect one stronger."],
+  raiders: ["Space Pirates", "Three energy for every system you take from somebody."],
+  quarters: ["Bunk Beds", "Your fleets need a quarter less upkeep."],
+  settlers: ["Big City", "Your Capital gives two more of everything."],
+  champions: ["Training Camp", "After a game you also fight stronger in the best half, not only in the best third."],
+} as const;
+export type Idea = keyof typeof IDEAS;
+export const GOALS = {
+  grow: ["Grow", "Have at least {goalGrow} systems more than at the start of the chapter."],
+  hold: ["Hold on", "Lose at most {goalHold} systems in this chapter."],
+  hunter: ["Hunter", "Take {goalHunt} systems from the leader. If you lead: from the second."],
+  champion: ["Champion", "Fight stronger after {goalWin} games in this chapter."],
+} as const;
+export type Goal = keyof typeof GOALS;
+/** So that people can say where they are going. */
+export const SECTOR_NAMES = ["The Wobble", "Noodle Belt", "Grumble Reach", "The Fizz", "Bonk Cluster", "Crumpet Fields", "The Zonk", "Tumble Drift", "Peanut Gap", "Gloop Nebula", "Waffle Shoals", "Snooze Corner", "The Bramble", "Hiccup Sound", "Doodle Spiral", "Pickle Rift", "Muffin Heights", "Twang Straits", "The Plop", "Jelly Deep"] as const;
