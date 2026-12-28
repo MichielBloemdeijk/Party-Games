@@ -335,7 +335,7 @@ export class WarView {
         if (i % 3 === 1) { g.moonSize = R * (0.16 + 0.05 * (i % 4)); g.moon = new World("rock", 91, g.moonSize); obj.add(g.moon.obj); }
         world.obj.add(top); this.scene.add(obj);
       }
-      if (f?.gone && g.gone < 0) { g.gone = 0; g.fall = HOLE_MEAL.first + meal++ * HOLE_MEAL.next; g.obj.matrixAutoUpdate = false; this.jolt.bump(0.25); this.burst(this.spot(i), EMBER, 26, R); }
+      if (f?.gone && g.gone < 0 && !this.later) { g.gone = 0; g.fall = HOLE_MEAL.first + meal++ * HOLE_MEAL.next; g.obj.matrixAutoUpdate = false; this.jolt.bump(0.25); this.burst(this.spot(i), EMBER, 26, R); }
       const color = owner >= 0 ? colors[owner] : "", look = { seed: i, world: kind, owner: color, grey: still, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
       const key = JSON.stringify([look, MODELS.ready]);
       if (g.key === key) return;
@@ -487,6 +487,8 @@ export class WarView {
   set rush(v: number) { if (this.film) this.film.look.rush = v; }
   land(): void { this.people = []; this.flying = null; this.again?.(); }
   private stream = new Stream(pixel, R); private jolt = new Jolt(); private fall = { x: 0, z: 0 }; private pull = 0;
+  /** The hole waits with its meal, because something else is on the screen: the game between two acts. */
+  later = false;
   /** The black hole is busy with a planet. */
   get eating(): boolean { return this.globes.some((g) => g.gone >= 0 && g.gone < g.fall + HOLE_MEAL.tremble); }
   /** Called for every planet that is gone for good. */

@@ -16,7 +16,7 @@ import { battleStore, store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
 import { planetName, type Content, type LevelDef } from "../spec.ts";
-import { BlackHoleSound, meal, mealText, warning, type Risk, type Warning } from "./black-hole.ts";
+import { BlackHoleSound, meal, mealText, warning, type Meal, type Risk, type Warning } from "./black-hole.ts";
 import "./battle.css";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
 import { builds, cap, cycle, digits, initialShare, keyGuide } from "./commands.ts";
@@ -479,7 +479,7 @@ function aim(): void {
   if (key === fitKey) return;
   fitKey = key;
   const tiny = small(), asked = selected >= 0;
-  view.walls = watch ? [{ x0: 0, y0: 0, x1: 400, y1: innerHeight }, ...wallsNow(["card"])] : wallsNow(asked ? ["card"] : []);
+  view.walls = watch ? [{ x0: 0, y0: stage === "finale" ? innerHeight - 190 : 0, x1: 400, y1: innerHeight }, ...wallsNow(["card"])] : wallsNow(asked ? ["card"] : []);
   view.room = tiny ? { side: 15, low: 15 } : { side: 40, low: 22 };
   // Reserve room for the fleet controls before the first tap, so targets stay put.
   if (upright() && !watch && stage === "finale") {
@@ -530,12 +530,16 @@ const omen = new Omen($("hud"));
 let end = 0;
 /** Who was in front in the last act, the last time that it was said. */
 let lead = -1;
+let owed: Meal | null = null;
 /** The moments of a battle that everybody has to notice: the hole gets hungry, it eats, the next act begins, and the end comes near. */
 function herald(was: Front | null, now: Front | null): void {
   if (!was || !now || now.phase === "over" || !seen) return;
   const s = watch ? -1 : side(), who = (k: number) => (k === s ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), last = now.act === now.acts;
-  const act = () => omen.say(last ? "Final act" : `Act ${now.act}`, `Every planet earns ${now.act} crowns`, 1.7, "next"), eaten = meal(was, now, s), next = now.act > was.act;
-  if (eaten) return omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), 2.7, "hole", next ? act : null);
+  const act = () => omen.say(last ? "Final act" : `Act ${now.act}`, `Every planet earns ${now.act} crowns`, 1.7, "next"), next = now.act > was.act;
+  // With a game between the acts the hole waits until the map is back, and so do the words.
+  const fresh = meal(was, now, s); if (fresh && !next) { owed = fresh; return; }
+  const eaten = fresh ?? (next ? owed : null); if (next) owed = null;
+  if (eaten) return omen.say(eaten.planets === 1 ? "A planet is gone" : `${eaten.planets} planets gone`, mealText(eaten, who), 2.7, "hole", act);
   if (next) return act();
   if (was.pause > 0 && now.pause <= 0) return omen.say("Go!", "", 0.8, "next");
   // Somebody goes past the one in front. In the last act everybody hears it.
@@ -567,7 +571,7 @@ function frame(now: number): void {
     if (!seen) { victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
     dirty = true;
   }
-  if (state.front !== frontText) { frontText = state.front; const before = front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } if (stage === "finale") herald(before, front); }
+  if (state.front !== frontText) { frontText = state.front; const before = front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } if (stage === "finale" || seen?.stage === "finale") herald(before, front); }
   const next = seen?.stage ?? "";
   if (next !== "finale" && guide.open) guide.close();
   if (next !== stage) { const before = stage; stage = next; changed(before); }
@@ -632,6 +636,7 @@ function frame(now: number): void {
     dirty = false;
     const s = side(), eager = canChoose();
     arrivals = stage === "finale" ? targets() : new Map();
+    view.later = stage === "bell" || stage === "play";
     view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
     if (stage === "over" && front && !end) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
     hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost() }, danger);
