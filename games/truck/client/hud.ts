@@ -83,7 +83,7 @@ export class Hud {
     this.card ??= { name: "Mind the Giraffe", icon: '<path d="M1 5h13v11H1zM15 8h4.500l3.500 4v4h-8z"/><circle cx="6" cy="18.500" r="2.800"/><circle cx="18" cy="18.500" r="2.800"/>', goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
     this.card.about = `Hitch a load, bring it home in one piece, and back it into a bay. A perfect parking pays ${W.perfect} times as much. Most money wins.`;
     this.kit.update({
-      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive ? this.line(state, content, self, C) : "",
+      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive ? this.line(state, self, C, view.backing >= 0, touch) : "",
       badge: (id) => { const p = state.players.get(id); return p?.trailer && p.trailer === state.gold ? "GOLD" : ""; },
     }, dt);
     controls.show(drive && !!self?.inGame);
@@ -121,14 +121,14 @@ export class Hud {
     this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at; if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
   }
 
-  private line(state: TruckState, content: Content, self: Player | undefined, C: Country): string {
+  private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, touch: boolean): string {
     if (!self?.inGame) return "";
     if (state.goldIn > 0) return `Gold in ${Math.ceil(state.goldIn)}...`;
     const t = self.trailer ? state.trailers.get(self.trailer) : undefined;
     if (!t) return self.can === "hitch" ? "" : "Get a load!";
     if (self.grade) return "";
-    if (C.ground(self.x, self.y).depot === t.to) return "Back it into a bay!";
-    void content;
+    if (back) return touch ? "Now go BACK!" : "Now back up!  S";
+    if (C.ground(self.x, self.y).depot === t.to) return "Follow the arrows around";
     return "";
   }
   private board(state: TruckState, content: Content): void {
@@ -148,7 +148,7 @@ export class Hud {
     const all: { id: string; far: number; x: number; y: number; best: boolean }[] = [];
     if (on && self && !self.trailer) {
       const s = pos(me, self);
-      for (const [id, t] of state.trailers) { const far = Math.hypot(t.x - s.x, t.y - s.y); if (t.by || far > 75) continue; const at = view.screen(t.x - Math.cos(t.a) * 4.6, t.y - Math.sin(t.a) * 4.6, 6.6); if (at && at.x > 40 && at.x < innerWidth - 40 && at.y > 40 && at.y < innerHeight - 20) all.push({ id, far, x: at.x, y: at.y, best: self.can === "hitch" && self.what === id }); }
+      for (const [id, t] of state.trailers) { const far = Math.hypot(t.x - s.x, t.y - s.y); if (t.by || far > 75) continue; const at = view.screen(t.x - Math.cos(t.a) * 4.6, t.y - Math.sin(t.a) * 4.6, 6.6); if (at && at.x > 40 && at.x < innerWidth - (touch ? 40 : 230) && at.y > 40 && at.y < innerHeight - 20) all.push({ id, far, x: at.x, y: at.y, best: self.can === "hitch" && self.what === id }); }
       all.sort((a, b) => Number(b.best) - Number(a.best) || a.far - b.far); all.length = Math.min(all.length, 4);
       // Signs do not cover each other: the further one goes up.
       const wide = touch ? 128 : 172, high = touch ? 54 : 70;

@@ -6,7 +6,8 @@ import { LOOKS, type Look } from "../../../core/client/light.ts";
 import type { Mood } from "../../../core/client/film.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { countryOf, TRAILER, type Country } from "../country.ts";
-import { boxAt, dockAt } from "../drive.ts";
+import { backNow, into, loop, type Step } from "../approach.ts";
+import { boxAt } from "../drive.ts";
 import type { Fx, Player, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { ChaseCamera } from "./camera.ts";
@@ -22,7 +23,7 @@ const LIGHT: Record<string, { mood: Mood; look: Partial<Look> }> = {
   night: { mood: "night", look: { hazeFrom: 90, hazeTo: 460, fill: 1.35, power: 2.3 } },
   storm: { mood: "night", look: { hazeFrom: 50, hazeTo: 300, key: "#c9d4e6", power: 1.8, fill: 1.7, stars: 0, moon: 0, clouds: 1, top: "#2a3348", mid: "#4a566c", horizon: "#7c8698", low: "#3c4658", haze: "#68738a" } },
 };
-const M = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3(), B = new THREE.Sphere();
+const M = new THREE.Matrix4(), T = new THREE.Matrix4(), Z = new THREE.Matrix4(), S = new THREE.Matrix4(), V = new THREE.Vector3(), B = new THREE.Sphere();
 
 export class View {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(62, 1, 0.5, 1600);
@@ -31,6 +32,9 @@ export class View {
   /** The way to go, or null. Set by the page. */
   goal: { depot: number; color: string } | null = null;
   touch = false;
+  /** The bay to back into now, or -1 when there is still some driving to do. */
+  backing = -1;
+  private plan: { bay: number; way: Step[]; at: number; depot: number } | null = null;
   private made = ""; private light = ""; private frustum = new THREE.Frustum(); private t = 0; private w = 0; private h = 0; private puff = 0;
   private arrows: Many; private bay: THREE.Mesh; private bayLook = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false });
   private beams: { x: number; y: number }[] = []; private firstBeam = -1;
@@ -67,35 +71,54 @@ export class View {
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     const seen = (x: number, y: number, r: number) => { B.center.set(x, C.height(x, y) + 2, y); B.radius = r; return this.frustum.intersectsSphere(B) && Math.hypot(x - this.camera.position.x, y - this.camera.position.z) < 420; };
     this.trucks.update(state, content, C, pos, dt, seen);
-    this.road(C, s, p); this.beam(state, C, pos); this.dust(state, C, pos, dt); this.fx.update(dt);
+    this.road(C, s, p, state); this.beam(state, C, pos); this.dust(state, C, pos, dt); this.fx.update(dt);
     const f = s ?? { x: this.camera.position.x, y: this.camera.position.z };
     this.studio.look(f.x, C.height(f.x, f.y), f.y, 34);
     this.studio.render(dt);
   }
 
-  /** Arrows on the road to where you have to go, and the bay that lights up when you back into it. */
-  private road(C: Country, s: Spot | null, p?: Player): void {
+  /** Arrows on the road to where you have to go. In the yard they go around until your tail is in front of a bay, and then backwards into it. */
+  private road(C: Country, s: Spot | null, p: Player | undefined, state: TruckState): void {
     this.bay.visible = false;
-    if (s && this.goal && this.chase.above < 0.6) {
-      const D = C.depots[this.goal.depot], run = (this.t * 7) % 9;
-      let last = -1;
-      for (let i = 0; i < 9; i++) {
-        const g = C.guide(s.x, s.y, s.dir, this.goal.depot, 13 + i * 9 + run, 0);
-        if (Math.hypot(g.x - D.x, g.y - D.y) < 27 && last >= 0 && g.left === 0) break;
-        last = i;
-        const e = Math.min(1, i + run / 9, (8 - i) + (1 - run / 9)), h = C.height(g.x, g.y), a = -Math.atan2(g.dy, g.dx), slope = Math.atan2(C.height(g.x + g.dx * 2, g.y + g.dy * 2) - C.height(g.x - g.dx * 2, g.y - g.dy * 2), 4);
-        this.arrows.put(M.makeTranslation(g.x, h + 0.17, g.y).multiply(T.makeRotationY(a)).multiply(new THREE.Matrix4().makeRotationZ(slope)).multiply(new THREE.Matrix4().makeScale(1.15 * e, 1, 1.15 * e)), this.goal.color);
+    const goal = this.goal;
+    if (!s || !goal || !p?.tow) { this.plan = null; this.backing = -1; }
+    if (s && goal) {
+      const D = C.depots[goal.depot], away = Math.hypot(D.x - s.x, D.y - s.y), yard = !!p?.tow && (away < 44 || (away < 62 && (!!this.plan || this.backing >= 0 || C.guide(s.x, s.y, s.dir, goal.depot, 1).left < 60)));
+      if (yard) this.inYard(C, s, p!, state, goal.depot); else {
+        this.plan = null; this.backing = -1;
+        const run = (this.t * 7) % 9;
+        for (let i = 0; i < 9; i++) {
+          const g = C.guide(s.x, s.y, s.dir, goal.depot, 13 + i * 9 + run, 0);
+          if (g.left <= 0) break;
+          this.arrow(C, g, Math.min(1, i + run / 9, (8 - i) + (1 - run / 9)), goal.color);
+        }
       }
     }
     this.arrows.end();
-    if (s && p?.tow && this.goal) {
-      const D = C.depots[this.goal.depot], P = dockAt(s, C);
-      if (Math.hypot(D.x - s.x, D.y - s.y) < 70) {
-        const n = P && P.depot === D.n ? P.n : 1, k = D.docks[n], good = p.grade / 100;
-        this.bay.visible = true; this.bay.position.set(k.x + Math.cos(k.a) * 7.2, D.h + 0.14, k.y + Math.sin(k.a) * 7.2); this.bay.rotation.y = -k.a;
-        this.bayLook.color.setHSL(p.grade ? 0.02 + good * good * 0.34 : 0.14, 0.95, 0.55); this.bayLook.opacity = 0.32 + 0.18 * Math.sin(this.t * 6);
+  }
+  private inYard(C: Country, s: Spot, p: Player, state: TruckState, depot: number): void {
+    const run = this.t * 1.6 % 1, D = C.depots[depot];
+    this.backing = backNow(s, C, depot, this.backing >= 0);
+    let bay = this.backing;
+    if (bay >= 0) { this.plan = null; into(s, C, depot, bay).forEach((q, i) => { if (i < 12) this.arrow(C, q, 0.62 + 0.2 * Math.max(0, 1 - Math.abs(((i / 4) % 1) - run) * 3), "#7dff8f"); }); }
+    else {
+      const near = (q: Step) => Math.hypot(q.x - s.x, q.y - s.y);
+      if (this.plan) { let n = this.plan.at; while (n < this.plan.way.length - 1 && near(this.plan.way[n + 1]) < near(this.plan.way[n]) + 0.5) n++; this.plan.at = n; }
+      // A new plan when you went another way.
+      if (!this.plan || this.plan.depot !== depot || near(this.plan.way[this.plan.at]) > 6 || (this.plan.at >= this.plan.way.length - 1 && s.v > 0)) {
+        const taken = new Set<number>(); for (const q of state.players.values()) if (q !== p && q.dock >= 0 && state.trailers.get(q.trailer)?.to === depot) taken.add(q.dock);
+        const l = loop(C, depot, s, taken); this.plan = l && { ...l, at: 0, depot };
       }
+      if (this.plan) { bay = this.plan.bay; const { way, at } = this.plan; for (let i = at + 2, n = 0; i < way.length && n < 14; i += 2, n++) this.arrow(C, way[i], 0.8 + 0.25 * Math.max(0, 1 - Math.abs(((n / 5) % 1) - run) * 3), this.goal!.color); }
     }
+    if (bay < 0) return;
+    const k = D.docks[bay], good = p.grade / 100;
+    this.bay.visible = true; this.bay.position.set(k.x + Math.cos(k.a) * 7.2, D.h + 0.14, k.y + Math.sin(k.a) * 7.2); this.bay.rotation.y = -k.a;
+    this.bayLook.color.setHSL(p.grade ? 0.02 + good * good * 0.34 : 0.14, 0.95, 0.55); this.bayLook.opacity = 0.32 + 0.18 * Math.sin(this.t * 6);
+  }
+  private arrow(C: Country, g: Step, size: number, color: string): void {
+    const h = C.height(g.x, g.y), slope = Math.atan2(C.height(g.x + g.dx * 2, g.y + g.dy * 2) - C.height(g.x - g.dx * 2, g.y - g.dy * 2), 4);
+    this.arrows.put(M.makeTranslation(g.x, h + 0.17, g.y).multiply(T.makeRotationY(-Math.atan2(g.dy, g.dx))).multiply(Z.makeRotationZ(slope)).multiply(S.makeScale(1.15 * size, 1, 1.15 * size)), color);
   }
   /** The light of the headlamps on the road, for everybody. */
   private beam(state: TruckState, C: Country, pos: Pos): void {

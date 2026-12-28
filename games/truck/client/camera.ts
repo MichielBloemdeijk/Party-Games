@@ -29,15 +29,21 @@ export class ChaseCamera {
     this.yaw += tame(aim - this.yaw) * ease(dt, 4.2 + this.above * 1.2);
     const fast = Math.max(0, s.v) / 27, far = (o.tow ? 17.5 : 11) * o.near * (1 + (tall - 1) * 0.55) + fast * 2.2, up = (o.tow ? 9.2 : 5.4) * o.near * (1 + (tall - 1) * 0.5);
     this.back += (far - this.back) * ease(dt, 2.5); this.high += (up - this.high) * ease(dt, 2.5);
-    const c = Math.cos(this.yaw), z = Math.sin(this.yaw), A = this.above, mid = boxAt(s, -5), dock = P && this.bay > 0.02 ? C.depots[P.depot].docks[P.n] : null, k = dock ? this.bay * 0.42 : 0;
+    const c = Math.cos(this.yaw), z = Math.sin(this.yaw), A = this.above, mid = boxAt(s, -5), dock = P && this.bay > 0.02 ? C.depots[P.depot].docks[P.n] : null, k = dock ? this.bay * 0.3 : 0;
     // From above it is about the trailer and the place where it goes.
     const lx = s.x + c * (6 + fast * 5), ly = s.y + z * (6 + fast * 5), tx = mid.x + ((dock?.x ?? mid.x) + (dock ? Math.cos(dock.a) * 5 : 0) - mid.x) * k, ty = mid.y + ((dock?.y ?? mid.y) + (dock ? Math.sin(dock.a) * 5 : 0) - mid.y) * k;
     const gx = lx + (tx - lx) * A, gy = ly + (ty - ly) * A, gh = C.height(s.x, s.y) + (1.9 + (0.5 - 1.9) * A), down = this.back + (8.5 * tall - this.back) * A, top = this.high + (25 * tall * o.near - this.high) * A;
-    const px = s.x + (tx - s.x) * A - c * down, py = s.y + (ty - s.y) * A - z * down;
+    const ox = s.x + (tx - s.x) * A, oy = s.y + (ty - s.y) * A;
+    let px = ox - c * down, py = oy - z * down;
+    // With your back against a building it comes closer, so that no roof gets in between.
+    if (A < 0.5) for (let f = 1; f > 0.3 && C.boxesAt(px, py).some((b) => outOf(b, px, py, 1.2)); f -= 0.06) { px = ox - c * down * f; py = oy - z * down * f; }
     let ph = C.height(s.x, s.y) + top;
     // Hills and roofs behind you do not get in between.
     ph = Math.max(ph, C.height(px, py) + 3);
-    for (const b of C.boxesAt(px, py)) if (outOf(b, px, py, 2.5)) ph = Math.max(ph, b.h + b.tall + 6);
+    if (A > 0.5) for (const b of C.boxesAt(px, py)) if (outOf(b, px, py, 2.5)) ph = Math.max(ph, b.h + b.tall + 6);
+    // From above, everything close to the lens is cut away: that is the roof of the building where you park.
+    const near = 0.5 + 15.5 * this.bay * Math.max(0, A * 2 - 1);
+    if (Math.abs(camera.near - near) > 0.01) { camera.near = near; camera.updateProjectionMatrix(); }
     const follow = this.fresh ? 1 : ease(dt, 13);
     this.at.x += (px - this.at.x) * follow; this.at.z += (py - this.at.z) * follow; this.at.y += (ph - this.at.y) * (this.fresh ? 1 : ease(dt, 6));
     this.to.x += (gx - this.to.x) * follow; this.to.z += (gy - this.to.z) * follow; this.to.y += (gh - this.to.y) * (this.fresh ? 1 : ease(dt, 7));
@@ -51,7 +57,7 @@ export class ChaseCamera {
   tour(camera: THREE.PerspectiveCamera, C: Country, x: number, y: number, t: number, r: number, high: number): void {
     const a = t * 0.07, h = C.height(x, y);
     camera.position.set(x + Math.cos(a) * r, h + high, y + Math.sin(a) * r); camera.lookAt(x, h + 3, y);
-    if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
+    if (camera.fov !== 50 || camera.near !== 0.5) { camera.near = 0.5; camera.fov = 50; camera.updateProjectionMatrix(); }
     this.fresh = true;
   }
 }
