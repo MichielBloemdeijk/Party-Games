@@ -21,7 +21,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   modes: {
     night: { name: "Three Rides", about: "Three rides, and the last two have a twist. All points count. About four minutes.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 200, rides: 3, pause: 7.5, twists: "ice,wheels,poles,open", winsNeeded: 1, countdown: 5, resultsTime: 7 },
-    ride: { name: "One Ride", about: "A single ride of 70 seconds.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 70, rides: 1, winsNeeded: 1, countdown: 5, resultsTime: 7 },
+    ride: { name: "One Ride", about: "A single ride of 70 seconds.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 70, rides: 1, twists: "ice,wheels,poles,open", winsNeeded: 1, countdown: 5, resultsTime: 7 },
   },
   skins: SKINS,
 };

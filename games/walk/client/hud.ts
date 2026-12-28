@@ -5,7 +5,7 @@ import { GAMES } from "../../../core/client/games.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { buttonAt } from "../move.ts";
 import { HANDLE, LIT, STOP, type BusState, type Fx } from "../schema.ts";
-import { rideLength } from "../sim.ts";
+import { rideLength, ridesIn } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { tone } from "./sounds.ts";
 import type { View } from "./view.ts";
@@ -94,7 +94,7 @@ export class Hud {
     const seat = !!self?.seat;
     this.labels = !riding || !self?.inGame ? ["", ""] : !self.alive ? ["Drop", ""] : seat ? ["Honk", ""] : [within >= HANDLE && state.what === LIT ? "STOP!" : "Hold", "Shove"];
     const words = riding ? this.labels : ["Hold", "Shove"], actions: Action[] = (["a", "b"] as const).map((k, n) => ({ label: words[n], key: HOW[k][0], how: live && !rehearsing ? undefined : HOW[k][1], ready: ready[n], down: down(k), sign: words[n] === "STOP!" ? "hit" : words[n] === "Hold" ? "five" : words[n] === "Drop" ? "jump" : words[n] === "Honk" ? HORN : "push" }));
-    const rides = Math.max(1, Math.floor(mode.rides)), left = riding ? Math.max(0, rideLength(mode) - state.time) : null;
+    const rides = ridesIn(mode), left = riding ? Math.max(0, rideLength(mode) - state.time) : null;
     this.kit.update({ phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: view.spots, clock: rehearsing ? null : left, hold: view.busy }, dt);
     if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, n) => { if (this.labels[n]) this.kit.dress(b, this.labels[n], actions[n].sign); });
     document.body.classList.toggle("can-stop", this.labels[0] === "STOP!"); document.body.classList.toggle("must-hold", riding && state.what === STOP && !own?.held && this.labels[0] === "Hold");

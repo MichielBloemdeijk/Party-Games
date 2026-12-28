@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { brakeTime, buttonAt, seatAt } from "../move.ts";
 import { HANDLE, IDLE, LIT, REST, STOP, type Command, type Fx } from "../schema.ts";
-import { BusSim, TWISTS } from "../sim.ts";
+import { BusSim, TWISTS, rideLength, ridesIn } from "../sim.ts";
 
 const DT = 1 / 60, IDS = ["ann", "bob", "cat", "dan"];
 /** A ride with people who only do what the test says. */
@@ -128,4 +128,9 @@ it("gives everybody their own title at the end", () => {
   let over = false; sim.onResult = () => { over = true; }; for (let t = 0; t < 100 && !over; t += DT) sim.tick(DT);
   const all = [...sim.state.players.values()].map((p) => p.title);
   expect(all).toHaveLength(12); expect(all.every(Boolean)).toBe(true); expect(new Set(all).size).toBe(12);
+});
+
+it("a round with more time than one ride should take has more rides", () => {
+  const { ride, night } = defaultContent().modes, of = (m: typeof ride) => [ridesIn(m), Math.round(rideLength(m))];
+  expect([of(ride), of({ ...ride, timeLimit: 180 }), of(night)]).toEqual([[1, 70], [2, 87], [3, 62]]);
 });

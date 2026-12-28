@@ -65,7 +65,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   get in(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame); }
   /** Everybody whom the brakes would throw out right now. */
   get loose(): [string, Player][] { return this.in.filter(([, p]) => !p.up && !p.held); }
-  get rides(): number { return Math.max(1, Math.floor(this.mode.rides)); }
+  get rides(): number { return ridesIn(this.mode); }
   /** Seconds that one ride takes. */
   get length(): number { return rideLength(this.mode); }
   /** How far this ride is, from 0 to 1. */
@@ -380,8 +380,11 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   protected forced(): string | undefined { return this.mode.timeLimit > 0 && !this.draw ? this.winner : undefined; }
 }
 
+type Plan = { timeLimit: number; rides: number; pause: number; longest: number };
+/** How many rides fit in the time of this mode. Party and War give a round more time than one ride should take. */
+export const ridesIn = (m: Plan): number => Math.max(1, Math.floor(m.rides), Math.ceil(((m.timeLimit || 70) + m.pause) / (m.longest + m.pause) - 0.001));
 /** Seconds that one ride of this mode takes. */
-export const rideLength = (mode: { timeLimit: number; rides: number; pause: number }): number => { const n = Math.max(1, Math.floor(mode.rides)); return Math.max(15, ((mode.timeLimit || 70) - (n - 1) * mode.pause) / n); };
+export const rideLength = (m: Plan): number => { const n = ridesIn(m); return Math.max(15, ((m.timeLimit || 70) - (n - 1) * m.pause) / n); };
 /** The settings, with what is different in this ride. */
 export function rulesOf(content: Content, twist: string): Rules {
   const W = content.world.main, D = content.wheel.main, B = content.bell.main;

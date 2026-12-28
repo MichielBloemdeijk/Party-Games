@@ -86,6 +86,7 @@ export const SPEC = {
     ...MODE_FIELDS,
     about: text("", "Shown in the menu"),
     rides: num(1, 1, 9, "Rides in one match. The points of all of them count"),
+    longest: num(90, 20, 3600, "One ride never takes longer than this. With more time there are more rides"),
     pause: num(7, 2, 30, "Seconds between two rides"),
     twists: text("", "What can be different from the second ride on: ice, wheels, poles, open"),
   },

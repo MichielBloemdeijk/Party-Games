@@ -50,7 +50,7 @@ export class PracticeSim extends BusSim {
 /** Practice of the match that `live` is about to be. It never touches that. */
 export function lessonOf(live: BusState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
   const { name, skin, color } = live.players.get(me)!, copy = structuredClone(content), { mode, level, seed } = live;
-  Object.assign(copy.modes[mode], { countdown: 0, timeLimit: 3600, rides: 1, twists: "" });
+  Object.assign(copy.modes[mode], { countdown: 0, timeLimit: 3600, rides: 1, longest: 3600, twists: "" });
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
       const sim = used ?? new PracticeSim({ content: copy, rng: rngFrom(42), emit });

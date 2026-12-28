@@ -28,7 +28,7 @@ T console, H help, Esc menu.
 | Mode | Time | |
 |---|---|---|
 | **Three Rides** (`night`) | 200 seconds | All points count. The second and third ride each have a twist |
-| **One Ride** (`ride`) | 70 seconds | This is the round for [Party](../party/README.md) and [War](../war/README.md) |
+| **One Ride** (`ride`) | 70 seconds | This is the round for [Party](../party/README.md) and [War](../war/README.md). They give it more time, and then there are two rides, the second with a twist |
 
 | Twist | |
 |---|---|
