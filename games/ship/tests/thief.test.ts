@@ -27,7 +27,7 @@ function space(keep?: Keep, seed = 5) {
   /** Ann takes a run and flies into the ship of Bob, from this side. */
   const ram = (from: [number, number] = [-45, 0], far = 1) => {
     const b = s("bob"), a = s("ann");
-    Object.assign(b, { x: 0, y: -40, a: 0 });
+    Object.assign(b, { x: -110, y: -40, a: 0 }); // not where the ships wait, nothing breaks there
     Object.assign(s("cy"), { x: 130, y: -20 });
     Object.assign(a, { x: b.x + from[0] * far, y: b.y + from[1] * far, a: Math.atan2(-from[0], -from[1]), goes: 0, at: 0 });
     input.ann = { my: 1 };
