@@ -1,6 +1,6 @@
 # Minigames
 
-Short games of about a minute, for 3 to 12 people and bots. Everybody plays for themselves, and every minigame ends with one winner. When time is up and the best have just as many hearts, they play on with one heart each for ten seconds at most. Further down people with the same score share a place. Every minigame is a **mode**: the host picks one in the menu, and everybody stays in the same lobby. A link with `?play=rocket` picks one right away.
+Short games of about a minute, for 3 to 12 people and bots. Everybody plays for themselves. When time is up and the best have just as many hearts, they play on with one heart each for ten seconds at most. In games with points the best get one more turn, or ten seconds in which the first point wins. Still just as good? Then they share the win. Further down people with the same score share a place too. Every minigame is a **mode**: the host picks one in the menu, and everybody stays in the same lobby. A link with `?play=rocket` picks one right away.
 
 ## Playing
 
@@ -54,7 +54,7 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 **Bots.** They play like people: they react late, don't pay attention now and then, and don't aim or walk quite straight. How much is in `bots` of the settings, for each level. Somebody who has played a game a few times does clearly better than normal bots in most games, and hard bots are a match for them.
 
-**The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. What is still equal is decided by luck, because the winner of a round has to be clear. The result of a match has it as `place`.
+**The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. What is still equal shares the place, also the first one. The result of a match has it as `place`.
 
 ## Where things are
 
@@ -62,7 +62,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 | Path | What it does |
 |---|---|
-| `rules/mini.ts` | What a minigame can decide: where people start, what the buttons do, who is out, and how its bots think |
+| `rules/mini.ts` | What a minigame can decide: where people start, what the buttons do, who is out, how its bots think, and with `again()` if the best can have one more turn |
 | `rules/<id>.ts` | The rules of one minigame |
 | `sim.ts` | What they share: walking, bumping, lives, ghosts, the end and the order |
 | `move.ts` | Walking and dashing, the same on the server and in the browser |
@@ -71,6 +71,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/stages/<id>.ts` | How one minigame looks. It only reads the state, so it can be replaced without touching the rules |
 | `client/models.ts` | The models in the arenas, made by `art/models/minigames.py` ([how](../../art/models/README.md)). A stage draws simple shapes until they are here |
 | `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
+| `spec.ts`, `view` | Where the camera is. `upright` and `wide` say how it looks down on a phone that is held upright, and how much of the arena fits in the part that the screen kit leaves free |
 | `client/finale.ts` | Stands still for a moment at the end of a round, and then slow motion. After that the winner is on the stand of the screen kit |
 | `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
 | `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The words on the card before the start are `GOALS` and `TIPS`, with the small film that goes with them |
