@@ -416,8 +416,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const own: Record<string, string> = {};
     for (const [id, i] of Object.entries(s.choices)) {
       const planet = planetName(i), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), guards = others.filter((q) => war.sideOf(q) === home), foe = others[0];
-      own[id] = home === mine ? (foe ? `You defend ${planet} against ${named(foe)}${others.length > 1 ? ` and ${others.length - 1} more` : ""}` : `Nobody attacks you on ${planet}`)
-        : guards.length ? `Beat ${named(guards[0])} to take ${planet}` : foe ? `Beat ${others.length > 1 ? `${others.length} others` : named(foe)} to get ${planet}` : home >= 0 ? `Nobody defends ${planet}. Take it!` : `Nobody else wants ${planet}`;
+      own[id] = home === mine ? (foe ? `defend ${planet} against ${named(foe)}${others.length > 1 ? ` and ${others.length - 1} more` : ""}` : `nobody attacks ${planet}`)
+        : guards.length ? `beat ${named(guards[0])} to take ${planet}` : foe ? `beat ${others.length > 1 ? `${others.length} others` : named(foe)} to get ${planet}` : home >= 0 ? `take ${planet}, nobody defends it` : `take ${planet}, nobody else wants it`;
     }
     const i = s.host, planet = planetName(i), here = at(i), guards = here.filter((id) => war.sideOf(id) === owner(i)), raid = here.filter((id) => war.sideOf(id) !== owner(i)), p = s.planets[i];
     // The same sums as in Campaign.settle. With two guards or with raiders it is less simple, and then only the map tells.

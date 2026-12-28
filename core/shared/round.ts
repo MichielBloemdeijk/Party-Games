@@ -10,7 +10,7 @@ export interface RoundPlayer { id: string; name: string; color: number; skin: st
 export interface Stake {
   /** Two to four big words, like "Battle for Grumble". */
   title: string;
-  /** What follows the name of whoever wins it, like "takes Grumble". Empty when only the game that asked can tell who that is. */
+  /** What follows the name of whoever wins it, like "takes Grumble": a verb with an s, because the winner reads "You take Grumble". Empty when only the game that asked can tell who that is. */
   prize: string;
   /** A short line below the title. */
   about?: string;
