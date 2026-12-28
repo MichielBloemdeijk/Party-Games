@@ -8,7 +8,7 @@ import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { CREAK, DARK, LEFT, LIGHT, REST, RIGHT, SLIP, WIDE, YELP } from "../../rules/blanket.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, mat, put, still } from "../shapes.ts";
+import { G, mat, paint, put, still } from "../shapes.ts";
 import { model } from "../models.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { BACK, FOOT, HEAD, HIGH, TALL, UP, WALL, bedroom, cat, nightView } from "./bedroom.ts";
@@ -43,6 +43,8 @@ export class BlanketStage extends Stage {
   private quilt!: Quilt; private sleepers: Sleeper[] = [];
   private stars!: THREE.InstancedMesh; private ice!: THREE.InstancedMesh; private lamps!: Lamps;
   private o = new THREE.Object3D(); private c = new THREE.Color(); private c2 = new THREE.Color(); private breath = 0; private purr = 0;
+  private beat = new THREE.Mesh(G.flat, paint("#ffe49a"));
+  private caught = new Set<string>();
   private train = new THREE.Group(); private gone = 0;
 
   build(): void {
@@ -89,6 +91,7 @@ export class BlanketStage extends Stage {
     const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const t = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.115 : 0.23; if (i) star.lineTo(Math.cos(t) * r, Math.sin(t) * r); else star.moveTo(Math.cos(t) * r, Math.sin(t) * r); }
     const sg = new THREE.ExtrudeGeometry(star, { depth: 0.07, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 }), many = (g: THREE.BufferGeometry, m: THREE.Material, k: number) => { const o = new THREE.InstancedMesh(g, m, k); o.frustumCulled = false; o.count = 0; o.userData.free = () => { if (g !== G.ball) g.dispose(); o.dispose(); if (m instanceof THREE.MeshBasicMaterial) m.dispose(); }; root.add(o); return o; };
     this.stars = many(sg, new THREE.MeshBasicMaterial(), 34); this.stars.setColorAt(0, this.c.set("#fff"));
+    this.beat.rotation.x = 1.05; this.beat.visible = false; this.beat.userData.free = () => this.beat.material.dispose(); root.add(this.beat);
     this.ice = many(new THREE.ConeGeometry(0.1, 1, 5).translate(0, 0.5, 0), mat("#bfe4ff", { rough: 0.12, clear: 0.86 }), 34 * 9);
   }
 
@@ -196,10 +199,35 @@ export class BlanketStage extends Stage {
 
     // Stars and ice.
     let n = 0, ice = 0; const me = this.k.me;
+    if (!light) this.caught.clear();
+    this.beat.visible = false;
     for (const [id, p] of s.players) {
       const a = this.k.actor(id); if (!a || !p.alive || !p.inGame) continue;
       const warm = s.phase === "playing" || !over ? p.meter : 1, cold = clamp((0.62 - warm) * 1.7), beat = warm < 0.3 ? 0.5 + 0.5 * Math.sin(T * 12) : 0;
-      if (n < 34) { o.position.set(a.x, 2.34, HEAD - 0.08); o.rotation.set(-0.35, 0, Math.sin(T * 1.4 + a.x) * 0.12); o.scale.setScalar((0.6 + warm * 0.55) * (1 + beat * 0.18) * (id === me ? 1.15 : 1)); o.updateMatrix(); this.stars.setMatrixAt(n, o.matrix); this.c.set("#5aa8ff").lerp(this.c2.set("#ffd45e"), ease(clamp(warm * 1.5 - 0.25))).multiplyScalar(0.7 + warm * 1.3 + beat * 0.9); this.stars.setColorAt(n++, this.c); }
+      // The ring meets your star on the next beat. Three little stars keep your streak.
+      let pulse = 0;
+      if (playing && id === me && !light && p.tag !== YELP) {
+        for (const t of s.things.values()) if (t.kind === "cover" && t.owner === id) {
+          const ago = (s.timer - t.z) / B.rhythm, active = t.z > 0 && ago < 1.55, cycle = active ? ago : s.timer / B.rhythm % 1;
+          pulse = Math.max(0, 1 - Math.abs(1 - cycle) * 3);
+          this.beat.visible = true; this.beat.position.set(a.x, 2.34, HEAD - 0.04);
+          this.beat.scale.setScalar(0.35 + 0.22 * clamp(1 - cycle));
+          this.beat.material.color.set(creak ? "#ff7948" : "#fff3c4"); this.beat.material.opacity = 0.56 + pulse * 0.44;
+          for (let i = 0; i < 3; i++) {
+            o.position.set(a.x + (i - 1) * 0.3, 1.73, HEAD + 0.1); o.rotation.set(-0.45, 0, 0);
+            const lit = active && i < t.n && t.n !== SLIP;
+            o.scale.setScalar(lit ? 0.58 : 0.42); o.updateMatrix(); this.stars.setMatrixAt(n, o.matrix);
+            this.stars.setColorAt(n++, this.c.set(lit ? "#ffd15a" : "#756584").multiplyScalar(lit ? 2 : 1));
+          }
+        }
+      }
+      const caught = this.caught.has(id);
+      o.position.set(a.x, 2.34, HEAD - 0.08); o.rotation.set(-0.35, 0, caught ? Math.sin(T * 21) * 0.32 : Math.sin(T * 1.4 + a.x) * 0.12);
+      o.scale.setScalar((0.6 + warm * 0.55) * (1 + beat * 0.18) * (id === me ? 1.15 + pulse * 0.28 : 1) * (caught ? 1.25 : 1));
+      o.updateMatrix(); this.stars.setMatrixAt(n, o.matrix);
+      if (caught) this.c.set("#ff3749").multiplyScalar(2);
+      else this.c.set("#5aa8ff").lerp(this.c2.set("#ffd45e"), ease(clamp(warm * 1.5 - 0.25))).multiplyScalar(0.7 + warm * 1.3 + beat * 0.9);
+      this.stars.setColorAt(n++, this.c);
       // Icicles on the headboard and frost around their head.
       if (cold > 0.05) for (let i = 0; i < 9; i++) { const seed = Math.sin(i * 12.9 + 3) * 0.5 + 0.5, grow = clamp(cold * 1.7 - i * 0.08); if (grow <= 0) continue; const t = (i / 8) * Math.PI; if (i % 3 === 2) { o.position.set(a.x + (i / 8 - 0.5) * 1.1, 1.95, HEAD + 0.05); o.rotation.set(Math.PI, 0, 0); o.scale.set(0.7, grow * (0.3 + seed * 0.4), 0.7); } else { o.position.set(a.x + Math.cos(t) * 0.52, HIGH + 0.3 + Math.sin(t) * 0.28, -0.8 - Math.sin(t) * 0.4); o.rotation.set(-0.5 * Math.sin(t), 0, -Math.cos(t) * 1.15); o.scale.set(0.9, grow * (0.3 + seed * 0.4), 0.9); } o.updateMatrix(); this.ice.setMatrixAt(ice++, o.matrix); }
       this.hands(a, p, dt);
@@ -239,7 +267,7 @@ export class BlanketStage extends Stage {
       case "lie": night("hinge", 0.8, 0.9 + Math.random() * 0.25); this.lie = 0.9; break;
       case "light": night("gasp", 1); F.shake(0.12); this.look.t = 0; break;
       case "dark": night("shut", 0.7); break;
-      case "caught": play("boo", mine ? 1 : 0.45, 1); this.granny.angry(); this.look = { x: f.x, t: 0.9 };
+      case "caught": this.caught.add(f.id); play("boo", mine ? 1 : 0.45, 1); this.granny.angry(); this.look = { x: f.x, t: 0.9 };
         // One after the other, and you still see who it is.
         this.late.push({ t: this.queue, f: () => { F.burst(f.x, HIGH + 1.4, -0.3, 8, "#ffe08a", { speed: 3, up: 4, size: 0.16 }); if (a) { a.flash = 0.38; a.hero.act("hit"); } } }); this.queue += 0.07; if (mine) { F.shake(0.5); navigator.vibrate?.(150); } break;
       case "feet": {
@@ -260,7 +288,7 @@ export class BlanketStage extends Stage {
   }
   override haunt(): [string, string] { return ["Creak", "Fake a creak at the door"]; }
   override buttons(): [string, string] { return ["Pull", "Cold feet"]; }
-  override how(): [string, string] { return ["Tap, tap: pull the blanket", "Make a neighbour jump"]; }
+  override how(): [string, string] { return ["Tap in time with your star", "Make a neighbour jump"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / this.k.content().blanket.main.feetPause : p.vz; }
   /** How warm somebody is, and after that how long they stayed warm. With a decimal for everybody when two of them were that close. */
   override score(p: Player): string {
@@ -275,6 +303,6 @@ export class BlanketStage extends Stage {
     if (s.phase !== "playing" || !p?.alive) return "";
     let near = false, walks = false; for (const t of s.things.values()) if (t.kind === "guest") { walks = !!t.n; near = Math.abs(t.x - p.x) < 2.4; }
     let slips = false; for (const t of s.things.values()) if (t.kind === "cover" && t.n === SLIP && this.k.state().players.get(t.owner) === p) slips = true;
-    return s.beat === DARK && slips ? "Your blanket slides away! Pull!" : s.beat === CREAK ? "Creak... one more pull?" : s.beat === LIGHT ? (walks && !near ? "She comes your way" : "Don't move!") : p.meter < 0.35 ? "You are freezing!" : s.timer > this.k.content().blanket.main.storm ? "The window blew open!" : s.timer < 7 ? "Tap in a rhythm to pull" : "";
+    return s.beat === DARK && slips ? "Your blanket slides away! Pull!" : s.beat === CREAK ? "Creak... one more pull?" : s.beat === LIGHT ? (this.caught.has(this.k.me) ? "Caught! Lie still" : walks && !near ? "Watch the torch" : "Don't move!") : p.meter < 0.35 ? "You are freezing!" : s.timer > this.k.content().blanket.main.storm ? "The window blew open!" : s.timer < 7 ? "Tap as the ring meets your star" : "";
   }
 }
