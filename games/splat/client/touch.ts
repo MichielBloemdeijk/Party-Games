@@ -1,5 +1,5 @@
 import type { Player } from "../schema.ts";
-import { HELD, REWARD_NAMES } from "../streaks.ts";
+import { HELD, REWARD_NAMES, magazineOf } from "../streaks.ts";
 import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
@@ -40,6 +40,7 @@ export class Touch {
         e.stopPropagation(); e.preventDefault();
         this.set(e.pointerType !== "mouse");
         this.tapped.add(k);
+        if (k === "jump" || k === "dash") this.crouched = false;
         if (k === "duck") this.crouched = !this.crouched;
         if (k === "zoom") this.zoomed = !this.zoomed;
         b.classList.add("down");
@@ -95,10 +96,15 @@ export class Touch {
     const C = content.classes[self.cls], w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
     const knob = this.base.firstElementChild as HTMLElement, d = m ? Math.max(1, Math.hypot(m.x, m.y)) : 1;
     this.base.classList.toggle("live", !!m);
-    this.base.style.translate = m ? `${m.ox - this.base.offsetLeft - 62}px ${m.oy - this.base.offsetTop - 62}px` : "";
-    knob.style.translate = m ? `${(m.x / d) * REACH}px ${(m.y / d) * REACH}px` : "";
-    this.show("a", w?.magazine ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", w?.magazine ? self.a.ammo / w.magazine : 1);
-    this.show("b", second ? second.name.split(" ").pop()! : "", second ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
+    // The thumb can start anywhere on the left. Keep the indicator clear of the buttons.
+    const travel = 28;
+    knob.style.translate = m ? `${(m.x / d) * travel}px ${(m.y / d) * travel}px` : "";
+    const size = w?.magazine ? magazineOf(self, w, second, content.streaks.main) : 0;
+    this.show("a", size ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", size ? self.a.ammo / size : 1);
+    this.buttons.a.classList.toggle("low", !!size && self.a.ammo <= size / 4);
+    this.buttons.reload.hidden = !size;
+    this.buttons.reload.classList.toggle("needed", !!size && self.a.reload <= 0 && self.a.ammo <= size / 4);
+    this.show("b", second ? second.name.split(" ").pop()! : "", second && !self.extra ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
     this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
     this.show("dash", "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd));
     this.show("use", self.held ? REWARD_NAMES[HELD[best(self.held) - 1]] : "", 1);

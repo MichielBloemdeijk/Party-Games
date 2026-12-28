@@ -8,11 +8,15 @@ WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see t
 
 **Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. A tie becomes a draw after one extra minute, or ten seconds in Party and War. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
 
+**Hits.** The number by the sights adds up damage in a burst. Red means a helmet hit and gold means a splat. A coloured arrow shows which way the paint came from as you turn. The yellow ring fills as you reload.
+
+**Spawn protection.** The blue bar runs down while you are safe. Shooting or dashing into a rival ends protection early. If you hit a protected rival you see "Shield" at your sights.
+
 **Sliding.** Crouch while you run and you slide: fast and low for a moment, and still able to shoot. Jump out of it to keep your speed.
 
 **Aiming and leaning.** While you aim you look along the sights, or through the scope of the Longshot. You walk slower, turn slower and shoot straighter. Hold Q or E while aiming to lean left or right, around a corner or a tree. Your head and gun really move there, so others can hit them. How slowly you turn while aiming is a slider in the menu, the rest is under World and Weapons in the console.
 
-**Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. Every action has its own button, and a reward from a streak gets one when you have it. The code is in `client/touch.ts`.
+**Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. The Shoot button shows the paint left. Tap Reload to fill up early. Jump or dash to stand up after crouching. A reward from a streak gets a button when you have it. The code is in `client/touch.ts`.
 
 ## Where things are
 
@@ -70,6 +74,8 @@ Without graphics acceleration there is no paint picture, no shadows and no small
 `npx tsx games/splat/screens.ts` plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other. It takes about six minutes. Put a mode behind it to play only that one.
 
 ## Classes
+
+In elimination, a class change takes effect next round. In other modes you can switch in a fight. You keep the same share of health and paint, with paint rounded down to a whole ball. Any reload and cooldowns keep running.
 
 | Class | What makes it special |
 | --- | --- |

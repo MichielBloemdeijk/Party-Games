@@ -81,7 +81,7 @@ const full = el("button", { onclick: async () => {
 const fullName = () => { full.textContent = document.fullscreenElement ? "Leave full screen" : "Full screen"; };
 document.addEventListener("fullscreenchange", fullName);
 fullName();
-let showFps = saved("fps") !== "off";
+let showFps = saved("fps") === "on";
 const fps = el("button", { onclick: () => { swapFps(); fps.blur(); } });
 const fpsName = () => { fps.textContent = showFps ? "Framerate (F): shown" : "Framerate (F): hidden"; };
 function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); fpsName(); }
