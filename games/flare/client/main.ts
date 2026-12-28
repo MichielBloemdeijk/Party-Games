@@ -633,7 +633,7 @@ function extras(): void {
   extraKey = key;
   // Nobody can take a Capital in a campaign, and there is no final round.
   const help = mode?.suns && !long ? sunsHelp(mode.together) : standardHelp(!!mode?.together, long);
-  hud.explain(long ? [...CAMPAIGN_HELP, ...help.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^In Last Empire|^In the mode Black/.test(x))])] : help);
+  hud.explain(long ? [...CAMPAIGN_HELP, ...help.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^You also win as soon|^In the mode Black/.test(x))])] : help);
   extra.replaceChildren(...(old ? [el("h2", {}, "The campaign before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${old}.`))] : []),
     ...(long ? [el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/flare?watch", target: "_blank" }, "open the map without buttons"), ".")] : []));
 }
