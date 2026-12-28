@@ -178,6 +178,7 @@ export class Chute extends Mini {
         if (q && q.tag !== CRASHED) S.give(by!.by, C.mean * (this.last() ? 2 : 1), "");
       } else { p.tag = LANDED; p.hold = ""; S.do("land", id, p.x, p.y); this.score(id, p); this.settle(id, p); }
     }
+    this.rings(all);
     // Parachutes are wide and bounce off each other, and people who fall keep an arm's length between them. Except for whoever holds on to a leg.
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const [ia, a] = all[i], [ib, b] = all[j]; if (a.tag === WAITING || b.tag === WAITING || a.tag >= LANDED || b.tag >= LANDED || a.z < 0.4 || b.z < 0.4 || a.hold === ib || b.hold === ia) continue;
@@ -191,14 +192,32 @@ export class Chute extends Mini {
       if (++this.jump < C.jumps) { s.beat = this.jump; this.line(); } else this.photo();
     }
   }
-  /** Rings, geese and the balloon. */
+  /** On the first tick through a ring, the jumper closest to its centre wins. */
+  private rings(all: [string, Player][]): void {
+    for (const [, t] of this.kind("ring")) {
+      if (!t.n) continue;
+      let winner = "", best = Infinity, tied = 0;
+      for (const [id, p] of all) {
+        if ((p.tag !== FALLING && p.tag !== OPEN) || Math.abs(p.z - t.z) >= 0.9) continue;
+        const dx = p.x - t.x, dy = p.y - t.y, d2 = dx * dx + dy * dy;
+        if (d2 >= t.r * t.r || d2 > best) continue;
+        if (d2 < best) { best = d2; winner = id; tied = 1; }
+        else if (this.rng() < 1 / ++tied) winner = id;
+      }
+      if (!winner) continue;
+      t.n = 0;
+      this.sim.give(winner, this.C.ringWorth * (this.last() ? 2 : 1), "Ring!");
+      this.sim.do("ring", winner, t.x, t.y, 0, t.z);
+    }
+  }
+  /** Geese and the balloon. */
   private meet(id: string, p: Player): void {
     const S = this.sim, C = this.C;
     for (const [, t] of this.s.things) {
+      if (t.kind !== "goose" && t.kind !== "balloon") continue;
       const dx = p.x - t.x, dy = p.y - t.y, dz = p.z - t.z, d2 = dx * dx + dy * dy;
-      if (t.kind === "ring") { if (t.n && Math.abs(dz) < 0.9 && d2 < t.r * t.r) { t.n = 0; S.give(id, C.ringWorth * (this.last() ? 2 : 1), "Ring!"); S.do("ring", id, t.x, t.y, 0, t.z); } }
-      else if (t.kind === "goose") { if (p.stun <= 0 && Math.abs(dz) < 1.1 && d2 < 1.3) { p.stun = C.dizzy; p.vx += Math.cos(t.a) * 7; p.vy += Math.sin(t.a) * 7; const by = this.holder(id); if (by) this.free(by[0], by[1]); S.do("goose", id, p.x, p.y, t.a, p.z); } }
-      else if (t.kind === "balloon" && p.vz > 0 && dz > 0 && d2 + dz * dz < (t.r + 0.5) ** 2) { const d = Math.sqrt(d2) || 1; p.vz = -C.bounce; p.vx += (dx / d) * 6; p.vy += (dy / d) * 6; S.do("boing", id, p.x, p.y, 0, p.z); }
+      if (t.kind === "goose") { if (p.stun <= 0 && Math.abs(dz) < 1.1 && d2 < 1.3) { p.stun = C.dizzy; p.vx += Math.cos(t.a) * 7; p.vy += Math.sin(t.a) * 7; const by = this.holder(id); if (by) this.free(by[0], by[1]); S.do("goose", id, p.x, p.y, t.a, p.z); } }
+      else if (p.vz > 0 && dz > 0 && d2 + dz * dz < (t.r + 0.5) ** 2) { const d = Math.sqrt(d2) || 1; p.vz = -C.bounce; p.vx += (dx / d) * 6; p.vy += (dy / d) * 6; S.do("boing", id, p.x, p.y, 0, p.z); }
     }
   }
   /** Late is good, and so is on the target. */

@@ -10,10 +10,10 @@ import { PartySim } from "../sim.ts";
 
 const DT = 1 / 60;
 /** A round that has just started, with people who only do what the test says. */
-function round(mode: string, n: number) {
+function round(mode: string, n: number, seed = 5) {
   const content = defaultContent();
   for (const m of Object.values(content.modes)) m.countdown = 0;
-  const events: Fx[] = [], sim = new PartySim({ content, rng: rngFrom(5), emit: (e) => events.push(e) });
+  const events: Fx[] = [], sim = new PartySim({ content, rng: rngFrom(seed), emit: (e) => events.push(e) });
   sim.toLobby(); sim.setMode(mode); sim.setBots(0);
   for (let i = 0; i < n; i++) sim.addPlayer(`f${i}`, `F${i}`);
   sim.startMatch();
@@ -131,8 +131,8 @@ describe("The finish of the Grand Prix", () => {
 });
 
 describe("Let Go of Me", () => {
-  function fall(n: number) {
-    const g = round("chute", n);
+  function fall(n: number, seed = 5) {
+    const g = round("chute", n, seed);
     g.run(g.content.chute.main.wait + 0.2);
     expect(g.people[0].tag).toBe(FALLING);
     for (const t of [...g.s.things.values()]) if (t.kind !== "target") Object.assign(t, { x: 90, y: 90 });
@@ -190,6 +190,27 @@ describe("Let Go of Me", () => {
     Object.assign(r, { x: 0, y: 0, z: 50 }); Object.assign(a, { x: 0, y: 0, z: 52 }); Object.assign(b, { x: 0.5, y: 0, z: 60 });
     run(0.6);
     expect(a.score).toBeGreaterThan(0); expect(b.score).toBe(0);
+  });
+  it("gives a contested ring to the closest jumper at its height", () => {
+    const { people: [a, b, c], run, things, content, did } = fall(3), r = things("ring")[0];
+    Object.assign(r, { x: 0, y: 0, z: 60 });
+    Object.assign(a, { x: -1.5, y: 0 }); Object.assign(b, { x: 0.5, y: 0 });
+    Object.assign(c, { x: 0, y: 0, z: 64 });
+    run(0.5);
+    expect([a.score, b.score, c.score]).toEqual([0, content.chute.main.ringWorth, 0]);
+    expect(did("ring")).toHaveLength(1);
+  });
+  it("gives every equally close jumper a chance at the ring", () => {
+    const winners = new Set<number>();
+    for (let seed = 1; seed <= 18; seed++) {
+      const { people, run, things } = fall(3, seed);
+      Object.assign(things("ring")[0], { x: 0, y: 0, z: 60 });
+      people.forEach((p, i) => Object.assign(p, { x: (i - 1) * 1.5, y: i === 1 ? 1.5 : 0 }));
+      run(DT);
+      expect(people.filter((p) => p.score)).toHaveLength(1);
+      winners.add(people.findIndex((p) => p.score > 0));
+    }
+    expect(winners.size).toBe(3);
   });
   it("nobody ends up inside somebody else, and nobody sticks in the bullseye", () => {
     const { people, run, things } = fall(6), t = things("target").find((o) => o.n !== SMALL)!;
