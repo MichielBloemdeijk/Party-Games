@@ -1,9 +1,14 @@
 /** For games that go on for hours or days, with breaks: how many people they need, and how the players change the length. */
 
-/** How many of `n` people have to be there. After a long wait half is enough, but never twice in a row (`small`), so a few night owls can't finish it. */
+/** Minutes of waiting after which half of the people is enough. */
+export const PATIENT = 20;
+/**
+ * How many of `n` people have to be there. After a long wait half is enough, but never twice in a row (`small`), so a few night owls can't finish it.
+ * Nobody goes on alone when there are more than two. Of two people one is half, or the other could never play on.
+ */
 export function quorum(n: number, minutes: number, small: boolean): number {
-  const most = Math.ceil(n * 2 / 3);
-  return minutes >= 20 && !small ? Math.min(most, Math.max(2, Math.ceil(n / 2))) : most;
+  const most = Math.ceil(n * 2 / 3), half = n === 2 ? 1 : Math.max(2, Math.ceil(n / 2));
+  return minutes >= PATIENT && !small ? Math.min(most, half) : most;
 }
 /**
  * The number of chapters that more than half of these people want, or undefined as long as there is none. A wish of 0 is no wish.

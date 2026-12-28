@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { quorum } from "../../../core/shared/long.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { Campaign } from "../campaign.ts";
 import { Finale, UNIT_IDS, armyOf, sizeOf } from "../finale.ts";
@@ -227,6 +228,16 @@ test("the war goes on with two thirds, or half after 20 minutes but not twice in
   expect(c.resume(here(5), 3)).toBe(false); expect(c.resume(here(5), 20)).toBe(true);
   expect(c.state.sides.filter((s) => s.away).length).toBe(5);
   expect(c.resume(here(6), 60)).toBe(false); expect(c.resume(here(7), 0)).toBe(true);
+});
+
+test("of two people one is half: after 20 minutes the other can play on, but not twice in a row", () => {
+  const c = Campaign.start(rngFrom(1), [["ann"], ["bob"], ["bot"]], {}, [""], {}, ["bot"]);
+  expect([c.needed(0), c.needed(19), c.needed(20)]).toEqual([2, 2, 1]);
+  expect(c.resume(["ann"], 19)).toBe(false); expect(c.resume(["ann"], 20)).toBe(true);
+  expect([c.state.small, c.minimumActive, c.state.sides.map((s) => s.away)]).toEqual([true, 1, [false, true, false]]);
+  expect(c.resume(["ann"], 600)).toBe(false); expect(c.resume(["ann", "bob"], 0)).toBe(true); expect(c.state.small).toBe(false);
+  // With three people nobody goes on alone.
+  expect([1, 2, 3, 4, 5].map((n) => quorum(n, 60, false))).toEqual([1, 1, 2, 2, 3]);
 });
 
 describe("the finale", () => {

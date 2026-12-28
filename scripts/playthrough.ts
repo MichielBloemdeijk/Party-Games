@@ -64,6 +64,13 @@ function playWar(job: Job): Outcome {
   } });
   let sim = make();
   const names = ["Ann", "Ben", "Cas", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jan", "Kim", "Lou"], people = names.slice(0, job.people).map((x) => playerId(`TESTS-${x.toUpperCase().padEnd(5, "2")}`));
+  /** Whoever is still here lets a bot play for somebody who walked away. */
+  const lend = (id: string) => {
+    const host = people.find((p) => !away.has(p)), p = host && sim.state.players.get(host);
+    if (!p) return;
+    p.host = true;
+    if (sim.order(host, { k: "stand", id })) say(`a bot plays for ${names[people.indexOf(id)]}`);
+  };
   const comeIn = (id: string) => { sim.addPlayer(id, names[people.indexOf(id)]); sim.enter(id); };
   sim.setMode(job.mode); sim.setLevel(job.level); sim.toLobby();
   people.forEach(comeIn);
@@ -120,7 +127,7 @@ function playWar(job: Job): Outcome {
     if (now.due && out.seconds >= now.due.at) { const d = now.due; now.due = undefined; sim.onRound(d.players ? { id: d.id, players: d.players } : { id: d.id, failed: true }); }
     for (const id of people) {
       const back = away.get(id);
-      if (back !== undefined) { if (out.seconds > back) { away.delete(id); comeIn(id); say(`${names[people.indexOf(id)]} is back`); } continue; }
+      if (back !== undefined) { if (out.seconds > back) { away.delete(id); comeIn(id); say(`${names[people.indexOf(id)]} is back`); } else if (luck() < 0.005) lend(id); continue; }
       if (out.seconds < act.get(id)!) continue;
       act.set(id, out.seconds + 2 + rng() * 8);
       live(id);
