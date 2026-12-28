@@ -1,143 +1,105 @@
 import * as THREE from "three";
-import type { SkinDef } from "../shared/common.ts";
-import { Cinema, sunlight } from "./cinema.ts";
-import { solid } from "./device.ts";
-import { ModernBody, loadModels } from "./models.ts";
-import { Planet, planetTime } from "./planet.ts";
-import { still } from "./portraits.ts";
-import { Space } from "./space.ts";
+import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
+import { Actor, type Doing } from "./actor.ts";
+import { COLORS } from "./character.ts";
+import { menuSounds, tune } from "./menu-sounds.ts";
+import { loadModels } from "./models.ts";
+import { PartyPlanet, round, type Place } from "./party-planet.ts";
+import { SHOTS, furnish, parts } from "./places.ts";
 
-const SUN = new THREE.Vector3(-0.35, 0.42, 0.62).normalize();
-/** Behind the main menu: you on a landing pad next to your rocket, high above a planet. */
+const HOME: Place[] = ["sign", "party", "war", "arcade", "mirror"];
+/** Where you stand at every place, and which way you look: from the left (-1) to the right. */
+const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { sign: [0, -0.09, 1.7, 0], party: [-1.75, 0.34, 1.7, 0.18], war: [-1.5, 0.27, 1.2, 0.25], arcade: [-1.15, 0.24, 1.5, 0.2], mirror: [0, 0.43, 0.35, 0], lobby: [0, 0.26, 1, 0] };
+const wide = (s: Partial<SkinDef>) => ({ ...Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])), ...s }) as SkinDef;
+/** A phone or a small tablet gets a lighter picture. */
+export const handheld = (): boolean => matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) < 700;
+
+interface Friend { a: Actor; seat: number; mood: Doing; wait: number; x: number; z: number }
+/** Everything behind the title and the main menu: the planet, you, and some friends around the name of the game. */
 export class TitleScene {
-  private film: Cinema;
-  private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(34, 1, 0.1, 900);
-  private space: Space;
-  private planets: Planet[] = [];
-  private pad = new THREE.Group();
-  private rocket = new THREE.Group();
-  private paint = solid({ color: "#4cc9f0", roughness: 0.35, metalness: 0.15 });
-  private lamps: THREE.MeshStandardMaterial[] = [];
-  private body: ModernBody | null = null;
-  private key = "";
-  private last = performance.now() / 1000;
-  private near = 0;
-  private spin = 0; private pull = 0;
-  private born = 0;
-  /** Close to your character, for choosing clothes. */
-  close = false;
+  readonly world: PartyPlanet;
+  private hero: Actor | null = null; private twin: Actor | null = null;
+  private friends: Friend[] = [];
+  private last = 0; private look = { color: COLORS[0], skin: wide({}) };
+  private ray = new THREE.Raycaster();
+  private busy = 0; private spin = 0; private thumps = 0;
+  /** Very close to your own face, for choosing clothes. */
+  private arrive: (() => void) | null = null;
+  ready: Promise<void>;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.film = new Cinema(canvas, this.scene, this.camera);
-    this.space = new Space(this.film.renderer, { colors: { a: "#3b4fd8", b: "#d8468f", sun: "#ffb36b" }, seed: 4, near: 30, far: 260, clouds: 8, rocks: 70, sun: new THREE.Vector3(0.75, 0.12, -0.8) });
-    this.scene.background = this.space.background;
-    this.scene.backgroundIntensity = 1.1;
-    this.scene.add(this.space.obj);
-
-    const world = new Planet("green", 62, 2, new THREE.Vector3(0.55, 0.6, 0.15)), gas = new Planet("gas", 13, 5, new THREE.Vector3(0.5, 0.4, 0.5)), moon = new Planet("toxic", 2.6, 3, new THREE.Vector3(0.5, 0.4, 0.5));
-    world.obj.position.set(18, -72, -46); gas.obj.position.set(48, 27, -118); gas.ring(1.35, 2.25, "#ffdcb0", 0.42); gas.obj.rotation.z = 0.32; moon.obj.position.set(-14, 17, -70);
-    this.planets.push(world, gas, moon);
-    this.scene.add(world.obj, gas.obj, moon.obj);
-
-    sunlight(this.scene, SUN, 6.5);
-    this.buildPad(); this.buildRocket();
-    this.scene.add(this.pad);
-
-    // Drag to turn your character.
+  constructor(canvas: HTMLCanvasElement, start: Place) {
+    const w = (this.world = new PartyPlanet(canvas, HOME, start)); furnish(w, HOME); this.aim(); w.cut();
+    this.ready = loadModels().then(() => { this.people(); });
+    const logo = parts.logo!;
+    logo.onLand = (x, y, last) => { menuSounds.thump(this.thumps++ % 10, last); if (w.place !== "sign") return; w.effects.dust(x, 0.4, last ? 10 : 5, { y: y + 0.1, color: "#ffe9c4", size: 0.7 }); w.effects.shake(last ? 0.42 : 0.16); this.friends.forEach((f) => { if (Math.abs(f.a.obj.position.x - x) < 3) f.a.poke(6); }); };
     let from: number | null = null;
-    canvas.addEventListener("pointerdown", (e) => { from = e.clientX; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener("pointermove", (e) => { if (from === null) return; this.pull = (e.clientX - from) * 0.012; this.spin += this.pull; from = e.clientX; });
-    for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => { from = null; });
+    canvas.addEventListener("pointerdown", (e) => { from = e.clientX; this.tap(e.clientX, e.clientY); });
+    addEventListener("pointermove", (e) => { if (from === null) return; this.spin += (e.clientX - from) * 0.013; from = e.clientX; });
+    for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => { from = null; });
+    addEventListener("resize", () => { this.aim(); w.cut(); });
   }
-
-  private add(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D): THREE.Mesh {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; to.add(m);
-    return m;
+  private people(): void {
+    const w = this.world, all = Object.values(SKINS).map(wide), used = COLORS.indexOf(this.look.color), color = (i: number) => COLORS[(used + 1 + i) % COLORS.length];
+    this.hero = new Actor(this.look.color, this.look.skin); w.scene.add(this.hero.obj);
+    this.twin = new Actor(this.look.color, this.look.skin); this.twin.obj.scale.set(0.84, 0.84, -0.3); this.twin.obj.position.set(0, 0.62, -0.52); parts.mirror!.glass.add(this.twin.obj);
+    // Who sits on the letters, and who dances in front of them.
+    const who: [seat: number, skin: number, x: number, z: number, mood: Doing][] = [[2, 4, -0.1, 0, "sit"], [3, 9, 0.15, 0, "sit"], [-1, 2, -4.3, 1.5, "groove"], [-1, 7, -2.3, 2.1, "groove"], [-1, 10, 2.4, 2.0, "groove"], [-1, 6, 4.4, 1.4, "groove"]];
+    who.forEach(([seat, skin, x, z, mood], i) => { const a = new Actor(color(i), all[skin % all.length]); a.obj.position.set(x, seat < 0 ? round(x, z) : 0, z); a.face = -x * 0.05; a.do(mood); w.site("sign").root.add(a.obj); this.friends.push({ a, seat, mood, wait: 2 + i * 1.3, x, z }); });
+    this.stand();
   }
-
-  private buildPad(): void {
-    const steel = solid({ color: "#55607f", roughness: 0.55, metalness: 0.4 }), dark = solid({ color: "#262d47", roughness: 0.7, metalness: 0.3 }), light = solid({ color: "#8c98ba", roughness: 0.5, metalness: 0.35 }), gold = solid({ color: "#ffc34d", roughness: 0.45 });
-    const g = this.pad;
-    this.add(new THREE.CylinderGeometry(4.2, 4, 0.34, 64), steel, 0, -0.17, 0, g);
-    this.add(new THREE.CylinderGeometry(3.7, 3.7, 0.05, 64), dark, 0, 0.012, 0, g);
-    this.add(new THREE.RingGeometry(2.05, 2.2, 64).rotateX(-Math.PI / 2), gold, 0, 0.042, 0, g);
-    this.add(new THREE.CylinderGeometry(3.5, 1.5, 1.3, 32), dark, 0, -1, 0, g);
-    this.add(new THREE.CylinderGeometry(0.7, 0.35, 5, 20), steel, 0, -4, 0, g);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2, x = Math.cos(a), z = Math.sin(a);
-      const lamp = new THREE.MeshStandardMaterial({ color: "#1b2036", emissive: i % 2 ? "#ffb14d" : "#5fd4ff", emissiveIntensity: 2 });
-      this.lamps.push(lamp);
-      this.add(new THREE.BoxGeometry(0.34, 0.09, 0.1), lamp, x * 3.94, 0.03, z * 3.94, g).rotation.y = -a + Math.PI / 2;
-      if (i % 2) this.add(new THREE.BoxGeometry(0.22, 0.9, 0.3), light, x * 3.75, -0.7, z * 3.75, g).rotation.set(0, -a, 0);
-      // Plates in the floor.
-      if (i % 2 === 0) { const line = this.add(new THREE.BoxGeometry(1.4, 0.02, 0.03), steel, x * 2.95, 0.045, z * 2.95, g); line.rotation.y = -a; }
-    }
-    // A few boxes that still have to go aboard.
-    const crate = solid({ color: "#c98a4b", roughness: 0.8 }), strap = solid({ color: "#7d4c25", roughness: 0.8 });
-    for (const [x, y, z, s, r] of [[-2.35, 0, -1.7, 0.72, 0.3], [-1.55, 0, -2.25, 0.62, -0.2], [-2.0, 0.72, -1.95, 0.5, 0.7]]) {
-      const box = this.add(new THREE.BoxGeometry(s, s, s), crate, x, y + s / 2 + 0.03, z, g); box.rotation.y = r;
-      for (const d of [-0.32, 0.32]) this.add(new THREE.BoxGeometry(s * 1.03, s * 1.03, s * 0.12), strap, 0, 0, d * s, box);
-    }
-  }
-
-  private buildRocket(): void {
-    const g = this.rocket, white = solid({ color: "#eef1fb", roughness: 0.35, metalness: 0.1 }), dark = solid({ color: "#2b3352", roughness: 0.4, metalness: 0.5 }), gold = solid({ color: "#ffc34d", roughness: 0.3, metalness: 0.5 });
-    const line = (all: [number, number][]) => new THREE.LatheGeometry(new THREE.SplineCurve(all.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(32), 48);
-    this.add(line([[0.62, 0.7], [0.94, 1.3], [1.06, 2.2], [0.98, 3.1], [0.74, 3.9]]), white, 0, 0, 0, g);
-    this.add(line([[0.745, 3.88], [0.52, 4.5], [0.24, 5], [0.001, 5.25]]), this.paint, 0, 0, 0, g);
-    this.add(new THREE.TorusGeometry(0.755, 0.05, 12, 48).rotateX(Math.PI / 2), gold, 0, 3.88, 0, g);
-    this.add(new THREE.TorusGeometry(1.0, 0.045, 12, 48).rotateX(Math.PI / 2), this.paint, 0, 1.55, 0, g);
-    this.add(new THREE.CylinderGeometry(0.55, 0.72, 0.45, 32, 1, true), dark, 0, 0.55, 0, g).castShadow = false;
-    const glow = new THREE.MeshStandardMaterial({ color: "#ffd9a0", emissive: "#ffb765", emissiveIntensity: 1.5 });
-    for (const [y, r] of [[2.95, 0.3], [2.1, 0.2]]) {
-      const at = new THREE.Vector3(0, y, y > 2.5 ? 0.99 : 1.055);
-      this.add(new THREE.TorusGeometry(r, 0.075, 14, 36), gold, at.x, at.y, at.z, g).rotation.x = y > 2.5 ? -0.14 : 0;
-      this.add(new THREE.SphereGeometry(r, 24, 16, 0, 6.3, 0, 1.2).rotateX(Math.PI / 2).scale(1, 1, 0.3), glow, at.x, at.y, at.z - 0.06, g);
-    }
-    const fin = new THREE.Shape(); fin.moveTo(0, 0.1); fin.bezierCurveTo(0.5, 0, 0.75, -0.6, 0.85, -1.25); fin.lineTo(0.62, -1.3); fin.bezierCurveTo(0.45, -0.95, 0.2, -0.85, -0.1, -0.85); fin.closePath();
-    const plate = new THREE.ExtrudeGeometry(fin, { depth: 0.1, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 3, curveSegments: 16 }).translate(0, 0, -0.05);
-    for (let i = 0; i < 3; i++) { const holder = new THREE.Group(); holder.rotation.y = (i / 3) * Math.PI * 2 + 0.5; this.add(plate, this.paint, 0.88, 1.55, 0, holder); this.add(new THREE.CylinderGeometry(0.1, 0.16, 0.12, 16), dark, 1.62, 0.21, 0, holder); g.add(holder); }
-    g.position.set(1.75, -0.02, -1.25); g.rotation.y = -0.35; g.scale.setScalar(0.92);
-    this.pad.add(g);
-  }
-
-  /** Who stands there. */
   wear(color: string, skin: SkinDef): void {
-    const key = color + JSON.stringify(skin);
-    if (key === this.key) return;
-    this.key = key;
-    this.paint.color.set(color);
-    void loadModels().then(() => {
-      if (key !== this.key) return;
-      if (this.body) { this.pad.remove(this.body.obj); this.body.dispose(); }
-      this.body = new ModernBody(color, skin);
-      this.body.obj.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
-      this.born = performance.now() / 1000;
-      this.pad.add(this.body.obj);
-    });
+    this.look = { color, skin }; this.world.paint.color.set(color);
+    if (!this.hero || !this.hero.wear(color, skin)) return;
+    this.twin?.wear(color, skin);
+    if (this.world.place !== "mirror") return;
+    this.hero.do((["spin", "cheer", "jump", "wave"] as const)[Math.floor(Math.random() * 4)]); this.spin = 0;
+    this.world.effects.ring(0, 0.35, 1.3, color, 0.45, 0.5); this.world.effects.confetti(0, 1.2, 0.6, 14, { colors: [color, skin.accent, "#ffffff"], speed: 3.2, up: 3 });
+  }
+  /** The name falls out of the sky. */
+  open(): void { this.thumps = 0; parts.logo!.reset(); }
+  /** Somebody pressed start. */
+  start(): void {
+    const w = this.world; menuSounds.start(); parts.logo!.bounce(6.5); w.effects.shake(0.3);
+    for (const x of [-5, 0, 5]) w.effects.confetti(x, 3.5, 2.4, 50, { speed: 7, up: 8 });
+    for (const f of this.friends) f.a.do(f.seat < 0 ? "jump" : "sit"); this.hero?.do("jump");
+  }
+  /** Goes to a place. `then` happens when you are there. */
+  to(place: Place, then?: () => void, jump = false): void {
+    const w = this.world, way = place === w.place ? 0 : w.go(place, jump); this.aim(); this.arrive = then ?? null; this.spin = 0;
+    if (!way || jump) { this.stand(); if (!w.moving) { this.arrive?.(); this.arrive = null; } if (jump) w.cut(); return; }
+    menuSounds.roll(); this.busy = 0.01; w.ease = 3.2;
+  }
+  private stand(): void { if (!this.hero) return; const [x, y, z, face] = STAND[this.world.place]; this.hero.obj.position.set(x, y, z); this.hero.face = face; this.hero.goal = null; }
+  aim(): void { this.world.shot = innerHeight > innerWidth ? SHOTS[this.world.place].tall : SHOTS[this.world.place].wide; }
+  private tap(x: number, y: number): void {
+    this.ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), this.world.camera);
+    const hit = (a: Actor) => { const p = a.obj.getWorldPosition(new THREE.Vector3()); p.y += 0.8; return this.ray.ray.distanceToPoint(p) < 0.75; };
+    const f = this.world.place === "sign" ? this.friends.find((q) => hit(q.a)) : undefined;
+    if (f) { f.a.poke(9); f.a.do(f.seat < 0 ? "jump" : "sit"); menuSounds.boing(); f.wait = 1.5; return; }
+    if (this.hero && hit(this.hero)) { this.hero.poke(8); this.hero.do("jump"); menuSounds.boing(); return; }
+    if (this.world.place === "sign" && this.ray.intersectObject(parts.logo!.obj, true).length) { parts.logo!.bounce(3); menuSounds.thump(6); }
   }
 
   draw(): void {
-    const now = performance.now() / 1000, dt = Math.min(0.05, now - this.last), tall = innerHeight > innerWidth;
-    this.last = now; planetTime.value += dt;
-    this.near += ((this.close ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 4.5));
-    if (!this.close) this.spin *= Math.exp(-dt * 2);
-    this.space.update(dt, this.camera, this.film.height);
-    const k = this.near, sway = Math.sin(now * 0.12), mix = THREE.MathUtils.lerp, wide = Math.min(1, innerWidth / innerHeight / 1.6);
-    // On a wide screen the menu is on the left, so everything stands on the right. On a phone the menu is below.
-    if (tall) this.camera.position.set(mix(1.2, 0.2, k) + sway * 0.4, mix(2.9, 1.7, k), mix(14.5, 7.4, k));
-    else this.camera.position.set(mix(-0.9, -0.55, k) + sway * mix(0.5, 0.08, k), mix(1.75, 1.45, k) + Math.sin(now * 0.17) * 0.1, mix(9.8, 5.3, k) / (0.55 + 0.45 * wide));
-    const aim = tall ? new THREE.Vector3(mix(0.55, 0, k), mix(-0.3, -0.35, k), 0) : new THREE.Vector3(mix(-1.55, -1.05, k), mix(2, 1.05, k), 0);
-    this.camera.lookAt(aim);
-    if (this.body) {
-      const age = now - this.born;
-      this.body.obj.position.set(mix(-0.15, 0, k), 0.04 + Math.max(0, 0.5 - age * 3) * (this.close ? 0.6 : 0), 1.15);
-      this.body.pose({ ...still, dt, aim: 1.45 + this.spin + Math.sin(now * 0.5) * 0.12, cheer: this.close && age < 0.9 && age > 0.05 });
+    const now = performance.now() / 1000, dt = Math.min(0.05, this.last ? now - this.last : 0.016), w = this.world, h = this.hero; this.last = now;
+    const beat = tune.beat() ?? w.beat;
+    if (h) {
+      if (this.busy) {
+        // The ground comes by below your feet.
+        this.busy += dt; h.roll = w.moving ? Math.sign(w.speed || 1) * Math.min(4.6, 2 + Math.abs(w.speed) * 3) : 0;
+        const [x, y, z] = STAND[w.place], k = 1 - Math.exp(-dt * 5); h.obj.position.x += (x - h.obj.position.x) * k; h.obj.position.z += (z - h.obj.position.z) * k; h.obj.position.y += (y + Math.min(0.5, Math.abs(w.speed) * 0.2) - h.obj.position.y) * k;
+        if (!w.moving && this.busy > 0.35) { this.busy = 0; h.roll = 0; this.stand(); h.poke(7); h.do(w.place === "mirror" ? "look" : "wave"); w.effects.dust(h.obj.position.x, h.obj.position.z, 5, { y: h.obj.position.y }); this.arrive?.(); this.arrive = null; }
+      } else if (!h.doing && Math.random() < dt * 0.22) h.do(w.place === "party" ? "dance" : w.place === "mirror" ? "look" : (["look", "wave", "jump"] as const)[Math.floor(Math.random() * 3)]);
+      if (w.place === "mirror") { h.face = this.spin; parts.mirror!.plate.rotation.y = this.spin; }
+      h.update(dt, beat);
+      if (this.twin && w.place === "mirror") { const t = this.twin; t.face = h.face; if (h.doing !== t.doing) t.do(h.doing); t.update(dt, beat); }
     }
-    this.lamps.forEach((l, i) => { l.emissiveIntensity = 1.1 + 1.5 * Math.max(0, Math.sin(now * 2 - i * 0.8)) ** 4; });
-    this.pad.position.y = Math.sin(now * 0.4) * 0.05;
-    this.film.render(dt);
+    if (w.site("sign").root.visible) for (const f of this.friends) {
+      if (f.seat >= 0) { const s = parts.logo!.seat(f.seat); f.a.obj.position.set(s.x + f.x, s.y - 0.14, -0.62); f.a.obj.rotation.z = s.turn * 0.6; }
+      f.wait -= dt; if (f.wait < 0) { f.wait = 3 + Math.random() * 6; if (f.seat < 0) f.a.do((["dance", "wave", "jump", "spin", "dance", "cheer"] as const)[Math.floor(Math.random() * 6)]); }
+      if (!f.a.doing) f.a.do(f.mood);
+      f.a.update(dt, beat);
+    }
+    w.draw(dt, handheld());
   }
 }

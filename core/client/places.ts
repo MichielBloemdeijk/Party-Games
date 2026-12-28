@@ -1,0 +1,223 @@
+import * as THREE from "three";
+import { Clay, ball, hoop, lathe, puffs, rod, star } from "./clay.ts";
+import { software, solid } from "./device.ts";
+import { Logo } from "./logo.ts";
+import { ground, round, ROUND, type PartyPlanet, type Place, type Shot } from "./party-planet.ts";
+import { bevel, puck } from "./surface.ts";
+import { toys } from "./toys.ts";
+
+/** What stands at every place of the planet. Each one builds its things around its own middle, where the player stands, and looks at +z. */
+type Build = (w: PartyPlanet) => void;
+const TAU = Math.PI * 2;
+const WARM = "#ffd38a", GOLD = "#ffbf3d", INK = "#2a1d5c", PLUM = "#4a2f8f", CREAM = "#fff3d8";
+/** Lamps in a row, as on a fair. */
+function bulbs(c: Clay, at: (k: number) => [number, number, number], n: number, r = 0.075, color = "#ffe0a0", glow = 1.9): void { for (let i = 0; i < n; i++) { const [x, y, z] = at(i / n); c.add(ball(10), color, x, y, z, { size: r, glow }); } }
+/** A round floor with a rim. */
+function floor(c: Clay, r: number, h: number, color: string, edge: string): void {
+  c.add(puck(r, h, 0.09), edge, 0, h / 2 - 0.03, 0, { top: edge }); c.add(puck(r - 0.22, 0.1, 0.04), color, 0, h - 0.02, 0, { top: color });
+}
+const wires = (c: Clay, a: [number, number, number], b: [number, number, number], sag: number, n: number, colors: string[]) => {
+  let old: THREE.Vector3 | null = null;
+  for (let i = 0; i <= n; i++) {
+    const k = i / n, p = new THREE.Vector3(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - Math.sin(k * Math.PI) * sag, a[2] + (b[2] - a[2]) * k);
+    if (old) { const d = p.clone().sub(old), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), e = new THREE.Euler().setFromQuaternion(q); c.add(rod(0.012, 1, 0.012, 5), "#2b2250", (p.x + old.x) / 2, (p.y + old.y) / 2, (p.z + old.z) / 2, { turn: [e.x, e.y, e.z], size: [1, d.length(), 1] }); }
+    if (i && i < n) c.add(ball(9), colors[i % colors.length], p.x, p.y - 0.09, p.z, { size: [0.075, 0.1, 0.075], glow: 1.9 });
+    old = p;
+  }
+};
+/** The rocket that stands on the planet and on every card. The paint is the colour of the player. */
+export function rocket(paint: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), c = new Clay(), own = new Clay();
+  c.add(lathe([[0.66, 0.75], [1.0, 1.35], [1.16, 2.3], [1.08, 3.3], [0.82, 4.1]]), "#d9dcf0", 0, 0, 0, { top: "#ffffff" });
+  c.add(lathe([[0.5, 0.95], [0.62, 0.6], [0.86, 0.16]], 32), "#2b2550", 0, 0, 0, { metal: true });
+  for (const [y, r] of [[4.12, 0.83], [1.36, 1.02]] as const) c.add(hoop(r, 0.065), GOLD, 0, y, 0, { turn: [Math.PI / 2, 0, 0], metal: true, top: GOLD });
+  for (const [y, r, z, a] of [[3.05, 0.36, 1.07, -0.13], [2.05, 0.24, 1.13, 0]] as const) {
+    c.add(hoop(r, 0.085), GOLD, 0, y, z, { turn: [a, 0, 0], metal: true, top: "#ffe08a" }); c.add(ball(20), "#ffcf7a", 0, y, z - 0.05, { size: [r, r, 0.12], glow: 1.35 });
+  }
+  for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; c.add(ball(6), "#a9aed0", Math.cos(a) * 0.94, 3.8, Math.sin(a) * 0.94, { size: 0.03 }); c.add(ball(6), "#a9aed0", Math.cos(a) * 1.12, 1.62, Math.sin(a) * 1.12, { size: 0.03 }); }
+  own.add(lathe([[0.83, 4.08], [0.6, 4.75], [0.3, 5.3], [0.05, 5.62], [0.001, 5.64]]), "#d0d0d0", 0, 0, 0, { top: "#ffffff" });
+  const fin = new THREE.Shape(); fin.moveTo(-0.12, 0.55); fin.bezierCurveTo(0.45, 0.5, 0.95, -0.2, 1.02, -1.3); fin.bezierCurveTo(1.0, -1.42, 0.8, -1.42, 0.74, -1.3); fin.bezierCurveTo(0.55, -0.85, 0.2, -0.75, -0.16, -0.72); fin.closePath();
+  const plate = new THREE.ExtrudeGeometry(fin, { depth: 0.16, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 3, curveSegments: 12 }).translate(0, 0, -0.08);
+  for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + TAU / 8; own.add(plate, "#c4c4c4", Math.cos(a) * 1.0, 1.5, Math.sin(a) * 1.0, { turn: [0, -a, 0], top: "#ffffff" }); }
+  own.add(lathe([[1.155, 2.42], [1.17, 2.5], [1.16, 2.62]], 40, false), "#ffffff", 0, 0, 0);
+  const o = own.bake(); (o.children[0] as THREE.Mesh).material = paint; plate.dispose();
+  (paint as THREE.MeshStandardMaterial).vertexColors = true;
+  c.add(ball(16), "#ffffff", 0, 5.72, 0, { size: 0.09, glow: 2.4 });
+  g.add(c.bake(), o); return g;
+}
+
+export const parts: { logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string }[]) => void; screens?: (id: string) => void } = {};
+
+const BUILD: Record<Place, Build> = {
+  // ------------------------------------------------------------ the name of the game, with a rocket behind it
+  sign: (w) => {
+    const s = w.site("sign"), c = new Clay(), logo = (parts.logo = new Logo(ROUND)); logo.obj.position.set(0, 0, -0.9); s.root.add(logo.obj);
+    // Blocks below the letters, so that they stand.
+    for (let i = -4; i <= 4; i++) { const a = i * 0.072; c.add(bevel(1.22, 0.3, 1.5, 0.08), PLUM, Math.sin(a) * (ROUND + 0.02), Math.cos(a) * (ROUND + 0.02) - ROUND, -0.95, { turn: [0, 0, -a], top: "#7a55d0" }); }
+    bulbs(c, (k) => { const a = (k - 0.482) * 0.62; return [Math.sin(a) * (ROUND + 0.06), Math.cos(a) * (ROUND + 0.06) - ROUND, -0.16]; }, 26, 0.07);
+    const pad = new THREE.Group(), ship = (parts.rocket = rocket(w.paint)), x = 8.6, z = -2.2, a = x / ROUND; pad.position.set(Math.sin(a) * ROUND, Math.cos(a) * ROUND - ROUND, z); pad.rotation.z = -a * 0.72; ship.scale.setScalar(1.12); ship.position.y = 0.25; ship.rotation.y = -0.35; pad.add(ship); s.root.add(pad);
+    const p = new Clay(); p.add(puck(2.1, 0.5, 0.1), "#4b4478", 0, 0.05, 0, { top: "#8b83c4" }); bulbs(p, (k) => [Math.cos(k * TAU) * 1.95, 0.32, Math.sin(k * TAU) * 1.95], 16, 0.07, "#ff8ac4"); pad.add(p.bake());
+    for (const [px, pz, h] of [[-8.6, -1.4, 4.4], [6.0, -2.6, 3.9]] as const) { const y = round(px, pz); c.add(rod(0.07, h, 0.05, 10), "#5a4a94", px, y + h / 2, pz); c.add(ball(12), "#ffd98f", px, y + h + 0.05, pz, { size: 0.17, glow: 2.2 }); }
+    s.root.add(c.bake());
+    s.lamps.push({ x: 0, y: 0.6, z: 1.6, color: WARM, size: 0, pool: 6, power: 0.55 }, { x: -8.6, y: round(-8.6, -1.4) + 4.4, z: -1.4, color: WARM, size: 1.6, pool: 0 }, { x: 6, y: round(6, -2.6) + 3.9, z: -2.6, color: WARM, size: 1.6, pool: 0 });
+    s.tick = (dt) => { logo.update(dt); ship.rotation.z = Math.sin(w.time * 1.3) * 0.012; };
+  },
+
+  // ------------------------------------------------------------ the stage where the party is decided
+  party: (w) => {
+    const s = w.site("party"), c = new Clay(), back = new Clay();
+    floor(c, 4.3, 0.34, "#7a3fc2", GOLD); bulbs(c, (k) => [Math.cos(k * TAU) * 4.33, 0.16, Math.sin(k * TAU) * 4.33], 34, 0.075);
+    c.add(puck(2.6, 0.34, 0.08), "#ff5f9e", 0, 0.46, -1.3, { top: "#ff8cba" }); c.add(puck(1.25, 0.5, 0.08), "#ffd25a", 0, 0.8, -1.5, { top: "#fff0b0" });
+    // The sun behind the stage: rays that go up, with lamps on their ends.
+    for (let i = 0; i < 13; i++) {
+      const a = (i / 12) * Math.PI, long = i % 2 ? 3.5 : 4.3, col = ["#ff4f7f", "#ff9a3d", "#ffd23f", "#3fd0a0", "#3fa8ff", "#9a6bff"][i % 6];
+      const g = new THREE.BufferGeometry().copy(rod(0.16, 1, 0.42, 4)); back.add(g, col, Math.cos(a) * (long / 2 + 0.6), 0.5 + Math.sin(a) * (long / 2 + 0.6), -3.3, { turn: [0, 0, a - Math.PI / 2], size: [1, long, 0.42], top: col });
+      back.add(ball(12), "#fff0c0", Math.cos(a) * (long + 0.75), 0.5 + Math.sin(a) * (long + 0.75), -3.2, { size: 0.15, glow: 2 });
+    }
+    back.add(puck(1.5, 0.5, 0.1), INK, 0, 0.6, -3.1, { turn: [Math.PI / 2, 0, 0], top: PLUM }); back.add(star(1.05, 0.4), "#ff3f86", 0, 2.35, -2.75, { top: "#ff9ac4" });
+    // Towers of loudspeakers.
+    for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; i++) { const y = 0.3 + i * 1.45, t = -x * 0.13; c.add(bevel(1.35, 1.4, 1.1, 0.12), "#2c2358", x, y + 0.7, -1.7, { turn: [0, t, 0], top: "#4a3a8c" }); c.add(hoop(0.42, 0.07), "#ff8ac4", x + Math.sin(t) * 0.56, y + 0.62, -1.7 + Math.cos(t) * 0.57, { turn: [0, t, 0] }); c.add(ball(14), "#ffd25a", x + Math.sin(t) * 0.56 + 0.32, y + 1.18, -1.7 + Math.cos(t) * 0.57, { size: [0.13, 0.13, 0.06] }); }
+    s.root.add(c.bake(), back.bake());
+    const cones: THREE.Mesh[] = [];
+    for (const x of [-3.7, 3.7]) for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(lathe([[0.001, 0.06], [0.14, 0.08], [0.16, 0.0], [0.4, 0.1]], 24, false), solid({ color: "#191338", roughness: 0.5 })), t = -x * 0.13; m.rotation.set(Math.PI / 2, 0, -t); m.position.set(x + Math.sin(t) * 0.56, 0.92 + i * 1.45, -1.7 + Math.cos(t) * 0.55); s.root.add(m); cones.push(m); }
+    const cup = new THREE.Group(); cup.position.set(0, 1.05, -1.5); s.root.add(cup); toys("prizes").whenReady(() => { const t = toys("prizes").make("rocketcup", ["#ffcf4a"], true); if (t) { t.scale.setScalar(1.05); cup.add(t); } });
+    const colors = ["#ff5f7f", "#ffd23f", "#4fd68c", "#57b6ff", "#b98aff", "#ff9a3d"], balloons: THREE.Object3D[] = [];
+    colors.forEach((col, i) => { const b = new Clay(); b.add(lathe([[0.001, 0], [0.1, 0.1], [0.36, 0.5], [0.4, 0.8], [0.26, 1.08], [0.001, 1.18]], 24), col, 0, 0, 0, { top: `#${new THREE.Color(col).lerp(new THREE.Color("#ffffff"), 0.35).getHexString()}` }); b.add(rod(0.008, 1.5, 0.008, 4), "#ffffff", 0, -0.75, 0); const o = b.bake(); o.position.set((i < 3 ? -1 : 1) * (4.6 + (i % 3) * 0.55), 1.7 + (i % 3) * 0.7 + ground(4.7, -1), -1.9 - (i % 2) * 0.8); s.root.add(o); balloons.push(o); });
+    const beams = [[-3.4, "#ff6bb0"], [3.4, "#5fc8ff"], [0, "#ffe08a"]].map(([x, col]) => { const b = w.beam(col as string, 7.5, 1.35, 0.42); b.position.set(x as number, 7.2, -2.6); s.root.add(b); return b; });
+    s.lamps.push({ x: 0, y: 1.2, z: -0.4, color: "#ffd9a0", size: 0, pool: 4, floor: 0.35, power: 0.7 }, { x: -3, y: 3, z: 0, color: "#ff5fb0", size: 0, pool: 3.4, floor: 0.35, power: 0.6 }, { x: 3, y: 3, z: 0, color: "#4fb8ff", size: 0, pool: 3.4, floor: 0.35, power: 0.6 }, { x: 0, y: 2.55, z: -2.4, color: "#ffc04a", size: 2.6, pool: 0, power: 0.7 });
+    s.tick = (dt, t, beat) => {
+      const hit = (1 - (beat % 1)) ** 3; cones.forEach((m) => m.scale.set(1 + hit * 0.06, 1 + hit * 0.9, 1 + hit * 0.06)); cup.rotation.y += dt * 0.8; cup.position.y = 1.12 + Math.sin(t * 1.7) * 0.05;
+      beams.forEach((b, i) => b.rotation.set(0.32 + Math.sin(t * 0.7 + i * 2) * 0.1, 0, Math.sin(t * 0.9 + i * 2.1) * 0.35)); balloons.forEach((b, i) => { b.rotation.z = Math.sin(t * 0.9 + i) * 0.09; });
+    };
+  },
+
+  // ------------------------------------------------------------ the outpost from which the galaxy is conquered
+  war: (w) => {
+    const s = w.site("war"), c = new Clay();
+    floor(c, 4.4, 0.26, "#3d4f8a", "#8c9ad0"); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; c.add(bevel(0.9, 0.05, 0.12, 0.02), "#ffc13d", Math.cos(a) * 3.8, 0.3, Math.sin(a) * 3.8, { turn: [0, -a + Math.PI / 2, 0], top: "#ffc13d" }); }
+    // The table with the map of the stars.
+    c.add(lathe([[0.95, 0], [0.7, 0.2], [0.62, 0.5], [1.05, 0.8], [1.15, 0.92]], 40), "#2c3566", 0.2, 0.24, -1.4, { top: "#7a8ad0" }); c.add(hoop(1.08, 0.06), "#63e6ff", 0.2, 1.17, -1.4, { turn: [Math.PI / 2, 0, 0], glow: 2 }); c.add(puck(1.0, 0.06, 0.02), "#123a63", 0.2, 1.14, -1.4);
+    // A command post with a dish.
+    c.add(lathe([[1.7, 0], [1.75, 0.6], [1.55, 1.5], [1.0, 2.15], [0.001, 2.4]], 36), "#cdd3ee", -2.9, 0.1, -3.1, { top: "#ffffff" }); c.add(hoop(1.72, 0.1), "#ff5f57", -2.9, 0.85, -3.1, { turn: [Math.PI / 2, 0, 0] });
+    c.add(bevel(0.9, 1.3, 0.3, 0.1), INK, -2.3, 0.78, -1.62, { turn: [0, 0.35, 0], top: "#4a3a8c" }); for (let i = 0; i < 3; i++) c.add(ball(14), "#8ff0ff", -3.95 + i * 0.52, 1.35 + (i === 1 ? 0.1 : 0), -1.75 + (i - 1) * 0.14, { size: [0.17, 0.17, 0.08], glow: 1.5 });
+    // Crates and shells.
+    for (const [x, y, z, r, q] of [[3.1, 0.24, 0.9, 0.4, 0.85], [3.7, 0.24, 0.1, -0.2, 0.75], [3.35, 1.07, 0.5, 0.9, 0.6]]) { c.add(bevel(q, q, q, 0.06), "#a5672e", x, y + q / 2, z, { turn: [0, r, 0], top: "#e2a45c" }); }
+    s.root.add(c.bake());
+    const dish = new Clay(); dish.add(lathe([[0.001, 0], [0.5, 0.08], [0.85, 0.32], [0.95, 0.5]], 32), "#e9ecfb", 0, 0, 0, { top: "#ffffff" }); dish.add(rod(0.03, 0.7, 0.02, 8), "#ff5f57", 0, 0.4, 0); dish.add(ball(10), "#ff7b6b", 0, 0.78, 0, { size: 0.09, glow: 2.4 }); const d = dish.bake(); d.position.set(-2.9, 2.55, -3.1); s.root.add(d);
+    const map = new THREE.Group(); map.position.set(0.2, 2.35, -1.4); s.root.add(map);
+    const worlds: THREE.Object3D[] = [], ships: THREE.Object3D[] = [], T = toys("war");
+    T.whenReady(() => {
+      ["energy", "candy", "ice", "ocean", "desert"].forEach((name, i) => { const o = T.make(name, [], true); if (!o) return; const a = (i / 5) * TAU, r = i ? 1.0 : 0; o.scale.setScalar(i ? 0.17 : 0.3); o.userData.a = a; o.userData.r = i ? r + (i % 2) * 0.25 : 0; map.add(o); worlds.push(o); });
+      for (let i = 0; i < 3; i++) { const o = T.make("dart", ["#ff5f57", "#ffd23f", "#57b6ff"][i], true); if (!o) continue; o.scale.setScalar(0.9); s.root.add(o); ships.push(o); }
+      const more = new Clay(); more.toy("war", "tank", ["#ff5f57"], 2.7, 0.55, -2.2, { size: 3.1, turn: [0, -0.7, 0] }); more.toy("war", "flag", ["#ff5f57"], -1.1, 0.24, -3.4, { size: 2.1, turn: [0, 0.3, 0] }); more.toy("ship", "telescope", [], -3.2, 0.24, 0.6, { size: 1.05, turn: [0, 0.7, 0] }); s.root.add(more.bake());
+    });
+    const holo = w.beam("#4fdcff", 1.6, 1.25, 0.5); holo.rotation.x = Math.PI; holo.position.set(0.2, 1.1, -1.4); s.root.add(holo);
+    s.lamps.push({ x: 0.2, y: 1.6, z: -0.6, color: "#58dcff", size: 0, pool: 3.6, floor: 0.26, power: 0.8 }, { x: 0.2, y: 1.9, z: -1.4, color: "#58dcff", size: 2.4, pool: 0, power: 0.6 }, { x: -2.6, y: 2, z: -0.8, color: "#ffb070", size: 0, pool: 2.4, floor: 0.26, power: 0.7 }, { x: 3, y: 2, z: 0, color: "#ff8a70", size: 0, pool: 2.6, floor: 0.26, power: 0.5 });
+    s.tick = (_dt, t) => {
+      map.rotation.y = t * 0.35; worlds.forEach((o) => { o.position.set(Math.cos(o.userData.a) * o.userData.r, Math.sin(t * 1.2 + o.userData.a * 2) * 0.08, Math.sin(o.userData.a) * o.userData.r); o.rotation.y = t * 0.5; });
+      ships.forEach((o, i) => { const a = t * (0.55 + i * 0.13) + i * 2.1, r = 3.4 + i * 0.5; o.position.set(Math.cos(a) * r, 3.5 + i * 0.55 + Math.sin(t + i) * 0.2, -1.6 + Math.sin(a) * r * 0.55); o.rotation.set(0, -a - Math.PI, 0.3); });
+      d.rotation.set(0.7, Math.sin(t * 0.4) * 1.2, 0, "YXZ");
+    };
+  },
+
+  // ------------------------------------------------------------ the hall with a machine for every game
+  arcade: (w) => {
+    const s = w.site("arcade"), c = new Clay(), look = ["#ff4f7f", "#ff9a3d", "#3fb6ff", "#4fd68c", "#b06bff"], shown: THREE.MeshBasicMaterial[] = [];
+    floor(c, 4.4, 0.24, "#2c2a68", "#ff6bb0");
+    for (let i = 0; i < 40; i++) { const a = i * 2.4, r = Math.sqrt(i / 40) * 3.9; c.add(star(0.12, 0.03), ["#ffd23f", "#57d6ff", "#ff7ac0"][i % 3], Math.cos(a) * r, 0.275, Math.sin(a) * r, { turn: [-Math.PI / 2, 0, i], top: ["#ffd23f", "#57d6ff", "#ff7ac0"][i % 3] }); }
+    for (let i = 0; i < 5; i++) {
+      const a = (i - 2) * 0.42, x = Math.sin(a) * 4.4, z = 1.0 - Math.cos(a) * 4.1, r = -a * 0.85, col = look[i]; c.frame.compose(new THREE.Vector3(x, 0.22, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, 0)), new THREE.Vector3(1, 1, 1));
+      c.add(bevel(1.3, 1.05, 1.0, 0.08), INK, 0, 0.52, 0, { top: PLUM }); c.add(bevel(1.3, 1.5, 0.62, 0.08), INK, 0, 1.7, -0.19, { top: PLUM });
+      for (const q of [-0.68, 0.68]) { c.add(bevel(0.1, 2.75, 1.06, 0.05), col, q, 1.38, -0.02, { top: "#ffffff" }); c.add(bevel(0.12, 0.6, 0.35, 0.05), col, q, 2.38, 0.4, { turn: [-0.35, 0, 0] }); }
+      c.add(bevel(1.3, 0.12, 0.62, 0.05), "#e9e4ff", 0, 1.1, 0.42, { turn: [0.22, 0, 0], top: "#ffffff" }); c.add(rod(0.03, 0.26, 0.03, 8), "#1b1440", -0.32, 1.28, 0.42); c.add(ball(12), "#ff4f5f", -0.32, 1.44, 0.42, { size: 0.09, top: "#ff9a8a" });
+      for (let k = 0; k < 3; k++) c.add(rod(0.07, 0.07, 0.07, 14), ["#ffd23f", "#4fd68c", "#57b6ff"][k], 0.06 + k * 0.2, 1.19, 0.46 - (k % 2) * 0.1, { glow: 1.25 });
+      c.add(bevel(1.24, 0.42, 0.34, 0.06), col, 0, 2.6, 0.2, { turn: [0.12, 0, 0], top: "#fff3d8" }); c.add(star(0.13, 0.05), "#ffffff", 0, 2.62, 0.42, { glow: 1.6 }); for (const q of [-0.35, 0.35]) c.add(star(0.09, 0.05), "#ffffff", q, 2.62, 0.42, { glow: 1.3 });
+      bulbs(c, (k) => [-0.56 + k * 1.4, 0.16, 0.53], 6, 0.04, col, 2.2);
+      const m = new THREE.MeshBasicMaterial({ color: "#8a86c8" }), screen = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.92), m); screen.position.set(x + Math.sin(r) * 0.16, 1.98, z + Math.cos(r) * 0.16); screen.rotation.set(0, r, 0); s.root.add(screen); shown.push(m);
+    }
+    c.frame.identity();
+    s.root.add(c.bake());
+    // Above it all a big stick to steer with.
+    const sign = new Clay(); sign.add(bevel(3.6, 1.15, 0.4, 0.2), "#ff3f86", 0, 0, 0, { top: "#ff9a5a" }); sign.add(bevel(3.2, 0.8, 0.44, 0.15), INK, 0, 0, 0.03, { top: INK }); bulbs(sign, (k) => { const p = k * 8.8; return p < 3.4 ? [-1.7 + p, 0.5, 0.22] : p < 4.4 ? [1.7, 0.5 - (p - 3.4), 0.22] : p < 7.8 ? [1.7 - (p - 4.4), -0.5, 0.22] : [-1.7, -0.5 + (p - 7.8), 0.22]; }, 34, 0.055);
+    sign.add(bevel(0.5, 0.17, 0.1, 0.03), "#6fe8ff", -0.95, 0, 0.27, { glow: 1.9 }); sign.add(bevel(0.17, 0.5, 0.1, 0.03), "#6fe8ff", -0.95, 0, 0.27, { glow: 1.9 }); sign.add(star(0.26, 0.08), "#ffd23f", 0, 0, 0.28, { glow: 1.9 }); sign.add(ball(14), "#ff6bb0", 0.78, -0.1, 0.27, { size: [0.14, 0.14, 0.05], glow: 1.9 }); sign.add(ball(14), "#7cf0a0", 1.12, 0.12, 0.27, { size: [0.14, 0.14, 0.05], glow: 1.9 });
+    const board = sign.bake(); board.position.set(0, 4.15, -3.15); s.root.add(board); const poles = new Clay(); for (const x of [-1.5, 1.5]) poles.add(rod(0.07, 4, 0.07, 10), "#5a4a94", x, 1.9, -3.35); s.root.add(poles.bake());
+    const covers = Object.values(import.meta.glob<string>("../../games/*/cover.jpg", { eager: true, import: "default", query: "?url" })), loader = new THREE.TextureLoader();
+    if (!software) shown.forEach((m, i) => loader.load(covers[(i * 3 + 1) % covers.length], (t) => { t.colorSpace = THREE.SRGBColorSpace; const wide = t.image.width / t.image.height, want = 1.12 / 0.92; t.repeat.set(want / wide, 1); t.offset.set((1 - want / wide) / 2, 0); m.map = t; m.color.setScalar(1.15); m.needsUpdate = true; }));
+    s.lamps.push({ x: 0, y: 1, z: -0.6, color: "#c59bff", size: 0, pool: 4.6, floor: 0.24, power: 0.85 }, { x: -2.6, y: 1, z: -0.6, color: "#ff6bb0", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 2.6, y: 1, z: -0.6, color: "#58c8ff", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 0, y: 4.15, z: -2.8, color: "#ff6bb0", size: 3, pool: 0, power: 0.4 });
+    s.tick = (_dt, t) => { board.position.y = 4.15 + Math.sin(t * 1.2) * 0.04; shown.forEach((m, i) => { const k = 1.05 + 0.12 * Math.sin(t * 2.3 + i * 1.7); if (m.map) m.color.setScalar(k); }); };
+  },
+
+  // ------------------------------------------------------------ the dressing room
+  mirror: (w) => {
+    const s = w.site("mirror"), c = new Clay();
+    c.add(puck(3.9, 0.22, 0.08), "#e8a96a", 0, 0.1, 0, { top: "#ffd29a" }); c.add(puck(2.9, 0.06, 0.02), "#d63f72", 0, 0.23, 0, { top: "#ff6f9a" }); c.add(hoop(2.62, 0.05), "#ffe0a0", 0, 0.26, 0, { turn: [Math.PI / 2, 0, 0], top: "#ffe0a0" });
+    // The wall is a theatre curtain in folds, below a golden rail.
+    for (let i = 0; i < 34; i++) { const a = -1.02 + (i / 33) * 2.04, r = 3.75 + (i % 2) * 0.12; c.add(rod(0.2, 4.0, 0.17, 10), i % 2 ? "#5b2aa8" : "#46208c", Math.sin(a) * r, 2.15, -Math.cos(a) * r + 0.35, { size: [1, 1, 0.8], top: i % 2 ? "#a670ff" : "#7f4be0" }); }
+    for (let i = 0; i < 20; i++) { const a = -1.05 + (i / 19) * 2.1; c.add(ball(12), GOLD, Math.sin(a) * 3.82, 4.18, -Math.cos(a) * 3.82 + 0.35, { size: [0.24, 0.1, 0.12], top: "#ffe79a" }); }
+    s.root.add(c.bake());
+    // The mirror. What you see in it is a second you on the other side of a hole.
+    const glass = new THREE.Group(), frame = new Clay(); glass.position.set(0, 0, -1.75); s.root.add(glass);
+    for (const q of [-1, 1]) { frame.add(bevel(0.24, 3.1, 0.24, 0.08), "#e9912a", q * 1.13, 1.95, -0.08, { top: "#ffd56a" }); frame.add(bevel(2.5, 0.24, 0.24, 0.08), "#f2a63a", 0, 1.95 + q * 1.43, -0.08, { top: "#ffd56a" }); }
+    frame.add(bevel(2.2, 2.8, 0.06, 0.02), "#3f63c4", 0, 1.95, -0.98, { top: "#a9c8ff" }); frame.add(bevel(2.2, 0.06, 0.95, 0.02), "#a9376a", 0, 0.6, -0.5, { top: "#ff8ab4" });
+    bulbs(frame, (k) => { const p = k * 10.32, W = 2.28, H = 2.88; const q = p < H ? [-W / 2, -H / 2 + p] : p < H + W ? [-W / 2 + (p - H), H / 2] : p < 2 * H + W ? [W / 2, H / 2 - (p - H - W)] : [W / 2 - (p - 2 * H - W), -H / 2]; return [q[0], 1.95 + q[1], 0.06]; }, 24, 0.085, "#fff0c8", 2.1);
+    glass.add(frame.bake());
+    const plate = new THREE.Group(), p = new Clay(); p.add(puck(1.0, 0.16, 0.05), "#ffbf3d", 0, 0.08, 0, { top: "#ffe79a" }); p.add(puck(0.86, 0.06, 0.02), CREAM, 0, 0.16, 0, { top: CREAM }); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; p.add(ball(8), i % 2 ? "#ff8ac4" : "#ffe0a0", Math.cos(a) * 0.98, 0.09, Math.sin(a) * 0.98, { size: 0.05, glow: 1.9 }); }
+    plate.add(p.bake()); plate.position.set(0, 0.22, 0.35); s.root.add(plate); parts.mirror = { plate, glass };
+    // Shelves with hats, a rail with clothes, paint, and a place to sit.
+    const more = new Clay(); more.add(rod(0.05, 2.5, 0.05, 10), GOLD, -3.05, 1.45, -0.7, { metal: true, top: GOLD }); more.add(rod(0.05, 2.5, 0.05, 10), GOLD, -2.0, 1.45, -1.5, { metal: true, top: GOLD }); more.add(rod(0.045, 1.4, 0.045, 10), GOLD, -2.52, 2.68, -1.1, { turn: [0, 0.65, Math.PI / 2], metal: true, top: GOLD });
+    ["#ff5f7f", "#ffd23f", "#3fc7a0", "#57a8ff"].forEach((col, i) => { const k = (i + 0.5) / 4, x = -2.98 + k * 0.92, z = -0.75 - k * 0.7; more.add(lathe([[0.5, 0], [0.42, 0.5], [0.3, 0.95], [0.1, 1.12]], 14), col, x, 1.42, z, { size: [0.62, 1.05, 0.3], turn: [0, 0.65 + Math.PI / 2, 0], top: "#ffffff" }); });
+    for (const [i, y] of [1.0, 2.0].entries()) { more.add(bevel(1.6, 0.1, 0.6, 0.04), "#b9743a", 2.75, y, -0.95, { turn: [0, -0.6, 0], top: "#eeb06e" }); more.add(lathe([[0.42, 0], [0.4, 0.04], [0.22, 0.06], [0.2, 0.42], [0.16, 0.46]], 20, false), i ? "#e0443f" : "#3b2f78", 2.42, y + 0.05, -1.15, { size: 0.8, top: i ? "#ff8a6a" : "#7a66d8" }); more.add(lathe([[0.26, 0], [0.24, 0.2], [0.12, 0.6], [0.001, 0.8]], 18), i ? "#57b6ff" : "#ffd23f", 3.05, y + 0.05, -0.72, { size: 0.85, top: "#ffffff" }); }
+    for (const q of [-0.7, 0.7]) more.add(rod(0.05, 2.1, 0.05, 8), "#8a4f22", 2.75 + q * 0.82, 1.1, -0.95 + q * 0.56);
+    [["#ff5f5f", 1.9, 1.35], ["#57b6ff", 2.35, 1.05], ["#ffd23f", 2.6, 1.5]].forEach(([col, x, z]) => { more.add(lathe([[0.2, 0], [0.24, 0.36], [0.25, 0.38]], 22, false), "#b8bfd8", x as number, 0.24, z as number, { metal: true, top: "#ffffff" }); more.add(puck(0.22, 0.05, 0.02), col as string, x as number, 0.6, z as number, { top: col as string }); more.add(lathe([[0.05, 0], [0.09, 0.1], [0.05, 0.2]], 10), col as string, (x as number) + 0.2, 0.36, (z as number) + 0.14, { top: col as string }); });
+    s.root.add(more.bake());
+    toys("ship").whenReady(() => { const t = new Clay(); t.toy("ship", "sofa", ["#ff7a9a"], -2.55, 0.22, 1.0, { turn: [0, 0.95, 0], size: 0.85 }); t.toy("ship", "plant", [], 3.35, 0.05, 0.4, { size: 1.2 }); s.root.add(t.bake()); });
+    const spot = w.beam("#fff0d0", 5.6, 1.35, 0.34); spot.position.set(0, 5.8, 0.4); s.root.add(spot);
+    s.lamps.push({ x: 0, y: 3, z: 0.6, color: "#fff0cf", size: 0, pool: 2.4, floor: 0.27, power: 0.9 }, { x: -1.2, y: 1.9, z: -1.5, color: WARM, size: 1.4, pool: 0, power: 0.4 }, { x: 1.2, y: 1.9, z: -1.5, color: WARM, size: 1.4, pool: 0, power: 0.4 }, { x: 2.7, y: 2.5, z: -0.3, color: WARM, size: 0, pool: 1.8, floor: 0.25, power: 0.5 }, { x: -2.6, y: 2, z: 0.4, color: "#ff9ac0", size: 0, pool: 1.9, floor: 0.25, power: 0.5 });
+  },
+
+  // ------------------------------------------------------------ the floor where everybody waits, and dances
+  lobby: (w) => {
+    const s = w.site("lobby"), c = new Clay();
+    floor(c, 5.3, 0.2, "#231a4c", GOLD); bulbs(c, (k) => [Math.cos(k * TAU) * 5.33, 0.08, Math.sin(k * TAU) * 5.33], 40, 0.065);
+    // Poles with strings of lamps between them.
+    const pole: [number, number, number][] = [[-5.6, 4.6, -1.4], [-3.4, 5.1, -4.4], [3.4, 5.1, -4.4], [5.6, 4.6, -1.4]]; for (const [x, h, z] of pole) { const y = ground(x, z); c.add(rod(0.09, h - y + 0.3, 0.06, 10), "#5a3fa8", x, (h + y - 0.3) / 2, z, { top: "#b79aff" }); c.add(star(0.24, 0.12), "#ffd23f", x, h + 0.2, z, { glow: 1.7 }); }
+    const col = ["#ffd98a", "#ff8ac4", "#7ce0ff", "#a9f08a"]; for (let i = 0; i < 3; i++) wires(c, [pole[i][0], pole[i][1], pole[i][2]], [pole[i + 1][0], pole[i + 1][1], pole[i + 1][2]], 0.75, 12, col);
+    // The desk of the DJ, between loudspeakers.
+    c.add(bevel(2.5, 1.0, 0.8, 0.14), "#ff3f86", 0, 0.68, -4.0, { top: "#ff8a5a" }); c.add(bevel(2.7, 0.12, 0.95, 0.05), "#efe9ff", 0, 1.24, -4.0, { top: "#ffffff" }); c.add(star(0.34, 0.1), "#ffe07a", 0, 0.7, -3.55, { glow: 1.7 }); for (const x of [-0.72, 0.72]) { c.add(puck(0.36, 0.07, 0.02), "#17112f", x, 1.34, -4.0); c.add(puck(0.12, 0.09, 0.02), "#ffd23f", x, 1.35, -4.0, { top: "#ffd23f" }); }
+    for (const x of [-2.25, 2.25]) for (let i = 0; i < 2; i++) { c.add(bevel(1.2, 1.25, 0.95, 0.12), "#2c2358", x, 0.72 + i * 1.28, -4.0, { turn: [0, -x * 0.1, 0], top: "#5a48a8" }); c.add(hoop(0.4, 0.06), i ? "#6fe0ff" : "#ff8ac4", x, 0.7 + i * 1.28, -3.5, { turn: [0, -x * 0.1, 0], glow: 1.3 }); }
+    s.root.add(c.bake());
+    const ship = (parts.rocket ??= rocket(w.paint)); if (!ship.parent) { const g = new THREE.Group(), x = -7.6, z = -5.2; g.position.set(x, ground(x, z) + 0.15, z); g.rotation.set(-0.2, 0.4, 0.3); g.scale.setScalar(1.0); g.add(ship); s.root.add(g); }
+    toys("ship").whenReady(() => { const t = new Clay(); t.toy("ship", "sofa", ["#57b6ff"], 4.35, 0.12, -2.6, { turn: [0, -0.85, 0], size: 0.95 }); t.toy("ship", "piano", ["#ff7a9a"], -4.3, 0.12, -2.6, { turn: [0, 0.9, 0], size: 1.3 }); t.toy("ship", "gnome", ["#ff5f57"], 5.5, ground(5.5, 0.6), 0.6, { size: 1.3, turn: [0, -0.9, 0] }); t.toy("ship", "mushroom", [], -6.1, ground(-6.1, 0.4), 0.4, { size: 1 }); s.root.add(t.bake()); });
+    // A ball of mirrors, and tiles that light up below your feet.
+    const mirror = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 4), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.12, metalness: 1, flatShading: true })); mirror.position.set(0, 5.0, -2.9); s.root.add(mirror); const string = new Clay(); string.add(rod(0.02, 1, 0.02, 5), INK, 0, 0.5, 0); mirror.add(string.bake());
+    const cell = 0.86, at: [number, number][] = []; for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) if (Math.hypot(x * cell, z * cell) < 4.55) at.push([x * cell, z * cell]);
+    const tiles = new THREE.InstancedMesh(bevel(cell - 0.06, 0.1, cell - 0.06, 0.04), new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.1 }), at.length), m4 = new THREE.Matrix4(), dark = new THREE.Color("#4a3596"), now = at.map(() => new THREE.Color("#4a3596")), glow = new THREE.Color(), pal = ["#ff5fa8", "#ffb03d", "#45d6ff", "#8d6bff", "#5fe08a"].map((v) => new THREE.Color(v));
+    at.forEach(([x, z], i) => { tiles.setMatrixAt(i, m4.makeTranslation(x, 0.21, z)); tiles.setColorAt(i, dark); }); tiles.receiveShadow = true; s.root.add(tiles);
+    if (!software) { const mat = tiles.material as THREE.MeshStandardMaterial; mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vColor.rgb * .55;"); }; }
+    let stand: { x: number; z: number; c: THREE.Color }[] = []; parts.tiles = (all) => { stand = all.map((p) => ({ x: p.x, z: p.z, c: new THREE.Color(p.color) })); };
+    const beams = ([[-3.4, "#ff6bb0"], [3.4, "#5fc8ff"], [-1.2, "#ffe08a"], [1.2, "#a98aff"]] as const).map(([x, k]) => { const b = w.beam(k, 7, 1.2, 0.3); b.position.set(x, 6.4, -4.2); s.root.add(b); return b; });
+    s.lamps.push({ x: 0, y: 2, z: -2.6, color: "#ff8ac4", size: 0, pool: 3.6, floor: 0.28, power: 0.4 }, { x: 0, y: 5, z: -2.9, color: "#d9c9ff", size: 1.8, pool: 0, power: 0.5 }, ...pole.map(([x, h, z]) => ({ x, y: h + 0.2, z, color: WARM, size: 1.3, pool: 0, power: 0.8 })));
+    s.tick = (dt, t, beat) => {
+      mirror.rotation.y = t * 0.5; beams.forEach((b, i) => b.rotation.set(0.5 + Math.sin(t * 0.8 + i * 1.7) * 0.16, 0, Math.sin(t * 0.7 + i * 1.9) * 0.42));
+      const wave = Math.floor(beat / 8) % 3, hit = 1 - (beat % 1), k = 1 - Math.exp(-dt * 9);
+      at.forEach(([x, z], i) => {
+        const d = Math.hypot(x, z), pick = wave === 0 ? Math.floor(d * 1.1 - beat) : wave === 1 ? Math.floor((x + z) * 0.7 - beat) : Math.floor(Math.abs(x) - beat) + Math.floor(Math.abs(z)), on = ((pick % 3) + 3) % 3 === 0 ? 0.35 + 0.35 * hit : 0.0;
+        glow.copy(dark).lerp(pal[((pick % 5) + 5) % 5], on);
+        for (const p of stand) { const q = Math.hypot(p.x - x, p.z - z); if (q < 0.95) glow.lerp(p.c, 1 - q * 0.85); }
+        tiles.setColorAt(i, now[i].lerp(glow, k));
+      });
+      tiles.instanceColor!.needsUpdate = true;
+    };
+  },
+};
+/** Puts everything on its place. */
+export function furnish(w: PartyPlanet, places: readonly Place[]): void { for (const p of places) BUILD[p](w); }
+/** Where the camera stands at every place, on a wide screen and on a phone that is held upright. */
+export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
+  sign: { wide: { from: [0, 2.6, 29], to: [0, 1.75, 0], fov: 31 }, tall: { from: [0, 3, 46], to: [0, 0.6, 0], fov: 34 } },
+  party: { wide: { from: [-2.2, 2.7, 12.2], to: [-1.9, 1.35, -1], fov: 34 }, tall: { from: [0, 3.4, 17], to: [0, 0.6, -1], fov: 40 } },
+  war: { wide: { from: [-2.4, 2.8, 12], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.4, 16.5], to: [0, 0.5, -1], fov: 40 } },
+  arcade: { wide: { from: [-2.2, 2.7, 11.6], to: [-1.8, 1.35, -1], fov: 34 }, tall: { from: [0, 3.2, 17], to: [0, 0.6, -1], fov: 40 } },
+  mirror: { wide: { from: [0, 1.75, 7.4], to: [0, 1.42, 0], fov: 32 }, tall: { from: [0, 2.2, 11], to: [0, 0.5, 0], fov: 38 } },
+  lobby: { wide: { from: [0, 3.5, 11.6], to: [0.35, 1.25, -0.6], fov: 34 }, tall: { from: [0, 5.2, 16.5], to: [0, 0.2, -0.4], fov: 38 } },
+};
