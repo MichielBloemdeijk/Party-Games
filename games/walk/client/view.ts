@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
-import { software, solid } from "../../../core/client/device.ts";
+import { filmSamples, software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import type { Look } from "../../../core/client/light.ts";
@@ -124,7 +124,7 @@ export class View {
     const wind = new THREE.BufferGeometry(); wind.setAttribute("position", new THREE.BufferAttribute(this.lines, 3));
     this.streaks = new THREE.LineSegments(wind, new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.4, depthWrite: false })); this.streaks.frustumCulled = false; this.streaks.visible = false; this.scene.add(this.streaks);
     this.rain = new THREE.LineSegments(rain, new THREE.LineBasicMaterial({ color: "#c6d2ee", transparent: true, opacity: 0.42 })); this.rain.frustumCulled = false; this.rain.visible = false;
-    this.glass = new THREE.WebGLRenderTarget(software ? 396 : 640, software ? 120 : 194, { samples: software ? 0 : 2, type: software ? THREE.UnsignedByteType : THREE.HalfFloatType });
+    this.glass = new THREE.WebGLRenderTarget(software ? 396 : 640, software ? 120 : 194, { samples: software ? 0 : filmSamples(2), type: software ? THREE.UnsignedByteType : THREE.HalfFloatType });
     this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, transparent: true, uniforms: { map: { value: this.glass.texture }, red: { value: 0 }, turn: { value: 1 } }, vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red, turn; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(mix(at.x, 1.0 - at.x, turn), at.y)).rgb; c = c * 1.25 / (1.0 + c * 0.35); gl_FragColor = vec4(mix(mix(vec3(0.003, 0.005, 0.03), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
     this.pane.add(this.plate);
