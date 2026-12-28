@@ -163,6 +163,8 @@ export class SwapShot extends Mini {
       if (p.tag === SAFE && (p.meter = Math.max(0, p.meter - dt)) <= 0) p.tag = 0;
       if (p.tag === FALLING) {
         if (p.meter > 0) continue;
+        // Two at once would leave nobody to win.
+        if (S.lastOnes()) break;
         const by = this.passed.get(id), who = by?.by ?? "", w = this.s.players.get(who);
         if (w) w.score++;
         this.passed.delete(id);
@@ -224,6 +226,12 @@ export class SwapShot extends Mini {
     });
     // No more trades: from here it is only you and them.
     this.s.beat = 0; this.s.clock = 99;
+  }
+  override over(): boolean {
+    if (!super.over()) return false;
+    // Nobody wins in the air: whoever is left stands on a stone again.
+    for (const [, p] of this.sim.left()) if (!p.alive || p.tag === FALLING || !this.solid(tileAt(p.x, p.y))) { const t = this.nearest(p); Object.assign(p, { alive: true, x: t.x, y: t.y, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0, tag: 0, meter: 0 }); }
+    return true;
   }
   private nearest(p: { x: number; y: number }): { x: number; y: number } {
     let best = { x: 0, y: 0 }, least = Infinity;

@@ -103,6 +103,13 @@ export class Magnets extends Mini {
     this.sim.do("last", "", 0, 0);
   }
 
+  override over(): boolean {
+    if (!super.over()) return false;
+    // The winner can be on the way down as well, with a heart left. Then the machine gives them back.
+    for (const [, p] of this.sim.left()) if (!p.alive) Object.assign(p, { alive: true, x: 0, y: (this.core.r + this.s.r) / 2, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0, aim: Math.PI / 2, tag: this.core.n });
+    return true;
+  }
+
   step(dt: number): void {
     const S = this.sim, M = this.M, all = S.up(), c = this.core, s = this.s, now = s.timer;
     // Only a few left: the machine does not wait for its clock.
@@ -139,6 +146,8 @@ export class Magnets extends Mini {
       const d = Math.hypot(p.x, p.y);
       if (d <= s.r) continue;
       if (p.shield > 0) { p.x *= (s.r - 0.3) / d; p.y *= (s.r - 0.3) / d; continue; }
+      // Two at once would leave nobody to win.
+      if (S.lastOnes()) break;
       const by = this.flung.get(id), who = by && now - by.at < 2.5 ? by.by : "";
       const w = s.players.get(who);
       if (w) w.score++;

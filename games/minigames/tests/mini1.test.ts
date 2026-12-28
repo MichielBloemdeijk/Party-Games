@@ -29,15 +29,15 @@ describe("Magnets", () => {
   /** Two people close to each other, and one of them turns into the same colour. */
   const flip = (core: number, waited: number) => {
     const { people: [a, b], run, kind } = round("magnets", 2);
-    kind("core")[0].v = 99; put(a, 3, 0); put(b, 3, 3); run(waited);
-    kind("core")[0].v = core; put(a, 3.5, 0, { tag: PLUS }); put(b, 4.7, 0, { tag: MINUS });
+    kind("core")[0].v = 99; put(a, 2, 0, { tag: MINUS }); put(b, -2, 0, { tag: MINUS }); run(waited);
+    kind("core")[0].v = core; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0 });
     run(DT, [{ a: true }]);
     return speed(b);
   };
   it("a flip after a long wait slings much further than a quick one", () => {
     const { people: [a, b], run, kind } = round("magnets", 2);
-    kind("core")[0].v = 99; put(a, 3, 0); put(b, -3, 0); run(3.6); run(DT, [{ a: true }]); run(0.5);
-    kind("core")[0].v = 99; put(a, 3.5, 0, { tag: PLUS }); put(b, 4.7, 0, { tag: MINUS }); run(DT, [{ a: true }]);
+    kind("core")[0].v = 99; put(a, 2, 0, { tag: MINUS }); put(b, -2, 0, { tag: MINUS }); run(3.6); a.tag = PLUS; run(DT, [{ a: true }]); run(0.5);
+    kind("core")[0].v = 99; put(a, 2.4, 0, { tag: PLUS, alive: true, meter: 0, shield: 0 }); put(b, 3.6, 0, { tag: MINUS, shield: 0 }); run(DT, [{ a: true }]);
     expect(flip(99, 3.6)).toBeGreaterThan(speed(b) * 2);
   });
   it("nobody slings far while the big magnet gets ready", () => { expect(flip(0.8, 3.6)).toBeLessThan(flip(99, 3.6) * 0.5); });
@@ -89,5 +89,24 @@ describe("Swap Shot", () => {
     people.forEach((p, i) => put(p, ...at[i])); s.clock = DT / 2; run(DT);
     expect(s.beat).toBe(0);
     people.forEach((p, i) => { expect(Math.hypot(p.x - at[i][0], p.y - at[i][1])).toBeGreaterThan(2); expect(at.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < 0.6)).toBe(true); });
+  });
+});
+
+describe("The end of a round", () => {
+  /** A whole round of bots. When the finale began, when the last one was out, and who won. */
+  const play = (mode: string, n: number, seed: number) => {
+    const content = defaultContent(), out: number[] = []; let last = -1, done = false; content.modes[mode].countdown = 0;
+    const sim: PartySim = new PartySim({ content, rng: rngFrom(seed), emit: (f) => { if (f.k === "do" && f.what === "last") last = sim.state.timer; if (f.k === "out" && !f.left) out.push(sim.state.timer); } });
+    sim.toLobby(); sim.setMode(mode); sim.setBots(n); sim.onResult = () => { done = true; }; sim.startMatch();
+    for (let t = 0; !done && t < 120; t += DT) sim.tick(DT);
+    const winners = [...sim.state.players.values()].filter((p) => p.place === 1);
+    return { last, end: sim.state.timer, out: out.at(-1) ?? -1, winners };
+  };
+  for (const mode of ["magnets", "airlock", "swapshot"]) it(`${mode} ends in its finale, with a winner who still stands`, () => {
+    for (const [n, seed] of [[2, 4], [5, 11], [9, 23], [12, 31]]) {
+      const { last, end, out, winners } = play(mode, n, seed);
+      expect(last).toBeGreaterThan(20); expect(out).toBeGreaterThan(last); expect(end - out).toBeLessThan(1);
+      expect(winners.length).toBe(1); expect(winners[0].alive).toBe(true);
+    }
   });
 });

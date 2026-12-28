@@ -246,6 +246,8 @@ export class Airlock extends Mini {
       if (p.y < -s.r * DEEP - 0.5 && !windy && p.tag) p.y = -s.r * DEEP + 0.5;
       if (p.y < -s.r * DEEP - 0.5 && !(p.tag && this.chain(id, "") === "bar")) {
         if (p.shield > 0) { p.y = -s.r * DEEP + 0.6; continue; }
+        // Two at once would leave nobody to win.
+        if (S.lastOnes()) break;
         const by = this.last.get(id), who = by && s.timer - by.at < 3 ? by.by : "";
         const w = s.players.get(who); if (w && who !== id) w.score++;
         this.free(p);
@@ -259,6 +261,7 @@ export class Airlock extends Mini {
   override over(): boolean {
     if (!super.over()) return false;
     // Whoever is left is pulled back in, because then the door shuts.
+    for (const [, p] of this.sim.left()) if (!p.alive) Object.assign(p, { alive: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0 });
     for (const [, p] of this.sim.up()) p.y = Math.max(p.y, 1.6 - this.s.r * DEEP);
     return true;
   }
