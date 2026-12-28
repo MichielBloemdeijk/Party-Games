@@ -1,128 +1,396 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
-import { solid } from "../../../../core/client/device.ts";
-import { ACROSS, fakes, middle, safeRow, sizeOf, TILE } from "../../rules/tiles.ts";
-import type { Fx, Player } from "../../schema.ts";
+import { software, solid } from "../../../../core/client/device.ts";
+import type { Mood } from "../../../../core/client/film.ts";
+import { LOOKS, Lamps } from "../../../../core/client/light.ts";
+import { dice } from "../../../../core/client/nature.ts";
+import { clock, patch } from "../../../../core/client/shade.ts";
+import { skyline } from "../../../../core/client/sky.ts";
+import type { StudioOptions } from "../../../../core/client/studio.ts";
+import { bevel, puck, surface } from "../../../../core/client/surface.ts";
+import { Town, Traffic, streets } from "../../../../core/client/town.ts";
+import { ACROSS, aimed, ASK, colAt, COUNT, DARK, fakes, gateOf, kindOf, middle, rowAt, safeRow, sizeOf, TILE, wild } from "../../rules/tiles.ts";
+import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, mat, put, shade, sign, sprite, still } from "../shapes.ts";
+import { drawn, G, mat, put, sign, sprite, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
+import { CROWD, Fans, noise, type Fan } from "./fans.ts";
+import { Board } from "./show.ts";
 
-/** A bridge of tiles in the night sky. On every tile you see for whom it is fake, but never that it is fake for you. */
+/** Where number 1, 2, 3 and so on stand at the end, seen from the finish. */
+const PLACES: [number, number][] = [[0, -5.6], [-1.9, -6.2], [1.9, -6.2], [-3.6, -6.5], [3.6, -6.5], [-1, -7.9], [1, -7.9], [-2.8, -8], [2.8, -8], [-4.7, -8], [4.7, -8], [0, -9.4]];
+/** How far down the street is. */
+const STREET = -27;
+const W = ACROSS * TILE, SHARDS = software ? 60 : 220, HANG = 0.3;
+/** What every kind of run is called, and what it is about. */
+const RUNS: Record<number, [name: string, why: string, color: string]> = { [COUNT]: ["COUNT", "A face is missing? That tile is YOURS", "#5fd0ff"], [ASK]: ["DON'T COUNT", "Only the others know. Ask them!", "#ff6fb0"], [DARK]: ["REMEMBER", "The faces go out when the gate opens", "#ffc94d"] };
+const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+/** Glass that you can see the street through. `pane` = how cracked it is, how much it is there, and a number to make it different. */
+function glass(): THREE.Material {
+  return patch(solid({ color: "#8fc4ff", roughness: 0.12, metalness: 0, transparent: true, opacity: software ? 0.55 : 1 }), {
+    key: "tilesglass", uniforms: { time: clock }, attributes: "attribute vec3 pane;", head: "float vPaneA = 0.; varying vec3 vPane; varying vec2 vQ; varying vec3 vN2; uniform float time; float hs(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+    vertex: "vPane = pane; vQ = position.xz; vN2 = normal;",
+    color: `float up = step(.5, vN2.y); vec2 b = abs(vQ) - ${(TILE * 0.46).toFixed(3)}; float e = max(b.x, b.y), edge = smoothstep(-.16, -.02, e); vec3 c = mix(vec3(.16, .3, .62), vec3(.55, .85, 1.), edge);
+      float shine = smoothstep(.12, .0, abs(fract((vQ.x + vQ.y) * .36 + vPane.z) - .5) - .07) * .22; c += shine; if (up < .5) c = vec3(.6, .95, 1.);
+      float k = vPane.x; if (k > 0.) { vec2 o = (vec2(hs(vec2(vPane.z, 1.)), hs(vec2(vPane.z, 2.))) - .5) * .5; vec2 q = vQ - o; float r = length(q), a = atan(q.y, q.x) / 6.2832 * 11. + vPane.z * 7., id = floor(a), f = abs(fract(a) - .5);
+        float bend_ = (hs(vec2(id, floor(r * 3.))) - .5) * .3, line = smoothstep(.06 / (r + .15), .0, abs(f - .5 + bend_ * .4)), web = smoothstep(.05, .0, abs(fract(r * 2.6 + hs(vec2(id, 5.)) * .5) - .5) * .38);
+        c = mix(c, vec3(1.35), clamp(max(line, web) * step(r, k * 1.7), 0., 1.)); vPaneA = max(line, web) * step(r, k * 1.7); }
+      diffuseColor.rgb = c;`,
+    light: "totalEmissiveRadiance += diffuseColor.rgb * .3;",
+    last: `vec2 b = abs(vQ) - ${(TILE * 0.46).toFixed(3)}; float edge = smoothstep(-.2, -.02, max(b.x, b.y)); gl_FragColor.a = clamp(.3 + .55 * edge + vPaneA, 0., .96) * vPane.y;`,
+  });
+}
+/** A coin with the face of somebody: their colour, a visor and two eyes. */
+const coin = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: clock }, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  vertexShader: "attribute vec3 tint; varying vec2 p; varying vec3 c; varying float s; void main() { p = position.xz; c = tint; s = instanceMatrix[3].x * 3.1 + instanceMatrix[3].z; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }",
+  fragmentShader: `varying vec2 p; varying vec3 c; varying float s; uniform float time; float box(vec2 q, vec2 b, float r) { q = abs(q) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+    void main() { float r = length(p), e = fwidth(r) * 1.2; if (r > 1.) discard; vec3 k = mix(c * 1.12 + .05, c * .8, smoothstep(-.7, .9, p.y)); float visor = box(p - vec2(0., .06), vec2(.62, .36), .3); k = mix(k, vec3(.03, .035, .1), smoothstep(e, -e, visor));
+      float blink = step(.04, fract(time * .23 + s)); vec2 q = vec2(abs(p.x) - .26, p.y - .06); k = mix(k, vec3(1.), smoothstep(e, -e, box(q, vec2(.1, mix(.03, .19, blink)), .1)));
+      float ring = smoothstep(.8 - e, .8 + e, r); k = mix(k, vec3(.02, .025, .09), ring); gl_FragColor = vec4(k, smoothstep(1., 1. - e * 1.5, r));
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** A bridge of glass between two towers, high above a city at night. On every tile you see who would fall there, but never that it is you. */
 export class TileStage extends Stage {
-  private tiles?: THREE.InstancedMesh;
-  private dots?: THREE.InstancedMesh;
-  private rims?: THREE.InstancedMesh;
-  private more = new THREE.Group();
-  private made = "";
-  private rows = 0;
-  private gone = "";
-  private stars!: THREE.Group;
-  private crosses: THREE.Object3D[] = [];
+  override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#cfd6ff", power: 2.7, from: [-0.5, 0.9, 0.12], sky: "#8d97e8", ground: "#a05a72", fill: 1.35, haze: "#3c3078", hazeFrom: 34, hazeTo: 130, edgePower: 1.6 } }];
+  private panes?: THREE.InstancedMesh; private pane!: THREE.InstancedBufferAttribute;
+  private bars?: THREE.InstancedMesh; private neon?: THREE.InstancedMesh; private plates?: THREE.InstancedMesh;
+  private coins?: THREE.InstancedMesh; private coinAt: { x: number; z: number; r: number; row: number; col: number; /** Where it is when it stands up at the far edge, and how big. */ sx: number; sy: number; sr: number }[] = [];
+  /** For every tile how far its faces stand up, and for every row how much they are lit. */
+  private stand: number[] = []; private lit: number[] = [];
+  private gates!: THREE.InstancedMesh; private wide: number[] = []; private openedAt = new Map<number, number>(); private sign = new THREE.Group(); private signText = ""; private board!: Board; private told = -2; private finish = new THREE.Group();
+  private shards!: THREE.InstancedMesh; private bits: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: number; t: number }[] = []; private nextBit = 0;
+  private more = new THREE.Group(); private far = new THREE.Group();
+  private made = ""; private rows = 0;
+  /** Seconds since a row began to fall. */
+  private down: number[] = [];
+  /** Open tiles: seconds since they broke, and how long they stay open. */
+  private open = new Map<number, { t: number; end: number; burst: boolean }>();
+  private dirty = new Set<number>();
+  private traffic!: Traffic; private lamps!: Lamps; private fans?: Fans; private ship = new THREE.Group(); private beams: THREE.Mesh[] = []; private cannons: [number, number][] = [];
+  private o = new THREE.Object3D(); private c = new THREE.Color(); private low = 0; private wind = 0; private party = 0; private crosses: { s: THREE.Sprite; t: number }[] = []; private done = 0;
 
   build(): void {
-    this.root.add(this.more);
-    this.stars = new THREE.Group();
-    for (let i = 0; i < 90; i++) put(this.stars, G.low, mat("#ffffff", { glow: 0.9 }), Math.sin(i * 12.9) * 46, -9 - (i % 9) * 2, Math.cos(i * 7.7) * 40 - 14, 0.07 + (i % 3) * 0.05, false);
-    for (let i = 0; i < 7; i++) put(this.stars, G.ball, mat(["#e9826b", "#7fc4a8", "#c98fe0", "#f0c36a"][i % 4], { rough: 0.9 }), Math.sin(i * 2.4) * 25 + (i % 2 ? 9 : -9), -14 - i, -26 + i * 8, 1.2 + (i % 3) * 0.9, false);
-    this.root.add(still(this.stars));
+    this.root.add(this.more, this.far);
+    const shard = new THREE.BufferGeometry(); shard.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, 0.4, 0.55, 0, 0.3, -0.05, 0, -0.6, -0.5, 0.06, 0.4, 0.55, 0.06, 0.3, -0.05, 0.06, -0.6], 3)); shard.setIndex([0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5]); const flat = shard.toNonIndexed(); shard.dispose(); flat.computeVertexNormals();
+    const m = new THREE.MeshStandardMaterial({ color: "#bfe6ff", emissive: "#5fa8e8", emissiveIntensity: 0.55, roughness: 0.1, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+    this.shards = new THREE.InstancedMesh(flat, m, SHARDS); this.shards.frustumCulled = false; this.shards.count = 0; this.shards.userData.free = () => { flat.dispose(); m.dispose(); this.shards.dispose(); }; this.root.add(this.shards);
+    this.board = new Board("flag", "66%"); this.root.add(this.sign);
+    const map = drawn(256, () => {}), sm = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthTest: false }), sg = new THREE.PlaneGeometry(1.7, 1.7);
+    for (const x of [-1, 1]) { const o = new THREE.Mesh(sg, sm); o.position.set(x * (W / 2 + 1.1), 1.95, 0); o.rotation.x = -0.45; o.renderOrder = 6; this.sign.add(o); }
+    this.sign.userData.free = () => { map.dispose(); sm.dispose(); sg.dispose(); }; this.sign.userData.map = map;
     this.lay();
   }
+  /** What the gate says: how long it is still closed, and who is there. */
+  private write(big: string, small: string, color: string): void {
+    const key = big + small + color; if (key === this.signText) return; this.signText = key;
+    const map = this.sign.userData.map as THREE.CanvasTexture, g = (map.image as HTMLCanvasElement).getContext("2d")!, s = 256;
+    g.clearRect(0, 0, s, s); g.fillStyle = "#140f33"; g.strokeStyle = color; g.lineWidth = 14; g.beginPath(); g.roundRect(12, 12, s - 24, s - 24, 46); g.fill(); g.stroke();
+    g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${big.length > 2 ? 92 : 138}px system-ui, sans-serif`; g.fillText(big, s / 2, small ? s * 0.42 : s * 0.52); g.fillStyle = color; g.font = "900 46px system-ui, sans-serif"; g.fillText(small, s / 2, s * 0.79); map.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------- the city
+
+  private city(end: number): void {
+    const far = this.far, light = this.k.mobile || software, rnd = dice(23), XS = [0, -31, 31, -62, 62], ZS = [21, -21, -63, -105], wide = 8;
+    const town = new Town({ street: STREET, lit: 0.46, haze: "#c2566a", seed: 5, walls: ["#5a4f8e", "#6b4a80", "#46568f", "#7a4f74", "#4d6a94", "#5e4a94"], roofs: ["#4c3f7c", "#5b4076"] });
+    const stage = new THREE.Group(), stone = surface("paint", { color: "#8d86b8", wear: 1 }), dark = surface("metal", { color: "#4a5280" });
+    const solid_ = (geo: THREE.BufferGeometry, mt: THREE.Material, x: number, y: number, z: number, turn = 0) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; stage.add(o); return o; };
+    // The two towers that the bridge hangs between.
+    for (const [z, d, w, color] of [[7.5, 15, 17, "#5d5196"], [end - 9, 18, 19, "#6a4a86"]] as const) {
+      town.walls(0, z, w, d, STREET, -0.9, color); town.box(0, -0.75, z, w + 0.8, 0.4, d + 0.8 - (z > 0 ? 0.8 : 0.8), "#a79fd0");
+      solid_(bevel(w, 0.6, d, 0.05), surface("tiles", { color: z > 0 ? "#6f78b8" : "#7a6bb0", second: z > 0 ? "#666fae" : "#7263a6", size: 1.5 }), 0, -0.3, z);
+      for (const s of [-1, 1]) solid_(bevel(0.4, 0.75, d, 0.06), stone, s * (w / 2 - 0.2), 0.36, z);
+      for (const s of [-1, 1]) solid_(bevel((w - W) / 2 - 0.2, 0.75, 0.4, 0.06), stone, s * (W / 4 + w / 4 + 0.1), 0.36, z > 0 ? 0.2 : end - 0.2);
+      solid_(bevel(w, 0.75, 0.4, 0.06), stone, 0, 0.36, z > 0 ? z + d / 2 - 0.2 : z - d / 2 + 0.2);
+    }
+    // Things on the first roof: machines, a hatch with light, plants.
+    for (const [x, z] of [[-7, 4], [-7, 6.4], [7.1, 8]]) { solid_(bevel(1.1, 0.9, 1.5, 0.06), dark, x, 0.45, z); solid_(puck(0.4, 0.08, 0.02, 20), mat("#1f2342"), x, 0.94, z); }
+    solid_(bevel(1.5, 0.5, 2, 0.05), stone, 7, 0.25, 3.6); solid_(bevel(1.2, 0.08, 1.7, 0.02), mat("#ffc46a", { glow: 1.6 }), 7, 0.53, 3.6);
+    // The avenue goes below the bridge. Towers stand along it, low next to the bridge and high further away.
+    const blocks: [number, number][] = [[-22, 22], [-64, 20], [20, 22]];
+    for (const side of [-1, 1]) for (const [mid] of [[0], [-42], [-84], [42]] as const) for (const [x, w] of [[9.6, 8.6], [18.6, 8.2], [40, 8.6], [49, 8.2]] as const) for (const k of [-1, 0, 1]) {
+      const z = mid + k * 11 + (rnd() - 0.5), d = 10 - rnd() * 1.4; if (z > 24 || (light && x > 30 && k === 0)) continue;
+      const beyond = z < end - 22, h = x < 12 ? -13 + rnd() * 7 : x < 25 ? -10 + rnd() * 10 : -6 + rnd() * 15;
+      if (x < 12 && ((z > -4 && z < 20) || (z < end + 6 && z > end - 20))) continue;
+      town.house({ x: side * x, z, w: w - rnd(), d, top: beyond ? h + 5 + rnd() * 9 : h, roof: "flat" });
+    }
+    for (const x of [-9, 0, 9]) town.house({ x, z: end - 34 - rnd() * 4, w: 8, d: 9, top: -6 + rnd() * 13, roof: "flat" });
+    void blocks;
+    far.add(town.mesh(), streets(STREET, XS, ZS, wide, "#3a3066", "#ffab5e", 150), skyline("city", { ...LOOKS.night, haze: "#4a3888" }, { near: 105, far: 170, layers: 3, high: 13, foot: STREET, color: "#231e58" }));
+    this.traffic = new Traffic(STREET, [0, 0, -31, 31], ZS, wide, light ? 40 : 110, 90); far.add(this.traffic.obj);
+    this.lamps = new Lamps(96); far.add(this.lamps.obj);
+    this.lamps.add({ x: 7, y: 0.7, z: 3.6, color: "#ffb45e", size: 2.4, pool: 4, power: 0.8 });
+    for (const s of [-1, 1]) for (const z of [-0.2, end + 0.2]) { solid_(bevel(0.34, 5, 0.34, 0.05), dark, s * (W / 2 + 0.45), 2.4, z + (z < -1 ? -0.5 : 0.5)); solid_(G.ball, mat("#ffd98a", { glow: 2.4 }), s * (W / 2 + 0.45), 5.05, z + (z < -1 ? -0.5 : 0.5)).scale.setScalar(0.24); this.lamps.add({ x: s * (W / 2 + 0.45), y: 5.05, z: z + (z < -1 ? -0.5 : 0.5), color: "#ffc070", size: 1.8, pool: 5, power: 0.75 }); }
+    // Street lamps, right below the glass. They are what you see when you look down.
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) this.lamps.add({ x: s * 3.4, y: STREET + 3, z: 4 - i * 9 + s * 2, floor: STREET, color: i % 3 === 2 ? "#ff8f6a" : "#ffb45a", size: 3.4, pool: 9, power: 1.15 });
+    // Cables from tower to tower, with bulbs. They stay when the bridge does not.
+    for (const s of [-1, 1]) {
+      const x = s * (W / 2 + 0.45), sag = (z: number) => 1.15 + 3.7 * ((z - end / 2) / (end / 2)) ** 2, pts = Array.from({ length: 30 }, (_, i) => { const z = 0.5 + ((end - 1) * i) / 29; return new THREE.Vector3(x, sag(Math.max(end, Math.min(0, z))), z); }), g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.06, 6);
+      const o = solid_(g, mat("#b9c2f0"), 0, 0, 0); o.userData.own = g; this.trash.push(g);
+      for (let i = 1; i < 20; i++) { const z = (end * i) / 20, h = sag(z); solid_(G.box, mat("#8f98cf"), x, h / 2 - 0.1, z).scale.set(0.035, h, 0.035); if (i % 2) { const color = i % 4 === 1 ? "#ffcf7a" : "#ff9fc8"; solid_(G.low, mat(color, { glow: 2.4 }), x, h - 0.12, z).scale.setScalar(0.1); this.lamps.add({ x, y: h - 0.12, z, color, size: 0.8, pool: 0, power: 0.55 }); } }
+    }
+    // The finish: a gate of light, a landing place, people who came to watch, and cannons.
+    const pad = drawn(512, (g, s) => { g.clearRect(0, 0, s, s); g.strokeStyle = "#ffe9a8"; g.lineWidth = s * 0.035; g.beginPath(); g.arc(s / 2, s / 2, s * 0.44, 0, 7); g.stroke(); g.fillStyle = "#ffe9a8"; g.font = `900 ${s * 0.5}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("1", s / 2, s * 0.53); });
+    const padM = new THREE.MeshBasicMaterial({ map: pad, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), padO = new THREE.Mesh(G.plane, padM); padO.position.set(0, 0.02, end - 5.6); padO.scale.set(6.4, 1, 6.4); far.add(padO); this.trash.push(pad, padM);
+    const board = drawn(1024, (g, s) => { g.fillStyle = "#1a1140"; g.fillRect(0, 0, s, s); g.fillStyle = "#ffd95e"; g.font = `900 ${s * 0.2}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 10; g.fillText("FINISH", s / 2, s * 0.11); g.strokeStyle = "#ff6fae"; g.lineWidth = 12; g.strokeRect(12, 12, s - 24, s * 0.2 - 12); });
+    board.repeat.set(1, 0.215); board.offset.set(0, 0.785); const boardM = new THREE.MeshBasicMaterial({ map: board, color: new THREE.Color(1.5, 1.5, 1.5) }), boardG = new THREE.PlaneGeometry(8.6, 1.85), boardO = new THREE.Mesh(boardG, boardM); boardO.position.set(0, 0, 0.27); this.finish = new THREE.Group(); this.finish.position.set(0, 3.2, end - 1.3); this.finish.add(boardO, new THREE.Mesh(bevel(9, 2.1, 0.4, 0.08), dark)); far.add(this.finish); this.trash.push(board, boardM, boardG);
+    for (const s of [-1, 1]) { solid_(bevel(0.42, 3.6, 0.42, 0.06), dark, s * 4.2, 1.7, end - 1.3); solid_(bevel(0.1, 3.2, 0.1, 0.02), mat("#ff6fae", { glow: 2.2 }), s * 3.95, 1.7, end - 1.05); this.lamps.add({ x: s * 3.9, y: 2, z: end - 0.9, color: "#ff5fa8", size: 2, pool: 4, power: 0.7 }); }
+    const spots: Fan[] = []; for (let row = 0; row < 3; row++) { solid_(bevel(15, 0.55 * (row + 1), 1.3, 0.05), stone, 0, 0.275 * (row + 1), end - 11.4 - row * 1.3); for (let i = 0; i < 15; i++) spots.push({ x: (i - 7) * 0.96 + (rnd() - 0.5) * 0.3, y: 0.55 * (row + 1), z: end - 11.4 - row * 1.3, turn: (rnd() - 0.5) * 0.4, size: 0.95 + rnd() * 0.2, color: CROWD[Math.floor(rnd() * CROWD.length)], ...(rnd() < 0.3 ? { foam: ["#ffd95e", "#ff8fb8", "#8fe0ff"][i % 3] } : {}) }); }
+    this.fans = new Fans(spots); far.add(this.fans.obj);
+    this.cannons = [[-6.6, end - 3], [6.6, end - 3]]; for (const [x, z] of this.cannons) { const o = solid_(puck(0.34, 1.3, 0.05, 16, 0.26), mat("#ff5f86"), x, 0.75, z); o.rotation.z = x > 0 ? 0.4 : -0.4; solid_(bevel(0.8, 0.3, 0.8, 0.05), dark, x, 0.15, z); }
+    // Lights that search the sky.
+    const cone = new THREE.ConeGeometry(4.5, 60, 24, 1, true).translate(0, -30, 0).rotateX(Math.PI), beam = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: "varying float h; varying vec3 n, v; void main() { h = position.y / 60.; vec4 m = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); v = normalize(-m.xyz); gl_Position = projectionMatrix * m; }", fragmentShader: "varying float h; varying vec3 n, v; void main() { float k = pow(abs(dot(n, v)), 2.) * pow(1. - h, 1.6) * .3; gl_FragColor = vec4(vec3(.75, .85, 1.) * k, 0.); }" }); this.trash.push(cone, beam);
+    if (!software) for (const x of [-8.6, 8.6]) { const b = new THREE.Mesh(cone, beam); b.position.set(x, 0.6, end - 15); b.frustumCulled = false; far.add(b); this.beams.push(b); }
+    // An airship that has something to say.
+    const S = this.ship, hull = new THREE.Group(), skin = surface("paint", { color: "#ff7f9f", own: true }); const g = new THREE.SphereGeometry(1, 32, 20); this.trash.push(g);
+    put(hull, g, skin, 0, 0, 0, [6.2, 2, 2], false); put(hull, G.ball, mat("#ffe2b0"), 5.75, 0, 0, [0.6, 0.75, 0.75], false); put(hull, G.box, mat("#5a3f86"), 0, -2.15, 0, [2.6, 0.7, 0.9], false); for (const [y, z] of [[1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]]) put(hull, G.box, mat("#ffd95e"), -5, y, z, [1.7, y ? 1.7 : 0.12, z ? 1.7 : 0.12], false); put(hull, G.box, mat("#ffcf7a", { glow: 1.8 }), 0, -2.1, 0.47, [2.2, 0.24, 0.02], false); S.add(still(hull));
+    const text = drawn(1024, (c, s) => { c.fillStyle = "#17103a"; c.fillRect(0, 0, s, s); c.fillStyle = "#7dffd0"; c.font = `900 ${s * 0.105}px ui-monospace, monospace`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("DON'T LOOK DOWN", s / 2, s * 0.085); }); text.repeat.set(1, 0.17); text.offset.set(0, 0.83); const textM = new THREE.MeshBasicMaterial({ map: text, color: new THREE.Color(1.6, 1.6, 1.6) }), textG = new THREE.PlaneGeometry(7.4, 1.25); this.trash.push(text, textM, textG);
+    const led = new THREE.Mesh(textG, textM); led.position.set(0, 0, 2.02); S.add(led); far.add(S);
+    far.add(still(stage));
+  }
+  private trash: { dispose(): void }[] = [];
+
+  // ---------------------------------------------------------------- the bridge
+
   /** Lays the tiles of this round. */
   private lay(): void {
     const s = this.k.state(), size = sizeOf(s), key = `${s.beat}:${size?.n}:${size?.a}:${this.k.me}:${[...s.players.values()].map((p) => p.tag + p.name).join()}`;
     if (!size || key === this.made) return;
-    this.made = key; this.gone = "";
-    this.clear();
-    const m = this.k.mode(), rows = (this.rows = size.n), n = rows * ACROSS, o = new THREE.Object3D(), light = new THREE.Color(m.floorColor), dark = new THREE.Color(shade(m.floorColor, -0.05)), calm = new THREE.Color("#a9e6c1");
-    this.tiles = new THREE.InstancedMesh(G.box, solid({ color: "#ffffff", roughness: 0.55 }), n);
-    this.tiles.receiveShadow = true; this.tiles.frustumCulled = false;
-    const own = s.players.get(this.k.me)?.tag ?? 0, colors = new Map([...s.players].map(([id, p]) => [p.tag, this.k.color(id)])), at: { x: number; z: number; c: string }[] = [];
-    for (let r = 0; r < rows; r++) for (let c = 0; c < ACROSS; c++) {
-      const { x, y } = middle(r, c), i = r * ACROSS + c, safe = safeRow(r, rows);
-      o.position.set(x, -0.2, y); o.scale.set(TILE * 0.94, 0.4, TILE * 0.94); o.updateMatrix();
-      this.tiles.setMatrixAt(i, o.matrix); this.tiles.setColorAt(i, safe ? calm : (r + c) % 2 ? light : dark);
-      if (safe) continue;
-      const seen = fakes(s.beat, r, c, size.a, size.v).filter((t) => t !== own), per = Math.min(3, Math.ceil(Math.sqrt(size.v)));
-      // A hole in the row of dots would give it away, so they always start at the same corner.
-      seen.forEach((t, k) => at.push({ x: x + ((k % per) - (per - 1) / 2) * 0.58, z: y + (Math.floor(k / per) - (Math.ceil(size.v / per) - 1) / 2) * 0.58, c: colors.get(t) ?? "#9aa3b8" }));
+    const again = this.rows === size.n; this.made = key; this.clear(!again);
+    const rows = (this.rows = size.n), end = -rows * TILE;
+    if (!again) this.city(end);
+    this.down = Array.from({ length: rows }, () => -1); this.open.clear(); this.stand = Array.from({ length: rows * ACROSS }, () => 0); this.lit = this.down.map(() => 1); this.openedAt.clear(); this.told = -2;
+    const inst = (geo: THREE.BufferGeometry, m: THREE.Material, n: number, free = false) => { const o = new THREE.InstancedMesh(geo, m, n); o.frustumCulled = false; o.receiveShadow = true; o.userData.free = () => { o.dispose(); if (free) { geo.dispose(); m.dispose(); } }; this.more.add(o); return o; };
+    const paneG = bevel(TILE * 0.92, 0.14, TILE * 0.92, 0.03).clone(); this.pane = new THREE.InstancedBufferAttribute(new Float32Array(rows * ACROSS * 3), 3); paneG.setAttribute("pane", this.pane);
+    this.panes = inst(paneG, glass(), rows * ACROSS, true); this.panes.renderOrder = 1;
+    this.bars = inst(G.box, surface("metal", { color: "#4c5a9c", rough: 0.4 }), rows * (ACROSS + 2)); this.bars.castShadow = true;
+    this.neon = inst(G.box, new THREE.MeshBasicMaterial({ color: "#ffffff" }), rows * 2); 
+    this.plates = inst(bevel(W + 0.3, 0.3, TILE * 0.97, 0.05), surface("metal", { color: "#46b58c", second: "#3fa982", size: 1.05 }), Math.ceil(rows / 5)); this.plates.castShadow = true;
+    const own = s.players.get(this.k.me)?.tag ?? 0, colors = new Map([...s.players].map(([id, p]) => [p.tag, this.k.color(id)])), tint: string[] = []; this.coinAt = [];
+    for (let r = 0; r < rows; r++) {
+      const odd = wild(r, rows);
+      for (const k of [0, 1]) this.neon.setColorAt(r * 2 + k, this.c.set(safeRow(r, rows) ? "#5dffb4" : odd ? "#ff4f9a" : "#4fc3ff").multiplyScalar(1.9));
+      for (let c = 0; c < ACROSS; c++) {
+        const { x, y } = middle(r, c), i = r * ACROSS + c; this.pane.setXYZ(i, 0, safeRow(r, rows) ? 0 : 1, (i * 0.377) % 1);
+        if (safeRow(r, rows)) continue;
+        const seen = fakes(s.beat, r, c, size.a, size.v, odd).filter((t) => t !== own), most = size.v + (odd ? 1 : 0), per = most <= 2 ? 2 : most <= 4 ? 2 : 3, lines = Math.ceil(most / per), rad = most <= 2 ? 0.42 : most <= 4 ? 0.37 : 0.29, gap = rad * 2.2, big = Math.min(rad * 1.3, 1.98 / (per * 2.1));
+        // A hole in the row of faces would give it away, so they always start at the same corner.
+        seen.forEach((t, k) => { this.coinAt.push({ x: x + ((k % per) - (per - 1) / 2) * gap, z: y + (Math.floor(k / per) - (lines - 1) / 2) * gap, r: rad, row: r, col: c, sx: x + ((k % per) - (per - 1) / 2) * big * 2.1, sy: 0.06 + big + (lines - 1 - Math.floor(k / per)) * big * 2.1, sr: big }); tint.push(colors.get(t) ?? "#9aa3b8"); });
+      }
     }
-    this.rims = new THREE.InstancedMesh(G.spot, new THREE.MeshBasicMaterial({ color: "#20253f" }), Math.max(1, at.length)); this.dots = new THREE.InstancedMesh(G.spot, new THREE.MeshBasicMaterial({ color: "#ffffff" }), Math.max(1, at.length));
-    this.rims.count = this.dots.count = at.length;
-    at.forEach((d, i) => {
-      o.scale.setScalar(0.27); o.position.set(d.x, 0.012, d.z); o.updateMatrix(); this.rims!.setMatrixAt(i, o.matrix);
-      o.scale.setScalar(0.22); o.position.y = 0.024; o.updateMatrix(); this.dots!.setMatrixAt(i, o.matrix); this.dots!.setColorAt(i, new THREE.Color(d.c));
-    });
-    this.rims.frustumCulled = this.dots.frustumCulled = false;
-    this.root.add(this.tiles, this.rims, this.dots);
-    // Where you start and finish
-    const w = ACROSS * TILE, end = -rows * TILE, ends = new THREE.Group();
-    put(ends, G.box, mat(m.edgeColor), 0, -0.3, 2.3, [w, 0.6, 4.5]); put(ends, G.box, mat("#ffd25e"), 0, -0.3, end - 3.6, [w, 0.6, 7.2]);
-    for (let i = 0; i < 10; i++) for (let k = 0; k < 2; k++) put(ends, G.box, mat((i + k) % 2 ? "#ffffff" : "#1b1d26"), (i - 4.5) * (w / 10), 0.01, end - 0.3 - k * 0.55, [w / 10, 0.02, 0.55], false);
-    for (const x of [-w / 2, w / 2]) put(ends, G.tube, mat("#f4f7ff"), x, 1.8, end - 0.6, [0.16, 3.6, 0.16]);
-    for (let i = 0; i < 9; i++) put(ends, G.box, mat(["#ff6b6b", "#ffd25e", "#5fb8ff"][i % 3]), (i - 4) * (w / 9), 3.5, end - 0.6, [w / 9, 0.75, 0.14]);
-    this.more.add(still(ends));
+    const n = Math.max(1, this.coinAt.length), g = G.spot.clone(), at = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); tint.forEach((t, i) => { this.c.set(t).toArray(at.array as Float32Array, i * 3); }); g.setAttribute("tint", at);
+    this.coins = inst(g, coin(), n, true); this.coins.count = this.coinAt.length; this.coins.renderOrder = 2;
+    for (let r = 0; r < rows; r++) this.row(r);
+    // What the next run is about and how far it still is, painted on the safe rows.
+    for (let r = 4; r < rows - 1; r += 5) {
+      const [name, , color] = RUNS[kindOf(r + 1, rows)], map = drawn(1024, (c, s2) => { c.clearRect(0, 0, s2, s2); c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#0f2f33"; c.beginPath(); c.roundRect(4, 4, s2 - 8, s2 * 0.2 - 8, 60); c.fill(); c.fillStyle = color; c.font = `900 ${s2 * 0.125}px system-ui, sans-serif`; c.fillText(name, s2 / 2, s2 * 0.107, s2 * 0.92); }); map.repeat.set(1, 0.2); map.offset.set(0, 0.8);
+      const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2 }), o = new THREE.Mesh(G.plane, m), { y } = middle(r, 2); o.scale.set(8, 1, 1.6); o.position.set(0, 0.012, y); o.userData.row = r; o.userData.free = () => { map.dispose(); m.dispose(); }; this.more.add(o);
+    }
+    // The gates: a post at both sides, and three beams of light that slide away.
+    const n5 = Math.max(1, Math.ceil(rows / 5) - 1); this.gates = inst(G.box, new THREE.MeshBasicMaterial({ color: "#ffffff" }), n5 * 6); this.gates.receiveShadow = false; this.wide = Array.from({ length: n5 }, () => 1);
+    const posts = inst(bevel(0.36, 1.9, 0.36, 0.05), surface("metal", { color: "#39406e" }), n5 * 2); posts.castShadow = true;
+    for (let i = 0; i < n5; i++) for (const k of [0, 1]) { this.o.position.set((k ? 1 : -1) * (W / 2 + 0.42), 0.55, -(i + 1) * 5 * TILE); this.o.rotation.set(0, 0, 0); this.o.scale.setScalar(1); this.o.updateMatrix(); posts.setMatrixAt(i * 2 + k, this.o.matrix); }
+    this.bar();
   }
-  private clear(): void {
-    for (const m of [this.tiles, this.dots, this.rims]) if (m) { m.removeFromParent(); m.dispose(); (m.material as THREE.Material).dispose(); }
-    for (const o of [...this.more.children]) { o.userData.free?.(); o.removeFromParent(); }
-    this.crosses = [];
+  /** The beams of all gates, as wide as they are now. */
+  private bar(): void {
+    const g = gateOf(this.k.state()), v = g?.v ?? 9;
+    this.wide.forEach((w, i) => { const now = !!g && g.n === (i + 1) * 5, color = w < 0.99 ? "#5dffa0" : now && v <= 3 ? "#ffb53d" : "#ff3d64"; for (let b = 0; b < 3; b++) for (const k of [0, 1]) { const long = (W / 2) * w, x = (k ? 1 : -1) * (W / 2 - long / 2); this.o.position.set(x, 0.3 + b * 0.36, -(i + 1) * 5 * TILE); this.o.rotation.set(0, 0, 0); this.o.scale.set(w < 0.02 ? 0 : long, 0.075, 0.075); this.o.updateMatrix(); const n = i * 6 + b * 2 + k; this.gates.setMatrixAt(n, this.o.matrix); this.gates.setColorAt(n, this.c.set(color).multiplyScalar(1.7)); } });
+    this.gates.instanceMatrix.needsUpdate = true; if (this.gates.instanceColor) this.gates.instanceColor.needsUpdate = true;
   }
-  override dispose(): void { this.clear(); }
+  private clear(all: boolean): void {
+    const empty = (g: THREE.Group) => { for (const o of [...g.children]) { o.traverse((c) => c.userData.free?.()); o.removeFromParent(); } };
+    empty(this.more); if (!all) return;
+    empty(this.far); this.ship.clear(); this.beams = []; for (const t of this.trash) t.dispose(); this.trash = [];
+  }
+  override dispose(): void { this.clear(true); this.board.dispose(); this.sign.userData.free(); }
 
+  /** Puts everything of one row where it belongs: in place, shaking, or on its way down. */
+  private row(r: number): void {
+    const o = this.o, t = this.down[r], rows = this.rows, size = sizeOf(this.k.state()), soon = t < 0 && size && this.k.state().phase === "playing" ? Math.max(0, size.r - (r - 1)) : 0, wob = soon > 0 && soon < 1.01 && !safeRow(rows - 1 === r ? -1 : -2, rows) ? soon : 0;
+    const drop = t < 0 ? 0 : 12 * t * t, roll = t < 0 ? 0 : t * (r % 2 ? 0.9 : -0.8), pitch = t < 0 ? 0 : t * (0.5 + (r % 3) * 0.35), z0 = -(r + 0.5) * TILE, jig = wob ? Math.sin(this.time * 47 + r) * 0.035 * wob : 0, hid = t > 2.2;
+    const base = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, 0, roll + jig * 0.3)).setPosition(jig, -drop - wob * 0.06, z0), m = new THREE.Matrix4();
+    const set = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, hide = false) => { o.position.set(x, y, z); o.rotation.set(0, 0, 0); if (hide || hid) o.scale.setScalar(0); else o.scale.set(sx, sy, sz); o.updateMatrix(); mesh.setMatrixAt(i, m.multiplyMatrices(base, o.matrix)); mesh.instanceMatrix.needsUpdate = true; };
+    const safe = safeRow(r, rows);
+    for (let c = 0; c < ACROSS; c++) {
+      const x = (c - 2) * TILE, i = r * ACROSS + c, hole = this.open.get(i), back = hole ? smooth((hole.t - hole.end + 0.4) / 0.4) : 1, gone = !!hole && hole.t > HANG && back <= 0;
+      this.pane.setX(i, hole && hole.t < HANG ? 0.25 + (hole.t / HANG) * 0.75 : wob * 0.55); set(this.panes!, i, x, -0.07 - (hole && hole.t > HANG ? (1 - back) * 0.5 : 0), 0, hole && hole.t > HANG ? back : 1, 1, hole && hole.t > HANG ? back : 1, safe || gone);
+    }
+    this.pane.needsUpdate = true;
+    if (safe) set(this.plates!, Math.floor(r / 5), 0, -0.15, 0, 1, 1, 1);
+    const B = ACROSS + 2; set(this.bars!, r * B, 0, -0.13, -TILE / 2, W + 0.24, 0.2, 0.13, false);
+    for (let i = 0; i <= ACROSS; i++) set(this.bars!, r * B + 1 + i, (i - ACROSS / 2) * TILE, -0.13, 0, i % ACROSS ? 0.12 : 0.22, i % ACROSS ? 0.18 : 0.3, TILE, safe && i % ACROSS > 0);
+    for (const k of [0, 1]) set(this.neon!, r * 2 + k, (k ? 1 : -1) * (W / 2 + 0.13), 0.02, 0, 0.07, 0.07, TILE * 0.9);
+const on = this.lit[r];
+    this.coinAt.forEach((d, i) => {
+      if (d.row !== r) return; const up = smooth(this.stand[r * ACROSS + d.col]), h = this.open.get(r * ACROSS + d.col), k = (h && h.t > HANG ? smooth((h.t - h.end + 0.4) / 0.4) : 1) * on, size = d.r + (d.sr - d.r) * up;
+      o.position.set(d.x + (d.sx - d.x) * up, 0.015 + (d.sy - 0.015) * up, (d.z - z0) + (-TILE * 0.43 - (d.z - z0)) * up); o.rotation.set(up * 0.92, 0, 0); o.scale.set(size * k, 1, size * k); if (k <= 0.01 || hid) o.scale.setScalar(0); o.updateMatrix(); this.coins!.setMatrixAt(i, m.multiplyMatrices(base, o.matrix)); this.coins!.instanceMatrix.needsUpdate = true;
+    });
+    for (const p of this.more.children) if (p.userData.row === r && t >= 0) p.visible = false;
+  }
+  private shatter(x: number, z: number, n: number, v = 1): void {
+    for (let i = 0; i < n; i++) {
+      const k = this.nextBit++ % SHARDS, a = ((i * 2.4) % 6.28), d = Math.sqrt((i + 0.5) / n) * TILE * 0.52, b = (this.bits[k] ??= { p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: 1, t: 0 });
+      b.p.set(x + Math.cos(a) * d, -0.05, z + Math.sin(a) * d); b.v.set(Math.cos(a) * d * 2.2 * v, (Math.random() * 4.5 - 0.5) * v, Math.sin(a) * d * 2.2 * v); b.r.set(0, a, 0); b.w.set((Math.random() - 0.5) * 11, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 11); b.s = 0.28 + Math.random() * 0.5; b.t = 2.6;
+    }
+  }
+
+  // ---------------------------------------------------------------- every frame
+
+  override thing(t: Thing): THREE.Object3D | null {
+    if (t.kind !== "no") return null;
+    const g = new THREE.Group(), s = sprite(1), m = bubble().clone(); m.color.set(this.k.color(t.owner)).lerp(this.c.set("#ffffff"), 0.12); s.material = m; g.userData.free = () => m.dispose(); s.center.set(0.5, 0.06); g.add(s); g.userData.t = 0;
+    return g;
+  }
+  override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
+    const s = o.children[0] as THREE.Sprite, k = (o.userData.t += dt), pop = Math.min(1, k * 5), end = Math.min(1, t.v * 4);
+    o.position.y = 0.15; s.scale.setScalar(1.75 * (pop < 1 ? 1.3 * pop : 1 + 0.3 * Math.exp(-(k - 0.2) * 9)) * end); s.material.rotation = Math.sin(k * 14) * 0.13 * Math.exp(-k * 2.2);
+  }
   override player(a: Actor, p: Player, pose: HeroPose): void {
     if (p.z < 0) {
-      // First you run on in the air for a moment. Then you look down.
-      const t = (a.own.air = (a.own.air ?? 0) + pose.dt), late = Math.max(0, t - 0.42);
-      if (!late) { pose.body = "stand"; pose.speed = 11; pose.arms = "up"; a.hero.obj.position.set(a.x, 0, a.y); }
-      else { pose.body = "fall"; pose.spin = this.time * 6; a.hero.obj.position.set(a.x, Math.max(p.z, -15 * late * late - 2 * late), a.y); }
-    } else a.own.air = 0;
-    if (p.hold) { pose.body = "cheer"; pose.aim = Math.PI / 2; }
+      // First the glass cracks and you look at it. Then you go.
+      const t = (a.own.air = (a.own.air ?? 0) + pose.dt), late = Math.max(0, t - HANG - 0.06);
+      if (!late) { pose.body = t > 0.12 ? "cheer" : "stand"; pose.speed = 0; pose.arms = "up"; pose.spin = Math.sin(t * 90) * 0.07; a.hero.obj.position.set(a.own.fx ?? a.x, 0, a.own.fy ?? a.y); }
+      else { pose.body = "fall"; pose.spin = late * 7; pose.lean = late * 2.2; a.hero.obj.position.set(a.own.fx ?? a.x, -13 * late * late - 2 * late, a.own.fy ?? a.y); }
+      a.own.deep = a.hero.obj.position.y;
+    } else { a.own.air = 0; a.own.deep = 0; a.own.fx = a.x; a.own.fy = a.y; }
+    if (p.hold) { pose.body = "cheer"; pose.aim = Math.PI / 2; if (p.hold === "late") { pose.body = "stand"; pose.arms = "up"; } }
+    // Names of who falls or is far away only hide the bridge.
+    const mine = a.id === this.k.me, eye = this.k.actor(this.k.me), s = this.k.state();
+    a.own.head = !mine && s.phase !== "results" && (p.z < 0 || (eye && Math.hypot(a.x - eye.x, a.y - eye.y) > 13)) ? [-999, 0] : undefined;
+    // The last picture: everybody stands around the winner, behind the gate.
+    if (s.phase === "results") {
+      const n = Math.min(11, Math.max(0, p.place - 1)), t = (a.own.over = (a.own.over ?? 0) + pose.dt), k = Math.min(1, Math.max(0, t - 0.2 - n * 0.03) / 0.45), e = smooth(k), o = a.hero.obj.position, end = -this.rows * TILE, [x, z] = PLACES[n], [fx, fz] = (a.own.from ??= [o.x, o.z]);
+      const q = ((t / (n ? 0.5 + n * 0.03 : 0.62)) % 1), up = k < 1 ? Math.sin(k * Math.PI) * 2 : 4 * q * (1 - q) * (n ? 0.14 : 0.7);
+      o.set(fx + (x - fx) * e, Math.max(0, up), fz + (end + z - fz) * e); pose.body = k < 1 ? "fall" : n ? "stand" : "cheer"; pose.arms = n ? "up" : undefined; pose.speed = 0; pose.lean = 0; pose.spin = 0; pose.aim = Math.PI / 2 + Math.atan2(x, 9);
+    } else { a.own.over = 0; a.own.from = undefined; }
   }
   override update(dt: number): void {
     super.update(dt);
     this.lay();
-    if (!this.tiles) return;
-    const holes = [...this.k.state().things.values()].filter((t) => t.kind === "hole"), key = holes.map((t) => `${t.x},${t.y}`).join(" ");
-    if (key !== this.gone) {
-      this.gone = key;
-      const o = new THREE.Object3D(), open = new Set(holes.map((t) => `${t.x.toFixed(1)},${t.y.toFixed(1)}`));
-      for (let r = 0; r < this.rows; r++) for (let c = 0; c < ACROSS; c++) { const { x, y } = middle(r, c); o.position.set(x, open.has(`${x.toFixed(1)},${y.toFixed(1)}`) ? -30 : -0.2, y); o.scale.set(TILE * 0.94, 0.4, TILE * 0.94); o.updateMatrix(); this.tiles.setMatrixAt(r * ACROSS + c, o.matrix); }
-      this.tiles.instanceMatrix.needsUpdate = true;
+    const s = this.k.state(), size = sizeOf(s);
+    if (!this.panes || !size) return;
+    // Which tiles are open.
+    const pause = this.k.content().tiles.main.open; this.dirty.clear();
+    for (const t of s.things.values()) if (t.kind === "hole") { const r = rowAt(t.y), c = Math.round(t.x / TILE + 2), i = r * ACROSS + c, h = this.open.get(i); if (!h || h.t > h.end) this.open.set(i, { t: Math.max(0, pause - t.v), end: pause, burst: false }); }
+    for (const [i, h] of this.open) {
+      h.t += dt; const r = Math.floor(i / ACROSS), { x, y } = middle(r, i % ACROSS);
+      if (!h.burst && h.t > HANG) { h.burst = true; if (this.down[r] < 0) { this.shatter(x, y, this.k.mobile ? 14 : 26); const near = this.k.near(x, y); noise("shatter", near * 0.8); this.k.fx.sparks(x, 0, y, 12, "#dff4ff", { speed: 5, up: 4, life: 0.5, size: 0.05 }); } }
+      if (h.t < HANG || h.t > h.end - 0.45 || h.burst) this.dirty.add(r);
+      if (h.t > h.end) this.open.delete(i);
     }
+    // What falls down behind everybody.
+    const gone = Math.floor(size.r);
+    for (let r = 0; r < this.rows; r++) {
+      if (r < gone && this.down[r] < 0 && gone > 0) { this.down[r] = 0; if (this.k.near(0, -(r + 0.5) * TILE) > 0.3) for (let c = 0; c < ACROSS; c += 2) this.shatter((c - 2) * TILE, -(r + 0.5) * TILE, 9, 0.6); }
+      if (this.down[r] >= 0 && this.down[r] < 2.4) { this.down[r] += dt; this.dirty.add(r); }
+      if (r === gone && size.r > 0 && s.phase === "playing") this.dirty.add(r);
+    }
+    const me = s.players.get(this.k.me), live = s.phase === "playing", here = me && me.inGame && live && me.z >= 0 && !me.hold ? rowAt(me.y) + 1 : -9, mine = me ? Math.max(0, Math.min(ACROSS - 1, colAt(me.x))) : -1, T_ = this.k.content().tiles.main;
+    // The faces of the tile in front of you stand up, so that your own head does not hide them. In the dark run they are only there now and then.
+    for (const t of s.things.values()) if (t.kind === "gate" && t.a && !this.openedAt.has(t.n)) this.openedAt.set(t.n, this.time);
+    for (let r = 0; r < this.rows; r++) {
+      let on = 1; if (kindOf(r, this.rows) === DARK) { const at = this.openedAt.get(Math.floor(r / 5) * 5), t = at === undefined ? 0 : this.time - at - T_.dark; if (t > 0 && live && me?.inGame) on = t % T_.every > T_.every - T_.glimpse ? 1 : 0; }
+      for (let c = 0, i = r * ACROSS; c < ACROSS; c++, i++) { const up = r === here && c === mine && on > 0 ? 1 : 0, a = this.stand[i]; if (a !== up) { this.stand[i] = up > a ? Math.min(1, a + dt * 7) : Math.max(0, a - dt * 9); this.dirty.add(r); } }
+      const b = this.lit[r]; if (b !== on) { this.lit[r] = on > b ? Math.min(1, b + dt * 9) : Math.max(0, b - dt * 5); this.dirty.add(r); }
+    }
+    for (const r of this.dirty) this.row(r);
+    this.gate(dt, me);
+    // Where your NO is going to land.
+    if (me && live && me.inGame && me.barrierCd <= 0) { const to = aimed(s, this.k.me); if (to) { const m = middle(to.row, to.col); this.k.marks.ring(m.x, m.y, TILE * 0.43, this.k.color(this.k.me), { alpha: to.who ? 1 : 0.75, width: 0.07 }); } }
+    // Pieces of glass, all the way down to the street.
+    let n = 0; const o = this.o;
+    for (const b of this.bits) { if (!b || b.t <= 0) continue; b.t -= dt; b.v.y -= 19 * dt; b.p.addScaledVector(b.v, dt); b.r.x += b.w.x * dt; b.r.y += b.w.y * dt; b.r.z += b.w.z * dt; o.position.copy(b.p); o.rotation.copy(b.r); o.scale.setScalar(b.s); o.updateMatrix(); this.shards.setMatrixAt(n++, o.matrix); }
+    this.shards.count = n; if (n) this.shards.instanceMatrix.needsUpdate = true; this.shards.visible = n > 0;
+    // At the end the sign goes up, to make room for the winner.
+    this.finish.position.y += ((s.phase === "results" || (size.z > 0 && size.z < 0.02) ? (innerHeight > innerWidth ? 7 : 5.7) : 3.2) - this.finish.position.y) * Math.min(1, dt * 7);
+    // The city lives.
+    this.traffic?.update(dt); this.fans?.update(dt);
+    const T = this.time, end = -this.rows * TILE; this.ship.position.set(-9 + Math.sin(T * 0.05) * 9, 8.4 + Math.sin(T * 0.4) * 0.4, end - 26); this.ship.rotation.set(0, Math.sin(T * 0.05 + 1.2) * 0.12, Math.sin(T * 0.5) * 0.03);
+    this.beams.forEach((b, i) => { b.rotation.set(-0.5 + Math.sin(T * 0.31 + i * 2) * 0.25, 0, Math.sin(T * 0.43 + i * 2.6) * 0.5); });
+    this.crosses = this.crosses.filter((c) => { if ((c.t -= dt) > 0) return true; c.s.visible = this.down[c.s.userData.row] < 0; return false; });
+    this.done = me?.hold === "done" ? this.done + dt : 0;
+    if (this.party > 0) { this.party -= dt; for (const [x, z] of this.cannons) if (Math.random() < dt * 9) this.k.fx.confetti(x, 1.6, z, 14, { speed: 8, up: 11 }); }
+  }
+  /** The gate that everybody waits for, the time, and the words that say what comes next. */
+  private gate(dt: number, me: Player | undefined): void {
+    const s = this.k.state(), g = gateOf(s), size = sizeOf(s)!, live = s.phase === "playing", T = this.k.content().tiles.main; let move = !!g && g.v < T.gate;
+    this.wide.forEach((w, i) => { if (this.openedAt.has((i + 1) * 5) && w > 0) { this.wide[i] = Math.max(0, w - dt * 3); move = true; } });
+    if (move || this.time < 0.5) this.bar();
+    this.sign.visible = !!g; const n = [...s.players.values()].filter((p) => p.inGame).length, runs = !!g && g.v < T.gate;
+    if (g) { this.sign.position.z = -g.n * TILE; const beat = runs && g.v < 3 ? 1 + 0.18 * Math.max(0, (g.v % 1) - 0.6) / 0.4 : 1; for (const o of this.sign.children) o.scale.setScalar(beat); this.write(runs ? String(Math.ceil(g.v)) : `${Math.round(g.r)}/${n}`, runs ? `${Math.round(g.r)}/${n}` : "", runs && g.v < 3 ? "#ffb53d" : "#ff5a7c"); }
+    // The clock is about what happens next: the gate that opens, or the bridge that comes down.
+    const here = me && me.meter >= (g ? g.n - 1 : 1e9), left = !live ? null : size.z > 0 ? size.z : runs ? g!.v : null;
+    this.board.clock(left === null ? null : String(Math.ceil(left)), left === null ? 0 : Math.ceil(left), size.z > 0 && size.z < 10 || (!!left && !size.z && left < 3.01)); this.board.update(dt);
+    if (live && me?.inGame) {
+      const run = here ? g!.n : me.meter < 0 && s.timer < 4 ? 0 : -1;
+      if (run >= 0 && run !== this.told) { this.told = run; const [big, small, color] = RUNS[kindOf(run, this.rows)]; this.board.call(`${big}!`, small, color, 2.3); }
+    } else if (!live) { this.board.hush(); if (s.phase === "countdown") this.told = -2; }
   }
   override camera(at: Place, _self: Player | undefined, overview: boolean): Shot {
     // At the very end everybody looks at the winner.
-    if (this.k.state().phase === "results") at = [...this.k.state().players.values()].find((p) => p.place === 1 && p.alive) ?? at;
-    const up = innerHeight > innerWidth, y = overview ? 1 : at.y;
-    this.stars.position.z = y;
-    return { from: [at.x * 0.35, up ? 15 : 11.5, y + (up ? 9 : 7.5)], to: [at.x * 0.35, 0, y - (up ? 3.5 : 3.8)] };
+    const s = this.k.state(), over = s.phase === "results", up = innerHeight > innerWidth, y = overview ? 1 : at.y, me = this.k.actor(this.k.me), deep = !overview && !over ? Math.min(0, me?.own.deep ?? 0) : 0, end = -this.rows * TILE;
+    // Look after yourself when you fall.
+    this.low += (Math.max(-6, deep * 0.45) - this.low) * 0.14;
+    if (over) return up ? { from: [0, 6.4, end + 14.5], to: [0, 0.4, end - 6.5] } : { from: [Math.sin(this.time * 0.3) * 0.7, 2.9, end + 3.6], to: [0, 1.7, end - 6.5] };
+    // Everything came down, and everybody is on the other side.
+    if (_self?.hold && this.finish.position.y > 3.6) return { from: [0, up ? 7 : 4.6, end + (up ? 14 : 6)], to: [0, 0.8, end - 6] };
+    // First everybody cheers for you, in front of the gate. Then you see the others, who are still out there.
+    if (this.done > 0 && this.done < 2.1) return { from: [at.x * 0.6, up ? 2.7 : 2.2, end + (up ? 9.4 : 6.4)], to: [at.x * 0.85, up ? 1.7 : 1.9, end - 2] };
+    if (this.done) return up ? { from: [7, 20, end + 1], to: [0, 0, end + 7] } : { from: [10.6, 8.2, end + 1.8], to: [0.6, 0, end + 6.4] };
+    const x = at.x * (up ? 0.12 : 0.4);
+    return up ? { from: [x, 22.5, y + 16.5], to: [x, this.low, y - 0.6 - this.low * 0.3] } : { from: [x, 10.4, y + 8.8], to: [x, this.low, y - 3.7 - this.low * 0.5] };
   }
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
-    const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.45;
-    if (f.what === "push") play("dash", near, 0.8);
-    if (f.what === "fall") {
-      play("break", near); sound("whistle", near, 1.1);
-      F.burst(f.x, 0, f.y, 14, "#ffffff", { speed: 4, up: 4, size: 0.25 });
-      if (mine) {
-        // What you found out yourself, you keep seeing.
-        F.shake(0.3); navigator.vibrate?.(120);
-        const s = sprite(1.3); s.material = sign("✕", "#ff5a5a"); s.position.set(f.x, 0.25, f.y); this.more.add(s); this.crosses.push(s);
-      }
+    const F = this.k.fx, me = this.k.state().players.get(this.k.me), mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.45;
+    if (f.what === "push") { play("dash", near, 0.8); this.k.actor(f.id)?.hero.act("throw"); const c = Math.cos(f.a), d = Math.sin(f.a); F.smoke(f.x + c * 0.7, 0.7, f.y + d * 0.7, 3, "#ffffff", { a: f.a, cone: 0.7, speed: 3, up: 0.6, size: 0.26, life: 0.3, alpha: 0.6 }); }
+    if (f.what === "tick") sound("tick", 0.8, f.n === 1 ? 1.5 : 1.1);
+    if (f.what === "gate") { play("dash", 0.8, 0.6); sound("ding", 0.6, 1.4); const r = f.n - 1, mine_ = me?.inGame && me.meter >= r; if (mine_) { this.board.call("GO!", f.n + 5 >= this.rows ? "Last run. Then it all comes down" : "", "#7dffb0", 0.8); } for (const x of [-1, 1]) F.sparks(x * W * 0.45, 0.8, f.y, 8, "#8dffb8", { speed: 4, up: 3, life: 0.4 }); }
+    if (f.what === "there" && mine) { sound("ding", 0.7); F.ring(f.x, f.y, 1.5, "#8dffb8", 0.4); }
+    if (f.what === "fooled" && mine) { play("win", 0.35, 1.3); }
+    if (f.what === "collapse") { noise("groan", 1, 0.7); noise("ooh", 0.8); F.shake(0.5); this.board.call("IT ALL FALLS!", "", "#ff7a6b", 1.4); }
+    if (f.what === "no") { sound("honk", mine ? 0.5 : near * 0.8, 1.5); this.k.actor(f.id)?.hero.act("throw"); }
+    if (f.what === "fall" || f.what === "drop") {
+      noise("crack", near * 1.3); setTimeout(() => sound("whistle", near, 1.1), 380);
+      if (mine) { F.shake(0.25); navigator.vibrate?.([40, 200, 160]); }
+      // What you found out yourself, you keep seeing.
+      if (mine && f.what === "fall") { const s = sprite(1.25); s.material = sign("✕", "#ff5a5a"); s.position.set(f.x, 0.25, f.y); s.userData.row = rowAt(f.y); s.visible = false; this.more.add(s); this.crosses.push({ s, t: 1.3 }); }
     }
-    if (f.what === "finish") { play(mine ? "win" : "ko", mine ? 1 : 0.5); for (const c of ["#ffd23e", "#ff6b6b", "#80ed99", "#5fb8ff"]) F.burst(f.x, 1.4, f.y, 10, c, { speed: 6, up: 8, size: 0.22, life: 1.1 }); }
+    if (f.what === "break") { const n = this.k.near(0, f.y); noise("groan", n * 0.9); if (n > 0.55) F.shake(0.12 + (n - 0.55) * 0.5); }
+    if (f.what === "finish") {
+      play(mine ? "win" : "ko", mine ? 1 : 0.5); this.fans?.cheer(1); noise("roar", mine ? 1 : 0.5);
+      if (f.n === 1) { this.party = 2.2; play("boom", 0.5); } for (const [x, z] of this.cannons) F.confetti(x, 1.6, z, f.n === 1 ? 50 : 20, { speed: 9, up: 12 });
+    }
     return true;
   }
-  override buttons(p: Player): [string, string] { return [p.hold ? "" : "Push", ""]; }
-  override how(): [string, string] { return ["Push somebody onto their fake tile", ""]; }
-  override ready(p: Player): number { return 1 - p.dashCd / this.k.content().tiles.main.pushPause; }
-  override score(p: Player): string { return p.hold ? "there" : String(Math.round(p.score)); }
-  override status(p?: Player): string {
-    const s = this.k.state(), v = Math.round(sizeOf(s)?.v ?? 1);
-    if (!p || s.phase === "results") return "";
-    if (p.hold) return "You are there!";
-    if (s.phase !== "playing" || s.timer < 14) return v === 1 ? "A tile without a dot is your trap. The others can't see that" : `${v} dots: safe for you. Only ${v - 1}? That one is your trap!`;
-    return `${Math.max(0, this.rows - Math.round(p.meter))} rows to go`;
+  override buttons(p: Player): [string, string] { return p.hold ? ["", ""] : ["Push", "Shout NO"]; }
+  override how(): [string, string] { return ["Push", "Shout NO at a tile. Or lie"]; }
+  override ready(p: Player, b: 0 | 1): number { const T = this.k.content().tiles.main; return 1 - (b ? p.barrierCd / T.warnPause : p.dashCd / T.pushPause); }
+  override score(p: Player): string { return String(Math.round(p.score)); }
+  /** Every hint is there for a while, and then it makes room for the view. */
+  private hint = ""; private since = 0;
+  override status(p?: Player): string { const text = this.advice(p); if (text !== this.hint) { this.hint = text; this.since = this.time; } return this.time - this.since < 5.5 ? text : ""; }
+  private advice(p?: Player): string {
+    const s = this.k.state(), size = sizeOf(s), v = Math.round(size?.v ?? 1), row = p ? rowAt(p.y) : -1, g = gateOf(s);
+    if (!p || s.phase !== "playing" || p.hold) return "";
+    if (size && size.r < Math.floor((row + 1) / 5) * 5 - 1 && size.r > 0 && row - size.r < 2.5) return "Run! It breaks behind you";
+    if (g && row === g.n - 1) return g.v > 3 ? "Look ahead. Where can you go?" : "";
+    if (kindOf(row + 1, this.rows) === COUNT && !safeRow(row + 1, this.rows)) return v === 1 ? "No face on it? Then it's YOUR trap" : `Always ${v} faces. Only ${v - 1}? It's YOUR trap`;
+    return "";
   }
+}
+/** A shout, in the colour of whoever shouts. */
+let shout: THREE.SpriteMaterial | null = null;
+function bubble(): THREE.SpriteMaterial {
+  return (shout ??= new THREE.SpriteMaterial({ depthTest: false, transparent: true, toneMapped: false, map: drawn(256, (g, s) => {
+    g.lineJoin = "round"; g.beginPath(); const n = 11; for (let i = 0; i <= n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2 - 1.2, r = i % 2 ? 0.34 : 0.45; g.lineTo(s * (0.5 + Math.cos(a) * r), s * (0.42 + Math.sin(a) * r * 0.82)); } g.closePath();
+    g.moveTo(s * 0.42, s * 0.7); g.lineTo(s * 0.5, s * 0.97); g.lineTo(s * 0.6, s * 0.7); g.strokeStyle = "#12102a"; g.lineWidth = s * 0.055; g.stroke(); g.fillStyle = "#ffffff"; g.fill();
+    g.fillStyle = "#12102a"; g.font = `900 ${s * 0.32}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("NO!", s * 0.5, s * 0.44);
+  }) }));
 }
