@@ -6,7 +6,9 @@ import { playWar } from "../simulate.ts";
 import { LAWS, TWISTS, type Twist, type WarRules } from "../spec.ts";
 
 const people = [["ann"], ["bob"], ["cat"], ["dan"]];
-const start = (rules: Partial<WarRules> = {}, twists: Twist[] = []) => { const c = Campaign.start(rngFrom(5), people, rules); c.state.twists = twists; return c; };
+const start = (rules: Partial<WarRules> = {}, twists: Twist[] = []) => { const c = Campaign.start(rngFrom(5), people, rules); c.state.twists = twists; plain(c); return c; };
+/** Without leaders, natives and events, so that only what is tested happens. See depth.test.ts for those. */
+const plain = (c: Campaign) => { for (const x of c.state.sides) x.leaders = []; for (const p of c.state.planets) { p.guest = ""; p.hidden = false; } c.state.rules.turnsOf = { event: [], vote: [], comet: [] }; };
 /** Puts people somewhere without looking at the way there, and lets them end in this order. */
 function turn(c: Campaign, at: Record<string, number>, order = Object.keys(at)) {
   c.state.choices = { ...at }; c.bell();
@@ -15,9 +17,11 @@ function turn(c: Campaign, at: Record<string, number>, order = Object.keys(at)) 
 const rest = (c: Campaign) => { while (c.state.phase === "choose") { const n = c.state.chapter; turn(c, { ann: c.reach(0)[0] }); if (c.state.chapter !== n) break; } if (c.state.phase === "twist") c.pickTwist(c.state.chooser, c.state.offer[0]); };
 
 describe("who gets a planet", () => {
-  test("without anybody defending, the best attacker gets it, whatever their place", () => {
+  test("without anybody defending, the best attacker gets it, unless even they did badly", () => {
     const c = start(); c.state.planets[0].owner = 3;
     expect(turn(c, { ann: 0, bob: 0, cat: 1, dan: 2 }, ["cat", "dan", "bob", "ann"])).toContainEqual({ planet: 0, from: 3, to: 1 });
+    const d = start(); d.state.planets[0].owner = 3;
+    expect(turn(d, { ann: 0, bob: 1, cat: 1, dan: 2 }, ["cat", "dan", "bob", "ann"]).some((f) => f.planet === 0)).toBe(false);
   });
   test("a defended planet only falls to somebody in the top half who beats the defender", () => {
     for (const [order, owner] of [[["ann", "bob", "cat", "dan"], 0], [["bob", "ann", "cat", "dan"], 1], [["cat", "dan", "ann", "bob"], 1]] as const) {
@@ -172,7 +176,7 @@ describe("resources", () => {
   });
   test("what you find on a planet helps, for as long as you hold it", () => {
     const c = rich(start()), p = c.state.planets[0], before = [c.gateCost(0), c.marketCost(0), c.ideaCost(0), c.income(0)]; p.owner = 0;
-    expect((["fuel", "spice", "coral", "relic"] as const).map((f, i) => { p.find = f; return before[i] - [c.gateCost(0), c.marketCost(0), c.ideaCost(0), c.income(0)][i]; })).toEqual([2, 1, 3, -2]);
+    expect((["fuel", "spice", "coral", "relic"] as const).map((f, i) => { p.find = f; return before[i] - [c.gateCost(0), c.marketCost(0), c.ideaCost(0), c.income(0)][i]; })).toEqual([2, 1, 3, -4]);
     c.state.sides[0].fleets = [-1, -1, -1]; p.find = ""; expect(c.upkeep(0)).toBe(1); p.find = "steel"; expect(c.upkeep(0)).toBe(0);
   });
   test("a war from before fleets had a place goes on", () => {
@@ -184,10 +188,10 @@ describe("resources", () => {
   });
   test("a wonder goes to whoever takes the planet", () => {
     const c = rich(start()); c.state.planets[0].owner = 1; c.state.planets[1].owner = 1;
-    expect(c.raise(1, 0)).toBe(true);
-    rich(c); expect(c.raise(1, 1)).toBe(false);
+    for (let i = 0; i < 3; i++) { rich(c); expect(c.raise(1, 0, "kettle")).toBe(true); }
+    rich(c); expect(c.raise(1, 1, "kettle")).toBe(false); expect(c.raise(1, 0, "duck")).toBe(false);
     const before = c.income(0); turn(c, { ann: 0 });
-    expect(c.income(0) - before).toBe(3);
+    expect(c.income(0) - before).toBe(6); // The planet, the wonder, and the title of builder.
   });
   test("deals and the market never make or lose more than they say", () => {
     const c = rich(start(), 9);

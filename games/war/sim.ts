@@ -12,8 +12,9 @@ import { Finale, armyOf, canSplit, command, sizeOf, type Army, type FinaleState 
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
+import { WONDERS } from "./deck.ts";
 import { LAWS, TITLES, planetName, type Battle, type Content, type Law } from "./spec.ts";
-import { STEP, count, newStory, prizes, type Story } from "./story.ts";
+import { STEP, count, newStory, prizes, withCounts, type Story } from "./story.ts";
 
 /** Everything needed to go on after a restart. Plain JSON. */
 interface Saved {
@@ -277,7 +278,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.ships.reset(from.told, from.ship);
     this.war = new Campaign(this.rng, from.war);
     this.courier.resume(JSON.stringify([from.serial, from.war]));
-    this.story = from.story ?? newStory(Object.keys(from.people));
+    this.story = from.story ? withCounts(from.story) : newStory(Object.keys(from.people));
     // Saved before there were graphs: they begin here.
     if (!from.story) this.note();
     this.fought = this.story.crowns.length * STEP; this.opened = this.seconds;
@@ -435,6 +436,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (done) this.chapterDone(id);
     for (const f of falls) this.emit({ k: "fall", ...f });
     for (const f of falls) if (f.from >= 0) { const by = s.sides[f.to].people.filter((id) => choices[id] === f.planet); for (const id of by) count(this.story, id, "taken"); this.courier.tell("planet", by, planetName(f.planet), `Taken from ${this.nameOf(f.from)}`); for (const id of s.sides[f.from].people) count(this.story, id, "lost"); }
+    for (const n of s.news) if (n.k === "beat" && n.guest === "monster") for (const id of s.sides[n.side].people) { count(this.story, id, "beaten"); this.courier.tell("planet", [id], planetName(n.planet), "Beat the space monster"); }
     this.note();
     s.sides.forEach((x) => { for (const id of x.people) { const p = this.state.players.get(id); if (p) p.kos = Math.round(x.stars); } });
     this.begin("result");
@@ -546,20 +548,21 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     for (const o of [...this.offers]) {
       if (!s.sides[o.to].people.every(this.isBot) || this.rng() > 0.15) continue;
       // They like a good deal, and trust most people.
-      this.answer(o, o.pact ? this.rng() < 0.6 : (o.want?.[1] ?? 0) <= (o.give?.[1] ?? 0));
+      this.answer(o, o.pact || o.route ? this.rng() < 0.6 : (o.want?.[1] ?? 0) <= (o.give?.[1] ?? 0));
     }
   }
 
   // ---------------------------------------------------------------- what people do
 
   private answer(o: Offer, yes: boolean): boolean {
-    const war = this.war!, { sides, rules } = war.state;
+    const war = this.war!, { sides } = war.state;
     this.offers = this.offers.filter((x) => x !== o);
     this.changed();
     if (!yes) return true;
     if (o.pact) { const ok = war.makePact(o.from, o.to); if (ok) this.emit({ k: "deal", from: o.from, to: o.to }); return ok; }
+    if (o.route) { const ok = war.makeRoute(o.from, o.to); if (ok) this.emit({ k: "deal", from: o.from, to: o.to }); return ok; }
     // Both or nothing.
-    const can = (from: number, to: number, what: [Kind, number] | null) => !what || (sides[from].goods[what[0]] >= what[1] && sides[to].goods[what[0]] + what[1] <= rules.gives.store);
+    const can = (from: number, to: number, what: [Kind, number] | null) => !what || (sides[from].goods[what[0]] >= what[1] && sides[to].goods[what[0]] + what[1] <= war.store(to));
     if (!can(o.from, o.to, o.give) || !can(o.to, o.from, o.want)) return false;
     if (o.give) war.give(o.from, o.to, ...o.give);
     if (o.want) war.give(o.to, o.from, ...o.want);
@@ -568,7 +571,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   }
   private mine(id: string): void {
     const war = this.war, side = war?.sideOf(id) ?? -1;
-    if (war && side >= 0) this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, orders: war.state.sides[side].orders, goal: war.state.sides[side].goal } satisfies Mine);
+    if (!war || side < 0) return;
+    const { orders, goal, plan, foe, charm } = war.state.sides[side], secrets = war.sees(side) ? Object.fromEntries(war.state.planets.flatMap((p, i) => (p.hidden ? [[i, p.guest ?? ""]] : []))) : undefined;
+    this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, orders, goal, plan, foe, charm, secrets } satisfies Mine);
   }
 
   order(id: string, o: Order): boolean {
@@ -599,16 +604,24 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       case "gate": return done(war.openGate(side, o.planet));
       case "fleet": return done(war.buyFleet(side));
       case "build": { const ok = done(war.build(side, o.planet, o.what)); if (ok) this.emit({ k: "built", planet: o.planet, side }); return ok; }
-      case "raise": { const ok = done(war.raise(side, o.planet)); if (ok) this.emit({ k: "built", planet: o.planet, side }); return ok; }
-      case "learn": return done(war.learn(side, o.idea));
+      case "raise": { const ok = done(war.raise(side, o.planet, o.what)); if (ok) { this.emit({ k: "built", planet: o.planet, side }); if (war.done(o.planet)) { this.emit({ k: "wonder", planet: o.planet, side, what: o.what }); this.courier.tell("planet", s.sides[side].people, WONDERS[o.what].name, `Built on ${planetName(o.planet)}`); for (const p of s.sides[side].people) count(this.story, p, "wonders"); } } for (const p of s.sides[side].people) this.mine(p); return ok; }
+      case "learn": { const ok = done(war.learn(side, o.idea)); if (ok) count(this.story, id, "learned"); return ok; }
+      case "shuffle": return done(war.shuffle(side));
+      case "leader": return done(war.pickLeader(side, o.leader));
+      case "vote": return done(typeof o.yes === "boolean" && war.vote(side, o.yes));
+      case "plan": case "event": case "befriend": {
+        const ok = done(o.k === "plan" ? war.setPlan(side, o.plan, o.foe) : o.k === "event" ? war.answer(side, o.n) : war.befriend(side, o.planet));
+        for (const p of s.sides[side].people) this.mine(p);
+        return ok;
+      }
       case "trade": { const ok = done(war.trade(side, o.from, o.to, o.n)); if (ok) count(this.story, id, "traded"); return ok; }
       case "goal": { const ok = done(war.setGoal(side, o.goal)); for (const p of s.sides[side].people) this.mine(p); return ok; }
       case "offer": {
-        const give = good(o.give), want = good(o.want), pact = o.pact === true;
-        if (!s.sides[o.to] || o.to === side || (!give && !want && !pact) || (pact && !war.has("pacts")) || (!pact && !s.rules.economy) || this.offers.filter((x) => x.from === side).length >= 4) return false;
+        const give = good(o.give), want = good(o.want), pact = o.pact === true, route = o.route === true && !pact;
+        if (!s.sides[o.to] || o.to === side || (!give && !want && !pact && !route) || (pact && !war.has("pacts")) || (!pact && !s.rules.economy) || this.offers.filter((x) => x.from === side).length >= 4) return false;
         // A present needs no answer.
-        if (give && !want && !pact) { const ok = done(war.give(side, o.to, ...give)); if (ok) count(this.story, id, "gave", give[1]); return ok; }
-        this.offers.push({ id: ++this.serial, from: side, to: o.to, give, want, pact });
+        if (give && !want && !pact && !route) { const ok = done(war.give(side, o.to, ...give)); if (ok) count(this.story, id, "gave", give[1]); return ok; }
+        this.offers.push({ id: ++this.serial, from: side, to: o.to, give, want, pact, route });
         return done(true);
       }
       case "answer": {
@@ -633,7 +646,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private publish(): void {
     const { choices, ...war } = this.war!.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
     this.state.war = JSON.stringify({
-      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: [] })) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: [...this.go],
+      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: [], ...(open ? {} : { plan: "" as const, foe: -1, charm: -1 }) })), planets: war.planets.map((p) => (p.hidden ? { ...p, guest: "" as const, find: undefined } : p)) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: [...this.go],
       choices: open ? choices : {}, flights: open && this.stage !== "finale" ? this.war!.flights() : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
     } satisfies Seen);
   }
