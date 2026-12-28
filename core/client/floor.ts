@@ -72,10 +72,18 @@ function softTile(sides: 4 | 6, size: number): THREE.BufferGeometry {
 /** A block with 6 or 4 sides for the Modern look. `size` is from the middle to a corner. Use vertex colours with it. */
 export const tileBlock = (sides: 4 | 6, size: number): THREE.BufferGeometry => (software ? simpleTile : softTile)(sides, size);
 
+/** Visible instances fill the front of the buffer, even after a skipped draw. */
+function uploadVisible(a: THREE.BufferAttribute, count: number): void {
+  if (!count) return;
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, count * a.itemSize);
+  a.needsUpdate = true;
+}
+
 /** Draws a floor of tiles that crack, shake, drop and come back. */
 export class Floor<G extends FloorGrid = FloorGrid> {
   /** Position and colour of every tile. `cull` copies the visible ones to the meshes. */
-  private all: { floor: Float32Array; color: Float32Array; cracks: Float32Array };
+  private all: { position: Float32Array; color: Float32Array; cracks: Float32Array };
   protected floor: THREE.InstancedMesh;
   private cracks: THREE.InstancedMesh;
   /** Everything that shows whole tiles. */
@@ -100,7 +108,7 @@ export class Floor<G extends FloorGrid = FloorGrid> {
   constructor(scene: THREE.Scene, look: FloorLook, grid: G, max = grid.tiles.length) {
     const fill = (v: number) => Array<number>(max).fill(v);
     this.look = look; this.scene = scene; this.grid = grid; this.max = max;
-    this.all = { floor: new Float32Array(max * 16), color: new Float32Array(max * 3), cracks: new Float32Array(max * 16) };
+    this.all = { position: new Float32Array(max * 3), color: new Float32Array(max * 3), cracks: new Float32Array(max * 16) };
     this.y = fill(-30); this.state = fill(-1); this.age = fill(0); this.speed = fill(0);
     this.floor = this.blocks(look.tile, look.material);
     this.meshes = [this.floor];
@@ -156,7 +164,8 @@ export class Floor<G extends FloorGrid = FloorGrid> {
     const snap = (v: number) => (this.look.grid ? Math.round(v / this.look.grid) * this.look.grid : v);
     const x = t.x + snap((Math.random() - 0.5) * jitter), z = t.y + snap((Math.random() - 0.5) * jitter), y = snap(this.y[i]);
     if (hidden) return;
-    this.m.makeTranslation(x, y - TILE_HEIGHT / 2, z).toArray(this.all.floor, i * 16);
+    const p = this.all.position;
+    p[i * 3] = x; p[i * 3 + 1] = y - TILE_HEIGHT / 2; p[i * 3 + 2] = z;
     this.m.makeRotationY(this.look.grid ? 0 : i * 1.7).setPosition(x, y + 0.012, z).toArray(this.all.cracks, i * 16);
   }
 
@@ -173,15 +182,20 @@ export class Floor<G extends FloorGrid = FloorGrid> {
       this.ball.center.set(tiles[i].x, this.y[i] - TILE_HEIGHT / 2, tiles[i].y);
       if (!this.frustum.intersectsSphere(this.ball)) continue;
       const mesh = this.meshOf(i), n = mesh.count++, to = mesh.instanceMatrix.array, toColor = mesh.instanceColor!.array, light = this.light(i);
-      for (let k = 0; k < 16; k++) to[n * 16 + k] = all.floor[i * 16 + k];
+      // Block matrices start as identities and only translate. Cracks also rotate.
+      for (let k = 0; k < 3; k++) to[n * 16 + 12 + k] = all.position[i * 3 + k];
       for (let k = 0; k < 3; k++) toColor[n * 3 + k] = all.color[i * 3 + k] * light;
       if (this.state[i] !== TILE.CRACKED && this.state[i] !== TILE.FALLING) continue;
       for (let k = 0; k < 16; k++) toCracks[c * 16 + k] = all.cracks[i * 16 + k];
       c++;
     }
     cracks.count = c;
-    for (const mesh of this.meshes) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true; }
-    cracks.instanceMatrix.needsUpdate = true;
+    for (const mesh of this.meshes) {
+      mesh.visible = mesh.count > 0;
+      uploadVisible(mesh.instanceMatrix, mesh.count);
+      uploadVisible(mesh.instanceColor!, mesh.count);
+    }
+    uploadVisible(cracks.instanceMatrix, c);
   }
 
   dispose(): void {
