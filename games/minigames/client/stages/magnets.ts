@@ -12,7 +12,7 @@ import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Arcs, Bolts, Crowd, Eye, Many, PLATES, bake, decal, type Seat } from "./bits.ts";
+import { Arcs, Bolts, Crowd, Eye, Leaving, Many, PLATES, bake, decal, type Seat } from "./bits.ts";
 
 const RED = "#ff3048", BLUE = "#2583ff", side = (n: number) => (n === PLUS ? RED : BLUE), red = new THREE.Color(RED), blue = new THREE.Color(BLUE), tone = (n: number) => (n === PLUS ? red : blue);
 const COPPER = "#d97b3f", GOLD = "#ffc24a", CREAM = "#f6e3bb", STEEL = "#cfd6ea";
@@ -119,7 +119,7 @@ export class MagnetStage extends Stage {
     if (this.warn > 0 && p.shield <= 0 && p.tag !== this.coming) { const w = this.warn; this.bolts.add(0, 1.7 - this.duck() * 0.7, 0.1, a.x, 1.2, a.y, t, 0.03 + w * 0.05, 0.35 + w * 0.3, 0.2 + 0.5 * w * w); }
   }
 
-  private coming = 0;
+  private leaving = new Leaving(); private coming = 0;
   /** Is the big one between the camera and somebody? Then draw who that is on top of it. */
   private ghost(a: Actor, size: number): void {
     if (software || a.y > -0.2 || this.seen >= MAX) return;
@@ -134,7 +134,7 @@ export class MagnetStage extends Stage {
     if (!own.fall || own.fall.g !== g) { const c = Math.cos(g.a), z = Math.sin(g.a), P = (this.field?.full ?? 8) + 3, d = Math.min(P - 1.6, Math.hypot(a.x, a.y) + 2.7), gap = P * 0.43; own.fall = { g, x: a.x, y: a.y, tx: c * d, tz: (Math.floor((z * d) / gap) + 0.5) * gap, bit: 0 }; }
     const f = own.fall, k = Math.min(1, t / 0.46), y = 0.2 + 2.6 * k - (0.2 + 2.6 - (HOT + 2.9)) * k * k; let deep = 0;
     if (t > 0.46) deep = Math.min(1, (t - 0.46) / 0.4);
-    o.position.set(f.x + (f.tx - f.x) * k + (deep ? Math.sin(t * 90) * 0.12 : 0), y - deep * 1.5, f.y + (f.tz - f.y) * k); o.rotation.set(0, t * 5, 0); const flat = 1 - deep * 0.72; o.scale.set(1 + deep * 0.35, 1 + Math.sin(deep * 9) * 0.25, flat);
+    const far = 1 - (1 - k) ** 2; o.position.set(f.x + (f.tx - f.x) * far + (deep ? Math.sin(t * 90) * 0.12 : 0), y - deep * 1.5, f.y + (f.tz - f.y) * far); o.rotation.set(0, t * 5, 0); const flat = 1 - deep * 0.72; o.scale.set(1 + deep * 0.35, 1 + Math.sin(deep * 9) * 0.25, flat);
     if (deep && f.bit < 1) { f.bit = 1; play("smash", id === this.k.me ? 1 : 0.5); this.k.fx.sparks(f.tx, HOT + 2.8, f.tz, 26, "#ffc35a", { speed: 8, up: 9, life: 0.6, size: 0.08 }); }
     if (deep >= 1 && f.bit < 2) {
       f.bit = 2; o.visible = false; const F = this.k.fx, i = (this.nextCan = (this.nextCan + 1) % 6), l = Math.hypot(f.tx, f.tz) || 1;
@@ -145,7 +145,7 @@ export class MagnetStage extends Stage {
   }
 
   override update(dt: number): void {
-    super.update(dt); this.lastDt = dt;
+    super.update(dt); this.lastDt = dt; this.leaving.update(this.k, dt);
     for (const id of this.k.state().players.keys()) { const a = this.k.actor(id); if (!a) continue; if (a.gone?.how === "down") { this.shred(id, a); this.shredded.add(id); } else if (this.shredded.delete(id)) { a.hero.obj.scale.setScalar(1); a.hero.obj.rotation.set(0, 0, 0); } }
     for (let i = 0; i < 6; i++) { const c = this.flat[i], o = this.cans.o; if (!c || (c.t += dt) > 2.4) { o.scale.setScalar(0); o.position.set(0, -50, 0); } else { c.vy -= 21 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; o.position.set(c.x, c.y, c.z); o.rotation.set(c.t * 9, c.t * 5, c.t * 3); o.scale.setScalar(1); if (Math.random() < 0.4) this.k.fx.sparks(c.x, c.y, c.z, 1, "#ffb347", { speed: 1.5, up: 0, life: 0.5, size: 0.06 }); } this.cans.set(i); } this.cans.show(6); this.cans.mesh.visible = this.flat.some((c) => c && c.t < 2.4);
     this.ghosts.count = this.seen; this.seen = 0; this.ghosts.visible = this.ghosts.count > 0; this.ghosts.instanceMatrix.needsUpdate = true; if (this.ghosts.instanceColor) this.ghosts.instanceColor.needsUpdate = true;
@@ -193,7 +193,7 @@ export class MagnetStage extends Stage {
   override event(f: Fx): boolean {
     const F = this.k.fx, near = "id" in f && f.id === this.k.me ? 1 : 0.55;
     if (f.k === "hit") { if (f.power >= 1) { this.k.fx.sparks(f.x, 0.9, f.y, Math.round(5 + f.power * 2), "#fff0c8", { a: f.a, cone: 0.9, speed: 8 + f.power * 2, up: 3, life: 0.35, size: 0.05 }); if (f.id === this.k.me) { F.shake(0.12 * f.power); play("hit", 0.6); } } return true; }
-    if (f.k === "out") { sound("whistle", near * 0.7, 1.9); this.core?.laugh(); this.field?.crowd.cheer(); return true; }
+    if (f.k === "out") { this.leaving.out(f); sound("whistle", near * 0.7, 1.9); this.core?.laugh(); this.field?.crowd.cheer(); return true; }
     if (f.k !== "do") return false;
     const a = this.k.actor(f.id), mine = f.id === this.k.me;
     if (f.what === "flip") {

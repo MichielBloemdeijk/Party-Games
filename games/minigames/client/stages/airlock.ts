@@ -13,7 +13,7 @@ import { model } from "../models.ts";
 import { G, drawn, mat, paint, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Crowd, Many, PLATES, bake, decal } from "./bits.ts";
+import { Crowd, Many, PLATES, Leaving, bake, decal } from "./bits.ts";
 import { Limbs } from "./limbs.ts";
 
 /** How high the hands are. */
@@ -289,8 +289,9 @@ export class AirlockStage extends Stage {
     }
   }
 
+  private leaving = new Leaving();
   override update(dt: number): void {
-    super.update(dt); this.dt = dt; this.hang();
+    super.update(dt); this.dt = dt; this.leaving.update(this.k, dt); this.hang();
     const s = this.k.state(), X = s.r, Y = X * DEEP, windy = this.windy, warn = s.beat === WARNING, F = this.k.fx, go = Math.min(1, dt * (windy ? 7 : 8)), playing = s.phase === "playing";
     this.open += ((windy ? 1 : 0) - this.open) * go; this.wind += ((windy ? 1 : 0) - this.wind) * Math.min(1, dt * 5); this.alarm += ((s.beat === CLOSED ? 0 : warn ? 1 : 0.42) - this.alarm) * Math.min(1, dt * 7);
     const crack = warn && s.clock < 0.35 ? 0.05 + Math.sin(this.time * 50) * 0.012 : 0;
@@ -336,7 +337,7 @@ export class AirlockStage extends Stage {
   }
 
   override event(f: Fx): boolean {
-    if (f.k === "out") { this.hush = 1.4; const c = this.k.color(f.id); for (let i = 0; i < 3; i++) setTimeout(() => this.k.fx.burst(f.x, 1, f.y - 2 - i * 4, 3, c, { speed: 3, up: 1, size: 0.2, gravity: 0, life: 0.8 }), i * 130); sound("whistle", f.id === this.k.me ? 1 : 0.4, 1.3); return false; }
+    if (f.k === "out") { this.leaving.out(f); this.hush = 1.4; const c = this.k.color(f.id); for (let i = 0; i < 3; i++) setTimeout(() => this.k.fx.burst(f.x, 1, f.y - 2 - i * 4, 3, c, { speed: 3, up: 1, size: 0.2, gravity: 0, life: 0.8 }), i * 130); sound("whistle", f.id === this.k.me ? 1 : 0.4, 1.3); return false; }
     if (f.k !== "do") return false;
     const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : 0.2 + this.k.near(f.x, f.y) * 0.4, X = this.k.state().r, Y = X * DEEP;
     if (f.what === "warn") { sound("doors", 1, 0.7); play("wall", 0.8, 0.8); }

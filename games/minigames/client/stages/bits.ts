@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { software, solid } from "../../../../core/client/device.ts";
 import { fuse } from "../../../../core/client/fuse.ts";
 import { clock, patch } from "../../../../core/client/shade.ts";
+import type { Fx } from "../../schema.ts";
+import type { Stagehand } from "../stage.ts";
 
 // Parts that Magnets, Airlock and Swap Shot share.
 
@@ -223,3 +225,20 @@ void plates(vec2 p, float size, inout vec3 c, inout float ro) {
 }
 #endif
 `;
+
+/**
+ * How somebody leaves the picture. The news that they are out can come a moment before the state says so, and then the view thinks they are back
+ * and lets their body disappear. This remembers it, and lets them leave after all. Call `out` for the event, and `update` every frame.
+ */
+export class Leaving {
+  private list = new Map<string, { f: Extract<Fx, { k: "out" }>; t: number }>();
+  out(f: Extract<Fx, { k: "out" }>): void { this.list.set(f.id, { f, t: 0 }); }
+  update(k: Stagehand, dt: number): void {
+    for (const [id, l] of this.list) {
+      const a = k.actor(id), p = k.state().players.get(id); l.t += dt;
+      if (!a || !p || l.t > 0.7) { this.list.delete(id); continue; }
+      if (a.gone) { this.list.delete(id); if (p.alive) this.list.set(id, l); continue; }
+      if (!p.alive) { a.gone = { how: l.f.how, t: 0, a: l.f.a }; a.hero.obj.position.set(l.f.x, 0.1, l.f.y); a.hero.obj.scale.setScalar(1); a.hero.obj.visible = true; this.list.delete(id); }
+    }
+  }
+}

@@ -14,7 +14,7 @@ import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, put, sign, sprite, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Arcs, Bolts, Eye, Many, decal } from "./bits.ts";
+import { Arcs, Bolts, Eye, Many, decal, Leaving } from "./bits.ts";
 
 const PINK = "#ff4fb8", pink = new THREE.Color(PINK), white = new THREE.Color("#ffffff"), cyan = new THREE.Color("#7ff4ff");
 /** Colours of the pairs that are about to change places. */
@@ -140,8 +140,9 @@ export class SwapShotStage extends Stage {
   private pair(id: string): THREE.Color { let n = 0; for (const [k, p] of this.k.state().players) { if (k === id) break; if (p.hold && k < p.hold) n++; } return PAIRS[n % PAIRS.length]; }
   private ring(x: number, y: number, z: number, size: number, c: THREE.Color, full: number, kind: number, power: number): void { const i = this.ringN; if (i >= 26) return; this.ringN++; this.rings.mesh.setMatrixAt(i, this.m.makeScale(size, 1, size).setPosition(x, y, z)); this.rings.look.setXYZW(i, full, 0, kind, 0); this.rings.tint.setXYZW(i, c.r, c.g, c.b, power); }
 
+  private leaving = new Leaving();
   override update(dt: number): void {
-    super.update(dt); this.lastDt = dt;
+    super.update(dt); this.lastDt = dt; this.leaving.update(this.k, dt);
     const s = this.k.state(), W = this.k.content().swapshot.main, playing = s.phase === "playing", broken = this.broken; broken.clear();
     for (const t of s.things.values()) if (t.kind === "tile") broken.set(numberOf(t), t);
     if (!playing && s.phase !== "results") this.finale = false;
@@ -198,7 +199,7 @@ export class SwapShotStage extends Stage {
 
   override event(f: Fx): boolean {
     const F = this.k.fx;
-    if (f.k === "out") { const x = f.x + Math.cos(f.a) * 3, y = f.y + Math.sin(f.a) * 3, c = this.k.color(f.id); sound("whistle", f.id === this.k.me ? 1 : 0.35, 1.2); setTimeout(() => { F.smoke(x, CLOUDS + 3, y, 7, "#fff0f6", { speed: 4, up: 6, size: 2, life: 1.2, alpha: 0.9 }); F.burst(x, CLOUDS + 3, y, 8, c, { speed: 4, up: 12, size: 0.3 }); sound("plop", 0.7, 0.7); }, 1050); return false; }
+    if (f.k === "out") { this.leaving.out(f); const x = f.x + Math.cos(f.a) * 3, y = f.y + Math.sin(f.a) * 3, c = this.k.color(f.id); sound("whistle", f.id === this.k.me ? 1 : 0.35, 1.2); setTimeout(() => { F.smoke(x, CLOUDS + 3, y, 7, "#fff0f6", { speed: 4, up: 6, size: 2, life: 1.2, alpha: 0.9 }); F.burst(x, CLOUDS + 3, y, 8, c, { speed: 4, up: 12, size: 0.3 }); sound("plop", 0.7, 0.7); }, 1050); return false; }
     if (f.k !== "do") return false;
     const mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.45;
     if (f.what === "shot") { this.lastShot = f; const bx = f.x + Math.cos(f.a) * f.n, by = f.y + Math.sin(f.a) * f.n; this.shots.push({ ax: f.x + Math.cos(f.a) * 0.7, ay: f.y + Math.sin(f.a) * 0.7, bx, by, t: 0, hit: false }); const a = this.k.actor(f.id); if (a) { a.own.kick = 1; } F.glow(f.x + Math.cos(f.a), 0.95, f.y + Math.sin(f.a), 1.5, PINK, 0.16, 2.2); play("throw", near); sound("zip", near * 0.5, 1.7); }
