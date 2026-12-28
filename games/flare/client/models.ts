@@ -96,17 +96,19 @@ export function bodyMaterial(skin: Skin): THREE.ShaderMaterial {
     fragmentShader: `varying vec3 n, w, o; varying vec4 k, c, s; uniform vec3 key; ${SHARED}
       void main() {
         vec3 N = normalize(n), V = normalize(cameraPosition - w); if (dot(N, V) < 0.) N = -N;
-        float team = step(.5, k.a) * step(k.a, 1.5) * s.w, glow = step(1.5, k.a) * step(k.a, 2.5) * s.w, fire = step(2.5, k.a), top = max(0., dot(N, key)), rim = pow(1. - max(0., dot(N, V)), 3.);
+        float team = step(.5, k.a) * step(k.a, 1.5) * s.w, glow = step(1.5, k.a) * step(k.a, 2.5) * s.w, fire = clamp(k.a * 2. - 5., 0., 1.), top = max(0., dot(N, key)), rim = pow(1. - max(0., dot(N, V)), 3.);
         vec3 paint = mix(k.rgb, c.rgb * (.35 + .65 * k.rgb), team); paint *= .86 + .28 * n4(o.xz * .6 + o.y * .4).g;
-        // Nobody has it yet: a little greyer.
-        paint = mix(vec3(dot(paint, vec3(.3, .5, .2))), paint, .62 + .38 * s.w);
+        // Nobody has it yet: a little greyer. What is going to burst keeps all of its colour.
+        paint = mix(vec3(dot(paint, vec3(.3, .5, .2))), paint, .62 + .38 * max(s.w, clamp(s.x * 5., 0., 1.)));
         paint = mix(paint, vec3(.72, .92, 1.) * (.55 + .45 * paint.g), s.z * .85); paint = mix(paint, vec3(.035, .022, .02), s.y * .9);
         vec3 col = paint * (${v3(skin.light.all)} + ${v3(skin.light.key)} * top * 1.15) + ${v3(skin.light.key)} * rim * .12;
         float boil = n4(o.xz * .5 + vec2(t * .05, o.y * .6 - t * .03)).g, h = clamp(s.x, 0., 1.);
         col = mix(col, mix(vec3(.9, .16, .03), vec3(1.6, .85, .3), smoothstep(.35, .75, boil + h * .25)) * (.7 + .9 * h), fire * (1. - s.z)); col = mix(col, (c.rgb * .8 + .28) * 2.2, glow);
         // Cracks where the burnt parts still glow.
         col += vec3(1.3, .32, .05) * s.y * (1. - smoothstep(0., .07, abs(n4(o.xz * .9 + o.y).b - .5))) * .7;
-        gl_FragColor = vec4(col * c.a, 1.);
+        col *= c.a;
+        // Paint that gets hot never gets so bright that the picture turns it pale.
+        col *= mix(1., min(1., .8 / max(.001, max(col.r, max(col.g, col.b)))), h * (1. - fire) * (1. - s.z)); gl_FragColor = vec4(col, 1.);
       }`,
   }));
 }
