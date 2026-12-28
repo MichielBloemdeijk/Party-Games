@@ -29,7 +29,7 @@
 .hs-noise > div { display: flex; gap: calc(2 * var(--u)); padding: calc(3 * var(--u)) calc(5 * var(--u)); background: var(--ink); border-radius: calc(5 * var(--u)); transform: skewX(-9deg); }
 .hs-noise i { width: calc(8 * var(--u)); height: calc(9 * var(--u)); border-radius: 1px; background: #2b3768; } .hs-noise i.on { background: #7dff8f; } .hs-noise i.on:nth-child(n+6) { background: #ffd34d; } .hs-noise i.on:nth-child(n+9) { background: #ff5a4f; }
 .hs-noise.ring > .gh-sign { animation: hs-ring .4s; } .hs-noise.hot > .gh-sign { color: #ff6a5a; animation: hs-ring .4s infinite; } @keyframes hs-ring { 25% { rotate: 24deg; scale: 1.25; } 75% { rotate: -24deg; scale: 1.25; } }
-.gh-line { top: calc(var(--safe-t) + 80 * var(--u)) !important; }
+#gh:not(.aside) .gh-line { top: calc(var(--safe-t) + 80 * var(--u)); }
 
 /* On top of things in the world */
 .hs-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: calc(6 * var(--u)); white-space: nowrap; z-index: 3; font-size: calc(22 * var(--u)); line-height: 1; isolation: isolate; }
@@ -61,9 +61,9 @@
 
 /* Who got what */
 .hs-tally { position: absolute; left: 50%; bottom: calc(18 * var(--u)); translate: -50% 0; display: flex; align-items: flex-end; gap: calc(20 * var(--u)); }
-.crew { position: relative; isolation: isolate; width: calc(272 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); display: grid; gap: calc(7 * var(--u)); animation: hs-up .42s calc(.12s * var(--i)) cubic-bezier(.2, 1.35, .35, 1) backwards; }
-.crew::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(var(--c) calc(66 * var(--u)), #1c2760 calc(66 * var(--u))); border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); transform: skewX(-3deg); box-shadow: inset 0 calc(3 * var(--u)) 0 #fff6, 0 calc(6 * var(--u)) 0 #0b103088; }
-.crew .head { display: flex; align-items: center; justify-content: space-between; height: calc(52 * var(--u)); } .crew .head .gh-sign { font-size: calc(48 * var(--u)); color: #fff; } .crew .head svg { stroke: var(--ink); stroke-width: 2.2; paint-order: stroke; } .crew .head b { font-size: calc(38 * var(--u)); -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; } .crew.stayed::before { filter: grayscale(.8) brightness(.8); } .crew.stayed .head b { font-size: calc(24 * var(--u)); }
+.hs-crew { position: relative; isolation: isolate; width: calc(272 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); display: grid; gap: calc(7 * var(--u)); animation: hs-up .42s calc(.12s * var(--i)) cubic-bezier(.2, 1.35, .35, 1) backwards; }
+.hs-crew::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(var(--c) calc(66 * var(--u)), #1c2760 calc(66 * var(--u))); border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); transform: skewX(-3deg); box-shadow: inset 0 calc(3 * var(--u)) 0 #fff6, 0 calc(6 * var(--u)) 0 #0b103088; }
+.hs-crew .head { display: flex; align-items: center; justify-content: space-between; height: calc(52 * var(--u)); } .hs-crew .head .gh-sign { font-size: calc(48 * var(--u)); color: #fff; } .hs-crew .head svg { stroke: var(--ink); stroke-width: 2.2; paint-order: stroke; } .hs-crew .head b { font-size: calc(38 * var(--u)); -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; } .hs-crew.stayed::before { filter: grayscale(.8) brightness(.8); } .hs-crew.stayed .head b { font-size: calc(24 * var(--u)); }
 .hs-one { display: grid; grid-template-columns: calc(46 * var(--u)) 1fr auto; align-items: center; gap: calc(8 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)) calc(3 * var(--u)) 0; border-radius: calc(8 * var(--u)); background: #0b103055; font-size: calc(19 * var(--u)); line-height: 1.05; }
 .hs-one .pic { position: relative; width: calc(44 * var(--u)); height: calc(42 * var(--u)); overflow: hidden; border-radius: calc(8 * var(--u)) 0 0 calc(8 * var(--u)); background: var(--p); } .hs-one .pic img { position: absolute; width: 110%; height: 110%; left: -5%; top: 0; } .hs-one span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hs-one small { display: block; font-size: calc(12.5 * var(--u)); font-weight: 800; color: #a9b8f0; } .hs-one > div { text-align: right; } .hs-one > div b { font-size: calc(24 * var(--u)); color: #ffd34d; }
 .hs-one.me { background: #fff; color: var(--ink); } .hs-one.me small { color: #5666a8; } .hs-one.me > div b { color: var(--ink); } .hs-one.out .pic { filter: grayscale(.8) brightness(.8); } .hs-one.out small { color: #ff8f7d; } .hs-one.me.out small { color: #d23a2e; }
@@ -72,15 +72,17 @@
 .act.one { width: 96px; height: 96px; right: calc(var(--right) + 4px); bottom: calc(var(--bottom) + 10px); }
 .act.two { width: 76px; height: 76px; right: calc(var(--right) + 104px); bottom: calc(var(--bottom) + 2px); }
 .act.three { width: 66px; height: 66px; right: calc(var(--right) + 80px); bottom: calc(var(--bottom) + 92px); background: conic-gradient(#fff var(--ready, 100%), #4b5a97 0) border-box; } .act.three > .gh-sign { font-size: 26px; } .act.three:has(> .gh-sign) > span { font-size: 10px; }
-@media (max-width: 700px) {
+@media (max-width: 700px) and (orientation: portrait) {
   .hs-cars { top: calc(max(12 * var(--u), env(safe-area-inset-top)) + 0px); gap: 5px; } .hs-car { height: 32px; padding: 0 10px 0 6px; gap: 5px; } .hs-car > .gh-sign { font-size: 20px; } .hs-car > div { gap: 5px; } .hs-car b { font-size: 16px; min-width: 0; } .hs-car.me { height: 40px; } .hs-car.me b { font-size: 21px; } .hs-car.me > .gh-sign { font-size: 26px; }
   .hs-car .seats i, .hs-car.me .seats i { width: 21px; height: 21px; font-size: 11px; border-width: 2px; } .hs-car:not(.me) .seats { display: none; } .hs-car.late:not(.me) .seats { display: flex; }
-  .hs-noise { left: 50%; top: calc(var(--safe-t, 12px) + 146 * var(--u)); } .gh-line { top: calc(var(--safe-t) + 172 * var(--u)) !important; } .gh-feed { top: calc(var(--safe-t) + 224 * var(--u)); }
+  .hs-noise { left: 50%; top: calc(var(--safe-t, 12px) + 146 * var(--u)); } #gh:not(.aside) .gh-line { top: calc(var(--safe-t) + 172 * var(--u)); } .gh-feed { top: calc(var(--safe-t) + 224 * var(--u)); }
   .hs-left h2 { left: 5%; bottom: 13%; font-size: 17vw; }
-  .hs-tally { flex-direction: column; gap: 9px; width: min(94vw, 420px); } .crew { width: 100%; gap: 4px; padding: 5px 10px 8px; } .crew::before { background: linear-gradient(var(--c) 40px, #1c2760 40px); } .crew .head { height: 33px; } .crew .head .gh-sign { font-size: 32px; } .crew .head b { font-size: 25px; } .hs-one { font-size: 15px; grid-template-columns: 34px 1fr auto; } .hs-one .pic { width: 32px; height: 31px; } .hs-one > div b { font-size: 18px; } .hs-one small { font-size: 11px; }
+  .hs-tally { flex-direction: column; gap: 9px; width: min(94vw, 420px); } .hs-crew { width: 100%; gap: 4px; padding: 5px 10px 8px; } .hs-crew::before { background: linear-gradient(var(--c) 40px, #1c2760 40px); } .hs-crew .head { height: 33px; } .hs-crew .head .gh-sign { font-size: 32px; } .hs-crew .head b { font-size: 25px; } .hs-one { font-size: 15px; grid-template-columns: 34px 1fr auto; } .hs-one .pic { width: 32px; height: 31px; } .hs-one > div b { font-size: 18px; } .hs-one small { font-size: 11px; }
 }
 @media (max-height: 520px) {
-  .hs-tally { gap: 10px; } .crew { width: 212px; padding: 6px 10px 9px; gap: 5px; } .crew::before { background: linear-gradient(var(--c) 44px, #1c2760 44px); } .crew .head { height: 36px; } .crew .head .gh-sign { font-size: 34px; } .crew .head b { font-size: 26px; } .hs-one { font-size: 15px; }
+  .hs-tally { gap: 6px; } .hs-crew { width: min(212px, calc(94vw / var(--n) - 6px)); min-width: 0; padding: 6px 10px 9px; gap: 5px; } .hs-crew::before { background: linear-gradient(var(--c) 44px, #1c2760 44px); } .hs-crew .head { height: 36px; } .hs-crew .head .gh-sign { font-size: 34px; } .hs-crew .head b { font-size: 26px; } .hs-one { font-size: 15px; }
+  .hs-one { min-width: 0; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px; padding-right: 4px; }
+  .hs-one .pic { width: 28px; height: 28px; }
   .hs-car .seats i { font-size: 11px; } .hs-left h2 { font-size: 78px; }
 }
 
@@ -95,3 +97,24 @@
 .gh-card .about:has(.hs-three) { max-width: none; width: min(calc(560 * var(--u, 1px)), 92%); text-shadow: none; }
 @media (max-width: 700px) { .hs-three { gap: 6px; } .hs-three b { font-size: 13px; } .gh-card .about:has(.hs-three) { width: 100%; } }
 @media (max-height: 520px) { .gh-card .about:has(.hs-three) { width: 100%; } .hs-three { gap: 6px; } .hs-three b { font-size: 11.5px; padding: 3px 2px 4px; } .hs-three > div { border-width: 2px; } }
+
+/* Keep the thumb target in place even between actions. The arrows turn with the road. */
+.act.one.idle { opacity: .46; background: #10163899; border-color: #ffffff99; }
+.stick.steer::before, .stick.steer::after { content: ""; position: absolute; width: 25px; height: 13px; background: #ffd34d; clip-path: polygon(0 100%, 50% 0, 100% 100%, 50% 68%); transform: rotate(var(--road)) translateY(-45px); }
+.stick.steer::after { transform: rotate(calc(var(--road) + 180deg)) translateY(-45px); }
+#gh:has(.gh-call) .gh-line, body:has(.gh-call) .hs-over { visibility: hidden; }
+.hs-crew .head span { font-size: calc(20 * var(--u)); -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill; }
+#gh.escaped .gh-line { top: auto; bottom: 6%; font-size: calc(31 * var(--u)); }
+#gh.escaped .gh-line::before { background: #7dff8f; box-shadow: inset 0 -4px 0 #249a75, 0 3px 0 #0b103055; }
+@media (orientation: portrait) and (max-width: 700px) {
+  .hs-tally:has(.hs-crew:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .hs-tally:has(.hs-crew:nth-child(4)) .hs-crew { min-width: 0; padding-inline: 8px; }
+  .hs-tally:has(.hs-crew:nth-child(4)) .hs-one { min-width: 0; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px; padding-right: 4px; }
+  .hs-tally:has(.hs-crew:nth-child(4)) .hs-one .pic { width: 26px; height: 26px; }
+}
+
+/* Leave room for both the comic and the moving demo on a phone. */
+@media (max-width: 700px), (max-height: 520px) {
+  #gh .gh-card:has(.hs-three) h1 { font-size: min(13vw, 11vh); }
+  #gh .gh-card .hs-three svg { max-height: 16vh; }
+}

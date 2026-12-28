@@ -42,7 +42,8 @@ export class Controls {
       press(k);
     });
     addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) this.held.delete(k); });
-    addEventListener("blur", () => { this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null; });
+    addEventListener("blur", () => this.reset());
+    screen.orientation?.addEventListener("change", () => this.reset());
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "mouse") return;
       (document.activeElement as HTMLElement | null)?.blur();
@@ -89,10 +90,15 @@ export class Controls {
     if (matchMedia("(pointer: coarse)").matches) this.setTouch(true);
   }
 
+  private reset(): void {
+    this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null;
+    for (const k of ACTS) this.acts[k].classList.remove("down");
+  }
+
   private setTouch(on: boolean): void {
     if (on === this.touching) return;
     this.touching = on;
-    this.held.clear(); this.fingers.clear(); this.stick = null;
+    this.reset();
     document.body.classList.toggle("touch", on);
     this.onChange(on);
   }
@@ -110,11 +116,14 @@ export class Controls {
   used(): void { this.tapped.clear(); }
 
   /** Shows the buttons with what they do right now. */
-  show(visible: boolean, labels: Three<string>, ready: Three<number>): void {
+  show(visible: boolean, labels: Three<string>, ready: Three<number>, road: number | null): void {
     this.root.hidden = !this.touching || !visible;
     if (this.root.hidden) return;
     const s = this.stick, d = s ? Math.max(1, Math.hypot(s.x, s.y)) : 1;
     this.base.classList.toggle("live", !!s);
+    this.base.classList.toggle("steer", road !== null);
+    if (road !== null) this.base.style.setProperty("--road", `${road}rad`);
+    this.acts.a.classList.toggle("idle", ready[0] === 0 && (labels[0] === "Get in" || labels[0] === "Grab"));
     this.base.style.translate = s ? `${s.ox - this.base.offsetLeft - 62}px ${s.oy - this.base.offsetTop - 62}px` : "";
     this.knob.style.translate = s ? `${(s.x / d) * REACH}px ${(s.y / d) * REACH}px` : "";
     ACTS.forEach((k, i) => {

@@ -4,7 +4,7 @@ import { trees } from "../../../core/client/nature.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { Town } from "../../../core/client/town.ts";
-import { LANE, OUTSIDE, lap, onRoad, type Place } from "../place.ts";
+import { LANE, OUTSIDE, lap, onRoad, onWay, wayOut, type Place } from "../place.ts";
 import type { LevelDef } from "../spec.ts";
 import { lit, type Light } from "./glow.ts";
 import type { Mirror } from "./mirror.ts";
@@ -23,6 +23,9 @@ export class Street {
   readonly obj = new THREE.Group();
   readonly lights: Light[] = [];
   readonly lamps = new Lamps(90);
+  /** Position and direction of each car, and the strength of its lights. */
+  readonly beams = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0));
+  readonly power = new THREE.Vector4(0, 0, 0, 0);
   private free: (() => void)[] = [];
   /** Trees and bushes, which stand in the way of a low camera. */
   readonly green: THREE.Object3D[] = [];
@@ -35,6 +38,12 @@ export class Street {
     // Nothing stands between a car and the camera that films who has no seat.
     const open = (x: number, y: number, room = 0) => p.cars.every((c) => { const a = filmed(p, c), dx = x - c.x, dy = y - c.y, on = dx * Math.sin(a) + dy * Math.cos(a), off = Math.abs(dx * Math.cos(a) - dy * Math.sin(a)); return on < 0 || on > 14 || off > 2.7 + room - on * 0.08; });
     this.ground(p, level, mirror, colors);
+    // Keep the four exits clear. Each route continues past the edge of the playable street.
+    const exits = p.cars.map((c) => { const out = wayOut(p, c.s); return onWay(p, out + 1, 0, out); });
+    const onExit = (x: number, y: number) => exits.some((a) => {
+      const dx = x - a.x, dy = y - a.y;
+      return dx * Math.cos(a.a) + dy * Math.sin(a.a) > 0 && Math.abs(dx * Math.sin(a.a) - dy * Math.cos(a.a)) < 2.7;
+    });
     const stuff = new THREE.Group(), round = lap(p), W = p.w, H = p.h, far = (x: number, y: number, k: number) => p.cars.every((c) => Math.hypot(c.x - x, c.y - y) > k) && p.doors.every((d) => Math.hypot(d.x + 0.5 - x, d.y + 0.5 - y) > 3);
     // Lamps and small trees on the pavement around the building.
     const green: { x: number; y: number; z: number; r: number; s: number }[] = [], box: typeof green = [];
@@ -47,16 +56,31 @@ export class Street {
     // And on the other side of the road.
     for (let s = 3, i = 0; s < round; s += 8.4, i++) {
       const at = onRoad(p, s, 3.1), clear = open(at.x, at.y, 0.6);
-      if (!clear) { /* The camera looks here. */ } else if (some(i + 3) < 0.62) this.lantern(stuff, at.x, at.y, at.a - Math.PI / 2, 1); else if (some(i) < 0.5) { bench(stuff, at.x, at.y, -at.a); } else hydrant(stuff, at.x, at.y);
+      if (!clear || onExit(at.x, at.y)) continue;
+      if (some(i + 3) < 0.62) this.lantern(stuff, at.x, at.y, at.a - Math.PI / 2, 1); else if (some(i) < 0.5) { bench(stuff, at.x, at.y, -at.a); } else hydrant(stuff, at.x, at.y);
       if (some(i + 40) < 0.4) this.drains.push(onRoad(p, s + 3, some(i) < 0.5 ? 1.1 : -1.1));
     }
     for (let s = 7.2, i = 0; s < round; s += 4.2, i++) if (i % 2 === 1 || some(i + 5) < 0.5) {
-      const at = onRoad(p, s, 3.5 + some(i) * 1.1), g = new THREE.Group(); if (at.y > H + 1.6 || !open(at.x, at.y, 0.4)) continue;
+      const at = onRoad(p, s, 3.5 + some(i) * 1.1), g = new THREE.Group(); if (onExit(at.x, at.y) || at.y > H + 1.6 || !open(at.x, at.y, 0.4)) continue;
       g.position.set(at.x, 0, at.y); g.rotation.y = -at.a; [mailbox, papers, flowers, bags, bike][Math.floor(some(i * 3 + 2) * 5)](g, i); stuff.add(g);
     }
     if (software) {
       for (let s = 0; s < round; s += 2.6) { const at = onRoad(p, s, 0); if (p.cars.every((c) => Math.hypot(c.x - at.x, c.y - at.y) > 3)) put(stuff, G.box, mat("#b98f3a"), at.x, 0.012, at.y, [1.1, 0.006, 0.1], [0, -at.a, 0]); }
       p.cars.forEach((c, i) => { const tint = mat(colors[i] ?? "#ffffff"), u = Math.cos(c.a), v = Math.sin(c.a); for (const k of [-1, 1]) { put(stuff, G.box, tint, c.x - v * 1.32 * k, 0.012, c.y + u * 1.32 * k, [5, 0.006, 0.12], [0, -c.a, 0]); put(stuff, G.box, tint, c.x + u * 2.5 * k, 0.012, c.y + v * 2.5 * k, [0.12, 0.006, 2.64], [0, -c.a, 0]); } });
+    }
+    // A ribbon of gold road studs and a striped crash rail lead to the bridge.
+    const steel = mat("#78809d", { metal: 0.3 }), amber = mat("#ffb838", { glow: 2.2 }), paint = mat("#ffe6a1", { glow: 0.35 });
+    for (const a of exits) {
+      const g = new THREE.Group(); g.position.set(a.x, 0, a.y); g.rotation.y = -a.a; stuff.add(g);
+      for (const side of [-1, 1]) {
+        put(g, G.box, steel, 19, 0.44, side * 2.45, [22, 0.19, 0.11]);
+        for (let x = 8; x <= 30; x += 2) {
+          put(g, G.box, steel, x, 0.26, side * 2.45, [0.09, 0.52, 0.09]);
+          put(g, G.box, amber, x, 0.56, side * 2.45, [0.22, 0.07, 0.13]);
+          put(g, G.box, paint, x, 0.012, side * 1.88, [1.35, 0.014, 0.09]);
+        }
+        for (let x = 2; x <= 5; x += 1.2) put(g, G.box, paint, x, 0.012, side * 0.77, [0.24, 0.014, 1.75], [0, -side * 0.44, 0]);
+      }
     }
     this.obj.add(still(stuff));
     // Houses all around, except where the camera is.
@@ -69,7 +93,7 @@ export class Street {
     const houses = town.mesh(); shops(houses.material as THREE.Material); lit(houses.material as THREE.Material, { glow: "1." }); houses.layers.enable(1);
     this.obj.add(houses); this.free.push(houses.userData.free as () => void);
     // A park on the side of the camera.
-    for (let i = 0; i < 15; i++) { const x = (i + 0.2 + some(i + 70) * 0.7) * (W + 14) / 15 - 7; green.push({ x, y: 0, z: H + 3.6 + some(i + 20) * 5, r: some(i) * 6, s: 0.5 + some(i + 33) }); if (!open(x, green[green.length - 1].z, 1)) green.pop(); }
+    for (let i = 0; i < 15; i++) { const x = (i + 0.2 + some(i + 70) * 0.7) * (W + 14) / 15 - 7; green.push({ x, y: 0, z: H + 3.6 + some(i + 20) * 5, r: some(i) * 6, s: 0.5 + some(i + 33) }); if (onExit(x, green[green.length - 1].z) || !open(x, green[green.length - 1].z, 1)) green.pop(); }
     const tree = trees("round", green.map((g) => ({ x: g.x, y: g.y, z: g.z, turn: g.r, size: g.z > H ? 0.9 + g.s * 0.35 : 0.5 + g.s * 0.12 }))), bushes = box.length ? trees("bush", box.map((g) => ({ x: g.x, y: g.y, z: g.z, turn: g.r, size: 0.55 + g.s * 0.15 }))) : null;
     for (const t of [tree, bushes]) if (t) { this.obj.add(t); this.green.push(t); this.free.push(() => (t.userData.free as (() => void) | undefined)?.()); t.traverse((o) => { if (o instanceof THREE.Mesh) lit(o.material as THREE.Material); }); }
     this.obj.add(this.lamps.obj); this.lamps.obj.traverse((o) => o.layers.enable(1));
@@ -112,7 +136,7 @@ export class Street {
       vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vMir = mirrorAt * vec4(vAt, 1.);",
       color: `vec2 p = vAt.xz; vec4 n = texture2D(noise, p * .043), k = texture2D(noise, p * .31), f = texture2D(noise, p * 1.9); float al, e = length(fwidth(p)) + .004;
         float ring = ringAt(p, size, al), arms = min(min(abs(p.y - 3.), abs(p.y - size.y + 3.)), min(abs(p.x - 3.), abs(p.x - size.x + 3.))), out_ = max(max(-p.x, p.x - size.x), max(-p.y, p.y - size.y));
-        float d = out_ > -1.2 ? min(ring, arms) : ring; bool grid = arms < ring; ring_ = d; float road = smoothstep(2. + e, 2. - e, d), detail = 1. - smoothstep(.02, .09, e);
+        float d = min(ring, arms); bool grid = arms < ring; ring_ = d; float road = smoothstep(2. + e, 2. - e, d), detail = 1. - smoothstep(.02, .09, e);
         // Asphalt: patches, cracks, tracks of tyres, a drain here and there.
         vec3 tar = vec3(.085, .095, .13) * (.72 + .5 * n.r) * (.8 + .4 * mix(.5, f.b, detail)); float patch_ = step(.8, rnd(floor(p / vec2(3.7, 2.9)))) * step(.35, k.r); tar *= 1. - .22 * patch_; float crack = smoothstep(.035, .0, abs(k.g - .5)) * smoothstep(.45, .6, n.b); tar *= 1. - .5 * crack * detail; tar += .035 * smoothstep(.93, 1., rnd(floor(p * 21.))) * detail;
         tar = mix(tar, tar * .8, smoothstep(.35, .1, abs(d - .95)));
@@ -137,11 +161,23 @@ export class Street {
     });
     lit(m);
     if (!software) patch(m, {
-      key: "street-mirror",
+      key: "street-mirror", uniforms: { lampsAt: { value: this.beams }, beamsOn: { value: this.power } },
+      head: "uniform vec4 lampsAt[4], beamsOn;",
       end: `vec4 w1 = texture2D(noise, vAt.xz * .9 + time * .012), w2 = texture2D(noise, vAt.xz * .27); vec2 uv = vMir.xy / vMir.w, bump = vec2(w1.r - .5, 0.) * mix(.006, .004, wet_) + (w2.rg - .5) * vec2(.005, .003); float jit = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))));
         // Wet asphalt smears what it mirrors downwards, puddles hardly do.
         vec3 r = vec3(0.); float sm = mix(.034, .006, wet_), sum = 0., dry = smoothstep(1.9, 2.4, ring_); for (int i = 0; i < 9; i++) { float o = float(i) - 4.5 + mix(jit, .5, wet_ * .8), w = exp(-o * o * .11); r += w * min(texture2D(mirror, uv + bump + vec2(o * sm * .05, o * sm)).rgb, vec3(mix(1.1, 2.6, wet_))); sum += w; } r /= sum;
-        float face = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += wet_ * (1. - dry) * vec3(.03, .034, .085) * (.7 + .6 * w1.g); outgoingLight += r * mirrorOn * mix(.2 * (1. - dry), .6, wet_) * (.55 + .6 * face);`,
+        float face = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += wet_ * (1. - dry) * vec3(.03, .034, .085) * (.7 + .6 * w1.g); outgoingLight += r * mirrorOn * mix(.2 * (1. - dry), .6, wet_) * (.55 + .6 * face);
+        // Twin headlights on wet paving and a soft red wash behind the bumper.
+        if (ring_ < 3.) for (int i = 0; i < 4; i++) {
+          vec4 lamp = lampsAt[i]; vec2 q = vAt.xz - lamp.xy;
+          if (beamsOn[i] <= 0. || dot(q,q) > 81.) continue;
+          float x = dot(q, lamp.zw), z = abs(dot(q, vec2(-lamp.w, lamp.z)));
+          float beam = smoothstep(1.7, 2.65, x) * (1. - smoothstep(3., 8., x));
+          float width = .24 + max(0., x - 2.) * .25;
+          beam *= 1. - smoothstep(.18 * width, width, abs(z - .56));
+          float tail = max(0., 1. - length(vec2((x + 2.42) * .85, (z - .65) * 1.5)));
+          outgoingLight += beamsOn[i] * (1. - smoothstep(2., 3., ring_)) * (.56 + .48 * wet_) * (vec3(.62, .46, .22) * beam + vec3(.9, .025, .02) * tail);
+        }`,
     });
     if (software) {
       // Without a graphics card the road is one flat ring.

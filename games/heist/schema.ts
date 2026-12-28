@@ -27,6 +27,7 @@ export const Player = schema({
   pulls: t.uint8().default(0), // at which car you pull somebody out
   row: t.uint8().default(0), // 0 has the arm of whoever is inside, 1 holds on to him, and so on
   left: t.boolean().default(false), // the cars left without you, so now you are a guard
+  shortcut: t.boolean().default(false), // can cut ahead of a car once on foot
   whistleCd: t.float32().default(0),
   // This robbery, in thousands. The total is in `kos`.
   take: t.float32().default(0),
@@ -58,7 +59,9 @@ export const Car = schema({
   seats: t.uint8().default(1),
   total: t.float32().default(0),
   things: t.uint8().default(0),
+  haul: t.float32().default(0), // value of the next item a thief can take
   s: t.float32().default(0), side: t.float32().default(0), // where on the road
+  escaped: t.boolean().default(false), // through the roadblock
   gone: t.boolean().default(false), // driving
   beep: t.float32().default(0), // seconds in which nobody can steal from it
   who: t.string().default(""), tug: t.float32().default(0), // who is being pulled out, and how far, 0 to 1
@@ -108,6 +111,10 @@ export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 export type Fx =
   | { k: "grab" | "drop" | "throw" | "catch" | "load" | "steal" | "bump" | "heave" | "honk" | "bite" | "wake" | "splash"
     | "open" | "ram" | "whistle" | "shove" | "spot" | "caught" | "free" | "wriggle" | "camera" | "phone" | "dark" | "alarm"
-    | "sit" | "pull" | "kick" | "go" | "bin" | "cling" | "fall" | "cone" | "hit" | "tally" | "tick" | "smash" | "laser" | "full" | "shut" | "tug" | "prize" | "belt" | "spill" | "junk" | "ram2" | "block"; id: string; x: number; y: number; n: number; a: number }
+    | "sit" | "pull" | "kick" | "go" | "bin" | "cling" | "fall" | "cone" | "hit" | "tally" | "tick" | "smash" | "laser" | "full" | "shut" | "tug" | "prize" | "belt" | "spill" | "junk" | "ram2" | "block" | "shortcut"; id: string; x: number; y: number; n: number; a: number }
   /** A short text that floats up from a spot. */
   | { k: "say"; x: number; y: number; text: string; good: boolean; id: string };
+
+/** Use the same tie breakers in the match and on the podium. */
+const seat = (p: Player) => (p.end === "seat" ? 2 : p.end === "bumper" ? 1 : 0);
+export const better = (a: Player, b: Player): number => b.kos - a.kos || b.take - a.take || seat(b) - seat(a) || a.falls - b.falls;
