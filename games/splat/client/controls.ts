@@ -65,21 +65,32 @@ export class Controls {
     addEventListener("beforeunload", (e) => { if (this.ctrl && this.locked) e.preventDefault(); });
     // Ctrl and the mouse wheel would zoom the page.
     addEventListener("wheel", (e) => { if (e.ctrlKey && this.locked) e.preventDefault(); }, { passive: false });
-    canvas.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "touch") return;
+    // Pointer events only report the first button down and the last one up.
+    // Suppress touch-generated mouse clicks, then track each mouse button independently.
+    canvas.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") e.preventDefault(); });
+    canvas.addEventListener("mousedown", (e) => {
+      if (!BUTTONS[e.button]) return;
       (document.activeElement as HTMLElement | null)?.blur();
       e.preventDefault();
       // The first click only catches the mouse.
       if (!this.locked) this.lock();
-      else press(BUTTONS[e.button] ?? "");
+      else press(BUTTONS[e.button]);
     });
-    addEventListener("pointerup", (e) => this.held.delete(BUTTONS[e.button] ?? ""));
+    addEventListener("mouseup", (e) => this.held.delete(BUTTONS[e.button]));
     addEventListener("contextmenu", (e) => { if (e.target === canvas) e.preventDefault(); });
+    let justLocked = false;
     addEventListener("mousemove", (e) => {
-      // Some browsers report a huge jump right after catching the mouse.
-      if (this.locked && Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) look.turn(e.movementX, e.movementY);
+      if (!this.locked) return;
+      // Ignore a cursor warp on capture only. Slow frames can combine many real movements.
+      const warp = justLocked && (Math.abs(e.movementX) >= 400 || Math.abs(e.movementY) >= 400);
+      justLocked = false;
+      if (!warp) look.turn(e.movementX, e.movementY);
     });
-    document.addEventListener("pointerlockchange", () => { if (!this.locked) this.release(); this.onLock(this.locked); });
+    document.addEventListener("pointerlockchange", () => {
+      justLocked = this.locked;
+      if (!this.locked) this.release();
+      this.onLock(this.locked);
+    });
   }
 
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
