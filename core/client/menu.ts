@@ -199,7 +199,7 @@ export class Menu {
     this.built = true;
     // One round inside the page of another game: that page has the lobby.
     if (!document.body.classList.contains("round")) {
-      try { this.lounge = new Lounge(); this.lounge.onTouch = (t) => this.wardrobe.touched(t); this.wardrobe.onTab = (tab, coat) => this.lounge?.choose(tab, coat); } catch (e) { console.warn("No lobby in 3D", e); }
+      try { this.lounge = new Lounge(); this.lounge.onStay = () => this.root.classList.remove("going"); this.lounge.onTouch = (t) => this.wardrobe.touched(t); this.wardrobe.onTab = (tab, coat) => this.lounge?.choose(tab, coat); } catch (e) { console.warn("No lobby in 3D", e); }
       if (this.lounge) { document.body.append(this.lounge.canvas); this.lounge.say = (m) => this.act.lobby?.(m); this.frame(); }
     }
     document.body.classList.toggle("flat", !this.lounge);
@@ -227,7 +227,7 @@ export class Menu {
     const place = show && !pause;
     if (place && !this.built) this.build();
     if (this.lounge && this.lounge.shown !== place) {
-      if (!place && this.phase === "lobby") menuSounds.launch();
+      if (!place && this.phase === "lobby" && !this.root.classList.contains("going")) menuSounds.launch(); this.root.classList.remove("going");
       this.lounge.show(place);
       if (!OWN_MUSIC.includes(GAMES[this.opts.game].table ? "war" : this.opts.game)) { if (place) tune.play(0.8); else tune.stop(); }
     }
@@ -255,7 +255,7 @@ export class Menu {
     const order = [...players].sort((a, b) => Number(a.bot) - Number(b.bot));
     if (!pause && this.lounge) this.lounge.sync(order.map((p): Someone => ({ id: ids.get(p)!, name: p.name, host: p.host, color: colorOf(p), skin: skinOf(content, p), team: p.team, bot: p.bot, me: p === self, ready: lobby && p.ready && !p.host && !p.bot })), teamCount);
     this.floating = !pause && !!this.lounge && innerHeight > 520 && (innerWidth >= 900 ? players.length <= 16 : players.length <= 5);
-    this.root.classList.toggle("floating", this.floating);
+    this.root.classList.toggle("floating", this.floating); this.root.classList.toggle("set", !pause && !!this.lounge?.allReady);
     const row = (p: MatchPlayer) => {
       const status = p.bot ? "bot" : !lobby ? (p.host ? "host, " : "") + (p.inGame ? "playing" : "not in yet") : p.host ? "host" : p.ready ? "ready" : "";
       const e = el("div", { className: "who" + (p.bot ? " bot" : "") + (p === self ? " me" : "") + (lobby && p.ready && !p.host && !p.bot ? " set" : "") }, el("i"), ...(p.host ? [badge(CROWN, "crown")] : []), el("b", {}, p.name), el("span", { className: status === "ready" ? "ready" : "" }, status), ...(status === "ready" ? [badge(CHECK, "check")] : []));
@@ -302,7 +302,7 @@ export class Menu {
       if (pause) return [];
       const big = (label: string, onclick: () => void, on = false) => el("button", { className: "candy big" + (on ? " on" : " gold"), onclick: press(onclick) }, label);
       const [say, main] = !lobby ? ["A match is going on", big("Join match", () => act.enter())]
-        : self.host ? [guests.length ? `${ready} of ${guests.length} ${guests.length === 1 ? "friend" : "friends"} ready` : "", big("Start match", () => act.match({ start: true }))]
+        : self.host ? [guests.length ? `${ready} of ${guests.length} ${guests.length === 1 ? "friend" : "friends"} ready` : "", big("Start match", () => { const go = () => act.match({ start: true }); if (!this.lounge?.start()) go(); else { this.root.classList.add("going"); setTimeout(go, 560); } })]
         : [`Waiting for ${host?.name ?? "the host"}`, big(self.ready ? "Ready" : "I'm ready", () => act.profile({ ready: !self.ready }), self.ready)];
       const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
       return [el("button", { className: "self", ariaLabel: "Change character", title: "Change character", onclick: press(() => this.turn("dress")) }, face(colorOf(self), skinOf(content, self)), el("b", {}, "My look")),

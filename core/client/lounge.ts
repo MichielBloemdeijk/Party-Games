@@ -13,7 +13,7 @@ import { handheld } from "./title-scene.ts";
 
 /** Somebody in the lobby, as the menu knows them. */
 export interface Someone { id: string; name: string; host: boolean; color: string; skin: SkinDef; team: number; bot: boolean; me: boolean; ready: boolean }
-interface Body extends Someone { a: Actor; key: string; /** Somebody said where they are. */ told: boolean; mood: number; gone: number; bumped: number; plate: Plate; /** Its name is over the head until then. */ loud: number; high: number }
+interface Body extends Someone { a: Actor; key: string; /** Somebody said where they are. */ told: boolean; mood: number; gone: number; bumped: number; plate: Plate; /** The order and team that their spot belongs to. */ place: string; /** Its name is over the head until then. */ loud: number; high: number }
 const PLACES: Place[] = ["lobby", "mirror"], FLOOR = 0.27, EDGE = 4.1;
 /** How high the floor is: there is a step at the back. */
 const level = (x: number, z: number): number => (z < 0 && Math.hypot(x, z) > RISER.from ? FLOOR + RISER.high : FLOOR);
@@ -32,7 +32,7 @@ export class Lounge {
   private room!: Dressing; private worn = "";
   /** Somebody touched a pot of paint, or themselves in front of the mirror. */ onTouch: (t: Touched) => void = () => {};
   private ray = new THREE.Raycaster(); private keys = new Set<string>(); private sent = 0; private v = new THREE.Vector3();
-  private notes = new Puffs(note()); private spots: { beam: THREE.Mesh; b: Body; age: number }[] = []; private allReady = false;
+  private notes = new Puffs(note()); private spots: { beam: THREE.Mesh; b: Body; age: number }[] = []; allReady = false;
   private teams = 0; private free: (() => void) | null = null;
 
   constructor() {
@@ -51,17 +51,23 @@ export class Lounge {
     addEventListener("keyup", (e) => this.keys.delete(e.code)); addEventListener("blur", () => this.keys.clear());
   }
   shown = false;
-  private until = 0;
+  private until = 0; private off = -1e6;
+  /** Everybody took off, but the lobby is still there. */ onStay: () => void = () => {};
+  /** The host pressed start: everybody sees it at once, also before the game has begun to load. False when nobody would see it. */
+  start(): boolean { if (this.dressing || !this.shown) return false; menuSounds.launch(); this.say({ act: "launch" }); this.launch(); return true; }
   /** The match has started, and the floor fades away over it. */
   get leaving(): boolean { return performance.now() < this.until; }
   /** Shows the planet instead of the game, which then hardly has to draw. */
   show(on: boolean): void {
     if (on === this.shown) return;
     this.shown = on; this.canvas.classList.toggle("bye", !on); this.canvas.style.pointerEvents = on ? "" : "none"; this.keys.clear();
-    if (on) this.free = rest(document.getElementById("game") as HTMLCanvasElement | null); else { this.free?.(); this.free = null; this.until = performance.now() + 1150; if (!this.dressing) this.launch(); }
+    if (on) this.free = rest(document.getElementById("game") as HTMLCanvasElement | null); else { this.free?.(); this.free = null; if (!this.dressing) this.launch(); this.until = performance.now() + Math.max(500, 1150 - (performance.now() - this.off)); }
   }
   /** The match begins: everybody goes down, and shoots off like a rocket. */
   private launch(): void {
+    if (performance.now() - this.off < 4000) return; this.off = performance.now();
+    // When there is no match after all, they come down again.
+    setTimeout(() => { if (this.shown) for (const b of this.all.values()) { b.a.do(""); b.a.fall(5 + Math.random() * 3); } this.onStay(); }, 2600);
     parts.blast?.(); this.world.effects.shake(0.25);
     for (const b of this.all.values()) { b.a.goal = null; b.a.do("launch"); b.plate.obj.visible = false; setTimeout(() => { const at = b.a.obj.position; this.world.puffs.add(at.x, at.y, at.z, 6, 1.3, "#ffd9a0"); this.world.effects.ring(at.x, at.z, 1.3, b.color, 0.45, at.y + 0.05); }, 300); }
     const s = this.world.shot; this.world.ease = 1.6; setTimeout(() => { this.world.shot = { ...s, to: [s.to[0], s.to[1] + 4.5, s.to[2]] }; }, 320); setTimeout(() => { this.world.ease = 2.2; this.aim(); this.world.cut(); }, 1300);
@@ -84,15 +90,15 @@ export class Lounge {
       seen.add(p.id);
       let b = this.all.get(p.id);
       if (!b) {
-        const a = new Actor(p.color, p.skin); b = { ...p, a, key: "", told: false, mood: 1 + Math.random() * 5, gone: 0, bumped: 0, plate: new Plate(), loud: performance.now() + (first ? 0 : 6500), high: FLOOR }; this.all.set(p.id, b); this.world.scene.add(a.obj, b.plate.obj); fresh = true; a.style = (this.all.size * 2) % STYLES;
+        const a = new Actor(p.color, p.skin); b = { ...p, a, key: "", told: false, mood: 1 + Math.random() * 5, gone: 0, bumped: 0, plate: new Plate(), place: "", loud: performance.now() + (first ? 0 : 6500), high: FLOOR }; this.all.set(p.id, b); this.world.scene.add(a.obj, b.plate.obj); fresh = true; a.style = (this.all.size * 2) % STYLES;
         const [x, z] = this.slot(p, people); b.high = level(x, z); a.obj.position.set(x, b.high, z); a.face = -x * 0.05; a.fall((first ? 5 : 9) + i * (first ? 1.1 : 0));
         a.onLand = (hard) => { menuSounds.land(hard); this.world.puffs.add(a.obj.position.x, a.obj.position.y, a.obj.position.z, 8, 0.8 + hard * 0.6); this.world.effects.ring(a.obj.position.x, a.obj.position.z, 1.2, a.color, 0.4, a.obj.position.y + 0.05); this.push(b!, 1.5); setTimeout(() => { if (!a.doing) a.do("wave"); }, 350 + Math.random() * 300); };
       } else if (b.team !== p.team && teams) { b.told = false; }
       if (b.a.wear(p.color, p.skin) && b.key) b.a.poke(6); b.key = "worn";
       b.a.shades(p.ready); b.plate.write(p.name, p.color, p.host, p.ready, p.me, p.bot);
       if (p.ready && !b.ready) { b.a.do("ready"); b.loud = performance.now() + 2500; this.world.effects.confetti(b.a.obj.position.x, 1.7, b.a.obj.position.z, 16, { colors: [p.color, "#8dffb0", "#ffffff"], speed: 3, up: 4 }); menuSounds.ready(); b.mood = 1; }
-      const was = b.team; Object.assign(b, p);
-      if (!b.told && (order !== this.order || was !== p.team) && !b.a.falling) { const [x, z] = this.slot(p, people); if (Math.hypot(x - b.a.obj.position.x, z - b.a.obj.position.z) > 0.3) b.a.goal = { x, z }; }
+      Object.assign(b, p);
+      const place = order + p.team; if (!b.told && b.place !== place && !b.a.falling) { b.place = place; const [x, z] = this.slot(p, people); if (Math.hypot(x - b.a.obj.position.x, z - b.a.obj.position.z) > 0.3) b.a.goal = { x, z }; }
     });
     if (order !== this.order) { this.order = order; this.aim(); }
     const guests = people.filter((p) => !p.bot && !p.host); this.allReady = guests.length > 0 && guests.every((p) => p.ready);
@@ -120,6 +126,7 @@ export class Lounge {
   heard(id: string, m: Said): void {
     const b = this.all.get(id); if (!b) return;
     if (m.x !== undefined && m.z !== undefined) { const d = Math.hypot(m.x, m.z), k = d > EDGE ? EDGE / d : 1, to = { x: m.x * k, z: m.z * k }; b.told = true; b.a.goal = to; }
+    if (m.act === "launch" && b.host) { menuSounds.launch(); this.launch(); return; }
     if ((EMOTES as readonly string[]).includes(m.act ?? "")) this.act(b, m.act as Emote);
   }
   emote(e: Emote): void { const b = this.me; if (!b || this.dressing) return; this.act(b, e); this.say({ act: e }); }

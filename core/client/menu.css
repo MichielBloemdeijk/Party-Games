@@ -128,3 +128,7 @@ body.round #menu :is(.join, .what, .self:not(.gear), .desk, .emotes, header .bac
   #menu .join, #menu .desk, #menu .pause, #menu.pause section, #menu .go { zoom: 1.75; } #menu .emotes, #menu .self { zoom: 1; }
   #menu .ticket span, #menu .ticket em { font-size: 25px; } #menu .crew { zoom: 1.5; } #menu h2 { font-size: 34px; } #menu.floating .who b { font-size: 28px; } #menu.floating .who { height: 54px; } #menu.pause { grid-template-columns: 670px minmax(0, 1fr); }
 }
+/* ---- nobody has to do anything any more: the lights go down, and only one thing is left */
+#menu.lobby::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s; background: radial-gradient(ellipse 52% 62% at 50% 56%, transparent 45%, #0a0428c9 100%); } #menu.lobby.set[data-page=""]::before { opacity: 1; }
+#menu.lobby.set[data-page=""] .start .big { animation: start .54s infinite alternate ease-in-out; } /* Only the light around it: a button that moves is hard to hit. */ @keyframes start { to { box-shadow: inset 0 2px 0 #ffffff8c, 0 6px 0 var(--e), 0 6px 0 3px var(--ink), 0 0 0 9px #fff6, 0 0 60px 10px #ffc93dc0; } }
+#menu.lobby.going { pointer-events: none; } #menu.lobby > * { transition: opacity .22s; } #menu.lobby.going > *, #menu.lobby.going::before { opacity: 0 !important; }
