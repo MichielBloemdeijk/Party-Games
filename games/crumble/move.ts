@@ -1,7 +1,8 @@
+import { HEX_SIZE } from "../../core/shared/hex.ts";
 import type { ClassDef, Entry } from "./spec.ts";
 import { circleHitsWall, type Solid } from "./geometry.ts";
 import { circleHitsBlock, type Grid } from "./grid.ts";
-import type { Command } from "./schema.ts";
+import { TILE, type Command } from "./schema.ts";
 
 /** The part of a player that movement touches. */
 export interface Mover {
@@ -27,6 +28,23 @@ export function* solids<B, O>(s: { barriers: { values(): Iterable<B> }; obstacle
   yield* s.obstacles.values();
 }
 
+/** An air dash can turn towards land, but never reaches further than a normal dash.
+ * Prefer the tile under the intended landing, otherwise aim at the closest playable
+ * tile to that point. A tile just beyond reach can still be caught by its edge. */
+export function rescueLanding(x: number, y: number, dx: number, dy: number, reach: number, grid: Grid, tiles: ArrayLike<number>) {
+  const tx = x + dx * reach, ty = y + dy * reach, at = grid.at(tx, ty);
+  if (at >= 0 && tiles[at] < TILE.FALLING) return { x: tx, y: ty };
+  let best = Infinity, result = null;
+  for (let i = 0; i < grid.tiles.length; i++) {
+    const t = grid.tiles[i], d = Math.hypot(t.x - x, t.y - y);
+    if (!d || d > reach + HEX_SIZE || tiles[i] >= TILE.FALLING) continue;
+    const k = Math.min(1, reach / d), ax = x + (t.x - x) * k, ay = y + (t.y - y) * k;
+    const score = (tx - ax) ** 2 + (ty - ay) ** 2;
+    if (score < best && grid.at(ax, ay) === i) { best = score; result = { x: ax, y: ay }; }
+  }
+  return result;
+}
+
 /**
  * One fixed step of player movement. The server and the client's prediction both run exactly this,
  * so it must depend only on its arguments.
@@ -37,6 +55,7 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
   const speed = C.moveSpeed * R.speedScale * (p.giant > 0 ? R.giantSpeed : 1);
 
   p.dashCd = Math.max(0, p.dashCd - dt);
+  const airborne = p.fall > 0 || p.air > 0;
   // Just over the edge, a dash still brings you back.
   if (p.fall > 0 && p.fall < R.edgeSave && cmd.dash && p.dashCd <= 0 && !world.frozen) p.fall = p.air = 0;
   if (p.fall > 0) {
@@ -62,6 +81,15 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
     p.dashCd = C.dashCooldown * R.cooldownScale;
     // Dashing cancels most knockback, so it doubles as a recovery.
     p.vx *= 0.25; p.vy *= 0.25;
+    if (airborne && world.grid.kind === "hex") {
+      const to = rescueLanding(p.x, p.y, p.dashX, p.dashY, C.dashTime * C.dashSpeed, world.grid, world.tiles);
+      if (to) {
+        const d = Math.hypot(to.x - p.x, to.y - p.y);
+        p.dashX = (to.x - p.x) / d; p.dashY = (to.y - p.y) / d;
+        p.dashT = d / C.dashSpeed;
+        p.vx = p.vy = 0;
+      }
+    }
   }
 
   const dashing = p.dashT > 0, x0 = p.x, y0 = p.y;
@@ -73,8 +101,9 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
     p.dashT -= dt;
     if (p.dashT <= 1e-9) {
       p.dashT = 0;
-      p.mx = p.dashX * speed;
-      p.my = p.dashY * speed;
+      // Releasing the stick brakes on landing, including on a single tile.
+      p.mx = ix * speed;
+      p.my = iy * speed;
     }
   } else {
     // Strong knockback takes away most of your steering.

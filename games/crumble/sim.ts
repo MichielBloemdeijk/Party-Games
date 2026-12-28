@@ -9,7 +9,7 @@ import { solids, stepPlayer, type MoveWorld } from "./move.ts";
 import { Barrier, Bomb, Bullet, GameState, Obstacle, Player, TILE, type Command, type Fx } from "./schema.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { BOMB_R, BULLET_R } from "./config.ts";
-import { STAR_FALL, doomTimes, isFinale, leaderOf, shoved } from "./stakes.ts";
+import { STAR_FALL, doomTimes, isFinale, leaderOf, racePlace, shoved } from "./stakes.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
 export type { Profile } from "../../core/shared/match.ts";
@@ -64,8 +64,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       get frozen() { return sim.state.phase === "countdown" || sim.state.phase === "lobby"; },
       solid: (x, y) => sim.solidAt(x, y),
       get grid() { return sim.grid; },
-      // Only used for walls, and those never change.
-      get tiles() { return sim.base; },
+      // Air dashes need the live floor. Room walls never change.
+      get tiles() { return sim.grid.kind === "hex" ? sim.state.tiles : sim.base; },
       walls: () => solids(sim.state),
       onDashWall: (w) => { if (w instanceof Barrier) sim.breakWall(w); else sim.wear(w as Obstacle, "dash", 1, sim.moving); },
     };
@@ -125,6 +125,25 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   // ---------------------------------------------------------------- players
 
+  /** A fighter change must not grant a free reload, bomb or dash during a fight. */
+  override setClass(id: string, cls: string): void {
+    const p = this.state.players.get(id);
+    if (!p?.inGame || this.state.phase !== "playing" || this.mode.winBy !== "kos") return super.setClass(id, cls);
+    if (cls === p.cls || !Object.hasOwn(this.content.classes, cls)) return;
+    const { dashCd, barrierCd } = p;
+    const keep = (slot: Slot) => {
+      const { cd, reload, ammo } = slot, capacity = this.content.weapons[slot.weapon]?.magazine;
+      return () => {
+        slot.cd = cd; slot.reload = reload;
+        if (capacity) slot.ammo = Math.floor(slot.ammo * ammo / capacity);
+      };
+    };
+    const primary = keep(p.a), secondary = keep(p.b);
+    super.setClass(id, cls);
+    primary(); secondary();
+    p.dashCd = dashCd; p.barrierCd = barrierCd;
+  }
+
   protected newPlayer(): Player {
     const p = new Player();
     p.a = new Slot();
@@ -170,16 +189,18 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       for (const [id, p] of this.state.players) if (p.inGame && p.alive && p.fall > 0 && !this.meta.get(id)!.fell) return "";
     }
     if (m.winBy !== "kos" || m.finale <= 0 || m.timeLimit <= 0 || this.teams || this.state.timer < m.timeLimit) return undefined;
-    let best = "", score = -Infinity, tied = false;
-    for (const [id, p] of this.state.players) {
-      if (!p.inGame) continue;
-      const v = p.kos * 1000 - p.falls;
-      if (v > score) { best = id; score = v; tied = false; }
-      else if (v === score) tied = true;
+    const leaders = [...this.state.players].filter(([, p]) => p.inGame && racePlace(this.state, p) === 1);
+    // The usual draw rule shares first place in Party or War, and replays a standalone round.
+    return leaders.length === 1 ? leaders[0][0] : undefined;
+  }
+
+  protected override result() {
+    const result = super.result();
+    if (this.mode.winBy === "kos" && this.mode.finale > 0 && !this.teams && (this.single || this.mode.winsNeeded <= 1)) {
+      for (const entry of result.players) entry.place = racePlace(this.state, this.state.players.get(entry.id)!);
+      result.players.sort((a, b) => a.place - b.place);
     }
-    // A round of Party or War can share first place. Joining first earns no extra points.
-    if (this.single && tied) return undefined;
-    return best || undefined;
+    return result;
   }
 
   // ---------------------------------------------------------------- ghosts
@@ -267,8 +288,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     this.moving = id;
     stepPlayer(p, cmd, C, this.world, dt);
     if (p.ghost && (cmd.a || cmd.dash) && p.dashCd <= 0 && this.state.phase === "playing") this.boo(id, p);
-    if (!canAct) return;
     if (!wasDashing && p.dashT > 0) this.emit({ k: "dash", id, a: Math.atan2(p.dashY, p.dashX) });
+    if (!canAct) return;
     // A giant has fists instead of a gun.
     if (p.giant > 0) {
       const m = this.meta.get(id)!;
@@ -286,10 +307,11 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   private stepSlot(id: string, p: Player, slot: Slot, weapon: string, pressed: boolean, cmd: Command, dt: number): void {
     if (slot.weapon !== weapon) this.load(slot, weapon); // the class was edited live
+    // A weapon the new fighter lacks still cools down on the bench.
+    slot.cd = Math.max(0, slot.cd - dt);
     const w = this.content.weapons[weapon];
     if (!w) return;
     const scale = this.rules.cooldownScale;
-    slot.cd = Math.max(0, slot.cd - dt);
     if (w.magazine > 0) {
       if (slot.ammo > w.magazine) slot.ammo = w.magazine;
       if (slot.reload > 0) {
@@ -502,7 +524,10 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       for (const [id, p] of this.state.players) {
         if (id === b.owner || !this.active(p) || !this.canHurt(b.owner, p) || Math.hypot(p.x - m.x, p.y - m.y) > r + this.rules.playerRadius) continue;
         if (w.blastRadius > 0) this.explode(px, py, w, b.owner);
-        else this.hurt(id, b.vx, b.vy, w.knock, w.damage, b.owner, "gun", w.healthDamage);
+        else {
+          const push = this.mode.winBy === "kos" && !this.mode.health ? w.knock * w.racePower : w.knock;
+          this.hurt(id, b.vx, b.vy, push, w.damage, b.owner, "gun", w.healthDamage);
+        }
         return false;
       }
     }

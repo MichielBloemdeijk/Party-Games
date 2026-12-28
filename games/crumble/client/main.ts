@@ -60,7 +60,7 @@ controls.onKey = (code) => {
   if (code === "KeyC" && !menu.visible) select.open = true;
   if (code.startsWith("Digit") && content && !menu.visible) {
     const cls = Object.keys(content.classes)[Number(code.slice(5)) - 1];
-    if (cls) pick(cls);
+    if (cls) select.choose(cls);
   }
 };
 startSound();
@@ -107,10 +107,10 @@ function showHeld(self: Player, at: { x: number; y: number }): void {
     const s = {} as Record<string, unknown>;
     for (const k of PREDICTED) s[k] = mine.state[k];
     const m = Object.assign(s as unknown as Mover, { x: at.x, y: at.y, dashT: 0, dashCd: 0 });
-    const cmd: Command = { mx: dash.x, my: dash.y, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: true, reload: false };
+    const cmd: Command = { mx: dash.x * mirror, my: dash.y, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: true, reload: false };
     const still = { rules: R, frozen: false, solid: world.solid, walls: world.walls, grid: world.grid, tiles: world.tiles };
     for (let i = 0; i < TICK_RATE; i++) { stepPlayer(m, cmd, C, still, 1 / TICK_RATE); if (m.dashT <= 0) break; }
-    run = { from: at, to: { x: m.x, y: m.y }, ok: world.solid(m.x, m.y), ready: self.dashCd <= 0 };
+    run = { to: { x: m.x, y: m.y }, ok: state.tiles[world.grid.at(m.x, m.y)] < TILE.FALLING, ready: self.dashCd <= 0 };
   }
   view.setGhosts(wall, run);
 }
@@ -139,6 +139,7 @@ function frame(now: number): void {
     aimAt = { x: at.x + v.x, y: at.y + v.y };
     showHeld(self, at);
   } else {
+    aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
     document.getElementById("touch")!.hidden = true;
     view.setTarget(null, 1);
     view.setGhosts(null, null);
@@ -148,6 +149,7 @@ function frame(now: number): void {
     const d = input.data;
     d.mx = Math.fround(axis.x * mirror);
     d.my = Math.fround(axis.y);
+    view.steer.set(d.mx, d.my);
     d.aim = Math.fround(Math.atan2(dy, dx));
     d.dist = Math.min(60, Math.hypot(dx, dy));
     for (const k of ["a", "b", "barrier", "dash", "reload"] as const) d[k] = !busy && (touch.active ? touch.down(k) : controls.down(k));
@@ -157,7 +159,6 @@ function frame(now: number): void {
 
   menu.update(state, content!, me); choose();
   setCrosshair(colorOf(self));
-  if (!touch.active) aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
   view.update(state, content!, me, pos, aimAt, dt, state.phase === "lobby" || !self.inGame);
   hud.update(state, content!, me, view, touch.active, (k) => !menu.visible && !select.open && (touch.active ? touch.down(k) : controls.down(k)), dt);
   select.update(state, content!, me);

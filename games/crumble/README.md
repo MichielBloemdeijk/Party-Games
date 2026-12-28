@@ -6,14 +6,16 @@ A knockback brawler on floating islands that fall apart. Every hit pushes you fu
 
 WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q uses your second weapon, E barrier, Space or Shift dash, R reload, C or the arrows button picks another fighter (1-9 also works), H help, T console, Esc menu. [Phones and tablets](#phones-and-tablets) have touch controls.
 
-In the lobby, tap **Change** on the game card to choose a round and a place. If they do not fit together, the last choice decides and the other follows. Tap your fighter’s name to change fighter.
+In the lobby, tap **Change** on the game card to choose a round and a place. If they do not fit together, the last choice decides and the other follows. Tap your fighter’s name to change fighter. In a fight for knockouts, switching keeps the share of ammo left in the magazine and the time until you can fire, reload, dash or put up a barrier again. In elimination rounds you pick for the next round.
 
-The number above somebody is how hurt they are. Below 60% a hit makes them stumble, from there on it is a real shove, and from about 120% they fly off.
+The number above somebody is how hurt they are. Below 60% a hit makes them stumble, from there on it is a real shove, and from about 120% they fly off. A white arrow points where you aim and a small cross flashes when you hit someone. A bomb’s ring fills up as its fuse burns down.
+
+**Save your dash.** A red ring over a gap warns you where a dash would land. Let go of the movement keys or stick to stop on landing. If you slip, press Space or tap Dash while the turquoise bar lasts. An air dash turns towards nearby floor if your chosen direction would miss. It still has to reach the island, and barriers and other fighters can stop you.
 
 - **The first match of an evening** starts with a moment to choose a fighter, and three pictures that show how it works. It goes on as soon as everybody is ready. After that only the name of the place shows.
-- **KO Race:** most knockouts after two minutes. Whoever is alone in front wears the crown, and pushing the crown off counts double. Fewer falls break a tie. In Party and War, players still tied for first share the win.
+- **KO Race:** most knockouts after two minutes. Whoever is alone in front wears the crown, and pushing the crown off counts double. Fewer falls break a tie. If that’s tied too, the round is a draw. Party and War share first place, and Free play starts another round.
 - **The end:** after a minute the edge starts to fall, ring by ring, until only a small island is left. A tile glows orange before it goes. In the last half minute every knockout counts twice and everybody flies further. The match always goes on until the clock is at zero.
-- **The giant star:** now and then a beam shows where a star comes down. Whoever takes it is a giant for seven seconds. Bullets and dashes do nothing to them. They lift both fists and slam: the spot on the floor shows where, so get out of it.
+- **The giant star:** a gold arrow points to the beam where a star comes down. Whoever takes it is a giant for seven seconds. Bullets and dashes do nothing to them. They lift both fists and slam: the spot on the floor shows where, so get out of it.
 - **Last One Standing:** the edge falls from the start of the round. Even with only two players left, you can dash back just after you slip. Whoever is out haunts the others as a ghost.
 
 ## Where things are
@@ -45,6 +47,8 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 The settings of a mode decide how tense it gets: `crown` (extra points for pushing the leader off), `finale` (seconds at the end that count double), `finale wait` (how much longer you are gone in those seconds), `finale regrow` (how fast broken floor returns then), `star every`, and when the edge falls. `crumble after` is when it starts, `crumble by` is how long before the end it is done, and `crumble keep` is how many tiles stay with up to eight people. Without a time limit, `crumble every` is the time for one ring. How long and how strong a giant is, and how much further everybody flies at the end, is under World. 0 turns each of them off.
 
 `tests/stakes.test.ts` plays matches with eight bots and prints how long a life lasts, how often somebody flies off and how hurt they were. Change the weapons, and look there first.
+
+Under World, `edge save` sets how long a dash can rescue somebody after they go over the edge. For each weapon, `race power` scales direct bullet knockback in solo and team KO Race. It leaves explosives, Last One Standing and the shooter modes alone.
 
 `pick time` and `intro time` are the seconds before the first match, for choosing a fighter and for the pictures.
 
