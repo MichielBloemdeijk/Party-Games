@@ -93,7 +93,8 @@ export class Bitterbal extends Mini {
   /** Seconds for the next bite. Whoever was impatient has to blow on it first, and whoever is far ahead has a full belly. */
   private chew(b: Ball, p: Player): number {
     let next = 0; for (const [, q] of this.sim.all()) if (q !== p && q.score > next) next = q.score;
-    return this.B.chew * (1 + b.heat * this.B.blow) * (1 + this.B.fullSlow * Math.max(0, Math.min(1, (p.score - next) / this.B.fullLead)));
+    const hurry = b.t.target && this.B.time - this.s.timer < this.B.hurry ? 0.5 : 1;
+    return this.B.chew * hurry * (1 + b.heat * this.B.blow) * (1 + this.B.fullSlow * Math.max(0, Math.min(1, (p.score - next) / this.B.fullLead)));
   }
   /** It rolls away, for whoever is there first. */
   private loosen(b: Ball, dx: number, dy: number, speed: number): void {
@@ -109,7 +110,7 @@ export class Bitterbal extends Mini {
       const b = this.find(p.hold);
       if (!b) { p.tag = 0; p.hold = ""; return; }
       if (!cmd.a || p.meter > 0 || p.stun > 0) return;
-      const bite = Math.min(b.t.v, b.t.target ? B.bite * 2 : B.bite), had = (this.eaten.get(id) ?? 0) + bite;
+      const bite = Math.min(b.t.v, b.t.target ? B.lastBite : B.bite), had = (this.eaten.get(id) ?? 0) + bite;
       S.give(id, bite, ""); b.t.v -= bite; p.meter = this.chew(b, p); this.eaten.set(id, had);
       S.do("bite", id, p.x, p.y, 0, Math.round(had));
       if (b.t.v < 0.5) { this.drop(b); this.done(id, p, had); p.tag = 0; p.hold = ""; S.do("ate", id, p.x, p.y, 0, Math.round(had)); }
@@ -197,7 +198,7 @@ export class Bitterbal extends Mini {
         if (!b || b.t.n === HELD || Math.hypot(p.vx, p.vy) > 3) { p.tag = 0; p.meter = 0; p.hold = ""; continue; }
         if (p.meter > 0) continue;
         this.gone(b);
-        b.t.n = HELD; b.t.owner = id; b.t.v = Math.round(b.t.v); p.tag = HOLDING; p.meter = this.chew(b, p); this.eaten.set(id, 0);
+        b.t.n = HELD; b.t.owner = id; b.t.v = Math.round(b.t.v); p.tag = HOLDING; p.meter = this.chew(b, p); this.eaten.set(id, 0); if (b.t.target) p.shield = Math.max(p.shield, B.mercy);
         S.do("take", id, p.x, p.y, 0, b.t.v);
       } else if (p.tag === BURNT && p.meter <= 0) p.tag = 0;
       else if (p.tag === TAKEN) this.fly(id, p, dt);
@@ -266,7 +267,7 @@ export class Bitterbal extends Mini {
       for (const o of hunters) { b.mx += (p.x - o.q.x) / (o.d * o.d + 0.1); b.my += (p.y - o.q.y) / (o.d * o.d + 0.1); }
       if (scared) go(b, p, this.hand.x, this.hand.y, -1);
       else { const l = Math.hypot(b.mx, b.my); if (l > 0.01) { b.mx /= l; b.my /= l; } else { b.mx = b.my = 0; } }
-      b.a = !scared && (!one || one.d > 1.5 + skill * 1.2 || left <= B.bite * 1.5 || (!clever && this.rng() < 0.6));
+      b.a = !scared && (!one || one.d > (ball?.t.target ? 1.1 : 1.5 + skill * 1.2) || left <= B.bite * 1.5 || (!clever && this.rng() < 0.6));
       if (one && one.d < 2 && one.q.dashCd <= 0.3 && p.dashCd <= 0 && this.rng() < skill * 0.35) b.b = true;
       return void stayIn(b, p, this.s.r, 2.4);
     }
