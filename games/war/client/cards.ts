@@ -1,6 +1,7 @@
 import { el } from "../../../core/client/dom.ts";
 import { ALSO, BRANCHES, HONOURS, LEADERS, TECHS, type Also, type Choice, type Idea, type Leader, type Part, type Title } from "../deck.ts";
 import { KINDS, type Kind } from "../map.ts";
+import { chip, emblem } from "./emblems.ts";
 import { amount, icon, type Icon } from "./icons.ts";
 
 /** Every picture in this folder has the name of what it is about: a technology, a leader, an event, a wonder. art/cards makes them. */
@@ -13,10 +14,10 @@ export function preload(): void {
   loaded = true;
   for (const src of Object.values(PICTURES)) { const i = new Image(); i.decoding = "async"; i.src = src; }
 }
-export const dot = (color: string): HTMLElement => { const i = el("i", { className: "dot" }); i.style.background = color; return i; };
+export const dot = chip;
 /** The face of an empire: its leader, in the colour of its people. */
 export function face(leader: Leader | "", color: string, className = ""): HTMLElement {
-  const f = el("i", { className: `face ${className}` }, ...(leader ? [art(leader, "")] : []));
+  const f = el("i", { className: `face ${className}` }, ...(leader ? [art(leader, "")] : [emblem(color)]));
   f.style.setProperty("--who", color);
   return f;
 }

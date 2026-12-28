@@ -6,7 +6,7 @@ import { Flames } from "./armada.ts";
 import { Swarm, rocket } from "./hulls.ts";
 
 /** Everybody who flies: a round rocket in their colour with themselves behind the glass, and a ribbon of light behind it. */
-export interface Rider { p: THREE.Vector3; q: THREE.Quaternion; speed: number; boost: boolean; wave: number; turn: number; color: THREE.Color; key: string; hex: string; skin: SkinDef; body: ModernBody | null; path: THREE.Vector3[]; since: number; /** Seconds that it still wobbles, and how much it glows because it flies next to somebody. */ wobble: number; glow: number; together: number }
+export interface Rider { /** Which of TRAILS and HORNS. */ trail: number; horn: number; p: THREE.Vector3; q: THREE.Quaternion; speed: number; boost: boolean; wave: number; turn: number; color: THREE.Color; key: string; hex: string; skin: SkinDef; body: ModernBody | null; path: THREE.Vector3[]; since: number; /** Seconds that it still wobbles, and how much it glows because it flies next to somebody. */ wobble: number; glow: number; together: number }
 export const SIZE = 1.15;
 const MOST = 14, LONG = software ? 12 : 40;
 const FIRE = new THREE.Color("#58c0ff"), HOT = new THREE.Color("#ffb45a");
@@ -16,7 +16,7 @@ export class Crew {
   readonly all = new Map<string, Rider>();
   private ships: Swarm; private flames = new Flames(MOST * 3);
   private domes: THREE.InstancedMesh; private ribbon: THREE.Mesh;
-  private m = new THREE.Matrix4(); private s = new THREE.Vector3(); private a = new THREE.Vector3();
+  private hue = new THREE.Color(); private m = new THREE.Matrix4(); private s = new THREE.Vector3(); private a = new THREE.Vector3();
   constructor() {
     this.ships = new Swarm(rocket(), MOST, this.obj);
     this.domes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.245, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(1, 1.12, 1).translate(0, 0.262, 0.02), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -37,7 +37,7 @@ export class Crew {
   rider(id: string, hex: string, skin: SkinDef): Rider {
     let r = this.all.get(id);
     const key = JSON.stringify([hex, skin]);
-    if (!r) this.all.set(id, r = { p: new THREE.Vector3(), q: new THREE.Quaternion(), speed: 0, boost: false, wave: 0, turn: 0, color: new THREE.Color(hex), key: "", hex, skin, body: null, path: [], since: 0, wobble: 0, glow: 0, together: 0 });
+    if (!r) this.all.set(id, r = { trail: 0, horn: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), speed: 0, boost: false, wave: 0, turn: 0, color: new THREE.Color(hex), key: "", hex, skin, body: null, path: [], since: 0, wobble: 0, glow: 0, together: 0 });
     if (r.key !== key) {
       if (r.body) { this.obj.remove(r.body.obj); r.body.dispose(); }
       r.key = key; r.color.set(hex); r.body = new ModernBody(hex, skin);
@@ -85,7 +85,8 @@ export class Crew {
       const gold = r.glow * 0.75, power = Math.min(1, r.speed / 14) * (r.boost ? 1 : 0.7);
       for (let i = 0; i < LONG; i++) {
         const p = r.path[i], q = r.path[Math.min(LONG - 1, i + 1)], o = r.path[Math.max(0, i - 1)], k = (n * LONG + i) * 2, a = Math.max(0.0002, (1 - i / (LONG - 1)) * power) * (i ? 1 : 0.6);
-        for (const s of [0, 1]) { position.setXYZ(k + s, p.x, p.y, p.z); way.setXYZ(k + s, o.x - q.x, o.y - q.y, o.z - q.z); tint.setXYZW(k + s, r.color.r + (2.2 - r.color.r) * gold, r.color.g + (1.45 - r.color.g) * gold, r.color.b + (0.4 - r.color.b) * gold, (s ? a : -a) * (1 + r.glow * 0.9)); }
+        const t = i / (LONG - 1), h = this.hue; let w = a; if (r.trail === 1) h.setHSL((t * 1.6 - T * 0.9) % 1 + 1, 1, 0.55).multiplyScalar(1.35); else if (r.trail === 2) { const on = (i + Math.floor(T * 14)) % 4 === 0; h.setRGB(2.4, 2, 1.1).multiplyScalar(on ? 1.5 : 0.3); w = a * (on ? 2.1 : 0.35); } else if (r.trail === 3) { h.setRGB(2.6, 1.9 * Math.max(0.12, 1 - t * 1.7), 0.9 * Math.max(0, 1 - t * 4)); w = a * (1.25 + 0.55 * Math.sin(i * 2.1 - T * 31)); } else h.copy(r.color);
+        for (const s of [0, 1]) { position.setXYZ(k + s, p.x, p.y, p.z); way.setXYZ(k + s, o.x - q.x, o.y - q.y, o.z - q.z); tint.setXYZW(k + s, h.r + (2.2 - h.r) * gold, h.g + (1.45 - h.g) * gold, h.b + (0.4 - h.b) * gold, (s ? w : -w) * (1 + r.glow * 0.9)); }
       }
       n++;
     }

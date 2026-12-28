@@ -71,6 +71,29 @@ export function cruiser(): Hull {
   for (const [x, y, r] of [[0, 0.02, 0.095], [-0.17, 0.01, 0.075], [0.17, 0.01, 0.075]]) k.tube(r * 1.12, r * 0.9, 0.16, DARK, x, y, -0.88).tube(r * 1.2, r * 1.2, 0.03, GREY, x, y, -0.95).tube(r * 0.86, r * 0.86, 0.02, FIRE, x, y, -0.968, "glow", 12);
   return k.done();
 }
+/** The big ship in two pieces, the back and the front, torn apart in the middle. */
+export function broken(): [Hull, Hull] {
+  const whole = cruiser(), cut = (g: THREE.BufferGeometry, front: boolean): THREE.BufferGeometry => {
+    const p = g.attributes.position.array, c = g.attributes.color.array, n = g.attributes.normal.array, pos: number[] = [], col: number[] = [], nor: number[] = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const x = (p[i] + p[i + 3] + p[i + 6]) / 3, y = (p[i + 1] + p[i + 4] + p[i + 7]) / 3, tear = -0.06 + 0.13 * Math.sin(x * 31 + y * 17), back = front ? -1 : 1, z = [p[i + 2], p[i + 5], p[i + 8]];
+      if (z.every((v) => (v - tear) * back > 0)) continue;
+      // Long plates end where it tore.
+      for (let k = 0; k < 9; k++) { pos.push(k % 3 === 2 ? (front ? Math.max(p[i + k], tear) : Math.min(p[i + k], tear)) : p[i + k]); col.push(c[i + k]); nor.push(n[i + k]); }
+    }
+    const o = new THREE.BufferGeometry(); if (!pos.length) pos.push(0, 0, 0, 0, 0, 0, 0, 0, 0), col.push(0, 0, 0, 0, 0, 0, 0, 0, 0), nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    for (const [name, list] of [["position", pos], ["color", col], ["normal", nor]] as const) o.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+    return o;
+  };
+  // Its lamps are out. Only the edge of the tear still glows.
+  const half = (front: boolean): Hull => {
+    const k = new Kit(), z = -0.06; for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 0.05 + (i % 3) * 0.055; k.box(0.05, 0.03, 0.05 + 0.03 * (i % 2), i % 2 ? "#ff7a2a" : "#ffb04a", Math.cos(a) * r * 1.5, Math.sin(a) * r * 0.7, z + (front ? 0.05 : -0.05), "glow", [a, a, 0]); }
+    k.loft([[z + (front ? 0.02 : -0.16), 0.36, 0.2], [z + (front ? 0.16 : -0.02), 0.34, 0.19]], "#1a1620"); const inner = k.done();
+    return { dyed: cut(whole.dyed, front), rest: mergeGeometries([cut(whole.rest, front), strip(inner.rest)])!, glow: inner.glow };
+  };
+  const strip = (g: THREE.BufferGeometry) => { for (const n of Object.keys(g.attributes)) if (!["position", "color", "normal"].includes(n)) g.deleteAttribute(n); return g; };
+  return [half(false), half(true)];
+}
 /** The small ship next to it, about one long. */
 export function escort(): Hull {
   const k = new Kit();

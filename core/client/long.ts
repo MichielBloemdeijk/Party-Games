@@ -58,8 +58,8 @@ export class RoundFrame {
   at = "";
   /** With this a page that you visited goes to sleep instead of away, so the next visit starts at once. */
   keep = false;
-  /** Decides when a page that you visit comes into view, and when it goes. Each calls `now` at a moment that nobody sees the change. */
-  gate: { come(now: () => void): void; go(now: () => void): void } | null = null;
+  /** Decides when another page comes into view, and when it goes. Each calls `now` at a moment that nobody sees the change. `round` is a game, and not a visit. */
+  gate: { come(now: () => void, round: boolean): void; go(now: () => void, round: boolean): void } | null = null;
   /** The page that you visit or visited, awake or asleep. */
   guest: HTMLIFrameElement | null = null;
   private guestKey = "";
@@ -74,7 +74,9 @@ export class RoundFrame {
     addEventListener("message", (e) => { if (e.origin === location.origin && e.data === ROUND_OVER && e.source === this.frame?.contentWindow) this.leave(); });
   }
   /** Nothing of this page can be seen, so it does not have to draw. A page that comes in softly leaves it visible for a moment. */
-  get covers(): boolean { return !!this.frame && (this.frame !== this.guest || !this.keep || (this.guest!.classList.contains("in") && performance.now() - this.since > 650)); }
+  get covers(): boolean { return !!this.frame && ((this.frame === this.guest ? !this.keep : !this.gate) || (this.frame.classList.contains("in") && performance.now() - this.since > 650)); }
+  /** A game is there but not in view yet: it still loads. */
+  get waits(): boolean { return !!this.frame && this.frame !== this.guest && !!this.gate && !this.frame.classList.contains("in"); }
   /** Back to this page, from a round that is over or from a visit. */
   leave(): void { if (this.visiting) this.visiting = ""; else this.finished = this.shown; this.show(null); focus(); }
   /** Loads a page to visit before anybody asks for it. */
@@ -100,8 +102,22 @@ export class RoundFrame {
   }
   private arrive(): void {
     const f = this.guest!, now = () => { if (this.frame !== f) return; this.since = performance.now(); f.classList.add("in"); f.contentWindow?.focus(); };
-    if (this.gate) this.gate.come(now); else now();
+    if (this.gate) this.gate.come(now, false); else now();
   }
+  /** Shows a game when it has something to show: it is in its room, and has drawn a few pictures. */
+  private drawn(f: HTMLIFrameElement): void {
+    const from = performance.now(); let n = 0;
+    const now = () => { if (this.frame !== f) return; this.since = performance.now(); f.classList.add("in"); this.covering(); f.contentWindow?.focus(); };
+    const look = () => {
+      if (this.frame !== f) return;
+      const d = f.contentDocument, w = f.contentWindow, there = !!d && d.readyState === "complete" && !!d.querySelector("canvas") && !d.getElementById("banner")?.textContent;
+      if ((there && ++n > 6) || performance.now() - from > 12000) { this.gate!.come(now, true); return; }
+      if (there && w) w.requestAnimationFrame(look); else setTimeout(look, 60);
+    };
+    look();
+  }
+  /** The menus of this page go when another one covers it. */
+  private covering(): void { document.body.classList.toggle("playing", !!this.frame && !this.waits); }
   private dismiss(): void { this.guest?.remove(); this.guest = null; this.guestKey = ""; }
   /** Shows this round, or nothing. Call it as often as you like. */
   show(r: Trip | null): void {
@@ -110,21 +126,21 @@ export class RoundFrame {
     this.shown = want;
     const old = this.frame, guest = this.guest;
     this.frame = null;
-    if (old && old !== guest) old.remove();
+    if (old && old !== guest) { if (this.gate && old.classList.contains("in")) this.gate.go(() => old.remove(), true); else old.remove(); }
     if (old && old === guest) {
       if (!this.keep || (on && small)) this.dismiss();
       else {
         const away = () => { if (this.frame === old) return; old.id = ""; old.classList.remove("in"); setTimeout(() => { if (this.guest === old && this.frame !== old && old.contentWindow) sleep(old.contentWindow); }, 500); };
-        if (this.gate && !on) this.gate.go(away); else away();
+        if (this.gate && !on) this.gate.go(away, false); else away();
       }
     }
-    document.body.classList.toggle("playing", !!want);
     if (on) {
       if (small) this.dismiss();
       const q = new URLSearchParams({ round: r!.room }); if (r!.laws.length) q.set("laws", r!.laws.join());
       const f = this.frame = this.make(`/${r!.game.split("/")[0]}?${q}`, gameName(r!.game));
       f.id = "round"; f.onload = () => f.contentWindow?.focus();
-      document.body.append(f); f.focus();
+      if (this.gate) f.className = "comes";
+      document.body.append(f); if (this.gate) this.drawn(f); else f.focus();
     } else if (want) {
       const key = `${this.visiting} ${this.at}`, ready = this.guest && this.guestKey === key;
       if (!ready) this.invite(this.visiting, this.at);
@@ -133,6 +149,6 @@ export class RoundFrame {
       if (ready && this.loaded) setTimeout(() => { if (this.frame === f) this.arrive(); }, this.keep && !this.gate ? 380 : 0);
       f.focus();
     }
-    this.changed();
+    this.covering(); this.changed();
   }
 }

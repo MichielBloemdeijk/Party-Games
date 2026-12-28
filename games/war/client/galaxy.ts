@@ -117,7 +117,7 @@ export class Hole {
     if (software) { this.plain = makeHole("#ff9a4d", 3.4); this.obj.add(this.plain.obj); return; }
     this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: clock, sky: { value: sky }, k: { value: 1 }, soft: { value: 1 } },
       vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-      fragmentShader: `varying vec3 w; uniform float t, k, soft; uniform sampler2D sky; ${NOISE}
+      fragmentShader: `varying vec3 w; uniform float t, k, soft; uniform sampler2D sky; uniform mat4 projectionMatrix; ${NOISE}
         const float RS = 1.25, OUT = 13.5;
         vec3 heavens(vec3 d) { return textureLod(sky, vec2(atan(d.z, d.x) * .15915494 + .5, asin(clamp(d.y, -1., 1.)) * .31830989 + .5), 0.).rgb; }
         vec4 gas(vec3 p, vec3 v) { float r = length(p.xz), f = (r - 3.3) / 6.4; if (f < 0. || f > 1.) return vec4(0.);
@@ -133,9 +133,12 @@ export class Hole {
             float s = clamp((r - RS * .8) * .2, .05, 1.1); v += p * (-1.5 * RS * h2 / (r2 * r2 * r)) * s; vec3 q = p + v * s;
             if (p.y * q.y < 0.) { vec4 g = gas(mix(p, q, p.y / (p.y - q.y)), normalize(v)); sum += g.rgb * hold; hold *= 1. - g.a; if (hold < .02) break; }
             p = q; }
-          float edge = smoothstep(OUT * .98, OUT * .5, far); vec3 back = in_ ? vec3(0.) : heavens(normalize(v)) + vec3(1., .62, .3) * .02 * smoothstep(.9, .2, far / OUT);
+          // Only close to the hole does it hide what is really there. Further out you see the planets themselves.
+          float edge = smoothstep(7.4, 4.2, far) * smoothstep(0., 5., -b); vec3 back = in_ ? vec3(0.) : heavens(normalize(v)) + vec3(1., .62, .3) * .02 * smoothstep(.5, .2, far / OUT);
           float glow = in_ ? 0. : exp(-max(0., far - 3.25) * .55) * .22; sum += vec3(1., .6, .28) * glow * hold * .8; sum *= soft;
-          float a = max(edge, 1. - hold); gl_FragColor = vec4((sum + back * hold * edge) / max(a, .001), a); }` });
+          float a = max(edge, 1. - hold); if (a < .004) discard; gl_FragColor = vec4((sum + back * hold * edge) / max(a, .001), a);
+          // It is as far away as the hole itself: whatever is closer goes in front of it.
+          vec4 z = projectionMatrix * viewMatrix * vec4((o + v0 * max(-b, 3.)) * k, 1.); gl_FragDepth = clamp(z.z / z.w * .5 + .5, 0., 1.); }` });
     this.card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.card.renderOrder = 0; this.card.frustumCulled = false;
     // After the picture of the hole comes its solid core: nothing behind it shines through, and no glow falls on it.
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor })); this.core.renderOrder = 0.5;
@@ -172,23 +175,26 @@ export class Borders {
           float best = 0., next = .2; int who = -1; for (int i = 0; i < 13; i++) if (f[i] > best) { best = f[i]; who = i; } for (int i = 0; i < 13; i++) if (i != who) next = max(next, f[i]);
           gl_FragColor = vec4(who < 0 || who == 12 ? vec3(0.) : col[who], who == 12 ? 0. : clamp(.5 + (best - next) * .9, 0., 1.)); }` });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bake); quad.frustumCulled = false; this.scene.add(quad);
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: this.now.texture }, b: { value: this.old.texture }, k: { value: 1 }, t: clock, show: { value: 1 }, me: { value: new THREE.Vector3(-1, -1, -1) } },
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: this.now.texture }, b: { value: this.old.texture }, k: { value: 1 }, t: clock, show: { value: 1 }, from: { value: new THREE.Vector3() }, me: { value: new THREE.Vector3(-1, -1, -1) } },
       vertexShader: "varying vec2 u; varying float d; void main() { u = uv; vec4 m = modelViewMatrix * vec4(position, 1.); d = length(m.xyz); gl_Position = projectionMatrix * m; }",
-      fragmentShader: `varying vec2 u; varying float d; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me;
+      fragmentShader: `varying vec2 u; varying float d; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me, from;
         vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02); 
           // Your own land is much stronger, and has two borders.
           float second = smoothstep(.565, .575, q.a) * smoothstep(.6, .59, q.a);
           return vec4(q.rgb * (in_ * mix(.05, .2, mine) + rim * mix(.1, .22, mine) + line * mix(.34, 1.5, mine) + second * mine * .5), 1.); }
-        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) q = mix(ground(texture2D(b, u)), q, k); gl_FragColor = vec4(q.rgb * show * smoothstep(10., 34., d), 1.); }` });
+        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) {
+            // New land runs out from the planet that was taken, with a bright edge in front.
+            float far = distance((u * 2. - 1.) * ${Borders.HALF.toFixed(1)}, from.xy), at = from.z > 0. ? smoothstep(0., 3.5, k * 34. - far) : k, edge = from.z * smoothstep(3., 0., abs(k * 34. - far - 1.)) * (1. - k);
+            q = mix(ground(texture2D(b, u)), q, at) + vec4(texture2D(a, u).rgb * edge * 1.3 * step(.5, texture2D(a, u).a), 0.); } gl_FragColor = vec4(q.rgb * show * smoothstep(10., 34., d), 1.); }` });
     // The map lies with north up: the texture is read from above.
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Borders.HALF * 2, Borders.HALF * 2, 24, 24).rotateX(Math.PI / 2), this.mat);
     this.mesh.position.y = -2.6; this.mesh.renderOrder = -2;
   }
   /** `at`: x, z and owner of everything, with -1 for nobody. `ties`: lanes between two places of the same owner. */
-  set(renderer: THREE.WebGLRenderer, at: { x: number; z: number; owner: number; home?: boolean }[], ties: [number, number][], colors: THREE.Color[], me: number): void {
+  set(renderer: THREE.WebGLRenderer, at: { x: number; z: number; owner: number; home?: boolean }[], ties: [number, number][], colors: THREE.Color[], me: number, from: { x: number; z: number } | null = null): void {
     const key = JSON.stringify([at.map((p) => [Math.round(p.x), p.owner]), colors, me]);
     if (key === this.key) return;
-    this.key = key;
+    this.key = key; (this.mat.uniforms.from.value as THREE.Vector3).set(from?.x ?? 0, from?.z ?? 0, from ? 1 : 0);
     const u = this.bake.uniforms, N = Borders.N;
     for (let i = 0; i < N; i++) {
       const p = at[i], t = ties[i];
@@ -264,10 +270,15 @@ export class Rings {
       fragmentShader: `varying vec2 p; varying vec4 c; uniform float t, far, soft; float band(float r, float at, float w) { float x = abs(r - at); return smoothstep(w, w * .3, x) + smoothstep(w * 5., 0., x) * .22; }
         void main() { float r = length(p), a = atan(p.y, p.x), w = .012 + .016 * far, v = 0.; int kind = int(c.a + .5);
           if (kind == 0) { v = band(r, .8, w) * .75 + band(r, .8, w * 1.6) * smoothstep(.9, 1., sin(a * 3. - t * .7)) * .9; v *= 1. - far; }
-          else if (kind == 1) { float s = .86; v = smoothstep(w * .9, w * .35, abs(r - s)) * (.5 + .12 * sin(t * 2.2)) + smoothstep(.62, s, r) * step(r, s) * .05; }
+          else if (kind == 1) { float s = .84, k = .5 + .5 * sin(t * 2.6), q = (fract((a + t * .16) / 6.2831853 * 6.) - .5) * 6.2831853 / 6. * r, x = r - s - .055 - .02 * k; v = band(r, s, w * 1.25) * (.75 + .4 * k) + smoothstep(.45, s, r) * step(r, s) * (.1 + .07 * k);
+            // Small arrows around it that point at the planet.
+            v += step(abs(q), x * .95) * smoothstep(.1, .09, x) * step(0., x) * (.7 + .4 * k) * far; }
           else if (kind == 5) { float s = .86; v = band(r, s, w * 1.1) * .95 + smoothstep(.5, s, r) * step(r, s) * .1; }
           else if (kind == 2) { float k = .5 + .5 * sin(t * 4.2), q = abs(fract((a - t * .35) / 1.5707963) - .5); v = band(r, .85, w * 1.7) * (1.05 + .45 * k) + smoothstep(w * 1.6, w * .6, abs(r - .94 - .02 * k)) * smoothstep(.2, .16, q) * 1.1 + smoothstep(.42, .85, r) * step(r, .85) * (.14 + .1 * k); }
-          else if (kind == 3) { float q = step(.5, fract(a * 5.7295779 * .5 - t * .8)); v = (smoothstep(.02, .0, abs(r - .88) - .035)) * (.35 + .8 * q) * (.7 + .5 * sin(t * 6.)); v += smoothstep(.3, .9, r) * step(r, .9) * .2; }
+          else if (kind == 3) {
+            // White and black, like the tape around a hole in the road, and it is pulled in. No empire has that.
+            float q = smoothstep(.44, .5, abs(fract(a * 1.9098593 + r * 5. + t * .55) - .5) * 2.), in_ = smoothstep(.70, .72, r) * smoothstep(.93, .91, r); v = in_ * q * .62 + band(r, .955, w) * .5 + band(r, .675, w) * .5;
+            float s = fract(r * 2.2 + t * .5); v += smoothstep(.3, .68, r) * step(r, .68) * smoothstep(.9, 1., s) * .5; }
           else { float q = abs(fract(a * 5.7295779) - .5); v = smoothstep(w, w * .4, abs(r - .96)) * smoothstep(.2, .14, q) * .5; }
           if (v < .003) discard; gl_FragColor = vec4(c.rgb * v * soft * smoothstep(1., .985, r), 1.); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;

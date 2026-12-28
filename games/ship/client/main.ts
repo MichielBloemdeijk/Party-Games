@@ -45,8 +45,8 @@ room.onMessage("album", (a: Album) => { album = a; });
 room.onMessage("designs", (d: Panels["designs"]) => { panels.designs = d; });
 room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
-/** Somebody's planet to go to at once, for who comes from the map of a war. */
-const straight = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "";
+/** Where to go at once, for who comes from the map of a war: the planet of somebody, or with "ship:" in front of it their ship. */
+const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = host || place;
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
   for (const f of list) {
@@ -200,7 +200,10 @@ function frame(now: number): void {
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (p) => { if (p === "lobby") { controls.unlock(); if (tools.free) tools.set(""); } } })) return;
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
   // A returning visitor may still be on a planet or aboard another ship.
-  if (visiting && (!boards || lobby)) { if (now > boards) { boards = now + 1000; order({ k: "board", ...(straight ? { home: straight } : {}) }); } }
+  if (visiting && (!boards || lobby)) {
+    // A ship that nobody opened yet is not here. Then you land on the planet next to it.
+    if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
+  }
   else menu.update(state as never, content as unknown as MenuContent, me);
   if (content) derby.settings(content);
   if (content && derby.frame(content, now, dt, busy)) {

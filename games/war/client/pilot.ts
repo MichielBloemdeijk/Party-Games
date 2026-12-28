@@ -14,6 +14,7 @@ export class Pilot {
   /** How far a barrel roll is, from 0 to 1, and which way. */
   roll = 1; rollWay = 1;
   boosting = false; lane = false;
+  /** Seconds that something else pushes you. */ gift = 0;
   private rate = 0; private up = 0;
   /** Goes there by itself until you steer. */
   auto: { x: number; z: number; stop: number } | null = null;
@@ -26,7 +27,7 @@ export class Pilot {
   place(x: number, y: number, z: number, yaw: number): void { this.p.set(x, y, z); this.v.set(0, 0, 0); this.yaw = yaw; this.speed = this.rate = this.bank = this.up = 0; this.auto = null; this.roll = 1; }
   spin(way: number): void { if (this.roll >= 1) { this.roll = 0; this.rollWay = way; } }
   update(dt: number, h: Hands, w: World): void {
-    let { turn, go, boost } = h;
+    let { turn, go, boost } = h; const gift = this.gift > 0; this.gift = Math.max(0, this.gift - dt);
     if (this.auto) {
       if (Math.abs(turn) > 0.2 || Math.abs(go) > 0.3 || boost) this.auto = null;
       else {
@@ -48,7 +49,7 @@ export class Pilot {
       if (off < 1.9 && along > 0.86 && t > 0.01 && t < 0.99) { lane = true; if (Math.abs(turn) < 0.35) { this.p.x += dx * dt * 2.2; this.p.z += dz * dt * 2.2; } break; }
     }
     if (lane && !this.lane) this.tell("lane");
-    this.lane = lane; this.boosting = boost;
+    this.lane = lane; this.boosting = boost ||= gift;
     const most = boost ? FLIGHT.boost : FLIGHT.speed * (lane ? FLIGHT.lane : 1), want = boost ? most : round ? FLIGHT.circle : Math.max(0, go) * most, k = go < -0.2 ? FLIGHT.brake : want > this.speed ? FLIGHT.go : round ? 1.7 : FLIGHT.glide * (this.speed > FLIGHT.speed * 1.3 ? 2.2 : 1);
     this.speed += (want - this.speed) * ease(k, dt);
     const fast = clamp((this.speed - FLIGHT.speed) / (FLIGHT.boost - FLIGHT.speed), 0, 1);

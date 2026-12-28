@@ -52,6 +52,9 @@ export class Finds {
     for (const o of places) if (rnd() < 0.45) { const a = rnd() * 6.283, r = o.r * 1.75; row(7, (t, p) => { const g = (t - 0.5) * 2.1; p.set(o.x + Math.cos(a) * Math.sin(g) * r, o.y + Math.cos(g) * r, o.z + Math.sin(a) * Math.sin(g) * r); }); }
     for (let k = 0; k < 7; k++) { const a = rnd() * 6.283, r = 26 + 44 * rnd(), w = (rnd() - 0.5) * 9; row(9, (t, p) => { const g = a + t * 22 / r; p.set(Math.cos(g) * (r + w * Math.sin(t * 3)), 1.3, Math.sin(g) * (r + w * Math.sin(t * 3))); }); }
   }
+  get whale(): THREE.Object3D { return this.big.obj; }
+  /** How much the back of the whale is up there, the same as in its shader. */
+  back(z: number): number { return Math.sin(z * 0.38 - this.big.t.value * 1.25) * (0.12 + 0.01225 * (z - 4) ** 2); }
   /** How much stardust you caught now, and how many rows are complete with it. */
   readonly caught = { n: 0, rows: 0 };
   update(dt: number, T: number, me: THREE.Vector3 | null, eye?: THREE.Vector3): void {
@@ -71,7 +74,7 @@ export class Finds {
       if (g.pull >= 0) { g.pull += dt / 0.24; if (g.pull >= 1) { g.got = true; this.caught.n++; if (!--this.rows[g.row]) this.caught.rows++; continue; } k = (1 - g.pull) ** 1.6; }
       const at = this.a.copy(g.p); if (g.pull >= 0) at.multiplyScalar(k).add(me);
       // Never between you and your own ship.
-      if (eye) { const t = Math.max(0, Math.min(1.1, this.c.subVectors(at, eye).dot(this.b) / long)); if (g.pull < 0 && this.c.addScaledVector(this.b, -t).lengthSq() < 2.25 || at.distanceToSquared(eye) < 9) continue; }
+      if (eye) { const t = Math.max(0, Math.min(1.1, this.c.subVectors(at, eye).dot(this.b) / long)); if (g.pull < 0 && this.c.addScaledVector(this.b, -t).lengthSq() < 2.25 || at.distanceToSquared(eye) < 9) continue; k *= Math.min(1, (at.distanceTo(eye) - 2.5) / 7); }
       this.o.position.copy(at); this.o.position.y += Math.sin(T * 2 + g.home.x) * 0.12; this.o.rotation.y = T * 2 + g.home.z; this.o.scale.setScalar((0.35 + 0.65 * k) * (1 + 0.15 * Math.sin(T * 5 + g.home.x * 3))); this.o.updateMatrix(); this.dust.setMatrixAt(n++, this.o.matrix);
     }
     this.dust.count = n; this.dust.instanceMatrix.needsUpdate = true;
