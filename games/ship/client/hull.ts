@@ -172,7 +172,30 @@ function inner(g: THREE.Group, st: Style, ends: Ends, color: string, open: boole
     const frame = of(st.trimFab === "metal" ? st.trim : color, st.trimFab === "metal" ? "metal" : "painted");
     g.add(mesh(ring(0.63, 0.085, 36), frame, [0, 1.5, 0.05], [0, 0, 0], [1, 1, 0.85]), mesh(ring(0.55, 0.03, 30), of("#2b2f42", "rubber"), [0, 1.5, 0.055]));
     for (let i = 0; i < 8; i++) { const q = i * 0.785 + 0.39; g.add(...screw(Math.cos(q) * 0.63, 1.5 + Math.sin(q) * 0.63, 0.12, 1.15)); }
-  }
+  } else if (!look) dressed(g, st, rnd);
+}
+/** A wall without a window gets the pipes of the ship, a meter and a picture made of felt. */
+function dressed(g: THREE.Group, st: Style, rnd: () => number): void {
+  const s = rnd() < 0.5 ? -1 : 1, copper = of("#c9793f", "metal"), brass = of(BRASS, "metal"), dark = of("#30354a", "rubber"), z = 0.1;
+  const pipe = (pts: [number, number][], r: number) => { const c = new THREE.CurvePath<THREE.Vector3>(), v = pts.map(([x, y]) => new THREE.Vector3(x, y, z)); let from = v[0]; v.forEach((p, i) => { if (!i) return; if (i === v.length - 1) { c.add(new THREE.LineCurve3(from, p)); return; } const a = p.clone().addScaledVector(p.clone().sub(v[i - 1]).normalize(), -0.1), b = p.clone().addScaledVector(v[i + 1].clone().sub(p).normalize(), 0.1); c.add(new THREE.LineCurve3(from, a)); c.add(new THREE.QuadraticBezierCurve3(a, p, b)); from = b; }); g.add(mesh(new THREE.TubeGeometry(c as unknown as THREE.Curve<THREE.Vector3>, 60, r, 10), copper)); };
+  pipe([[s * 1.24, 0.1], [s * 1.24, 2.36], [s * 0.1, 2.36], [s * 0.1, 2.66]], 0.034); pipe([[s * 1.13, 0.1], [s * 1.13, 2.02], [s * 0.86, 2.02]], 0.026);
+  for (const [x, y, r] of [[1.24, 0.36, 0.05], [1.24, 1.3, 0.05], [1.13, 0.36, 0.042], [1.13, 1.3, 0.042]]) g.add(mesh(cyl(r, r, 0.07, 14), brass, [s * x, y, z]));
+  for (const x of [0.9, 0.4]) g.add(mesh(cyl(0.05, 0.05, 0.07, 14), brass, [s * x, 2.36, z], [0, 0, Math.PI / 2]), mesh(box(0.05, 0.12, 0.08, 0.015), dark, [s * (x - 0.12), 2.36, 0.06]));
+  for (const y of [0.62, 1.66]) g.add(mesh(box(0.27, 0.05, 0.07, 0.015), dark, [s * 1.185, y, 0.06]));
+  // A tap like a flower, and a meter that says that all is well.
+  g.add(mesh(ring(0.075, 0.016, 18), of("#e2433f", "painted"), [s * 1.24, 1.0, z + 0.1]), mesh(cyl(0.014, 0.014, 0.09, 8), brass, [s * 1.24, 1.0, z + 0.055], [Math.PI / 2, 0, 0]));
+  for (const q of [0, Math.PI / 2]) g.add(mesh(box(0.14, 0.018, 0.014, 0.005), of("#e2433f", "painted"), [s * 1.24, 1.0, z + 0.1], [0, 0, q]));
+  g.add(mesh(cyl(0.15, 0.15, 0.07, 26), brass, [s * 0.76, 2.02, z - 0.01], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.128, 24), of("#fdf6e3", "card"), [s * 0.76, 2.02, z + 0.027]), mesh(box(0.012, 0.1, 0.006, 0.002), of("#e2433f", "plain"), [s * 0.76 - 0.025, 2.05, z + 0.033], [0, 0, 0.55]), mesh(ball(0.016, 8), dark, [s * 0.76, 2.02, z + 0.033]));
+  for (let i = 0; i < 7; i++) { const q = -0.6 + (i / 6) * (Math.PI + 1.2); g.add(mesh(box(0.026, 0.008, 0.004, 0.001), i > 5 ? of("#5fae5a", "plain") : dark, [s * 0.76 + Math.cos(q) * 0.105, 2.02 + Math.sin(q) * 0.105, z + 0.03], [0, 0, q])); }
+  // The picture: a hill, a sun and a small rocket, cut out of felt.
+  const day = rnd() < 0.5, f = new THREE.Group(), felt = (c: string) => of(c, "felt"), cut = (pts: [number, number][], c: string, d: number) => { const h = new THREE.Shape(); h.moveTo(-0.4, -0.27); h.lineTo(-0.4, pts[0][1]); h.splineThru(pts.map(([x, y]) => new THREE.Vector2(x, y))); h.lineTo(0.4, -0.27); h.closePath(); f.add(mesh(pad(h, 0.012, 0.004, 1, 8), felt(c), [0, 0, d])); };
+  f.add(mesh(board(0.82, 0.56, 0.02, 0.004, 0.01), felt(day ? "#8ccbe6" : "#2f3370")), mesh(cyl(0.085, 0.085, 0.014, 22), felt(day ? "#ffd15c" : "#f4ecd2"), [0.2, 0.12, 0.026], [Math.PI / 2, 0, 0]));
+  cut([[-0.4, -0.06], [-0.15, 0.04], [0.12, -0.08], [0.4, 0.0]], day ? "#7fbf6a" : "#5a4a94", 0.022); cut([[-0.4, -0.16], [-0.1, -0.13], [0.2, -0.03], [0.4, -0.1]], day ? "#4f9a55" : "#3e6f7c", 0.036);
+  const tiny = group(mesh(ball(0.05, 12), felt("#f4ecd9"), [0, 0, 0], [0, 0, 0], [0.8, 1.7, 0.35]), mesh(cone(0.034, 0.06, 10), felt("#e8574f"), [0, 0.075, 0], [0, 0, 0], [1, 1, 0.5]), mesh(box(0.11, 0.035, 0.012, 0.004), felt("#e8574f"), [0, -0.055, 0]), mesh(ball(0.015, 8), felt("#4aa3b8"), [0, 0.015, 0.016]));
+  tiny.position.set(-0.17, 0.1, 0.045); tiny.rotation.z = -0.6; f.add(tiny);
+  const wood = of(st.trimFab === "metal" ? "#8a5a33" : tone(st.trim, 0.8), "wood");
+  for (const q of [-1, 1]) f.add(mesh(box(0.96, 0.075, 0.06, 0.02), wood, [0, q * 0.3, 0.03]), mesh(box(0.075, 0.6, 0.06, 0.02), wood, [q * 0.44, 0, 0.03]));
+  f.position.set(-s * 0.5, 1.62, 0.05); f.rotation.z = (rnd() - 0.5) * 0.07; g.add(f, mesh(ball(0.02, 8), brass, [-s * 0.5, 2.08, 0.06]));
 }
 /** A wall of one room. */
 function wall(st: Style, ends: Ends, open: boolean, color: string, glass: THREE.Group, turn: number, at: [number, number, number], inside: boolean, rnd: () => number, look: number): { in: THREE.Group; out: THREE.Group } {

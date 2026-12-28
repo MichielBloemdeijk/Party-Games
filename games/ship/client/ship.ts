@@ -9,6 +9,7 @@ import { Sling, nearest, rails } from "./crane.ts";
 import { LAMPS, LightMap, type Foot, type Lamp } from "./craft.ts";
 import { BLIND, frame, openings, plusSign, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
 import { Beams } from "./sky.ts";
+import { SWING, clutter } from "./clutter.ts";
 import { free, group, halos, solidMesh } from "./kit.ts";
 import { modern, packs } from "./models.ts";
 import { pieceView, pose, thingKey, thingView, type Around, type PieceView } from "./pieces.ts";
@@ -71,6 +72,8 @@ export class NearShip {
 
   readonly beams = new Beams();
   private lamps = new LightMap();
+  private clutter: THREE.Mesh | null = null;
+  private hung = "";
   private halo: THREE.Points | null = null;
   private lampKey = "";
   private lampWait = 0;
@@ -89,9 +92,10 @@ export class NearShip {
       if (l && !(l[3] && !p.on)) lamps.push({ x, z, color: (p.color && TINTED.has(p.what) && PAINT[p.color]) || l[0], power: l[1] * Math.min(2, k), reach: l[2] });
       for (const b of blocksOf(p)) if (b.low < 0.4) feet.push({ x: b.x, z: b.y, r: b.r + 0.05, k: 0.85 });
     }
+    const hangs = rooms.map((r) => `${r.part}${r.x},${r.y},${r.theme}`).join(); if (hangs !== this.hung && !this.ground) { this.hung = hangs; if (this.clutter) { this.clutter.geometry.dispose(); this.clutter.removeFromParent(); } this.clutter = clutter(rooms); if (this.clutter) this.obj.add(this.clutter); }
     // The lamps shine around themselves.
     if (this.halo) free(this.halo);
-    const glows = rooms.flatMap((r) => { const x = r.x * C, z = r.y * C, color = styleOf(r).lamp; return r.part === "bridge" ? [] : partOf(r.part).dome ? Array.from({ length: 10 }, (_, i) => ({ at: [x + Math.cos(i * 0.6283) * 1.27, H - 0.06, z + Math.sin(i * 0.6283) * 1.27] as [number, number, number], size: 0.42, color })) : [{ at: [x, H - 0.47, z] as [number, number, number], size: 1.5, color }]; });
+    const glows = rooms.flatMap((r) => { const x = r.x * C, z = r.y * C, color = styleOf(r).lamp; return r.part === "bridge" ? [] : partOf(r.part).dome ? Array.from({ length: 10 }, (_, i) => ({ at: [x + Math.cos(i * 0.6283) * 1.27, H - 0.06, z + Math.sin(i * 0.6283) * 1.27] as [number, number, number], size: 0.42, color })) : [{ at: [x, H - 0.47, z] as [number, number, number], size: 1.05, color }]; });
     this.halo = glows.length && !this.ground ? halos(glows, 0.8) : null; if (this.halo) this.obj.add(this.halo);
     this.lamps.build(rooms, C, lamps, feet);
     this.beams.build(rooms, (p) => BLIND.has(p));
@@ -123,6 +127,7 @@ export class NearShip {
       for (const m of this.sides) go(m, !!up && m.userData.room === up);
       if (this.posts) go(this.posts, !!up);
     }
+    if (this.clutter) this.clutter.visible = !this.aloft; if (this.halo) this.halo.visible = !this.aloft;
     this.sling.update(ship, up, color, dt);
   }
   /** The corners of the room in the air. */
@@ -137,6 +142,7 @@ export class NearShip {
   /** Draws what changed. `now` skips the wait, for when you have just built something yourself. */
   update(ship: Ship, owner: string, color: string, around: Omit<Around, "me" | "spray">, eye: THREE.Vector3 | null, spray: (at: THREE.Vector3, n: number, color: string, how: object) => void, dt: number, pluses: boolean, builds = false): void {
     if (owner !== this.owner) this.clear();
+    if (!this.ground) { SWING.time.value = around.t; if (eye) SWING.foot.value.copy(eye).sub(this.obj.position); else SWING.foot.value.set(1e4, 0, 0); }
     this.owner = owner;
     this.plus.visible = pluses;
     if ((this.check -= dt) <= 0 || this.busy || (ship.lift ? String(ship.lift) : "") !== this.aloft) this.sync(ship, color, around, eye, spray);
