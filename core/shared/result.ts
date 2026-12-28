@@ -1,4 +1,5 @@
 import type { Progress, Standing } from "./achievements.ts";
+import type { Tallied } from "./stats.ts";
 
 /** How a finished match ended for one player. */
 export interface PlayerResult {
@@ -12,20 +13,34 @@ export interface PlayerResult {
   /** Rounds won. */
   wins: number;
   falls: number;
+  /** When a person came in: 0 is the start of the match and 1 is the end. */
+  came?: number;
+}
+/** Somebody who took part, but was gone when the match ended. */
+export interface Gone {
+  id: string; name: string; team: number; came: number;
+  /** The part of the match that they were there. */
+  stayed: number;
+  /** They could not come back into this match anyway. */
+  out: boolean;
 }
 /** A match that was played until somebody won. Practice and matches that the host stopped have no result. */
-export interface MatchResult { mode: string; level: string; seconds: number; teams: boolean; players: PlayerResult[] }
+export interface MatchResult { mode: string; level: string; seconds: number; teams: boolean; players: PlayerResult[]; left?: Gone[] }
 
 /** What the games tell the front door, which keeps it. */
 export type Report =
   | { k: "player"; id: string; game: string; name: string; skin: string; cls: string; color: number }
   /** `tuned`: somebody changed the settings in the console, so it may not be fair to compare. */
-  | { k: "match"; game: string; tuned: boolean; result: MatchResult }
+  | { k: "match"; game: string; tuned: boolean; result: MatchResult; tally?: Tallied }
+  /** Somebody ended a match before it was decided. */
+  | { k: "stopped"; game: string; mode: string; player: string }
   | { k: "progress"; game: string; list: Progress[] };
 /**
  * What the front door answers. To progress and results: what somebody has now and did not have before.
- * To who somebody is: how far they are in this game.
+ * To results also who moved up on the leaderboard. To who somebody is: how far they are in this game.
  */
-export type News = { k: "earned"; game: string; list: Progress[] } | { k: "standing"; game: string; player: string; list: Standing };
+export type News = { k: "earned"; game: string; list: Progress[] } | { k: "standing"; game: string; player: string; list: Standing }
+  /** Who moved up on the leaderboard of this game. `before` is 0 for somebody who was not on it yet. */
+  | { k: "ranked"; game: string; list: { player: string; place: number; before: number }[] };
 /** What somebody chose, to bring along to another device. */
 export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string> }
