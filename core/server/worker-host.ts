@@ -19,6 +19,8 @@ const freePort = () => new Promise<number>((done) => {
 const MAX_BODY = 16 * 1024;
 /** A game that hangs does not hear that it has to stop, so after this many ms it is ended by force. */
 const PATIENCE = 3000;
+/** How long the front door waits for a game to answer, in ms. */
+const REPLY_TIMEOUT = 1500;
 
 /** Brings a message to the game it is for. When that one is not running, the game that sent it hears so right away. */
 export const passOn = (hosts: { get(id: string): { tell(m: GameMessage): boolean } | undefined }) => (m: GameMessage): void => {
@@ -28,6 +30,9 @@ export const passOn = (hosts: { get(id: string): { tell(m: GameMessage): boolean
   else if (!tell(m.to, m)) tell(m.from, { k: "heard", from: m.to, to: m.from, id: m.id, answer: null });
 };
 
+export type InfoReply = { k: "info"; id: number; games: Record<string, GameInfo> };
+type Polls = Map<number, (games: Record<string, GameInfo>) => void>;
+
 /** One game in its own process: it can crash or restart while the other games go on. */
 export class WorkerHost {
   readonly id: string;
@@ -35,6 +40,8 @@ export class WorkerHost {
   /** The newest process, also while it is being stopped. */
   private running: ChildProcess | null = null;
   private port = 0;
+  private nextPoll = 0;
+  private polls?: Polls;
   private ready = false;
   private stopped = false;
   private starting: Promise<void> | null = null;
@@ -59,10 +66,17 @@ export class WorkerHost {
     const child = this.child = this.running = fork(join(import.meta.dirname, "worker.ts"), [], {
       cwd: ROOT, execArgv: ["--import", "tsx"], env: { ...process.env, GAMES: this.id, WORKER_PORT: String(this.port) },
     });
+    // Keep outstanding requests with the process that received them, even during a restart.
+    const polls: Polls = new Map();
+    this.polls = polls;
     await new Promise<void>((done) => {
       // tsx sends messages of its own too.
       child.on("message", (m) => {
         if (m === "ready") { this.ready = true; done(); }
+        else if ((m as Partial<InfoReply> | null)?.k === "info") {
+          const { id, games } = m as InfoReply;
+          polls.get(id)?.(games);
+        }
         else if (["player", "match", "progress", "stopped"].includes((m as Partial<Report> | null)?.k ?? "")) {
           const news = this.onReport(m as Report) ?? [];
           // The game may have stopped in the meantime.
@@ -71,6 +85,7 @@ export class WorkerHost {
         else if (isMessage(m)) this.onMessage(m);
       });
       child.once("exit", (code) => {
+        for (const finish of polls.values()) finish({});
         done();
         if (this.child !== child) return;
         this.ready = false;
@@ -107,10 +122,24 @@ export class WorkerHost {
 
   private async ask<T>(what: string): Promise<Record<string, T>> {
     if (!this.ready) return {};
-    try { return await (await fetch(`http://127.0.0.1:${this.port}/${what}`, { signal: AbortSignal.timeout(1500) })).json() as Record<string, T>; }
+    try { return await (await fetch(`http://127.0.0.1:${this.port}/${what}`, { signal: AbortSignal.timeout(REPLY_TIMEOUT) })).json() as Record<string, T>; }
     catch { return {}; }
   }
-  info(): Promise<Record<string, GameInfo>> { return this.ask("info"); }
+  /** Every open page polls every game. Ask over the existing channel, once per poll. */
+  info(): Promise<Record<string, GameInfo>> {
+    if (!this.ready || !this.child?.connected || !this.polls) return Promise.resolve({});
+    const child = this.child, polls = this.polls, id = ++this.nextPoll;
+    return new Promise((resolve) => {
+      const finish = (games: Record<string, GameInfo>) => {
+        clearTimeout(timer);
+        polls.delete(id);
+        resolve(games);
+      };
+      const timer = setTimeout(() => finish({}), REPLY_TIMEOUT);
+      polls.set(id, finish);
+      child.send({ k: "info", id }, (error) => { if (error) finish({}); });
+    });
+  }
   /** What people can earn in this game. */
   achievements(): Promise<Record<string, Earnable[]>> { return this.ask("achievements"); }
   /** What is counted in this game. */
