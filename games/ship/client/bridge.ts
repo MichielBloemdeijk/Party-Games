@@ -75,8 +75,8 @@ class Hologram {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3));
     this.galaxy = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: time, k: { value: 1 } },
-      vertexShader: "attribute vec3 color; uniform float t; varying vec3 c; void main() { float h = fract(sin(dot(position.xz, vec2(91.7, 37.1))) * 4375.5); c = color * (.55 + .6 * pow(.5 + .5 * sin(t * (1. + h * 3.) + h * 40.), 3.)); vec4 m = modelViewMatrix * vec4(position, 1.); gl_PointSize = clamp((h > .93 ? 26. : 11.) / -m.z, 1.5, 34.); gl_Position = projectionMatrix * m; }",
-      fragmentShader: "uniform float k; varying vec3 c; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c * pow(max(0., 1. - d), 1.8) * 1.25 * k, 1.); }" }));
+      vertexShader: "attribute vec3 color; uniform float t; varying vec3 c; varying float w; void main() { w = smoothstep(-.04, .3, length(position.xz)) * .85 + .15; float h = fract(sin(dot(position.xz, vec2(91.7, 37.1))) * 4375.5); c = color * (.55 + .6 * pow(.5 + .5 * sin(t * (1. + h * 3.) + h * 40.), 3.)); vec4 m = modelViewMatrix * vec4(position, 1.); gl_PointSize = clamp((h > .93 ? 26. : 11.) / -m.z, 1.5, 34.); gl_Position = projectionMatrix * m; }",
+      fragmentShader: "uniform float k; varying vec3 c; varying float w; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c * pow(max(0., 1. - d), 1.8) * 1.25 * w * k, 1.); }" }));
     this.galaxy.frustumCulled = false;
     this.sheet = document.createElement("canvas"); this.sheet.width = 512; this.sheet.height = 1024;
     this.words = new THREE.CanvasTexture(this.sheet); this.words.colorSpace = THREE.SRGBColorSpace; this.words.anisotropy = 4;
@@ -96,7 +96,12 @@ class Hologram {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.24, 0.42, 40, 1, true), light({ add: true, side: THREE.DoubleSide, color: "#4cc9f0", vertex: "varying vec2 u; varying vec3 n, e; void main() { u = uv; vec4 m = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; e = -m.xyz; gl_Position = projectionMatrix * m; }",
       fragment: "uniform float t, alarm; uniform vec3 tint; varying vec2 u; varying vec3 n, e; void main() { float f = abs(dot(normalize(n), normalize(e))); vec3 c = mix(tint, vec3(1., .72, .25), alarm); gl_FragColor = vec4(c * pow(1. - u.y, 1.6) * f * (.13 + .03 * sin(u.y * 60. - t * 5.) + .1 * alarm), 1.);\n#include <colorspace_fragment>\n}" }));
     beam.position.y = 1.02; beam.renderOrder = 3;
-    this.obj.add(this.lean, beam);
+    // Dark air behind it, so that thin lines stay clear in front of a bright window.
+    const air = new THREE.Mesh(new THREE.SphereGeometry(0.84, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide,
+      vertexShader: "varying vec3 n, e; varying float k; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; e = -m.xyz; k = smoothstep(.85, 1.25, length(modelViewMatrix[3].xyz)); gl_Position = projectionMatrix * m; }",
+      fragmentShader: "varying vec3 n, e; varying float k; void main() { float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(.008, .016, .05, smoothstep(.0, .85, f) * .68 * k); }" }));
+    air.position.y = 1.24; air.scale.y = 0.66; air.renderOrder = 2;
+    this.obj.add(air, this.lean, beam);
   }
   private lay(): void {
     const m = war.map;

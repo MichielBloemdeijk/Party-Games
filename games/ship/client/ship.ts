@@ -365,6 +365,8 @@ export const SHINES: Record<string, [string, number, number, number?]> = { torch
 /** The light of these has the colour that you give them. */
 const TINTED = new Set(["lamp", "lava", "neon", "lantern", "jukebox"]);
 /** Fire for all the tail pipes in one shape. It shoots out when the ship leaves, and shrinks back to a glow. */
+/** Even at rest the pipes keep a small flame. */
+const IDLE = 0.2;
 class Jets {
   readonly obj: THREE.Mesh;
   private k = { value: 0 }; private t = { value: 0 };
@@ -378,11 +380,11 @@ class Jets {
     this.obj = new THREE.Mesh(list.length ? mergeGeometries(list)! : new THREE.BufferGeometry(), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: this.k, t: this.t },
       vertexShader: "attribute vec4 fire; uniform float k, t; varying float v, hot; varying vec3 n, e; void main() { v = -position.z; hot = fire.z; vec3 p = position; float w = 1. + .1 * sin(t * 43. + v * 9. + fire.w * 2.); p.z = fire.x + position.z * fire.y * k * w; vec4 m = modelViewMatrix * vec4(p, 1.); n = normalMatrix * normal; e = -m.xyz; gl_Position = projectionMatrix * m; }",
-      fragmentShader: "uniform float k, t; varying float v, hot; varying vec3 n, e; void main() { float f = abs(dot(normalize(n), normalize(e))), rings = .75 + .35 * sin(v * 30. - t * 60.) * (1. - v); vec3 c = mix(mix(vec3(1., .75, .3), vec3(1., .25, .06), smoothstep(0., .7, v)), vec3(1., .95, .8), hot * .8); gl_FragColor = vec4(c * pow(f, 1.3) * pow(1. - v, 1.2) * rings * k * 1.6, 1.); }",
+      fragmentShader: "uniform float k, t; varying float v, hot; varying vec3 n, e; void main() { float f = abs(dot(normalize(n), normalize(e))), rings = .75 + .35 * sin(v * 30. - t * 60.) * (1. - v); vec3 c = mix(mix(vec3(1., .75, .3), vec3(1., .25, .06), smoothstep(0., .7, v)), vec3(1., .95, .8), hot * .8); gl_FragColor = vec4(c * pow(f, 1.3) * pow(1. - v, 1.2) * rings * (.25 + k) * 1.6, 1.); }",
     }));
     this.obj.frustumCulled = false; this.obj.visible = false; this.obj.renderOrder = 4;
   }
-  burn(on: boolean, t: number): void { this.k.value += ((on ? 1 : 0) - this.k.value) * (on ? 0.09 : 0.05); this.t.value = t; this.obj.visible = this.k.value > 0.02; }
+  burn(on: boolean, t: number): void { this.k.value += ((on ? 1 : IDLE) - this.k.value) * (on ? 0.09 : 0.05); this.t.value = t; this.obj.visible = this.k.value > 0.02; }
 }
 const rise = (k: number): number => k * k * (3 - 2 * k) * (ROOF - 0.75);
 

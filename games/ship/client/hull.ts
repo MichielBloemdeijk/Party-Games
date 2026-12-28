@@ -67,6 +67,8 @@ export function screw(x: number, y: number, z: number, k = 1, color = BRASS): TH
 
 /** How the skin of the ship bulges: how far out, and how high. */
 const KEEL: [number, number][] = [[-0.45, -0.86], [-0.2, -0.83], [-0.02, -0.7], [0.12, -0.46], [0.19, -0.2], [0.21, 0.06], [0.2, 0.16]];
+/** The second colour of a ship: always one that stands out next to its own. */
+export const accent = (c: string): string => { const h = { h: 0, s: 0, l: 0 }; new THREE.Color(c).getHSL(h, THREE.SRGBColorSpace); return h.s < 0.12 || (h.h > 0.07 && h.h < 0.24) ? "#e2483a" : h.h <= 0.07 || h.h > 0.93 ? "#2f56a8" : h.h > 0.7 ? "#ffc23d" : "#ff7a3a"; };
 const BROW: [number, number][] = [[0.2, 2.36], [0.2, 2.5], [0.17, 2.68], [0.09, 2.83], [-0.03, 2.92], [-0.2, 2.955], [-0.42, 2.96]];
 const BAND = (y: number, h: number, o = 0.2): [number, number][] => [[o - 0.02, y - h], [o + 0.035, y - h * 0.8], [o + 0.05, y - h * 0.3], [o + 0.05, y + h * 0.3], [o + 0.035, y + h * 0.8], [o - 0.02, y + h]];
 const OUT = 0.2, BENT = 0.45;
@@ -282,7 +284,34 @@ function bow(st: Style, ends: Ends, color: string, glass: THREE.Group, live: THR
 
 // ---------------------------------------------------------------- ceiling and floor
 
-function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (dx: number, dy: number) => boolean, inside: boolean, live: THREE.Group): Live | undefined {
+/** The tower as the body of a rocket, with its nose over the big window. It looks to +z, and `far` says how long the nose is. */
+function fuselage(base: number, color: string, far: number): THREE.Group {
+  const g = new THREE.Group(), W = 1.6, B = 0.8, cream = of(CREAM, "hull"), own = of(color, "hull"), hot = of(accent(color), "hull"), steel = of("#cfd5de", "metal");
+  // How wide it is, and how high its middle, at every point of its length.
+  const at = (z: number): [number, number] => { const t = Math.max(0, (z - 0.9) / (far - 0.9)), b = Math.max(0, (-1.2 - z) / 0.42), k = t ? Math.max(0, 1 - t ** 1.9) ** 0.72 : Math.sqrt(Math.max(0, 1 - b * b * 0.72)); return [k, base + 0.58 - t * t * 0.12]; };
+  const skin = (from: number, to: number, grow: number, m: THREE.Material, n = 10) => {
+    // Over the room there is no belly, because the tower is open there.
+    const N = 40, pos: number[] = [], ix: number[] = [], low = (j: number) => { const d = Math.sin((j / N) * Math.PI * 2); return d < -0.62; };
+    for (let i = 0; i <= n; i++) { const z = from + ((to - from) * i) / n, [k, y] = at(z); for (let j = 0; j <= N; j++) { const q = (j / N) * Math.PI * 2, c = Math.cos(q), d = Math.sin(q), e = 2 / (2 + 1.2 * k); pos.push(Math.sign(c) * Math.abs(c) ** e * (W * k + grow), Math.max(z < 1.56 ? base + 0.004 : -9, y + Math.sign(d) * Math.abs(d) ** e * (B * k + grow)), z); if (i < n && j < N && !(z < 1.5 && low(j) && low(j + 1))) { const a = i * (N + 1) + j; ix.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); } } }
+    const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); o.setIndex(ix); o.computeVertexNormals();
+    // The two ends of the seam are one line.
+    const v = o.attributes.normal; for (let i = 0; i <= n; i++) { const a = i * (N + 1), b = a + N, x = v.getX(a) + v.getX(b), y = v.getY(a) + v.getY(b), z = v.getZ(a) + v.getZ(b), l = Math.hypot(x, y, z) || 1; v.setXYZ(a, x / l, y / l, z / l); v.setXYZ(b, x / l, y / l, z / l); }
+    g.add(mesh(o, m));
+  };
+  const tip = far - (far - 0.9) * 0.36, neck = 1.18;
+  skin(-1.62, -1.05, 0, own, 6); skin(-1.05, neck, 0, cream, 6); skin(neck, tip, 0, own, 12); skin(tip, far - 0.0005, 0, hot, 14);
+  for (const [z, m, w, o] of [[-1.05, steel, 0.05, 0.03], [neck, steel, 0.05, 0.03], [neck - 0.24, hot, 0.09, 0.012], [tip, steel, 0.035, 0.026]] as const) skin(z - w, z + w, o, m, 2);
+  // The back is a round lid with a hatch.
+  const [k, y] = at(-1.62), lid = new THREE.Shape(); for (let j = 0; j < 40; j++) { const q = (j / 40) * Math.PI * 2, c = Math.cos(q), d = Math.sin(q), e = 2 / (2 + 1.2 * k); lid[j ? "lineTo" : "moveTo"](Math.sign(c) * Math.abs(c) ** e * W * k, Math.sign(d) * Math.abs(d) ** e * B * k); }
+  g.add(mesh(new THREE.ShapeGeometry(lid), own, [0, y, -1.62], [0, Math.PI, 0]), mesh(ring(0.36, 0.04, 24), steel, [0, y + 0.1, -1.63]), mesh(cyl(0.34, 0.34, 0.04, 24), hot, [0, y + 0.1, -1.63], [Math.PI / 2, 0, 0]));
+  g.add(mesh(ball(0.085, 12), glow("#fff0c4", 1.5), [0, at(far)[1], far + 0.02]));
+  // Warm slits that you see from far away.
+  for (const s of [-1, 1]) for (const z of [-0.62, 0, 0.62]) g.add(mesh(board(0.46, 0.2, 0.02, 0.01, 0.09), glow("#ffd08a", 1.15), [s * (W - 0.005), base + 0.68, z], [0, s * Math.PI / 2, 0]), mesh(ring(0.13, 0.03, 16), hot, [s * (W - 0.005), base + 0.68, z], [0, Math.PI / 2, 0], [1.95, 1, 1]));
+  // Two round lamps under the nose, like the eyes of a train.
+  for (const s of [-1, 1]) { const z = neck + 0.42, x = s * W * at(z)[0] * 0.93; g.add(mesh(cyl(0.15, 0.17, 0.2, 18), steel, [x, base + 0.5, z], [Math.PI / 2, 0, 0]), mesh(ball(0.125, 14), glow("#fff3cf", 1.4), [x, base + 0.5, z + 0.09], [0, 0, 0], [1, 1, 0.5])); }
+  return g;
+}
+function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (dx: number, dy: number) => boolean, inside: boolean, live: THREE.Group, front: readonly [number, number] | null): Live | undefined {
   const g = live.userData.top as THREE.Group, def = partOf(part), tall = def.dome, D = ROOF - H, hull = of(CREAM, "hull"), own = of(color, "hull"), up = tone(st.up, 1.25, 0.6), wide = part === "bridge" ? 1.14 : 1.12;
   /** The whole square, round where the ship has a corner. */
   const plate = (inset: number) => { const s = new THREE.Shape(), e = C / 2 - inset; [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([a, b], i) => { const cut = !has(a, 0) && !has(0, -b) ? 0.46 : 0, q = i * Math.PI / 2; if (!cut) { s[i ? "lineTo" : "moveTo"](a * e, b * e); return; } const x = a * (e - cut), y = b * (e - cut); if (!i) s.moveTo(x + Math.cos(q) * cut, y + Math.sin(q) * cut); s.absarc(x, y, cut, q, q + Math.PI / 2, false); }); s.closePath(); return s; };
@@ -303,11 +332,10 @@ function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (
     for (const s of [-1, 1]) {
       box2(s * (wide + 0.1), y - 0.02, 0, 0.18, h, wide * 2 + 0.38, side, 0.08); box2(0, y - 0.02, s * (wide + 0.1), wide * 2 + 0.38, h, 0.18, side, 0.08);
       if (inside) { g.add(mesh(board(wide * 2 - 0.1, h + 0.1, 0.03, 0.02, 0.06), line, [s * wide, y - 0.08, 0], [0, -s * Math.PI / 2, 0]), mesh(board(wide * 2 - 0.1, h + 0.1, 0.03, 0.02, 0.06), line, [0, y - 0.08, s * wide], [0, s > 0 ? Math.PI : 0, 0])); g.add(mesh(box(0.05, 0.05, wide * 1.7, 0.024), glow("#ffd9a0", 1.25), [s * (wide - 0.05), ROOF + h - 0.13, 0])); }
-      // Warm slits that you see from far away.
-      for (const z of [-0.62, 0, 0.62]) { const m = glow("#ffd08a", 1.15); g.add(mesh(board(0.46, 0.2, 0.02, 0.01, 0.09), m, [s * (wide + 0.195), y + 0.14, z], [0, s * Math.PI / 2, 0]), mesh(ring(0.13, 0.03, 16), own, [s * (wide + 0.2), y + 0.14, z], [0, Math.PI / 2, 0], [1.95, 1, 1])); if (s < 0) g.add(mesh(board(0.46, 0.2, 0.02, 0.01, 0.09), m, [z, y + 0.14, -(wide + 0.195)], [0, Math.PI, 0]), mesh(ring(0.13, 0.03, 16), own, [z, y + 0.14, -(wide + 0.2)], [0, 0, 0], [1.95, 1, 1])); }
     }
-    const cap = new THREE.LatheGeometry([[0, 0.62], [0.35, 0.6], [0.7, 0.5], [1.0, 0.33], [1.24, 0.08], [1.34, -0.06], [1.3, -0.12]].map(([a, b]) => new THREE.Vector2(a, b)), 4, Math.PI / 4).toNonIndexed(); cap.computeVertexNormals();
-    g.add(mesh(cap, own, [0, ROOF + h, 0], [0, 0, 0], [1.42, 1, 1.42]), mesh(box(wide * 2 + 0.5, 0.09, wide * 2 + 0.5, 0.04), of("#cfd5de", "metal"), [0, ROOF + h - 0.07, 0]), ...[-1, 1].flatMap((s) => [mesh(box(wide * 2 + 0.52, 0.12, 0.26, 0.05), own, [0, ROOF + 0.05, s * (wide + 0.13)]), mesh(box(0.26, 0.12, wide * 2 + 0.52, 0.05), own, [s * (wide + 0.13), ROOF + 0.05, 0])]));
+    const f = fuselage(ROOF, color, front ? 3.5 : 1.75);
+    if (front) f.rotation.y = Math.atan2(front[0], front[1]);
+    g.add(f);
     if (inside) {
       // A sky of felt, with stars sewn on it.
       g.add(mesh(new THREE.PlaneGeometry(wide * 2, wide * 2), of(tone(st.up, 0.5), "felt"), [0, ROOF + h - 0.16, 0], [Math.PI / 2, 0, 0]));
@@ -385,7 +413,7 @@ export function shell(r: Pick<Room, "part" | "x" | "y" | "color" | "look"> & { t
     walls.add(w.in); skins.add(w.out);
     if ("does" in w && w.does) does.push(w.does as Live);
   }
-  const spin = roof(r.part, st, color, glass, (dx, dy) => has(r.x + dx, r.y + dy), inside, live);
+  const spin = roof(r.part, st, color, glass, (dx, dy) => has(r.x + dx, r.y + dy), inside, live, front);
   if (spin) does.push(spin);
   // The belly.
   const inset = (dx: number, dy: number) => (has(r.x + dx, r.y + dy) ? 0 : 0.44), w = C - inset(1, 0) - inset(-1, 0), d = C - inset(0, 1) - inset(0, -1);
@@ -436,14 +464,14 @@ export function frame(rooms: readonly { x: number; y: number }[], posts: readonl
 }
 /** What makes a rocket of a few rooms: fins, tail pipes and feet. The fire comes out at `jets`. */
 export function trimmings(rooms: readonly { x: number; y: number; part?: string }[], color: string): { still: THREE.Mesh[]; jets: THREE.Vector3[] } {
-  const g = new THREE.Group(), jets: THREE.Vector3[] = [], own = of(color, "hull"), cream = of(CREAM, "hull"), steel = of("#b9c1cd", "metal"), dark = of("#3a4056", "metal"), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y);
+  const g = new THREE.Group(), jets: THREE.Vector3[] = [], own = of(color, "hull"), hot = of(accent(color), "hull"), cream = of(CREAM, "hull"), steel = of("#b9c1cd", "metal"), dark = of("#3a4056", "metal"), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y);
   if (!rooms.length) return { still: [], jets };
   const back = Math.min(...rooms.map((r) => r.y)), left = Math.min(...rooms.map((r) => r.x)), right = Math.max(...rooms.map((r) => r.x)), tail = rooms.filter((r) => r.y === back), mid = (left + right) / 2;
   for (const r of tail) {
     const x = r.x * C, z = (r.y - 0.5) * C - 0.2;
     // Under the window: one big tail pipe and two small ones.
     for (const [dx, y, k] of [[0, 0.02, 1], [-0.92, 0.0, 0.55], [0.92, 0.0, 0.55]]) {
-      const bell = group(mesh(new THREE.LatheGeometry([[0.24, 0.16], [0.3, 0.1], [0.32, 0], [0.38, -0.2], [0.5, -0.48], [0.54, -0.52], [0.5, -0.53], [0.4, -0.36], [0.28, -0.05], [0, 0.0]].map(([a, b]) => new THREE.Vector2(a, b)), 24), dark), mesh(ring(0.35, 0.05, 24), own, [0, -0.08, 0], [Math.PI / 2, 0, 0]), mesh(ring(0.52, 0.035, 26), steel, [0, -0.51, 0], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.27, 20), glow("#ff8a3a", 0.8), [0, -0.12, 0], [Math.PI / 2, 0, 0]));
+      const bell = group(mesh(new THREE.LatheGeometry([[0.24, 0.16], [0.3, 0.1], [0.32, 0], [0.38, -0.2], [0.5, -0.48], [0.54, -0.52], [0.5, -0.53], [0.4, -0.36], [0.28, -0.05], [0, 0.0]].map(([a, b]) => new THREE.Vector2(a, b)), 24), dark), mesh(ring(0.35, 0.05, 24), hot, [0, -0.08, 0], [Math.PI / 2, 0, 0]), mesh(ring(0.52, 0.035, 26), steel, [0, -0.51, 0], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.27, 20), glow("#ff8a3a", 0.8), [0, -0.12, 0], [Math.PI / 2, 0, 0]));
       bell.scale.setScalar(k); bell.rotation.x = Math.PI / 2; bell.position.set(x + dx, y, z - 0.02);
       g.add(bell); jets.push(new THREE.Vector3(x + dx, y, z - 0.3 * k));
     }
@@ -451,7 +479,7 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
   /** A thick fin with a coloured edge and a lamp on its tip. In the shape, x is out and y is back. */
   const fin = (at: THREE.Vector3, out: THREE.Vector3, k: number) => {
     const bent = (grow: number) => { const s = new THREE.Shape(); s.moveTo(-0.25, -0.35 - grow).bezierCurveTo(0.5, -0.3 - grow, 1.05 + grow, 0.35, 1.55 + grow, 1.5).bezierCurveTo(1.66 + grow, 1.95 + grow, 1.3, 2.0 + grow, 1.12, 1.74 + grow).bezierCurveTo(0.8, 1.36 + grow, 0.4, 1.3 + grow, -0.25, 1.36 + grow).closePath(); return s; };
-    const f = group(mesh(pad(bent(0), 0.2, 0.07, 4, 12).translate(0, 0, -0.1), own), mesh(pad(bent(0.055), 0.07, 0.03, 2, 12).translate(0, 0, -0.035), steel), mesh(ball(0.1, 12), glow("#fff0c4", 1.3), [1.5, 1.84, 0]));
+    const f = group(mesh(pad(bent(0), 0.2, 0.07, 4, 12).translate(0, 0, -0.1), own), mesh(pad(bent(0.075), 0.11, 0.04, 3, 12).translate(0, 0, -0.055), hot), mesh(ball(0.1, 12), glow("#fff0c4", 1.3), [1.5, 1.84, 0]));
     // A stripe and a big star on both sides.
     const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const q = i * 0.6283 - 1.571, r = i % 2 ? 0.13 : 0.29; star[i ? "lineTo" : "moveTo"](Math.cos(q) * r, Math.sin(q) * r); } star.closePath();
     for (const s of [-1, 1]) f.add(mesh(pad(star, 0.03, 0.012, 1, 2), cream, [0.62, 0.95, s * 0.1], [s < 0 ? Math.PI : 0, 0, 0.3]));
@@ -463,10 +491,10 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
   // On each side hangs a booster, with the fin on it. They stay under the windows.
   const booster = (x: number, z: number, long: number, q: number) => {
     const R = 0.62, line = (l: readonly (readonly [number, number])[]) => new THREE.LatheGeometry(l.map(([u, v]) => new THREE.Vector2(u, v)), 28).rotateX(Math.PI / 2), tip: [number, number][] = Array.from({ length: 9 }, (_, i) => { const t = (i / 8) * Math.PI / 2; return [Math.cos(t) ** 0.8 * R, Math.sin(t) * 1.25]; }), e = long / 2, y = -0.3;
-    const o = group(mesh(line([[R, -e], [R, e]]), cream), mesh(line(tip), own, [0, 0, e]), mesh(ball(0.075, 12), glow("#fff0c4", 1.3), [0, 0, e + 1.27]), mesh(line([[0.36, -0.34], [0.5, -0.2], [R, 0]]), own, [0, 0, -e]));
+    const o = group(mesh(line([[R, -e], [R, e]]), cream), mesh(line(tip), hot, [0, 0, e]), mesh(ball(0.075, 12), glow("#fff0c4", 1.3), [0, 0, e + 1.27]), mesh(line([[0.36, -0.34], [0.5, -0.2], [R, 0]]), own, [0, 0, -e]));
     for (const v of [e, -e, e - 0.42, -e + 0.42]) o.add(mesh(ring(R + 0.005, Math.abs(v) === e ? 0.045 : 0.022, 32), Math.abs(v) === e ? steel : own, [0, 0, v]));
     // Two broad painted bands, and rows of rivets next to them.
-    o.add(mesh(line([[R + 0.012, -0.18], [R + 0.012, 0.18]]), own, [0, 0, e - 0.95]));
+    o.add(mesh(line([[R + 0.012, -0.18], [R + 0.012, 0.18]]), hot, [0, 0, e - 0.95]));
     for (const v of [e - 1.18, e - 0.72, -e + 0.6]) for (let i = 0; i < 14; i++) { const t = (i / 14) * Math.PI * 2; o.add(mesh(ball(0.02, 6), steel, [Math.cos(t) * R, Math.sin(t) * R, v])); }
     const bell = group(mesh(new THREE.LatheGeometry([[0.24, 0.16], [0.3, 0.1], [0.32, 0], [0.38, -0.2], [0.5, -0.48], [0.54, -0.52], [0.5, -0.53], [0.4, -0.36], [0.28, -0.05], [0, 0.0]].map(([u, v]) => new THREE.Vector2(u, v)), 24), dark), mesh(ring(0.52, 0.035, 26), steel, [0, -0.51, 0], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.27, 20), glow("#ff8a3a", 0.8), [0, -0.12, 0], [Math.PI / 2, 0, 0]));
     bell.rotation.x = Math.PI / 2; bell.position.z = -e - 0.42; bell.scale.setScalar(0.95); o.add(bell);
@@ -485,7 +513,7 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
   // Feet, for when it lands.
   for (const r of rooms) for (const [a, b] of [[-1, -1], [1, 1], [1, -1], [-1, 1]]) if (!has(r.x + a, r.y) && !has(r.x, r.y + b)) {
     const x = r.x * C + a * 0.95, z = r.y * C + b * 0.95;
-    g.add(mesh(cyl(0.09, 0.07, 0.5, 10), steel, [x, -1.02, z], [b * 0.18, 0, -a * 0.18]), mesh(cyl(0.17, 0.22, 0.09, 14), own, [x + a * 0.06, -1.29, z + b * 0.06]));
+    g.add(mesh(cyl(0.09, 0.07, 0.5, 10), steel, [x, -1.02, z], [b * 0.18, 0, -a * 0.18]), mesh(cyl(0.17, 0.22, 0.09, 14), hot, [x + a * 0.06, -1.29, z + b * 0.06]));
   }
   return { still: fuse(g), jets };
 }
