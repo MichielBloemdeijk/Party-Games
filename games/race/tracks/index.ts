@@ -15,6 +15,8 @@ import { harbour } from "./harbour.ts";
 //
 // Look at it with `node --import tsx games/race/tracks/look.ts`, which also says how long a lap is, how tight every corner is and what is wrong.
 
+// - A spiral is a row of corners from `spiral` (shape.ts). Two pieces of road above each other need about 8 m between them.
+//
 /** All tracks by the name that a level uses. The order is the order in a Grand Prix. */
 export const TRACKS = { harbour, canyon, funfair } satisfies Record<string, TrackDef>;
 export type TrackId = keyof typeof TRACKS;

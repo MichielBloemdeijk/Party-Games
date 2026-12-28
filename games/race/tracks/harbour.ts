@@ -26,7 +26,7 @@ export const harbour: TrackDef = {
   heights: [[13.9, 0], [2, 0], [3, 3], [4, 6], [6, 6], [6.7, 0], [7.4, 0], [8, 2], [12, 0]],
   verge: { wide: 1.6, ground: "tarmac" },
   verges: [
-    { from: 1.7, to: 2.35, side: -1, wide: 7, ground: "tarmac" },
+    { from: 1.42, to: 2.1, side: -1, wide: 8, ground: "tarmac" },
     { from: 7.8, to: 8.3, side: -1, wide: 6, ground: "tarmac" },
     { from: 13.75, to: 0.25, side: -1, wide: 6, ground: "tarmac" },
   ],
@@ -34,7 +34,7 @@ export const harbour: TrackDef = {
   wings: [{ from: 13.35, to: 13.9 }, { from: 6.2, to: 7.6 }],
   pads: [{ at: 5.35, side: 0 }, { at: 11.6, side: -0.8 }],
   boxes: [{ at: 0.5, count: 4 }, { at: 3.5, count: 5 }, { at: 7.35, count: 5 }, { at: 10.5, count: 4 }],
-  surges: [{ at: 2.05, side: -1.5, long: 26 }],
+  surges: [{ at: 1.72, side: -1.7, long: 26 }],
   cuts: [
     { from: 9.32, to: 11.52, name: "Fish market", width: 6.5, ground: "tarmac", verge: { wide: 0.8, ground: "tarmac" }, corners: [[-152, 150, 18], [-152, 72, 18]] },
   ],
