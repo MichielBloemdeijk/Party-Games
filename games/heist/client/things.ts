@@ -1,41 +1,53 @@
 import * as THREE from "three";
 import type { LootDef } from "../spec.ts";
-import { G, mat, put, shade, still } from "./shapes.ts";
+import { G, mat, put, shade, soft, some, still, turned } from "./shapes.ts";
 
 const GOLD = { metal: 0.55, rough: 0.28 }, H = Math.PI / 2;
+const HOOK = new THREE.TorusGeometry(1, 0.26, 6, 12, Math.PI * 1.3);
 const RIB = new THREE.TorusGeometry(1, 0.13, 6, 14, Math.PI * 1.25);
 type Draw = (g: THREE.Group, d: LootDef, L: number, W: number, c: string) => void;
 /** What every piece of loot looks like. x is along its length, and it stands on the floor. */
 const DRAW: Record<LootDef["shape"], Draw> = {
   bag: (g, _d, _l, _w, c) => {
-    put(g, G.ball, mat(c, { rough: 0.9 }), 0, 0.24, 0, [0.3, 0.25, 0.27]);
-    put(g, G.cone, mat(c, { rough: 0.9 }), 0, 0.5, 0, [0.15, 0.2, 0.15], [Math.PI, 0, 0]);
-    put(g, G.ring, mat("#e8d9a0"), 0, 0.45, 0, 0.1);
-    put(g, G.box, mat("#f4ecc8"), 0.05, 0.27, 0.24, [0.17, 0.17, 0.07]);
-    for (const [x, z] of [[-0.05, 0.05], [0.06, -0.04]]) put(g, G.box, mat("#8fd18a"), x, 0.6, z, [0.14, 0.03, 0.09], [0.3, x * 20, 0.2]);
+    const m = mat(c, { rough: 0.92 }), k = mat(shade(c, -0.12), { rough: 0.92 });
+    // A sack that is far too full.
+    put(g, turned([[0, 0], [0.26, 0.01], [0.33, 0.1], [0.335, 0.24], [0.27, 0.4], [0.13, 0.5], [0.1, 0.55], [0.17, 0.66], [0.15, 0.68], [0.09, 0.62]], 16), m, 0, 0, 0, [1, 1, 0.9]);
+    put(g, G.ring, mat("#8a4a2c", { rough: 0.8 }), 0, 0.54, 0, 0.115); put(g, G.tube, mat("#8a4a2c", { rough: 0.8 }), 0.1, 0.46, 0.09, [0.02, 0.16, 0.02], [0.3, 0, 0.3]);
+    for (let i = 0; i < 5; i++) put(g, G.box, mat(i % 2 ? "#7ed88a" : "#a6efa8", { glow: 0.12 }), Math.cos(i * 2.2) * 0.09, 0.68 + i * 0.012, Math.sin(i * 2.2) * 0.08, [0.2, 0.012, 0.1], [0.5 - i * 0.2, i * 1.3, 0.4 - i * 0.25]);
+    // A dollar sign on the front and on the back
+    for (const a of [0, Math.PI]) { const f = new THREE.Group(); f.rotation.y = a; g.add(f); const n = mat("#2f8f52", { glow: 0.25 }); put(f, HOOK, n, 0, 0.3, 0.285, 0.055, [0, 0, 0.5]); put(f, HOOK, n, 0, 0.2, 0.3, 0.055, [0, 0, 0.5 + Math.PI]); put(f, G.box, n, 0, 0.25, 0.3, [0.022, 0.28, 0.025]); }
+    for (const [x, z] of [[0.42, 0.12], [-0.3, 0.3]]) put(g, G.tube, mat("#ffd24a", GOLD), x, 0.015, z, [0.07, 0.03, 0.07]);
+    void k;
   },
   vase: (g, _d, _l, _w, c) => {
-    put(g, G.ball, mat(c, { rough: 0.25 }), 0, 0.28, 0, [0.25, 0.27, 0.25]);
-    put(g, G.tube, mat(c, { rough: 0.25 }), 0, 0.57, 0, [0.09, 0.16, 0.09]);
-    put(g, G.ring, mat("#f3f0e6", { rough: 0.25 }), 0, 0.65, 0, 0.12); put(g, G.ring, mat("#f3f0e6", { rough: 0.25 }), 0, 0.3, 0, 0.25); put(g, G.tube, mat("#f3f0e6"), 0, 0.03, 0, [0.14, 0.06, 0.14]);
+    const m = mat(c, { rough: 0.12 }), w = mat("#f6f1e4", { rough: 0.15 }), gold = mat("#e6b44c", GOLD);
+    put(g, turned([[0, 0.02], [0.13, 0.02], [0.15, 0.07], [0.27, 0.24], [0.29, 0.36], [0.22, 0.5], [0.1, 0.6], [0.09, 0.68], [0.15, 0.76], [0.13, 0.77], [0.07, 0.68]], 22), w);
+    for (const [y, r] of [[0.24, 0.274], [0.44, 0.256]]) put(g, G.thin, m, 0, y, 0, [r, 0.35, r]);
+    for (let i = 0; i < 7; i++) { const a = i * Math.PI * 2 / 7; put(g, G.ball, m, Math.cos(a) * 0.27, 0.34, Math.sin(a) * 0.27, [0.055, 0.075, 0.055]); put(g, G.ball, m, Math.cos(a + 0.45) * 0.2, 0.13, Math.sin(a + 0.45) * 0.2, 0.03); }
+    put(g, G.ring, gold, 0, 0.76, 0, [0.14, 0.14, 0.14]); put(g, G.ring, gold, 0, 0.06, 0, [0.14, 0.2, 0.14]); for (const e of [-1, 1]) put(g, G.thin, m, e * 0.17, 0.58, 0, [0.1, 0.3, 0.12], [H, 0, 0]);
   },
   painting: (g, _d, L, _w, c) => {
-    put(g, G.box, mat(c, GOLD), 0, 0.42, 0, [L, 0.8, 0.09], [-0.5, 0, 0]);
-    put(g, G.box, mat("#7fb6d6"), 0, 0.45, 0.045, [L - 0.2, 0.6, 0.06], [-0.5, 0, 0]);
+    // Leaning back a bit, in a frame that is worth more than the picture.
+    const p = new THREE.Group(), gold = mat(c, { metal: 0.8, rough: 0.24 }); p.position.set(0, 0.46, 0.02); p.rotation.x = -0.42; g.add(p);
+    put(p, G.box, mat("#5b3c22"), 0, 0, -0.05, [L - 0.04, 0.84, 0.05]);
+    for (const e of [-1, 1]) { put(p, soft(L + 0.04, 0.13, 0.13, 0.05), gold, 0, e * 0.4, 0); put(p, soft(0.13, 0.9, 0.13, 0.05), gold, e * (L / 2 - 0.04), 0, 0); for (const f of [-1, 1]) put(p, G.ball, gold, e * (L / 2 - 0.04), f * 0.4, 0.05, [0.1, 0.1, 0.06]); }
+    put(p, G.box, mat("#4d8fb8", { rough: 0.4 }), 0, 0.08, 0.0, [L - 0.18, 0.6, 0.03]); put(p, G.box, mat("#5d9a58", { rough: 0.4 }), 0, -0.23, 0.005, [L - 0.18, 0.24, 0.03]); put(p, G.ball, mat("#ffe39a", { glow: 0.4 }), -L * 0.28, 0.2, 0.02, [0.07, 0.07, 0.012]);
     // A portrait of a very serious cow
-    put(g, G.ball, mat("#6b4a3a"), 0, 0.44, 0.08, [0.17, 0.2, 0.06], [-0.5, 0, 0]); put(g, G.ball, mat("#e9b6a0"), 0, 0.36, 0.13, [0.12, 0.08, 0.05], [-0.5, 0, 0]);
-    for (const s of [-1, 1]) { put(g, G.cone, mat("#f2ead8"), s * 0.15, 0.62, -0.02, [0.035, 0.12, 0.035], [-0.5, 0, -s * 0.5]); put(g, G.ball, mat("#1c1a22"), s * 0.07, 0.5, 0.11, 0.024); }
+    put(p, soft(0.44, 0.3, 0.05, 0.02), mat("#7a2f45"), 0, -0.25, 0.03); put(p, G.ball, mat("#f1ece2"), 0, 0.0, 0.04, [0.17, 0.2, 0.05]); put(p, G.ball, mat("#4a332a"), 0.08, 0.06, 0.065, [0.08, 0.1, 0.03]); put(p, G.ball, mat("#efb0a2"), 0, -0.11, 0.075, [0.12, 0.075, 0.035]);
+    for (const e of [-1, 1]) { put(p, G.cone, mat("#e6d6b2"), e * 0.13, 0.2, 0.03, [0.028, 0.12, 0.02], [0, 0, -e * 0.5]); put(p, G.ball, mat("#d9b8a4"), e * 0.2, 0.09, 0.03, [0.07, 0.035, 0.02], [0, 0, e * 0.3]); put(p, G.ball, mat("#1c1a22"), e * 0.07, 0.04, 0.09, [0.024, 0.03, 0.012]); put(p, G.ball, mat("#8a4a48"), e * 0.04, -0.11, 0.105, 0.014); }
   },
   crown: (g, _d, _l, _w, c) => {
-    put(g, G.box, mat("#7b2540"), 0, 0.09, 0, [0.44, 0.18, 0.44]);
-    put(g, G.tube, mat(c, GOLD), 0, 0.27, 0, [0.21, 0.13, 0.21]);
-    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, x = Math.cos(a) * 0.19, z = Math.sin(a) * 0.19; put(g, G.cone, mat(c, GOLD), x, 0.42, z, [0.06, 0.2, 0.06]); put(g, G.ball, mat(["#ff5470", "#5fd3ff", "#7dff9a"][i % 3], { glow: 0.5 }), x, 0.54, z, 0.045); }
+    const gold = mat(c, { metal: 0.9, rough: 0.16 });
+    put(g, soft(0.56, 0.2, 0.56, 0.09), mat("#a3223f", { rough: 0.95 }), 0, 0.11, 0); for (const x of [-1, 1]) for (const z of [-1, 1]) put(g, G.ball, mat("#e6b44c", GOLD), x * 0.27, 0.1, z * 0.27, 0.05);
+    put(g, G.tube, gold, 0, 0.28, 0, [0.235, 0.12, 0.235]); put(g, G.tube, mat("#7c1c36", { rough: 0.9 }), 0, 0.35, 0, [0.19, 0.12, 0.19]); put(g, G.ring, gold, 0, 0.23, 0, [0.24, 0.24, 0.24]); put(g, G.ring, gold, 0, 0.34, 0, [0.235, 0.16, 0.235]);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, x = Math.cos(a) * 0.225, z = Math.sin(a) * 0.225; put(g, G.cone, gold, x, 0.44, z, [0.075, 0.22, 0.045], [0, -a + H, 0]); put(g, G.ball, i % 2 ? mat("#fff6e0", { rough: 0.15 }) : gold, x * 1.04, 0.57, z * 1.04, 0.036); put(g, G.low, mat(["#ff3f66", "#3fc8ff", "#4dff94", "#c86bff"][i % 4], { glow: 0.8, rough: 0.1 }), x * 1.06, 0.285, z * 1.06, 0.045); }
   },
   duck: (g, _d, _l, _w, c) => {
-    const m = mat(c, { metal: 0.6, rough: 0.2 });
-    put(g, G.ball, m, 0, 0.24, 0, [0.32, 0.23, 0.24]); put(g, G.ball, m, 0.2, 0.54, 0, 0.17); put(g, G.cone, m, -0.32, 0.36, 0, [0.09, 0.2, 0.11], [0, 0, 0.8]);
-    put(g, G.box, mat("#ff8a3c"), 0.4, 0.51, 0, [0.16, 0.05, 0.15]);
-    for (const s of [-1, 1]) put(g, G.ball, mat("#1c1a22"), 0.3, 0.6, s * 0.1, 0.03);
+    const m = mat(c, { metal: 0.85, rough: 0.14 });
+    put(g, G.tube, mat("#3a2436", { rough: 0.3 }), 0, 0.04, 0, [0.34, 0.08, 0.28]); put(g, G.ring, m, 0, 0.08, 0, [0.33, 0.2, 0.27]);
+    put(g, G.ball, m, 0, 0.29, 0, [0.33, 0.21, 0.25]); put(g, G.ball, m, 0.1, 0.42, 0, [0.15, 0.16, 0.14]); put(g, G.ball, m, 0.17, 0.6, 0, 0.18); put(g, G.cone, m, -0.31, 0.4, 0, [0.1, 0.24, 0.12], [0, 0, 0.9]);
+    put(g, G.ball, mat("#ff8a3c", { rough: 0.25 }), 0.37, 0.57, 0, [0.12, 0.035, 0.09]); put(g, G.ball, mat("#e0662a", { rough: 0.25 }), 0.35, 0.54, 0, [0.1, 0.025, 0.075]);
+    for (const e of [-1, 1]) { put(g, G.ball, mat("#1c1a22", { rough: 0.1 }), 0.28, 0.66, e * 0.11, 0.032); put(g, G.ball, m, -0.05, 0.33, e * 0.22, [0.21, 0.12, 0.06], [0, 0, 0.2]); }
   },
   goose: (g, _d, _l, _w, c) => {
     const m = mat(c, { rough: 0.8 });
@@ -51,12 +63,14 @@ const DRAW: Record<LootDef["shape"], Draw> = {
     }
   },
   piano: (g, _d, L, W, c) => {
-    const m = mat(c, { rough: 0.45 }), l = L / 2, w = W / 2;
-    for (const [x, z] of [[-l + 0.2, w - 0.2], [l - 0.2, w - 0.2], [0, -w + 0.2]]) put(g, G.tube, m, x, 0.17, z, [0.07, 0.34, 0.07]);
-    put(g, G.box, m, 0, 0.48, 0.1, [L, 0.28, W - 0.2]); put(g, G.tube, m, -l * 0.3, 0.48, -w + 0.42, [0.62, 0.28, 0.42]);
-    put(g, G.box, m, -0.05, 0.92, -0.28, [L * 0.86, 0.04, W * 0.7], [0.75, 0, 0]); put(g, G.box, mat("#caa24a", GOLD), 0, 0.635, -0.1, [L * 0.8, 0.02, W * 0.5]);
-    put(g, G.box, mat("#fbf8ef"), 0, 0.6, w - 0.12, [L * 0.86, 0.06, 0.22]);
-    for (let i = 0; i < 12; i++) if (i % 7 !== 2 && i % 7 !== 6) put(g, G.box, mat("#17141c"), -L * 0.4 + i * L * 0.073, 0.645, w - 0.17, [0.05, 0.04, 0.12]);
+    const m = mat(c, { rough: 0.1 }), l = L / 2, w = W / 2, gold = mat("#e0ae4e", { metal: 0.85, rough: 0.2 });
+    for (const [x, z] of [[-l + 0.2, w - 0.24], [l - 0.2, w - 0.24], [-0.1, -w + 0.26]]) { put(g, turned([[0.05, 0], [0.05, 0.05], [0.035, 0.08], [0.06, 0.18], [0.09, 0.3], [0.09, 0.4]], 12), m, x, 0, z); put(g, G.ball, gold, x, 0.04, z, 0.05); }
+    put(g, soft(L, 0.26, W * 0.55, 0.05), m, 0, 0.5, w * 0.32); put(g, soft(L * 0.66, 0.26, W * 0.6, 0.12), m, -L * 0.17, 0.5, -w * 0.36); put(g, G.tube, m, -l * 0.34, 0.5, -w + 0.36, [0.6, 0.26, 0.36]);
+    put(g, soft(L * 0.62, 0.02, W * 0.52, 0.01), mat("#c98a3a", { rough: 0.3 }), -L * 0.16, 0.636, -w * 0.3); for (let i = 0; i < 9; i++) put(g, G.box, gold, -L * 0.42 + i * 0.13, 0.65, -w * 0.3, [0.012, 0.008, W * 0.5 - i * 0.03]);
+    // The lid stands open, on its stick.
+    put(g, soft(L * 0.84, 0.035, W * 0.78, 0.015), m, -L * 0.06, 0.95, -w * 0.62, 1, [0.86, 0, 0]); put(g, G.tube, gold, l * 0.42, 0.85, -w * 0.12, [0.014, 0.5, 0.014], [-0.3, 0, 0]);
+    put(g, soft(L * 0.86, 0.04, 0.2, 0.01), mat("#fdfaf2", { rough: 0.15 }), 0, 0.6, w - 0.1); put(g, soft(L, 0.16, 0.06, 0.02), m, 0, 0.55, w - 0.01); put(g, soft(L * 0.5, 0.2, 0.02, 0.01), m, 0, 0.78, w * 0.42, 1, [-0.25, 0, 0]); put(g, G.box, mat("#f7f0dc"), 0, 0.79, w * 0.44, [0.36, 0.18, 0.01], [-0.25, 0, 0]);
+    for (let i = 0; i < 15; i++) { put(g, G.box, mat("#b9b2a4"), -L * 0.41 + i * L * 0.0586, 0.622, w - 0.1, [0.006, 0.004, 0.19]); if (i % 7 !== 2 && i % 7 !== 6) put(g, G.box, mat("#17141c", { rough: 0.2 }), -L * 0.41 + (i + 0.0) * L * 0.0586, 0.64, w - 0.15, [0.045, 0.035, 0.11]); }
   },
   tank: (g, _d, L, W, c) => {
     put(g, G.box, mat("#4a3a2c"), 0, 0.12, 0, [L, 0.24, W]); put(g, G.box, mat("#e6cf94"), 0, 0.29, 0, [L - 0.1, 0.1, W - 0.1]);
@@ -70,10 +84,12 @@ const DRAW: Record<LootDef["shape"], Draw> = {
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = L / 2 - 0.1, x = Math.cos(a) * r, z = Math.sin(a) * r; put(g, G.tube, mat("#fffbe8"), x, 0.46, z, [0.045, 0.2, 0.045]); put(g, G.ball, mat(c, { glow: 1.4 }), x, 0.6, z, [0.055, 0.09, 0.055]); put(g, G.cone, mat("#d8f3ff", { rough: 0.1 }), x, 0.2, z, [0.05, 0.16, 0.05], [Math.PI, 0, 0]); if (i % 2) put(g, G.box, mat("#d5a83e", GOLD), x / 2, 0.34, z / 2, [r, 0.045, 0.045], [0, -a, 0]); }
   },
   statue: (g, _d, L, W, c) => {
-    const m = mat(c, { rough: 0.7 });
-    put(g, G.box, mat(shade(c, -0.18)), 0, 0.14, 0, [L, 0.28, W]); put(g, G.tube, m, 0, 0.62, 0, [0.3, 0.7, 0.24]); put(g, G.ball, m, 0, 1.13, 0, 0.21);
-    // Pointing at something far away
-    put(g, G.tube, m, 0.38, 0.92, 0.1, [0.075, 0.6, 0.075], [0, 0, -1.2]); put(g, G.tube, m, -0.28, 0.66, 0.05, [0.075, 0.5, 0.075], [0, 0, -0.4]); put(g, G.box, m, 0, 1.36, 0, [0.44, 0.09, 0.3]); put(g, G.box, m, 0, 1.03, 0.2, [0.3, 0.07, 0.08]);
+    const m = mat(c, { rough: 0.42 }), k = mat(shade(c, -0.22), { rough: 0.35 });
+    put(g, soft(L, 0.14, W, 0.03), k, 0, 0.07, 0); put(g, soft(L - 0.16, 0.16, W - 0.16, 0.03), m, 0, 0.21, 0); put(g, G.box, mat("#e0ae4e", GOLD), 0, 0.2, W / 2 - 0.07, [0.4, 0.09, 0.03]);
+    // Somebody important, in a coat that flutters, pointing at something far away
+    put(g, turned([[0, 0.28], [0.34, 0.28], [0.3, 0.4], [0.2, 0.72], [0.25, 0.98], [0.22, 1.06], [0.09, 1.12], [0.08, 1.18], [0, 1.18]], 14), m, 0, 0, 0, [1, 1, 0.8]); put(g, G.cone, m, -0.2, 0.52, -0.12, [0.24, 0.6, 0.14], [0.1, 0, -0.35]);
+    put(g, G.ball, m, 0.01, 1.28, 0.01, [0.15, 0.17, 0.15]); put(g, G.ball, m, 0.03, 1.27, 0.15, [0.03, 0.04, 0.04]); put(g, G.ball, m, 0, 1.2, 0.11, [0.1, 0.07, 0.06]); put(g, G.half, m, 0, 1.36, 0, [0.31, 0.12, 0.17]); put(g, G.ring, m, 0, 1.37, 0, [0.24, 0.3, 0.14]);
+    put(g, G.tube, m, 0.36, 1.03, 0.1, [0.065, 0.52, 0.065], [0.1, 0, -1.25]); put(g, G.ball, m, 0.62, 1.11, 0.12, 0.075); put(g, G.tube, m, 0.72, 1.14, 0.12, [0.024, 0.14, 0.024], [0, 0, -1.3]); put(g, G.tube, m, -0.26, 0.84, 0.08, [0.065, 0.46, 0.065], [0, 0, -0.42]); put(g, G.tube, m, -0.36, 0.6, 0.12, [0.03, 0.9, 0.03], [0.05, 0, 0.05]);
   },
   bones: (g, _d, L, _w, c) => {
     const m = mat(c, { rough: 0.8 }), l = L / 2;
@@ -84,10 +100,10 @@ const DRAW: Record<LootDef["shape"], Draw> = {
     for (const s of [-1, 1]) put(g, G.ball, mat("#2b2530"), l - 0.36, 0.88, s * 0.15, 0.06);
     put(g, G.cone, m, -l + 0.32, 0.6, 0, [0.08, 0.7, 0.08], [0, 0, H + 0.1]);
   },
-  sofa: (g, d, L, W, c) => {
-    const m = mat(c, { rough: 0.95 }), k = mat(shade(c, 0.07), { rough: 0.95 });
-    put(g, G.box, m, 0, 0.24, 0, [L, 0.3, W]); put(g, G.box, m, 0, 0.55, -W / 2 + 0.12, [L, 0.55, 0.24]); for (const s of [-1, 1]) { put(g, G.box, m, s * (L / 2 - 0.13), 0.42, 0, [0.26, 0.42, W]); put(g, G.box, k, s * L * 0.2, 0.42, 0.08, [L * 0.38, 0.13, W * 0.7]); }
-    void d;
+  sofa: (g, _d, L, W, c) => {
+    const m = mat(c, { rough: 0.95 }), k = mat(shade(c, 0.07), { rough: 0.95 }), gold = mat("#d9a546", GOLD);
+    put(g, soft(L, 0.22, W, 0.08), m, 0, 0.27, 0); put(g, soft(L - 0.1, 0.62, 0.26, 0.12), m, 0, 0.62, -W / 2 + 0.14); for (let i = 0; i < 6; i++) for (const y of [0.62, 0.78]) put(g, G.ball, gold, -L * 0.36 + i * L * 0.145 + (y > 0.7 ? 0.07 : 0), y, -W / 2 + 0.275, 0.018);
+    for (const e of [-1, 1]) { put(g, soft(0.24, 0.4, W - 0.04, 0.1), m, e * (L / 2 - 0.12), 0.46, 0.02); put(g, G.tube, m, e * (L / 2 - 0.12), 0.66, 0.02, [0.14, W, 0.14], [H, 0, 0]); put(g, G.tube, gold, e * (L / 2 - 0.12), 0.66, W / 2 + 0.03, [0.09, 0.02, 0.09], [H, 0, 0]); put(g, soft(L * 0.37, 0.17, W * 0.68, 0.07), k, e * L * 0.19, 0.43, 0.09); put(g, soft(0.34, 0.32, 0.14, 0.06), mat("#e6b95a", { rough: 0.95 }), e * L * 0.3, 0.63, -0.12, 1, [-0.35, e * 0.3, 0.1]); for (const z of [-1, 1]) put(g, turned([[0.02, 0], [0.04, 0.03], [0.03, 0.08], [0.05, 0.17]], 8), gold, e * (L / 2 - 0.14), 0, z * (W / 2 - 0.12)); }
   },
   cart: (g, _d, L, W, c) => {
     const m = mat(c, { metal: 0.5, rough: 0.3 });
@@ -96,37 +112,93 @@ const DRAW: Record<LootDef["shape"], Draw> = {
     put(g, G.half, mat("#dfe5ee", GOLD), 0.32, 0.72, 0, 0.27); put(g, G.ball, mat("#dfe5ee", GOLD), 0.32, 1, 0, 0.05); put(g, G.tube, mat("#ff9db0"), -0.32, 0.8, 0.05, [0.22, 0.18, 0.22]); put(g, G.ball, mat("#e23b4e"), -0.32, 0.93, 0.05, 0.06); put(g, G.tube, mat("#9ad0ff"), -0.05, 0.78, -0.22, [0.07, 0.14, 0.07]);
   },
   safe: (g, _d, L, W, c) => {
-    put(g, G.box, mat(c, { metal: 0.4, rough: 0.4 }), 0, 0.6, 0, [L, 1.1, W]); put(g, G.box, mat(shade(c, 0.1), { metal: 0.4, rough: 0.4 }), 0, 0.62, W / 2, [L - 0.22, 0.88, 0.08]);
-    put(g, G.tube, mat("#d9dde6", GOLD), -0.12, 0.66, W / 2 + 0.07, [0.17, 0.07, 0.17], [H, 0, 0]); put(g, G.box, mat("#d9dde6", GOLD), 0.27, 0.62, W / 2 + 0.08, [0.07, 0.3, 0.07]); put(g, G.box, mat("#e8c34a", GOLD), 0, 1.16, 0, [L * 0.6, 0.03, W * 0.5]);
-    for (const x of [-1, 1]) for (const z of [-1, 1]) put(g, G.box, mat("#23202b"), x * (L / 2 - 0.12), 0.04, z * (W / 2 - 0.12), [0.16, 0.09, 0.16]);
+    const m = mat(c, { metal: 0.55, rough: 0.32 }), k = mat(shade(c, 0.09), { metal: 0.6, rough: 0.26 }), gold = mat("#e8b84a", { metal: 0.9, rough: 0.18 });
+    put(g, soft(L, 1.08, W, 0.07), m, 0, 0.62, 0); put(g, soft(L - 0.2, 0.86, 0.1, 0.04), k, 0, 0.63, W / 2); for (const e of [-1, 1]) for (const y of [0.32, 0.94]) { put(g, G.tube, gold, -L / 2 + 0.12, y, W / 2 + 0.05, [0.045, 0.2, 0.045]); put(g, G.ball, gold, e * (L / 2 - 0.05), y > 0.5 ? 1.13 : 0.12, W / 2 - 0.05, 0.05); }
+    put(g, G.tube, mat("#1d2230"), -0.14, 0.76, W / 2 + 0.06, [0.15, 0.05, 0.15], [H, 0, 0]); put(g, G.tube, mat("#e6ebf2", { metal: 0.8, rough: 0.2 }), -0.14, 0.76, W / 2 + 0.1, [0.1, 0.06, 0.1], [H, 0, 0]); for (let i = 0; i < 10; i++) put(g, G.box, mat("#f6f8fb"), -0.14 + Math.sin(i * 0.628) * 0.13, 0.76 + Math.cos(i * 0.628) * 0.13, W / 2 + 0.088, [0.012, 0.03, 0.006], [0, 0, -i * 0.628]);
+    // A wheel with three arms, and a line of gold all around.
+    for (let i = 0; i < 3; i++) put(g, G.tube, gold, 0.22, 0.6, W / 2 + 0.12, [0.022, 0.36, 0.022], [0, 0, i * 1.047]); put(g, G.ring, gold, 0.22, 0.6, W / 2 + 0.12, 0.13, [H, 0, 0]); put(g, G.ball, gold, 0.22, 0.6, W / 2 + 0.13, 0.05);
+    for (const e of [-1, 1]) { put(g, G.box, gold, 0, 0.63 + e * 0.38, W / 2 + 0.055, [L - 0.34, 0.018, 0.01]); put(g, G.box, gold, e * (L / 2 - 0.17), 0.63, W / 2 + 0.055, [0.018, 0.76, 0.01]); } put(g, soft(L * 0.6, 0.05, W * 0.5, 0.02), gold, 0, 1.17, 0);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) put(g, G.tube, mat("#23202b", { rough: 0.4 }), x * (L / 2 - 0.12), 0.05, z * (W / 2 - 0.12), [0.08, 0.1, 0.08]);
+  },
+  // ------------------------------------------------ the prizes: bigger than life
+  rex: (g, _d, L, W, c) => {
+    const m = mat(c, { rough: 0.6 }), dark = mat(shade(c, -0.16), { rough: 0.7 }), base = mat("#5a3524", { rough: 0.35 }), gold = mat("#e8b84a", { metal: 0.85, rough: 0.2 }), l = L / 2;
+    put(g, soft(L, 0.16, W, 0.05), base, 0, 0.08, 0); put(g, soft(L - 0.1, 0.05, W - 0.1, 0.02), gold, 0, 0.18, 0); put(g, G.box, gold, 0, 0.09, W / 2 + 0.005, [0.6, 0.09, 0.02]);
+    /** A bone from here to there, with a knob at both ends. */
+    const bone = (a: [number, number, number], b: [number, number, number], r: number, knob = 1.5) => {
+      const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+      put(g, G.tube, m, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, [r, n, r], [e.x, e.y, e.z]); for (const p of [a, b]) put(g, G.ball, m, p[0], p[1], p[2], r * knob);
+    };
+    // Legs like a dancer, a long back, and a tail that sticks out.
+    for (const z of [-1, 1]) { bone([-0.12, 1.12, z * 0.16], [0.22 * z + 0.05, 0.72, z * 0.26], 0.075); bone([0.22 * z + 0.05, 0.72, z * 0.26], [0.22 * z - 0.16, 0.4, z * 0.26], 0.055); bone([0.22 * z - 0.16, 0.4, z * 0.26], [0.22 * z + 0.02, 0.22, z * 0.26], 0.045); for (const t of [-0.1, 0, 0.1]) put(g, G.cone, m, 0.22 * z + 0.14, 0.235, z * 0.26 + t, [0.03, 0.22, 0.03], [0, -t * 3, -H]); }
+    const back: [number, number][] = [[-1.32, 1.5], [-1.08, 1.36], [-0.84, 1.26], [-0.6, 1.19], [-0.36, 1.15], [-0.12, 1.15], [0.1, 1.2], [0.3, 1.3], [0.46, 1.44], [0.57, 1.6]];
+    back.forEach(([x, y], i) => { const s = i < 5 ? 0.045 + i * 0.012 : 0.105 - (i - 5) * 0.006; put(g, G.low, m, x, y, 0, s * 1.15); put(g, G.cone, m, x - 0.02, y + s * 1.6, 0, [s * 0.45, s * 1.6, s * 0.45], [0, 0, 0.25]); });
+    for (let i = 0; i < 5; i++) { const x = -0.22 + i * 0.135, s = 0.29 - Math.abs(i - 1.8) * 0.03; put(g, RIB, m, x, 0.98 + i * 0.045, 0, s, [0.45, H, 0]); }
+    for (const z of [-1, 1]) { bone([0.36, 1.18, z * 0.2], [0.52, 1.02, z * 0.24], 0.032); bone([0.52, 1.02, z * 0.24], [0.63, 1.1, z * 0.2], 0.026); }
+    // The head: far too big, and it laughs.
+    const h = new THREE.Group(); h.position.set(l - 0.38, 1.78, 0); h.rotation.z = 0.12; g.add(h);
+    put(h, soft(0.62, 0.24, 0.34, 0.08), m, 0.12, 0.06, 0); put(h, soft(0.34, 0.34, 0.4, 0.1), m, -0.14, 0.08, 0); put(h, soft(0.56, 0.1, 0.27, 0.04), m, 0.08, -0.24, 0, 1, [0, 0, -0.3]);
+    for (const z of [-1, 1]) { put(h, G.ball, mat("#2a1f1c", { rough: 0.8 }), -0.06, 0.13, z * 0.185, [0.085, 0.08, 0.04]); put(h, G.ball, mat("#ffb52e", { glow: 1.6 }), -0.05, 0.13, z * 0.2, 0.026); put(h, G.ball, mat("#2a1f1c", { rough: 0.8 }), 0.34, 0.12, z * 0.15, [0.04, 0.028, 0.03]); put(h, soft(0.2, 0.05, 0.06, 0.02), dark, -0.06, 0.235, z * 0.17, 1, [0, 0, 0.16]); }
+    for (let i = 0; i < 6; i++) for (const z of [-1, 1]) { put(h, G.cone, mat("#fffdf2", { rough: 0.2 }), -0.02 + i * 0.082, -0.1, z * 0.145, [0.026, 0.12, 0.026], [Math.PI, 0, 0]); if (i < 5) put(h, G.cone, mat("#fffdf2", { rough: 0.2 }), 0.0 + i * 0.085, -0.17 - i * 0.025, z * 0.115, [0.022, 0.09, 0.022]); }
+  },
+  grand: (g, d, L, W) => {
+    DRAW.piano(g, d, L, W, "#ffc53a");
+    const gold = mat("#ffe08a", { metal: 0.9, rough: 0.12 }), red = mat("#a3223f", { rough: 0.9 });
+    for (const x of g.children) { const s = ((x as THREE.Mesh).material as THREE.Material).userData.stuff as { color: string; metal: number } | undefined; if (s?.color === "#ffc53a") (x as THREE.Mesh).material = mat("#ffc53a", { metal: 0.75, rough: 0.16 }); }
+    // Three candles on top, and a cloth with tassels.
+    put(g, soft(L * 0.34, 0.03, W * 0.3, 0.01), red, -L * 0.24, 0.65, W * 0.02);
+    const c = new THREE.Group(); c.position.set(L * 0.36, 0.63, -W * 0.02); g.add(c); put(c, turned([[0.12, 0], [0.13, 0.03], [0.03, 0.08], [0.025, 0.3], [0.05, 0.34]], 12), gold); for (const a of [-1, 0, 1]) { if (a) put(c, G.thin, gold, a * 0.09, 0.34, 0, [0.09, 0.5, 0.09], [H, 0, 0]); put(c, G.tube, mat("#fffaf0"), a * 0.18, 0.44 + (a ? 0 : 0.06), 0, [0.028, 0.18, 0.028]); put(c, G.ball, mat("#ffd97a", { glow: 3.4 }), a * 0.18, 0.57 + (a ? 0 : 0.06), 0, [0.026, 0.055, 0.026]); }
+    for (const [x, z] of [[-1, 1], [1, 1]]) put(g, G.ball, gold, x * (L / 2 - 0.05), 0.68, z * (W / 2 - 0.08), 0.08);
+  },
+  cake: (g, _d, L, W, c) => {
+    const cream = mat(c, { rough: 0.55 }), pink = mat("#ff9fb6", { rough: 0.5 }), gold = mat("#e8b84a", { metal: 0.8, rough: 0.2 }), R = Math.min(L, W) / 2;
+    put(g, G.tube, mat("#dfe6ee", { metal: 0.85, rough: 0.15 }), 0, 0.05, 0, [R, 0.06, R]); put(g, G.ring, mat("#dfe6ee", { metal: 0.85, rough: 0.15 }), 0, 0.07, 0, [R, R * 0.5, R]);
+    for (let i = 0, y = 0.08; i < 4; i++) {
+      const r = R * (0.9 - i * 0.2), h = 0.38 - i * 0.035;
+      put(g, turned([[0, 0], [r, 0], [r + 0.015, 0.03], [r, 0.06], [r, h - 0.04], [r - 0.04, h], [0, h]], 32), i % 2 ? pink : cream, 0, y, 0);
+      const n = Math.round(r * 22); for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; put(g, G.ball, i % 2 ? cream : pink, Math.cos(a) * r, y + 0.03, Math.sin(a) * r, 0.045); if (k % 2) put(g, G.ball, i % 2 ? cream : pink, Math.cos(a) * r * 0.98, y + h - 0.09, Math.sin(a) * r * 0.98, [0.035, 0.05, 0.035]); }
+      for (let k = 0; k < 5 - i; k++) { const a = k * 6.283 / (5 - i) + i, x = Math.cos(a) * (r - 0.05), z = Math.sin(a) * (r - 0.05); put(g, G.ball, mat("#e2344f", { rough: 0.2 }), x, y + h + 0.03, z, 0.055); put(g, G.cone, mat("#5fae5a"), x, y + h + 0.085, z, [0.03, 0.04, 0.03]); }
+      y += h;
+    }
+    // Two very small people who have no idea.
+    const y = 1.39; for (const [x, k] of [[-0.075, "#20202c"], [0.075, "#ffffff"]] as const) { put(g, G.cone, mat(k, { rough: 0.6 }), x, y + 0.08, 0, [x > 0 ? 0.09 : 0.055, 0.2, x > 0 ? 0.09 : 0.055]); put(g, G.ball, mat("#e8b48c"), x, y + 0.21, 0, 0.05); put(g, G.ball, mat(x > 0 ? "#f0c65a" : "#3a2620"), x, y + 0.235, -0.012, [0.054, 0.042, 0.054]); }
+    put(g, G.thin, gold, 0, y + 0.16, -0.03, [0.21, 0.3, 0.24], [H, 0, 0]);
+  },
+  gold: (g, _d, L, W, c) => {
+    const m = mat(c, { metal: 0.9, rough: 0.14 }), k = mat(shade(c, -0.07), { metal: 0.9, rough: 0.2 }), wood = mat("#8a5c38", { rough: 0.85 });
+    for (const x of [-0.42, 0, 0.42]) put(g, G.box, wood, x * L, 0.07, 0, [0.12, 0.1, W]); for (let i = 0; i < 5; i++) put(g, G.box, wood, 0, 0.14, (i - 2) * W * 0.22, [L, 0.05, W * 0.17]);
+    // Bars like bricks, and every row is a bit shorter.
+    const bar = (x: number, y: number, z: number, turned_: boolean, n: number) => { const s = turned_ ? [0.2, 0.13, 0.4] : [0.4, 0.13, 0.2]; put(g, soft(s[0], s[1], s[2], 0.03, 1), n % 3 ? m : k, x, y, z, 1, [0, (n % 5 - 2) * 0.02, 0]); };
+    let n = 0;
+    for (let row = 0; row < 6; row++) { const flat = row % 2 === 0, w = L - 0.12 - row * 0.24, d = W - 0.12 - row * 0.16, nx = Math.max(1, Math.floor(w / (flat ? 0.42 : 0.22))), nz = Math.max(1, Math.floor(d / (flat ? 0.22 : 0.42))); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) if (row < 1 || i === 0 || j === 0 || i === nx - 1 || j === nz - 1 || row > 3) bar((i - (nx - 1) / 2) * (flat ? 0.42 : 0.22), 0.235 + row * 0.135, (j - (nz - 1) / 2) * (flat ? 0.22 : 0.42), !flat, n++); }
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.4 + some(i) * 0.3; put(g, G.tube, m, Math.cos(a) * r * L * 0.75, 0.185, Math.sin(a) * r * W * 0.7, [0.06, 0.025, 0.06]); }
+    put(g, turned([[0, 0], [0.05, 0], [0.13, 0.12], [0.14, 0.2], [0.12, 0.2], [0, 0.08]], 14), m, 0, 1.05, 0); for (const [x, q] of [[-0.05, "#ff3f66"], [0.05, "#3fc8ff"], [0, "#4dff94"]] as const) put(g, G.low, mat(q, { glow: 0.9, rough: 0.1 }), x, 1.24, (x === 0 ? 0.04 : -0.02), 0.05);
   },
 };
 export function lootModel(d: LootDef): THREE.Group {
   const g = new THREE.Group();
   (DRAW[d.shape] ?? DRAW.bag)(g, d, d.long, d.wide, d.lootColor);
-  return still(g);
-}
-
-/** An open car in the colour of a crew, 4 long and 2 wide. It looks along +x. Seats and the back are in `SEATS` and `BACK`. */
-export const SEATS: [number, number][] = [[0.42, -0.42], [0.42, 0.42], [-0.32, 0]], BACK = { x: -1.2, y: 0.72 };
-export function carModel(color: string): THREE.Group {
-  const g = new THREE.Group(), body = mat(color, { rough: 0.3 }), dark = mat("#26232e"), chrome = mat("#dfe4ee", GOLD);
-  put(g, G.box, body, 0, 0.42, 0, [3.9, 0.42, 1.76]); put(g, G.box, body, 1.35, 0.66, 0, [1.1, 0.2, 1.66]);
-  put(g, G.box, dark, 0.15, 0.65, 0, [1.5, 0.06, 1.5]); put(g, G.box, dark, -1.25, 0.64, 0, [1.2, 0.05, 1.5]);
-  for (const z of [-1, 1]) { put(g, G.box, body, -0.55, 0.78, z * 0.82, [2.7, 0.34, 0.12]); put(g, G.box, mat("#ffffff"), -0.3, 0.5, z * 0.885, [2.6, 0.09, 0.02]); }
-  put(g, G.box, body, -1.92, 0.76, 0, [0.12, 0.3, 1.7]); put(g, G.box, body, -0.62, 0.86, 0, [0.12, 0.4, 1.6]);
-  put(g, G.box, mat("#a9dcf2", { clear: 0.5, rough: 0.1 }), 0.84, 0.98, 0, [0.06, 0.46, 1.5], [0, 0, 0.35]);
-  for (const [x, z] of SEATS.slice(0, 2)) put(g, G.box, mat("#5b4433", { rough: 0.9 }), x - 0.25, 0.86, z, [0.12, 0.4, 0.56]);
-  for (const x of [-1.25, 1.25]) for (const z of [-1, 1]) { put(g, G.tube, mat("#1b1920", { rough: 0.9 }), x, 0.32, z * 0.86, [0.34, 0.24, 0.34], [H, 0, 0]); put(g, G.tube, chrome, x, 0.32, z * 0.98, [0.17, 0.03, 0.17], [H, 0, 0]); }
-  put(g, G.box, chrome, 1.98, 0.34, 0, [0.1, 0.14, 1.72]); put(g, G.box, chrome, -2.02, 0.36, 0, [0.12, 0.14, 1.72]);
-  for (const z of [-0.6, 0.6]) { put(g, G.ball, mat("#fff3c4", { glow: 1.6 }), 1.95, 0.57, z, [0.07, 0.13, 0.16]); put(g, G.box, mat("#ff3b3b", { glow: 0.9 }), -1.99, 0.62, z, [0.05, 0.12, 0.26]); }
-  return still(g);
+  // Small things are a bit bigger than they are, so that you see them from up there.
+  if (d.people < 2 && d.long < 1) for (const c of g.children) { c.position.multiplyScalar(1.22); c.scale.multiplyScalar(1.22); }
+  return still(g, { bright: true });
 }
 
 export function coneModel(): THREE.Group {
   const g = new THREE.Group();
   put(g, G.box, mat("#ff7a2a"), 0, 0.03, 0, [0.42, 0.06, 0.42]); put(g, G.cone, mat("#ff7a2a"), 0, 0.32, 0, [0.16, 0.56, 0.16]); put(g, G.tube, mat("#ffffff"), 0, 0.3, 0, [0.105, 0.1, 0.105]);
   return still(g);
+}
+/** What the police puts across the road. Every piece flies its own way. */
+export function blockModel(): THREE.Group {
+  const all = new THREE.Group(), white = mat("#f4f2ea", { rough: 0.5 }), red = mat("#e8392f", { rough: 0.5 }), iron = mat("#2a3146", { rough: 0.5, metal: 0.4 });
+  for (const z of [-1.15, 1.15]) {
+    const g = new THREE.Group(); g.position.set(0, 0, z);
+    for (const y of [0.62, 1.02]) { put(g, soft(0.09, 0.27, 2.1, 0.03), white, 0, y, 0); for (let i = 0; i < 4; i++) put(g, G.box, red, 0, y, -0.78 + i * 0.52, [0.1, 0.27, 0.22], [0.5, 0, 0]); }
+    for (const s of [-0.8, 0.8]) { put(g, G.box, iron, -0.16, 0.6, s, [0.05, 1.24, 0.08], [0, 0, -0.26]); put(g, G.box, iron, 0.16, 0.6, s, [0.05, 1.24, 0.08], [0, 0, 0.26]); put(g, G.tube, iron, 0, 1.2, s, [0.09, 0.08, 0.09]); put(g, G.ball, mat("#ff9b2f", { glow: 3 }), 0, 1.31, s, [0.1, 0.12, 0.1]); }
+    all.add(still(g));
+  }
+  for (const [x, z] of [[-0.9, -1.9], [-0.9, 0], [-0.9, 1.9]]) { const c = coneModel(); c.position.set(x, 0.36, z); all.add(c); }
+  return all;
 }
 export function binModel(): THREE.Group {
   const g = new THREE.Group(), m = mat("#2f8f6b"), k = mat("#1f6b50");

@@ -4,7 +4,9 @@ import type { MatchResult } from "../../../core/shared/result.ts";
 import { TRICKS, playMatch } from "../arena.ts";
 import { gripSpot, stepBody, type Body } from "../body.ts";
 import { doorAt } from "../ground.ts";
+import { laserOn } from "../guards.ts";
 import { defaultContent } from "../library.ts";
+import { CELL } from "../place.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { HeistSim } from "../sim.ts";
 
@@ -178,6 +180,79 @@ test("the last seat: the one inside can kick, and the one outside can pull", () 
   expect([pa.seat, pb.seat]).toEqual([0, 1]);
 });
 
+test("a belt gets loose with time, two pull faster than one, and taps help both sides", () => {
+  const pull = (o: { sat?: number; hands?: number; tap?: "out" | "in"; gift?: boolean }) => {
+    const g = game(6); g.clear(); g.sim.alarm(); g.s.clock = 60;
+    const [[a, pa], ...rest] = g.crew(1), others = rest.slice(0, o.hands ?? 1).map(([k]) => k), d = g.sim.ground.dock(0);
+    g.s.cars[0].seats = 1;
+    for (const [k] of [...g.crew(2), ...rest]) g.put(k, g.sim.ground.dock(1));
+    if (o.gift) { const bag = g.sim.addLoot("bag", d.x, d.y, 0, 7); g.put(a, d); g.sim.grab(a, pa, bag); g.sim.things.get(bag)!.trail.set(a, 1); g.sim.stow(0, bag); }
+    g.put(a, d); g.press(a, { a: true }); expect(pa.seat).toBe(1);
+    g.run(o.sat ?? 0);
+    others.forEach((k) => g.put(k, d)); g.run(DT * 3);
+    for (const k of others) g.press(k, { a: true });
+    let t = 0;
+    for (; pa.seat && t < 9; t += DT) { const on = Math.floor(t / DT) % 12 === 0; g.run(DT, (k) => (on && ((o.tap === "out" && others.includes(k)) || (o.tap === "in" && k === a)) ? { a: true } : {})); }
+    return t;
+  };
+  const fresh = pull({}), loose = pull({ sat: 10 });
+  expect(loose).toBeLessThan(fresh * 0.6);
+  expect(pull({ gift: true })).toBeGreaterThan(fresh * 1.15);
+  expect(pull({ hands: 2 })).toBeLessThan(fresh * 0.8);
+  expect(pull({ tap: "out" })).toBeLessThan(fresh * 0.75);
+  expect(pull({ tap: "in" })).toBeGreaterThan(fresh * 1.5);
+});
+
+test("the last fifteen seconds are a fight for every car", () => {
+  let cars = 0, fights = 0, late = 0;
+  for (const people of [4, 8, 12]) for (let seed = 1; seed <= 4; seed++) {
+    let on = false;
+    const r = playMatch(defaultContent(), "job", ["museum", "villa", "hotel", "bank"][seed % 4], seed, Array(people).fill("clever"), (sim) => {
+      if (on) return;
+      on = true; Object.assign(sim, { emit: (f: Fx) => { if (sim.stage === "alarm" && sim.state.clock < 15 && (f.k === "pull" || f.k === "kick")) fights++;
+        // Nobody stands at a car with a free seat and something in his hands that does not go in.
+        if (f.k === "shut") sim.state.cars.forEach((c, i) => { if ([...sim.state.players.values()].filter((p) => p.seat === i + 1).length < c.seats && sim.people().some(([, p]) => !p.seat && p.hold && p.team === i + 1 && sim.ground.gap(i, p.x, p.y) < 1.1)) late++; });
+      } });
+    });
+    cars += r.sim.state.cars.length;
+  }
+  expect(fights / cars).toBeGreaterThan(3.2);
+  expect(late).toBe(0);
+}, 60_000);
+
+test("a car drives out of town, loses something at every bin, and throws things at the police", () => {
+  const drive = (input: Partial<Command>, bins = true) => {
+    const g = game(4); g.clear(); g.sim.alarm();
+    const [[a, p]] = g.crew(1), d = g.sim.ground.dock(0), far = { x: g.sim.ground.place.w / 2, y: g.sim.ground.place.h / 2 };
+    for (const [k] of g.s.players) if (k !== a) g.put(k, g.sim.ground.near(far.x, far.y));
+    for (let i = 0; i < 8; i++) { const l = g.sim.addLoot("bag", d.x, d.y, 0, 7); g.sim.things.get(l)!.trail.set(a, 1); g.sim.stow(0, l); }
+    g.put(a, d); g.press(a, { a: true });
+    if (!bins) g.s.bins.forEach((_, i) => { g.s.bins[i] = 1; });
+    g.s.clock = 0.01; g.run(0.05 + g.sim.mode.door);
+    for (let t = 0; g.s.stage === "chase" && t < 20; t += DT * 2) { g.run(DT, (k) => (k === a ? input : {})); g.run(DT); }
+    return { left: g.s.cars[0].things, x: p.x, y: p.y, w: g.sim.ground.place.w, h: g.sim.ground.place.h, blocks: g.saw("block"), police: g.fx.filter((f) => f.k === "hit" && f.n === 4).length };
+  };
+  const idle = drive({}), busy = drive({ a: true }), clear = drive({ a: true }, false);
+  expect(idle.x < 0 || idle.y < 0 || idle.x > idle.w || idle.y > idle.h).toBe(true);
+  expect(idle.blocks).toBe(1);
+  expect(idle.police).toBeGreaterThan(0); expect(busy.police).toBeLessThan(idle.police);
+  expect(idle.left).toBeGreaterThanOrEqual(4);
+  expect(clear.left).toBe(8);
+});
+
+test("every building has one prize, and everybody hears who has it", () => {
+  for (const level of ["museum", "villa", "hotel", "bank"]) {
+    const g = game(6); g.sim.setLevel(level);
+    const all = [...g.s.loot].filter(([, l]) => l.prize);
+    expect(all.length, level).toBe(1);
+    const [[a, p]] = g.crew(1), [b, q] = g.crew(2)[0], [id] = all[0];
+    g.sim.grab(a, p, id); g.sim.letGo(a); g.sim.grab(a, p, id); g.sim.grab(b, q, id);
+    expect(g.fx.filter((f) => f.k === "prize").map((f) => (f as { a: number }).a)).toEqual([1, 2]);
+    g.sim.things.get(id)!.trail.set(a, 1); g.sim.stow(0, id);
+    expect(g.s.got).toBe(1);
+  }
+});
+
 test("the ones without a seat hold on to the bumper or throw cones, and the money is shared like that", () => {
   const g = game(6); g.clear(); g.sim.alarm();
   const [[a, pa], [b, pb], [c, pc]] = g.crew(1), d = g.sim.ground.dock(0), car = g.sim.ground.place.cars[0];
@@ -186,23 +261,62 @@ test("the ones without a seat hold on to the bumper or throw cones, and the mone
   g.put(a, d); g.press(a, { a: true });
   g.put(b, { x: car.x - Math.cos(car.a) * 3.2, y: car.y - Math.sin(car.a) * 3.2 });
   g.put(c, g.floor());
+  // First everybody looks at who has no seat.
   g.s.clock = 0.01; g.run(DT * 2);
+  expect([g.s.stage, pa.end, pb.end, pc.end]).toEqual(["door", "seat", "left", "left"]);
+  g.run(g.sim.mode.door + DT * 2);
   expect(g.s.stage).toBe("chase");
   expect([pa.seat, pb.bumper, pc.left]).toEqual([1, 1, true]);
   // The bumper swings, so lean back to the middle.
   g.s.bins.forEach((_, i) => { g.s.bins[i] = 1; });
   while (g.s.stage === "chase") g.run(DT);
   expect(g.s.stage).toBe("tally");
-  expect([pa.take, pb.take, pc.take].map(Math.round)).toEqual([20, 12, 36]);
+  expect([pa.take, pb.take, pc.take].map(Math.round)).toEqual([20, 12, 18]);
   expect(g.crew(2).every(([, p]) => p.take === 0)).toBe(true);
 });
 
 test("a car without anybody in it stays, with everything in it", () => {
   const g = game(4); g.clear();
   const d = g.sim.ground.dock(0), loot = g.sim.addLoot("bag", d.x, d.y, 0, 50); g.sim.things.get(loot)!.trail.set(g.crew(1)[0][0], 1); g.sim.stow(0, loot);
-  g.sim.alarm(); g.s.clock = 0.01; g.run(1.5);
+  g.sim.alarm(); g.s.clock = 0.01; g.run(1.5 + g.sim.mode.door);
   expect(g.s.stage).toBe("tally");
   expect([...g.s.players.values()].every((p) => p.take === 0)).toBe(true);
+});
+
+test("once every seat is taken there is one last chance, and it is in slow motion", () => {
+  const g = game(4); g.clear(); g.sim.alarm();
+  for (const t of [1, 2]) { const [[a]] = g.crew(t); g.put(a, g.sim.ground.dock(t - 1)); g.press(a, { a: true }); }
+  expect(g.saw("full")).toBe(1);
+  expect(g.s.clock).toBeLessThanOrEqual(g.sim.rules.rush);
+  g.s.clock = g.sim.rules.slowAt + 0.01; g.run(DT * 3);
+  expect(g.s.slow).toBeCloseTo(g.sim.rules.slow);
+  const before = g.s.clock; g.run(0.5);
+  expect(before - g.s.clock).toBeCloseTo(0.5 * g.sim.rules.slow, 1);
+  g.run(5);
+  expect([g.s.stage, g.s.slow]).toEqual(["door", 1]);
+});
+
+test("whoever dashes into a desk goes through it, and everybody hears that", () => {
+  const g = game(4), P = g.sim.ground.place; g.clear();
+  let cell = -1, from = { x: 0, y: 0 }, way = 0;
+  for (let i = 0; i < P.cells.length && cell < 0; i++) if (P.cells[i] === CELL.LOW) for (const d of [-1, 1]) { const x = i % P.w + 0.5, y = Math.floor(i / P.w) + 0.5; if (g.sim.ground.clear(x + d * 1.1, y, 0.34)) { cell = i; from = { x: x + d * 1.1, y }; way = -d; } }
+  g.put("p0", from); g.p(0).aim = way > 0 ? 0 : Math.PI;
+  const heat = g.s.heat;
+  g.press("p0", { mx: way, b: true }); g.run(0.2, (id) => (id === "p0" ? { mx: way } : {}));
+  expect([...g.s.broken]).toEqual([cell]);
+  expect(g.sim.ground.solid(cell % P.w + 0.5, Math.floor(cell / P.w) + 0.5)).toBe(false);
+  expect(g.s.heat).toBeGreaterThan(heat);
+});
+
+test("a laser beeps for whoever walks through it, but only while it is on", () => {
+  for (const on of [true, false]) {
+    const g = game(4); g.clear();
+    const l = g.sim.ground.place.lasers[0], R = g.sim.rules;
+    expect(l).toBeDefined();
+    while (laserOn(l, g.sim.now, R) !== on || laserOn(l, g.sim.now + 0.1, R) !== on) g.run(DT);
+    g.put("p0", { x: (l.x + l.x2) / 2, y: (l.y + l.y2) / 2 }); g.run(DT * 2);
+    expect(g.saw("laser")).toBe(on ? 1 : 0);
+  }
 });
 
 test("loud crews get the alarm early", () => {
@@ -217,7 +331,7 @@ test("a cone from somebody who was left behind knocks people off, and pays", () 
   const [[a], [b, pb], [c, pc]] = g.crew(1), car = g.sim.ground.place.cars[0];
   g.put(a, g.sim.ground.dock(0)); g.press(a, { a: true });
   g.put(b, { x: car.x - Math.cos(car.a) * 3.2, y: car.y - Math.sin(car.a) * 3.2 });
-  g.s.clock = 0.01; g.run(0.3);
+  g.s.clock = 0.01; g.run(0.3 + g.sim.mode.door);
   expect(pb.bumper).toBe(1);
   g.put(c, g.sim.ground.near(pb.x - Math.cos(car.a) * 2.5, pb.y - Math.sin(car.a) * 2.5)); pc.aim = Math.atan2(pb.y - pc.y, pb.x - pc.x);
   pc.left = true; pc.bumper = 0; pc.fixed = false;
@@ -266,7 +380,10 @@ test("robberies end in time, with everybody on a place of their own", () => {
   for (const [mode, most] of [["job", 180], ["evening", 600]] as const) for (const people of [2, 6, 12]) for (let seed = 1; seed <= (mode === "job" ? 2 : 1); seed++) {
     const r = playMatch(defaultContent(), mode, ["museum", "villa", "hotel", "bank"][seed % 4], seed, Array(people).fill("clever"));
     expect(r.seconds).toBeLessThan(most);
-    expect([...(r.result as MatchResult).players.map((p) => p.place)].sort((a, b) => a - b)).toEqual(Array.from({ length: people }, (_, i) => i + 1));
+    // A place is only shared by people who all got nothing.
+    const list = (r.result as MatchResult).players.map((p) => ({ place: p.place, money: r.sim.state.players.get(p.id)!.kos })), first = Math.max(...list.map((p) => p.place));
+    expect(list.map((p) => 1 + list.filter((q) => q.place < p.place).length)).toEqual(list.map((p) => p.place));
+    for (const p of list) if (list.filter((q) => q.place === p.place).length > 1) expect([p.money, p.place]).toEqual([0, first]);
     expect(Math.max(...r.scores)).toBeGreaterThan(20);
   }
 }, 60_000);
