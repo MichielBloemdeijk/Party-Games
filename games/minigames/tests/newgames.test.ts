@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
-import { photoCrown, TALL } from "../rules/photo.ts";
+import { ALONE, CLIMB, judge, JUMP, MIDDLE, TALL } from "../rules/photo.ts";
 import { CALL, DOWN, UP, WAITING } from "../rules/lift.ts";
+import { ACROSS, fakes, middle, safeRow, sizeOf, wild } from "../rules/tiles.ts";
 import { HAND } from "../rules/tooslow.ts";
 import { IDLE, type Command, type Fx, type Player } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -132,93 +133,84 @@ describe("Cheers", () => {
 });
 
 describe("Group Photo", () => {
-  function studio() {
-    const g = round("photo", 2);
-    const [frame, box] = [...g.s.things.values()];
-    frame.x = 0; box.x = -3; g.s.clock = 1.8;
-    put(g.people[0], 0, 0); put(g.people[1], 2, 0);
-    g.run(0.1);
-    return { ...g, frame, box };
+  function studio(wish: number, n = 2) {
+    const g = round("photo", n), [frame, box] = [...g.s.things.values()], P = g.sim.content.photo.main;
+    frame.x = 0; frame.v = wish; box.x = -20; g.s.clock = 1;
+    g.people.forEach((p, i) => put(p, i * 2 - 1, 0));
+    return { ...g, frame, box, P };
   }
-  it("trades the chance to climb for a safe pose that somebody else can climb on", () => {
-    const { sim, s, people: [a, b], run } = studio();
-    const P = sim.content.photo.main;
-    run(0.05, [{ b: true }]);
-    put(b, 0, 0); b.z = 2;
-    run(s.clock + 0.1, [{ mx: 1, a: true }]);
-    expect(a.x).toBeCloseTo(0);
-    expect(a.score).toBe(P.pose);
-    expect(b.score).toBe(P.low + P.head + P.top);
-    run(P.look + 0.1);
-    run(0.3, [{ mx: 1 }]);
-    expect(a.x).toBeGreaterThan(0.2);
-  });
-  it("takes a fresh press to pose and doubles it only on the last photo", () => {
-    const { sim, s, people: [a], frame, run } = studio();
-    s.clock = 2.2;
-    run(0.4, [{ b: true }]);
-    run(0.3, [{ mx: 1, b: true }]);
-    expect(a.x).toBeGreaterThan(0.5);
-    run(0.1);
-    frame.n = 1;
-    run(s.clock + 0.05, [{ b: true }]);
-    expect(a.score).toBe(2 * sim.content.photo.main.pose);
-  });
-  it("cannot pose outside the frame or while jumping", () => {
-    const { s, people: [a, b], frame, run } = studio();
-    b.x = frame.r + 0.5;
-    s.clock = 0.3;
-    run(0.1, [{ a: true }]);
-    run(0.3, [{ b: true }, { b: true }]);
-    expect([a.score, b.score]).toEqual([0, 0]);
-  });
-  it("shows no crown and pays no bonus for a tie at the top", () => {
-    const { sim, s, people: [a, b], frame, box, run } = studio();
-    box.x = 0;
-    a.x = -0.5; b.x = 0.5;
-    a.z = b.z = box.z;
-    run(0.1);
-    expect(photoCrown(s.players, frame)).toBe("");
-    run(s.clock + 0.1);
-    expect(frame.owner).toBe("");
-    const P = sim.content.photo.main;
-    const points = Math.round(P.low + box.z / TALL * P.head);
-    expect([a.score, b.score]).toEqual([points, points]);
-  });
-  it("a late ghost can push a neighbour without spoiling a pose", () => {
-    const { sim, s, people: [a, b], run } = studio();
-    run(0.1, [{ b: true }]);
-    sim.addPlayer("late", "Late"); sim.enter("late");
-    const ghost = s.players.get("late")!;
-    ghost.x = 1;
-    sim.apply("late", { ...IDLE, a: true, my: 1 }, DT);
-    expect(ghost.y).toBe(0);
-    expect(b.vx).toBeGreaterThan(0);
-    expect(a.vx).toBe(0);
-    run(s.clock + 0.1);
-    expect([a.score, ghost.score]).toEqual([sim.content.photo.main.pose, 0]);
-  });
   it("you can stand on somebody, ride along, and the highest head gets most", () => {
-    const { s, people: [a, b], run } = round("photo", 2), frame = [...s.things.values()].find((t) => t.kind === "frame")!;
-    [...s.things.values()].find((t) => t.kind === "box")!.x = 50;
-    put(a, frame.x - 1, 0); put(b, frame.x - 1, 0); b.z = 2;
+    const { s, people: [a, b], run, frame, P } = studio(CLIMB);
+    s.clock = 3; put(a, -1, 0); put(b, -1, 0); b.z = 2;
     run(0.6);
     expect(b.z).toBeCloseTo(TALL, 2);
     expect(b.hold).toBe("f0");
     run(0.5, [{ mx: 1 }]);
     expect(Math.abs(a.x - b.x)).toBeLessThan(0.15);
-    expect(a.x).toBeGreaterThan(frame.x - 0.7);
+    expect(a.x).toBeGreaterThan(-0.7);
     s.clock = 0.05; frame.x = a.x;
     run(0.2);
-    expect(b.score).toBeGreaterThan(a.score);
-    expect(a.score).toBeGreaterThan(0);
+    expect(b.score).toBe(P.low + P.head + P.top);
+    // Whoever carries gets something for that as well.
+    expect(a.score).toBe(P.low + P.carry);
   });
-  it("in the air you are blurry, and outside the picture you are nobody", () => {
-    const { s, people: [a, b], run } = round("photo", 2), frame = [...s.things.values()].find((t) => t.kind === "frame")!;
-    put(a, frame.x, 0); a.z = 3; put(b, frame.x > 0 ? -s.r + 1 : s.r - 1, 0);
-    s.clock = 0.02;
+  it("when you have to climb, the air is blurry, and outside the picture you are nobody", () => {
+    const { s, people: [a, b], run } = studio(CLIMB);
+    a.z = 3; b.x = s.r - 1; s.clock = 0.02;
     run(0.1);
     expect([a.score, b.score]).toEqual([0, 0]);
+  });
+  it("gives no crown for a tie at the top", () => {
+    const { sim, s, people: [a, b], frame, box, run, P } = studio(CLIMB);
+    box.x = 0; a.x = -0.5; b.x = 0.5; a.z = b.z = box.z;
+    run(0.1);
+    expect(judge(s.players, frame, P, sim.W.size).top).toBe("");
+    run(s.clock + 0.1);
+    expect(frame.owner).toBe("");
+    const points = Math.round(P.low + (box.z / TALL) * P.head);
+    expect([a.score, b.score]).toEqual([points, points]);
+  });
+  it("only counts who is in the air when everybody has to jump", () => {
+    const { s, people: [a, b], run, P } = studio(JUMP);
+    s.clock = 0.3;
+    run(0.4, [{ a: true }]);
+    expect([a.score, b.score]).toEqual([P.air + P.top, 0]);
+  });
+  it("shares the points with everybody inside when you should be alone, and all of it when you are", () => {
+    const g = studio(ALONE, 3); g.people[2].x = g.s.r - 1; g.s.clock = 0.05;
+    g.run(0.1);
+    expect(g.people.map((p) => p.score)).toEqual([Math.round(g.P.pot / 2), Math.round(g.P.pot / 2), 0]);
+    expect(g.frame.owner).toBe("");
+    const h = studio(ALONE); h.people[1].x = h.s.r - 1; h.s.clock = 0.05; h.frame.n = 1;
+    h.run(0.1);
+    expect(h.people.map((p) => p.score)).toEqual([h.P.pot * 2, 0]);
+    expect(h.frame.owner).toBe("f0");
+  });
+  it("gives the most to whoever is closest to the middle", () => {
+    const { s, people: [a, b, c], run, frame, P } = studio(MIDDLE, 3);
+    put(a, 1.2, 0); put(b, 0.1, 0); put(c, -2, 0); s.clock = 0.05;
+    run(0.1);
+    expect([a.score, b.score, c.score]).toEqual([P.middle - 2, P.middle, P.middle - 4]);
+    expect(frame.owner).toBe("f1");
+  });
+  it("a push throws somebody out of the picture", () => {
+    const { s, people: [a, b], run, frame } = studio(ALONE);
+    put(a, frame.r - 1.5, 0); put(b, frame.r - 0.4, 0); s.clock = 0.7;
+    run(0.8, [{ b: true }]);
+    expect(b.score).toBe(0);
+    expect(a.score).toBeGreaterThan(0);
+  });
+  it("a late ghost can push a neighbour, but is never in the picture", () => {
+    const { sim, s, people: [a, b], run } = studio(CLIMB);
+    sim.addPlayer("late", "Late"); sim.enter("late");
+    const ghost = s.players.get("late")!;
+    ghost.x = 0.6; b.x = 1;
+    sim.apply("late", { ...IDLE, a: true, my: 1 }, DT);
+    expect(ghost.y).toBe(0);
+    expect(b.vx).toBeGreaterThan(0);
+    run(s.clock + 0.1);
+    expect(a.score).toBeGreaterThan(0);
+    expect(ghost.score).toBe(0);
   });
 });
 
@@ -323,7 +315,7 @@ describe("Too Slow", () => {
     const { people: [a, b, c], run, events } = round("tooslow", 3);
     put(a, -1.6, 0); put(b, 0.6, 0, Math.PI); put(c, 0, 1.3);
     run(0.3, [{ a: true, mx: 1 }, { a: true }]);
-    expect(events.filter((e) => e.k === "greet")).toEqual([expect.objectContaining({ kind: "five", id: "f0", other: "f1", points: 2, otherPoints: 1 })]);
+    expect(events.filter((e) => e.k === "greet")).toEqual([expect.objectContaining({ kind: "five", id: "f0", other: "f1", otherPoints: 1 })]);
     expect(events.some((e) => e.k === "say")).toBe(false);
     expect(c.score).toBe(0);
   });
@@ -348,9 +340,9 @@ describe("Too Slow", () => {
     const { people: [a, b], run } = round("tooslow", 2);
     put(a, -1.4, 0, 0); put(b, 1.4, 0, Math.PI);
     run(0.4, [{ a: true, mx: 1 }, { a: true, mx: -1 }]);
-    expect([a.score, b.score]).toEqual([2, 2]);
+    expect([a.score, b.score]).toEqual([1, 1]);
     run(0.4, [{ a: true, mx: 1 }, { a: true, mx: -1 }]);
-    expect(a.score).toBe(2);
+    expect(a.score).toBe(1);
   });
   it("pulling back just in time makes the other one fall", () => {
     const { people: [a, b], run } = round("tooslow", 2);
@@ -362,6 +354,31 @@ describe("Too Slow", () => {
     run(0.2, [{ a: false }, { a: true, mx: -1 }]);
     expect(a.score).toBeGreaterThan(5); expect(b.score).toBeLessThan(5);
     expect(b.stun).toBeGreaterThan(0.5); expect(a.meter).toBeGreaterThan(0);
+  });
+  it("a hand that is up for longer grows, and two big hands are worth more", () => {
+    const { sim, people: [a, b], run } = round("tooslow", 2), T = sim.content.tooslow.main;
+    put(a, -5, 0, 0); put(b, 5, 0, Math.PI);
+    run(T.grow + 0.1, [{ a: true }, { a: true }]);
+    expect(a.barrierCd).toBe(1);
+    put(a, -1.3, 0, 0); put(b, 1.3, 0, Math.PI);
+    run(0.4, [{ a: true, mx: 1 }, { a: true, mx: -1 }]);
+    expect([a.score, b.score]).toEqual([T.five + T.big, T.five + T.big]);
+  });
+  it("everybody may slap a red nose, but not one behind a hand", () => {
+    const { sim, people: [a, b], run, events } = round("tooslow", 2), T = sim.content.tooslow.main;
+    put(a, 0, 0, 0); put(b, 1.4, 0, Math.PI); b.meter = T.red; b.score = 5;
+    run(0.2, [{ a: true }]);
+    expect([a.score, b.score]).toEqual([T.slap, 5 - T.ouch]);
+    expect(b.meter).toBe(0);
+    expect(b.stun).toBeGreaterThan(0.5);
+    expect(events.filter((e) => e.k === "do" && (e.what === "slap" || e.what === "slapped")).map((e) => "id" in e && e.id)).toEqual(["f1", "f0"]);
+  });
+  it("the ropes throw you back", () => {
+    const { s, people: [a], run } = round("tooslow", 2);
+    put(a, s.r - 1, 0); a.vx = 14; a.stun = 1;
+    let most = 0; for (let i = 0; i < 20; i++) { run(DT); most = Math.max(most, a.x); }
+    expect(most).toBeLessThan(s.r);
+    expect(a.vx).toBeLessThan(0);
   });
 });
 
@@ -376,4 +393,55 @@ it("ghosts have something to do in the games where people wait", () => {
   Object.assign(people[0], { alive: false, lives: 0, ghost: true, barrierCd: 0, x: rocket.x, y: rocket.y });
   run(DT, [{ a: true }]);
   expect(rocket.a).not.toBe(was);
+});
+
+describe("Your Floor, My Screen", () => {
+  const trap = (g: ReturnType<typeof round>, p: Player, row: number) => { const z = sizeOf(g.s)!; for (let c = 0; c < ACROSS; c++) if (fakes(g.s.beat, row, c, z.a, z.v, wild(row, z.n)).includes(p.tag)) return c; return -1; };
+  it("everybody can reach the other side, also where counting does not help", () => {
+    for (const n of [2, 3, 5, 8, 12]) {
+      const g = round("tiles", n), z = sizeOf(g.s)!;
+      for (const p of g.people) {
+        // Which tiles can this one stand on, going on from the start?
+        let on = new Set([0, 1, 2, 3, 4]);
+        for (let r = 0; r < z.n; r++) {
+          const fine = (c: number) => safeRow(r, z.n) || !fakes(g.s.beat, r, c, z.a, z.v, wild(r, z.n)).includes(p.tag), next = new Set([...on].filter(fine));
+          for (let k = 0; k < ACROSS; k++) for (const c of [...next]) for (const d of [c - 1, c + 1]) if (d >= 0 && d < ACROSS && fine(d)) next.add(d);
+          on = safeRow(r, z.n) ? new Set([0, 1, 2, 3, 4]) : next;
+          expect(on.size, `${n} people, row ${r}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+  it("your own trap breaks, stays open for everybody, and closes again", () => {
+    const g = round("tiles", 3), [a, b] = g.people, T = g.sim.content.tiles.main, c = trap(g, a, 0), m = middle(0, c);
+    expect(trap(g, b, 0)).not.toBe(c);
+    put(a, m.x, m.y); g.run(0.1);
+    expect(a.z).toBeLessThan(0);
+    expect(g.events.some((e) => e.k === "do" && e.what === "fall" && e.id === "f0")).toBe(true);
+    put(b, m.x, m.y); g.run(0.1);
+    expect(b.z).toBeLessThan(0);
+    g.run(T.fall + 0.2);
+    expect([a.z, b.z]).toEqual([0, 0]);
+    g.run(T.open);
+    put(b, m.x, m.y); g.run(0.1);
+    expect(b.z).toBe(0);
+  });
+  it("a shout stays on the tile for everybody to see, true or not", () => {
+    const g = round("tiles", 2), [a] = g.people, T = g.sim.content.tiles.main;
+    put(a, 0, 0.5, -Math.PI / 2); g.run(DT * 1.5, [{ b: true }]);
+    const no = [...g.s.things.values()].filter((t) => t.kind === "no");
+    expect(no).toHaveLength(1);
+    expect(no[0].owner).toBe("f0");
+    expect(a.barrierCd).toBeGreaterThan(0);
+    g.run(T.warn + 0.1);
+    expect([...g.s.things.values()].some((t) => t.kind === "no")).toBe(false);
+  });
+  it("the bridge breaks down behind whoever waits, and takes them along", () => {
+    const g = round("tiles", 2, (c) => { c.tiles.main.breakAfter = 0.2; c.tiles.main.breakSpeed = 4; }), [a] = g.people;
+    const m = middle(4, 2); put(a, m.x, m.y);
+    g.run(1.6);
+    expect(sizeOf(g.s)!.r).toBeGreaterThan(5);
+    expect(a.z < 0 || a.y < middle(4, 2).y - 1).toBe(true);
+    expect(g.events.filter((e) => e.k === "do" && e.what === "break").length).toBeGreaterThan(3);
+  });
 });
