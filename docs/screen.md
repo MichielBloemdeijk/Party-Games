@@ -16,7 +16,7 @@ hud.update({
 
 The page needs a `#hud` and a `#plates` (names go in there, below everything else). Both can be given to the constructor as `into` and `tags`.
 
-What is where: `game-hud.ts` is the only file that games import. `game-card.ts` is the card before the start, `game-board.ts` the board, `game-end.ts` the ending with `game-hero.ts` for the winner on the stand, and `game-bits.ts` what they share.
+What is where: `game-hud.ts` is the only file that games import. `game-card.ts` is the card before the start, `game-board.ts` the board, `game-end.ts` the ending with `game-hero.ts` for the people on the stand and `game-paper.ts` for the confetti, and `game-bits.ts` what they share.
 
 ## What a frame says
 
@@ -39,11 +39,13 @@ Things that happen are calls:
 
 - `hud.call("Double!", { small: "Everything counts twice", color })` is a word in the middle.
 - `hud.by(victim, killer)` says who did it. Somebody who is out, the last two against each other and "You lead!" come by themselves.
-- `hud.sudden()` says that the best play on with one heart each.
+- `hud.sudden()` says that the best play on with one heart each. In a game with points, use `call` to say who still plays for it.
 - `hud.tell(id, "pushed you!", other)` is a line at the side with a portrait.
 - `hud.dress(button, "Push")` puts the symbol and the word in a touch button of your own.
 
 `hud.free` is the part of the picture that nothing covers while a card is up, in parts of the screen from 0 to 1, or null. Point your camera there. The minigames show you from close by before the start, and then pull back (`compose` in `games/minigames/client/view.ts`).
+
+`hud.safe` is the part where the game itself belongs: below the board and the clock, and on an upright phone above the thumbs. Fit your arena in there. Whoever is outside the picture comes back as a small portrait at the edge, with an arrow. `hud.covers` is true once the ending hides the whole game, so that you can stop drawing it.
 
 `core/client/game-signs.ts` has the symbols, also one for every law. `law-cards.ts` draws a law, the same before a round, in the party and in the war. Without a `sign`, the word on the button picks one, so look there before drawing a new one. `core/client/game-sounds.ts` has the sounds.
 
@@ -53,7 +55,7 @@ The card stays for nine seconds, and two more for every law and for a stake. Eve
 
 ## The order
 
-There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, let them share the place.
+There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. The ending has room for two or three winners. Don't toss a coin: nobody can see why they lost.
 
 ## What is at stake
 
@@ -61,8 +63,9 @@ When another game asked for the round it can say what it is about, with `stake` 
 
 Whoever asks can fill in:
 
-- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `duelOf()` decides how it ended.
+- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `tied` is what it says when they shared the place, `ties` who gets it then, by rival, and `behind` how many points you are behind each of them, so that "you pass Juno" is only there when it is true. `{foe}` in a text becomes a name. `duelOf()` decides how it ended.
 - `spoils`: what the winner of the round always gets, like "+10 points". It is stamped below their name.
+- `planet`: the two colours of what they play for. It is drawn wherever its name is, because a name like Mopsy could be somebody. `pays`: what every place gets. `payOf()` shares it between people with the same place.
 - `title` and `prize` ("Battle for Grumble", "takes Grumble") for everybody without a goal of their own, with who can win it (`wants`) and who has it (`holder`, `keeps`). `takerOf()` decides who gets it.
 
 Both functions use the numbers in the stake, so give them what your own rules use, or leave `prize` empty when only your rules can tell. The page that asked passes the stake on with `giveStake()` in `core/client/session.ts`.
@@ -70,8 +73,12 @@ Both functions use the numbers in the stake, so give them what your own rules us
 ## Making it fit
 
 - Everything is sized in `--u`, which is 1px on a screen 720 high and grows along: `calc(20 * var(--u))`.
-- On a phone the board shows the best three and you. The rest comes after a tap. Keep the bottom corners free for thumbs, and the top right for the board.
+- On a phone the board shows whoever leads, whoever is right above you, and you. The rest comes after a tap. With just as many hearts there is a small number with the symbol of what decides. Keep the bottom corners free for thumbs, and the top right for the board.
 - `body` has the class `gh-titled` while the card is there and `gh-over` during the ending. Hide panels of your own then.
 - Your own arrow is above everything. When your head comes close to the top, the line goes down and the clock lets you see through it.
 - The look: `--title` for letters, slanted shapes (`skewX(-9deg)`), a thick dark outline, bright flat colours with a darker edge below, and short motion that goes too far and comes back.
 - Look at it at 390x780, 780x390 and 1920x1080, with twelve people.
+
+## A ceremony of your own
+
+`Triumph` in `core/client/game-hero.ts` draws people on a gold, a silver and a bronze step in front of rays, in a canvas of its own. The ending of every round uses it, and the party for its prizes (`games/party/client/prizes.ts`): lights off, third, second, and then the winner with a cup. `Confetti` in `game-paper.ts` stays behind the text, and `calm()` lets it stop.
