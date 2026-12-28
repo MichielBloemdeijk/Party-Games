@@ -63,7 +63,7 @@ const predict = Predict.get(room as any, { mode: "lerp", delay: 60 } as any) as 
 predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z"], snap: 6 });
 const input = (room as any).input({ type: Input });
 const spare = new Vector3();
-let mine: any = null, ground: Ground, last = performance.now(), clock = 0, was = "";
+let mine: any = null, ground: Ground, last = performance.now(), was = "";
 const own = () => (mine ? (mine.state as Mover) : null);
 const pos = (id: string, p: Player): Place => {
   // Whoever is carried sits on the back of somebody else, without any delay in between.
@@ -93,9 +93,11 @@ function listen(self: Player, dt: number): void {
   if ((heard.wild -= dt) < 0) { heard.wild = 1.2 + Math.random() * 2.6; const late = AIR.night.value; tone(late > 0.5 ? (Math.random() < 0.16 ? "owl" : "cricket") : Math.random() < 0.5 ? "cricket" : "bird", 0.35); }
   if ((heard.gust -= dt) < 0 && (state.wind || state.gust)) { heard.gust = 1.3; tone("gust", state.wind ? 0.9 : 0.4); }
   for (const t of state.things.values()) if (t.kind === "piano" && t.n && (heard.piano -= dt) < 0) { heard.piano = 0.22 + Math.random() * 0.4; tone("key", Math.max(0, 1 - Math.abs(t.x - p.x) / 25) * 0.5); }
-  // The last stretch
-  const kinds = parts(state.route), front = Math.max(...[...state.players.values()].filter((q) => q.alive && q.inGame).map((q) => q.x), 0);
-  if (front >= (kinds.length - 1) * W.part) { const far = (front - (kinds.length - 1) * W.part) / content!.modes[state.mode].stretch, n = Math.floor((clock += dt * (2.6 + far * 2))); if (n !== heard.beat) { heard.beat = n; tone(n % 4 === 3 ? "high" : "low", 0.45); } }
+  // The crowd drums in double time. The high note matches the Step ring.
+  if (self.alive && self.x >= (parts(state.route).length - 1) * W.part) {
+    const n = Math.floor(p.stride * 2 / W.beat);
+    if (n !== heard.beat && p.down <= 0) { heard.beat = n; tone(n % 2 ? "low" : "high", 0.45); }
+  }
 }
 
 function frame(now: number): void {

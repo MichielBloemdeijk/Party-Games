@@ -13,13 +13,14 @@
 .track i.me { width: calc(20 * var(--u)); height: calc(20 * var(--u)); margin: calc(-13 * var(--u)) 0 0 calc(-13 * var(--u)); border-width: calc(3 * var(--u)); box-shadow: 0 0 0 calc(2.500 * var(--u)) #fff; z-index: 2; }
 .track .bus { position: absolute; left: calc(-3 * var(--u)); top: 50%; translate: 0 -54%; width: calc(34 * var(--u)); height: calc(21 * var(--u)); border: calc(2.500 * var(--u)) solid var(--ink); border-radius: calc(6 * var(--u)); z-index: 3; background: radial-gradient(circle at 24% 104%, var(--ink) 0 18%, transparent 19%), radial-gradient(circle at 76% 104%, var(--ink) 0 18%, transparent 19%), linear-gradient(90deg, transparent 88%, #ffe9a8 0) 0 62% / 100% 26% no-repeat, linear-gradient(#ffe2a0 12% 46%, #e0402c 0); box-sizing: border-box; }
 body.chased .track .bus { animation: shake .12s infinite alternate; } @keyframes shake { from { rotate: -5deg; } to { rotate: 5deg; } }
-.far { display: flex; align-items: center; gap: calc(4 * var(--u)); font: 900 max(12px, calc(17 * var(--u)))/1 var(--title); color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; } .far .pic { width: calc(13 * var(--u)); height: calc(13 * var(--u)); color: var(--accent); }
+.far { display: flex; align-items: center; gap: calc(4 * var(--u)); font: 900 max(12px, calc(17 * var(--u)))/1 var(--title); color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; } .far .walk-pic { width: calc(13 * var(--u)); height: calc(13 * var(--u)); color: var(--accent); }
 body.final .far { color: #ffd34d; animation: big .5s infinite alternate; } @keyframes big { to { scale: 1.1; } }
-.pic { display: block; } .pic svg { display: block; width: 100%; height: 100%; fill: currentColor; overflow: visible; }
+.walk-pic { display: block; } .walk-pic svg { display: block; width: 100%; height: 100%; fill: currentColor; overflow: visible; }
 
 /* The last metres */
-#metres { position: absolute; left: 50%; top: calc(var(--under) + 38 * var(--u)); translate: -50% 0; font: 900 calc(96 * var(--near, 1) * var(--u))/1 var(--title); color: #ffd34d; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; transform: skewX(-9deg); font-variant-numeric: tabular-nums; } #metres[hidden] { display: none; } #metres.new { animation: metres .9s var(--slam) both; } @keyframes metres { 0% { scale: 2.6; opacity: 0; } 22% { scale: .9; opacity: 1; } 40%, 100% { scale: 1; opacity: 1; } }
-body.final #tip { display: none; }
+#metres { position: absolute; inset-inline: 0; margin-inline: auto; width: max-content; top: calc(var(--under) + 38 * var(--u)); font: 900 min(8vh, calc(68 * var(--u)))/1 var(--title); color: #ffd34d; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; transform: skewX(-9deg); font-variant-numeric: tabular-nums; } #metres[hidden] { display: none; } #metres.new { animation: metres .9s var(--slam) both; } @keyframes metres { 0% { scale: 1.4; opacity: 0; } 22% { scale: .9; opacity: 1; } 40%, 70% { scale: 1; opacity: 1; } 100% { opacity: 0; } }
+body.final #tip, body:has(.gh-calls:not(:empty)) #metres { display: none; }
+body.step-now #touch .act.one, body.step-now .gh-act:first-child .round { outline: 4px solid #fff5b4; background: #ffe66b; }
 
 /* What matters most right now */
 #tip { position: absolute; left: 50%; top: calc(var(--under) + 39 * var(--u)); translate: -50% 0; width: max-content; max-width: min(88vw, calc(620 * var(--u))); padding: calc(5 * var(--u)) calc(20 * var(--u)) calc(6 * var(--u)); isolation: isolate; font: 800 max(14.500px, calc(20 * var(--u)))/1.15 var(--title); text-align: center; color: var(--ink); }
@@ -36,8 +37,8 @@ body.final #tip { display: none; }
 /* Arrows that run to the left when it costs you more, and to the right when you get it back */
 #legs em { position: absolute; top: 22%; width: calc(11 * var(--u)); height: 56%; left: calc(20% + 6%); background: #fff; opacity: 0; clip-path: polygon(100% 0, 45% 50%, 100% 100%, 55% 100%, 0 50%, 55% 0); } #legs em:nth-child(3) { left: 34%; } #legs em:nth-child(4) { left: 42%; } #legs.hard em { animation: run var(--fast) infinite; } #legs.hard em:nth-child(3) { animation-delay: -.12s; } #legs.hard em:nth-child(4) { animation-delay: -.24s; } #legs.up em { scale: -1 1; animation: run var(--fast) infinite reverse; } @keyframes run { 0% { opacity: 0; translate: 90% 0; } 45% { opacity: .95; } 100% { opacity: 0; translate: -90% 0; } }
 #legs > span { display: block; margin: calc(5 * var(--u)) 0 0 calc(44 * var(--u)); font: 900 max(12px, calc(17 * var(--u)))/1 var(--title); color: #fff; -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; } #legs.easy > span, #legs.up > span { color: #8dffa8; } #legs.hard > span, #legs.low > span { color: #ff9a7a; }
-#legs .beat { display: flex; gap: calc(3 * var(--u)); margin: 0 0 calc(3 * var(--u)) calc(46 * var(--u)); } #legs .beat .pic { width: calc(17 * var(--u)); height: calc(17 * var(--u)); color: #0b103055; rotate: 60deg; } #legs .beat .other { translate: 0 calc(5 * var(--u)); } #legs .beat .on { color: var(--accent); } #legs .beat .on svg { stroke: var(--ink); stroke-width: 4; paint-order: stroke; animation: gh-pop .25s var(--slam); }
-#legs .bag { display: flex; margin-left: calc(6 * var(--u)); } #legs .bag .pic { width: calc(27 * var(--u)); height: calc(29 * var(--u)); } #legs .bag svg { stroke: var(--ink); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; }
+#legs .beat { display: flex; gap: calc(3 * var(--u)); margin: 0 0 calc(3 * var(--u)) calc(46 * var(--u)); } #legs .beat .walk-pic { width: calc(17 * var(--u)); height: calc(17 * var(--u)); color: #0b103055; rotate: 60deg; } #legs .beat .other { translate: 0 calc(5 * var(--u)); } #legs .beat .on { color: var(--accent); } #legs .beat .on svg { stroke: var(--ink); stroke-width: 4; paint-order: stroke; animation: gh-pop .25s var(--slam); }
+#legs .bag { display: flex; margin-left: calc(6 * var(--u)); } #legs .bag .walk-pic { width: calc(27 * var(--u)); height: calc(29 * var(--u)); } #legs .bag svg { stroke: var(--ink); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; }
 
 .talk { position: absolute; left: 0; top: 0; padding: calc(4 * var(--u)) calc(11 * var(--u)) calc(5 * var(--u)); border-radius: calc(12 * var(--u)); background: #fff; border: calc(2.500 * var(--u)) solid var(--ink); color: var(--ink); font: 800 max(12px, calc(15 * var(--u)))/1.1 var(--title); white-space: nowrap; z-index: 1; }
 /* The kit puts its big words right where the mirror and your line are */
@@ -48,7 +49,10 @@ body.gh-over #metres, body.gh-over #road, body.gh-over #tip, body.gh-over #legs 
 .act.two { width: 76px; height: 76px; right: calc(var(--right) + 108px); bottom: calc(var(--bottom) + 26px); }
 .act.three { width: 76px; height: 76px; right: calc(var(--right) + 40px); bottom: calc(var(--bottom) + 114px); }
 body.touch .act { font: 900 12.500px/1 var(--title); text-align: center; }
-body.touch #legs { bottom: auto; top: calc(var(--safe-t) + 50px); width: 178px; } body.touch #legs .beat { display: none; }
+body.touch #legs { bottom: auto; top: calc(var(--safe-t) + 50px); width: 178px; } body.touch #legs .beat { position: absolute; top: 100%; margin-top: 0; }
+body.touch #legs .beat .walk-pic { width: 14px; height: 14px; }
+body.touch #legs .beat .walk-pic:not(.on) { color: #0b103099; }
+body.touch #legs > span { margin-top: 18px; }
 @media (max-aspect-ratio: 1/1) {
   body.touch #legs { top: calc(var(--under) + 78 * var(--u)); } #road { width: 66vw; } #gh .gh-calls { top: 36%; } #gh .gh-feed { top: calc(var(--under) + 190 * var(--u)); }
 }
@@ -65,7 +69,7 @@ body.touch #legs { bottom: auto; top: calc(var(--safe-t) + 50px); width: 178px; 
 /* The ribbon first, and then the word */
 body.homing #gh .gh-count b.finish { animation-delay: 1.9s; animation-fill-mode: both; }
 /* The last word is above everybody's head */
-#gh .gh-count:has(.finish) { inset: 3% 0 auto; padding: 0; } #gh .gh-count b.finish { font-size: min(calc(150 * var(--u)), 19vw); }
+#gh .gh-count:has(.finish) { inset: 4% 0 auto; padding: 0; translate: none !important; } #gh .gh-count b.finish { font-size: min(calc(120 * var(--u)), 19vw, 15vh); }
 /* How to play, in pictures */
 #help .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px; } #help .cards figure { margin: 0; } #help .cards svg { display: block; width: 100%; } #help .cards figcaption { margin-top: 4px; text-align: center; font-size: 15px; line-height: 1.15; } #help li:has(.cards), #help li:has(details) { list-style: none; margin: 0; padding: 0; } #help ul:has(.cards) { padding: 0; } #help summary { cursor: pointer; margin-top: 12px; padding: 9px 14px; border-radius: 6px; background: #ffffff14; font-weight: 800; } #help details h3 { margin: 12px 0 2px; color: var(--accent); font-size: 16px; } #help li:has(.cards)::before { display: none; }
 /* Upright everything starts below the scores, also without a mirror */

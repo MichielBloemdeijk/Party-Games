@@ -227,9 +227,9 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     if (p.cards >= this.mode.warnings) return this.takeOut(id);
     if (free) this.emit({ k: "spared", id, x, y }); else this.emit({ k: "card", id, n: heartsOf(p, this.mode.warnings), x, y });
     this.free(id);
-    p.down = 0;
     m.pushedBy = "";
-    p.tilt = 0; p.down = 1; p.vz = 5.5; p.z = 0.1; p.vx = B.shove * 1.05; p.vy = -p.y * 0.4; p.v = 0;
+    // The flight itself takes almost a second. Leave time to steer before mercy ends.
+    p.tilt = 0; p.down = this.last ? B.tumble : 1; p.vz = 5.5; p.z = 0.1; p.vx = B.shove * 1.05; p.vy = -p.y * 0.4; p.v = 0;
     p.safe = mercy; p.legs = Math.max(p.legs, 28);
   }
   /** Something black in front of his eyes: he brakes, and starts all over. */

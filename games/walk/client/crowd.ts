@@ -42,12 +42,13 @@ export class Crowd {
     this.who.sort((a, b) => a.x - b.x);
   }
   /** `at` is you: whoever you walk past gets louder. */
-  update(P: Path, start: number, end: number, edge: number, half: number, at: number, party: boolean, now: number, eye: THREE.Vector3): void {
+  update(P: Path, start: number, end: number, edge: number, half: number, at: number, party: boolean, now: number, eye: THREE.Vector3, light: boolean): void {
     this.obj.visible = at > start - 60; if (!this.obj.visible) return;
     this.place(P, start, end, edge, half);
     const { o, v, arm, m } = this; let n = 0, pans = 0, cups = 0;
     for (const w of this.who) {
-      if (w.x < at - 13 || n >= MANY) continue;
+      if (n >= MANY || w.x > at + (light ? 40 : 72)) break;
+      if (w.x < at - 13) continue;
       P.at(w.x, w.y, P.land(w.x, w.y), v); if ((v.x - eye.x) ** 2 + (v.z - eye.z) ** 2 < 3.4) continue;
       const wild = party ? 1 : Math.max(0.15, 1 - Math.abs(w.x - at - 3) / 24), beat = now * (6 + w.a * 2.2) + w.t, hop = Math.max(0, Math.sin(beat)) * 0.26 * wild * (w.what === CUP ? 0.2 : 1), near = Math.max(-1.1, Math.min(1.1, Math.atan2(at + 1.5 - w.x, Math.abs(w.y))));
       o.position.set(v.x, v.y + 0.1 + hop, v.z); o.rotation.set(0, -P.turn(w.x) + (w.y > 0 ? Math.PI / 2 : -Math.PI / 2) - near * (w.y > 0 ? 1 : -1), Math.sin(beat * 0.5) * 0.1 * wild, "YXZ");

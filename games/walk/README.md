@@ -2,7 +2,7 @@
 
 You and your friends missed the last bus with room for everybody. So you walk home, along a road at dusk, and the night bus drives right behind you. It never gets tired. For 2 to 12 people and bots.
 
-The driver honks, picks the last one, and comes for them. Does he reach you? That costs a heart and you get a push. No hearts left? Then you have to get on. The last one who still walks wins, but alone in front your legs are gone in no time. Are there more people left at the end of the road? Then it is a race to the snack bar, and one touch of the bus is enough.
+The driver honks, picks the last one, and comes for them. Does he reach you? That costs a heart and you get a push. No hearts left? Then you have to get on. The last one who still walks wins, but alone in front your legs are gone in no time. If several walkers reach the last street, race to the snack bar. Your hearts still count, but now the bus keeps driving after every hit.
 
 ## Playing
 
@@ -15,26 +15,27 @@ One stick and three buttons. The screen says what the buttons do right now.
 
 T console, H help, Esc menu.
 
-- **Walking:** up is faster, down is slower. Let go and you stroll along by yourself, a bit slower than the bus. Press Step when the ring reaches your feet: five good steps in a row make walking a third cheaper.
+- **Walking:** up is faster, down is slower. Let go and you stroll along by yourself, a bit slower than the bus. Press Step as the gold ring meets your feet and the button lights up. The little footprints above or below your legs show your streak. Five good steps in a row make walking about a third cheaper.
+- **The final sprint** starts as the village flags come into view. Hold straight ahead and tap Step on two beats in a row for a burst of speed. Keep hitting the beat to kick off again. The high drum note marks each step.
 - **Balance:** tired legs sway. When you lean over, step to that side, where the arrow points.
 - **Together:** with three people around you walking costs half as much. All alone in front it costs the most.
 - **Arm in arm:** the strong one pulls the tired one along, you share what you drink, and you hardly sway. When one falls, so may the other. When the other is almost finished, you can carry them.
 - **Pushing:** a push may or may not make somebody fall. A trip, arm in arm, always works, and what was in their pockets is on the road then.
-- **Hearts:** you start with a few, and the bus takes them one by one. Help somebody up, carry them, hold the lamp or push the piano, and you get an extra one. You can have two extra.
-- **The hunt:** a honk means that the bus is coming for somebody. It says "Run!" above who it wants, the mirror turns red, and it gives up after a few seconds. Then you all have a moment to breathe.
+- **Hearts:** you start with a few, and the bus takes them one by one. A rescue close to the bus can earn an extra heart. You can have one extra by default.
+- **The hunt:** a honk means that the bus is coming for somebody. A red target tightens around the last walker before the bus speeds up. Overtake somebody and the driver can switch targets. The mirror flashes red when the bus gets close. Then you all have a moment to breathe.
 - **Snakes:** making somebody fall costs you a heart, and for a while nobody takes your arm. Everybody sees the snake next to your name.
 - **Bottles and sandwiches** go into your pockets, and are used by themselves when your legs need it. The mirror at the top shows the bus, and it grows when the bus comes closer.
-- **Your legs:** the foot at the bottom shows how much is left. The ring under you is green behind others, out of the wind, orange alone in front, and white in between.
+- **Your legs:** the bar by the foot shows how much is left. The ring under you is green behind others, out of the wind, orange alone in front, and white in between.
 - **Look where you walk:** branches, bottles and loose bricks make you sway.
 
-**On the bus** you are not out of the game. You come back as a crow, with a bottle for a friend or a peel for somebody else, as a car that drives by, or as a fan next to the road with a high five and a garden hose. The crow stays ahead of the windscreen, even when you fly back to the bus. In the long mode whoever did the most of that gets off again at the next bus stop.
+**On the bus** you are not out of the game. You come back as a crow, with a bottle for a friend or a peel for somebody else, as a car that drives by, or as a fan next to the road with a high five and a garden hose. The crow stays ahead of the windscreen, even when you fly back to the bus. Help three times before the final sprint and you get another chance to walk, once per round. On the long route a bus stop can also let a passenger off.
 
 ### Modes
 
 | Mode | Time | What is different |
 |---|---|---|
 | **The Whole Way Home** (`evening`) | about 14 minutes | Bus stops to rest, and people get off again |
-| **Around the Block** (`short`) | about 5 minutes | Three warnings, and on the bus is on the bus |
+| **Around the Block** (`short`) | about 5 minutes | Three warnings and no returns at stops |
 | **One More Street** (`dash`) | under 4 minutes | Two warnings. This is the round for a [War](../war/README.md) |
 
 ### What the road brings
