@@ -1,5 +1,5 @@
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
-import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
 import { el } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { signFor, type Sign } from "../../../core/client/game-signs.ts";
@@ -23,7 +23,7 @@ export class Hud {
   readonly kit: GameHud;
   private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private spots: { x: number; y: number }[] = [];
   private card: Card | null = null; private cardKey = "";
-  private said = ""; private last = false; private leader = ""; private ended = 0; private tags: HTMLElement[] = []; private heat = new WeakMap<HTMLElement, string>();
+  private said = ""; private last = false; private leader = ""; private ended = 0; private sides: HTMLElement[] = []; private tags: HTMLElement[] = []; private heat = new WeakMap<HTMLElement, string>();
   private pops: { e: HTMLElement; x: number; y: number; t: number; up: number }[] = [];
   private hurt = document.getElementById("hurt")!; private plates = document.getElementById("plates")!;
 
@@ -67,10 +67,11 @@ export class Hud {
     if (!live) { this.said = ""; this.last = false; }
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.cardOf(state, content, view), people: this.people, actions, heads: this.heads, clock: live ? left : null, hold: this.ended > 0 && this.ended < 1.7,
-      line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : "",
+      line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
       winner: state.phase === "results" && teams ? state.winner.split(" wins")[0] : undefined,
       badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
+    this.versus(state, teams && live ? mode.teams : 0, byKos);
     if (touch) { const b = document.querySelectorAll<HTMLElement>("#touch .act"); if (actions[1].label) this.kit.dress(b[0], actions[1].label, actions[1].sign); this.kit.dress(b[1], "Wall", "cover"); this.kit.dress(b[2], actions[3].label, actions[3].sign); }
     this.colour(mode.health); this.fly(view, dt);
     // The edge of the screen glows when you are badly hurt, and when there is no floor left.
@@ -90,6 +91,19 @@ export class Hud {
       { label: C?.barrierMax ? "Wall" : "", key: "E", sign: "cover", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), down: down("barrier") },
       { label: "Dash", key: "Space", how: "Dash into them", sign: "dash", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), down: down("dash") },
     ];
+  }
+
+  /** What every team has, on both sides of the clock. */
+  private versus(state: GameState, teams: number, byKos: boolean): void {
+    if (this.sides.length !== teams) {
+      for (const e of this.sides) e.remove();
+      const clock = document.querySelector(".gh-clock")!; this.sides = Array.from({ length: teams }, (_, i) => { const e = el("div", { className: `side ${i % 2 ? "right" : "left"}` }, el("b")); e.style.setProperty("--c", TEAM_COLORS[i + 1]); e.style.setProperty("--n", String(i >> 1)); clock.prepend(e); return e; });
+    }
+    for (let i = 0; i < this.sides.length; i++) {
+      let sum = byKos ? 0 : state.teamWins[i + 1] ?? 0; if (byKos) for (const p of state.players.values()) if (p.inGame && p.team === i + 1) sum += p.kos;
+      const b = this.sides[i].firstElementChild!, text = String(sum); if (b.textContent === text) continue;
+      const first = b.textContent === ""; b.textContent = text; if (!first) { b.classList.remove("jump"); void (b as HTMLElement).offsetWidth; b.classList.add("jump"); }
+    }
   }
 
   /** The number above somebody turns from white to red, and jumps when it goes up. */

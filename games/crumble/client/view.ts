@@ -155,7 +155,7 @@ export class View {
     if (state.phase !== "playing" || !m || m.crumbleAfter <= 0) return this.arena.setDoom(99, 0);
     const { inner, ring: outer } = this.size, now = edgeAt(m, inner, outer, state.timer), warn = Math.min(3.5, m.crumbleEvery * 0.8), soon = edgeAt(m, inner, outer, state.timer + warn); if (soon === now || soon > outer) return this.arena.setDoom(99, 0);
     const past = state.timer - m.crumbleAfter, next = past < 0 ? -past : m.crumbleEvery - (past % m.crumbleEvery), ring = soon;
-    const a = this.actors.get(me), i = a ? this.grid.at(a.x, a.y) : -1; this.warned = i >= 0 && this.grid.tiles[i].ring >= ring && !!state.players.get(me)?.alive;
+    const a = this.actors.get(me), i = a ? this.grid.at(a.x, a.y) : -1; this.warned = i >= 0 && this.grid.tiles[i].ring >= ring && !!state.players.get(me)?.alive && state.players.get(me)!.fall === 0;
     this.doom = clamp(1 - next / warn); this.arena.setDoom(ring, this.doom);
   }
 
@@ -174,7 +174,7 @@ export class View {
       // Lean towards the others and the middle, so that the picture is full of arena and not of sky.
       let n = 1.2, ox = 0, oz = 0; for (const [id, o] of this.actors) if (o !== a && o.look.obj.visible) { const w = clamp(1.4 - Math.hypot(o.x - a.x, o.y - a.y) / 15); if (state.players.get(id)?.alive) { n += w; ox += w * o.x; oz += w * o.y; } }
       const lean = this.near2; lean.x += (clamp((ox / n - a.x) * V.lean, -3.4, 3.4) - lean.x) * (1 - Math.exp(-2 * dt)); lean.y += (clamp((oz / n - a.y) * V.lean, -2, 2) - lean.y) * (1 - Math.exp(-2 * dt)); x += lean.x; z += lean.y;
-    } else if (a && self?.alive) { x = a.x; z = a.y; y = -Math.min(5, 9 * self.fall ** 2); x *= 0.86; z *= 0.86; speed = 6; }
+    } else if (a && self?.alive) { x = a.x; z = a.y; y = -Math.min(3, 6 * self.fall ** 2); x *= 0.72; z *= 0.7; speed = 5; }
     else if (self && !self.alive) { height *= self.maxHp > 0 ? 1.12 : 1.2; back *= 1.1; speed *= 0.3; if (self.maxHp <= 0 && !self.inGame) { x *= 0.6; z *= 0.6; } }
     if (!overview && this.grid.kind === "square" && state.phase !== "results") {
       // Close to the outer walls, show the level rather than what is around it.

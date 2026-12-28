@@ -559,7 +559,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     if (this.mode.starEvery <= 0 || s.phase !== "playing" || R.giantTime <= 0) { s.star = 0; return; }
     if (s.star === 0) {
       this.starIn -= dt;
-      if (this.starIn > 0) return;
+      // Not when there is no time left to enjoy it.
+      if (this.starIn > 0 || (this.mode.timeLimit > 0 && this.mode.timeLimit - s.timer < R.giantTime + STAR_FALL)) return;
       let best = -1, score = -Infinity;
       this.grid.tiles.forEach((t, i) => { if (this.tile(i) !== TILE.SOLID || this.doomed(t.x, t.y, 9)) return; const v = this.rng() * 5 - Math.hypot(t.x, t.y); if (v > score) { score = v; best = i; } });
       this.starIn = this.mode.starEvery;
