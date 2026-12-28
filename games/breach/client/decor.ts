@@ -26,7 +26,7 @@ export class Decor {
       mesh(g, slab, "#4b4038", [0, 0.05, 0], [0.3, 0.12, 0.3], { roughness: 0.9 }); mesh(g, can, "#5c4a3a", [0, 0.55, 0], [0.045, 1.1, 0.045], { roughness: 0.8 }); mesh(g, slab, "#3a3f4b", [0, 1.36, 0], [0.24, 0.07, 0.24], { metalness: 0.6, roughness: 0.4 }); mesh(g, slab, "#3a3f4b", [0, 1.1, 0], [0.2, 0.05, 0.2], { metalness: 0.6, roughness: 0.4 });
       mesh(g, slab, "#fff0cc", [0, 1.23, 0], [0.15, 0.2, 0.15], shine(D.lamp.color, 2.6)); for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mesh(g, can, "#3a3f4b", [x * 0.085, 1.23, z * 0.085], [0.012, 0.24, 0.012], { metalness: 0.6, roughness: 0.4 });
     } };
-    for (const k of Object.keys(MOST) as What[]) { const f = make[k]; if (!f) continue; const m = new THREE.InstancedMesh(many(f), plain(), MOST[k]); m.setColorAt(0, this.rock); m.castShadow = k !== "stone"; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.meshes.set(k, m); this.obj.add(m); }
+    for (const k of Object.keys(MOST) as What[]) { const f = make[k]; if (!f) continue; const m = new THREE.InstancedMesh(many(f), plain(), MOST[k]); m.setColorAt(0, this.rock); m.castShadow = k !== "stone" && k !== "plant"; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.meshes.set(k, m); this.obj.add(m); }
     this.lampColor.set(D.lamp.color); this.plantColor.set(D.plantLight.color);
   }
   /** The tunnels changed. What was there stays, the rest grows. */

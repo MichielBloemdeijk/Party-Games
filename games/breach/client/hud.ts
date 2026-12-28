@@ -157,7 +157,7 @@ export class BreachHud {
   }
   private cardOf(content: Content): Card {
     const skin = skinOf(content);
-    if (skin !== this.cardKey) { this.cardKey = skin; const say = this.say; this.card = { name: "Breach", icon: GAMES.breach?.rounds?.quick?.icon ?? HAMMER, goal: say("Dig, forge, then fight!"), about: say("Soon the wall falls. Break their core, and they can't come back."), colors: COLORS[skin] }; }
+    if (skin !== this.cardKey) { this.cardKey = skin; const say = this.say; this.card = { name: "Breach", icon: GAMES.breach?.rounds?.quick?.icon ?? HAMMER, goal: say("Dig, forge, then fight!"), about: say("Soon the wall falls. Break their core to stop them coming back."), colors: COLORS[skin] }; }
     return this.card!;
   }
 

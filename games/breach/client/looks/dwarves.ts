@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, bones, keg, shell, log, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
+import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, bit, bones, cap, stick, keg, shell, log, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
 
 const WOOD = "#8f5f36", DARK = "#54371f", IRON = "#8b95a5", STEEL = "#c3ccd8", GOLD = "#ffc03d", SKIN = "#f0b083", LEATHER = "#5a3823", LAMP = "#ffe2a0", CUT = "#d9ab74";
 const metal = { metalness: 0.75, roughness: 0.36 }, shiny = { metalness: 0.9, roughness: 0.24 }, rough = { roughness: 0.95 };
@@ -158,7 +158,7 @@ export const dwarves: Look = {
     frame(g) { for (const s of [-1, 1]) { mesh(g, slab, "#7a5130", [0, 0.6, s * 0.44], [0.17, 1.2, 0.15], rough); mesh(g, slab, DARK, [0, 0.05, s * 0.44], [0.26, 0.1, 0.2], rough); mesh(g, slab, "#6a4527", [0, 1.02, s * 0.34], [0.1, 0.34, 0.09], rough, [s * 0.75, 0, 0]); } mesh(g, slab, "#8c5e37", [0, 1.24, 0], [0.2, 0.17, 1.28], rough); for (const s of [-1, 1]) mesh(g, can, IRON, [0, 1.24, s * 0.44], [0.13, 0.05, 0.13], metal, [0, 0, 0]);
       mesh(g, box, "#2b2320", [0.13, 1.1, 0.26], [0.02, 0.2, 0.02]); mesh(g, can, IRON, [0.13, 1.03, 0.26], [0.07, 0.04, 0.07], metal); mesh(g, bead, LAMP, [0.13, 0.95, 0.26], [0.062, 0.075, 0.062], glow("#ffb648", 3)); mesh(g, can, IRON, [0.13, 0.87, 0.26], [0.07, 0.03, 0.07], metal); },
     lamp: { color: "#ffab4a", r: 4.4, power: 1.25, flicker: 0.1, dx: 0.13, dy: 0.2, up: 1 },
-    plant(g) { for (const [x, z, h, r] of [[0, 0, 0.3, 0.15], [0.17, 0.08, 0.2, 0.1], [-0.13, 0.12, 0.15, 0.085], [0.04, -0.15, 0.12, 0.06]] as const) { mesh(g, can, "#d5e8e0", [x, h / 2, z], [0.03, h, 0.03], glow("#2a8f8a", 0.3)); mesh(g, dome, "#4fd8d0", [x, h - 0.02, z], [r, r * 0.8, r], glow("#1fb5c4", 1)); mesh(g, bead, "#e8fffb", [x + r * 0.4, h + r * 0.5, z + r * 0.3], [r * 0.2, r * 0.12, r * 0.2], glow("#9ff", 0.8)); } },
+    plant(g) { for (const [x, z, h, r] of [[0, 0, 0.3, 0.15], [0.17, 0.08, 0.2, 0.1], [-0.13, 0.12, 0.15, 0.085], [0.04, -0.15, 0.12, 0.06]] as const) { mesh(g, stick, "#d5e8e0", [x, h / 2, z], [0.03, h, 0.03], glow("#2a8f8a", 0.3)); mesh(g, cap, "#4fd8d0", [x, h - 0.02, z], [r, r * 0.8, r], glow("#1fb5c4", 1)); mesh(g, bit, "#e8fffb", [x + r * 0.4, h + r * 0.5, z + r * 0.3], [r * 0.2, r * 0.12, r * 0.2], glow("#9ff", 0.8)); } },
     plantLight: { color: "#35d6d8", r: 1.7, power: 0.7, flicker: 0.08 },
     stone(g) { mesh(g, block, "#ffffff", [0, 0.09, 0], [0.26, 0.2, 0.22], rough, [0.2, 0.5, 0.1]); mesh(g, block, "#d9d4cf", [0.2, 0.05, 0.1], [0.14, 0.11, 0.12], rough, [0.5, 0.2, 0.3]); mesh(g, block, "#eae5e0", [-0.1, 0.035, 0.19], [0.09, 0.08, 0.08], rough, [0.1, 1, 0.3]); },
     rail(g) { for (const x of [-0.34, 0, 0.34]) mesh(g, slab, "#6a4a2e", [x, 0.03, 0], [0.13, 0.05, 0.78], rough); for (const s of [-1, 1]) mesh(g, box, "#9aa0ad", [0, 0.085, s * 0.24], [1.01, 0.06, 0.05], metal); },
