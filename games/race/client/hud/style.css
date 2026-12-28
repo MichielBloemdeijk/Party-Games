@@ -6,6 +6,8 @@
 body.touch .gh-how > div:first-child > span::after, body.touch #practice .how > div:first-child > span::after { content: "Steer"; }
 .gh-wasd .gh-key:first-child { visibility: hidden; }
 /* Nothing in front of the points between two races. */
+/* The buttons say which key they are, so the row with keys can go when the race begins. */
+body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition: opacity .2s; }
 .race-hud.tabled ~ .gh-calls, .race-hud.tabled ~ .gh-feed, .race-hud.tabled ~ .gh-acts { visibility: hidden; } body:has(.race-hud.alone) :is(#plates, #touch) { opacity: 0; }
 /* The camera is always behind your own car, and from there your name would hang over the car in front of you. */
 .gh-tag.mine { visibility: hidden; }

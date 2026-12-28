@@ -159,7 +159,7 @@ export class Hud {
     const on = s.phase === "countdown" || waiting ? s.lights : 0, green = s.stage === "race" && s.clock < 1 && playing && content.modes[s.mode]?.winBy !== "none" && !o.practice;
     this.lamps.classList.toggle("on", !o.practice && (on > 0 || green || (waiting && s.stage === "lights"))); this.lamps.classList.toggle("go", green);
     [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
-    setText(this.lamps.children[1], green ? (self.react ? "" : "Boost!") : `${o.touch ? "Tap Boost" : "Press Shift"} when they go out`);
+    setText(this.lamps.children[1], green ? (self.react ? "" : "Boost!") : s.stage === "race" ? "" : `${o.touch ? "Tap Boost" : "Press Shift"} when they go out`);
     const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
     if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
