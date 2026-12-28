@@ -51,7 +51,7 @@ function turnsOf(n: number, extra = false): [number, number][] {
   if (n > 8 && n % 2) [list[1], list[2]] = [list[2], list[1]];
   if (!extra) {
     if (n === 3) list.splice(1, 0, [2, 0]);
-    while (list.length < 3) list.push([1, 0]);
+    if (n === 2) list.push([1, 0], [1, 0]);
   }
   return list;
 }
@@ -62,8 +62,6 @@ export class TooSlow extends Mini {
   get limit() { return this.T.time; }
   /** When somebody put their hand out, or pulled it back. */
   private since = new Map<string, number>();
-  /** Who fooled somebody with the hand that they just pulled back. */
-  private fooled = new Set<string>();
   /** Who pulled their hand back in the middle of a duel. */
   private dared = new Set<string>();
   /** When two people last had something to do with each other. */
@@ -77,6 +75,9 @@ export class TooSlow extends Mini {
   private turns: [string, string][] | null = null; private turn = 0; private many = 0;
   private spots: { t: Thing; a: string; b: string; age: number; from: [number, number, number, number] }[] = [];
   private lanes = 1; private extra = false;
+  /** When just one person gets two turns, split their double points between them. */
+  private twice = "";
+  private bonus(id: string): number { return this.turns && this.twice !== id ? 2 : 1; }
   private get long(): number { return this.T.hop + this.T.turn; }
 
   begin(): void { this.s.r = this.sim.fit(this.T.arena); }
@@ -85,14 +86,13 @@ export class TooSlow extends Mini {
     // In the finale only the two in the middle have a hand.
     if (this.turns) { const spot = this.spots.find((q) => q.a === id || q.b === id); if (!spot || spot.age < T.hop || spot.t.z > 0) { if (p.tag) this.drop(p); return; } }
     if (p.stun > 0) { if (p.tag) this.drop(p); return; }
-    if (cmd.a && p.tag !== HAND && p.dashCd <= 0) { p.tag = HAND; p.pace = T.pace; p.barrierCd = 0; this.since.set(id, now); this.sim.do("hand", id, p.x, p.y); }
+    if (cmd.a && !p.tag && p.dashCd <= 0) { this.dared.delete(id); p.tag = HAND; p.pace = T.pace; p.barrierCd = 0; this.since.set(id, now); this.sim.do("hand", id, p.x, p.y); }
     else if (!cmd.a && p.tag === HAND && now - this.since.get(id)! > T.least) { if (rival(this.s, id) || this.turns) this.dared.add(id); p.tag = PULLED; p.pace = 1; p.dashCd = this.turns ? T.pause * 0.4 : T.pause; this.since.set(id, now); this.sim.do("pull", id, p.x, p.y); }
     if (p.tag === HAND && now - this.since.get(id)! > T.longest) { this.drop(p); p.dashCd = T.pause; }
     if (p.tag === PULLED && now - this.since.get(id)! > T.window) {
       p.tag = 0;
       // Pulling back too early is not clever, only strange. Without anybody in front of you it is nothing.
-      const dared = this.dared.delete(id);
-      if (!this.fooled.delete(id) && dared) {
+      if (this.dared.delete(id)) {
         const lost = Math.min(p.score, T.awkward);
         this.sim.give(id, -lost, "");
         this.sim.do("miss", id, p.x, p.y, 0, lost);
@@ -190,7 +190,7 @@ export class TooSlow extends Mini {
         let [a, b] = [s.players.get(ida), s.players.get(idb)]; if (!a?.alive || !b?.alive) return; if (a.x > b.x) { [ida, idb] = [idb, ida]; [a, b] = [b, a]; }
         const x = next.length > 1 ? (i ? 1 : -1) * s.r * 0.47 : 0; for (const p of [a, b]) { p.stun = 0; if (p.tag) this.drop(p); } this.met.delete(pair(ida, idb)); this.dared.delete(ida); this.dared.delete(idb);
         this.spots.push({ t: S.add("spot", { x, y: 0, r: circle, v: this.long, n: this.turn, a: this.many, owner: ida, target: idb }), a: ida, b: idb, age: 0, from: [a.x, a.y, b.x, b.y] });
-        S.do("turn", ida, x, 0, 0, this.turn);
+        S.do("turn", ida, x, 0, ida === this.twice ? 1 : idb === this.twice ? -1 : 0, this.turn);
       });
     }
     for (const [id, p] of all) if (!this.spots.some((q) => q.a === id || q.b === id)) { p.hold = ""; if (p.tag) this.drop(p); }
@@ -209,13 +209,13 @@ export class TooSlow extends Mini {
     const S = this.sim, T = this.T, s = this.s, now = s.timer, all = S.up();
     for (const [, p] of all) p.barrierCd = p.tag === HAND ? Math.min(1, p.barrierCd + dt / T.grow) : p.tag === PULLED ? p.barrierCd : 0;
     if (!this.turns) {
-      const lanes = all.length > 8 ? 2 : 1, rounds = Math.ceil(Math.max(3, Math.ceil(all.length / 2)) / lanes);
+      const lanes = all.length > 8 ? 2 : 1, rounds = all.length <= 3 ? 3 : Math.ceil(all.length / (2 * lanes));
       if (all.length >= 2 && now > this.stop - rounds * this.long - 0.1) {
         const order = [...all].sort((x, y) => y[1].score - x[1].score);
+        this.twice = order.length > 3 && order.length % 2 ? order[order.length - 2][0] : "";
         this.lanes = lanes; this.turns = turnsOf(order.length).map(([i, j]) => [order[i][0], order[j][0]]); this.many = rounds; this.duels.clear(); s.beat = 1; S.do("double", "", 0, 0);
       }
     }
-    const more = s.beat ? 2 : 1;
     if (this.turns) this.stage(all, dt); else { this.match(all, now, dt); this.room(all, dt); }
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const [ida, a] = all[i], [idb, b] = all[j];
@@ -229,11 +229,12 @@ export class TooSlow extends Mini {
         const [idh, h, idn, n] = a.tag ? [ida, a, idb, b] : [idb, b, ida, a], way = a.tag ? 1 : -1;
         if (!this.red(n) || n.stun > 0 || d > T.reach + S.radius * 2 || !facing(h, dx * way, dy * way, d)) continue;
         this.met.set(key, now);
-        S.give(idh, T.slap * more, ""); S.give(idn, -Math.min(n.score, T.ouch), "");
+        const won = T.slap * this.bonus(idh), lost = Math.min(n.score, T.ouch);
+        S.give(idh, won, ""); S.give(idn, -lost, "");
         this.drop(h); h.dashCd = T.pause * 0.5;
         n.meter = 0; n.stun = T.fall; this.drop(n); n.vx = n.vy = 0;
         S.shove(n, dx * way, dy * way, T.smack); this.blow(n.x, n.y, idn, idh);
-        S.do("slapped", idn, n.x, n.y, Math.atan2(dy * way, dx * way), T.ouch); S.do("slap", idh, n.x, n.y, Math.atan2(dy * way, dx * way), T.slap * more); this.solved(ida);
+        S.do("slapped", idn, n.x, n.y, Math.atan2(dy * way, dx * way), lost); S.do("slap", idh, n.x, n.y, Math.atan2(dy * way, dx * way), won); this.solved(ida);
         continue;
       }
       if (d > T.reach + S.radius * 2 || now - (this.met.get(key) ?? -99) < T.again) continue;
@@ -243,17 +244,17 @@ export class TooSlow extends Mini {
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       if (a.tag === HAND && b.tag === HAND) {
         // Two big hands make a big clap. Whoever only stands there gets the least.
-        const clap = T.five + Math.round(((a.barrierCd + b.barrierCd) / 2) * T.big), points = (p: Player) => (Math.hypot(p.mx, p.my) > 1.5 ? clap : T.five) * more;
-        const first = points(a), second = points(b);
+        const clap = T.five + Math.round(((a.barrierCd + b.barrierCd) / 2) * T.big), points = (p: Player) => (Math.hypot(p.mx, p.my) > 1.5 ? clap : T.five);
+        const first = points(a) * this.bonus(ida), second = points(b) * this.bonus(idb);
         S.give(ida, first, ""); S.give(idb, second, "");
         S.shove(a, -dx, -dy, T.bounce); S.shove(b, dx, dy, T.bounce); this.drop(a); this.drop(b); a.dashCd = b.dashCd = T.pause * 0.5; this.blow(mx, my, ida, idb);
         for (const p of [a, b]) p.meter = Math.max(0, p.meter - T.honest);
         S.emit({ k: "greet", kind: "five", id: ida, other: idb, points: first, otherPoints: second, x: mx, y: my });
       } else {
         const [liar, l, fool, f] = a.tag === PULLED ? [ida, a, idb, b] : [idb, b, ida, a];
-        const won = (T.trick + Math.round(f.barrierCd * T.greed)) * more, lost = Math.min(f.score, T.cost);
+        const won = (T.trick + Math.round(f.barrierCd * T.greed)) * this.bonus(liar), lost = Math.min(f.score, T.cost);
         S.give(liar, won, ""); S.give(fool, -lost, "");
-        this.fooled.add(liar); l.meter = Math.min(1, l.meter + T.nose);
+        this.dared.delete(liar); this.drop(l); l.meter = Math.min(1, l.meter + T.nose);
         // All that swing has to go somewhere.
         f.stun = T.fall; this.drop(f); f.vx = f.vy = 0;
         S.shove(f, l.x - f.x, l.y - f.y, T.swing); this.blow(f.x, f.y, ida, idb);
@@ -270,6 +271,7 @@ export class TooSlow extends Mini {
     const all = this.sim.up().sort((x, y) => y[1].score - x[1].score), first = all.filter(([, p]) => p.score === all[0][1].score);
     if (first.length < 2) return false;
     this.extra = true;
+    this.twice = first.length % 2 ? first[first.length - 2][0] : "";
     this.lanes = first.length > 8 ? 2 : 1;
     this.turns = turnsOf(first.length, true).map(([i, j]) => [first[i][0], first[j][0]]);
     this.turn = 0; this.many = Math.ceil(this.turns.length / this.lanes); return true;

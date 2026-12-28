@@ -42,6 +42,9 @@ export class PhotoStage extends Stage {
   private corners = new THREE.Group(); private dim: THREE.Mesh[] = []; private glow!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private spot!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private man = new THREE.Group(); private arm = new THREE.Group(); private bulb!: THREE.Mesh; private boxes: THREE.MeshBasicMaterial[] = [];
   private crown!: THREE.Group;
+  private cue = el("div", { className: "gh-line", hidden: true });
+  private shutter = new THREE.Group();
+  private countdown = new THREE.MeshBasicMaterial({ toneMapped: false });
   private cloth!: THREE.Mesh; private pen!: CanvasRenderingContext2D; private wall!: THREE.CanvasTexture; private floor!: THREE.MeshStandardMaterial;
   private cards: { o: THREE.Mesh; map: THREE.CanvasTexture; g: CanvasRenderingContext2D; t: number }[] = [];
   /** Which holiday hangs there, which one comes next, and how far the cloth has come down. */
@@ -58,6 +61,8 @@ export class PhotoStage extends Stage {
 
   build(): void {
     this.board = new Board("photo", innerHeight > innerWidth ? "19%" : "12%", true);
+    this.cue.style.top = "max(21%, calc(var(--safe-t) + 145 * var(--u)))";
+    (document.getElementById("gh") ?? document.body).append(this.cue);
     const root = this.root, R = this.k.state().r, g = new THREE.Group(), W = R * 2 + 1.9, H = 8.3, light = this.k.mobile || software; this.start = Math.abs(Math.round((this.frame()?.x ?? 0) * 100)) % HOLIDAYS.length;
     // ---- the studio
     put(g, G.plane, surface("wood", { color: "#8a5f46", size: 0.5 }), 0, LOW, 14, [70, 1, 58], false); put(g, bevel(60, 40, 0.3, 0.05), surface("bricks", { color: "#7d5a72", second: "#6d4e68" }), 0, 19.4, BACK - 2.6, 1, false); put(g, bevel(60, 0.5, 0.36, 0.05), surface("paint", { color: "#4e3a5e" }), 0, LOW + 0.24, BACK - 2.4, 1, false);
@@ -98,6 +103,13 @@ export class PhotoStage extends Stage {
     for (const x of [-1, 1]) for (const y of [0, 1]) { const k = new THREE.Group(), m = mat(WHITE, { glow: 1.1 }); put(k, bevel(1.15, 0.13, 0.06, 0.03), m, -x * 0.51, 0, 0, 1, false); put(k, bevel(0.13, 1.15, 0.06, 0.03), m, 0, (y ? -1 : 1) * 0.51, 0, 1, false); const one = still(k); one.userData = { x, y }; this.corners.add(one); }
     const dark = new THREE.MeshBasicMaterial({ color: "#150c2c", transparent: true, opacity: 0.36, depthWrite: false }); this.trash.push(dark); for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(G.box, dark); o.renderOrder = 4; this.dim.push(o); root.add(o); }
     this.glow = new THREE.Mesh(G.plane, paint(WHITE, 0.3)); this.glow.position.y = 0.035; this.spot = new THREE.Mesh(G.box, paint("#a8f07a", 0.5)); root.add(this.glow, this.spot, this.corners);
+    // The two strips meet at the shutter click. Keep the centre of the frame clear.
+    for (const side of [-1, 1]) {
+      const strip = put(this.shutter, G.box, this.countdown, 0, 0, 0, 1, false);
+      strip.userData.side = side;
+    }
+    this.trash.push(this.countdown);
+    root.add(this.shutter);
     this.photographer();
     const k = new THREE.Group(), gold = mat("#ffd23e", { metal: 0.3, glow: 0.35 }); put(k, puck(0.33, 0.2, 0.03, 20, 0.38), gold); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(k, G.cone, gold, Math.cos(a) * 0.32, 0.22, Math.sin(a) * 0.32, [0.12, 0.3, 0.12]); put(k, G.ball, mat("#ff5f7a", { glow: 0.6 }), Math.cos(a) * 0.33, 0.4, Math.sin(a) * 0.33, 0.06); } this.crown = still(k) as THREE.Group; root.add(this.crown);
     this.white.style.cssText = "position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3";
@@ -117,7 +129,7 @@ export class PhotoStage extends Stage {
     put(this.arm, new THREE.CapsuleGeometry(0.11, 0.55, 4, 10), w, 0, 0.35, 0); put(this.arm, G.ball, skin, 0, 0.75, 0, 0.13); put(this.arm, puck(0.035, 0.7, 0.01, 8), dark, 0, 1.05, 0); put(this.arm, puck(0.2, 0.06, 0.02, 20, 0.34), brass, 0, 1.4, 0); this.bulb = put(this.arm, G.ball, mat("#fff2c0", { glow: 1.4 }), 0, 1.5, 0, [0.2, 0.1, 0.2], false); this.arm.position.set(-0.42, 1.05, 0); this.arm.rotation.z = 0.5;
     const b = new THREE.Group(); b.add(still(body), this.arm); b.position.set(0.75, 0, 0.75); b.rotation.y = 0.25; m.userData.body = b; m.add(still(cam), b); m.position.set(0, LOW + 0.3, 3.7); m.scale.setScalar(0.88); this.root.add(m);
   }
-  override dispose(): void { this.board.dispose(); this.white.remove(); this.book?.dispose(); this.big?.remove(); this.keep?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
+  override dispose(): void { this.board.dispose(); this.cue.remove(); this.white.remove(); this.book?.dispose(); this.big?.remove(); this.keep?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
 
   /** Paints another holiday. */
   private hang(n: number): void {
@@ -152,9 +164,9 @@ export class PhotoStage extends Stage {
   override player(a: Actor, p: Player, pose: HeroPose): void {
     const s = this.k.state(), f = this.frame(), live = s.phase === "playing", look = s.clock < 0 && live, down = Math.PI / 2, own = a.own, over = s.phase === "results", click = this.click; if (!f) return;
     this.lane(a, p, pose.dt);
-    const near = live && !look && s.clock < 1.1, inside = inFrame(p, f), air = !p.hold, eye = s.players.get(this.k.me), mine = a.id === this.k.me;
-    // Names only of who stands close to you, and nobody's while they fall or during a photo.
-    own.head = look || over || p.stun > 0 || (!mine && (air || !eye || (Math.hypot(p.x - eye.x, p.z - eye.z) > 2.4))) ? [-999, 0] : p.meter ? [0.35, 0.4] : undefined;
+    const near = live && !look && s.clock < 1.1, inside = inFrame(p, f), air = !p.hold, mine = a.id === this.k.me;
+    // Keep the stack readable. The print shows all scores after the flash.
+    own.head = look || over || (!mine && live) ? null : p.meter ? [0.35, 0.4] : undefined;
     // Everybody looks at the camera, and turns a little when walking.
     pose.aim = Math.abs(p.mx) > 0.8 && !look ? (p.mx > 0 ? 0.45 : Math.PI - 0.45) : down;
     let face: Look | null = null; const turn = Math.sin(a.x * 3 + p.tag);
@@ -186,7 +198,14 @@ export class PhotoStage extends Stage {
     // What it would be worth right now. Ten times in a second is enough.
     if (live && !look && (this.ask -= dt) < 0) { this.ask = 0.1; const j = judge(s.players, f, P, size); this.points = j.points; this.top = j.top; }
     this.board.clock(live && !look ? (left <= 3 ? (Math.ceil(left * 10) / 10).toFixed(1) : `${Math.ceil(left)}`) : null, Math.ceil(left), near);
-    this.board.say(live && !look && me?.inGame ? this.hint(me, f, dt) : "");
+    const number = s.beat >= P.photos ? "Tie" : `${s.beat + 1}/${P.photos}`;
+    const goal = `${number}  ·  ${w.shout}${f.n ? "  ×2" : ""}`;
+    const cue = live && !look && me?.inGame ? this.hint(me, f, dt) || goal : "";
+    // The second thumb button takes the lower part of an upright phone.
+    const upright = innerWidth < innerHeight;
+    this.board.say(upright ? "" : cue);
+    this.cue.hidden = !upright || !cue || this.time < this.quiet;
+    if (this.cue.textContent !== cue) this.cue.textContent = cue;
     // The word of the click can be here before the clock is.
     if (this.click) { const c = this.click; if (look) c.frames++; c.t += dt; if (c.t > 0.6 && (!look || c.n)) { if (c.n) this.bright(false); this.click = null; } }
     if (live && !look && this.wish !== s.beat) { this.wish = s.beat; }
@@ -198,6 +217,17 @@ export class PhotoStage extends Stage {
     this.corners.visible = this.glow.visible = live && !look; const hide = f.v === HIDE; if (this.red !== hide) { this.red = hide; const m = mat(hide ? "#ff6a7a" : WHITE, { glow: 1.1 }); this.corners.traverse((o) => { if (o instanceof THREE.Mesh) o.material = m; }); } const [l, m, t] = this.dim; for (const o of this.dim) o.visible = live && !look && !hide; l.position.set((x - cx.r - R) / 2, 4, 0.9); l.scale.set(Math.max(0.01, x - cx.r + R), 8, 0.02); m.position.set((x + cx.r + R) / 2, 4, 0.9); m.scale.set(Math.max(0.01, R - x - cx.r), 8, 0.02); t.position.set(x, this.high / 2 + 4, 0.9); t.scale.set(cx.r * 2, 8 - this.high, 0.02);
     this.glow.position.x = x; this.glow.position.z = 0.1; this.glow.scale.set(cx.r * 2, 1, 2.4); this.glow.material.color.set(hide ? "#ff4f64" : w.color); this.glow.material.opacity = near ? 0.4 + 0.2 * Math.sin(this.time * 14) : 0.28;
     this.spot.visible = live && !look && f.v === MIDDLE; this.spot.position.set(x, this.high / 2, -0.8); this.spot.scale.set(0.16, this.high, 0.03); this.spot.material.opacity = 0.35 + 0.15 * Math.sin(this.time * 7);
+
+    // A precise last three seconds even when the photographer moves.
+    this.shutter.visible = near;
+    if (near) {
+      this.countdown.color.set(hide ? "#ff586b" : w.color);
+      const width = Math.max(0.01, cx.r * (1 - left / 3));
+      for (const strip of this.shutter.children) {
+        strip.position.set(x + strip.userData.side * (cx.r - width / 2), this.high, 1.01);
+        strip.scale.set(width, 0.12, 0.04);
+      }
+    }
 
     // The photographer runs along, dives behind the camera, and holds up the light.
     const man = this.man, body = man.userData.body as THREE.Group, was = man.position.x; man.position.x += (x - man.position.x) * Math.min(1, dt * 3.2); const run = Math.min(1, Math.abs(man.position.x - was) / Math.max(dt, 1e-3) / 3); this.kick = Math.max(0, this.kick - dt * 1.6);
@@ -216,7 +246,7 @@ export class PhotoStage extends Stage {
     // Whoever is not in the picture sees on the floor where it is.
     if (live && !look && me?.inGame && me.alive && !me.ghost) { const out = !inFrame(me, f), z = (this.k.actor(this.k.me)?.own.deep ?? 0) as number, y = Math.max(0, z);
       if (f.v !== HIDE ? out : !out) { const to = f.v === HIDE ? (me.x < f.x ? f.x - f.r - 0.6 : f.x + f.r + 0.6) : me.x < f.x ? f.x - f.r + 0.6 : f.x + f.r - 0.6, d = Math.sign(to - me.x), far = Math.abs(to - me.x); if (far > 1.2) this.k.marks.line(me.x + d * 0.8, y + 0.15, me.x + d * Math.min(far, 4.5), y + 0.15, w.color, { width: 0.42, urgent: 0.7, y: 0.05 }); } }
-    if (s.phase === "lobby" || s.phase === "countdown") { if (this.prints.length || this.shots.length) { for (const p of this.prints) { p.free(); p.o.removeFromParent(); } this.prints = []; this.shots = []; this.seen.clear(); this.said.clear(); } this.wish = -1; this.first = true; }
+    if (s.phase === "lobby" || s.phase === "countdown") { this.told.clear(); if (this.prints.length || this.shots.length) { for (const p of this.prints) { p.free(); p.o.removeFromParent(); } this.prints = []; this.shots = []; this.seen.clear(); this.said.clear(); } this.wish = -1; this.first = true; }
     // At the end everybody looks at all of them, and the best one stays next to who won.
     if (album && !this.book && this.shots.length) { this.putAway(); this.book = new Album(this.shots, this.shy(), P.album, (x) => sound(x, 0.5)); } else if (!album && this.book) { this.book.dispose(); this.book = null; }
     this.book?.update(dt); this.winner(s.phase === "results");
@@ -234,9 +264,9 @@ export class PhotoStage extends Stage {
     if (p.ghost) return "";
     const s = this.k.state(), inside = inFrame(p, f), say = (key: string, line: string, long = 4) => { const n = this.told.get(key) ?? 0; if (n > long) return ""; this.told.set(key, n + dt); return line; };
     if (f.v === HIDE) return inside ? say("hide", "Get out of the picture!") : "";
-    if (!inside) return say("in", p.x < f.x ? "Get in the picture  ▶" : "◀  Get in the picture");
+    if (!inside) return say("in", p.x < f.x ? `${WISHES[f.v].shout}  ▶` : `◀  ${WISHES[f.v].shout}`);
     if (s.clock < 2.6 && f.v === CLIMB && !p.hold) return say("land", "Land before the flash!");
-    if (s.clock < 2.6 && f.v === JUMP) return s.clock > 0.45 ? say("wait", "Wait for it...") : say("now", "Now!", 2);
+    if (s.clock < 2.6 && f.v === JUMP) return s.clock > 0.55 ? say("wait", "Wait for the jump...") : say("now", "Jump now!", 2);
     if (f.v === ALONE && s.clock < 4) { let many = 0; for (const q of s.players.values()) if (q.alive && q.inGame && inFrame(q, f)) many++; return many > 1 ? say("many", `${many} people inside. Push!`) : ""; }
     return "";
   }
@@ -272,7 +302,30 @@ export class PhotoStage extends Stage {
   private present(c: HTMLCanvasElement, points: { x: number; y: number; text: string; color: string; big: boolean }[]): void {
     this.big?.remove(); const b = (this.big = el("div")), up = innerHeight > innerWidth, tall = c.height / c.width, w = Math.min(innerWidth * (up ? 0.9 : 0.6), (innerHeight * (up ? 0.55 : 0.76)) / tall), turn = ((this.shots.length * 37) % 7) - 3;
     b.style.cssText = `position:fixed;z-index:4;left:${up ? 50 : 46}%;top:${up ? 44 : 52}%;width:${w}px;pointer-events:none;translate:-50% -50%;rotate:${turn}deg`; c.style.cssText = "display:block;width:100%;border-radius:6px;box-shadow:0 14px 50px #0b0618b0, 0 2px 0 #00000030"; b.append(c); document.body.append(b);
-    for (const [i, q] of points.entries()) { const o = el("b", {}, q.text), s = Math.max(q.big ? 28 : 21, (w / 772) * (q.big ? 66 : 46)); o.style.cssText = `position:absolute;left:${q.x * 100}%;top:${q.y * 100}%;translate:-50% -50%;font:900 ${s}px/1 var(--title);color:${q.color};-webkit-text-stroke:${s * 0.24}px #0b1030;paint-order:stroke fill`; b.append(o); o.animate([{ transform: "scale(0)" }, { transform: "scale(1.35)", offset: 0.6 }, { transform: "none" }], { duration: 260, delay: 780 + i * 45, fill: "backwards" }); }
+    const labels: { x: number; y: number; width: number; height: number }[] = [];
+    for (const [i, q] of points.entries()) {
+      // A crowded print can turn two +1s into +11. Stagger close neighbours.
+      const o = el("b", {}, q.text), s = Math.max(q.big ? 24 : 17, (w / 772) * (q.big ? 59 : 42));
+      const width = (q.text.length * 0.58 + 0.22) * s, x = Math.min(w - width / 2, Math.max(width / 2, q.x * w));
+      let y = q.y * w * tall;
+      for (let tries = 0; tries < points.length; tries++) {
+        const hit = labels.find((p) => Math.abs(p.x - x) < (p.width + width) / 2 && Math.abs(p.y - y) < (p.height + s) / 2);
+        if (!hit) break;
+        y = hit.y - (hit.height + s) * 0.55;
+      }
+      labels.push({ x, y, width, height: s });
+      o.style.cssText = `position:absolute;left:${x}px;top:${y}px;translate:-50% -50%;font:900 ${s}px/1 var(--title);color:${q.color};-webkit-text-stroke:${s * 0.24}px #0b1030;paint-order:stroke fill`;
+      b.append(o); o.animate([{ transform: "scale(0)" }, { transform: "scale(1.35)", offset: 0.6 }, { transform: "none" }], { duration: 260, delay: 780 + i * 45, fill: "backwards" });
+    }
+    // The people who hid successfully are absent from this print.
+    if (this.shots.at(-1)?.wish === HIDE) {
+      const n = this.points.get(this.k.me);
+      if (n !== undefined) {
+        const badge = el("b", {}, n ? `Hidden! +${n}` : "Caught!");
+        badge.style.cssText = `position:absolute;left:50%;top:0;translate:-50% -50%;background:${n ? "#7dff8f" : "#ff8f7a"};color:var(--ink);border:3px solid var(--ink);border-radius:8px;padding:3px 14px;font:900 clamp(16px,3vw,26px)/1.1 var(--title);white-space:nowrap`;
+        b.append(badge);
+      }
+    }
     b.animate([{ transform: "translateY(75vh) rotate(26deg) scale(.5)" }, { transform: "translateY(-3vh) rotate(-4deg) scale(1.05)", offset: 0.7 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2, .8, .3, 1)", delay: 380, fill: "backwards" }); setTimeout(() => sound("zip", 0.4), 380);
   }
   private putAway(): void {
@@ -294,18 +347,18 @@ export class PhotoStage extends Stage {
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
     const s = this.k.state(), f = this.frame(), up = innerHeight > innerWidth, R = s.r, aspect = innerWidth / innerHeight, fx = f?.x ?? 0, fr = f?.r ?? 3, size = this.k.content().world.main.size, live = s.phase === "playing";
     // The higher they climb, the higher the picture.
-    let head = 0; if (f) for (const q of s.players.values()) if (q.alive && q.inGame && Math.abs(q.x - f.x) < f.r + 1) head = Math.max(head, q.z + 2 * size); this.high += (Math.max(4.4, Math.min(7.6, head + 0.6)) - this.high) * 0.05;
+    let head = 0; if (f) for (const q of s.players.values()) if (q.alive && q.inGame && Math.abs(q.x - f.x) < f.r + 1) head = Math.max(head, q.z + 2 * size); this.high += (Math.max(4.4, Math.min(7.6, head + 0.6)) - this.high) * (head > this.high ? 0.22 : 0.05);
     // The part of the screen without the scores and the buttons. What matters has to be in there.
     const from_ = up ? -0.96 : -0.94, to_ = up ? 0.96 : 0.72, part = (to_ - from_) / 2, mid = (to_ + from_) / 2;
     // First the whole stage, so that you see where to go. Then closer, with you and the frame both in view.
     const P = this.k.content().photo.main, hide = f?.v === HIDE, wideNow = overview || s.phase === "countdown" || (hide && !up && live) || (live && s.clock > (s.beat ? P.every - 1.3 : P.first - 2.2));
     let lo = fx - fr - 0.5, hi = fx + fr + 0.5; if (wideNow) { lo = -R - 0.3; hi = R + 0.3; } else if (hide && self?.inGame) { lo = at.x < fx ? -R - 0.3 : Math.min(fx, at.x) - 1; hi = at.x < fx ? Math.max(fx, at.x) + 1 : R + 0.3; } else if (self?.inGame && live && s.clock > 0) { lo = Math.min(lo, at.x - 1.2); hi = Math.max(hi, at.x + 1.2); }
-    const tall = this.high + (up ? 2.1 : 2.75), d = Math.max(tall / 2 / HALF, Math.min(60, (hi - lo) / 2 / part / HALF / aspect)), see = HALF * aspect * d;
+    const tall = Math.max(this.high, head) + (up ? 2.1 : 3.45), d = Math.max(tall / 2 / HALF, Math.min(60, (hi - lo) / 2 / part / HALF / aspect)), see = HALF * aspect * d;
     const x = (lo + hi) / 2 - mid * see;
     // On a phone held upright there is a lot of wall. That is where the prints hang.
     this.line.position.set(up ? fx * 0.6 : 0, up ? 3.9 : 0, 0); this.neon.position.x = this.eye.x; this.neon.visible = up; this.neon.scale.setScalar(Math.max(1.5, this.eye.d * 0.085)); this.neon.position.y = Math.max(10.4, this.eye.d * 0.4); const m = this.neon.material as THREE.MeshBasicMaterial; m.opacity += ((up && this.time < this.quiet ? 0.12 : 1) - m.opacity) * 0.15;
     // Nothing moves while everybody stands still for the picture.
-    const e = this.eye, still_ = live && s.clock < 0; if (!still_) { e.x += (x - e.x) * 0.075; e.d += (d - e.d) * 0.075; } const y = HALF * e.d * (up ? 0.4 : 1) - (up ? 0 : 1.65), from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
+    const e = this.eye, still_ = live && s.clock < 0; if (!still_) { e.x += (x - e.x) * 0.075; e.d += (d - e.d) * (d > e.d ? 0.16 : 0.075); } const y = HALF * e.d * (up ? 0.4 : 1) - (up ? 0 : 1.65), from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
     const c = this.lens; if (c.aspect !== aspect) { c.aspect = aspect; c.updateProjectionMatrix(); } c.position.set(...from); c.lookAt(...to); c.updateMatrixWorld();
     if (this.click && this.click.n && this.click.frames >= POSED) { const n = this.click.n; this.click.n = 0; this.man.visible = this.line.visible = false; this.snap(n); this.bright(false); }
     return { from, to };
@@ -338,7 +391,7 @@ export class PhotoStage extends Stage {
   override score(p: Player): string { return String(Math.round(p.score)); }
   override plate(p: Player): string {
     const s = this.k.state(), f = this.frame(); if (s.phase !== "playing" || s.clock < 0 || !f || (f.v !== HIDE && !inFrame(p, f))) return "";
-    for (const [id, q] of s.players) if (q === p) { const n = this.points.get(id) ?? 0; return n ? `+${n}` : ""; }
-    return "";
+    const n = this.points.get(this.k.me) ?? 0;
+    return n && s.players.get(this.k.me) === p ? `+${n}` : "";
   }
 }
