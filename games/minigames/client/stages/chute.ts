@@ -5,7 +5,7 @@ import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
-import { CART, CLOUDS, CRASHED, FALLING, FAST, GOLD, HOLDING, kindOf, LANDED, OPEN, WAITING, WIND, windOf } from "../../rules/chute.ts";
+import { CART, CLOUDS, CRASHED, FALLING, FAST, GOLD, HOLDING, kindOf, HOP, LANDED, OPEN, SMALL, WAITING, WIND, windOf } from "../../rules/chute.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import { Hero, type HeroPose } from "../hero.ts";
 import { mat, paint, put, G } from "../shapes.ts";
@@ -28,7 +28,8 @@ export class ChuteStage extends Stage {
   override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffe9bd", power: 3.9, from: [-0.6, 0.8, 0.42], sky: "#a9ccff", ground: "#8a9a62", fill: 1, top: "#2f7fdc", mid: "#6ab6f2", horizon: "#d2e9f2", low: "#bcdcea", haze: "#c3e0ee", hazeFrom: 95, hazeTo: 390, clouds: 0.9 }, grade: { tilt: 0 } }];
   private land!: Country; private plane = new THREE.Group(); private props: THREE.Mesh[] = []; private lamps: THREE.MeshBasicMaterial[] = []; private master!: Hero; private masterLimbs!: Limbs;
   private deck!: Clouds; private target = new THREE.Group(); private faces: THREE.Mesh[] = []; private wheels!: THREE.Mesh;
-  private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private pits: { x: number; z: number }[] = [];
+  private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private tears!: Herd; private tiny = new THREE.Group(); private high = 150; private steered = 0; private holds: [Actor, Actor][] = [];
+  private view = { tip: 0.4, long: 8, side: 0, look: 0, on: false };
   private outer!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private inner!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private shade!: Herd;
   private bits = new Bits(80); private on = -9; private limbs = new Map<string, Limbs>(); private seats = new Map<string, { x: number; y: number; wait: number; run: number }>();
   /** Points at the start of this jump, and seconds since somebody came down. */
@@ -50,15 +51,18 @@ export class ChuteStage extends Stage {
 
     this.build_target(C.target);
     // Where you come down, and a ring that closes around it when it is time to open.
-    const thin = new THREE.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2), wide = new THREE.RingGeometry(0.78, 1, 48).rotateX(-Math.PI / 2); this.outer = new THREE.Mesh(thin, paint("#ffffff", 0.95)); this.inner = new THREE.Mesh(wide, paint("#ffffff", 0.95)); for (const o of [this.outer, this.inner]) { (o.material as THREE.MeshBasicMaterial).fog = false; (o.material as THREE.MeshBasicMaterial).depthTest = false; o.renderOrder = 3; o.userData.free = () => o.geometry.dispose(); root.add(o); }
-    this.shade = new Herd(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), 32, paint("#16301a", 0.34)); this.shade.mesh.castShadow = false; root.add(this.shade.mesh);
+    const thin = new THREE.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2), wide = new THREE.RingGeometry(0.78, 1, 48).rotateX(-Math.PI / 2); this.outer = new THREE.Mesh(thin, paint("#ffffff", 0.95)); this.inner = new THREE.Mesh(wide, paint("#ffffff", 0.95)); this.outer.renderOrder = this.inner.renderOrder = 3; for (const o of [this.outer, this.inner]) { (o.material as THREE.MeshBasicMaterial).fog = false; (o.material as THREE.MeshBasicMaterial).depthTest = false; o.renderOrder = 3; o.userData.free = () => o.geometry.dispose(); root.add(o); }
+    this.shade = new Herd(soft(), 32, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, transparent: true, depthWrite: false, fog: false, toneMapped: false })); this.shade.mesh.castShadow = false; root.add(this.shade.mesh);
     // Geese
     const g = new Craft().ball("#fbf7ee", 0, 0, 0, [0.62, 0.3, 0.28]).ball("#c9bda8", -0.2, 0.06, 0, [0.5, 0.26, 0.26]).ball("#fbf7ee", -0.62, 0.06, 0, [0.26, 0.09, 0.2]).line("#4a3e3a", [[0.45, 0.06, 0], [0.85, 0.16, 0], [1.2, 0.3, 0]], 0.1).ball("#3a302e", 1.3, 0.36, 0, [0.19, 0.16, 0.15]).ball("#fbf7ee", 1.24, 0.31, 0, [0.12, 0.1, 0.16]).pole("#f0962e", 1.52, 0.32, 0, 0.07, 0.26, 0.02, [0, 0, -Math.PI / 2]).ball("#f0962e", -0.55, -0.16, 0.1, [0.16, 0.04, 0.05]).ball("#f0962e", -0.55, -0.16, -0.1, [0.16, 0.04, 0.05]).done(0.2);
     this.body = new Herd(g, 8); this.wings = new Herd(new Craft().ball("#e2d8c4", 0, 0, 0.55, [0.36, 0.05, 0.6]).ball("#8a7a6c", -0.06, 0, 1.2, [0.27, 0.045, 0.6]).ball("#3f3634", -0.12, 0, 1.6, [0.17, 0.035, 0.36]).done(0.1), 16); root.add(this.body.mesh, this.wings.mesh);
     // Air that rushes past
     this.lines = new Herd(new THREE.BoxGeometry(0.022, 2.4, 0.022), 90, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.42, depthWrite: false, fog: false })); this.lines.mesh.castShadow = false; root.add(this.lines.mesh);
     this.scarf = new Scarves(32); root.add(this.scarf.mesh);
-    const hole = new Craft().ball("#4a3020", 0, 0.03, 0, [0.72, 0.05, 0.72]); for (let i = 0; i < 13; i++) { const a = (i / 13) * 6.283, s = 0.2 + (i % 3) * 0.06; hole.ball(i % 3 ? "#7a5236" : "#5e9a3a", Math.cos(a) * 0.82, 0.05, Math.sin(a) * 0.82, [s * 1.2, s, s * 1.2], [i, 0, 0], true); } this.holes = new Herd(hole.done(0.4), 16); root.add(this.holes.mesh, this.bits.herd.mesh);
+    const hole = new Craft().ball("#4a3020", 0, 0.03, 0, [0.72, 0.05, 0.72]); for (let i = 0; i < 13; i++) { const a = (i / 13) * 6.283, s = 0.2 + (i % 3) * 0.06; hole.ball(i % 3 ? "#7a5236" : "#5e9a3a", Math.cos(a) * 0.82, 0.05, Math.sin(a) * 0.82, [s * 1.2, s, s * 1.2], [i, 0, 0], true); } this.holes = new Herd(hole.done(0.4), 16);
+    // In cloth it is a tear, with the edges bent up.
+    const tear = new Craft().ball("#2a2230", 0, 0.012, 0, [0.5, 0.02, 0.5]); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283 + (i % 2) * 0.12, s = 1 + (i % 3) * 0.22; tear.add(new THREE.ConeGeometry(0.2, 0.42 * s, 3, 1).scale(1, 1, 0.16).translate(0, 0.21 * s, 0).rotateX(0.75).rotateY(Math.PI / 2 - a), i % 2 ? "#fff6ea" : "#ffd9a8", Math.cos(a) * 0.46, 0, Math.sin(a) * 0.46); }
+    this.tears = new Herd(tear.done(0.3), 16); root.add(this.tears.mesh, this.holes.mesh, this.bits.herd.mesh);
   }
   private build_plane(H: number): void {
     const c = new Craft(), R = 3.7, inside = (g: THREE.BufferGeometry) => { const i = g.index!, n = g.getAttribute("normal"); for (let k = 0; k < i.count; k += 3) { const a = i.getX(k + 1); i.setX(k + 1, i.getX(k + 2)); i.setX(k + 2, a); } for (let k = 0; k < n.count; k++) n.setXYZ(k, -n.getX(k), -n.getY(k), -n.getZ(k)); return g; }, tube = (a: number, b: number, l: number) => new THREE.CylinderGeometry(a, b, l, 40, 1, true).rotateX(Math.PI / 2);
@@ -92,12 +96,16 @@ export class ChuteStage extends Stage {
   private build_target(size: number): void {
     const face = (cols: string[], high: number) => { const c = new Craft(), r = [1, 0.79, 0.58, 0.36, 0.14]; r.forEach((q, i) => c.pole(cols[i % cols.length], 0, high + i * 0.012, 0, q * size, 0.09, q * size, undefined, 48)); for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; c.ball(i % 2 ? "#ffffff" : cols[1 % cols.length], Math.cos(a) * size, high + 0.05, Math.sin(a) * size, 0.13); } return c; };
     this.faces = [face(["#ffffff", "#ff4a3c", "#ffffff", "#ff4a3c", "#ffd23e"], 0.06).mesh(0), face(["#ffffff", "#3f9bff", "#ffffff", "#3f9bff", "#ffd23e"], 0.06).mesh(0), face(["#ffd23e", "#ff8a1e", "#ffe88a", "#ff8a1e", "#ffffff"], 0.06).mesh(0, shine)];
-    const w = new Craft(); w.box("#a8683c", 0, -0.02, 0, size * 1.75, 0.1, size * 1.1).line("#c89058", [[size, 0.2, 0], [size + 0.8, 0.5, 0], [size + 1.4, 0.95, 0]], 0.05); for (const s of [-1, 1]) for (const x of [-1, 1]) { const wx = x * size * 0.66, wz = s * size * 0.93; w.add(new THREE.TorusGeometry(0.4, 0.075, 10, 32), "#4a3036", wx, 0.44, wz).add(new THREE.TorusGeometry(0.33, 0.05, 8, 28), "#ff7a4a", wx, 0.44, wz).pole("#ffd23e", wx, 0.44, wz, 0.12, 0.26, 0.12, [Math.PI / 2, 0, 0], 24); for (let i = 0; i < 4; i++) w.box("#ffe0b0", wx, 0.44, wz, 0.66, 0.06, 0.07, [0, 0, (i * Math.PI) / 4], 0.01); } this.wheels = w.mesh(0.2);
+    // A small one that is hard to hit.
+    { const c = new Craft(), q = this.k.content().chute.main.tiny; [["#7a4ae0", 1], ["#ffffff", 0.72], ["#7a4ae0", 0.46], ["#ffd23e", 0.24]].forEach(([col, k], i) => c.pole(col as string, 0, 0.05 + i * 0.012, 0, (k as number) * q, 0.08, (k as number) * q, undefined, 36)); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; c.ball(i % 2 ? "#ffffff" : "#ffd23e", Math.cos(a) * q, 0.1, Math.sin(a) * q, 0.1); } for (const a of [0.8, 2.4, 3.9, 5.5]) c.pole("#fff8ea", Math.cos(a) * (q + 0.35), 0.55, Math.sin(a) * (q + 0.35), 0.03, 1.1).box("#ffd23e", Math.cos(a) * (q + 0.35) + 0.2, 0.95, Math.sin(a) * (q + 0.35), 0.4, 0.26, 0.03); this.tiny.add(c.mesh(0)); this.root.add(this.tiny); }
+    // The wagon: a deck at the height of a knee, on two beams and two axles.
+    const w = new Craft(); for (let i = 0; i < 9; i++) w.box(i % 2 ? "#a8683c" : "#b97a48", (i - 4) * size * 0.2, 0.5, 0, size * 0.196, 0.12, size * 1.5, undefined, 0.02);
+    for (const s of [-1, 1]) w.box("#7a4a2c", 0, 0.38, s * size * 0.42, size * 1.86, 0.16, 0.2).pole("#4a3036", s * size * 0.66, 0.44, 0, 0.07, size * 1.86, 0.07, [Math.PI / 2, 0, 0]); w.add(new THREE.CylinderGeometry(size * 0.985, size * 0.93, 0.16, 48, 1, true), "#fff4e0", 0, 0.62, 0); w.line("#c89058", [[size * 0.9, 0.42, 0], [size + 0.8, 0.5, 0], [size + 1.4, 0.95, 0]], 0.05); for (const s of [-1, 1]) for (const x of [-1, 1]) { const wx = x * size * 0.66, wz = s * size * 0.93; w.add(new THREE.TorusGeometry(0.4, 0.075, 10, 32), "#4a3036", wx, 0.44, wz).add(new THREE.TorusGeometry(0.33, 0.05, 8, 28), "#ff7a4a", wx, 0.44, wz).pole("#ffd23e", wx, 0.44, wz, 0.12, 0.26, 0.12, [Math.PI / 2, 0, 0], 24); for (let i = 0; i < 4; i++) w.box("#ffe0b0", wx, 0.44, wz, 0.66, 0.06, 0.07, [0, 0, (i * Math.PI) / 4], 0.01); } this.wheels = w.mesh(0.2);
     this.target.add(...this.faces, this.wheels); this.root.add(this.target);
   }
 
   override thing(t: Thing): THREE.Object3D | null {
-    if (t.kind === "ring") { const g = new THREE.Group(), a = new THREE.Mesh(new THREE.TorusGeometry(t.r, 0.17, 12, 56).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffc21e").multiplyScalar(1.25), fog: false })), b = new THREE.Mesh(new THREE.TorusGeometry(t.r + 0.24, 0.05, 8, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#fff3b0", fog: false })), c = new Craft(); for (let i = 0; i < 8; i++) { const q = (i / 8) * 6.283; c.ball("#fff8d0", Math.cos(q) * t.r, 0, Math.sin(q) * t.r, 0.24); } const s = c.mesh(0, shine); g.add(a, b, s); for (const o of [a, b]) o.userData.free = () => { o.geometry.dispose(); o.material.dispose(); }; g.userData.s = 1; return g; }
+    if (t.kind === "ring") { const g = new THREE.Group(), a = new THREE.Mesh(new THREE.TorusGeometry(t.r, 0.34, 14, 56).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffc21e").multiplyScalar(1.25), fog: false })), b = new THREE.Mesh(new THREE.TorusGeometry(t.r - 0.1, 0.27, 10, 48).rotateX(Math.PI / 2).translate(0, -0.13, 0), new THREE.MeshBasicMaterial({ color: "#e8860e", fog: false })), c = new Craft(); for (let i = 0; i < 8; i++) { const q = (i / 8) * 6.283; c.ball("#fff8d0", Math.cos(q) * t.r, 0, Math.sin(q) * t.r, [0.16, 0.38, 0.16]); } const s = c.mesh(0, shine); g.add(a, b, s); for (const o of [a, b]) o.userData.free = () => { o.geometry.dispose(); o.material.dispose(); }; g.userData.s = 1; return g; }
     if (t.kind !== "balloon") return null;
     const c = new Craft(), cols = [["#ff5a4a", "#ffd23e"], ["#4a9bff", "#ffffff"], ["#ff8fc8", "#fff3d6"], ["#5ac07a", "#ffe27a"]][t.n % 4], N = 14;
     for (let i = 0; i < N; i++) { const q = (i / N) * 6.283, g = new THREE.SphereGeometry(t.r, 4, 16, q, 6.283 / N, 0, 2.55), p = g.getAttribute("position"); for (let k = 0; k < p.count; k++) { const a = Math.atan2(p.getZ(k), p.getX(k)), f = (((a - q) % (6.283 / N)) + 6.283 / N) % (6.283 / N), b = 1 + 0.045 * Math.sin((f / (6.283 / N)) * Math.PI); p.setX(k, p.getX(k) * b); p.setZ(k, p.getZ(k) * b); if (p.getY(k) < 0) p.setY(k, p.getY(k) * 1.22); } g.computeVertexNormals(); c.add(g, cols[i % 2], 0, 0, 0); }
@@ -105,12 +113,12 @@ export class ChuteStage extends Stage {
     const g = new THREE.Group(), o = c.mesh(0.15); g.add(o); g.userData.o = o; return g;
   }
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
-    if (t.kind === "ring") { const u = o.userData; u.s += ((t.n ? 1 : 0) - u.s) * Math.min(1, dt * (t.n ? 6 : 14)); o.visible = u.s > 0.03; o.scale.setScalar(t.n ? u.s * (1 + 0.05 * Math.sin(this.time * 5 + t.a)) : 1.7 - u.s * 0.7); o.rotation.set(Math.sin(this.time * 1.3 + t.a) * 0.12, this.time * 1.4, Math.cos(this.time * 1.1 + t.a) * 0.12); }
+    if (t.kind === "ring") { const u = o.userData; u.s += ((t.n ? 1 : 0) - u.s) * Math.min(1, dt * (t.n ? 6 : 14)); o.visible = u.s > 0.03; o.scale.setScalar(t.n ? u.s * (1 + 0.05 * Math.sin(this.time * 5 + t.a)) : u.s); o.rotation.set(Math.sin(this.time * 1.3 + t.a) * 0.22 + 0.2, this.time * 1.4, Math.cos(this.time * 1.1 + t.a) * 0.22); }
     if (t.kind === "balloon") { const u = o.userData; u.hit = Math.max(0, (u.hit ?? 0) - dt * 1.8); const w = Math.sin(u.hit * 16) * 0.2 * u.hit; u.o.scale.set(1 + w, 1 - w, 1 + w); o.rotation.y = this.time * 0.15; }
   }
 
   /** Where the plane is, `on` seconds after the green light. */
-  private fly(on: number, to: THREE.Vector3): THREE.Vector3 { const g = Math.max(0, on - LEAVE); return to.set(0, this.k.content().chute.main.high + g * g * 3, -g * g * 13); }
+  private fly(on: number, to: THREE.Vector3): THREE.Vector3 { const g = Math.max(0, on - LEAVE); return to.set(0, this.high + g * g * 3, -g * g * 13); }
   /** Who stands where in the plane, and when they start to run. You always stand in front. */
   private seat(a: Actor, p: Player): { x: number; y: number; wait: number; run: number } {
     let s = this.seats.get(a.id); if (!s) this.seats.set(a.id, (s = { x: 0, y: 0, wait: 0, run: 0 }));
@@ -153,17 +161,24 @@ export class ChuteStage extends Stage {
     } else if (p.tag === HOLDING) { how = "hold"; pose.body = "fall"; tip = 0.35 + Math.sin(t * 6 + n) * 0.12; side = Math.sin(t * 4.4 + n) * 0.22; yaw = Math.PI; pose.aim = Math.PI / 2; if (Math.random() < dt * 7) this.bits.throw(a.x, a.z + 1.5, a.y + 0.3, 1, "#ffe27a", { speed: 2.5, up: 3, size: 0.09, life: 0.5 }); }
     else if (open) { how = "hang"; pose.body = "fall"; const wide = smooth(0, 3, a.z); tip = (Math.sin(t * 1.7 + n) * 0.06 - p.my * 0.035) * wide; side = (-p.mx * 0.05 + Math.sin(t * 1.4 + n * 2) * 0.08) * wide; pose.spin = Math.sin(t * 1.3 + n) * 0.12; }
     if (waiting) own.gone = false;
+    // No ring around somebody who hangs in the air: the one that counts is on the ground.
+    if (a.id === this.k.me && !calm && !waiting && S.phase === "playing") { const m = this.k.marks as { ring: unknown }; m.ring = () => { delete (m as { ring?: unknown }).ring; }; }
+    const late = this.down.get(a.id) ?? 9; own.arc = Math.max(0, (own.arc ?? 0) - dt / HOP); y += Math.sin(own.arc * Math.PI) * 1.9;
     if (own.how === "sky" && how === "hang") { own.dtip = -9; own.droll = (n % 2 ? 1 : -1) * 3; }
     if (how !== own.how && p.tag === LANDED && a.z <= 0.5 && own.how === "hang") own.knee = 1;
     own.how = how; own.knee = Math.max(0, own.knee - dt * 2.4);
     if (dt > 0) { const h = Math.min(dt, 0.04), k = how === "hang" ? 42 : 120, d = how === "hang" ? 4.2 : 13; own.dtip += ((tip - own.tip) * k - own.dtip * d) * h; own.tip += own.dtip * h; own.yaw += (yaw - own.yaw) * (1 - Math.exp(-h * (how === "hang" ? 3.6 : 9))); own.droll += ((side - own.roll) * k - own.droll * d) * h; own.roll += own.droll * h; if (calm || how === "ready" || how === "run") { own.tip *= 1 - Math.min(1, dt * 16); own.yaw *= 1 - Math.min(1, dt * 16); own.roll *= 1 - Math.min(1, dt * 16); } }
-    if (stuck) { pose.body = "stand"; pose.speed = Math.sin(t * 1.7 + n) > -0.4 ? 8 : 0; pose.lean = Math.sin(t * 9) * 0.08; pose.arms = "up"; pose.aim = Math.PI / 2; }
+    if (stuck && late < HOP) { pose.body = "fall"; y += Math.sin((late / HOP) * Math.PI) * 1.5; } else if (stuck) { pose.body = "stand"; pose.speed = Math.sin(t * 1.7 + n) > -0.4 ? 8 : 0; pose.lean = Math.sin(t * 9) * 0.08; pose.arms = "up"; pose.aim = Math.PI / 2; }
     if (p.tag === LANDED && a.z < 0.1 && S.phase === "playing") { pose.body = own.knee > 0.45 ? "stand" : "cheer"; pose.aim = Math.PI / 2; y -= smooth(0.2, 1, own.knee) * 0.2 * size; }
-    if (calm && !stuck && this.wagon && Math.hypot(a.x - this.wagon.x, a.y - this.wagon.y) < this.wagon.r) y += 0.8;
+    if (calm && this.wagon && Math.hypot(a.x - this.wagon.x, a.y - this.wagon.y) < this.wagon.r) y += 0.82; else if (calm && a.z < 0.1) for (const g of [this.target, this.tiny]) if (g.visible && Math.hypot(a.x - g.position.x, a.y - g.position.z) < (g === this.tiny ? this.k.content().chute.main.tiny : this.k.content().chute.main.target)) y += 0.12;
     // Turn around the middle of the body, not around the feet.
     const o = a.hero.obj, turn = own.tip + (own.tumble ?? 0), mid = 0.82 * size; own.at.set(x, y, z);
-    if (stuck) { o.rotation.set(0, 0, Math.PI); o.position.set(x, 1.12 * size, z); }
+    if (stuck) { const k = Math.min(1, late / HOP), e = Math.PI * (3 - 2 * k), up = 0.62 * size; o.rotation.set(0, 0, e); own.at.y = y; o.position.set(x + Math.sin(e) * up, y + (k < 1 ? up : 0.5 * size) - Math.cos(e) * up, z); }
     else { o.quaternion.copy(roll.setFromAxisAngle(Z, own.roll)).multiply(roll.setFromAxisAngle(Y, own.yaw)).multiply(pitch.setFromAxisAngle(X, turn)); o.position.set(0, -mid, 0).applyQuaternion(o.quaternion); o.position.x += x; o.position.y += y + mid; o.position.z += z; }
+    // High up there is one shadow, right below, that shows where you come down. The one of the sun would be somewhere else.
+    // Somebody with their head in the ground is not somebody behind a wall.
+    if (p.tag === CRASHED || S.phase === "results") a.hero.seen(false);
+    const lit = a.z < 2.5; if (own.lit !== lit) { own.lit = lit; o.traverse((q) => { if ((q as THREE.Mesh).isMesh) q.castShadow = lit; }); }
     // The parachute hangs on the pack on your back.
     const g = own.grown, c = own.chute as THREE.Group; c.visible = g > 0.04 && !(calm && !open && g < 0.1); own.pack.visible = !open;
     const heavy = p.tag === OPEN && p.pace > 1 ? 0.78 : 1; own.heavy = (own.heavy ?? 1) + (heavy - (own.heavy ?? 1)) * Math.min(1, dt * 8);
@@ -173,10 +188,11 @@ export class ChuteStage extends Stage {
     const self = S.players.get(this.k.me), far = a.id !== this.k.me && S.phase === "playing" && !waiting && self && !calm && Math.abs(a.z - (this.k.actor(this.k.me)?.z ?? 0)) > 16;
     if (far || own.hidden) { const e = this.eye, d = Math.hypot(e.y - e.ty, e.z - e.tz) || 1; own.head = [((e.z - e.tz) / d) * 900, (-(e.y - e.ty) / d) * 900]; } else { spot.set(0, 1.85, 0).applyQuaternion(o.quaternion); own.head = tip > 0.5 ? [Math.max(spot.y, 0.6) + 0.5, spot.z] : [1.85, 0]; }
     const flying = p.tag === FALLING || p.tag === HOLDING, neck = spot.set(0, 1.22 * size, -0.12).applyQuaternion(o.quaternion).add(o.position);
-    this.scarf.set(n % 16, color, neck.x, neck.y, neck.z, how === "ready" || how === "run" ? 0 : flying ? 1 : open ? 0.35 : 0, stuck ? 0 : 1);
+    this.scarf.set(n % 16, color, neck.x, neck.y, neck.z, how === "ready" || how === "run" ? 0 : flying ? 1 : open ? 0.35 : 0, stuck || S.phase === "results" ? 0 : 1);
+    if (p.tag === HOLDING) { const v = this.k.actor(p.hold); if (v) this.holds.push([a, v]); }
   }
   /** Arms and legs, after the animation. */
-  private bodies(t: number): void {
+  private bodies(t: number, dt: number): void {
     for (const [id, l] of this.limbs) {
       const a = this.k.actor(id); if (!a) { this.limbs.delete(id); continue; }
       l.fresh(); if (!a.hero.obj.visible) continue;
@@ -185,12 +201,23 @@ export class ChuteStage extends Stage {
       if (how === "dive") for (const s of [1, -1] as const) { l.arm(s, [0.4, 1, 0.25], [0.12, 1, 0.3]); l.leg(s, [0.14, -1, -0.1], [0.05, -1, -0.25 + w * 0.08]); }
       if (how === "sky") { l.nod("head", -0.4 + v * 0.05); l.nod("chest", -0.12); for (const s of [1, -1] as const) { const e = s > 0 ? w : v; l.arm(s, [1, 0.12 + e * 0.08, -0.25], [0.8, 0.62 + e * 0.12, -0.4 - e * 0.1]); l.leg(s, [0.95, -0.72, 0.05 + e * 0.06], [0.75, -0.55, -0.62 + e * 0.14]); } }
       if (how === "tuck") { l.nod("head", 0.4); for (const s of [1, -1] as const) { l.leg(s, [0.2, -0.1, 1], [0.05, -0.9, -0.35]); l.arm(s, [0.4, -0.55, 0.75], [-0.5, -0.4, 0.6]); } }
-      if (how === "victim") { const e = Math.sin(t * 19), f = Math.cos(t * 19); l.nod("head", 0.35); l.leg(1, [0.2, -1, 0.1], [0.05, -1, 0]); l.leg(-1, [0.35, -0.8, e * 0.7], [0.15, -0.7, f * 0.6 - 0.2]); l.arm(1, [0.9, 0.3 + e * 0.5, 0.3], [0.5, 0.8 + f * 0.4, 0.4]); l.arm(-1, [0.9, 0.3 - e * 0.5, 0.3], [0.5, 0.8 - f * 0.4, 0.4]); }
-      if (how === "hold") { l.nod("head", -0.35); const e = Math.sin(t * 8 + n); for (const s of [1, -1] as const) { l.arm(s, [0.3, 1, 0.3], [-0.45, 0.85, 0.35]); l.leg(s, [0.22, -1, s * e * 0.35 - 0.15], [0.05, -0.8, -0.55 + s * e * 0.2]); } }
+      const thigh = a.hero.obj.getObjectByName("upperlegl"); if (thigh) thigh.scale.y = how === "victim" ? 1.45 + Math.sin(t * 11) * 0.12 : 1;
+      if (how === "victim") { const e = Math.sin(t * 19), f = Math.cos(t * 19); l.nod("head", 0.55); l.leg(1, [0.12, -1, 0.05], [0.02, -1, 0]); l.leg(-1, [0.5, -0.5, e * 0.9], [0.3, -0.5, f * 0.8 - 0.2]); l.arm(1, [0.9, 0.3 + e * 0.5, 0.3], [0.5, 0.8 + f * 0.4, 0.4]); l.arm(-1, [0.9, 0.3 - e * 0.5, 0.3], [0.5, 0.8 - f * 0.4, 0.4]); }
+      if (how === "hold") { l.nod("head", -0.35); const e = Math.sin(t * 8 + n); for (const s of [1, -1] as const) { l.arm(s, [0.16, 1, 0.12], [-0.3, 1, 0.12]); l.leg(s, [0.3, -1, s * e * 0.7 - 0.1], [0.12, -0.8, -0.4 + s * e * 0.5]); } }
       if (how === "hang") { const e = Math.sin(t * 2.2 + n) * 0.12; l.nod("head", 0.12); for (const s of [1, -1] as const) { l.arm(s, [0.62, 0.78, 0.05], [0.12, 1, 0.02]); l.leg(s, [0.16, -1, 0.22 + s * e], [0.04, -1, -0.28 + s * e * 1.6]); } }
       if (own.knee > 0.02) for (const s of [1, -1] as const) { l.leg(s, [0.35, -0.65, 0.8], [0.05, -0.85, -0.6], own.knee); l.arm(s, [0.9, -0.1, 0.4], [0.7, 0.3, 0.4], own.knee); }
     }
   }
+  /** Whoever holds on really hangs on that foot, and slips a bit each time it is shaken. */
+  private hang(dt: number): void {
+    for (const [a, v] of this.holds) {
+      const foot = v.hero.obj.getObjectByName("footl"), l = a.hero.obj.getObjectByName("handslotl"), r = a.hero.obj.getObjectByName("handslotr"); if (!foot || !l || !r || v.own.how !== "victim") continue;
+      for (const o of [foot, l, r]) o.updateWorldMatrix(true, false); this.a.setFromMatrixPosition(foot.matrixWorld); this.b.setFromMatrixPosition(l.matrixWorld).add(this.c.setFromMatrixPosition(r.matrixWorld)).multiplyScalar(0.5);
+      const slip = (v.own.slip = Math.max(0, (v.own.slip ?? 0) - dt * 2.5)), o = a.hero.obj; o.position.add(this.a).sub(this.b); o.position.y -= slip * 0.45; o.position.x += Math.sin(slip * 25) * slip * 0.2;
+    }
+    this.holds.length = 0;
+  }
+  private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Vector3();
   /** Cloth between the camera and you, or between the camera and the target, becomes glass with an edge. */
   private see(): void {
     const e = this.eye, me = this.k.actor(this.k.me), T = this.target.position; if (!me?.own.at) return;
@@ -199,13 +226,13 @@ export class ChuteStage extends Stage {
       const a = this.k.actor(id), c = a?.own.chute as THREE.Group | undefined; if (!a || !c) continue;
       let to = 1; const mine = id === this.k.me, at = me.own.at as THREE.Vector3; a.own.hidden = false;
       if (c.visible) {
-        if (hides(a.own.mid, at.x, at.y + 1, at.z, mine ? 1.9 : 3.1)) to = mine ? 0.32 : 0.13;
+        if (hides(a.own.mid, at.x, at.y + 1, at.z, mine ? 2.35 : 3.1)) to = mine ? 0.32 : 0.13;
         if (low && hides(a.own.mid, T.x, 0.2, T.z, mine ? 2.6 : 3.4)) to = Math.min(to, mine ? 0.3 : 0.13);
         if (!mine && Math.hypot(a.own.mid.x - e.x, a.own.mid.y - e.y, a.own.mid.z - e.z) < 7) to = 0.13;
       }
       // Somebody whose head is behind the cloth of another needs no name there.
       if (!mine && a.z > 0.5) for (const o of this.k.state().players.keys()) { const b = o === id ? undefined : this.k.actor(o); if (b?.own.chute?.visible && hides(b.own.mid, a.own.at.x, a.own.at.y + 1.6, a.own.at.z, 2.2)) { a.own.hidden = true; break; } }
-      const now = (a.own.see += (to - a.own.see) * 0.22), cloth = a.own.cloth as THREE.Material, glass = now < 0.97; if (cloth.transparent !== glass) { cloth.transparent = glass; cloth.depthWrite = !glass; cloth.needsUpdate = true; } cloth.opacity = glass ? now : 1; c.children[0].castShadow = !glass; c.children[1].visible = now > 0.6; c.children[2].visible = now < 0.6;
+      const now = (a.own.see += (to - a.own.see) * 0.22), cloth = a.own.cloth as THREE.Material, glass = now < 0.97; if (cloth.transparent !== glass) { cloth.transparent = glass; cloth.depthWrite = !glass; cloth.needsUpdate = true; } cloth.opacity = glass ? now : 1; c.children[0].castShadow = !glass && a.z < 4; c.children[1].visible = now > 0.6; c.children[2].visible = now < 0.6;
     }
   }
   override away(a: Actor): void { if (a.own.chute) { a.own.chute.visible = false; a.own.head = undefined; this.scarf.set((a.own.n ?? 0) % 16, "#fff", 0, 0, 0, 0, 0); } }
@@ -214,46 +241,47 @@ export class ChuteStage extends Stage {
   override update(dt: number): void {
     super.update(dt);
     const s = this.k.state(), C = this.k.content().chute.main, self = s.players.get(this.k.me), a = this.k.actor(this.k.me), playing = s.phase === "playing", raw = playing ? s.clock - C.wait : -1, t = this.time, F = this.k.fx, kind = kindOf(s.beat);
-    if (s.beat !== this.jump) { this.jump = s.beat; this.opened.clear(); this.best = ""; this.pits = []; this.down.clear(); for (const [id, p] of s.players) this.before.set(id, p.score); }
+    if (s.beat !== this.jump) { this.jump = s.beat; this.opened.clear(); this.best = ""; this.down.clear(); for (const [id, p] of s.players) this.before.set(id, p.score); }
     this.on = Math.abs(this.on - raw) > 0.2 ? raw : this.on + dt + (raw - this.on - dt) * 0.1; const gone = Math.max(0, this.on);
     this.fly(this.on, this.plane.position); this.plane.position.x = Math.sin(t * 0.7) * 0.05; this.plane.position.y += Math.sin(t * 1.5) * 0.06; this.plane.rotation.set(-Math.min(0.2, Math.max(0, gone - LEAVE) * 0.14), 0, Math.sin(t * 0.9) * 0.012); this.plane.visible = gone < 3.6;
     if (this.plane.visible) { const wave = gone > 0; this.master.pose({ dt, speed: 0, aim: wave ? 0.9 : 0.15 + Math.sin(t * 0.8) * 0.12, size: 1.06, flash: 0, body: "stand" }); this.masterLimbs.fresh(); if (wave) { const w = Math.sin(t * 15) * 0.3; this.masterLimbs.arm(1, [0.9, 0.5, 0.6], [0.5 + w, 0.9, 0.7]); this.masterLimbs.nod("chest", 0.2); } else { const n = Math.max(0, -this.on), up = n < 0.5 ? 1.5 : 0.4 + 0.5 * Math.max(0, Math.cos(n * 6.283)); this.masterLimbs.arm(-1, [0.5, up, 0.5], [0.15, 1, 0.35]); this.masterLimbs.arm(1, [0.7, -0.8, 0.1], [-0.6, -0.3, 0.5]); } }
     for (const [i, o] of this.props.entries()) o.children[0].rotation.z = t * 38 + i;
     this.lamps.forEach((m, i) => m.color.set(gone > 0 ? "#5aff8a" : -this.on < 1.6 - i * 0.5 ? "#ff4a30" : "#5a2a2c"));
-    this.bits.update(dt); this.bodies(t); this.see();
+    this.bits.update(dt); this.bodies(t, dt); this.hang(dt); this.see();
     this.deck.mesh.visible = kind === CLOUDS;
     // Things in the air
-    let n = 0, w = 0, target: Thing | undefined; for (const o of s.things.values()) { if (o.kind === "target") target = o; if (o.kind !== "goose" || n > 7) continue; const f = Math.sin(t * 9 + n * 1.3) * 0.75, y = o.z - Math.sin(t * 9 + n * 1.3) * 0.12; this.body.set(n, o.x, y, o.y, -o.a, 1.35); for (const side of [0, 1]) this.wings.set(w++, o.x, y + 0.1, o.y, -o.a, 1.35, 1.35, side ? 1.35 : -1.35, side ? -f : f, 0); n++; } this.body.show(n); this.wings.show(w);
+    let n = 0, w = 0, target: Thing | undefined, tiny: Thing | undefined; for (const o of s.things.values()) { if (o.kind === "target") { if (o.n === SMALL) tiny = o; else target = o; } if (o.kind !== "goose" || n > 7) continue; const f = Math.sin(t * 9 + n * 1.3) * 0.75, y = o.z - Math.sin(t * 9 + n * 1.3) * 0.12; this.body.set(n, o.x, y, o.y, -o.a, 1.35); for (const side of [0, 1]) this.wings.set(w++, o.x, y + 0.1, o.y, -o.a, 1.35, 1.35, side ? 1.35 : -1.35, side ? -f : f, 0); n++; } this.body.show(n); this.wings.show(w);
     // The target, which looks bigger than it is as long as you are still high.
-    this.wagon = target?.n === CART ? target : null; const h = a && self?.alive ? a.z : 0; if (target) {
-      const k = 1 + smooth(14, C.high, h) * 1.5; this.target.position.set(target.x, target.n === CART ? 0.62 : 0.02, target.y); this.target.rotation.y = -target.a; this.target.scale.set((k * target.r) / C.target, 1, (k * target.r) / C.target); this.faces.forEach((f, i) => (f.visible = i === (target.n === GOLD ? 2 : target.n === CART ? 1 : 0))); this.wheels.visible = target.n === CART; this.wheels.position.y = target.n === CART ? -0.62 : 0; this.faces[1].position.y = 0.1;
+    this.wagon = target?.n === CART ? target : null; if (target && target.z > 0) this.high = target.z; const h = a && self?.alive ? a.z : 0; if (target) {
+      const k = 1 + smooth(14, C.high, h) * 1.5; this.tiny.visible = !!tiny; if (tiny) { this.tiny.position.set(tiny.x, 0.02, tiny.y); this.tiny.scale.set(k, 1, k); this.tiny.rotation.y = t * 0.2; } this.target.position.set(target.x, target.n === CART ? 0.62 : 0.02, target.y); this.target.rotation.y = -target.a; this.target.scale.set((k * target.r) / C.target, 1, (k * target.r) / C.target); this.faces.forEach((f, i) => (f.visible = i === (target.n === GOLD ? 2 : target.n === CART ? 1 : 0))); this.wheels.visible = target.n === CART; this.wheels.position.y = target.n === CART ? -0.62 : 0; this.faces[1].position.y = 0.08;
       if (target.n === GOLD && Math.random() < dt * 14) F.sparks(target.x + (Math.random() - 0.5) * 5, 0.3, target.y + (Math.random() - 0.5) * 5, 1, "#ffe88a", { speed: 1, up: 5 });
       this.land.update(t, dt, target.n === CART ? { x: target.x + Math.cos(target.a) * (target.r + 2.1), z: target.y + Math.sin(target.a) * (target.r + 2.1), a: target.a } : null, s.r);
     } else this.land.update(t, dt, null, s.r);
     // Where everybody comes down
-    n = 0; for (const [id, p] of s.players) { const b = this.k.actor(id); if (!b || !p.alive || !p.inGame || n > 31 || p.tag === WAITING || b.z < 0.4 || b.own.at.y > C.high - 3) continue; const q = 0.55 + b.z * 0.012; this.shade.set(n++, b.own.at.x, 0.16, b.own.at.z, 0, q); } this.shade.show(n);
+    n = 0; for (const [id, p] of s.players) { const b = this.k.actor(id); if (!b || !p.alive || !p.inGame || n > 31 || p.tag === WAITING || b.z < 1.2 || b.own.at.y > this.high - 3) continue; const q = (0.8 + b.z * 0.016) * smooth(1.2, 3, b.z); this.shade.set(n++, b.own.at.x, 0.16, b.own.at.z, 0, q); } this.shade.show(n);
     const falling = !!self && !!a && playing && (self.tag === FALLING || self.tag === HOLDING), flying = falling || (!!self && self.tag === OPEN && playing);
-    this.outer.visible = falling && kind !== CLOUDS; this.inner.visible = flying && kind !== CLOUDS;
+    this.outer.visible = falling && kind !== CLOUDS; this.inner.visible = flying && kind !== CLOUDS; if (self?.tag === OPEN && Math.hypot(self.mx, self.my) > 1) this.steered += dt;
     if (a && flying) {
-      const left = Math.max(0, a.z - C.brakeRoom * (kind === FAST ? 1.35 : 1)), base = 0.75 + a.z * 0.014, col = left < 6 ? "#ff4a3a" : left < 20 ? "#ffd23e" : "#ffffff"; this.inner.position.set(a.x, 0.3, a.y); this.inner.scale.setScalar(base * (left < 6 && falling ? 1 + Math.sin(t * 30) * 0.12 : 1)); this.outer.position.set(a.x, 0.3, a.y); this.outer.scale.setScalar(base + left * 0.13); this.outer.material.color.set(col); this.inner.material.color.set(falling ? col : this.k.color(this.k.me));
+      const left = Math.max(0, a.z - C.brakeRoom * (kind === FAST ? 1.35 : 1)), base = 0.75 + a.z * 0.014, col = left < 6 ? "#ff4a3a" : left < 20 ? "#ffd23e" : "#ffffff"; this.inner.position.set(a.x, 0.3, a.y); this.inner.scale.setScalar(falling ? base * 0.3 : base); this.outer.position.set(a.x, 0.3, a.y); this.outer.scale.setScalar(base + left * 0.13); this.outer.material.color.set(col); this.inner.material.color.set(this.k.color(this.k.me));
     }
-    this.pits.length > 16 && this.pits.shift(); this.pits.forEach((q, i) => this.holes.set(i, q.x, 0.02, q.z, i, 1.15)); this.holes.show(this.pits.length);
+    // Whoever is stuck in the ground made a hole, or a tear in the cloth.
+    let pits = 0, tears = 0; for (const [id, p] of s.players) { const b = this.k.actor(id), late = this.down.get(id) ?? 9; if (!b || !p.inGame || p.tag !== CRASHED || late < HOP * 0.8 || pits > 15 || tears > 15) continue; const g = 1.05 * smooth(HOP * 0.8, HOP * 1.4, late), cloth = [this.target, this.tiny].find((q) => q.visible && Math.hypot(b.x - q.position.x, b.y - q.position.z) < (q === this.tiny ? C.tiny : target?.r ?? 0)); if (cloth) this.tears.set(tears++, b.x, cloth === this.target && this.wagon ? 0.8 : 0.15, b.y, b.own.n, g); else this.holes.set(pits++, b.x, 0.02, b.y, b.own.n, g); }
+    this.holes.show(pits); this.tears.show(tears);
     // Air that rushes past, and blows to the side when there is wind.
     const blow = windOf(s, C.wind), speed = self ? self.vz : 0, count = falling && a ? (this.k.mobile ? 40 : 90) : 0; for (let i = 0; i < count; i++) { const q = (i * 0.618 + t * (0.25 + speed * 0.045)) % 1, x = a!.x + ((i * 7.31) % 26) - 13 + (q - 0.5) * blow * 2.4, z = a!.y + ((i * 4.77) % 18) - 10; this.lines.set(i, x, a!.z - 12 + q * 26, z, 0, 1, (0.4 + speed * 0.05) * Math.sin(q * Math.PI), 1, 0, -blow * 0.07); } this.lines.show(count);
     this.scarf.update(t, blow);
     // The closer the ground, the faster it beeps. In the clouds that is all you have.
-    if (falling && a && a.z < C.high * 0.55) { const far = Math.max(0, a.z - C.brakeRoom) / (C.high * 0.55); if ((this.beep -= dt) <= 0) { this.beep = 0.07 + far * 0.8; sound("tick", 0.45 + (1 - far) * 0.5, 0.8 + (1 - far) * 0.7); } } else this.beep = 0;
-    if (falling && (this.wind -= dt) < 0) { this.wind = 0.42; noise("wind", 0.28 + 0.3 * (1 - (a?.z ?? 0) / C.high), 0.8 + speed * 0.015); }
+    if (falling && a && a.z < this.high * 0.55) { const far = Math.max(0, a.z - C.brakeRoom) / (this.high * 0.55); if ((this.beep -= dt) <= 0) { this.beep = 0.07 + far * 0.8; sound("tick", 0.45 + (1 - far) * 0.5, 0.8 + (1 - far) * 0.7); } } else this.beep = 0;
+    if (falling && (this.wind -= dt) < 0) { this.wind = 0.42; noise("wind", 0.28 + 0.3 * (1 - (a?.z ?? 0) / this.high), 0.8 + speed * 0.015); }
     if (falling && a && a.z < 30 && speed > 12) F.shake(dt * 0.9);
   }
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
-    const s = this.k.state(), C = this.k.content().chute.main, up = innerHeight > innerWidth, wide = up ? 1.42 : 1, E = this.eye, dt = 1 / 60, target = [...s.things.values()].find((t) => t.kind === "target");
+    const s = this.k.state(), C = this.k.content().chute.main, up = innerHeight > innerWidth, wide = up ? 1.42 : 1, E = this.eye, dt = 1 / 60, target = [...s.things.values()].find((t) => t.kind === "target" && t.n !== SMALL);
     if (overview || !self) {
       E.on = false;
       if (s.phase === "results") {
-        // Whoever won, with the two who stand closest.
-        const all = [...s.players.values()].filter((p) => p.alive && p.inGame), w = all.find((p) => p.place === 1);
-        if (w) { const near = all.filter((p) => p !== w).sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y)).slice(0, 2).filter((p) => Math.hypot(p.x - w.x, p.y - w.y) < 7), xs = [w, ...near].map((p) => p.x), cx = (Math.min(...xs) + Math.max(...xs)) / 2, front = Math.max(w.y, ...near.map((p) => p.y)), far = 5.6 + (Math.max(...xs) - Math.min(...xs)) * 0.75, x = w.x + (cx - w.x) * (up ? 0.5 : 0.8), h = w.tag === LANDED && this.wagon ? 0.7 : 0; return { from: [x + 0.4, 2.3 + h, front + far * wide], to: [x, 1.05 + h, w.y] }; }
+        // Everybody in a row for the photo, and whoever won in the middle.
+        const all = [...s.players.values()].filter((p) => p.inGame), w = all.find((p) => p.place === 1); if (w) { const far = up ? 9.6 : Math.min(8.4, 5.2 + all.length * 0.4); return { from: [w.x + 0.5, 2.5, w.y + far], to: [w.x, up ? 1.7 : 1.35, w.y] }; }
       }
       const a = this.time * 0.05; return { from: [Math.sin(a) * 6, 24, 46], to: [Math.sin(a) * 6 + (innerWidth > 860 ? 6 : 0), 6, -14] };
     }
@@ -265,15 +293,20 @@ export class ChuteStage extends Stage {
       let air = 0; for (const q of s.players.values()) if (q.inGame && (q.tag === OPEN || q.tag === FALLING) && q.z > 1.5) air = 1; this.air += (air - this.air) * 0.05;
       const gap = Math.hypot(p.x - tx, p.z - ty), k = Math.max(0.35, Math.min(0.62, 3 / (gap + 0.1))), x = p.x + (tx - p.x) * k, y = Math.max(p.z, ty + 0.8), far = 6.6 + Math.min(4, Math.abs(p.x - tx) * 0.5) + this.air * 2.6; from = [x + 0.5, 2.5 + this.air * 0.7, y + far * wide]; to = [x, 1.5 + this.air * 1.5, y - 2];
     } else {
-      // In the plane you see everybody's face. Then along with your own fall, close to the edge of what fits: you above, and where you come down below, but never behind the buttons.
-      const open = self.tag === OPEN, low = smooth(14, 1, z), long = (7.2 + (open ? 3.8 : 0)) * wide, most = up ? (open ? 0.2 : 0.25) : 0.2, below = up ? -0.02 - low * 0.05 : 0.15 - low * 0.05;
-      let tip = 0.2 + 0.26 * smooth(1, 12, z) + 0.6 * smooth(8, 60, z); const need = Math.max(0, ty - p.z + 5) * smooth(34, 12, z); let az = Math.max(Math.cos(tip) * long, need), ay = 1 + Math.sin(tip) * long;
-      for (let i = 0; i < 3; i++) { const ground = Math.atan2(z + ay, az), gap = ground - below - most - tip; if (gap > 0) { tip = Math.min(1.32, tip + gap); az = Math.max(Math.cos(tip) * long, need); ay = 1 + Math.sin(tip) * long; } }
-      const ground = Math.atan2(z + ay, az), pitch = Math.max(tip - 0.1, ground - below), x = p.x + Math.max(-2.5, Math.min(2.5, (tx - p.x) * 0.3)) * smooth(40, 14, z), H = C.high, k = self.tag === WAITING && on < 0 ? 0 : smooth(0.35, 1.5, on), near = 9.6 * wide, px = p.x * 0.3;
-      from = [px + (x - px) * k, H + 2.5 + (z + ay - H - 2.5) * k, near + (p.z + az - near) * k]; const f = 10, q = [x, z + ay - Math.sin(pitch) * f, p.z + az - Math.cos(pitch) * f], w = [px, H + 1.5, -2]; to = [w[0] + (q[0] - w[0]) * k, w[1] + (q[1] - w[1]) * k, w[2] + (q[2] - w[2]) * k]; from[1] = Math.max(2.3, from[1]);
+      // In the plane you see everybody's face. After that you always hang at the same height in the picture: below the clock and above the buttons.
+      const V = this.view, open = self.tag === OPEN, tan = 0.4245, flat = !up && innerHeight < 520, top = up ? 0.36 : flat ? 0.43 : 0.38, over = Math.atan((1 - 2 * top) * tan), below = up ? 0.09 : 0.19;
+      const held = self.tag === HOLDING || [...s.players.values()].some((q) => q.tag === HOLDING && q.hold === this.k.me), long = (7.4 + (open ? 3.6 : 0) + (held ? 1.2 : 0)) * wide, need = Math.max(0, ty - p.z + 5) * smooth(34, 12, z); let tip = 0.2 + 0.26 * smooth(1, 12, z) + 0.6 * smooth(8, 60, z);
+      // Steep enough to see where you come down as well.
+      for (let i = 0; i < 4; i++) { const az = Math.max(Math.cos(tip) * long, need), gap = Math.atan2(z + 0.9 + Math.sin(tip) * long, az) - below - over - tip; if (gap > 0) tip = Math.min(1.34, tip + gap); }
+      // While somebody hangs on a leg you can't open anyway, so then you see who it is.
+      if (held) tip += (Math.min(tip, 0.62) - tip) * smooth(16, 26, z);
+      const look = Math.max(-1, Math.min(1, (tx - p.x) * 0.12)) * (up ? 0.9 : 2.4) * smooth(40, 14, z), soft = V.on ? 0.085 : 1; V.on = true; V.tip += (tip - V.tip) * soft; V.long += (long - V.long) * soft; V.side += ((held ? 3.4 : 0) - V.side) * soft; V.look += (look - V.look) * soft;
+      const az = Math.max(Math.cos(V.tip) * V.long, need), cy = Math.max(2.1, z + 0.9 + Math.sin(V.tip) * V.long), flatFar = Math.hypot(V.side, az), pitch = Math.atan2(cy - z - 0.9, flatFar) + over, x = p.x + V.look, f = 10, sx = V.side / flatFar, sz = az / flatFar;
+      const H = this.high, k = self.tag === WAITING && on < 0 ? 0 : smooth(0.35, 1.5, on), near = 9.6 * wide, px = p.x * 0.3, cx = x + V.side, cz = p.z + az; if (self.tag === WAITING) V.on = false;
+      from = [px + (cx - px) * k, H + 2.5 + (cy - H - 2.5) * k, near + (cz - near) * k]; const q = [cx - sx * Math.cos(pitch) * f, cy - Math.sin(pitch) * f, cz - sz * Math.cos(pitch) * f], w = [px, H + 1.5, -2]; to = [w[0] + (q[0] - w[0]) * k, w[1] + (q[1] - w[1]) * k, w[2] + (q[2] - w[2]) * k]; from[1] = Math.max(2.1, from[1]);
     }
     // Along with your own fall at once, and everything else smoothly.
-    const free = !calm && self.tag !== WAITING, cut = !E.on || Math.abs(from[1] - E.y) > 45, q = cut ? 1 : calm ? 0.09 : 0.13, was = E.on ? E.y : from[1]; E.on = true;
+    const free = !calm && self.tag !== WAITING && on > 1.5, cut = !E.on || Math.abs(from[1] - E.y) > 45, q = cut || free ? 1 : calm ? 0.09 : 0.13 + 0.87 * smooth(0.6, 1.5, on), was = E.on ? E.y : from[1]; E.on = true;
     E.x += (from[0] - E.x) * q; E.z += (from[2] - E.z) * q; E.y = free ? from[1] : was + (from[1] - was) * q; E.tx += (to[0] - E.tx) * q; E.tz += (to[2] - E.tz) * q; E.ty = free ? to[1] : E.ty + (to[1] - E.ty) * q;
     return { from: [E.x, E.y, E.z], to: [E.tx, E.ty, E.tz] };
   }
@@ -286,8 +319,9 @@ export class ChuteStage extends Stage {
     if (f.what === "jump") { sound("whoom", 0.5); noise("cheer", 0.35, 1.25); play("throw", 0.8, 2); noise("whoosh", 0.8, 0.7); if (kindOf(this.k.state().beat) === FAST) play("dash", 0.7, 2); }
     if (f.what === "open") { this.opened.set(f.id, f.n); noise("flap", near, 1); play("wall", near * 0.6, 1); this.bits.throw(f.x, f.n + 2.4, f.y, 8, "#ffffff", { speed: 5, up: 3, size: 0.1, life: 0.4 }); if (mine) F.shake(0.4); }
     if (f.what === "grab") { play("chip", near + 0.2, 1.4); noise("boing", near, 1.3); }
-    if (f.what === "stuck") { play("boo", near, 1); if (mine) F.shake(0.3); }
+    if (f.what === "stuck") { const v = this.k.actor(f.id); if (v) v.own.slip = 1; play("boo", near, 1); if (mine) F.shake(0.3); }
     if (f.what === "ring") { noise("coin", near + 0.15); this.bits.throw(f.x, f.n, f.y, 14, "#ffd23e", { speed: 7, up: 4, size: 0.12, life: 0.5 }); F.ring(f.x, f.y, 3, "#ffe27a", 0.3, f.n); if (mine) F.shake(0.12); }
+    if (f.what === "bowl" || f.what === "aboard") { const v = this.k.actor(f.id); if (v) { v.own.arc = 1; if (f.what === "bowl") v.hero.act("hit"); } noise("boing", near * 0.7, 1.2); if (f.what === "bowl") F.star(f.x, 1, f.y, 0.5); }
     if (f.what === "goose") { noise("goose", near + 0.2); this.bits.throw(f.x, f.n + 0.8, f.y, 22, "#ffffff", { speed: 4, up: 4, size: 0.17, life: 1.2, gravity: 3, flat: 0.25 }); if (mine) { F.shake(0.5); navigator.vibrate?.(80); } }
     if (f.what === "boing") { noise("boing", near + 0.1, 0.7); for (const t of this.k.state().things.values()) if (t.kind === "balloon") F.ring(f.x, f.y, 2.6, "#ffffff", 0.35, f.n); this.root.traverse((o) => { if (o.userData.o && o.userData.hit !== undefined) o.userData.hit = 1; }); if (mine) F.shake(0.35); }
     if (f.what === "land") { noise("thud", near * 0.6, 1.4); F.dust(f.x, f.y, 6, { color: "#cfe0a0", speed: 3 }); }
@@ -298,14 +332,16 @@ export class ChuteStage extends Stage {
       this.best = who ? `${low[0] === this.k.me ? "You" : who.name} opened last, at ${Math.round(low[1])} m` : "";
     }
     if (f.what === "crash") {
-      this.pits.push({ x: f.x, z: f.y }); this.land.crowd.joy = 0.6; noise("ooh", 0.5); sound("plop", near + 0.3); play("smash", near + 0.2, 2); play("boom", near * 0.7); F.ring(f.x, f.y, 3, "#e8d8a8", 0.4);
+      this.land.crowd.joy = 0.6; noise("ooh", 0.5); sound("plop", near + 0.3); play("smash", near + 0.2, 2); play("boom", near * 0.7); F.ring(f.x, f.y, 3, "#e8d8a8", 0.4);
       this.bits.throw(f.x, 0.3, f.y, 22, "#7a5236", { speed: 6, up: 9, size: 0.16, life: 0.9 }); this.bits.throw(f.x, 0.3, f.y, 10, "#6fae3c", { speed: 5, up: 7, size: 0.13, life: 1 }); this.bits.throw(f.x, 0.3, f.y, 8, col, { speed: 5, up: 7, size: 0.12, life: 0.9 }); F.dust(f.x, f.y, 8, { color: "#d8c49a", speed: 5, size: 0.8 }); if (mine) { F.shake(1); navigator.vibrate?.(200); }
     }
     return true;
   }
-  override buttons(p: Player): [string, string] { return p.tag >= OPEN ? ["", ""] : [p.tag === HOLDING ? "Let go" : "Open", "Grab"]; }
+  override buttons(p: Player): [string, string] { return p.tag >= OPEN ? ["", ""] : [p.tag === HOLDING ? "Let go" : this.holder(p) ? "Shake" : "Open", "Grab"]; }
   override how(): [string, string] { return ["Open your parachute", "Keep it pressed to hold somebody"]; }
-  override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / Math.max(0.1, this.k.content().chute.main.grabPause) : p.tag === WAITING ? 0.5 : 1; }
+  private holder(p: Player): Player | undefined { for (const q of this.k.state().players.values()) if (q.tag === HOLDING && this.k.state().players.get(q.hold) === p) return q; return undefined; }
+  /** While somebody holds you, the button fills up until you are free. Every press helps. */
+  override ready(p: Player, b: 0 | 1): number { const by = b ? undefined : this.holder(p); if (by) return Math.max(0, Math.min(0.99, 1 - by.meter / this.k.content().chute.main.holdTime)); return b ? 1 - p.dashCd / Math.max(0.1, this.k.content().chute.main.grabPause) : p.tag === WAITING ? 0.5 : 1; }
   /** How much this jump was worth, counting up over your head. */
   override plate(p: Player): string {
     if (p.tag < LANDED) return ""; let id = ""; for (const [k, q] of this.k.state().players) if (q === p) id = k;
@@ -315,9 +351,9 @@ export class ChuteStage extends Stage {
   override status(p?: Player): string {
     if (!p) return "";
     const s = this.k.state(), kind = kindOf(s.beat), jumps = this.k.content().chute.main.jumps;
-    if (p.tag === WAITING) return s.beat === jumps - 1 ? "Last jump! It counts double" : kind === CLOUDS ? "Clouds! Listen for the beeps" : kind === FAST ? "This time you fall faster" : kind === WIND ? "Windy! Steer against it" : `Jump ${s.beat + 1} of ${jumps}`;
-    if (p.tag === FALLING || p.tag === HOLDING) { const by = [...s.players.values()].find((q) => q.tag === HOLDING && q.hold === this.k.me); return by ? `${by.name} holds you! Press Open to shake them off` : kind === CLOUDS ? "??? m" : p.z < this.k.content().chute.main.brakeRoom * (kind === FAST ? 1.7 : 1.35) + 1 ? "Open now!" : `${Math.round(p.z)} m`; }
-    return p.tag === OPEN ? (p.pace > 1 ? "Somebody hangs on to you: too heavy!" : "Steer to the target") : p.tag === CRASHED ? "Too late!" : this.best;
+    if (p.tag === WAITING) return s.beat === jumps - 1 ? "Last jump! It counts double" : this.high < this.k.content().chute.main.high * 0.75 ? "Low plane! Be quick" : s.beat === 1 ? "Purple is small, and worth more" : kind === CLOUDS ? "Clouds! Listen for the beeps" : kind === FAST ? "This time you fall faster" : kind === WIND ? "Windy! Steer against it" : `Jump ${s.beat + 1} of ${jumps}`;
+    if (p.tag === FALLING || p.tag === HOLDING) { const by = [...s.players.values()].find((q) => q.tag === HOLDING && q.hold === this.k.me); return by ? `${by.name} has your leg! Keep pressing` : kind === CLOUDS ? "??? m" : p.z < this.k.content().chute.main.brakeRoom * (kind === FAST ? 1.7 : 1.35) + 1 ? "Open now!" : `${Math.round(p.z)} m`; }
+    return p.tag === OPEN ? (p.pace > 1 ? "Somebody hangs on to you: too heavy!" : this.steered < 1.2 ? "Steer to the target" : "") : p.tag === CRASHED ? "Too late!" : this.best;
   }
 }
 
@@ -338,7 +374,7 @@ function canopy(color: string): THREE.Group {
 /** Two loose ends of cloth for everybody, which flap in the air that rushes past. One draw call. */
 class Scarves {
   readonly mesh: THREE.Mesh; private at: THREE.BufferAttribute; private rgb: THREE.BufferAttribute; private who: { c: THREE.Color; key: string; x: number; y: number; z: number; up: number; on: number }[];
-  private static L = 7;
+  private static L = 7; private gone: boolean[] = [];
   constructor(private max: number) {
     const L = Scarves.L, g = new THREE.BufferGeometry(), index: number[] = []; this.who = Array.from({ length: max / 2 }, () => ({ c: new THREE.Color(), key: "", x: 0, y: 0, z: 0, up: 0, on: 0 })); this.at = new THREE.BufferAttribute(new Float32Array(max * L * 2 * 3), 3); this.rgb = new THREE.BufferAttribute(new Float32Array(max * L * 2 * 3), 3);
     for (let s = 0; s < max; s++) for (let i = 0; i + 1 < L; i++) { const k = (s * L + i) * 2; index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
@@ -346,7 +382,12 @@ class Scarves {
   }
   set(i: number, color: string, x: number, y: number, z: number, up: number, on: number): void { const w = this.who[i]; if (!w) return; if (w.key !== color) { w.key = color; w.c.set(color).offsetHSL(0.04, 0.1, 0.12); } w.x = x; w.y = y; w.z = z; w.up += (up - w.up) * 0.2; w.on = on; }
   update(t: number, blow: number): void {
-    const L = Scarves.L; for (let s = 0; s < this.max; s++) { const w = this.who[s >> 1], side = s % 2 ? 1 : -1; for (let i = 0; i < L; i++) { const e = i / (L - 1), far = e * (0.75 + 0.35 * (s % 2)) * w.on, k = (s * L + i) * 2, wave = Math.sin(t * (16 + side * 2) - e * 6 + s) * 0.16 * e, x = w.x + side * (0.1 + e * 0.12) + wave + blow * far * 0.05, y = w.y + far * (w.up * 1.9 - (1 - w.up) * 0.75), z = w.z - 0.25 - far * 0.25 + Math.cos(t * 13 - e * 5 + s) * 0.09 * e; const h = 0.085 * w.on; this.at.setXYZ(k, x - h, y, z); this.at.setXYZ(k + 1, x + h, y, z + 0.03); const d = i % 2 ? 1 : 0.8; for (const q of [k, k + 1]) this.rgb.setXYZ(q, w.c.r * d, w.c.g * d, w.c.b * d); } }
+    const L = Scarves.L; for (let s = 0; s < this.max; s++) { const w = this.who[s >> 1]; if (w.on < 0.01) { if (this.gone[s]) continue; this.gone[s] = true; for (let i = 0; i < L * 2; i++) this.at.setXYZ(s * L * 2 + i, 0, -500, 0); continue; } this.gone[s] = false; const side = s % 2 ? 1 : -1; for (let i = 0; i < L; i++) { const e = i / (L - 1), far = e * (0.75 + 0.35 * (s % 2)) * w.on, k = (s * L + i) * 2, wave = Math.sin(t * (16 + side * 2) - e * 6 + s) * 0.16 * e, x = w.x + side * (0.1 + e * 0.12) + wave + blow * far * 0.05, y = w.y + far * (w.up * 1.9 - (1 - w.up) * 0.75), z = w.z - 0.25 - far * 0.25 + Math.cos(t * 13 - e * 5 + s) * 0.09 * e; const h = 0.085 * w.on; this.at.setXYZ(k, x - h, y, z); this.at.setXYZ(k + 1, x + h, y, z + 0.03); const d = i % 2 ? 1 : 0.8; for (const q of [k, k + 1]) this.rgb.setXYZ(q, w.c.r * d, w.c.g * d, w.c.b * d); } }
     this.at.needsUpdate = this.rgb.needsUpdate = true;
   }
+}
+/** A disc that is dark in the middle and nothing at the edge, to multiply with what is below. */
+function soft(): THREE.BufferGeometry {
+  const N = 28, R = 6, at: number[] = [], rgb: number[] = [], index: number[] = []; for (let r = 0; r <= R; r++) for (let i = 0; i < N; i++) { const a = (i / N) * 6.283, d = r / R, k = 1 - 0.5 * (1 - d * d) ** 1.5; at.push(Math.cos(a) * d, 0, Math.sin(a) * d); rgb.push(k * 0.98, k, k); if (r < R) { const o = r * N + i, q = r * N + ((i + 1) % N); index.push(o, q, o + N, q, q + N, o + N); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3)); g.setIndex(index); return g;
 }
