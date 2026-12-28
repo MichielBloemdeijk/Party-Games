@@ -19,6 +19,7 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 - **The wall falls** and nobody can move or get hurt for a few seconds, because everybody goes to look at it. Whoever stood next to it is thrown back.
 - **An arrow** and a glowing trail on the floor show the way to their core. When your own core is under attack they point back to it instead.
 - **The last stand**: after a while everybody comes back, all cores go out, and the cave comes down from the outside to the middle. What was left of a core turns into lives: one for every third. So hitting a core counts, also when it doesn't break, and every round ends with a fight. The hearts next to the names say how many lives everybody has.
+- **Rounds**: the first clan with two rounds wins the match, and Quick Raid is only one round. The lights under the name of a clan are the rounds it has won, and the card and the end of every round say the score.
 - **Four mountains**: The Old Mountain, Lava Mountain, The Great Cavern (a large open middle, so more bows) and The Honeycomb (many small caves with thin walls). Each works for 2, 3 and 4 clans.
 - **Lava** burns and slows you down. Dig around it, dash over it, or put a barricade on it: that is a bridge for everybody, until a bomb hits it. Whoever knocks you in gets the knockout.
 - **Surprises** before the wall falls: an earthquake opens tunnels, and a gem vein appears and flashes on the map. The same for every clan, at another moment every round. The host can turn them off.
