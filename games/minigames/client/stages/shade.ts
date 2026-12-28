@@ -4,7 +4,7 @@ import { software } from "../../../../core/client/device.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { clock, edgeLight } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
-import { COMES, FLIES, HEAD, HIGH, IN, JUMP, LUMPS, SHAKES, WALKS, WARN, mad, shadowLength, shadowOf, tide } from "../../rules/shade.ts";
+import { COMES, FLIES, HEAD, HIGH, IN, JUMP, LUMPS, SHAKES, STANDS, WALKS, WARN, mad, pushAt, shadowLength, shadowOf, tide } from "../../rules/shade.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, mat, paint, put } from "../shapes.ts";
@@ -94,8 +94,16 @@ export class ShadeStage extends Stage {
   private goal = { x: 0, y: 0 };
   /** The nearest shade that stays for a while. */
   private haven(x: number, y: number): { x: number; y: number; d: number } | null {
-    let best: { x: number; y: number; d: number } | null = null; const f = sunny.fall.value;
-    for (const t of this.k.state().things.values()) { const c = t.kind === "cloud" ? { x: t.x, y: t.y } : t.kind === "parasol" && (t.n === 0 || t.n === WALKS) ? { x: t.x + f.x * f.z * HIGH, y: t.y + f.y * f.z * HIGH } : null; if (!c) continue; const d = Math.hypot(c.x - x, c.y - y) - t.r; if (!best || d < best.d) best = { ...c, d }; }
+    const s = this.k.state(), soon = s.beat === WARN || s.beat === JUMP, f = sunny.fall.value;
+    const dx = (soon ? Math.cos(this.nextAim) : f.x) * f.z * HIGH, dy = (soon ? Math.sin(this.nextAim) : f.y) * f.z * HIGH;
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const t of s.things.values()) {
+      const parasol = t.kind === "parasol" && (t.n === STANDS || t.n === WALKS);
+      if (!parasol && t.kind !== "cloud") continue;
+      const cx = t.x + (parasol ? dx : 0), cy = t.y + (parasol ? dy : 0), d = Math.hypot(cx - x, cy - y) - t.r;
+      if (Math.hypot(cx, cy) - t.r > s.r || (best && best.d <= d)) continue;
+      best = { x: cx, y: cy, d };
+    }
     return best;
   }
 
@@ -175,6 +183,15 @@ export class ShadeStage extends Stage {
     // Hot feet: jumping, with both arms in the air.
     if (hot > 0.72 && !p.tag && p.stun <= 0) { pose.arms = "up"; a.hero.obj.position.y = Math.abs(Math.sin(T * 11 + a.x)) * 0.34; pose.spin = Math.sin(T * 17) * 0.25; }
     if (hot > 0.55) pose.lean = Math.sin(T * 9) * 0.12;
+    // A missed push leaves you face down for the counter. Brace, skid, then get back up.
+    if (own.trip) {
+      const duration = this.k.content().shade.main.stumble;
+      if (p.stun <= 0 || !duration) own.trip = false;
+      else {
+        const skid = Math.min(1, (duration - p.stun) * 7, p.stun * 4);
+        pose.lean = Math.max(0, skid) * 1.24; pose.arms = "up"; pose.speed = 0;
+      }
+    }
     own.puff = (own.puff ?? 0) + pose.dt * (hot > 0.8 ? 16 : hot > 0.5 ? 8 : hot > 0.3 && !p.tag ? 3.5 : 0);
     if (software) own.puff = 0;
     while (own.puff > 1) {
@@ -207,6 +224,30 @@ export class ShadeStage extends Stage {
   }
   private spot: Spot = { x: 0, y: 0, r: 0.3 }; private want: Spot = { x: 0, y: 0, r: 0.3 }; private flight = 0; private after = 0;
 
+  private canCounter = false;
+  private guide(me: Player): void {
+    const s = this.k.state(), S = this.k.content().shade.main, a = this.k.actor(this.k.me);
+    if (!a) return;
+    let aimed = false;
+    if (me.dashCd <= 0 && me.stun <= 0) for (const [id, p] of s.players) {
+      if (id === this.k.me) continue;
+      const hit = pushAt(a, p, S), target = this.k.actor(id);
+      if (hit === "miss" || !target) continue;
+      const x = target.x - a.x, y = target.y - a.y, d = Math.hypot(x, y) || 1;
+      const counter = hit === "counter", color = counter ? "#ffb20e" : "#ffffff", length = (counter ? 2.4 : 1.65) / d;
+      this.k.marks.line(target.x, target.y, target.x + x * length, target.y + y * length, color, { width: 0.27, urgent: counter ? 0.65 : 0 });
+      this.k.marks.ring(target.x, target.y, 0.95, color, { width: 0.12, urgent: counter ? 0.65 : 0 });
+      this.canCounter ||= counter; aimed = true;
+    }
+    // When the sun is about to jump, point to the landing patch, even from the old shade.
+    const jumping = s.beat === WARN || s.beat === JUMP;
+    if (aimed || me.tag === 2 || (!jumping && (me.tag || (!this.k.mobile && me.meter < 0.55)))) return;
+    const h = this.haven(a.x, a.y);
+    if (!h || h.d < 0.5) return;
+    const d = Math.hypot(h.x - a.x, h.y - a.y), x = (h.x - a.x) / d, y = (h.y - a.y) / d, far = Math.min(d, 2.6);
+    this.k.marks.line(a.x + x * 0.65, a.y + y * 0.65, a.x + x * far, a.y + y * far, "#1f7fe0", { width: 0.25, urgent: me.meter > 0.6 ? 0.75 : 0 });
+  }
+
   // ---------------------------------------------------------------- every frame
 
   override update(dt: number): void {
@@ -221,7 +262,7 @@ export class ShadeStage extends Stage {
     for (const [id, p] of s.players) {
       const a = this.k.actor(id); if (!a || !p.alive || !p.inGame || n >= PEOPLE) continue;
       this.redden(a, p, dt); sunny.folk.value[n].set(a.x, a.y, size, 1);
-      this.heat.setXYZ(n, p.shield > 0 ? 0 : p.meter, p.tag, live ? 1 : 0); this.m.makeScale(size, 1, size).setPosition(a.x, 0.035, a.y); this.gauge.setMatrixAt(n, this.m); n++;
+      this.heat.setXYZ(n, p.shield > 0 ? 0 : p.meter, p.tag ? 1 : 0, live ? 1 : 0); this.m.makeScale(size, 1, size).setPosition(a.x, 0.035, a.y); this.gauge.setMatrixAt(n, this.m); n++;
     }
     sunny.many.value = n; this.crabs.update(dt, T, sunny.folk.value, n, s.phase === "results"); this.gauge.count = n; this.gauge.instanceMatrix.needsUpdate = this.heat.needsUpdate = true;
     for (const t of s.things.values()) {
@@ -239,8 +280,8 @@ export class ShadeStage extends Stage {
       if (next.w > 0.05) for (let i = 0; i < k; i++) { const q = sunny.poles.value[i], top = sunny.tops.value[i]; if (q.w > 0.5 && q.w < 1.5 && top.w > -50) this.k.marks.ring(q.x + next.x * next.z, q.y + next.y * next.z, top.z, "#1f4f9e", { width: 0.12, alpha: next.w * 0.9 }); }
     }
     this.water(dt, live);
-    // On a phone not all shade is in the picture, so an arrow at your feet points to it.
-    if (live && me?.alive && !me.tag && innerWidth < innerHeight) { const a = this.k.actor(this.k.me), h = a && this.haven(a.x, a.y); if (a && h && h.d > 1.2) { const d = Math.hypot(h.x - a.x, h.y - a.y), x = (h.x - a.x) / d, y = (h.y - a.y) / d; this.k.marks.line(a.x + x * 1.1, a.y + y * 1.1, a.x + x * 2.4, a.y + y * 2.4, "#1f7fe0", { width: 0.2, urgent: me.meter > 0.6 ? 1 : 0 }); } }
+    this.canCounter = false;
+    if (live && me?.alive) this.guide(me);
     // The sun itself: over the sea, closer and closer.
     const late = Math.min(1, s.timer / S.time), noon = live && mad(s, S) ? 1 : 0, wild = on ? Math.min(1, late * 0.45 + noon * 0.4 + (s.beat === WARN ? 0.35 : 0) + (s.beat === JUMP ? 0.5 : 0)) : 0, over = s.phase === "results"; this.mad += ((over ? 0 : wild) - this.mad) * Math.min(1, dt * 6);
     // In the last seconds the whole beach is on fire.
@@ -305,7 +346,7 @@ export class ShadeStage extends Stage {
     if (f.what === "tide") { sound("whoom", 0.9, 0.6); play("fall", 0.5, 0.4); }
     if (f.what === "crab") { sound("ding", 0.8, 0.8); sound("plop", 0.9, 0.6); F.ring(f.x, f.y, 2, "#ff8a62", 0.6); }
     if (f.what === "counter") { this.k.actor(f.id)?.hero.act("throw"); play("hit", near * 1.2, 0.7); sound("whoom", near, 1.5); const x = f.x + Math.cos(f.a) * 0.9, y = f.y + Math.sin(f.a) * 0.9; F.star(x, 1, y, 2); F.ring(x, y, 2.4, "#fff1a8", 0.35); F.dust(x, y, 14, { color: "#f6d79c", a: f.a, cone: 0.7, speed: 8 }); F.shake(mine ? 0.35 : 0.12 * near); }
-    if (f.what === "push" || f.what === "miss") { this.k.actor(f.id)?.hero.act("throw"); play(f.what === "push" ? "hit" : "dash", near); F.dust(f.x, f.y, 3, { color: "#f6d79c", a: f.a + Math.PI, cone: 1, speed: 3 }); if (f.what === "push") F.star(f.x + Math.cos(f.a) * 0.8, 1, f.y + Math.sin(f.a) * 0.8, 1); }
+    if (f.what === "push" || f.what === "miss") { const a = this.k.actor(f.id); if (a) { a.hero.act("throw"); a.own.trip = f.what === "miss"; } play(f.what === "push" ? "hit" : "dash", near); F.dust(f.x, f.y, 3, { color: "#f6d79c", a: f.a + Math.PI, cone: 1, speed: 3 }); if (f.what === "push") F.star(f.x + Math.cos(f.a) * 0.8, 1, f.y + Math.sin(f.a) * 0.8, 1); }
     if (f.what === "scorch") { sound("sizzle", near * 1.1, 1.3); F.ring(f.x, f.y, 1.3, "#ff4a12", 0.4); F.smoke(f.x, 0.3, f.y, 5, "#ffffff", { speed: 2, up: 1.6, size: 0.35, life: 0.6, alpha: 0.5 }); if (mine) { F.shake(0.2); navigator.vibrate?.(60); } }
     if (f.what === "lens") { play("boo", near * 0.7); sound("ding", near * 0.6, 0.7); }
     if (f.what === "swell") { sound("whoom", 0.8, 0.5); sound("whistle", 0.35, 0.8); }
@@ -328,7 +369,7 @@ export class ShadeStage extends Stage {
     return true;
   }
   /** How hot somebody is. Only you, and whoever is nearly done. */
-  override plate(p: Player): string { return p.alive && (p.meter > 0.85 || p === this.k.state().players.get(this.k.me)) ? `${Math.round(37 + p.meter * 13)}°` : ""; }
+  override plate(p: Player): string { return p.alive && (p.meter > 0.85 || p === this.k.state().players.get(this.k.me)) ? `${Math.floor(37 + Math.min(1, p.meter) * 13)}°` : ""; }
   override haunt(): [string, string] { return ["Burn", "Hold a burning glass over somebody. If they burn, you are back"]; }
   override buttons(): [string, string] { return ["Push", ""]; }
   override how(): [string, string] { return ["Push somebody out of the shade", ""]; }
@@ -337,10 +378,12 @@ export class ShadeStage extends Stage {
     const s = this.k.state(), S = this.k.content().shade.main;
     if (!p?.alive || s.phase !== "playing") return "";
     let wave: Thing | undefined, wind = false, ice = false; for (const t of s.things.values()) { if (t.kind === "wave") wave = t; else if (t.kind === "ice") ice = true; else if (t.kind === "parasol" && t.n) wind = true; }
-    if (s.beat === WARN || s.beat === JUMP) return "The sun jumps! Run!";
+    if (this.canCounter) return "Push now for a counter!";
+    if (s.beat === WARN) return "Run to the dotted rings!";
+    if (s.beat === JUMP) return "The shade moves!";
     if (wave && wave.n === COMES) return "A big wave! It cools you down";
     if (S.time - s.timer < S.zenith) return "Hotter and hotter! Hold on!"; if (tide(s, S) > 0 && S.time - s.timer > S.noon - 5) return "The crab has the last shade!";
     if (mad(s, S)) return "The sun goes mad!";
-    return !p.tag && p.meter > 0.65 ? "You are burning!" : s.timer < 5 ? "Your own shadow doesn't count" : s.timer > 12 && s.timer < 17 ? "Push whoever just pushed: they fly" : wind ? "The wind takes the parasols" : ice ? "Ice cream cools you down" : "";
+    return !p.tag && p.meter > 0.65 ? "You are burning!" : s.timer < 5 ? "Find shade before 50°" : s.timer > 12 && s.timer < 17 ? "Gold arrow? Push for a counter!" : wind ? "The wind takes the parasols" : ice ? "Ice cream cools you down" : "";
   }
 }

@@ -6,7 +6,8 @@ import { Lamps } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { BAR, CLOSED, DEEP, DUCK, FOLDING, OPEN, RISING, SHUT, SOMEBODY, WARNING, lastDoor } from "../../rules/airlock.ts";
+import { BAR, CLOSED, DEEP, DUCK, FOLDING, OPEN, RISING, SHUT, SOMEBODY, WARNING, chain, gripFor, lastDoor } from "../../rules/airlock.ts";
+import { sizeOf } from "../../move.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { model } from "../models.ts";
@@ -37,8 +38,8 @@ export class AirlockStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["space", { below: "stars", look: { key: "#fff0dc", power: 3.2, from: [-0.42, 1, 0.34], sky: "#bccaff", ground: "#7a6a88", fill: 1.2, edge: "#8fd0ff", edgePower: 1.6, aurora: 0, top: "#04061a", mid: "#0c1238", horizon: "#171b48", low: "#05071a" }, grade: { bloom: 0.42, glowFrom: 1.2, vignette: 0.28 } }];
   private doors: THREE.Group[] = []; private wheel!: THREE.Group;
-  private strip = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#bfe6ff", emissiveIntensity: 1.5 });
-  private beacon = new THREE.MeshStandardMaterial({ color: "#ff4a36", emissive: "#ff2a18", emissiveIntensity: 0.3, roughness: 0.3 });
+  private strip = lit(new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#bfe6ff", emissiveIntensity: 1.5 }));
+  private beacon = lit(new THREE.MeshStandardMaterial({ color: "#ff4a36", emissive: "#ff2a18", emissiveIntensity: 0.3, roughness: 0.3 }));
   private open = 0; private alarm = 0; private wind = 0; private turn = 0;
   private screens: { ctx: CanvasRenderingContext2D; map: THREE.CanvasTexture; said: string }[] = [];
   private streaks!: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -59,6 +60,7 @@ export class AirlockStage extends Stage {
 
   build(): void {
     const root = this.root, X = this.k.state().r, Y = X * DEEP, free: (() => void)[] = [], own = <T extends { dispose(): void }>(g: T) => { free.push(() => g.dispose()); return g; };
+    own(this.strip); own(this.beacon);
     air.value.set(0, 0, 0, 0); room.value.set(X, Y);
     const cream = lit(surface("paint", { color: CREAM, second: "#cdbb9d", wear: 0.7, rough: 0.5 })), orange = lit(surface("paint", { color: ORANGE, second: "#b9531a", wear: 0.8, rough: 0.45 })), slate = lit(surface("paint", { color: SLATE, second: "#3d4f70", wear: 0.9, rough: 0.4 })), teal = lit(surface("paint", { color: TEAL, second: "#1f6a72", wear: 0.7 })), dark = lit(surface("paint", { color: DARK, second: "#1d2540", rough: 0.6 })), steel = mat(STEEL, { metal: 0.55, rough: 0.3 });
     const map = drawn(this.k.mobile ? 1024 : 2048, (g, s) => floorArt(g, s, Y / X)), ground = lit(own(solid({ map, roughness: 0.42, metalness: 0.25 })));
@@ -96,7 +98,7 @@ export class AirlockStage extends Stage {
     // The wall with the door.
     const edge = front - 0.75;
     for (const s of [-1, 1]) {
-      put(hull, bevel(5.8, HIGH + 1.5, 1.5, 0.16), cream, s * (W + 2.75), (HIGH + 1.5) / 2 - 0.3, edge); put(hull, bevel(0.75, HIGH + 1.2, 1.9, 0.16), orange, s * (W + 0.18), (HIGH + 1.2) / 2 - 0.2, edge); put(hull, bevel(3.6, 2.6, 0.2, 0.12), teal, s * (W + 3.1), 2.1, edge + 0.78); put(hull, bevel(3.2, 2.2, 0.2, 0.1), dark, s * (W + 3.1), 2.1, edge + 0.85);
+      put(hull, bevel(5.8, HIGH + 1.5, 1.5, 0.16), cream, s * (W + 2.75), (HIGH + 1.5) / 2 - 0.3, edge); put(hull, bevel(0.75, HIGH + 1.2, 1.9, 0.16), orange, s * (W + 0.18), (HIGH + 1.2) / 2 - 0.2, edge);
       put(hull, puck(0.42, 0.3, 0.06, 24), steel, s * (W + 0.18), HIGH + 1.15, edge + 0.2); put(hull, puck(0.34, 0.42, 0.12, 20), this.beacon, s * (W + 0.18), HIGH + 1.45, edge + 0.2, 1, false);
       for (let i = 0; i < 6; i++) put(hull, puck(0.1, 0.1, 0.03, 8), steel, s * (W + 0.18), 0.5 + i * 0.86, edge + 0.96).rotation.x = Math.PI / 2;
     }
@@ -115,16 +117,20 @@ export class AirlockStage extends Stage {
       const d = new THREE.Group(), z = front - 0.62, w = X + 0.1, c = (s * w) / 2, ribs = 5;
       put(d, bevel(w, HIGH + 0.1, 0.42, 0.1), slate, c, HIGH / 2, z); for (let i = 0; i < 3; i++) put(d, bevel(w - 0.9, 1.12, 0.2, 0.12), cream, c + s * 0.3, 0.82 + i * 1.42, z + 0.24); put(d, bevel(w - 1.6, 0.34, 0.12, 0.06), teal, c + s * 0.4, 2.24, z + 0.36);
       for (let i = 0; i < ribs; i++) put(d, bevel(0.14, HIGH - 0.3, 0.26, 0.05), dark, s * (1 + ((w - 1.4) * i) / (ribs - 1)), HIGH / 2, z + 0.22);
-      put(d, bevel(0.56, HIGH + 0.1, 0.62, 0.1), hazard, s * 0.29, HIGH / 2, z); bake(d); this.doors.push(d); root.add(d);
+      put(d, bevel(0.56, HIGH + 0.1, 0.62, 0.1), hazard, s * 0.29, HIGH / 2, z);
+      // The timer travels with the door, where the gallery and side walls cannot hide it.
+      const panel = Math.min(3, w * 0.55), x = c + s * 0.4;
+      put(d, bevel(panel + 0.36, panel * 0.5 + 0.34, 0.18, 0.1), steel, x, HIGH / 2, z + 0.52);
+      put(d, bevel(panel + 0.2, panel * 0.5 + 0.2, 0.12, 0.08), dark, x, HIGH / 2, z + 0.64);
+      bake(d); this.doors.push(d); root.add(d);
+      const canvas = document.createElement("canvas"); canvas.width = 256; canvas.height = 128;
+      const t = own(new THREE.CanvasTexture(canvas)); t.colorSpace = THREE.SRGBColorSpace;
+      const face = new THREE.Mesh(own(new THREE.PlaneGeometry(panel, panel * 0.5)), own(new THREE.MeshBasicMaterial({ map: t })));
+      face.position.set(x, HIGH / 2, z + 0.72); d.add(face);
+      this.screens.push({ ctx: canvas.getContext("2d")!, map: t, said: "" });
     }
     put(lock, puck(1.02, 0.24, 0.08, 40), mat(DARK, { metal: 0.3 }), 0, 0, 0).rotation.x = Math.PI / 2; const ring = own(new THREE.TorusGeometry(0.8, 0.15, 12, 40)); put(lock, ring, orange, 0, 0, 0.22); for (let i = 0; i < 3; i++) { const o = put(lock, bevel(1.5, 0.19, 0.18, 0.06), orange, 0, 0, 0.2); o.rotation.z = (i * Math.PI) / 3; } put(lock, puck(0.3, 0.36, 0.08, 24), steel, 0, 0, 0.24).rotation.x = Math.PI / 2;
     bake(lock); lock.position.set(0, HIGH / 2, front - 0.12); root.add(lock);
-    // Two screens above the door that count.
-    for (const s of [-1, 1]) {
-      const c = document.createElement("canvas"); c.width = 256; c.height = 128; const t = own(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace;
-      const face = new THREE.Mesh(own(new THREE.PlaneGeometry(2.3, 1.15)), own(new THREE.MeshBasicMaterial({ map: t }))); face.position.set(s * (W + 3.1), 2.1, edge + 0.97); face.scale.setScalar(1.35); root.add(face); this.screens.push({ ctx: c.getContext("2d")!, map: t, said: "" });
-    }
-
     // Space.
     this.planet = new THREE.Group(); const sphere = own(new THREE.SphereGeometry(1, 96, 64)), sun = { value: new THREE.Vector3(-0.62, 0.7, 0.36).normalize() };
     const vert = "varying vec3 n, w, q; void main() { q = position; n = normalize(mat3(modelMatrix) * position); vec4 a = modelMatrix * vec4(position, 1.); w = a.xyz; gl_Position = projectionMatrix * viewMatrix * a; }";
@@ -325,16 +331,46 @@ export class AirlockStage extends Stage {
     }
   }
 
-  private write(text: string, color: string): void {
+  private write(text: string, color: string, seconds: number): void {
+    // One segment goes out each second. It changes colour when it is time to grab.
+    const bars = Math.min(8, seconds), key = text + color + bars;
     for (const s of this.screens) {
-      if (s.said === text + color) continue; s.said = text + color; const g = s.ctx;
-      g.fillStyle = "#0a1020"; g.fillRect(0, 0, 256, 128); g.fillStyle = color; g.globalAlpha = 0.14; for (let y = 0; y < 128; y += 8) g.fillRect(0, y, 256, 4); g.globalAlpha = 1; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${text.length > 3 ? 74 : 112}px system-ui, sans-serif`; g.shadowColor = color; g.shadowBlur = 22; g.fillText(text, 128, 70); g.fillText(text, 128, 70); g.shadowBlur = 0; s.map.needsUpdate = true;
+      if (s.said === key) continue;
+      s.said = key;
+      const g = s.ctx;
+      g.fillStyle = "#0a1020"; g.fillRect(0, 0, 256, 128); g.fillStyle = color;
+      g.globalAlpha = 0.14; for (let y = 0; y < 128; y += 8) g.fillRect(0, y, 256, 4);
+      g.globalAlpha = 1; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 74px system-ui, sans-serif";
+      g.shadowColor = color; g.shadowBlur = 14; g.fillText(text, 128, 57, 234); g.shadowBlur = 0;
+      for (let i = 0; i < 8; i++) { g.globalAlpha = i < bars ? 1 : 0.2; g.fillRect(12 + i * 30, 104, 22, 12); }
+      g.globalAlpha = 1; s.map.needsUpdate = true;
     }
+  }
+
+  private guide: ReturnType<typeof gripFor>;
+  private loose = false;
+  private handhold(): void {
+    const s = this.k.state(), p = s.players.get(this.k.me), a = this.k.actor(this.k.me);
+    this.guide = undefined; this.loose = false;
+    if (!a || !p?.alive || s.phase !== "playing") return;
+    this.loose = p.tag === SOMEBODY && chain(s, this.k.me) !== "bar";
+    if (p.tag && !this.loose) return;
+    const c = this.k.content(), g = gripFor(s, this.k.me, c.airlock.main.reach, sizeOf(c.world.main));
+    this.guide = g;
+    if (this.loose) this.k.marks.ring(a.x, a.y, 0.96, "#ff653c", { urgent: 0.8 });
+    if (!g || this.loose && !g.secure) return;
+    const active = s.beat !== CLOSED, ready = g.near && p.stun <= 0, color = !g.secure ? "#ffac48" : ready ? "#66ffb4" : "#91eaff";
+    this.k.marks.ring(g.x, g.y, g.tag === BAR ? 0.76 : 0.94, color, { width: ready ? 0.19 : 0.1, urgent: active ? 0.65 : 0 });
+    if (g.tag === BAR && active) {
+      const z = 1.47 + Math.sin(this.time * 8) * 0.11;
+      this.k.marks.ring(g.x, g.y, 0.59, color, { y: z, width: 0.12 });
+    }
+    if (!g.near) this.k.marks.line(a.x, a.y, g.x, g.y, color, { width: 0.21, alpha: active ? 1 : 0.75 });
   }
 
   private leaving = new Falls();
   override update(dt: number): void {
-    super.update(dt); this.dt = dt; this.signs.update(this.k, this.last ? "Last bar!" : "", dt, "Hold it, or hold whoever does!"); this.lastFor = this.last ? this.lastFor + dt : 0; this.leaving.update(this.k, dt); this.hang();
+    super.update(dt); this.dt = dt; this.signs.update(this.k, this.last ? "Last bar!" : "", dt, "Hold it, or hold whoever does!"); this.lastFor = this.last ? this.lastFor + dt : 0; this.leaving.update(this.k, dt); this.hang(); this.handhold();
     const s = this.k.state(), X = s.r, Y = X * DEEP, windy = this.windy, warn = s.beat === WARNING, F = this.k.fx, go = Math.min(1, dt * (windy ? 7 : 8)), playing = s.phase === "playing";
     this.open += ((windy ? 1 : this.wedge) - this.open) * (this.wedge ? Math.min(1, dt * 12) : go); if (windy) this.wedge = 0; this.wind += ((windy ? 1 : 0) - this.wind) * Math.min(1, dt * 5); this.alarm += ((s.beat === CLOSED ? 0 : warn ? 1 : 0.42) - this.alarm) * Math.min(1, dt * 7);
     const crack = warn && s.clock < 0.35 ? 0.05 + Math.sin(this.time * 50) * 0.012 : 0;
@@ -347,7 +383,7 @@ export class AirlockStage extends Stage {
     // Somebody counts out loud.
     const left = Math.ceil(s.clock);
     if (playing) { if (warn && left !== this.count) { sound("tick", 1, 0.8 + (3 - left) * 0.15); play("wall", 0.4, 1.3); } this.count = left; }
-    this.write(!playing ? "SAFE" : windy ? "OPEN" : String(left), windy || warn ? "#ff5038" : "#5ef0c0");
+    this.write(!playing ? "SAFE" : windy ? "OPEN" : warn ? "HOLD" : "REST", windy || warn ? "#ff5038" : "#5ef0c0", playing ? left : 0);
     // Mist where the cold comes in.
     if (windy) { if (Math.random() < dt * 26) F.smoke((Math.random() * 2 - 1) * X, 0.2 + Math.random() * 2.5, -Y * (0.2 + Math.random() * 0.8), 1, "#dff2ff", { a: -Math.PI / 2, cone: 0.2, speed: 15, up: 0.3, size: 0.8, life: 0.5, alpha: 0.2 }); }
     if (warn && Math.random() < dt * 30) for (const k of [-1, 1]) F.smoke(k * (X - 0.1), 0.2, -Y + 0.2, 1, "#eef6ff", { a: k > 0 ? Math.PI * 0.85 : Math.PI * 0.15, cone: 0.5, speed: 5, up: 1.5, size: 0.7, life: 0.7, alpha: 0.5 });
@@ -407,10 +443,15 @@ export class AirlockStage extends Stage {
   override status(p?: Player): string {
     const s = this.k.state();
     if (!p?.alive || s.phase !== "playing") return "";
-    if (s.beat === WARNING) return this.last ? "One bar left!" : "Find a bar!";
+    if (this.loose) return "Loose! Swing to a bar!";
+    if (s.beat !== CLOSED && !p.tag && this.guide?.near && p.stun <= 0) {
+      return !this.guide.secure ? "Loose! Find a bar!" : this.guide.tag === BAR ? "Hold the bar!" : "Hold their feet!";
+    }
+    if (s.beat === WARNING) return p.tag ? "Keep holding!" : this.last ? "One bar left!" : "Find a bar!";
     if (s.beat === OPEN) return p.tag ? ([...s.things.values()].some((t) => t.kind === "junk" && t.owner !== SHUT && t.y > p.y && Math.abs(t.x - p.x) < t.r + 0.8) ? "Swing!" : "") : "Hold on!";
     if (p.tag && s.clock > 0.8 && p.meter < 0.85) return "Let go, rest!";
-    return this.last ? "Last bar. Last heart!" : "";
+    if (this.last) return "Last bar. Last heart!";
+    return s.timer < 5 && !p.tag ? "Grab on when the lights turn red" : "";
   }
 }
 const RED = new THREE.Color("#ff2a18"), L = new THREE.Vector3(), N = new THREE.Vector3(), H = new THREE.Vector3(), O = new THREE.Vector3();

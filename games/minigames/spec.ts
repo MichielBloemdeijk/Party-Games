@@ -608,7 +608,7 @@ export const SPEC = {
     lunge: num(5, 0, 40, "How far you go yourself when you push"),
     reach: num(1.6, 0.3, 6),
     pause: num(1.8, 0.1, 20),
-    open: num(0.7, 0, 5, "Whoever just pushed is off balance, for this many seconds"),
+    open: num(0.9, 0, 5, "Whoever just pushed is off balance, for this many seconds"),
     counter: num(1.8, 1, 5, "And then a push sends them this much further"),
     work: num(0.12, 0, 1, "How much hotter you get from pushing. The shade does not cool you either, until you can push again"),
     stumble: num(1.1, 0, 5, "Whoever pushes nobody falls over, for this many seconds"),
