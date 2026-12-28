@@ -44,6 +44,8 @@ export interface MenuOptions {
   mapNeeds?(content: never): unknown;
   /** Draws the menu character for looks other than Modern. */
   painter?: Painter;
+  /** How many teams there are right now, for games where that can be fewer than the mode allows. */
+  teams?(state: MenuState): number;
   /** Extra personal settings, below the classes. */
   extra?: Node[];
 }
@@ -135,7 +137,7 @@ export class Menu {
     if (!show) return;
 
     const act = this.act, draw = this.opts.map as (l: Level, c: MenuContent) => SVGSVGElement, levelMap = (l: Level) => draw(l, content), points = this.opts.points, mode = content.modes[state.mode], level = content.levels[state.level];
-    const teamCount = mode?.teams >= 2 ? Math.floor(mode.teams) : 0;
+    const teamCount = this.opts.teams?.(state) ?? (mode?.teams >= 2 ? Math.floor(mode.teams) : 0);
     const players = [...state.players.values()], people = players.filter((p) => !p.bot);
     this.preview.show(style, colorOf(self), skinOf(content, self), content.weapons?.[self.a?.weapon ?? ""]);
     this.part("style", style, () => this.opts.styles.length < 2 ? [] : this.opts.styles.map((s) => el("button", { className: s === style ? "on" : "", title: "Changes how the game looks and sounds, only for you (V)", onclick: () => act.style(s) }, STYLES[s])));

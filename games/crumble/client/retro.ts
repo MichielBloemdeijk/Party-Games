@@ -2,7 +2,8 @@ import * as THREE from "three";
 import type { LevelDef, ObstacleDef, WeaponDef } from "../spec.ts";
 import { HEX_SIZE } from "../../../core/shared/hex.ts";
 import { SQUARE_SIZE } from "../grid.ts";
-import { Arena, TILE_HEIGHT, WALL_HEIGHT } from "./arena.ts";
+import { Arena, WALL_HEIGHT } from "./arena.ts";
+import { TILE_HEIGHT } from "../../../core/client/floor.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { software } from "../../../core/client/device.ts";
 import { gunKind, type Act, type Body, type BombLook, type Look, type Pose, type Shot, type WallLook } from "./look.ts";
@@ -211,7 +212,7 @@ export class RetroLook implements Look {
   }
 
   level(l: LevelDef): void {
-    this.arena.setColor(l.floorColor, l.wallColor);
+    this.arena.setColors(l.floorColor, l.wallColor);
     this.skyMap = tex(stars(l.skyColor, l.floorColor));
     this.skyMap.wrapS = this.skyMap.wrapT = THREE.RepeatWrapping;
     this.sky.material.map = this.skyMap;

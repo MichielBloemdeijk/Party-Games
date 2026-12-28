@@ -32,6 +32,8 @@ export interface MatchState<P> {
 interface Side<P> { name: string; team: number; members: P[]; ids: string[]; kos: number }
 export interface Profile { name?: string; color?: number; skin?: string; cls?: string; team?: number; ready?: boolean }
 
+/** Most modes have at most this many teams. Only modes with more use the other ones. */
+const FEW = 4;
 const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
 
 /**
@@ -70,7 +72,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
 
   get mode(): C["modes"][string] { return (this.content.modes[this.state.mode] ?? Object.values(this.content.modes)[0]) as C["modes"][string]; }
   classOf(p: P): C["classes"][string] { return (this.content.classes[p.cls] ?? Object.values(this.content.classes)[0]) as C["classes"][string]; }
-  get teams(): number { const n = Math.floor(this.mode.teams); return n >= 2 ? n : 0; }
+  get teams(): number { const n = Math.min(TEAM_NAMES.length - 1, Math.floor(this.mode.teams)); return n >= 2 ? n : 0; }
   sameTeam(a: P, b: P): boolean { return a === b || (this.teams > 0 && a.team === b.team); }
   /** May `by` hurt `p`? Your own bombs always can. */
   protected canHurt(by: string, p: P): boolean {
@@ -134,7 +136,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       if (!owner || owner.bot) { if (owner) owner.color = p.color; p.color = c.color!; }
     }
     // No switching sides in the middle of a match.
-    if (Number.isInteger(c.team) && c.team! >= 1 && c.team! <= 4 && (this.state.phase === "lobby" || !p.inGame)) {
+    if (Number.isInteger(c.team) && c.team! >= 1 && c.team! <= Math.max(FEW, this.teams) && (this.state.phase === "lobby" || !p.inGame)) {
       p.team = c.team!;
       this.balanceTeams();
     }
@@ -220,7 +222,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   }
 
   private resetTeamWins(): void {
-    for (let i = 0; i < TEAM_NAMES.length; i++) this.state.teamWins[i] = 0;
+    for (let i = 0; i <= Math.max(FEW, this.teams); i++) this.state.teamWins[i] = 0;
   }
 
   /** Ends any match and brings everyone back to the menu, standing on the chosen level. */

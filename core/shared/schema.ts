@@ -15,7 +15,7 @@ export const playerFields = () => ({
   cls: t.string().default(""),
   color: t.uint8().default(0), // unique per player
   skin: t.string().default("rookie"),
-  team: t.uint8().default(0), // 1-4, only used when the mode has teams
+  team: t.uint8().default(0), // from 1, only used when the mode has teams
   host: t.boolean().default(false),
   owner: t.boolean().default(false), // plays on the PC that runs the server
   ready: t.boolean().default(false),
