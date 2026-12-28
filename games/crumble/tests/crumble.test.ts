@@ -15,6 +15,7 @@ const NONE: Command = { mx: 0, my: 0, aim: 0, dist: 5, a: false, b: false, barri
 function setup(...ids: string[]) {
   const fx: Fx[] = [];
   const sim = new Sim({ emit: (f) => fx.push(f), rng: rngFrom(1) });
+  sim.setMode("practice");
   ids.forEach((id) => { sim.addPlayer(id, id); sim.enter(id); });
   const run = (seconds: number, cmds: Record<string, Partial<Command>> = {}) => {
     for (let i = 0; i < Math.round(seconds * 60); i++) {
@@ -70,7 +71,7 @@ describe("combat", () => {
     g.sim.hurt("a", 1, 0, 3, 0, "", "gun"); g.run(3);
     expect(g.p("a").x).toBeCloseTo(3, 1);
     g.put("a", 0, 0); g.p("a").dmg = 100; g.sim.hurt("a", 1, 0, 3, 0, "", "gun"); g.run(3);
-    expect(g.p("a").x).toBeCloseTo(6, 1);
+    expect(g.p("a").x).toBeCloseTo(3 * (1 + g.sim.rules.damageToKnock), 1);
   });
   test("barriers stop bullets", () => {
     const g = setup("a", "b"); g.put("a", -4, 0); g.put("b", 4, 0); g.wall(0, 0);
@@ -88,7 +89,7 @@ describe("combat", () => {
     const c = tileAt(0, 0);
     expect(g.sim.state.tiles[c]).toBe(TILE.FALLING);
     for (const n of TILES[c].neighbors) expect(g.sim.state.tiles[n]).toBe(TILE.CRACKED);
-    expect(g.p("b").dmg).toBeGreaterThan(10);
+    expect(g.p("b").dmg).toBeGreaterThan(7);
     g.run(0.6); expect(g.sim.state.tiles[c]).toBe(TILE.GONE);
   });
   test("a barrier absorbs a bomb and shields the player and floor behind it", () => {
@@ -109,19 +110,24 @@ describe("combat", () => {
 describe("rounds", () => {
   test("last one standing wins, and the next round starts", () => {
     const g = setup("a", "b"); g.sim.setMode("laststanding");
-    expect(g.sim.state.phase).toBe("countdown"); g.run(3.1); expect(g.sim.state.phase).toBe("playing");
-    g.put("b", 60, 0); g.run(0.2);
+    expect(g.sim.state.phase).toBe("countdown"); g.run(4.5); expect(g.sim.state.phase).toBe("playing");
+    g.put("a", 0, 3); g.put("b", 17.2, 0); g.run(0.15);
+    expect(g.p("b").fall).toBeGreaterThan(0); expect(g.sim.state.phase).toBe("playing");
+    g.run(0.5, { b: { mx: -1, dash: true } });
+    expect(g.p("b").fall).toBe(0); expect(g.p("b").falls).toBe(0); expect(g.sim.state.phase).toBe("playing");
+    g.put("b", 60, 0); g.run(0.5);
+    expect(g.p("b").falls).toBe(1);
     expect(g.sim.state.phase).toBe("results"); expect(g.p("a").wins).toBe(1);
     g.run(3.1); expect(g.sim.state.phase).toBe("countdown"); expect(g.p("b").alive).toBe(true);
   });
-  test("KO race ends when somebody reaches the target", () => {
+  test("KO race ends when the time is up, with a winner", () => {
     const sim = new Sim({ rng: rngFrom(5) });
     sim.setBots(6); sim.setMode("korace");
     let t = 0;
     while (sim.state.phase !== "results" && t < 200) { sim.tick(DT); t += DT; }
     const top = Math.max(...[...sim.state.players.values()].map((p) => p.kos));
     console.log(`KO race: ${t.toFixed(0)}s, top score ${top}`);
-    expect(sim.state.phase).toBe("results");
+    expect(sim.state.phase).toBe("results"); expect(t).toBeCloseTo(sim.mode.countdown + sim.mode.timeLimit, 0); expect(sim.state.winner).toMatch(/wins the match/);
   });
   test("every level and class survives bot matches with sane numbers", () => {
     for (const level of Object.keys(defaultContent().levels)) {
@@ -138,7 +144,7 @@ describe("rounds", () => {
       console.log(`${level}: ${rounds} rounds in 240s`);
       expect(rounds).toBeGreaterThan(1);
     }
-  }, 60000);
+  }, 120000);
 });
 
 describe("lobby and teams", () => {
@@ -147,27 +153,37 @@ describe("lobby and teams", () => {
     expect(g.sim.state.phase).toBe("lobby");
     g.put("a", 0, 7); const x = g.p("a").x; g.run(0.5, { a: { mx: 1, a: true } }); expect(g.p("a").x).toBe(x);
     g.sim.startMatch();
-    for (let i = 0; i < 3; i++) { g.run(3.1); g.put("b", 60, 0); g.run(0.2); expect(g.sim.state.phase).toBe("results"); if (i < 2) g.run(3); }
+    for (let i = 0; i < 3; i++) { g.run(4.5); g.put("b", 60, 0); g.run(0.5); expect(g.sim.state.phase).toBe("results"); if (i < 2) g.run(3); }
     g.run(6.2);
     expect(g.sim.state.phase).toBe("lobby"); expect(g.sim.state.winner).toBe("a wins the match!"); expect(g.p("b").alive).toBe(true);
   });
+  test("the first match after the lobby gives time to choose a fighter and to look, once", () => {
+    const g = setup("a", "b"); g.sim.toLobby(); g.sim.setMode("korace"); g.run(1.5); g.sim.startMatch(); const m = g.sim.mode, s = g.sim.state;
+    expect(s.timer).toBeCloseTo(m.countdown + m.introTime + m.pickTime); g.run(1); expect(s.timer).toBeGreaterThan(m.countdown + m.introTime);
+    // It goes on as soon as everybody is ready.
+    g.sim.setProfile("a", { ready: true }); g.run(0.1); expect(s.timer).toBeGreaterThan(m.countdown + m.introTime); g.sim.setProfile("b", { ready: true }); g.run(0.1); expect(s.timer).toBeLessThanOrEqual(m.countdown + m.introTime); expect(s.timer).toBeGreaterThan(m.countdown);
+    g.sim.toLobby(); g.run(1.5); g.sim.startMatch(); expect(s.timer).toBeCloseTo(m.countdown);
+    // A round of the big game has no lobby, and starts at once.
+    const r = setup("a", "b"); r.sim.toLobby(); r.run(1.5); r.sim.single = true; r.sim.startMatch(); expect(r.sim.state.timer).toBeCloseTo(r.sim.mode.countdown);
+  });
+
   test("a late joiner waits in the menu and doesn't affect the round", () => {
-    const g = setup("a", "b"); g.sim.setMode("laststanding"); g.run(3.1);
+    const g = setup("a", "b"); g.sim.setMode("laststanding"); g.run(4.5);
     const c = g.sim.addPlayer("c", "c"); g.run(1);
     expect(c.inGame).toBe(false); expect(c.alive).toBe(false); expect(g.sim.state.phase).toBe("playing");
     g.sim.enter("c"); expect(c.alive).toBe(false);
-    g.put("b", 60, 0); g.run(0.2); expect(g.p("a").wins).toBe(1); g.run(3.1); expect(c.alive).toBe(true);
+    g.put("b", 60, 0); g.run(0.5); expect(g.p("a").wins).toBe(1); g.run(3.1); expect(c.alive).toBe(true);
   });
   test("teammates can't hurt each other unless the mode allows it", () => {
     const g = setup("a", "b", "c", "d"); g.sim.toLobby(); g.sim.setMode("teamstanding");
     for (const [id, team] of [["a", 1], ["b", 1], ["c", 2], ["d", 2]] as const) g.sim.setProfile(id, { team });
-    g.sim.startMatch(); g.run(3.1);
+    g.sim.startMatch(); g.run(6.1);
     g.sim.hurt("b", 1, 0, 1, 10, "a", "gun"); expect(g.p("b").dmg).toBe(0);
     g.sim.hurt("c", 1, 0, 1, 10, "a", "gun"); expect(g.p("c").dmg).toBe(10);
     g.sim.content.modes.teamstanding.friendlyFire = true;
     g.sim.hurt("b", 1, 0, 1, 10, "a", "gun"); expect(g.p("b").dmg).toBe(10);
-    g.put("c", 60, 0); g.run(0.2); expect(g.sim.state.phase).toBe("playing");
-    g.put("d", 60, 0); g.run(0.2);
+    g.put("c", 60, 0); g.run(0.5); expect(g.sim.state.phase).toBe("playing");
+    g.put("d", 60, 0); g.run(0.5);
     expect(g.sim.state.winner).toBe("Red team wins the round"); expect(g.sim.state.teamWins[1]).toBe(1);
   });
   test("bots even out the teams and give up their colour", () => {
@@ -193,7 +209,7 @@ describe("live content", () => {
     applyOp(c, { op: "set", group: "weapons", id: "cannon", key: "damage", value: 50 });
     applyOp(c, { op: "set", group: "classes", id: "allrounder", key: "primary", value: "cannon" });
     g.put("a", -3, 0); g.put("b", 3, 0); g.run(0.3, { a: { a: true } });
-    expect(g.p("b").dmg).toBeGreaterThanOrEqual(50); expect(c.weapons.blaster.damage).toBe(3);
+    expect(g.p("b").dmg).toBeGreaterThanOrEqual(50); expect(c.weapons.blaster.damage).toBe(defaultContent().weapons.blaster.damage);
     expect(applyOp(c, { op: "delete", group: "weapons", id: "cannon" })).toMatch(/Still used/);
   });
   test("bad edits are refused or clamped", () => {

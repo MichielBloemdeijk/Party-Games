@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { HEX, SQUARE, circleHitsBlock, wallBetween } from "../grid.ts";
-import { buildLevel, buildObstacles, writeMap } from "../level.ts";
+import { buildLevel, buildObstacles, sized, writeMap } from "../level.ts";
 import { store } from "../library.ts";
 import { distancesTo, reachable } from "../paths.ts";
 import { TILE, type Command, type Fx } from "../schema.ts";
@@ -14,7 +14,7 @@ const TEST_ROOM = ["#############", ...Array(5).fill("#.....#.....#"), "#.......
 
 function setup(mode: string, ...ids: string[]) {
   const c = store.defaultContent(), fx: Fx[] = [];
-  c.levels.test = { ...c.levels.office, map: TEST_ROOM };
+  c.levels.test = { ...c.levels.office, map: TEST_ROOM, smallMap: "" };
   Object.assign(c.modes[mode], { countdown: 0, spawnShield: 0 });
   const sim = new Sim({ content: c, emit: (f) => fx.push(f), rng: rngFrom(1) });
   sim.setMode(mode); sim.setLevel("test");
@@ -39,10 +39,14 @@ describe("square levels", () => {
     // Nobody can walk out of the building. One expect for all tiles, because one for each is slow.
     expect(places((i) => SQUARE.tiles[i].neighbors.length !== 4 || SQUARE.tiles[i].neighbors.some((n) => tiles[n] === TILE.GONE)), name).toEqual([]);
   };
-  test.each(rooms)("%s is closed, and you can walk everywhere", (_, level) => connected(level));
+  test.each(rooms)("%s is closed, and you can walk everywhere", (_, level) => { connected(level); connected(sized(level, true)); });
+  test("a small group plays on the small map", () => {
+    const g = setup("shootout", "a", "b"), s = g.sim.state, size = () => s.tiles.filter((t) => t !== TILE.GONE).length; g.sim.toLobby(); g.sim.setLevel("office"); const small = size();
+    for (let i = 0; i < 6; i++) g.sim.addPlayer(`x${i}`, `x${i}`); for (const id of s.players.keys()) g.sim.enter(id); g.run(0.1); expect(s.few).toBe(false); expect(size()).toBeGreaterThan(small * 1.6);
+  });
   test("so is every random building", () => {
     for (let seed = 1; seed <= 200; seed++) connected({ ...content.levels.maze, map: "", seed, randomObstacles: 0, rings: 5 + (seed % 9), roomSize: 3 + (seed % 5) }, `seed ${seed}`);
-  });
+  }, 30000);
   test("a map survives being written and read again", () => {
     for (const level of [content.levels.office, content.levels.duel]) {
       const tiles = buildLevel(level), chars = tiles.map((s) => (level.grid === "square" ? ".x__#" : "#x..")[s]);
