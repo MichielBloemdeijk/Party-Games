@@ -34,6 +34,9 @@ export const rocketMoves: Moves = {
   },
 };
 
+/** How big the roof is after `n` rings broke off, for the rules and for the picture. */
+export const roofLeft = (full: number, n: number, R: { cracks: number; least: number }): number => full * (1 - (1 - R.least) * (n / Math.max(1, R.cracks)));
+
 /** Pass on the lit rocket on your back, or fly into somebody with it. Every rocket takes exactly one life. */
 export class Rocket extends Mini {
   private get R() { return this.sim.content.rocket.main; }
@@ -42,6 +45,8 @@ export class Rocket extends Mini {
   /** How often somebody had a new rocket, so that it is everybody's turn. Whoever has most lives goes first. */
   private turns = new Map<string, number>();
   private chimneys: Thing[] = [];
+  /** The size of the roof at the start, how many rings broke off, when the last one did, and how many people were left then. */
+  private full = 0; private broken = 0; private cracked = 0; private left = 0;
   /** Two people left with one life each: both get a rocket, and who hits first wins. */
   private get joust(): boolean { const left = this.sim.left(); return left.length === 2 && this.sim.all().length > 2 && left.every(([, p]) => p.lives === 1); }
 
@@ -53,7 +58,7 @@ export class Rocket extends Mini {
       const a = off + (i / n) * Math.PI * 2, r = this.s.r * 0.45;
       this.chimneys.push(this.sim.add("chimney", { x: Math.cos(a) * r, y: Math.sin(a) * r, r: 0.75, n: i }));
     }
-    this.wait = 0.4;
+    this.wait = 0.4; this.full = this.s.r;
   }
   spot(n: number, of: number) {
     const a = (n / of) * Math.PI * 2 + 0.4, r = this.s.r * 0.8;
@@ -62,6 +67,14 @@ export class Rocket extends Mini {
   ready(): void { this.sim.giveLives(3, 2, 2); }
   override blocks() { return this.chimneys; }
 
+  /** The roof gets smaller in rings. Its size goes down slowly while the ring shakes, so that everybody on it is pushed off it in time. */
+  private crack(dt: number): void {
+    const R = this.R, to = roofLeft(this.full, this.broken, R), left = this.sim.left().length;
+    if (this.s.r > to) { this.s.r = Math.max(to, this.s.r - ((this.full * (1 - R.least)) / Math.max(1, R.cracks) / R.crackTime) * dt); if (this.s.r === to) { this.sim.do("fall", "", 0, 0); this.cracked = this.s.timer; } return; }
+    this.left ||= left;
+    if (this.broken < R.cracks && (left < this.left || this.s.timer - this.cracked > R.crackEvery)) { this.broken++; this.sim.do("crack", "", 0, 0); }
+    this.left = left;
+  }
   private rockets(): Thing[] { return [...this.kind("rocket")].map(([, t]) => t); }
   private of(id: string): Thing | undefined { return this.rockets().find((t) => t.owner === id); }
 
@@ -70,7 +83,7 @@ export class Rocket extends Mini {
     if (joust && up.length < 2) return;
     if (up.length < 1) return;
     // As many bangs as there are lives to lose, spread over the time that is left.
-    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = joust ? this.R.joust : Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, (this.R.time - this.s.timer) / bangs - this.R.pause - 1));
+    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = joust ? this.R.joust : Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, (this.R.time - this.s.timer) / bangs - this.R.pause - 1) * (1 - this.broken * this.R.quicker));
     const order = up.map(([id]) => ({ id, n: (this.turns.get(id) ?? 0) + this.rng() * 0.9 - this.s.players.get(id)!.lives * 1.2 })).sort((a, b) => a.n - b.n);
     if (joust) { S.do("joust", "", 0, 0); S.say(0, 0, "DUEL!"); }
     for (const { id } of order.slice(0, many)) {
@@ -108,6 +121,7 @@ export class Rocket extends Mini {
 
   step(dt: number): void {
     const S = this.sim, all = this.rockets();
+    this.crack(dt);
     if (!all.length && (this.wait -= dt) <= 0) this.hand();
     for (const t of all) {
       const id = t.owner, p = this.s.players.get(id);

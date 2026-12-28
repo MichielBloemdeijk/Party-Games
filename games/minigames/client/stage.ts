@@ -35,6 +35,8 @@ export abstract class Stage {
   protected time = 0;
   /** True when build() makes shapes for one size of the arena. It is built again when that changes. */
   readonly fixed: boolean = false;
+  /** True when it can draw a smaller arena than it was made for by itself, while the round is on. */
+  readonly closes: boolean = false;
   madeFor = 0;
   /** False when it is part of the game that you can not see where people are, or whose they are: then nobody shows through walls or has a ring below them. */
   readonly outlines: boolean = true;

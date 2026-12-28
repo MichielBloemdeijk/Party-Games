@@ -20,7 +20,7 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math
 
 /** A meadow on top of a hill with a farm in the valley behind it, and sheep that somebody gave a shotgun. */
 export class SheepStage extends Stage {
-  override readonly fixed = true;
+  override readonly fixed = true; override readonly closes = true;
   override readonly mood: [Mood] = ["day"];
   private shots: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number }[] = [];
   private sails = new THREE.Group();
@@ -91,7 +91,7 @@ export class SheepStage extends Stage {
     this.wool = new Flock("sheep", light); this.heads = new Flock("sheephead", light); this.guns = new Flock("shotgun", light); this.hay = new Flock("bale", false, 16); root.add(this.wool.obj, this.heads.obj, this.guns.obj, this.hay.obj);
     // The fence.
     const fence = new THREE.Group(), n = 30, wide = (2 * Math.PI * (r + 0.15)) / n;
-    if (this.posts.build(root)) { this.rails.build(root); this.posts.spread(r + 0.15); this.rails.spread(r + 0.15, (o) => { o.scale.z = wide; }); }
+    this.at = r; if (this.posts.build(root)) { this.rails.build(root); this.fenced = true; this.wide = wide; this.fence(r); }
     else for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, b = ((i + 0.5) / n) * Math.PI * 2, R = r + 0.15; put(fence, G.box, mat("#f4eee0"), Math.cos(a) * R, 0.35, Math.sin(a) * R, [0.16, 0.95, 0.16]).rotation.y = -a; for (const h of [0.3, 0.6]) put(fence, G.box, mat("#e6dfcd"), Math.cos(b) * R, h, Math.sin(b) * R, [0.07, 0.12, wide]).rotation.y = -b; }
     root.add(still(fence));
     // The farm is too far away for the shadows of the light, so it does not try.
@@ -163,6 +163,16 @@ export class SheepStage extends Stage {
   }
   private smoke: [number, number, number] = [0, 0, 0];
   private puff = 0;
+  private stormy = 0;
+  private fenced = false; private wide = 1; private at = 0;
+  /** Puts the fence around an arena of this size. */
+  private fence(r: number): void { const k = this.wide * (r / this.madeFor); this.at = r; this.posts.spread(r + 0.15); this.rails.spread(r + 0.15, (o) => { o.scale.z = k; }); }
+  /** In the last part the fence walks inwards, with dust at its feet. */
+  private close(dt: number): void {
+    const s = this.k.state(), r = s.phase === "playing" || s.phase === "results" ? s.r : this.madeFor; if (!this.fenced || Math.abs(r - this.at) < 0.004) return;
+    if (r < this.at && dt > 0) for (let i = 0; i < 2; i++) if (Math.random() < dt * 30) { const a = Math.random() * 6.283; this.k.fx.dust(Math.cos(a) * (r + 0.2), Math.sin(a) * (r + 0.2), 2, { color: "#d9c49a", a: a, cone: 1.4, size: 0.4 }); }
+    this.fence(this.at + (r - this.at) * (Math.abs(r - this.at) > 1 ? 1 : Math.min(1, dt * 10)));
+  }
   private posts = new Circle("post", 30);
   private rails = new Circle("rail", 30, 0.5);
 
@@ -238,7 +248,7 @@ export class SheepStage extends Stage {
   override update(dt: number): void {
     super.update(dt);
     const t = this.time, o = this.o; for (const f of [this.wool, this.heads, this.guns, this.hay]) f.draw();
-    this.sails.rotation.z = t * 0.7;
+    this.close(dt); this.sails.rotation.z = t * 0.7;
     // Up and down between the fields, on a long round.
     const a = t * 0.12, x = -12 + Math.cos(a) * 17, z = -30.5 + Math.sin(a) * 2.6 - Math.cos(a * 2) * 1, y = this.high(x, z);
     this.tractor.position.set(x, y + 0.05 + Math.sin(t * 17) * 0.015, z); this.tractor.rotation.y = Math.atan2(-Math.cos(a) * 2.6 - Math.sin(a * 2) * 2, -Math.sin(a) * 17);
@@ -256,6 +266,8 @@ export class SheepStage extends Stage {
     const F = this.k.fx, mine = f.id === this.k.me, near = 0.3 + this.k.near(f.x, f.y) * 0.5;
     if (f.what === "shout") { F.flash(f.x, f.y, this.k.content().sheep.main.shout, "#ffffff", 0.3); play("boo", mine ? 0.9 : near * 0.6); this.k.actor(f.id)?.hero.act("throw"); }
     if (f.what === "chain") { sound("plop", near, 1.5); F.star(f.x, 1.5, f.y, 0.7, "#ffffff", 0.16); F.burst(f.x, 0.9, f.y, 12, "#ffffff", { speed: 4, up: 4, size: 0.24, life: 0.7 }); }
+    if (f.what === "close") { this.stormy = this.time; sound("whoom", 0.8, 0.8); F.shake(0.2); }
+    if (f.what === "salvo") { sound("ding", 0.8, 0.6); }
     if (f.what === "scared") play("wall", near, 1.6);
     if (f.what === "shot") {
       const s = this.shots.sort((a, b) => a.t - b.t)[0];
@@ -275,6 +287,7 @@ export class SheepStage extends Stage {
   override status(p?: Player): string {
     if (!p?.alive) return "";
     const s = this.k.state(), on = [...s.things.values()].filter((t) => t.kind === "sheep" && t.target === this.k.me);
-    return on.some((t) => t.n === SCARED) ? "Get out of the way!" : s.timer > this.k.content().sheep.main.panicFrom && s.timer < this.k.content().sheep.main.panicFrom + 4 ? "The sheep get nervous" : "";
+    const C = this.k.content().sheep.main;
+    return on.some((t) => t.n === SCARED) ? "Get out of the way!" : this.stormy > 0 && this.time - this.stormy < 4 ? "The fence closes in, and they all shoot together!" : s.timer > this.k.content().sheep.main.panicFrom && s.timer < this.k.content().sheep.main.panicFrom + 4 ? "The sheep get nervous" : "";
   }
 }

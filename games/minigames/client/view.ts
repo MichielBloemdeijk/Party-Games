@@ -85,7 +85,9 @@ export class View {
   /** Builds the stage of another minigame, and once more when the models are here. */
   private setStage(state: PartyState, content: Content): void {
     const mode = content.modes[state.mode] ?? Object.values(content.modes)[0], key = [mode.game, state.mode, mode.floorColor, mode.edgeColor, mode.skyColor, MODELS.ready].join();
-    if (key === this.stageKey && !(this.stage!.fixed && Math.abs(this.stage!.madeFor - state.r) > 0.01)) return;
+    if (key === this.stageKey) {
+      const s = this.stage!, other = s.fixed && Math.abs(s.madeFor - state.r) > 0.01; if (!other || (s.closes && state.r < s.madeFor && (state.phase === "playing" || state.phase === "results"))) return;
+    }
     this.stageKey = key;
     this.stage?.dispose();
     release(this.root);
@@ -214,8 +216,8 @@ export class View {
       a.flash = Math.max(0, a.flash - dt * 5);
       const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: a.flash, edge: p.shield > 0 ? 0.5 + 0.5 * Math.sin(performance.now() / 55) : 0, body: "stand" };
       hero.obj.visible = (p.inGame && p.alive) || !!a.gone;
-      // On a small screen only for yourself and for whoever has something that matters.
-      hero.seen(p.alive && !a.gone && at.z > -0.2 && stage.outlines && !software && (id === this.me || p.tag > 0 || !(this.mobile || this.quality > 1)));
+      // Not through the blanket in bed. On a small screen only for yourself and for whoever has something that matters.
+      hero.seen(p.alive && !a.gone && at.z > -0.2 && stage.outlines && content.modes[state.mode]?.game !== "blanket" && !software && (id === this.me || p.tag > 0 || !(this.mobile || this.quality > 1)));
       if (!p.alive || !p.inGame) { stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.strength = 0; a.own.ribbon.cut(); } }
       if (a.gone) this.leave(a, a.gone, pose, dt);
       else if (p.alive) {

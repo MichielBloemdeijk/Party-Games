@@ -18,7 +18,7 @@ const LAST = 3;
 
 /** Rocket Night: the roof of a tower (roof.ts), and people with a lit rocket on their back, or below them. */
 export class RocketStage extends Stage {
-  override readonly fixed = true;
+  override readonly fixed = true; override readonly closes = true;
   // The floor is cool and purple, so the light on the edge of people is warm.
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#e6dcff", power: 2.7, sky: "#9c98d2", ground: "#8a5450", fill: 1.2, edge: "#ffb27a", edgePower: 1.6, haze: "#5a3f7c", hazeFrom: 22, hazeTo: 95 } }];
   private roof!: Roof;
@@ -27,7 +27,7 @@ export class RocketStage extends Stage {
   private beep = 0;
 
   build(): void {
-    this.roof = new Roof(this.root, this.k.state().r, this.k.mobile, this.k.mode().floorColor);
+    this.roof = new Roof(this.root, this.k.state().r, this.k.mobile, this.k.mode().floorColor, this.k.content().rocket.main);
     this.burnt = new Scorch(this.root);
     this.bulbs = this.roof.lights.add(OFF);
     for (let i = 1; i < 12; i++) this.roof.lights.add(OFF);
@@ -89,7 +89,10 @@ export class RocketStage extends Stage {
     super.update(dt);
     for (let i = this.shown; i < 12; i++) this.roof.lights.set(this.bulbs + i, OFF);
     this.shown = 0;
+    this.roof.onBreak ??= (r) => this.burnt.within(r + 0.2);
     this.roof.update(dt);
+    const s = this.k.state(), F = this.k.fx, on = s.phase === "playing" || s.phase === "results"; this.roof.crack(on ? s.r : this.madeFor, dt, F);
+    if (this.roof.next && s.phase === "playing") this.k.marks.ring(0, 0, this.roof.next + 0.2, "#ff5a2a", { width: 0.12, urgent: 1 });
     // Somebody is cooking, everywhere.
     if ((this.puff -= dt) < 0 && this.roof.smoke.length) {
       this.puff = this.k.mobile ? 0.3 : 0.12; const [x, y, z] = this.roof.smoke[Math.floor(Math.random() * this.roof.smoke.length)]; this.k.fx.smoke(x, y, z, 1, "#a89cc0", { speed: 0.3, up: 1.1, size: 1.1, life: 3, alpha: 0.4 });
@@ -102,6 +105,8 @@ export class RocketStage extends Stage {
     if (f.k !== "do") return false;
     const near = f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.6;
     if (f.what === "tape") { play("throw", near); this.k.fx.burst(f.x, 1, f.y, 10, "#e6dfd2", { speed: 4, size: 0.18 }); this.k.fx.star(f.x, 1.2, f.y, 0.8, "#ffe27a", 0.15); if (f.id === this.k.me) { this.k.fx.shake(0.2); navigator.vibrate?.(60); } }
+    if (f.what === "crack") { sound("whoom", 0.7, 0.6); this.k.fx.shake(0.25); }
+    if (f.what === "fall") { play("smash", 0.8); this.k.fx.shake(0.55); navigator.vibrate?.(60); }
     if (f.what === "light") play("wall", near);
     if (f.what === "joust") { sound("ding", 1, 0.75); sound("whoom", 0.9, 1.2); this.k.fx.shake(0.25); }
     if (f.what === "fly") { play("dash", 1, 2); play("shot", near * 0.5); this.k.fx.dust(f.x, f.y, 6, { color: "#b9a8c4", a: f.a + Math.PI, cone: 1.4, speed: 6, size: 0.6, life: 0.5 }); }

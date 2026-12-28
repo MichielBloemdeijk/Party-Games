@@ -93,5 +93,7 @@ export class Scorch {
     this.mesh.userData.free = () => { geo.dispose(); mat.dispose(); this.mesh.dispose(); };
   }
   add(x: number, z: number, r: number): void { const i = this.n++ % this.mesh.instanceMatrix.count; this.mesh.setMatrixAt(i, this.m.compose(new THREE.Vector3(x, i * 0.0004, z), this.q.setFromAxisAngle(this.up, i * 2.4), new THREE.Vector3(r, 1, r))); this.mesh.instanceMatrix.needsUpdate = true; this.mesh.count = Math.min(this.n, this.mesh.instanceMatrix.count); this.mesh.visible = true; }
+  /** Takes away the marks that are more than `r` from the middle, because the floor there is gone. */
+  within(r: number): void { for (let i = 0; i < this.mesh.count; i++) { this.mesh.getMatrixAt(i, this.m); const e = this.m.elements; if (Math.hypot(e[12], e[14]) > r) this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0)); } this.mesh.instanceMatrix.needsUpdate = true; }
   clear(): void { this.n = this.mesh.count = 0; this.mesh.visible = false; }
 }
