@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software } from "./device.ts";
 import type { Look } from "./light.ts";
 import { CLOUDS, airLight, clock, cloudShade, noiseUniform, patch, wind } from "./shade.ts";
@@ -100,10 +100,19 @@ export type TreeKind = "round" | "tall" | "pine" | "bush" | "hedge";
 export interface TreeColors { /** In the shade, in the sun, and what shines through. */ dark?: string; light?: string; bark?: string; /** Fruit or blossom between the leaves. */ dots?: string }
 interface Leafy { at: number[]; up: number[]; col: number[]; leaf: number[]; index: number[] }
 
+/** Leaves, fruit and stones get their normals and colours from the position alone. Share each point across its faces. */
+function ballOf(radius: number, detail: number): THREE.BufferGeometry {
+  const shape = new THREE.IcosahedronGeometry(radius, detail);
+  const ball = mergeVertices(shape.deleteAttribute("uv").deleteAttribute("normal"), Number.EPSILON);
+  shape.dispose();
+  return ball;
+}
+
 /** Leaves over a ball, like the tiles of a roof: every one hangs down a little and catches its own light. */
 function clump(o: Leafy, x: number, y: number, z: number, r: number, n: number, size: number, rnd: () => number, dark: THREE.Color, light: THREE.Color, low: number, high: number, flat = 1): void {
-  const c = new THREE.Color(), d = new THREE.Vector3(), t = new THREE.Vector3(), s = new THREE.Vector3(), tip = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), ball = new THREE.IcosahedronGeometry(r * 0.86, 1), p = ball.getAttribute("position"), first = o.at.length / 3;
-  for (let i = 0; i < p.count; i++) { d.fromBufferAttribute(p, i); o.at.push(x + d.x, y + d.y * flat, z + d.z); d.normalize(); o.up.push(d.x, d.y, d.z); c.copy(dark).lerp(light, 0.12 + 0.22 * Math.max(0, d.y)).multiplyScalar(0.86); o.col.push(c.r, c.g, c.b); o.leaf.push((y + d.y * r) / high, 0.2); o.index.push(first + i); }
+  const c = new THREE.Color(), d = new THREE.Vector3(), t = new THREE.Vector3(), s = new THREE.Vector3(), tip = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), ball = ballOf(r * 0.86, 1), p = ball.getAttribute("position"), first = o.at.length / 3;
+  for (let i = 0; i < p.count; i++) { d.fromBufferAttribute(p, i); o.at.push(x + d.x, y + d.y * flat, z + d.z); d.normalize(); o.up.push(d.x, d.y, d.z); c.copy(dark).lerp(light, 0.12 + 0.22 * Math.max(0, d.y)).multiplyScalar(0.86); o.col.push(c.r, c.g, c.b); o.leaf.push((y + d.y * r) / high, 0.2); }
+  for (const i of ball.index!.array) o.index.push(first + i);
   ball.dispose();
   for (let i = 0; i < n; i++) {
     const v = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996 + rnd() * 0.5, h = Math.sqrt(1 - v * v); d.set(Math.cos(a) * h, v, Math.sin(a) * h);
@@ -152,7 +161,18 @@ function shapeOf(kind: TreeKind, seed: number, c: TreeColors, fine: number): THR
       o.index.push(i0, i0 + 1, i0 + 3, i0, i0 + 3, i0 + 2, i0 + 1, i0 + 4, i0 + 3, i0 + 3, i0 + 4, i0 + 2); } }
   }
   for (const [x, y, z, r, k] of balls) clump(o, x, y, z, r, n(k * 2), kind === "bush" || kind === "hedge" ? 0.22 : 0.33, rnd, dark, light, low, high);
-  if (c.dots) { const dot = new THREE.Color(c.dots), ball = new THREE.IcosahedronGeometry(kind === "bush" ? 0.05 : 0.09, 1), p = ball.getAttribute("position"); for (const [x, y, z, r] of balls) for (let i = 0; i < 6; i++) { const a = rnd() * 6.283, v = rnd() * 1.3 - 0.4, h = Math.sqrt(1 - v * v), R = r * 1.08; for (let k = 0; k < p.count; k++) { const m = o.at.length / 3, q = p.getX(k), w = p.getY(k), e = p.getZ(k), len = Math.hypot(q, w, e); o.at.push(x + Math.cos(a) * h * R + q, y + v * R + w, z + Math.sin(a) * h * R + e); o.up.push(q / len, w / len, e / len); o.col.push(dot.r, dot.g, dot.b); o.leaf.push(y / high, 0.1); o.index.push(m); } } ball.dispose(); }
+  if (c.dots) {
+    const dot = new THREE.Color(c.dots), ball = ballOf(kind === "bush" ? 0.05 : 0.09, 1), p = ball.getAttribute("position");
+    for (const [x, y, z, r] of balls) for (let i = 0; i < 6; i++) {
+      const a = rnd() * 6.283, v = rnd() * 1.3 - 0.4, h = Math.sqrt(1 - v * v), R = r * 1.08, first = o.at.length / 3;
+      for (let k = 0; k < p.count; k++) {
+        const q = p.getX(k), w = p.getY(k), e = p.getZ(k), len = Math.hypot(q, w, e);
+        o.at.push(x + Math.cos(a) * h * R + q, y + v * R + w, z + Math.sin(a) * h * R + e); o.up.push(q / len, w / len, e / len); o.col.push(dot.r, dot.g, dot.b); o.leaf.push(y / high, 0.1);
+      }
+      for (const k of ball.index!.array) o.index.push(first + k);
+    }
+    ball.dispose();
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(o.at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(o.up, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(o.col, 3)); g.setAttribute("leaf", new THREE.Float32BufferAttribute(o.leaf, 2)); g.setIndex(o.index);
   g.computeBoundingSphere();
@@ -218,7 +238,7 @@ export function rocks(spots: readonly TreeSpot[], color = "#9a9aa8", seed = 2, m
   const g = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), rnd = dice(seed), all: { dispose(): void }[] = [], base = new THREE.Color(color), kinds = Math.min(3, spots.length), green = moss ? new THREE.Color(moss) : null;
   for (let k = 0; k < kinds; k++) {
     // A ball that is cut off by a few planes has the big flat sides and soft corners of a toy stone.
-    const geo = new THREE.IcosahedronGeometry(1, 5), p = geo.getAttribute("position") as THREE.BufferAttribute, v = new THREE.Vector3(), n = new THREE.Vector3(), cuts = Array.from({ length: 11 }, () => ({ n: new THREE.Vector3(rnd() * 2 - 1, rnd() * 1.5 - 0.5, rnd() * 2 - 1).normalize(), d: 0.62 + rnd() * 0.22 })), rgb = new Float32Array(p.count * 3), up = new Float32Array(p.count * 3), move = (q: THREE.Vector3) => { for (const w of cuts) { const over = q.dot(w.n) - w.d; if (over > 0) q.addScaledVector(w.n, -over * 0.94); } q.y = q.y * 0.78 + 0.18; return q; }, a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3();
+    const geo = ballOf(1, 5), p = geo.getAttribute("position") as THREE.BufferAttribute, v = new THREE.Vector3(), n = new THREE.Vector3(), cuts = Array.from({ length: 11 }, () => ({ n: new THREE.Vector3(rnd() * 2 - 1, rnd() * 1.5 - 0.5, rnd() * 2 - 1).normalize(), d: 0.62 + rnd() * 0.22 })), rgb = new Float32Array(p.count * 3), up = new Float32Array(p.count * 3), move = (q: THREE.Vector3) => { for (const w of cuts) { const over = q.dot(w.n) - w.d; if (over > 0) q.addScaledVector(w.n, -over * 0.94); } q.y = q.y * 0.78 + 0.18; return q; }, a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       n.fromBufferAttribute(p, i).normalize(); t.set(Math.abs(n.y) < 0.9 ? 0 : 1, Math.abs(n.y) < 0.9 ? 1 : 0, 0).cross(n).normalize(); a.copy(n).addScaledVector(t, 0.05); t.cross(n); b.copy(n).addScaledVector(t, 0.05);
       v.copy(n); move(v); move(a.normalize()).sub(v); move(b.normalize()).sub(v); a.cross(b).normalize(); if (a.dot(n) < 0) a.negate(); a.toArray(up, i * 3);
