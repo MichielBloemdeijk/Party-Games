@@ -1,0 +1,33 @@
+/* Big words over the battle (omen.ts), in the letters of core/client/game-hud.css. */
+.omen { position: absolute; z-index: 4; left: 50%; top: calc(var(--bar) + max(18px, 4vh)); translate: -50% 0; margin: 0; width: max-content; max-width: 92vw; display: grid; justify-items: center; pointer-events: none; text-align: center; animation: omen-in .42s var(--slam) both; }
+.omen[hidden], .omen-count[hidden] { display: none; }
+.omen b { font: 900 clamp(30px, calc(58 * var(--u)), 92px)/1 var(--title); text-transform: uppercase; color: #fff; transform: skewX(-9deg); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; text-shadow: 0 .07em 0 var(--ink); }
+.omen span { margin-top: calc(6 * var(--u)); padding: .14em .8em .2em; font: 900 clamp(15px, calc(23 * var(--u)), 36px)/1.2 var(--title); color: var(--ink); background: #fff; border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); transform: skewX(-9deg); box-shadow: inset 0 calc(-4 * var(--u)) 0 #b9c4e4; }
+.omen.hole b { color: #ff9a5c; } .omen.next b { color: #ffd34d; }
+@keyframes omen-in { from { opacity: 0; scale: 1.9; } }
+.omen-count { position: absolute; z-index: 3; left: 0; top: 0; pointer-events: none; font: 900 60px/1 var(--title); font-variant-numeric: tabular-nums; color: #ffb27a; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; animation: omen-beat .45s var(--slam); }
+.omen-count.last { color: #ffd34d; }
+@keyframes omen-beat { from { scale: 1.9; opacity: .2; } }
+/* While the black hole eats, nothing lies over the map. The button works again a moment later. */
+body.eating #card { opacity: 0; translate: 0 16px; pointer-events: none; } body.fight #card { transition: opacity .3s, translate .3s; }
+@media (max-height: 480px) { .omen { top: calc(var(--bar) + 8px); } }
+@media (max-aspect-ratio: 1/1) { .omen { top: 150px; } }
+@media (prefers-reduced-motion: reduce) { .omen, .omen-count { animation: none; } }
+
+/* Somebody holds every planet. Their colour is on the words, on the number in the hole and on the edge of the screen until it is decided. */
+.omen.grip { animation-duration: .5s; } .omen.grip b { display: flex; align-items: center; gap: .3em; font-size: clamp(24px, calc(40 * var(--u)), 66px); color: var(--c); white-space: nowrap; } .omen.grip b .crest-of { flex: none; width: .82em; height: .82em; color: var(--c); filter: drop-shadow(0 0 0 var(--ink)) drop-shadow(0 .06em 0 var(--ink)); }
+.omen.grip em { margin-top: calc(7 * var(--u)); font: 800 clamp(13px, calc(17 * var(--u)), 26px)/1.2 var(--title); font-style: normal; color: #ffc08a; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; } .omen.grip em:empty { display: none; }
+.omen.grip.near span { background: #ffd34d; box-shadow: inset 0 calc(-4 * var(--u)) 0 #d98a1a; }
+@property --k { syntax: "<number>"; inherits: true; initial-value: 1; }
+.grip-ring { position: absolute; z-index: 2; left: 0; top: 0; pointer-events: none; border-radius: 50%; background: conic-gradient(var(--c) calc(var(--k) * 360deg), #0b0e1acc 0); -webkit-mask: radial-gradient(closest-side, #0000 82%, #000 83%); mask: radial-gradient(closest-side, #0000 82%, #000 83%); filter: drop-shadow(0 0 8px var(--c)); transition: --k .22s linear; }
+.omen-count.grip { color: var(--c); }
+.grip-edge { position: absolute; z-index: 0; inset: 0; pointer-events: none; box-shadow: inset 0 0 calc(110 * var(--u)) calc(14 * var(--u)) var(--c); opacity: calc(.75 - .5 * var(--k)); animation: grip-edge 1s ease-in-out infinite alternate; }
+.grip-ring[hidden], .grip-edge[hidden] { display: none; }
+@keyframes grip-edge { from { filter: brightness(.7); } to { filter: brightness(1.15); } }
+/* Without a planet your ships burn. */
+.army.brave { box-shadow: 0 0 0 1.5px #fff0c0, 0 0 9px 3px #ff7a2c; }
+@media (prefers-reduced-motion: reduce) { .grip-edge { animation: none; } }
+.in-hole { position: fixed; z-index: 3; inset: 0; isolation: isolate; overflow: hidden; pointer-events: none; }
+.in-hole.under { z-index: auto; } .in-hole.small { z-index: 4; } .omen.grip.small span { margin-left: 62px; } .omen.grip.small em { margin-left: 62px; }
+/* The words say the same, and more. */
+#hud:has(.omen.grip:not([hidden])) .dispatch { display: none; }

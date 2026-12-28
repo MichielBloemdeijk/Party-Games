@@ -32,10 +32,14 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 - **It is saved after every step.** Close it whenever you like, also in the middle of a turn. Whoever opens the page later has their own planets back, on any device with the same code. Whoever plays another game sees a yellow strip while the war waits for them.
 - **Somebody new** takes over a bot, and can join at any time as long as there is one. If a game has already called its players, you can look around the map and vote on the length until that game ends. You inherit the bot’s finish and rewards for that round. If you were called and lost your connection, you go straight back into the game.
 - **Stopped by accident?** The menu has "Go on with it" for the war before this one, until the next one starts.
-- **Afterwards** the two winners take the stage. Tap the stars or crowns to see the full graph. If one side won both, both scores are on the same podium. After ten seconds the prizes open. **Winners** takes you back, and **Map** shows the final positions. The prizes, graphs and tables stay until the host starts a new war.
+- **Afterwards** you see the whole race once more, from the first turn or act to the last. Then the winners take the stage, and then everybody in order, with your own place on top and what decided it. One tap, **Skip** or S goes to the next step. If nobody touches anything the prizes open after a while. **Winners** takes you back, and **Map** shows the final positions. The prizes, graphs and tables stay until the host starts again. With fewer than five people the bots get prizes too.
 - **A big screen for everybody:** open `/war?watch`. It shows the map without buttons, and does not count as a player.
 
-**The black hole.** In both versions of the battle, the last 25 seconds show which of your fleets are on planets with striped rings. The alarm sounds when you have ships to move. Tap **Find** to zoom in, choose **Send half** or **Send all**, then tap an **EXIT**. These destinations survive this act, but rivals can still fight you there. Your own ship is always safe. Ships already in flight are only lost to the black hole if their destination disappears.
+**The black hole.** In both versions of the battle, the last 25 seconds show which of your fleets are on planets with striped rings. The alarm sounds when you have ships to move. Tap **Find** to zoom in, choose **Send half** or **Send all**, then tap an **EXIT**. These destinations survive this act, but rivals can still fight you there. Your own ship is always safe. Ships already in flight are only lost to the black hole if their destination disappears. The striped planets lose dust to the hole, faster and faster, and the last five seconds count down inside it. Then it tears them off one by one, and you read what everybody lost. The camera leans in for that moment, because nobody can give orders then. If you moved the map yourself, it stays where you put it.
+
+**The last minute.** You read when somebody takes the lead in the last act, and who is how far ahead with 30 seconds to go. The last ten seconds have the fast tune of the map and count down in the hole. Then the map stays for two seconds before the ending.
+
+Everything that you choose or order is white: the fleet, its lanes and the flight times. No empire is white in a normal party. Every fleet also carries the emblem of its owner, so nobody has to tell orange from yellow.
 
 ## Only the last battle
 
@@ -61,7 +65,7 @@ Press **K** for the in-game guide. The battle keeps running while you read. Keyc
 | Arrows, + and minus, Z and X | Pan, zoom and rotate |
 | V | Fly or return to the map. In flight, use the numbered actions or Enter for the main action. |
 | H or Esc | Rules or cancel. Esc opens the menu when nothing is selected. |
-| C, P, Shift + N on the podium | Map, prizes or another battle as host |
+| S, C, P, Shift + N at the end | Next step, map, prizes, or another battle as host |
 
 The desktop bar shows how many crowns you earn in ten seconds. A full base stops building until ships leave. A bot with no planets and a full home fleet attacks the weakest reachable defence before time runs out.
 
@@ -81,7 +85,11 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts` | The map in 3D: the camera and everything that comes and goes |
 | `client/worlds.ts`, `client/noise.ts`, `client/town.ts`, `client/landmark.ts` | Planets with mountains, clouds, city lights and houses, painted on the graphics card when you come close, and the big mine, fort, shipyard or monument that is at work there |
 | `client/galaxy.ts`, `client/art.ts` | The sky, the black hole, borders, lanes and rings |
+| `client/feast.ts`, `client/omen.ts` | What the black hole does while it eats, and the big words and the countdown in a battle |
 | `client/emblems.ts` | The emblem of every empire, for whoever finds two colours too much alike |
+| `client/grip.ts` | Who holds every planet, how long that still takes, and what you can take back |
+| `client/spoils.ts` | Crowns that fly to whoever takes a planet |
+| `client/crests.ts` | The same emblems, large on the map next to every home |
 | `client/hulls.ts`, `client/armada.ts` | The shapes of the ships, and how fleets fly, jump and fight |
 | `client/film.ts` | The last step of the picture: glow without flashes, and colours |
 | `client/bell.ts`, `client/intro.ts` | The bell, and the first time: three drawings and the flight to your home |
@@ -188,6 +196,10 @@ Every chapter also brings a new rule, which the side in last place picks from tw
 The Emperor has the most stars when the last chapter ends. The other winner, who counts the same, wins the finale.
 
 The map comes alive. Planets build darts, tanks and bombers, which beat each other in a circle, and you send them along the lanes. Every planet gives crowns all the time, more in every act. Between two acts everybody plays a game for units and crowns, and the black hole eats the outside of the map until five planets are left. The most crowns wins the battle. If tied, the larger fleet wins. If fleet sizes match too, the game draws lots among those tied. Your ship can't be taken or eaten, so nobody is ever out.
+
+**No waiting for a battle that is decided.** Whoever holds every planet for 20 seconds ends the act at once, and still gets the crowns of the time that was left. In the last act they win the battle. Take one planet back in time and it goes on, and whoever is winning a fight at the last second may finish it. Coming back is possible too: without any planet your ships hit half as hard again, and with every planet you take from somebody you steal a tenth of their crowns. So the leader is always the best target. The numbers are `grip`, `brave` and `loot` in `core/shared/finale.ts`.
+
+Everybody sees it happen: the name of whoever holds everything, in their colour, and a number that counts down in the hole, or next to the words on a small screen. If you have no planet, your ship is chosen for you with all its ships, so one tap on a planet is enough. The planets that you can take back pulse. Ships of a side without planets burn. When a planet is taken, crowns fly to the new owner. The words look for the place on the map where they cover the least, and never your own ship.
 
 The number in a player’s colour counts their whole fleet. The shape shows the most common ship. Darts beat bombers, bombers beat tanks and tanks beat darts. On a crowded map you see your fleet or the largest one there. Each coloured dot marks another fleet. Tap a planet to see the numbers for each player, or zoom in to separate the fleets. Tap your own ship or planet to change what it builds. The highlighted button shows what comes next.
 
