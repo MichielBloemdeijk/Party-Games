@@ -159,7 +159,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   /** Nobody waits for somebody who went home: a bot plays with everything they have, until they are back. */
   private stand(id: string): boolean {
     const p = this.people[id], war = this.war;
-    if (!p || !war || p.bot || this.isHere(id) || this.stage === "over") return false;
+    if (!p || !Object.hasOwn(this.people, id) || !war || p.bot || this.isHere(id) || this.stage === "over") return false;
     p.bot = p.stand = true; war.state.bots.push(id); this.gone.delete(id); this.go.delete(id);
     war.setAway(war.sideOf(id), false);
     this.thinking.set(war.sideOf(id), 1 + this.rng() * 3);
