@@ -14,6 +14,10 @@ body:not(.touch) .finger { display: none; }
 .gh-tag { font-size: calc(13 * var(--u)); }
 
 /* ---------------------------------------------------------------- the rounds of the match */
+#throne { position: absolute; left: 50%; top: calc(var(--safe-t) + 56 * var(--u)); translate: -50% 0; display: flex; align-items: center; gap: calc(5 * var(--u)); font: 900 calc(15 * var(--u))/1 var(--title); color: #fff; text-shadow: 0 1px 3px var(--ink); white-space: nowrap; }
+#throne[hidden] { display: none; }
+#throne i { width: calc(130 * var(--u)); height: calc(12 * var(--u)); background: #4a4386; border: calc(2 * var(--u)) solid var(--ink); border-radius: calc(4 * var(--u)); overflow: hidden; } #throne i b { display: block; height: 100%; transition: width .5s; }
+#throne .gh-sign { width: auto; height: auto; background: none; border: 0; color: #ffc94d; font-size: calc(17 * var(--u)); } #throne.close span:first-of-type { color: #ff9a7a; }
 #track { position: absolute; left: 50%; top: calc(var(--safe-t) + 56 * var(--u)); translate: -50% 0; display: flex; align-items: center; gap: calc(3 * var(--u)); height: calc(26 * var(--u)); }
 #track i { position: relative; display: grid; place-items: center; width: calc(13 * var(--u)); height: calc(9 * var(--u)); background: #4a4386; border: calc(2 * var(--u)) solid var(--ink); border-radius: calc(3 * var(--u)); transform: skewX(-9deg); font-style: normal; }
 #track i.late { background: #8d3b4d; } #track i.past { background: #ffd98a; } #track i.now { width: calc(29 * var(--u)); height: calc(24 * var(--u)); background: #fff; } #track i.now b { color: var(--ink); font: 900 calc(17 * var(--u))/1 var(--title); transform: skewX(9deg); }
@@ -112,7 +116,7 @@ body:not(.touch) .finger { display: none; }
 #tale svg { display: block; width: 100%; height: auto; overflow: visible; } #tale b { position: absolute; left: 50%; bottom: calc(100% + 6 * var(--u)); translate: -50% 0; width: max-content; max-width: 92vw; padding: calc(6 * var(--u)) calc(22 * var(--u)) calc(8 * var(--u)); text-align: center; font: 900 max(19px, calc(31 * var(--u)))/1.05 var(--title); color: var(--ink); background: #ffd23f; border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(10 * var(--u)); animation: fl-count .3s var(--slam); } #tale b.off { display: none; }
 /* The keys of the kit would lie over the buttons to buy something. The first turn already tells it, and so does How to play. */
 body.fl-plan .gh-how { visibility: hidden; }
-body.fl-film .gh-calls:has(.gh-call) { opacity: var(--say, 0); } body.fl-film.fl-say { --say: 1; } body.fl-film :is(.gh-acts, .gh-card, #track, .gh-line) { visibility: hidden; }
+body.fl-film .gh-calls:has(.gh-call) { opacity: var(--say, 0); } body.fl-film.fl-say { --say: 1; } body.fl-film :is(.gh-acts, .gh-card, #track, #throne, .gh-line) { visibility: hidden; }
 body.fl-film::after { content: ""; position: fixed; inset: 0; pointer-events: none; background: linear-gradient(#000c, transparent 13% 85%, #000c); animation: fl-in .5s; } @keyframes fl-in { from { opacity: 0; } }
 #hud { z-index: 1; }
 
@@ -166,7 +170,7 @@ body.touch:has(#hand:not([hidden]):not(.aside)) #toast { bottom: calc(var(--bar,
 
 /* ---------------------------------------------------------------- phones */
 @media (max-width: 760px) and (min-height: 521px) {
-  #track { top: calc(var(--safe-t) + 146 * var(--u)); } .gh-line { top: calc(var(--safe-t) + 184 * var(--u)); }
+  #track, #throne { top: calc(var(--safe-t) + 146 * var(--u)); } .gh-line { top: calc(var(--safe-t) + 184 * var(--u)); }
   #bar { display: grid; grid-template-columns: auto 1fr; width: calc(100vw - 14px); gap: 7px; bottom: max(8px, env(safe-area-inset-bottom)); }
   .wallet { padding: 6px 16px; } .wallet b { font-size: 22px; } .wallet .energy b { font-size: 30px; } .wallet .gh-sign { font-size: 18px; } .wallet .energy .gh-sign { font-size: 23px; } .wallet small { font-size: 17px; }
   .items { grid-column: 1 / 3; grid-row: 2; } #bar .item { flex: 1 1 0; width: auto; min-height: 84px; } .items.n8, .items.n9 { flex-wrap: wrap; } .items.n8 .item.item, .items.n9 .item.item { flex: 1 0 21%; min-height: 66px; width: auto; } .items.n8 em, .items.n9 em { font-size: 25px; } .item em { font-size: 36px; } .item > b { font-size: 15px; } .item > span { font-size: 19px; } .items.n8 .item > b, .items.n9 .item > b { font-size: 12.5px; }
@@ -179,7 +183,7 @@ body.touch:has(#hand:not([hidden]):not(.aside)) #toast { bottom: calc(var(--bar,
 }
 @media (max-height: 520px) {
   #tale { width: 52vw; }
-  #track { top: calc(var(--safe-t) + 46 * var(--u)); } .gh-line { top: calc(var(--safe-t) + 78 * var(--u)); }
+  #track, #throne { top: calc(var(--safe-t) + 46 * var(--u)); } .gh-line { top: calc(var(--safe-t) + 78 * var(--u)); }
   #bar { bottom: max(6px, env(safe-area-inset-bottom)); gap: 7px; } .wallet { padding: 3px 14px; } #bar .item { width: 74px; min-height: 64px; padding: 3px 0 6px; } .item em { font-size: 27px; } .items.n8 .item.item, .items.n9 .item.item { width: 50px; } .items.n8 .item > b, .items.n9 .item > b { display: none; } .item > b { font-size: 13px; } .item > span { font-size: 17px; } #bar .acts .undo { width: 50px; font-size: 24px; } #bar .acts .end { width: 92px; font-size: 27px; } #bar .end b { font-size: 21px; }
   /* There is no room above the buttons, so the cards stand at the left of your empire. */
   #hand { left: calc(var(--safe-l, 8px) + 6px); --hand-x: 0px; transform-origin: 0 100%; transform: scale(.8); bottom: calc(var(--bar, 80px) + 14px); } #hud .fl-card { width: 118px; height: 138px; grid-template-rows: 56px auto 1fr; padding: 6px; } .fl-card::before { height: 58px; } .fl-card em { font-size: 40px; } .fl-card b { font-size: 16px; margin-top: 6px; } .fl-card span { font-size: 13px; } #hand h3 { top: -30px; font-size: 21px; }
