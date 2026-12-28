@@ -30,7 +30,7 @@ export class Crowd {
     for (const m of [this.gown, this.skin, this.cap]) m.instanceColor!.needsUpdate = true;
   }
   /** `at` is you: whoever you walk past gets louder. */
-  update(P: Path, end: number, edge: number, half: number, at: number, party: boolean, now: number): void {
+  update(P: Path, end: number, edge: number, half: number, at: number, party: boolean, now: number, eye: THREE.Vector3): void {
     this.obj.visible = at > end - 170; if (!this.obj.visible) return;
     this.place(P, end, edge, half);
     const { o, v } = this;
@@ -38,7 +38,7 @@ export class Crowd {
       const wild = party ? 1 : Math.max(0.12, 1 - Math.abs(w.x - at - 3) / 26), beat = now * (6.5 + w.a * 2) + w.t, hop = Math.max(0, Math.sin(beat)) * 0.34 * wild;
       P.at(w.x, w.y, P.land(w.x, w.y), v); o.position.set(v.x, v.y + 0.1 + hop, v.z);
       const look = Math.atan2(-w.y, at + 1 - w.x); o.rotation.set(0, -P.turn(w.x) - look, Math.sin(beat * 0.5) * 0.12 * wild, "YXZ");
-      const sq = Math.min(0, Math.sin(beat)) * 0.1 * wild; o.scale.set(w.s * (1 - sq), w.s * (1 + sq), w.s * (1 - sq)); o.updateMatrix();
+      const close = (v.x - eye.x) ** 2 + (v.z - eye.z) ** 2 < (party ? 26 : 5) ? 0 : 1, sq = Math.min(0, Math.sin(beat)) * 0.1 * wild; o.scale.set(w.s * (1 - sq), w.s * (1 + sq), w.s * (1 - sq)).multiplyScalar(close); o.updateMatrix();
       this.gown.setMatrixAt(i, o.matrix); this.skin.setMatrixAt(i, o.matrix); this.cap.setMatrixAt(i, o.matrix);
     });
     for (const m of [this.gown, this.skin, this.cap]) m.instanceMatrix.needsUpdate = true;

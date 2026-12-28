@@ -86,7 +86,7 @@ export class View {
     this.rain = new THREE.LineSegments(rain, new THREE.LineBasicMaterial({ color: "#c6d2ee", transparent: true, opacity: 0.42 })); this.rain.frustumCulled = false; this.rain.visible = false;
     this.glass = new THREE.WebGLRenderTarget(396, 120, { samples: software ? 0 : 2, type: software ? THREE.UnsignedByteType : THREE.HalfFloatType });
     this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, transparent: true, uniforms: { map: { value: this.glass.texture }, red: { value: 0 } }, vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(1.0 - at.x, at.y)).rgb; c = c * 1.25 / (1.0 + c * 0.35); gl_FragColor = vec4(mix(mix(vec3(0.09, 0.08, 0.13), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
+      fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(1.0 - at.x, at.y)).rgb; c = c * 1.25 / (1.0 + c * 0.35); gl_FragColor = vec4(mix(mix(vec3(0.003, 0.005, 0.03), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
     this.pane.add(this.plate);
     this.scene.add(this.bus.obj, this.ring, this.beat, this.arrow, this.blobs, this.links, this.lamp, this.rain);
     addEventListener("resize", () => this.resize());
@@ -146,7 +146,7 @@ export class View {
     this.blobs.visible = !this.studio.shadows;
 
     this.street.update(P, W, at.x, this.air.time, state.phase, dt, (n) => tone("tink", n * 0.5));
-    this.crowd_.update(P, start + mode.stretch, W.half + W.verge, W.half, at.x, state.phase === "results", now);
+    this.crowd_.update(P, start + mode.stretch, W.half + W.verge, W.half, at.x, state.phase === "results", now, this.camera.position);
     this.beams.clear(); feet.clear();
     this.drawThings(state, dt, now, dark);
     this.drawPlayers(state, content, pos, dt, now, steps);
@@ -167,7 +167,7 @@ export class View {
       const p = state.players.get(id)!, up = p.form === CROW ? 0.7 : p.form === CAR ? 2.1 : a.low > 0.5 ? 1 : (state.things.has(p.by) ? 1.55 : 1.75) * W.size;
       if (!p.inGame || (!p.alive && !p.form)) { this.spots.delete(id); continue; }
       const s = this.toScreen(this.v.copy(a.hero.obj.position).setY(a.hero.obj.position.y + up));
-      if (s.behind || this.v.distanceTo(this.camera.position) > 60) this.spots.delete(id); else this.spots.set(id, s);
+      if (s.behind || s.x < -30 || s.x > innerWidth + 30 || this.v.distanceTo(this.camera.position) > 60) this.spots.delete(id); else this.spots.set(id, s);
     }
   }
 
@@ -411,8 +411,8 @@ export class View {
     if (f.k === "back") { a?.hero.act("back"); tone("door", 0.8); tone("news", 0.6); puff(18, c, { speed: 4, up: 5 }); return; }
     if (f.k !== "do") return;
     switch (f.what) {
-      case "fall": puff(7, "#c9b59a"); F.dust(p.x, p.z, 6, { y: p.y - 0.4 }); if (this.near(f.x) > 0.5) F.star(p.x, p.y + 0.9, p.z, 1.1); t("thud"); if (a) { a.fell = 0; a.way = f.n || 1; } if (mine) { F.shake(0.45); this.feel.hit(0.06); } break;
-      case "push": a?.hero.act("throw"); t("push"); if (f.to) { const b = this.actors.get(f.to); if (mine) { this.feel.hit(0.05); const w = P.turn(f.x) + Math.PI / 2; this.feel.kick(Math.cos(w) * f.n, Math.sin(w) * f.n, 0.25); } F.star(p.x, p.y + 0.6, p.z, 0.9, "#ffffff"); if (b) { b.flash = 0.7; b.hero.act("hit"); } puff(5, "#ffffff"); } break;
+      case "fall": puff(7, "#c9b59a"); F.dust(p.x, p.z, 6, { y: p.y - 0.4 }); if (this.near(f.x) > 0.5) F.star(p.x, p.y + 0.9, p.z, 0.7); t("thud"); if (a) { a.fell = 0; a.way = f.n || 1; } if (mine) { F.shake(0.45); this.feel.hit(0.06); } break;
+      case "push": a?.hero.act("throw"); t("push"); if (f.to) { const b = this.actors.get(f.to); if (mine) { this.feel.hit(0.05); const w = P.turn(f.x) + Math.PI / 2; this.feel.kick(Math.cos(w) * f.n, Math.sin(w) * f.n, 0.25); } F.star(p.x, p.y + 0.6, p.z, 0.55, "#ffffff"); if (b) { b.flash = 0.7; b.hero.act("hit"); } puff(5, "#ffffff"); } break;
       case "trip": case "throw": a?.hero.act("throw"); t("trip"); puff(7, "#ffffff"); break;
       case "up": t("up"); puff(6, "#9dffb0", { gravity: 0 }, 0.8); break;
       case "arm": t("arm"); break; case "loose": t("loose", 0.6); break; case "lift": t("lift"); break;

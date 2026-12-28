@@ -219,14 +219,15 @@ function van(sim: WalkSim, id: string, t: Thing, up: [string, Player][], dt: num
   let best = "", most = -1;
   for (const [i, p] of up) {
     const key = id + i, close = Math.abs(p.x - t.x) < 1.7 && p.y > W.half - 1.9 && p.v < W.pace * 0.55 && p.down <= 0 && !p.by && !N.fed.has(key);
-    if (!close) { N.queue.delete(i); continue; }
-    if ((N.queue.get(i) ?? 0) > most) { best = i; most = N.queue.get(i) ?? 0; } if (!N.queue.has(i)) N.queue.set(i, 0);
+    if (!close) { N.queue.delete(key); continue; }
+    if ((N.queue.get(key) ?? 0) > most) { best = i; most = N.queue.get(key) ?? 0; }
+    if (!N.queue.has(key)) N.queue.set(key, 0);
   }
   if (!best) return;
-  N.queue.set(best, most + dt);
+  N.queue.set(id + best, most + dt);
   if (most + dt < W.queue) return;
   const p = sim.state.players.get(best)!;
-  N.queue.delete(best); N.fed.add(id + best); t.n--;
+  N.queue.delete(id + best); N.fed.add(id + best); t.n--;
   p.legs = Math.min(100, p.legs + W.kebab); sim.do("kebab", best, p.x, p.y, "", t.n);
 }
 

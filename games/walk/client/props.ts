@@ -67,7 +67,7 @@ function van(g: THREE.Group, f: THREE.Group): void {
   for (let i = 0; i < 9; i++) put(f, B, i % 2 ? mat("#fff8ea") : red, -1.6 + i * 0.35, 2.55, -1.2, [0.35, 0.06, 1.25]).rotation.x = -0.3;
   put(f, G.plush, mat("#f6f2ea"), 0.55, 1.6, -0.4, [0.55, 0.8, 0.4]); put(f, S, mat("#c98a62"), 0.55, 2.15, -0.45, 0.27); put(f, G.half, mat("#fffaf0"), 0.55, 2.25, -0.45, [0.29, 0.24, 0.29]); put(f, B, mat("#2a1810"), 0.55, 2.06, -0.72, [0.26, 0.06, 0.05], false); for (const s of [-1, 1]) put(f, S, mat("#17101a"), 0.55 + s * 0.1, 2.2, -0.7, 0.035, false);
   for (const x of [-1.6, 1.7]) for (const z of [-0.6, 1.3]) put(f, T, dark, x, 0.36, z, [0.36, 0.25, 0.36]).rotation.x = Math.PI / 2;
-  put(f, B, dark, -0.1, 3.02, -0.55, [3.4, 0.72, 0.14]); put(f, new THREE.PlaneGeometry(3.2, 0.62).rotateY(Math.PI), board("KEBAB", "", "#2a1038", "#ffd24a", 5), -0.1, 3.02, -0.63, 1, false); for (const y of [2.62, 3.42]) put(f, B, NEON, -0.1, y, -0.6, [3.5, 0.06, 0.06], false);
+  put(f, B, dark, -0.1, 3.02, -0.55, [3.4, 0.72, 0.14]); put(f, new THREE.PlaneGeometry(3.2, 0.62).rotateY(Math.PI), board("KEBAB", "", "#2a1038", "#ffd24a", 5, 4.6), -0.1, 3.02, -0.63, 1, false); for (const y of [2.62, 3.42]) put(f, B, NEON, -0.1, y, -0.6, [3.5, 0.06, 0.06], false);
   const meat = new THREE.Group(); meat.name = "meat"; meat.position.set(-0.75, 1.72, -0.5); put(meat, new THREE.CylinderGeometry(0.3, 0.16, 0.82, 9), mat("#a8592e", { rough: 0.35 }), 0, 0, 0, 1, false); for (let i = 0; i < 6; i++) put(meat, B, mat("#7a3a1c"), Math.cos(i) * 0.22, i * 0.13 - 0.32, Math.sin(i) * 0.22, [0.14, 0.05, 0.14], false); still(meat); g.add(meat);
   const n = sprite(1.3); n.name = "n"; n.position.set(-0.1, 4.1, -0.6); g.add(n);
 }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Town } from "../../../core/client/town.ts";
 import { AIR } from "./air.ts";
 import { cow } from "./props.ts";
-import { BARRIER, LANE, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "../road.ts";
+import { dry, BARRIER, LANE, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "../road.ts";
 import type { Entry, World } from "../spec.ts";
 import { luck, type Path } from "./path.ts";
 import { G, drawn, mat, put, still } from "./shapes.ts";
@@ -17,22 +17,23 @@ export interface Piece {
 }
 const boards = new Map<string, THREE.Material>();
 /** A painted board. The first line is big. */
-export function board(text: string, sub = "", back = "#2f4a66", ink = "#fff6e0", glow = 0): THREE.Material {
-  const key = [text, sub, back, ink].join("|");
+export function board(text: string, sub = "", back = "#2f4a66", ink = "#fff6e0", glow = 0, wide = 1): THREE.Material {
+  const key = [text, sub, back, ink, wide].join("|");
   let m = boards.get(key);
   if (!m) {
-    const map = drawn(512, (g, s) => {
-      g.fillStyle = back; g.fillRect(0, 0, s, s);
-      g.strokeStyle = ink; g.lineWidth = 10; g.strokeRect(16, 16, s - 32, s - 32);
+    const map = drawn(wide > 1 ? 1024 : 512, (g, all) => {
+      const s = 512, w = s * wide; g.scale(all / w, all / s);
+      g.fillStyle = back; g.fillRect(0, 0, w, s);
+      g.strokeStyle = ink; g.lineWidth = 10; g.strokeRect(16, 16, w - 32, s - 32);
       g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle";
       const words = text.split(" "), lines = words.length > 1 && text.length > 9 ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")] : [text];
-      let px = 170;
-      do g.font = `900 ${px}px system-ui, sans-serif`; while (Math.max(...lines.map((l) => g.measureText(l).width)) > s * 0.84 && (px -= 8) > 30);
+      let px = wide > 1 ? 300 : 170;
+      do g.font = `900 ${px}px system-ui, sans-serif`; while (Math.max(...lines.map((l) => g.measureText(l).width)) > w * 0.84 && (px -= 8) > 30);
       const mid = sub ? s * 0.4 : s / 2;
-      lines.forEach((l, i) => g.fillText(l, s / 2, mid + (i - (lines.length - 1) / 2) * px * 1.02));
-      if (sub) { let q = 64; do g.font = `700 ${q}px system-ui, sans-serif`; while (g.measureText(sub).width > s * 0.84 && (q -= 4) > 20); g.fillText(sub, s / 2, s * 0.82); }
+      lines.forEach((l, i) => g.fillText(l, w / 2, mid + (i - (lines.length - 1) / 2) * px * 1.02));
+      if (sub) { let q = wide > 1 ? 110 : 64; do g.font = `700 ${q}px system-ui, sans-serif`; while (g.measureText(sub).width > w * 0.84 && (q -= 4) > 20); g.fillText(sub, w / 2, s * 0.84); }
     });
-    boards.set(key, (m = glow ? new THREE.MeshBasicMaterial({ map }) : new THREE.MeshLambertMaterial({ map, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.28 })));
+    boards.set(key, (m = glow ? new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.5, 1.5, 1.5) }) : new THREE.MeshLambertMaterial({ map, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.28 })));
   }
   return m;
 }
@@ -70,6 +71,13 @@ export function dress(D: Piece): void {
     for (let x = Math.max(a, x0); x < Math.min(b, x1) - 0.1; x += 1.1) for (const s of [-1.75, 1.75]) for (const z of [0.55, 1.1]) for (const q of [x, Math.min(b, x + 1.1)]) pts.push(P.at(q, s, z - Math.abs(Math.sin(((q - a) / 4.4) * Math.PI)) * 0.2, v).clone());
     if (pts.length) lines(pts, rope);
     for (const x of [a - 0.6, b + 0.6]) if (here(x)) for (const s of [-1.9, 1.9]) { const o = spot(x, s, -0.1); put(o, T, mat("#4a352a"), 0, 1.1, 0, [0.14, 2.6, 0.14]); put(o, G.ball, mat("#d8b98a"), 0, 2.45, 0, 0.17); }
+  }
+  if (kind === "mud") {
+    // Ragged at both ends, clods along the dry path, and a boot that somebody lost
+    const a = at + ZONE.mud[0] * L, b = at + ZONE.mud[1] * L, brown = mat("#5a3a26"), light_ = mat("#77503a");
+    for (const e of [a, b]) for (let i = 0; i < 12; i++) { const x = e + (luck(i, e) - 0.5) * 1.6; if (here(x)) { const r = 0.45 + luck(i, 61) * 0.6; put(spot(x, ((i + 0.5) / 12 - 0.5) * W.half * 2, 0.05), G.coin, brown, 0, 0, 0, [r, 0.07, r * 0.8], false); } }
+    for (let x = Math.max(a, x0); x < Math.min(b, x1); x += 0.75) { const mid = dry(P.seed, W, x - at), i = Math.round(x * 4); for (const s of [-1, 1]) if (luck(i, s + 63) < 0.8) { const r = 0.12 + luck(i, s + 65) * 0.2; put(spot(x + luck(i, 66) * 0.5, mid + s * (1.1 + luck(i, s + 67) * 0.35), 0.08), G.low, luck(i, s) < 0.5 ? brown : light_, 0, 0, 0, [r * 1.3, r * 0.6, r], false); } const y = (luck(i, 68) - 0.5) * 2 * W.half; if (Math.abs(y - mid) > 1.4) put(spot(x, y, 0.06), G.low, light_, 0, 0, 0, [0.5, 0.06 + luck(i, 69) * 0.1, 0.16], false); }
+    const x = a + (b - a) * 0.6; if (here(x)) { const y = dry(P.seed, W, x - at) > 0 ? -1.9 : 1.9, o = spot(x, y, 0.02); put(o, G.tube, mat("#e8b52c"), 0, 0.3, 0, [0.15, 0.55, 0.15]).rotation.z = 0.3; put(o, G.soft, mat("#e8b52c"), 0.2, 0.08, 0, [0.42, 0.2, 0.26]); }
   }
   if (kind === "gap") {
     const a = at + ZONE.gap[0] * L, b = at + ZONE.gap[1] * L;
@@ -199,6 +207,8 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   let n = 0;
   // Narrow houses shoulder to shoulder, each a bit different, like in every old street.
   for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2; if (x + w / 2 > at + 6 && x + w / 2 < end + 2 && x + w <= x1 + 1) { town.house({ x: x + w / 2 - mid, z: s * (edge + 5.4 + luck(x, s + 3) * 1.1), w: w - 0.1, d: 7, top: 5 + luck(x * 5, s) * 3.4, roof: "gable" }); n++; } x += w; }
+  // Over the shop windows an awning, and now and then a sign that sticks out
+  for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2, c = x + w / 2; if (c > at + 6 && c < end + 2 && x + w <= x1 + 1 && luck(x, s + 21) < 0.6) { const o = spot(c, s * (edge + 1.25 + luck(x, s + 3) * 1.1), 0), k = Math.floor(luck(x, s + 22) * AWNINGS.length), many = Math.max(5, Math.round((w - 0.9) / 0.62)); for (let i = 0; i < many; i++) { const q = ((i + 0.5) / many - 0.5) * (w - 0.8), m = mat(i % 2 ? "#fff3e0" : AWNINGS[k]); put(o, G.box, m, q, 2.72, 0, [(w - 0.8) / many, 0.07, 1.5]).rotation.x = s * -0.42 * -1 * -1; put(o, G.ball, m, q, 2.4, s * -0.7, [(w - 0.8) / many / 2, 0.17, 0.05]); } if (luck(x, s + 23) < 0.5) { put(o, G.box, mat("#2c2434"), w / 2 - 0.5, 4.1, 0.1 * s, [0.06, 0.06, 1.3]); put(o, G.coin, mat(AWNINGS[(k + 1) % 5]), w / 2 - 0.5, 3.6, -0.35 * s, [0.42, 0.12, 0.42]).rotation.z = Math.PI / 2; } } x += w; }
   if (n) { P.at(mid, 0, -0.04, wall.position); wall.rotation.y = -P.turn(mid); const m = town.mesh(true); m.receiveShadow = false; wall.add(m); wall.userData.free = m.userData.free; g.add(wall); }
   // Little lamps over the road, more of them the closer you get
   for (let x = Math.ceil(x0 / 10) * 10; x < x1; x += x > end - 70 ? 10 : 20) if (x > at + 20 && x < end) for (let k = 0; k <= 12; k++) { const y = (k / 12 - 0.5) * 2, z = 5.6 - (1 - y * y) * 1.3, o = spot(x, y * (edge + 1.8), z); put(o, G.ball, BULBS[(k + Math.round(x / 10)) % 4], 0, 0, 0, 0.11, false); put(o, G.box, mat("#241f30"), 0, 0.12, 0, [0.03, 0.03, 1.4]); }
@@ -209,6 +219,7 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   const line = spot(end, 0, 0.05); for (let i = 0; i < 28; i++) put(line, G.box, mat((i + Math.floor(i / 14)) % 2 ? "#f6f0e2" : "#1d1a26"), Math.floor(i / 14) * 0.5 - 0.25, 0, (i % 14) * 0.5 - 3.25, [0.5, 0.02, 0.5]);
   for (const s of [-1, 1]) { const chips = spot(end + 1.4, s * (W.half + 1.9), 0); put(chips, G.cone, mat("#f3ead8"), 0, 0.95, 0, [0.75, 1.9, 0.75]).rotation.x = Math.PI; put(chips, G.cone, mat("#d8443c"), 0, 1.35, 0, [0.63, 1.12, 0.63]).rotation.x = Math.PI; for (let i = 0; i < 14; i++) { const c = put(chips, G.soft, FRIES, Math.cos(i * 2.4) * 0.45 * luck(i), 2.1 + luck(i, 2) * 0.35, Math.sin(i * 2.4) * 0.45, [0.14, 1, 0.14]); c.rotation.set((luck(i, 3) - 0.5) * 0.7, 0, (luck(i, 4) - 0.5) * 0.7); } }
 }
+const AWNINGS = ["#d8443c", "#3f8a78", "#e8a02c", "#4a68b8", "#c2527e"];
 const BULBS = ["#ffd27a", "#ff8a6a", "#8ae0ff", "#ffa0d8"].map((c) => { const m = new THREE.MeshBasicMaterial({ color: c }); m.color.multiplyScalar(1.9); return m; }), FRIES = mat("#ffcf4a", { glow: 0.3 });
 
 /** The end of every evening: a counter with a light on, a name in neon, and the smell of hot fat. The road ends at its door. */
@@ -220,6 +231,6 @@ function snackbar(o: THREE.Object3D): void {
   // The one behind the counter, who has seen it all
   put(o, G.plush, mat("#f6f2ea"), -1.9, 1.6, 2.6, [0.6, 1.1, 0.8]); put(o, G.ball, mat("#f0b48c"), -1.95, 2.5, 2.6, 0.36); put(o, G.plush, mat("#ffffff"), -1.95, 2.98, 2.6, [0.55, 0.42, 0.55]); for (const s of [-1, 1]) put(o, G.ball, mat("#1a1420"), -2.29, 2.56, 2.6 + s * 0.12, 0.045); put(o, G.box, mat("#6a4030"), -2.3, 2.4, 2.6, [0.06, 0.07, 0.3]);
   for (let i = 0; i < 3; i++) put(o, G.coin, steel, -2.1, 1.25, -4 + i * 1.1, [0.36, 0.3, 0.36]);
-  put(o, G.soft, dark, -1.6, 6.5, 0, [0.5, 3.4, 11]); put(o, FACE, board("SNACKS", "still open", "#2a1038", "#ffe05a", 1), -1.9, 6.5, 0, [1, 3, 10.4], false); for (const y of [4.95, 8.05]) put(o, G.box, NEON, -1.92, y, 0, [0.12, 0.12, 10.8], false); for (const z of [-5.35, 5.35]) put(o, G.box, NEON, -1.92, 6.5, z, [0.12, 3.2, 0.12], false);
+  put(o, G.soft, dark, -1.6, 6.5, 0, [0.5, 3.4, 11]); put(o, FACE, board("SNACKS", "still open", "#2a1038", "#ffe05a", 1, 3.4), -1.9, 6.5, 0, [1, 3, 10.4], false); for (const y of [4.95, 8.05]) put(o, G.box, NEON, -1.92, y, 0, [0.12, 0.12, 10.8], false); for (const z of [-5.35, 5.35]) put(o, G.box, NEON, -1.92, 6.5, z, [0.12, 3.2, 0.12], false);
   void BARRIER;
 }

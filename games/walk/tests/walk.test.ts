@@ -4,7 +4,7 @@ import game from "../game.ts";
 import info from "../game.json" with { type: "json" };
 import { defaultContent } from "../library.ts";
 import { offer } from "../acts.ts";
-import { choices, finish, height, makeRoute } from "../road.ts";
+import { bumpsIn, choices, finish, height, makeRoute } from "../road.ts";
 import { CROW, IDLE, Input, mirrored } from "../schema.ts";
 import { WalkSim } from "../sim.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
@@ -166,6 +166,59 @@ describe.each([["dash", 100, 235], ["short", 150, 390]] as const)("%s", (mode, f
     for (const l of info.rounds.dash.laws) game.laws![l]?.(c);
     expect(playMatch(c, mode, "coast", 4, people(8), 1 / 30).seconds).toBeLessThan(to);
   }, 40_000);
+});
+
+describe("on the way", () => {
+  /** The same two people, just before one moment, with the bus at a distance. */
+  function near(kind: string, thing: string, before: number) {
+    const all = pair(), { sim, ann, bob } = all, W = content.world.main;
+    sim.content.levels.heath.moments = kind; sim.toLobby(); sim.startMatch();
+    const part = sim.state.route.split(",").indexOf(kind), y0 = ann.y;
+    const put = (x: number) => { ann.x = x; bob.x = x - 1; sim.state.bus = x - 14; };
+    put(part * W.part - 4); all.run(0.5);
+    const t = [...sim.state.things.values()].find((q) => q.kind === thing && q.x >= part * W.part)!;
+    if (t) put(t.x - before);
+    ann.legs = bob.legs = 50; ann.y = y0; ann.down = bob.down = 0;
+    /** Walks on with the bus kept at a distance. */
+    const go = (seconds: number, cmd: Record<string, object> = {}) => { for (let q = 0; q < seconds; q += DT) { sim.state.bus = Math.min(ann.x, bob.x) - 14; all.run(DT / 2, cmd); } };
+    return { ...all, t, part, go, W };
+  }
+  it("the barriers stop people and the bus, until the train is gone", () => {
+    const { sim, ann, t, go, W } = near("crossing", "train", 12);
+    go(0.2); expect(t.n).toBe(1);
+    ann.x = t.x - 8; go(W.bells + 0.1); expect(t.n).toBe(2);
+    ann.x = t.x - 6; ann.v = 0; go(2, { ann: { my: -1 } });
+    expect(ann.x).toBeLessThan(t.x - 3); expect(ann.x).toBeGreaterThan(t.x - 4);
+    sim.state.bus = t.x - 11; for (let q = 0; q < 1; q += DT) sim.tick(DT);
+    expect(sim.state.bus).toBeLessThan(t.x - 8);
+    go(W.train); expect(t.n).toBe(0);
+    go(1.5, { ann: { my: -1 } }); expect(ann.x).toBeGreaterThan(t.x - 3);
+  });
+  it("coffee and a kebab give new legs, but a kebab only to whoever stops for it", () => {
+    const a = near("station", "coffee", 0.3); a.ann.y = a.t.y; const before = a.ann.legs; a.go(0.2); expect(a.ann.legs).toBeGreaterThan(before + 8);
+    const k = near("kebab", "van", 0); k.ann.y = k.W.half - 0.5; k.bob.x -= 6; const had = k.t.n;
+    k.ann.v = k.W.pace; k.go(0.3, { ann: { my: -1 } }); expect(k.t.n).toBe(had);
+    k.ann.x = k.t.x; k.ann.v = 0; for (let q = 0; q < 2.2; q += DT) { k.ann.x = k.t.x; k.ann.v = 0; k.sim.tick(DT); }
+    expect(k.t.n).toBe(had - 1); expect(k.ann.legs).toBeGreaterThan(70);
+  });
+  it("it is dry under an umbrella, for two", () => {
+    const { ann, bob, t, go, W, part } = near("rain", "umbrella", 0.2);
+    ann.y = bob.y = t.y; go(DT, { ann: { a: true } }); expect(t.owner).toBe("ann");
+    const lost = (y: number) => { ann.x = (part + 0.5) * W.part; ann.y = 0; bob.x = ann.x - 0.6; bob.y = y; bob.legs = 80; go(2); return 80 - bob.legs; };
+    const under = lost(0.8), out = lost(-3.2); expect(out).toBeGreaterThan(under + 0.5);
+  });
+  it("a friend on a bicycle takes one of you along for a while", () => {
+    const { ann, t, go, W } = near("bike", "bike", 0.4), from = ann.x;
+    ann.y = t.y + 0.5; go(DT, { ann: { a: true } }); expect(ann.by).not.toBe(""); expect(t.owner).toBe("ann");
+    const legs = ann.legs; go(3); expect(ann.x - from).toBeGreaterThan(W.pace * 3 * 1.1); expect(ann.legs).toBeGreaterThanOrEqual(legs);
+    go(W.ride + 1); expect(ann.by).toBe(""); expect(ann.z).toBeLessThan(0.1);
+  });
+  it("whoever does not look where they walk stumbles", () => {
+    const { sim, ann, go, W } = near("road", "", 0), b = [1, 2, 3].flatMap((q) => bumpsIn(sim.state.seed, q, W, "road"))[0];
+    ann.x = b.x - 0.8; ann.y = b.y; ann.tilt = 0;
+    let most = 0; for (let q = 0; q < 0.6; q += DT) { go(DT, { ann: { my: -1 } }); most = Math.max(most, Math.abs(ann.tilt)); }
+    expect(most).toBeGreaterThan(0.2);
+  });
 });
 
 it("the whole way home takes an evening walk of 10 to 20 minutes, and people come back from the bus", () => {
