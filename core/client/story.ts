@@ -33,6 +33,8 @@ export interface Tale {
   /** What was counted, for the page with all numbers. */
   counted: [label: string, value: (id: string) => number][];
   me: string; side: number; watch: boolean;
+  /** A picture of somebody. Left out, there is a dot in the colour of their side. */
+  face?(id: string): HTMLElement;
 }
 interface Line { name: string; color: string; values: number[]; strong: boolean }
 
@@ -107,14 +109,14 @@ export class StoryView {
 
   private sideOf(n: Tale, id: string): number { return n.sides.findIndex((x) => x.people.includes(id)); }
   private name(n: Tale, side: number): string { return side === n.side ? "You" : n.sides[side].people.map((id) => n.people[id].name).join(" & "); }
-  private who(n: Tale, id: string): HTMLElement { const i = el("i", { className: "dot" }); i.style.background = n.sides[this.sideOf(n, id)]?.color ?? "#8892aa"; return el("span", { className: `who${id === n.me ? " me" : ""}` }, i, id === n.me ? "You" : n.people[id]?.name ?? "?"); }
+  private who(n: Tale, id: string): HTMLElement { const i = n.face?.(id) ?? el("i", { className: "dot" }); if (!n.face) i.style.background = n.sides[this.sideOf(n, id)]?.color ?? "#8892aa"; return el("span", { className: `who${id === n.me ? " me" : ""}` }, i, id === n.me ? "You" : n.people[id]?.name ?? "?"); }
   private everybody(n: Tale): string[] { return Object.keys(n.people).sort((a, b) => n.sides[this.sideOf(n, b)].stars - n.sides[this.sideOf(n, a)].stars); }
 
   private prizes(page: HTMLElement, n: Tale): void {
     const real = Object.keys(n.people).filter((id) => !n.people[id].bot), all = n.prizes(real.length ? real : Object.keys(n.people)), mine = all.filter((p) => p.id === n.me);
     page.append(...[...mine, ...all.filter((p) => p.id !== n.me)].map((p, i) => {
       const c = el("article", { className: p.id === n.me ? "me" : "" }, el("i", { ariaHidden: "true" }, p.icon), el("b", {}, p.title), this.who(n, p.id), el("p", {}, p.text));
-      c.style.animationDelay = `${i * 0.18}s`;
+      c.style.animationDelay = `${i * 0.18}s`; c.style.setProperty("--c", n.sides[this.sideOf(n, p.id)]?.color ?? "#8892aa");
       return c;
     }));
   }
