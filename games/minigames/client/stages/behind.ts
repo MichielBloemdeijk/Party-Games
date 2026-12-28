@@ -35,6 +35,8 @@ export class BehindStage extends Stage {
   private flames!: THREE.InstancedMesh; private pupils!: THREE.InstancedMesh; private coins!: THREE.InstancedMesh; private gems!: THREE.InstancedMesh; private bags!: THREE.InstancedMesh;
   private nCoin = 0; private nGem = 0; private stones: { t: Thing; o: THREE.Object3D }[] = []; private o = new THREE.Object3D(); private c = new THREE.Color();
   private lit = 1; private late = false; private storm = 5; private eyes = { x: 0, z: 0 }; private box: { o: THREE.Object3D; lid: THREE.Object3D; heap: THREE.Object3D; open: number; full: number } | null = null; private curtain = new Curtain("drape", [0, 0, 0], 9, (x, z) => this.k.fx.dust(x, z, 4, { color: "#ffe9b0", speed: 2.6, size: 0.35 }));
+  /** Coins on the short hop from a player's hand to the chest, drawn with the floor coins. */
+  private paid: { x: number; z: number; age: number; last: boolean }[] = [];
   private streak = 0; private last = -9; private scare = 0; private phase = "";
 
   build(): void {
@@ -126,7 +128,7 @@ export class BehindStage extends Stage {
 
   private get upright(): boolean { return innerHeight > innerWidth; }
   /** How close your own ghost has to be before you can catch it, as p.meter counts. */
-  private get now(): number { const B = this.k.content().behind.main; return 1 - Math.max(0, B.look - 1) / B.feel; }
+  private get now(): number { const B = this.k.content().behind.main; return Math.max(0, 1 - Math.max(0, B.look - 1) / B.feel); }
   /** What is in the bag. In the crowd around the chest only your own counts: there it is too full for numbers. */
   override plate(p: Player): string { const s = this.k.state(), n = bagOf(p), c = chest(s.r); return n > 0 && s.phase === "playing" && (p === s.players.get(this.k.me) || Math.hypot(p.x - c.x, p.y - c.y) > rope(s.r) + 2) ? `${n}` : ""; }
   override player(a: Actor, p: Player, pose: HeroPose): void {
@@ -150,7 +152,7 @@ export class BehindStage extends Stage {
   override update(dt: number): void {
     super.update(dt);
     const s = this.k.state(), T = this.time, me = s.players.get(this.k.me), playing = s.phase === "playing", on = !!me?.alive && playing ? me.meter : 0, F = this.k.fx, o = this.o, a = this.k.actor(this.k.me), B = this.k.content().behind.main, { hy } = hall(s.r);
-    if (s.phase !== this.phase) { this.phase = s.phase; if (s.phase !== "results") this.frame.cut(); this.giggled = false; }
+    if (s.phase !== this.phase) { this.phase = s.phase; this.paid.length = 0; if (s.phase !== "results") this.frame.cut(); this.giggled = false; }
     this.scare = Math.max(0, this.scare - dt); this.late = playing && s.timer > B.time - B.late; this.lit += ((this.late ? 0 : 1) - this.lit) * Math.min(1, dt * (this.late ? 14 : 3)); this.blink = Math.max(0, this.blink - dt);
     const mine = this.ghost(), coming = !!mine && !!mine.v && !mine.n && playing;
     this.slack += ((playing && !this.turn() ? 0 : 1) - this.slack) * Math.min(1, dt * 11); this.cord.scale.y = 1 - this.slack * 0.88; this.cord.position.y = this.slack * 0.02;
@@ -181,8 +183,8 @@ export class BehindStage extends Stage {
     // A lantern for everybody. Yours gets small and blue when something comes close.
     let bags = 0;
     for (const [id, p] of s.players) {
-      const q = this.k.actor(id); if (!q || !p.alive || !p.inGame) continue; const self = id === this.k.me, fear = p.meter > 0 ? clamp(0.35 + p.meter) : 0, x = q.x + Math.cos(q.aim) * 0.5, z = q.y + Math.sin(q.aim) * 0.5, flick = 1 - fear * 0.35 * (0.5 + 0.5 * Math.sin(T * 31 + x)), color = fear > 0.62 ? COLD : WARM;
-      this.dark.add(x, 0.7, z, (self ? (this.late ? 3.6 : 5) : this.late ? 3 : 3.9) * (1 - fear * 0.3), fear > 0.62 ? "#a8dcff" : "#ffdcae", (self ? 1.25 : 1) * flick * (this.blink ? 0 : 1)); if (lamp < 70) this.lamps.set(lamp++, { x, y: 0.85, z, color, size: 0.95, pool: self ? 2.6 : 1.9, floor: 0.05, power: (self ? 0.5 : 0.36) * flick });
+      const q = this.k.actor(id); if (!q || !p.alive || !p.inGame) continue; const self = id === this.k.me, fear = p.meter > 0 ? clamp(0.35 + p.meter) : 0, x = q.x + Math.cos(q.aim) * 0.5, z = q.y + Math.sin(q.aim) * 0.5, flick = 1 - fear * 0.35 * (0.5 + 0.5 * Math.sin(T * 31 + x)), color = p.meter > this.now ? COLD : WARM;
+      this.dark.add(x, 0.7, z, (self ? (this.late ? 3.6 : 5) : this.late ? 3 : 3.9) * (1 - fear * 0.3), color === COLD ? "#a8dcff" : "#ffdcae", (self ? 1.25 : 1) * flick * (this.blink ? 0 : 1)); if (lamp < 70) this.lamps.set(lamp++, { x, y: 0.85, z, color, size: 0.95, pool: self ? 2.6 : 1.9, floor: 0.05, power: (self ? 0.5 : 0.36) * flick });
       if (self) { this.own.position.set(x + Math.cos(q.aim) * 0.2, 1.25, z + Math.sin(q.aim) * 0.2 + 0.25); this.own.color.set(color); this.own.intensity = 7 * flick; }
       // The richer, the bigger the bag.
       const bag = bagOf(p), size = Math.min(1.25, 0.4 + Math.sqrt(bag) * 0.2); if (bag > 0 && playing && bags < 34 && s.phase !== "lobby") { o.position.set(q.x - Math.cos(q.aim) * (0.3 + size * 0.14), 0.82 + size * 0.06 + Math.abs(Math.sin(T * 9)) * 0.04 * Math.min(1, q.speed / 3), q.y - Math.sin(q.aim) * (0.3 + size * 0.14)); o.rotation.set(0, -q.aim, 0.2); o.scale.set(size * 0.9, size * 1.05, size); o.updateMatrix(); this.bags.setMatrixAt(bags++, o.matrix); }
@@ -200,15 +202,35 @@ export class BehindStage extends Stage {
     this.moon.material.uniforms.light.value = (this.late ? 0.35 : 1) + flash * 2.2;
     // The clock.
     this.place.minute.rotation.z = (left / 60) * Math.PI * 2; this.place.hour.rotation.z = (left / B.time) * 1.2; this.place.pendulum.rotation.z = Math.sin(T * 3.1) * 0.2;
+    // A stream of tumbling coins. The last one lands with a bright splash.
+    const box = chest(s.r);
+    for (let i = this.paid.length - 1; i >= 0; i--) {
+      const coin = this.paid[i], u = (coin.age += dt) / 0.36;
+      if (u >= 1) {
+        this.paid.splice(i, 1);
+        F.sparks(box.x, 1, box.y, coin.last ? 14 : 3, "#ffda57", { speed: coin.last ? 4 : 2, up: 4 });
+        if (coin.last) F.ring(box.x, box.y, 1.65, "#ffe27a", 0.4, 0.9);
+      } else if (this.nCoin < 90) {
+        const jump = Math.sin(Math.PI * u);
+        o.position.set(coin.x * (1 - u), 1.05 + jump * 1.65, coin.z + (box.y - coin.z) * u + jump * 0.25);
+        o.rotation.set(u * 6.28, u * 3.14, 0.2); o.scale.setScalar(1 + jump * 0.38);
+        o.updateMatrix(); this.coins.setMatrixAt(this.nCoin++, o.matrix);
+      }
+    }
     // Whoever wins stands in a rain of gold.
     if (this.curtain.set) { for (let i = 0; i < 60 && this.nCoin < 90; i++) { const q = Math.sin(i * 91.7) * 43758.5, a = q - Math.floor(q), fall = (T * 0.45 + i * 0.137) % 1; o.position.set((a - 0.5) * (this.upright ? 6 : 13), 6.4 * (1 - fall * fall) - 0.1, -hy + 0.4 + ((i * 0.618) % 1) * 2.1); o.rotation.set(T * 5 + i, T * 3 + i * 2, 0); o.scale.setScalar(0.9); o.updateMatrix(); this.coins.setMatrixAt(this.nCoin++, o.matrix); } }
     this.coins.count = this.nCoin; this.coins.instanceMatrix.needsUpdate = true; this.gems.count = this.nGem * 2; this.gems.instanceMatrix.needsUpdate = true; for (let i = 0; i < this.gems.count; i++) this.gems.setColorAt(i, this.c.set(i % 2 ? "#ff5fdc" : "#ffc0f6").multiplyScalar(1 + 0.25 * Math.sin(T * 8 + i))); if (this.gems.instanceColor) this.gems.instanceColor.needsUpdate = true; this.nCoin = this.nGem = 0;
 
     // Your heart: slow, faster, and twice as fast when it is time to look.
-    const close = on > this.now; this.beat += dt * (on > 0 ? (close ? 5.2 : 1.6 + on * 3) : 0.8); if (this.beat > 1) { this.beat = 0; if (on > 0.02) { night("heart", close ? 1 : 0.55, close ? 1.25 : 0.9); if (close) navigator.vibrate?.(35); } }
+    const close = on > this.now && !!me && me.dashCd <= 0 && me.stun <= 0; this.beat += dt * (on > 0 ? (close ? 5.2 : 1.6 + on * 3) : 0.8); if (this.beat > 1) { this.beat = 0; if (on > 0.02) { night("heart", close ? 1 : 0.55, close ? 1.25 : 0.9); if (close) navigator.vibrate?.(35); } }
     this.pulse.visible = on > 0.02; if (a) { this.pulse.position.x = a.x; this.pulse.position.z = a.y; } this.pulse.scale.setScalar(0.7 + this.beat * (0.9 + on)); this.pulse.material.color.set(close ? "#e8fbff" : "#5fd0ff"); this.pulse.material.opacity = (on > 0 ? 0.45 + on * 0.6 : 0) * (1 - this.beat);
+    if (close && a) {
+      // The lantern is small on a phone. An icy ring and two inward arrows mark the same moment.
+      this.k.marks.ring(a.x, a.y, 1.15, COLD, { urgent: 1, width: 0.17 });
+      for (const side of [-1, 1]) this.k.marks.line(a.x + side * (2.1 - this.beat * 0.35), a.y, a.x + side * 0.8, a.y, "#d5ffff", { width: 0.28 });
+    }
     // The button for it shakes along.
-    for (const e of document.querySelectorAll<HTMLElement>("#touch .act:first-of-type, .gh-act:first-child .round")) e.style.rotate = close ? `${(Math.sin(T * 45) * 9).toFixed(1)}deg` : "";
+    for (const e of document.querySelectorAll<HTMLElement>("#touch .act.one, .gh-act:first-child .round")) e.style.rotate = close ? `${(Math.sin(T * 45) * 9).toFixed(1)}deg` : "";
     if (coming && mine && a) { const d = Math.hypot(mine.x - a.x, mine.y - a.y); if (d < 5.2 && !this.giggled) { this.giggled = true; night("giggle", 0.3, 0.9 + Math.random() * 0.4); } } else this.giggled = false;
   }
 
@@ -232,7 +254,7 @@ export class BehindStage extends Stage {
   /** On an upright phone: where the chest and the jewels are. */
   override threats(): { x: number; y: number; color: string }[] {
     const s = this.k.state(), me = s.players.get(this.k.me), out: { x: number; y: number; color: string }[] = []; if (!this.upright || !me?.alive || s.phase !== "playing") return out;
-    if (bagOf(me) > 4) out.push({ ...chest(s.r), color: "#ffd25e" }); for (const t of s.things.values()) if (t.kind === "gold" && t.r > 0.45) out.push({ x: t.x, y: t.y, color: "#ff7ae0" }); return out;
+    if (bagOf(me) > 0) out.push({ ...chest(s.r), color: "#ffd25e" }); for (const t of s.things.values()) if (t.kind === "gold" && t.r > 0.45) out.push({ x: t.x, y: t.y, color: "#ff7ae0" }); return out;
   }
   private word = 0; private hush = new Set<number>();
   /** Words that nobody has to read hang far above the ceiling. */
@@ -249,13 +271,24 @@ export class BehindStage extends Stage {
     const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.5, a = this.k.actor(f.id);
     switch (f.what) {
       case "coin": this.streak = this.time - this.last < 1.6 ? Math.min(7, this.streak + 1) : 0; if (mine) this.last = this.time; night("coin", mine ? 0.8 : near * 0.35, mine ? 1 + this.streak * 0.06 : 1); F.sparks(f.x, 0.7, f.y, mine ? 9 : 5, "#ffe07a", { speed: 4, up: 4 }); F.ring(f.x, f.y, 0.75, "#ffd25e", 0.28, 0.5); break;
-      case "bank": this.streak = Math.min(12, this.time - this.last < 0.5 ? this.streak + 1 : 0); if (mine) this.last = this.time; night("coin", mine ? 0.9 : near * 0.5, 0.9 + (mine ? this.streak * 0.045 : 0)); if (a) F.sparks((a.x + f.x) / 2, 1.2, (a.y + f.y) / 2, 3, "#ffe07a", { speed: 2, up: 4 }); F.glow(f.x, 0.8, f.y, 0.8, "#ffd98a", 0.12, 1.2); if (!f.n) { F.ring(f.x, f.y + 0.35, 1.7, "#ffe27a", 0.4); if (mine) night("jewel", 0.7, 1.3); } break;
+      case "bank":
+        if (mine) { this.streak = Math.min(12, this.time - this.last < 0.5 ? this.streak + 1 : 0); this.last = this.time; }
+        night("coin", mine ? 0.9 : near * 0.5, 0.9 + (mine ? this.streak * 0.045 : 0));
+        if (a) this.paid.push({ x: a.x, z: a.y, age: 0, last: !f.n });
+        F.glow(f.x, 0.8, f.y, 0.8, "#ffd98a", 0.12, 1.2);
+        if (!f.n && mine) night("jewel", 0.7, 1.3);
+        break;
       case "turn": night("rub", near); if (mine) { play("chip", 0.7, 1.2); F.ring(f.x, f.y, rope(this.k.state().r) + 0.3, this.k.color(f.id), 0.35); } break;
       case "fade": F.smoke(f.x, 0.4, f.y, 1, "#ffe9b0", { speed: 0.4, up: 0.8, size: 0.3, life: 0.4, alpha: 0.6 }); break;
       case "bigcoin": night("jewel", mine ? 1 : 0.5); F.burst(f.x, 1, f.y, 22, "#ff9ff0", { speed: 6, up: 6, size: 0.22, life: 0.9 }); F.ring(f.x, f.y, 2.4, "#ffb0f4"); if (mine) F.shake(0.15); break;
       case "gem": night("jewel", 0.55, 0.7); F.ring(f.x, f.y, 3, "#ff9ff0", 0.7); F.sparks(f.x, 1, f.y, 14, "#ffb0f4", { speed: 6, up: 5 }); break;
       case "late": night("doom", 1); F.shake(0.4); this.blink = 0.4; this.bolt = 0; for (const [x, y, z] of this.place.candles) F.smoke(x, y + 0.1, z, 2, "#a9a6c8", { speed: 0.3, up: 1, size: 0.3, life: 1.4, alpha: 0.5 }); break;
-      case "gotcha": night("eek", near); a?.hero.act("throw"); F.flash(f.x, f.y, 1.2, "#9fb4ff", 0.25); F.ring(f.x, f.y, 1.5, "#bfd4ff", 0.3, 0.9); F.burst(f.x, 1, f.y, 14, "#b9c8ff", { speed: 5, up: 4, size: 0.15, gravity: 2 }); if (mine) F.shake(0.2); break;
+      case "gotcha":
+        if (a) {
+          const x = a.x, z = a.y;
+          for (let i = 0; i <= 6; i++) F.glow(x + (f.x - x) * i / 6, 1, z + (f.y - z) * i / 6, 0.4 + i * 0.1, "#79ddff", 0.2, 1.2);
+        }
+        night("eek", near); a?.hero.act("throw"); F.flash(f.x, f.y, 1.2, "#9fb4ff", 0.25); F.ring(f.x, f.y, 1.5, "#bfd4ff", 0.3, 0.9); F.burst(f.x, 1, f.y, 14, "#b9c8ff", { speed: 5, up: 4, size: 0.15, gravity: 2 }); if (mine) F.shake(0.2); break;
       case "thanks": night("coin", mine ? 1 : near, 1.3); F.burst(f.x, 1.6, f.y, 8, "#ff8fa8", { speed: 2, up: 3, size: 0.2 }); break;
       case "fooled": night("giggle", near, 1.4); break;
       case "shout": a?.hero.act("throw"); night("hey", mine ? 0.9 : near, 0.9 + ((f.id.charCodeAt(0) + f.id.length) % 5) * 0.12); break;
@@ -264,14 +297,18 @@ export class BehindStage extends Stage {
     }
     return true;
   }
+  override dispose(): void {
+    for (const e of document.querySelectorAll<HTMLElement>("#touch .act.one, .gh-act:first-child .round")) e.style.rotate = "";
+  }
   override buttons(): [string, string] { return ["Look back", "Shout"]; }
-  override how(): [string, string] { return ["Turn around when your lantern leans", "Shout. It may be a lie"]; }
+  override how(): [string, string] { return ["Look back when the lamp turns blue", "Shout. It may be a lie"]; }
   override ready(p: Player, b: 0 | 1): number { const B = this.k.content().behind.main; return b ? 1 - p.barrierCd / B.shoutPause : 1 - p.dashCd / B.pause; }
   override score(p: Player): string { return `${Math.round(p.score)}`; }
   override status(p?: Player): string {
     const s = this.k.state(); if (!p?.alive || s.phase !== "playing") return "";
+    if (p.meter > this.now) return p.dashCd <= 0 && p.stun <= 0 ? "Look back now!" : "Run!";
     for (const t of s.things.values()) if (t.kind === "call" && t.target === this.k.me) return `${s.players.get(t.owner)?.name ?? "Somebody"} says: behind you! True?`;
     const bag = bagOf(p), near = Math.hypot(p.x, p.y - chest(s.r).y) < rope(s.r) + 1.3;
-    return p.tag >= TURN ? (near && Math.hypot(p.x, p.y - chest(s.r).y) > rope(s.r) ? "Your turn! Go in" : p.meter > this.now ? "NOW! Look back!" : "Stay... or run?") : this.turn() && bag > 0 && near ? "Wait for your turn!" : p.meter > this.now ? "NOW! Look back!" : p.meter > 0.02 ? "Something comes..." : s.timer > this.k.content().behind.main.time - 9 && bag > 0 ? "Quick, to the chest!" : this.late ? "Lights out! Coins are worth double" : s.timer < 6 ? "Only gold in the chest counts" : bag > 7 ? "Your bag is heavy. To the chest!" : s.timer < 12 ? "Everybody sees your ghost, except you" : "";
+    return p.tag >= TURN ? (near && Math.hypot(p.x, p.y - chest(s.r).y) > rope(s.r) ? "Your turn! Go in" : "Banking gold!") : this.turn() && bag > 0 && near ? "Wait for your turn!" : p.meter > 0.02 ? "Wait for blue..." : s.timer > this.k.content().behind.main.time - 9 && bag > 0 ? "Quick, to the chest!" : this.late ? "Lights out! Coins are worth double" : s.timer < 6 ? "Only gold in the chest counts" : bag > 7 ? "Your bag is heavy. To the chest!" : s.timer < 12 ? "Everybody sees your ghost, except you" : "";
   }
 }

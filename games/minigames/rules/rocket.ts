@@ -56,6 +56,8 @@ export class Rocket extends Revenge {
   private still = new Map<string, number>();
   /** Who got a rocket that was about to go. */
   private late = new Set<string>();
+  /** A good dash clears this flight, even if the two keep touching for several ticks. */
+  private dodged = new WeakMap<Thing, Set<string>>();
   /** The size of the roof at the start, how many rings broke off, when the last one did, and how many people were left then. */
   private full = 0; private broken = 0; private cracked = 0; private left = 0;
 
@@ -153,7 +155,7 @@ export class Rocket extends Revenge {
     const R = this.R, since = (o: Player) => this.sim.W.dashCooldown - o.dashCd, x = q.x - p.x, y = q.y - p.y, d = Math.hypot(x, y) || 1;
     // Whoever dashes at the last moment slips through, and the other one trips.
     if (q.dashCd > 0 && since(q) < R.slip && since(p) > since(q)) {
-      t.target = to; t.r = 0.5; p.stun = Math.max(p.stun, 0.45); this.sim.do("slip", to, q.x, q.y); this.sim.say(q.x, q.y, "Dodged!", true, to); return;
+      t.target = to; t.r = 0.5; p.stun = Math.max(p.stun, 0.45); this.sim.do("slip", to, q.x, q.y); return;
     }
     const slam = p.dashCd > 0 && since(p) < R.slam;
     this.free(p);
@@ -165,6 +167,21 @@ export class Rocket extends Revenge {
       this.sim.shove(q, x / d, y / d, R.slamPush); this.sim.do("slam", to, q.x, q.y, Math.atan2(y, x)); this.sim.say(q.x, q.y, "Slam!", true, from);
     }
     this.sim.do("pass", to, q.x, q.y);
+  }
+
+  private flightHit(t: Thing, p: Player): string {
+    let nearest = this.R.hitSize * this.sim.W.size, hit = "";
+    for (const [id, q] of this.sim.up()) {
+      if (id === t.owner || q.shield > 0 || this.dodged.get(t)?.has(id)) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d >= nearest) continue;
+      if (q.tag < LIT && q.dashCd > 0 && this.sim.W.dashCooldown - q.dashCd < this.R.slip) {
+        const clear = this.dodged.get(t) ?? new Set<string>();
+        clear.add(id); this.dodged.set(t, clear);
+        this.sim.do("slip", id, q.x, q.y);
+      } else { nearest = d; hit = id; }
+    }
+    return hit;
   }
 
   step(dt: number): void {
@@ -189,12 +206,12 @@ export class Rocket extends Revenge {
         p.tag = FLYING; p.meter = this.R.flyTime;
         S.do("fly", id, p.x, p.y, p.aim);
       } else if (p.tag === FLYING) {
-        const hit = S.up().find(([o, q]) => o !== id && q.shield <= 0 && Math.hypot(q.x - p.x, q.y - p.y) < this.R.hitSize * this.sim.W.size);
+        const hit = this.flightHit(t, p);
         if (hit) {
           // It sticks to whoever you hit, and you drop off.
           this.free(p);
           p.stun = 0.5; p.vx = -Math.cos(p.aim) * 5; p.vy = -Math.sin(p.aim) * 5; this.still.delete(id);
-          this.bang(t, hit[0], id, p.aim);
+          this.bang(t, hit, id, p.aim);
         } else if (p.meter <= 0) this.bang(t, id, "", p.aim);
       }
     }

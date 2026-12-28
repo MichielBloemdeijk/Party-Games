@@ -11,7 +11,7 @@ import { skyline } from "../../../../core/client/sky.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { Town } from "../../../../core/client/town.ts";
-import { partner, spout, toastTime, toasting, yard } from "../../rules/cheers.ts";
+import { giant, partner, sharedFill, spout, toastTime, toasting, yard } from "../../rules/cheers.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, drawn, dyed, mat, paint, put, still } from "../shapes.ts";
@@ -21,8 +21,20 @@ import { Closing, barrel, beer, brass, foam, froth, glass, pubSound, shape, stan
 import { Dizzy, Drops, Shouts, crowd, feel, smallHit, type Person } from "./tavern.ts";
 
 const BEER = "#ffb02a", FOAM = "#fff6df", MUG = 0.41, TALL = 0.95;
-/** How far the giant barrel at the back is from the edge. Until the last toast it is only there to look forward to. */
-const GIANT = 1.5;
+/** A foaming mug on a little hanging pub sign. Stays above the queue at an open tap. */
+function tapSign(): THREE.SpriteMaterial {
+  const map = drawn(128, (g) => {
+    g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#191732"; g.fillStyle = "#ffc33b";
+    g.beginPath(); g.moveTo(45, 93); g.lineTo(64, 121); g.lineTo(83, 93);
+    g.arc(64, 54, 48, 1.12, 2.02, true); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = "#63351a"; g.beginPath(); g.arc(64, 54, 39, 0, 7); g.fill();
+    g.strokeStyle = "#fff4ce"; g.beginPath(); g.roundRect(68, 42, 23, 24, 8); g.stroke();
+    g.fillStyle = "#ffab18"; g.beginPath(); g.roundRect(41, 38, 35, 38, 5); g.fill(); g.stroke();
+    g.fillStyle = "#fff4ce"; g.fillRect(49, 48, 6, 18);
+    for (const [x, y, r] of [[46, 37, 10], [59, 31, 12], [72, 36, 10]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  });
+  return new THREE.SpriteMaterial({ map, depthWrite: false, toneMapped: false });
+}
 interface Mug { all: THREE.Group; beer: THREE.Mesh; head: THREE.Mesh; lid: THREE.Group; rim: THREE.Mesh; x: number; z: number; vx: number; vz: number; lx: number; lz: number; up: number; last: number; side: number; px: number; pz: number; shown: number }
 
 const cream = solid({ color: "#fff6e2", roughness: 0.9, emissive: "#ffe9c4", emissiveIntensity: 0.38 });
@@ -33,6 +45,7 @@ export class CheersStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["dusk", { look: { key: "#ffc27e", power: 4.1, from: [-0.8, 0.62, 0.25], sky: "#a9a6ee", ground: "#7a5a58", fill: 1.02, edge: "#ffcf98", edgePower: 1.2, top: "#2c3a86", mid: "#8a6aae", horizon: "#ffb27a", haze: "#c98a96", hazeFrom: 30, hazeTo: 110 }, grade: { bloom: 0.55, glowFrom: 1.15, vignette: 0.26 } }];
   private lights!: Lamps;
+  private sign = tapSign();
   private open: number[] = [];
   private own: { dispose(): void }[] = [];
   private target?: Player;
@@ -52,7 +65,7 @@ export class CheersStage extends Stage {
   private firefly: THREE.Vector3[] = [];
 
   build(): void {
-    document.body.append(this.board); ($("hud").parentElement ?? document.body).append(this.board);
+    this.own.push(this.sign, this.sign.map!); ($("hud").parentElement ?? document.body).append(this.board);
     const m = this.k.mode(), r = this.k.state().r, root = this.root, things = new THREE.Group(), rnd = dice(9), light = this.k.mobile;
     const add = (geo: THREE.BufferGeometry, mt: THREE.Material, x: number, y: number, z: number, turn = 0, to: THREE.Object3D = things) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     root.userData.free = () => this.own.forEach((o) => o.dispose());
@@ -91,7 +104,7 @@ export class CheersStage extends Stage {
     for (const [x, z, turn, has, pose] of [[-3.3, -hy - 5, 0.3, "beer", "stand"], [3.4, -hy - 4.9, -0.4, "beer", "stand"], [4.6, -hy - 5.4, -0.9, "", "stand"], [-hx - 1.4, -hy * 0.95, 0.9, "beer", "dance"], [hx + 1.5, -hy * 0.9, -0.9, "beer", "dance"]] as [number, number, number, Person["has"], Person["pose"]][]) people.push({ x, y: 0, z, turn, has, pose, shirt: shirts[people.length % 7], size: 1.1 });
     const seen = crowd(people, light); root.add(seen.mesh); this.guests.push(seen); root.add(this.drops.mesh, this.dizzy.mesh);
     // The giant. It waits for the last toast.
-    { const k = GIANT / 0.95, b = new THREE.Group(); b.position.set(0, 0, -hy - 1.35); b.rotation.y = -Math.PI / 2; b.scale.setScalar(k); things.add(b); cask(b, surface("wood", { color: "#b5763f", size: 0.24, own: true }), iron); }
+    { const t = giant(r), k = t.r / 0.95, b = new THREE.Group(); b.position.set(t.x, 0, t.y); b.rotation.y = -t.a; b.scale.setScalar(k); things.add(b); cask(b, surface("wood", { color: "#b5763f", size: 0.24, own: true }), iron); }
 
     // The brewery: brick, tall windows with light, copper kettles behind them, and a gate.
     const Z = -hy - 13; add(bevel(34, 12, 4, 0.1), surface("bricks", { color: "#9a5140", second: "#7a3e38", size: 0.6 }), -3, 6, Z); add(bevel(35, 0.6, 4.8, 0.1), stone, -3, 12, Z); add(bevel(35, 0.4, 4.4, 0.1), stone, -3, 0.7, Z);
@@ -152,7 +165,8 @@ export class CheersStage extends Stage {
     const fm = patch(solid({ color: "#ffb52e", roughness: 0.15, emissive: "#c86a08", emissiveIntensity: 0.7 }) as THREE.MeshStandardMaterial, { key: "pubflow", uniforms: { time: clock, start: { value: from }, end }, attributes: "uniform float time; uniform vec3 start, end;", move: "float ft = 1. - position.y; vec3 fp = mix(start, end, ft); fp.y += ft * (1. - ft) * .9; transformed = fp + vec3(position.x, 0., position.z) * (1. + .22 * sin(ft * 16. - time * 26.)) * (1. - ft * .35);" });
     const flow = new THREE.Mesh(shape("flow", () => new THREE.CylinderGeometry(0.085, 0.085, 1, 10, 14, true).translate(0, 0.5, 0)), fm); flow.frustumCulled = false; g.add(flow);
     ring.position.y = 0.05; spot.position.y = 0.04; ring.renderOrder = spot.renderOrder = 2; g.add(ring, spot);
-    g.userData = { ring, spot, flow, knob, end, slot: this.many++ % 7, pop: 0, free: () => { b.userData.free?.(); fm.dispose(); ring.material.dispose(); spot.material.dispose(); } };
+    const sign = new THREE.Sprite(this.sign); g.add(sign);
+    g.userData = { ring, spot, flow, knob, end, sign, slot: this.many++ % 7, pop: 0, free: () => { b.userData.free?.(); fm.dispose(); ring.material.dispose(); spot.material.dispose(); } };
     return g;
   }
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
@@ -160,10 +174,16 @@ export class CheersStage extends Stage {
     if (t.kind === "wet") { const k = Math.min(1, t.v * 0.8); o.scale.setScalar(o.scale.x + (t.r * (0.75 + 0.25 * k) - o.scale.x) * Math.min(1, dt * 7)); u.m.opacity = 0.62 * k; return; }
     if (t.kind !== "tap") return;
     const on = t.n > 0 && !toasting(this.k.state()), at = spout(t), r = at.r * this.k.content().cheers.main.tapRange, i = this.open[u.slot], d = Math.hypot(at.x - t.x, at.y - t.y);
-    u.ring.visible = u.spot.visible = u.knob.visible = on; u.flow.visible = on && !!t.owner;
+    u.sign.visible = u.ring.visible = u.spot.visible = u.knob.visible = on; u.flow.visible = on && !!t.owner;
     this.lights.set(i, on ? { x: at.x, y: 1.6, z: at.y, color: "#ffc45a", size: 0, pool: 3.2 * at.r, power: 0.75, floor: 0 } : { x: 0, y: -99, z: 0, color: "#000000", power: 0 });
     o.rotation.y = -t.a; u.pop = on ? Math.min(1, u.pop + dt * 3) : 0; if (!on) return;
     const beat = t.owner ? 1 : 1 + Math.sin(this.time * 5) * 0.045, k = (u.pop < 1 ? 1 + Math.sin(u.pop * Math.PI) * 0.35 : 1) * beat;
+    const mine = t.owner === this.k.me, big = t.target === "last";
+    u.ring.material.color.set(mine ? "#70ffbd" : "#ffd25e");
+    u.spot.material.color.set(mine ? "#49edaa" : "#ffbf4a");
+    // Mount the final sign on the barrel face, below the countdown.
+    u.sign.position.set(big ? d : t.r < 0.8 ? -0.3 : t.r * 0.85, (t.r < 0.8 ? 1.25 : 2.9) + Math.sin(this.time * 4 + u.slot) * 0.08, 0);
+    u.sign.scale.setScalar(k * (big ? 1.18 : 1.04));
     u.ring.position.x = u.spot.position.x = d; u.ring.scale.setScalar(r * k); u.spot.scale.setScalar(r * k); u.knob.scale.setScalar(0.13 * (t.r / 0.95) * (1 + Math.sin(this.time * 7) * 0.18));
     const a = t.owner ? this.k.actor(t.owner) : undefined, m = a?.own.mug as Mug | undefined;
     if (!a || !m) return;
@@ -233,7 +253,7 @@ export class CheersStage extends Stage {
   }
   override away(a: Actor): void { if (a.own.mug) a.own.mug.all.visible = false; }
   /** Only your own number, and that of the leader. */
-  override plate(p: Player): string { const s = this.k.state(); return s.phase === "playing" && p.alive && s.clock > 0 && (p === s.players.get(this.k.me) || p === s.players.get(this.shouts.first)) ? `${Math.round(p.meter * 100)}` : ""; }
+  override plate(p: Player): string { const s = this.k.state(); return s.phase === "playing" && p.alive && s.clock > 0 && (p === s.players.get(this.k.me) || p === s.players.get(this.shouts.first)) ? `${Math.round(p.meter * 100)}%` : ""; }
 
   private showBoard(): void {
     const s = this.k.state(), p = s.players.get(this.k.me), C = this.k.content().cheers.main, t = this.into, paid = t >= 0;
@@ -243,8 +263,31 @@ export class CheersStage extends Stage {
     const last = s.beat + 1 === C.toasts, left = Math.ceil(s.clock), hot = !paid && s.clock < 4, mine = this.count.findIndex((e) => e.id === this.k.me), told = mine >= 0 && mine < this.counted;
     if (!p.hold && !paid && p.alive && p.dashCd <= 0 && p.meter >= C.least) this.target = partner(s, p, C.reach);
     setText(this.clock, paid ? "★" : String(left)); this.board.classList.toggle("hot", hot);
-    const say = paid ? (t < this.clinkAt ? (this.last ? "Last one: double!" : "Cheers!") : !told ? "Cheers!" : p.tag ? `+${p.tag}` : "Hand off next time!") : hot && p.hold ? "Hand off!" : !p.alive ? "" : last ? "Last toast: double!" : p.meter > 0.97 && [...s.things.values()].some((o) => o.owner === this.k.me && o.kind === "tap") ? "Full! Get away!" : `Toast ${Math.min(C.toasts, s.beat + 1)} of ${C.toasts}`;
-    setText(this.says, say); this.board.classList.toggle("good", paid && told && p.tag > 0); this.board.classList.toggle("bad", (paid && told && !p.tag) || (hot && !!p.hold) || say.startsWith("Full"));
+    let say = last ? "Last toast ×2" : `Toast ${s.beat + 1} of ${C.toasts}`, good = false, bad = false;
+    if (paid) {
+      say = !told ? (this.last ? "Cheers ×2!" : "Cheers!") : p.tag ? `+${p.tag}` : p.hold ? "Uncover next time!" : "Empty glass!";
+      good = told && p.tag > 0; bad = told && !p.tag;
+    } else if (p.alive) {
+      let pouring = false, near = false;
+      for (const o of s.things.values()) if (o.kind === "tap" && o.n) {
+        const at = spout(o);
+        if (o.owner === this.k.me) pouring = true;
+        if (Math.hypot(at.x - p.x, at.y - p.y) < at.r * C.tapRange) near = true;
+      }
+      if (hot && p.hold) { say = "Hand off!"; bad = true; }
+      else if (pouring && p.meter > 0.94) { say = hot ? "Full! Move!" : "Full! Cover!"; bad = true; }
+      else if (pouring) { say = last ? "Filling ×2" : "Filling"; good = true; }
+      else if (near && p.hold) say = "Uncover to fill";
+      else if (near && p.dashCd > 0) say = "Wait to fill";
+      else if (!last && p.meter < C.least && !hot) say = near ? "Step closer" : "Find a tap";
+      if (this.target) {
+        const q = this.target, gain = sharedFill(C, q.meter, p.meter) - p.meter;
+        const color = q.hold ? "#ff6552" : gain > 0 ? "#70ffbd" : "#ffbc54";
+        this.k.marks.line(p.x, p.y, q.x, q.y, color);
+        this.k.marks.ring(q.x, q.y, 0.64, color, { width: 0.12 });
+      }
+    }
+    setText(this.says, say); this.board.classList.toggle("good", good); this.board.classList.toggle("bad", bad);
     if (hot && left !== this.lastTick && left > 0) sound("tick", 0.7, 1 + (4 - left) * 0.12);
     this.lastTick = left;
   }
@@ -263,7 +306,7 @@ export class CheersStage extends Stage {
     }
     const from = k + 0.45, whole = toastTime(C, s.beat) * C.pay - from - 0.12, n = this.count.length;
     while (this.counted < n && t >= from + ((this.counted + 1) / n) * whole) {
-      const e = this.count[this.counted++], end = this.counted === n && e.n > 0, left = toastTime(C, s.beat) - t; this.shouts.say(e.id, e.n ? `+${e.n}` : "0", !e.n ? "bad" : end ? "gold" : "good", left - 0.1, end);
+      const e = this.count[this.counted++], end = e.id === this.best && e.n > 0, left = toastTime(C, s.beat) - t; this.shouts.say(e.id, e.n ? `+${e.n}` : "0", !e.n ? "bad" : end ? "gold" : "good", left - 0.1, end);
       if (e.n) sound("ding", end ? 0.9 : 0.45, 0.7 + (this.counted / n) * 0.75); else sound("honk", 0.3, 0.8);
       const a = this.k.actor(e.id); if (end && a) { const o = a.hero.obj.position; pubSound("cheer", 0.8, 1.15); feel()?.punch(0.25); F.confetti(o.x, 3, o.z, last ? 70 : 34, { up: 6, speed: 3 }); F.ring(o.x, o.z, 1.8, "#ffd25e", 0.5); }
     }
@@ -284,8 +327,8 @@ export class CheersStage extends Stage {
       case "raise": a?.hero.act("throw"); if (m) m.up = 0.75; play("throw", near * 0.5); break;
       case "empty": if (mine) sound("honk", 0.35, 1.3); break;
       case "cheers": pubSound("clink", near + 0.15, 0.9 + Math.random() * 0.2); pubSound("splash", near * 0.5); D.splash(f.x, 1.6, f.y, 14, BEER, { speed: 4, up: 4.5, size: 0.11 }); D.splash(f.x, 1.6, f.y, 10, FOAM, { speed: 3.5, up: 4.5, size: 0.11 }); F.star(f.x, 1.6, f.y + 0.3, 0.9, "#fff0b0", 0.12); F.ring(f.x, f.y, 1.7, "#ffe27a", 0.35); feel()?.hit(mine ? 0.09 : 0.04 * near); F.shake(mine ? 0.3 : 0.08 * near);
-        if (f.n !== 100) this.shouts.say(f.id, `${f.n > 100 ? "+" : ""}${f.n - 100}`, f.n > 100 ? "good" : "bad"); break;
-      case "shared": if (m) m.up = 0.7; if (f.n !== 100) this.shouts.say(f.id, `${f.n < 100 ? "+" : ""}${100 - f.n}`, f.n < 100 ? "good" : "bad"); break;
+        if (f.n !== 100) this.shouts.say(f.id, `${f.n > 100 ? "+" : ""}${f.n - 100}%`, f.n > 100 ? "good" : "bad"); break;
+      case "shared": if (m) m.up = 0.7; if (f.n !== 100) this.shouts.say(f.id, `${f.n > 100 ? "+" : ""}${f.n - 100}%`, f.n > 100 ? "good" : "bad"); break;
       case "blocked": sound("lid", near + 0.2, 0.7); play("smash", near * 0.7); pubSound("splash", near); D.splash(f.x, 1.4, f.y, 22, BEER, { a: f.a + Math.PI, cone: 2, speed: 6, up: 4, size: 0.1 }); F.star(at.x, at.y + 1.1, at.z + 0.3, 0.6, "#8affd8", 0.12); this.shouts.say(f.id, "Hand on it!", "good", 0.9); feel()?.hit(0.08 * near); if (mine) F.shake(0.3); break;
       case "miss": pubSound("splash", near * 0.7, 1.2); D.splash(at.x, at.y + 1, at.z, 8, BEER, { speed: 3, up: 3, size: 0.1 }); break;
       case "slip": pubSound("slip", near + 0.1); pubSound("splash", near * 0.7); D.splash(f.x, 0.5, f.y, 12, BEER, { a: f.a, cone: 2.6, speed: 5.5, up: 3.4, size: 0.1 }); D.splash(at.x, 1.2, at.z, 9, FOAM, { speed: 3, up: 5, size: 0.11 }); if (mine) { F.shake(0.35); navigator.vibrate?.(70); } break;
@@ -304,7 +347,7 @@ export class CheersStage extends Stage {
   /** On a small screen the open barrels can be out of the picture. */
   override threats(): { x: number; y: number; color: string }[] { const s = this.k.state(); return s.clock < 0 ? [] : [...s.things.values()].filter((t) => t.kind === "tap" && t.n).map((t) => ({ ...spout(t), color: "#ffc94d" })); }
   override buttons(p: Player): [string, string] { return this.k.state().clock < 0 ? ["", ""] : [p.hold ? "" : "Cheers", "Cover"]; }
-  override how(): [string, string] { return ["Cheers: share beer with the nearest glass", "Hold: hand on your glass"]; }
+  override how(): [string, string] { return ["Fill at a tap. Cheers shares your beer", "Hold to cover. Let go to toast"]; }
   override haunt(): [string, string, number] { return ["Boo!", "Make them spill", this.k.content().world.main.ghostRange]; }
   override ready(p: Player, b: 0 | 1): number { const C = this.k.content().cheers.main; return b ? 1 : p.meter < C.least ? 0 : 1 - p.dashCd / Math.max(0.01, C.cheersPause); }
   override textAt(x: number, y: number): [number, number, number] { return [x, 2.6, y]; }

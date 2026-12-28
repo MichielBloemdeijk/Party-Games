@@ -5,14 +5,14 @@ import type { Content } from "../spec.ts";
 import { Mini, type Moves } from "./mini.ts";
 
 // The floor is made of rings that fall into the machine one by one. state.beat = how many are gone, state.clock = seconds until the next one goes.
-// Player: tag = PLUS or MINUS, meter = seconds until you can flip again.
+// Player: tag = PLUS or MINUS, meter = seconds until you can flip again. While alive, barrierCd = jolt charge (0..1, more with a pad).
 // Thing "field": the floor as it was at the start. r = its size.
 // Thing "core": the big magnet in the middle. n = PLUS or MINUS, v = seconds until it flips, a = how long it warns before that.
 // Whoever stays close to the big one gets bitten: they lose their jolt and are shaken off, harder every time.
 // Thing "bumper": throws back whoever touches it, and twice as far when somebody else slung them into it. n = which one.
 // Thing "pad": fills your jolt at once, and more than full. n = which one, v = seconds until it works again. Pads stay close to the edge, wherever that is.
 // The finale: just before the last ring falls, everybody is pulled to the middle ("gather"). Then the big one turns around like a lighthouse ("last").
-// Thing "beam": a = where it points, n = PLUS or MINUS, v = how fast it turns. It blows away whoever is the same, so be the other colour when it comes by.
+// Thing "beam": a = where it points, n = PLUS or MINUS, v = how fast it turns, r = seconds to the next colour change. It blows away whoever is the same, so be the other colour when it comes by.
 export const PLUS = 1, MINUS = 2;
 /** Half the width of a beam, in radians. */
 export const BEAM = 0.17;
@@ -68,7 +68,7 @@ export class Magnets extends Mini {
   private get every(): number { return Math.max(1, this.M.time - this.M.shrinkFrom) / Math.max(1, this.M.rings); }
   override ready(): void {
     this.sim.giveLives(5, 4, 3);
-    this.sim.all().forEach(([, p], i) => { p.tag = i % 2 ? MINUS : PLUS; });
+    this.sim.all().forEach(([, p], i) => { p.tag = i % 2 ? MINUS : PLUS; p.barrierCd = 1; });
   }
   override blocks() { return [this.core, ...this.bumpers]; }
 
@@ -81,7 +81,7 @@ export class Magnets extends Mini {
     // Only somebody who waited has a real jolt.
     // While the big one gets ready, it takes the strength out of everybody else.
     const more = this.over100.delete(id) ? this.M.padMore : 1, charged = this.charge(id) ** 2 * (this.core.v < this.core.a ? 0.2 : more) * (this.finale < 0 ? 1 : this.M.lastJolt);
-    this.flips.set(id, this.s.timer);
+    this.flips.set(id, this.s.timer); p.barrierCd = 0;
     this.sim.do("flip", id, p.x, p.y, charged, p.tag);
     if (p.shield > 0) return;
     for (const [o, q] of this.sim.up()) if (o !== id && q.tag === p.tag && q.shield <= 0) this.kick(id, p, o, q, charged);
@@ -130,7 +130,7 @@ export class Magnets extends Mini {
     const left = S.left(), few = left.length <= 3, least = few ? Math.min(...left.map(([, p]) => p.lives)) : M.lastLives;
     for (const [id, p] of left) { if (p.lives > least) { this.armour.add(id); S.do("armour", id, p.x, p.y); } p.lives = few ? M.lastLives : Math.min(M.lastLives, p.lives); }
     S.do("last", "", 0, 0);
-    this.beams.push(S.add("beam", { a: -Math.PI / 2, n: PLUS, v: 0.01 }));
+    this.beams.push(S.add("beam", { a: -Math.PI / 2, n: PLUS, v: 0.01, r: M.beamStep + M.lastCalm }));
   }
   /** First one beam, slow. Then it changes colour on the way. Then a second one, on the other side, with the other colour. And faster all the time. */
   private sweep(dt: number, all: [string, Player][]): void {
@@ -144,11 +144,12 @@ export class Magnets extends Mini {
     if (step > 0 && (this.change -= dt) <= 0) { this.change = (Math.PI * 2 * (0.55 + this.rng() * 0.7)) / speed; for (const b of this.beams) b.n = 3 - b.n; S.do("turn", "", 0, 0, 0, this.beams[0].n); }
     this.core.n = this.beams[0].n;
     for (const b of this.beams) {
+      b.r = step === 0 ? M.beamStep - f : this.change;
       b.v = speed; b.a += speed * dt; if (b.a > Math.PI) b.a -= Math.PI * 2;
       for (const [id, p] of all) {
         const off = turned(Math.atan2(p.y, p.x), b.a); if (Math.abs(off) > BEAM + speed * dt || p.shield > 0 || now - (this.swept.get(id) ?? -9) < 0.45) continue;
         this.swept.set(id, now);
-        if (p.tag !== b.n) { S.do("dodge", id, p.x, p.y, 0, b.n); this.flips.set(id, -99); continue; }
+        if (p.tag !== b.n) { S.do("dodge", id, p.x, p.y, 0, b.n); this.flips.set(id, -99); p.meter = 0; continue; }
         const held = this.armour.delete(id); if (held) S.do("clang", id, p.x, p.y);
         S.shove(p, p.x || 0.01, p.y, M.beamPower * (1 + M.beamNear * Math.max(0, 1 - (Math.hypot(p.x, p.y) - this.core.r) / Math.max(1, this.s.r - this.core.r))) * (held ? 0.3 : 1)); p.stun = Math.max(p.stun, held ? 0.15 : 0.5); S.emit({ k: "hit", id, x: p.x, y: p.y, a: Math.atan2(p.y, p.x), power: held ? 1.4 : 2.6 });
       }
@@ -203,7 +204,7 @@ export class Magnets extends Mini {
       const near = this.finale < 0 && d < c.r + S.radius + M.biteReach && c.v > 0.4, held = Math.max(0, (this.close.get(id) ?? 0) + (near ? dt : -dt * M.calm)); this.close.set(id, held);
       if (near) { this.flips.set(id, Math.min(now, Math.max(this.flips.get(id) ?? -9, now - M.charge) + dt * 3)); this.over100.delete(id); }
       if (held > M.bite) { this.close.set(id, 0); this.flips.set(id, now); const n = Math.max(0, (this.bites.get(id)?.n ?? 0) - (now - (this.bites.get(id)?.at ?? 0)) / M.forgive); this.bites.set(id, { n: n + 1, at: now }); S.shove(p, p.x || 0.01, p.y, M.shake * (0.45 + 0.55 * Math.min(1, s.r / M.arena)) * (1 + Math.max(0, n - M.patience) * M.shakeMore)); p.stun = Math.max(p.stun, 0.35); S.do("bite", id, p.x, p.y, Math.atan2(p.y, p.x)); }
-      for (const b of this.pads) if (b.v <= 0 && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 0.25) { b.v = M.padPause; this.flips.set(id, -99); this.over100.add(id); S.do("pad", id, b.x, b.y, 0, b.n); }
+      for (const b of this.pads) if (b.v <= 0 && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 0.25) { b.v = M.padPause; this.flips.set(id, -99); p.meter = 0; this.over100.add(id); S.do("pad", id, b.x, b.y, 0, b.n); }
       for (const b of this.bumpers) {
         const bx = p.x - b.x, by = p.y - b.y;
         if (Math.hypot(bx, by) > b.r + S.radius + 0.07 || now - (this.bounced.get(all[i][0]) ?? -9) < 0.25) continue;
@@ -214,6 +215,8 @@ export class Magnets extends Mini {
       }
     }
     for (const [id, p] of all) {
+      // The client must see the drain near the core too, even if no flip event was sent.
+      p.barrierCd = this.over100.has(id) ? M.padMore : this.charge(id);
       const d = Math.hypot(p.x, p.y);
       if (d <= s.r) continue;
       if (p.shield > 0) { p.x *= (s.r - 0.3) / d; p.y *= (s.r - 0.3) / d; continue; }

@@ -6,7 +6,7 @@ import { Mini, type Moves } from "./mini.ts";
 // Until `final` people come back, and it is about points: 1 for luring somebody down, 2 for the giant sausage. After that the island falls apart, nobody comes back,
 // and everybody who still stands gets a point for each person who falls. state.beat = 1 from then on, state.clock = how big the island is right now.
 // Player: meter = how long you can still dig in your heels, 0..1. tag = FREE, DUG (heels in the ground) or TIRED (let go of the button first).
-// Thing "dog": owner = who holds the lead, a = direction, z = height while it jumps, n = what it does (below), v = which kind of dog, target = the sausage it wants.
+// Thing "dog": owner = who holds the lead, a = direction, z = height while it jumps, n = what it does (below), v = which kind of dog, target = the sausage it wants, r = time the pull starts.
 // Thing "sausage": owner = who threw it, z = height, v = seconds until it is gone.
 // Thing "feast": the big sausage that every dog wants. n = 1 when it lies there, v = seconds until it is gone.
 // Thing "hole": r = size, n = 1 when it is open, v = seconds until then.
@@ -45,7 +45,7 @@ function near(ax: number, ay: number, bx: number, by: number, cx: number, cy: nu
   const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px); if (side(ax, ay, bx, by, cx, cy) * side(ax, ay, bx, by, dx, dy) < 0 && side(cx, cy, dx, dy, ax, ay) * side(cx, cy, dx, dy, bx, by) < 0) gap.x = gap.y = 0;
 }
 /** What a dog has in its head. */
-interface Mind { /** Seconds since it smelled something. */ since: number; /** Until when it listens to nothing but its human. */ calm: number; leap: { x: number; y: number; tx: number; ty: number; t: number; long: number } | null; gone: boolean; /** Whose sausages it fell for, and until when it remembers that. */ wise: Map<string, number>; /** Which place it has at the giant sausage, and how long it has been going there. */ seat: number }
+interface Mind { /** Until when it listens to nothing but its human. */ calm: number; leap: { x: number; y: number; tx: number; ty: number; t: number; long: number } | null; gone: boolean; /** Whose sausages it fell for, and until when it remembers that. */ wise: Map<string, number>; /** Which place it has at the giant sausage, and how long it has been going there. */ seat: number }
 
 /** Everybody walks a dog, and dogs want sausages. Also when there is a hole in between. */
 export class Walkies extends Mini {
@@ -76,7 +76,7 @@ export class Walkies extends Mini {
   }
   override spot(n: number, of: number) { const a = (n / Math.max(1, of)) * Math.PI * 2 + 0.4; return { x: Math.cos(a) * this.s.r * 0.66, y: Math.sin(a) * this.s.r * 0.66 }; }
   override ready(): void {
-    this.sim.all().forEach(([id, p], i) => { p.meter = 1; p.lives = 1; this.dogs.set(id, this.sim.add("dog", { owner: id, x: p.x * 0.82, y: p.y * 0.82, r: 0.4, v: i % BREEDS, a: Math.atan2(-p.y, -p.x) })); this.minds.set(id, { since: 0, calm: 0, leap: null, gone: false, wise: new Map(), seat: -1 }); });
+    this.sim.all().forEach(([id, p], i) => { p.meter = 1; p.lives = 1; this.dogs.set(id, this.sim.add("dog", { owner: id, x: p.x * 0.82, y: p.y * 0.82, r: 0, v: i % BREEDS, a: Math.atan2(-p.y, -p.x) })); this.minds.set(id, { calm: 0, leap: null, gone: false, wise: new Map(), seat: -1 }); });
   }
   /** Points decide, and after that who stood longest. */
   override rank(id: string, p: Player): number[] { return [p.score, this.sim.outAt(id)]; }
@@ -91,7 +91,7 @@ export class Walkies extends Mini {
     if (pressed.b && p.tag === DUG) {
       const dog = this.dogs.get(id), m = this.minds.get(id);
       // Right when it starts to run: then it remembers who is the boss, and you may throw at once.
-      if (dog && m && dog.target && (dog.n === ALERT || dog.n === PULL) && Math.abs(m.since - this.W.warn) < this.W.catch) { m.calm = this.s.timer + this.W.good; m.leap = null; dog.z = 0; dog.n = GOOD; dog.target = ""; p.dashCd = 0; p.meter = 1; p.vx *= 0.2; p.vy *= 0.2; this.sim.do("good", id, dog.x, dog.y); this.owe(id, 0, "Good dog!"); }
+      if (dog && m && dog.target && (dog.n === ALERT || dog.n === PULL) && Math.abs(this.s.timer - dog.r) < this.W.catch) { m.calm = this.s.timer + this.W.good; m.leap = null; dog.z = 0; dog.n = GOOD; dog.target = ""; this.lured.delete(id); p.dashCd = 0; p.meter = 1; p.vx *= 0.2; p.vy *= 0.2; this.sim.do("good", id, dog.x, dog.y); this.owe(id, 0, "Good dog!"); }
       else this.sim.do("dig", id, p.x, p.y, p.aim);
     }
     if (!pressed.a || p.dashCd > 0 || p.stun > 0) return;
@@ -228,10 +228,38 @@ export class Walkies extends Mini {
     return null;
   }
 
+  /** A throw attracts the closest free dog to the landing spot. A dog already chasing food stays on it. */
+  private scents(food: Map<string, Thing>, first: string, now: number): Map<string, string> {
+    const chosen = new Map<string, string>(), taken = new Map<string, number>();
+    const pairs: { id: string; key: string; distance: number }[] = [], W = this.W;
+    for (const [id, dog] of this.dogs) {
+      const p = this.s.players.get(id), m = this.minds.get(id)!;
+      if (!p?.alive || !p.inGame || p.shield > 0 || m.gone || m.calm >= now) continue;
+      if (food.has(dog.target)) {
+        chosen.set(id, dog.target); taken.set(dog.target, (taken.get(dog.target) ?? 0) + 1);
+        continue;
+      }
+      for (const [key, t] of food) {
+        if (t.owner === id) continue;
+        const aim = this.flying.get(t) ?? t;
+        const distance = Math.hypot(aim.x - dog.x, aim.y - dog.y);
+        const nose = W.smell * (id === first ? W.greedy : 1) * ((m.wise.get(t.owner) ?? 0) > now ? W.wise : 1);
+        if (distance < nose) pairs.push({ id, key, distance });
+      }
+    }
+    for (const { id, key } of pairs.sort((a, b) => a.distance - b.distance)) {
+      if (chosen.has(id) || (taken.get(key) ?? 0) >= W.dogs) continue;
+      chosen.set(id, key); taken.set(key, (taken.get(key) ?? 0) + 1);
+      const t = food.get(key)!; this.fresh.delete(t);
+      if (t.owner) this.minds.get(id)!.wise.set(t.owner, now + W.remember);
+    }
+    return chosen;
+  }
+
   step(dt: number): void {
     const S = this.sim, W = this.W, s = this.s, now = s.timer;
     this.shrink(now); this.dig(dt, now);
-    const food = new Map<string, Thing>(), taken = new Map<string, number>();
+    const food = new Map<string, Thing>();
     for (const [id, t] of [...this.kind("sausage")]) {
       const f = this.flying.get(t);
       if (f) {
@@ -251,7 +279,7 @@ export class Walkies extends Mini {
     }
     const { first } = this.ends(); let feast = "";
     if (this.feast && this.feast.z < 5) for (const [id] of this.kind("feast")) feast = id;
-    for (const [, d] of this.dogs) if (d.target) taken.set(d.target, (taken.get(d.target) ?? 0) + 1);
+    const chosen = !feast && food.size ? this.scents(food, first, now) : null;
     for (const [id, dog] of this.dogs) {
       const p = s.players.get(id), m = this.minds.get(id)!;
       if (!p?.inGame || p.lives <= 0) { S.remove(dog); this.dogs.delete(id); continue; }
@@ -259,21 +287,15 @@ export class Walkies extends Mini {
       if (m.gone) { m.gone = false; m.calm = now + W.safe; p.shield = Math.max(p.shield, W.safe); p.meter = 1; dog.x = p.x + Math.cos(p.aim) * 0.9; dog.y = p.y + Math.sin(p.aim) * 0.9; }
       const free = m.calm < now && p.shield <= 0;
       // One dog wants one sausage, and keeps wanting it. It knows the tricks of its own human. The big one is for everybody.
-      let want: Thing | undefined, wantId = "";
-      if (free) {
-        const old = dog.target ? food.get(dog.target) : undefined;
-        if (feast) { want = this.feast!; wantId = feast; }
-        else if (old) { want = old; wantId = dog.target; }
-        else { let far = W.smell * (id === first ? W.greedy : 1); for (const [k, t] of food) { if (t.owner === id || (taken.get(k) ?? 0) >= W.dogs) continue; let d = Math.hypot(t.x - dog.x, t.y - dog.y); if ((m.wise.get(t.owner) ?? 0) > now) d /= W.wise; if (d < far) { far = d; want = t; wantId = k; } } if (want) { taken.set(wantId, (taken.get(wantId) ?? 0) + 1); this.fresh.delete(want); if (want.owner) m.wise.set(want.owner, now + W.remember); } }
-      }
-      if (want && dog.target !== wantId) { m.since = 0; S.do("bark", id, dog.x, dog.y, 0, want === this.feast ? 1 : 0); }
-      dog.target = wantId; m.since += dt; m.seat = want && want === this.feast ? this.seat(id, dog, want) : -1;
+      const wantId = free ? feast || chosen?.get(id) || "" : "", want = feast && free ? this.feast! : food.get(wantId);
+      if (want && dog.target !== wantId) { dog.r = now + W.warn; S.do("bark", id, dog.x, dog.y, 0, want === this.feast ? 1 : 0); }
+      dog.target = wantId; m.seat = want && want === this.feast ? this.seat(id, dog, want) : -1;
       if (want?.owner) this.lured.set(id, { by: want.owner, at: now });
       // In the air: from one side to the other, whatever its human thinks about that.
       if (m.leap) {
         const l = m.leap, k = Math.min(1, (l.t += dt) / l.long); dog.x = l.x + (l.tx - l.x) * k; dog.y = l.y + (l.ty - l.y) * k; dog.z = Math.sin(k * Math.PI) * 1.1; dog.n = PULL; if (k >= 1) { m.leap = null; dog.z = 0; }
       } else {
-        const seat = m.seat >= 0 ? this.seatAt(this.feast!, m.seat, dog.v) : null, warn = !!want && m.since < W.warn, far = seat ? Math.hypot(seat.x - dog.x, seat.y - dog.y) : want ? Math.hypot(want.x - dog.x, want.y - dog.y) : 0, near = seat ? 0.06 : want === this.feast ? 2.9 : SHAPES[dog.v % BREEDS].mouth - 0.12;
+        const seat = m.seat >= 0 ? this.seatAt(this.feast!, m.seat, dog.v) : null, warn = !!want && now + dt < dog.r, far = seat ? Math.hypot(seat.x - dog.x, seat.y - dog.y) : want ? Math.hypot(want.x - dog.x, want.y - dog.y) : 0, near = seat ? 0.06 : want === this.feast ? 2.9 : SHAPES[dog.v % BREEDS].mouth - 0.12;
         let tx = dog.x, ty = dog.y, v = 0;
         dog.n = m.calm > now && !p.shield ? GOOD : warn ? ALERT : CALM;
         if (want) { dog.a = seat && far < 0.5 ? seat.a : Math.atan2(want.y - dog.y, want.x - dog.x); if (!warn) { if (far > near) { tx = seat ? seat.x : want.x; ty = seat ? seat.y : want.y; v = seat ? Math.min(W.dog, 1 + far * 6) : W.dog; } else if (want !== this.feast && !this.flying.has(want)) { dog.n = EAT; want.v -= dt * 1.5; } } }
@@ -305,6 +327,7 @@ export class Walkies extends Mini {
     }
     this.bodies(dt); this.settle(now);
     this.bigOne(dt, now);
+    let falls = 0;
     for (const [id, p] of S.up()) {
       if (p.shield > 0) {
         // Just back: the floor carries you everywhere, except over the edge.
@@ -314,12 +337,14 @@ export class Walkies extends Mini {
       const out = Math.hypot(p.x, p.y) > s.clock, h = this.holes().find((o) => o.n && Math.hypot(p.x - o.x, p.y - o.y) < o.r - 0.15);
       if (!out && !h) continue;
       const by = this.lured.get(id), who = by && now - by.at < 1.8 ? by.by : "", w = s.players.get(who);
-      if (w?.inGame && w.lives > 0) this.owe(who, 1, "Got you!");
+      if (w?.inGame && (w.lives > 0 || S.outAt(who) === now)) this.owe(who, 1, "Got you!");
       S.do(h ? "fell" : "splash", id, p.x, p.y);
       if (!s.beat) p.lives = 2;
       S.out(id, who, "down", h ? Math.atan2(h.y - p.y, h.x - p.x) : Math.atan2(p.y, p.x));
-      if (s.beat) for (const [o, q] of S.left()) if (q.alive) this.owe(o, 1);
+      falls++;
     }
+    // Only those still on the island after all simultaneous falls get survival points.
+    if (s.beat && falls) for (const [o, q] of S.left()) if (q.alive) this.owe(o, falls);
   }
   /** A dog that pulls makes its lead a trap for everybody else. */
   private trip(id: string, p: Player, dog: Thing, now: number): void {
@@ -338,7 +363,7 @@ export class Walkies extends Mini {
     const W = this.W, S = this.sim, dog = this.dogs.get(id), R = this.s.clock, room = this.safe(p.x, p.y), f = this.feast;
     // Heels in the ground when it gets close.
     // A dog that pricks up its ears: whoever is quick stops it right there.
-    if (dog && dog.n === ALERT && this.minds.get(id)!.since > W.warn - 0.12 && this.rng() < 0.1 + skill * 0.28) { b.b = true; return; }
+    if (dog && dog.n === ALERT && dog.r - this.s.timer < 0.12 && this.rng() < 0.1 + skill * 0.28) { b.b = true; return; }
     if (dog?.n === PULL && p.meter > 0.15 && this.rng() < 0.35 + skill * 0.55) { const l = Math.hypot(dog.x - p.x, dog.y - p.y) || 1; if (Math.min(this.safe(p.x + ((dog.x - p.x) / l) * 1.3, p.y + ((dog.y - p.y) / l) * 1.3), room) < 0.5) { b.b = true; return; } }
     // The big one: come from the side where there is no hole.
     if (f && this.rng() < 0.6 + skill * 0.35) {

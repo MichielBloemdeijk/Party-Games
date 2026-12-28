@@ -84,7 +84,7 @@ export function plan(list: readonly Rocket[], r: number): Flight[] {
   return out;
 }
 
-/** All rockets go off at the same moment. Until then, everybody can turn them. */
+/** All rockets go off at the same moment. Just before launch the lines lock and everybody gets a chance to dodge. */
 export class Midnight extends Mini {
   private get M() { return this.sim.content.midnight.main; }
   /** From the first rocket to the last one, until that has landed, and the fireworks after it. */
@@ -143,13 +143,14 @@ export class Midnight extends Mini {
     for (const o of this.rockets()) if (o !== t) { const q = o.r / SLIM, x = o.x - t.x, y = o.y - t.y; if (Math.hypot(x, y) < (k + q) * 1.6) free = Math.min(free, gap(x, y, Math.cos(a), Math.sin(a), k, Math.cos(o.a), Math.sin(o.a), q) - t.r - o.r); }
     return free;
   }
+  private get aiming(): boolean { return this.s.beat === COUNTING && this.s.clock > this.M.lock; }
   /** Turns it, unless it would go through another one. */
   private twist(t: Thing, by: number): void { const free = this.tight(t, t.a + by); if (free > 0.03 || free >= this.tight(t)) t.a += by; }
 
   override act(id: string, p: Player, cmd: Command, pressed: { a: boolean; b: boolean }, dt: number): void {
     p.hold = "";
     if (pressed.b && p.dashCd <= 0 && p.stun <= 0) this.toss(id, p);
-    if (!cmd.a || this.s.beat !== COUNTING || p.stun > 0) return;
+    if (!cmd.a || !this.aiming || p.stun > 0) return;
     let near: Thing | undefined, name = "", d = this.M.reach;
     for (const [tid, t] of this.kind("rocket")) { const e = reach(t, p); if (e < d) { d = e; near = t; name = tid; } }
     if (!near) return;
@@ -184,18 +185,20 @@ export class Midnight extends Mini {
       }
       if (!hit && this.s.beat === COUNTING) for (const r of this.rockets()) {
         const dx = t.x - r.x, dy = t.y - r.y; if (!body(r).some((o) => Math.hypot(t.x - o.x, t.y - o.y) < o.r + 0.2)) continue;
+        if (!this.aiming) { hit = true; break; }
         // The side that it hits gives way.
         const side = Math.sin(t.a - r.a) * (dx * Math.cos(r.a) + dy * Math.sin(r.a) >= 0 ? 1 : -1);
         this.spin.set(r, ((side >= 0 ? 1 : -1) * M.ballTurn * SLIM) / r.r); hit = true; S.do("clonk", t.owner, t.x, t.y, t.a); break;
       }
       if (hit) { S.do("splat", t.owner, t.x, t.y, t.a); S.remove(t); }
     }
+    if (!this.aiming) this.spin.clear();
     for (const [r, left] of this.spin) { const k = Math.min(1, dt * 9), by = left * k; if (!r.n) this.twist(r, by); if (Math.abs(left) < 0.02) this.spin.delete(r); else this.spin.set(r, left - by); }
   }
 
   /** A ghost turns the closest rocket a little. That is enough. */
   override haunt(id: string, p: Player): void {
-    const near = this.s.beat === COUNTING ? this.rockets().map((t) => ({ t, d: reach(t, p) })).filter((o) => o.d < this.M.reach * 1.5).sort((x, y) => x.d - y.d)[0] : undefined;
+    const near = this.aiming ? this.rockets().map((t) => ({ t, d: reach(t, p) })).filter((o) => o.d < this.M.reach * 1.5).sort((x, y) => x.d - y.d)[0] : undefined;
     if (!near) return this.sim.boo(id, p);
     this.spin.set(near.t, (this.rng() < 0.5 ? -1 : 1) * (0.5 + this.rng() * 0.7));
     this.sim.do("nudge", id, near.t.x, near.t.y);

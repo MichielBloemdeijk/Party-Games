@@ -32,7 +32,7 @@ export class ChairStage extends Stage {
   private wet = 0;
   private doors!: SwingDoors; private passage!: Passage; private tracks!: Tracks; private gauge!: Gauge; private pops!: Pops; private flags = new Flags(); private bits = new Bits(80); private ways!: Herd; private coming!: Herd;
   /** Of whoever you look at: the door ahead, when they came in, how long it is empty already, and how often that was explained. */
-  private warn = -1; private inFor = 0; private dry = 0; private told = 0; private zoom = 0; private last = 99;
+  private wrong = false; private warn = -1; private inFor = 0; private dry = 0; private told = 0; private zoom = 0; private last = 99;
 
   build(): void {
     const m = this.k.mode(), root = this.root, r = this.k.state().r, k = r / 24, c = course(r), rnd = dice(5), light = this.k.mobile, look = { ...LOOKS.indoor, ...this.mood[1].look };
@@ -189,7 +189,7 @@ export class ChairStage extends Stage {
     own.foam = Math.max(0, (own.foam ?? 0) - dt); if (spraying && this.k.state().phase === "playing") own.foam = 0.12;
     if (own.foam > 0 && dt > 0) {
       const way = done ? 0 : Math.PI, back = a.aim + way, bx = a.x + Math.cos(back) * (done ? 1.1 : 0.75), by = a.y + Math.sin(back) * (done ? 1.1 : 0.75), big = turbo ? 1.5 : done ? 1.35 : 1;
-      F.smoke(bx, 0.85, by, 1, "#ffffff", { a: back, cone: done ? 0.22 : 0.35, speed: (done ? 13 : 9) * big, up: done ? 1.6 : 0.4, size: 0.4 * big, life: 0.36, alpha: 0.85 });
+      F.smoke(bx, 0.85, by, 1, "#ffffff", { a: back, cone: done ? 0.22 : 0.35, speed: (done ? 13 : 9) * big, up: done ? 1.6 : 0.4, size: 0.32 * big, life: 0.29, alpha: near === 1 ? 0.72 : 0.44 });
       if (Math.random() < dt * 40) this.bits.throw(bx + Math.cos(back) * 0.6, 0.7, by + Math.sin(back) * 0.6, 1, "#ffffff", { speed: 2.6, up: 1.6, size: 0.09, life: 0.45, gravity: 5 });
       if (turbo) { F.sparks(bx, 0.7, by, 1, "#ffb03b", { a: back, cone: 0.5, speed: 12, up: 1.5, life: 0.3 }); if (Math.random() < 0.3) F.glow(bx, 0.8, by, 1.3, "#ff9a3a", 0.15); }
       if (!own.hiss || (own.hiss -= dt) < 0) { own.hiss = 0.2; noise("hiss", near * (turbo ? 0.7 : 0.45), turbo ? 0.7 : 0.9 + (a.aim % 1) * 0.1); }
@@ -205,7 +205,7 @@ export class ChairStage extends Stage {
     super.update(dt);
     const s = this.k.state(), p = s.players.get(this.k.me), a = this.k.actor(this.k.me), t = this.time, r = s.r, k = r / 24, c = course(r);
     // Foam on the floor
-    let n = 0; for (const f of s.things.values()) if (f.kind === "foam" && n < 100) { const w = f.r * 1.12, h = 0.35 + 0.65 * Math.min(1, f.r / 0.95); this.foam.set(n, f.x, 0.012 + (n % 7) * 0.002, f.y, f.a, w, h, w); n++; } this.foam.show(n);
+    let n = 0; for (const f of s.things.values()) if (f.kind === "foam" && n < 100) { const w = f.r, h = 0.24 + 0.52 * Math.min(1, f.r / 0.95); this.foam.set(n, f.x, 0.012 + (n % 7) * 0.002, f.y, f.a, w, h, w); n++; } this.foam.show(n);
     this.paper.update(t, dt); this.crowd.update(t, dt); if (s.phase === "lobby" || (s.phase === "playing" && s.timer < 2.5)) this.crowd.joy = Math.max(this.crowd.joy, 0.3);
     const s0 = spotOn(c, 0); for (let i = 0; i < 12; i++) { const g = i % 4, x = s0.x + (g < 2 ? -2.2 : 2.2) + ((i % 3) - 1) * 0.34, z = s0.y - s0.w - 0.35 + (i % 2) * 0.2; this.balloons.set(i, x + Math.sin(t * 1.2 + i) * 0.06, 3.7 + (i % 3) * 0.32 + Math.sin(t * 1.5 + i * 2) * 0.05, z, i, 1, 1, 1, 0, Math.sin(t * 1.2 + i) * 0.08); } this.balloons.show(12);
     const ra = t * 0.16, rx = (-3 + Math.cos(ra) * 9) * k, rz = (-7.8 + Math.sin(ra * 3) * 0.3) * k; this.robot.rotation.y = -Math.atan2(rz - this.robot.position.z, rx - this.robot.position.x); this.robot.position.set(rx, 0, rz);
@@ -223,10 +223,28 @@ export class ChairStage extends Stage {
     this.arrow.visible = !!p?.alive && !p.hold && s.phase !== "lobby" && !!a;
     this.late -= dt; this.newsFor -= dt;
     if (p?.alive && a) this.meet(p, a, dt);
+    this.wrong = false;
+    if (!a || !p?.alive) return;
+    if (p.hold && s.phase === "playing" && this.inFor > 0.9 && C.side > 0) {
+      // The spray points forward now. Show its reach and light up a chair in the stream.
+      const dx = Math.cos(a.aim), dz = Math.sin(a.aim), col = p.meter > 0 ? "#93efff" : "#ff7355";
+      this.k.marks.line(a.x, a.y, a.x + dx * C.side, a.y + dz * C.side, col, { width: 0.22 });
+      for (const q of s.players.values()) {
+        if (!q.alive || q.hold) continue;
+        const x = q.x - a.x, z = q.y - a.y, d = Math.hypot(x, z);
+        if (d < C.side && x * dx + z * dz > 0.86 * d) this.k.marks.ring(q.x, q.y, 0.9, col, { urgent: 1 });
+      }
+    }
     if (!this.arrow.visible) return;
-    const on1 = this.ahead(a!.x, a!.y, wayOf(p!.tag), 0.6), way = Math.atan2(on1.dy, on1.dx) + (wayOf(p!.tag) < 0 ? Math.PI : 0), wrong = Math.cos(way - Math.atan2(p!.vy, p!.vx)) < -0.3 && Math.hypot(p!.vx, p!.vy) > 2.5;
-    const on2 = 2.1 + Math.sin(t * 5) * 0.12; this.arrow.position.set(a!.x + Math.cos(way) * on2, 0.62, a!.y + Math.sin(way) * on2); (this.arrow.children[1] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.color.set(wrong ? "#ff5a4a" : wayOf(p!.tag) < 0 ? TEAL : AMBER); this.arrow.rotation.y = -way;
-    this.arrow.scale.setScalar(wrong ? 1.7 + Math.sin(t * 14) * 0.25 : s.timer < 6 ? 1.3 + Math.sin(t * 8) * 0.12 : 0.7);
+    const dir = wayOf(p.tag), on1 = this.ahead(a.x, a.y, dir, 0.6), v = Math.hypot(p.vx, p.vy);
+    this.wrong = (on1.dx * p.vx + on1.dy * p.vy) * dir < -0.3 * v && v > 2.5;
+    // Point into the next bend, with room to correct a skid against a wall.
+    const to = this.ahead(a.x, a.y, dir, 3.8 + Math.min(v, 14) * 0.2);
+    const way = Math.atan2(to.y - a.y, to.x - a.x), distance = 2.1 + Math.sin(t * 5) * 0.12;
+    this.arrow.position.set(a.x + Math.cos(way) * distance, 0.62, a.y + Math.sin(way) * distance);
+    (this.arrow.children[1] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.color.set(this.wrong ? "#ff5a4a" : dir < 0 ? TEAL : AMBER);
+    this.arrow.rotation.y = -way;
+    this.arrow.scale.setScalar(this.wrong ? 1.45 + Math.sin(t * 14) * 0.2 : s.timer < 6 ? 1.12 + Math.sin(t * 8) * 0.1 : 0.84);
   }
   private lead = { x: 0, z: 0 };
   private readonly inDoor = (x: number, z: number) => { for (const q of this.k.state().players.values()) if (q.alive && (q.x - x) ** 2 + (q.y - z) ** 2 < 2 && !!inCut(course(this.k.state().r), q.x, q.y)) { const c = course(this.k.state().r), i = inCut(c, q.x, q.y)!; if (i.m > c.cut.a - 0.5 && i.m < c.cut.b + 0.5) return true; } return false; };
@@ -295,7 +313,11 @@ export class ChairStage extends Stage {
     if (placeOf(self.tag) && this.inFor > 0.9) { const k = Math.min(1, (this.inFor - 0.9) / 0.7), e = 1 - (1 - k) ** 3, x = s0.x + (at.x - s0.x) * (up ? 0.85 : 0.5); return { from: [x + (1 - e) * 2, (up ? 8.2 : 6) + (1 - e) * 5, at.y + (up ? 11.5 : 7.6) + (1 - e) * 2], to: [x, up ? 1.2 : 1.75, at.y - (up ? 2.6 : 3.2)] }; }
     // On an upright phone you look from higher up, and further to where you go, or a corner comes as a surprise.
     const v = Math.min(18, Math.hypot(self.vx, self.vy)), look = placeOf(self.tag) ? 0 : up ? 0.42 : 0.35 + 0.3 * Math.min(1, v / 9), h = (up ? 25.5 : 13.6) + v * (up ? 0.12 : 0.24) - this.zoom * 2.4;
-    const x = at.x + this.lead.x * look * (up ? 0.85 : 1) + self.vx * 0.06, y = at.y + this.lead.z * look + self.vy * 0.06 + (up ? 2.2 : -0.3), half = 0.364 * h; Object.assign(V, { x, z: y, wide: half * wide, up: half * (up ? 1.4 : 1.7), low: half * (up ? 0.6 : 1.05) });
+    // Keep your own chair away from the scoreboard and thumbs, even when a turbo kicks in.
+    const half = 0.364 * h, room = half * wide, reach = this.wrong ? look * 0.32 : look;
+    const x = at.x + Math.max(-room * 0.31, Math.min(room * 0.44, this.lead.x * reach + self.vx * 0.06));
+    const y = at.y + Math.max(-half * 0.42, Math.min(half * 0.45, this.lead.z * reach + self.vy * 0.06 + (up ? 1.6 : -0.3)));
+    Object.assign(V, { x, z: y, wide: half * wide, up: half * (up ? 1.4 : 1.7), low: half * (up ? 0.6 : 1.05) });
     return { x, y, height: h, tilt: up ? 0.66 : 1 };
   }
   override event(f: Fx): boolean {
@@ -323,7 +345,7 @@ export class ChairStage extends Stage {
     return true;
   }
   override buttons(): [string, string] { return ["Spray", ""]; }
-  override how(): [string, string] { return ["Spray, and let go to refill", ""]; }
+  override how(): [string, string] { return ["Release to refill and turn tighter", ""]; }
   override ready(p: Player): number { return p.dashCd > 0 ? 1 : p.meter > 0 ? p.meter : 0.05 + 0.05 * Math.sin(this.time * 45); }
   override plate(p: Player): string { return this.dry > 0.25 && this.dry < 1.6 && this.told <= 3 && p === this.k.state().players.get(this.k.me) ? "Let go!" : placeOf(p.tag) && this.time - (this.came.get(this.idOf(p)) ?? -9) > 1.6 && this.k.state().phase !== "results" ? nth(placeOf(p.tag)) : ""; }
   /** When somebody came in. Until the big number is gone, the small one waits. */
@@ -335,17 +357,19 @@ export class ChairStage extends Stage {
   override score(p: Player): string {
     const s = this.k.state(), small = Math.min(innerWidth, innerHeight) < 500;
     // On a phone there is only room for a few letters. Which place somebody has is next to it already, so this is their lap.
-    if (small) { const n = placeOf(p.tag); if (!n) return `L${Math.min(s.clock, Math.floor(p.score) + 1)}`; let first = p.vz; for (const q of s.players.values()) if (placeOf(q.tag)) first = Math.min(first, q.vz); return n > 1 ? `+${Math.max(1, Math.round(p.vz - first))}` : "In!"; }
+    if (small) { const n = placeOf(p.tag); if (!n) return `L${Math.min(s.clock, Math.floor(p.score) + 1)}`; let first = p.vz; for (const q of s.players.values()) if (placeOf(q.tag)) first = Math.min(first, q.vz); return n > 1 ? p.vz - first < 1 ? "+<1" : `+${Math.round(p.vz - first)}` : "In!"; }
     if (!placeOf(p.tag)) return `${Math.max(1, Math.round((s.clock - p.score) * course(s.r).long))} m`;
-    let first = p.vz; for (const q of s.players.values()) if (placeOf(q.tag)) first = Math.min(first, q.vz); return p.vz > first ? `+${(p.vz - first).toFixed(1)}` : `${Math.floor(first / 60)}:${(first % 60).toFixed(1).padStart(4, "0")}`;
+    let first = p.vz; for (const q of s.players.values()) if (placeOf(q.tag)) first = Math.min(first, q.vz); const gap = p.vz - first;
+    return gap > 0 ? gap < 0.01 ? "+<0.01" : `+${gap.toFixed(gap < 1 ? 2 : 1)}` : `${Math.floor(first / 60)}:${(first % 60).toFixed(1).padStart(4, "0")}`;
   }
   override status(p?: Player): string {
     const s = this.k.state(); if (!p) return ""; let end = 0; for (const f of s.things.values()) if (f.kind === "flag") end = f.v; const left = Math.max(0, Math.ceil(end - s.timer));
     if (placeOf(p.tag)) return this.inFor < 2.5 ? `You are ${nth(placeOf(p.tag)).toLowerCase()}!` : "Spray at the others!";
+    if (this.wrong) return "Turn around!";
     if (end) return `${left} seconds to get in!`;
     if (this.late > 0) return "Last lap!"; if (this.newsFor > 0) return this.news;
     const all = [...s.players.values()].filter((q) => q.inGame), place = 1 + all.filter((q) => q !== p && q.score > p.score).length;
-    return s.timer < 4 ? (wayOf(p.tag) < 0 ? "Blue goes left" : "Orange goes right") : `Lap ${Math.min(s.clock, Math.floor(p.score) + 1)} of ${s.clock}, ${nth(place).toLowerCase()}`;
+    return s.timer < 4 ? (wayOf(p.tag) < 0 ? "Go left!" : "Go right!") : `Lap ${Math.min(s.clock, Math.floor(p.score) + 1)} of ${s.clock}, ${nth(place).toLowerCase()}`;
   }
 }
 const nth = (n: number) => `${n}${["TH", "ST", "ND", "RD"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "TH"}`;

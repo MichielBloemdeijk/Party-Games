@@ -56,6 +56,13 @@ export function behind(dx: number, dy: number, clock: number, long: number, wide
 export const LUMPS = [[0, 1], [-0.95, 0.66], [0.95, 0.66]] as const;
 const under = (t: Thing, x: number, y: number) => LUMPS.some(([o, r]) => Math.hypot(x - t.x - o * t.r, y - t.y) < t.r * r);
 
+/** The same reach, facing and counter window for the push and its mark on the sand. */
+export function pushAt(p: Spot & { aim: number }, q: Player, S: Tune): "miss" | "push" | "counter" {
+  const x = q.x - p.x, y = q.y - p.y, d = Math.hypot(x, y);
+  if (!q.alive || !q.inGame || q.shield > 0 || d > S.reach || x * Math.cos(p.aim) + y * Math.sin(p.aim) < d * 0.35) return "miss";
+  return q.dashCd > 0 && q.dashCd > S.pause - S.open ? "counter" : "push";
+}
+
 /** The sun is much too hot. Stand in the shadow of a parasol, or of somebody else. */
 export class Shade extends Revenge {
   private get S() { return this.sim.content.shade.main; }
@@ -130,10 +137,11 @@ export class Shade extends Revenge {
     p.vx += c * S.lunge * sim.W.push; p.vy += n * S.lunge * sim.W.push;
     let hit = false, counter = false;
     for (const [o, q] of sim.up()) {
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
-      if (o === id || q.shield > 0 || d > S.reach || dx * c + dy * n < d * 0.35) continue;
-      // Whoever just pushed is off balance. Wait for that moment, and they fly.
-      const open = q.dashCd > S.pause - S.open; counter ||= open;
+      if (o === id) continue;
+      const hitType = pushAt(p, q, S);
+      if (hitType === "miss") continue;
+      const dx = q.x - p.x, dy = q.y - p.y, open = hitType === "counter";
+      counter ||= open;
       sim.shove(q, dx || 0.01, dy, S.push * (open ? S.counter : 1)); q.stun = open ? 0.55 : 0.3; hit = true;
       this.pushed.set(o, { by: id, at: this.s.timer + (open ? 0.2 : 0), hard: open }); this.mark(o, id);
     }
@@ -305,7 +313,13 @@ export class Shade extends Revenge {
     }
     this.sea(dt); this.land();
     // One at a time, whoever is hottest first. So the last two never burn in the same moment.
-    let worst = "", most = 1; for (const [id, p] of sim.up()) if (p.meter >= most && p.shield <= 0) { most = p.meter + 1e-9; worst = id; }
+    // When the hottest are exactly tied, each has the same chance, regardless of join order.
+    let worst = "", most = 1, tied = 0;
+    for (const [id, p] of sim.up()) {
+      if (p.shield > 0 || p.meter < most) continue;
+      if (p.meter > most || !tied) { most = p.meter; worst = id; tied = 1; }
+      else if (this.rng() < 1 / ++tied) worst = id;
+    }
     const p = this.s.players.get(worst); if (p) { p.meter = 0.1; this.scorched.delete(worst); this.lose(worst, this.culprit(worst, 5), "poof"); }
   }
   override rank(id: string, p: Player): number[] { return [p.lives > 0 ? Infinity : this.sim.outAt(id), p.lives, 1 - p.meter]; }

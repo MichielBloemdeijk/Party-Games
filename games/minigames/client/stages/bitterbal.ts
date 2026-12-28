@@ -6,7 +6,8 @@ import { dice } from "../../../../core/client/nature.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { solid } from "../../../../core/client/device.ts";
-import { BALL, BURNT, FLYING, HELD, HOLDING, HOT, LOOSE, READY, REACHING, SPIT, TAKEN, stepOf } from "../../rules/bitterbal.ts";
+import { sizeOf } from "../../move.ts";
+import { grabTarget, BURNT, FLYING, HELD, HOLDING, HOT, LOOSE, READY, REACHING, SPIT, TAKEN, stepOf } from "../../rules/bitterbal.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, paint, put, sign, sprite, still } from "../shapes.ts";
@@ -41,6 +42,7 @@ export class BitterbalStage extends Stage {
   private peek = 0; private ending = new Closing();
   /** After a few bites you know how it works. */
   private bites = 0;
+  private cue = "";
   private own: { dispose(): void }[] = [];
 
   build(): void {
@@ -163,7 +165,7 @@ export class BitterbalStage extends Stage {
 
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     if (t.kind !== "ball") return;
-    const u = o.userData as unknown as Ball, B = this.k.content().bitterbal.main, s = this.k.state(), me = s.players.get(this.k.me), last = !!t.target, F = this.k.fx, crown = o.getObjectByName("crown"), hot = t.n === HOT;
+    const u = o.userData as unknown as Ball, B = this.k.content().bitterbal.main, s = this.k.state(), last = !!t.target, F = this.k.fx, crown = o.getObjectByName("crown"), hot = t.n === HOT;
     let size = SIZE, y = 0, heat = 0; u.n.visible = false; u.ring.material.opacity = 0; u.jump = Math.max(0, u.jump - dt * 2.6);
     if (u.was !== t.n) { if (u.was === FLYING) u.jump = 1; u.was = t.n; }
     if (t.n === READY && !last) { const step = stepOf(B, t.v); if (step > u.tone) { u.tone = step; u.jump = 1; } }
@@ -194,8 +196,14 @@ export class BitterbalStage extends Stage {
       }
       // A ripe one shines on everything around it.
       if (ripe && t.n === READY) { u.ring.material.opacity = 0.55 + 0.15 * Math.sin(this.time * 4); u.ring.material.color.set("#ffb52e"); u.ring.scale.setScalar(1.5 + 0.06 * Math.sin(this.time * 4)); u.ring.position.y = 0.09; if ((u.glint -= dt) < 0) { u.glint = 0.5; F.glow(o.position.x, size, o.position.z, 2, "#ff9a2a", 0.14, 0.6); } }
-      if (me && t.n === READY && me.alive && !me.tag && Math.hypot(me.x - t.x, me.y - t.y) < BALL + 0.45 + B.reach) { u.ring.material.opacity = 0.95; u.ring.material.color.set("#ffe27a"); u.ring.scale.setScalar(1.3 + 0.05 * Math.sin(this.time * 6)); u.ring.position.y = 0.09; }
-      if (hot) { u.ring.material.opacity = 0.6; u.ring.material.color.set("#ff5a2a"); u.ring.scale.setScalar(1.15); u.ring.position.y = 0.09; }
+      if (hot && s.phase === "playing") {
+        const left = Math.max(0, t.a - s.timer);
+        u.n.visible = true; u.n.material = sign("HOT", "#ff8062");
+        u.n.scale.setScalar(1.48 + 0.1 * Math.sin(this.time * 8));
+        u.n.position.set(0, y + size + (last ? 1.2 : 0.55), 0);
+        // The red warning closes onto the mat as the crust cools.
+        this.k.marks.ring(t.x, t.y, 1 + 0.58 * Math.min(1, left / Math.max(0.1, B.hot)), "#ff5832", { y: 0.08, width: 0.14 });
+      }
     }
     u.x = t.x; u.y = t.y;
     const S = u.skin; S.heat.value += (heat - S.heat.value) * Math.min(1, dt * 5); S.gold.value = last ? 1 : 0; S.tone.value += ((last ? 1 : u.tone) - S.tone.value) * Math.min(1, dt * 7);
@@ -232,6 +240,18 @@ export class BitterbalStage extends Stage {
   override update(dt: number): void {
     super.update(dt);
     const s = this.k.state(), B = this.k.content().bitterbal.main, F = this.k.fx;
+    const me = s.players.get(this.k.me);
+    this.cue = "";
+    if (me?.alive && !me.tag && me.stun <= 0 && s.phase === "playing") {
+      const id = grabTarget(s, me, sizeOf(this.k.content().world.main), B.reach), snack = s.things.get(id);
+      if (snack) {
+        const hot = snack.n === HOT, clash = !hot && snack.n !== LOOSE && [...s.players.values()].some((p) => p.tag === REACHING && p.hold === id);
+        const color = hot || clash ? "#ff5832" : "#74ffc1";
+        this.k.marks.line(me.x, me.y, snack.x, snack.y, color, { y: 0.09 });
+        if (!hot) this.k.marks.ring(snack.x, snack.y, 1.1, color, { y: 0.09, width: 0.16, urgent: clash ? 1 : 0 });
+        this.cue = hot ? "Too hot!" : clash ? "Two hands burn!" : `Grab for ${Math.round(snack.v)}`;
+      }
+    }
     // Fat that never stops.
     this.kick = Math.max(0, this.kick - dt * 2.6); if (this.basket) { this.basket.position.y = 3.9 + Math.sin(this.kick * Math.PI) * 1.2 + Math.sin(this.time * 31) * 0.02; this.basket.rotation.z = -Math.sin(this.kick * Math.PI) * 0.35; }
     if ((this.bubble -= dt) < 0) { this.bubble = 0.13; const f = this.fryer, x = f.x + (Math.random() - 0.5) * 3.6, z = f.z + (Math.random() - 0.5) * 2; F.smoke(x, 3.9, z, 1, "#f0dcc4", { speed: 0.4, up: 2.4, size: 0.9, alpha: 0.14 }); if (Math.random() < 0.5) F.burst(x, 3.6, z, 1, "#ffc04a", { speed: 1.4, up: 4, size: 0.12, life: 0.5 }); }
@@ -269,7 +289,7 @@ export class BitterbalStage extends Stage {
       case "land": pubSound("thud", near * (f.n ? 1 : 0.4), f.n ? 0.8 : 1.6); F.dust(f.x, f.y, 5, low); crumb(6, 0.4); F.ring(f.x, f.y, f.n ? 2.6 : 1.4, "#ffb060", 0.3); if (f.n) { F.shake(0.4); F.confetti(f.x, 1.4, f.y, 24, { up: 8, speed: 4, colors: ["#ffd23e", "#fff1c4", "#ff9a3a"] }); } break;
       case "cool": sound("ding", near * 0.25, 1.6); break;
       case "ripe": sound("ding", near * (f.n > 1 ? 0.6 : 0.3), f.n > 1 ? 1.35 : 1.1); if (f.n > 1) F.ring(f.x, f.y, 1.9, "#ffc24a", 0.4); break;
-      case "reach": case "miss": a?.hero.act("throw"); if (f.what === "miss" && mine) play("throw", 0.4); break;
+      case "reach": case "miss": a?.hero.act("throw"); if (f.what === "miss" && mine) { play("throw", 0.4); this.shouts.say(f.id, "Too far!", "bad", 0.6); } break;
       case "take": sound("plop", loud, 1.25); crumb(5); if (mine) F.star(f.x, 1.2, f.y, 0.7, "#ffe27a", 0.14); break;
       case "bite": { if (mine) this.bites++; pubSound("crunch", loud, 0.9 + Math.random() * 0.25); const x = f.x + Math.cos(a?.aim ?? 0) * 0.7, z = f.y + Math.sin(a?.aim ?? 0) * 0.7; this.bits.splash(x, 1.2, z, 4, "#c9802e", { speed: 2.5, up: 3, size: 0.09 }); this.bits.splash(x, 1.2, z, 2, "#ffe3ad", { speed: 2, up: 2.5, size: 0.1 }); break; }
       case "had": this.shouts.say(f.id, `+${f.n}`, f.n >= this.k.content().bitterbal.main.most ? "gold" : "good", mine ? 1.2 : 0.9, false); break;
@@ -297,15 +317,23 @@ export class BitterbalStage extends Stage {
 
   buttons(p: Player): [string, string] { return [p.tag === HOLDING ? "Hold: eat" : "Grab", "Dash"]; }
   override how(): [string, string] { return ["Grab, then hold to eat", "Dash: knock it away"]; }
-  override ready(p: Player, b: 0 | 1): number { return b ? super.ready(p, b) : p.tag === BURNT ? 1 - p.meter / this.k.content().bitterbal.main.burnTime : 1; }
+  override ready(p: Player, b: 0 | 1): number {
+    if (p.tag === TAKEN) return 0;
+    if (b) return p.tag === REACHING ? 0 : super.ready(p, b);
+    const B = this.k.content().bitterbal.main;
+    if (p.tag === BURNT) return 1 - p.meter / Math.max(0.01, B.burnTime);
+    if (p.tag === REACHING) return 1 - p.meter / Math.max(0.01, p.hold ? B.grab : B.miss);
+    return 1;
+  }
   override status(p: Player | undefined): string {
-    if (this.k.state().beat) return "The last one: worth twenty!";
+    if (this.cue) return this.cue;
+    if (this.k.state().beat) return p?.tag === HOLDING ? "Hold to eat!" : `Last one! ${this.k.content().bitterbal.main.lastWorth} points`;
     return p?.tag === HOLDING && this.bites < 6 ? "Hold to eat!" : "";
   }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override textAt(x: number, y: number): [number, number, number] { return [x, 2.5, y]; }
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const r = this.k.state().r;
-    return this.ending.shot(this.k.state(), stand(overview || !self ? null : at, { wide: r + 1.6, deep: r + 3.4, pitch: 0.55, z: (overview ? -1.5 : -1.55) - (innerWidth < innerHeight ? this.peek * 7 : 0), near: 15 }), overview);
+    return this.ending.shot(this.k.state(), stand(overview || !self ? null : at, { wide: r + 1.6, deep: r + 3.4, pitch: 0.55, z: (innerWidth < innerHeight ? 0.55 : overview ? -1.5 : -1.55) - (innerWidth < innerHeight ? this.peek * 7 : 0), near: 15 }), overview);
   }
 }

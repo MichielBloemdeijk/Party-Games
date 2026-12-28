@@ -273,6 +273,13 @@ describe("Group Photo", () => {
     expect([a.score, b.score, c.score]).toEqual([P.middle - 2, P.middle, P.middle - 4]);
     expect(frame.owner).toBe("f1");
   });
+  it("shares a place in the middle even if the other player joined first", () => {
+    const { sim, s, people: [a, b, c], frame, P } = studio(MIDDLE, 3);
+    frame.x = 0.1; a.x = 0.3; b.x = -0.1; c.x = 1;
+    const { points, top } = judge(s.players, frame, P, sim.W.size);
+    expect([...points.values()]).toEqual([P.middle, P.middle, P.middle - 4]);
+    expect(top).toBe("");
+  });
   it("gives points to who is not there when everybody has to hide", () => {
     const { s, people: [a, b], run, P } = studio(HIDE);
     a.x = 0; b.x = s.r - 0.6; s.clock = 0.05;
@@ -434,6 +441,38 @@ describe("Too Slow", () => {
     }
     expect(seen.size).toBe(people.length);
   });
+  it("gives each of four players one double duel, including the bottom two", () => {
+    const { s, run, sim, events } = round("tooslow", 4), T = sim.content.tooslow.main;
+    s.timer = T.time - 3 * (T.hop + T.turn);
+    run(3 * (T.hop + T.turn) - 0.4);
+    expect(events.filter((e) => e.k === "do" && e.what === "turn")).toHaveLength(2);
+  });
+  it("splits the bonus when only one person takes two turns", () => {
+    const { s, run, sim, people } = round("tooslow", 5), T = sim.content.tooslow.main;
+    s.timer = T.time - 3 * (T.hop + T.turn);
+    run(T.hop + 0.2);
+    for (const opponent of [4, 2]) {
+      put(people[3], -0.65, 0); put(people[opponent], 0.65, 0, Math.PI);
+      run(DT, people.map((_, i) => ({ a: i === 3 || i === opponent })));
+      run(T.after + T.hop + 0.2);
+    }
+    expect(people.map((p) => p.score)).toEqual([0, 0, T.five * 2, T.five * 2, T.five * 2]);
+  });
+  it("does not score two tricks on the same pullback", () => {
+    const { people: [a, b, c], run, events } = round("tooslow", 3);
+    put(a, 0, 0); put(b, 3, 0, Math.PI); put(c, -3, 0);
+    run(0.42, [{ a: true }, { a: true }, { a: true }]);
+    put(b, 1.25, 0, Math.PI); put(c, -1.25, 0);
+    run(DT, [{}, { a: true }, { a: true }]);
+    expect(events.filter((e) => e.k === "greet")).toEqual([expect.objectContaining({ kind: "trick", id: "f0", other: "f1" })]);
+    expect(c.stun).toBe(0);
+  });
+  it("only charges a slapped player the points they have left", () => {
+    const { people: [a, b], run, events } = round("tooslow", 2);
+    put(a, 0, 0); put(b, 1.4, 0, Math.PI); b.meter = 1; b.score = 1;
+    run(0.2, [{ a: true }]);
+    expect(events).toContainEqual(expect.objectContaining({ k: "do", what: "slapped", id: "f1", n: 1 }));
+  });
   it("makes a pair of two hands that face each other, and shows a free hand to whoever has none", () => {
     const { s, people: [a, b, side, far], run } = round("tooslow", 4);
     put(a, 0, 0); put(b, 3, 0, Math.PI); put(side, 1, 2.6, Math.PI / 2); put(far, -4, 0, 0);
@@ -567,6 +606,22 @@ describe("Your Floor, My Screen", () => {
     g.run(T.open);
     put(b, m.x, m.y); g.run(0.1);
     expect(b.z).toBe(0);
+  });
+  it("allows clipping a corner but not running the length of a trap along its edge", () => {
+    const g = round("tiles", 3), [a] = g.people, c = trap(g, a, 0), m = middle(0, c);
+    put(a, m.x + (c === 0 ? 1 : -1), m.y + 1);
+    g.run(DT);
+    expect(a.z).toBe(0);
+    g.run(0.4, [{ my: -1 }]);
+    expect(a.z).toBeLessThan(0);
+  });
+  it("pays equal finishes on the same tick, both at a gate and at the finish", () => {
+    const g = round("tiles", 4), [a, b] = g.people, T = g.sim.content.tiles.main;
+    const cross = (row: number) => { const y = middle(row, 2).y; put(a, -2, y); put(b, 2, y); g.run(DT); };
+    cross(4); g.run(T.gate + 0.2);
+    expect([a.score, b.score]).toEqual([T.first, T.first]);
+    cross(T.rows);
+    expect([a.score, b.score]).toEqual([T.first + T.finish, T.first + T.finish]);
   });
   it("a shout stays on the tile for everybody to see, true or not", () => {
     const g = round("tiles", 2), [a] = g.people, T = g.sim.content.tiles.main;

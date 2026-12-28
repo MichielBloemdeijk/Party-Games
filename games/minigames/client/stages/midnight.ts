@@ -7,7 +7,8 @@ import { dice, land, trees } from "../../../../core/client/nature.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { COUNTING, FLYING, SHOW, SLIM, plan, reach } from "../../rules/midnight.ts";
+import { sizeOf } from "../../move.ts";
+import { COUNTING, FLYING, SHOW, SLIM, TAIL, NOSE, plan, reach } from "../../rules/midnight.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, mat, paint, put, sign, still } from "../shapes.ts";
@@ -33,10 +34,10 @@ export class MidnightStage extends Stage {
   private whole = 0; private hour!: THREE.Group; private minute!: THREE.Group;
   private crowd!: Crowd; private snow!: Snowfall; private tracks!: Tracks; private lanes!: Lanes; private fire!: Fireworks;
   private glow!: THREE.PointLight; private frame = new Framing();
-  private digits!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private alarm!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private hit = new Set<number>(); private last = 0; private sky = 0; private show = 0; private puffs: [number, number, number][] = []; private puff = 0; private treeLamps = 0; private treeAt: [number, number, number, string][] = [];
+  private digits!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private alarm!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private last = 0; private sky = 0; private show = 0; private puffs: [number, number, number][] = []; private puff = 0; private treeLamps = 0; private treeAt: [number, number, number, string][] = [];
   private danger = new Set<string>(); private watch: [number, number, number][] = []; private booms = new Set<object>();
   /** Where everybody stands at the end: in the snow, below a sky full of fire. */
-  private curtain = new Curtain("snow", [0, 0, 1.6], 9, (x, z) => { this.k.fx.dust(x, z, 5, { color: "#eef4ff", speed: 3, size: 0.4 }); night("snow", 0.4, 0.8); }); private check = 0; private c = new THREE.Color(); private late: { t: number; f: () => void }[] = []; private phase = "";
+  private curtain = new Curtain("snow", [0, 0, 1.6], 9, (x, z) => { this.k.fx.dust(x, z, 5, { color: "#eef4ff", speed: 3, size: 0.4 }); night("snow", 0.4, 0.8); }); private locked = false; private c = new THREE.Color(); private late: { t: number; f: () => void }[] = []; private phase = "";
   private fence = new THREE.Group(); private whole0 = 1; private seen: Shot | null = null; private party = false;
 
   build(): void {
@@ -137,17 +138,21 @@ export class MidnightStage extends Stage {
     // Everybody looks up when it is twelve o'clock, and whoever is in a line of fire hunches.
     if (this.danger.has(a.id) && this.k.state().clock < 1.2) pose.lean = 0.3;
   }
-  /** Who stands where a rocket is going to come. */
-  private look(lines: { l: number[]; wide: number; owner: string }[]): void {
-    this.danger.clear(); this.hit.clear(); const me = this.k.me;
-    const S = this.k.content();
+  /** Check the current flight before drawing it. The nose and tail count at each end. */
+  private look(l: number[], rocket: Thing): boolean {
+    const content = this.k.content(), size = content.midnight.main.size, k = rocket.r / SLIM, width = size * k + sizeOf(content.world.main);
+    let mine = false;
     for (const [id, p] of this.k.state().players) {
-      if (!p.alive || !p.inGame) continue;
-      for (const [n, { l, wide, owner }] of lines.entries()) {
-        if (owner === id) continue;
-        for (let i = 0; i + 3 < l.length; i += 2) { const dx = l[i + 2] - l[i], dy = l[i + 3] - l[i + 1], q = Math.max(0, Math.min(1, ((p.x - l[i]) * dx + (p.y - l[i + 1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(p.x - l[i] - dx * q, p.y - l[i + 1] - dy * q) < wide + S.world.main.radius) { this.danger.add(id); if (id === me) this.hit.add(n); break; } }
+      if (!p.alive || !p.inGame || id === rocket.owner) continue;
+      for (let i = 0; i + 3 < l.length; i += 2) {
+        const dx = l[i + 2] - l[i], dy = l[i + 3] - l[i + 1], d = Math.hypot(dx, dy) || 1;
+        const x = p.x - l[i], y = p.y - l[i + 1], along = Math.max(TAIL * k, Math.min(d + (NOSE - size * 0.6) * k, (x * dx + y * dy) / d));
+        if (Math.hypot(x - dx * along / d, y - dy * along / d) <= width) {
+          this.danger.add(id); if (id === this.k.me) mine = true; break;
+        }
       }
     }
+    return mine;
   }
   override plate(p: Player): string { const s = this.k.state(); return s.beat === COUNTING && s.phase === "playing" && s.clock < 3 && [...this.danger].some((id) => s.players.get(id) === p) ? "!" : ""; }
 
@@ -169,22 +174,35 @@ export class MidnightStage extends Stage {
     let left12 = 0; for (const t of s.things.values()) if (t.kind === "clock") left12 = t.v - 1 + (counting ? Math.min(1, Math.max(0, s.clock) / M.count) : 0); if (s.beat === SHOW || s.phase === "results") left12 = 0;
     const to = (left12 / Math.max(1, M.strokes)) * Math.PI * 1.5; this.minute.rotation.z += (to - this.minute.rotation.z) * Math.min(1, dt * 7); this.hour.rotation.z = this.minute.rotation.z / 12;
 
-    const lines: { l: number[]; wide: number; owner: string }[] = [];
+    const locked = s.phase === "playing" && counting && s.clock <= M.lock;
+    this.danger.clear();
     this.lanes.clear(); this.watch.length = 0; this.booms.clear();
     for (const t of s.things.values()) if (t.kind === "rocket") this.watch.push([t.x, t.n ? 1 : 0.9, t.y]);
     if (on && counting) {
       const all = [...s.things.values()].filter((t) => t.kind === "rocket"), alive = !!s.players.get(this.k.me)?.alive, soon = s.clock < 2, late = soon ? 1 : 0.8;
       plan(all, r).forEach((f, n) => {
-        const t = all[n], l = f.l, own = alive && t.owner === this.k.me, big = t.r > SLIM * 1.3, hits = this.hit.has(n), c = own ? this.k.color(t.owner) : hits || big ? (big && !hits ? "#a3122a" : "#ff2f2f") : t.owner ? this.k.color(t.owner) : "#ffffff", wide = (M.size * t.r) / SLIM; lines.push({ l, wide, owner: t.owner });
+        const t = all[n], l = f.l, own = alive && t.owner === this.k.me, big = t.r > SLIM * 1.3, hits = this.look(l, t), c = own ? this.k.color(t.owner) : hits || big ? (big && !hits ? "#a3122a" : "#ff2f2f") : t.owner ? this.k.color(t.owner) : "#ffffff", wide = (M.size * t.r) / SLIM;
         // What misses you is pale, what hits you is red, and your own is a dotted line.
         const kind = own ? OWN : big ? GIANT : hits ? HIT : CALM, power = own ? 0.95 : hits ? 1 : big ? 0.8 : late; let far = 0;
-        for (let i = 0; i + 3 < l.length; i += 2) { this.lanes.add(l[i], l[i + 1], l[i + 2], l[i + 3], own ? 0.1 : wide * 0.92, c, power * (kind === CALM || own ? 1 - i * 0.12 : 1), far, soon ? 7 : 3, kind); far += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); }
+        for (let i = 0; i + 3 < l.length; i += 2) { this.lanes.add(l[i], l[i + 1], l[i + 2], l[i + 3], own ? 0.18 : wide, c, power * (kind === CALM || own ? Math.max(0.3, 1 - i * 0.09) : 1), far, locked ? 1 : soon ? 7 : 3, kind); far += Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]); }
+        // A halo around your rocket makes it easy to pick out in a crowd.
+        if (own) {
+          this.k.marks.ring(t.x, t.y, 1.12, "#1c2547", { width: 0.21 });
+          this.k.marks.ring(t.x, t.y, 1.12, c, { width: 0.13 });
+        }
         // Two that are going to meet.
-        if (f.boom && !this.booms.has(f.boom)) { this.booms.add(f.boom); const { x, y } = f.boom; this.k.marks.spot(x, y, 0.5 + 0.12 * Math.sin(this.time * 7), "#ffd25e", 0.6); }
+        if (f.boom && !this.booms.has(f.boom)) {
+          this.booms.add(f.boom); const { x, y } = f.boom; this.k.marks.spot(x, y, 0.42, "#ffd25e", 0.8);
+          if (M.blast && soon) this.k.marks.ring(x, y, M.blast, "#ffad23", { alpha: locked ? 0.95 : 0.55, width: 0.12, urgent: locked ? 0.8 : 0 });
+        }
       });
     }
     this.lanes.done();
-    if ((this.check -= dt) < 0) { this.check = 0.1; this.look(lines); }
+    if (locked && !this.locked) {
+      play("chip", 0.8, 1.4);
+      for (const t of s.things.values()) if (t.kind === "rocket") F.sparks(t.x, 0.75, t.y, 5, "#ffb43c", { up: 2, speed: 3 });
+    }
+    this.locked = locked;
 
     // The ones that are going to hit you are red.
     const mind = this.danger.has(this.k.me) && counting && s.phase === "playing", self = this.k.actor(this.k.me), wave = (this.time * 2.2) % 1; this.alarm.visible = mind && !!self; if (self) { this.alarm.position.x = self.x; this.alarm.position.z = self.y; } this.alarm.scale.setScalar(1.7 - wave * 0.9); this.alarm.material.opacity = wave * 0.95;
@@ -268,7 +286,14 @@ export class MidnightStage extends Stage {
     if (f.k !== "do") return false;
     const near = this.k.near(f.x, f.y), a = "id" in f ? this.k.actor(f.id) : undefined;
     switch (f.what) {
-      case "midnight": night("bigbell", f.n === 1 ? 1 : 0.8, f.n === 1 ? 0.8 : 1); night("whoosh", 1); play("dash", 0.6, 2); F.shake(0.3); this.crowd.joy = 1; for (let i = 0; i < 5; i++) this.after(0.1 + i * 0.16, () => { const x = (i - 2) * 6.4 + Math.random() * 2; this.burst(x, 5.4 + Math.random() * 1.6, -this.k.state().r - 4.6, 2.3, BRIGHT[i], i % 2 ? "ring" : "ball", 70, 0.35); }); break;
+      case "midnight":
+        // Snow kicked up by the exhaust at the instant of launch.
+        for (const t of this.k.state().things.values()) if (t.kind === "rocket") {
+          const k = t.r / SLIM, x = t.x - Math.cos(t.a) * k, z = t.y - Math.sin(t.a) * k;
+          F.dust(x, z, 6, { color: "#f5fcff", speed: 4, size: 0.36 * k });
+          F.glow(x, 0.75 * k, z, 1.4 * k, "#ffae3c", 0.18, 1.7);
+        }
+        night("bigbell", f.n === 1 ? 1 : 0.8, f.n === 1 ? 0.8 : 1); night("whoosh", 1); play("dash", 0.6, 2); F.shake(0.3); this.crowd.joy = 1; for (let i = 0; i < 5; i++) this.after(0.1 + i * 0.16, () => { const x = (i - 2) * 6.4 + Math.random() * 2; this.burst(x, 5.4 + Math.random() * 1.6, -this.k.state().r - 4.6, 2.3, BRIGHT[i], i % 2 ? "ring" : "ball", 70, 0.35); }); break;
       case "bounce": { play("wall", 0.4, 0.6); F.sparks(f.x, 0.8, f.y, 8, "#ffe6a8", { speed: 5, up: 3 }); F.dust(f.x, f.y, 4, { color: "#eef4ff", speed: 3, size: 0.4 }); const n = this.hot.length, i = Math.round((((Math.atan2(f.y, f.x) / (Math.PI * 2) + 1) % 1) * n) - 0.5); for (let k = -5; k <= 5; k++) this.hot[(i + k + n) % n] = 1.2 - Math.abs(k) * 0.18; break; }
       case "bang": { const big = f.n > 0, x = f.x * 1.3, z = Math.min(1, f.y * 1.3), c = this.k.state().players.has(f.id) ? this.k.color(f.id) : pick(BRIGHT); this.fire.climb(f.x * 1.1, 1.2, z, big ? 6 : 4.6, 0.3, c); this.after(0.3, () => this.burst(x, big ? 6 : 4.4, z, big ? 4 : 1.9, c, big ? "willow" : pick(["ball", "ring", "ball", "heart", "star"] as const), big ? 150 : 56, big ? 0.8 : 0.4)); break; }
       case "crash": {
@@ -294,13 +319,13 @@ export class MidnightStage extends Stage {
   override ready(p: Player, b: 0 | 1): number {
     const s = this.k.state(), M = this.k.content().midnight.main;
     if (b) return 1 - p.dashCd / M.ballPause;
-    return s.beat === FLYING ? 0.3 : p.hold || [...s.things.values()].some((t) => t.kind === "rocket" && reach(t, p) < M.reach) ? 1 : 0.35;
+    return s.beat !== COUNTING || s.clock <= M.lock ? 0 : p.hold || [...s.things.values()].some((t) => t.kind === "rocket" && reach(t, p) < M.reach) ? 1 : 0.35;
   }
   override status(p?: Player): string {
     const s = this.k.state();
     if (!p?.alive || s.phase !== "playing") return "";
     let left = 9; for (const t of s.things.values()) if (t.kind === "clock") left = t.v;
-    return s.beat === SHOW ? "Happy new year!" : s.beat === FLYING ? (left > 1 ? `${left - 1} more until midnight` : "Midnight!") : left === 1 && s.clock > 2.5 ? "The last one! Everything flies" : s.timer < 6 ? "Your own rocket can't hurt you" : this.danger.has(this.k.me) && s.clock < 3 ? "Get out of the way!" : s.clock < 3 ? "They go..." : "Hit two people for an extra heart";
+    return s.beat === SHOW ? "Happy new year!" : s.beat === FLYING ? (left > 1 ? `${left - 1} more until midnight` : "Midnight!") : this.locked ? (this.danger.has(this.k.me) ? "Dodge!" : "Aim locked!") : left === 1 && s.clock > 2.5 ? "The last one! Everything flies" : s.timer < 6 ? "Your own rocket can't hurt you" : this.danger.has(this.k.me) && s.clock < 3 ? "Get out of the way!" : s.clock < 3 ? "They go..." : "Two hits earn a heart";
   }
   override dispose(): void { this.tracks?.dispose(); }
 }

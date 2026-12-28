@@ -216,6 +216,8 @@ export class Tiles extends Mini {
     for (const n of this.notes) for (const [id, p] of all) if (id !== n.owner && p.z >= 0 && rowAt(p.y) === n.row - 1) { const far = Math.abs(colAt(p.x) - n.col), fake = this.fake(p, n.row, n.col); if (fake ? far < 1 : far < 2) n.seen.set(id, fake); }
     // Whoever fell with the bridge climbs out on the other side, to clap for the winner.
     if (now > this.end + T.show - 0.1) for (const [, p] of all) if (!p.hold) { p.hold = "late"; Object.assign(p, { x: (this.rng() - 0.5) * 11, y: -this.rows * TILE - 4 - this.rng() * 3, z: 0, vz: 0, vx: 0, vy: 0, mx: 0, my: 0, aim: Math.PI / 2 }); }
+    // Everybody who crosses the line on this tick shares the same place.
+    const gatePlace = this.owed.size + 1, finishPlace = this.done + 1;
     for (const [id, p] of all) {
       p.barrierCd = Math.max(0, p.barrierCd - dt);
       const lift = this.lifts.get(id);
@@ -236,10 +238,14 @@ export class Tiles extends Mini {
         continue;
       }
       if (p.hold) { p.y = Math.min(p.y, -this.rows * TILE - 0.6); continue; }
-      const gone = row >= 0 && row < Math.floor(size.r), open = !gone && row >= 0 && this.sure(p, row, col) ? this.at("hole", row, col) : undefined;
-      if (gone || open || (this.fake(p, row, col) && this.sure(p, row, col))) {
+      // Cut the corners off the danger area. A diagonal step can brush past a trap,
+      // but running straight down a seam still puts your weight on one panel.
+      const m = middle(row, col), gone = row >= 0 && row < Math.floor(size.r);
+      const on = Math.abs(p.x - m.x) + Math.abs(p.y - m.y) < TILE * T.footing;
+      const open = !gone && row >= 0 && on && this.at("hole", row, col);
+      if (gone || open || (on && this.fake(p, row, col))) {
         p.z = -0.05; p.vz = 0; p.falls++; this.back.set(id, T.fall);
-        const m = middle(row, col), push = this.shoved.get(id);
+        const push = this.shoved.get(id);
         if (gone || open) S.do("drop", id, p.x, p.y);
         else { S.add("hole", { x: m.x, y: m.y, v: T.open, r: TILE / 2 }); S.do("fall", id, m.x, m.y); }
         if (push) { this.shoved.delete(id); if (!gone) this.earn(push.by, T.shove, "shoved", id); } else if (!gone) this.heard(id, row, true);
@@ -248,18 +254,18 @@ export class Tiles extends Mini {
       if (row > p.meter) {
         // The first ones at a gate get the most. Whoever comes after it opened gets nothing.
         const g = [...this.kind("gate")].find(([, t]) => t.n - 1 > p.meter && t.n - 1 <= row)?.[1]; p.meter = Math.min(this.rows, row);
-        if (g && !g.a) { const place = all.filter(([o, q]) => o !== id && q.meter >= g.n - 1).length + 1, points = Math.max(1, T.first + 1 - place); this.owed.set(id, points); S.do("there", id, p.x, p.y, place, points); }
+        if (g && !g.a) { const points = Math.max(1, T.first + 1 - gatePlace); this.owed.set(id, points); S.do("there", id, p.x, p.y, gatePlace, points); }
       }
       if (this.notes.length && this.sure(p, row, col)) this.heard(id, row, false);
       if (row >= this.rows && now > this.end) p.hold = "late";
       else if (row >= this.rows) {
         p.hold = "done"; this.done++;
-        const points = Math.max(1, Math.round(T.finish * [1, 0.7, 0.5][this.done - 1] || 1)); S.give(id, points);
-        S.do("finish", id, p.x, p.y, points, this.done);
+        const points = Math.max(1, Math.round(T.finish * [1, 0.7, 0.5][finishPlace - 1] || 1)); S.give(id, points);
+        S.do("finish", id, p.x, p.y, points, finishPlace);
       }
     }
   }
-  /** Only when most of somebody is on the tile, so that nobody falls through a line. */
+  /** Only count a decision for a shout or a bot once they are well inside the tile. */
   private sure(p: Player, row: number, col: number): boolean { const m = middle(row, col); return Math.abs(p.x - m.x) < TILE * 0.37 && Math.abs(p.y - m.y) < TILE * 0.37; }
   override over(): boolean { return this.s.timer > this.end + this.T.show; }
   override rank(_id: string, p: Player): number[] { return [p.score, p.meter]; }

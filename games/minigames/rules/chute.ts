@@ -1,7 +1,8 @@
 import type { Brain } from "../bots.ts";
 import { float, stick, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { Mini, type Moves, type Seen } from "./mini.ts";
+import type { Entry } from "../spec.ts";
+import { Mini, shuffled, type Moves, type Seen } from "./mini.ts";
 
 // x and y are over the land, z is height.
 // state.clock = seconds in this jump, state.beat = the number of this jump, from 0. kindOf() tells which kind it is, state.r = how far you can steer away from the middle.
@@ -17,6 +18,15 @@ export const HOP = 0.45;
 export const kindOf = (beat: number) => beat % 4;
 /** How hard it blows, in metres a second to the side. It comes and goes. */
 export const windOf = (s: Pick<Seen, "beat" | "clock">, power: number) => (kindOf(s.beat) === WIND ? power * (0.55 + 0.45 * Math.sin(s.clock * 1.1)) * (Math.floor(s.beat / 4) % 2 ? -1 : 1) : 0);
+
+/** How far a parachute falls while slowing from full speed to a safe landing.
+ * Use the same height for the closing circle, the bots and the last possible full score. */
+export function openingHeight(C: Entry<"chute">, beat: number): number {
+  const fall = C.fall * (kindOf(beat) === FAST ? C.fast : 1);
+  if (fall <= C.hard || C.glide >= C.hard) return C.brakeRoom;
+  const seconds = Math.log((fall - C.glide) / (C.hard - C.glide)) / C.brake;
+  return Math.max(C.brakeRoom, C.glide * seconds + (fall - C.hard) / C.brake);
+}
 
 const tune = { fall: 16, brake: 2.4, glide: 3.2, side: 7, wind: 0 };
 const step: Step = (p, cmd, G, dt) => {
@@ -74,7 +84,7 @@ export class Chute extends Mini {
   override ready(): void { this.line(); }
   /** Everybody back in the plane. */
   private line(): void {
-    const S = this.sim, C = this.C, all = S.all(), order = all.map((_, i) => i).sort(() => this.rng() - 0.5), r = this.s.r, kind = kindOf(this.jump), last = this.last();
+    const S = this.sim, C = this.C, all = S.all(), order = shuffled(all.keys(), this.rng), r = this.s.r, kind = kindOf(this.jump), last = this.last();
     // Not always from the same height, so that counting does not help.
     const high = Math.round(C.high * (this.jump === this.low ? C.low : this.jump ? 0.86 + this.rng() * 0.26 : 1));
     this.opened.clear(); this.held.clear(); this.riders.clear(); this.hops.clear(); this.shouted.clear(); this.ended = 0; this.s.clock = 0;
@@ -127,11 +137,11 @@ export class Chute extends Mini {
 
   override act(id: string, p: Player, cmd: Command, pressed: { a: boolean; b: boolean }): void {
     if (p.tag === HOLDING && (!cmd.b || pressed.a)) this.free(id, p);
-    if (pressed.a && p.tag === FALLING) {
+    if (pressed.a && (p.tag === FALLING || p.tag === OPEN)) {
       const by = this.holder(id);
       if (by) { by[1].meter -= this.C.shake; if (!this.shouted.has(id)) { this.shouted.add(id); this.sim.say(p.x, p.y, "Let go of me!", false, id); } this.sim.do("stuck", id, p.x, p.y); }
-      else if (p.stun <= 0) { p.tag = OPEN; this.opened.set(id, p.z); this.sim.do("open", id, p.x, p.y, 0, p.z); }
-    } else if (pressed.b && p.tag === FALLING && p.dashCd <= 0 && p.stun <= 0) {
+      else if (p.tag === FALLING && p.stun <= 0) { p.tag = OPEN; this.opened.set(id, p.z); this.sim.do("open", id, p.x, p.y, 0, p.z); }
+    } else if (pressed.b && p.tag === FALLING && p.dashCd <= 0 && p.stun <= 0 && !this.holder(id)) {
       const near = this.sim.up().filter(([o, q]) => o !== id && (q.tag === FALLING || q.tag === OPEN) && !this.holder(o) && q.hold !== id).map(([o, q]) => ({ o, q, d: Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) })).sort((a, b) => a.d - b.d)[0];
       if (!near || near.d > this.C.reach) { p.dashCd = 0.35; return; }
       p.tag = HOLDING; p.hold = near.o; p.meter = this.C.holdTime; this.shouted.delete(near.o);
@@ -139,12 +149,12 @@ export class Chute extends Mini {
     }
   }
   /** What it is worth to open at this height. */
-  worth(z: number): number { return Math.max(1, Math.round(this.C.late * Math.exp(-Math.max(0, z - this.C.brakeRoom) / this.C.steep))) * (this.last() ? 2 : 1); }
+  worth(z: number): number { return Math.max(1, Math.round(this.C.late * Math.exp(-Math.max(0, z - openingHeight(this.C, this.s.beat)) / this.C.steep))) * (this.last() ? 2 : 1); }
 
   step(dt: number): void {
     const S = this.sim, C = this.C, all = S.up(), s = this.s, before = s.clock;
     s.clock += dt; this.steer(dt); this.hop(dt);
-    if (before < C.wait && s.clock >= C.wait) { for (const [, p] of all) if (p.tag === WAITING) p.tag = FALLING; S.do("jump", "", 0, 0, 0, this.jump + 1); }
+    if ((before === 0 || before < C.wait) && s.clock >= C.wait) { for (const [, p] of all) if (p.tag === WAITING) p.tag = FALLING; S.do("jump", "", 0, 0, 0, this.jump + 1); }
     const t = s.clock - this.flight.at, F = this.flight, c = Math.cos(F.a), n = Math.sin(F.a);
     for (const g of this.flock) { const far = t * C.goose + g.dx; g.t.x = c * far - n * (g.dy + F.y); g.t.y = n * far + c * (g.dy + F.y); }
     for (const [id, p] of all) {
@@ -206,13 +216,13 @@ export class Chute extends Mini {
   override over(): boolean { return super.over() || this.jump >= this.C.jumps; }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
-    const C = this.C, kind = kindOf(this.s.beat), fall = C.fall * (kind === FAST ? C.fast : 1), need = C.brakeRoom * (kind === FAST ? 1.35 : 1);
+    const C = this.C, kind = kindOf(this.s.beat), fall = C.fall * (kind === FAST ? C.fast : 1), need = openingHeight(C, this.s.beat);
     if (p.tag === WAITING) { b.gx = need + 1.5 + this.rng() ** 1.5 * (30 - skill * 24) * (kind === CLOUDS ? 1.4 : 1) - (this.rng() < (1 - skill) * 0.22 ? 3.5 : 0); b.wait = this.rng() < 0.3 + skill * 0.4 ? 1 : 0; b.gy = need + 3 + this.rng() * 12; b.mood = this.rng(); b.goal = this.rng() < 0.12 + skill * 0.2 ? "small" : ""; return; }
     const others = this.sim.up().filter(([o, q]) => o !== id && (q.tag === FALLING || q.tag === OPEN)).map(([, q]) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) })).sort((x, y) => x.d - y.d), near = others[0];
     // Decisions come a few times per second, so look a bit ahead.
     const soon = p.vz * (0.12 + skill * 0.17), T = b.goal === "small" && this.small ? this.small : this.target, to = (x: number, y: number) => { const dx = x - p.x - p.mx * 0.3, dy = y - p.y - p.my * 0.3, d = Math.hypot(dx, dy), k = Math.min(1, d / 1.5) / (d || 1); b.mx = dx * k; b.my = dy * k; };
     if (p.tag === HOLDING) { b.b = p.z > b.gy + soon; b.a = !b.b; return; }
-    if (p.tag === OPEN) { const time = p.z / C.glide; to(T.x + (T.n === CART ? Math.cos(T.a) * 1.9 * Math.min(1.2, time) : 0), T.y + (T.n === CART ? Math.sin(T.a) * 1.9 * Math.min(1.2, time) : 0)); return; }
+    if (p.tag === OPEN) { b.a = !!this.holder(id) && this.rng() < 0.25 + skill * 0.4; const time = p.z / C.glide; to(T.x + (T.n === CART ? Math.cos(T.a) * 1.9 * Math.min(1.2, time) : 0), T.y + (T.n === CART ? Math.sin(T.a) * 1.9 * Math.min(1.2, time) : 0)); return; }
     if (p.tag !== FALLING) return;
     if (this.holder(id)) { b.a = this.rng() < 0.25 + skill * 0.4; return; }
     if (p.z < b.gx + soon) { b.a = true; return; }
