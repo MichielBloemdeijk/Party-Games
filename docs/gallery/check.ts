@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { Effects, Ribbon } from "../../core/client/effects.ts";
 import { LOOKS, Lamps } from "../../core/client/light.ts";
-import { Marks } from "../../core/client/marks.ts";
+import { Marks, Scorch } from "../../core/client/marks.ts";
 import { flowers, grass, scatter, trees, water } from "../../core/client/nature.ts";
 import { rim } from "../../core/client/shade.ts";
 import { Studio } from "../../core/client/studio.ts";
@@ -14,7 +14,8 @@ studio.resize(W, H);
 const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
 put(puck(9, 1, 0.1, 48), surface("roofing", { color: "#6b5a70", wear: 1 }), 0, -0.5, 0); put(bevel(2, 1, 2), surface("bricks", { color: "#a9604e" }), -4, 0.5, -2);
 for (let i = 0; i < 5; i++) put(new THREE.SphereGeometry(0.5, 24, 16), rim(new THREE.MeshStandardMaterial({ color: ["#ff6b6b", "#4cc9f0", "#ffd166", "#80ed99", "#c77dff"][i], roughness: 0.4 })), i * 1.4 - 1, 0.5, -3);
-scene.add(grass(scatter(900, 3, 0, 8, 5, () => 1)), flowers(scatter(60, 3, 0, 8, 5, () => 1)), trees("round", [{ x: 5, z: -5 }]), water(-8, 1, -3, 6, 0.05, LOOKS.night, (x, z) => 1 - Math.hypot(x + 5.5, z - 3.5) * 0.5), lamps.obj);
+scene.add(grass(scatter(900, 3, 0, 8, 5, () => 1)), flowers(scatter(60, 3, 0, 8, 5, () => 1)), trees("round", [{ x: 5, z: -5 }]), water(-8, 1, -3, 6, 0.05, LOOKS.night, (x, z) => 1 - Math.hypot(x + 5.5, z - 3.5) * 0.5, { lamps: [{ x: -6, y: 2, z: 3, color: "#ffb45e" }] }), lamps.obj);
+for (let i = 0; i < 3; i++) new Scorch(scene).add(i * 2 - 2, 1, 1.5);
 lamps.add({ x: 1, y: 2, z: 1, color: "#ffb45e", size: 1.6, pool: 4 });
 // They run through a white cloud of light, because there a hole shows best.
 const lines = ["#ff4d6d", "#ffffff", "#4cc9f0"].map((c) => { const r = new Ribbon(c, 0.5, 15, 3); scene.add(r.obj); return r; });
