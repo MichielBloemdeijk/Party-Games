@@ -1,3 +1,4 @@
+import { NUM_COLORS } from "../../core/shared/config.ts";
 import type { Call } from "../../core/shared/game.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
@@ -7,7 +8,7 @@ import { Slot } from "../../core/shared/schema.ts";
 import { ShipTalk, type Harbour, type Told } from "../../core/shared/ship.ts";
 import { Courier, type Post } from "../../core/shared/news.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
-import { STYLES, decide } from "./bots.ts";
+import { botStyle, decide } from "./bots.ts";
 import { Campaign, type WarState } from "./campaign.ts";
 import { Finale, armyOf, canSplit, command, sizeOf, type Army, type FinaleState } from "./finale.ts";
 import { Helm } from "./helm.ts";
@@ -22,7 +23,7 @@ import { STEP, count, newStory, prizes, withCounts, type Story } from "./story.t
 /** Everything needed to go on after a restart. Plain JSON. */
 interface Saved {
   v: 1; mode: string; level: string; war: WarState; front: FinaleState | null; people: Record<string, Person>; stage: Stage; paused: Stage; left: number; waited: number; serial: number;
-  last: Last | null; offers: Offer[]; played: number; story?: Story;
+  last: Last | null; offers: Offer[]; played: number; story?: Story; go?: string[]; pause?: number;
   /** What the ship still has to hear, and what it answered. */
   told?: Told[]; ship?: Harbour | null;
 }
@@ -51,6 +52,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private trip: RoundTrip<Law>;
   /** A room admits exactly the people on its order, even when a bot changes hands later. */
   private invited: string[] = [];
+  /** Round ids stay fixed until settlement. The war seat may have a new owner by then. */
+  private readonly seats = new Map<string, string>();
 
   war: Campaign | null = null;
   front: Finale | null = null;
@@ -75,6 +78,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   /** For how long somebody has not been here. */
   private gone = new Map<string, number>();
   private short = 0;
+  private waking = false;
   private waited = 0;
   private serial = 0;
   /** Before the finale goes on, to look at what changed. */
@@ -166,11 +170,13 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (bot in s.choices) { s.choices[id] = s.choices[bot]; delete s.choices[bot]; }
     if (s.writer === bot) s.writer = id;
     this.story.ids = swap(this.story.ids);
-    const free = !Object.entries(this.people).some(([k, q]) => k !== bot && q.color === p.color), color = free ? p.color : this.people[bot].color;
+    const free = p.color >= 0 && p.color < NUM_COLORS && !Object.entries(this.people).some(([k, q]) => k !== bot && q.color === p.color), color = free ? p.color : this.people[bot].color;
     delete this.people[bot];
     super.removePlayer(bot);
     this.people[id] = { name: p.name, color, skin: p.skin, bot: false };
     this.dress(p, this.people[id]);
+    if (this.seats.has(bot)) this.seats.set(bot, id);
+    else if (this.trip.now && !this.front) this.trip.now.stake = this.stake();
     this.back(id);
   }
   /** Nothing to keep: the war knows everybody. This only tells the room not to wait for somebody who left. */
@@ -192,7 +198,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.state.old = this.old ? `chapter ${this.old.war.chapter} of ${this.old.war.rules.chapters}` : "";
     this.unkept = true;
     const bots = this.state.botCount;
-    this.helm.clear();
+    this.helm.clear(); this.seats.clear(); this.go.clear(); this.waking = false;
     super.toLobby();
     super.setBots(bots);
   }
@@ -208,7 +214,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const games = this.trip.games, works = Object.fromEntries(games.map((g) => [g, this.trip.modeOf(g)!.laws.filter((l): l is Law => l in LAWS)]));
     this.trip.clear();
     this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), this.trip.bigs);
-    this.old = null; this.front = null; this.last = null; this.waited = this.short = this.seconds = this.fought = 0; this.gone.clear();
+    this.old = null; this.front = null; this.last = null; this.waited = this.short = this.seconds = this.fought = 0; this.gone.clear(); this.go.clear();
     this.story = newStory(ids);
     this.courier.open(JSON.stringify([ids, this.war.state]));
     if (this.battle) this.muster();
@@ -261,7 +267,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
 
   private snapshot(): Saved {
     // Plain copies, because the war goes on while the file is written.
-    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
+    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, go: [...this.go], pause: this.pause, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
   }
   /** A battle ends when everybody has gone. A war waits for days. */
   stays(): boolean { return !this.battle; }
@@ -294,12 +300,17 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.old = null;
     for (const [id, p] of Object.entries(this.people)) if (p.bot) this.addPlayer(id, p.name, true);
     for (const [id, p] of s.players) if (!p.bot && this.people[id]) { this.dress(p, this.people[id]); p.inGame = p.alive = true; }
+    this.pause = from.pause ?? 0;
+    this.waking = true; this.short = 0;
+    if (this.front) this.show();
     this.paused = from.paused;
+    this.go.clear();
+    for (const id of from.go ?? []) this.go.add(id);
     // The room of that round is gone, so it is played again.
     if (from.stage === "bell" || from.stage === "play") { this.begin("bell"); return; }
     this.stage = from.stage; this.left = Math.max(5, from.left);
     // It is already in the list of results.
-    if (from.stage === "over") { this.end(); this.show(); this.publish(); return; }
+    if (from.stage === "over") { this.end(); this.publish(); return; }
     this.think();
     this.changed();
   }
@@ -328,9 +339,13 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (this.stale && this.sent <= 0) { this.stale = false; this.sent = 0.1; this.publish(); }
   }
   private begin(stage: Stage, left = this.length(stage)): void {
+    // A quorum break pauses the same turn, including those who already ended it.
+    if (stage !== "wait" && this.stage !== "wait") this.go.clear();
     this.stage = stage; this.left = left;
-    this.go.clear();
-    if (stage === "choose") { this.think(); this.opened = this.seconds; }
+    if (stage === "choose") {
+      for (const id of this.go) if (!(id in this.war!.state.choices)) this.go.delete(id);
+      this.think(); this.opened = this.seconds;
+    }
     if (stage === "bell") this.prepare();
     this.emit({ k: "stage", stage });
     this.changed();
@@ -364,7 +379,13 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       case "chapter": if (this.left <= 0 || this.agreed()) { if (s.phase === "finale") this.startFinale(); else this.begin(s.phase === "twist" ? "twist" : "choose"); } break;
       case "twist": if (this.left <= 0) war.pickTwist(s.chooser, s.offer[0]); if (s.phase === "choose") this.begin("choose"); break;
       case "finale": this.stepFinale(dt); break;
-      case "wait": this.waited += dt / 60; if (war.resume(this.around, this.waited)) { this.short = 0; this.waited = 0; this.begin(this.paused); } break;
+      case "wait": {
+        const minute = Math.floor(this.waited);
+        this.waited += dt / 60;
+        if (Math.floor(this.waited) !== minute) this.changed();
+        if (war.resume(this.around, this.waited)) { this.short = 0; this.waited = 0; this.begin(this.paused); }
+        break;
+      }
     }
   }
   /** Everybody who is here tapped "go on". */
@@ -374,18 +395,27 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private presence(dt: number): void {
     const war = this.war!;
     for (const id of this.crowd) if (this.isHere(id)) this.gone.delete(id); else { this.gone.set(id, (this.gone.get(id) ?? 0) + dt); count(this.story, id, "away", dt); }
+    // After a restart there may be only a fraction of a second left in a battle.
+    // Wait before the first tick, even when a round was about to open.
+    if (this.waking) {
+      this.waking = false;
+      if (this.stage !== "wait" && this.around.length < war.minimumActive) return this.waitForPeople();
+    }
     if (this.stage === "wait" || this.stage === "over" || this.stage === "play" || this.stage === "bell") return;
     war.state.sides.forEach((x, i) => {
       const away = this.idle(i) && !x.people.some((id) => this.people[id].bot || (this.gone.get(id) ?? 0) < this.rules.absent);
-      if (away && !x.away) { war.setAway(i, true); this.changed(); }
+      if (away && !x.away) { war.setAway(i, true); for (const id of x.people) this.go.delete(id); this.changed(); }
     });
     if (this.battle) return;
     // Between two games there is always a moment to wait. During one, whoever is left plays it to the end.
-    const few = this.around.length < war.needed(0) && !(war.state.small && this.around.length >= war.needed(20));
+    const few = this.around.length < war.minimumActive;
     this.short = few ? this.short + dt : 0;
     if (this.short < (this.around.length ? PATIENCE : 5)) return;
+    this.waitForPeople();
+  }
+  private waitForPeople(): void {
     this.short = 0; this.waited = 0; this.paused = this.stage;
-    war.state.small = false;
+    if (this.stage === "bell") this.trip.clear();
     this.begin("wait");
   }
 
@@ -414,6 +444,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
 
   /** Which game is next, and with which laws. */
   private prepare(): void {
+    this.seats.clear();
     const war = this.war!, s = war.state, finale = !!this.front, planet = finale ? null : s.planets[s.host], big = finale ? "" : war.big;
     // Between two acts, whatever was played least.
     const fresh = s.games.filter((g) => g !== this.last?.game), some = fresh.length ? fresh : s.games, least = Math.min(...some.map((g) => war.timesPlayed(g))), all = some.filter((g) => war.timesPlayed(g) === least), game = big || (planet?.game ?? all[Math.floor(this.rng() * all.length)]);
@@ -461,18 +492,24 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const s = this.war!.state, { laws } = this.trip.now!, bob = laws.includes("bob") ? s.planets[s.host].laws.findLast((l) => l.law === "bob")!.by : "";
     const away = new Set(s.sides.filter((x) => x.away).flatMap((x) => x.people));
     const look = (id: string) => ({ id, name: this.people[id].name, color: this.people[id].color, skin: this.people[bob]?.skin ?? this.people[id].skin });
-    this.invited = this.around;
-    this.trip.ask(this.invited.map(look), Object.keys(this.people).filter((b) => this.people[b].bot && !away.has(b)).map(look));
+    // A phone can briefly lose its connection between the bell and the room opening.
+    this.invited = this.front ? this.around : this.crowd.filter((id) => id in s.choices);
+    const bots = Object.keys(this.people).filter((id) => this.people[id].bot && !away.has(id));
+    for (const id of [...this.invited, ...bots]) this.seats.set(id, id);
+    this.trip.ask(this.invited.map(look), bots.map(look));
   }
   onRound(r: RoundReport): void {
-    if (!this.trip.hear(r, (id) => !!this.people[id], () => this.players)) return;
-    if ("players" in r) for (const p of r.players) if (p.falls > 0) count(this.story, p.id, "falls", p.falls);
+    if (!this.trip.hear(r, (id) => this.seats.has(id), () => this.players)) return;
+    if ("players" in r) for (const p of r.players) if (p.falls > 0 && this.seats.has(p.id)) count(this.story, this.seats.get(p.id)!, "falls", p.falls);
     this.changed();
   }
-  private get players(): string[] { return [...this.around, ...Object.keys(this.people).filter((id) => this.people[id].bot)]; }
+  private get players(): string[] { return [...this.seats.keys()]; }
   private settle(): void {
-    const war = this.war!, s = war.state, { places, dice } = this.trip as { places: { id: string; place: number }[]; dice: boolean }, game = this.trip.now?.game ?? "", id = this.trip.now?.id ?? "";
-    const level = [...new Set(Object.entries(this.trip.now?.stake?.goals ?? {}).flatMap(([id, g]) => (duelOf(g, id, places).level ? [s.choices[id]] : [])))];
+    const war = this.war!, s = war.state, { dice } = this.trip, order = this.trip.places!, game = this.trip.now?.game ?? "", id = this.trip.now?.id ?? "";
+    // The goals refer to the people in the round. Only the result belongs to their successors.
+    const level = [...new Set(Object.entries(this.trip.now?.stake?.goals ?? {}).flatMap(([id, g]) => (duelOf(g, id, order).level ? [s.choices[this.seats.get(id)!]] : [])))];
+    const places = order.map((p) => ({ ...p, id: this.seats.get(p.id)! }));
+    this.seats.clear();
     this.trip.clear();
     if (game && !dice) war.countGame(game);
     this.story.games.push({ game, chapter: s.chapter, turn: this.front ? 0 : s.turn, big: !this.front && !!war.big, places: this.story.ids.map((id) => places.find((p) => p.id === id)?.place ?? 0) });
@@ -588,9 +625,11 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (this.stage !== "choose") return;
     for (const [i, t] of this.thinking) {
       this.thinking.set(i, t - 0.25);
-      if (t > 0 || !s.sides[i].people.some(this.isBot)) continue;
+      if (t > 0) continue;
       this.thinking.delete(i);
-      decide(war, i, STYLES.mixed, this.rng, this.isBot);
+      // A paused or restored turn may already include their purchases and orders.
+      if (!s.sides[i]?.people.some((id) => this.isBot(id) && !(id in s.choices))) continue;
+      decide(war, i, botStyle(war, i), this.rng, this.isBot);
       for (const id of s.sides[i].people) if (this.isBot(id)) this.emit({ k: "ready", id });
       this.changed();
     }
@@ -697,7 +736,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private publish(): void {
     const { choices, ...war } = this.war!.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
     this.state.war = JSON.stringify({
-      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: [], ...(open ? {} : { plan: "" as const, foe: -1, charm: -1 }) })), planets: war.planets.map((p) => (p.hidden ? { ...p, guest: "" as const, find: undefined } : p)) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: [...this.go],
+      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: open ? s.orders : [], ...(open ? {} : { plan: "" as const, foe: -1, charm: -1 }) })), planets: war.planets.map((p) => (p.hidden ? { ...p, guest: "" as const, find: undefined } : p)) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: [...this.go],
       choices: open ? choices : {}, flights: open && this.stage !== "finale" ? this.war!.flights() : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
     } satisfies Seen);
   }
