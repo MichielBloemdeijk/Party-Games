@@ -79,16 +79,16 @@ In a campaign the calm music is for the map and the dark one for the finale. The
 - Factions are off. Turn them on in the console under World. The Guild pays 15% less for mines. The separate campaign idea still saves a quarter.
 - Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
 - In the mode Black Hole Flares, the black hole flares every few rounds in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
-- In Last Empire, only the largest empire survives after the final round (60, a setting of the mode).
+- In Last Empire you win as soon as you hold 60% of all systems (`dominion`, a setting of the mode). A bar at the top shows how close the largest empire is, and everybody hears it when somebody is 10% away. With bots, 96 to 100% of the empires that got there also won when the match went on. After the final round (60, also a setting) only the largest empire survives.
 - If somebody leaves, the computer plays for them after 10 seconds. When they come back, they get their empire and plan back.
 
 ## Everybody at once
 
 All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system. On a tie the leaders usually go back with one less strength, down to a minimum of 1. Protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
 
-**Breaking a deadlock.** If Dreadnoughts tie head-on or race to the same star, the first clash damages both as usual. The 4v4 marker shows who wins another Dreadnought tie there next round. Tap it in the controls to find the fight. Merge a Scout into your damaged fleet to reach strength 4 and attack again. For a head-on fight, start at the marked end of the lane. For a race, fly to the marked star from anywhere in range.
+**Breaking a deadlock.** If Dreadnoughts tie head-on or race to the same star, the first clash damages both as usual. If the same ones tie there again in the next round, luck decides: with equal luck each has 40%, and in 20% nobody wins. The 4v4 marker on the map shows your chance, and the button in the controls takes you there. Merge a Scout into your damaged fleet to reach strength 4 and attack again. For a head-on fight, start at the end of the lane where you were. For a race, fly to the marked star from anywhere in range.
 
-The mark expires after one round. The game draws lots among the tied empires the first time, then takes turns among them at that lane or star. Overcharge can still win by making an attack stronger. Campaign keeps its own ranking rules.
+**Luck stays fair.** Whoever lost their last tie has 60% against 20% in the next one, and after two losses in a row 80% against nothing. Two empires with the same bad luck are equal again. A win starts the count again, and it counts for all your ties together. Luck only decides between equal Dreadnoughts, so a weaker fleet never wins by chance. A chance expires after one round. Overcharge can still win by making an attack stronger. The campaign keeps its own ranking rules. The numbers are `tieDraw`, `tieOnce` and `tieTwice` under World.
 
 ## The campaign
 
@@ -147,7 +147,10 @@ Bots know only what every player can see, and get no extra energy. Easy, Medium 
 |---|---|
 | `npm run bots` | Lets all levels play 1000 matches against each other and two older bots, and prints their ratings. Add a number for more matches |
 | `npm run bots tune quick 20` | Improves the numbers of a mind in `minds.ts` for 20 generations, and prints better ones. Nothing is saved |
+| `node games/flare/training/strategies.ts` | Plays simple strategies, like attacking early or building many shields, against Experts, and shows whether one of them always works |
 
 **Shields and fortresses.** The bots know how good Antiyoy players use towers: near the enemy before the attack comes, without overlap, on choke points and mining worlds (`grid` and the numbers below it in `minds.ts`). Expert bots that do this win about 6 out of 10 matches against the same bots without it. `training/versus.ts` compares two bots, also with other rules.
+
+**A single enemy.** Against one enemy, Experts attack early and build fewer mines (`BOLD` in `minds.ts`). With more enemies that only helps the others, so there they play as before.
 
 200 points of difference means that the stronger one wins 3 out of 4 duels. Rate the bots again after changing the rules.

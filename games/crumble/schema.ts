@@ -84,6 +84,9 @@ export const Input = schema({
 export type Input = SchemaType<typeof Input>;
 export interface Command { mx: number; my: number; aim: number; dist: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; reload: boolean }
 
+/** Somebody who does nothing. */
+export const IDLE: Command = { mx: 0, my: 0, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: false, reload: false };
+
 /** One-shot effects sent alongside the state. */
 export type Fx =
   | { k: "shot"; x: number; y: number; a: number; id: string; w: string }

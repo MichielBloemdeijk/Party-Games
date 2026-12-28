@@ -1,10 +1,11 @@
-import { MODE_FIELDS, SKIN_FIELDS } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units (1 = default player width). Times are in seconds.
 // "Knock" is how many units a hit pushes a target that has 0% damage.
 export const SPEC = {
   world: {
+    practice: practiceField(60),
     speedScale: num(1, 0.2, 3, "Multiplies everyone's walking speed"),
     knockScale: num(1, 0, 5, "Multiplies all knockback"),
     damageScale: num(1, 0, 5, "Multiplies all damage"),

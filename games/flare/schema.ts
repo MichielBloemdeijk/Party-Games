@@ -12,8 +12,8 @@ export const Player = schema({
 }, "FlarePlayer");
 export type Player = SchemaType<typeof Player>;
 
-/** Next round's Dreadnought tie goes to this owner. A shared target has no fixed origin. */
-export const Breakthrough = schema({ from: t.int16(), to: t.uint16(), by: t.uint8() }, "FlareBreakthrough");
+/** Dreadnoughts tied here, so the next tie can be won. Everybody who was in it has one of these. `chance` is from 0 to 1, and what is left is a draw. A shared target has no fixed origin. */
+export const Breakthrough = schema({ from: t.int16(), to: t.uint16(), by: t.uint8(), chance: t.float32() }, "FlareBreakthrough");
 export type Breakthrough = SchemaType<typeof Breakthrough>;
 
 export const FlareState = schema({
@@ -68,6 +68,8 @@ export type Fx =
   | { k: "turn"; id: string }
   | { k: "undo" }
   | { k: "end" }
+  /** Somebody holds so much of the galaxy that the match is over. */
+  | { k: "reign"; by: number }
   | { k: "flare"; dir: number }
   /** Everything that happened in a round, to play it back. */
   | ({ k: "film" } & Film)

@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { LOOK } from "../../../core/shared/practice.ts";
+import game from "../game.ts";
+import { defaultContent } from "../library.ts";
+import { lessonOf, type PracticeSim } from "../practice.ts";
+import { IDLE, type Fx } from "../schema.ts";
+import { ElasticSim } from "../sim.ts";
+
+const content = defaultContent(), DT = 1 / 60;
+function live(level = "disc", mode = "pairs") {
+  const sim = new ElasticSim({ content, rng: () => 0.5 });
+  sim.toLobby(); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob"); sim.setMode(mode); sim.setLevel(level); sim.startMatch();
+  return sim;
+}
+const me = (s: PracticeSim) => s.state.players.get("ann")!;
+const rivals = (s: PracticeSim) => [...s.state.players.values()].filter((p) => s.isRival(p));
+const every = Object.keys(content.modes).flatMap((mode) => Object.keys(content.levels).map((level) => [mode, level]));
+
+describe("practice of Elastic", () => {
+  it.each(every)("%s on %s: one other group stands close by, with their back to the edge, and you keep your colour", (mode, level) => {
+    const match = live(level, mode), { sim } = lessonOf(match.state, content, "ann", () => {}), p = me(sim), size = content.modes[mode].groupSize;
+    expect(sim.state.players.size).toBe(size * 2); expect(rivals(sim).length).toBe(size);
+    expect(p.team).toBe(match.state.players.get("ann")!.team);
+    for (const q of rivals(sim)) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y); expect(d).toBeGreaterThan(2); expect(d).toBeLessThan(5.5);
+      expect(sim.solidAt(q.x, q.y)).toBe(true); expect(sim.solidAt(q.x, q.y - 3)).toBe(false);
+    }
+    // Everybody else in your group has floor below their feet too.
+    for (const q of sim.state.players.values()) expect(sim.solidAt(q.x, q.y)).toBe(true);
+  });
+  it.each(every)("%s on %s: whoever does nothing never gets it, and nothing happens to them", (mode, level) => {
+    const seen: Fx[] = [], lesson = lessonOf(live(level, mode).state, content, "ann", (f) => seen.push(f)), at = rivals(lesson.sim).map((p) => [p.x, p.y]);
+    for (let t = 0; t < LOOK - 0.1; t += DT) lesson.step(IDLE, DT);
+    expect(rivals(lesson.sim).map((p) => [p.x, p.y])).toEqual(at);
+    for (let t = 0; t < 60; t += DT) lesson.step(IDLE, DT);
+    expect(lesson.got).toBe(false); expect(seen).toEqual([]);
+  });
+  it.each(every)("%s on %s: whoever walks at them gets it soon, straight on or while walking apart, and then they play too", (mode, level) => {
+    const match = live(level, mode), before = JSON.stringify(match.state.toJSON());
+    for (const apart of [0, 0.4]) {
+      const outs: string[] = [], lesson = lessonOf(match.state, content, "ann", (f) => { if (f.k === "out") outs.push(f.by); });
+      let t = 0;
+      for (; t < 10 && !lesson.got; t += DT) lesson.step({ ...IDLE, ...(t < apart ? { mx: -1 } : { my: -1 }) }, DT);
+      expect(lesson.got).toBe(true); expect(t).toBeLessThan(3);
+      const moved = rivals(lesson.sim);
+      for (let i = 0; i < 60 * 20; i++) lesson.step(IDLE, DT);
+      // They really fell, and it was your group.
+      expect(lesson.sim.isRival(lesson.sim.state.players.get(outs[0])!)).toBe(false);
+      expect(moved.length).toBeGreaterThan(0);
+      expect(lesson.sim.state.phase).toBe("playing");
+    }
+    // The match itself noticed nothing.
+    expect(JSON.stringify(match.state.toJSON())).toBe(before);
+  });
+  it("only pulling or only standing on the other side does not count", () => {
+    for (const cmd of [{ yank: true }, { my: 1 }]) {
+      const lesson = lessonOf(live().state, content, "ann", () => {});
+      for (let t = 0; t < 15; t += DT) lesson.step({ ...IDLE, ...cmd }, DT);
+      expect(lesson.got).toBe(false);
+    }
+  });
+  it("your partner saves you when you go over the edge", () => {
+    const seen: string[] = [], lesson = lessonOf(live().state, content, "ann", (f) => { if (f.k === "yank") seen.push(...f.to); }), p = me(lesson.sim);
+    // Just over the edge, with the band still on.
+    p.y -= 5.4; expect(lesson.sim.solidAt(p.x, p.y)).toBe(false);
+    for (let t = 0; t < 3; t += DT) lesson.step(IDLE, DT);
+    expect(seen).toContain("ann"); expect(p.falls).toBe(0);
+    expect(lesson.sim.solidAt(p.x, p.y)).toBe(true); expect(p.alive).toBe(true); expect(lesson.got).toBe(false);
+  });
+  it("is the same for pairs and trios", () => {
+    expect(new Set(Object.entries(content.modes).map(([id, m]) => game.practice!.kind(m as never, id)))).toEqual(new Set(["elastic"]));
+  });
+});

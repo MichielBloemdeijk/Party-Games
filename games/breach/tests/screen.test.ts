@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
@@ -15,6 +15,8 @@ const there = test.skipIf(!browser);
 
 beforeAll(async () => {
   if (!browser) return;
+  // These people are new here, and a match should not wait for them to practise.
+  writeFileSync(join(saves, "practice.json"), '{"when":"never"}');
   server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts"], { env: { ...process.env, GAMES: "breach", GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
   while (!await fetch(`${url}/games`).then((r) => r.ok, () => false)) await new Promise((r) => setTimeout(r, 200));
 }, 60_000);

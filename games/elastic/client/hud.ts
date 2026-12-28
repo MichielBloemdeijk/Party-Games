@@ -3,6 +3,7 @@ import { el, setText } from "../../../core/client/dom.ts";
 import { head, series } from "../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
+import { practising } from "../../../core/client/practice.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { hanging, holds, matesOf, tied } from "../group.ts";
 import type { ElasticState, Fx, Player } from "../schema.ts";
@@ -90,7 +91,8 @@ export class Hud {
     }
     people.length = count;
     if (state.phase === "results") people.sort((a, b) => state.players.get(a.id)!.team - state.players.get(b.id)!.team);
-    this.card.name = content.levels[state.level]?.name ?? mode.name;
+    // Before somebody ever played this, the name of a place says nothing.
+    this.card.name = practising() ? "Elastic" : content.levels[state.level]?.name ?? mode.name;
     this.kit.root.classList.toggle("rescue", help && ready >= 1);
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people, heads, line,

@@ -4,7 +4,7 @@ import { defaultContent } from "./library.ts";
 import { circleHitsWall, segmentHitsWall } from "./geometry.ts";
 import { MAX_TILES, circleHitsBlock, gridOf, wallBetween, type Grid } from "./grid.ts";
 import { FEW, buildLevel, buildObstacles, sized } from "./level.ts";
-import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { Match, PRACTICE, type MatchMeta } from "../../core/shared/match.ts";
 import { solids, stepPlayer, type MoveWorld } from "./move.ts";
 import { Barrier, Bomb, Bullet, GameState, Obstacle, Player, TILE, type Command, type Fx } from "./schema.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
@@ -79,15 +79,17 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   private waited = 0; private introduced = new Set<string>();
   /** People who were in the lobby together get time to choose a fighter, and see how it works. Once, and again when somebody new is there: then it only waits for them. */
-  startMatch(): void {
-    super.startMatch(); const m = this.mode;
-    if (this.single || this.waited < 1 || this.state.phase !== "countdown" || ![...this.state.players].some(([id, p]) => !p.bot && p.inGame && !this.introduced.has(id))) return;
-    this.state.timer += m.pickTime + m.introTime; for (const [id, p] of this.state.players) { p.ready = p.bot || this.introduced.has(id); if (!p.bot && p.inGame) this.introduced.add(id); }
+  startMatch(again = false): void {
+    super.startMatch(again); const m = this.mode;
+    // Whoever practised knows how it works, and chooses a fighter meanwhile.
+    if (this.state.practice === PRACTICE.on) for (const [id, p] of this.state.players) if (!p.bot && p.inGame) this.introduced.add(id);
+    if (this.state.practice === PRACTICE.on || this.single || this.waited < 1 || this.state.phase !== "countdown" || ![...this.state.players].some(([id, p]) => !p.bot && p.inGame && !this.introduced.has(id))) return;
+    this.state.timer = m.countdown + m.pickTime + m.introTime; for (const [id, p] of this.state.players) { p.ready = p.bot || this.introduced.has(id); if (!p.bot && p.inGame) this.introduced.add(id); }
   }
-  private playing(): number { let n = 0; for (const p of this.state.players.values()) if (p.inGame) n++; return n; }
+  protected playing(): number { let n = 0; for (const p of this.state.players.values()) if (p.inGame) n++; return n; }
   protected stepPhase(dt: number): void {
     const s = this.state, rest = this.mode.countdown + this.mode.introTime; if (s.phase === "lobby") { this.waited += dt; if (s.few !== this.playing() < FEW && this.content.levels[s.level]?.smallMap) this.toLobby(); }
-    if (s.phase === "countdown" && s.timer > rest && [...s.players.values()].every((p) => p.ready || p.bot || !p.inGame)) {
+    if (s.phase === "countdown" && s.practice !== PRACTICE.on && s.timer > rest && [...s.players.values()].every((p) => p.ready || p.bot || !p.inGame)) {
       // The ready buttons were for the fighter picks. Keep the introduction before the shared countdown.
       s.timer = rest;
       for (const p of s.players.values()) p.ready = p.bot;

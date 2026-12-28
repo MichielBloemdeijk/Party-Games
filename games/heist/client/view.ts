@@ -121,7 +121,8 @@ export class View {
     if (on) for (const c of this.cops) c.obj.visible = false;
   }
   /** Another building: everything new. */
-  private build(ground: Ground, key: string, state: HeistState, content: Content): void {
+  /** Makes the building when it is another one. */
+  build(ground: Ground, key: string, state: HeistState, content: Content): void {
     const level = content.levels[state.building] ?? Object.values(content.levels)[0], colors = [1, 2, 3, 4].map((t) => TEAM_COLORS[t]);
     this.ground = ground;
     if (key === this.made && this.level === JSON.stringify(level)) return;
