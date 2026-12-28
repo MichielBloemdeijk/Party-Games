@@ -8,7 +8,7 @@ import { defaultContent } from "./library.ts";
 // npx tsx games/splat/screens.ts [mode]: plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other.
 const SIZES = [["PC", 1280, 720, false], ["phone sideways", 780, 390, true], ["phone upright", 390, 780, true]] as const;
 /** What must stay apart. Things with the same name may touch: they make one row. */
-const PARTS = { health: "#me", paint: "#jar", clock: ".gh-clock", teams: "#sides b", board: ".gh-row > div", menu: ".gh-menu", button: ".act", action: ".gh-act", call: ".gh-call", feed: ".gh-news", line: ".gh-line", "splatted by": "#fell .who", classes: "#fell .cards button", "back in": "#fell p", count: ".gh-count b", stick: ".stick", winner: "#stage .won", prizes: "#stage .prizes > div" };
+const PARTS = { health: "#me", paint: "#jar", clock: ".gh-clock", teams: "#sides b", board: ".gh-row > div", menu: ".gh-menu", button: ".act", action: ".gh-act", call: ".gh-call", feed: ".gh-news", line: ".gh-line", "splatted by": "#fell .who", classes: "#fell .cards button", "back in": "#fell p", skip: "#fell .skip", count: ".gh-count b", stick: ".stick", winner: "#stage .won", prizes: "#stage .prizes > div" };
 const PORT = 5700 + (process.pid % 90), saves = mkdtempSync(join(tmpdir(), "splat-screens-")), modes = process.argv[2] ? [process.argv[2]] : Object.keys(defaultContent().modes);
 
 /** Runs in the page. Whatever is on its way in or out does not count. */
