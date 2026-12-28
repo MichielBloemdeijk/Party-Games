@@ -1,132 +1,284 @@
 import { go, stayIn, type Brain } from "../bots.ts";
-import { walk, type Step } from "../move.ts";
+import { walk, type Ground, type Step } from "../move.ts";
 import { IDLE, type Command, type Player, type Thing } from "../schema.ts";
+import type { Entry } from "../spec.ts";
 import { Mini, type Moves } from "./mini.ts";
 
-// Player: tag = what you are doing (REACHING for a plate, CHEWING, BURNT), meter = seconds left of that, hold = the plate you reach for.
-// Thing "plate": n = what lies on it (EMPTY, HOT, READY), v = what it is worth now, a = 1 for the last one of the game.
-export const REACHING = 1, CHEWING = 2, BURNT = 3;
-export const EMPTY = 0, HOT = 1, READY = 2;
+// Player: tag = what you are doing (REACHING, HOLDING, BURNT, TAKEN), meter = seconds left of that, or until the next bite. hold = the ball it is about.
+// Thing "mat": a beer mat on which balls are served. a = 1 for the golden one in the middle, that only gets the last one.
+// Thing "ball": n = FLYING, HOT, READY, LOOSE or HELD, v = what is left to eat, a = what it was worth at most, owner = who has it, target = "last" for the last one. While FLYING, v = seconds until it lands.
+// Thing "hand": the guest at the table. n = 1 while it is coming for the spot at (x, y), v = seconds until it is there. target = who it took.
+// state.beat = 1 once the last one is served.
+export const REACHING = 1, HOLDING = 2, BURNT = 3, TAKEN = 4;
+export const FLYING = 1, HOT = 2, READY = 3, LOOSE = 4, HELD = 5;
+/** Half of the width of a ball that lies on a mat. */
+export const BALL = 0.55;
 
+type Table = Ground & { B: Entry<"bitterbal"> };
 const step: Step = (p, cmd, G, dt) => {
-  if (p.alive && !G.frozen && p.tag) p.meter = Math.max(0, p.meter - dt);
+  const { B } = G as Table;
+  if (p.alive && !G.frozen) {
+    // The guest has you between two fingers. Only the server knows where you go.
+    if (p.tag === TAKEN) return;
+    if (p.tag && (p.tag !== HOLDING || cmd.a)) p.meter = Math.max(0, p.meter - dt);
+    p.pace = p.tag === HOLDING ? (cmd.a ? B.eatPace : B.carryPace) : p.tag === BURNT ? 1.25 : 1;
+  }
   walk(p, p.tag === REACHING ? IDLE : cmd, G, dt);
 };
 export const bitterbalMoves: Moves = {
   step,
-  ground: (s) => ({ r: s.r, edge: "wall", dash: "b", solids: [...s.things.values()].filter((t) => t.kind === "plate") }),
+  ground: (s, c) => ({ r: s.r, edge: "wall", dash: "b", B: c.bitterbal.main, solids: [...s.things.values()].filter((t) => t.kind === "ball" && (t.n === HOT || t.n === READY)).map((t) => ({ x: t.x, y: t.y, r: BALL * 0.8 })) }) as Omit<Ground, "world" | "frozen">,
 };
 
-/** The longer it lies there, the more it is worth. But two hands on one plate burn both. */
+interface Ball { id: string; t: Thing; mat: Mat | null; wait: number; vx: number; vy: number; vz: number; ripe: number; /** 1 when it comes out of the fryer, 0 when you can eat it at once. */ heat: number }
+interface Mat { t: Thing; ball: Ball | null; wait: number }
+
+/** The longer it lies there, the more it is worth. Eating takes time, and everybody can knock it out of your hands. */
 export class Bitterbal extends Mini {
   private get B() { return this.sim.content.bitterbal.main; }
   get limit() { return this.B.time; }
-  private plates: { id: string; t: Thing; wait: number }[] = [];
+  private mats: Mat[] = [];
+  private balls: Ball[] = [];
+  private hand!: Thing;
+  private guest = 0;
+  private dashing = new Map<string, { cd: number; left: number }>();
+  /** How much somebody ate of the ball in their hands. */
+  private eaten = new Map<string, number>();
+  private flight = new Map<string, { t: number; x0: number; y0: number; x1: number; y1: number }>();
+  private lastDone = false;
 
   begin(): void {
-    const S = this.sim, n = S.all().length, many = Math.max(1, Math.round(n / this.B.perPlate));
-    this.s.r = S.fit(this.B.arena);
-    const plate = (x: number, y: number, r: number, last: number, wait: number) => { const t = S.add("plate", { x, y, r, a: last }); this.plates.push({ id: [...this.s.things].at(-1)![0], t, wait }); };
-    // The one in the middle only gets the last one of the game.
-    plate(0, 0, 1.05, 1, this.B.time - this.B.last);
-    for (let i = 0; i < many; i++) { const a = (i / many) * Math.PI * 2 - Math.PI / 2, r = this.s.r * 0.56; plate(Math.cos(a) * r, Math.sin(a) * r, 0.75, 0, 0.6 + i * 0.7); }
+    const S = this.sim, B = this.B, many = Math.max(2, Math.round(S.all().length / B.perMat));
+    const r = (this.s.r = S.fit(B.arena));
+    const mat = (x: number, y: number, size: number, last: number, wait: number) => this.mats.push({ t: S.add("mat", { x, y, r: size, a: last }), ball: null, wait });
+    mat(0, 0, 1.25, 1, B.time - B.last);
+    for (let i = 0; i < many; i++) { const a = (i / many) * Math.PI * 2 - Math.PI / 2 + 0.5; mat(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58, 0.95, 0, 0.2 + i * 0.8); }
+    this.hand = S.add("hand", { y: -99 });
+    this.guest = B.guest;
   }
-  override spot(n: number, of: number) {
-    const a = ((n + 0.5) / of) * Math.PI * 2, r = this.s.r * 0.88;
-    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
-  }
-  override blocks() { return this.plates.filter(({ t }) => t.n).map(({ t }) => t); }
+  override spot(n: number, of: number) { const a = ((n + 0.5) / of) * Math.PI * 2, r = this.s.r * 0.86; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }
+  override blocks() { return this.balls.filter(({ t }) => t.n >= HOT && t.n <= LOOSE).map(({ t }) => t); }
+  override movable(p: Player): boolean { return p.tag !== TAKEN; }
 
-  private near(p: Player): { id: string; t: Thing } | undefined {
-    return this.plates.find(({ t }) => t.n && Math.hypot(t.x - p.x, t.y - p.y) < t.r + this.sim.radius + this.B.reach);
+  private find(id: string): Ball | undefined { return this.balls.find((b) => b.id === id); }
+  private near(p: Player): Ball | undefined {
+    let best: Ball | undefined, most = BALL + this.sim.radius + this.B.reach;
+    for (const b of this.balls) { if (b.t.n < HOT || b.t.n > LOOSE || b.t.z > 1.2) continue; const d = Math.hypot(b.t.x - p.x, b.t.y - p.y); if (d < most) { most = d; best = b; } }
+    return best;
   }
-  override act(id: string, p: Player, _cmd: Command, pressed: { a: boolean; b: boolean }): void {
+  private serve(m: Mat): void {
+    const S = this.sim, last = m.t.a > 0;
+    // Things have ids of their own, so ask which one this got.
+    const t = S.add("ball", { x: m.t.x, y: m.t.y, r: BALL, n: FLYING, v: this.B.fly, target: last ? "last" : "" }), id = [...this.s.things.keys()].at(-1)!;
+    this.balls.push((m.ball = { id, t, mat: m, wait: 0, vx: 0, vy: 0, vz: 0, ripe: 0, heat: last ? 0 : 1 }));
+    if (last) this.s.beat = 1;
+    S.do(last ? "last" : "serve", "", t.x, t.y);
+  }
+  private gone(b: Ball): void { if (b.mat) { b.mat.ball = null; b.mat.wait = this.B.pause; b.mat = null; } }
+  private drop(b: Ball): void { this.gone(b); this.balls.splice(this.balls.indexOf(b), 1); this.sim.remove(b.t); if (b.t.target) this.lastDone = true; }
+  /** Seconds for the next bite. Whoever was impatient has to blow on it first. */
+  private chew(b: Ball): number { return this.B.chew * (1 + b.heat * this.B.blow); }
+  /** It rolls away, for whoever is there first. */
+  private loosen(b: Ball, dx: number, dy: number, speed: number): void {
+    this.gone(b);
+    const d = Math.hypot(dx, dy) || 1;
+    b.t.n = LOOSE; b.t.owner = ""; b.t.z = Math.max(b.t.z, 0.6); b.vx = (dx / d) * speed; b.vy = (dy / d) * speed; b.vz = 6;
+  }
+
+  override act(id: string, p: Player, cmd: Command, pressed: { a: boolean; b: boolean }, dt: number): void {
+    const S = this.sim, B = this.B, d = this.dashing.get(id) ?? { cd: 0, left: 0 };
+    d.left = p.dashCd > d.cd ? 0.4 : d.left - dt; d.cd = p.dashCd; this.dashing.set(id, d);
+    if (p.tag === HOLDING) {
+      const b = this.find(p.hold);
+      if (!b) { p.tag = 0; p.hold = ""; return; }
+      if (!cmd.a || p.meter > 0 || p.stun > 0) return;
+      const bite = Math.min(b.t.v, b.t.target ? B.bite * 2 : B.bite), had = (this.eaten.get(id) ?? 0) + bite;
+      S.give(id, bite, ""); b.t.v -= bite; p.meter = this.chew(b); this.eaten.set(id, had);
+      S.do("bite", id, p.x, p.y, 0, Math.round(had));
+      if (b.t.v < 0.5) { this.drop(b); this.done(id, p, had); p.tag = 0; p.hold = ""; S.do("ate", id, p.x, p.y, 0, Math.round(had)); }
+      return;
+    }
     if (!pressed.a || p.tag || p.stun > 0) return;
-    const at = this.near(p);
-    if (!at) return;
-    p.tag = REACHING; p.meter = this.B.bite; p.hold = at.id;
-    p.aim = Math.atan2(at.t.y - p.y, at.t.x - p.x);
-    this.sim.do("reach", id, p.x, p.y);
-    // Somebody else has a hand there already.
-    const hands = this.sim.up().filter(([, q]) => q.tag === REACHING && q.hold === at.id);
-    if (hands.length > 1) {
-      for (const [o, q] of hands) this.burn(o, q, at.t, this.B.burn);
-      at.t.v = Math.max(1, at.t.v / 2);
-      this.sim.do("clash", id, at.t.x, at.t.y);
-    } else if (at.t.n === HOT) this.burn(id, p, at.t, this.B.burn);
+    const b = this.near(p);
+    // A hand in the air takes time too, so timing is better than hammering.
+    if (!b) { p.tag = REACHING; p.meter = B.miss; p.hold = ""; return void S.do("miss", id, p.x, p.y); }
+    // What rolls around is for whoever is there first.
+    const rolls = b.t.n === LOOSE;
+    p.tag = REACHING; p.meter = rolls ? B.pick : B.grab; p.hold = b.id;
+    p.aim = Math.atan2(b.t.y - p.y, b.t.x - p.x);
+    S.do("reach", id, p.x, p.y);
+    if (b.t.n === HOT) return void this.burn(id, p, b.t, B.burn);
+    // Somebody else has a hand there already. Two hands is nobody's, and a third one runs off with it.
+    const hands = S.up().filter(([, q]) => q.tag === REACHING && q.hold === b.id);
+    if (hands.length < 2 || rolls) return;
+    for (const [o, q] of hands) this.burn(o, q, b.t, B.burn);
+    S.do("clash", id, b.t.x, b.t.y);
+    const a = this.rng() * 6.283;
+    this.loosen(b, Math.cos(a), Math.sin(a), 5);
   }
+  /** Shows what somebody got out of it in the end. */
+  private done(id: string, p: Player, had: number): void { if (had >= 1) this.sim.say(p.x, p.y, `+${Math.round(had)}`, true, id); this.eaten.delete(id); }
   private burn(id: string, p: Player, t: Thing, cost: number): void {
-    p.tag = BURNT; p.meter = this.B.burnTime; p.stun = this.B.burnTime * 0.4; p.hold = "";
+    p.tag = BURNT; p.meter = this.B.burnTime; p.stun = 0.45; p.hold = "";
     this.sim.shove(p, p.x - t.x, p.y - t.y, 9);
     this.sim.give(id, -Math.min(p.score, cost), "Hot!");
     this.sim.do("burn", id, p.x, p.y);
   }
+  private knock(id: string, p: Player, dx: number, dy: number, by: string): void {
+    const b = p.tag === HOLDING ? this.find(p.hold) : undefined;
+    if (p.tag === HOLDING || p.tag === REACHING) { p.tag = 0; p.meter = 0; p.hold = ""; }
+    if (!b) return;
+    this.done(id, p, this.eaten.get(id) ?? 0);
+    const side = (this.rng() - 0.5) * 1.6, d = Math.hypot(dx, dy) || 1;
+    this.loosen(b, dx / d - (dy / d) * side, dy / d + (dx / d) * side, 6.5);
+    this.sim.do("knock", id, p.x, p.y, Math.atan2(dy, dx), Math.round(b.t.v));
+    if (by) this.sim.do("tackle", by, p.x, p.y);
+  }
+  override touch(ida: string, a: Player, idb: string, b: Player): void {
+    const fast = (id: string) => (this.dashing.get(id)?.left ?? 0) > 0;
+    for (const [id, p, by, q] of [[ida, a, idb, b], [idb, b, ida, a]] as const) {
+      if (!fast(by) || fast(id) || p.tag === TAKEN || p.shield > 0) continue;
+      this.dashing.get(by)!.left = 0;
+      const dx = p.x - q.x || 0.01, dy = p.y - q.y;
+      const had = p.tag === HOLDING;
+      this.knock(id, p, dx, dy, by);
+      this.sim.shove(p, dx, dy, this.B.tackle); p.stun = Math.max(p.stun, had ? this.B.floor : 0.35);
+      this.sim.emit({ k: "hit", id, x: p.x, y: p.y, a: Math.atan2(dy, dx), power: 1.8 });
+    }
+  }
 
   step(dt: number): void {
     const S = this.sim, B = this.B, now = this.s.timer, ending = now > B.time - B.last;
-    for (const h of this.plates) {
-      const t = h.t, last = t.a > 0;
-      if (t.n === EMPTY) {
-        if ((h.wait -= dt) <= 0 && (last || !ending)) { t.n = HOT; t.v = 1; h.wait = B.hot * (last ? 1 : 0.8 + this.rng() * 0.6); S.do(last ? "last" : "serve", "", t.x, t.y); }
-      } else {
-        if (t.n === HOT && (h.wait -= dt) <= 0) t.n = READY;
-        if (t.n === READY) {
-          // Hardly anything at first, and then faster and faster.
-          const most = last ? B.most * 2 : B.most, part = Math.sqrt(Math.max(0, (t.v - 1) / (most - 1))) + dt / B.grow;
-          t.v = Math.min(most, 1 + (most - 1) * part * part);
-        }
-      }
+    for (const m of this.mats) if (!m.ball && (m.wait -= dt) <= 0 && (m.t.a ? !this.s.beat : !ending)) this.serve(m);
+    for (const b of [...this.balls]) {
+      const t = b.t, last = t.target !== "";
+      if (t.n > HOT) b.heat = Math.max(0, b.heat - dt / B.grow);
+      if (t.n === FLYING) {
+        if ((t.v -= dt) > 0) continue;
+        t.n = HOT; b.wait = B.hot * (last ? 1.8 : 0.8 + this.rng() * 0.6); t.v = last ? B.lastWorth : 1; t.a = last ? B.lastWorth : B.most; S.do("land", "", t.x, t.y, 0, last ? 1 : 0);
+      } else if (t.n === HOT) { if ((b.wait -= dt) <= 0) { t.n = READY; S.do("cool", "", t.x, t.y, 0, last ? 1 : 0); } }
+      else if (t.n === READY) {
+        if (last) continue;
+        // Hardly anything at first, and then faster and faster.
+        const part = Math.sqrt(Math.max(0, (t.v - 1) / (B.most - 1))) + dt / B.grow;
+        t.v = Math.min(B.most, 1 + (B.most - 1) * part * part);
+        if (t.v >= B.most) b.ripe += dt;
+      } else if (t.n === LOOSE) {
+        t.x += b.vx * dt; t.y += b.vy * dt; t.z = Math.max(0, t.z + b.vz * dt); b.vz -= 26 * dt;
+        if (t.z <= 0 && b.vz < 0) { b.vz = b.vz < -3 ? -b.vz * 0.45 : 0; if (b.vz) S.do("bounce", "", t.x, t.y); }
+        const slow = Math.exp(-(t.z > 0 ? 0.4 : 1.7) * dt), d = Math.hypot(t.x, t.y), far = this.s.r - 0.45; b.vx *= slow; b.vy *= slow;
+        if (d > far) { const nx = t.x / d, ny = t.y / d, v = b.vx * nx + b.vy * ny; t.x = nx * far; t.y = ny * far; if (v > 0) { b.vx -= 1.7 * v * nx; b.vy -= 1.7 * v * ny; } }
+      } else if (t.n === HELD) { const p = this.s.players.get(t.owner); if (!p?.alive || p.hold !== b.id) this.loosen(b, this.rng() - 0.5, this.rng() - 0.5, 3); else { t.x = p.x; t.y = p.y; t.z = p.z; } }
     }
     for (const [id, p] of S.up()) {
       if (p.tag === REACHING) {
-        const h = this.plates.find((o) => o.id === p.hold);
+        if (!p.hold) { if (p.meter <= 0) p.tag = 0; continue; }
+        const b = this.find(p.hold);
         // A push makes you let go.
-        if (!h?.t.n || Math.hypot(p.vx, p.vy) > 3) { p.tag = 0; p.meter = 0; p.hold = ""; continue; }
+        if (!b || b.t.n === HELD || Math.hypot(p.vx, p.vy) > 3) { p.tag = 0; p.meter = 0; p.hold = ""; continue; }
         if (p.meter > 0) continue;
-        const worth = Math.round(h.t.v), hot = 1 - h.t.v / (B.most * 0.6);
-        S.give(id, worth);
-        S.do("eat", id, h.t.x, h.t.y, 0, worth);
-        p.tag = CHEWING; p.meter = B.chew + Math.max(0, hot) * B.chewHot; p.hold = "";
-        h.t.n = EMPTY; h.t.v = 0; h.wait = h.t.a ? 999 : B.pause;
-      } else if (p.tag && p.meter <= 0) p.tag = 0;
-      p.pace = p.tag === CHEWING ? 0.6 : p.tag === BURNT ? 1.25 : 1;
+        this.gone(b);
+        b.t.n = HELD; b.t.owner = id; b.t.v = Math.round(b.t.v); p.tag = HOLDING; p.meter = this.chew(b); this.eaten.set(id, 0);
+        S.do("take", id, p.x, p.y, 0, b.t.v);
+      } else if (p.tag === BURNT && p.meter <= 0) p.tag = 0;
+      else if (p.tag === TAKEN) this.fly(id, p, dt);
     }
+    this.reachIn(dt, ending);
+  }
+
+  /** The guest is hungry too. It wants the best one on the table, and it does not look very well. */
+  private reachIn(dt: number, ending: boolean): void {
+    const S = this.sim, B = this.B, h = this.hand;
+    if (!h.n) {
+      const lying = this.balls.filter(({ t }) => (t.n === READY || (t.n === LOOSE && t.z <= 0)) && !t.target), ripe = lying.find((b) => b.ripe > B.patience);
+      if ((this.guest -= dt) > 0 && !ripe) return;
+      // In the end it comes for whoever has the last one.
+      const best = ripe ?? lying.sort((x, y) => y.t.v - x.t.v)[0], who = ending ? this.balls.find(({ t }) => t.target && t.n === HELD)?.t : (!ripe && this.rng() < B.greedy && this.balls.find(({ t }) => t.n === HELD && t.v > 2)?.t) || best?.t;
+      if (!who || (ending && B.time - this.s.timer < 3)) return;
+      this.guest = B.guest * (ending ? 0.5 : 0.8 + this.rng() * 0.4);
+      Object.assign(h, { n: 1, x: who.x, y: who.y, v: B.warn, target: "" });
+      return void S.do("guest", "", h.x, h.y);
+    }
+    if (h.n > 1) { if ((h.v -= dt) <= 0) { h.n = 0; h.target = ""; } return; }
+    if ((h.v -= dt) > 0) return;
+    const ball = this.balls.find(({ t }) => t.n >= HOT && t.n <= LOOSE && !t.target && Math.hypot(t.x - h.x, t.y - h.y) < B.fingers), near = S.up().map(([id, p]) => ({ id, p, d: Math.hypot(p.x - h.x, p.y - h.y) })).filter((o) => o.d < B.fingers + 0.3 && o.p.tag !== TAKEN && o.p.shield <= 0).sort((x, y) => x.d - y.d);
+    h.n = 2; h.v = B.air;
+    if (ball) { S.do("gobble", "", h.x, h.y, 0, Math.round(ball.t.v)); this.drop(ball); }
+    else if (near[0]) {
+      const { id, p } = near.shift()!, a = this.rng() * 6.283, r = this.s.r * (0.35 + this.rng() * 0.4);
+      this.knock(id, p, p.x - h.x || 0.1, p.y - h.y, "");
+      Object.assign(p, { tag: TAKEN, meter: B.air, hold: "", stun: 0, vx: 0, vy: 0, mx: 0, my: 0 });
+      this.flight.set(id, { t: 0, x0: p.x, y0: p.y, x1: Math.cos(a) * r, y1: Math.sin(a) * r });
+      h.target = id;
+      S.do("snatch", id, h.x, h.y);
+    } else S.do("snap", "", h.x, h.y);
+    for (const o of near) S.shove(o.p, o.p.x - h.x || 0.1, o.p.y - h.y, 9);
+  }
+  /** Up between two fingers, and dropped somewhere else. */
+  private fly(id: string, p: Player, dt: number): void {
+    const f = this.flight.get(id)!, B = this.B;
+    f.t += dt; p.meter = Math.max(0, B.air - f.t);
+    const u = Math.min(1, f.t / B.air), up = Math.min(1, u / 0.45), side = Math.max(0, Math.min(1, (u - 0.35) / 0.3)), k = side * side * (3 - 2 * side), down = Math.max(0, (u - 0.68) / 0.32);
+    p.x = f.x0 + (f.x1 - f.x0) * k; p.y = f.y0 + (f.y1 - f.y0) * k; p.z = 7 * (up * (2 - up)) * (1 - down * down);
+    if (u < 1) return;
+    Object.assign(p, { tag: 0, z: 0, meter: 0, stun: 0.5, shield: 0.8 }); this.flight.delete(id);
+    this.sim.do("splat", id, p.x, p.y);
   }
   /** Over as soon as the last one is eaten. */
-  override over(): boolean { return super.over() || (this.plates[0].wait > 900 && !this.sim.up().some(([, p]) => p.tag === CHEWING && p.meter > 0.8)); }
+  override over(): boolean { return super.over() || this.lastDone; }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
-    const S = this.sim, clever = this.rng() < skill, others = S.up().filter(([o]) => o !== id);
-    const full = this.plates.filter(({ t }) => t.n);
-    if (p.tag === BURNT || !full.length) {
-      b.mood += (this.rng() - 0.5) * 1.8;
-      const next = this.plates.find(({ t }) => t.a) as { t: Thing };
-      if (this.s.timer > this.B.time - this.B.last - 4) go(b, p, next.t.x, next.t.y, Math.hypot(p.x, p.y) > 2.6 ? 0.8 : 0);
-      else { b.mx = Math.cos(b.mood) * 0.5; b.my = Math.sin(b.mood) * 0.5; }
-      return void stayIn(b, p, this.s.r);
+    const S = this.sim, B = this.B, clever = this.rng() < skill, others = S.up().filter(([o, q]) => o !== id && q.tag !== TAKEN), far = (q: { x: number; y: number }) => Math.hypot(q.x - p.x, q.y - p.y);
+    if (p.tag === TAKEN) return;
+    const close = others.map(([o, q]) => ({ o, q, d: far(q) })).sort((x, y) => x.d - y.d);
+    // Out of the shadow of the hand.
+    const scared = this.hand.n === 1 && far(this.hand) < B.fingers + 0.9 && this.hand.v < 0.5 + skill * 1.1;
+    if (p.tag === HOLDING) {
+      const ball = this.find(p.hold), left = ball?.t.v ?? 0, hunters = close.filter((o) => o.q.tag !== HOLDING && o.q.tag !== REACHING && o.d < 4.2), one = hunters[0];
+      b.mx = b.my = 0;
+      for (const o of hunters) { b.mx += (p.x - o.q.x) / (o.d * o.d + 0.1); b.my += (p.y - o.q.y) / (o.d * o.d + 0.1); }
+      if (scared) go(b, p, this.hand.x, this.hand.y, -1);
+      else { const l = Math.hypot(b.mx, b.my); if (l > 0.01) { b.mx /= l; b.my /= l; } else { b.mx = b.my = 0; } }
+      b.a = !scared && (!one || one.d > 1.5 + skill * 1.2 || left <= B.bite * 1.5 || (!clever && this.rng() < 0.6));
+      if (one && one.d < 2 && one.q.dashCd <= 0.3 && p.dashCd <= 0 && this.rng() < skill * 0.35) b.b = true;
+      return void stayIn(b, p, this.s.r, 2.4);
     }
-    // The plate with the most on it for the fewest hands.
-    const worth = ({ id: pid, t }: { id: string; t: Thing }) => t.v + 2 - Math.hypot(t.x - p.x, t.y - p.y) * 0.45 - others.filter(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 2.6).length * 0.7 + (b.goal === pid ? 1.5 : 0);
-    const at = full.sort((x, y) => worth(y) - worth(x))[0], { t } = at;
-    if (b.goal !== at.id || b.wait > t.v + 40) { b.goal = at.id; const most = t.a ? this.B.most * 1.9 : this.B.most; b.mood = most * (clever ? 0.42 + this.rng() * 0.22 : 0.12 + this.rng() * 0.75); }
-    const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy), close = d < t.r + S.radius + this.B.reach * 0.7;
-    if (!close) go(b, p, t.x, t.y);
-    else {
-      // Not behind somebody else's back.
-      const side = others.map(([, q]) => q).find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1.1);
-      if (side) go(b, p, side.x, side.y, -0.25);
-    }
-    if (p.tag) return;
-    const hand = others.find(([, q]) => q.tag === REACHING && q.hold === at.id), rivals = others.filter(([, q]) => !q.tag && q.stun <= 0 && Math.hypot(q.x - t.x, q.y - t.y) < t.r + 1.6).length;
-    if (hand) {
-      // Push them away, and otherwise spoil it when they would get a lot.
-      const q = hand[1], far = Math.hypot(q.x - p.x, q.y - p.y);
-      if (clever && far < 3 && this.rng() < 0.6) { go(b, p, q.x, q.y); b.b = true; }
-      else if (close && t.v > 5 && this.rng() < 0.07) b.a = true;
+    if (scared) { go(b, p, this.hand.x, this.hand.y, -1); return void stayIn(b, p, this.s.r); }
+    const holder = close.filter((o) => o.q.tag === HOLDING).map((o) => ({ ...o, v: this.find(o.q.hold)?.t.v ?? 0 })).filter((o) => o.v >= 2).sort((x, y) => y.v - x.v - (y.d - x.d) * -0.8)[0];
+    // Not with everybody after the same one, while others lie there for nobody.
+    const crowd = holder ? others.filter(([, q]) => q !== holder.q && q.tag !== HOLDING && Math.hypot(q.x - holder.q.x, q.y - holder.q.y) < holder.d).length : 0, free = this.balls.filter(({ t }) => t.n === READY && t.v > 3 && far(t) < 9 && !others.some(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 1.8)).sort((x, y) => far(x.t) - x.t.v * 0.5 - far(y.t) + y.t.v * 0.5)[0];
+    if (free && !p.tag && (!holder || crowd > 1 || free.t.v > holder.v)) { go(b, p, free.t.x, free.t.y); if (far(free.t) < BALL + S.radius + B.reach * 0.7) b.a = free.t.v > B.most * 0.45 || clever || this.s.timer > B.time - B.last; return; }
+    if (holder && crowd < 3 && p.tag !== BURNT && (holder.d < 4.5 || holder.v > 5)) {
+      go(b, p, holder.q.x + holder.q.mx * 0.25, holder.q.y + holder.q.my * 0.25);
+      if (holder.d < 2.9 && p.dashCd <= 0 && this.rng() < 0.3 + skill * 0.6) b.b = true;
       return;
     }
-    if (close && t.n === READY) b.a = t.v > b.mood - rivals * (clever ? 1.1 : 0.4) || (rivals === 0 && t.v > this.B.most * 0.7);
+    if (p.tag === BURNT) { b.mood += (this.rng() - 0.5) * 1.8; b.mx = Math.cos(b.mood) * 0.6; b.my = Math.sin(b.mood) * 0.6; return void stayIn(b, p, this.s.r); }
+    const loose = this.balls.filter((o) => o.t.n === LOOSE && o.t.v >= 1).sort((x, y) => far(x.t) - y.t.v * 0.2 - far(y.t) + x.t.v * 0.2)[0];
+    if (loose && far(loose.t) < 8) { go(b, p, loose.t.x, loose.t.y); if (far(loose.t) < BALL + S.radius + B.reach * 0.8 && loose.t.z < 1 && !p.tag) b.a = this.rng() < 0.6 + skill * 0.4; return; }
+    const lying = this.balls.filter((o) => o.t.n >= FLYING && o.t.n <= READY);
+    if (!lying.length) {
+      b.mood += (this.rng() - 0.5) * 1.8;
+      if (this.s.timer > B.time - B.last - 4) go(b, p, 0, 0, Math.hypot(p.x, p.y) > 2.6 ? 0.8 : 0); else { b.mx = Math.cos(b.mood) * 0.5; b.my = Math.sin(b.mood) * 0.5; }
+      return void stayIn(b, p, this.s.r);
+    }
+    // The one with the most on it for the fewest hands.
+    const worth = ({ id: ball, t }: Ball) => (t.n === FLYING ? 1 : t.v) + 2 - far(t) * 0.45 - others.filter(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 2.6).length * 0.7 + (b.goal === ball ? 1.5 : 0);
+    const at = lying.sort((x, y) => worth(y) - worth(x))[0], { t } = at;
+    if (b.goal !== at.id) { b.goal = at.id; b.wait = this.rng(); b.gx = B.most * (clever ? 0.34 + this.rng() * 0.3 : 0.12 + this.rng() * 0.75); }
+    const d = far(t), on = d < BALL + S.radius + B.reach * 0.7;
+    if (!on) go(b, p, t.x, t.y);
+    else { const side = close.find((o) => o.d < 1.1); if (side) go(b, p, side.q.x, side.q.y, -0.25); }
+    if (p.tag) return;
+    const hand = others.find(([, q]) => q.tag === REACHING && q.hold === at.id), rivals = others.filter(([, q]) => !q.tag && q.stun <= 0 && Math.hypot(q.x - t.x, q.y - t.y) < BALL + 1.6).length;
+    if (hand) {
+      // Push them away, and otherwise spoil it when they would get a lot.
+      const q = hand[1];
+      if (clever && far(q) < 3 && p.dashCd <= 0 && this.rng() < 0.6) { go(b, p, q.x, q.y); b.b = true; } else if (on && t.v > 5 && this.rng() < 0.12) b.a = true;
+      return;
+    }
+    if (on && t.n === READY) b.a = t.target ? this.rng() < 0.25 + skill * 0.3 : t.v > b.gx - rivals * (clever ? 2 : 0.8) || (rivals === 0 && t.v > B.most * 0.7);
     // Shove a rival away before it gets interesting.
-    if (clever && !b.a && t.v > 2 && this.rng() < 0.06) { const q = others.map(([, o]) => o).find((o) => Math.hypot(o.x - p.x, o.y - p.y) < 2 && Math.hypot(o.x - t.x, o.y - t.y) < t.r + 1.4); if (q) { go(b, p, q.x, q.y); b.b = true; } }
+    if (clever && !b.a && t.v > 2 && p.dashCd <= 0 && this.rng() < 0.06) { const q = close.find((o) => o.d < 2 && Math.hypot(o.q.x - t.x, o.q.y - t.y) < BALL + 1.4)?.q; if (q) { go(b, p, q.x, q.y); b.b = true; } }
   }
 }

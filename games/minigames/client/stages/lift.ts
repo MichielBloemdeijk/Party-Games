@@ -2,171 +2,263 @@ import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { solid } from "../../../../core/client/device.ts";
 import { $, el, setText } from "../../../../core/client/dom.ts";
-import { CALL, DOWN, UP, WAITING, jumpPoints, lastCall } from "../../rules/lift.ts";
+import type { Mood } from "../../../../core/client/film.ts";
+import { Lamps } from "../../../../core/client/light.ts";
+import { dice } from "../../../../core/client/nature.ts";
+import type { StudioOptions } from "../../../../core/client/studio.ts";
+import { bevel, puck, surface } from "../../../../core/client/surface.ts";
+import { CALL, DOWN, UP, WAITING, cab, hall, jumpPoints, lastCall } from "../../rules/lift.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, drawn, mat, paint, put, shade, still } from "../shapes.ts";
+import { G, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
-import { Stage, type Actor } from "../stage.ts";
+import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
+import { brass, pubSound, shape, turned } from "./pub.ts";
 
-const LAMPS = 16, DEEP = 15;
-/** The hall of an old hotel, with a lift that is very strict. */
+/** Height of a floor of the hotel, and how deep the cellar is. */
+const HIGH = 5;
+type Add = (geo: THREE.BufferGeometry, mt: THREE.Material, x: number, y: number, z: number, turn?: number, to?: THREE.Object3D) => THREE.Mesh;
+
+/** Hotel The Crooked Stairs, cut open like a doll's house. Its lift is old, and it counts very well. */
 export class LiftStage extends Stage {
   override readonly fixed = true;
-  private plate3!: THREE.Group;
-  private load = el("b");
-  private message = el("strong");
-  private stakes = el("small");
-  private timer = el("b");
-  private until = el("small");
-  private board = el("div", { id: "lift-board", hidden: true },
-    el("div", {}, this.load, el("small", {}, "Riders")),
-    el("div", {}, this.message, this.stakes), el("div", {}, this.timer, this.until));
-  private riders = 0;
-  private lamps: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
-  private glow!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private lastTick = 9;
-  private creak = 0;
+  override readonly mood: [Mood, StudioOptions] = ["indoor", { look: { key: "#ffe2b4", power: 3.1, from: [-0.45, 0.85, 0.75], sky: "#c3b4e6", ground: "#8a4a4a", fill: 1.05, edge: "#ffd09a", edgePower: 1.1, top: "#0d1030", mid: "#1a1a44", horizon: "#3a2a5a", stars: 0.8, haze: "#2a1c3c", hazeFrom: 34, hazeTo: 90 }, grade: { bloom: 0.5, glowFrom: 1.15, vignette: 0.3 } }];
+  private own: { dispose(): void }[] = [];
+  private lights!: Lamps;
+  private car!: THREE.Group;
+  private gates: THREE.Group[] = [];
+  private needle!: THREE.Group;
+  private dial!: { g: CanvasRenderingContext2D; map: THREE.CanvasTexture; key: string };
+  private deck!: { g: CanvasRenderingContext2D; map: THREE.CanvasTexture; key: string };
+  private cable!: THREE.Mesh;
+  private rest!: THREE.Group;
+  private wheel!: THREE.Group;
+  private tilt = 0; private tiltV = 0; private sag = 0; private point = 0; private pointV = 0;
+  private shut = 0;
+  private lastTick = 9; private creak = 0; private rode = 0;
+  private lamps: number[] = [];
+  private bulbs: THREE.Mesh[] = [];
+  private finger!: THREE.Group;
+  private guilty = ""; private blamed = 9;
+  private view = { x: 0, y: 0, d: 0 };
+  private clock = el("b");
+  private says = el("strong");
+  private count = el("b");
+  private board = el("div", { className: "pub-board", hidden: true }, el("div", { className: "time" }, this.clock), el("div", { className: "say" }, this.says), el("div", { className: "load" }, this.count));
 
-  private lift(): Thing | undefined { return [...this.k.state().things.values()].find((t) => t.kind === "lift"); }
+  private lift(): Thing | undefined { for (const t of this.k.state().things.values()) if (t.kind === "lift") return t; return undefined; }
+  private load(): number { let n = 0; const s = this.k.state(); for (const p of s.players.values()) if (p.alive && p.tag === 1) n++; for (const t of s.things.values()) if (t.kind === "case" && t.n) n++; return n; }
+
   build(): void {
-    const m = this.k.mode(), root = this.root, R = this.k.state().r, r = this.lift()?.r ?? this.k.content().lift.main.size;
-    // A floor with a real hole in it
-    const map = drawn(1024, (g, s) => {
-      const n = 16, w = s / n;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { g.fillStyle = shade(m.floorColor, (x + y) % 2 ? 0.05 : -0.09); g.fillRect(x * w, y * w, w, w); }
-      g.strokeStyle = shade(m.edgeColor, 0.05); g.lineWidth = s * 0.03; g.beginPath(); g.arc(s / 2, s / 2, s * 0.47, 0, 7); g.stroke();
-    });
-    const geo = new THREE.RingGeometry(r + 0.06, R + 0.1, 64, 1).rotateX(-Math.PI / 2), floor = new THREE.Mesh(geo, solid({ map, roughness: 0.45 }));
-    floor.receiveShadow = true; floor.userData.free = () => { geo.dispose(); map.dispose(); (floor.material as THREE.Material).dispose(); }; root.add(floor);
-    const wall = new THREE.CylinderGeometry(r + 0.06, r + 0.06, DEEP, 40, 1, true), shaft = new THREE.Mesh(wall, mat("#3a2f3f", { side: THREE.BackSide, rough: 1 }));
-    shaft.position.y = -DEEP / 2; shaft.userData.free = () => wall.dispose(); root.add(shaft);
-    put(root, G.disc, mat("#0c0a14"), 0, -DEEP, 0, [r, 0.1, r], false);
-    for (let i = 1; i < 6; i++) put(root, G.rim, mat("#e0b34c", { glow: 0.4 }), 0, -i * 2.4, 0, [r, 1, r], false);
-    // The hall around it, with a carpet that has a hole for the shaft
-    const rug = drawn(512, (g, s) => { const n = 8, w = s / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { g.fillStyle = shade(m.skyColor, (x + y) % 2 ? 0.02 : -0.03); g.fillRect(x * w, y * w, w, w); g.fillStyle = shade(m.skyColor, 0.09); g.beginPath(); g.moveTo((x + 0.5) * w, (y + 0.3) * w); g.lineTo((x + 0.7) * w, (y + 0.5) * w); g.lineTo((x + 0.5) * w, (y + 0.7) * w); g.lineTo((x + 0.3) * w, (y + 0.5) * w); g.fill(); } });
-    rug.wrapS = rug.wrapT = THREE.RepeatWrapping; rug.repeat.set(7, 7);
-    const wide = new THREE.RingGeometry(R + 0.3, 60, 48, 1).rotateX(-Math.PI / 2), carpet = new THREE.Mesh(wide, solid({ map: rug, roughness: 1 }));
-    carpet.position.y = -0.55; carpet.receiveShadow = true; carpet.userData.free = () => { wide.dispose(); rug.dispose(); (carpet.material as THREE.Material).dispose(); }; root.add(carpet);
-    const hall = new THREE.Group();
-    for (let i = 0; i < 44; i++) { const a = (i / 44) * Math.PI * 2; put(hall, G.box, mat(i % 2 ? "#7b2f3a" : "#8a3743"), Math.cos(a) * (R + 0.5), 0.35, Math.sin(a) * (R + 0.5), [0.5, 0.7, (R + 0.5) * 0.146]).rotation.y = -a; }
-    put(hall, G.rim, mat("#e0b34c", { metal: 0.4 }), 0, 0.74, 0, [R + 0.5, 2, R + 0.5], false);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + 0.26, x = Math.cos(a) * (R + 2), z = Math.sin(a) * (R + 2); if (z > R * 0.6) continue; put(hall, G.tube, mat("#b86b3a"), x, -0.1, z, [0.55, 0.9, 0.55]); for (let k = 0; k < 5; k++) put(hall, G.low, mat(k % 2 ? "#3f8f5a" : "#56a86c"), x + Math.sin(k * 2.2) * 0.5, 0.9 + (k % 3) * 0.4, z + Math.cos(k * 2.2) * 0.5, 0.55); }
-    root.add(still(hall));
-    const p = (this.plate3 = new THREE.Group());
-    put(p, G.disc, mat("#c9d2e0", { metal: 0.3, rough: 0.35 }), 0, -0.14, 0, [r, 0.28, r]);
-    for (let i = 0; i < 5; i++) put(p, G.box, mat("#aab5c8", { metal: 0.3 }), 0, 0.012, (i - 2) * r * 0.36, [Math.sqrt(1 - ((i - 2) * 0.36) ** 2) * 1.86 * r, 0.02, 0.07], false);
-    put(p, G.rim, mat("#f2c230"), 0, 0.02, 0, [r * 0.97, 1.6, r * 0.97], false);
-    root.add(p);
-    this.glow = new THREE.Mesh(G.flat, paint("#7dff9a", 0.9)); this.glow.scale.setScalar(r * 1.12); this.glow.position.y = 0.035; root.add(this.glow);
-    for (let i = 0; i < LAMPS; i++) { const a = -Math.PI / 2 + (i / LAMPS) * Math.PI * 2, l = new THREE.Mesh(G.low, new THREE.MeshBasicMaterial({ color: "#fff1a8" })); l.position.set(Math.cos(a) * (r + 0.55), 0.12, Math.sin(a) * (r + 0.55)); l.scale.setScalar(0.17); root.add(l); this.lamps.push(l); }
-    $("hud").append(this.board);
-  }
-  override dispose(): void { this.board.remove(); }
+    ($("hud").parentElement ?? document.body).append(this.board);
+    const r = this.k.state().r, t = this.lift()!, { hx, hy } = hall(r), box = cab(t), root = this.root, things = new THREE.Group(), rnd = dice(12), W = 17.5, L = (this.lights = new Lamps(64));
+    root.add(L.obj); this.own.push(L); root.userData.free = () => this.own.forEach((o) => o.dispose());
+    const add: Add = (geo, mt, x, y, z, turn = 0, to = things) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; to.add(o); return o; };
+    const oak = surface("wood", { color: "#7a4a2e", size: 0.34, rough: 0.42 }), dark = surface("wood", { color: "#4a2a22", size: 0.3, rough: 0.45 }), brick = surface("bricks", { color: "#7d4a48", second: "#5a3640" }), red = surface("carpet", { color: "#a8283a", second: "#d99a4a", size: 1.5 }), plank = surface("wood", { color: "#9a6238", size: 0.38, rough: 0.4 });
 
-  private showBoard(t: Thing, on: number, left: number, color: string): void {
-    const s = this.k.state(), p = s.players.get(this.k.me), l = this.k.content().lift.main;
-    this.board.hidden = s.phase !== "playing" || !p?.inGame;
-    if (this.board.hidden || !p) return;
-    const boarding = s.beat === WAITING, call = s.beat === CALL, extra = on - t.n;
-    const ride = t.target === "last" ? "Last ride" : `Ride ${t.a}/${l.rides}`;
-    const mine = t.owner === this.k.me, saved = mine ? "You saved the lift!" : `${s.players.get(t.owner)?.name ?? "Someone"} saved it!`;
-    const jumped = p.tag === 2, aboard = p.tag === 1;
-    const banked = l.exit + (mine ? l.rescue : 0), loss = Math.min(l.fine, p.score);
-    let title: string, detail: string;
-    if (boarding) {
-      title = extra > 0 ? `${extra} too many` : aboard ? "You’re on" : extra === 0 ? "Lift full" : p.ghost ? "Boarding" : "Get on the lift";
-      detail = `${ride} · Up +${t.v} · Fall −${l.fine}`;
-    } else if (call) {
-      title = t.owner ? saved : jumped ? "You jumped clear" : extra > 0 ? `${extra} too many!` : aboard ? "Stay on!" : "Doors closed";
-      if (jumped) detail = `You kept +${banked}`;
-      else if (!aboard) detail = extra > 0 ? "Waiting for a jump" : `${ride} · Up +${t.v}`;
-      else if (extra <= 0) detail = `Going up for +${t.v}`;
-      else detail = loss ? `Stay for +${t.v} or risk −${loss}` : `Stay for +${t.v} or get 0`;
+    // The landing: a floor of planks with a big carpet, cut off in front, with a hole where the lift is.
+    const X0 = box.hx + 0.12, front = hy + 0.5, holeY = t.y + box.hy + 0.12;
+    for (const s of [-1, 1]) add(bevel(W - X0, 0.5, front + hy, 0.06), plank, s * (X0 + (W - X0) / 2), -0.25, (front - hy) / 2, 0, root);
+    add(bevel(X0 * 2, 0.5, front - holeY, 0.06), plank, 0, -0.25, (front + holeY) / 2, 0, root);
+    for (const s of [-1, 1]) { const o = add(bevel(hx - X0 - 0.35, 0.05, hy * 2 - 0.5, 0.02), red, s * (X0 + 0.2 + (hx - X0 - 0.35) / 2), 0.0, 0, 0, root); o.castShadow = false; }
+    { const o = add(bevel(X0 * 2 + 0.44, 0.05, hy - holeY - 0.35, 0.02), red, 0, 0.0, (hy + holeY + 0.1) / 2, 0, root); o.castShadow = false; }
+    for (const s of [-1, 1]) add(bevel(0.16, 0.09, box.hy * 2 + 0.2, 0.03), brass, s * X0, 0.02, t.y, 0, root); add(bevel(X0 * 2 + 0.16, 0.09, 0.16, 0.03), brass, 0, 0.02, holeY, 0, root);
+    add(bevel(W * 2, 1.5, 0.5, 0.08), brick, 0, -1.25, front - 0.25); for (let i = 0; i < 18; i++) add(bevel(0.3, 0.5, 0.7, 0.05), oak, -W + 1 + i * 2, -0.75, front + 0.1);
+
+    // The back wall, with a shaft in the middle.
+    const wallpaper = ["#3f7a72", "#b5533f", "#5a4a8a", "#c98a3a", "#7a3a5a", "#3a5f8a", "#8a9a4a", "#b8687a"], Z = -hy - 0.2, back = Z - 4.6;
+    const paper = (c: string) => surface("carpet", { color: c, second: `#${new THREE.Color(c).offsetHSL(0.02, 0, 0.09).getHexString()}`, size: 0.9, rough: 0.8, relief: 0.2 });
+    for (const s of [-1, 1]) {
+      const w = W - X0 - 0.2, x = s * (X0 + 0.2 + w / 2);
+      add(bevel(w, HIGH - 0.3, 0.5, 0.05), paper("#2f6a68"), x, HIGH / 2, Z - 0.25); add(bevel(w, 1.5, 0.62, 0.05), dark, x, 0.75, Z - 0.22); add(bevel(w, 0.14, 0.76, 0.04), oak, x, 1.52, Z - 0.2); for (let i = 0; i < 7; i++) add(bevel(1.5, 0.95, 0.1, 0.05), oak, s * (X0 + 1.2 + i * 2), 0.72, Z + 0.11);
+      // The door to the stairs, where everybody comes back.
+      const dx = s * (hx - 1.1); add(bevel(2.1, 3.5, 0.3, 0.08), oak, dx, 1.75, Z + 0.1); add(bevel(1.6, 3.1, 0.34, 0.04), mat("#1c1420"), dx, 1.6, Z + 0.12); for (let i = 0; i < 4; i++) add(bevel(1.5, 0.22, 0.3, 0.03), red, dx, 0.14 + i * 0.34, Z + 0.16 - i * 0.02); L.add({ x: dx, y: 2.9, z: Z + 0.7, color: "#ffb45a", size: 1.3, pool: 2.4, power: 0.55, floor: 0 });
+      add(bevel(1.2, 0.34, 0.12, 0.04), mat("#ffe2a0", { glow: 1.3 }), dx, 3.75, Z + 0.22);
+      // Lamps, and pictures that hang crooked.
+      for (const q of [X0 + 0.9, hx + 1.2]) { add(puck(0.1, 0.3, 0.03, 12), brass, s * q, 3.1, Z + 0.2).rotation.x = 0.8; add(turned("cap", [[0.12, 0.42], [0.34, 0], [0.36, 0], [0.14, 0.44]], 20), mat("#ffcf86", { glow: 1.5, side: THREE.DoubleSide }), s * q, 3.15, Z + 0.45); L.add({ x: s * q, y: 3.3, z: Z + 0.7, color: "#ffb45a", size: 1.5, pool: 2.6, power: 0.55, floor: 0 }); }
+      const px = s * (hx - 3.1); if (hx - 3.1 > X0 + 0.8) { const f = new THREE.Group(); f.position.set(px, 2.75, Z + 0.1); f.rotation.z = s * 0.09; things.add(f); add(bevel(1.25, 1.55, 0.12, 0.05), brass, 0, 0, 0, 0, f); add(bevel(1, 1.3, 0.14, 0.02), mat(s > 0 ? "#6a8aa8" : "#a86a5a"), 0, 0, 0.01, 0, f); add(G.ball, mat("#f0c8a0"), 0, 0.1, 0.06, 0, f).scale.set(0.24, 0.3, 0.05); add(G.ball, mat("#2a2030"), 0, -0.48, 0.05, 0, f).scale.set(0.42, 0.34, 0.05); }
+      // Outside of where you walk: plants, a sofa, a desk with a bell and keys.
+      for (const [x2, z2, k] of [[hx + 0.9, hy * 0.75, 1.1], [hx + 1.2, -hy * 0.62, 1.2]]) { add(puck(0.5 * k, 0.75 * k, 0.05, 20, 0.36 * k), brass, s * x2, 0.37 * k, z2); for (let i = 0; i < 9; i++) { const a = i * 2.4, o = add(shape("palmleaf", () => { const g = new THREE.SphereGeometry(1, 8, 8); g.scale(0.16, 0.04, 1); g.translate(0, 0, 0.9); return g; }), mat(i % 2 ? "#3f8a52" : "#2f6e48", { rough: 0.6 }), s * x2, 0.85 * k, z2, a); o.scale.setScalar(0.62 * k); o.rotation.set(-0.95 + (i % 3) * 0.3, a, 0, "YXZ"); } }
+    }
+    { const g = new THREE.Group(); g.position.set(-hx - 3.2, 0, 0.5); g.rotation.y = 0.35; things.add(g); add(bevel(3.6, 1.35, 1.1, 0.08), dark, 0, 0.68, 0, 0, g); add(bevel(3.9, 0.14, 1.4, 0.04), plank, 0, 1.42, 0, 0, g); for (let i = 0; i < 3; i++) add(bevel(1, 0.9, 0.08, 0.04), oak, -1.15 + i * 1.15, 0.7, 0.56, 0, g); add(G.half, brass, 1, 1.49, 0.2, 0, g).scale.setScalar(0.17); add(bevel(0.9, 0.08, 0.6, 0.02), mat("#f4e8d0"), -0.5, 1.52, 0.15, 0.2, g); this.guest(g, 0, 0, -0.9, "#2f3f6a", 0, add); }
+    { const g = new THREE.Group(); g.position.set(hx + 3.3, 0, 0.4); g.rotation.y = -0.4; things.add(g); const v = surface("fabric", { color: "#3f7a6a" }); add(bevel(3.4, 0.55, 1.3, 0.15), v, 0, 0.45, 0, 0, g); add(bevel(3.4, 1.2, 0.4, 0.15), v, 0, 0.95, -0.55, 0, g); for (const s of [-1, 1]) add(bevel(0.4, 0.85, 1.35, 0.14), v, s * 1.65, 0.6, 0, 0, g); this.guest(g, -0.6, 0.2, 0.1, "#b8533f", 0, add); this.guest(g, 0.7, 0.2, 0.1, "#c9a03a", 0.3, add); }
+
+    // The shaft: brick, rails and a hole above and below.
+    add(bevel(X0 * 2 + 0.6, 44, 0.4, 0.05), brick, 0, 5, Z - 0.5); for (const s of [-1, 1]) { add(bevel(0.26, 40, 0.26, 0.04), mat("#5a6078", { metal: 0.6, rough: 0.4 }), s * (box.hx - 0.25), 7, Z - 0.05); add(bevel(0.34, 44, 0.9, 0.06), oak, s * (X0 + 0.16), 5, Z - 0.1); }
+    for (let i = -2; i < 5; i++) add(bevel(box.hx * 2 - 0.4, 0.18, 0.18, 0.03), mat("#5a6078", { metal: 0.6, rough: 0.4 }), 0, i * HIGH + 2.2, Z - 0.15);
+
+    // Four floors of rooms on both sides, each with somebody who has their own evening.
+    const kinds = ["bed", "disco", "bath", "kitchen", "books", "jungle", "band", "pool"] as const; let k = 0;
+    for (let f = 1; f <= 4; f++) for (const s of [-1, 1]) for (let q = 0; q < 2; q++) {
+      const w = (W - X0 - 0.4) / 2, g = new THREE.Group(), kind = f === 3 && !q ? (s < 0 ? "disco" : "pool") : kinds[(k * 3 + f) % kinds.length], c = wallpaper[(k * 5 + f) % 8]; k++;
+      g.position.set(s * (X0 + 0.35 + w * (q + 0.5)), f * HIGH + 0.15, Z); g.rotation.z = (rnd() - 0.5) * 0.055; things.add(g);
+      add(bevel(w + 0.1, 0.42, 4.9, 0.06), oak, 0, -0.2, -2.3, 0, g); add(bevel(w, HIGH - 0.3, 0.2, 0.04), paper(c), 0, HIGH / 2 - 0.1, -4.6, 0, g); for (const e of [-1, 1]) add(bevel(0.18, HIGH - 0.3, 4.7, 0.04), paper(c), e * (w / 2 - 0.05), HIGH / 2 - 0.1, -2.3, 0, g); add(bevel(w - 0.2, 0.3, 0.14, 0.03), dark, 0, 0.16, -4.45, 0, g);
+      this.room(kind, g, w, add, rnd, s * (X0 + 0.35 + w * (q + 0.5)), f * HIGH, Z);
+    }
+    for (const s of [-1, 1]) for (let f = 0; f <= 5; f++) add(bevel(W - X0, 0.5, 0.5, 0.06), dark, s * (X0 + (W - X0) / 2), f * HIGH + HIGH - 0.05, Z + 0.1);
+    // The roof, with the motor and the name.
+    add(bevel(W * 2 + 1, 0.8, 6, 0.1), dark, 0, 5 * HIGH + 0.6, Z - 2.2);
+    this.wheel = new THREE.Group(); this.wheel.position.set(0, 5 * HIGH - 1.1, t.y); root.add(this.wheel); put(this.wheel, G.ring, mat("#3a3f55", { metal: 0.6, rough: 0.4 }), 0, 0, 0, [0.8, 1.6, 0.8]).rotation.x = Math.PI / 2; for (let i = 0; i < 3; i++) put(this.wheel, bevel(1.5, 0.12, 0.12, 0.03), mat("#d9604a"), 0, 0, 0).rotation.z = (i * Math.PI) / 3; add(bevel(4, 0.4, 0.5, 0.06), mat("#3a3f55", { metal: 0.5 }), 0, 5 * HIGH - 0.1, t.y);
+
+    // The cellar, with a boiler, wine and a pile of mattresses for when it goes wrong.
+    const D = -this.k.content().lift.main.drop - 0.35; add(bevel(W * 2, -D - 0.4, 0.4, 0.05), brick, 0, D / 2 - 0.2, back + 1.4); add(bevel(W * 2, 0.5, 16, 0.05), surface("tiles", { color: "#5a5468", second: "#463f56", size: 1.4, wear: 1 }), 0, D - 0.55, Z + 5);
+    for (let i = 0; i < 6; i++) { const x = -15 + i * 6; if (Math.abs(x) < X0 + 0.4) continue; add(bevel(1.1, -D - 0.8, 1.1, 0.08), brick, x, D / 2 - 0.3, back + 2.2); add(bevel(1.5, 0.5, 1.5, 0.06), oak, x, -1.1, back + 2.2); }
+    for (const [y, c] of [[-3, "#b8653a"], [-3.6, "#8a92a8"], [-8.4, "#b8653a"]] as const) { const o = add(puck(0.17, W * 2, 0.02, 12), mat(c, { metal: 0.6, rough: 0.35 }), 0, y, back + 1.9); o.rotation.z = Math.PI / 2; }
+    { const g = new THREE.Group(); g.position.set(-X0 - 4.2, D - 0.3, Z + 0.4); things.add(g); const iron = mat("#4a5068", { metal: 0.6, rough: 0.4 }); add(puck(1.7, 4.6, 0.3, 28), iron, 0, 2.6, 0, 0, g); for (const y of [0.9, 2.4, 3.9]) add(puck(1.78, 0.22, 0.04, 28), brass, 0, y, 0, 0, g); add(bevel(1.6, 1.1, 0.3, 0.12), mat("#ff7a2a", { glow: 2.2 }), 0, 1.6, 1.65, 0, g); for (let i = 0; i < 4; i++) add(bevel(0.12, 1.2, 0.2, 0.03), iron, -0.6 + i * 0.4, 1.6, 1.78, 0, g); add(puck(0.4, 7, 0.05, 16), iron, 0.4, 8, -0.2, 0, g); L.add({ x: -X0 - 4.2, y: D + 1.4, z: Z + 2.6, color: "#ff7a2a", size: 3.4, pool: 6, power: 1.1, floor: D - 0.3, flicker: 0.35 }); }
+    for (let i = 0; i < 5; i++) { const o = add(puck(0.95, 1.9, 0.12, 24), oak, X0 + 2.4 + (i % 3) * 2 + (i > 2 ? 1 : 0), D + 0.65 + (i > 2 ? 1.65 : 0), Z + 0.2); o.rotation.x = Math.PI / 2; } L.add({ x: X0 + 3.6, y: D + 5, z: Z + 1.4, color: "#ffb45a", size: 2, pool: 5, power: 0.9, floor: D - 0.3 }); L.add({ x: 0, y: D + 4, z: Z + 2.6, color: "#8fa8ff", size: 0, pool: 6, power: 0.5, floor: D - 0.2 });
+    for (let i = 0; i < 3; i++) add(bevel(box.hx * 2 + 0.6 - i * 0.3, 0.42, box.hy * 2 + 0.3, 0.16), surface("fabric", { color: ["#e8dcc8", "#7fa0c8", "#d98a8a"][i], size: 0.3 }), (i - 1) * 0.2, D - 0.7 + i * 0.3 - 0.2, t.y, (i - 1) * 0.06);
+    root.add(still(things));
+
+    this.makeCar(t, box);
+    this.finger = new THREE.Group(); const am = mat("#ff4b3e", { glow: 1.2 }); put(this.finger, G.cone, am, 0, 0, 0, [0.42, 0.62, 0.42], false).rotation.x = Math.PI; put(this.finger, puck(0.17, 0.55, 0.04, 16), am, 0, 0.55, 0, 1, false); this.finger.visible = false; root.add(this.finger);
+    // Bulbs along the shaft that run up, or turn red.
+    for (let i = 0; i < 12; i++) { const s = i % 2 ? 1 : -1, y = 0.7 + (i >> 1) * 0.75, o = put(root, shape("liftbulb", () => new THREE.SphereGeometry(0.11, 12, 8)), mat("#ffdf9a", { glow: 1.6 }), s * (X0 + 0.16), y, Z + 0.4, 1, false); this.bulbs.push(o); }
+    for (const s of [-1, 1]) this.lamps.push(L.add({ x: s * X0, y: 2.6, z: Z + 1, color: "#ffdf9a", size: 2.2, pool: 3.4, power: 0.5, floor: 0 }));
+    L.add({ x: 0, y: -99, z: hy * 0.4, color: "#ffcf90", size: 0, pool: r * 1.15, power: 0.12, floor: 0.02 });
+  }
+
+  /** Somebody in a room. */
+  private guest(to: THREE.Object3D, x: number, y: number, z: number, color: string, turn: number, add: Add, lie = false): void {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = turn; if (lie) g.rotation.z = Math.PI / 2; to.add(g);
+    add(puck(0.36, 0.95, 0.16, 18, 0.44), mat(color, { rough: 0.8 }), 0, 0.72, 0, 0, g); add(G.ball, mat("#f0c39a", { rough: 0.7 }), 0, 1.5, 0, 0, g).scale.setScalar(0.4); add(G.half, mat("#4a2c22", { rough: 0.9 }), 0, 1.56, -0.04, 0, g).scale.setScalar(0.42);
+    for (const s of [-1, 1]) { add(G.ball, mat("#201a28"), s * 0.14, 1.54, 0.36, 0, g).scale.setScalar(0.05); add(bevel(0.16, 0.6, 0.18, 0.06), mat(color, { rough: 0.8 }), s * 0.46, 0.85, 0.06, 0, g).rotation.z = s * 0.35; }
+  }
+  private room(kind: string, g: THREE.Group, w: number, add: Add, rnd: () => number, X: number, Y: number, Z: number): void {
+    const oak = surface("wood", { color: "#8a5432", size: 0.24 }), L = this.lights, lamp = (color: string, x = 0, y = 3.4, z = -2, power = 0.8, flicker = 0) => { L.add({ x: X + x, y: Y + y, z: Z + z, color, size: 2.2, pool: 3.6, power, floor: Y + 0.18, flicker }); add(G.ball, mat(color, { glow: 2.2 }), x, y, z, 0, g).scale.setScalar(0.17); add(puck(0.02, HIGH - y - 0.3, 0.005, 6), mat("#2a2030"), x, y + (HIGH - y) / 2 - 0.1, z, 0, g); };
+    const skin = "#f0c39a";
+    if (kind === "bed") {
+      add(bevel(3.4, 0.6, 2, 0.12), oak, 0, 0.35, -3, 0, g); add(bevel(3.2, 0.4, 1.9, 0.14), mat("#f4ead8", { rough: 0.9 }), 0, 0.8, -3, 0, g); add(bevel(2.2, 0.5, 1.95, 0.2), surface("fabric", { color: "#5a7ac8", second: "#e8dcc8", size: 0.3 }), 0.45, 0.95, -3, 0, g); add(bevel(0.2, 1.8, 2.1, 0.08), oak, -1.75, 0.9, -3, 0, g); add(bevel(0.7, 0.3, 1.3, 0.12), mat("#ffffff", { rough: 0.9 }), -1.2, 1.1, -3, 0, g); add(G.ball, mat(skin), -1.1, 1.38, -2.9, 0, g).scale.setScalar(0.36); add(G.cone, mat("#d8503e"), -1.45, 1.6, -2.9, 0, g).scale.set(0.34, 0.8, 0.34); lamp("#8f9aff", 1.6, 2.6, -3.6, 0.5);
+    } else if (kind === "bath") {
+      add(turned("tub2", [[0.01, 0.1], [0.8, 0.1], [1, 0.5], [1.04, 1], [1.12, 1.04], [1.12, 0.98], [1.05, 0.5], [0.85, 0], [0.01, 0]], 30), mat("#f6f2ea", { rough: 0.2, side: THREE.DoubleSide }), 0, 0.1, -2.8, 0, g).scale.set(1.5, 1.05, 0.95); for (let i = 0; i < 14; i++) add(G.ball, mat("#eaf6ff", { rough: 0.3 }), (rnd() - 0.5) * 2.4, 1.1 + rnd() * 0.25, -2.8 + (rnd() - 0.5) * 1.2, 0, g).scale.setScalar(0.18 + rnd() * 0.2); add(G.ball, mat(skin), -0.7, 1.6, -2.8, 0, g).scale.setScalar(0.4); add(G.ball, mat("#ffd23e", { rough: 0.4 }), 0.7, 1.45, -2.5, 0, g).scale.set(0.2, 0.17, 0.15); add(G.half, mat("#e85a8a"), -0.7, 1.68, -2.8, 0, g).scale.setScalar(0.43); lamp("#9fe0ff", 0.6, 3.5, -2.4);
+    } else if (kind === "disco") {
+      this.guest(g, -1.4, 0.1, -2.4, "#e85a8a", 0.4, add); this.guest(g, 0.1, 0.35, -2.9, "#5ac8e8", -0.2, add); this.guest(g, 1.5, 0.1, -2.2, "#ffd23e", -0.5, add); add(shape("mirror", () => new THREE.IcosahedronGeometry(0.55, 2)), mat("#e8f0ff", { metal: 0.9, rough: 0.12, glow: 0.4 }), 0, 3.3, -2, 0, g); add(puck(0.03, 0.9, 0.01, 6), mat("#2a2030"), 0, 4.2, -2, 0, g);
+      ["#ff4b9e", "#5a7aff", "#5affb0", "#ffb03b"].forEach((c, i) => { L.add({ x: X - 2 + i * 1.3, y: Y + 3.9, z: Z - 1.6, color: c, size: 1.8, pool: 2, power: 1, floor: Y + 0.18, flicker: 0.8 }); add(puck(0.2, 0.3, 0.05, 12), mat(c, { glow: 2 }), -2 + i * 1.3, 4.1, -1.6, 0, g); });
+    } else if (kind === "kitchen") {
+      add(bevel(w - 0.8, 1.1, 1, 0.06), mat("#e8e2d4", { rough: 0.4 }), 0, 0.6, -3.8, 0, g); add(bevel(w - 0.7, 0.1, 1.1, 0.03), mat("#5a6078", { metal: 0.6, rough: 0.3 }), 0, 1.2, -3.8, 0, g); for (let i = 0; i < 3; i++) add(puck(0.34, 0.45, 0.05, 18), mat(["#d9793a", "#c9ced8", "#b8322a"][i], { metal: 0.6, rough: 0.3 }), -1.4 + i * 1.2, 1.5, -3.8, 0, g); for (let i = 0; i < 5; i++) add(puck(0.24, 0.06, 0.02, 16), mat("#c9ced8", { metal: 0.7, rough: 0.3 }), -1.6 + i * 0.75, 2.9, -4.3, 0, g).rotation.x = Math.PI / 2; this.guest(g, 0.4, 0.1, -2.4, "#f6f2ea", 0.2, add); add(puck(0.36, 0.6, 0.12, 16, 0.3), mat("#ffffff"), 0.4, 2.2, -2.4, 0, g); lamp("#ffd9a0", -0.4, 3.6, -2.2);
+    } else if (kind === "books") {
+      for (let y = 0; y < 3; y++) { add(bevel(w - 0.9, 0.12, 0.8, 0.03), oak, 0, 0.9 + y * 1.15, -4.1, 0, g); for (let i = 0; i < 15; i++) if (rnd() > 0.15) { const h = 0.55 + rnd() * 0.35; add(bevel(0.2, h, 0.5, 0.03), mat(["#b8402c", "#3f6a8a", "#d9a23c", "#4a7a5a", "#7a4a7a"][i % 5], { rough: 0.8 }), -w / 2 + 0.9 + i * 0.29, 0.98 + y * 1.15 + h / 2, -4.05, 0, g); } } add(bevel(1.2, 0.5, 1.1, 0.12), mat("#6a3a2a"), 0.7, 0.45, -2.2, -0.4, g); add(bevel(1.2, 1.3, 0.3, 0.12), mat("#6a3a2a"), 0.9, 1, -2.7, -0.4, g); this.guest(g, 0.7, 0.25, -2.1, "#6a7a4a", -0.4, add); add(bevel(0.6, 0.05, 0.4, 0.01), mat("#fff6e2"), 0.55, 1.15, -1.6, 0, g); lamp("#ffb45a", -1, 3, -2.2);
+    } else if (kind === "jungle") {
+      for (let i = 0; i < 16; i++) { const o = add(shape("palmleaf", () => new THREE.SphereGeometry(1, 8, 8)), mat(i % 3 ? "#3f9a52" : "#8ac04a", { rough: 0.6 }), (rnd() - 0.5) * (w - 1.4), 0.4 + rnd() * 1.8, -3.9 + rnd() * 1.6, 0, g); o.scale.setScalar(0.7 + rnd() * 0.4); o.rotation.set(-0.5 - rnd() * 0.7, rnd() * 6.3, 0, "YXZ"); } const fur = mat("#f09a3a", { rough: 0.9 }); add(G.ball, fur, 0.2, 0.95, -2.2, 0, g).scale.set(0.85, 0.5, 0.48); add(G.ball, fur, -0.65, 1.35, -1.9, 0, g).scale.setScalar(0.45); for (const s of [-1, 1]) { add(G.ball, fur, -0.65 + s * 0.28, 1.72, -1.95, 0, g).scale.setScalar(0.14); add(G.ball, mat("#201a28"), -0.65 + s * 0.15, 1.4, -1.48, 0, g).scale.setScalar(0.055); } for (let i = 0; i < 4; i++) add(bevel(0.1, 0.9, 0.9, 0.04), mat("#2a2028"), -0.15 + i * 0.3, 1.06, -2.2, 0, g).scale.set(1, 1, 1.02); lamp("#b0ff9a", 1.2, 3.6, -2.2);
+    } else if (kind === "band") {
+      this.guest(g, -1.3, 0.1, -2.6, "#3a3f6a", 0.3, add); this.guest(g, 1.2, 0.1, -2.8, "#7a2f3a", -0.3, add); const t = add(turned("horn", [[0.05, 0], [0.07, 0.9], [0.3, 1.25], [0.33, 1.25]], 20), brass, -1.1, 1.35, -1.7, 0, g); t.rotation.x = 1.3; add(puck(0.7, 0.8, 0.05, 26), mat("#d8402e", { rough: 0.35 }), 1.1, 0.75, -1.8, 0, g).rotation.x = Math.PI / 2; add(puck(0.62, 0.84, 0.02, 26), mat("#fff1d8"), 1.1, 0.75, -1.8, 0, g).rotation.x = Math.PI / 2; add(puck(0.6, 0.04, 0.01, 24), brass, 2, 1.7, -2.4, 0, g).rotation.x = 0.3; lamp("#ff9f6a", 0, 3.5, -2);
     } else {
-      title = s.beat === DOWN ? "Too heavy!" : !on ? "Nobody aboard" : t.owner ? saved : "Going up!";
-      if (p.ghost) detail = ride;
-      else if (jumped) detail = `You kept +${banked}`;
-      else if (aboard) detail = s.beat === UP ? `You earned +${t.v}` : `You fell · Score ${p.score}`;
-      else detail = s.beat === DOWN && l.safe ? `You stayed off · +${l.safe}` : "You stayed off";
+      add(bevel(w - 0.5, 1.4, 3.6, 0.1), mat("#6ad0e8", { rough: 0.08, glow: 0.35 }), 0, 0.72, -2.5, 0, g); add(bevel(w - 0.3, 0.25, 0.3, 0.06), mat("#f6f2ea"), 0, 1.4, -0.7, 0, g); add(G.ball, mat(skin), -0.9, 1.75, -2.4, 0, g).scale.setScalar(0.38); const ring = add(G.ring, mat("#ff5a6a", { rough: 0.35 }), -0.9, 1.45, -2.4, 0, g); ring.scale.set(0.62, 1.5, 0.62); add(puck(0.05, 1.8, 0.01, 8), mat("#f4e8d0"), 1.5, 2.2, -3.2, 0, g).rotation.z = 0.15; add(G.cone, mat("#ffb03b", { side: THREE.DoubleSide }), 1.38, 3.2, -3.2, 0, g).scale.set(1.3, 0.6, 1.3); lamp("#9ff0ff", 0, 3.8, -2);
     }
-    setText(this.until, boarding && lastCall(l) ? "Bell" : boarding || call ? "Departs" : "");
-    setText(this.load, `${on}/${t.n}`);
-    setText(this.timer, boarding ? `${Math.ceil(left - lastCall(l))}s` : call ? `${(Math.ceil(left * 10) / 10).toFixed(1)}s` : s.beat === UP ? "▲" : "▼");
-    setText(this.message, title);
-    setText(this.stakes, detail);
-    this.board.style.setProperty("--signal", color);
-    this.board.classList.toggle("last-call", call);
   }
 
+  private makeCar(t: Thing, box: { hx: number; hy: number }): void {
+    const car = (this.car = new THREE.Group()), body = new THREE.Group(), gold = mat("#f0c050", { metal: 0.6, rough: 0.28 }), wood = surface("wood", { color: "#8a4a2e", size: 0.26, own: true, rough: 0.35 }); car.position.set(t.x, 0, t.y); this.root.add(car);
+    const A = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = body) => put(to, geo, m, x, y, z);
+    A(bevel(box.hx * 2, 0.3, box.hy * 2, 0.06), gold, 0, -0.14, 0); A(bevel(box.hx * 2 - 0.5, 0.5, box.hy * 2 - 0.5, 0.06), mat("#3a3f55", { metal: 0.5 }), 0, -0.45, 0);
+    const picture = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; this.own.push(map); return { g: c.getContext("2d")!, map, key: "" }; };
+    this.deck = picture(768, 512); const dm = solid({ map: this.deck.map, roughness: 0.4 }), deck = new THREE.Mesh(new THREE.PlaneGeometry(box.hx * 2 - 0.3, box.hy * 2 - 0.3).rotateX(-Math.PI / 2), dm); deck.position.y = 0.02; deck.receiveShadow = true; car.add(deck); this.own.push(dm, deck.geometry);
+    // Posts, a frame above, and a back of wood with a mirror.
+    for (const s of [-1, 1]) { A(puck(0.1, 4.3, 0.02, 14), gold, s * (box.hx - 0.14), 2.15, -box.hy + 0.16); A(puck(0.075, 4.3, 0.02, 14), gold, s * (box.hx - 0.14), 2.15, box.hy - 0.14); for (const z of [-box.hy + 0.16, box.hy - 0.14]) A(G.ball, gold, s * (box.hx - 0.14), 4.42, z).scale.setScalar(0.17); A(bevel(0.12, 0.16, box.hy * 2, 0.03), gold, s * (box.hx - 0.14), 4.2, 0); }
+    A(bevel(box.hx * 2, 0.16, 0.12, 0.03), gold, 0, 4.2, box.hy - 0.14); A(bevel(box.hx * 2 - 0.4, 1.35, 0.16, 0.04), wood, 0, 0.7, -box.hy + 0.12); A(bevel(box.hx * 2 - 0.4, 2.5, 0.08, 0.03), mat("#8fa8c8", { metal: 0.85, rough: 0.12 }), 0, 2.65, -box.hy + 0.1); for (const x of [-1, 0, 1]) A(bevel(0.12, 2.7, 0.14, 0.03), gold, x * box.hx * 0.62, 2.7, -box.hy + 0.14); A(bevel(box.hx * 2 - 0.2, 0.14, 0.24, 0.03), gold, 0, 1.42, -box.hy + 0.16);
+    // The arch with the scales.
+    A(bevel(3.6, 0.7, 0.4, 0.1), wood, 0, 4.5, -box.hy + 0.2); car.add(still(body)); this.own.push({ dispose: () => body.userData.free?.() });
+    const face = new THREE.Group(); face.position.set(0, 4.75, -box.hy + 0.5); face.rotation.x = -0.3; car.add(face); put(face, shape("halfring", () => { const s = new THREE.Shape(); s.absarc(0, 0, 1.62, 0, Math.PI, false); s.lineTo(-1.62, -0.22); s.lineTo(1.62, -0.22); return new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelSize: 0.06, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 32 }); }), gold, 0, 0, -0.24);
+    this.dial = picture(512, 280); const fm = new THREE.MeshBasicMaterial({ map: this.dial.map, color: "#ffffff" }), plate = new THREE.Mesh(shape("halfface", () => { const s = new THREE.Shape(); s.absarc(0, 0, 1.5, 0, Math.PI, false); s.lineTo(-1.5, -0.14); s.lineTo(1.5, -0.14); const g = new THREE.ShapeGeometry(s, 32), p = g.getAttribute("position"), u = g.getAttribute("uv"); for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / 3 + 0.5, (p.getY(i) + 0.14) / 1.64); return g; }), fm); plate.position.z = 0.03; face.add(plate); this.own.push(fm);
+    this.needle = new THREE.Group(); this.needle.position.z = 0.09; put(this.needle, bevel(0.1, 1.25, 0.05, 0.02), mat("#1a1420"), 0, 0.56, 0); put(this.needle, puck(0.16, 0.1, 0.03, 18), mat("#d8402e"), 0, 0, 0).rotation.x = Math.PI / 2; face.add(this.needle);
+    // Gates that fold open.
+    for (const [x, z, w, turn] of [[0, box.hy - 0.05, box.hx * 2 - 0.2, 0], [-box.hx + 0.06, 0, box.hy * 2 - 0.3, Math.PI / 2], [box.hx - 0.06, 0, box.hy * 2 - 0.3, Math.PI / 2]]) { const g = new THREE.Group(), n = Math.round(w / 0.42), m = mat("#d9a23c", { metal: 0.6, rough: 0.3 }); for (let i = 0; i <= n; i++) { const q = -w / 2 + (i / n) * w; put(g, bevel(0.05, 1.05, 0.05, 0.012), m, q, 0.52, 0); if (i < n) for (const e of [-1, 1]) { const b = put(g, bevel(0.035, Math.hypot(0.9, w / n), 0.03, 0.008), m, q + w / n / 2, 0.52, 0); b.rotation.z = e * Math.atan2(w / n, 0.9); } } put(g, bevel(w, 0.07, 0.07, 0.02), m, 0, 1.06, 0); const o = new THREE.Group(); o.add(still(g)); o.position.set(x, 0, z); o.rotation.y = turn; car.add(o); this.gates.push(o); this.own.push({ dispose: () => g.userData.free?.() }); }
+    // Cables, and what is left of them when they snap.
+    const wire = mat("#aab2c8", { metal: 0.7, rough: 0.35 }); this.cable = put(this.root, shape("cables", () => { const g = new THREE.CylinderGeometry(0.075, 0.075, 1, 10); g.translate(0, 0.5, 0); return g; }), wire, 0, 0, t.y); this.rest = new THREE.Group(); this.rest.position.set(0, 5 * HIGH - 1.9, t.y); for (let i = 0; i < 6; i++) put(this.rest, puck(0.07 - i * 0.006, 1.2, 0.01, 8), wire, Math.sin(i) * 0.12, -0.6 - i * 1.1, 0).rotation.z = Math.cos(i * 1.7) * 0.2; this.rest.visible = false; this.root.add(this.rest);
+    A(bevel(1.2, 0.3, 0.6, 0.06), mat("#3a3f55", { metal: 0.5 }), 0, 4.42, 0, car); A(bevel(0.16, 0.16, box.hy * 2, 0.03), gold, 0, 4.24, 0, car);
+  }
+  /** The floor of the lift says for how many it is, and which places are gone. */
+  private drawDeck(n: number, on: number): void {
+    const key = `${n}/${on}`; if (this.deck.key === key) return; this.deck.key = key; const { g, map } = this.deck, W = 768, H = 512, over = on > n;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 12; x++) { g.fillStyle = over ? ((x + y) % 2 ? "#8a2430" : "#b8323a") : (x + y) % 2 ? "#26324a" : "#efe2c8"; g.fillRect(x * 64, y * 64, 64, 64); }
+    g.strokeStyle = "#e8b84a"; g.lineWidth = 14; g.strokeRect(12, 12, W - 24, H - 24);
+    const cols = n <= 4 ? n : Math.ceil(n / 2), rows = Math.ceil(n / cols), s = Math.min(150, (W - 80) / cols, (H - 90) / rows);
+    for (let i = 0; i < n; i++) { const row = Math.floor(i / cols), inRow = row === rows - 1 ? n - row * cols : cols, x = W / 2 + ((i % cols) - (inRow - 1) / 2) * s * 1.08, y = H / 2 + (row - (rows - 1) / 2) * s * 1.1, full = i < on; g.fillStyle = full ? "#48c878" : "#fff6e2"; g.strokeStyle = "#1a1c30"; g.lineWidth = 9; g.beginPath(); g.arc(x, y, s * 0.42, 0, 7); g.fill(); g.stroke(); g.fillStyle = full ? "#0f5a34" : "#c0a890"; g.beginPath(); g.arc(x, y - s * 0.13, s * 0.12, 0, 7); g.fill(); g.beginPath(); g.arc(x, y + s * 0.24, s * 0.21, Math.PI, 0); g.fill(); }
+    if (over) { g.fillStyle = "#fff"; g.font = "900 250px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeStyle = "#3a0a14"; g.lineWidth = 34; g.lineJoin = "round"; g.strokeText(`+${on - n}`, W / 2, H / 2 + 12); g.fillText(`+${on - n}`, W / 2, H / 2 + 12); }
+    map.needsUpdate = true;
+  }
+  private drawDial(n: number): void {
+    const key = String(n); if (this.dial.key === key) return; this.dial.key = key; const { g, map } = this.dial, cx = 256, cy = 256, most = n * 2, ang = (v: number) => Math.PI + (v / most) * Math.PI;
+    g.fillStyle = "#fff4dc"; g.fillRect(0, 0, 512, 280); const arc = (a: number, b: number, c: string) => { g.fillStyle = c; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 240, ang(a), ang(b)); g.fill(); }; arc(0, n, "#58c878"); arc(n, n + 0.5, "#ffc23a"); arc(n + 0.5, most, "#e8413c"); g.fillStyle = "#fff4dc"; g.beginPath(); g.arc(cx, cy, 158, Math.PI, 0); g.fill(); g.fillStyle = "#1a1420"; g.textAlign = "center"; g.textBaseline = "middle"; const step = most > 10 ? 2 : 1; for (let i = 0; i <= most; i += step) { const a = ang(i); g.save(); g.translate(cx + Math.cos(a) * 199, cy + Math.sin(a) * 199); g.rotate(a + Math.PI / 2); g.font = `900 ${i === n ? 74 : 44}px system-ui, sans-serif`; if (i && i < most) g.fillText(String(i), 0, 0); g.restore(); }
+    map.needsUpdate = true;
+  }
+
+  override thing(t: Thing): THREE.Object3D | null {
+    if (t.kind !== "case") return null;
+    const g = new THREE.Group(), b = new THREE.Group(), c = Math.abs(Math.round(t.a * 7)) % 3, hide = surface("paint", { color: ["#a8603a", "#3f7a8a", "#8a3f5a"][c], own: true, wear: 1, rough: 0.5 }), strap = mat("#4a2a20", { rough: 0.7 }); g.add(b);
+    put(b, bevel(1.15, 0.86, 0.62, 0.1), hide, 0, 0.45, 0); for (const x of [-0.32, 0.32]) put(b, bevel(0.12, 0.9, 0.66, 0.03), strap, x, 0.45, 0); for (const x of [-0.32, 0.32]) put(b, bevel(0.16, 0.12, 0.05, 0.015), brass, x, 0.62, 0.34); for (const x of [-1, 1]) for (const y of [0.08, 0.82]) put(b, bevel(0.16, 0.16, 0.66, 0.04), brass, x * 0.51, y, 0); const h = put(b, shape("ear", () => new THREE.TorusGeometry(1, 0.17, 12, 28, Math.PI)), strap, 0, 0.88, 0, 0.17); h.scale.set(0.2, 0.15, 0.24); put(b, puck(0.15, 0.02, 0.004, 20), mat("#ffd23e"), 0.03, 0.5, 0.315).rotation.x = Math.PI / 2; still(b); g.userData.free = () => b.userData.free?.();
+    return g;
+  }
+  override moveThing(t: Thing, o: THREE.Object3D, dt: number): void { if (t.kind !== "case") return; const d = Math.atan2(Math.sin(-t.a - o.rotation.y), Math.cos(-t.a - o.rotation.y)); o.rotation.y += d * Math.min(1, dt * 14); if (t.n) o.position.y = t.z - this.sag; }
+
+  override player(a: Actor, p: Player, pose: HeroPose, _dt: number): void {
+    const s = this.k.state(), up = p.tag === 1;
+    if (up) a.hero.lift(-this.sag - Math.sin(this.tilt) * (a.x - (this.lift()?.x ?? 0))); else a.hero.lift(0);
+    if (p.meter > 0) { pose.body = "fall"; pose.spin = 0; pose.lean = 0.5; }
+    else if (up && s.beat === DOWN) { pose.body = "fall"; pose.arms = "up"; pose.spin = Math.sin(this.time * 12 + a.x) * 0.5; }
+    else if (up && s.beat === UP) pose.body = "cheer";
+    else if (up && s.beat === CALL && this.load() > (this.lift()?.n ?? 9)) pose.spin = Math.sin(this.time * 34 + a.x * 3) * 0.16;
+    if (this.blamed < 2.6 && a.id === this.guilty) { this.finger.visible = true; this.finger.position.set(a.x, a.z + 2.9 + Math.sin(this.time * 9) * 0.2, a.y); this.finger.rotation.y = this.time * 3; }
+  }
+
+  private showBoard(on: number, t: Thing): void {
+    const s = this.k.state(), p = s.players.get(this.k.me), L = this.k.content().lift.main; this.board.hidden = s.phase !== "playing";
+    if (this.board.hidden) return;
+    const left = Math.max(0, s.clock - (s.beat === WAITING ? lastCall(L) : 0)), extra = on - t.n, me = p?.tag === 1, name = s.players.get(this.guilty)?.name ?? "Somebody", ride = s.beat === UP || s.beat === DOWN;
+    setText(this.clock, ride ? (s.beat === UP ? "↑" : "↓") : String(Math.ceil(left))); setText(this.count, `${on}/${t.n}`);
+    const say = ride ? (s.beat === UP ? (me ? `+${t.v}!` : "There they go!") : this.guilty === this.k.me ? "It was you!" : this.guilty ? `Thanks, ${name}!` : "One too many!") : s.beat === CALL ? (extra > 0 ? (me ? `Jump! ${extra} too many` : `${extra} too many!`) : extra === 0 ? "Just right" : "Going up") : t.target ? `Last ride: one place, +${t.v}` : extra > 0 ? `${extra} too many!` : extra === 0 ? "Full!" : `${-extra} ${extra === -1 ? "place" : "places"} · +${t.v}`;
+    setText(this.says, say); const b = this.board.classList; b.toggle("hot", s.beat === CALL || (!ride && left < 2.5)); b.toggle("bad", extra > 0 || s.beat === DOWN); b.toggle("good", s.beat === UP || (!ride && extra === 0));
+    if (!ride && left < 3.2) { const n = Math.ceil(left * (s.beat === CALL ? 2 : 1)); if (n !== this.lastTick) sound("tick", 0.6, s.beat === CALL ? 1.5 : 1.1); this.lastTick = n; }
+  }
   override update(dt: number): void {
-    super.update(dt);
-    const s = this.k.state(), t = this.lift();
-    if (!t) return;
-    const L = this.k.content().lift.main, waiting = s.beat === WAITING || s.beat === CALL, on = [...s.players.values()].filter((p) => p.alive && p.tag === 1).length, full = on > t.n, left = Math.max(0, s.clock);
-    // Too many: it shakes, hangs a little lower, and complains.
-    const shake = full && waiting ? 0.05 : s.beat === DOWN && t.z > -0.4 ? 0.12 : 0;
-    this.plate3.position.set((Math.random() - 0.5) * shake, (waiting ? (full ? -0.06 : 0) : t.z) , (Math.random() - 0.5) * shake);
-    this.creak -= dt; if (full && waiting && this.creak < 0 && s.phase === "playing") { this.creak = 0.7; sound("creak", 0.4, 1 + Math.random() * 0.3); }
-    const color = !waiting ? (s.beat === UP ? "#7dff9a" : "#ff5a4b") : full ? "#ff5a4b" : on === t.n ? "#ffd84a" : "#7dff9a";
-    this.glow.material.color.set(color); this.glow.material.opacity = waiting ? 0.75 + 0.25 * Math.sin(this.time * (full ? 18 : 5)) : 0.4;
-    this.riders = on;
-    this.showBoard(t, on, left, color);
-    const call = s.beat === CALL, duration = lastCall(L);
-    const fraction = call ? left / duration : (left - duration) / (L.wait * 1.15 - duration);
-    this.lamps.forEach((lamp, i) => {
-      lamp.material.color.set(!waiting ? color : i < Math.ceil(fraction * LAMPS) ? (call ? color : "#fff1a8") : "#453a4a");
-      lamp.scale.setScalar(call ? 0.24 : 0.17);
-    });
-    const n = Math.ceil(left);
-    if (waiting && s.phase === "playing" && n !== this.lastTick && !(call && n === Math.ceil(duration)) && n > 0 && n <= 3) sound("tick", 0.9, 1 + (3 - n) * 0.12);
-    this.lastTick = n;
+    super.update(dt); this.blamed += dt; if (this.blamed > 2.6) this.finger.visible = false;
+    const s = this.k.state(), t = this.lift(); if (!t || !this.car) return;
+    const on = this.load(), extra = on - t.n, F = this.k.fx, ride = s.beat === UP || s.beat === DOWN; this.showBoard(on, t); this.drawDeck(t.n, on); this.drawDial(t.n);
+    // It leans to the side where they stand, and hangs lower the more there are.
+    let lean = 0; for (const p of s.players.values()) if (p.alive && p.tag === 1) lean += p.x - t.x; for (const o of s.things.values()) if (o.kind === "case" && o.n) lean += o.x - t.x;
+    const nervous = extra > 0 && !ride ? 0.014 * Math.min(3, extra) : 0, want = Math.max(-0.05, Math.min(0.05, -lean * 0.0055)) + Math.sin(this.time * 27) * nervous * 0.6 + (s.beat === UP ? Math.sin(this.time * 7) * 0.012 : 0) + (s.beat === DOWN ? Math.sin(this.time * 15) * 0.06 : 0);
+    for (let q = Math.min(dt, 0.05); q > 0; q -= 0.01) { const h = Math.min(q, 0.01); this.tiltV += ((want - this.tilt) * 130 - this.tiltV * 7) * h; this.tilt += this.tiltV * h; const to = Math.min(2.1, on / Math.max(1, t.n)) * (Math.PI / 2), w = to + (extra > 0 ? Math.sin(this.time * 31) * 0.05 : 0); this.pointV += ((w - this.point) * 90 - this.pointV * 7) * h; this.point += this.pointV * h; }
+    this.sag += ((ride ? 0 : Math.min(0.24, on * 0.02 + Math.max(0, extra) * 0.05)) - this.sag) * Math.min(1, dt * 9);
+    this.needle.rotation.z = Math.PI / 2 - Math.min(Math.PI + 0.06, this.point); this.car.position.y = t.z - this.sag; this.car.rotation.z = this.tilt; this.wheel.rotation.z -= dt * (s.beat === UP ? 9 : 0);
+    this.shut += ((s.beat === WAITING ? 0 : 1) - this.shut) * Math.min(1, dt * 11); for (const g of this.gates) { g.visible = this.shut > 0.03; g.scale.y = Math.max(0.03, this.shut); }
+    // Cables tremble when it is too much.
+    const top = 5 * HIGH - 1.9, low = this.car.position.y + 4.5; this.cable.visible = s.beat !== DOWN; this.rest.visible = s.beat === DOWN; this.cable.position.set(Math.sin(this.time * 50) * nervous * 1.6, low, t.y); this.cable.scale.set(1, Math.max(0.1, top - low), 1); this.rest.rotation.z = Math.sin(this.time * 8) * 0.5;
+    const hot = extra > 0 && !ride, c = s.beat === DOWN || hot ? (Math.sin(this.time * 16) > 0 ? "#ff3a2a" : "#7a1a1a") : extra === 0 ? "#6aff9a" : "#ffcf7a", { hx } = cab(t); this.lamps.forEach((i, q) => this.lights.set(i, { x: (q ? 1 : -1) * (hx + 0.12), y: 2.6 + (s.beat === UP ? t.z : 0), z: t.y - 1, color: c, size: 2.4, pool: 3.8, power: hot ? 1 : 0.55, floor: s.beat === UP ? t.z : 0 }));
+    const m = mat(hot || s.beat === DOWN ? "#ff4a3a" : extra === 0 ? "#6aff9a" : "#ffdf9a", { glow: 2.2 }), off = mat("#5a4a3a", { glow: 0.2 }); this.bulbs.forEach((b, i) => { const y = i >> 1; b.material = s.beat === UP ? ((y + Math.floor(this.time * 14)) % 3 ? off : m) : hot ? (Math.sin(this.time * 16) > 0 ? m : off) : y < Math.ceil((6 * s.clock) / Math.max(1, this.k.content().lift.main.wait)) ? m : off; });
+    if (hot && (this.creak -= dt) < 0) { this.creak = 0.62; sound("creak", 0.6, 1 + Math.random() * 0.3); F.dust(t.x + (Math.random() - 0.5) * 4, t.y, 2, { y: 4.4, color: "#c9b8a8" }); if (Math.random() < 0.6) F.sparks(t.x, 4.8, t.y, 5, "#ffd07a", { speed: 3, up: 2 }); }
+    if (s.beat === DOWN && t.z < -0.4) { this.rode += dt; if (this.rode > 0.03) { this.rode = 0; for (const q of [-1, 1]) F.sparks(t.x + q * hx, this.car.position.y + 2.5, t.y - 1.4, 2, "#ffb04a", { speed: 2, up: 9 }); } }
   }
-  override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
-    const s = this.k.state();
-    if (!p.tag || s.phase !== "playing") return;
-    if (p.tag === 2) {
-      if (p.meter > 0) { pose.body = "fall"; pose.arms = "up"; }
-      return;
-    }
-    if (s.beat === UP) { pose.body = "cheer"; pose.aim = Math.PI / 2; }
-    if (s.beat === DOWN) {
-      const t = this.lift(), k = 1 - s.clock / this.k.content().lift.main.ride;
-      // For a moment they hang above it, and look at you.
-      if (k < 0.2) { pose.aim = Math.PI / 2; pose.arms = "up"; } else { pose.body = "fall"; pose.spin = Math.sin(this.time * 9 + a.x * 5) * 0.8; a.hero.obj.position.y = (t?.z ?? a.z) + Math.min(1.6, (k - 0.2) * 6); if (Math.random() < dt * 5) this.k.fx.burst(a.x, a.hero.obj.position.y + 1, a.y, 1, "#ffffff", { speed: 2, up: 7, size: 0.15 }); }
-    } else if (this.full()) { pose.arms = "up"; pose.spin = Math.sin(this.time * 24 + a.x * 9) * 0.13; }
-  }
-  private full(): boolean { const t = this.lift(); return !!t && [...this.k.state().players.values()].filter((p) => p.alive && p.tag === 1).length > t.n; }
 
   override event(f: Fx): boolean {
-    if (f.k !== "do") return false;
-    const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.45, a = this.k.actor(f.id);
-    if (f.what === "ready") sound("ding", 0.6);
-    if (f.what === "call") sound("doors", 0.95);
-    if (f.what === "jump") {
-      sound("leap", mine ? 1 : near);
-      F.burst(f.x, 0.25, f.y, 7, this.k.state().players.has(f.id) ? this.k.color(f.id) : "#ffe4ab", { speed: 3, up: 3, life: 0.35 });
-      if (f.n === this.lift()?.n) sound("ding", 0.85, 1.45);
-      if (mine) navigator.vibrate?.(30);
+    const F = this.k.fx, t = this.lift(), feel = (window as any).minigames?.view?.feel, D = -this.k.content().lift.main.drop;
+    if (f.k === "back") { F.smoke(f.x, 0.6, f.y, 6, this.rode < 0 ? "#6a6470" : "#e8dcc8", { speed: 1.6, up: 1.2, size: 0.7, alpha: 0.5 }); sound("plop", this.k.near(f.x, f.y) * 0.4, 1.2); return true; }
+    if (f.k !== "do" || !t) return false;
+    const mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.6, a = f.id ? this.k.actor(f.id) : undefined;
+    switch (f.what) {
+      case "ready": this.guilty = ""; this.blamed = 9; if (this.k.state().phase === "playing") sound("ding", 0.6, t.target ? 0.75 : 1); break;
+      case "on": case "off": { const extra = f.n - t.n; if (f.what === "on") { pubSound("thud", near * 0.35, 1.7); this.tiltV += (f.x - t.x) * -0.12; if (extra === 0) sound("ding", 0.6, 1.5); if (extra === 1) { sound("honk", 0.7); F.shake(0.15); } } else sound("plop", near * 0.3, 1.5); break; }
+      case "push": a?.hero.act("throw"); play("dash", near, 0.7); break;
+      case "miss": a?.hero.act("throw"); play("throw", near * 0.6); break;
+      case "kick": pubSound("kick", near + 0.1); F.star(f.x, 0.6, f.y, 1.2, "#fff0b0"); F.dust(f.x, f.y, 4, { a: f.a + Math.PI, cone: 1.2 }); break;
+      case "call": sound("doors", 1); F.shake(0.15); break;
+      case "jump": sound("leap", near + 0.1); a?.hero.act("dash"); F.dust(f.x, f.y, 5, { color: "#e8dcc8" }); if (f.n === t.n) { sound("ding", 0.8, 1.5); F.ring(f.x, f.y, 2.2, "#7dffaa", 0.5); } break;
+      case "up": pubSound("motor", 0.9); sound("ding", 0.8, 1.2); F.confetti(t.x, 2, t.y, 26, { up: 9, speed: 3.5 }); break;
+      case "down": pubSound("snap", 1); sound("whistle", 0.8, 1.1); F.sparks(t.x, 5, t.y, 34, "#ffd07a", { speed: 9, up: 6 }); F.smoke(t.x, 5, t.y, 6, "#d8ccd0", { speed: 3, up: 2, size: 1, alpha: 0.6 }); feel?.hit?.(0.14); F.shake(0.5); navigator.vibrate?.(120);
+        setTimeout(() => { if (this.k.state().beat !== DOWN) return; pubSound("crash", 1); F.shake(0.9); feel?.punch?.(0.8); F.boom(t.x, D + 0.6, t.y, 3.4, "#e8d8c0"); F.smoke(t.x, D + 0.5, t.y, 18, "#cfc4cc", { speed: 7, up: 2.5, size: 1.8, alpha: 0.6 }); F.confetti(t.x, D + 1, t.y, 60, { up: 11, speed: 6, colors: ["#ffffff", "#f4ead8", "#ffffff"] }); }, (0.18 + 1 / 1.75) * this.k.content().lift.main.ride * 1000); break;
+      case "blame": this.guilty = f.id; this.blamed = 0; sound("haha", 0.8, 0.9); break;
+      default: return false;
     }
-    if (f.what === "on") play("chip", near * 0.7, 1);
-    if (f.what === "push") { a?.hero.act("throw"); play("dash", near); }
-    if (f.what === "miss") { a?.hero.act("throw"); play("throw", near); }
-    if (f.what === "up") { sound("ding", 1, 1.2); play("wall", 0.8); if (f.n) for (let i = 0; i < 12; i++) { const q = (i / 12) * 6.283; F.burst(Math.cos(q) * 2.6, 0.2, Math.sin(q) * 2.6, 3, ["#7dff9a", "#ffd84a", "#ffffff"][i % 3], { speed: 3, up: 9, size: 0.2, life: 0.9 }); } }
-    if (f.what === "down") { sound("creak", 1, 0.8); play("fall", 1); setTimeout(() => { play("smash", 1, 2); play("boom", 0.7, 2); F.shake(0.7); F.burst(0, -1, 0, 40, "#b9a58a", { speed: 5, up: 14, size: 0.4, life: 1 }); }, 1150); F.shake(0.5); if (this.k.state().players.get(this.k.me)?.tag === 1) navigator.vibrate?.([80, 60, 250]); }
     return true;
   }
-  override buttons(p: Player): [string, string] {
-    const s = this.k.state(), t = this.lift();
-    if (s.beat === WAITING || !p.tag) return ["Push", ""];
-    if (s.beat !== CALL || p.tag !== 1 || !t) return ["", ""];
-    const extra = this.riders - t.n, points = jumpPoints(this.k.content().lift.main, extra);
-    return ["", `Jump +${points}`];
-  }
-  override how(): [string, string] {
-    const l = this.k.content().lift.main;
-    return ["Push", lastCall(l) ? `Jump +${l.exit} · Save the lift +${l.exit + l.rescue}` : ""];
-  }
-  override ready(p: Player, button: 0 | 1): number { return button ? 1 : 1 - p.dashCd / this.k.content().lift.main.pause; }
+  override buttons(p: Player): [string, string] { const s = this.k.state(), t = this.lift(), L = this.k.content().lift.main; return s.beat === CALL && p.tag === 1 && t ? ["", `Jump +${jumpPoints(L, this.load() - t.n)}`] : s.beat === UP || s.beat === DOWN ? ["", ""] : ["Push", ""]; }
+  override how(): [string, string] { return ["Push people, or a suitcase", "Jump off when the bell rings"]; }
+  override ready(p: Player, b: 0 | 1): number { return b ? 1 : 1 - p.dashCd / this.k.content().lift.main.pause; }
   override score(p: Player): string { return String(Math.round(p.score)); }
+  override textAt(x: number, y: number): [number, number, number] { const t = this.lift(), s = this.k.state(); return [x, 2.3 + (t && (s.beat === UP || s.beat === DOWN) && Math.abs(x - t.x) < cab(t).hx && y - t.y < cab(t).hy ? t.z : 0), y]; }
+  override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
+    const s = this.k.state(), t = this.lift(), r = s.r, { hx, hy } = hall(r), aspect = innerWidth / Math.max(1, innerHeight), half = Math.tan((23 * Math.PI) / 180), tall = aspect < 1;
+    const need = Math.max((hx + 0.9) / (half * aspect) - hy * 0.35, 15.5), d = Math.min(need, tall ? 19 : 99), room = Math.max(0, hx + 0.7 - d * half * aspect), x = overview || !self ? 0 : Math.max(-room, Math.min(room, at.x)) + (room ? 0 : at.x * 0.05);
+    const ride = t && (s.beat === UP || s.beat === DOWN) ? t.z : 0, y = ride * (self?.tag === 1 || ride < 0 || overview ? 1 : 0.55), k = Math.min(1, Math.abs(ride) / 6), v = this.view; v.x += ((ride ? x * (1 - k) : x) - v.x) * 0.16; v.y += (y - v.y) * (ride < 0 ? 0.5 : 0.3);
+    return { from: [v.x, v.y + (tall ? 0.66 : 0.6) * d * (1 - k * 0.45) + 0.8, 0.4 + d * 0.86 - k * d * 0.12], to: [v.x, v.y + 1.1 + k * 0.7, -hy * 0.24 - k * hy * 0.4] };
+  }
+  override dispose(): void { this.board.remove(); }
 }

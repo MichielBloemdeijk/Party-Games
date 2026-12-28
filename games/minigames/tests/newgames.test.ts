@@ -3,7 +3,8 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
 import { photoCrown, TALL } from "../rules/photo.ts";
-import { CALL, DOWN, UP, WAITING } from "../rules/lift.ts";
+import { BURNT, HOLDING, LOOSE, READY } from "../rules/bitterbal.ts";
+import { CALL, DOWN, UP, WAITING, outside } from "../rules/lift.ts";
 import { HAND } from "../rules/tooslow.ts";
 import { IDLE, type Command, type Fx, type Player } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -54,80 +55,110 @@ describe("Swap Shot", () => {
   });
 });
 
+describe("The Last Bitterbal", () => {
+  /** One ball on the first mat, worth 8, and somebody next to it. */
+  function table(n = 3) {
+    const g = round("bitterbal", n), B = g.sim.content.bitterbal.main;
+    g.run(B.fly + B.hot * 1.6 + 0.4);
+    const t = [...g.s.things.values()].find((o) => o.kind === "ball" && o.n === READY)!;
+    t.v = 8;
+    g.people.forEach((p, i) => put(p, -4 + i * 4, -6.4));
+    return { ...g, B, t };
+  }
+  it("takes a moment to grab, and then you eat it bite by bite while you hold", () => {
+    const { people: [a], run, t, B } = table();
+    put(a, t.x + 1, t.y);
+    run(B.grab + 0.1, [{ a: true }]);
+    expect(a.tag).toBe(HOLDING);
+    const before = a.score;
+    run(1);
+    expect(a.score).toBe(before);
+    run(9, [{ a: true }]);
+    expect(a.score).toBeGreaterThanOrEqual(8);
+    expect(a.tag).toBe(0);
+  });
+  it("burns both when two people grab the same one", () => {
+    const { people: [a, b], run, t } = table();
+    put(a, t.x + 1, t.y); put(b, t.x - 1, t.y);
+    run(0.1, [{ a: true }, { a: true }]);
+    expect([a.tag, b.tag]).toEqual([BURNT, BURNT]);
+    expect(t.n).toBe(LOOSE);
+  });
+  it("rolls out of your hands when somebody dashes into you", () => {
+    const { people: [a, b], run, t, B } = table();
+    put(a, t.x + 1, t.y);
+    run(B.grab + 0.1, [{ a: true }]);
+    put(b, a.x + 2.2, a.y, Math.PI);
+    run(0.4, [{}, { b: true, mx: -1 }]);
+    expect(a.tag).not.toBe(HOLDING);
+    expect(t.owner).toBe("");
+  });
+  it("is over as soon as the last one is eaten", () => {
+    const { s, people: [a], run, sim } = round("bitterbal", 3, (c) => { c.bitterbal.main.time = 20; }), B = sim.content.bitterbal.main;
+    run(B.time - B.last + B.fly + B.hot * 1.8 + 0.3);
+    const last = [...s.things.values()].find((o) => o.target === "last")!;
+    put(a, last.x + 1, last.y); a.shield = 99;
+    run(B.grab + 0.1, [{ a: true }]);
+    expect(a.hold).not.toBe("");
+    last.v = 1;
+    run(3, [{ a: true }]);
+    expect(sim.state.phase).not.toBe("playing");
+  });
+});
+
 describe("Cheers", () => {
   function bar() {
-    const g = round("cheers", 3);
-    const [a, b, c] = g.people, tap = [...g.s.things.values()].find((t) => t.kind === "tap")!;
-    tap.x = 0; tap.y = 0;
-    put(a, 1.1, 0); put(b, 1.1, 1); put(c, 1.1, 2.2);
-    a.meter = 0.8; b.meter = 0.1; c.meter = 0.5;
-    g.s.clock = 2;
-    return { ...g, a, b, c, tap };
+    const g = round("cheers", 3), [a, b, c] = g.people, C = g.sim.content.cheers.main;
+    for (const t of g.s.things.values()) if (t.kind === "tap") t.n = 0;
+    put(a, 0, 0); put(b, 0, 1.3); put(c, 0, -4);
+    a.meter = 0.8; b.meter = 0.4; c.meter = 0.5;
+    g.s.clock = 5;
+    return { ...g, a, b, c, C };
   }
-  it("passes the barrel and the next clink to open glasses, then pays the covered glass once", () => {
-    const { run, a, b, c, tap, sim } = bar();
-    a.barrierCd = 1;
-    run(DT, [{ b: true }]);
-    expect(tap.owner).toBe("f1");
-    run(DT, [{ a: true }, { a: true }]);
-    expect(b.meter).toBeCloseTo(0.3);
-    expect(c.meter).toBeCloseTo(0.3);
-    sim.shove(a, 1, 0, 12);
-    run(1, [{ mx: 1 }]);
-    expect([a.meter, a.score]).toEqual([0.8, 0]);
-    run(1.1);
-    expect([a.score, a.hold]).toEqual([68, ""]);
-    expect(a.meter).toBeCloseTo(0.44, 1);
+  it("makes two glasses equal, and some of it goes over the edge", () => {
+    const { run, a, b, C } = bar();
+    run(DT * 2, [{}, { a: true }]);
+    expect(b.meter).toBeCloseTo(0.6 * (1 - C.slosh), 1);
+    expect(a.meter).toBeCloseTo(b.meter, 1);
   });
-  it("needs a fresh press after Push changes to Cover", () => {
-    const { run, a, s, sim } = bar();
-    s.clock = sim.content.cheers.main.coverTime + 0.1;
-    run(0.3, [{ b: true }]);
-    expect(a.hold).toBe("");
-    run(DT); run(DT, [{ b: true }]);
-    expect(a.hold).toBe("covered");
+  it("needs beer in your glass to say cheers", () => {
+    const { run, a, b, C } = bar();
+    b.meter = C.least - 0.05;
+    run(DT * 2, [{}, { a: true }]);
+    expect(a.meter).toBeCloseTo(0.8, 1);
   });
-  it("passes the tap to the next player only when you actually clink", () => {
-    const { run, a, b, tap, s } = bar();
-    s.clock = 6;
-    put(b, 4, 0);
-    run(DT, [{ a: true }]);
-    expect(tap.owner).toBe("f0");
-    put(b, 1.1, 1);
-    run(DT); run(DT, [{ a: true }]);
-    expect(tap.owner).toBe("f1");
-    expect(b.meter).toBeGreaterThan(a.meter);
-    run(a.dashCd + 0.1);
-    expect(tap.owner).toBe("f0");
-  });
-  it("shares with the nearest open glass even when a fuller one is within reach", () => {
-    const { run, a, b, c, tap } = bar();
-    tap.x = 5;
-    put(a, -1.6, 0); put(b, 0, 0); put(c, 1, 0);
-    run(DT, [{}, { a: true }]);
-    expect([a.meter, b.meter, c.meter]).toEqual([0.8, 0.3, 0.3]);
-  });
-  it("lets a late ghost bump a covered player without spilling the secured glass", () => {
-    const { sim, s, run, a } = bar();
-    run(DT, [{ b: true }]);
-    sim.addPlayer("late", "Late"); sim.enter("late");
-    const ghost = s.players.get("late")!;
-    expect(ghost.ghost).toBe(true);
-    sim.apply("late", { ...IDLE, a: true }, DT);
-    expect(a.vx).toBeGreaterThan(0);
-    run(2.1);
-    expect([a.score, ghost.score]).toEqual([68, 0]);
-  });
-  it("doubles both offers on the last toast and stops taking orders", () => {
-    const { run, a, b, c, s, sim } = bar();
-    s.beat = sim.content.cheers.main.toasts - 1;
-    s.clock = 0.05;
+  it("a hand on your glass throws the other one on the floor", () => {
+    const { run, a, b, C } = bar();
     run(0.1, [{ b: true }]);
-    expect([a.score, c.score]).toEqual([136, 100]);
-    const after = [a.meter, b.meter, c.meter];
-    run(0.4, [{ a: true }, { b: true }]);
-    expect([a.meter, b.meter, c.meter]).toEqual(after);
-    expect(a.score).toBe(136);
+    run(DT * 2, [{ b: true }, { a: true }]);
+    expect(a.meter).toBeCloseTo(0.8, 1);
+    expect(b.meter).toBeCloseTo(0.4 * (1 - C.blocked), 1);
+    expect(b.stun).toBeGreaterThan(0.4);
+  });
+  it("but with that hand still on it you drink nothing at the toast", () => {
+    const { run, a, c, s, C } = bar();
+    s.clock = 0.1;
+    run(0.2, [{ b: true }]);
+    expect([a.score, c.score]).toEqual([Math.round(80 * C.covered), 50]);
+  });
+  it("lets you slip on a puddle, unless you walk slowly", () => {
+    const { sim, run, a, c, C } = bar();
+    a.meter = c.meter = 1;
+    sim.shove(a, 0, 1, 30); run(0.5);
+    const wet = [...sim.state.things.values()].find((t) => t.kind === "wet")!;
+    expect(wet).toBeTruthy();
+    a.x = 6; wet.x = 0; wet.y = -4; wet.v = 9; wet.owner = "";
+    put(c, -1.8, -4); run(0.8, [{}, {}, { mx: 0.4 }]);
+    expect(c.stun).toBe(0);
+    put(c, -1.8, -4); run(0.35, [{}, {}, { mx: 1 }]);
+    expect(c.stun).toBeGreaterThan(0);
+    expect(C.slipFrom).toBeGreaterThan(C.calm);
+  });
+  it("doubles the last toast", () => {
+    const { run, c, s, C } = bar();
+    s.beat = C.toasts - 1; s.clock = 0.05;
+    run(0.1);
+    expect(c.score).toBe(100);
   });
 });
 
@@ -223,87 +254,69 @@ describe("Group Photo", () => {
 });
 
 describe("One Too Many", () => {
-  const ride = (on: number) => {
-    const g = round("lift", 5), lift = [...g.s.things.values()].find((t) => t.kind === "lift")!;
-    lift.n = 2;
-    g.people.forEach((p, i) => { p.score = 5; put(p, i < on ? (i - 1) * 1.1 : g.s.r * 0.9 * Math.cos(i), i < on ? 0 : g.s.r * 0.9 * Math.sin(i)); });
-    g.s.clock = 0.05; g.run(0.2);
-    return g;
+  /** A lift for so many, with the first few in it and the others at the front of the landing. */
+  const hotel = (n: number, on: number, room: number, clock: number) => {
+    const g = round("lift", n), all = [...g.s.things.values()], t = all.find((o) => o.kind === "lift")!, bags = all.filter((o) => o.kind === "case");
+    t.n = room;
+    g.people.forEach((p, i) => { p.score = 5; if (i < on) put(p, t.x + (i - (on - 1) / 2) * 1.4, t.y); else put(p, (i - n / 2) * 1.6, t.y + t.r * 0.8 + 3.4); });
+    g.s.clock = clock;
+    return { ...g, t, bags, L: g.sim.content.lift.main };
   };
-  const lastCall = (riders = 2, held = false) => {
-    const g = round("lift", 4), t = [...g.s.things.values()][0];
-    t.n = 1;
-    g.people.forEach((p, i) => { p.score = 5; put(p, i < riders ? i * 1.4 - 0.7 : (i === 2 ? 1 : -1) * (t.r + 0.9), 0); });
-    g.s.clock = g.sim.content.lift.main.call + 0.2;
-    g.run(0.3, [{ b: held }]);
-    return { ...g, t };
-  };
-  it("locks boarding at the bell but lets one rider save another by jumping", () => {
-    const { sim, s, people: [a, b, c], t, run } = lastCall();
-    expect(s.beat).toBe(CALL);
-    run(0.18, [{ b: true }, { mx: 1 }, { mx: -1 }]);
-    expect(a.z).toBeGreaterThan(0);
-    run(0.65, [{ mx: 1 }, { mx: 1 }, { mx: -1 }]);
-    expect(a.z).toBe(0);
-    expect(Math.hypot(a.x, a.y)).toBeGreaterThan(t.r);
-    run(s.clock + 0.1, [{ b: true, mx: 1 }, { mx: 1 }, { mx: -1 }]);
+  it("goes up with just enough people, and gives them points", () => {
+    const { s, people, run, t } = hotel(5, 2, 2, 0.05);
+    run(0.2);
     expect(s.beat).toBe(UP);
-    expect(t.owner).toBe("f0");
-    expect([a.score, b.score, c.score]).toEqual([5 + sim.content.lift.main.exit + sim.content.lift.main.rescue, 5 + t.v, 5]);
+    expect([people[0].score, people[4].score]).toEqual([5 + t.v, 5]);
+  });
+  it("falls with one too many, and says who it was", () => {
+    const { s, people, run, t, L } = hotel(5, 2, 2, 3);
+    run(0.1);
+    put(people[2], t.x, t.y + 1);
+    run(0.1); s.clock = 0.01; run(0.1);
+    expect(s.beat).toBe(DOWN);
+    expect(t.owner).toBe("f2");
+    expect([people[0].score, people[4].score]).toEqual([5 - L.fine, 5 + L.safe]);
+  });
+  it("counts a suitcase as somebody, and pays whoever kicked it in", () => {
+    const { s, people, run, t, bags, L } = hotel(5, 2, 2, 3);
+    const bag = bags[0], p = people[4];
+    Object.assign(bag, { x: t.x, y: t.y + t.r * 0.8 + 0.7 }); put(p, bag.x, bag.y + 1.2, -Math.PI / 2);
+    run(DT, [{}, {}, {}, {}, { a: true }]); run(0.6);
+    expect([bag.n, bag.owner]).toEqual([1, "f4"]);
+    s.clock = 0.01; run(0.1);
+    expect(s.beat).toBe(DOWN);
+    expect(p.score).toBe(5 + L.safe + L.sabotage);
+  });
+  it("locks the gates at the bell, but lets one rider save the others by jumping", () => {
+    const { s, people: [a, b, c], run, t, L } = hotel(4, 2, 1, 2.2);
+    run(0.3);
+    expect(s.beat).toBe(CALL);
+    run(0.1, [{ b: true }, { mx: 1 }, { my: -1 }]);
+    expect(a.z).toBeGreaterThan(0);
+    run(0.7, [{}, { mx: 1 }, { my: -1 }]);
+    expect(outside(t, a.x, a.y)).toBeGreaterThan(0);
+    expect(outside(t, c.x, c.y)).toBeGreaterThan(0);
     run(s.clock + 0.1);
-    expect(s.beat).toBe(WAITING);
-    expect(a.tag).toBe(0);
-    expect(t.owner).toBe("");
+    expect([s.beat, t.owner]).toEqual([UP, "f0"]);
+    expect([a.score, b.score]).toEqual([5 + L.exit + L.rescue, 5 + t.v]);
+    run(s.clock + 0.1);
+    expect([s.beat, a.tag, t.owner]).toEqual([WAITING, 0, ""]);
   });
   it("only pays one rescue when two people jump together", () => {
-    const { sim, people: [a, b], t, run } = lastCall(3);
-    run(0.1, [{ b: true }, { b: true }]);
-    const { exit, rescue } = sim.content.lift.main;
-    expect(a.score + b.score).toBe(10 + 2 * exit + rescue);
-    expect(t.owner).toBe("f1");
-  });
-  it("keeps the next ride sized for the riders when ghosts join", () => {
-    const { sim, s, run } = round("lift", 2), t = [...s.things.values()][0];
-    for (let i = 0; i < 6; i++) {
-      const id = `late${i}`;
-      sim.addPlayer(id, id);
-      sim.enter(id);
-      expect(s.players.get(id)?.ghost).toBe(true);
-    }
-    s.clock = 0.1;
-    run(sim.content.lift.main.ride + 0.3);
-    expect(t.a).toBe(2);
-    expect(t.n).toBe(1);
-  });
-  it("never pays twice, even if the lift still crashes", () => {
-    const { sim, s, people: [a, b], run } = lastCall(3);
-    run(0.1, [{ b: true }]);
-    run(0.2);
-    run(s.clock + 0.1, [{ b: true }]);
-    expect(s.beat).toBe(DOWN);
-    expect(a.score).toBe(5 + sim.content.lift.main.exit);
-    expect(b.score).toBe(5 - sim.content.lift.main.fine);
-    expect(a.falls).toBe(0);
+    const { people: [a, b], run, L } = hotel(4, 3, 1, 2.2);
+    run(0.3); run(0.1, [{ b: true }, { b: true }]);
+    expect(a.score + b.score).toBe(10 + 2 * L.exit + L.rescue);
   });
   it("does not jump for a button held since before the bell", () => {
-    const { s, people: [a], run } = lastCall(2, true);
-    run(s.clock + 0.1, [{ b: true }]);
-    expect(s.beat).toBe(DOWN);
-    run(0.1, [{ b: true }]);
-    expect(a.tag).toBe(1);
+    const { s, people: [a], run } = hotel(4, 2, 1, 2.2);
+    run(0.3, [{ b: true }]); run(s.clock + 0.1, [{ b: true }]);
+    expect([s.beat, a.tag]).toEqual([DOWN, 1]);
   });
-  it("goes up with just enough people, and gives them points", () => {
-    const { s, people } = ride(2);
-    expect(s.beat).toBe(UP);
-    expect(people[0].score).toBeGreaterThan(5); expect(people[4].score).toBe(5);
-  });
-  it("falls with one too many", () => {
-    const { s, people, run } = ride(3);
-    expect(s.beat).toBe(DOWN);
-    expect(people[0].score).toBeLessThan(5); expect(people[4].score).toBeGreaterThanOrEqual(5);
-    run(2.5);
-    for (const p of people) expect(p.z).toBe(0);
-    expect(Math.hypot(people[0].x, people[0].y)).toBeGreaterThan(3);
+  it("keeps the next ride sized for the riders when ghosts join", () => {
+    const { sim, s, run, t, L } = hotel(2, 0, 1, 0.1);
+    for (let i = 0; i < 6; i++) { sim.addPlayer(`late${i}`, `late${i}`); sim.enter(`late${i}`); expect(s.players.get(`late${i}`)?.ghost).toBe(true); }
+    run(L.ride + 0.3);
+    expect([t.a, t.n]).toEqual([2, 1]);
   });
 });
 
