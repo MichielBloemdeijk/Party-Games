@@ -5,7 +5,7 @@ import { C, H } from "../parts.ts";
 import { cellOf, COLS, ROWS } from "./art.ts";
 import { frond, leaf, letters, shine, swinging } from "./deco.ts";
 import { of } from "./hull.ts";
-import { ball, box, cone, cyl, fuse, glow, group, mesh, ring } from "./kit.ts";
+import { ball, box, cone, cyl, fuse, glow, group, halos, mesh, ring } from "./kit.ts";
 import type { Live } from "./pieces.ts";
 import { stickerInk } from "./stickers.ts";
 
@@ -79,16 +79,12 @@ export const THEME_DECOR: Record<number, Decor> = {
     walls(live, has, (g, n) => { const m = new THREE.MeshBasicMaterial({ color: cols[n] }); strips.push(m); for (const y of [0.05, 2.56]) g.add(mesh(new THREE.CapsuleGeometry(0.02, C - 0.4, 3, 6), m, [0, y, 0.04], [0, 0, Math.PI / 2])); for (const s of [-1, 1]) g.add(mesh(new THREE.CapsuleGeometry(0.014, 2.2, 3, 6), m, [s * (S - 0.16), 1.3, 0.06])); });
     for (const [x, y] of corners(has).slice(0, 2)) { const b = group(mesh(box(0.5, 1.05, 0.4, 0.03), of("#262238", "cloth"), [0, 0.521, 0]), ...[[0.33, 0.18], [0.78, 0.13]].flatMap(([h, r]) => [mesh(ring(r, 0.02, 26), of("#cfd6e2", "metal"), [0, h, 0.2]), mesh(new THREE.SphereGeometry(r * 0.95, 20, 10, 0, TAU, 0, 1.1), of("#3a3450", "rubber"), [0, h, 0.12], [Math.PI / 2, 0, 0], [1, 0.6, 1]), mesh(ball(r * 0.3, 12), of("#ff5fa2", "china"), [0, h, 0.19], [0, 0, 0], [1, 1, 0.5])])); fuse(b); b.position.set(x * (S - 0.36), 0, y * (S - 0.36)); b.rotation.y = Math.atan2(-x, -y); live.add(b); cones2.push(b); }
     const ballM = group(mesh(new THREE.IcosahedronGeometry(0.17, 3), new THREE.MeshStandardMaterial({ color: "#eef2ff", metalness: 0.9, roughness: 0.15, flatShading: true, emissive: "#8a7fd0", emissiveIntensity: 0.35 })), mesh(cyl(0.006, 0.006, 0.2, 5), of("#cfd6e2", "metal"), [0, 0.26, 0])); ballM.position.set(0, H - 0.4, 0); live.add(ballM);
-    // Spots of light on the walls, the floor and the ceiling.
-    const n = software ? 0 : 46, dot = new THREE.CircleGeometry(0.075, 12), spots = new THREE.InstancedMesh(dot, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), Math.max(1, n)), o = new THREE.Object3D(), dirs = Array.from({ length: n }, (_, i) => { const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.399; return [a, y] as const; }), col = new THREE.Color();
-    spots.count = n; spots.raycast = () => {}; spots.frustumCulled = false; dirs.forEach((_, i) => spots.setColorAt(i, col.set(cols[i % 5]))); live.add(spots);
+    // The light that wanders over everything in the room is in the shader, see craft.ts.
+    const col = new THREE.Color();
     return { tick: (_dt, a) => {
       const beat = Math.max(0, Math.sin(a.t * 6.6)) ** 4; ballM.rotation.y = a.t * 0.5;
       strips.forEach((m, i) => { const k = a.t * 0.5 + i * 0.4, j = Math.floor(k) % 5; m.color.set(cols[j]).lerp(col.set(cols[(j + 1) % 5]), k % 1).multiplyScalar(1.1 + beat * 0.7); });
       cones2.forEach((b) => b.scale.set(1 + beat * 0.02, 1 - beat * 0.02, 1 + beat * 0.02));
-      const top = H - 0.4, R = S - 0.1;
-      dirs.forEach(([q, y], i) => { const an = q + a.t * 0.22, r = Math.sqrt(1 - y * y), dx = Math.cos(an) * r, dz = Math.sin(an) * r, k = Math.min(R / Math.abs(dx || 1e-4), R / Math.abs(dz || 1e-4), y > 0 ? (0.38) / y : (top - 0.012) / -y); const x = dx * k, z = dz * k; if ((Math.abs(x) > R - 0.02 && has(Math.sign(x), 0)) || (Math.abs(z) > R - 0.02 && has(0, Math.sign(z)))) o.scale.setScalar(0); else o.scale.setScalar(0.7 + k * 0.4); o.position.set(x, top + y * k, z); o.lookAt(Math.abs(x) > R - 0.02 ? 0 : x, Math.abs(x) > R - 0.02 || Math.abs(z) > R - 0.02 ? o.position.y : 1, Math.abs(z) > R - 0.02 ? 0 : z); o.updateMatrix(); spots.setMatrixAt(i, o.matrix); });
-      spots.instanceMatrix.needsUpdate = true;
     } };
   },
   // A jungle: leaves out of every corner, vines from the ceiling, fireflies, and somebody who watches.
@@ -104,7 +100,7 @@ export const THEME_DECOR: Record<number, Decor> = {
       for (const s of [-1, 1]) if (rnd() > 0.35) { const v = group(), l = 0.8 + rnd() * 0.9; v.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0, 0], [0.03, -l * 0.4, 0.02], [-0.03, -l * 0.75, 0], [0.02, -l, 0.03]].map((p) => new THREE.Vector3(...(p as P3)))), 12, 0.011, 5), of("#4a7a3a", "cloth"))); for (let k = 0; k * 0.13 < l; k++) v.add(mesh(new THREE.SphereGeometry(0.05, 6, 5).scale(1, 0.3, 1.4), leaf(green[k % 4]), [(k % 2 ? 1 : -1) * 0.045, -k * 0.13 - 0.06, 0.02], [0.7, k * 2, 0.3])); if (rnd() > 0.4) for (let k = 0; k < 5; k++) v.add(mesh(ball(0.03, 8), of(n % 2 ? "#ff7fb0" : "#ffd23f", "felt"), [Math.sin(k * 1.257) * 0.04, -l, Math.cos(k * 1.257) * 0.04])); fuse(v); v.position.set(s * (0.9 + rnd() * 0.3), 2.6, 0.16); g.add(v); swings.push(swinging(v, 0.8)); }
       if (n === 0) g.add(picture("Frog", 0.4, [-1.08, 1.5, 0.06]));
     });
-    const n = software ? 5 : 14, flies = new THREE.InstancedMesh(new THREE.SphereGeometry(0.014, 6, 5), glow("#e8ff8a", 2), n), o = new THREE.Object3D(); flies.raycast = () => {}; flies.frustumCulled = false; live.add(flies);
-    return { tick: (dt, a) => { sways.forEach((s, i) => { s.g.rotation.x = Math.sin(a.t * s.f + i) * s.k; s.g.rotation.z = Math.cos(a.t * s.f * 0.8 + i * 2) * s.k; }); for (const s of swings) s(dt, a); for (let i = 0; i < n; i++) { const t = a.t * 0.22 + i * 7.3; o.position.set(Math.sin(t * 1.3 + i) * 1.25, 1.2 + Math.sin(t * 2.1 + i * 2) * 0.8, Math.cos(t * 1.1 + i * 3) * 1.25); o.scale.setScalar(Math.max(0.05, Math.sin(a.t * 1.8 + i * 1.7) * 0.5 + 0.6)); o.updateMatrix(); flies.setMatrixAt(i, o.matrix); } flies.instanceMatrix.needsUpdate = true; } };
+    const n = software ? 5 : 14, flies = halos(Array.from({ length: n }, (_, i) => ({ at: [0, 1, 0] as [number, number, number], size: 0.2, color: i % 3 ? "#e8ff8a" : "#fff0a0" })), 1.1), fly = flies.geometry.attributes.position, big = flies.geometry.attributes.size; flies.frustumCulled = false; live.add(flies);
+    return { tick: (dt, a) => { sways.forEach((s, i) => { s.g.rotation.x = Math.sin(a.t * s.f + i) * s.k; s.g.rotation.z = Math.cos(a.t * s.f * 0.8 + i * 2) * s.k; }); for (const s of swings) s(dt, a); for (let i = 0; i < n; i++) { const t = a.t * 0.22 + i * 7.3; fly.setXYZ(i, Math.sin(t * 1.3 + i) * 1.25, 1.2 + Math.sin(t * 2.1 + i * 2) * 0.8, Math.cos(t * 1.1 + i * 3) * 1.25); big.setX(i, 0.2 * Math.max(0.05, Math.sin(a.t * 1.8 + i * 1.7) * 0.5 + 0.6)); } fly.needsUpdate = big.needsUpdate = true; } };
   },
 };

@@ -296,6 +296,8 @@ export class ShipView {
     this.near.beams.obj.visible = !place && !this.orbit;
     if (!place) this.near.beams.update(this.time, this.beam, this.camera.position);
     this.heaven.update(dt, this.camera, this.scene, -aa);
+    LAMPS.time.value = this.time; const roll = LAMPS.wipe.value; if (roll.w > 0) { roll.z += dt * (2.2 + roll.z * 3); if (roll.z > 3.1) roll.w = 0; }
+    { const B = LAMPS.balls.value; let n = 0; if (!place) for (const r of ship.rooms.values()) if (n < 4 && (r.part === "disco" || r.theme === 4)) B[n++].set(r.x * C, 2.32, r.y * C, 1); if (n < 4) B[n].w = 0; }
     LAMPS.dim.value = 1 - 0.72 * Math.min(1, this.leap * 2.4);
     if (this.leap > 0) engines((this.boost = 0.6 + this.leap * 2.6)); else engines(ship.burn && !place && (!this.orbit || this.flies) ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.moments.obj.visible = !place; this.moments.update(ship, place || this.orbit ? null : this.eye, dt);
@@ -588,8 +590,13 @@ export class ShipView {
     for (const [id, a] of this.actors) { if (!a.obj.visible || r.ray.distanceToPoint(a.obj.localToWorld(new THREE.Vector3(0, 0.95, 0))) > 1.2) continue; const s = spotOn(a.body.obj, r); if (s && (!best || s.far < best.far)) best = { ...s, id }; }
     return best;
   }
-  /** Sparks out of all corners of a room that just changed. */
-  flashRoom(x: number, y: number): void { const o = this.near.obj.position; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; this.fx.burst(o.x + x * C + Math.cos(a) * 1.1, o.y + 0.3 + (i % 4) * 0.6, o.z + y * C + Math.sin(a) * 1.1, 5, ["#ffd166", "#ff8fc7", "#6fd3ff", "#9ff0a0"][i % 4], { speed: 2.2, size: 0.07, life: 0.9 }); } note(520, 0.12, "triangle", 780); setTimeout(() => note(780, 0.2, "triangle", 1170), 90); }
+  /** A new look: it rolls out of the middle over the walls, with soft puffs and scraps of cloth. */
+  flashRoom(x: number, y: number): void {
+    const o = this.near.obj.position, X = o.x + x * C, Z = o.z + y * C; LAMPS.wipe.value.set(x * C, y * C, 0, 1);
+    for (let i = 0; i < 10; i++) { const a = i * 0.628; this.fx.smoke(X + Math.cos(a) * 0.5, o.y + 0.5 + (i % 3) * 0.7, Z + Math.sin(a) * 0.5, 1, ["#fff0d6", "#ffe0ec", "#dff1ff"][i % 3], { a, cone: 0.4, speed: 1.9, up: 0.3, size: 0.34, life: 0.9, alpha: 0.42, glow: 0.5 }); }
+    this.fx.confetti(X, o.y + 1.3, Z, software ? 8 : 26, { speed: 2.4, up: 2.2, life: 1.5, size: 0.09, colors: ["#ff8fc7", "#ffd166", "#6fd3ff", "#9ff0a0", "#f6efe0"] });
+    note(520, 0.12, "triangle", 780); setTimeout(() => note(780, 0.2, "triangle", 1170), 90);
+  }
   /** Where the name of somebody goes on the screen, or null when you can't see it. */
   plate(id: string): THREE.Vector3 | null {
     const a = this.actors.get(id);

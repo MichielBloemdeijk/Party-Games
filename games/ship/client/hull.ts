@@ -516,7 +516,7 @@ export function frame(rooms: readonly { x: number; y: number; theme?: number }[]
   for (const [px, py] of posts) {
     const [x, y] = postAt(rooms, px, py), near = rooms.filter((r) => Math.abs(r.x * C - px) < C * 0.6 && Math.abs(r.y * C - py) < C * 0.6).map((r) => r.theme ?? 0).filter(Boolean), look = near.sort((a, b) => near.filter((q) => q === b).length - near.filter((q) => q === a).length)[0] ?? 0, m = timber(look, color), lathe = (l: [number, number][], q: THREE.Material) => g.add(mesh(new THREE.LatheGeometry(l.map(([r, h]) => new THREE.Vector2(r, h)), Math.round(26 * Math.max(0.55, fine.k))), q, [x, 0, y]));
     g.add(mesh(cyl(POST * m.thin, POST * m.thin, H - 0.1, 26), m.post, [x, H / 2, y]));
-    lathe([[POST + 0.045, 0], [POST + 0.045, 0.16], [POST + 0.02, 0.2], [POST * 0.9, 0.235]], m.foot); lathe([[POST * 0.9, H - 0.26], [POST + 0.02, H - 0.2], [POST + 0.05, H - 0.1], [POST + 0.05, H]], m.foot);
+    lathe([[POST + 0.045, 0], [POST + 0.045, 0.16], [POST + 0.02, 0.2], [POST * 0.9, 0.235]], m.foot); lathe([[POST * 0.9, H - 0.78], [POST + 0.035, H - 0.75], [POST + 0.055, H - 0.71], [POST + 0.055, H - 0.665], [POST + 0.03, H - 0.645], [POST * 0.9, H - 0.64]], m.beam); lathe([[POST * 0.9, H - 0.26], [POST + 0.02, H - 0.2], [POST + 0.05, H - 0.1], [POST + 0.05, H]], m.foot);
     for (const [h, k, q] of m.rings) g.add(mesh(ring(POST * m.thin + 0.006, k, 26), q, [x, h, y], [Math.PI / 2, 0, 0]));
     // Something that belongs to the look: a torch, a vine, a light tube.
     if (look === 5) for (let i = 0; i < 16; i++) { const a = i * 0.82, h = 0.3 + i * 0.14, r = POST * m.thin + 0.02; g.add(mesh(ball(0.075, 6), of(i % 3 ? "#4f9a4a" : "#79bd57", "felt"), [x + Math.cos(a) * r, h, y + Math.sin(a) * r], [0.4, -a, 0.5], [0.35, 1, 0.7]), mesh(ball(0.028, 6), of("#3f7a3c", "felt"), [x + Math.cos(a + 0.4) * r, h + 0.07, y + Math.sin(a + 0.4) * r])); }
@@ -524,7 +524,7 @@ export function frame(rooms: readonly { x: number; y: number; theme?: number }[]
   }
   for (const p of rooms) for (const [dx, dy] of [[1, 0], [0, 1]]) { const q = rooms.find((r) => r.x === p.x + dx && r.y === p.y + dy); if (q) {
     const look = p.theme || q.theme || 0, m = timber(look, color), a = group(mesh(box(C, 0.2, 0.2, 0.035), m.beam, [0, H - 0.1, 0]), mesh(box(C, 0.012, 0.16, 0.004), of(look === 3 ? "#6d6459" : "#d9a441", look === 3 ? "stone" : "metal"), [0, 0.003, 0]), mesh(box(C - 0.3, 0.06, 0.23, 0.024), m.line, [0, H - 0.215, 0]));
-    for (const s of [-1, 1]) { const k = new THREE.Shape(); k.moveTo(0, 0).lineTo(0.42, 0).quadraticCurveTo(0.06, -0.06, 0, -0.42).closePath(); a.add(mesh(pad(k, 0.1, 0.015, 1, 8), m.beam, [s * -(C / 2 - 0.11), H - 0.2, s * 0.05 * -1], [0, s > 0 ? 0 : Math.PI, 0])); for (const q of screw(s * 1.2, H - 0.1, 0.1, 1.1)) a.add(q); for (const q of screw(s * 1.2, H - 0.1, 0, 1.1)) { const b = group(q); b.rotation.y = Math.PI; b.position.z = -0.1; a.add(b); } }
+    for (const s of [-1, 1]) { const k = new THREE.Shape(); k.moveTo(0, 0).lineTo(0.56, 0).lineTo(0.56, -0.055).bezierCurveTo(0.34, -0.09, 0.2, -0.2, 0.165, -0.46).lineTo(0, -0.46).closePath(); a.add(mesh(pad(k, 0.12, 0.022, 2, 10), m.beam, [s * -(C / 2 - 0.02), H - 0.2, s * 0.06 * -1], [0, s > 0 ? 0 : Math.PI, 0]), mesh(box(0.1, 0.035, 0.17, 0.012), m.line, [s * -(C / 2 - 0.56), H - 0.252, 0])); for (const q of screw(s * 1.2, H - 0.1, 0.1, 1.1)) a.add(q); for (const q of screw(s * 1.2, H - 0.1, 0, 1.1)) { const b = group(q); b.rotation.y = Math.PI; b.position.z = -0.1; a.add(b); } }
     a.position.set((p.x + dx / 2) * C, 0, (p.y + dy / 2) * C); a.rotation.y = dx ? Math.PI / 2 : 0;
     g.add(a);
   } }
@@ -684,23 +684,14 @@ const DECOR: Record<string, (still: THREE.Group, live: THREE.Group) => Live | vo
     } };
   },
   disco: (_g, live) => {
-    const COL = ["#ff5fa2", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"].map((c) => new THREE.Color(c)), tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.03, 0.7), new THREE.MeshBasicMaterial(), 16), spots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.13, 12), clear("#ffffff", 0.75), 14), o = new THREE.Object3D(), c = new THREE.Color();
+    const COL = ["#ff5fa2", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"].map((c) => new THREE.Color(c)), tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.03, 0.7), new THREE.MeshBasicMaterial(), 16), o = new THREE.Object3D(), c = new THREE.Color();
     for (let i = 0; i < 16; i++) { o.position.set(((i % 4) - 1.5) * 0.73, 0.012, (Math.floor(i / 4) - 1.5) * 0.73); o.updateMatrix(); tiles.setMatrixAt(i, o.matrix); }
-    for (let i = 0; i < 14; i++) spots.setColorAt(i, COL[i % 5]);
-    tiles.frustumCulled = spots.frustumCulled = false;
-    live.add(tiles, spots);
+    tiles.frustumCulled = false;
+    live.add(tiles);
     let beat = -1;
     return { tick: (_dt, a) => {
       const k = Math.floor(a.t * 2.2);
       if (k !== beat) { beat = k; for (let i = 0; i < 16; i++) tiles.setColorAt(i, c.copy(COL[(i * 7 + k * 3 + (i >> 2)) % 5]).multiplyScalar(0.62)); tiles.instanceColor!.needsUpdate = true; }
-      for (let i = 0; i < 14; i++) {
-        const q = a.t * 0.5 + i * 2.4, x = Math.cos(q), z = Math.sin(q), l = 1.43 / Math.max(Math.abs(x), Math.abs(z));
-        o.position.set(x * l, 0.4 + ((i * 0.61) % 1) * 2, z * l);
-        o.rotation.y = Math.abs(x) > Math.abs(z) ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : z > 0 ? Math.PI : 0;
-        o.updateMatrix();
-        spots.setMatrixAt(i, o.matrix);
-      }
-      spots.instanceMatrix.needsUpdate = true;
     } };
   },
 };
