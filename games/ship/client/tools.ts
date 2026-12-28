@@ -122,7 +122,7 @@ export class Tools implements Hands, Pop {
     if (mode === "inside" && home) this.look.pitch = Math.min(this.look.pitch, -0.55);
     this.view.builds = this.builds && !!home;
     // A planet from above, starting where you are.
-    if (mode === "outside" && home) this.view.orbit = { yaw: Math.atan2(p.y, p.x), pitch: Math.max(-1.1, Math.min(1.3, Math.asin(p.z / (Math.hypot(p.x, p.y, p.z) || 1)) + 0.2)), far: innerWidth < innerHeight ? 34 : 25, x: 0, y: 0, z: 0 };
+    if (mode === "outside" && home) this.view.orbit = { yaw: Math.atan2(p.y, p.x), pitch: Math.max(-1.1, Math.min(1.3, Math.asin(p.z / (Math.hypot(p.x, p.y, p.z) || 1)) + 0.2)), far: innerWidth < innerHeight ? 40 : 33, x: 0, y: 0, z: 0 };
     else if (mode === "outside") {
       const list = [...this.ship!.rooms.values()], x = list.reduce((n, r) => n + r.x, 0) / list.length, y = list.reduce((n, r) => n + r.y, 0) / list.length, wide = Math.max(...list.map((r) => Math.hypot(r.x - x, r.y - y))) * C;
       this.view.orbit = { yaw: 1.1, pitch: 0.5, far: 11.5 + wide * 1.5, x: x * C, y: y * C, z: 0.2 };
@@ -467,8 +467,8 @@ export class Tools implements Hands, Pop {
     document.body.classList.toggle("above", above);
     if (above) {
       // The planet moves to where the tray leaves room for it.
-      const r = this.tray.getBoundingClientRect(), wide = r.width > innerWidth * 0.6, to = wide ? { x: 0, y: r.bottom / 2 } : { x: (r.left - innerWidth) / 2, y: 0 }, s = this.view.aside;
-      s.x += (to.x - s.x) * 0.15; s.y += (to.y - s.y) * 0.15;
+      const r = this.tray.getBoundingClientRect(), y = this.thumbs ? r.bottom / 2 : (r.top - innerHeight) / 2;
+      this.view.planetOffset += (y - this.view.planetOffset) * 0.15;
     }
     if (!ship || !this.mode) { this.frame.visible = false; return; }
     if (this.mode !== "mail" && this.mode !== "pop" && !this.paper && (this.self.on !== this.place || this.self.seat || (this.self.on && !this.home) || (this.builds && !this.own))) { this.set(""); return; }

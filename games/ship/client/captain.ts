@@ -15,7 +15,7 @@ import { note } from "./sounds.ts";
 import type { Desk } from "./tools.ts";
 import { HELM } from "./bridge.ts";
 import type { ShipView } from "./view.ts";
-import { calls, tell, war } from "./war.ts";
+import { calls, mirror, tell, war } from "./war.ts";
 
 /** How long it takes to leave through the window, in seconds. */
 const LEAVE = 2.6;
@@ -41,7 +41,7 @@ export class Captain {
 
   constructor(desk: Desk, view: ShipView, look: Looker, act: (p: Profile) => void, say: (text: string) => void, onOpen: (on: boolean) => void) {
     this.desk = desk; this.view = view; this.look = look; this.say = say; this.onOpen = onOpen;
-    this.wardrobe = new Wardrobe((p) => { act(p); note(p.name === undefined ? 740 : 520, 0.06, "triangle", 990); }, () => this.close());
+    this.wardrobe = new Wardrobe((p) => { act(p); mirror(p); note(p.name === undefined ? 740 : 520, 0.06, "triangle", 990); }, () => this.close());
     this.root.append(this.preview, this.wardrobe.root);
     this.turn.onclick = () => { this.turn.blur(); desk.order({ k: "bridge" }); this.face("holo"); };
     $("hud").append(this.turn); document.body.append(this.streaks, this.root);
@@ -70,6 +70,8 @@ export class Captain {
   /** Are you on your way out? */
   get leaves(): boolean { return this.away >= 0; }
   private off(): void { if (war.map && war.framed) tell("helm"); else { this.desk.order({ k: "pilot" }); this.view.chase.swoop(); } }
+  /** A hidden frame stops ticking until you return to the bridge. */
+  sleep(): void { this.away = -1; this.view.leap = HELM.go = 0; this.streaks.hidden = true; }
   private leave(dt: number, visible: boolean): void {
     HELM.sits = this.sits;
     if (this.away >= 0) {
@@ -90,17 +92,22 @@ export class Captain {
   }
   /** Something on the bridge was used. */
   use(o: Order): void {
-    if (o.k !== "use") return;
+    if (o.k !== "use" || this.desk.state.players.get(this.desk.me)?.on) return;
     const q = this.ship?.pieces.get(String(o.id)), does = q && pieceOf(q.what).uses?.[o.n]?.does;
     if (does === "map") this.map();
     else if (does === "mirror") { this.glass = String(o.id); this.open = true; this.root.hidden = false; this.onOpen(true); }
     else if (does === "trophies") { const list = war.won, w = list[list.length - 1 - (this.won++ % Math.max(1, list.length))], [a, b] = w?.text.split("\n") ?? []; this.say(w ? `${a || pieceOf(w.what).name}${b ? `. ${b}` : ""}` : EMPTY[this.won++ % EMPTY.length]); }
   }
   close(): void { if (!this.open) return; this.open = false; this.root.hidden = true; this.onOpen(false); chime(true); }
-  /** Another name for what you look at, while the war waits for you. */
+  /** The table opens a map during the war and takes you to the owner’s planet between wars. */
   label(aim: Aim | null): Aim | null {
-    if (!aim || aim.order.k !== "use" || !calls()) return aim;
-    return this.ship?.pieces.get(String(aim.order.id))?.what === "holo" ? { ...aim, label: "Your turn! Open the star map" } : aim;
+    const self = this.desk.state.players.get(this.desk.me)!;
+    if (self.on || !aim || aim.order.k !== "use" || this.ship?.pieces.get(String(aim.order.id))?.what !== "holo") return aim;
+    if (war.map) return calls() ? { ...aim, label: "Your turn! Open the star map" } : aim;
+    const id = self.ship, home = this.desk.state.homes.get(id);
+    if (!home) return null;
+    const label = id === this.desk.me ? "Visit your planet" : home.name ? `Visit ${home.name}'s planet` : "Visit this planet";
+    return { label, order: { k: "planet", id } };
   }
   /** Call every frame. */
   update(now: number, dt: number, visible: boolean): void {
