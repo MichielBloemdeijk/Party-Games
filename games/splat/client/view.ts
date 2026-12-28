@@ -7,15 +7,17 @@ import { ModernBody } from "../../../core/client/models.ts";
 import { patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { fieldOf, type Field } from "../level.ts";
-import { TALL, bodyOf, bunkerSolid, eyeOf, placedSolids, tallness, type BunkerSolid } from "../move.ts";
-import type { Ball, Bunker, Fx, Grenade, PaintState, Player } from "../schema.ts";
+import { TALL, bodyOf, eyeOf, placedSolids, tallness, type BunkerSolid } from "../move.ts";
+import type { Ball, Fx, Grenade, PaintState, Player } from "../schema.ts";
 import { castRay, rayHit, topAt, pushOut } from "../solids.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
+import { Bunkers } from "./bunker.ts";
 import { Drops } from "./drops.ts";
 import { Hands } from "./hands.ts";
 import { PARTS, buildMarker } from "./marker.ts";
 import { Paintwork } from "./paintwork.ts";
+import { BLOCKS_AT, Podium, SLOW } from "./podium.ts";
 import { placeOf } from "./places.ts";
 import { Shades } from "./soft.ts";
 import { Pace, STEPS } from "./pace.ts";
@@ -25,7 +27,7 @@ import { RewardView } from "./rewards.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number; pitch: number; lean: number }
 const smooth = (t: number): number => t * t * (3 - 2 * t);
-interface Actor { body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; blots: THREE.Mesh[] }
+interface Actor { lines: THREE.Mesh[]; body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; blots: THREE.Mesh[] }
 interface Shot { color: THREE.Color; size: number; b: Ball; age: number; dies: number; drop: number; from: THREE.Vector3; stretch: number }
 
 const forward = (yaw: number, pitch: number) => new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
@@ -60,7 +62,7 @@ export class PaintView {
   private actors = new Map<string, Actor>();
   private shots = new Map<string, Shot>();
   private grenades = new Map<string, { obj: THREE.Group; light: THREE.MeshLambertMaterial }>();
-  private bunkers = new Map<string, { obj: THREE.Group; mats: THREE.Material[]; age: number; shape: BunkerSolid; hp: number; shake: number }>();
+  private bunkers = new Bunkers(this.scene);
   private geo = { ball: new THREE.SphereGeometry(1, 12, 9), box: new THREE.BoxGeometry(1, 1, 1), band: new THREE.TorusGeometry(1, 0.2, 8, 20), bubble: new THREE.SphereGeometry(1, 20, 14) };
   private paints = new Map<string, THREE.MeshBasicMaterial>();
   private bubble = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.22, depthWrite: false });
@@ -68,6 +70,14 @@ export class PaintView {
   private drops: Drops;
   /** How fast paint in the air goes: 1 is normal. */
   slow = 1;
+  /** The end of a match: seconds since the last splat, below 0 while it still goes on, and who stands on the blocks, the best first. */
+  ending = -1; order: string[] = [];
+  private podium = new Podium(this.scene);
+  /** The last splat, for the picture at the end. */
+  last: { by: string; id: string; x: number; y: number; z: number; at: number } | null = null;
+  private toss = 0;
+  /** Everybody stands at the blocks. */
+  get blocks(): boolean { return this.ending > BLOCKS_AT && this.order.length > 0; }
   private landed = (p: THREE.Vector3, n: THREE.Vector3, size: number, color: string): void => this.mark(p.x, p.z, p.y, n.x, n.z, n.y, size, color);
   private balls: THREE.InstancedMesh; private tails: THREE.InstancedMesh; private o = new THREE.Object3D(); private c = new THREE.Color();
   private eye = new THREE.Vector3();
@@ -98,6 +108,7 @@ export class PaintView {
     const wet = solid({ color: "#ffffff", roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0 });
     this.balls = new THREE.InstancedMesh(this.geo.ball, wet, BALLS); this.tails = new THREE.InstancedMesh(this.geo.ball, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), BALLS);
     for (const m of [this.balls, this.tails]) { m.frustumCulled = false; m.count = 0; m.setColorAt(0, this.c); this.scene.add(m); }
+    this.bunkers.puff = (x, y, z) => this.fx.smoke(x, z, y, 1, "#ffffff", { size: 0.28, alpha: 0.5, life: 0.5, up: 0.4 });
     addEventListener("resize", () => this.resize());
     this.resize();
   }
@@ -136,7 +147,7 @@ export class PaintView {
     if (software) ratio = Math.min(ratio, Math.sqrt(STEPS[this.soft.step] / (innerWidth * Math.max(1, innerHeight))));
     this.renderer.setPixelRatio(ratio);
     this.studio.resize(innerWidth, innerHeight, this.mobile);
-    this.camera.aspect = innerWidth / Math.max(1, innerHeight);
+    this.camera.aspect = innerWidth / Math.max(1, innerHeight); lineWide.value.set(3.2 / innerWidth, 3.2 / Math.max(1, innerHeight));
     this.hands.view(this.camera.aspect, 6, 20);
   }
   /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
@@ -177,6 +188,8 @@ export class PaintView {
     const c = this.camera.position;
     return !castRay(this.solids, c.x, c.z, c.y, x - c.x, y - c.z, z - c.y);
   }
+  /** Where the head of somebody is in the picture, for a name above it. */
+  head(id: string): { x: number; y: number; z: number } | null { const a = this.actors.get(id); if (!a?.head) return null; const v = a.head.getWorldPosition(this.v); return { x: v.x, y: v.z, z: v.y + 0.35 }; }
   toScreen(x: number, y: number, z: number): { x: number; y: number } | null {
     const v = new THREE.Vector3(x, z, y).project(this.camera);
     return v.z > 1 ? null : { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
@@ -193,13 +206,17 @@ export class PaintView {
     this.stepNuke(state, content);
     this.fx.amount = V.particles * (this.studio.film.step > 1 || this.mobile ? 0.5 : 1);
 
+    const blocks = this.blocks, over = this.ending >= 0 && !this.stage, replay = over && !!this.last && this.time - this.ending - this.last.at < 0.6;
+    this.replay = replay;
+    if (blocks) { const s = this.stand(); this.podium.place(s.x, s.y, s.yaw); this.party(state, dt); } else this.podium.obj.visible = false;
+    this.slow = replay && this.ending < SLOW ? 0.16 : 1;
     this.moveCamera(state, content, me, pos, look, dt, overview);
-    const cut = this.stage === "cloud" || this.stage === "winner", first = !cut && !overview && !!self?.alive && !this.third;
-    this.drawPlayers(state, content, first ? me : "", pos, dt, overview && !cut ? me : "");
+    const cut = this.stage === "cloud" || this.stage === "winner" || blocks || replay, first = !cut && !overview && !!self?.alive && !this.third;
+    this.drawPlayers(state, content, first ? me : "", pos, dt * (this.slow < 1 ? 0.25 : 1), overview && !cut ? me : "");
     this.shades?.update([...this.actors.values()].filter((a) => a.body.obj.visible).map((a) => a.body.obj.position), this.solids);
     this.drawShots(state, content, me, dt);
     this.drawGrenades(state);
-    this.drawBunkers(state, dt);
+    this.bunkers.update(state, dt, (id) => this.splats?.drop(id));
     this.rewards.update(state, this.solids, dt, this.time, (x, y, z, c) => this.fx.burst(x, z, y, 2, c, { speed: 0.5, up: 1.6, size: 0.24, life: 1.6, gravity: -0.6 }));
     // For a moment after the blast, time almost stands still.
     this.fx.update(this.stage === "blast" && state.nukeT - content.streaks.main.nukeDelay < 0.5 ? dt * 0.15 : dt);
@@ -214,7 +231,8 @@ export class PaintView {
     if (hands && self) this.hands.update(self, content, colorOf(self), look, this.aiming, dt);
     this.work.update(dt);
     // Shadows where you look, sharp close by.
-    if (overview || cut) this.studio.look(0, 0, 0, Math.hypot(this.field.hx, this.field.hy) * 0.9);
+    if (blocks) { const s = this.stand(); this.studio.look(s.x, 0.5, s.y, 7); }
+    else if (overview || cut && !replay) this.studio.look(0, 0, 0, Math.hypot(this.field.hx, this.field.hy) * 0.9);
     else { const reach = this.mobile ? 13 : 19; this.studio.look(c.x + Math.cos(look.yaw) * reach * 0.6, Math.max(0, c.y - 1.5), c.z + Math.sin(look.yaw) * reach * 0.6, reach); }
     this.studio.render(dt);
   }
@@ -263,6 +281,31 @@ export class PaintView {
     this.eyeSet = false;
     return 42;
   }
+  private replay = false;
+  /** Is the last splat on screen, slowly? */
+  get replaying(): boolean { return this.replay && !this.blocks; }
+  /** The last splat, slowly: whoever was hit close by, and the one who did it behind that. */
+  private replayCamera(state: PaintState, pos: (id: string, p: Player) => Place): number {
+    const cam = this.camera, f = this.last!, by = state.players.get(f.by), w = by ? pos(f.by, by) : null, self = !w || f.by === f.id, a = self ? this.time * 0.1 : Math.atan2(f.y - w!.y, f.x - w!.x), t = Math.min(1, this.ending / 2);
+    let far = 0, best = 0; const D = 4.3 * Math.max(1, 1.3 / cam.aspect);
+    // Beside the line between the two, on the side with the most room.
+    for (const side of [0.5, -0.5, 0.9, -0.9, 0]) { const q = a + side, free = castRay(this.solids, f.x, f.y, f.z + 0.3, Math.cos(q) * D, Math.sin(q) * D, 0.5, 0.15)?.t ?? 1; if (free > far + 0.05) { far = free; best = q; } }
+    const k = D * far * 0.95 * (1 - t * 0.12); cam.up.copy(UP); cam.position.set(f.x + Math.cos(best) * k, f.z + 0.95, f.y + Math.sin(best) * k);
+    const to = self ? 0 : Math.min(0.3, 2 / Math.max(2, Math.hypot(w!.x - f.x, w!.y - f.y))); cam.lookAt(f.x + (self ? 0 : (w!.x - f.x) * to), f.z + 0.25 + (self ? 0 : (w!.z - f.z) * to * 0.6), f.y + (self ? 0 : (w!.y - f.y) * to));
+    this.eyeSet = false; return 52 - t * 5;
+  }
+  /** The blocks from the front, slowly closer. */
+  private blocksCamera(): number {
+    const cam = this.camera, s = this.stand(), t = this.ending - BLOCKS_AT, wide = cam.aspect > 1.15, far = (wide ? innerHeight < 520 ? 7.4 : 6.7 : 10.6) - Math.min(1, t / 6) * 0.8, a = s.yaw + Math.sin(t * 0.3 - 0.4) * 0.12;
+    cam.up.copy(UP); cam.position.set(s.x - Math.cos(a) * far, 1.75, s.y - Math.sin(a) * far); cam.lookAt(s.x, wide ? innerHeight < 520 ? 1.85 : 1.62 : 1.7, s.y); this.eyeSet = false; return 44;
+  }
+  /** Everybody next to the blocks throws paint over the best three. */
+  private party(state: PaintState, dt: number): void {
+    if ((this.toss -= dt) > 0 || this.order.length < 2) return;
+    this.toss = 0.16 + Math.random() * 0.2; const n = this.order.length, i = n > 3 ? 3 + Math.floor(Math.random() * (n - 3)) : Math.floor(Math.random() * n), p = state.players.get(this.order[i]), s = this.stand(); if (!p) return;
+    const at = Podium.spot(i, n, s.x, s.y, s.yaw), to = Math.atan2(s.y - at.y, s.x - at.x), color = colorOf(p), how = { a: to, cone: 0.5, speed: 3.4, up: 7, size: 0.13, life: 1.5, gravity: 9 };
+    this.drops.burst(at.x, at.z + 1.7, at.y, 5, color, how); this.drops.burst(at.x, at.z + 1.7, at.y, 2, color, { ...how, thread: 1 }); this.actors.get(this.order[i])?.body.act("throw"); play("throw", 0.35);
+  }
   /** Everybody sees the same: first the cloud from far away, then the winner. */
   private filmCamera(state: PaintState, content: Content, pos: (id: string, p: Player) => Place): number {
     const cam = this.camera, after = state.nukeT - content.streaks.main.nukeDelay, reach = Math.max(this.field.hx, this.field.hy), hero = state.players.get(state.nukeBy), tall = Math.max(1, 1.5 / cam.aspect);
@@ -287,6 +330,8 @@ export class PaintView {
     this.watching = "";
     let fov = V.fov;
     if (this.stage === "cloud" || this.stage === "winner") fov = this.filmCamera(state, content, pos);
+    else if (this.blocks) fov = this.blocksCamera();
+    else if (this.replay) fov = this.replayCamera(state, pos);
     else if (overview || !self) fov = this.showCamera(t);
     else {
       let who = self, id = me, third = this.third;
@@ -354,8 +399,8 @@ export class PaintView {
         body.obj.add(shield, crown);
         const marker = new THREE.Mesh(new THREE.BufferGeometry(), PARTS); marker.castShadow = !software;
         body.obj.getObjectByName("handslotr")?.add(marker);
-        standOut(body.obj, colorOf(p));
-        a = { body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
+        standOut(body.obj, colorOf(p)); const lines = outlines(body.obj, colorOf(p));
+        a = { lines, body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
         this.scene.add(body.obj);
         this.actors.set(id, a);
       }
@@ -365,6 +410,8 @@ export class PaintView {
         const s = this.stand(), i = id === show ? 0 : ++row, side = (i % 2 ? 1 : -1) * Math.ceil(i / 2), back = i ? 0.9 + Math.ceil(i / 2) * 0.55 : 0, c = Math.cos(s.yaw), n = Math.sin(s.yaw);
         at = { x: s.x + c * back - n * side * 1.15, y: s.y + n * back + c * side * 1.15, z: 0, aim: s.yaw + Math.PI + (i ? -side * 0.12 : 0.35 + Math.sin(this.time * 0.5) * 0.1), pitch: 0, lean: 0 };
       }
+      const stands = this.blocks ? this.order.indexOf(id) : -1; let cheers = state.phase === "results";
+      if (stands >= 0) { const s = this.stand(), q = Podium.spot(stands, this.order.length, s.x, s.y, s.yaw); at = { ...at, x: q.x, y: q.y, z: q.z, aim: q.aim, pitch: 0, lean: 0 }; cheers = q.cheer; }
       if (p.alive && !a.alive) { a.body.act("spawn"); a.x = at.x; a.y = at.y; this.clean(a); }
       const w = content.weapons[p.a.weapon] ?? content.weapons[content.classes[p.cls]?.primary ?? ""], mk = `${w?.name}${w?.color}${colorOf(p)}${p.gold}`;
       if (mk !== a.markerKey) { a.markerKey = mk; a.marker.geometry.dispose(); a.marker.geometry = buildMarker(w, colorOf(p), p.gold).geometry; }
@@ -373,14 +420,14 @@ export class PaintView {
       a.x = at.x; a.y = at.y;
       a.flash = Math.max(0, a.flash - dt * 6);
       a.kick *= Math.exp(-16 * dt);
-      a.body.obj.visible = (p.alive || !!show) && id !== hide && row < 7;
+      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && row < 7;
       if (!a.body.obj.visible) continue;
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 20);
       a.body.obj.position.set(at.x, at.z, at.y);
       a.body.pose({
-        dt, vx, vy, aim: a.aim, dashing: p.dashT > 0, dashDir: Math.atan2(p.dashY, p.dashX), fall: 0, air: p.air > 0.08, flash: a.flash, kick: a.kick, size: content.world.main.playerRadius / 0.45,
-        reloading: p.a.reload > 0, cheer: state.phase === "results" || (this.stage === "winner" && id === state.nukeBy), weapon: w,
+        dt, vx: stands >= 0 ? 0 : vx, vy: stands >= 0 ? 0 : vy, aim: a.aim, dashing: p.dashT > 0, dashDir: Math.atan2(p.dashY, p.dashX), fall: 0, air: p.air > 0.08 && stands < 0, flash: a.flash, kick: a.kick, size: content.world.main.playerRadius / 0.45,
+        reloading: p.a.reload > 0, cheer: cheers && !this.replay || (this.stage === "winner" && id === state.nukeBy), weapon: w,
       });
       // Our own marker instead of the simple one.
       if (a.marker.parent) for (const o of a.marker.parent.children) o.visible = o === a.marker;
@@ -403,9 +450,10 @@ export class PaintView {
         a.hand.quaternion.slerp(parent.multiply(turn).multiply(now), p.zoom);
       }
       a.body.obj.scale.y = up;
-      a.crown.visible = p.gold;
+      a.crown.visible = id === (this.blocks ? this.order[0] : state.leader);
       a.crown.rotation.y = this.time * 1.5;
       if (p.gold && Math.random() < dt * 14) this.fx.burst(at.x, at.z + 0.9, at.y, 1, "#ffcf33", { speed: 0.9, up: 1.6, size: 0.12, life: 0.7, gravity: 0 });
+      { const far = !show && !this.blocks && Math.hypot(at.x - this.camera.position.x, at.y - this.camera.position.z) > 7; for (const l of a.lines) l.visible = far; }
       a.shield.visible = p.shield > 0 && state.phase === "playing" && !show;
       if (p.slide > 0 && Math.random() < dt * 40) this.fx.smoke(at.x, at.z + 0.1, at.y, 1, "#e6dccd", { size: 0.35, alpha: 0.4, life: 0.5 });
       if (p.dashT > 0 && Math.random() < dt * 60) this.drops.burst(at.x, at.z + 0.6, at.y, 1, colorOf(p), { speed: 0.7, up: 0.7, size: 0.14, life: 0.35, gravity: 2 });
@@ -486,53 +534,20 @@ export class PaintView {
     }
   }
 
-  /** Placed bunkers are inflatable: rounded tubes in the colour of their owner. */
-  private drawBunkers(state: PaintState, dt: number): void {
-    for (const [id, v] of this.bunkers) if (!state.barriers.has(id)) {
-      this.scene.remove(v.obj);
-      v.obj.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
-      for (const m of v.mats) m.dispose();
-      this.bunkers.delete(id);
-      this.splats?.drop(id);
-    }
-    for (const [id, b] of state.barriers as Iterable<[string, Bunker]>) {
-      let v = this.bunkers.get(id);
-      if (!v) {
-        const color = new THREE.Color(colorOf(state.players.get(b.owner))), obj = new THREE.Group(), mats = [solid({ color, roughness: 0.4 }), solid({ color: color.clone().lerp(new THREE.Color("#ffffff"), 0.5), roughness: 0.4 })];
-        const n = Math.max(1, Math.round(b.tall / 0.42)), r = b.tall / n / 2;
-        for (let i = 0; i < n; i++) {
-          const tube = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, b.len - r * 2), 6, 14).rotateX(Math.PI / 2).scale(0.25 / r, 1.06, 1), mats[i % 2]);
-          tube.position.y = r * (2 * i + 1);
-          tube.castShadow = tube.receiveShadow = true;
-          obj.add(tube);
-        }
-        obj.position.set(b.x, b.z, b.y);
-        obj.rotation.y = -b.a;
-        v = { obj, mats, age: 0, shape: bunkerSolid(b, id), hp: b.hp, shake: 0 };
-        this.scene.add(obj);
-        this.bunkers.set(id, v);
-      }
-      v.age += dt;
-      if (b.hp < v.hp) { v.hp = b.hp; v.shake = 1; }
-      v.shake = Math.max(0, v.shake - dt * 6);
-      const grow = Math.min(1, v.age / 0.18), sag = b.life < 1 ? Math.max(0.2, b.life) : 1;
-      v.obj.scale.set(1 + Math.sin(this.time * 60) * 0.08 * v.shake, Math.max(0.05, grow * (2 - grow) * sag * (0.85 + (0.15 * b.hp) / b.maxHp)), 1);
-    }
-  }
-
   private inSolid = (p: THREE.Vector3): boolean => p.y <= 0.001 || this.solids.some((s) => p.y >= s.z0 - 0.001 && p.y <= topAt(s, p.x, p.z) + 0.001 && !!pushOut(s, p.x, p.z, 0.02));
   private mark(x: number, y: number, z: number, nx: number, ny: number, nz: number, size: number, color: string): void {
     const at = new THREE.Vector3(x, z, y), n = new THREE.Vector3(nx, nz, ny), under = at.clone().addScaledVector(n, -0.06);
     const bunker = this.solids.find((s) => s.id && under.y <= s.z1 && under.y >= s.z0 && pushOut(s, under.x, under.z, 0.05))?.id;
-    // Bunkers move, so their paint is a loose picture.
+    // Bunkers move, so their paint is on their own print.
     if (this.splats) this.splats.add(at, n, size, color, this.inSolid, bunker);
-    else if (!bunker) this.work.splat(at, n, size * 1.35, color);
+    else if (bunker) this.bunkers.paint(bunker, at, size * 1.35, color); else this.work.splat(at, n, size * 1.35, color);
   }
 
   /** Paint, particles, shake and sound for a one-shot event. */
   event(f: Fx, state: PaintState, content: Content, me: string): void {
     const actor = "id" in f ? this.actors.get(f.id) : undefined, p = "id" in f ? state.players.get(f.id) : undefined, mine = "id" in f && f.id === me, F = this.fx, size = content.view.main.splats;
     const at = "x" in f ? f : { x: p?.x ?? 0, y: p?.y ?? 0, z: p?.z ?? 0 }, c = this.camera.position, near = Math.max(0, 1 - Math.hypot(at.x - c.x, at.y - c.z, at.z - c.y) / 45);
+    if (f.k === "out") this.last = { by: f.by, id: f.id, x: f.x, y: f.y, z: f.z, at: this.time };
     switch (f.k) {
       case "shot": {
         const w = content.weapons[f.w] as WeaponDef | undefined;
@@ -587,6 +602,8 @@ export class PaintView {
         break;
       }
       case "turret": this.rewards.shot(f.x, f.y); playWet("sprayer", near * near * 0.7, 0.85); break;
+      case "prize": F.shake(0.15 * near); playTune("incoming", 0.5, 1.5); break;
+      case "crown": playTune("reward", mine ? 1 : 0.35, 1.2); break;
       case "pickup": F.burst(f.x, f.z + 0.5, f.y, 30, "#ffcf33", { speed: 4, up: 5, size: 0.14, life: 0.6 }); playTune("reward", mine ? 1 : near * 0.5); break;
       case "nuke": {
         const color = colorOf(state.players.get(f.id));
@@ -597,7 +614,7 @@ export class PaintView {
       }
       case "bounce": play("chip", near * 0.7); break;
       case "wall": play("wall", near); break;
-      case "break": F.burst(f.x, f.z, f.y, 20, "#ffffff", { speed: 5, size: 0.22, life: 0.5 }); play("break", near); break;
+      case "break": F.smoke(f.x, f.z, f.y, 6, "#ffffff", { size: 0.5, alpha: 0.5, life: 0.5 }); play("break", near); break;
       case "dash": play("dash", mine ? 1 : near * 0.5); break;
       case "throw": actor?.body.act("throw"); if (mine) this.hands.toss(); play("throw", mine ? 1 : near * 0.5); break;
     }
@@ -622,6 +639,20 @@ function standOut(o: THREE.Object3D, color: string): void {
   });
 }
 
+/** The same shape a bit bigger, inside out: a thin line around somebody, two points wide however far away. It needs no graphics card. You see it from about seven metres. */
+const lineWide = { value: new THREE.Vector2(2 / 640, 2 / 360) };
+function outlines(o: THREE.Object3D, color: string): THREE.Mesh[] {
+  const c = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.3), m = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, fog: false, toneMapped: false }), list: THREE.Mesh[] = [], from: THREE.Mesh[] = [];
+  m.onBeforeCompile = (s) => { s.uniforms.wide = lineWide; s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec2 wide;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\n{ vec3 on = normal;\n#ifdef USE_SKINNING\n mat4 sm = bindMatrixInverse * (skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y)) * bindMatrix; on = (sm * vec4(on, 0.)).xyz;\n#endif\n vec4 q = projectionMatrix * vec4(normalMatrix * on, 0.); gl_Position.xy += normalize(q.xy + 1e-5) * wide * gl_Position.w; gl_Position.z += .0004 * gl_Position.w; }"); };
+  m.customProgramCacheKey = () => "outline";
+  o.traverse((x) => { if (x instanceof THREE.Mesh && x.visible && x.material !== PARTS && x.geometry.getAttribute("normal") && !(x.material as THREE.Material).transparent && !/glass|crown/i.test(x.name)) from.push(x); });
+  for (const x of from) {
+    if (x.geometry.getAttribute("position").count < 40) continue;
+    const l = x instanceof THREE.SkinnedMesh ? new THREE.SkinnedMesh(x.geometry, m) : new THREE.Mesh(x.geometry, m); if (l instanceof THREE.SkinnedMesh) l.bind((x as THREE.SkinnedMesh).skeleton, (x as THREE.SkinnedMesh).bindMatrix);
+    l.position.copy(x.position); l.quaternion.copy(x.quaternion); l.scale.copy(x.scale); l.frustumCulled = false; l.castShadow = false; l.visible = false; x.parent!.add(l); list.push(l);
+  }
+  return list;
+}
 /** How high the ground or the roof is below a point. */
 function topUnder(solids: BunkerSolid[], x: number, y: number, z: number): number { const h = castRay(solids, x, y, z + 0.1, 0, 0, -4); return h ? Math.max(0, z + 0.1 - 4 * h.t) : 0; }
 

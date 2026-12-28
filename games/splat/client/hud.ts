@@ -12,6 +12,8 @@ import { GameHud, type Action, type Someone } from "../../../core/client/game-hu
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { face } from "../../../core/client/portraits.ts";
+import { gooOn } from "./goo.ts";
+import { BLOCKS_AT, SLOW } from "./podium.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
 const again = (e: HTMLElement, name: string) => { e.classList.remove(name); void e.offsetWidth; e.classList.add(name); };
@@ -47,10 +49,55 @@ export class PaintHud {
   private sides = el("div", { id: "sides", hidden: true });
   private fell = el("div", { id: "fell", hidden: true });
   private keys: Record<string, string> = {};
+  private crowned = false;
+  // ---- one at a time in the middle. Whoever was just splatted first sees by whom.
+  private show: GameHud["call"] = () => {};
+  private queue: { text: string; o: NonNullable<Parameters<GameHud["call"]>[1]>; rank: number; till: number }[] = []; private free = 0; private rank = 0;
+  /** How important: your own splats go first, then what everybody has to know, then the rest. */
+  private say(text: string, o: NonNullable<Parameters<GameHud["call"]>[1]> = {}, rank = 1): void { this.queue.push({ text, o, rank, till: this.now + 3.5 }); if (this.queue.length > 4) this.queue.splice(this.queue.findIndex((q) => q.rank === Math.min(...this.queue.map((x) => x.rank))), 1); }
+  private speak(): void {
+    if (!this.queue.length) return;
+    const wait = this.outAt ? (performance.now() - this.outAt) / 1000 < 0.8 : false; this.queue = this.queue.filter((q) => q.till > this.now);
+    if (wait || !this.queue.length) return;
+    const best = this.queue.reduce((a, b) => (b.rank > a.rank ? b : a)); if (this.now < this.free && best.rank <= this.rank) return;
+    this.queue.splice(this.queue.indexOf(best), 1); this.rank = best.rank; this.free = this.now + (best.o.seconds ?? 1.3) + 0.1; this.show(best.text, best.o);
+  }
+
+  // ---- the end: the last splat slowly, "Finish!", and then the blocks.
+  private stagePanel = el("div", { id: "stage", hidden: true });
+  /** Seconds since the last splat, or -1. */
+  ending = -1; private grand = false;
+  /** The best first, for the blocks. */
+  order: string[] = [];
+  private finale(state: PaintState, content: Content, me: string, view: PaintView, dt: number): void {
+    if (state.phase !== "results") { if (this.ending >= 0) { this.ending = -1; this.order = []; this.stagePanel.hidden = true; document.body.classList.remove("finale", "blocks"); } return; }
+    const mode = content.modes[state.mode];
+    if (this.ending < 0) { this.ending = 0; this.grand = state.timer > (mode?.resultsTime ?? 3) * 1.5 && !state.nukeBy; this.queue = []; $("alarm").replaceChildren(); this.goggles.replaceChildren(); document.body.classList.add("finale"); }
+    const was = this.ending; this.ending += dt;
+    if (!this.grand || this.ending < BLOCKS_AT || was >= BLOCKS_AT) return;
+    const list = this.count12(state, content).slice().sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0)), first = list[0], win = teams.count ? this.team(state) : first?.name ?? "";
+    this.order = list.map((p) => p.id); document.body.classList.add("blocks"); playTune("win"); this.stagePanel.hidden = false;
+    const all = [...state.players.values()].filter((p) => p.inGame), most = (of: (p: Player) => number) => all.reduce<Player | null>((a, p) => (of(p) > (a ? of(a) : 0) ? p : a), null), titles: [string, Player | null, (p: Player) => string][] = [["Most paint", most((p) => p.painted), (p) => `${p.painted} splats`], ["Longest shot", most((p) => p.far), (p) => `${p.far} m`], ["Most own paint", most((p) => p.own), (p) => (p.own ? "on themselves" : "")]];
+    const own = list.find((p) => p.id === me), nobody = state.winner === "Draw";
+    const head = (p: Player) => { const i = el("i", { className: "gh-head" }, face(colorOf(p), skinOf(content, p))); i.style.setProperty("--c", colorOf(p)); return i; };
+    this.stagePanel.style.setProperty("--c", teams.count ? TEAM_COLORS[state.players.get(first?.id ?? "")?.team ?? 1] ?? "#ffc94d" : first?.color ?? "#ffc94d");
+    this.stagePanel.replaceChildren(el("div", { className: "won" }, el("b", { className: win.length > 11 ? "long" : "" }, nobody ? "A draw!" : `${win} wins!`), ...(own && own.place! > 1 && !teams.count ? [el("span", {}, `You came ${own.place}${["", "st", "nd", "rd"][own.place!] ?? "th"}`)] : own ? [el("span", {}, own.place === 1 ? "Well played!" : "Next time!")] : [])),
+      el("div", { className: "prizes" }, ...titles.filter(([, p]) => p).map(([what, p, how], i) => { const e = el("div", {}, head(p!), el("div", {}, el("small", {}, what), el("b", {}, p!.name), el("em", {}, how(p!)))); e.style.setProperty("--c", colorOf(p!)); e.style.animationDelay = `${1 + i * 0.45}s`; return e; })));
+    // Names and points above everybody, in the picture.
+    this.labels = list.map((p, i) => { const e = el("div", { className: `label${i < 3 ? ` top n${i + 1}` : ""}` }, el("b", {}, p.name), el("em", {}, String(p.points ?? 0))); e.style.setProperty("--c", p.color); this.stagePanel.append(e); return e; });
+  }
+  private labels: HTMLElement[] = [];
+  private placeLabels(view: PaintView): void {
+    if (this.stagePanel.hidden) return;
+    this.labels.forEach((e, i) => { const at = view.head(this.order[i]), s = at && view.toScreen(at.x, at.y, at.z + (i < 3 ? 0.42 : 0.3)); e.style.display = s ? "" : "none"; if (s) e.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`; });
+  }
 
 
   constructor(onMenu: () => void) {
     this.kit = new GameHud({ menu: onMenu });
+    // Everything in the middle of the screen waits for its turn, also what the kit itself wants to say there.
+    const now = this.kit.call.bind(this.kit); this.show = now; this.kit.call = (text: string, o: NonNullable<Parameters<GameHud["call"]>[1]> = {}) => { if (text !== "You lead!" || !this.crowned) this.say(text, o); };
+    $("hud").append(this.stagePanel);
     this.kit.root.append(this.sides);
     $("hud").append(this.me, this.jar, this.fell);
   }
@@ -96,7 +143,7 @@ export class PaintHud {
   private stage: NukeStage = "";
   private left = -1;
   /** The alarm, the flash and the paint on the screen. The rest is drawn in the world. */
-  nuke(state: PaintState, content: Content, stage: NukeStage, soft: boolean, splat: HTMLCanvasElement[]): void {
+  nuke(state: PaintState, content: Content, stage: NukeStage, soft: boolean): void {
     const delay = content.streaks.main.nukeDelay, left = Math.ceil(delay - state.nukeT), color = colorOf(state.players.get(state.nukeBy)), by = state.players.get(state.nukeBy)?.name ?? "", box = $("alarm");
     if (stage === "falling" && left !== this.left) {
       if (left <= 5 && left > 0) playTune("alarm");
@@ -123,8 +170,8 @@ export class PaintHud {
       for (let i = 0; i < 26; i++) {
         const drip = el("div", { className: "drip" }), wide = 14 + Math.random() * 46;
         drip.style.cssText = `left:${(i / 26) * 100 + Math.random() * 3}%;width:${wide}px;background:${color};--long:${(6 + Math.random() * 22) * (0.5 + Math.abs(i - 12.5) / 8)}vh;animation-delay:${Math.random() * 0.7}s`;
-        const blot = el("div", { className: "blot slow" }), size = 120 + Math.random() * 220;
-        blot.style.cssText = `width:${size}px;height:${size}px;left:${Math.random() * 100}%;top:${Math.random() * 100}%;background:${color};mask-image:url(${splat[i % splat.length].toDataURL()});rotate:${Math.random() * 360}deg`;
+        const size = 120 + Math.random() * 220, blot = gooOn(color, size);
+        blot.classList.add("slow"); blot.style.left = `${Math.random() * 100}%`; blot.style.top = `${Math.random() * 100}%`;
         $("drips").append(drip, ...(i % 2 ? [blot] : []));
       }
     }
@@ -210,7 +257,10 @@ export class PaintHud {
 
   update(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place, pick: (cls: string) => void, needsClick: boolean, touch: boolean, down: (k: string) => boolean, dt: number): void {
     const self = state.players.get(me), mode = content.modes[state.mode], playing = state.phase === "playing", M = content.world.main;
-    this.now += dt;
+    this.now += dt; this.crowned = !!state.leader; this.speak(); this.finale(state, content, me, view, dt); view.ending = this.ending; view.order = this.order; this.placeLabels(view);
+    document.body.classList.toggle("soon", state.phase === "countdown" && state.timer < 1.15);
+    document.body.classList.toggle("sides", teams.count > 0);
+    document.body.classList.toggle("replay", view.replaying);
     this.drawPings(state, content, me, view, pos);
     this.drawSides(state, content);
     // The message about the hit can arrive before you are marked as out, so only clear it when you really come back.
@@ -218,13 +268,16 @@ export class PaintHud {
     if ($("hint").hidden === needsClick) $("hint").hidden = !needsClick;
 
     // Names: teammates always, others only when you can see them, so nobody is given away.
-    const check = this.tick++ % 6 === 0;
+    const check = this.tick++ % 6 === 0; let friend = false;
     for (const id of this.seen.keys()) if (!state.players.has(id)) { this.seen.delete(id); this.heads.delete(id); }
     for (const [id, p] of state.players) {
       const at = pos(id, p), top = at.z + tallness(p), head = eyeOf({ ...at, duck: p.duck }), mate = teams.count > 0 && self?.team === p.team;
+      const body = view.toScreen(at.x, at.y, at.z + 0.9), near = !!body && Math.hypot(body.x - innerWidth / 2, body.y - innerHeight / 2) < Math.max(70, 900 / Math.max(3, Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z))); if (near && mate && id !== me && this.seen.get(id) && p.alive) friend = true;
       if (check || !this.seen.has(id)) this.seen.set(id, mate || view.sees(head.x, head.y, top - 0.2));
       const s = this.seen.get(id) && p.alive && p.inGame && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame && !this.stage ? view.toScreen(head.x, head.y, top + 0.3) : null;
-      if (s) this.heads.set(id, s); else this.heads.delete(id);
+      // An enemy only gets a name when you point at them, or when they wear the crown: that keeps the picture clear.
+      const close = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z) < 15;
+      if (s && (mate || (near && close) || id === me || id === state.leader)) this.heads.set(id, s); else this.heads.delete(id);
       const b = this.bars.get(id);
       if (!b) continue;
       if (this.now > b.until || !p.alive) { b.root.remove(); this.bars.delete(id); continue; }
@@ -232,6 +285,7 @@ export class PaintHud {
       if (s) { b.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, 0)`; b.root.style.setProperty("--hp", `${Math.round((p.hp / p.maxHp) * 100)}%`); }
     }
 
+    this.cross.classList.toggle("friend", friend);
     const C = self ? content.classes[self.cls] : undefined, cd = M.cooldownScale, w = self ? content.weapons[self.a.weapon] : undefined, second = self ? content.weapons[self.b.weapon] : undefined;
     const live = !!self?.alive && playing, before = state.phase === "countdown";
     const actions: Action[] = !self ? [] : [
@@ -244,14 +298,15 @@ export class PaintHud {
       ...HELD.map((r, i): Action => ({ label: live && self.held & (1 << i) ? REWARD_NAMES[r] : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
     ];
     this.kit.update({
-      phase: state.phase, timer: state.timer, me, touch, card: this.card(state, content), people: this.count12(state, content), actions, heads: this.heads,
-      clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: !!this.stage && state.phase === "results",
+      phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content), actions, heads: this.heads,
+      clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
       line: playing && !this.stage && self?.inGame && state.timer < 5 ? this.card(state, content).goal : "",
       winner: teams.count && state.phase === "results" ? this.team(state) : undefined,
     }, dt);
 
     this.closing(state, content, me);
-    const show = !!self?.alive && playing && !this.stage.match(/cloud|winner/);
+    const show = !!self?.alive && playing && !this.stage.match(/cloud|winner/), left = state.phase === "results";
+    if (left) this.cross.hidden = true;
     if (this.cross.hidden === show) this.cross.hidden = this.me.hidden = this.jar.hidden = !show;
     if (!self) return;
     this.drawFell(state, content, self, view, pick);
@@ -284,11 +339,11 @@ export class PaintHud {
     const left = mode.koTarget - best, was = this.near; this.near = left;
     if (left >= was || left < 1 || was === 99 || !(left === 3 || left === 1) || mode.koTarget < 6 || state.nukeBy) return;
     const p = state.players.get(who)!, mine = teams.count ? p.team === state.players.get(me)?.team : who === me, name = teams.count ? (mine ? "Your team needs" : "They need") : mine ? "You need" : `${p.name} needs`;
-    this.kit.call(left === 1 ? "Last splat!" : "Almost!", { small: `${name} ${left} more`, color: mine ? "#ffc94d" : "#ff6b5e", seconds: 1.8 }); playTune("warning");
+    this.say(left === 1 ? "Last splat!" : "Almost!", { small: `${name} ${left} more`, color: mine ? "#ffc94d" : "#ff6b5e", seconds: 1.6 }, 2); playTune("warning");
   }
   private team(state: PaintState): string { const t = /^(\w+)/.exec(state.winner)?.[1] ?? ""; return state.winner === "Draw" ? "Nobody" : `Team ${t}`; }
 
-  event(f: Fx, state: PaintState, me: string, yaw: number, splat: HTMLCanvasElement[], respawns: boolean): void {
+  event(f: Fx, state: PaintState, me: string, yaw: number, respawns: boolean): void {
     const kit = this.kit;
     if (f.k === "hit" && f.by === me && f.id !== me) {
       this.cross.classList.toggle("head", f.head); again(this.cross, "hit");
@@ -298,13 +353,14 @@ export class PaintHud {
     }
     if (f.k === "hit" && f.id === me) {
       // Paint on your goggles, and an arrow to where it came from.
-      const color = colorOf(state.players.get(f.by)), size = 90 + Math.min(200, f.damage * 2.5) + Math.random() * 60, blot = el("div", { className: "blot" });
-      blot.style.cssText = `width:${size}px;height:${size}px;left:${Math.random() < 0.5 ? Math.random() * 24 : 74 + Math.random() * 26}%;top:${5 + Math.random() * 80}%;background:${color};mask-image:url(${splat[Math.floor(Math.random() * splat.length)].toDataURL()});rotate:${Math.random() * 360}deg`;
+      const color = colorOf(state.players.get(f.by)), u = Math.min(innerWidth, innerHeight), size = u * (0.2 + Math.min(0.24, f.damage / 260) + Math.random() * 0.08), way = f.a + Math.PI - yaw, blot = gooOn(color, size);
+      // It lands on the side it came from, and leaves the middle free.
+      const x = 50 + Math.sin(way) * 40 + (Math.random() - 0.5) * 16, y = 46 - Math.cos(way) * 26 + (Math.random() - 0.5) * 34; blot.style.left = `${Math.abs(x - 50) < 24 ? 50 + Math.sign(x - 50 || 1) * (26 + Math.random() * 12) : x}%`; blot.style.top = `${y}%`;
       const arrow = el("div", { className: "from" });
       arrow.style.cssText = `rotate:${f.a + Math.PI - yaw}rad;color:${color}`;
       this.goggles.append(blot, arrow);
       while (this.goggles.children.length > 16) this.goggles.firstChild!.remove();
-      setTimeout(() => blot.remove(), 2600);
+      setTimeout(() => blot.remove(), 2400);
       setTimeout(() => arrow.remove(), 900);
     }
     const id = "id" in f ? f.id : "", own = id === me, touch = document.body.classList.contains("touch");
@@ -312,10 +368,13 @@ export class PaintHud {
     if (f.k === "shutdown") kit.tell(id, `stopped a streak: +${f.bonus}`);
     if (f.k === "earned" && own) { kit.call(`${REWARD_NAMES[f.r]}!`, { small: touch ? "Tap it to use it" : `Press ${TAKE[HELD.indexOf(f.r as (typeof HELD)[number])] ?? ""} to use it`, color: "#ffc94d", seconds: 2 }); playTune("reward"); }
     if (f.k === "denied" && own) kit.call("No room here", { seconds: 0.9, color: "#ff8a72" });
-    if (f.k === "pickup") kit.tell(id, id === f.by ? "opened a Paint Drop" : "stole a Paint Drop");
+    if (f.k === "pickup" && !f.by) { if (own) this.say("Golden marker!", { small: "You shoot much faster", color: "#ffc94d", seconds: 1.8 }, 3); else kit.tell(id, "has the golden marker!"); }
+    else if (f.k === "pickup") kit.tell(id, id === f.by ? "opened a Paint Drop" : "stole a Paint Drop");
+    if (f.k === "prize") this.say("Golden marker!", { small: "It lands in the middle. Get it!", color: "#ffc94d", seconds: 2.2 }, 2);
+    if (f.k === "crown") { if (own) this.say("You wear the crown!", { small: "Watch out: you are worth 2", color: "#ffc94d", seconds: 1.8 }, 2); else kit.tell(id, "wears the crown: worth 2"); }
     // The small ones only matter to whoever called them.
     if (f.k === "called" && f.r !== "nuke" && (own || !["uav", "drop"].includes(f.r))) {
-      if (own && ["uav", "rain", "gold"].includes(f.r)) kit.call(`${REWARD_NAMES[f.r]}!`, { small: f.r === "uav" ? "You see everybody" : f.r === "gold" ? "One hit is enough" : "Look at the sky", color: "#ffc94d", seconds: 1.8 });
+      if (own && ["uav", "rain", "gold"].includes(f.r)) kit.call(`${REWARD_NAMES[f.r]}!`, { small: f.r === "uav" ? "You see everybody" : f.r === "gold" ? "You shoot much faster" : "Look at the sky", color: "#ffc94d", seconds: 1.8 });
       else kit.tell(id, `${REWARD_NAMES[f.r]}!`);
       playTune(own ? "reward" : f.r === "strike" || f.r === "rain" ? "warning" : "tick", own ? 1 : 0.6);
     }
@@ -328,7 +387,7 @@ export class PaintHud {
       again(this.cross, "kill");
       const who = state.players.get(f.id);
       const back = this.grudge === f.id && this.combo === 1; if (back) this.grudge = "";
-      kit.call(back ? "Revenge!" : COMBO[Math.min(this.combo, COMBO.length - 1)], { small: who?.name ?? "", color: this.combo > 1 ? "#ffc94d" : colorOf(who), seconds: this.combo > 1 || back ? 1.5 : 0.9 });
+      this.say(back ? "Revenge!" : COMBO[Math.min(this.combo, COMBO.length - 1)], { small: who?.name ?? "", color: this.combo > 1 ? "#ffc94d" : colorOf(who), seconds: this.combo > 1 || back ? 1.4 : 0.9 }, 4);
       if (this.combo > 1 || back) playTune("reward", 0.6);
     } else if (respawns) kit.tell(self ? f.id : f.by, self ? "splatted themselves" : own ? "got you!" : "got", self || own ? "" : f.id);
   }

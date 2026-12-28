@@ -34,9 +34,9 @@ vec3 crown(float a, float s, float t) {
   // Up on the outside, over the thick edge, and down again on the inside.
   float h = 1. - abs(1. - s * 2.), side = s < .5 ? 1. : -1., e = 1. - pow(1. - t, 2.4), wild = rag(a, .3);
   // Fingers, never at the same distance and never as long as each other.
-  float n = 5. + floor(kind.w * 3. + kind.x * 1.6), peak = pow(.5 + .5 * sin(a * n + wild * 5. + kind.w * 20.), 2.2) * (.35 + 1.1 * rag(a + 2., .16));
-  float tall = kind.x * (.26 + wild * .16 + peak * .62) * (kind.x > 2. ? .8 : 1.) * sin(min(1., .14 + t * .93) * 3.1416), r = kind.x * (.2 + .5 * e) * (1. + h * h * (.12 + .42 * e) * (1. + peak * .5)) * (.93 + .14 * wild);
-  float thick = kind.x * (.022 + .05 * h * h + .035 * peak * h) * sqrt(max(0., 1. - pow(h, 6.))) * (1. - .55 * t);
+  float n = 9. + floor(kind.w * 4. + kind.x * 1.2), q = .5 + .5 * sin(a * n + wild * 9. + kind.w * 20.), peak = pow(q, 5.) * (.1 + 1.5 * pow(rag(a + 2., .27), 1.5));
+  float tall = kind.x * (.17 + wild * .24 + peak * .6) * (kind.x > 2. ? .8 : 1.) * sin(min(1., .14 + t * .93) * 3.1416), r = kind.x * (.2 + .5 * e) * (1. + h * h * (.12 + .42 * e) * (1. + peak * .5)) * (.86 + .28 * wild);
+  float thick = kind.x * (.016 + .03 * h * h + .03 * peak * h) * sqrt(max(0., 1. - pow(h, 6.))) * (1. - .55 * t);
   r += thick * side; return vec3(cos(a) * r, h * tall - h * h * h * tall * .18 * e, sin(a) * r);
 }`;
 
@@ -92,7 +92,7 @@ export class Drops {
       const k = this.next++ % MOST, j = k * 4, w = a + (Math.random() - 0.5) * cone, s = speed * (thread ? 0.5 + Math.random() * 0.7 : 0.2 + Math.random() * 0.95), g = gravity * 1.25;
       const vx = Math.cos(w) * s, vz = Math.sin(w) * s, vy = up * (thread ? 0.35 + Math.random() * 0.75 : Math.random() * 1.05 - 0.1);
       // Many small ones and a few big ones: from 1 to 8.
-      const r = thread ? size * (0.24 + Math.random() * 0.3) : size * (0.1 + 0.6 * Math.random() ** 3); let last = life * (0.7 + Math.random() * 0.8);
+      const r = thread ? size * (0.24 + Math.random() * 0.3) : size * (0.09 + 0.62 * Math.random() ** 5); let last = life * (0.7 + Math.random() * 0.8);
       if (r > 0.028 && g > 4) {
         // Where it comes down, so that it stops there and leaves a mark.
         let px = x, py = y, pz = z; const step = 0.11;
@@ -102,7 +102,7 @@ export class Drops {
           px = qx; py = qy; pz = qz;
         }
       }
-      this.from.set([x, y, z, now], j); this.speed.set([vx, vy, vz, g], j); this.kind.set([Math.min(0.13, r), Math.max(0.05, last), thread ? 0.75 + Math.random() * 0.25 : Math.random() * 0.35 * Math.min(1, speed / 6), Math.random()], j); this.c.toArray(this.tint, k * 3);
+      const off = 0.02 * Math.min(1, size * 8) * (2 + Math.random() * 6), o = thread ? 0 : off; this.from.set([x + (vx / (s + 0.1)) * o, y + (Math.random() - 0.4) * o, z + (vz / (s + 0.1)) * o, now + (thread ? 0 : Math.random() * 0.05)], j); this.speed.set([vx, vy, vz, g], j); this.kind.set([Math.min(0.13, r), Math.max(0.05, last), thread ? 0.75 + Math.random() * 0.25 : Math.random() * 0.35 * Math.min(1, speed / 6), Math.random()], j); this.c.toArray(this.tint, k * 3);
       this.ends[k] = now + last; this.top = Math.max(this.top, k + 1);
     }
     this.dirty = true;

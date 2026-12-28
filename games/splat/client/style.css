@@ -14,6 +14,8 @@
 #cross.ring:not(.scope) i:nth-child(2) { right: 0; top: 0; border-left-color: #fff; border-bottom-color: #fff; border-bottom-left-radius: 100%; }
 #cross.ring:not(.scope) i:nth-child(3) { left: 0; bottom: 0; border-right-color: #fff; border-top-color: #fff; border-top-right-radius: 100%; }
 #cross.ring:not(.scope) i:nth-child(4) { right: 0; bottom: 0; border-left-color: #fff; border-top-color: #fff; border-top-left-radius: 100%; }
+/* On a friend it says no. */
+#cross.friend { rotate: 45deg; --gap: 3px !important; } #cross.friend i { background: #7dff8f; } #cross.friend::before { background: #7dff8f; }
 /* A hit: a cross that snaps shut. On the mask it is red, and somebody who is out gets a big one. */
 #cross b { position: absolute; width: 46px; height: 46px; left: -23px; top: -23px; opacity: 0; rotate: 45deg; --h: #fff; background: linear-gradient(var(--h), var(--h)) center / 5px 100% no-repeat, linear-gradient(var(--h), var(--h)) center / 100% 5px no-repeat; mask: radial-gradient(circle, #0000 9px, #000 10px); filter: drop-shadow(0 0 1.5px #0b1030) drop-shadow(0 0 1px #0b1030); }
 #cross.hit b { animation: hit .26s ease-out; } #cross.head b { --h: #ff4f4a; } #cross.kill b { --h: #ffc94d; animation: kill .5s cubic-bezier(.2, 1.5, .4, 1); }
@@ -55,8 +57,11 @@ body.hurting #goggles::after { content: ""; position: absolute; inset: 0; box-sh
 
 /* ---- what hits you */
 #goggles { position: absolute; inset: 0; overflow: hidden; }
-.blot { position: absolute; translate: -50% -50%; mask-size: contain; mask-repeat: no-repeat; animation: drip 2.6s ease-in forwards; }
-@keyframes drip { 0% { opacity: 0; scale: .5; } 4% { opacity: .9; scale: 1; } 55% { opacity: .78; } 100% { opacity: 0; translate: -50% -24%; scale: .94 1.2; } }
+.goo { position: absolute; translate: -50% -50%; animation: goo 2.4s ease-in forwards; }
+.goo .lump { position: absolute; inset: 0; animation: land .2s cubic-bezier(.2, 1.6, .4, 1); } .goo canvas { width: 100%; height: 100%; display: block; }
+.goo i { position: absolute; top: 0; height: 0; border-radius: 0 0 99px 99px; background: linear-gradient(90deg, #0003, #fff0 30%, #ffffff90 38% 46%, #fff0 54%, #0004), var(--c); animation: run 1.5s cubic-bezier(.2, .5, .5, 1) forwards; }
+.goo i::after { content: ""; position: absolute; left: -22%; right: -22%; bottom: -6%; aspect-ratio: 1/1.15; border-radius: 48% 48% 50% 50%; background: radial-gradient(circle at 36% 34%, #ffffffc0 0 12%, #fff0 24%), radial-gradient(circle at 40% 40%, #0000 55%, #0004), var(--c); }
+@keyframes land { from { scale: .35; opacity: 0; } } @keyframes goo { 0% { opacity: .97; } 62% { opacity: .94; translate: -50% -48%; } 100% { opacity: 0; translate: -50% -42%; } }
 .from { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: gone .9s ease-in forwards; }
 .from::before { content: ""; position: absolute; left: -46px; top: -176px; width: 92px; height: 30px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 50% 62%, 0 100%); filter: drop-shadow(0 0 2px #0b1030); }
 @keyframes gone { 60% { opacity: 1; } to { opacity: 0; } }
@@ -103,7 +108,7 @@ body.sharp #menu.lobby .who, body.sharp #menu.lobby .many .who { width: auto; gr
 .act.zoom, .act.reload { width: 56px; height: 56px; right: calc(var(--right) + 192px); } .act.zoom { bottom: calc(var(--bottom) + 84px); } .act.reload { bottom: calc(var(--bottom) + 18px); }
 .act.leanL { left: calc(var(--edge) + 20px); bottom: calc(var(--bottom) + 190px); width: 58px; height: 58px; font-size: 11px; }
 .act.leanR { left: calc(var(--edge) + 90px); bottom: calc(var(--bottom) + 190px); width: 58px; height: 58px; font-size: 11px; }
-.act.duck { left: calc(var(--edge) + 150px); bottom: var(--bottom); width: 60px; height: 60px; }
+.act.duck { left: calc(var(--edge) + 170px); bottom: calc(var(--bottom) - 6px); width: 60px; height: 60px; }
 .act:is(.zoom, .reload, .duck) > .gh-sign { font-size: 24px; } .act:is(.jump, .dash, .b, .barrier, .use) > .gh-sign { font-size: 30px; } .act:is(.zoom, .reload, .duck, .jump, .dash, .b, .barrier, .use) > span { font-size: 10px !important; }
 .act:not(.a) { background: conic-gradient(#54d6ff var(--ready, 100%), #4b5a97 0) border-box; } .act:is(.zoom, .reload, .duck, .leanL, .leanR) { background: #fff; }
 .act.use { right: calc(var(--right) + 176px); bottom: calc(var(--bottom) + 150px); background: #ffc94d; animation: call .7s infinite alternate ease-in-out; }
@@ -119,9 +124,18 @@ body.sharp #menu.lobby .who, body.sharp #menu.lobby .many .who { width: auto; gr
 body:has(#fell:not([hidden])) #touch > * { visibility: hidden; }
 body:has(#fell:not([hidden])) .gh-line { display: none; }
 body.touch #hint, body.touch #jar { display: none; }
-body.touch #me { left: calc(var(--safe-l) + 58px); top: var(--safe-t); bottom: auto; } body.touch #me .bar { width: 108px; } body.touch #me .lead { grid-row: 2; margin: 7px 0 0 -2px; }
-body.touch #gh .gh-feed { top: calc(var(--safe-t) + 108px); } body.touch #fps { top: auto; bottom: 4px; left: 50%; }
-@media (max-width: 560px) { body.touch #me { left: var(--safe-l); top: calc(var(--safe-t) + 88 * var(--u)); } body.touch #gh .gh-clock { left: auto; right: var(--safe-r); translate: 0 0; top: calc(var(--safe-t) + 92 * var(--u)); } body.touch #gh #sides { left: auto; right: var(--safe-r); translate: 0 0; gap: 8px; top: calc(var(--safe-t) + 152 * var(--u)); } body.touch #gh .gh-line, body.touch #uav { top: calc(var(--safe-t) + 210 * var(--u)); } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 252 * var(--u)); } #fell .cards { flex-wrap: wrap; justify-content: center; } #fell .who { top: 24%; } }
+body.touch #me { left: 48%; margin-left: -100px; bottom: calc(var(--safe-b) - 4px); } body.touch #me .bar { width: 84px; } body.touch #me .lead { margin-bottom: 5px; }
+body.touch #gh .gh-feed { top: calc(var(--safe-t) + 58px); } body.touch #fps { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 56px); }
+/* With two sides the score is about them, so next to it only your own place. */
+#gh:has(.gh-count .go) .gh-line { opacity: 0; } body.finale .gh-menu { opacity: 0; }
+@media (max-height: 519px) { #stage .won b { font-size: calc(74 * var(--u)); } #stage .won span { font-size: calc(19 * var(--u)); } }
+@media (max-width: 560px) {
+  #stage .won { top: calc(var(--safe-t) + 24px); } #stage .won b, #stage .won b.long { font-size: min(calc(104 * var(--u)), 12vw); } #stage .won b.long { font-size: 9vw; }
+  #stage .prizes { flex-direction: column; align-items: center; gap: 6px; } #stage .prizes > div { width: min(300px, 80vw); box-sizing: border-box; } #stage .label:not(.top) { display: none !important; }
+  #gh .gh-calls { top: 33%; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 40%; } body:has(#fell:not([hidden])) #gh .gh-feed { display: none; } body.touch #gh .gh-feed > :nth-child(n+3) { display: none; } #fell .who { top: 25%; }
+}
+@media (max-width: 699px), (max-height: 519px) { body.sides #gh .gh-row:not(.me) { display: none; } body.sides #gh .gh-row.me { transform: none !important; } }
+@media (max-width: 560px) { body.touch #me { left: var(--safe-l); margin-left: 0; top: calc(var(--safe-t) + 88 * var(--u)); bottom: auto; } body.touch #me .bar { width: 108px; } body.touch #me .lead { grid-row: 2; margin: 7px 0 0 -2px; } body.touch .act.reload { display: none; } body.touch #gh .gh-clock { left: auto; right: var(--safe-r); translate: 0 0; top: calc(var(--safe-t) + 92 * var(--u)); } body.touch #gh #sides { left: auto; right: var(--safe-r); translate: 0 0; gap: 8px; top: calc(var(--safe-t) + 152 * var(--u)); } body.touch #gh .gh-line, body.touch #uav { top: calc(var(--safe-t) + 210 * var(--u)); } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 252 * var(--u)); } #fell .cards { flex-wrap: wrap; justify-content: center; } #fell .who { top: 24%; } }
 
 /* ---- the nuke */
 #alarm { position: absolute; top: 16%; left: 0; right: 0; display: grid; justify-items: center; font-family: var(--title); color: #fff; } #alarm b { font-size: calc(96 * var(--u)); line-height: 1; font-weight: 900; text-transform: uppercase; transform: skewX(-9deg); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; text-shadow: 0 .08em 0 var(--ink); color: #ff5a4f; } #alarm span { margin-top: 6px; padding: 4px 18px; font: 900 calc(22 * var(--u))/1.1 var(--title); color: var(--ink); background: #fff; border: calc(3 * var(--u)) solid var(--ink); border-radius: 7px; transform: skewX(-9deg); } #alarm.beat b { animation: gh-beat .38s var(--slam); }
@@ -132,7 +146,32 @@ body.film :is(#me, #jar, #cross, #plates, #goggles, #hint, #touch, #fell, #uav, 
 #drips { position: absolute; inset: 0; overflow: hidden; }
 .drip { position: absolute; top: -20px; height: 0; border-radius: 0 0 99px 99px; opacity: .92; animation: run 3.4s cubic-bezier(.3, .1, .4, 1) forwards; }
 @keyframes run { to { height: var(--long); } }
-.blot.slow { animation: blot 5.4s ease-in forwards; }
-@keyframes blot { 0% { opacity: 0; scale: .4; } 3% { opacity: .9; scale: 1; } 25% { opacity: .5; } 60%, 100% { opacity: 0; } }
+.goo.slow { animation-duration: 5s; }
 /* Many buttons on the card before the start, so they are a bit smaller. */
-#gh .gh-how { transform-origin: 0 100%; scale: .8; }
+#gh .gh-how { transform-origin: 0 100%; scale: .8; transition: opacity .2s, translate .25s; }
+/* Just before the start they make room for your health and your paint, which come in when it begins. */
+body.soon #gh .gh-how, #gh[data-phase="playing"] .gh-how { opacity: 0; translate: 0 40%; }
+#me:not([hidden]) { animation: enter-left .4s .1s var(--slam) backwards; } #jar:not([hidden]) { animation: enter-right .4s .1s var(--slam) backwards; } @keyframes enter-left { from { translate: -120% 0; } } @keyframes enter-right { from { translate: 140% 0; } }
+#gh .gh-count:has(.go) { padding-bottom: 34vh; } #gh .gh-count b.go { font-size: calc(120 * var(--u)); animation: go .5s forwards; } #gh .gh-count i.go { width: calc(150 * var(--u)); animation-duration: .34s; } @keyframes go { 0% { scale: .3; } 25% { scale: 1.1; } 40%, 70% { scale: 1; opacity: 1; } 100% { scale: 1.25; opacity: 0; } }
+#gh .gh-calls { inset: 19% 0 auto; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 31%; }
+
+/* ---- the end: first the last splat, then the blocks */
+body.finale :is(#me, #jar, #cross, #plates, #touch, #fell, #uav, #hint, #fps), body.finale #gh :is(.gh-board, .gh-feed, .gh-acts, .gh-line, .gh-calls, #sides, .gh-clock) { display: none !important; }
+#hud::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 9vh 0 #0b1030, inset 0 -9vh 0 #0b1030; opacity: 0; transition: opacity .25s; z-index: -1; } body.replay:not(.blocks, .film) #hud::after { opacity: 1; }
+#stage { position: absolute; inset: 0; font-family: var(--title); color: #fff; } #stage b, #stage em { font-style: normal; font-weight: 900; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; }
+#stage .won { position: absolute; top: calc(var(--safe-t) + 10 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; width: max-content; max-width: 96vw; animation: gh-stamp .4s var(--slam); } #stage .won b { font-size: calc(104 * var(--u)); line-height: 1; text-transform: uppercase; transform: skewX(-9deg); color: var(--c); text-shadow: 0 .07em 0 var(--ink); white-space: nowrap; } #stage .won b.long { font-size: calc(72 * var(--u)); }
+#stage .won span { margin-top: calc(2 * var(--u)); padding: calc(4 * var(--u)) calc(18 * var(--u)) calc(6 * var(--u)); font: 900 calc(24 * var(--u))/1 var(--title); color: var(--ink); background: #fff; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(8 * var(--u)); transform: skewX(-9deg); animation: gh-pop .3s .5s var(--slam) backwards; }
+#stage .prizes { position: absolute; left: 0; right: 0; bottom: calc(var(--safe-b) + 8 * var(--u)); display: flex; justify-content: center; gap: calc(16 * var(--u)); } #stage .prizes > div { position: relative; isolation: isolate; display: flex; align-items: center; gap: calc(9 * var(--u)); padding: calc(7 * var(--u)) calc(24 * var(--u)) calc(8 * var(--u)) calc(12 * var(--u)); animation: gh-up .4s var(--slam) backwards; } #stage .prizes > div::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--c); border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); transform: skewX(-9deg); box-shadow: inset 0 calc(-7 * var(--u)) 0 #0003, inset 0 calc(3 * var(--u)) 0 #fff5; }
+#stage .prizes > div > div { display: grid; } #stage .prizes small { font: 900 calc(16 * var(--u))/1 var(--title); text-transform: uppercase; text-shadow: 0 2px 0 var(--ink); } #stage .prizes b { font-size: calc(30 * var(--u)); line-height: 1.05; } #stage .prizes em { font-size: calc(16 * var(--u)); } #stage .prizes .gh-head { font-size: calc(46 * var(--u)); } #stage .prizes .gh-head::before { background: #ffffff40; }
+#stage .label { position: absolute; left: 0; top: 0; display: flex; gap: .35em; align-items: baseline; font-size: calc(17 * var(--u)); white-space: nowrap; } #stage .label em { color: #ffd65a; } #stage .label b { color: color-mix(in srgb, var(--c) 45%, #fff); } #stage .label.top { flex-direction: column; align-items: center; gap: 0; font-size: calc(23 * var(--u)); line-height: 1.05; } #stage .label.top em { font-size: 1.5em; line-height: 1; } #stage .label.n1 { font-size: calc(28 * var(--u)); }
+
+/* ---- how to play, in pictures */
+#help:has(.howto) { width: min(760px, calc(100vw - 24px)); } #help li:has(.howto) { list-style: none; margin: 0; } #help ul:has(.howto) { padding: 0; margin: 8px 0 4px; }
+.howto { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .howto figure { margin: 0; } .howto svg { display: block; width: 100%; border: 4px solid #0b1030; border-radius: 10px; } .howto figcaption { display: grid; gap: 3px; margin-top: 7px; font-size: 14px; line-height: 1.25; } .howto b { font: 900 20px/1 var(--title); text-transform: uppercase; } .howto kbd { color: #0b1030; font-size: 13px; }
+.howto svg * { transform-box: view-box; } .howto g[class], .howto circle, .howto path[class] { transform-origin: 0 0; }
+.howto .ball { animation: h-ball 1.4s infinite linear; } @keyframes h-ball { 0%, 20% { transform: none; opacity: 0; } 21% { opacity: 1; } 45% { transform: translateX(62px); opacity: 1; } 46%, 100% { transform: translateX(62px); opacity: 0; } }
+.howto .shoot .gun { animation: h-kick 1.4s infinite; } @keyframes h-kick { 0%, 19%, 34%, 100% { transform: none; } 22% { transform: translateX(-5px) rotate(-4deg); } } .howto .mark { animation: h-mark 1.4s infinite; } @keyframes h-mark { 0%, 45% { transform: scale(0); } 52% { transform: scale(1.5); } 60%, 92% { transform: scale(1.2); } 100% { transform: scale(0); } } .howto .target { animation: h-hit 1.4s infinite; } @keyframes h-hit { 0%, 45%, 70%, 100% { transform: none; } 53% { transform: translateX(-7px) rotate(-7deg); } }
+.howto .runner { animation: h-run 2s infinite linear; } @keyframes h-run { from { transform: translate(-20px, 94px); } to { transform: translate(205px, 94px); } } .howto .lean { animation: h-low 2s infinite; } @keyframes h-low { 0%, 26% { transform: none; } 36%, 72% { transform: rotate(-58deg) scale(.94); } 84%, 100% { transform: none; } } .howto .dust { opacity: 0; animation: h-dust 2s infinite; } @keyframes h-dust { 0%, 32% { opacity: 0; } 38%, 70% { opacity: 1; } 78%, 100% { opacity: 0; } } .howto .over { animation: h-over 2s infinite linear; } @keyframes h-over { 0%, 30% { transform: translateX(190px); } 78%, 100% { transform: translateX(-50px); } }
+.howto .tube { animation: h-tube 2.2s infinite; } @keyframes h-tube { 0% { transform: translate(168px, 60px); } 22%, 66% { transform: translate(118px, 30px) rotate(-128deg); } 90%, 100% { transform: translate(168px, 60px); } } .howto .level { animation: h-level 2.2s infinite; } @keyframes h-level { 0%, 28% { transform: translateY(14px) scaleY(.5); } 66%, 100% { transform: translateY(-14px) scaleY(1.45); } } .howto .pour { opacity: 0; animation: h-pour 2.2s infinite; } @keyframes h-pour { 0%, 26% { transform: none; opacity: 0; } 28% { opacity: 1; } 42% { transform: translate(-6px, 34px); opacity: 1; } 43%, 100% { transform: translate(-6px, 34px); opacity: 0; } }
+@media (max-width: 560px) { .howto figcaption { font-size: 12px; } .howto b { font-size: 15px; } .howto { gap: 7px; } }
+#menu .settings summary { cursor: pointer; padding: 9px 12px; margin-top: 8px; background: #ffffff14; border-radius: 5px; font-weight: 700; } #menu .settings button { width: 100%; margin-top: 8px; }

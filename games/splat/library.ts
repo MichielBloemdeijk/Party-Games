@@ -40,7 +40,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   levels: {
     towers: {
-      name: "Twin Towers", place: "harbour", floorColor: "#a59aa6", blockColor: "#b8503c", accentColor: "#f2b632", skyColor: "#ffc487",
+      name: "Twin Towers", place: "harbour", floorColor: "#7f8099", blockColor: "#b8503c", accentColor: "#f2b632", skyColor: "#f0b48e",
       map: map(
         "........................",
         ".AAAA....x....o..O.>>22.",
@@ -130,13 +130,13 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   modes: {
     practice: { name: "Practice", respawn: true, streaks: true, winBy: "none", countdown: 0 },
-    splatrace: { name: "Splat Race", respawn: true, streaks: true, winBy: "kos", koTarget: 20, timeLimit: 300, winsNeeded: 1 },
-    teamsplat: { name: "Team Splat Race", teams: 2, respawn: true, streaks: true, winBy: "kos", koTarget: 50, timeLimit: 600, winsNeeded: 1 },
+    splatrace: { name: "Splat Race", respawn: true, streaks: true, winBy: "kos", koTarget: 20, timeLimit: 300, resultsTime: 5, winsNeeded: 1 },
+    teamsplat: { name: "Team Splat Race", teams: 2, respawn: true, streaks: true, winBy: "kos", koTarget: 40, timeLimit: 420, resultsTime: 5, winsNeeded: 1 },
     elimination: { name: "Last One Standing", timeLimit: 150 },
     teamelimination: { name: "Team Elimination", teams: 2, timeLimit: 150 },
     onehit: { name: "One Hit, You're Out", teams: 2, timeLimit: 120, oneHit: true },
-    realistic: { name: "Realistic", respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 30, timeLimit: 720, winsNeeded: 1 },
-    teamrealistic: { name: "Team Realistic", teams: 2, respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 50, timeLimit: 720, winsNeeded: 1 },
+    realistic: { name: "Realistic", respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 20, timeLimit: 420, resultsTime: 5, winsNeeded: 1 },
+    teamrealistic: { name: "Team Realistic", teams: 2, respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 40, timeLimit: 480, resultsTime: 5, winsNeeded: 1 },
   },
 };
 

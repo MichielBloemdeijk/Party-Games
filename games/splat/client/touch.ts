@@ -7,7 +7,9 @@ import { sign } from "../../../core/client/game-signs.ts";
 
 /** The biggest reward that somebody kept, as a number for `cmd.use`. */
 export const best = (held: number): number => (held ? 32 - Math.clz32(held) : 0);
-const SIGNS: Partial<Record<Action, string>> = { a: "shoot", jump: "jump", duck: "pull", dash: "dash", b: "bomb", zoom: "aim", barrier: "cover", reload: "turn", use: "star" };
+/** Somebody who sits low. */
+const LOW = '<circle cx="14.500" cy="6" r="4"/><path d="M13 11c-4.500-1-8.500 1-9 6l-.5 4h4l.6-3.500 4.400 1.200V21h7.500v-3h-4v-3l-1-4z"/>';
+const SIGNS: Partial<Record<Action, string>> = { a: "shoot", jump: "jump", duck: LOW, dash: "dash", b: "bomb", zoom: "aim", barrier: "cover", reload: "turn", use: "star" };
 const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", zoom: "Aim", leanL: "◀ Lean", leanR: "Lean ▶", barrier: "Bunker", reload: "Reload", use: "" } as const;
 type Action = keyof typeof NAMES;
 
