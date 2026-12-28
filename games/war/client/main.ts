@@ -7,17 +7,24 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { Practice } from "../../../core/client/practice.ts";
+import { pointed } from "../../../core/client/frame.ts";
+import { showPractice } from "../../../core/client/practice.ts";
 import { face as portrait } from "../../../core/client/portraits.ts";
-import { Session, giveStake, roomOf, save, saved, startSound, table } from "../../../core/client/session.ts";
+import { Session, askPractice, giveStake, roomOf, save, saved, startSound, table } from "../../../core/client/session.ts";
+import { TICK_RATE } from "../../../core/shared/config.ts";
+import { COUNT, PRACTICE } from "../../../core/shared/match.ts";
 import { VisitBar } from "../../../core/client/visit.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { Campaign } from "../campaign.ts";
 import { battleStore, store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
+import { lessonOf } from "../practice.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
-import { planetName, type Content, type LevelDef } from "../spec.ts";
+import { BATTLE_GOAL, planetName, type Content, type LevelDef } from "../spec.ts";
 import { BlackHoleSound, meal, mealText, warning, type Meal, type Risk, type Warning } from "./black-hole.ts";
 import "./battle.css";
+import { Coach } from "./coach.ts";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
 import { builds, cap, cycle, digits, initialShare, keyGuide } from "./commands.ts";
 import { badge, destinations, fleet, fleetMarks } from "./fleets.ts";
@@ -63,14 +70,21 @@ let content: Content | null = null, seen: Seen | null = null, front: Front | nul
 /** The fleet you are sending somewhere, or -1. */
 let flying = -1;
 let warText = "", frontText = "", stage: Stage | "" = "", rang = false, holding = false, selected = -1, share = 0.5, dirty = true, whole = false, fitKey = "", turnKey = "", lastTick = -1;
-const send = (o: Order) => room.send("order", o);
+/** Your own small battle before the real one. As long as it is there, the map and your orders are for that. */
+let lesson: ReturnType<typeof lessonOf> | null = null, orders: Order[] = [], owedTime = 0;
+const send = (o: Order) => { if (lesson && o.k !== "hold") orders.push(o); else room.send("order", o); };
+/** Another map: nothing of the one before it stays. */
+const turnOver = () => { warText = frontText = "-"; stage = ""; seen = front = null; selected = lastLaunch = -1; orders = []; owedTime = took = 0; lead = holder = -1; owed = null; omen.stop(); spoils.clear(); danger = null; dirty = true; };
+const practice = new Practice(() => { turnOver(); return lessonOf(state, content!, me, (f) => happened([f])); }, () => { lesson = null; turnOver(); });
 
 const side = () => (seen ? seen.war.sides.findIndex((s) => s.people.includes(me)) : -1);
 const rules = () => new Campaign(() => 0, { ...seen!.war, choices: {} });
 const face = (id: string) => COLORS[(seen!.people[id]?.color ?? 0) % COLORS.length];
 const colors = () => seen!.war.sides.map((s) => face(s.people[0]));
+/** What the clock of the map says, also while you practise. */
+const ticks = (): number => (lesson?.sim.state ?? state).clock;
 /** The clock, once the bell is near. Before that it hurries nobody. */
-const near = () => bellClock(stage, state.clock, content?.world.main.bell ?? 10);
+const near = () => bellClock(stage, ticks(), content?.world.main.bell ?? 10);
 const isHost = () => !!state.players.get(me)?.host;
 const small = (): boolean => Math.min(innerWidth, innerHeight) < 560;
 /** What the mouse is on, or -1. */
@@ -79,7 +93,8 @@ const buzz = (ms: number) => { if (navigator.userActivation?.hasBeenActive) navi
 const upright = () => innerWidth <= 720 && innerHeight > innerWidth;
 
 room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });
-room.onMessage("fx", (all: Fx[]) => {
+room.onMessage("fx", (all: Fx[]) => { if (!lesson) happened(all); });
+function happened(all: Fx[]): void {
   if (!seen) return;
   // Several bots can choose in the same step. Give the group one reply.
   if (!round.frame && !document.hidden && all.some((f) => f.k === "ready" && f.id !== me)) {
@@ -98,7 +113,7 @@ room.onMessage("fx", (all: Fx[]) => {
     }
     if (f.k === "helm") flight.helm.hear(f.all);
   }
-});
+}
 room.onStateChange(() => { dirty = true; });
 send({ k: "sync" });
 session?.onResume(() => send({ k: "sync" }));
@@ -131,7 +146,7 @@ let arrivals: ReturnType<typeof destinations> = new Map();
 const targets = () => front ? destinations(front, selected, side(), share) : new Map();
 const canChoose = () => stage === "choose" && side() >= 0;
 function select(i: number): void {
-  if (front && stage === "finale" && i !== selected) share = brave(front, side()) ? 1 : initialShare(front.nodes[i]?.armies[side()]);
+  if (front && stage === "finale" && i !== selected) share = lesson || brave(front, side()) ? 1 : initialShare(front.nodes[i]?.armies[side()]);
   selected = i; given = false; dirty = true;
 }
 /** Your ship was chosen for you, so a tap on it does not let go of it. */
@@ -181,30 +196,32 @@ function second(i: number): boolean {
 /** Close to a planet, or back to where you were. */
 function look(i: number): void { tone("select", 0.6); if (view.closeTo === i || i < 0 && view.zoomed) view.away(); else if (i >= 0) view.close(mapIndex(i)); dirty = true; }
 canvas.addEventListener("pointerdown", (e) => {
+  const { x, y } = pointed(e);
   (document.activeElement as HTMLElement | null)?.blur?.();
-  if (!fingers.size) { moved = 0; multi = false; from = front && stage === "finale" ? view.pick(e.clientX, e.clientY, true) : -1; if (e.button !== 0 || watch || (from >= 0 && !front!.nodes[from]?.armies[side()])) from = -1; }
-  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!fingers.size) { moved = 0; multi = false; from = front && stage === "finale" ? view.pick(x, y, true) : -1; if (e.button !== 0 || watch || (from >= 0 && !front!.nodes[from]?.armies[side()])) from = -1; }
+  fingers.set(e.pointerId, { x, y });
   if (fingers.size > 1) { multi = true; from = -1; }
   try { canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
 });
 canvas.addEventListener("pointermove", (e) => {
+  const { x, y } = pointed(e);
   const old = fingers.get(e.pointerId);
-  if (!old) { if (e.pointerType === "mouse") { const i = flight.helm.on || watch ? -1 : view.pick(e.clientX, e.clientY); if (i !== hover) { hover = i; canvas.style.cursor = i >= 0 ? "pointer" : ""; dirty = true; } } return; }
-  moved += Math.hypot(e.clientX - old.x, e.clientY - old.y);
+  if (!old) { if (e.pointerType === "mouse") { const i = flight.helm.on || watch ? -1 : view.pick(x, y); if (i !== hover) { hover = i; canvas.style.cursor = i >= 0 ? "pointer" : ""; dirty = true; } } return; }
+  moved += Math.hypot(x - old.x, y - old.y);
   const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
   if (other) {
-    const before = Math.hypot(old.x - other.x, old.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-    if (before > 10 && after > 10) { view.zoom(before / after, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2); let turn = Math.atan2(old.y - other.y, old.x - other.x) - Math.atan2(e.clientY - other.y, e.clientX - other.x); if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2; view.turn(turn); }
-    view.drag((old.x + other.x) / 2, (old.y + other.y) / 2, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
-  } else if (e.buttons & 2) view.turn((old.x - e.clientX) * 0.005);
+    const before = Math.hypot(old.x - other.x, old.y - other.y), after = Math.hypot(x - other.x, y - other.y);
+    if (before > 10 && after > 10) { view.zoom(before / after, (x + other.x) / 2, (y + other.y) / 2); let turn = Math.atan2(old.y - other.y, old.x - other.x) - Math.atan2(y - other.y, x - other.x); if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2; view.turn(turn); }
+    view.drag((old.x + other.x) / 2, (old.y + other.y) / 2, (x + other.x) / 2, (y + other.y) / 2);
+  } else if (e.buttons & 2) view.turn((old.x - x) * 0.005);
   else if (moved > 8 && from >= 0 && selected !== from) select(from);
-  else if (moved > 8 && from < 0) view.drag(old.x, old.y, e.clientX, e.clientY);
-  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  else if (moved > 8 && from < 0) view.drag(old.x, old.y, x, y);
+  fingers.set(e.pointerId, { x, y });
 });
 const up = (e: PointerEvent, ok: boolean) => {
   if (!fingers.delete(e.pointerId) || !ok || multi) return;
   // Homes can be tapped too when there is time for a visit.
-  const to = view.pick(e.clientX, e.clientY, breather() || canChoose() || (!!front && stage === "finale"));
+  const { x, y } = pointed(e), to = view.pick(x, y, breather() || canChoose() || (!!front && stage === "finale"));
   // In the finale you can also drag ships from one planet to the next.
   if (moved > 8) {
     if (from >= 0 && to >= 0 && to !== from) { select(from); if (!dispatch(to)) tone("no", 0.4); }
@@ -218,7 +235,7 @@ canvas.addEventListener("pointerleave", () => { if (hover >= 0) { hover = -1; di
 canvas.addEventListener("pointerup", (e) => up(e, true));
 canvas.addEventListener("pointercancel", (e) => up(e, false));
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016), e.clientX, e.clientY); }, { passive: false });
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); const { x, y } = pointed(e); view.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016), x, y); }, { passive: false });
 const touching = (on: boolean) => { document.body.classList.toggle("touch", on); };
 touching(matchMedia("(pointer: coarse)").matches);
 addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true);
@@ -333,7 +350,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (code === "KeyK" || code === "KeyV") {
-    e.preventDefault();
+    e.preventDefault(); if (lesson) return;
     if (!e.repeat) {
       if (code === "KeyK") guide.showModal();
       else if (flight.helm.on) flight.helm.stop(); else flight.fly();
@@ -409,6 +426,19 @@ function updateMenu(): void {
 
 // ---------------------------------------------------------------- names and numbers on the map
 
+const coach = new Coach();
+/** When you took your first planet, while you practise. */
+let took = 0;
+/** The first time: first your ship, and then the planet right next to it. */
+function guideThem(): void {
+  const s = side(), going = front?.moves.some((m) => m.side === s);
+  if (!lesson || stage !== "finale") return coach.show("", null);
+  // What it was for. After that you are on your own.
+  if (lesson.got) { const i = mapIndex(lesson.sim.first), at = view.screen(i); took ||= last; return coach.show("Now it gives you crowns!", last - took < 4500 && front?.nodes[lesson.sim.first].owner === s ? { x: at.x, y: at.y, r: view.sizeOf(i) } : null); }
+  if (going) return coach.show("", null);
+  const { ship, first } = lesson.sim, picked = selected === ship, i = mapIndex(picked ? first : ship), at = view.screen(i);
+  coach.show(picked ? "Now this planet" : document.body.classList.contains("touch") ? "Tap your ship" : "Click your ship", { x: at.x, y: at.y, r: view.sizeOf(i) });
+}
 const names = new Labels(labels);
 const ORBIT = 1.5;
 function drawLabels(dt: number): void {
@@ -487,7 +517,7 @@ function changed(before: Stage | ""): void {
     const w = front?.swept ? front.winner : -1, many = w === side() && !watch || (seen.war.sides[w]?.people.length ?? 0) > 1;
     if (w < 0) omen.say("Time is up!", "", 1.8, "next"); else { omen.say(`${w === side() && !watch ? "You" : seen.war.sides[w].people.map((id) => seen!.people[id].name).join(" and ")} ${many ? "hold" : "holds"} everything!`, "That wins the battle", 2.4, "next"); view.triumph(w); }
     view.finish(); tone("bell", 0.7); tone("gulp", 0.8); buzz(120); }
-  if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else if (stage !== "play") bell.end();
+  if (stage === "bell") bell.start(seen, Math.max(1, ticks()), !!front); else if (stage !== "play") bell.end();
 }
 /** What the camera shows: the whole map between the panels, as big as it can be. Only when planets would be too small for a finger it starts at your own. */
 function aim(): void {
@@ -499,6 +529,8 @@ function aim(): void {
   const tiny = small(), asked = selected >= 0;
   view.walls = watch ? [{ x0: 0, y0: stage === "finale" ? innerHeight - 190 : 0, x1: 400, y1: innerHeight }, ...wallsNow(["card"])] : wallsNow(asked ? ["card"] : []);
   view.room = tiny ? { side: 15, low: 15 } : { side: 40, low: 22 };
+  // In the small window there is nothing next to the map. Your ship is on the left, or below.
+  if (lesson) { view.walls = []; view.room = { side: 30, low: 30 }; view.swing = innerHeight > innerWidth * 1.15 ? Math.PI / 2 : -Math.PI / 2; return view.show(); }
   // Reserve room for the fleet controls before the first tap, so targets stay put.
   if (upright() && !watch && stage === "finale") {
     const space = Math.min(308, Math.max(274, innerHeight * 0.395));
@@ -591,7 +623,7 @@ function herald(was: Front | null, now: Front | null): void {
   if (brave(now, s) && planetsOf(was, s)) return omen.say("No planets left", `${harder} now`, 2.2, "hole");
   // Somebody goes past the one in front. In the last act everybody hears it.
   const ahead = now.crowns.reduce((a, c, k) => (c > now.crowns[a] ? k : a), 0);
-  if (!last) lead = -1; else if (lead < 0) lead = ahead;
+  if (!last || lesson) lead = -1; else if (lead < 0) lead = ahead;
   else if (ahead !== lead && now.left > 1 && !omen.on && now.crowns[ahead] - now.crowns[lead] > 0.15) { lead = ahead; tone(ahead === s ? "take" : "alarm", 0.6); buzz(50); return omen.say(`${who(ahead)} ${ahead === s ? "take" : "takes"} the lead!`, "", 1.5, "next"); }
   const passed = (left: number) => now.pause <= 0 && was.left > left && now.left <= left;
   if (!last && passed(FINALE.warning)) { const risk = warning(now, now.left, s), ships = risk?.fleets.reduce((a, f) => a + f.ships, 0) ?? 0; if (risk) omen.say("The black hole is hungry", ships ? `Get your ${ships === 1 ? "ship" : `${ships} ships`} off the striped planets` : `${risk.planets === 1 ? "The striped planet is" : `${risk.planets} striped planets are`} next`, 2.4, "hole"); }
@@ -606,7 +638,10 @@ function gripWords(g: Grip): { title: string; task: string; extra: string; color
 }
 /** Every frame: the number in the hole, and room to see it eat. */
 function omens(now: number): void {
-  omen.update(now); document.body.classList.toggle("eating", end > 0 || stage === "finale" && !!front && front.pause > 0 && view.eating);
+  omen.update(now);
+  // After the last look at the map it counts down in the middle.
+  if (soon() && front && stage === "finale" && !menu?.visible) { const n = state.practice !== PRACTICE.on && state.timer <= COUNT ? Math.ceil(state.timer) : -1; if (omen.count(n, n > 0 ? { ...view.holeSpot(), r: 60 } : null, true) && !document.hidden) { tone("tick", 0.5); view.beat(); } return; }
+  document.body.classList.toggle("eating", end > 0 || stage === "finale" && !!front && front.pause > 0 && view.eating);
   const grip = stage === "finale" && !menu?.visible && !round.frame ? gripOf(front) : null;
   if (omen.grip(grip, grip && gripWords(grip), FINALE.grip, flight.helm.on ? { x: innerWidth / 2, y: innerHeight * 0.42, r: 30 } : view.holeSpot()) && !document.hidden) { tone("gulp", grip!.left <= 5 ? 0.6 : 0.35); view.beat(); if (grip!.left <= 5) buzz(35); 
     // The planets next to your ship pulse, as long as you have ships there to send.
@@ -614,7 +649,18 @@ function omens(now: number): void {
   }
   if (grip) return;
   const on = stage === "finale" && front && front.phase === "map" && front.pause <= 0 && !flight.helm.on && !menu?.visible, last = !!front && front.act === front.acts, from = last ? 10 : 5;
-  if (omen.count(on && state.clock <= from ? state.clock : -1, on && state.clock <= from ? view.holeSpot() : null, last) && last && state.clock <= 3 && !document.hidden) { tone("gulp", 0.5); view.beat(); buzz(30); }
+  if (omen.count(on && ticks() <= from ? ticks() : -1, on && ticks() <= from ? view.holeSpot() : null, last) && last && ticks() <= 3 && !document.hidden) { tone("gulp", 0.5); view.beat(); buzz(30); }
+}
+/** The card next to the window. The words before the battle itself begin with the same goal. */
+const lessonCard = (touch: boolean) => ({ name: "Last Battle", icon: '<circle cx="12" cy="12" r="6.500"/><path d="M19.500 7.500c2.600 0 4 .6 4 1.700 0 2.700-6.300 7.300-13 9.300-5.500 1.600-10 1.500-10-.7 0-1.300 1.600-3 4.200-4.700l.5 1.800c-1.300.9-2 1.700-2 2.100.8.800 4 .5 7.600-.6 5.500-1.700 10.200-4.700 10.700-6.500-.3-.4-1-.6-2-.6z" opacity=".75"/>',
+  goal: `${BATTLE_GOAL}!`, about: "", tip: touch ? "Tap your ship, and then the planet next to it." : "Click your ship, and then the planet next to it.", colors: ["#3a3fb0", "#1a1250", "#ffc94d"] as [string, string, string] });
+/** Before a battle, while everybody looks at the map. */
+const soon = (): boolean => !lesson && state.phase === "countdown";
+/** The rules of the lesson run here, at their own pace, and the card next to the window says what to do. */
+function rehearse(dt: number): void {
+  for (owedTime = Math.min(0.1, owedTime + dt); owedTime >= 1 / TICK_RATE; owedTime -= 1 / TICK_RATE) practice.step(orders.shift() ?? {}, 1 / TICK_RATE);
+  const touch = document.body.classList.contains("touch");
+  showPractice({ phase: "practice", timer: state.timer, me, touch, card: lessonCard(touch), people: [], heads: new Map(), actions: touch ? [{ label: "Tap", key: "", how: "Your ship", sign: "launch" }, { label: "Tap", key: "", how: "Then the planet", sign: "aim" }] : [{ label: "", key: "Click", how: "Your ship", sign: "launch" }, { label: "", key: "Click", how: "Then the planet", sign: "aim" }] });
 }
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -624,13 +670,17 @@ function frame(now: number): void {
   last = now;
   if (session) { if (!session.update(admin!, { content: (c) => { content = c; dirty = true; }, phase: () => { dirty = true; } })) return; }
   else { if (!state.content || state.content === "{}") return; if (!content) { content = JSON.parse(state.content) as Content; speaker.volume = volume.value = content.view.main.volume; } }
-  if (state.war !== warText) {
-    warText = state.war;
+  // The door of a ship may still be closing.
+  if (session && (lesson || (!round.frame && !flight.moving))) lesson = practice.update();
+  if (lesson) rehearse(dt);
+  const live = lesson?.sim.state ?? state;
+  if (live.war !== warText) {
+    warText = live.war;
     seen = warText ? JSON.parse(warText) as Seen : null;
     if (!seen) { victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
     dirty = true;
   }
-  if (state.front !== frontText) { frontText = state.front; const before = front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } if (stage === "finale" || seen?.stage === "finale") herald(before, front); }
+  if (live.front !== frontText) { frontText = live.front; const before = front; front = frontText ? JSON.parse(frontText) as Front : null; if (front && soon()) front.pause = Math.max(0.1, state.timer); dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } if (stage === "finale" || seen?.stage === "finale") herald(before, front); }
   const next = seen?.stage ?? "";
   if (next !== "finale" && guide.open) guide.close();
   if (next !== stage) { const before = stage; stage = next; changed(before); }
@@ -639,11 +689,11 @@ function frame(now: number): void {
   showRound();
   // The planet and the big name stay until the game has something to show.
   if (stage === "play" && !round.waits) { if (round.frame) bell.stop(); else bell.end(); }
-  visit.update(state.clock, 0, seen?.are ?? 0, stage === "wait" ? seen?.need : 0);
+  visit.update(ticks(), 0, seen?.are ?? 0, stage === "wait" ? seen?.need : 0);
   if (round.visiting && seen) {
     shortVisit.hidden = breather();
     if (!shortVisit.hidden) {
-      const { warn, bell: ring } = content!.world.main, left = state.clock, open = mine.planet < 0, time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      const { warn, bell: ring } = content!.world.main, left = ticks(), open = mine.planet < 0, time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
       setText(waitingFor, stage === "choose" ? (open ? (left >= 0 && left <= warn ? `Back to the map in ${Math.max(0, left - ring)}` : "Where to this turn?") : `You go to ${planetName(mine.planet)}`) : stage === "result" ? "The game is over" : stage === "twist" ? "Somebody picks a new rule" : gameName(seen.round?.game ?? ""));
       setText(returnWhen, stage !== "choose" ? (stage === "play" ? "You play the next one" : "See it on the map")
         : open ? (left < 0 ? "Pick a planet on the map" : left > warn ? `Pick a planet · ${time}` : "You still have to pick a planet")
@@ -657,18 +707,18 @@ function frame(now: number): void {
       setText(aboardReady, `${ready ? "Ready" : "Go on"} · ${readyCount(seen)}/${seen.are}`);
     }
   }
-  if (stage === "chapter" && state.clock > 0 && state.clock <= 10 && lastTick > 10) { tone("bell", 0.6); buzz(40); }
-  if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick === content!.world.main.warn && mine.planet < 0 && side() >= 0) { tone("bell", 0.4); buzz(40); } if (near() >= 0 && stage === "choose" && !round.frame) { tone(rang ? "tick" : "bell", 0.5); rang = true; if (mine.planet < 0 && side() >= 0) buzz(40); } else if (near() < 0) rang = false; }
+  if (stage === "chapter" && ticks() > 0 && ticks() <= 10 && lastTick > 10) { tone("bell", 0.6); buzz(40); }
+  if (ticks() !== lastTick) { lastTick = ticks(); dirty = true; if (stage === "choose" && lastTick === content!.world.main.warn && mine.planet < 0 && side() >= 0) { tone("bell", 0.4); buzz(40); } if (near() >= 0 && stage === "choose" && !round.frame) { tone(rang ? "tick" : "bell", 0.5); rang = true; if (mine.planet < 0 && side() >= 0) buzz(40); } else if (near() < 0) rang = false; }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
   if (session) { updateMenu(); menu!.update(state as never, content as never, me); }
   if (end && now >= end) { end = 0; dirty = true; document.body.classList.remove("eating"); if (stage === "over") victory.start(); }
   // The last ten seconds of a battle have the tune of the last ten seconds of a turn.
-  const close = stage === "finale" && !!front && front.act === front.acts && front.pause <= 0 && state.clock >= 0 && state.clock <= 10;
-  const grip = stage === "finale" ? gripOf(front) : null, tight = grip && grip.left <= 10 ? Math.ceil(grip.left) : close && !grip ? state.clock : -1;
+  const close = stage === "finale" && !!front && front.act === front.acts && front.pause <= 0 && ticks() >= 0 && ticks() <= 10;
+  const grip = stage === "finale" ? gripOf(front) : null, tight = grip && grip.left <= 10 ? Math.ceil(grip.left) : close && !grip ? ticks() : -1;
   music.update(stage === "choose" || tight >= 0, tight >= 0 ? tight : near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
   if (dirty) {
-    danger = warning(stage === "finale" ? front : null, state.clock, watch ? -1 : side());
-    const cue = holeSound.update(front, state.clock, danger);
+    danger = warning(stage === "finale" ? front : null, ticks(), watch ? -1 : side());
+    const cue = holeSound.update(front, ticks(), danger);
     if (cue && !document.hidden && !round.frame) {
       tone(cue, cue === "tick" ? 0.46 : 0.6);
       if (cue === "alarm") buzz(70);
@@ -700,18 +750,18 @@ function frame(now: number): void {
     view.later = stage === "bell" || stage === "play";
     view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : stage === "finale" && !watch ? waysBack(front, s) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
     if (stage === "over" && front && !end) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
-    hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost() }, danger);
+    hud.update({ seen, front, mine, me, side: s, clock: ticks(), colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost(), begin: soon() ? { again: state.practice === PRACTICE.offer && state.timer > COUNT ? askPractice : null, go: state.practice !== PRACTICE.over && state.timer > COUNT } : null }, danger);
     fold();
   }
-  if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }, headOf), isHost());
+  if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: ticks(), colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }, headOf), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
   if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
   aim();
   if (!victory.root.hidden && !story.open && !menu?.visible) { victory.frame(dt); if (!victory.covers) view.render(dt); return; }
   view.render(dt); omens(now);
-  drawLabels(dt);
+  drawLabels(dt); guideThem();
 }
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { war: { room, state, view, menu, hud, send, tap, flight, seen: () => seen, front: () => front, mine: () => mine, side, stage: () => stage, reach: () => rules().reach(side()), round: () => round.frame } });
+Object.assign(window, { war: { lesson: () => lesson, room, state, view, menu, hud, send, tap, flight, seen: () => seen, front: () => front, mine: () => mine, side, stage: () => stage, reach: () => rules().reach(side()), round: () => round.frame } });
