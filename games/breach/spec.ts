@@ -38,7 +38,7 @@ export const SPEC = {
     healing: num(8, 0, 200, "Health per second"),
     bag: num(24, 1, 999, "How much you can carry before you have to bring it home"),
     bankReach: num(3.4, 1, 50, "How close to your core or forge you put it down"),
-    fury: num(1.35, 1, 5, "How much harder a clan hits when its core is gone and that of the others still stands"),
+    fury: num(2, 1, 5, "How much harder a clan hits when its core is gone and that of the others still stands"),
     respawn: num(6, 0, 60, "Seconds until you are back, as long as your core stands"),
     coreHealth: num(36, 1, 2000),
     swingTime: num(0.36, 0.05, 3, "Time between swings of the pickaxe or sword"),
@@ -59,7 +59,7 @@ export const SPEC = {
     events: pick("both", ["both", "quake", "vein", "off"], "What happens while everybody prepares: earthquakes that open tunnels, and gem veins that appear"),
     caveDamage: num(12, 0, 200, "Per second, for whoever is outside when the cave comes down"),
   },
-  view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(10.5, 6, 40, "How many blocks you see from top to bottom") },
+  view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(9.6, 6, 40, "How many blocks you see from top to bottom") },
   blocks: {
     name: text("Block"),
     health: num(2, 0.1, 200, "Swings with the first pickaxe"),

@@ -218,6 +218,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.show({ k: "clink", x, y }, x, y);
     if (this.alarmed[team] <= 0) { this.alarmed[team] = 6; this.emit({ k: "alarm", team }); }
     if (s.cores[team] > 0) return;
+    // They all come back at once, one last time, and with rage. So whoever breaks a core still has to win the fight.
+    for (const [id, p] of s.players) if (p.inGame && p.team === team) { if (p.alive) p.hp = this.rules.health; else this.spawn(id); }
     this.dropCore(team);
     this.emit({ k: "core", team });
   }

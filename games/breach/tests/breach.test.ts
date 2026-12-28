@@ -274,6 +274,16 @@ test("bots dig, forge, build and finish whole matches on every difficulty", () =
     expect(gear, level).toBeGreaterThan(6 * 2 + 4);
     expect(buildings, level).toBeGreaterThanOrEqual(0);
   }
+}, 60000);
+
+test("a clan whose core breaks comes back once more, and no more after that", () => {
+  const { sim, ann, bob, run, open } = match();
+  open();
+  sim.hurt("bob", 999, "ann"); ann.hp = 40; expect(bob.alive).toBe(false);
+  (sim as any).hitCore(2, 9999, bob.x, bob.y);
+  expect([bob.alive, bob.hp, ann.hp, sim.furious(2), sim.furious(1), sim.state.cores[2]]).toEqual([true, sim.rules.health, 40, true, false, 0]);
+  sim.hurt("bob", 9999, "ann"); run(DT * 2);
+  expect([ann.alive, bob.alive]).toEqual([true, false]);
 });
 
 test("how to play is complete", () => {

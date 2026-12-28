@@ -74,7 +74,7 @@ export const SKINS: Record<SkinId, Skin> = {
     words: {
       clan: "colony", clans: "colonies", dwarf: "penguin", dwarves: "penguins",
       core: "egg", cores: "eggs", "a core": "an egg", "cores go out": "eggs crack", "cores are out": "eggs are gone",
-      forge: "igloo", "forge and build": "craft and build", "</kbd> forge": "</kbd> craft", "<b>Forge</b> with": "<b>Craft</b> with", "what you forge": "what you make", "forge something": "make something", forges: "crafts",
+      forge: "igloo", "forge and build": "craft and build", "</kbd> forge": "</kbd> craft", "<b>Forge</b> close": "<b>Craft</b> close", "what you forge": "what you make", "forge something": "make something", forges: "crafts",
       wall: "ice wall", walls: "ice walls", "a wall": "an ice wall", "walls and turrets": "fences and snowmen", turret: "snowman", turrets: "snowmen", barricade: "fence", barricades: "fences", spikes: "icicles",
       mountain: "iceberg", mountains: "icebergs", cave: "iceberg", "cave comes down": "iceberg breaks up", "cave is coming down": "iceberg is breaking up", "come down": "break up",
       pickaxe: "ice pick", sword: "fish", bow: "sling", bomb: "puffer fish", bombs: "puffer fish", arrow: "snowball", arrows: "snowballs",
@@ -116,7 +116,7 @@ export const SKINS: Record<SkinId, Skin> = {
     words: {
       clan: "crew", clans: "crews", dwarf: "astronaut", dwarves: "astronauts",
       core: "rocket", cores: "rockets", "cores go out": "rockets break down", "cores are out": "rockets are gone",
-      forge: "printer", "forge and build": "print and build", "</kbd> forge": "</kbd> print", "<b>Forge</b> with": "<b>Print</b> with", "what you forge": "what you print", "forge something": "print something", forges: "prints",
+      forge: "printer", "forge and build": "print and build", "</kbd> forge": "</kbd> print", "<b>Forge</b> close": "<b>Print</b> close", "what you forge": "what you print", "forge something": "print something", forges: "prints",
       wall: "shield", walls: "shields", "wall falls": "shield drops", "wall is about to fall": "shield is about to drop", "walls and turrets": "barriers and turrets", barricade: "barrier", barricades: "barriers", spikes: "shock plates",
       mountain: "asteroid", mountains: "asteroids", "one mountain": "one asteroid", "a corner of the mountain": "a corner of the asteroid", cave: "asteroid", "cave comes down": "asteroid breaks up", "cave is coming down": "asteroid is breaking up", "come down": "break up",
       peek: "scan", pickaxe: "drill", sword: "blade", bow: "blaster", armour: "suit", bomb: "gravity bomb", bombs: "gravity bombs", arrow: "laser", arrows: "lasers",

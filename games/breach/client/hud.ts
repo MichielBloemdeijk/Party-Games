@@ -131,7 +131,7 @@ export class BreachHud {
     else if (alive && digging) line = wall <= 10 ? "The wall is about to fall!" : bag >= 1 ? "Your bag is full. Bring it home!" : !this.did.dig ? (touch ? "Push the right stick to dig" : "Hold the mouse to dig") : !this.did.bank && bag > 0.45 ? "Bring it home to use it" : !this.did.forge && this.pay ? (atForge ? (touch ? "Tap the hammer and make something" : "Press E and make something") : "You can make something. Go to the forge!") : this.vein && performance.now() < this.vein.until ? "Gems! First come, first served" : "";
     else if (alive && state.cores[self.team] > 0 && since("alarm") < 3) line = "Your core is under attack!";
     else if (alive && since("open") < 6) line = teams > 2 ? "Break their cores!" : "Break their core!";
-    else if (alive && !(state.cores[self.team] > 0) && since("core") < 6) line = "No core, no coming back. Hit hard!";
+    else if (alive && !(state.cores[self.team] > 0) && since("core") < 6) line = "Your last chance: you hit twice as hard!";
 
     this.point(0, alive && core && (bag >= 1 || (bag > 0.45 && !this.did.bank) || (state.open && since("alarm") < 3)) ? core : null, state.open ? CORE_ICON : BAG_ICON, state.open ? "Help!" : "Home", TEAM_COLORS[self.team], n);
     const foe = alive && state.open && state.safe >= 1 ? this.foe(known, state, self, pos(self)) : null;
@@ -288,7 +288,7 @@ export class BreachHud {
       case "ko": this.kit.by(f.id, f.by); if (f.by === me && f.id !== me) this.kit.call("Got one!", { color: colorOf(self), seconds: 0.8 }); if (f.by !== f.id) this.kit.tell(f.by, f.by === me ? "you got" : "got", f.id); else this.kit.tell(f.id, "went boom!"); break;
       case "bought": { const name = goodOf(content, KINDS[f.what], f.level)?.name ?? ""; if (f.id === me) { this.did.forge = true; this.at.bought = this.t; this.kit.call(name, { small: "Made it!", color: ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d", seconds: 1 }); } else this.kit.tell(f.id, `made ${name}`); break; }
       case "alarm": if (f.team === self?.team) { if (this.t - this.at.alarm > 8) again(this.kit.root, "hurt"); this.at.alarm = this.t; } break;
-      case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: f.team === self?.team ? "No more coming back" : `${clan(f.team)} can't come back`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
+      case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: f.team === self?.team ? "All back one last time. Hit hard!" : `${clan(f.team)} comes back one last time, in rage`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
       case "open": this.at.open = this.t; this.wheel.close(); this.kit.call(say("The wall falls!"), { color: "#ffd23f", seconds: 1.7 }); break;
       case "cave": this.at.cave = this.t; this.kit.call("Last stand!", { small: "Nobody comes back now", color: "#ff5a3c", seconds: 1.8 }); break;
       case "quake": this.kit.call(say("Earthquake!"), { small: "New tunnels", seconds: 1.2 }); break;
