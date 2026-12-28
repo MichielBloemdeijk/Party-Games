@@ -22,7 +22,9 @@ T console, H help, Esc menu.
 - **Pushing:** a push may or may not make somebody fall. A trip, arm in arm, always works, and what was in their pockets is on the road then.
 - **Hearts:** help somebody up, carry them, hold the lamp or push the piano, and you get a heart. With a heart the driver looks away once. You can have two.
 - **Snakes:** making somebody fall costs you a heart, and for a while nobody takes your arm. Everybody sees the snake next to your name.
-- **Bottles and sandwiches** go into your pockets, and are used by themselves when your legs need it. The mirror at the top shows the bus.
+- **Bottles and sandwiches** go into your pockets, and are used by themselves when your legs need it. The mirror at the top shows the bus, and it grows when the bus comes closer.
+- **Your legs:** the foot at the bottom shows how much is left. The ring under you is green behind others, out of the wind, and orange alone in front.
+- **Look where you walk:** branches, bottles and loose bricks make you sway.
 
 **On the bus** you are not out of the game. You come back as a crow, with a bottle for a friend or a peel for somebody else, as a car that drives by, or as a fan next to the road with a high five and a garden hose. In the long mode whoever did the most of that gets off again at the next bus stop.
 
@@ -50,6 +52,13 @@ Every part of the road has its own moment. The settings of a level say which one
 | Piano | It has to come along, with at least two people. When the bus hits it, the driver is furious |
 | Cows | They have all the time in the world |
 | Mud | There is a dry path, for about one person |
+| Rain | It costs legs, but one umbrella keeps two or three people dry. Whoever holds it gets a heart |
+| Level crossing | Bells, barriers, a train. Whoever is in time is ahead, and everybody else gets a rest. The bus waits as well |
+| Petrol station | Coffee: new legs, and every step is a good one for a while |
+| Kebab van | The best food on the road, but you must stand still for it, there is not enough, and the bus does not wait |
+| Friend on a bicycle | Takes one of you along for a while |
+
+The evening goes along with it: a low sun at the start, then dusk, a night with stars, and first light over the last street, where the whole village is out of bed to cheer.
 
 ## Where things are
 
@@ -63,8 +72,11 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `moments.ts` | The moments, and what people on the bus can do |
 | `sim.ts` | Warnings, arms, falling, the bus, the end and the order |
 | `client/path.ts` | Bends the road through the landscape. The rules only know a straight road, with `x` along it and `y` to the right of its middle |
-| `client/land.ts`, `client/dressing.ts`, `client/sky.ts` | The landscape, made in pieces of 30 metres while you walk, and the evening |
+| `client/air.ts`, `client/night.ts` | The light of the evening: sky, sun, fog and stars, street lamps and the headlights with your long shadows |
+| `client/land.ts`, `client/ground.ts`, `client/flora.ts`, `client/dressing.ts` | The landscape, made in pieces of 30 metres while you walk: ground and road, plants, and buildings and moments |
+| `client/bus.ts`, `client/crowd.ts` | The bus with its driver, and the village at the end |
 | `client/view.ts`, `client/hero.ts`, `client/props.ts` | Camera, mirror, people and things |
+| `client/hud.ts` | What this game adds to the shared screen: the road below the mirror, your legs, and what people say |
 
 **How the bus keeps it exciting.** It never drives further behind the last one than `gap` metres, so there is always somebody in danger. It also knows how many people should be left by now, and hurries a bit when there are too many. That is why a match takes about as long with 3 people as with 12.
 
