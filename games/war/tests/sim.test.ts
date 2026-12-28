@@ -169,6 +169,18 @@ test("it waits for two thirds of the people, and goes on with them", () => {
   expect(w.sim.stage).toBe("choose");
 });
 
+test("when one of two people leaves, the other goes on after twenty minutes", () => {
+  const w = start(["ann", "bob"], { bots: 2 });
+  w.sim.startMatch(); w.run(2, undefined, []);
+  w.sim.removePlayer("bob"); w.run(25, undefined, []);
+  expect(w.seen()).toMatchObject({ stage: "wait", need: 2, are: 1 });
+  expect(w.run(1500, () => w.sim.stage !== "wait", [])).toBeGreaterThan(1100);
+  // From now on she is not stopped again every turn.
+  w.run(60, undefined, []);
+  expect(w.sim.stage).not.toBe("wait");
+  expect(w.seen().war.small).toBe(true);
+});
+
 test("somebody new takes the place of a bot, and nobody takes the place of a person", () => {
   const w = start(["ann", "bob"], { bots: 1 });
   w.sim.startMatch(); w.run(1);
