@@ -50,6 +50,8 @@ export class Teach {
   private path: { x: number; y: number; a: number; n: number }[] = [];
   private pathKey = "";
   private t = 0;
+  /** Seconds that the cards were there. Who does not do what the card says, gets the rest of the ship after a while. */
+  private since = 0;
   private desk: Desk; private view: ShipView;
 
   constructor(desk: Desk, view: ShipView, old: boolean) {
@@ -58,6 +60,8 @@ export class Teach {
     document.getElementById("hud")!.append(this.box);
   }
   private get all(): boolean { return LESSONS.every((l) => this.done.has(l)); }
+  /** The only thing to do right now, for who is here for the first time. */
+  private get first(): "walk" | "stick" | "" { return !this.done.has("walk") && this.since < 20 ? "walk" : !this.done.has("stick") && this.since < 60 ? "stick" : ""; }
   /** Whoever did it knows it. */
   learn(what: Lesson | "bridge"): void {
     if (this.done.has(what)) return;
@@ -91,6 +95,8 @@ export class Teach {
   update(dt: number, show: boolean, touch: boolean, self: Player, ship: Ship, at: At): void {
     this.t += dt;
     const home = show && !self.on && !this.view.orbit, teach = home && !self.seat && !calls();
+    if (teach && !this.all) this.since += dt;
+    const first = teach ? this.first : ""; if ((document.body.dataset.first ?? "") !== first) document.body.dataset.first = first;
     if (this.aboard !== self.ship) {
       this.aboard = self.ship; this.clear(); this.tries = 0; this.from = null;
     }
@@ -105,8 +111,8 @@ export class Teach {
     if (home && !self.seat && !this.done.has("walk")) { if (this.from) this.far += Math.min(0.5, Math.hypot(at.x - this.from.x, at.y - this.from.y)); this.from = { x: at.x, y: at.y }; if (this.far > 2.2) this.learn("walk"); }
     if (this.view.flies && ship.burn) this.learn("fly");
     const bridge = bridgeOf(ship); if (home && bridge && Math.hypot(at.x - ship.slot * 100 - bridge.x * C, at.y - bridge.y * C) < 1.4) this.learn("bridge");
-    this.sticker(dt, teach && !this.done.has("stick"), at, ship);
-    this.float(dt, teach && !this.done.has("fly"), ship);
+    this.sticker(dt, teach && !this.done.has("stick") && first !== "walk", at, ship);
+    this.float(dt, teach && !this.done.has("fly") && !first, ship);
     this.lead(home && !self.seat && (calls() || (this.all && !this.done.has("bridge"))), at, ship);
   }
 
