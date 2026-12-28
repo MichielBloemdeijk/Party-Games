@@ -23,7 +23,7 @@ export class Board {
     this.root.append(this.left);
     this.root.addEventListener("pointerdown", (e) => { if (!this.root.classList.contains("small")) return; e.stopPropagation(); this.open = this.open ? 0 : 4; this.sortAt = -1; });
   }
-  clear(): void { for (const r of this.rows.values()) r.root.remove(); this.rows.clear(); this.order = []; this.sortAt = 0; this.open = 0; this.t = 0; }
+  clear(): void { for (const r of this.rows.values()) r.root.remove(); this.rows.clear(); this.order = []; this.sortAt = 0; this.open = 0; this.t = 0; this.shape = ""; }
   /** Seconds after the start that somebody went out, or 0. */
   outAt(id: string): number { return this.rows.get(id)?.outAt ?? 0; }
   isOut(id: string): boolean { return !!this.rows.get(id)?.out; }
@@ -47,7 +47,7 @@ export class Board {
     let moved = false;
     for (const p of people) {
       let r = this.rows.get(p.id);
-      if (!r) { r = this.row(p); moved = true; }
+      if (!r) { r = this.row(p); this.sortAt = -1; }
       const name = p.id === f.me ? "You" : p.name; if (r.name.textContent !== name) setText(r.name, name);
       if (p.hearts !== undefined) {
         const h = p.hearts;
@@ -60,7 +60,7 @@ export class Board {
         }
       } else {
         const text = p.text ?? String(p.points ?? 0);
-        if (text !== r.text) { const n = p.points ?? 0; if (r.text !== "" && Math.abs(n - r.points) > 0.5) again(r.value, n > r.points ? "up" : "down"); r.text = text; setText(r.value, text); }
+        if (text !== r.text) { const n = p.points ?? 0; if (r.text !== "" && Math.abs(n - r.points) > 0.5) again(r.value, n > r.points ? "up" : "down"); r.text = text; setText(r.value, text); r.value.classList.toggle("long", text.length > 2); }
       }
       if ((p.points ?? 0) !== r.points) { r.points = p.points ?? 0; moved = true; }
       if (!!p.out !== r.out) {
@@ -74,7 +74,7 @@ export class Board {
     const shape = `${W}x${H}${!!f.own}`;
     if (shape !== this.shape) { this.shape = shape; this.sortAt = -1; }
     if (this.sortAt < 0) this.sortAt = this.t;
-    else if (moved && this.t > this.sortAt) this.sortAt = this.t + 0.25;
+    else if (moved && !this.sortAt) this.sortAt = this.t + 0.3;
     if (!this.sortAt || this.t < this.sortAt) return;
     this.sortAt = 0;
     // With just as much, whoever had it first stays in front. That is how the rules see it too.

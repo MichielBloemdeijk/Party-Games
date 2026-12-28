@@ -78,7 +78,7 @@ export class Prizes {
   private list(all: Star[], me: string): void {
     const most = Math.max(1, all[0].points);
     const rows = all.map((p, i) => {
-      const e = el("div", { className: `gh-line-up${p.id === me ? " me" : ""}${i ? "" : " first"}` }, el("b", { className: "nr" }, String(p.place)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === me ? "You" : p.name)), el("b", { className: "how" }, String(p.points)));
+      const e = el("div", { className: `gh-line-up${p.id === me ? " me" : ""}${i ? "" : " first"}` }, el("b", { className: "nr" }, String(1 + all.filter((q) => q.points > p.points || (q.points === p.points && q.won > p.won)).length)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === me ? "You" : p.name)), el("b", { className: "how" }, String(p.points)));
       e.style.setProperty("--c", p.color); e.style.setProperty("--i", String(all.length - i)); e.style.setProperty("--w", String(Math.max(0.03, p.points / most)));
       return e;
     });

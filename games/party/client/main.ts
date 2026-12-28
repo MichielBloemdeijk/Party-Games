@@ -207,6 +207,13 @@ let crowned = "";
 
 // ---------------------------------------------------------------- names below the pillars
 
+/** Their place in the party. While the points of a round still fly it is the old one, and nobody has one before the first points. */
+function rank(id: string): string {
+  const g = seen!.guests, old = part === "points" && !counting, all = Object.keys(g);
+  // With just as many points, whoever won more games is in front.
+  const sum = (q: string) => g[q].points - (old ? g[q].gain : 0) + (g[q].won - (old && g[q].place === 1 ? 1 : 0)) / 1000;
+  return all.some((q) => sum(q) >= 1) ? String(1 + all.filter((q) => sum(q) > sum(id)).length) : "";
+}
 interface Tag { box: HTMLElement; name: HTMLElement; points: HTMLElement; gain: HTMLElement; rank: HTMLElement; mug: HTMLElement; /** How wide the name is when it is 100 pixels high, and for which name. */ long: number; said: string }
 const tags = new Map<string, Tag>(), ruler = document.createElement("canvas").getContext("2d")!;
 function tag(all: Actor[]): void {
@@ -227,7 +234,7 @@ function tag(all: Actor[]): void {
     t.box.style.setProperty("--c", a.color); t.box.style.width = `${width.toFixed(1)}px`; t.box.style.fontSize = `${size.toFixed(1)}px`; t.name.style.fontSize = `${fits.toFixed(1)}px`;
     t.box.style.transform = `translate(-50%, 0) translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
     const got = paid(a.id), now = Math.round(g.points - g.gain * (1 - got)), rose = part === "points" && counting ? before.indexOf(a.id) - seen!.order.indexOf(a.id) : 0;
-    setText(t.points, String(now)); setText(t.rank, Object.values(seen!.guests).some((q) => q.points) ? String(part === "points" && !counting ? i + 1 : 1 + seen!.order.findIndex((q) => seen!.guests[q].points === g.points)) : ""); t.box.classList.toggle("first", i === 0 && now > 0);
+    setText(t.points, String(now)); setText(t.rank, rank(a.id)); t.box.classList.toggle("first", i === 0 && now > 0);
     setText(t.gain, rose > 0 && since < done + 7 ? `+${rose}` : ""); t.gain.classList.toggle("show", rose > 0 && since < done + 7);
   }
   for (const id of left) { tags.get(id)!.box.remove(); tags.delete(id); }

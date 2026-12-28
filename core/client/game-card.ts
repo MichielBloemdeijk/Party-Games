@@ -65,7 +65,7 @@ export class StartCard {
       if (this.crew.textContent !== text) { this.crew.replaceChildren(el("b", {}, text)); if (was) again(this.crew, "pop"); }
       return;
     }
-    if (this.crew.childElementCount !== people.length || !was) this.crew.replaceChildren(...[...people].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((p) => { const h = head(p); h.dataset.id = p.id; return h; }));
+    if (this.crew.childElementCount !== people.length || !was) this.crew.style.setProperty("--n", String(people.length)), this.crew.replaceChildren(...[...people].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((p) => { const h = head(p); h.dataset.id = p.id; return h; }));
     for (const h of this.crew.children as Iterable<HTMLElement>) { const on = h.dataset.id === me ? this.said || isReady(me) : isReady(h.dataset.id!); if (on !== h.classList.contains("on")) { h.classList.toggle("on", on); if (on && was) again(h, "pop"); } }
   }
 
