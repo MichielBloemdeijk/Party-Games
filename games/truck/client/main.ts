@@ -1,0 +1,104 @@
+import { Predict } from "@colyseus/sdk";
+import { Admin } from "../../../core/client/admin.ts";
+import { noGraphics } from "../../../core/client/device.ts";
+import { Help } from "../../../core/client/help.ts";
+import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
+import { loadModels } from "../../../core/client/models.ts";
+import { Session, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
+import { countryOf } from "../country.ts";
+import { gripOf, stepRig, type DriveWorld, type Rig } from "../drive.ts";
+import { store } from "../library.ts";
+import { Input, PREDICTED, type Command, type Fx, type Player, type TruckState } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import { Controls } from "./controls.ts";
+import { Hud } from "./hud.ts";
+import { countryMap } from "./map.ts";
+import { rulesOf } from "./rules.ts";
+import { Engine, hear, initTones } from "./sounds.ts";
+import type { Spot } from "./trucks.ts";
+import { View, yardColor } from "./view.ts";
+
+const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
+if (noGraphics) {
+  banner.replaceChildren("This browser can't draw 3D", Object.assign(document.createElement("small"), { textContent: "Turn on graphics acceleration in the browser's settings, restart it and try again" }));
+  throw new Error("WebGL 2 is not available");
+}
+banner.textContent = "Loading…";
+await loadModels();
+const session = await Session.join<TruckState, Content>("truck"), { room, state, me } = session;
+const view = new View(canvas), controls = new Controls(canvas), help = new Help("truck"), engine = new Engine();
+const hud = new Hud(() => { menu.open = true; });
+let content: Content | null = null;
+const minutes = (m: Content["modes"][string]) => (m.shifts * m.shift + (m.shifts - 1) * m.rest) / 60;
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "truck", store, points: "dollars", minutes, map: countryMap as never, help: () => help.toggle() } as unknown as MenuOptions);
+const admin = new Admin({ store, ...session.console, content: () => content! });
+controls.onKey = (code) => {
+  if (code === "KeyT") admin.toggle();
+  if (code === "Escape") menu.open = !menu.open;
+  if (/^Digit[123]$/.test(code) && state.stage === "rest") hud.pick = Number(code.slice(5));
+};
+startSound(initTones);
+document.getElementById("menu")!.addEventListener("click", (e) => { if (controls.touching && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); });
+
+const country = () => countryOf(content!.levels[state.level] ?? Object.values(content!.levels)[0]);
+room.onMessage("fx", (list: Fx[]) => {
+  if (!content) return;
+  for (const f of list) {
+    const self = state.players.get(me), kind = state.trailers.get(state.players.get(f.id)?.trailer ?? "")?.kind ?? "";
+    view.event(f, me); hud.event(f, state, content, country(), me);
+    hear(f, me, self ? Math.hypot(f.x - self.x, f.y - self.y) : 0, content.loads[kind]?.trick === "chords");
+    if (controls.touching && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) navigator.vibrate?.(35);
+  }
+});
+
+// ---------------------------------------------------------------- prediction
+
+const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
+const DRAWN = ["x", "y", "dir", "tail", "ox", "oy", "sway", "v", "steer"] as const;
+predict.attachAll("players", { mode: "lerp", fields: [...DRAWN], snap: 9 });
+const input = (room as any).input({ type: Input });
+let mine: any = null, last = performance.now(), gas = 0;
+const world: DriveWorld = {
+  get rules() { return content!.world.main; }, get country() { return country(); }, get frozen() { return state.phase !== "playing" || state.stage !== "shift"; },
+  get loads() { return content!.loads; }, get gear() { return content!.gear; }, get grip() { return gripOf(state.weather); }, get wind() { return state.wind; },
+};
+const pos = (_: string, p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), dir: predict.value(p, "dir"), tail: predict.value(p, "tail"), ox: predict.value(p, "ox"), oy: predict.value(p, "oy"), sway: predict.value(p, "sway"), v: predict.value(p, "v"), steer: predict.value(p, "steer"), burn: p.burn });
+
+/** Where to go: the yard of your load, or the nearest yard with loads when you have none. */
+function goal(self: Player | undefined): { depot: number; color: string } | null {
+  if (!self?.inGame || state.phase !== "playing") return null;
+  const C = country(), t = self.trailer ? state.trailers.get(self.trailer) : undefined;
+  if (t) return { depot: t.to, color: yardColor(t.to) };
+  let best = -1, least = 1e9;
+  for (const d of C.depots) { const far = Math.hypot(d.x - self.x, d.y - self.y); if (far < least) { least = far; best = d.n; } }
+  return best < 0 || least < 45 ? null : { depot: best, color: "#ffffff" };
+}
+
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
+  last = now;
+  if (!session.update(admin, { content: (c) => { content = c; } })) return;
+  const self = state.players.get(me)!, c = content!;
+  mine ??= predict.reconciler(self, { input, fields: PREDICTED, smoothMs: 70, snap: 6, step: (ctx: { dt: number }, s: Rig, cmd: Command) => stepRig(s, cmd, world, ctx.dt) });
+  const steps = predict.tick(now), busy = menu.visible;
+  for (let i = 0; i < steps; i++) {
+    const d = input.data;
+    d.steer = busy ? 0 : Math.fround(controls.steer * mirror); d.gas = busy ? 0 : controls.gas;
+    d.boost = !busy && controls.down("boost"); d.hook = !busy && controls.down("hook"); d.honk = !busy && controls.down("honk"); d.pick = state.stage === "rest" ? hud.pick : 0;
+    gas = d.gas;
+    input.send(); controls.used();
+  }
+  menu.update(state as never, c as never, me);
+  help.set(rulesOf(c, controls.touching));
+  const wide = !self.inGame || state.phase === "lobby" || state.phase === "results", to = goal(self);
+  view.goal = to; view.touch = controls.touching;
+  view.update(state, c, me, pos, gas, dt, wide);
+  hud.update(state, c, country(), me, view, pos, controls, to?.depot ?? -1, dt);
+  engine.update(self.inGame ? predict.value(self, "v") : 0, gas, self.burn, state.phase === "playing" && self.inGame, dt);
+  showLaws(view.camera, (id) => { const p = state.players.get(id); if (!p?.inGame) return null; const s = pos(id, p); return { x: s.x, y: s.y, aim: s.dir }; }, 1.5);
+}
+requestAnimationFrame(frame);
+
+// For automated tests and debugging in the browser console.
+Object.assign(window, { truck: { room, state, me, view, controls, hud, menu, predict, pos, content: () => content, country, mine: () => mine } });
