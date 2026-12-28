@@ -121,8 +121,8 @@ export function dress(D: Piece): void {
 const HOLE = new THREE.MeshBasicMaterial({ color: "#120e14" });
 const stretchEnd = (D: Piece) => D.stretch - 14;
 /** Lit things that only shine when it gets dark, like windows. */
-const lit = (day: string, night: string) => { const m = new THREE.MeshBasicMaterial({ color: "#ffffff" }); const a = new THREE.Color(day), b = new THREE.Color(night); m.onBeforeRender = () => { m.color.copy(a).lerp(b, Math.min(1, AIR.night.value * 1.6)); }; return m; };
-export const GLOW = lit("#8f7a58", "#ffd98a"), NEON = lit("#ff7a9a", "#ff5a8c");
+const lit = (day: number, night: string) => { const m = new THREE.MeshBasicMaterial({ color: night }); m.userData.day = day; m.userData.night = new THREE.Color(night); return m; };
+export const GLOW = lit(0.42, "#ffd98a"), NEON = lit(1, "#ff5a8c");
 type Spot = (x: number, y: number, up?: number) => THREE.Group;
 
 /** What people put in the country: windmills, farms, hay, a gate, a bench, and signs that nobody reads. */

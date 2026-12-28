@@ -48,7 +48,7 @@ export class Bus {
     // Roof lamps like pimples, luggage that nobody came back for, and an exhaust that smokes
     for (const z of [-0.8, 0, 0.8]) put(f, S, mat("#ffb347", { glow: 0.9 }), -0.18, 3.5, z, [0.09, 0.07, 0.09], false); put(f, bevel(1.1, 0.4, 0.8, 0.08), mat("#7a5238"), -5.2, 3.78, -0.3); put(f, bevel(0.8, 0.34, 0.6, 0.06), mat("#4a7a6a"), -6.2, 3.74, 0.35); put(f, T, dark, -8.9, 0.3, 0.8, [0.08, 0.6, 0.08]).rotation.z = Math.PI / 2;
     for (const z of [-0.95, 0.95]) put(f, bevel(0.05, 0.3, 0.2, 0.02), mat("#ff3a30", { glow: 1.2 }), -9.12, 1.1, z, 1, false);
-    still(f);
+    still(f, true); for (const m of f.children) m.userData.keep = true;
     const glass = put(this.body, B, mat("#bfe0ff", { clear: 0.13, rough: 0.05 }), -0.01, 2.3, 0, [0.03, 1.12, 2.34], false); glass.renderOrder = 5;
     // Doors that fold open
     put(this.body, B, dark, -1.02, 1.5, 1.315, [1.06, 2.3, 0.03], false); for (const s of [-1, 1]) { const d = new THREE.Group(), l = put(d, bevel(0.52, 2.26, 0.06, 0.05), red, s * -0.26, 0, 0); l.castShadow = false; put(d, bevel(0.38, 1.3, 0.03, 0.05), warm, s * -0.26, 0.35, 0.03, 1, false); d.position.set(-1.02 + s * 0.52, 1.5, 1.35); this.body.add(d); this.leaves.push(d); }
@@ -56,6 +56,7 @@ export class Bus {
     for (const [x, z] of [[-1.95, 1.12], [-1.95, -1.12], [-7.2, 1.12], [-7.2, -1.12]]) { const w = new THREE.Group(), r = puck(0.52, 0.36, 0.1, 28).clone().rotateX(Math.PI / 2); w.position.set(x, 0.52, z); put(w, r, dark); put(w, T, chrome, 0, 0, Math.sign(z) * 0.17, [0.25, 0.07, 0.25]).rotation.x = Math.PI / 2; for (let i = 0; i < 5; i++) put(w, S, dark, Math.cos(i * 1.257) * 0.15, Math.sin(i * 1.257) * 0.15, Math.sign(z) * 0.21, 0.035, false); still(w); this.obj.add(w); this.wheels.push(w); }
     if (software) { const pool = new THREE.Mesh(new THREE.PlaneGeometry(15, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: POOL, color: "#ffdf9a", transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); pool.position.set(7.6, 0.1, 0); this.obj.add(pool); } else { this.light.position.set(-1.5, 4.4, 0); this.light.target.position.set(13, 0, 0); this.obj.add(this.light, this.light.target); }
     this.folk.count = this.looks.count = 0; this.folk.frustumCulled = this.looks.frustumCulled = false; this.body.add(this.folk, this.looks);
+    this.obj.traverse((o) => { if (!o.userData.keep) o.castShadow = false; });
   }
   private makeDriver(): void {
     const d = this.driver, h = this.head, blue = mat("#2c3f78"), skin = mat("#e6a681"), dark = mat("#2a1f28"), b = new THREE.Group();

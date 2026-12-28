@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
 import { fuse } from "../../../core/client/fuse.ts";
 import { WORLD, WORLD_AT, noiseUniform, patch } from "../../../core/client/shade.ts";
+import { AIR } from "./air.ts";
 import { bevel, puck } from "../../../core/client/surface.ts";
 
 /** Simple shapes of size 1, shared by everything on screen. */
@@ -44,21 +45,30 @@ export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Mate
 const PAINTED = patch(solid({ color: "#ffffff", vertexColors: true, roughness: 0.72 }), { key: "painted", uniforms: { noise: noiseUniform }, head: `${WORLD} uniform sampler2D noise;`, vertex: WORLD_AT,
   // Never quite flat: a bit of dirt, and darker where it stands on the ground.
   color: "vec2 q = abs(vUp.y) > .6 ? vAt.xz : vec2(vAt.x + vAt.z, vAt.y); vec4 n = texture2D(noise, q * .13), m = texture2D(noise, q * .8); diffuseColor.rgb *= (.8 + .34 * n.r) * (.92 + .16 * m.b);" });
-/** Turns a group of many still shapes into one shape per material, which is much faster. All plain colours become one. */
-export function still(g: THREE.Group): THREE.Group {
+/** The same with a shine, for paint on metal. */
+const GLOSSY = PAINTED.clone(); (GLOSSY as THREE.MeshStandardMaterial).roughness = 0.34; GLOSSY.onBeforeCompile = PAINTED.onBeforeCompile; GLOSSY.customProgramCacheKey = PAINTED.customProgramCacheKey;
+/** Everything that gives light by itself, in one material. In `uv.x` is how much of it is left by day. */
+const LIT = patch(new THREE.MeshBasicMaterial({ color: "#ffffff", vertexColors: true }), { key: "lit", uniforms: { night: AIR.night }, head: "varying float vDay; uniform float night;", vertex: "vDay = uv.x;", attributes: "",
+  color: "diffuseColor.rgb *= mix(vDay, 1., min(1., night * 1.6));" });
+/** Turns a group of many still shapes into one shape per material, which is much faster. All plain colours become one, and so does all that glows. */
+export function still(g: THREE.Group, glossy = false): THREE.Group {
+  const paint = glossy ? GLOSSY : PAINTED;
   g.updateWorldMatrix(true, true);
   g.traverse((o) => {
-    const c = o instanceof THREE.Mesh && !Array.isArray(o.material) && (o.material.userData.flat as THREE.Color | undefined);
-    if (!c || !(o instanceof THREE.Mesh)) return;
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+    const m = o.material as THREE.MeshBasicMaterial & { emissiveIntensity?: number; emissive?: THREE.Color }, flat = m.userData.flat as THREE.Color | undefined, shine = !flat && !m.map && !m.transparent && (m.userData.day !== undefined || m.isMeshBasicMaterial || (m.emissive && m.emissiveIntensity! > 0.05 && m.emissive.getHex() > 0));
+    if (!flat && !shine) return;
+    const c = flat ?? new THREE.Color((m.userData.night as THREE.Color | undefined) ?? m.color); if (shine && m.emissive) c.multiplyScalar(0.5 + m.emissiveIntensity! * 0.9);
     const from = o.geometry as THREE.BufferGeometry, geo = new THREE.BufferGeometry(), n = from.attributes.position.count, col = new Float32Array(n * 3);
     for (const k of ["position", "normal"]) geo.setAttribute(k, from.attributes[k]);
     for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.setIndex(from.index);
-    o.geometry = geo; o.material = PAINTED;
+    if (shine) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2).fill((m.userData.day as number | undefined) ?? 1), 2));
+    o.geometry = geo; o.material = shine ? LIT : paint;
   });
-  const free = fuse(g, (m) => m === PAINTED || !m.transparent && !(m instanceof THREE.MeshBasicMaterial));
+  const free = fuse(g, (m) => m === paint || !m.transparent && !(m instanceof THREE.MeshBasicMaterial));
   g.userData.free = free;
-  g.traverse((o) => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.receiveShadow = true; o.frustumCulled = true; } });
   return g;
 }
 /** A picture for a floor, drawn once. `draw` works in a square of `size` pixels. */

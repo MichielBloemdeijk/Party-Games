@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
 import { flowers, grass, thin, type PlantSpot } from "../../../core/client/nature.ts";
 import { LANE, LANES, YARD, ZONE, dry, holesIn, parts, rails, type Kind } from "../road.ts";
@@ -16,7 +17,7 @@ const ROW = 2;
 const LEFT = [0, 2.6, 5, 7.6, 8.6, 9.4, 10.2, 11.5, 15, 21, 29, 40, 54, 72, 96, 130], RIGHT = [2.6, 5, 7.6, 9.6, 11, 12, 13, 16, 19, 20, 21.2, 22.6, 26, 32, 42, 56, 74, 98, 130];
 const YS = [...LEFT.slice().reverse().map((y) => -y), ...RIGHT];
 
-interface Chunk { g: THREE.Group; key: string; age: number; near: THREE.Group | null; share: number }
+interface Chunk { g: THREE.Group; key: string; age: number; near: THREE.Group | null; share: number; fine: boolean }
 type Strip = (x: number) => [number, number];
 /** The landscape around the road: made in pieces, a few in front of you and none behind the bus. Close to you it gets grass. */
 export class Land {
@@ -61,12 +62,14 @@ export class Land {
       const part = Math.max(0, Math.min(kinds.length - 1, Math.floor((i * CHUNK + CHUNK / 2) / W.part))), look = `${kinds[part - 1]} ${kinds[part]} ${kinds[part + 1]}`, old = this.chunks.get(i);
       if (old?.key === look) continue;
       if (old) this.drop(i);
-      this.chunks.set(i, { g: this.build(i, light, offered), key: look, age: old ? 0 : 9, near: null, share: 1 });
+      this.chunks.set(i, { g: this.build(i, light, offered), key: look, age: old ? 0 : 9, near: null, share: 1, fine: false });
       made++;
     }
     for (const [i, c] of this.chunks) {
       const far = i * CHUNK - at;
       if (!c.near && far < (light ? 40 : 72) && far > -CHUNK - 14 && (fresh || !made)) { c.near = this.close(i, light); made++; c.share = 1; }
+      // Trees with all their leaves, and their shadows, only where you can see them.
+      const fine = far < 46; if (fine !== c.fine) { c.fine = fine; for (const o of c.g.children) { const f = o.userData.plant as { p: Plant; shadow: boolean } | undefined; if (f) { (o as THREE.InstancedMesh).geometry = fine ? f.p.geo : f.p.low; o.castShadow = fine && f.shadow; } } }
       // Less of it further away.
       const share = far > 45 ? 0.45 : 1; if (c.near && share !== c.share) { c.share = share; thin(c.near, share); }
       // A part that was only just chosen grows out of the ground.
@@ -114,15 +117,18 @@ export class Land {
     if (kind === "station") { const r = has(at + 0.27 * L_, at + 0.73 * L_); if (r) line(r[0], r[1], (x) => { const u = (x - at) / L_, k = Math.min(1, Math.max(0, Math.min(u - 0.27, 0.73 - u) * 12)); return [W.half - 0.2, W.half + 0.2 + (YARD + 8 - W.half) * k]; }, YARDS, 0.045); }
     if (P.inTunnel(x0 + 1) || P.inTunnel(x1 - 1) || P.inTunnel(x0 + CHUNK / 2)) this.tunnel(g, at, has);
     // ---- mist
-    if (!software && !P.inTunnel(x0) && !P.inTunnel(x1)) for (const [h, side] of [[0.75, -1], [0.75, 1], [1.7, -1], [1.7, 1]]) this.grid(g, xs.filter((_, k) => k % 3 === 0), side < 0 ? [-110, -40, -18, -7.4] : [7.4, 18, 40, 110], (x, y) => h + Math.max(0, P.land(x, y) * 0.9), mist).renderOrder = 3;
+    if (!software && !P.inTunnel(x0) && !P.inTunnel(x1)) {
+      const veil = new THREE.Group(); for (const [h, side] of [[0.75, -1], [0.75, 1], [1.7, -1], [1.7, 1]]) this.grid(veil, xs.filter((_, k) => k % 3 === 0), side < 0 ? [-110, -40, -18, -7.4] : [7.4, 18, 40, 110], (x, y) => h + Math.max(0, P.land(x, y) * 0.9), mist);
+      const m = new THREE.Mesh(mergeGeometries(veil.children.map((o) => (o as THREE.Mesh).geometry)), mist); for (const o of veil.children) (o as THREE.Mesh).geometry.dispose(); m.renderOrder = 3; m.userData.own = true; g.add(m);
+    }
     // ---- trees and bushes
     const F = this.plants!, o = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), mid = new THREE.Vector3(), edge = W.half + W.verge;
-    const plant = (p: Plant, all: [x: number, y: number, s: number][], shadow = true) => {
+    const plant = (p: Plant, all: [x: number, y: number, s: number][], shadow = true, away = false) => {
       const spots = all.filter(([x, y]) => this.free(x, y, kind, at, true) && !(L.plants === "coast" && y > 13));
       if (!spots.length) return;
-      const m = new THREE.InstancedMesh(p.geo, p.mat, spots.length);
+      const m = new THREE.InstancedMesh(p.low, p.mat, spots.length); if (!away) m.userData.plant = { p, shadow };
       spots.forEach(([x, y, s], k) => { P.at(x, y, P.land(x, y) - 0.05, v); o.position.copy(v); o.rotation.y = luck(i * 97 + k, 20) * 6.28; o.scale.set(s, s * (0.92 + luck(k + i, 21) * 0.2), s); o.updateMatrix(); m.setMatrixAt(k, o.matrix); const t = 0.86 + luck(i * 31 + k, 22) * 0.24; m.setColorAt(k, c.setRGB(t, t * (0.95 + luck(k, 23) * 0.1), t * 0.95)); });
-      m.castShadow = shadow; m.receiveShadow = !light; m.computeBoundingSphere(); g.add(m);
+      m.castShadow = false; m.receiveShadow = !light; m.computeBoundingSphere(); g.add(m);
     };
     const side = (k: number, s = 0) => (luck(i * 53 + k, 24 + s) < 0.5 ? -1 : 1), n = (k: number) => Math.round(k * (light ? 0.55 : 1)), some = <T,>(all: T[], k: number) => all[Math.abs(i * 3 + k) % all.length];
     if (L.plants === "forest") {
@@ -132,7 +138,7 @@ export class Land {
       // In rows along the road and the ditches, like people plant them, with room to look between.
       const row = luck(Math.floor(i / 3), 30), y = -13 - luck(Math.floor(i / 3), 31) * 3;
       plant(some(F.big, i), [...(row < 0.62 ? Array.from({ length: 4 }, (_, q): [number, number, number] => [x0 + 3.7 + q * 7.5 + luck(i * 5 + q, 32), y, 1.7 + luck(i + q, 33) * 0.35]) : []), ...(P.canal(x0 + 15) ? [] : Array.from({ length: 2 }, (_, q): [number, number, number] => [x0 + 6 + q * 15 + luck(i * 5 + q, 35) * 4, 15 + luck(i + q, 34) * 12, 1.6 + luck(q + i, 36) * 0.5]))]);
-      plant(some(F.big, i + 1), Array.from({ length: n(12) }, (_, q): [number, number, number] => { const s = side(q, 3), far = Math.floor(luck(i * 7 + q, 37) * 3); return [x0 + luck(i * 11 + q, 38) * CHUNK, s * ((s < 0 ? 27 : 27) + far * 26 + luck(q, 39) * 2), 1.8 + luck(q + i, 40) * 0.9]; }));
+      plant(some(F.big, i + 1), Array.from({ length: n(12) }, (_, q): [number, number, number] => { const s = side(q, 3), far = Math.floor(luck(i * 7 + q, 37) * 3); return [x0 + luck(i * 11 + q, 38) * CHUNK, s * ((s < 0 ? 27 : 27) + far * 26 + luck(q, 39) * 2), 1.8 + luck(q + i, 40) * 0.9]; }), false, true);
       if (P.plants === "field") {
         const all: [number, number, number][] = [];
         for (let k = Math.floor(x0 / 8); k * 8 < x1; k++) { const s = bankTree(k), x = k * 8 + 4 + (luck(((k % 32) + 32) % 32, 43) - 0.5) * 3; if (s && x >= x0 && x < x1) all.push([x, FAR + 1.5, s]); }
