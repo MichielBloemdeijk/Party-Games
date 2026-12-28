@@ -89,6 +89,29 @@ there("one tap in the main menu joins the live war, and the guest can still get 
   } finally { await guest.close(); await host.close(); }
 }, 90_000);
 
+there("the round of a party fills the screen, and its vote has a picture and a line for every game", async () => {
+  const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
+  try {
+    const { page, errors } = await visit(device, "/party?as=host");
+    await page.locator("#help button").last().click();
+    // Everybody votes at once, so that the round comes soon.
+    await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const [key, value] of [["vote", 6], ["draw", 6]]) room.send("content", { op: "set", group: "world", id: "main", key, value }); });
+    await page.getByRole("button", { name: "Start match" }).click();
+    await page.locator(".option").first().waitFor({ timeout: 20_000 });
+    expect(await page.locator(".option .about").evaluateAll((all) => all.map((a) => !!a.textContent))).toEqual([true, true, true]);
+    await page.screenshot({ path: "test-results/party-vote.png" });
+    const round = page.locator("#round"); await round.waitFor({ state: "attached", timeout: 60_000 });
+    expect(await round.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 720 });
+    // What is in the middle and in the corners is the round, and nothing of the party.
+    expect(await page.evaluate(() => [[640, 360], [5, 5], [1275, 5], [5, 715], [1275, 715]].map(([x, y]) => document.elementFromPoint(x, y)?.id))).toEqual(Array(5).fill("round"));
+    await page.waitForTimeout(3000); await page.screenshot({ path: "test-results/party-round.png" });
+    // The next tests start a party of their own.
+    await page.evaluate(() => (window as unknown as { party: { room: Room } }).party.room.send("match", { lobby: true }));
+    await page.getByRole("button", { name: "Start match" }).waitFor({ timeout: 20_000 });
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
+}, 150_000);
+
 there("a sideways guest can see everyone above the ready and host controls", async () => {
   const phone = await browser!.newContext({ ...devices["Pixel 5"], viewport: { width: 780, height: 390 } });
   const guests: Room[] = [];
