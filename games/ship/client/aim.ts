@@ -3,7 +3,6 @@ import { pieceOf, placed } from "../pieces.ts";
 import { homeAt } from "../home.ts";
 import { PLACES, heightOf } from "../places.ts";
 import { artName } from "../art.ts";
-import { calls } from "./war.ts";
 import type { Order, Player, Ship, ShipState } from "../schema.ts";
 import type { At, ShipView } from "./view.ts";
 
@@ -12,7 +11,7 @@ export interface Aim { label: string; order: Order }
 const REACH = 2.4;
 
 /** Finds what you look at. What is closest to the middle of the screen wins. */
-export function findAim(state: ShipState, ship: Ship, p: Player, at: At): Aim | null {
+export function findAim(state: ShipState, ship: Ship, p: Player, at: At, yourTurn: boolean): Aim | null {
   let best: Aim | null = null, score = 0.62;
   const c = Math.cos(at.pitch), see = [Math.cos(at.aim) * c, Math.sin(at.aim) * c, Math.sin(at.pitch)];
   const test = (x: number, y: number, z: number, label: string, order: Order, extra = 0) => {
@@ -34,9 +33,9 @@ export function findAim(state: ShipState, ship: Ship, p: Player, at: At): Aim | 
     pieceOf(q.what).uses?.forEach((w, n) => {
       const [x, y, z] = placed(q, [w.x, w.y, w.z]);
       if (w.does === "map") {
-        // The light above the table counts as something solid, so you never look through it at the chair. When it is your turn it comes before everything that you see behind it, but next to the chair you can still sit down.
+        // Favour the hologram over the chair behind it, but let a direct look at the mirror or cabinet win.
         const d = [x - px, y - at.y, z - eye], l = Math.hypot(...d), along = d[0] * see[0] + d[1] * see[1] + d[2] * see[2], by = Math.sqrt(Math.max(0, l * l - along * along));
-        if (l < REACH + 0.4 && along > by * 0.7 && by < (calls() ? 1.1 : 0.62)) test(d[0], d[1], d[2], w.label, { k: "use", id: Number(id), n }, -9);
+        if (l < REACH + 0.4 && along > by * 0.7 && by < (yourTurn ? 0.9 : 0.62)) test(d[0], d[1], d[2], w.label, { k: "use", id: Number(id), n }, yourTurn ? -0.18 : -0.1);
         return;
       }
       if (Math.hypot(x - px, y - at.y) < REACH + q.size * 0.003) test(x - px, y - at.y, z - eye, w.label, { k: "use", id: Number(id), n });

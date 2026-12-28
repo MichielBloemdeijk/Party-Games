@@ -44,6 +44,7 @@ export class Teach {
   /** The sticker that is half off the wall, with a hand that shows what to do with it. */
   private loose: { o: THREE.Group; g: THREE.PlaneGeometry; rest: Float32Array; hand: THREE.Group; at: THREE.Vector3; n: THREE.Vector3; send: Order; gone: number; half: number } | null = null;
   private tries = 0;
+  private aboard = "";
   private balloon: { o: THREE.Group; seat: string; string: THREE.Line } | null = null;
   private arrows: THREE.InstancedMesh | null = null;
   private path: { x: number; y: number; a: number; n: number }[] = [];
@@ -71,18 +72,41 @@ export class Teach {
     const px = at.x - ship.slot * 100, d = [l.at.x - px, l.at.z - at.y, l.at.y - (at.z + 1.42)], far = Math.hypot(...d), c = Math.cos(at.pitch), on = (d[0] * Math.cos(at.aim) * c + d[1] * Math.sin(at.aim) * c + d[2] * Math.sin(at.pitch)) / far;
     this.close = far < 2.7 && on > 0.8; return this.close ? { label: "Slap it on!", order: { k: "slap" } as unknown as Order } : null;
   }
+  /** A finger may press the loose corner itself. */
+  tap(x: number, y: number): boolean {
+    const l = this.loose;
+    if (!l || l.gone || this.box.hidden) return false;
+    const target = l.o.getWorldPosition(new THREE.Vector3()), c = this.view.screen(target);
+    if (!c || c.z > 5.5) return false;
+    const half = l.half * innerHeight / (2 * c.z * Math.tan(this.view.camera.fov * Math.PI / 360));
+    if (Math.hypot(x - c.x, y - c.y) > Math.max(28, half * 1.4)) return false;
+    // A precise tap can reach across the room, but never through a wall.
+    const eye = this.view.camera.position;
+    if (this.view.near.along(eye, target.sub(eye).normalize(), c.z - 0.02)) return false;
+    this.slap();
+    return true;
+  }
   slap(): void { const l = this.loose; if (!l || l.gone) return; l.gone = 0.001; note(300, 0.12, "sine", 700); setTimeout(() => this.desk.order(l.send), 130); this.learn("stick"); }
 
   update(dt: number, show: boolean, touch: boolean, self: Player, ship: Ship, at: At): void {
     this.t += dt;
-    const home = show && !self.on && !this.view.orbit;
-    if (!this.all || this.bye > 0) this.card(dt, show, touch);
-    else if (!this.box.hidden) this.box.hidden = true;
-    if (show && !self.seat && !this.done.has("walk")) { if (this.from) this.far += Math.min(0.5, Math.hypot(at.x - this.from.x, at.y - this.from.y)); this.from = { x: at.x, y: at.y }; if (this.far > 2.2) this.learn("walk"); }
+    const home = show && !self.on && !this.view.orbit, teach = home && !self.seat && !calls();
+    if (this.aboard !== self.ship) {
+      this.aboard = self.ship; this.clear(); this.tries = 0; this.from = null;
+    }
+    if (!this.all || this.bye > 0) {
+      this.card(dt, teach, touch);
+      if (this.showing === "stick" && this.loose && !this.stamp) {
+        const d = this.loose.at, x = d.x - (at.x - ship.slot * 100), y = d.z - at.y, a = Math.atan2(y, x) - at.aim;
+        const turn = this.close ? "" : Math.cos(a) < 0.94 ? Math.sin(a) > 0 ? "right" : "left" : "near";
+        if (this.box.dataset.turn !== turn) this.box.dataset.turn = turn;
+      } else if (this.box.dataset.turn) delete this.box.dataset.turn;
+    } else if (!this.box.hidden) this.box.hidden = true;
+    if (home && !self.seat && !this.done.has("walk")) { if (this.from) this.far += Math.min(0.5, Math.hypot(at.x - this.from.x, at.y - this.from.y)); this.from = { x: at.x, y: at.y }; if (this.far > 2.2) this.learn("walk"); }
     if (this.view.flies && ship.burn) this.learn("fly");
     const bridge = bridgeOf(ship); if (home && bridge && Math.hypot(at.x - ship.slot * 100 - bridge.x * C, at.y - bridge.y * C) < 1.4) this.learn("bridge");
-    this.sticker(dt, home && !this.done.has("stick"), at, ship);
-    this.float(dt, home && !this.done.has("fly") && !self.seat, ship);
+    this.sticker(dt, teach && !this.done.has("stick"), at, ship);
+    this.float(dt, teach && !this.done.has("fly"), ship);
     this.lead(home && !self.seat && (calls() || (this.all && !this.done.has("bridge"))), at, ship);
   }
 
@@ -138,7 +162,7 @@ export class Teach {
     const p = this.desk.state.players.get(this.desk.me)!, felt = fab(colorOf(p), "felt"), g = group(mesh(ball(0.075, 18), felt, [0, 0.02, 0], [0, 0, 0], [0.95, 1.2, 0.55]), mesh(ball(0.032, 12), felt, [-0.072, -0.01, 0.01], [0, 0, 0.7], [0.9, 1.7, 0.8]), mesh(cyl(0.056, 0.062, 0.05, 18), fab("#fff4d6", "felt"), [0, -0.09, 0.005], [0, 0, 0], [1, 1, 0.75]), mesh(ball(0.06, 14), felt, [0, -0.17, 0.02], [0.3, 0, 0], [0.9, 1.7, 0.7]), ...[-1, 0, 1].map((i) => mesh(cyl(0.004, 0.004, 0.05, 6), fab("#23315c", "cloth"), [i * 0.024, 0.055, 0.042 - Math.abs(i) * 0.004])));
     fuse(g); return g;
   }
-  private clear(): void { const l = this.loose; if (!l) return; l.o.removeFromParent(); l.g.dispose(); l.hand.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); this.loose = null; }
+  private clear(): void { const l = this.loose; if (!l) return; l.o.removeFromParent(); l.g.dispose(); l.hand.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); this.loose = null; this.close = false; }
 
   /** A balloon on the seat with a note: this is where you fly. */
   private float(dt: number, on: boolean, ship: Ship): void {

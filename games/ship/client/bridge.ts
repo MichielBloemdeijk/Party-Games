@@ -6,6 +6,7 @@ import type { SkinDef } from "../../../core/shared/common.ts";
 import { ball, box, cone, cyl, fuse, glow, group, halos, melt, mesh, random, ring, sign } from "./kit.ts";
 import { board, of, pad, screw, stitches } from "./hull.ts";
 import type { Around, Build, Live } from "./pieces.ts";
+import { Orrery } from "./orrery.ts";
 import { eve, stars, wish } from "./evening.ts";
 import { calls, spots, war, type Spot } from "./war.ts";
 
@@ -57,6 +58,7 @@ class Hologram {
   private lanes = many(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), flat("float hot = step(s, 0.), side = abs(u.y - .5) * 2., q = fract(u.x * abs(s) * .5 - t * .9 + side * .32); a = mix(smoothstep(1., .2, side) * .11, smoothstep(1., .75, side) * (.1 + smoothstep(.3, .36, q) * smoothstep(.72, .6, q) * .95) * smoothstep(0., .16, u.x) * smoothstep(1., .84, u.x), hot);"), 80);
   private ships = many(craft(), planetInk(), 40);
   private galaxy: THREE.Points;
+  private model?: Orrery;
   private labels: THREE.InstancedMesh;
   private words: THREE.CanvasTexture;
   private sheet: HTMLCanvasElement;
@@ -79,7 +81,7 @@ class Hologram {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-    this.galaxy = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: time, k: { value: 1 } },
+    this.galaxy = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: time, k: { value: 0.22 } },
       vertexShader: "attribute vec3 color; uniform float t; varying vec3 c; varying float w; void main() { w = smoothstep(-.04, .3, length(position.xz)) * .85 + .15; float h = fract(sin(dot(position.xz, vec2(91.7, 37.1))) * 4375.5); c = color * (.55 + .6 * pow(.5 + .5 * sin(t * (1. + h * 3.) + h * 40.), 3.)); vec4 m = modelViewMatrix * vec4(position, 1.); gl_PointSize = clamp((h > .93 ? 26. : 11.) / -m.z, 1.5, 34.); gl_Position = projectionMatrix * m; }",
       fragmentShader: "uniform float k; varying vec3 c; varying float w; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c * pow(max(0., 1. - d), 1.8) * 1.25 * w * k, 1.); }" }));
     this.galaxy.frustumCulled = false;
@@ -150,9 +152,17 @@ class Hologram {
     this.turn += Math.atan2(Math.sin(y - this.turn), Math.cos(y - this.turn)) * Math.min(1, dt * 3);
     this.show += ((near ? 1 : 0) - this.show) * Math.min(1, dt * 3);
     this.lean.rotation.set(0.28 + this.show * 0.24, this.turn, 0);
-    this.lean.position.y = 1.2 + Math.sin(a.t * 0.8) * 0.012;
+    this.lean.position.y = (war.map ? 1.34 : 1.2) + Math.sin(a.t * 0.8) * 0.012;
+    // Keep the edge planets inside the window of an upright phone.
+    this.lean.scale.setScalar(war.map ? Math.max(0.68, Math.min(1, innerWidth / innerHeight * 1.4)) : 1);
+    if (!war.map && war.home) {
+      if (!this.model) { this.model = new Orrery(); this.obj.add(this.model.obj); }
+      this.model.obj.visible = true;
+      this.model.update(war.home, war.color, a.t);
+      this.model.obj.rotation.y = this.turn;
+    } else if (this.model) this.model.obj.visible = false;
     this.galaxy.rotation.y = a.t * 0.06;
-    const k = (this.galaxy.material as THREE.ShaderMaterial).uniforms.k, want = war.map ? 0.14 : 1; k.value += (want - k.value) * Math.min(1, dt * 2);
+    const k = (this.galaxy.material as THREE.ShaderMaterial).uniforms.k, want = war.map ? 0.035 : war.home ? 0.22 : 1; k.value += (want - k.value) * Math.min(1, dt * 2);
     this.labels.visible = far < 3.4;
     this.gaze(dt, a, !!near && far < 2.6);
     this.fleets.forEach((f, i) => {
@@ -264,7 +274,7 @@ function screen(still: THREE.Group): { obj: THREE.Object3D; update(t: number): v
   glass.position.z = -R;
   const obj = group(glass); obj.position.set(...at); obj.rotation.x = tilt;
   let stamp = "";
-  return { obj, update: (t) => { const key = `${war.stamp}|${war.owner}|${war.color}|${eve.stamp}|${eve.left > 0 ? Math.floor(t * 2.1) : war.map ? 0 : Math.floor(t / 7)}`; if (key === stamp) return; stamp = key; const g = canvas.getContext("2d")!; g.setTransform(k, 0, 0, k, 0, 0); if (eve.left > 0) feast(g, Math.floor(t * 2.1)); else paint(g, Math.floor(t / 7)); map.needsUpdate = true; } };
+  return { obj, update: (t) => { const key = `${war.stamp}|${war.owner}|${war.home?.unread}|${war.color}|${eve.stamp}|${eve.left > 0 ? Math.floor(t * 2.1) : war.map ? 0 : Math.floor(t / 7)}`; if (key === stamp) return; stamp = key; const g = canvas.getContext("2d")!; g.setTransform(k, 0, 0, k, 0, 0); if (eve.left > 0) feast(g, Math.floor(t * 2.1)); else paint(g, Math.floor(t / 7)); map.needsUpdate = true; } };
 }
 const mix = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 function sky(g: CanvasRenderingContext2D, a = "#0c1838", b = "#050916"): void {
@@ -286,8 +296,8 @@ function paint(g: CanvasRenderingContext2D, n: number): void {
     g.save(); g.translate(W * 0.7, HI * 0.52); g.rotate(-0.4); g.scale(1, 0.5); const r = random(4 + n % 4);
     for (let i = 0; i < 1500; i++) { const d = Math.pow(r(), 0.7), a = Math.floor(r() * 2) * Math.PI + d * 5 + (r() - 0.5) * 0.9; g.globalAlpha = 0.25 + r() * 0.6; g.fillStyle = ["#ffd9a0", "#9fd4ff", "#e0b0ff", "#ffffff"][Math.floor(r() * 4)]; g.beginPath(); g.arc(Math.cos(a) * d * 330, Math.sin(a) * d * 330, 1 + r() * 2.4, 0, 7); g.fill(); }
     g.globalAlpha = 1; const f = g.createRadialGradient(0, 0, 0, 0, 0, 110); f.addColorStop(0, "#fff3d8"); f.addColorStop(0.3, "#ffd9a088"); f.addColorStop(1, "#ffd9a000"); g.fillStyle = f; g.fillRect(-120, -120, 240, 240); g.restore();
-    const line = ["No war today. Enjoy the view.", "All quiet out there.", "Kettle is on. Engines are off.", "Nothing on the radar but stars."][n % 4];
-    const up = eve.of ? 78 : 0; g.fillStyle = war.color; g.fillRect(64, 150 - up, 12, 176); g.fillStyle = "#ffffff"; g.font = `800 92px ${FONT}`; g.fillText("ALL IS WELL", 104, 232 - up, 620); g.fillStyle = "#bcd0f5"; g.font = `600 44px ${FONT}`; g.fillText(line, 106, 304 - up, 620);
+    const line = war.home?.unread ? "New mail on the planet!" : war.home ? "Use the globe to visit." : "All quiet out there.";
+    const up = eve.of ? 78 : 0; g.fillStyle = war.color; g.fillRect(64, 150 - up, 12, 176); g.fillStyle = "#ffffff"; g.font = `800 92px ${FONT}`; g.fillText(war.home ? "HOME PLANET" : "ALL IS WELL", 104, 232 - up, 620); g.fillStyle = "#bcd0f5"; g.font = `600 44px ${FONT}`; g.fillText(line, 106, 304 - up, 620);
     if (eve.of) {
       const s = Math.min(96, 600 / (eve.of + 1.4)); g.fillStyle = "#081027c8"; g.beginPath(); g.roundRect(52, 296, s * 1.16 * (eve.of + 1) + 60, 224, 30); g.fill();
       g.fillStyle = "#ffc94d"; g.font = `800 34px ${FONT}`; g.fillText("TOGETHER", 78, 344); stars(g, 78, 362, s); g.fillStyle = "#ffffff"; g.font = `700 32px ${FONT}`; g.fillText(wish(), 78, 500, s * 1.16 * (eve.of + 1) + 10);

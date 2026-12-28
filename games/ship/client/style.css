@@ -39,7 +39,7 @@
 body:not(.touch) .strip { flex-wrap: wrap; overflow: visible; }
 #hud .strip button { flex: none; width: 66px; padding: 4px; display: grid; justify-items: center; align-content: start; gap: 2px; }
 .strip small { color: var(--dim); font-size: 11px; font-weight: 500; }
-.pic { width: 54px; height: 54px; display: block; }
+canvas.pic { width: 54px; height: 54px; display: block; background: transparent; border: 0; box-shadow: none; aspect-ratio: auto; }
 #hud .turn { font-size: 19px; padding: 2px 10px; }
 #hud .swatch { width: 34px; min-height: 30px; padding: 0; }
 #hud .swatch.on { border: 3px solid var(--accent); }
@@ -255,7 +255,9 @@ body.touch #hud .you { width: 62px; height: 62px; } body.touch #hud .you .face {
 #hud #popit .it:hover { transform: scale(1.2) rotate(-4deg); background: #ffffff4d; z-index: 2; } #hud #popit .it:active { transform: scale(.88); }
 #hud #popit .it .pic { width: 84%; height: 84%; filter: drop-shadow(0 3px 2px #0a122c80); pointer-events: none; }
 #hud #popit .it.on { background: var(--accent); box-shadow: 0 0 0 4px #fff, 0 0 20px #ffc94d; }
-#hud #popit .it.off { box-shadow: none; background: #0a122c40; } #hud #popit .it.off .pic { filter: brightness(0) opacity(.32); }
+#hud #popit .it.off { box-shadow: inset 0 3px 4px #0a122c70; background: #0a122c55; }
+#hud #popit .it.off .pic { filter: grayscale(1) opacity(.46); width: 72%; height: 72%; }
+#hud #popit .it.off::after { content: ""; position: absolute; width: 40%; height: 40%; right: 0; bottom: 1%; background: url('data:image/svg+xml,<svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg"><g stroke="%230b1030" stroke-width="2.5"><rect x="7" y="2" width="14" height="19" rx="7" fill="%23fff6df"/><rect x="3" y="10" width="22" height="16" rx="4" fill="%23ffbf40"/><path d="M14 17v4" stroke-linecap="round"/></g><circle cx="14" cy="17" r="2.5" fill="%230b1030"/></svg>') center/contain no-repeat; }
 #hud #popit .first .it { background: radial-gradient(circle at 34% 24%, #7c9ff0, #3f5fae 55%, #2a4382); box-shadow: 0 6px 0 #14203f, 0 14px 26px #0009, inset 0 0 0 4px #3f5fae, inset 0 0 0 6px #ffe3a899; }
 #hud #popit .first .it .pic { width: 88%; height: 88%; margin-top: -14%; }
 #hud #popit .first .it b { position: absolute; bottom: -7px; left: 50%; translate: -50% 0; padding: 4px 9px 5px; border-radius: 11px; background: #fff6e2; color: #22305a; font: 800 14px/1 var(--title); white-space: nowrap; box-shadow: 0 2px 0 #b9a77e; }
@@ -354,6 +356,10 @@ body:not(.touch) #hud:has(> #acts:empty):not(:has(> #bar[hidden])) :is(#tip, #gr
 #teach .slaps { transform-origin: 44px 46px; animation: slaps 1.600s infinite; } @keyframes slaps { 0%, 30% { transform: rotate(-9deg) scale(1.150); } 40% { transform: scale(.94, 1.020); } 50%, 90% { transform: none; } 100% { transform: rotate(-9deg) scale(1.150); } } #teach .hand { animation: hand 1.600s infinite; } @keyframes hand { 0%, 100% { transform: translate(12px, 14px); } 38%, 48% { transform: translate(-10px, -6px); } 70% { transform: translate(12px, 14px); } }
 #teach .flies { animation: flies 1.800s infinite ease-in-out alternate; } @keyframes flies { from { transform: translate(-4px, 5px); } to { transform: translate(4px, -5px) rotate(-3deg); } } #teach .fire { transform-origin: 22px 62px; animation: fire .16s infinite alternate; } @keyframes fire { from { transform: scale(.82); } to { transform: scale(1.150); } }
 body.flies #teach, body.wheres #teach { display: none; }
+#teach .l-stick b::after { display: block; font-size: .73em; color: #885119; margin-top: .2em; }
+#teach[data-turn="left"] b::after { content: "← Turn left"; }
+#teach[data-turn="right"] b::after { content: "Turn right →"; }
+#teach[data-turn="near"] b::after { content: "Walk closer"; }
 
 /* The box on the first page is a switch. */
 #menu input[type=checkbox] { appearance: none; width: 44px; height: 24px; margin: 0 8px 0 0; vertical-align: middle; border: 3px solid #0b1030; border-radius: 14px; background: #56628f; position: relative; cursor: pointer; transition: background .15s; } #menu input[type=checkbox]::after { content: ""; position: absolute; left: 1px; top: 1px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .18s; } #menu input[type=checkbox]:checked { background: #55c46a; } #menu input[type=checkbox]:checked::after { transform: translateX(20px); } #menu label:has(input[type=checkbox]) { display: flex; align-items: center; margin-top: 10px; }
