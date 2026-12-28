@@ -131,6 +131,8 @@ export const SPEC = {
     range: num(13, 2, 40, "How far they see and shoot"),
     spread: num(0.035, 0, 0.5, "How wide the shot is, further away"),
     fright: num(0.5, 0.05, 3, "Seconds between a fright and the shot"),
+    follow: num(1.6, 0, 10, "How fast its gun follows whoever it aims at"),
+    fixed: num(0.18, 0, 2, "It stops following this many seconds before the shot: that is when you step aside"),
     chain: num(0.4, 0.05, 3, "The same for a sheep that was shot, or that stands next to one that shoots. It is not hurt, but it shoots too"),
     hears: num(2, 0, 20, "How close by that is"),
     reload: num(2.4, 0.2, 20),

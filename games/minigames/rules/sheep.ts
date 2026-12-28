@@ -161,7 +161,7 @@ export class Sheep extends Revenge {
     else if (t.n !== SCARED || !t.target) t.target = best;
     else { const p = this.s.players.get(t.target); if (p?.alive) to = Math.atan2(p.y - t.y, p.x - t.x); else { t.target = best; } }
     if (!t.target) { t.a += Math.sin(this.s.timer * 0.7 + t.x) * 0.8 * dt; return; }
-    const most = (t.n !== SCARED ? C.turn * (who ? 2.4 : 1) : t.owner && t.owner === t.target ? C.turn * 1.6 : C.turn * 0.35) * dt;
+    const most = (t.n !== SCARED ? C.turn * (who ? 2.4 : 1) : t.owner && t.owner === t.target ? C.turn * 1.6 : t.v > C.fixed ? C.follow : 0.2) * dt;
     t.a += Math.max(-most, Math.min(most, turn(t.a, to)));
   }
   private stroll(t: Thing, m: { x: number; y: number; stroll: number; vx: number; vy: number }, all: [string, Player][], dt: number): void {
