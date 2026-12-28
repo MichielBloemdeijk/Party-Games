@@ -13,7 +13,7 @@ export interface Box { left: number; top: number; width: number; height: number 
 interface Pillar { group: THREE.Group; shaft: THREE.Mesh; cap: THREE.Group; body: ModernBody; key: string; born: number; high: number; x: number; z: number; ring: THREE.MeshStandardMaterial; crown: THREE.Mesh; /** Where they walk to another place from, and how far along they are. */ from: number; to: number; walk: number; /** Just got a point: 1, and then less. */ bump: number }
 
 /** In metres: between two people, the lowest and highest pillar, and how much a second row is behind and above the first. */
-const GAP = 1.62, LOW = 0.35, HIGH = 2.5, BACK = 1.7, STEP = 2.45, ROWS = 0.75;
+const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 1.7, STEP = 2.45, ROWS = 0.75;
 const shaftGeo = new THREE.CylinderGeometry(0.56, 0.62, 1, 40).translate(0, -0.5, 0), capGeo = new THREE.CylinderGeometry(0.68, 0.64, 0.14, 48), ringGeo = new THREE.TorusGeometry(0.655, 0.035, 12, 56).rotateX(Math.PI / 2);
 const steel = solid({ color: "#3a4468", roughness: 0.45, metalness: 0.45 }), dark = solid({ color: "#232a45", roughness: 0.6, metalness: 0.35 }), plate = solid({ color: "#59658a", roughness: 0.5, metalness: 0.4 }), gold = solid({ color: "#ffc34d", roughness: 0.28, metalness: 0.55, side: THREE.DoubleSide });
 /** A crown: a band whose upper edge goes up and down. */

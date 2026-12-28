@@ -192,3 +192,6 @@ body:has(#five-board:not([hidden])) .plate b:not(:empty)::after {
 :is(#lift-board, #photo-board, #cheers-board) > div + div { border-color: #0b1030; border-width: 0 2.5px; } #cheers-board > div:last-child { border-width: 0 0 0 2.5px; } #photo-board > div:last-child, #lift-board > div:last-child { border-right: 0; }
 :is(#lift-board, #photo-board, #cheers-board, #five-board) :is(b, strong) { font-weight: 900; } :is(#lift-board, #photo-board, #cheers-board, #five-board) small { font-family: var(--title); font-weight: 800; color: #c6d2ff; }
 #lift-board.last-call { --edge: #ff5a4f; } #cheers-board.last-call { --edge: #ffce63; } #cheers-board:is(.covered, .paid), #photo-board.locked { --edge: #79ffd0; } #photo-board.pose { --edge: #ffce73; } #photo-board.miss { --edge: #ff927f; } #five-board:not([hidden]) { --edge: var(--signal); }
+/* The album of Group Photo gives its style itself, at the bottom: at the end the winner stands there. */
+body.gh-over > div[style*="z-index: 4"][style*="flex-wrap"] { top: 14px !important; bottom: auto !important; left: 170px !important; right: auto !important; max-width: 84vw; justify-content: flex-start !important; align-items: flex-start !important; zoom: .5; }
+@media (max-aspect-ratio: 1/1) { body.gh-over > div[style*="z-index: 4"][style*="flex-wrap"] { right: 12px !important; zoom: .5; } }
