@@ -531,7 +531,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     if (this.state.phase !== "playing" || mode.crumbleAfter <= 0 || this.state.timer < mode.crumbleAfter) return;
     let outer = 0;
     places.forEach((t, i) => { if (this.base[i] !== TILE.GONE) outer = Math.max(outer, t.ring); });
-    const edge = outer - Math.floor((this.state.timer - mode.crumbleAfter) / mode.crumbleEvery);
+    const edge = Math.max(mode.crumbleKeep, outer - Math.floor((this.state.timer - mode.crumbleAfter) / mode.crumbleEvery));
     places.forEach((t, i) => { if (t.ring >= edge) this.hitTile(i, 2); });
   }
 

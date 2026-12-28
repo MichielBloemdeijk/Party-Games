@@ -12,12 +12,15 @@ import { Controls } from "./controls.ts";
 import { setCrosshair } from "./crosshair.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { noGraphics } from "../../../core/client/device.ts";
+import { el } from "../../../core/client/dom.ts";
+import { sign } from "../../../core/client/game-signs.ts";
 import { Session, lightAt, showLaws, mirror, saved, startSound } from "../../../core/client/session.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Hud } from "./hud.ts";
 import { levelMap } from "./map.ts";
 import { painter } from "./painter.ts";
+import { Select } from "./select.ts";
 import { Touch } from "./touch.ts";
 import { View } from "./view.ts";
 
@@ -25,6 +28,7 @@ const canvas = document.getElementById("game") as HTMLCanvasElement;
 const banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
 await loadModels();
+banner.textContent = "";
 
 if (noGraphics) {
   banner.replaceChildren("This browser can't draw 3D", Object.assign(document.createElement("small"), { textContent: "Turn on graphics acceleration in the browser's settings, restart it and try again" }));
@@ -36,13 +40,16 @@ const view = new View(canvas), controls = new Controls(canvas), touch = new Touc
 view.setMobile(touch.active);
 let content: Content | null = null;
 
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state); } });
+room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view); } });
 
 const pick = (cls: string) => profile({ cls });
-const hud = new Hud(() => { menu.open = true; });
+const hud = new Hud(() => { menu.open = true; }), select = new Select(pick);
+// The same screen is one tap away during a match.
+const swap = el("button", { id: "swap", type: "button", title: "Change fighter", onclick: () => { select.open = true; } }, sign("swap"));
+hud.kit.root.append(swap);
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(),
-}, { game: "crumble", points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles });
+}, { game: "crumble", points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, extra: [select.button] });
 const admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
   ...session.console, content: () => content!,
@@ -50,7 +57,7 @@ const admin = new Admin({
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
   if (code === "Escape") menu.open = !menu.open;
-  if (code === "KeyH") hud.toggleHelp();
+  if (code === "KeyC" && !menu.visible) select.open = true;
   if (code.startsWith("Digit") && content && !menu.visible) {
     const cls = Object.keys(content.classes)[Number(code.slice(5)) - 1];
     if (cls) pick(cls);
@@ -128,7 +135,7 @@ function frame(now: number): void {
   const steps = predict.tick(now);
   if (touch.active) {
     const at = pos(self), enemies = [...state.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !view.hidden.has(id) && !(teams.count && p.team === self.team)).map(([, p]) => p);
-    const v = touch.update(state, content!, self, at, enemies, !menu.visible);
+    const v = touch.update(state, content!, self, at, enemies, !menu.visible && !select.open && state.phase !== "results");
     aimAt = { x: at.x + v.x, y: at.y + v.y };
     showHeld(self, at);
   } else {
@@ -137,7 +144,7 @@ function frame(now: number): void {
     view.setGhosts(null, null);
   }
   for (let i = 0; i < steps; i++) {
-    const busy = menu.visible, s = mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = aimAt.x - s.x, dy = aimAt.y - s.y;
+    const busy = menu.visible || select.open, s = mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = aimAt.x - s.x, dy = aimAt.y - s.y;
     const d = input.data;
     d.mx = Math.fround(axis.x * mirror);
     d.my = Math.fround(axis.y);
@@ -152,7 +159,8 @@ function frame(now: number): void {
   setCrosshair(colorOf(self));
   if (!touch.active) aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
   view.update(state, content!, me, pos, aimAt, dt, state.phase === "lobby" || !self.inGame);
-  hud.update(state, content!, me, view, pos, pick);
+  hud.update(state, content!, me, view, touch.active, (k) => !menu.visible && !select.open && (touch.active ? touch.down(k) : controls.down(k)), dt);
+  select.update(state, content!, me);
   const lit = pos(self);
   lightAt(view.toScreen(lit.x, 0.5, lit.y));
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive && p.fall === 0 ? { ...pos(p), hidden: view.hidden.has(id) } : null; });
@@ -160,4 +168,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { crumble: { audioState, played, room, menu, touch, state, view, controls, predict, reconciler: () => mine, content: () => content } });
+Object.assign(window, { crumble: { hud, select, audioState, played, room, menu, touch, state, view, controls, predict, reconciler: () => mine, content: () => content } });

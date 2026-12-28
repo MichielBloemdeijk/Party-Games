@@ -47,12 +47,12 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   skins: SKINS,
   levels: {
-    disc: { name: "The Disc" },
-    donut: { name: "Donut", centerHole: 3, floorColor: "#c79fd1" },
-    petals: { name: "Petals", shape: "petals", rings: 9, floorColor: "#8fc8a1" },
-    ruins: { name: "Ruins", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7, floorColor: "#c8b38f" },
+    disc: { name: "The Disc", theme: "meadow", floorColor: "#7fbf4a" },
+    donut: { name: "Donut", theme: "ice", floorColor: "#a8d8f4", centerHole: 3 },
+    petals: { name: "Petals", theme: "blossom", floorColor: "#d9a066", shape: "petals", rings: 9 },
+    ruins: { name: "Ruins", theme: "ruins", floorColor: "#e0b878", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7 },
     duel: {
-      name: "Two Islands", floorColor: "#c88f8f",
+      name: "Two Islands", theme: "lava", floorColor: "#5a4d58",
       map: [
         ". # # # . . . # # # .",
         "# # # # . . # # # # .",
@@ -65,7 +65,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     },
     // # floor, C crate, B explosive barrel, R rock, P pillar, H hedge
     warehouse: {
-      name: "Warehouse", floorColor: "#b9a98c", skyColor: "#1d1a22",
+      name: "Warehouse", theme: "city", floorColor: "#565f92",
       map: [
         ". . . . . # # # # # # # # # . . . .",
         " . . . . # # # # # # # # # # . . . .",
@@ -87,7 +87,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     stones: {
-      name: "Stone Circle", floorColor: "#9db58a", skyColor: "#16201f",
+      name: "Stone Circle", theme: "meadow", floorColor: "#79b84a",
       map: [
         ". . . . . # # # # # # # # # . . . .",
         " . . . . # # # # # # # # # # . . . .",
@@ -109,7 +109,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     rooms: {
-      name: "Six Rooms", floorColor: "#a9a2c9", skyColor: "#171628",
+      name: "Six Rooms", theme: "blossom", floorColor: "#cf9a62",
       map: [
         " . . . . . # # # # # # # # # # . . . . .",
         ". . . . . # P # # # # # # # P # . . . .",
@@ -133,7 +133,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     barrels: {
-      name: "Barrel Yard", floorColor: "#c79a7a", skyColor: "#211619",
+      name: "Barrel Yard", theme: "lava", floorColor: "#5d4f58",
       map: [
         ". . . . . # # # # # # # # # . . . .",
         " . . . . # # # # # # # # # # . . . .",
@@ -155,7 +155,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     garden: {
-      name: "Garden", floorColor: "#a8cf8e", skyColor: "#132026",
+      name: "Garden", theme: "meadow", floorColor: "#86c84e",
       map: [
         " . . . . . # # # # # # # # # # . . . . .",
         ". . . . . # # # # # # # # # # # . . . .",
@@ -180,7 +180,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     },
     // Square levels, for modes with health. # wall, . floor, _ nothing, letters as above
     office: {
-      name: "Office", grid: "square", floorColor: "#b9c2d6", wallColor: "#59688c", skyColor: "#151a28",
+      name: "Office", theme: "city", floorColor: "#6d78ad", wallColor: "#7d89c8", grid: "square",
       map: [
         "#############################",
         "#.......#...........#.......#",
@@ -208,7 +208,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     arena: {
-      name: "Four Corners", grid: "square", floorColor: "#c4b79d", wallColor: "#7d6650", skyColor: "#1c1714",
+      name: "Four Corners", theme: "ruins", floorColor: "#dcb274", wallColor: "#c98f5a", grid: "square",
       map: [
         "#########################",
         "#......#.........#......#",
@@ -236,7 +236,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     bunker: {
-      name: "Bunker", grid: "square", floorColor: "#a7b8a0", wallColor: "#56644f", skyColor: "#131a16",
+      name: "Bunker", theme: "ice", floorColor: "#a3cfee", wallColor: "#8fb4dc", grid: "square",
       map: [
         "#################################",
         "#......#...............#........#",
@@ -258,7 +258,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     courtyard: {
-      name: "Courtyard", grid: "square", floorColor: "#a8cf8e", wallColor: "#8a7f73", skyColor: "#132026",
+      name: "Courtyard", theme: "meadow", floorColor: "#86c84e", wallColor: "#b9ab93", grid: "square",
       map: [
         "_____#####################_____",
         "_____#...................#_____",
@@ -284,7 +284,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     // Without a map, a square level is a building with random rooms. Another seed is another building.
-    maze: { name: "Random Building", grid: "square", rings: 11, seed: 4, roomSize: 5, randomObstacles: 0.03, floorColor: "#b7aacb", wallColor: "#5f5480", skyColor: "#171328" },
+    maze: { name: "Random Building", theme: "blossom", floorColor: "#d29c62", wallColor: "#efe3d6", grid: "square", rings: 11, seed: 4, roomSize: 5, randomObstacles: 0.03 },
   },
 
   modes: {

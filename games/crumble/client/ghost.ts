@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
-import type { Body, Pose } from "./look.ts";
+import type { Body, Pose } from "../../../core/client/look.ts";
 
 let sheet: THREE.BufferGeometry | null = null;
 const ball = new THREE.SphereGeometry(1, 14, 10);
