@@ -5,7 +5,7 @@
 #title > section { position: absolute; inset: 0; }
 #title :is(button, a, input, .cards, .share, .scrim) { pointer-events: auto; }
 /* ---- press to start */
-.start { display: grid; align-items: end; justify-items: center; padding-bottom: max(5.2vh, env(safe-area-inset-bottom)); }
+.start { display: grid; align-items: end; justify-items: center; padding-bottom: max(7.5vh, env(safe-area-inset-bottom)); }
 .press { padding: .5em 1.1em .42em; border: 0; border-radius: 999px; background: none; box-shadow: none; color: #fff; font: 400 clamp(25px, 3.4vw, 54px)/1 var(--fat); text-transform: uppercase; text-shadow: 0 .09em 0 var(--ink), 0 0 .5em #2a0b5ccc; -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; animation: fade .5s 1.9s backwards; outline: 0 !important; }
 .press span { display: block; animation: call 1.07s infinite alternate ease-in-out; }
 .press:hover { filter: none !important; }

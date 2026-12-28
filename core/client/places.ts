@@ -337,7 +337,7 @@ export function furnish(w: PartyPlanet, places: readonly Place[]): void { for (c
 /** Close to one machine. What is written about it stands to the left, and on an upright phone below. */
 export const MACHINE = { wide: { from: [-1.3, 2.1, 7.3], to: [-1.45, 1.6, 0], fov: 32 }, tall: { from: [0.3, 2.3, 9.3], to: [0, 0.9, 0], fov: 38 } } satisfies { wide: Shot; tall: Shot };
 export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
-  sign: { wide: { from: [0, 1.9, 26], to: [0, 2.35, 0], fov: 31 }, tall: { from: [0, 3.5, 49.5], to: [0, 3.2, 0], fov: 41 } },
+  sign: { wide: { from: [0, 1.9, 25.5], to: [0, 2.35, 0], fov: 31 }, tall: { from: [0, 3.5, 47], to: [0, 3.2, 0], fov: 41 } },
   party: { wide: { from: [-2.2, 2.7, 12.2], to: [-1.9, 1.35, -1], fov: 34 }, tall: { from: [0, 3.4, 17], to: [0, 0.6, -1], fov: 40 } },
   war: { wide: { from: [-2.4, 2.8, 12], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.4, 16.5], to: [0, 0.5, -1], fov: 40 } },
   arcade: { wide: { from: [-2.4, 2.6, 12.4], to: [-2.1, 1.8, -1], fov: 34 }, tall: { from: [0, 3.2, 18.5], to: [0, 0.7, -1], fov: 40 } },

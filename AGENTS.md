@@ -1,6 +1,6 @@
 # For AI agents
 
-Swarm Convergence: party games for a local network, with a Node server, and browsers as clients. [How it works](docs/how-it-works.md) says what is where, `games/<id>/README.md` tells about one game, and [CONTRIBUTING.md](CONTRIBUTING.md) how to add one.
+Party games for a local network: a Node server, and browsers as clients. [How it works](docs/how-it-works.md) says what is where, `games/<id>/README.md` tells about one game, and [CONTRIBUTING.md](CONTRIBUTING.md) how to add one.
 
 **Where your change belongs**
 - A change to one game stays in `games/<id>/`. Games never import each other, and `core/` never imports a game. A test guards this.

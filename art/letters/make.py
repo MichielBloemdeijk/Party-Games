@@ -136,7 +136,7 @@ def flat(shape, hole):
                 t = k / n; out.append(((1 - t) ** 2 * at[0] + 2 * t * (1 - t) * c[0] + t * t * e[0], (1 - t) ** 2 * at[1] + 2 * t * (1 - t) * c[1] + t * t * e[1]))
             at = e
     return [round(v) for p in out for v in p]
-logo = {c: [L[c][0], [flat(s, False) for s in L[c][1]], [flat(s, True) for s in L[c][2]]] for c in sorted(set("SWARMCONVERGENCE"))}
+logo = {c: [L[c][0], [flat(s, False) for s in L[c][1]], [flat(s, True) for s in L[c][2]]] for c in sorted(set("PARTYGAMES"))}
 with open(os.path.join(ROOT, "core/client/letters.ts"), "w") as f:
     f.write("// Made by art/letters/make.py. The outlines of the letters in the logo: how wide, the outsides and the holes, as x, y, x, y and so on. A letter is 700 high.\n")
     f.write("export const LETTERS: Record<string, [wide: number, outsides: number[][], holes: number[][]]> = " + json.dumps(logo, separators=(",", ":")) + ";\n")
