@@ -175,23 +175,26 @@ export class Borders {
           float best = 0., next = .2; int who = -1; for (int i = 0; i < 13; i++) if (f[i] > best) { best = f[i]; who = i; } for (int i = 0; i < 13; i++) if (i != who) next = max(next, f[i]);
           gl_FragColor = vec4(who < 0 || who == 12 ? vec3(0.) : col[who], who == 12 ? 0. : clamp(.5 + (best - next) * .9, 0., 1.)); }` });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bake); quad.frustumCulled = false; this.scene.add(quad);
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: this.now.texture }, b: { value: this.old.texture }, k: { value: 1 }, t: clock, show: { value: 1 }, me: { value: new THREE.Vector3(-1, -1, -1) } },
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: this.now.texture }, b: { value: this.old.texture }, k: { value: 1 }, t: clock, show: { value: 1 }, from: { value: new THREE.Vector3() }, me: { value: new THREE.Vector3(-1, -1, -1) } },
       vertexShader: "varying vec2 u; varying float d; void main() { u = uv; vec4 m = modelViewMatrix * vec4(position, 1.); d = length(m.xyz); gl_Position = projectionMatrix * m; }",
-      fragmentShader: `varying vec2 u; varying float d; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me;
+      fragmentShader: `varying vec2 u; varying float d; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me, from;
         vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02); 
           // Your own land is much stronger, and has two borders.
           float second = smoothstep(.565, .575, q.a) * smoothstep(.6, .59, q.a);
           return vec4(q.rgb * (in_ * mix(.05, .2, mine) + rim * mix(.1, .22, mine) + line * mix(.34, 1.5, mine) + second * mine * .5), 1.); }
-        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) q = mix(ground(texture2D(b, u)), q, k); gl_FragColor = vec4(q.rgb * show * smoothstep(10., 34., d), 1.); }` });
+        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) {
+            // New land runs out from the planet that was taken, with a bright edge in front.
+            float far = distance((u * 2. - 1.) * ${Borders.HALF.toFixed(1)}, from.xy), at = from.z > 0. ? smoothstep(0., 3.5, k * 34. - far) : k, edge = from.z * smoothstep(3., 0., abs(k * 34. - far - 1.)) * (1. - k);
+            q = mix(ground(texture2D(b, u)), q, at) + vec4(texture2D(a, u).rgb * edge * 1.3 * step(.5, texture2D(a, u).a), 0.); } gl_FragColor = vec4(q.rgb * show * smoothstep(10., 34., d), 1.); }` });
     // The map lies with north up: the texture is read from above.
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Borders.HALF * 2, Borders.HALF * 2, 24, 24).rotateX(Math.PI / 2), this.mat);
     this.mesh.position.y = -2.6; this.mesh.renderOrder = -2;
   }
   /** `at`: x, z and owner of everything, with -1 for nobody. `ties`: lanes between two places of the same owner. */
-  set(renderer: THREE.WebGLRenderer, at: { x: number; z: number; owner: number; home?: boolean }[], ties: [number, number][], colors: THREE.Color[], me: number): void {
+  set(renderer: THREE.WebGLRenderer, at: { x: number; z: number; owner: number; home?: boolean }[], ties: [number, number][], colors: THREE.Color[], me: number, from: { x: number; z: number } | null = null): void {
     const key = JSON.stringify([at.map((p) => [Math.round(p.x), p.owner]), colors, me]);
     if (key === this.key) return;
-    this.key = key;
+    this.key = key; (this.mat.uniforms.from.value as THREE.Vector3).set(from?.x ?? 0, from?.z ?? 0, from ? 1 : 0);
     const u = this.bake.uniforms, N = Borders.N;
     for (let i = 0; i < N; i++) {
       const p = at[i], t = ties[i];

@@ -199,6 +199,8 @@ export class WarView {
   get closeTo(): number | null { return this.near_; }
   /** Goes to one planet or home, so close that it fills the screen. */
   close(i: number, d = NEAR * 1.5): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (!o) return; if (this.near_ === null) this.back = this.goal.d > 40 ? { ...this.goal } : { ...this.rest }; this.near_ = i; this.target = null; this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
+  /** For a fight above a planet: a bit from above, with room for what flies in front of it. */
+  watch(i: number): void { const o = this.globes[i], w = innerWidth / innerHeight; if (!o) return; this.near_ = null; this.target = null; this.back = { ...this.rest }; const d = Math.min(38, 22 * Math.max(1, 1.25 / w)), at = (yaw: number) => ({ x: o.x - Math.sin(yaw) * 0.6, z: o.z - Math.cos(yaw) * 0.6, d, yaw }); this.goal = at(this.free(i, at, this.rest.yaw)); }
   /** Something from a list: a step closer, unless you are close already. */
   visit(i: number): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (!o) return; const d = Math.min(this.goal.d, this.rest.d * 0.5); this.near_ = d < 26 ? i : null; this.back = { ...this.rest }; this.target = null; this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
   /** The smallest distance in pixels between two things to tap, when the camera has arrived. */
@@ -341,10 +343,10 @@ export class WarView {
     this.front = front; this.allies = seen.war.pacts ?? [];
     this.drawLanes(seen, front, colors, marks.side ?? -1);
     this.drawRoutes(front ? [] : marks.routes);
-    this.sail(seen);
+    this.last_ = seen; this.sail(seen);
     for (const m of this.shields) if (m) m.visible = false;
     if (!front) war.planets.forEach((p, i) => { if (!p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
-    this.open = !front && marks.reach.size ? marks.reach as Set<number> : null; this.asked.clear(); for (const i of [marks.selected, marks.hover ?? -1, marks.mine]) if (i >= 0) this.asked.add(i);
+    if (!this.lit) this.open = !front && marks.reach.size ? marks.reach as Set<number> : null; this.asked.clear(); for (const i of [marks.selected, marks.hover ?? -1, marks.mine]) if (i >= 0) this.asked.add(i);
     this.drawRings(seen, front, marks);
     const host = war.host, busy = seen.stage === "play" && !front && host >= 0;
     this.beam.visible = busy && !this.hush;
@@ -361,6 +363,7 @@ export class WarView {
     for (const g of this.globes) this.dropGlobe(g);
     for (const h of this.homes) this.dropHome(h);
     for (const m of this.shields) if (m) m.visible = false;
+    this.duel_ = []; this.last_ = null; this.lit = false; this.armada.stage(-99, null);
     this.beam.visible = false; this.lanes.set([]); this.routes.set([]); this.rings.set([]); this.traffic.set([]); this.borders.clear(); this.armada.clear();
     this.globes = []; this.homes = []; this.people = []; this.flying = null; this.routeKey = this.ringKey = this.laneKey = ""; this.front = null; this.again = null;
   }
@@ -391,7 +394,7 @@ export class WarView {
     nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner && !still; line(i, j, same ? new THREE.Color(colors[a.owner]).multiplyScalar(0.85) : pale, same ? 0.2 : 0.13, same); if (same && ties.length < 56) ties.push([i, j]); } });
     war.sides.forEach((s, i) => { for (const j of homeAt(s.seat, war.sides.length).next) if (!nodes[j].gone) { const mine = nodes[j].owner === i; line(-1 - i, j, new THREE.Color(colors[i]).multiplyScalar(mine ? 0.85 : 0.34), mine ? 0.2 : 0.12, mine); if (mine && ties.length < 56) ties.push([count + i, j]); } });
     this.lanes.set(list); this.traffic.set(ways); this.ways = list.map(({ a, b }) => ({ a, b }));
-    this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me);
+    this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me, this.taken >= 0 ? this.globes[this.taken] : null);
   }
   private drawRoutes(all: Marks["routes"]): void {
     const key = JSON.stringify(all);
@@ -410,8 +413,20 @@ export class WarView {
       const from = at < 0 ? -1 - side : at, i = left.findIndex((f) => f.side === side && f.from === at), to = i >= 0 ? left.splice(i, 1)[0].to : at;
       all.push({ id: `f${side}/${k}`, side, at: to < 0 ? -1 - side : to, kind: "fleet", from });
     }));
-    this.armada.set([...all, ...this.people], instant);
+    this.armada.set([...all, ...this.people, ...this.duel_], instant);
   }
+  private duel_: Trip[] = []; private taken = -1; private last_: Seen | null = null;
+  /** Fleets of these sides fight in front of a planet, to show how it went. Whoever is not in the list the next time is blown up. */
+  duel(i: number, sides: number[], many = 2): void {
+    this.armada.stage(i, i < 0 ? null : { x: Math.sin(this.goal.yaw), z: Math.cos(this.goal.yaw) });
+    this.duel_ = sides.flatMap((side) => Array.from({ length: many }, (_, k) => ({ id: `d${i}/${side}/${k}`, side, at: i, kind: "fleet" as const })));
+    if (this.last_ && !this.front) this.sail(this.last_);
+  }
+  /** From now on new land grows out of this planet. */
+  grab(i: number): void { this.taken = i; }
+  /** One planet, all others darker. Below zero: everything as it was. */
+  only(i: number[] | null): void { this.open = i ? new Set(i) : null; this.lit = i !== null; }
+  private lit = false;
   /** Everybody flies from home to where they go. */
   fly(seen: Seen, choices: Record<string, number>, sideOf: (id: string) => number, instant = false): void {
     this.people = Object.entries(choices).flatMap(([id, at]) => { const s = sideOf(id); return this.homes[s] ? [{ id: `p${id}`, side: s, at, kind: "person" as const, from: -1 - s }] : []; });
@@ -421,12 +436,16 @@ export class WarView {
   /** For a moment that matters: the camera goes right up to a planet, and a bit to the side so that there is room for words. */
   dive(i: number): void {
     const o = this.globes[i]; if (!o) return;
-    const up = innerHeight > innerWidth, low = innerHeight < 521, k = up ? 3.6 : low ? 0 : 2.7, side = low ? 6 : 0, d = up ? 26 : 16, from = this.goal.yaw, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), line = new THREE.Line3(), others = [...this.places()].filter((p) => p.i !== i);
-    const spot = (yaw: number) => ({ x: o.x + Math.sin(yaw) * k + Math.cos(yaw) * side, z: o.z + Math.cos(yaw) * k - Math.sin(yaw) * side, d, yaw });
-    // Nothing big may stand between the camera and the planet, so it turns until the view is free.
-    const free = (yaw: number) => { this.place(spot(yaw)); line.set(a.copy(this.camera.position), this.spot(i, b)); return Math.min(line.closestPointToPoint(c.set(0, 0, 0), true, c).length() - 4, ...others.map((p) => { const q = new THREE.Vector3(p.x, p.y, p.z); return line.closestPointToPoint(q, true, c).distanceTo(q); })); };
-    let best = from, most = -1; for (const turn of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8]) { const f = free(from + turn); if (f > most + 0.5) { most = f; best = from + turn; } if (f > R * 2.6) break; }
-    this.place(this.look); this.near_ = null; this.target = null; this.back = { ...this.rest }; this.goal = spot(best);
+    const up = innerHeight > innerWidth, low = innerHeight < 521, k = up ? 3.6 : low ? 0 : 2.7, side = low ? 6 : 0, d = up ? 26 : 16;
+    const spot = (yaw: number) => ({ x: o.x + Math.sin(yaw) * k + Math.cos(yaw) * side, z: o.z + Math.cos(yaw) * k - Math.sin(yaw) * side, d, yaw }), yaw = this.free(i, spot, this.goal.yaw);
+    this.near_ = null; this.target = null; this.back = { ...this.rest }; this.goal = spot(yaw);
+  }
+  /** Nothing big may stand between the camera and a planet, so it turns until the view is free. */
+  private free(i: number, spot: (yaw: number) => { x: number; z: number; d: number; yaw: number }, from: number): number {
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), line = new THREE.Line3(), others = [...this.places()].filter((p) => p.i !== i).map((p) => new THREE.Vector3(p.x, p.y, p.z));
+    const room = (yaw: number) => { this.place(spot(yaw)); line.set(a.copy(this.camera.position), this.spot(i, b)); return Math.min(line.closestPointToPoint(c.set(0, 0, 0), true, c).length() - 4, ...others.map((q) => line.closestPointToPoint(q, true, c).distanceTo(q))); };
+    let best = from, most = -1; for (const turn of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8]) { const f = room(from + turn); if (f > most + 0.5) { most = f; best = from + turn; } if (f > R * 2.6) break; }
+    this.place(this.look); return best;
   }
   /** Straight at a planet, as if you land on it. */
   plunge(i: number): void { const o = this.globes[i]; if (!o) return; this.near_ = null; this.target = null; this.goal = { x: o.x, z: o.z, d: 4.6, yaw: this.goal.yaw }; }
@@ -457,7 +476,7 @@ export class WarView {
 
   private q0 = new THREE.Quaternion(); private p0 = new THREE.Vector3();
   private aimCamera(dt: number): void {
-    const l = this.look, g = this.goal, k = 1 - Math.exp(-dt * 5.5);
+    const l = this.look, g = this.goal, k = 1 - Math.exp(-dt * (this.lit ? 8 : 5.5));
     // In depth it goes by steps of the same size for the eye, so that zooming never seems to rush.
     l.d = Math.exp(mix(Math.log(l.d), Math.log(g.d), k)); l.x = mix(l.x, g.x, k); l.z = mix(l.z, g.z, k); l.yaw = mix(l.yaw, g.yaw, k);
     const n = this.nearest(l.x, l.z); this.level = mix(this.level, n?.y ?? 0, k);

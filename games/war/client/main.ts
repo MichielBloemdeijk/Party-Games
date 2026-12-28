@@ -315,7 +315,7 @@ function changed(before: Stage | ""): void {
   if (stage === "finale" || stage === "result") selected = -1;
   if (stage === "over") { hud.panel = ""; selected = -1; victory.start(); }
   else if (before === "over") victory.clear();
-  if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop();
+  if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop(view);
   whole = false; fitKey = "";
   if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else if (stage !== "play") bell.end();
 }
@@ -416,8 +416,10 @@ function frame(now: number): void {
   }
   if (stage !== "choose") opening.stop(); else opening.update(dt);
   bell.update(dt, !round.visiting && !flight.moving);
+  if (seen && (stage === "play" || stage === "bell") && dirty) reveal.note(seen);
   if (seen && reveal.running) {
-    if (reveal.update(view, { color: (k) => colors()[k], name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), head: (id) => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; } })) { dirty = true; fitKey = ""; }
+    reveal.wait = flight.moving || !!round.frame;
+    if (reveal.update(view, { color: (k) => colors()[k], name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), head: (id) => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; } }, dt)) { dirty = true; fitKey = ""; }
   }
   hud.hold = reveal.running;
   if (seen && dirty) {

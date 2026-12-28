@@ -53,6 +53,12 @@ export function comeback(war: Pick<Seen["war"], "emperor" | "standing">, story: 
 
 /** One planet that was fought about: whose it is now, whose it was, and who came for it. */
 export interface Step { planet: number; to: number; from: number; kept: boolean; mine: boolean; /** Who went there, best first. */ by: { id: string; place: number }[]; /** Free planets that one person each went to, all at once. */ all?: Step[] }
+/** What the camera goes to: at most `most` planets that people fought about, the best ones last. All the others go together, first. */
+export function tourOf(steps: Step[], most = 3): Step[] {
+  const all = steps.flatMap((s) => s.all ?? []), fought = steps.filter((s) => !s.all), worth = (s: Step) => (s.mine ? 4 : 0) + (s === fought.at(-1) ? 3 : 0) + (s.from >= 0 && !s.kept ? 2 : 0) + Math.min(1.5, s.by.length * 0.3), best = new Set([...fought].sort((a, b) => worth(b) - worth(a)).slice(0, most)), rest = [...all, ...fought.filter((s) => !best.has(s))];
+  const tour = fought.filter((s) => best.has(s));
+  return rest.length ? [{ ...rest[0], by: [], all: rest }, ...tour] : tour;
+}
 /** Every planet that changed hands or was defended. Yours comes near the end, and the planet that everybody played for is the last one. */
 export function stepsOf({ war, last }: Pick<Seen, "war" | "last">, me: string): Step[] {
   if (!last) return [];

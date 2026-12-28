@@ -3,7 +3,7 @@ import type { Last } from "../schema.ts";
 import { WarSim } from "../sim.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { takerOf, type RoundOrder } from "../../../core/shared/round.ts";
-import { stepsOf } from "../client/recap.ts";
+import { stepsOf, tourOf, type Step } from "../client/recap.ts";
 
 const war = { sides: [{ people: ["ann"] }, { people: ["bob"] }, { people: ["cat"] }, { people: ["dan"] }, { people: ["eva"] }], planets: Array.from({ length: 9 }, () => ({ owner: 0 })) } as never;
 const last = (o: Partial<Last>): Last => ({ game: "", dice: false, places: ["ann", "bob", "cat", "dan", "eva"].map((id, i) => ({ id, place: i + 1 })), host: 3, choices: {}, flights: [], falls: [], held: [], gains: null, ...o });
@@ -47,4 +47,14 @@ it("never says that somebody takes a planet when the map says something else", (
     }
   }
   expect(said).toBeGreaterThan(20);
+});
+
+test("the camera goes to at most three planets, with yours and the last one among them", () => {
+  const step = (planet: number, more: Partial<Step> = {}): Step => ({ planet, to: 0, from: 1, kept: false, mine: false, by: [{ id: "bob", place: 1 }], ...more });
+  const tour = tourOf([step(0), step(1, { kept: true }), step(2), step(3, { mine: true, kept: true }), step(4)]);
+  expect(tour[0].all?.map((s) => s.planet)).toHaveLength(2);
+  expect(tour.slice(1).map((s) => s.planet)).toEqual(expect.arrayContaining([3, 4]));
+  expect(tour).toHaveLength(4);
+  expect(tourOf([])).toEqual([]);
+  expect(tourOf([step(7)])).toHaveLength(1);
 });

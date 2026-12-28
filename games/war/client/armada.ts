@@ -6,7 +6,7 @@ import { R } from "./worlds.ts";
 
 /** Ships that go from one place to another by themselves: they turn, light their engines, jump with a flash, and come out above the other planet. */
 export interface Trip { id: string; side: number; /** A planet, or a home below zero. */ at: number; kind: "fleet" | "person"; /** Where it comes from when it is new. */ from?: number }
-interface Craft extends Trip { p: THREE.Vector3; way: THREE.Vector3; start: THREE.Vector3; mid: THREE.Vector3; t: number; dur: number; slot: number; of: number; angle: number; bank: number; speed: number; leave: boolean; flash: number; size: number; /** Where it belongs above its planet, and which way it looks there. */ spot: THREE.Vector3; look: THREE.Vector3; ready: number }
+interface Craft extends Trip { p: THREE.Vector3; way: THREE.Vector3; start: THREE.Vector3; mid: THREE.Vector3; t: number; dur: number; slot: number; of: number; angle: number; bank: number; speed: number; leave: boolean; flash: number; size: number; /** It still has to come in. */ enter: boolean; /** Where it belongs above its planet, and which way it looks there. */ spot: THREE.Vector3; look: THREE.Vector3; ready: number }
 const UP = new THREE.Vector3(0, 1, 0), clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), smooth = (t: number) => t * t * (3 - 2 * t);
 /** Slow at first, then nearly all of the way at once, and then slow again. */
 const jump = (t: number) => (t < 0.32 ? 0.07 * (t / 0.32) ** 2 : t < 0.66 ? 0.07 + 0.83 * smooth((t - 0.32) / 0.34) : 0.9 + 0.1 * (1 - (1 - (t - 0.66) / 0.34) ** 2));
@@ -60,7 +60,7 @@ export class Armada {
       keep.add(o.id);
       let c = this.crafts.get(o.id);
       if (!c) {
-        c = { ...o, p: new THREE.Vector3(), way: new THREE.Vector3(0, 0, 1), start: new THREE.Vector3(), mid: new THREE.Vector3(), t: 1, dur: 1, slot: 0, of: 1, angle: -1, bank: 0, speed: 0, leave: false, flash: 0, size: 1, spot: new THREE.Vector3(), look: new THREE.Vector3(0, 0, 1), ready: 0 };
+        c = { ...o, p: new THREE.Vector3(), way: new THREE.Vector3(0, 0, 1), start: new THREE.Vector3(), mid: new THREE.Vector3(), t: 1, dur: 1, slot: 0, of: 1, angle: -1, bank: 0, speed: 0, leave: false, flash: 0, size: 1, enter: o.id[0] === "d", spot: new THREE.Vector3(), look: new THREE.Vector3(0, 0, 1), ready: 0 };
         this.crafts.set(o.id, c);
         if (o.from !== undefined && !instant) { this.place(o.from, c.p); c.p.y += R * 0.8; this.send(c, o.at); } else if (o.from !== undefined || instant) c.t = 1;
       } else if (c.at !== o.at) { if (instant) { c.at = o.at; c.t = 1; } else this.send(c, o.at); }
@@ -76,9 +76,12 @@ export class Armada {
       const g = this.groups.get(c.at) ?? this.groups.set(c.at, { boats: [], fleets: [], sides: [], fight: false }).get(c.at)!;
       if (c.kind === "person") g.boats.push(c); else { g.fleets.push(c); if (!g.sides.includes(c.side)) g.sides.push(c.side); }
     }
-    for (const g of this.groups.values()) { g.fight = g.sides.some((a) => g.sides.some((b) => a !== b && this.hostile(a, b))); g.fleets.sort((a, b) => a.side - b.side); for (const l of [g.boats, g.fleets]) l.forEach((c, i) => { c.slot = i; c.of = l.length; }); }
+    for (const g of this.groups.values()) { g.fight = g.sides.length > 1 && (g.fleets[0]?.at === this.shown || g.sides.some((a) => g.sides.some((b) => a !== b && this.hostile(a, b)))); g.fleets.sort((a, b) => a.side - b.side); for (const l of [g.boats, g.fleets]) l.forEach((c, i) => { c.slot = i; c.of = l.length; }); }
   }
   private paint: THREE.Color[] = [];
+  private shown = -99; private front: { x: number; z: number } | null = null;
+  /** At one planet everything happens on the side of the camera, and everybody there fights. */
+  stage(i: number, front: { x: number; z: number } | null): void { this.shown = i; this.front = front; }
   hostile: (a: number, b: number) => boolean = (a, b) => a !== b;
   /**
    * Everything above a planet has a place of its own, so nothing goes through anything else. Fleets lie next to each other on the side
@@ -92,9 +95,10 @@ export class Armada {
       c.spot.set(o.x - ox * r + tx * w, o.y + 0.5 + row * 0.5, o.z - oz * r + tz * w); c.look.set(ox, 0, oz); return;
     }
     if (c.at < 0) { const s = berthOf(o.x, o.z); ox = s.x; oz = s.z; tx = -oz; tz = ox; }
+    const show = this.shown === c.at ? this.front : null; if (show) { ox = show.x; oz = show.z; tx = oz; tz = -ox; }
     if (g.fight) {
-      const k = g.sides.indexOf(c.side), m = g.sides.length, mates = g.fleets.filter((f) => f.side === c.side), i = mates.indexOf(c), r = R * grow * 2.35 + 1.2 * c.size, half = 3.1 * (1 + far * 0.45), a = (k / m) * Math.PI * 2, sx = Math.cos(a), sz = Math.sin(a) * (m > 2 ? 1 : 0), back = half + (i >> 1) * 2.5 * c.size, wide = (i % 2 ? 1 : -1) * (mates.length > 1 ? 0.9 : 0) * c.size;
-      c.spot.set(o.x + ox * r + (tx * sx + ox * sz) * back + ox * wide, o.y + 0.5 + (i % 2) * 0.7 * c.size, o.z + oz * r + (tz * sx + oz * sz) * back + oz * wide); c.look.set(-(tx * sx + ox * sz), 0, -(tz * sx + oz * sz)).normalize(); return;
+      const k = g.sides.indexOf(c.side), m = g.sides.length, mates = g.fleets.filter((f) => f.side === c.side), i = mates.indexOf(c), r = show ? R * 1.35 : R * grow * 2.35 + 1.2 * c.size, half = 3.1 * (1 + far * 0.45), a = (k / m) * Math.PI * 2, sx = Math.cos(a), sz = Math.sin(a) * (m > 2 ? 1 : 0), back = half + (i >> 1) * 2.5 * c.size, wide = (i % 2 ? 1 : -1) * (mates.length > 1 ? 0.9 : 0) * c.size;
+      c.spot.set(o.x + ox * r + (tx * sx + ox * sz) * back + ox * wide, o.y + (show ? 2.1 : 0.5) + (i % 2) * 0.7 * c.size, o.z + oz * r + (tz * sx + oz * sz) * back + oz * wide); c.look.set(-(tx * sx + ox * sz), 0, -(tz * sx + oz * sz)).normalize(); return;
     }
     const most = c.at < 0 ? 3 : 4, row = Math.floor(c.slot / most), n = Math.min(most, c.of - row * most), r = R * grow * (1.95 + near) + 1.05 * c.size + row * 2.6 * c.size, a = (c.slot % most - (n - 1) / 2) * ((c.at < 0 ? 1.7 : 2.15) * c.size) / r, sx = ox * Math.cos(a) + tx * Math.sin(a), sz = oz * Math.cos(a) + tz * Math.sin(a);
     c.spot.set(o.x + sx * r, o.y + 0.25, o.z + sz * r); c.look.set(ox, 0, oz);
@@ -108,6 +112,7 @@ export class Armada {
     for (const c of this.crafts.values()) {
       const boat = c.kind === "person", old = this.x.copy(c.p), g = this.groups.get(c.at); if (!g) continue;
       c.size = boat ? 0.85 + far * 1.15 : 0.95 + far * 0.85; this.berth(c, grow, far);
+      if (c.enter) { c.enter = false; c.p.copy(c.spot).addScaledVector(c.look, -9); c.way.copy(c.look); this.hooks.flash(c.p, colors[c.side] ?? FIRE, 1.2); }
       // On its place it only moves a little, like a boat on water.
       b.copy(c.spot); b.y += Math.sin(T * 0.7 + c.slot * 1.7 + c.side) * 0.09 * c.size;
       if (c.t < 1) {
@@ -160,7 +165,7 @@ export class Armada {
     this.flames.end();
   }
   /** Whom this fleet shoots at. */
-  private foe(all: Craft[], c: Craft, T: number): Craft | null { const l = all.filter((f) => this.hostile(f.side, c.side)); return l[(c.slot + Math.floor(T / 5)) % Math.max(1, l.length)] ?? null; }
+  private foe(all: Craft[], c: Craft, T: number): Craft | null { const l = all.filter((f) => f.side !== c.side && (c.at === this.shown || this.hostile(f.side, c.side))); return l[(c.slot + Math.floor(T / 5)) % Math.max(1, l.length)] ?? null; }
   /** Puts a ship with its nose along `way` in `this.m`. */
   pose(p: THREE.Vector3, way: THREE.Vector3, bank: number, size: number, stretch = 1, m = this.m): THREE.Matrix4 {
     const z = way, x = this.e.crossVectors(UP, z).normalize(), y = this.s.crossVectors(z, x), c = Math.cos(bank), k = Math.sin(bank);
