@@ -77,7 +77,12 @@ export class Lounge {
     const s = SHOTS.lobby, n = this.all.size, tall = innerHeight > innerWidth; this.world.shot = tall ? s.tall : s.wide;
     // A few people are seen from close by, and a crowd from higher up.
     if (!tall && n <= 5) this.world.shot = { from: [0, 3.9, 11.6], to: [0.25, 1.15, -0.4], fov: 34 };
-    if (tall && n > 6) this.world.shot = { ...s.tall, to: [0, 1.0, -0.4] };
+    // Leave room above the back row for the roster and below the front row for the controls.
+    if (n > 6) {
+      if (tall) this.world.shot = { from: [0, 7.5, 20], to: [0, 1.4, -0.4], fov: 39 };
+      else if (innerHeight <= 520) this.world.shot = { from: [0, 4.7, 14.3], to: [0, 1.8, -0.9], fov: 34 };
+      else if (!this.teams) this.world.shot = { from: [0, 5.4, 13.4], to: [0, 1.05, -0.9], fov: 34 };
+    }
   }
 
   // ---------------------------------------------------------------- who is there
@@ -85,7 +90,7 @@ export class Lounge {
   sync(people: Someone[], teams: number): void {
     if (!this.loaded) return;
     this.teams = teams;
-    const seen = new Set<string>(), first = !this.all.size, order = people.map((p) => p.id + p.team).join(); let fresh = false;
+    const seen = new Set<string>(), first = !this.all.size, order = (innerHeight > innerWidth ? "tall" : "wide") + people.map((p) => p.id + p.team).join(); let fresh = false;
     people.forEach((p, i) => {
       seen.add(p.id);
       let b = this.all.get(p.id);
@@ -245,7 +250,7 @@ class Plate {
   write(name: string, color: string, host: boolean, ready: boolean, me: boolean, bot: boolean): void {
     const key = [name, color, host, ready, me].join(); if (key === this.key) return; this.key = key;
     const c = this.canvas.getContext("2d")!, draw = () => {
-      if (this.key !== key) return; c.clearRect(0, 0, 512, 128); c.font = '400 60px "Party", "Arial Black", sans-serif'; const text = name.toUpperCase(), sign = host || ready ? 66 : 0, w = Math.min(500, c.measureText(text).width + 56 + sign), x = 256 - w / 2;
+      if (this.key !== key) return; c.clearRect(0, 0, 512, 128); c.font = '400 60px "Party", "Arial Black", sans-serif'; const text = me ? "YOU" : name.toUpperCase(), sign = host || ready ? 66 : 0, w = Math.min(500, c.measureText(text).width + 56 + sign), x = 256 - w / 2;
       c.fillStyle = "#1b1240"; c.beginPath(); c.roundRect(x, 14, w, 100, 30); c.fill(); c.fillStyle = me ? "#ffffff" : ready ? "#4fe08a" : color; c.globalAlpha = bot ? 0.75 : 1; c.beginPath(); c.roundRect(x + 8, 22, w - 16, 84, 23); c.fill(); c.globalAlpha = 1;
       c.fillStyle = "#1b1240"; c.textBaseline = "middle"; c.textAlign = "left"; c.fillText(text, x + 28 + sign, 68, w - 56 - sign);
       if (host) { c.beginPath(); c.moveTo(x + 24, 46); c.lineTo(x + 38, 60); c.lineTo(x + 52, 38); c.lineTo(x + 66, 60); c.lineTo(x + 80, 46); c.lineTo(x + 74, 88); c.lineTo(x + 30, 88); c.closePath(); c.fill(); c.fillStyle = "#ffc93d"; c.lineWidth = 5; c.stroke(); c.fill(); }

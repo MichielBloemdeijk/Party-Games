@@ -6,7 +6,8 @@
 #title :is(button, a, input, .cards, .share, .scrim) { pointer-events: auto; }
 /* ---- press to start */
 .start { display: grid; align-items: end; justify-items: center; padding-bottom: max(7.5vh, env(safe-area-inset-bottom)); }
-.press { padding: .5em 1.1em .42em; border: 0; border-radius: 999px; background: none; box-shadow: none; color: #fff; font: 400 clamp(25px, 3.4vw, 54px)/1 var(--fat); text-transform: uppercase; text-shadow: 0 .09em 0 var(--ink), 0 0 .5em #2a0b5ccc; -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; animation: call 1.07s infinite alternate ease-in-out, fade .5s 1.9s backwards; outline: 0 !important; }
+.press { padding: .5em 1.1em .42em; border: 0; border-radius: 999px; background: none; box-shadow: none; color: #fff; font: 400 clamp(25px, 3.4vw, 54px)/1 var(--fat); text-transform: uppercase; text-shadow: 0 .09em 0 var(--ink), 0 0 .5em #2a0b5ccc; -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; animation: fade .5s 1.9s backwards; outline: 0 !important; }
+.press span { display: block; animation: call 1.07s infinite alternate ease-in-out; }
 .press:hover { filter: none !important; }
 .start.gone .press { animation: go .5s forwards; }
 @keyframes call { from { transform: scale(.95); } to { transform: scale(1.05); } }
@@ -17,7 +18,13 @@ section.home { display: grid; grid-template: "words corner" auto "dock dock" 1fr
 .words h1, .free h1 { margin: 0; font: 400 clamp(56px, 9.4vw, 170px)/.86 var(--fat); text-transform: uppercase; color: var(--cream); -webkit-text-stroke: .085em var(--ink); paint-order: stroke fill; text-shadow: 0 .06em 0 var(--ink), 0 .16em .3em #0d042c80; }
 .words p { margin: 16px 0 0 6px; max-width: 24em; color: #fff; font: 700 clamp(17px, 1.6vw, 28px)/1.25 system-ui, "Segoe UI", sans-serif; text-shadow: 0 2px 0 var(--ink), 0 0 14px #1b0a44; }
 .words .busy { color: #8dffb0; } .words .busy:empty { display: none; }
-.words .onward { margin: 24px 0 0 4px; font-size: clamp(20px, 2vw, 34px); min-height: 66px; }
+/* Live games have a separate ticket, independent of the selected destination. */
+.onward { grid-area: corner; justify-self: end; align-self: start; margin-top: 78px; max-width: min(36vw, 460px); padding: 6px 14px 6px 6px; gap: 12px; text-align: left; }
+.onward img { flex: none; width: clamp(80px, 7vw, 118px); aspect-ratio: 1.55; object-fit: cover; border: 3px solid var(--ink); border-radius: 11px; }
+.onward b { display: block; font: 400 clamp(18px, 1.7vw, 30px)/1 var(--fat); text-wrap: balance; }
+.onward small { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: 800 13px/1 system-ui, sans-serif; text-transform: none; }
+.onward small::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--mint); border: 2px solid var(--ink); }
+.onward svg { width: 18px; }
 .friends { grid-area: dock; align-self: end; justify-self: end; } .friends .share { grid-template: "qr" auto "say" auto "url" auto / auto; justify-items: center; gap: 0; padding: 12px 13px 11px; border: 4px solid var(--ink); border-radius: 22px; background: #2a1c70 !important; box-shadow: 0 7px 0 var(--ink); text-align: center; } .friends .share span { margin-top: 9px; } .friends .share .qr { box-shadow: none; width: clamp(76px, 6.6vw, 128px); height: auto; margin: 0; } .friends .share strong { font-size: clamp(11px, .92vw, 17px); }
 .corner { grid-area: corner; justify-self: end; display: flex; align-items: flex-start; gap: 18px; }
 .dock { grid-area: dock; align-self: end; justify-self: center; display: grid; grid-template-columns: repeat(4, minmax(0, 220px)); align-items: end; gap: clamp(12px, 1.6vw, 28px); animation: pop .5s backwards; }
@@ -59,9 +66,9 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
 /* ---- a phone that is held upright */
 @media (max-aspect-ratio: 1/1) {
   .start { padding-bottom: 15vh; } .press { font-size: 34px; }
-  section.home { grid-template: "corner" auto "words" auto "dock" 1fr / minmax(0, 1fr); padding: max(14px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom)); }
+  section.home { grid-template: "corner" auto "live" auto "words" auto "dock" 1fr / minmax(0, 1fr); padding: max(14px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom)); }
   .corner { grid-area: corner; } .friends { grid-area: corner; justify-self: start; } .friends .share { grid-template: "qr say" 1fr "qr url" 1fr / auto auto; gap: 0 10px; text-align: left; justify-items: start; padding: 7px 12px 7px 8px; border-width: 3px; border-radius: 17px; } .friends .share .qr { width: 44px; align-self: center; } .friends .share strong { font-size: 14px; } .friends .share span { margin: 0; }
-  .words { padding-top: 2.4vh; text-align: center; } .words h1 { font-size: min(17.5vw, 92px); } .words p { margin: 10px auto 0; font-size: 17px; } .words .onward { margin: 14px 0 0; min-height: 56px; font-size: 21px; }
+  .words { padding-top: 2.4vh; text-align: center; } .words h1 { font-size: min(17.5vw, 92px); } .words p { margin: 10px auto 0; font-size: 17px; } .onward { grid-area: live; margin-top: 15px; max-width: 100%; justify-self: center; }
   .dock { width: 100%; max-width: 520px; grid-template-columns: 1fr 1fr; gap: 24px 16px; } .tile { min-width: 0; width: 100%; padding: 6px 10px 13px; } .tile svg { width: 84px; height: 84px; margin-top: -20px; } .tile b { font-size: 21px; } button.tile.on { transform: translateY(-5px) rotate(-1.2deg) scale(1.03); }
   .free { padding-inline: 14px; } .machine { width: 100%; justify-content: flex-end; align-items: center; text-align: center; gap: 2vh; padding: 0 0 1vh; } .machine h1 { max-width: none; font-size: min(12.5vw, 80px); } .machine p { max-width: 21em; margin: 1.4vh auto 0; font-size: 17px; } .ways { width: 100%; gap: 12px; } .ways .play { flex: 1; min-width: 0; } .ways .round { width: 60px; height: 60px; }
   .cards { padding-inline: 2px; } .game { border-radius: 18px; } .game b { font-size: 17px; left: 11px; right: 11px; } .free header { gap: 14px; margin-bottom: 8px; }
@@ -70,7 +77,7 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   section.home { padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(17px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
   .friends { grid-area: corner; align-self: start; justify-self: end; margin-right: 58px; } .friends .share { grid-template: "say qr" 1fr "url qr" 1fr / auto auto; gap: 0 9px; justify-items: end; text-align: right; padding: 4px 5px 4px 12px; border-width: 3px; border-radius: 14px; box-shadow: 0 4px 0 var(--ink); } .friends .share .qr { width: 34px; border: 0; border-radius: 5px; align-self: center; } .friends .share strong { font-size: 13px; } .friends .share span { font-size: 10px; margin: 0; }
-  .words { padding-top: 0; } .words h1 { font-size: 58px; } .words p { margin-top: 7px; font-size: 14px; } .words .onward { margin-top: 10px; min-height: 44px; font-size: 17px; } .candy.round { width: 44px; height: 44px; }
+  .words { padding-top: 0; } .words h1 { font-size: 58px; } .words p { margin-top: 7px; font-size: 14px; } .onward { margin-top: 70px; min-height: 44px; } .candy.round { width: 44px; height: 44px; }
   .dock { gap: 14px; } .tile { min-width: 104px; padding: 3px 9px 11px; border-width: 3px; border-radius: 19px; box-shadow: inset 0 2px 0 #ffffff80, inset 0 -7px 0 color-mix(in srgb, var(--c) 74%, #1b0a44), 0 5px 0 var(--ink); } .tile svg { width: 60px; height: 60px; margin-top: -20px; } .tile b { font-size: 15px; } button.tile.on { transform: translateY(-6px) rotate(-1.4deg) scale(1.07); }
   .free { padding: 10px 18px; } .machine { gap: 2.6vh; padding-bottom: 4vh; } .machine h1 { font-size: 36px; } .machine p { font-size: 14px; margin-top: 6px; } .ways { gap: 12px; } .ways { gap: 8px; } .ways .play { min-height: 50px; min-width: 118px; font-size: 22px; } .ways .round { width: 46px; height: 46px; } .dots i { width: 11px; height: 11px; border-width: 2.5px; } .game b { font-size: 17px; } .free header { margin-bottom: 4px; } .free { padding-top: 10px; } .press { font-size: 29px; } .box { gap: 9px; padding: 14px; }
 }
@@ -95,4 +102,19 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   .dock { max-width: calc(100% - 190px); }
   .tile { padding-inline: 5px; }
   .tile b { font-size: clamp(12px, 1.8vw, 17px); }
+}
+
+@media (max-width: 899px), (max-height: 520px) {
+  .onward { gap: 8px; padding: 4px 8px 4px 4px; }
+  .onward img { width: 64px; }
+  .onward b { font-size: 16px; }
+  .onward small { font-size: 12px; }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 710px) {
+  .words { padding-top: 16px; }
+  .words h1 { font-size: 13vw; }
+  .words p { margin-top: 6px; font-size: 14px; }
+  .dock { gap: 19px 12px; }
+  .tile svg { width: 66px; height: 66px; }
+  .tile b { font-size: 17px; }
 }

@@ -20,7 +20,7 @@ export class Picker {
   private tabs = el("div", { className: "steps" }); private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" });
   private act: { mode(id: string): void; level(id: string): void; travel(game: string): void; done(): void };
 
-  constructor(act: Picker["act"]) { this.act = act; this.root.append(this.tabs, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall); }
+  constructor(act: Picker["act"], private labels: Partial<Record<Step, string>> = {}) { this.act = act; this.root.append(this.tabs, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall); }
   /** Starts at the first thing that there is to choose. */
   open(): void { this.other = ""; this.key = ""; this.fresh = true; }
 
@@ -31,10 +31,10 @@ export class Picker {
     const key = JSON.stringify([p, this.step, this.other]); if (key === this.key) return; this.key = key;
     const games: Choice[] = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, about: g.about, image: g.image })), all = this.step === "game" ? games : this.step === "round" ? p.modes : p.levels, on = this.step === "game" ? this.other || p.game : this.step === "round" ? p.mode : p.level;
     const of = { game: games.find((g) => g.id === p.game), round: p.modes.find((m) => m.id === p.mode), place: p.levels.find((l) => l.id === p.level) };
-    this.tabs.replaceChildren(...steps.map((s) => el("button", { className: "step" + (s === this.step ? " on" : ""), onclick: () => { menuSounds.press(); this.step = s; this.other = ""; this.show(this.now); } }, this.picture(of[s]), el("span", {}, HEAD[s]), el("b", {}, of[s]?.name ?? ""))));
+    this.tabs.replaceChildren(...steps.map((s) => el("button", { ariaPressed: String(s === this.step), className: "pick-step" + (s === this.step ? " on" : ""), onclick: () => { menuSounds.press(); this.step = s; this.other = ""; this.show(this.now); } }, this.picture(of[s]), el("span", {}, this.labels[s] ?? HEAD[s]), el("b", {}, of[s]?.name ?? ""))));
     const had = this.wall.contains(document.activeElement);
     this.wall.dataset.step = this.step;
-    this.wall.replaceChildren(...all.map((c, i) => { const b = el("button", { className: "pic" + (c.id === on ? " on" : ""), ariaLabel: c.name, onclick: () => { menuSounds.hover(i); if (this.step === "game") { this.other = c.id === this.now.game ? "" : c.id; this.show(this.now); } else if (this.step === "round") this.act.mode(c.id); else this.act.level(c.id); } }, this.picture(c), ...(c.sign ? [this.sign(c.sign)] : []), el("b", {}, c.name), ...(c.id === on ? [icon(CHECK)] : [])); b.style.setProperty("--i", String(i)); b.dataset.id = c.id; return b; }));
+    this.wall.replaceChildren(...all.map((c, i) => { const b = el("button", { className: "pic" + (c.id === on ? " on" : ""), ariaLabel: c.name, ariaPressed: String(c.id === on), onclick: () => { menuSounds.hover(i); if (this.step === "game") { this.other = c.id === this.now.game ? "" : c.id; this.show(this.now); } else if (this.step === "round") this.act.mode(c.id); else this.act.level(c.id); } }, this.picture(c), ...(c.sign ? [this.sign(c.sign)] : []), el("b", {}, c.name), ...(c.id === on ? [icon(CHECK)] : [])); b.style.setProperty("--i", String(i)); b.dataset.id = c.id; return b; }));
     this.fit(); if (had) this.wall.querySelector<HTMLElement>(".on")?.focus({ preventScroll: true });
     const c = all.find((x) => x.id === on), last = steps.indexOf(this.step) === steps.length - 1, go = !!this.other;
     this.bar.replaceChildren(el("div", {}, el("h2", {}, c?.name ?? ""), el("p", {}, c?.about ?? "")),

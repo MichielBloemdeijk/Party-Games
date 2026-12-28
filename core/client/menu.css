@@ -167,3 +167,29 @@ body.round #menu :is(.records, .unfair) { display: none; }
   #menu .ask.fresh span { display: none; }
   #menu .ask.fresh { --c: var(--pop); }
 }
+
+/* Keep the dance floor clear and names legible as a big group arrives. */
+#menu .who small { flex: none; margin-left: auto; font: 400 11px/1 var(--fat); text-transform: uppercase; color: #5432a2; }
+#menu.lobby .who .crown ~ span { display: none; }
+#menu.lobby:not(.floating) .who.set { box-shadow: inset 0 0 0 2px var(--mint); }
+#menu.lobby:not(.floating) .who .ready { width: 1px; margin: 0 -3px; }
+@media (min-width: 900px) and (min-height: 521px) {
+  #menu.lobby:not(.floating) .players > .list { display: grid; width: clamp(180px, 17vw, 290px); gap: clamp(3px, .75vh, 10px); }
+  #menu.lobby:not(.floating) .players > .list .who { height: clamp(23px, 4.2vh, 44px); padding-inline: 8px; gap: 5px; background: linear-gradient(120deg, #372578ef, #1d1450f2); }
+  #menu.lobby:not(.floating) .players > .list .who.me { background: var(--cream); }
+  #menu.lobby:not(.floating) .players > .list .who b { flex: 1; font-size: clamp(12px, 1.12vw, 20px); }
+  #menu.lobby:not(.floating) .players > .list .who .check { width: 18px; height: 18px; }
+}
+@media (max-width: 899px), (max-height: 520px) {
+  #menu .who small { font-size: 9px; }
+  #menu.lobby:not(.floating) .who { gap: 3px; padding-inline: 5px; }
+  #menu.lobby:not(.floating) .who b { font-family: system-ui, sans-serif; font-weight: 800; text-transform: none; padding-top: 0; }
+}
+@media (max-width: 899px) and (min-height: 710px) {
+  #menu.lobby:not(.floating) .players > .list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 6px; }
+  #menu.lobby:not(.floating) .players > .list .who { height: 25px; }
+}
+@media (max-height: 520px) and (min-width: 720px) {
+  #menu.lobby .players > .list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #menu.lobby .who.me b { letter-spacing: -.025em; }
+}

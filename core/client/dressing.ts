@@ -53,8 +53,8 @@ export class Dressing {
   shot(): Shot {
     const head = ["hat", "shape", "face"].includes(this.tab), tall = innerHeight > innerWidth, low = !tall && innerHeight < 520;
     // Whatever you choose from lies at the bottom, so you stand in the part above it.
-    if (tall) return head ? { from: [0.6, 2.3, 4.3], to: [0, 1.42, 0], fov: 36 } : { from: [0.9, 1.9, 5.9], to: [0, 0.86, 0], fov: 36 };
-    if (low) return head ? { from: [1.0, 2.1, 4.0], to: [-0.35, 1.62, 0], fov: 32 } : { from: [0.9, 1.75, 5.3], to: [-0.4, 1.08, 0], fov: 32 };
+    if (tall) return head ? { from: [0.6, 2.3, 4.3], to: [0, 1.42, 0], fov: 36 } : { from: [0.9, 1.9, 6.3], to: [0, this.tab === "paint" ? 0.48 : 0.7, 0], fov: 36 };
+    if (low) return head ? { from: [1.0, 2.1, 4.0], to: [-0.35, 1.62, 0], fov: 32 } : { from: [0.9, 1.8, 5.7], to: [-0.15, 0.65, 0], fov: 34 };
     return head ? { from: [0.95, 2.15, 3.85], to: [0, 1.56, 0], fov: 32 } : this.tab === "paint" ? { from: [0.9, 2.3, 5.9], to: [0, 0.92, 0], fov: 32 } : { from: [1.3, 1.8, 5.2], to: [0, 0.98, 0], fov: 32 };
   }
   /** Other clothes at once, and other paint when it has flown over to you. */
