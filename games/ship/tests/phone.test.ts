@@ -97,6 +97,7 @@ there("a phone gets buttons for thumbs from the start", async () => {
     // The list with all places opens and closes.
     await page.evaluate(() => { document.getElementById("way")!.click(); (window as any).ship.look.pitch = -1.2; });
     await page.waitForTimeout(500);
+    expect(await page.locator("#eve").isVisible()).toBe(false);
     await page.screenshot({ path: `test-results/ship-places-${size.width}.png` });
     expect(await faults(page), `with the list of places, ${size.width} wide`).toEqual([]);
     await page.evaluate(() => document.getElementById("way")!.click());

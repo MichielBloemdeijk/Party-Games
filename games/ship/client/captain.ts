@@ -1,4 +1,5 @@
-import { skinOf } from "../../../core/client/character.ts";
+import { portrait } from "../../../core/client/portraits.ts";
+import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { chime } from "../../../core/client/chime.ts";
 import { $, el } from "../../../core/client/dom.ts";
 import type { Profile } from "../../../core/shared/match.ts";
@@ -25,6 +26,8 @@ export class Captain {
   /** Are you at the mirror? */
   open = false;
   private root = el("div", { id: "mirror", hidden: true });
+  private preview = el("img", { alt: "Your outfit", hidden: true });
+  private outfit = "";
   private turn = el("button", { id: "turn", hidden: true });
   private wardrobe: Wardrobe;
   private glass = "";
@@ -39,9 +42,9 @@ export class Captain {
   constructor(desk: Desk, view: ShipView, look: Looker, act: (p: Profile) => void, say: (text: string) => void, onOpen: (on: boolean) => void) {
     this.desk = desk; this.view = view; this.look = look; this.say = say; this.onOpen = onOpen;
     this.wardrobe = new Wardrobe((p) => { act(p); note(p.name === undefined ? 740 : 520, 0.06, "triangle", 990); }, () => this.close());
-    this.root.append(this.wardrobe.root);
+    this.root.append(this.preview, this.wardrobe.root);
     this.turn.onclick = () => { this.turn.blur(); desk.order({ k: "bridge" }); this.face("holo"); };
-    $("hud").append(this.root, this.turn); document.body.append(this.streaks);
+    $("hud").append(this.turn); document.body.append(this.streaks, this.root);
   }
   private get ship(): Ship | undefined { const s = this.desk.state; return s.ships.get(s.players.get(this.desk.me)?.ship ?? ""); }
   /** Do you stand on a bridge? */
@@ -112,7 +115,15 @@ export class Captain {
     if (!this.open) return;
     const s = this.ship, q = s?.pieces.get(this.glass);
     if (!visible || !q || self.on || Math.hypot(q.x / 1000 + s!.slot * 100 - self.x, q.y / 1000 - self.y) > 3.4) { this.close(); return; }
-    this.wardrobe.show(self, content.skins, skinOf(content, self), [...state.players.values()].filter((p) => p !== self).map((p) => ({ color: p.color, skin: skinOf(content, p), name: p.name })));
+    const skin = skinOf(content, self), color = colorOf(self), outfit = color + JSON.stringify(skin);
+    if (outfit !== this.outfit) {
+      this.outfit = outfit;
+      void portrait(color, skin, true).then((src) => {
+        if (this.outfit !== outfit || !src) return;
+        this.preview.src = src; this.preview.hidden = false;
+      });
+    }
+    this.wardrobe.show(self, content.skins, skin, [...state.players.values()].filter((p) => p !== self).map((p) => ({ color: p.color, skin: skinOf(content, p), name: p.name })));
     // Turns to the mirror, and keeps it clear of the panel.
     const [mx, my, mz] = placed(q, [0, 0, 0.98]), dx = mx + s!.slot * 100 - self.x, dy = my - self.y, l = Math.hypot(dx, dy) || 1, tall = innerHeight > innerWidth, k = Math.min(1, dt * 5);
     const yaw = Math.atan2(dy, dx), pitch = Math.atan2(mz - self.z - 1.42, l) - (tall ? 0.52 : 0);
