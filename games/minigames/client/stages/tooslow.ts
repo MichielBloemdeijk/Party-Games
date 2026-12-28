@@ -251,7 +251,7 @@ export class TooSlowStage extends Stage {
       if (f.what === "slap") {
         const poor = [...S.players].find(([id, p]) => id !== f.id && p.alive && Math.hypot(p.x - f.x, p.y - f.y) < 0.9)?.[0];
         if (a) { a.own.swing = 1; a.hero.act("throw"); } noise("smack", mine || poor === me ? 1.2 : 0.4 + near * 0.4); noise("ooh", 0.8); setTimeout(() => noise("roar", 0.7), 350); this.fans.cheer(1);
-        clap(1.45, "#fff6c8"); clap(1.05, "#ff6a5a"); F.ring(f.x, f.y, 3.6, "#ffffff", 0.4, 0.2); F.burst(f.x, 1.2, f.y, 26, "#ffcf5a", { speed: 9, up: 6, size: 0.24, life: 0.7 }); F.sparks(f.x, 1.2, f.y, 16, "#fff0b0", { a: f.a, cone: 1.2, speed: 14, up: 5 }); this.word("SLAP!", "#ff6a5a", f.x, f.y);
+        clap(1.45, "#fff6c8"); clap(1.05, "#ff6a5a"); F.ring(f.x, f.y, 3.6, "#ffffff", 0.4, 0.2); F.burst(f.x, 1.2, f.y, 26, "#ffcf5a", { speed: 9, up: 6, size: 0.24, life: 0.7 }); F.sparks(f.x, 1.2, f.y, 16, "#fff0b0", { a: f.a, cone: 1.2, speed: 14, up: 5 }); if (!mine) this.word("SLAP!", "#ff6a5a", f.x, f.y);
         F.shake(mine ? 0.55 : 0.2); if (mine) { navigator.vibrate?.(90); this.touched = S.timer; this.board.call("Slap!", signed(f.n), "#ffcf4d", 1.2, "push"); }
         this.show.until = this.time + 2.6; this.tell("SLAPPED!", "#d83f4e", [f.id, "laugh", 0], poor ? [poor, "sad", 0.3] : undefined);
       }
