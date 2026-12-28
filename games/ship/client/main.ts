@@ -6,6 +6,7 @@ import { el, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
+import { mouseLent } from "../../../core/client/mouse.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { Practice } from "../../../core/client/practice.ts";
@@ -215,7 +216,7 @@ controls.onLock = (on) => {
   // With the mouse caught nobody can click, so whatever needs a pointer closes or gets it back.
   if (on) { if (tools.free || captain.open || show.visible) { meant = true; controls.unlock(); } else if (state.phase !== "lobby") menu.open = false; return; }
   // The page around this one takes the mouse away when you leave for the map. That is no reason to open the menu.
-  const own = meant || (visiting && !document.hasFocus()); meant = false;
+  const own = meant || mouseLent() || (visiting && !document.hasFocus()); meant = false;
   if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
 };
 startSound();

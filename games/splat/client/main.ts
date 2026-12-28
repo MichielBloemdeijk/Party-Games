@@ -3,6 +3,7 @@ import { Admin } from "../../../core/client/admin.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { mouseLent } from "../../../core/client/mouse.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { UNIT, fieldOf } from "../level.ts";
@@ -137,7 +138,7 @@ controls.onKey = (code) => {
 };
 // Escape first lets go of the mouse without telling the page, so open the menu then.
 // In practice it only means that you want to click "I'm ready".
-controls.onLock = (on) => { if (on) lent = false; else if (!lent && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
+controls.onLock = (on) => { if (on) lent = false; else if (!lent && !mouseLent() && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
 
 /** The game let go of the mouse by itself, so that you can press Skip. */
 let lent = false, offered = false;

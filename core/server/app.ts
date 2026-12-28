@@ -6,7 +6,7 @@ import { Encoder } from "@colyseus/schema";
 import type { Achievements } from "../shared/achievements.ts";
 import type { GameDef } from "../shared/game.ts";
 import type { GameStats, StatInfo } from "../shared/stats.ts";
-import { ROOT, pick } from "./games.ts";
+import { ROOT, pick, tables } from "./games.ts";
 import { PING, ask, createRoom, live, modesOf, mouth } from "./room.ts";
 import { createRoundRoom, wire } from "./rounds.ts";
 
@@ -27,11 +27,16 @@ async function optional<T>(id: string, file: string): Promise<T | undefined> {
 const each = async <T>(get: (id: string) => Promise<T>) => Object.fromEntries(await Promise.all(gameIds.map(async (id) => [id, await get(id)] as const)));
 const achievements = await each(async (id) => await optional<Achievements>(id, "achievements") ?? {});
 const stats = await each((id) => optional<GameStats>(id, "stats"));
+/** What kind of game a mode is, for every game with practice. */
+const lessons: Record<string, (mode: string) => string> = {};
 const rooms = Object.fromEntries((await Promise.all(gameIds.map(async (id) => {
   const def = (await import(`../../games/${id}/game.ts`)).default as GameDef<any, any>;
   const file = join(saves, `${id}.json`);
   const extra = Object.entries(def.tables ?? {}).map(([t, d]) => [`${id}-${t}`, defineRoom(createRoom(`${id}-${t}`, d, join(saves, `${id}-${t}.json`)))] as const);
   open.push(id, ...extra.map(([name]) => name));
+  for (const [name, d] of [[id, def], ...Object.entries(def.tables ?? {}).map(([t, d]) => [`${id}-${t}`, d] as const)] as [string, GameDef<any, any>][]) {
+    if (d.practice) { const { modes } = d.store.defaultContent(); lessons[name] = (m) => modes[m] ? d.practice!.kind(modes[m], m) : ""; }
+  }
   return [[id, defineRoom(createRoom(id, def, file, achievements[id], stats[id]))], [`${id}-round`, defineRoom(createRoundRoom(id, def, file, stats[id]))], ...extra] as const;
 }))).flat());
 ask.send = (from, order) => wire.send({ k: "ask", from, order });
@@ -55,6 +60,18 @@ export default defineServer({
         ko: stats[id]?.ko.name, out: stats[id]?.ko.out, modes: modesOf.get(id)?.() ?? {},
         list: Object.entries(stats[id]?.list ?? {}).map(([key, { name, about, unit, highest }]) => ({ id: key, name, about, unit, highest })),
       } satisfies StatInfo])));
+    });
+    // What can be practised here: every kind of game once, with the name of the first mode that plays like it.
+    app.get("/lessons", (_req, res) => {
+      res.json(Object.fromEntries(gameIds.map((game) => {
+        const kinds = new Map<string, string>();
+        // What you learn at a table of a game counts for the game itself too.
+        for (const [id, kindOf] of Object.entries(lessons)) {
+          if ((tables[id] ?? id) !== game) continue;
+          for (const [mode, name] of Object.entries(modesOf.get(id)?.() ?? {})) { const k = kindOf(mode); if (k && !kinds.has(k)) kinds.set(k, name); }
+        }
+        return [game, [...kinds].map(([k, name]) => ({ id: k, name }))];
+      })));
     });
     app.get("/info", (_req, res) => { res.json(gameInfo()); });
   },
