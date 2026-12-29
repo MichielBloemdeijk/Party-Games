@@ -61,6 +61,8 @@ Whoever is host picks a skin in the lobby: Space, Sky pirates, Deep sea, Garden 
 - Fleets wait beside their place in a skin, because a model hides more than a light does.
 - Every skin plays the theme of the game with its own scale, speed, chords and instruments.
 
+A quick glass note marks a selection. Two rising tones follow a move, with a low thump at the far end of a jump. A new turn has its own two chimes.
+
 ## Music
 
 `client/music.ts` has one theme that goes on through the whole match: two leaps up into the open, and a slow fall back. While you plan there are long chords, small notes like stars, and now and then the tune. During the film a drum and a low pulse take over from the tune. It is silent when a sun bursts, and comes back with a new part. In the last third of the match, where suns reach further, it gets faster and darker. When everything has been told it ends in major.

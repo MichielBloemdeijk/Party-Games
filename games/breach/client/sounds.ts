@@ -1,10 +1,10 @@
-import { makeSounds, playSound } from "../../../core/client/audio.ts";
+import { effect, prepareEffects } from "../../../core/client/audio.ts";
+import type { Cue as Tone } from "../../../core/client/cue.ts";
 import type { SkinId } from "../spec.ts";
+export { renderCue as render } from "../../../core/client/cue.ts";
 
-/** Notes as [start, pitch from, pitch to, how fast it dies out, level], and an optional burst of noise. */
-interface Tone { length: number; notes: [number, number, number, number, number][]; noise?: [level: number, decay: number] }
 const DWARVES = {
-  strike: { length: 0.2, notes: [[0, 1500, 1420, 0.028, 0.22], [0, 2300, 2240, 0.018, 0.14], [0, 190, 80, 0.03, 0.45]], noise: [0.4, 0.014] },
+  strike: { length: 0.26, notes: [[0, 188, 94, 0.038, 0.52], [0.003, 1120, 1030, 0.047, 0.33, "metal"], [0.04, 680, 625, 0.021, 0.15, "metal"]], noise: [0.56, 0.013, 5100, 1300] },
   fuse: { length: 0.9, notes: [[0, 1900, 3200, 0.5, 0.05]], noise: [0.32, 0.6] },
   bank: { length: 0.55, notes: [[0, 1050, 1050, 0.05, 0.25], [0.07, 1320, 1320, 0.05, 0.25], [0.14, 1570, 1570, 0.06, 0.25], [0.21, 2100, 2100, 0.12, 0.25]], noise: [0.12, 0.02] },
   full: { length: 0.4, notes: [[0, 330, 300, 0.07, 0.4], [0.13, 262, 240, 0.1, 0.4]] },
@@ -13,15 +13,15 @@ const DWARVES = {
   cheer: { length: 0.48, notes: [[0, 390, 523, 0.07, 0.31], [0.1, 520, 784, 0.1, 0.26]] },
   boo: { length: 0.56, notes: [[0, 640, 185, 0.13, 0.35], [0.05, 490, 130, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
-  dig: { length: 0.14, notes: [[0, 210, 90, 0.03, 0.5]], noise: [0.5, 0.018] },
-  gone: { length: 0.3, notes: [[0, 150, 60, 0.06, 0.6]], noise: [0.7, 0.06] },
-  loot: { length: 0.3, notes: [[0, 880, 880, 0.05, 0.25], [0.06, 1320, 1320, 0.09, 0.25]] },
-  clink: { length: 0.25, notes: [[0, 1900, 1850, 0.05, 0.3], [0, 2870, 2800, 0.03, 0.2]], noise: [0.2, 0.008] },
+  dig: { length: 0.21, notes: [[0, 198, 93, 0.045, 0.58, "wood"], [0.028, 340, 220, 0.022, 0.23]], noise: [0.8, 0.032, 2200, 280], scatter: [4, 0.12, 340, 0.28, "wood"] },
+  gone: { length: 0.4, notes: [[0, 154, 66, 0.076, 0.76], [0.039, 243, 145, 0.052, 0.39, "wood"]], noise: [0.93, 0.074, 2800, 280], scatter: [8, 0.27, 375, 0.38, "wood"] },
+  loot: { length: 0.32, notes: [[0, 880, 880, 0.055, 0.28, "metal"], [0.054, 1319, 1319, 0.086, 0.25, "glass"]] },
+  clink: { length: 0.22, notes: [[0, 1205, 1160, 0.046, 0.32, "metal"], [0.012, 1750, 1680, 0.029, 0.12]], noise: [0.38, 0.007, 5200, 1300] },
   bought: { length: 0.5, notes: [[0, 1250, 1240, 0.09, 0.45], [0.13, 1250, 1240, 0.09, 0.45], [0.26, 1660, 1650, 0.14, 0.45]] },
   built: { length: 0.3, notes: [[0, 170, 110, 0.05, 0.8], [0.09, 220, 140, 0.05, 0.6]], noise: [0.35, 0.02] },
   hit: { length: 0.22, notes: [[0, 260, 80, 0.06, 0.8]], noise: [0.5, 0.03] },
   twang: { length: 0.3, notes: [[0, 480, 190, 0.06, 0.45]], noise: [0.12, 0.05] },
-  boom: { length: 1.1, notes: [[0, 120, 28, 0.28, 1.2]], noise: [1.2, 0.2] },
+  boom: { length: 1.1, notes: [[0, 134, 37, 0.23, 1.1, "reed"], [0.08, 95, 48, 0.19, 0.61]], noise: [1.32, 0.17, 4300, 180], scatter: [10, 0.63, 330, 0.36, "wood"] },
   ko: { length: 0.7, notes: [[0, 420, 90, 0.2, 0.6]], noise: [0.2, 0.05] },
   knock: { length: 0.35, notes: [[0, 120, 70, 0.05, 0.7], [0.14, 110, 65, 0.05, 0.5]] },
   tick: { length: 0.1, notes: [[0, 900, 900, 0.03, 0.35]] },
@@ -41,7 +41,7 @@ const DWARVES = {
 export type ToneName = keyof typeof DWARVES;
 /** Snow that crunches, ice that cracks, and penguins that honk. */
 const PENGUINS: Record<ToneName, Tone> = {
-  strike: { length: 0.22, notes: [[0, 2100, 1980, 0.03, 0.22], [0, 3150, 3000, 0.02, 0.12]], noise: [0.7, 0.02] },
+  strike: { length: 0.25, notes: [[0, 1470, 1280, 0.043, 0.33, "glass"], [0.021, 2130, 1870, 0.034, 0.17]], noise: [0.72, 0.014, 6400, 1400], scatter: [3, 0.115, 1450, 0.18, "glass"] },
   fuse: { length: 0.9, notes: [[0, 2100, 3600, 0.5, 0.05]], noise: [0.32, 0.6] },
   bank: { length: 0.55, notes: [[0, 1175, 1175, 0.05, 0.25], [0.07, 1480, 1480, 0.05, 0.25], [0.14, 1760, 1760, 0.06, 0.25], [0.21, 2350, 2350, 0.12, 0.25]] },
   full: { length: 0.42, notes: [[0, 520, 620, 0.06, 0.4], [0.14, 470, 330, 0.1, 0.4]] },
@@ -50,8 +50,8 @@ const PENGUINS: Record<ToneName, Tone> = {
   cheer: { length: 0.48, notes: [[0, 476, 638, 0.07, 0.31], [0.1, 634, 956, 0.1, 0.26]] },
   boo: { length: 0.56, notes: [[0, 781, 226, 0.13, 0.35], [0.05, 598, 159, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
-  dig: { length: 0.16, notes: [[0, 320, 210, 0.02, 0.2]], noise: [0.8, 0.032] },
-  gone: { length: 0.34, notes: [[0, 240, 110, 0.05, 0.4], [0.05, 1500, 1100, 0.03, 0.14]], noise: [0.95, 0.08] },
+  dig: { length: 0.23, notes: [[0, 354, 205, 0.025, 0.28], [0.038, 490, 260, 0.018, 0.21]], noise: [1.12, 0.05, 6200, 720], scatter: [6, 0.123, 940, 0.17, "wood"] },
+  gone: { length: 0.42, notes: [[0, 260, 104, 0.048, 0.6], [0.035, 1420, 660, 0.051, 0.25, "glass"]], noise: [1.1, 0.073, 5400, 680], scatter: [7, 0.28, 1800, 0.24, "glass"] },
   loot: { length: 0.32, notes: [[0, 988, 990, 0.05, 0.25], [0.06, 1480, 1480, 0.05, 0.22], [0.12, 1976, 1976, 0.08, 0.2]] },
   clink: { length: 0.3, notes: [[0, 2350, 2300, 0.06, 0.28], [0.01, 3520, 3450, 0.04, 0.18]], noise: [0.12, 0.006] },
   bought: { length: 0.6, notes: [[0, 1047, 1047, 0.1, 0.4], [0.12, 1319, 1319, 0.1, 0.4], [0.24, 1568, 1568, 0.16, 0.4]] },
@@ -78,7 +78,7 @@ const PENGUINS: Record<ToneName, Tone> = {
 };
 /** Drills, lasers and sirens. */
 const ASTRONAUTS: Record<ToneName, Tone> = {
-  strike: { length: 0.2, notes: [[0, 180, 240, 0.05, 0.4], [0, 1700, 1300, 0.03, 0.2]], noise: [0.35, 0.02] },
+  strike: { length: 0.26, notes: [[0, 205, 330, 0.06, 0.54, "metal"], [0.017, 1560, 480, 0.04, 0.23], [0.064, 640, 540, 0.034, 0.19]], noise: [0.42, 0.018, 3300, 1100] },
   fuse: { length: 0.9, notes: [[0, 300, 2400, 0.6, 0.3], [0, 450, 3600, 0.6, 0.12]], noise: [0.12, 0.5] },
   bank: { length: 0.55, notes: [[0, 880, 880, 0.04, 0.25], [0.06, 1175, 1175, 0.04, 0.25], [0.12, 1760, 1760, 0.04, 0.25], [0.18, 2350, 2350, 0.14, 0.25]] },
   full: { length: 0.4, notes: [[0, 440, 440, 0.05, 0.35], [0.12, 349, 349, 0.1, 0.35]] },
@@ -87,8 +87,8 @@ const ASTRONAUTS: Record<ToneName, Tone> = {
   cheer: { length: 0.48, notes: [[0, 332, 445, 0.07, 0.31], [0.1, 442, 666, 0.1, 0.26]] },
   boo: { length: 0.56, notes: [[0, 544, 157, 0.13, 0.35], [0.05, 416, 110, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
-  dig: { length: 0.17, notes: [[0, 130, 150, 0.05, 0.45], [0, 395, 440, 0.045, 0.25], [0, 790, 900, 0.03, 0.12]], noise: [0.3, 0.03] },
-  gone: { length: 0.34, notes: [[0, 190, 45, 0.07, 0.7]], noise: [0.6, 0.07] },
+  dig: { length: 0.19, notes: [[0, 128, 175, 0.055, 0.48, "reed"], [0.018, 380, 520, 0.039, 0.29], [0.054, 128, 175, 0.026, 0.32, "reed"]], noise: [0.46, 0.037, 1100, 2650] },
+  gone: { length: 0.39, notes: [[0, 214, 50, 0.072, 0.74, "metal"], [0.05, 1230, 190, 0.078, 0.24]], noise: [0.8, 0.07, 3600, 470], scatter: [5, 0.2, 550, 0.17, "metal"] },
   loot: { length: 0.3, notes: [[0, 1175, 1175, 0.04, 0.22], [0.07, 1760, 1760, 0.1, 0.24]] },
   clink: { length: 0.28, notes: [[0, 1450, 900, 0.05, 0.3], [0, 2175, 1400, 0.03, 0.18]] },
   bought: { length: 0.6, notes: [[0, 700, 700, 0.03, 0.35], [0.07, 900, 900, 0.03, 0.35], [0.14, 700, 700, 0.03, 0.35], [0.21, 1400, 1400, 0.16, 0.4]] },
@@ -113,27 +113,11 @@ const ASTRONAUTS: Record<ToneName, Tone> = {
 };
 export const TONES: Record<SkinId, Record<ToneName, Tone>> = { dwarves: DWARVES, penguins: PENGUINS, astronauts: ASTRONAUTS };
 
-export function render(t: Tone, rate: number): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(Math.floor(t.length * rate));
-  for (const [at, from, to, decay, level] of t.notes) {
-    let phase = 0;
-    for (let i = Math.floor(at * rate); i < out.length; i++) {
-      const s = i / rate - at;
-      phase += (2 * Math.PI * (to + (from - to) * Math.exp(-s / decay))) / rate;
-      out[i] += (Math.sin(phase) + 0.2 * Math.sin(phase * 2)) * level * Math.min(1, s / 0.004) * Math.exp(-s / decay);
-    }
-  }
-  if (t.noise) { let low = 0; for (let i = 0; i < out.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.45; out[i] += low * 1.6 * t.noise[0] * Math.exp(-i / rate / t.noise[1]); } }
-  const fade = rate * 0.02;
-  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]) * Math.min(1, (out.length - 1 - i) / fade);
-  return out;
-}
-const ready: Partial<Record<SkinId, Record<ToneName, AudioBuffer[]>>> = {};
 let skin: SkinId = "dwarves", started = false;
-/** Which skin is heard from now on. Its sounds are made the first time. */
+/** Load each skin on first use and keep its samples for the next round. */
 export function setTones(id: SkinId): void {
   skin = id;
-  if (started) ready[id] ??= Object.fromEntries(Object.entries(TONES[id]).map(([k, t]) => [k, makeSounds((rate) => render(t, rate), 2)])) as Record<ToneName, AudioBuffer[]>;
+  if (started) prepareEffects(TONES[id]);
 }
 export function initTones(): void { started = true; setTones(skin); }
 /** Small sounds that tell you something. They are soft already, so they have to stay clear of the music. */
@@ -142,4 +126,6 @@ const SMALL: ReadonlySet<ToneName> = new Set(["loot", "clink", "twang", "tick", 
 const HEAVY: Partial<Record<ToneName, number>> = { quake: 0.18, open: 0.18, cave: 0.18, boom: 0.27, core: 0.27, rumble: 0.27, horn: 0.27 };
 /** Everything here is soft compared to other games, because so much happens at the same time. */
 export const levelOf = (name: ToneName, gain: number): number => gain * (HEAVY[name] ?? (SMALL.has(name) ? 0.7 : 0.45));
-export function tone(name: ToneName, gain = 1): void { const s = ready[skin]?.[name]; if (s?.length && gain > 0.02) playSound(s, levelOf(name, gain)); }
+export function tone(name: ToneName, gain = 1): void {
+  if (started) effect(TONES[skin][name], levelOf(name, gain), 1, name === "dig" || name === "gone" || name === "strike" ? 0.08 : 0);
+}

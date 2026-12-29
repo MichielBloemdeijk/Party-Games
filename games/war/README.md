@@ -104,7 +104,8 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/helm.ts`, `client/pilot.ts`, `client/crew.ts`, `client/helm-card.ts`, `client/finds.ts`, `client/shouts.ts` | At the helm: the camera and hands, how it flies, everybody else, the card, things to find, and honks and waves |
 | `client/race.ts`, `client/star.ts`, `client/garage.ts`, `client/beams.ts`, `client/helm-sounds.ts` | At the helm: the race through the gates, the star to steal, the shop with tails and horns, the light over planets you can go to, and the sounds |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
-| `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
+| `client/sounds.ts` | A tap on the map, the push of departing ships and a different call for each type of unit |
+| `client/music.ts` | Music for the map and countdown |
 | `client/hud.ts`, `client/destinations.ts`, `client/style.css`, `client/icons.ts` | The bar, the lists, the notifications, the window of a planet and the big button |
 | `client/windows.ts`, `client/windows.css` | The windows: technology, wonders, your empire, deals, fleets, events, votes, laws |
 | `client/report.ts` | What the last turn brought, in short |
