@@ -17,7 +17,9 @@
     "arena": "tsx scripts/arena.ts",
     "covers": "tsx scripts/covers.ts",
     "round-pictures": "tsx scripts/round-pictures.ts",
-    "playthrough": "tsx scripts/playthrough.ts"
+    "playthrough": "tsx scripts/playthrough.ts",
+    "phone:build": "node phone/build.mjs",
+    "phone": "node phone/serve.mjs"
   },
   "dependencies": {
     "@colyseus/core": "0.18.30",
@@ -33,8 +35,12 @@
     "@types/express": "5.0.6",
     "@types/node": "26.6.12",
     "@types/three": "0.188.0",
+    "buffer": "^6.0.3",
+    "events": "^3.3.0",
     "node": "26.15.1",
+    "path-browserify": "^1.0.1",
     "playwright-core": "1.66.1",
+    "process": "^0.11.10",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.6",

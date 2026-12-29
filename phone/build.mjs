@@ -1,0 +1,46 @@
+// npm run phone:build  → dist-phone, a website without a server behind it. See phone/README.md.
+import { existsSync, readFileSync, readdirSync, writeFileSync, cpSync, rmSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { build } from "esbuild";
+
+const out = "dist-phone", here = import.meta.dirname, at = (f) => join(here, "stand-ins", f);
+if (!process.env.KEEP_PAGES || !existsSync("dist/index.html")) execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "warn"], { stdio: "inherit" });
+rmSync(out, { recursive: true, force: true }); mkdirSync(out);
+cpSync("dist", out, { recursive: true });
+
+// The ship saves its journeys in files of its own, so it needs some work first.
+const NOT_YET = ["ship"];
+const games = readdirSync("games").filter((g) => existsSync(`games/${g}/game.ts`) && !NOT_YET.includes(g)).sort();
+const info = Object.fromEntries(games.map((g) => [g, JSON.parse(readFileSync(`games/${g}/game.json`, "utf8"))]));
+const own = {
+  "phone:games": `export const LOAD = {${games.map((g) => `${JSON.stringify(g)}: async () => ({ def: (await import(${JSON.stringify(resolve(`games/${g}/game.ts`))})).default, ${["achievements", "stats"].map((f) => `${f}: ${existsSync(`games/${g}/${f}.ts`) ? `(await import(${JSON.stringify(resolve(`games/${g}/${f}.ts`))})).default` : "undefined"}`).join(", ")} })`).join(",\n")}};`,
+  // The same as core/server/games.ts, which looks in the folders.
+  "phone:list": `export const ROOT = "/", allGames = ${JSON.stringify(games)}, openGames = ${JSON.stringify(games.filter((g) => !info[g].hidden))}, rounds = {}, tables = {}; export const pick = (ids) => ids.length ? ids : allGames;`,
+};
+const none = { http: "export const createServer = () => { throw new Error('no server here'); }; export default { createServer };", https: "export default {};", os: "export const hostname = () => 'phone', cpus = () => [], networkInterfaces = () => ({}); export default { hostname, cpus, networkInterfaces };", url: "export const URL = globalThis.URL; export default { URL };", ws: "export default class {}; export class WebSocketServer {}", express: "export default () => { throw new Error('no server here'); };", async_hooks: "export class AsyncLocalStorage { run(_s, f, ...a) { return f(...a); } getStore() {} }", "fs/promises": "export default {};", child_process: "export default {};", net: "export default {};", cluster: "export default {};" };
+const swap = { name: "swap", setup(b) {
+  b.onResolve({ filter: /^phone:/ }, (a) => ({ path: a.path, namespace: "own" }));
+  b.onLoad({ filter: /.*/, namespace: "own" }, (a) => ({ contents: own[a.path], loader: "js", resolveDir: process.cwd() }));
+  b.onResolve({ filter: /\/games\.ts$/ }, (a) => (a.importer.replaceAll("\\", "/").includes("core/server/") ? { path: "phone:list", namespace: "own" } : undefined));
+  b.onResolve({ filter: /\/address\.ts$/ }, (a) => (a.importer.replaceAll("\\", "/").includes("core/server/") ? { path: at("address.ts") } : undefined));
+  b.onResolve({ filter: /^(node:)?(fs|crypto)$/ }, (a) => ({ path: at(`${a.path.replace("node:", "")}.ts`) }));
+  b.onResolve({ filter: /^(node:)?path$/ }, () => ({ path: resolve("node_modules/path-browserify/index.js") }));
+  b.onResolve({ filter: /^(node:)?events$/ }, () => ({ path: resolve("node_modules/events/events.js") }));
+  // Only for servers with several processes.
+  b.onResolve({ filter: /^(@pm2\/io|ioredis|@colyseus\/redis-(driver|presence)|@colyseus\/(ws|uwebsockets|bun-websockets|h3)-transport|@colyseus\/playground|@colyseus\/monitor)$/ }, (a) => ({ path: a.path, namespace: "gone" }));
+  b.onLoad({ filter: /.*/, namespace: "gone" }, () => ({ contents: "module.exports = {};", loader: "js" }));
+  b.onResolve({ filter: /^(node:)?[a-z_/]+$/ }, (a) => { const n = a.path.replace("node:", ""); return n in none ? { path: n, namespace: "none" } : undefined; });
+  b.onLoad({ filter: /.*/, namespace: "none" }, (a) => ({ contents: none[a.path], loader: "js" }));
+} };
+const shared = { bundle: true, minify: !process.env.PLAIN, platform: "browser", target: "es2022", logLevel: "warning" };
+await Promise.all([
+  build({ ...shared, entryPoints: { host: "phone/host.ts" }, outdir: `${out}/phone`, format: "esm", splitting: true, plugins: [swap] }),
+  build({ ...shared, entryPoints: { net: "phone/net.ts" }, outdir: `${out}/phone`, format: "iife" }),
+]);
+for (const f of ["index.html", ...readdirSync(`${out}/games`).map((g) => `games/${g}/index.html`)]) {
+  const html = readFileSync(`${out}/${f}`, "utf8");
+  if (!html.includes("<head>")) throw new Error(`No head in ${f}`);
+  writeFileSync(`${out}/${f}`, html.replace("<head>", `<head><script src="/phone/net.js"></script>`));
+}
+console.log(`  ${out} is ready: ${games.join(", ")}`);
