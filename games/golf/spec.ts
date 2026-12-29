@@ -72,8 +72,9 @@ export const SPEC = {
     trim: color("#f4e2c8", "The walls, on the map"),
   },
   modes: {
-    ...(({ friendlyFire: _, teams: _t, ...rest }) => rest)(MODE_FIELDS),
+    ...(({ friendlyFire: _, teams: _t, maxTeams: _m, ...rest }) => rest)(MODE_FIELDS),
     teams: fair(anyway, num(0, 0, 6, "At most this many pairs, with one ball for two people. 0 = everybody has their own ball")),
+    maxTeams: fair(anyway, num(0, 0, 6, "In the lobby the host can choose up to this many pairs. 0 = only the number above")),
     about: text("", "Explains the mode in the menu", true),
     winBy: pick("kos", ["kos"]),
     koTarget: num(100, 1, 1000, "Not used: the last hole decides"),

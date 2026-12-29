@@ -77,6 +77,10 @@ Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for exampl
 
 The shared tests then check your game by themselves: twelve people fit in every level, a match ends with a result, and the page opens and starts without errors, also on a phone, where no buttons may cover each other or stick out of the screen.
 
+## Teams
+
+Every lobby has the same choice of teams, so don't make one of your own. Give a mode `teams`, and `maxTeams` when it also works with more. See [Teams](docs/how-it-works.md#teams).
+
 ## Practice
 
 Before a match that is new for somebody, everybody can try the game in a small window. The core does everything around it: who needs it, the window, the clock, the ready button, and the step to the match. Whoever practised a game gets only the card that explains it, until everybody is ready or 15 seconds are over, and can still press **Practise first**. A game that holds the mouse must ignore that it is gone while `mouseLent()` from `core/client/mouse.ts` is true. Your game only gives the small part that people play. `games/splat/practice.ts` is a complete example, and `games/minigames/practice.ts` has eighteen small ones.

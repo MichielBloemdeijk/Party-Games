@@ -1,6 +1,6 @@
 # Breach
 
-Dwarf clans and the wall between them. All clans dig, forge and build on their own part of a mountain, without seeing the others. Then the wall falls, and they fight until one clan is left. For 4 to 12 people in 2, 3 or 4 clans, best in one room, because you have to talk.
+Dwarf clans and the wall between them. All clans dig, forge and build on their own part of a mountain, without seeing the others. Then the wall falls, and they fight until one clan is left. For 4 to 12 people in 2, 3 or 4 clans (choose that under Teams in the lobby), best in one room, because you have to talk.
 
 ## Watching on TV
 

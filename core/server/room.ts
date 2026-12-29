@@ -11,6 +11,7 @@ import { PRACTICE, type Profile } from "../shared/match.ts";
 import { AFK, DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
+import { splitName } from "../shared/split.ts";
 import { describe } from "../shared/trouble.ts";
 import { isThisPc } from "./address.ts";
 import { rounds, tables } from "./games.ts";
@@ -86,8 +87,8 @@ const nameOr = (n: unknown) => cleanName(n) || "Player";
 
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
-export interface MatchSettings { mode?: string; level?: string; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean; /** When to practise. */ practice?: string }
-interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean; /** The colour of the page that somebody visits from. */ tint?: number }
+export interface MatchSettings { mode?: string; level?: string; /** How people are divided, see core/shared/split.ts. */ split?: number; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean; /** When to practise. */ practice?: string }
+interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean; /** The colour of the page that somebody visits from. */ tint?: number; /** How people were divided in the game that everybody came from. */ split?: number }
 /** What a player gets back when they return to the same match later than that. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
@@ -250,9 +251,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (isWhen(m.practice) && this.state.rehearse) { writeWhen(this.whenFile, m.practice); this.state.rehearse = m.practice; }
         if (typeof m.botLevel === "string") this.sim.setBotLevel?.(m.botLevel);
         if (Number.isInteger(m.botCount)) this.sim.setBots(Math.max(0, Math.min(8, m.botCount!)));
+        if (typeof m.split === "number") this.sim.setSplit(m.split, typeof m.mode === "string" ? m.mode : undefined);
         if (typeof m.level === "string") this.sim.setLevel(m.level);
         if (typeof m.mode === "string") this.sim.setMode(m.mode);
         if (m.lobby === true) this.sim.toLobby();
+        else if ((m.start === true || m.restart === true) && this.state.phase === "lobby" && !this.sim.suits) c.send("toast", `This can't be played with ${splitName(this.state.split)}`);
         else if (m.restart === true || (m.start === true && this.state.phase === "lobby")) this.sim.startMatch();
         if (busy && (this.sim.matchId !== matchId || this.state.phase === "lobby")) outbox.send({ k: "stopped", game, mode, player: this.idOf(c) });
       });
@@ -358,6 +361,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         p = this.sim.addPlayer(id, nameOr(options.name));
         // On a visit people keep the colour of the page they come from. It is not the one they chose, so it is not remembered.
         this.sim.setProfile(id, { color: options.tint ?? options.color, skin: options.skin, cls: options.cls });
+        this.bringTeams(id, options);
         const before = this.remembered.get(id);
         if (before?.match === this.sim.matchId) {
           Object.assign(p, { wins: before.wins, kos: before.kos, falls: before.falls, team: before.team });
@@ -371,6 +375,13 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       if (id === this.lastHost.id && Date.now() - this.lastHost.at < HOST_GRACE) this.setHost(id);
       else this.pickHost();
       this.report(id, options.color);
+    }
+
+    /** Everybody came along from another game: they stay in the teams they had there, when this game can be played like that. */
+    bringTeams(id: string, { split, team }: JoinOptions) {
+      if (typeof split !== "number" || this.state.phase !== "lobby") return;
+      if (this.ids.size === 1) this.sim.setSplit(split);
+      if (this.state.split === split && Number.isInteger(team) && this.sim.canSplit(Math.max(2, team!))) this.sim.setProfile(id, { team });
     }
 
     onDrop(client: Client, code?: number) {

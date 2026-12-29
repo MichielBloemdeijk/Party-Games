@@ -30,6 +30,7 @@ import { BreachMusic, moodOf } from "./music.ts";
 import { RideSign } from "./ride.ts";
 import { rulesOf } from "./rules.ts";
 import { SKINS, SKIN_CHOICES, dress, say as sayIn, skinOf } from "./skins.ts";
+import { teamsIn } from "../../../core/shared/split.ts";
 import { initTones, setTones, tone } from "./sounds.ts";
 import { Spirits } from "./spirits.ts";
 import { Touch } from "./touch.ts";
@@ -153,7 +154,7 @@ addEventListener("click", (e) => { if (touch.active && (e.target as HTMLElement)
 // ---------------------------------------------------------------- menu
 
 /** What a mountain may look like. Every round digs a new one. */
-const teamsNow = () => Math.floor((dressed!.modes[match.mode] ?? Object.values(dressed!.modes)[0]).teams);
+const teamsNow = () => teamsIn(dressed!.modes[match.mode] ?? Object.values(dressed!.modes)[0], match.split);
 const levelMap = (l: LevelDef, c: Content): SVGSVGElement => drawing(JSON.stringify([l, c.blocks, teamsNow(), skinOf(c)]), () => {
   const { colors: { map }, hazard } = SKINS[skinOf(c)];
   const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? map.wall : k === CELL.FLOOR ? map.floor : k === CELL.HAZARD ? hazard.map : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
@@ -180,7 +181,6 @@ interface Choice { title: string; note: () => string; now: () => unknown; option
 const main = (key: string) => (value: unknown) => room.send("content", { op: "set", group: "world", id: "main", key, value });
 const CHOICES: Choice[] = [
   { title: "Skin", note: () => "How everything looks, sounds and is called. The rules stay the same.", now: () => skinOf(dressed!), options: SKIN_CHOICES, set: main("skin") },
-  { title: "Clans", note: () => (teamsNow() > 2 ? "Everybody gets a corner of the mountain." : "Each clan gets half of the mountain."), now: teamsNow, options: [["2", 2], ["3", 3], ["4", 4]], set: (value) => room.send("content", { op: "set", group: "modes", id: match.mode, key: "teams", value }) },
   { title: "Materials", note: () => (dressed!.world.main.materials === "shared" ? "One pile for the whole clan." : "What you dig up is yours."), now: () => dressed!.world.main.materials, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("materials") },
   { title: "Gear", note: () => (dressed!.world.main.gear === "shared" ? "Forge something, and your whole clan gets it. It costs more in a bigger clan." : "What you forge is only for you."), now: () => dressed!.world.main.gear, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("gear") },
   { title: "Surprises", note: () => ({ both: "Before the wall falls, the ground may shake and gems may appear. The same for every clan.", quake: "Earthquakes open new tunnels before the wall falls.", vein: "Gem veins appear before the wall falls.", off: "Nothing happens before the wall falls." })[dressed!.world.main.events], now: () => dressed!.world.main.events, options: [["Both", "both"], ["Earthquakes", "quake"], ["Gem veins", "vein"], ["Off", "off"]], set: main("events") },

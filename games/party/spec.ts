@@ -20,7 +20,7 @@ export const SPEC = {
   skins: SKIN_FIELDS,
   levels: { name: text("New collection"), long: pick("some", ["none", "some", "only"], "Games that take minutes") },
   modes: {
-    ...(({ friendlyFire: _f, koTarget: _k, timeLimit: _t, teams: _n, ...rest }) => rest)(MODE_FIELDS),
+    ...(({ friendlyFire: _f, koTarget: _k, timeLimit: _t, teams: _n, maxTeams: _m, ...rest }) => rest)(MODE_FIELDS),
     respawn: bool(true),
     // A party ends after its last round, see PartySim.forced().
     koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0), teams: num(0, 0, 0), winsNeeded: num(1, 1, 1), countdown: num(0, 0, 0),

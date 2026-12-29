@@ -45,6 +45,7 @@ A long Rush. It plays every hole of the course (about 2.5 to 3 minutes), or nine
 **One Ball**
 
 - **Two people on one ball.** One aims and the other sets the power, at the same time. Both pull back and let go, as in the other modes. Whoever aims stands on the head of the other.
+- **As many pairs as you like.** Under Teams in the lobby the host can choose 2 to 6 pairs. Bots fill the empty places. Without a choice there are enough pairs for everybody.
 - **It rolls when both have let go.** Until then you can pull again, and both of you see the line and the power as they are now. After every shot you swap. You can already pull while the ball rolls.
 - **A short clock:** 8 seconds for a shot, 3 more for the first one on a hole, and 4 once your partner let go. Then it goes by itself: the way that was aimed, or towards the hole, and as hard as was pulled, or softly.
 - **Always in pairs.** You choose your partner in the lobby with the colours. Without one you get a bot, so an odd number of people is no problem, and there are always two pairs or more. A bot that aims is ready within about five seconds. A bot with the power follows your line and only lets go after you do.
