@@ -23,6 +23,8 @@ const adds = () => new THREE.MeshBasicMaterial({ vertexColors: true, transparent
 const MARKS = software ? 160 : 520;
 interface Mark { x: number; y: number; h: number; a: number; long: number; slope: number; life: number; dark: number }
 
+/** With low graphics the ground cuts through a cloud, so clouds are smaller there and higher. */
+const LIFT = software ? 0.45 : 0, SMALL = software ? 0.62 : 1;
 /** Everything around the trucks that is gone in a moment: light on the road, smoke, dust, sparks, water, black lines from tyres, and what falls off. */
 export class Show {
   readonly lamps = new Lamps(64); readonly debris: Debris;
@@ -48,14 +50,15 @@ export class Show {
     const L = this.lamps;
     if (this.first) { this.first = false; for (let i = 0; i < 60; i++) L.add({ x: 0, y: -90, z: 0, color: "#000000", size: 0 }); }
     const dark = state.weather === "night" ? 1 : state.weather === "storm" ? 0.85 : 0.3, was = this.lit;
-    let n = 0;
+    // Low graphics have no film to catch what is too bright.
+    const plain = software ? 0.36 : 1; let n = 0;
     const put = (x: number, y: number, up: number, color: string, size: number, pool: number, power: number) => { const h = C.height(x, y); if (n < 60) L.set(n++, { x, y: h + up, z: y, color, size, pool, floor: h + 0.18, power }); };
     for (const [id, p] of state.players) {
       const d = this.trucks.drivers.get(id); if (!p.inGame || !d || d.far > 260) continue;
       const s = d.seen, c = Math.cos(s.dir), z = Math.sin(s.dir), B = BODIES[d.kind], hot = s.burn ? 1.35 : 1;
-      put(s.x + c * 11, s.y + z * 11, 1, "#ffedbe", 0, 7.5, dark * 1.5 * hot); put(s.x + c * 21, s.y + z * 21, 1, "#ffedbe", 0, 12, dark * 1 * hot);
+      put(s.x + c * 11, s.y + z * 11, 1, "#ffedbe", 0, 7.5, dark * 1.5 * hot * plain); put(s.x + c * 21, s.y + z * 21, 1, "#ffedbe", 0, 12, dark * hot * plain);
       if (d.brake > 0.25 && Math.abs(s.v) > 0.4) { const q = p.tow ? boxAt(s, -TRAILER.back - 1) : { x: s.x - c * 2.4, y: s.y - z * 2.4 }; put(q.x, q.y, 1, "#ff2a1a", 0, 4.4, (0.25 + dark * 0.5) * d.brake); }
-      if (dark > 0.5 && d.far < 120) for (const side of [1, -1]) { M.copy(d.cab).multiply(T.makeTranslation(B.lamp[0] + 0.1, B.lamp[1], B.lamp[2] * side)).multiply(T.makeRotationZ(-0.075)); this.cones.put(M, COLOR.set("#ffe9b8").multiplyScalar(0.115 * dark * hot)); }
+      if (dark > 0.5 && d.far < 120) for (const side of [1, -1]) { M.copy(d.cab).multiply(T.makeTranslation(B.lamp[0] + 0.1, B.lamp[1], B.lamp[2] * side)).multiply(T.makeRotationZ(-0.075)); this.cones.put(M, COLOR.set("#ffe9b8").multiplyScalar((software ? 0.06 : 0.115) * dark * hot)); }
       if (id === me && this.spot) {
         const l = this.spot; V.set(B.lamp[0] - 0.4, B.lamp[1] + 1.2, 0).applyMatrix4(d.cab); W.set(B.lamp[0] + 24, B.lamp[1] - 1.6, 0).applyMatrix4(d.cab); l.position.copy(V); l.target.position.copy(W); l.target.updateMatrixWorld(); l.intensity = (dark > 0.5 ? 46 : 0) * dark * hot;
       }
@@ -83,9 +86,9 @@ export class Show {
       if (!tick) continue;
       const g = C.ground(s.x, s.y), h = g.h, wheel = p.tow ? boxAt(s, -TRAILER.axle) : { x: s.x, y: s.y };
       if (g.ford && fast > 2) for (const side of [1, -1]) F.burst(s.x + c * 3 - z * side * 1.3, h + 0.4, s.y + z * 3 + c * side * 1.3, 4, "#cdeef8", { speed: 5 + fast * 0.25, up: 4 + fast * 0.25, size: 0.32, a: s.dir + side * 1.3, cone: 1 });
-      else if ((!g.hard || (g.road >= 0 && g.depot < 0 && C.roads[g.road].kind === "dirt")) && fast > 4) { F.dust(wheel.x, wheel.y, 1, { color: wet ? "#8f7a63" : "#e0bf92", y: C.height(wheel.x, wheel.y), size: 1 + fast * 0.05, alpha: 0.5, life: 0.8 }); if (d.far < 50 && Math.random() < 0.3) F.burst(s.x, h + 0.3, s.y, 1, g.hard ? "#8a6a48" : "#6fa04a", { speed: 4, up: 4, size: 0.2, a: s.dir + Math.PI, cone: 1 }); }
+      else if ((!g.hard || (g.road >= 0 && g.depot < 0 && C.roads[g.road].kind === "dirt")) && fast > 4) { F.dust(wheel.x, wheel.y, 1, { color: wet ? "#8f7a63" : "#e0bf92", y: C.height(wheel.x, wheel.y) + LIFT, size: (1 + fast * 0.05) * SMALL, alpha: software ? 0.3 : 0.5, life: 0.8 }); if (d.far < 50 && Math.random() < 0.3) F.burst(s.x, h + 0.3, s.y, 1, g.hard ? "#8a6a48" : "#6fa04a", { speed: 4, up: 4, size: 0.2, a: s.dir + Math.PI, cone: 1 }); }
       else if (Math.abs(p.u) > 1.3 || (p.slip > 0 && fast > 4) || (d.pull < -9 && fast > 5)) F.smoke(s.x, h + 0.2, s.y, 1, "#efeaf2", { speed: 1, up: 0.9, size: 0.95, alpha: 0.5, life: 0.9 });
-      else if (wet && fast > 9) for (const side of [1, -1]) F.smoke(wheel.x - z * side, C.height(wheel.x, wheel.y) + 0.3, wheel.y + c * side, 1, "#c8d8ea", { speed: 1.2, up: 1.6, size: 0.7 + fast * 0.02, alpha: 0.24, life: 0.55 });
+      else if (wet && fast > 9) for (const side of [1, -1]) F.smoke(wheel.x - z * side, C.height(wheel.x, wheel.y) + 0.3 + LIFT, wheel.y + c * side, 1, "#c8d8ea", { speed: 1.2, up: 1.6, size: (0.7 + fast * 0.02) * SMALL, alpha: software ? 0.12 : 0.24, life: 0.55 });
       if (p.gear === "leak" && fast > 2 && Math.random() < 0.12) { V.set(0, 1.2, 0).applyMatrix4(d.cab); this.debris.add("drop", V.x, V.y, V.z, { color: "#f08a3c", up: 0.5, wild: 0.4, size: 0.5 }); }
       // Who drags somebody else's trailer away makes sparks
       if (p.tug > 0 && p.what && Math.random() < 0.6) { const q = boxAt(s, 0); F.sparks(q.x, h + 1.1, q.y, 2, "#ffd27a", { speed: 5, up: 3 }); }

@@ -22,7 +22,8 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ALWAYS =
 const at = (p: LoadPose, x: number, y: number, z: number, ry = 0, rz = 0, rx = 0, size = 1) => { M.copy(p.at).multiply(O.makeTranslation(x, y, z)); if (ry) M.multiply(O.makeRotationY(ry)); if (rz) M.multiply(O.makeRotationZ(rz)); if (rx) M.multiply(O.makeRotationX(rx)); if (size !== 1) M.multiply(O.makeScale(size, size, size)); return M; };
 const on = (base: THREE.Matrix4, x: number, y: number, z: number, ry = 0, rz = 0, rx = 0, size = 1) => { M.copy(base).multiply(O.makeTranslation(x, y, z)); if (ry) M.multiply(O.makeRotationY(ry)); if (rz) M.multiply(O.makeRotationZ(rz)); if (rx) M.multiply(O.makeRotationX(rx)); if (size !== 1) M.multiply(O.makeScale(size, size, size)); return M; };
 /** Turns something flat to the camera. */
-const faceEye = (m: THREE.Matrix4, size: number) => { V.setFromMatrixPosition(m); const a = Math.atan2(Fleet.eye.x - V.x, Fleet.eye.z - V.z); return m.compose(V, Q.setFromAxisAngle(Y.set(0, 1, 0), a), ONE).multiply(O.makeScale(size, size, size)); };
+const TURN = new THREE.Euler();
+const faceEye = (m: THREE.Matrix4, size: number) => { V.setFromMatrixPosition(m); const x = Fleet.eye.x - V.x, z = Fleet.eye.z - V.z; return m.compose(V, Q.setFromEuler(TURN.set(-Math.atan2(Fleet.eye.y - V.y, Math.hypot(x, z)), Math.atan2(x, z), 0, "YXZ")), ONE).multiply(O.makeScale(size, size, size)); };
 
 /** A row of links along a curve from `V`, over `A` and `B`, to `D`. All in the space of the trailer. Leaves the place and the direction of its end in `H`. */
 function neck(f: Fleet, p: LoadPose, n: number, thick: number, thin: number, color: string): void {
