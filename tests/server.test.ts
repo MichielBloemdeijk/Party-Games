@@ -294,19 +294,18 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const s = room.state as any, seat = () => [...s.seats].indexOf(playerId("bob-1"));
   // Both are new: ready ends the practice, and then the card.
   for (let i = 0; i < 40 && s.phase !== "playing"; i++) { for (const c of [ann, bob]) c.send("profile", { ready: true }); await wait(100); }
-  await wait(250);
-  expect([s.phase, s.seats.length, plans.ann.length > 0]).toEqual(["playing", 2, true]);
+  await expect.poll(() => [s.phase, s.seats.length, plans.ann.length > 0, plans.bob.length > 0], { timeout: 5000 }).toEqual(["playing", 2, true, true]);
   const count = plans.ann.length, at = [...s.builds].findIndex((b: number, i: number) => b === 1 && s.owners[i] === seat() + 1);
   bob.send("order", { k: "move", from: -1, to: "x" }); bob.send("order", null); bob.send("order", { k: "build", what: "ship1", at });
-  await wait(120);
-  expect([plans.bob.at(-1).ships[at], s.ships[at], plans.ann.length]).toEqual([1, 0, count]);
+  await expect.poll(() => plans.bob.at(-1)?.ships[at], { timeout: 5000 }).toBe(1);
+  expect([s.ships[at], plans.ann.length]).toEqual([0, count]);
 
   const mine = seat();
   await bob.leave(); await wait(100);
-  const back = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "back"); back.send("order", { k: "sync" }); await wait(150);
-  expect([s.seats[mine], plans.back.at(-1).ships[at]]).toEqual([playerId("bob-1"), 1]);
-  ann.send("order", { k: "end" }); back.send("order", { k: "end" }); await wait(1900);
-  expect([s.round, s.ships[at]]).toEqual([2, 1]);
+  const back = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "back"); back.send("order", { k: "sync" });
+  await expect.poll(() => [s.seats[mine], plans.back.at(-1)?.ships[at]], { timeout: 5000 }).toEqual([playerId("bob-1"), 1]);
+  ann.send("order", { k: "end" }); back.send("order", { k: "end" });
+  await expect.poll(() => [s.round, s.ships[at]], { timeout: 5000 }).toEqual([2, 1]);
 }, 15_000);
 
 test("you hear it when you go up on the leaderboard, and a match that the host stops is remembered", async () => {
