@@ -184,9 +184,13 @@ describe.concurrent.each(all)("%s", (id) => {
         return free;
       }, { timeout: 45_000, interval: 500 }).toBeGreaterThan(6);
       // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
-      if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+      const choose = page.getByRole("button", { name: "Choose your leader" });
+      await expect.poll(async () => {
+        if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+        return choose.isVisible();
+      }, { timeout: 20_000 }).toBe(true);
       // Nobody has to choose a leader before they saw the map. The first tap only looks at one, the second button decides.
-      await page.getByRole("button", { name: "Choose your leader" }).tap();
+      await choose.tap();
       await leader.tap();
       await page.getByRole("button", { name: /^Lead with/ }).tap();
       await page.locator("#panel").waitFor({ state: "hidden" });
