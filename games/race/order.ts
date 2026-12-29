@@ -138,7 +138,9 @@ export class Order {
   /** The help for whoever is behind. With few cars nobody else brings you back, so then it is stronger, but it stops just before you are there: the last bit is yours. */
   private help(behind: number, next: number): number {
     const R = this.sim.rules, few = this.list.length <= 4, more = (few ? R.fewHelp : 1) * (this.sim.state.final ? R.lastHelp : 1), k = Math.max(0, Math.min(1, behind / (few ? R.fewGap : R.catchGap)));
-    return more > 1 ? more * Math.min(k, Math.max(0, (next - 8) / 24)) : k;
+    // Alone on the road is no fun, so the way back to the others is a bit shorter.
+    const lone = this.time > 5 ? R.loneHelp * Math.max(0, Math.min(1, next / R.loneFrom - 1)) : 0;
+    return (more > 1 ? more * Math.min(k, Math.max(0, (next - 8) / 24)) : k) + lone;
   }
 
   /** Slipstream and wing. */
