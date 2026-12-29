@@ -17,7 +17,7 @@ const WALL = 0.7, ABOVE = 1.35;
 export class Chase {
   private yaw = 0; private look = 0; private back = 6; private fov = 66; private high = 0; private started = false; private slow = false; private t = 0;
   private dip = 0; private dipv = 0; private wasUp = 0; private fall = 0; private lastZ = 0; private kick = 0; private orbit = 0; private near = 1; private rise = 0; private side = 0; private bend = 0; private down = false; private hold = { x: 0, y: 0, z: 0, vx: 0, vy: 0, high: 0 }; private was = { x: 0, y: 0 }; private eye = { x: 0, y: 0 };
-  private at = { s: 0, lat: 0 }; private push = new Spring(190, 14); private lift = new Spring(210, 15);
+  private at = { s: 0, lat: 0 }; private push = new Spring(190, 14); private lift = new Spring(210, 15); private punch = 0; private punched = 0; private boosted = false;
   /** Put it behind the car at once: after a start, a fall, or for somebody else. With `slow` it comes down from above instead. */
   cut(slow = false): void { this.started = false; this.slow = slow; }
 
@@ -26,6 +26,7 @@ export class Chase {
     if (!("id" in f)) return; const o = get(me); if (!o) return;
     if (f.k === "wall" && f.id === me) { this.push.v -= (Math.sign(o.p.lat) || 1) * 7 * f.p; this.lift.v -= 3 * f.p; }
     else if (f.k === "bump" && (f.id === me || f.by === me)) { const q = get(f.id === me ? f.by : f.id); if (q) this.push.v -= Math.sign((q.y - o.y) * Math.cos(o.aim) - (q.x - o.x) * Math.sin(o.aim)) * (2 + 5 * f.p); }
+    else if (f.k === "drift" && f.id === me && f.n) this.punched = [0, 6, 9, 13][f.n];
     else if (f.k === "hit" && f.id === me) { this.lift.v += 6; this.push.v += 3; }
   }
 
@@ -57,6 +58,8 @@ export class Chase {
 
     // The car runs away from it for a moment when you boost, and then it is there again.
     this.kick += (push - this.kick) * damp(push ? 7 : 2.4, dt); const pull = push ? this.kick * (1 - this.kick) * 4 : 0;
+    // A good push opens the view in a few pictures, and it closes slowly.
+    if (p.boosting && !this.boosted) this.punched = Math.max(this.punched, 6); this.boosted = p.boosting; this.punched = p.spin > 0 ? 0 : this.punched * Math.exp(-dt * 3.4); this.punch += (this.punched - this.punch) * damp(this.punched > this.punch ? 34 : 12, dt);
     const start = 1 - (1 - this.near) ** 3, want = V.distance * (tall ? V.tallBack : 1) + fast * 0.35 + this.kick * 0.35 + pull * 0.8 + done * 1.2; this.back += (want - this.back) * damp(4, dt);
     this.fov += (V.fov + V.fovMore * clamp(fast - 0.2, 0, 1) + this.kick * V.fovBoost + (tall ? V.tallFov : 0) - done * 12 - this.fov) * damp(5, dt);
 
@@ -71,7 +74,7 @@ export class Chase {
     const view = yaw + this.look * (1 - done), ahead = done ? 0.2 : 7, lx = o.x + Math.cos(view) * ahead, ly = o.y + Math.sin(view) * ahead;
     camera.up.set(0, 1, 0); camera.lookAt(lx - s * (wx * 0.6 + aside * 0.5), base + (done ? 0.7 : 0.55) + clamp(o.pitch, -0.25, 0.25) * 5 + this.dip * 0.6 + wy * 0.6, ly + c * (wx * 0.6 + aside * 0.5));
     camera.rotateZ(clamp(-p.yaw * 0.012 * Math.min(1, v / 30), -0.024, 0.024) * (1 - done));
-    if (Math.abs(camera.fov - this.fov) > 0.02) { camera.fov = this.fov; camera.updateProjectionMatrix(); }
+    const wide = this.fov + this.punch * (0.4 + 0.6 * Math.min(1, V.shake)); if (Math.abs(camera.fov - wide) > 0.02) { camera.fov = wide; camera.updateProjectionMatrix(); }
   }
 
   /** Over the edge: the camera stays up on the road and looks after your car, until you are back. */

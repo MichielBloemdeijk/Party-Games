@@ -207,6 +207,7 @@ export class Hud {
     const mine = f.id === me;
     if (f.k === "start" && mine) { this.word(f.t < 0 ? "Too early!" : f.t < 0.22 ? "Perfect start!" : "Good start!", f.t > 0 ? `${f.t.toFixed(2)} seconds` : "Your motor stutters", f.t < 0 ? "#ff5a4f" : "#4dffc3", 1.3); }
     if (f.k === "drift" && mine && !f.n && this.empty < 2) { this.empty++; this.say("Hold it longer, until you see sparks", 1.8); }
+    if (f.k === "drift" && mine && f.n) this.kit.call(["", "Nice!", "Super!", "PINK!"][f.n], { color: SPARKS[f.n], seconds: 0.5 });
     if (f.k === "surge" && mine) this.kit.call("Surge!", { small: "Stronger boost", color: "#ff5cf0", seconds: 1 });
     if (f.k === "lap" && showLap(s, content, f.n)) {
       if (f.best === 2 && f.n > 1) this.say(`Fastest lap: ${mine ? "you" : name(f.id)}, ${clockOf(f.t)}`, 2.6, "record");

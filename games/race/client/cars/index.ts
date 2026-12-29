@@ -31,7 +31,7 @@ export interface Shown {
 }
 interface Car extends Shown {
   mesh: THREE.SkinnedMesh; tilt: THREE.Bone; key: string; near: [number, number]; small: [number, number]; range: [number, number];
-  arms: [number, number]; roll: Spring; pitch: Spring; heave: Spring; turn: number; steer: number; spinFrom: number; trick: number; trickWay: number; flap: number; look: number; gaze: number; cheer: number; speed: number; speedUp: number; wasDrift: number; hop: number; more: number; wasTrick: boolean; squash: Spring; pop: number; gone: boolean; charge: number; seed: number; lastZ: number; veil: number; veiled: [THREE.SkinnedMesh, THREE.SkinnedMesh] | null;
+  arms: [number, number]; roll: Spring; pitch: Spring; heave: Spring; turn: number; steer: number; spinFrom: number; trick: number; trickWay: number; flap: number; look: number; gaze: number; cheer: number; speed: number; speedUp: number; wasDrift: number; hop: number; more: number; wasTrick: boolean; wasBoost: boolean; squash: Spring; pop: number; gone: boolean; charge: number; seed: number; lastZ: number; veil: number; veiled: [THREE.SkinnedMesh, THREE.SkinnedMesh] | null;
 }
 
 /** How much is left of a car that you look through. */
@@ -64,7 +64,8 @@ export class Cars {
   event(f: Fx, get: (id: string) => Seen | undefined, me: string): void {
     if (!("id" in f)) return; const o = get(f.id), c = this.cars.get(f.id); if (!o || !c) return;
     const right = (a: Seen, b: Seen) => { const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, cx = Math.cos(a.aim), cy = Math.sin(a.aim); return [(x * -cy + y * cx) / d, (x * cx + y * cy) / d] as const; };
-    if (f.k === "wall") c.jolt.wall(f.p, Math.sign(o.p.lat) || 1, f.id === me);
+    if (f.k === "drift" && f.n) c.jolt.launch(0.4 + f.n * 0.22);
+    else if (f.k === "wall") c.jolt.wall(f.p, Math.sign(o.p.lat) || 1, f.id === me);
     else if (f.k === "bump") { const q = get(f.by), d = this.cars.get(f.by); if (!q || !d) return; const [s, a] = right(o, q), [t, b] = right(q, o); c.jolt.bump(f.p, s, a, f.by, f.id === me); d.jolt.bump(f.p, t, b, f.id, f.by === me); }
     else if (f.k === "hit") {
       const q = get(f.by), way = q && f.by !== f.id ? -Math.sign(right(o, q)[0]) || 1 : c.seed > 5 ? 1 : -1; c.jolt.hit(f.item as Item, way, f.id === me);
@@ -85,7 +86,7 @@ export class Cars {
     on(BONE.torso, tilt, J.torso); on(BONE.head, bones[BONE.torso], J.head, J.torso); on(BONE.armL, bones[BONE.torso], J.armL, J.torso); on(BONE.armR, bones[BONE.torso], J.armR, J.torso);
     on(BONE.flap, tilt, [plan.flap.x, plan.flap.y, 0]); on(BONE.charge, tilt, [plan.lamp.x - 0.012, plan.lamp.y, 0]); on(BONE.stop, tilt, [plan.stop.x - 0.03, plan.stop.y, 0]); on(BONE.rim, tilt, [0, 0, 0]);
     mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
-    const car: Car = { root, mesh, bones, tilt, plan, key, near: shape.near, small: shape.far, range: shape.near, far: 0, slide: 0, rough: 0, rise: 0, landed: 0, jolt: new Jolt(), arms: [0, 0], roll: new Spring(190, 13), pitch: new Spring(170, 13), heave: new Spring(260, 15), turn: 0, steer: 0, spinFrom: 0, trick: 0, trickWay: 0, flap: -1.1, look: 0, gaze: 0, cheer: 0, speed: 0, speedUp: 0, wasDrift: 0, hop: 1, more: 0, wasTrick: false, squash: new Spring(420, 17), veil: 0, veiled: null, pop: 1, gone: false, charge: 0.5, seed: Math.random() * 10, lastZ: NaN };
+    const car: Car = { root, mesh, bones, tilt, plan, key, near: shape.near, small: shape.far, range: shape.near, far: 0, slide: 0, rough: 0, rise: 0, landed: 0, jolt: new Jolt(), arms: [0, 0], roll: new Spring(190, 13), pitch: new Spring(170, 13), heave: new Spring(260, 15), turn: 0, steer: 0, spinFrom: 0, trick: 0, trickWay: 0, flap: -1.1, look: 0, gaze: 0, cheer: 0, speed: 0, speedUp: 0, wasDrift: 0, hop: 1, more: 0, wasTrick: false, wasBoost: false, squash: new Spring(420, 17), veil: 0, veiled: null, pop: 1, gone: false, charge: 0.5, seed: Math.random() * 10, lastZ: NaN };
     // Shadows come from the simple shape. Nobody sees the difference.
     mesh.onBeforeShadow = () => shape.geo.setDrawRange(...car.small); mesh.onAfterShadow = () => shape.geo.setDrawRange(...car.range);
     this.obj.add(root); return car;
@@ -117,7 +118,7 @@ export class Cars {
 
       // ---- where it is, and which way it points
       if (p.spin > 0) c.spinFrom ||= p.spin; else c.spinFrom = 0;
-      const J = c.jolt, down = J.step(dt, v, c.spinFrom ? 1 - p.spin / c.spinFrom : -1); if (down) { c.squash.v -= 3.4; c.heave.v -= 1.6; }
+      const J = c.jolt; if (p.boosting && !c.wasBoost && on) J.launch(0.55); c.wasBoost = p.boosting; const down = J.step(dt, v, c.spinFrom ? 1 - p.spin / c.spinFrom : -1); if (down) { c.squash.v -= 3.4; c.heave.v -= 1.6; }
       // One trick is one roll. Back on its wheels too early, it goes to the nearest way up instead of finishing the turn on the road.
       // A tiny hop over a kerb is too short for it.
       if (!p.trick) c.wasTrick = false; else if (!c.wasTrick && !on && p.air > 0.18) { c.wasTrick = true; c.trickWay = p.trick; c.trick = 0; }

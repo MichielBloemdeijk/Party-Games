@@ -34,6 +34,8 @@ export class Jolt {
   stars = 0; hat = 0; smoke = 0;
   /** What made it spin, and which way it goes over. */
   item: Item | "" = ""; way = 1; private spinning = false;
+  /** Seconds that it still sits down before it shoots away, and how hard that will be. */
+  private wind = 0; private power = 0;
   /** How it lies in the air during a spin. */ up = 0; over = 0; round = 0; dive = 0;
 
   get busy(): boolean { return Math.abs(this.roll.x) + Math.abs(this.pitch.x) + this.hop > 0.01; }
@@ -51,6 +53,8 @@ export class Jolt {
   }
   /** Something from a box got you. */
   hit(item: Item, way: number, mine: boolean): void { this.item = item; this.way = way; this.stars = 2; this.fist = 0; this.nod.v += 6; if (item === "toy") this.smoke = 1.7; else if (item === "cone") this.hat = 1.9; this.freeze(1, mine); }
+  /** Like a cat: first down at the back of its spring, then off. `k` 1 is the best there is. */
+  launch(k: number): void { this.wind = 0.055; this.power = k; this.crush.v += 3.4 * k; this.pitch.v -= 2 * k; }
   look(id: string, seconds: number, late = 0): void { if (this.stare > 0.3 && this.who !== id) return; this.who = id; this.stare = seconds; this.late = late; }
   /** A hand in the air for somebody: friendly, or not at all. */
   sign(seconds: number, hand: number, happy: boolean): void { this.fist = seconds; this.hand = hand; this.happy = happy; }
@@ -63,6 +67,7 @@ export class Jolt {
     // At the knock itself everything keeps the shape that it has for three pictures, only a bit crushed. After that it goes twice as fast to catch up.
     if (this.hold > 0) { this.hold -= dt; this.behind += speed * dt; dt *= 0.25; } else this.behind *= Math.exp(-dt * 13);
     let down = false; if (this.hop > 0 || this.hopV > 0) { this.hopV -= FALLS * dt; this.hop += this.hopV * dt; if (this.hop <= 0) { this.hop = 0; this.hopV = 0; down = true; } }
+    if (this.wind > 0 && (this.wind -= dt) <= 0) { const k = this.power; this.pitch.v += 5.2 * k + 0.8; this.crush.v -= 7 * k; this.nod.v -= 7.5 * k; if (k > 0.9) this.jump(1.5); }
     if (spin >= 0) {
       this.spinning = true; const t = spin, soft = 1 - (1 - t) ** 1.6, w = this.way;
       // Quickly up, a long look around at the top, and down.

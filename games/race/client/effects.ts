@@ -18,7 +18,7 @@ import type { Seen } from "./seen.ts";
 const DIRT: Partial<Record<Ground, string>> = { grass: "#8fb26a", sand: "#e8c48a", snow: "#f4f8ff", drop: "#d8c8b0" };
 /** How high the water is next to a road that you can fall off. */
 const SEA: Record<string, number> = { harbour: -2.4, funfair: -5 };
-interface Trail { k: number; kick: string; carry: number; burn: number; wait: number; sparks: number; stage: number; pop: number; wet: boolean; since: number; edge: number }
+interface Trail { k: number; kick: string; carry: number; burn: number; wait: number; sparks: number; stage: number; pop: number; wet: boolean; since: number; edge: number; push: number; fire: number; ribbon: number[] }
 /** A star that stays on a car: where it sits (forward, up, right), and how long. */
 interface Stuck { id: string; a: number; b: number; d: number; size: number; t: number; life: number; color: string; turn: number }
 interface Streak { x: number; y: number; z: number; long: number; k: number }
@@ -38,7 +38,7 @@ export class Show {
     this.fx.amount = content.view.main.particles; this.t += dt; const G = this.cars.glow, F = this.fx, rules = content.drive.main;
     for (const o of list) {
       const { p } = o, c = this.cars.get(o.id); if (!c) continue; const far = c.far;
-      let t = this.trails.get(o.id); if (!t) this.trails.set(o.id, (t = { k: 0, kick: "#ffc04d", carry: 0, burn: 0, wait: 0, sparks: 0, stage: 0, pop: 1, wet: false, since: 0, edge: 0 }));
+      let t = this.trails.get(o.id); if (!t) this.trails.set(o.id, (t = { k: 0, kick: "#ffc04d", carry: 0, burn: 0, wait: 0, sparks: 0, stage: 0, pop: 1, wet: false, since: 0, edge: 0, push: 0, fire: 0, ribbon: [] }));
       this.fallen(o, t, track, dt);
       if (far > 110 || p.back > 0) { t.stage = 0; t.k = 0; this.marks.add(`${o.id}0`, 0, 0, 0, 0, 0, 0, 0); this.marks.add(`${o.id}1`, 0, 0, 0, 0, 0, 0, 0); continue; }
       const e = c.root.matrixWorld.elements, fx = e[0], fy = e[1], fz = e[2], sx = e[8], sy = e[9], sz = e[10], ox = e[12], oy = e[13], oz = e[14], ux = e[4], uy = e[5], uz = e[6];
@@ -76,12 +76,18 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
       if (far < 70) { const hard = on && !dirt ? Math.max(c.slide > 0.25 ? 0.25 + c.slide * 0.4 : 0, p.spin > 0 ? 0.5 : 0) : 0; for (const side of [-1, 1]) { const w = R.w * 0.42; locate(path, ox + fx * R.x + sx * side * R.z, oz + fz * R.x + sz * side * R.z, p.s, this.out); const a = at(R.x, 0, side * R.z); this.marks.add(`${o.id}${side < 0 ? 0 : 1}`, a.x, hard ? heightAt(path, this.out.s, this.out.lat) + 0.025 : a.y, a.z, sx * w, sy * w, sz * w, hard); } }
 
       // ---- flames of a boost. The colour says why you are so fast
-      const push = p.boosting || p.kick > 0 || p.surge > 0 && v > 20 ? 1 : 0; t.burn += (push - t.burn) * (1 - Math.exp(-dt * (push ? 16 : 7)));
+      const push = p.boosting || p.kick > 0 || p.surge > 0 && v > 20 ? 1 : 0; t.fire = Math.max(0, t.fire - dt * 3.5); t.burn += (push - t.burn) * (1 - Math.exp(-dt * (push ? 16 : 7)));
       if (t.burn > 0.04) {
-        const color = p.surge > 0 ? SURGE : p.kick > 0 && !p.boosting ? t.kick : BOOST, L = (1 + 0.12 * Math.sin(this.t * 17 + ox)) * t.burn * (p.surge > 0 && p.boosting ? 2.6 : p.surge > 0 && !p.boosting ? 1.1 : 1.9);
-        for (const side of [-1, 1]) { const a = at(c.plan.lamp.x + 0.15, 0.4, side * 0.3), x = a.x, y = a.y, z = a.z, b = at(c.plan.lamp.x - L, 0.44, side * 0.26); G.jet(x, y, z, b.x, b.y, b.z, 0.27 * (0.6 + 0.4 * t.burn), color, 1.15 * t.burn, side * 0.37 + ox * 0.001); }
+        const color = p.surge > 0 ? SURGE : p.kick > 0 && !p.boosting ? t.kick : BOOST, L = (1 + 0.12 * Math.sin(this.t * 17 + ox)) * t.burn * (p.surge > 0 && p.boosting ? 2.8 : p.surge > 0 && !p.boosting ? 1.1 : p.boosting ? 2 : [1, 1.1, 1.8, 2.7][t.push]) * (1 + Math.max(0, t.fire) * 0.6);
+        for (const side of [-1, 1]) { const a = at(c.plan.lamp.x + 0.15, 0.4, side * 0.3), x = a.x, y = a.y, z = a.z, b = at(c.plan.lamp.x - L, 0.44, side * 0.26); G.jet(x, y, z, b.x, b.y, b.z, (0.27 + t.fire * 0.16) * (0.6 + 0.4 * t.burn), color, 1.15 * t.burn, side * 0.37 + ox * 0.001); }
         const a = at(c.plan.lamp.x - 0.2, 0.42, 0); G.dot(a.x, a.y, a.z, 1.5, color, 0.45 * t.burn);
         if (near && this.chance() < dt * 24) { const b = at(c.plan.lamp.x - 0.4, 0.4, 0); F.sparks(b.x, b.y, b.z, 1, color, { a: behind, cone: 0.5, speed: 8, up: 1.4, size: 0.035, life: 0.35 }); }
+      }
+
+      // ---- a pink push paints the road for a second, and an orange one half as long
+      const R2 = t.ribbon; if (R2.length || (p.kick > 0 && t.push > 1)) {
+        if (p.kick > 0 && t.push > 1 && on) R2.push(ox + fx * R.x, o.z - o.up + 0.09, oz + fz * R.x, sx, sz, 0); for (let i = 5; i < R2.length; i += 6) R2[i] += dt / (t.push > 2 ? 1 : 0.55); while (R2.length && R2[5] >= 1) R2.splice(0, 6); if (R2.length > 360) R2.splice(0, 6);
+        for (let i = 0; i + 6 < R2.length; i += 6) { const a0 = 1 - R2[i + 5], a1 = 1 - R2[i + 11]; if (Math.hypot(R2[i] - R2[i + 6], R2[i + 2] - R2[i + 8]) < 6) for (const side of [-R.z, R.z]) G.line(R2[i + 6] + R2[i + 9] * side, R2[i + 7], R2[i + 8] + R2[i + 10] * side, R2[i] + R2[i + 3] * side, R2[i + 1], R2[i + 2] + R2[i + 4] * side, 0.17 * a1 + 0.02, t.kick, 0.85 * a1, 0.85 * a0, 1); }
       }
 
       // ---- short lines from the tips of the wing, only when it is open or in a boost. They end before the camera, or they look like paint on the road
@@ -161,7 +167,8 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     }
     else if (f.k === "land") { shake(0.12 + f.p * 0.3); }
     else if (f.k === "drift" && f.n) {
-      const a = SPARKS[f.n], cx = Math.cos(o.aim), cy = Math.sin(o.aim), many = (6 + f.n * 7) * this.fx.amount; F.glow(o.x - cx * 2, o.z + 0.4, o.y - cy * 2, 1.3 + f.n * 0.4, a, 0.2);
+      const T = this.trails.get(f.id); if (T) { T.push = f.n; T.fire = 1; } F.ring(o.x + o.vx * 0.05 - cx * 1.5, o.y + o.vy * 0.05 - cy * 1.5, 2 + f.n * 1.1, SPARKS[f.n], 0.32, o.z + 0.1, 1.4); star(f.id, -2.05, 0.5, 0, 0.5 + f.n * 0.35, SPARKS[f.n], 0.2);
+      const a = SPARKS[f.n], many = (6 + f.n * 7) * this.fx.amount; F.glow(o.x - cx * 2, o.z + 0.4, o.y - cy * 2, 1.3 + f.n * 0.4, a, 0.2);
       for (let i = 0; i < many; i++) { const d = 7 + this.chance() * 9, w = (this.chance() - 0.5) * 11; this.sparks.add(o.x - cx * 1.9, o.z + 0.3, o.y - cy * 1.9, o.vx, o.vy, -cx * d - cy * w, 1.5 + this.chance() * 5, -cy * d + cx * w, 0.2 + this.chance() * 0.2, 0.5 + f.n * 0.08, 0.075 + f.n * 0.02, a); }
     }
     else if (f.k === "hit") {
