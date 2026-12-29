@@ -25,7 +25,7 @@ export const SPEC = {
     across: num(0.42, 0.1, 1.2, "How far across you can go in a bay, in radians"),
     pull: num(0.08, 0, 0.5, "How much a bay pulls you to its middle"),
     save: num(0.22, 0, 0.6, "The same on the last metres, when it is about to go wrong"),
-    steady: num(5, 0, 20, "How much a truck slows down by itself while its load leans over too far"),
+    steady: num(9, 0, 20, "How much a truck slows down by itself while its load leans over too far"),
     hook: num(12, 3, 25, "From how far away you can hitch a trailer"),
     // A burst of power
     boost: num(1.36, 1, 3, "Multiplies the top speed"),
@@ -55,7 +55,7 @@ export const SPEC = {
     goodAt: num(62, 10, 100),
     shave: num(10, 0, 200, "For passing a car with a hair between you"),
     goldPay: num(480, 0, 5000, "What the golden load is worth, on top of the way. The weather does not change it"),
-    consolation: num(0.2, 0, 1, "What you still get for a load that is ruined completely"),
+    consolation: num(0.35, 0, 1, "What you still get for a load that is ruined completely"),
     coin: num(3, 0, 50, "What one coin on the road is worth. Twice as much on a bad road"),
     knock: num(8, 0, 100, "What each of the five coins is worth that an empty truck knocks out of a loaded one"),
     block: num(20, 0, 200, "For every truck that runs into your road block, three at most"),

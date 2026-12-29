@@ -67,7 +67,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   view: { main: {} },
   loads: {
     giraffe: { name: "Sleeping giraffe", says: "Shhh. No bumps, no hooting", looks: "giraffe", worth: 1.2, often: 1.2, moves: "side", swing: 2.6, calm: 0.3, reach: 0.75, spill: 0, least: 0.6, bursts: false, fragile: 0, trick: "sleeps", loadColor: "#e8b04a" },
-    jelly: { name: "Tower of jelly", says: "It wobbles. Then it falls", looks: "jelly", worth: 1.2, pace: 0.86, pull: 0.75, moves: "side", swing: 3.4, calm: 0.17, reach: 0.8, spill: 0.13, fragile: 0.1, rough: 0.015, loadColor: "#ff5d8f" },
+    jelly: { name: "Tower of jelly", says: "It wobbles. Then it falls", looks: "jelly", worth: 1.2, pace: 0.86, pull: 0.75, moves: "side", swing: 3.4, calm: 0.17, reach: 0.72, spill: 0.09, fragile: 0.1, rough: 0.015, loadColor: "#ff5d8f" },
     piano: { name: "Piano without a brake", says: "It goes. It does not stop", looks: "piano", worth: 1.1, pace: 0.9, pull: 0.7, brakes: 0.3, heavy: 2.1, moves: "no", fragile: 0.16, trick: "chords", loadColor: "#26222e" },
     soup: { name: "Tank of soup", says: "Slosh. It pushes back", looks: "soup", worth: 1.2, pace: 0.84, heavy: 1.7, moves: "long", swing: 2.7, calm: 0.17, reach: 0.85, push: 4.5, spill: 0.12, fragile: 0.07, trick: "slick", loadColor: "#f08a3c" },
     wheel: { name: "Enormous wheel", says: "It wants to roll", looks: "wheel", worth: 1.2, pace: 1.02, pull: 0.6, brakes: 0.55, heavy: 2.6, follow: 0.5, moves: "side", swing: 2.2, calm: 0.28, reach: 0.7, push: 2, spill: 0.08, fragile: 0.06, loadColor: "#8a5a3a" },
@@ -97,7 +97,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   bots: {
     medium: { name: "Normal", skill: 0.6, speed: 0.95, mean: 0.55, think: 0.5 },
     easy: { name: "Easy", skill: 0.2, speed: 0.8, mean: 0.2, think: 0.9 },
-    hard: { name: "Hard", skill: 1, speed: 1.03, mean: 0.7, think: 0.3 },
+    hard: { name: "Hard", skill: 1, speed: 1.1, mean: 0.35, think: 0.3 },
   },
   levels: {
     pudding: { name: "Pudding Hills", map: PUDDING.trim() },

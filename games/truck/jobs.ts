@@ -51,7 +51,7 @@ export class Jobs {
     };
     pick(0, []);
     const again = Math.max(1, 2 * size - all.length), fresh = found.filter((f) => f.set.filter((n) => before.includes(n)).length <= again);
-    const near = (fresh.length ? fresh : found).sort((a, b) => a.far - b.far), set = [...(near[Math.floor(rng() * Math.min(4, near.length))]?.set ?? [0])];
+    const near = (fresh.length ? fresh : found).sort((a, b) => a.far - b.far), set = [...(near[Math.floor(rng() * Math.min(3, near.length))]?.set ?? [0])];
     set.unshift(...set.splice(Math.floor(rng() * set.length), 1));
     return set;
   }
@@ -83,14 +83,14 @@ export class Jobs {
     });
   }
   private asks(id: string, to: number): number { return Math.round((this.plain.get(id) ?? 0) * this.sim.state.want[to] / 10) * 10; }
-  /** A new load. The three in a yard are never the same, and go to different places. */
+  /** A new load. The three in a yard are never the same, and do not all go to the same place. */
   private bring(d: Depot, n: number): void {
     const sim = this.sim, s = sim.state, here = [...s.trailers.values()].filter((t) => t.home === d.n && t.stand >= 0), kinds = Object.entries(sim.content.loads).filter(([k, l]) => l.often > 0 && !here.some((t) => t.kind === k));
     let luck = sim.rng() * kinds.reduce((sum, [, l]) => sum + l.often, 0), kind = kinds[0]?.[0] ?? Object.keys(sim.content.loads)[0];
     for (const [k, l] of kinds) { luck -= l.often; if (luck <= 0) { kind = k; break; } }
-    const other = this.open.filter((o) => o !== d.n), least = Math.min(...other.map((o) => here.filter((t) => t.to === o).length)), near = other.filter((o) => here.filter((t) => t.to === o).length === least).map((o) => sim.country.depots[o]).sort((a, b) => sim.country.between(d.n, a.n) - sim.country.between(d.n, b.n));
-    // The nearest ones most of the time, because a long way needs a good reason.
-    const to = near[Math.min(near.length - 1, Math.floor(sim.rng() ** 2.2 * near.length))]?.n ?? (d.n + 1) % sim.country.depots.length;
+    // Two for the closest one and one for another, because a long way needs a good reason.
+    const far = (o: number) => sim.country.between(d.n, o) * (1 + 1.2 * here.filter((t) => t.to === o).length) * (0.9 + 0.2 * sim.rng());
+    const to = this.open.filter((o) => o !== d.n).map((o) => [far(o), o]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? (d.n + 1) % sim.country.depots.length;
     this.add(kind, d, n, to);
   }
   private add(kind: string, d: Depot, n: number, to: number): string {
