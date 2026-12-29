@@ -1,0 +1,108 @@
+/* War uses the shared Help pages and their fixed footer. Keep the drawings inside page one. */
+#help#help:has(.war-first) { width: min(840px, calc(100vw - 24px)); }
+#help#help :is(.war-first, .war-tree) h2 { text-align: center; }
+#help .war-first .steps { margin: 0; }
+#help .war-first .steps figcaption { padding: 10px 12px; font: 700 16px/1.26 system-ui, sans-serif; text-wrap: pretty; }
+#help .war-first .steps svg { max-height: 20dvh; }
+#help .war-ready { margin: 12px 0 0; text-align: center; font-weight: 600; }
+#help .war-ready b, #help .war-tech b { color: #ffe08a; }
+#help .war-goods {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) auto;
+  align-items: center;
+  width: 100%;
+  margin: 12px 0 4px;
+  padding: 10px;
+  gap: 8px;
+  background: #100936aa;
+  border: 2px solid #8773dd;
+  border-radius: 14px;
+  font: 750 16px/1.2 system-ui, sans-serif;
+  color: white;
+}
+#help .war-goods small, #help .war-branches small { display: block; font-size: 13px; font-weight: 550; color: #d7d0ff; }
+#help .war-goods b { background: #5438b8; color: var(--cream); padding: 11px 14px; border-radius: 10px; }
+#help .war-goods:is(:focus-visible, :hover) { border-color: var(--sun); }
+#help .war-goods .ico { margin-right: 4px; }
+#help .war-tech { margin-bottom: 14px; background: #160e44a8; border-radius: 16px; padding: 16px; }
+#help .war-tech p { margin: 0; }
+#help .war-tech p + p { margin-top: 10px; }
+#help .war-branches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; text-align: center; }
+#help .war-branches .fight { color: var(--fight); }
+#help .war-branches .make { color: var(--make); }
+#help .war-branches .folk { color: var(--folk); }
+#help .war-branches .art { display: block; width: clamp(52px, 12vw, 80px); aspect-ratio: 1; object-fit: cover; margin: 0 auto 6px; border-radius: 50%; border: 3px solid currentColor; }
+#help .war-branches b { color: white; }
+
+#help .more-rules, #help:has(.war-first:not([hidden])) .next-page,
+#help.short:has(.war-first:not([hidden])) .turn { display: none; }
+#help:has(.war-first:not([hidden])) .more-rules { display: inline; }
+#help.short:has(.war-first:not([hidden])) .close { margin-left: auto; }
+@media (max-width: 640px) {
+  #help:has(.war-first) .foot { gap: 8px; padding: 10px 14px 16px; }
+  #help:has(.war-first) .turn { gap: 6px; }
+  #help#help:has(.war-first) .foot .candy { min-width: 0; min-height: 44px; padding: 8px 12px; font-size: 15px; }
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  #help .war-first .steps { grid-template-columns: 1fr; gap: 9px; }
+  #help .war-first .steps figure { display: grid; grid-template-columns: 35% 1fr; }
+  #help .war-first .steps svg { max-height: 12dvh; height: 100%; }
+  #help .war-first .steps figcaption { padding: 8px; font-size: 15px; }
+  #help .war-goods { grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 8px; font-size: 14px; }
+  #help .war-goods b { grid-column: 1 / -1; padding: 7px; }
+}
+@media (max-width: 500px) {
+  #help:has(.war-first) .foot { flex-wrap: wrap; justify-content: center; padding: 9px 12px 15px; gap: 9px; }
+  #help:has(.war-first) .turn { justify-content: center; flex-basis: 100%; }
+  #help .war-goods .ico { display: block; margin: 0 auto 3px; width: 19px; height: 19px; }
+  #help .war-goods small, #help .war-branches small { font-size: 12px; }
+  #help .war-tech { padding: 12px; font-size: 16px; }
+  #help .page.war-tree { padding: 14px 12px 0; }
+}
+@media (max-height: 520px) {
+  #help#help .page.war-first { padding: 9px 14px 5px; }
+  #help#help :is(.war-first, .war-tree) h2 { font-size: 22px; margin-bottom: 7px; }
+  #help .war-first .steps { gap: 8px; }
+  #help .war-first .steps figcaption { font-size: 14px; padding: 6px 8px; }
+  #help .war-first .steps svg { max-height: 18dvh; }
+  #help .war-ready { margin-top: 7px; font-size: 14px; }
+  #help .war-goods { padding: 5px 8px; margin-top: 6px; font-size: 14px; }
+  #help .war-goods b { padding: 8px; }
+  #help#help:has(.war-first) .foot { padding: 5px 16px 14px; }
+  #help#help:has(.war-first) .foot .candy { min-height: 42px; padding: 7px 14px; font-size: 16px; }
+}
+@media (max-width: 380px), (max-width: 720px) and (max-height: 680px), (max-height: 355px) {
+  #help#help :is(.war-first, .war-tree) { padding: 8px 10px 0; }
+  #help#help :is(.war-first, .war-tree) h2 { font-size: 22px; margin-bottom: 6px; }
+  #help .war-first .steps { gap: 5px; }
+  #help .war-first .steps figure { grid-template-columns: 30% 1fr; }
+  #help .war-first .steps figcaption { padding: 5px; gap: 4px; font-size: 14px; line-height: 1.16; }
+  #help .war-first .steps i { width: 19px; height: 19px; }
+  #help .war-ready { margin-top: 5px; font-size: 13px; }
+  #help .war-goods { margin: 5px 0 0; padding: 5px; gap: 4px; font-size: 13px; }
+  #help .war-goods small { font-size: 12px; }
+  #help .war-tech { padding: 9px; font-size: 14px; line-height: 1.23; margin: 0; }
+  #help .war-branches { margin: 9px 0; gap: 4px; }
+  #help .war-branches .art { width: 48px; }
+}
+@media (max-height: 355px) {
+  #help#help :is(.war-first, .war-tree) { padding-top: 5px; }
+  #help#help :is(.war-first, .war-tree) h2 { font-size: 19px; margin-bottom: 4px; }
+  #help .war-first .steps svg { max-height: 14dvh; }
+  #help .war-first .steps figcaption { font-size: 13px; padding: 4px; }
+  #help .war-goods { margin-top: 4px; padding: 4px; }
+}
+@media (min-width: 501px) and (max-height: 520px) {
+  #help#help .page.war-tree { padding: 6px 12px 0; }
+  #help .war-tech { margin: 0; padding: 8px; font-size: 14px; line-height: 1.2; }
+  #help .war-tech p + p { margin-top: 6px; }
+  #help .war-branches { margin: 6px 0; gap: 5px; text-align: left; }
+  #help .war-branches > div { display: grid; grid-template-columns: auto auto; column-gap: 6px; justify-content: center; align-items: center; }
+  #help .war-branches .art { grid-row: span 2; width: 40px; margin: 0; }
+  #help .war-branches small { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #help .steps .g1 { transform: translate(92px, 54px) rotate(18deg); }
+  #help .steps .g2 { transform: translate(104px, 98px) rotate(-26deg); }
+  #help .steps .g3 { transform: translate(206px, 42px) rotate(154deg); }
+}
