@@ -174,6 +174,12 @@ export function plays(voice: Voice, { piece, film }: Scene, left = 0): boolean {
   return true;
 }
 
+/** The campaign finale already has drums. Lift its pulse above the bass as time runs out. */
+export function finaleNote(n: Note, scene: Scene, left: number): Note {
+  const up = scene.film && scene.piece === "danger" && n.voice === "pulse" ? urgency(left) : 0;
+  return up ? { ...n, pitch: n.pitch + up * 12 } : n;
+}
+
 /** Notes are planned this far ahead, so that a slow picture does not make them late. */
 const AHEAD = 0.25;
 /** Seconds of silence before a piece, so that the sound of a win goes first. */
@@ -231,7 +237,7 @@ export class FlareMusic {
       this.index++;
       const on = plays(n.voice, scene, left);
       if (n.voice === "lead" && id !== "end") { this.singing = on && (this.singing || !!n.first); if (!this.singing) continue; }
-      if (on && at >= now - 0.03) strike(this.mix.out, Math.max(at, now), n, this.style);
+      if (on && at >= now - 0.03) strike(this.mix.out, Math.max(at, now), finaleNote(n, scene, left), this.style);
     }
   }
 }
