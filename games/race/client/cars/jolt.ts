@@ -13,6 +13,8 @@ export class Spring {
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), wave = (u: number) => Math.sin(clamp(u, 0, 1) * Math.PI);
 /** How far the wheels are from the middle: a car that leans stands on these. */
 const WIDE = 0.82, LONG = 1.35;
+/** Metres that a car may stay behind in that moment. The camera drives on, so more than this and it jumps into your face. */
+const MOST = 0.8;
 /** A hop falls faster than real, or it looks like the moon. */
 const FALLS = 34;
 
@@ -65,7 +67,7 @@ export class Jolt {
   step(dt: number, speed: number, spin: number): boolean {
     this.stare = Math.max(0, this.stare - dt); this.late = Math.max(0, this.late - dt); this.fist = Math.max(0, this.fist - dt); this.stars = Math.max(0, this.stars - dt); this.hat = Math.max(0, this.hat - dt); this.smoke = Math.max(0, this.smoke - dt);
     // At the knock itself everything keeps the shape that it has for three pictures, only a bit crushed. After that it goes twice as fast to catch up.
-    if (this.hold > 0) { this.hold -= dt; this.behind += speed * dt; dt *= 0.25; } else this.behind *= Math.exp(-dt * 13);
+    if (this.hold > 0) { this.hold -= dt; this.behind = Math.min(MOST, this.behind + speed * dt); dt *= 0.25; } else this.behind *= Math.exp(-dt * 13);
     let down = false; if (this.hop > 0 || this.hopV > 0) { this.hopV -= FALLS * dt; this.hop += this.hopV * dt; if (this.hop <= 0) { this.hop = 0; this.hopV = 0; down = true; } }
     if (this.wind > 0 && (this.wind -= dt) <= 0) { const k = this.power; this.pitch.v += 5.2 * k + 0.8; this.crush.v -= 7 * k; this.nod.v -= 7.5 * k; if (k > 0.9) this.jump(1.5); }
     if (spin >= 0) {

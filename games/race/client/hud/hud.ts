@@ -233,7 +233,7 @@ export class Hud {
     }
     if (f.k === "hit") { if (mine) { if (f.by === me) this.say("Your own cone!", 1.3, "bad"); else this.moment.show(who(f.by), `${name(f.by)} got you!`, "bad", 1.4, 3); } else if (f.by === me) this.moment.show(who(f.id), `You got ${name(f.id)}!`, "ouch", 1.4, 3); }
     if (f.k === "shove") { if (mine) this.moment.show(who(f.by), `${name(f.by)} shoved you!`, "bad", 1.2, 2); else if (f.by === me) this.moment.show(who(f.id), `You shoved ${name(f.id)}! +${Math.round(content.world.main.shoveSteal)}`, "ouch", 1.2, 2); }
-    if (f.k === "pass" && (mine || f.of === me) && !self?.time) {
+    if (f.k === "pass" && (mine || f.of === me) && !self?.time && !s.practice) {
       if (mine && f.n === 1) { this.kit.call("1st!", { small: `Bye, ${name(f.of)}!`, color: "#ffd23d", seconds: 1 }); this.chat = CHAT; }
       else if (this.chat <= 0) { this.chat = CHAT; this.moment.show(who(mine ? f.of : f.id), mine ? `Bye, ${name(f.of)}!` : `${name(f.id)} got past!`, mine ? "good" : "bad", 0.95); }
     }

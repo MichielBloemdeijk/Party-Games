@@ -232,6 +232,10 @@ describe("the race", () => {
     r.run(3.2); r.at("bob", 30, 0, 46); const before = used(); r.at("ann", (r.s.laps - 1) * L - 10, 0, 46); r.run(0.5); expect(r.s.final).toBe(true); expect(r.of("last")).toHaveLength(1); r.at("bob", 30, 0, 46); expect(used()).toBeLessThan(before * 0.75);
     const one = race(["ann"]); one.s.laps = 1; one.run(3.2); one.at("ann", L * 0.6, 0, 46); one.run(0.1); expect(one.s.final).toBe(false); one.at("ann", (L * 2) / 3 - 10, 0, 46); one.run(0.5); expect(one.s.final).toBe(true);
   });
+  test("side by side is no pass until it lasts, and then it is one", () => {
+    const after = (seconds: number) => { const r = race(["ann", "bob"]); r.run(3.2); r.at("ann", 100, -3, 40); r.at("bob", 101, 3, 40); r.run(1.5); const from = r.of("pass").length; r.at("bob", 200, 3, 40); r.at("ann", 200.8, -3, 40); r.run(seconds); if (seconds < 0.2) { r.at("ann", 199, -3, 40); r.run(0.2); } return r.of("pass").slice(from); };
+    expect(after(0.1).filter((f) => (f as { id: string }).id === "ann")).toHaveLength(0); expect(after(0.6)).toMatchObject([{ id: "ann", of: "bob", n: 1 }]);
+  });
   test("a bump moves cars apart, and the heavy one less", () => {
     const r = race(["ann", "bob"]); r.run(3.2);
     r.sim.setClass("ann", "badger"); r.sim.setClass("bob", "wasp"); r.p("ann").cls = "badger"; r.p("bob").cls = "wasp";

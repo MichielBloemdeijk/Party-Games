@@ -69,6 +69,7 @@ body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition:
 .race-hud:has(.race-moment.on) :is(.race-note, .race-slot) { opacity: 0; }
 #gh:has(.race-moment.on) .race-lights.go .word { margin-top: calc(56 * var(--u)); }
 #gh:has(.race-moment.on) .gh-calls { translate: 0 calc(58 * var(--u)); }
+.race-hud.small.learning .race-dash { display: none; }
 /* After one lap everybody knows the keys, so only what you hold stays. */
 .race-hud.known ~ .gh-acts .gh-act:not(:nth-child(3)), .race-hud.known:not(.holds) ~ .gh-acts .gh-act { opacity: 0; } .gh-acts .gh-act { transition: opacity .3s; } .race-hud.known.holds ~ .gh-acts .gh-act:nth-child(3) { scale: 1.3; transform-origin: 100% 100%; } .race-hud.known ~ .gh-acts { flex-direction: row; }
 
