@@ -1,3 +1,4 @@
+import { initTones } from "./sounds.ts";
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
@@ -59,7 +60,7 @@ controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
   if (code === "Escape") menu.open = !menu.open;
 };
-startSound();
+startSound(initTones);
 // Phones have little room, so the main menu button also hides the browser's bars where that is possible.
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (touch.active && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});

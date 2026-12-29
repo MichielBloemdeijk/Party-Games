@@ -12,7 +12,7 @@ Look for the arrow and white ring to find yourself. Your partners have a coloure
 
 - **The band** does nothing while it is loose. Walk apart and it gets tight. A bright stripe shows which parts can sweep. Then it pulls you both back, and knocks away everybody it touches. The tighter and faster, the further they fly.
 - **Yank** pulls your partner towards you at full speed. They bowl over everybody in their way. It takes 2 seconds to recharge.
-- **Over the edge** you dangle from the band. Your partner has 2.5 seconds to yank you back, or you both fall. The red circle shrinks as time runs out. Others can push your partner meanwhile.
+- **Over the edge** you dangle from the band. Your partner has 2.5 seconds to yank you back, or you both fall. The red circle shrinks as time runs out. Others can push your partner meanwhile. A yank makes the band twang. Two rising notes go with the confetti when a partner pulls you back up.
 - **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away, but a last piece always stays. Most points after 75 seconds wins.
 - **Trios** is the other mode. Three people each have a band to one knot in the middle, and a yank pulls both your partners. Anybody who still stands can save the others, also two at once, so everything hits harder and a yank takes 4 seconds to recharge.
 - **How many groups** follows from how many people there are: up to six pairs or four trios. With few people, bots fill up to four pairs or three trios.

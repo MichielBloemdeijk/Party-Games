@@ -28,7 +28,7 @@ The parts that every game has are in [How it works](../../docs/how-it-works.md#t
 |---|---|
 | `sim.ts` | The stages of a round, votes, the law and points. It asks for rounds with `core/shared/trip.ts` |
 | `client/stage.ts` | The platform in space with everybody on a pillar |
-| `client/wheel.ts` | Shows the tickets and spins to the game the server drew |
+| `client/wheel.ts`, `client/sounds.ts` | The wheel, the pin tapping the rim and the chimes for the result and the points |
 | `client/prizes.ts` | The prizes at the end, one by one |
 | `client/main.ts` | The cards, the points that fly and the names. In the look of [the screen kit](../../docs/screen.md) |
 

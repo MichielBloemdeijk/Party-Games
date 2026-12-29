@@ -12,6 +12,7 @@ import type { ElasticState, Fx, Player } from "../schema.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Content } from "../spec.ts";
 import { BandsView, DANGLE } from "./bands.ts";
+import { band } from "./sounds.ts";
 import { Stage } from "./stage.ts";
 
 /** From above a hat is most of what you see, so it is always a lighter shade of the team and never the colour of another one. */
@@ -181,19 +182,21 @@ export class View {
         F.star(at.x, 1, at.y, 1.15);
         if (mine) F.shake(Math.min(0.7, 0.12 + f.power * 0.09));
         else if (f.by === me) F.shake(Math.min(0.35, f.power * 0.06));
-        play("hit", mine || f.by === me ? 1 : near * 0.6, f.power);
+        band("hit", mine || f.by === me ? 1 : near * 0.6, f.power);
         break;
-      case "yank":
+      case "yank": {
+        let saved = false;
         a?.body.act("throw");
         F.ring(at.x, at.y, 1.65, colorOf(state.players.get(f.id)), 0.29);
         for (const to of f.to) {
           const b = this.actors.get(to);
           // Lines along the band, towards the one who pulls.
-          if (b && b.low > 0.25) F.confetti(at.x, 1, at.y, 15);
+          if (b && b.low > 0.25) { saved = true; F.confetti(at.x, 1, at.y, 15); }
           if (b) for (let i = 1; i < 8; i++) F.burst(b.x + ((at.x - b.x) * i) / 8, 0.6, b.y + ((at.y - b.y) * i) / 8, 1, "#ffffff", { a: Math.atan2(at.y - b.y, at.x - b.x), cone: 0.3, speed: 6, up: 0.8, life: 0.25, size: 0.16 });
         }
-        play("dash", mine || f.to.includes(me) ? 1 : near * 0.6);
+        band(saved ? "save" : "yank", mine || f.to.includes(me) ? 1 : near * 0.6);
         break;
+      }
       case "fall": if (mine) { F.shake(0.4); play("down"); } play("fall", mine ? 1 : near); break;
       case "out": if (f.by && state.players.get(f.by)?.team === state.players.get(me)?.team) play("ko"); break;
     }

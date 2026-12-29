@@ -1,3 +1,4 @@
+import { initTones } from "./sounds.ts";
 import { Predict } from "@colyseus/sdk";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { PRACTICE } from "../../../core/shared/match.ts";
@@ -78,7 +79,7 @@ controls.onKey = (code) => {
     if (cls) select.choose(cls);
   }
 };
-startSound();
+startSound(initTones);
 // Phones have little room, so the main menu button also hides the browser's bars where that is possible.
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (touch.active && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
