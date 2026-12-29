@@ -49,7 +49,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `places.ts` | The six places: light, sky, what every block of a map looks like, and everything around the field |
 | `interiors.ts` | Walls, roofs, floors and furniture of houses. Every house and room gets its own colour |
 | `builder.ts`, `bits.ts`, `signs.ts` | Put thousands of small shapes and signs into a few objects |
-| `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down |
+| `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down. On Max, `stamps.ts` redraws the last 4,096 pieces of splats after a graphics reset. Older marks and dried drips can disappear |
 | `drops.ts`, `goo.ts` | Paint that flies around, and paint that runs down your screen |
 | `plants.ts` | Bark, pines, hedges and the logs of the forts |
 | `bunker.ts` | The blow-up bunkers: they fill up, wobble when they are hit, and go soft |
