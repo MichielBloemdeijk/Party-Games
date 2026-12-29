@@ -99,10 +99,20 @@ describe("at the end of a war", () => {
     expect(sim.front!.state.left).toBeLessThan(left);
     expect(know.has("bob")).toBe(true);
   });
-  it("ends by itself, also when nobody says that they are ready", () => {
-    const sim = war(new Set());
+  it("counts the whole practice even when nobody presses Ready", () => {
+    const know = new Set<string>(), sim = war(know);
     for (let i = 0; i < 20 * (LIMIT + COUNT + 2); i++) sim.tick(0.05);
     expect(sim.state.phase).toBe("playing");
+    expect([...know].sort()).toEqual(["ann", "bob"]);
+  });
+  it("lets a latecomer join practice without holding up the original players", () => {
+    const know = new Set<string>(), sim = war(know);
+    sim.addPlayer("eve", "Eve"); sim.enter("eve");
+    expect(sim.war!.sideOf("eve")).toBeGreaterThanOrEqual(0);
+    for (const id of ["ann", "bob"]) sim.setProfile(id, { ready: true });
+    sim.tick(0.05);
+    expect(sim.state.practice).toBe(PRACTICE.over);
+    expect(know.has("eve")).toBe(false);
   });
   it("changes nothing for people who all know it", () => {
     const sim = war(new Set(["ann", "bob"])), left = sim.front!.state.left;
