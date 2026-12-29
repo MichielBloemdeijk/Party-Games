@@ -61,7 +61,7 @@ describe.concurrent("a match that others can join", () => {
     } finally { await guest.close(); await host.close(); }
   }, 180_000);
 
-  inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async () => {
+  inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
     try {
       const { page, errors } = await visit(device, url + "/party?as=host");
@@ -255,7 +255,7 @@ there("Low graphics keeps the same room and controls through repeated network dr
   } finally { await page.close(); }
 }, 45_000);
 
-there("the main menu shows every game", async () => {
+there("the main menu shows every game", async ({ expect }) => {
   const page = await browser!.newPage();
   await page.goto(url);
   await start(page);
