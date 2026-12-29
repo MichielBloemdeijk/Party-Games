@@ -27,13 +27,20 @@ describe("practice of the night bus", () => {
     expect(sim.state.level).toBe(level); expect(sim.state.wheels[0].driver).toBe("");
     expect(Math.hypot(x - p.x, y - p.y)).toBeLessThan(6); expect(others(sim).every((o) => o.x < p.x - 1.5)).toBe(true);
   });
-  it("lets you look first, and nobody takes the wheel or presses STOP before you did it", () => {
+  it("lets you look first, and nobody takes the wheel from you or presses STOP before you did it", () => {
     const seen: Fx[] = [], lesson = lessonOf(live().state, content, "ann", (f) => { seen.push(f); }), at = others(lesson.sim).map((p) => [p.x, p.y]);
     for (let t = 0; t < LOOK - 0.1; t += DT) lesson.step(IDLE, DT);
     expect(others(lesson.sim).map((p) => [p.x, p.y])).toEqual(at);
     for (let t = 0; t < 60; t += DT) lesson.step(IDLE, DT);
-    expect(seen.filter((f) => ["seat", "ding", "lit", "out"].includes(f.k))).toEqual([]);
+    expect(seen.filter((f) => ["ding", "lit"].includes(f.k))).toEqual([]);
+    expect(lesson.sim.state.wheels[0].driver).toBe("");
     expect(lesson.got).toBe(false); expect(me(lesson.sim).up).toBe(0);
+  });
+  it("somebody shows how it goes when you do nothing, and leaves the wheel to you as soon as you come", () => {
+    const seen: Fx[] = [], lesson = lessonOf(live().state, content, "ann", (f) => { seen.push(f); }), s = lesson.sim, go = (secs: number, cmd: () => Command) => { for (let t = 0; t < secs; t += DT) lesson.step(cmd(), DT); };
+    go(LOOK + 5, () => IDLE); expect(seen.some((f) => f.k === "seat")).toBe(false);
+    go(8, () => IDLE); expect(seen.some((f) => f.k === "seat" && f.id !== "ann")).toBe(true); expect(seen.some((f) => f.k === "swing")).toBe(true); expect(lesson.got).toBe(false);
+    go(12, () => play(s)); expect(lesson.got).toBe(true);
   });
   it.each(Object.keys(content.modes))("%s: whoever swings the wheel gets it soon, and then the others play too", (mode) => {
     const match = live(mode), before = JSON.stringify(match.state.toJSON()), seen: Fx[] = [], lesson = lessonOf(match.state, content, "ann", (f) => { seen.push(f); });
