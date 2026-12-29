@@ -68,6 +68,8 @@ export class BreachHud {
   private did = { dig: false, bank: false, forge: false, send: false, ride: 0 };
   /** What stands above a cart: how much is in it. */
   private tags = new Map<number, HTMLElement>();
+  /** Rounds that are over in this match. A draw counts too, and nobody wins that one. */
+  private rounds = { over: 0, phase: "", last: false };
   private refusal = { text: "", until: -1 };
 
   constructor(onMenu: () => void, pick: (k: Kind) => void) {
@@ -110,6 +112,12 @@ export class BreachHud {
     this.t += dt; this.look(content); this.meet(n);
     const self = state.players.get(me)!, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], R = content.world.main, live = state.phase === "playing", say = this.say, teams = Math.floor(mode.teams);
     const wall = mode.prepare - state.timer, cave = wall + mode.fight, playing = live && self.inGame, alive = playing && self.alive;
+
+    if (state.phase !== this.rounds.phase) {
+      if (state.phase === "lobby" || (this.rounds.phase === "results" && this.rounds.last)) this.rounds.over = 0;
+      if (state.phase === "results") { this.rounds.over++; this.rounds.last = state.winner !== "Draw" && !state.winner.endsWith("round"); }
+      this.rounds.phase = state.phase;
+    }
 
     // ---- people
     let i = 0;
@@ -177,7 +185,7 @@ export class BreachHud {
     else if (alive && digging) {
       if (wall <= 10) line = "The wall is about to fall!";
       else if (ride) line = this.did.ride < 5 ? "Steer along the rails. Dash to jump out" : "";
-      else if (byCart < 2.2 && load && loadOf(load) && !load.home && !this.did.send) line = "Walk the cart home, or dash in to ride";
+      else if (this.did.bank && !home && !makeNow && byCart < 2.2 && load && loadOf(load) && !load.home && !this.did.send) line = "Walk the cart home, or dash in to ride";
       else if (home) line = bag < 1 ? "Bring your haul home" : toCart ? "Bag full! Put it in the cart" : "Bag full! Bring it home";
       else if (makeNow && this.best) {
         pic = true;
@@ -197,8 +205,8 @@ export class BreachHud {
     this.pointers.begin(free ? mid : null, block, dt, state.open);
     const to = (k: number, at: Spot | null, icon: string, word: string, color: string, big = 0): void => this.pointers.point(k, at && free ? view.toScreen(at.x, at.y, at === core ? 1.5 : 1.2) : null, icon, word, color, big);
     const foe = alive && state.open && state.safe >= 1 ? this.foe(known, state, self, here) : null, fresh = view.since - R.wallAfter - 0.4;
-    // Right after the wall you see it large in the middle, and then it flies to the edge.
-    const big = fresh > 0 && fresh < 2.6 ? 1 - Math.max(0, (fresh - 2) / 0.6) ** 2 * (3 - 2 * Math.max(0, (fresh - 2) / 0.6)) : 0;
+    // The fight starts as soon as you see your own dwarf again. So it lands at the edge with a bounce, and never stands in the middle.
+    const big = fresh > 0 && fresh < 1.4 ? (1 - fresh / 1.4) ** 2 * (0.75 + 0.25 * Math.cos(fresh * 14)) : 0;
     const back = toCart ? { x: cart!.x, y: cart!.y } : home ? forge ?? core : alarm ? core : null, crafting = !home && makeNow && !atForge ? forge : null;
     to(0, back, alarm ? CORE_ICON : BAG_ICON, alarm ? "Help!" : toCart ? "Cart" : "Home", TEAM_COLORS[self.team]);
     to(1, foe && !alarm && fresh > 0 ? foe.at : null, CORE_ICON, "", foe ? TEAM_COLORS[foe.team] : "#fff", big);
@@ -244,9 +252,9 @@ export class BreachHud {
     this.faces.set(this.folk, skinOf(content)); if (state.phase === "lobby") this.faces.lobby(this.folk);
   }
   private cardOf(content: Content, state: BreachState, goal: number, teams: number): Card {
-    const skin = skinOf(content), won = Array.from({ length: teams }, (_, i) => state.teamWins[i + 1] ?? 0), lesson = practising(), key = [skin, goal, lesson, ...won].join();
+    const skin = skinOf(content), won = Array.from({ length: teams }, (_, i) => state.teamWins[i + 1] ?? 0), lesson = practising(), round = Math.max(won.reduce((a, b) => a + b, 0), this.rounds.over) + 1, key = [skin, goal, lesson, round, ...won].join();
     if (key !== this.cardKey) {
-      this.cardKey = key; const say = this.say, round = won.reduce((a, b) => a + b, 1); this.card = { name: "Breach", icon: GAMES.breach?.rounds?.quick?.icon ?? HAMMER, goal: say("Dig, make gear, then fight!"), about: say("Soon the wall falls. Break their core to stop them coming back."), colors: COLORS[skin] };
+      this.cardKey = key; const say = this.say; this.card = { name: "Breach", icon: GAMES.breach?.rounds?.quick?.icon ?? HAMMER, goal: say("Dig, make gear, then fight!"), about: say("Soon the wall falls. Break their core to stop them coming back."), colors: COLORS[skin] };
       if (lesson) this.card.tip = say("Break the other clan's core to win.");
       else if (goal > 1 && round > 1) { this.card.goal = `Round ${round}`; this.card.tip = `${won.map((n, i) => `${TEAM_NAMES[i + 1]} ${n}`).join(", ")}. First to ${goal} wins`; }
       else if (goal > 1) this.card.tip = `First to ${goal} rounds wins the match`;

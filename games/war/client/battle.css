@@ -12,11 +12,14 @@ body.fight #card:has(.roster, .objective, .ships.legend) {
 body.fight #card .objective .ico { width: 25px; height: 25px; color: var(--accent); }
 body.fight .roster .types { background: #141d40; border-radius: 6px 6px 0 0; }
 body.fight .roster > div { padding: 3px 6px; }
-body.fight .target-hint { margin-left: auto; font: 800 12px/1.1 system-ui, sans-serif; color: var(--accent); text-transform: none; white-space: nowrap; }
-body.fight #card .send button { display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 8px; }
+body.fight .target-hint { margin-left: auto; font: 800 17px/1.1 var(--title); color: var(--accent); text-transform: none; white-space: nowrap; }
+/* Half or all is a switch and no order: white like the lines on the map, never the yellow of a button that does something. */
+body.fight #card .send { grid-template-columns: auto 1fr 1fr; grid-auto-flow: row; gap: 0; align-items: stretch; padding: 3px; border-radius: 12px; background: #0b1030; border: 1px solid #55659f; }
+body.fight #card .send > span { align-self: center; padding: 0 12px 0 9px; font: 700 13.5px/1.1 system-ui, sans-serif; color: #c3cdf5; }
+body.fight #card .send button { display: flex; align-items: center; justify-content: center; gap: 7px; border-radius: 9px; border: 0; background: none; box-shadow: none; color: #c3cdf5; font-size: 15px; }
 body.fight #card .send b { font: 800 18px/1 var(--title); background: #0004; padding: 4px; min-width: 28px; border-radius: 6px; }
-body.fight #card .send button.on { background: var(--gold); color: #261700; border-color: #fff3af; }
-body.fight #card .send button.on b { background: #fff8; }
+body.fight #card .send button.on { background: #f6fbff; color: #0b1030; }
+body.fight #card .send button.on b { background: #0b103022; }
 body.fight #card .ships.pick button { border-radius: 8px; background: radial-gradient(ellipse at 50% 20%, #475897, #192551 78%); }
 body.fight #card .ships.pick button.on { color: #ffe192; border-color: #ffe48c; box-shadow: inset 0 0 0 1px #ffc545; background: radial-gradient(ellipse at 50% 20%, #9a6681, #492c3b 78%); }
 body.fight #card .ships.pick button:hover { filter: brightness(1.16); }
@@ -32,9 +35,23 @@ body.fight #top.collapse { clip-path: none; border-radius: 0 0 14px 14px; }
 @media (max-width: 720px), (max-height: 520px) {
   body.fight .ships svg { width: 27px; height: 27px; }
   body.fight .roster > div { padding: 1px 3px; }
-  body.fight .target-hint { font-size: 11px; }
+  body.fight .target-hint { font-size: 16px; }
   body.fight #card .send button { gap: 4px; }
   body.fight #card .send b { font-size: 16px; }
+}
+/* A narrow card on a phone that lies down. */
+@media (max-height: 520px) {
+  body.fight .target-hint { font-size: 14px; }
+  body.fight #card .send { grid-template-columns: 1fr 1fr; } body.fight #card .send > span { display: none; }
+}
+/* A low card leaves the map the height of an upright phone. */
+@media (max-width: 720px) and (min-height: 521px) {
+  body.fight #card h3 { display: none; }
+  body.fight #card .ships.pick { margin-top: 6px; }
+  body.fight #card .ships.pick button { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: center; text-align: left; min-height: 44px; padding: 3px 6px; }
+  body.fight #card .ships.pick svg { grid-row: 1 / 3; width: 25px; height: 25px; margin: 0; }
+  body.fight #card .ships.pick small { margin: 0; max-width: none; white-space: nowrap; }
+  body.fight #card .roster:has(> :nth-child(2):last-child) { display: none; }
 }
 @media (max-width: 720px) and (min-height: 521px) {
   body.fight:has(#top.collapse) #sides { top: calc(var(--bar) + 63px + env(safe-area-inset-top)); }
@@ -58,7 +75,7 @@ body.fight #sides b { min-width: 2.4em; }
 /* Gold labels are destinations. The dark keycaps name the actual keys. */
 .order-key { display: inline-grid; place-items: center; min-width: 20px; padding: 2px 5px 3px; border-radius: 5px; background: #101636; color: #fff3cb; border: 1px solid #b5c5fc99; box-shadow: inset 0 -2px #050619; font: 800 12px/1.1 system-ui,sans-serif; text-transform: none; letter-spacing: 0; white-space: nowrap; pointer-events: none; }
 #victory footer .order-key { margin-left: 6px; }
-body.touch #hud .order-key, body.touch .mark .order-key, body.touch #hud .first-keys { display: none; }
+body.touch #hud .order-key, body.touch .mark .order-key, body.touch #hud .first-keys, body.touch #bar .key-list { display: none; }
 body.fight #card button:has(.order-key), body.fight #top .find { gap: 6px; }
 body.fight #card .ships.pick button, body.fight #pilot button, body.fight #bar .tool { position: relative; }
 .ships.pick .order-key { position: absolute; top: 4px; left: 4px; }
@@ -88,10 +105,25 @@ body:not(.fight) .dispatch, body.helm .dispatch { display: none; }
   #bar .key-list { padding: 0 5px; }
 }
 @media (max-width: 720px) and (min-height: 521px) {
-  .dispatch { top: auto; bottom: calc(var(--fleet-space, 290px) + 4px); }
+  .dispatch { top: auto; bottom: calc(var(--fleet-space, 226px) + 4px); }
 }
 @media (max-width: 700px) and (max-height: 520px) {
   #bar .key-list { display: none; }
 }
 /* Whose ships these are, in their own shape: colours alone are not enough. */
 .army .who { display: grid; place-items: center; align-self: stretch; margin: -1px 0 -1px -3px; padding: 0 3px; color: var(--own); background: #0b0e1a; border-radius: 5px 0 0 5px; font-size: 11px; } .army .who .crest-of { width: 11px; height: 11px; filter: none; }
+
+/* The places a fleet can go to breathe, and jump up when you just chose how many. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A label is placed with a transform, and scale would move it. So the letters grow. */
+  .mark.arrival { animation: where-to 1.1s ease-in-out infinite; }
+  .where .mark.arrival { animation: where-now .45s cubic-bezier(.2, 1.7, .4, 1) 2, where-to 1.1s .9s ease-in-out infinite; }
+  body.fight .target-hint { transform-origin: 100% 50%; animation: where-hint 1.1s ease-in-out infinite; }
+  @keyframes where-to { 50% { box-shadow: 0 0 0 2px #0b1030, 0 0 0 7px #ffffff66; } }
+  @keyframes where-now { 35% { font-size: 24px; } }
+  @keyframes where-hint { 50% { scale: .93; } }
+}
+/* Nobody can attack this planet for so many seconds. */
+.mark.shielded { z-index: 1; }
+.mark.shielded i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font: 900 15px/1 var(--title); color: #dff6ff; text-shadow: none; background: radial-gradient(closest-side, #12306b 76%, transparent 78%), conic-gradient(#8be0ff calc(var(--k) * 1turn), #0b1030 0); box-shadow: 0 0 0 2px #0b1030; }
+.mark.shielded .ico { width: 13px; height: 13px; margin-bottom: -4px; }

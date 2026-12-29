@@ -89,6 +89,8 @@ test("everybody gets a prize after a battle", () => {
     const s = seen(), ids = Object.keys(s.people), all = battlePrizes(s.story!, ids, sim.front!.state, (id) => sim.war!.sideOf(id), (g) => g);
     expect(new Set(all.map((p) => p.id)).size).toBe(ids.length);
     expect(all.find((p) => p.icon === "👑")!.id).toBe(s.war.sides[s.war.standing].people[0]);
+    expect(all[0].icon).toBe("👑");
+    expect(new Set(all.map((p) => p.title)).size).toBe(all.length);
     expect(all.every((p) => !/NaN|undefined|-\d/.test(p.text))).toBe(true);
   }
 });

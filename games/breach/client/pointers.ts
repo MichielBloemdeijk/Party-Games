@@ -51,7 +51,7 @@ export class Pointers {
     }
     if (best === Infinity) p.how = "feet";
   }
-  /** `s` is where the place itself is on the screen, `big` 0..1 how much it stands large in the middle. */
+  /** `s` is where the place itself is on the screen, `big` 0..1 how much larger it is for a moment. */
   point(k: number, s: Spot | null, icon: string, word: string, color: string, big = 0): void {
     let p = this.list[k]; const me = this.me, on = !!s && !!me && Math.hypot(s.x - me.x, s.y - me.y) > this.block * THERE;
     if (!p) { if (!on) return; const tip = el("u"), i = el("i"), w = el("b"); p = this.list[k] = { root: el("div", { className: "arrow" }, tip, i, w), tip, icon: i, word: w, key: "", x: NaN, y: 0, to: { x: 0, y: 0 }, how: "edge", at: -1 }; p.root.hidden = true; this.root.append(p.root); }
@@ -66,8 +66,8 @@ export class Pointers {
     else if (old >= 0) { this.taken[old].x = p.to.x; this.taken[old].y = p.to.y; } else this.taken.push({ k, x: p.to.x, y: p.to.y });
     const e = Number.isNaN(p.x) ? 1 : 1 - Math.exp(-this.dt * 14); if (Number.isNaN(p.x)) { p.x = p.to.x; p.y = p.to.y; } p.x += (p.to.x - p.x) * e; p.y += (p.to.y - p.y) * e;
     p.root.classList.toggle("feet", feet && big < 0.05);
-    const hop = Math.sin(this.t * 6) * 3, turn = p.how === "over" ? Math.PI / 2 : Math.atan2(s!.y - p.y, s!.x - p.x), R = this.reach * (1 + big * 1.1);
-    const X = p.x + (Math.max(R, Math.min(innerWidth - R, me!.x + Math.cos(a) * this.block * 2.7)) - p.x) * big + Math.cos(turn) * hop, Y = p.y + (Math.max(R, Math.min(innerHeight - R, me!.y + Math.sin(a) * this.block * 2.7)) - p.y) * big + Math.sin(turn) * hop;
-    p.root.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px) scale(${(this.size * (1 + big * 1.1)).toFixed(3)})`; p.tip.style.transform = `rotate(${turn.toFixed(3)}rad)`;
+    const hop = Math.sin(this.t * 6) * 3, turn = p.how === "over" ? Math.PI / 2 : Math.atan2(s!.y - p.y, s!.x - p.x), grown = 1 + big * 0.7, R = this.reach * grown;
+    const X = p.x + (Math.max(R, Math.min(innerWidth - R, p.x)) - p.x) * big + Math.cos(turn) * hop, Y = p.y + (Math.max(R, Math.min(innerHeight - R, p.y)) - p.y) * big + Math.sin(turn) * hop;
+    p.root.style.transform = `translate(${X.toFixed(1)}px, ${Y.toFixed(1)}px) scale(${(this.size * grown).toFixed(3)})`; p.tip.style.transform = `rotate(${turn.toFixed(3)}rad)`;
   }
 }

@@ -50,7 +50,7 @@ export function battlePrizes(s: Story, who: string[], f: Pick<FinaleState, "winn
   const final = f.swept ? end.map((v, i) => (i === f.winner ? Infinity : v)) : end, turn = s.acts[1] === undefined ? final : s.crowns[Math.floor(s.acts[1] / STEP)] ?? final;
   // How many sides were ahead: 0 is the best place.
   const rank = (at: number[], id: string) => at.filter((v) => v > (at[sideOf(id)] ?? 0)).length, last = end.length - 1;
-  return handOut(s, who, [
+  const all = handOut(s, who, [
     ["👑", "The last one laughing", (id) => (sideOf(id) === f.winner ? 1 : 0), 1, (_v, id) => f.swept ? "Held every planet at the end." : `Won the battle with ${some(Math.round(end[sideOf(id)] ?? 0), "crown")}.`],
     ["🚀", "From the back", (id) => rank(turn, id) - rank(final, id), 2, (v) => `Overtook ${some(v, "other")} after the first act.`],
     ["🎈", "Peaked too early", (id) => rank(final, id) - rank(turn, id), 2, (v) => `Lost ${some(v, "place")} after the first act.`],
@@ -60,4 +60,16 @@ export function battlePrizes(s: Story, who: string[], f: Pick<FinaleState, "winn
     ["🕳️", "Black hole snack", (id) => (last > 1 && rank(final, id) === last ? 1 : 0), 1, () => "Finished last. The black hole says thanks."],
     usual.winner, usual.loser, usual.average,
   ], nameOf);
+  // Whoever has nothing yet gets something that is true about their own battle, and never the same as somebody else.
+  const order = [...who].sort((a, b) => rank(final, a) - rank(final, b)), crowns = (id: string) => Math.round(end[sideOf(id)] ?? 0), best = (id: string) => Math.round(s.crowns.reduce((m, at, i) => Math.max(m, i ? (at[sideOf(id)] ?? 0) - (s.crowns[i - 1][sideOf(id)] ?? 0) : 0), 0)), left = [...PLACES];
+  for (const p of all.filter((p) => p.title === "Was also there")) {
+    const next = left.shift(); if (!next) break;
+    const place = rank(final, p.id) + 1;
+    [p.icon, p.title] = next;
+    p.text = best(p.id) > 4 ? `Won ${best(p.id)} crowns in ten seconds.` : `Number ${place} of ${end.length}, with ${some(crowns(p.id), "crown")}.`;
+  }
+  // The best first.
+  return all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
+/** For whoever won nothing else in a battle. */
+const PLACES: [icon: string, title: string][] = [["🛡️", "Held the line"], ["🧭", "Took the scenic route"], ["☄️", "Loud but short"], ["🌱", "Next time for sure"], ["🔭", "Saw it coming"], ["🧲", "Trouble finds them"], ["🪐", "Nice planet, though"], ["🍿", "Best seat in space"]];

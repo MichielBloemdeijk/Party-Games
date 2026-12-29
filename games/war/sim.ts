@@ -661,7 +661,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const s = this.front!.state;
     this.state.front = JSON.stringify({
       act: s.act, acts: s.acts, left: r1(s.left), phase: s.phase, winner: s.winner, crowns: s.crowns.map(r1), pause: r1(Math.max(0, this.pause)),
-      tiebreak: this.front!.tiebreak(), swept: s.swept, grip: s.grip && { side: s.grip.side, left: r1(s.grip.left) },
+      ...(s.shield && { shield: r1(s.shield) }), tiebreak: this.front!.tiebreak(), swept: s.swept, grip: s.grip && { side: s.grip.side, left: r1(s.grip.left) },
       moves: s.moves.map((m) => ({ ...m, at: Math.round(m.at * 1000) / 1000, army: small(m.army) })),
       nodes: s.nodes.map((n) => ({ ...n, ready: 0, armies: Object.fromEntries(Object.entries(n.armies).filter(([, a]) => sizeOf(a) > 0).map(([i, a]) => [i, mapArmy(a)])) })),
     } as Front);

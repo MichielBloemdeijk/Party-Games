@@ -621,8 +621,11 @@ function turnNow(w: World, v: Seen, o: number, act: boolean): Parameters<Coach["
   if (sim) goal = sim.won ?? sim.target;
   else if (suns && act && selected >= 0) for (const i of reach(w, selected, powerCache(w)).keys()) { const s = (v.owners[i] === o ? -5 : v.owners[i] ? 1 : 2) + (state.land[i] === LAND.GIANT ? 2 : 0) - (fire().has(i) ? 6 : 0) - (seenWell(i) ? 0 : 3); if (s > best) { best = s; goal = i; } }
   if (suns) state.suns.forEach((n, i) => { if (n && (sun < 0 || distance(i, view.near()) < distance(sun, view.near()))) sun = i; });
-  const site = chosen && act ? [...sites(w, o, chosen, powerCache(w)).keys()].filter((i) => state.owners[i] === o && !v.ships[i] && !p!.moves.some((m) => m.from === i) && !(v.builds[i] & BUILD.CORE)).sort((a, b) => view.project(b).y - view.project(a).y)[0] ?? -1 : -1;
-  return { practice: !!sim, got: !!lesson?.got, win: real?.suns ? "Most stars wins" : real?.dominion ? `${real.dominion}% wins` : "Now conquer the rest", planning: act, suns: suns && !menu?.visible, round: state.round, fleet: all[0] ?? -1, selected, goal, moved: !!p?.moves.some((m) => !m.fresh), canBuy: act && p!.energy >= costOf(w, o, "ship1"), bought: act && p!.energy < (self_()?.energy ?? 0), chosen: !!chosen, site, hand: act && !!p!.hand.length && !p!.card, sun, left: sun >= 0 ? state.suns[sun] : 0 };
+  // The first fleet that you buy takes a free star next to your land. Only without one it stands on a star of your own.
+  const good = (i: number) => (state.owners[i] ? 0 : 6) + (state.land[i] === LAND.GIANT ? 1 : 0) - (fire().has(i) ? 6 : 0) - (seenWell(i) ? 0 : 3) + view.project(i).y / innerHeight;
+  const site = chosen && act ? [...sites(w, o, chosen, powerCache(w)).keys()].filter((i) => !v.ships[i] && (state.owners[i] !== o || !(v.builds[i] & BUILD.CORE)) && !p!.moves.some((m) => m.from === i || m.to === i)).sort((a, b) => good(b) - good(a))[0] ?? -1 : -1;
+  const gains = (i: number) => i >= 0 && !state.owners[i], wasted = !!p?.canUndo && !!p.moves.length && p.moves.every((m) => !m.fresh && state.owners[m.to] === o);
+  return { practice: !!sim, got: !!lesson?.got, win: real?.suns ? "Most stars wins" : real?.dominion ? `${real.dominion}% wins` : "Now conquer the rest", planning: act, suns: suns && !menu?.visible, round: state.round, fleet: all[0] ?? -1, selected, goal, moved: !!p?.moves.some((m) => !m.fresh), canBuy: act && p!.energy >= costOf(w, o, "ship1"), bought: act && p!.energy < (self_()?.energy ?? 0), chosen: !!chosen, site, gains: gains(chosen ? site : goal), wasted, hand: act && !!p!.hand.length && !p!.card, sun, left: sun >= 0 ? state.suns[sun] : 0 };
 }
 const self_ = () => state.players.get(me);
 let extraKey = "";

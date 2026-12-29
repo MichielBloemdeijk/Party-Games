@@ -232,6 +232,7 @@ body:has(#fl-hint:not([hidden])) #tip { visibility: hidden; }
 #fl-hint b { font-size: 19px; }
 #fl-hint strong { color: #86ffd5; }
 #fl-hint span { color: #e1dcff; margin-top: 5px; }
+#fl-hint.short { max-width: calc(100vw - 16px); padding: 6px 13px; } #fl-hint.short span { display: none; } #fl-hint.short :is(b, strong) { display: inline; font-size: 15px; } #fl-hint.short strong { margin-left: 9px; }
 #fl-hint em { margin-top: 6px; color: var(--bolt); font-style: normal; }
 @media (max-width: 1050px) {
   #bar .items:is(.n8,.n9) .item > b { font-size: clamp(9px, 1.1vw, 12px); }

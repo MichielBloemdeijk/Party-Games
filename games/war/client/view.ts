@@ -188,6 +188,8 @@ export class WarView {
   private level = 0;
   /** How far the whole map is turned. */
   swing = 0;
+  /** How many pixels of the map were still under a panel after the last fit. */
+  private covered = 0;
   /** Moves the camera so that these places fit between the panels, as big as they can. The corners of the map are empty, so panels may be there. */
   fit(at: { x: number; y: number; z: number }[], most = this.front && tall() ? FAR * 1.8 : FAR): void {
     if (!at.length) return;
@@ -219,7 +221,7 @@ export class WarView {
       if (left < least) { least = left; best = { ...o }; }
       if (left < 2) break;
     }
-    this.goal = { ...best }; this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.target = null;
+    this.covered = least; this.goal = { ...best }; this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.target = null;
     this.place(this.look);
   }
   /** Everything, or only these planets and homes. Homes are below zero: -1 is the first side. */
@@ -236,7 +238,7 @@ export class WarView {
   /** Turns the map so that everything on it gets as big as it can be. Homes stand in a ring, and on a wide screen two of them would be behind the panels. */
   widest(): void {
     let best = 0, most = 0;
-    for (const turn of TURNS) { this.swing = turn; this.show(); const gap = this.gap() * (turn ? 1 : 1.04); if (gap > most) { most = gap; best = turn; } }
+    for (const turn of TURNS) { this.swing = turn; this.show(); const gap = this.gap() * (turn ? 1 : 1.04) / (1 + this.covered / 8); if (gap > most) { most = gap; best = turn; } }
     this.swing = best;
   }
   /** The smallest distance in pixels between two things to tap, when the camera has arrived. */
@@ -388,10 +390,10 @@ export class WarView {
     this.front = front; this.brave = war.sides.map((_, k) => brave(front, k)); this.allies = seen.war.pacts ?? [];
     if (!this.contextLost) this.drawLanes(seen, front, colors, marks.side ?? -1);
     const mapIndex = (i: number) => i < war.planets.length ? i : war.planets.length - 1 - i;
-    this.drawRoutes(front ? [...marks.targets].map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes);
+    this.drawRoutes(front ? [...marks.targets].filter((i) => front.nodes[marks.selected]?.next.includes(i)).map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes);
     this.last_ = seen; this.sail(seen);
     for (const m of this.shields) if (m) m.visible = false;
-    if (!front) war.planets.forEach((p, i) => { if (!p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
+    war.planets.forEach((p, i) => { if (front ? !front.shield || front.nodes[i].owner < 0 || front.nodes[i].gone : !p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
     if (!this.lit) this.open = !front && marks.reach.size ? marks.reach as Set<number> : null; this.asked.clear(); for (const i of [marks.selected, marks.hover ?? -1, marks.mine]) if (i >= 0) this.asked.add(i);
     this.drawRings(seen, front, marks);
     const host = war.host, busy = seen.stage === "play" && !front && host >= 0;
