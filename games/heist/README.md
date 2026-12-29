@@ -41,6 +41,8 @@ The last moment goes in slow motion, the doors slam shut, and everybody sees who
 
 **Finding a route.** Walk straight through the entrance in front of your car for a first pickup. Every crew has a clear path back out. The open halls connect the street doors, so you can go around a guard. Look for an unlocked way through before picking a lock for a shortcut.
 
+**Master key.** Tap the map or press M to follow the route. Walk over the floating gold key to give your crew access to every locked door, including the vault. Tap **Unlock** at the door. You can still pick locks without the key. Carrying loot or hearing the alarm switches the route back to your car.
+
 ### Things to do
 
 Nobody has a fixed role, so a crew can split up as it likes.
@@ -79,6 +81,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | Path | What it does |
 |---|---|
 | `place.ts` | Makes a building: rooms, doors, loot, guards, the road and the cars. Out of several tries it keeps the one where every crew is about as close to the loot |
+| `keys.ts`, `client/keys.ts`, `client/route.ts` | Crew key placement, the gold key stand and live floor plan |
 | `ground.ts` | What is in the way right now, what can be seen from where, and the way to somewhere |
 | `body.ts` | Big things that turn, slide and bump, and where the people around them stand |
 | `move.ts` | Walking and dashing, the same on the server and in the browser |

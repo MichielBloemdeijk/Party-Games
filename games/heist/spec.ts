@@ -18,6 +18,7 @@ export const SPEC = {
     accel: num(42, 5, 200),
     dashSpeed: num(12, 1, 40), dashTime: num(0.18, 0.02, 1), dashCooldown: num(2.2, 0, 20),
     reach: num(1.15, 0.3, 4, "How far away you can grab something"),
+    keyReach: num(1.15, 0.4, 2, "How close to walk to collect your crew’s master key"),
     alone: num(0.36, 0.05, 1, "Speed of something heavy for every person that is missing. 1 = they are not needed"),
     turn: num(2.4, 0.2, 10, "How fast something big can turn, in radians per second"),
     bump: num(1.5, 0, 10, "How hard something has to hit a wall before it breaks a bit"),

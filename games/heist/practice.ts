@@ -153,6 +153,7 @@ export class PracticeSim extends HeistSim {
 /** Practice of the match that `live` is about to be. It never touches that. */
 export function lessonOf(live: HeistState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
   const { name, skin, color, team } = live.players.get(me)!, copy = structuredClone(content), { mode, level, place } = live, seats = [...live.cars].map((c) => Math.max(1, Math.min(3, c.seats))), mine = Math.max(1, Math.min(seats.length, team));
+  const keys = [...live.cars].map(({ keyX, keyY }) => ({ keyX, keyY }));
   // Only you decide when something happens.
   Object.assign(copy.modes[mode], { countdown: 0, quiet: 600, getaway: 300, chase: Math.max(8, copy.modes[mode].chase), timeLimit: 0 });
   Object.assign(copy.world.main, { slowAt: 0, bumpers: 0 });
@@ -169,6 +170,7 @@ export function lessonOf(live: HeistState, content: Content, me: string, show: (
         sim.setBots(seats[mine - 1] ?? 1); sim.setBotLevel("easy");
       }
       sim.begin(me, mine);
+      sim.state.cars.forEach((car, i) => Object.assign(car, keys[i]));
       return sim;
     },
     over: (sim) => sim.done,

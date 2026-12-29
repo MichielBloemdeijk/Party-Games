@@ -57,6 +57,7 @@ export type Guard = SchemaType<typeof Guard>;
 
 export const Car = schema({
   seats: t.uint8().default(1),
+  keyX: t.float32().default(-1), keyY: t.float32().default(-1), hasKey: t.boolean().default(false),
   total: t.float32().default(0),
   things: t.uint8().default(0),
   haul: t.float32().default(0), // value of the next item a thief can take
@@ -109,6 +110,7 @@ export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 
 /** One-shot effects. `id` is a player, a loot or a car, `n` a number that matters, `a` a direction. */
 export type Fx =
+  | { k: "master"; id: string; x: number; y: number; n: number; a: number }
   | { k: "grab" | "drop" | "throw" | "catch" | "load" | "steal" | "bump" | "heave" | "honk" | "bite" | "wake" | "splash"
     | "open" | "ram" | "whistle" | "shove" | "spot" | "caught" | "free" | "wriggle" | "camera" | "phone" | "dark" | "alarm"
     | "sit" | "pull" | "kick" | "go" | "bin" | "cling" | "fall" | "cone" | "hit" | "tally" | "tick" | "smash" | "laser" | "full" | "shut" | "tug" | "prize" | "belt" | "spill" | "junk" | "ram2" | "block" | "shortcut"; id: string; x: number; y: number; n: number; a: number }
