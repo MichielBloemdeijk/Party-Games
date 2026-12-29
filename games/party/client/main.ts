@@ -15,7 +15,9 @@ import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { closeNight, nightButton } from "../../../core/client/night.ts";
 import { face } from "../../../core/client/portraits.ts";
+import { openPane } from "../../../core/client/records.ts";
 import { Session, giveStake, saved, startSound } from "../../../core/client/session.ts";
+import { steer } from "../../../core/client/steer.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { LAWS } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
@@ -88,6 +90,12 @@ addEventListener("keydown", (e) => {
   const n = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1;
   if (seen?.stage === "vote" && !seen.tournament && seen.options[n] && !menu?.visible) vote(n);
 });
+// Between the games the arrow keys and a controller choose too. A round has the controller for itself.
+if (menu) steer({
+  root: () => (!seen || menu.visible || openPane() || !document.getElementById("admin")?.hidden || (round.frame && !round.waits) ? null : $("hud")),
+  first: () => $("hud").querySelector<HTMLElement>(".option.on:not(:disabled), .option:not(:disabled), .laws button, .big:not(:disabled)"),
+  back() {}, plus: () => { menu.open = true; },
+});
 room.onMessage("fx", (all: Fx[]) => { if (!round.frame && !document.hidden) for (const f of all) if (f.k === "vote" && f.id !== me) tick(); else if (f.k === "law") chord(true); });
 
 // ---------------------------------------------------------------- what is on the screen
@@ -147,6 +155,8 @@ let built = "";
 function build(): void {
   const s = seen!, cards = $("cards"), dock = $("dock");
   // Cards come in once, and not again with every vote.
+  // The buttons below are made again when somebody else is ready, and whoever had chosen one keeps it.
+  const kept = dock.contains(document.activeElement) && document.activeElement!.classList.contains("big");
   const now = `${s.round} ${part} ${s.options.join()}`, fresh = now !== built, laws = part === "vote" && !!me && s.writer === me && !s.law;
   cards.className = part;
   // Do not replace the law buttons underneath a finger, either.
@@ -154,7 +164,7 @@ function build(): void {
   $("hud").classList.toggle("seen", !fresh); $("hud").classList.toggle("choosing", laws); built = now;
   if (part === "vote") {
     const chosen = s.here.filter((id) => id in s.votes).length;
-    const hint = !mine() ? "Everybody is voting" : s.votes[me] === undefined ? "Tap a game to add a ticket" : `${chosen} of ${s.here.length} voted`;
+    const hint = !mine() ? "Everybody is voting" : s.votes[me] === undefined ? "Pick a game to add a ticket" : `${chosen} of ${s.here.length} voted`;
     if (s.tournament) {
       top(title(ticket(s.tournament.games[s.round - 1]).title), el("p", {}, clock, "Time for a law"));
       cards.replaceChildren();
@@ -203,6 +213,7 @@ function build(): void {
     else if (mine()) dock.append(el("p", {}, s.tournament ? "The host can start a rematch" : "The host can start another party"));
     if (!watch) dock.append(nightButton());
   }
+  if (kept) dock.querySelector<HTMLElement>(".big:not(:disabled)")?.focus({ preventScroll: true });
 }
 /** Equal points in the final order. This says what put somebody above the next one, by the same rules as `ranking` in sim.ts. */
 function decided(i: number): string {
