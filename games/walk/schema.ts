@@ -25,6 +25,7 @@ export const Player = schema({
   // Set by the server
   seat: t.uint8().default(0), // at this wheel, from 1
   up: t.float32().default(0), // out: seconds until they are back on the floor
+  bag: t.uint8().default(0), // carries this suitcase, from 1
   way: t.uint8().default(0), // how they went out: 0 front, 1 left, 2 right
   pull: t.float32().default(0), // how far they are with pulling the driver out
   place: t.uint8().default(0),
@@ -43,6 +44,18 @@ export const Wheel = schema({
 }, "Wheel");
 export type Wheel = SchemaType<typeof Wheel>;
 
+/** A suitcase. It slides through the bus, somebody carries it, or it flies. */
+export const Case = schema({
+  x: t.float32().default(0), y: t.float32().default(0), vx: t.float32().default(0), vy: t.float32().default(0),
+  /** Who carries it, and who threw it. */
+  who: t.string().default(""), by: t.string().default(""),
+  /** Seconds that it still flies, and seconds until it falls into the bus. */
+  fly: t.float32().default(0), up: t.float32().default(0),
+  /** From the crow, for whoever is behind. There is one at most, and it is always the last of the list. */
+  gold: t.boolean().default(false),
+}, "Case");
+export type Case = SchemaType<typeof Case>;
+
 export const BusState = schema({
   ...matchFields({ mode: "night", level: "heath", bots: 5 }),
   players: t.map(Player),
@@ -56,9 +69,12 @@ export const BusState = schema({
   /** How big the bus is, and where the poles are: "x y,x y". */
   long: t.float32().default(12.5), wide: t.float32().default(5.2), poles: t.string().default(""),
   wheels: t.array(Wheel),
+  cases: t.array(Case),
   /** The buttons that are lit. -1 is none. See buttonAt. */
   lit: t.int8().default(-1), lit2: t.int8().default(-1),
   what: t.uint8().default(REST), since: t.float64().default(0),
+  /** How often the price of the button went up already. */
+  grown: t.float32().default(0),
   /** Who pressed, which button, and how many people flew out. */
   by: t.string().default(""), pressed: t.int8().default(-1), hits: t.uint8().default(0),
   /** The last stop of the ride. Nobody pressed it. */
@@ -82,16 +98,25 @@ export type Fx =
   | { k: "swing"; id: string; way: number; power: number; wheel: number }
   | { k: "honk"; id: string }
   | { k: "lit" }
+  /** A hand on the red button. It rings as soon as they let go. */
+  | { k: "cover"; id: string; button: number }
+  /** Off the button again, because of `by`. */
+  | { k: "off"; id: string; by: string; x: number; y: number }
   /** `late` let go just before, `ago` seconds before the bell. */
   | { k: "ding"; id: string; button: number; late: string; ago: number }
   | { k: "brake"; last: boolean }
   /** Somebody flew out. `by` gets the points, `took` tore them off, `n` is the how manieth of this stop. */
-  | { k: "out"; id: string; by: string; n: number; points: number; took: string; way: number; x: number; y: number; drove: boolean }
-  | { k: "stop"; id: string; n: number; points: number }
+  | { k: "out"; id: string; by: string; n: number; points: number; took: string; way: number; x: number; y: number; drove: boolean; /** They wore the crown. */ crown: boolean }
+  | { k: "stop"; id: string; n: number; points: number; /** Nobody else is left in the bus. */ sweep: boolean }
   | { k: "shove"; id: string; to: string; x: number; y: number; a: number; /** Off a pole. */ off: boolean; how: "shove" | "drop" }
   | { k: "whiff" | "grab" | "slip" | "land"; id: string; x: number; y: number }
   | { k: "splat"; id: string; by: string; x: number; y: number; way: number }
-  | { k: "points"; id: string; n: number; to: string; why: "wheel" | "stay" | "shove" | "swing"; x: number; y: number }
+  | { k: "points"; id: string; n: number; to: string; why: "wheel" | "stay" | "shove" | "swing" | "case" | "gold"; x: number; y: number }
+  | { k: "lift" | "throw"; id: string; x: number; y: number; n: number }
+  /** A suitcase hit somebody. `seat` is out of the seat, and "" as `id` means that the bus did it. */
+  | { k: "bump"; id: string; to: string; x: number; y: number; a: number; off: boolean; seat: boolean; /** Somebody threw it. */ thrown: boolean; gold: boolean }
+  /** The crow brings something for whoever is last. */
+  | { k: "gold"; id: string }
   | { k: "stage"; n: number }
   | { k: "ride"; n: number; twist: string }
   | { k: "over"; n: number }

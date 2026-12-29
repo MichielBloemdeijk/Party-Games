@@ -77,7 +77,7 @@ const road: Road = {
   get car() { return content!.classes[state.players.get(me)!.cls] ?? Object.values(content!.classes)[0]; },
   get frozen() { return state.phase === "countdown" || (state.phase === "playing" && (state.stage === "intro" || state.stage === "lights")); },
   get draft() { return state.players.get(me)!.draft; }, get wing() { return state.players.get(me)!.wing; }, get slow() { return state.players.get(me)!.slow; },
-  get help() { return state.players.get(me)!.help * content!.world.main.catchUp; },
+  get help() { return state.players.get(me)!.help * content!.world.main.catchUp; }, get use() { return state.final ? content!.world.main.lastUse : 1; },
 };
 /** Do you drive yourself now? After the finish the car goes on by itself, and then it is just one of the others. */
 const driving = (): boolean => { const p = state.players.get(me); return !!p?.inGame && !p.time && (state.phase === "countdown" || (state.phase === "playing" && state.stage !== "table")); };
@@ -113,7 +113,7 @@ function frame(now: number): void {
   view.target = me;
   help.set(rulesText(settings, shown, touch.active));
   menu.update(state as never, content! as never, me); if (menu.visible) garage.update(content!, real);
-  touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table", exact.power / 100, !!self.item && !self.roll);
+  touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table" && !(real.time > 0), exact.boosting || exact.power > settings.drive.main.boostFrom, !!self.item && !self.roll);
   // The first lap says that you can pull to brake.
   touch.teach(!!lesson || (state.race === 0 && real.lap <= 1 && state.stage === "race"));
   if (view.things) view.things.cars = list;
@@ -126,4 +126,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { race: { room, state, me, view, menu, touch, controls, predict, input, all, reconciler: () => mine, lesson: () => lesson, content: () => content } });
+Object.assign(window, { race: { room, state, me, view, hud, menu, touch, controls, predict, input, all, reconciler: () => mine, lesson: () => lesson, content: () => content } });

@@ -71,7 +71,9 @@ A game can have more rooms that are always open, with their own rules and settin
 
 ## The main menu
 
-`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **My ship** walks you straight into your own ship, without a lobby, because it is a place to live and not a game. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **One game** has two groups: the big games, and the minigames each with its own picture. That second group is every round of a game with `"collection": true` in its `game.json`, and a link such as `/minigames?play=rocket` opens the lobby with that one chosen. The host has the same screen in the lobby, under **What do we play?** (`core/client/browse.ts`), and takes everybody along to another game. And **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** leads the row and opens the campaign lobby. **Party** asks how you want to play. **Vote each round** opens the regular Party lobby. **Tournament** goes to the same lobby with `#tournament`. Party clears that request on arrival. Only the host of an idle lobby can open the playlist. If friends already have a room, the Party tile takes you to them. Any game with `rounds` in its `game.json` can take part.
+
+**My ship** walks you straight into your own ship, without a lobby. **One game** has two groups: the big games, and the minigames each with its own picture. That second group is every round of a game with `"collection": true` in its `game.json`, and a link such as `/minigames?play=rocket` opens the lobby with that one chosen. The host has the same screen in the lobby, under **What do we play?** (`core/client/browse.ts`), and takes everybody along to another game. And **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
 
 The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
@@ -118,6 +120,12 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - A permanent room can implement `onAchievements(player, badges)` to hear which achievements a player has on arrival and whenever they earn another. The server sends only completed badges, each with a game and an id. An empty game means an achievement across games.
 - **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
+
+## Bags and loot boxes
+
+Every match that counts brings something for your [ship](../games/ship/README.md). The front door tells the ship about each result (`core/server/loot.ts`), and the ship keeps a pile for everybody, also while they are elsewhere. A ship that is not running yet hears it later. Rounds that one game plays for another don’t count: the match they belong to does.
+
+`core/client/loot.ts` shows the button that opens everything, on the results and in the lobby. A game gets it by itself. It asks `POST /loot` with the code of the player, and the opening lies over the page, so nobody leaves the game for it. **My ship** in the lobby works the same way: when the match starts, you are back in time.
 
 ## Leaderboards
 
@@ -188,6 +196,8 @@ Two copies of the same game in the same folder save to the same file, so don't e
 A game that is about the other games can ask for one round of them, without importing them: `ask()` starts it, and `onRound()` hears where it is and in the end who came where (`core/shared/round.ts`). The front door passes this on, because every game has its own process.
 
 Only games started together offer rounds to each other. For example, with `npm run dev party crumble`, the vote offers only Crumble rounds. With Party alone, luck decides the places.
+
+Each round in `game.json` can offer a `tournament` menu with modes, named maps and time limits in seconds. These choices only apply when a host schedules that round. The vote and campaign pools still use the original keys. A variant inherits the round's shorter settings unless it supplies its own `set`. A fixed map takes priority over a random draw. A game with matching fixed teams can play with the same partners as the tournament.
 
 - The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
 - There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`. An abandoned round can return an empty order so the caller can continue without awarding a win or recording a match.

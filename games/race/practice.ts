@@ -20,7 +20,7 @@ const MISSED = 50, FAR = 420;
 /** The battery once you drifted, and seconds of boosting that count. */
 const FULL = 100, BOOSTED = 0.35;
 /** Where the others are, in metres after the corner. */
-const OTHERS = [75, 135, 180];
+const OTHERS = [58, 125, 180];
 
 /** The corner that shows it best: road before it, a straight after it, and not too tight. */
 export function schoolOf(t: Track, all: readonly Corner[]): Corner {
@@ -92,6 +92,8 @@ export class PracticeSim extends RaceSim {
     // Until you know how it works they wait for you, and then they drive slowly.
     if (this.step < 3 && this.set) for (const [id, m] of this.meta) if (id !== this.me && !m.brain) { const p = this.state.players.get(id)!; this.apply(id, this.step === 2 && this.since > this.wait ? cruise(this, p) : { ...IDLE, brake: true }, dt); }
     super.tick(dt);
+    // Empty before you are past somebody? Then you get another one, because the lesson says to boost.
+    if (this.set && this.step === 2) { const p = this.state.players.get(this.me); if (p && p.power < 6 && !this.passed) p.power = FULL; }
     if (this.set && this.step === 1) { if (this.sparks) this.had = true; else if (this.had && !this.state.players.get(this.me)?.drift) this.sparked = true; }
   }
   /** You drifted: the battery is full, and somebody is right in front of you. */
@@ -106,7 +108,7 @@ export class PracticeSim extends RaceSim {
 export function lessonOf(live: RaceState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
   const { name, skin, color, cls } = live.players.get(me)! as Player, copy = structuredClone(content), { mode, level } = live;
   // One endless race without help for whoever is behind, because everybody is close here.
-  Object.assign(copy.modes[mode], { winBy: "none", countdown: 0, timeLimit: 0, races: 1, items: false }); copy.world.main.catchUp = 0;
+  Object.assign(copy.modes[mode], { winBy: "none", countdown: 0, timeLimit: 0, races: 1, items: false }); copy.world.main.catchUp = 0; copy.world.main.loneTime = Infinity;
   // A little kinder than the race: the first sparks come sooner, and the tyres hold better.
   copy.drive.main.stage1 *= 0.75; for (const c of Object.values(copy.classes)) c.grip *= 1.22;
   return new Lesson<PracticeSim, Fx>(me, {

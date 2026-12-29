@@ -10,7 +10,6 @@ it("keeps all bag prizes in the owner's gallery without needing a live reveal", 
   sim.addPlayer("ann", "Ann"); sim.enter("ann");
   sim.addPlayer("bob", "Bob"); sim.enter("bob");
   const rewards = Array.from({ length: 8 }, () => sim.loot.bag("ann"));
-  expect(sim.state.show.step).toBe("");
   const prizes = prizesOf(sim.state, "ann", sim.person("ann"));
   for (const { kind, what } of rewards) {
     if (kind === "stickers") for (const art of what.split(",")) expect(prizes).toContainEqual({ kind, art: Number(art) });

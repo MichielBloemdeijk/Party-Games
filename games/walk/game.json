@@ -26,7 +26,11 @@
         "forest",
         "coast"
       ],
-      "icon": "<path d=\"M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm0 3a8 8 0 1 1 0 16 8 8 0 0 1 0-16z\"/><circle cx=\"12\" cy=\"12\" r=\"5.5\"/>"
+      "icon": "<path d=\"M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm0 3a8 8 0 1 1 0 16 8 8 0 0 1 0-16z\"/><circle cx=\"12\" cy=\"12\" r=\"5.5\"/>",
+      "tournament": {
+        "maps": {"heath": "Purple Heath", "forest": "Pine Forest", "coast": "Sea Road"},
+        "seconds": [45, 60, 90]
+      }
     }
   }
 }

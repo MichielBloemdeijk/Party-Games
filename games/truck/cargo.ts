@@ -3,15 +3,16 @@ import { boxAt, rough } from "./drive.ts";
 import { Spill, type Player, type Trailer } from "./schema.ts";
 import type { TruckSim } from "./sim.ts";
 
-export const WAKE = 3.6;
+/** Seconds of panic. It goes faster when you drive smoothly. */
+export const WAKE = 6;
 /** Seconds of deep sleep after that. */
 const NAP = 4;
 /** What a load does on the way, and what that costs. */
 export class Cargo {
   private readonly sim: TruckSim;
   private spills = 0;
-  /** Per trailer: until when it does not fall over again and sleeps through everything, for how long nothing went wrong, and where it last left soup. */
-  private readonly last = new Map<string, { fell: number; x: number; y: number; kick: number; v: number; nap: number; calm: number }>();
+  /** Per trailer: until when it does not fall over again and sleeps through everything, for how long nothing went wrong, when it nearly broke, and where it last left soup. */
+  private readonly last = new Map<string, { fell: number; x: number; y: number; kick: number; v: number; nap: number; calm: number; scared: number }>();
   constructor(sim: TruckSim) { this.sim = sim; }
 
   /** A new match reuses trailer ids, including the first giraffe in practice. */
@@ -20,8 +21,12 @@ export class Cargo {
   /** Part of the load is gone. */
   lose(t: Trailer, part: number): void {
     if (part <= 0) return;
-    t.left = Math.max(this.sim.loadDef(t.kind).least, t.left - part);
-    const l = this.last.get(this.sim.state.players.get(t.by)?.trailer ?? ""); if (l) l.calm = 0;
+    const { sim } = this, { least, bursts } = sim.loadDef(t.kind), p = sim.state.players.get(t.by), l = this.last.get(p?.trailer ?? ""), left = t.left - (bursts && t.left < least + 0.2 ? part / 2 : part);
+    if (l) l.calm = 0;
+    // The first time that it would break it only just holds, and everybody gets a fright. Then there is a moment to do better.
+    if (l?.scared && sim.now < l.scared + sim.rules.fright) return;
+    if (bursts && p && l && !l.scared && sim.rules.fright && left <= least) { l.scared = sim.now; t.left = Math.min(t.left, least + 0.1); sim.fx("fright", t.by, boxAt(p, -5), 0, t.kind); return; }
+    t.left = Math.max(least, left);
   }
 
   step(dt: number): void {
@@ -32,10 +37,10 @@ export class Cargo {
       if (!t) continue;
       const K = sim.loadDef(t.kind), g = sim.country.ground(p.x, p.y), bad = rough(g, sim.country) && Math.abs(p.v) > 6, over = Math.abs(p.sway) - 1;
       let l = this.last.get(p.trailer);
-      if (!l) this.last.set(p.trailer, (l = { fell: 0, x: p.x, y: p.y, kick: 0, v: p.v, nap: 0, calm: 0 }));
+      if (!l) this.last.set(p.trailer, (l = { fell: 0, x: p.x, y: p.y, kick: 0, v: p.v, nap: 0, calm: 0, scared: 0 }));
       // One piece at a time, with a moment to do better in between.
       if (over > 0 && K.spill && sim.now > l.fell) { l.fell = sim.now + 2.5; this.lose(t, K.spill * (0.5 + over)); sim.fx("tumble", id, boxAt(p, -5), over); }
-      if (bad && K.rough) this.lose(t, K.rough * dt);
+      if (bad && K.rough && Math.abs(p.v) > sim.rules.grass) this.lose(t, K.rough * dt);
       // Whoever drives well for a while gets some of it back.
       if (Math.abs(p.sway) < 0.75 && p.v > 8 && (l.calm += dt) > 5 && t.left < 0.97) t.left = Math.min(0.97, t.left + 0.012 * dt);
       if (K.bursts && t.left <= K.least + 0.001) { sim.jobs.burst(id, p, t); continue; }
@@ -43,7 +48,8 @@ export class Cargo {
         // Rough roads, wild bends and hitting the brakes. Hoots and bumps come from outside.
         const jerk = (p.v - l.v) / dt; l.v = p.v;
         if (t.awake > 0) {
-          t.awake = Math.max(0, t.awake - dt);
+          // Smooth is what sings it to sleep again. Whoever swerves waits until it has had enough.
+          t.awake = Math.max(0, t.awake - dt * (Math.abs(p.steer) < 0.3 && jerk > -9 && !bad ? sim.rules.hush : Math.abs(p.steer) > 0.75 ? 0.5 : 1));
           if ((l.kick -= dt) <= 0) { l.kick = 0.35; p.swayV += (sim.rng() - 0.5) * 9; p.tw += (sim.rng() - 0.5) * 1.1; }
           if (t.awake <= 0) { t.mood = 0.1; l.nap = sim.now + NAP; }
         } else if (sim.now > l.nap) {

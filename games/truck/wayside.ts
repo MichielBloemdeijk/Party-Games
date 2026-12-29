@@ -114,12 +114,25 @@ export class Wayside {
     const sim = this.sim, R = sim.rules, g = sim.country.ground(p.x, p.y);
     if (p.goose > 0) {
       p.goose = Math.max(0, p.goose - dt);
-      if ((m.quack -= dt) <= 0) { m.quack = 1.4; sim.fx("honk", id, p, 1); sim.cargo.hear(id, p); sim.traffic.hear(p); }
+      this.wag(id, p, m);
+      if (p.goose > 0 && (m.quack -= dt) <= 0) { m.quack = 1.4; sim.fx("honk", id, p, 1); sim.cargo.hear(id, p); sim.traffic.hear(p); }
     }
     if (p.guest && g.depot >= 0) this.arrive(id, p, m);
     m.quiet = g.depot >= 0 || sim.people().some(([, q]) => q !== p && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) < 32) ? 0 : m.quiet + dt;
     if (m.quiet < R.quiet || p.v < 8) return;
     m.quiet = this.ahead(p) ? -2 : R.quiet - 0.3;
+  }
+  /** Left, right, left, right: out it goes, and into the cab of whoever is close. */
+  private wag(id: string, p: Player, m: Meta): void {
+    const sim = this.sim, way = m.cmd.steer > 0.4 ? 1 : m.cmd.steer < -0.4 ? -1 : 0;
+    if (sim.now - m.wagAt > 1.1) m.wags = 0;
+    if (!way || way === m.wag) return;
+    m.wag = way; m.wagAt = sim.now;
+    if (!sim.rules.gooseTurns || ++m.wags < sim.rules.gooseTurns) return;
+    m.wags = 0; p.goose = 0;
+    const next = sim.people().filter(([k, q]) => k !== id && q.goose <= 0 && Math.hypot(q.x - p.x, q.y - p.y) < 30).sort((a, b) => Math.hypot(a[1].x - p.x, a[1].y - p.y) - Math.hypot(b[1].x - p.x, b[1].y - p.y))[0];
+    sim.fx("out", id, p, 0, next?.[0] ?? "");
+    if (next) { next[1].goose = sim.rules.gooseTime; sim.meta.get(next[0])!.quack = 0.9; sim.fx("goose", next[0], next[1], 0, id); }
   }
   private arrive(id: string, p: Player, m: Meta): void {
     const pay = Math.round(m.tip * this.sim.jobs.bonus);

@@ -2,6 +2,29 @@
   "name": "Splat",
   "about": "3D paintball shooter. Splat the others before they splat you.",
   "rounds": {
-    "splatrace": { "name": "Splat", "about": "Paintball. Splat them before they splat you", "icon": "<path d=\"M12 3c2 0 2 3 4 3s4-2 5 0-2 3-2 5 4 2 4 5-4 1-6 2-1 5-4 5-2-4-4-5-6 2-7-1 3-3 3-5-3-4-1-6 4 1 5 0 1-3 3-3z\"/>", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"], "levels": ["speedball", "street", "castle", "lodge", "killhouse", "terminal", "yard"] }
+    "splatrace": { "name": "Splat", "about": "Paintball. Splat them before they splat you", "icon": "<path d=\"M12 3c2 0 2 3 4 3s4-2 5 0-2 3-2 5 4 2 4 5-4 1-6 2-1 5-4 5-2-4-4-5-6 2-7-1 3-3 3-5-3-4-1-6 4 1 5 0 1-3 3-3z\"/>", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"], "levels": ["speedball", "street", "castle", "lodge", "killhouse", "terminal", "yard"],
+      "tournament": {
+        "modes": {
+          "splatrace": {"name": "Splat Race", "about": "Race to the most splats. Jump straight back in after a hit."},
+          "teamsplat": {"name": "Team Splat Race", "about": "Every splat counts towards your team total.", "teams": 2},
+          "gungame": {"name": "Gun Game", "about": "Get a new weapon with each splat. Finish the whole set to win."},
+          "flags": {"name": "Capture the Flag", "about": "Steal the other flag and bring it back to your base.", "teams": 2},
+          "hotspot": {"name": "Hot Spot", "about": "Hold the moving zone to score for your team.", "teams": 2},
+          "checkpoints": {"name": "Checkpoints", "about": "Paint the checkpoints and keep control to earn points.", "teams": 2},
+          "elimination": {"name": "Last One Standing", "about": "One life each. Be the last player left."},
+          "teamelimination": {"name": "Team Elimination", "about": "One life each. Keep at least one teammate standing.", "teams": 2},
+          "onehit": {"name": "One Hit, You're Out", "about": "One hit knocks you out. The last team standing wins.", "teams": 2},
+          "lastball": {"name": "One Ball Left", "about": "One ball, three lives. Get a splat to earn another shot."},
+          "infected": {"name": "Infected", "about": "One player turns first. Each player they catch joins them."},
+          "sticks": {"name": "Sticks and Cans", "about": "Use your bow. Hit someone with a can to wipe their score."},
+          "tags": {"name": "Splat Confirmed", "about": "Collect the paint left behind to confirm each splat.", "teams": 2},
+          "realistic": {"name": "Realistic", "about": "One hit splats you. Wait five seconds to return."},
+          "teamrealistic": {"name": "Team Realistic", "about": "One hit splats you. Regroup with your team after five seconds.", "teams": 2},
+          "battle": {"name": "Big Battle", "about": "Fight for checkpoints on Paintburg with bots to fill 50 seats.", "teams": 2, "level": "paintburg"}
+        },
+        "maps": {"castle": "The Keep", "speedball": "Speedball", "woods": "Pine Hill", "dock": "Little Dock", "yard": "Container Yard", "lodge": "The Lodge", "killhouse": "The Killhouse", "crossing": "Dry Crossing", "street": "Main Street", "terminal": "Ferry Terminal", "paintburg": "Paintburg"},
+        "seconds": [60, 90, 180, 300]
+      }
+    }
   }
 }

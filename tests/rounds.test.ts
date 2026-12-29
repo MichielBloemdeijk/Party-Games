@@ -35,6 +35,18 @@ async function start(o: RoundOrder) {
 }
 const join_ = async (room: any, uid: string) => { const c = await server.connectTo(room, { uid, name: "somebody" } as any); for (const m of ["fx", "toast", "over", "law"]) c.onMessage(m, () => {}); return c; };
 
+test("a chosen team round keeps the requested map, clock and partners regardless of arrival order", async () => {
+  const people = [{ ...person("ann", 3), team: 2 }, { ...person("bob", 5), team: 1 }];
+  const bots = [{ ...person("pip", 4), team: 2 }, { ...person("moss", 0), team: 1 }];
+  const { room } = await start(order({ id: "cup", game: "splat", variantOf: "splatrace", mode: "flags", level: "crossing", seconds: 90, people, bots }));
+  await join_(room, "bob"); await join_(room, "ann");
+  await until(() => room.started);
+  const s = room.state;
+  expect([s.mode, s.level, room.sim.mode.timeLimit]).toEqual(["flags", "crossing", 90]);
+  expect([...people, ...bots].map((p) => s.players.get(p.id).team)).toEqual([2, 1, 2, 1]);
+  await room.disconnect();
+});
+
 test("a borrowed Flare round leaves the saved campaign and its replies alone", async () => {
   const { CampaignSim } = await import("../games/flare/campaign-sim.ts");
   const { defaultContent } = await import("../games/flare/library.ts");

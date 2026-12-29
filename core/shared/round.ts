@@ -2,7 +2,11 @@ import type { SignedLaw } from "./laws.ts";
 import type { PlayerResult } from "./result.ts";
 
 /** Somebody who has to be in a round, the way they look in the game that asked for it. */
-export interface RoundPlayer { id: string; name: string; color: number; skin: string; /** Partners in the game that asked for the round. */ mates?: string[] }
+export interface RoundPlayer {
+  id: string; name: string; color: number; skin: string;
+  /** Partners in the game that asked for the round. */ mates?: string[];
+  /** When the round uses the same sides, stay with those partners. */ team?: number;
+}
 /**
  * What a round is about, for everybody who plays it. Whoever asks for the round fills it in, and the game that is played only shows it:
  * before the start, small during the round, and big at the end.
@@ -94,6 +98,8 @@ export interface RoundOrder {
   id: string;
   /** The folder of the game, and one of its modes. */
   game: string; mode: string;
+  /** For a mode chosen from another round's menu, the round that offered it. */
+  variantOf?: string;
   /** Left out, the mode picks one. */
   level?: string;
   seconds: number;
@@ -112,8 +118,24 @@ export type RoundMessage = { k: "ask"; from: string; order: RoundOrder } | { k: 
 /** What a page inside another page tells it when its round is over. */
 export const ROUND_OVER = "party-round-over";
 
+/** Options for a single scheduled round. These do not add games to a random draw. */
+export interface RoundMenu {
+  modes?: Record<string, {
+    name: string; about: string;
+    /** Fixed teams, if any. Infection and similar games make up their own sides. */
+    teams?: number;
+    /** A mode can require a particular map, e.g. a large battlefield. */
+    level?: string;
+    /** Replaces the usual short-round adjustments when a mode needs its own. */
+    set?: Record<string, number>;
+  }>;
+  maps?: Record<string, string>;
+  seconds?: number[];
+}
+
 /** In game.json: the modes that another game can ask for, with the laws that do something there. */
 export type RoundModes = Record<string, { name: string; /** What you do in it, in a few words. For whoever has to choose. */ about?: string; laws: string[]; levels?: string[]; /** One colour, as the inside of an SVG of 24 by 24. */ icon?: string;
+  tournament?: RoundMenu;
   /** For a long game: how many seconds it takes at most. Whoever asks can keep it for special moments. */
   big?: number;
   /** Numbers of the mode that are different in a round, so that a long game fits in one. */

@@ -40,12 +40,13 @@ function calmly(): void {
   };
   window.cancelAnimationFrame = (id) => { stop(now.get(id) ?? 0); now.delete(id); };
 }
-/** The games with their pages, for a test. Name the games it needs, because every game is a process of its own. With `practice` off, a match does not wait for people who are new. */
-export async function openSite(games: string[] = [], { practice = true } = {}): Promise<{ url: string; port: number; close(): Promise<void> }> {
+/** The games with their pages, for a test. Name the games it needs, because every game is a process of its own. With `practice` off, a match does not wait for people who are new. `files` are saves that are already there. */
+export async function openSite(games: string[] = [], { practice = true, files = {} as Record<string, unknown> } = {}): Promise<{ url: string; port: number; close(): Promise<void> }> {
   const port = await freePort(), url = `http://localhost:${port}`, saves = mkdtempSync(join(tmpdir(), "party-games-site-"));
   const rooms = pick(games).flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]);
   mkdirSync("test-results", { recursive: true });
   if (!practice) writeFileSync(join(saves, "practice.json"), '{"when":"never"}');
+  for (const [name, what] of Object.entries(files)) { mkdirSync(join(saves, name, ".."), { recursive: true }); writeFileSync(join(saves, name), JSON.stringify(what)); }
   const server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", ...games], { env: { ...process.env, GAME_PORT: String(port), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
   let stopped = false; const gone = new Promise<void>((r) => server.once("exit", () => { stopped = true; r(); }));
   const ready = async () => { try { return Object.keys((await (await fetch(`${url}/games`)).json()).games).length === rooms.length; } catch { return false; } };
