@@ -36,7 +36,7 @@ function switchTo(id: string): void {
   // Only game paths from the local catalogue are allowed inside the frame.
   const source = new URL(game.path, location.origin);
   source.searchParams.set("watch", "");
-  screen = el("iframe", { className: "channel-screen", src: source.href, title: game.name, allow: "autoplay; fullscreen" });
+  screen = el("iframe", { className: "channel-screen", src: source.href, ariaLabel: game.name, allow: "autoplay; fullscreen" });
   document.body.append(screen);
   back.focus({ preventScroll: true });
 }
