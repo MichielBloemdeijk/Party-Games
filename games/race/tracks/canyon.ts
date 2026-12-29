@@ -34,6 +34,6 @@ export const canyon: TrackDef = {
   boxes: [{ at: 0.5, count: 5 }, { at: 3.5, count: 5 }, { at: 6.4, count: 5 }, { at: 9.5, count: 5 }],
   surges: [{ at: 6.8, side: -1.55, long: 28 }],
   cuts: [
-    { from: 6.3, to: 8.55, name: "Old mine", width: 7, ground: "tarmac", verge: { wide: 1, ground: "sand" }, corners: [[-264, 290, 54], [-322, 106, 54]], heights: [[0.21, 6.6], [0.42, 1.5], [0.58, 1.5], [0.78, 3.6]], pads: [{ part: 0.52, side: 0 }] },
+    { from: 6.3, to: 8.55, name: "Old mine", width: 7, ground: "tarmac", verge: { wide: 1, ground: "sand" }, corners: [[-264, 290, 54], [-322, 106, 54]], heights: [[0.21, 6.6], [0.42, 1.5], [0.58, 1.5], [0.78, 3.6]] },
   ],
 };

@@ -32,10 +32,10 @@ export const harbour: TrackDef = {
   ],
   jumps: [{ at: 5.6, long: 22, high: 3, hole: 14 }],
   wings: [{ from: 13.35, to: 13.9 }, { from: 6.2, to: 7.6 }],
-  pads: [{ at: 5.35, side: 0 }, { at: 11.6, side: -0.8 }],
+  pads: [{ at: 5.35, side: 0 }, { at: 7.05, side: 0.85 }, { at: 11.6, side: -0.8 }],
   boxes: [{ at: 0.5, count: 4 }, { at: 3.5, count: 5 }, { at: 7.35, count: 5 }, { at: 10.5, count: 4 }],
   surges: [{ at: 1.72, side: -1.7, long: 26 }],
   cuts: [
-    { from: 9.32, to: 11.52, name: "Fish market", width: 6.5, ground: "tarmac", verge: { wide: 0.8, ground: "tarmac" }, corners: [[-152, 150, 18], [-152, 72, 18]] },
+    { from: 9.22, to: 11.6, name: "Fish market", width: 7, ground: "tarmac", verge: { wide: 0.8, ground: "tarmac" }, corners: [[-152, 150, 24], [-152, 72, 28]] },
   ],
 };
