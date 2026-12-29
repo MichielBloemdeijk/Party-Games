@@ -29,6 +29,7 @@ export function rulesOf(c: Content, state: BreachState, touch = false): HelpPart
       `${touch ? "The right stick also swings your sword. Tap bow or bomb for the closest enemy, or drag it to aim." : "The left mouse button also swings your sword, the right one shoots your bow, and Q throws a bomb."} Shooting slows you down. Dash out of red circles, even your own.`,
       "<b>A strong fort</b> takes a few raids, or patience: arrows reach further than turrets and slowly break them, and a few bombs open a barricade. The core you break with your pickaxe. Stand in your own barricade, and no sword or arrow gets to you until it breaks.",
       `Out of trouble for ${R.healAfter} seconds? Then you heal. Out for good? Your ghost can cheer and boo.`,
+      "<b>Whoever glows white</b> can't be hurt yet: they only just came back, or the wall has only just come down.",
       "<b>The last clan standing</b> takes the round.",
     ]],
     touch ? ["On a phone", ["<b>Left thumb</b> walks. <b>Right thumb</b> aims, and digs and fights when you push further."]]
