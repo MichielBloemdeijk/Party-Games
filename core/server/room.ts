@@ -15,6 +15,7 @@ import { describe } from "../shared/trouble.ts";
 import { isThisPc } from "./address.ts";
 import { rounds, tables } from "./games.ts";
 import { isWhen, knows, learn, readWhen, remember, writeWhen } from "./knowing.ts";
+import { cleanName } from "../shared/login.ts";
 import { isPlayerId, playerId } from "./player.ts";
 import { Tally } from "./tally.ts";
 import { Watcher } from "./watcher.ts";
@@ -81,7 +82,7 @@ function readSaved<C>(store: Store<C>, file: string): C {
   return store.defaultContent();
 }
 
-const cleanName = (n: unknown) => (typeof n === "string" ? n.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 14) : "") || "Player";
+const nameOr = (n: unknown) => cleanName(n) || "Player";
 
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
@@ -195,7 +196,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       };
       fromPlayer("profile", (c, p: Profile) => {
         if (!p || typeof p !== "object") return;
-        this.sim.setProfile(this.idOf(c), { ...p, name: p.name === undefined ? undefined : cleanName(p.name) });
+        this.sim.setProfile(this.idOf(c), { ...p, name: p.name === undefined ? undefined : nameOr(p.name) });
         // Being ready says nothing about who somebody is.
         if (p.ready === undefined) this.report(this.idOf(c), p.color);
       });
@@ -354,7 +355,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
       let p = this.state.players.get(id);
       if (!p) {
-        p = this.sim.addPlayer(id, cleanName(options.name));
+        p = this.sim.addPlayer(id, nameOr(options.name));
         // On a visit people keep the colour of the page they come from. It is not the one they chose, so it is not remembered.
         this.sim.setProfile(id, { color: options.tint ?? options.color, skin: options.skin, cls: options.cls });
         const before = this.remembered.get(id);

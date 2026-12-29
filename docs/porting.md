@@ -38,7 +38,7 @@ While playing, use the settings in the field `content` of the state, because the
 
 Everything uses one address. Game `<id>` is at `/play/<id>`, so a Colyseus client gets `ws://192.168.1.20/play/flare` and joins the room `flare`. `GET /games` tells which games run and how many people are in them, and `GET /results` lists the last finished matches.
 
-**Joining** takes these options, which are all optional: `name`, `cls` (class), `skin`, `color` (0 to 11) and `uid`. The uid is the player code, such as `ABCDE-23456`: ten random letters or digits that the device keeps. With the same code you are the same player, also after a lost connection. Then send `hello`, and the answer `you` tells which player in the state you are. Close code 4100 means that the same person joined somewhere else, so do not reconnect by yourself.
+**Joining** takes these options, which are all optional: `name`, `cls` (class), `skin`, `color` (0 to 11) and `uid`. The uid is the player code, such as `ABCDE-23456`: ten random letters or digits that the device keeps, or the pass that `POST /login` gives for a name and PIN. With the same code you are the same player, also after a lost connection. Then send `hello`, and the answer `you` tells which player in the state you are. Close code 4100 means that the same person joined somewhere else, so do not reconnect by yourself.
 
 **From player to server**
 
