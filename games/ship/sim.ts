@@ -16,7 +16,8 @@ import { bridgeOf, turnOfBow } from "./bridge.ts";
 import { C, PART_IDS, THEMES, THINGS, isPart, partOf, type PartId, type ThingKind } from "./parts.ts";
 import { LOST, Outings, newFair, wallFor, type Fair } from "./outings.ts";
 import { MATERIALS, PAINT, UNIT, isFixed, isSeat, partNeeded, pieceOf, placed, roams, rotate, sitsIn, spun, turnOf } from "./pieces.ts";
-import type { MatchResult } from "../../core/shared/result.ts";
+import { fromAlbum, fromBadges, type Progress } from "./showcase.ts";
+import type { Badge, MatchResult } from "../../core/shared/result.ts";
 import { about, type About } from "./perks.ts";
 import { PLACES } from "./places.ts";
 import type { Keep } from "./saves.ts";
@@ -30,6 +31,7 @@ import { Toys } from "./toys.ts";
 
 interface PlayerMeta extends MatchMeta {
   brain: Brain | null;
+  badges?: Progress;
   /** What this person stuck last: ship and sticker. */
   stuck: [string, string][];
   /** Rooms of others they have seen in this match, and pads they jumped on. */
@@ -132,6 +134,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     });
     this.homes = new Homes({
       state: this.state, rng: this.rng, store: this.store, get rules() { return sim.rules; }, get time() { return sim.time; }, say: (id, text) => this.say(id, text), emit: this.emit, owns: (id, art) => this.owns(id, art),
+      album: (id) => this.album(id),
       mayUse: (id, part) => isPart(part) && this.loot.mayUse(id, part), person: (id) => this.state.players.get(id)?.bot === false, cuckoo: () => this.toys.cuckoo(),
       loosen: (id, p) => { this.glove.free(id); if (p.holds) this.drop(p, p.ship); },
     });
@@ -335,9 +338,20 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (!s) return;
     s.gold.splice(0, s.gold.length, ...new Set([...this.person(id).gold, ...Object.entries(this.loot.ledger.found).filter(([, f]) => f.by === id).map(([k]) => k)]));
   }
+  onAchievements(id: string, badges: Badge[]): void {
+    const m = this.meta.get(id);
+    if (!m || m.brain || this.single) return;
+    m.badges = fromBadges(badges);
+    if (this.state.homes.has(id)) this.album(id);
+  }
+  private album(id: string): void {
+    const person = this.person(id), found = Object.entries(this.loot.ledger.found).some(([part, q]) => q.by === id && isPart(part));
+    const progress = this.homes.awards(id, { ...fromAlbum(person.album, person.gold, found), ...this.meta.get(id)?.badges });
+    this.tell(id, "album", { ...person, progress });
+  }
   changed(id: string): void {
     this.shine(id);
-    this.tell(id, "album", this.person(id));
+    this.album(id);
     this.save(id);
     this.saveCrates();
   }
@@ -475,7 +489,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (!p || !m || !isObject(o) || typeof o.k !== "string" || m.orders < 1) return false;
     m.orders--;
     if (o.k === "again" || o.k === "ships") return this.derby.order(id, o.k);
-    if (!this.derby.may(o.k)) return false;
+    if (!this.derby.may(o.k) || (o.k === "display" && (this.single || this.mode.derby))) return false;
     const home = this.homes.order(id, p, o);
     if (home !== null) return home;
     // Building, crates and the hull also work from the menu.
@@ -483,7 +497,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (["add", "remove", "shake", "put", "set", "drop", "paint", "keep", "load"].includes(o.k)) this.crane.finish(id);
     switch (o.k) {
       case "mine":
-        this.tell(id, "album", this.person(id));
+        this.album(id);
         this.tellDesigns(id);
         if (this.mail.has(id)) this.tell(id, "prizes", this.mail.get(id));
         this.mail.delete(id);
@@ -886,7 +900,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     const album = this.person(id).album;
     if (this.meta.get(id)?.brain || album.includes(art)) return false;
     album.push(art);
-    this.tell(id, "album", this.person(id));
+    this.album(id);
     this.save(id);
     return true;
   }
