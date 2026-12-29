@@ -55,6 +55,8 @@ export class View {
   private mid = new THREE.Vector3(); private a = 0; private state!: BusState; private content!: Content; private me = "";
   /** The phone is upright: the bus drives up the screen. */
   upright = false; /** Only practice: the bus never arrives. */ practice = false;
+  /** The TV can reframe the live shot after the bus and riders have moved. */
+  frameBus?: (state: BusState, content: Content, dt: number) => void;
   private wind: THREE.LineSegments; private lines = new Float32Array(24 * 6);
 
   constructor(canvas: HTMLCanvasElement) {
@@ -137,6 +139,7 @@ export class View {
     this.drawWind(this.speed > 6 ? 0.2 + late * 0.3 : 0, dt);
     this.fx.update(dt); this.out.update(dt);
     this.moveCamera(state, real);
+    this.frameBus?.(state, content, real);
     this.studio.look(this.mid.x, this.mid.y + 0.8, this.mid.z, state.long * 0.75 + 3); this.renderer.setRenderTarget(null);
     this.studio.render(real); this.fresh = false;
   }

@@ -2,6 +2,8 @@
 
 Big trucks, silly loads and a small country at dusk. Hitch something, bring it home in one piece, and back it into a bay. Or take what somebody else is hauling. For 2 to 12 people and bots, best with 6 to 12.
 
+Open `/truck?watch` on a TV to follow the drivers. The camera rises over the yard to show a delivery and follows the thief after a steal. The board shows how much each driver has earned.
+
 ## Playing
 
 | | Drive | Hitch, steal | Boost | Hoot |
