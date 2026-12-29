@@ -4,11 +4,11 @@ import { aimStick, padKeys, padOn, stick } from "../../../core/client/pad.ts";
 const BINDS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   Space: "jump", ShiftLeft: "dash", KeyE: "barrier", KeyQ: "b", KeyR: "reload",
-  KeyZ: "use1", KeyX: "use2", KeyG: "use3", KeyB: "use4", KeyN: "use5",
+  KeyZ: "use1", KeyX: "use2", KeyG: "use3", KeyB: "use4", KeyN: "use5", KeyY: "trick",
   // The best one that you have. A controller has no room for five.
   KeyU: "use", MouseLeft: "a", MouseRight: "zoom",
 };
-padKeys("splat", [["Shoot", "MouseLeft", 7], ["Aim", "MouseRight", 6], ["Jump", "Space", 0], ["Crouch, slide", "KeyC", 1], ["Reload", "KeyR", 2], ["Use what you earned", "KeyU", 3], ["Grenade, lean left", "KeyQ", 4], ["Bunker, lean right", "KeyE", 5], ["Dash", "ShiftLeft", 10, 11]]);
+padKeys("splat", [["Shoot", "MouseLeft", 7], ["Aim", "MouseRight", 6], ["Jump", "Space", 0], ["Crouch, slide", "KeyC", 1], ["Reload", "KeyR", 2], ["Use what you earned", "KeyU", 3], ["Grenade, lean left", "KeyQ", 4], ["Bunker, lean right", "KeyE", 5], ["Dash", "ShiftLeft", 10], ["Use what you found", "KeyY", 11]]);
 /** Radians per second with the right stick all the way, and how much slower up and down is. */
 const STICK = 3.6, FLAT = 0.6;
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
@@ -59,7 +59,7 @@ export class Controls {
       if (this.switches && a === "duck") { this.crouched = !this.crouched; return; }
       if (a === "jump" || a === "dash") this.crouched = false;
       // Holding a reward key must not use the next one too.
-      if (!a.startsWith("use")) this.held.add(a);
+      if (!a.startsWith("use") && a !== "trick") this.held.add(a);
       this.tapped.add(a);
     };
     const action = (code: string) => code === "KeyC" || (this.crouchKey === "Ctrl" && code.startsWith("Control")) ? "duck" : this.held.has("zoom") && LEANS[code] || BINDS[code];

@@ -1,6 +1,7 @@
 import { STEP, sumsOf, type Prize, type Story } from "../shared/story.ts";
 import { el } from "./dom.ts";
 import { sign } from "./game-signs.ts";
+import { padOn } from "./pad.ts";
 import { gameIcon, gameName } from "./long.ts";
 import { showAchievements } from "./story-achievements.ts";
 import "./story.css";
@@ -190,7 +191,7 @@ export class StoryView {
     const most = Math.max(1, ...points.flat());
     page.style.setProperty("--rows", String(Math.ceil(n.sides.length / 2)));
     page.style.setProperty("--points", `${String(Math.ceil(most)).length + 1.5}ch`);
-    page.append(el("div", { className: "timeline" }, chart, lines), el("footer", {}, moment, ...(n.watch ? [] : [el("span", {}, "Slide for scores · Tap a name to highlight")])));
+    page.append(el("div", { className: "timeline" }, chart, lines), el("footer", {}, moment, ...(n.watch ? [] : [el("span", {}, `Slide for scores · ${padOn() ? "Pick" : "Tap"} a name to highlight`)])));
 
     const scale = ticks(most), top = scale.at(-1)!, W = chart.clientWidth, H = chart.clientHeight;
     const L = 14 + String(top).length * 9, T = 26, R = W - 10, bottom = H - 10;
@@ -263,7 +264,7 @@ export class StoryView {
     const table = el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows));
     page.append(el("h2", {}, title), el("div", { className: "wide-table" }, table));
     if (n.watch) return;
-    const detail = el("output", {}, "Tap a score for details");
+    const detail = el("output", {}, `${padOn() ? "Pick" : "Tap"} a score for details`);
     page.append(el("footer", {}, detail));
     const show = (event: Event) => {
       const button = (event.target as Element).closest("button");

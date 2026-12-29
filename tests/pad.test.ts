@@ -44,10 +44,13 @@ test.skipIf(!browser)("wakes a controller on a cable, and shakes it when you get
 });
 
 test.skipIf(!browser)("shows what is chosen in the menu, also after a click with the mouse", { timeout: 90_000 }, async ({ expect, onTestFinished }) => {
+  // This menu check starts a race. The button mapping check needs its own untouched lobby.
+  const { url, close } = await openSite(["race"], { practice: false });
+  onTestFinished(close);
   const device = await browser!.newContext({ viewport: { width: 1000, height: 560 } });
   onTestFinished(() => device.close());
   await device.addInitScript(pretendCable);
-  const { page } = await visit(device, `${site.url}/race?as=menu`), menu = page.locator("#menu");
+  const { page } = await visit(device, `${url}/race?as=menu`), menu = page.locator("#menu");
   const tap = async (b: number[], y = 0) => { await page.evaluate(async ([b, y]) => { const w = window as unknown as { hold(b: number[], y?: number): void }, frames = async () => { for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame); }; w.hold(b, y); await frames(); w.hold([]); await frames(); }, [b, y] as const); };
   const chosen = () => page.evaluate(() => { const e = document.activeElement as HTMLElement, c = getComputedStyle(e); return `${e.innerText.trim().toLowerCase().slice(0, 20)}, ${c.outlineStyle === "solid" && parseFloat(c.outlineWidth) > 1 ? "seen" : "not seen"}`; });
   // The numbers of this controller itself: 6 is +, 1 is A and 0 is B.

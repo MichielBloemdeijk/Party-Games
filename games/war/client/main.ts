@@ -39,7 +39,7 @@ import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { bellClock } from "./boarding.ts";
 import { Flight } from "./flight.ts";
 import { prizeVisit } from "./prize-visit.ts";
-import { Opening, shortHelp } from "./intro.ts";
+import { Opening, shortHelp, TECH_PAGE } from "./intro.ts";
 import { Bell } from "./bell.ts";
 import { chip, emblem } from "./emblems.ts";
 import { FIND_ICONS, icon } from "./icons.ts";
@@ -338,7 +338,11 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
   return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
     + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
 });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], map: levelMap as (l: never) => SVGSVGElement });
+const timerLabel = el("span"), timerHint = el("p", { className: "note2", id: "timer-hint" });
+const timerSwitch = el("button", { className: "switch", ariaLabel: "Turn timer", onclick: () =>
+  session?.console.edit({ op: "set", group: "world", id: "main", key: "turnTimer", value: !content!.world.main.turnTimer }) }, timerLabel, el("i"));
+timerSwitch.setAttribute("aria-describedby", timerHint.id);
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], hostOptions: battle ? [] : [el("div", {}, timerSwitch, timerHint)], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
@@ -348,7 +352,31 @@ addEventListener("keydown", (e) => {
 }, true);
 const help = watch ? null : new Help(roomOf("war"));
 const rulesBox = document.getElementById("help");
-if (!battle && rulesBox && !rulesBox.hidden) rulesBox.classList.add("short");
+let fromLobby = false, firstGuide = false;
+let learned = saved("war-guide");
+
+/** The lobby is for joining friends. Teach once at the first turn, never on a reconnect or a late arrival. */
+function firstTurnHelp(): void {
+  if (battle || !help || !rulesBox) return;
+  if (state.phase === "lobby") fromLobby = true;
+  if (firstGuide && (rulesBox.hidden || stage !== "choose" || menu?.visible || round.covers)) {
+    firstGuide = false;
+    rulesBox.classList.remove("short");
+    help.toggle(false);
+    dirty = true;
+  }
+  if (!fromLobby || !seen || stage !== "choose" || menu?.visible || round.covers) return;
+  fromLobby = false;
+  if (seen.war.chapter !== 1 || seen.war.turn !== 1 || side() < 0 || mine.planet >= 0 || front) return;
+  const economy = seen.war.rules.economy;
+  if (learned === "economy" || (!economy && learned === "quick")) return;
+  learned = economy ? "economy" : "quick";
+  save("war-guide", learned);
+  firstGuide = true;
+  rulesBox.classList.add("short");
+  help.toggle(true);
+  rulesBox.querySelector<HTMLButtonElement>(".close")?.focus({ preventScroll: true });
+}
 addEventListener("keydown", (e) => {
   if (!front || !seen || (stage !== "finale" && stage !== "over") || watch || side() < 0 || menu?.visible || round.frame || story.open ||
     hud.panel || hud.hold || rulesBox?.hidden === false || document.body.classList.contains("console") || guide.open ||
@@ -423,19 +451,36 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
   if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Fighting", [`Tap a fleet to see how many ships will leave. Tap a flight time to send them there, or drag between planets. A red time means they may arrive too late. ${padOn() ? `${keyHint("Space")} goes to your next fleet.` : `${keyHint("K")} shows the controls. ${keyHint("Space")} picks a fleet and the number beside a flight time sends ships.`}`, "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
     ["The black hole", ["The black hole eats the planets with striped rings. When the alarm sounds, tap Find, then an EXIT to send ships away.", "Your own ship can't be taken or eaten, so you are never out."]], ["Coming back", [HOLD]]];
-  return [["The idea", ["A war over planets, fought with all the other games. It takes as long as you like, and it is saved after every step.", `<b>Two winners:</b> whoever has the most stars after the last chapter, and whoever wins the last battle.${pairs ? " You win and lose together with your partner." : ""}`]],
-    ["Every turn", ["Tap a planet next to yours. Nobody sees where the others go until the bell.", "The planet where most people go decides the game. <b>Everybody plays it, also if you went somewhere else.</b>", "The card of a planet shows the places that win it. If somebody defends it, or goes there too, you also have to finish above them.", "Finish last on the busiest planet, and you write a <b>law</b> for that planet."]],
-    ...(eco ? [["Resources", ["Every planet gives energy, minerals or science every turn. Some also have something special, like star steel or old relics.", "Minerals buy buildings and fleets, science buys technology, and energy opens gates to planets far away. You can give or trade anything with anybody.", "The big button says what you can still do. End your turn when you are done."]] as HelpPart, ["Fleets", ["Tap a fleet in the list and then a planet, or tap a planet and then + next to the fleets.", "<b>With you</b> it makes your place in the game count better, but it is lost if you fail. <b>Alone</b> it takes a planet where nobody lives, or stops a planet of somebody else from giving anything that turn. <b>On your own planet</b> it stands guard."]] as HelpPart] : []),
+  return [["Your first turn", []],
+    ["The idea", ["Take planets by playing minigames. Hold them to earn stars at the end of each chapter. The game saves after every step.", `<b>Two winners</b> can claim victory. Collect the most stars by the end of the last chapter, or win the final battle.${pairs ? " You and your partner share an empire and win together." : ""}`]],
+    ["Every turn", [`Pick a planet with arrows.${eco ? " Tap <b>End turn</b> when you’re ready." : ""} Your choice stays secret until the bell. The host can switch the <b>Turn timer</b> off under <b>Menu → Bots and rules</b>.`,
+      "The busiest planet decides the minigame. <b>Everyone plays</b>, even if they chose a different planet.",
+      "Check the place you need on your planet’s card. To take it, reach that place and beat anyone else fighting you there.",
+      "Finish last among the players on the busiest planet and you write a <b>law</b> for that planet."]],
+    ...(eco ? [
+      ["Resources", ["Pick a <b>leader</b> for your empire. Check the downside as well as the bonus.",
+        "Your planets produce resources each turn. Spend <b>energy</b> to open gates to distant planets, <b>minerals</b> on buildings and fleets, and <b>science</b> on technology.",
+        "Try a trade under <b>Deals</b> if you’re short on something. The big button on the map tells you what you can do next."]] as HelpPart,
+      [TECH_PAGE, []] as HelpPart,
+      ["Fleets", ["Tap a fleet in the list and then a planet, or tap a planet and then + next to the fleets.", "<b>With you</b> it improves your place in the game, but you lose it if you fail. <b>Alone</b> it takes a free planet or blocks a rival’s income there for a turn. <b>On your own planet</b> it stands guard."]] as HelpPart] : []),
     ["Flying", ["Tap <b>Fly</b> to fly over the map in your own small rocket. Drag to steer, or hold the mouse where you want to go. Tap Boost twice to roll.", "Close to a planet you can do everything that you can do on the map. Land on your own planet, or dock at the ship of a friend.", "Tap <b>Ship</b> to walk around in your own ship. The star map on the bridge brings you back here, and from the captain's chair you fly."]],
     ["The last battle", ["Tap your fleet, then tap a flight time to send ships. A red time means they may arrive too late. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time. The black hole eats planets with striped rings. When the alarm sounds, tap Find and choose an EXIT.", HOLD]]];
 }
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old]);
+  const { turnTimer, choose, think } = c.world.main;
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think]);
   if (key === menuKey) return;
   menuKey = key;
-  help?.set(explain(eco, pairs).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp();
+  if (!battle) {
+    timerSwitch.classList.toggle("on", turnTimer);
+    timerSwitch.setAttribute("aria-pressed", String(turnTimer));
+    setText(timerLabel, turnTimer ? "Turn timer on" : "Turn timer off");
+    setText(timerHint, turnTimer ? `Up to ${choose + (eco ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.`
+      : eco ? "Play starts when everyone picks a planet and taps End turn." : "Play starts when everyone picks a planet.");
+  }
+  help?.set(explain(eco, pairs).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp(eco);
   partners.replaceChildren(...(pairs && lobby ? [el("h2", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: self.partner === id ? "on" : "", onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
   revive.replaceChildren(...(lobby && state.old && self.host ? [el("h2", {}, "The war before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${state.old}.`))] : []));
 }
@@ -763,10 +808,10 @@ function frame(now: number): void {
     }
   }
   goal.update(seen, me, round.frame, now);
+  firstTurnHelp();
   // An open menu stops the war when nobody else plays.
   const hold = !!seen && !watch && (!!menu?.visible || rulesBox?.hidden === false); if (hold !== holding) { holding = hold; send({ k: "hold", on: hold }); }
   if (round.covers) return;
-  if (rulesBox?.classList.contains("short") && (rulesBox.hidden || (seen && stage !== "choose" && stage !== "chapter"))) { rulesBox.classList.remove("short"); help?.toggle(false); }
   // The very first turn of a war starts with a flight to your home.
   if (seen && stage === "choose" && seen.war.chapter === 1 && seen.war.turn === 1 && side() >= 0 && !watch && !front && rulesBox?.hidden && !round.visiting && !flight.helm.on) {
     const key = `${seen.war.sides.map((x) => x.people[0]).join()}/${seen.war.planets.map((x) => x.game).join()}`;

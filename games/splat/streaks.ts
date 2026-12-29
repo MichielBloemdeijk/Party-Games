@@ -22,7 +22,7 @@ export function overtime(s: PaintState, mode: Entry<"modes"> | undefined, single
   const all = [...pointsOf(s, mode).values()], best = Math.max(...all); return all.filter((n) => n === best).length > 1;
 }
 /** These are a reward already, so what they hit scores points but does not make your streak longer. */
-export const HELPERS = new Set(["sentry", "strike", "missile", "rain", "heli"]);
+export const HELPERS = new Set(["sentry", "strike", "missile", "rain", "heli", "duck", "boulder", "potato"]);
 const SLOPE = /[<>^v]/;
 export const TURRET_EYE = 0.85;
 

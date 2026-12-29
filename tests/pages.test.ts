@@ -204,10 +204,17 @@ describe.concurrent.each(all)("%s", (id) => {
       await picker.getByRole("button", { name: "Next" }).tap();
       await picker.getByRole("button", { name: "Done" }).tap();
       await page.getByRole("button", { name: "Start match" }).tap();
-      // Somebody new reads the short help first, however late it comes. Then a tap ends the flight to your home, and the screen has to stay free for a while.
+      // The first turn explains the goal and gives a direct route to the technology tree.
+      const tech = page.locator("#help.short").getByRole("button", { name: "See tech tree" });
+      await tech.waitFor({ timeout: 30_000 });
+      expect(await tech.evaluate((e) => e.getBoundingClientRect().bottom <= document.querySelector("#help .foot")!.getBoundingClientRect().top + 1)).toBe(true);
+      await tech.tap();
+      await page.getByRole("heading", { name: "Technology tree" }).waitFor();
+      expect(await page.locator("#help .war-branches b").allTextContents()).toEqual(["Fists", "Machines", "Friends"]);
+      await help.tap();
+      // One tap ends the flight to your home, and the screen has to stay free for a while.
       let free = 0;
       await expect.poll(async () => {
-        if (await help.isVisible()) await help.tap();
         const flying = await page.locator("#opening").isVisible();
         if (flying) await page.touchscreen.tap(width / 2, height / 3);
         free = !flying && await page.locator("#dock .dock-key").count() === 5 ? free + 1 : 0;

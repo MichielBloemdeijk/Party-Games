@@ -1,5 +1,6 @@
 import { TEAM_COLORS, colorOf, skinOf, teams } from "../../../core/client/character.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
+import { ABILITY_HINTS, ABILITY_NAMES, abilityOf } from "../abilities.ts";
 import { SICK, classFor, comesBack, pointsOf, refills } from "../goals.ts";
 import { HELI_TALL, RIDE, eyeOf, tallness } from "../move.ts";
 import { Marks, announce } from "./marks.ts";
@@ -20,7 +21,8 @@ import { practising } from "../../../core/client/practice.ts";
 import { FILMS, filmOf } from "./films.ts";
 import { SIGN } from "./gifts.ts";
 import { best } from "./touch.ts";
-import { gooOn } from "./goo.ts";
+import { goo, gooOn } from "./goo.ts";
+import { TRICK, TRICK_KEY } from "./tricks.ts";
 import { BLOCKS_AT, SLOW } from "./podium.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -64,6 +66,8 @@ export class PaintHud {
   private seen = new Map<string, boolean>();
   /** Behind a wall. */
   hides(id: string): boolean { return !this.seen.get(id); }
+  /** Paint over your whole screen, and in which colour it comes. */
+  private faceful = el("div", { id: "faceful", hidden: true }); private faceColor = "#ffffff";
   private heads = new Map<string, { x: number; y: number }>();
   private people: Someone[] = [];
   /** What the mode is about, on the screen. */
@@ -412,7 +416,7 @@ export class PaintHud {
     for (const [id, p] of state.players) {
       const at = pos(id, p), top = at.z + tallness(p), head = eyeOf({ ...at, duck: p.duck }), mate = teams.count > 0 && self?.team === p.team;
       const body = view.toScreen(at.x, at.y, at.z + 0.9), near = !!body && Math.hypot(body.x - innerWidth / 2, body.y - innerHeight / 2) < Math.max(70, 900 / Math.max(3, Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z))); if (near && mate && id !== me && this.seen.get(id) && p.alive) friend = true;
-      if (check || this.bars.has(id) || !this.seen.has(id)) this.seen.set(id, mate || view.sees(head.x, head.y, top - 0.2));
+      if (check || this.bars.has(id) || !this.seen.has(id)) this.seen.set(id, mate || (!(p.barrel > 0) && view.sees(head.x, head.y, top - 0.2)));
       const s = this.seen.get(id) && p.alive && p.inGame && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame && !this.stage ? view.toScreen(head.x, head.y, top + 0.3) : null;
       // An enemy only gets a name when you point at them, or when they wear the crown: that keeps the picture clear.
       const away = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z), close = away < 15; if (s && !mate && id !== me && away > 14 && s.x > 0 && s.x < innerWidth) foe = true;
@@ -439,6 +443,9 @@ export class PaintHud {
     const lesson = self && live && state.timer >= 6 ? this.lesson(self, pos(me, self), foe, (w?.zoom ?? 1) > 1, down, touch, dt) : "";
     // Whoever steers something has their hands full.
     const rides = live && !!self?.ride, flies = live && self?.ride === RIDE.heli, free = live && !rides;
+    const trick = self ? abilityOf(self.ability) : undefined, potato = live ? [...state.things.values()].find((t) => t.kind === "potato" && t.on === me) : undefined;
+    const task = potato ? `Hot potato! Run into somebody: ${Math.max(1, Math.ceil(potato.left))}` : live && self!.barrel > 0 ? "You are a barrel. Stand still" : "";
+    this.smother(live ? self!.blind : 0);
     // The card has room for four. The rest is below its own button as soon as it starts.
     const cans = mode?.goal === "sticks", rest = practising(), aims = (w?.zoom ?? 1) > 1 && !cans;
     const actions: Action[] = !self ? [] : [
@@ -449,6 +456,7 @@ export class PaintHud {
       { label: free && second ? second.name : "", key: "Q", how: before && second && (rest || cans) ? second.name : "", ready: self.extra ? 1 : 1 - self.b.cd / Math.max(0.01, cd / (second?.fireRate || 1)), sign: "bomb", down: down("b") },
       { label: free && C?.barrierMax ? "Bunker" : "", key: "E", how: rest && C?.barrierMax ? "Bunker" : "", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), sign: "cover", down: down("barrier") },
       ...HELD.map((r, i): Action => ({ label: flies && r === "heli" && canExitHeli(state.helis.get(me), content.streaks.main) ? "Get out" : free && self.held & bitOf(r) && (!padOn() || i + 1 === best(self.held)) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: padOn() ? "U" : TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(padOn() ? "use" : `use${i + 1}`) })),
+      { label: free && trick ? ABILITY_NAMES[trick] : "", key: TRICK_KEY, how: "", sign: (trick ? TRICK[trick] : "star") as Sign, down: down("trick") },
     ];
     const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say(!mode || ["splats", "ladder", "sticks"].includes(mode.goal) ? "Next splat wins!" : "Next point wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
     // The board waits too, or everybody goes out at once, with all the sounds.
@@ -456,7 +464,7 @@ export class PaintHud {
       phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content, me), actions, heads: this.heads,
       music: !!mode && mode.winBy !== "none" && (!this.stage || this.stage === "falling") && { theme: "drive", left: this.stage === "falling" ? content.streaks.main.nukeDelay - state.nukeT : undefined },
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
-      line: !playing || rides || practising() || this.stage || !self?.inGame ? "" : extra ? "A tie! The next one wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
+      line: !playing || rides || practising() || this.stage || !self?.inGame ? "" : task ? task : extra ? "A tie! The next one wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
       winner: teams.count && state.phase === "results" ? this.team(state, content) : undefined,
     }, dt);
 
@@ -497,6 +505,15 @@ export class PaintHud {
     this.set(this.jar, "--fill", `${Math.round(load * 100)}%`);
     this.jar.classList.toggle("load", s.reload > 0); this.jar.classList.toggle("low", !!w?.magazine && s.reload <= 0 && s.ammo <= size * 0.25); this.jar.classList.toggle("gold", self.gold);
     setText(this.jar.lastElementChild!, s.reload > 0 ? "Reload" : !refills(content, self) ? (s.ammo ? w?.name ?? "" : "Dash!") : w?.magazine && s.ammo <= size * 0.25 && !touch ? `Press ${hint("R")}` : w?.name ?? "");
+  }
+  /** Paint in your face: big lumps that cover nearly everything, and get thin at the end. */
+  private smother(left: number): void {
+    if (this.faceful.hidden !== !(left > 0)) {
+      this.faceful.hidden = !(left > 0);
+      if (!this.faceful.isConnected) this.goggles.append(this.faceful);
+      this.faceful.replaceChildren(...(left > 0 ? [[50, 48, 120], [22, 30, 90], [78, 34, 92], [30, 76, 88], [74, 78, 94]].map(([x, y, size], i) => { const c = goo(this.faceColor, i); c.style.cssText = `left:${x}%;top:${y}%;width:${size}vmin;height:${size}vmin;rotate:${i * 71}deg`; return c; }) : []));
+    }
+    if (left > 0) this.faceful.style.opacity = String(Math.min(1, left / 1.2));
   }
   private set(e: HTMLElement, k: string, v: string): void { if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); }
   /** Everybody hears it when the end is near. */
@@ -575,6 +592,16 @@ export class PaintHud {
     // Whoever has to look up hears it, and how to get rid of it.
     if (f.k === "called" && !own && (f.r === "missile" || f.r === "heli") && !(teams.count > 0 && state.players.get(id)?.team === state.players.get(me)?.team)) { this.say(f.r === "heli" ? "Enemy heli!" : "Missile!", { small: f.r === "heli" ? "Shoot it down together" : "Get under something", color: "#ff6b5e", seconds: 1.8 }, 2); playTune("warning"); }
     if (f.k === "prize") this.say("Golden marker!", { small: "It lands in the middle. Get it!", color: "#ffc94d", seconds: 2.2 }, 2);
+    if (f.k === "took" && own) { const a = abilityOf(f.what); if (a) this.say(`${ABILITY_NAMES[a]}!`, { small: ABILITY_HINTS[a] + (touch ? "" : ` (${hint(TRICK_KEY)})`), color: "#ffc94d", seconds: 1.8 }, 5, "trick"); }
+    if (f.k === "trick") {
+      const a = abilityOf(f.what); if (own) this.unsay("trick");
+      if (a === "face") this.faceColor = colorOf(state.players.get(id));
+      if (f.to === me && a === "swap") this.say("Swapped!", { small: `${state.players.get(id)?.name ?? ""} is where you were`, color: "#54d6ff", seconds: 1.4 }, 5);
+      if (f.to === me && a === "potato") { this.say("Hot potato!", { small: "Run into somebody to pass it on", color: "#ff7b3a", seconds: 1.8 }, 5); playTune("warning"); }
+    }
+    if (f.k === "passed" && own) this.say("Hot potato!", { small: "Run into somebody to pass it on", color: "#ff7b3a", seconds: 1.6 }, 5);
+    if (f.k === "passed" && f.by === me) kit.call("Passed on!", { seconds: 0.9, color: "#7dff8f" });
+    if (f.k === "nope" && own) { const a = abilityOf(f.what); kit.call(a === "hook" ? "Aim at a wall" : a === "face" ? "Nobody looks at you" : a === "barrel" ? "Not with a flag" : "Aim at somebody", { seconds: 0.9, color: "#ff8a72" }); }
     if (f.k === "crown") { if (own) this.say("You wear the crown!", { small: "Watch out: you are worth 2", color: "#ffc94d", seconds: 1.8 }, 2); else kit.tell(id, "wears the crown: worth 2"); }
     // The small ones only matter to whoever called them.
     // A UAV is for the whole team, so all of them hear about it.

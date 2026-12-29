@@ -49,6 +49,8 @@ export interface Card {
   about: string;
   /** The one thing you have to know, in at most eight words. */
   tip?: string;
+  /** You never walk here, so nothing says how. */
+  still?: boolean;
   /** Which little film shows it. Left out, the first button decides. */
   demo?: Demo;
   /** Background, a darker one, and one that jumps out. */

@@ -1,3 +1,4 @@
+import { abilityOf } from "./abilities.ts";
 import { refills, type Wish } from "./goals.ts";
 import { planThrow } from "./grenades.ts";
 import { BALL_R, RIDE, eyeOf, floorAt } from "./move.ts";
@@ -163,6 +164,7 @@ function find(s: Self, plan: Plan, known: Contact[]): boolean {
   const enemies = known.filter((c) => fresh(s, c, 5)).map((c) => ({ c, at: placeOf(t, c), d: 0 })), views = enemies.map((e) => viewOf(t, e.at));
   const mates = sim.teams ? [...sim.state.players.values()].filter((q) => q !== p && q.alive && sim.sameTeam(p, q)) : [];
   const strikes = [...sim.state.strikes.values()], prize = plan === "roam" && !p.gold ? [...sim.state.crates.values()].find((k) => !k.owner) : undefined;
+  const loot = plan === "roam" && !p.ability && sim.state.loot.size ? [...sim.state.loot.values()] : [];
   const by = crowds(t, mates, 3, false), close = crowds(t, mates, 3.5, true), limit = plan === "roam" || plan === "run" ? 1e9 : plan === "hide" ? 9 : plan === "fight" ? (arm(S) ? 60 : 10 + S.flank * 8) : 60;
   // Open ground costs more, and so does the view of somebody who was just there.
   explore(t, r, me, (n) => {
@@ -201,6 +203,7 @@ function find(s: Self, plan: Plan, known: Contact[]): boolean {
       if (n === me && !s.wishes.length) v -= 1;
       // Everybody sees a golden marker coming, so it is worth going there.
       if (prize && Math.hypot(prize.x - t.x[n], prize.y - t.y[n]) < 1.2 && Math.abs(prize.z - t.z[n]) < 0.6) v += 1.5;
+      for (const l of loot) if (Math.hypot(l.x - t.x[n], l.y - t.y[n]) < 1.2 && Math.abs(l.z - t.z[n]) < 0.6) v += 1.2 * B.abilityRate;
     } else if (alarm) {
       const x = t.x[n] - p.x, y = t.y[n] - p.y;
       if (castRay(t.field.solids, t.x[n], t.y[n], t.z[n] + 1, Math.cos(alarm.a) * 12, Math.sin(alarm.a) * 12, 0)) v += 1.5;
@@ -280,6 +283,23 @@ function steer(s: Self, known: Contact[]): void {
     return;
   }
 
+  // A big paintball that comes this way: step aside. A duck: keep away from it.
+  for (const k of sim.state.things.values()) {
+    if ((k.kind !== "boulder" && k.kind !== "duck") || (k.kind === "duck" && k.owner === s.id)) continue;
+    const x = p.x - k.x, y = p.y - k.y, d = Math.hypot(x, y), ahead = x * Math.cos(k.aim) + y * Math.sin(k.aim), side = -x * Math.sin(k.aim) + y * Math.cos(k.aim), from = sim.state.players.get(k.owner);
+    if (Math.abs(k.z - p.z) > 1.5 || (from && from !== p && sim.sameTeam(from, p) && !sim.mode.friendlyFire) || !sim.clear(p.x, p.y, p.z + 1.4, k.x, k.y, k.z + 0.6)) continue;
+    if (k.kind === "boulder" ? ahead < 0 || ahead > 9 || Math.abs(side) > k.r + 1 : d > 4) continue;
+    const a = k.kind === "duck" ? Math.atan2(y, x) : k.aim + (side < 0 ? -Math.PI / 2 : Math.PI / 2);
+    for (const off of [0, 0.7, -0.7, 1.4, -1.4]) if (free(s, Math.cos(a + off), Math.sin(a + off))) { go(Math.cos(a + off), Math.sin(a + off)); break; }
+    if (d < 3.5 && rng() < B.abilityRate * 0.15) c.dash = true;
+    return;
+  }
+  // A hot potato has to go to somebody else. Straight at whoever it knows about.
+  if (sim.state.things.size && sim.abilities.carrying(s.id)) {
+    const to = known.filter((k) => fresh(s, k, 4)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+    if (to && Math.abs(to.z - p.z) < 1 && straight(s, to.x + (p.x - to.x) * 0.1, to.y + (p.y - to.y) * 0.1)) { go(to.x - p.x, to.y - p.y); c.dash = false; return; }
+  }
+
   // The way to the goal. It cuts corners where there is room.
   while (b.way.length && (b.way[0] === me || Math.hypot(t.x[b.way[0]] - p.x, t.y[b.way[0]] - p.y) < 0.5) && (b.way.length > 1 || Math.hypot(t.x[b.way[0]] - p.x, t.y[b.way[0]] - p.y) < 0.5)) b.way.shift();
   if (b.way.length) {
@@ -299,6 +319,8 @@ function steer(s: Self, known: Contact[]): void {
 
   // A crate nearby is worth a few steps.
   if (b.plan === "roam") for (const k of sim.state.crates.values()) if ((k.owner || !p.gold) && k.fall < 1 && (k.hold < 1 || k.owner === s.id) && Math.hypot(k.x - p.x, k.y - p.y) < 14 && Math.abs(k.z - p.z) < 0.5 && straight(s, k.x, k.y)) { c.mx = c.my = 0; go(k.x - p.x, k.y - p.y); }
+
+  if (b.plan === "roam" && !p.ability) for (const l of sim.state.loot.values()) if (Math.hypot(l.x - p.x, l.y - p.y) < 12 && Math.abs(l.z - p.z) < 0.5 && straight(s, l.x, l.y)) { c.mx = c.my = 0; go(l.x - p.x, l.y - p.y); break; }
 
   if (!foe) { b.leaning = 0; c.lean = 0; return; }
   const dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
@@ -363,6 +385,10 @@ function act(s: Self): void {
     else if (p.held & bitOf("heli") && quiet && sim.rewards.sky && !sim.rewards.carries(s.id) && chance(1)) c.use = HELD.indexOf("heli") + 1;
   }
 
+  if (p.ability) c.ability = trick(s, d, quiet) && chance(3 * B.abilityRate);
+  // Keep still in a barrel, until somebody comes close.
+  if (p.barrel > 0 && !(foe?.seen && d < 9)) { c.mx = c.my = 0; c.jump = c.dash = false; }
+
   // Grenades: at somebody behind cover, standing still or close to others. In plain sight, shooting is mostly better, except while the gun is not ready.
   if (!b.throwing && second?.kind === "lob" && p.b.cd <= 0 && now > b.nextThrow) {
     b.nextThrow = now + 0.45 + rng() * 0.2;
@@ -398,6 +424,27 @@ function act(s: Self): void {
     const from = sim.state.players.get(k.owner), far = Math.hypot(k.x - p.x, k.y - p.y);
     if (from && !sim.sameTeam(p, from) && far < 3 && p.dashCd <= 0) { c.mx = (k.x - p.x) / far; c.my = (k.y - p.y) / far; c.dash = true; }
   }
+}
+
+/** Is this a good moment for the ability that it holds? */
+function trick(s: Self, d: number, quiet: boolean): boolean {
+  const { p, sim, foe, b, now } = s, A = sim.content.abilities.main, seen = !!foe?.seen && !foe.shield, at = foe ? Math.abs(turnTo(p.aim, Math.atan2(foe.y - p.y, foe.x - p.x))) : 9, hurt = p.hp < p.maxHp * 0.55, alarm = !!b.senses.alarm && now - b.senses.alarm.t < 0.8;
+  switch (abilityOf(p.ability)) {
+    case "spring": return !!foe && (seen || fresh(s, foe, 4)) && d > 4;
+    // Out of trouble, into theirs.
+    case "swap": return seen && at < 0.15 && d > 7 && d < A.swapRange && (hurt || d > 14);
+    case "hook": return b.way.length > 5 && p.air === 0 && (quiet || hurt);
+    case "blower": return seen && at < 0.4 && d < A.blowRange * 0.7;
+    case "duck": return fresh(s, foe, 4) && d > 4;
+    case "boulder": return seen && at < 0.15 && d > 3 && d < 22 && Math.abs(foe!.z - p.z) < 1;
+    case "bubble": return hurt && (seen || alarm);
+    case "mirror": return (seen && Math.abs(turnTo(foe!.aim, Math.atan2(p.y - foe!.y, p.x - foe!.x))) < 0.25) || alarm;
+    case "barrel": return quiet && !b.way.length;
+    case "potato": return seen && at < 0.15 && d > 4 && d < A.potatoRange;
+    case "soap": return seen && at < 0.3 && d > 4 && d < A.soapRange;
+    case "face": return seen && d < A.faceRange * 0.8 && Math.abs(turnTo(foe!.aim, Math.atan2(p.y - foe!.y, p.x - foe!.x))) < 0.6;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- a missile or a helicopter

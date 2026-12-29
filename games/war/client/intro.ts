@@ -1,8 +1,12 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
+import { BRANCHES, TECHS, type Idea } from "../deck.ts";
+import { art } from "./cards.ts";
+import { icon } from "./icons.ts";
 import type { WarView } from "./view.ts";
 import { picks } from "./commands.ts";
+import "./intro.css";
 
 // How somebody learns the war: three drawings instead of a page of text, and a short flight that ends at the first thing to do.
 
@@ -11,16 +15,49 @@ const rocket = (c: string, cls: string) => `<g class="${cls}"><path d="M-22 0q14
 export const HAND = `<g class="hand"><path d="M-6 -2v-26a6.5 6.5 0 0 1 13 0v17l16 4q8 2 7 11l-3 17q-1 8 -9 8h-15q-6 0 -10 -6l-14 -20q-3 -6 3 -8t9 2z" fill="#fff" stroke="#14182e" stroke-width="4" stroke-linejoin="round"/></g>`;
 const stars = Array.from({ length: 18 }, (_, i) => `<circle cx="${(i * 67) % 238 + 4}" cy="${(i * 41) % 138 + 6}" r="${i % 3 ? 1 : 1.8}" fill="#fff" opacity="${0.25 + (i % 4) * 0.15}"/>`).join("");
 const CARDS: [string, string][] = [
-  ["Tap a planet next to yours", `${planet(64, 104, 24, "#80ed99", "#4cb86d")}<path d="M88 92Q120 70 146 66" class="way"/><circle cx="172" cy="56" r="38" class="ring"/>${planet(172, 56, 28, "#5aa9ff", "#7be0a0")}<g transform="translate(184 74)">${HAND}</g>`],
-  ["Everybody plays the game of the busiest planet", `<circle cx="150" cy="70" r="46" class="ring"/>${planet(150, 70, 33, "#ff8a5c", "#ffc27a")}<rect x="134" y="54" width="32" height="32" rx="8" fill="#ffd35c"/><path d="M143 70h14M150 63v14" stroke="#14182e" stroke-width="5" stroke-linecap="round"/>${rocket("#ff6b6b", "go g1")}${rocket("#80ed99", "go g2")}${rocket("#c77dff", "go g3")}${planet(212, 122, 13, "#8a97bd", "#aab4d4")}`],
-  ["Finish high and the planet is yours", `${planet(120, 146, 66, "#5aa9ff", "#7be0a0")}<g class="flag"><path d="M120 82V22" stroke="#e8edff" stroke-width="5" stroke-linecap="round"/><path d="M122 24q18 -9 34 0t30 0v28q-14 8 -30 0t-34 0z" fill="#80ed99"/></g><path class="star" d="M58 30l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" fill="#ffd35c"/>`],
+  ["Tap a free planet, then Go here.", `${planet(64, 104, 24, "#80ed99", "#4cb86d")}<path d="M88 92Q120 70 146 66" class="way"/><circle cx="172" cy="56" r="38" class="ring"/><path d="M164 4h16l-8 10zm0 104h16l-8-10zM120 48v16l10-8zm104 0v16l-10-8z" fill="#ffd35c"/>${planet(172, 56, 28, "#5aa9ff", "#7be0a0")}<g transform="translate(184 74)">${HAND}</g>`],
+  ["Everyone plays the busiest planet’s game.", `<circle cx="150" cy="70" r="46" class="ring"/>${planet(150, 70, 33, "#ff8a5c", "#ffc27a")}<rect x="134" y="54" width="32" height="32" rx="8" fill="#ffd35c"/><path d="M143 70h14M150 63v14" stroke="#14182e" stroke-width="5" stroke-linecap="round"/>${rocket("#ff6b6b", "go g1")}${rocket("#80ed99", "go g2")}${rocket("#c77dff", "go g3")}${planet(212, 122, 13, "#8a97bd", "#aab4d4")}`],
+  ["Beat rivals. Hold planets for stars.", `${planet(120, 146, 66, "#5aa9ff", "#7be0a0")}<g class="flag"><path d="M120 82V22" stroke="#e8edff" stroke-width="5" stroke-linecap="round"/><path d="M122 24q18 -9 34 0t30 0v28q-14 8 -30 0t-34 0z" fill="#80ed99"/></g><path class="star" d="M58 30l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" fill="#ffd35c"/>`],
 ];
-/** Puts the three drawings in the window with the rules. The first time that is all there is, and the text is one tap away. */
-export function shortHelp(): void {
-  const box = document.getElementById("help"), end = box?.querySelector(".close"); if (!box || !end) return;
-  box.querySelector(".steps")?.remove(); box.querySelector(".more-rules")?.remove();
-  box.prepend(el("div", { className: "steps" }, ...CARDS.map(([text, svg], i) => el("figure", {}, el("div", { innerHTML: `<svg viewBox="0 0 240 150" aria-hidden="true">${stars}${svg}</svg>` }), el("figcaption", {}, el("i", {}, String(i + 1)), text)))));
-  end.before(el("button", { className: "more-rules", onclick: () => { box.classList.remove("short"); box.scrollTop = 0; } }, "All the rules"));
+export const TECH_PAGE = "Technology tree";
+
+/** Each branch can offer different cards. Show examples from the real deck. */
+function technology(): HTMLElement {
+  const example = (idea: Idea, use: string) => {
+    const { branch, name, about } = TECHS[idea];
+    return el("div", { className: branch, tip: { name, text: about } },
+      art(idea), el("b", {}, BRANCHES[branch]), el("small", {}, use));
+  };
+  return el("section", { className: "war-tech" },
+    el("p", {}, "Open ", el("b", {}, "Technology"), " and spend science on a glowing card. You keep the upgrade for the whole war."),
+    el("div", { className: "war-branches" },
+      example("guards", "Win fights"), example("settlers", "Build and earn"), example("scouts", "Explore and trade")),
+    el("p", {}, "In one branch, learn ", el("b", {}, "one card"), " to unlock tier 2 and ", el("b", {}, "two"), " to unlock tier 3. Tier 3 cards earn stars each chapter."),
+    el("p", {}, "The price rises with each upgrade and each planet after your third. Shuffling the cards also costs science."));
+}
+
+/** Use the same pages when the player opens Help again. The footer always stays in reach. */
+export function shortHelp(eco: boolean): void {
+  const box = document.getElementById("help"), next = box?.querySelector(".next"), first = box?.querySelector(".page");
+  if (!box || !next || !first || first.classList.contains("war-first")) return;
+  first.classList.add("war-first");
+  first.querySelector("ul")?.replaceWith(el("div", { className: "steps" }, ...CARDS.map(([text, svg], i) =>
+    el("figure", {}, el("div", { innerHTML: `<svg viewBox="0 0 240 150" aria-hidden="true">${stars}${svg}</svg>` }),
+      el("figcaption", {}, el("i", {}, String(i + 1)), text)))));
+  next.replaceChildren(el("span", { className: "more-rules" }, "All the rules"), el("span", { className: "next-page" }, "Next"));
+  if (!eco) return;
+
+  const tech = [...box.querySelectorAll(".page")].find(p => p.querySelector("h2")?.textContent === TECH_PAGE);
+  const open = box.querySelector<HTMLButtonElement>(`.turn button[aria-label="${TECH_PAGE}"]`);
+  if (!tech || !open) return;
+  tech.classList.add("war-tree");
+  tech.querySelector("ul")?.replaceWith(technology());
+  first.append(el("p", { className: "war-ready" }, "Pick a leader when asked. Tap ", el("b", {}, "End turn"), " when you’re ready."),
+    el("button", { className: "war-goods", type: "button", ariaLabel: "See tech tree", onclick: () => { open.click(); tech.scrollTop = 0; open.focus({ preventScroll: true }); } },
+      el("span", {}, icon("energy"), "Energy", el("small", {}, "Gates")),
+      el("span", {}, icon("minerals"), "Minerals", el("small", {}, "Fleets and buildings")),
+      el("span", {}, icon("science"), "Science", el("small", {}, "Technology")),
+      el("b", {}, "See tech tree", el("span", { ariaHidden: "true" }, " ›"))));
 }
 
 /** The start of a new war: a flight from the black hole over the galaxy to your own home, and then a hand that shows what to do. */
