@@ -121,8 +121,19 @@ export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: st
       }`,
   }), target);
   draw();
-  renderer.domElement.addEventListener("webglcontextrestored", draw);
-  target.addEventListener("dispose", () => renderer.domElement.removeEventListener("webglcontextrestored", draw));
+  const canvas = renderer.domElement;
+  const forget = () => {
+    canvas.removeEventListener("webglcontextlost", release);
+    canvas.removeEventListener("webglcontextrestored", draw);
+  };
+  const release = () => {
+    target.removeEventListener("dispose", forget);
+    target.dispose();
+    target.addEventListener("dispose", forget);
+  };
+  canvas.addEventListener("webglcontextlost", release);
+  canvas.addEventListener("webglcontextrestored", draw);
+  target.addEventListener("dispose", forget);
   return target;
 }
 function bake(renderer: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget): void {

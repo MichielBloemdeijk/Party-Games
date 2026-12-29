@@ -45,6 +45,7 @@ export class Film {
         }` });
     this.quad.frustumCulled = false; this.flat.add(this.quad);
   }
+  release(): void { for (const target of [this.scene_, ...this.down, ...this.up]) target.dispose(); }
   /** In real pixels. */
   resize(w: number, h: number): void {
     this.scene_.setSize(w, h);

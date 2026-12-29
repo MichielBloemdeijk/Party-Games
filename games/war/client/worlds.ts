@@ -116,6 +116,11 @@ export class Studio {
     sky.clouds.value = target.texture;
     this.quad.material = this.paint;
   }
+  release(worlds: World[]): void {
+    this.clouds.dispose();
+    for (const m of this.fine) { m.a.dispose(); m.b.dispose(); }
+    for (const world of worlds) { world.rough?.a.dispose(); world.rough?.b.dispose(); }
+  }
   /** Repaint from the first face, even when the context was lost halfway through a planet. */
   restore(worlds: World[]): void {
     this.paintClouds();
