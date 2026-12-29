@@ -13,9 +13,9 @@ A row of short games out of the whole collection, with one winner. This is what 
 
 After the last round the lights go off for the prizes: third, second, and then the winner with the cup and fireworks. Tap to go faster. Ties on points go to whoever won more games, then to whoever placed higher in the last round. Luck breaks an exact tie. Then you see everybody, and the host can start another party right away.
 
-Tap the menu button between rounds to open the menu. On a keyboard, 1 to 3 vote and Esc opens the menu. `/party?watch` shows the stage on a big screen.
+Tap the menu button between rounds to open the menu. The host can choose **Start over** for a fresh vote and zero points for everybody. On a keyboard, 1 to 3 vote and Esc opens the menu. `/party?watch` shows the stage on a big screen.
 
-- **Late?** You take over from the bot with the fewest points. Without bots you start with as many points as the last one has.
+- **Late?** You take over from the bot with the fewest points. If a game is already underway, the bot finishes it for you and you get its points. Without bots you start with as many points as the last one has.
 - **Gone for a moment?** Your points stay until the prizes start. Come back before then to keep your place in the final standings.
 - **How long:** a Quick party has 4 rounds (about 15 minutes), a Full party 8 (about 30), and an All-night party 20 (about 80). The choice in the lobby says so too.
 - **Which games:** all, only the short ones, or only the long ones. With all, there is a long one to vote for in every third round.
