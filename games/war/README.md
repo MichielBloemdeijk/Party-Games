@@ -12,6 +12,8 @@ Everything works by touch and with a mouse. Tap a planet to read about it, and t
 
 **During the game** a small sign on top of it says what you fight for, like "Mopsy, 2nd or better". It is green when you would have it now and red when you would not. Crossed swords mark the people that you fight.
 
+**Rivals.** Playing in pairs keeps duels and finishes against your partner out of the count, even when a round gives you separate places. Open **Leaderboards** and choose **Rivals** to compare your duels and finishes with other players.
+
 **The result** goes past the planets that changed hands, yours last, and a tap skips one. Then a card tells what became of your own goal, with the place you needed, your own place and the fleets you lost.
 
 **Aboard your ship.** Tap **Ship** on the map to walk through it whenever nothing waits for you. After your first choice of a planet the button says so once. You are only ever taken aboard when you tap it. Would you like every turn to begin in your ship? Turn that on in the menu with **Turns begin on the map**. A new name or outfit from the ship mirror follows you back to the map. You keep your empire colour if somebody else already has the colour you picked. When you still have to choose and the clock of the turn is nearly at its end, you see and hear that for twenty seconds before it brings you to the map. When you have chosen, you stay aboard until the bell rings. If you join after a game has started, you can visit your ship or your planet until the results come in. Tap **Back to the map** to return early.
