@@ -1,4 +1,6 @@
 import type { Entry } from "../spec.ts";
+import factory from "./factory.ts";
+import fair from "./fair.ts";
 import garden from "./garden.ts";
 
 /** A course is a place with its own look, and at least three holes. The order is the one in the menu. */
@@ -7,4 +9,4 @@ export interface Course extends Partial<Omit<Entry<"levels">, "holes" | "name">>
   /** By id: small letters, numbers and dashes, and different from the holes of every other course. */
   holes: Record<string, { name: string; map: string }>;
 }
-export const COURSES: Record<string, Course> = { garden };
+export const COURSES: Record<string, Course> = { garden, fair, factory };
