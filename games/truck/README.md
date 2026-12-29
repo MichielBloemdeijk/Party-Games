@@ -37,7 +37,7 @@ T console, H how to play, Esc menu.
 
 | Mode | |
 |---|---|
-| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where everything pays more. About six and a half minutes. Between shifts you can buy one of three things for your truck. For the last third it is free |
+| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where everything pays more. About six and a half minutes. Between shifts you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost |
 | **One shift** (`shift`) | A rush hour of about two minutes, with the golden load. This is the one that other games can pick |
 
 Whoever has the most money wins. Ties go to the most perfect parkings. Everybody gets a silly title at the end, for what they did most.

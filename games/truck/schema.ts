@@ -136,7 +136,8 @@ export const better = (a: Player, b: Player): number => b.kos - a.kos || b.perfe
 export const bonusOf = (weather: string, mode: { rushPay: number; stormPay: number }): number => (weather === "rush" ? mode.rushPay : weather === "storm" ? mode.stormPay : 1);
 
 /** What a thing in the shop costs somebody: a part of what they have, and never more than that. The last third gets it for nothing. */
-export function priceFor(base: number, p: Player, all: Iterable<Player>): number {
+export function priceFor(base: number, p: Player, all: Iterable<Player>, gear?: string): number {
+  if (gear && gear === p.gear) return 0;
   const here = [...all].filter((q) => q.inGame), ahead = here.filter((q) => q.kos > p.kos).length;
   if (here.length > 2 && ahead >= Math.ceil((here.length * 2) / 3)) return 0;
   return Math.min(p.kos, Math.max(base, Math.round((p.kos * 0.15) / 10) * 10));

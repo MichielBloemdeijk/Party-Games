@@ -21,11 +21,17 @@ export class PitStop {
   readonly root = el("div", { className: "tk-stop", hidden: true });
   /** What somebody just chose, from 1. */
   pick = 0;
+  private shift = 0;
+
+  /** Input goes out before update draws the next shop. Only send a choice made in this one. */
+  pickFor(shift: number): number { return this.shift === shift ? this.pick : 0; }
   private clock = el("b"); private key = "";
   constructor() { document.body.classList.remove("tk-resting"); }
 
   update(state: TruckState, content: Content, self: Player | undefined, on: boolean, next: readonly [string, string, string] | undefined): void {
-    if (this.root.hidden === on) { this.root.hidden = !on; document.body.classList.toggle("tk-resting", on); if (on) { this.pick = 0; this.root.classList.remove("in"); void this.root.offsetWidth; this.root.classList.add("in"); } }
+    const shift = on ? state.shift : 0;
+    if (this.shift !== shift) { this.shift = shift; this.pick = 0; }
+    if (this.root.hidden === on) { this.root.hidden = !on; document.body.classList.toggle("tk-resting", on); if (on) { this.root.classList.remove("in"); void this.root.offsetWidth; this.root.classList.add("in"); } }
     if (!on || !self) { this.key = ""; return; }
     const key = `${state.shift}|${[...state.shop].join()}|${self.picked}|${innerWidth}|${innerHeight}|${[...state.players].map(([id, p]) => `${id}${p.kos}${p.inGame}`).join()}`;
     if (key !== this.key) { this.key = key; this.build(state, content, self, next); }
@@ -36,9 +42,9 @@ export class PitStop {
     const all = here.sort((a, b) => better(a[1], b[1])).map(([id, p], i) => ({ id, p, n: i + 1, me: p === self }));
     const rows = rowsOf(all, tall ? 4 : flat ? 5 : 8).map(({ id, p, n, me }) => el("div", { className: `row${me ? " me" : ""}` }, el("u", {}, String(n)), head({ color: colorOf(p), skin: skinOf(content, p) }), el("div", {}, el("b", {}, me ? "You" : p.name), el("small", {}, titles.get(id)!.title)), el("em", {}, `$${p.kos}`), el("i", {}, p.earned ? `+${p.earned}` : "")));
     const things = [...state.shop].map((id, i) => {
-      const g = content.gear[id], price = priceFor(g?.price ?? 0, self, state.players.values()), free = !price, mine = self.picked === i + 1, had = self.gear === id;
+      const g = content.gear[id], price = priceFor(g?.price ?? 0, self, state.players.values(), id), free = !price, mine = self.picked === i + 1, had = self.gear === id;
       return el("button", { type: "button", className: `${mine ? "on" : ""}${free && !mine ? " free" : ""}`, ariaLabel: g?.name ?? id, onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
-        el("kbd", {}, String(i + 1)), el("i", { className: "pic", innerHTML: gearPicture(id) }), el("b", {}, g?.name ?? id), el("span", {}, had ? "You have this one" : g?.says ?? ""), el("em", {}, mine ? "Yours!" : free ? "Free for you" : `$${price}`));
+        el("kbd", {}, String(i + 1)), el("i", { className: "pic", innerHTML: gearPicture(id) }), el("b", {}, g?.name ?? id), el("span", {}, had ? "You have this one" : g?.says ?? ""), el("em", {}, mine ? "Yours!" : had ? "Keep" : free ? "Free for you" : `$${price}`));
     });
     this.root.replaceChildren(
       el("div", { className: "top" }, el("h2", {}, `Shift ${state.shift} is over`), el("div", { className: "in" }, sign("wait"), this.clock)),

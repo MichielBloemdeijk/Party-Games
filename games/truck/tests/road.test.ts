@@ -166,6 +166,19 @@ test("things in the shop cost money, and whoever has too little pays all of it",
   expect([g.p(1).gear, g.p(1).kos]).toEqual([id, 0]);
 });
 
+test("keeping the gear you already have costs nothing, even after changing your mind", () => {
+  const g = game(2, (c) => { c.modes.evening.shift = 20; c.modes.evening.rest = 4; });
+  g.run(20.2);
+  const p = g.p(0), gear = g.s.shop[0];
+  p.kos = 1000; p.gear = gear;
+  expect(g.sim.priceOf(2, p)).toBeGreaterThan(0);
+  g.run(0.5, () => ({ pick: 2 }));
+  g.run(0.5, () => ({ pick: 1 }));
+  expect(g.sim.priceOf(1, p)).toBe(0);
+  g.run(3);
+  expect([g.s.shift, p.gear, p.kos]).toEqual([2, gear, 1000]);
+});
+
 test("a ship's horn shakes off a thief", () => {
   const g = game(2); g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" })); g.run(1);
   const [p, q] = [g.p(0), g.p(1)]; p.safe = 0;

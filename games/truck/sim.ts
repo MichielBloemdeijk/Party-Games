@@ -272,7 +272,10 @@ export class TruckSim extends Match<Player, Content, Meta> {
   /** Seconds next to somebody until their load is yours. */
   get stealTime(): number { return this.rules.stealTime * (this.state.weather === "night" ? this.rules.nightSteal : 1); }
   /** What a thing in the shop costs somebody. `n` is from 1. */
-  priceOf(n: number, p: Player): number { return priceFor(this.content.gear[this.state.shop[n - 1]]?.price ?? 0, p, this.state.players.values()); }
+  priceOf(n: number, p: Player): number {
+    const gear = this.state.shop[n - 1];
+    return priceFor(this.content.gear[gear]?.price ?? 0, p, this.state.players.values(), gear);
+  }
 
   private weather(dt: number): void {
     const s = this.state;

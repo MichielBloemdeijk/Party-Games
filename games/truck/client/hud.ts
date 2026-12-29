@@ -64,8 +64,6 @@ export class Hud {
     this.stamp = stamp; this.kit.call = (text, o) => this.shout(text, o, 1, true);
     document.getElementById("hud")!.prepend(this.map.root, this.cargo, this.gauge, this.alert, this.chip, this.stop.root);
   }
-  get pick(): number { return this.stop.pick; }
-  set pick(n: number) { this.stop.pick = n; }
   /** Nothing of the last match or of practice stays on the screen. */
   clear(): void { this.left = 1; for (const w of this.words) w.e.remove(); this.words = []; this.stage = ""; this.news.until = 0; this.step = ""; this.towed = ""; this.tail = { id: "", t: 0, quiet: 0 }; this.queue = []; this.big = { level: 0, until: 0 }; this.robber.t = this.quiet = this.wrong = 0; }
   private say(text: string, x: number, y: number, up: number, color: string, big = false): void {
