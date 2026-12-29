@@ -2,8 +2,6 @@
 
 A big racing game: your own electric race car, with the camera behind it. Drift through the corners to fill your battery, boost to spend it, and surprise whoever is in front. For 2 to 12 people, and bots fill the empty places.
 
-It is still being built, so `game.json` keeps it out of the menu. Its page works: `/games/race/`.
-
 ## Playing
 
 The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with W or Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu.
