@@ -66,8 +66,10 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
 /* ---- a phone that is held upright */
 @media (max-aspect-ratio: 1/1) {
   .start { padding-bottom: 15vh; } .press { font-size: 34px; }
-  section.home { grid-template: "corner" auto "live" auto "words" auto "dock" 1fr / minmax(0, 1fr); padding: max(14px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom)); }
-  .corner { grid-area: corner; } .friends { grid-area: corner; justify-self: start; } .friends .share { grid-template: "qr say" 1fr "qr url" 1fr / auto auto; gap: 0 10px; text-align: left; justify-items: start; padding: 7px 12px 7px 8px; border-width: 3px; border-radius: 17px; } .friends .share .qr { width: 44px; align-self: center; } .friends .share strong { font-size: 14px; } .friends .share span { margin: 0; }
+  section.home { grid-template: "corner" auto "friends" auto "live" auto "words" auto "dock" 1fr / minmax(0, 1fr); padding: max(14px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom)); }
+  .corner { grid-area: corner; } 
+  /* A row of its own: this is what somebody reads out loud, so nothing may lie over it and nothing may be cut off. */
+  .friends { grid-area: friends; align-self: start; justify-self: stretch; margin-top: 14px; } .friends .share { width: 100%; grid-template: "qr say" auto "qr url" auto / auto minmax(0, 1fr); align-content: center; gap: 2px 13px; text-align: left; justify-items: start; padding: 7px 12px 7px 8px; border-width: 3px; border-radius: 17px; box-shadow: 0 5px 0 var(--ink); } .friends .share .qr { width: 58px; align-self: center; border-width: 2px; border-radius: 8px; } .friends .share strong { font-size: min(5.9vw, 30px); white-space: nowrap; } .friends .share span { margin: 0; font-size: 14px; }
   .words { padding-top: 2.4vh; text-align: center; } .words h1 { font-size: min(17.5vw, 92px); } .words p { margin: 10px auto 0; font-size: 17px; } .onward { grid-area: live; margin-top: 15px; max-width: 100%; justify-self: center; }
   .dock { width: 100%; max-width: 520px; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 12px; } .tile { grid-column: span 2; } .tile:nth-child(-n + 2) { grid-column: span 3; } .tile { min-width: 0; width: 100%; padding: 6px 10px 13px; } .tile svg { width: 84px; height: 84px; margin-top: -20px; } .tile b { font-size: 21px; } .tile:nth-child(n + 3) { padding-inline: 4px; } .tile:nth-child(n + 3) svg { width: 72px; height: 72px; } .tile:nth-child(n + 3) b { font-size: min(4.3vw, 21px); } button.tile.on { transform: translateY(-5px) rotate(-1.2deg) scale(1.03); }
   .free { padding-inline: 14px; } .machine { width: 100%; justify-content: flex-end; align-items: center; text-align: center; gap: 2vh; padding: 0 0 1vh; } .machine h1 { max-width: none; font-size: min(12.5vw, 80px); } .machine p { max-width: 21em; margin: 1.4vh auto 0; font-size: 17px; } .ways { width: 100%; gap: 12px; } .ways .play { flex: 1; min-width: 0; } .ways .round { width: 60px; height: 60px; }
@@ -80,12 +82,6 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   .words { padding-top: 0; } .words h1 { font-size: 58px; } .words p { margin-top: 7px; font-size: 14px; } .onward { margin-top: 70px; min-height: 44px; } .candy.round { width: 44px; height: 44px; }
   .dock { gap: 13px; width: 100%; max-width: 660px; } .tile { padding: 3px 9px 11px; border-width: 3px; border-radius: 19px; box-shadow: inset 0 2px 0 #ffffff80, inset 0 -7px 0 color-mix(in srgb, var(--c) 74%, #1b0a44), 0 5px 0 var(--ink); } .tile svg { width: 60px; height: 60px; margin-top: -20px; } .tile b { font-size: 15px; } button.tile.on { transform: translateY(-6px) rotate(-1.4deg) scale(1.07); }
   .free { padding: 10px 18px; } .machine { gap: 2.6vh; padding-bottom: 4vh; } .machine h1 { font-size: 36px; } .machine p { font-size: 14px; margin-top: 6px; } .ways { gap: 12px; } .ways { gap: 8px; } .ways .play { min-height: 50px; min-width: 118px; font-size: 22px; } .ways .round { width: 46px; height: 46px; } .dots i { width: 11px; height: 11px; border-width: 2.5px; } .game b { font-size: 17px; } .free header { margin-bottom: 4px; } .free { padding-top: 10px; } .press { font-size: 29px; } .box { gap: 9px; padding: 14px; }
-}
-@media (max-aspect-ratio: 1/1) {
-  .friends .share { padding: 5px; gap: 0 5px; }
-  .friends .share strong { font-size: clamp(10px, 3vw, 14px); }
-  .friends .share span { font-size: 11px; }
-  .friends .share .qr { width: 36px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .friends { margin-right: 166px; }
@@ -110,6 +106,7 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   .onward small { font-size: 12px; }
 }
 @media (max-aspect-ratio: 1/1) and (max-height: 710px) {
+  .friends { margin-top: 10px; } .friends .share .qr { width: 44px; }
   .words { padding-top: 16px; }
   .words h1 { font-size: 13vw; }
   .words p { margin-top: 6px; font-size: 14px; }
