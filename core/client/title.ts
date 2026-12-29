@@ -13,6 +13,7 @@ import { $, el, setText, toast } from "./dom.ts";
 import { GAMES, count, overview, OWN } from "./games.ts";
 import { askLoot } from "./loot.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
+import { cableButton } from "./pad-usb.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { nightButton } from "./night.ts";
@@ -153,7 +154,7 @@ const signIn = el("button", { className: "candy gold small sign-in", hidden: tru
 const screen = el("button", { className: "candy", onclick: () => { menuSounds.press(); if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => toast("This browser can't do that")); } }, "Full screen");
 const music = el("button", { className: "candy", onclick: () => { tune.toggle(); menuSounds.press(); setText(music, tune.on ? "Music on" : "Music off"); } }, tune.on ? "Music on" : "Music off");
 const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (e.target === box) more(false); } }, el("div", { className: "plate2 box" },
-  el("div", { className: "two" }, screen, music), graphicsSettings(true), ...accelerationHint(),
+  el("div", { className: "two" }, screen, music), graphicsSettings(true), ...cableButton(), ...accelerationHint(),
   account,
   el("button", { className: "candy gold", onclick: () => { menuSounds.back(); more(false); } }, "Close")));
 function more(on: boolean): void {

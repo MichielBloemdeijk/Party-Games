@@ -10,6 +10,7 @@ import { TEAM_COLORS, colorOf, skinOf } from "./character.ts";
 import { go, home, pilot, world } from "./curtain.ts";
 import { GAMES, joinNow, roundImage, stillOf } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
+import { padSettings } from "./pad-settings.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { Lounge, type Someone } from "./lounge.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
@@ -159,7 +160,7 @@ export class Menu {
       el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", tip: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1", { className: GAMES[opts.game].name.length > 8 ? "long" : "" }, GAMES[opts.game].name)), part("last"), part("join"), this.records.root, part("desk")),
       el("section", { className: "mid" }, part("unfair"), part("players")),
       el("div", { className: "what" }, part("now"), part("crew")),
-      el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), graphicsSettings(), ...accelerationHint()),
+      el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), ...padSettings(), graphicsSettings(), ...accelerationHint()),
       el("section", { className: "match plate2" }, this.picker.root),
       el("section", { className: "host plate2" }, part("rules")),
       part("pause", "nav"),
@@ -175,7 +176,8 @@ export class Menu {
     const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? ".host" : this.page === "settings" ? ".you" : "");
     const rules = openPane;
     steer({
-      root: () => (!this.visible || !document.getElementById("admin")?.hidden ? null : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
+      // The rules stay open over the game after the menu has closed.
+      root: () => (!document.getElementById("admin")?.hidden ? null : !this.visible ? rules() : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
       first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
       way: (w) => (this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
       turn: (d) => { if (this.page === "match" && !invited() && !rules()) this.picker.games?.turn(d); },

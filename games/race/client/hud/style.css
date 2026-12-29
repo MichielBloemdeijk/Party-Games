@@ -8,7 +8,7 @@
 /* A race has its own place for large words: see say.ts. */
 #gh .race-hud.racing ~ .gh-calls { display: none; }
 /* The gas goes by itself, so there is no key for it on the cards. */
-.gh-how > div:first-child > span, #practice .how > div:first-child > span { font-size: 0; } .gh-how > div:first-child > span::after, #practice .how > div:first-child > span::after { content: "Steer. S: brake"; font-size: calc(19 * var(--u)); }
+.gh-how > div:first-child > span, #practice .how > div:first-child > span { font-size: 0; } .gh-how > div:first-child > span::after, #practice .how > div:first-child > span::after { content: "Steer. " var(--brake, "S") ": brake"; font-size: calc(19 * var(--u)); }
 body.touch .gh-how > div:first-child > span::after, body.touch #practice .how > div:first-child > span::after { content: "Steer. Pull: brake"; }
 .gh-wasd .gh-key:first-child { visibility: hidden; }
 /* Nothing in front of the points between two races. */

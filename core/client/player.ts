@@ -2,7 +2,7 @@ import type { LoginAnswer, LoginAsk } from "../shared/login.ts";
 import type { SavedPlayer } from "../shared/result.ts";
 
 /** Open a page with ?as=ann to be somebody else in this tab, for two people on one computer or to test alone. */
-const as = new URLSearchParams(location.search).get("as")?.replace(/\W/g, "").slice(0, 14) ?? "", key = (k: string) => (as ? `${as}:${k}` : k);
+const as = new URLSearchParams(globalThis.location?.search).get("as")?.replace(/\W/g, "").slice(0, 14) ?? "", key = (k: string) => (as ? `${as}:${k}` : k);
 export const saved = (k: string) => { try { return localStorage.getItem(key(k)) ?? ""; } catch { return ""; } };
 export const save = (k: string, v: string) => { try { localStorage.setItem(key(k), v); } catch { /* private browsing */ } };
 

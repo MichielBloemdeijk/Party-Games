@@ -1,3 +1,5 @@
+import { hint as keyHint, padOn } from "./pad.ts";
+
 /** Only text chosen for a hint belongs here. Never infer one from a form field or a player's code. */
 export interface Hint {
   name: string;
@@ -57,7 +59,9 @@ function listen(): void {
       if (!value) return;
       const e = document.createElement(tag); e.textContent = value; box.append(e);
     };
-    if (!touch) line("kbd", hint.key);
+    // A key that no button of a controller does says nothing to whoever plays with one.
+    const key = hint.key && keyHint(hint.key);
+    if (!touch && (!padOn() || key !== hint.key)) line("kbd", key);
     line("b", hint.name); line("strong", hint.stats);
     if (!short || hint.warning) line("span", hint.text);
     line("em", hint.warning);

@@ -1,3 +1,4 @@
+import { hint, orMouse, padOn, walkHint } from "../../../core/client/pad.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import type { HeistState } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -24,7 +25,7 @@ export function rulesOf(c: Content, state: HeistState, touch = false): HelpPart[
       "A <b>belt</b> gets looser all the time, so sitting down early is risky. Whoever brings loot during the alarm gets a tight belt.",
       `Too late? <b>Hold on to a bumper</b> and stay away from the bins, for ${part(R.bumperShare)} of the loot. Or stay behind as a guard, and throw traffic cones at everybody.`,
       "On the road, <b>steer</b> around the bins and <b>throw</b> things at the police. Past the roadblock, you are safe!",
-      ...(R.shortcut ? [`On foot on an empty road? ${touch ? "Tap <b>Shortcut</b>" : "Press <b>Q</b>"} once to get ahead of the richest car still in town.`] : []),
+      ...(R.shortcut ? [`On foot on an empty road? ${touch ? "Tap <b>Shortcut</b>" : `Press <b>${hint("Q")}</b>`} once to get ahead of the richest car still in town.`] : []),
       "A car without anybody in it stays, with all of its loot.",
     ]],
     ["Money", [
@@ -33,10 +34,10 @@ export function rulesOf(c: Content, state: HeistState, touch = false): HelpPart[
       n > 1 ? `<b>${n} robberies</b>, ${R.crews === "mix" ? "each with new crews" : "with the same crew"}. Your own money adds up, and the richest thief wins.` : "The richest thief wins.",
     ]],
     touch ? ["On a phone", ["<b>Left thumb</b> walks. <b>The big button</b> does whatever it says. The others dash, throw and whistle."]]
-      : ["Keys", ["<b>WASD</b> walk, <b>Space</b> or left mouse button for what the screen says, <b>Shift</b> or right mouse button to dash, throw or push hard, <b>Q</b> to whistle."]],
+      : [padOn() ? "Buttons" : "Keys", [`<b>${walkHint()}</b> to walk, <b>${orMouse("Space", "left mouse button")}</b> for what the screen says, <b>${orMouse("Shift", "right mouse button")}</b> to dash, throw or push hard, <b>${hint("Q")}</b> to whistle.`]],
   ];
   // Three pictures are enough to start. Whoever wants to know everything opens the rest.
   return [["How to play", [THREE_PICTURES,
-    touch ? "<b>Left thumb</b> walks. <b>The big button</b> does what it says." : "<b>WASD</b> walks. <b>Space</b> does what the screen says.",
+    touch ? "<b>Left thumb</b> walks. <b>The big button</b> does what it says." : `<b>${walkHint()}</b> to walk. <b>${hint("Space")}</b> does what the screen says.`,
     `<details><summary>More</summary>${more.map(([title, items]) => `<h2>${title}</h2><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("")}</details>`]]];
 }
