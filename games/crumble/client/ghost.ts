@@ -24,13 +24,16 @@ export class ModernGhost implements Body {
   private inner = new THREE.Group();
   private cloth: THREE.Material;
   private dark = new THREE.MeshBasicMaterial({ color: "#10142a", transparent: true, opacity: 0.85 });
+  private edge: THREE.Material | null = null;
   private mouth: THREE.Mesh;
   private time = Math.random() * 9;
   private boo = 0;
 
   constructor(color: string, mine: boolean) {
     const c = new THREE.Color(color);
-    this.cloth = solid({ color: c.clone().lerp(new THREE.Color("#ffffff"), 0.45), emissive: c, emissiveIntensity: 0.3, roughness: 0.6, transparent: true, opacity: mine ? 0.75 : 0.5 });
+    this.cloth = solid({ color: c.clone().lerp(new THREE.Color("#ffffff"), 0.45), emissive: c, emissiveIntensity: 0.3, roughness: 0.6, transparent: true, opacity: mine ? 0.9 : 0.5 });
+    // Your own has a dark edge, so that you find yourself above a busy floor.
+    if (mine) { this.edge = new THREE.MeshBasicMaterial({ color: "#10142a", side: THREE.BackSide }); const e = new THREE.Mesh(sheetGeometry(), this.edge); e.scale.set(1.13, 1.05, 1.13); this.inner.add(e); }
     this.inner.add(new THREE.Mesh(sheetGeometry(), this.cloth));
     const spot = (x: number, y: number, z: number, sx: number, sy: number) => { const m = new THREE.Mesh(ball, this.dark); m.position.set(x, y, z); m.scale.set(sx, sy, 0.05); this.inner.add(m); return m; };
     spot(-0.17, 1.12, 0.45, 0.08, 0.13);
@@ -48,5 +51,5 @@ export class ModernGhost implements Body {
     this.inner.scale.set(s, s * (1 + Math.sin(this.time * 2.4 + 1) * 0.04), s);
     this.mouth.scale.set(0.07 + this.boo * 0.08, 0.05 + this.boo * 0.14, 0.05);
   }
-  dispose(): void { this.cloth.dispose(); this.dark.dispose(); }
+  dispose(): void { this.cloth.dispose(); this.dark.dispose(); this.edge?.dispose(); }
 }

@@ -6,15 +6,15 @@ You and your partner are tied together by a rubber band. Pull it tight and sweep
 
 Walk with WASD or the arrow keys. Press Space or click to yank. Hold to yank again as soon as the band recharges. H opens the rules, T opens the console and Esc opens the menu.
 
-**Practice.** When somebody never played this, everybody first gets a small window. Another pair stands right in front of you with their back to the edge, and your partner walks along with you. Walk at them with the band between you and sweep them off. From then on they play too, but softly. It takes a minute at most, and nothing of it counts. Trios have the same practice, with three on each band.
+**Practice.** When somebody never played this, everybody first gets a small window. Another pair stands right in front of you with their back to the edge, and your partner stands next to you. First walk apart until the band is tight, and sweep them off. Then your partner goes over the edge, and waits there until you yank them back up. From then on everybody plays, but softly. It takes a minute at most, and nothing of it counts. Trios have the same practice, with three on each band.
 
 Look for the arrow and white ring to find yourself. Your partners have a coloured ring and a label in your team colour. The scores show one row per team, with yours in white. Gold strips mark the edge, including the sides of holes.
 
 - **The band** does nothing while it is loose. Walk apart and it gets tight. A bright stripe shows which parts can sweep. Then it pulls you both back, and knocks away everybody it touches. The tighter and faster, the further they fly.
 - **Yank** pulls your partner towards you at full speed. They bowl over everybody in their way. It takes 2 seconds to recharge.
-- **Over the edge** you dangle from the band. Your partner has 3 seconds to yank you back, or you both fall. The red circle shrinks as time runs out. Others can push your partner meanwhile.
+- **Over the edge** you dangle from the band. Your partner has 2.5 seconds to yank you back, or you both fall. The red circle shrinks as time runs out. Others can push your partner meanwhile.
 - **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away, but a last piece always stays. Most points after 75 seconds wins.
-- **Trios** is the other mode. Three people each have a band to one knot in the middle, and a yank pulls both your partners. Anybody who still stands can save the others, also two at once, so everything hits harder and a yank takes 3.5 seconds to recharge.
+- **Trios** is the other mode. Three people each have a band to one knot in the middle, and a yank pulls both your partners. Anybody who still stands can save the others, also two at once, so everything hits harder and a yank takes 4 seconds to recharge.
 - **How many groups** follows from how many people there are: up to six pairs or four trios. With few people, bots fill up to four pairs or three trios.
 - **Sit out** from the pause menu and a bot takes your place, even on a full floor. Your team keeps its points. Join again to take the bot’s place if it is still free.
 - **Bots** get on both sides of somebody, push them outwards, and save each other. A bot that plays with a person is quicker to help, and yanks them around less.

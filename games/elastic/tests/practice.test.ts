@@ -35,13 +35,27 @@ describe("practice of Elastic", () => {
     for (let t = 0; t < 60; t += DT) lesson.step(IDLE, DT);
     expect(lesson.got).toBe(false); expect(seen).toEqual([]);
   });
-  it.each(every)("%s on %s: whoever walks at them gets it soon, straight on or while walking apart, and then they play too", (mode, level) => {
+  it.each(every)("%s on %s: whoever only walks straight ahead never gets it", (mode, level) => {
+    const lesson = lessonOf(live(level, mode).state, content, "ann", () => {});
+    for (let t = 0; t < 20; t += DT) lesson.step({ ...IDLE, my: -1 }, DT);
+    expect(lesson.sim.step).toBe(1); expect(lesson.got).toBe(false);
+  });
+  it.each(every)("%s on %s: walk apart and sweep, then yank your partner back up, and then they play too", (mode, level) => {
     const match = live(level, mode), before = JSON.stringify(match.state.toJSON());
-    for (const apart of [0, 0.4]) {
+    for (const apart of [0.16, 0.25]) {
       const outs: string[] = [], lesson = lessonOf(match.state, content, "ann", (f) => { if (f.k === "out") outs.push(f.by); });
       let t = 0;
-      for (; t < 10 && !lesson.got; t += DT) lesson.step({ ...IDLE, ...(t < apart ? { mx: -1 } : { my: -1 }) }, DT);
-      expect(lesson.got).toBe(true); expect(t).toBeLessThan(3);
+      for (; t < 6 && lesson.sim.step === 1; t += DT) lesson.step({ ...IDLE, ...(t < apart ? { mx: -1 } : { my: -1 }) }, DT);
+      // That was only the first half. Your partner goes over the edge and stays there until you help.
+      expect(lesson.got).toBe(false); expect(lesson.sim.step).toBe(2);
+      const low = () => lesson.sim.state.players.get(lesson.sim.partner)!.hang > 0;
+      for (t = 0; t < 2.6 && !low(); t += DT) lesson.step(IDLE, DT);
+      for (let i = 0; i < 60 * 6; i++) lesson.step(IDLE, DT);
+      expect(low()).toBe(true); expect(lesson.got).toBe(false);
+      for (t = 0; t < 4 && !lesson.got; t += DT) lesson.step({ ...IDLE, yank: true }, DT);
+      expect(lesson.got).toBe(true); expect(low()).toBe(false);
+      // Not back over the edge right away.
+      for (t = 0; t < 0.5; t += DT) { lesson.step(IDLE, DT); expect(low()).toBe(false); } expect(lesson.sim.step).toBe(3);
       const moved = rivals(lesson.sim);
       for (let i = 0; i < 60 * 20; i++) lesson.step(IDLE, DT);
       // They really fell, and it was your group.
@@ -51,6 +65,15 @@ describe("practice of Elastic", () => {
     }
     // The match itself noticed nothing.
     expect(JSON.stringify(match.state.toJSON())).toBe(before);
+  });
+  it("your yank also brings them back when you stand right at the edge", () => {
+    const lesson = lessonOf(live().state, content, "ann", () => {}), { sim } = lesson, you = me(sim);
+    for (let t = 0; t < 6 && sim.step === 1; t += DT) lesson.step({ ...IDLE, ...(t < 0.25 ? { mx: -1 } : { my: -1 }) }, DT);
+    const p = sim.state.players.get(sim.partner)!; for (let t = 0; t < 3 && !p.hang; t += DT) lesson.step(IDLE, DT);
+    let edge = you.y; while (sim.solidAt(p.x, edge)) edge -= 0.05;
+    you.x = p.x; you.y = edge + 0.1; you.hang = 0;
+    for (let t = 0; t < 2.5 && !lesson.got; t += DT) lesson.step({ ...IDLE, yank: true }, DT);
+    expect(lesson.got).toBe(true); expect(sim.solidAt(p.x, p.y)).toBe(true);
   });
   it("only pulling or only standing on the other side does not count", () => {
     for (const cmd of [{ yank: true }, { my: 1 }]) {

@@ -9,9 +9,17 @@ import { ModernBody } from "../../../core/client/models.ts";
 import { HEX_FLOOR, TILE } from "../../../core/shared/floor.ts";
 import { hanging, holds, knotOf, matesOf, tied, type Point } from "../group.ts";
 import type { ElasticState, Fx, Player } from "../schema.ts";
+import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Content } from "../spec.ts";
 import { BandsView, DANGLE } from "./bands.ts";
 import { Stage } from "./stage.ts";
+
+/** From above a hat is most of what you see, so it is always a lighter shade of the team and never the colour of another one. */
+const PALE = 0.5, dressed = new Map<string, SkinDef>();
+export function teamSkin(content: Content, p: Player): SkinDef {
+  const key = p.skin + colorOf(p), old = dressed.get(key), skin = skinOf(content, p); if (old && old.hat === skin.hat && old.suit === skin.suit) return old;
+  const mine = { ...skin, accent: `#${new THREE.Color(colorOf(p)).lerp(new THREE.Color("#ffffff"), PALE).getHexString()}` }; dressed.set(key, mine); return mine;
+}
 
 interface Actor { body: ModernBody; suit: Welded; ribbon: Ribbon; speed: number; spot: THREE.Mesh; key: string; aim: number; flash: number; x: number; y: number; alive: boolean; /** How far below the floor. */ low: number }
 export type Pos = (p: Player) => Point & { aim: number };
@@ -105,7 +113,7 @@ export class View {
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.drop(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       let a = this.actors.get(id);
-      const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
+      const skin = teamSkin(content, p), key = colorOf(p) + JSON.stringify(skin);
       if (a?.key !== key) {
         if (a) this.drop(a);
         const body = new ModernBody(colorOf(p), skin), spot = new THREE.Mesh(this.spot, this.stage.blob);
@@ -154,6 +162,9 @@ export class View {
         this.marks.spot(a.x, a.y, 1.12, "#ff362b", p.hang / (content.modes[state.mode]?.hangTime ?? 3), { width: 0.16 });
       } else if (holds(p) && p.team === mine) {
         this.marks.ring(at.x, at.y, 0.79 * size, id === me ? "#fff" : colorOf(p), { width: id === me ? 0.17 : 0.1 });
+      } else if (holds(p)) {
+        // The others stand on their own colour too, so that you never have to guess from a hat.
+        this.marks.ring(at.x, at.y, 0.7 * size, colorOf(p), { width: 0.13 });
       }
     }
     this.marks.draw();

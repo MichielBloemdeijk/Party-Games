@@ -18,7 +18,7 @@ The number above somebody is how hurt they are. Below 60% a hit makes them stumb
 - **The end:** the edge starts to fall after a minute, sooner with fewer than eight fighters. It falls ring by ring, until only a small island is left. A tile glows orange before it goes. In the last half minute every knockout counts twice and everybody flies further. The match always goes on until the clock is at zero.
 - **The giant star:** a gold arrow points to the beam where a star comes down. Whoever takes it is a giant for seven seconds. Bullets and dashes do nothing to them. They lift both fists and slam: the spot on the floor shows where, so get out of it.
 - **Team scores:** the boxes in team colours show knockouts in Team KO Race and Team Shootout, or rounds won in Team Last Standing and Elimination.
-- **Last One Standing:** the edge falls from the start of the round. Even with only two players left, you can dash back just after you slip. Whoever is out haunts the others as a ghost.
+- **Last One Standing:** the edge falls from the start of the round. Even with only two players left, you can dash back just after you slip. Whoever is out haunts the others as a ghost. Everybody is at the top of the screen, crossed out once they are out, with how many are left next to the clock.
 
 ## Where things are
 
@@ -82,7 +82,7 @@ Under Bots in the console you set how good they are: `aim error`, `reaction`, `l
 
 ## Ghosts
 
-If you are knocked out in a mode without respawning, you float around as a ghost until the next round. A boo (click, Space, or the Boo button) pushes everybody close by a little, without damage or credit. Everything about it is in the console under World, including a switch to turn it off.
+If you are knocked out in a mode without respawning, you float around as a ghost until the next round. You begin above the floor closest to where you fell, and never drift far away from it. A boo (click, Space, or the Boo button) pushes everybody close by a little, without damage or credit. Everything about it is in the console under World, including a switch to turn it off.
 
 ## Phones and tablets
 

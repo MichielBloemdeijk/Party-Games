@@ -6,7 +6,8 @@ import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
-import { sign } from "../../../core/client/game-signs.ts";
+import { sign, type Sign } from "../../../core/client/game-signs.ts";
+import { SIGN } from "./gifts.ts";
 
 /** The biggest reward that somebody kept, as a number for `cmd.use`. */
 export const best = (held: number): number => (held ? 32 - Math.clz32(held) : 0);
@@ -120,11 +121,12 @@ export class Touch {
     this.draw(self.ride === RIDE.missile ? "launch" : "shoot");
     if (self.ride) {
       const heli = self.ride === RIDE.heli; this.buttons.a.classList.remove("low"); this.buttons.reload.hidden = true;
-      this.show("a", heli ? "Shoot" : "Faster", 1); this.show("use", heli && canExitHeli(flight, content.streaks.main) ? "Get out" : "", 1); this.show("zoom", heli ? (this.zoomed ? "Lower" : "Aim") : "", 1);
+      this.show("a", heli ? "Shoot" : "Faster", 1); if (heli) this.gives("heli"); this.show("use", heli && canExitHeli(flight, content.streaks.main) ? "Get out" : "", 1); this.show("zoom", heli ? (this.zoomed ? "Lower" : "Aim") : "", 1);
       for (const k of ["b", "barrier", "dash", "jump", "duck", "leanL", "leanR"] as const) this.show(k, "", 1);
       return;
     }
     this.show("jump", "Jump", 1);
+    if (self.held) this.gives(HELD[best(self.held) - 1]);
     this.show("use", self.held ? REWARD_NAMES[HELD[best(self.held) - 1]] : "", 1);
     this.show("zoom", (w?.zoom ?? 1) > 1 ? (this.zoomed ? "Lower" : "Aim") : "", 1);
     for (const [k, name] of [["leanL", "◀ Lean"], ["leanR", "Lean ▶"]] as const) this.show(k, this.zoomed && content.world.main.leanDistance ? name : "", 1);
@@ -136,6 +138,12 @@ export class Touch {
     this.drawn = name; this.buttons.a.lastElementChild!.replaceWith(sign(name));
   }
   private drawn = "shoot";
+  /** The button for what you earned looks like what it gives. */
+  private gives(r: (typeof HELD)[number]): void {
+    if (this.gift === r) return;
+    this.gift = r; const b = this.buttons.use, s = sign(SIGN[r] as Sign); if (b.childElementCount > 1) b.lastElementChild!.replaceWith(s); else b.append(s);
+  }
+  private gift = "";
   private show(k: Action, name: string, ready: number): void {
     const b = this.buttons[k], r = Math.max(0, Math.min(1, ready));
     b.hidden = !name;

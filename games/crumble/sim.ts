@@ -209,10 +209,13 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   // ---------------------------------------------------------------- ghosts
 
-  /** Lets somebody who is out until the next round float around. */
+  /** Lets somebody who is out until the next round float around. They begin above the floor that is closest by, where the others are, and not in the air below it. */
   private haunt(p: Player): void {
     if (!this.rules.ghosts || this.mode.respawn || !p.inGame || this.state.phase !== "playing") return;
     Object.assign(p, { ghost: true, fall: 0, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 1 });
+    let best = Infinity, x = 0, y = 0;
+    this.grid.tiles.forEach((t, i) => { const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < best && this.tile(i) < TILE.FALLING) { best = d; x = t.x; y = t.y; } });
+    p.x = x; p.y = y;
   }
   /** Pushes everybody close by away from the ghost. No damage, and no credit if they fall. */
   private boo(id: string, p: Player): void {

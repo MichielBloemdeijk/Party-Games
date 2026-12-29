@@ -19,6 +19,8 @@ const SOFT = 0.35, LIGHT = 0.6;
 const NEAR = 4.4, LEDGE = 1.9;
 /** This much air behind the edge, or they would land on the other side of a hole. */
 const AIR = 3.5;
+/** The others stand at least this much higher on the screen than you. */
+const CLEAR = 1.6;
 interface Spot { x: number; y: number }
 interface Stand extends Spot { aim: number }
 
@@ -99,7 +101,8 @@ export class PracticeSim extends Sim {
       for (const s of all) {
         const d = Math.hypot(s.x - a.x, s.y - a.y), turn = Math.atan2(s.y - a.y, s.x - a.x) - way, off = Math.atan2(Math.sin(turn), Math.cos(turn)) * side;
         if (d < NEAR - 0.5 || Math.hypot(s.x - b.x, s.y - b.y) < 2.5) continue;
-        const score = like(s) - Math.abs(off - 1) * 8 - Math.abs(d - far) * 1.5;
+        // Lower than you on the screen is where the buttons of a phone are.
+        const score = like(s) - Math.abs(off - 1) * 8 - Math.abs(d - far) * 1.5 - Math.max(0, s.y - a.y + CLEAR) * 6;
         if (score > top) { top = score; pick = s; }
       }
       return pick;

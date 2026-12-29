@@ -90,7 +90,11 @@ body.hurting #goggles::after { content: ""; position: absolute; inset: 0; box-sh
 body:has(#goals:not([hidden])) #craft { top: calc(var(--safe-t) + 97 * var(--u)); }
 /* What is said goes below the middle, or it covers how far you still have to go. */
 body:has(#craft:not([hidden])) #gh .gh-calls { top: 60%; }
-@media (max-width: 560px) { body:has(#craft:not([hidden])) #gh .gh-calls { top: 34%; } body.touch #craft { top: calc(var(--safe-t) + 196 * var(--u)); } }
+/* From the air a word is smaller, right below the bar, and what you do on the ground is away. */
+body.rides #gh .gh-calls { top: calc(var(--safe-t) + 146 * var(--u)); } body.rides #gh .gh-call b { font-size: calc(42 * var(--u)); } body.rides #gh .gh-call span { font-size: calc(19 * var(--u)); }
+body.rides:has(#goals:not([hidden])) #gh .gh-calls { top: calc(var(--safe-t) + 183 * var(--u)); }
+body.touch.rides #me .lead, body.touch.rides .stick.left { display: none; }
+@media (max-width: 560px) { body.touch.rides #gh .gh-calls { top: calc(var(--safe-t) + 282 * var(--u)); } body.touch #craft { top: calc(var(--safe-t) + 196 * var(--u)); } }
 /* The camera of a missile: corners around the picture, and darker at the edge. */
 body.steers #hud::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, #0000 48%, #0b103099 100%); }
 body.steers #hud::after { content: ""; position: absolute; left: 50%; top: 50%; width: 46vmin; height: 46vmin; translate: -50% -50%; --k: #ffffffd0; background: linear-gradient(var(--k), var(--k)) 0 0 / 5vmin 4px, linear-gradient(var(--k), var(--k)) 0 0 / 4px 5vmin, linear-gradient(var(--k), var(--k)) 100% 0 / 5vmin 4px, linear-gradient(var(--k), var(--k)) 100% 0 / 4px 5vmin, linear-gradient(var(--k), var(--k)) 0 100% / 5vmin 4px, linear-gradient(var(--k), var(--k)) 0 100% / 4px 5vmin, linear-gradient(var(--k), var(--k)) 100% 100% / 5vmin 4px, linear-gradient(var(--k), var(--k)) 100% 100% / 4px 5vmin; background-repeat: no-repeat; }
@@ -189,8 +193,15 @@ body.touch #me { left: 48%; margin-left: -100px; bottom: calc(var(--safe-b) - 4p
 body.touch #gh .gh-feed { top: calc(var(--safe-t) + 58px); } body.touch #fps { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 56px); }
 /* With two sides the score is about them, so next to it only your own place. */
 body.finale .gh-menu { opacity: 0; }
-@media (max-width: 699px), (max-height: 519px) { body.sides #gh .gh-row:not(.me) { display: none; } body.sides #gh .gh-row.me { transform: none !important; } }
+@media (max-width: 699px), (max-height: 519px) { body.sides #gh :is(.gh-row:not(.me), .gh-left) { display: none; } body.sides #gh .gh-row.me { transform: none !important; } }
 @media (max-width: 560px) { body.touch #me { left: var(--safe-l); margin-left: 0; top: calc(var(--safe-t) + 88 * var(--u)); bottom: auto; } body.touch #me .bar { width: clamp(48px, 100vw - 284px, 108px); } body.touch #me .lead { grid-row: 2; margin: 7px 0 0 -2px; } body.touch #gh .gh-clock { left: auto; right: var(--safe-r); translate: 0 0; top: calc(var(--safe-t) + 92 * var(--u)); } body.touch #gh #sides { left: auto; right: var(--safe-r); translate: 0 0; gap: 8px; top: calc(var(--safe-t) + 152 * var(--u)); } body.touch #gh .gh-line, body.touch #uav { top: calc(var(--safe-t) + 210 * var(--u)); } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 252 * var(--u)); } #fell .cards { flex-wrap: wrap; justify-content: center; } #fell .who { top: 24%; } }
+/* Upright the two teams are the score, so they go on top, and what you got yourself is in the game anyway. */
+@media (max-width: 560px) {
+  body.touch.sides #gh .gh-board { display: none; }
+  body.touch.sides #gh #sides { top: calc(var(--safe-t) + 2 * var(--u)); gap: calc(8 * var(--u)); } body.touch.sides #gh #sides b { min-width: calc(104 * var(--u)); font-size: calc(48 * var(--u)); line-height: calc(64 * var(--u)); }
+  body.touch.sides #gh #goals { top: calc(var(--safe-t) + 200 * var(--u)); }
+  body.touch.sides #gh .gh-line { top: calc(var(--safe-t) + 200 * var(--u)); }
+}
 
 @media (min-width: 561px) and (max-width: 650px) {
   body.touch #me { left: calc(50% - 72px); margin-left: 0; }

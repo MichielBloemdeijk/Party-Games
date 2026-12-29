@@ -25,11 +25,16 @@ const COLORS: Record<ThemeId, [string, string, string]> = {
   lava: ["#e2471f", "#7a1a22", "#ffc23a"], ruins: ["#df7f2c", "#8a4222", "#7df0e2"], city: ["#7a45e0", "#37207e", "#ff6ac0"],
 };
 
+/** Seconds in which you read who pushed you off and what place you got. After that comes what a ghost can do. */
+const FIRST = 3;
+
 /** What the game says on the screen of core/client/game-hud.ts, a red edge when you are badly hurt, and numbers that fly off a hit. */
 export class Hud {
   readonly kit: GameHud;
   private people: Standing[] = []; private heads = new Map<string, { x: number; y: number }>(); private spots: { x: number; y: number }[] = [];
   private card: Card | null = null; private cardKey = "";
+  /** You know how to haunt somebody, so it no longer has to be on the screen. */
+  private booed = false; private haunts = 0;
   private said = ""; private last = false; private leader = ""; private ended = 0; private told = -9; private sides: HTMLElement[] = []; private tags: HTMLElement[] = []; private heat = new WeakMap<HTMLElement, string>();
   private pops: { e: HTMLElement; x: number; y: number; t: number; up: number }[] = [];
   private hurt = document.getElementById("hurt")!; private plates = document.getElementById("plates")!;
@@ -42,14 +47,14 @@ export class Hud {
   private strike = el("div", { className: "strike", hidden: true });
   private impact = { x: 0, y: 0, time: 0 };
 
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root, this.totals); this.kit.root.append(this.kos.root, this.rescue, this.strike); this.intro = new Intro(this.kit.root); }
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root, this.score.left, this.totals); this.kit.root.append(this.kos.root, this.rescue, this.strike); this.intro = new Intro(this.kit.root); }
 
-  private cardOf(state: GameState, content: Content, view: View, whole: boolean): Card {
-    const m = content.modes[state.mode], l = content.levels[state.level], key = [whole, state.mode, state.level, m?.name, l?.name, view.theme.id].join();
+  private cardOf(state: GameState, content: Content, view: View): Card {
+    const m = content.modes[state.mode], l = content.levels[state.level], key = [state.mode, state.level, m?.name, l?.name, view.theme.id].join();
     if (key !== this.cardKey) {
       this.cardKey = key; const guns = m.health > 0, rounds = GAMES.crumble.rounds ?? {}, last = m.winBy === "last";
       this.card = {
-        name: whole ? m.name : l?.name ?? m.name, icon: (guns ? rounds.shootout : rounds.korace)?.icon ?? '<circle cx="12" cy="12" r="9"/>', colors: COLORS[view.theme.id],
+        name: m.name, icon: (guns ? rounds.shootout : rounds.korace)?.icon ?? '<circle cx="12" cy="12" r="9"/>', colors: COLORS[view.theme.id],
         goal: guns ? (last ? "Be the last one alive!" : "Shoot them down!") : last ? "Be the last one up here!" : "Knock them off the edge!",
         tip: guns ? "Aim at somebody and keep shooting." : last ? "Keep hitting them until they fly off." : "Every hit makes them fly further.",
         about: guns ? "Walls hide you. Your health comes back when you stay out of trouble." : `The more hits somebody took, the further they fly.${m.starEvery > 0 ? " Grab the star to become a giant!" : ""}`,
@@ -91,13 +96,14 @@ export class Hud {
     this.apart(innerHeight < 480 ? 30 : Math.max(34, innerHeight * 0.042), dt);
 
     const actions = this.actions(content, self, cd, down, touch), left = mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, falling = !guns && warnEdge(state);
+    this.haunts = self?.ghost ? this.haunts + dt : 0;
     this.ended = state.phase === "results" ? this.ended + dt : 0;
-    if (live && falling && this.said !== "edge") { this.said = "edge"; this.kit.call("The edge is falling!", { small: "Stay in the middle", color: "#ff5a3c", seconds: 1.8 }); }
+    if (live && falling && this.said !== "edge") { this.said = "edge"; if (!self?.ghost) this.kit.call("The edge is falling!", { small: "Stay in the middle", color: "#ff5a3c", seconds: 1.8 }); }
     if (live && isFinale(mode, state.timer) && !this.last) { this.last = true; this.kit.call("Double points!", { small: "Every knockout counts twice", color: "#ffc23a", seconds: 2.2 }); sounds.up(); }
     if (view.leader !== this.leader) { this.leader = view.leader; if (live && view.leader && view.leader !== me && mode.crown && state.timer - this.told > 5) { this.told = state.timer; this.kit.tell(view.leader, "has the crown"); } }
-    if (!live) { this.told = -9; this.said = ""; this.last = false; if (!view.finishing) this.kos.clear(); }
+    if (!live) { this.booed = false; this.told = -9; this.said = ""; this.last = false; if (!view.finishing) this.kos.clear(); }
     // A round of the big game has a card that says what it is about. Otherwise the first time shows pictures, and after that only the name.
-    const before = state.phase === "countdown" ? state.timer - mode.countdown : 0, round = !!stakeOf(), taught = practice !== PRACTICE.none, card = this.cardOf(state, content, view, round || taught);
+    const before = state.phase === "countdown" ? state.timer - mode.countdown : 0, round = !!stakeOf(), taught = practice !== PRACTICE.none, card = this.cardOf(state, content, view);
     // Where people practise the pictures would only say it again, and whoever knows the game gets the card that everybody knows. They come when practice is off.
     const own = !round && !taught, picking = before > (taught ? mode.introTime : 0) + 0.02;
     document.body.classList.toggle("own-card", own);
@@ -106,12 +112,12 @@ export class Hud {
     card.interactive = own; if (this.intro.named) this.heads.delete(me);
     this.kit.update({
       phase: view.finishing && state.phase === "results" ? "playing" : picking ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
-      line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
+      line: !live ? "" : self?.ghost ? this.haunts < FIRST || this.booed ? "" : (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
       winner: state.phase === "results" && (teams || state.winner === "Draw") ? state.winner.split(" wins")[0] : undefined, ...series(state, mode, TEAM_NAMES),
-      badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
+      badge: (id) => { const p = state.players.get(id); if (p?.ghost && id === me) return "You"; return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
     view.free = taught && !picking ? this.kit.free : null;
-    this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt); this.music.update(live && left !== null && mode.finale > 0 && left <= mode.finale ? left : null);
+    this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt, mode.winBy === "last" && !mode.respawn); this.music.update(live && left !== null && mode.finale > 0 && left <= mode.finale ? left : null);
     this.arrows.update(this.people, me, live, touch ? 4 : 6, (id) => { const p = state.players.get(id), a = view.spot(id); if (!p?.alive || p.fall > 0 || !a || view.hidden.has(id)) return null; const at = view.toScreen(a.x, 0.9, a.y), o = view.spot(me); return { x: at.x, y: at.y, far: o ? Math.hypot(a.x - o.x, a.y - o.y) : 0 }; }, dt);
     this.versus(state, teams && live ? mode.teams : 0, byKos);
     if (touch) { const b = document.querySelectorAll<HTMLElement>("#touch .act"); if (actions[1].label) this.kit.dress(b[0], actions[1].label, actions[1].sign); this.kit.dress(b[1], "Wall", "cover"); this.kit.dress(b[2], actions[3].label, actions[3].sign); }
@@ -188,7 +194,7 @@ export class Hud {
     for (const b of this.tags) {
       const text = b.textContent ?? "", was = this.heat.get(b); if (text === was || !text) continue;
       this.heat.set(b, text); const v = parseInt(text), old = parseInt(was || "0"), h = full > 0 ? Math.max(0, 1 - v / full) : Math.min(1, v / 150);
-      b.style.color = `hsl(${Math.round(54 - 54 * h)} 100% ${Math.round(96 - 36 * Math.min(1, h * 1.3))}%)`;
+      b.style.color = Number.isNaN(v) ? "#fff" : `hsl(${Math.round(54 - 54 * h)} 100% ${Math.round(96 - 36 * Math.min(1, h * 1.3))}%)`;
       if (was && (full > 0 ? v < old : v > old)) { b.classList.remove("jump"); void b.offsetWidth; b.classList.add("jump"); }
     }
   }
@@ -208,12 +214,14 @@ export class Hud {
 
   /** `quiet`: somebody has not got it yet in practice, and then "You got it!" is enough for their first knockout. */
   event(f: Fx, state: GameState, me: string, view: View, quiet = false): void {
-    const over = document.body.classList.contains("gh-over");
+    // Whoever is out only haunts the others: a star or a giant is no longer about them.
+    const over = document.body.classList.contains("gh-over") || !!state.players.get(me)?.ghost;
     if (f.k === "star" && !over) this.kit.call("Giant star!", { small: "Get there first", color: "#ffd23a", seconds: 1.2 });
     if (f.k === "giant" && !over) { const p = state.players.get(f.id); if (f.id === me) this.kit.call("You are huge!", { small: "Smash and ram", color: "#ffd23a", seconds: 1.5 }); else if (p) this.kit.call("Run!", { small: `${p.name} is a giant`, color: "#ff5a3c", seconds: 1.3 }); }
+    if (f.k === "boo" && f.id === me && f.to.length) this.booed = true;
     if (f.k === "bonus" && f.id === me && !over) { this.kos.worth(f.of, f.n); if (f.crown) this.kit.call("Crown down!", { color: "#ffd23a", seconds: 1.2 }); }
     if (f.k === "fall" || f.k === "down") {
-      const by = f.by !== f.id ? f.by : ""; this.kit.by(f.id, by); if (over || state.phase !== "playing") return;
+      const by = f.by !== f.id ? f.by : ""; this.kit.by(f.id, by); if (document.body.classList.contains("gh-over") || state.phase !== "playing") return;
       if (f.id === me) this.kos.lost(by); else if (by === me) { if (!quiet) this.kos.got(f.id); } else if (by && state.players.size < 9) this.kit.tell(by, "KO", f.id);
     }
     if (f.k === "hit" && f.by === me && f.id !== me && !view.hidden.has(f.id)) {

@@ -16,16 +16,14 @@ import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
+import { FILMS, filmOf } from "./films.ts";
+import { SIGN } from "./gifts.ts";
 import { gooOn } from "./goo.ts";
 import { BLOCKS_AT, SLOW } from "./podium.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
 const again = (e: HTMLElement, name: string) => { e.classList.remove(name); void e.offsetWidth; e.classList.add(name); };
-const CRATE = '<path fill-rule="evenodd" d="M2 5h20v16H2zM5 8v10h14V8z"/><path d="M5 8l14 10h-4L5 11zM19 8L5 18h4l10-7z"/>';
 const DROP = '<path d="M12 1c4 6 7.500 9.500 7.500 14a7.500 7.500 0 0 1-15 0C4.500 10.500 8 7 12 1z"/>';
-const MISSILE = '<path fill-rule="evenodd" d="M21.500 2.500c.6 5-1.200 9-4.500 12.200L10.300 21l-1.800-5.500L3 13.700 9.300 7C12.500 3.700 16.500 1.900 21.500 2.500zM15 7a2 2 0 1 0 2 2a2 2 0 0 0-2-2z"/><path d="M5.500 16.500l2 2L2 22z"/>';
-const HELI = '<path d="M3 2h18v2.500h-7.500V7H15c4.500 0 7 3 7 7.500V16H9.500L7 12.500 2.500 12 1 7h2l1.500 2.500H10.500V4.500H3zM16 9.500V13h3.500c-.2-2-1.500-3.300-3.500-3.500z" fill-rule="evenodd"/><path d="M8 19h13v2.500H8z"/>';
-const SIGN: Record<Reward, Sign | (string & {})> = { uav: "look", drop: CRATE, sentry: "aim", strike: "launch", missile: MISSILE, rain: "cloud", gold: "crown", heli: HELI, nuke: "bomb" };
 const SKIP = '<path d="M2 4 11 12 2 20ZM11 4 20 12 11 20ZM19 4H22.500V20H19Z"/>';
 const TAKE = ["Z", "X", "G", "B", "N"];
 /** What you hear when you get somebody again before the last one is back. */
@@ -42,6 +40,12 @@ const GOAL: Record<string, [string, string]> = {
   flags: ["Bring in their flag # times!", "Get their flag and run home with it. Your own flag has to be there."],
   tags: ["First to # blots, as a team!", "Everybody you splat leaves a blot. Pick it up, or it does not count."],
   battle: ["Take the field!", "Every splat costs a ticket, and so does having fewer checkpoints. No tickets left is losing."],
+};
+/** The one thing you have to know, in at most eight words. The little film of films.ts shows the same. */
+const TIP: Record<string, string> = {
+  ladder: "Every splat gives you the next gun.", lastball: "Hit somebody, and you get a new ball.", sticks: "Your can takes all of somebody's points.",
+  infected: "Run! Shoot them before they touch you.", zones: "Stand on a checkpoint until it is yours.", hill: "Stand on the star. It moves.",
+  flags: "Grab their flag and run home with it.", tags: "Pick up the blot that they leave.", battle: "Stand on a checkpoint until it is yours.",
 };
 /** More people than this don't fit in a list, or around the blocks. */
 const MOST = 12;
@@ -100,15 +104,23 @@ export class PaintHud {
     T.text = L.jump && this.stuck > 0.35 ? (touch ? "Tap Jump to get on top" : "Press Space to jump") : L.aim && foe && zooms ? (touch ? "Far away? Tap Aim" : "Far away? Hold right click to aim") : "";
     if (T.text) { T.until = this.now + 4; T.next = this.now + 12; } return this.now < T.until ? T.text : "";
   }
-  private queue: { text: string; o: NonNullable<Parameters<GameHud["call"]>[1]>; rank: number; till: number }[] = []; private free = 0; private rank = 0;
-  /** How important: your own splats go first, then what everybody has to know, then the rest. */
-  private say(text: string, o: NonNullable<Parameters<GameHud["call"]>[1]> = {}, rank = 1): void { this.queue.push({ text, o, rank, till: this.now + 3.5 }); if (this.queue.length > 4) this.queue.splice(this.queue.findIndex((q) => q.rank === Math.min(...this.queue.map((x) => x.rank))), 1); }
+  private queue: { text: string; o: NonNullable<Parameters<GameHud["call"]>[1]>; rank: number; till: number; about: string }[] = []; private free = 0; private rank = 0;
+  /** What the word that is on the screen now is about, and whether your hands are full. */
+  private about = ""; private busy = false;
+  /** How important: what you just earned goes first, then your own splats, then what everybody has to know, then the rest. `about` is for unsay. */
+  private say(text: string, o: NonNullable<Parameters<GameHud["call"]>[1]> = {}, rank = 1, about = ""): void { this.queue.push({ text, o, rank, till: this.now + (rank === 4 ? 1.6 : 3.5), about }); if (this.queue.length > 4) this.queue.splice(this.queue.findIndex((q) => q.rank === Math.min(...this.queue.map((x) => x.rank))), 1); }
+  /** It is no longer true, so nobody has to read it: also when it is on the screen already. */
+  private unsay(about: string): void { this.queue = this.queue.filter((q) => q.about !== about); if (this.about === about) this.hush(); }
+  private hush(): void { this.kit.root.querySelector(".gh-calls > .gh-call")?.remove(); this.about = ""; this.free = 0; this.rank = 0; }
   private speak(): void {
     if (!this.queue.length) return;
     const wait = this.outAt ? (performance.now() - this.outAt) / 1000 < 0.8 : false; this.queue = this.queue.filter((q) => q.till > this.now);
-    if (wait || !this.queue.length) return;
+    // Nothing big in the middle while you steer a missile: that is where you look.
+    if (wait || this.busy || !this.queue.length) return;
+    // On a low screen the card with who got you is in the same place.
+    if (this.outAt && innerHeight < 560) return;
     const best = this.queue.reduce((a, b) => (b.rank > a.rank ? b : a)); if (this.now < this.free && best.rank <= this.rank) return;
-    this.queue.splice(this.queue.indexOf(best), 1); this.rank = best.rank; this.free = this.now + (best.o.seconds ?? 1.3) + 0.1; this.show(best.text, best.o);
+    this.queue.splice(this.queue.indexOf(best), 1); this.rank = best.rank; this.about = best.about; this.free = this.now + (best.o.seconds ?? 1.3) + 0.1; this.show(best.text, best.o);
   }
 
   // ---- the end: the last splat slowly, "Finish!", and then the blocks.
@@ -123,7 +135,8 @@ export class PaintHud {
     if (this.ending < 0) { view.again = view.justSplatted; this.ending = view.again ? 0 : SLOW; this.grand = state.timer > (mode?.resultsTime ?? 3) * 1.5 && !state.nukeBy; this.queue = []; $("alarm").replaceChildren(); this.goggles.replaceChildren(); document.body.classList.add("finale"); }
     const was = this.ending; this.ending += dt;
     if (!this.grand || this.ending < BLOCKS_AT || was >= BLOCKS_AT) return;
-    const list = this.count12(state, content, me).slice().sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0)), first = list[0], sick = mode?.goal === "infected", win = teams.count ? this.team(state, content) : first?.name ?? "";
+    // Whoever shares your place stands behind you, so that "You came 2nd" is about the block you stand on.
+    const list = this.count12(state, content, me).slice().sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0) || Number(b.id === me) - Number(a.id === me)), first = list[0], sick = mode?.goal === "infected", win = teams.count ? this.team(state, content) : first?.name ?? "";
     this.order = list.map((p) => p.id); document.body.classList.add("blocks"); playTune("win"); this.stagePanel.hidden = false;
     const all = [...state.players.values()].filter((p) => p.inGame), most = (of: (p: Player) => number) => all.reduce<Player | null>((a, p) => (of(p) > (a ? of(a) : 0) ? p : a), null), titles: [string, Player | null, (p: Player) => string][] = [["Most paint", most((p) => p.painted), (p) => `${p.painted} splats`], ["Longest shot", most((p) => p.far), (p) => `${p.far} m`], ["Most own paint", most((p) => p.own), (p) => (p.own ? "on themselves" : "")]];
     const own = list.find((p) => p.id === me), nobody = state.winner === "Draw";
@@ -171,8 +184,8 @@ export class PaintHud {
     const self = state.players.get(me), mate = (p: Player) => p === self || (teams.count > 0 && p.team === self?.team), S = content.streaks.main, now = performance.now() / 1000;
     let on = false;
     if (self?.inGame && state.phase === "playing") for (const p of state.players.values()) if (p.uav > 0 && mate(p)) { on = true; break; }
-    // From a missile you see all of them, all the time.
-    const steers = state.phase === "playing" && !!self?.alive && self.ride === RIDE.missile; on ||= steers;
+    // From a missile you see all of them, all the time. From a heli only whoever has nothing above their head.
+    const flies = state.phase === "playing" && !!self?.alive && self.ride === RIDE.heli, steers = flies || state.phase === "playing" && !!self?.alive && self.ride === RIDE.missile; on ||= steers;
     if (!on) this.looked = -99;
     else if (now - this.looked >= (steers ? 0.4 : S.uavEvery)) {
       this.looked = now;
@@ -187,8 +200,8 @@ export class PaintHud {
     }
     for (const [id, v] of this.pings) {
       if (!on) { v.root.remove(); this.pings.delete(id); continue; }
-      const who = steers ? state.players.get(id) : undefined; if (who) { const at = pos(id, who); v.x = at.x; v.y = at.y; v.z = at.z + 0.9; }
-      const s = state.players.get(id)?.alive ? view.toScreen(v.x, v.y, v.z) : null;
+      const who = steers ? state.players.get(id) : undefined; if (who) { const at = pos(id, who); v.x = at.x; v.y = at.y; v.z = at.z + (flies ? tallness(who) + 0.7 : 0.9); }
+      const s = state.players.get(id)?.alive && (!flies || this.seen.get(id)) ? view.toScreen(v.x, v.y, v.z) : null;
       v.root.style.display = s ? "" : "none";
       if (s) v.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
       v.root.style.opacity = steers ? "1" : String(Math.max(0.35, 1 - (now - this.looked) / Math.max(0.1, S.uavEvery)));
@@ -253,6 +266,7 @@ export class PaintHud {
   private drawCraft(state: PaintState, content: Content, me: string, self: Player | undefined, view: PaintView, show: boolean, touch: boolean): void {
     const ride = show && self ? self.ride : RIDE.none, heli = ride === RIDE.heli, S = content.streaks.main, m = state.missiles.get(me), [name, bar, tip] = [...this.craft.children] as HTMLElement[];
     if (this.craft.hidden === !!ride) this.craft.hidden = !ride;
+    if (document.body.classList.contains("rides") !== !!ride) document.body.classList.toggle("rides", !!ride);
     if (document.body.classList.contains("steers") !== (ride === RIDE.missile)) document.body.classList.toggle("steers", ride === RIDE.missile);
     if (!ride || !self) return;
     const h = state.helis.get(me), left = heli ? h?.left ?? 0 : m?.z ?? 0, n = Math.ceil(left);
@@ -271,12 +285,18 @@ export class PaintHud {
     content = this.match ?? content;
     const mode = content.modes[state.mode], level = content.levels[state.level], team = (mode?.teams ?? 0) > 1;
     const aim = mode && !["splats", "sticks"].includes(mode.goal) ? GOAL[mode.goal] : undefined, name = mode?.winBy === "none" ? "Splat" : mode?.name ?? "Splat", look = { icon: GAMES.splat.rounds?.splatrace.icon ?? DROP, colors: ["#f0438c", "#7a2bb8", "#38e0c0"] as [string, string, string] };
-    const tip = mode?.oneHit ? "Aim at somebody and shoot. One hit is enough." : "Aim at somebody and keep shooting.";
+    // In practice you only learn to shoot, so there it says that.
+    const tip = !practising() && TIP[mode?.goal ?? ""] || (mode?.oneHit ? "Aim at somebody and shoot. One hit is enough." : "Aim at somebody and keep shooting.");
     if (aim) return { ...look, name, goal: aim[0].replace("#", String(mode!.koTarget)), about: `${level?.name ?? ""}. ${aim[1]}`, tip };
     if (mode?.goal === "sticks") return { ...look, name, goal: `First to ${mode.koTarget} points!`, about: `${level?.name ?? ""}. A bow, and a can to throw. The can takes all of somebody's points.`, tip };
     const goal = mode?.winBy === "kos" ? `First to ${mode.koTarget} splats!` : mode?.winBy === "last" ? (mode.oneHit ? "One hit and you're out!" : "Be the last one standing!") : "Paint everything!";
     const about = mode?.oneHit && mode.winBy === "kos" ? "One ball is enough. Aim well, and don't stand still." : mode?.streaks ? "Splat them in a row without being hit, and you get something big." : "Paint hurts. Hide behind something, and shoot from where they don't look.";
     return { ...look, name, goal: team ? `${goal.slice(0, -1)}, as a team!` : goal, about: `${level?.name ?? ""}. ${about}`, tip };
+  }
+
+  /** The card of the kit has a film for every kind of button. A kind of round with its own goal gets its own. */
+  private film(goal: string, color: string): void {
+    const film = FILMS[goal] && this.kit.root.querySelector(".gh-screen .gh-film:not(.own)"); if (film) film.replaceWith(filmOf(goal, color));
   }
 
   /** Who is in it, for the board and for the end. */
@@ -360,6 +380,7 @@ export class PaintHud {
 
   update(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place, sky: (id: string, h: Heli) => Place, pick: (cls: string) => void, needsClick: boolean, touch: boolean, down: (k: string) => boolean, dt: number): void {
     const self = state.players.get(me), mode = content.modes[state.mode], playing = state.phase === "playing", M = content.world.main;
+    const busy = playing && !!self?.alive && self.ride === RIDE.missile; if (busy && !this.busy) this.hush(); this.busy = busy;
     this.now += dt; this.crowned = !!state.leader; this.speak(); this.finale(state, content, me, view, dt); view.ending = this.ending; view.order = this.order; this.placeLabels(view);
     document.body.classList.toggle("soon", state.phase === "countdown" && state.timer < 1.15);
     document.body.classList.toggle("sides", teams.count > 0);
@@ -412,13 +433,15 @@ export class PaintHud {
     const lesson = self && live && state.timer >= 6 ? this.lesson(self, pos(me, self), foe, (w?.zoom ?? 1) > 1, down, touch, dt) : "";
     // Whoever steers something has their hands full.
     const rides = live && !!self?.ride, flies = live && self?.ride === RIDE.heli, free = live && !rides;
+    // The card has room for four. The rest is below its own button as soon as it starts.
+    const cans = mode?.goal === "sticks", rest = practising(), aims = (w?.zoom ?? 1) > 1 && !cans;
     const actions: Action[] = !self ? [] : [
       { label: rides ? (flies ? "Shoot" : "Faster") : "", key: "Click", how: before ? "Shoot" : "", sign: rides && !flies ? "launch" : "shoot", down: rides && down("a") },
-      { label: flies ? "Aim" : "", key: "Right click", how: before && (w?.zoom ?? 1) > 1 ? "Aim" : "", sign: "aim", down: flies && down("zoom") },
-      { label: "", key: "Space", how: before ? "Jump" : "", sign: "jump" },
+      { label: flies ? "Aim" : "", key: "Right click", how: before && (rest ? (w?.zoom ?? 1) > 1 : aims) ? "Aim" : "", sign: "aim", down: flies && down("zoom") },
+      { label: "", key: "Space", how: rest || before && !aims && !cans ? "Jump" : "", sign: "jump" },
       { label: free ? "Dash" : "", key: "Shift", how: before ? "Dash" : "", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), sign: "dash", down: down("dash") },
-      { label: free && second ? second.name : "", key: "Q", how: before && second ? second.name : "", ready: self.extra ? 1 : 1 - self.b.cd / Math.max(0.01, cd / (second?.fireRate || 1)), sign: "bomb", down: down("b") },
-      { label: free && C?.barrierMax ? "Bunker" : "", key: "E", how: before && C?.barrierMax ? "Bunker" : "", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), sign: "cover", down: down("barrier") },
+      { label: free && second ? second.name : "", key: "Q", how: before && second && (rest || cans) ? second.name : "", ready: self.extra ? 1 : 1 - self.b.cd / Math.max(0.01, cd / (second?.fireRate || 1)), sign: "bomb", down: down("b") },
+      { label: free && C?.barrierMax ? "Bunker" : "", key: "E", how: rest && C?.barrierMax ? "Bunker" : "", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), sign: "cover", down: down("barrier") },
       ...HELD.map((r, i): Action => ({ label: flies && r === "heli" && canExitHeli(state.helis.get(me), content.streaks.main) ? "Get out" : free && self.held & bitOf(r) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
     ];
     const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say(!mode || ["splats", "ladder", "sticks"].includes(mode.goal) ? "Next splat wins!" : "Next point wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
@@ -430,6 +453,7 @@ export class PaintHud {
       winner: teams.count && state.phase === "results" ? this.team(state, content) : undefined,
     }, dt);
 
+    if (state.phase === "countdown") this.film(mode?.goal ?? "", self ? colorOf(self) : "#ffc94d");
     if (mode?.goal === "infected" && playing) this.recolor(state, content);
     this.closing(state, content, me);
     const show = !!self?.alive && playing && !this.stage.match(/cloud|winner/), left = state.phase === "results";
@@ -535,7 +559,8 @@ export class PaintHud {
     const id = "id" in f ? f.id : "", own = id === me, touch = document.body.classList.contains("touch");
     if (f.k === "streak") { if (f.left === 2) { kit.tell(id, "2 more for a NUKE!"); playTune("warning"); } else if (!own) kit.tell(id, `${f.n} in a row!`); }
     if (f.k === "shutdown") kit.tell(id, `stopped a streak: +${f.bonus}`);
-    if (f.k === "earned" && own) { kit.call(`${REWARD_NAMES[f.r]}!`, { small: touch ? "Tap it to use it" : `Press ${TAKE[HELD.indexOf(f.r as (typeof HELD)[number])] ?? ""} to use it`, color: "#ffc94d", seconds: 2 }); playTune("reward"); }
+    if (f.k === "earned" && own) { this.say(`${REWARD_NAMES[f.r]}!`, { small: touch ? "Tap it to use it" : `Press ${TAKE[HELD.indexOf(f.r as (typeof HELD)[number])] ?? ""} to use it`, color: "#ffc94d", seconds: 1.8 }, 5, `use ${f.r}`); playTune("reward"); }
+    if (f.k === "called" && own) this.unsay(`use ${f.r}`);
     if (f.k === "denied" && own) kit.call(f.why === "flag" ? "Not with a flag" : f.why === "sky" ? "The sky is full" : "No room here", { seconds: 0.9, color: "#ff8a72" });
     if (f.k === "pickup" && !f.by) { if (own) this.say("Golden marker!", { small: "You shoot much faster", color: "#ffc94d", seconds: 1.8 }, 3); else kit.tell(id, "has the golden marker!"); }
     else if (f.k === "pickup") kit.tell(id, id === f.by ? "opened a Paint Drop" : "stole a Paint Drop");

@@ -36,13 +36,13 @@ describe("the breaking floor", () => {
   });
   test("goes ring by ring on a disc", () => {
     const crumble = new Crumble(buildFloor(levels.disc), rngFrom(1));
-    expect([0, 6, 17, 28, 39, 50, 61, 72].map((time) => crumble.left(time, mode, 8))).toEqual([217, 169, 127, 91, 61, 37, 19, 19]);
+    expect([0, 4, 11, 18, 25, 32, 39, 72].map((time) => crumble.left(time, mode, 8))).toEqual([217, 169, 127, 91, 61, 37, 19, 19]);
     expect(crumble.order.slice(0, 37).every((i) => tiles[i].ring <= 3)).toBe(true);
   });
   test("a donut stays a donut: whole rings break from the outside, and two stay for everybody", () => {
     for (const players of [4, 6, 8, 9, 10, 12]) for (let seed = 1; seed <= 3; seed++) {
       const crumble = new Crumble(buildFloor(levels.donut), rngFrom(seed)), left = (time: number) => crumble.left(time, mode, players);
-      expect([0, 6, 17, 28, 39, 50, 61, 75].map(left)).toEqual([198, 150, 108, 108, 72, 42, 42, 42]);
+      expect([0, 4, 11, 18, 25, 32, 39, 75].map(left)).toEqual([198, 150, 108, 108, 72, 42, 42, 42]);
       // As wide on every side at any moment: only whole rings, from the hole outwards.
       for (let time = 0; time <= 75; time += 0.5) {
         const kept = crumble.order.slice(0, left(time)).map((i) => tiles[i].ring), outer = Math.max(...kept);
