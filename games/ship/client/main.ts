@@ -172,11 +172,12 @@ const derby = new DerbyView({ view, state, me, order: sendOrder, help, menu: () 
 const practice = new Practice(() => derby.practise(lessonOf(state, content!, me, (f) => derby.event(f))), () => { derby.practise(null); });
 
 /** Lets go of the mouse for a panel or for building, without opening the menu. */
+let closeup: { on: number; orbit: Orbit; until: number } | null = null;
 let meant = false, stuck = 0;
 tools.onMode = () => {
   panels.leave();
   if (tools.mode === "mail") message.classList.remove("show");
-  if (tools.free) { if (controls.locked) { meant = true; controls.unlock(); } }
+  if (tools.free || closeup) { if (controls.locked) { meant = true; controls.unlock(); } }
   else if (!touch.active && !menu.visible) controls.lock();
 };
 panels.doll = view.doll; panels.camera = view.camera;
@@ -184,10 +185,9 @@ tools.onPlus = (x, y) => panels.fill(x, y);
 const lift = new LiftShow(view, look, () => tools.set(""));
 panels.onLift = () => lift.watch();
 const captain = new Captain(desk, view, look, session.profile, (text) => hud.say(text), (on) => { if (on && controls.locked) { meant = true; controls.unlock(); } else if (!on) catchMouse(); });
-let closeup: { on: number; orbit: Orbit; until: number } | null = null;
 const returnButton = el("button", { className: "prize-return", onclick: () => stopCloseup() }, "Back to walking");
 const stopCloseup = (e?: Event) => {
-  if (!closeup) return;
+  if (!closeup || (e?.type === "pointerdown" && e.target === returnButton)) return;
   e?.stopImmediatePropagation();
   closeup = null;
   returnButton.remove();
@@ -196,14 +196,15 @@ const stopCloseup = (e?: Event) => {
 window.addEventListener("pointerdown", stopCloseup, true);
 window.addEventListener("keydown", stopCloseup, true);
 panels.seeDisplay = (kind) => {
-  tools.set("");
   const p = state.players.get(me)!, h = state.homes.get(me);
   if (h && homeAt(state, p.on)?.id === me) {
     closeup = { on: p.on, orbit: benchView(h), until: performance.now() + 7000 };
+    tools.set("");
     document.body.classList.add("prize-shot");
     document.body.append(returnButton);
     return;
   }
+  tools.set("");
   order({ k: "bridge" });
   captain.face(kind === "chair" ? "captain" : kind === "lights" ? "mirror" : "trophies");
 };

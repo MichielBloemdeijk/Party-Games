@@ -106,7 +106,7 @@ body:has(#panel.prize-room:not([hidden])) :is(#info, #way, #turn, #bar, #tip, #a
   #hud .showcase .prize-art .pic { animation: unwrap .29s ease-out; }
   @keyframes unwrap { from { scale: .8; rotate: -9deg; } 75% { scale: 1.06; rotate: 2deg; } }
 }
-body.prize-shot :is(#hud, #touch, #plates) { visibility: hidden; }
+body.prize-shot :is(#hud, #touch, #plates, #toast) { visibility: hidden; }
 .prize-return {
   position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 4;
   min-height: 44px; padding: 8px 16px; background: #ffda59; color: var(--ink); font: 850 18px/1 var(--title);
