@@ -81,15 +81,20 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `sim.ts` | The match: shifts, starting places, getting back on the road |
 | `jobs.ts` | Loads that wait, hitching, stealing, parking, pay and the golden load |
 | `cargo.ts` | What a load does on the way |
+| `coins.ts`, `wayside.ts` | Coins on the road, and what else happens beside it: hitchhikers, geese and speed cameras |
 | `contacts.ts`, `traffic.ts` | Trucks that touch each other, and the small cars |
 | `bots.ts`, `arena.ts` | Bots, and matches between bots with one idea only: `npm run arena truck evening` |
 | `client/view.ts`, `world.ts`, `trucks.ts`, `loads.ts`, `shapes.ts` | The picture |
 | `client/land.ts`, `roads.ts`, `sea.ts`, `town.ts`, `landmarks.ts` | The country: hills and fields, tar, water, houses and yards, and everything that you steer by |
+| `client/junctions.ts`, `pools.ts` | Crossings with kerbs and side lines, and the light of lamps on the ground |
+| `client/trail.ts`, `pickup.ts`, `prey.ts` | Arrows to where you go and the light above that yard, arrows and rings to loads that wait, and what the loads of others are worth |
 | `client/plants.ts`, `props.ts`, `flock.ts` | Trees, crops, cones, fences and cows. `flock.ts` draws thousands of them at once and lets trucks knock them over, only on your own screen |
 | `client/kit.ts`, `clear.ts` | The one picture that all walls and signs share, and how you look through what stands in front of your truck |
 | `client/daylight.ts`, `rain.ts` | Every shift has its own light, from dusk to dawn, and rain that is snow in the mountains |
 | `client/camera.ts` | Behind the truck, and above it when you go backwards |
-| `client/glide.ts` | Keeps other trucks smooth between two messages of the server |
+| `client/show.ts`, `debris.ts`, `splat.ts`, `beams.ts`, `coins.ts` | Dust, sparks and splashes, pieces of a load that bursts, what sticks to your windscreen, headlamps, and coins |
+| `client/motor.ts`, `radio.ts`, `synth.ts` | Motors and the sounds around you, songs, and the instruments for them |
+| `client/glide.ts`, `steady.ts` | Keep other trucks smooth between two messages of the server, and your own when somebody bumps you |
 | `client/hud.ts` | The screen: what you carry, the gauge for parking, warnings and all words above the road |
 | `client/signs.ts`, `pitstop.ts`, `pictures.ts` | The cards of loads, the screen between two shifts, and the flat pictures on both |
 | `client/map.ts`, `rules.ts`, `controls.ts`, `sounds.ts` | The maps, how to play, keys and thumbs, and sound |
