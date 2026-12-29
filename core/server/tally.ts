@@ -9,6 +9,9 @@ import { isPlayerId } from "./player.ts";
 /** Counts what people do in one match, and whether its settings were normal enough to compare it with other matches. */
 export class Tally {
   private game?: GameStats;
+  /** A game outside this round can have teams of its own. */
+  allies: string[][] = [];
+  onRival?: (by: string, id: string, what: string) => void;
   private list: Map<string, Stat>;
   private store: Store<any>;
   private normal: object;
@@ -36,10 +39,10 @@ export class Tally {
     this.fair = Math.min(this.fair, odd.length ? 0 : exact ? 2 : 1) as Tallied["fair"];
   }
   /** Something happened. */
-  see(f: { k: string }, sim: Game<any>): void {
+  see(f: { k: string }, sim: Game<any>, visible = true): void {
     if (sim.state.phase !== "playing") return;
     const ko = this.game?.ko.on[f.k];
-    if (ko) this.attempt("ko", () => { const r = ko(f, sim, this.memo("ko")); if (r) this.beat(r.by, r.id, sim); });
+    if (ko) this.attempt("ko", () => { const r = ko(f, sim, this.memo("ko")); if (r) this.beat(r.by, r.id, sim, visible); });
     for (const [id, stat] of this.list) {
       const on = stat.on?.[f.k];
       if (on) this.attempt(id, () => {
@@ -57,16 +60,19 @@ export class Tally {
   }
 
   /** Bots are no opponents: beating them counts for nothing, and neither does losing to them. */
-  private beat(by: string, id: string, sim: Game<any>): void {
+  private beat(by: string, id: string, sim: Game<any>, visible: boolean): void {
     const p = sim.state.players.get(id), from = sim.state.players.get(by);
     if (!p || p.bot) return;
     this.streaks.delete(id);
     if (from?.bot) return;
     this.add(id, "out", 1);
-    if (!from || !isPlayerId(id) || sim.sameTeam(from, p)) return;
+    if (!from || !isPlayerId(id) || sim.sameTeam(from, p) || this.allies.some((group) => group.includes(id) && group.includes(by))) return;
     const pair = this.beaten.get(`${by} ${id}`) ?? [by, id, 0], streak = (this.streaks.get(by) ?? 0) + 1;
     pair[2]++;
-    if (isPlayerId(by)) this.beaten.set(`${by} ${id}`, pair);
+    if (isPlayerId(by)) {
+      this.beaten.set(`${by} ${id}`, pair);
+      if (visible && from.inGame && p.inGame && !sim.state.practice && !sim.waiting && sim.mode.winBy !== "none") this.onRival?.(by, id, this.game!.ko.name);
+    }
     this.streaks.set(by, streak);
     this.add(by, "ko", 1);
     this.add(by, "streak", streak, true);

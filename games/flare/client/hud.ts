@@ -9,7 +9,7 @@ import { el } from "../../../core/client/dom.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { GameHud, type Frame, type Someone } from "../../../core/client/game-hud.ts";
-import { explain, tooltips } from "./tooltips.ts";
+import { explain } from "../../../core/client/tooltip.ts";
 import { energyHint, shipHint, buildHint } from "./shop.ts";
 import { Ranks } from "./ranks.ts";
 import { standings } from "./television.ts";
@@ -126,12 +126,11 @@ export class FlareHud {
     // The first turn explains itself, so the rules wait until somebody asks for them.
     if (!saved("flare-help")) save("flare-help", "seen");
     this.help = new Help("flare");
-    tooltips();
-    const help = explain(this.help.button(), { name: "How to play (H)" });
+    const help = explain(this.help.button(), { name: "How to play", key: "H" });
     help.className = "gh-menu ask";
     help.replaceChildren("?");
     $("info").append(
-      explain(el("button", { className: "gh-menu", onclick: act.menu }, sign("menu")), { name: "Menu (Esc)" }),
+      explain(el("button", { className: "gh-menu", onclick: act.menu }, sign("menu")), { name: "Menu", key: "Esc" }),
       help,
       explain(el("button", { className: "finger gh-menu", onclick: act.overview }, drawn("galaxy")), { name: "Whole galaxy" }));
     this.help.set(sunsHelp());
@@ -291,15 +290,15 @@ export class FlareHud {
     if (this.clashTurn !== s.serial || this.clashIndex >= ties.length) { this.clashIndex = -1; this.clashTurn = s.serial; }
     const clash = ties[Math.max(0, this.clashIndex)], odds = clash && this.odds(s, clash, me);
     if (!$("helm").hidden) this.part("helm", [you.fresh, storms, r.stormReward, clash && [s.serial, me, odds, this.clashIndex, ties.length]], () => [
-      explain(el("button", { className: "gh-menu", onclick: this.act.overview }, drawn("galaxy")), { name: "Whole galaxy (C)" }),
-      explain(el("button", { className: "gh-menu next", disabled: !you.fresh, onclick: this.act.next }, drawn("fleet"), el("b", {}, String(you.fresh))), { name: "Next fleet (Space)" }),
+      explain(el("button", { className: "gh-menu", onclick: this.act.overview }, drawn("galaxy")), { name: "Whole galaxy", key: "C" }),
+      explain(el("button", { className: "gh-menu next", ariaLabel: "Next fleet", disabled: !you.fresh, onclick: this.act.next }, drawn("fleet"), el("b", {}, String(you.fresh))), { name: "Next fleet", key: "Space" }),
       ...(clash ? [this.clashButton(mine(clash), odds, color(me), ties.length, () => {
         this.clashIndex = (this.clashIndex + 1) % ties.length;
         const { from, to } = mine(ties[this.clashIndex]);
         this.act.showClash(from, to);
       })] : []),
       ...(storms ? [explain(el("button", { className: "storm-key" }, drawn("storm"), "Storm · 0", drawn("bolt")), {
-        name: "Green swirl · Storm", text: `Storms block energy and can spread to empty stars. Send a fleet to clear one for +${r.stormReward} energy.`,
+        name: "Green swirl · Storm", tap: "full", text: `Storms block energy and can spread to empty stars. Send a fleet to clear one for +${r.stormReward} energy.`,
       })] : []),
     ]);
     $("skip").hidden = !you.film;
@@ -317,10 +316,10 @@ export class FlareHud {
       const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : "") }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []))
         : el("div", { className: "wallet" + (left < 0 ? " low" : "") },
           el("div", { className: "energy" }, drawn("bolt"), el("b", {}, String(you.energy)), el("small", { className: money.net < 0 ? "bad" : "" }, signed(money.net) + "/rd")),
-          ...(f ? [explain(el("div", { className: "stars" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : [])), { name: "Systems held", text: "Green shows possible gains. Red flames burn this round, pink flames later." })] : []),
+          ...(f ? [explain(el("div", { className: "stars" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : [])), { name: "Systems held", tap: "full", text: "Green shows possible gains. Red flames burn this round, pink flames later." })] : []),
           ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []));
       wallet.tabIndex = 0;
-      explain(wallet, energyHint(you.energy, money, mines, open));
+      explain(wallet, { ...energyHint(you.energy, money, mines, open), tap: "full" });
       wallet.append(
         el("div", { className: "flow" }, el("span", {}, `Income +${money.income}`), el("span", {}, `Upkeep −${money.upkeep}`)),
         el("div", { className: "sites" }, `Mines ${mines} · ${open} open ${open === 1 ? "site" : "sites"}`));
@@ -334,9 +333,10 @@ export class FlareHud {
         const item = el("button", { className: `item ${b}` + (b === you.chosen ? " on" : ""), ariaDisabled: String(blocked),
           onclick: (e) => { (e.currentTarget as HTMLElement).blur(); if (!blocked) this.act.choose(b); } },
           el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, hint.name), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])), ...(mode.suns && !camp ? [el("i", { className: "gives" }, ...(strength ? [drawn("fleet"), "+1"] : b === "mine" ? [drawn("bolt"), signed(r.mineYield - r.mineUpkeep)] : [drawn("shield"), `+${r.shieldDefence}`, drawn("flame")]))] : []));
-        return explain(item, { ...hint, name: hint.name + " · " + costs[i] + (minerals ? " minerals" : " energy") });
+        item.ariaLabel = hint.name + " · " + costs[i] + (minerals ? " minerals" : " energy");
+        return explain(item, { ...hint, tap: blocked ? "full" : "short", name: item.ariaLabel });
       });
-      if (camp?.wonder) { const x = camp.wonder; items.push(explain(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`)), { name: "Wonder", text: "Each part earns stars for the system owner after each chapter." })); }
+      if (camp?.wonder) { const x = camp.wonder; items.push(explain(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`)), { name: "Wonder", tap: "full", text: "Each part earns stars for the system owner after each chapter." })); }
       const button = (kids: (Node | string)[], className: string, disabled: boolean, go: () => void, name: string) => explain(el("button", { className, disabled, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, ...kids), { name });
       return [wallet, el("div", { className: `items n${items.length}` }, ...items), el("div", { className: "acts" },
         button([drawn("undo")], "undo", !active || !you.canUndo, this.act.undo, "Undo (Z)"),
@@ -349,7 +349,7 @@ export class FlareHud {
     box.classList.toggle("aside", on && (you.stepping || !!you.aiming)); box.classList.toggle("aiming", !!you.aiming);
     if (!on) { this.keys.hand = ""; return; }
     this.part("hand", [you.hand, you.aiming], () => [el("h3", {}, you.aiming ? "Pick a place" : "Pick a card"), ...you.hand.map((id, i) => {
-      const [pic, c] = CARD_LOOKS[id], e = el("button", { className: "fl-card" + (you.aiming === id ? " on" : ""), onclick: (x) => { (x.currentTarget as HTMLElement).blur(); if (box.classList.contains("aside") && !box.classList.contains("aiming")) this.act.cards(); else this.act.card(id); } },
+      const [pic, c] = CARD_LOOKS[id], e = el("button", { tip: { name: CARDS[id].name, text: cardText(id, w.content) }, className: "fl-card" + (you.aiming === id ? " on" : ""), onclick: (x) => { (x.currentTarget as HTMLElement).blur(); if (box.classList.contains("aside") && !box.classList.contains("aiming")) this.act.cards(); else this.act.card(id); } },
         el("em", {}, pic === "skull" ? sign("skull") : drawn(pic)), el("b", {}, CARDS[id].name), el("span", {}, cardText(id, w.content)));
       e.style.setProperty("--c", c); e.style.setProperty("--k", String(i - (you.hand.length - 1) / 2)); e.style.setProperty("--i", String(i));
       return e;

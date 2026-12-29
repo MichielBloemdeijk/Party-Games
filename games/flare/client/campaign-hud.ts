@@ -1,4 +1,4 @@
-import { explain } from "./tooltips.ts";
+import { explain } from "../../../core/client/tooltip.ts";
 import { $, el } from "../../../core/client/dom.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";

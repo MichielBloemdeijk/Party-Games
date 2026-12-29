@@ -9,12 +9,17 @@ const BRIDGE = 2 * UNIT, DECK = 0.3;
 export const TREE = 5;
 
 export interface Spot { x: number; y: number }
+export interface Pane extends Spot { alongX: boolean }
+export const WINDOW = { sill: 1, top: 2, post: 0.3 };
+export const CRATE = { width: 1.4, height: 1.1, trim: 0.12 };
 export interface Field {
   cols: number; rows: number;
   /** Half the size of the field. Its middle is (0, 0). */
   hx: number; hy: number;
   grid: string[];
   solids: Solid[];
+  /** Glass in a window opening, keyed by cell. It stops nothing. */
+  windows: Map<number, Pane>;
   /** Start cells by team number. */
   starts: Spot[][];
   /** All floor cells. */
@@ -48,7 +53,7 @@ function readGrid(level: Drawn): string[] {
 
 export function buildField(level: Drawn): Field {
   const grid = readGrid(level), rows = grid.length, cols = grid[0].length, hx = (cols * CELL) / 2, hy = (rows * CELL) / 2;
-  const at = (c: number, r: number) => grid[r]?.[c] ?? "", solids: Solid[] = [];
+  const at = (c: number, r: number) => grid[r]?.[c] ?? "", solids: Solid[] = [], windows = new Map<number, Pane>();
   const cx = (c: number) => (c + 0.5) * CELL - hx, cy = (r: number) => (r + 0.5) * CELL - hy;
   const flat = (ch: string) => (/[1-9]/.test(ch) ? Math.min(5, Number(ch)) * UNIT : "=H#".includes(ch) && ch ? BRIDGE : 0);
   // A room has a roof, and so has everything that stands in it or around it.
@@ -90,11 +95,16 @@ export function buildField(level: Drawn): Field {
     }
     if (ch === "o" || ch === "O") solids.push(makeSolid({ kind: "can", x, y, z1: ch === "o" ? UNIT : 2 * UNIT, w: 1.5, d: 1.5, look: "accent" }));
     else if (ch === "T") solids.push(makeSolid({ kind: "can", x, y, z1: TREE, w: 0.9, d: 0.9, look: "trunk" }));
-    else if (ch === "x") solids.push(makeSolid({ x, y, z1: 1.1, w: 1.4, d: 1.4, look: "crate" }));
+    else if (ch === "x") solids.push(makeSolid({ x, y, z1: CRATE.height, w: CRATE.width, d: CRATE.width, look: "crate" }));
     else if (ch === "W" || ch === "d") {
       const beside = /[wWd1-9=H#]/.test(at(c - 1, r)) || /[wWd1-9=H#]/.test(at(c + 1, r)) || !/[wWd1-9=H#]/.test(at(c, r - 1) + at(c, r + 1)), a = beside ? Math.PI / 2 : 0, top = roofed(c, r) ? BRIDGE - DECK : BRIDGE;
       const slab = (z0: number, z1: number, d: number, off = 0) => solids.push(makeSolid({ x: x + (beside ? off : 0), y: y + (beside ? 0 : off), z0, z1, w: 0.4, d, a }));
-      if (ch === "W") { slab(0, 1, CELL); slab(2, top, CELL); for (const s of [-1, 1]) slab(1, 2, 0.3, s * (CELL / 2 - 0.15)); }
+      if (ch === "W") {
+        windows.set(r * cols + c, { x, y, alongX: beside });
+        const { sill, top: lintel, post } = WINDOW;
+        slab(0, sill, CELL); slab(lintel, top, CELL);
+        for (const s of [-1, 1]) slab(sill, lintel, post, s * (CELL - post) / 2);
+      }
       else { slab(2.05, top, CELL); for (const s of [-1, 1]) slab(0, 2.05, 0.2, s * (CELL / 2 - 0.1)); }
     }
   }
@@ -156,7 +166,7 @@ export function buildField(level: Drawn): Field {
     });
     return out;
   });
-  return { cols, rows, hx, hy, grid, solids, starts, open, marks, flags, havens, roof, flip: !!level.flip, links };
+  return { cols, rows, hx, hy, grid, solids, windows, starts, open, marks, flags, havens, roof, flip: !!level.flip, links };
 }
 
 export function nodeAt(f: Field, x: number, y: number, z: number): number {

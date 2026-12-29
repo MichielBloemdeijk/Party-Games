@@ -69,6 +69,8 @@ export class View {
   private walls = new Map<string, { look: Prop; age: number; hp: number; shake: number }>();
   private obstacles = new Map<string, { look: Prop; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
   private focus = new THREE.Vector3(); private far = { height: 16, back: 12, yaw: 0 }; private fresh = true;
+  /** TV follows a fighter without borrowing their inputs, markers or targeting. */
+  follow: string | null = null;
   private levelKey = ""; private levelSeen: unknown = null; private dressed = 0; private base: ArrayLike<number> = []; private tileCache: ArrayLike<number> = [];
   private props = new Props(this.scene); private rooms = new Rooms(this.scene); private heard: Heard; private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire; private hits: Impacts; private bubbles: Bubbles; private marks: Marks;
   private later: { t: number; go: () => void }[] = [];
@@ -226,12 +228,12 @@ export class View {
     this.dress(state, content); this.tileCache = state.tiles as unknown as ArrayLike<number>; this.fx.amount = V.particles;
     if (state.phase === "lobby") { this.line(state, content, me); pos = (p) => p === state.players.get(me) ? this.stage.get(me)! : this.stage.get([...state.players].find(([, q]) => q === p)?.[0] ?? "") ?? { x: p.x, y: p.y, aim: p.aim }; }
     else if (this.podium) { this.platform(false); this.stageKey = ""; }
-    this.lookAround(state, content, me, pos, dt); this.edge(state, content, me);
+    this.lookAround(state, content, me, pos, dt); this.edge(state, content, this.follow ?? me);
     this.arena.update(this.grid, this.tileCache, dt);
     this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.guide(state, content, me, aimAt); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt); this.props.draw(this.focus.x, this.focus.z, state.phase === "lobby" ? 99 : 26); this.rooms.update(dt); { const a = this.actors.get(me), p = state.players.get(me); this.heard.update(dt, a?.x ?? 0, a?.y ?? 0, !!p?.alive); }
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.later.splice(i, 1); l.go(); } }
     this.shots.end(); this.rings.end(); this.bubbles.end(); this.marks.draw(); this.beams.update(dt); this.fire.update(dt); this.hits.update(dt); this.chunks.update(dt); this.fx.update(dt);
-    this.shoot(state, content, me, aimAt, real, overview);
+    this.shoot(state, content, this.follow ?? me, aimAt, real, overview);
     this.world.update(dt, this.focus.x, this.focus.z);
     this.studio.look(this.focus.x, 0, this.focus.z, overview ? 22 : clamp(this.far.height * 1.05, 14, 24)); this.studio.render(real);
   }
@@ -308,6 +310,11 @@ export class View {
       // A ghost stays over what is left of the island.
       const r = Math.hypot(a.x, a.y) || 1, most = this.size.r * 0.75, k = Math.min(1, most / r); x = a.x * k * 0.8; z = a.y * k * 0.8; wide = 1.2; speed = 5;
     } else if (self && !self.alive) { x *= 0.6; z *= 0.6; wide = 1.12; speed *= 0.3; if (self.maxHp > 0 && a) { x = F.x; z = F.z; } }
+    if (this.follow && state.phase === "playing") {
+      // A low, slow arc keeps the fighters' faces in view between knockouts.
+      yaw = Math.sin(this.time * 0.22) * 0.26;
+      height *= 0.82; back *= 1.16; speed = Math.min(7, speed);
+    }
     if (!overview && this.lean.t < 0.75 && !a?.drop) { const L = this.lean, k = Math.sin(clamp(L.t / 0.75) * Math.PI) * L.k; x += (L.x - x) * k; z += (L.y - z) * k; wide *= 1 - 0.35 * k; speed = 9; }
     this.wide += (wide - this.wide) * (1 - Math.exp(-(wide < this.wide ? 3 : 1.8) * dt)); if (!overview && state.phase !== "results") { height *= this.wide; back *= this.wide; }
     if (!overview && this.grid.kind === "square" && state.phase !== "results") {
@@ -330,7 +337,7 @@ export class View {
     }
     const shake = this.fx.trauma ** 2 * (this.landing ? 0.12 : 0.48) * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake, C = this.camera;
     // Upright, thumbs cover the lower half: the picture moves up.
-    const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && state.phase === "playing" ? 0.09 : -B.y, left = party && !tall ? 0.03 : -B.x, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
+    const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && !this.follow && state.phase === "playing" ? 0.09 : -B.y, left = party && !tall ? 0.03 : -B.x, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
     if (shift !== this.shifted) { this.shifted = shift; if (up || left) C.setViewOffset(innerWidth, innerHeight, innerWidth * left, innerHeight * up, innerWidth, innerHeight); else C.clearViewOffset(); }
     C.position.set(F.x + Math.sin(G.yaw) * G.back + sx, F.y + G.height, F.z + Math.cos(G.yaw) * G.back + sy); C.lookAt(F.x + sx, F.y, F.z + sy); C.rotateZ(Math.sin(t * 47) * shake * 0.035);
     this.feel.aim(C, Math.hypot(G.height, G.back)); C.updateMatrixWorld();
@@ -387,7 +394,7 @@ export class View {
       const at = pos(p), O = a.look.obj; O.quaternion.identity(); O.scale.setScalar(1);
       if (spawned) { a.look.act("spawn"); a.x = at.x; a.y = at.y; a.grow = a.pop = 0; a.ribbon.cut(); if (live && shown) { this.beams.add(at.x, at.y, color, 0.8, 0.5, -0.2); F.ring(at.x, at.y, 1.7, color, 0.45); F.dust(at.x, at.y, 6, { color: this.theme.dust, speed: 3 }); this.arena.press(at.x, at.y, 3); } }
       // After a freeze everybody catches up, instead of jumping.
-      const catchUp = still || this.finishing ? 1 - Math.exp(-dt * 38) : this.thaw > 0 ? 1 - Math.exp(-dt * 38) : 1, nx = a.x + (at.x - a.x) * catchUp, ny = a.y + (at.y - a.y) * catchUp, vx = (nx - a.x) / Math.max(dt, 1e-3), vy = (ny - a.y) / Math.max(dt, 1e-3), v = Math.hypot(vx, vy);
+      const catchUp = still || this.finishing || this.thaw > 0 || this.follow ? 1 - Math.exp(-dt * 38) : 1, nx = a.x + (at.x - a.x) * catchUp, ny = a.y + (at.y - a.y) * catchUp, vx = (nx - a.x) / Math.max(dt, 1e-3), vy = (ny - a.y) / Math.max(dt, 1e-3), v = Math.hypot(vx, vy);
       if (this.saving.has(id) && p.dashT <= 0 && p.air <= 0 && this.onFloor(p.x, p.y)) {
         this.saving.delete(id); this.saved({ x: nx, y: ny }, id === me);
       }
@@ -402,6 +409,7 @@ export class View {
       a.look.pose({ dt, vx, vy, aim: a.aim, dashing, dashDir: Math.atan2(p.dashY, p.dashX), fall: 0, flash: a.flash, kick: a.kick, size: size * buildOf(C) * (1 + a.grow * 0.8), reloading: (p.a?.reload ?? 0) > 0, cheer: state.phase === "lobby" && p.ready && !p.bot && !p.host || state.phase === "results" && !this.finishing && state.winner !== "Draw" && p.alive, weapon: content.weapons[p.a?.weapon ?? ""] });
       if (a.line) a.line.on = shown && state.phase !== "lobby" && state.phase !== "results";
       if (!shown || p.ghost) { a.ribbon.strength = 0; a.ribbon.cut(); continue; }
+      if (live && id === this.follow) this.marks.ring(nx, ny, 1.06 * wide, "#ffffff", { y: floor + 0.07, width: 0.08 });
       // Nobody can hurt you in here. It flickers before it is gone.
       if (p.shield > 0 && state.phase !== "lobby") this.bubbles.add(nx, floor + 0.95 * wide, ny, 1.25 * wide, color, p.shield > 0.5 || Math.sin(p.shield * 60) > 0 ? 1 : 0.35);
 

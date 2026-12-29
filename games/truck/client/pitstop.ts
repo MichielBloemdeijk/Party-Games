@@ -43,7 +43,7 @@ export class PitStop {
     const rows = rowsOf(all, tall ? 4 : flat ? 5 : 8).map(({ id, p, n, me }) => el("div", { className: `row${me ? " me" : ""}` }, el("u", {}, String(n)), head({ color: colorOf(p), skin: skinOf(content, p) }), el("div", {}, el("b", {}, me ? "You" : p.name), el("small", {}, titles.get(id)!.title)), el("em", {}, `$${p.kos}`), el("i", {}, p.earned ? `+${p.earned}` : "")));
     const things = [...state.shop].map((id, i) => {
       const g = content.gear[id], price = priceFor(g?.price ?? 0, self, state.players.values(), id), free = !price, mine = self.picked === i + 1, had = self.gear === id;
-      return el("button", { type: "button", className: `${mine ? "on" : ""}${free && !mine ? " free" : ""}`, ariaLabel: g?.name ?? id, onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
+      return el("button", { type: "button", className: `${mine ? "on" : ""}${free && !mine ? " free" : ""}`, ariaLabel: g?.name ?? id, tip: { name: g?.name ?? id, key: String(i + 1), stats: mine ? "Yours!" : had ? "Keep" : free ? "Free for you" : `$${price}`, text: g?.says }, onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
         el("kbd", {}, String(i + 1)), el("i", { className: "pic", innerHTML: gearPicture(id) }), el("b", {}, g?.name ?? id), el("span", {}, had ? "You have this one" : g?.says ?? ""), el("em", {}, mine ? "Yours!" : had ? "Keep" : free ? "Free for you" : `$${price}`));
     });
     this.root.replaceChildren(

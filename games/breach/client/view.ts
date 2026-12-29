@@ -582,7 +582,7 @@ export class BreachView {
     this.fx.update(dt);
     const size = `${innerWidth} ${innerHeight}`; if (size !== this.sized) { this.sized = size; this.studio.resize(innerWidth, innerHeight, small); }
     this.studio.pace(real * 1000);
-    const back = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), sh = this.fx.trauma ** 2 * 0.42 * this.shake, jx = (Math.sin(now * 71) + Math.sin(now * 113) * 0.5) * sh, jy = (Math.cos(now * 57) + Math.sin(now * 97) * 0.5) * sh, flat = (wide ? 0.95 : 0.77) - show * 0.27, level = back * Math.sqrt(1 - flat * flat), yaw = show * this.swing;
+    const back = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), sh = this.fx.trauma ** 2 * 0.42 * this.shake, jx = (Math.sin(now * 71) + Math.sin(now * 113) * 0.5) * sh, jy = (Math.cos(now * 57) + Math.sin(now * 97) * 0.5) * sh, flat = (wide ? 0.95 : 0.77) - show * 0.27, level = back * Math.sqrt(1 - flat * flat), yaw = show * this.swing + (1 - show) * this.pan;
     this.camera.position.set(this.at.x + jx + Math.sin(yaw) * level, back * flat, this.at.y + Math.cos(yaw) * level + jy + 0.2);
     this.camera.lookAt(this.at.x + jx, 0.2 + show * 0.7, this.at.y + jy + 0.2);
     this.feel.aim(this.camera, back); this.camera.updateMatrixWorld();
@@ -593,6 +593,8 @@ export class BreachView {
   }
   /** You look at somebody else, so the camera takes its time. */
   glide = false;
+  /** Side angle for the TV camera. Players keep north at the top. */
+  pan = 0;
   private sized = ""; private far = 99; private swing = 0;
   /** Dust and small stones from the wall, with every shake more. */
   private crumble(dt: number): void {

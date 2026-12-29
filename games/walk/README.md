@@ -2,6 +2,8 @@
 
 The last night bus drives through the dusk, and everybody in it wants to drive. Whoever has the wheel swings the bus and throws the others around. Until somebody presses STOP: then the bus slams its brakes, and everybody who does not hold a pole flies out through the front, the driver first. For 2 to 12 people and bots.
 
+Open `/walk?watch` on a TV to follow the riders. The camera moves in on a fight for the wheel and pulls back when the bus brakes so you can see who flies out.
+
 ## Playing
 
 One stick and two buttons. The screen says what the buttons do right now.

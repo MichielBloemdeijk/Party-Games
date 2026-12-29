@@ -63,6 +63,8 @@ export class StoryView {
   open = false;
   /** Open the player’s own prize collection without leaving the results. */
   openHome?: () => void;
+  /** Takes only this player to the main menu, for a game where nothing else on the screen does. */
+  leave?: () => void;
   private readonly tabs: Tab[];
   private tab: Tab;
   private box = document.getElementById("story")!;
@@ -111,7 +113,7 @@ export class StoryView {
       className: t === this.tab ? "on" : "", ariaPressed: String(t === this.tab),
       onclick: () => { this.tab = t; this.update(n, host); },
     }, names[t]));
-    const nav = el("nav", { ariaLabel: "Results" }, ...buttons, ...(n.watch ? [] : host ? [again, shut] : [shut]));
+    const nav = el("nav", { ariaLabel: "Results" }, ...buttons, ...(n.watch ? [] : [...(this.leave ? [el("button", { onclick: this.leave }, "Main menu")] : []), ...(host ? [again] : []), shut]));
     nav.onkeydown = (event) => {
       const i = buttons.indexOf(event.target as HTMLButtonElement);
       if (i < 0 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;

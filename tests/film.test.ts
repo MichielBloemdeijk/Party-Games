@@ -19,6 +19,20 @@ test.skipIf(!browser)("every pixel of every effect is a number, and one that is 
   expect(hole).toBe(0);
 }, 120_000);
 
+test.skipIf(!browser)("a box shades only the floor beside it and the reflected lamp follows the camera", async () => {
+  const page = await browser!.newPage();
+  try {
+    await page.goto(`http://localhost:${server.config.server.port}/docs/gallery/check.html?floor`);
+    const result = await page.waitForFunction(() => (window as unknown as { floorLight?: { edge: number; open: number; bands: number; left: number; right: number; error: number } }).floorLight);
+    const { edge, open, bands, left, right, error } = (await result.jsonValue())!;
+    expect(open - edge).toBeGreaterThan(15);
+    expect(bands).toBeLessThan(4);
+    expect(left).toBeGreaterThan(12);
+    expect(right).toBeGreaterThan(12);
+    expect(error).toBe(0);
+  } finally { await page.close(); }
+}, 60_000);
+
 test.skipIf(!browser)("reflections return after graphics context loss", async (t) => {
   const page = await browser!.newPage();
   try {

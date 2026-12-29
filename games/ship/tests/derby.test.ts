@@ -9,6 +9,7 @@ import type { DerbyFx } from "../derbySchema.ts";
 import { IDLE, type Fx } from "../schema.ts";
 import { ShipSim } from "../sim.ts";
 import type { Keep } from "../saves.ts";
+import stats from "../stats.ts";
 
 const DT = 1 / 60;
 function play(mode: "race" | "scrap", people: number, bots = 0, seed = 1, keep?: Keep) {
@@ -146,7 +147,7 @@ describe("the scrapyard", () => {
     expect(damage(true, Math.PI / 2)).toBe(damage(false, Math.PI / 2));
   });
   test("both hits count when two ships ram each other down to their seats", () => {
-    const { sim, run, pilot, fly } = play("scrap", 3);
+    const { sim, run, pilot, fly, fx } = play("scrap", 3);
     run(1.5);
     for (const id of ["p0", "p1"]) {
       while (fly(id).rooms.length > 2) sim.derby.tear(id, 0, 0);
@@ -156,6 +157,9 @@ describe("the scrapyard", () => {
       expect(pilot(id).pest).toBe(true);
       expect(pilot(id).hits).toBe(1);
     }
+    const credited = fx.flatMap((f) => f.k === "bare" ? [stats.ko.on.bare!(f, sim, new Map())] : []);
+    expect(credited).toHaveLength(2);
+    expect(credited).toEqual(expect.arrayContaining([expect.objectContaining({ by: "p1", id: "p0" }), expect.objectContaining({ by: "p0", id: "p1" })]));
     const out = pilot("p0").done;
     sim.leaveMatch("p0"); sim.enter("p0");
     expect(pilot("p0").done).toBe(out);

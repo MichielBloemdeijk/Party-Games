@@ -1,3 +1,4 @@
+import { urgency } from "../../../core/client/round-score.ts";
 import { audioState, speaker, volume } from "../../../core/client/audio.ts";
 
 // Every skin plays the same tune with its own scale, height, instruments and patterns.
@@ -164,8 +165,20 @@ export function sceneOf(m: Moment): Scene | null {
   if (m.phase === "results") return m.telling ? null : { piece: "end", film: false };
   return { piece, film: false };
 }
-/** Who plays when. The tune is for thinking, the drum for watching. */
-export const plays = (voice: Voice, { piece, film }: Scene): boolean => (voice === "lead" ? !film : voice === "pulse" || voice === "drum" ? film : true) || piece === "end";
+/** The film's rhythm section joins the plan without restarting the tune. */
+export function plays(voice: Voice, { piece, film }: Scene, left = 0): boolean {
+  if (piece === "end") return true;
+  if (voice === "lead") return !film && urgency(left) < 2;
+  if (voice === "pulse") return film || urgency(left) > 0;
+  if (voice === "drum") return film || urgency(left) === 2;
+  return true;
+}
+
+/** The campaign finale already has drums. Lift its pulse above the bass as time runs out. */
+export function finaleNote(n: Note, scene: Scene, left: number): Note {
+  const up = scene.film && scene.piece === "danger" && n.voice === "pulse" ? urgency(left) : 0;
+  return up ? { ...n, pitch: n.pitch + up * 12 } : n;
+}
 
 /** Notes are planned this far ahead, so that a slow picture does not make them late. */
 const AHEAD = 0.25;
@@ -196,7 +209,7 @@ export class FlareMusic {
   }
 
   /** Call every frame. */
-  update(scene: Scene | null, audible: boolean): void {
+  update(scene: Scene | null, audible: boolean, left = 0): void {
     if (!scene) { this.quiet(0.12); if (this.id === "end") this.id = null; return; }
     const { piece: id } = scene, fresh = this.id !== id;
     if (fresh) {
@@ -222,9 +235,9 @@ export class FlareMusic {
       const n = notes[this.index], at = this.start + n.at;
       if (at > now + AHEAD) return;
       this.index++;
-      const on = plays(n.voice, scene);
+      const on = plays(n.voice, scene, left);
       if (n.voice === "lead" && id !== "end") { this.singing = on && (this.singing || !!n.first); if (!this.singing) continue; }
-      if (on && at >= now - 0.03) strike(this.mix.out, Math.max(at, now), n, this.style);
+      if (on && at >= now - 0.03) strike(this.mix.out, Math.max(at, now), finaleNote(n, scene, left), this.style);
     }
   }
 }

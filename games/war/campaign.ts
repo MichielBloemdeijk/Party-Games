@@ -622,7 +622,7 @@ export class Campaign {
   }
 
   /** What the game decided. `places` has the place of everybody who played, 1 is best, and people may share one. */
-  settle(places: Record<string, number>, roundPrize = 0): Fall[] {
+  settle(places: Record<string, number>, roundPrize = 0, broken?: (by: number, against: number, cost: number) => void): Fall[] {
     const s = this.state, falls: Fall[] = [], blocked = new Set<number>();
     if (s.phase !== "play") return falls;
     const played = new Set(Object.keys(s.choices).map((id) => this.sideOf(id))), count = Object.keys(places).length, half = Math.ceil(count / 2), third = Math.ceil(count / 3), lead = this.leader(), size = s.sides.map((_, i) => this.owned(i).length);
@@ -670,7 +670,10 @@ export class Campaign {
         continue;
       }
       if (from >= 0) for (const o of foes) { s.sides[o].raids++; s.routes = s.routes.filter((x) => x !== pair(o, from)); }
-      if (from >= 0) for (const o of foes) if (this.allied(o, from)) this.betray(o, from);
+      if (from >= 0) for (const o of foes) if (this.allied(o, from)) {
+        const cost = this.betray(o, from);
+        broken?.(o, from, cost);
+      }
       if (!raid.length) {
         if (from >= 0) {
           // Fleets alone never take a planet from somebody. They fight what is there, one for one, and then nothing leaves the planet.
@@ -871,10 +874,11 @@ export class Campaign {
     s.writer = ""; s.cards = [];
     return true;
   }
-  private betray(a: number, b: number): void {
+  private betray(a: number, b: number): number {
     const s = this.state, n = Math.min(s.sides[a].stars, this.prize(s.rules.star.traitor));
     s.pacts = s.pacts.filter((p) => p !== pair(a, b));
     s.sides[a].stars -= n; s.sides[b].stars += n;
+    return n;
   }
   private endChapter(): void {
     const s = this.state, gain = s.sides.map((x, i) => this.prize(this.income(i) * x.there / s.rules.turns));

@@ -69,7 +69,7 @@ export class View {
   covered = false;
   private m = new THREE.Matrix4(); private eye = new THREE.Vector3(); private to = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly watch?: { focus: string }) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day");
     this.blobs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), paint("#0a0e22", 0.3), 64);
@@ -94,6 +94,8 @@ export class View {
     if (key === this.stageKey) {
       const s = this.stage!, other = s.fixed && Math.abs(s.madeFor - state.r) > 0.01; if (!other || (s.closes && state.r < s.madeFor && (state.phase === "playing" || state.phase === "results"))) return;
     }
+    // The TV skips the lobby. Cut to the new stage without travelling across the old one.
+    if (this.watch && this.stageKey !== key) this.focus.set(0, 24, 0);
     this.stageKey = key;
     this.stage?.dispose();
     release(this.root);
@@ -104,9 +106,10 @@ export class View {
     this.actors.clear();
     this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.35).getHexString()}`;
     this.stage = new STAGES[mode.game](this.root, {
-      fx: this.fx, marks: this.marks, me: this.me, mobile: this.mobile || software,
+      fx: this.fx, marks: this.marks, me: this.me, mobile: this.mobile || software, watch: this.watch,
       practice: () => this.practice, state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
       actor: (id) => this.actors.get(id), color: (id) => colorOf(this.state.players.get(id)), near: (x, y) => this.near(x, y),
+      toScreen: (x, height, y) => this.toScreen(x, height, y),
     });
     this.setLight(this.stage.mood ?? LIGHT[mode.game] ?? ["plain"], mode.skyColor);
     this.stage.madeFor = state.r;
@@ -139,7 +142,7 @@ export class View {
     this.cheer(state, dt);
     this.fx.update(dt);
     this.moveCamera(state, content, pos, real, overview);
-    if (!overview && state.phase === "playing") this.warn(stage.threats());
+    if (!overview && !this.watch && state.phase === "playing") this.warn(stage.threats());
     if (!this.covered) { this.marks.draw(); this.studio.render(real); }
   }
 
@@ -240,7 +243,8 @@ export class View {
         if (a.own.bags !== hero.gear.children.length) { a.own.bags = hero.gear.children.length; hero.gear.traverse((o) => { o.renderOrder = Math.max(2, o.renderOrder); }); }
         hero.pose(pose);
         if (state.phase !== "lobby") this.trail(a, at, dt);
-        if (id === this.me && state.phase !== "lobby") this.marks.ring(at.x, at.y, 0.7 * size, "#ffffff", { y: Math.max(0, at.z), width: 0.12 });
+        const followed = id === this.watch?.focus && stage.together && stage.outlines && content.modes[state.mode]?.game !== "blanket" && state.phase === "playing";
+        if (followed || id === this.me && state.phase !== "lobby") this.marks.ring(at.x, at.y, 0.7 * size, "#ffffff", { y: Math.max(0, at.z), width: 0.12 });
         else if (state.phase === "playing" && stage.outlines && at.z < 0.6) this.marks.ring(at.x, at.y, 0.6 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.055, alpha: 0.6 });
         feet.add(at.x, at.z, at.y, 0.75 * size);
         if (blobs < 64 && at.z < 3) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(at.x, 0.02, at.y));
@@ -349,8 +353,8 @@ export class View {
   private crowd: number[] = [];
 
   private moveCamera(state: PartyState, content: Content, pos: (id: string, p: Player) => Place, dt: number, overview: boolean): void {
-    const V = content.view.main, self = state.players.get(this.me), aspect = this.camera.aspect, up = aspect < 1;
-    const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
+    const V = content.view.main, id = this.watch?.focus ?? this.me, self = state.players.get(id), aspect = this.camera.aspect, up = aspect < 1;
+    const at = self ? pos(id, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     const half = Math.tan((fov / 2) * (Math.PI / 180)), R = state.r;
     let x = 0, y = 0, h: number, a = Math.atan(up ? V.tilt * V.upright : V.tilt * 1.14), sharp = R * 0.8 + 3;
@@ -371,9 +375,17 @@ export class View {
       }
     }
     // Upright, the thumbs cover the bottom and the page the top. Whoever you are stays in the box between them.
-    if (up && !free && !overview && self && !self.ghost && state.phase !== "results") {
+    if (up && !this.watch && !free && !overview && self && !self.ghost && state.phase !== "results") {
       const tall = half * h, sin = Math.sin(a), cos = Math.cos(a), zAt = (v: number) => (v * tall) / (cos + v * half * sin), low = zAt(-0.22), high = zAt(0.72), side = half * aspect * h * 0.68;
       y = Math.max(at.y + low, Math.min(at.y + high, y)); x = Math.max(at.x - side, Math.min(at.x + side, x));
+    }
+    // Keep each stage's special shots. On an open floor drift in from a wide shot to follow the action.
+    let turn = 0;
+    if (this.watch && !own && self && state.phase !== "results") {
+      const live = state.phase === "playing" ? 1 : Math.max(0, 1 - state.timer / 3);
+      x += (at.x - x) * 0.48 * live; y += (at.y - y) * 0.48 * live;
+      h *= 1.12 - 0.29 * live;
+      turn = Math.sin(performance.now() * 0.00023) * 0.22;
     }
     // The last moment of a round is seen from close by.
     const close = overview ? 0 : this.finale.near;
@@ -381,7 +393,7 @@ export class View {
     const k = this.focus.y === 24 ? 1 : 1 - Math.exp(-(close ? 11 : V.follow) * dt), f = this.focus;
     f.x += (x - f.x) * k; f.z += (y - f.z) * k; f.y += (h - f.y) * (1 - Math.exp(-(close ? 9 : 3) * dt));
     const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake;
-    this.camera.position.set(f.x + sx, Math.cos(a) * f.y, f.z + sy + Math.sin(a) * f.y);
+    this.camera.position.set(f.x + sx + Math.sin(turn) * Math.sin(a) * f.y, Math.cos(a) * f.y, f.z + sy + Math.cos(turn) * Math.sin(a) * f.y);
     this.camera.lookAt(f.x + sx, 0, f.z + sy);
     if (free) {
       const [bx, by, bz] = free.to, [ax, ay, az] = free.from.map((v, i) => v + (free.to[i] - v) * 0.3 * close);

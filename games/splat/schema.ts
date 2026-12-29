@@ -106,6 +106,12 @@ export const Tag = schema({
 }, "Tag");
 export type Tag = SchemaType<typeof Tag>;
 
+/** One broken pane or crate brace. Side points along +x, +y, -x or -y. u runs along the opening, z is height. */
+export const Breakage = schema({
+  cell: t.uint16(), side: t.uint8(), u: t.float32(), z: t.float32(),
+}, "Breakage");
+export type Breakage = SchemaType<typeof Breakage>;
+
 export const PaintState = schema({
   ...matchFields({ mode: "splatrace", level: "street", bots: 5 }),
   players: t.map(Player),
@@ -126,6 +132,7 @@ export const PaintState = schema({
   zones: t.map(Zone),
   flags: t.map(Flag),
   tags: t.map(Tag),
+  broken: t.array(Breakage),
 }, "PaintState");
 export type PaintState = SchemaType<typeof PaintState>;
 
