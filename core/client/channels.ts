@@ -45,6 +45,10 @@ function openGuide() {
   if (history.state?.fromGuide) history.back();
   else { history.replaceState(null, "", "/?watch"); switchTo(""); void refresh(); }
 }
+addEventListener("message", event => {
+  if (event.origin !== location.origin || event.data !== "tv-channels" || !screen || document.fullscreenElement) return;
+  if (event.source === screen.contentWindow || event.source === screen.contentDocument?.querySelector<HTMLIFrameElement>("#round")?.contentWindow) openGuide();
+});
 function select(id: string) {
   history.pushState({ fromGuide: true }, "", "/?watch=" + encodeURIComponent(id));
   switchTo(id);
