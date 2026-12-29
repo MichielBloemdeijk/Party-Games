@@ -279,6 +279,47 @@ test("coins lie on the roads, and you get them by driving over them", () => {
   expect(p.kos).toBe(5 * c.n); expect(g.s.coins.get(k)!.left).toBe(0);
 });
 
+test("a late crash does not protect the truck in its next match", () => {
+  const g = game(1, (c) => { c.modes.evening.shifts = 1; c.modes.evening.shift = 20; });
+  const p = g.p(0), yard = C.depots[2], wall = C.out(yard, -19, 0);
+  const crash = () => {
+    g.sim.put(p, wall.x, wall.y, yard.a + Math.PI);
+    p.v = 18;
+    g.run(0.55, () => ({ gas: 1 }));
+    expect(p.dents).toBe(1);
+  };
+  g.run(18);
+  crash();
+  g.run(2);
+  expect(g.s.phase).toBe("results");
+  g.sim.toLobby(); g.sim.startMatch();
+  expect(p.dents).toBe(0);
+  crash();
+});
+
+test("a new giraffe in the same trailer has no protection from the last one's nap", () => {
+  const g = game(1), p = g.p(0);
+  const wake = () => {
+    g.run(0.1);
+    g.sim.jobs.hitch("p0", p.what);
+    const t = g.sim.trailerOf(p)!;
+    t.kind = p.tow = "giraffe";
+    g.run(1);
+    g.run(0.05, () => ({ honk: true }));
+    g.run(0.8);
+    g.run(0.05, () => ({ honk: true }));
+    expect(t.woke).toBe(1);
+  };
+  g.run(10);
+  wake();
+  const id = p.trailer;
+  g.run(4);
+  expect(g.sim.trailerOf(p)!.awake).toBe(0);
+  g.sim.toLobby(); g.sim.startMatch();
+  wake();
+  expect(p.trailer).toBe(id);
+});
+
 test("every shift is in another corner, and everybody starts there together in front of a load", () => {
   const g = game(6, (c) => { c.modes.evening.shift = 10; c.modes.evening.rest = 2; });
   g.run(0.05); const was = [...g.sim.jobs.open];
