@@ -26,6 +26,9 @@ export const HELPERS = new Set(["sentry", "strike", "missile", "rain", "heli"]);
 const SLOPE = /[<>^v]/;
 export const TURRET_EYE = 0.85;
 
+/** Give the button that called the heli a second before offering the way out. */
+export const canExitHeli = (h: Heli | undefined, S: Settings): boolean => !!h && h.left < S.heliTime - 1;
+
 /** A missile always goes down, at least this steep. */
 export const MISSILE_PITCH = { flat: -0.35, steep: -1.5 };
 
@@ -233,8 +236,7 @@ export class Rewards {
     if (!h) return;
     this.guns.set(id, wait);
     h.aim = cmd.aim; h.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
-    // Not right away, or whoever holds the key gets out again.
-    if (cmd.use === HELD.indexOf("heli") + 1 && h.left < S.heliTime - 1) return this.endHeli(id);
+    if (cmd.use === HELD.indexOf("heli") + 1 && canExitHeli(h, S)) return this.endHeli(id);
     if (!cmd.a || wait > 0 || !w) return;
     // One hit takes you out in realistic modes, so it shoots slowly there, just like a sentry.
     this.guns.set(id, 1 / (w.fireRate * (sim.mode.oneHit ? 0.3 : 1)));

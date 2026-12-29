@@ -32,6 +32,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private times = new Map<string, number>();
   private last = "";
   private invited: string[] = [];
+  /** A bot keeps playing in the round room until it reports back. Its seat may already belong to a guest. */
+  private replacements = new Map<string, string>();
   private dice = false;
   private go = new Set<string>();
   /** When each bot votes, in seconds before the end. */
@@ -90,8 +92,12 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     return p;
   }
   private dress(p: Player, as: Guest): void {
-    const other = [...this.state.players.values()].find((q) => q !== p && q.color === as.color);
-    if (other) other.color = p.color;
+    const other = [...this.state.players].find(([, q]) => q !== p && q.color === as.color);
+    if (other) {
+      const [id, player] = other;
+      player.color = p.color;
+      if (this.guests[id]) this.guests[id].color = p.color;
+    }
     Object.assign(p, { name: as.name, color: as.color, skin: as.skin });
   }
   override setProfile(id: string, c: Profile): void {
@@ -100,6 +106,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const p = this.state.players.get(id);
     if (mine && p) { Object.assign(mine, { name: p.name, color: p.color, skin: p.skin }); this.stale = true; }
   }
+  override leaveMatch(id: string): void { super.leaveMatch(id); this.stale = true; }
   override removePlayer(id: string): void { super.removePlayer(id); this.stale = true; }
   /** Into the party while it goes on. Somebody new takes over from the bot with the fewest points, if there is one. */
   override enter(id: string): void {
@@ -116,6 +123,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const { points, won, place, gain, color } = this.guests[bot];
     Object.assign(this.guests[id], { points, won, place, gain, color: free ? p.color : color });
     if (bot in this.votes) { this.votes[id] = this.votes[bot]; delete this.votes[bot]; }
+    if (this.trip.now && this.trip.asked) this.replacements.set(bot, id);
     if (this.writer === bot) this.writer = id;
     if (this.behind === bot) this.behind = id;
     delete this.guests[bot];
@@ -141,8 +149,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     super.setBots(bots);
   }
   override startMatch(): void {
-    if (this.on && this.stage !== "over") return;
-    this.stage = "";
+    this.stage = ""; this.guests = {}; this.dice = false;
+    super.setBots(this.state.botCount);
     super.startMatch();
     const s = this.state, ids = [...s.players].filter(([, p]) => p.inGame).map(([id]) => id);
     // A party of one is no party.
@@ -166,14 +174,17 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
 
   private begin(stage: Stage, seconds: number): void {
     // A seat is kept for a returning guest until the prizes start.
-    if (stage === "over") for (const id of Object.keys(this.guests)) if (!this.isHere(id)) delete this.guests[id];
+    if (stage === "over") {
+      if (!this.here.length) return this.toLobby();
+      for (const id of Object.keys(this.guests)) if (!this.isHere(id)) delete this.guests[id];
+    }
     this.stage = stage; this.left = seconds;
     this.go.clear();
     this.emit({ k: "stage", stage });
     this.stale = true;
   }
   private nextRound(): void {
-    this.round++;
+    this.round++; this.replacements.clear();
     this.votes = {}; this.chosen = -1; this.written = ""; this.title = ""; this.trip.clear();
     this.options = this.deal();
     const last = this.ranking.findLast((id) => this.isHere(id)) ?? "";
@@ -245,17 +256,20 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   }
   private ask(): void {
     this.invited = this.people;
+    // A seat can change hands while the wheel turns.
+    this.trip.now!.stake = this.stake();
     const model = this.written === "bob" ? this.guests[this.writer]?.skin : undefined;
     const look = (id: string) => ({ id, name: this.guests[id].name, color: this.guests[id].color, skin: model ?? this.guests[id].skin });
     this.trip.ask(this.invited.map(look), this.here.filter((id) => this.guests[id].bot).map(look));
     this.stale = true;
   }
-  onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => !!this.guests[id], () => this.here)) this.stale = true; }
+  onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => !!this.guests[id] || this.replacements.has(id), () => this.here)) this.stale = true; }
 
   private score(): void {
     this.dice = this.trip.dice;
     for (const g of Object.values(this.guests)) { g.gain = 0; g.place = 0; }
-    const order = this.trip.places!, pays = this.pays(order.length), multipliers = this.multipliers();
+    const order = this.trip.places!.map((p) => ({ ...p, id: this.replacements.get(p.id) ?? p.id }));
+    const pays = this.pays(order.length), multipliers = this.multipliers();
     for (const came of order) {
       const { id, place } = came, g = this.guests[id];
       if (!g) continue;
@@ -280,7 +294,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     if (this.stage !== "over") { this.left -= dt; this.step(dt); }
     const clock = this.stage === "vote" || this.stage === "points" ? Math.max(0, Math.ceil(this.left)) : -1;
     if (this.state.clock !== clock) this.state.clock = clock;
-    if (this.stale) { this.stale = false; this.publish(); }
+    if (this.stale && this.on) { this.stale = false; this.publish(); }
   }
   private step(dt: number): void {
     switch (this.stage) {
@@ -297,7 +311,11 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
         break;
       case "draw":
         // The game loads while the wheel turns.
-        if (!this.trip.asked) this.ask();
+        if (!this.trip.asked) {
+          // A round with no players cannot finish or invite anybody who comes back.
+          if (!this.here.length) { this.left = Math.max(this.left, 2.5); return; }
+          this.ask();
+        }
         if (this.left <= 0 && this.trip.ready) this.begin("play", 0);
         else if (this.left < -15) this.trip.roll(this.here);
         break;
@@ -335,7 +353,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.state.party = JSON.stringify({
       stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, boost: this.behind ? { id: this.behind, times: this.boost } : null, guests: this.guests, here: this.here, order: this.ranking,
       options: this.options, votes: this.votes, won: this.chosen, writer: this.writer, cards: this.cards, law: this.written, title: this.title,
-      trip: this.trip.now && { ...this.trip.now }, invited: this.trip.now?.room ? this.invited : [], dice: this.dice, go: [...this.go],
+      trip: this.trip.now && { ...this.trip.now }, invited: this.trip.now?.room ? this.invited.filter((id) => this.isHere(id)) : [], dice: this.dice, go: [...this.go],
     } satisfies Seen);
   }
 }

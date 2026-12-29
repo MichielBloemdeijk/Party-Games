@@ -1,6 +1,6 @@
 import { el, setText } from "../../../core/client/dom.ts";
 import type { Country } from "../country.ts";
-import type { Player, TruckState } from "../schema.ts";
+import { deliveryPay, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { loadPicture, show } from "./pictures.ts";
 import type { Pos, View } from "./view.ts";
@@ -58,13 +58,13 @@ export class Signs {
     return { root, pic, name, pay, way, to, far, tag, key: "", x: 0, y: 0, id: "" };
   }
   private put(l: Label, a: Place, state: TruckState, content: Content, C: Country, touch: boolean, dt: number): void {
-    const t = state.trailers.get(a.id)!, K = content.loads[t.kind], key = `${a.id}|${t.to}|${t.pay}|${t.left.toFixed(2)}|${t.steals}`, k = l.root.hidden ? 1 : 1 - Math.exp(-14 * dt);
+    const t = state.trailers.get(a.id)!, K = content.loads[t.kind], pay = deliveryPay(t, state, content).pay, key = `${a.id}|${t.kind}|${t.to}|${pay}|${t.left.toFixed(2)}|${t.steals}`, k = l.root.hidden ? 1 : 1 - Math.exp(-14 * dt);
     l.id = a.id; l.x += (a.x - l.x) * k; l.y += (a.y - l.y) * k;
     if (l.root.hidden) l.root.hidden = false;
     if (key !== l.key) {
       l.key = key;
       const want = state.want[t.to] ?? 1;
-      show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.name, K?.name ?? t.kind); setText(l.pay, `$${Math.round(t.pay * t.left)}`); setText(l.to, C.depots[t.to]?.name ?? ""); const far = `${Math.round(C.guide(t.x, t.y, t.a, t.to, 1).left / 10) * 10} m`; setText(l.far, far); setText(l.way, far);
+      show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.name, K?.name ?? t.kind); setText(l.pay, `$${pay}`); setText(l.to, C.depots[t.to]?.name ?? ""); const far = `${Math.round(C.guide(t.x, t.y, t.a, t.to, 1).left / 10) * 10} m`; setText(l.far, far); setText(l.way, far);
       setText(l.tag, a.id === state.gold ? "GOLD" : t.steals > 1 ? `STOLEN ${t.steals}x` : t.steals ? "STOLEN" : want >= 1.6 ? "HUNGRY" : "");
       l.root.style.setProperty("--c", yardColor(t.to)); l.root.classList.toggle("gold", a.id === state.gold); l.root.classList.toggle("hot", want >= 1.6 || t.steals > 0);
     }

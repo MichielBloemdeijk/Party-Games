@@ -2,6 +2,7 @@ import { el, setText } from "../../../core/client/dom.ts";
 import { frame } from "../../../core/client/frame.ts";
 import type { Someone } from "../../../core/client/game-hud.ts";
 import { face } from "../../../core/client/portraits.ts";
+import { raceOrder } from "../stakes.ts";
 
 const again = (e: HTMLElement, name: string) => { e.classList.remove(name); void e.offsetWidth; e.classList.add(name); };
 const head = (p: Someone): HTMLElement => { const i = el("i", {}, face(p.color, p.skin)); i.style.setProperty("--c", p.color); return i; };
@@ -10,18 +11,22 @@ const looks = (p: Someone) => p.id + p.color + JSON.stringify(p.skin);
 /** Where something is on the page, which is a small window in practice. */
 export const boxOf = (e: Element): DOMRect => { const r = e.getBoundingClientRect(); return frame.on ? new DOMRect(r.x - frame.x, r.y - frame.y, r.width, r.height) : r; };
 
+/** Only solo KO Race breaks ties by falls. */
+export type Standing = Someone & { falls?: number };
+const order = (a: Standing, b: Standing): number => raceOrder(a.points ?? 0, a.falls ?? 0, b.points ?? 0, b.falls ?? 0);
+
 /** Who is winning: a row of faces with a number, the first three and you. */
 export class Score {
   readonly root = el("div", { className: "score", hidden: true });
-  private spots = new Map<string, { root: HTMLElement; n: HTMLElement; rank: HTMLElement; key: string; points: number; at: number }>(); private t = 0; private sorted: Someone[] = [];
-  update(people: Someone[], me: string, on: boolean, dt: number): void {
+  private spots = new Map<string, { root: HTMLElement; n: HTMLElement; rank: HTMLElement; key: string; points: number; at: number }>(); private t = 0; private sorted: Standing[] = [];
+  update(people: Standing[], me: string, on: boolean, dt: number): void {
     if (this.root.hidden === on) this.root.hidden = !on; if (!on) return;
     this.t -= dt; if (this.t > 0) return; this.t = 0.2;
-    const was = this.sorted; this.sorted = [...people].sort((a, b) => Number(!!a.out) - Number(!!b.out) || (b.points ?? 0) - (a.points ?? 0) || was.indexOf(a) - was.indexOf(b));
+    const was = this.sorted; this.sorted = [...people].sort((a, b) => Number(!!a.out) - Number(!!b.out) || order(a, b) || was.indexOf(a) - was.indexOf(b));
     const own = this.sorted.findIndex((p) => p.id === me), shown = this.sorted.slice(0, own > 2 ? 3 : 4); if (own > 2) shown.push(this.sorted[own]);
     for (const [id, s] of this.spots) if (!shown.some((p) => p.id === id && looks(p) === s.key)) { s.root.remove(); this.spots.delete(id); }
     shown.forEach((p, i) => {
-      let s = this.spots.get(p.id); const points = p.points ?? 0, place = 1 + this.sorted.filter((q) => (q.points ?? 0) > points).length;
+      let s = this.spots.get(p.id); const points = p.points ?? 0, place = 1 + this.sorted.filter((q) => order(q, p) < 0).length;
       if (!s) { const n = el("b"), rank = el("em"); s = { root: el("div", { className: p.id === me ? "me" : "" }, head(p), n, rank), n, rank, key: looks(p), points, at: -1 }; this.spots.set(p.id, s); this.root.append(s.root); }
       if (s.at !== i) { s.at = i; s.root.style.setProperty("--i", String(i)); }
       setText(s.n, String(points)); setText(s.rank, place === 1 && points > 0 ? "1" : p.id === me && points > 0 ? String(place) : ""); s.root.classList.toggle("first", place === 1 && points > 0); s.root.classList.toggle("out", !!p.out);
@@ -37,7 +42,7 @@ export class Arrows {
   private list = new Map<string, { root: HTMLElement; key: string; seen: number }>(); private wait = 0; private taken: { x0: number; x1: number; y: number }[] = []; private row = { x0: 1e9, x1: 0, y: 0 };
   /** Where the buttons are, on the left and on the right. An arrow on top of one would be hard to see, and in the way. */
   private buttons(): void {
-    const e = document.querySelector(".score"), s = e && boxOf(e); this.row = s?.width ? { x0: s.left, x1: s.right, y: s.bottom } : { x0: 1e9, x1: 0, y: 0 };
+    const e = document.querySelector(".score:not([hidden])"), s = e && boxOf(e); this.row = s?.width ? { x0: s.left, x1: s.right, y: s.bottom } : { x0: 1e9, x1: 0, y: 0 };
     this.taken = []; for (const right of [false, true]) { let x0 = 1e9, x1 = -1e9, y = 1e9; for (const b of document.querySelectorAll<HTMLElement>(".gh-acts, .act, .stick")) { const r = boxOf(b); if (!r.width || r.top < innerHeight / 2 || r.left + r.width / 2 > innerWidth / 2 !== right) continue; x0 = Math.min(x0, r.left); x1 = Math.max(x1, r.right); y = Math.min(y, r.top); } if (x1 > x0) this.taken.push({ x0, x1, y }); }
   }
   /** `where` gives a place on the screen, also outside of it, or null for who is not there. */

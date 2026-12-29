@@ -271,7 +271,7 @@ export class Chairs extends Mini {
       pair.near = closer;
     }
   }
-  override over(): boolean { const n = this.sim.all().length; return this.finished.size >= n || this.s.timer > this.first + this.C.after; }
+  override over(): boolean { return this.sim.up().every(([id]) => this.finished.has(id)) || this.s.timer > this.first + this.C.after; }
   override rank(id: string, p: Player): number[] { const f = this.finished.get(id); return f === undefined ? [0, p.score] : [1, -f]; }
 
   /** Where to steer for the short cut, or null: not now, or not at all. */

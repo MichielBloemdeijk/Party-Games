@@ -5,7 +5,7 @@ import { TILE, type Command, type Fx } from "../schema.ts";
 import { buildLevel } from "../level.ts";
 import { gridOf } from "../grid.ts";
 import { Sim } from "../sim.ts";
-import { STAR_FALL, doomTimes, isFinale, leaderOf, shoved } from "../stakes.ts";
+import { STAR_FALL, doomTimes, isFinale, leaderOf, raceOrder, racePlace, shoved, teamPlaces, warnEdge } from "../stakes.ts";
 
 const DT = 1 / 60, NONE: Command = { mx: 0, my: 0, aim: 0, dist: 5, a: false, b: false, barrier: false, dash: false, reload: false }, content = store.defaultContent(), race = content.modes.korace;
 
@@ -67,6 +67,24 @@ describe("the crown and the last seconds", () => {
     g.sim.state.timer = race.timeLimit - DT / 2; g.run(DT);
     expect(places).toEqual({ a: 3, b: 1, c: 1 });
   });
+  test("the live order agrees with the result on points, fewer falls and exact ties", () => {
+    const g = match("a", "b", "c", "d");
+    for (const [i, id] of ["a", "b", "c", "d"].entries()) Object.assign(g.p(id), { kos: [4, 4, 4, 3][i], falls: [3, 2, 2, 0][i] });
+    const ordered = [...g.sim.state.players.values()].sort((a, b) => raceOrder(a.kos, a.falls, b.kos, b.falls));
+    expect(ordered.map((p) => p.name)).toEqual(["b", "c", "a", "d"]);
+    expect(ordered.map((p) => racePlace(g.sim.state, p))).toEqual([1, 1, 3, 4]);
+  });
+  test.each(["teamkorace", "teamshootout"])("%s shows teammates in the same place even when one scored more", (mode) => {
+    const g = match("a", "b", "c", "d"), s = g.sim.state;
+    g.sim.toLobby(); g.sim.setMode(mode);
+    for (const id of ["a", "b", "c", "d"]) g.sim.setProfile(id, { team: id === "a" || id === "b" ? 1 : 2 });
+    g.sim.startMatch();
+    while (s.phase !== "playing") g.run(DT);
+    g.p("a").kos = g.p("b").kos = 3; g.p("c").kos = 1; g.p("d").kos = 4;
+    s.timer = g.sim.mode.timeLimit; g.run(DT);
+    expect(s.winner).toBe("Red team wins the match!");
+    expect(teamPlaces(s)).toEqual(new Map([[1, 1], [2, 2]]));
+  });
   test("the crown is for whoever is alone in front", () => {
     const g = match("a", "b", "c"), s = g.sim.state; expect(leaderOf(s, race)).toBe("");
     g.p("a").kos = 1; expect(leaderOf(s, race)).toBe(""); g.p("a").kos = 3; expect(leaderOf(s, race)).toBe("a");
@@ -83,6 +101,13 @@ describe("the crown and the last seconds", () => {
 });
 
 describe("the edge", () => {
+  test("warns before the edge starts falling even in a small group", () => {
+    const g = match("a", "b"), s = g.sim.state;
+    expect(s.edge).toBeLessThan(race.crumbleAfter);
+    s.timer = s.edge - 4; expect(warnEdge(s)).toBe(false);
+    g.run(1); expect(warnEdge(s)).toBe(true);
+    expect(warnEdge({ edge: 0, timer: 90 })).toBe(false);
+  });
   test("goes ring by ring, and leaves a middle for the last ten seconds, on every level", () => {
     for (const level of Object.values(content.levels)) {
       if (level.grid !== "hex") continue;

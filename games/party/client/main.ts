@@ -135,7 +135,7 @@ let built = "";
 function build(): void {
   const s = seen!, cards = $("cards"), dock = $("dock");
   // Cards come in once, and not again with every vote.
-  const now = `${s.round} ${part}`, fresh = now !== built, laws = part === "vote" && !!me && s.writer === me && !s.law;
+  const now = `${s.round} ${part} ${s.options.join()}`, fresh = now !== built, laws = part === "vote" && !!me && s.writer === me && !s.law;
   cards.className = part;
   // Do not replace the law buttons underneath a finger, either.
   if (fresh || !laws) dock.replaceChildren();

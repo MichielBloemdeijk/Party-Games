@@ -102,7 +102,9 @@ describe.concurrent("the first game", () => {
   inOrder("the host changes the bots, and finds every setting on top of everything else", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, url + `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();
     try {
+      await page.setViewportSize({ width: 900, height: 540 });
       await page.getByRole("button", { name: "For the host" }).click();
+      await page.setViewportSize({ width: 1280, height: 720 });
       const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
       await page.getByRole("button", { name: "More settings" }).click();
       /** What is really there in the middle and in the corners of the console. */
@@ -142,7 +144,16 @@ describe.concurrent("the first game", () => {
     await second.goto(url); await phone.goto(url);
     await start(second); await start(phone);
     await second.getByRole("button", { name: "Settings" }).click();
-    const code = await second.getByLabel("Player code").inputValue();
+    const playerCode = second.getByLabel("Player code");
+    expect(await playerCode.getAttribute("type")).toBe("password");
+    await second.getByRole("button", { name: "Show code" }).click();
+    expect(await playerCode.getAttribute("type")).toBe("text");
+    const code = await playerCode.inputValue();
+    await playerCode.fill("wrong");
+    await second.getByRole("button", { name: "Close", exact: true }).click();
+    await second.getByRole("button", { name: "Settings" }).click();
+    expect(await playerCode.getAttribute("type")).toBe("password");
+    expect(await playerCode.inputValue()).toBe(code);
     await second.goto(`${url}/${game}`); await second.locator("#menu .big").waitFor({ timeout: 60_000 });
     await phone.getByRole("button", { name: "Settings" }).click();
     await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
@@ -271,6 +282,11 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
     await dockReady(page);
     expect(await inside("#title .home nav button, #title .records button, #title .onward")).toEqual([]);
     await page.screenshot({ path: `test-results/main-menu-${width}.png` });
+    if (touch) {
+      // The practice button used to cover the square on a phone held sideways.
+      await page.locator("#title .share .qr").tap();
+      await page.locator(".bigqr .shut").tap();
+    }
     await press("Leaderboards");
     for (const tab of ["Stats", "Awards", "Skill"]) await press(tab);
     await page.locator("#boards .board p").first().waitFor();
@@ -525,3 +541,50 @@ there("match awards, badges and crown graphs on a phone keep personal prizes off
     expect(await button("My prizes").count() + await button("Achievements").count()).toBe(0);
   } finally { await page.close(); }
 }, 30_000);
+
+there("the podium survives a winner leaving before the reveal or before opening the page", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 780 } });
+  try {
+    await page.route("**/podium-test", route => route.fulfill({ contentType: "text/html", body: `
+      <link rel="stylesheet" href="/core/client/style.css">
+      <div id="plates"></div><div id="hud"></div>
+      <script type="module">
+        import { Ending } from "/core/client/game-end.ts";
+        import { Board } from "/core/client/game-board.ts";
+        import { defaultContent } from "/games/race/library.ts";
+        import { loadModels } from "/core/client/models.ts";
+        await loadModels();
+        const skin = Object.values(defaultContent().skins)[0];
+        const board = new Board(), view = new Ending(board);
+        document.getElementById("hud").append(view.root);
+        const first = { id: "p", name: "Pep", skin, color: "#ffc94d", place: 1, points: 7 };
+        const me = { id: "me", name: "Pip", skin, color: "#44ddff", place: 2, points: 6 };
+        const out = { id: "s", name: "Sol", skin, color: "#bb1188", place: 3, hearts: 0, out: true };
+        window.finish = (present, time) => {
+          board.isOut = id => present && id === out.id;
+          board.outAt = id => board.isOut(id) ? 37 : 0;
+          view.update({ me: me.id, people: present ? [me, first, out] : [me] }, null, me, time, time);
+        };
+        window.nextMatch = () => view.clear();
+      </script>` }));
+    await page.goto(url + "/podium-test");
+    await page.waitForFunction(() => "finish" in window);
+    await page.evaluate(() => {
+      const w = window as any;
+      w.finish(true, 0.1);
+      w.finish(false, 1);
+      w.finish(false, 3);
+    });
+    expect(await page.locator(".gh-name b").textContent()).toBe("Pep");
+    expect(await page.locator(".gh-line-up").count()).toBe(3);
+    expect(await page.locator(".gh-line-up").last().textContent()).toContain("37s");
+    await page.evaluate(() => {
+      const w = window as any;
+      w.nextMatch();
+      w.finish(false, 1);
+      w.finish(false, 3);
+    });
+    expect(await page.locator(".gh-name b").textContent()).toBe("Results");
+    expect(await page.locator(".gh-line-up .nr").textContent()).toBe("2");
+  } finally { await page.close(); }
+}, 60_000);

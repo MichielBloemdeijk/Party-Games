@@ -62,6 +62,8 @@ The card stays for nine seconds, and two more for every law and for a stake. Eve
 
 During play each `.gh-row` has the player’s `data-id` and current `data-place`. Use these when watching a round from another page. On phones the board keeps your own row in the corner whatever your place is, and hides some other rows.
 
+The podium keeps a copy of the ranked players through the finish animation. Someone leaving cannot remove a winner or promote the runner-up. A page that joined too late to know the winner can still show the remaining places.
+
 There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. Everybody who shares a place stands on that step, up to twelve people, in two rows when there are many. Don't toss a coin: nobody can see why they lost.
 
 ## What is at stake

@@ -36,6 +36,8 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 
 The server pings each browser every 3 seconds. It waits for four missed replies before closing a silent socket. During a short disconnect, the server holds the player’s seat for up to 8 seconds and applies idle controls. The browser retries in the same page. Once it receives a fresh snapshot, it resumes input and asks again for private data such as orders and team maps through `session.onResume`.
 
+A short drop keeps your place in the queue for host. If the host leaves while everyone else is offline, the first player back can start the game.
+
 A restart or failed recovery sends the player through the usual fresh join once the game appears in the list and responds on a fresh socket. A newer tab takes priority over an old connection trying to return.
 
 The window of the server says when somebody lost the connection and why, whether they came back, and when they left. After more than 4 seconds without news, the browser tells the server how that looked from its side (`core/client/trouble.ts`): whether the page kept running, so the network was silent, or the page or the whole computer stood still.
@@ -89,7 +91,7 @@ Before the first round of a match, everybody can try the game for a moment when 
 
 - **The match decides** (`core/shared/match.ts`): it stays in `countdown`, and `practice` in the state says whether people practise, are done, or can still ask for it. Bots do not count. Neither do people who watch or came in later, so they never hold anybody up. Whoever was ready and then asks for practice stays ready. With laws or a stake there is still time to read afterwards.
 - **The server remembers** (`core/server/knowing.ts`): per person and per kind of game whether they practised or finished it. It is in `history.db`, so it stays after a restart and on another device.
-- **The game runs in your own browser.** The server only hears who is ready. So nothing from practice can reach the match.
+- **The game runs in your own browser.** If the host switches game or level during practice, the browser starts a new lesson for that choice. The server only hears who is ready. So nothing from practice can reach the match.
 
 The host chooses first time, always or never in the menu. That is in `practice.json` in the saves, for all games together. How long it may take is `practice` under World in the console.
 
@@ -161,7 +163,7 @@ A game that is about the other games can ask for one round of them, without impo
 Only games started together offer rounds to each other. For example, with `npm run dev party crumble`, the vote offers only Crumble rounds. With Party alone, luck decides the places.
 
 - The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
-- There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`.
+- There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`. An abandoned round can return an empty order so the caller can continue without awarding a win or recording a match.
 - A round without laws counts for the leaderboards, just like a match in the normal room. Nobody earns achievements in it.
 - `rounds` in `game.json` says which modes can be asked for, with their icon, on which levels, and which laws do something there. Most laws change settings (`laws` in `game.ts`). Three belong to the page: `wrong` swaps left and right, `dark` puts the lights out, and with `bob` everybody gets the same skin. A game may also do `wrong` in its own rules, as Minigames does.
 - Eight laws are played by the core on top of any game: `loud`, `cuffs`, `silent`, `swap`, `statues`, `cold`, `snitch` and `pass`. `LawBook` (`core/shared/lawbook.ts`, all numbers in `RULES`) sits around `apply()` and `tick()` of the game, and only when such a law counts. It pushes, swaps and freezes people, says who is judge or leader, and sends the page the message `law`. A game helps with an optional `law` (`LawHooks`): how hard to push, who may be moved right now, and what has to move along. Without it a law works as far as it can. The page shows them with one line per frame, `showLaws(camera, where)`.

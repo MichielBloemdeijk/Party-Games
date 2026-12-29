@@ -14,8 +14,8 @@ T console, H how to play, Esc menu.
 **Practice.** Before the first match a giraffe stands right behind you on a quiet road, with a yard close by. Take it, drive there and park it. After that the others drive too. It takes half a minute and nothing of it counts. It is in `practice.ts`.
 
 1. **Pick a load.** The cards say what waits close to you, where it goes and what it pays. The big button hitches the one with the green edge, and yellow arrows and rings on the ground lead you to them. Every loaded truck around you shows what its load is worth, so you can also pick a victim.
-2. **Follow the arrows.** What is left of the load decides what you get, and everybody can see how yours is doing.
-3. **Park.** In the yard the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. Above 90 pays 1.6 times as much. The arrow next to the gauge says which way to steer. Whoever does not want to park holds the big button and gets half.
+2. **Follow the arrows.** The cards and your load show what it is worth before parking, including bonuses for the weather and for a giraffe that has never woken up. Gold gets no weather bonus.
+3. **Park.** In the yard the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. A score of 90 pays 1.6 times as much and 99 or 100 pays double. The arrow next to the gauge says which way to steer. Whoever does not want to park holds the big button and gets half.
 
 | Load | |
 |---|---|
@@ -37,7 +37,7 @@ T console, H how to play, Esc menu.
 
 | Mode | |
 |---|---|
-| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where everything pays more. About six and a half minutes. Between shifts you can buy one of three things for your truck. For the last third it is free |
+| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where ordinary loads pay more. About six and a half minutes. Between shifts you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost |
 | **One shift** (`shift`) | A rush hour of about two minutes, with the golden load. This is the one that other games can pick |
 
 Whoever has the most money wins. Ties go to the most perfect parkings. Everybody gets a silly title at the end, for what they did most.

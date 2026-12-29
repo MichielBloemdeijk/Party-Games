@@ -18,12 +18,30 @@ export interface SpaceOptions { colors: SpaceColors; /** The same number gives t
 /** Draws something once into a texture. */
 function bake(renderer: THREE.WebGLRenderer, w: number, h: number, fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.WebGLRenderTarget {
   const target = new THREE.WebGLRenderTarget(w, h, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
-  const mat = new THREE.ShaderMaterial({ vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader, uniforms, depthTest: false, toneMapped: false });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), old = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  renderer.render(quad, new THREE.Camera());
-  renderer.setRenderTarget(old);
-  quad.geometry.dispose(); mat.dispose();
+  // The target stays connected to the scene and uniforms, but a reset loses its pixels.
+  const paint = () => {
+    const mat = new THREE.ShaderMaterial({ vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader, uniforms, depthTest: false, toneMapped: false });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), old = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.render(quad, new THREE.Camera());
+    renderer.setRenderTarget(old);
+    quad.geometry.dispose(); mat.dispose();
+  };
+  paint();
+  const canvas = renderer.domElement;
+  const forget = () => {
+    canvas.removeEventListener("webglcontextlost", release);
+    canvas.removeEventListener("webglcontextrestored", paint);
+  };
+  const release = () => {
+    // Drop Three's bindings while they still belong to the old context. The game keeps the target.
+    target.removeEventListener("dispose", forget);
+    target.dispose();
+    target.addEventListener("dispose", forget);
+  };
+  canvas.addEventListener("webglcontextlost", release);
+  canvas.addEventListener("webglcontextrestored", paint);
+  target.addEventListener("dispose", forget);
   return target;
 }
 

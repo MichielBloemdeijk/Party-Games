@@ -233,6 +233,7 @@ export const showPractice = (f: Frame): void => around?.show(f);
  */
 export class Practice<L extends Taught> {
   private lesson: L | null = null;
+  private mode = ""; private level = "";
   private readonly make: () => L;
   private readonly done: () => void;
   /** Where everybody was one step ago, and how much time went by since then. */
@@ -242,7 +243,14 @@ export class Practice<L extends Taught> {
   /** The lesson that is going on, or null. */
   update(): L | null {
     const s = now(), a = around!, me = s?.state.players.get(s.me), wanted = !!me?.inGame && s!.state.phase === "countdown" && s!.state.practice === PRACTICE.on;
-    if (!this.lesson && wanted) { if (a.stage !== "off") a.close(); this.lesson = this.make(); a.open(this.lesson); }
+    // A host can change the game or level while the room stays in practice.
+    if (wanted && (!this.lesson || this.mode !== s!.state.mode || this.level !== s!.state.level)) {
+      if (this.lesson) { this.lesson = null; this.done(); }
+      if (a.stage !== "off") a.close();
+      this.mode = s!.state.mode; this.level = s!.state.level;
+      this.was.clear();
+      this.lesson = this.make(); a.open(this.lesson);
+    }
     if (this.lesson && !a.step(wanted)) { this.lesson = null; this.done(); if (a.stage === "closing") a.grow(); }
     else a.growing();
     const t = performance.now(); this.rest = Math.min(this.length, this.rest + (t - this.last) / 1000); this.last = t;

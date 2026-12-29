@@ -129,6 +129,18 @@ describe("The finish of the Grand Prix", () => {
     bring(1); expect(s.phase).toBe("playing"); bring(2); run(0.1); expect(s.phase).toBe("results");
     expect(people.map((p) => p.place)).toEqual([1, 2, 3]);
   });
+  it("does not end early when a finisher leaves", () => {
+    const { sim, s, bring } = race(3);
+    bring(0); sim.removePlayer("f0"); bring(1);
+    expect(s.phase).toBe("playing");
+    bring(2); expect(s.phase).toBe("results");
+  });
+  it("does not wait for a late ghost at the finish", () => {
+    const { sim, s, bring } = race(2);
+    sim.addPlayer("late", "Late"); sim.enter("late");
+    bring(0); bring(1);
+    expect(s.phase).toBe("results");
+  });
   it("whoever is in sits next to the line, and can spray at the others", () => {
     const { bring, people: [a, b], run, c, things } = race(2), line = spotOn(c, 0);
     bring(0); run(2.5); expect(Math.abs(nearest(c, a.x, a.y).off)).toBeGreaterThan(line.w + 0.5);

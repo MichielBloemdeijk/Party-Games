@@ -117,7 +117,7 @@ export class Sounds {
   /** Every frame: your own car, the road, the wind, and who is near. */
   update(o: Seen | undefined, content: Content, on: boolean): void {
     const now = performance.now(); if (now - this.t < 24) return; const dt = Math.min(0.1, (now - this.t) / 1000); this.t = now;
-    this.content = content; const S = this.state; this.music.update(S?.track ?? "harbour", S ? moodOf(S, this.me) : null, !document.hidden);
+    this.content = content; const S = this.state; this.music.update(S?.track ?? "harbour", S ? moodOf(S, this.me, content) : null, !document.hidden);
     const out = volume.value > 0 ? speaker() : null; if (!out) return;
     const { c } = out, B = (this.bed ??= this.start(c, out.to)), t = c.currentTime, set = (p: AudioParam, v: number, k = 0.05) => p.setTargetAtTime(v, t, k), p = o?.p, R = content.drive.main;
     // After your own finish the motor dies away. At a table or a view of the track it is not there at all, and never stops with a click.

@@ -96,6 +96,19 @@ test("map rounding preserves which units set the launch speed and how many leave
   }
 });
 
+test("in flight only the destination decides who goes down with a planet", () => {
+  const { front, fight } = battle();
+  front.left = 0.1;
+  expect(fight.send(0, 0, 1, 0.5)).toBe(true);
+  expect(fight.send(1, 0, 2)).toBe(true);
+  const before = structuredClone(front);
+  fight.tick(0.1);
+  expect(front.moves.map((m) => m.to)).toEqual([2]);
+  // Four at the launch site and three still heading for the other striped planet.
+  expect(meal(before, front, 0)).toEqual({ planets: 2, yours: 0, ships: 7, worst: { side: 1, ships: 3 } });
+  expect(meal(before, front, -1)?.worst).toEqual({ side: 0, ships: 7 });
+});
+
 test("what the black hole ate is told to everybody, first what you lost yourself", () => {
   const { front, a, b } = battle(), copy = () => JSON.parse(JSON.stringify(front)), before = copy(), name = (k: number) => ["You", "Pip"][k];
   b.armies[1] = armyOf(3); const full = copy();

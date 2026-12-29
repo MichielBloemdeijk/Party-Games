@@ -122,16 +122,22 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   }
   leaveMatch(id: string): void { this.free(id); super.leaveMatch(id); }
   removePlayer(id: string): void { this.free(id); super.removePlayer(id); }
-  private free(id: string): void { for (const w of this.state.wheels) if (w.driver === id) w.driver = ""; const p = this.state.players.get(id); if (p) p.seat = p.held = p.up = p.air = 0; }
+  private free(id: string): void {
+    // A swing already on its way still lands, but the driver is gone.
+    for (const w of this.state.wheels) {
+      if (w.driver === id) w.driver = "";
+      if (w.by === id) w.by = "";
+    }
+    const p = this.state.players.get(id); if (p) p.seat = p.held = p.up = p.air = 0;
+  }
 
   /** A button lights up where nobody stands, and never twice in the same place. So it does not help to wait next to one. */
   private light(): void {
     const s = this.state, two = s.wheels.length > 1, all = Array.from({ length: buttonsFor(s.wheels.length) }, (_, i) => i), people = this.in.filter(([, p]) => !p.up && !p.seat);
     const score = (b: number) => { const [x, y] = buttonAt(b, s.long, s.wide, s.wheels.length); return Math.min(6, ...people.map(([, p]) => Math.hypot(p.x - x, p.y - y))) + this.rng() * 1.2 - (b === this.lastButton ? 9 : 0); };
     const best = all.map((b) => [score(b), b]).sort((a, b) => b[0] - a[0]).map(([, b]) => b);
-    s.lit = best[0]; s.lit2 = -1;
+    if (s.what !== LIT) { s.lit = best[0]; s.lit2 = -1; s.what = LIT; s.since = s.time; }
     if (s.stage || two) s.lit2 = best.find((b) => b !== s.lit && (!two || b % 2 !== s.lit % 2)) ?? -1;
-    s.what = LIT; s.since = s.time;
     this.emit({ k: "lit" });
   }
 
@@ -242,7 +248,12 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     const s = this.state, B = this.B;
     s.time += dt;
     const u = this.far, stage = s.twist === "open" || u >= B.open ? 1 : 0;
-    if (stage !== s.stage && s.what === REST) { s.stage = stage; this.emit({ k: "stage", n: stage }); }
+    // Wait for the brakes, but never for somebody to press a button.
+    if (stage !== s.stage && s.what !== STOP) {
+      s.stage = stage;
+      if (stage && s.what === LIT && s.lit2 < 0) this.light();
+      this.emit({ k: "stage", n: stage });
+    }
     this.bus(dt);
     this.bodies(dt);
     this.crown();
@@ -284,7 +295,11 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     if (s.ride + 1 < this.rides) { s.pause = Math.max(3.6, this.mode.pause); return; }
     const top = this.sorted();
     for (const [id, title] of titles(top.map(([id]) => ({ id, did: this.meta.get(id)!.did })))) s.players.get(id)!.title = title;
-    if (!top.length || (top[1] && !this.better(top[0], top[1]))) this.draw = true; else this.winner = top[0][0];
+    if (!top.length || (top[1] && !this.better(top[0], top[1]))) {
+      // A tie ends on the clock. Finish it here too, before another last bell can ring.
+      this.draw = true;
+      s.timer = Math.max(s.timer, this.mode.timeLimit);
+    } else this.winner = top[0][0];
   }
 
   private bodies(dt: number): void {

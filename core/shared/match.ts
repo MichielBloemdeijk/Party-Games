@@ -338,7 +338,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     this.practise();
     votes();
   }
-  private practise(): void {
+  /** Remember who was here at the start, also when a game introduces practice later in the match. */
+  protected practise(): void {
     const s = this.state;
     s.practice = PRACTICE.on;
     s.timer = this.rehearsal!.seconds() + COUNT;

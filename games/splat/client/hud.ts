@@ -5,7 +5,7 @@ import { HELI_TALL, RIDE, eyeOf, tallness } from "../move.ts";
 import { Marks, announce } from "./marks.ts";
 import type { Fx, Heli, PaintState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { HELD, REWARD_NAMES, bitOf, ladder, magazineOf, overtime, type Reward } from "../streaks.ts";
+import { HELD, REWARD_NAMES, bitOf, canExitHeli, ladder, magazineOf, overtime, type Reward } from "../streaks.ts";
 import type { NukeStage } from "./nuke.ts";
 import { playTune } from "./sounds.ts";
 import type { PaintView, Place } from "./view.ts";
@@ -258,7 +258,7 @@ export class PaintHud {
     const h = state.helis.get(me), left = heli ? h?.left ?? 0 : m?.z ?? 0, n = Math.ceil(left);
     this.set(this.craft, "--left", `${Math.round(Math.min(1, heli ? (h?.hp ?? 0) / (h?.maxHp || 1) : left / Math.max(0.1, S.missileHeight)) * 100)}%`); this.set(this.craft, "--c", colorOf(self));
     setText(name, heli ? `${n} s` : `${n} m`); bar.hidden = false;
-    setText(tip, heli ? (touch ? "Shoot them from above" : `${TAKE[HELD.indexOf("heli")]}: get out`) : touch ? "Hold Faster to dive" : "Hold click to dive");
+    setText(tip, heli ? (touch || !canExitHeli(h, S) ? "Shoot them from above" : `${TAKE[HELD.indexOf("heli")]}: get out`) : touch ? "Hold Faster to dive" : "Hold click to dive");
     this.craft.classList.toggle("soon", heli && left < 5);
     // The number is the time that is left, the bar how much it can still take.
     // A missile beeps faster the closer it comes.
@@ -419,7 +419,7 @@ export class PaintHud {
       { label: free ? "Dash" : "", key: "Shift", how: before ? "Dash" : "", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), sign: "dash", down: down("dash") },
       { label: free && second ? second.name : "", key: "Q", how: before && second ? second.name : "", ready: self.extra ? 1 : 1 - self.b.cd / Math.max(0.01, cd / (second?.fireRate || 1)), sign: "bomb", down: down("b") },
       { label: free && C?.barrierMax ? "Bunker" : "", key: "E", how: before && C?.barrierMax ? "Bunker" : "", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), sign: "cover", down: down("barrier") },
-      ...HELD.map((r, i): Action => ({ label: flies && r === "heli" ? "Get out" : free && self.held & bitOf(r) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
+      ...HELD.map((r, i): Action => ({ label: flies && r === "heli" && canExitHeli(state.helis.get(me), content.streaks.main) ? "Get out" : free && self.held & bitOf(r) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
     ];
     const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say(!mode || ["splats", "ladder", "sticks"].includes(mode.goal) ? "Next splat wins!" : "Next point wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
     // The board waits too, or everybody goes out at once, with all the sounds.
@@ -446,7 +446,8 @@ export class PaintHud {
     }
     this.drawStreak(state, content, self);
     this.cross.classList.toggle("scope", view.scoped);
-    this.cross.classList.toggle("sights", view.aiming > 0.6 && !view.scoped && !view.third);
+    // Only the marker in your hands has sights that take the place of the crosshair.
+    this.cross.classList.toggle("sights", !rides && view.aiming > 0.6 && !view.scoped && !view.third);
     this.cross.classList.toggle("ring", self.ride === RIDE.missile || (w?.pellets ?? 1) > 1 || (w?.blastRadius ?? 0) > 0);
     this.set(this.cross, "--gap", `${Math.round(6 + (w?.spread ?? 0) * (1 - (1 - M.zoomSpread) * (self.ride ? view.aiming : self.zoom)) * 260 * view.zoom)}px`);
     // Health
@@ -460,8 +461,8 @@ export class PaintHud {
     // Paint
     const s = self.a, size = w ? magazineOf(self, w, second, content.streaks.main) : 1, load = s.reload > 0 && w ? 1 - s.reload / Math.max(0.01, w.reload * cd * (self.boost ? content.streaks.main.goldReload : 1)) : w?.magazine ? s.ammo / size : 1, ammo = w?.magazine ? String(s.ammo) : "";
     if (ammo !== this.keys.ammo) { if (Number(ammo) < Number(this.keys.ammo)) again(this.jar, "pop"); this.keys.ammo = ammo; setText(this.count, ammo); }
-    this.cross.classList.toggle("loading", s.reload > 0);
-    if (s.reload > 0) this.set(this.cross, "--fill", `${Math.max(0, Math.round(load * 100))}%`);
+    this.cross.classList.toggle("loading", !rides && s.reload > 0);
+    if (!rides && s.reload > 0) this.set(this.cross, "--fill", `${Math.max(0, Math.round(load * 100))}%`);
     this.set(this.jar, "--fill", `${Math.round(load * 100)}%`);
     this.jar.classList.toggle("load", s.reload > 0); this.jar.classList.toggle("low", !!w?.magazine && s.reload <= 0 && s.ammo <= size * 0.25); this.jar.classList.toggle("gold", self.gold);
     setText(this.jar.lastElementChild!, s.reload > 0 ? "Reload" : !refills(content, self) ? (s.ammo ? w?.name ?? "" : "Dash!") : w?.magazine && s.ammo <= size * 0.25 && !touch ? "Press R" : w?.name ?? "");

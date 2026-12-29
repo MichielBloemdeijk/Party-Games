@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { coinAt } from "../coins.ts";
 import { stepRig, type DriveWorld } from "../drive.ts";
-import { Geese, Hiker, IDLE } from "../schema.ts";
+import { deliveryPay, Geese, Hiker, IDLE } from "../schema.ts";
 import { C, content, DT, game, onMain, rig } from "./game.ts";
 
 // What makes a road worth driving: yards that want something, thieves, geese, hitchhikers and cameras.
@@ -54,6 +54,26 @@ test("in the night a thief is faster", () => {
 test("a storm and the rush hour pay more", () => {
   const g = game(1), at = (w: string) => { g.s.weather = w; return g.sim.jobs.bonus; };
   expect(at("dusk")).toBe(1); expect(at("storm")).toBeGreaterThan(1.1); expect(at("rush")).toBeGreaterThan(at("storm"));
+});
+
+test("the value of a load and the parking estimate include the same bonuses as the receipt", () => {
+  for (const [kind, woke, value] of [["giraffe", 0, 350], ["giraffe", 1, 250], ["gold", 0, 200], ["jelly", 0, 250]] as const) {
+    const g = game(1), p = g.p(0);
+    g.s.weather = "rush";
+    g.run(0.1);
+    g.sim.jobs.hitch("p0", p.what);
+    const t = g.sim.trailerOf(p)!;
+    Object.assign(t, { kind, woke, pay: 400, left: 0.5 });
+    const quote = (grade?: number) => deliveryPay(t, g.s, g.sim.content, grade).pay;
+    expect(quote()).toBe(value);
+    expect(quote(-1)).toBe(value / 2);
+    expect(quote(90)).toBe(Math.round(value * 1.6));
+    expect(quote(98)).toBe(quote(90));
+    expect(quote(99)).toBe(value * 2);
+    g.sim.jobs.deliver("p0", p, { depot: t.to, n: 0, deep: 0, side: 0, turn: 0 });
+    expect(p.kos).toBe(quote(100));
+    expect(g.saw("paid")[0].n).toBe(value * 2);
+  }
 });
 
 test("taking back ends it: two people do not rob each other all evening", () => {
@@ -166,6 +186,19 @@ test("things in the shop cost money, and whoever has too little pays all of it",
   expect([g.p(1).gear, g.p(1).kos]).toEqual([id, 0]);
 });
 
+test("keeping the gear you already have costs nothing, even after changing your mind", () => {
+  const g = game(2, (c) => { c.modes.evening.shift = 20; c.modes.evening.rest = 4; });
+  g.run(20.2);
+  const p = g.p(0), gear = g.s.shop[0];
+  p.kos = 1000; p.gear = gear;
+  expect(g.sim.priceOf(2, p)).toBeGreaterThan(0);
+  g.run(0.5, () => ({ pick: 2 }));
+  g.run(0.5, () => ({ pick: 1 }));
+  expect(g.sim.priceOf(1, p)).toBe(0);
+  g.run(3);
+  expect([g.s.shift, p.gear, p.kos]).toEqual([2, gear, 1000]);
+});
+
 test("a ship's horn shakes off a thief", () => {
   const g = game(2); g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" })); g.run(1);
   const [p, q] = [g.p(0), g.p(1)]; p.safe = 0;
@@ -244,6 +277,47 @@ test("coins lie on the roads, and you get them by driving over them", () => {
   Object.assign(p, rig({ x: a.x - Math.cos(dir) * 8, y: a.y - Math.sin(dir) * 8, dir, tail: dir, v: 14 }));
   g.run(2, () => ({ gas: 0.3 }));
   expect(p.kos).toBe(5 * c.n); expect(g.s.coins.get(k)!.left).toBe(0);
+});
+
+test("a late crash does not protect the truck in its next match", () => {
+  const g = game(1, (c) => { c.modes.evening.shifts = 1; c.modes.evening.shift = 20; });
+  const p = g.p(0), yard = C.depots[2], wall = C.out(yard, -19, 0);
+  const crash = () => {
+    g.sim.put(p, wall.x, wall.y, yard.a + Math.PI);
+    p.v = 18;
+    g.run(0.55, () => ({ gas: 1 }));
+    expect(p.dents).toBe(1);
+  };
+  g.run(18);
+  crash();
+  g.run(2);
+  expect(g.s.phase).toBe("results");
+  g.sim.toLobby(); g.sim.startMatch();
+  expect(p.dents).toBe(0);
+  crash();
+});
+
+test("a new giraffe in the same trailer has no protection from the last one's nap", () => {
+  const g = game(1), p = g.p(0);
+  const wake = () => {
+    g.run(0.1);
+    g.sim.jobs.hitch("p0", p.what);
+    const t = g.sim.trailerOf(p)!;
+    t.kind = p.tow = "giraffe";
+    g.run(1);
+    g.run(0.05, () => ({ honk: true }));
+    g.run(0.8);
+    g.run(0.05, () => ({ honk: true }));
+    expect(t.woke).toBe(1);
+  };
+  g.run(10);
+  wake();
+  const id = p.trailer;
+  g.run(4);
+  expect(g.sim.trailerOf(p)!.awake).toBe(0);
+  g.sim.toLobby(); g.sim.startMatch();
+  wake();
+  expect(p.trailer).toBe(id);
 });
 
 test("every shift is in another corner, and everybody starts there together in front of a load", () => {

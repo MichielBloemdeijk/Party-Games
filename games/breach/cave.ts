@@ -1,5 +1,5 @@
 import { course } from "./rails.ts";
-import type { LevelDef } from "./spec.ts";
+import type { Build, LevelDef } from "./spec.ts";
 
 /** What a block of the map can be. Buildings are 16 times the team, plus one of BUILT. */
 export const CELL = { FLOOR: 0, DIRT: 1, STONE: 2, WOOD: 3, IRON: 4, GEM: 5, CHEST: 6, WALL: 7, BEDROCK: 8, HAZARD: 9, KEG: 10, UNKNOWN: 255 } as const;
@@ -18,6 +18,11 @@ export function passable(c: number, team: number): boolean {
 }
 /** Can the cart of this clan roll over it? Not over what an enemy built there, and not through rock. */
 export const rolls = (c: number, team: number): boolean => c === CELL.FLOOR || (teamOf(c) === team && passable(c, team));
+/** Why the ground rules out a building, both for the preview and at the forge. */
+export function whyNotHere(kind: Build, cell: number, i: number, rails: readonly number[]): "room" | "track" | "" {
+  if (cell !== CELL.FLOOR && !(kind === "barricade" && cell === CELL.HAZARD)) return "room";
+  return kind === "turret" && rails.includes(i) ? "track" : "";
+}
 /** How far a shot gets before something stops it, and never further than `far`. */
 export function freeWay(x: number, y: number, angle: number, far: number, stops: (x: number, y: number) => boolean): number {
   for (let d = 0; d < far; d += 0.1) if (stops(x + Math.cos(angle) * d, y + Math.sin(angle) * d)) return d;

@@ -7,7 +7,7 @@ import { makeSolid } from "../solids.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { newSenses, sense } from "../senses.ts";
 import { PaintSim } from "../sim.ts";
-import { HELD, NUKE_SHOW, bitOf, ladder } from "../streaks.ts";
+import { HELD, NUKE_SHOW, bitOf, canExitHeli, ladder } from "../streaks.ts";
 import { placeOf, terrainOf } from "../terrain.ts";
 
 const DT = 1 / 60, FLAT = Array<string>(8).fill("............").join("\n");
@@ -157,6 +157,24 @@ describe("rewards", () => {
   });
 });
 
+test.each(["missile", "heli"] as const)("holding the %s trigger never fires the marker until a fresh press", (reward) => {
+  const g = setup("splatrace", "a", "b"), p = g.p("a"), ammo = p.a.ammo, use = HELD.indexOf(reward) + 1;
+  g.put("a", -8, 0); g.put("b", 6, 6);
+  p.held = bitOf(reward);
+  g.run(DT, { a: { use } });
+  expect(p.ride).toBe(RIDE[reward]);
+  // Keep the trigger down through impact or getting out.
+  const held = { a: { a: true, pitch: -1.1 } };
+  g.run(1.5, held);
+  if (reward === "heli") g.run(DT, { a: { ...held.a, use } });
+  g.run(2, held);
+  expect(p.ride).toBe(RIDE.none);
+  expect(p.a.ammo).toBe(ammo);
+  g.run(DT);
+  g.run(DT, { a: { a: true } });
+  expect(p.a.ammo).toBe(ammo - 1);
+});
+
 describe("the missile you steer", () => {
   const launch = (mode?: string) => { const g = setup(mode, "a", "b"); g.put("a", -8, 0); g.put("b", 6, 0); g.p("a").held = bitOf("missile"); g.run(DT, { a: { use: HELD.indexOf("missile") + 1 } }); return g; };
   /** Looks at a spot, seen from the missile. */
@@ -203,8 +221,8 @@ describe("the heli", () => {
   });
   test("ends after its time, or when you get out", () => {
     for (const early of [false, true]) {
-      const g = fly(), S = g.sim.content.streaks.main; g.run(0.5, { a: { use: USE } }); expect(g.p("a").ride).toBe(RIDE.heli);
-      g.run(1); if (early) g.run(DT, { a: { use: USE } }); else g.run(S.heliTime - 1.4);
+      const g = fly(), S = g.sim.content.streaks.main; g.run(0.5, { a: { use: USE } }); expect(g.p("a").ride).toBe(RIDE.heli); expect(canExitHeli(heli(g), S)).toBe(false);
+      g.run(1); expect(canExitHeli(heli(g), S)).toBe(true); if (early) g.run(DT, { a: { use: USE } }); else g.run(S.heliTime - 1.4);
       expect(g.p("a")).toMatchObject({ ride: RIDE.none, x: -8, y: 2, z: 0, maxHp: 100 }); expect(g.s.helis.size).toBe(0);
       g.run(0.5, { a: { mx: 1 } }); expect(g.p("a").x).toBeGreaterThan(-7);
     }
