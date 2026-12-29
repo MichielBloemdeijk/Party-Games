@@ -57,3 +57,5 @@ export function lode(cave: Cave, cells: Uint8Array, rng: () => number): [number,
 export const heldByWall = (s: { phase: string; timer: number }, prepare: number, R: Rules): boolean => s.phase === "playing" && s.timer > prepare - R.wallBefore && s.timer < prepare + R.wallAfter;
 /** Can nobody be hurt, because the wall has only just come down? */
 export const calm = (s: { phase: string; timer: number }, prepare: number, R: Rules): boolean => s.phase === "playing" && s.timer > prepare - R.wallBefore && s.timer < prepare + R.wallCalm;
+/** Seconds that no blow can hurt them any more: they only just came back, or the wall has only just come down. The rules and the glow on the screen both ask this. */
+export const safeFor = (p: { guard: number }, s: { phase: string; timer: number }, prepare: number, R: Rules): number => Math.max(0, p.guard, calm(s, prepare, R) ? prepare + R.wallCalm - s.timer : 0);

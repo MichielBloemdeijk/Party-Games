@@ -33,6 +33,10 @@ export interface Now {
 }
 type Spot = { x: number; y: number };
 interface Bar { root: HTMLElement; now: HTMLElement; late: HTMLElement; hp: number; was: number; at: number }
+/** The damage of a blow of yours, above whoever took it. */
+interface Dealt extends Spot { e: HTMLElement; id: string; t: number }
+/** How many seconds it stays. The animation in style.css takes as long. */
+const DEALT = 0.8;
 /** Something that flies from the mountain to its place on the screen. */
 interface Flier { e: HTMLElement; x: number; y: number; to: HTMLElement; t: number; wait: number; bend: number }
 
@@ -49,7 +53,7 @@ export class BreachHud {
   private bag = { root: el("div", { className: "bag" }), fill: el("u"), text: el("b"), key: "" };
   private pointers = new Pointers(); private guide = new Guide();
   private bars = new Map<string, Bar>();
-  private fliers: Flier[] = [];
+  private fliers: Flier[] = []; private dealt: Dealt[] = []; private side = 1;
   private small = $("small") as HTMLCanvasElement; private smallAt = 0; private wasAlive = false; private backAt = -99;
   private slices: Slice[] | null = null; private slicesAt = 0; private pay = false;
   /** The best thing you can make right now, and until when the screen says so. */
@@ -233,7 +237,7 @@ export class BreachHud {
     this.kit.root.classList.toggle("ready", this.pay && atForge && !this.wheel.open && alive);
     if (touch) for (const [k, word, s] of [["dash", "Dash", "dash"], ["shoot", "Bow", BOW], ["bomb", "Bomb", "bomb"], ["make", make, HAMMER]] as const) { const b = document.querySelector<HTMLElement>(`#touch .act.${k}`); if (b) { this.kit.dress(b, word, s as never); if (k === "make") b.classList.toggle("ready", this.pay && atForge && alive); } }
     document.body.classList.toggle("placing", !!building); document.body.classList.toggle("show", view.show > 0.2);
-    this.fly(dt);
+    this.fly(dt); this.rise(n, dt);
   }
   /** In practice: a balloon at the next thing to do, and the button for it lights up. */
   private lead({ step, view, touch }: Now, say: (t: string) => string): void {
@@ -285,6 +289,23 @@ export class BreachHud {
     const e = el("div", { className: "flier" }, el("i", { innerHTML: this.icons.of[m] }), ...(much > 1 ? [el("b", {}, `+${much}`)] : []));
     $("plates").append(e);
     this.fliers.push({ e, x: from.x, y: from.y, to, t: 0, wait, bend: (Math.random() - 0.5) * 160 });
+  }
+  /** Only for your own blows, so a crowd stays easy to read. The next one goes to the other side, because swords are fast. */
+  private count(id: string, at: Spot, damage: number): void {
+    if (this.dealt.length > 11) this.dealt.shift()!.e.remove();
+    const e = el("div", { className: "dealt", hidden: true }, el("b", {}, String(Math.max(1, Math.round(damage)))));
+    this.side = -this.side; e.style.setProperty("--side", String(this.side));
+    $("plates").append(e); this.dealt.push({ e, id, x: at.x, y: at.y, t: 0 });
+  }
+  /** They stay with whoever was hit, and where they went down when it was the last blow. */
+  private rise({ state, view, pos, sees }: Now, dt: number): void {
+    this.dealt = this.dealt.filter((d) => {
+      if ((d.t += dt) > DEALT) { d.e.remove(); return false; }
+      const p = state.players.get(d.id); if (p?.alive) { const at = pos(p); d.x = at.x; d.y = at.y; }
+      const s = view.toScreen(d.x, d.y, 1.8); d.e.hidden = !sees(d.x, d.y);
+      d.e.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
+      return true;
+    });
   }
   private fly(dt: number): void {
     if (!this.fliers.length) return;
@@ -377,6 +398,7 @@ export class BreachHud {
         f.got.forEach((much, k) => { if (much) this.send({ ...from }, MATERIALS[k], much, practising() ? this.chips.get(MATERIALS[k])!.root : this.bag.root, k * 0.05); });
         break;
       }
+      case "hit": if (f.by === me && f.id !== me) this.count(f.id, f, f.much); break;
       case "bank": {
         if (f.id !== me || !self) break;
         // There is no bag in the small window, so it went to the pile already.
@@ -424,5 +446,5 @@ export class BreachHud {
   /** What is missing for this shakes in the pile. */
   private short(n: number): void { this.slices?.[n]?.price.forEach((p) => { if (p.short) again(this.chips.get(p.material)!.root, "lack"); }); }
   /** Somebody else's round: forget what was going on. */
-  reset(): void { for (const f of this.fliers) f.e.remove(); this.fliers = []; this.vein = null; this.refusal.until = -1; this.offered = ""; this.quiet = -1; this.beat = false; this.slicesAt = 0; this.cells.clear(); this.wheel.close(); for (const k of Object.keys(this.at) as (keyof typeof this.at)[]) this.at[k] = -99; }
+  reset(): void { for (const f of [...this.fliers, ...this.dealt]) f.e.remove(); this.fliers = []; this.dealt = []; this.vein = null; this.refusal.until = -1; this.offered = ""; this.quiet = -1; this.beat = false; this.slicesAt = 0; this.cells.clear(); this.wheel.close(); for (const k of Object.keys(this.at) as (keyof typeof this.at)[]) this.at[k] = -99; }
 }

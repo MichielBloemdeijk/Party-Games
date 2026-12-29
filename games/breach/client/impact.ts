@@ -4,7 +4,7 @@ import type { BreachState, Fx } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { SKINS, skinOf } from "./skins.ts";
 import { tone } from "./sounds.ts";
-import type { BreachView, Known } from "./view.ts";
+import { SAFE_COLOR, type BreachView, type Known } from "./view.ts";
 
 export interface Scene { view: BreachView; state: BreachState; content: Content; known: Known; me: string }
 /** What a strike on this does: how many sparks, their colour, and how hard it feels. */
@@ -68,6 +68,14 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       if (mine) { view.kick(Math.cos(a), Math.sin(a), f.id === me ? 0.3 : 0.16); view.feel.hit(0.07); }
       if (f.id === me) fx.shake(0.26);
       tone("hit", 0.75 * near); break;
+    }
+    case "block": {
+      // Straight back at whoever struck, so nobody takes it for a hit.
+      view.block(f.id); if (!close) break;
+      const a = f.a ?? Math.random() * 6.28, px = x - Math.cos(a) * 0.4, py = y - Math.sin(a) * 0.4, mine = f.id === me || f.by === me;
+      fx.sparks(px, 0.85, py, 10, SAFE_COLOR, { a: a + Math.PI, cone: 1.2, speed: 6, up: 4.5, size: 0.05, life: 0.35 }); fx.star(px, 0.85, py, 0.5, SAFE_COLOR, 0.14); fx.ring(x, y, 0.95, SAFE_COLOR, 0.28);
+      view.light(px, py, 2.6, SAFE_COLOR, 1.8, 0.14); if (f.by === me && f.id !== me) view.kick(-Math.cos(a), -Math.sin(a), 0.08);
+      tone("clink", (mine ? 0.8 : 0.45) * near); break;
     }
     case "clink": { if (!close) break; const by = striker(); fx.sparks(x + Math.cos(by.a) * 0.3, 0.7, y + Math.sin(by.a) * 0.3, 9, C.spark, { a: by.a, cone: 2, speed: 6, up: 4, life: 0.35 }); view.light(x, y, 2.6, "#fff0c8", 2, 0.12); if (by.id === me) view.kick(Math.cos(by.a), Math.sin(by.a), 0.08); tone("clink", 0.45 * near); break; }
     case "twang": tone("twang", 0.5 * near); break;
