@@ -23,7 +23,7 @@ Follow the action labels as they change. On a phone, steer with your left thumb 
 
 Walk and steer with WASD or the arrows. E also works for Space. Open Help with H, the menu with Esc and the console with T.
 
-**Practice.** Carry a piano to the car with a partner. Pairs take turns trying each job. Bigger crews can practise getting in, pulling someone out and defending a seat. Ready up to skip once everyone is ready.
+**Practice.** Carry a piano to the car with a partner. Drive through a gate, then try the lookout's job on the next run. Bigger crews can practise getting in, pulling someone out and defending a seat. The match starts early once everyone is ready.
 
 **Loot and keys.** Walk over the floating gold key to give your whole crew access to every locked door, including the vault. Tap **Unlock** at the door. You can still pick locks without it. Tap the map or press M to follow the route. Bring loot close to your car to load it automatically. Tap a car total or press I to check its contents. Noise fills the bell meter and can bring the alarm forward.
 
