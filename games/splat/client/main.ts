@@ -4,6 +4,7 @@ import { buzz } from "../../../core/client/feel.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { hint, hintsNow, padOn, walkHint } from "../../../core/client/pad.ts";
 import { mouseLent } from "../../../core/client/mouse.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
@@ -43,7 +44,8 @@ let hud!: PaintHud;
 let content: Content | null = null, wasAlive = false, born = -1, riding = 0, kept = { yaw: 0, pitch: 0 };
 
 const happened = (f: Fx, state: PaintState, content: Content) => {
-  if (f.k === "hit" && f.id === me && touch.active) buzz(30);
+  if (f.k === "hit" && f.id === me && (touch.active || padOn())) buzz(30);
+  if ((f.k === "out" || f.k === "crash") && f.id === me && padOn()) buzz(140);
   view.event(f, state, content, me);
   hud.event(f, state, content, me, look.yaw);
 };
@@ -79,12 +81,12 @@ function swapCamera(): void { view.third = !view.third; save("camera", view.thir
 cameraName();
 
 controls.toggleCrouch = saved("crouch") === "toggle";
-const crouch = el("button", { onclick: () => { controls.toggleCrouch = !controls.toggleCrouch; controls.stand(); save("crouch", controls.toggleCrouch ? "toggle" : "hold"); crouchName(); crouch.blur(); } });
+const crouch = el("button", { className: "by-key", onclick: () => { controls.toggleCrouch = !controls.toggleCrouch; controls.stand(); save("crouch", controls.toggleCrouch ? "toggle" : "hold"); crouchName(); crouch.blur(); } });
 const crouchName = () => { crouch.textContent = controls.toggleCrouch ? "Crouch: press to switch" : "Crouch: hold"; };
 crouchName();
 controls.crouchKey = saved("crouchKey") === "C" ? "C" : "Ctrl";
-const crouchKey = el("button", { onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
-const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey}`; };
+const crouchKey = el("button", { className: "by-key", onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
+const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey === "C" ? "C" : "Ctrl or C"}`; };
 // Only in full screen may a page keep Ctrl and W for itself, and only in some browsers and on a safe address such as localhost.
 const full = el("button", { onclick: async () => {
   full.blur();
@@ -99,7 +101,7 @@ document.addEventListener("fullscreenchange", fullName);
 fullName();
 let showFps = saved("fps") === "on";
 const fps = el("button", { onclick: () => { swapFps(); fps.blur(); } });
-const fpsName = () => { fps.textContent = showFps ? "Framerate (F): shown" : "Framerate (F): hidden"; };
+const fpsName = () => { fps.replaceChildren("Framerate", el("span", { className: "key" }, " (F)"), showFps ? ": shown" : ": hidden"); };
 function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); fpsName(); }
 fpsName();
 let soft = (saved("flash") || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "soft" : "full")) === "soft";
@@ -115,13 +117,14 @@ const askSkip = () => { if (hud.canSkip) { skip = true; catchMouse(); } };
 hud = new PaintHud(() => { menu.open = true; }, askSkip);
 keyName();
 const help = new Help("splat");
-const key = (k: string, what: string) => `<b>${k}</b> ${what}`;
+const key = (k: string, what: string) => `<b>${hint(k)}</b> ${what}`;
 let explained = "";
-const explain = () => { const now = `${touch.active}${controls.crouchKey}`; if (now !== explained) { explained = now; help.set(rules()); } };
+const explain = () => { const now = `${touch.active}${controls.crouchKey}${hintsNow()}`; if (now !== explained) { explained = now; help.set(rules()); } };
 const rules = (): HelpPart[] => [
-  ["Splat them all", [howTo(touch.active, controls.crouchKey), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
-  touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke."]]
-    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
+  ["Splat them all", [howTo(touch.active, !padOn() && controls.crouchKey === "Ctrl" ? "Ctrl" : hint("C")), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
+  padOn() ? ["And then", [`<b>${walkHint()}</b> walks, <b>right stick</b> looks around. ` + key("C", "crouch, ") + key("R", "reload."), key("Right click", "aim. Then ") + key("Q", "and ") + key("E", "lean to the left and right."), "Splat a few in a row and something big is yours: " + key("U", "uses it. 16 in a row is the nuke."), "Are you out? The cross chooses another class."]]
+    : touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke."]]
+    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right click", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
 ];
 /** A big battle needs its own field. After it, the one from before comes back. */
 let usual = "";
@@ -136,7 +139,7 @@ const menu = new Menu(saved("name"), {
 }, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
-function catchMouse(): void { if (!touch.active) controls.lock(); }
+function catchMouse(): void { if (!touch.active && !padOn()) controls.lock(); }
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (!(e.target as HTMLElement).closest(".big")) return;
   if (touch.active) { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }
@@ -154,6 +157,14 @@ controls.onKey = (code) => {
     if (cls) pick(cls);
   }
 };
+// With a controller: + skips, and the cross chooses what you come back as.
+addEventListener("pad-ready", (e) => { if (hud.canSkip && !menu.visible) { e.preventDefault(); askSkip(); } });
+addEventListener("keydown", (e) => {
+  const way = e.code === "ArrowRight" ? 1 : e.code === "ArrowLeft" ? -1 : 0;
+  if (!way || !padOn() || !hud.choosing || menu.visible) return;
+  const all = Object.keys(content!.classes), n = all.indexOf(state.players.get(me)!.cls);
+  pick(all[(n + way + all.length) % all.length]);
+});
 // Escape first lets go of the mouse without telling the page, so open the menu then.
 // In practice it only means that you want to click "I'm ready".
 controls.onLock = (on) => { if (on) lent = false; else if (!lent && !mouseLent() && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
@@ -225,6 +236,7 @@ function frame(now: number): void {
 
   const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = settings.weapons[riding === RIDE.heli ? "heli" : self.a.weapon];
   const zooming = !busy && self.alive && riding !== RIDE.missile && (gun?.zoom ?? 1) > 1 && source.down("zoom");
+  if (!busy) look.stick(dt);
   view.aimDown(zooming, gun?.zoom ?? 1, dt);
   look.zoom = view.zoom;
   look.aiming = view.aiming;
@@ -238,7 +250,7 @@ function frame(now: number): void {
     d.zoom = zooming;
     d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
-    d.use = busy ? 0 : touch.active ? (touch.down("use") ? (riding ? HELD.indexOf("heli") + 1 : best(self.held)) : 0) : HELD.map((_, i) => i + 1).find((n) => controls.down(`use${n}`)) ?? 0;
+    d.use = busy ? 0 : source.down("use") ? (riding === RIDE.heli ? HELD.indexOf("heli") + 1 : riding ? 0 : best(self.held)) : touch.active ? 0 : HELD.map((_, i) => i + 1).find((n) => controls.down(`use${n}`)) ?? 0;
     d.skip = skip;
     skip = false;
     if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE, { aim: real.aim }); }
@@ -256,7 +268,7 @@ function frame(now: number): void {
   else replay.frame(state, view.camera, view.renderer);
   hud.nuke(shown, settings, view.stage, soft);
   hud.match = content!;
-  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
+  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !padOn() && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
   lendMouse();
   explain();
   showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
