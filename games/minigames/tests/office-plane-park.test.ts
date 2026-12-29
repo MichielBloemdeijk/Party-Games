@@ -145,12 +145,25 @@ describe("The finish of the Grand Prix", () => {
 describe("Let Go of Me", () => {
   function fall(n: number, seed = 5) {
     const g = round("chute", n, seed);
-    g.run(g.content.chute.main.wait + 0.2);
+    g.run(g.content.chute.main.wait + g.content.chute.main.clear + 0.2);
     expect(g.people[0].tag).toBe(FALLING);
     for (const t of [...g.s.things.values()]) if (t.kind !== "target") Object.assign(t, { x: 90, y: 90 });
     g.people.forEach((p, i) => Object.assign(p, { x: i * 5 - 5, y: 5, z: 60 }));
     return g;
   }
+  it("nobody can open close to the plane", () => {
+    const { people: [a], run, content } = round("chute", 1), C = content.chute.main;
+    run(C.wait + C.clear * 0.6); expect(a.tag).toBe(FALLING);
+    run(DT, [{ a: true }]); expect(a.tag).toBe(FALLING);
+    run(C.clear * 0.5); run(DT, [{ a: true }]); expect(a.tag).toBe(OPEN);
+  });
+  it("whoever opened too early can cut loose and open again, but not when it is too low for that", () => {
+    const { people: [a], run, content } = fall(1), C = content.chute.main;
+    run(DT, [{ a: true }]); run(DT); run(DT, [{ a: true }]); expect(a.tag).toBe(OPEN);
+    run(C.loose); a.z = 60; run(DT, [{ a: true }]); expect(a.tag).toBe(FALLING);
+    run(DT); a.z = 25; run(DT, [{ a: true }]); expect(a.tag).toBe(OPEN);
+    run(C.loose); a.z = openingHeight(C, 0) + C.spare - 1; run(DT, [{ a: true }]); expect(a.tag).toBe(OPEN);
+  });
   it("opening in time lands you, and doing nothing does not", () => {
     const { people: [a, b], run } = fall(2);
     a.z = 14; b.z = 14;
@@ -233,7 +246,7 @@ describe("Let Go of Me", () => {
   });
   it("from the second jump on there is a small target that is worth more", () => {
     const { s, content, people, run, things } = fall(2), C = content.chute.main; expect(things("target").length).toBe(1);
-    for (const p of people) p.z = 5; for (let t = 0; t < 12 && s.beat < 1; t += 0.1) run(0.1); expect(s.beat).toBe(1); run(C.wait + 0.1);
+    for (const p of people) p.z = 5; for (let t = 0; t < 12 && s.beat < 1; t += 0.1) run(0.1); expect(s.beat).toBe(1); run(C.wait + C.clear + 0.1);
     const small = things("target").find((t) => t.n === SMALL)!, [a, b] = people, was = a.score; for (const t of things("ring")) t.n = 0;
     Object.assign(a, { x: small.x, y: small.y, z: 12, tag: FALLING }); Object.assign(b, { x: small.x + 12, y: small.y, z: 60 }); run(DT, [{ a: true }]); expect(a.tag).toBe(OPEN);
     for (let t = 0; t < 9 && a.tag === OPEN; t += DT) { Object.assign(a, { x: small.x, y: small.y }); run(DT); }
