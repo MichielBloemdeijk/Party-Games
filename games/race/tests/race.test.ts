@@ -405,7 +405,7 @@ describe("who comes and goes", () => {
   test("a tow drone brings somebody to the next car and lets go", () => {
     for (const level of Object.keys(TRACKS)) for (const far of [150, 700, 1300]) {
       const r = race(["ann", "bob"], { level }); r.run(4); r.at("ann", far + 130, 0, 46); r.at("bob", far, 3, 40); r.cmds.ann = r.cmds.bob = { help: true }; r.run(0.05);
-      const p = r.p("bob"); p.item = "tow"; r.sim.items.use("bob", p); r.run(0.5); expect(p.tow).toBeGreaterThan(0);
+      const p = r.p("bob"); Object.assign(p, { item: "tow", roll: 0 }); r.sim.items.use("bob", p); r.run(0.5); expect(p.tow, `${level} ${far}`).toBeGreaterThan(0); // Some tracks have boxes right here.
       const t = r.run(6, () => p.tow <= 0); expect(t, level).toBeLessThan(3.4); const gap = r.p("ann").far - p.far; expect(gap, `${level} ${far}`).toBeGreaterThan(4); expect(gap).toBeLessThan(75);
       r.run(2); expect(p.back).toBe(0); expect(speedOf(p)).toBeGreaterThan(12); expect(r.of("fall").filter((f) => f.id === "bob")).toHaveLength(0);
     }
