@@ -156,9 +156,13 @@ describe("playing a tournament", () => {
     send({ op: "assign", player: "d", team: 1 }); send({ op: "assign", player: "c", team: 2 });
     start("a/two", "a/two");
     finish(["a", "b", "c", "d", "e"]);
-    expect(games[0].stake?.goals?.a.mates).toEqual(["d", "e"]);
     expect(seen().tournament?.scores).toEqual([{ team: 2, points: 7, gain: 7, won: 1 }, { team: 1, points: 6, gain: 6, won: 0 }]);
     go(); finish(["a", "b", "c", "d", "e"]); go();
+    for (const game of games) {
+      // The round server uses these even when the game itself has no teams.
+      const allies = Object.fromEntries(game.people.map(({ id }) => [id, game.stake?.goals?.[id]?.mates]));
+      expect(allies).toEqual({ a: ["d", "e"], b: ["c"], c: ["b"], d: ["a", "e"], e: ["a", "d"] });
+    }
     expect(results[0]).toMatchObject({ teams: true, mode: "tournament" });
     expect(results[0].players.map((p) => [p.id, p.place, p.team, p.score])).toEqual([["b", 1, 2, 24], ["c", 1, 2, 18], ["a", 2, 1, 30], ["d", 2, 1, 15], ["e", 2, 1, 12]]);
     expect(sim.state.winner).toBe("Blue wins!");
