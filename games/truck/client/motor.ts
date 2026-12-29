@@ -15,10 +15,11 @@ const GEARS = [4.5, 9, 14, 19, 24.5, 32];
 
 /** One big diesel: six blows in every turn, none like another, and a rattle on top. `n` blows in a second. */
 function diesel(s: Sheet, n: number, hard: number): void {
-  const { d, rate } = s, all = Math.round((d.length / rate) * n), each = Array.from({ length: 6 }, () => 0.75 + Math.random() * 0.5);
+  // What still sounds at the end goes on at the start, so that the loop never clicks.
+  const { d, rate } = s, round = d.length, all = Math.round((round / rate) * n), each = Array.from({ length: 6 }, () => 0.75 + Math.random() * 0.5);
   for (let i = 0; i < all; i++) {
-    const from = Math.floor((i / n) * rate), k = each[i % 6], long = Math.min(d.length - from, Math.floor(rate * 0.09));
-    for (let j = 0; j < long; j++) { const t = j / rate, at = Math.min(1, t / 0.0015); d[from + j] += k * at * (Math.sin(t * 6.283 * 68) * Math.exp(-t * 46) * 0.9 + Math.sin(t * 6.283 * 131 + 0.6) * Math.exp(-t * 62) * 0.7 + Math.sin(t * 6.283 * 247) * Math.exp(-t * 95) * (0.3 + hard * 0.35) + Math.sin(t * 6.283 * 521) * Math.exp(-t * 170) * (0.12 + hard * 0.22) + (Math.random() - 0.5) * Math.exp(-t * 260) * (0.5 + hard * 0.3)); }
+    const from = Math.floor((i / n) * rate), k = each[i % 6], long = Math.floor(rate * 0.09);
+    for (let j = 0; j < long; j++) { const t = j / rate, at = Math.min(1, t / 0.0015); d[(from + j) % round] += k * at * (Math.sin(t * 6.283 * 68) * Math.exp(-t * 46) * 0.9 + Math.sin(t * 6.283 * 131 + 0.6) * Math.exp(-t * 62) * 0.7 + Math.sin(t * 6.283 * 247) * Math.exp(-t * 95) * (0.3 + hard * 0.35) + Math.sin(t * 6.283 * 521) * Math.exp(-t * 170) * (0.12 + hard * 0.22) + (Math.random() - 0.5) * Math.exp(-t * 260) * (0.5 + hard * 0.3)); }
   }
   s.bite(0.9 + hard * 0.8);
 }
@@ -70,7 +71,7 @@ export class Cabin {
   private open(): boolean {
     if (this.bank) return true;
     const s = speaker(); if (!s) return false;
-    const low = loopOf(1, (q) => diesel(q, 24, 0), 0.0001), high = loopOf(1, (q) => diesel(q, 48, 1), 0.0001), turbo = loopOf(1.5, (q) => q.tone(0, 2, 1460, 0.4, Math.sin).tone(0, 2, 2204, 0.2, Math.sin).air(0, 2, 1200, 3600, 0.5)), road = loopOf(2, (q) => q.air(0, 3, 60, 420, (t) => 0.75 + 0.25 * Math.sin(t * 6.283 * 4)).air(0, 3, 500, 1500, 0.22)), rain = loopOf(2.5, (q) => { q.air(0, 3, 700, 5200, 0.2); for (let i = 0; i < 210; i++) q.tone(Math.random() * 2.5, 0.03, 900 + Math.random() * 2600, fade(0.1 + Math.random() * 0.22, 0.006), Math.sin); }), wind = loopOf(4, (q) => q.air(0, 5, (t) => 240 + 90 * Math.sin(t * 1.57), (t) => 620 + 240 * Math.sin(t * 1.57), 0.8)), fuse = loopOf(1.3, (q) => q.air(0, 2, 2600, 8000, () => 0.35 + Math.random() * 0.25));
+    const low = loopOf(1, (q) => diesel(q, 24, 0), 0), high = loopOf(1, (q) => diesel(q, 48, 1), 0), turbo = loopOf(1.5, (q) => q.tone(0, 2, 1460, 0.4, Math.sin).tone(0, 2, 2204, 0.2, Math.sin).air(0, 2, 1200, 3600, 0.5)), road = loopOf(2, (q) => q.air(0, 3, 60, 420, (t) => 0.75 + 0.25 * Math.sin(t * 6.283 * 4)).air(0, 3, 500, 1500, 0.22)), rain = loopOf(2.5, (q) => { q.air(0, 3, 700, 5200, 0.2); for (let i = 0; i < 210; i++) q.tone(Math.random() * 2.5, 0.03, 900 + Math.random() * 2600, fade(0.1 + Math.random() * 0.22, 0.006), Math.sin); }), wind = loopOf(4, (q) => q.air(0, 5, (t) => 240 + 90 * Math.sin(t * 1.57), (t) => 620 + 240 * Math.sin(t * 1.57), 0.8)), fuse = loopOf(1.3, (q) => q.air(0, 2, 2600, 8000, () => 0.35 + Math.random() * 0.25));
     if (!low || !high || !turbo || !road || !rain || !wind || !fuse) return false;
     this.bank = { low, high, turbo, road, rain, wind, fuse };
     this.motors = [0, 1, 2].map(() => new Motor(s.c, s.to, this.bank!));

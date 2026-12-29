@@ -91,7 +91,7 @@ export class Trucks {
   update(state: TruckState, content: Content, C: Country, pos: (id: string, p: Player) => Spot, dt: number, seen: (x: number, y: number, r: number) => boolean): void {
     this.t += dt;
     if (this.camera) Fleet.eye.setFromMatrixPosition(this.camera.matrixWorld);
-    Fleet.far = graphics === "low" || software ? 17 : this.touch ? 27 : 42;
+    Fleet.far = graphics === "low" || software ? 17 : this.touch ? 27 : 34;
     this.loads.set(content.loads);
     for (const [id, d] of this.drivers) if (!state.players.get(id)?.inGame) { this.drop(d); this.drivers.delete(id); }
     for (const [id, m] of this.mems) if (this.t - m.seen > 6 && !state.trailers.has(id)) this.mems.delete(id);
