@@ -32,6 +32,7 @@ import { Coach } from "./coach.ts";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
 import { builds, cap, cycle, digits, firstOrders, initialShare, keyGuide } from "./commands.ts";
 import { badge, destinations, fleet, fleetMarks } from "./fleets.ts";
+import { dangers, score, withOrders } from "./destinations.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { bellClock } from "./boarding.ts";
 import { Flight } from "./flight.ts";
@@ -84,6 +85,11 @@ const practice = new Practice(() => { turnOver(); return lessonOf(state, content
 
 const side = () => (seen ? seen.war.sides.findIndex((s) => s.people.includes(me)) : -1);
 const rules = () => new Campaign(() => 0, { ...seen!.war, choices: {} });
+/** Your own turn on the map: your orders, and which planets of yours somebody can reach. Only made again when something changed. */
+let planned: { seen: Seen; mine: Mine; c: Campaign; danger: Map<number, number[]> } | null = null;
+const myTurn = () => (planned?.seen === seen && planned?.mine === mine ? planned : (planned = ((c) => ({ seen: seen!, mine, c, danger: stage === "choose" && !front && !watch ? dangers(c, side()) : new Map() }))(withOrders(seen!, side(), mine))))!;
+/** Where a fleet can go: to guard a planet of yours, or along with you. */
+const posts = () => rules().reach(side()).filter((i) => i === mine.planet || seen!.war.planets[i].owner === side());
 const face = (id: string) => COLORS[(seen!.people[id]?.color ?? 0) % COLORS.length];
 const colors = () => seen!.war.sides.map((s) => face(s.people[0]));
 /** What the clock of the map says, also while you practise. */
@@ -182,7 +188,7 @@ function tap(i: number): void {
     // The next tap is for the fleet. A tap next to everything lets go of it, and one on your own ship calls it home.
     const fleet = flying, home = i >= seen.war.planets.length;
     flying = -1; dirty = true;
-    if (home || rules().reach(side()).includes(i)) { send({ k: "fly", fleet, to: home ? -1 : i }); tone("send", 0.5); buzz(20); return; }
+    if (home || posts().includes(i)) { send({ k: "fly", fleet, to: home ? -1 : i }); tone("send", 0.5); buzz(20); return; }
   }
   // Somebody's home is no place to go to in a turn, but it tells who lives there.
   if (i >= seen.war.planets.length && canChoose()) { tone("card", 0.3); const home = i - seen.war.planets.length; if (seen.war.rules.economy) hud.empire(home); else focus(home); dirty = true; return; }
@@ -449,14 +455,15 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
     ["The idea", ["Take planets by playing minigames. Hold them to earn stars at the end of each chapter. The game saves after every step.", `<b>Two winners</b> can claim victory. Collect the most stars by the end of the last chapter, or win the final battle.${pairs ? " You and your partner share an empire and win together." : ""}`]],
     ["Every turn", [`Pick a planet with arrows.${eco ? " Tap <b>End turn</b> when you’re ready." : ""} Your choice stays secret until the bell. The host can switch the <b>Turn timer</b> off under <b>Menu → Bots and rules</b>.`,
       "The busiest planet decides the minigame. <b>Everyone plays</b>, even if they chose a different planet.",
-      "Check the place you need on your planet’s card. To take it, reach that place and beat anyone else fighting you there.",
+      "<b>Power</b> is 1 for everybody you beat in the minigame, and 1 for every fleet that goes with you. Every planet shows its <b>Defence</b>. Come with more Power and the planet is yours. On a tie the owner keeps it.",
+      "Guards and forts add Defence. If the owner is there too, their own result counts when it is higher. A free, empty planet goes to the highest Power.",
       "Finish last among the players on the busiest planet and you write a <b>law</b> for that planet."]],
     ...(eco ? [
       ["Resources", ["Pick a <b>leader</b> for your empire. Check the downside as well as the bonus.",
         "Your planets produce resources each turn. Spend <b>energy</b> to open gates to distant planets, <b>minerals</b> on buildings and fleets, and <b>science</b> on technology.",
         "Try a trade under <b>Deals</b> if you’re short on something. The big button on the map tells you what you can do next."]] as HelpPart,
       [TECH_PAGE, []] as HelpPart,
-      ["Fleets", ["Tap a fleet in the list and then a planet, or tap a planet and then + next to the fleets.", "<b>With you</b> it improves your place in the game, but you lose it if you fail. <b>Alone</b> it takes a free planet or blocks a rival’s income there for a turn. <b>On your own planet</b> it stands guard."]] as HelpPart] : []),
+      ["Fleets", ["A fleet has two jobs. Tap a planet and use + to send one.", "<b>With you</b> it gives 1 Power. When you win it stays there as a guard, and when you lose it is gone.", "<b>On your own planet</b> it is a guard and gives 1 Defence, also when you are away. Red swords on the map show which of your planets somebody can attack."]] as HelpPart] : []),
     ["Flying", ["Tap <b>Fly</b> to fly over the map in your own small rocket. Drag to steer, or hold the mouse where you want to go. Tap Boost twice to roll.", "Close to a planet you can do everything that you can do on the map. Land on your own planet, or dock at the ship of a friend.", "Tap <b>Ship</b> to walk around in your own ship. The star map on the bridge brings you back here, and from the captain's chair you fly."]],
     ["The last battle", ["Tap your fleet, then tap a flight time to send ships. A red time means they may arrive too late. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time. The black hole eats planets with striped rings. When the alarm sounds, tap Find and choose an EXIT.", HOLD]]];
 }
@@ -508,11 +515,14 @@ function drawLabels(dt: number): void {
   const compact = !!front && view.laneWidth < (watch ? 116 : 90), away = view.far > 0.35, tight = small() && view.laneWidth < 150 && !front, discs: Disc[] = [];
   for (const p of view.places()) { const at = view.screen(p.i); if (at.z < 1) discs.push({ i: p.i, x: at.x, y: at.y, r: view.sizeOf(p.i) }); }
   const add = (i: number, t: Omit<Tag, "x" | "y" | "r">, r = ORBIT, up = 0) => { const p = view.screen(i, up), size = view.sizeOf(i); if (flight.helm.on ? flight.helm.far(i) || view.behind(i) : view.far < 0.3 && view.behind(i)) return; if (flight.helm.on && flight.helm.seen === i) return; tags.push({ ...t, x: p.x, y: p.y, r: (size > 90 ? 1.08 : r) * size, hidden: p.z > 1 || t.hidden || (!t.fixed && discs.some((o) => o.i !== i && o.r > size * 1.15 && Math.hypot(o.x - p.x, o.y - p.y) < o.r * 0.96)), disc: i, over: !t.fixed && !front && size > 90 }); };
-  // How many fleets of each side are above a planet. From close by you can see them yourself.
-  const fleets = (i: number): [number, number][] => (front || !w.rules.economy || (!away && !flight.helm.on) ? [] : w.sides.map((x, k) => [k, x.fleets.filter((f) => (f < 0 ? -1 - k : f) === i).length] as [number, number]).filter(([, n]) => n));
+  // How many fleets of each side are above a planet. From close by you can see them yourself, and your own follow your orders at once.
+  const fleets = (i: number): [number, number][] => (front || !w.rules.economy ? [] : w.sides.map((x, k) => [k, (k === s && canChoose() ? myTurn().c.state.sides[k].orders : x.fleets).filter((f) => (f < 0 ? -1 - k : f) === i).length] as [number, number]).filter(([k, n]) => n && (k === s || away || flight.helm.on)));
   // On a phone only what you have and what you can reach has a number. The rest says whose it is.
   const reach = compact && upright() && s >= 0 ? new Set(front!.nodes.flatMap((v, i) => (sizeOf(v.armies[s]) >= 1 ? [i, ...v.next] : []))) : null;
-  const ships = (list: [number, number][], own = -1) => list.map(([k, n]) => { const e = el("i", { className: "ships" }, ...(k === own ? [] : [emblem(all[k])]), icon("fleet"), String(n)); e.style.background = all[k]; return e; });
+  const ships = (list: [number, number][], own = -1, guards = -1) => list.map(([k, n]) => { const e = el("i", { className: `ships${k === guards ? " guards" : ""}` }, ...(k === own ? [] : [emblem(all[k])]), icon(k === guards ? "shield" : "fleet"), String(n)); e.style.background = all[k]; return e; });
+  // How the fights of the last turn ended, until you choose again.
+  const who = (k: number) => (k === s ? "You" : w.sides[k].people.map((id) => seen!.people[id].name).join(" & ")), exposed = canChoose() && !front ? myTurn().danger : null;
+  const fought = !front && (stage === "result" || (stage === "choose" && mine.planet < 0)) && !reveal.running ? w.fights ?? [] : [];
   w.planets.forEach((p, i) => {
     const f = front?.nodes[i];
     if (f) {
@@ -524,10 +534,10 @@ function drawLabels(dt: number): void {
     }
     // From far a planet says what you play there and how many fleets it has. The rest is for the one you point at, and for close by.
     const open = near?.has(i) ?? false, busy = (stage === "bell" || stage === "play") && w.host === i, chosen = mine.planet === i && stage === "choose", go = stage === "choose" ? 0 : count(seen!.choices, i), here = fleets(i), own = p.owner >= 0 ? all[p.owner] : "", asked = selected === i || hover === i, more = asked || !away, named = !tight || open || asked || chosen || busy;
-      const guest = !w.rules.economy || p.owner >= 0 ? "" : p.hidden ? "eye" : p.guest === "natives" ? "heart" : p.guest ? "swords" : "", comet = w.comet === i && stage === "choose";
-    add(i, { id: `p${i}`, key: JSON.stringify([big || p.game, go, p.dark, chosen, own, here, more, named, guest, comet, p.find]), cls: `${near && !open && p.owner !== s && !asked ? "far" : ""}${open ? " open" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}${asked ? " asked" : ""}`, rank: (busy ? 50 : 0) + (chosen ? 50 : 0) + (asked ? 70 : 0) + (open ? 20 : 0) + (p.owner === s ? 12 : 0) + go, build: () => {
+      const guest = !w.rules.economy || p.owner >= 0 ? "" : p.hidden ? "eye" : p.guest === "natives" ? "heart" : p.guest ? "shield" : "", comet = w.comet === i && stage === "choose", risk = !!exposed?.has(i), bare = risk && !chosen && !here.some(([k]) => k === s), fight = fought.find((x) => x.planet === i), told = fight ? score(fight, who) : null, along = chosen && p.owner !== s ? here.find(([k]) => k === s)?.[1] ?? 0 : 0, to = p.owner === s ? "you stay here" : `you go here${along ? ` with ${along}` : ""}`;
+    add(i, { id: `p${i}`, key: JSON.stringify([big || p.game, go, p.dark, chosen, own, here, more, named, guest, comet, p.find, risk, bare, told]), keep: chosen, cls: `${near && !open && p.owner !== s && !asked ? "far" : ""}${open ? " open" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}${asked ? " asked" : ""}`, rank: (busy ? 50 : 0) + (chosen ? 200 : 0) + (told ? 15 : 0) + (asked ? 70 : 0) + (open ? 20 : 0) + (p.owner === s ? 12 : 0) + go, build: () => {
       const name = el("b", { className: own ? "own" : "" }, planetName(i)); if (own) name.style.setProperty("--own", own);
-      return [...(p.dark ? [] : [gameIcon(big || p.game)]), ...(named ? [name] : []), ...(more && w.rules.economy ? [el("span", { className: "res" }, icon(p.kind), ...(p.find ? [icon(FIND_ICONS[p.find])] : []))] : []), ...(guest && (more || open || guest !== "eye") ? [icon(guest)] : []), ...(comet ? [icon("comet")] : []), ...ships(here), ...(p.dark && named ? [el("em", {}, "closed")] : []), ...(chosen ? [el("em", {}, "you go here")] : []), ...(go && stage !== "result" ? [el("em", {}, `${go} ${go === 1 ? "goes" : "go"} here`)] : [])];
+      return [...(p.dark ? [] : [gameIcon(big || p.game)]), ...(named ? [name] : []), ...(more && w.rules.economy ? [el("span", { className: "res" }, icon(p.kind), ...(p.find ? [icon(FIND_ICONS[p.find])] : []))] : []), ...(guest && (more || open || guest !== "eye") ? [icon(guest)] : []), ...(comet ? [icon("comet")] : []), ...ships(along ? here.filter(([k]) => k !== s) : here, -1, p.owner), ...(risk ? [icon("swords")] : []), ...(p.dark && named ? [el("em", {}, "closed")] : []), ...(chosen ? [el("em", { className: "going" }, to)] : bare && named && (asked || !told) ? [el("em", { className: "risky" }, asked || !tight ? "Can be attacked" : "No guards")] : []), ...(told ? [el("em", { className: "told" }, `${told.left} ${told.a} : ${told.b} ${told.right}`)] : []), ...(go && stage !== "result" ? [el("em", {}, `${go} ${go === 1 ? "goes" : "go"} here`)] : [])];
     } });
   });
   w.sides.forEach((x, i) => {
@@ -540,6 +550,11 @@ function drawLabels(dt: number): void {
       return [...(army?.total ? [badge(army, all[i], hide, brave(front, i))] : []), ...(hide && army?.total ? [] : [b]), ...ships(here, i)];
     } }, 1.2);
   });
+  // On your own arrow: how many fleets go with you.
+  if (canChoose() && !front && !flight.helm.on && mine.planet >= 0 && w.planets[mine.planet].owner !== s) {
+    const n = myTurn().c.state.sides[s].orders.filter((to) => to === mine.planet).length, at = view.halfway(-1 - s, mine.planet);
+    if (n) tags.push({ id: "with", key: `${n}${all[s]}`, x: at.x, y: at.y, r: 0, rank: 190, fixed: true, hidden: at.z > 1, cls: "with", build: () => { const e = el("i", {}, icon("fleet"), String(n)); e.style.background = all[s]; return [e]; } });
+  }
   // Point at the actual tap targets, even when a fleet badge is offset or a planet is empty.
   const escape = danger?.fleets.find((f) => f.at === selected && f.exits.length);
   for (const risk of danger?.fleets ?? []) {
@@ -634,6 +649,17 @@ const rulesButton = el("button", { className: "rules-button", hidden: true, tip:
 $("hud").append(rulesButton);
 canvas.addEventListener("pointerdown", () => { if (rulesOpen) { rulesOpen = false; dirty = true; } });
 const lens = el("button", { className: "lens", onclick: () => look(selected) }); lens.innerHTML = `<svg viewBox="0 0 24 24" class="ico"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" d="M15.500 15.500 21 21M10 4a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13z"/></svg>`;
+/** The window of a planet never lies on the planet itself: the map moves out from under it, and back when the window closes. */
+let pushed = -1;
+function uncover(): void {
+  const card = $("card");
+  if (!seen || front || watch || stage !== "choose" || selected < 0 || selected >= seen.war.planets.length || card.hidden || flight.helm.on || view.closeTo !== null) { if (pushed >= 0 && selected < 0) { fitKey = ""; view.show(); } if (selected < 0) pushed = -1; return; }
+  if (pushed === selected) return;
+  pushed = selected;
+  const b = card.getBoundingClientRect(), p = view.screen(selected), r = view.sizeOf(selected) * 2 + 34;
+  if (upright()) { const low = b.top - r - p.y; if (low < 0) view.nudge(0, low); }
+  else { const over = b.right + r + 14 - p.x; if (over > 0 && p.y > b.top - r) view.nudge(over, 0); }
+}
 /** Small things that belong to the map, on panels that others make. */
 function fold(): void {
   const chapter = seen ? `${seen.war.chapter}/${seen.war.sides.map((x) => x.people[0]).join()}` : "";
@@ -647,7 +673,7 @@ function fold(): void {
 }
 /** Somebody's head in a window of their colour. */
 const headOf = (id: string): HTMLElement => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; };
-let last = performance.now();
+let last = performance.now(), pulsed = 0;
 const omen = new Omen($("hud"));
 /** The words look for a place where they cover the least: first of all not your own ship, then the other ships and the planets. */
 omen.room = (w, h) => {
@@ -792,6 +818,8 @@ function frame(now: number): void {
   // The last ten seconds of a battle have the tune of the last ten seconds of a turn.
   const close = stage === "finale" && !!front && front.act === front.acts && front.pause <= 0 && ticks() >= 0 && ticks() <= 10;
   const grip = stage === "finale" ? gripOf(front) : null, tight = grip && grip.left <= 10 ? Math.ceil(grip.left) : close && !grip ? ticks() : -1;
+ // The choices are open now: every planet that is really attacked pulses.
+  if (stage === "bell" && seen && !front && now - pulsed > 1100) { pulsed = now; const c = rules(), hit = new Set(Object.entries(seen.choices).filter(([id, i]) => seen!.war.planets[i].owner >= 0 && seen!.war.planets[i].owner !== c.sideOf(id)).map(([, i]) => i)); for (const i of hit) view.ripple(i, "#ff4a3d"); }
   music.update(stage === "choose" || tight >= 0, tight >= 0 ? tight : near(), musicOn && roundMusic.allowed() && !round.frame && !story.open, stage === "over" && victory.won);
   if (dirty) {
     danger = warning(stage === "finale" ? front : null, ticks(), watch ? -1 : side());
@@ -825,10 +853,10 @@ function frame(now: number): void {
     const s = side(), eager = canChoose();
     arrivals = stage === "finale" ? targets() : new Map();
     view.later = stage === "bell" || stage === "play";
-    view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : stage === "finale" && !watch ? waysBack(front, s) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
+    view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, danger: new Set(eager ? myTurn().danger.keys() : []), reach: eager ? new Set(flying >= 0 ? posts() : rules().reach(s)) : stage === "finale" && !watch ? waysBack(front, s) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
     if (stage === "over" && front && !end) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
     hud.update({ seen, front, mine, me, side: s, clock: ticks(), colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost(), begin: soon() ? { again: state.practice === PRACTICE.offer && state.timer > COUNT ? askPractice : null, go: state.practice !== PRACTICE.over && state.timer > COUNT } : null }, danger);
-    fold();
+    fold(); uncover();
   }
   if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: ticks(), colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }, headOf), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }

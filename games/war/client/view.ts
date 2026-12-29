@@ -32,7 +32,7 @@ const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 7.6, FAR = 330, TILT = [0.24, 1
 /** The sun is on the left and in front, so that every planet has a day and a night. */
 const SUN = new THREE.Vector3(-0.8, 0.42, 0.36).normalize();
 /** Everything that you choose or order. */
-const ORDER = "#f6fbff";
+const ORDER = "#f6fbff", ALARM = "#ff4a3d";
 const EMBER = new THREE.Color("#ff8a4a"), HOT = new THREE.Color("#ff7a2c");
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Not everything lies in one flat plane. */
@@ -46,8 +46,8 @@ const tall = () => innerHeight > innerWidth * 1.15;
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number; to?: THREE.Vector3 }
 /** What the page adds to what everybody sees. */
 export interface Marks { reach: Set<number>; mine: number; selected: number; targets: Set<number>;
-  /** Where you and your fleets go, as lines. Homes are below zero. */
-  routes: { from: number; to: number; you: boolean }[]; side?: number; /** What the mouse is on, or -1. */ hover?: number }
+  /** Where you and your fleets go, as arrows. Homes are below zero. */
+  routes: { from: number; to: number; you: boolean }[]; /** Planets of yours that somebody else can reach. */ danger?: Set<number>; side?: number; /** What the mouse is on, or -1. */ hover?: number }
 
 export class WarView {
   readonly camera = new THREE.PerspectiveCamera(40, 1, 0.4, 2600);
@@ -61,7 +61,7 @@ export class WarView {
   private moon: World; private isle: World;
   private shields: THREE.Mesh[] = [];
   private beam = makeBeam("#ffd166");
-  private hole: Hole; private belts = new Belts(); private borders = new Borders(); private crests = new Crests(); private lanes = new Lines(); private routes = new Lines(); private traffic = new Traffic(); private rings = new Rings();
+  private hole: Hole; private belts = new Belts(); private borders = new Borders(); private crests = new Crests(); private lanes = new Lines(); private routes = new Lines(); private heads = new THREE.Group(); private traffic = new Traffic(); private rings = new Rings();
   /** Where the lanes are, for whoever flies along them. */
   ways: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   /** Everything that you can fly to and into. */
@@ -117,7 +117,7 @@ export class WarView {
     this.fights = new Fights(this.scene); this.scene.add(this.fights.obj);
     this.armada = new Armada((i, out) => { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; return out.set(o?.x ?? 0, o?.y ?? 0, o?.z ?? 0); }, this.fights, { flash: (p, c, big) => this.flash(p, c, big) });
     this.armada.hostile = (a, b) => a !== b && !this.allies.some((p) => p === `${a}-${b}` || p === `${b}-${a}`);
-    this.scene.add(new THREE.HemisphereLight("#9fb4ff", "#2c2350", 0.85), key, rim, warm, this.space.obj, makeDepths(this.renderer), makeSuns(SUN), this.belts.obj, this.borders.mesh, this.crests.mesh, this.lanes.mesh, this.routes.mesh, this.traffic.points, this.stream.points, this.rings.mesh, this.hole.obj, this.beam, this.armada.obj, ...this.units);
+    this.scene.add(new THREE.HemisphereLight("#9fb4ff", "#2c2350", 0.85), key, rim, warm, this.space.obj, makeDepths(this.renderer), makeSuns(SUN), this.belts.obj, this.borders.mesh, this.crests.mesh, this.lanes.mesh, this.routes.mesh, this.heads, this.traffic.points, this.stream.points, this.rings.mesh, this.hole.obj, this.beam, this.armada.obj, ...this.units);
     this.beam.visible = false; this.beam.scale.set(R / MODEL, R / MODEL * 1.6, R / MODEL);
     this.studio = new Studio(this.renderer);
     this.moon = new World("rock", 91, 1); this.studio.add(this.moon);
@@ -390,7 +390,7 @@ export class WarView {
     this.front = front; this.brave = war.sides.map((_, k) => brave(front, k)); this.allies = seen.war.pacts ?? [];
     if (!this.contextLost) this.drawLanes(seen, front, colors, marks.side ?? -1);
     const mapIndex = (i: number) => i < war.planets.length ? i : war.planets.length - 1 - i;
-    this.drawRoutes(front ? [...marks.targets].filter((i) => front.nodes[marks.selected]?.next.includes(i)).map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes);
+    this.drawRoutes(front ? [...marks.targets].filter((i) => front.nodes[marks.selected]?.next.includes(i)).map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes, front ? -1 : marks.side);
     this.last_ = seen; this.sail(seen);
     for (const m of this.shields) if (m) m.visible = false;
     war.planets.forEach((p, i) => { if (front ? !front.shield || front.nodes[i].owner < 0 || front.nodes[i].gone : !p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
@@ -414,7 +414,7 @@ export class WarView {
     for (const h of this.homes) this.dropHome(h);
     for (const m of this.shields) if (m) m.visible = false;
     this.duel_ = []; this.last_ = null; this.lit = false; this.armada.stage(-99, null);
-    this.beam.visible = false; this.lanes.set([]); this.routes.set([]); this.rings.set([]); this.traffic.set([]); this.borders.clear(); this.crests.set([]); this.armada.clear();
+    this.beam.visible = false; this.lanes.set([]); this.drawRoutes([]); this.rings.set([]); this.traffic.set([]); this.borders.clear(); this.crests.set([]); this.armada.clear();
     this.globes = []; this.homes = []; this.people = []; this.flying = null; this.routeKey = this.ringKey = this.laneKey = ""; this.front = null; this.again = null;
   }
   private drawRings(seen: Seen, front: Front | null, marks: Marks): void {
@@ -425,6 +425,7 @@ export class WarView {
       if (g.gone >= 0) return;
       if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
       if (g.owner >= 0) add(i, RING.owner, g.color, 0.95);
+      if (marks.danger?.has(i)) add(i, RING.look, ALARM, 0.85, R * 2.6);
       if (front?.nodes[i].doomed) add(i, RING.doomed, "#ffffff", 1.25, R * 2.25);
       if (marks.mine === i || (front && marks.selected === i)) add(i, RING.chosen, ORDER, 1.15, R * 2.15);
       else if (marks.selected === i || eye === i) add(i, RING.look, "#ccfaff", 1.3, R * 2.15);
@@ -449,12 +450,28 @@ export class WarView {
     this.lanes.set(list); this.traffic.set(ways); this.ways = list.map(({ a, b }) => ({ a, b }));
     this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me, this.taken >= 0 ? this.globes[this.taken] : null); this.crests.set(this.homes.map((h, i) => ({ x: h.x, z: h.z, color: colors[i] })));
   }
-  private drawRoutes(all: Marks["routes"]): void {
-    const key = JSON.stringify(all);
+  /** Arrows in your own colour: a thick one for you, and thin ones for fleets that go somewhere else. In the last battle they are white lines. */
+  private drawRoutes(all: Marks["routes"], side = -1): void {
+    const plain = !this.colors[side], color = plain ? new THREE.Color(ORDER) : this.colors[side].clone().lerp(new THREE.Color(ORDER), 0.18), key = JSON.stringify([all, color]);
     if (key === this.routeKey) return;
     this.routeKey = key;
-    this.routes.set(all.filter((r) => r.from !== r.to).map((r) => { const a = this.spot(r.from), b = this.spot(r.to), w = b.clone().sub(a).normalize(); return { a: a.addScaledVector(w, R * 1.4), b: b.addScaledVector(w, -R * 1.4), color: new THREE.Color(r.you ? ORDER : "#7fe0ff"), width: r.you ? 0.5 : 0.36, flow: 1, arc: r.you ? 5 : 3 }; }));
+    for (const m of this.heads.children as THREE.Mesh[]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    this.heads.clear();
+    this.routes.set(all.filter((r) => r.from !== r.to).map((r) => {
+      const a = this.spot(r.from), b = this.spot(r.to), w = b.clone().sub(a).normalize(), arc = r.you ? 5 : 3;
+      if (plain) return { a: a.addScaledVector(w, R * 1.4), b: b.addScaledVector(w, -R * 1.4), color, width: 0.5, flow: 1, arc };
+      a.addScaledVector(w, R * 1.4); b.addScaledVector(w, -R * 1.55);
+      // A solid arrow that keeps its colour on every background, with the light of the route running inside it.
+      const thick = r.you ? 0.62 : 0.26, long = thick * 5, top = a.clone().lerp(b, 0.5).setY((a.y + b.y) / 2 + arc * 2), curve = new THREE.QuadraticBezierCurve3(a, top, b), end = Math.max(0.5, 1 - long / Math.max(1, curve.getLength())), neck = curve.getPoint(end), way = b.clone().sub(neck).normalize();
+      const look = () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: r.you ? 0.92 : 0.75, depthWrite: false, toneMapped: false });
+      const body = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, a.clone().lerp(top, end), neck), 28, thick, 8), look()), head = new THREE.Mesh(new THREE.ConeGeometry(thick * 2.7, long, 20), look());
+      head.position.copy(neck).addScaledVector(way, long * 0.5); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
+      for (const m of [body, head]) { m.renderOrder = 2; this.heads.add(m); }
+      return { a: a.clone(), b: neck, color: new THREE.Color(ORDER).multiplyScalar(0.7), width: r.you ? 0.42 : 0.2, flow: 1, arc };
+    }));
   }
+  /** The middle of an arrow on the screen, for the number that belongs to it. */
+  halfway(from: number, to: number, arc = 5): THREE.Vector3 { const a = this.spot(from), b = this.spot(to); return this.project(a.lerp(b, 0.5).add(new THREE.Vector3(0, arc, 0))); }
 
   // ---------------------------------------------------------------- what happens
 
