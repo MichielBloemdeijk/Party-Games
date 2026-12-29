@@ -74,6 +74,6 @@ export function renderBlast(b: Blast, rate: number): Float32Array<ArrayBuffer> {
   let top = 0;
   for (let i = 0; i < n; i++) { out[i] = Math.tanh(out[i] * b.drive * 0.6); top = Math.max(top, Math.abs(out[i])); }
   const fade = Math.floor(n * 0.25);
-  for (let i = 0; i < n; i++) out[i] *= (0.95 / top) * Math.min(1, (n - i) / fade);
+  for (let i = 0; i < n; i++) out[i] *= (0.95 / top) * Math.min(1, i / (rate * 0.0006), (n - 1 - i) / fade);
   return out;
 }
