@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { HEX_FLOOR } from "../../../core/shared/floor.ts";
@@ -13,6 +14,7 @@ await broadcast<ElasticState, Content, Fx>("elastic", (canvas) => {
   const places = new WeakMap<Player, ReturnType<Pos>>();
   const pos: Pos = (p) => places.get(p) ?? p;
   return {
+    highlight,
     get camera() { return stage.camera; },
     get renderer() { return stage.renderer; },
     draw(state, content, focus, dt) {

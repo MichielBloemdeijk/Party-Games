@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { Vector3 } from "three";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { noGraphics } from "../../../core/client/device.ts";
@@ -37,6 +38,7 @@ await broadcast<BusState, Content, Fx>("walk", (canvas) => {
     cam.lookAt(aim); cam.updateMatrixWorld();
   };
   return {
+    highlight,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     sound: initTones,

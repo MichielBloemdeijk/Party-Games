@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { MAX_TILES } from "../grid.ts";
@@ -10,6 +11,7 @@ await broadcast<GameState, Content, Fx>("crumble", (canvas) => {
   const view = new View(canvas);
   view.setMobile(matchMedia("(pointer: coarse)").matches);
   return {
+    highlight,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     private(state, content) {

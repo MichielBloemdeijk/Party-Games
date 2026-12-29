@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { DirectionalLight, HemisphereLight, Scene, Vector3 } from "three";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { software } from "../../../core/client/device.ts";
@@ -27,6 +28,8 @@ await broadcast<ShipState, Content, Fx>("ship", canvas => {
   let pilot = "", t = 0, distance = 0;
   const center = new Vector3();
   return {
+    highlight,
+    record: s => s.derby === "race" || s.derby === "scrap",
     get camera() { return derby?.on ? derby.camera : view.camera; },
     get renderer() { return view.renderer; },
     visible: onScreen, subject, eligible,

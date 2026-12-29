@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { DOOR } from "../place.ts";
 import { better, type Fx, type HeistState, type Player } from "../schema.ts";
@@ -21,6 +22,7 @@ await broadcast<HeistState, Content, Fx>("heist", (canvas) => {
   let door = "";
 
   return {
+    highlight,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     sound: initTones,

@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { better, type Fx, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -11,6 +12,7 @@ await broadcast<TruckState, Content, Fx>("truck", (canvas) => {
   view.touch = matchMedia("(pointer: coarse)").matches;
   let previous = "", shift = 0;
   return {
+    highlight,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     sound: initTones,
