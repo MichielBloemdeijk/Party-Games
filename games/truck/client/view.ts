@@ -26,7 +26,7 @@ const M = new THREE.Matrix4(), V = new THREE.Vector3(), B = new THREE.Sphere();
 
 export class View {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(62, 1, 0.5, 1600);
-  readonly studio: Studio; readonly fx: Effects; readonly feel = new Feel(); readonly trucks = new Trucks(); readonly chase = new ChaseCamera();
+  readonly studio: Studio; readonly fx: Effects; readonly feel = new Feel(); readonly trucks = new Trucks(); readonly chase: ChaseCamera;
   country: Country | null = null; world: World | null = null;
   /** The way to go, or null. Set by the page. */
   goal: { depot: number; color: string } | null = null;
@@ -46,7 +46,9 @@ export class View {
   private readonly coins = new CoinRows();
   /** Shows you the way in, and what to say. Set by the page. */ readonly dockhand = new Dockhand(); private taker = new Taker(); hand: Sign | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** The TV uses its own framing while keeping the same checks for walls and roofs. */
+  constructor(canvas: HTMLCanvasElement, chase = new ChaseCamera()) {
+    this.chase = chase;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "dusk", { look: Daylight.start, grade: { tilt: 0 } }); this.day = new Daylight(this.studio);
     this.fx = new Effects(this.scene); this.show = new Show(this.scene, this.camera, this.fx, this.feel, this.trucks); this.chase.parked = this.trucks.parked;

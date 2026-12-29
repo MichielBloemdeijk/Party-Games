@@ -316,9 +316,37 @@ describe("obstacles", () => {
     g.put("a", -2, 0); g.put("b", 5, 0); g.run(2, { a: { a: true } });
     expect(g.p("b").dmg).toBe(0); expect(g.count()).toBe(1);
   });
+  test("each side of a desk loses one monitor, keeps blocking shots and resets on regrowth", () => {
+    const g = at("desk"), desk = [...g.sim.state.obstacles.values()][0];
+    g.put("b", 6, 0);
+    g.run(0.7, { a: { a: true } });
+    expect(desk.chipped).toBe(1); expect(desk.hp).toBe(1); expect(g.p("b").dmg).toBe(0);
+    g.run(0.5, { b: { a: true, aim: Math.PI } });
+    expect(desk.chipped).toBe(3); expect(desk.hp).toBe(1);
+    g.bomb(0.9); expect(g.fx.find((e) => e.k === "smash")).toMatchObject({ kind: "desk", chipped: 3 });
+    g.run(10.2 + g.sim.mode.tileRegrow);
+    expect([...g.sim.state.obstacles.values()][0]?.chipped).toBe(0);
+  });
+  test("a dash and an exposed blast strip opposite fittings from a pillar", () => {
+    const g = at("pillar"), pillar = [...g.sim.state.obstacles.values()][0];
+    g.run(0.35, { a: { dash: true, mx: 1 } });
+    expect(pillar.chipped).toBe(1);
+    g.bomb(3.2); expect(pillar.chipped).toBe(3); expect(pillar.hp).toBe(1);
+  });
+  test("a rock turned almost halfway around loses its right stone to a blast from the left", () => {
+    const g = at("rock", 4);
+    g.bomb(2.9);
+    expect([...g.sim.state.obstacles.values()][0]).toMatchObject({ chipped: 2, hp: 0.5 });
+  });
+  test("a crate shields fittings behind it too", () => {
+    const g = at("crate"); (g.sim as any).addObstacle(tileAt(4, 0), "pillar");
+    g.bomb(0.9);
+    expect([...g.sim.state.obstacles.values()][0]).toMatchObject({ kind: "pillar", chipped: 0, hp: 1 });
+  });
   test("everyone can shoot over a hedge", () => {
     const g = at("hedge"); g.put("b", 5, 0); g.run(1, { a: { a: true } });
     expect(g.p("b").dmg).toBeGreaterThan(0);
+    expect([...g.sim.state.obstacles.values()][0].chipped).toBe(0);
   });
   test("bombs break a crate at once, a rock in two and a pillar never", () => {
     for (const [kind, bombs] of [["crate", 1], ["rock", 2], ["pillar", 0]] as const) {

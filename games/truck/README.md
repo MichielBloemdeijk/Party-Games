@@ -2,6 +2,8 @@
 
 Big trucks, silly loads and a small country at dusk. Hitch something, bring it home in one piece, and back it into a bay. Or take what somebody else is hauling. For 2 to 12 people and bots, best with 6 to 12.
 
+Open `/truck?watch` on a TV to follow the drivers. The camera rises over the yard to show a delivery and follows the thief after a steal. The board shows how much each driver has earned.
+
 ## Playing
 
 | | Drive | Hitch, steal | Boost | Hoot |
@@ -99,7 +101,7 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `client/glide.ts`, `steady.ts` | Keep other trucks smooth between two messages of the server, and your own when somebody bumps you |
 | `client/hud.ts` | The screen: what you carry, the gauge for parking, warnings and all words above the road |
 | `client/signs.ts`, `pitstop.ts`, `pictures.ts` | The cards of loads, the screen between two shifts, and the flat pictures on both |
-| `client/map.ts`, `rules.ts`, `controls.ts`, `sounds.ts` | The maps, how to play, keys and thumbs, and sound |
+| `client/map.ts`, `rules.ts`, `controls.ts`, `sounds.ts` | The maps, how to play, keys and thumbs, the hitch locking and the rising notes when you pick up coins |
 | `practice.ts`, `client/between.ts` | Practice before a match, and smooth movement without a server |
 | `titles.ts`, `achievements.ts`, `stats.ts` | The silly titles, what you can earn, and what the leaderboards count |
 | `tests/driver.ts` | Somebody with a keyboard and slow hands who only follows the arrows. A test lets them park in every yard |

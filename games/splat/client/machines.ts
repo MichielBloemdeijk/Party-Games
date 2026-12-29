@@ -58,9 +58,9 @@ export function buildHeli(paint: string): Record<"hull" | "rotor" | "tail" | "gu
   hull.add(bevel(0.5, 0.3, 1.0, 0.1), "plastic", deep, 0, 1.64, -0.2).add(puck(0.07, 0.4, 0.015, 14), "metal", STEEL, 0, 1.85, 0);
   // The tail: a boom with stripes, and a fin.
   hull.add(puck(0.12, 1.9, 0.02, 20, 0.28), "gloss", paint, 0, 1.24, -1.85, FLAT).add(puck(0.19, 0.12, 0.01, 20), "gloss", WHITE, 0, 1.24, -2.1, FLAT).add(bevel(0.07, 0.75, 0.42, 0.025), "gloss", deep, 0, 1.55, -2.7, -0.35).add(bevel(1.0, 0.05, 0.3, 0.018), "gloss", paint, 0, 1.26, -2.45);
-  for (const s of [-1, 1]) hull.add(bevel(0.05, 0.26, 0.3, 0.018), "plastic", WHITE, s * 0.5, 1.3, -2.45);
+  for (const s of [-1, 1]) hull.add(bevel(0.05, 0.26, 0.32, 0.018), "plastic", WHITE, s * 0.5, 1.3, -2.45);
   rotor.add(puck(0.13, 0.12, 0.03, 18), "metal", DARK, 0, 0, 0).add(BALL, "gloss", paint, 0, 0.08, 0, 0, 0, 0, 0.09, 0.07, 0.09);
-  for (let i = 0; i < 4; i++) { const a = i * FLAT, c = Math.cos(a), s = Math.sin(a), at = (r: number): [number, number, number] => [c * r, 0, -s * r]; rotor.add(bevel(HELI.blade - 0.1, 0.025, 0.17, 0.008), "plastic", DARK, ...at(HELI.blade / 2 + 0.05), 0, a, 0).add(bevel(0.3, 0.03, 0.175, 0.008), "gloss", WHITE, ...at(HELI.blade - 0.15), 0, a, 0); }
+  for (let i = 0; i < 4; i++) { const a = i * FLAT, c = Math.cos(a), s = Math.sin(a), at = (r: number): [number, number, number] => [c * r, 0, -s * r]; rotor.add(bevel(HELI.blade - 0.1, 0.025, 0.17, 0.008), "plastic", DARK, ...at(HELI.blade / 2 + 0.05), 0, a, 0).add(bevel(0.3, 0.032, 0.176, 0.008), "gloss", WHITE, ...at(HELI.blade - 0.14), 0, a, 0); }
   tail.add(puck(0.06, 0.08, 0.02, 14), "metal", STEEL, 0, 0, 0, 0, 0, FLAT); for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; tail.add(bevel(0.02, 0.42, 0.08, 0.006), "plastic", DARK, 0, Math.cos(a) * 0.23, Math.sin(a) * 0.23, a); }
   gun.add(BALL, "metal", DARK, 0, 0, 0, 0, 0, 0, 0.2, 0.2, 0.2);
   for (const s of [-1, 1]) gun.add(bevel(0.12, 0.16, 0.4, 0.035), "plastic", deep, s * 0.15, 0, 0.16).add(puck(0.05, 0.8, 0.01, 16), "metal", DARK, s * 0.15, 0, 0.65, FLAT).add(puck(0.068, 0.1, 0.016, 18), "gloss", paint, s * 0.15, 0, 1.02, FLAT).add(puck(0.034, 0.012, 0.003, 14), "rubber", "#0c0e18", s * 0.15, 0, 1.075, FLAT);

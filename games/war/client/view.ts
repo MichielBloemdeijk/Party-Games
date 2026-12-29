@@ -552,8 +552,10 @@ export class WarView {
 
   private q0 = new THREE.Quaternion(); private p0 = new THREE.Vector3();
   private leaned = { x: 0, z: 0, d: 0, yaw: 0 };
+  /** The TV takes longer to travel from the whole map to one planet. */
+  filming = false;
   private aimCamera(dt: number): void {
-    const l = this.look, g = this.goal, k = 1 - Math.exp(-dt * (this.lit ? 8 : 5.5));
+    const l = this.look, g = this.goal, k = 1 - Math.exp(-dt * (this.filming ? 2.45 : this.lit ? 8 : 5.5));
     // In depth it goes by steps of the same size for the eye, so that zooming never seems to rush.
     l.d = Math.exp(mix(Math.log(l.d), Math.log(g.d), k)); l.x = mix(l.x, g.x, k); l.z = mix(l.z, g.z, k); l.yaw = mix(l.yaw, g.yaw, k);
     const n = this.nearest(l.x, l.z); this.level = mix(this.level, n?.y ?? 0, k);

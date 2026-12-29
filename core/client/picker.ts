@@ -1,4 +1,5 @@
 import "./picker.css";
+import { Browser, isSmall } from "./browse.ts";
 import { el } from "./dom.ts";
 import { GAMES } from "./games.ts";
 import { menuSounds } from "./menu-sounds.ts";
@@ -14,18 +15,23 @@ const CHECK = '<path d="M9.300 20.500L1.800 13l3.500-3.500 4 4L18.700 4l3.500 3.
 
 /**
  * What do we play? Three tabs with what is chosen now, and below them a wall of pictures that always fits on the screen.
+ * The games are the same screen as in the main menu: browse.ts.
  * Only the chosen one tells more about itself, in the bar at the bottom.
  */
 export class Picker {
   readonly root = el("div", { className: "picker" });
   private content?: object;
-  private step: Step = "round"; private now!: Picked; private other = ""; private fresh = true; private key = "";
-  private tabs = el("div", { className: "steps" }); private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" });
-  private act: { mode(id: string): void; level(id: string): void; travel(game: string): void; done(): void };
+  private step: Step = "round"; private now!: Picked; private fresh = true; private came = false; /** The same screen as in the main menu. */ private browser?: Browser; private key = "";
+  private tabs = el("div", { className: "steps" }); private buttons: Partial<Record<Step, HTMLButtonElement>> = {}; private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" });
+  private act: { mode(id: string): void; level(id: string): void; /** Everybody goes to another game, and maybe to one round of it. */ travel(game: string, mode?: string): void; done(): void };
 
   constructor(act: Picker["act"], private labels: Partial<Record<Step, string>> = {}) { this.act = act; this.root.append(this.tabs, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall); }
-  /** Starts at the first thing that there is to choose. */
-  open(): void { this.other = ""; this.key = ""; this.fresh = true; }
+  /** Starts at the first thing that there is to choose. Whoever just came to this game has chosen that already. */
+  open(came = false): void { this.key = ""; this.fresh = true; this.came = came; }
+  /** Where the keys start. */
+  get first(): HTMLElement | null { return this.step === "game" && this.browser ? this.browser.first : this.wall.querySelector<HTMLElement>(".on"); }
+  /** All games, when the keys steer those. */
+  get games(): Browser | undefined { return this.step === "game" ? this.browser : undefined; }
 
   // Session replaces the content object on every edit. Between edits only the selection can change from outside.
   update(content: object, selection: Selection, choices: () => Choices): void {
@@ -37,21 +43,39 @@ export class Picker {
   }
 
   private show(p: Picked): void {
-    this.now = p; if (this.fresh) { this.fresh = false; this.step = p.modes.length > 1 ? "round" : p.levels.length > 1 ? "place" : "game"; }
-    const steps = (["game", "round", "place"] as const).filter((s) => (s === "game" ? p.travel : s === "round" ? p.modes.length > 1 : p.levels.length > 1)); if (!steps.length) steps.push("place");
+    this.now = p; if (this.fresh) { this.fresh = false; this.step = p.travel && !this.came ? "game" : p.modes.length > 1 ? "round" : p.levels.length > 1 ? "place" : "game"; }
+    // Every round of a collection stands between the games, so it is no step of its own.
+    const little = p.travel && isSmall(p.game);
+    const steps = (["game", "round", "place"] as const).filter((s) => (s === "game" ? p.travel : s === "round" ? p.modes.length > 1 && !little : p.levels.length > 1)); if (!steps.length) steps.push("place");
     if (!steps.includes(this.step)) this.step = steps[0];
-    const key = JSON.stringify([p, this.step, this.other]); if (key === this.key) return; this.key = key;
-    /* Your ship is a place to be, so it is no answer to "What do we play?", unless you are there. */ const games: Choice[] = Object.entries(GAMES).filter(([id, g]) => (id !== "ship" && !g.hidden) || id === p.game).map(([id, g]) => ({ id, name: g.name, about: g.about, image: g.image })), all = this.step === "game" ? games : this.step === "round" ? p.modes : p.levels, on = this.step === "game" ? this.other || p.game : this.step === "round" ? p.mode : p.level;
-    const of = { game: games.find((g) => g.id === p.game), round: p.modes.find((m) => m.id === p.mode), place: p.levels.find((l) => l.id === p.level) };
-    this.tabs.replaceChildren(...steps.map((s) => el("button", { ariaPressed: String(s === this.step), className: "pick-step" + (s === this.step ? " on" : ""), onclick: () => { menuSounds.press(); this.step = s; this.other = ""; this.show(this.now); } }, this.picture(of[s]), el("span", {}, this.labels[s] ?? HEAD[s]), el("b", {}, of[s]?.name ?? ""))));
+    const key = JSON.stringify([p, this.step]); if (key === this.key) return; this.key = key;
+    const game = GAMES[p.game], round = p.modes.find((m) => m.id === p.mode), all = this.step === "round" ? p.modes : p.levels, on = this.step === "round" ? p.mode : p.level;
+    const of = { game: little && round ? round : { id: p.game, name: game.name, about: game.about, image: game.image }, round, place: p.levels.find((l) => l.id === p.level) };
+    // The buttons stay, because a click on one that is replaced while it is pressed does nothing.
+    const tabs = steps.map((s) => (this.buttons[s] ??= el("button", { onclick: () => { menuSounds.press(); this.step = s; this.show(this.now); } })));
+    steps.forEach((s, i) => { const b = tabs[i]; b.className = "pick-step" + (s === this.step ? " on" : ""); b.ariaPressed = String(s === this.step); b.replaceChildren(this.picture(of[s]), el("span", {}, this.labels[s] ?? HEAD[s]), el("b", {}, of[s]?.name ?? "")); });
+    if (tabs.length !== this.tabs.childElementCount || tabs.some((b, i) => b !== this.tabs.children[i])) this.tabs.replaceChildren(...tabs);
+    const next = () => { menuSounds.press(); const s = steps[steps.indexOf(this.step) + 1]; if (!s) { this.act.done(); return; } this.step = s; this.show(this.now); }, last = steps.indexOf(this.step) === steps.length - 1;
+    this.root.dataset.step = this.step; this.wall.hidden = this.bar.hidden = this.step === "game";
+    if (this.step === "game") { this.browse(little ? `${p.game}/${p.mode}` : p.game, last, next); return; }
+    this.browser?.root.remove();
     const had = this.wall.contains(document.activeElement);
     this.wall.dataset.step = this.step;
-    this.wall.replaceChildren(...all.map((c, i) => { const b = el("button", { className: "pic" + (c.id === on ? " on" : ""), ariaLabel: [c.name, ...(c.facts ?? [])].join(", "), ariaPressed: String(c.id === on), onclick: () => { menuSounds.hover(i); if (this.step === "game") { this.other = c.id === this.now.game ? "" : c.id; this.show(this.now); } else if (this.step === "round") this.act.mode(c.id); else this.act.level(c.id); } }, this.picture(c), ...(c.sign ? [this.sign(c.sign)] : []), el("b", {}, c.name, ...(c.facts?.length ? [el("span", {}, ...c.facts.map((f) => el("u", {}, f)))] : [])), ...(c.id === on ? [icon(CHECK)] : [])); b.style.setProperty("--i", String(i)); b.dataset.id = c.id; return b; }));
+    this.wall.replaceChildren(...all.map((c, i) => { const b = el("button", { className: "pic" + (c.id === on ? " on" : ""), tip: { name: c.name, stats: c.facts?.join(" · "), text: c.about }, ariaLabel: [c.name, ...(c.facts ?? [])].join(", "), ariaPressed: String(c.id === on), onclick: () => { menuSounds.hover(i); if (this.step === "round") this.act.mode(c.id); else this.act.level(c.id); } }, this.picture(c), ...(c.sign ? [this.sign(c.sign)] : []), el("b", {}, c.name, ...(c.facts?.length ? [el("span", {}, ...c.facts.map((f) => el("u", {}, f)))] : [])), ...(c.id === on ? [icon(CHECK)] : [])); b.style.setProperty("--i", String(i)); b.dataset.id = c.id; return b; }));
     this.fit(); if (had) this.wall.querySelector<HTMLElement>(".on")?.focus({ preventScroll: true });
-    const c = all.find((x) => x.id === on), last = steps.indexOf(this.step) === steps.length - 1, go = !!this.other;
-    this.bar.replaceChildren(el("div", {}, el("h2", {}, c?.name ?? ""), el("p", {}, c?.about ?? "")),
-      el("button", { className: "candy gold", onclick: () => { if (go) { this.act.travel(this.other); return; } menuSounds.press(); if (last || this.step === "game") this.act.done(); else { this.step = steps[steps.indexOf(this.step) + 1]; this.show(this.now); } } }, go ? "Go there" : last || this.step === "game" ? "Done" : "Next"));
+    const c = all.find((x) => x.id === on);
+    this.bar.replaceChildren(el("div", {}, el("h2", {}, c?.name ?? ""), el("p", {}, c?.about ?? "")), el("button", { className: "candy gold", onclick: next }, last ? "Done" : "Next"));
   }
+  /** Everything there is to play, just as in the main menu. Only the large button brings everybody there. */
+  private browse(here: string, last: boolean, next: () => void): void {
+    const go = (p: { key: string; room: string }) => { const mode = p.key.split("/")[1]; if (p.key === this.here) this.next(); else if (mode && p.room === this.now.game) { menuSounds.press(); this.act.mode(mode); this.next(); } else this.act.travel(p.room, mode); };
+    this.next = next; this.here = here; this.last = last;
+    if (this.browser) this.browser.mark(here); else this.browser = new Browser({ enter: go, button: (p) => (p.key === this.here ? (this.last ? "Done" : "Next") : p.key.includes("/") && p.room === this.now.game ? "Choose" : "Go there") }, here);
+    // There is only one, however often somebody looks.
+    if (!this.browser.root.isConnected) this.root.append(this.browser.root);
+    this.browser.open();
+  }
+  private here = ""; private last = true; private next = () => {};
   private picture(c?: Choice): HTMLElement { return el("i", {}, ...(c?.image ? [el("img", { src: c.image, alt: "", decoding: "async" })] : c?.draw ? [c.draw()] : [])); }
   private sign(inner: string): HTMLElement { return el("em", { innerHTML: `<svg viewBox="0 0 24 24">${inner}</svg>` }); }
   /** As many columns as give the largest cards that all fit. Very many cards on a small screen scroll. */

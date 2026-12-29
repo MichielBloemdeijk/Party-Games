@@ -2,6 +2,7 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { Law } from "../../core/shared/laws.ts";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 import type { Trip } from "../../core/shared/trip.ts";
+import type { Edit, Tournament } from "./tournament.ts";
 
 export const Player = schema({ ...playerFields() }, "GuestPlayer");
 export type Player = SchemaType<typeof Player>;
@@ -11,6 +12,8 @@ export const PartyState = schema({
   players: t.map(Player),
   /** The whole party as JSON. See Seen. */
   party: t.string().default(""),
+  /** The shared tournament editor, only while the host has it open in the lobby. */
+  setup: t.string(),
   /** Seconds left of what is going on, or -1. */
   clock: t.int16().default(-1),
 }, "PartyRoomState");
@@ -31,6 +34,7 @@ export interface Guest {
 }
 export interface Seen {
   stage: Stage;
+  tournament?: Tournament;
   round: number; rounds: number;
   /** How many times this round counts. */
   times: number;
@@ -51,5 +55,5 @@ export interface Seen {
   dice: boolean;
   go: string[];
 }
-export type Order = { k: "vote"; n: number } | { k: "law"; law: Law } | { k: "go" };
+export type Order = ({ k: "tournament" } & Edit) | { k: "vote"; n: number } | { k: "law"; law: Law } | { k: "go" };
 export type Fx = { k: "stage"; stage: Stage } | { k: "vote"; id: string; n: number } | { k: "law"; id: string; law: Law };

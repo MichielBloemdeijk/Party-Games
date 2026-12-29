@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
 import { dice, feet, flowers, grass, land, rocks, scatter, trees, water, type TreeSpot } from "../../../../core/client/nature.ts";
@@ -377,16 +378,16 @@ export class WalkiesStage extends Stage {
     if (f.k !== "do") return false;
     const mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.4;
     if (f.what === "throw") { play("throw", near); this.k.actor(f.id)?.hero.act("throw"); }
-    if (f.what === "bark") { const d = this.dogs.get(f.id); d?.woof(); noise("woof", near * 0.9, 1.25 - (d?.kind === 1 ? 0.35 : d?.kind === 0 ? 0 : -0.15)); if (mine) { F.shake(0.12); navigator.vibrate?.(30); } }
+    if (f.what === "bark") { const d = this.dogs.get(f.id); d?.woof(); noise("woof", near * 0.9, 1.25 - (d?.kind === 1 ? 0.35 : d?.kind === 0 ? 0 : -0.15)); if (mine) { F.shake(0.12); buzz(30); } }
     if (f.what === "bonk") { noise("boing", near * 0.6 + 0.15, 1.5); if (f.id) { const a = this.k.actor(f.id); a?.hero.act("hit"); F.star(f.x, f.n / 10, f.y, 0.4); } }
     if (f.what === "leap") { noise("whoosh", near * 0.5, 1.3); F.dust(f.x, f.y, 4, { color: "#c8a878" }); }
     if (f.what === "good") { noise("skid", near * 0.8, 1); noise("coin", mine ? 0.8 : 0.15, 1.2); F.ring(f.x, f.y, 1.5, "#7dff8a", 0.35); F.dust(f.x, f.y, 5, { color: "#c8a878" }); if (mine) F.shake(0.15); }
-    if (f.what === "final") { noise("bell", 0.8); sound("whoom", 0.7); noise("ooh", 0.5); F.shake(0.8); navigator.vibrate?.(120); }
+    if (f.what === "final") { noise("bell", 0.8); sound("whoom", 0.7); noise("ooh", 0.5); F.shake(0.8); buzz(120); }
     if (f.what === "dig") { noise("skid", near * 0.7, 0.8); F.dust(f.x, f.y, 3, { color: "#c8a878" }); }
     if (f.what === "hole") { noise("thud", 0.6, 1.3); sound("plop", 0.4, 0.7); this.bits.throw(f.x, 0.2, f.y, 26, "#8a5c38", { speed: 5, up: 8, size: 0.2, life: 0.9 }); this.bits.throw(f.x, 0.2, f.y, 12, "#a8b04a", { speed: 4, up: 7, size: 0.15, life: 0.9 }); F.dust(f.x, f.y, 6, { color: "#d8b88a", size: 0.8 }); F.shake(0.2 * this.k.near(f.x, f.y)); for (const [t, h] of this.shafts) if (Math.hypot(t.x - f.x, t.y - f.y) < 0.2) h.laugh = -0.4; noise("squeak", 0.4); }
     if (f.what === "fell") { for (const [t, h] of this.shafts) if (Math.hypot(t.x - f.x, t.y - f.y) < t.r + 0.4) { h.laugh = -0.05; } setTimeout(() => sound("haha", near * 0.8, 1.5), 350); }
     if (f.what === "splash") { const d = Math.hypot(f.x, f.y) || 1, x = (f.x / d) * (this.now + 1), z = (f.y / d) * (this.now + 1); setTimeout(() => { if (!this.root.parent) return; noise("splash", 0.4 + near * 0.6); this.bits.throw(x, LEVEL + 0.1, z, 34, "#d8f6ff", { speed: 4, up: 9, size: 0.13, life: 0.9 }); this.bits.throw(x, LEVEL + 0.1, z, 16, "#7fd0e0", { speed: 2.4, up: 11, size: 0.17, life: 1 }); F.ring(x, z, 2.2, "#ffffff", 0.7, LEVEL + 0.08); F.ring(x, z, 1.3, "#ffffff", 0.5, LEVEL + 0.08); }, 260); }
-    if (f.what === "trip") { this.k.actor(f.id)?.hero.act("hit"); noise("boing", near * 0.8, 1.3); F.star(f.x, 0.6, f.y, 0.5); F.dust(f.x, f.y, 5, { color: "#e6d0a0" }); if (mine) { F.shake(0.3); navigator.vibrate?.(60); } }
+    if (f.what === "trip") { this.k.actor(f.id)?.hero.act("hit"); noise("boing", near * 0.8, 1.3); F.star(f.x, 0.6, f.y, 0.5); F.dust(f.x, f.y, 5, { color: "#e6d0a0" }); if (mine) { F.shake(0.3); buzz(60); } }
     if (f.what === "feast") { sound("whistle", 0.5, 1.2); noise("bell", 0.5); }
     if (f.what === "feastland") { noise("thud", 0.8, 0.9); F.dust(f.x, f.y, 10, { color: "#e6d0a0", size: 0.9, speed: 4 }); F.ring(f.x, f.y, 3, "#fff2cc", 0.45); F.shake(0.3); for (const d of this.dogs.values()) d.woof(); noise("woof", 0.6, 1.1); noise("woof", 0.5, 0.8); this.leaf.blow(f.x, f.y, 0, 0, 2.6, 1.6); }
     if (f.what === "feasteaten") { noise("bite", 0.9); noise("cheer", 0.5); noise("coin", mine ? 1 : 0.4); this.crowd.joy = 1.8; F.confetti(f.x, 0.5, f.y, 26, { up: 7, speed: 3, colors: ["#ff5a6e", "#ffd23e", "#ffffff"] }); F.ring(f.x, f.y, 2.2, "#ffd23e", 0.4); }

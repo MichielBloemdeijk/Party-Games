@@ -1,14 +1,16 @@
 import * as THREE from "three";
 import { colorOf } from "../../../core/client/character.ts";
 import type { Homes as Berths } from "../flight.ts";
-import { GROUND, HOME, HOMES as MANY, berths, homeAt, placeOf, type HomePlace } from "../home.ts";
+import { GROUND, HOME, HOMES as MANY, berths, displayBench, homeAt, placeOf, type HomePlace } from "../home.ts";
 import type { Fx, Home, Ship, ShipState } from "../schema.ts";
 import { highOfHome } from "./depth.ts";
 import { BARE, groundOf } from "./garden.ts";
-import { dot, free, fuse, group, random, roughly } from "./kit.ts";
+import { Display } from "./showpiece.ts";
+import { box, cyl, dot, free, fuse, group, mesh, random, roughly } from "./kit.ts";
 import { Meadow, WIND, air, meadow } from "./nature.ts";
 import { modern } from "./models.ts";
-import { PIECES } from "../pieces.ts";
+import type { Orbit } from "./view.ts";
+import { PIECES, placed, rotate, turnOf } from "../pieces.ts";
 import { pieceView, pose, type Around } from "./pieces.ts";
 import { NearShip, join } from "./ship.ts";
 import { note, plop, tune } from "./sounds.ts";
@@ -56,8 +58,16 @@ export class FarHome {
   dispose(): void { for (const o of [...this.obj.children]) free(o); }
 }
 
+/** Keep a close view upright even on the far side of the planet or after the owner turns the bench. */
+export function benchView(h: Home): Orbit {
+  const bench = displayBench(h), [x, y, z] = placed(bench, [0, 0, 1.04]), [sx, sy, sz] = placed(bench, [0.42, 2.4, 1.38]);
+  const dx = sx - x, dy = sy - y, dz = sz - z;
+  return { x, y, z, yaw: Math.atan2(dy, dx), pitch: Math.atan2(dz, Math.hypot(dx, dy)), far: Math.hypot(dx, dy, dz),
+    fov: innerHeight > innerWidth ? 70 : 60, up: rotate(turnOf(bench), [0, 0, 1]) };
+}
+
 export interface Frame {
-  state: ShipState; dt: number; t: number; may: boolean; builds: boolean;
+  state: ShipState; dt: number; t: number; may: boolean; builds: boolean; inspect: boolean;
   /** The home that you walk on, or 0. */ on: number;
   /** The middle of the picture, in space. */ x: number; y: number;
   eye: THREE.Vector3 | null;
@@ -72,6 +82,13 @@ export class HomesView {
   readonly obj = new THREE.Group();
   /** Whose planet is drawn with everything on it. */
   shown = "";
+  private readonly bench = group();
+  private readonly chair = new Display("chair", this.bench, [0, 0.17, 0.05]);
+  private readonly trophy = new Display("trophy", this.bench, [-0.56, 0.49, 0.04], 0.46);
+  private readonly garland = new Display("lights", this.bench, [0, 1.97, -0.16], 0.84);
+  private readonly pal = new Display("pal", this.bench, [0.55, 0.8, 0.1], 0.42);
+  private readonly posts = group();
+  private readonly plinth = group();
   private home: Home | null = null;
   private far = new Map<string, FarHome>();
   private place: HomePlace | null = null;
@@ -89,6 +106,10 @@ export class HomesView {
       return { obj: group(ball, more, this.meadow.obj, air(p.r, meadow(color), this.home!.seed, true)), still, glass: [], does: [], skin: [] };
     });
     this.obj.add(this.near.obj);
+    this.near.obj.add(this.bench);
+    for (const x of [-0.75, 0.75]) this.posts.add(mesh(cyl(0.022, 0.04, 2.14, 8), "#945337", [x, 1.07, -0.16]));
+    this.plinth.add(mesh(box(1.54, 0.45, 0.56), "#a76947", [0, 0.22, 0]));
+    fuse(this.posts); fuse(this.plinth); this.bench.add(this.posts, this.plinth);
   }
   /** Returns false when others have to wait, because this one built something. */
   update(f: Frame): boolean {
@@ -96,7 +117,7 @@ export class HomesView {
     let id = homeAt(state, f.on)?.id ?? "", best = 48, may = f.may;
     if (!id) for (const [k, h] of state.homes) { const p = placeOf(k, h), d = Math.hypot(p.x - f.x, p.y - f.y); if (d < best) { best = d; id = k; } }
     const h = state.homes.get(id) ?? null;
-    if (h !== this.home) { this.near.clear(); this.home = h; }
+    if (h !== this.home) { this.near.clear(); this.home = h; this.bench.visible = false; }
     this.shown = id;
     this.near.obj.visible = !!h;
     if (h) {
@@ -108,6 +129,18 @@ export class HomesView {
       if (this.near.busy) may = false;
       WIND.time.value = f.t; if (f.eye && f.on) WIND.foot.value.copy(f.eye).sub(this.near.obj.position).multiplyScalar(1 - 1.5 / Math.max(3, f.eye.distanceTo(this.near.obj.position))).add(this.near.obj.position); else WIND.foot.value.setScalar(1e5);
       const key = `${h.rev},${h.pieces.size}`;
+      const show = !!f.on && !!h.display.size && !f.builds;
+      if (show) {
+        if (!this.bench.visible || key !== this.trimmed) {
+          pose(this.bench, displayBench(h));
+          this.plinth.visible = ![...h.pieces.values()].some((p) => p.what === "gardenbench");
+        }
+        this.chair.tick(h, f.t); this.trophy.tick(h, f.t);
+        this.posts.visible = this.garland.tick(h, f.t);
+        this.pal.obj.visible = (f.inspect || state.players.get(id)?.on !== f.on) && this.pal.tick(h, f.t);
+        this.pal.obj.position.y = 0.88 + Math.sin(f.t * 3) * 0.08;
+      }
+      this.bench.visible = show;
       if (this.meadow && key !== this.trimmed) { this.trimmed = key; this.meadow.trim([...h.pieces.values()].map((q) => ({ at: new THREE.Vector3(q.x, q.z, q.y).normalize(), r: q.what === "pond" ? 2.3 : Math.max(0.3, ...(PIECES[q.what]?.solids ?? []).map(([x, y, r]) => Math.hypot(x, y) + r)) * (q.size / 100) }))); }
     }
     for (const [k, v] of this.far) if (!state.homes.has(k)) { v.dispose(); v.obj.removeFromParent(); this.far.delete(k); }

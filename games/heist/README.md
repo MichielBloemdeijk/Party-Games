@@ -2,6 +2,10 @@
 
 A heist for an evening with friends. Small crews rob the same building at the same time, and every getaway car has one seat less than its crew. For 2 to 12 people and bots, best with 6 to 12.
 
+## Watching on TV
+
+Open `/heist?watch` on a shared screen. The board shows the loot in each car in thousands of dollars, then switches to each person's total at payday. The camera follows the robbery, the fight for the last seat and the chase. Tap the camera button to follow a particular player.
+
 ## Playing
 
 One stick and three buttons. The big button does whatever the screen says: grab, let go, open, get in, pull out, and so on.
@@ -81,9 +85,11 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `practice.ts` | Practice before the first match |
 | `bots.ts` | Bots. They look for what pays most for the time it takes, help each other carry, and all have another moment at which they run to the car |
 | `client/view.ts` | Puts everything on screen and moves the camera. The scene at the car door is the stage `door` |
+| `client/watch.ts` | The TV camera and crew scores. `floor.ts` and `hearing.ts` keep the floor plan and sounds the same for players and viewers |
 | `client/building.ts`, `client/rooms.ts`, `client/furniture.ts` | How the building looks. Every kind of room has its own floor, walls, furniture and lamps |
 | `client/walls.ts` | Walls and cupboards that go down when they stand between you and the camera |
 | `client/showpieces.ts` | The big thing in the middle of a large room |
+| `client/sounds.ts` | The lock tumblers, the cash drawer, shattering glass, cameras and alarms |
 | `client/scuffle.ts` | How people pull and hold on at a car door |
 | `client/finale.ts` | The bridge at the end, and the cage with who was left behind |
 | `client/pictures.ts` | The three pictures that explain the game |

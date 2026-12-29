@@ -9,8 +9,9 @@ import { sign } from "./game-signs.ts";
 const POPUP = 3;
 /** What a popup may not cover: everything on the screen, and the middle, where the fight is. */
 function taken(): DOMRect[] {
-  const all = [new DOMRect(innerWidth * 0.3, innerHeight * 0.3, innerWidth * 0.4, innerHeight * 0.4)];
-  for (const e of document.querySelectorAll<HTMLElement>("#hud *, #touch *, #toast.show, .act, .stick")) {
+  const half = Math.min(innerHeight, innerWidth) * 0.2;
+  const all = [new DOMRect(innerWidth * 0.3, innerHeight / 2 - half, innerWidth * 0.4, half * 2)];
+  for (const e of document.querySelectorAll<HTMLElement>("#hud *, #touch *, #toast.show, .act, .stick, #earned, #gh > *, .gh-row, .gh-call, .gh-versus")) {
     // A text can be much smaller than the element around it.
     const range = document.createRange(), box = e.getBoundingClientRect();
     range.selectNodeContents(e);
@@ -23,21 +24,33 @@ function taken(): DOMRect[] {
 /** Tells you at once that you earned something, and nobody else. It never blocks a click or tap. */
 export class EarnedPopup {
   private root = el("div", { id: "popup", role: "status", hidden: true });
-  private waiting: string[] = [];
+  private waiting: (string | HTMLElement)[] = [];
+  private duel = false;
   private timer = 0;
   constructor() { document.body.append(this.root); addEventListener("resize", () => { if (!this.root.hidden) this.place(); }); }
 
   show(title: string): void { this.waiting.push(title); if (!this.timer) this.next(); }
-  /** The card after the round tells the same. */
+  /** A big hit can decide several duels. Keep only the latest score. */
+  rival(notice: HTMLElement): void {
+    this.waiting = this.waiting.filter((e) => typeof e === "string");
+    this.waiting.unshift(notice);
+    if (!this.timer || this.duel) { clearTimeout(this.timer); this.next(); }
+  }
+  /** Achievements come back on the card. Let the last duel play out. */
+  end(): void {
+    this.waiting = this.waiting.filter((e) => typeof e !== "string");
+    if (!this.duel) { clearTimeout(this.timer); this.next(); }
+  }
   clear(): void { this.waiting = []; clearTimeout(this.timer); this.next(); }
   private next(): void {
     const title = this.waiting.shift();
     this.timer = 0;
     this.root.hidden = !title;
+    this.duel = title instanceof HTMLElement;
     if (!title) return;
-    this.root.replaceChildren(el("b", {}, title));
+    this.root.replaceChildren(typeof title === "string" ? el("b", {}, title) : title);
     this.place();
-    play("earned", 0.4);
+    if (typeof title === "string") play("earned", 0.4);
     this.timer = window.setTimeout(() => this.next(), POPUP * 1000);
   }
   /** Every game has its buttons somewhere else, so look for the lowest free place: in the middle, or else at a side. */
@@ -45,7 +58,7 @@ export class EarnedPopup {
     const w = this.root.offsetWidth, h = this.root.offsetHeight, full = taken(), gap = 6;
     const free = (x: number, y: number) => full.every((r) => x + w + gap < r.left || x - gap > r.right || y + h + gap < r.top || y - gap > r.bottom);
     let at = [(innerWidth - w) / 2, innerHeight * 0.72];
-    search: for (const x of [(innerWidth - w) / 2, 12, innerWidth - w - 12]) for (let y = innerHeight - h - 12; y > 8; y -= 6) if (free(x, y)) { at = [x, y]; break search; }
+    search: for (let y = innerHeight - h - 12; y > 8; y -= 6) for (const x of [(innerWidth - w) / 2, 12, innerWidth - w - 12]) if (free(x, y)) { at = [x, y]; break search; }
     Object.assign(this.root.style, { left: `${Math.round(at[0])}px`, top: `${Math.round(at[1])}px` });
   }
 }

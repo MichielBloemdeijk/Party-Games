@@ -82,10 +82,17 @@ export class Lounge {
     if (!tall && n <= 5) this.world.shot = { from: [0, 3.9, 11.6], to: [0.25, 1.15, -0.4], fov: 34 };
     // Leave room above the back row for the roster and below the front row for the controls.
     if (n > (tall ? 4 : 6)) {
-      // Three or four teams have two rows of buttons above them.
-      if (tall) this.world.shot = { from: [0, 7.5, 20], to: [0, this.teams > 2 ? 2 : 1.4, -0.4], fov: 39 };
-      else if (innerHeight <= 520) this.world.shot = { from: [0, 4.7, 14.3], to: [0, 1.8, -0.9], fov: 34 };
-      else if (!this.teams) this.world.shot = { from: [0, 5.4, 13.4], to: [0, 1.05, -0.9], fov: 34 };
+      if (tall) {
+        // Three pairs stand abreast. Keep the outside players in view on a narrow phone.
+        const distance = this.teams > 3 ? Math.max(20, 11.5 * innerHeight / innerWidth) : 20;
+        this.world.shot = { from: [0, 7.5 + (distance - 20) * 0.3, distance], to: [0, this.teams > 2 ? 2 : 1.4, -0.4], fov: 39 };
+      } else if (innerHeight <= 520) this.world.shot = { from: [0, 4.7, 14.3], to: [0, 1.8, -0.9], fov: 34 };
+      else if (!this.teams) {
+        // A roster on the left and a game ticket on the right share this width with the front row.
+        const floor = innerWidth >= 900 ? innerWidth - 2 * (200 + 34) : innerWidth;
+        const distance = Math.max(13.4, 13.5 * innerHeight / floor);
+        this.world.shot = { from: [0, 5.4 + (distance - 13.4) * 0.3, distance], to: [0, 1.05, -0.9], fov: 34 };
+      }
     }
   }
 
@@ -205,11 +212,17 @@ export class Lounge {
     if (me && this.keys.size && !me.a.falling) {
       const x = (this.keys.has("KeyD") ? 1 : 0) - (this.keys.has("KeyA") ? 1 : 0), z = (this.keys.has("KeyS") ? 1 : 0) - (this.keys.has("KeyW") ? 1 : 0), d = Math.hypot(x, z); if (d) this.walk(me, me.a.obj.position.x + x / d, me.a.obj.position.z + z / d);
     }
+    // One spontaneous gesture at a time. Buttons and gestures from friends always go through.
+    let quiet = all.every(({ a }) => !a.doing || a.doing === "groove");
     for (const b of all) {
       b.a.obj.visible = !this.dressing || w.moving; b.bumped = Math.max(0, b.bumped - dt);
-      if (!b.a.doing && !b.a.falling && !b.a.goal) {
+      if ((!b.a.doing || b.a.doing === "groove") && !b.a.falling && !b.a.goal) {
         b.mood -= dt;
-        if (b.mood < 0) { b.mood = 5 + Math.random() * 11; b.a.do((b.ready ? ["dance", "cheer", "look", "spin"] : b.bot ? ["dance", "wave", "look", "scratch"] : ["wave", "look", "scratch", "dance"])[Math.floor(Math.random() * 4)] as Emote); } else b.a.do("groove");
+        if (quiet && b.mood < 0) {
+          quiet = false; b.mood = 5 + Math.random() * 11;
+          const moves = b.ready ? ["dance", "cheer", "look", "spin"] as const : b.bot ? ["dance", "wave", "look", "scratch"] as const : ["wave", "look", "scratch", "dance"] as const;
+          b.a.do(moves[Math.floor(Math.random() * moves.length)]);
+        } else if (!b.a.doing) b.a.do("groove");
       }
       // A slow computer shows fewer pictures of a fall, and not a slower fall.
       for (let left = Math.min(0.4, past); left > 1e-4; left -= 0.05) b.a.update(Math.min(0.05, left), beat);

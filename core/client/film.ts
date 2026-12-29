@@ -76,7 +76,7 @@ export class Film {
   private soft = [target(), target()];
   private tri = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial() as THREE.Material);
   private eye = new THREE.Camera();
-  private lens = { near: { value: 0.1 }, far: { value: 100 }, tan: { value: new THREE.Vector2() } };
+  private lens = { near: { value: 0.1 }, far: { value: 100 }, grid: { value: new THREE.Vector4() } };
   private aoMat: THREE.ShaderMaterial; private aoBlur: THREE.ShaderMaterial; private down: THREE.ShaderMaterial; private up: THREE.ShaderMaterial; private cut: THREE.ShaderMaterial; private far: THREE.ShaderMaterial; private farBlur: THREE.ShaderMaterial; private out: THREE.ShaderMaterial;
   private gaps = new Float32Array(90); private n = 0; private first = 0;
   private none: THREE.DataTexture;
@@ -90,28 +90,38 @@ export class Film {
     this.none = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.none.needsUpdate = true;
     const L = this.lens;
 
-    // Corners: how much around a point is in the way of the light. A spiral of samples, turned for each pixel of a block of 4 x 4, that the blur takes away exactly.
-    this.aoMat = pass(`#define N 14
-      varying vec2 u; uniform highp sampler2D depth; uniform vec2 px, lens; uniform float radius; uniform int count; ${DEPTH}
-      vec3 at(vec2 p) { float z = metres(texture2D(depth, p).r); return vec3((p * 2. - 1.) * lens * z, -z); }
+    // Sample the centre of each depth texel. At half size, u lands between texels and even a flat
+    // floor can get stripes if the depth and the reconstructed position belong to different points.
+    this.aoMat = pass(`uniform highp sampler2D depth; uniform vec4 grid; uniform float radius; uniform int count; ${DEPTH}
+      vec3 at(ivec2 p, ivec2 size) {
+        p = clamp(p, ivec2(0), size - 1);
+        float z = metres(texelFetch(depth, p, 0).r);
+        return vec3(((vec2(p) + .5) * grid.xy + grid.zw) * z, -z);
+      }
       void main() {
-        vec3 P = at(u); float z = -P.z;
-        if (z > 90.) { gl_FragColor = vec4(1., z, 0., 1.); return; }
-        vec3 l = at(u - vec2(px.x, 0.)), r = at(u + vec2(px.x, 0.)), b = at(u - vec2(0., px.y)), t = at(u + vec2(0., px.y));
-        vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(b.z - P.z) < abs(t.z - P.z) ? P - b : t - P, N_ = normalize(cross(dx, dy));
+        ivec2 size = textureSize(depth, 0), p = ivec2(gl_FragCoord.xy) * 2;
+        vec3 P = at(p, size); float z = -P.z;
+        // The two-pixel normal stencil needs four distinct neighbours.
+        if (z > 90. || any(lessThan(p, ivec2(2))) || any(greaterThanEqual(p, size - 2))) { gl_FragColor = vec4(1., z, 0., 1.); return; }
+        vec3 l = at(p - ivec2(2, 0), size), r = at(p + ivec2(2, 0), size), b = at(p - ivec2(0, 2), size), t = at(p + ivec2(0, 2), size);
+        vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(b.z - P.z) < abs(t.z - P.z) ? P - b : t - P;
+        vec3 normal = cross(dx, dy); normal *= inversesqrt(max(dot(normal, normal), 1e-18));
+        // Rotate a spiral across each 4 x 4 block. Spend more of the same taps at the contact point.
         ivec2 c = ivec2(gl_FragCoord.xy) & 3; float k = float((c.x * 5 + c.y * 7 + c.x * c.y * 3) & 15) / 16.;
-        float turn = k * 6.2831853, sum = 0., reach = radius / z / lens.y * .5; float n = float(count);
-        reach = min(reach, .16);
+        float pixel = z * grid.y, bias = .004 + .45 * pixel;
+        float turn = k * 6.2831853, sum = 0., reach = min(radius / pixel, .16 * float(size.y)), n = float(count);
         for (int i = 0; i < count; i++) {
-          float f = (float(i) + .5 + k * .5) / n, a = turn + float(i) * 2.399963; f = f * f * .92 + .06 * f;
-          vec3 v = at(u + vec2(cos(a) * lens.y / lens.x, sin(a)) * reach * f) - P; float d2 = dot(v, v);
-          sum += max(0., dot(v, N_) - .012 * z * .12 - .01) / (d2 + .02 * radius) * pow(max(0., 1. - d2 / (radius * radius)), 1.5) * (.35 + f) ;
+          float f = (float(i) + .25 + k * .5) / n, a = turn + float(i) * 2.399963; f *= .18 + .82 * f;
+          ivec2 offset = ivec2(round(vec2(cos(a), sin(a)) * max(1.5, reach * f)));
+          vec3 v = at(p + offset, size) - P; float d2 = dot(v, v);
+          float falloff = max(0., 1. - d2 / (radius * radius));
+          sum += max(0., dot(v, normal) - bias) * (.28 + f) * falloff * falloff / (d2 + .008 * radius * radius);
         }
-        float ao = max(0., 1. - sum * radius * 1.9 / n);
+        float ao = max(.16, 1. - sum * radius * 2.25 / n);
         gl_FragColor = vec4(mix(ao, 1., smoothstep(45., 90., z)), z, 0., 1.);
-      }`, { depth: { value: null }, px: { value: new THREE.Vector2() }, lens: L.tan, near: L.near, far: L.far, radius: { value: 1.1 }, count: { value: 14 } });
+      }`, { depth: { value: null }, grid: L.grid, near: L.near, far: L.far, radius: { value: 1.1 }, count: { value: 14 } });
     this.aoBlur = pass(`varying vec2 u; uniform highp sampler2D map; uniform vec2 way; void main() { vec2 c = texture2D(map, u).rg; float s = c.r, w = 1.;
-      for (int i = -2; i <= 2; i++) { if (i == 0) continue; vec2 k = texture2D(map, u + way * float(i)).rg; float q = (abs(i) == 2 ? .5 : 1.) * smoothstep(.045 * c.g + .1, 0., abs(k.g - c.g)); s += k.r * q; w += q; } gl_FragColor = vec4(s / w, c.g, 0., 1.); }`, { map: { value: null }, way: { value: new THREE.Vector2() } });
+      for (int i = -2; i <= 2; i++) { if (i == 0) continue; vec2 k = texture2D(map, u + way * float(i)).rg; float q = (abs(i) == 2 ? .5 : 1.) * (1. - smoothstep(.006 * c.g, .021 * c.g + .06, abs(k.g - c.g))); s += k.r * q; w += q; } gl_FragColor = vec4(s / w, c.g, 0., 1.); }`, { map: { value: null }, way: { value: new THREE.Vector2() } });
 
     // Glow: only what is brighter than a white wall in the sun, smaller and smaller, and then back on top of each other.
     const KERNEL = "vec3 s(vec2 o) { return min(texture2D(map, u + o * px).rgb, vec3(24.)); } vec3 box() { return s(vec2(0.)) * .25 + (s(vec2(-1., -1.)) + s(vec2(1., -1.)) + s(vec2(-1., 1.)) + s(vec2(1., 1.))) * .125 + (s(vec2(-2., 0.)) + s(vec2(2., 0.)) + s(vec2(0., -2.)) + s(vec2(0., 2.))) * .0625; }";
@@ -135,7 +145,8 @@ export class Film {
         vec4 px = texture2D(map, u); vec3 c = safe(px.rgb); if (!(px.a < 2.)) px.a = 1.;
         float z = on.x > 0. || on.z > 0. ? metres(texture2D(depth, u).r) : 0.;
         if (on.x > 0.) {
-          vec2 q = u / half_ - .5, i = floor(q), f = q - i; float s = 0., w = 0.;
+          // Each AO texel belongs to the first full pixel of its 2 x 2 block, also on odd-sized screens.
+          vec2 q = (u * vec2(textureSize(depth, 0)) - .5) * .5, i = floor(q), f = q - i; float s = 0., w = 0.;
           for (int k = 0; k < 4; k++) { vec2 o = vec2(float(k & 1), float(k >> 1)); vec2 a = texture2D(corner, (i + o + .5) * half_).rg; float g = mix(1. - f.x, f.x, o.x) * mix(1. - f.y, f.y, o.y) / (.02 + abs(a.g - z) / z * 12.) + 1e-4; s += a.r * g; w += g; }
           // Lamps and bright light do not get dark in a corner, and dark corners keep a bit of their colour.
           float ao = mix(1., s / w, on.x * clamp(px.a, 0., 1.) * (1. - .75 * smoothstep(.9, 2.2, max(c.r, max(c.g, c.b))))); c *= mix(vec3(ao), vec3(1.), (1. - ao) * c / (max(c.r, max(c.g, c.b)) + .001) * .32);
@@ -211,7 +222,10 @@ export class Film {
     const r = this.renderer, g = this.grade, cam = this.camera; r.info.reset();
     if (software || !this.main) { r.toneMappingExposure = software && this.tone === "clear" ? 1 : g.exposure; r.render(this.scene, cam); return; }
     const q = this.steps[this.step], main = this.main, L = this.lens, auto = r.autoClear, shadows = r.shadowMap.autoUpdate, W = main.width, H = main.height;
-    L.near.value = cam.near; L.far.value = cam.far; L.tan.value.set(1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]);
+    // Texel size and lower left corner at unit depth, including a camera shifted to make room for the HUD.
+    const projection = cam.projectionMatrix.elements;
+    L.near.value = cam.near; L.far.value = cam.far;
+    L.grid.value.set(2 / (W * projection[0]), 2 / (H * projection[5]), (projection[8] - 1) / projection[0], (projection[9] - 1) / projection[5]);
     const map = main.texture, o = this.out.uniforms, on = o.on.value as THREE.Vector4;
     on.set(q.ao ? g.ao : 0, q.bloom ? g.bloom : 0, q.blur ? g.tilt : 0, 0);
     // The scene always tests depth. Only corner shading and focus blur need a copy of it afterwards.
@@ -221,7 +235,7 @@ export class Film {
     r.autoClear = false; r.shadowMap.autoUpdate = false;
     if (on.x) {
       const a = this.aoMat.uniforms, b = this.aoBlur.uniforms, [one, two] = this.corner;
-      a.depth.value = depth; a.count.value = q.ao; a.px.value.set(1 / one.width, 1 / one.height); this.draw(this.aoMat, one);
+      a.depth.value = depth; a.count.value = q.ao; this.draw(this.aoMat, one);
       b.map.value = one.texture; b.way.value.set(1 / one.width, 0); this.draw(this.aoBlur, two);
       b.map.value = two.texture; b.way.value.set(0, 1 / one.height); this.draw(this.aoBlur, one);
       o.corner.value = one.texture; o.half_.value.set(1 / one.width, 1 / one.height);

@@ -18,6 +18,19 @@ The page needs a `#hud` and a `#plates` (names go in there, below everything els
 
 What is where: `game-hud.ts` is the only file that games import. `game-card.ts` is the card before the start, `game-board.ts` the board, `game-end.ts` the ending with `game-hero.ts` for the people on the stand and `game-paper.ts` for the confetti, and `game-bits.ts` what they share.
 
+## Hints for controls
+
+Point at a button, focus it with the keyboard or hold it with a finger to read a hint. Release after a hold and the button stays untouched. A quick tap still presses it. Move away, scroll, tap elsewhere or press Escape to dismiss the hint.
+
+Give `el` a `tip` in place of a browser `title`. Use a short label for an icon. For a choice, give the player enough detail to decide.
+
+```ts
+el("button", { tip: "Close", onclick: close }, icon);
+el("button", { tip: { name: "Shield", stats: "2 defence", text: "Protects this star and its neighbours." }, onclick: choose }, "Shield");
+```
+
+[The shared tooltip](../core/client/tooltip.ts) also exports `explain(node, hint)` for a control that already exists. Give `key` for a keyboard shortcut. It stays off touch screens. Supply `warning` when a purchase is out of reach. A readout can show its hint on a tap with `tap: "full"`. Use `tap: "short"` for a quick reminder with just the name and stats. Use `repeat: true` for buttons that already do something while held, such as turning a ship part. Mark a toolbar with `data-tip-row` to keep its other buttons clear. Keep essential instructions on screen and leave private data out of hints.
+
 ## What a frame says
 
 | Field | What it is |
@@ -29,6 +42,7 @@ What is where: `game-hud.ts` is the only file that games import. `game-card.ts` 
 | `actions` | The buttons, with one word each and their `key`. `ready` from 0 to 1 is the sweep while it cools down, `down` that it is pressed. The key hint fades once somebody used it. `how` is what the card says |
 | `heads` | Where the top of every head is on the screen. The kit keeps names apart. You are an arrow in your own colour |
 | `clock` | Seconds left, or null. The last ten are red, and tick |
+| `music` | Optional. Choose a `theme`, give `left` in seconds if the action ends before the clock, or set `from` to change when the tune starts. Use `false` for silence |
 | `line` | What is going on, in a few words. A changing number like altitude updates in place. New words make the line pop in |
 | `badge` | A word above somebody's head |
 | `own` | The game has a panel of its own at the top in the middle, so there is no clock and no line. Give that panel the class `gh-own`, and it stands in the right place on every screen. With `side` it is at the left |
@@ -52,6 +66,14 @@ Things that happen are calls:
 
 `core/client/game-signs.ts` has the symbols, also one for every law. `law-cards.ts` draws a law, the same before a round, in the party and in the war. Without a `sign`, the word on the button picks one, so look there before drawing a new one. `core/client/game-sounds.ts` has the sounds.
 
+## Music against the clock
+
+By default a timed round plays a short tune in the last 30 seconds. When the clock turns red at ten seconds the tempo rises from 120 to 144 beats a minute. At five the two voices answer twice as fast. Both stop just before the whistle. Low keeps the tune and drops the chord and shaker parts.
+
+`core/client/round-score.ts` has the four arrangements, `swing` by default, `bounce`, `drive` and `chase`. `round-music.ts` plays through the shared mixer. It reads the clock each frame, so joining late, an extra round or a change to the time limit all work without another timer. For a clock of your own, see the final toast and flash in `games/minigames/client/music.ts`.
+
+A game with its own soundtrack calls `roundMusic.own(() => music.quiet())` once. This hands it the score and tells it when to fade, even if the page stops drawing. Check `roundMusic.allowed()` before playing. This respects the music button, volume, focus, menu and practice. Musical Statues needs the room quiet when its march stops. Silent Movie has its own sound too.
+
 ## The start
 
 The card stays for nine seconds, and two more for every law and for a stake. Everybody can press or tap to say that they are ready, and when all people have, the count begins at once. When more than half of them have, the others get four more seconds before it begins. Bots are always ready. The kit does this with `sayReady()` and `isReady()` of `core/client/session.ts`, so a game only has to set the `countdown` of its mode to about nine. With a short countdown there is no row of heads.
@@ -65,6 +87,20 @@ During play each `.gh-row` has the player’s `data-id` and current `data-place`
 The podium keeps a copy of the ranked players through the finish animation. Someone leaving cannot remove a winner or promote the runner-up. A page that joined too late to know the winner can still show the remaining places.
 
 There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. Everybody who shares a place stands on that step, up to twelve people, in two rows when there are many. Don't toss a coin: nobody can see why they lost.
+
+## Instant replays
+
+When something worth a second look happens, **Replay** appears on the results screen. Tap it to watch the lead-up and the hit again at half speed. The small white mark shows when the hit lands. Tap **Skip** or press Escape to return. You can play it again while the results last. The next round always starts on time.
+
+Crumble, Splat, Elastic, Breach, Two Seats, Whoosh, Mind the Giraffe, Who Pressed STOP?!, the minigames and the races and battles between ships can pick highlights. The game favours moments that involve you. A shot from across the map, a whole group going over the edge or a goose at the wheel takes priority over a routine hit. Replays stay in this tab. They disappear when you hide the tab, reconnect or start the next round. Practice and rounds with the lights out are skipped.
+
+### Adding a highlight
+
+1. In the game's `client/highlight.ts`, export `highlight(fx, state)`. For a public effect worth showing, return a `Highlight` with the player's id, an optional second player in `by`, a short title and a rank from 1 to 3. Ignore ordinary actions. Give `at` when the action takes place somewhere other than the player's position.
+2. Create `new Replay(highlight, me)` from `core/client/replay.ts` and register `session.onResume(replay.clear)`. Call `replay.event(fx)` for the effects from the room that the player can see. Call `replay.frame(state, camera, renderer)` right after drawing the game. Use the actual match state even during practice. Call `replay.clear()` when leaving the game on the same page or when the mode has no winner.
+3. For a shared screen, return the public camera, renderer and `highlight` from the game’s `broadcast` callback. Use `record` to exclude private or hidden shots and `heat` when a new race resets the leaderboard. Without a player id on a page with `?watch`, rank 2 and 3 moments can play in a corner while the action continues. A break between replays keeps the screen clear.
+
+`replay-film.ts` copies the finished WebGL picture into small targets on the graphics card. The buttons, messages and other parts of the page stay out of it. `replay-tape.ts` keeps about 2.4 seconds of recent play plus one chosen clip. It reuses pictures and releases the rest at the finish. Low and touch screens use fewer and smaller pictures.
 
 ## What is at stake
 

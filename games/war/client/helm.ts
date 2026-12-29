@@ -55,7 +55,7 @@ export class Helm {
   private knob = el("i"); private base = el("div", { className: "helm-stick", hidden: true }, this.knob);
   private boostButton = el("button", { className: "helm-boost", ariaLabel: "Boost" }, icon("fleet"), el("span", {}, "Boost"));
   private toast = el("p", { className: "helm-say", hidden: true });
-  private count = el("button", { className: "helm-dust", ariaLabel: "Stardust shop", onclick: () => this.shop.toggle() });
+  private count = el("button", { className: "helm-dust", ariaLabel: "Stardust shop", tip: { name: "Stardust shop", text: "Spend stardust on trails and horns for your ship." }, onclick: () => this.shop.toggle() });
   private shop = new Garage((horn) => { this.counted(); if (horn) this.honk(); else helmTone("open", 0.4); });
   private board = el("div", { className: "helm-race", hidden: true }); private boarded = "";
   private race = new Race(); private star = new Star(); private beams = new Beams(); private house = el("div", { className: "helm-arrow house" }, el("i"), icon("home"));
@@ -80,7 +80,7 @@ export class Helm {
     for (let i = 0; i < n; i++) this.specks.push(new THREE.Vector3(Math.random() * 40, Math.random() * 18, Math.random() * 40));
     this.halo.visible = false; page.view.scene.add(this.halo, this.crew.obj, this.finds.obj, this.lines, this.race.obj, this.star.obj, this.beams.obj);
     try { this.race.best = JSON.parse(saved("war-race") || "null") as Race["best"]; } catch { /* nobody raced yet */ }
-    const small = (label: string, name: Parameters<typeof icon>[0], f: () => void, key: string) => el("button", { className: "helm-small", ariaLabel: label, title: label, onclick: f }, icon(name), el("kbd", {}, key));
+    const small = (label: string, name: Parameters<typeof icon>[0], f: () => void, key: string) => el("button", { className: "helm-small", ariaLabel: label, tip: { name: label, key }, onclick: f }, icon(name), el("kbd", {}, key));
     $("labels").after(this.shouts.root);
     this.card.addEventListener("pointerenter", () => { this.held = 1e12; }); this.card.addEventListener("pointerleave", () => { this.held = performance.now() + 400; }); this.card.addEventListener("pointerdown", () => { this.held = Math.max(this.held, performance.now() + FLIGHT.calm * 1000); });
     this.root.append(this.link as unknown as HTMLElement, this.edge, this.stamp, this.toast, this.board, this.count, this.shop.root, this.card, this.hint, el("div", { className: "helm-right" }, this.turnButton, el("div", { className: "helm-fun" }, small("Honk", "honk", () => this.honk(), "E"), small("Wave", "wave", () => this.wave(), "Q")), this.boostButton), this.base);
@@ -443,8 +443,8 @@ export class Helm {
       if (look) {
         const colors = this.page.colors(), color = look.side >= 0 ? colors[look.side] : "#aab6d8";
         this.card.style.setProperty("--own", color);
-        const small = (a: Act) => (a.cost ? [amount(a.cost[0], a.cost[1])] : a.n ? [el("em", {}, String(a.n))] : []), button = (a: Act) => el("button", { className: `${a.main ? "main" : "wide"}${a.on ? " on" : ""}`, disabled: !!a.off, onclick: () => this.act(a) }, icon(a.icon), el("span", {}, a.text), ...small(a));
-        const round = (a: Act) => el("button", { className: `round${a.on ? " on" : ""}`, disabled: !!a.off, title: a.text, ariaLabel: a.text, onclick: () => this.act(a) }, el("i", {}, icon(a.icon), ...(a.n ? small(a) : [])), el("span", {}, a.short!), ...(a.cost ? small(a) : []));
+        const small = (a: Act) => (a.cost ? [amount(a.cost[0], a.cost[1])] : a.n ? [el("em", {}, String(a.n))] : []), button = (a: Act) => el("button", { className: `${a.main ? "main" : "wide"}${a.on ? " on" : ""}`, disabled: !!a.off, tip: a.cost && { name: a.text, stats: a.cost.join(" ") }, onclick: () => this.act(a) }, icon(a.icon), el("span", {}, a.text), ...small(a));
+        const round = (a: Act) => el("button", { className: `round${a.on ? " on" : ""}`, disabled: !!a.off, tip: { name: a.text, stats: a.cost?.join(" ") }, ariaLabel: a.text, onclick: () => this.act(a) }, el("i", {}, icon(a.icon), ...(a.n ? small(a) : [])), el("span", {}, a.short!), ...(a.cost ? small(a) : []));
         const lord = look.side >= 0 ? seen.war.sides[look.side].people[0] : "", wide = look.acts.filter((a) => !a.short), rest = look.acts.filter((a) => a.short).slice(0, 5);
         this.card.replaceChildren(
           el("header", {}, ...(look.game ? [gameIcon(look.game)] : []), el("div", {}, el("b", {}, look.title), el("small", {}, look.game ? gameName(look.game) : look.owner)), ...(lord ? [el("figure", { ariaLabel: look.owner }, portrait(this.page.color(lord), this.page.skin(lord)))] : [])),

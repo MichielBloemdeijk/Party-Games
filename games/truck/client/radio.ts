@@ -1,5 +1,6 @@
+import { urgency } from "../../../core/client/round-score.ts";
 import { speaker } from "../../../core/client/audio.ts";
-import { tune } from "../../../core/client/menu-sounds.ts";
+import { roundMusic } from "../../../core/client/round-music.ts";
 import type { TruckState } from "../schema.ts";
 import { brass, fade, note, reed, sine, soft, sounds, type Sheet } from "./synth.ts";
 
@@ -44,15 +45,22 @@ const STAGE: Record<string, string[]> = { dusk: ["crate", "late"], rush: ["late"
 
 /** The radio in your cab. It plays what fits the shift, and a goose behind the wheel keeps changing the station. */
 export class Radio {
+  constructor() { roundMusic.own(() => this.silence()); }
   /** What plays now. */
   song = ""; loud = 0.57;
-  private tools: Partial<Record<Tool, AudioBuffer[]>> = {}; private box: GainNode | null = null; private bar = 0; private next = 0; private turn = 0; private stage = ""; private asked = ""; private bend = 0; private goose = 0; private quiet = 0;
+  private tools: Partial<Record<Tool, AudioBuffer[]>> = {}; private box: GainNode | null = null; private bar = 0; private next = 0; private turn = 0; private stage = ""; private asked = ""; private bend = 0; private goose = 0;
+  private silence(): void {
+    // The rest of the bar is already scheduled. A new fader leaves it behind.
+    if (!this.box) return;
+    this.box.gain.setTargetAtTime(0, this.box.context.currentTime, 0.015);
+    this.box = null;
+    this.next = this.bar = 0; this.asked = "";
+  }
   private open(): { c: AudioContext; to: GainNode } | null {
     const s = speaker(); if (!s) return null;
     if (!this.box) {
       // It comes out of a small speaker in a door.
       const low = s.c.createBiquadFilter(), high = s.c.createBiquadFilter(), g = s.c.createGain(); low.type = "highpass"; low.frequency.value = 95; high.type = "lowpass"; high.frequency.value = 6200; g.gain.value = 0; g.connect(low).connect(high).connect(s.to); this.box = g;
-      for (const [k, [long, make]] of Object.entries(TOOLS) as [Tool, [number, (s: Sheet) => void]][]) this.tools[k] = sounds(long, (q) => { make(q); q.top(0.8); }, k === "dj" ? 3 : 1);
     }
     return { c: s.c, to: this.box };
   }
@@ -69,23 +77,29 @@ export class Radio {
   skip(): void { this.turn++; this.asked = ""; }
   /** `on` is how much of it you hear. `gold`: you pull the golden one. `goose`: somebody else has the button. */
   update(state: TruckState, on: number, gold: boolean, goose: boolean, dt: number): void {
-    const s = this.open(); if (!s) return;
-    const now = s.c.currentTime, want = tune.on ? on * this.loud : 0; s.to.gain.setTargetAtTime(want, now, 0.35); this.bend = Math.max(0, this.bend - dt * 0.9);
-    if (want <= 0) { this.quiet += dt; if (this.quiet > 1.5) this.next = 0; return; }
-    this.quiet = 0;
+    // Prepare the instruments once, while there is still a start card or a lobby.
+    if (!this.tools.bass && speaker()) {
+      for (const [k, [long, make]] of Object.entries(TOOLS) as [Tool, [number, (s: Sheet) => void]][]) this.tools[k] = sounds(long, (q) => { make(q); q.top(0.8); }, k === "dj" ? 3 : 1);
+    }
+    this.bend = Math.max(0, this.bend - dt * 0.9);
+    const s = on && this.loud > 0 && roundMusic.allowed() ? this.open() : null;
+    if (!s) return this.silence();
+    const now = s.c.currentTime;
+    s.to.gain.setTargetAtTime(on * this.loud, now, 0.35);
     if (goose) { if ((this.goose -= dt) < 0) { this.goose = 1.1 + Math.random() * 0.9; this.turn += 1 + Math.floor(Math.random() * 3); this.asked = ""; } } else this.goose = 0.4;
+    const rush = state.phase === "playing" && state.stage === "shift" ? urgency(state.clock) : 0;
     const stage = gold ? "gold" : (state.weather in STAGE ? state.weather : "dusk"); if (stage !== this.stage) { this.stage = stage; this.turn = 0; this.asked = ""; }
     const all = goose ? Object.keys(SONGS) : gold ? ["ball"] : STAGE[stage], name = all[this.turn % all.length];
     if (name !== this.asked) {
       this.asked = name; this.song = name; const at = Math.max(now + 0.03, goose ? now + 0.03 : this.next); this.hit(s.c, "static", at, AT + Math.random() * 6);
-      if (!goose && this.next) { this.hit(s.c, "dj", at + 0.45); this.next = at + 3.2; } else this.next = at + 0.42;
+      if (!rush && !goose && this.next) { this.hit(s.c, "dj", at + 0.45); this.next = at + 3.2; } else this.next = at + 0.42;
       this.bar = goose ? Math.floor(Math.random() * 12) : 0;
     }
     if (this.next < now - 0.5) this.next = now + 0.05;
-    const song = SONGS[this.song]; while (this.next < now + 0.3) { this.play(s.c, song, this.bar, this.next); this.next += 240 / song.bpm; if (++this.bar >= song.tune.length * 2) { this.turn++; this.bar = 0; this.asked = all.length > 1 ? "" : this.asked; break; } }
+    const song = SONGS[this.song]; while (this.next < now + 0.3) { this.next += this.play(s.c, song, this.bar, this.next, rush); if (++this.bar >= song.tune.length * 2) { this.turn++; this.bar = 0; this.asked = all.length > 1 ? "" : this.asked; break; } }
   }
-  private play(c: AudioContext, S: Song, bar: number, at: number): void {
-    const n = S.tune.length, b = bar % n, again = bar >= n, half = 30 / S.bpm, swing = S.swing ?? 0.5, when = (e: number) => at + (Math.floor(e / 2) * 2 + (e % 2 ? swing * 2 : 0)) * half, pitch = (step: number) => S.key + S.scale[(((step - 1) % 7) + 7) % 7] + 12 * Math.floor((step - 1) / 7), chord = Number(S.bars.split(" ")[b]), root = pitch(chord) - (chord > 4 ? 12 : 0), three = [pitch(chord), pitch(chord + 2), pitch(chord + 4)], hit = (k: Tool, e: number, p?: number, long?: number, level = 1) => this.hit(c, k, when(e), p, long, level), last = b % 8 === 7;
+  private play(c: AudioContext, S: Song, bar: number, at: number, rush: number): number {
+    const n = S.tune.length, b = bar % n, again = bar >= n, half = 30 / (S.bpm * (1 + rush * 0.09)), swing = S.swing ?? 0.5, when = (e: number) => at + (Math.floor(e / 2) * 2 + (e % 2 ? swing * 2 : 0)) * half, pitch = (step: number) => S.key + S.scale[(((step - 1) % 7) + 7) % 7] + 12 * Math.floor((step - 1) / 7), chord = Number(S.bars.split(" ")[b]), root = pitch(chord) - (chord > 4 ? 12 : 0), three = [pitch(chord), pitch(chord + 2), pitch(chord + 4)], hit = (k: Tool, e: number, p?: number, long?: number, level = 1) => this.hit(c, k, when(e), p, long, level), last = b % 8 === 7;
     // The second time another instrument has the tune, and the first one answers above it.
     const parts = S.tune[b].split(" "); parts.forEach((q, e) => { if (q === "." || q === "-") return; let long = 1; while (parts[e + long] === "-") long++; const p = pitch(Number(q)); hit(again ? S.second : S.lead, e, p, long * half * 0.95, 1); if (again && b >= 8) hit(S.lead, e, pitch(Number(q) + 2), long * half * 0.95, 0.6); });
     if (S.band === "polka" || S.band === "grass") {
@@ -104,5 +118,8 @@ export class Radio {
     } else {
       for (let e = 0; e < 8; e++) hit("bass", e, root + (e % 2 ? 12 : 0), half * 0.8, 0.85); for (let e = 0; e < 8; e += 2) { hit("kick", e); hit("hat", e + 1, AT - 3, 9, 2); } hit("clap", 2); hit("clap", 6); for (const e of [1, 3, 5, 7]) for (const p of three) hit("keys", e, p + 12, half * 0.7, 0.4);
     }
+    // Change tempo on bar lines so even a new station stays in time.
+    if (rush) for (const e of rush === 1 ? [3, 7] : [1, 3, 5, 6, 7]) hit("clap", e, AT + 4, 9, 0.75);
+    return 8 * half;
   }
 }

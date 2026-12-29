@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -123,18 +123,23 @@ test("only people count as opponents, and only while a match is played", () => {
   const sim = crumble.create({ content: crumble.store.defaultContent(), rng: rngFrom(1), emit: () => {}, tell: () => {} }) as any, tally = new Tally(some, crumble.store), warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   sim.setBots(1); sim.toLobby(); sim.addPlayer(ann, "Ann"); sim.addPlayer(bob, "Bob"); sim.addPlayer("guest", "Guest"); sim.setMode("korace"); sim.startMatch();
   const bot = [...sim.state.players].find(([, p]: any) => p.bot)![0], out = (by: string, id: string) => tally.see({ k: "out", by, id } as never, sim);
-  tally.start(sim); out(ann, bob);
+  const hits: string[][] = [];
+  tally.onRival = (by, id) => hits.push([by, id]);
+  sim.setMode("practice"); tally.start(sim); out(ann, bob);
+  sim.setMode("korace"); tally.start(sim); out(ann, bob);
   sim.state.phase = "playing";
   out(ann, bob); out(ann, bob); out(ann, bot); out(bot, ann); out(ann, bob); out("", ann); out(ann, ann); out(bob, "guest"); out("guest", bob);
   for (const n of [3, 9, 5]) tally.see({ k: "far", id: ann, n } as never, sim);
   const r = { players: [] } as unknown as MatchResult;
   // Being taken out by a bot ends a streak, but is not held against you.
   expect(tally.result(r, sim)).toEqual({ fair: 2, stats: { [ann]: { ko: 3, streak: 2, out: 2, far: 9 }, [bob]: { out: 4 } }, beaten: [[ann, bob, 3]] });
+  expect(hits).toEqual([[ann, bob], [ann, bob], [ann, bob]]);
   expect(warn).toHaveBeenCalledTimes(1);
   // In a team it is an accident. A setting counts for the whole match, also when it is put back.
   sim.setMode("teamkorace"); tally.start(sim); sim.state.phase = "playing";
   for (const id of [ann, bob]) sim.state.players.get(id).team = 1;
   out(ann, bob);
+  expect(hits).toHaveLength(3);
   sim.content.world.main.speedScale = 4; tally.check(sim);
   sim.content.world.main.speedScale = 1; tally.check(sim);
   expect(tally.result(r, sim)).toEqual({ fair: 0, stats: { [bob]: { out: 1 } }, beaten: [] });
@@ -209,6 +214,47 @@ test("which matches count", () => {
   h.add(match([place(ann, 1), place(bob, 2, { came: 0.4 })]));
   expect(count()).toBe(3);
 });
+test("a stand-in bot keeps the seat in War without earning prizes or a ranking for its owner", () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 28, 2), toFake: ["Date"] });
+  const { h, ranking } = open(), badges: string[] = [];
+  onTestFinished(() => h.close());
+  h.onCollection = (n) => { if (n.player === ann) badges.push(...n.list.map((b) => b.id)); };
+  h.report({ k: "player", game: "ship", collection: true, id: ann, name: "Ann", skin: "", color: 1, cls: "" });
+  const seat = place(ann, 1, { bot: true });
+  for (let i = 0; i < 10; i++) h.report(match([seat, place(bob, 2)]));
+  expect(badges).toEqual([]);
+  expect(ranking()).toEqual([]);
+  expect(h.matches(1)[0].players[0]).toMatchObject({ bot: true, id: "" });
+  expect(seat.id).toBe(ann);
+  expect(h.listing(bob, {})[""].find((a) => a.title === "One more, then bed")?.earned).toBe(true);
+});
+
+test("old stand-ins are excluded from finishes and teammate counts while earlier badges stay unlocked", () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 28, 20), toFake: ["Date"] });
+  const dir = mkdtempSync(join(tmpdir(), "bot-seats-")), file = join(dir, "history.db");
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const first = open(file);
+  for (let i = 0; i < 9; i++) first.h.add(match([place("bot1", 1, { bot: true, team: 1 }), place(bob, 1, { team: 1 }), place(cat, 2, { team: 2 })], { teams: true }));
+  first.h.close();
+  // Older saves recorded the absent player's id on the bot's results.
+  const old = new DatabaseSync(file);
+  old.prepare("UPDATE results SET player = ? WHERE bot").run(ann);
+  old.prepare("INSERT INTO achievements VALUES (?, '', 'night', 1, ?)").run(ann, new Date().toISOString());
+  old.close();
+  const { h, stat } = open(file);
+  onTestFinished(() => h.close());
+  expect(stat("matches").Ann).toBeUndefined();
+  expect(h.matches(1)[0].players.find((p) => p.bot)?.id).toBe("");
+  h.add(duel(ann, bob, { game: "splat" }));
+  const badge = (player: string, title: string) => h.listing(player, {})[""].find((a) => a.title === title)!;
+  expect(badge(ann, "World tour").times).toBe(1);
+  expect(badge(ann, "Social butterfly").times).toBe(0);
+  expect(badge(bob, "Social butterfly").times).toBe(0);
+  expect(badge(ann, "One more, then bed").earned).toBe(false);
+  expect(badge(bob, "One more, then bed").earned).toBe(true);
+  expect(badge(ann, "Night shift").earned).toBe(true);
+});
+
 test("leaving is losing, except the first time of an evening and for whoever was out for good", () => {
   vi.useFakeTimers({ now: new Date(2026, 4, 1, 21), toFake: ["Date"] });
   const { h, stat, show } = open(), leave = (p: ReturnType<typeof gone>) => h.add(match([place(ann, 1), place(cat, 2)], { left: [p] })), lasts = () => stat("lasts").Bob ?? [0, 0];
@@ -298,3 +344,44 @@ test("years of matches are no problem", () => {
   console.log(ms);
   expect(ms).toBeLessThan(400);
 }, 60_000);
+
+test("duels continue across games and a restart until the next evening", () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 28, 23), toFake: ["Date"] });
+  const file = join(tmpdir(), `party-rivals-${process.pid}.db`);
+  let { h } = open(file);
+  onTestFinished(() => { h.close(); for (const f of [file, `${file}-wal`, `${file}-shm`]) rmSync(f, { force: true }); });
+  const hit = (by: string, id: string, game = "crumble") => h.report({ k: "rival", room: "r", game, mode: "one", what: "Knockouts", by, id });
+  hit(ann, ann); hit("bot", ann); hit(ann, "");
+  expect(h.rivals(ann).list).toEqual([]);
+  expect(hit(ann, bob)).toEqual([]);
+  hit(cat, ann);
+  expect(hit(ann, bob)).toMatchObject([{ run: 2, score: 2, against: 0, nemesis: true }]);
+  h.close();
+  vi.setSystemTime(new Date(2026, 11, 29, 1));
+  h = new History(file);
+  expect(hit(ann, bob, "breach")).toMatchObject([{ run: 3, previous: { game: "crumble" } }]);
+  expect(hit(bob, ann, "breach")).toMatchObject([{ run: 1, score: 1, against: 3, nemesis: false }]);
+  // The totals from the match must not count the same knockouts a second time.
+  h.report(duel(bob, ann, { tally: { beaten: [[ann, bob, 3], [bob, ann, 1]] } }));
+  expect(h.rivals(bob).list).toMatchObject([{
+    who: { name: "Ann" }, nemesis: true, last: { game: "breach" }, wins: [1, 0], hits: [1, 3], best: [1, 3], run: [1, 0], revenge: [1, 0],
+    games: [{ game: "crumble", hits: [0, 2] }, { game: "breach", hits: [1, 1] }, { game: "crumble", wins: [1, 0] }],
+  }]);
+  hit(cat, ann); hit(bob, ann);
+  expect(h.rivals(ann).list.map((p) => [p.who.name, p.nemesis])).toEqual([["Bob", true], ["Cat", false]]);
+  vi.setSystemTime(new Date(2026, 11, 29, 6));
+  expect(h.rivals(ann).list).toEqual([]);
+  expect(hit(ann, bob)).toEqual([]);
+});
+
+test("places compare two finishers even in a game without knockouts, excluding teammates, bots and late arrivals", () => {
+  const { h } = open();
+  h.add(match([place(ann, 1), place(bob, 1), place(cat, 2, { bot: true }), place(dan, 3, { came: 0.6 })]));
+  h.add(match([place(ann, 2, { team: 1 }), place(bob, 1, { team: 2 }), place(cat, 2, { team: 1 })], { game: "heist", teams: true }));
+  h.add(duel(ann, bob, { game: "heist" }));
+  const r = duel(ann, dan);
+  if (r.k === "match") r.result.allies = [[dan, ann]];
+  h.add(r);
+  expect(h.rivals(ann).list).toMatchObject([{ who: { name: "Bob" }, nemesis: false, wins: [1, 1], ties: 1, hits: [0, 0] }]);
+  h.close();
+});

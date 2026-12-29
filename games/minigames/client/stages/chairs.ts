@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS, Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -204,7 +205,7 @@ export class ChairStage extends Stage {
   }
   override update(dt: number): void {
     super.update(dt);
-    const s = this.k.state(), p = s.players.get(this.k.me), a = this.k.actor(this.k.me), t = this.time, r = s.r, k = r / 24, c = course(r);
+    const s = this.k.state(), id = this.k.watch?.focus ?? this.k.me, p = s.players.get(id), a = this.k.actor(id), t = this.time, r = s.r, k = r / 24, c = course(r);
     // Foam on the floor
     let n = 0; for (const f of s.things.values()) if (f.kind === "foam" && n < 100) { const w = f.r, h = 0.24 + 0.52 * Math.min(1, f.r / 0.95); this.foam.set(n, f.x, 0.012 + (n % 7) * 0.002, f.y, f.a, w, h, w); n++; } this.foam.show(n);
     this.paper.update(t, dt); this.crowd.update(t, dt); if (s.phase === "lobby" || (s.phase === "playing" && s.timer < 2.5)) this.crowd.joy = Math.max(this.crowd.joy, 0.3);
@@ -220,7 +221,9 @@ export class ChairStage extends Stage {
     if (a && p) { const e = this.ahead(a.x, a.y, wayOf(p.tag), innerWidth < innerHeight ? 9 : 7), k = 1 - Math.exp(-5 * dt); this.lead.x += (e.x - a.x - this.lead.x) * k; this.lead.z += (e.y - a.y - this.lead.z) * k; }
     const C = this.k.content().chairs.main, open = cutOpen(s.timer, s.beat, C.cutOpen, C.cutEvery), soon = cutOpen(s.timer + 1.2, s.beat, C.cutOpen, C.cutEvery) !== open ? 1 : 0, mid = cutAt(c, c.cut.long / 2);
     this.passage.update(dt, t, open && s.phase !== "lobby", soon, this.k.near(mid.x, mid.y) * 0.6, this.inDoor);
-    this.flags.show(); this.race(p, a, dt);
+    this.flags.show();
+    if (this.k.watch) { this.race(undefined, undefined, dt); this.arrow.visible = false; return; }
+    this.race(p, a, dt);
     this.arrow.visible = !!p?.alive && !p.hold && s.phase !== "lobby" && !!a;
     this.late -= dt; this.newsFor -= dt;
     if (p?.alive && a) this.meet(p, a, dt);
@@ -345,8 +348,8 @@ export class ChairStage extends Stage {
     if (f.what === "jam") { const v = f.n / 10; noise("paper", this.k.near(f.x, f.y) * 0.8, 0.8); noise("thud", this.k.near(f.x, f.y) * 0.25, 1.8); this.paper.spill(f.x, 1.2, f.y, this.k.mobile ? 6 : 13, Math.cos(f.a) * v * 1.6, Math.sin(f.a) * v * 1.6); this.bits.throw(f.x, 1.2, f.y, 5, "#ffffff", { speed: 3, up: 5, size: 0.1 }); return true; }
     if (f.what === "in" && mine) { noise("whoosh", 0.7, 1.2); this.tell("Short cut!", 1.2); F.ring(f.x, f.y, 2, "#cdb0ff", 0.35); }
     if (f.what === "outof" && mine) { noise("coin", 0.5, 1.2); this.zoom = 0.7; }
-    if (f.what === "crash") { noise("screech", Math.max(near, this.k.near(f.x, f.y) * 0.6)); noise("thud", Math.max(near, 0.4)); F.star(f.x, 1, f.y, 1.1, "#fff0a0", 0.2); F.sparks(f.x, 0.8, f.y, 22, "#ffd98a", { speed: 11, up: 5 }); this.paper.spill(f.x, 0.6, f.y, this.k.mobile ? 6 : 14, Math.cos(f.a) * 4, Math.sin(f.a) * 4); F.ring(f.x, f.y, 2.6, "#ffffff", 0.3); if (a) a.hero.act("hit"); if (mine || this.k.near(f.x, f.y) > 0.8) F.shake(mine ? 0.45 : 0.2); if (mine) navigator.vibrate?.(90); this.crowd.joy = 0.8; }
-    if (f.what === "close") { noise("whoosh", near); if (mine) { noise("coin", 0.7, 1.15); F.ring(f.x, f.y, 1.8, "#8dffd0", 0.35); F.sparks(f.x, 1, f.y, 10, "#8dffd0", { speed: 6, up: 4 }); this.zoom = f.n ? 1 : 0.4; if (f.n) { noise("cheer", 0.4, 1.2); F.flash(f.x, f.y, 2.4, "#8dffd0", 0.3); F.shake(0.25); this.bits.throw(f.x, 0.8, f.y, 14, "#ffffff", { speed: 5, up: 5, size: 0.11 }); navigator.vibrate?.(40); } } }
+    if (f.what === "crash") { noise("screech", Math.max(near, this.k.near(f.x, f.y) * 0.6)); noise("thud", Math.max(near, 0.4)); F.star(f.x, 1, f.y, 1.1, "#fff0a0", 0.2); F.sparks(f.x, 0.8, f.y, 22, "#ffd98a", { speed: 11, up: 5 }); this.paper.spill(f.x, 0.6, f.y, this.k.mobile ? 6 : 14, Math.cos(f.a) * 4, Math.sin(f.a) * 4); F.ring(f.x, f.y, 2.6, "#ffffff", 0.3); if (a) a.hero.act("hit"); if (mine || this.k.near(f.x, f.y) > 0.8) F.shake(mine ? 0.45 : 0.2); if (mine) buzz(90); this.crowd.joy = 0.8; }
+    if (f.what === "close") { noise("whoosh", near); if (mine) { noise("coin", 0.7, 1.15); F.ring(f.x, f.y, 1.8, "#8dffd0", 0.35); F.sparks(f.x, 1, f.y, 10, "#8dffd0", { speed: 6, up: 4 }); this.zoom = f.n ? 1 : 0.4; if (f.n) { noise("cheer", 0.4, 1.2); F.flash(f.x, f.y, 2.4, "#8dffd0", 0.3); F.shake(0.25); this.bits.throw(f.x, 0.8, f.y, 14, "#ffffff", { speed: 5, up: 5, size: 0.11 }); buzz(40); } } }
     if (f.what === "lap" && mine && f.n === this.k.state().clock - 1) { this.late = 2.5; sound("ding", 1); }
     if (f.what === "lap") { this.crowd.joy = 1.2; if (mine) { play("win", 0.4); noise("cheer", 0.35); F.flash(f.x, f.y, 2, "#ffe27a", 0.3); F.confetti(f.x, 1, f.y, 20, { up: 7, speed: 4 }); } }
     if (f.what === "alarm") { for (const i of [0, 1, 2]) setTimeout(() => { if (this.root.parent) noise("alarm", 0.4); }, i * 950); F.shake(0.15); }
@@ -354,7 +357,7 @@ export class ChairStage extends Stage {
       const c = course(this.k.state().r), s0 = spotOn(c, 0), col = f.n === 1 ? "#ffd23e" : f.n === 2 ? "#e6eefc" : f.n === 3 ? "#ffb070" : "#ffffff"; this.crowd.joy = 2.5; this.came.set(f.id, this.time); this.pops.show(nth(f.n), col, f.x, 2.9, f.y, mine ? 3.6 : f.n < 4 ? 2 : 1.4, mine ? 1.5 : 0.9);
       const best = f.n < 4, side = this.k.mobile ? 4 : 8; for (const q of [-1, 1]) F.confetti(s0.x + q * 2.2, 2.6, s0.y - s0.w, best ? 34 : 14, { up: 8, speed: 5 }); F.sparks(f.x, 1, f.y, best ? 26 : 12, col, { speed: 10, up: 7, life: 0.5 }); this.bits.throw(f.x, 0.8, f.y, best ? 26 : 12, "#ffffff", { speed: 7, up: 7, size: 0.13 }); this.paper.spill(f.x, 0.6, f.y, this.k.mobile ? 8 : 20, Math.cos(f.a) * 5, 0); F.dust(f.x, f.y, best ? 9 : 5, { color: "#ffffff", speed: 6, size: 0.7 }); for (const q of [-1, 1]) F.smoke(s0.x + q * 0.4, 0.4, s0.y + q * (s0.w - 0.2), 6, "#ffffff", { a: -q * Math.PI / 2, cone: 0.5, speed: 8, up: 3, size: 0.5, life: 0.6, alpha: 0.9 });
       // Everybody takes a picture.
-      for (let i = 0; i < side; i++) setTimeout(() => { if (this.root.parent) F.glow(s0.x + (Math.random() - 0.5) * 11, 1.3 + Math.random() * 0.5, s0.y - s0.w - 0.9 - Math.random(), 1.1, "#ffffff", 0.09); }, i * 90 + Math.random() * 60); play(mine ? "win" : "ko", mine ? 1 : 0.45); noise("cheer", mine || f.n === 1 ? 0.8 : 0.4); if (mine || f.n === 1) { noise("bell", 0.6); F.shake(mine ? 0.5 : 0.2); } if (mine) navigator.vibrate?.(150);
+      for (let i = 0; i < side; i++) setTimeout(() => { if (this.root.parent) F.glow(s0.x + (Math.random() - 0.5) * 11, 1.3 + Math.random() * 0.5, s0.y - s0.w - 0.9 - Math.random(), 1.1, "#ffffff", 0.09); }, i * 90 + Math.random() * 60); play(mine ? "win" : "ko", mine ? 1 : 0.45); noise("cheer", mine || f.n === 1 ? 0.8 : 0.4); if (mine || f.n === 1) { noise("bell", 0.6); F.shake(mine ? 0.5 : 0.2); } if (mine) buzz(150);
     }
     return true;
   }

@@ -12,7 +12,9 @@ import type { ElasticState, Fx, Player } from "../schema.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Content } from "../spec.ts";
 import { BandsView, DANGLE } from "./bands.ts";
+import type { BandShot } from "./shot.ts";
 import { Stage } from "./stage.ts";
+import { band } from "./sounds.ts";
 
 /** From above a hat is most of what you see, so it is always a lighter shade of the team and never the colour of another one. */
 const PALE = 0.5, dressed = new Map<string, SkinDef>();
@@ -31,6 +33,8 @@ export class View {
   readonly bands: BandsView;
   private actors = new Map<string, Actor>();
   private focus = new THREE.Vector3();
+  /** TV frames the entire band. The normal camera stays with the player. */
+  shot: BandShot | null = null;
   /** The camera is there at once. */
   private cut = false;
   /** In practice everything happens in one spot, so the camera stays close to it. */
@@ -64,6 +68,11 @@ export class View {
   }
 
   private moveCamera(state: ElasticState, content: Content, me: string, pos: Pos, heading: Point, dt: number, overview: boolean): void {
+    if (this.shot) {
+      const { x, y, height, back, lift, turn } = this.shot;
+      this.focus.set(x, height, y);
+      return this.stage.aim(x, y, height, back, lift, turn);
+    }
     const V = content.view.main, self = state.players.get(me), aspect = innerWidth / Math.max(1, innerHeight);
     // On upright phones, move back so that the view is still wide enough.
     let x = 0, y = 0, height = V.height * Math.min(1.55, Math.max(0.82, 0.73 / aspect));
@@ -181,19 +190,21 @@ export class View {
         F.star(at.x, 1, at.y, 1.15);
         if (mine) F.shake(Math.min(0.7, 0.12 + f.power * 0.09));
         else if (f.by === me) F.shake(Math.min(0.35, f.power * 0.06));
-        play("hit", mine || f.by === me ? 1 : near * 0.6, f.power);
+        band("hit", mine || f.by === me ? 1 : near * 0.6, f.power);
         break;
-      case "yank":
+      case "yank": {
+        let saved = false;
         a?.body.act("throw");
         F.ring(at.x, at.y, 1.65, colorOf(state.players.get(f.id)), 0.29);
         for (const to of f.to) {
           const b = this.actors.get(to);
           // Lines along the band, towards the one who pulls.
-          if (b && b.low > 0.25) F.confetti(at.x, 1, at.y, 15);
+          if (b && b.low > 0.25) { saved = true; F.confetti(at.x, 1, at.y, 15); }
           if (b) for (let i = 1; i < 8; i++) F.burst(b.x + ((at.x - b.x) * i) / 8, 0.6, b.y + ((at.y - b.y) * i) / 8, 1, "#ffffff", { a: Math.atan2(at.y - b.y, at.x - b.x), cone: 0.3, speed: 6, up: 0.8, life: 0.25, size: 0.16 });
         }
-        play("dash", mine || f.to.includes(me) ? 1 : near * 0.6);
+        band(saved ? "save" : "yank", mine || f.to.includes(me) ? 1 : near * 0.6);
         break;
+      }
       case "fall": if (mine) { F.shake(0.4); play("down"); } play("fall", mine ? 1 : near); break;
       case "out": if (f.by && state.players.get(f.by)?.team === state.players.get(me)?.team) play("ko"); break;
     }

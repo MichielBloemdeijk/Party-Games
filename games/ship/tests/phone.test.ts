@@ -131,6 +131,25 @@ there("the menu never comes back by itself after you join, however often you do 
   await device.close();
 }, 240_000);
 
+test.skipIf(!browser)("locked ship prizes explain what to earn on a narrow phone and in landscape", { concurrent: false, timeout: 90_000 }, async () => {
+  const page = await browser!.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  try {
+    await page.addInitScript(() => localStorage.setItem("keeper:ship-help", "seen"));
+    await page.goto(`${url}/ship?as=keeper#join`);
+    await page.locator("#home-prizes").waitFor({ timeout: 60_000 });
+    await page.locator("#home-prizes").tap();
+    const prizes = page.locator("#panel.prize-room");
+    await prizes.getByRole("button", { name: /Showcase/ }).tap();
+    await prizes.getByRole("button", { name: /Grand orbit, Trophy, Locked/ }).tap();
+    await prizes.getByText("Earn achievements in 3 different games.").waitFor();
+    expect(await prizes.locator(".use-prize").count()).toBe(0);
+    for (const size of [{ width: 320, height: 568 }, { width: 640, height: 320 }]) {
+      await page.setViewportSize(size);
+      expect(await prizes.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]), `showcase at ${size.width}`).toEqual([0, 0]);
+    }
+  } finally { await page.close(); }
+});
+
 // Run after the other visitors have left. Changing the mode affects everyone on this server.
 test.skipIf(!browser)("the host can return from the podium to the ships and visit friends", { concurrent: false, timeout: 120_000 }, async () => {
   const page = await browser!.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
