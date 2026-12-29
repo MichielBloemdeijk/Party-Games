@@ -10,7 +10,7 @@ afterAll(async () => { await browser?.close(); await site?.close(); });
 
 /** Everything on the screen that is wrong for a thumb: what overlaps, what sticks out and what belongs to a keyboard. */
 const faults = (page: Page) => page.evaluate(() => {
-  const all = [...document.querySelectorAll<HTMLElement>("#info button, #bar button, #acts button, .sight, #way, #tip, .act, .stick, .plate, .post")].map((e) => ({ name: e.textContent || e.className, round: e.matches(".act, .stick"), r: e.getBoundingClientRect(), seen: getComputedStyle(e).visibility !== "hidden" })).filter(({ r, seen }) => r.width > 0 && seen), out: string[] = [];
+  const all = [...document.querySelectorAll<HTMLElement>("#info button, #bar button, #acts button, .sight, #way, #tip, .act, .stick, .plate, .signpost")].map((e) => ({ name: e.textContent || e.className, round: e.matches(".act, .stick"), r: e.getBoundingClientRect(), seen: getComputedStyle(e).visibility !== "hidden" })).filter(({ r, seen }) => r.width > 0 && seen), out: string[] = [];
   for (const { name, r } of all) if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`${name} sticks out`);
   all.forEach((a, i) => { for (const b of all.slice(i + 1)) {
     const over = a.round && b.round ? Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8 : a.r.left < b.r.right - 2 && b.r.left < a.r.right - 2 && a.r.top < b.r.bottom - 2 && b.r.top < a.r.bottom - 2;
@@ -90,6 +90,19 @@ there("a phone gets buttons for thumbs from the start", async () => {
     await page.screenshot({ path: `test-results/ship-places-${size.width}.png` });
     expect(await faults(page), `with the list of places, ${size.width} wide`).toEqual([]);
     await page.evaluate(() => document.getElementById("way")!.click());
+  }
+  // The sticker strip can scroll sideways. The mailbox itself must fit the screen.
+  await page.evaluate(() => { const s = (window as any).ship; s.order({ k: "planet", id: s.me }); });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.locator("#postcards").tap();
+  const mail = page.locator("#panel.post");
+  await mail.getByRole("textbox").fill("Have a great race!");
+  await mail.getByRole("button", { name: "Post it" }).tap();
+  await page.locator("#postcards").tap();
+  await mail.getByText("Have a great race!").waitFor();
+  for (const size of [{ width: 360, height: 640 }, { width: 640, height: 360 }]) {
+    await page.setViewportSize(size);
+    expect(await mail.evaluate((e) => e.scrollWidth - e.clientWidth), `mailbox at ${size.width}`).toBe(0);
   }
   expect(errors).toEqual([]);
   await device.close(); await other.close();
