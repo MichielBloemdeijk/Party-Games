@@ -149,7 +149,7 @@ export class Hud {
     this.behind.update(s, content, list, { power: own.power, item: held, bag: self.bag }, racing && !self.time, o.touch); this.root.classList.toggle("alarmed", this.behind.danger > 0);
     this.root.classList.toggle("known", !o.touch && !o.practice && (self.lap > 1 || s.race > 0 || !laps)); this.root.classList.toggle("holds", !!held); this.chat -= dt;
     this.energy(content, own, self, s);
-    if (at0 && racing) { const at = view.toScreen(at0.x, at0.y, at0.z + 0.35), tall = innerWidth < innerHeight, size = tall ? innerWidth * 0.46 : innerHeight * 0.35; this.ring.update(at.x, at.y, size, own.power, this.paying, this.freeSide(at0, list, s, view), dt); this.say.at(at.x, at.y - size * 0.42); this.flying(dt, size); }
+    if (at0 && racing) { const at = view.toScreen(at0.x, at0.y, at0.z + 0.35), tall = innerWidth < innerHeight, size = tall ? innerWidth * 0.46 : innerHeight * 0.35; this.ring.update(at.x, at.y, size, own.power, this.paying, this.freeSide(at0, list, s, view), dt); this.say.at(at.x, !tall && innerHeight < 530 ? at.y + size * 0.55 : at.y - size * 0.42); this.flying(dt, size); }
     this.holding(self, held, dt); this.hint(racing && !self.time && !o.practice, own, o, dt);
     this.signals(s, content, self, waiting, playing, o); this.teach(o.practice, own, o.touch, dt);
     const full = wrong || waiting || tabled || this.worded > 0 || this.waved > 0 || (this.photo.on > 0 && self.time > 0);
@@ -188,7 +188,7 @@ export class Hud {
   /** What people do wrong in their first race: they hold W for gas, they never let go of Boost, or they never drift. */
   private hint(on: boolean, own: Shown["own"], o: Shown, dt: number): void {
     const R = o.content.drive.main, touch = o.touch; this.hinted -= dt; this.sliding = !!own.drift; this.slid = own.drift ? 0 : this.slid + dt; this.speedy = o.list.find((q) => q.mine)?.speed ?? 0;
-    this.pressed = on && o.down("gas") ? this.pressed + dt : 0; this.dry = on && o.down("boost") && !own.boosting && own.power < R.boostFrom ? this.dry + dt : 0; this.low = on && own.power < 6 && !own.boosting ? this.low + dt : own.power < 14 ? this.low : 0;
+    this.pressed = on && o.down("gas") ? this.pressed + dt : 0; this.dry = on && o.down("boost") && !own.boosting && own.power < R.boostFrom ? this.dry + dt : 0; this.low = on && own.power < 6 && !own.boosting ? this.low + dt : own.power < 8 ? this.low : 0;
     if (!on) return;
     if (this.dry > HELD) this.tip("dry", 3, "Battery empty: let go and drift", () => this.dry > 0, "bad");
     else if (this.low > EMPTY) this.tip("low", 4, "Battery empty, drift to fill it", () => this.low > 0 && !this.sliding, "bad");

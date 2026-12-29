@@ -88,7 +88,7 @@ export class Chase {
     const view = yaw + this.look * (1 - done), ahead = done ? 0.2 : 7 - front * 6.8, lx = o.x + Math.cos(view) * ahead, ly = o.y + Math.sin(view) * ahead;
     camera.up.set(0, 1, 0); camera.lookAt(lx - s * (wx * 0.6 + aside * 0.5), base + (done ? 0.7 : 0.55 + front * 0.2) + clamp(o.pitch, -0.25, 0.25) * 5 + this.dip * 0.6 + wy * 0.6, ly + c * (wx * 0.6 + aside * 0.5));
     camera.rotateZ(clamp(-p.yaw * 0.012 * Math.min(1, v / 30), -0.024, 0.024) * (1 - done));
-    this.apart += ((this.beside ? 1 : 0) - this.apart) * damp(3.2, dt); if (this.apart > 0.001) { if (tall) camera.rotateX(this.apart * 0.2); else camera.rotateY(this.apart * Math.min(0.33, 0.18 * camera.aspect)); }
+    this.apart += ((this.beside ? 1 : 0) - this.apart) * damp(3.2, dt); if (this.apart > 0.001) { if (tall) camera.rotateX(this.apart * 0.31); else camera.rotateY(this.apart * Math.min(0.33, 0.18 * camera.aspect)); }
     const wide = this.fov + this.punch * (0.4 + 0.6 * Math.min(1, V.shake)); if (Math.abs(camera.fov - wide) > 0.02) { camera.fov = wide; camera.updateProjectionMatrix(); }
   }
 
