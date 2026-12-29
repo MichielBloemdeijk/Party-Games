@@ -15,8 +15,6 @@ interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched th
 export const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1];
 /** A knock counts as the reason for this many seconds. */
 const BLAME = 4;
-/** When strokes count, bots take their time: a second of theirs lasts longer. */
-const CALM = 0.65;
 /** Whoever becomes solid on top of somebody else parts gently from them, for this many seconds. */
 const PART = 1, PART_SPEED = 2;
 
@@ -115,7 +113,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     s.clock += dt;
     for (const [id, p] of s.players) {
       const brain = this.meta.get(id)?.brain;
-      if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, this.strokes ? dt * CALM : dt), dt);
+      if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, dt), dt);
     }
     if (!this.frozen) {
       for (const [id, p] of s.players) if (p.ghost && p.shots >= this.mode.ghostShots && lies(p, this.rules)) { p.ghost = false; this.meta.get(id)!.solid = s.clock; }
