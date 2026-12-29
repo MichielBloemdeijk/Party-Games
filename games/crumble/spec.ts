@@ -33,6 +33,7 @@ export const SPEC = {
     finaleKnock: num(1.15, 1, 5, "How much further everybody flies in the last seconds"),
     ghosts: fair(anyway, bool(true, "Knocked out for the rest of the round? Then you float around and can push the others a little")),
     ghostSpeed: num(6, 1, 20),
+    ghostLeash: num(5, 1, 30, "How far a ghost can float away from the floor, or it would be out of the picture"),
     ghostPush: num(1, 0, 10, "How far a boo pushes, in units. Does no damage"),
     ghostRange: num(2, 0.5, 8, "How close a ghost has to be"),
     ghostCooldown: num(4, 0.2, 30),

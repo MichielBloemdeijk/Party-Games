@@ -250,6 +250,8 @@ describe("ghosts", () => {
     const g = haunted();
     expect(g.p("a")).toMatchObject({ alive: false, ghost: true, fall: 0 });
     expect(g.sim.state.phase).toBe("playing");
+    // Above the floor, and not where they fell.
+    expect(g.sim.solidAt(g.p("a").x, g.p("a").y)).toBe(true); expect(g.p("a").x).toBeGreaterThan(3);
     g.sim.startMatch();
     expect(g.p("a")).toMatchObject({ alive: true, ghost: false });
   });
@@ -267,9 +269,11 @@ describe("ghosts", () => {
   });
   test("ghosts float over holes and through walls, and cannot be hit", () => {
     const g = haunted();
-    Object.assign(g.p("a"), { x: 20, y: 0 });
-    g.run(1, { a: { mx: 1 } });
-    expect(g.p("a").x).toBeGreaterThan(22); expect(g.p("a").x).toBeLessThanOrEqual(24.01);
+    let edge = 0; while (g.sim.solidAt(edge, 0)) edge += 0.1;
+    Object.assign(g.p("a"), { x: edge - 1, y: 0 });
+    g.run(3, { a: { mx: 1 } });
+    // Over the edge, but not so far that you no longer see the floor.
+    const leash = g.sim.content.world.main.ghostLeash; expect(g.p("a").x).toBeGreaterThan(edge + leash - 1.5); expect(g.p("a").x).toBeLessThanOrEqual(edge + leash + 0.1);
     expect(g.p("a").ghost).toBe(true);
     g.sim.hurt("a", 1, 0, 5, 5, "b", "gun");
     expect(g.p("a").vx).toBe(0);

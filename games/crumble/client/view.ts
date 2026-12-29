@@ -306,7 +306,7 @@ export class View {
       }
     } else if (a && self?.ghost) {
       // A ghost stays over what is left of the island.
-      const r = Math.hypot(a.x, a.y) || 1, most = this.size.r * 0.75, k = Math.min(1, most / r); x = a.x * k * 0.8; z = a.y * k * 0.8; wide = 1.2; speed = 4;
+      const r = Math.hypot(a.x, a.y) || 1, most = this.size.r * 0.75, k = Math.min(1, most / r); x = a.x * k * 0.8; z = a.y * k * 0.8; wide = 1.2; speed = 5;
     } else if (self && !self.alive) { x *= 0.6; z *= 0.6; wide = 1.12; speed *= 0.3; if (self.maxHp > 0 && a) { x = F.x; z = F.z; } }
     if (!overview && this.lean.t < 0.75 && !a?.drop) { const L = this.lean, k = Math.sin(clamp(L.t / 0.75) * Math.PI) * L.k; x += (L.x - x) * k; z += (L.y - z) * k; wide *= 1 - 0.35 * k; speed = 9; }
     this.wide += (wide - this.wide) * (1 - Math.exp(-(wide < this.wide ? 3 : 1.8) * dt)); if (!overview && state.phase !== "results") { height *= this.wide; back *= this.wide; }
@@ -323,7 +323,7 @@ export class View {
     if (this.fresh || party !== this.wasParty) { this.fresh = false; this.wasParty = party; F.set(x, y, z); Object.assign(G, { height, back, yaw }); }
     const k = 1 - Math.exp(-speed * dt), slow = 1 - Math.exp(-Math.min(speed, 6) * dt); F.x += (x - F.x) * k; F.z += (z - F.z) * k; F.y += (y - F.y) * k; G.height += (height - G.height) * slow; G.back += (back - G.back) * slow; G.yaw += Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)) * slow;
     // A respawn across the map or another player's KO should never pan you off screen.
-    if (!overview && state.phase === "playing" && a && self?.alive && this.grid.kind === "hex") {
+    if (!overview && state.phase === "playing" && a && (self?.ghost && !a.drop || self?.alive && this.grid.kind === "hex")) {
       const span = Math.hypot(G.height, G.back);
       const side = span * Math.min(0.24, aspect * 0.17), depth = span * 0.17;
       F.x = clamp(F.x, a.x - side, a.x + side); F.z = clamp(F.z, a.y - depth, a.y + depth);

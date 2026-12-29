@@ -50,7 +50,7 @@ export function rescueLanding(x: number, y: number, dx: number, dy: number, reac
  * so it must depend only on its arguments.
  */
 export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld<W>, dt: number): void {
-  if (!p.alive) { if (p.ghost) stepGhost(p, cmd, world.rules, world.grid.reach, dt); return; }
+  if (!p.alive) { if (p.ghost) stepGhost(p, cmd, world, dt); return; }
   const R = world.rules;
   const speed = C.moveSpeed * R.speedScale * (p.giant > 0 ? R.giantSpeed : 1);
 
@@ -160,8 +160,9 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
   }
 }
 
-/** Ghosts float over holes and through walls. Their boo uses the dash cooldown. */
-function stepGhost(p: Mover, cmd: Command, R: Entry<"world">, reach: number, dt: number): void {
+/** Ghosts float over holes and through walls, but never far from the floor that is left. Their boo uses the dash cooldown. */
+function stepGhost(p: Mover, cmd: Command, world: Pick<MoveWorld<Solid>, "rules" | "grid" | "solid">, dt: number): void {
+  const R = world.rules, was = Math.hypot(p.x, p.y);
   p.aim = cmd.aim;
   p.dashCd = Math.max(0, p.dashCd - dt);
   const len = Math.max(1, Math.hypot(cmd.mx, cmd.my)), k = 1 - Math.exp(-6 * dt), speed = R.ghostSpeed * R.speedScale;
@@ -169,6 +170,12 @@ function stepGhost(p: Mover, cmd: Command, R: Entry<"world">, reach: number, dt:
   p.my += ((cmd.my / len) * speed - p.my) * k;
   p.x += p.mx * dt;
   p.y += p.my * dt;
-  const far = Math.hypot(p.x, p.y) / reach;
+  // Is there floor between here and that much closer to the middle? Around the middle itself you can be everywhere.
+  const near = (r: number, leash: number) => { for (let d = 0; d <= leash; d += 1) if (d >= r || world.solid(p.x * (1 - d / r), p.y * (1 - d / r))) return true; return false; };
+  const r = Math.hypot(p.x, p.y);
+  if (r > was && !near(r, R.ghostLeash)) { p.x *= was / r; p.y *= was / r; }
+  // The floor breaks away, and they come along with it.
+  const now = Math.hypot(p.x, p.y); if (now > 0 && !near(now, R.ghostLeash + 1)) { const k = Math.max(0, 1 - (speed * 0.5 * dt) / now); p.x *= k; p.y *= k; }
+  const far = Math.hypot(p.x, p.y) / world.grid.reach;
   if (far > 1) { p.x /= far; p.y /= far; }
 }
