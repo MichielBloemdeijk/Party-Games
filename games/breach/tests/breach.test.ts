@@ -454,6 +454,22 @@ test("whoever is knocked out by another clan drops loot, but only after the wall
   expect([...sim.state.sacks.values()].map((q) => [q.wood, q.stone, q.iron, q.gem])).toEqual([[loot, loot, loot, 0]]);
 });
 
+test("whoever breaks a core gives the whole clan an extra life in the last stand, also who was out", () => {
+  const { sim, fx, ann, bob, run, open } = match((c) => { c.modes.clans.teams = 3; });
+  const cy = sim.addPlayer("cy", "cy"), al = sim.addPlayer("al", "al");
+  Object.assign(cy, { inGame: true, team: 3 }); sim.spawn("cy");
+  Object.assign(al, { inGame: true, team: 1 }); open();
+  (sim as any).hitCore(2, 999, ann.x, ann.y, "ann");
+  expect(fx.filter((f) => f.k === "core")).toEqual([{ k: "core", team: 2, by: 1 }]);
+  (sim as any).hitCore(1, 999, bob.x, bob.y, "cy");
+  Object.assign(al, { alive: false, lives: 0 });
+  sim.state.timer = sim.mode.prepare + sim.mode.fight; run(DT * 2);
+  // Clan 2 broke nothing, clan 1 lost its core but broke one, and clan 3 kept its core and broke one.
+  expect([bob.lives, ann.lives, al.lives, cy.lives]).toEqual([0, 1, 1, 4]);
+  run(sim.rules.standBack + 0.1);
+  expect([al.alive, al.lives]).toEqual([true, 0]);
+});
+
 test("nobody comes back inside something that an enemy built at their core", () => {
   const { sim, ann } = match(), at = { x: ann.x, y: ann.y };
   (sim as any).set(cell(sim, at.x, at.y), built(2, "barricade")); sim.spawn("ann");

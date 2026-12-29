@@ -1,3 +1,4 @@
+import { hint, padOn, walkHint } from "../../../core/client/pad.ts";
 import { colorOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { head, series } from "../../../core/client/game-bits.ts";
@@ -23,7 +24,7 @@ export function rulesText(content: Content, state: ElasticState, touch: boolean)
   // On a phone the controls come first, because the rest may not fit.
   return touch
     ? [["Controls", ["Left thumb: walk.", "Tap anywhere on the right to yank. Hold to yank again when ready."]], rules]
-    : [rules, ["Controls", ["<kbd>WASD</kbd> or arrow keys: walk.", "<kbd>Space</kbd> or click: yank. Hold to repeat.", "<kbd>H</kbd> this window, <kbd>Esc</kbd> menu."]]];
+    : [rules, ["Controls", [`<kbd>${walkHint()}</kbd>${padOn() ? "" : " or arrow keys"}: walk.`, `<kbd>${hint("Space")}</kbd>${padOn() ? "" : " or click"}: yank. Hold to repeat.`, `${padOn() ? "" : "<kbd>H</kbd> this window, "}<kbd>${hint("Esc")}</kbd> menu.`]]];
 }
 
 /** The team shares a score. A player keeps their own name, outfit and place on the podium. */
@@ -101,7 +102,7 @@ export class Hud {
     const saves = practising() && this.step === 2, sweeps = practising() && this.step === 1;
     this.fell = saves && (this.fell || help); const now = this.fell;
     if (saves && !now) { this.card.goal = "Nice sweep!"; this.card.tip = "Now watch your partner."; }
-    else if (saves) { this.card.goal = "Save your partner!"; this.card.tip = touch ? "Tap Yank to pull them back up." : "Press Space to pull them back up."; }
+    else if (saves) { this.card.goal = "Save your partner!"; this.card.tip = touch ? "Tap Yank to pull them back up." : `Press ${hint("Space")} to pull them back up.`; }
     else if (sweeps) this.card.tip = "Walk apart until the band lights up. Then walk into them.";
     this.kit.root.classList.toggle("rescue", help && ready >= 1);
     this.kit.update({

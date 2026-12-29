@@ -7,6 +7,7 @@ import { StartCard } from "./game-card.ts";
 import { Ending } from "./game-end.ts";
 import { sign, signFor, type Sign } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
+import { hint } from "./pad.ts";
 import { practising, showPractice } from "./practice.ts";
 import { roundMusic } from "./round-music.ts";
 import { stakeOf } from "./session.ts";
@@ -261,10 +262,11 @@ export class GameHud {
       if (!on) return;
       const now = performance.now();
       if (a.label !== b.label) {
-        if (a.label) { const next = sign(a.sign ?? signFor(a.label)); b.sign.replaceWith(next); b.sign = next; setText(b.word, a.label); setText(b.key, a.key); b.fresh = now; if (b.label) again(b.root, "swap"); }
+        if (a.label) { const next = sign(a.sign ?? signFor(a.label)); b.sign.replaceWith(next); b.sign = next; setText(b.word, a.label); b.fresh = now; if (b.label) again(b.root, "swap"); }
         b.label = a.label; b.root.hidden = !a.label;
       }
       if (!a.label) return;
+      setText(b.key, hint(a.key));
       const ready = clamp(a.ready ?? 1, 0, 1), sweep = `${Math.round(ready * 100)}%`;
       if (b.root.style.getPropertyValue("--ready") !== sweep) {
         const was = b.root.classList.contains("wait");

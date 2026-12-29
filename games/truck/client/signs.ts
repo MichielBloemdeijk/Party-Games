@@ -1,4 +1,5 @@
 import { el, setText } from "../../../core/client/dom.ts";
+import { hint } from "../../../core/client/pad.ts";
 import type { Country } from "../country.ts";
 import { deliveryPay, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -68,7 +69,7 @@ export class Signs {
       setText(l.tag, a.id === state.gold ? "GOLD" : t.rush ? `RUSH ${t.rush}` : t.steals > 1 ? `STOLEN ${t.steals}x` : t.steals ? "STOLEN" : want >= 1.6 ? "HUNGRY" : "");
       l.root.style.setProperty("--c", yardColor(t.to)); l.root.classList.toggle("gold", a.id === state.gold); l.root.classList.toggle("hot", want >= 1.6 || t.steals > 0 || t.rush > 0); l.root.classList.toggle("rush", t.rush > 0);
     }
-    l.root.classList.toggle("best", a.best); l.root.classList.toggle("key", a.best && !touch); l.root.dataset.off = String(a.off);
+    l.root.classList.toggle("best", a.best); l.root.classList.toggle("key", a.best && !touch); l.root.dataset.key = hint("Space"); l.root.dataset.off = String(a.off);
     l.root.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }

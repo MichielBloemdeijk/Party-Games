@@ -4,7 +4,7 @@ You and your partner are tied together by a rubber band. Pull it tight and sweep
 
 ## Playing
 
-Walk with WASD or the arrow keys. Press Space or click to yank. Hold to yank again as soon as the band recharges. H opens the rules, T opens the console and Esc opens the menu.
+Walk with WASD or the arrow keys. Press Space or click to yank. Hold to yank again as soon as the band recharges. H opens the rules, T opens the console and Esc opens the menu. With a controller: the left stick walks and the lowest button yanks.
 
 **Practice.** When somebody never played this, everybody first gets a small window. Another pair stands right in front of you with their back to the edge, and your partner stands next to you. First walk apart until the band is tight, and sweep them off. Then your partner goes over the edge, and waits there until you yank them back up. From then on everybody plays, but softly. It takes a minute at most, and nothing of it counts. Trios have the same practice, with three on each band.
 
