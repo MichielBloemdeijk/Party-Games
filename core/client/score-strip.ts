@@ -46,7 +46,8 @@ export class ScoreStrip {
     this.slate.replaceChildren(el("strong", {}, this.game.name), el("span", {}, message));
     this.expand(false);
   }
-  reset() { this.lead = ""; this.flash.hidden = true; this.expand(false); }
+  resetLead() { this.lead = ""; this.flash.hidden = true; }
+  reset() { this.resetLead(); this.expand(false); }
   private standings(list: Entry[], total?: (n: number) => number) {
     if (!list.some(e => e.team)) return list;
     const groups = new Map<number, Entry>();
