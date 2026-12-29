@@ -1,6 +1,6 @@
 # Party
 
-A row of short games out of the whole collection, with one winner. This is what Party in the main menu opens.
+A row of games from the whole collection, with one winner. From the main menu, choose **Party** and then **Vote each round** or **Tournament**. In a tournament the host picks the games in advance. Both choices use the same room. Once somebody has opened a lobby, friends tap **Party** to join them there.
 
 ## Playing
 

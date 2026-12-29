@@ -25,6 +25,37 @@ const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
 // The main menu shows which match goes on, so only one of these can go on at a time.
 describe.concurrent("a match that others can join", () => {
+  inOrder("Party explains both choices and brings a friend straight to the host's tournament", async ({ expect }) => {
+    const host = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
+    const guest = await browser!.newContext();
+    try {
+      const page = await host.newPage(), friend = await guest.newPage(), errors: string[] = [];
+      for (const p of [page, friend]) p.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(url + "/?as=planner"); await start(page);
+      await page.getByRole("button", { name: "Done" }).tap({ timeout: 30_000 }); await dockReady(page);
+      const party = page.locator('.tile[data-place="party"]'), war = page.locator('.tile[data-place="war"]');
+      expect(await war.evaluate((el) => el.clientHeight)).toBeGreaterThan(await party.evaluate((el) => el.clientHeight));
+      await party.tap();
+      const choice = page.getByRole("dialog", { name: "How do we play?" });
+      await choice.getByRole("button", { name: /^Vote each round/ }).waitFor();
+      await page.screenshot({ path: "test-results/party-choices.png" });
+      await page.goBack(); await choice.waitFor({ state: "hidden" });
+      await party.tap();
+      await choice.getByRole("button", { name: /^Tournament/ }).tap();
+      await page.getByRole("button", { name: "Start tournament" }).waitFor();
+      expect(page.url()).toBe(url + "/party?as=planner");
+      await friend.goto(url + "/?as=friend"); await start(friend);
+      await friend.getByRole("button", { name: "Done" }).click({ timeout: 30_000 });
+      await friend.locator('.tile[data-place="party"] i:not(:empty)').waitFor();
+      await friend.locator('.tile[data-place="party"]').click();
+      await friend.getByRole("dialog", { name: "Tournament" }).waitFor();
+      expect(await friend.getByRole("button", { name: "Start tournament" }).count()).toBe(0);
+      await page.getByRole("button", { name: "Back to Party" }).tap();
+      await friend.locator("dialog.tourney").waitFor({ state: "hidden" });
+      expect(errors).toEqual([]);
+    } finally { await guest.close(); await host.close(); }
+  }, 120_000);
+
   inOrder("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
     const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
     try {

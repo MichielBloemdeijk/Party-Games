@@ -2,7 +2,7 @@ import { Admin } from "../../../core/client/admin.ts";
 import { speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS, skinOf } from "../../../core/client/character.ts";
 import { chime } from "../../../core/client/chime.ts";
-import { $, el, setText } from "../../../core/client/dom.ts";
+import { $, el, setText, toast } from "../../../core/client/dom.ts";
 import "../../../core/client/game-hud.css";
 import { sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
@@ -28,6 +28,7 @@ import { initTones, wheel } from "./sounds.ts";
 import { Stage, type Actor } from "./stage.ts";
 
 const watch = new URLSearchParams(location.search).has("watch");
+let planTournament = !watch && window === parent && location.hash === "#tournament";
 $("banner").textContent = "Loading…";
 startSound(initTones);
 await loadModels();
@@ -372,6 +373,15 @@ function frame(at: number): void {
   }
   menu?.update(state as never, editor!.forMenu(content!, seen) as never, me);
   editor?.update(content!);
+  // The host can open the playlist from home. A friend arriving at the same time follows the host.
+  if (planTournament && session) {
+    planTournament = false;
+    history.replaceState(history.state, "", location.pathname + location.search);
+    if (state.phase === "lobby" && !state.setup) {
+      if (state.players.get(me)?.host) send({ k: "tournament", op: "open" });
+      else toast("The host chooses how to play.");
+    }
+  }
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
   giveStake(seen?.trip?.stake);
   round.show((part === "play" || part === "draw") && (watch || seen!.invited.includes(me)) ? seen!.trip : null);
