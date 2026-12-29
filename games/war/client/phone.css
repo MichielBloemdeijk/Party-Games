@@ -51,6 +51,7 @@
   #bar .goods .good { padding-inline: 3px; }
   #top:not(.collapse, .urgent) { max-width: min(44vw, calc(100vw - 380px)); padding-inline: 16px; }
   #top:not(.collapse, .urgent) > b { overflow: hidden; text-overflow: ellipsis; }
+  #top:not(.collapse, .urgent) { gap: 6px; } #hud #top:not(.collapse, .urgent) > b:not(.count) { font-size: 14px; letter-spacing: .01em; } #top .length .ico { display: none; } #top .length { padding: 0 2px; }
 }
 
 /* Two short columns of news leave room for the map above them. */

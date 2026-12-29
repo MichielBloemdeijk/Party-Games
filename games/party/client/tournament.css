@@ -83,6 +83,7 @@
 
 /* Selected order, with the playable rounds numbered again after a veto. */
 .tourney .empty { display: grid; justify-items: center; gap: 14px; padding: 40px 10px; font-size: 18px; text-align: center; }
+.tourney .empty + .candy { display: flex; margin-inline: auto; }
 .tourney .empty .gh-sign { font-size: 68px; color: var(--sun); rotate: -9deg; }
 .tourney .round-row { display: flex; align-items: center; gap: 9px; padding: 8px; border-radius: 16px; background: #3a2882; }
 .tourney .round-row .number { display: grid; place-items: center; width: 32px; height: 38px; flex: none; border: 2px solid var(--ink); border-radius: 8px; background: var(--cream); color: var(--ink); font: 400 18px/1 var(--fat); rotate: -4deg; }

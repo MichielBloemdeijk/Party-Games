@@ -239,3 +239,6 @@ body.asking::before { content: ""; position: fixed; inset: 0; z-index: 5; backgr
   .destination .sign { width: 18px; height: 18px; }
   .destination .target { grid-row: 1 / 3; grid-column: 3; font-size: 13px; width: 92px; }
 }
+/* Without a picture there is only the planet itself and its name, and no empty sky. */
+#card .view.plain { height: 58px !important; } #card .view.plain > div { top: 0; right: 104px; align-items: center; gap: 10px; padding: 0 0 0 14px; background: none; } #card .view.plain .gh-planet { font-size: 20px; } #card .view.plain h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 520px) { #card .view.plain { height: 46px !important; } #card .view.plain > div { right: 94px; padding-left: 10px; gap: 7px; } #card .view.plain .gh-planet { font-size: 16px; } }
