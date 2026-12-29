@@ -40,7 +40,7 @@ body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition:
 
 /* ---- top: your place, the lap, the map */
 .race-place { position: absolute; left: calc(var(--safe-l) + 62 * var(--u)); top: calc(var(--safe-t) - 9 * var(--u)); display: flex; align-items: baseline; -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; transform-origin: 20% 50%; }
-.race-place b { font-size: calc(92 * var(--u)); line-height: 1; font-style: italic; } .race-place span { font-size: calc(26 * var(--u)); margin-left: .1em; }
+.race-place b { font-size: calc(92 * var(--u)); line-height: 1; font-style: italic; } .race-place span { font-size: calc(26 * var(--u)); margin-left: .1em; } .race-place :is(b, span) { -webkit-text-stroke: .09em var(--ink); paint-order: stroke fill; }
 .race-place.moved { animation: race-moved .5s cubic-bezier(.2, 1.7, .4, 1); } @keyframes race-moved { from { scale: 1.45; color: #5dffb0; } 60% { color: #5dffb0; } } .race-place.worse.moved { animation-name: race-worse; } @keyframes race-worse { from { scale: .8; color: #ff6a5e; } 60% { color: #ff6a5e; } }
 .race-lap { position: absolute; left: 50%; top: var(--safe-t); translate: -50% 0; display: flex; align-items: baseline; gap: .5em; font-size: calc(28 * var(--u)); padding: .1em .7em .16em; background: var(--dark); border: calc(3 * var(--u)) solid var(--ink); border-radius: .4em; white-space: nowrap; }
 .race-lap span { font-size: .72em; opacity: .8; font-variant-numeric: tabular-nums; min-width: 2.9em; } .race-lap span:empty { display: none; }

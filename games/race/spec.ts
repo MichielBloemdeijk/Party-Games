@@ -69,9 +69,9 @@ export const SPEC = {
     surgeCharge: num(15, 0, 100, "Battery you get with it"),
     surgeUse: num(0.6, 0, 2, "What a boost costs during Surge, times the normal cost"),
 
-    charge1: num(9, 0, 100, "Battery you get for blue sparks"),
-    charge2: num(16, 0, 100), charge3: num(26, 0, 100),
-    chargeBrake: num(0.9, 0, 10, "Battery for braking, per 100 of speed squared"),
+    charge1: num(7, 0, 100, "Battery you get for blue sparks"),
+    charge2: num(14, 0, 100), charge3: num(22, 0, 100),
+    chargeBrake: num(0.6, 0, 10, "Battery for braking, per 100 of speed squared"),
     chargeDraft: num(4, 0, 100, "Battery per second right behind somebody"),
     spill: num(0.01, 0, 0.1, "Battery that does not fit becomes push: seconds for each percent"),
     drain: num(1, 0, 10, "Battery that driving costs per second"),
