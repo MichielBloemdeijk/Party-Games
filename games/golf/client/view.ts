@@ -47,7 +47,7 @@ export class View {
   /** Another hole than that of the match, for the pictures of courses/look.ts. */
   preview: { level: string; hole: string } | null = null;
   /** What you are putting on the hole now, whether your finger holds it, and the part of the screen that is free for the hole meanwhile. */
-  placing: Thing | null = null; held = false; box: Free | null = null;
+  placing: Thing | null = null; /** Where the finger is that holds it. */ wanted: Point | null = null; held = false; box: Free | null = null;
   /** The hole in the picture, with everything that people put on it, for the map. */
   get hole(): World["hole"] | undefined { return this.full ?? undefined; }
   get level(): World["level"] | undefined { return this.world?.level; }
@@ -111,6 +111,9 @@ export class View {
     const t = this.placing; if (!t) return;
     const s = shapeOf(t), beat = 0.12 * Math.sin(performance.now() / 180);
     this.marks.ring(t.x, t.y, Math.max(1, Math.hypot(s.bx - s.ax, s.by - s.ay) / 2 + s.r) + 0.35 + beat, "#ffffff", { width: 0.16 });
+    // It doesn't fit under your finger, so you see where it goes instead.
+    const w = this.wanted, off = w ? Math.hypot(w.x - t.x, w.y - t.y) : 0;
+    if (w && off > 0.7) { this.marks.line(w.x, w.y, t.x, t.y, "#ff4d4d", { width: 0.1, alpha: 0.6 }); this.marks.ring(w.x, w.y, 0.45, "#ff4d4d", { width: 0.16 }); }
     if (this.held) this.marks.spot(hole.cup.x, hole.cup.y, OFF_CUP, "#ff4d4d", 0, { alpha: 0.7 });
   }
 

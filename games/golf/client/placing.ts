@@ -8,7 +8,7 @@ import type { Hand } from "../sabotage.ts";
 import { STAGE, type Command, type Fx, type GolfState } from "../schema.ts";
 import { holeOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
-import { KINDS, distance, near, read, sensible, shapeOf, type Kind, type Thing } from "../things.ts";
+import { KINDS, distance, drag, near, read, sensible, shapeOf, type Kind, type Thing } from "../things.ts";
 import type { View } from "./view.ts";
 
 // Before a hole of Sabotage: three cards to choose from, and one thing that you drag over the hole. It always lies where it fits,
@@ -47,6 +47,8 @@ export class Placer {
   private panel = el("section", { className: "gp-panel", hidden: true, ariaLabel: "Place something" }, el("p", {}, this.name, this.about), this.row, el("div", { className: "gp-keys" }, this.turner, this.ready));
   private tags = el("div", { className: "gp-tags" }); private said = ""; private names: { t: Thing; e: HTMLElement; line: HTMLElement }[] = [];
   private drag: Drag | null = null;
+  /** Where your finger wants it, and where it is in the picture: that follows smoothly when it has to jump. */
+  private want: { x: number; y: number } | null = null; private seen: { x: number; y: number } | null = null; private then = 0;
   private view: View; private hole: ReturnType<typeof holeOf> | null = null;
   /** Who already ran into your thing on this hole. */
   private caught = new Set<string>();
@@ -82,7 +84,7 @@ export class Placer {
   /** The thing goes where your finger is, or to the closest place where it fits. */
   private follow(): void {
     const d = this.drag; if (!d?.moved || !this.free) return;
-    d.moved = false; const at = this.view.ground(d.x + d.offX, d.y + d.offY); if (at) this.move({ ...this.thing!, x: at.x, y: at.y });
+    d.moved = false; const at = this.view.ground(d.x + d.offX, d.y + d.offY); if (at && this.hole) { this.thing = drag(this.hole, this.thing!, at); this.want = at; }
   }
   turn(): void {
     const t = this.thing; if (!t || !this.free || KINDS[t.kind].turns < 2) return;
@@ -133,8 +135,15 @@ export class Placer {
       setText(this.word, this.done ? "Change it" : "Ready!"); setText(this.time, this.done && wait ? `Waiting for ${wait}` : `${Math.ceil(state.left)} s`);
       this.panel.classList.toggle("done", this.done); this.panel.classList.toggle("late", state.left < 5 && !this.done);
     }
-    this.view.placing = on ? this.thing : null; this.view.held = !!this.drag?.far; this.view.box = on || show ? this.room(open) : null;
+    this.view.placing = this.smooth(on ? this.thing : null); this.view.wanted = this.drag?.far ? this.want : null; this.view.held = !!this.drag?.far; this.view.box = on || show ? this.room(open) : null;
     this.label(state, me, show);
+  }
+  private smooth(t: Thing | null): Thing | null {
+    const now = performance.now(), dt = Math.min(0.1, (now - this.then) / 1000); this.then = now;
+    if (!t) { this.seen = null; return null; }
+    const s = (this.seen ??= { x: t.x, y: t.y }), k = 1 - Math.exp(-dt * 28);
+    s.x += (t.x - s.x) * k; s.y += (t.y - s.y) * k; if (Math.hypot(t.x - s.x, t.y - s.y) < 0.02) { s.x = t.x; s.y = t.y; }
+    return { ...t, x: s.x, y: s.y };
   }
   /** The part of the screen that nothing covers. */
   private room(open: boolean): Free {
