@@ -132,8 +132,12 @@ test.skipIf(!browser)("both races fly with a controller", { timeout: 240_000 }, 
     await press(page, B); await page.waitForTimeout(900); await shot(page, `${mode}-card`);
     await page.waitForFunction(() => (window as any).ship.state.phase === "playing", undefined, { timeout: 60_000 });
     const at = () => page.evaluate(() => { const s = (window as any).ship, p = s.state.pilots.get(s.me); return [p.x, p.y] as [number, number]; });
-    const from = await at(); await push(page, 1500, 0.7, -0.7, 0, 0); const to = await at();
-    expect(Math.hypot(from[0] - to[0], from[1] - to[1])).toBeGreaterThan(4);
+    // How far it gets in a second depends on how busy the computer is, so the stick stays there until it is far enough. Alone it hardly drifts.
+    const from = await at(), far = async () => { const to = await at(); return Math.hypot(from[0] - to[0], from[1] - to[1]); };
+    await page.waitForTimeout(500); expect(await far()).toBeLessThan(1);
+    await page.evaluate(() => { window.pad.axes = [0.7, -0.7, 0, 0]; });
+    await expect.poll(far, { timeout: 10_000 }).toBeGreaterThan(4);
+    await page.evaluate(() => { window.pad.axes = [0, 0, 0, 0]; });
     if (mode === "scrap") { await hold(page, ZR); await page.waitForFunction(() => { const s = (window as any).ship; return s.state.pilots.get(s.me).rest > 0; }); await hold(page); }
     await shot(page, mode);
     if (mode === "scrap") await expect.poll(() => page.evaluate(() => window.pad.shakes), { timeout: 40_000 }).toBeGreaterThan(0);

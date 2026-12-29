@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
-import { padOn } from "../../../core/client/pad.ts";
+import { hint, padOn } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { el } from "../../../core/client/dom.ts";
 import { artName } from "../art.ts";
@@ -215,7 +215,7 @@ export class Panels {
     const title = mail ? `From ${this.author(mail.by)}` : top?.title ?? (!b.mailbox || (mine && h.notes.length) ? "Read notes" : "Leave a note");
     this.post.classList.toggle("unread", !!mail);
     this.post.replaceChildren(art, el("span", {}, el("small", {}, label), el("b", {}, title)),
-      el("strong", {}, el("kbd", {}, "M"), mail ? "Read" : cards.length ? "Postcards" : "Open", " ›"));
+      el("strong", {}, el("kbd", {}, hint("M")), mail ? "Read" : cards.length ? "Postcards" : "Open", " ›"));
   }
   openMail(): void {
     const b = this.box;

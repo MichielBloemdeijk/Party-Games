@@ -28,6 +28,9 @@ import { axes, cutOut, sheet, stickerInk, stickerMesh } from "./stickers.ts";
 import type { ShipView } from "./view.ts";
 import { spotOnMe } from "./worn.ts";
 
+/** The cross of a controller. It always turns and stretches, so nobody can give that another button. */
+const CROSS = "D-pad";
+
 export type Mode = "" | "pop" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail" | "prizes";
 /** How long your next sticker waits after a slap, so that you see the one that lands. */
 const REST = 0.62, EYE = new THREE.PerspectiveCamera();
@@ -566,7 +569,7 @@ export class Tools implements Hands, Pop {
   private buttons(name: string, there: boolean): HTMLElement {
     const does: [string, string][] = this.mode === "stick" ? (this.art ? [["F", "Stick it on"], ["Z", "Undo"]] : [["F", "Peel one off"], ["Z", "Undo"]])
       : this.holds ? [["F", there ? (this.dragging ? "Let go" : "Pick it up") : "Put it down"], ["Delete", there ? "Take away" : "Put it back"], ["Z", "Undo"]] : [["F", "Choose"], ["Z", "Undo"]];
-    return el("p", { className: "pads" }, ...(name ? [name] : []), ...does.map(([key, text]) => el("span", {}, el("kbd", {}, hint(key)), text)), ...(this.holds ? [el("span", {}, el("kbd", {}, "D-pad"), "Turn, size")] : this.round ? [el("span", {}, el("kbd", {}, "D-pad"), "Closer")] : []), el("span", {}, el("kbd", {}, hint("Left click")), "More"), el("span", {}, el("kbd", {}, hint(yesAndBack()[1])), "Back"));
+    return el("p", { className: "pads" }, ...(name ? [name] : []), ...does.map(([key, text]) => el("span", {}, el("kbd", {}, hint(key)), text)), ...(this.holds ? [el("span", {}, el("kbd", {}, CROSS), "Turn, size")] : this.round ? [el("span", {}, el("kbd", {}, CROSS), "Closer")] : []), el("span", {}, el("kbd", {}, hint("Left click")), "More"), el("span", {}, el("kbd", {}, hint(yesAndBack()[1])), "Back"));
   }
 
   /** The round buttons under your hand. */
