@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { CELL, buildCave, built, whyNotHere } from "../cave.ts";
 import { defaultContent } from "../library.ts";
+import { seatFor } from "../move.ts";
 import { along } from "../rails.ts";
 import { IDLE, bagOf, loadOf, pileAt, type Command, type Fx, type Player } from "../schema.ts";
 import { BreachSim } from "../sim.ts";
@@ -159,4 +160,33 @@ test("the last stand takes everybody out and drops the load, and 0 turns carts o
   expect([ann.riding, loadOf(cart)]).toEqual([false, 0]);
   expect([...sim.state.sacks.values()].reduce((n, q) => n + q.iron, 0) + bagOf(ann)).toBe(9);
   expect(match(12, (c) => { c.world.main.cartLoad = 0; }).sim.state.carts.size).toBe(0);
+});
+
+test("when the screen says that you can ride, a dash takes you in", () => {
+  const { sim, ann, cart, run, rails } = match(), world = (sim as any).worldFor(ann), start = { ...ann }, rng = rngFrom(9);
+  run(3);
+  let yes = 0, no = 0;
+  for (let n = 0; n < 400; n++) {
+    const at = { x: 0, y: 0, a: 0 }; along(rails, cart.s, at);
+    Object.assign(ann, { riding: false, rail: 0, railV: 0, dashT: 0, dashCd: 0, vx: 0, vy: 0, mx: 0, my: 0, x: at.x + (rng() - 0.5) * 6, y: at.y + (rng() - 0.5) * 6 });
+    if (world.solid(Math.floor(ann.x), Math.floor(ann.y))) continue;
+    const a = rng() * 7, walk = n % 2 ? { mx: Math.cos(a), my: Math.sin(a) } : { mx: 0, my: 0 }, seat = seatFor(ann, walk.mx, walk.my, world);
+    if (!seat) { no++; continue; }
+    yes++;
+    sim.apply("ann", { ...IDLE, ...walk, ...(seat.dx || seat.dy ? { mx: seat.dx, my: seat.dy } : {}), dash: true }, DT);
+    for (let t = 0; t < sim.rules.dashTime && !ann.riding; t += DT) sim.apply("ann", { ...IDLE }, DT);
+    expect(ann.riding, `from ${ann.x - at.x}, ${ann.y - at.y}`).toBe(true);
+    expect(seatFor(ann, 0, 0, world)).toBe(null);
+  }
+  expect(yes).toBeGreaterThan(20); expect(no).toBeGreaterThan(20);
+  Object.assign(ann, start);
+});
+
+test("whoever still walks on when they jump in stays in, also where the rails end", () => {
+  const { ann, cart, run, way, board } = match();
+  run(3); expect(cart.s).toBeCloseTo(11.5, 1);
+  board(ann, "ann", 1); expect(ann.riding).toBe(true);
+  run(0.3, { ann: way(ann, 1) }); expect(ann.riding).toBe(true);
+  // But whoever keeps pushing walks on.
+  run(0.4, { ann: way(ann, 1) }); expect(ann.riding).toBe(false);
 });

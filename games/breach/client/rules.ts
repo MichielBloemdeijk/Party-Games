@@ -12,7 +12,7 @@ export function rulesOf(c: Content, state: BreachState, touch = false): HelpPart
       `You have <b>${time(m.prepare)}</b>. <b>Dig</b> by ${touch ? "pushing the right stick all the way" : "holding the left mouse button"}, and bring your <b>bag</b> home to the core or the forge. ${shared ? "It is for your whole clan." : "It is yours to spend."} Knocked out? Then you drop it.${R.bagMore ? " A better pickaxe comes with a bigger bag." : ""}`,
       ...(R.cartLoad >= 1 ? [
         `<b>The mine cart</b> takes your bag too, up to ${Math.floor(R.cartLoad)}. Dig along the old rails and it follows. <b>Walk into it</b> towards home, and it brings everything home by itself.`,
-        `<b>Ride it</b>: ${touch ? "dash" : "press <b>Space</b> to dash"} into the cart, and steer along the rails. Another dash takes you out.`,
+        `<b>Ride it</b>: ${touch ? "dash" : "press <b>Space</b> to dash"} into the cart when <b>Ride</b> shows above it, and steer along the rails. Another dash takes you out.`,
       ] : []),
       "<b>The best stuff is far from home</b>: iron towards the wall, gems next to it and in the corners.",
       `${touch ? "Tap the hammer" : "Press <b>E</b>"} for the wheel. Hold to preview, release to choose, or slide to the middle to cancel. <b>Forge</b> close to your forge${R.gear === "shared" ? ", for your whole clan" : ", for yourself"}. To <b>build</b>, ${touch ? "tap" : "click"} a nearby tile. Keep turrets off your own rails.`,
