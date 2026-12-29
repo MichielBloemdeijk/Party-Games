@@ -91,7 +91,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
 | `spec.ts`, `view` | Where the camera is. `upright` and `wide` say how it looks down on a phone that is held upright, and how much of the arena fits in the part that the screen kit leaves free |
 | `client/finale.ts` | Stands still for a moment at the end of a round, and then slow motion. After that the winner is on the stand of the screen kit |
-| `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
+| `client/sounds.ts` | The clock, lift bell, shutter, horn and other short sounds shared by the minigames |
 | `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The words on the card and in the practice are `WORDS`, with the small film that goes with them |
 
 **Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.

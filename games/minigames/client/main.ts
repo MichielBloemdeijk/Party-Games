@@ -16,6 +16,7 @@ import { Controls } from "./controls.ts";
 import { loadHeroes } from "./hero.ts";
 import { Hud } from "./hud.ts";
 import type { Place } from "./stage.ts";
+import { initTones } from "./sounds.ts";
 import { View } from "./view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -42,7 +43,7 @@ controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
   if (code === "Escape") menu.open = !menu.open;
 };
-startSound();
+startSound(initTones);
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (controls.touching && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
 });

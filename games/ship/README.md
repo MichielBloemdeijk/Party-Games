@@ -128,6 +128,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `race.ts`, `course.ts`, `scrap.ts` | The rules of each, and the six courses |
 | `practice.ts` | Practice before the race and the scrapyard. Its numbers are `PRACTICE` in `spec.ts` |
 | `derbyBots.ts`, `arena.ts` | Bots for both, and which ships to compare in `npm run arena ship built-in 600 mode=race` (or `scrap`) |
+| `client/sounds.ts` | Stickers landing and peeling, the bounce of furniture, the round menu and the engines |
 | `client/derby.ts`, `client/race.ts`, `client/scrap.ts` | How they look, steer and sound. `client/track.ts` makes the road, the planets and the bumpers, and `client/stage.ts` the stage at the end |
 | `saves.ts` | Ships, stickers and finds, in their own folder where the server keeps its files |
 | `client/ship.ts`, `client/hull.ts`, `client/kit.ts`, `client/pieces.ts` | The models of a ship and its pieces |

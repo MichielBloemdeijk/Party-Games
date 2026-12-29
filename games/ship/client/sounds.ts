@@ -1,6 +1,6 @@
-import { speaker, volume } from "../../../core/client/audio.ts";
+import { effect, prepareEffects, speaker, volume } from "../../../core/client/audio.ts";
+import type { Cue } from "../../../core/client/cue.ts";
 
-// Everything here is a clean tone, so it needs no samples. The heavier sounds come from core/client/audio.ts.
 /** The mixer that all games share, or null while nothing may be heard. It already follows the volume. */
 const out = () => (volume.value > 0 ? speaker() : null);
 /** One note, that may slide to another pitch. */
@@ -22,8 +22,16 @@ export const tune = (list: number[], step = 0.09, type: OscillatorType = "triang
 /** The hum of the engines, from 0 (off) to 1. */
 let hum: { o: OscillatorNode; g: GainNode } | null = null;
 export function engines(level: number): void {
-  const s = level > 0 || hum ? out() : null;
-  if (!s) { if (hum) hum.g.gain.setTargetAtTime(0, hum.g.context.currentTime, 0.12); return; }
+  const s = level > 0 ? out() : null;
+  if (!s) {
+    if (hum) {
+      const t = hum.g.context.currentTime;
+      hum.g.gain.setTargetAtTime(0, t, 0.047);
+      hum.o.stop(t + 0.32);
+      hum = null;
+    }
+    return;
+  }
   const { c } = s;
   if (!hum) {
     const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
@@ -50,15 +58,22 @@ export function rustle(time: number, from: number, to: number, loud = 0.3, q = 0
 }
 /** How loud something is at this distance. */
 const loud = (far: number) => 1 / (1 + (far / 4) ** 2);
-/** A sticker lands: a flat hand on a wall. A big one is deeper. */
-export function slap(far = 0, half = 0.3): void { const k = loud(far), hz = 150 / (0.6 + half); note(hz, 0.16, "sine", hz * 0.38, k * 1.6); rustle(0.07, 2600, 700, 0.55 * k); rustle(0.16, 420, 160, 0.5 * k, 1.2); }
-/** A sticker comes off. */
-export function unpeel(far = 0, half = 0.3): void { const k = loud(far); rustle(0.34, 900, 3600 / (0.7 + half), 0.34 * k, 2.4); for (let i = 0; i < 5; i++) rustle(0.03, 2400 + i * 300, 1800, 0.3 * k, 4, 0.05 + i * 0.055); note(420, 0.12, "sine", 900, k * 0.6); }
-/** Something is put down: it bounces once, on wood, felt or metal. */
-export function plop(far = 0, size = 1): void { const k = loud(far), hz = 210 / Math.sqrt(size); note(hz, 0.11, "triangle", hz * 0.55, k * 1.3); rustle(0.06, 900, 300, 0.4 * k); setTimeout(() => note(hz * 1.4, 0.07, "triangle", hz, k * 0.6), 110); }
-/** The round menu opens and closes, and something in it is picked. */
-export const popUp = (): void => { note(300, 0.1, "sine", 720); setTimeout(() => note(620, 0.12, "sine", 1100), 55); rustle(0.12, 700, 2400, 0.16); };
-export const popDown = (): void => { note(760, 0.12, "sine", 280); rustle(0.1, 2000, 500, 0.12); };
+const CABIN = {
+  slap: { length: 0.19, notes: [[0, 174, 65, 0.039, 0.63], [0.017, 315, 175, 0.026, 0.24, "rubber"]], noise: [0.84, 0.022, 3700, 590] },
+  peel: { length: 0.37, notes: [[0.013, 290, 830, 0.062, 0.19], [0.205, 530, 975, 0.055, 0.19, "rubber"]], noise: [0.57, 0.147, 850, 4300], scatter: [13, 0.216, 1450, 0.15, "wood"] },
+  place: { length: 0.32, notes: [[0, 225, 125, 0.041, 0.54, "wood"], [0.09, 318, 243, 0.031, 0.28, "wood"], [0.15, 412, 330, 0.018, 0.14, "wood"]], noise: [0.47, 0.02, 1550, 340] },
+  open: { length: 0.23, notes: [[0, 318, 535, 0.036, 0.26], [0.055, 622, 1020, 0.045, 0.28, "glass"]], noise: [0.19, 0.026, 400, 2000] },
+  close: { length: 0.17, notes: [[0, 744, 262, 0.036, 0.29], [0.048, 348, 182, 0.032, 0.19, "wood"]] },
+  page: { length: 0.21, notes: [[0.087, 543, 254, 0.017, 0.14, "wood"]], noise: [0.43, 0.066, 1400, 4400] },
+} satisfies Record<string, Cue>;
+export const initTones = (): void => prepareEffects(CABIN);
+
+/** A larger sticker is deeper, and the glue lets go more slowly. */
+export function slap(far = 0, half = 0.3): void { effect(CABIN.slap, loud(far), 0.9 / (0.6 + half)); }
+export function unpeel(far = 0, half = 0.3): void { effect(CABIN.peel, loud(far), 1 / (0.7 + half)); }
+/** One wooden knock and two diminishing bounces. */
+export function plop(far = 0, size = 1): void { effect(CABIN.place, 0.79 * loud(far), 1 / Math.sqrt(size)); }
+export const popUp = (): void => effect(CABIN.open, 0.91);
+export const popDown = (): void => effect(CABIN.close, 0.84);
 export const tick = (hz = 880): void => note(hz, 0.05, "sine", hz * 1.25, 0.8);
-/** A page of the sticker book turns. */
-export const leaf = (): void => rustle(0.16, 1400, 3800, 0.24, 0.7);
+export const leaf = (): void => effect(CABIN.page, 0.8);
