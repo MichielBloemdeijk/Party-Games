@@ -69,7 +69,7 @@ export class ChaseCamera {
     this.at.x += (px - this.at.x) * follow; this.at.z += (py - this.at.z) * follow; this.at.y += (ph - this.at.y) * (this.fresh ? 1 : ease(dt, 6));
     this.to.x += (gx - this.to.x) * follow; this.to.z += (gy - this.to.z) * follow; this.to.y += (gh - this.to.y) * (this.fresh ? 1 : ease(dt, 7));
     this.fresh = false;
-    camera.position.copy(this.at); 
+    camera.position.copy(this.at);
     // It leans into a bend, a little.
     this.tilt += (Math.max(-0.045, Math.min(0.045, tame(aim - this.yaw) * 0.12)) * (1 - A) - this.tilt) * ease(dt, 4);
     camera.up.set(-Math.sin(this.yaw) * this.tilt, 1, Math.cos(this.yaw) * this.tilt); camera.lookAt(this.to);

@@ -324,4 +324,3 @@ export class TruckSim extends Match<Player, Content, Meta> {
     return r;
   }
 }
-
