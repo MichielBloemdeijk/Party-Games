@@ -12,6 +12,7 @@ One stick and two buttons. The screen says what the buttons do right now.
 |---|---|---|---|
 | Phone | Left thumb, anywhere on the left | Hold, STOP!, Drop or Honk | Shove |
 | Computer | WASD or the arrows | Space, or click | Shift, or right click |
+| Controller | Left stick | Lowest button | Right button |
 
 T console, H help, Esc menu.
 

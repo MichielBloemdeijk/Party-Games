@@ -1,8 +1,12 @@
+import { padKeys, stick } from "../../../core/client/pad.ts";
+
 /** Keyboard and mouse. A quick tap is remembered until a game step has used it. */
 const BINDS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   Space: "yank", ShiftLeft: "yank",
 };
+/** A controller, with the buttons counted by place: 0 is the lowest of the four. */
+padKeys("elastic", [["Yank", "Space", 0, 2, 7]]);
 
 export class Controls {
   onKey: (code: string) => void = () => {};
@@ -34,6 +38,7 @@ export class Controls {
   reset(): void { this.held.clear(); this.tapped.clear(); }
 
   axis(): { x: number; y: number } {
+    const pad = stick(); if (pad) return pad;
     const h = (k: string) => (this.down(k) ? 1 : 0), x = h("right") - h("left"), y = h("down") - h("up"), d = Math.hypot(x, y) || 1;
     return { x: x / d, y: y / d };
   }

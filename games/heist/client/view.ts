@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
-import { Feel } from "../../../core/client/feel.ts";
+import { buzz, Feel } from "../../../core/client/feel.ts";
 import { Lamps } from "../../../core/client/light.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
@@ -473,6 +473,7 @@ export class View {
       case "shove": case "hit": case "bite": {
         if (f.k === "hit" && f.n === 4) { this.smack(f.x, 0.7, f.y, 1.4); this.rides[Number(f.id) - 1]?.car.bump(12); if (state.players.get(me)?.seat === Number(f.id)) { F.hit(0.1); e.shake(0.6); } break; }
         this.smack(f.x, 1.0, f.y, 1);
+        if (mine) buzz(60);
         if (a && f.k === "shove") { a.flash = 1; a.hero.act("hit"); a.hop = 0.5; }
         if (close > 0.45) { F.hit(mine ? 0.09 : 0.045); F.kick(dx, dy, 0.4 * close); e.shake(0.12 * close); } break;
       }

@@ -5,8 +5,10 @@ import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
+import { steer } from "../../../core/client/steer.ts";
 import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { countryOf } from "../country.ts";
@@ -52,6 +54,8 @@ controls.onKey = (code) => {
   if (/^Digit[123]$/.test(code) && state.stage === "rest") hud.stop.pick = Number(code.slice(5));
 };
 startSound(initTones);
+// Between two shifts a controller chooses in the shop.
+steer({ root: () => (state.stage === "rest" && !menu.visible && !hud.stop.root.hidden ? hud.stop.root : null), back: () => {} });
 document.getElementById("menu")!.addEventListener("click", (e) => { if (controls.touching && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
@@ -64,7 +68,7 @@ function happened(f: Fx, on: TruckState, c: Content): void {
   const self = on.players.get(me), kind = on.trailers.get(on.players.get(f.id)?.trailer ?? "")?.kind ?? "";
   view.event(f, me); hud.event(f, on, c, country(), me);
   hear(f, me, self ? Math.hypot(f.x - self.x, f.y - self.y) : 0, c.loads[kind]?.trick === "chords");
-  if (controls.touching && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) buzz(35);
+  if ((controls.touching || padOn()) && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) buzz(35);
 }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state, content); } });
 

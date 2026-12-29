@@ -1,10 +1,13 @@
 import { el } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
+import { padKeys, stick } from "../../../core/client/pad.ts";
 
 const KEYS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   Space: "a", KeyJ: "a", KeyE: "a", Enter: "a", ShiftLeft: "b", ShiftRight: "b", KeyK: "b", KeyQ: "c", KeyL: "c",
 };
+/** A controller, with the buttons counted by place: 0 is the lowest of the four. */
+padKeys("heist", [["Grab, get in", "Space", 0, 7], ["Dash, throw", "ShiftLeft", 1, 6], ["Whistle", "KeyQ", 2]]);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const ACTS = ["a", "b", "c"] as const, BUTTONS = ["a", "c", "b"] as const;
 type Act = (typeof ACTS)[number];
@@ -88,6 +91,7 @@ export class Controls {
     };
     addEventListener("pointerup", end);
     addEventListener("pointercancel", end);
+    addEventListener("pad-on", () => this.setTouch(false));
     if (matchMedia("(pointer: coarse)").matches) this.setTouch(true);
   }
 
@@ -106,6 +110,7 @@ export class Controls {
   }
 
   axis(): { x: number; y: number } {
+    const pad = stick(); if (pad) return pad;
     if (this.stick) {
       const { x, y } = this.stick, d = Math.hypot(x, y);
       return d < DEAD ? { x: 0, y: 0 } : { x: x / Math.max(1, d), y: y / Math.max(1, d) };

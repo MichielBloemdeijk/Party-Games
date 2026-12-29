@@ -2,6 +2,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { GAMES } from "../../../core/client/games.ts";
+import { hint } from "../../../core/client/pad.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { buttonAt } from "../move.ts";
 import { HANDLE, LIT, STOP, type BusState, type Fx } from "../schema.ts";
@@ -124,7 +125,7 @@ export class Hud {
     this.between(state, rides, live, rehearsing, me);
 
     // Only what you have not done yet
-    let text = "", bad = false; const key = (k: string) => (touch ? "" : ` (${k})`);
+    let text = "", bad = false; const key = (k: string) => (touch ? "" : ` (${hint(k)})`);
     if (riding && self?.inGame && own) {
       const alarm = state.what === STOP && state.time < state.since + B.warn + B.grace;
       if (!self.alive) { if (this.learned.drop < 2 && self.up < W.hang) text = touch ? "Pick somebody, tap DROP" : "Pick somebody. Space drops you on them"; }

@@ -4,6 +4,7 @@ import { again, nth } from "../../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../../core/client/game-hud.ts";
 import type { HelpPart } from "../../../../core/client/help.ts";
 import { sounds } from "../../../../core/client/game-sounds.ts";
+import { hint } from "../../../../core/client/pad.ts";
 import { WARN, stageOf } from "../../drive.ts";
 import { ITEM_LIST, ITEMS, type Item } from "../../items.ts";
 import type { PracticeSim } from "../../practice.ts";
@@ -184,7 +185,7 @@ export class Hud {
   /** In practice there is one line that says what to do now. */
   private teach(p: PracticeSim | undefined, own: Shown["own"], touch: boolean, dt: number): void {
     this.root.classList.toggle("learning", !!p); this.stepped += dt; if (!p) return;
-    const key = (k: string, name: string) => (touch ? `<kbd>${name}</kbd>` : `<kbd>${k}</kbd>`), side = p.corner.dir < 0 ? "left" : "right", arrow = side === "left" ? "&#9664;" : "&#9654;";
+    const key = (k: string, name: string) => (touch ? `<kbd>${name}</kbd>` : `<kbd>${hint(k)}</kbd>`), side = p.corner.dir < 0 ? "left" : "right", arrow = side === "left" ? "&#9664;" : "&#9654;";
     const text = p.step === 1 ? (own.drift ? (p.sparks ? "Sparks! Let go after the corner" : "Yes! Hold it until you see sparks") : `${p.since < p.wait + 1.5 ? "<small>The gas goes by itself</small>" : ""}Corner: hold ${key("Space", "Drift")}, steer ${side} ${arrow}`)
       : p.step === 2 ? `Your battery is full. Hold ${key("Shift", "Boost")} and overtake!` : "Drift, boost, overtake. That is all of it!";
     if (text !== this.step) { const next = this.step.replace(/^<small>.*?<.small>/, "").slice(0, 6) !== text.replace(/^<small>.*?<.small>/, "").slice(0, 6); this.step = text; this.lesson.innerHTML = text; this.stepped = 0; if (next) again(this.lesson, "in"); }

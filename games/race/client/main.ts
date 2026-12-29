@@ -5,6 +5,7 @@ import { el } from "../../../core/client/dom.ts";
 import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -43,7 +44,7 @@ let content: Content | null = null;
 function happened(f: Fx, s: RaceState): void {
   view.event(f, (id) => all.get(id), s, me);
   hud.event(f, s, me, lesson?.sim.content ?? content!);
-  if (touch.active && "id" in f && f.id === me) { if (f.k === "hit") buzz(80); else if (f.k === "wall") buzz(20 + f.p * 40); else if (f.k === "drift" && f.n) buzz(12); }
+  if ((touch.active || padOn()) && "id" in f && f.id === me) { if (f.k === "hit") buzz(80); else if (f.k === "wall") buzz(20 + f.p * 40); else if (f.k === "drift" && f.n) buzz(12); }
 }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state); } });
 // The room owns the clock and who is ready. Only this browser sees the practice.

@@ -10,6 +10,7 @@ Open `/truck?watch` on a TV to follow the drivers. The camera rises over the yar
 |---|---|---|---|---|
 | Phone | Left thumb is the wheel, and the truck drives as long as it is down. **Back** brakes and goes backwards | Big button | Boost | Hoot |
 | Computer | WASD or the arrows | Space | Shift | E or click |
+| Controller | Left stick, which also drives | Lowest button | Right button | Left button |
 
 T console, H how to play, Esc menu.
 

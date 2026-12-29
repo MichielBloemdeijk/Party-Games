@@ -62,6 +62,7 @@ export class Touch {
     addEventListener("keydown", (e) => { if (/^(Key[WASD]|Arrow)/.test(e.code) && !(e.target as HTMLElement).matches?.("input, textarea")) this.set(false); });
     addEventListener("blur", () => this.release());
     addEventListener("resize", () => { this.stale = true; const wide = innerWidth > innerHeight; if (wide !== this.wide) { this.wide = wide; this.turned = !!this.wheel; if (this.wheel) this.wheel.x = this.wheel.y = 0; this.down.clear(); this.paint(); } });
+    addEventListener("pad-on", () => this.set(false));
     if (matchMedia("(pointer: coarse)").matches) this.set(true);
   }
   /** The button at this place, also a little next to it. */

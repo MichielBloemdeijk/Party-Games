@@ -6,7 +6,7 @@ On the TV, open `/race?watch`. The camera pulls back for a close pass and swings
 
 ## Playing
 
-The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu.
+The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu. With a controller: the left stick steers, the lowest button drifts, the right one boosts, the left one uses an item and the left trigger brakes.
 
 - **Drift**: hold it while you steer into a corner. The car goes sideways and turns much tighter. The longer and tighter, the better the sparks: blue, orange, pink. Let go for a push and for battery. The push also counts while you boost.
 - **The battery** also fills when you brake from high speed and when you drive right behind somebody. An empty one makes you a little slower, never more than that. What does not fit in a full one gives you a longer push.
