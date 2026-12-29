@@ -105,6 +105,8 @@ function frame(now: number): void {
   for (let i = 0; i < steps; i++) {
     const d: Command = lesson ? { ...IDLE } : input.data;
     d.steer = busy ? 0 : Math.fround(controls.steer * mirror); d.gas = busy ? 0 : controls.gas;
+    // The dock stops you, and everybody still pushes backwards at that moment.
+    const came = view.show.arrivals.mine; if (came >= 0 && came < 1.3 && d.gas < 0) d.gas = 0;
     d.boost = !busy && controls.down("boost"); d.hook = !busy && controls.down("hook"); d.honk = !busy && controls.down("honk"); d.pick = state.stage === "rest" ? hud.stop.pickFor(state.shift) : 0;
     gas = d.gas;
     if (lesson) { between.keep(lesson.sim.state.players, STEP); practice.step(d, STEP); Object.assign(input.data, IDLE); }
@@ -116,10 +118,11 @@ function frame(now: number): void {
   help.set(rulesOf(c, controls.touching));
   const wide = !lesson && (!self.inGame || state.phase === "lobby" || state.phase === "results"), to = goal(self);
   view.goal = to; view.touch = controls.touching;
-  pickup.update(on, country(), self, self.inGame && view.country ? pos(me, self) : null, dt);
+  // First look at what you brought, and then at what is next.
+  const came = view.show.arrivals.mine; pickup.update(on, country(), self, self.inGame && view.country && !(came >= 0 && came < 1.2) ? pos(me, self) : null, dt);
   view.update(on, c, me, pos, gas, dt, wide);
   hud.step = lesson ? stepOf(lesson.sim, me, view.backing >= 0) : "";
-  hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt);
+  hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt); view.hand = hud.hand;
   // With the lights out you see your truck and a bit of road, and who is parking looks behind it.
   if (self.inGame) { const s = pos(me, self), far = view.backing >= 0 ? -8 : 9, at = view.screen(s.x + Math.cos(s.dir) * far, s.y + Math.sin(s.dir) * far, 1); if (at) lightAt(at); }
   engine.update(self.inGame ? pos(me, self).v : 0, gas, self.burn, on.phase === "playing" && self.inGame, dt);

@@ -5,9 +5,10 @@ import { TRAILER, type Country } from "../country.ts";
 import { rough, tame } from "../drive.ts";
 import type { Car, Player, Trailer, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import type { Tow } from "./arrive.ts";
 import { BODIES, BODY_NAMES, FRONT, GEAR, WHEEL, bodyOf, chassis, cushion, flatbed, helm, legs, littleCar, pennant, tyre, type Body, type BodyName } from "./bodies.ts";
 import { Company } from "./company.ts";
-import { Loads, tallOf, type Mem } from "./loads.ts";
+import { Loads, MID, tallOf, type Mem } from "./loads.ts";
 import { Person } from "./people.ts";
 import { Fleet, type Lit } from "./shapes.ts";
 import { yardColor } from "./world.ts";
@@ -48,6 +49,16 @@ export class Trucks {
   private cars: { x: number; y: number; dir: number; hop: number }[] = [];
   private t = 0;
   get time(): number { return this.t; }
+  /** Who pulled what, and where it was in the last picture. */ readonly tows = new Map<string, Tow>();
+  /** More to draw before everything is sent to the screen: what stays for a moment after it is gone. */ after: (dt: number, seen: (x: number, y: number, r: number) => boolean) => void = () => {};
+  farOf(x: number, y: number): number { return Math.hypot(x - Fleet.eye.x, y - Fleet.eye.z); }
+  /** A trailer that is not in the game any more. `kind` is what is still on it, if anything, and `roll` how far its wheels went. */
+  loose(C: Country, x: number, y: number, a: number, id: string, color: string, roll: number, dt: number, kind = "", size = 1, left = 0): void {
+    const m = this.mem(id), at = this.stand(this.bedAt, C, x, y, a, 0, TRAILER.axle, m.lean.x, 0, Math.max(-0.12, m.bounce.x)); if (size !== 1) at.multiply(T.makeTranslation(MID, 0, 0)).multiply(T.makeScale(size, size, size)).multiply(T.makeTranslation(-MID, 0, 0));
+    m.seen = this.t; this.bed.put(at, color, PARKED, color); this.legs.put(at);
+    for (const x of [-6.2, -7.6]) for (const z of [1.02, -1.02]) this.wheelAt(at, x, z, roll / WHEEL, 0, color, -m.bounce.x);
+    if (kind) { m.left = left; this.loads.put(kind, { at, sway: 0, left, mood: 0, awake: 0, t: this.t, dt, held: false, mem: m, far: this.farOf(x, y) }); }
+  }
   /** What everybody has from the shop. */ readonly gears = new Map<string, string>();
   private company = new Company();
   constructor() {
@@ -58,7 +69,7 @@ export class Trucks {
   private get all(): Fleet[] { return [...Object.values(this.bodies), ...Object.values(this.parts), this.under, this.helm, this.bed, this.legs, this.wheel, this.car, this.pillow, this.flag, this.white]; }
 
   /** Stands on the land: a place, a direction, and how far apart the wheels are. */
-  private stand(out: THREE.Matrix4, C: Country, x: number, y: number, a: number, ahead: number, behind: number, lean: number, pitch: number, up = 0): THREE.Matrix4 {
+  stand(out: THREE.Matrix4, C: Country, x: number, y: number, a: number, ahead: number, behind: number, lean: number, pitch: number, up = 0): THREE.Matrix4 {
     const c = Math.cos(a), s = Math.sin(a), hf = C.height(x + c * ahead, y + s * ahead), hb = C.height(x - c * behind, y - s * behind), hr = C.height(x - s * 1.2, y + c * 1.2), hl = C.height(x + s * 1.2, y - c * 1.2), k = behind / (ahead + behind);
     X.set(c * (ahead + behind), hf - hb, s * (ahead + behind)).normalize();
     Z.set(-s * 2.4, (hr - hl) * 0.6, c * 2.4).normalize();
@@ -120,10 +131,12 @@ export class Trucks {
       this.drive(id, p, s, d, B, state, dt);
       const t = p.trailer ? state.trailers.get(p.trailer) : undefined;
       if (p.tow) this.trailer(C, s.x + s.ox, s.y + s.oy, s.tail, p.trailer || id, p.tow, s.sway, t, d, s.v, color, lit, dt, p.gear);
+      if (p.tow && p.trailer) { let w = this.tows.get(id); if (!w) this.tows.set(id, (w = { x: 0, y: 0, a: 0, id: "", kind: "", left: 1, seen: 0 })); w.x = s.x + s.ox; w.y = s.y + s.oy; w.a = s.tail; w.id = p.trailer; w.kind = p.tow; w.left = t?.left ?? 1; w.seen = this.t; }
     }
     this.parked.length = 0; for (const t of state.trailers.values()) if (!t.by) this.parked.push(t);
     for (const [id, t] of state.trailers) if (!t.by && seen(t.x, t.y, 12)) this.trailer(C, t.x, t.y, t.a, id, t.kind, 0, t, null, 0, "#9aa0b2", PARKED, dt);
     this.smallCars(state.cars, C, dt, seen); this.company.update(state, content, C, this.drivers, dt, seen);
+    this.after(dt, seen);
     this.loads.end();
     for (const f of this.all) f.end();
   }

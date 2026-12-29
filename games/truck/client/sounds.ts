@@ -61,6 +61,10 @@ export const ALL = {
   thud: [0.2, (s) => s.tone(0, 0.18, (t) => 62 + 60 * Math.exp(-t * 40), fade(0.9, 0.03)).air(0, 0.06, 100, 800, 0.4)],
   squeak: [0.5, (s) => { for (let i = 0; i < 3; i++) s.tone(i * 0.13, 0.09, (t) => 1900 + 900 * Math.sin((t / 0.09) * 3.14), 0.3, sine); }, 2],
   disco: [1, (s) => { [0, 7, 12, 16].forEach((p, i) => s.tone(i * 0.13, 0.4, note(79 + p), fade(0.22, 0.06), sine).tone(i * 0.13, 0.2, note(91 + p), fade(0.06, 0.03), sine)); s.air(0.52, 0.08, 4000, 11000, fade(0.3, 0.02)); }],
+  // At the dock: rubber and then iron, a door that rolls down, and a trailer that is pulled in
+  dock: [0.7, (s) => s.tone(0, 0.3, (t) => 58 + 90 * Math.exp(-t * 26), fade(1.1, 0.05)).air(0, 0.14, 120, 1400, fade(0.9, 0.025)).tone(0.03, 0.35, (t) => 168 - 60 * t, fade(0.4, 0.05), reed).tone(0.16, 0.3, 287, fade(0.3, 0.04), fifth).air(0.2, 0.45, 2200, 9000, fade(0.32, 0.09))],
+  door: [0.6, (s) => { for (let i = 0; i < 7; i++) s.air(i * 0.026, 0.024, 400, 3200, 0.4); s.tone(0.19, 0.35, (t) => 52 + 60 * Math.exp(-t * 30), fade(1, 0.05)).air(0.19, 0.2, 200, 3600, fade(0.9, 0.03)).tone(0.2, 0.3, 233, fade(0.25, 0.05), fifth); }],
+  roll: [0.7, (s) => { s.air(0, 0.6, 90, (t) => 500 + t * 1500, (t) => 0.7 * Math.min(1, t * 6, (0.6 - t) * 9)); for (let i = 0; i < 6; i++) s.tone(0.5 * (1 - (1 - i / 6) ** 1.6), 0.05, 140 + i * 16, fade(0.4, 0.012), reed); }],
   // Whatever stands in the way
   wood: [0.4, (s, n) => { s.air(0, 0.2, 260, 2600, fade(1, 0.02)).tone(0, 0.2, 210 + n * 40, fade(0.7, 0.025), reed); for (let i = 0; i < 4; i++) s.tone(0.05 + i * 0.05, 0.06, 300 + Math.random() * 500, fade(0.4, 0.01), reed); }, 3],
   hay: [0.4, (s) => s.air(0, 0.35, 300, 3500, fade(0.8, 0.05)).tone(0, 0.2, (t) => 60 + 60 * Math.exp(-t * 20), fade(0.6, 0.04)), 2],
@@ -117,5 +121,8 @@ export function hear(f: Fx, me: string, far: number, chords: boolean): void {
   const t = SOUND[f.k]; if (t) say(t[0], t[1] * part, pan, 0.96 + Math.random() * 0.08);
   if (f.k === "geese") for (let i = 0; i < 3; i++) setTimeout(() => say("honk", 0.5 * part, pan, 0.85 + Math.random() * 0.45), 60 + i * 170);
 }
+/** What you hear after a load came in: which part of it, how far away, and whether it is yours. */
+const DOCK: Record<string, [SoundName, number]> = { dock: ["dock", 0.9], door: ["door", 0.55], roll: ["roll", 0.4], boing: ["wobble", 0.7], hop: ["thud", 0.6], piano: ["piano", 0.75], rocket: ["shave", 0.6], puff: ["blow", 0.4] };
+export function hearDock(what: string, x: number, y: number, mine: boolean): void { const s = DOCK[what], near = Math.max(0, 1 - Math.hypot(x - ear.x, y - ear.y) / 80); if (s) say(s[0], s[1] * (mine ? 1 : near * near * 0.6), mine ? 0 : side(x, y), 0.95 + Math.random() * 0.1); }
 /** What your foot does. Everything that goes on, like motors and the radio, is in motor.ts. */
 export class Engine { update(_v: number, gas: number, _burn: boolean, on: boolean, _dt: number): void { foot.gas = gas; foot.on = on; } }

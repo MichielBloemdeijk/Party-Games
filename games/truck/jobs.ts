@@ -320,7 +320,8 @@ export class Jobs {
     if (t.rush) sim.fx("ordered", trailer, p, pay, id);
     p.trailer = p.tow = p.can = p.what = ""; p.grade = 0; p.dock = -1; p.tug = 0;
     sim.meta.get(id)!.task = null;
-    // Lighter at once, so off you go.
+    // The dock stops you. And lighter at once, so off you go.
+    if (at) p.v = Math.max(p.v, -0.4);
     p.tank = Math.min(1, p.tank + (grade >= R.perfectAt ? 0.6 : 0.25));
     this.takeAway(trailer);
   }

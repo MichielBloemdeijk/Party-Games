@@ -6,6 +6,7 @@ import { TRAILER, type Country } from "../country.ts";
 import { boxAt } from "../drive.ts";
 import type { Fx, Player, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { Arrivals } from "./arrive.ts";
 import { Beams } from "./beams.ts";
 import { BODIES } from "./bodies.ts";
 import { Debris } from "./debris.ts";
@@ -21,7 +22,7 @@ interface Mark { x: number; y: number; h: number; a: number; long: number; slope
 const LIFT = software ? 0.45 : 0, SMALL = software ? 0.62 : 1;
 /** Everything around the trucks that is gone in a moment: light on the road, smoke, dust, sparks, water, black lines from tyres, and what falls off. */
 export class Show {
-  readonly beams = new Beams(); readonly debris: Debris; private splat = new Splat();
+  readonly beams = new Beams(); readonly debris: Debris; readonly arrivals: Arrivals; private splat = new Splat();
   private puff = 0; private smoke = new Map<string, number>(); private t = 0;
   /** 0 is day and 1 is dark, and how wet it is. Set by the view, because dark comes slowly. */ night = 0; wet = 0;
   private marks: Mark[] = []; private mark = 0; private last = new Map<string, { x: number; y: number }>();
@@ -29,14 +30,14 @@ export class Show {
   /** One real lamp, for your own truck: it makes bumps, trees and trailers come out of the dark. Not with low graphics. */
   private spot: THREE.SpotLight | null = null;
   constructor(scene: THREE.Scene, private camera: THREE.Camera, private fx: Effects, private feel: Feel, readonly trucks: Trucks) {
-    this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
+    this.arrivals = new Arrivals(trucks); scene.add(this.arrivals.obj); this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
     if (!software) { this.spot = new THREE.SpotLight("#fff0c8", 0, 75, 0.52, 0.75, 1.1); scene.add(this.spot, this.spot.target); }
     trucks.loads.onLoss = (looks, color, n, at, m) => this.loss(looks, color, n, at, m.v);
   }
 
   update(state: TruckState, content: Content, C: Country, pos: (id: string, p: Player) => Spot, me: string, dt: number): void {
     void content; void pos; this.t += dt; this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
-    if (state.phase === "lobby") this.debris.clear();
+    if (state.phase === "lobby") { this.debris.clear(); this.arrivals.clear(); }
   }
 
   /** The light of the headlamps on the road, for everybody, and red light behind whoever brakes. */
@@ -163,7 +164,7 @@ export class Show {
     else if (f.k === "guest") { K.cheer(f.id, 0.9); F.ring(f.x, f.y, 3.5, "#8dffb0", 0.5, h + 0.2); F.confetti(f.x, h + 2, f.y, 10); }
     else if (f.k === "tip" || f.k === "record") { K.cheer(f.id, 1.2); const q = this.on(f.id, 2, 4, 0); if (q) for (let i = 0; i < 5; i++) D.add("star", q.x, q.y, q.z, { up: 8, size: 0.7, life: 1.4 }); }
     else if (f.k === "flash") { F.glow(f.x, h + 4.4, f.y, 14, "#ffffff", 0.22, 3); F.star(f.x, h + 4.4, f.y, 5, "#ffffff", 0.12); }
-    else if (f.k === "paid") { const top = f.grade >= 90; K.cheer(f.id, top ? 3 : 1.4); F.ring(f.x, f.y, top ? 9 : 5, top ? "#ffd34d" : "#7dff8f", 0.6, h + 0.2); F.confetti(f.x, h + 3, f.y, top ? 90 : f.grade >= 62 ? 40 : 14); if (top) for (let i = 0; i < 8; i++) D.add("star", f.x, h + 3, f.y, { up: 11, wild: 5, life: 2.2 }); if (mine) { F.shake(0.18); this.feel.punch(0.4); } }
+    else if (f.k === "paid") { const top = f.grade >= 90; this.arrivals.start(f, me, C); K.cheer(f.id, top ? 3 : 1.4); F.ring(f.x, f.y, top ? 9 : 5, top ? "#ffd34d" : "#7dff8f", 0.6, h + 0.2); F.confetti(f.x, h + 3, f.y, top ? 90 : f.grade >= 62 ? 40 : 14); if (top) for (let i = 0; i < 8; i++) D.add("star", f.x, h + 3, f.y, { up: 11, wild: 5, life: 2.2 }); if (mine) { F.shake(0.18); this.feel.punch(0.4); } }
     else if (f.k === "burst") this.burst(f, me, h);
     else if (f.k === "coin") { F.star(f.x, h + 1.4, f.y, 1.1, "#ffe27a", 0.14); F.sparks(f.x, h + 1.2, f.y, 5, "#ffd34d", { speed: 4, up: 6, size: 0.07 }); }
     else if (f.k === "cash" || f.k === "block") { K.cheer(f.id, 1); const q = this.on(f.id, 1, 3.4, 0); if (q) for (let i = 0; i < 6; i++) D.add("star", q.x, q.y, q.z, { up: 9, wild: 4, size: 0.75, life: 1.3 }); }
