@@ -3,7 +3,7 @@ import type { RoundModes } from "../shared/round.ts";
 
 /** Every game in this project, by the name of its folder, which is also the name of its room and page. */
 const folder = (path: string) => path.split("/").at(-2)!;
-const infos = import.meta.glob<{ name: string; about: string; /** The game that all others are part of. It comes first. */ main?: boolean; /** Nobody finds it in the menu, see core/server/games.ts. */ hidden?: boolean; rounds?: RoundModes; /** More rooms of the same game. See GameDef in core/shared/game.ts. */ tables?: Record<string, { name: string; about: string }> }>("../../games/*/game.json", { eager: true, import: "default" });
+const infos = import.meta.glob<{ name: string; about: string; /** The game that all others are part of. It comes first. */ main?: boolean; /** Nobody finds it in the menu, see core/server/games.ts. */ hidden?: boolean; /** Every round of it is a little game of its own, and stands in the menu like one. */ collection?: boolean; rounds?: RoundModes; /** More rooms of the same game. See GameDef in core/shared/game.ts. */ tables?: Record<string, { name: string; about: string }> }>("../../games/*/game.json", { eager: true, import: "default" });
 const covers = import.meta.glob<string>("../../games/*/*.jpg", { eager: true, import: "default", query: "?url" });
 const stills = import.meta.glob<string>("../../games/*/{rounds,places}/*.jpg", { eager: true, import: "default", query: "?url" });
 /** A picture from the middle of a round, or of a place, when the game has one. */
