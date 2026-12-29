@@ -19,4 +19,6 @@ export function sha256(text: string): string {
 export const createHash = (_kind: string) => { let all = ""; const h = { update(t: string) { all += t; return h; }, digest: (_how: string) => sha256(all) }; return h; };
 export const randomBytes = (n: number) => globalThis.crypto.getRandomValues(new Uint8Array(n));
 export const timingSafeEqual = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-export default { createHash, randomBytes, timingSafeEqual };
+/** Only signs the passes of people who logged in, and that needs a server. */
+export const createHmac = (): never => { throw new Error("no logins here"); };
+export default { createHash, createHmac, randomBytes, timingSafeEqual };

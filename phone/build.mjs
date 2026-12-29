@@ -13,8 +13,8 @@ renameSync(`${out}/index.html`, `${out}/menu.html`);
 
 // The ship saves its journeys in files of its own, so it needs some work first.
 const NOT_YET = ["ship"];
-// The recap of tonight and the rivals ask the database of the server, and the books of the phones have no answer to that yet.
-const HIDDEN = "<style>.night-button, .tabs:has(+ .filters) > :nth-child(4) { display: none !important; }</style>";
+// The recap of tonight and the rivals ask the database of the server, and the books of the phones have no answer to that yet. Logging in with a name and a PIN needs a server too.
+const HIDDEN = "<style>.night-button, .sign-in, .account, .tabs:has(+ .filters) > :nth-child(4) { display: none !important; }</style>";
 const games = readdirSync("games").filter((g) => existsSync(`games/${g}/game.ts`) && !NOT_YET.includes(g)).sort();
 const info = Object.fromEntries(games.map((g) => [g, JSON.parse(readFileSync(`games/${g}/game.json`, "utf8"))]));
 const own = {

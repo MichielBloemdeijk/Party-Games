@@ -3,7 +3,7 @@
 import { ANSWER, ASK, CLOSE, DATA, GO, KEEP, MINE, OPEN, OPENED, WAIT, json, pack, parse, unpacker, type Packet } from "./frames.ts";
 import { reach, receive, type Link } from "./link.ts";
 import { pack as packCookies } from "./moving.ts";
-import { playerCode, saved } from "../core/client/player.ts";
+import { playerCode, save, saved } from "../core/client/player.ts";
 import { useSafe } from "./safe.ts";
 import { readBook, writeBook, type Book } from "./book.ts";
 
@@ -20,6 +20,8 @@ export interface LinkNews { up?: boolean; why?: string; guests?: number; go?: st
 interface Net { up(): Promise<unknown>; send(what: number, id: number, body: Uint8Array): void; next(): number; me: { code: string }; answers: Map<number, (p: Packet) => void>; sockets: Map<number, { take(p: Packet): void; end(code: number, reason: string): void; gone(): boolean }> }
 const around = ((): Net | null => { try { return window.parent === window ? null : (window.parent as { partyNet?: Net }).partyNet ?? null; } catch { return null; } })();
 
+// A name with a PIN is kept by a server, and there is none. So nobody is asked to log in: everybody is whoever their own phone says.
+save("later", "1");
 if (around) useSafe(); else packCookies(playerCode, readBook(playerCode));
 
 if (around || hosting || joining) {

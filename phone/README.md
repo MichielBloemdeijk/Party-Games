@@ -27,6 +27,7 @@ A website where the browser of one player is the server. Nobody installs anythin
 **What does not work yet**
 - The game waits while the phone that hosts is locked or shows another app.
 - Ship. It saves to files of its own. So there are no bags and loot boxes either.
+- Logging in with a name and a PIN. Everybody is who their own phone says.
 - Tonight's recap and the rivals. Their buttons are hidden here.
 - Only phones on the same network find each other. For other networks it needs a STUN and a TURN server (`partyIce`).
 - The meeting point runs on your own computer. For a real website it has to become a small online service.
