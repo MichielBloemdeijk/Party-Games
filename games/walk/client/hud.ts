@@ -67,7 +67,7 @@ export class Hud {
   private words = el("span"); private count = el("em", { hidden: true }); private heads = el("div", { className: "heads" }); private rolled = 0; private by = "";
   private portrait(id: string): HTMLElement | null { const p = this.people.find((q) => q.id === id); return p ? (face(p.color, p.skin) as HTMLElement) : null; }
   /** What the list shows. It waits until the camera is back, so that you see it happen. */
-  private shown2 = new Map<string, number>(); private away = false;
+  private shown2 = new Map<string, number>(); private away = false; private threw = new Map<string, number>();
   private tale(id: string): Tale { let t = this.tales.get(id); if (!t) this.tales.set(id, (t = { best: 0, thrown: 0, flew: 0, cases: 0, got: 0 })); return t; }
 
   event(f: Fx, state: BusState, me: string, view: View): void {
@@ -95,7 +95,11 @@ export class Hud {
       }
     }
     if (f.k === "stop" && f.id && !f.n) { this.words.textContent = "threw out nobody"; this.shoutFor = 1.1; }
-    if (f.k === "bump" && f.id) this.tale(f.id).cases++;
+    // Many people and few points: the price was still low.
+    if (f.k === "stop" && f.id === me && (f.n ?? 0) >= 3 && (f.points ?? 0) < f.n! - 1) { $("shout").append(el("small", { className: "low" }, "Wait a bit longer and STOP pays more")); this.shoutFor = 1.9; }
+    // Only what somebody threw. A suitcase that slides around in a swing hits half the bus.
+    if (f.k === "throw") this.threw.set(f.id, performance.now());
+    const aimed = f.k === "bump" && performance.now() - (this.threw.get(f.id) ?? -1e9) < 900; if (aimed) this.tale(f.id).cases++;
     if (f.k === "points") {
       const at = view.onScreen(f.x, f.y, 1.9), mine = f.id === me;
       if (f.why === "stay") { if (mine) this.learned.hold++; }
@@ -105,7 +109,7 @@ export class Hud {
     if (f.k === "seat") { if (f.id === me) { this.learned.drive++; this.swung = false; } if (f.from === me) this.kit.tell(f.id, "took your wheel!", me); }
     if (f.k === "lift" && f.id === me) this.learned.lift++;
     if (f.k === "throw" && f.id === me) this.learned.hurl++;
-    if (f.k === "bump" && f.id && f.id !== f.to && (f.id === me || f.to === me || f.seat)) this.kit.tell(f.id, f.seat ? "threw a suitcase at" : "suitcase hit", f.to);
+    if (f.k === "bump" && aimed && f.id !== f.to && (f.id === me || f.to === me || f.seat)) this.kit.tell(f.id, f.seat ? "threw a suitcase at" : "suitcase hit", f.to);
     if (f.k === "swing" && f.id === me) this.swung = true;
     if (f.k === "stage" && f.n && state.twist !== "open") { this.say("", "The sides are gone!", "#ff8a5a", "", state.lit2 < 0 && state.wheels.length < 2 ? "And two buttons at once" : "", 1.8); }
     if (f.k === "land" && f.id === me) this.learned.drop++;
@@ -119,7 +123,7 @@ export class Hud {
     // As large as fits, for however many people there are.
     if (tally && !document.body.classList.contains("tally")) { const low = Math.max(1, ...[...document.querySelectorAll("#gh .gh-row")].map((e) => e.getBoundingClientRect().bottom)); document.body.style.setProperty("--tally", Math.max(1, Math.min(1.75, (innerHeight * 0.97) / low)).toFixed(2)); }
     document.body.classList.toggle("tally", tally);
-    if (this.count.isConnected && this.rolled !== this.earned) { this.rolled = Math.min(this.earned, this.rolled + 1); this.count.hidden = false; this.count.textContent = `+${this.rolled}`; this.count.classList.remove("new"); void this.count.offsetWidth; this.count.classList.add("new"); }
+    if (this.count.isConnected && this.by && !$("shout").classList.contains("bare") && this.rolled !== this.earned) { this.rolled = Math.min(this.earned, this.rolled + 1); this.count.hidden = false; this.count.textContent = `+${this.rolled}`; this.count.classList.remove("new"); void this.count.offsetWidth; this.count.classList.add("new"); }
     let i = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
@@ -155,7 +159,7 @@ export class Hud {
     if (here) this.you.style.transform = `translate(${here.x.toFixed(1)}px, ${here.y.toFixed(1)}px) translate(-50%, calc(-100% - 20 * var(--u)))`;
     if ((this.shoutFor -= dt) < 0 || !live) $("shout").hidden = true;
     if ((this.yelling -= dt) < 0 || !live) this.yell.hidden = true;
-    else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = view.upright ? $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4 : 0; this.yell.style.translate = `calc(${Math.max(half + 6, Math.min(innerWidth * (view.mobile ? 1 : 0.86) - half - 6, s.x)).toFixed(1)}px - 50%) calc(${Math.max(under, s.y).toFixed(1)}px - 100%)`; }
+    else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = $("shout").hidden ? 0 : $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4; this.yell.style.translate = `calc(${Math.max(half + 6, Math.min(innerWidth * (view.mobile ? 1 : 0.86) - half - 6, s.x)).toFixed(1)}px - 50%) calc(${Math.max(under, s.y).toFixed(1)}px - 100%)`; }
     this.between(state, rides, live, rehearsing, me, pile, touch); view.guide = riding && !!self?.alive && !seat && !self.held && this.learned.drive < 1 && state.what !== STOP && !state.wheels[0]?.driver;
 
     // Only what you have not done yet
