@@ -66,6 +66,8 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   get final(): boolean { return isFinal(this.state, this.rides); }
   /** Seconds until the next button lights up. Only the server knows. */
   private wait = 0; private cap = 0;
+  /** When the crow comes with the next golden suitcase. */
+  private crowAt = -1;
   get in(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame); }
   /** Everybody whom the brakes would throw out right now. */
   get loose(): [string, Player][] { return this.in.filter(([, p]) => !p.up && !p.held); }
@@ -97,7 +99,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   private build(): void {
     const s = this.state, n = Math.max(2, this.in.length), size = sizeFor(n, this.B.crowd), two = n >= this.B.crowd || s.twist === "wheels";
     s.seed = 1 + Math.floor(this.rng() * 1e6);
-    s.time = s.since = s.hits = s.stage = 0; s.what = REST; s.lit = s.lit2 = s.pressed = -1; s.by = ""; s.last = false; this.lastButton = -1;
+    s.time = s.since = s.grown = s.hits = s.stage = 0; s.what = REST; s.lit = s.lit2 = s.pressed = -1; s.by = ""; s.last = false; this.lastButton = -1;
     s.long = size.long; s.wide = size.wide;
     this.wait = this.lull();
     while (s.wheels.length) s.wheels.pop();
@@ -106,6 +108,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     // From the front to the back, left and right in turn.
     for (let i = 0; i < k; i++) at.push(`${(k === 1 ? (front + back) / 2 : front + ((back - front) * i) / (k - 1)).toFixed(2)} ${(k === 1 ? 0 : (i % 2 ? 1 : -1) * s.wide * 0.25).toFixed(2)}`);
     s.poles = at.join(",");
+    this.crowAt = -1;
     // Forgotten luggage, all over the back of the bus.
     while (s.cases.length) s.cases.pop();
     for (let i = 0, k = this.W.cases ? Math.min(6, Math.max(2, Math.round(n * this.W.cases))) : 0; i < k; i++) { const c = new Case(); this.fall(c); c.up = 0; s.cases.push(c); }
@@ -114,15 +117,15 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   private lull(): number { const B = this.B; return (B.rest + (Math.max(B.rest, B.late) - B.rest) * this.rng()) * (1 + (B.end - 1) * this.far); }
   /** The next button comes as soon as the settings of now say. */
   protected again(): void { this.wait = this.lull(); }
-  /** Everybody on the floor, just as far from the wheel. */
+  /** Everybody on the floor, in loose rows, so that you can see yourself. Whoever is behind stands in front. */
   spawn(id: string): void {
     const p = this.state.players.get(id)!, m = this.meta.get(id);
     this.stand(id, p); p.kos = p.falls = p.place = 0; p.title = "";
     if (m) { m.did = noDeeds(); if (m.brain) m.brain = newBrain(this.rng); }
   }
   private stand(id: string, p: Player): void {
-    const s = this.state, all = this.in, i = Math.max(0, all.findIndex(([k]) => k === id)), row = Math.min(6, all.length), k = (i + s.ride * 2) % Math.max(1, all.length), m = this.meta.get(id);
-    p.alive = true; p.t = s.time; p.x = (s.wheels.length > 1 ? 0 : -s.long * 0.12) + (all.length > row ? (k < row ? 0.5 : -0.5) : 0); p.y = row < 2 ? 0 : ((k % row) / (row - 1) - 0.5) * (s.wide - 1.2); p.aim = 0;
+    const s = this.state, all = s.ride ? this.sorted().reverse() : this.in, k = Math.max(0, all.findIndex(([k]) => k === id)), row = all.length > 3 ? 3 : Math.max(1, all.length), rows = Math.ceil(all.length / row), line = Math.floor(k / row), here = Math.min(row, all.length - line * row), m = this.meta.get(id);
+    p.alive = true; p.t = s.time; p.x = (s.wheels.length > 1 ? 0 : -s.long * 0.1) + ((rows - 1) / 2 - line) * 1.25; p.y = here < 2 ? 0 : (((k % row) / (here - 1) - 0.5) + (rows > 1 ? (line % 2 ? 0.07 : -0.07) : 0)) * (s.wide - 1.9); p.aim = 0;
     p.vx = p.vy = p.stun = p.tough = p.dash = p.wall = p.held = p.air = p.seat = p.up = p.pull = p.dashCd = p.bag = 0; p.grip = 1; p.slide = false;
     if (m) { m.pushedBy = ""; m.pushedAt = m.letGo = -9; }
   }
@@ -148,7 +151,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     const s = this.state, two = s.wheels.length > 1, all = Array.from({ length: buttonsFor(s.wheels.length) }, (_, i) => i), people = this.in.filter(([, p]) => !p.up && !p.seat);
     const score = (b: number) => { const [x, y] = buttonAt(b, s.long, s.wide, s.wheels.length); return Math.min(6, ...people.map(([, p]) => Math.hypot(p.x - x, p.y - y))) + this.rng() * 1.2 - (b === this.lastButton ? 9 : 0); };
     const best = all.map((b) => [score(b), b]).sort((a, b) => b[0] - a[0]).map(([, b]) => b);
-    if (s.what !== LIT) { s.lit = best[0]; s.lit2 = -1; s.what = LIT; s.since = s.time; }
+    if (s.what !== LIT) { s.grown = 0; s.lit = best[0]; s.lit2 = -1; s.what = LIT; s.since = s.time; }
     if (s.stage || two) s.lit2 = best.find((b) => b !== s.lit && (!two || b % 2 !== s.lit % 2)) ?? -1;
     this.emit({ k: "lit" });
   }
@@ -172,11 +175,14 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     if (p.up > 0) { if (fresh && p.up < this.W.hang - 0.15 && p.up > this.W.dive) p.up = this.W.dive; return; }
     if (p.seat) return this.drive(id, p, m, cmd, fresh);
     if (!was.held && p.held) this.emit({ k: "grab", id, x: p.x, y: p.y });
-    if (was.held && !p.held) { m.letGo = s.time; if (p.stun > 0) { m.did.slips++; this.emit({ k: "slip", id, x: p.x, y: p.y }); } }
+    // A hand on the red button. It rings when they let go, and by itself when it can't give any more.
+    if (p.held > HANDLE && s.what === LIT) {
+      if (!was.held) { this.letGo(p); p.pull = 0; this.emit({ k: "cover", id, button: p.held - HANDLE - 1 }); }
+      if (!cmd.a || s.grown >= this.B.most - this.B.first) this.press(id, p.held - HANDLE - 1);
+    } else if (was.held > HANDLE && !p.held && s.what === LIT) { const w = s.wheels[halfOf(p.x, s.wheels.length)]; this.emit({ k: "off", id, by: w?.by ?? "", x: p.x, y: p.y }); }
+    else if (was.held && !p.held) { m.letGo = s.time; if (p.stun > 0) { m.did.slips++; this.emit({ k: "slip", id, x: p.x, y: p.y }); } }
     if (p.wall && !was.wall) { const w = s.wheels[halfOf(p.x, s.wheels.length)]; m.did.splats++; const d = this.meta.get(w?.by ?? ""); if (d && w!.by !== id) d.did.swung++; this.emit({ k: "splat", id, by: w?.by ?? "", x: p.x, y: p.y, way: p.wall }); }
     if (was.air && !p.air) this.land(id, p, 0);
-    // The red button: it is enough to be there with your hand on HOLD.
-    if (cmd.a && !p.held && !p.dash && !p.stun && !p.air && s.what === LIT) { const b = this.buttonNear(p); if (b >= 0) this.press(id, b); }
     if (fresh && !p.held && !p.stun && !p.air && s.what !== STOP) { if (p.bag) this.hurl(id, p); else if (!p.dash) this.lift(id, p); }
     this.reach(id, p, m, dt, Math.hypot(cmd.mx, cmd.my) > 0.2);
   }
@@ -238,7 +244,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   private letGo(p: Player): void { const c = this.state.cases[p.bag - 1]; if (c) { c.who = ""; c.vx = p.vx * 0.5; c.vy = p.vy * 0.5; } p.bag = 0; }
   private lift(id: string, p: Player): void {
     const s = this.state; if (this.buttonNear(p) >= 0) return;
-    const i = caseNear(s, p, this.W.reach); if (i < 0) return;
+    const i = caseNear(s, p, this.W.reach, p.place > 1); if (i < 0) return;
     s.cases[i].who = id; s.cases[i].by = ""; p.bag = i + 1; p.pull = 0; this.emit({ k: "lift", id, x: p.x, y: p.y, n: i });
   }
   /** The way you look, or at somebody who is nearly there. A thumb can't aim any better. */
@@ -247,13 +253,13 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     let a = p.aim, best = 0.75;
     for (const [i, q] of this.in) {
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (i === id || q.up > 0 || q.air > 0 || q.tough > 0 || d > W.throw * W.throwTime) continue;
-      const to = Math.atan2(dy, dx), off = Math.abs(Math.atan2(Math.sin(to - p.aim), Math.cos(to - p.aim))) + d * 0.02 - (q.seat ? 0.25 : 0); if (off < best) { best = off; a = to; }
+      const to = Math.atan2(dy, dx), off = Math.abs(Math.atan2(Math.sin(to - p.aim), Math.cos(to - p.aim))) + d * 0.02 - (q.seat ? 0.25 : 0) - (c.gold && q.kos > p.kos ? 0.45 : 0); if (off < best) { best = off; a = to; }
     }
     p.aim = a; p.bag = 0; c.who = ""; c.by = id; c.fly = W.throwTime; c.vx = Math.cos(a) * W.throw; c.vy = Math.sin(a) * W.throw; c.x = p.x + Math.cos(a) * 0.5; c.y = p.y + Math.sin(a) * 0.5;
     this.emit({ k: "throw", id, x: p.x, y: p.y, n: s.cases.indexOf(c) });
   }
   private luggage(dt: number): void {
-    const s = this.state, { W, B, D } = this.rules, hx = s.long / 2, hy = s.wide / 2, brake = s.what === STOP && this.braked, G = groundOf(s, this.rules, "");
+    const s = this.state, { W, B, D } = this.rules, hx = s.long / 2, hy = s.wide / 2, brake = s.what === STOP && this.braked, G = groundOf(s, this.rules, ""), busy = crowdOf(s, B), trip = W.trip * busy;
     for (const c of s.cases) {
       if (c.up > 0) { c.up = Math.max(0, c.up - dt); continue; }
       const p = s.players.get(c.who); if (p) { c.x = p.x; c.y = p.y; c.vx = p.vx; c.vy = p.vy; continue; }
@@ -264,29 +270,41 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
       const e = 0.35, wide = hy - e;
       if (!brake && Math.abs(c.x) > hx - e) { c.x = Math.sign(c.x) * (hx - e); c.vx *= -0.35; }
       if (!s.stage && Math.abs(c.y) > wide) { c.y = Math.sign(c.y) * wide; c.vy *= -0.35; }
-      if (Math.abs(c.x) > hx + 0.4 || Math.abs(c.y) > hy + 0.4) { this.fall(c); continue; }
+      if (Math.abs(c.x) > hx + 0.4 || Math.abs(c.y) > hy + 0.4) { if (c.gold) return this.spent(); this.fall(c); continue; }
       if (brake) continue;
       // Whoever is in its way.
-      const by = c.by || (swing || Math.abs(c.vy) > W.trip ? s.wheels[halfOf(c.x, s.wheels.length)]?.by ?? "" : "");
+      const by = c.by || (swing || Math.abs(c.vy) > trip ? s.wheels[halfOf(c.x, s.wheels.length)]?.by ?? "" : "");
       for (const [i, q] of this.in) {
         if (q.up || q.air || q.tough > 0 || (i === c.by && flies) || Math.hypot(q.x - c.x, q.y - c.y) > 0.78) continue;
         // A slow one is only in the way: whoever walks into it kicks it along.
-        if (Math.hypot(c.vx, c.vy) < W.trip) { if (!q.seat && !q.held && Math.hypot(q.vx, q.vy) > 2 && (c.x - q.x) * q.vx + (c.y - q.y) * q.vy > 0) { c.vx = q.vx * 0.7; c.vy = q.vy * 0.7; } continue; }
+        if (Math.hypot(c.vx, c.vy) < (c.by && flies ? W.trip : trip)) { if (!q.seat && !q.held && Math.hypot(q.vx, q.vy) > 2 && (c.x - q.x) * q.vx + (c.y - q.y) * q.vy > 0) { c.vx = q.vx * 0.7; c.vy = q.vy * 0.7; } continue; }
         const a = Math.atan2(c.vy, c.vx), thrown = flies && c.by;
+        // In a full bus the ones that only slide along take nobody off a pole.
+        if (!thrown && q.held && busy > 1) continue;
         if (q.seat) {
           if (!thrown) continue;
           const n = q.seat - 1, w = s.wheels[n], safe = s.time - w.sat < D.belt;
-          this.emit({ k: "bump", id: c.by, to: i, x: c.x, y: c.y, a, off: false, seat: !safe });
+          this.emit({ k: "bump", id: c.by, to: i, x: c.x, y: c.y, a, off: false, seat: !safe, thrown: true, gold: c.gold });
           if (!safe) { this.toss(n, c.by); this.points(c.by, B.luggage, "case", i, q); this.meta.get(c.by)!.did.cases++; }
         } else {
-          this.emit({ k: "bump", id: by, to: i, x: c.x, y: c.y, a, off: q.held > 0, seat: false }); if (thrown) this.meta.get(c.by)!.did.cases++;
-          this.knock(i, by === i ? "" : by, Math.cos(a) * W.push * 0.8, Math.sin(a) * W.push * 0.8);
+          this.emit({ k: "bump", id: by, to: i, x: c.x, y: c.y, a, off: q.held > 0, seat: false, thrown: !!thrown, gold: c.gold }); if (thrown) this.meta.get(c.by)!.did.cases++;
+          this.knock(i, by === i ? "" : by, Math.cos(a) * (thrown ? W.slam : W.push * 0.8), Math.sin(a) * (thrown ? W.slam : W.push * 0.8), thrown ? W.floor : W.stun);
         }
+        const from = s.players.get(c.by); if (thrown && c.gold && from && q.kos > from.kos) { this.points(c.by, B.gold, "gold", i, q); return this.spent(); }
         c.vx *= -0.25; c.vy *= -0.25; c.fly = 0; c.by = ""; break;
       }
       if (!c.fly && flies) c.by = "";
     }
   }
+  /** Whoever is last gets something from the crow, but only while a stop counts double. */
+  private gift(): void {
+    const s = this.state, B = this.B; if (!this.final || !this.W.cases || !B.gold || s.cases.some((c) => c.gold)) return;
+    if (this.crowAt < 0) this.crowAt = s.time + 2.5; if (s.time < this.crowAt || s.what === STOP) return;
+    const last = this.sorted().at(-1), top = this.sorted()[0]; if (!last || last[1].kos >= top[1].kos || last[1].up > 0 || last[1].seat || last[1].air > 0 || last[1].bag) return;
+    const c = new Case(), p = last[1]; c.gold = true; c.up = 0.8; c.x = Math.max(-s.long / 2 + 1, Math.min(s.long / 2 - 1.8, p.x + (p.x > 0 ? -0.8 : 0.8))); c.y = Math.max(-s.wide / 2 + 0.7, Math.min(s.wide / 2 - 0.7, p.y)); s.cases.push(c); this.emit({ k: "gold", id: last[0] });
+  }
+  /** The golden suitcase is gone, and the crow looks for another one. */
+  private spent(): void { const s = this.state, n = s.cases.length; for (const p of s.players.values()) if (p.bag === n) p.bag = 0; s.cases.pop(); this.crowAt = s.time + this.B.crow * (0.8 + this.rng() * 0.4); }
   private drive(id: string, p: Player, m: RiderMeta, cmd: Command, fresh: boolean): void {
     const s = this.state, D = this.rules.D, w = s.wheels[p.seat - 1];
     if (!w) return;
@@ -296,7 +314,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     }
     if (fresh && s.time > m.honk) { m.honk = s.time + 0.6; this.emit({ k: "honk", id }); }
   }
-  private points(id: string, n: number, why: "wheel" | "stay" | "shove" | "swing" | "case", to = "", at?: { x: number; y: number }): void {
+  private points(id: string, n: number, why: "wheel" | "stay" | "shove" | "swing" | "case" | "gold", to = "", at?: { x: number; y: number }): void {
     const p = this.state.players.get(id); if (!p || !n) return;
     p.kos += n; const o = at ?? p; this.emit({ k: "points", id, n, to, why, x: o.x, y: o.y });
   }
@@ -317,8 +335,13 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     const s = this.state, was = s.pause;
     s.pause = Math.max(0, s.pause - dt);
     // Halfway the next bus is there, and everybody stands in it for 3, 2, 1.
-    if (was > 3.4 && s.pause <= 3.4) { s.ride++; s.twist = s.next; s.next = this.draw1(); this.build(); for (const [id, p] of this.in) this.stand(id, p); }
+    if (was > 3.4 && s.pause <= 3.4) { s.ride++; s.twist = s.next; s.next = this.draw1(); this.build(); for (const [id, p] of this.in) this.stand(id, p); this.poor(); }
     if (!s.pause) this.emit({ k: "ride", n: s.ride, twist: s.twist });
+  }
+  /** Whoever is last begins the next ride at the wheel, with a full swing. */
+  private poor(): void {
+    const s = this.state, all = this.sorted(), last = all.at(-1), w = s.wheels[0]; if (!last || !w || last[1].kos >= all[0][1].kos) return;
+    const [id, p] = last; w.driver = id; w.sat = s.time; w.charge = 1; p.seat = 1; [p.x, p.y] = seatAt(0, s.long); this.meta.get(id)!.did.stint = 0;
   }
   private go(dt: number): void {
     const s = this.state, B = this.B;
@@ -333,7 +356,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     this.bus(dt);
     this.bodies(dt);
     this.luggage(dt);
-    this.crown();
+    this.crown(); this.gift();
   }
   private bus(dt: number): void {
     const s = this.state, B = this.B, D = this.rules.D, long = brakeTime(s.long, B), end = this.length - B.warn - long - 0.3;
@@ -346,7 +369,8 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
       void i;
     }
     const t = s.time - s.since;
-    if (s.what !== STOP && s.time >= end) { s.what = STOP; s.since = s.time; s.last = true; s.by = ""; s.pressed = -1; s.hits = 0; s.lit = s.lit2 = -1; this.braked = false; this.earned = 0; this.emit({ k: "ding", id: "", button: -1, late: "", ago: 0 }); }
+    if (s.what !== STOP && s.time >= end) { s.what = STOP; s.since = s.time; s.last = true; s.by = ""; s.pressed = -1; s.hits = 0; s.lit = s.lit2 = -1; this.braked = false; this.earned = this.cap = 0; this.emit({ k: "ding", id: "", button: -1, late: "", ago: 0 }); }
+    else if (s.what === LIT) s.grown += (dt / B.grow) * (this.in.some(([, p]) => p.held > HANDLE) ? B.cover : 1);
     else if (s.what === REST && t >= this.wait && s.time < end - 1.2) this.light();
     else if (s.what === STOP) {
       if (t >= B.warn && !this.braked) {
@@ -357,7 +381,8 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
       if (t >= B.warn + long) {
         for (const [id, p] of this.in) { if (p.held && p.held <= HANDLE) { this.meta.get(id)!.did.holds++; this.points(id, B.stay, "stay"); } if (p.held > HANDLE) p.held = 0; p.slide = false; }
         this.driven.clear();
-        this.emit({ k: "stop", id: s.by, n: s.hits, points: this.earned * (this.final ? B.final : 1) });
+        const times = this.final ? B.final : 1, by = s.players.get(s.by), sweep = !!by && s.hits >= 3 && this.in.every(([id, p]) => id === s.by || p.up > 0); if (by && sweep) by.kos += B.sweep * times;
+        this.emit({ k: "stop", id: s.by, n: s.hits, points: (this.earned + (sweep ? B.sweep : 0)) * times, sweep });
         s.what = REST; s.since = s.time; this.wait = this.lull();
         if (s.last) this.arrive();
       }
@@ -415,10 +440,10 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     }
   }
   /** Somebody made you lose your grip, or pushed you. */
-  private knock(id: string, by: string, vx: number, vy: number): void {
+  private knock(id: string, by: string, vx: number, vy: number, stun = this.W.stun): void {
     const p = this.state.players.get(id)!, m = this.meta.get(id)!, W = this.W;
     if (p.held) m.letGo = this.state.time;
-    this.letGo(p); p.held = p.dash = p.pull = 0; p.vx = vx; p.vy = vy; p.stun = Math.max(p.stun, W.stun); p.tough = W.tough;
+    this.letGo(p); p.held = p.dash = p.pull = 0; p.vx = vx; p.vy = vy; p.stun = Math.max(p.stun, stun); p.tough = Math.max(W.tough, stun + 0.3);
     m.pushedBy = by; m.pushedAt = this.state.time;
   }
   /** Out of the bus. */
@@ -462,8 +487,12 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
 
   // ---------------------------------------------------------------- who is ahead
 
-  private better([a, p]: [string, Player], [b, q]: [string, Player]): boolean { const d = (this.meta.get(a)?.did.drove ?? 0) - (this.meta.get(b)?.did.drove ?? 0); return p.kos !== q.kos ? p.kos > q.kos : Math.abs(d) > 1e-6 && d > 0; }
-  /** By points, and then by the time at the wheel. */
+  private better([a, p]: [string, Player], [b, q]: [string, Player]): boolean {
+    if (p.kos !== q.kos) return p.kos > q.kos;
+    const m = this.meta.get(a)?.did, o = this.meta.get(b)?.did, d = (m?.drove ?? 0) - (o?.drove ?? 0), n = (m?.thrown ?? 0) - (o?.thrown ?? 0) || q.falls - p.falls || Number(this.state.hat === a) - Number(this.state.hat === b);
+    return Math.abs(d) > 1e-6 ? d > 0 : n > 0;
+  }
+  /** By points, then by the time at the wheel, and then by who threw out more people, fell less often or had the crown first. A whole match never ends without somebody who won it. */
   private sorted(): [string, Player][] { return this.in.sort((a, b) => (this.better(a, b) ? -1 : this.better(b, a) ? 1 : 0)); }
   private rank(): void { const all = this.in; for (const x of all) x[1].place = 1 + all.filter((y) => this.better(y, x)).length; }
   private crown(): void {
@@ -474,18 +503,20 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   protected forced(): string | undefined { return this.mode.timeLimit > 0 && !this.draw ? this.winner : undefined; }
 }
 
-/** The most that a button gives now. It grows for as long as nobody presses it. */
-export const mostNow = (s: { time: number; since: number }, B: Rules["B"]): number => Math.min(B.most, B.first + Math.max(0, Math.floor((s.time - s.since) / B.grow)));
+/** How much more a button gives because the bus is so full. */
+export const crowdOf = (s: BusState, B: Rules["B"]): number => { let n = 0; for (const q of s.players.values()) if (q.inGame) n++; return Math.max(1, n / B.fair); };
+/** The most that a button gives now. It grows for as long as nobody presses it, and faster under somebody's hand. */
+export const mostNow = (s: BusState, B: Rules["B"]): number => Math.round(Math.min(B.most, B.first + Math.floor(s.grown + 1e-6)) * crowdOf(s, B));
 /** The last ride counts double. When that is also the first one, only once its sides are gone. */
 export const isFinal = (s: { ride: number; stage: number }, rides: number): boolean => s.ride + 1 >= rides && (rides > 1 || s.stage > 0);
 /** What STOP gives this person when they press it now, and what it would give if they could wait for as long as they like. */
 export function worthOf(s: BusState, B: Rules["B"], id: string, rides: number): { now: number; later: number } {
   let heads = 0, rich = 0; for (const [i, q] of s.players) if (i !== id && q.inGame && q.alive && !q.up && !q.held) { heads += q.seat ? B.driver : B.each; if (i === s.hat) rich = B.crown; }
-  const times = isFinal(s, rides) ? B.final : 1; return { now: Math.min(mostNow(s, B), heads) * times + rich, later: Math.min(B.most, heads) * times + rich };
+  const times = isFinal(s, rides) ? B.final : 1; return { now: Math.min(mostNow(s, B), heads) * times + rich, later: Math.min(Math.round(B.most * crowdOf(s, B)), heads) * times + rich };
 }
-/** The nearest suitcase within reach that nobody has, or -1. */
-export function caseNear(s: { cases: ArrayLike<Case> }, p: { x: number; y: number }, reach: number): number {
-  let best = -1, near = reach; for (let i = 0; i < s.cases.length; i++) { const c = s.cases[i], d = Math.hypot(c.x - p.x, c.y - p.y); if (!c.up && !c.who && !c.fly && d < near) { near = d; best = i; } } return best;
+/** The nearest suitcase within reach that nobody has, or -1. The golden one is not for whoever leads. */
+export function caseNear(s: { cases: ArrayLike<Case> }, p: { x: number; y: number }, reach: number, gold = true): number {
+  let best = -1, near = reach; for (let i = 0; i < s.cases.length; i++) { const c = s.cases[i], d = Math.hypot(c.x - p.x, c.y - p.y); if (!c.up && !c.who && !c.fly && d < near && (gold || !c.gold)) { near = d; best = i; } } return best;
 }
 
 type Plan = { timeLimit: number; rides: number; pause: number; longest: number };

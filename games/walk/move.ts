@@ -13,11 +13,11 @@ export interface Ground extends Rules {
   wheels: ArrayLike<{ driver: string; at: number; way: number; power: number }>;
   /** When somebody pressed STOP, or Infinity. */
   stopAt: number;
-  /** The buttons that are lit. */
-  lit: readonly Spot[];
+  /** The buttons that are lit: where, and which. The one that was pressed, or -1. */
+  lit: readonly Spot[]; buttons: readonly number[]; pressed: number;
   /** The sides are gone. */
   open: boolean; frozen: boolean;
-  /** Does somebody else hold this pole? */
+  /** Does somebody else hold this pole, or have a hand on this button? */
   taken: (pole: number) => boolean;
 }
 const parsed = new Map<string, Spot[]>();
@@ -58,6 +58,13 @@ export function poleNear(p: { x: number; y: number }, G: Ground): number {
   return best;
 }
 
+/** The lit button within reach that nobody has a hand on, or -1. */
+export function handNear(p: { x: number; y: number }, G: Ground): number {
+  let best = -1, near = G.W.reach + 0.1;
+  G.lit.forEach(([x, y], n) => { const d = Math.hypot(p.x - x, p.y - y); if (d < near && !G.taken(HANDLE + G.buttons[n] + 1)) { near = d; best = G.buttons[n]; } });
+  return best;
+}
+
 /** One step of one person. The server and the browser run exactly the same, so it only depends on its arguments. */
 export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
   const { W, B, D } = G, hx = G.long / 2, hy = G.wide / 2, r = W.body * 0.8;
@@ -90,7 +97,8 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
   if (p.held) {
     const at = p.held > HANDLE ? buttonAt(p.held - HANDLE - 1, G.long, G.wide, G.wheels.length) : G.poles[p.held - 1];
     p.vx = p.vy = p.dash = p.stun = p.wall = 0; p.slide = false;
-    if (p.held <= HANDLE && (!cmd.a || !at)) p.held = 0;
+    // A hand on a button stays there until somebody presses another one, or a hard swing takes you away.
+    if (p.held > HANDLE ? G.stopAt < Infinity ? G.pressed !== p.held - HANDLE - 1 : !G.buttons.includes(p.held - HANDLE - 1) || swing !== 0 && G.wheels[halfOf(p.x, G.wheels.length)].power > B.brave : !cmd.a || !at) p.held = 0;
     else {
       if (at) {
         // An arm's length away from it, on the side where you came from.
@@ -106,6 +114,8 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
   p.grip = Math.min(1, p.grip + dt / W.dry);
   p.stun = Math.max(0, p.stun - dt);
   if (!p.stun) p.wall = 0;
+  // Your hand on a red button: it rings when you let go.
+  if (cmd.a && !G.frozen && p.stun <= 0 && p.dash <= 0 && !swing) { const i = handNear(p, G); if (i >= 0) { p.held = HANDLE + i + 1; p.vx = p.vy = 0; p.slide = false; return; } }
   // Grab it as soon as you can reach it, also in the first moment of being thrown. With a suitcase in your hands the button throws that, until the bell rings.
   if (cmd.a && !G.frozen && p.stun <= 0 && p.dash <= 0 && p.grip >= W.again && !(brake && late) && (!p.bag || G.stopAt < Infinity)) {
     const pole = poleNear(p, G);
@@ -139,9 +149,10 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
 
 /** Everything about the state that a step needs, for this person. */
 export function groundOf(s: BusState, R: Rules, id: string): Ground {
+  const buttons = s.what === LIT ? [s.lit, s.lit2].filter((b) => b >= 0) : [];
   return {
     ...R, long: s.long, wide: s.wide, poles: polesOf(s.poles), seats: [...s.wheels].map((_, i) => seatAt(i, s.long)), wheels: s.wheels as never,
-    stopAt: s.what === STOP ? s.since : Infinity, open: s.stage > 0, lit: s.what === LIT ? [s.lit, s.lit2].filter((b) => b >= 0).map((b) => buttonAt(b, s.long, s.wide, s.wheels.length)) : [], frozen: s.phase !== "playing" || s.pause > 0,
+    stopAt: s.what === STOP ? s.since : Infinity, open: s.stage > 0, buttons, pressed: s.pressed, lit: buttons.map((b) => buttonAt(b, s.long, s.wide, s.wheels.length)), frozen: s.phase !== "playing" || s.pause > 0,
     taken: (n) => { for (const [k, q] of s.players) if (k !== id && q.held === n && q.inGame) return true; return false; },
   };
 }

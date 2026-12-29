@@ -1,4 +1,4 @@
-import { buttonAt, polesOf, seatAt } from "./move.ts";
+import { buttonAt, halfOf, polesOf, seatAt } from "./move.ts";
 import { HANDLE, LIT, REST, STOP, type Player } from "./schema.ts";
 import { caseNear, worthOf, type BusSim } from "./sim.ts";
 
@@ -22,16 +22,27 @@ export function think(sim: BusSim, id: string, p: Player, b: Brain, skill: numbe
   if (s.pause > 0) { b.mx = b.my = 0; return; }
   const seats = [...s.wheels].map((w, i) => ({ w, i, at: seatAt(i, s.long) })), stand = others.filter((q) => !q.up && !q.seat && !q.air);
 
+  // Somebody has a hand on a red button.
+  const brave = others.find((q) => q.held > HANDLE && s.what === LIT);
+  if (p.held > HANDLE && s.what === LIT) {
+    // Every moment gives more, but somebody comes for you, or the driver winds up. Let go in time, and not too soon.
+    b.mx = b.my = 0; b.pressAt ||= t;
+    const { now, later } = worthOf(s, B, id, sim.rides), w = s.wheels[halfOf(p.x, s.wheels.length)], swing = !!w && t - w.at < D.warn && w.power > B.brave, close = stand.some((q) => !q.held && !q.stun && far(p, q.x, q.y) < 1.5 + skill * 0.7 && (q.dashCd <= 0.3 || q.dash > 0)), sweaty = b.nerve > 0.55 && others.some((q) => q.held > 0 && q.held <= HANDLE && q.grip < 0.45);
+    b.a = !((now >= later && now > 0 && !sweaty) || now >= later * (0.4 + b.nerve * 0.6) && now > 1 || (swing || close) && rng() < 0.3 + skill * 0.65 || !later && t - b.pressAt > 1.5);
+    return;
+  }
+
   if (p.seat) {
     // Straight on until somebody is close, and then away with them.
     const w = s.wheels[p.seat - 1], [x, y] = seatAt(p.seat - 1, s.long); b.mx = b.my = 0;
     const close = stand.filter((q) => !q.held && q.stun <= 0 && far(q, x, y) < 2.6).sort((q, r) => far(q, x, y) - far(r, x, y)), pulled = Math.max(0, ...others.map((q) => (far(q, x, y) < 2 ? q.pull : 0)));
     const enough = pulled > 0.5 ? D.least : pulled > 0.1 ? 0.4 + skill * 0.25 : 0.65 + skill * 0.3, open = s.stage > 0 && w.charge > 0.7 && stand.some((q) => !q.held && Math.abs(q.y) > s.wide * 0.22);
+    if (brave && halfOf(brave.x, s.wheels.length) === p.seat - 1 && w.charge > B.brave + 0.05 && rng() < 0.25 + skill * 0.45) { b.my = -Math.sign(brave.y) || (rng() < 0.5 ? 1 : -1); return; }
     if ((close.length && w.charge >= enough && rng() < 0.35 + skill * 0.6) || (open && rng() < skill) || rng() < 0.03) { const q = close[0]; b.my = q && Math.abs(q.y) > 0.15 && rng() < 0.4 + skill * 0.5 ? Math.sign(q.y) : rng() < 0.5 ? 1 : -1; }
     else if (rng() < 0.012) b.a = true;
     return;
   }
-  const lit = [s.lit, s.lit2].filter((d) => d >= 0).map((d) => buttonAt(d, s.long, s.wide, s.wheels.length)), near = (list: readonly (readonly [number, number])[]) => [...list].sort((u, v) => far(p, ...u) - far(p, ...v))[0];
+  const lit = [s.lit, s.lit2].filter((d) => d >= 0 && !others.some((q) => q.held === HANDLE + d + 1)).map((d) => buttonAt(d, s.long, s.wide, s.wheels.length)), near = (list: readonly (readonly [number, number])[]) => [...list].sort((u, v) => far(p, ...u) - far(p, ...v))[0];
   if (b.at !== s.since) {
     // Something new happened. Less clever people see it later, or judge it wrong.
     b.at = s.since; b.pick = rng(); b.pressAt = 0; b.saw = rng() < 0.35 + skill * 0.62;
@@ -60,6 +71,14 @@ export function think(sim: BusSim, id: string, p: Player, b: Brain, skill: numbe
     return;
   }
 
+  // ---- somebody has a hand on it: throw something, push them off, or find a pole before they let go
+  if (brave && p.bag && !brave.tough && far(p, brave.x, brave.y) < 7) { const a = Math.atan2(brave.y - p.y, brave.x - p.x); b.mx = Math.cos(a); b.my = Math.sin(a); b.a = Math.abs(Math.atan2(Math.sin(p.aim - a), Math.cos(p.aim - a))) < 0.4 && rng() < 0.3 + skill * 0.6; return; }
+  if (brave && b.saw && !p.bag) {
+    const d = far(p, brave.x, brave.y), o = pole();
+    if (!p.held && b.mean > 0.45 && d < 2.6 + b.mean * 2 && p.dashCd < 0.3 && !brave.tough) { if (d < 1.7 && p.dashCd <= 0) at(brave); else go(brave.x, brave.y, 0.5); return; }
+    if (p.held) { b.a = p.grip > 0.04; b.mx = b.my = 0; return; }
+    if (o && free(o.i) && rng() < 0.35 + skill * 0.6) { if (go(...o.o, 0.5) < W.reach && p.grip > 0.5) b.a = true; return; }
+  }
   // ---- a button is lit: am I first?
   const seat = [...seats].sort((u, v) => far(p, ...u.at) + (u.w.driver ? 2 : 0) - far(p, ...v.at) - (v.w.driver ? 2 : 0))[0], toSeat = far(p, ...seat.at);
   if (s.what === LIT && lit.length) {
@@ -68,11 +87,8 @@ export function think(sim: BusSim, id: string, p: Player, b: Brain, skill: numbe
     if (b.race && (seat.w.driver || toSeat > 3)) {
       const d = go(...mine, 0.4);
       if (d > W.reach) { const rival = stand.find((q) => !q.tough && !q.held && far(q, p.x, p.y) < 1.7 && far(q, ...mine) < d - 0.2); if (rival && p.dashCd <= 0 && rng() < 0.1 + b.mean * 0.25) at(rival); return; }
-      // It gives more every second, but not when somebody else is here first. Clever people keep an eye on that, and greedy ones wait too long.
-      b.pressAt ||= t;
-      const { now, later } = worthOf(s, B, id, sim.rides), close = stand.some((q) => !q.held && !q.stun && far(q, ...mine) < 1.6 + skill * 0.9);
-      if (now >= later && now > 1 || close && now || t - b.pressAt > 0.6 + b.nerve * 3.4) b.a = true;
-      return;
+      // A hand on it, and then see how long you dare.
+      b.pressAt = t; b.a = true; return;
     }
     // Somebody will press it any moment. Close to a pole is a good place.
     const soon = others.some((q) => !q.seat && time(q, mine) < 0.35), o = pole();
@@ -82,13 +98,14 @@ export function think(sim: BusSim, id: string, p: Player, b: Brain, skill: numbe
 
   // ---- a suitcase: for the driver, or for whoever leads
   if (p.bag) {
-    const aims = others.filter((q) => !q.up && !q.air && !q.tough && far(q, p.x, p.y) < 7.5 && (!q.seat || t - s.wheels[q.seat - 1].sat > D.belt)).sort((q, r) => (r.seat ? 6 : 0) + (r.held ? 1 : 0) - far(p, r.x, r.y) - (q.seat ? 6 : 0) - (q.held ? 1 : 0) + far(p, q.x, q.y)), q = aims[0];
+    const gold = s.cases[p.bag - 1]?.gold, rich = (q: Player) => (gold && q.kos > p.kos ? 8 : 0);
+    const aims = others.filter((q) => !q.up && !q.air && !q.tough && far(q, p.x, p.y) < 7.5 && (!q.seat || t - s.wheels[q.seat - 1].sat > D.belt)).sort((q, r) => rich(r) - rich(q) + (r.seat ? 6 : 0) + (r.held ? 1 : 0) - far(p, r.x, r.y) - (q.seat ? 6 : 0) - (q.held ? 1 : 0) + far(p, q.x, q.y)), q = aims[0];
     // Nobody in between, and look first.
     if (q) { const a = Math.atan2(q.y - p.y, q.x - p.x), off = (1 - skill) * (rng() - 0.5) * 1.2; b.mx = Math.cos(a + off); b.my = Math.sin(a + off); b.a = Math.abs(Math.atan2(Math.sin(p.aim - a), Math.cos(p.aim - a))) < 0.5 && rng() < 0.3 + skill * 0.6; } else go(...seat.at, 2);
     return;
   }
   if (!p.held && seat.w.driver && toSeat > 2.2 && b.pick < 0.85) {
-    const near = caseNear(s, p, 4.2), c = s.cases[near];
+    const near = s.cases.some((o) => o.gold && !o.up && !o.who) && p.place > 1 && b.pick < 0.3 + skill * 0.5 ? s.cases.length - 1 : caseNear(s, p, 4.2, p.place > 1), c = s.cases[near];
     if (c) { go(c.x, c.y, 0.3); b.a = far(p, c.x, c.y) < W.reach * 0.9 && poles.every((o) => far(p, ...o) > W.reach) && rng() < 0.7; return; }
   }
 
