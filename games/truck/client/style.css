@@ -114,3 +114,8 @@ body.touch .tk-gauge { top: 23%; scale: .85; transform-origin: 0 0; } body.touch
 /* The silly titles are half of the ending. */
 #gh .gh-line-up .bar small { font-size: max(13px, calc(var(--row) * .4)); color: #fff; text-shadow: 0 0 3px #0b1030, 0 1.5px 0 #0b1030; }
 @media (max-height: 379px) and (orientation: landscape) { body.touch .tk-map { width: 108px; } }
+/* ---- choosing a truck in the menu */
+#menu .tk-truck { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; } #menu .kind .tk-truck { margin: -4px 0 4px; } #menu .self.gear .tk-truck { position: absolute; inset: 0 -8px 18px; width: calc(100% + 16px); max-width: none; height: auto; }
+#menu.lobby[data-page="settings"] .you:has(.tk-truck) { width: min(860px, calc(100% - 24px)); } #menu.lobby[data-page="settings"] .kinds:has(.tk-truck) { grid-template-columns: repeat(5, 1fr); } #menu .kind:has(.tk-truck) { display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 11px 11px; }
+@media (max-aspect-ratio: 1/1) { #menu.lobby[data-page="settings"] .kinds:has(.tk-truck) { grid-template-columns: repeat(2, 1fr); } }
+@media (max-height: 520px) { #menu.lobby[data-page="settings"] .you:has(.tk-truck) { width: min(700px, calc(100% - 24px)); bottom: 74px; max-height: calc(100% - 138px); } #menu .kind .tk-truck + b { font-size: 16px; } #menu .kind:has(.tk-truck) span { font-size: 11px; } }
