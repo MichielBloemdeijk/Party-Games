@@ -85,12 +85,12 @@ const arrowStaysFree = (site: () => Site, sizes: Sizes, phone: boolean, people: 
         for (let i = 0; i < 6; i++) {
           // News about knockouts comes in all the time during a fight.
           b.fx({ k: "ko", id: foe, by: b.me, x: 1, y: 1 }); await new Promise((r) => setTimeout(r, 700));
-          arrows += document.querySelectorAll("#pointers .arrow:not([hidden])").length; 
-          const over = () => ((window as any).covers(boxes) as string[]).filter((line) => line.includes(".arrow")), what = (line: string) => line.split(" by ")[0];
-          let lines = over();
-          // The place of the news is always free. For a large message in the middle the arrow steps aside, which takes a moment.
-          if (lines.some((line) => line.includes(".gh-call"))) { await new Promise((r) => setTimeout(r, 500)); const still = over().map(what); lines = lines.filter((line) => !line.includes(".gh-call") || still.includes(what(line))); }
-          for (const line of lines) out.add(line);
+          arrows += document.querySelectorAll("#pointers .arrow:not([hidden])").length;
+          const over = () => new Map(((window as any).covers(boxes) as string[]).filter((line) => line.includes(".arrow")).map((line) => [line.split(" by ")[0], line]));
+          // The arrow glides to a free place, and may pass something on the way. It is wrong when it stays there.
+          const first = over(); if (!first.size) continue;
+          await new Promise((r) => setTimeout(r, 500)); const still = over();
+          for (const [what, line] of first) if (still.has(what)) out.add(line);
         }
         clearInterval(live); return { arrows, over: [...out] };
       }, BOXES);
