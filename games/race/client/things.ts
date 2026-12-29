@@ -113,7 +113,7 @@ export class Things {
     });
     // Small batteries hop one after the other, so the row shows which way it goes.
     this.track.cells.forEach((c, i) => {
-      const k = (this.full[i] = state.cells[i] === "1" || state.stage === "table" || state.phase === "results" ? Math.max(0, this.full[i] - dt * 12) : Math.min(1, this.full[i] + dt * 5)), size = k * (1.6 - 0.6 * k) * room(c.x, c.y, c.z + 0.6, 7); if (size < 0.02) return; if (eye && Math.hypot(c.x - eye.x, c.y - eye.z) > FAR) return;
+      const k = (this.full[i] = state.cells[i] === "1" || state.stage === "lights" || state.stage === "table" || state.phase === "results" ? Math.max(0, this.full[i] - dt * 12) : Math.min(1, this.full[i] + dt * 5)), size = k * (1.6 - 0.6 * k) * room(c.x, c.y, c.z + 0.6, 7); if (size < 0.02) return; if (eye && Math.hypot(c.x - eye.x, c.y - eye.z) > FAR) return;
       this.put(this.cells, c.x, c.y, c.z + 0.3 + Math.max(0, Math.sin(this.t * 5 - i * 0.9)) * 0.45, this.t * 2.4 + i, size); this.below(c.x, c.y, c.z, 2.6 * size, "#2fffb0");
     });
     for (const [id, o] of this.smooth) if (!state.things.has(id)) { this.smooth.delete(id); if (this.loose.length < LOOSE) this.loose.push({ kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, t: 0, vx: Math.cos(o.a) * (o.kind === "toy" ? 26 : 14), vy: Math.sin(o.a) * (o.kind === "toy" ? 26 : 14) }); }

@@ -20,7 +20,9 @@ export class Chase {
   /** There is a table on the screen: on a wide one your car goes to the right of it, and on a tall one below it. */
   beside = false;
   /** On the grid, with the red lights: it starts in front of your driver, and is behind your car well before they go out. */
-  grid = false; private since = 0;
+  grid = false;
+  /** The first red light is on. Before that the start card may cover everything, so it waits. */
+  lit = false; private since = 0;
   private near = 1; private rise = 0; private side = 0; private bend = 0; private down = false; private hold = { x: 0, y: 0, z: 0, vx: 0, vy: 0, high: 0 }; private was = { x: 0, y: 0 }; private eye = { x: 0, y: 0 };
   private at = { s: 0, lat: 0 }; private push = new Spring(190, 14); private lift = new Spring(210, 15); private punch = 0; private punched = 0; private boosted = false;
   /** Put it behind the car at once: after a start, a fall, or for somebody else. With `slow` it comes down from above instead. */
@@ -56,7 +58,7 @@ export class Chase {
     this.side += ((p.draft > 0.15 ? (this.look < -0.03 ? -1 : 1) * p.draft : 0) - this.side) * damp(1.3, dt);
     // After the finish it goes around your car, so that you see yourself wave.
     const done = p.time > 0 ? 1 : 0; this.orbit += ((done ? 2.55 : 0) - this.orbit) * damp(done ? 0.75 : 5, dt);
-    this.since = this.grid ? this.since + dt : 9; if (this.grid) { const u = clamp((this.since - 0.25) / 1.75, 0, 1); this.orbit = 2.55 * (1 - u * u * (3 - 2 * u)); } const front = done ? 0 : clamp(this.orbit / 2.55, 0, 1);
+    this.since = !this.grid ? 9 : this.lit ? this.since + dt : 0; if (this.grid) { const u = clamp((this.since - 0.25) / 1.75, 0, 1); this.orbit = 2.55 * (1 - u * u * (3 - 2 * u)); } const front = done ? 0 : clamp(this.orbit / 2.55, 0, 1);
 
     // Up and down: the road at once, a jump a bit later, and a landing pushes it down.
     const down = dt > 0 ? clamp((o.z - this.lastZ) / dt, -30, 30) : 0; this.lastZ = o.z;
