@@ -15,6 +15,7 @@ import { Faces, type Person } from "./faces.ts";
 import { Pointers } from "./pointers.ts";
 import { SKINS, say as say_, skinOf } from "./skins.ts";
 import { tone } from "./sounds.ts";
+import { teamsIn } from "../../../core/shared/split.ts";
 import type { Next } from "../practice.ts";
 import { Guide } from "./guide.ts";
 import type { BreachView, Known } from "./view.ts";
@@ -110,7 +111,7 @@ export class BreachHud {
   update(n: Now, dt: number): void {
     const { state, content, me, known, view, pos, sees, building, atForge, touch } = n;
     this.t += dt; this.look(content); this.meet(n);
-    const self = state.players.get(me)!, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], R = content.world.main, live = state.phase === "playing", say = this.say, teams = Math.floor(mode.teams);
+    const self = state.players.get(me)!, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], R = content.world.main, live = state.phase === "playing", say = this.say, teams = teamsIn(mode, state.split);
     const wall = mode.prepare - state.timer, cave = wall + mode.fight, playing = live && self.inGame, alive = playing && self.alive;
 
     if (state.phase !== this.rounds.phase) {

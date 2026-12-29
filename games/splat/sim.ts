@@ -6,7 +6,7 @@ import { Scenery } from "./scenery.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { Goals, classFor, comesBack, pointsOf, refills } from "./goals.ts";
 import { defaultContent } from "./library.ts";
-import { fieldOf, type Field, type Spot } from "./level.ts";
+import { fieldOf, homesOf, type Field, type Spot } from "./level.ts";
 import { falloff, fly, launch, wallAhead } from "./grenades.ts";
 import { BALL_R, GRENADE_R, bodyOf, bunkerSolid, eyeOf, floorAt, heliSolid, placedSolids, stepPlayer, tallness, HELI_R, HELI_TALL, type BunkerSolid, type MoveWorld } from "./move.ts";
 import { Ball, Bunker, Grenade, IDLE, PaintState, Player, type Command, type Fx } from "./schema.ts";
@@ -197,6 +197,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   override startMatch(): void { this.goals.on = true; if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true; this.goals.restore(); this.dismiss(); this.gather(); super.startMatch(); }
   override toLobby(): void { this.goals.on = false; this.goals.restore(); this.dismiss(); super.toLobby(); }
   override setBots(count: number): void { const live = this.goals.on && this.crowd.size > 0; if (live) this.dismiss(); super.setBots(count); if (live) this.gather(); }
+  protected override teamHomes(level: string): number { const l = this.content.levels[level]; return l ? homesOf(l) : 0; }
   override setLevel(level: string): void { super.setLevel(level); if (this.goals.on && this.state.phase !== "lobby") this.gather(); }
   override enter(id: string): void {
     const p = this.state.players.get(id), late = !!p && !p.inGame;

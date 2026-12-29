@@ -206,6 +206,7 @@ export const SPEC = {
   modes: {
     ...MODE_FIELDS,
     about: text("", "One or two sentences for the menu, instead of the usual ones"),
+    ownSides: fair(anyway, bool(false, "The game makes the teams itself during the match, so nobody chooses one in the lobby")),
     goal: pick("splats", GOALS, "What it is about. Each has its own rules, with numbers under Goals"),
     kit: ref("", "kits", "Everybody plays with this instead of a class", true),
     zones: fair(anyway, num(3, 1, 5, "How many checkpoints there are, in the modes that have them")),

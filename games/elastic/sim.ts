@@ -6,6 +6,7 @@ import { Bands } from "./bands.ts";
 import { Crumble } from "./crumble.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { holds, type Point } from "./group.ts";
+import { allows, splitsOf } from "../../core/shared/split.ts";
 import { defaultContent } from "./library.ts";
 import { stepPlayer, type MoveWorld } from "./move.ts";
 import { ElasticState, Player, type Command, type Fx, type Note } from "./schema.ts";
@@ -79,8 +80,16 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   override sameTeam(a: Player, b: Player): boolean { return a.team === b.team; }
   /** How many groups there are now. More people than the host expected still get a place. */
   override get teams(): number {
-    const { mode, groupSize } = this, bots = Math.min(Math.floor(mode.botGroups), Math.ceil(this.wanted / groupSize));
-    return Math.min(Math.max(LEAST, super.teams), Math.max(LEAST, bots, this.playing, Math.ceil(this.people / groupSize)));
+    const { mode, groupSize } = this, need = Math.ceil(this.people / groupSize);
+    if (this.chosen) return Math.max(this.chosen, need);
+    const bots = Math.min(Math.floor(mode.botGroups), Math.ceil(this.wanted / groupSize));
+    return Math.min(Math.max(LEAST, super.teams), Math.max(LEAST, bots, this.playing, need));
+  }
+  /** How many groups the host asked for, or 0. */
+  private get chosen(): number { const { split } = this.state; return split >= LEAST && allows(this.mode, split) ? split : 0; }
+  override setSplit(split: number, mode?: string): void {
+    super.setSplit(split, mode);
+    if (this.state.phase === "lobby") this.fill();
   }
   override balanceTeams(): void {
     const n = this.teams, size = Array<number>(n + 1).fill(0), live = this.state.phase !== "lobby", lost: Player[] = [];
@@ -113,8 +122,10 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   }
   /** The host changes the number of bots by one, but groups come and go as a whole. */
   override setBots(count: number): void {
-    const groups = (count + this.people) / this.groupSize;
-    this.wanted = Math.max(LEAST, Math.min(Math.floor(this.mode.botGroups), count < this.state.botCount ? Math.floor(groups) : Math.ceil(groups))) * this.groupSize;
+    const groups = (count + this.people) / this.groupSize, wish = count < this.state.botCount ? Math.floor(groups) : Math.ceil(groups);
+    // The number of groups that was chosen moves along.
+    if (this.chosen) this.state.split = Math.max(LEAST, Math.min(Math.max(...splitsOf(this.mode)), wish));
+    this.wanted = Math.max(LEAST, Math.min(Math.floor(this.mode.botGroups), wish)) * this.groupSize;
     this.playing = 0;
     this.fill();
   }

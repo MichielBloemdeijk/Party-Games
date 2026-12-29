@@ -1,4 +1,5 @@
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
+import { teamsIn } from "../../../core/shared/split.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { series } from "../../../core/client/game-bits.ts";
@@ -119,7 +120,7 @@ export class Hud {
     view.free = taught && !picking ? this.kit.free : null;
     this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt, mode.winBy === "last" && !mode.respawn);
     this.arrows.update(this.people, me, live, touch ? 4 : 6, (id) => { const p = state.players.get(id), a = view.spot(id); if (!p?.alive || p.fall > 0 || !a || view.hidden.has(id)) return null; const at = view.toScreen(a.x, 0.9, a.y), o = view.spot(me); return { x: at.x, y: at.y, far: o ? Math.hypot(a.x - o.x, a.y - o.y) : 0 }; }, dt);
-    this.versus(state, teams && live ? mode.teams : 0, byKos);
+    this.versus(state, live ? teamsIn(mode, state.split) : 0, byKos);
     if (touch) { const b = document.querySelectorAll<HTMLElement>("#touch .act"); if (actions[1].label) this.kit.dress(b[0], actions[1].label, actions[1].sign); this.kit.dress(b[1], "Wall", "cover"); this.kit.dress(b[2], actions[3].label, actions[3].sign); }
     this.colour(mode.health); this.fly(view, dt);
     this.rescue.hidden = !view.canSave;
