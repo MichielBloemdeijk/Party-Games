@@ -66,6 +66,10 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       super.onCreate();
       this.order = options!.order;
       this.from = options!.from;
+      this.tally.allies = this.order.people.flatMap(({ id, mates }) => {
+        const friends = mates ?? this.order.stake?.goals?.[id]?.mates;
+        return friends?.length ? [[id, ...friends]] : [];
+      });
       this.book = setUpRound(game, def, this.sim, this.order);
       this.sim.waiting = true;
       this.book.send = (m) => this.broadcast("law", m);
@@ -77,7 +81,7 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
         if (!r.players.length) return;
         // With a law it is no normal match. Without one, the tally looks at the settings of the round, as in any other match.
         const tally = this.tally.result(r, this.sim), tuned = this.order.laws.length > 0;
-        outbox.send({ k: "match", game, tuned, result: r, tally: tuned ? { ...tally, fair: 0 } : tally });
+        outbox.send({ k: "match", game, tuned, result: { ...r, allies: this.tally.allies }, tally: tuned ? { ...tally, fair: 0 } : tally });
       };
     }
     /** Not the room that people see from outside, and news for people in this game is not for here. */

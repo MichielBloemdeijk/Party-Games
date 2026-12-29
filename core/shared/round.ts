@@ -2,7 +2,7 @@ import type { SignedLaw } from "./laws.ts";
 import type { PlayerResult } from "./result.ts";
 
 /** Somebody who has to be in a round, the way they look in the game that asked for it. */
-export interface RoundPlayer { id: string; name: string; color: number; skin: string }
+export interface RoundPlayer { id: string; name: string; color: number; skin: string; /** Partners in the game that asked for the round. */ mates?: string[] }
 /**
  * What a round is about, for everybody who plays it. Whoever asks for the round fills it in, and the game that is played only shows it:
  * before the start, small during the round, and big at the end.

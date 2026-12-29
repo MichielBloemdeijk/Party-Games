@@ -97,6 +97,12 @@ app.post("/achievements", express.json({ limit: "1kb" }), async (req, res) => {
   const games = await Promise.all([...hosts.values()].map((h) => h.achievements()));
   res.json(history.listing(typeof req.body?.code === "string" ? playerId(req.body.code) : "", Object.assign({}, ...games)));
 });
+// A personal record across all games, including the round in progress.
+app.post("/rivals", express.json({ limit: "1kb" }), (req, res) => {
+  const code = req.body?.code;
+  if (typeof code !== "string" || !code.trim()) return void res.sendStatus(400);
+  res.set("Cache-Control", "no-store").json(history.rivals(playerId(code)));
+});
 // Everybody may see all of this. The code only tells which one is you.
 app.post("/boards", express.json({ limit: "1kb" }), async (req, res) => {
   const { code, game, mode, period } = req.body ?? {}, text = (v: unknown) => (typeof v === "string" ? v.slice(0, 40) : "");
