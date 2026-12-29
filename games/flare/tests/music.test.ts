@@ -61,3 +61,11 @@ test("the tune is for planning and the drum for the film", () => {
   expect(who(false)).toEqual(["lead", "star", "pad", "bass"]);
   expect(who(true)).toEqual(["star", "pad", "bass", "pulse", "drum"]);
 });
+
+test("the last ten seconds of planning pick up the pulse, then the drum", () => {
+  const part = (left: number) => (["lead", "pulse", "drum"] as const).filter((voice) => plays(voice, { piece: "voyage", film: false }, left));
+  expect(part(11)).toEqual(["lead"]);
+  expect(part(10)).toEqual(["lead", "pulse"]);
+  expect(part(5)).toEqual(["pulse", "drum"]);
+  expect(part(0)).toEqual(["lead"]);
+});

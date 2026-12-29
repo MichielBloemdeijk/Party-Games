@@ -1,3 +1,4 @@
+import { roundMusic } from "../../../core/client/round-music.ts";
 import { Admin } from "../../../core/client/admin.ts";
 import { speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS } from "../../../core/client/character.ts";
@@ -60,8 +61,7 @@ const music = new MapMusic();
 const holeSound = new BlackHoleSound();
 let danger: Warning | null = null;
 let musicOn = saved("war-music") !== "off";
-document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
-window.addEventListener("pagehide", () => music.quiet());
+roundMusic.own(() => music.quiet());
 await loadModels();
 
 const session = watch ? null : await Session.join<WarRoomState, Content>("war"), room = session?.room ?? await joinToWatch("war"), me = session?.me ?? "", state = room.state as unknown as WarRoomState;
@@ -737,7 +737,7 @@ function frame(now: number): void {
   // The last ten seconds of a battle have the tune of the last ten seconds of a turn.
   const close = stage === "finale" && !!front && front.act === front.acts && front.pause <= 0 && ticks() >= 0 && ticks() <= 10;
   const grip = stage === "finale" ? gripOf(front) : null, tight = grip && grip.left <= 10 ? Math.ceil(grip.left) : close && !grip ? ticks() : -1;
-  music.update(stage === "choose" || tight >= 0, tight >= 0 ? tight : near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
+  music.update(stage === "choose" || tight >= 0, tight >= 0 ? tight : near(), musicOn && roundMusic.allowed() && !round.frame && !story.open, stage === "over" && victory.won);
   if (dirty) {
     danger = warning(stage === "finale" ? front : null, ticks(), watch ? -1 : side());
     const cue = holeSound.update(front, ticks(), danger);
