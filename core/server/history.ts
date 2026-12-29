@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Listing, Progress, Standing } from "../shared/achievements.ts";
 import type { News, PlayerResult, Report, SavedPlayer } from "../shared/result.ts";
 import type { BoardQuery, Boards, StatInfo } from "../shared/stats.ts";
+import { Accounts } from "./accounts.ts";
 import { ACROSS, measure } from "./across.ts";
 import { Leaderboards } from "./boards.ts";
 import { tables } from "./games.ts";
@@ -27,6 +28,7 @@ export class History {
   private db: DatabaseSync;
   private leaderboards: Leaderboards;
   private rivalries: Rivalries;
+  readonly accounts: Accounts;
   constructor(file: string) {
     if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
@@ -47,6 +49,7 @@ export class History {
       CREATE TABLE IF NOT EXISTS practised (player TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (player, game, kind)) STRICT;`);
     this.leaderboards = new Leaderboards(this.db);
     this.rivalries = new Rivalries(this.db);
+    this.accounts = new Accounts(this.db);
   }
 
   /** Keeps what a game reports, and answers when that is news for the players. A problem here must never stop a game. */
@@ -112,6 +115,7 @@ export class History {
     this.db.prepare(`INSERT INTO players VALUES (:id, :name, :skin, :color, json_object(:game, :cls), :seen)
       ON CONFLICT DO UPDATE SET name = excluded.name, skin = excluded.skin, color = excluded.color, seen = excluded.seen, classes = json_patch(classes, excluded.classes)`)
       .run({ id: r.id, name: r.name, skin: r.skin, color: r.color, game: r.game, cls: r.cls, seen: new Date().toISOString() });
+    if (r.name !== NOBODY) this.accounts.renamed(r.id, r.name);
   }
   private match({ game, tuned, result: m, tally }: Extract<Report, { k: "match" }>): number {
     return this.together(() => {
@@ -174,7 +178,12 @@ export class History {
   }
   find(id: string): SavedPlayer | null {
     const p = this.db.prepare("SELECT name, skin, color, classes FROM players WHERE id = ?").get(id);
-    return p ? { name: String(p.name), skin: String(p.skin), color: Number(p.color), classes: JSON.parse(String(p.classes)) } : null;
+    return p ? { name: String(p.name), skin: String(p.skin), color: Number(p.color), classes: JSON.parse(String(p.classes)), login: this.accounts.loginName(id) } : null;
+  }
+  /** Somebody who is logged in changed their name outside of a game. */
+  rename(id: string, name: string): void {
+    if (!this.accounts.has(id)) return;
+    this.db.prepare("UPDATE players SET name = ? WHERE id = ?").run(name, id); this.accounts.renamed(id, name);
   }
   /** Only this evening. No codes or player ids leave the server. */
   night(games: Record<string, StatInfo>) { return nightOf(this.db, games, Date.now()); }

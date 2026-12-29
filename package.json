@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "restart": "node scripts/restart.mjs",
+    "forget-pin": "tsx scripts/forget-pin.ts",
     "record": "tsx scripts/record.ts",
     "bots": "node games/flare/training/run.ts",
     "export": "tsx scripts/export.ts",
