@@ -31,8 +31,11 @@ export function tooltips(): void {
   function show(node: HTMLElement | null, finger = false) {
     if (node === current && !finger) return;
     hide();
-    if (!node) return;
+    // While somebody learns the first turn, only that speaks.
+    if (!node || (finger && document.querySelector("#coach:not([hidden])"))) return;
     current = node;
+    // A finger is about to pick a star, so the map stays free. What you can't have still says why.
+    box.classList.toggle("short", finger && node.ariaDisabled !== "true" && !hints.get(node)!.warning);
     const h = hints.get(node)!;
     box.replaceChildren(el("b", {}, h.name));
     if (h.stats) box.append(el("strong", {}, h.stats));
