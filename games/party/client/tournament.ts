@@ -13,7 +13,8 @@ import "./tournament.css";
 
 const rounds = (n: number) => `${n} ${n === 1 ? "round" : "rounds"}`;
 const format = (n: number) => n ? `${n} teams` : "Solo";
-const button = (label: string, press: () => void, props: Partial<HTMLButtonElement> = {}) =>
+type ButtonProps = Partial<Pick<HTMLButtonElement, "ariaLabel" | "ariaPressed" | "className" | "disabled" | "hidden">>;
+const button = (label: string, press: () => void, props: ButtonProps = {}) =>
   el("button", { type: "button", ...props, onclick: () => { menuSounds.press(); press(); } }, label);
 const note = (text: string) => el("p", { className: "note2" }, text);
 const big = (game: string) => { const [id, mode] = game.split("/"); return GAMES[id]?.rounds?.[mode]?.big; };
