@@ -101,7 +101,7 @@ export class Hands {
     this.raise = Math.min(1, this.raise + dt * 3.4); const up = 1 - smooth(this.raise), breath = Math.sin(performance.now() / 900) * 0.0035;
 
     // ---- filling it up again: tilt it, take a tube, pour, and slap the lid shut.
-    const long = Math.max(0.2, (w?.reload ?? 1) * content.world.main.cooldownScale * (self.boost ? content.streaks.main.dropReload : 1)), t = self.a.reload > 0 ? 1 - Math.min(1, self.a.reload / long) : 1, busy = t < 1 ? step(0, 0.14, t) * (1 - step(0.86, 1, t)) : 0, away = t < 1 ? step(0.02, 0.18, t) * (1 - step(0.84, 0.98, t)) : 0, over = step(0.2, 0.4, t) * (1 - step(0.7, 0.86, t)), pour = step(0.38, 0.48, t) * (1 - step(0.68, 0.76, t));
+    const long = Math.max(0.2, (w?.reload ?? 1) * content.world.main.cooldownScale * (self.boost ? content.streaks.main.goldReload : 1)), t = self.a.reload > 0 ? 1 - Math.min(1, self.a.reload / long) : 1, busy = t < 1 ? step(0, 0.14, t) * (1 - step(0.86, 1, t)) : 0, away = t < 1 ? step(0.02, 0.18, t) * (1 - step(0.84, 0.98, t)) : 0, over = step(0.2, 0.4, t) * (1 - step(0.7, 0.86, t)), pour = step(0.38, 0.48, t) * (1 - step(0.68, 0.76, t));
     if (t < 1 && this.was >= 1) { this.poured = 0; play("chip", 0.5); } if (t < 1 && t > 0.44 && !this.poured) { this.poured = 1; play("wall", 0.35); } if (t >= 1 && this.was < 1 && this.was > 0.8) { this.dip.push(-0.5); this.kick.push(0.8); play("chip", 0.7); } this.was = t;
 
     const G = this.gun, mix = (hip: number, sight: number) => hip + (sight - hip) * z, tall = this.kind === "launcher" || this.kind === "minigun" ? 0.02 : 0;

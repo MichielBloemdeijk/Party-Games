@@ -1,16 +1,18 @@
 import { pointsOf } from "./goals.ts";
-import { floorAt, tallness, turretSolid } from "./move.ts";
-import { Crate, Strike, Turret, type PaintState, type Player } from "./schema.ts";
+import { RIDE, eyeOf, floorAt, flying, tallness, turretSolid } from "./move.ts";
+import { Crate, Missile, Strike, Turret, type Command, type PaintState, type Player } from "./schema.ts";
 import { cellAt, findPath, nodeAt, nodeSpot } from "./level.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
 import { ROUND_OVERTIME, type Entry, type WeaponDef } from "./spec.ts";
 
 /** Rewards that you keep until you use them. The place in this list is the bit in `player.held`, and one less than the number in `cmd.use`. */
-export const HELD = ["drop", "sentry", "strike"] as const;
+export const HELD = ["drop", "sentry", "strike", "missile", "heli"] as const;
 export type Reward = "uav" | (typeof HELD)[number] | "rain" | "gold" | "nuke";
-export const REWARD_NAMES: Record<Reward, string> = { uav: "UAV", drop: "Paint Drop", sentry: "Sentry", strike: "Airstrike", rain: "Paint Rain", gold: "Golden Marker", nuke: "Nuke" };
+export const REWARD_NAMES: Record<Reward, string> = { uav: "UAV", drop: "Paint Drop", sentry: "Sentry", strike: "Airstrike", missile: "Missile Strike", rain: "Paint Rain", gold: "Golden Marker", heli: "Heli", nuke: "Nuke" };
 type Settings = Entry<"streaks">;
+/** Its bit in `player.held`, or 0 for what works right away. */
+export const bitOf = (r: Reward): number => { const i = HELD.indexOf(r as (typeof HELD)[number]); return i < 0 ? 0 : 1 << i; };
 /** What you get at which streak, lowest first. */
 export const ladder = (S: Settings): { at: number; reward: Reward }[] =>
   (Object.keys(REWARD_NAMES) as Reward[]).map((reward) => ({ at: S[`${reward}At`], reward })).filter((r) => r.at > 0).sort((a, b) => a.at - b.at);
@@ -19,14 +21,17 @@ export function overtime(s: PaintState, mode: Entry<"modes"> | undefined, single
   if (s.phase !== "playing" || mode?.winBy !== "kos" || !(mode.timeLimit > 0) || s.timer < mode.timeLimit || s.timer >= mode.timeLimit + (single ? Math.min(mode.overtime, ROUND_OVERTIME) : mode.overtime)) return false;
   const all = [...pointsOf(s, mode).values()], best = Math.max(...all); return all.filter((n) => n === best).length > 1;
 }
-/** These shoot for you, so what they hit scores points but does not make your streak longer. */
-export const HELPERS = new Set(["sentry", "strike", "rain"]);
+/** These are a reward already, so what they hit scores points but does not make your streak longer. */
+export const HELPERS = new Set(["sentry", "strike", "missile", "rain", "heli"]);
 const SLOPE = /[<>^v]/;
 export const TURRET_EYE = 0.85;
 
-/** How much fits in the first weapon. A Paint Drop gives more to classes that have no grenade to add. */
+/** A missile always goes down, at least this steep. */
+export const MISSILE_PITCH = { flat: -0.35, steep: -1.5 };
+
+/** How much fits in the first weapon. The marker from the middle gives more to classes that have no grenade to add. */
 export const magazineOf = (p: { boost: boolean }, w: WeaponDef, second: WeaponDef | undefined, S: Settings): number =>
-  p.boost && w.magazine > 0 && second?.kind !== "lob" ? Math.min(255, Math.round(w.magazine * S.dropMagazine)) : w.magazine;
+  p.boost && w.magazine > 0 && second?.kind !== "lob" ? Math.min(255, Math.round(w.magazine * S.goldMagazine)) : w.magazine;
 
 /** Kill streaks: counting them, and everything you get for them. */
 export class Rewards {
@@ -37,6 +42,10 @@ export class Rewards {
   private wait = new Map<string, number>();
   private nextId = 1;
   private nextPrize = 0;
+  /** Where somebody called a helicopter, and what they had left there. They get it back when they land. */
+  private ground = new Map<string, { x: number; y: number; z: number; hp: number; maxHp: number }>();
+  private guns = new Map<string, number>();
+  private aims = new Map<string, { aim: number; pitch: number }>();
   constructor(sim: PaintSim) { this.sim = sim; }
 
   private get S(): Settings { return this.sim.content.streaks.main; }
@@ -107,7 +116,8 @@ export class Rewards {
   use(id: string, p: Player, n: number): void {
     const bit = 1 << (n - 1), reward = HELD[n - 1];
     if (!reward || !(p.held & bit) || this.sim.state.phase !== "playing") return;
-    if (!this[reward](id, p)) { this.sim.emit({ k: "denied", id }); return; }
+    const why = this[reward](id, p);
+    if (why !== true) { this.sim.emit({ k: "denied", id, why: why || "" }); return; }
     p.held &= ~bit;
     this.sim.emit({ k: "called", id, r: reward });
   }
@@ -158,11 +168,97 @@ export class Rewards {
     return Math.abs(along) < s.len / 2 + extra && Math.abs(across) < s.wide / 2 + extra;
   }
 
+  // ---------------------------------------------------------------- what you steer yourself
+
+  /** It starts high above you, a bit behind, so that you see the field in front of you. */
+  private missile(id: string, p: Player): boolean {
+    const f = this.sim.field, m = new Missile(), pitch = -1.15, S = this.S, back = Math.min(S.missileHeight / Math.tan(-pitch), 14);
+    Object.assign(m, { x: Math.max(-f.hx, Math.min(f.hx, p.x - Math.cos(p.aim) * back)), y: Math.max(-f.hy, Math.min(f.hy, p.y - Math.sin(p.aim) * back)), z: S.missileHeight, aim: p.aim, pitch, fast: false });
+    this.sim.state.missiles.set(id, m);
+    this.aims.set(id, { aim: m.aim, pitch });
+    p.ride = RIDE.missile;
+    return true;
+  }
+  /** Is there room in the sky for one more? */
+  get sky(): boolean { return this.ground.size < Math.round(this.S.heliMost); }
+  carries(id: string): boolean { return [...this.sim.state.flags.values()].some((f) => f.by === id); }
+  private heli(id: string, p: Player): true | "flag" | "sky" {
+    if (this.carries(id)) return "flag";
+    if (!this.sky) return "sky";
+    const S = this.S;
+    this.ground.set(id, { x: p.x, y: p.y, z: p.z, hp: p.hp, maxHp: p.maxHp });
+    Object.assign(p, { ride: RIDE.heli, rideT: S.heliTime, z: S.heliHeight + 6, hp: S.heliHealth, maxHp: S.heliHealth, shield: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, slide: 0, dashT: 0, air: 0 });
+    return true;
+  }
+  /** What the hands of somebody do who steers something. */
+  steer(id: string, p: Player, cmd: Command, dt: number): void {
+    if (p.ride === RIDE.missile) {
+      const m = this.sim.state.missiles.get(id);
+      if (!m) return;
+      this.aims.set(id, { aim: cmd.aim, pitch: Math.max(MISSILE_PITCH.steep, Math.min(MISSILE_PITCH.flat, cmd.pitch)) });
+      m.fast = cmd.a;
+      return;
+    }
+    const { sim, S } = this, w = sim.content.weapons.heli, wait = Math.max(0, (this.guns.get(id) ?? 0) - dt);
+    this.guns.set(id, wait);
+    // Not right away, or whoever holds the key gets out again.
+    if (cmd.use === HELD.indexOf("heli") + 1 && p.rideT < S.heliTime - 1) return this.land(id, p);
+    if (!cmd.a || wait > 0 || !w) return;
+    // One hit takes you out in realistic modes, so it shoots slowly there, just like a sentry.
+    this.guns.set(id, 1 / (w.fireRate * (sim.mode.oneHit ? 0.3 : 1)));
+    const eye = eyeOf(p);
+    sim.shoot(id, "heli", w, eye.x, eye.y, eye.z, p.aim, p.pitch, w.spread * (1 - (1 - sim.rules.zoomSpread) * p.zoom));
+    sim.emit({ k: "shot", id, w: "heli" });
+  }
+  /** Back to where they called it, with what they had left. */
+  private land(id: string, p: Player): void {
+    const at = this.ground.get(id);
+    this.ground.delete(id); this.guns.delete(id);
+    if (at) Object.assign(p, at, { shield: Math.max(p.shield, this.S.heliShield) });
+    Object.assign(p, { ride: RIDE.none, rideT: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, zoom: 0, air: 0 });
+  }
+  /** Somebody is out. A missile goes on without them. */
+  out(id: string, p: Player): void {
+    this.ground.delete(id); this.guns.delete(id);
+    Object.assign(p, { ride: RIDE.none, rideT: 0 });
+  }
+  /** The class or kit of a pilot changed: the new health is for when they land. */
+  refit(p: Player, max: number): boolean {
+    if (!flying(p)) return false;
+    for (const [id, at] of this.ground) if (this.sim.state.players.get(id) === p) Object.assign(at, { hp: (at.hp / at.maxHp) * max, maxHp: max });
+    return true;
+  }
+  /** Everybody back on their feet. */
+  private landAll(): void {
+    const s = this.sim.state;
+    for (const [id, p] of s.players) if (flying(p)) this.land(id, p); else if (p.ride) p.ride = RIDE.none;
+    this.ground.clear(); this.guns.clear(); this.aims.clear(); s.missiles.clear();
+  }
+  private stepMissile(id: string, m: Missile, dt: number): void {
+    const { sim, S } = this, f = sim.field, w = sim.content.weapons.missile, want = this.aims.get(id) ?? m, step = S.missileTurn * dt, turn = Math.atan2(Math.sin(want.aim - m.aim), Math.cos(want.aim - m.aim));
+    m.pitch += Math.max(-step, Math.min(step, want.pitch - m.pitch));
+    // Pointing down, a small push turns it a lot.
+    const around = step / Math.max(0.2, Math.cos(m.pitch));
+    m.aim += Math.max(-around, Math.min(around, turn));
+    const go = S.missileSpeed * (m.fast ? S.missileBoost : 1) * dt, flat = Math.cos(m.pitch) * go, x = Math.max(-f.hx, Math.min(f.hx, m.x + Math.cos(m.aim) * flat)), y = Math.max(-f.hy, Math.min(f.hy, m.y + Math.sin(m.aim) * flat)), dx = x - m.x, dy = y - m.y, dz = Math.sin(m.pitch) * go;
+    const wall = castRay(sim.solids(), m.x, m.y, m.z, dx, dy, dz, 0.2), who = sim.playerOnLine(m, dx, dy, dz, 0.2, id, wall?.t ?? 1.0001), t = who?.t ?? wall?.t;
+    if (t === undefined) { m.x = x; m.y = y; m.z += dz; return; }
+    this.endMissile(id);
+    // A little back, so that it is not inside what it hit.
+    const k = Math.max(0, t - 0.15 / go);
+    if (w) sim.explode(m.x + dx * k, m.y + dy * k, m.z + dz * k, "missile", sim.mode.oneHit ? { ...w, blastRadius: w.blastRadius * 0.6 } : w, id);
+  }
+  private endMissile(id: string): void {
+    const s = this.sim.state, p = s.players.get(id);
+    s.missiles.delete(id); this.aims.delete(id);
+    if (p?.ride === RIDE.missile) p.ride = RIDE.none;
+  }
+
   /** Removes everything. With `held`, also what players still had. */
   clear(held: boolean): void {
     const s = this.sim.state;
     this.rains = [];
-    this.balloons.clear(); this.wait.clear();
+    this.balloons.clear(); this.wait.clear(); this.landAll();
     s.turrets.clear(); s.crates.clear(); s.strikes.clear();
     this.sim.solidsChanged();
     if (!held) return;
@@ -177,12 +273,17 @@ export class Rewards {
     const s = this.sim.state;
     for (const p of s.players.values()) if (p.uav > 0) p.uav = Math.max(0, p.uav - dt);
     if (s.nukeBy) this.stepNuke(dt);
-    if (s.phase !== "playing") return;
+    if (s.phase !== "playing") { if (this.ground.size || s.missiles.size) this.landAll(); return; }
     this.crown(); this.prize(dt);
     const gone = (owner: string) => !s.players.get(owner)?.inGame;
     for (const [key, c] of [...s.crates]) this.stepCrate(key, c, dt);
     for (const [key, t] of [...s.turrets]) if (gone(t.owner) || (t.life -= dt) <= 0) this.breakTurret(key); else this.stepTurret(key, t, dt);
     for (const [key, a] of [...s.strikes]) this.stepStrike(key, a, dt);
+    for (const [id, m] of [...s.missiles]) if (gone(id)) this.endMissile(id); else this.stepMissile(id, m, dt);
+    for (const id of [...this.ground.keys()]) {
+      const p = s.players.get(id);
+      if (!p?.inGame) { this.ground.delete(id); this.guns.delete(id); if (p) p.ride = RIDE.none; } else if ((p.rideT -= dt) <= 0) this.land(id, p);
+    }
     this.rains = this.rains.filter((r) => !gone(r.owner) && this.stepRain(r, dt));
   }
 
@@ -192,14 +293,23 @@ export class Rewards {
     if ((c.life -= dt) <= 0) { s.crates.delete(key); return; }
     for (const [id, p] of s.players) {
       if (!p.alive || Math.hypot(p.x - c.x, p.y - c.y) > 1.1 || Math.abs(p.z - c.z) > 1.3) continue;
-      if (!c.owner) p.gold = true;
-      p.boost = true;
-      p.extra = this.sim.content.weapons[p.b.weapon]?.kind === "lob" ? 1 : 0;
+      if (!c.owner) {
+        p.gold = p.boost = true;
+        p.extra = this.sim.content.weapons[p.b.weapon]?.kind === "lob" ? 1 : 0;
+      }
       this.sim.fill(p);
       s.crates.delete(key);
       this.sim.emit({ k: "pickup", id, x: c.x, y: c.y, z: c.z, by: c.owner });
+      if (c.owner) this.earn(id, p, this.surprise(p));
       return;
     }
+  }
+  /** What is in a crate: any other kill streak but the nuke, and nothing that they have already. The lower ones a bit more often. */
+  private surprise(p: Player): Reward {
+    const all = ladder(this.S).map((r) => r.reward).filter((r) => r !== "drop" && r !== "nuke"), chance = all.map((_, i) => this.S.dropOdds ** i);
+    const left = all.map((r, i) => ({ r, c: chance[i] })).filter(({ r }) => !(p.held & bitOf(r)) && !(r === "gold" && p.gold));
+    let roll = this.sim.rng() * left.reduce((n, o) => n + o.c, 0);
+    return (left.find((o) => (roll -= o.c) < 0) ?? left.at(-1))?.r ?? "uav";
   }
 
   private stepTurret(key: string, t: Turret, dt: number): void {

@@ -2,11 +2,12 @@ import { describe, expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { TUNES, renderTune, type Tune } from "../client/sounds.ts";
 import { defaultContent } from "../library.ts";
+import { RIDE } from "../move.ts";
 import { makeSolid } from "../solids.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { newSenses, sense } from "../senses.ts";
 import { PaintSim } from "../sim.ts";
-import { NUKE_SHOW, ladder } from "../streaks.ts";
+import { HELD, NUKE_SHOW, bitOf, ladder } from "../streaks.ts";
 import { placeOf, terrainOf } from "../terrain.ts";
 
 const DT = 1 / 60, FLAT = Array<string>(8).fill("............").join("\n");
@@ -36,10 +37,10 @@ describe("streaks", () => {
     g.splat("a", "b", 3); expect(g.p("a").uav).toBeGreaterThan(0);
     g.splat("a", "b", 2); expect(g.p("a").held).toBe(1);
     g.splat("a", "b", 4, "sentry"); expect(g.p("a").streak).toBe(5); expect(g.p("a").kos).toBe(9);
-    g.splat("a", "b", 8); expect(g.p("a").held).toBe(7); expect(g.p("a").gold).toBe(true);
+    g.splat("a", "b", 8); expect(g.p("a").held).toBe(15); expect(g.p("a").gold).toBe(true);
     // Being splatted ends it, gives a bonus, and leaves you what you still had.
     g.splat("b", "a", 1);
-    expect(g.p("a")).toMatchObject({ streak: 0, gold: false, held: 7 }); expect(g.p("b").kos).toBe(3); expect(g.has("shutdown", { id: "b", n: 13 })).toBe(true);
+    expect(g.p("a")).toMatchObject({ streak: 0, gold: false, held: 15 }); expect(g.p("b").kos).toBe(3); expect(g.has("shutdown", { id: "b", n: 13 })).toBe(true);
   });
   test("a UAV lasts just as long when whoever called it is splatted, and shows enemies to the whole team", () => {
     const g = setup("teamsplat", "a", "b", "c", "d"), S = g.sim.content.streaks.main, mate = [...g.s.players].find(([id, p]) => id !== "a" && p.team === g.p("a").team)![0], foe = [...g.s.players].find(([, p]) => p.team !== g.p("a").team)![0];
@@ -60,7 +61,7 @@ describe("streaks", () => {
     for (const m of Object.values(M)) if (m.streaks && m.winBy === "kos" && m.goal === "splats") expect(m.koTarget).toBeGreaterThan(defaultContent().streaks.main.nukeAt);
     const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.on = false; g.splat("a", "b", 16);
     expect(g.p("a").streak).toBe(0); expect(g.s.nukeBy).toBe("");
-    expect(ladder(defaultContent().streaks.main).map((r) => r.reward)).toEqual(["uav", "drop", "sentry", "strike", "rain", "gold", "nuke"]);
+    expect(ladder(defaultContent().streaks.main).map((r) => r.reward)).toEqual(["uav", "drop", "sentry", "strike", "missile", "rain", "gold", "heli", "nuke"]);
   });
   test("a new match takes everything away", () => {
     const g = setup("splatrace", "a", "b"); g.splat("a", "b", 11); g.sim.startMatch();
@@ -86,18 +87,35 @@ describe("the crown and the golden marker", () => {
 });
 
 describe("rewards", () => {
-  test("a Paint Drop lands, gives a faster reload and one more grenade, and can be stolen", () => {
+  test("a Paint Drop lands, fills your marker, gives a kill streak, and can be stolen", () => {
     for (const taker of ["a", "b"]) {
       const g = setup("splatrace", "a", "b"); g.put("a", 0, 0); g.put("b", 9, 0); g.p("a").held = 1;
       g.run(DT, { a: { use: 1 } }); expect(g.s.crates.size).toBe(1); expect(g.p("a").held).toBe(0);
-      const c = [...g.s.crates.values()][0]; g.put(taker, c.x, c.y);
-      g.run(2.8); expect(g.p(taker).boost).toBe(false);
-      g.run(0.4); expect(g.p(taker).boost).toBe(true); expect(g.has("pickup", { id: taker, by: "a" })).toBe(true);
-      // Holding the button throws one. Pressing again throws the extra one.
-      g.put(taker, -9, -6); g.run(0.6, { [taker]: { b: true } }); expect(g.fx.filter((f) => f.k === "throw").length).toBe(1);
-      g.run(0.3); g.run(DT, { [taker]: { b: true } }); expect(g.fx.filter((f) => f.k === "throw").length).toBe(2); expect(g.p(taker).extra).toBe(0);
-      g.run(DT, { [taker]: { a: true } }); g.run(DT, { [taker]: { reload: true } }); expect(g.p(taker).a.reload).toBeCloseTo(1.3 * 0.6, 1);
+      const c = [...g.s.crates.values()][0]; g.put(taker, c.x, c.y); g.p(taker).a.ammo = 1;
+      g.run(2.8); expect(g.has("pickup")).toBe(false);
+      g.run(0.4); expect(g.has("pickup", { id: taker, by: "a" })).toBe(true); expect(g.p(taker).a.ammo).toBeGreaterThan(1);
+      expect(g.fx.filter((f) => (f.k === "earned" || (f.k === "called" && f.r !== "drop")) && f.id === taker).length).toBe(1);
+      expect(g.p(taker).boost).toBe(false);
     }
+  });
+  test("a Paint Drop never has a nuke, another crate or what you have already, and the lower ones a bit more often", () => {
+    const g = setup("splatrace", "a", "b"), n: Record<string, number> = {}, some = (p = g.p("a")) => (g.sim.rewards as any).surprise(p) as string;
+    for (let i = 0; i < 9000; i++) { const r = some(); n[r] = (n[r] ?? 0) + 1; }
+    const order = ladder(g.sim.content.streaks.main).map((r) => r.reward).filter((r) => r !== "drop" && r !== "nuke");
+    expect(Object.keys(n).sort()).toEqual([...order].sort());
+    for (let i = 1; i < order.length; i++) expect(n[order[i]], order[i]).toBeLessThan(n[order[i - 1]] * 1.05);
+    expect(n[order.at(-1)!] / n[order[0]]).toBeGreaterThan(0.3); expect(n[order.at(-1)!] / n[order[0]]).toBeLessThan(0.65);
+    g.p("a").held = 31; g.p("a").gold = true;
+    expect(new Set(Array.from({ length: 200 }, () => some()))).toEqual(new Set(["uav", "rain"]));
+  });
+  test("the golden marker in the middle reloads faster and has one more grenade", () => {
+    const g = setup("splatrace", "a", "b"); let n = 0; while (!g.s.crates.size && n++ < 80) g.run(1);
+    const c = [...g.s.crates.values()][0]; g.put("b", 9, 6); g.run(g.sim.content.streaks.main.prizeFall + 0.1); g.put("a", c.x, c.y); g.run(DT);
+    expect(g.p("a")).toMatchObject({ gold: true, boost: true, extra: 1 });
+    // Holding the button throws one. Pressing again throws the extra one.
+    g.put("a", -9, -6); g.run(0.6, { a: { b: true } }); expect(g.fx.filter((f) => f.k === "throw").length).toBe(1);
+    g.run(0.3); g.run(DT, { a: { b: true } }); expect(g.fx.filter((f) => f.k === "throw").length).toBe(2); expect(g.p("a").extra).toBe(0);
+    g.run(DT, { a: { a: true } }); g.run(DT, { a: { reload: true } }); expect(g.p("a").a.reload).toBeCloseTo(1.3 * 0.6, 1);
   });
   test("a class without a grenade gets a bigger magazine", () => {
     const g = setup("splatrace", "a", "b"); g.sim.setClass("a", "sniper"); g.p("a").boost = true; g.sim.fill(g.p("a"));
@@ -131,6 +149,72 @@ describe("rewards", () => {
   });
 });
 
+describe("the missile you steer", () => {
+  const launch = (mode?: string) => { const g = setup(mode, "a", "b"); g.put("a", -8, 0); g.put("b", 6, 0); g.p("a").held = bitOf("missile"); g.run(DT, { a: { use: HELD.indexOf("missile") + 1 } }); return g; };
+  /** Looks at a spot, seen from the missile. */
+  const at = (g: ReturnType<typeof launch>, x: number, y: number) => { const m = g.s.missiles.get("a"); return m ? { aim: Math.atan2(y - m.y, x - m.x), pitch: Math.atan2(-m.z, Math.hypot(x - m.x, y - m.y)) } : {}; };
+  test("starts high, goes where you look, and splats whoever is there, while you stand still", () => {
+    const g = launch(); expect(g.p("a")).toMatchObject({ ride: RIDE.missile, held: 0 }); expect(g.s.missiles.get("a")!.z).toBeGreaterThan(50);
+    let t = 0; for (; g.s.missiles.size && t < 20; t += DT) g.run(DT, { a: { ...at(g, 6, 0), mx: 1, jump: true, a: true } });
+    expect(t).toBeLessThan(4); expect(g.p("b").falls).toBe(1); expect(g.p("a")).toMatchObject({ ride: RIDE.none, x: -8, y: 0, z: 0, kos: 1, streak: 0 });
+    expect(g.has("shot", { id: "a" })).toBe(false);
+  });
+  test("flies slower when you do not hold the button", () => {
+    const g = launch(); let t = 0; for (; g.s.missiles.size && t < 20; t += DT) g.run(DT, { a: at(g, 6, 0) });
+    expect(t).toBeGreaterThan(4); expect(t).toBeLessThan(7);
+  });
+  test("goes on without you when you are splatted, and stops when you leave", () => {
+    const g = launch(); g.run(0.5, { a: at(g, 6, 0) }); g.splat("b", "a", 1); expect(g.p("a").ride).toBe(RIDE.none); expect(g.s.missiles.size).toBe(1);
+    g.run(8); expect(g.s.missiles.size).toBe(0); expect(g.has("boom", { by: "a", r: g.sim.content.weapons.missile.blastRadius })).toBe(true);
+    const h = launch(); h.sim.leaveMatch("a"); h.run(DT); expect(h.s.missiles.size).toBe(0);
+  });
+  test("a new match ends it", () => { const g = launch(); g.sim.startMatch(); expect(g.s.missiles.size).toBe(0); expect(g.p("a").ride).toBe(RIDE.none); });
+});
+
+describe("the heli", () => {
+  const USE = HELD.indexOf("heli") + 1;
+  const fly = (mode?: string, ...more: string[]) => { const g = setup(mode, "a", "b", ...more); g.put("a", -8, 2); g.put("b", 6, 0); g.p("a").hp = 60; g.p("a").held = bitOf("heli"); g.run(DT, { a: { use: USE } }); return g; };
+  test("hovers above the field and shoots down", () => {
+    const g = fly(), S = g.sim.content.streaks.main; expect(g.p("a")).toMatchObject({ ride: RIDE.heli, hp: S.heliHealth, held: 0 });
+    g.run(1.5, { a: { mx: 1 } }); expect(g.p("a").z).toBeCloseTo(S.heliHeight, 0); expect(g.p("a").x).toBeGreaterThan(-4);
+    for (let i = 0; i < 240 && !g.p("b").falls; i++) { const a = g.p("a"), b = g.p("b"); g.run(DT, { a: { a: true, aim: Math.atan2(b.y - a.y, b.x - a.x), pitch: Math.atan2(b.z + 1 - a.z - 1, Math.hypot(b.x - a.x, b.y - a.y)) } }); }
+    expect(g.p("b").falls).toBe(1); expect(g.p("a")).toMatchObject({ kos: 1, streak: 0 });
+  });
+  test("puts you back where you were after its time, or when you get out", () => {
+    for (const early of [false, true]) {
+      const g = fly(), S = g.sim.content.streaks.main; g.run(0.5, { a: { use: USE } }); expect(g.p("a").ride).toBe(RIDE.heli);
+      g.run(1, { a: { mx: 1 } }); if (early) g.run(DT, { a: { use: USE } }); else g.run(S.heliTime - 1.4);
+      expect(g.p("a")).toMatchObject({ ride: RIDE.none, x: -8, y: 2, z: 0, maxHp: 100 }); expect(g.p("a").hp).toBeGreaterThanOrEqual(60); expect(g.p("a").hp).toBeLessThan(75); expect(g.p("a").shield).toBeGreaterThan(1);
+    }
+  });
+  test("can be shot down, but not by one hit, and that is a splat", () => {
+    for (const mode of ["splatrace", "realistic"]) {
+      const g = fly(mode); g.run(1); const { x, y, z } = g.p("a"), w = g.sim.content.weapons.longshot;
+      g.sim.shoot("b", "longshot", w, x - 6, y, z + 1, 0, 0); g.run(0.2); expect(g.p("a").hp, mode).toBeLessThan(g.p("a").maxHp); expect(g.p("a").alive).toBe(true);
+      g.splat("b", "a", 1); expect(g.p("a")).toMatchObject({ alive: false, ride: RIDE.none }); expect(g.p("b").kos).toBe(1); expect(g.has("crash", { id: "a" })).toBe(true);
+      g.sim.spawn("a"); expect(g.p("a")).toMatchObject({ z: 0, ride: RIDE.none, hp: g.p("a").maxHp }); expect(g.p("a").maxHp).toBeLessThan(200);
+    }
+  });
+  test("waits when the sky is full, or when you carry a flag", () => {
+    const g = fly("splatrace", "c", "d"); for (const id of ["c", "d"]) { g.p(id).held = bitOf("heli"); g.run(DT, { [id]: { use: USE } }); }
+    expect(g.p("c").ride).toBe(RIDE.heli); expect(g.p("d")).toMatchObject({ ride: RIDE.none, held: bitOf("heli") }); expect(g.has("denied", { id: "d", why: "sky" })).toBe(true);
+    const h = setup("flags", "a", "b"); h.sim.startMatch(); h.run(DT); [...h.s.flags.values()][0].by = "a"; h.p("a").held = bitOf("heli"); (h.sim.rewards as any).use("a", h.p("a"), USE);
+    expect(h.p("a").ride).toBe(RIDE.none); expect(h.has("denied", { id: "a", why: "flag" })).toBe(true);
+  });
+  test("keeps flying when you choose another class, and a new match ends it", () => {
+    const g = fly(); g.sim.setClass("a", "sniper"); expect(g.p("a")).toMatchObject({ ride: RIDE.heli, hp: g.sim.content.streaks.main.heliHealth });
+    g.sim.startMatch(); expect(g.p("a").ride).toBe(RIDE.none); expect(g.p("a").z).toBeLessThan(3); expect(g.p("a").maxHp).toBeLessThan(200);
+  });
+  test("bots fly both, and shoot helicopters down", () => {
+    const splats: Record<string, number> = {}; let down = 0;
+    const sim = new PaintSim({ rng: rngFrom(8), emit: (f) => { if (f.k === "crash") down++; if (f.k === "out" && f.id !== f.by) splats[f.w] = (splats[f.w] ?? 0) + 1; } });
+    sim.content.modes.teamsplat.koTarget = 999; sim.content.modes.teamsplat.timeLimit = 0;
+    sim.setMode("teamsplat"); sim.setLevel("town"); sim.setBots(8); sim.startMatch();
+    for (let i = 0; i < 60 * 240; i++) { if (i % 900 === 0) { const all = [...sim.state.players.values()].filter((p) => p.alive && !p.ride), p = all[(i / 900) % all.length]; if (p) p.held |= bitOf(i % 1800 ? "heli" : "missile"); } sim.tick(DT); }
+    expect(splats.missile).toBeGreaterThan(0); expect(splats.heli).toBeGreaterThan(0); expect(down).toBeGreaterThan(0);
+  }, 60000);
+});
+
 describe("the nuke", () => {
   test("wins the match after its countdown, whatever else happens", () => {
     const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.rainAt = 0; g.splat("a", "b", 16); expect(g.s.nukeBy).toBe("a");
@@ -155,7 +239,7 @@ test("rewards help without deciding the match", () => {
   const called: Record<string, number> = {}, best: number[] = []; let helped = 0, all = 0;
   for (const [i, mode] of ["splatrace", "teamsplat", "realistic", "teamrealistic"].entries()) {
     let longest = 0;
-    const sim: PaintSim = new PaintSim({ rng: rngFrom(40 + i), emit: (f) => { if (f.k === "called") called[f.r] = (called[f.r] ?? 0) + 1; if (f.k === "out" && f.id !== f.by) { all++; if (["sentry", "strike", "rain"].includes(f.w)) helped++; } } });
+    const sim: PaintSim = new PaintSim({ rng: rngFrom(40 + i), emit: (f) => { if (f.k === "called") called[f.r] = (called[f.r] ?? 0) + 1; if (f.k === "out" && f.id !== f.by) { all++; if (["sentry", "strike", "rain", "missile", "heli"].includes(f.w)) helped++; } } });
     sim.setBots(8); sim.setBotLevel(i % 2 ? "medium" : "hard"); sim.setLevel(Object.keys(defaultContent().levels)[(i + (i >> 2)) % 4]); sim.setMode(mode);
     let t = 0;
     while (sim.state.phase !== "results" && t < 60 * 900) { sim.tick(DT); t++; for (const p of sim.state.players.values()) longest = Math.max(longest, p.streak); }
