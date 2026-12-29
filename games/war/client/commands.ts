@@ -1,4 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
+import { hint, padOn } from "../../../core/client/pad.ts";
 import { canSplit, sizeOf, type Army } from "../finale.ts";
 import type { Front } from "../schema.ts";
 
@@ -21,8 +22,16 @@ export function cycle(front: Front, side: number, selected: number, direction: n
 /** Pick once, on selection. A subsequent casualty must never silently turn a half order into all. */
 export const initialShare = (army?: Army) => army && !canSplit(army) ? 1 : 0.5;
 
+/** "Tap" for a finger, "Click" for a mouse, and "Pick" for a controller. */
+export const tapWord = () => (padOn() ? "Pick" : document.body.classList.contains("touch") ? "Tap" : "Click");
+/** A text about tapping, for whoever plays with a controller. */
+export const picks = (text: string) => (padOn() ? text.replace(/\bTap\b/g, "Pick").replace(/\btap\b/g, "pick") : text);
+
+/** With a controller it has the name of the button that does the same. A key without one stays away. */
 export function cap(key: string) {
-  return el("kbd", { className: "order-key", ariaHidden: "true" }, key);
+  const e = el("kbd", { className: "order-key", ariaHidden: "true" }, key);
+  if (padOn()) { const name = key === "Enter" ? hint("Space") : hint(key); if (name === key) e.style.display = "none"; else e.textContent = name; }
+  return e;
 }
 
 export function tagged(button: HTMLButtonElement, key: string) {
@@ -44,6 +53,18 @@ export function firstOrders(front: Front, side: number, sent: number, picked = -
   return sent && home !== undefined ? order(home, true) : null;
 }
 
+/** The same for a controller. */
+const padGroups = () => [
+  ["Command the map", [
+    ["Left stick", "Move the ring"], [hint("Left click"), "Choose what the ring is on"], [hint("Right click"), "Let go, or one step back"], [hint("Space"), "Next fleet, or the big button"],
+    [hint(","), "Half / all of the ships"], [hint("R"), "Your home ship"], [hint("F"), "Find a fleet in danger"], ["Arrows", "Go through the buttons, also to build other ships"],
+  ]],
+  ["Look around", [["Right stick", "Move the map"], [`${hint("-")} / ${hint("=")}`, "Zoom out / in"], [hint("C"), "Whole map"]]],
+  ["Flying", [
+    [hint("V"), "Fly / return to map"], ["Left stick", "Steer"], [hint("="), "Boost while held"], [hint("R"), "Roll"], [`${hint(",")} / ${hint("F")}`, "Honk / wave"],
+    [hint("Left click"), "Use the main action nearby"], ["Arrows", "Go through all actions nearby"],
+  ]],
+] as const;
 const groups = [
   ["Command the map", [
     ["Enter", "Ready between acts"], ["Space", "Next fleet · Shift + Space goes back"], ["R", "Select your home ship"],
@@ -63,10 +84,11 @@ const groups = [
 /** A modal keeps an order from leaking through to a battle that is still running. */
 export function keyGuide() {
   const box = el("dialog", { id: "battle-keys", ariaLabel: "Battle controls" });
-  box.append(el("header", {}, el("h2", {}, "Battle controls"), el("span", {}, "The battle keeps running")),
-    el("div", {}, ...groups.map(([name, rows]) => el("section", {}, el("h3", {}, name),
-      ...rows.map(([key, text]) => el("p", {}, cap(key), text))))),
-    el("button", { onclick: () => box.close() }, "Back to battle", cap("Esc")));
-  document.body.append(box);
-  return box;
+  const plain = (key: string) => el("kbd", { className: "order-key", ariaHidden: "true" }, key);
+  const fill = () => box.replaceChildren(el("header", {}, el("h2", {}, "Battle controls"), el("span", {}, "The battle keeps running")),
+    el("div", {}, ...(padOn() ? padGroups() : groups).map(([name, rows]) => el("section", {}, el("h3", {}, name),
+      ...rows.map(([key, text]) => el("p", {}, plain(key), text))))),
+    el("button", { onclick: () => box.close() }, "Back to battle", plain(padOn() ? hint("Right click") : "Esc")));
+  fill(); document.body.append(box);
+  return Object.assign(box, { open_: () => { fill(); box.showModal(); } });
 }

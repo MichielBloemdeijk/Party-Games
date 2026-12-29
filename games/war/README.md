@@ -53,6 +53,23 @@ Everything that you choose or order is white: the fleet, its lanes and the fligh
 
 It has a room, settings and a big screen (`/war?table=battle&watch`) of its own, so a war of days waits while you play. A battle is not saved, and stops when everybody has gone. It uses the same rules as the end of a war, with `battle: true` in `sim.ts` and its modes in `library.ts`.
 
+### With a controller
+
+The confirm and back buttons are where they are in the menu. **Keys** in a battle shows the names of your own controller.
+
+| | Map | At the helm |
+| --- | --- | --- |
+| Left stick | Moves a ring that lands on planets by itself | Steers |
+| Right stick | Moves the map | |
+| Confirm | Chooses what the ring or the arrows are on | The main action of the card |
+| Back | Lets go, or one step back | Back to the map |
+| Arrows | Go through the buttons. The left stick goes back to the map | Go through the buttons |
+| Lower shoulder buttons | Zoom | The right one boosts |
+| Top button | The big button of your turn, the next fleet in a battle, and the next part of a story | Boost |
+| Left button | Fly | Back to the map |
+| Shoulder buttons | Half or all ships, and a fleet in danger | Honk and wave |
+| Pressing the sticks | Home ship, and the whole map | Roll |
+
 ### Last Battle controls
 
 Press **K** for the in-game guide. The battle keeps running while you read. Keycaps on buttons and flight times match the keyboard controls. You can also tap the controls or drag a fleet to its destination.
