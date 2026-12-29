@@ -2,7 +2,7 @@ import { el } from "../../../core/client/dom.ts";
 import { prizePicture } from "../../../core/client/game-bits.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { paintOf } from "../worlds.ts";
-import { target } from "./destinations.ts";
+import { outlook, takes, target } from "./destinations.ts";
 import { lawCards } from "../../../core/client/law-cards.ts";
 import { place } from "../../../core/client/story.ts";
 import type { Source } from "../campaign.ts";
@@ -44,33 +44,33 @@ function question(picture: string, name: string, text: Kid[], choices: Node[]): 
   return [el("div", { className: "scene" }, art(picture), el("h2", {}, name)), body("ask", el("p", {}, ...text), el("div", { className: "choices" }, ...choices))];
 }
 
-/** What you promise with a plan, and what comes of it. */
+/** What you promise with a secret bet, and what comes of it. */
 function bet(q: Plan, x: Context, foe: number): { task: string; good: Node[]; bad: Node[] } {
   const P = x.war.rules.plans, all = (n: number) => ({ energy: n, minerals: n, science: n }), n = foe >= 0 && foe === x.c.leader() ? P.feudLeader : P.feud, one = el("span", { className: "amt chip plus" }, "+1", icon("star")), text = (t: string, className: string) => el("span", { className: `amt chip ${className}` }, t);
   return q === "boast" ? { task: "End in the top third", good: goods(all(P.boast)), bad: goods(all(P.shame), "-") }
     : q === "feud" ? { task: foe >= 0 ? `End above ${x.name(foe)}` : "End above somebody you pick", good: [text(`Take ${n}`, "plus")], bad: [text(`Give ${n}`, "minus")] }
       : q === "study" ? { task: "Do better than you usually do", good: chips({ science: P.notes }, "+"), bad: chips({ science: P.scribble }, "+") }
-        : q === "allin" ? { task: "Win your fight, or end in the top third", good: [one], bad: chips({ energy: P.allin }, "-") }
-          : { task: "Stay home. You win and defend nothing", good: [...goods(all(P.rest + P.tan)), el("small", {}, "in the top half")], bad: goods(all(P.rest)) };
+        : q === "allin" ? { task: "Take a planet from somebody, or stay on yours and keep it", good: [one], bad: chips({ energy: P.allin }, "-") }
+          : { task: "Stay home. Only your guards defend", good: [...goods(all(P.rest + P.tan)), el("small", {}, "in the top half")], bad: goods(all(P.rest)) };
 }
 
 type Window = (x: Context, m: Memory) => Node[];
 export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
   destinations(x) {
-    const { c, side, seen, war } = x;
+    const { c, side, war } = x;
     const rows = c.reach(side).map((i) => {
-      const p = c.state.planets[i], game = c.big || p.game;
+      const p = c.state.planets[i], game = c.big || p.game, o = outlook(c, side, i), fight = o.kind === "enemy" || o.kind === "guest";
       const owner = p.owner === side ? "Yours" : p.owner >= 0 ? x.name(p.owner) : p.hidden ? "Unknown" : p.guest ? GUESTS[p.guest].name : "Free";
       const row = b([
         prizePicture(paintOf(war, i)),
         el("span", {}, el("b", {}, planetName(i)), el("small", {}, x.plan.planet === i ? "Your pick" : owner)),
         el("span", { className: "possible" }, gameIcon(game), gameName(game)),
-        el("span", { className: "target" }, ...(war.comet === i ? [icon("comet")] : []), ...(war.rules.economy ? [amount(`+${c.planetYield(i)}`, p.kind)] : []), el("strong", {}, target(c, side, i, seen.here.length))),
+        el("span", { className: "target" }, ...(war.comet === i ? [icon("comet")] : []), ...(war.rules.economy ? [amount(`+${c.planetYield(i)}`, p.kind)] : []), el("strong", {}, target(c, side, i)), ...(fight ? [el("small", {}, o.place < 1 ? "Too strong now" : takes(o).replace(" takes it", ""))] : [])),
       ], () => { x.close(); x.does.pickFleet(-1); x.does.select(i); tone("select"); }, `destination${x.selected === i ? " on" : ""}`);
       row.style.setProperty("--owner", x.colors[p.owner] ?? "#97a9d8");
       return row;
     });
-    return [title(x, "Choose a planet", [picks("Tap to inspect. You still have to beat rivals there. New guards can raise the target.")]),
+    return [title(x, "Choose a planet", ["Your Power against its Defence. You get 1 more for everybody you beat, and 1 for every fleet you take along."]),
       body("destinations", ...rows), el("div", { className: "decide" }, b([icon("map"), "Show on map"], () => { x.close(); x.does.select(-1); x.does.focus(side); }))];
   },
   leader(x, m) {
@@ -80,8 +80,8 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
   },
   plan(x) {
     const { war, S, side } = x, now = x.plan.plan, at = x.plan.planet, foes = x.order.filter((k) => k !== side && !war.sides[k].away), first = x.plan.foe >= 0 ? x.plan.foe : foes.find((k) => war.planets[at]?.owner === k) ?? foes[0] ?? -1, pick = (q: Plan, foe = -1) => { x.send({ k: "plan", plan: q, foe }); tone("card", 0.6); };
-    return [title(x, "What is this game about for you?", [`You go to ${planetName(at)}. A plan is secret until the bell.`]), body("plan-cards", ...(Object.keys(PLANS) as Plan[]).map((q) => { const poor = q === "allin" && now !== q && S.goods.energy < war.rules.plans.allin; return el("button", { className: `plan-card${now === q ? " on" : ""}${poor ? " poor" : ""}`, onclick: () => { if (poor) return tone("no", 0.4); pick(q, q === "feud" ? first : -1); } }, art(q), (() => { const t = bet(q, x, q === "feud" ? now === "feud" ? x.plan.foe : first : -1); return el("div", {}, el("b", {}, PLANS[q].name), el("span", {}, t.task), el("p", {}, icon("check"), ...t.good), el("p", {}, icon("close"), ...t.bad)); })()); })),
-      el("div", { className: "decide" }, ...(now === "feud" ? [el("div", { className: "foes" }, el("b", {}, "Against"), ...foes.map((k) => b([face(war.sides[k].leader, x.colors[k], war.sides[k].leader ? "" : "bare"), el("span", {}, x.name(k))], () => { if (k !== x.plan.foe) pick("feud", k); }, k === x.plan.foe ? "on" : "")))] : []), ...(now ? [b("No plan", () => { x.send({ k: "plan", plan: "", foe: -1 }); tone("card", 0.4); })] : []), b(now ? `Do it: ${PLANS[now].name}` : "Go without a plan", () => { if (!now) x.skip("plan"); x.close(); }, "main"))];
+    return [title(x, "Secret bet", ["Win something extra with the next game. Nobody sees it before the result."]), body("plan-cards", ...(Object.keys(PLANS) as Plan[]).map((q) => { const poor = q === "allin" && now !== q && S.goods.energy < war.rules.plans.allin; return el("button", { className: `plan-card${now === q ? " on" : ""}${poor ? " poor" : ""}`, onclick: () => { if (poor) return tone("no", 0.4); pick(q, q === "feud" ? first : -1); } }, art(q), (() => { const t = bet(q, x, q === "feud" ? now === "feud" ? x.plan.foe : first : -1); return el("div", {}, el("b", {}, PLANS[q].name), el("span", {}, t.task), el("p", {}, icon("check"), ...t.good), el("p", {}, icon("close"), ...t.bad)); })()); })),
+      el("div", { className: "decide" }, ...(now === "feud" ? [el("div", { className: "foes" }, el("b", {}, "Against"), ...foes.map((k) => b([face(war.sides[k].leader, x.colors[k], war.sides[k].leader ? "" : "bare"), el("span", {}, x.name(k))], () => { if (k !== x.plan.foe) pick("feud", k); }, k === x.plan.foe ? "on" : "")))] : []), ...(now ? [b("No bet", () => { x.send({ k: "plan", plan: "", foe: -1 }); tone("card", 0.4); })] : []), b(now ? "Done" : "Go without a bet", () => x.close(), "main"))];
   },
   event(x) {
     const { S } = x, now = S.event || S.outcome?.event;
@@ -142,7 +142,7 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
   },
   fleets(x) {
     const { S, c, side, war, orders } = x, cost = c.fleetCost(side), full = S.fleets.length >= war.rules.maxFleets, up = c.upkeep(side);
-    return [scene("raiders", "Your fleets"), tip(b(icon("close"), () => x.close(), "x"), "Close"), body("fleet-list", el("p", { className: "note" }, "A fleet that goes with you makes your place in the game better. Alone it takes a free planet or stands guard."), ...S.fleets.map((at, k) => { const crew = S.crew[k], rank = crew ? c.rank(crew) : 0, next = war.rules.escort.learn[rank], from = rank ? war.rules.escort.learn[rank - 1] : 0, to = orders[k] ?? at; return b([el("i", { className: `badge r${rank}` }, icon("fleet")), el("span", {}, el("b", {}, crew ? fleetName(crew.name) : `Fleet ${k + 1}`), el("small", {}, ["Rookies", "Veterans", "Heroes", "Legends"][rank], ...(rank ? [" ", ...Array.from({ length: rank }, () => icon("star"))] : []), ...(next && crew ? [meter((crew.xp - from) / (next - from))] : []))), el("em", {}, to === at ? (at < 0 ? "at home" : `on ${planetName(at)}`) : `to ${to < 0 ? "home" : planetName(to)}`)], () => { x.close(); x.does.pickFleet(k); }, "line"); }),
+    return [scene("raiders", "Your fleets"), tip(b(icon("close"), () => x.close(), "x"), "Close"), body("fleet-list", el("p", { className: "note" }, "A fleet can go with you for 1 Power, or guard a planet of yours for 1 Defence. When you win, the fleets with you stay there as guards. When you lose, they are gone. A veteran survives that."), ...S.fleets.map((at, k) => { const crew = S.crew[k], rank = crew ? c.rank(crew) : 0, next = war.rules.escort.learn[rank], from = rank ? war.rules.escort.learn[rank - 1] : 0, to = orders[k] ?? at; return b([el("i", { className: `badge r${rank}` }, icon("fleet")), el("span", {}, el("b", {}, crew ? fleetName(crew.name) : `Fleet ${k + 1}`), el("small", {}, ["Rookies", "Veterans", "Heroes", "Legends"][rank], ...(rank ? [" ", ...Array.from({ length: rank }, () => icon("star"))] : []), ...(next && crew ? [meter((crew.xp - from) / (next - from))] : []))), el("em", {}, to === at ? (at < 0 ? "at home" : `on ${planetName(at)}`) : `to ${to < 0 ? "home" : planetName(to)}`)], () => { x.close(); x.does.pickFleet(k); }, "line"); }),
       b(["Buy a fleet ", amount(cost, "minerals")], () => { x.send({ k: "fleet" }); tone("build"); }, "wide main", full || S.goods.minerals < cost), el("p", { className: "note" }, full ? "You have all fleets you can have. " : "", up ? `They need ${up} energy every turn.` : "The first two need no energy."))];
   },
   law(x, m) {

@@ -1,6 +1,7 @@
 import { STEP, type Story } from "../story.ts";
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
+import { fightWords } from "./aim.ts";
 
 /** Nothing waits for you: you picked a planet, or you do not play this time. A returning player with a seat must rejoin the game. */
 export function canWaitAboard(s: Seen, me: string): boolean {
@@ -17,15 +18,13 @@ export function finishedTurn({ war, last }: Pick<Seen, "war" | "last">) {
   return { chapter: war.phase === "finale" ? war.chapter : war.chapter - 1, turn: war.rules.turns };
 }
 
-/** Report the actual owner, even when a fleet or a fort changed the outcome. */
+/** How the planet that you went for ended, in the words of its fight. */
 export function planetResult({ war, last }: Pick<Seen, "war" | "last">, me: string, side: number, name: (side: number) => string): string {
   const i = last?.choices[me];
   if (!last || i === undefined || side < 0) return "";
-  const planet = planetName(i), owner = war.planets[i].owner, change = last.falls.find((f) => f.planet === i);
-  if (owner < 0) return "";
-  if (!change) return `${name(owner)} kept ${planet}`;
-  if (change.from < 0) return `${name(owner)} claimed ${planet}`;
-  return `${name(owner)} took ${planet} from ${change.from === side ? "you" : name(change.from)}`;
+  const fight = (war.fights ?? []).find((f) => f.planet === i);
+  // The header says who has the planet now. The card below says what that means for you.
+  return fight ? fightWords(fight, -1, name).title.replace(/!$/, "") : war.planets[i].owner === side ? `${name(side)} kept ${planetName(i)}` : "";
 }
 
 /** A player who left after voting no longer counts towards the total. */
@@ -53,25 +52,14 @@ export function comeback(war: Pick<Seen["war"], "emperor" | "standing">, story: 
   return stars > crowns ? { side: war.emperor, from: stars, during: "chapter" } : { side: war.standing, from: crowns, during: "act" };
 }
 
-/** One planet that was fought about: whose it is now, whose it was, and who came for it. */
-export interface Step { planet: number; to: number; from: number; kept: boolean; mine: boolean; /** Who went there, best first. */ by: { id: string; place: number }[]; /** Two sides came just as far, so a rule decided. */ tie?: boolean; /** Free planets that one person each went to, all at once. */ all?: Step[] }
-/** What the camera goes to: at most `most` planets that people fought about, the best ones last. All the others go together, first. */
-export function tourOf(steps: Step[], most = 3): Step[] {
-  const all = steps.flatMap((s) => s.all ?? []), fought = steps.filter((s) => !s.all), worth = (s: Step) => (s.mine ? 4 : 0) + (s === fought.at(-1) ? 3 : 0) + (s.from >= 0 && !s.kept ? 2 : 0) + Math.min(1.5, s.by.length * 0.3), best = new Set([...fought].sort((a, b) => worth(b) - worth(a)).slice(0, most)), rest = [...all, ...fought.filter((s) => !best.has(s))];
-  const tour = fought.filter((s) => best.has(s));
-  return rest.length ? [{ ...rest[0], by: [], all: rest }, ...tour] : tour;
-}
-/** Every planet that changed hands or was defended. Yours comes near the end, and the planet that everybody played for is the last one. */
-export function stepsOf({ war, last }: Pick<Seen, "war" | "last">, me: string): Step[] {
+/** A planet away from your own fights that got another owner, or that held. `id` is whose flag it is. */
+export interface Step { planet: number; to: number; from: number; kept: boolean; id: string }
+/** Everything that happened where you were not, for one picture of the whole map. `own` are the planets of your own fights. */
+export function elsewhere({ war, last }: Pick<Seen, "war" | "last">, own: number[]): Step[] {
   if (!last) return [];
-  const by = (i: number) => last.places.filter((p) => last.choices[p.id] === i).sort((a, b) => a.place - b.place).map(({ id, place }) => ({ id, place }));
-  const mine = war.sides.findIndex((s) => s.people.includes(me)), weight = (s: Step) => (s.planet === last.host ? 2 : s.mine ? 1 : 0);
-  const steps: Step[] = [...last.falls.map((f) => ({ planet: f.planet, to: f.to, from: f.from, kept: false })), ...last.held.map((i) => ({ planet: i, to: war.planets[i].owner, from: war.planets[i].owner, kept: true }))]
-    .filter((s) => s.to >= 0).map((s) => ({ ...s, by: by(s.planet), ...(last.level?.includes(s.planet) && { tie: true }), mine: last.choices[me] === s.planet || (mine >= 0 && (s.to === mine || s.from === mine)) }))
-    .sort((a, b) => weight(a) - weight(b) || a.planet - b.planet);
-  // The start of a war is a land grab: nobody was beaten there, so those flags fall together.
-  const easy = steps.filter((s) => s.from < 0 && s.by.length < 2);
-  return easy.length < 3 ? steps : [{ ...easy[0], all: easy, by: [] }, ...steps.filter((s) => !easy.includes(s))];
+  const best = (planet: number, side: number) => last.places.filter((p) => last.choices[p.id] === planet && war.sides[side].people.includes(p.id)).sort((a, b) => a.place - b.place)[0]?.id ?? war.sides[side].people[0];
+  const changed = new Map(last.falls.map((f) => [f.planet, { ...f, kept: false }])), held = (war.fights ?? []).filter((f) => f.to >= 0 && f.to === f.from && !changed.has(f.planet)).map((f) => ({ planet: f.planet, to: f.to, from: f.from, kept: true }));
+  return [...changed.values(), ...held].filter((s) => s.to >= 0 && !own.includes(s.planet)).sort((a, b) => a.planet - b.planet).map((s) => ({ ...s, id: best(s.planet, s.to) }));
 }
 
 /** Everybody in order, the way the scores of the game count it: the winners share the first place. */

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { transform } from "lightningcss";
 
 const files = ["core", "games"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => join(d, f).replaceAll("\\", "/")));
 /** Every import between files of this project. */
@@ -41,4 +42,14 @@ test("styles avoid mixing transform with individual transforms in one rule", () 
     }
   }
   expect(mixed).toEqual([]);
+});
+
+test("every style sheet can be built", () => {
+  // The dev server and a browser skip a broken rule, but the build that people play stops at it. This is what that build uses.
+  const broken: string[] = [];
+  for (const dir of ["core", "games", "phone"]) for (const name of readdirSync(dir, { recursive: true }) as string[]) {
+    if (!name.endsWith(".css")) continue;
+    try { transform({ filename: name, code: readFileSync(join(dir, name)), minify: true }); } catch (e) { broken.push(`${join(dir, name)}: ${(e as Error).message}`); }
+  }
+  expect(broken).toEqual([]);
 });

@@ -13,7 +13,7 @@ test("bot empires keep their different strategies after a save", () => {
 
 test("even a raider defends instead of wasting fleets on an impossible attack", () => {
   const c = Campaign.start(rngFrom(4), [["a"], ["b"], ["c"]]), s = c.state;
-  s.chapter = 2;
+  s.chapter = 2; s.mood = "peace";
   for (const p of s.planets) { p.owner = 1; p.hidden = false; p.guest = ""; }
   for (const i of [0, 1, 2, 3, 4]) s.planets[i].owner = 0;
   s.sides[0].leaders = [];

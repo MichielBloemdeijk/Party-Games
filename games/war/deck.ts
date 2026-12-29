@@ -1,4 +1,3 @@
-import type { Boost, Plus } from "./campaign.ts";
 import type { Kind } from "./map.ts";
 
 /** Everything you can pick, meet or build in a war: only names, texts and amounts. What they do is in campaign.ts. Every picture has the same name as what is here. */
@@ -12,12 +11,12 @@ export const BRANCHES = { fight: "Fists", make: "Machines", folk: "Friends" } as
 export type Branch = keyof typeof BRANCHES;
 interface Tech { name: string; branch: Branch; tier: 1 | 2 | 3; about: string }
 export const TECHS = {
-  raiders: { name: "Daredevils", branch: "fight", tier: 1, about: "To take a planet that nobody defends, your place counts as one better." },
-  guards: { name: "Big Dogs", branch: "fight", tier: 1, about: "When you defend, your place counts as one better." },
-  ambush: { name: "Sneaky Socks", branch: "fight", tier: 2, about: "When you attack, your place counts as one better." },
-  drill: { name: "Boot Camp", branch: "fight", tier: 2, about: "Your fleets learn twice as fast, and new ones start as veterans." },
-  domino: { name: "Domino", branch: "fight", tier: 3, about: "Take a planet from the top third, and a free one next to it is yours too." },
-  cannons: { name: "Silly Big Guns", branch: "fight", tier: 3, about: "Every extra fleet you bring counts as a whole place." },
+  raiders: { name: "Daredevils", branch: "fight", tier: 1, about: "+1 Power at every planet that nobody owns." },
+  guards: { name: "Big Dogs", branch: "fight", tier: 1, about: "All your planets have +1 Defence." },
+  ambush: { name: "Sneaky Socks", branch: "fight", tier: 2, about: "+1 Power when you attack a planet of somebody." },
+  drill: { name: "Boot Camp", branch: "fight", tier: 2, about: "Your fleets learn twice as fast, and new ones start as veterans. A veteran survives a defeat." },
+  domino: { name: "Domino", branch: "fight", tier: 3, about: "Take a planet and end in the top third of the game, and a free one next to it is yours too." },
+  cannons: { name: "Silly Big Guns", branch: "fight", tier: 3, about: "One more fleet, fort or card counts at every planet, when you attack and when you defend." },
   settlers: { name: "Cozy Home", branch: "make", tier: 1, about: "Your home gives one more of everything." },
   drills: { name: "Bigger Drills", branch: "make", tier: 1, about: "Every planet with a mine gives two more." },
   admirals: { name: "Frying Oil", branch: "make", tier: 2, about: "Two more of your fleets need no energy." },
@@ -29,7 +28,7 @@ export const TECHS = {
   rebels: { name: "Rebel Songs", branch: "folk", tier: 2, about: "With fewer than three planets you still earn stars as if you had three." },
   postcards: { name: "Postcards", branch: "folk", tier: 2, about: "A sector that is all yours gives a star every chapter." },
   fame: { name: "World Famous", branch: "folk", tier: 3, about: "Every title gives you one more star." },
-  culture: { name: "Better Music", branch: "folk", tier: 3, about: "After every chapter one planet next to you, without a fort or fleet, joins you." },
+  culture: { name: "Better Music", branch: "folk", tier: 3, about: "After every chapter one planet next to you joins you, if it has no guards, fort or other extra Defence." },
 } as const satisfies Record<string, Tech>;
 export type Idea = keyof typeof TECHS;
 export const IDEA_IDS = Object.keys(TECHS) as Idea[];
@@ -39,14 +38,14 @@ export const IDEA_IDS = Object.keys(TECHS) as Idea[];
 /** Who leads your empire: one thing better, one thing worse. */
 export const LEADERS = {
   waffle: { name: "Admiral Waffle", good: "Starts with two more fleets.", bad: "Buildings cost two more." },
-  soup: { name: "Professor Soup", good: "Two more science every turn.", bad: "When you defend, your place counts as one worse." },
-  thunder: { name: "Granny Thunder", good: "When you attack, your place counts as one better.", bad: "Technologies cost three more." },
-  nap: { name: "Captain Nap", good: "Planets you leave alone are always guarded.", bad: "Technologies cost two more." },
+  soup: { name: "Professor Soup", good: "Two more science every turn.", bad: "All your planets have 1 less Defence." },
+  thunder: { name: "Granny Thunder", good: "+1 Power when you attack a planet of somebody.", bad: "Technologies cost three more." },
+  nap: { name: "Captain Nap", good: "All your planets have +1 Defence.", bad: "Technologies cost two more." },
   glitter: { name: "Queen Glitter", good: "Wonders and your palace cost a third less.", bad: "Fleets cost one more." },
-  handshake: { name: "Mayor Handshake", good: "Natives join you for half the price, and you can have two trade routes.", bad: "You need a place in the top third to take a planet from somebody." },
+  handshake: { name: "Mayor Handshake", good: "Natives join you for half the price, and you can have two trade routes.", bad: "1 less Power when you attack a planet of somebody." },
   oops: { name: "Doctor Oops", good: "Picks from five technologies, and they cost two less.", bad: "Starts with one fleet less." },
   crumb: { name: "Baron Crumb", good: "Taking a planet from somebody also gives four of what it makes.", bad: "Your home gives one energy less." },
-  fang: { name: "Uncle Fang", good: "Monsters are easy: the top half is enough, and you get double.", bad: "Natives never join you." },
+  fang: { name: "Uncle Fang", good: "+1 Power against monsters, and you get double.", bad: "Natives never join you." },
   sunny: { name: "Sister Sunny", good: "A day off gives you twice as much.", bad: "You can hold only 20 of everything." },
 } as const;
 export type Leader = keyof typeof LEADERS;
@@ -57,8 +56,8 @@ export const PLANS = {
   boast: { name: "Big Mouth", about: "Say you end in the top third. Right: 4 of everything. Wrong: you lose 2 of everything." },
   feud: { name: "Grudge", about: "Pick somebody. End above them and take 4 from them, end below and they take it from you. From the leader you take 7." },
   study: { name: "Take Notes", about: "Beat your own usual place and get 8 science. If you don't, you still get 2." },
-  allin: { name: "All In", about: "Costs 4 energy. Win your fight and get a star at once. With nobody to fight you have to end in the top third." },
-  dayoff: { name: "Day Off", about: "You get 2 of everything, and 4 if you still end in the top half. You stay home: you win and defend no planet yourself." },
+  allin: { name: "All In", about: "Costs 4 energy. Take a planet from somebody, or be there and hold yours when somebody attacks, and get a star at once." },
+  dayoff: { name: "Day Off", about: "You get 2 of everything, and 4 if you still end in the top half. You take and defend no planet yourself. Your guards do." },
 } as const;
 export type Plan = keyof typeof PLANS;
 
@@ -85,7 +84,7 @@ export const WONDERS = {
   telescope: { name: "The Nosy Telescope", about: "You can go to any planet, and you see all secrets." },
   duck: { name: "The Golden Duck", about: "Your fleets are never lost. They just fly home." },
   library: { name: "The Endless Library", about: "Technologies cost a third less, and you pick from four." },
-  cheese: { name: "The Great Wall of Cheese", about: "All your planets are always guarded." },
+  cheese: { name: "The Great Wall of Cheese", about: "All your planets have +2 Defence." },
   elevator: { name: "The Moon Elevator", about: "Fleets cost half, and gates are free." },
   statue: { name: "The Statue of You", about: "Two more stars every chapter." },
 } as const;
@@ -95,9 +94,9 @@ export const WONDER_IDS = Object.keys(WONDERS) as Wonder[];
 // ---------------------------------------------------------------- who lives on a planet that nobody owns
 
 export const GUESTS = {
-  natives: { name: "Natives", about: "Pay them to join you, or win here from the top half. As friends they give one more of everything, and two stars every chapter." },
-  monster: { name: "Space monster", about: "Only somebody in the top third beats it. That gives a star and a lot of loot." },
-  pirates: { name: "Pirates", about: "Every turn they steal from whoever lives next to them. Win from the top half and their loot is yours." },
+  natives: { name: "Natives", about: "Pay them to join you, or come with more Power than their Defence. As friends they give one more of everything, and two stars every chapter." },
+  monster: { name: "Space monster", about: "It has 1 more Defence than others. Beat it for a star and a lot of loot." },
+  pirates: { name: "Pirates", about: "Every turn they steal from whoever lives next to them. Beat their Defence and their loot is yours." },
 } as const;
 export type Guest = keyof typeof GUESTS;
 
@@ -137,7 +136,7 @@ export const MOTIONS = {
   borders: { name: "Open the borders?", yes: "Next turn everybody can go one planet further", no: "Everybody gets 5 energy" },
   fair: { name: "A science fair?", yes: "Everybody gets 5 science", no: "Whoever wins this game gets 15 science" },
   medal: { name: "One star to give away", yes: "For whoever is last", no: "For whoever wins this game" },
-  holiday: { name: "A holiday?", yes: "Next turn nobody can take a planet from somebody", no: "Next turn every attack can win, from any place" },
+  holiday: { name: "A holiday?", yes: "Next turn nobody can take a planet from somebody", no: "Next turn every planet has 0 Defence" },
 } as const;
 export type Motion = keyof typeof MOTIONS;
 export type Mood = "" | "far" | "peace" | "wild";
@@ -150,7 +149,3 @@ export const FLEET_NAMES = ["Soggy Biscuits", "Team Pyjama", "Flying Forks", "An
 export const fleetName = (n: number): string => FLEET_NAMES[n % FLEET_NAMES.length];
 export const RANKS = ["Rookies", "Veterans", "Heroes", "Legends"] as const;
 
-/** What makes somebody count better or worse at a planet than their place in the game. */
-export const BOOSTS: Record<Boost, string> = { fleet: "fleet", claim: "claim", tech: "technology", leader: "leader", size: "big empire" };
-/** "+2 places: fleet and leader", so that a result never contradicts the game without saying why. */
-export const plusText = ({ n, from }: Plus): string => `${n > 0 ? "+" : "−"}${Math.abs(n)} ${Math.abs(n) === 1 ? "place" : "places"}${from.length ? `: ${from.map((b) => BOOSTS[b]).join(from.length > 2 ? ", " : " and ")}` : ""}`;
