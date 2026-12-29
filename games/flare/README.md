@@ -147,7 +147,7 @@ Bots know only what every player can see, and get no extra energy. Easy, Medium 
 | Command | What it does |
 |---|---|
 | `npm run bots` | Lets all levels play 1000 matches against each other and two older bots, and prints their ratings. Add a number for more matches |
-| `npm run bots tune quick 20` | Improves the numbers of a mind in `minds.ts` for 20 generations, and prints better ones. Nothing is saved |
+| `npm run bots tune quick 20` | Improves the numbers of a mind in `minds.ts` for 20 generations, and prints better ones after every generation. Nothing is saved |
 | `node games/flare/training/strategies.ts` | Plays simple strategies, like attacking early or building many shields, against Experts, and shows whether one of them always works |
 
 **Shields and fortresses.** The bots know how good Antiyoy players use towers: near the enemy before the attack comes, without overlap, on choke points and mining worlds (`grid` and the numbers below it in `minds.ts`). Expert bots that do this win about 6 out of 10 matches against the same bots without it. `training/versus.ts` compares two bots, also with other rules.
