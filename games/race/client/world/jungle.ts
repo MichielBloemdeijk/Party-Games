@@ -17,7 +17,7 @@ import { palm, stall, stone, tube } from "./shapes.ts";
 // monkeys who came to watch.
 
 const S = signs({
-  aaah: plain("SAY AAAH!", "#5b1f2f", "#ffe9b0", undefined, { edge: "#2b0c14" }), elephant: plain("MAX 1 ELEPHANT", "#ffd23d", "#2a1c10"), mind: plain("MIND THE GAP", "#1b2040", "#ffe14a"),
+  aaah: plain("SAY AAAH!", "#5b1f2f", "#ffe9b0", undefined, { edge: "#2b0c14" }), elephant: plain("MAX 1 ELEPHANT", "#ffd23d", "#2a1c10"),
   gate: plain("TREE GATE", "#2f5a24", "#eaffb0", undefined, { edge: "#173312" }), bananas: plain("BANANA BANK", "#ffe14a", "#5a3a10"), feed: plain("DON'T FEED DRIVERS", "#f4f6ff", "#d8323f"),
   curse: plain("CURSES: 50% OFF", "#5a1fae", "#ffe08a"), gifts: plain("EXIT VIA GIFT SHOP", "#12b886", "#ffffff"), vine: plain("THIS IS NOT A VINE", "#24502c", "#b8ff8a"), map: plain("MAP? WHAT MAP?", "#e8d2a0", "#6a3b1e"), lost: plain("LOST CITY FOUND", "#7a3b1e", "#ffe6b8"),
 });
