@@ -10,7 +10,7 @@ export const REASONS: Record<Reason, [one: string, more: string]> = {
 };
 /** A number, and everything it is made of. The parts always add up to the number. */
 export interface Force { n: number; parts: { why: Reason; n: number }[] }
-/** One side that came for a planet. `id` is who of them did best, or "" when nobody of them could play. */
+/** One side that came for a planet. `id` is who of them did best, or "" when nobody of them could play, and then `place` is 0. */
 export interface Raid { side: number; id: string; place: number; power: Force; /** Fleets that did not come back, by name. */ sunk: number[] }
 /** Everything about one planet that somebody came for, after the game. The strongest comes first in `raids`. */
-export interface Fight { planet: number; from: number; to: number; guest: string; defence: Force; /** The owner was there in person. */ home: string; place: number; raids: Raid[]; /** Guards that were lost, by name. */ sunk: number[]; /** Two were just as strong, and this decided: the owner keeps it, or the smaller side gets it. */ tie?: "owner" | "small" }
+export interface Fight { planet: number; from: number; to: number; guest: string; defence: Force; /** The owner was there in person, or "". `place` is 0 when they were not there or could not play. */ home: string; place: number; raids: Raid[]; /** Guards that were lost, by name. */ sunk: number[]; /** Two were just as strong, and this decided: whoever has it keeps it, the side with fewer planets gets it, or with just as many the first in the list. */ tie?: "owner" | "small" | "first" }

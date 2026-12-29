@@ -35,11 +35,11 @@ describe("stars for holding a planet", () => {
 describe("who gets a planet", () => {
   test("without anybody defending, the best attacker gets it, unless even they did badly", () => {
     const c = start(); c.state.planets[0].owner = 3;
-    expect(turn(c, { ann: 0, bob: 0, cat: 1, dan: 2 }, ["cat", "dan", "bob", "ann"])).toContainEqual({ planet: 0, from: 3, to: 1 });
+    expect(turn(c, { ann: 0, bob: 0, cat: 1, dan: 2 }, ["cat", "bob", "dan", "ann"])).toContainEqual({ planet: 0, from: 3, to: 1 });
     const d = start(); d.state.planets[0].owner = 3;
-    expect(turn(d, { ann: 0, bob: 1, cat: 1, dan: 2 }, ["cat", "dan", "bob", "ann"]).some((f) => f.planet === 0)).toBe(false);
+    expect(turn(d, { ann: 0, bob: 0, cat: 1, dan: 2 }, ["cat", "dan", "ann", "bob"]).some((f) => f.planet === 0)).toBe(false);
   });
-  test("a defended planet only falls to somebody in the top half who beats the defender", () => {
+  test("a planet with its owner there only falls to somebody who beats them, and is strong enough", () => {
     for (const [order, owner] of [[["ann", "bob", "cat", "dan"], 0], [["bob", "ann", "cat", "dan"], 1], [["cat", "dan", "ann", "bob"], 1]] as const) {
       const c = start(); c.state.planets[0].owner = 1;
       turn(c, { ann: 0, bob: 0, cat: 2, dan: 3 }, [...order]);
@@ -55,10 +55,10 @@ describe("who gets a planet", () => {
     d.state.choices = { ann: 0, bob: 0 }; d.bell(); d.settle({ ann: 1, bob: 1 });
     expect(d.state.planets[0].owner).toBe(1);
   });
-  test("a fort counts when nobody is home, but not against the coalition", () => {
+  test("a fort counts, and against the leader a coalition takes that away", () => {
     for (const twists of [[], ["coalition"]] as Twist[][]) {
-      const c = start({}, twists); c.state.planets[0].owner = 1; c.state.planets[0].building = "fort";
-      turn(c, { ann: 0, cat: 2, dan: 3 }, ["cat", "dan", "ann"]);
+      const c = start({}, twists); c.state.planets[0].owner = 1; Object.assign(c.state.planets[0], { building: "fort", level: 1 }); c.state.sides[1].stars = 1;
+      turn(c, { ann: 0, bob: 1, cat: 2, dan: 3 }, ["cat", "ann", "dan", "bob"]);
       expect(c.state.planets[0].owner).toBe(twists.length ? 0 : 1);
     }
   });
@@ -77,7 +77,7 @@ test("the busiest planet hosts and is closed for one turn", () => {
 test("leaving doesn't dodge an attack, but afterwards the planets are safe and earn only for the turns they were there", () => {
   const c = start(); c.state.planets[0].owner = 1; c.state.planets[1].owner = 1;
   c.setAway(1, true);
-  turn(c, { ann: 0 });
+  turn(c, { ann: 0, cat: 9, dan: 9 });
   expect(c.state.planets[0].owner).toBe(0);
   expect(c.reach(0)).not.toContain(1);
   rest(c);
@@ -89,7 +89,7 @@ test("breaking a promise costs stars, and the victim gets them", () => {
   const c = start({}, ["pacts"]); c.state.sides[0].stars = 5; c.state.planets[0].owner = 1;
   expect(c.makePact(0, 1)).toBe(true);
   expect(c.makePact(0, 2)).toBe(false);
-  turn(c, { ann: 0 });
+  turn(c, { ann: 0, cat: 9 });
   expect([c.state.sides[0].stars, c.state.sides[1].stars, c.allied(0, 1)]).toEqual([3, 2, false]);
 });
 
@@ -153,11 +153,11 @@ describe("resources", () => {
     expect(c.build(1, 0, "fort")).toBe(false);
   });
   test("a fleet can win a fight you would have lost, and is gone when you still lose", () => {
-    for (const [fleet, order, owner, left] of [[false, ["bob", "ann", "cat"], 1, 2], [true, ["bob", "ann", "cat"], 0, 2], [true, ["bob", "cat", "ann"], 1, 1]] as const) {
+    for (const [fleet, bob, owner, left] of [[false, 2, 1, 2], [true, 2, 0, 2], [true, 0, 1, 1]] as const) {
       const c = start(), at = c.reach(0)[0]; c.state.planets[at].owner = 1;
-      expect(c.choose("ann", at)).toBe(true); if (fleet) expect(c.escort(0, at)).toBe(true); expect(c.choose("bob", at)).toBe(true); c.state.choices.cat = (at + 2) % 4; c.bell();
-      c.settle(Object.fromEntries(order.map((id, i) => [id, i + 1])));
-      expect([c.state.planets[at].owner, c.state.sides[0].fleets.length], order.join()).toEqual([owner, left]);
+      expect(c.choose("ann", at)).toBe(true); if (fleet) expect(c.escort(0, at)).toBe(true); Object.assign(c.state.choices, { bob: (at + bob) % 4, cat: (at + 2) % 4 }); c.bell();
+      c.settle({ bob: 1, cat: 2, ann: 3 });
+      expect([c.state.planets[at].owner, c.state.sides[0].fleets.length]).toEqual([owner, left]);
     }
   });
   test("nobody can take more fleets along than they have, or keep more than they can feed", () => {
@@ -167,28 +167,12 @@ describe("resources", () => {
     const x = c.state.sides[0]; x.fleets = Array(8).fill(-1); x.orders = [...x.fleets]; x.goods.energy = 0; turn(c, { ann: c.reach(0)[0] });
     expect(x.fleets.length).toBe(7);
   });
-  test("a fleet alone takes a free planet, and the biggest group wins", () => {
-    for (const [mine, theirs, owner, left] of [[1, 0, 0, 1], [2, 1, 0, 1], [1, 1, -1, 0]] as const) {
-      const c = start(), at = c.reach(0)[0], [a, b] = c.state.sides;
-      a.fleets = Array(mine).fill(-1); a.orders = Array(mine).fill(at); b.fleets = Array(theirs).fill(-1); b.orders = Array(theirs).fill(at);
-      turn(c, { cat: 9 });
-      expect([c.state.planets[at].owner, a.fleets.length, b.fleets.length]).toEqual([owner, left, 0]);
-      if (left) expect(a.fleets).toEqual([at]);
-    }
-  });
-  test("a fleet alone never takes a planet from somebody, but nothing leaves the planet that turn", () => {
-    const c = start(), p = c.state.planets[0], [a, b] = c.state.sides; p.owner = 1; a.fleets = [-1]; a.orders = [0]; b.fleets = []; b.orders = [];
-    const had = b.goods[p.kind]; turn(c, { bob: 9 });
-    expect([p.owner, b.goods[p.kind] - had, a.fleets]).toEqual([1, 2, [-1]]);
-    p.building = "fort"; a.orders = [0]; turn(c, { bob: 9 });
-    expect([p.owner, a.fleets.length]).toEqual([1, 0]);
-  });
-  test("a fleet that stays guards the planet like a fort, and goes home when the planet is lost", () => {
+  test("a guard keeps a planet, learns from that, and as a veteran comes home when the planet is lost", () => {
     const c = start(), p = c.state.planets[0], b = c.state.sides[1]; p.owner = 1; b.fleets = b.orders = [0];
     turn(c, { ann: 0, cat: 9, dan: 9 }, ["cat", "dan", "ann"]);
     expect([p.owner, p.shield, b.fleets]).toEqual([1, true, [0]]);
     b.orders = [0]; turn(c, { ann: 0, cat: 9, dan: 9 }, ["ann", "cat", "dan"]);
-    expect([p.owner, b.fleets]).toEqual([0, []]);
+    expect([p.owner, b.fleets, b.crew[0].xp]).toEqual([0, [-1], 0]);
   });
   test("what you find on a planet helps, for as long as you hold it", () => {
     const c = rich(start()), p = c.state.planets[0], before = [c.gateCost(0), c.marketCost(0), c.ideaCost(0), c.income(0)]; p.owner = 0;
@@ -206,8 +190,8 @@ describe("resources", () => {
     const c = rich(start()); c.state.planets[0].owner = 1; c.state.planets[1].owner = 1;
     for (let i = 0; i < 3; i++) { rich(c); expect(c.raise(1, 0, "kettle")).toBe(true); }
     rich(c); expect(c.raise(1, 1, "kettle")).toBe(false); expect(c.raise(1, 0, "duck")).toBe(false);
-    const before = c.income(0); turn(c, { ann: 0 });
-    expect(c.income(0) - before).toBe(6); // The planet, the wonder, and the title of builder.
+    const before = c.income(0); turn(c, { ann: 0, cat: 9, dan: 9 });
+    expect(c.income(0) - before).toBe(8); // The planet, the wonder, and the titles of builder and champion.
   });
   test("deals and the market never make or lose more than they say", () => {
     const c = rich(start(), 9);

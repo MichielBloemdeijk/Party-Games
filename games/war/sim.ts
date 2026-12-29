@@ -791,7 +791,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     }
     if (this.stage !== "choose") return false;
     switch (o.k) {
-      case "choose": { const fresh = !(id in s.choices), ok = done(war.choose(id, o.planet)); if (ok && fresh) { count(this.story, id, "picks"); count(this.story, id, "slow", this.seconds - this.opened); this.emit({ k: "ready", id }); } this.mine(id); return ok; }
+      case "choose": { const fresh = !(id in s.choices), ok = done(war.choose(id, o.planet)); if (ok && fresh) { count(this.story, id, "picks"); count(this.story, id, "slow", this.seconds - this.opened); this.emit({ k: "ready", id }); } for (const p of s.sides[side].people) this.mine(p); return ok; }
       case "fly": case "escort": { const ok = done(o.k === "fly" ? war.fly(side, o.fleet, o.to) : war.escort(side, o.planet)); for (const p of s.sides[side].people) this.mine(p); return ok; }
       case "gate": return done(war.openGate(side, o.planet));
       case "fleet": return done(war.buyFleet(side));

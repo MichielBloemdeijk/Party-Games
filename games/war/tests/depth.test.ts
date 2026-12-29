@@ -49,9 +49,8 @@ describe("what the game of a turn means", () => {
   });
   test("a day off needs something to rest on", () => { const c = start(); expect(c.setPlan(0, "dayoff")).toBe(false); c.state.planets[0].owner = 0; expect(c.setPlan(0, "dayoff")).toBe(true);
   });
-  test("all in is worth a star when you win, and costs energy when you do not", () => {
-    expect(after("allin", ["ann", "bob", "cat", "dan"])).toEqual({ goods: -4, stars: 1, foe: 0 });
-    expect(after("allin", ["bob", "cat", "dan", "ann"])).toEqual({ goods: -4, stars: 0, foe: 0 });
+  test("all in costs energy, and staying where nobody comes is no win", () => {
+    for (const order of [["ann", "bob", "cat", "dan"], ["bob", "cat", "dan", "ann"]]) expect(after("allin", order)).toEqual({ goods: -4, stars: 0, foe: 0 });
   });
   test("nobody plans against themselves, or when there is nothing to pay with", () => {
     const c = start(); expect(c.setPlan(0, "feud", 0)).toBe(false); expect(c.setPlan(0, "feud", 99)).toBe(false); rich(c, 0); expect(c.setPlan(0, "allin")).toBe(false); expect(c.setPlan(0, "constructor" as Plan)).toBe(false);
@@ -67,7 +66,7 @@ describe("who lives there", () => {
       expect([p.owner, !!p.friend]).toEqual([owner, owner === 0]);
     }
   });
-  test("a monster needs the top third, and fleets do not land where somebody lives", () => {
+  test("a monster gives a star when you beat it, and fleets do not land where somebody lives", () => {
     for (const [order, owner] of [[["ann", "bob", "cat", "dan"], 0], [["bob", "cat", "ann", "dan"], -1]] as const) {
       const c = start(); c.state.planets[0].guest = "monster"; turn(c, { ann: 0, bob: 9, cat: 9, dan: 9 }, [...order]);
       expect(c.state.planets[0].owner).toBe(owner); expect(c.state.sides[0].stars).toBe(owner === 0 ? 1 : 0);
@@ -103,9 +102,6 @@ describe("wonders, titles and leaders", () => {
     expect(c.pickLeader(0, (Object.keys(LEADERS) as Leader[]).find((l) => !x.leaders.includes(l))!)).toBe(false);
     expect(c.pickLeader(0, second)).toBe(true); expect(c.pickLeader(0, first)).toBe(false);
     const other = c.state.sides[1].leaders[0]; turn(c, { ann: 0, bob: 1, cat: 2 }); expect(c.state.sides[1].leader).toBe(other);
-  });
-  test("a small side finds it easier than a big one", () => {
-    const c = start(); expect(c.stretched(0)).toBe(0); for (let i = 0; i < 5; i++) c.state.planets[i].owner = 0; expect(c.stretched(0)).toBeGreaterThan(1);
   });
 });
 
@@ -196,12 +192,12 @@ describe("the first turns and the result", () => {
     c.pickLeader(0, had[0][1]); c.state.sides.slice(1).forEach((x, i) => expect(x.leaders).toEqual(had[i + 1]));
     for (const l of had) expect(new Set(l).size).toBe(3);
   });
-  test("a failed attack says how close it was, teaches something, and is easier the next time", () => {
-    const c = start(); c.state.planets[4].owner = 1; c.state.sides[1].raids = 1; c.state.sides[0].orders[0] = 4; const names = c.state.sides[0].crew.map((x) => x.name), before = c.help(0, 5);
+  test("a failed attack says how close it was, and teaches something", () => {
+    const c = start(); c.state.planets[4].owner = 1; c.state.sides[1].raids = 1; c.state.sides[0].orders[0] = 4; const name = c.state.sides[0].crew[0].name;
     turn(c, { ann: 4, bob: 4, cat: 2, dan: 3 }, ["bob", "cat", "dan", "ann"]);
+    expect(c.state.fights).toContainEqual({ planet: 4, from: 1, to: 1, guest: "", home: "bob", place: 1, defence: { n: 3, parts: [{ why: "beaten", n: 3 }] }, raids: [{ side: 0, id: "ann", place: 4, power: { n: 1, parts: [{ why: "beaten", n: 0 }, { why: "fleets", n: 1 }] }, sunk: [name] }], sunk: [] });
     expect(c.state.aims).toContainEqual(expect.objectContaining({ side: 0, planet: 4, place: 4, how: "lost", by: 1 })); expect(c.state.aims).toContainEqual(expect.objectContaining({ side: 1, planet: 4, how: "held", by: 0 }));
-    const sunk = c.state.news.find((n) => n.k === "sunk"); expect(sunk).toMatchObject({ side: 0, planet: 4 }); expect(names).toContain((sunk as { names: number[] }).names[0]);
-    expect(c.state.news.some((n) => n.k === "lesson" && n.side === 0)).toBe(true); expect([c.help(0, 4), c.help(0, 5)]).toEqual([before + 1, before]);
+    expect(c.state.news).toContainEqual({ k: "sunk", side: 0, planet: 4, names: [name] }); expect(c.state.news).toContainEqual({ k: "lesson", side: 0, planet: 4, n: 2 });
   });
   test("the place you need is exactly the place that wins", () => {
     for (let place = 1; place <= 8; place++) for (const fleet of [false, true]) {
