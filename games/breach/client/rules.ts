@@ -15,7 +15,7 @@ export function rulesOf(c: Content, state: BreachState, touch = false): HelpPart
         `<b>Ride it</b>: ${touch ? "dash" : "press <b>Space</b> to dash"} into the cart, and steer along the rails. Another dash takes you out.`,
       ] : []),
       "<b>The best stuff is far from home</b>: iron towards the wall, gems next to it and in the corners.",
-      `${touch ? "Tap the hammer" : "Press <b>E</b>"} for the wheel. Hold to preview, release to choose, or slide to the middle to cancel. <b>Forge</b> close to your forge${R.gear === "shared" ? ", for your whole clan" : ", for yourself"}. <b>Build</b> anywhere: ${touch ? "tap" : "click"} where it goes.`,
+      `${touch ? "Tap the hammer" : "Press <b>E</b>"} for the wheel. Hold to preview, release to choose, or slide to the middle to cancel. <b>Forge</b> close to your forge${R.gear === "shared" ? ", for your whole clan" : ", for yourself"}. To <b>build</b>, ${touch ? "tap" : "click"} a nearby tile. Keep turrets off your own rails.`,
       "<b>Red kegs</b> are full of powder. Hit one and run.",
       ...(R.events === "off" ? [] : [`<b>Surprises.</b> ${[R.events !== "vein" && "An earthquake opens new tunnels.", R.events !== "quake" && "A gem vein flashes on your map."].filter(Boolean).join(" ")} Every clan gets the same.`]),
       ...(level.streams >= 1 || level.pools >= 1 ? ["<b>Lava burns.</b> <b>Dash</b> over it, or put a <b>barricade</b> on it as a bridge."] : []),
