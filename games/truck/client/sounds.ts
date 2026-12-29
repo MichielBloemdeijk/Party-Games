@@ -33,6 +33,7 @@ export const ALL = {
   burst: [1.5, (s) => { s.air(0, 0.5, 150, (t) => 7000 * Math.exp(-t * 7) + 400, fade(1.5, 0.07)).tone(0, 0.35, (t) => 60 + 260 * Math.exp(-t * 18), fade(1, 0.06)); for (let i = 0; i < 9; i++) { const p = 180 + Math.random() * 420; s.tone(0.12 + Math.random() * 0.6, 0.1, (t) => p * (1 + t * 8), fade(0.3, 0.03), sine); } s.tone(0.42, 0.75, (t) => 1500 * Math.exp(-t * 2.3) + 60 * Math.sin(t * 44), (t) => 0.34 * Math.min(1, t * 20, (0.75 - t) * 7), sine).tone(1.2, 0.22, (t) => 70 + 130 * Math.exp(-t * 30), fade(0.9, 0.05)).air(1.2, 0.12, 200, 1800, fade(0.6, 0.02)); }],
   gold: [2, (s) => { [67, 71, 74, 79].forEach((p, i) => chord(s, i * 0.12, i === 3 ? 1.1 : 0.14, i === 3 ? [62, 67, 71, 74, 79] : [p, p - 5], i === 3 ? 0.14 : 0.22, brass, 0.05)); for (let i = 0; i < 16; i++) s.tone(0.5 + i * 0.07, 0.3, note(86 + [0, 5, 9, 12, 17][(i * 2) % 5]), fade(0.06, 0.05), sine); }],
   whistle: [0.9, (s) => s.tone(0, 0.16, (t) => 2300 + 70 * Math.sin(t * 190), 0.36, sine).tone(0.24, 0.55, (t) => 2350 + 80 * Math.sin(t * 190), (t) => 0.42 * Math.min(1, (0.55 - t) * 6), sine).air(0, 0.75, 1800, 3400, (t) => (t < 0.16 || t > 0.24 ? 0.16 : 0))],
+  bell: [1.1, (s) => { for (const at of [0, 0.13, 0.26, 0.52, 0.65, 0.78]) s.tone(at, 0.3, 1865, fade(0.34, 0.05)).tone(at, 0.22, 2794, fade(0.16, 0.04), sine).air(at, 0.02, 3000, 9000, 0.2); }],
   buy: [0.45, (s) => s.air(0, 0.03, 1500, 7000, 0.5).tone(0.02, 0.3, 988, fade(0.36, 0.05)).tone(0.1, 0.3, 1319, fade(0.36, 0.07))],
   beep: [0.34, (s) => s.tone(0, 0.21, 784, (t) => 0.32 * Math.min(1, (0.21 - t) * 16), (p) => Math.sin(p) + 0.18 * Math.sin(p * 3))],
   tumble: [0.5, (s) => s.tone(0, 0.4, (t) => 90 + 190 * Math.exp(-t * 14), fade(0.7, 0.05)).tone(0.12, 0.3, (t) => 70 + 150 * Math.exp(-t * 16), fade(0.6, 0.05)).air(0, 0.2, 200, 1500, fade(0.6, 0.03)), 2],
@@ -66,6 +67,10 @@ export const ALL = {
   thud: [0.2, (s) => s.tone(0, 0.18, (t) => 62 + 60 * Math.exp(-t * 40), fade(0.9, 0.03)).air(0, 0.06, 100, 800, 0.4)],
   squeak: [0.5, (s) => { for (let i = 0; i < 3; i++) s.tone(i * 0.13, 0.09, (t) => 1900 + 900 * Math.sin((t / 0.09) * 3.14), 0.3, sine); }, 2],
   disco: [1, (s) => { [0, 7, 12, 16].forEach((p, i) => s.tone(i * 0.13, 0.4, note(79 + p), fade(0.22, 0.06), sine).tone(i * 0.13, 0.2, note(91 + p), fade(0.06, 0.03), sine)); s.air(0.52, 0.08, 4000, 11000, fade(0.3, 0.02)); }],
+  // At the dock: rubber and then iron, a door that rolls down, and a trailer that is pulled in
+  dock: [0.7, (s) => s.tone(0, 0.3, (t) => 58 + 90 * Math.exp(-t * 26), fade(1.1, 0.05)).air(0, 0.14, 120, 1400, fade(0.9, 0.025)).tone(0.03, 0.35, (t) => 168 - 60 * t, fade(0.4, 0.05), reed).tone(0.16, 0.3, 287, fade(0.3, 0.04), fifth).air(0.2, 0.45, 2200, 9000, fade(0.32, 0.09))],
+  door: [0.6, (s) => { for (let i = 0; i < 7; i++) s.air(i * 0.026, 0.024, 400, 3200, 0.4); s.tone(0.19, 0.35, (t) => 52 + 60 * Math.exp(-t * 30), fade(1, 0.05)).air(0.19, 0.2, 200, 3600, fade(0.9, 0.03)).tone(0.2, 0.3, 233, fade(0.25, 0.05), fifth); }],
+  roll: [0.7, (s) => { s.air(0, 0.6, 90, (t) => 500 + t * 1500, (t) => 0.7 * Math.min(1, t * 6, (0.6 - t) * 9)); for (let i = 0; i < 6; i++) s.tone(0.5 * (1 - (1 - i / 6) ** 1.6), 0.05, 140 + i * 16, fade(0.4, 0.012), reed); }],
   // Whatever stands in the way
   wood: [0.4, (s, n) => { s.air(0, 0.2, 260, 2600, fade(1, 0.02)).tone(0, 0.2, 210 + n * 40, fade(0.7, 0.025), reed); for (let i = 0; i < 4; i++) s.tone(0.05 + i * 0.05, 0.06, 300 + Math.random() * 500, fade(0.4, 0.01), reed); }, 3],
   hay: [0.4, (s) => s.air(0, 0.35, 300, 3500, fade(0.8, 0.05)).tone(0, 0.2, (t) => 60 + 60 * Math.exp(-t * 20), fade(0.6, 0.04)), 2],
@@ -104,12 +109,14 @@ export const ear = { x: 0, y: 0, rx: 1, ry: 0 };
 const side = (x: number, y: number): number => { const dx = x - ear.x, dy = y - ear.y, far = Math.hypot(dx, dy); return far < 3 ? 0 : Math.max(-0.7, Math.min(0.7, ((dx * ear.rx + dy * ear.ry) / far) * Math.min(1, far / 14))); };
 /** Coins right after each other sound higher and higher. */
 let row = 0, rowAt = 0;
-const SOUND: Partial<Record<Fx["k"], [SoundName, number]>> = { hitch: ["hitch", 0.9], coin: ["coin", 0.55], cash: ["cash", 0.85], block: ["cash", 0.8], burst: ["burst", 1], shake: ["boink", 0.85], drop: ["drop", 0.8], unhook: ["drop", 0.9], boink: ["boink", 0.8], shave: ["shave", 0.65], steal: ["steal", 0.85], wake: ["wake", 0.95], tumble: ["tumble", 0.6], bang: ["bang", 1], splash: ["splash", 0.95], back: ["back", 0.6], buy: ["buy", 0.7], geese: ["flap", 0.9], shoo: ["flap", 0.6], goose: ["honk", 1], guest: ["hop", 0.8], tip: ["cash", 0.8], record: ["perfect", 0.8], flash: ["flash", 0.7] };
+const SOUND: Partial<Record<Fx["k"], [SoundName, number]>> = { hitch: ["hitch", 0.9], coin: ["coin", 0.55], cash: ["cash", 0.85], block: ["cash", 0.8], burst: ["burst", 1], fright: ["wobble", 1], rope: ["hitch", 0.9], out: ["honk", 0.8], shake: ["boink", 0.85], drop: ["drop", 0.8], unhook: ["drop", 0.9], boink: ["boink", 0.8], shave: ["shave", 0.65], steal: ["steal", 0.85], wake: ["wake", 0.95], tumble: ["tumble", 0.6], bang: ["bang", 1], splash: ["splash", 0.95], back: ["back", 0.6], buy: ["buy", 0.7], geese: ["flap", 0.9], shoo: ["flap", 0.6], goose: ["honk", 1], guest: ["hop", 0.8], tip: ["cash", 0.8], record: ["perfect", 0.8], flash: ["flash", 0.7] };
 const ONLY_ME = new Set<Fx["k"]>(["shave", "back", "buy", "tip", "record", "coin", "cash"]);
 /** What everybody hears, wherever they are, and what only belongs to whoever it is about. */
 export function hear(f: Fx, me: string, far: number, chords: boolean): void {
   const near = Math.max(0, 1 - far / 90), mine = f.id === me || ("by" in f && f.by === me), pan = mine || !("x" in f) ? 0 : side(f.x, f.y), part = mine ? 1 : near * near * 0.6;
   if (f.k === "gold") return say("gold", 0.85);
+  if (f.k === "order") return say("bell", 0.6);
+  if (f.k === "shine") return f.id === me ? say("coin", 0.5, 0, 1.12) : undefined;
   if (f.k === "coin") { if (f.id !== me) return; const now = performance.now(); row = now - rowAt < 700 ? row + 1 : 0; rowAt = now; return say("coin", 0.5, 0, 0.94 + Math.min(8, row) * 0.06); }
   if (f.k === "stage") return say("whistle", 0.8);
   if (f.k === "paid") return near > 0 || f.id === me ? say(f.grade >= 90 ? "perfect" : "cash", f.id === me ? 0.95 : near * 0.35, pan) : undefined;
@@ -122,5 +129,8 @@ export function hear(f: Fx, me: string, far: number, chords: boolean): void {
   const t = SOUND[f.k]; if (t) say(t[0], t[1] * part, pan, 0.96 + Math.random() * 0.08);
   if (f.k === "geese") for (let i = 0; i < 3; i++) setTimeout(() => { if (foot.on) say("honk", 0.5 * part, pan, 0.85 + Math.random() * 0.45); }, 60 + i * 170);
 }
+/** What you hear after a load came in: which part of it, how far away, and whether it is yours. */
+const DOCK: Record<string, [SoundName, number]> = { dock: ["dock", 0.9], door: ["door", 0.55], roll: ["roll", 0.4], boing: ["wobble", 0.7], hop: ["thud", 0.6], piano: ["piano", 0.75], rocket: ["shave", 0.6], puff: ["blow", 0.4] };
+export function hearDock(what: string, x: number, y: number, mine: boolean): void { const s = DOCK[what], near = Math.max(0, 1 - Math.hypot(x - ear.x, y - ear.y) / 80); if (s) say(s[0], s[1] * (mine ? 1 : near * near * 0.6), mine ? 0 : side(x, y), 0.95 + Math.random() * 0.1); }
 /** What your foot does. Everything that goes on, like motors and the radio, is in motor.ts. */
 export class Engine { update(_v: number, gas: number, _burn: boolean, on: boolean, _dt: number): void { foot.gas = gas; foot.on = on; } }

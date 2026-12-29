@@ -5,16 +5,18 @@ import { Feel } from "../../../core/client/feel.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { countryOf, type Country } from "../country.ts";
 import { backNow, into, loop, type Step } from "../approach.ts";
-import type { Fx, Player, TruckState } from "../schema.ts";
+import { better, type Fx, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { openAt } from "./clear.ts";
 import { ChaseCamera } from "./camera.ts";
 import { CoinRows } from "./coins.ts";
 import { Daylight } from "./daylight.ts";
+import { Dockhand, Taker, type Sign } from "./dockhand.ts";
 import type { Body } from "./flock.ts";
 import { Cabin } from "./motor.ts";
 import { Rain } from "./rain.ts";
 import { Show } from "./show.ts";
-import { hearProp } from "./sounds.ts";
+import { hearDock, hearProp } from "./sounds.ts";
 import { Beacon, Trail, type Dot } from "./trail.ts";
 import { Trucks, type Spot } from "./trucks.ts";
 import { World, yardColor } from "./world.ts";
@@ -28,6 +30,8 @@ export class View {
   country: Country | null = null; world: World | null = null;
   /** The way to go, or null. Set by the page. */
   goal: { depot: number; color: string } | null = null;
+  /** Somebody to rob, in practice: the arrows go there. */
+  prey: Spot | null = null;
   touch = false;
   /** The bay to back into now, or -1 when there is still some driving to do. */
   backing = -1;
@@ -40,6 +44,7 @@ export class View {
   /** Dust, sparks, headlamps, and what flies off a truck. */
   readonly show: Show;
   private readonly coins = new CoinRows();
+  /** Shows you the way in, and what to say. Set by the page. */ readonly dockhand = new Dockhand(); private taker = new Taker(); hand: Sign | null = null;
 
   /** The TV uses its own framing while keeping the same checks for walls and roofs. */
   constructor(canvas: HTMLCanvasElement, chase = new ChaseCamera()) {
@@ -48,7 +53,7 @@ export class View {
     this.studio = new Studio(this.renderer, this.scene, this.camera, "dusk", { look: Daylight.start, grade: { tilt: 0 } }); this.day = new Daylight(this.studio);
     this.fx = new Effects(this.scene); this.show = new Show(this.scene, this.camera, this.fx, this.feel, this.trucks); this.chase.parked = this.trucks.parked;
     this.bay = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.4).rotateX(-Math.PI / 2), this.bayLook); this.bay.visible = false; this.bay.renderOrder = 2;
-    this.scene.add(this.coins.many.mesh, this.trucks.obj, this.trail.mesh, this.beacon.mesh, this.bay, this.rain.obj);
+    this.show.arrivals.onSound = hearDock; this.scene.add(this.dockhand.obj, this.taker.obj, this.coins.many.mesh, this.trucks.obj, this.trail.mesh, this.beacon.mesh, this.bay, this.rain.obj);
   }
 
   update(state: TruckState, content: Content, me: string, pos: Pos, gas: number, dt: number, wide: boolean): void {
@@ -65,15 +70,20 @@ export class View {
     if (this.turn !== this.day.turn) { this.turn = this.day.turn; this.world!.light(this.day.look, this.day.night, this.day.wet); }
     if (this.w !== innerWidth || this.h !== innerHeight) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.touch); }
     const p = state.players.get(me), s = p?.inGame ? pos(me, p) : null;
-    if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, near: VIEW.near, fov: VIEW.fov, tall: this.trucks.tall(state, p), yard: !!this.goal && !!p.tow && (!!this.plan || this.backing >= 0) && C.ground(s.x, s.y).depot === this.goal.depot }, dt);
+    const shop = state.stage === "rest" && state.phase === "playing" && !wide && (mode?.rest ?? 9) - state.clock > 1.4; if (!shop) this.chase.level(this.camera);
+    if (s && p && shop) this.chase.shop(this.camera, C, s, this.t);
+    else if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, near: VIEW.near, fov: VIEW.fov, came: this.show.arrivals.mine, tall: this.trucks.tall(state, p), yard: !!this.goal && !!p.tow && (!!this.plan || this.backing >= 0) && C.ground(s.x, s.y).depot === this.goal.depot }, dt);
+    else if (state.phase === "results" && this.winner(state)) { const [id, w] = this.winner(state)!; if (!this.over) { this.over = this.t; this.show.crown(id); } this.chase.hail(this.camera, C, pos(id, w), !!w.tow, this.t - this.over); }
     else { const d = C.depots[0], at = s ?? { x: d?.x ?? C.w / 2, y: d?.y ?? C.d / 2 }; this.chase.tour(this.camera, C, at.x, at.y, this.t, 24, 10); }
+    if (state.phase !== "results") this.over = 0;
+    const roof = this.chase.door; openAt(roof.x, roof.h, roof.y, s && !wide && !shop ? roof.k : 0);
     this.feel.aim(this.camera);
     const q = this.fx.trauma * VIEW.shake; if (q > 0) { this.camera.position.x += Math.sin(this.t * 27) * q * q * 0.26; this.camera.position.y += Math.sin(this.t * 23 + 1) * q * q * 0.2; }
     this.camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     const seen = (x: number, y: number, r: number) => { B.center.set(x, C.height(x, y) + 2, y); B.radius = r; return this.frustum.intersectsSphere(B) && Math.hypot(x - this.camera.position.x, y - this.camera.position.z) < 420; };
-    this.trucks.touch = this.touch; this.trucks.update(state, content, C, pos, dt, seen); this.cabin.flash ??= () => this.rain.flash; this.cabin.update(state, content, C, this.trucks, this.camera, me, dt);
-    this.road(C, s, p, state); this.show.night = this.trucks.night = this.day.night; this.show.wet = this.trucks.wet = this.day.wet; this.show.update(state, content, C, pos, me, dt); this.fx.update(dt);
+    this.trucks.touch = this.touch; this.trucks.after = (dt, seen) => this.show.arrivals.update(state, C, this.fx, this.show.debris, this.feel, dt, seen); this.trucks.update(state, content, C, pos, dt, seen); this.cabin.flash ??= () => this.rain.flash; this.cabin.update(state, content, C, this.trucks, this.camera, me, dt);
+    this.road(C, s, p, state); if (state.stage === "rest") this.bay.visible = this.trail.mesh.visible = this.beacon.mesh.visible = false; this.dockhand.update(this.goal && p?.tow ? this.hand ?? (this.plan ? { depot: this.goal.depot, bay: this.plan.bay, what: "come", way: 0 } : null) : null, C, content, dt); this.taker.update(content, dt); this.show.night = this.trucks.night = this.day.night; this.show.wet = this.trucks.wet = this.day.wet; this.show.update(state, content, C, pos, me, dt); this.fx.update(dt);
     const f = s ?? { x: this.camera.position.x, y: this.camera.position.z };
     this.beside(state, C, pos, me, f, dt); this.coins.update(state, C, f.x, f.y, this.t);
     // Shadows mostly in front of you, because that is where you look.
@@ -81,6 +91,10 @@ export class View {
     this.studio.look(lx, C.height(f.x, f.y), ly, 40);
     this.studio.render(dt);
   }
+
+  /** Since when it is over, and who the last picture is about. */ private over = 0;
+  private winner(state: TruckState): [string, Player] | undefined { return [...state.players].filter(([, p]) => p.inGame).sort((a, b) => better(a[1], b[1]))[0]; }
+  /** How long the end still belongs to the truck of whoever won. An evening of several games goes on sooner. */ get hailing(): boolean { return this.over > 0 && this.t - this.over < (document.body.classList.contains("round") ? 1.4 : 2.3); }
 
   /** Everything beside the road, the rain, and lightning. Trucks and trailers knock things over. */
   private beside(state: TruckState, C: Country, pos: Pos, me: string, f: { x: number; y: number }, dt: number): void {
@@ -105,7 +119,9 @@ export class View {
     this.bay.visible = this.trail.mesh.visible = this.beacon.mesh.visible = false;
     const goal = this.goal;
     if (!s || !goal || !p?.tow) { this.plan = null; this.backing = -1; }
-    if (s && goal) {
+    if (s && this.prey && !(this.show.arrivals.mine >= 0 && this.show.arrivals.mine < 1.2)) { this.hunt(C, s, this.prey); return; }
+    // First look at what you brought.
+    if (s && goal && !(this.show.arrivals.mine >= 0 && this.show.arrivals.mine < 1.2 && !p?.tow)) {
       const D = C.depots[goal.depot], away = Math.hypot(D.x - s.x, D.y - s.y), yard = !!p?.tow && (away < 44 || (away < 62 && (!!this.plan || this.backing >= 0 || C.guide(s.x, s.y, s.dir, goal.depot, 1).left < 60)));
       if (yard) this.inYard(C, s, p!, state, goal.depot); else {
         this.plan = null; this.backing = -1; this.beacon.set(C, goal.depot, goal.color, s);
@@ -122,6 +138,12 @@ export class View {
         }
       }
     }
+  }
+  /** Arrows to somebody you can rob, that end next to the trailer. */
+  private hunt(C: Country, s: Spot, q: Spot): void {
+    const c = Math.cos(q.dir), z = Math.sin(q.dir), side = Math.sign((s.y - q.y) * c - (s.x - q.x) * z) || 1, x = q.x - c * 3 - z * side * 4.6, y = q.y - z * 3 + c * side * 4.6, far = Math.hypot(x - s.x, y - s.y), k = Math.min(18, far * 0.5), ax = s.x + Math.cos(s.dir) * k, ay = s.y + Math.sin(s.dir) * k, way: Dot[] = [], n = Math.min(34, Math.floor(far / 2)), T = this.trail; T.begin();
+    for (let i = 0; i <= n; i++) { const f = Math.min(1, (4 + ((far - 4) * i) / Math.max(1, n)) / far), g = 1 - f; way.push({ x: g * g * s.x + 2 * g * f * ax + f * f * x, y: g * g * s.y + 2 * g * f * ay + f * f * y, dx: c, dy: z }); }
+    if (far > 7) T.bend(C, way, 2.4); T.end("#ffe14a", 2.4, 9, 1, this.t * 9);
   }
   private inYard(C: Country, s: Spot, p: Player, state: TruckState, depot: number): void {
     const D = C.depots[depot];
@@ -143,7 +165,7 @@ export class View {
     this.bay.visible = true; this.bay.position.set(k.x + Math.cos(k.a) * 7.2, D.h + 0.14, k.y + Math.sin(k.a) * 7.2); this.bay.rotation.y = -k.a;
     this.bayLook.color.setHSL(p.grade ? 0.02 + good * good * 0.34 : 0.14, 0.95, 0.55); this.bayLook.opacity = 0.32 + 0.18 * Math.sin(this.t * 6);
   }
-  event(f: Fx, me: string): void { if (!this.country) return; if (f.k === "flash") this.world?.flash(f.x, f.y); this.show.event(f, me, this.country); }
+  event(f: Fx, me: string): void { if (!this.country) return; if (f.k === "paid" && f.id === me && f.grade !== -1) { this.dockhand.judge(f.grade >= 62); if (f.grade > 0) this.taker.start(this.country, f.depot, f.x, f.y, f.left < 0.5); } if (f.k === "flash") this.world?.flash(f.x, f.y); this.show.event(f, me, this.country); }
   /** Where something in the world is on the screen, or null when it is behind you. */
   screen(x: number, y: number, up: number): { x: number; y: number; far: number } | null {
     const C = this.country; if (!C) return null;
