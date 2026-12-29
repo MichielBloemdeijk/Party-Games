@@ -8,6 +8,8 @@
 #loot:hover:enabled { filter: none; translate: 0 -3px; } #loot:active:enabled { translate: 0 4px; } #loot:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
 /* Aboard a ship your left thumb steers, so it is above that. */
 @media (max-width: 899px), (max-height: 520px), (pointer: coarse) { #loot.aboard { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 62px); } }
+/* With a podium the free corner is up, under the replay. */
+@media (min-width: 900px) and (min-height: 521px) { body:has(.gh-end:not([hidden])) #loot.results { bottom: auto; top: 132px; } }
 /* Upright the awards and the order are at the bottom of the results, and the winner stands in the middle. */
 @media (max-width: 899px) and (min-height: 521px) { #loot.results { bottom: auto; top: 14.5vh; } body:has(.gh-end:not([hidden])) #loot.results { top: 45.5vh; } body:has(.gh-end.dueled:not([hidden])) #loot.results { top: 57vh; } }
 #loot.results { animation-duration: .7s; }
