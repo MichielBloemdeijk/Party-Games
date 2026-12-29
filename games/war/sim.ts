@@ -1,6 +1,6 @@
 import { NUM_COLORS } from "../../core/shared/config.ts";
 import type { Call } from "../../core/shared/game.ts";
-import { COUNT, Match, PRACTICE, type MatchMeta, type Profile } from "../../core/shared/match.ts";
+import { Match, PRACTICE, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
 import { duelOf } from "../../core/shared/round.ts";
 import type { Goal, RoundModes, RoundOrder, RoundReport, Stake } from "../../core/shared/round.ts";
@@ -620,8 +620,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private rehearseFinale(): boolean {
     const r = this.rehearsal, s = this.state, people = [...s.players].filter(([, p]) => p.inGame && !p.bot), knows = (id: string) => r!.when() !== "always" && r!.knows(id);
     if (!r || this.battle || r.when() === "never" || people.every(([id]) => knows(id))) return false;
-    s.phase = "countdown"; s.practice = PRACTICE.on; s.timer = r.seconds() + COUNT;
-    for (const [id, p] of people) p.ready = knows(id);
+    s.phase = "countdown";
+    this.practise();
     return true;
   }
   /** People practise in the middle of a war. */
