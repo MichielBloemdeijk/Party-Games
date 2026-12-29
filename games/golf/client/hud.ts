@@ -3,10 +3,23 @@ import { nth } from "../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { practising } from "../../../core/client/practice.ts";
+import { ABOUT, POWERS, against, powerOf, type Power } from "../powers.ts";
 import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { MiniMap, Pointer } from "./map.ts";
+import { tintOf } from "./powers.ts";
 import type { Pos, View } from "./view.ts";
+
+const WHAT = (c: Content): Record<Power, string> => { const s = c.world.main.powerTime; return {
+  heavy: `for ${s} seconds you knock everybody aside, and they hardly move you.`,
+  sticky: "your next shot stops at the first wall it touches, and drops into the hole even when it goes fast.",
+  magnet: `for ${s} seconds the hole pulls your ball when you roll close by.`,
+  egg: `for ${s} seconds their ball rolls in a bend.`,
+  freeze: `for ${s} seconds they lie on ice, and roll on much further.`,
+  swap: "you trade places. Only with somebody who is ahead of you, when both of you lie still.",
+}; };
+/** What somebody did to somebody else: in the news, and large for whoever it was. */
+const DID: Partial<Record<Power, [string, string, string]>> = { egg: ["egged", "Egged!", "You roll crooked"], freeze: ["froze", "Frozen!", "You are on ice"], swap: ["swapped with", "Swapped!", "They took your place"] };
 
 /** The text of the window that explains the game, with the numbers of this match. */
 export function rulesText(content: Content, state: GolfState, touch: boolean): HelpPart[] {
@@ -35,6 +48,13 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
       "Knock somebody into the water, and they go back to where they hit from.",
       `The last hole counts ${m.lastWorth === 2 ? "double" : `${m.lastWorth} times`}, and whoever is last stands in front at the next tee.`,
     ]],
+    ...(m.powerUps ? [["Presents", [
+      `Roll over a present and you get what is in it. You hold one at a time. ${touch ? "Tap the round button" : "Press <kbd>Space</kbd>"} to use it.`,
+      ...POWERS.filter((p) => !against(p)).map((p) => `<b>${ABOUT[p].name}</b>: ${WHAT(content)[p]}`),
+      "The others hit whoever is closest to the hole. You see a ring around them, and their name on the button.",
+      ...POWERS.filter(against).map((p) => `<b>${ABOUT[p].name}</b>: ${WHAT(content)[p]}`),
+      "Nobody can hit you on your first shot, in the water, or just after somebody else did.",
+    ]] as HelpPart] : []),
     ...(touch ? [] : [["Keys", ["<kbd>H</kbd> this window, <kbd>T</kbd> console, <kbd>Esc</kbd> menu."]] as HelpPart]),
   ];
 }
@@ -99,6 +119,11 @@ export class Hud {
     // The place only counts once everybody is in.
     if (f.k === "sunk" && this.strokes) { if (f.id === me) this.kit.call(f.shots === 1 ? "Hole in one!" : `In with ${f.shots}!`); else this.kit.tell(f.id, f.shots === 1 ? "hole in one!" : `is in with ${f.shots}`); return; }
     if (f.k === "sunk") { if (f.id !== me) this.kit.tell(f.id, f.shots === 1 ? "hole in one!" : `is in, ${nth(f.place)}`); else if (!practising()) this.kit.call(f.shots === 1 ? "Hole in one!" : `${nth(f.place)}!`, { small: `+${f.points}` }); }
+    if (f.k === "power" && f.to) {
+      const did = DID[powerOf(f.power)!]; if (!did) return;
+      this.kit.tell(f.id, did[0], f.to);
+      if (f.to === me) this.kit.call(did[1], { small: `By ${this.people.find((p) => p.id === f.id)?.name ?? "somebody"}. ${did[2]}`, color: tintOf(f.power), seconds: 1.8 });
+    }
     if (f.k === "splash" && f.by) this.kit.tell(f.by, "splashed", f.id);
   }
 }

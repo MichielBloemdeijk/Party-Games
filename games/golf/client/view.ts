@@ -9,21 +9,23 @@ import { Marks } from "../../../core/client/marks.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { CLOTH, DARK, EYE, GLASS, HAT, SHELL, weld, type Welded } from "../../../core/client/weld.ts";
-import { trace, type Ball } from "../ball.ts";
+import { effectsOf, trace, type Ball } from "../ball.ts";
 import { farFrom, type Point } from "../course.ts";
 import { ways } from "../bots.ts";
+import { itemOf, padsOf } from "../powers.ts";
 import { OFF_CUP, read, shapeOf, type Thing } from "../things.ts";
 import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
 import { holeOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import type { Pull } from "./controls.ts";
 import { placeOf } from "./places/index.ts";
+import { Coat, Presents, tintOf } from "./powers.ts";
 import { Things } from "./things.ts";
 import { World } from "./world.ts";
 
 /** People are this large on top of their ball. */
 const SIZE = 0.62;
-interface Actor { root: THREE.Group; ball: THREE.Mesh; body: ModernBody; suit: Welded; ribbon: Ribbon; key: string; x: number; y: number; aim: number; there: boolean; /** Seconds since it went into the cup or the water. */ gone: number }
+interface Actor { coat: Coat; root: THREE.Group; ball: THREE.Mesh; body: ModernBody; suit: Welded; ribbon: Ribbon; key: string; x: number; y: number; aim: number; there: boolean; /** Seconds since it went into the cup or the water. */ gone: number }
 export type Pos = (p: Player) => Point;
 
 const paints = new Map<string, THREE.Material>();
@@ -53,12 +55,16 @@ export class View {
   /** The hole in the picture, with everything that people put on it, for the map. */
   get hole(): World["hole"] | undefined { return this.full ?? undefined; }
   get level(): World["level"] | undefined { return this.world?.level; }
+  /** The presents that lie there now, for the map. */
+  pads: Point[] = [];
+  /** Whom your power-up hits when you use it now. */
+  target: Player | null = null;
   /** For everything that moves by itself, smooth. */
   clock = 0;
   private scene = new THREE.Scene();
   private renderer: THREE.WebGLRenderer; private studio: Studio;
   private marks: Marks; private actors = new Map<string, Actor>();
-  private things = new Things(); private carried = new Things();
+  private things = new Things(); private carried = new Things(); private presents = new Presents(); /** From whom to whom a power-up just went. */ private bolts: { from: Point; to: Point; color: string; age: number }[] = [];
   /** The hole with everything that people put on it. */
   private full: World["hole"] | null = null; private flat = 0; /** Where the haze begins and ends. */ private haze: [number, number] | null = null; private glide: Point | null = null;
   private world: World | null = null; private key = "";
@@ -71,7 +77,7 @@ export class View {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day");
-    this.fx = new Effects(this.scene); this.marks = new Marks(this.scene); this.scene.add(this.things.obj, this.carried.obj);
+    this.fx = new Effects(this.scene); this.marks = new Marks(this.scene); this.scene.add(this.things.obj, this.carried.obj, this.presents.obj);
     addEventListener("resize", () => this.resize()); this.resize();
   }
   setMobile(on: boolean): void { this.phone = on; this.resize(); }
@@ -95,14 +101,18 @@ export class View {
     this.full = hole; const tint = (id: string) => colorOf(state.players.get(id));
     this.things.show(show ? [] : read(state.things), show ? "" : `${state.course} ${state.hole} ${state.things}`, hole, this.world.place, tint, state.stage === STAGE.show); this.things.update(this.clock, dt);
     this.carried.hold(this.placing, bare, this.world.place, tint); this.carried.update(this.clock, dt); this.placingMarks(bare);
+    const pads = !show && state.phase !== "lobby" && state.stage !== STAGE.place && content.modes[state.mode]?.powerUps ? padsOf(hole) : null; this.presents.update(pads, state.taken, this.clock, dt); this.pads = pads?.filter((_, i) => !(state.taken & (1 << i))) ?? [];
     this.world.update(this.clock, dt, state.phase === "playing" ? near : 99);
     this.people(state, content, me, pos, pull, dt);
     const self = state.players.get(me);
     if (self && !self.sunk && self.alive && self.inGame && !overview && !this.box) {
       const at = pos(self), color = colorOf(self);
       if (self.wet <= 0) this.marks.ring(at.x, at.y, R.radius + (ready ? 0.34 + 0.07 * Math.sin(performance.now() / 160) : 0.2), ready ? "#ffffff" : color, { width: ready ? 0.13 : 0.07 });
+      if (self.magnet > self.t && self.wet <= 0 && Math.hypot(at.x - hole.cup.x, at.y - hole.cup.y) < R.reach) this.marks.line(at.x, at.y, hole.cup.x, hole.cup.y, "#ff6b78", { width: 0.14, alpha: 0.7 });
+      const q = this.target; if (q && self.item) { const to = pos(q), beat = 0.1 * Math.sin(performance.now() / 150); this.marks.ring(to.x, to.y, R.radius + 0.42 + beat, tintOf(self.item), { width: 0.16 }); for (let k = 0; k < 4; k++) { const a = performance.now() / 900 + (k * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a); this.marks.line(to.x + c * 1.6, to.y + s * 1.6, to.x + c * 1.05, to.y + s * 1.05, tintOf(self.item), { width: 0.14 }); } }
       if (pull && self.wet <= 0) this.aim({ ...pick(self), x: at.x, y: at.y, t: this.clock }, pull, ready, hole, content, color);
     }
+    for (const b of this.bolts) { b.age += dt; this.marks.line(b.from.x, b.from.y, b.to.x, b.to.y, b.color, { width: 0.3, alpha: Math.max(0, 1 - b.age / 0.7), y: 0.5 }); } this.bolts = this.bolts.filter((b) => b.age < 0.7);
     this.marks.draw(); this.fx.update(dt);
     this.move(state, content, me, pos, dt, overview, !!pull);
     this.studio.look(this.focus.x, 0, this.focus.z, Math.max(12, this.focus.y * 0.8)); this.studio.render(dt);
@@ -182,7 +192,7 @@ export class View {
   }
 
   /** Everybody goes at once, because the next picture is of another game: practice, or the match after it. */
-  wipe(): void { for (const a of this.actors.values()) this.drop(a); this.actors.clear(); this.fx.trauma = 0; this.cut = true; }
+  wipe(): void { for (const a of this.actors.values()) this.drop(a); this.actors.clear(); this.bolts = []; this.target = null; this.fx.trauma = 0; this.cut = true; }
   private drop(a: Actor): void { a.root.removeFromParent(); a.ribbon.dispose(); a.suit.dispose(); a.body.dispose(); }
 
   private ghosts = new Map<string, THREE.Material>();
@@ -206,7 +216,7 @@ export class View {
           return c === "0b0e1a" ? GLASS : c === "262d42" ? DARK : m.map || m.side === THREE.DoubleSide || c === "ffffff" ? HAT : SHELL;
         }, { own: color });
         ball.castShadow = true; blob.position.y = 0.02; blob.scale.setScalar(r); root.add(ball, body.obj, blob); this.scene.add(root, ribbon.obj); ribbon.strength = 0;
-        a = { root, ball, body, suit, ribbon, key, x: p.x, y: p.y, aim: p.aim, there: false, gone: 0 }; this.actors.set(id, a);
+        a = { coat: new Coat(root), root, ball, body, suit, ribbon, key, x: p.x, y: p.y, aim: p.aim, there: false, gone: 0 }; this.actors.set(id, a);
       }
       const on = p.inGame && p.alive; a.root.visible = on; if (!on) { a.there = false; a.ribbon.strength = 0; continue; }
       const at = pos(p), far = Math.hypot(at.x - a.x, at.y - a.y), jumped = far > 2.5, vx = jumped ? 0 : (at.x - a.x) / Math.max(dt, 1e-3), vy = jumped ? 0 : (at.y - a.y) / Math.max(dt, 1e-3), v = Math.hypot(vx, vy);
@@ -219,6 +229,8 @@ export class View {
       a.root.visible = !out || a.gone < 0.8; a.root.position.set(at.x, -down, at.y); a.ball.position.y = r; a.ball.scale.setScalar(r);
       // Nobody can bump into them yet. Your own ball always looks solid.
       const ghost = id !== me && p.ghost; a.body.obj.visible = !ghost; a.ball.castShadow = !ghost; a.ball.material = ghost ? this.ghost(color) : paint(color);
+      a.coat.dress(p, a.ball, r, p.t, dt);
+      if (p.magnet > p.t && !out) for (const s of [0, 0.5]) this.marks.ring(at.x, at.y, r + 0.9 - ((performance.now() / 900 + s) % 1) * 0.8, "#ff6b78", { width: 0.07, alpha: 0.7 });
       // Up on their toes when it goes fast.
       a.body.obj.position.set(0, r * 1.92 + (v > 1 ? Math.abs(Math.sin(performance.now() / 70)) * 0.04 : 0), 0);
       a.suit.simple(this.phone && state.phase !== "countdown"); a.suit.through.visible = false; a.suit.edge.value = 0; a.suit.flash.value = 0;
@@ -241,11 +253,22 @@ export class View {
       case "boost": play("dash", near, 1.5); F.ring(x, y, 1.6, "#ffe45c", 0.35); break;
       case "pipe": play("throw", near, 1); F.ring(x, y, 1.5, "#ffffff", 0.3); break;
       case "knock": { const own = mine || f.by === me; play("hit", own ? 1 : near, 0.4 + f.power * 2); F.star(x, 0.7, y, 0.5 + f.power * 2); if (own) F.shake(Math.min(0.5, 0.1 + f.power * 0.7)); a?.body.act("hit"); break; }
+      case "pick": play(mine ? "earned" : "chip", mine ? 0.8 : near); F.burst(x, 0.7, y, 14, "#ffd23f", { speed: 3.5, up: 4, size: 0.17 }); F.ring(x, y, 1.7, "#b184ff", 0.35); break;
+      case "power": this.used(f, state, me, near); break;
       case "splash": play("fall", near); F.burst(x, 0, y, 26, "#bdf3ff", { speed: 4, up: 7, size: 0.2 }); F.ring(x, y, 2.2, "#e8fcff", 0.6, -0.15); if (mine) { play("down"); F.shake(0.4); } else if (f.by === me) play("ko"); break;
       case "sunk": play("earned", near); F.confetti(x, 0.4, y, mine ? 46 : 16); F.ring(x, y, 2.4, color, 0.5); if (mine) F.shake(0.25); break;
     }
   }
+  private used(f: Extract<Fx, { k: "power" }>, state: GolfState, me: string, near: number): void {
+    const F = this.fx, from = this.actors.get(f.id), tint = tintOf(f.power), own = f.id === me || f.to === me ? 1 : near;
+    F.ring(f.x, f.y, 2, tint, 0.45); F.burst(f.x, 0.7, f.y, 14, tint, { speed: 4, up: 4, size: 0.18 });
+    if (from && f.to) this.bolts.push({ from: { x: from.x, y: from.y }, to: { x: f.x, y: f.y }, color: tint, age: 0 });
+    if (f.power === itemOf("swap") && from) { play("throw", own, 1.3); F.ring(from.x, from.y, 2, tint, 0.45); F.burst(from.x, 0.7, from.y, 14, tint, { speed: 4, up: 4, size: 0.18 }); }
+    else play(f.power === itemOf("freeze") ? "break" : f.power === itemOf("egg") ? "boo" : f.power === itemOf("heavy") ? "boom" : "dash", own * 0.9, 1);
+    if (f.to === me) { F.shake(0.4); play("down"); }
+    if (f.to) this.actors.get(f.to)?.body.act("hit");
+  }
   /** Where the cup is, as an arrow at your own ball when it is outside of the picture. */
   far(p: Point): number { return this.world ? farFrom(this.world.hole, p.x, p.y) : 0; }
 }
-const pick = (p: Player): Ball => ({ x: p.x, y: p.y, vx: 0, vy: 0, t: p.t, shots: 0, wet: 0, sunk: false, bx: p.bx, by: p.by });
+const pick = (p: Player): Ball => ({ x: p.x, y: p.y, vx: 0, vy: 0, t: p.t, shots: p.shots, wet: 0, sunk: false, bx: p.bx, by: p.by, ...effectsOf(p) });

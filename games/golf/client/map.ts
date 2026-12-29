@@ -75,6 +75,7 @@ export class MiniMap {
     g.fillStyle = INK; g.beginPath(); g.arc(cup.x, cup.y, 0.9, 0, 7); g.fill();
     g.lineWidth = line * 1.6; g.strokeStyle = "#fff"; g.beginPath(); g.moveTo(cup.x, cup.y); g.lineTo(cup.x, cup.y - 4.6); g.stroke();
     g.fillStyle = "#ff3b5c"; g.lineWidth = line; g.beginPath(); g.moveTo(cup.x, cup.y - 4.6); g.lineTo(cup.x + 3, cup.y - 3.5); g.lineTo(cup.x, cup.y - 2.3); g.closePath(); g.fill(); g.stroke();
+    for (const p of view!.pads) { g.fillStyle = "#b184ff"; g.strokeStyle = "#ffd23f"; g.lineWidth = line * 0.9; g.beginPath(); g.rect(p.x - 0.55, p.y - 0.55, 1.1, 1.1); g.fill(); g.stroke(); }
     // You last, so on top.
     for (const mine of [false, true]) for (const [id, p] of state.players) {
       if ((id === me) !== mine || !p.inGame || !p.alive || p.sunk) continue;

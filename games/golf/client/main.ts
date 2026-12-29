@@ -12,6 +12,7 @@ import { TICK_RATE } from "../../../core/shared/config.ts";
 import { lies, stepBall, type Ball } from "../ball.ts";
 import type { Point } from "../course.ts";
 import { store } from "../library.ts";
+import { powerOf, targetOf } from "../powers.ts";
 import { lessonOf } from "../practice.ts";
 import type { Hand } from "../sabotage.ts";
 import { IDLE, Input, PREDICTED, STAGE, type Command, type Fx, type GolfState, type Player } from "../schema.ts";
@@ -22,6 +23,7 @@ import { Hud, rulesText } from "./hud.ts";
 import { levelMap, modeMap } from "./map.ts";
 import { GolfMusic } from "./music.ts";
 import { Placer } from "./placing.ts";
+import { PowerButton } from "./powers.ts";
 import { View } from "./view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -33,7 +35,7 @@ banner.textContent = "Loading…";
 await loadModels();
 
 const session = await Session.join<GolfState, Content>("golf"), { room, state, me } = session;
-const view = new View(canvas), controls = new Controls(canvas), help = new Help("golf"), placer = new Placer(canvas, view);
+const view = new View(canvas), controls = new Controls(canvas), help = new Help("golf"), placer = new Placer(canvas, view), powers = new PowerButton();
 room.onMessage("hand", (h: Hand) => placer.hear(h));
 controls.onTouch = (on) => view.setMobile(on);
 controls.begin();
@@ -44,6 +46,8 @@ function happened(f: Fx, s: GolfState): void {
   if (controls.touch) {
     if (f.k === "hit" && f.id === me) navigator.vibrate?.(8 + f.power * 25);
     if (f.k === "knock" && f.id === me) navigator.vibrate?.(Math.min(60, 15 + f.power * 90));
+    if (f.k === "pick" && f.id === me) navigator.vibrate?.(15);
+    if (f.k === "power" && f.to === me) navigator.vibrate?.([40, 30, 40]);
     if (f.k === "sunk" && f.id === me) navigator.vibrate?.([20, 40, 60]);
   }
   view.event(f, s, me);
@@ -63,6 +67,7 @@ const admin = new Admin({ store, behaviour: false, ...session.console, content: 
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
   if (code === "KeyR") placer.turn();
+  if (code === "Space") powers.press();
   if (code === "Escape") menu.open = !menu.open;
 };
 startSound();
@@ -105,11 +110,13 @@ function frame(now: number): void {
   const above = !lesson && state.phase === "playing" && (state.stage === STAGE.place || state.stage === STAGE.show);
   if (busy || above) controls.reset();
   placer.update(state, content!, me, above, busy);
+  const power = !lesson && !still && !busy && self.alive && self.inGame && !self.sunk ? powerOf(self.item) : null, hit = power && targetOf(holeOf(content!, state), content!.world.main, state.players, real, power);
+  view.target = hit?.[1] ?? null; powers.update(self.item, hit?.[1].name ?? null, !!power, controls.touch);
   const steps = predict.tick(now);
   for (let i = 0; i < steps; i++) {
     const shot = controls.take(ready && now - hitAt > 160), d: Command = lesson ? { ...IDLE } : input.data;
     d.hit = !!shot; d.aim = Math.fround(shot?.aim ?? 0); d.power = Math.fround(shot?.power ?? 0);
-    if (!lesson) placer.fill(d);
+    if (!lesson) { placer.fill(d); d.use = powers.take(); }
     if (shot) hitAt = now;
     if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE); }
     input.send();

@@ -36,3 +36,16 @@
 .golf-flag i { position: absolute; inset: 0; rotate: var(--way); }
 .golf-flag i::after { content: ""; position: absolute; left: 100%; top: 50%; margin: -8px 0 0 4px; border: 8px solid transparent; border-left: 11px solid #ffd23f; border-right: 0; animation: golf-way .8s ease-in-out infinite alternate; }
 @keyframes golf-way { to { translate: 4px 0; } }
+
+/* The power-up that you hold. */
+.gp-hold { position: absolute; z-index: 2; right: max(14px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: grid; justify-items: end; gap: 8px; pointer-events: none; font-family: var(--title); }
+.gp-hold[hidden], .gp-power kbd[hidden] { display: none; }
+.gp-hold.in { animation: gp-get .4s var(--spring); } @keyframes gp-get { from { transform: scale(.3); opacity: 0; } }
+.gp-power { position: relative; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0 5px; width: 98px; height: 98px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--ink); background: var(--p); border: 4px solid var(--ink); border-radius: 28px; box-shadow: inset 0 -6px 0 #0b103030, inset 0 4px 0 #fff8, 0 4px 0 #0b103066; transition: transform .16s var(--spring), filter .2s; }
+.gp-power:active { transform: scale(.92); } .gp-power .pic svg { display: block; width: 52px; height: 52px; pointer-events: none; }
+.gp-power b { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 900 16px/1.15 var(--title); }
+.gp-power kbd { position: absolute; top: -13px; left: 50%; translate: -50% 0; padding: 2px 8px 3px; font: 900 13px/1.1 var(--title); color: #fff; background: var(--ink); border: 0; border-radius: 6px; }
+.gp-power.off { filter: saturate(.25) brightness(.85); } .gp-power.no { animation: gp-no .3s; } @keyframes gp-no { 25% { translate: -6px 0; } 75% { translate: 6px 0; } }
+.gp-note { display: grid; gap: 1px; max-width: 190px; padding: 6px 12px 8px; text-align: right; color: #fff; background: #0b1030d9; border-radius: 10px; font-size: 15px; line-height: 1.2; transition: opacity .3s; } .gp-note b { color: var(--p); font-size: 17px; font-weight: 900; } .gp-note span { font-weight: 700; } .gp-note.gone { opacity: 0; }
+@media (orientation: landscape) and (max-height: 519px) { .gp-hold { grid-template-columns: auto auto; align-items: center; } .gp-power { width: 88px; height: 88px; } .gp-power .pic svg { width: 46px; height: 46px; } }
+@media (min-width: 900px) and (min-height: 520px) { .gp-hold { right: 26px; bottom: 26px; } .gp-power { width: 112px; height: 112px; } .gp-power .pic svg { width: 62px; height: 62px; } .gp-power b { max-width: 98px; font-size: 18px; } .gp-note { font-size: 17px; max-width: 240px; } }

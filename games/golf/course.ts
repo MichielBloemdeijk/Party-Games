@@ -38,6 +38,8 @@ export interface Hole {
 export const CELL = 2;
 export const CUP = 0.7;
 export const BUMPER = 0.75;
+/** How often boosts and bumpers throw a ball after one shot, so that it never goes on forever. */
+const THROWS = 10;
 /** Half the thickness of thin walls, arms and sliders' edges. */
 export const THIN = 0.16;
 export const PIPE = 0.8;
@@ -105,7 +107,7 @@ function parse(text: string): Hole {
   // Somebody can empty the text in the console, and then there still has to be something to stand on.
   if (!rows.length) { errors.push("There is no map"); rows.push(" O ", "...", "TTT"); }
   const cols = Math.max(...rows.map((l) => l.length)), cells = rows.flatMap((l) => [...l.padEnd(cols)]);
-  const h: Hole = { cols, rows: rows.length, w: cols * CELL, h: rows.length * CELL, cells, half: [], tees: [], cup: { x: 0, y: 0 }, walls: [], posts: [], mills: [], sliders: [], pipes: [], boosts: [], fans: [], patches: [], throws: 0, far: [], errors };
+  const h: Hole = { cols, rows: rows.length, w: cols * CELL, h: rows.length * CELL, cells, half: [], tees: [], cup: { x: 0, y: 0 }, walls: [], posts: [], mills: [], sliders: [], pipes: [], boosts: [], fans: [], patches: [], throws: THROWS, far: [], errors };
   cells.forEach((k, i) => { if (!KNOWN.includes(k)) { errors.push(`Nobody knows what "${k}" is, in row ${Math.floor(i / cols) + 1}`); cells[i] = "."; } });
 
   const full = (c: number, r: number): boolean => c >= 0 && r >= 0 && c < cols && r < h.rows && !" #/\\".includes(cells[r * cols + c]);
