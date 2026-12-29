@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { play } from "../../../core/client/audio.ts";
 import { Clay, ball, hoop } from "../../../core/client/clay.ts";
 import { solid } from "../../../core/client/device.ts";
-import { el } from "../../../core/client/dom.ts";
+import { el, setText } from "../../../core/client/dom.ts";
+import { hint } from "../../../core/client/pad.ts";
 import { bevel } from "../../../core/client/surface.ts";
 import type { Point } from "../course.ts";
 import { ABOUT, against, powerOf, type Power } from "../powers.ts";
@@ -87,7 +88,7 @@ const NEW = 4200;
 /** At the bottom right, under a thumb. It only takes the touches on itself, so you can pull right next to it. */
 export class PowerButton {
   private button = el("button", { type: "button", className: "gp-power" }); private note = el("div", { className: "gp-note" }); private root = el("div", { className: "gp-hold" }, this.note, this.button);
-  private pic = el("i", { className: "pic" }); private word = el("b"); private key = el("kbd", {}, "Space"); private item = 0; private since = 0; private asked = false; private sorry = false; private now = false; private target: string | null = null;
+  private pic = el("i", { className: "pic" }); private word = el("b"); private key = el("kbd"); private item = 0; private since = 0; private asked = false; private sorry = false; private now = false; private target: string | null = null;
   constructor() {
     this.root.hidden = true; this.button.append(this.pic, this.word, this.key); document.getElementById("hud")!.prepend(this.root);
     this.button.addEventListener("pointerdown", (e) => { e.preventDefault(); if (e.button > 0) return; this.press(); });
@@ -115,6 +116,6 @@ export class PowerButton {
     // Now there is somebody.
     if (now && this.sorry) this.tell();
     this.now = now; const word = against(power) ? who ?? "Nobody" : "Use it"; if (word !== this.target) { this.target = word; this.word.textContent = word; this.button.setAttribute("aria-label", `${ABOUT[power].name}: ${word}`); }
-    this.button.classList.toggle("off", !now); this.key.hidden = touch; this.note.classList.toggle("gone", performance.now() - this.since > NEW);
+    this.button.classList.toggle("off", !now); this.key.hidden = touch; setText(this.key, hint("E")); this.note.classList.toggle("gone", performance.now() - this.since > NEW);
   }
 }
