@@ -256,6 +256,24 @@ describe("around the match", () => {
       expect(sim.state.phase).toBe("results");
     }
   });
+  test.each(["race", "scrap"] as const)("%s respects the time limit and lets a returning host take everyone home", (mode) => {
+    const { sim, run } = play(mode, 3);
+    const settings = sim.content.modes[mode];
+    settings.timeLimit = 0;
+    run(2);
+    expect(sim.state.phase).toBe("playing");
+    settings.timeLimit = 3;
+    run(2);
+    expect(sim.state.phase).toBe("results");
+    // Results are final, so somebody coming back has no pilot on the stage.
+    sim.leaveMatch("p0"); sim.enter("p0");
+    expect(sim.state.pilots.has("p0")).toBe(false);
+    expect(sim.order("p0", { k: "again" })).toBe(false);
+    expect(sim.order("p0", { k: "ships" })).toBe(false);
+    sim.state.players.get("p0")!.host = true;
+    expect(sim.order("p0", { k: "ships" })).toBe(true);
+    expect([sim.state.mode, sim.state.derby]).toEqual(["hangout", ""]);
+  });
   test("more than half of the people can start another one, and only the host goes back", () => {
     const { sim, run, results } = play("scrap", 3, 2, 3);
     run(176);

@@ -93,7 +93,9 @@ The host picks them under Mode in the menu. Everybody flies the ship they built,
 
 **What your ship is good for.** It has one talent, which the game tells you at the start. A Rocket has longer boosts, a Bully hits harder, a Brick is hard to push, a Hoarder gets more out of everything, and a Darling gets hurt less.
 
-At the end the best three stand on a stage. Everybody can tap Again: it starts when the host did, or more than half of the people. "Back to the ships" is for the host. The war can play both as a [big game](../../docs/how-it-works.md).
+The last seconds of Toilet Race appear at the top. Set the time limit to 0 in the console to let either game end by its own rules.
+
+At the end the best three stand on a stage. A new round starts when the host or more than half of the players tap **Again**. The host can tap **Back to the ships** to bring everyone back to Hang Out. The war can play both as a [big game](../../docs/how-it-works.md).
 
 ## Where things are
 

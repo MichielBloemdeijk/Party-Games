@@ -61,7 +61,9 @@ if (prizeVisit) {
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
-const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "ships") tools.set("ships"); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
+const sendOrder = (o: Order) => room.send("order", o);
+// Aboard ship, "ships" opens Visit locally. On the podium it tells the server to take everybody home.
+const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "ships") tools.set("ships"); else if ((o as { k: string }).k === "slap") teach.slap(); else sendOrder(o); };
 const desk: Desk = { state, me, order, content: () => content!, album: () => album, tell: toast, may: (part) => mayUse(state, me, part, content!.world.main) };
 
 const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics, () => panels.openPrizes());
@@ -163,7 +165,7 @@ document.getElementById("menu")!.addEventListener("click", (e) => {
   else if (!menu.open && state.phase !== "lobby") catchMouse();
 });
 
-const derby = new DerbyView({ view, state, me, order, help, menu: () => { menu.open = true; }, touch: () => touch.active, visiting, round: new URLSearchParams(location.search).has("round") });
+const derby = new DerbyView({ view, state, me, order: sendOrder, help, menu: () => { menu.open = true; }, touch: () => touch.active, visiting, round: new URLSearchParams(location.search).has("round") });
 
 /** Before the first race and the first scrapyard. Walking around on the ship has lessons of its own, see teach.ts. */
 const practice = new Practice(() => derby.practise(lessonOf(state, content!, me, (f) => derby.event(f))), () => { derby.practise(null); });
