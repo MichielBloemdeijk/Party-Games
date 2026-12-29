@@ -40,6 +40,7 @@ test.skipIf(!browser)("Crumble is played with a controller", { timeout: 150_000 
 
   await sticks(0, 0, 0, -1);
   await expect.poll(async () => (await self()).aim).toBeCloseTo(-Math.PI / 2, 1);
+  await sticks(0.5, 0, 0.6, 0); await shot("aim"); await sticks(0, 0, 0, -1);
   await hold(page, ZL); await expect.poll(async () => (await self()).bomb).toBeGreaterThan(0); await hold(page);
   await hold(page, R); await expect.poll(async () => (await self()).wall).toBeGreaterThan(0); await hold(page);
   await shot("play");
@@ -59,6 +60,7 @@ test.skipIf(!browser)("Crumble is played with a controller", { timeout: 150_000 
   await press(page, B); await select.waitFor({ state: "hidden" });
   expect(await heard(page)).toEqual([]);
   await press(page, PLUS); await page.locator("#menu").waitFor();
-  await page.getByRole("button", { name: /How to play/ }).first().click(); await shot("help");
+  await sticks(0, 1, 0, 0); await sticks(0, 0, 0, 0); await press(page, A);
+  await expect.poll(() => page.locator("#help").innerText()).toContain("Right stick"); await shot("help");
   expect(errors).toEqual([]);
 });
