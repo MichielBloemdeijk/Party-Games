@@ -60,7 +60,7 @@ T console, Esc menu.
 
 **One Too Many.** The board and the floor of the lift say how many it carries, and suitcases count as people. The ring shows who you can push. When it turns gold, you can kick the suitcase instead. Look for **IN** above your head to check that you are aboard. After the bell the gates are shut. You have two seconds to jump. If the lift is too heavy you get one point, or three when your jump saves everybody. Stay on to win the prize on the board, or lose up to four points when it falls. Then everybody sees who made it one too many. Whoever did that with a suitcase, from the outside, gets two extra points. The last ride has one place, worth nine points. Everybody may get on until the countdown ends. The red circle marks the rider closest to the edge. Move away before the lift throws you out. It keeps going until just one rider is left.
 
-**Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. The camera keeps everybody who is still alive in the picture. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Joining a running match also lets you play as a ghost. In Rocket Night, Armed Sheep and Shade a good push brings you back: when it costs somebody a heart, you play on with one heart. That works once, and not in the last seconds.
+**Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. The camera keeps everybody who is still alive in the picture. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Join during the countdown and you get a starting place. Join later and you play as a ghost. Until you earn a heart, you come after everyone who started the round, even if nobody scored. In Rocket Night, Armed Sheep and Shade a good push brings you back: when it costs somebody a heart, you play on with one heart. That works once, and not in the last seconds.
 
 Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, fake a creak at the door in One Blanket, scare a sheep, hold a burning glass over somebody in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
 
@@ -70,7 +70,7 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 **Bots.** They play like people: they react late, don't pay attention now and then, and don't aim or walk quite straight. How much is in `bots` of the settings, for each level. Somebody who has played a game a few times does clearly better than normal bots in most games, and hard bots are a match for them.
 
-**The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. What is still equal shares the place, also the first one. The result of a match has it as `place`.
+**The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. Players who are still tied share a place, even when the leaders play on. Everyone who shares first gets a win. The result of a match has it as `place`.
 
 ## Where things are
 
