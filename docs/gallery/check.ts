@@ -44,6 +44,36 @@ function hole(): number {
   let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 200) dark++;
   return dark / (w * h);
 }
+/** A plain floor makes false bands stand out. The only shading should come from the box and the lamp. */
+function floorLight() {
+  scene.clear(); scene.fog = null;
+  film.set("plain"); film.grade.bloom = film.grade.vignette = 0;
+  const floor = new THREE.MeshBasicMaterial({ color: "#aaaabb" });
+  put(new THREE.PlaneGeometry(32, 32).rotateX(-Math.PI / 2), floor, 0, 0, 0);
+  const box = put(new THREE.BoxGeometry(1.6, 1.4, 1.6), new THREE.MeshBasicMaterial({ color: "#e4a654" }), 0, 0.7, 0);
+  const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, pixels = new Uint8Array(w * h * 4);
+  camera.setViewOffset(w, h, -w * 0.06, h * 0.05, w, h);
+  const draw = (x: number) => {
+    camera.position.set(x, 4, 5.6); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    film.render(0); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  };
+  const red = (x: number, z: number) => {
+    const p = new THREE.Vector3(x, 0, z).project(camera);
+    const i = Math.floor((p.y * 0.5 + 0.5) * h) * w + Math.floor((p.x * 0.5 + 0.5) * w);
+    return pixels[i * 4];
+  };
+  draw(0);
+  const edge = red(0, 0.9), open = red(0, 1.9);
+  const clear = Array.from({ length: 60 }, (_, i) => red(-1.9, i * 0.04));
+  box.visible = false; floor.color.set("#444455"); film.grade.ao = 0;
+  const lights = new Lamps(1); scene.add(lights.obj);
+  lights.add({ x: 0, y: 1.55, z: 0, color: "#ffb45e", pool: 3.2 });
+  // Two points at the same distance from the lamp. The glint switches sides with the viewer.
+  draw(-2); const left = red(-0.55, 1.56) - red(0.55, 1.56);
+  draw(2); const right = red(0.55, 1.56) - red(-0.55, 1.56);
+  lights.dispose();
+  return { edge, open, bands: Math.max(...clear) - Math.min(...clear), left, right, error: gl.getError() };
+}
 /** With no direct light, polished metal goes black if the graphics card forgets the sky. */
 async function reflections() {
   const canvas = renderer.domElement, gl = renderer.getContext(), ext = gl.getExtension("WEBGL_lose_context");
@@ -77,4 +107,5 @@ async function reflections() {
   return { before, after, gas, repainted, error: gl.getError() };
 }
 if (location.search === "?restore") Object.assign(window, { recovery: await reflections() });
+else if (location.search === "?floor") Object.assign(window, { floorLight: floorLight() });
 else Object.assign(window, { check: { ...await flight(), hole: hole() } });
