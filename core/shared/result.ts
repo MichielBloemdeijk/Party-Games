@@ -31,7 +31,7 @@ export interface MatchResult { mode: string; level: string; seconds: number; tea
 
 /** What the games tell the front door, which keeps it. */
 export type Report =
-  | { k: "player"; id: string; game: string; name: string; skin: string; cls: string; color: number }
+  | { k: "player"; id: string; game: string; name: string; skin: string; cls: string; color: number; collection?: boolean }
   /** `tuned`: somebody changed the settings in the console, so it may not be fair to compare. */
   | { k: "match"; game: string; tuned: boolean; result: MatchResult; tally?: Tallied }
   /** Somebody ended a match before it was decided. */
@@ -48,8 +48,11 @@ export type News = { k: "earned"; game: string; list: Progress[] } | { k: "stand
   | { k: "ranked"; game: string; list: { player: string; place: number; before: number }[] }
   /** Which kinds of this game somebody practised, also under the same name on another device. `all`: they know no others, because they want to practise again. */
   | { k: "knows"; game: string; player: string; kinds: string[]; all?: boolean }
+  /** Only for a game that asks for completed achievements. The empty game means across all games. */
+  | { k: "collection"; game: string; player: string; list: Badge[] }
   /** The choice of when to practise was changed outside of a game. */
   | { k: "when"; when: string };
+export interface Badge { game: string; id: string }
 /** What can be practised in each game, and what somebody did already, for the window that shows it. */
 export interface Practised { when: string; /** You may change that here. */ yours: boolean; games: Record<string, { id: string; name: string; done: boolean }[]> }
 /** What somebody chose, to bring along to another device. */
