@@ -62,9 +62,13 @@ export function buildMarker(w: WeaponDef | undefined, paint: string, gold = fals
     p.add(bevel(0.085, 0.27, 0.12, 0.03), "rubber", BLACK, 0, -0.08, -0.015, 0.22); for (let i = 0; i < 4; i++) p.add(bevel(0.092, 0.02, 0.1, 0.008), "rubber", "#343a55", 0, -0.02 - i * 0.045, -0.004 - i * 0.01, 0.22);
     p.add(RING(0.062, 0.011), "metal", dark, 0, -0.012, 0.105, 0, FLAT, 0, 1, 0.8, 1).add(bevel(0.016, 0.075, 0.022, 0.006), "metal", main, 0, -0.005, 0.09, -0.3);
   };
-  const tank = (y: number, z: number, r: number, l: number, tilt: number) => { p.add(puck(r, l, r * 0.55, 22), "gloss", paint, 0, y, z, FLAT + tilt).add(puck(r * 1.02, 0.035, 0.008, 22), "metal", STEEL, 0, y + Math.sin(tilt) * l * 0.2, z + l * 0.2, FLAT + tilt).add(puck(r * 0.5, 0.09, 0.02, 14), "metal", STEEL, 0, y - Math.sin(-tilt) * l * 0.5, z + l * 0.53, FLAT + tilt).add(puck(r * 1.02, 0.02, 0.006, 22), "metal", STEEL, 0, y - Math.sin(tilt) * l * 0.18, z - l * 0.2, FLAT + tilt); };
+  const tank = (y: number, z: number, r: number, l: number, tilt: number) => {
+    // `k` is how far along the tank, whose nose goes down when it tilts.
+    const on = (k: number, wide: number, long: number, edge: number, sides: number) => p.add(puck(r * wide, long, edge, sides), "metal", STEEL, 0, y - Math.sin(tilt) * l * k, z + Math.cos(tilt) * l * k, FLAT + tilt);
+    p.add(puck(r, l, r * 0.55, 22), "gloss", paint, 0, y, z, FLAT + tilt); on(0.2, 1.05, 0.035, 0.008, 22); on(0.53, 0.5, 0.09, 0.02, 14); on(-0.2, 1.05, 0.02, 0.006, 22);
+  };
   const barrel = (y: number, z0: number, z1: number, r: number, x = 0) => {
-    p.add(puck(r, z1 - z0, 0.008, 18), "metal", dark, x, y, (z0 + z1) / 2, FLAT).add(puck(r * 1.35, 0.1, 0.012, 18), "plastic", main, x, y, z0 + 0.05, FLAT).add(puck(r * 1.4, 0.09, 0.016, 18), "gloss", main, x, y, z1 - 0.03, FLAT).add(puck(r * 0.75, 0.02, 0.004, 14), "rubber", "#0c0e18", x, y, z1 + 0.012, FLAT);
+    p.add(puck(r, z1 - z0 - 0.02, 0.008, 18), "metal", dark, x, y, (z0 + z1) / 2 + 0.01, FLAT).add(puck(r * 1.35, 0.1, 0.012, 18), "plastic", main, x, y, z0 + 0.05, FLAT).add(puck(r * 1.4, 0.09, 0.016, 18), "gloss", main, x, y, z1 - 0.03, FLAT).add(puck(r * 0.75, 0.02, 0.004, 14), "rubber", "#0c0e18", x, y, z1 + 0.012, FLAT);
     for (let z = z0 + 0.15; z < z1 - 0.1; z += 0.05) for (const s of [-1, 1]) p.add(puck(r * 0.24, 0.006, 0.001, 8), "rubber", "#0c0e18", x + s * r * 0.98, y + r * 0.12, z, 0, 0, FLAT);
   };
   const sights = (y: number, z0: number, z1: number, foot: number) => {
@@ -77,7 +81,7 @@ export function buildMarker(w: WeaponDef | undefined, paint: string, gold = fals
   switch (kind) {
     case "minigun": {
       // The Sprayer: a drum of paint on the side and a bundle of barrels that turns.
-      grip(); p.add(puck(0.12, 0.42, 0.03, 26), "plastic", main, 0, 0.13, 0.13, FLAT).add(puck(0.128, 0.05, 0.012, 26), "metal", STEEL, 0, 0.13, 0.33, FLAT).add(puck(0.126, 0.06, 0.012, 26), "plastic", dark, 0, 0.13, -0.05, FLAT);
+      grip(); p.add(puck(0.12, 0.42, 0.03, 26), "plastic", main, 0, 0.13, 0.13, FLAT).add(puck(0.128, 0.058, 0.012, 26), "metal", STEEL, 0, 0.13, 0.33, FLAT).add(puck(0.128, 0.06, 0.012, 26), "plastic", dark, 0, 0.13, -0.06, FLAT).add(puck(0.066, 0.02, 0.006, 22), "plastic", main, 0, 0.13, -0.09, FLAT);
       p.add(bevel(0.05, 0.05, 0.42, 0.016), "rubber", BLACK, 0, 0.3, 0.16).add(bevel(0.04, 0.09, 0.05, 0.012), "metal", dark, 0, 0.255, 0.33).add(bevel(0.04, 0.09, 0.05, 0.012), "metal", dark, 0, 0.255, 0);
       for (let i = 0; i < 6; i++) { const a = i * 1.047; p.add(bevel(0.03, 0.02, 0.28, 0.006), "plastic", deep, Math.cos(a) * 0.12, 0.13 + Math.sin(a) * 0.12, 0.13, 0, 0, a + FLAT); }
       p.tube([[-0.13, 0.02, 0.05], [-0.2, 0.09, 0.1], [-0.15, 0.17, 0.2], [-0.1, 0.16, 0.28]], 0.022, "rubber", BLACK).add(puck(0.045, 0.2, 0.02, 14), "rubber", BLACK, 0, -0.07, 0.36);
@@ -103,10 +107,10 @@ export function buildMarker(w: WeaponDef | undefined, paint: string, gold = fals
       hopper.set(-0.17, 0.33, -0.02); round = 0.1; neck(hopper, 0.24); sight = 0.44; sights(sight, 0, 0.42, 0.32); front.set(0, -0.02, 0.4); tip.set(0, 0.17, 0.75); break;
     }
     default: {
-      grip(); tank(-0.04, -0.27, 0.075, 0.36, 0.08); p.add(bevel(0.122, 0.12, 0.6, 0.04), "gloss", main, 0, 0.155, 0.14).add(bevel(0.112, 0.085, 0.52, 0.02), "plastic", "#343d63", 0, 0.075, 0.12).add(bevel(0.129, 0.018, 0.56, 0.006), "gloss", "#ffffff", 0, 0.115, 0.14);
+      grip(); tank(-0.04, -0.27, 0.075, 0.36, 0.08); p.add(bevel(0.122, 0.12, 0.6, 0.04), "gloss", main, 0, 0.155, 0.14).add(bevel(0.112, 0.085, 0.52, 0.02), "plastic", "#343d63", 0, 0.075, 0.12).add(bevel(0.129, 0.018, 0.57, 0.006), "gloss", "#ffffff", 0, 0.115, 0.14);
       // Stripes in the colour of the paint, a window on the side and a plate with screws.
       for (let i = 0; i < 3; i++) p.add(bevel(0.127, 0.07, 0.026, 0.006), "gloss", i === 1 ? "#ffffff" : paint, 0, 0.162, 0.3 - i * 0.036, -0.5);
-      p.add(bevel(0.128, 0.05, 0.13, 0.012), "metal", dark, 0, 0.165, 0.02).add(bevel(0.132, 0.026, 0.1, 0.008), "gloss", paint, 0, 0.165, 0.02).add(bevel(0.12, 0.05, 0.1, 0.012), "plastic", deep, 0, 0.075, -0.06).add(bevel(0.05, 0.04, 0.5, 0.012), "metal", dark, 0, 0.215, 0.15).add(puck(0.05, 0.06, 0.016, 18), "metal", STEEL, 0, 0.15, -0.18, FLAT).add(puck(0.036, 0.03, 0.01, 18), "plastic", dark, 0, 0.15, -0.215, FLAT);
+      p.add(bevel(0.128, 0.05, 0.13, 0.012), "metal", dark, 0, 0.165, 0.02).add(bevel(0.132, 0.026, 0.1, 0.008), "gloss", paint, 0, 0.165, 0.02).add(bevel(0.118, 0.05, 0.1, 0.012), "plastic", deep, 0, 0.075, -0.06).add(bevel(0.05, 0.04, 0.5, 0.012), "metal", dark, 0, 0.215, 0.15).add(puck(0.05, 0.06, 0.016, 18), "metal", STEEL, 0, 0.15, -0.18, FLAT).add(puck(0.036, 0.03, 0.01, 18), "plastic", dark, 0, 0.15, -0.215, FLAT);
       for (let i = 0; i < 4; i++) for (const s of [-1, 1]) p.add(bevel(0.012, 0.055, 0.02, 0.004), "rubber", BLACK, s * 0.06, 0.075, 0.17 + i * 0.04, 0.35); p.add(bevel(0.1, 0.045, 0.24, 0.015), "metal", dark, 0, 0.045, 0.3);
       barrel(0.14, 0.42, 0.9, 0.034); p.add(puck(0.036, 0.2, 0.018, 14), "rubber", BLACK, 0, -0.055, 0.4, 0.12).tube([[0.0, -0.06, -0.1], [0.05, -0.1, 0.06], [0.05, -0.03, 0.22], [0.0, 0.03, 0.28]], 0.012, "metal", STEEL);
       neck(hopper, 0.2); sights(sight, -0.08, 0.4, 0.23); bolts([[0.062, 0.18, 0.02], [0.062, 0.08, -0.1], [0.062, 0.18, 0.4]]); tip.set(0, 0.14, 0.93);
@@ -180,7 +184,7 @@ export function buildHand(side: number, glove: string, suit: string, arm: [numbe
 }
 /** The tube of paint that goes into the hopper. */
 export function buildPod(paint: string): THREE.BufferGeometry {
-  const p = new Parts(); p.add(puck(0.05, 0.26, 0.02, 18), "gloss", paint, 0, 0, 0).add(puck(0.054, 0.03, 0.008, 18), "plastic", DARK, 0, -0.115, 0).add(puck(0.054, 0.024, 0.008, 18), "plastic", "#ffffff", 0, 0.12, 0).add(bevel(0.03, 0.02, 0.05, 0.006), "plastic", DARK, 0.05, 0.13, 0);
+  const p = new Parts(); p.add(puck(0.05, 0.26, 0.02, 18), "gloss", paint, 0, 0, 0).add(puck(0.054, 0.03, 0.008, 18), "plastic", DARK, 0, -0.12, 0).add(puck(0.054, 0.024, 0.008, 18), "plastic", "#ffffff", 0, 0.12, 0).add(bevel(0.03, 0.02, 0.05, 0.006), "plastic", DARK, 0.05, 0.13, 0);
   return p.geometry();
 }
 export const shapesOf = { ball: BALL, half: HALF };

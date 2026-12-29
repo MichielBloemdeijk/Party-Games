@@ -9,6 +9,9 @@ import type { Sign } from "./signs.ts";
 // Houses with rooms, in every place. Each house has its own colour outside and each room its own inside, so that you always know
 // where you are. The rules know nothing of this: everything stays within the shapes that they stop paint with.
 
+/** How far the tops of a wall, of the frame around a door and of the strip on a wall stay below a roof. Two faces at the same height flicker. */
+const BODY = 0.036, POST = 0.024, CAP = 0.012;
+
 export interface House { wall: string; trim: string; roof: string }
 export interface Look { wall: string; low: string; floor: string; on: Stuff }
 export interface Style {
@@ -66,24 +69,25 @@ export class Interiors {
   private wall(s: Solid): void {
     const { b, o } = this, high = s.z1 - s.z0, h = this.home(s), post = s.d < 0.35 || (s.z0 > 1.5 && high < 0.3);
     // Around a door or a window there is a frame.
-    if (post) { b.on("paint", s, bevel(s.w, high, s.d, 0.02), 0, s.z0 + high / 2, 0, h.trim); return; }
+    if (post) { b.on("paint", s, bevel(s.w + 0.02, high - POST, s.d, 0.02), 0, s.z0 + (high - POST) / 2, 0, h.trim); return; }
+    const low = s.z1 > 0.9 && s.z1 < 1.1, tall = s.z1 > 2.3;
     // An end that stands in the middle of another wall would shine through it.
     const free = (e: number) => { const m = Math.abs(s.n) > 0.5 ? s.x - e * (s.d / 2) * s.n + b.f.hx : s.y + e * (s.d / 2) * s.c + b.f.hy, off = Math.abs(m - Math.round(m / CELL) * CELL); return off > 0.1 ? 0.045 : 0; }, a0 = free(-1), a1 = free(1);
     for (const side of [-1, 1]) for (const p of this.sides(s, side)) {
       if (p.from < -s.d / 2 + 0.01) p.from += a0; if (p.to > s.d / 2 - 0.01) p.to -= a1;
       const band = o.bands && o.bands[Math.min(o.bands.length - 1, Math.floor(((s.x + b.f.hx) / (b.f.hx * 2)) * o.bands.length))], long = p.to - p.from, v = (p.from + p.to) / 2, u = side * 0.095, room = p.room >= 0 && (p.roofed || o.yards) ? this.look(p.room) : null;
-      const put = (name: Stuff, y0: number, y1: number, color: string, out: number) => { const a = Math.max(s.z0, y0), z = Math.min(s.z1, y1); if (z - a > 0.02) b.on(name, s, bevel(0.17 + out, z - a, long, 0.006), u + (side * out) / 2, (a + z) / 2, v, color); };
+      const put = (name: Stuff, y0: number, y1: number, color: string, out: number) => { const a = Math.max(s.z0, y0), z = Math.min(s.z1 - (low || tall ? BODY : 0), y1); if (z - a > 0.02) b.on(name, s, bevel(0.17 + out, z - a, long - (out ? 0.016 : 0), 0.006), u + (side * out) / 2, (a + z) / 2, v, color); };
       if (room) {
         put(o.inside, 0.9, s.z1, room.wall, 0); put(o.inside, 0, 0.9, room.low, 0); put("paint", 0, 0.12, h.trim, 0.018); put("paint", 0.88, 0.95, h.trim, 0.018);
         if (high > 1.9 && long > 1.8 && b.rnd() < 0.4) b.sign(s, side > 0 ? 0 : 2, b.pick(o.art), -side * v, 1.52, 0.75);
       } else {
-        put(o.outside, 0, s.z1, h.wall, 0); if (band) { put("paint", 0, 0.9, band, 0.004); put("paint", 0.88, 0.95, "#fff3dc", 0.018); } put("stone", 0, band ? 0.12 : 0.3, o.foot, 0.02);
+        put(o.outside, 0, s.z1, h.wall, 0); if (band) { put("paint", 0, 0.9, band, 0.004); put("paint", 0.88, 0.95, "#fff3dc", 0.012); } put("stone", 0, band ? 0.12 : 0.3, o.foot, 0.02);
         if (high > 1.9 && long > 3.4 && b.rnd() < 0.55) b.sign(s, side > 0 ? 0 : 2, b.pick(o.signs), -side * v, 1.5, 0.55, h.trim);
         if (high > 1.9 && long > 1.8) b.sign(s, side > 0 ? 0 : 2, "leak", -side * v + long * 0.2, s.z1 - 0.4, 0.8, "#8a6a52");
       }
     }
-    if (s.z1 > 0.9 && s.z1 < 1.1) b.on("paint", s, bevel(s.w, 0.07, s.d - a0 - a1, 0.02), 0, s.z1 - 0.035, (a0 - a1) / 2, h.trim);
-    else if (s.z1 > 2.3) b.on("concrete", s, bevel(s.w, 0.1, s.d - a0 - a1, 0.02), 0, s.z1 - 0.05, (a0 - a1) / 2, h.trim);
+    if (low) b.on("paint", s, bevel(s.w, 0.07, s.d - a0 - a1, 0.02), 0, s.z1 - CAP - 0.035, (a0 - a1) / 2, h.trim);
+    else if (tall) b.on("concrete", s, bevel(s.w, 0.1, s.d - a0 - a1, 0.02), 0, s.z1 - CAP - 0.05, (a0 - a1) / 2, h.trim);
   }
   private roof(s: Solid): void {
     const { b, o } = this, h = shift(o.houses, this.rooms.house(s.x + 0.1, s.y + 0.1)), along = s.w >= s.d;
@@ -94,7 +98,7 @@ export class Interiors {
     for (const [du, dv, l] of [[1, 0, s.d], [-1, 0, s.d], [0, 1, s.w], [0, -1, s.w]]) for (let i = 0; i < Math.round(l / CELL); i++) {
       const p = (i + 0.5) * CELL - l / 2, U = du ? (du * s.w) / 2 : p, V = du ? p : (dv * s.d) / 2;
       if (this.under(s.x + U + du, s.y + V + dv)) continue;
-      b.on("paint", s, bevel(du ? 0.14 : CELL, 0.3, du ? CELL : 0.14, 0.01), U - du * 0.07, s.z0 + 0.15, V - dv * 0.07, h.trim);
+      b.on("paint", s, bevel(du ? 0.16 : CELL, 0.33, du ? CELL : 0.16, 0.01), U - du * 0.06, s.z0 + 0.155, V - dv * 0.06, h.trim);
     }
   }
   /** A chimney that comes out of the roof, with a fire below. */
