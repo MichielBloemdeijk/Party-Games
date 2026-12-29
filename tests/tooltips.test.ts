@@ -18,8 +18,9 @@ async function hold(page: Page, button: Locator) {
 }
 
 const fits = (page: Page) => page.getByRole("tooltip").evaluate((e) => {
-  const r = e.getBoundingClientRect();
-  return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && [...e.children].every((c) => { const t = c.getBoundingClientRect(); return t.left >= r.left && t.right <= r.right && t.top >= r.top && t.bottom <= r.bottom; });
+  const r = e.getBoundingClientRect(), v = visualViewport!;
+  const inside = r.left >= v.offsetLeft && r.top >= v.offsetTop && r.right <= v.offsetLeft + v.width && r.bottom <= v.offsetTop + v.height;
+  return inside && [...e.children].every((c) => { const t = c.getBoundingClientRect(); return t.left >= r.left && t.right <= r.right && t.top >= r.top && t.bottom <= r.bottom; });
 });
 
 there("one hint follows a mouse and keyboard around a zoomed lobby", async ({ onTestFinished }) => {
@@ -95,3 +96,28 @@ there("a long press in the shop explains a fleet and only the next tap chooses i
   expect(await page.locator("#bar .item.ship1.on").isVisible()).toBe(true);
   expect(errors).toEqual([]);
 }, 100_000);
+
+there("the last line of a long warning stays visible at double magnification", async ({ onTestFinished }) => {
+  const page = await browser!.newPage({ ...phone, viewport: { width: 320, height: 500 } });
+  onTestFinished(() => page.close());
+  await page.goto(site.url + "/?as=zoom");
+  await page.locator(".press").waitFor();
+  await page.addScriptTag({ type: "module", content: `
+    import { el } from "/core/client/dom.ts";
+    const button = el("button", { id: "offer", tip: {
+      name: "Mine · 12 energy", stats: "0 built · 7 open sites · +5 energy/round",
+      text: "One mine per system. Start at your Capital or one lane away. Expand from existing mines onto free planets. Each mine raises the next price.",
+      warning: "Need 4 more energy",
+    } }, "Mine");
+    Object.assign(button.style, { position: "fixed", left: "4px", top: "4px", zIndex: "5000" });
+    document.body.append(button);
+  ` });
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+  await page.waitForFunction(() => visualViewport!.scale === 2);
+  await page.locator("#offer").hover();
+  expect(await fits(page)).toBe(true);
+  expect(await page.getByRole("tooltip").innerText()).toContain("Need 4 more energy");
+  await page.locator("#offer").evaluate((e) => e.remove());
+  await page.getByRole("tooltip").waitFor({ state: "hidden" });
+}, 90_000);

@@ -128,12 +128,15 @@ function place(layer: HTMLElement, box: HTMLElement, node: HTMLElement): void {
   const left = Math.max(screen.left, x + 10), top = Math.max(screen.top, y + 10);
   const right = Math.min(screen.right, x + (v?.width ?? document.documentElement.clientWidth) - 10);
   const bottom = Math.min(screen.bottom, y + (v?.height ?? document.documentElement.clientHeight) - 10);
-  box.style.fontSize = "";
+  box.classList.remove("tight"); box.style.fontSize = "";
   const size = parseFloat(getComputedStyle(box).fontSize);
   box.style.maxWidth = `${Math.min(23 * size, (right - left) / scale)}px`;
-  // At high magnification only a few lines may fit in the visual viewport.
-  const full = box.getBoundingClientRect().height;
-  if (full > bottom - top) box.style.fontSize = `${Math.max(11, Math.floor(size * Math.sqrt((bottom - top) / full)))}px`;
+  // At high magnification reclaim padding first. Recheck after wrapping so even the last warning fits.
+  if (box.getBoundingClientRect().height > bottom - top) {
+    box.classList.add("tight");
+    const min = Math.max(8, Math.ceil(11 / (v?.scale ?? 1)));
+    for (let px = size; px > min && box.getBoundingClientRect().height > bottom - top; px--) box.style.fontSize = `${px - 1}px`;
+  }
   const { width, height } = box.getBoundingClientRect(), xMid = (r.left + r.right) / 2, yMid = (r.top + r.bottom) / 2;
   const row = node.closest("[data-tip-row]")?.getBoundingClientRect() ?? r;
   const above = row.top - height - 14, below = row.bottom + 14;

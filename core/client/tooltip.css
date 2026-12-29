@@ -29,3 +29,5 @@
 #game-tip.short { padding-block: 6px; }
 #game-tip.short :is(b, strong) { display: inline; font-size: 1.05em; }
 #game-tip.short strong { margin-left: 9px; }
+#game-tip.tight { padding: 5px 8px; line-height: 1.18; }
+#game-tip.tight :is(strong, span, em) { margin-top: 3px; }
