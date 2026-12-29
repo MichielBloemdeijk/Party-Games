@@ -22,6 +22,7 @@ export class Controls {
   touching = false;
   onKey: (code: string) => void = () => {};
   private held = new Set<string>();
+  private mouse = new Set<Act>();
   private tapped = new Set<string>();
   private root = document.getElementById("touch")!;
   private knob = el("i");
@@ -48,13 +49,22 @@ export class Controls {
     addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) this.held.delete(k); });
     addEventListener("blur", () => this.reset());
     screen.orientation?.addEventListener("change", () => this.reset());
-    canvas.addEventListener("pointerdown", (e) => {
-      if (e.pointerType !== "mouse") return;
+    // Pointer events only report the first button down and the last one up. A kick must work while bracing.
+    const mouseDown = (e: MouseEvent) => {
+      const k = BUTTONS[e.button];
+      if (!k || (e.target !== canvas && e.target !== this.root)) return;
       (document.activeElement as HTMLElement | null)?.blur();
       this.setTouch(false);
-      press(BUTTONS[e.button] ?? "a");
+      this.mouse.add(k);
+      this.tapped.add(k);
       e.preventDefault();
-    });
+    };
+    for (const surface of [canvas, this.root]) {
+      // Stop a tap on a touchscreen from also sending a mouse click.
+      surface.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") e.preventDefault(); });
+      surface.addEventListener("mousedown", mouseDown);
+    }
+    addEventListener("mouseup", (e) => this.mouse.delete(BUTTONS[e.button]));
     addEventListener("contextmenu", (e) => { if (e.target === canvas || this.root.contains(e.target as Node)) e.preventDefault(); });
 
     for (const k of ACTS) this.acts[k].addEventListener("pointerdown", (e) => {
@@ -63,7 +73,6 @@ export class Controls {
       this.acts[k].classList.add("down");
       press(k);
     });
-    this.root.addEventListener("pointerdown", (e) => e.preventDefault());
     // Also when there is nothing to steer yet: a thumb that waits for the start works from the first moment.
     addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return;
@@ -80,7 +89,7 @@ export class Controls {
       if (d > 1.25) { const k = (d - 1.25) * REACH; s.ox += (s.x / d) * k; s.oy += (s.y / d) * k; }
     });
     const end = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") this.held.delete(BUTTONS[e.button] ?? "a");
+      if (e.type === "pointercancel" && e.pointerType === "mouse") this.mouse.clear();
       if (this.stick?.id === e.pointerId) this.stick = null;
       const k = this.fingers.get(e.pointerId);
       if (!k) return;
@@ -97,7 +106,7 @@ export class Controls {
 
   /** Lets go of everything. */
   reset(): void {
-    this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null;
+    this.held.clear(); this.mouse.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null;
     for (const k of ACTS) this.acts[k].classList.remove("down");
   }
 
@@ -118,7 +127,7 @@ export class Controls {
     const h = (k: string) => (this.held.has(k) || this.tapped.has(k) ? 1 : 0), x = h("right") - h("left"), y = h("down") - h("up"), d = Math.hypot(x, y) || 1;
     return { x: x / d, y: y / d };
   }
-  down(k: Act): boolean { return this.held.has(k) || this.tapped.has(k); }
+  down(k: Act): boolean { return this.held.has(k) || this.mouse.has(k) || this.tapped.has(k); }
   /** Call after each step, so that a quick tap counts once. */
   used(): void { this.tapped.clear(); }
 
