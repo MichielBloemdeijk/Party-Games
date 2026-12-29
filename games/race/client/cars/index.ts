@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { colorOf, skinOf } from "../../../../core/client/character.ts";
 import { software } from "../../../../core/client/device.ts";
+import { airLight } from "../../../../core/client/shade.ts";
 import { stageOf } from "../../drive.ts";
 import type { Player, RaceState } from "../../schema.ts";
 import type { Content } from "../../spec.ts";
@@ -54,7 +55,7 @@ export class Cars {
     // Two layers of a balloon: a shine at its edge, and nearly nothing in the middle.
     this.bags = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false,
       vertexShader: "varying vec3 n, v, c; void main() { vec4 m = modelViewMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0], instanceMatrix[0]), dot(instanceMatrix[1], instanceMatrix[1]), dot(instanceMatrix[2], instanceMatrix[2])))); v = normalize(-m.xyz); c = instanceColor; gl_Position = projectionMatrix * m; }",
-      fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), s = smoothstep(.93, .97, dot(reflect(-normalize(v), normalize(n)), normalize(vec3(-.4, .75, .5)))); gl_FragColor = vec4(mix(c, vec3(1.), s * .8 + e * .25), .08 + .62 * pow(e, 2.2) + s * .55);\n#include <colorspace_fragment>\n}" }), 14);
+      fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), s = smoothstep(.955, .985, dot(normalize(n), normalize(vec3(-.52, .62, .5)))); gl_FragColor = vec4(mix(c, vec3(1.), s * .8 + e * .25), .08 + .62 * pow(e, 2.2) + s * .55);\n#include <colorspace_fragment>\n}" }), 14);
     this.bags.setColorAt(0, this.c); this.bags.frustumCulled = false; this.bags.renderOrder = 5; this.bags.count = 0; this.obj.add(this.bags); scene.add(this.obj);
   }
 
@@ -164,7 +165,7 @@ export class Cars {
     const x = o.x, y = o.z - o.up + 0.03, z = o.y, own = colorOf(p), spark = p.drift ? stageOf(content.drive.main, p.spark) : 0;
     if (p.back <= 0 && o.up > -0.4) {
       // Neon around it: your own colour, soft as long as nothing happens. The stage of a drift goes first, because that is what you wait for.
-      const neon = spark ? SPARKS[spark] : p.surge > 0 ? SURGE : p.boosting ? BOOST : own, strong = (spark ? 0.55 + spark * 0.1 : p.surge > 0 ? 0.75 + 0.15 * Math.sin(this.time * 7) : p.boosting ? 0.7 : 0.2) * close;
+      const neon = spark ? SPARKS[spark] : p.surge > 0 ? SURGE : p.boosting ? BOOST : own, strong = (spark ? 0.55 + spark * 0.1 : p.surge > 0 ? 0.75 + 0.15 * Math.sin(this.time * 7) : p.boosting ? 0.7 : 0.24 - 0.14 * Math.min(1, airLight.value.g)) * close;
       if (far < 60) G.spot(x + f.x * 7.4, y + f.y * 7.4 + 0.02, z + f.z * 7.4, f.clone().multiplyScalar(5.6), s.clone().multiplyScalar(2.7), "#dfe8ff", (o.mine ? 0.2 : 0.14) * close, 0, "beam");
       G.spot(x, y + 0.01, z, f.clone().multiplyScalar(3.3), s.clone().multiplyScalar(2.25), neon, strong, 0, "ring");
       // The road under a car is dark, also without real shadows, and darkest where the tyres stand. Without that a car floats.

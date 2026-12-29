@@ -127,8 +127,9 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, wet = this.sea !== null, color = wet ? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
     for (let i = 0; i < 26 * k; i++) { const a = this.chance() * 6.283, v = 1 + this.chance() * 5, up = 9 + this.chance() * 12 * (1.2 - v / 7); P.add(o.x + Math.cos(a) * 0.8, y, o.y + Math.sin(a) * 0.8, 0.5 + this.chance() * 0.9, 0.9 + this.chance() * 0.35, color, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.45, pull: wet ? 22 : 4, drag: 0.4, floor: deep - 0.8, glow: 0.8 }); }
     for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.9 + this.chance() * 0.5, 0.9, color, { vx: Math.cos(a) * 10, vz: Math.sin(a) * 10, vy: 1, drag: 2.2, glow: 0.7 }); }
-    if (wet) { F.ring(o.x, o.y, 7, "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3);
+    if (wet) { F.ring(o.x, o.y, 7, "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3); if (wet) this.splashed?.(o);
   }
+  /** Somebody fell into the water. */ splashed: ((o: Seen) => void) | null = null;
   /** A band that runs over the picture in a fifth of a second, while your car is put back. */
   private curtain(dt: number): void {
     if (this.wiped <= 0 && !this.wipe) return;

@@ -42,7 +42,7 @@ export class Puffs {
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvN = normalize(mat3(instanceMatrix) * normal);\n// They make way for the camera.\ntransformed *= smoothstep(.9, 3.4, -(modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).z);");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vN;").replace("#include <opaque_fragment>", "vec3 pn = normalize(vN); outgoingLight *= mix(vec3(.58, .56, .74), vec3(1.06, 1.04, 1.), smoothstep(-.5, .75, dot(pn, vec3(-.36, .85, .38))));\n#include <opaque_fragment>");
     };
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, software ? 0 : 1), m, PUFFS); this.mesh.setColorAt(0, this.c.set("#fff")); this.mesh.frustumCulled = false; this.mesh.count = 0; scene.add(this.mesh);
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), m, PUFFS); this.mesh.setColorAt(0, this.c.set("#fff")); this.mesh.frustumCulled = false; this.mesh.count = 0; scene.add(this.mesh);
   }
   /** `glow` lights it up by itself, whatever the light is. */
   add(x: number, y: number, z: number, size: number, life: number, color: string, o: { vx?: number; vy?: number; vz?: number; drag?: number; pull?: number; floor?: number; glow?: number } = {}): void {
