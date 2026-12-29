@@ -1,10 +1,13 @@
 import { el } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
+import { padKeys, stick } from "../../../core/client/pad.ts";
 
 const KEYS: Record<string, string> = {
   KeyW: "gas", ArrowUp: "gas", KeyS: "back", ArrowDown: "back", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   Space: "hook", KeyJ: "hook", KeyE: "honk", KeyK: "honk", ShiftLeft: "boost", ShiftRight: "boost", KeyL: "boost",
 };
+/** A controller, with the buttons counted by place: 0 is the lowest of the four. */
+padKeys("truck", [["Gas", "KeyW", 7], ["Brake, go back", "KeyS", 6], ["Hitch, steal", "Space", 0], ["Boost", "ShiftLeft", 1, 5], ["Hoot", "KeyE", 2, 4]]);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const ACTS = ["hook", "back", "boost", "honk"] as const;
 export type Act = (typeof ACTS)[number];
@@ -69,6 +72,7 @@ export class Controls {
       this.held.delete(k); this.buttons[k].classList.remove("down");
     };
     addEventListener("pointerup", end); addEventListener("pointercancel", end);
+    addEventListener("pad-on", () => this.setTouch(false));
     if (matchMedia("(pointer: coarse)").matches) this.setTouch(true);
   }
   private reset(): void { this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.thumb = null; for (const k of ACTS) this.buttons[k].classList.remove("down"); }
@@ -77,11 +81,14 @@ export class Controls {
   down(k: string): boolean { return this.held.has(k) || this.tapped.has(k); }
   /** -1 is left. A thumb is precise in the middle and quick at the end. */
   get steer(): number {
+    const pad = stick(); if (pad) return pad.x;
     if (this.thumb) { const x = Math.max(-1, Math.min(1, this.thumb.x)), a = Math.max(0, Math.abs(x) - DEAD) / (1 - DEAD); return Math.sign(x) * (a * 0.6 + a * a * 0.4); }
     return (this.down("right") ? 1 : 0) - (this.down("left") ? 1 : 0);
   }
   get gas(): number {
     if (this.down("back") || (this.thumb && this.thumb.y > 0.95)) return -1;
+    // Like a thumb: the stick of a controller drives by itself, and backwards when somebody pulls it down.
+    const pad = stick(); if (pad) return pad.y > 0.7 ? -1 : 1;
     return this.down("gas") || this.thumb || (this.touching && this.down("boost")) ? 1 : 0;
   }
   /** Call after each step, so that a quick tap counts once. */

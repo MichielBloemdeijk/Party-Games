@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
+import { compare } from "../../../core/shared/fair.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
 import { canWaitAboard, finishedTurn, planetResult, readyCount } from "../client/recap.ts";
+import { store } from "../library.ts";
 import { autoOrder } from "../port.ts";
 import type { Fx, Seen } from "../schema.ts";
 import { WarSim } from "../sim.ts";
@@ -256,6 +258,64 @@ test("choices stay secret until the bell, and it rings right after the last one 
   expect(w.run(20, () => w.sim.stage === "bell", [])).toBeLessThan(w.sim.rules.ready + 0.2);
   w.run(0.3, undefined, []);
   expect(Object.keys(w.seen().choices).sort()).toEqual(["ann", "bob", "cat"]);
+});
+
+test("taking more time to plan keeps the same leaderboard rules", () => {
+  const normal = store.defaultContent(), custom = store.defaultContent();
+  custom.world.main.turnTimer = false;
+  for (const id of Object.keys(normal.modes)) expect(compare(store, normal, custom, id)).toEqual({ odd: [], exact: true });
+  custom.world.main.prize *= 5;
+  expect(compare(store, normal, custom, "evening").odd.map(o => o.key)).toEqual(["prize"]);
+});
+
+test("turning off the timer waits for the last planet, then counts down to the bell as usual", () => {
+  const { sim, run } = start(["ann", "bob", "cat"]);
+  expect(sim.rules.turnTimer).toBe(true);
+  sim.rules.turnTimer = false; sim.contentChanged();
+  sim.startMatch(); run(1, undefined, []);
+  const pick = (id: string) => sim.order(id, { k: "choose", planet: sim.war!.reach(sim.war!.sideOf(id))[0] });
+  pick("ann"); pick("bob");
+  run(sim.rules.choose * 2, undefined, []);
+  expect([sim.stage, sim.state.clock, sim.war!.state.choices.cat]).toEqual(["choose", -1, undefined]);
+  pick("cat"); sim.tick(0.05);
+  expect(sim.state.clock).toBe(sim.rules.ready);
+  expect(run(10, () => sim.stage === "bell", [])).toBeCloseTo(sim.rules.ready, 0);
+  expect(sim.state.clock).toBe(sim.rules.reveal);
+  run(40, () => sim.stage === "result", []);
+  expect([sim.stage, sim.state.clock]).toEqual(["result", sim.rules.result]);
+});
+
+test("untimed planning waits for End turn, and taking it back preserves the time saved by the host", () => {
+  const names = ["ann", "bob", "cat"], { sim, run } = start(names, { mode: "evening" });
+  sim.startMatch(); run(1, undefined, []);
+  for (const id of names) {
+    sim.order(id, { k: "choose", planet: sim.war!.reach(sim.war!.sideOf(id))[0] });
+    if (id !== "cat") sim.order(id, { k: "go" });
+  }
+  run(sim.left - 1.5, undefined, []);
+  const remaining = sim.left;
+  expect(remaining).toBeLessThan(sim.rules.ready);
+  sim.unsaved();
+  expect(store.applyOp(sim.content, { op: "set", group: "world", id: "main", key: "turnTimer", value: false })).toBeNull();
+  sim.contentChanged(); sim.tick(0.05);
+  const next = start([]);
+  next.sim.content = store.loadContent(store.diffContent(sim.content)); next.sim.contentChanged();
+  next.sim.restore(JSON.parse(JSON.stringify(sim.unsaved())));
+  next.run(2);
+  expect(next.sim.stage).toBe("wait");
+  for (const id of names) next.sim.addPlayer(id, id);
+  next.run(180, undefined, []);
+  expect([next.sim.stage, next.sim.state.clock, next.seen().go]).toEqual(["choose", -1, ["ann", "bob"]]);
+  next.sim.order("cat", { k: "go" }); next.sim.tick(0.05);
+  expect(next.sim.state.clock).toBe(next.sim.rules.ready);
+  next.run(1, undefined, []);
+  next.sim.order("cat", { k: "go" }); next.sim.tick(0.05);
+  expect([next.sim.state.clock, next.sim.left]).toEqual([-1, remaining]);
+  next.sim.rules.turnTimer = true; next.sim.contentChanged();
+  next.sim.tick(0.05);
+  expect(next.sim.state.clock).toBe(Math.ceil(remaining - 0.05));
+  next.run(2, undefined, []);
+  expect(next.sim.stage).toBe("bell");
 });
 
 test("whoever plays with bots only has no clock, and an open menu stops the war", () => {

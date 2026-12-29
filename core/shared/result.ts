@@ -36,7 +36,8 @@ export interface MatchResult { mode: string; level: string; seconds: number; tea
 export type Report =
   | { k: "player"; id: string; game: string; name: string; skin: string; cls: string; color: number; collection?: boolean }
   /** `tuned`: somebody changed the settings in the console, so it may not be fair to compare. */
-  | { k: "match"; game: string; tuned: boolean; result: MatchResult; tally?: Tallied }
+  /** `round`: it was one round of a longer game. */
+  | { k: "match"; game: string; tuned: boolean; round?: boolean; result: MatchResult; tally?: Tallied }
   | ({ k: "rival"; room: string } & RivalHit)
   /** Somebody ended a match before it was decided. */
   | { k: "stopped"; game: string; mode: string; player: string }
@@ -61,4 +62,4 @@ export interface Badge { game: string; id: string }
 /** What can be practised in each game, and what somebody did already, for the window that shows it. */
 export interface Practised { when: string; /** You may change that here. */ yours: boolean; games: Record<string, { id: string; name: string; done: boolean }[]> }
 /** What somebody chose, to bring along to another device. */
-export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string> }
+export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string>; /** The name to log in with, for whoever has a PIN. */ login?: string }

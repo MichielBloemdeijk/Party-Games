@@ -39,23 +39,29 @@ export class RoundTrip<L extends string = string> {
     this.now = { id, room: "", game, laws, seconds, ...(stake && { stake }) };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */
-  ask(people: RoundPlayer[], bots: RoundPlayer[]): void {
+  ask(people: RoundPlayer[], bots: RoundPlayer[], pick?: { mode?: string; level?: string }): void {
     this.asked = true;
-    const { id, game, laws, seconds, stake } = this.now!, m = this.modeOf(game), [folder, mode] = game.split("/");
+    const { id, game, laws, seconds, stake } = this.now!, m = this.modeOf(game), [folder, base] = game.split("/");
     if (!this.send || !m) return this.roll([...people, ...bots].map((p) => p.id));
-    this.send({ id, game: folder, mode, level: m.levels?.[Math.floor(this.rng() * m.levels.length)], seconds, laws, written: this.written, people, bots, ...(stake && { stake }) });
+    const mode = pick?.mode ?? base, required = pick && m.tournament?.modes?.[mode]?.level;
+    const level = required ?? pick?.level ?? m.levels?.[Math.floor(this.rng() * m.levels.length)];
+    this.send({ id, game: folder, mode, ...(mode !== base && { variantOf: base }), level, seconds, laws, written: this.written, people, bots, ...(stake && { stake }) });
   }
   /** An answer came in. `knows` says who takes part. */
-  hear(r: RoundReport, knows: (id: string) => boolean, everybody: () => string[]): boolean {
+  hear(r: RoundReport, knows: (id: string) => boolean, everybody: () => string[], shareTeamPlaces = false): boolean {
     if (!this.now || r.id !== this.now.id || this.places) return false;
     if ("failed" in r) this.roll(everybody());
-    else if ("players" in r) this.places = this.rank(r.players.filter((p) => knows(p.id)));
+    else if ("players" in r) this.places = this.rank(r.players.filter((p) => knows(p.id)), shareTeamPlaces);
     else this.now.room = r.room;
     return true;
   }
-  /** Teammates share a place, but here everybody needs one of their own: whoever did most for the team comes first, and then luck decides. */
-  private rank(players: PlayerResult[]): Came[] {
+  private rank(players: PlayerResult[], shareTeamPlaces: boolean): Came[] {
     if (!players.some((p) => p.team > 0)) return players.map((p) => ({ id: p.id, place: p.place, ...(p.none && { none: true }) }));
+    // The game ranks teams. A pair in first place shares the first two prizes, so the next team starts at third.
+    if (shareTeamPlaces) return players.map((p) => ({
+      id: p.id, place: 1 + players.filter((other) => other.place < p.place).length, ...(p.none && { none: true }),
+    }));
+    // Individual standings break a team tie by contribution, then by luck.
     const luck = new Map(players.map((p) => [p.id, this.rng()]));
     return [...players].sort((a, b) => a.place - b.place || b.score - a.score || a.falls - b.falls || luck.get(a.id)! - luck.get(b.id)!).map((p, i) => ({ id: p.id, place: i + 1 }));
   }

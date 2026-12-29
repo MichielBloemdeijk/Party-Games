@@ -26,14 +26,17 @@ Friends on the same network scan the code in the main menu or the lobby with the
 
 - **War or Campaign?** Both have all other games in them, take one evening or a few days, and are saved after every step. In War you pick one planet per turn, so everybody can join at once. The Campaign is a mode of Flare: you move all your fleets over a large map, which takes more thinking.
 - **No time for a war?** Last Battle under One game is only the end of one, in about five minutes. A war that you saved waits until you go back.
-- **Watch on TV.** Open `/?watch` on a big screen, or pick the TV icon in the main menu. Choose a channel to watch without taking a seat. In Party, War and Flare the screen follows the players into the next game and back. When you see **Auto**, tap it to choose who the camera follows. **Channels** takes you back to the list.
+- **Party or One game?** In [Party](games/party/README.md) you can vote together each round or plan a **Tournament** with a playlist and one final score. Friends tap **Party** to join the same room. **One game** opens the browser for a standalone match.
+- **Watch on TV.** Open `/?watch` or tap the TV icon. Choose **Full screen**, then **Auto TV** for a projector. You can bookmark `/?watch=auto` and open it before anyone starts. Friends can scan the join code while the TV waits. It switches between live games and stays for close finishes and replays.
+- **Pick a channel.** **Stay here** keeps the current game on screen. **Auto TV** resumes switching, **Next** jumps to another live game, and **Channels** opens the guide. The camera button lets you follow one player inside a game. In Party, War and Flare the screen follows the players into the next game and back. Watching takes no player seat.
 - **Every game has its own lobby**, and all can be played at the same time. The main menu shows who is where, and brings you back to where you were.
 - **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, or does nothing for a minute in the lobby, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
 - **The lobby is a place.** Everybody who joins walks around in it while you wait, by tapping the ground or with WASD. You can wave, dance, cheer, jump and bump into each other.
 - **Menus work by touch, mouse, keyboard and controller.**
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.
 - **You stay the same player**, also after closing the browser. If your connection drops, you stay in the match for 15 seconds and carry on where you were. After that you still get your score back, as long as the match lasts. In Flare the computer plays for you until you return.
-- **To play on another device**, open **Settings** in the main menu on your first device and press **Show code**. Keep it private. On the other device, replace the code in **Settings** with yours and press **Use**. Do this too when the address of the games changes, because browsers remember you per address.
+- **Your name and a PIN of four digits** are how you log in. The first time you choose the PIN yourself. With the same name and PIN you are the same player on every device, with your ship, prizes and matches. You need them again when the address of the games changes, because browsers remember you per address. You can also play without a name and log in later.
+- **Forgot your PIN?** On a device where you are still logged in, choose a new one in **Settings**. Otherwise the person with the server runs `npm run forget-pin <name>`, and then you choose a new one when you log in.
 
 ## Work on it
 

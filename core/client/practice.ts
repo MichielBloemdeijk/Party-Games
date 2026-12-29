@@ -6,6 +6,7 @@ import { frame, screenSize, setFrame, told } from "./frame.ts";
 import { again, clamp, head, type Action, type Frame, type Someone } from "./game-bits.ts";
 import { sign, signFor } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
+import { hint, hintsNow, padOn } from "./pad.ts";
 import { lawsNow, now, sayReady, stakeOf } from "./session.ts";
 
 // Practice before a match: the game in a small window, with what to do next to it and who is ready below it. Every game gives a Lesson
@@ -37,7 +38,8 @@ class Around {
   private readonly word = el("b");
   private readonly wait = el("small");
   private readonly undo = el("em", {}, sign("turn"), el("span", {}, "Undo"));
-  private readonly button = el("button", { type: "button", className: "ready" }, el("span", {}, el("i", { className: "tick" }), this.word, key("Enter")), this.wait, this.undo);
+  private readonly enter = key("Enter");
+  private readonly button = el("button", { type: "button", className: "ready" }, el("span", {}, el("i", { className: "tick" }), this.word, this.enter), this.wait, this.undo);
   /** Ready does not mean that you have to stop. */
   private readonly more = el("p", { className: "more", hidden: true }, "Keep playing!");
   private readonly stamp = el("div", { className: "got", hidden: true }, el("i", { className: "burst" }), el("b", {}, "You got it!"));
@@ -64,6 +66,7 @@ class Around {
       e.preventDefault(); e.stopImmediatePropagation();
       if (!e.repeat) this.toggle();
     }, true);
+    addEventListener("pad-ready", (e) => { if (this.on && !away()) { e.preventDefault(); this.toggle(); } });
   }
   /** The small window is what people see now. */
   get on(): boolean { return this.stage === "opening" || this.stage === "on" || this.stage === "closing"; }
@@ -166,7 +169,7 @@ class Around {
   show(f: Frame): void {
     if (!this.lesson || !this.on) return;
     const s = now()!, { card } = f, laws = [stakeOf()?.goals?.[s.me]?.title ?? stakeOf()?.title, ...lawsNow().map((l) => l.title)].filter(Boolean).join(" · "), acts = f.actions.filter((a) => a.how ?? a.label);
-    const built = [card.name, f.touch, laws, this.shape, ...acts.map((a) => a.how ?? a.label)].join("|");
+    const built = [card.name, f.touch, hintsNow(), laws, this.shape, ...acts.map((a) => a.how ?? a.label)].join("|");
     if (built !== this.built) { this.built = built; this.build(f, acts, laws); if (this.boxed) this.place(); }
     const left = Math.max(0, Math.ceil(s.state.timer - COUNT));
     if (left !== this.second && s.state.practice === PRACTICE.on) { this.second = left; setText(this.clock, String(left)); this.tag.classList.toggle("late", left <= 10); if (left <= 5 && left > 0 && this.stage === "on") again(this.tag, "beat"); }
@@ -181,8 +184,9 @@ class Around {
     this.badge.replaceChildren(el("i", { className: "burst" }), sign(card.icon));
     setText(this.title, card.name); setText(this.goal, card.goal); setText(this.tip, card.tip ?? ""); setText(this.laws, laws);
     const longest = Math.max(7, ...card.name.split(" ").map((w) => w.length)); this.title.style.setProperty("--fit", String(Math.min(1, 10.5 / longest, 21 / card.name.length)));
-    const move = touch ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map(key));
-    this.how.replaceChildren(...(card.still ? [] : [el("div", {}, move, el("span", {}, "Move"))]), ...acts.map((a, i) => el("div", {}, touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : key(a.key), el("span", {}, a.how ?? a.label), ...(touch ? [] : [el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || "")))]))));
+    const move = touch || padOn() ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => key(hint(k))));
+    setText(this.enter, hint("Enter"));
+    this.how.replaceChildren(...(card.still ? [] : [el("div", {}, move, el("span", {}, "Move"))]), ...acts.map((a, i) => el("div", {}, touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : key(hint(a.key)), el("span", {}, a.how ?? a.label), ...(touch ? [] : [el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || "")))]))));
     // A shooter has more keys than fit below each other.
     this.how.classList.toggle("lots", acts.length > 3);
     this.root.classList.toggle("touched", touch);

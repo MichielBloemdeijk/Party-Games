@@ -1,4 +1,5 @@
 import { TEAM_NAMES } from "../../core/shared/config.ts";
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
@@ -78,6 +79,13 @@ export class HeistSim extends Match<Player, Content, Meta> {
     this.given = opts.place ?? "";
     this.contentChanged();
     this.startMatch();
+  }
+
+  tvCue(): TVCue | undefined {
+    const { stage, clock, heist } = this.state;
+    if (stage === "plan" || stage === "tally") return "break";
+    if (stage === "chase" && heist >= Math.floor(this.mode.heists) && clock <= 15) return "finish";
+    if (stage === "door" || stage === "chase" || clock <= 8) return "action";
   }
 
   get rules(): Rules { return this.content.world.main; }

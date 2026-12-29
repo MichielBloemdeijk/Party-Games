@@ -93,14 +93,31 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
 }
 
 const spot = { x: 0, y: 0, a: 0 };
-/** Seconds after you jump in before a dash takes you out again, so that one press is not both. */
+/** Seconds after you jump in before a dash or a step takes you out again, so that one press is not both. The cart often waits at the end of the rails, and you still walk that way when you jump in. */
 const SIT = 0.5;
+/** How close to the cart a dash has to come to take you in. */
+const SEAT = 0.6;
+/**
+ * Can a dash take them into the cart right now? Then this is where the cart is, and which way the dash has to go. The way is 0, 0 when any way will do.
+ * `ix` and `iy` are the way they walk. Whoever walks somewhere else wants to go there, and not into the cart.
+ */
+export function seatFor(p: Mover, ix: number, iy: number, world: MoveWorld): { x: number; y: number; dx: number; dy: number } | null {
+  if (!p.alive || p.riding || world.frozen || p.dashCd > 0 || p.dashT > 0) return null;
+  const track = world.track?.(), s = track?.cart(), R = world.rules;
+  if (!track || s === null || s === undefined) return null;
+  along(track.rails, s, spot);
+  const { x, y } = spot, dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy), walk = Math.hypot(ix, iy);
+  if (d < SEAT / 2) return { x, y, dx: 0, dy: 0 };
+  if (d > R.dashSpeed * R.dashTime || (walk > 0.1 && (ix * dx + iy * dy) / (walk * d) < 0.5)) return null;
+  for (let far = 0.1; far < d; far += 0.1) if (world.solid(Math.floor(p.x + dx / d * far), Math.floor(p.y + dy / d * far))) return null;
+  return { x, y, dx: dx / d, dy: dy / d };
+}
 /** Whoever dashes into the cart of their clan is in it, and it goes on the way they went. */
 function board(p: Mover, world: MoveWorld): boolean {
   const track = world.track?.(), s = track?.cart();
   if (!track || s === null || s === undefined || world.frozen) return false;
   along(track.rails, s, spot);
-  if (p.rail < 0 || Math.hypot(spot.x - p.x, spot.y - p.y) > 0.6) return false;
+  if (p.rail < 0 || Math.hypot(spot.x - p.x, spot.y - p.y) > SEAT) return false;
   const way = p.dashX * Math.cos(spot.a) + p.dashY * Math.sin(spot.a);
   p.riding = true; p.rail = s; p.railV = Math.abs(way) > 0.35 ? Math.sign(way) * world.rules.cartSpeed : 0;
   p.x = spot.x; p.y = spot.y; p.vx = p.vy = p.mx = p.my = p.dashT = 0; p.dashCd = SIT;
@@ -113,9 +130,9 @@ function ride(p: Mover, cmd: Command, ix: number, iy: number, world: MoveWorld, 
   if (!track || !track.rails.length) return out();
   if (cmd.dash && p.dashCd <= 0 && !world.frozen) { p.rail = -1; return out(); }
   along(track.rails, p.rail, spot);
-  const way = ix * Math.cos(spot.a) + iy * Math.sin(spot.a), clear = Math.abs(way) > 0.35, still = Math.abs(p.railV) < 0.5;
+  const way = ix * Math.cos(spot.a) + iy * Math.sin(spot.a), clear = Math.abs(way) > 0.35, still = Math.abs(p.railV) < 0.5, seated = p.dashCd > 0;
   // To the side: around a bend it just goes on, and when it stands still you step out.
-  if (push > 0.5 && !clear && still) return out();
+  if (push > 0.5 && !clear && still && !seated) return out();
   const want = push <= 0.1 || world.frozen ? 0 : (clear ? Math.sign(way) : Math.sign(p.railV)) * R.cartSpeed * (p.drawT > 0 ? R.bowSpeed : 1), more = R.cartPull * dt;
   p.railV += Math.max(-more, Math.min(more, want - p.railV));
   const here = Math.floor(p.rail), low = track.free(here - 1) ? -Infinity : here + 0.5, high = track.free(here + 1) ? Infinity : here + 0.5, to = p.rail + p.railV * dt;
@@ -124,7 +141,7 @@ function ride(p: Mover, cmd: Command, ix: number, iy: number, world: MoveWorld, 
   p.rail = Math.max(Math.min(low, p.rail), Math.min(Math.max(high, p.rail), to));
   along(track.rails, p.rail, spot);
   p.mx = (spot.x - p.x) / dt; p.my = (spot.y - p.y) / dt; p.x = spot.x; p.y = spot.y; p.vx = p.vy = 0;
-  if (end) { p.railV = p.mx = p.my = 0; if (push > 0.5) p.riding = false; }
+  if (end) { p.railV = p.mx = p.my = 0; if (push > 0.5 && !seated) p.riding = false; }
   return true;
 }
 

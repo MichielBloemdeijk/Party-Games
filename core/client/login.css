@@ -1,0 +1,21 @@
+/* Who are you? A name and a PIN: login.ts */
+.login-over { z-index: 60; overflow: auto; color: var(--cream); }
+.login-over.cover { background: radial-gradient(circle at 50% 30%, #4b2fae, #1b1240 75%); backdrop-filter: none; }
+.login { display: grid; gap: 13px; width: min(430px, 100%); box-sizing: border-box; padding: clamp(18px, 4vw, 30px); background: #302077; animation: pop .3s both; }
+.login h2 { margin: 0; font-size: clamp(27px, 7vw, 40px); line-height: 1; text-align: center; text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 3px var(--ink); }
+.login .note2 { text-align: center; text-wrap: balance; font-size: 15px; color: #e0dbff; }
+.login label { display: grid; gap: 5px; } .login label[hidden] { display: none; }
+.login label span { font: 800 14px/1 system-ui, "Segoe UI", sans-serif; color: #c9bff2; }
+.login input, .code .pin { min-width: 0; width: 100%; box-sizing: border-box; padding: 11px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); font: 400 24px/1.1 var(--fat); text-align: center; }
+.login input:focus-visible { outline: 4px solid var(--sun); outline-offset: 2px; } .login input:read-only { background: #c9bff2; }
+input.pin { -webkit-text-security: disc; letter-spacing: .35em; } input.pin::placeholder { color: #1b124055; }
+.login .said { margin: 0; min-height: 1.3em; text-align: center; text-wrap: balance; font: 800 15px/1.3 system-ui, "Segoe UI", sans-serif; color: #ffd0d8; }
+.login .gold { min-height: 62px; font-size: 26px; } .login .small { justify-self: center; min-height: 44px; }
+.login.no { animation: login-no .3s; }
+@keyframes login-no { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+@media (max-height: 520px) {
+  .login { width: min(640px, 100%); grid-template-columns: 1fr 1fr; gap: 7px 14px; padding: 12px 18px; }
+  .login :is(h2, .note2, .said) { grid-column: 1 / -1; } .login h2 { font-size: 24px; } .login .note2 { font-size: 13px; } .login .said { min-height: 0; } .login .said:empty { display: none; }
+  .login label:has(.pin):not([hidden]) ~ label:not([hidden]) { grid-column: 1 / -1; } .login input { padding: 7px 10px; font-size: 20px; } .login .gold { min-height: 46px; font-size: 20px; } .login .small { justify-self: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { .login, .login.no { animation: none; } }

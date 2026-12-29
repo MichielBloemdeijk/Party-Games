@@ -6,6 +6,7 @@ import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
 import { Session, saved, startSound } from "../../../core/client/session.ts";
@@ -42,7 +43,7 @@ let content: Content | null = null;
 
 /** Something happened, in the match or in practice. */
 function happened(f: Fx, state: ElasticState): void {
-  if (f.k === "hit" && f.id === me && touch.active) buzz(Math.min(60, 12 + f.power * 8));
+  if (f.k === "hit" && f.id === me && (touch.active || padOn())) buzz(Math.min(60, 12 + f.power * 8));
   if (f.k === "yank" && f.id === me) touch.done();
   view.event(f, state, me);
   hud.event(f, state);

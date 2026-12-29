@@ -1,4 +1,4 @@
-import { lapAt, speedOf } from "./drive.ts";
+import { lapAt, speedOf, stageOf } from "./drive.ts";
 import type { Item } from "./items.ts";
 import { lineAt, lineOf, speedAt } from "./line.ts";
 import type { Command, Player } from "./schema.ts";
@@ -18,7 +18,7 @@ export interface Brain {
   wander: number; at: number;
   /** The shortcut they want, 0 is none, and for which lap they thought about it. */
   cut: number; cutLap: number; surge: boolean; surgeLap: number;
-  boost: boolean; think: number; item: number; react: number;
+  boost: boolean; /** Seconds until they boost out of a drift, below zero when they do not, and seconds that they keep doing that. */ snap: number; snapping: number; think: number; item: number; react: number;
   /** Some are faster than others, some push more, and everybody has a favourite side of the road. These stay for the whole match. */
   self: number; bold: number; side: number;
   /** The level that everybody chose, with this one's own strong and weak points. */
@@ -26,7 +26,7 @@ export interface Brain {
   /** Seconds right behind somebody, and seconds left of an attack. */
   tail: number; attack: number;
 }
-export const newBrain = (rng: () => number, was?: Brain | null): Brain => ({ off: 0, to: 0, corner: -1, dares: true, since: 0, slip: 0, way: 1, wander: 0, at: rng() * 100, cut: 0, cutLap: -1, surge: false, surgeLap: -1, boost: false, think: 0, item: 0, react: -1, self: was?.self ?? rng() * 2 - 1, bold: was?.bold ?? rng(), side: was?.side ?? rng() * 2 - 1, k: null, tail: 0, attack: 0 });
+export const newBrain = (rng: () => number, was?: Brain | null): Brain => ({ off: 0, to: 0, corner: -1, dares: true, since: 0, slip: 0, way: 1, wander: 0, at: rng() * 100, cut: 0, cutLap: -1, surge: false, surgeLap: -1, boost: false, snap: -1, snapping: 0, think: 0, item: 0, react: -1, self: was?.self ?? rng() * 2 - 1, bold: was?.bold ?? rng(), side: was?.side ?? rng() * 2 - 1, k: null, tail: 0, attack: 0 });
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const NOTHING: Command = { steer: 0, gas: true, brake: false, drift: false, boost: false, item: false, help: false };
@@ -101,7 +101,7 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
     // Done when the car goes where the road goes after the corner. The good ones hold it a moment longer when the next colour is close.
     const ends = c && c.dir === p.drift && to < v * 0.3 ? to + c.long : 0, left = turn(spot(main, now + Math.max(8, ends)).a - go) * p.drift, stage = [R.stage1, R.stage2, R.stage3].find((n) => n > p.spark) ?? 0, close = stage - p.spark < 0.22 * K.drift && stage > 0;
     cmd.drift = b.since < 0.2 || (left > (close ? -0.12 : 0.05) && inside > (close ? -1.4 : -0.7));
-    if (!cmd.drift) b.since = 0;
+    if (!cmd.drift) { b.since = 0; if (stageOf(R, p.spark) && p.power > R.boostFrom + 4 && sim.rng() < K.boost * 0.9) b.snap = 0.03 + K.react * 0.5 * sim.rng(); }
   } else {
     cmd.steer = clamp(want / most, -1, 1);
     if (b.dares && c && b.since > 0.35 && v > R.driftFrom + 4 && to < v * 0.2 && to + c.long > v * 0.45) { cmd.drift = true; cmd.steer = c.dir * Math.max(0.5, cmd.steer * c.dir); b.since = 0; }
@@ -111,13 +111,15 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
 
   // ---- the battery
   let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, speedAt(t, b.dares ? line.slide : line.fast, now + d));
-  const last = lap >= s.laps - 1, rich = p.power > 78, spill = p.power > 97 - 12 * K.boost, room = !cmd.brake && open > v + (spill ? -7 : rich ? -3 : p.power > 60 ? 0.5 : 3) && (spill || Math.abs(cmd.steer) < (rich ? 0.95 : 0.75)), keep = last ? 0 : 8 * K.boost;
+  const last = lap >= s.laps - 1, rich = p.power > 78, spill = p.power > 97 - 12 * K.boost, room = !cmd.brake && open > v + (spill ? -10 : rich ? -6 : p.power > 50 ? -3 : 1) && (spill || Math.abs(cmd.steer) < (rich ? 0.95 : 0.75)), keep = last ? 0 : 34 * K.boost;
   if (b.react >= 0) { cmd.boost = sim.ranks.time >= b.react && sim.ranks.time < b.react + 0.35 && K.boost > 0.4; if (sim.ranks.time > b.react + 0.35) b.react = -1; }
   else {
     // Good ones boost when they are slow and the road is free. Others when they think of it.
     const good = (b.attack > 0 && p.power > R.boostFrom + 4 && room) || p.power > keep + 12 && room && (v < R.top * 1.12 || p.surge > 0 || p.power > 55), stop = p.power < keep * 0.5 || !room;
     if (!b.boost && good && sim.rng() < dt * (0.6 + 6 * K.boost) * (b.attack > 0 ? 3 : 1)) b.boost = true; else if (b.boost && stop) b.boost = false;
-    cmd.boost = b.boost;
+    // Who knows how lets go of the key in a drift, and boosts out of it for a push that costs nothing.
+    if (b.snap >= 0 && !p.drift && (b.snap -= dt) < 0 && !cmd.brake) b.snapping = 0.45;
+    b.snapping = Math.max(0, b.snapping - dt); cmd.boost = b.snapping > 0 || (b.boost && !(p.drift && K.boost > 0.4));
   }
 
   // ---- what they hold
@@ -157,6 +159,12 @@ function place(sim: RaceSim, id: string, p: Player, b: Brain, now: number, v: nu
       const w = spot(main, x.s), lat = (x.y - w.y) * Math.cos(w.a) - (x.x - w.x) * Math.sin(w.a), far = Math.abs(lat - lineAt(t, line, x.s) - b.side * 3) + d * 0.02;
       if (far < least) { least = far; to = lat - lineAt(t, line, x.s); }
     }
+  }
+  // Nothing else to do: a small battery is worth a little steering. And whoever is brave and has some boost leans on the one next to them.
+  if (near === 26 && to === b.side * 1.3) for (const [i, c] of t.cells.entries()) { const d = ahead(t, now, c.s); if (d > 6 && d < 42 && s.cells[i] !== "1" && p.power < 92) { to = c.lat - lineAt(t, line, c.s); break; } }
+  if (b.bold > 0.55 && p.power > 34 && v > 30) for (const o of sim.ranks.list) {
+    const q = o === id ? undefined : s.players.get(o); if (!q || q.path || q.back > 0 || q.ghost > 0 || q.safe > 0) continue;
+    const d = ahead(t, now, lapAt(t, q)), gap = q.lat - p.lat; if (d > -1.5 && d < 3.5 && Math.abs(gap) > 2 && Math.abs(gap) < 5.5 && sim.rng() < 0.3) { to = q.lat - lineAt(t, line, now); b.attack = Math.max(b.attack, 0.7); break; }
   }
   for (const o of s.things.values()) {
     if (o.kind !== "cone") continue;

@@ -1,11 +1,12 @@
 import { defineGame } from "../../core/shared/game.ts";
 import { store } from "./library.ts";
-import { IDLE, Input } from "./schema.ts";
+import { IDLE, Input, type Fx } from "./schema.ts";
 import { PartySim } from "./sim.ts";
 
 /** Every minigame is a mode. The name of this folder is the name of its room and its page. */
 export default defineGame({
   store, bots: 5,
+  tvEvents: ["out", "greet"] satisfies Fx["k"][],
   input: Input,
   sanitize: { mx: [-1, 1], my: [-1, 1] },
   idle: IDLE,

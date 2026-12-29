@@ -114,7 +114,7 @@ export function playCampaign(job: Job): Outcome {
   if (sim.camp && sim.stage === "over") {
     const s = sim.camp.state, t = sim.story, who = sim.people.map((p) => p.id), heard = harbour.loot.ledger.heard;
     if (job.people && !heard.length) wrong("the ship never heard about a chapter");
-    if (new Set(heard).size !== harbour.loot.ledger.waiting.length) wrong("a chapter came to the ship twice");
+    if (new Set(heard).size !== harbour.loot.ledger.session) wrong("a chapter came to the ship twice");
     out.wonder = Object.values(s.wonders).reduce((a, n) => a + n, 0);
     out.twice = s.emperor === s.standing;
     out.winner = sim.people[s.emperor].name + (out.twice ? "" : ` and ${sim.people[s.standing].name}`);

@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import type { ClassDef, Content, ObstacleDef, WeaponDef } from "./spec.ts";
 import { defaultContent } from "./library.ts";
@@ -98,6 +99,11 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   }
 
   // ---------------------------------------------------------------- lookups
+
+  tvCue(): TVCue | undefined {
+    // Even the timing of a knockout can reveal what happened behind a wall.
+    if (this.mode.sight) return "quiet";
+  }
 
   get rules() { return this.content.world.main; }
   solidAt(x: number, y: number): boolean {

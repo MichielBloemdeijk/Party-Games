@@ -19,6 +19,8 @@ export const TRICKS: Record<string, (s: BusSim, p: Player) => Command> = {
   presser: (s, p) => { const all = s.state.what === STOP && s.state.lit < 0 ? [buttonAt(0, s.state.long, s.state.wide, s.state.wheels.length)] : [s.state.lit, s.state.lit2].filter((b) => b >= 0).map((b) => buttonAt(b, s.state.long, s.state.wide, s.state.wheels.length)); return { ...to(p, nearest(p, all.length ? all : buttons(s))), a: s.state.what === LIT || !!p.up && every(s, 6) }; },
   /** Always runs at the wheel, and swings from side to side in it. */
   driver: (s, p) => (p.seat ? { ...IDLE, my: every(s, 3) ? 1 : -1 } : to(p, nearest(p, [...s.state.wheels].map((_, i) => seatAt(i, s.state.long))))),
+  /** Only picks up suitcases and throws them. */
+  porter: (s, p) => { if (p.seat) return IDLE; const at = p.bag ? [...s.state.wheels].map((_, i) => seatAt(i, s.state.long)) : [...s.state.cases].filter((c) => !c.up && !c.who).map((c) => [c.x, c.y] as const); return at.length ? { ...to(p, nearest(p, at)), a: s.state.what === STOP || every(s, 5) } : IDLE; },
   /** Runs at the nearest person and shoves. */
   shover: (s, p) => { if (p.seat) return { ...IDLE, my: every(s, 3) ? 1 : -1 }; const list = s.in.filter(([, q]) => q !== p && !q.up && !q.seat).map(([, q]) => [q.x, q.y] as const); return list.length ? { ...to(p, nearest(p, list)), b: every(s, 8) } : IDLE; },
 };
@@ -57,7 +59,7 @@ export function playMatch(content: Content, mode: string, level: string, seed: n
   return {
     places: ids.map((id) => result?.players.find((p) => p.id === id)?.place ?? 0), points: ids.map((id) => s.players.get(id)!.kos), seconds: result?.seconds ?? 0, result, sim, leads, half, away: away / all, helpless: helpless / all,
     stints: ids.map((id) => sim.meta.get(id)!.did.drove), stops: fx.filter((f) => f.k === "ding").length, thrown: outs.length, held: sum("stay"), empty: empty / ticks,
-    won: { wheel: sum("wheel"), stop: outs.reduce((n, f) => n + (f.k === "out" ? f.points : 0), 0), rest: sum("stay") + sum("shove") + sum("swing") }, ...{ seats: stints.length },
+    won: { wheel: sum("wheel"), stop: outs.reduce((n, f) => n + (f.k === "out" ? f.points : 0), 0), rest: sum("stay") + sum("shove") + sum("swing") + sum("case") }, ...{ seats: stints.length, fx },
   };
 }
 

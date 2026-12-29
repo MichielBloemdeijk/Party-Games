@@ -25,6 +25,82 @@ const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
 // The main menu shows which match goes on, so only one of these can go on at a time.
 describe.concurrent("a match that others can join", () => {
+  inOrder("Auto TV waits for the first game, pins in place and switches without taking a seat", async ({ expect, onTestFinished }) => {
+    // Other journeys visit Ship and join Splat. Only these two matches should be on air here.
+    const { url, port, close } = await openSite(["splat", "crumble"]);
+    onTestFinished(close);
+    const device = await browser!.newContext(), tv = await device.newPage(), errors: string[] = [], players: Room[] = [];
+    tv.on("pageerror", e => errors.push(e.message));
+    const join = async (id: string) => {
+      const room = await new Client(`ws://localhost:${port}/play/${id}`).join(id, { name: "Player" });
+      players.push(room); room.onMessage("*", () => {}); room.send("match", { start: true });
+      return room;
+    };
+    const press = (name: string) => tv.getByRole("button", { name, exact: true }).click();
+    const screen = tv.locator(".channel-screen");
+    try {
+      await tv.goto(url + "/?watch");
+      await press("Watch Auto TV");
+      await tv.getByText("Waiting for a match").waitFor();
+      expect(await screen.count()).toBe(0);
+      const length = await tv.evaluate(() => history.length), a = await join("splat");
+      await screen.waitFor();
+      await tv.frameLocator(".channel-screen").locator("body.watch").waitFor();
+      expect(await screen.getAttribute("src")).toContain("/splat?watch");
+      await press("Stay here");
+      const saved = await screen.elementHandle();
+      expect(tv.url()).toBe(url + "/?watch=splat");
+      const b = await join("crumble");
+      await press("Auto TV");
+      await tv.getByRole("button", { name: "Next" }).waitFor();
+      expect(await saved!.evaluate(frame => frame.isConnected)).toBe(true);
+      await press("Next");
+      await expect.poll(() => screen.getAttribute("src")).toContain("/crumble?watch");
+      const { games } = await (await fetch(url + "/games")).json();
+      expect([games.splat.people, games.crumble.people, await screen.count()]).toEqual([1, 1, 1]);
+      b.send("match", { lobby: true });
+      await expect.poll(() => screen.getAttribute("src")).toContain("/splat?watch");
+      expect(await tv.evaluate(() => history.length)).toBe(length);
+      a.send("match", { lobby: true });
+      await tv.getByText("Waiting for a match").waitFor();
+      await press("Channels");
+      await tv.locator(".station").first().waitFor();
+      expect(tv.url()).toBe(url + "/?watch");
+      expect(errors).toEqual([]);
+    } finally { await device.close(); await Promise.all(players.map(room => room.leave())); }
+  }, 100_000);
+
+  inOrder("Party explains both choices and brings a friend straight to the host's tournament", async ({ expect }) => {
+    const host = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
+    const guest = await browser!.newContext();
+    try {
+      const page = await host.newPage(), friend = await guest.newPage(), errors: string[] = [];
+      for (const p of [page, friend]) p.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(url + "/?as=planner"); await start(page);
+      await page.getByRole("button", { name: "Done" }).tap({ timeout: 30_000 }); await dockReady(page);
+      const party = page.locator('.tile[data-place="party"]'), war = page.locator('.tile[data-place="war"]');
+      expect(await war.evaluate((el) => el.clientHeight)).toBeGreaterThan(await party.evaluate((el) => el.clientHeight));
+      await party.tap();
+      const choice = page.getByRole("dialog", { name: "How do we play?" });
+      await choice.getByRole("button", { name: /^Vote each round/ }).waitFor();
+      await page.screenshot({ path: "test-results/party-choices.png" });
+      await page.goBack(); await choice.waitFor({ state: "hidden" });
+      await party.tap();
+      await choice.getByRole("button", { name: /^Tournament/ }).tap();
+      await page.getByRole("button", { name: "Start tournament" }).waitFor();
+      expect(page.url()).toBe(url + "/party?as=planner");
+      await friend.goto(url + "/?as=friend"); await start(friend);
+      await friend.getByRole("button", { name: "Done" }).click({ timeout: 30_000 });
+      await friend.locator('.tile[data-place="party"] i:not(:empty)').waitFor();
+      await friend.locator('.tile[data-place="party"]').click();
+      await friend.getByRole("dialog", { name: "Tournament" }).waitFor();
+      expect(await friend.getByRole("button", { name: "Start tournament" }).count()).toBe(0);
+      await page.getByRole("button", { name: "Back to Party" }).tap();
+      await friend.locator("dialog.tourney").waitFor({ state: "hidden" });
+      expect(errors).toEqual([]);
+    } finally { await guest.close(); await host.close(); }
+  }, 120_000);
+
   inOrder("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
     const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
     try {
@@ -60,6 +136,29 @@ describe.concurrent("a match that others can join", () => {
       expect(errors).toEqual([]);
     } finally { await guest.close(); await host.close(); }
   }, 180_000);
+
+  inOrder("a host can put two different Splat rounds on a tournament playlist from a phone", async ({ expect }) => {
+    const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    try {
+      const { page, errors } = await visit(device, url + "/party?as=planner");
+      const tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
+      await tap("Tournament");
+      await page.getByLabel("Find a game").fill("Capture the Flag");
+      await tap("Add Splat"); await tap("Capture the Flag"); await tap("Map"); await tap("Dry Crossing");
+      await tap("Rules"); await tap("1:30"); await tap("Add round");
+      await page.getByLabel("Find a game").fill("Splat");
+      await tap("Add Splat"); await tap("Gun Game"); await tap("Map"); await tap("Main Street");
+      await tap("Add round"); await tap("Playlist");
+      await tap("Edit Splat, row 2"); await tap("Rules"); await tap("1:00"); await tap("Save changes");
+      const row = (n: number) => page.locator(".round-name").nth(n).innerText();
+      await expect.poll(() => row(1)).toMatch(/Gun Game\s+Main Street · 1:00/i);
+      expect(await row(0)).toMatch(/Capture the Flag\s+Dry Crossing · 1:30/i);
+      await page.screenshot({ path: "test-results/tournament-playlist.png" });
+      await tap("Remove Splat, row 2"); await tap("Remove Splat, row 1"); await tap("Back to Party");
+      await page.locator("dialog.tourney").waitFor({ state: "hidden" });
+      expect(errors).toEqual([]);
+    } finally { await device.close(); }
+  }, 90_000);
 
   inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
@@ -166,36 +265,29 @@ describe.concurrent("the first game", () => {
     expect(await myName(second)).toBe("Nomad");
     await first.close();
 
-    // Another device has its own player, until somebody types the code there.
     const other = await browser!.newContext(), { page: phone } = await visit(other, url + `/${game}`);
     // The other page hears of it a moment later.
     await expect.poll(() => second.locator("#menu .who:not(.bot)").count(), { timeout: 10_000 }).toBe(2);
+    // Another device has its own player, until somebody logs in there.
     await second.goto(url); await phone.goto(url);
     await start(second); await start(phone);
-    await second.getByRole("button", { name: "Settings" }).click();
-    const playerCode = second.getByLabel("Player code");
-    expect(await playerCode.getAttribute("type")).toBe("password");
-    await second.getByRole("button", { name: "Show code" }).click();
-    expect(await playerCode.getAttribute("type")).toBe("text");
-    const code = await playerCode.inputValue();
-    await playerCode.fill("wrong");
-    await second.getByRole("button", { name: "Close", exact: true }).click();
-    await second.getByRole("button", { name: "Settings" }).click();
-    expect(await playerCode.getAttribute("type")).toBe("password");
-    expect(await playerCode.inputValue()).toBe(code);
+    const logIn = async (page: Page, sure: string) => {
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.locator(".account").getByRole("button", { name: "Log in" }).click();
+      await page.getByLabel("Your name", { exact: true }).last().fill("nomad");
+      await page.getByLabel("PIN", { exact: true }).fill("2468");
+      await page.getByRole("button", { name: "Let's go" }).click();
+      if (sure) { await page.getByLabel("PIN once more").last().fill("2468"); await page.getByRole("button", { name: sure }).click(); }
+    };
+    await logIn(second, "Make it mine");
+    await second.locator(".login").waitFor({ state: "detached" });
     await second.goto(`${url}/${game}`); await second.locator("#menu .big").waitFor({ timeout: 60_000 });
-    await phone.getByRole("button", { name: "Settings" }).click();
-    await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
-    await phone.getByRole("button", { name: "Use", exact: true }).click();
-    await phone.getByText("Nobody has played with this code yet").waitFor();
-    await phone.getByLabel("Player code").fill(code.toLowerCase());
     // The page saves who you are now and then loads itself again. Going somewhere else before that is done can hang.
-    await Promise.all([phone.waitForEvent("load", { timeout: 60_000 }), phone.getByRole("button", { name: "Use", exact: true }).click()]);
-    await phone.waitForFunction(() => Object.values(localStorage).includes("Nomad"));
+    await Promise.all([phone.waitForEvent("load", { timeout: 60_000 }), logIn(phone, "")]);
     await phone.goto(`${url}/${game}`);
     await second.locator(".notice", { hasText: "somewhere else" }).waitFor({ timeout: 30_000 });
     await phone.locator("#menu .big").waitFor({ timeout: 60_000 });
-    await expect.poll(() => myName(phone)).toBe("Nomad");
+    await expect.poll(() => myName(phone)).toBe("nomad");
     expect(await phone.locator("#menu .who:not(.bot)").count()).toBe(1);
     await device.close(); await other.close();
   }, 180_000);

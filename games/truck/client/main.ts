@@ -1,3 +1,4 @@
+import { openPane } from "../../../core/client/records.ts";
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
@@ -5,12 +6,14 @@ import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
+import { steer } from "../../../core/client/steer.ts";
 import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { countryOf } from "../country.ts";
-import { gripOf, stepRig, type DriveWorld, type Rig } from "../drive.ts";
+import { gripOf, ropeOf, stepRig, type DriveWorld, type Rig } from "../drive.ts";
 import { store } from "../library.ts";
 import { lessonOf, stepOf } from "../practice.ts";
 import { IDLE, Input, PREDICTED, type Command, type Fx, type Player, type TruckState } from "../schema.ts";
@@ -52,6 +55,8 @@ controls.onKey = (code) => {
   if (/^Digit[123]$/.test(code) && state.stage === "rest") hud.stop.pick = Number(code.slice(5));
 };
 startSound(initTones);
+// Between two shifts a controller chooses in the shop.
+steer({ root: () => (state.stage === "rest" && !menu.visible && !openPane() && !hud.stop.root.hidden ? hud.stop.root : null), back: () => {} });
 document.getElementById("menu")!.addEventListener("click", (e) => { if (controls.touching && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
@@ -64,7 +69,7 @@ function happened(f: Fx, on: TruckState, c: Content): void {
   const self = on.players.get(me), kind = on.trailers.get(on.players.get(f.id)?.trailer ?? "")?.kind ?? "";
   view.event(f, me); hud.event(f, on, c, country(), me);
   hear(f, me, self ? Math.hypot(f.x - self.x, f.y - self.y) : 0, c.loads[kind]?.trick === "chords");
-  if (controls.touching && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) buzz(35);
+  if ((controls.touching || padOn()) && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) buzz(35);
 }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state, content); } });
 
@@ -78,6 +83,7 @@ let mine: any = null, last = performance.now(), gas = 0;
 const world: DriveWorld = {
   get rules() { return content!.world.main; }, get country() { return country(); }, get frozen() { return state.phase !== "playing" || state.stage !== "shift"; },
   get loads() { return content!.loads; }, get gear() { return content!.gear; }, get grip() { return gripOf(state.weather); }, get wind() { return state.wind; },
+  get rope() { return ropeOf(state.trailers.get(state.players.get(me)?.trailer ?? "")); },
 };
 const glide = new Glide(), steady = new Steady(), pickup = new Pickup(); view.scene.add(pickup.obj);
 const exact = (p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), dir: predict.value(p, "dir"), tail: predict.value(p, "tail"), ox: predict.value(p, "ox"), oy: predict.value(p, "oy"), sway: predict.value(p, "sway"), v: predict.value(p, "v"), steer: predict.value(p, "steer"), burn: p.burn });
@@ -110,6 +116,8 @@ function frame(now: number): void {
   for (let i = 0; i < steps; i++) {
     const d: Command = lesson ? { ...IDLE } : input.data;
     d.steer = busy ? 0 : Math.fround(controls.steer * mirror); d.gas = busy ? 0 : controls.gas;
+    // The dock stops you, and everybody still pushes backwards at that moment.
+    const came = view.show.arrivals.mine; if (came >= 0 && came < 1.3 && d.gas < 0) d.gas = 0;
     d.boost = !busy && controls.down("boost"); d.hook = !busy && controls.down("hook"); d.honk = !busy && controls.down("honk"); d.pick = state.stage === "rest" ? hud.stop.pickFor(state.shift) : 0;
     gas = d.gas;
     if (lesson) { between.keep(lesson.sim.state.players, STEP); practice.step(d, STEP); Object.assign(input.data, IDLE); }
@@ -120,13 +128,14 @@ function frame(now: number): void {
   menu.update(state as never, content! as never, me); if (menu.visible) garage.update(content!, state.players.get(me));
   help.set(rulesOf(c, controls.touching));
   const wide = !lesson && (!self.inGame || state.phase === "lobby" || state.phase === "results"), to = goal(self);
-  view.goal = to; view.touch = controls.touching;
-  pickup.update(on, country(), self, self.inGame && view.country ? pos(me, self) : null, dt);
+  view.goal = to; view.touch = controls.touching; { const [id, q] = lesson?.sim.prey && !self.trailer ? [...on.players].find(([, o]) => o === lesson!.sim.prey)! : []; view.prey = q ? pos(id!, q) : null; }
+  // First look at what you brought, and then at what is next.
+  const came = view.show.arrivals.mine; pickup.update(on, country(), self, self.inGame && view.country && !view.prey && !(came >= 0 && came < 1.2) ? pos(me, self) : null, dt);
   view.update(on, c, me, pos, gas, dt, wide);
   if (content!.modes[state.mode]?.winBy === "none") replay.clear();
   else replay.frame(state, view.camera, view.renderer);
   hud.step = lesson ? stepOf(lesson.sim, me, view.backing >= 0) : "";
-  hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt);
+  hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt); view.hand = hud.hand;
   // With the lights out you see your truck and a bit of road, and who is parking looks behind it.
   if (self.inGame) { const s = pos(me, self), far = view.backing >= 0 ? -8 : 9, at = view.screen(s.x + Math.cos(s.dir) * far, s.y + Math.sin(s.dir) * far, 1); if (at) lightAt(at); }
   engine.update(self.inGame ? pos(me, self).v : 0, gas, self.burn, on.phase === "playing" && self.inGame, dt);

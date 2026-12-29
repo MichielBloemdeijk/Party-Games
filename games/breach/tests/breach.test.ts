@@ -172,6 +172,18 @@ test("nobody can see or hear more of the other side than they should", () => {
   expect(ann.alive).toBe(true);
 });
 
+test("the TV cue ignores a private peek and follows the wall and last stand clocks", () => {
+  const { sim, rich, toForge, order, open } = match();
+  rich(); toForge(); order("peek");
+  expect(sim.tvCue()).toBe("quiet");
+  sim.state.timer = sim.mode.prepare - 4;
+  expect(sim.tvCue()).toBe("action");
+  open();
+  expect(sim.tvCue()).toBeUndefined();
+  sim.state.timer = sim.mode.prepare + sim.mode.fight + sim.mode.collapse - 5;
+  expect(sim.tvCue()).toBe("finish");
+});
+
 test("the TV gets just the wall even during a peek, then the common map and its changes", () => {
   const { sim, ann, rich, toForge, order, open } = match();
   const screen: PublicMap[] = [], late: PublicMap[] = [], off = sim.publicView((m) => screen.push(m));
@@ -436,9 +448,33 @@ test("rage hits people harder with a sword, but not with an arrow", () => {
 
 test("whoever is knocked out by another clan drops loot, but only after the wall fell", () => {
   const { sim, open } = match();
+  const loot = sim.rules.koLoot;
   open(); expect(sim.state.sacks.size).toBe(0);
   sim.hurt("bob", 999, "ann");
-  expect([...sim.state.sacks.values()].map((q) => [q.wood, q.stone, q.iron, q.gem])).toEqual([[2, 2, 2, 0]]);
+  expect([...sim.state.sacks.values()].map((q) => [q.wood, q.stone, q.iron, q.gem])).toEqual([[loot, loot, loot, 0]]);
+});
+
+test("whoever breaks a core gives the whole clan an extra life in the last stand, also who was out", () => {
+  const { sim, fx, ann, bob, run, open } = match((c) => { c.modes.clans.teams = 3; });
+  const cy = sim.addPlayer("cy", "cy"), al = sim.addPlayer("al", "al");
+  Object.assign(cy, { inGame: true, team: 3 }); sim.spawn("cy");
+  Object.assign(al, { inGame: true, team: 1 }); open();
+  (sim as any).hitCore(2, 999, ann.x, ann.y, "ann");
+  expect(fx.filter((f) => f.k === "core")).toEqual([{ k: "core", team: 2, by: 1 }]);
+  (sim as any).hitCore(1, 999, bob.x, bob.y, "cy");
+  Object.assign(al, { alive: false, lives: 0 });
+  sim.state.timer = sim.mode.prepare + sim.mode.fight; run(DT * 2);
+  // Clan 2 broke nothing, clan 1 lost its core but broke one, and clan 3 kept its core and broke one.
+  expect([bob.lives, ann.lives, al.lives, cy.lives]).toEqual([0, 1, 1, 4]);
+  run(sim.rules.standBack + 0.1);
+  expect([al.alive, al.lives]).toEqual([true, 0]);
+});
+
+test("nobody comes back inside something that an enemy built at their core", () => {
+  const { sim, ann } = match(), at = { x: ann.x, y: ann.y };
+  (sim as any).set(cell(sim, at.x, at.y), built(2, "barricade")); sim.spawn("ann");
+  expect(passable(sim.at(ann.x, ann.y), 1)).toBe(true);
+  expect(Math.hypot(ann.x - at.x, ann.y - at.y)).toBeLessThan(2);
 });
 
 test("a bot walks out of the blast of a bomb", () => {
@@ -454,6 +490,30 @@ test("a bot walks out of the blast of a bomb", () => {
   expect(move.my).toBeCloseTo(0);
 });
 
+test("good bots fetch the treasure, dig at a core from inside a barricade, and let the others fight first in the last stand", () => {
+  const { sim, open } = match((c) => { for (const b of Object.values(c.bots)) b.tricks = 1; c.modes.clans.teams = 3; });
+  const bot = sim.addPlayer("bo", "bo", true), b = newBrain(rngFrom(1)), { w } = sim.cave, plan = () => { b.plan = 0; b.want = 0; return botThink(sim, "bo", bot, b, DT); };
+  Object.assign(bot, { inGame: true, team: 1 });
+  sim.spawn("bo"); open();
+  // Next to a treasure.
+  const chest = sim.cave.chests[0], near = [chest - 1, chest + 1, chest - w, chest + w].find((i) => sim.known[1][i] === CELL.FLOOR)!;
+  for (const [id, p] of sim.state.players) if (id !== "bo") Object.assign(p, sim.cave.cores[p.team]);
+  Object.assign(bot, { x: near % w + 0.5, y: Math.floor(near / w) + 0.5 }); plan();
+  expect(sim.known[1][b.path.at(-1)!]).toBe(CELL.CHEST);
+  // Next to their core, with somebody around.
+  const theirs = sim.cave.cores[2], front = sim.cave.spot(2, 5.5, sim.cave.mid + 0.5);
+  sim.state.piles.fill(20); for (const i of sim.cave.chests) sim.known[1][i] = CELL.FLOOR;
+  Object.assign(bot, front); b.ordered = 99; const { act } = plan();
+  expect([KINDS[act - 1], Math.hypot(theirs.x - bot.x, theirs.y - bot.y) < 2.6]).toEqual(["barricade", true]);
+  // With two other clans in the last stand they wait, and with one they don't.
+  const cy = sim.addPlayer("cy", "cy");
+  Object.assign(cy, { inGame: true, team: 3 }); sim.spawn("cy");
+  sim.state.cores.fill(0); sim.state.safe = 0.9; sim.state.piles.fill(0); sim.state.timer = sim.mode.prepare + sim.mode.fight + 1;
+  Object.assign(bot, { x: w / 2, y: sim.cave.h / 2 }); plan();
+  expect(b.hold).toBe(true);
+  cy.alive = false; plan();
+  expect(b.hold).toBe(false);
+});
 test("bots dig, forge, build and finish whole matches on every difficulty", () => {
   for (const [i, level] of ["easy", "medium", "hard"].entries()) {
     const sim = new BreachSim({ rng: rngFrom(i + 5) });

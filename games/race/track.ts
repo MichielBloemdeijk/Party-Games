@@ -62,6 +62,8 @@ export interface Path {
 }
 export interface Pad { path: number; s: number; side: number; x: number; y: number; z: number; a: number }
 export interface Box { path: number; s: number; x: number; y: number; z: number; row: number }
+/** A small battery on the road, `lat` metres right of the middle. */
+export interface Cell { s: number; lat: number; x: number; y: number; z: number; a: number }
 export interface Surge { s: number; long: number; lat: number }
 export interface Cut { from: number; to: number; name: string }
 export interface Track {
@@ -72,7 +74,7 @@ export interface Track {
   paths: Path[];
   /** By path number minus one. */
   cuts: Cut[];
-  pads: Pad[]; boxes: Box[]; surges: Surge[];
+  pads: Pad[]; boxes: Box[]; cells: Cell[]; surges: Surge[];
   wings: { from: number; to: number }[];
   jumps: { path: number; s: number; long: number; high: number; hole: number }[];
   /** Metres from the start line for a place such as 3.5. */
@@ -194,7 +196,22 @@ function build(def: TrackDef): Track {
     for (const p of c.boxes ?? []) addBoxes(number, p.part * q.length, p.count);
   }
   const surges = def.surges.map((z) => { const s = where(z.at); return { s, long: z.long, lat: z.side }; });
-  return { def, length: L, paths, cuts, pads, boxes, surges, wings: def.wings.map((p) => ({ from: where(p.from), to: where(p.to) })), jumps, where };
+  return { def, length: L, paths, cuts, pads, boxes, cells: cellsOf(main, pads, boxes, surges), surges, wings: def.wings.map((p) => ({ from: where(p.from), to: where(p.to) })), jumps, where };
+}
+
+/** Metres between two small batteries, how many are in a row, and how much room there is between rows. */
+const CELL = 15, ROW = 6, REST = 70;
+/** On long straights there is a snake of small batteries, so there is something to steer for. They stay away from everything else on the road. */
+function cellsOf(q: Path, pads: Pad[], boxes: Box[], surges: Surge[]): Cell[] {
+  const list: Cell[] = [], long = q.length, gap = (a: number, b: number) => Math.abs(((a - b + long * 1.5) % long) - long / 2);
+  const free = (s: number) => !q.hole[nearest(q, s)] && !q.hole[nearest(q, s + 14)] && !q.hole[nearest(q, s - 14)] && Math.abs(q.bend[nearest(q, s)]) < 0.0075 && !pads.some((p) => !p.path && gap(p.s, s) < 7) && !boxes.some((b) => !b.path && gap(b.s, s) < 12) && !surges.some((z) => gap(z.s, s) < z.long / 2 + 8);
+  let side = 1;
+  for (let s = 100; s < long - 60; s += 5) {
+    if (!Array.from({ length: ROW }, (_, i) => s + i * CELL).every(free)) continue;
+    for (let i = 0; i < ROW; i++) { const at = s + i * CELL, w = spot(q, at), lat = side * Math.sin((i / (ROW - 1)) * Math.PI * 2 + 0.5) * (along(q, q.half, at) - 2.2) * 0.62; list.push({ s: at, lat, x: w.x - Math.sin(w.a) * lat, y: w.y + Math.cos(w.a) * lat, z: heightAt(q, at, lat), a: w.a }); }
+    side = -side; s += (ROW - 1) * CELL + REST;
+  }
+  return list;
 }
 
 const built = new Map<string, Track>();

@@ -21,6 +21,17 @@ function start(people: string[], mode: string, bots = 5, seed = 1) {
 }
 const over = (sim: WarSim) => () => sim.stage === "over";
 
+test("the TV knows when the last battle is almost won", () => {
+  const { sim } = start(["ann", "bob"], "grand"), f = sim.front!.state;
+  expect(sim.tvCue()).toBe("action");
+  f.left = 5;
+  expect(sim.tvCue()).toBe("action");
+  f.act = f.acts;
+  expect(sim.tvCue()).toBe("finish");
+  f.left = 60; f.grip = { side: 0, left: 8 };
+  expect(sim.tvCue()).toBe("finish");
+});
+
 test("a battle starts at once, and everybody starts with the same", () => {
   for (const mode of ["quick", "real", "grand"]) for (const bots of [0, 2, 8]) {
     const { sim, seen } = start(["ann"], mode, bots), f = sim.front!, sides = f.state.sides;

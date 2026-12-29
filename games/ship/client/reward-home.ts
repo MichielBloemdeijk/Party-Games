@@ -1,3 +1,4 @@
+import { chest } from "../../../core/client/chest.ts";
 import { el } from "../../../core/client/dom.ts";
 import { save, saved } from "../../../core/client/player.ts";
 import type { Home } from "../schema.ts";
@@ -6,7 +7,6 @@ import { artName } from "../art.ts";
 import { partOf, THINGS } from "../parts.ts";
 import { aboard, type Reward } from "./finds.ts";
 import type { Pictures } from "./pictures.ts";
-import { chest } from "./rewards.ts";
 import type { Desk } from "./tools.ts";
 
 function portrait(reward: Reward, pics: Pictures, color: string) {
@@ -29,7 +29,7 @@ function describe(prize: Reward, desk: Desk, onPlanet: boolean) {
     default: {
       const part = partOf(prize.part), installed = aboard(desk.state.ships.get(desk.me)!, prize.part);
       return {
-        label: prize.kind === "gold" ? "Gold paint" : "Crate part",
+        label: prize.kind === "gold" ? "Gold paint" : "Rare part",
         name: part.name, info: prize.kind === "gold" ? "This part gets a gold finish on your ship." : part.about,
         action: installed ? "View ship plan" : part.kind === "seat" ? "Swap seat" : "Build on ship",
       };
@@ -38,7 +38,7 @@ function describe(prize: Reward, desk: Desk, onPlanet: boolean) {
 }
 
 function inventory(prizes: Reward[], desk: Desk, pics: Pictures, color: string, onPlanet: boolean,
-  use?: (reward: Reward) => void, award?: () => void): Node[] {
+  use?: (reward: Reward) => void): Node[] {
   const nodes: Node[] = [];
   if (prizes.length) {
     const shelf = el("div", { className: "prize-shelf" }), viewer = el("div", { className: "prize-view", ariaLive: "polite" });
@@ -62,10 +62,8 @@ function inventory(prizes: Reward[], desk: Desk, pics: Pictures, color: string, 
     nodes.push(el("div", { className: "prize-collection" }, viewer, shelf));
   } else {
     nodes.push(el("div", { className: "prize-empty" }, chest(), el("h3", {}, "Your first prize awaits"),
-      el("p", {}, award ? "Open bags and crates for your crew. Collect ship parts, stickers, toys and gold. War trophies live here too."
-        : "When your crew opens bags and crates, look here for ship parts, stickers, toys and gold. War trophies live here too.")));
+      el("p", {}, "Every match brings a bag, and the winner gets a loot box. Look here for ship parts, stickers, toys and gold. War trophies live here too.")));
   }
-  if (award) nodes.push(el("button", { className: "open-bags", onclick: award }, "Open bags & crates"));
   return nodes;
 }
 
@@ -93,7 +91,7 @@ export class Collection {
       "My prizes", ...(total ? [el("b", {}, this.fresh ? "New" : String(total))] : []), el("kbd", {}, "J"));
   }
   gallery(prizes: Reward[], desk: Desk, pics: Pictures, color: string, onPlanet: boolean,
-    use?: (reward: Reward) => void, award?: () => void, visit?: (kind: Kind) => void): Node[] {
+    use?: (reward: Reward) => void, visit?: (kind: Kind) => void): Node[] {
     const home = desk.state.homes.get(desk.me);
     const heading = el("h2", {}, "My prizes"), contents = el("div", { className: "prize-page" });
     const finds = el("button", { onclick: () => open(false) }, "Finds ", String(prizes.length));
@@ -110,7 +108,7 @@ export class Collection {
           this.onSeen();
         }
         contents.replaceChildren(this.shelf(desk, pics, home, onPlanet, visit));
-      } else contents.replaceChildren(...inventory(prizes, desk, pics, color, onPlanet, use, award));
+      } else contents.replaceChildren(...inventory(prizes, desk, pics, color, onPlanet, use));
     };
     open(this.showing || !!this.fresh);
     return [heading, el("div", { className: "prize-tabs" }, finds, display), contents];

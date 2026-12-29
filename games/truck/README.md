@@ -10,36 +10,37 @@ Open `/truck?watch` on a TV to follow the drivers. The camera rises over the yar
 |---|---|---|---|---|
 | Phone | Left thumb is the wheel, and the truck drives as long as it is down. **Back** brakes and goes backwards | Big button | Boost | Hoot |
 | Computer | WASD or the arrows | Space | Shift | E or click |
+| Controller | Left stick, which also drives | Lowest button | Right button | Left button |
 
 T console, H how to play, Esc menu.
 
-**Practice.** Before the first match a giraffe stands right behind you on a quiet road, with a yard close by. Take it, drive there and park it. After that the others drive too. It takes half a minute and nothing of it counts. It is in `practice.ts`.
+**Practice.** Before the first match a giraffe stands right behind you on a quiet road, with a yard close by. Take it, drive there and park it. Then somebody with a jelly waits right outside the gate until you come close, and arrows lead you to it: steal that one, and from then on everybody drives. It takes half a minute, there are no rush orders in it, and nothing of it counts. It is in `practice.ts`.
 
 1. **Pick a load.** The cards say what waits close to you, where it goes and what it pays. The big button hitches the one with the green edge, and yellow arrows and rings on the ground lead you to them. Every loaded truck around you shows what its load is worth, so you can also pick a victim.
 2. **Follow the arrows.** The cards and your load show what it is worth before parking, including bonuses for the weather and for a giraffe that has never woken up. Gold gets no weather bonus.
-3. **Park.** In the yard of your load you look down on your truck, and the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. A score of 90 pays 1.6 times as much and 99 or 100 pays double. The arrow next to the gauge says which way to steer. Whoever does not want to park holds the big button and gets half.
+3. **Park.** In the yard of your load you look down on your truck, and the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. A score of 90 pays 1.6 times as much and 99 or 100 pays double. The arrow next to the gauge says which way to steer, and so does somebody with two light sticks beside the bay. Whoever drives in with the nose first gets 0.8 times as much. Whoever misses, or is busy in the yard for long, gets more help every time, and after the second time somebody at the dock throws a rope and pulls it in. That is never perfect. When it is in, the load walks, hops or rolls into the hall by itself and the money flies to your name. Whoever does not want to park holds the big button and gets half. A load that would break only just holds the first time, and then you have three seconds to calm down.
 
 | Load | |
 |---|---|
-| Sleeping giraffe | Bumps, wild bends, hard braking and hooting wake it. Then it shakes your trailer for a while. The six Zs on the plate go out one by one before it wakes |
+| Sleeping giraffe | Bumps, wild bends, hard braking and hooting wake it. Then it shakes your trailer, and it sleeps again much sooner when you drive smoothly. The six Zs on the plate go out one by one before it wakes |
 | Tower of jelly | Leans in bends, and loses a floor when it leans too far |
 | Piano without a brake | It goes, and it does not stop |
 | Tank of soup | Sloshes forwards and backwards and pushes you along. What spills is slippery for everybody |
 | Enormous wheel | Fast and heavy, and its trailer swings wide |
 | Box of fireworks | Every bump is a push, and a bang |
-| The golden giraffe | Announced from the second shift on. Worth more than anything, and everybody knows where it is |
+| The golden giraffe | In the last shift. Whoever pulls it gets $8 every second, everybody sees where it is, and it is never safe for long |
 
-**Each other.** Drive next to the back of somebody's cab and press **Steal**. Stay there for a moment and the load is yours. They get a warning: boosting away or ramming you is how they keep it. Nobody can steal what was hitched less than five seconds ago, in the first moments of a shift, or in the yard where it has to go. With a load of your own you can still unhitch somebody. Driving right behind somebody pulls you along and fills your boost, and so does passing a small car with a hair between you.
+**Each other.** Drive next to the back of somebody's cab and press **Steal**. Stay there for a moment and the load is yours. They get a warning: boosting away or ramming you is how they keep it. While you pull, there is a rope between the two of you that gets tighter and redder. A theft brings a quarter of the load in cash at once, double from whoever leads, and what you stole goes to the nearest yard from there. The thief gets a head start of four seconds, and whoever was robbed sees for a while where it went. After a theft that failed you need a moment to catch your breath. Nobody can steal what was hitched less than five seconds ago or the first load after you were robbed, in the first moments of a shift, or in the yard where it has to go. With a load of your own you can still unhitch somebody. Driving right behind somebody pulls you along and fills your boost, and so does passing a small car with a hair between you.
 
 **Yards and coins.** Only a few yards are open in a shift, three with up to seven people, so everybody meets. Every shift starts in another corner, and what is still on your truck then is paid in part. Coins lie on the roads between open yards, and dirt roads pay double. Letting go of a load takes a short hold of the button, so nobody drops one by accident.
 
-**On the way.** A yard where nobody comes gets hungry, and then loads for it pay up to twice as much: a red word on the card and dollars on the map. A load that was stolen is worth more every time. Hitchhikers pay when you reach a yard, but only when you slow down for them. Geese walk over the road: hoot, or one of them gets into your cab and hoots by itself. And whoever is the fastest past a speed camera gets money for it.
+**On the way.** A yard where nobody comes gets hungry, and then loads for it pay up to twice as much: a red word on the card and dollars on the map. A load that was stolen is worth more every time. Hitchhikers pay when you reach a yard, but only when you slow down for them. Geese walk over the road: hoot, or one of them gets into your cab and hoots by itself. Turn the wheel wildly left and right to throw it out, into the cab of somebody next to you if there is one. And whoever is the fastest past a speed camera gets money for it.
 
 **Trouble.** Stuck, upside down or in the river: a moment later you are back on the road with your load.
 
 | Mode | |
 |---|---|
-| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where ordinary loads pay more. About six and a half minutes. Between shifts you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost |
+| **Three shifts** (`evening`) | Every shift is another game. The first is only loads. In the second, a night or a storm, rush orders come in: a load that a yard wants right now, under a red light, for double the pay when it is there in time. With five people or more there are two at once. The clock belongs to the load, so whoever steals it can still make it. The last is the rush hour, where ordinary loads pay more, with the golden giraffe. About six and a half minutes. Between shifts you see who climbed, and you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost. When everybody has chosen it goes on. The end shows the truck that won, and one line about your own evening |
 | **One shift** (`shift`) | A rush hour of about two minutes, with the golden load. This is the one that other games can pick |
 
 Whoever has the most money wins. Ties go to the most perfect parkings. Everybody gets a silly title at the end, for what they did most.
@@ -85,7 +86,7 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `cargo.ts` | What a load does on the way |
 | `coins.ts`, `wayside.ts` | Coins on the road, and what else happens beside it: hitchhikers, geese and speed cameras |
 | `contacts.ts`, `traffic.ts` | Trucks that touch each other, and the small cars |
-| `bots.ts`, `arena.ts` | Bots, and matches between bots with one idea only: `npm run arena truck mode=evening` |
+| `bots.ts`, `arena.ts` | Bots, and matches between bots with one idea only, like only stealing (`thief`) or stealing when it is close (`robber`): `npm run arena truck mode=evening` |
 | `client/view.ts`, `world.ts`, `trucks.ts`, `loads.ts`, `shapes.ts` | The picture |
 | `client/land.ts`, `roads.ts`, `sea.ts`, `town.ts`, `landmarks.ts` | The country: hills and fields, tar, water, houses and yards, and everything that you steer by |
 | `client/junctions.ts`, `pools.ts` | Crossings with kerbs and side lines, and the light of lamps on the ground |
@@ -93,8 +94,10 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `client/plants.ts`, `props.ts`, `flock.ts` | Trees, crops, cones, fences and cows. `flock.ts` draws thousands of them at once and lets trucks knock them over, only on your own screen |
 | `client/kit.ts`, `clear.ts` | The one picture that all walls and signs share, and how you look through what stands in front of your truck |
 | `client/daylight.ts`, `rain.ts` | Every shift has its own light, from dusk to dawn, and rain that is snow in the mountains |
-| `client/camera.ts` | Behind the truck, and above it in the yard of your load and when you go backwards |
-| `client/show.ts`, `debris.ts`, `splat.ts`, `beams.ts`, `coins.ts` | Dust, sparks and splashes, pieces of a load that bursts, what sticks to your windscreen, headlamps, and coins |
+| `client/camera.ts` | Behind the truck, above it in the yard of your load and when you go backwards, beside it in the break, and along the truck of whoever won |
+| `client/arrive.ts`, `dockhand.ts`, `purse.ts` | What happens when a load comes in: how it leaves the trailer, who shows you the way, and the money that flies to your name |
+| `client/rope.ts`, `wanted.ts` | The rope of a thief, and the light above what everybody wants |
+| `client/show.ts`, `boost.ts`, `debris.ts`, `splat.ts`, `beams.ts`, `coins.ts` | Dust, sparks and splashes, flames and wind of a boost, pieces of a load that bursts, what sticks to your windscreen, headlamps, and coins |
 | `client/motor.ts`, `radio.ts`, `synth.ts` | Motors and the sounds around you, songs, and the instruments for them |
 | `client/glide.ts`, `steady.ts` | Keep other trucks smooth between two messages of the server, and your own when somebody bumps you |
 | `client/hud.ts` | The screen: what you carry, the gauge for parking, warnings and all words above the road |

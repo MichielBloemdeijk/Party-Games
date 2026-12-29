@@ -24,7 +24,6 @@ export const Player = schema({
   perks: t.uint8().default(0), // see PERKS
   dance: t.boolean().default(false),
   holds: t.string().default(""), // a loose thing
-  crates: t.uint8().default(0), // how many they ever opened
   paint: t.uint8().default(0), // walks around in the colour of somebody else: their colour plus one
   call: t.string().default(""), // who calls you on the phone
   glove: t.boolean().default(false), // what they have, they have in the giant glove
@@ -108,19 +107,6 @@ export const Home = schema({
 }, "ShipHome");
 export type Home = SchemaType<typeof Home>;
 
-/** What everybody gets to see when bags and crates open. */
-export const Prize = schema({ id: t.string().default(""), kind: t.string().default(""), what: t.string().default(""), gold: t.boolean().default(false) }, "Prize");
-export type Prize = SchemaType<typeof Prize>;
-export const Show = schema({
-  step: t.string().default(""), // "", bags, crate or rest
-  left: t.float32().default(0),
-  n: t.uint8().default(0), // which crate
-  who: t.string().default(""),
-  options: t.array("string"), // the winner picks one of these
-  prizes: t.array(Prize),
-}, "Show");
-export type Show = SchemaType<typeof Show>;
-
 /** Somebody who wrote a law, in the museum. */
 export const Statue = schema({ id: t.string().default(""), name: t.string().default(""), color: t.uint8().default(0), law: t.string().default(""), laws: t.uint8().default(1), hat: t.string().default("") }, "Statue");
 export type Statue = SchemaType<typeof Statue>;
@@ -145,7 +131,6 @@ export const ShipState = schema({
   session: t.uint16().default(0),
   shared: t.array("string"), // rare parts that everybody may use
   found: t.map("string"), // rare part -> who found it
-  show: t.ref(Show),
   last: t.string().default(""), // who came last in the newest chapter
   out: t.ref(Out),
   eve: t.ref(Eve),
@@ -175,7 +160,7 @@ export type Order =
   | { k: "planet"; id: string } // to the home of somebody
   | { k: "note"; text: string; art: number } | { k: "tear"; n: number } | { k: "readMail" } // the mailbox where you are
   | { k: "hull"; side: number; art: number }
-  | { k: "undo" | "clean" | "shake" | "home" | "stand" | "land" | "out" | "in" | "throw" | "award" }
+  | { k: "undo" | "clean" | "shake" | "home" | "stand" | "land" | "out" | "in" | "throw" }
   | { k: "answer" } // the phone
   | { k: "display"; award: string; on: boolean }
   | { k: "mine" } // tell me what I have: a screen asks this once it is ready
@@ -201,8 +186,7 @@ export type Order =
   | { k: "claim" } // the stolen room you stand in goes home
   | { k: "calm"; on: boolean } // leave me alone
   | { k: "go"; to: number }
-  | { k: "again" | "ships" } // after a race: another one, or back to walking around
-  | { k: "pick"; n: number };
+  | { k: "again" | "ships" }; // after a race: another one, or back to walking around
 
 /** One-shot effects sent alongside the state. */
 export type Fx =
@@ -229,5 +213,4 @@ export type Fx =
   | { k: "snap"; id: string }
   | { k: "egg"; ship: string; x: number; y: number; z: number; nx: number; ny: number; cake?: boolean }
   | { k: "bump" | "landed" | "left"; ship: string }
-  | DerbyFx
-  | { k: "show"; step: string };
+  | DerbyFx;

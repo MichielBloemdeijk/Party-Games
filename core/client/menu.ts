@@ -1,5 +1,6 @@
 import { MAX_PLAYERS, TEAM_NAMES } from "../shared/config.ts";
 import { compare } from "../shared/fair.ts";
+import { SHIP } from "../shared/ship.ts";
 import type { Store } from "../shared/store.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { words } from "./admin.ts";
@@ -9,6 +10,7 @@ import { TEAM_COLORS, colorOf, skinOf } from "./character.ts";
 import { go, home, pilot, world } from "./curtain.ts";
 import { GAMES, joinNow, roundImage, stillOf } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
+import { padSettings } from "./pad-settings.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { Lounge, type Someone } from "./lounge.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
@@ -33,6 +35,8 @@ export interface MenuActions {
   /** What you do on the floor of the lobby, for the others to see. */
   lobby?(m: Said): void;
   onLobby?(f: (id: string, m: Said) => void): void;
+  /** Goes to your ship while you wait, when it runs on this computer. */
+  ship?: { there(): boolean; visit(): void };
 }
 
 type Level = { name: string };
@@ -68,6 +72,8 @@ export interface MenuOptions {
   minutes?(mode: never, id: string): number | undefined;
   /** Extra personal settings, below the classes. */
   extra?: Node[];
+  /** Game settings shared by the room, in the host's rules panel. */
+  hostOptions?: Node[];
   /** Opens the explanation of the game. */
   help?(): void;
   /** Where the way out goes, when that is not the main menu. */
@@ -154,7 +160,7 @@ export class Menu {
       el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", tip: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1", { className: GAMES[opts.game].name.length > 8 ? "long" : "" }, GAMES[opts.game].name)), part("last"), part("join"), this.records.root, part("desk")),
       el("section", { className: "mid" }, part("unfair"), part("players")),
       el("div", { className: "what" }, part("now"), part("crew")),
-      el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), graphicsSettings(), ...accelerationHint()),
+      el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), ...padSettings(), graphicsSettings(), ...accelerationHint()),
       el("section", { className: "match plate2" }, this.picker.root),
       el("section", { className: "host plate2" }, part("rules")),
       part("pause", "nav"),
@@ -170,7 +176,8 @@ export class Menu {
     const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? ".host" : this.page === "settings" ? ".you" : "");
     const rules = openPane;
     steer({
-      root: () => (!this.visible || !document.getElementById("admin")?.hidden ? null : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
+      // The rules stay open over the game after the menu has closed.
+      root: () => (!document.getElementById("admin")?.hidden ? null : !this.visible ? rules() : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
       first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
       way: (w) => (this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
       turn: (d) => { if (this.page === "match" && !invited() && !rules()) this.picker.games?.turn(d); },
@@ -224,7 +231,7 @@ export class Menu {
   /** The floor moves on, also when the game has nothing new to tell. */
   private frame = (): void => {
     requestAnimationFrame(this.frame);
-    const l = this.lounge!; if (!l.shown && !l.leaving) { l.sleep(); return; } if (document.hidden) return;
+    const l = this.lounge!; if (!l.shown && !l.leaving) { l.sleep(); return; } if (document.hidden || document.body.classList.contains("aboard-ship")) return;
     l.draw();
     if (!l.shown || !this.floating) return;
     // The names float over the heads, and make room for each other.
@@ -348,7 +355,7 @@ export class Menu {
 
     // ---- the big button, and what you can do while you wait
     const guests = people.filter((p) => !p.host), ready = guests.filter((p) => p.ready).length;
-    this.part("go", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, self.name, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[self.cls]?.name], () => {
+    this.part("go", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, self.name, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[self.cls]?.name, this.act.ship?.there()], () => {
       if (pause) return [];
       const big = (label: string, onclick: () => void, on = false) => el("button", { className: "candy big" + (on ? " on" : " gold"), onclick: press(onclick) }, label);
       const [say, main] = !lobby ? ["A match is going on", big("Join match", () => act.enter())]
@@ -357,6 +364,7 @@ export class Menu {
       const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
       return [el("button", { className: "self", ariaLabel: "Change character", tip: "Change character", onclick: press(() => this.turn("dress")) }, face(colorOf(self), skinOf(content, self)), el("b", {}, "My look")),
         el("button", { className: "self gear", tip: many ? this.opts.classes ?? "Change class" : "Settings", onclick: press(() => this.turn("settings")) }, icon(many ? EMOTE_ICONS.cheer : GEAR), el("b", {}, many ? content.classes[self.cls]?.name ?? "Class" : "Settings")),
+        ...(this.act.ship?.there() ? [el("button", { className: "self aboard", tip: { name: "My ship", text: "Go aboard while you wait. You are back when the match starts." }, onclick: press(() => this.act.ship!.visit()) }, el("img", { src: GAMES[SHIP].image, alt: "" }), el("b", {}, "My ship"))] : []),
         ...(this.lounge ? [el("div", { className: "emotes" }, ...EMOTES.map((e, i) => el("button", { className: "emote", ariaLabel: e, tip: { name: e[0].toUpperCase() + e.slice(1), key: String(i + 1) }, onclick: () => this.lounge!.emote(e) }, icon(EMOTE_ICONS[e]))))] : []),
         el("div", { className: "start" }, el("p", {}, say), main)];
     });
@@ -379,6 +387,7 @@ export class Menu {
     this.part("crew", [alone, heads, full], () => { this.parts.crew.box.classList.toggle("many", count > 3); return alone ? [el("b", {}, count ? "Bots" : "Add a bot"), bots()] : []; });
     this.part("rules", [canEdit, pause && unfair, !lobby && !pause, this.sure, self.host, state.rehearse, state.openAdmin, full, state.botLevel, content.bots, heads], () => (!canEdit ? [] : [el("div", { className: "hosting" },
       ...(pause && unfair ? [el("p", { className: "unfair" }, unfair)] : []),
+      ...(this.opts.hostOptions ?? []),
       el("div", {}, el("h3", {}, "Bots"), full && !count ? el("p", { className: "note2" }, "All seats have players") : bots()),
       ...(state.botLevel && Object.keys(content.bots ?? {}).length > 1 ? [el("div", {}, el("h3", {}, "How good they are"), el("div", { className: "seg" }, ...Object.keys(content.bots!).map((id) => el("button", { className: "candy small" + (id === state.botLevel ? " on" : ""), onclick: press(() => act.match({ botLevel: id })) }, botName(content, id)))))] : []),
       ...(self.host && state.rehearse ? [el("div", {}, el("h3", {}, "Practise before a game"), el("div", { className: "seg" }, ...Object.entries(WHEN).map(([id, name]) => el("button", { className: "candy small" + (id === state.rehearse ? " on" : ""), onclick: press(() => act.match({ practice: id })) }, name))))] : []),

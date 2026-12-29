@@ -27,9 +27,9 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 | Copy, remove, undo, snap | C, Del, Z, X |
 | Console, menu | T, Esc |
 
-**My prizes.** Tap the chest on your ship or home planet to see what you own, from stickers and rare parts to War trophies. The host can start the show from here. Tap to open your bags or let them open on their own. Skip show only skips your view. If a crate needs your choice, it comes back. Missed bags wait until you can see them.
+**My prizes.** Tap the chest on your ship or home planet to see what you own, from stickers and rare parts to War trophies.
 
-**Showcase.** In **My prizes**, choose **Finds** for the things in your bags and crates, or **Showcase** for 12 rewards you earn as you play. Tap any picture, even one with a lock, to see what it takes. Earn an achievement to get the Rising star cup, find a crate part for the Treasure seat, collect three stickers for Bumble, or take a planet in a War for the Little worlds lights.
+**Showcase.** In **My prizes**, choose **Finds** for the things in your bags and loot boxes, or **Showcase** for 12 rewards you earn as you play. Tap any picture, even one with a lock, to see what it takes. Earn an achievement to get the Rising star cup, find a rare part for the Treasure seat, collect three stickers for Bumble, or take a planet in a War for the Little worlds lights.
 
 Finish 10 matches within 6 hours to earn **One more, then bed** and unlock the **After party** lights. Each time you finish a match, it counts along with the others you finished in the previous 6 hours, even if you played through midnight.
 
@@ -79,11 +79,11 @@ Look in the mirror to change your character. The war follows changes to your nam
 
 A ship always keeps its seat, an engine, four rooms, and every room that others hang on. Per session a ship loses one room at most, and takes two at most. A ship is safe while it has landed, while nobody is aboard, while its owner builds, and with "Leave me and my ship alone".
 
-**Bags and crates.** After every chapter of the war they open by themselves, once everybody is there or twelve seconds after the first one came. Without a war the host opens them with a button in the menu. Everybody gets two bags, and there are four crates with rare parts. Whoever found a part has it in gold, and the others can use it from the next session. Whoever is not there finds their bags and crates later.
+**Bags and loot boxes.** Every match of every game brings everybody a bag, and longer matches bring up to three. Whoever wins a match with at least one opponent gets a loot box with a rare part, and everybody else gets one at the latest every fourth match. A chapter of the war brings two bags each and four loot boxes. As soon as you have something, a gold button says so: on the results, in the lobby of every game, aboard your ship and on the **My ship** tile in the main menu. One tap opens everything at once. There is no clock and nothing gets lost, so **Later** is fine too. Whoever finds a part has it in gold.
 
-After the crates your bubble says **New** if you have a part to try. Open **Rooms** in the round menu, and tap a **+** to add the room or engine. A new seat has a **Swap your seat** button instead. **Your finds** keeps all your crate parts, with a tick on the ones aboard. For the full floor plan, including Undo, choose **All parts**.
+After that your bubble says **New** if you have a part to try. Open **Rooms** in the round menu, and tap a **+** to add the room or engine. A new seat has a **Swap your seat** button instead. **Your finds** keeps all your rare parts, with a tick on the ones aboard. For the full floor plan, including Undo, choose **All parts**.
 
-**Rare parts** only come out of crates. The phone box calls a friend, who steps out of it when they pick up (P). The photo booth and the photocopier make stickers. The cannon fires whoever stands in front of it into another ship, or else you, and the washing machine gives you the colour of somebody else for two minutes. The garden gnome only moves when nobody looks. In the bouncy castle the floor and the walls throw you back, and the rope throws everybody at once. The fridge always has a cake with the face of whoever came last in the newest chapter. The cuckoo clock shouts the name of somebody who is not there yet. The inflatable crocodile goes flat while you sit on it, and can be pumped up until it bangs. There are also a fish tank, a bottle of shaken soda, a piano and a chicken coop.
+**Rare parts** only come out of loot boxes. The phone box calls a friend, who steps out of it when they pick up (P). The photo booth and the photocopier make stickers. The cannon fires whoever stands in front of it into another ship, or else you, and the washing machine gives you the colour of somebody else for two minutes. The garden gnome only moves when nobody looks. In the bouncy castle the floor and the walls throw you back, and the rope throws everybody at once. The fridge always has a cake with the face of whoever came last in the newest chapter. The cuckoo clock shouts the name of somebody who is not there yet. The inflatable crocodile goes flat while you sit on it, and can be pumped up until it bangs. There are also a fish tank, a bottle of shaken soda, a piano and a chicken coop.
 
 ## Watch on a big screen
 
@@ -136,7 +136,8 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `home.ts`, `garden.ts` | The planets of everybody: what stands on a new one, building, visiting, mail, and what comes in from wars. `garden.ts` has the pieces that only a planet has. `client/home.ts` and `client/garden.ts` draw them |
 | `homebot.ts` | What bots do on a planet |
 | `stickers.ts`, `art.ts` | The rules and the list of stickers. `client/art.ts` draws them, with the newer sets in `client/artwork.ts`. More of them, and the newer loose things, are in `client/more.ts`. `client/stickers.ts` bends them over a surface, and `client/worn.ts` hangs them on people |
-| `crates.ts` | Bags and crates |
+| `crates.ts` | Bags and loot boxes: who gets what, and what is in it |
+| `open.html`, `client/open.ts`, `client/rewards.ts` | The screen that opens them, on top of any page. It draws no ship, so it is there at once |
 | `showcase.ts`, `client/showpiece.ts`, `client/reward-home.ts` | The goals, moving models and choices in My prizes. The server credits completed achievements, the owner’s album and finds, and War cards. A planet keeps progress in its save even when old War cards make room for new ones. Only the chosen items are shared with guests |
 | `perks.ts` | What a ship is good for in another game. The war uses it |
 | `derby.ts`, `derbySpec.ts`, `derbySchema.ts` | What the race and the scrapyard share: whose ship flies, steering, bumping, places and rematches. Their settings and their state |
@@ -156,13 +157,13 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `client/models.ts` | The furniture and loose things as real models, made by `art/models/ship.py` and `rare.py` ([how](../../art/models/README.md)). `kit.ts`, `toys.ts` and `outings.ts` have the simple shapes that you see until they are here. Cups and statues on a home planet come from `art/models/prizes.py`, and are only downloaded when somebody has one |
 | `client/tools.ts` | Building and sticking with a mouse or a finger. `client/popit.ts` is the round menu, and `client/pictures.ts` makes the pictures in it |
 
-**Bags.** Of every four bags somebody opens, two have stickers, one has a thing and one has gold paint. You never get the same twice. Whoever misses a session finds the bags later, eight at a time.
+**Bags.** `Loot.match()` gives them after a match, and `MATCH` in `crates.ts` says how many. A match of less than half a minute gives nothing. Of every four bags somebody opens, two have stickers, one has a thing and one has gold paint. You never get the same twice.
 
-**Crates.** `Loot.award(ranking)` is the only way they open, with the best first. The first crate goes to the winner, the other three to people with the fewest rare parts. The winner picks one out of three. A crate for somebody who is not there is kept, and opens when they come. An opening that stops halfway, because the server did, goes on later.
+**Loot boxes.** Everybody has a pile of their own that waits until they open it, also when they are not aboard. What is in a box is only drawn when it opens. Whoever won one picks one part out of three. The first box of a war chapter goes to the winner, and the other three to people with the fewest rare parts. A choice that you leave open waits for you.
 
 ## What other games can ask
 
-Another game can [say](../../docs/how-it-works.md#one-game-says-something-to-another) `{ k: "chapter", ranking, names?, laws? }` with a list of player ids, best first, and what they are called. `laws` is a list of `{ by, name, color, title }`, and whoever wrote one gets a statue in the museum. That opens bags and crates for all of them, once for every id that comes with it, as soon as one of them is here. The answer is `{ ships: { <player>: { perks, paint } } }`: what each ship is good for, and its colours. Saying the same again only gives the answer. A page can show the ship with `/ship?visit`: then everybody starts on their own ship, without the menu.
+Another game can [say](../../docs/how-it-works.md#one-game-says-something-to-another) `{ k: "chapter", ranking, names?, laws? }` with a list of player ids, best first, and what they are called. `laws` is a list of `{ by, name, color, title }`, and whoever wrote one gets a statue in the museum. That puts bags and loot boxes on the pile of all of them, once for every id that comes with it. The answer is `{ ships: { <player>: { perks, paint } } }`: what each ship is good for, and its colours. Saying the same again only gives the answer. A page can show the ship with `/ship?visit`: then everybody starts on their own ship, without the menu.
 
 It can also say `{ k: "news", names, list }`, for the planets. `names` has the name per player id, and gives everybody in it a planet, so that they can be visited before they ever came aboard. Everything in `list` is `{ n, k, who, title, text, icon? }`: `k` is `law`, `planet`, `war`, `battle` or `prize`, `who` are the players who get it, and `n` is a text that is never used twice. Every planet remembers each `n`, so saying it again changes nothing. At most 60 at a time. The answer is `{ ok: true }`.
 
