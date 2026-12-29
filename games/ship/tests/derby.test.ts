@@ -141,7 +141,9 @@ describe("the scrapyard", () => {
     const exposed = damage(false, 0);
     expect(exposed).toBeGreaterThan(0);
     expect(damage(true, 0)).toBeLessThan(exposed);
-    expect(damage(true, Math.PI / 2)).toBe(exposed);
+    // Without a ram the nose still blocks a part, but the side does not.
+    expect(damage(false, Math.PI / 2)).toBeGreaterThan(exposed);
+    expect(damage(true, Math.PI / 2)).toBe(damage(false, Math.PI / 2));
   });
   test("both hits count when two ships ram each other down to their seats", () => {
     const { sim, run, pilot, fly } = play("scrap", 3);
@@ -158,6 +160,19 @@ describe("the scrapyard", () => {
     sim.leaveMatch("p0"); sim.enter("p0");
     expect(pilot("p0").done).toBe(out);
     expect(pilot("p0").pest).toBe(true);
+  });
+  test("breaking rooms counts, and lasting long is worth a few points at the end", () => {
+    const { sim, run, pilot, fly, results } = play("scrap", 4);
+    run(1.5);
+    pilot("p0").hits = 5; pilot("p1").hits = 1; run(DT);
+    // Until the end only what you broke counts.
+    expect([pilot("p0").place, pilot("p1").place]).toEqual([1, 2]);
+    for (const id of ["p0", "p1", "p2"]) { while (fly(id).rooms.length > 2) sim.derby.tear(id, 0, 0); sim.derby.rules!.crash("p3", id, { x: pilot(id).x, y: pilot(id).y, nx: 1, ny: 0, a: 500, b: 0 }); run(1); }
+    run(1);
+    expect(results).toHaveLength(1);
+    // p3 broke three and is the last one. p0 broke five, but was out first.
+    expect(["p0", "p1", "p2", "p3"].map((id) => pilot(id).points)).toEqual([5, 2, 2, 6]);
+    expect(["p3", "p0", "p2", "p1"].map((id) => pilot(id).place)).toEqual([1, 2, 3, 4]);
   });
   test("rejoining cannot repair a ship or improve its elimination time", () => {
     const { sim, run, pilot } = play("scrap", 3);

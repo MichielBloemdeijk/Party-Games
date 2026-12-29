@@ -7,7 +7,7 @@ import { IDLE, type Command, type Player } from "../schema.ts";
 import { PaintSim } from "../sim.ts";
 
 const content = defaultContent(), DT = 1 / 60;
-function live(level = "towers", mode = "splatrace", cls = "allrounder") {
+function live(level = "street", mode = "splatrace", cls = "allrounder") {
   const sim = new PaintSim({ content, rng: () => 0.5 });
   sim.toLobby(); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob"); sim.setProfile("ann", { cls }); sim.setMode(mode); sim.setLevel(level); sim.startMatch();
   return sim;
@@ -37,16 +37,22 @@ describe("practice of Splat", () => {
     expect(shots).toEqual([]); expect(lesson.got).toBe(false); expect(me(lesson.sim).alive).toBe(true);
   });
   it.each(Object.keys(content.classes).flatMap((cls) => ["splatrace", "teamsplat", "elimination", "onehit"].map((mode) => [cls, mode])))("%s in %s: whoever aims and shoots gets it soon, and then they shoot back", (cls, mode) => {
-    const match = live("towers", mode, cls), before = JSON.stringify(match.state.toJSON()), shots = new Set<string>(), lesson = lessonOf(match.state, content, "ann", (f) => { if (f.k === "shot") shots.add(f.id); });
+    const match = live("street", mode, cls), before = JSON.stringify(match.state.toJSON()), shots = new Set<string>(), lesson = lessonOf(match.state, content, "ann", (f) => { if (f.k === "shot") shots.add(f.id); });
     let t = 0;
     for (; t < 14 && !lesson.got; t += DT) lesson.step(shoot(lesson.sim), DT);
     expect(lesson.got).toBe(true);
-    // Easy bots take their time to find somebody who stands still.
-    for (let i = 0; i < 60 * 40 && shots.size < 2; i++) lesson.step(IDLE, DT);
+    // Easy bots take their time to find somebody who stands still, most of all between houses.
+    for (let i = 0; i < 60 * 80 && shots.size < 2; i++) lesson.step(IDLE, DT);
     expect(shots.size).toBeGreaterThan(1);
     expect(lesson.sim.state.phase).toBe("playing");
     // The match itself noticed nothing.
     expect(JSON.stringify(match.state.toJSON())).toBe(before);
+  });
+  it.each(["gungame", "sticks", "lastball", "infected", "flags", "battle"])("%s: you hold what the match starts with, and it is only about splats", (mode) => {
+    const { sim } = lessonOf(live(content.modes[mode].level || "dock", mode).state, content, "ann", () => {});
+    expect(me(sim).kit).toBe({ gungame: "pistol", sticks: "sticks" }[mode] ?? ""); expect(sim.state.players.size).toBe(4); expect(sim.mode.goal).toBe("splats");
+    let t = 0; const lesson = lessonOf(live("street", mode).state, content, "ann", () => {}); for (; t < 20 && !lesson.got; t += DT) lesson.step(shoot(lesson.sim), DT);
+    expect(lesson.got).toBe(true);
   });
   it("is not there for free play, and is the same for all other modes", async () => {
     const { default: def } = await import("../game.ts"), kinds = Object.entries(content.modes).map(([id, m]) => [id, def.practice!.kind(m as never, id)]);

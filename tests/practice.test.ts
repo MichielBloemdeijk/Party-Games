@@ -6,7 +6,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { History } from "../core/server/history.ts";
 import { forget, writeWhen } from "../core/server/knowing.ts";
 import { playerId } from "../core/server/player.ts";
-import { COUNT, GROW, PRACTICE, type Rehearsal } from "../core/shared/match.ts";
+import { CARD, COUNT, GROW, PRACTICE, type Rehearsal } from "../core/shared/match.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
@@ -51,11 +51,10 @@ describe("the rules of the start", () => {
     expect([t.s.phase, t.s.practice]).toEqual(["playing", PRACTICE.none]);
   });
 
-  test("nobody is new: only the card, not longer than before, and anybody can still ask for practice", () => {
+  test("nobody is new: only the card, until everybody is ready, and anybody can still ask for practice", () => {
     const t = table({ ann: true, bob: true });
     expect([t.s.phase, t.s.practice, t.ready("ann")]).toEqual(["countdown", PRACTICE.offer, false]);
-    expect(t.s.timer).toBeLessThanOrEqual(minigames.store.defaultContent().modes.rocket.countdown);
-    t.say("ann");
+    expect(t.s.timer).toBe(CARD);
     t.sim.askPractice("ann");
     expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, false, true]);
     t.say("ann"); t.run(dt);
@@ -63,6 +62,10 @@ describe("the rules of the start", () => {
     // Once is enough.
     t.sim.askPractice("bob");
     expect(t.s.practice).toBe(PRACTICE.over);
+    // One of them went away, and the card does not wait for that.
+    const alone = table({ ann: true, bob: true });
+    alone.gone.add("bob"); alone.say("ann"); alone.run(dt);
+    expect(alone.s.timer).toBeLessThanOrEqual(COUNT);
     const quick = table({ ann: true });
     quick.say("ann"); quick.run(dt);
     expect(quick.s.timer).toBeLessThanOrEqual(COUNT);
@@ -70,10 +73,25 @@ describe("the rules of the start", () => {
     expect(quick.s.practice).toBe(PRACTICE.offer);
   });
 
+  test("whoever is ready and then asks for practice stays ready, and it lasts until the others are too", () => {
+    const t = table({ ann: true, bob: true });
+    t.say("ann"); t.sim.askPractice("ann"); t.run(5);
+    expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, true, false]);
+    // Also when the host picks another arena meanwhile.
+    t.sim.setLevel("small");
+    expect(t.ready("ann")).toBe(true);
+    t.say("bob"); t.run(dt);
+    expect(t.s.timer).toBeLessThanOrEqual(COUNT + GROW);
+    // When everybody is ready the match starts, so there is nothing left to practise for.
+    const all = table({ ann: true });
+    all.say("ann"); all.sim.askPractice("ann");
+    expect(all.s.practice).toBe(PRACTICE.offer);
+  });
+
   test("also a game with a short countdown shows the card long enough to ask for practice", () => {
     const t = table({ ann: true }, "first", 3);
     expect(t.s.practice).toBe(PRACTICE.offer);
-    expect(t.s.timer).toBeGreaterThan(COUNT + 2);
+    expect(t.s.timer).toBe(CARD);
     t.sim.askPractice("ann");
     expect(t.s.practice).toBe(PRACTICE.on);
   });
@@ -84,7 +102,8 @@ describe("the rules of the start", () => {
     expect(t.s.practice).toBe(PRACTICE.on);
     t.run(0.6);
     expect(t.s.practice).toBe(PRACTICE.over);
-    expect(t.learned).toEqual(["ann"]);
+    // The time was up, but they were there for all of it.
+    expect([...new Set(t.learned)].sort()).toEqual(["ann", "bob"]);
   });
 
   test("who joins late, leaves, loses the connection or watches never keeps the others waiting", () => {
@@ -118,8 +137,10 @@ describe("the rules of the start", () => {
   test("the setting: always asks everybody, never asks nobody", () => {
     const always = table({ ann: true }, "always");
     expect([always.s.practice, always.ready("ann")]).toEqual([PRACTICE.on, false]);
-    const never = table({ ann: false }, "never");
+    const never = table({ ann: false }, "never", 3);
     expect(never.s.practice).toBe(PRACTICE.none);
+    // There is still a card to read.
+    expect(never.s.timer).toBeGreaterThan(COUNT + 4);
     never.sim.askPractice("ann");
     expect(never.s.practice).toBe(PRACTICE.none);
   });
@@ -163,17 +184,24 @@ describe("the rules of the start", () => {
 
 test("the front door remembers it per person and per game, also under the same name on another device", () => {
   const h = new History(":memory:"), id = (c: string) => `p-${c.repeat(16)}`, player = (c: string, name: string, game = "minigames"): Report => ({ k: "player", id: id(c), game, name, skin: "viking", cls: "", color: 4 });
-  const knows = (r: Report) => { const n = h.report(r).find((n) => n.k === "knows"); return n?.k === "knows" ? [n.player, n.kinds.sort(), n.modes] : null; };
-  expect(knows(player("a", "Ann"))).toEqual([id("a"), [], []]);
+  const knows = (r: Report) => { const n = h.report(r).find((n) => n.k === "knows"); return n?.k === "knows" ? [n.player, n.kinds.sort()] : null; };
+  expect(knows(player("a", "Ann"))).toEqual([id("a"), []]);
   for (let i = 0; i < 2; i++) h.report({ k: "learned", game: "minigames", player: id("a"), name: "Ann", kind: "rocket" });
   h.report({ k: "match", game: "minigames", tuned: false, result: { mode: "sheep", level: "normal", seconds: 60, teams: false, players: [{ id: id("a"), name: "Ann", bot: false, team: 0, place: 1, score: 3, wins: 1, falls: 0 }, { id: "bot1", name: "Pip", bot: true, team: 0, place: 2, score: 3, wins: 1, falls: 0 }] } });
-  expect(knows(player("a", "Ann"))).toEqual([id("a"), ["rocket"], ["sheep"]]);
-  expect(knows(player("b", "ann"))).toEqual([id("b"), ["rocket"], ["sheep"]]);
-  expect(knows(player("b", "ann", "splat"))).toEqual([id("b"), [], []]);
-  // A bot with that name proves nothing, and neither does the name of somebody who never chose one.
-  expect(knows(player("c", "Pip"))).toEqual([id("c"), [], []]);
+  expect(knows(player("a", "Ann"))).toEqual([id("a"), ["rocket"]]);
+  expect(knows(player("b", "ann"))).toEqual([id("b"), ["rocket"]]);
+  expect(knows(player("b", "ann", "splat"))).toEqual([id("b"), []]);
+  // Playing a match is no practice, and the name of somebody who never chose one proves nothing.
   h.report({ k: "learned", game: "minigames", player: id("d"), name: "Player", kind: "rocket" });
-  expect(knows(player("e", "Player"))).toEqual([id("e"), [], []]);
+  expect(knows(player("e", "Player"))).toEqual([id("e"), []]);
+  // Somebody wants to do it again, also under that name on the other device, and nothing changes for another game.
+  h.report({ k: "learned", game: "splat", player: id("a"), name: "Ann", kind: "splat" });
+  expect([h.practised(id("a"), "minigames"), h.practised(id("b"), "splat")]).toEqual([["rocket"], ["splat"]]);
+  // The last battle has a table of its own, and it is the same battle as in the war.
+  h.report({ k: "learned", game: "war", player: id("a"), name: "Ann", kind: "battle" });
+  expect(h.report(player("a", "Ann", "war-battle")).find((n) => n.k === "knows")).toMatchObject({ game: "war", kinds: ["battle"] });
+  expect(h.again(id("a"), "minigames")).toEqual({ k: "knows", game: "minigames", player: id("a"), kinds: [], all: true });
+  expect([h.practised(id("a"), "minigames"), h.practised(id("b"), "minigames"), h.practised(id("a"), "splat")]).toEqual([[], [], ["splat"]]);
   h.close();
 });
 
@@ -232,9 +260,9 @@ describe("on the server", async () => {
     expect(s.timer).toBeGreaterThan(COUNT + 2);
   }, 20_000);
 
-  test("after a restart the front door says it again, and playing a match to the end counts as well", async () => {
+  test("after a restart the front door says it again, only practice counts, and somebody can ask to do it all again", async () => {
     const room = await server.createRoom("minigames", {}) as any, s = room.state, id = playerId("ann"), ann = await join_(room, "ann");
-    hear({ k: "knows", game: "minigames", player: id, kinds: ["sheep"], modes: ["rocket"] });
+    hear({ k: "knows", game: "minigames", player: id, kinds: ["sheep", "rocket"] });
     ann.send("match", { mode: "sheep", start: true }); await until(() => s.phase === "countdown");
     expect(s.practice).toBe(PRACTICE.offer);
     ann.send("match", { mode: "rocket" }); await until(() => s.mode === "rocket");
@@ -242,13 +270,17 @@ describe("on the server", async () => {
     ann.send("practise"); await until(() => s.practice === PRACTICE.on);
     ann.send("match", { mode: "magnets" }); await until(() => s.mode === "magnets");
     expect([s.practice, s.players.get(id).ready]).toEqual([PRACTICE.on, false]);
-    // Nobody presses anything, and the match is played to the end.
+    // Nobody presses anything until the time is up. They were there, so they know it.
     room.setFixedTimestep(() => {}, 1);
-    s.timer = COUNT; for (let i = 0; i < 60 * 200 && s.phase !== "results"; i++) room.step(dt);
-    expect(s.phase).toBe("results");
-    for (let i = 0; i < 60 * 30 && s.phase !== "lobby"; i++) room.step(dt);
+    for (let i = 0; i < 60 * 60 && s.practice === PRACTICE.on; i++) room.step(dt);
     room.sim.startMatch();
     expect(s.practice).toBe(PRACTICE.offer);
+    hear({ k: "knows", game: "minigames", player: id, kinds: [], all: true });
+    room.sim.startMatch();
+    expect(s.practice).toBe(PRACTICE.on);
+    // The choice can also be made outside of the game.
+    hear({ k: "when", when: "never" });
+    expect(s.rehearse).toBe("never");
   }, 40_000);
 
   test("the host chooses when to practise, for every game on this server and also after a restart", async () => {

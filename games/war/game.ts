@@ -10,6 +10,8 @@ const war = defineGame({
   sanitize: { aim: [-7, 7] },
   idle: {},
   cosmetic: /^(name|\w+Color)$/,
+  // Everybody learns one thing here, the last battle: in a war just before it, because the rest of a war is calm and explains itself.
+  practice: { kind: () => "battle", seconds: (c) => c.world.main.practice },
   create: (opts) => new WarSim(opts),
 });
 /** The last battle can also be played by itself. It has a room of its own, so a war of days can wait while you do. */

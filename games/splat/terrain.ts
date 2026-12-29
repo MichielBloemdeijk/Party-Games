@@ -1,4 +1,4 @@
-import { CELL, nodeAt, type Field } from "./level.ts";
+import { CELL, covered, nodeAt, type Field } from "./level.ts";
 import { floorAt } from "./move.ts";
 import { castRay } from "./solids.ts";
 import { wallBetween } from "./squares.ts";
@@ -32,7 +32,7 @@ export function terrainOf(f: Field): Terrain {
     t.y[i] = (r + 0.5) * CELL - f.hy;
     t.ok[i] = f.links[i].length ? 1 : 0;
     if (!t.ok[i]) continue;
-    t.z[i] = f.grid[r][c] === "=" && i < cells ? 0 : floorAt(f.solids, t.x[i], t.y[i], 99, 0.05, 0);
+    t.z[i] = covered(f, cell) && i < cells ? 0 : floorAt(f.solids, t.x[i], t.y[i], 99, 0.05, 0);
     let sum = 0;
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
@@ -70,6 +70,19 @@ export const placeOf = (t: Terrain, p: { x: number; y: number; z: number }): num
   return best;
 };
 
+/** How many of these people are close to each place: nearer than `reach`, straight or by the squares they walk. */
+export function crowds(t: Terrain, people: { x: number; y: number }[], reach: number, straight: boolean): Uint8Array {
+  const f = t.field, cells = t.n / 2, out = new Uint8Array(t.n);
+  for (const q of people) {
+    const c0 = Math.max(0, Math.floor((q.x - reach + f.hx) / CELL)), c1 = Math.min(f.cols - 1, Math.floor((q.x + reach + f.hx) / CELL)), r0 = Math.max(0, Math.floor((q.y - reach + f.hy) / CELL)), r1 = Math.min(f.rows - 1, Math.floor((q.y + reach + f.hy) / CELL));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const i = r * f.cols + c, dx = q.x - t.x[i], dy = q.y - t.y[i];
+      if ((straight ? Math.hypot(dx, dy) : Math.abs(dx) + Math.abs(dy)) < reach) { out[i]++; out[i + cells]++; }
+    }
+  }
+  return out;
+}
+
 /** Every place with the price of getting there, and where you come from. */
 export interface Routes { from: number; price: Float32Array; entry: Float64Array; prev: Int32Array; jump: Uint8Array }
 export const newRoutes = (n: number): Routes => ({ from: -1, price: new Float32Array(n), entry: new Float64Array(n), prev: new Int32Array(n), jump: new Uint8Array(n) });
@@ -101,8 +114,8 @@ function take(): number {
   return top;
 }
 
-/** The cheapest way from one place to all others. `price` says what entering a place costs, 1 for an ordinary one. */
-export function explore(t: Terrain, r: Routes, from: number, price: (node: number) => number): void {
+/** The cheapest way from one place to all others. `price` says what entering a place costs, 1 for an ordinary one. It does not look further than `limit`. */
+export function explore(t: Terrain, r: Routes, from: number, price: (node: number) => number, limit = Infinity): void {
   r.from = from;
   r.price.fill(Infinity);
   // Cover, teammates and strikes are the same from every direction, but can change by the next search.
@@ -113,6 +126,7 @@ export function explore(t: Terrain, r: Routes, from: number, price: (node: numbe
   add(from, 0);
   while (heap.length) {
     const key = keys[0], at = take();
+    if (key > limit) break;
     if (key > r.price[at]) continue;
     for (const l of t.field.links[at]) {
       if (Number.isNaN(r.entry[l.to])) r.entry[l.to] = price(l.to);

@@ -22,6 +22,8 @@ export class Spoils {
     if (mine <= 0) this.sum(from, -crowns, 0);
     if (mine >= 0) this.sum(to, crowns, still.matches ? 0 : FLIGHT - 80);
   }
+  /** Everything that is still flying is there at once, because the map changes. */
+  clear(): void { for (const a of this.box.getAnimations({ subtree: true })) a.finish(); }
   private sum(at: Spot, crowns: number, delay: number): void {
     const e = el("b", { className: crowns > 0 ? "plus" : "minus" }, `${crowns > 0 ? "+" : "−"}${Math.abs(crowns)}`, icon("crown")); this.box.append(e);
     const go = (y: number, k: number) => `translate(${Math.min(innerWidth - 60, Math.max(60, at.x)).toFixed(0)}px,${Math.max(92, at.y + y).toFixed(0)}px) translate(-50%,-50%) scale(${k})`;

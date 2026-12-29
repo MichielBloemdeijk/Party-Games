@@ -33,8 +33,9 @@ export const RECIPES: Record<string, Recipe> = {
   truck: { file: "games/truck/cover.jpg", wait: 12, bots: 7, glow: "#ffb45a", dark: "#2a1040", rays: 0.12, cast: [
     { own: ["/games/truck/client/cover.ts", "hauler", "snout", "#ff5f5f"], at: [0.1, -0.12, 0], size: 0.52, turn: [0, -0.95, 0] },
     { skin: "rookie", color: C.red, doing: "cheer", when: 0.5, at: [0.72, 1.12, 0.86], size: 0.95, turn: [0, 0.35, 0] }, { skin: "bunny", color: C.blue, run: 6, when: 0.15, at: [2.5, -0.15, 1], size: 1.15, turn: [0, -0.6, 0] } ] },
-  walk: { file: "games/walk/cover.jpg", wait: 10, glow: "#ffa04d", dark: "#3a1440", cast: [
-    { skin: "rookie", color: C.blue, run: 3, when: 0.2, at: [-1.06, 0, 1], size: 1.6, turn: [0, 0.5, 0] }, { skin: "wizard", color: C.pink, run: 3, when: 0.45, at: [0.68, -0.05, 0.4], size: 1.5, turn: [0, 0.45, 0] }, { toy: ["ship", "sheep", []], at: [2.51, -0.1, 0], size: 1.9, turn: [0, -0.8, 0] }, { toy: ["ship", "t_cone", []], at: [-2.81, -0.1, 0.6], size: 3 } ] },
+  walk: { file: "games/walk/cover.jpg", mode: "One Ride", bots: 6, wait: 13, crop: [0.5, 0.5, 1.15], glow: "#ff8a4d", dark: "#3a1440", cast: [
+    { toy: ["ship", "button", []], at: [-1.75, -0.9, 1.4], size: 2.5, turn: [0.68, 0.2, 0] }, { toy: ["ship", "cap", []], at: [-1.75, -0.9, 1.4], size: 2.5, turn: [0.68, 0.2, 0] },
+    { skin: "party", color: C.pink, doing: "cheer", when: 0.5, at: [-0.15, 0.1, 0.4], size: 1.5, turn: [0, -0.45, 0.08] }, { skin: "captain", color: C.blue, doing: "bump", when: 0.2, at: [1.35, 0.75, 0.9], size: 1.35, turn: [0.2, -0.3, -0.6] }, { skin: "bear", color: C.green, doing: "bump", when: 0.3, at: [2.95, 2.35, -1.2], size: 1.1, turn: [0.4, -0.5, 0.8] } ] },
 };
 
 /** How to get a good still out of the rounds and places of a game: seconds after the start, and for a round that needs longer its own. `false`: this game has none. */

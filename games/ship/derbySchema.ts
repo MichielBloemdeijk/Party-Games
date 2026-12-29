@@ -17,6 +17,7 @@ export const Pilot = schema({
   lost: t.array("uint16"), // scrap: rooms that broke off
   worn: t.uint8().default(0), // scrap: how close the next room is to breaking off, in percent
   hits: t.uint8().default(0), // scrap: rooms of others that they broke off
+  points: t.uint8().default(0), // scrap: at the end, with what they get for lasting long
   pest: t.boolean().default(false), // scrap: only has a seat left
   hook: t.string().default(""), // race: whom their plunger is stuck to
   talent: t.string().default(""), // what their ship is good at

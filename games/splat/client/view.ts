@@ -7,29 +7,33 @@ import { Effects } from "../../../core/client/effects.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
+import { classFor, comesBack } from "../goals.ts";
 import { fieldOf, type Field } from "../level.ts";
-import { TALL, bodyOf, eyeOf, placedSolids, tallness, type BunkerSolid } from "../move.ts";
+import { HELI_EYE, RIDE, TALL, bodyOf, eyeOf, heliSolid, placedSolids, tallness, type BunkerSolid } from "../move.ts";
 import type { Ball, Fx, Grenade, PaintState, Player } from "../schema.ts";
 import { castRay, rayHit, topAt, pushOut } from "../solids.ts";
+import { wallBetween } from "../squares.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
 import { mixGoo } from "./goo.ts";
 import { Bunkers } from "./bunker.ts";
 import { Drops } from "./drops.ts";
 import { Hands } from "./hands.ts";
-import { PARTS, buildMarker } from "./marker.ts";
+import { Bow, drawing, reach } from "./bow.ts";
+import { BOW, PARTS, buildMarker } from "./marker.ts";
 import { Paintwork } from "./paintwork.ts";
+import { ObjectiveView } from "./objectives.ts";
 import { BLOCKS_AT, Podium, SLOW } from "./podium.ts";
 import { placeOf } from "./places.ts";
 import { Shades } from "./soft.ts";
 import { Pace, STEPS } from "./pace.ts";
 import { gunSound, playTune, playWet } from "./sounds.ts";
 import { NukeView, nukeStage, type NukeStage } from "./nuke.ts";
-import { RewardView } from "./rewards.ts";
+import { RewardView, type Air } from "./rewards.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number; pitch: number; lean: number }
 const smooth = (t: number): number => t * t * (3 - 2 * t);
-interface Actor { lines: THREE.Mesh[]; far: Far | null; away: boolean; /** Drawn this many more times with everything it has, so that nothing is new later. */ young: number; body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; blots: THREE.Mesh[] }
+interface Actor { lines: THREE.Mesh[]; far: Far | null; away: boolean; /** Drawn this many more times with everything it has, so that nothing is new later. */ young: number; /** When they were last in sight, in a big battle. */ sight: number; body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; /** Only for whoever has a bow. `loose` is the time since the last arrow, and `busy` since something else left the right hand. */ bow: Bow | null; loose: number; wait: number; busy: number; blots: THREE.Mesh[] }
 interface Shot { color: THREE.Color; size: number; b: Ball; age: number; dies: number; drop: number; from: THREE.Vector3; stretch: number }
 
 const forward = (yaw: number, pitch: number) => new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
@@ -54,6 +58,8 @@ export class PaintView {
     this.zoom = 1 + (zoom - 1) * smooth(this.aiming);
   }
   field!: Field;
+  /** The picture comes from a missile, not from where you stand. */
+  get away(): boolean { return !!this.after || !!this.steered; }
   private solids: BunkerSolid[] = [];
   private mesh: FieldMesh | null = null;
   private levelKey = "";
@@ -63,6 +69,9 @@ export class PaintView {
   readonly studio: Studio;
   private actors = new Map<string, Actor>();
   private shots = new Map<string, Shot>();
+  /** Following a missile that you steer, or for a moment what it did. */
+  private after: { at: THREE.Vector3; way: THREE.Vector3; t: number } | null = null; private steered: { at: THREE.Vector3; way: THREE.Vector3 } | null = null;
+  private barrels = new THREE.Mesh(new THREE.BufferGeometry(), PARTS); private barrelColor = ""; private recoil = 0; private chop = 0; private jet = 0;
   private grenades = new Map<string, { obj: THREE.Group; light: THREE.MeshLambertMaterial }>();
   private bunkers = new Bunkers(this.scene);
   private geo = { ball: new THREE.SphereGeometry(1, 12, 9), box: new THREE.BoxGeometry(1, 1, 1), band: new THREE.TorusGeometry(1, 0.2, 8, 20), bubble: new THREE.SphereGeometry(1, 20, 14) };
@@ -95,6 +104,7 @@ export class PaintView {
   aim = { yaw: 0, pitch: 0 };
   watching = "";
   private rewards = new RewardView(this.scene);
+  private goals = new ObjectiveView(this.scene);
   private nuke = new NukeView(this.scene);
   /** What part of the nuke show everybody is looking at. */
   stage: NukeStage = "";
@@ -104,7 +114,7 @@ export class PaintView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day", { grade: { tilt: 0 } });
     this.work = new Paintwork(this.renderer);
-    this.camera.add(this.hands.obj); this.scene.add(this.camera);
+    this.barrels.visible = false; this.barrels.rotation.y = Math.PI; this.camera.add(this.hands.obj, this.barrels); this.scene.add(this.camera);
     if (software) this.splats = new Splats(this.scene);
     this.fx = new Effects(this.scene);
     this.drops = new Drops(this.scene, this.work); this.drops.cast = (x, y, z, dx, dy, dz) => { const h = castRay(this.solids, x, z, y, dx, dz, dy); return h && { t: h.t, nx: h.nx, ny: h.nz, nz: h.ny }; };
@@ -186,8 +196,9 @@ export class PaintView {
   private showRare(): void {
     mixGoo(); this.drops.burst(0, -40, 0, 2, "#ffffff", { gravity: 0 }); this.drops.splash(0, -40, 0, 0.5, "#ffffff"); this.rareFor = 4; if (this.rare) { this.rare.visible = true; return; }
     const g = (this.rare = new THREE.Group()), one = <T extends object>(...all: T[]) => new Map(all.map((v, i) => [String(i), v])), at = { x: 0, y: 0, z: 0, owner: "", a: 0 };
-    const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }), strikes: one({ ...at, len: 8, t: 1 }) } as unknown as PaintState;
-    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {});
+    const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }, { ...at, owner: "?", fall: 0, life: 9, hold: 9 }), strikes: one({ ...at, len: 8, t: 1 }), missiles: one({ ...at, aim: 0, pitch: 0 }), helis: one({ ...at, mx: 0, my: 0, aim: 0, pitch: 0, hp: 1, maxHp: 1 }) } as unknown as PaintState;
+    (state.players as Map<string, unknown>).set("?", { ...at, color: 0, team: 0, alive: true });
+    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {}, { S: { missileSpeed: 0, missileBoost: 1 } as Air["S"], sky: () => ({ ...at, aim: 0, pitch: 0, lean: 0 }), inside: "", trail: () => {} }); new ObjectiveView(g).update(ObjectiveView.samples(), 0, "", () => null);
     g.add(new THREE.Mesh(this.blot, solid({ color: "#ffffff", roughness: 0.14 })));
     g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -40; this.scene.add(g);
   }
@@ -211,7 +222,7 @@ export class PaintView {
     return v.z > 1 ? null : { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
   }
 
-  update(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
+  update(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, sky: Air["sky"], look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
     const V = content.view.main, level = content.levels[state.level] ?? Object.values(content.levels)[0], self = state.players.get(me);
     this.time += dt;
     this.setLevel(level);
@@ -226,14 +237,23 @@ export class PaintView {
     this.replay = replay;
     if (blocks) { const s = this.stand(); this.podium.place(s.x, s.y, s.yaw); this.party(state, dt); } else this.podium.obj.visible = false;
     this.slow = replay && this.ending < SLOW ? 0.16 : 1;
-    this.moveCamera(state, content, me, pos, look, dt, overview);
-    const cut = this.stage === "cloud" || this.stage === "winner" || blocks || replay, first = !cut && !overview && !!self?.alive && !this.third;
+    const cut = this.stage === "cloud" || this.stage === "winner" || blocks || replay, ride = !cut && !overview && self?.alive ? self.ride : RIDE.none;
+    // After the bang you see for a moment what your missile did.
+    if (ride !== RIDE.missile && this.steered) { this.after = self?.alive && !cut && !overview ? { ...this.steered, t: 0.75 } : null; this.steered = null; }
+    if (this.after && (this.after.t -= dt) <= 0) this.after = null;
+    this.moveCamera(state, content, me, pos, sky, look, dt, overview);
+    const away = ride === RIDE.missile || !!this.after, flies = ride === RIDE.heli && !away, first = !cut && !overview && !!self?.alive && !this.third && !flies && !away;
     this.drawPlayers(state, content, first ? me : "", pos, dt * (this.slow < 1 ? 0.25 : 1), overview && !cut ? me : "");
     this.shades?.update([...this.actors.values()].filter((a) => a.body.obj.visible).map((a) => a.body.obj.position), this.solids);
     this.drawShots(state, content, me, dt);
     this.drawGrenades(state);
     this.bunkers.update(state, dt, (id) => this.splats?.drop(id));
-    this.rewards.update(state, this.solids, dt, this.time, (x, y, z, c) => this.fx.burst(x, z, y, 2, c, { speed: 0.5, up: 1.6, size: 0.24, life: 1.6, gravity: -0.6 }));
+    this.rewards.update(state, this.solids, dt, this.time, (x, y, z, c) => this.fx.burst(x, z, y, 2, c, { speed: 0.5, up: 1.6, size: 0.24, life: 1.6, gravity: -0.6 }), {
+      S: content.streaks.main, sky, inside: away || flies ? me : "",
+      trail: (x, y, z, kind) => { if (kind === "fire") this.fx.smoke(x, z, y, 1, "#ff9a3c", { speed: 0.4, up: 0.3, size: 0.5, life: 0.25, glow: 1.6 }); this.fx.smoke(x, z, y, 1, kind === "fire" ? "#e9e6f0" : "#6a6474", { speed: 0.5, up: 0.7, size: 0.8, life: 1.1, alpha: 0.55 }); },
+    });
+    this.hum(state, sky, me, dt);
+    this.goals.update(state, this.time, first ? me : "", (id) => { const p = state.players.get(id); return p ? pos(id, p) : null; });
     // For a moment after the blast, time almost stands still.
     this.fx.update(this.stage === "blast" && state.nukeT - content.streaks.main.nukeDelay < 0.5 ? dt * 0.15 : dt);
 
@@ -244,11 +264,19 @@ export class PaintView {
     this.hands.obj.visible = hands && (state.phase !== "results" || !this.stage);
     // The marker has a lens of its own, see `closeBy`. Without a graphics card there is no such thing, so there it grows to the same size.
     if (software) { const k = Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((26 * Math.PI) / 180); this.hands.obj.scale.set(k, k, 1); }
+    this.barrels.visible = flies; this.recoil = Math.max(0, this.recoil - dt * 14);
+    if (flies && self) {
+      if (this.barrelColor !== colorOf(self)) { this.barrelColor = colorOf(self); this.barrels.geometry = this.rewards.gunner(this.barrelColor); }
+      // Always at the bottom of the picture, also on a phone that stands up.
+      const low = Math.tan((this.camera.fov * Math.PI) / 360) / 0.84;
+      this.barrels.position.set(0, -0.5 * Math.max(0.6, low) - this.aiming * 0.05, -0.3 + this.recoil * 0.05);
+    }
     if (hands && self) this.hands.update(self, content, colorOf(self), look, this.aiming, dt);
     this.work.update(dt);
     // Shadows where you look, sharp close by.
     if (blocks) { const s = this.stand(); this.studio.look(s.x, 0.5, s.y, 7); }
     else if (overview || cut && !replay) this.studio.look(0, 0, 0, Math.hypot(this.field.hx, this.field.hy) * 0.9);
+    else if (away || flies) { const reach = 30, k = Math.min(reach, c.y / Math.max(0.2, -Math.sin(look.pitch)) * Math.cos(look.pitch)); this.studio.look(c.x + Math.cos(look.yaw) * k, 0.5, c.z + Math.sin(look.yaw) * k, this.mobile ? 20 : reach); }
     else { const reach = this.mobile ? 13 : 19; this.studio.look(c.x + Math.cos(look.yaw) * reach * 0.6, Math.max(0, c.y - 1.5), c.z + Math.sin(look.yaw) * reach * 0.6, reach); }
     if (this.rareFor > 0 && --this.rareFor === 0) this.rare!.visible = false;
     this.studio.render(dt);
@@ -348,7 +376,7 @@ export class PaintView {
     return 50;
   }
 
-  private moveCamera(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
+  private moveCamera(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, sky: Air["sky"], look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
     const V = content.view.main, cam = this.camera, self = state.players.get(me), shake = this.fx.trauma ** 2 * V.shake, t = this.time;
     this.watching = "";
     let fov = V.fov;
@@ -357,21 +385,33 @@ export class PaintView {
     else if (this.replay) fov = this.replayCamera(state, pos);
     else if (overview || !self) fov = this.showCamera(t);
     else {
-      let who = self, id = me, third = this.third;
+      const nose = self.alive && self.ride === RIDE.missile ? this.rewards.nose(me) : undefined;
+      if (nose || this.after) {
+        cam.up.copy(UP); this.eyeSet = false; this.aim = { yaw: look.yaw, pitch: look.pitch };
+        const yaw = look.yaw + Math.sin(t * 47) * shake * 0.05, pitch = look.pitch + Math.cos(t * 53) * shake * 0.05;
+        // You look where you want to go, and the missile follows.
+        if (nose) { const way = forward(yaw, pitch); cam.position.copy(nose.at); cam.lookAt(nose.at.clone().add(way)); this.steered = { at: nose.at.clone(), way: forward(nose.aim, nose.pitch) }; }
+        else { const a = this.after!; cam.position.copy(a.at).addScaledVector(a.way, -9 - (0.75 - a.t) * 6); cam.position.y = Math.max(cam.position.y, 5); cam.lookAt(a.at); }
+        const want = (nose && state.missiles.get(me)?.fast ? 82 : 68) + Math.max(0, 0.95 - cam.aspect) * 22;
+        cam.fov += (want - cam.fov) * (1 - Math.exp(-8 * dt)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+        return;
+      }
+      const heli = self.alive && self.ride === RIDE.heli ? state.helis.get(me) : undefined;
+      let who = self, id = me, third = this.third && !heli;
       if (!self.alive) {
         // Out: watch a teammate, or anybody else who is still in.
         const live = [...state.players].filter(([, p]) => p.alive), mate = live.find(([, p]) => self.team && p.team === self.team && content.modes[state.mode]?.teams >= 2) ?? live[0];
         third = true;
-        if (mate && !content.modes[state.mode]?.respawn) { [id, who] = mate; this.watching = who.name; }
+        if (mate && !comesBack(content.modes[state.mode], self)) { [id, who] = mate; this.watching = who.name; }
       }
-      const p = pos(id, who), head = eyeOf({ ...p, aim: look.yaw, lean: who === self ? p.lean : 0, duck: who.duck }), want = new THREE.Vector3(head.x, head.z, head.y);
+      const p = heli ? sky(me, heli) : pos(id, who), head = heli ? { ...p, z: p.z + HELI_EYE } : eyeOf({ ...p, aim: look.yaw, lean: who === self ? p.lean : 0, duck: who.duck }), want = new THREE.Vector3(head.x, head.z, head.y);
       // Steps and slopes move the feet at once, so let the eyes follow softly.
       if (!this.eyeSet || this.eye.distanceTo(want) > 3) this.eye.copy(want);
       this.eyeSet = true;
       this.eye.set(want.x, this.eye.y + (want.y - this.eye.y) * (1 - Math.exp(-28 * dt)), want.z);
       const yaw = look.yaw + Math.sin(t * 47) * shake * 0.05, pitch = look.pitch + Math.cos(t * 53) * shake * 0.05, dir = forward(yaw, pitch);
       cam.position.copy(this.eye);
-      if (!third) { const h = this.hands.head; cam.position.y += h.dip + h.y; cam.position.x -= Math.sin(yaw) * h.x; cam.position.z += Math.cos(yaw) * h.x; }
+      if (!third && !heli) { const h = this.hands.head; cam.position.y += h.dip + h.y; cam.position.x -= Math.sin(yaw) * h.x; cam.position.z += Math.cos(yaw) * h.x; }
       let back = 0;
       if (third) {
         const far3 = V.thirdDistance * (1 - 0.35 * smooth(this.aiming)), right = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), e = this.eye, off = right.multiplyScalar(this.watching || !self.alive ? 0 : 0.55).addScaledVector(dir, -far3).addScaledVector(UP, 0.25);
@@ -384,10 +424,10 @@ export class PaintView {
       }
       // Your head tilts along when you lean.
       cam.up.copy(UP);
-      if (!third) cam.up.add(new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(p.lean * 0.14 + this.hands.head.roll));
+      if (!third && !heli) cam.up.add(new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(p.lean * 0.14 + this.hands.head.roll));
       cam.lookAt(cam.position.clone().add(dir));
       this.aim = { yaw: look.yaw, pitch: look.pitch };
-      if (this.third && self.alive) {
+      if (third && self.alive) {
         // The paint leaves from your eyes, so turn them to whatever is under the crosshair.
         const d = forward(look.yaw, look.pitch), c = cam.position.clone().addScaledVector(d, back), far = 120;
         let t = castRay(this.solids, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1;
@@ -395,6 +435,7 @@ export class PaintView {
           if (oid === me || !o.alive) continue;
           for (const part of bodyOf({ ...pos(oid, o), duck: o.duck }, 0.45)) t = Math.min(t, rayHit(part, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1);
         }
+        for (const [oid, h] of state.helis) t = Math.min(t, rayHit(heliSolid(sky(oid, h)), c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1);
         const to = c.addScaledVector(d, Math.max(2 / far, t) * far).sub(want);
         this.aim = { yaw: Math.atan2(to.z, to.x), pitch: Math.atan2(to.y, Math.hypot(to.x, to.z)) };
       }
@@ -408,7 +449,8 @@ export class PaintView {
   }
 
   private drawPlayers(state: PaintState, content: Content, hide: string, pos: (id: string, p: Player) => Place, dt: number, show: string): void {
-    let row = 0;
+    let row = 0; const many = state.players.size > 16;
+    if (many) this.seen.setFromProjectionMatrix(this.m.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.scene.remove(a.body.obj); this.free(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
@@ -425,7 +467,7 @@ export class PaintView {
         const marker = new THREE.Mesh(new THREE.BufferGeometry(), PARTS); marker.castShadow = !software;
         body.obj.getObjectByName("handslotr")?.add(marker);
         const far = farHead(body.obj); standOut(body.obj, colorOf(p)); const lines = outlines(body.obj, colorOf(p), far);
-        a = { lines, far, away: false, young: software ? 0 : 3, body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
+        a = { lines, far, away: false, young: software ? 0 : 3, sight: -9, body, marker, markerKey: "", bow: null, loose: 9, wait: 1, busy: 9, blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
         this.scene.add(body.obj);
         this.actors.set(id, a);
       }
@@ -438,14 +480,14 @@ export class PaintView {
       const stands = this.blocks ? this.order.indexOf(id) : -1; let cheers = state.phase === "results";
       if (stands >= 0) { const s = this.stand(), q = Podium.spot(stands, this.order.length, s.x, s.y, s.yaw); at = { ...at, x: q.x, y: q.y, z: q.z, aim: q.aim, pitch: 0, lean: 0 }; cheers = q.cheer; }
       if (p.alive && !a.alive) { a.body.act("spawn"); a.x = at.x; a.y = at.y; this.clean(a); }
-      const w = content.weapons[p.a.weapon] ?? content.weapons[content.classes[p.cls]?.primary ?? ""], mk = `${w?.name}${w?.color}${colorOf(p)}${p.gold}`;
+      const w = content.weapons[p.a.weapon] ?? content.weapons[classFor(content, p).primary], mk = `${w?.name}${w?.look}${w?.color}${colorOf(p)}${p.gold}`;
       if (mk !== a.markerKey) { a.markerKey = mk; a.marker.geometry.dispose(); a.marker.geometry = buildMarker(w, colorOf(p), p.gold).geometry; }
       a.alive = p.alive;
       const vx = (at.x - a.x) / Math.max(dt, 1e-3), vy = (at.y - a.y) / Math.max(dt, 1e-3);
       a.x = at.x; a.y = at.y;
       a.flash = Math.max(0, a.flash - dt * 6);
       a.kick *= Math.exp(-16 * dt);
-      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && row < 7;
+      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && row < 7 && (!many || stands >= 0 || this.inView(at) && (this.inSight(at) ? (a.sight = this.time, true) : this.time - a.sight < 0.3));
       if (!a.body.obj.visible) continue;
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 20);
@@ -468,19 +510,20 @@ export class PaintView {
         for (const [bone, much] of [[a.tilt, 1.12], [a.head, -0.53]] as const) bone?.rotateOnAxis(ahead.clone().applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert()), at.lean * much);
       }
       // The animation holds the gun loosely. While aiming it comes up to the helmet and points exactly where the paint goes.
-      if (a.hand && a.arm && p.zoom > 0 && !p.a.reload && state.phase !== "results") {
+      if (a.hand && a.arm && w?.look !== "bow" && p.zoom > 0 && !p.a.reload && state.phase !== "results") {
         a.arm.rotateOnAxis(new THREE.Vector3(-ahead.z, 0, ahead.x).applyQuaternion(a.arm.getWorldQuaternion(new THREE.Quaternion()).invert()), p.zoom * 0.5);
         const now = a.hand.getWorldQuaternion(new THREE.Quaternion()), to = ahead.clone().multiplyScalar(Math.cos(at.pitch)).setY(Math.sin(at.pitch));
         const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1).applyQuaternion(now), to), parent = a.hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
         a.hand.quaternion.slerp(parent.multiply(turn).multiply(now), p.zoom);
       }
+      if (w?.look === "bow") this.archer(a, w, colorOf(p), ahead, at.pitch, p.zoom, dt, !p.a.reload && state.phase !== "results" && stands < 0); else if (a.bow?.obj.visible) { a.bow.obj.visible = false; a.marker.visible = true; }
       a.body.obj.scale.y = up;
       a.crown.visible = id === (this.blocks ? this.order[0] : state.leader);
       a.crown.rotation.y = this.time * 1.5;
       if (p.gold && Math.random() < dt * 14) this.fx.burst(at.x, at.z + 0.9, at.y, 1, "#ffcf33", { speed: 0.9, up: 1.6, size: 0.12, life: 0.7, gravity: 0 });
       const away = !show && !this.blocks && Math.hypot(at.x - this.camera.position.x, at.y - this.camera.position.z) > (a.away ? 7.5 : 8.5);
       if (a.young > 0) { a.young--; for (const l of a.lines) l.visible = true; if (a.far) a.far.one.visible = true; a.away = !away; }
-      else if (away !== a.away) { a.away = away; for (const l of a.lines) l.visible = away; if (a.far) { a.far.one.visible = away; for (const m of a.far.parts) m.visible = !away; } a.marker.castShadow = !software && !away; a.body.obj.traverse((o) => { if (/ArmLeft/.test(o.name)) o.castShadow = !away; }); for (const [i, m] of a.blots.entries()) m.visible = !away || i >= a.blots.length - 2; }
+      else if (away !== a.away) { a.away = away; for (const l of a.lines) l.visible = away; if (a.far) { a.far.one.visible = away; for (const m of a.far.parts) m.visible = !away; } a.marker.castShadow = !software && !away; a.bow?.shadow(!away); a.body.obj.traverse((o) => { if (/ArmLeft/.test(o.name)) o.castShadow = !away; }); for (const [i, m] of a.blots.entries()) m.visible = !away || i >= a.blots.length - 2; }
       if (a.far) (a.far.one.material as THREE.MeshStandardMaterial).emissive.setScalar(a.flash * 0.9);
       a.shield.visible = p.shield > 0 && state.phase === "playing" && !show;
       if (p.slide > 0 && Math.random() < dt * 40) this.fx.smoke(at.x, at.z + 0.1, at.y, 1, "#e6dccd", { size: 0.35, alpha: 0.4, life: 0.5 });
@@ -488,7 +531,34 @@ export class PaintView {
     }
   }
 
-  private free(a: Actor): void { a.body.dispose(); if (a.far) { a.far.one.geometry.dispose(); (a.far.one.material as THREE.Material).dispose(); } (a.lines[0]?.material as THREE.Material | undefined)?.dispose(); }
+  /** Somebody with a bow: half turned, the left arm out with the bow, and the right hand on the string. `up` is false when the arms do something else. */
+  private archer(a: Actor, w: WeaponDef, color: string, ahead: THREE.Vector3, pitch: number, zoom: number, dt: number, up: boolean): void {
+    const o = a.body.obj, bone = (n: string) => o.getObjectByName(n), l = bone("handslotl"), r = a.hand, la = bone("upperarml"), ll = bone("lowerarml"), ra = a.arm, rl = bone("lowerarmr"); a.marker.visible = false; if (!l || !r || !la || !ll || !ra || !rl) return;
+    if (!a.bow) { a.bow = new Bow(PARTS); o.add(a.bow.obj); a.bow.shadow(!a.away); }
+    a.loose += dt; a.busy += dt; const b = a.bow, size = r.getWorldScale(this.v).x; b.dress(w, color); b.obj.visible = true; b.obj.scale.setScalar(size / o.getWorldScale(this.v).x);
+    if (!up) { l.getWorldPosition(b.obj.position); o.worldToLocal(b.obj.position); b.obj.quaternion.copy(o.getWorldQuaternion(this.q).invert()).multiply(l.getWorldQuaternion(this.q2)); b.set(0, null); return; }
+    a.tilt?.rotateY(-0.55); a.head?.rotateY(0.55); o.updateWorldMatrix(true, true);
+    const way = ahead.clone().multiplyScalar(Math.cos(pitch)).setY(Math.sin(pitch)), right = new THREE.Vector3(-ahead.z, 0, ahead.x), top = new THREE.Vector3().crossVectors(right, way), d = drawing(a.loose, a.wait, 0.5 + 0.5 * zoom), throws = a.busy < 0.45;
+    // As far as the left arm goes, in front of the chest.
+    const from = la.getWorldPosition(new THREE.Vector3()), arm = from.distanceTo(ll.getWorldPosition(this.v)) + ll.getWorldPosition(this.v).distanceTo(l.getWorldPosition(this.v2)), grip = from.addScaledVector(way, arm * 0.95).addScaledVector(right, arm * 0.2).addScaledVector(UP, arm * (-0.12 + zoom * 0.14));
+    const m = this.m.makeBasis(right.clone().negate(), top, way); this.q.setFromRotationMatrix(m).multiply(this.q2.setFromAxisAngle(this.v.set(0, 0, 1), 0.22));
+    b.obj.quaternion.copy(o.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(this.q); b.obj.position.copy(grip).addScaledVector(way, -BOW.grip * size); o.worldToLocal(b.obj.position); b.obj.updateWorldMatrix(true, true);
+    reach(la, ll, l, grip, this.v2.copy(right).multiplyScalar(-1).addScaledVector(UP, -0.6));
+    const hand = b.nock(d.pull, new THREE.Vector3()).lerp(this.v.set(-0.5, -0.5, -0.55), d.away);
+    b.set(throws ? 0 : d.draw, d.arrow && !throws ? hand : null);
+    if (!throws) reach(ra, rl, r, b.obj.localToWorld(hand.clone()), this.v2.copy(right).addScaledVector(way, -0.8).addScaledVector(UP, 0.25));
+  }
+
+  /** With fifty people, whoever is not in the picture costs nothing. Close by they stay, because of their shadow. */
+  private inView(at: Place): boolean { this.ball.center.set(at.x, at.z + 0.9, at.y); return Math.hypot(at.x - this.camera.position.x, at.y - this.camera.position.z) < 9 || this.seen.intersectsSphere(this.ball); }
+  /** And whoever is behind a wall neither. Looks a bit past them on both sides, so that nobody appears too late around a corner. */
+  private inSight(at: Place): boolean {
+    const c = this.camera.position, dx = at.x - c.x, dy = at.y - c.z, d = Math.hypot(dx, dy); if (d < 9) return true;
+    for (const [side, up] of [[0, 2], [0.9, 1.7], [-0.9, 1.7], [0.9, 0.6], [-0.9, 0.6]]) if (!wallBetween(this.field, c.x, c.z, c.y, at.x - (dy / d) * side, at.y + (dx / d) * side, at.z + up)) return true;
+    return false;
+  }
+  private seen = new THREE.Frustum(); private m = new THREE.Matrix4(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.6);
+  private free(a: Actor): void { a.bow?.dispose(); a.body.dispose(); if (a.far) { a.far.one.geometry.dispose(); (a.far.one.material as THREE.Material).dispose(); } (a.lines[0]?.material as THREE.Material | undefined)?.dispose(); }
   private blot = blotShape();
   /** Paint that stays on somebody until they are out. */
   private smear(a: Actor, x: number, y: number, z: number, way: number, color: string): void {
@@ -505,10 +575,23 @@ export class PaintView {
   private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private q = new THREE.Quaternion(); private q2 = new THREE.Quaternion();
   private clean(a: Actor): void { for (const m of a.blots) { m.removeFromParent(); (m.material as THREE.Material).dispose(); } a.blots = []; }
 
+  /** What flies makes noise all the time: only the closest one of each, or your own. */
+  private hum(state: PaintState, sky: Air["sky"], me: string, dt: number): void {
+    const c = this.camera.position; let heli = 0, jet = 0, fast = 1; this.chop -= dt; this.jet -= dt;
+    for (const [id, h] of state.helis) { const at = sky(id, h); heli = Math.max(heli, id === me ? 0.7 : 1 - Math.hypot(at.x - c.x, at.y - c.z, at.z - c.y) / 45); }
+    for (const [id, m] of state.missiles) { const n = id === me ? 0.8 : 1 - Math.hypot(m.x - c.x, m.y - c.z, m.z - c.y) / 50; if (n > jet) { jet = n; fast = m.fast ? 1.35 : 1; } }
+    if (state.phase !== "playing" || this.stage) return;
+    if (heli > 0 && this.chop <= 0) { this.chop = 0.105; playTune("chop", heli * heli); }
+    if (jet > 0 && this.jet <= 0) { this.jet = 0.3; playTune("jet", jet * jet, fast); }
+  }
+  private twin = 0.15;
   /** Where paint seems to leave the gun. */
-  private muzzle(id: string, me: string, b: { x: number; y: number; z: number }, dir: THREE.Vector3): THREE.Vector3 {
-    const right = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), own = id === me && !this.third;
-    return new THREE.Vector3(b.x, b.z, b.y).addScaledVector(dir, own ? 0.7 : 0.8).addScaledVector(right, own ? 0.2 * (1 - smooth(this.aiming)) : 0.18).addScaledVector(UP, own ? -0.16 + 0.08 * smooth(this.aiming) : -0.45);
+  private muzzle(id: string, me: string, b: { x: number; y: number; z: number }, weapon: string, dir: THREE.Vector3): THREE.Vector3 {
+    const right = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), own = id === me && !this.third, from = new THREE.Vector3(b.x, b.z, b.y);
+    // A sentry has its own barrel, and what falls from the sky has none. A helicopter has two, below it.
+    if (weapon === "sentry" || weapon === "strike" || weapon === "rain") return from;
+    if (weapon === "heli") return from.addScaledVector(dir, 1.1).addScaledVector(right, (this.twin = -this.twin)).addScaledVector(UP, id === me ? -0.42 : 0.3);
+    return from.addScaledVector(dir, own ? 0.7 : 0.8).addScaledVector(right, own ? 0.2 * (1 - smooth(this.aiming)) : 0.18).addScaledVector(UP, own ? -0.16 + 0.08 * smooth(this.aiming) : -0.45);
   }
 
   private drawShots(state: PaintState, content: Content, me: string, dt: number): void {
@@ -525,7 +608,7 @@ export class PaintView {
           if (hit) { dies = t + hit.t * 0.05; break; }
           z += dz; vz -= drop * 0.05;
         }
-        s = { color: new THREE.Color(colorOf(state.players.get(b.owner))), size: 0.08 * (w?.size ?? 1), b, age: 0, dies, drop, from: this.muzzle(b.owner, me, b, new THREE.Vector3(b.vx, b.vz, b.vy).divideScalar(speed)).sub(start), stretch: Math.min(3.2, 1 + speed / 40) };
+        s = { color: new THREE.Color(colorOf(state.players.get(b.owner))), size: 0.08 * (w?.size ?? 1), b, age: 0, dies, drop, from: this.muzzle(b.owner, me, b, b.weapon, new THREE.Vector3(b.vx, b.vz, b.vy).divideScalar(speed)).sub(start), stretch: Math.min(3.2, 1 + speed / 40) };
         this.shots.set(id, s);
       } else s.age += dt;
       const t = s.age, fade = Math.max(0, 1 - t / 0.14);
@@ -589,8 +672,13 @@ export class PaintView {
     switch (f.k) {
       case "shot": {
         const w = content.weapons[f.w] as WeaponDef | undefined;
-        if (actor) { actor.kick = 1; actor.body.act("shot"); }
-        if (mine) { const heavy = w ? Math.min(1, (w.damage * w.pellets) / 90) : 0; this.hands.shoot(heavy); F.shake(heavy > 0.6 ? 0.2 : 0.035); }
+        const wait = p && p.a.cd > 0.2 ? p.a.cd : 1 / (w?.fireRate || 1);
+        if (f.w === "heli") {
+          this.rewards.fired(f.id); if (mine) { this.recoil = 1; F.shake(0.02); }
+          playWet("sprayer", mine ? 0.8 : near * near * 0.9, 0.72); break;
+        }
+        if (actor) { if (f.w === p?.a.weapon) { actor.loose = 0; actor.wait = wait; } else actor.busy = 0; actor.kick = 1; actor.body.act(w && w.look !== "gun" && w.look !== "bow" ? "throw" : "shot"); }
+        if (mine) { const heavy = w ? Math.min(1, (w.damage * w.pellets) / 90) : 0; this.hands.shoot(heavy, wait, f.w === p?.a.weapon); F.shake(heavy > 0.6 ? 0.2 : 0.035); }
         playWet(gunSound(w), mine ? 0.9 : near * near * 0.7);
         break;
       }
@@ -605,10 +693,11 @@ export class PaintView {
       }
       case "hit": {
         const color = colorOf(state.players.get(f.by));
-        if (actor) { actor.flash = 1; actor.body.act("hit"); this.smear(actor, f.x, f.y, f.z, f.a, color); }
-        if (mine) this.hands.hurt();
-        if (!mine || this.third) { this.drops.burst(f.x, f.z, f.y, 16, color, { a: f.a + Math.PI, cone: 2.6, speed: 4.4, up: 3.4, size: 0.1, life: 0.5 }); this.drops.burst(f.x, f.z, f.y, 5, color, { a: f.a + Math.PI, cone: 2.8, speed: 3.6, up: 3.2, size: 0.09, life: 0.5, thread: 1 }); }
-        if (mine) F.shake(Math.min(0.6, 0.2 + f.damage / 150));
+        const air = !!f.air; if (actor && !air) { actor.flash = 1; actor.body.act("hit"); this.smear(actor, f.x, f.y, f.z, f.a, color); }
+        if (mine && !air) this.hands.hurt();
+        if (air && Math.random() < 0.5) F.sparks(f.x, f.z, f.y, 4);
+        if (!mine || this.third && !air) { this.drops.burst(f.x, f.z, f.y, 16, color, { a: f.a + Math.PI, cone: 2.6, speed: 4.4, up: 3.4, size: 0.1, life: 0.5 }); this.drops.burst(f.x, f.z, f.y, 5, color, { a: f.a + Math.PI, cone: 2.8, speed: 3.6, up: 3.2, size: 0.09, life: 0.5, thread: 1 }); }
+        if (mine) F.shake(air ? 0.14 : Math.min(0.6, 0.2 + f.damage / 150));
         playWet("hit", mine || f.by === me ? 1 : near * 0.4, 1.1 - Math.min(3, f.damage / 25) * 0.08);
         break;
       }
@@ -640,6 +729,7 @@ export class PaintView {
         break;
       }
       case "turret": this.rewards.shot(f.x, f.y); playWet("sprayer", near * near * 0.7, 0.85); break;
+      case "crash": F.boom(f.x, f.z, f.y, 2.6); F.smoke(f.x, f.z, f.y, 14, "#4d4658", { speed: 3, up: 1, size: 1.6, life: 1.8, alpha: 0.8 }); this.drops.burst(f.x, f.z, f.y, 60, colorOf(p), { speed: 8, up: 5, size: 0.24, life: 1.2 }); F.shake(mine ? 0.7 : 0.35 * near); playTune("blast", Math.max(mine ? 1 : 0, near), 0.85); play("break", near); break;
       case "prize": F.shake(0.15 * near); playTune("incoming", 0.5, 1.5); break;
       case "crown": playTune("reward", mine ? 1 : 0.35, 1.2); break;
       case "pickup": F.burst(f.x, f.z + 0.5, f.y, 30, "#ffcf33", { speed: 4, up: 5, size: 0.14, life: 0.6 }); playTune("reward", mine ? 1 : near * 0.5); break;

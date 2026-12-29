@@ -2,7 +2,7 @@ import type { Brain } from "../bots.ts";
 import { collide, float, sizeOf, stick, type Round, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
 import { course, cutAt, DOORS, gap, inCut, nearest, spotOn, stand, type Near, type Side } from "./course.ts";
-import { Mini, type Moves } from "./mini.ts";
+import { Mini, shuffled, type Moves } from "./mini.ts";
 
 // Player: tag = which way around (CLOCK or COUNTER), meter = how full the extinguisher is, 0..1, dashCd = seconds of turbo that are left,
 // score = laps so far, vz = how much harder it blows because you are behind somebody.
@@ -99,6 +99,8 @@ export class Chairs extends Mini {
   private tanks: { t: Thing; wait: number }[] = [];
   private stacks: { t: Thing; wait: number }[] = [];
   private plants: Thing[] = [];
+  /** Who starts where. The middle lane and one of the two ways are a bit better, so they are not always for the same people. */
+  private order: number[] = [];
   /** Paper that the copiers throw out in the second lap. */
   private jams: { t: Thing; wait: number; from: Thing }[] = [];
   /** `left` = seconds until it is gone. Only what you see is in the state, because that goes to everybody. */
@@ -112,21 +114,25 @@ export class Chairs extends Mini {
 
   begin(): void {
     const S = this.sim; this.s.r = S.fit(this.C.office);
+    this.order = shuffled(S.all().keys(), this.rng);
+    // The plants help one of the two ways, so they are the other way round in half of the rounds.
+    const side = this.rng() < 0.5 ? 1 : -1;
     const c = this.course; this.s.clock = this.C.laps + (S.all().length < 3 ? 1 : 0);
     const on = (u: number, off: number, room = 0) => { const p = spotOn(c, u, 0); off *= 1 - room / p.w; return { x: p.x - p.dy * off * p.w, y: p.y + p.dx * off * p.w }; };
     // On the middle line, where you meet the others.
     for (const u of [0.12, 0.31, 0.43, 0.57, 0.69, 0.88]) this.tanks.push({ t: S.add("tank", { ...on(u, (this.rng() - 0.5) * 0.3), n: 1, r: 0.55 }), wait: 0 });
-    for (const [i, u] of [0.075, 0.17, 0.375, 0.625, 0.84, 0.925].entries()) this.plants.push(S.add("plant", { ...on(u + (this.rng() - 0.5) * 0.02, i % 2 ? 1 : -1, 0.55), r: 0.5, n: i % 3, a: this.rng() * 6 }));
+    for (const [i, u] of [0.075, 0.17, 0.375, 0.625, 0.84, 0.925].entries()) this.plants.push(S.add("plant", { ...on(u + (this.rng() - 0.5) * 0.02, i % 2 ? side : -side, 0.55), r: 0.5, n: i % 3, a: this.rng() * 6 }));
     for (const u of [0.15, 0.27, 0.345, 0.46, 0.54, 0.655, 0.74, 0.86]) this.stacks.push({ t: S.add("stack", { ...on(u + (this.rng() - 0.5) * 0.02, (this.rng() < 0.5 ? 1 : -1) * (0.25 + this.rng() * 0.5)), r: 0.4, n: 1, a: this.rng() * 6 }), wait: 0 });
     // Around the two copiers, on the half of the track where they stand.
     for (const [i, u] of [0.375, 0.925].entries()) for (let k = 0; k < 4; k++) { const q = nearest(c, this.plants[i * 3 + 2].x, this.plants[i * 3 + 2].y), off = Math.sign(q.off) * (0.12 + this.rng() * 0.62); this.jams.push({ t: S.add("stack", { ...on(u + ((k - 1.5) * 1.9 + Math.sign(k - 1.5) * 0.9) / c.long, off), r: 0.4, n: 0, a: this.rng() * 6 }), wait: 0.4 + k * 0.7 + i * 0.35, from: this.plants[i * 3 + 2] }); }
   }
   override spot(n: number, of: number) {
     // The two sides start back to back across the line.
+    n = this.order[n] ?? n;
     const way = n % 2 ? -1 : 1, k = Math.floor(n / 2), row = Math.floor(k / 3), lanes = Math.min(3, Math.ceil(of / 2) - row * 3), p = spotOn(this.course, (way * (1.4 + row * 1.7)) / this.course.long, lanes > 1 ? ((k % 3) / (lanes - 1) - 0.5) * 3.4 : 0);
     return { x: p.x, y: p.y, aim: Math.atan2(p.dy * way, p.dx * way) };
   }
-  override ready(): void { this.sim.all().forEach(([id, p], i) => { p.tag = i % 2 ? COUNTER : CLOCK; p.meter = 1; const u = nearest(this.course, p.x, p.y).u; this.at.set(id, { u, far: gap(0, u) * wayOf(p.tag) }); }); }
+  override ready(): void { this.sim.all().forEach(([id, p], i) => { p.tag = (this.order[i] ?? i) % 2 ? COUNTER : CLOCK; p.meter = 1; const u = nearest(this.course, p.x, p.y).u; this.at.set(id, { u, far: gap(0, u) * wayOf(p.tag) }); }); }
   override comeback() { const p = spotOn(this.course, this.rng()); return { x: p.x, y: p.y }; }
   override blocks() { return this.plants; }
   override get push(): number { return this.C.drag * this.sim.W.push; }

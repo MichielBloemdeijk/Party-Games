@@ -230,10 +230,16 @@ export class Campaign {
     if (s.turn < this.set().rounds) { s.turn++; return null; }
     return this.endChapter(b);
   }
+  /** From the second chapter the half with the fewest stars gets help. Whoever shares the first place never does. */
+  helped(seat: number): boolean {
+    const all = this.state.empires.map((e) => e.stars), mine = all[seat];
+    return this.state.chapter > 1 && mine < Math.max(...all) && all.filter((v) => v < mine).length < Math.floor(all.length / 2);
+  }
   /** Minerals and science that come in every round. */
   yields(w: World, seat: number, power: ReadonlySet<number>): { minerals: number; science: number } {
     let minerals = 0, science = 0;
     for (const i of power) { const g = goodsOf(w, i); minerals += g.minerals; science += g.science; }
+    if (this.helped(seat)) { const { aid } = this.set(); minerals += aid; if (this.open("science")) science += Math.floor(aid / 2); }
     return { minerals, science };
   }
   private harvest(w: World, seat: number, power: ReadonlySet<number>): void {

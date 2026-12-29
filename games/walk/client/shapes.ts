@@ -108,4 +108,3 @@ export function sign(text: string, color = "#ffffff"): THREE.SpriteMaterial {
   }
   return m;
 }
-export function sprite(size = 1): THREE.Sprite { const s = new THREE.Sprite(); s.scale.setScalar(size); s.renderOrder = 5; return s; }

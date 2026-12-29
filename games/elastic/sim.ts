@@ -148,12 +148,12 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
     const team = [...this.state.players].filter(([, q]) => q.inGame && q.team === p.team), heir = team.find(([other]) => !before.has(other)) ?? team[0];
     if (heir) heir[1].kos += p.kos;
   }
-  override startMatch(): void {
+  override startMatch(again = false): void {
     this.playing = 0;
     // Everybody in the lobby plays along.
     if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true;
     if (this.inGame.length) this.fill();
-    super.startMatch();
+    super.startMatch(again);
     this.playing = this.teams;
   }
   override toLobby(): void {

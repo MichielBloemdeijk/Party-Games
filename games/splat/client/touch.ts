@@ -1,4 +1,6 @@
 import type { Player } from "../schema.ts";
+import { classFor } from "../goals.ts";
+import { RIDE } from "../move.ts";
 import { HELD, REWARD_NAMES, magazineOf } from "../streaks.ts";
 import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
@@ -94,7 +96,7 @@ export class Touch {
   update(self: Player, content: Content, visible: boolean): void {
     this.root.hidden = !this.active || !visible;
     if (this.root.hidden) return;
-    const C = content.classes[self.cls], w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
+    const C = classFor(content, self), w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
     const knob = this.base.firstElementChild as HTMLElement, d = m ? Math.max(1, Math.hypot(m.x, m.y)) : 1;
     this.base.classList.toggle("live", !!m);
     // The thumb can start anywhere on the left. Keep the indicator clear of the buttons.
@@ -108,11 +110,26 @@ export class Touch {
     this.show("b", second ? second.name.split(" ").pop()! : "", second && !self.extra ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
     this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
     this.show("dash", "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd));
+    // With something to steer there is less to do: go faster or shoot, aim, and get out.
+    this.draw(self.ride === RIDE.missile ? "launch" : "shoot");
+    if (self.ride) {
+      const heli = self.ride === RIDE.heli; this.buttons.a.classList.remove("low"); this.buttons.reload.hidden = true;
+      this.show("a", heli ? "Shoot" : "Faster", 1); this.show("use", heli ? "Get out" : "", 1); this.show("zoom", heli ? (this.zoomed ? "Lower" : "Aim") : "", 1);
+      for (const k of ["b", "barrier", "dash", "jump", "duck", "leanL", "leanR"] as const) this.show(k, "", 1);
+      return;
+    }
+    this.show("jump", "Jump", 1);
     this.show("use", self.held ? REWARD_NAMES[HELD[best(self.held) - 1]] : "", 1);
     this.show("zoom", (w?.zoom ?? 1) > 1 ? (this.zoomed ? "Lower" : "Aim") : "", 1);
     for (const [k, name] of [["leanL", "◀ Lean"], ["leanR", "Lean ▶"]] as const) this.show(k, this.zoomed && content.world.main.leanDistance ? name : "", 1);
     this.show("duck", this.crouched ? "Stand" : "Crouch", 1);
   }
+  /** The picture on the big button. */
+  private draw(name: "shoot" | "launch"): void {
+    if (this.drawn === name) return;
+    this.drawn = name; this.buttons.a.lastElementChild!.replaceWith(sign(name));
+  }
+  private drawn = "shoot";
   private show(k: Action, name: string, ready: number): void {
     const b = this.buttons[k], r = Math.max(0, Math.min(1, ready));
     b.hidden = !name;

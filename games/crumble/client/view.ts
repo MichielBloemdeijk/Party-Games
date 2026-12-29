@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gridOf, wallBetween, type Grid } from "../grid.ts";
 import { buildLevel, buildObstacles, sized } from "../level.ts";
 import { TILE, type Barrier, type Bomb, type Bullet, type Fx, type GameState, type Obstacle, type Player } from "../schema.ts";
+import type { Free } from "../../../core/client/game-hud.ts";
 import type { Content } from "../spec.ts";
 import { BOMB_R, BULLET_R } from "../config.ts";
 import { play } from "../../../core/client/audio.ts";
@@ -117,6 +118,15 @@ export class View {
   private onFloor(x: number, z: number): boolean { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; }
   private near(x: number, y: number): number { return Math.max(0, 1 - Math.hypot(x - this.focus.x, y - this.focus.z) / 24); }
   private drop(v: { obj: THREE.Object3D; dispose(): void }): void { this.scene.remove(v.obj); v.dispose(); }
+  /** Everything that was flying or standing around goes at once, because the next picture is of another game: practice, or the match after it. */
+  wipe(): void {
+    for (const v of this.bullets.values()) if (v.rocket) this.scene.remove(v.rocket);
+    for (const v of this.bombs.values()) this.drop(v);
+    for (const v of [...this.walls.values(), ...this.obstacles.values()]) this.drop(v.look);
+    for (const a of this.actors.values()) this.undress(a);
+    this.bullets.clear(); this.bombs.clear(); this.walls.clear(); this.obstacles.clear(); this.actors.clear(); this.saving.clear();
+    this.later = []; this.landing = null; this.fresh = true; this.wide = 1; this.pull.x = this.pull.y = 0; this.lean.t = 9; this.rim.t = 0; this.fx.trauma = 0; this.finish = 9; this.wasPlaying = false;
+  }
   private after(t: number, go: () => void): void { this.later.push({ t, go }); }
 
   /** Shows where a dragged bomb would land. */
@@ -306,6 +316,10 @@ export class View {
     }
     // Before the start you fly in over the edge, and see where you are. On an upright phone the middle of the level would leave you out of the picture.
     if (state.phase === "countdown") { const s = smooth((state.timer - 0.35) / 2.5); height += (this.size.r * 0.62 - height) * s; back += (this.size.r * 1.75 - back) * s; const off = s * (aspect < 1 ? 0.2 : 1); x *= 1 - off; z *= 1 - off; yaw = -0.75 * s; y = -1.5 * s; speed = 14; }
+    // Next to the card that everybody knows you see your own fighter, and then the picture slides back to the middle.
+    const B = this.beside, near = state.phase === "countdown" && a ? this.free : null;
+    if (near) { x = a!.x; z = a!.y; y = 0.4; yaw = 0; const far = clamp(0.5 / near.h, 1, 2.2); height = 4.6 * far; back = 7.4 * far; speed = 14; if (!B.on) this.fresh = true; }
+    B.on = !!near; const out = Math.exp(-6 * dt); B.x = near ? near.x + near.w / 2 - 0.5 : B.x * out; B.y = near ? near.y + near.h / 2 - 0.5 : B.y * out; if (Math.abs(B.x) + Math.abs(B.y) < 0.002) B.x = B.y = 0;
     if (this.fresh || party !== this.wasParty) { this.fresh = false; this.wasParty = party; F.set(x, y, z); Object.assign(G, { height, back, yaw }); }
     const k = 1 - Math.exp(-speed * dt), slow = 1 - Math.exp(-Math.min(speed, 6) * dt); F.x += (x - F.x) * k; F.z += (z - F.z) * k; F.y += (y - F.y) * k; G.height += (height - G.height) * slow; G.back += (back - G.back) * slow; G.yaw += Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)) * slow;
     // A respawn across the map or another player's KO should never pan you off screen.
@@ -316,12 +330,14 @@ export class View {
     }
     const shake = this.fx.trauma ** 2 * (this.landing ? 0.12 : 0.48) * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake, C = this.camera;
     // Upright, thumbs cover the lower half: the picture moves up.
-    const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && state.phase === "playing" ? 0.09 : 0, left = party && !tall ? 0.03 : 0, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
+    const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && state.phase === "playing" ? 0.09 : -B.y, left = party && !tall ? 0.03 : -B.x, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
     if (shift !== this.shifted) { this.shifted = shift; if (up || left) C.setViewOffset(innerWidth, innerHeight, innerWidth * left, innerHeight * up, innerWidth, innerHeight); else C.clearViewOffset(); }
     C.position.set(F.x + Math.sin(G.yaw) * G.back + sx, F.y + G.height, F.z + Math.cos(G.yaw) * G.back + sy); C.lookAt(F.x + sx, F.y, F.z + sy); C.rotateZ(Math.sin(t * 47) * shake * 0.035);
     this.feel.aim(C, Math.hypot(G.height, G.back)); C.updateMatrixWorld();
   }
-  private shifted = ""; private wasParty = false;
+  private shifted = ""; private wasParty = false; private beside = { x: 0, y: 0, on: false };
+  /** The part of the screen that the card leaves free, when it is there. */
+  free: Free | null = null;
 
   /** Works out what you and your teammates can see. Whoever is watching sees everything. */
   private lookAround(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number }, dt: number): void {

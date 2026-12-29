@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, color, fair, halfOrMore, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** Everything the forge sells, in the order of the keys 1 to 9. Things to wear come first, things to build last. */
@@ -71,6 +71,7 @@ export const SPEC = {
     caveRush: num(0.5, 0, 0.95, "The part of the cave that comes down fast"), caveRushTime: num(0.24, 0.02, 0.9, "In this part of the time. The rest goes slowly"),
     standLives: num(1, 0, 9, "How often you come back in the last stand for every third of your core that still stood"), standBack: num(3, 0, 60, "Seconds until then"),
     standFury: num(1.6, 1, 5, "How much harder a clan hits in the last stand when its core was gone"),
+    practice: practiceField(60),
   },
   view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(9.6, 6, 40, "How many blocks you see from top to bottom") },
   blocks: {

@@ -38,6 +38,18 @@ describe("Fire Extinguisher Grand Prix", () => {
     expect(did("crash").length).toBe(1);
     expect(b.stun).toBeGreaterThan(0); expect(a.stun).toBe(0);
   });
+  it("does not always give the same people the same start", () => {
+    const seen = Array.from({ length: 6 }, () => ({ ways: new Set<number>(), lanes: new Set<number>() })), plants = new Set<number>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const { s, people, things } = round("chairs", 6, seed), c = course(s.r);
+      // Three on each side, and everybody looks the way they have to go.
+      expect(people.filter((p) => p.tag === 1)).toHaveLength(3);
+      people.forEach((p, i) => { const at = nearest(c, p.x, p.y), way = p.tag === 1 ? 1 : -1; seen[i].ways.add(way); seen[i].lanes.add(Math.sign(Math.round(at.off * 10))); expect(Math.cos(p.aim - Math.atan2(spotOn(c, at.u).dy * way, spotOn(c, at.u).dx * way))).toBeGreaterThan(0.9); });
+      const t = things("plant")[0]; plants.add(Math.sign(nearest(c, t.x, t.y).off));
+    }
+    for (const q of seen) { expect(q.ways.size).toBe(2); expect(q.lanes.size).toBe(3); }
+    expect(plants.size).toBe(2);
+  });
   it("a full tank on the floor fills you up and gives a push", () => {
     const { people: [a], run, things } = round("chairs", 2), t = things("tank")[0];
     Object.assign(a, { x: t.x, y: t.y, vx: 0, vy: 0, meter: 0 });
@@ -97,7 +109,7 @@ describe("The finish of the Grand Prix", () => {
     return { ...g, c, bring };
   }
   it("uses the painted line and the fraction of a tick for a photo finish", () => {
-    const { s, people: [a, b], run, c } = race(2);
+    const { s, people, run, c } = race(2), [a, b] = [...people].sort((p, q) => p.tag - q.tag);
     function roll(first: number, second: number) {
       for (const [i, p] of [a, b].entries()) {
         const q = spotOn(c, i ? -second : first, i ? -1 : 1);

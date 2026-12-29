@@ -107,10 +107,16 @@ function scrap(d: Derby, id: string, p: Pilot, f: Fly, m: Mind): [number, number
   if (r > yard - f.reach - 5) return aim(p, 0, 0);
   if (!q) return aim(p, 0, 0);
   const l = Math.hypot(q.x - p.x, q.y - p.y), lead = Math.min(1, l / 40) * m.skill, tx = q.x + q.vx * lead, ty = q.y + q.vy * lead, to = aim(p, tx, ty), off = Math.abs(turn(Math.atan2(to[0], to[1]) - p.a));
-  // After a hit you need room for the next one.
-  if (f.ago < 0.15 && m.flee <= 0) m.flee = 0.7 + rng() * 1.1;
+  // After a hit you need room for the next one. Good pilots turn around at once.
+  if (f.ago < 0.15 && m.flee <= 0) m.flee = (0.7 + rng() * 1.1) * (1 - m.skill);
   if (m.flee > 0 && l < 32) { const a = Math.atan2(-to[0], -to[1]) + Math.sin(m.wobble + d.time * 0.5) * 0.9; return dodge(d, p, f, Math.sin(a), Math.cos(a)); }
-  if (p.rest === 0 && l < 36 && l > 8 && off < 0.3 && rng() < 0.15 + 0.5 * m.skill) f.act = true;
+  // The nose is armour, so good pilots go around it when they are close, and come from the side.
+  const hx = Math.sin(q.a), hy = Math.cos(q.a), ex = p.x - q.x, ey = p.y - q.y, front = (ex * hx + ey * hy) / (l || 1);
+  if (front > 0.45 && l < 26 && Math.sin(m.wobble * 5) < m.skill * 1.8 - 0.8) {
+    const side = Math.sign(ex * hy - ey * hx) || 1;
+    return dodge(d, p, f, ...aim(p, tx + (hy * 20 * side - hx * 8), ty - (hx * 20 * side + hy * 8)));
+  }
+  if (p.rest === 0 && l < 36 && off < 0.3 + 0.3 * m.skill && rng() < 0.15 + 0.85 * m.skill) f.act = true;
   return dodge(d, p, f, to[0], to[1]);
 }
 function dodge(d: Derby, p: Pilot, f: Fly, x: number, y: number): [number, number] {

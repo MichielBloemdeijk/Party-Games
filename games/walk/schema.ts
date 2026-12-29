@@ -1,103 +1,98 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
-/** How somebody who is on the bus still joins in. */
-export const FORMS = ["", "crow", "car", "fan"] as const;
-export const CROW = 1, CAR = 2, FAN = 3;
+/** `held` counts the poles from 1. The handles next to the buttons come after this. */
+export const HANDLE = 100;
+/** What the button does: dark for a while, lit until somebody presses it, and then the bell and the brakes. */
+export const REST = 0, LIT = 1, STOP = 2;
 
-// x goes along the road, y is to the right of its middle, z is height above the road.
 export const Player = schema({
   ...playerFields(),
-  // Predicted by the client (see move.ts)
+  // Predicted by the client (see move.ts). x and y are inside the bus.
+  t: t.float64().default(0), // their own clock, which says when the bus throws them
   x: t.float64().default(0),
   y: t.float64().default(0),
-  z: t.float64().default(0),
-  vx: t.float64().default(0), // pushes, which fade out
+  vx: t.float64().default(0),
   vy: t.float64().default(0),
-  vz: t.float64().default(0),
-  v: t.float64().default(0), // walking speed
-  s: t.float64().default(0), // walking sideways
-  tilt: t.float64().default(0), // -1 falls to the left, 1 falls to the right
-  legs: t.float64().default(100),
-  stride: t.float64().default(0), // metres walked, for the beat
-  groove: t.uint8().default(0), // good steps in a row
-  missed: t.float64().default(0), // metres since the last good step
-  tapped: t.boolean().default(false), // the button is still down
-  down: t.float64().default(0), // seconds left on the ground
+  grip: t.float64().default(1), // 1 is a dry hand, 0 slips
+  stun: t.float64().default(0), // seconds without control
+  tough: t.float64().default(0), // seconds that nobody can knock them over
+  dash: t.float64().default(0), // seconds left of a shove
+  wall: t.int8().default(0), // stuck to this side
+  slide: t.boolean().default(false), // thrown by the brakes
+  held: t.uint8().default(0), // a pole, or see HANDLE. 0 is nothing
+  air: t.float64().default(0), // pulled out of the seat: seconds until they come down
   // Set by the server
-  form: t.uint8().default(0), // see FORMS. 0 = walking
-  near: t.uint8().default(0), // how many people walk with you
-  lead: t.float32().default(0), // metres in front of the others
-  load: t.float32().default(0), // how heavy whatever you carry is
-  slow: t.float32().default(1), // by a dog
-  cards: t.uint8().default(0),
-  hearts: t.uint8().default(0),
-  bag: t.string().default(""), // w = water, f = food
-  eat: t.float32().default(0), // seconds of kebab that are left. Somebody else can grab it
-  snake: t.float32().default(0),
-  safe: t.float32().default(0), // seconds in which the bus does nothing
-  arm: t.string().default(""), // who you walk arm in arm with
-  hold: t.string().default(""), // the person or thing you carry
-  by: t.string().default(""), // who carries you
-  cd2: t.float32().default(0),
-  tickets: t.uint8().default(0), // what you did for and against the walkers from the bus
-  good: t.uint8().default(0), // how often you helped the walkers from the bus
-  place: t.uint8().default(0), // after the finish: 1 is the winner
-}, "Walker");
+  seat: t.uint8().default(0), // at this wheel, from 1
+  up: t.float32().default(0), // out: seconds until they are back on the floor
+  way: t.uint8().default(0), // how they went out: 0 front, 1 left, 2 right
+  pull: t.float32().default(0), // how far they are with pulling the driver out
+  place: t.uint8().default(0),
+  title: t.string().default(""), // what they were, once it is over
+}, "Rider");
 export type Player = SchemaType<typeof Player>;
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "v", "s", "tilt", "legs", "stride", "groove", "missed", "tapped", "down", "aim", "alive"] as const;
+export const PREDICTED = ["t", "x", "y", "vx", "vy", "grip", "stun", "tough", "dash", "wall", "slide", "held", "air", "aim", "dashCd"] as const;
 
-export const THINGS = ["water", "food", "peel", "lamp", "piano", "cow", "dog", "gate", "train", "coffee", "van", "umbrella", "bike"] as const;
-export type ThingKind = (typeof THINGS)[number];
-/** Anything on the road that is not a player. */
-export const Thing = schema({
-  kind: t.string(),
-  x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0),
-  a: t.float32().default(0), // direction
-  n: t.uint8().default(0), // tickets or portions left, pushers, how often the dog must be shaken, train: 1 = bells, 2 = shut
-  owner: t.string().default(""), // who carries it, or whom it bites
-}, "WalkThing");
-export type Thing = SchemaType<typeof Thing>;
+/** A place to drive from. A long bus has two. */
+export const Wheel = schema({
+  driver: t.string().default(""),
+  sat: t.float64().default(0), // since when
+  charge: t.float32().default(0),
+  /** The last swing: when, to which side (1 is right), and how hard. */
+  at: t.float64().default(-9), way: t.int8().default(0), power: t.float32().default(0), by: t.string().default(""),
+}, "Wheel");
+export type Wheel = SchemaType<typeof Wheel>;
 
-export const WalkState = schema({
-  ...matchFields({ mode: "dash", level: "heath", bots: 6 }),
+export const BusState = schema({
+  ...matchFields({ mode: "night", level: "heath", bots: 5 }),
   players: t.map(Player),
-  things: t.map(Thing),
-  /** The moments of the road, by part. "?" is still to be chosen. */
-  route: t.string().default("road"),
   seed: t.uint32().default(1),
-  bus: t.float64().default(-20), // its front
-  busV: t.float32().default(0),
-  angry: t.float32().default(0), // seconds that the driver is furious
-  hunt: t.float32().default(0), // the driver has honked: seconds since then, 0 when nothing is going on
-  prey: t.string().default(""), // who is last while it does
-  side: t.int8().default(0), // where the road is split: the side that the bus is on, -1 or 1
-  wind: t.float32().default(0), // the gust that blows now
-  gust: t.float32().default(0), // the next one: seconds until it comes, negative from the right
+  /** Seconds that this ride lasts already. Everything that happens has a time on this clock. */
+  time: t.float64().default(0),
+  /** Which ride it is, and what is different this time. "next" is known during the pause. */
+  ride: t.uint8().default(0), twist: t.string().default(""), next: t.string().default(""),
+  /** Between two rides: seconds until the next one begins. */
+  pause: t.float32().default(0),
+  /** How big the bus is, and where the poles are: "x y,x y". */
+  long: t.float32().default(12.5), wide: t.float32().default(5.2), poles: t.string().default(""),
+  wheels: t.array(Wheel),
+  /** The buttons that are lit. -1 is none. See buttonAt. */
+  lit: t.int8().default(-1), lit2: t.int8().default(-1),
+  what: t.uint8().default(REST), since: t.float64().default(0),
+  /** Who pressed, which button, and how many people flew out. */
+  by: t.string().default(""), pressed: t.int8().default(-1), hits: t.uint8().default(0),
+  /** The last stop of the ride. Nobody pressed it. */
+  last: t.boolean().default(false),
+  /** 1 = the sides are gone. */
+  stage: t.uint8().default(0),
+  /** Who leads and wears the crown. */
+  hat: t.string().default(""),
   botLevel: t.string().default("normal"),
-}, "WalkState");
-export type WalkState = SchemaType<typeof WalkState>;
+}, "BusState");
+export type BusState = SchemaType<typeof BusState>;
 
-export const Input = schema({
-  mx: t.float32().default(0), my: t.float32().default(0),
-  a: t.boolean().default(false), b: t.boolean().default(false), c: t.boolean().default(false),
-}, "WalkInput");
-export interface Command { mx: number; my: number; a: boolean; b: boolean; c: boolean }
-export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
-/** Left and right swapped. Field by field, because what comes over the network has getters, and `...` skips those. */
-export const mirrored = ({ mx, my, a, b, c }: Command): Command => ({ mx: -mx, my, a, b, c });
+export const Input = schema({ mx: t.float32().default(0), my: t.float32().default(0), a: t.boolean().default(false), b: t.boolean().default(false) }, "BusInput");
+export interface Command { mx: number; my: number; a: boolean; b: boolean }
+export const IDLE: Command = { mx: 0, my: 0, a: false, b: false };
+export const mirrored = ({ mx, my, a, b }: Command): Command => ({ mx: -mx, my: -my, a, b });
 
-export type Sound = "push" | "fall" | "up" | "arm" | "loose" | "trip" | "throw" | "lift" | "take" | "drink" | "share" | "splash" | "slip" | "hole" | "bump" | "bark" | "shoo" | "bite" | "caw" | "drop" | "peel" | "horn" | "crash" | "five" | "hose" | "form" | "fly" | "blind" | "lamp" | "gate" | "together" | "moo" | "stumble" | "bells" | "train" | "open" | "coffee" | "kebab" | "grab" | "umbrella" | "bike" | "ring" | "wet";
 /** One-shot effects. */
 export type Fx =
-  | { k: "do"; what: Sound; id: string; to: string; x: number; y: number; n: number }
-  /** `n` is how many hearts are left. */
-  | { k: "card"; id: string; n: number; x: number; y: number }
-  /** The driver looked away. */
-  | { k: "spared"; id: string; x: number; y: number }
-  | { k: "heart"; id: string; n: number; x: number; y: number }
-  | { k: "betray"; id: string; to: string; x: number; y: number }
-  | { k: "out" | "back"; id: string; x: number; y: number }
-  /** A big text for everybody. */
-  | { k: "news"; text: string; sub: string; good: boolean }
-  | { k: "say"; id: string; text: string };
+  | { k: "seat"; id: string; from: string; wheel: number }
+  | { k: "swing"; id: string; way: number; power: number; wheel: number }
+  | { k: "honk"; id: string }
+  | { k: "lit" }
+  /** `late` let go just before, `ago` seconds before the bell. */
+  | { k: "ding"; id: string; button: number; late: string; ago: number }
+  | { k: "brake"; last: boolean }
+  /** Somebody flew out. `by` gets the points, `took` tore them off, `n` is the how manieth of this stop. */
+  | { k: "out"; id: string; by: string; n: number; points: number; took: string; way: number; x: number; y: number; drove: boolean }
+  | { k: "stop"; id: string; n: number; points: number }
+  | { k: "shove"; id: string; to: string; x: number; y: number; a: number; /** Off a pole. */ off: boolean; how: "shove" | "drop" }
+  | { k: "whiff" | "grab" | "slip" | "land"; id: string; x: number; y: number }
+  | { k: "splat"; id: string; by: string; x: number; y: number; way: number }
+  | { k: "points"; id: string; n: number; to: string; why: "wheel" | "stay" | "shove" | "swing"; x: number; y: number }
+  | { k: "stage"; n: number }
+  | { k: "ride"; n: number; twist: string }
+  | { k: "over"; n: number }
+  | { k: "hat"; id: string };

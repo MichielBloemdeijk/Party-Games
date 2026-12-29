@@ -1,6 +1,6 @@
 # Splat
 
-A 3D paintball shooter in first person, in places you will know again: a harbour at sunset, an old paint factory, a skate park, rooftops at night, a village square and a pine forest. Paint stays where it lands, runs down walls and sticks to people.
+A 3D paintball shooter in first person, in places you will know again: a harbour at sunset, an old paint factory, a skate park, a village and a pine forest. Paint stays where it lands, runs down walls and sticks to people.
 
 ## Playing
 
@@ -9,6 +9,22 @@ WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see t
 **Practice.** Before the first match somebody stands in plain sight in front of you, in the same place as the match. Splat them, and from then on the others shoot back, but softly. It takes a minute at most, and nothing of it counts. It is the same for all modes and in `practice.ts`.
 
 **Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. A tie becomes a draw after one extra minute, or ten seconds in Party and War. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
+
+**Other modes.** Besides racing for splats and staying in the longest, there are modes with rules of their own. Bots play all of them.
+
+| Mode | What it is about |
+| --- | --- |
+| Gun Game | Every splat gives you the next of twelve guns, from the Squirt pistol to the Big brush. Dash into somebody and they go back one |
+| Sticks and Cans | A bow that needs one hit, and a can of paint to throw. The can takes all points from whoever it hits |
+| One Ball Left | One ball, and one more for every splat. You have three lives. Without a ball you can still dash into people |
+| Infected | After eight seconds somebody turns, and gets a paint roller. Whoever they get joins them. Whoever is clean after 100 seconds wins. The places are by your own points |
+| Checkpoints | Three places to paint by standing on them. Each one gives your team a point every five seconds |
+| Hot Spot | One place that counts, and it moves every 40 seconds. Only a team that is there alone gets points |
+| Capture the Flag | Bring their flag to yours, three times. Yours has to be at home |
+| Splat Confirmed | Everybody leaves a blot behind. Pick up theirs for a point, or your own to deny it |
+| Big Battle | Two teams of 25 on Paintburg, with five checkpoints. A splat costs a ticket, and so does having fewer checkpoints than they have. You come back at home or at a checkpoint that you have |
+
+The rules are in `goals.ts`. Their numbers are under Goals in the console, and what everybody holds is under Kits. In Big Battle, bots join until there are fifty players, and they are gone again in the lobby. On a smaller field there are fewer. For a slower host PC, lower "Fill" of that mode. Picking Big Battle picks its field too.
 
 **Skipping.** In the modes where you don't come back, Skip appears as soon as everybody who plays is out and only bots go on. Anybody who is out can press it (or Enter): the bots play the rest of the round about twenty times as fast, so the result is real, and the next round starts. If they still need three minutes, whoever has the most splats wins. Rounds in Party and War can't be skipped.
 
@@ -26,11 +42,12 @@ WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see t
 
 ## Where things are
 
-Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop. `client/` has the camera, controls, field and screen:
+Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop, `rooms.ts` finds its rooms and houses, and `layout.ts` measures how it is built. `client/` has the camera, controls, field and screen:
 
 | File | What it does |
 | --- | --- |
 | `places.ts` | The six places: light, sky, what every block of a map looks like, and everything around the field |
+| `interiors.ts` | Walls, roofs, floors and furniture of houses. Every house and room gets its own colour |
 | `builder.ts`, `bits.ts`, `signs.ts` | Put thousands of small shapes and signs into a few objects |
 | `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down |
 | `drops.ts`, `goo.ts` | Paint that flies around, and paint that runs down your screen |
@@ -38,16 +55,49 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `bunker.ts` | The blow-up bunkers: they fill up, wobble when they are hit, and go soft |
 | `podium.ts` | The blocks at the end |
 | `howto.ts` | The three moving pictures in the help |
-| `marker.ts`, `hands.ts` | The markers, and the hands that hold, aim and fill them |
+| `objectives.ts`, `marks.ts` | Checkpoints, flags and blots in the world, and the signs on the screen that tell where they are |
+| `marker.ts`, `hands.ts` | The markers, brushes, bow and can, and the hands that hold, aim and fill them |
 | `hud.ts` | What is on the screen, on top of `core/client/game-hud.ts` |
 
 ## Levels
 
-Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `#` a wall two levels high, `W` a wall with a window, `H` a hedge, `T` a tree (only the trunk stops paint), `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
+Each level has its own kind of fight. The small ones are for two to six people, the others for more, and bots fill up what is missing.
 
-Every level has a `place`, which is one of the six in `client/places.ts`. The same map in another place plays the same and looks different.
+| Level | What it is |
+| --- | --- |
+| Speedball, Little Dock | The basic ones: small, and understood in one look |
+| The Killhouse | Close quarters: thin walls, doors and corners. Every room has its own colour |
+| The Lodge | A big house with rooms, a yard inside, and a roof that you can fight on |
+| Main Street | A street with two buses, and houses to go through, over and behind |
+| Container Yard | A maze of rows, with some containers to climb |
+| The Keep | A fort with gates on all sides, and a wall to walk on |
+| Ferry Terminal | Long and narrow: hall after hall, so the fight moves along a line |
+| Dry Crossing | Three lanes: a long one, a gatehouse in the middle, and rooms. Good for flags and checkpoints |
+| Pine Hill | A forest without walls, only trunks |
+| Paintburg | For Big Battle, with room for fifty |
 
-Old Town and Pine Hill are bigger, for slower games: one side is full of cover, the other is open with long lines of sight.
+Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2:
+
+| | |
+| --- | --- |
+| `.` | Floor |
+| `1` to `5` | A block of that many levels. Jumping gets you up one level, so higher places need steps or a slope |
+| `>` `<` `^` `v` | A slope |
+| `=` | A bridge you can walk under |
+| `#` | A wall two levels high, as thick as the square |
+| `w` `W` `d` | A thin wall, one with a window, and a doorway |
+| `,` | The floor of a room. It gets a roof, together with the walls around it, and you can walk on top |
+| `H` `T` | A hedge, and a tree (only the trunk stops paint) |
+| `o` `O` `x` | A low barrel, a tall one, and a crate |
+| `A` to `D` | Where teams start |
+| `P` `F` | A checkpoint and a flag. Without them the game looks for good places itself, just as far from both teams |
+| `S` | Another place for a team to come back, when an enemy stands at home |
+
+Usually you draw one half, and the other half is the same, turned around. With `flip` it is a reflection.
+
+Every level has a `place`, which is one of the six in `client/places.ts`. The same map in another place plays the same and looks different. No level uses the rooftops at the moment, but you can pick them in the console.
+
+**Making a map?** [Making maps](MAPS.md) says what every kind needs, and `npx tsx games/splat/maps.ts <level>` checks yours.
 
 ## Kill streaks
 
@@ -56,14 +106,16 @@ Splats in one life earn rewards, in the modes where you respawn:
 | Streak | Reward | |
 | --- | --- | --- |
 | 3 | UAV | Shows where enemies are, through walls, for you or your whole team. It lasts 8 seconds, also when you are splatted |
-| 5 | Paint Drop (Z) | A crate with a faster reload and an extra grenade (a bigger magazine for classes without one). Anybody can take it |
+| 5 | Paint Drop (Z) | A crate that fills your marker and has a random other kill streak, never a nuke. The lower ones are a bit more likely. For 5 seconds after it lands only you can take it, under a dome in your colour. After that anybody can |
 | 7 | Sentry (X) | Shoots enemies for 25 seconds. Paint, grenades and dashes break it |
 | 9 | Airstrike (G) | Balloons along a line. The ground shows where, and roofs protect |
+| 10 | Missile Strike (B) | A missile falls from high above and goes where you look. You see where enemies are. Hold the shoot button to dive. Your own body stays behind, so hide first. A roof protects you from it |
 | 11 | Paint Rain | Ten seconds of drops over the whole field |
-| 13 | Golden Marker | Shoots faster, but everybody sees that you have it |
+| 13 | Heli (N) | It flies around the field by itself, and you shoot from it with a machine gun for 25 seconds, or until you press N again. It takes 900 damage to shoot it down, and more when there are over five enemies. That does nothing to you: only your own body can be splatted. It stays behind, so hide first |
+| 14 | Golden Marker | Shoots faster, but everybody sees that you have it |
 | 16 | Nuke | Wins the match, or the round when a mode has more than one |
 
-Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike or rain does. Ending a streak of 8 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the nuke's animation is in `client/nuke.ts`.
+Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike, missile, rain or heli does. No more than two helis fly at the same time, and you cannot call one while you carry a flag. In realistic modes a heli still takes more than one hit, but it shoots slower. Ending a streak of 8 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the models of the sentry, missile and heli in `client/machines.ts`, and the nuke's animation is in `client/nuke.ts`.
 
 ## Coming back to life
 
@@ -73,11 +125,13 @@ You start far from everybody who can hurt you, never close to them, and best whe
 
 Splat aims for 60 frames per second on built-in graphics. With twelve people it takes about 150 to 190 draw calls, and the forest has the most triangles: about 1.1 million. From 8 metres on, a helmet is one thing to draw instead of six. Everything that shows up later in a match is drawn once below the ground while the place loads (`showRare` in `view.ts`), because a new kind of thing takes long the first time. Add yours there. `core/client/studio.ts` lowers the sharpness and effects when a device cannot keep up, and phones get a smaller picture of the paint and fewer plants.
 
+Big Battle has rules of its own to keep up. The browser leaves out whoever is outside the picture or behind a wall (`inView` and `inSight` in `view.ts`), and the list shows the best of your own team. On the server bots take turns thinking from 17 players on (`CROWDED` in `sim.ts`). That is 3 to 4 ms of the 16 there are for a step, and about 160 KB per second to every player.
+
 Without graphics acceleration there is no paint picture, no shadows and no small detail: `client/bits.ts` leaves out what is thin and makes plain boxes. `client/soft.ts` works out light and colour per corner instead of per pixel, and `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Draw everything with one camera there: a second one made it many times slower.
 
 ## Checking the screen
 
-`npx tsx games/splat/screens.ts` plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other. It takes about six minutes. Put a mode behind it to play only that one.
+`npx tsx games/splat/screens.ts` plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other. It takes about twenty minutes. Put a mode behind it to play only that one.
 
 ## Classes
 
@@ -106,6 +160,8 @@ Good bots throw a grenade when it promises more than shooting: at somebody who j
 | `tactics.ts` | How every kind of weapon is played: distance, cover, flanking, aiming |
 | `grenades.ts` | How a grenade flies, and where a bot throws one |
 | `bots.ts` | Chooses a plan and a place, walks, aims and shoots |
+
+In a mode with a goal, `goals.ts` tells a bot what is worth going to (`wishes`), and `bots.ts` weighs that against everything else. Not all of them want the same, so some stay to guard. With a brush they run straight at you, and they walk backwards from somebody who has one.
 
 Difficulty levels are picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `library.ts`. Tactics follow from the first weapon of a class, so classes that you make in the console get fitting ones too.
 
