@@ -6,7 +6,7 @@ import { again, clamp, head, prizePicture, type Action, type Frame, type Free, t
 import { demoFor, film } from "./game-demos.ts";
 import { sign, signFor } from "./game-signs.ts";
 import { giveMouse, lendMouse } from "./mouse.ts";
-import { hint, padOn } from "./pad.ts";
+import { hint, hintsNow, padOn } from "./pad.ts";
 import { sounds } from "./game-sounds.ts";
 import { lawCard } from "./law-cards.ts";
 import { askPractice, isReady, lawsNow, now, sayReady } from "./session.ts";
@@ -56,7 +56,7 @@ export class StartCard {
     const practice = now()?.state.practice;
     if (f.card.interactive || practice === PRACTICE.over || practice === PRACTICE.on) { this.folded = true; this.drop(false); giveMouse(); return; }
     this.total = Math.max(this.total, f.timer);
-    const laws = lawsNow(), key = [f.card.name, f.touch, padOn(), innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
+    const laws = lawsNow(), key = [f.card.name, f.touch, hintsNow(), innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(f, stake, first); }
     // In a round of another game the start waits for everybody.
     this.stuck = f.timer === this.last ? this.stuck + 1 : 0; this.last = f.timer;
@@ -97,7 +97,7 @@ export class StartCard {
     const { card, touch } = f, root = this.root, style = root.style, laws = lawsNow(), me = f.people.find((p) => p.id === f.me);
     style.setProperty("--a", card.colors[0]); style.setProperty("--b", card.colors[1]); style.setProperty("--c", card.colors[2]);
     const keys = (a: Action, i: number) => touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : el("kbd", { className: "gh-key" }, hint(a.key));
-    const move = touch || padOn() ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => el("kbd", { className: "gh-key" }, k)));
+    const move = touch || padOn() ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => el("kbd", { className: "gh-key" }, hint(k))));
     // On a phone there is only room for the word on the button.
     const tiny = Math.min(innerWidth, innerHeight) < 520;
     const words = card.name.split(" "), acts = f.actions.filter((a) => a.how ?? a.label);

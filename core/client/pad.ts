@@ -1,15 +1,17 @@
 import { saved, save } from "./player.ts";
 
 /**
- * A controller in a game. Its buttons become the key presses that every game already listens to, so a game only has to say which:
+ * A controller in a game, and which button or key does what. Its buttons become the key presses that every game already listens to, so a game only has to say which:
  *
  *     padKeys("heist", [["Grab, throw", "Space", 0, 7], ["Dash", "ShiftLeft", 1]]);   // what it does, its key, and its buttons
  *     const s = stick(); if (s) return s;                                              // in what reads the direction
  *
  * Buttons have the numbers of the standard layout, which go by place: 0 is the lowest of the four, whatever is printed on it.
+ * People can choose another button, and also another key: that one then does what the key of the game did.
  * The page fires "pad-on" when somebody starts using it, so that the buttons for thumbs can go away.
  */
-export interface PadKey { what: string; key: string; buttons: number[]; normal: number[] }
+/** `key` is what the game listens to, and `own` is what somebody presses for it. */
+export interface PadKey { what: string; key: string; own: string; buttons: number[]; normal: number[] }
 type Kind = "xbox" | "nintendo" | "playstation";
 
 const NAMES: Record<Kind, string[]> = {
@@ -21,7 +23,7 @@ const SELECT = 8, START = 9, HOME = 16, WAYS: Record<number, string> = { 12: "Ar
 /** Less than this is a stick that nobody touches. */
 const DEAD = 0.2;
 
-let game = "", keys: PadKey[] = [];
+let game = "", keys: PadKey[] = [], changes = 0;
 let index = -1, using = false, fresh = true, menu = false, asked: ((button: number | null) => void) | null = null;
 /** Buttons that were down before they meant anything here. They count again after somebody lets go. */
 const stale = new Set<number>(), down = new Map<number, string>();
@@ -63,14 +65,18 @@ export function menuButtons(pad: Pad): [ok: number, back: number] { return kindO
 // ---- which button does what
 
 export function padKeys(id: string, list: [what: string, key: string, ...buttons: number[]][]): void {
-  let mine: Record<string, unknown> = {};
-  try { mine = JSON.parse(saved(`pad-${id}`) || "{}") ?? {}; } catch { /* somebody changed it by hand */ }
+  const kept = (k: string): Record<string, unknown> => { try { return JSON.parse(saved(`${k}-${id}`) || "{}") ?? {}; } catch { return {}; } }, mine = kept("pad"), typed = kept("keys");
+  const has = (key: string) => list.some((k) => k[1] === key);
+  // The ways to walk have no button, because the stick does that. In a car that brakes with S the gas goes by itself.
+  const ways = ([["Up", "KeyW"], ["Down", "KeyS"], ["Left", "KeyA"], ["Right", "KeyD"]] as [string, string][]).filter(([, key]) => !has(key) && (key !== "KeyW" || !has("KeyS")));
   game = id;
-  keys = list.map(([what, key, ...normal]) => { const own = mine[key]; return { what, key, normal, buttons: Array.isArray(own) && own.every(canUse) ? own : normal }; });
+  keys = [...ways, ...list].map(([what, key, ...normal]) => { const own = mine[key], other = typed[key]; return { what, key, own: canType(other) ? other : key, normal, buttons: Array.isArray(own) && own.every(canUse) ? own : normal }; });
 }
 export const padList = (): readonly PadKey[] => keys;
 const canUse = (b: unknown): b is number => Number.isInteger(b) && (b as number) >= 0 && b !== SELECT && b !== START && b !== HOME && !WAYS[b as number];
-function keep(): void { save(`pad-${game}`, JSON.stringify(Object.fromEntries(keys.filter((k) => k.buttons !== k.normal).map((k) => [k.key, k.buttons])))); }
+/** Not what the pages use themselves: help, practice, the console and the menu. The arrows always steer. */
+const canType = (code: unknown): code is string => typeof code === "string" && /^(Key[^HPT]|Space|Shift(Left|Right)|Numpad\d|Comma|Period|Slash|Semicolon|Quote|Bracket(Left|Right)|Backslash|IntlBackslash|Backquote|Minus|Equal)$/.test(code);
+function keep(): void { changes++; save(`keys-${game}`, JSON.stringify(Object.fromEntries(keys.filter((k) => k.own !== k.key).map((k) => [k.key, k.own])))); save(`pad-${game}`, JSON.stringify(Object.fromEntries(keys.filter((k) => k.buttons !== k.normal).map((k) => [k.key, k.buttons])))); }
 /** Gives this key one button. Whatever had only that button gets the old ones, so that nothing is left without. */
 export function rebind(key: string, button: number): void {
   const k = keys.find((o) => o.key === key); if (!k || !canUse(button)) return;
@@ -79,7 +85,17 @@ export function rebind(key: string, button: number): void {
   k.buttons = [button];
   keep();
 }
-export function resetPad(): void { for (const k of keys) k.buttons = k.normal; keep(); }
+/** Gives this another key. Whatever had that key gets the old one. */
+export function retype(key: string, code: string): void {
+  const k = keys.find((o) => o.key === key); if (!k || !canType(code)) return;
+  const other = keys.find((o) => o !== k && o.own === code); if (other) other.own = k.own;
+  k.own = code;
+  keep();
+}
+export function resetPad(): void { for (const k of keys) { k.buttons = k.normal; k.own = k.key; } keep(); }
+export const isNormal = (): boolean => keys.every((k) => k.buttons === k.normal && k.own === k.key);
+export const keyName = (code: string): string => SIGNS[code] ?? code.replace(/^Key|(?<=Shift)(Left|Right)$/g, "").replace("Numpad", "Num ");
+const SIGNS: Record<string, string> = { Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", IntlBackslash: "<", Backquote: "`", Minus: "-", Equal: "=" };
 /** Waits for the next button. Null when somebody takes too long or changes their mind. Returns how to stop. */
 export function askButton(f: (button: number | null) => void): () => void {
   asked?.(null);
@@ -89,6 +105,14 @@ export function askButton(f: (button: number | null) => void): () => void {
   return () => done(null);
 }
 export const asking = (): boolean => !!asked;
+/** The same for a key. Escape is a change of mind. */
+let typed: ((code: string | null) => void) | null = null;
+export function askKey(f: (code: string | null) => void): () => void {
+  typed?.(null);
+  const done = (code: string | null) => { if (typed !== done) return; typed = null; clearTimeout(timer); f(code); }, timer = setTimeout(() => done(null), 6000);
+  typed = done;
+  return () => done(null);
+}
 
 // ---- playing
 
@@ -96,12 +120,14 @@ export const asking = (): boolean => !!asked;
 export const padOn = (): boolean => using;
 /** The name of a key for a hint on the screen: with a controller, the button that does the same. */
 export function hint(key: string): string {
-  if (!using) return key;
+  const k = keys.find((o) => keyName(o.key) === key);
+  if (!using) return k ? keyName(k.own) : key;
   if (key === "Enter") return buttonName(START);
   if (key === "P") return buttonName(SELECT);
-  const k = keys.find((o) => o.key.replace(/^Key|(Left|Right)$/g, "") === key);
   return k?.buttons.length ? buttonName(k.buttons[0]) : key;
 }
+/** Changes when hints have to be drawn again. */
+export const hintsNow = (): string => `${using ? index : "keys"} ${changes}`;
 /** The left stick, at most 1 long, or null when nobody touches it. */
 export function stick(): { x: number; y: number } | null {
   if (!using) return null;
@@ -112,17 +138,20 @@ export function stick(): { x: number; y: number } | null {
 }
 /** A menu is open and reads the controller itself. Call it every frame. */
 export function menuHasPad(): void { menu = true; }
+/** The browser can't shake a Switch 2 Pro Controller, but pad-usb.ts can. */
+export const cable: { buzz: (() => void) | null } = { buzz: null };
 /** Shakes the controller, when somebody plays with one. */
 export function rumble(pattern: VibratePattern): boolean {
-  const shaker = using ? navigator.getGamepads()[index]?.vibrationActuator : null;
+  const pad = using ? navigator.getGamepads()[index] : null, shaker = pad?.vibrationActuator;
+  if (pad && !shaker && isRaw(pad) && cable.buzz) { cable.buzz(); return true; }
   if (!shaker) return false;
   const ms = typeof pattern === "number" ? pattern : [...pattern].reduce((n, t, i) => n + (i % 2 ? 0 : t), 0), much = Math.min(1, 0.3 + ms / 160);
   void shaker.playEffect("dual-rumble", { duration: Math.min(400, ms + 40), strongMagnitude: much, weakMagnitude: much }).catch(() => {});
   return true;
 }
 
-function send(type: "keydown" | "keyup", code: string): void {
-  document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code === "Space" ? " " : code.replace(/^Key|(?<=Shift)(Left|Right)$/g, ""), bubbles: true, cancelable: true }));
+function send(type: "keydown" | "keyup", code: string, to: EventTarget = document.body): void {
+  to.dispatchEvent(new KeyboardEvent(type, { code, key: code === "Space" ? " " : code.replace(/^Key|(?<=Shift)(Left|Right)$/g, ""), bubbles: true, cancelable: true }));
 }
 function letGo(button: number): void { const code = down.get(button); down.delete(button); if (code && ![...down.values()].includes(code)) send("keyup", code); }
 function press(button: number): void {
@@ -149,7 +178,25 @@ function poll(): void {
   if (quiet) { for (const b of [...down.keys()]) letGo(b); now.forEach((on, i) => { if (on) stale.add(i); }); return; }
   if (keys.length) now.forEach((on, i) => { if (on && !stale.has(i) && !down.has(i)) { press(i); if (!down.has(i)) stale.add(i); } });
 }
+/** Turns the keys that somebody chose into those of the game. It hears them before the game does. */
+function listen(): void {
+  const sent = new Map<string, string>(), stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  addEventListener("keydown", (e) => {
+    if (!e.isTrusted) return;
+    if (typed) { stop(e); if (e.code === "Escape") typed(null); else if (canType(e.code) && !e.repeat) typed(e.code); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains("in-menu") || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
+    const k = keys.find((o) => o.own === e.code);
+    if (k ? k.own === k.key : !keys.some((o) => o.key === e.code)) return;
+    // A key that gave its work to another one does nothing, also when it goes up.
+    stop(e);
+    if (!e.repeat) sent.set(e.code, k?.key ?? "");
+    if (k && !e.repeat) { send("keydown", k.key, e.target ?? undefined); }
+  }, true);
+  addEventListener("keyup", (e) => { if (!e.isTrusted || !sent.has(e.code)) return; const code = sent.get(e.code); sent.delete(e.code); stop(e); if (code) send("keyup", code, e.target ?? undefined); }, true);
+  addEventListener("blur", () => sent.clear());
+}
 if (typeof navigator !== "undefined" && typeof requestAnimationFrame !== "undefined") {
   for (const type of ["keydown", "pointerdown"]) addEventListener(type, (e) => { if (e.isTrusted) using = false; }, { capture: true, passive: true });
+  listen();
   poll();
 }

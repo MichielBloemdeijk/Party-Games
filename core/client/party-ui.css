@@ -31,6 +31,10 @@ button.candy.on { --c: var(--mint); background: linear-gradient(180deg, color-mi
 .graphics .quality button { min-width: 64px; min-height: 44px; }
 .graphics .note2 { color: #e0dbff; font-size: 13px; }
 #menu .you > :not(:empty) ~ .graphics { margin-top: 18px; }
+/* The same columns in every row. */
+.graphics.pads .quality { grid-template-columns: 1fr minmax(64px, 84px) minmax(76px, 104px); }
+.graphics.pads .quality span { color: #e0dbff; font-size: 13px; text-align: center; }
+.graphics.pads .quality button { justify-content: center; padding-inline: 6px; }
 @container (max-width: 255px) {
   .graphics .quality { grid-template-columns: 1fr 1fr; }
   .graphics .quality b { grid-column: 1 / -1; }
