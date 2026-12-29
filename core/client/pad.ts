@@ -123,9 +123,13 @@ export function hint(key: string): string {
   const k = keys.find((o) => keyName(o.key) === key);
   if (!using) return k ? keyName(k.own) : key;
   if (key === "Enter") return buttonName(START);
-  if (key === "P") return buttonName(SELECT);
+  if (key === "P" || key === "Esc") return buttonName(SELECT);
   return k?.buttons.length ? buttonName(k.buttons[0]) : key;
 }
+/** What walks or steers, for a text: "W A S D", or the stick. With `ways`, only those. */
+export const walkHint = (ways = "WASD"): string => (using ? "Left stick" : [...ways].map(hint).join(" "));
+/** This key or button, for a text that also tells what the mouse does. */
+export const orMouse = (key: string, mouse: string): string => (using ? hint(key) : `${hint(key)} or ${mouse}`);
 /** Changes when hints have to be drawn again. */
 export const hintsNow = (): string => `${using ? index : "keys"} ${changes}`;
 /** The left stick, at most 1 long, or null when nobody touches it. */
@@ -170,7 +174,7 @@ function poll(): void {
   // A page inside this one has the controller when it has the focus.
   if (!pad || document.hidden || !document.hasFocus() || document.activeElement instanceof HTMLIFrameElement) { fresh = true; for (const b of [...down.keys()]) letGo(b); return; }
   const now = pad.buttons;
-  if (!using && moves(pad)) { using = true; dispatchEvent(new Event("pad-on")); }
+  if (!using && moves(pad)) { using = true; document.body.classList.add("pad"); dispatchEvent(new Event("pad-on")); }
   for (const b of [...down.keys()]) if (!now[b]) letGo(b);
   now.forEach((on, i) => { if (!on) stale.delete(i); else if (fresh) stale.add(i); });
   fresh = false;
@@ -196,7 +200,7 @@ function listen(): void {
   addEventListener("blur", () => sent.clear());
 }
 if (typeof navigator !== "undefined" && typeof requestAnimationFrame !== "undefined") {
-  for (const type of ["keydown", "pointerdown"]) addEventListener(type, (e) => { if (e.isTrusted) using = false; }, { capture: true, passive: true });
+  for (const type of ["keydown", "pointerdown"]) addEventListener(type, (e) => { if (!e.isTrusted || !using) return; using = false; document.body.classList.remove("pad"); }, { capture: true, passive: true });
   listen();
   poll();
 }

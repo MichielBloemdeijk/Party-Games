@@ -4,7 +4,7 @@ import { again, nth } from "../../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../../core/client/game-hud.ts";
 import type { HelpPart } from "../../../../core/client/help.ts";
 import { sounds } from "../../../../core/client/game-sounds.ts";
-import { hint } from "../../../../core/client/pad.ts";
+import { hint, padOn, walkHint } from "../../../../core/client/pad.ts";
 import { WARN, stageOf } from "../../drive.ts";
 import { ITEM_LIST, ITEMS, type Item } from "../../items.ts";
 import type { PracticeSim } from "../../practice.ts";
@@ -64,7 +64,7 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
   ]];
   const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often.", ...(m.double ? ["In this mode every item counts <b>twice</b>."] : [])]]] : [];
   return touch ? [["Controls", ["Left thumb: steer. Pull it down to brake.", "Buttons on the right: drift, boost and item."]], rules, ...boxes]
-    : [rules, ["Controls", ["<kbd>A</kbd> <kbd>D</kbd> or arrows: steer. <kbd>S</kbd> brake.", "<kbd>Space</kbd> drift. <kbd>Shift</kbd> boost. <kbd>E</kbd> or click: item.", "<kbd>H</kbd> this window, <kbd>Esc</kbd> menu."]], ...boxes];
+    : [rules, ["Controls", [`<kbd>${walkHint("AD")}</kbd>${padOn() ? "" : " or arrows"}: steer. <kbd>${hint("S")}</kbd> brake.`, `<kbd>${hint("Space")}</kbd> drift. <kbd>${hint("Shift")}</kbd> boost. <kbd>${hint("E")}</kbd>${padOn() ? "" : " or click"}: item.`, `${padOn() ? "" : "<kbd>H</kbd> this window, "}<kbd>${hint("Esc")}</kbd> menu.`]], ...boxes];
 }
 
 export interface Shown { state: RaceState; content: Content; me: string; view: View; list: readonly Seen[]; own: Pick<Player, "power" | "spark" | "boosting" | "surge" | "drift" | "lost" | "aim" | "path" | "s">; touch: boolean; down: (k: Key) => boolean; dt: number; /** Your own practice, in the small window. */ practice?: PracticeSim }
@@ -148,6 +148,8 @@ export class Hud {
     // The last seconds of whoever is not there yet.
     if (racing && s.stage === "flag" && !self.time) { const n = Math.ceil(s.left); if (n !== this.ticked && n > 0 && n <= 5) sounds.tick(n); this.ticked = n; }
     this.behind.update(s, content, list, { power: own.power, item: held, bag: self.bag }, racing && !self.time, o.touch); this.root.classList.toggle("alarmed", this.behind.danger > 0);
+    // The card before the start says this from the style file.
+    const brake = JSON.stringify(hint("S")); if (brake !== this.brake) document.documentElement.style.setProperty("--brake", this.brake = brake);
     this.root.classList.toggle("known", !o.touch && !o.practice && (self.lap > 1 || s.race > 0 || !laps)); this.root.classList.toggle("holds", !!held); this.chat -= dt;
     this.energy(content, own, self, s);
     if (at0 && racing) { const at = view.toScreen(at0.x, at0.y, at0.z + 0.35), tall = innerWidth < innerHeight, size = tall ? innerWidth * 0.46 : innerHeight * 0.35; this.ring.update(at.x, at.y, size, own.power, this.paying, this.freeSide(at0, list, s, view), dt); this.say.at(at.x, !tall && innerHeight < 530 ? at.y + size * 0.55 : at.y - size * 0.42); this.flying(dt, size); }
@@ -193,7 +195,7 @@ export class Hud {
     if (!on) return;
     if (this.dry > HELD) this.tip("dry", 3, "Battery empty: let go and drift", () => this.dry > 0, "bad");
     else if (this.low > EMPTY) this.tip("low", 4, "Battery empty, drift to fill it", () => this.low > 0 && !this.sliding, "bad");
-    else if (this.pressed > HELD && !touch) this.tip("gas", 2, "The gas goes by itself. Shift is boost", () => this.pressed > 0);
+    else if (this.pressed > HELD && !touch) this.tip("gas", 2, `The gas goes by itself. ${hint("Shift")} is boost`, () => this.pressed > 0);
   }
   /** What is in your hands: first a roll, then large with what it does, and after that only on its button. */
   private holding(self: Player, held: string, dt: number): void {
@@ -205,6 +207,7 @@ export class Hud {
     }
     this.fresh -= dt; this.item.classList.toggle("rolling", rolling); this.item.classList.toggle("on", rolling || (!!held && this.fresh > 0));
   }
+  private brake = "";
   /** In practice there is one line that says what to do now. */
   private teach(p: PracticeSim | undefined, own: Shown["own"], touch: boolean, dt: number): void {
     this.root.classList.toggle("learning", !!p); this.stepped += dt; this.went = own.boosting ? 0 : this.went + dt; if (!p) return;
@@ -219,7 +222,7 @@ export class Hud {
     const on = s.phase === "countdown" || waiting ? s.lights : 0, lamps = !o.practice && (on > 0 || (waiting && s.stage === "lights")); this.worded -= o.dt;
     this.lamps.classList.toggle("on", lamps || (this.worded > 0 && playing && !o.practice)); this.lamps.classList.toggle("go", !lamps);
     [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
-    setText(this.lamps.children[1], `${o.touch ? "Tap Boost" : "Press Shift"} when they go out`);
+    setText(this.lamps.children[1], `${o.touch ? "Tap Boost" : `Press ${hint("Shift")}`} when they go out`);
     const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
     if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
@@ -250,7 +253,7 @@ export class Hud {
     if (f.k === "cell" && mine) this.fly(f.i);
     if (f.k === "trick" && mine) this.rolls = true;
     // The gas never stops, so somebody has to say that there is a brake.
-    if (f.k === "wall" && mine && f.p > 0.45 && !s.practice && this.slid > 1 && self && self.boosting) this.tip("wall", 3, "Don't boost into a corner", () => this.slid > 0, "bad", 2.2); else if (f.k === "wall" && mine && f.p > 0.45 && !s.practice && this.slid > 1) this.tip("wall", 3, this.touch ? "Too fast! Pull your thumb down to brake" : "Too fast! Press S to brake", () => this.speedy > 12 && !this.sliding, "bad", 2.2);
+    if (f.k === "wall" && mine && f.p > 0.45 && !s.practice && this.slid > 1 && self && self.boosting) this.tip("wall", 3, "Don't boost into a corner", () => this.slid > 0, "bad", 2.2); else if (f.k === "wall" && mine && f.p > 0.45 && !s.practice && this.slid > 1) this.tip("wall", 3, this.touch ? "Too fast! Pull your thumb down to brake" : `Too fast! Press ${hint("S")} to brake`, () => this.speedy > 12 && !this.sliding, "bad", 2.2);
     if (f.k === "surge" && mine) this.say.word("Surge!", "#ff5cf0", 1);
     if (f.k === "lap" && showLap(s, content, f.n)) {
       if (f.best === 2 && f.n > 1) this.say.tell({ rank: 2, text: `Fastest lap: ${mine ? "you" : name(f.id)}, ${clockOf(f.t)}`, seconds: 2.6, kind: "record" });

@@ -2,7 +2,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { GAMES } from "../../../core/client/games.ts";
-import { hint } from "../../../core/client/pad.ts";
+import { hint, orMouse, padOn, walkHint } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { buttonAt, polesOf, seatAt } from "../move.ts";
@@ -27,7 +27,7 @@ export const HELP = (touch: boolean): [string, string[]][] => [
     "<b>Suitcases</b> knock people over. Pick one up and throw it at the driver. In the last ride whoever is last gets a golden one: it pays for everybody who is ahead of you.",
     "Out? You are back in two seconds. Come down on somebody and they fall over.",
   ]],
-  ["Buttons", [touch ? "<b>Left thumb</b>: walk. At the wheel: swing the bus." : "<b>WASD or arrows</b>: walk. At the wheel: swing the bus.", `<b>${touch ? "Hold" : "Space or click"}</b>: keep it down to hold on. At the red button it presses STOP, and at a suitcase it picks it up and throws it.`, `<b>${touch ? "Shove" : "Shift or right click"}</b>: shove. If you miss, you stumble yourself.`]],
+  ["Buttons", [touch ? "<b>Left thumb</b>: walk. At the wheel: swing the bus." : `<b>${walkHint()}${padOn() ? "" : " or arrows"}</b>: walk. At the wheel: swing the bus.`, `<b>${touch ? "Hold" : orMouse("Space", "click")}</b>: keep it down to hold on. At the red button it presses STOP, and at a suitcase it picks it up and throws it.`, `<b>${touch ? "Shove" : orMouse("Shift", "right click")}</b>: shove. If you miss, you stumble yourself.`]],
 ];
 const HORN = '<path d="M2 9h5L19 3v18L7 15H2z"/><path d="M21 8.500h2.500v7H21z" opacity=".6"/>' as never;
 const BAG = '<path d="M8.500 3h7a2 2 0 0 1 2 2v2H15V5.500H9V7H6.500V5a2 2 0 0 1 2-2z"/><path d="M3 7.500h18a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9.500a2 2 0 0 1 2-2zM6 8v12.500M18 8v12.500" stroke="#0008" stroke-width="1.400"/>' as never;
