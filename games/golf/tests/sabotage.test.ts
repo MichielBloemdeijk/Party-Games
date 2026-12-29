@@ -101,7 +101,7 @@ describe("a match of Sabotage", () => {
     sim.startMatch(); for (let t = 0; t < 400 && !result; t += DT) sim.tick(DT);
     expect(result!.map((p) => p.place)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); got = fx.filter((f) => f.k === "sunk").length;
     if (process.env.SHOW) console.log(level, seconds.toFixed(0), "s", got, "of 36 in, strokes", (fx.filter((f) => f.k === "sunk").reduce((n, f) => n + (f as { shots: number }).shots, 0) / got).toFixed(1));
-    expect(seconds).toBeLessThan(300); expect(got).toBeGreaterThan(15);
+    expect(seconds).toBeLessThan(300); expect(got).toBeGreaterThan(12);
   });
   it("leaves Rush without any of it", () => {
     const { sim } = match(1, 4); sim.setMode("rush"); sim.startMatch(); const seen = new Set<number>(); for (let t = 0; t < 40; t += DT) { sim.tick(DT); seen.add(sim.state.stage); expect(sim.state.things).toBe(""); }

@@ -12,7 +12,7 @@ There are two modes: **Rush** and **Sabotage**.
 
 - **First in wins.** Three holes, and the first one in gets 12 points, then 10, 8, 7, and so on. Whoever isn't in gets nothing. The last hole counts double.
 - **A calm start:** on every hole you are a ghost until your first shot has come to rest, and roll through everybody. After that you can bump, and be bumped by, everybody who isn't a ghost either.
-- **Hurry:** a hole takes a minute at most. When the first one is in, the others have 20 seconds left. When all people are in, the bots get 5.
+- **Hurry:** a hole takes a minute at most. When the first one is in, the others have 25 seconds left. When all people are in, the bots get 5.
 - **Water** costs a second, and puts you back to where you were hit from.
 - **At the next tee** whoever has the fewest points stands closest to the cup. On the first hole luck decides.
 - **A tie** goes to whoever won the most holes, and then to whoever got further on the last one.
@@ -81,6 +81,14 @@ Below `---` come things in columns and rows, counted from 0 at the top left. 2.5
 
 `npx tsx games/golf/courses/look.ts <course or hole> --pictures` lets bots play it, says what is wrong, and puts a picture in `test-results/golf/`. The limits are in `courses/check.ts`, and the tests check every hole with them.
 
+## Balance
+
+`npx tsx games/golf/balance.ts` plays thousands of matches on every course, and says who wins, how long it takes and how strong the bots are. Add `ask=6` for only the bots, `level=castle` for one course, `threads=2` to leave more of the computer free, or a change like `modes.rush.lastCall=20` to try that. `npm run arena golf` works too. How people play is a guess, written down in `PEOPLE` in `arena.ts`: a normal person looks and aims for 1.7 to 3.1 seconds, and is usually up to 3 degrees off.
+
+- **Aiming beats hurrying**, but only since a ball that rolls faster than 9 goes over the cup. At 12, whoever just kept hitting won twice as often as they should with 8 people or more.
+- **Bots** play like normal people. They look and aim for about 2.6 seconds, a second longer on the first shot and a bit longer when something moves in front of them.
+- **The place at the tee** matters little, and being behind on purpose never pays.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
@@ -88,7 +96,8 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `course.ts` turns the text of a hole into walls, water and the way to the cup. The rules, the bots and the drawing all use the result, so what you see is what you hit.
 - `round.ts` makes the corners of a hole round. The map says what each cell is, and between the cells it changes smoothly. Straight walls stay where the map has them. The edge of water, sand and ice also wanders a little, never more than about half a cell. `kindAt` is what the ball feels, `wallsAround` what it hits, and `ringsOf` and `poolsOf` are the same lines for the drawing, so nothing you see is in another place than what you touch.
 - `ball.ts` rolls a ball: shots, grass, walls, everything that moves, the cup and the water. The server, your own browser, the dotted line and the bots use the same code. Every player has a clock of their own (`t`), so a mill stands in the same place for you and for the server.
-- `bots.ts`: a bot imagines a few shots, takes the best one, and then hits it a little wrong.
+- `bots.ts`: a bot imagines a few shots, takes the best one, and then hits it a little wrong. It takes as long as a person to look and aim, and like you it does not know where a ball goes after the second bounce.
+- `arena.ts` plays matches without a screen, for `npm run arena golf`. `npx tsx games/golf/balance.ts` uses it to answer the questions in [Balance](#balance).
 - `things.ts` is what people put down in Sabotage: what there is, where it fits, and `holeWith`, which adds it to a hole as lines of text. So the ball, the bots and the dotted line know nothing about people placing things. What moves stays a whole ball away from everything hard, so it squeezes nobody. The way to the cup is looked for as if everything that moves is everywhere at once.
 - `sabotage.ts` keeps what everybody chose until all may see it. You send it with your input, and only you hear your three things (the message `hand`). Then it goes into `state.things`, with the id of whoever put it there.
 - After one shot, boosts and bumpers throw a ball at most six times on a hole with things on it, so it always comes to rest.

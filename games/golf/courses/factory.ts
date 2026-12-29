@@ -97,8 +97,8 @@ wall 7 3 8 4
 wall 3 7 4 8
 wall 4 8 7 8
 wall 7 8 8 7
-mill 2 5.5 1.5 3 3
-mill 9 5.5 1.5 -3 3
+mill 2 5.5 1.1 3 3
+mill 9 5.5 1.1 -3 3
 ` },
   },
 } satisfies Course;

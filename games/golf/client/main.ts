@@ -19,7 +19,7 @@ import { holeOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { Controls } from "./controls.ts";
 import { Hud, rulesText } from "./hud.ts";
-import { levelMap } from "./map.ts";
+import { levelMap, modeMap } from "./map.ts";
 import { GolfMusic } from "./music.ts";
 import { Placer } from "./placing.ts";
 import { View } from "./view.ts";
@@ -58,7 +58,7 @@ const practice = new Practice(() => { view.wipe(); const begun = lessonOf(state,
 
 const hud = new Hud(() => { menu.open = true; });
 placer.onCaught = (id, what) => hud.tell(id, `hit your ${what}!`);
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "golf", store, points: "points", map: levelMap as never, mapNeeds: (c: Content) => c.holes, teams: () => 0, help: () => help.toggle(true) });
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "golf", store, points: "points", map: levelMap as never, modeMap: modeMap as never, mapNeeds: (c: Content) => c.holes, teams: () => 0, help: () => help.toggle(true) });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
