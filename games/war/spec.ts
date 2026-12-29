@@ -133,7 +133,7 @@ export interface WarRules {
 }
 export const defaultRules = (): WarRules => ({
   chapters: 4, turns: 6, economy: true, twists: true, maxTwists: 3, growth: 0.3,
-  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 3, peaceMore: 2, palace: 1, masterpiece: 2, bounty: 1, comet: 1, monster: 1, allin: 1 },
+  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 5, peaceMore: 2, palace: 1, masterpiece: 4, bounty: 1, comet: 1, monster: 1, allin: 1 },
   gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
   cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
   maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, help: { least: 1, most: 3 }, spread: { free: 3, each: 1 }, tough: { monster: 1, cheese: 2 }, escort: { learn: [1, 3, 6] },
@@ -162,7 +162,7 @@ export type Twist = keyof typeof TWISTS;
 
 export const BUILDINGS: Record<Exclude<Building, "">, string> = {
   mine: "The planet gives two more every turn, for every level.",
-  fort: "The planet has 1 more Defence for every level. It is also strong in the finale.",
+  fort: "The planet has 1 more Defence for every level, up to the limit for help. It is also strong in the finale.",
   yard: "Your fleets cost one mineral less for every yard. In the finale this planet builds faster, for every level.",
   monument: "One more star every chapter, for every level.",
 };

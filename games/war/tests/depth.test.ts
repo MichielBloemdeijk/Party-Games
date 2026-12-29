@@ -171,7 +171,7 @@ test("a war from before leaders, events and titles goes on with them", () => {
 });
 
 test("four different ways to play can all win a war", () => {
-  const styles = ["fighter", "builder", "scholar", "friend"], won = [0, 0, 0, 0], n = 160;
+  const styles = ["fighter", "builder", "scholar", "friend"], won = [0, 0, 0, 0], n = 400;
   for (let i = 0; i < n; i++) { const o = playWar({ sides: 4, size: 1, seed: i + 1, styles: styles.map((_, k) => styles[(i + k) % 4]) }); won[(i + o.c.state.emperor) % 4]++; }
   for (const [k, w] of won.entries()) { expect(w / n, styles[k]).toBeGreaterThan(0.1); expect(w / n, styles[k]).toBeLessThan(0.5); }
 }, 30_000);

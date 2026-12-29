@@ -176,7 +176,7 @@ describe("resources", () => {
   });
   test("what you find on a planet helps, for as long as you hold it", () => {
     const c = rich(start()), p = c.state.planets[0], before = [c.gateCost(0), c.marketCost(0), c.ideaCost(0), c.income(0)]; p.owner = 0;
-    expect((["fuel", "spice", "coral", "relic"] as const).map((f, i) => { p.find = f; return before[i] - [c.gateCost(0), c.marketCost(0), c.ideaCost(0), c.income(0)][i]; })).toEqual([2, 1, 3, -5]);
+    expect((["fuel", "spice", "coral", "relic"] as const).map((f, i) => { p.find = f; return before[i] - [c.gateCost(0), c.marketCost(0), c.ideaCost(0), c.income(0)][i]; })).toEqual([2, 1, 3, -7]);
     c.state.sides[0].fleets = [-1, -1, -1]; p.find = ""; expect(c.upkeep(0)).toBe(1); p.find = "steel"; expect(c.upkeep(0)).toBe(0);
   });
   test("a war from before fleets had a place goes on", () => {
