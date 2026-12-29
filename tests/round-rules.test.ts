@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 import { allGames, rounds } from "../core/server/games.ts";
+import { setUpRound } from "../core/server/rounds.ts";
 import type { GameDef } from "../core/shared/game.ts";
 import { LIVE } from "../core/shared/lawbook.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult } from "../core/shared/result.ts";
-import type { RoundOrder } from "../core/shared/round.ts";
+import { partnerTeams, type RoundOrder, type RoundPlayer } from "../core/shared/round.ts";
 import { RoundTrip } from "../core/shared/trip.ts";
 
 test("scheduled variants do not change the pool or the next random round", () => {
@@ -89,3 +90,52 @@ test.each(long)("%s %s is short enough for a war, with ten players of whom three
     if (process.env.SHOW) console.log(id, level, Math.round(t), results[0].players.map((p) => `${p.name}:${p.place}/${p.score}`).join(" "));
   }
 }, 60_000);
+
+/** Crews of partners, like the sides of a war: [2, 2, 1] is two pairs and somebody alone. Mixed, because they come in as they please. */
+const crews = (sizes: number[]): RoundPlayer[] => sizes.flatMap((size, c) => Array.from({ length: size }, (_, i) => {
+  const id = (n: number) => `${c}-${n}`, mates = Array.from({ length: size }, (_, n) => id(n)).filter((m) => m !== id(i));
+  return { id: id(i), name: id(i), color: 0, skin: "viking", ...(mates.length && { mates }) };
+})).sort((a, b) => a.id.slice(-1).localeCompare(b.id.slice(-1)));
+/** How many are on every team, after checking that nobody lost their partner. */
+function sizes(people: RoundPlayer[], teams: Record<string, number>): number[] {
+  for (const p of people) for (const m of p.mates ?? []) expect(teams[m]).toBe(teams[p.id]);
+  const all = Object.values(teams);
+  return [...new Set(all)].map((t) => all.filter((o) => o === t).length).sort((a, b) => b - a);
+}
+test.each([
+  { all: [2, 2, 2, 2], most: 4, want: [2, 2, 2, 2] }, { all: [2, 2, 2], most: 4, want: [2, 2, 2] }, { all: [2, 2, 1], most: 4, want: [2, 2, 1] },
+  { all: [2, 2, 2, 2, 2], most: 4, want: [6, 4] }, { all: [2, 2, 2, 2, 2, 2], most: 4, want: [4, 4, 4] }, { all: [2, 2, 2, 2], most: 2, want: [4, 4] }, { all: [3, 2, 2, 1], most: 2, want: [4, 4] },
+])("partners $all share a team when there are at most $most", ({ all, most, want }) => {
+  const people = crews(all);
+  expect(sizes(people, partnerTeams(people, most))).toEqual(want);
+});
+test("without partners a round divides people itself, and partners who are not there don't count", () => {
+  expect(partnerTeams(crews([1, 1, 1, 1]), 4)).toEqual({});
+  expect(partnerTeams(crews([4]), 4)).toEqual({});
+  expect(partnerTeams(crews([2, 2]).filter((p) => p.id.endsWith("-0")), 4)).toEqual({});
+});
+test.each([{ all: [2, 2, 2, 2], teams: 4 }, { all: [2, 2, 2], teams: 3 }, { all: [2, 2, 2, 2, 2], teams: 2 }, { all: [1, 1, 1, 1, 1, 1], teams: 2 }])("a war of $all plays Breach with $teams clans until there is an order", async ({ all, teams }) => {
+  const def = (await import("../games/breach/game.ts")).default as GameDef<any, any>, people = crews(all), sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(7), emit: () => {}, tell: () => {} }) as any;
+  setUpRound("breach", def, sim, { id: "r", game: "breach", mode: "quick", seconds: rounds.breach.quick.big!, laws: [], people: [], bots: people });
+  let result: MatchResult | undefined;
+  sim.onResult = (r: MatchResult) => { result = r; };
+  expect(sim.teams).toBe(teams);
+  const sides = Object.fromEntries(people.map((p) => [p.id, sim.state.players.get(p.id).team as number]));
+  expect(new Set(Object.values(sides)).size).toBe(teams);
+  sizes(people, sides);
+  for (let i = 0; i < 60 * 400 && !result; i++) sim.tick(1 / 60);
+  expect(result!.players).toHaveLength(people.length);
+  const place = Object.fromEntries(result!.players.map((p) => [p.id, p.place]));
+  for (const p of people) for (const m of p.mates ?? []) expect(place[m]).toBe(place[p.id]);
+}, 60_000);
+test("tournament teams stay whole in a mode with fewer teams, but nobody is put on a side in a mode that makes its own", async () => {
+  const def = (await import("../games/splat/game.ts")).default as GameDef<any, any>;
+  const play = (mode: string) => {
+    const people = crews([2, 2, 2, 2]), sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(7), emit: () => {}, tell: () => {} }) as any;
+    setUpRound("splat", def, sim, { id: "r", game: "splat", variantOf: "splatrace", mode, seconds: 60, laws: [], people: [], bots: people });
+    return { people, teams: Object.fromEntries(people.map((p) => [p.id, sim.state.players.get(p.id).team as number])) };
+  };
+  const flags = play("flags");
+  expect(sizes(flags.people, flags.teams)).toEqual([4, 4]);
+  expect(play("infected").people.some((p) => p.team)).toBe(false);
+});

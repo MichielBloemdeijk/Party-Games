@@ -26,7 +26,6 @@
     "@colyseus/schema": "5.0.53",
     "@colyseus/sdk": "0.18.10",
     "@colyseus/ws-transport": "0.18.5",
-    "colyseus": "0.18.12",
     "express": "5.3.0",
     "three": "0.188.0"
   },
