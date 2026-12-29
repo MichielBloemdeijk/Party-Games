@@ -8,7 +8,6 @@ html.framed body {
 html.framed #touch { --edge: 16px; --right: 14px; --bottom: 16px; }
 /* Only who you are and what you can do: the rest is next to the window. */
 #gh[data-phase="practice"] :is(.gh-board, .gh-clock, .gh-stake, .gh-feed, .gh-line), #gh[data-phase="practice"] ~ .pub-board, body:has(#gh[data-phase="practice"]) .pub-board { display: none !important; }
-body:has(#gh[data-phase="practice"]) #laws { display: none; }
 /* The card says which key it is, so the round buttons only show how ready they are. */
 #gh[data-phase="practice"] .gh-act .hint { display: none; } #gh[data-phase="practice"] .gh-act.known { translate: none; }
 

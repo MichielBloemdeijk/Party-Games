@@ -182,7 +182,8 @@ body.gh-titled #touch { visibility: hidden; }
 /* The laws of this round, stamped on. */
 .gh-laws { position: absolute; right: max(2.5vw, env(safe-area-inset-right)); top: calc(20 * var(--u)); width: min(35vw, calc(430 * var(--u))); display: grid; gap: calc(12 * var(--u)); } .gh-laws > div { rotate: -1.6deg; } .gh-laws > div:nth-child(2) { rotate: 1.2deg; } .gh-laws .gh-head { align-self: flex-end; font-size: calc(30 * var(--u)); }
 .gh-card.in .gh-laws > div { animation: gh-stamp .4s .75s var(--slam) backwards; } .gh-card.in .gh-laws > div:nth-child(2) { animation-delay: .95s; }
-body.gh-titled #laws, #gh[data-phase="countdown"] ~ #laws, body:has(#gh[data-phase="countdown"]) #laws { display: none; }
+/* The card before the start already said it, so the paper would only lie over the keys. */
+body:has(#gh) #laws { display: none; }
 /* A planet, or a star when it is about something else. */
 .gh-planet { position: relative; flex: none; display: inline-block; width: 1.5em; height: 1.5em; border-radius: 50%; border: .09em solid var(--ink); background: radial-gradient(circle at 32% 28%, #fff9 0 12%, transparent 34%), radial-gradient(circle at 70% 78%, #0b103059 0 30%, transparent 60%), repeating-linear-gradient(-24deg, var(--p) 0 .22em, var(--q) .22em .36em, var(--p) .36em .56em); box-shadow: 0 0 0 .05em #fff8; } .gh-planet:not(.star)::after { content: ""; position: absolute; inset: 40% -26%; border: .09em solid #fff; border-radius: 50%; rotate: -20deg; clip-path: polygon(0 46%, 100% 46%, 100% 100%, 0 100%); }
 .gh-planet.star { border: 0; border-radius: 0; box-shadow: none; background: var(--ink); clip-path: polygon(50% 0, 65% 31%, 100% 37%, 75% 61%, 81% 97%, 50% 79%, 19% 97%, 25% 61%, 0 37%, 35% 31%); } .gh-planet.star::before { content: ""; position: absolute; inset: 13%; background: #fff; clip-path: inherit; }

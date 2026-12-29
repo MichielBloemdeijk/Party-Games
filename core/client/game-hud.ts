@@ -105,10 +105,10 @@ export class GameHud {
   private gap(text: string, f: Frame, star: string): void {
     const W = innerWidth, H = innerHeight, u = unit(), tall = W < H, small = tall || H < 520, wide = (text.length > 3 ? 330 : text.length > 1 ? (small ? 190 : 310) : 120) * u, high = (small ? 105 : 150) * u, box = this.safe, live = this.phase === "playing", keys = this.keys; this.corner(f, u, live || f.touch);
     // What a game explains right now stays readable.
-    const read = [...document.querySelectorAll("#gh .gh-calls > :not(.off), #gh .gh-told, #gh .pub-board:not([hidden])")].map((e) => e.getBoundingClientRect());
+    const read = [...document.querySelectorAll("#gh .gh-calls > :not(.off), #gh .gh-told, #gh .pub-board:not([hidden]), #gh .gh-card .gh-how")].map((e) => e.getBoundingClientRect());
     let x = 0, y = 0, most = -Infinity;
     if (this.phase === "countdown" && !this.card.folded) { const o = this.card.free(W, H); x = (o.x + o.w / 2 - 0.5) * W; y = tall ? (o.y - 0.5) * H - 20 * u : -0.14 * H; }
-    else for (const cx of tall ? [0.5] : [0.5, 0.3, 0.7]) for (let cy = Math.max(0.16, box.y + (tall ? 0.13 : 0.06)); cy < 0.82; cy += 0.05) {
+    else for (const cx of tall ? [0.5] : [0.5, 0.3, 0.7]) for (let cy = Math.max(0.16, box.y + (tall ? 0.13 : 0.06)); cy < (tall ? 0.7 : 0.6); cy += 0.05) {
       let free = 2.6;
       for (const [id, h] of f.heads) { const d = Math.hypot((h.x - cx * W) / (wide * 0.62 + 34 * u), (h.y + 34 * u - cy * H) / (high * 0.6 + 46 * u)); free = Math.min(free, id === star ? d * 0.6 : d); }
       // Your buttons, and the clock with the line below it, are what you read next.
