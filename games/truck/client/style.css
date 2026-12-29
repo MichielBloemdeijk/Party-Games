@@ -83,6 +83,9 @@ body.tk-resting :is(.gh-board, .gh-calls, .gh-acts, .gh-mine, .gh-line, .gh-feed
 .stick.wheel::before, .stick.wheel::after { content: ""; position: absolute; top: 50%; translate: 0 -50%; border: 9px solid transparent; } .stick.wheel::before { left: 6px; border-right-color: #fff; border-left: 0; } .stick.wheel::after { right: 6px; border-left-color: #fff; border-right: 0; }
 /* Your own money, up to five digits. The others move over. */
 #gh .gh-board.small .gh-row.me > div { width: calc(136 * var(--u)); } #gh .gh-board.small .gh-row:not(.me) { margin-right: calc(28 * var(--u)); } #gh .gh-board.gh-scores.small { width: calc((140 + 101 * var(--columns)) * var(--u)); } #gh .gh-board.small .gh-row.me .value.long { font-size: calc(23 * var(--u)); }
+/* Money that counts gets a new number all the time. It jumps up and not aside, so that every digit stays in its row, and on your own white row the green is a dark one. */
+#gh .gh-row .value { transform-origin: 50% 100%; } #gh .gh-row .value.up { animation: tk-more .5s var(--slam); --good: #6dff8f; } #gh .gh-row.me .value.up { --good: #078a37; } @keyframes tk-more { from { transform: scale(1.03, 1.32); color: var(--good); } 70% { color: var(--good); } }
+#gh .gh-row.me > div { transform-origin: 100% 50%; } #gh .gh-row.me .what:has(.value.up) .name { opacity: 0; }
 body.touch .gh-clock.late { scale: 1.1; } body.touch .gh-clock.last { scale: 1.15; }
 /* What you earned stays away from what you can buy. */
 body.tk-resting #popup { left: calc(max(12px, env(safe-area-inset-left)) + 56px) !important; top: max(12px, env(safe-area-inset-top)) !important; max-width: 150px; font-size: 13px; }
