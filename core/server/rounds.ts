@@ -40,7 +40,9 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
   sim.single = true;
   sim.setBots(0);
   sim.reading = READ * Math.min(3, order.laws.length + (order.stake ? 1 : 0));
-  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + sim.reading, resultsTime: END });
+  const offered = rounds[game]?.[order.variantOf ?? order.mode];
+  const changes = (order.variantOf ? offered?.tournament?.modes?.[order.mode]?.set : undefined) ?? offered?.set;
+  Object.assign(mode, changes, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + sim.reading, resultsTime: END });
   for (const law of order.laws) def.laws?.[law]?.(content);
   const book = new LawBook(sim as Game<any>, order);
   sim.contentChanged();
@@ -48,7 +50,12 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
   sim.setMode(order.mode);
   if (order.level) sim.setLevel(order.level);
   sim.startMatch();
-  for (const b of order.bots) { sim.addPlayer(b.id, b.name, true); sim.setProfile(b.id, b); }
+  for (const b of order.bots) {
+    const p = sim.addPlayer(b.id, b.name, true);
+    // Bots are already in play when they arrive, so their profile cannot change sides.
+    if (b.team && b.team <= sim.teams) p.team = b.team;
+    sim.setProfile(b.id, b);
+  }
   return book;
 }
 
@@ -102,10 +109,13 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
     }
     override onJoin(client: Client, options: any) {
       if (options.watch === true) return super.onJoin(client, options);
-      const id = playerId(String(options.uid)), { name, color, skin } = this.order.people.find((p) => p.id === id)!;
+      const id = playerId(String(options.uid)), { name, color, skin, team } = this.order.people.find((p) => p.id === id)!;
       super.onJoin(client, { ...options, name, color, skin });
       // Reconnecting to a player we kept is different from arriving halfway through an elimination game.
-      if (!this.state.players.get(id)?.inGame) this.sim.enter(id);
+      if (!this.state.players.get(id)?.inGame) {
+        if (team && team <= this.sim.teams) this.sim.setProfile(id, { team });
+        this.sim.enter(id);
+      }
       // Who is here can begin to practise while the others load.
       if (!this.started) this.sim.startMatch(true);
     }
