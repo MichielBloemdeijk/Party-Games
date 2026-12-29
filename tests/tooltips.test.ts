@@ -60,6 +60,11 @@ there("a hold gives advice without showing the private player code", async ({ on
   await page.goto(site.url + "/?as=reader");
   await page.getByRole("button", { name: /to start$/ }).tap();
   await page.getByRole("button", { name: "Done" }).tap();
+  const achievements = page.getByRole("button", { name: /^Achievements \(0 of \d+\)$/ });
+  await achievements.tap({ trial: true });
+  await hold(page, achievements);
+  expect(await page.getByRole("tooltip").innerText()).toContain("Achievements");
+  expect(await achievements.isVisible()).toBe(true);
   await page.getByRole("button", { name: "Settings" }).tap();
   const reveal = page.getByRole("button", { name: "Show code" }), code = page.getByLabel("Player code");
   await hold(page, reveal);
@@ -68,6 +73,7 @@ there("a hold gives advice without showing the private player code", async ({ on
   expect(await fits(page)).toBe(true);
   await reveal.tap();
   expect(await code.getAttribute("type")).toBe("text");
+  expect(await page.getByRole("button", { name: "Hide code", exact: true }).isVisible()).toBe(true);
   expect(await page.getByRole("tooltip").isVisible()).toBe(false);
 }, 90_000);
 
@@ -79,6 +85,7 @@ there("a long press in the shop explains a fleet and only the next tap chooses i
   await page.locator("#menu .big").tap();
   const fleet = page.locator("#bar .item.ship1"), tip = page.getByRole("tooltip");
   await page.locator('#bar .item.ship1[aria-disabled="false"]').waitFor({ timeout: 40_000 });
+  expect(await page.getByRole("button", { name: "Whole galaxy", exact: true }).isVisible()).toBe(true);
   await hold(page, fleet);
   expect(await tip.innerText()).toContain("Strength 1");
   expect(await tip.innerText()).toContain("upkeep");

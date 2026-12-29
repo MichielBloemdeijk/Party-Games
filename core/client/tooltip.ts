@@ -17,9 +17,9 @@ let listening = false;
 export function explain<T extends HTMLElement>(node: T, tip: Hint | string): T {
   const hint = typeof tip === "string" ? { name: tip } : tip;
   hints.set(node, hint);
-  // A hint can explain a control without renaming it for keyboard and screen reader users.
+  // Name unlabelled icons only. An empty button may still be waiting for text like the achievement count.
   const label = node.ariaLabel || node.textContent?.trim();
-  if (!label) node.ariaLabel = hint.name;
+  if (!label && !node.hasAttribute("aria-labelledby") && node.querySelector("svg, canvas, img")) node.ariaLabel = hint.name;
   const more = [label && label !== hint.name ? hint.name : "", hint.stats, hint.text, hint.warning].filter(Boolean).join(". ");
   node.ariaDescription = more || null;
   if (!listening) { listening = true; listen(); }
