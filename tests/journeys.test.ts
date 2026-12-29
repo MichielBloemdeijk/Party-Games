@@ -589,12 +589,13 @@ there("the war goal uses the real place when a phone pins your portrait beside t
       board.update({ phase: "playing", me: "3", people }, 0.1, 390, 780, 0.8);
       sign.update(seen, "3", frame, 1000);
       return {
-        mine: document.querySelector("#war-goal em")?.textContent,
+        mine: document.querySelector("#war-goal span")?.textContent,
         rivals: [...d.querySelectorAll<HTMLElement>(".gh-row:has(.war-mark)")].map((e) => e.dataset.id),
         places: [...d.querySelectorAll<HTMLElement>(".gh-row")].map((e) => e.dataset.place),
       };
     });
-    expect(result).toEqual({ mine: "4th", rivals: ["0"], places: ["1", "2", "2", "4"] });
+    // Last of four, so nobody beaten, against the three that the first one beat.
+    expect(result).toEqual({ mine: "0 against 3", rivals: ["0"], places: ["1", "2", "2", "4"] });
   } finally { await page.close(); }
 }, 30_000);
 

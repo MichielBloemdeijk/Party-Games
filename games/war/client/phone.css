@@ -14,10 +14,16 @@
 }
 @media (max-height: 520px) { #opening h1, #opening h1.mid { bottom: 4px; } } /* Not under the hand. */
 
-/* The next step already opens plans, unless the player skipped it. */
-#card .chosen.compare { justify-content: flex-start; padding-inline: 12px; }
-#card .chosen.compare small { margin-left: auto; font-size: 13px; text-decoration: underline; }
-#hud:has(#turn .plan-step) #card .my-plan.ask { display: none !important; }
+/* What you do not need to decide folds up where there is no room for it. */
+@media (max-height: 520px), (max-width: 720px) {
+  .more-about { display: block; width: 100%; min-height: 36px; margin-top: 6px; padding: 3px 8px; font-size: 13px; font-weight: 650; color: #aebbe6; background: none; border: 0; box-shadow: none; text-decoration: underline; }
+  /* The name and the owner stand beside the two round buttons, not under them. */
+  #card .view > div { right: 96px; background: none; } #card .view .art { mask-image: linear-gradient(90deg, #0008, #000 60%); -webkit-mask-image: linear-gradient(90deg, #0008, #000 60%); }
+  #card .view h2 { flex: 1 0 auto; } #card .view small { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .extras { margin-top: 4px; } .extras:not(.open) { display: none; }
+  .also { flex: 0 0 46px; min-height: 46px; padding: 0; } .also span { display: none; } .also .ico { width: 23px; height: 23px; }
+  #turn:has(.also) { flex-wrap: nowrap; align-items: stretch; } #turn:has(.also) .step { flex: 1 1 0; min-width: 0; }
+}
 
 /* A single row leaves room for the map when the planet card is open. */
 @media (max-width: 720px) and (min-height: 521px) {
@@ -71,4 +77,16 @@ body.watch #card { max-width: calc(100vw - 24px); }
   body.watch #sides button { min-width: 0; gap: 4px; padding: 3px 4px; }
   body.watch #sides .face { width: 20px; height: 20px; flex: none; }
   body.watch #sides b { margin-left: auto; }
+}
+
+/* Sideways there is little height: the two numbers, the button and the fleets have to fit without scrolling. */
+@media (max-height: 520px) {
+  #card.planet-card .view { height: 44px; margin-bottom: 6px; } #card .view > div { right: 94px; padding: 6px 0 6px 10px; gap: 5px; } #card .view h2 { font-size: 18px; }
+  .force { padding: 5px 7px 6px 9px; gap: 0 7px; } .force:last-child { padding-left: 20px; } .force h4 { font-size: 12px; } .force h4 i { display: none; } .force > b { font-size: 29px; } .force small { font-size: 11.5px; line-height: 1.1; } .powers { margin-bottom: 5px; }
+  #card .say { margin: 0 0 4px; font-size: 12.5px; line-height: 1.22; } .say small { font-size: 11.5px; } .say .goal { margin: 2px 0 1px; font-size: 16px; } #card .told { margin-bottom: 5px; padding: 3px 8px; } .told small { font-size: 11.5px; line-height: 1.2; }
+  .stepper small.stop { display: block; font-size: 11.5px; }
+  #card .chosen { min-height: 26px; margin-bottom: 5px; } #card .links { margin-top: 5px; } .links button { min-height: 38px; font-size: 12.5px; padding: 3px 4px; } .go-there { min-height: 42px; }
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  #card.planet-card .view { height: 54px !important; } #top:not(.collapse, .urgent) b { white-space: nowrap; font-size: 16px; } #top .timer.none { display: none; }
 }

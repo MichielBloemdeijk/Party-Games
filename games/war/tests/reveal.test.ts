@@ -1,26 +1,61 @@
 import { expect, it } from "vitest";
-import type { Last } from "../schema.ts";
+import type { Last, Seen } from "../schema.ts";
 import { WarSim } from "../sim.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { duelOf, takerOf, type RoundOrder } from "../../../core/shared/round.ts";
 import { BOT_NAMES } from "../../../core/shared/match.ts";
 import { PLANETS } from "../spec.ts";
-import { stepsOf, tourOf, type Step } from "../client/recap.ts";
+import type { Fight } from "../fight.ts";
+import { fightWords, fightsOf, partWords, standing, steps } from "../client/aim.ts";
+import { elsewhere } from "../client/recap.ts";
+import { FIGHTS, force } from "./fights.ts";
 
-const war = { sides: [{ people: ["ann"] }, { people: ["bob"] }, { people: ["cat"] }, { people: ["dan"] }, { people: ["eva"] }], planets: Array.from({ length: 9 }, () => ({ owner: 0 })) } as never;
-const last = (o: Partial<Last>): Last => ({ game: "", dice: false, places: ["ann", "bob", "cat", "dan", "eva"].map((id, i) => ({ id, place: i + 1 })), host: 3, choices: {}, flights: [], falls: [], held: [], gains: null, ...o });
+const people = [["ann"], ["bob"], ["cas"], ["dan", "eva"]], war = (fights: Fight[] = []) => ({ fights, sides: people.map((people) => ({ people })), planets: Array.from({ length: 9 }, () => ({ owner: 0 })) }) as never;
+const last = (o: Partial<Last>): Last => ({ game: "", dice: false, places: ["ann", "bob", "cas", "dan", "eva"].map((id, i) => ({ id, place: i + 1 })), host: 3, choices: {}, flights: [], falls: [], held: [], gains: null, ...o });
+const name = (me: number) => (k: number) => (k === me ? "You" : people[k].join(" and ")), read = (f: Fight, me = 0) => { const { title, sum, reason, good } = fightWords(f, me, name(me)); return [title, sum, reason, good]; };
 
-it("shows the planet that everybody played for as the last one, and yours just before it", () => {
-  const steps = stepsOf({ war, last: last({ choices: { ann: 3, bob: 3, cat: 2, dan: 1, eva: 1 }, falls: [{ planet: 3, from: 1, to: 0 }, { planet: 2, from: 1, to: 2 }], held: [1] }) }, "cat");
-  expect(steps.map((s) => s.planet)).toEqual([1, 2, 3]);
-  expect(steps[0]).toMatchObject({ kept: true, to: 0, from: 0 });
-  expect(steps[2].by).toEqual([{ id: "ann", place: 1 }, { id: "bob", place: 2 }]);
+it("tells every fight with a title, a sum and the one thing that decided", () => {
+  const F = FIGHTS;
+  expect(read(F.won)).toEqual(["You took Grumble!", "You 5 : 3 bob", "You beat 4 players, bob beat 2.", true]);
+  expect(read(F.won, 1)).toEqual(["You lost Grumble", "ann 5 : 3 you", "ann beat 4 players, you beat 2.", false]);
+  expect(read(F.lost)).toEqual(["You did not get Grumble", "You 3 : 5 bob", "bob had 2 guards.", false]);
+  expect(read(F.held)).toEqual(["You kept Grumble!", "cas 4 : 5 you", "You beat 4 players, cas beat 2.", true]);
+  expect(read(F.fell).slice(1)).toEqual(["cas 7 : 1 you", "Nobody was home. 1 guard was not enough.", false]);
+  expect(read(F.tieOwner)).toEqual(["You did not get Grumble", "You 3 : 3 bob", "Tie. The owner keeps it.", false]);
+  expect(read(F.tieSmall)).toEqual(["You did not get Grumble", "You 3 : 3 cas", "Tie. The side with fewer planets gets it.", false]);
+  expect(read(F.twoAttackers)).toEqual(["You did not get Grumble", "You 4 : 6 cas", "cas beat 5 players, you beat 3.", false]);
+  expect(read(F.twoAttackers, 1).slice(0, 2)).toEqual(["You lost Grumble", "cas 6 : 2 you"]);
+  expect(read(F.empty)).toEqual(["You took Grumble!", "You 3 : 1 bob", "Nobody was home, and there were no guards.", true]);
+  expect(read(F.free)).toEqual(["Grumble is yours!", "", "Nobody else wanted it.", true]);
+  expect(read(F.monster)).toEqual(["You did not get Grumble", "You 2 : 3 the monster", "You beat only 2 players in the game.", false]);
+  expect(read(F.pirates)).toEqual(["You took Grumble!", "You 3 : 2 the pirates", "You had 1 fleet.", true]);
+  expect(read(F.pair, 3)).toEqual(["You lost Grumble", "bob 3 : 2 you", "You had −1 Defence: a big empire.", false]);
+  expect(read(F.pair, 0)).toEqual(["bob took Grumble", "bob 3 : 2 dan and eva", "dan and eva had −1 Defence: a big empire.", true]);
+  expect(fightWords(F.fell, 0, name(0)).parts).toBe("cas: 5 beaten, 2 fleets. You: 1 guard.");
 });
-it("lets the flags of a land grab fall together", () => {
-  const steps = stepsOf({ war, last: last({ choices: { ann: 0, bob: 1, cat: 2, dan: 3, eva: 3 }, falls: [0, 1, 2, 3].map((i) => ({ planet: i, from: -1, to: i })) }) }, "ann");
-  expect(steps.map((s) => s.all?.length ?? 0)).toEqual([3, 0]);
-  expect(steps[1].planet).toBe(3);
-  expect(stepsOf({ war, last: null }, "ann")).toEqual([]);
+it("says what a number is made of", () => {
+  expect(force({ base: 3, guards: 1, fort: 2, tech: 1, big: -2 }).parts.map((p) => partWords(p))).toEqual(["planet 3", "1 guard", "fort +2", "technology +1", "big empire −2"]);
+});
+it("never tells a number that is not there, or a reason that is empty", () => {
+  for (const f of Object.values(FIGHTS)) for (const me of [-1, 0, 1, 2, 3]) {
+    const w = fightWords(f, me, name(me)), text = `${w.title} ${w.sum} ${w.parts} ${w.reason}`;
+    expect(w.reason).toMatch(/\.$/); expect(text).not.toMatch(/undefined|NaN|\u2014|places|top \d/);
+    for (const p of w.plates) expect(p.force.parts.reduce((n, x) => n + x.n, 0)).toBe(p.force.n);
+  }
+});
+it("counts up to the number, and takes off last", () => {
+  expect(steps(force({ big: -1, beaten: 2, guards: 1 })).map((s) => s.n)).toEqual([1, 2, 3, 2]);
+  expect(steps(force({ beaten: 0 }))).toEqual([]);
+});
+it("puts the fight where you were first, then a planet that you lost, and leaves out all others", () => {
+  const kept = { ...FIGHTS.held, planet: 8 }, all = { war: war([FIGHTS.others, kept, FIGHTS.fell, FIGHTS.lost]), last: last({ choices: { ann: 2 } }) };
+  expect(fightsOf(all, 0, "ann").map((f) => f.planet)).toEqual([2, 5, 8]);
+  expect(fightsOf(all, -1, "")).toEqual([]);
+});
+it("shows everything elsewhere in one picture, without your own fights", () => {
+  const seen = { war: war([FIGHTS.others, { ...FIGHTS.lost, planet: 4 }]), last: last({ choices: { ann: 1, cas: 7 }, falls: [{ planet: 7, from: 1, to: 2 }, { planet: 1, from: -1, to: 0 }] }) };
+  expect(elsewhere(seen, [1])).toEqual([{ planet: 4, from: 1, to: 1, kept: true, id: "bob" }, { planet: 7, from: 1, to: 2, kept: false, id: "cas" }]);
+  expect(elsewhere({ war: war(), last: null }, [])).toEqual([]);
 });
 it("tells everybody what their round is about", () => {
   const orders: RoundOrder[] = [], sim = new WarSim({ rng: rngFrom(5), rounds: { one: { race: { name: "Race", laws: [] } } }, ask: (o) => { orders.push(o); } });
@@ -53,8 +88,8 @@ it("never says that somebody takes a planet when the map says something else", (
         if (!won) lost++;
         // Fleets and leaders move people up. Whenever the places alone say the opposite, the result says why.
         const { foe } = duelOf(g, id, places), place = (p: string) => places.find((x) => x.id === p)!.place;
-        if (foe && place(foe) > place(id) && !won && !(g.top && place(id) - (g.ahead?.[id] ?? 0) > g.top)) { odd++; expect(g.lost, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−][\d.]+ places?: /); }
-        if (foe && place(foe) < place(id) && won) { odd++; expect(g.won, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−][\d.]+ places?: |The best of you counts|It took a|Too well defended/); }
+        if (foe && place(foe) > place(id) && !won && !(g.top && place(id) - (g.ahead?.[id] ?? 0) > g.top)) { odd++; expect(g.lost, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−]\d+ (Power|Defence)/); }
+        if (foe && place(foe) < place(id) && won) { odd++; expect(g.won, `${id} against ${foe}: ${JSON.stringify(g)}`).toMatch(/[+−]\d+ (Power|Defence)|The best of you counts|Defence \d+ held|did not help/); }
       }
       if (!taker) continue;
       said++;
@@ -63,14 +98,27 @@ it("never says that somebody takes a planet when the map says something else", (
   }
   expect(said).toBeGreaterThan(20); expect(lost).toBeGreaterThan(20); expect(odd).toBeGreaterThan(5);
 });
-it("has no planet that is called like one of the bots", () => { expect(PLANETS.filter((p) => BOT_NAMES.includes(p))).toEqual([]); });
-
-it("the camera goes to at most three planets, with yours and the last one among them", () => {
-  const step = (planet: number, more: Partial<Step> = {}): Step => ({ planet, to: 0, from: 1, kept: false, mine: false, by: [{ id: "bob", place: 1 }], ...more });
-  const tour = tourOf([step(0), step(1, { kept: true }), step(2), step(3, { mine: true, kept: true }), step(4)]);
-  expect(tour[0].all?.map((s) => s.planet)).toHaveLength(2);
-  expect(tour.slice(1).map((s) => s.planet)).toEqual(expect.arrayContaining([3, 4]));
-  expect(tour).toHaveLength(4);
-  expect(tourOf([])).toEqual([]);
-  expect(tourOf([step(7)])).toHaveLength(1);
+it("the sign during the round has the numbers of the fight, and its colour is the result", () => {
+  let seen_ = 0, both = 0;
+  for (let seed = 1; seed < 9; seed++) {
+    const rng = rngFrom(seed * 31); let order: RoundOrder | null = null;
+    const sim: WarSim = new WarSim({ rng: rngFrom(seed), rounds: { one: { race: { name: "Race", laws: [] } } }, ask: (o) => { order = o; sim.onRound({ id: o.id, room: "r" }); } });
+    sim.setBots(3 + (seed % 6)); sim.startMatch();
+    for (let i = 0; i < 20 * 60 * 12 && sim.stage !== "finale"; i++) {
+      sim.tick(0.05);
+      if (!order || sim.stage !== "play") continue;
+      const o: RoundOrder = order, seen = JSON.parse(sim.state.war) as Seen, at = o.bots.map((b) => ({ id: b.id, luck: rng() })).sort((a, b) => a.luck - b.luck).map((p, k) => ({ id: p.id, place: k + 1 - (seed % 2 && k > 1 ? k % 3 : 0) }));
+      order = null;
+      for (const [id, g] of Object.entries(o.stake!.goals!)) {
+        const now = standing(seen, id, (q) => at.find((p) => p.id === q)!.place)!, { won } = duelOf(g, id, at), rest = seen.war.sides.find((s) => s.people.includes(id))!.plan === "dayoff";
+        if (rest || (g.about ?? "").startsWith("Nobody attacks")) continue;
+        seen_++;
+        // Just as much is a win for the owner, and otherwise for the smaller side.
+        if (now.mine !== now.theirs) expect(won, `${id}: ${JSON.stringify(now)} ${JSON.stringify(g)} ${JSON.stringify(at)}`).toBe(now.mine > now.theirs || (g.top === undefined && !g.foes?.length)); else { both++; if (g.holds) expect(won).toBe(true); }
+      }
+      sim.onRound({ id: o.id, players: o.bots.map((b) => ({ ...b, bot: true, place: at.find((p) => p.id === b.id)!.place, team: -1, kos: 0, outs: 0, deaths: 0 })) } as never);
+    }
+  }
+  expect(seen_).toBeGreaterThan(40); expect(both).toBeGreaterThan(2);
 });
+it("has no planet that is called like one of the bots", () => { expect(PLANETS.filter((p) => BOT_NAMES.includes(p))).toEqual([]); });

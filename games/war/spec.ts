@@ -104,14 +104,18 @@ export interface WarRules {
     /** Energy for natives and for a trade route, and science for three other cards. */
     natives: number; route: number; shuffle: number; /** Of all three, for the first part of a palace and what every next one adds. */ palace: number; palaceMore: number };
   maxIdeas: number; maxLevel: number; maxPalace: number; maxWonder: number; maxFleets: number;
-  /** How many places better one fleet makes you, every one after that, and every rank of the best one. `learn` is what a fleet must have done for each rank. */
-  escort: { first: number; more: number; rank: number; learn: number[] };
+  /** Fleets, forts and cards together add this much at one planet: half of the people minus one, but never less than `least` or more than `most`. */
+  help: { least: number; most: number };
+  /** An empire with more planets than `free` has less Defence everywhere: `each` for every one above it. */
+  spread: { free: number; each: number };
+  /** How much more Defence a monster has than others who live somewhere, and what the wall of cheese adds. */
+  tough: { monster: number; cheese: number };
+  /** What a fleet must have done for each rank. */
+  escort: { learn: number[] };
   /** Winning or losing a bet on yourself, a grudge, what notes give when you beat your usual place and when you don't, a day off and what the top half gets on top, and what all in costs. */
   plans: { boast: number; shame: number; feud: number; feudLeader: number; notes: number; scribble: number; rest: number; tan: number; allin: number };
-  /** How many places better you count at a planet where you tried before, and what a failed attack teaches: this much science. */
-  claim: number; lesson: number;
-  /** Every planet above `free` makes attacks this many places worse. */
-  stretch: { free: number; each: number };
+  /** What a failed attack teaches: this much science. */
+  lesson: number;
   /** For staying at a planet of your own that nobody attacks: this much of what it makes, and one more for everybody who ends below you. */
   work: { least: number; most: number };
   /** Of what a planet makes for whoever gets there first, and of everything for beating a monster or pirates. */
@@ -120,8 +124,6 @@ export interface WarRules {
   turnsOf: { event: number[]; vote: number[]; comet: number[] };
   /** What the things you can find on planets do. */
   finds: { fuel: number; coral: number; spice: number; relic: number };
-  /** How many places better you must end to attack somebody who attacked nobody in this chapter. */
-  calm: number;
   /** Stars for a planet of your own where you stayed, somebody attacked, and it is still yours. */
   hold: number;
   /** How many acts the finale has, of two and a half minutes each with a game in between. */
@@ -131,11 +133,11 @@ export interface WarRules {
 }
 export const defaultRules = (): WarRules => ({
   chapters: 4, turns: 6, economy: true, twists: true, maxTwists: 3, growth: 0.3,
-  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 3, peaceMore: 2, palace: 1, masterpiece: 2, bounty: 1, comet: 1, monster: 1, allin: 1 },
+  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 5, peaceMore: 2, palace: 1, masterpiece: 4, bounty: 1, comet: 1, monster: 1, allin: 1 },
   gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
   cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
-  maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, escort: { first: 1.5, more: 0.5, rank: 0.34, learn: [1, 3, 6] },
-  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, claim: 1, lesson: 2, stretch: { free: 2, each: 1.25 }, calm: 1, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, hold: 0, acts: 4, shipGift: 2,
+  maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, help: { least: 1, most: 3 }, spread: { free: 3, each: 1 }, tough: { monster: 1, cheese: 2 }, escort: { learn: [1, 3, 6] },
+  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, lesson: 2, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, hold: 0, acts: 4, shipGift: 2,
 });
 /** What you can pick when you start a war. */
 export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }> = {
@@ -153,14 +155,14 @@ export const TWISTS = {
   pacts: "Two sides can promise not to attack each other. Breaking it costs stars, which the victim gets.",
   goals: "Every side picks a secret goal for this chapter.",
   boom: "One kind of planet gives twice as much.",
-  coalition: "Everybody can reach the planets of the leader, and they are easier to take.",
+  coalition: "Everybody can reach the planets of the leader, and they have 1 less Defence.",
   gold: "One planet is worth extra stars this chapter.",
 } as const;
 export type Twist = keyof typeof TWISTS;
 
 export const BUILDINGS: Record<Exclude<Building, "">, string> = {
   mine: "The planet gives two more every turn, for every level.",
-  fort: "When nobody defends it, only somebody in the top half can take it. It also shoots down one fleet that comes alone, and is strong in the finale.",
+  fort: "The planet has 1 more Defence for every level, up to the limit for help. It is also strong in the finale.",
   yard: "Your fleets cost one mineral less for every yard. In the finale this planet builds faster, for every level.",
   monument: "One more star every chapter, for every level.",
 };
