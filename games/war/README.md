@@ -4,6 +4,8 @@ All games together. Everybody fights over the planets of one galaxy, and every t
 
 **After the battle.** Open the results to trace the lead on a graph, compare match awards and check your all-time achievements. When Ship is running, choose **Prizes** and **My prizes** to visit your collection. **Back to results** takes you to the same page. A standalone Last Battle hands out match awards. War also sends keepsakes home.
 
+Tap the camera on the final standings for the [night recap](../../docs/how-it-works.md#night-recap). It includes a group photo, highlights from all games and the most expensive broken pacts.
+
 ## Playing
 
 Everything works by touch and with a mouse. Tap a planet to read about it, and tap the big button in its window to go there. Drag to move the map, and pinch or scroll to zoom, from the whole galaxy down to the houses on one planet. Zooming goes to where you point. Double tap a planet to fly right up to it, and again to go back. Twist with two fingers or drag with the right mouse button to turn the map. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu. The first time, three drawings tell how it works, and a new war starts with a short flight that ends at your home.

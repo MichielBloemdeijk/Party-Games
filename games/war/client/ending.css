@@ -94,3 +94,24 @@ body:has(#earned:not([hidden])) .we-side { top: calc(13vh + 26px); } body:has(#e
 #story .wide-table table { min-width: min(100%, 1100px); border-spacing: 3px; } #story .wide-table tbody th { background: none; font-size: 17px; font-weight: 800; } #story .wide-table .who { display: flex; align-items: center; gap: 7px; } #story .wide-table .who .gh-head { font-size: 20px; } #story .wide-table td { height: 38px; font-size: 18px; font-weight: 900; } #story .numbers td { background: #1c2760; } #story .numbers .top { color: var(--ink); background: #ffc94d; } #story .numbers thead th { max-width: none; font-size: 15px; color: #b9c6f7; }
 @media (max-aspect-ratio: 1/1) { #story .prizes { display: flex; flex-direction: column; gap: 10px; } #story article { flex: none; min-height: 0; padding-block: 9px 12px; } #story article b { font-size: 22px; } #story h2 { font-size: 24px; } #story article > i { width: 62px; font-size: 42px; } #story article::before { background: linear-gradient(100deg, color-mix(in srgb, var(--c, #1c2760) 62%, #1c2760) 82px, #1c2760 83px); } #story nav button { padding-inline: 8px; font-size: 16px; } #story .wide-table tbody th { background: #16205a; } }
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) { #story { padding-block: 6px; } #story nav button { min-height: 40px; font-size: 15px; } #story .prizes { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px; align-content: start; } #story article { min-height: min-content; padding: 7px 14px 9px 10px; gap: 0 10px; } #story article > i { width: 48px; font-size: 34px; } #story article::before { background: linear-gradient(100deg, color-mix(in srgb, var(--c, #1c2760) 62%, #1c2760) 66px, #1c2760 67px); } #story article b { font-size: 18px; } #story article .who { margin-top: 2px; font-size: 15px; } #story article .who .gh-head { font-size: 17px; } #story article p { margin-top: 2px; font-size: 13px; } #story .wide-table td { height: 28px; font-size: 15px; } #story .wide-table tbody th { background: #16205a; } }
+
+/* The camera opens tonight’s results without leaving the map. Leave the left half for the winner. */
+@media (min-aspect-ratio: 1/1) {
+  #victory footer.ready { max-width: 46vw; }
+  #victory footer.ready button { min-width: 0; justify-content: center; padding-inline: clamp(5px, .75vw, 16px); white-space: normal; text-wrap: balance; font-size: clamp(14px, 1.4vw, 22px); }
+  #victory footer.ready .night-button { flex-shrink: 0; }
+}
+@media (max-width: 1350px), (max-height: 520px) {
+  #victory footer .night-button span { display: none; }
+  #victory footer button.night-button { min-width: 44px; padding-inline: 8px; justify-content: center; }
+}
+@media (max-width: 950px) {
+  #victory footer.ready { gap: 5px; }
+  #victory footer.ready button { min-width: 0; white-space: normal; font-size: clamp(13px, 3.9vw, 16px); padding-inline: 5px; }
+  #victory footer.ready .night-button { flex: 0 0 44px; }
+  #victory footer.ready kbd { display: none; }
+}
+@media (max-width: 620px) and (min-aspect-ratio: 1/1) {
+  #victory footer.ready { gap: 3px; }
+  #victory footer.ready button { min-width: 44px; padding-inline: 3px; font-size: 14px; }
+}
