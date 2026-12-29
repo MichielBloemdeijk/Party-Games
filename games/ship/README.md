@@ -132,7 +132,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `client/craft.ts` | What everything is made of: felt, card, painted wood, brushed metal and the rest, as one shader with the light of the lamps in it. Use `of(color, kind)` in `hull.ts` to get one |
 | `client/doll.ts` | The ship as a doll's house, for the floor plan |
 | `client/chase.ts` | The camera behind a ship that flies |
-| `client/floor.ts` | Soft shadows on the floors, baked once per ship, with those of people on top |
+| `client/floor.ts` | Soft shadows on the floors, baked per ship and rebuilt with the room reflections after a graphics reset. Moving shadows are drawn on top |
 | `client/clutter.ts` | What hangs from the ceiling and swings when you walk by, in one mesh |
 | `client/nature.ts`, `client/sky.ts` | Grass, water, leaves and air on a planet, and the light of the sun in space |
 | `client/models.ts` | The furniture and loose things as real models, made by `art/models/ship.py` and `rare.py` ([how](../../art/models/README.md)). `kit.ts`, `toys.ts` and `outings.ts` have the simple shapes that you see until they are here. Cups and statues on a home planet come from `art/models/prizes.py`, and are only downloaded when somebody has one |
