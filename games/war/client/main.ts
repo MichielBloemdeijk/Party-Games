@@ -838,7 +838,7 @@ addEventListener("keydown", (e) => {
   if (stage !== "finale" && e.code === "KeyV") { if (flight.helm.on) flight.helm.stop(); else flight.fly(); }
   if (flight.helm.on) return;
   if (stage !== "finale" && e.code === "KeyC") { view.show(); whole = true; dirty = true; }
-  if (e.code === "Space" && (stage !== "finale" || (front?.pause ?? 0) > 0)) for (const at of ["#card .go-there", "#card .main", "#turn .step"]) { const b = document.querySelector<HTMLButtonElement>(`${at}:enabled`); if (b?.offsetWidth) { b.click(); break; } }
+  if (e.code === "Space" && (stage !== "finale" || (front?.pause ?? 0) > 0)) for (const at of ["#card .go-there", "#card .main", "#turn .step:not(.done)"]) { const b = document.querySelector<HTMLButtonElement>(`${at}:enabled`); if (b?.offsetWidth) { b.click(); break; } }
 });
 requestAnimationFrame(frame);
 

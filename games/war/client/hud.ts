@@ -432,7 +432,7 @@ export class WarHud {
       bare !== undefined && { id: `build${bare}`, icon: "hammer", text: "Build something", sub: `${planetName(bare)} is still empty`, go: () => this.does.select(bare) },
     ] as (Step | false)[]).filter((x): x is Step => !!x && !this.skipped.has(x.id));
     const step = (fresh && steps.find((s) => s.id === "go")) || steps[0], mineDone = side >= 0 && ended(me);
-    this.part("turn", [choosing, eco, step?.id, step?.sub, steps.length, mineDone, waiting.length, soon ? n.clock : -1, picked, stage, ready, seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id))], () => {
+    this.part("turn", [n.selected >= 0, choosing, eco, step?.id, step?.sub, steps.length, mineDone, waiting.length, soon ? n.clock : -1, picked, stage, ready, seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id))], () => {
       // After a turn the same button is in the same place.
       if (stage === "result" && !n.watch) { const last = turn.turn >= war.rules.turns, slow = seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id) && id !== me); return [b([icon(ready ? "check" : "target"), el("b", {}, ready ? "Ready" : last ? "Go on" : "Next turn"), el("small", {}, slow.length ? `Waiting for ${slow.length === 1 ? of(slow[0]) : `${slow.length} people`}` : ready ? "Here we go" : "Everybody waits for you")], () => { this.does.send({ k: "go" }); tone("select"); }, `step go-on${ready ? " done" : ""}`, ready)]; }
       return !choosing || n.watch ? [] : [

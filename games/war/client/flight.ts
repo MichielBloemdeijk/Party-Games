@@ -1,3 +1,4 @@
+import { hintsNow, padOn } from "../../../core/client/pad.ts";
 import { tagged } from "./commands.ts";
 import * as THREE from "three";
 import { $, el } from "../../../core/client/dom.ts";
@@ -147,9 +148,9 @@ export class Flight {
     this.tell(); this.buttons(s, may, clock);
   }
   private buttons(s: Seen, may: boolean, clock: number): void {
-    const fly = mayFly(s, this.w.me, clock, this.w.chosen()), on = this.helm.on, nudge = may && !on && performance.now() < this.until, key = [fly, may, on, nudge, s.stage === "finale"].join();
+    const fly = mayFly(s, this.w.me, clock, this.w.chosen()), on = this.helm.on, nudge = may && !on && performance.now() < this.until, key = [fly, may, on, nudge, s.stage === "finale", hintsNow()].join();
     if (key === this.barKey) return; this.barKey = key;
-    const b = (name: "helm" | "ship" | "map", text: string, f: () => void) => { const e = el("button", { className: name, tip: name === "helm" ? "Fly over the map" : name === "ship" ? "Walk around your ship" : "Back to the map", onclick: f }, icon(name as never), el("span", {}, text)); if (name === "ship" && nudge) { e.classList.add("calls"); e.append(this.nudge); } return s.stage === "finale" && name !== "ship" ? tagged(e, "V") : e; };
+    const b = (name: "helm" | "ship" | "map", text: string, f: () => void) => { const e = el("button", { className: name, tip: name === "helm" ? "Fly over the map" : name === "ship" ? "Walk around your ship" : "Back to the map", onclick: f }, icon(name as never), el("span", {}, text)); if (name === "ship" && nudge) { e.classList.add("calls"); e.append(this.nudge); } return (s.stage === "finale" || padOn()) && name !== "ship" ? tagged(e, "V") : e; };
     this.bar.hidden = !fly && !may;
     this.bar.replaceChildren(...(on ? [b("map", "Map", () => { this.w.tone("select"); this.helm.stop(); })] : fly ? [b("helm", "Fly", () => this.fly())] : []), ...(may ? [b("ship", "Ship", () => this.board())] : []));
   }

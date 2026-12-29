@@ -30,7 +30,7 @@ export const picks = (text: string) => (padOn() ? text.replace(/\bTap\b/g, "Pick
 /** With a controller it has the name of the button that does the same. A key without one stays away. */
 export function cap(key: string) {
   const e = el("kbd", { className: "order-key", ariaHidden: "true" }, key);
-  if (padOn()) { const name = key === "Enter" ? hint("Space") : hint(key); if (name === key) e.style.display = "none"; else e.textContent = name; }
+  if (padOn()) { const name = key === "Enter" ? hint("Space") : hint(key); if (name === key || key === "P") e.style.display = "none"; else e.textContent = name; }
   return e;
 }
 
