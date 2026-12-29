@@ -1,9 +1,9 @@
-import { BLOCKS, CELL, isBuilt, isSafe, passable, teamOf } from "./cave.ts";
+import { BLOCKS, CELL, isBuilt, isSafe, passable, rolls, teamOf } from "./cave.ts";
 import { offer, pay, pileOf } from "./forge.ts";
-import { IDLE, bagOf, type Command, type Player } from "./schema.ts";
+import { IDLE, bagOf, loadOf, type Command, type Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
 import { countAround, fort, opening, tacticOf } from "./tactics.ts";
-import { GEAR, KINDS, MATERIALS, isBuild, type Kind } from "./spec.ts";
+import { GEAR, KINDS, MATERIALS, bagSize, isBuild, type Kind } from "./spec.ts";
 
 export interface Brain {
   /** Seconds until the next plan, and until the next look around. */
@@ -27,8 +27,10 @@ export interface Brain {
   fell: number;
   /** Until when they are out, because there was an opening. */
   out: number;
+  /** Wants to go this way in the cart: 1 is out, -1 is home, 0 is on foot. And for how long it has stood still. */
+  ride: number; stuck: number;
 }
-export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, at: 0, flee: undefined, want: 0, wait: 0, ordered: 99, hide: false, shot: 0, side: 1, fell: 0, out: 0 });
+export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, at: 0, flee: undefined, want: 0, wait: 0, ordered: 99, hide: false, shot: 0, side: 1, fell: 0, out: 0, ride: 0, stuck: 0 });
 
 export type Type = "builder" | "rusher" | "mixed" | "archer";
 /** What each type saves for. */
@@ -73,6 +75,7 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
   }
   b.ordered += dt; b.shot -= dt;
   if (!open) b.fell = p.falls;
+  if (p.riding) return steer(sim, p, b, cmd, dt);
   // Whoever is choosing something does not walk on.
   if (b.want) b.path = [];
   else if (b.plan <= 0) { b.plan = 0.8 + sim.rng() * 0.5; plan(sim, p, b); }
@@ -140,6 +143,15 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
       cmd.bomb = true; cmd.aim = Math.atan2(y, x); cmd.dist = d;
     }
   }
+  // Into the cart, with a dash like everybody.
+  const cart = b.ride && !b.want ? sim.cartOf(p.team) : null;
+  if (cart) {
+    const dx = cart.x - p.x, dy = cart.y - p.y, d = Math.hypot(dx, dy);
+    if (d < 1.9 && !sim.riderOf(p.team) && sim.clear(p.x, p.y, cart.x, cart.y, p.team, known)) {
+      const [x, y] = d > 0.3 ? [dx / d, dy / d] : [Math.cos(cart.a) * b.ride, Math.sin(cart.a) * b.ride];
+      cmd.mx = x; cmd.my = y; cmd.dash = p.dashCd <= 0; cmd.shoot = false;
+    }
+  }
   // Choosing takes a moment, as with the wheel. Somebody with a sword is more urgent than the forge, but not than the wall you were building.
   if (b.want) {
     if (!isBuild(KINDS[b.want - 1]) && foe?.alive && Math.hypot(foe.x - p.x, foe.y - p.y) < 5) b.want = 0;
@@ -166,6 +178,19 @@ function turretInSight(sim: BreachSim, p: Player, known: Uint8Array): { x: numbe
     if (d < near && sim.clear(p.x, p.y, q.x - (q.x - p.x) / d * 0.8, q.y - (q.y - p.y) / d * 0.8, p.team, known)) { near = d; at = q; }
   }
   return at;
+}
+
+/** In the cart: along the rails, over whoever is in front of it, and out when something stops it. */
+function steer(sim: BreachSim, p: Player, b: Brain, cmd: Command, dt: number): Command {
+  const cart = sim.cartOf(p.team), foe = sim.state.players.get(b.foe);
+  b.path = []; b.want = 0; b.plan = 0;
+  if (!cart) return cmd;
+  const way = p.hp < sim.rules.health * 0.35 ? -1 : b.ride || 1;
+  cmd.mx = Math.cos(cart.a) * way; cmd.my = Math.sin(cart.a) * way; cmd.aim = b.aim = Math.atan2(cmd.my, cmd.mx);
+  b.stuck = Math.abs(p.railV) < 0.5 ? b.stuck + dt : 0;
+  if (b.stuck > 0.6) { cmd.dash = true; b.stuck = 0; b.ride = 0; }
+  if (foe?.alive && Math.hypot(foe.x - p.x, foe.y - p.y) < sim.rules.swingReach + 0.2) { cmd.aim = Math.atan2(foe.y - p.y, foe.x - p.x); cmd.use = true; }
+  return cmd;
 }
 
 /** Starts to order something. How long that takes depends on how good they are. */
@@ -198,6 +223,18 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   const go = (i: number) => { const path: number[] = []; for (let at = i; at >= 0 && from[at] !== -1; at = from[at]) path.unshift(at); b.path = path; };
   /** The closest block that `ok` likes, where being liked less counts as further away. */
   const best = (ok: (i: number) => number): number => { let at = -1, low = Infinity; for (let i = 0; i < known.length; i++) { const like = ok(i); if (like > 0 && cost[i] / like < low) { low = cost[i] / like; at = i; } } return at; };
+  const ride = sim.cartOf(p.team), cartAt = ride ? cell(ride.x, ride.y) : -1;
+  b.ride = 0;
+  /** Takes the cart when it stands close by and the rails are free for long enough to be worth it. */
+  const hop = (way: 1 | -1): boolean => {
+    if (!ride || sim.riderOf(p.team) || !(cost[cartAt] < 5) || sim.state.safe < 1) return false;
+    const rails = sim.rails[p.team], from = Math.floor(ride.cart.s);
+    let far = 0;
+    while (rails[from + far * way] && rolls(known[rails[from + far * way].i], p.team)) far++;
+    if (far < 9) return false;
+    b.ride = way; go(cartAt);
+    return true;
+  };
   const next = (kind: Kind) => offer(sim.content, sim.state, p, kind);
   const canPay = (kind: Kind) => { const g = next(kind); return !!g && !!pay(pile, g.cost, sim.rules.swap); };
 
@@ -278,7 +315,25 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     }
   }
   // What lies around from the last fight pays for the next one.
-  if (open && !last && near > 5 && (!raider || p.bow > 0)) { let far = raider ? 4 : 10, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y); if (cost[i] < far) { far = cost[i]; at = i; } } if (at >= 0 && bagOf(p) < sim.rules.bag * 0.8) return go(at); if (bagOf(p) && !raider) return go(mine(6, mid - 1)); }
+  if (open && !last && near > 5 && (!raider || p.bow > 0)) { let far = raider ? 4 : 10, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y); if (cost[i] < far) { far = cost[i]; at = i; } } if (at >= 0 && bagOf(p) < bagSize(sim.rules, p.pick) * 0.8) return go(at); if (bagOf(p) && !raider) return go(mine(6, mid - 1)); }
+  const hall = mine(6, mid - 1), size = bagSize(sim.rules, p.pick);
+  if (open && !last && stands && near > 4) {
+    // Our own cart is only safe at home, so whoever is closest sends it there.
+    if (ride && loadOf(ride.cart) > 5 && !ride.cart.home && !sim.riderOf(p.team) && cost[cartAt] < (raider ? 6 : 18)) {
+      const far = (o: Player) => Math.hypot(o.x - ride.x, o.y - ride.y);
+      if (crew.every((o) => o === p || !o.alive || far(o) >= far(p))) return go(far(p) < 0.6 ? hall : cartAt);
+    }
+    // And that of others is a prize. First something on the rails, so that it does not get away.
+    if (raider) for (let t = 1; t <= teams; t++) {
+      const theirs = t !== p.team ? sim.cartOf(t) : null, spare = size - bagOf(p);
+      if (!theirs || known[cell(theirs.x, theirs.y)] === CELL.UNKNOWN || !(loadOf(theirs.cart) > 5 || sim.riderOf(t)) || Math.hypot(theirs.x - p.x, theirs.y - p.y) > 9) continue;
+      const block = b.ordered > 5 && canPay("barricade") && plenty("barricade") ? sim.rails[t].find((q, n) => n < theirs.cart.s - 1 && n > theirs.cart.s - 5 && !sim.whyNot(p, "barricade", q.x, q.y)) : undefined;
+      if (block) return place("barricade", block.x, block.y);
+      if (!sim.riderOf(t) && spare > 5 && cost[cell(theirs.x, theirs.y)] < 10) return go(cell(theirs.x, theirs.y));
+    }
+    // What you took counts once it is home.
+    if (raider && bagOf(p) > size * 0.6 && cost[hall] < 60) { if (!hop(-1)) go(hall); return; }
+  }
   // A fort also saves for its nest in the last stand.
   const saves = holds && open && stands && now > sim.mode.prepare + sim.mode.fight * 0.55;
   // When it is time to build, a builder pays for turrets before anything else.
@@ -320,9 +375,9 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     if (raider) {
       // Alone or hurt you get nowhere, so heal at home, and wait for the others there.
       const full = sim.rules.health, inside = home < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
-      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < full * 0.22 || (inside && (p.hp < full * 0.7 || type !== "rusher" && together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < full * 0.45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
+      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < full * 0.22 || (inside && (p.hp < full * 0.7 || type !== "rusher" && together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < full * 0.45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) { if (inside || !hop(-1)) go(homeRow); return; }
       const core = best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team ? 1 : 0));
-      if (core >= 0 && sim.state.safe === 1) return go(core);
+      if (core >= 0 && sim.state.safe === 1) { if (home > 14 || !hop(1)) go(core); return; }
       let near = Infinity, at = -1;
       for (const o of sim.state.players.values()) if (o.alive && o.inGame && o.team !== p.team) { const i = cell(o.x, o.y); if (cost[i] < near) { near = cost[i]; at = i; } }
       return go(at >= 0 ? at : middle);
@@ -334,10 +389,16 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   }
   if (!open && sim.wallIn < 6) return go(raider ? (teams > 2 && b.nature * 100 % 1 < 0.5 ? mine(mid + 4, lh - 2) : mine(lw - 2, teams > 2 ? mid + 4 : Math.floor(p.y))) : homeRow);
 
-  // A full bag goes home first, and so does a half full one when it is almost time.
-  if (bagOf(p) >= sim.rules.bag * (sim.wallIn < 25 ? 0.3 : 0.85)) return go(mine(6, mid - 1));
+  // A full bag goes home first, and so does a half full one when it is almost time. Or to the cart, when that is closer and there is still time.
+  const late = !open && sim.wallIn < 25;
+  if (bagOf(p) >= size * (late ? 0.3 : 0.85)) return go(ride && !late && !ride.cart.home && cost[cartAt] < cost[hall] * 0.7 ? cartAt : hall);
+  // When it is almost time, whoever is closest sends the cart home.
+  if (ride && late && !ride.cart.home && loadOf(ride.cart)) {
+    const far = (o: Player) => Math.hypot(o.x - ride.x, o.y - ride.y);
+    if (crew.every((o) => o === p || !o.alive || far(o) >= far(p))) return go(far(p) < 0.6 ? hall : cartAt);
+  }
   // What somebody else could not carry is easy to take.
-  if (bagOf(p) < sim.rules.bag * 0.6) { let near = 7, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y), far = cost[i]; if (known[i] === CELL.FLOOR && far < near) { near = far; at = i; } } if (at >= 0) return go(at); }
+  if (bagOf(p) < size * 0.6) { let near = 7, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y), far = cost[i]; if (known[i] === CELL.FLOOR && far < near) { near = far; at = i; } } if (at >= 0) return go(at); }
 
   // Dig for what the next wish needs.
   if (b.path.length && !passable(known[b.path.at(-1)!], p.team)) return;
@@ -349,7 +410,10 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   const ore = best((i) => { const block = sim.content.blocks[BLOCKS[known[i]] ?? ""]; return block ? MATERIALS.reduce((sum, m, n) => sum + block[m] * need[n], 0) * (0.8 + sim.rng() * 0.4) : 0; });
   if (digs) return go(ore >= 0 && cost[ore] < 14 && sim.cave.land[ore] === p.team ? ore : homeRow);
   if (ore >= 0 && cost[ore] < 9) return go(ore);
-  // Nothing in sight, so look for it further from home.
+  // Nothing in sight. Then the railway is worth digging free, for the cart.
+  const track = ride && sim.rails[p.team].find((r) => !passable(known[r.i], p.team));
+  if (track && cost[track.i] < 40 && sim.rng() < 0.5) return go(track.i);
+  // Or else they look for it further from home.
   let far = -1, most = -Infinity;
   for (let n = 0; n < 12; n++) {
     const x = 1 + Math.floor(sim.rng() * (lw - 2)), y = 1 + Math.floor(sim.rng() * (lh - 2)), i = mine(x, y);

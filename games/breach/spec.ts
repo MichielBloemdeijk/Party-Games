@@ -37,6 +37,12 @@ export const SPEC = {
     healAfter: num(5, 0, 60, "Seconds without damage before you heal"),
     healing: num(8, 0, 200, "Health per second"),
     bag: num(24, 1, 999, "How much you can carry before you have to bring it home"),
+    bagMore: num(12, 0, 999, "How much more you can carry with every better pickaxe"),
+    cartLoad: num(60, 0, 9999, "How much the mine cart of a clan holds. 0 = no carts"),
+    cartSpeed: num(7, 0.5, 30, "How fast a cart rolls, with or without somebody in it"), cartPull: num(16, 1, 200, "How fast it gets there when you ride it"),
+    cartRam: num(25, 0, 500, "Damage to an enemy that you ride into"), cartKnock: num(9, 0, 60),
+    cartThrow: num(4, 0, 100, "How hard a blow has to push you to throw you out of the cart. A sword does, an arrow does not"),
+    cartReach: num(1.6, 0.5, 10, "How close you have to be to put something in the cart, or for an enemy to take it out"),
     bankReach: num(3.4, 1, 50, "How close to your core or forge you put it down"),
     fury: num(2, 1, 5, "How much harder a clan hits people and buildings when its core is gone and that of the others still stands"),
     lastLives: num(3, 0, 9, "How often they still come back after their core broke"),
@@ -143,6 +149,8 @@ export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>>
 export type LevelDef = Entry<"levels">;
 export type Good = Entry<"goods">;
 export type Rules = Entry<"world">;
+/** How much somebody with this pickaxe can carry. */
+export const bagSize = (R: Rules, pick: number): number => R.bag + R.bagMore * Math.max(0, pick - 1);
 export const SINGLES: readonly Group[] = ["world", "view"];
 
 /** What the forge has of this kind at this level. */

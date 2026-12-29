@@ -1,12 +1,12 @@
 import { refills, type Wish } from "./goals.ts";
 import { planThrow } from "./grenades.ts";
-import { BALL_R, eyeOf, floorAt } from "./move.ts";
+import { BALL_R, RIDE, eyeOf, floorAt } from "./move.ts";
 import { IDLE, type Command, type Player } from "./schema.ts";
 import { newSenses, sense, turnTo, type Contact, type Senses } from "./senses.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
 import type { Entry, WeaponDef } from "./spec.ts";
-import { Rewards } from "./streaks.ts";
+import { HELD, Rewards, bitOf } from "./streaks.ts";
 import { styleOf, type Style } from "./tactics.ts";
 import { crowds, explore, newRoutes, placeOf, routeTo, terrainOf, viewOf, type Routes, type Terrain } from "./terrain.ts";
 
@@ -61,6 +61,8 @@ export function botThink(sim: PaintSim, id: string, p: Player, b: Brain, dt: num
   if (behaviour === "fight") sense(sim, id, p, b.senses, B, t, s.me, dt);
   if (p.a.ammo !== b.ammo) { if (p.a.ammo < b.ammo) b.shots++; b.ammo = p.a.ammo; }
 
+  if (p.ride) { pilot(s, dt); return c; }
+
   s.foe = b.senses.contacts.get(b.foe);
   const known = [...b.senses.contacts.values()];
   // Something new does not wait for the next plan. The delay is already in noticing it.
@@ -83,6 +85,8 @@ export function botThink(sim: PaintSim, id: string, p: Player, b: Brain, dt: num
 
 /** From 0 to 1, and different after a while. Not everybody should want the same. */
 const moodOf = (id: string, now: number): number => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 9973; return (h / 9973 + Math.floor(now / 25 + h / 9973) * 0.618) % 1; };
+/** Higher above you than any wall, so in the air. */
+const HIGH = 6;
 /** Only deadly within reach, so there is no point in keeping a distance. */
 const arm = (S: Style): boolean => S.far < 3;
 
@@ -94,6 +98,8 @@ function pickFoe(s: Self): void {
   let best = "", most = -Infinity;
   for (const [id, c] of b.senses.contacts) {
     if (c.gone || s.now - c.at > s.B.memory) continue;
+    // Nobody reaches a helicopter with a brush.
+    if (arm(s.S) && !p.ride && c.z - p.z > HIGH) continue;
     const d = Math.hypot(c.x - p.x, c.y - p.y), facing = Math.cos(turnTo(c.aim, Math.atan2(p.y - c.y, p.x - c.x)));
     const score = (c.seen ? 20 : 0) - (s.now - c.at) * 2 - d * 0.5 + (c.seen ? facing * 2 + (1 - Math.min(1, c.hp / 100)) * 4 : 0) - (c.shield ? 28 : 0) + (id === b.foe ? 3 : 0);
     if (score > most) { most = score; best = id; }
@@ -292,7 +298,7 @@ function steer(s: Self, known: Contact[]): void {
   b.x = p.x; b.y = p.y;
 
   // A crate nearby is worth a few steps.
-  if (b.plan === "roam") for (const k of sim.state.crates.values()) if ((k.owner ? !p.boost : !p.gold) && k.fall < 1 && Math.hypot(k.x - p.x, k.y - p.y) < 14 && Math.abs(k.z - p.z) < 0.5 && straight(s, k.x, k.y)) { c.mx = c.my = 0; go(k.x - p.x, k.y - p.y); }
+  if (b.plan === "roam") for (const k of sim.state.crates.values()) if ((k.owner || !p.gold) && k.fall < 1 && Math.hypot(k.x - p.x, k.y - p.y) < 14 && Math.abs(k.z - p.z) < 0.5 && straight(s, k.x, k.y)) { c.mx = c.my = 0; go(k.x - p.x, k.y - p.y); }
 
   if (!foe) { b.leaning = 0; c.lean = 0; return; }
   const dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
@@ -352,13 +358,16 @@ function act(s: Self): void {
     if (p.held & 1 && quiet && chance(1)) c.use = 1;
     else if (p.held & 2 && fresh(s, foe, 4) && d > 5 && d < 18 && chance(1.5)) c.use = 2;
     else if (p.held & 4 && foe?.seen && d > 9 && Math.abs(turnTo(p.aim, Math.atan2(foe.y - p.y, foe.x - p.x))) < 0.15 && chance(2)) c.use = 3;
+    // While it steers something its body stands there, or it is gone for a while. So not in the middle of a fight.
+    else if (p.held & bitOf("missile") && quiet && chance(1)) c.use = HELD.indexOf("missile") + 1;
+    else if (p.held & bitOf("heli") && quiet && sim.rewards.sky && !sim.rewards.carries(s.id) && chance(1)) c.use = HELD.indexOf("heli") + 1;
   }
 
   // Grenades: at somebody behind cover, standing still or close to others. In plain sight, shooting is mostly better, except while the gun is not ready.
   if (!b.throwing && second?.kind === "lob" && p.b.cd <= 0 && now > b.nextThrow) {
     b.nextThrow = now + 0.45 + rng() * 0.2;
     // An empty corner is no reason to forget who just went around it.
-    const known = [...b.senses.contacts.values()], to = foe?.seen ? foe : known.filter((k) => now - k.at < 3.5).sort((x, y) => y.at - x.at)[0], far = to ? Math.hypot(to.x - p.x, to.y - p.y) : 0;
+    const known = [...b.senses.contacts.values()], to = foe?.seen ? foe : known.filter((k) => now - k.at < 3.5).sort((x, y) => y.at - x.at)[0], far = to && to.z - p.z < HIGH ? Math.hypot(to.x - p.x, to.y - p.y) : 0;
     if (to && far > 3 && far < 24 && !to.shield && rng() < B.grenades) {
       const plan = planThrow(sim, p, second, to, known), least = second.damage * (to.seen && p.a.reload < 0.4 ? S.throwSeen : S.throwHidden), off = () => (rng() - 0.5) * B.aimError * 4;
       if (plan && (plan.worth > least || (to.hp <= plan.worth && !sim.mode.oneHit))) b.throwing = { a: plan.a + off(), up: plan.up + off(), t: now + 0.9 };
@@ -389,6 +398,45 @@ function act(s: Self): void {
     const from = sim.state.players.get(k.owner), far = Math.hypot(k.x - p.x, k.y - p.y);
     if (from && !sim.sameTeam(p, from) && far < 3 && p.dashCd <= 0) { c.mx = (k.x - p.x) / far; c.my = (k.y - p.y) / far; c.dash = true; }
   }
+}
+
+// ---------------------------------------------------------------- a missile or a helicopter
+
+function pilot(s: Self, dt: number): void {
+  const { b, p, B, sim, now } = s, c = b.cmd, rng = sim.rng, m = sim.state.missiles.get(s.id);
+  // What it was doing on the ground is over.
+  b.goal = -1; b.way = []; b.plan = "roam"; b.throwing = null;
+  c.mx = c.my = c.lean = 0; c.duck = c.zoom = false;
+  if (p.ride === RIDE.missile) {
+    if (!m) return;
+    if (b.think <= now) {
+      b.think = now + 0.5;
+      // Everybody is marked on the screen. It takes the spot with the most of them, close to where it flies already.
+      const r = sim.content.weapons.missile?.blastRadius ?? 0, foes = [...sim.state.players.values()].filter((q) => q.alive && q.shield <= 0 && !sim.sameTeam(p, q));
+      let most = -Infinity; b.foe = "";
+      for (const [id, q] of sim.state.players) {
+        if (!foes.includes(q) || Math.hypot(q.x - p.x, q.y - p.y) < r + 1) continue;
+        const v = foes.filter((o) => Math.hypot(o.x - q.x, o.y - q.y) < r * 0.7).length - Math.hypot(q.x - m.x, q.y - m.y) * 0.06;
+        if (v > most) { most = v; b.foe = id; }
+      }
+      b.offX = (rng() - 0.5) * B.aimError * 12; b.offY = (rng() - 0.5) * B.aimError * 12;
+    }
+    const to = sim.state.players.get(b.foe);
+    c.aim = m.aim; c.pitch = m.pitch;
+    if (!to) return;
+    const d = Math.hypot(to.x - m.x, to.y - m.y);
+    c.aim = Math.fround(Math.atan2(to.y - m.y, to.x - m.x) + b.offX); c.pitch = Math.fround(Math.atan2(to.z - m.z, d) + b.offY);
+    c.a = Math.abs(c.pitch - m.pitch) < 0.1 && (d < 2 || Math.abs(turnTo(m.aim, c.aim)) < 0.15);
+    return;
+  }
+  s.gun = sim.content.weapons.heli;
+  if (b.think <= now) { b.think = now + 0.3; pickFoe(s); }
+  s.foe = b.senses.contacts.get(b.foe);
+  if (now > b.swap) { b.side = rng() < 0.5 ? -1 : 1; b.swap = now + 1.5 + rng() * 2; }
+  // Around whoever it is after, or over the middle when there is nobody. Never still, because that is easy to hit.
+  const x = (s.foe?.x ?? 0) - p.x, y = (s.foe?.y ?? 0) - p.y, d = Math.hypot(x, y) || 1, near = s.foe ? (d - 9) / 5 : 0.3, k = Math.max(-1, Math.min(1, near));
+  c.mx = (x / d) * k - (y / d) * b.side * 0.8; c.my = (y / d) * k + (x / d) * b.side * 0.8;
+  aim(s, dt);
 }
 
 // ---------------------------------------------------------------- looking and shooting

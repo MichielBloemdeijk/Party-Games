@@ -343,13 +343,18 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     this.trying = new Set(this.humans.map(([id]) => id));
     for (const [id, p] of this.humans) p.ready = this.knows(id);
   }
-  /** Somebody who knows the game wants to practise anyway. The others can wait or play along. */
+  /**
+   * Somebody who knows the game wants to practise anyway. The others can wait or play along. Whoever was ready already stays ready
+   * and only passes the time, so then practice lasts until the ones who were not ready are.
+   */
   askPractice(id: string): void {
     const s = this.state, p = s.players.get(id);
-    if (s.practice !== PRACTICE.offer || !p?.inGame || s.timer <= COUNT) return;
-    this.said.clear();
+    if (s.practice !== PRACTICE.offer || !p?.inGame || s.timer <= COUNT || this.everybodyReady) return;
+    const was = p.ready ? new Map(this.humans.map(([id, q]) => [id, q.ready])) : null;
+    if (!was) this.said.clear();
     this.practise();
-    p.ready = false;
+    if (was) for (const [id, q] of this.humans) q.ready = was.get(id)!;
+    else p.ready = false;
   }
   /** It turned out that somebody knows this game already. */
   knew(id: string): void {

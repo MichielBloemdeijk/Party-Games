@@ -55,7 +55,6 @@ describe("the rules of the start", () => {
     const t = table({ ann: true, bob: true });
     expect([t.s.phase, t.s.practice, t.ready("ann")]).toEqual(["countdown", PRACTICE.offer, false]);
     expect(t.s.timer).toBe(CARD);
-    t.say("ann");
     t.sim.askPractice("ann");
     expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, false, true]);
     t.say("ann"); t.run(dt);
@@ -72,6 +71,21 @@ describe("the rules of the start", () => {
     expect(quick.s.timer).toBeLessThanOrEqual(COUNT);
     quick.sim.askPractice("ann");
     expect(quick.s.practice).toBe(PRACTICE.offer);
+  });
+
+  test("whoever is ready and then asks for practice stays ready, and it lasts until the others are too", () => {
+    const t = table({ ann: true, bob: true });
+    t.say("ann"); t.sim.askPractice("ann"); t.run(5);
+    expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, true, false]);
+    // Also when the host picks another arena meanwhile.
+    t.sim.setLevel("small");
+    expect(t.ready("ann")).toBe(true);
+    t.say("bob"); t.run(dt);
+    expect(t.s.timer).toBeLessThanOrEqual(COUNT + GROW);
+    // When everybody is ready the match starts, so there is nothing left to practise for.
+    const all = table({ ann: true });
+    all.say("ann"); all.sim.askPractice("ann");
+    expect(all.s.practice).toBe(PRACTICE.offer);
   });
 
   test("also a game with a short countdown shows the card long enough to ask for practice", () => {
