@@ -5,7 +5,7 @@ import type { Spot } from "./trucks.ts";
 
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 /**
- * Behind the truck while you drive. As soon as you go backwards with a trailer it goes up and looks down on the bay, without turning around:
+ * Behind the truck while you drive. In the yard of your load, or as soon as you go backwards with a trailer, it goes up and looks down on the bay, without turning around:
  * what your left hand does still goes to the left on the screen.
  */
 export class ChaseCamera {
@@ -14,17 +14,19 @@ export class ChaseCamera {
   private yaw = 0; private back = 11; private high = 5; private wide = 62;
   private at = new THREE.Vector3(); private to = new THREE.Vector3(); private fresh = true;
   /** Which side it looks past a tall load, -1 to 1, and which one it wants. */ private past = 0; private pick = -1;
-  private reverse = 0; private bay = 0; private bayYaw = 0; private was = 0; private pull = 0; private tilt = 0; private lift = 0; private close = 1;
+  private reverse = 0; private bay = 0; private bayYaw = 0; private was = 0; private pull = 0; private tilt = 0; private lift = 0; private close = 1; private ahead = 0;
   /** Trailers that stand somewhere, so that you never look out of a load. */
   parked: readonly { x: number; y: number; a: number }[] = [];
   /** Next time it starts right behind the truck. */
   cut(): void { this.fresh = true; }
 
-  update(camera: THREE.PerspectiveCamera, C: Country, s: Spot, o: { tow: boolean; gas: number; near: number; fov: number; /** How much the load hides the cab, 0 to 1. */ tall?: number }, dt: number): void {
+  update(camera: THREE.PerspectiveCamera, C: Country, s: Spot, o: { tow: boolean; gas: number; near: number; fov: number; /** How much the load hides the cab, 0 to 1. */ tall?: number; /** You drive around the yard where your load has to go. */ yard?: boolean }, dt: number): void {
     const aspect = innerWidth / Math.max(1, innerHeight), tall = Math.max(1, Math.min(1.75, 1.15 / aspect)), going = s.v < -0.35 || (o.gas < 0 && s.v < 0.6);
     // It does not jump up for every small tap on the brake: at once in front of a bay, later in the rest of a yard, and out on the road only when you really go backwards.
     this.reverse = Math.max(0, Math.min(1.2, this.reverse + (o.tow && going ? dt : s.v > 1.2 || !o.tow ? -dt * 4 : 0)));
-    const P = o.tow ? dockAt(s, C) : null, fits = !!P && P.deep < 26 && Math.abs(P.turn) < 1.2, on = this.reverse > (this.above > 0.3 || fits ? 0.16 : C.ground(s.x, s.y).depot >= 0 ? 0.6 : 1) ? 1 : 0, bay = on && fits ? 1 : 0;
+    const P = o.tow ? dockAt(s, C) : null, fits = !!P && P.deep < 26 && Math.abs(P.turn) < 1.2, back = this.reverse > (this.above > 0.3 || fits ? 0.16 : C.ground(s.x, s.y).depot >= 0 ? 0.6 : 1), bay = back && fits ? 1 : 0, on = back || o.yard ? 1 : 0;
+    // Around the yard it is above you too, a bit further ahead: the arrows go around you there, and behind the truck nobody sees them.
+    this.ahead += ((o.yard && !back ? 1 : 0) - this.ahead) * ease(dt, 2.6);
     this.above += (on - this.above) * ease(dt, 3.4); this.bay += (bay - this.bay) * ease(dt, 2.6);
     if (P && bay) this.bayYaw = C.depots[P.depot].docks[P.n].a;
     const turn = o.tow ? s.dir + tame(s.tail - s.dir) * 0.42 : s.dir, want = turn + tame(s.tail - turn) * this.above, aim = want + tame(this.bayYaw - want) * this.bay * 0.85;
@@ -40,8 +42,8 @@ export class ChaseCamera {
     const c = Math.cos(this.yaw), z = Math.sin(this.yaw), A = this.above, mid = boxAt(s, -5), dock = P && this.bay > 0.02 ? C.depots[P.depot].docks[P.n] : null, k = dock ? this.bay * 0.3 : 0;
     // From above it is about the trailer and the place where it goes.
     const lx = s.x + c * (6 + fast * 5), ly = s.y + z * (6 + fast * 5), // Upright, and on a small screen, the plates are above, so everything moves down a bit.
-      low = Math.max(0, tall - 1) * 5.5 + (aspect > 1.2 && innerHeight < 520 ? 4 * (1 - this.bay) : 0) - Math.max(-2.5, Math.min(1, ((P?.deep ?? 7) - 7) * 0.25)) * this.bay, tx = mid.x + c * low + ((dock?.x ?? mid.x) + (dock ? Math.cos(dock.a) * 5 : 0) - mid.x) * k, ty = mid.y + z * low + ((dock?.y ?? mid.y) + (dock ? Math.sin(dock.a) * 5 : 0) - mid.y) * k;
-    const gx = lx + (tx - lx) * A, gy = ly + (ty - ly) * A, gh = C.height(s.x, s.y) + (1.9 + (0.5 - 1.9) * A), down = this.back + (8.5 * tall - this.back) * A, top = this.high + ((25 + (tall > 1.2 ? 0 : 3) + Math.max(0, Math.min(5, (P?.deep ?? 0) - 11)) * this.bay) * tall * o.near - this.high) * A;
+      low = Math.max(0, tall - 1) * 5.5 + (aspect > 1.2 && innerHeight < 520 ? 4 * (1 - this.bay) : 0) - Math.max(-2.5, Math.min(1, ((P?.deep ?? 7) - 7) * 0.25)) * this.bay + 7 * this.ahead, tx = mid.x + c * low + ((dock?.x ?? mid.x) + (dock ? Math.cos(dock.a) * 5 : 0) - mid.x) * k, ty = mid.y + z * low + ((dock?.y ?? mid.y) + (dock ? Math.sin(dock.a) * 5 : 0) - mid.y) * k;
+    const gx = lx + (tx - lx) * A, gy = ly + (ty - ly) * A, gh = C.height(s.x, s.y) + (1.9 + (0.5 - 1.9) * A), down = this.back + (8.5 * tall - this.back) * A, top = this.high + ((25 + (tall > 1.2 ? 0 : 3) + 5 * this.ahead + Math.max(0, Math.min(5, (P?.deep ?? 0) - 11)) * this.bay) * tall * o.near - this.high) * A;
     const ox = s.x + (tx - s.x) * A, oy = s.y + (ty - s.y) * A;
     let px = ox - c * down, py = oy - z * down;
     // Past a tall load: from the side where the cab comes out in a bend, and else from the left, where the others come from.

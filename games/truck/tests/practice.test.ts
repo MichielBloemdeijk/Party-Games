@@ -26,6 +26,14 @@ describe("practice of Mind the Giraffe", () => {
     for (let t = 0; t < 40; t += DT) lesson.step(IDLE, DT);
     expect(at()).toEqual(was); expect(lesson.got).toBe(false);
   });
+  it("whoever steps on it too soon stays with the giraffe, and can still take it", () => {
+    const lesson = lessonOf(live().state, content, "ann", () => {}), p = lesson.sim.state.players.get("ann")!, was = { x: p.x, y: p.y };
+    for (let i = 0; i < 60 * 8; i++) lesson.step({ ...IDLE, gas: i % 200 < 150 ? 1 : -1, steer: 1, boost: true }, DT);
+    expect(Math.hypot(p.x - was.x, p.y - was.y)).toBeLessThan(0.5); expect(stepOf(lesson.sim, "ann", false)).toBe("first");
+    lesson.step({ ...IDLE, hook: true }, DT); expect(p.trailer).not.toBe("");
+    for (let i = 0; i < 60; i++) lesson.step({ ...IDLE, gas: 1 }, DT);
+    expect(Math.hypot(p.x - was.x, p.y - was.y)).toBeGreaterThan(2);
+  });
   it.each(Object.keys(content.modes).filter((m) => content.modes[m].winBy !== "none"))("%s: somebody who follows the arrows gets it soon, then the others drive too, and the match notices nothing", (mode) => {
     const match = live(mode), before = JSON.stringify(match.state.toJSON()), lesson = lessonOf(match.state, content, "ann", () => {}), { sim } = lesson, go = driver(sim.country, sim.yard), p = sim.state.players.get("ann")!;
     let t = 0;

@@ -76,7 +76,7 @@ export class Hud {
   private heads = new Map<string, { x: number; y: number }>();
   private card: Card | null = null; private guide = new Guide();
   private since = 0; private stage = ""; private bars = -1; private leftKey = ""; private tallyKey = "";
-  private me = "";
+  private me = ""; private crews = 0;
   private counts: { e: HTMLElement; to: number }[] = [];
 
   constructor(onMenu: () => void) {
@@ -87,13 +87,13 @@ export class Hud {
   /** Another game starts on this screen: practice, or the match after it. */
   reset(): void { for (const x of this.texts) x.e.remove(); this.texts = []; for (const h of this.helps.values()) h.e.remove(); this.helps.clear(); this.stage = this.held = ""; this.rows.forEach((r) => { r.was = -1; r.shown = 0; }); this.lead(null, null, false); }
   /** In practice: a balloon at the next thing to do, and what to do it with lights up. */
-  private lead(todo: Next | null, view: View | null, touch: boolean): void {
+  private lead(todo: Next | null, view: View | null, touch: boolean, what = ""): void {
     const now = !todo ? "" : todo.what === "carry" || !todo.near ? "walk" : "act";
     if (document.body.dataset.step !== now) document.body.dataset.step = now;
     if (!todo || !view) { this.guide.show(null, 0, "", "", "", ""); return; }
-    const [icon, word, color, up, lift] = ({ grab: ["hand", "Grab it", "#ffd34d", 1.7, 10], carry: ["car", "To your car!", "#7dff8f", 1.5, 20], seat: ["seat", "Alarm! Get in!", "#ff7a6a", 1.5, 26], pull: ["hand", "Pull one out!", "#ff6a5a", 1.5, 26] } as const)[todo.what];
+    const [icon, word, color, up, lift] = ({ grab: ["hand", what ? `Grab the ${what}` : "Grab it", "#ffd34d", 1.7, 10], carry: ["car", "To your car!", "#7dff8f", 1.5, 20], seat: ["seat", "Alarm! Get in!", "#ff7a6a", 1.5, 26], pull: ["hand", "Pull one out!", "#ff6a5a", 1.5, 26] } as const)[todo.what];
     const walk = touch ? "Push the left stick" : "Walk: W A S D", how = todo.what === "carry" ? walk : todo.what === "seat" && !todo.near ? `${todo.seats + 1} people, ${todo.seats} seat${todo.seats > 1 ? "s" : ""}` : !todo.near ? (touch ? "Walk: left stick" : "Walk: W A S D") : todo.what === "pull" ? (touch ? "Tap fast" : "Press Space, fast") : touch ? "Tap the button" : "Press Space";
-    this.guide.show(view.toScreen(todo.x, todo.y, up), lift, DRAWN[icon], word, how, color);
+    this.guide.show(view.toScreen(todo.x, todo.y, up), lift, DRAWN[icon], word, how, color, view.spots.get(this.me), touch);
   }
 
   /** Somebody ran through the big thing in the middle of a room. */
@@ -210,11 +210,12 @@ export class Hud {
     this.noise.hidden = !loud;
     if (bars !== this.bars) { if (bars > this.bars && bars > 1) { this.noise.classList.remove("ring"); void this.noise.offsetWidth; this.noise.classList.add("ring"); } this.bars = bars; this.noise.classList.toggle("hot", bars > 7); [...this.noise.lastElementChild!.children].forEach((e, i) => e.classList.toggle("on", i < bars)); }
 
+    if (this.crews !== state.cars.length) { this.crews = state.cars.length; this.kit.root.style.setProperty("--crews", String(this.crews)); }
     this.board(state, content, self, live, late, dt);
     this.behind(state, content, me, live);
     this.loot(state, content, me, live && state.stage === "tally", mode.heists > 1, dt);
     this.busy(state, view, live);
-    if (lesson) this.lead(todo, view, touch);
+    if (lesson) this.lead(todo, view, touch, content.loot[state.loot.get(self?.hold || todo?.id || "")?.kind ?? ""]?.name.toLowerCase());
     this.things(state, content, ground, self, view, live, wide, touch);
     this.seats(state, content, view, late && !wide && state.stage === "alarm", self);
 

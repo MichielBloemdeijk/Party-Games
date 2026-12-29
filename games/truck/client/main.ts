@@ -15,6 +15,7 @@ import { IDLE, Input, PREDICTED, type Command, type Fx, type Player, type TruckS
 import type { Content } from "../spec.ts";
 import { Between } from "./between.ts";
 import { Controls } from "./controls.ts";
+import { Garage } from "./garage.ts";
 import { Glide } from "./glide.ts";
 import { Hud } from "./hud.ts";
 import { countryMap } from "./map.ts";
@@ -37,7 +38,8 @@ const view = new View(canvas), controls = new Controls(canvas), help = new Help(
 const hud = new Hud(() => { menu.open = true; });
 let content: Content | null = null;
 const minutes = (m: Content["modes"][string]) => (m.shifts * m.shift + (m.shifts - 1) * m.rest) / 60;
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "truck", store, points: "dollars", minutes, map: countryMap as never, help: () => help.toggle() } as unknown as MenuOptions);
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "truck", store, points: "dollars", classes: "Truck", minutes, map: countryMap as never, help: () => help.toggle() } as unknown as MenuOptions);
+const garage = new Garage();
 const admin = new Admin({ store, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -110,7 +112,7 @@ function frame(now: number): void {
   }
   // Only after this frame's input went out: before that your own place is one step old on a late frame.
   steady.step(exact(real), dt);
-  menu.update(state as never, content! as never, me);
+  menu.update(state as never, content! as never, me); if (menu.visible) garage.update(content!, state.players.get(me));
   help.set(rulesOf(c, controls.touching));
   const wide = !lesson && (!self.inGame || state.phase === "lobby" || state.phase === "results"), to = goal(self);
   view.goal = to; view.touch = controls.touching;

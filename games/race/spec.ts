@@ -40,6 +40,8 @@ export const SPEC = {
     steerIn: num(5.2, 1, 30, "How fast the wheel turns when you press a key"),
     steerOut: num(8.5, 1, 30, "How fast it goes back"),
     help: num(1, 0, 2, "How much the steering help does, for whoever has it on"),
+    calm: num(16, 4, 60, "With the help on and nobody steering: how hard the car goes round a corner by itself. Lower = slower"),
+    calmBrake: num(34, 0, 90, "And how quickly it slows down for that"),
     helpFrom: num(0.14, 0.02, 1.5, "With the help on: from this angle to the road, in radians, a key that turns you further away does less"),
     helpMost: num(0.34, 0.05, 2, "And from this angle on it brings you back a little"),
     slope: num(5, 0, 30, "How much faster you go down and slower you go up a hill"),

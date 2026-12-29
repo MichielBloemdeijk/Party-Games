@@ -159,7 +159,7 @@ export class View {
     const color = colorOf(p), key = `${color} ${p.skin}`; let a = this.actors.get(id);
     if (a && a.key !== key) { this.drop(a); a = undefined; }
     if (!a) {
-      const root = new THREE.Group(); root.userData.hero = true; const hero = new Hero(color, skinOf(content, p)); root.add(hero.obj, hero.gear); hero.seen(false); hero.simple(this.light);
+      const root = new THREE.Group(); root.userData.hero = true; const hero = new Hero(color, skinOf(content, p)); root.add(hero.obj, hero.gear); if (id === this.me) hero.edged(); hero.seen(false); hero.simple(this.light);
       const crow = new Crow(color); crow.obj.scale.setScalar(1.05); crow.obj.visible = false; crow.obj.userData.hero = true;
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24).rotateX(-Math.PI / 2), paint("#140a1e", 0.4)); shadow.userData.hero = true; shadow.renderOrder = 1;
       const mark = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false })); mark.userData.hero = true; mark.renderOrder = 2;
@@ -214,9 +214,12 @@ export class View {
         if (a.mark.visible) { a.mark.position.set(o.x, 0.065, o.y); a.mark.scale.setScalar(1 + Math.sin(now * 5) * 0.03); (a.mark.material as THREE.MeshBasicMaterial).color.set("#ffffff"); (a.mark.material as THREE.MeshBasicMaterial).opacity = 0.85; }
         if (seat) a.hero.crown(seat > 1 ? this.cap2 : this.cap, 0.8);
       }
+      if (mine) a.hero.seen(p.alive && !done && !over);
       if (state.hat === id && !a.ended) { this.crown.visible = true; a.hero.crown(this.crown, seat ? 1.05 : 0.84); }
       const s = this.onScreen(a.root.position.x, a.root.position.z, a.root.position.y + 2.1); if (!s.behind && !a.ended && (p.alive || a.gone > W.fly)) this.spots.set(id, { x: s.x, y: s.y });
     }
+    // Names of others would lie on your own head in the crowd around the wheel.
+    const you = state.phase === "playing" ? this.spots.get(this.me) : undefined; if (you) for (const [id, s] of this.spots) if (id !== this.me && Math.abs(s.x - you.x) < 80 && Math.abs(s.y - you.y) < 64) this.spots.delete(id);
   }
   /** Out: in a high arc over the edge, splat on the road, and back above the bus under a crow. After the last stop they stay with the crowd. */
   private drawOut(a: Actor, p: Player, o: Place, W: Content["world"]["main"], dt: number, now: number, mine: boolean): void {

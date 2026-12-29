@@ -112,7 +112,18 @@ export class Hero {
   private own = { step: 0.88 + Math.random() * 0.24, hurt: Math.random() < 0.5 ? 0 : 1, swing: 0.75 + Math.random() * 0.6, wide: 0.075 + Math.random() * 0.045, bounce: 0.7 + Math.random() * 0.7, slouch: Math.random() * 0.12, luck: Math.random() * 9, sway: 0.7 + Math.random() * 0.7 };
 
   /** Your own shape in one colour where something stands in front of it: a bus, a tree, and friends too. */
-  seen(on: boolean): void { this.suit.through.visible = on; }
+  seen(on: boolean): void { this.suit.through.visible = on; if (this.rim) this.rim.visible = on; }
+  private rim: THREE.SkinnedMesh | null = null;
+  /** A white edge around yourself, and your own colour where others stand in front of you: you never lose yourself in a crowd. */
+  edged(): void {
+    const { mesh, through } = this.suit, white = new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
+    white.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += normalize(objectNormal) * .085;"); };
+    const rim = (this.rim = new THREE.SkinnedMesh(mesh.geometry, white)); rim.bind(mesh.skeleton, mesh.bindMatrix); rim.bindMode = mesh.bindMode; rim.frustumCulled = false; rim.visible = through.visible;
+    rim.onBeforeRender = through.onBeforeRender; rim.onAfterRender = through.onAfterRender; mesh.parent!.add(rim);
+    // First the edge over everything, then your colour where you can't be seen, and at last yourself.
+    rim.renderOrder = 3; through.renderOrder = 4; mesh.renderOrder = 5;
+    const m = through.material as THREE.MeshBasicMaterial; m.opacity = 0.8; m.onBeforeCompile = () => {}; m.needsUpdate = true;
+  }
   constructor(color: string, def: SkinDef) {
     this.body = new ModernBody(color, def);
     this.rig = this.body.obj.children[0].children[0];
@@ -293,7 +304,7 @@ export class Hero {
   /** Where the top of the head is, and how it is turned: for a cap. */
   crown(o: THREE.Object3D, up: number): void { const h = this.bones.head; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(o.position, o.quaternion, SPARE); o.position.add(SPARE.set(0, up, 0).applyQuaternion(o.quaternion)); }
 
-  dispose(): void { this.foot?.removeFromParent(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.suit.dispose(); this.body.dispose(); }
+  dispose(): void { this.foot?.removeFromParent(); (this.rim?.material as THREE.Material | undefined)?.dispose(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.suit.dispose(); this.body.dispose(); }
 }
 const CHAIN: THREE.Object3D[] = [], SOLE = new THREE.Quaternion(), PITCH = new THREE.Quaternion(), AQ = new THREE.Quaternion(), BQ = new THREE.Quaternion(), W1 = new THREE.Quaternion(), W2 = new THREE.Quaternion();
 /** Turned like an object, without its place and its size. */

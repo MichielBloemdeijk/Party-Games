@@ -1,7 +1,7 @@
 import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { newBrain } from "./bots.ts";
-import { Trailer, type Fx, type Player, type TruckState } from "./schema.ts";
+import { Trailer, type Command, type Fx, type Player, type TruckState } from "./schema.ts";
 import { TruckSim } from "./sim.ts";
 import type { Content } from "./spec.ts";
 
@@ -23,6 +23,8 @@ export class PracticeSim extends TruckSim {
   private me = ""; private place: Place = { x: 0, y: 0, a: 0 };
   /** Seconds since your trailer is gone without having been parked. */
   private gone = 0;
+  /** You want to go, but the giraffe is not on the hook yet. */
+  eager = false; private astray = 0;
 
   begin(me: string): void {
     this.me = me; this.awake = false; this.gone = 0;
@@ -33,6 +35,18 @@ export class PracticeSim extends TruckSim {
     this.put(p, x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4, a);
     Object.assign(t, { kind, x, y, a, to: this.yard, pay: 200, home: this.yard, stand: -1 });
     this.state.trailers.set(FIRST, t);
+  }
+  /** Without the giraffe there is nowhere to go. Whoever steps on it too soon only turns the wheels, and hears what comes first. */
+  override apply(id: string, cmd: Command, dt: number): void {
+    const p = this.state.players.get(id);
+    if (id === this.me && !this.awake && p?.inGame && !p.trailer && this.state.trailers.has(FIRST)) {
+      this.eager = cmd.gas !== 0 || (this.eager && cmd.steer !== 0);
+      p.v = 0; cmd = { ...cmd, gas: 0, boost: false };
+      // It always stands right behind you, also after you let it go somewhere.
+      this.astray = p.can === "hitch" || p.back > 0 ? 0 : this.astray + dt;
+      if (this.astray > 0.8) { const t = this.state.trailers.get(FIRST)!; this.astray = 0; this.put(p, t.x + Math.cos(t.a) * 2.4, t.y + Math.sin(t.a) * 2.4, t.a); }
+    } else if (id === this.me) this.eager = false;
+    super.apply(id, cmd, dt);
   }
   wake(): void {
     this.awake = true; this.state.botMode = "fight";
@@ -63,10 +77,10 @@ export class PracticeSim extends TruckSim {
 }
 
 /** What to do now, as a short word for the page. */
-export function stepOf(sim: PracticeSim, me: string, backing: boolean): "hitch" | "near" | "drive" | "round" | "back" | "straight" | "done" {
+export function stepOf(sim: PracticeSim, me: string, backing: boolean): "hitch" | "first" | "near" | "drive" | "round" | "back" | "straight" | "done" {
   const p = sim.state.players.get(me)!, t = sim.trailerOf(p);
   if (sim.awake) return "done";
-  if (!t) return p.can === "hitch" ? "hitch" : "near";
+  if (!t) return p.can !== "hitch" ? "near" : sim.eager ? "first" : "hitch";
   if (p.grade) return "straight";
   return backing ? "back" : sim.country.ground(p.x, p.y).depot === t.to ? "round" : "drive";
 }

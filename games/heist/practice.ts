@@ -27,7 +27,7 @@ const ASIDE = [-1.9, -1.4, -0.9, 0, 0.5];
 /** What you have to do now. */
 export type Step = "grab" | "carry" | "seat" | "pull";
 /** `seats` is how many your car has. There is one person more. */
-export interface Next { what: Step; x: number; y: number; near: boolean; seats: number }
+export interface Next { what: Step; x: number; y: number; near: boolean; seats: number; /** The thing you have to grab. */ id?: string }
 
 export class PracticeSim extends HeistSim {
   private me = ""; private team = 1; private prop = "";
@@ -59,7 +59,7 @@ export class PracticeSim extends HeistSim {
   /** What to do now, where that is, and whether the button does it from here. */
   get todo(): Next | null {
     const seats = this.car.seats, p = this.you, c = this.ground.place.cars[this.team - 1], l = this.state.loot.get(this.prop);
-    if (this.stage === "quiet") return p.hold ? { what: "carry", x: c.x, y: c.y, near: false, seats } : l ? { what: "grab", x: l.x, y: l.y, near: this.offer(this.me, p).what === "grab", seats } : null;
+    if (this.stage === "quiet") return p.hold ? { what: "carry", x: c.x, y: c.y, near: false, seats } : l ? { what: "grab", x: l.x, y: l.y, near: this.offer(this.me, p).what === "grab", seats, id: this.prop } : null;
     if (this.stage !== "alarm" || p.seat) return null;
     const what = this.offer(this.me, p).what;
     return { what: this.free() > 0 ? "seat" : "pull", x: c.x, y: c.y, near: what === "sit" || what === "pull", seats };

@@ -63,7 +63,7 @@ export class View {
     if (this.turn !== this.day.turn) { this.turn = this.day.turn; this.world!.light(this.day.look, this.day.night, this.day.wet); }
     if (this.w !== innerWidth || this.h !== innerHeight) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.touch); }
     const p = state.players.get(me), s = p?.inGame ? pos(me, p) : null;
-    if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, near: VIEW.near, fov: VIEW.fov, tall: this.trucks.tall(state, p) }, dt);
+    if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, near: VIEW.near, fov: VIEW.fov, tall: this.trucks.tall(state, p), yard: !!this.goal && !!p.tow && (!!this.plan || this.backing >= 0) && C.ground(s.x, s.y).depot === this.goal.depot }, dt);
     else { const d = C.depots[0], at = s ?? { x: d?.x ?? C.w / 2, y: d?.y ?? C.d / 2 }; this.chase.tour(this.camera, C, at.x, at.y, this.t, 24, 10); }
     this.feel.aim(this.camera);
     const q = this.fx.trauma * VIEW.shake; if (q > 0) { this.camera.position.x += Math.sin(this.t * 27) * q * q * 0.26; this.camera.position.y += Math.sin(this.t * 23 + 1) * q * q * 0.2; }
@@ -134,7 +134,7 @@ export class View {
         const taken = new Set<number>(); for (const q of state.players.values()) if (q !== p && q.dock >= 0 && state.trailers.get(q.trailer)?.to === depot) taken.add(q.dock);
         const l = loop(C, depot, s, taken); this.plan = l && { ...l, at: 0, depot };
       }
-      if (this.plan) { bay = this.plan.bay; const { way, at } = this.plan, T = this.trail; T.begin(); for (let i = at + 3; i < way.length && i < at + 34; i++) T.put(C, way[i], 2.4); T.end("#ffe14a", 2.4, 8, 1, this.t * 7); }
+      if (this.plan) { bay = this.plan.bay; const { way, at } = this.plan, T = this.trail; T.begin(); for (let i = at + (this.chase.above > 0.5 ? 1 : 3); i < way.length && i < at + 34; i++) T.put(C, way[i], 2.4); T.end("#ffe14a", 2.4, 8, 1, this.t * 7); }
     }
     if (bay < 0) return;
     const k = D.docks[bay], good = p.grade / 100;
