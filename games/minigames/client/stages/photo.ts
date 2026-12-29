@@ -3,7 +3,7 @@ import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
 import { el } from "../../../../core/client/dom.ts";
 import type { Mood } from "../../../../core/client/film.ts";
-import type { Sign } from "../../../../core/client/game-signs.ts";
+import { sign, type Sign } from "../../../../core/client/game-signs.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { clock, patch } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
@@ -44,6 +44,8 @@ export class PhotoStage extends Stage {
   private man = new THREE.Group(); private arm = new THREE.Group(); private bulb!: THREE.Mesh; private boxes: THREE.MeshBasicMaterial[] = [];
   private crown!: THREE.Group;
   private cue = el("div", { className: "gh-line", hidden: true });
+  /** What this picture has to be. It stays below the clock, because that is where you look. */
+  private order = el("div", { className: "order", hidden: true }); private ordered = -1;
   private shutter = new THREE.Group();
   private countdown = new THREE.MeshBasicMaterial({ toneMapped: false });
   private cloth!: THREE.Mesh; private pen!: CanvasRenderingContext2D; private wall!: THREE.CanvasTexture; private floor!: THREE.MeshStandardMaterial;
@@ -62,8 +64,8 @@ export class PhotoStage extends Stage {
 
   build(): void {
     this.board = new Board("photo", innerHeight > innerWidth ? "19%" : "12%", true);
-    this.cue.style.top = "max(21%, calc(var(--safe-t) + 145 * var(--u)))";
-    (document.getElementById("gh") ?? document.body).append(this.cue);
+    this.cue.style.top = "calc(var(--safe-t) + 200 * var(--u))";
+    (document.getElementById("gh") ?? document.body).append(this.cue, this.order);
     const root = this.root, R = this.k.state().r, g = new THREE.Group(), W = R * 2 + 1.9, H = 8.3, light = this.k.mobile || software; this.start = Math.abs(Math.round((this.frame()?.x ?? 0) * 100)) % HOLIDAYS.length;
     // ---- the studio
     put(g, G.plane, surface("wood", { color: "#8a5f46", size: 0.5 }), 0, LOW, 14, [70, 1, 58], false); put(g, bevel(60, 40, 0.3, 0.05), surface("bricks", { color: "#7d5a72", second: "#6d4e68" }), 0, 19.4, BACK - 2.6, 1, false); put(g, bevel(60, 0.5, 0.36, 0.05), surface("paint", { color: "#4e3a5e" }), 0, LOW + 0.24, BACK - 2.4, 1, false);
@@ -130,7 +132,7 @@ export class PhotoStage extends Stage {
     put(this.arm, new THREE.CapsuleGeometry(0.11, 0.55, 4, 10), w, 0, 0.35, 0); put(this.arm, G.ball, skin, 0, 0.75, 0, 0.13); put(this.arm, puck(0.035, 0.7, 0.01, 8), dark, 0, 1.05, 0); put(this.arm, puck(0.2, 0.06, 0.02, 20, 0.34), brass, 0, 1.4, 0); this.bulb = put(this.arm, G.ball, mat("#fff2c0", { glow: 1.4 }), 0, 1.5, 0, [0.2, 0.1, 0.2], false); this.arm.position.set(-0.42, 1.05, 0); this.arm.rotation.z = 0.5;
     const b = new THREE.Group(); b.add(still(body), this.arm); b.position.set(0.75, 0, 0.75); b.rotation.y = 0.25; m.userData.body = b; m.add(still(cam), b); m.position.set(0, LOW + 0.3, 3.7); m.scale.setScalar(0.88); this.root.add(m);
   }
-  override dispose(): void { this.board.dispose(); this.cue.remove(); this.white.remove(); this.book?.dispose(); this.big?.remove(); this.keep?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
+  override dispose(): void { this.board.dispose(); this.cue.remove(); this.order.remove(); this.white.remove(); this.book?.dispose(); this.big?.remove(); this.keep?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
 
   /** Paints another holiday. */
   private hang(n: number): void {
@@ -199,9 +201,10 @@ export class PhotoStage extends Stage {
     // What it would be worth right now. Ten times in a second is enough.
     if (live && !look && (this.ask -= dt) < 0) { this.ask = 0.1; const j = judge(s.players, f, P, size); this.points = j.points; this.top = j.top; }
     this.board.clock(live && !look ? (left <= 3 ? (Math.ceil(left * 10) / 10).toFixed(1) : `${Math.ceil(left)}`) : null, Math.ceil(left), near);
-    const number = s.beat >= P.photos ? "Tie" : `${s.beat + 1}/${P.photos}`;
-    const goal = `${number}  ·  ${w.shout}${f.n ? "  ×2" : ""}`;
-    const cue = live && !look && me?.inGame ? this.hint(me, f, dt) || goal : "";
+    const told = this.time > this.quiet - 0.5, asked = f.v + (f.n ? 100 : 0) + s.beat * 1000;
+    if (this.ordered !== asked) { this.ordered = asked; this.order.style.setProperty("--c", w.color); this.order.replaceChildren(sign(w.sign), el("b", {}, w.shout), el("small", {}, `${s.beat >= P.photos ? "Tie" : `${s.beat + 1}/${P.photos}`}${f.n ? " ×2" : ""}`)); }
+    this.order.hidden = !live || look || !told || this.first; this.order.classList.toggle("near", near);
+    const cue = live && !look && told && !this.first && me?.inGame ? this.hint(me, f, dt) : "";
     // The second thumb button takes the lower part of an upright phone.
     const upright = innerWidth < innerHeight;
     this.board.say(upright ? "" : cue);
@@ -350,14 +353,14 @@ export class PhotoStage extends Stage {
     // The higher they climb, the higher the picture.
     let head = 0; if (f) for (const q of s.players.values()) if (q.alive && q.inGame && Math.abs(q.x - f.x) < f.r + 1) head = Math.max(head, q.z + 2 * size); this.high += (Math.max(4.4, Math.min(7.6, head + 0.6)) - this.high) * (head > this.high ? 0.22 : 0.05);
     // The part of the screen without the scores and the buttons. What matters has to be in there.
-    const from_ = up ? -0.96 : -0.94, to_ = up ? 0.96 : 0.72, part = (to_ - from_) / 2, mid = (to_ + from_) / 2;
+    const from_ = up ? -0.96 : -0.94, to_ = up ? 0.96 : f?.v === HIDE ? 0.56 : 0.7, part = (to_ - from_) / 2, mid = (to_ + from_) / 2;
     // First the whole stage, so that you see where to go. Then closer, with you and the frame both in view.
     const P = this.k.content().photo.main, hide = f?.v === HIDE, wideNow = overview || s.phase === "countdown" || (hide && !up && live) || (live && s.clock > (s.beat ? P.every - 1.3 : P.first - 2.2));
     let lo = fx - fr - 0.5, hi = fx + fr + 0.5; if (wideNow) { lo = -R - 0.3; hi = R + 0.3; } else if (hide && self?.inGame) { lo = at.x < fx ? -R - 0.3 : Math.min(fx, at.x) - 1; hi = at.x < fx ? Math.max(fx, at.x) + 1 : R + 0.3; } else if (self?.inGame && live && s.clock > 0) { lo = Math.min(lo, at.x - 1.2); hi = Math.max(hi, at.x + 1.2); }
     const tall = Math.max(this.high, head) + (up ? 2.1 : 3.45), d = Math.max(tall / 2 / HALF, Math.min(60, (hi - lo) / 2 / part / HALF / aspect)), see = HALF * aspect * d;
     const x = (lo + hi) / 2 - mid * see;
     // On a phone held upright there is a lot of wall. That is where the prints hang.
-    this.line.position.set(up ? fx * 0.6 : 0, up ? 3.9 : 0, 0); this.neon.position.x = this.eye.x; this.neon.visible = up; this.neon.scale.setScalar(Math.max(1.5, this.eye.d * 0.085)); this.neon.position.y = Math.max(10.4, this.eye.d * 0.4); const m = this.neon.material as THREE.MeshBasicMaterial; m.opacity += ((up && this.time < this.quiet ? 0.12 : 1) - m.opacity) * 0.15;
+    this.line.position.set(up ? fx * 0.6 : 0, up ? 3.9 : 0, 0); this.neon.position.x = this.eye.x; this.neon.visible = up; this.neon.scale.setScalar(Math.max(1.5, this.eye.d * 0.085)); this.neon.position.y = Math.max(10.4, this.eye.d * 0.4); const m = this.neon.material as THREE.MeshBasicMaterial; m.opacity += ((up && live && s.clock > 0 ? 0.12 : 1) - m.opacity) * 0.15;
     // Nothing moves while everybody stands still for the picture.
     const e = this.eye, still_ = live && s.clock < 0; if (!still_) { e.x += (x - e.x) * 0.075; e.d += (d - e.d) * (d > e.d ? 0.16 : 0.075); } const y = HALF * e.d * (up ? 0.4 : 1) - (up ? 0 : 1.65), from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
     const c = this.lens; if (c.aspect !== aspect) { c.aspect = aspect; c.updateProjectionMatrix(); } c.position.set(...from); c.lookAt(...to); c.updateMatrixWorld();

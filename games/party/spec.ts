@@ -3,10 +3,11 @@ import { anyway, bool, fair, num, pick, text, type EntryOf, type Field } from ".
 
 export const SPEC = {
   world: {
-    vote: fair(anyway, num(20, 3, 120, "Seconds to vote for the next game. It goes on earlier when everybody has voted")),
-    draw: fair(anyway, num(9, 4, 30, "Seconds in which the wheel turns and the game is announced")),
+    vote: fair(anyway, num(14, 3, 120, "Seconds to vote for the next game. It goes on earlier when everybody has voted")),
+    hurry: fair(anyway, num(4, 0, 30, "Seconds that the others still have once most people have voted or want to go on")),
+    draw: fair(anyway, num(4.5, 3, 30, "Seconds in which the wheel turns. The game loads behind it")),
     round: num(150, 10, 900, "Seconds of a short game"),
-    points: fair(anyway, num(16, 3, 120, "Seconds to look at the points. Everybody can agree to go on earlier")),
+    points: fair(anyway, num(11, 3, 120, "Seconds to look at the points. Everybody can agree to go on earlier")),
     prizes: text("10,8,6,5,4,3,2,1", "Points for the first place, the second, and so on. Everybody below gets the last number"),
     final: num(2, 1, 5, "The last round counts this many times"),
     behind: num(1, 0, 3, "Whoever is last gets this many extra points for every point in the next round. Half of it with 6 or 7 people and nothing with fewer, because then coming back is easy enough"),

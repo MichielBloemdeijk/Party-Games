@@ -32,6 +32,8 @@ const bodyAt = (d: number): number => 0.24 + 0.16 * Math.exp(-(((d - 0.06) / 0.2
 const veil = (what: string, on: boolean): void => { const e = document.querySelector<HTMLElement>(what); if (e) e.style.visibility = on ? "hidden" : ""; };
 
 /** A child's bedroom at night, with one bed, and a blanket that is too small. */
+/** How much bigger your own star is than the others, and where it hangs. */
+const MINE = 2.4, MY_STAR = 2.72;
 export class BlanketStage extends Stage {
   override readonly fixed = true;
   // The key light is the moon. It really falls through the window.
@@ -210,8 +212,8 @@ export class BlanketStage extends Stage {
         for (const t of s.things.values()) if (t.kind === "cover" && t.owner === id) {
           const ago = (s.timer - t.z) / B.rhythm, active = t.z > 0 && ago < 1.55, cycle = active ? ago : s.timer / B.rhythm % 1;
           pulse = Math.max(0, 1 - Math.abs(1 - cycle) * 3);
-          this.beat.visible = true; this.beat.position.set(a.x, 2.34, HEAD - 0.04);
-          this.beat.scale.setScalar(0.35 + 0.22 * clamp(1 - cycle));
+          this.beat.visible = true; this.beat.position.set(a.x, MY_STAR, HEAD - 0.04);
+          this.beat.scale.setScalar((0.35 + 0.3 * clamp(1 - cycle)) * MINE);
           this.beat.material.color.set(creak ? "#ff7948" : "#fff3c4"); this.beat.material.opacity = 0.56 + pulse * 0.44;
           for (let i = 0; i < 3; i++) {
             o.position.set(a.x + (i - 1) * 0.3, 1.73, HEAD + 0.1); o.rotation.set(-0.45, 0, 0);
@@ -222,8 +224,9 @@ export class BlanketStage extends Stage {
         }
       }
       const caught = this.caught.has(id);
-      o.position.set(a.x, 2.34, HEAD - 0.08); o.rotation.set(-0.35, 0, caught ? Math.sin(T * 21) * 0.32 : Math.sin(T * 1.4 + a.x) * 0.12);
-      o.scale.setScalar((0.6 + warm * 0.55) * (1 + beat * 0.18) * (id === me ? 1.15 + pulse * 0.28 : 1) * (caught ? 1.25 : 1));
+      if (id === me) this.push(pulse);
+      o.position.set(a.x, id === me ? MY_STAR : 2.34, HEAD - 0.08); o.rotation.set(-0.35, 0, caught ? Math.sin(T * 21) * 0.32 : Math.sin(T * 1.4 + a.x) * 0.12);
+      o.scale.setScalar((0.6 + warm * 0.55) * (1 + beat * 0.18) * (id === me ? (1.15 + pulse * 0.28) * MINE * 0.8 : 0.62) * (caught ? 1.25 : 1));
       o.updateMatrix(); this.stars.setMatrixAt(n, o.matrix);
       if (caught) this.c.set("#ff3749").multiplyScalar(2);
       else this.c.set("#5aa8ff").lerp(this.c2.set("#ffd45e"), ease(clamp(warm * 1.5 - 0.25))).multiplyScalar(0.7 + warm * 1.3 + beat * 0.9);
@@ -232,10 +235,16 @@ export class BlanketStage extends Stage {
       if (cold > 0.05) for (let i = 0; i < 9; i++) { const seed = Math.sin(i * 12.9 + 3) * 0.5 + 0.5, grow = clamp(cold * 1.7 - i * 0.08); if (grow <= 0) continue; const t = (i / 8) * Math.PI; if (i % 3 === 2) { o.position.set(a.x + (i / 8 - 0.5) * 1.1, 1.95, HEAD + 0.05); o.rotation.set(Math.PI, 0, 0); o.scale.set(0.7, grow * (0.3 + seed * 0.4), 0.7); } else { o.position.set(a.x + Math.cos(t) * 0.52, HIGH + 0.3 + Math.sin(t) * 0.28, -0.8 - Math.sin(t) * 0.4); o.rotation.set(-0.5 * Math.sin(t), 0, -Math.cos(t) * 1.15); o.scale.set(0.9, grow * (0.3 + seed * 0.4), 0.9); } o.updateMatrix(); this.ice.setMatrixAt(ice++, o.matrix); }
       this.hands(a, p, dt);
     }
+    if (!this.beat.visible) this.push(0);
     this.stars.count = n; this.ice.count = ice; for (const m of [this.stars, this.ice]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
 
     const [oa, ob] = this.train.userData.oval as [number, number]; this.train.children.forEach((c, i) => { const t = T * 0.55 - i * (0.62 / oa) * 1.05, x = Math.cos(t) * oa, z = 4.1 + Math.sin(t) * ob; c.position.set(x, 0, z); c.rotation.y = -Math.atan2(Math.cos(t) * ob, -Math.sin(t) * oa); });
     if ((this.breath -= dt) < 0) { this.breath = 0.5; const c = this.train.children[0].position; F.smoke(c.x, 0.7, c.z, 1, "#c9d0ee", { speed: 0.1, up: 0.5, size: 0.16, life: 1, alpha: 0.4 }); }
+  }
+
+  /** The button lights up with the ring, so that you can also play with your eyes on your thumb. */
+  private push(k: number): void {
+    for (const b of document.querySelectorAll<HTMLElement>(".act.one, .gh-act:first-child .round")) { b.style.outline = k > 0.05 ? `calc(${(k * 13).toFixed(1)} * var(--u)) solid #fff3c4` : ""; b.style.filter = k > 0.05 ? `brightness(${(1 + k * 0.3).toFixed(2)})` : ""; }
   }
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
@@ -247,7 +256,7 @@ export class BlanketStage extends Stage {
     const s = this.k.state(), w = s.r, tall = innerHeight > innerWidth, TOP = UP + TALL + 0.25, thumbs = !tall && document.body.classList.contains("touch");
     // Whoever is left, and always the door.
     let half = 0; for (const p of s.players.values()) if (p.alive && p.inGame) half = Math.max(half, Math.abs(p.x)); half = overview ? w : clamp(half + 1.05, tall ? 2.4 : 3.3, w + 0.3);
-    const wide = tall ? Math.min(half, 5.2) : half, mid = clamp((self?.alive || self?.ghost ? at.x : 0) * 0.62, wide - half, half - wide), door: [number, number, number][] = [[-1.45, TOP, WALL], [1.45, TOP, WALL]];
+    const wide = tall ? Math.min(half, 3.5) : half, mid = clamp((self?.alive || self?.ghost ? at.x : 0) * 0.62, wide - half, half - wide), side = tall ? clamp(mid, -1.45, 1.45) : 1.45, door: [number, number, number][] = tall ? [[side, TOP, WALL]] : [[-side, TOP, WALL], [side, TOP, WALL]];
     const part: Part = overview ? openPart(0.7, true) : tall ? [-0.97, 0.97, -0.36, 0.52] : thumbs ? [-0.6, 0.58, -0.95, 0.82] : [-0.95, Math.min(0.95, openPart(0.7)[1] + 0.12), -0.92, 0.8];
     return this.frame.around([[mid - wide, HIGH, FOOT + 0.3], [mid + wide, HIGH, FOOT + 0.3], [mid - wide, 1.9, -1], [mid + wide, 1.9, -1], ...door, [mid, 0.35, FOOT + 0.45]], tall ? 0.6 : 0.5, part, s.beat === CREAK && s.phase === "playing" ? 2 : 3);
   }
@@ -297,7 +306,7 @@ export class BlanketStage extends Stage {
   }
   /** Your own temperature, on a phone that has no room for the list. */
   override plate(p: Player): string { const s = this.k.state(); return !p.alive || s.phase !== "playing" ? "" : p === s.players.get(this.k.me) && document.body.classList.contains("touch") && innerWidth > innerHeight ? this.score(p) : p.tag === REST && p.meter < 0.25 ? "brr" : ""; }
-  override dispose(): void { veil(".gh-calls", false); veil(".gh-board", false); }
+  override dispose(): void { this.push(0); veil(".gh-calls", false); veil(".gh-board", false); }
   override status(p?: Player): string {
     const s = this.k.state();
     if (s.phase !== "playing" || !p?.alive) return "";

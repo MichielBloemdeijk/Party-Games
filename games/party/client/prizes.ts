@@ -5,7 +5,7 @@ import { sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 
 /** Somebody with what they collected. */
-export interface Star extends Someone { points: number; won: number }
+export interface Star extends Someone { points: number; won: number; /** What decided it when somebody has just as many points. */ why: string }
 /** One moment of the ceremony: a drum roll in the dark, and then who it is. 1 is the winner, 0 the whole order. */
 interface Beat { at: number; place: number; lit: boolean }
 
@@ -59,11 +59,11 @@ export class Prizes {
   }
   private turn(b: Beat, all: Star[], me: string): void {
     const p = all[Math.max(0, b.place - 1)], who = p.id === me ? "You" : p.name, wide = who.length > 14 ? "long" : who.length > 8 ? "mid" : "";
-    const sum = el("p", { className: "gh-spoils" }, sign("star"), `${p.points} ${p.points === 1 ? "point" : "points"}`, el("small", {}, `${p.won} ${p.won === 1 ? "game" : "games"} won`));
+    const sum = el("p", { className: "gh-spoils" }, sign("star"), `${p.points} ${p.points === 1 ? "point" : "points"}`, el("small", {}, p.why || `${p.won} ${p.won === 1 ? "game" : "games"} won`));
     if (b.place === 0) return this.list(all, me);
     if (!b.lit) {
       this.triumph!.dark(); sounds.roll(b.place === 1 ? LAST : ROLL);
-      this.words.replaceChildren(el("em", { className: "wait" }, b.place === 1 ? "And the winner is" : b.place === 2 ? "Second place" : "Third place"));
+      this.words.replaceChildren(el("em", { className: "wait" }, ...(b.place === 1 ? [el("span", {}, "And the winner"), el("i", {}, "is…")] : [el("span", {}, b.place === 2 ? "Second place" : "Third place")])));
       return;
     }
     if (b.place > 1) {
@@ -78,7 +78,7 @@ export class Prizes {
   private list(all: Star[], me: string): void {
     const most = Math.max(1, all[0].points);
     const rows = all.map((p, i) => {
-      const e = el("div", { className: `gh-line-up${p.id === me ? " me" : ""}${i ? "" : " first"}` }, el("b", { className: "nr" }, String(p.place)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === me ? "You" : p.name)), el("b", { className: "how" }, String(p.points)));
+      const e = el("div", { className: `gh-line-up${p.id === me ? " me" : ""}${i ? "" : " first"}` }, el("b", { className: "nr" }, String(p.place)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === me ? "You" : p.name, ...(p.why ? [el("small", {}, p.why)] : []))), el("b", { className: "how" }, String(p.points)));
       e.style.setProperty("--c", p.color); e.style.setProperty("--i", String(all.length - i)); e.style.setProperty("--w", String(Math.max(0.03, p.points / most)));
       return e;
     });

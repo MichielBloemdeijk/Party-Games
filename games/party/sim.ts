@@ -10,6 +10,9 @@ import { defaultContent } from "./library.ts";
 import { PartyState, Player, type Fx, type Guest, type Order, type Seen, type Stage } from "./schema.ts";
 import { worth, type Content } from "./spec.ts";
 
+/** Seconds after the vote in which somebody can still come in or leave before the invitations go out. */
+const SETTLE = 0.5;
+
 /** Round after round out of all games. The other games run by themselves, this only knows who came where. */
 export class PartySim extends Match<Player, Content, MatchMeta> {
   readonly state = new PartyState();
@@ -74,6 +77,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private isHere(id: string): boolean { return !!this.guests[id]?.bot || !!this.state.players.get(id)?.inGame; }
   private get here(): string[] { return Object.keys(this.guests).filter((id) => this.isHere(id)); }
   private get people(): string[] { return this.here.filter((id) => !this.guests[id].bot); }
+  /** More than half of the people did this. With one or two that means all of them. */
+  private most(did: (id: string) => boolean): boolean { const all = this.people; return all.length > 0 && all.filter(did).length > all.length / 2; }
   /** The best first. */
   get ranking(): string[] {
     const g = this.guests;
@@ -190,7 +195,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.writer = this.cards.length ? last : "";
     this.behind = this.extra > 0 && last && this.guests[last].points < this.guests[this.ranking[0]].points ? last : "";
     this.boost = this.behind ? 1 + this.extra : 1;
-    this.plans = new Map(this.here.filter((id) => this.guests[id].bot).map((id) => [id, this.rules.vote * (0.35 + 0.55 * this.rng())]));
+    this.plans = new Map(this.here.filter((id) => this.guests[id].bot).map((id) => [id, this.rules.vote * (0.6 + 0.3 * this.rng())]));
     this.begin("vote", this.rules.vote);
   }
   /** What to vote for: what was played least. Now and then one of them is a long game. */
@@ -252,7 +257,6 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.emit({ k: "law", id: this.writer, law });
     this.stale = true;
   }
-  /** Not too early, because the round only waits a few seconds for people whose browser is slow. */
   private ask(): void {
     this.invited = this.people;
     // A seat can change hands while the wheel turns.
@@ -303,14 +307,16 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
           this.order(id, { k: "vote", n: Math.floor(this.rng() * this.options.length) });
           if (id === this.writer && !this.written) this.write(this.cards[Math.floor(this.rng() * this.cards.length)]);
         }
+        if (this.most((id) => id in this.votes && (id !== this.writer || !!this.written))) this.left = Math.min(this.left, this.rules.hurry);
         // A moment to see the last vote land.
         if (this.left > 1.2 && this.here.every((id) => id in this.votes) && (!this.writer || this.written || !this.isHere(this.writer))) this.left = 1.2;
         if (this.left <= 0) this.spin();
         break;
       case "draw":
-        if (!this.trip.asked && this.left <= 2.5) {
+        // The game loads while the wheel turns. Not at once, because a seat can still change hands when the vote ends.
+        if (!this.trip.asked && this.left <= this.rules.draw - SETTLE) {
           // A round with no players cannot finish or invite anybody who comes back.
-          if (!this.here.length) { this.left = 2.5; return; }
+          if (!this.here.length) { this.left = Math.max(this.left, 2.5); return; }
           this.ask();
         }
         if (this.left <= 0 && this.trip.ready) this.begin("play", 0);
@@ -321,6 +327,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
         if (this.trip.places) this.score();
         break;
       case "points":
+        if (this.most((id) => this.go.has(id))) this.left = Math.min(this.left, this.rules.hurry);
         if (this.left <= 0 || (this.people.length > 0 && this.people.every((id) => this.go.has(id)))) { if (this.round >= this.rounds) this.begin("over", 0); else this.nextRound(); }
         break;
     }

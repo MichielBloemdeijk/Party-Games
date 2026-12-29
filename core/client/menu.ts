@@ -368,7 +368,7 @@ export class Menu {
     // ---- the bots as small heads, wherever the host can change them
     const bots = () => el("div", { className: "bots" }, ...crew.map((p) => el("button", { className: "out", ariaLabel: `Send ${p.name} away`, title: `Send ${p.name} away`, onclick: press(() => act.match({ botCount: count - 1 })) }, face(colorOf(p), skinOf(content, p)))), ...(!full && count < 8 ? [el("button", { className: "more", ariaLabel: "One more bot", title: "One more bot", onclick: press(() => act.match({ botCount: count + 1 })) }, icon(PLUS))] : []));
     const heads = crew.map((p) => [p.color, p.skin, p.name]), alone = (count || !full) && canEdit && !pause && !document.body.classList.contains("round");
-    this.part("crew", [alone, heads, full], () => (alone ? [el("b", {}, count ? "Bots" : "Add a bot"), bots()] : []));
+    this.part("crew", [alone, heads, full], () => { this.parts.crew.box.classList.toggle("many", count > 3); return alone ? [el("b", {}, count ? "Bots" : "Add a bot"), bots()] : []; });
     this.part("rules", [canEdit, pause && unfair, !lobby && !pause, this.sure, self.host, state.rehearse, state.openAdmin, full, state.botLevel, content.bots, heads], () => (!canEdit ? [] : [el("div", { className: "hosting" },
       ...(pause && unfair ? [el("p", { className: "unfair" }, unfair)] : []),
       el("div", {}, el("h3", {}, "Bots"), full && !count ? el("p", { className: "note2" }, "All seats have players") : bots()),

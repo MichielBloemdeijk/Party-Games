@@ -74,7 +74,7 @@ export class TooSlowStage extends Stage {
   private bulbs!: THREE.InstancedMesh; private trash: { dispose(): void }[] = [];
 
   build(): void {
-    this.board = new Board("wait", "17%", true); this.print = new THREE.MeshBasicMaterial({ map: print(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    this.board = new Board("wait", innerHeight > innerWidth ? "35%" : "28%", true); this.print = new THREE.MeshBasicMaterial({ map: print(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     const root = this.root, R = this.k.state().r, D = R * DEEP, light = this.k.mobile || software, rnd = dice(8), g = new THREE.Group();
     // ---- the ring
     const mode = this.k.mode(), map = drawn(1024, (c, s) => {
@@ -162,7 +162,9 @@ export class TooSlowStage extends Stage {
     const k = g.createLinearGradient(0, 0, W, H); k.addColorStop(0, shade(color, -0.24)); k.addColorStop(1, shade(color, -0.36)); g.fillStyle = k; g.fillRect(0, 0, W, H);
     g.save(); g.translate(W / 2, H * 0.45); g.fillStyle = color; g.globalAlpha = 0.45; for (let i = 0; i < 14; i++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, W, (i / 14) * 6.2832 + this.time * 0.2, ((i + 0.5) / 14) * 6.2832 + this.time * 0.2); g.fill(); } g.restore();
     const who = (e: [string, Face, number] | undefined, x: number, way: number) => { const p = e && S.players.get(e[0]); if (!e || !p) return; face(g, x, H * 0.36, H * 0.23, this.k.color(e[0]), e[1], e[2], way); g.font = `900 ${H * 0.095}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.lineWidth = H * 0.03; g.strokeStyle = "#0b1030"; const name = p.name.slice(0, 12); g.strokeText(name, x, H * 0.715); g.fillStyle = WHITE; g.fillText(name, x, H * 0.715); };
-    who(left, right ? W * 0.27 : W * 0.5, 1); who(right, W * 0.73, -1);
+    // Nothing in the middle at the top: the clock hangs in front of that.
+    who(left, W * 0.25, 1); who(right, W * 0.75, -1); const only = left && !right && S.players.get(left[0]);
+    if (only) { g.textAlign = "center"; g.textBaseline = "alphabetic"; g.lineJoin = "round"; g.fillStyle = WHITE; for (const [t, px, y] of [[String(Math.round(only.score)), 0.4, 0.5], [Math.round(only.score) === 1 ? "point" : "points", 0.12, 0.7]] as const) { g.font = `900 ${H * px}px system-ui, sans-serif`; g.lineWidth = H * px * 0.2; g.strokeText(t, W * 0.75, H * y); g.fillText(t, W * 0.75, H * y); } }
     let px = H * 0.25; g.textAlign = "center"; g.textBaseline = "middle"; do g.font = `900 ${px}px system-ui, sans-serif`; while (g.measureText(title).width > W * 0.92 && (px -= 6) > 20);
     g.save(); g.translate(W / 2, H * 0.855); g.rotate(-0.035); g.lineJoin = "round"; g.lineWidth = px * 0.24; g.strokeStyle = "#0b1030"; g.strokeText(title, 0, 0); g.fillStyle = "#ffdf6a"; g.fillText(title, 0, 0); g.restore();
     this.tv.needsUpdate = true;
@@ -331,7 +333,12 @@ export class TooSlowStage extends Stage {
     else { let best = 7; for (const [id] of s.players) { const o = rival(s, id); if (!o || o < id) continue; const a = this.k.actor(id), b = this.k.actor(o); if (!a || !b) continue; const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, own = id === this.k.me || o === this.k.me, d = own ? 0 : Math.hypot(mx - at.x, my - at.y); if (d < best) { best = d; x = own ? mx : at.x * 0.6 + mx * 0.4; y = own ? my : at.y * 0.6 + my * 0.4; } } }
     const g = 1 - Math.exp(-this.step * 4); if (s.phase === "countdown") { f.x = x; f.y = y; f.z = close; } else if (s.phase !== "results") { f.x += (x - f.x) * g; f.y += (y - f.y) * g; f.z += (close - f.z) * g; }
     const shot = (from: [number, number, number], to: [number, number, number]): Shot => steady({ from: near(from, z, x0, y0), to }, this.ending);
-    if (up) { const d = ((R * 2 + 0.7) * (0.76 - f.z * 0.12)) / (2 * Math.tan((23 * Math.PI) / 180) * (innerWidth / innerHeight)), cx = f.x * 0.55; return shot([cx, d * 0.7, d * 0.71 + f.y * 0.5], [cx, 0.4, f.y * 0.5 + 0.5]); }
+    if (up) {
+      // Whatever happens in the middle, you stay in the picture yourself.
+      const cx = f.x * 0.55 + (s.beat ? at.x * 0.3 : 0), d = Math.max((R * 2 + 0.7) * (0.76 - f.z * 0.12), s.beat ? 2 * (Math.abs(at.x - cx) + 1.5) : 0) / (2 * Math.tan((23 * Math.PI) / 180) * (innerWidth / innerHeight));
+      // High enough to have the big screen below the clock.
+      return shot([cx, d * 0.7, d * 0.71 + f.y * 0.5], [cx, 1.7 + f.z * 1.2, f.y * 0.5 + 0.5]);
+    }
     const c = k * (small ? 0.84 : 1) * (1 - f.z * 0.2), fx = f.x * (small ? 0.62 : 0.34), fy = f.y * (small ? 0.45 : 0.18);
     return shot([fx * 1.05, 8.2 * c, 11.7 * c + fy], [fx, 0.55, -1.2 * c + fy * 0.9]);
   }
@@ -340,7 +347,7 @@ export class TooSlowStage extends Stage {
   private word(text: string, color: string, x: number, y: number, size = 0.8, late = 0, own = false): void {
     // One word for one event, and never two at the same time. Your own goes first.
     const now = this.words.find((q) => q.t < 0.8); if (now && now.own && !own) return; if (!own && rival(this.k.state(), this.k.me)) return; for (const q of this.words) q.t = Math.max(q.t, 1);
-    const up = innerHeight > innerWidth, o = sprite(0.01), R = Math.max(1, this.k.state().r - (up ? 3.4 : 1.8)); o.material = shout(text, color); o.renderOrder = 8; o.position.set(Math.max(-R, Math.min(R, x)), 2.9, y - 0.4); this.root.add(o); this.words.push({ o, t: -late, size: size * (up ? 0.85 : 1), own });
+    const up = innerHeight > innerWidth, o = sprite(0.01), R = Math.max(1, this.k.state().r - (up ? 3.4 : 1.8)); o.material = shout(text, color); o.renderOrder = 8; o.position.set(Math.max(-R, Math.min(R, x)), 2.7, Math.max(-R * 0.45, y - 0.4)); this.root.add(o); this.words.push({ o, t: -late, size: size * (up ? 0.85 : 1), own });
   }
   private pairs: string[] = [];
   override event(f: Fx): boolean {
@@ -361,8 +368,10 @@ export class TooSlowStage extends Stage {
           const name = id === me ? "You" : S.players.get(id)?.name ?? "";
           return name && f.a ? `${name} ×${f.a === (i ? -1 : 1) ? 1 : 2}` : name;
         }).filter(Boolean);
-        if (!this.pairs.length) setTimeout(() => { const all = this.pairs; this.pairs = []; if (this.k.state().phase === "playing") this.board.call(all[0], all[1] || (f.a ? "Two turns split the bonus" : last ? "The top two!" : "Finale! Double points"), all.some((n) => n.includes("You")) ? this.k.color(me) : "#ffcf4d", 1.5); }, 60);
-        this.pairs.push(names.join(" vs ")); this.show.until = this.time + 2.6; this.tell("FACE OFF!", "#d8662f", [f.id, "smile", 0], foe ? [foe, "smile", 0] : undefined);
+        if (!this.pairs.length) setTimeout(() => { const all = this.pairs; this.pairs = []; if (this.k.state().phase !== "playing") return;
+          // The names are on the big screen. Below it there is only what this turn is about.
+          const mine = all.some((n) => n.includes("You")); this.board.call("", all.length > 1 ? all.join(", ") : mine ? "Your turn! Double points" : f.a ? "Two turns split the bonus" : last ? "The top two!" : "Finale! Double points", "", 1.5); }, 60);
+        this.pairs.push(names.join(" vs ")); this.show.until = this.time + 2.6; this.tell(names.length > 1 ? names.join(" vs ") : "FACE OFF!", "#d8662f", [f.id, "smile", 0], foe ? [foe, "smile", 0] : undefined);
       }
       if (f.what === "slapped") {
         this.slapped = { id: f.id, lost: f.n };
@@ -392,9 +401,11 @@ export class TooSlowStage extends Stage {
       if (involved) { F.shake(0.1 + big * 0.15); navigator.vibrate?.(35); } if (involved || main_) this.word(`${big > 0.6 ? "HUGE FIVE" : "HIGH FIVE"} ${signed(mine || !involved ? f.points : f.otherPoints)}`, "#8dff9f", f.x, f.y, 0.95, 0, involved);
     } else {
       if (a) { a.own.laugh = 1.1; a.own.wob = 1; } this.fans.cheer(0.75); sound("haha", involved ? 0.9 : 0.25 + near * 0.3); noise("grow", mine ? 0.7 : volume * 0.5); noise("ooh", involved ? 0.5 : 0.2);
-      if (involved) this.word(mine ? `FOOLED! ${signed(f.points)}` : `TOO SLOW! ${f.otherPoints ? signed(f.otherPoints) : ""}`, mine ? "#ff9ad8" : "#ff6a5a", f.x, f.y, 1, 0, true); else if (main_ || near > 0.72) this.word("TOO SLOW!", "#ffcf4d", f.x, f.y, 0.95);
+      // The big screen says TOO SLOW! for everybody. In the ring it only says what it was worth to you.
+      const told = this.time > this.show.until - 1.4;
+      if (involved) this.word(mine ? `FOOLED! ${signed(f.points)}` : `OUCH! ${f.otherPoints ? signed(f.otherPoints) : ""}`, mine ? "#ff9ad8" : "#ff6a5a", f.x, f.y, 1, 0, true); else if (!told && (main_ || near > 0.72)) this.word("TOO SLOW!", "#ffcf4d", f.x, f.y, 0.95);
       const at = [f.x + Math.cos(f.a) * 0.8, f.y + Math.sin(f.a) * 0.8]; setTimeout(() => { play("smash", volume * 0.7); F.dust(at[0], at[1], 8, { color: "#fff4dc", speed: 3.4, size: 0.5 }); }, 280);
-      if (this.time > this.show.until - 1.4) { this.show.until = this.time + 2.3; this.tell("TOO SLOW!", "#a83fb0", [f.id, "laugh", 0.3 + (S.players.get(f.id)?.meter ?? 0) * 1.3], [f.other, "shock", 0]); }
+      if (told) { this.show.until = this.time + 2.3; this.tell("TOO SLOW!", "#a83fb0", [f.id, "laugh", 0.3 + (S.players.get(f.id)?.meter ?? 0) * 1.3], [f.other, "shock", 0]); }
       if (f.other === me) { F.shake(0.3); navigator.vibrate?.(140); }
     }
     return true;

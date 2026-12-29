@@ -73,8 +73,8 @@ describe.concurrent("a match that others can join", () => {
       await page.screenshot({ path: "test-results/party-vote.png" });
       const round = page.locator("#round"); await round.waitFor({ state: "attached", timeout: 60_000 });
       expect(await round.boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 720 });
-      // What is in the middle and in the corners is the round, and nothing of the party.
-      expect(await page.evaluate(() => [[640, 360], [5, 5], [1275, 5], [5, 715], [1275, 715]].map(([x, y]) => document.elementFromPoint(x, y)?.id))).toEqual(Array(5).fill("round"));
+      // It loads behind the wheel. After that, what is in the middle and in the corners is the round, and nothing of the party.
+      await expect.poll(() => page.evaluate(() => [[640, 360], [5, 5], [1275, 5], [5, 715], [1275, 715]].map(([x, y]) => document.elementFromPoint(x, y)?.id)), { timeout: 30_000 }).toEqual(Array(5).fill("round"));
       await page.waitForTimeout(3000); await page.screenshot({ path: "test-results/party-round.png" });
       // The next tests start a party of their own, with the normal settings.
       await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const key of ["vote", "draw"]) room.send("content", { op: "reset", group: "world", id: "main", key }); room.send("match", { lobby: true }); });

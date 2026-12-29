@@ -40,6 +40,8 @@ export interface Profile { name?: string; color?: number; skin?: string; cls?: s
 const FEW = 4;
 /** How long 3, 2, 1 takes. As soon as everybody is ready, only this is left of the time before the start. */
 export const COUNT = 3.2;
+/** Seconds that the last ones still have to read the card of a round once most people are ready. */
+const HURRY = 4;
 /** Where practice is, in `state.practice`. It always happens before the first round, while phase is still "countdown". */
 export const PRACTICE = {
   /** There is none. */ none: 0,
@@ -392,6 +394,9 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     return people.length > 0 && people.every(([, p]) => p.ready);
   }
 
+  /** Most people did, so in a round between other rounds nobody keeps the whole room waiting. */
+  private get mostReady(): boolean { const all = this.humans; return this.single && all.filter(([, p]) => p.ready).length > all.length / 2; }
+
   protected stepPhase(dt: number): void {
     const s = this.state, mode = this.mode;
     if (s.phase === "lobby") return;
@@ -400,6 +405,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       s.timer -= dt;
       if (s.practice === PRACTICE.on) { if (s.timer <= COUNT || this.everybodyReady) this.endPractice(); return; }
       if (s.timer > COUNT && s.practice !== PRACTICE.over && this.everybodyReady) s.timer = COUNT;
+      else if (s.practice !== PRACTICE.over && s.timer > COUNT + HURRY && this.mostReady) s.timer = COUNT + HURRY;
       if (s.timer <= 0) { s.phase = "playing"; s.timer = s.practice = 0; this.fresh = false; this.said.clear(); }
     } else if (s.phase === "playing") {
       s.timer += dt;

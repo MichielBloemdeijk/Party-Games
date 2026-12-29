@@ -6,7 +6,7 @@ import { Mini, shuffled, type Moves, type Seen } from "./mini.ts";
 
 // x and y are over the land, z is height.
 // state.clock = seconds in this jump, state.beat = the number of this jump, from 0. kindOf() tells which kind it is, state.r = how far you can steer away from the middle.
-// Player: tag = WAITING, FALLING, HOLDING somebody, OPEN, LANDED or CRASHED, hold = who you hold, meter = seconds you can still hold on, dashCd = seconds until you can grab again,
+// Player: tag = WAITING, FALLING, HOLDING somebody, OPEN, LANDED or CRASHED, hold = who you hold, meter = seconds you can still hold on, or under a parachute until you can cut it loose, dashCd = seconds until you can grab again,
 // pace = how fast an open parachute comes down, vz = how fast you fall.
 // Thing "target": where to land, r = size, z = how high the plane flies in this jump, n = CLOTH, CART (it drives), GOLD or SMALL (hard to hit, and worth the most). Thing "ring": points for whoever goes through first, n = 1 until then.
 // Thing "goose": better not hit one, a = direction. Thing "balloon": you bounce off it, r = size.
@@ -18,6 +18,11 @@ export const HOP = 0.45;
 export const kindOf = (beat: number) => beat % 4;
 /** How hard it blows, in metres a second to the side. It comes and goes. */
 export const windOf = (s: Pick<Seen, "beat" | "clock">, power: number) => (kindOf(s.beat) === WIND ? power * (0.55 + 0.45 * Math.sin(s.clock * 1.1)) * (Math.floor(s.beat / 4) % 2 ? -1 : 1) : 0);
+
+/** Still too close to the plane to open? */
+export const tooSoon = (C: Entry<"chute">, clock: number): boolean => clock < C.wait + C.clear;
+/** Whoever opened too early can cut the parachute loose and fall again, as long as there is height for another one. */
+export const canCut = (C: Entry<"chute">, p: Pick<Player, "tag" | "z" | "meter">, beat: number): boolean => p.tag === OPEN && p.meter <= 0 && p.z > openingHeight(C, beat) + C.spare;
 
 /** How far a parachute falls while slowing from full speed to a safe landing.
  * Use the same height for the closing circle, the bots and the last possible full score. */
@@ -140,7 +145,8 @@ export class Chute extends Mini {
     if (pressed.a && (p.tag === FALLING || p.tag === OPEN)) {
       const by = this.holder(id);
       if (by) { by[1].meter -= this.C.shake; if (!this.shouted.has(id)) { this.shouted.add(id); this.sim.say(p.x, p.y, "Let go of me!", false, id); } this.sim.do("stuck", id, p.x, p.y); }
-      else if (p.tag === FALLING && p.stun <= 0) { p.tag = OPEN; this.opened.set(id, p.z); this.sim.do("open", id, p.x, p.y, 0, p.z); }
+      else if (canCut(this.C, p, this.s.beat)) { p.tag = FALLING; this.opened.delete(id); this.sim.do("cut", id, p.x, p.y, 0, p.z); }
+      else if (p.tag === FALLING && p.stun <= 0 && !tooSoon(this.C, this.s.clock)) { p.tag = OPEN; p.meter = this.C.loose; this.opened.set(id, p.z); this.sim.do("open", id, p.x, p.y, 0, p.z); }
     } else if (pressed.b && p.tag === FALLING && p.dashCd <= 0 && p.stun <= 0 && !this.holder(id)) {
       const near = this.sim.up().filter(([o, q]) => o !== id && (q.tag === FALLING || q.tag === OPEN) && !this.holder(o) && q.hold !== id).map(([o, q]) => ({ o, q, d: Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) })).sort((a, b) => a.d - b.d)[0];
       if (!near || near.d > this.C.reach) { p.dashCd = 0.35; return; }
@@ -166,7 +172,7 @@ export class Chute extends Mini {
         else { const k = Math.min(1, dt * 14); p.x += (q.x + 0.35 - p.x) * k; p.y += (q.y + 0.75 - p.y) * k; p.z += (q.z - 1.25 - p.z) * k; p.z = Math.max(0, p.z); p.vz = q.vz; }
       }
       // Two under one parachute come down too fast.
-      p.pace = p.tag === OPEN && this.holder(id) ? C.heavy : 1;
+      p.pace = p.tag === OPEN && this.holder(id) ? C.heavy : 1; if (p.tag === OPEN) p.meter = Math.max(0, p.meter - dt);
       if (p.tag === FALLING || p.tag === OPEN) this.meet(id, p);
       if (p.z > 0.02 || p.tag === WAITING || p.tag >= LANDED) continue;
       const hard = p.vz > C.hard;

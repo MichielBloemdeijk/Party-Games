@@ -345,6 +345,7 @@ export class ChuteStage extends Stage {
     if (f.what === "crash") this.down.set(f.id, 0);
     if (f.what === "jump") { sound("whoom", 0.5); noise("cheer", 0.35, 1.25); play("throw", 0.8, 2); noise("whoosh", 0.8, 0.7); if (kindOf(this.k.state().beat) === FAST) play("dash", 0.7, 2); }
     if (f.what === "open") { this.opened.set(f.id, f.n); noise("flap", near, 1); play("wall", near * 0.6, 1); this.bits.throw(f.x, f.n + 2.4, f.y, 8, "#ffffff", { speed: 5, up: 3, size: 0.1, life: 0.4 }); if (mine) F.shake(0.4); }
+    if (f.what === "cut") { this.opened.delete(f.id); play("throw", near, 1.4); noise("whoosh", near * 0.6, 1); this.bits.throw(f.x, f.n + 2.4, f.y, 10, col, { speed: 4, up: 6, size: 0.14, life: 0.7 }); if (mine) F.shake(0.25); }
     if (f.what === "grab") { play("chip", near + 0.2, 1.4); noise("boing", near, 1.3); }
     if (f.what === "stuck") { const v = this.k.actor(f.id); if (v) v.own.slip = 1; play("boo", near, 1); if (mine) F.shake(0.3); }
     if (f.what === "ring") { noise("coin", near + 0.15); this.bits.throw(f.x, f.n, f.y, 14, "#ffd23e", { speed: 7, up: 4, size: 0.12, life: 0.5 }); F.ring(f.x, f.y, 3, "#ffe27a", 0.3, f.n); if (mine) F.shake(0.12); }
@@ -367,12 +368,17 @@ export class ChuteStage extends Stage {
   override buttons(p: Player): [string, string] {
     if (this.holder(p)) return ["Shake", ""];
     if (p.tag === HOLDING) return ["Open", "Hold"];
+    if (p.tag === OPEN) return [p.z > this.spare() ? "Cut loose" : "", ""];
     return p.tag >= OPEN ? ["", ""] : ["Open", "Grab"];
   }
+  /** Above this height somebody under a parachute can still fall again. */
+  private spare(): number { const C = this.k.content().chute.main; return openingHeight(C, this.k.state().beat) + C.spare; }
   override how(): [string, string] { return ["Open your parachute", "Hold to grab somebody"]; }
   private holder(p: Player): Player | undefined { for (const q of this.k.state().players.values()) if (q.tag === HOLDING && this.k.state().players.get(q.hold) === p) return q; return undefined; }
   /** While somebody holds you, the button fills up until you are free. Every press helps. */
-  override ready(p: Player, b: 0 | 1): number { const by = b ? undefined : this.holder(p); if (by) return Math.max(0, Math.min(0.99, 1 - by.meter / this.k.content().chute.main.holdTime)); return b ? 1 - p.dashCd / Math.max(0.1, this.k.content().chute.main.grabPause) : p.tag === WAITING ? 0.5 : 1; }
+  override ready(p: Player, b: 0 | 1): number { const by = b ? undefined : this.holder(p); if (by) return Math.max(0, Math.min(0.99, 1 - by.meter / this.k.content().chute.main.holdTime)); return b ? 1 - p.dashCd / Math.max(0.1, this.k.content().chute.main.grabPause) : p.tag === WAITING ? 0 : p.tag === OPEN ? Math.max(0, 1 - p.meter / Math.max(0.1, this.k.content().chute.main.loose)) : p.tag === FALLING ? this.clear() : 1; }
+  /** How far you are from the plane: 1 is far enough to open. */
+  private clear(): number { const C = this.k.content().chute.main; return C.clear ? Math.max(0, Math.min(1, (this.k.state().clock - C.wait) / C.clear)) : 1; }
   /** How much this jump was worth, counting up over your head. */
   override plate(p: Player): string {
     if (p.tag < LANDED) return ""; let id = ""; for (const [k, q] of this.k.state().players) if (q === p) id = k;
@@ -391,6 +397,7 @@ export class ChuteStage extends Stage {
       if (left <= p.vz * 1.4) return "Get ready to open";
       return `${Math.round(p.z / 10) * 10} m`;
     }
+    if (p.tag === OPEN && p.z > this.spare() + 12) return "Too early! Cut loose and fall again";
     if (p.tag === OPEN) return this.steered < 1.2 ? "Steer to the target" : "";
     return p.tag === CRASHED ? "Too late!" : this.best;
   }

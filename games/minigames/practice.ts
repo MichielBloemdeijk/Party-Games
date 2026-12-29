@@ -81,7 +81,7 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
   const { mode, level } = live, { name, skin, color, cls } = live.players.get(me)!, copy = structuredClone(content), id = copy.modes[mode].game;
   copy.modes[mode].countdown = 0;
   // Start in free fall, with time to steer before the red warning ring.
-  if (id === "chute") { const C = copy.chute.main; C.wait = 0; C.high = Math.min(C.high, openingHeight(C, 0) + C.fall * (3.5 + C.openWarn)); }
+  if (id === "chute") { const C = copy.chute.main; C.wait = C.clear = 0; C.high = Math.min(C.high, openingHeight(C, 0) + C.fall * (3.5 + C.openWarn)); }
   if (id === "behind") copy.behind.main.quiet = 7;
   // The door shuts sooner, so that you know sooner whether you did it.
   if (id === "airlock") copy.airlock.main.open = Math.min(copy.airlock.main.open, 2.6);

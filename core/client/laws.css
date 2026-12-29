@@ -30,7 +30,9 @@ body.stopped #statues::before { width: 5px; height: 17px; border: solid currentC
 /* Tattletale */
 #law-tale { position: fixed; z-index: 3; left: 50%; bottom: 24%; translate: -50% 0; width: max-content; max-width: min(440px, calc(100vw - 40px)); padding: 11px 18px; border-radius: 18px 18px 18px 3px; background: #fff; color: #1c2030; font-size: 19px; font-weight: 700; line-height: 1.25; text-align: center; box-shadow: 0 6px 22px #0007; pointer-events: none; animation: law-in .25s backwards; }
 /* Silent Movie */
-body.silent #game { filter: grayscale(1) sepia(.22) contrast(1.22) brightness(1.04); } body.silent #plates, body.silent #hud, body.silent #touch { filter: grayscale(1); }
+/* Like a film that was coloured by hand: the world is nearly grey, and people keep the colour you know them by. laws.ts paints it over them. */
+body.silent #game { filter: grayscale(.8) sepia(.24) contrast(1.16) brightness(1.03); }
+#law-paint { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: color; }
 #film { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 48%, #0009 88%, #000d); animation: law-flicker .43s steps(3) infinite; }
 #film::before, #film::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1.5px; background: #fff7; animation: law-scratch 2.3s steps(1) infinite; } #film::after { background: #0008; animation-duration: 3.1s; animation-direction: reverse; }
 @keyframes law-flicker { 0% { opacity: .93; } 50% { opacity: 1; } 100% { opacity: .84; } }
