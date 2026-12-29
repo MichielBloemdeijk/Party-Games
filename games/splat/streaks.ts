@@ -185,9 +185,9 @@ export class Rewards {
   private heli(id: string, p: Player): true | "flag" | "sky" {
     if (this.carries(id)) return "flag";
     if (!this.sky) return "sky";
-    const S = this.S;
+    const S = this.S, foes = [...this.sim.state.players].filter(([o, q]) => o !== id && q.inGame && !this.sim.sameTeam(p, q)).length, health = Math.round(S.heliHealth + S.heliCrowd * Math.max(0, foes - 5));
     this.ground.set(id, { x: p.x, y: p.y, z: p.z, hp: p.hp, maxHp: p.maxHp });
-    Object.assign(p, { ride: RIDE.heli, rideT: S.heliTime, z: S.heliHeight + 6, hp: S.heliHealth, maxHp: S.heliHealth, shield: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, slide: 0, dashT: 0, air: 0 });
+    Object.assign(p, { ride: RIDE.heli, rideT: S.heliTime, z: S.heliHeight + 6, hp: health, maxHp: health, shield: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, slide: 0, dashT: 0, air: 0 });
     return true;
   }
   /** What the hands of somebody do who steers something. */

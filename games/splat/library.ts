@@ -41,7 +41,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     sentry: { name: "Sentry gun", color: "#9ad1ff", damage: 8.8, knock: 0.05, fireRate: 5, magazine: 0, spread: 0.035, speed: 44, range: 40 },
     strike: { name: "Airstrike balloon", color: "#ff5d5d", damage: 170, knock: 1.5, magazine: 0, spread: 0, speed: 22, range: 40, drop: 14, size: 3.5, blastRadius: 3, wallDamage: 100 },
     missile: { name: "Missile", color: "#ffb03a", damage: 210, knock: 3, magazine: 0, spread: 0, drop: 0, size: 3, blastRadius: 5.5, wallDamage: 200 },
-    heli: { name: "Heli gun", color: "#9ad1ff", damage: 26, knock: 0.05, fireRate: 10, magazine: 0, spread: 0.03, speed: 110, range: 70, drop: 2, zoom: 1.6, wallDamage: 4 },
+    heli: { name: "Heli gun", color: "#9ad1ff", damage: 22, knock: 0.05, fireRate: 10, magazine: 0, spread: 0.03, speed: 110, range: 70, drop: 2, zoom: 1.6, wallDamage: 4 },
     rain: { name: "Paint rain", color: "#7dffea", damage: 45, knock: 0.3, magazine: 0, spread: 0, speed: 22, range: 40, drop: 10, size: 2, blastRadius: 1.5, wallDamage: 10 },
   },
 

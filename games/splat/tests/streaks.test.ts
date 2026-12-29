@@ -180,6 +180,12 @@ describe("the heli", () => {
     for (let i = 0; i < 240 && !g.p("b").falls; i++) { const a = g.p("a"), b = g.p("b"); g.run(DT, { a: { a: true, aim: Math.atan2(b.y - a.y, b.x - a.x), pitch: Math.atan2(b.z + 1 - a.z - 1, Math.hypot(b.x - a.x, b.y - a.y)) } }); }
     expect(g.p("b").falls).toBe(1); expect(g.p("a")).toMatchObject({ kos: 1, streak: 0 });
   });
+  test("takes more to shoot down when there are many enemies, but not for teammates", () => {
+    const S = defaultContent().streaks.main, more = Array.from({ length: 11 }, (_, i) => `p${i}`);
+    expect(fly("splatrace", ...more.slice(0, 4)).p("a").maxHp).toBe(S.heliHealth);
+    expect(fly("splatrace", ...more).p("a").maxHp).toBe(S.heliHealth + 7 * S.heliCrowd);
+    expect(fly("teamsplat", ...more.slice(0, 10)).p("a").maxHp).toBe(S.heliHealth + S.heliCrowd);
+  });
   test("puts you back where you were after its time, or when you get out", () => {
     for (const early of [false, true]) {
       const g = fly(), S = g.sim.content.streaks.main; g.run(0.5, { a: { use: USE } }); expect(g.p("a").ride).toBe(RIDE.heli);
@@ -209,6 +215,8 @@ describe("the heli", () => {
     const splats: Record<string, number> = {}; let down = 0;
     const sim = new PaintSim({ rng: rngFrom(8), emit: (f) => { if (f.k === "crash") down++; if (f.k === "out" && f.id !== f.by) splats[f.w] = (splats[f.w] ?? 0) + 1; } });
     sim.content.modes.teamsplat.koTarget = 999; sim.content.modes.teamsplat.timeLimit = 0;
+    // Whether they get it down depends on their classes. Here it is about whether they try.
+    sim.content.streaks.main.heliHealth = 300;
     sim.setMode("teamsplat"); sim.setLevel("town"); sim.setBots(8); sim.startMatch();
     for (let i = 0; i < 60 * 240; i++) { if (i % 900 === 0) { const all = [...sim.state.players.values()].filter((p) => p.alive && !p.ride), p = all[(i / 900) % all.length]; if (p) p.held |= bitOf(i % 1800 ? "heli" : "missile"); } sim.tick(DT); }
     expect(splats.missile).toBeGreaterThan(0); expect(splats.heli).toBeGreaterThan(0); expect(down).toBeGreaterThan(0);
