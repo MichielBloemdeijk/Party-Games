@@ -26,3 +26,5 @@
 }
 /* Seven buttons, as in Elastic: the words are smaller and get a little more room than the numbers. */
 #menu .split-bar.many > div { gap: 4px; } #menu .split-bar.many .candy.small { padding-inline: 1px; font-size: 11px; } #menu .split-bar.many .candy.small:nth-child(-n + 2) { flex-grow: 1.7; }
+/* The smallest phones held sideways: the picture makes room, so that the ticket and the teams stay clear of the big button. */
+@media (max-height: 380px) and (min-aspect-ratio: 1/1) { #menu.lobby .ticket .art { height: 46px; } #menu.lobby .ticket span { padding: 0 6px; } }
