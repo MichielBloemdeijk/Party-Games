@@ -45,6 +45,7 @@ body.touch #tip { bottom: calc(var(--safe-b) + 4 * var(--u)); max-width: 44vw; }
 @media (max-aspect-ratio: 1/1) {
   #shout { top: calc(var(--safe-t) + 88 * var(--u)); } body.flying #shout { top: auto; bottom: calc(var(--safe-b) + 250 * var(--u)); } body.shouting #gh .gh-clock, #gh:has(.gh-call:not(.off)) .gh-clock { visibility: hidden; } #gh .gh-calls { top: calc(var(--safe-t) + 84 * var(--u)); }
   #tip, body.touch #tip { max-width: 92vw; bottom: calc(var(--safe-b) + 186 * var(--u)); } body.shouting #tip:not(.bad), body:has(#tip.bad:not([hidden])) #yell { display: none; }
+  body #ride.sign { width: max-content; } body #ride.sign strong { font-size: min(7vw, calc(40 * var(--u))); } body #ride.sign i { font-size: calc(64 * var(--u)); }
   body #ride.ticket { left: 50%; width: max-content; bottom: calc(var(--safe-b) + 34 * var(--u)); } #ride .award { max-width: 88vw; box-sizing: border-box; } #ride .award > .pic { width: calc(76 * var(--u)); height: calc(66 * var(--u)); } body #ride .award strong { font-size: min(5.4vw, calc(30 * var(--u))); white-space: normal; text-wrap: balance; } #ride .award p { font-size: min(3.7vw, 1em); } #ride .award { gap: 10px; padding-left: 16px; padding-right: 20px; } body #ride.sign { top: auto; bottom: calc(var(--safe-b) + 60 * var(--u)); }
 }
 /* A phone on its side is low: the words go above and below the bus, never on it */
