@@ -142,7 +142,7 @@ export class View {
     [...state.wheels].forEach((w, i) => { const s = T - w.at; if (!riding || s < R.D.warn || s > R.D.warn + 0.2 || this.kicked[i] === w.at) return; this.kicked[i] = w.at; this.swung(w.way, w.power, i, state); });
     this.lean = seats.map((q) => q.lean); this.wound = [...state.wheels].map((w) => { const k = T - w.at; return riding && k >= 0 && k < R.D.warn ? w.way : 0; });
     const mean = seats.reduce((k, q) => k + (Math.abs(q.lean) > 0.2 ? q.lean : 0), 0) / Math.max(1, n); this.over = ease(this.over, -mean * 1.5, 5, dt);
-    P.at(X, this.over, 0, this.mid); this.a = P.turn(X); this.bus.obj.position.copy(this.mid); this.bus.obj.rotation.set(0, -this.a + mean * 0.1, Math.atan2(P.h(X + 5) - P.h(X - 5), 10), "YZX");
+    this.along = X; P.at(X, this.over, 0, this.mid); this.a = P.turn(X); this.bus.obj.position.copy(this.mid); this.bus.obj.rotation.set(0, -this.a + mean * 0.1, Math.atan2(P.h(X + 5) - P.h(X - 5), 10), "YZX");
     const ding = stop && !brake && since < R.B.warn + 0.1, force = ding ? 0.3 : brake || (state.last && brake) ? 1 : 0, holders = poles.map(() => "");
     this.brakes = brake ? 1 : 0; this.ding = ding ? Math.max(0.001, since) : 0; this.watch = brake ? 0.3 : Math.max(0, this.watch - real);
     for (const [id, p] of state.players) { const held = id === me && own ? own.held : p.held; if (p.inGame && p.alive && held && held <= HANDLE) holders[held - 1] = colorOf(p); }
@@ -321,7 +321,7 @@ export class View {
     a.gone += dt; const root = a.root, [dx, dy] = WAY[a.way] ?? WAY[0], k = near01(a.gone / W.fly);
     if (a.ended) {
       const luck = Math.abs(Math.sin(a.from.z * 91 + a.spin)), far = 2.6 + luck * 3.6, wide = (a.from.z / 2.4) * 0.9 + a.spin * 0.5, t = near01(a.gone / 0.8), up = smooth((a.gone - 1.1 - luck * 0.6) / 0.35);
-      root.position.set(a.from.x + far * t, a.from.y + 4 * 2.6 * t * (1 - t) - t * 1.12, a.from.z + wide * t); this.axis.set(0.1, a.spin * 0.3, -1).normalize(); root.quaternion.setFromAxisAngle(this.axis, t < 1 ? -t * 7.9 : -Math.PI / 2 * (1 - up)); root.updateMatrixWorld(true);
+      const x = a.from.x + far * t, low = 0.06 + this.rise(x) + 0.26 * (1 - up); this.flip.copy(this.bus.deck.matrix).invert(); root.position.set(x, a.from.y + 4 * 2.6 * t * (1 - t) + t * (low - a.from.y), a.from.z + wide * t).applyMatrix4(this.flip); this.axis.set(0.1, a.spin * 0.3, -1).normalize(); root.quaternion.setFromAxisAngle(this.axis, t < 1 ? -t * 7.9 : -Math.PI / 2 * (1 - up)); root.quaternion.premultiply(this.q.copy(this.bus.deck.quaternion).invert()); root.updateMatrixWorld(true);
       if (t >= 1 && !a.hit) { a.hit = true; root.getWorldPosition(this.v); this.out.dust(this.v.x, this.v.z, 12, { y: this.v.y }); this.out.ring(this.v.x, this.v.z, 2.4, "#ffffff", 0.32, this.v.y); this.fx.shake(0.12); tone("splat", mine ? 0.9 : 0.5); }
       a.hero.pose({ dt, speed: 0, aim: up > 0.5 ? Math.PI + (luck - 0.5) * 0.8 : 0, size: 0.98 * W.size, flash: 0, body: up > 0.5 ? (this.won >= 0 && p.place === 1 ? "cheer" : "stand") : "fall", limp: t < 1 ? 0.8 : up > 0.5 ? 0 : 0.2, limbs: up > 0.5 && !(this.won >= 0 && p.place === 1) ? angry(now + a.shy) : null });
       a.crow.obj.visible = a.shadow.visible = a.mark.visible = false; return;
@@ -330,9 +330,9 @@ export class View {
       // Up, a moment of silence, and down on the road ahead. Flat, one bounce, on their face, a thumb in the air, and then a crow has them by the collar.
       // The road does not lean with the floor, so this counts from the bus as a whole. What lies on the road stays where it is.
       const A = Math.min(0.78, W.fly * 0.5), t = near01(a.gone / A), e = t + 0.125 * Math.sin(t * 6.2832), front = a.way < 1, land = a.gone - A, up = land - FLAT, slide = up - BOUNCE, small = Math.min(1, this.state.long / 12.5) * (this.upright ? 0.66 : 1);
-      const far = front ? (this.upright ? 3.2 : 3.7) + (a.shy % 1.5) : 4.2, side = front ? a.from.z * 0.4 + a.spin * 0.5 : 0, arc = 4 * (1.9 + (a.shy % 0.8)) * small * e * (1 - e), road = 0.1, yank = smooth((a.gone - W.fly + 0.17) / 0.17), hop = near01(up / BOUNCE), face1 = near01(slide / FACE), glide = 1 - (1 - face1) ** 2;
+      const far = front ? (this.upright ? 3.2 : 3.7) + (a.shy % 1.5) : 4.2, side = front ? a.from.z * 0.4 + a.spin * 0.5 : 0, arc = 4 * (1.9 + (a.shy % 0.8)) * small * e * (1 - e), yank = smooth((a.gone - W.fly + 0.17) / 0.17), hop = near01(up / BOUNCE), face1 = near01(slide / FACE), glide = 1 - (1 - face1) ** 2;
       if (land > 0 && !a.hit) a.road = this.drive; const along = land > 0 ? hop * 1 + glide * 1.3 : 0, back = land > 0 ? this.drive - a.road : 0;
-      const x = a.from.x + dx * (far * e + along) - (front ? 0 : e * e * 2) - back, z = a.from.z + dy * (far * e + along) + side * e, h = land > 0 ? road + 4 * 0.8 * small * hop * (1 - hop) + yank * yank * 6 : a.from.y + (road - a.from.y) * e * e + arc;
+      const x = a.from.x + dx * (far * e + along) - (front ? 0 : e * e * 2) - back, z = a.from.z + dy * (far * e + along) + side * e, hill = this.rise(x), road = 0.1 + hill, h = land > 0 ? road + 4 * 0.8 * small * hop * (1 - hop) + yank * yank * 6 : a.from.y + (road - a.from.y) * e * e + arc;
       const size = 1 + Math.sin(e * Math.PI) * 0.35, flat = land > 0 ? Math.exp(-land * 11) * Math.cos(land * 24) : 0, q = this.q, mid = 0.62 * size; let aim = Math.atan2(dy, dx), lean = 0;
       if (land > 0) { q.setFromAxisAngle(this.axis.set(dy, 0, -dx), hop > 0 && hop < 1 ? -Math.sin(hop * 6.2832) * 0.4 : 0); lean = 1.5 * (1 - yank); } else if (a.flight === "super") { q.setFromAxisAngle(this.axis.set(dx, 0, dy), a.spin * a.gone * 5); lean = 1.35 + (e - 0.5) * 0.8; } else if (a.flight === "ball") q.setFromAxisAngle(this.axis.set(dy, 0, -dx), -a.gone * 15); else if (a.flight === "driver") q.setFromAxisAngle(this.axis.set(dy, 0, -dx), Math.sin(a.gone * 6) * 0.5 - 0.2); else { q.setFromAxisAngle(this.axis.set(0, 0, 1), -a.gone * 11); aim = this.upright ? Math.PI : Math.PI / 2 - this.shot * 0.4; }
       this.w.set(0, mid, 0).applyQuaternion(q); const deck = this.bus.deck, set = (o: THREE.Object3D, px: number, py: number, pz: number) => { o.position.set(px, py, pz).applyMatrix4(this.flip); };
@@ -340,9 +340,9 @@ export class View {
       let limbs = land > 0 ? sliding("belly", a.gone * (yank ? 1.6 : hop < 1 ? 1 : 0.15)).limbs : flying(a.flight, a.gone + a.shy); if (slide > FACE * 0.7 && !yank) limbs = fine(near01((slide - FACE * 0.7) / 0.12), a.gone); if (a.wheel) { a.wheel.visible = land < 0.05; a.wheel.rotation.x = Math.sin(a.gone * 17) * 1.4; }
       a.hero.pose({ dt, speed: 0, aim, size: 0.98 * W.size * size, flash: a.flash, body: "fall", limp: 0, lean, lying: land > 0 ? 0.6 : 0, limbs });
       if (land > 0 && !a.hit) { a.hit = true; this.spot(x, road + 0.12, z); this.out.dust(this.v.x, this.v.z, 18, { y: this.v.y }); this.out.ring(this.v.x, this.v.z, 2.6, "#ffffff", 0.32, this.v.y); this.out.burst(this.v.x, this.v.y + 0.2, this.v.z, 10, a.key.split(" ")[0], { speed: 5, up: 3 }); tone("splat", mine ? 0.95 : 0.55); this.fx.shake(0.16); if (mine) this.feel.punch(0.25); if (a.wheel) this.out.burst(this.v.x, this.v.y + 0.4, this.v.z, 9, "#2a1f28", { speed: 6, up: 6 }); }
-      if (slide > 0) { const k = a.skid, long = glide * 1.3 + 0.1; k.visible = true; k.position.set(x - dx * long * 0.5, 0.07, z - dy * long * 0.5); k.rotation.y = -Math.atan2(dy, dx); k.scale.x = long; (k.material as THREE.MeshBasicMaterial).opacity = 0.5; if (face1 < 1 && Math.random() < dt * 40) { this.spot(x + dx, 0.2, z + dy); this.out.dust(this.v.x, this.v.z, 1, { y: this.v.y, alpha: 0.7 }); } }
+      if (slide > 0) { const k = a.skid, long = glide * 1.3 + 0.1; k.visible = true; k.position.set(x - dx * long * 0.5, 0.07 + this.rise(x - dx * long * 0.5), z - dy * long * 0.5); k.rotation.y = -Math.atan2(dy, dx); k.scale.x = long; (k.material as THREE.MeshBasicMaterial).opacity = 0.5; if (face1 < 1 && Math.random() < dt * 40) { this.spot(x + dx, 0.2 + hill, z + dy); this.out.dust(this.v.x, this.v.z, 1, { y: this.v.y, alpha: 0.7 }); } }
       a.crow.obj.visible = yank > 0; if (yank) { set(a.crow.obj, x, h + 1.7, z); a.crow.obj.rotation.y = 0; a.crow.update(now, 1); }
-      const over = front && land <= 0 && x < this.state.long / 2 + 1.6; a.shadow.visible = land <= 0 || yank > 0 || hop < 1; if (over) a.shadow.position.set(x, 0.055, z); else set(a.shadow, x, 0.06, z); a.shadow.scale.setScalar(0.7 + e * 0.5); (a.shadow.material as THREE.MeshBasicMaterial).opacity = (0.2 + e * 0.35) * (1 - yank); a.mark.visible = false; return;
+      const over = front && land <= 0 && x < this.state.long / 2 + 1.6; a.shadow.visible = land <= 0 || yank > 0 || hop < 1; if (over) a.shadow.position.set(x, 0.055, z); else set(a.shadow, x, 0.06 + hill, z); a.shadow.scale.setScalar(0.7 + e * 0.5); (a.shadow.material as THREE.MeshBasicMaterial).opacity = (0.2 + e * 0.35) * (1 - yank); a.mark.visible = false; return;
     }
     // What their face did to the road stays behind for a moment.
     if (a.skid.visible) { const m = a.skid.material as THREE.MeshBasicMaterial; a.skid.position.x -= this.moved; m.opacity -= dt * 0.5; a.skid.visible = m.opacity > 0.02; }
@@ -359,7 +359,9 @@ export class View {
     tone("gust", 0.3 + power * 0.6, 1.25 - power * 0.35); if (power > 0.6) { tone("land", 0.7, 0.75); this.junk.rain(state.long, state.wide, way, power); }
     const [x, y] = seatAt(wheel, state.long); for (const a of this.actors.values()) if (a.tug > 0.25 && Math.hypot(a.x - x, a.y - y) < 2.6) { a.cling = 0.12 + power * 0.16; a.clingWay = way; }
   }
-  private flip = new THREE.Matrix4(); private moved = 0;
+  /** How much higher the road is at so many metres ahead than where the bus points. On a hill nobody may sink into it. */
+  private rise(x: number): number { const P = this.land.path, X = this.along; return P.h(X + x) - P.h(X) - (x * (P.h(X + 5) - P.h(X - 5))) / 10; }
+  private along = 0; private flip = new THREE.Matrix4(); private moved = 0;
   /** From the bus as a whole, which does not lean, to the world. */
   private spot(x: number, h: number, z: number): THREE.Vector3 { return this.bus.obj.localToWorld(this.v.set(x, h, z)); }
   /** On the edge of the bus, to laugh at whoever lies on the road. Whoever still hangs from a crow comes down first. */
