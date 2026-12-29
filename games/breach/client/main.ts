@@ -14,7 +14,7 @@ import { Practice } from "../../../core/client/practice.ts";
 import { Session, lawsNow, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, rolls, teamOf } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, rolls, teamOf, whyNotHere } from "../cave.ts";
 import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
 import { stepPlayer, swingBlock, type Mover, type MoveWorld, type Track } from "../move.ts";
@@ -303,7 +303,11 @@ function frame(now: number): void {
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
   playStory(p, now);
-  view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
+  if (building && on) {
+    const i = Math.floor(c.y) * known.w + Math.floor(c.x);
+    const ok = Math.hypot(c.x - at.x, c.y - at.y) <= R.buildReach && !whyNotHere(building, cellAt(c.x, c.y), i, known.rails[p.team]);
+    view.setGhost({ ...c, what: building, ok }, TEAM_COLORS[p.team]);
+  } else view.setGhost(null);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   const pick = on && state.phase === "playing" && (lesson || !world.frozen) && !building && !hud.wheel.open && !shot && !down("shoot") && !enemies.some((e) => Math.hypot(e.x, e.y) < 2);
   view.setMark(pick ? swingBlock(pos(p), p.team, R.swingReach, known.cells, known.w) : -1);

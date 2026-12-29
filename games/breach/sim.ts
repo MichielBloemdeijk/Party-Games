@@ -2,7 +2,7 @@ import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
-import { BLOCKS, CELL, buildCave, built, fallen, isBuilt, isSafe, passable, rolls, teamOf, type Cave } from "./cave.ts";
+import { BLOCKS, CELL, buildCave, built, fallen, isBuilt, isSafe, passable, rolls, teamOf, whyNotHere, type Cave } from "./cave.ts";
 import { defaultContent } from "./library.ts";
 import { RADIUS, stepPlayer, swingBlock, type MoveWorld, type Track } from "./move.ts";
 import { along, railsOf, type Rail } from "./rails.ts";
@@ -253,7 +253,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
         if (d < R.cartReach && this.clear(p.x, p.y, x, y, p.team)) { if (mine) this.fillCart(id, p, team, cart, x, y); else if (!rider) this.robCart(id, p, team, cart, x, y); }
         if (mine && !rider && !cart.home && d < 1.05 && ahead > -0.35 && -(p.mx * ax + p.my * ay) > 1.5) this.sendCart(team, cart, x, y);
       }
-      if (rider) { if (cart.s <= 0.55 && loadOf(cart)) this.emptyCart(team, cart); continue; }
+      if (cart.s <= 0.5 && loadOf(cart)) this.emptyCart(team, cart);
+      if (rider) continue;
       if (loadOf(cart) >= R.cartLoad) this.sendCart(team, cart, x, y);
       if (stop || (this.unloading[team] -= dt) > 0) continue;
       const free = (n: number) => this.freeRail(team, n);
@@ -419,7 +420,13 @@ export class BreachSim extends Match<Player, Content, Meta> {
       else if (cmd.act >= SPIRIT) this.spirit(id, p, m, cmd.act - SPIRIT);
       else if (KINDS[cmd.act - 1] && p.alive && p.inGame && this.state.phase === "playing") this.buy(id, p, KINDS[cmd.act - 1], p.x + Math.cos(cmd.aim) * cmd.dist, p.y + Math.sin(cmd.aim) * cmd.dist);
     }
+    const riding = p.riding;
     stepPlayer(p, cmd, this.worldFor(p), dt);
+    // At the end of the line the rider steps off before stepCarts can see the last move.
+    if (riding && !p.riding && p.rail >= 0) {
+      const cart = this.state.carts.get(String(p.team));
+      if (cart) cart.s = p.rail;
+    }
     m.swing -= dt; m.bow -= dt; m.throw -= dt;
     if (!p.alive || !p.inGame || this.state.phase !== "playing" || this.held) return;
     if (cmd.use || cmd.shoot || cmd.bomb) p.guard = 0;
@@ -541,8 +548,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
     }
     const x = Math.floor(tx), y = Math.floor(ty);
     if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > R.buildReach) return "far";
-    if (this.at(x, y) !== CELL.FLOOR && !(kind === "barricade" && this.at(x, y) === CELL.HAZARD)) return "room";
-    if (kind === "turret" && this.rails[p.team]?.some((r) => r.i === y * this.cave.w + x)) return "track";
+    const blocked = whyNotHere(kind, this.at(x, y), y * this.cave.w + x, this.cave.rails[p.team]);
+    if (blocked) return blocked;
     for (const o of this.state.players.values()) if (o.alive && !this.sameTeam(o, p) && Math.abs(o.x - x - 0.5) < 0.5 + RADIUS && Math.abs(o.y - y - 0.5) < 0.5 + RADIUS) return "taken";
     return "";
   }
