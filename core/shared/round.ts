@@ -8,6 +8,28 @@ export interface RoundPlayer {
   /** When the round uses the same sides, stay with those partners. */ team?: number;
 }
 /**
+ * Puts partners on the same side, for a game with teams. By id, and empty when nobody has a partner here or when all of them are partners.
+ * Everybody's own side when there are no more of those than `most`. Otherwise sides share, as evenly as partners allow.
+ */
+export function partnerTeams(people: readonly RoundPlayer[], most: number): Record<string, number> {
+  const here = new Map(people.map((p) => [p.id, p])), seen = new Set<string>(), crews: string[][] = [];
+  for (const { id } of people) {
+    if (seen.has(id)) continue;
+    const crew = [id]; seen.add(id);
+    for (const one of crew) for (const m of here.get(one)!.mates ?? []) if (here.has(m) && !seen.has(m)) { seen.add(m); crew.push(m); }
+    crews.push(crew);
+  }
+  if (most < 2 || crews.length < 2 || crews.length === people.length) return {};
+  let best: string[][] = crews, uneven = Infinity;
+  if (crews.length > most) for (let n = Math.floor(most); n >= 2; n--) {
+    const teams = Array.from({ length: n }, (): string[] => []);
+    for (const crew of [...crews].sort((a, b) => b.length - a.length)) teams.reduce((a, b) => (b.length < a.length ? b : a)).push(...crew);
+    const sizes = teams.map((t) => t.length), ratio = Math.max(...sizes) / Math.min(...sizes);
+    if (ratio < uneven) { uneven = ratio; best = teams; }
+  }
+  return Object.fromEntries(best.flatMap((team, i) => team.map((id) => [id, i + 1])));
+}
+/**
  * What a round is about, for everybody who plays it. Whoever asks for the round fills it in, and the game that is played only shows it:
  * before the start, small during the round, and big at the end.
  */
@@ -136,6 +158,8 @@ export interface RoundMenu {
 /** In game.json: the modes that another game can ask for, with the laws that do something there. */
 export type RoundModes = Record<string, { name: string; /** What you do in it, in a few words. For whoever has to choose. */ about?: string; laws: string[]; levels?: string[]; /** One colour, as the inside of an SVG of 24 by 24. */ icon?: string;
   tournament?: RoundMenu;
+  /** For a game with teams: how many it can have at most, when partners bring their own sides. Left out: always as many as the mode says. */
+  sides?: number;
   /** For a long game: how many seconds it takes at most. Whoever asks can keep it for special moments. */
   big?: number;
   /** Numbers of the mode that are different in a round, so that a long game fits in one. */

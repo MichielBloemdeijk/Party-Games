@@ -12,7 +12,7 @@ import { GolfSim } from "../sim.ts";
 const { laws, levels } = game.rounds.rush;
 function round(law: string | null, seed: number, bots = 8, seconds = 150) {
   const seen: Fx[] = [], swaps: string[][] = [], sim = new GolfSim({ content: defaultContent(), rng: rngFrom(seed), emit: (f) => seen.push(f) });
-  const order = { id: "x", game: "golf", mode: "rush", level: levels[seed % levels.length], laws: law ? [law] : [], seconds, bots: Array.from({ length: bots }, (_, i) => ({ id: `b${i}`, name: `B${i}`, color: i })) };
+  const order = { id: "x", game: "golf", mode: "rush", level: levels[seed % levels.length], laws: law ? [law] : [], seconds, people: [], bots: Array.from({ length: bots }, (_, i) => ({ id: `b${i}`, name: `B${i}`, color: i })) };
   const book = setUpRound("golf", golf, sim, order as unknown as RoundOrder); let time = 0;
   book.send = (m) => { if (m.event?.k === "swap") swaps.push(m.event.who); };
   for (; sim.state.phase !== "results" && time < 200; time += sim.state.phase === "playing" ? 1 / 60 : 0) sim.tick(1 / 60);
