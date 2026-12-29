@@ -56,6 +56,8 @@ export function seatTeams(ids: string[], n: number, keep: Record<string, number>
 export class Tournaments {
   draft?: Setup;
   private last: Playlist = { games: [], teams: 0, sides: {} };
+  /** Keep absent players off the public roster and out of the team count. */
+  private reserved: Record<string, number> = {};
   private presets: Preset[] = [];
   private changed = false;
   private readonly games: string[];
@@ -70,9 +72,18 @@ export class Tournaments {
     const d = this.draft;
     if (!d) return;
     d.available = this.available(skip);
-    d.sides = seatTeams(ids, d.teams, d.sides);
+    const keep = { ...this.reserved, ...d.sides };
+    d.sides = seatTeams(ids, d.teams, keep);
+    // Temporary bots in the new lobby must not displace a saved group.
+    this.reserved = Object.fromEntries(Object.entries(keep).filter(([id]) => !ids.includes(id)).slice(0, MAX_PLAYERS));
     for (const id of Object.keys(d.vetoes)) if (!ids.includes(id)) delete d.vetoes[id];
     d.presets = this.presets.map(({ name, games, teams }) => ({ name, rounds: games.length, teams }));
+  }
+  private snapshot(d: Setup): Playlist {
+    const saved = copy(d);
+    const free = MAX_PLAYERS - Object.keys(d.sides).length;
+    for (const [id, team] of Object.entries(this.reserved).slice(0, free)) saved.sides[id] = team;
+    return saved;
   }
   close(): void {
     if (this.draft) this.last = copy(this.draft);
@@ -109,9 +120,9 @@ export class Tournaments {
         break;
       case "teams":
         if (!validTeams(e.count) || d.teams === e.count) return false;
-        d.teams = e.count; d.sides = {};
+        d.teams = e.count; d.sides = {}; this.reserved = {};
         break;
-      case "balance": d.sides = {}; break;
+      case "balance": d.sides = {}; this.reserved = {}; break;
       case "assign":
         if (typeof e.player !== "string" || !Object.hasOwn(d.sides, e.player) || !Number.isInteger(e.team) || e.team < 1 || e.team > d.teams) return false;
         d.sides[e.player] = e.team;
@@ -123,11 +134,11 @@ export class Tournaments {
         if (!validName(e.name)) return false;
         const i = this.presets.findIndex((p) => p.name.toLowerCase() === e.name.toLowerCase());
         if (e.op === "save" ? i >= 0 || this.presets.length >= MAX_PRESETS : i < 0) return false;
-        if (e.op === "load") { Object.assign(d, copy(this.presets[i])); break; }
+        if (e.op === "load") { this.reserved = {}; Object.assign(d, copy(this.presets[i])); break; }
         if (e.op === "delete") this.presets.splice(i, 1);
         else {
           if (!d.games.length) return false;
-          this.presets[i < 0 ? this.presets.length : i] = { name: e.name, ...copy(d) };
+          this.presets[i < 0 ? this.presets.length : i] = { name: e.name, ...this.snapshot(d) };
         }
         this.changed = true;
         break;

@@ -94,6 +94,43 @@ describe("tournament setup", () => {
     expect(b.send({ op: "delete", name: "Friday" })).toBe(true);
     expect(b.setup().presets).toEqual([]);
   });
+  it("reserves saved teams for late arrivals and reconnects without starting an empty team", () => {
+    const first = lobby(["a", "b", "c", "d"]);
+    first.send({ op: "open" }); first.send({ op: "teams", count: 2 });
+    first.send({ op: "assign", player: "c", team: 2 }); first.send({ op: "assign", player: "d", team: 1 });
+    first.send({ op: "add", game: "a/one" }); first.send({ op: "save", name: "Friday" });
+    const { sim, send, setup } = lobby(["a"]);
+    sim.restore(first.sim.unsaved());
+    send({ op: "open" }); send({ op: "load", name: "Friday" });
+    expect(setup().sides).toEqual({ a: 1 });
+    expect(send({ op: "start" })).toBe(false);
+    expect(send({ op: "assign", player: "b", team: 1 })).toBe(false);
+    for (const id of ["b", "c", "d"]) sim.addPlayer(id, id);
+    const saved = { a: 1, b: 2, c: 2, d: 1 };
+    expect(setup().sides).toEqual(saved);
+    sim.removePlayer("c"); sim.removePlayer("d");
+    expect(setup().sides).toEqual({ a: 1, b: 2 });
+    send({ op: "replace", name: "Friday" });
+    sim.addPlayer("c", "c"); sim.addPlayer("d", "d");
+    expect(setup().sides).toEqual(saved);
+    send({ op: "balance" });
+    expect(setup().sides).toEqual({ a: 1, b: 2, c: 1, d: 2 });
+    send({ op: "load", name: "Friday" });
+    expect(setup().sides).toEqual(saved);
+    sim.removePlayer("c"); sim.removePlayer("d");
+    send({ op: "close" }); send({ op: "open" });
+    sim.addPlayer("c", "c"); sim.addPlayer("d", "d");
+    expect(setup().sides).toEqual(saved);
+  });
+  it("keeps a full saved roster while bots fill the seats temporarily", () => {
+    const ids = [..."abcdefghijkl"], saved = Object.fromEntries(ids.map((id, i) => [id, i < 6 ? 1 : 2]));
+    const { sim, send, setup } = lobby(["a"], 8);
+    sim.restore({ version: 1, presets: [{ name: "Friday", games: ["a/one"], teams: 2, sides: saved }] });
+    send({ op: "open" }); send({ op: "load", name: "Friday" });
+    sim.setBots(0);
+    for (const id of ids.slice(1).reverse()) sim.addPlayer(id, id);
+    expect(setup().sides).toEqual(saved);
+  });
   it("hands an open playlist to the next host and accepts edits only from the current host", () => {
     const { sim, send, setup } = lobby();
     send({ op: "open" }); send({ op: "add", game: "a/one" });
