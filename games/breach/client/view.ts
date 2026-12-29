@@ -7,6 +7,7 @@ import { Feel } from "../../../core/client/feel.ts";
 import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { BLOCKS, BUILT, CELL, teamOf } from "../cave.ts";
+import { safeFor } from "../events.ts";
 import { loadOf, type BreachState, type Player } from "../schema.ts";
 import type { Build, Content, LevelDef, SkinId } from "../spec.ts";
 import { plain, stuff } from "./bake.ts";
@@ -36,6 +37,9 @@ interface Thing { c: number; obj: THREE.Group; x: number; y: number; move: ((now
 /** A light that is gone in a moment. */
 interface Flash { x: number; y: number; r: number; color: THREE.Color; power: number; age: number; life: number }
 const SRGB = Uint8Array.from({ length: 256 }, (_, i) => { const v = Math.min(1, i / 255 * 1.05); return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
+/** The glow of whoever can't be hurt, and what bounces off them. No clan has this colour. */
+export const SAFE_COLOR = "#d8f3ff";
+const SAFE = new THREE.Color(SAFE_COLOR), /** In this many seconds it fades. */ SAFE_FADE = 0.25;
 const WHITE = new THREE.Color("#ffffff"), WARM = new THREE.Color("#ff9a4a"), BONE = new THREE.Color("#d9cbb2");
 
 export class BreachView {
@@ -195,6 +199,8 @@ export class BreachView {
   punch(much: number): void { this.feel.punch(much * this.shake); }
   /** Somebody is hit, from this way and by a clan of this colour. */
   hit(id: string, color?: string, dx = 0, dy = 0): void { this.bodies.get(id)?.body.hit(color, dx, dy); }
+  /** A blow on somebody who can't be hurt. */
+  block(id: string): void { this.bodies.get(id)?.body.block(); }
   /** Somebody is knocked out by a blow this way. Their body flies off as soon as the server says that they are down. */
   knockOut(id: string, dx: number, dy: number): void { this.struck.set(id, { dx, dy, until: this.now + 1 }); }
   /** The last blow of a match: the camera goes there, and time goes slower for this many seconds. */
@@ -472,6 +478,9 @@ export class BreachView {
       const ahead = this.cell(at.x + Math.cos(at.aim) * 0.95, at.y + Math.sin(at.aim) * 0.95), wall = ahead > 0 && ahead < 16 && ahead !== CELL.HAZARD;
       d.body.update(p, at.x + d.offX, at.y + d.offY, at.aim, { fighting: foe, wall, bag: bag(p), dashing: p.dashT > 0, still: p.riding, happy: !!party || (won && p.alive) }, dt);
       d.up += ((p.riding && !party ? 0.5 : 0) - d.up) * (1 - Math.exp(-dt * 16)); d.body.obj.position.y += d.up;
+      // Nobody can hurt them yet. It fades in the last moment, so that you see when it is over.
+      const safe = party ? 0 : Math.min(1, safeFor(p, state, (modes[state.mode] ?? Object.values(modes)[0]).prepare, R) / SAFE_FADE); d.body.safe(safe);
+      if (safe > 0) L.add(at.x, at.y, 1.9, SAFE, 1.1 * safe);
       const mine = id === me; if (mine) {
         // Something in front of you: another dwarf, or what is left of the wall.
         let hid = this.since > -1 && this.since < 7 && Math.abs(at.x - this.spotted.x) < 3; const front = this.cell(at.x, at.y + 0.75); if (front > 0 && front < 16 && front !== CELL.HAZARD) hid = true;

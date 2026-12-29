@@ -6,7 +6,7 @@ import { BLOCKS, CELL, buildCave, built, fallen, isBuilt, isSafe, passable, roll
 import { defaultContent } from "./library.ts";
 import { RADIUS, stepPlayer, swingBlock, type MoveWorld, type Track } from "./move.ts";
 import { along, railsOf, type Rail } from "./rails.ts";
-import { calm, crack, heldByWall, lode, schedule, type Happening } from "./events.ts";
+import { calm, crack, heldByWall, lode, safeFor, schedule, type Happening } from "./events.ts";
 import { pickTactic, type Tactic } from "./tactics.ts";
 import { addTo, offer, pay, pileOf } from "./forge.ts";
 import { Arrow, BAG, Bomb, BreachState, Cart, Player, SPIRIT, Sack, bagOf, loadOf, SYNC, pileAt, type CellsMessage, type Command, type Fx, type No, type Note, type PublicMap } from "./schema.ts";
@@ -518,7 +518,10 @@ export class BreachSim extends Match<Player, Content, Meta> {
   /** An arrow gets nothing from the rage of who shot it, or else losing your core would be good for somebody with a bow. */
   hurt(id: string, damage: number, by: string, kx = 0, ky = 0, arrow = false): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
-    if (!p?.alive || (p.guard > 0 && p.hp > 0) || !m || this.state.phase !== "playing" || calm(this.state, this.mode.prepare, this.rules)) return;
+    if (!p?.alive || !m || this.state.phase !== "playing") return;
+    // Lava and the cave can still take whoever only just came back, but no blow can. Then everybody sees and hears that it did nothing.
+    if (p.hp > 0 && safeFor(p, this.state, this.mode.prepare, this.rules) > 0) return this.show({ k: "block", id, x: p.x, y: p.y, by, ...((kx || ky) && { a: Math.atan2(ky, kx) }) }, p.x, p.y);
+    if (calm(this.state, this.mode.prepare, this.rules)) return;
     const from = this.state.players.get(by);
     if (from && from !== p && !arrow) damage *= this.rage(from.team);
     damage *= 1 - Math.min(0.95, this.power("armour", p.armour));
@@ -528,7 +531,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     if (p.riding && Math.hypot(kx, ky) >= this.rules.cartThrow) { p.riding = false; p.railV = 0; }
     if (kx || ky) { m.pusher = by; m.pushed = 3; }
     m.calm = 0;
-    this.show({ k: "hit", id, x: p.x, y: p.y, by }, p.x, p.y);
+    this.show({ k: "hit", id, x: p.x, y: p.y, by, much: damage }, p.x, p.y);
     if (p.hp > 0) return;
     p.hp = 0;
     p.alive = p.riding = false;

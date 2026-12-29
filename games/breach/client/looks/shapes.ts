@@ -165,12 +165,13 @@ export class Character {
   x = NaN; y = 0;
 
   /** How they are when something hits them: a tint on the skin and a bright edge, in the colour of who did it. */
-  private struck = { hurtColor: { value: new THREE.Color() }, hurt: { value: 0 } };
+  private struck = { hurtColor: { value: new THREE.Color() }, hurt: { value: 0 }, safe: { value: 0 } };
+  private blocked = 0;
   private shoved = 0; private shoveX = 0; private shoveY = 0; private behind: THREE.SkinnedMesh | null = null;
 
   constructor(make: () => Rig, private size = 1.5) {
     this.make = make;
-    this.material = patch(stuff(1.1, 0.4), { key: "struck", uniforms: this.struck, head: "uniform vec3 hurtColor; uniform float hurt;", end: "float rim_ = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6); outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.15, .62, .5) + vec3(.1, .02, 0.), min(.7, hurt)) + hurtColor * rim_ * hurt * .8;" });
+    this.material = patch(stuff(1.1, 0.4), { key: "struck", uniforms: this.struck, head: "uniform vec3 hurtColor; uniform float hurt; uniform float safe;", end: "float rim_ = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6); outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.15, .62, .5) + vec3(.1, .02, 0.), min(.7, hurt)) + hurtColor * rim_ * hurt * .8; outgoingLight = mix(outgoingLight, outgoingLight * .75 + vec3(.3, .36, .4), min(1., safe) * .3) + vec3(.8, .95, 1.) * rim_ * safe * 1.3;" });
   }
   private seen = { value: new THREE.Color() };
   /** The edge of their body, with a few dots in it, through whatever they are behind. Only for yourself, or you see everybody. */
@@ -204,10 +205,14 @@ export class Character {
   strike(): void { this.swinging = 0; this.side = -this.side; }
   /** Something hits them, from this side. They stagger away from it. */
   hit(color: THREE.ColorRepresentation = "#ffd9a0", dx = 0, dy = 0): void { this.flash = 0.2; this.squash = 0.8; this.struck.hurtColor.value.set(color); if (dx || dy) { this.shoved = 1; this.shoveX = dx; this.shoveY = dy; } }
+  /** Can't be hurt: the whole body glows this much, 0..1. */
+  safe(much: number): void { this.struck.safe.value = much * (0.85 + 0.15 * Math.sin(this.age * 9)) + this.blocked; }
+  /** A blow bounces off: the glow flares up, and they stand firm. */
+  block(): void { this.blocked = 1; }
   /** Nothing in their hands, for a picture. */
   empty(): void { const R = this.rig; for (const o of [R.pick, R.sword, R.bow]) o.scale.setScalar(TINY); R.arm.rotation.z = -1.3; if (R.other) R.other.rotation.z = -1.3; }
   /** Knocked out: they let go of everything, and lose their helmet. From here on somebody else moves them. */
-  limp(): void { const R = this.rig; for (const o of [R.pick, R.sword, R.bow, R.bag, R.cap]) o?.scale.setScalar(TINY); this.struck.hurt.value = 0; if (this.behind) this.behind.visible = false; this.obj.scale.setScalar(this.size); this.obj.rotation.set(0, -this.turned, 0); R.body.rotation.set(0, 0, 0); R.body.position.set(0, 0, 0); if (R.head) R.head.rotation.set(0, 0, 0.2); }
+  limp(): void { const R = this.rig; for (const o of [R.pick, R.sword, R.bow, R.bag, R.cap]) o?.scale.setScalar(TINY); this.struck.hurt.value = this.struck.safe.value = 0; if (this.behind) this.behind.visible = false; this.obj.scale.setScalar(this.size); this.obj.rotation.set(0, -this.turned, 0); R.body.rotation.set(0, 0, 0); R.body.position.set(0, 0, 0); if (R.head) R.head.rotation.set(0, 0, 0.2); }
   /** Arms and legs that go everywhere, and lie still in the end. */
   flail(t: number): void { const R = this.rig, k = Math.max(0, 1 - t / 1.1), w = Math.sin(t * 27) * k; R.arm.rotation.set(0.5 * k, 0.4, 1.2 + w * 1.1); R.other?.rotation.set(-0.5 * k, -0.4, 1.2 - w * 1.1); R.feet.forEach((f, i) => { f.position.x = 0.03 + (i ? w : -w) * 0.2; f.position.y = 0.08 + (1 - k) * 0.03; }); }
   /** Is there already, without popping up. */
@@ -220,7 +225,7 @@ export class Character {
     const R = this.rig, moved = Number.isNaN(this.x) ? 0 : Math.hypot(x - this.x, y - this.y), step = dt > 0 && !o.still ? Math.min(1, moved / Math.max(dt, 0.001) / 3.2) : 0;
     this.age += dt; this.walked += moved < 1 && !o.still ? moved : 0; this.pace += (step - this.pace) * (1 - Math.exp(-dt * 16));
     if (p.swings !== this.swings) { if (this.swings >= 0 && this.swinging > 0.16) this.strike(); this.swings = p.swings; }
-    this.swinging += dt; this.flash -= dt; this.squash *= Math.exp(-dt * 9);
+    this.swinging += dt; this.flash -= dt; this.blocked *= Math.exp(-dt * 10); this.squash *= Math.exp(-dt * 9);
     const spin = Number.isNaN(this.turned) ? 0 : Math.atan2(Math.sin(aim - this.turned), Math.cos(aim - this.turned)); this.turned = Number.isNaN(this.turned) ? aim : this.turned + spin * (1 - Math.exp(-dt * 26));
     this.lag += (Math.max(-0.7, Math.min(0.7, spin * 1.3)) - this.lag) * (1 - Math.exp(-dt * 12)); this.full += (o.bag - this.full) * (1 - Math.exp(-dt * 7));
     this.x = x; this.y = y;
