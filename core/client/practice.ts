@@ -186,7 +186,7 @@ class Around {
     const longest = Math.max(7, ...card.name.split(" ").map((w) => w.length)); this.title.style.setProperty("--fit", String(Math.min(1, 10.5 / longest, 21 / card.name.length)));
     const move = touch || padOn() ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => key(hint(k))));
     setText(this.enter, hint("Enter"));
-    this.how.replaceChildren(el("div", {}, move, el("span", {}, "Move")), ...acts.map((a, i) => el("div", {}, touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : key(hint(a.key)), el("span", {}, a.how ?? a.label), ...(touch ? [] : [el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || "")))]))));
+    this.how.replaceChildren(...(card.still ? [] : [el("div", {}, move, el("span", {}, "Move"))]), ...acts.map((a, i) => el("div", {}, touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : key(hint(a.key)), el("span", {}, a.how ?? a.label), ...(touch ? [] : [el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || "")))]))));
     // A shooter has more keys than fit below each other.
     this.how.classList.toggle("lots", acts.length > 3);
     this.root.classList.toggle("touched", touch);

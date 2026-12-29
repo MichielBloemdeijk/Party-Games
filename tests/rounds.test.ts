@@ -47,6 +47,17 @@ test("a chosen team round keeps the requested map, clock and partners regardless
   await room.disconnect();
 });
 
+test("partners in a war get a clan of their own in Breach, whoever loads first", async () => {
+  const pair = (a: string, b: string) => [{ ...person(a, 3), mates: [playerId(b)] }, { ...person(b, 5), mates: [playerId(a)] }], people = [...pair("ann", "bob"), ...pair("cat", "dan"), ...pair("eve", "fay")];
+  const { room } = await start(order({ id: "clans", game: "breach", mode: "quick", seconds: 90, people, bots: [{ ...person("moss", 0), mates: ["bot-y"] }, { ...person("pip", 1), id: "bot-y", mates: [playerId("moss")] }] }));
+  for (const uid of ["ann", "cat", "eve", "bob", "dan", "fay"]) await join_(room, uid);
+  await until(() => room.started);
+  const team = (uid: string) => room.state.players.get(playerId(uid)).team;
+  expect([team("ann"), team("cat"), team("eve"), team("moss")].sort()).toEqual([1, 2, 3, 4]);
+  expect([team("bob"), team("dan"), team("fay"), room.state.players.get("bot-y").team]).toEqual([team("ann"), team("cat"), team("eve"), team("moss")]);
+  await room.disconnect();
+});
+
 test("a borrowed Flare round leaves the saved campaign and its replies alone", async () => {
   const { CampaignSim } = await import("../games/flare/campaign-sim.ts");
   const { defaultContent } = await import("../games/flare/library.ts");

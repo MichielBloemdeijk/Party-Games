@@ -13,6 +13,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   view: { main: {} },
   streaks: { main: {} },
   goals: { main: {} },
+  abilities: { main: {} },
   bots: {
     easy: { name: "Easy", aimError: 0.055, reaction: 0.8, tracking: 0.32, turnSpeed: 4, lead: 0.3, awareness: 0.3, memory: 4, careful: 0.2, dodge: 0.3, abilityRate: 0.25, grenades: 0.15 },
     medium: { name: "Medium", aimError: 0.027, reaction: 0.42, tracking: 0.23, turnSpeed: 7, lead: 0.75, awareness: 0.7, memory: 6, careful: 0.6, dodge: 0.7, abilityRate: 0.6, grenades: 0.5 },
@@ -42,6 +43,9 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     strike: { name: "Airstrike balloon", color: "#ff5d5d", damage: 170, knock: 1.5, magazine: 0, spread: 0, speed: 22, range: 40, drop: 14, size: 3.5, blastRadius: 3, wallDamage: 100 },
     missile: { name: "Missile", color: "#ffb03a", damage: 210, knock: 3, magazine: 0, spread: 0, drop: 0, size: 3, blastRadius: 5.5, wallDamage: 200 },
     heli: { name: "Heli gun", color: "#9ad1ff", damage: 22, knock: 0.05, fireRate: 10, magazine: 0, spread: 0.03, speed: 110, range: 70, drop: 2, zoom: 1.6, wallDamage: 4 },
+    duck: { name: "Rubber Duck", color: "#ffd23f", damage: 95, knock: 2.5, magazine: 0, spread: 0, blastRadius: 3, wallDamage: 100 },
+    boulder: { name: "Giant Paintball", color: "#ff9a5a", damage: 90, knock: 2, magazine: 0, spread: 0, blastRadius: 2.6, wallDamage: 200 },
+    potato: { name: "Hot Potato", color: "#ff7b3a", damage: 70, knock: 2, magazine: 0, spread: 0, blastRadius: 3, wallDamage: 100 },
     rain: { name: "Paint rain", color: "#7dffea", damage: 45, knock: 0.3, magazine: 0, spread: 0, speed: 22, range: 40, drop: 10, size: 2, blastRadius: 1.5, wallDamage: 10 },
   },
 

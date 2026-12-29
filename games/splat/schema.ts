@@ -43,9 +43,20 @@ export const Player = schema({
   // Modes with another goal, see goals.ts
   kit: t.string().default(""), // an entry of the kits, instead of the class
   lives: t.uint8().default(0), // only counts where you have a few
+  // Abilities from the field, see abilities.ts. The numbers are seconds that are left.
+  ability: t.uint8().default(0), // what you hold: its place in ABILITIES plus one
+  spring: t.float64().default(0), // predicted
+  hookT: t.float64().default(0), // predicted, like where the hook is
+  hookX: t.float64().default(0),
+  hookY: t.float64().default(0),
+  hookZ: t.float64().default(0),
+  mirror: t.float32().default(0),
+  barrel: t.float32().default(0),
+  blow: t.float32().default(0),
+  blind: t.float32().default(0),
 }, "PaintPlayer");
 export type Player = SchemaType<typeof Player>;
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "slide", "dashT", "dashX", "dashY", "dashCd", "alive", "ride"] as const;
+export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "slide", "dashT", "dashX", "dashY", "dashCd", "alive", "ride", "spring", "hookT", "hookX", "hookY", "hookZ"] as const;
 
 /** Only the start is synced; both sides compute the same curve from it. */
 export const Ball = schema({
@@ -106,6 +117,17 @@ export const Tag = schema({
 }, "Tag");
 export type Tag = SchemaType<typeof Tag>;
 
+/** An ability on the field. `what` is its place in ABILITIES plus one. */
+export const Loot = schema({
+  x: t.float32(), y: t.float32(), z: t.float32(), what: t.uint8(), left: t.float32().default(0), // 0 = stays until somebody takes it
+}, "Loot");
+export type Loot = SchemaType<typeof Loot>;
+/** What an ability put into the world: duck, boulder, bubble, soap or potato. `on` is who has the potato. */
+export const Thing = schema({
+  kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), r: t.float32(), aim: t.float32().default(0), left: t.float32(), owner: t.string(), on: t.string().default(""),
+}, "Thing");
+export type Thing = SchemaType<typeof Thing>;
+
 /** One broken pane or crate brace. Side points along +x, +y, -x or -y. u runs along the opening, z is height. */
 export const Breakage = schema({
   cell: t.uint16(), side: t.uint8(), u: t.float32(), z: t.float32(),
@@ -133,6 +155,8 @@ export const PaintState = schema({
   flags: t.map(Flag),
   tags: t.map(Tag),
   broken: t.array(Breakage),
+  loot: t.map(Loot),
+  things: t.map(Thing),
 }, "PaintState");
 export type PaintState = SchemaType<typeof PaintState>;
 
@@ -151,10 +175,11 @@ export const Input = schema({
   lean: t.float32().default(0), // -1 left .. 1 right
   reload: t.boolean().default(false),
   use: t.uint8().default(0), // a kept reward: its place in HELD plus one
+  ability: t.boolean().default(false), // use what you picked up
   skip: t.boolean().default(false), // to the end of the round. Only counts while state.skip says that you can
 }, "PaintInput");
-export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; zoom: boolean; lean: number; reload: boolean; use: number; skip: boolean }
-export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, zoom: false, lean: 0, reload: false, use: 0, skip: false };
+export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; zoom: boolean; lean: number; reload: boolean; use: number; ability: boolean; skip: boolean }
+export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, zoom: false, lean: 0, reload: false, use: 0, ability: false, skip: false };
 
 /** One-shot effects sent alongside the state. */
 export type Fx =
@@ -185,4 +210,10 @@ export type Fx =
   | { k: "zone"; n: string; team: number; from: number; x: number; y: number; z: number } // painted, or lost when `team` is 0
   | { k: "hill"; x: number; y: number; z: number } // the hot spot moved
   | { k: "flag"; what: "taken" | "dropped" | "back" | "scored"; id: string; team: number; x: number; y: number; z: number } // `team` is whose flag
+  | { k: "took"; id: string; what: number; x: number; y: number; z: number } // picked up an ability
+  | { k: "trick"; id: string; what: number; to: string; x: number; y: number; z: number } // used it. `to` is who it was aimed at
+  | { k: "nope"; id: string; what: number } // it does nothing here, so you keep it
+  | { k: "passed"; id: string; by: string; x: number; y: number; z: number } // the hot potato
+  | { k: "mirrored"; id: string; x: number; y: number; z: number }
+  | { k: "plop"; by: string; x: number; y: number; z: number } // paint on a bubble or a duck
   | { k: "tag"; id: string; own: boolean; x: number; y: number; z: number };

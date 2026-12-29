@@ -14,6 +14,7 @@ import { farFrom, type Point } from "../course.ts";
 import { ways } from "../bots.ts";
 import { itemOf, padsOf } from "../powers.ts";
 import { OFF_CUP, read, shapeOf, type Thing } from "../things.ts";
+import { pairOf } from "../oneball.ts";
 import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
 import { holeOf } from "../sim.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -26,7 +27,9 @@ import { World } from "./world.ts";
 
 /** People are this large on top of their ball. */
 const SIZE = 0.62;
-interface Actor { coat: Coat; root: THREE.Group; ball: THREE.Mesh; body: ModernBody; suit: Welded; ribbon: Ribbon; key: string; x: number; y: number; aim: number; there: boolean; /** Seconds since it went into the cup or the water. */ gone: number }
+/** So much higher stands whoever is on the head of their partner. */
+const HEAD = 0.98;
+interface Actor { coat: Coat; root: THREE.Group; ball: THREE.Mesh; body: ModernBody; suit: Welded; ribbon: Ribbon; key: string; x: number; y: number; aim: number; there: boolean; /** Seconds since it went into the cup or the water. */ gone: number; /** 1 = on the head of their partner. */ lift: number }
 export type Pos = (p: Player) => Point;
 
 const paints = new Map<string, THREE.Material>();
@@ -54,6 +57,8 @@ export class View {
   preview: { level: string; hole: string } | null = null;
   /** A camera that stands still, for the pictures of client/cover.ts: where it is, and what it looks at. */
   eye: { at: [number, number, number]; to: [number, number, number] } | null = null;
+  /** Your half of a shared ball, see client/oneball.ts. `faint`: nobody said how hard yet. `busy`: somebody aims, so the picture stands still. */
+  pair: { faint: boolean; busy: boolean; me: string } | null = null;
   /** What you are putting on the hole now, whether your finger holds it, and the part of the screen that is free for the hole meanwhile. */
   placing: Thing | null = null; /** Where the finger is that holds it. */ wanted: Point | null = null; held = false; box: Free | null = null;
   /** The hole in the picture, with everything that people put on it, for the map. */
@@ -107,6 +112,7 @@ export class View {
     this.carried.hold(this.placing, bare, this.world.place, tint); this.carried.update(this.clock, dt); this.placingMarks(bare);
     const pads = !show && state.phase !== "lobby" && state.stage !== STAGE.place && content.modes[state.mode]?.powerUps ? padsOf(hole) : null; this.presents.update(pads, state.taken, this.clock, dt); this.pads = pads?.filter((_, i) => !(state.taken & (1 << i))) ?? [];
     this.world.update(this.clock, dt, state.phase === "playing" ? near : 99);
+    this.world.cups?.update(show ? 0xffff : state.open, show ? 50 : state.pot, content.modes[state.mode] ?? Object.values(content.modes)[0], state.phase === "playing" ? [...state.players.values()].filter((p) => p.inGame && p.alive && !p.sunk).map(pos) : [], this.clock, dt);
     this.people(state, content, me, pos, pull, dt);
     const self = state.players.get(me);
     if (self && !self.sunk && self.alive && self.inGame && !overview && !this.box) {
@@ -118,7 +124,7 @@ export class View {
     }
     for (const b of this.bolts) { b.age += dt; this.marks.line(b.from.x, b.from.y, b.to.x, b.to.y, b.color, { width: 0.3, alpha: Math.max(0, 1 - b.age / 0.7), y: 0.5 }); } this.bolts = this.bolts.filter((b) => b.age < 0.7);
     this.marks.draw(); this.fx.update(dt);
-    this.move(state, content, me, pos, dt, overview, !!pull);
+    this.move(state, content, me, pos, dt, overview, this.pair ? this.pair.busy : !!pull);
     this.studio.look(this.focus.x, 0, this.focus.z, Math.max(12, this.focus.y * 0.8)); this.studio.render(dt);
   }
 
@@ -135,9 +141,9 @@ export class View {
 
   /** The band that you pull, and dots for where it goes. */
   private aim(from: Ball, pull: Pull, ready: boolean, hole: World["hole"], content: Content, color: string): void {
-    const R = content.world.main, { points, bounce } = trace(from, pull.aim, pull.power, hole, R), hot = `#${new THREE.Color("#fff4c2").lerp(new THREE.Color("#ff3b30"), pull.power ** 1.4).getHexString()}`, alpha = ready ? 1 : 0.4;
+    const R = content.world.main, { points, bounce } = trace(from, pull.aim, pull.power, hole, R), hot = `#${new THREE.Color("#fff4c2").lerp(new THREE.Color("#ff3b30"), pull.power ** 1.4).getHexString()}`, faint = !!this.pair?.faint, alpha = faint ? 0.55 : ready ? 1 : 0.4;
     const back = R.radius + 0.25 + pull.power * 2.4, cos = Math.cos(pull.aim), sin = Math.sin(pull.aim);
-    this.marks.line(from.x - cos * (R.radius + 0.1), from.y - sin * (R.radius + 0.1), from.x - cos * back, from.y - sin * back, hot, { width: 0.2 + pull.power * 0.25, alpha });
+    if (!faint) this.marks.line(from.x - cos * (R.radius + 0.1), from.y - sin * (R.radius + 0.1), from.x - cos * back, from.y - sin * back, hot, { width: 0.2 + pull.power * 0.25, alpha });
     let gone = 0, next = 0.9; const shift = (performance.now() / 700) % 1;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i]; gone += Math.hypot(b.x - a.x, b.y - a.y);
@@ -150,26 +156,28 @@ export class View {
 
   private move(state: GolfState, content: Content, me: string, pos: Pos, dt: number, overview: boolean, pulling: boolean): void {
     const V = content.view.main, hole = this.full!, self = state.players.get(me), aspect = innerWidth / Math.max(1, innerHeight), tall = Math.min(1.5, Math.max(0.8, 0.78 / aspect));
-    let x = hole.cup.x, y = hole.cup.y, high = V.height * tall, speed = V.follow, up = 0;
+    const field = !!hole.spots; let x = field ? hole.w / 2 : hole.cup.x, y = field ? hole.h / 2 : hole.cup.y, high = V.height * tall * (field ? 1.25 : 1), speed = V.follow, up = 0;
     const looking = state.phase === "playing" && state.stage === STAGE.look, all = Math.max(hole.h * 1.25 + 3, (hole.w + 4) / Math.max(0.3, aspect) * 1.15);
     if (overview) { const middle = this.preview || innerWidth <= 860 ? 1 : Math.max(0.35, (innerWidth - 640) / innerWidth); x = hole.w / 2; y = hole.h / 2; high = Math.max(hole.h * 1.3 + 3, ((hole.w + 4) * 1.2) / (aspect * middle)); speed = 3; }
     // All of it, from above and as large as it fits.
     else if (this.box) { const b = this.box, see = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)); x = hole.w / 2; y = hole.h / 2; high = Math.max((hole.h + 2.4) / b.h, (hole.w + 2) / (b.w * aspect)) / see; speed = 5; }
+    // Before the match you see the whole field first, and then yourself.
+    else if (field && this.free && state.phase === "countdown" && state.timer > 3.5) { const b = this.free, see = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)); x = hole.w / 2; y = hole.h / 2; high = Math.max((hole.h + 4) / b.h, (hole.w + 4) / (b.w * aspect)) / see; speed = 3; }
     // First the cup, and then along the way to your own ball.
     else if (looking && state.left > content.modes[state.mode].look * 0.55) { high *= 0.85; speed = 6; }
     else if (looking) { x = hole.w / 2; y = hole.h / 2; high = Math.min(all, high * 1.9); speed = 3; }
     else if (self?.inGame && self.alive && !self.sunk) {
-      const p = pos(self), to = ways(hole, p), goal = to[Math.min(to.length - 1, 4)] ?? hole.cup, dx = goal.x - p.x, dy = goal.y - p.y, d = Math.hypot(dx, dy), k = d ? Math.min(V.lead, d / 2) / d : 0;
+      const p = pos(self), to = field ? [p] : ways(hole, p), goal = to[Math.min(to.length - 1, 4)] ?? hole.cup, dx = goal.x - p.x, dy = goal.y - p.y, d = Math.hypot(dx, dy), k = d ? Math.min(V.lead, d / 2) / d : 0;
       // It only looks ahead when you are not aiming, because then the picture has to stand still.
       if (!pulling) { const s = 1 - Math.exp(-2.5 * dt); this.lead.x += (dx * k - this.lead.x) * s; this.lead.y += (dy * k - this.lead.y) * s; }
       x = p.x + this.lead.x * Math.min(1, aspect); y = p.y + this.lead.y * (aspect > 1 ? 1.3 : 1);
       // At the tee it shows more of the way, and less of what lies behind it.
-      if (!this.free || state.phase !== "countdown") {
+      if (!field && (!this.free || state.phase !== "countdown")) {
         const back = V.tilt / V.height, down = Math.atan2(1, back) + THREE.MathUtils.degToRad(this.camera.fov / 2), below = high * (back - 1 / Math.tan(down));
         y = Math.min(y, Math.max(hole.h / 2, hole.h + 2.5 - below, p.y - below * 0.62));
       }
       if (state.phase === "countdown" && this.free) { x = p.x; y = p.y; high *= 0.42; up = 0.6; }
-    } else high *= 0.9;
+    } else if (field && self?.inGame) { x = self.x; y = self.y; } else high *= 0.9;
     const k = this.cut ? 1 : 1 - Math.exp(-speed * dt); this.cut = false;
     this.focus.x += (x - this.focus.x) * k; this.focus.z += (y - this.focus.z) * k; this.focus.y += (high - this.focus.y) * k;
     const free = state.phase === "countdown" && !overview ? this.free : null, box = overview ? null : this.box, middle = (f: Free) => ({ x: f.x + f.w / 2 - 0.5, y: f.y + f.h / 2 - 0.5 }); let shift = free ? middle(free) : null;
@@ -206,7 +214,7 @@ export class View {
     return m;
   }
   private people(state: GolfState, content: Content, me: string, pos: Pos, pull: Pull | null, dt: number): void {
-    const r = content.world.main.radius;
+    const r = content.world.main.radius; this.pairs.clear();
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.drop(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), color = colorOf(p), key = color + JSON.stringify(skin); let a = this.actors.get(id);
@@ -220,31 +228,36 @@ export class View {
           return c === "0b0e1a" ? GLASS : c === "262d42" ? DARK : m.map || m.side === THREE.DoubleSide || c === "ffffff" ? HAT : SHELL;
         }, { own: color });
         ball.castShadow = true; blob.position.y = 0.02; blob.scale.setScalar(r); root.add(ball, body.obj, blob); this.scene.add(root, ribbon.obj); ribbon.strength = 0;
-        a = { coat: new Coat(root), root, ball, body, suit, ribbon, key, x: p.x, y: p.y, aim: p.aim, there: false, gone: 0 }; this.actors.set(id, a);
+        a = { coat: new Coat(root), root, ball, body, suit, ribbon, key, x: p.x, y: p.y, aim: p.aim, there: false, gone: 0, lift: 0 }; this.actors.set(id, a);
       }
       const on = p.inGame && p.alive; a.root.visible = on; if (!on) { a.there = false; a.ribbon.strength = 0; continue; }
       const at = pos(p), far = Math.hypot(at.x - a.x, at.y - a.y), jumped = far > 2.5, vx = jumped ? 0 : (at.x - a.x) / Math.max(dt, 1e-3), vy = jumped ? 0 : (at.y - a.y) / Math.max(dt, 1e-3), v = Math.hypot(vx, vy);
       if (!a.there) { a.there = true; a.body.act("spawn"); a.ribbon.cut(); } else if (jumped) a.ribbon.cut();
       if (v > 0.05 && !jumped) { this.axis.set(vy / v, 0, -vx / v); a.ball.quaternion.premultiply(this.roll.setFromAxisAngle(this.axis, far / r)); }
       a.x = at.x; a.y = at.y;
-      const want = id === me && pull ? pull.aim : v > 1 ? Math.atan2(vy, vx) : a.aim; a.aim += Math.atan2(Math.sin(want - a.aim), Math.cos(want - a.aim)) * Math.min(1, dt * 14);
+      // Two on one ball: whoever aims stands on the head of the other, and after every shot they swap.
+      const two = p.part ? pairOf(state, id) : [], second = two.length > 1 && two[0][0] !== id, own = id === me || (second && two[0][0] === me), high = two.length > 1 && p.part === 1 ? 1 : 0;
+      a.lift += Math.sign(high - a.lift) * Math.min(Math.abs(high - a.lift), dt * 3.2); a.ball.visible = !second; if (two.length > 1) this.pairs.add(id);
+      const want = own && pull ? pull.aim : v > 1 ? Math.atan2(vy, vx) : two.length > 1 ? (two.find(([, q]) => q.part === 1)?.[1] ?? p).aim : a.aim; a.aim += Math.atan2(Math.sin(want - a.aim), Math.cos(want - a.aim)) * Math.min(1, dt * 14);
       const out = p.sunk || p.wet > 0; a.gone = out ? a.gone + dt : 0;
       const down = p.sunk ? Math.min(1.7, a.gone * 5) : p.wet > 0 ? Math.min(1.6, a.gone * 2.6) : 0;
       a.root.visible = !out || a.gone < 0.8; a.root.position.set(at.x, -down, at.y); a.ball.position.y = r; a.ball.scale.setScalar(r);
       // Nobody can bump into them yet. Your own ball always looks solid.
-      const ghost = id !== me && p.ghost; a.body.obj.visible = !ghost; a.ball.castShadow = !ghost; a.ball.material = ghost ? this.ghost(color) : paint(color);
+      const ghost = !own && p.ghost; a.body.obj.visible = !ghost; a.ball.castShadow = !ghost; a.ball.material = ghost ? this.ghost(color) : paint(color);
       a.coat.dress(p, a.ball, r, p.t, dt);
       if (p.magnet > p.t && !out) for (const s of [0, 0.5]) this.marks.ring(at.x, at.y, r + 0.9 - ((performance.now() / 900 + s) % 1) * 0.8, "#ff6b78", { width: 0.07, alpha: 0.7 });
       // Up on their toes when it goes fast.
       a.body.obj.position.set(0, r * 1.92 + (v > 1 ? Math.abs(Math.sin(performance.now() / 70)) * 0.04 : 0), 0);
-      a.suit.simple(this.phone && state.phase !== "countdown"); a.suit.through.visible = false; a.suit.edge.value = 0; a.suit.flash.value = 0;
+      if (two.length > 1) { const k = a.lift * a.lift * (3 - 2 * a.lift), side = Math.sin(Math.PI * k) * (high ? 0.75 : -0.75); a.body.obj.position.x += side; a.body.obj.position.y += k * HEAD + (high ? Math.sin(Math.PI * k) * 0.5 : 0); }
+      a.suit.simple(this.phone && state.phase !== "countdown"); a.suit.through.visible = false; a.suit.edge.value = two.length > 1 && this.pair?.me === id ? 0.8 : 0; a.suit.flash.value = 0;
       a.body.pose({ dt, vx: vx * 0.35, vy: vy * 0.35, aim: this.free && state.phase === "countdown" ? Math.PI / 2 : a.aim, bare: true, air: p.wet > 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, size: SIZE, reloading: false, cheer: state.phase === "results" || p.sunk });
-      a.ribbon.strength = out ? 0 : Math.min(1, Math.max(0, (v - 6) / 12)); if (a.ribbon.strength) a.ribbon.add(at.x, r, at.y);
-      if (id !== me && !out) this.marks.ring(at.x, at.y, r + 0.12, color, { width: 0.08, alpha: 0.8 });
+      a.ribbon.strength = out || second ? 0 : Math.min(1, Math.max(0, (v - 6) / 12)); if (a.ribbon.strength) a.ribbon.add(at.x, r, at.y);
+      if (!own && !second && !out) this.marks.ring(at.x, at.y, r + 0.12, color, { width: 0.08, alpha: 0.8 });
     }
   }
   /** Where the top of somebody's head is, or null when there is nothing to see. */
-  head(id: string): Point | null { const a = this.actors.get(id); return a?.root.visible && !a.gone ? this.toScreen(a.x, 1.95, a.y) : null; }
+  head(id: string): Point | null { const a = this.actors.get(id); return a?.root.visible && !a.gone ? this.toScreen(a.x, 1.95 + ((this.pairs.has(id) ? 1 : 0) * HEAD), a.y) : null; }
+  private pairs = new Set<string>();
 
   event(f: Fx, state: GolfState, me: string): void {
     if (f.k === "hole") { this.cut = false; return; }
@@ -257,6 +270,8 @@ export class View {
       case "boost": play("dash", near, 1.5); F.ring(x, y, 1.6, "#ffe45c", 0.35); break;
       case "pipe": play("throw", near, 1); F.ring(x, y, 1.5, "#ffffff", 0.3); break;
       case "knock": { const own = mine || f.by === me; play("hit", own ? 1 : near, 0.4 + f.power * 2); F.star(x, 0.7, y, 0.5 + f.power * 2); if (own) F.shake(Math.min(0.5, 0.1 + f.power * 0.7)); a?.body.act("hit"); break; }
+      case "scored": play("earned", near, f.kind === 2 ? 0.8 : 1); F.confetti(x, 0.4, y, (mine ? 40 : 14) * (f.kind === 2 ? 2 : 1)); F.ring(x, y, f.kind === 2 ? 4 : 2.4, f.kind === 2 ? "#ffcf1f" : color, 0.5); if (f.kind === 2) { play("boom", Math.max(0.35, near) * 0.6); F.burst(x, 0.8, y, 30, "#ffd23f", { speed: 5, up: 8, size: 0.2 }); } if (mine) F.shake(f.kind === 2 ? 0.45 : 0.25); break;
+      case "open": F.dust(x, y, 6); F.ring(x, y, f.kind === 2 ? 3.4 : 1.8, f.kind === 2 ? "#ffcf1f" : "#ffffff", 0.5); play("chip", f.kind === 2 ? 0.7 : Math.max(0, 1 - Math.hypot(x - this.focus.x, y - this.focus.z) / 24) * 0.4); break;
       case "pick": play(mine ? "earned" : "chip", mine ? 0.8 : near); F.burst(x, 0.7, y, 14, "#ffd23f", { speed: 3.5, up: 4, size: 0.17 }); F.ring(x, y, 1.7, "#b184ff", 0.35); break;
       case "power": this.used(f, state, me, near); break;
       case "splash": play("fall", near); F.burst(x, 0, y, 26, "#bdf3ff", { speed: 4, up: 7, size: 0.2 }); F.ring(x, y, 2.2, "#e8fcff", 0.6, -0.15); if (mine) { play("down"); F.shake(0.4); } else if (f.by === me) play("ko"); break;

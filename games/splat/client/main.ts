@@ -8,6 +8,7 @@ import { mouseLent } from "../../../core/client/mouse.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
+import { onSoap } from "../abilities.ts";
 import { classFor } from "../goals.ts";
 import { UNIT, fieldOf, homesOf } from "../level.ts";
 import { store } from "../library.ts";
@@ -20,6 +21,7 @@ import { highlight } from "./highlight.ts";
 import { Controls, Looker } from "./controls.ts";
 import { drawSimply } from "./soft.ts";
 import { howTo } from "./howto.ts";
+import { TRICK_KEY } from "./tricks.ts";
 import { PaintHud } from "./hud.ts";
 import { initWet } from "./sounds.ts";
 import { best, Touch } from "./touch.ts";
@@ -109,6 +111,8 @@ flashName();
 // For the whole match, so only for whoever may change the match.
 const streaks = el("button", { onclick: () => { session.console.edit({ op: "set", group: "streaks", id: "main", key: "on", value: !content!.streaks.main.on }); streaks.blur(); } });
 
+const tricks = el("button", { onclick: () => { session.console.edit({ op: "set", group: "abilities", id: "main", key: "on", value: !content!.abilities.main.on }); tricks.blur(); } });
+
 /** Asked to skip the rest of the round, until a game step has sent it. */
 let skip = false;
 const askSkip = () => { if (hud.canSkip) { skip = true; catchMouse(); } };
@@ -117,11 +121,12 @@ keyName();
 const help = new Help("splat");
 const key = (k: string, what: string) => `<b>${k}</b> ${what}`;
 let explained = "";
-const explain = () => { const now = `${touch.active}${controls.crouchKey}`; if (now !== explained) { explained = now; help.set(rules()); } };
+const explain = () => { const now = `${touch.active}${controls.crouchKey}${!!content?.abilities.main.on}`; if (now !== explained) { explained = now; help.set(rules()); } };
+const finds = () => content?.abilities.main.on ? [`Walk over a round sign to take what it shows. ${touch.active ? "The green button uses it" : `<b>${TRICK_KEY}</b> uses it`}.`] : [];
 const rules = (): HelpPart[] => [
   ["Splat them all", [howTo(touch.active, controls.crouchKey), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
-  touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke."]]
-    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
+  touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
+    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]],
 ];
 /** A big battle needs its own field. After it, the one from before comes back. */
 let usual = "";
@@ -133,7 +138,7 @@ function withField(m: { mode?: string; level?: string }): object {
 }
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(withField(m as { mode?: string; level?: string })); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, homes: homesOf, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks] });
+}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, homes: homesOf, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks, tricks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active) controls.lock(); }
@@ -183,6 +188,8 @@ const world: MoveWorld = {
   get hx() { return field().hx; },
   get hy() { return field().hy; },
   solids: () => solids,
+  get tricks() { return content!.abilities.main; },
+  slick: (x, y, z) => state.things.size > 0 && onSoap(state.things.values(), x, y, z),
 };
 let solids: BunkerSolid[] = [], mine: any = null, last = performance.now();
 const pos = (id: string, p: Player): Place => {
@@ -239,6 +246,7 @@ function frame(now: number): void {
     d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
     d.use = busy ? 0 : touch.active ? (touch.down("use") ? (riding ? HELD.indexOf("heli") + 1 : best(self.held)) : 0) : HELD.map((_, i) => i + 1).find((n) => controls.down(`use${n}`)) ?? 0;
+    d.ability = !busy && source.down("trick");
     d.skip = skip;
     skip = false;
     if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE, { aim: real.aim }); }
@@ -247,9 +255,11 @@ function frame(now: number): void {
     touch.used();
   }
 
-  streaks.hidden = !real.host && !state.openAdmin;
+  streaks.hidden = tricks.hidden = !real.host && !state.openAdmin;
   const streaksText = `Kill streaks for everyone: ${content!.streaks.main.on ? "on" : "off"}`;
   if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
+  const tricksText = `Abilities on the field: ${content!.abilities.main.on ? "on" : "off"}`;
+  if (tricks.textContent !== tricksText) tricks.textContent = tricksText;
   menu.update(state as never, content as unknown as MenuContent, me);
   view.update(shown, settings, me, pos, sky, look, dt, state.phase === "lobby" || !real.inGame);
   if (content!.modes[state.mode]?.winBy === "none") replay.clear();

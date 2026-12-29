@@ -64,6 +64,7 @@ export const SPEC = {
   levels: {
     name: text("New course"),
     holes: text("", "The holes, with a comma between them. A match draws some of them, and plays them in this order", true),
+    field: text("", "The hole for Jackpot: one with 1, 2 and 3 for its cups. Empty for any of them"),
     mixed: bool(false, "The holes are of other courses: each one keeps its own look, and a match takes them from as many courses as it can"),
     mood: pick("day", ["day", "dusk", "night", "indoor", "party", "plain"], "Light and sky"),
     place: pick("garden", ["garden", "fair", "snow", "castle", "pirates", "jungle", "factory"], "What stands around it, and what everything is made of"),
@@ -72,7 +73,8 @@ export const SPEC = {
   },
   modes: {
     ...(({ friendlyFire: _, teams: _t, maxTeams: _m, ...rest }) => rest)(MODE_FIELDS),
-    teams: fair(anyway, num(0, 0, 0, "Everybody plays for themselves")),
+    teams: fair(anyway, num(0, 0, 6, "At most this many pairs, with one ball for two people. 0 = everybody has their own ball")),
+    maxTeams: fair(anyway, num(0, 0, 6, "In the lobby the host can choose up to this many pairs. 0 = only the number above")),
     about: text("", "Explains the mode in the menu", true),
     winBy: pick("kos", ["kos"]),
     koTarget: num(100, 1, 1000, "Not used: the last hole decides"),
@@ -83,11 +85,20 @@ export const SPEC = {
     botCall: fair(anyway, num(5, 0, 60, "Seconds that bots still get when all people are in")),
     look: fair(anyway, num(2.6, 0, 10, "Seconds to look at a new hole")),
     pause: fair(anyway, num(2.8, 0.5, 15, "Seconds between two holes")),
-    count: pick("first", ["first", "strokes"], "What wins a hole: being in first, or the fewest strokes"),
+    count: pick("first", ["first", "strokes", "cups"], "What wins a hole: being in first, or the fewest strokes. Or the points of many cups on one field"),
     placeTime: fair(anyway, num(0, 0, 90, "Seconds in which everybody puts something on the hole. 0 for never")),
     showTime: fair(anyway, num(3.5, 0, 15, "Seconds to see what everybody put there")),
+    turnTime: fair(anyway, num(8, 2, 60, "Pairs: seconds to aim and pull. Then the ball goes by itself")),
+    turnHurry: fair(anyway, num(4, 1, 60, "Pairs: seconds that are left once your partner let go")),
     lastWorth: num(2, 1, 5, "How many times the last hole counts"),
     powerUps: fair(anyway, bool(false, "Presents on the grass with a power-up in them")),
+    // Only when many cups count.
+    easyPays: num(15, 0, 250, "What an easy cup pays"),
+    hardPays: num(30, 0, 250, "What a hard cup pays"),
+    potPays: num(50, 0, 250, "What the jackpot starts with"),
+    potGrows: num(5, 0, 50, "How much every other cup adds to the jackpot"),
+    potMost: num(250, 0, 250, "The jackpot stops growing here"),
+    popTime: fair(anyway, num(1.3, 0.2, 99, "Seconds in the cup before you play on")),
   },
 } as const satisfies Record<string, Record<string, Field>>;
 

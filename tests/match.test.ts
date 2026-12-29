@@ -22,7 +22,8 @@ test.each(allGames)("%s has a fair place for twelve people in every level and mo
     expect(all.every((p) => p.alive), `${level} ${mode}`).toBe(true);
     // Nobody starts inside somebody else. Games without positions check their own starts.
     if (all[0].x === undefined) continue;
-    for (const [i, p] of all.entries()) for (const q of all.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${level} ${mode}`).toBeGreaterThan(0.8);
+    // In One Ball of golf two people have a `part` in the same ball.
+    for (const [i, p] of all.entries()) for (const q of all.slice(i + 1)) if (!p.part || p.team !== q.team) expect(Math.hypot(p.x - q.x, p.y - q.y), `${level} ${mode}`).toBeGreaterThan(0.8);
   }
   // The first mode again, because in some modes bots come in groups.
   sim.setMode(Object.keys(content.modes)[0]); sim.toLobby();

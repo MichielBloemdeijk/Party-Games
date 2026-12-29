@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { check, complaints } from "../courses/check.ts";
 import { COURSES } from "../courses/index.ts";
+import { FIELDS } from "../courses/fields.ts";
+import { fieldOf } from "../jackpot.ts";
 import { holeFrom } from "../course.ts";
 import { store } from "../library.ts";
 
@@ -16,4 +18,4 @@ describe("every course", () => {
   });
   it.each(holes)("%s: %s can be played by everybody", (_course, id) => { expect(complaints(check(id, 4))).toEqual([]); });
 });
-const holeText = (id: string) => { const map = Object.values(COURSES).flatMap((c) => Object.entries(c.holes)).find(([k]) => k === id)![1].map; expect(map.length).toBeLessThanOrEqual(2000); expect(holeFrom(map).errors).toEqual([]); return map; };
+const holeText = (id: string) => { const map = [...Object.values(COURSES).map((c) => c.holes), ...Object.values(FIELDS)].flatMap((holes) => Object.entries(holes)).find(([k]) => k === id)![1].map; expect(map.length).toBeLessThanOrEqual(2000); expect((fieldOf(map)?.bare ?? holeFrom(map)).errors).toEqual([]); return map; };

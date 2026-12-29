@@ -6,3 +6,5 @@ export
 *.log
 .env*
 test-results
+dist-phone
+dist-phone-try*

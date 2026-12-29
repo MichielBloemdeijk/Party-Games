@@ -39,7 +39,7 @@ test.each(allGames)("%s plays with every number of teams that it offers", async 
       sim.toLobby();
     }
   }
-  const teamGames: Record<string, number> = { breach: 6, crumble: 12, elastic: 8, flare: 6, splat: 9 };
+  const teamGames: Record<string, number> = { breach: 6, golf: 5, crumble: 12, elastic: 8, flare: 6, splat: 9 };
   expect(played).toBe(teamGames[id] ?? 0);
 }, 60_000);
 

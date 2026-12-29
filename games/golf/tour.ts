@@ -4,7 +4,7 @@ import type { Content, LevelDef } from "./spec.ts";
 
 const listOf = (l: LevelDef): string[] => l.holes.split(",").map((id) => id.trim());
 /** The course that this hole is from, or undefined when only mixed places have it. */
-const homeOf = (content: Content, hole: string): string | undefined => Object.keys(content.levels).find((id) => !content.levels[id].mixed && listOf(content.levels[id]).includes(hole));
+const homeOf = (content: Content, hole: string): string | undefined => Object.keys(content.levels).find((id) => !content.levels[id].mixed && (content.levels[id].field === hole || listOf(content.levels[id]).includes(hole)));
 
 /** The same holes, so that neighbours are from different courses for as long as that is possible. */
 export function spread(content: Content, holes: readonly string[]): string[] {

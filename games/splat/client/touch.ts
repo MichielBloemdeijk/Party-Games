@@ -1,4 +1,5 @@
 import type { Heli, Player } from "../schema.ts";
+import { ABILITY_NAMES, abilityOf } from "../abilities.ts";
 import { classFor } from "../goals.ts";
 import { RIDE } from "../move.ts";
 import { HELD, REWARD_NAMES, canExitHeli, magazineOf } from "../streaks.ts";
@@ -8,13 +9,14 @@ import { el } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { SIGN } from "./gifts.ts";
+import { TRICK } from "./tricks.ts";
 
 /** The biggest reward that somebody kept, as a number for `cmd.use`. */
 export const best = (held: number): number => (held ? 32 - Math.clz32(held) : 0);
 /** Somebody who sits low. */
 const LOW = '<circle cx="14.500" cy="6" r="4"/><path d="M13 11c-4.500-1-8.500 1-9 6l-.5 4h4l.6-3.500 4.400 1.200V21h7.500v-3h-4v-3l-1-4z"/>';
 const SIGNS: Partial<Record<Action, string>> = { a: "shoot", jump: "jump", duck: LOW, dash: "dash", b: "bomb", zoom: "aim", barrier: "cover", reload: "turn", use: "star" };
-const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", zoom: "Aim", leanL: "◀ Lean", leanR: "Lean ▶", barrier: "Bunker", reload: "Reload", use: "" } as const;
+const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", zoom: "Aim", leanL: "◀ Lean", leanR: "Lean ▶", barrier: "Bunker", reload: "Reload", use: "", trick: "" } as const;
 type Action = keyof typeof NAMES;
 
 /**
@@ -93,7 +95,7 @@ export class Touch {
     if (k === "duck") return this.crouched;
     if (k === "zoom") return this.zoomed;
     // The next reward or "Get out" takes over the same button. It needs a new tap.
-    if (k === "use") return this.tapped.has(k);
+    if (k === "use" || k === "trick") return this.tapped.has(k);
     return this.tapped.has(k) || [...this.held.values()].includes(k as Action);
   }
   stand(): void { this.crouched = this.zoomed = false; }
@@ -122,10 +124,13 @@ export class Touch {
     if (self.ride) {
       const heli = self.ride === RIDE.heli; this.buttons.a.classList.remove("low"); this.buttons.reload.hidden = true;
       this.show("a", heli ? "Shoot" : "Faster", 1); if (heli) this.gives("heli"); this.show("use", heli && canExitHeli(flight, content.streaks.main) ? "Get out" : "", 1); this.show("zoom", heli ? (this.zoomed ? "Lower" : "Aim") : "", 1);
-      for (const k of ["b", "barrier", "dash", "jump", "duck", "leanL", "leanR"] as const) this.show(k, "", 1);
+      for (const k of ["b", "barrier", "dash", "jump", "duck", "leanL", "leanR", "trick"] as const) this.show(k, "", 1);
       return;
     }
     this.show("jump", "Jump", 1);
+    const trick = abilityOf(self.ability);
+    if (trick && this.trick !== trick) { this.trick = trick; const b = this.buttons.trick, s = sign(TRICK[trick]); if (b.childElementCount > 1) b.lastElementChild!.replaceWith(s); else b.append(s); }
+    this.show("trick", trick ? ABILITY_NAMES[trick].split(" ").pop()! : "", 1);
     if (self.held) this.gives(HELD[best(self.held) - 1]);
     this.show("use", self.held ? REWARD_NAMES[HELD[best(self.held) - 1]] : "", 1);
     this.show("zoom", (w?.zoom ?? 1) > 1 ? (this.zoomed ? "Lower" : "Aim") : "", 1);
@@ -143,7 +148,7 @@ export class Touch {
     if (this.gift === r) return;
     this.gift = r; const b = this.buttons.use, s = sign(SIGN[r] as Sign); if (b.childElementCount > 1) b.lastElementChild!.replaceWith(s); else b.append(s);
   }
-  private gift = "";
+  private gift = ""; private trick = "";
   private show(k: Action, name: string, ready: number): void {
     const b = this.buttons[k], r = Math.max(0, Math.min(1, ready));
     b.hidden = !name;

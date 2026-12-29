@@ -6,6 +6,7 @@ import { surface } from "../../../core/client/surface.ts";
 import { CUP, type Hole } from "../course.ts";
 import type { LevelDef } from "../spec.ts";
 import { Cup } from "./cup.ts";
+import { Cups } from "./jackpot.ts";
 import { bank, fieldsOf, plate, turning } from "./fields.ts";
 import { floorMaterial, landMaterial } from "./ground.ts";
 import { Strip } from "./kerb.ts";
@@ -20,14 +21,14 @@ const OUT = 34, FLAT = 5;
 export class World {
   readonly obj = new THREE.Group();
   readonly hole: Hole; readonly level: LevelDef; readonly place: Place;
-  private obstacles: Obstacles; private cup: Cup; private ticks: Yard["ticks"]; private free: (() => void)[] = [];
+  private obstacles: Obstacles; private cup: Cup | null = null; /** On a field of Jackpot, instead of the one cup. */ readonly cups: Cups | null = null; private ticks: Yard["ticks"]; private free: (() => void)[] = [];
 
   constructor(hole: Hole, level: LevelDef, look: Look) {
     this.hole = hole; this.level = level; const h = hole, place = (this.place = placeOf(level)), f = fieldsOf(h), add = <T extends THREE.Object3D>(o: T): T => { this.obj.add(o); return o; };
     const own = (g: THREE.BufferGeometry | null, m: THREE.Material, shadow = false) => { if (!g) return null; const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.castShadow = shadow; o.userData.own = true; return add(o); };
 
     // The floor, with a real hole in it for the cup.
-    const floor = floorMaterial(h, f, level.grass, place.ground), g = plate(f.dryRings, 0, [{ x: h.cup.x, y: h.cup.y, r: CUP }])!;
+    const floor = floorMaterial(h, f, level.grass, place.ground), g = plate(f.dryRings, 0, (h.spots ?? [h.cup]).map(({ x, y }) => ({ x, y, r: CUP })))!;
     if (software) { const p = g.getAttribute("position"), uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) uv.set([p.getX(i) / h.w, p.getZ(i) / h.h], i * 2); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); }
     own(g, floor); this.free.push(() => { floor.dispose(); (floor.userData.map as THREE.Texture | undefined)?.dispose(); f.dispose(); });
 
@@ -64,7 +65,8 @@ export class World {
     } else { const all = land(-OUT, -OUT, h.w + OUT, h.h + OUT, beach, soil, software ? 60 : 110); add(all); this.free.push(all.userData.free); }
     this.free.push(() => soil.dispose());
 
-    this.obstacles = new Obstacles(h, place); this.cup = new Cup(h); add(this.obstacles.obj); add(this.cup.obj);
+    this.obstacles = new Obstacles(h, place); add(this.obstacles.obj);
+    if (h.spots) { const all = (this.cups = new Cups(h.spots)); add(all.obj); this.free.push(() => all.dispose()); } else add((this.cup = new Cup(h)).obj);
     let lamps: Lamps | null = null;
     const yard = new Yard(h, this.obj, f, look, high, () => { if (!lamps) { lamps = new Lamps(64); add(lamps.obj); this.free.push(() => lamps!.dispose()); } return lamps; }); place.dress(yard); const all = add(yard.clay.bake()); all.traverse((o) => { o.userData.own = true; });
     this.ticks = yard.ticks;
@@ -79,7 +81,7 @@ export class World {
   /** The closest bumper jumps. */
   kick(x: number, y: number): void { this.obstacles.kick(x, y); }
   /** `t` is the clock of the hole, and `near` how close the closest ball is to the cup. */
-  update(t: number, dt: number, near: number): void { this.obstacles.update(t, dt); this.cup.update(t, dt, near); for (const f of this.ticks) f(t, dt); }
+  update(t: number, dt: number, near: number): void { this.obstacles.update(t, dt); this.cup?.update(t, dt, near); for (const f of this.ticks) f(t, dt); }
   dispose(): void {
     this.obj.removeFromParent(); for (const f of this.free) f();
     // Shapes of the kit and of the course are shared, so only what was made for this hole goes.

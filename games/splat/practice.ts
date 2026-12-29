@@ -97,7 +97,7 @@ export function lessonOf(live: PaintState, content: Content, me: string, show: (
   // Everybody against you, without an end and without rewards. One hit stays one hit, and you hold what the match starts with. One Ball Left would leave you without paint.
   const M = copy.modes[mode], kit = M.goal === "ladder" ? ladderOf(copy)[0] ?? "" : M.goal === "sticks" ? M.kit : "";
   Object.assign(M, { goal: "splats", kit, fill: 0, winBy: "none", teams: 0, countdown: 0, timeLimit: 0, respawn: true, respawnDelay: BACK, streaks: false });
-  copy.streaks.main.prizeEvery = 0;
+  copy.streaks.main.prizeEvery = 0; copy.abilities.main.on = false;
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
       const sim = used ?? new PracticeSim({ content: copy, rng: rngFrom(42), emit });

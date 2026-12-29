@@ -29,6 +29,7 @@ import { playerCode, save, saved } from "./player.ts";
 import { cameWith } from "./split-bar.ts";
 import { keepDiary } from "./trouble.ts";
 import { teamsSeen } from "../shared/split.ts";
+import "./zoom.ts";
 
 export { save, saved };
 

@@ -191,6 +191,42 @@ export const SPEC = {
     zonePoints: num(2, 0, 20, "For yourself, when you paint a checkpoint"),
     flagPoints: num(5, 0, 50, "For yourself, when you bring in a flag"),
   },
+  abilities: {
+    on: fair(anyway, bool(false, "Abilities lie on the field, for whoever picks them up. In every mode")),
+    spots: num(5, 1, 30, "How many places have one, at least"),
+    roomEach: num(45, 5, 500, "Big fields have more: one for this many squares of floor"),
+    every: num(12, 0, 300, "Seconds until there is a new one after somebody took it"),
+    dropLife: num(15, 1, 120, "Seconds that the ability of somebody who was splatted lies there"),
+    aimHelp: num(0.22, 0.02, 1, "Swap and Hot Potato: how far next to somebody you may aim, in radians"),
+    springTime: num(8, 1, 60, "Spring Shoes: seconds"),
+    springJump: num(1.9, 1, 4, "Spring Shoes: multiplies how fast you jump up"),
+    swapRange: num(35, 2, 100),
+    hookRange: num(30, 3, 100),
+    hookSpeed: num(20, 5, 60),
+    blowTime: num(1.2, 0.1, 10, "Leaf Blower: seconds"),
+    blowRange: num(9, 2, 40),
+    blowForce: num(16, 1, 60, "Leaf Blower: how fast it blows people away"),
+    duckTime: num(14, 1, 60, "Rubber Duck: seconds until it bursts by itself"),
+    duckSpeed: num(4.6, 0.5, 20),
+    duckHealth: num(40, 1, 500, "Rubber Duck: damage it takes to burst it early"),
+    boulderTime: num(5, 0.5, 30, "Giant Paintball: seconds that it rolls"),
+    boulderSpeed: num(9, 1, 30),
+    boulderSize: num(1.1, 0.4, 3),
+    bubbleTime: num(6, 1, 60, "Bubble: seconds"),
+    bubbleSize: num(3, 1, 10),
+    mirrorTime: num(3, 0.5, 30, "Mirror: seconds"),
+    barrelTime: num(20, 1, 120, "Barrel: seconds, or until you shoot or are hit"),
+    potatoTime: num(10, 2, 60, "Hot Potato: seconds until it bursts"),
+    potatoRange: num(25, 2, 100),
+    potatoReach: num(1.4, 0.9, 4, "Hot Potato: how close you must be to pass it on"),
+    potatoWait: num(0.8, 0.1, 5, "Hot Potato: seconds before it can go on to the next"),
+    soapTime: num(15, 1, 120, "Soap: seconds"),
+    soapSize: num(3.2, 0.5, 10),
+    soapRange: num(14, 1, 60),
+    soapGrip: num(0.04, 0, 1, "Soap: how much grip is left"),
+    faceTime: num(4, 0.5, 20, "Paint Face: seconds"),
+    faceRange: num(25, 2, 100),
+  },
   skins: SKIN_FIELDS,
   levels: {
     name: text("New field"),
@@ -231,4 +267,4 @@ export type ClassDef = Entry<"classes">;
 export type LevelDef = Entry<"levels">;
 export type ModeDef = Entry<"modes">;
 export type KitDef = Entry<"kits">;
-export const SINGLES: readonly Group[] = ["world", "view", "streaks", "goals"];
+export const SINGLES: readonly Group[] = ["world", "view", "streaks", "goals", "abilities"];
