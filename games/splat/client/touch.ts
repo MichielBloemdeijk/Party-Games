@@ -1,7 +1,7 @@
-import type { Player } from "../schema.ts";
+import type { Heli, Player } from "../schema.ts";
 import { classFor } from "../goals.ts";
 import { RIDE } from "../move.ts";
-import { HELD, REWARD_NAMES, magazineOf } from "../streaks.ts";
+import { HELD, REWARD_NAMES, canExitHeli, magazineOf } from "../streaks.ts";
 import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
@@ -99,7 +99,7 @@ export class Touch {
   lean(): number { return this.zoomed ? Number(this.down("leanR")) - Number(this.down("leanL")) : 0; }
   used(): void { this.tapped.clear(); }
 
-  update(self: Player, content: Content, visible: boolean): void {
+  update(self: Player, content: Content, visible: boolean, flight?: Heli): void {
     this.root.hidden = !this.active || !visible;
     if (this.root.hidden) return;
     const C = classFor(content, self), w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
@@ -120,7 +120,7 @@ export class Touch {
     this.draw(self.ride === RIDE.missile ? "launch" : "shoot");
     if (self.ride) {
       const heli = self.ride === RIDE.heli; this.buttons.a.classList.remove("low"); this.buttons.reload.hidden = true;
-      this.show("a", heli ? "Shoot" : "Faster", 1); this.show("use", heli ? "Get out" : "", 1); this.show("zoom", heli ? (this.zoomed ? "Lower" : "Aim") : "", 1);
+      this.show("a", heli ? "Shoot" : "Faster", 1); this.show("use", heli && canExitHeli(flight, content.streaks.main) ? "Get out" : "", 1); this.show("zoom", heli ? (this.zoomed ? "Lower" : "Aim") : "", 1);
       for (const k of ["b", "barrier", "dash", "jump", "duck", "leanL", "leanR"] as const) this.show(k, "", 1);
       return;
     }

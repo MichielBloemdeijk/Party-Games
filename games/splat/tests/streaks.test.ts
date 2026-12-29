@@ -7,7 +7,7 @@ import { makeSolid } from "../solids.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { newSenses, sense } from "../senses.ts";
 import { PaintSim } from "../sim.ts";
-import { HELD, NUKE_SHOW, bitOf, ladder } from "../streaks.ts";
+import { HELD, NUKE_SHOW, bitOf, canExitHeli, ladder } from "../streaks.ts";
 import { placeOf, terrainOf } from "../terrain.ts";
 
 const DT = 1 / 60, FLAT = Array<string>(8).fill("............").join("\n");
@@ -221,8 +221,8 @@ describe("the heli", () => {
   });
   test("ends after its time, or when you get out", () => {
     for (const early of [false, true]) {
-      const g = fly(), S = g.sim.content.streaks.main; g.run(0.5, { a: { use: USE } }); expect(g.p("a").ride).toBe(RIDE.heli);
-      g.run(1); if (early) g.run(DT, { a: { use: USE } }); else g.run(S.heliTime - 1.4);
+      const g = fly(), S = g.sim.content.streaks.main; g.run(0.5, { a: { use: USE } }); expect(g.p("a").ride).toBe(RIDE.heli); expect(canExitHeli(heli(g), S)).toBe(false);
+      g.run(1); expect(canExitHeli(heli(g), S)).toBe(true); if (early) g.run(DT, { a: { use: USE } }); else g.run(S.heliTime - 1.4);
       expect(g.p("a")).toMatchObject({ ride: RIDE.none, x: -8, y: 2, z: 0, maxHp: 100 }); expect(g.s.helis.size).toBe(0);
       g.run(0.5, { a: { mx: 1 } }); expect(g.p("a").x).toBeGreaterThan(-7);
     }

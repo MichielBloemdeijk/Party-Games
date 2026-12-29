@@ -38,7 +38,7 @@ The rules are in `goals.ts`. Their numbers are under Goals in the console, and w
 
 **Aiming and leaning.** While you aim you look along the sights, or through the scope of the Longshot. You walk slower, turn slower and shoot straighter. Hold Q or E while aiming to lean left or right, around a corner or a tree. Your head and gun really move there, so others can hit them. How slowly you turn while aiming is a slider in the menu, the rest is under World and Weapons in the console.
 
-**Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. The Shoot button shows the paint left. Tap Reload to fill up early. Jump or dash to stand up after crouching. Tap the star to use one reward at a time. In the heli, tap it again to get out. The code is in `client/touch.ts`.
+**Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. The Shoot button shows the paint left. Tap Reload to fill up early. Jump or dash to stand up after crouching. Tap the star to use one reward at a time. In the heli, the star becomes Get out after one second. The code is in `client/touch.ts`.
 
 ## Where things are
 

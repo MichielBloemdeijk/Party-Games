@@ -5,7 +5,7 @@ import { HELI_TALL, RIDE, eyeOf, tallness } from "../move.ts";
 import { Marks, announce } from "./marks.ts";
 import type { Fx, Heli, PaintState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { HELD, REWARD_NAMES, bitOf, ladder, magazineOf, overtime, type Reward } from "../streaks.ts";
+import { HELD, REWARD_NAMES, bitOf, canExitHeli, ladder, magazineOf, overtime, type Reward } from "../streaks.ts";
 import type { NukeStage } from "./nuke.ts";
 import { playTune } from "./sounds.ts";
 import type { PaintView, Place } from "./view.ts";
@@ -258,7 +258,7 @@ export class PaintHud {
     const h = state.helis.get(me), left = heli ? h?.left ?? 0 : m?.z ?? 0, n = Math.ceil(left);
     this.set(this.craft, "--left", `${Math.round(Math.min(1, heli ? (h?.hp ?? 0) / (h?.maxHp || 1) : left / Math.max(0.1, S.missileHeight)) * 100)}%`); this.set(this.craft, "--c", colorOf(self));
     setText(name, heli ? `${n} s` : `${n} m`); bar.hidden = false;
-    setText(tip, heli ? (touch ? "Shoot them from above" : `${TAKE[HELD.indexOf("heli")]}: get out`) : touch ? "Hold Faster to dive" : "Hold click to dive");
+    setText(tip, heli ? (touch || !canExitHeli(h, S) ? "Shoot them from above" : `${TAKE[HELD.indexOf("heli")]}: get out`) : touch ? "Hold Faster to dive" : "Hold click to dive");
     this.craft.classList.toggle("soon", heli && left < 5);
     // The number is the time that is left, the bar how much it can still take.
     // A missile beeps faster the closer it comes.
@@ -419,7 +419,7 @@ export class PaintHud {
       { label: free ? "Dash" : "", key: "Shift", how: before ? "Dash" : "", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), sign: "dash", down: down("dash") },
       { label: free && second ? second.name : "", key: "Q", how: before && second ? second.name : "", ready: self.extra ? 1 : 1 - self.b.cd / Math.max(0.01, cd / (second?.fireRate || 1)), sign: "bomb", down: down("b") },
       { label: free && C?.barrierMax ? "Bunker" : "", key: "E", how: before && C?.barrierMax ? "Bunker" : "", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), sign: "cover", down: down("barrier") },
-      ...HELD.map((r, i): Action => ({ label: flies && r === "heli" ? "Get out" : free && self.held & bitOf(r) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
+      ...HELD.map((r, i): Action => ({ label: flies && r === "heli" && canExitHeli(state.helis.get(me), content.streaks.main) ? "Get out" : free && self.held & bitOf(r) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
     ];
     const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say(!mode || ["splats", "ladder", "sticks"].includes(mode.goal) ? "Next splat wins!" : "Next point wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
     // The board waits too, or everybody goes out at once, with all the sounds.
