@@ -184,7 +184,9 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     this.emit({ k: "points", race: s.race });
     if (s.race + 1 < s.races) { s.stage = "table"; s.clock = 0; return; }
     const order = this.standings();
-    order.forEach((id, n) => { s.players.get(id)!.place = n + 1; });
+    // Whoever never passed the start line has the same place as the others who did not.
+    const drove = order.filter((id) => (this.ranks.runs.get(id)?.far ?? 0) > 0), still = s.races === 1 ? drove.length : order.length;
+    order.forEach((id, n) => { s.players.get(id)!.place = still < order.length && !drove.includes(id) ? still + 1 : n + 1; });
     s.stage = "table"; s.clock = 0;
     this.winner = order[0] ?? "";
   }
@@ -281,7 +283,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   }
   /** Not everybody has to be there: a while after the first one, it is over. */
   private ending(dt: number): void {
-    const s = this.state, most = this.mode.timeLimit * 1.4 + 20;
+    const s = this.state, most = this.mode.timeLimit + 12;
     // In a round, somebody waits for this.
     if (this.single && this.mode.timeLimit > 0 && s.stage === "race" && this.ranks.time > most) return this.endRace();
     if (s.stage !== "flag") return;

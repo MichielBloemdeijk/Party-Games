@@ -11,17 +11,17 @@ const DT = 1 / 60;
 function round(o: Partial<RoundOrder> = {}) {
   const sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(4), emit: () => {}, tell: () => {} }) as RaceSim, bot = (n: number) => ({ id: `b${n}`, name: `B${n}`, color: n, skin: "viking" });
   let result: { id: string; place: number }[] | null = null;
-  setUpRound("race", def as never, sim as never, { id: "r", game: "race", mode: "quick", seconds: 140, people: [], bots: [1, 2, 3, 4, 5].map(bot), laws: [], ...o } as RoundOrder);
+  setUpRound("race", def as never, sim as never, { id: "r", game: "race", mode: "quick", seconds: 165, people: [], bots: [1, 2, 3, 4, 5].map(bot), laws: [], ...o } as RoundOrder);
   sim.onResult = (r) => { result = r.players as never; };
   let t = 0, most = 0; const run = (until: () => boolean, long = 400) => { for (; t < long && !until(); t += DT) { sim.tick(DT); most = Math.max(most, ...[...sim.state.players.values()].map((p) => Math.hypot(p.vx, p.vy))); } return t; };
   return { sim, run, get result() { return result; }, get most() { return most; } };
 }
 
 describe("a round of Whoosh in another game", () => {
-  test.each([[140, "harbour", 3], [140, "canyon", 3], [60, "funfair", 1]])("%i seconds on %s is %i laps, one race, and everybody gets a place", (seconds, level, laps) => {
+  test.each([[165, "harbour", 3], [165, "canyon", 3], [60, "funfair", 1]])("%i seconds on %s is %i laps, one race, and everybody gets a place", (seconds, level, laps) => {
     const r = round({ seconds, level }); expect(r.sim.state.laps).toBe(laps); expect(r.sim.state.races).toBe(1);
     const t = r.run(() => !!r.result);
-    expect(t).toBeLessThan(seconds + 45); expect(r.result!.map((p) => p.place).sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(t).toBeLessThan(seconds + 5); expect(r.result!.map((p) => p.place).sort()).toEqual([1, 2, 3, 4, 5]);
   });
   test.each(["rink", "coffee", "rubber", "cold", "swap", "loud"])("can be finished with the law %s", (law) => {
     const r = round({ laws: [law] as never, level: "canyon" }); r.run(() => !!r.result);
