@@ -66,7 +66,7 @@ export function battlePrizes(s: Story, who: string[], f: Pick<FinaleState, "winn
     const next = left.shift(); if (!next) break;
     const place = rank(final, p.id) + 1;
     [p.icon, p.title] = next;
-    p.text = `Number ${place} of ${end.length}, with ${some(crowns(p.id), "crown")}.${best(p.id) > 1 ? ` ${best(p.id)} of them in ten seconds.` : ""}`;
+    p.text = best(p.id) > 4 ? `Won ${best(p.id)} crowns in ten seconds.` : `Number ${place} of ${end.length}, with ${some(crowns(p.id), "crown")}.`;
   }
   // The best first.
   return all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
