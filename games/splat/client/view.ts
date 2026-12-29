@@ -9,7 +9,7 @@ import { patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { classFor, comesBack } from "../goals.ts";
 import { fieldOf, type Field } from "../level.ts";
-import { RIDE, TALL, bodyOf, eyeOf, flying, placedSolids, tallness, type BunkerSolid } from "../move.ts";
+import { HELI_EYE, RIDE, TALL, bodyOf, eyeOf, heliSolid, placedSolids, tallness, type BunkerSolid } from "../move.ts";
 import type { Ball, Fx, Grenade, PaintState, Player } from "../schema.ts";
 import { castRay, rayHit, topAt, pushOut } from "../solids.ts";
 import { wallBetween } from "../squares.ts";
@@ -196,9 +196,9 @@ export class PaintView {
   private showRare(): void {
     mixGoo(); this.drops.burst(0, -40, 0, 2, "#ffffff", { gravity: 0 }); this.drops.splash(0, -40, 0, 0.5, "#ffffff"); this.rareFor = 4; if (this.rare) { this.rare.visible = true; return; }
     const g = (this.rare = new THREE.Group()), one = <T extends object>(...all: T[]) => new Map(all.map((v, i) => [String(i), v])), at = { x: 0, y: 0, z: 0, owner: "", a: 0 };
-    const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }), strikes: one({ ...at, len: 8, t: 1 }), missiles: one({ ...at, aim: 0, pitch: 0 }) } as unknown as PaintState;
-    (state.players as Map<string, unknown>).set("?", { ...at, color: 0, team: 0, alive: true, ride: RIDE.heli, aim: 0, pitch: 0, hp: 1, maxHp: 1 });
-    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {}, { S: { missileSpeed: 0, missileBoost: 1 } as Air["S"], pos: () => ({ ...at, aim: 0, pitch: 0, lean: 0 }), inside: "", trail: () => {} }); new ObjectiveView(g).update(ObjectiveView.samples(), 0, "", () => null);
+    const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }, { ...at, owner: "?", fall: 0, life: 9, hold: 9 }), strikes: one({ ...at, len: 8, t: 1 }), missiles: one({ ...at, aim: 0, pitch: 0 }), helis: one({ ...at, mx: 0, my: 0, aim: 0, pitch: 0, hp: 1, maxHp: 1 }) } as unknown as PaintState;
+    (state.players as Map<string, unknown>).set("?", { ...at, color: 0, team: 0, alive: true });
+    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {}, { S: { missileSpeed: 0, missileBoost: 1 } as Air["S"], sky: () => ({ ...at, aim: 0, pitch: 0, lean: 0 }), inside: "", trail: () => {} }); new ObjectiveView(g).update(ObjectiveView.samples(), 0, "", () => null);
     g.add(new THREE.Mesh(this.blot, solid({ color: "#ffffff", roughness: 0.14 })));
     g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -40; this.scene.add(g);
   }
@@ -222,7 +222,7 @@ export class PaintView {
     return v.z > 1 ? null : { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
   }
 
-  update(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
+  update(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, sky: Air["sky"], look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
     const V = content.view.main, level = content.levels[state.level] ?? Object.values(content.levels)[0], self = state.players.get(me);
     this.time += dt;
     this.setLevel(level);
@@ -241,18 +241,18 @@ export class PaintView {
     // After the bang you see for a moment what your missile did.
     if (ride !== RIDE.missile && this.steered) { this.after = self?.alive && !cut && !overview ? { ...this.steered, t: 0.75 } : null; this.steered = null; }
     if (this.after && (this.after.t -= dt) <= 0) this.after = null;
-    this.moveCamera(state, content, me, pos, look, dt, overview);
-    const away = ride === RIDE.missile || !!this.after, flies = ride === RIDE.heli && !away, first = !cut && !overview && !!self?.alive && (!this.third || flies) && !away;
+    this.moveCamera(state, content, me, pos, sky, look, dt, overview);
+    const away = ride === RIDE.missile || !!this.after, flies = ride === RIDE.heli && !away, first = !cut && !overview && !!self?.alive && !this.third && !flies && !away;
     this.drawPlayers(state, content, first ? me : "", pos, dt * (this.slow < 1 ? 0.25 : 1), overview && !cut ? me : "");
     this.shades?.update([...this.actors.values()].filter((a) => a.body.obj.visible).map((a) => a.body.obj.position), this.solids);
     this.drawShots(state, content, me, dt);
     this.drawGrenades(state);
     this.bunkers.update(state, dt, (id) => this.splats?.drop(id));
     this.rewards.update(state, this.solids, dt, this.time, (x, y, z, c) => this.fx.burst(x, z, y, 2, c, { speed: 0.5, up: 1.6, size: 0.24, life: 1.6, gravity: -0.6 }), {
-      S: content.streaks.main, pos, inside: away || flies ? me : "",
+      S: content.streaks.main, sky, inside: away || flies ? me : "",
       trail: (x, y, z, kind) => { if (kind === "fire") this.fx.smoke(x, z, y, 1, "#ff9a3c", { speed: 0.4, up: 0.3, size: 0.5, life: 0.25, glow: 1.6 }); this.fx.smoke(x, z, y, 1, kind === "fire" ? "#e9e6f0" : "#6a6474", { speed: 0.5, up: 0.7, size: 0.8, life: 1.1, alpha: 0.55 }); },
     });
-    this.hum(state, pos, me, dt);
+    this.hum(state, sky, me, dt);
     this.goals.update(state, this.time, first ? me : "", (id) => { const p = state.players.get(id); return p ? pos(id, p) : null; });
     // For a moment after the blast, time almost stands still.
     this.fx.update(this.stage === "blast" && state.nukeT - content.streaks.main.nukeDelay < 0.5 ? dt * 0.15 : dt);
@@ -260,7 +260,7 @@ export class PaintView {
     this.mesh!.update(dt, this.time, (x, y, z, n, color, size) => this.fx.smoke(x, y, z, n, color, { size, alpha: 0.45, life: 3, up: 1.4 }));
 
     this.drops.amount = this.fx.amount; this.drops.update(this.stage === "blast" ? dt * 0.4 : dt * this.slow, this.landed);
-    const hands = first && !flies && !this.scoped, c = this.camera.position;
+    const hands = first && !this.scoped, c = this.camera.position;
     this.hands.obj.visible = hands && (state.phase !== "results" || !this.stage);
     // The marker has a lens of its own, see `closeBy`. Without a graphics card there is no such thing, so there it grows to the same size.
     if (software) { const k = Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((26 * Math.PI) / 180); this.hands.obj.scale.set(k, k, 1); }
@@ -376,7 +376,7 @@ export class PaintView {
     return 50;
   }
 
-  private moveCamera(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
+  private moveCamera(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, sky: Air["sky"], look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
     const V = content.view.main, cam = this.camera, self = state.players.get(me), shake = this.fx.trauma ** 2 * V.shake, t = this.time;
     this.watching = "";
     let fov = V.fov;
@@ -396,24 +396,25 @@ export class PaintView {
         cam.fov += (want - cam.fov) * (1 - Math.exp(-8 * dt)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
         return;
       }
-      let who = self, id = me, third = this.third && !flying(self);
+      const heli = self.alive && self.ride === RIDE.heli ? state.helis.get(me) : undefined;
+      let who = self, id = me, third = this.third && !heli;
       if (!self.alive) {
         // Out: watch a teammate, or anybody else who is still in.
         const live = [...state.players].filter(([, p]) => p.alive), mate = live.find(([, p]) => self.team && p.team === self.team && content.modes[state.mode]?.teams >= 2) ?? live[0];
         third = true;
         if (mate && !comesBack(content.modes[state.mode], self)) { [id, who] = mate; this.watching = who.name; }
       }
-      const p = pos(id, who), head = eyeOf({ ...p, aim: look.yaw, lean: who === self ? p.lean : 0, duck: who.duck, ride: who.ride }), want = new THREE.Vector3(head.x, head.z, head.y);
+      const p = heli ? sky(me, heli) : pos(id, who), head = heli ? { ...p, z: p.z + HELI_EYE } : eyeOf({ ...p, aim: look.yaw, lean: who === self ? p.lean : 0, duck: who.duck }), want = new THREE.Vector3(head.x, head.z, head.y);
       // Steps and slopes move the feet at once, so let the eyes follow softly.
       if (!this.eyeSet || this.eye.distanceTo(want) > 3) this.eye.copy(want);
       this.eyeSet = true;
       this.eye.set(want.x, this.eye.y + (want.y - this.eye.y) * (1 - Math.exp(-28 * dt)), want.z);
       const yaw = look.yaw + Math.sin(t * 47) * shake * 0.05, pitch = look.pitch + Math.cos(t * 53) * shake * 0.05, dir = forward(yaw, pitch);
       cam.position.copy(this.eye);
-      if (!third) { const h = this.hands.head; cam.position.y += h.dip + h.y; cam.position.x -= Math.sin(yaw) * h.x; cam.position.z += Math.cos(yaw) * h.x; }
+      if (!third && !heli) { const h = this.hands.head; cam.position.y += h.dip + h.y; cam.position.x -= Math.sin(yaw) * h.x; cam.position.z += Math.cos(yaw) * h.x; }
       let back = 0;
       if (third) {
-        const far3 = V.thirdDistance * (1 - 0.35 * smooth(this.aiming)) * (flying(who) ? 2.6 : 1), right = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), e = this.eye, off = right.multiplyScalar(this.watching || !self.alive ? 0 : 0.55).addScaledVector(dir, -far3).addScaledVector(UP, 0.25);
+        const far3 = V.thirdDistance * (1 - 0.35 * smooth(this.aiming)), right = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), e = this.eye, off = right.multiplyScalar(this.watching || !self.alive ? 0 : 0.55).addScaledVector(dir, -far3).addScaledVector(UP, 0.25);
         let free = castRay(this.solids, e.x, e.z, e.y, off.x, off.z, off.y, 0.15)?.t ?? 1;
         // Stay inside the nets.
         for (const [from, by, half] of [[e.x, off.x, this.field.hx - 0.25], [e.z, off.z, this.field.hy - 0.25]]) if (Math.abs(from + by) > half) free = Math.min(free, Math.max(0, (Math.sign(by) * half - from) / by));
@@ -423,7 +424,7 @@ export class PaintView {
       }
       // Your head tilts along when you lean.
       cam.up.copy(UP);
-      if (!third) cam.up.add(new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(p.lean * 0.14 + this.hands.head.roll));
+      if (!third && !heli) cam.up.add(new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(p.lean * 0.14 + this.hands.head.roll));
       cam.lookAt(cam.position.clone().add(dir));
       this.aim = { yaw: look.yaw, pitch: look.pitch };
       if (third && self.alive) {
@@ -432,8 +433,9 @@ export class PaintView {
         let t = castRay(this.solids, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1;
         for (const [oid, o] of state.players) {
           if (oid === me || !o.alive) continue;
-          for (const part of bodyOf({ ...pos(oid, o), duck: o.duck, ride: o.ride }, 0.45)) t = Math.min(t, rayHit(part, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1);
+          for (const part of bodyOf({ ...pos(oid, o), duck: o.duck }, 0.45)) t = Math.min(t, rayHit(part, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1);
         }
+        for (const [oid, h] of state.helis) t = Math.min(t, rayHit(heliSolid(sky(oid, h)), c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1);
         const to = c.addScaledVector(d, Math.max(2 / far, t) * far).sub(want);
         this.aim = { yaw: Math.atan2(to.z, to.x), pitch: Math.atan2(to.y, Math.hypot(to.x, to.z)) };
       }
@@ -485,7 +487,7 @@ export class PaintView {
       a.x = at.x; a.y = at.y;
       a.flash = Math.max(0, a.flash - dt * 6);
       a.kick *= Math.exp(-16 * dt);
-      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive && !flying(p) || !!show)) && id !== hide && row < 7 && (!many || stands >= 0 || this.inView(at) && (this.inSight(at) ? (a.sight = this.time, true) : this.time - a.sight < 0.3));
+      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && row < 7 && (!many || stands >= 0 || this.inView(at) && (this.inSight(at) ? (a.sight = this.time, true) : this.time - a.sight < 0.3));
       if (!a.body.obj.visible) continue;
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 20);
@@ -574,9 +576,9 @@ export class PaintView {
   private clean(a: Actor): void { for (const m of a.blots) { m.removeFromParent(); (m.material as THREE.Material).dispose(); } a.blots = []; }
 
   /** What flies makes noise all the time: only the closest one of each, or your own. */
-  private hum(state: PaintState, pos: (id: string, p: Player) => Place, me: string, dt: number): void {
+  private hum(state: PaintState, sky: Air["sky"], me: string, dt: number): void {
     const c = this.camera.position; let heli = 0, jet = 0, fast = 1; this.chop -= dt; this.jet -= dt;
-    for (const [id, p] of state.players) if (p.alive && flying(p)) { const at = pos(id, p); heli = Math.max(heli, id === me ? 0.7 : 1 - Math.hypot(at.x - c.x, at.y - c.z, at.z - c.y) / 45); }
+    for (const [id, h] of state.helis) { const at = sky(id, h); heli = Math.max(heli, id === me ? 0.7 : 1 - Math.hypot(at.x - c.x, at.y - c.z, at.z - c.y) / 45); }
     for (const [id, m] of state.missiles) { const n = id === me ? 0.8 : 1 - Math.hypot(m.x - c.x, m.y - c.z, m.z - c.y) / 50; if (n > jet) { jet = n; fast = m.fast ? 1.35 : 1; } }
     if (state.phase !== "playing" || this.stage) return;
     if (heli > 0 && this.chop <= 0) { this.chop = 0.105; playTune("chop", heli * heli); }
@@ -691,10 +693,10 @@ export class PaintView {
       }
       case "hit": {
         const color = colorOf(state.players.get(f.by));
-        if (actor && !(p && flying(p))) { actor.flash = 1; actor.body.act("hit"); this.smear(actor, f.x, f.y, f.z, f.a, color); }
-        const air = !!p && flying(p); if (mine && !air) this.hands.hurt();
+        const air = !!f.air; if (actor && !air) { actor.flash = 1; actor.body.act("hit"); this.smear(actor, f.x, f.y, f.z, f.a, color); }
+        if (mine && !air) this.hands.hurt();
         if (air && Math.random() < 0.5) F.sparks(f.x, f.z, f.y, 4);
-        if (!mine || this.third) { this.drops.burst(f.x, f.z, f.y, 16, color, { a: f.a + Math.PI, cone: 2.6, speed: 4.4, up: 3.4, size: 0.1, life: 0.5 }); this.drops.burst(f.x, f.z, f.y, 5, color, { a: f.a + Math.PI, cone: 2.8, speed: 3.6, up: 3.2, size: 0.09, life: 0.5, thread: 1 }); }
+        if (!mine || this.third && !air) { this.drops.burst(f.x, f.z, f.y, 16, color, { a: f.a + Math.PI, cone: 2.6, speed: 4.4, up: 3.4, size: 0.1, life: 0.5 }); this.drops.burst(f.x, f.z, f.y, 5, color, { a: f.a + Math.PI, cone: 2.8, speed: 3.6, up: 3.2, size: 0.09, life: 0.5, thread: 1 }); }
         if (mine) F.shake(air ? 0.14 : Math.min(0.6, 0.2 + f.damage / 150));
         playWet("hit", mine || f.by === me ? 1 : near * 0.4, 1.1 - Math.min(3, f.damage / 25) * 0.08);
         break;

@@ -6,25 +6,23 @@ import type { ClassDef, Entry } from "./spec.ts";
 export const BALL_R = 0.09, GRENADE_R = 0.18;
 
 export const TALL = 1.6, SMALL = 1.05;
-/** What somebody does instead of walking: they steer a missile while their body stands there, or they are a helicopter. */
+/** What somebody does instead of walking: they steer a missile, or shoot from a helicopter. Their body stands there. */
 export const RIDE = { none: 0, missile: 1, heli: 2 } as const;
 /** How high and wide a helicopter is. Its place is where its skids are. */
 export const HELI_TALL = 2, HELI_R = 1.35;
-type Tall = { duck: number; ride?: number };
-export const flying = (p: { ride?: number }): boolean => p.ride === RIDE.heli;
-export const tallness = (p: Tall) => (flying(p) ? HELI_TALL : TALL + (SMALL - TALL) * p.duck);
-/** The gun of a helicopter hangs below it, so nothing of it is in your view. */
-export const eyeHeight = (p: Tall) => (flying(p) ? -0.1 : tallness(p) - 0.2);
-/** How far from its middle somebody can be touched. */
-export const widthOf = (p: { ride?: number }, radius: number): number => (flying(p) ? HELI_R : radius);
+/** Its gun hangs below it, so nothing of it is in your view. */
+export const HELI_EYE = -0.1;
+export const heliSolid = (h: { x: number; y: number; z: number }): Solid => makeSolid({ kind: "can", x: h.x, y: h.y, z0: h.z, z1: h.z + HELI_TALL, w: HELI_R * 2 });
+type Tall = { duck: number };
+export const tallness = (p: Tall) => TALL + (SMALL - TALL) * p.duck;
+export const eyeHeight = (p: Tall) => tallness(p) - 0.2;
 
-type Leaning = { x: number; y: number; z: number; aim: number; duck: number; lean: number; ride?: number };
+type Leaning = { x: number; y: number; z: number; aim: number; duck: number; lean: number };
 /** Where your eyes are, and where your paint leaves from. */
 export const eyeOf = (p: Leaning): { x: number; y: number; z: number } =>
   ({ x: p.x - Math.sin(p.aim) * p.lean, y: p.y + Math.cos(p.aim) * p.lean, z: p.z + eyeHeight(p) - Math.abs(p.lean) * 0.15 });
 /** The parts of a player that can be hit. When you lean, your head sticks out further than your feet. */
 export function bodyOf(p: Leaning, radius: number): Solid[] {
-  if (flying(p)) return [makeSolid({ kind: "can", x: p.x, y: p.y, z0: p.z, z1: p.z + HELI_TALL, w: widthOf(p, radius) * 2 })];
   const tall = tallness(p), part = (from: number, to: number, share: number) =>
     makeSolid({ kind: "can", x: p.x - Math.sin(p.aim) * p.lean * share, y: p.y + Math.cos(p.aim) * p.lean * share, z0: p.z + tall * from, z1: p.z + tall * to, w: radius * 2 });
   return Math.abs(p.lean) < 0.05 ? [part(0, 1, 0)] : [part(0, 0.35, 0.1), part(0.35, 0.65, 0.5), part(0.65, 1, 1)];
@@ -47,7 +45,6 @@ export const placedSolids = (s: Pick<PaintState, "barriers" | "turrets">): Bunke
 
 export interface MoveWorld {
   rules: Entry<"world">;
-  streaks: Entry<"streaks">;
   frozen: boolean;
   hx: number; hy: number;
   solids(): readonly BunkerSolid[];
@@ -74,29 +71,10 @@ export function floorAt(solids: readonly Solid[], x: number, y: number, z: numbe
  */
 export function stepPlayer(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number): void {
   if (!p.alive) return;
-  if (p.ride === RIDE.heli) return hover(p, cmd, world, dt);
   // Your body stays where it is and as it is, also when it was behind something low.
-  if (p.ride === RIDE.missile) cmd = { ...IDLE, aim: p.aim, pitch: p.pitch, duck: p.duck > 0.5 };
+  if (p.ride) cmd = { ...IDLE, aim: p.aim, pitch: p.pitch, duck: p.duck > 0.5 };
   walk(p, cmd, C, world, dt);
   if (!world.frozen) lean(p, cmd, world, dt);
-}
-
-/** A helicopter goes where you push it, slowly at first, and stays at one height. */
-function hover(p: Mover, cmd: Command, world: MoveWorld, dt: number): void {
-  const S = world.streaks;
-  p.aim = cmd.aim;
-  p.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
-  p.dashCd = Math.max(0, p.dashCd - dt);
-  if (world.frozen) return;
-  p.zoom = cmd.zoom ? Math.min(1, p.zoom + dt / 0.15) : Math.max(0, p.zoom - dt / 0.15);
-  const len = Math.max(1, Math.hypot(cmd.mx, cmd.my)), dx = (cmd.mx / len) * S.heliSpeed - p.mx, dy = (cmd.my / len) * S.heliSpeed - p.my, d = Math.hypot(dx, dy), k = d > S.heliAccel * dt ? (S.heliAccel * dt) / d : 1;
-  p.mx += dx * k; p.my += dy * k;
-  const x = p.x + p.mx * dt, y = p.y + p.my * dt;
-  p.x = Math.max(HELI_R - world.hx, Math.min(world.hx - HELI_R, x));
-  p.y = Math.max(HELI_R - world.hy, Math.min(world.hy - HELI_R, y));
-  if (p.x !== x) p.mx = 0;
-  if (p.y !== y) p.my = 0;
-  p.z += Math.max(-9 * dt, Math.min(9 * dt, S.heliHeight - p.z));
 }
 
 /** Leaning needs both feet on the ground, and stops at a wall. */

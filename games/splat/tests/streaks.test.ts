@@ -14,7 +14,7 @@ const DT = 1 / 60, FLAT = Array<string>(8).fill("............").join("\n");
 /** Everybody stands on an empty field of 24 by 16. */
 function setup(mode = "splatrace", ...ids: string[]) {
   const fx: Fx[] = [], content = defaultContent();
-  content.levels.test = { ...content.levels.towers, map: FLAT, mirror: false };
+  content.levels.test = { ...content.levels.speedball, map: FLAT, mirror: false };
   content.world.main.spawnShield = content.modes[mode].countdown = 0;
   const sim = new PaintSim({ content, emit: (f) => fx.push(f), rng: rngFrom(3) });
   sim.setLevel("test");
@@ -37,10 +37,11 @@ describe("streaks", () => {
     g.splat("a", "b", 3); expect(g.p("a").uav).toBeGreaterThan(0);
     g.splat("a", "b", 2); expect(g.p("a").held).toBe(1);
     g.splat("a", "b", 4, "sentry"); expect(g.p("a").streak).toBe(5); expect(g.p("a").kos).toBe(9);
-    g.splat("a", "b", 8); expect(g.p("a").held).toBe(15); expect(g.p("a").gold).toBe(true);
+    g.splat("a", "b", 8); expect(g.p("a").held).toBe(31); expect(g.p("a").gold).toBe(false);
+    g.splat("a", "b", 1); expect(g.p("a").gold).toBe(true);
     // Being splatted ends it, gives a bonus, and leaves you what you still had.
     g.splat("b", "a", 1);
-    expect(g.p("a")).toMatchObject({ streak: 0, gold: false, held: 15 }); expect(g.p("b").kos).toBe(3); expect(g.has("shutdown", { id: "b", n: 13 })).toBe(true);
+    expect(g.p("a")).toMatchObject({ streak: 0, gold: false, held: 31 }); expect(g.p("b").kos).toBe(3); expect(g.has("shutdown", { id: "b", n: 14 })).toBe(true);
   });
   test("a UAV lasts just as long when whoever called it is splatted, and shows enemies to the whole team", () => {
     const g = setup("teamsplat", "a", "b", "c", "d"), S = g.sim.content.streaks.main, mate = [...g.s.players].find(([id, p]) => id !== "a" && p.team === g.p("a").team)![0], foe = [...g.s.players].find(([, p]) => p.team !== g.p("a").team)![0];
@@ -61,7 +62,7 @@ describe("streaks", () => {
     for (const m of Object.values(M)) if (m.streaks && m.winBy === "kos" && m.goal === "splats") expect(m.koTarget).toBeGreaterThan(defaultContent().streaks.main.nukeAt);
     const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.on = false; g.splat("a", "b", 16);
     expect(g.p("a").streak).toBe(0); expect(g.s.nukeBy).toBe("");
-    expect(ladder(defaultContent().streaks.main).map((r) => r.reward)).toEqual(["uav", "drop", "sentry", "strike", "missile", "rain", "gold", "heli", "nuke"]);
+    expect(ladder(defaultContent().streaks.main).map((r) => r.reward)).toEqual(["uav", "drop", "sentry", "strike", "missile", "rain", "heli", "gold", "nuke"]);
   });
   test("a new match takes everything away", () => {
     const g = setup("splatrace", "a", "b"); g.splat("a", "b", 11); g.sim.startMatch();
@@ -92,11 +93,18 @@ describe("rewards", () => {
       const g = setup("splatrace", "a", "b"); g.put("a", 0, 0); g.put("b", 9, 0); g.p("a").held = 1;
       g.run(DT, { a: { use: 1 } }); expect(g.s.crates.size).toBe(1); expect(g.p("a").held).toBe(0);
       const c = [...g.s.crates.values()][0]; g.put(taker, c.x, c.y); g.p(taker).a.ammo = 1;
-      g.run(2.8); expect(g.has("pickup")).toBe(false);
+      const S = g.sim.content.streaks.main; g.run(S.dropFall - 0.2); expect(g.has("pickup")).toBe(false);
+      // Whoever called it has it to themselves for a while.
+      if (taker === "b") { g.run(S.dropHold); expect(g.has("pickup")).toBe(false); }
       g.run(0.4); expect(g.has("pickup", { id: taker, by: "a" })).toBe(true); expect(g.p(taker).a.ammo).toBeGreaterThan(1);
       expect(g.fx.filter((f) => (f.k === "earned" || (f.k === "called" && f.r !== "drop")) && f.id === taker).length).toBe(1);
       expect(g.p(taker).boost).toBe(false);
     }
+  });
+  test("a Paint Drop is for everybody when whoever called it has left", () => {
+    const g = setup("splatrace", "a", "b", "c"); g.put("a", 0, 0); g.put("b", 9, 0); g.put("c", -9, 0); g.p("a").held = 1; g.run(DT, { a: { use: 1 } });
+    const c = [...g.s.crates.values()][0]; g.put("b", c.x, c.y); g.run(g.sim.content.streaks.main.dropFall + 0.2); expect(g.has("pickup")).toBe(false);
+    g.sim.leaveMatch("a"); g.run(0.1); expect(g.has("pickup", { id: "b", by: "a" })).toBe(true);
   });
   test("a Paint Drop never has a nuke, another crate or what you have already, and the lower ones a bit more often", () => {
     const g = setup("splatrace", "a", "b"), n: Record<string, number> = {}, some = (p = g.p("a")) => (g.sim.rewards as any).surprise(p) as string;
@@ -174,32 +182,56 @@ describe("the missile you steer", () => {
 describe("the heli", () => {
   const USE = HELD.indexOf("heli") + 1;
   const fly = (mode?: string, ...more: string[]) => { const g = setup(mode, "a", "b", ...more); g.put("a", -8, 2); g.put("b", 6, 0); g.p("a").hp = 60; g.p("a").held = bitOf("heli"); g.run(DT, { a: { use: USE } }); return g; };
-  test("hovers above the field and shoots down", () => {
-    const g = fly(), S = g.sim.content.streaks.main; expect(g.p("a")).toMatchObject({ ride: RIDE.heli, hp: S.heliHealth, held: 0 });
-    g.run(1.5, { a: { mx: 1 } }); expect(g.p("a").z).toBeCloseTo(S.heliHeight, 0); expect(g.p("a").x).toBeGreaterThan(-4);
-    for (let i = 0; i < 240 && !g.p("b").falls; i++) { const a = g.p("a"), b = g.p("b"); g.run(DT, { a: { a: true, aim: Math.atan2(b.y - a.y, b.x - a.x), pitch: Math.atan2(b.z + 1 - a.z - 1, Math.hypot(b.x - a.x, b.y - a.y)) } }); }
+  const heli = (g: ReturnType<typeof fly>) => g.s.helis.get("a")!;
+  test("flies around the field by itself, while your body stands there", () => {
+    const g = fly(), S = g.sim.content.streaks.main, f = g.sim.field; expect(g.p("a")).toMatchObject({ ride: RIDE.heli, maxHp: 100, held: 0 }); expect(heli(g)).toMatchObject({ hp: S.heliHealth, maxHp: S.heliHealth });
+    let far = 0, x = heli(g).x, y = heli(g).y; const sides = new Set<string>();
+    for (let i = 0; i < 60 * 12; i++) { g.run(DT, { a: { mx: 1, jump: true, dash: true } }); const h = heli(g); far += Math.hypot(h.x - x, h.y - y); x = h.x; y = h.y; sides.add(`${x > 0}${y > 0}`); expect(Math.abs(x)).toBeLessThan(f.hx); expect(Math.abs(y)).toBeLessThan(f.hy); }
+    expect(far).toBeCloseTo(S.heliSpeed * 12, -1); expect(sides.size).toBe(4); expect(heli(g).z).toBeCloseTo(S.heliHeight, 1);
+    expect(g.p("a")).toMatchObject({ x: -8, y: 2, z: 0 });
+  });
+  test("shoots where you look", () => {
+    const g = fly(); g.run(1.5);
+    for (let i = 0; i < 240 && !g.p("b").falls; i++) { const a = heli(g), b = g.p("b"); g.run(DT, { a: { a: true, aim: Math.atan2(b.y - a.y, b.x - a.x), pitch: Math.atan2(b.z + 1 - a.z, Math.hypot(b.x - a.x, b.y - a.y)) } }); }
     expect(g.p("b").falls).toBe(1); expect(g.p("a")).toMatchObject({ kos: 1, streak: 0 });
   });
   test("takes more to shoot down when there are many enemies, but not for teammates", () => {
     const S = defaultContent().streaks.main, more = Array.from({ length: 11 }, (_, i) => `p${i}`);
-    expect(fly("splatrace", ...more.slice(0, 4)).p("a").maxHp).toBe(S.heliHealth);
-    expect(fly("splatrace", ...more).p("a").maxHp).toBe(S.heliHealth + 7 * S.heliCrowd);
-    expect(fly("teamsplat", ...more.slice(0, 10)).p("a").maxHp).toBe(S.heliHealth + S.heliCrowd);
+    expect(heli(fly("splatrace", ...more.slice(0, 4))).maxHp).toBe(S.heliHealth);
+    expect(heli(fly("splatrace", ...more)).maxHp).toBe(S.heliHealth + 7 * S.heliCrowd);
+    expect(heli(fly("teamsplat", ...more.slice(0, 10))).maxHp).toBe(S.heliHealth + S.heliCrowd);
   });
-  test("puts you back where you were after its time, or when you get out", () => {
+  test("ends after its time, or when you get out", () => {
     for (const early of [false, true]) {
       const g = fly(), S = g.sim.content.streaks.main; g.run(0.5, { a: { use: USE } }); expect(g.p("a").ride).toBe(RIDE.heli);
-      g.run(1, { a: { mx: 1 } }); if (early) g.run(DT, { a: { use: USE } }); else g.run(S.heliTime - 1.4);
-      expect(g.p("a")).toMatchObject({ ride: RIDE.none, x: -8, y: 2, z: 0, maxHp: 100 }); expect(g.p("a").hp).toBeGreaterThanOrEqual(60); expect(g.p("a").hp).toBeLessThan(75); expect(g.p("a").shield).toBeGreaterThan(1);
+      g.run(1); if (early) g.run(DT, { a: { use: USE } }); else g.run(S.heliTime - 1.4);
+      expect(g.p("a")).toMatchObject({ ride: RIDE.none, x: -8, y: 2, z: 0, maxHp: 100 }); expect(g.s.helis.size).toBe(0);
+      g.run(0.5, { a: { mx: 1 } }); expect(g.p("a").x).toBeGreaterThan(-7);
     }
   });
-  test("can be shot down, but not by one hit, and that is a splat", () => {
+  test("can be shot down, but not by one hit, and whoever was in it stays alive", () => {
     for (const mode of ["splatrace", "realistic"]) {
-      const g = fly(mode); g.run(1); const { x, y, z } = g.p("a"), w = g.sim.content.weapons.longshot;
-      g.sim.shoot("b", "longshot", w, x - 6, y, z + 1, 0, 0); g.run(0.2); expect(g.p("a").hp, mode).toBeLessThan(g.p("a").maxHp); expect(g.p("a").alive).toBe(true);
-      g.splat("b", "a", 1); expect(g.p("a")).toMatchObject({ alive: false, ride: RIDE.none }); expect(g.p("b").kos).toBe(1); expect(g.has("crash", { id: "a" })).toBe(true);
-      g.sim.spawn("a"); expect(g.p("a")).toMatchObject({ z: 0, ride: RIDE.none, hp: g.p("a").maxHp }); expect(g.p("a").maxHp).toBeLessThan(200);
+      const g = fly(mode), w = g.sim.content.weapons.longshot; g.run(1); const hp = g.p("a").hp, shoot = () => { const { x, y, z } = heli(g); g.sim.shoot("b", "longshot", w, x - 6, y, z + 1, 0, 0); g.run(0.2); };
+      shoot(); expect(heli(g).hp, mode).toBe(heli(g).maxHp - w.damage); expect(g.has("hit", { id: "a", air: true })).toBe(true); expect(g.has("crash")).toBe(false);
+      heli(g).hp = 1; shoot(); expect(g.s.helis.size).toBe(0); expect(g.has("crash", { id: "a", by: "b" })).toBe(true);
+      expect(g.p("a")).toMatchObject({ alive: true, ride: RIDE.none, falls: 0 }); expect(g.p("a").hp).toBeGreaterThanOrEqual(hp); expect(g.p("b").kos).toBe(0); expect(g.has("out")).toBe(false);
     }
+  });
+  test("is over when your body is splatted", () => {
+    const g = fly(); g.run(1); g.p("a").hp = 5; const { x, y } = g.p("a"); g.sim.shoot("b", "longshot", g.sim.content.weapons.longshot, x + 5, y, 1, Math.PI, 0); g.run(0.2);
+    expect(g.p("a")).toMatchObject({ alive: false, ride: RIDE.none }); expect(g.s.helis.size).toBe(0); expect(g.p("b").kos).toBe(1); expect(g.has("crash")).toBe(false);
+  });
+  test("an explosion and a sentry hurt it, but not that of a teammate", () => {
+    for (const [mode, hurts] of [["splatrace", true], ["teamsplat", false]] as const) {
+      const g = fly(mode, "c"), boom = g.sim.content.weapons.missile; g.run(1); g.p("c").team = g.p("a").team; const { x, y, z } = heli(g);
+      g.sim.explode(x, y, z - 0.5, "missile", boom, "c"); expect(heli(g)?.hp !== heli(g)?.maxHp, mode).toBe(hurts);
+    }
+    const g = fly(); g.run(1); g.put("a", -11, -7); const { x, y } = heli(g); g.put("b", Math.max(-9, Math.min(9, x)), y); g.p("b").held = bitOf("sentry"); g.run(DT, { b: { use: 2 } });
+    g.p("a").shield = 99; g.run(4); expect(heli(g).hp).toBeLessThan(heli(g).maxHp);
+  });
+  test("two of them never meet", () => {
+    const g = fly("splatrace", "c"); g.run(3); g.p("c").held = bitOf("heli"); g.run(DT, { c: { use: USE } });
+    for (let i = 0; i < 60 * 15; i++) { g.run(DT); const [a, b] = [...g.s.helis.values()]; expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(5); }
   });
   test("waits when the sky is full, or when you carry a flag", () => {
     const g = fly("splatrace", "c", "d"); for (const id of ["c", "d"]) { g.p(id).held = bitOf("heli"); g.run(DT, { [id]: { use: USE } }); }
@@ -207,9 +239,10 @@ describe("the heli", () => {
     const h = setup("flags", "a", "b"); h.sim.startMatch(); h.run(DT); [...h.s.flags.values()][0].by = "a"; h.p("a").held = bitOf("heli"); (h.sim.rewards as any).use("a", h.p("a"), USE);
     expect(h.p("a").ride).toBe(RIDE.none); expect(h.has("denied", { id: "a", why: "flag" })).toBe(true);
   });
-  test("keeps flying when you choose another class, and a new match ends it", () => {
-    const g = fly(); g.sim.setClass("a", "sniper"); expect(g.p("a")).toMatchObject({ ride: RIDE.heli, hp: g.sim.content.streaks.main.heliHealth });
-    g.sim.startMatch(); expect(g.p("a").ride).toBe(RIDE.none); expect(g.p("a").z).toBeLessThan(3); expect(g.p("a").maxHp).toBeLessThan(200);
+  test("keeps flying when you choose another class, and ends with the match or when you leave", () => {
+    const g = fly(); g.sim.setClass("a", "sniper"); expect(g.p("a").ride).toBe(RIDE.heli); expect(g.s.helis.size).toBe(1);
+    g.sim.startMatch(); expect(g.p("a").ride).toBe(RIDE.none); expect(g.s.helis.size).toBe(0);
+    const h = fly(); h.sim.leaveMatch("a"); h.run(DT); expect(h.s.helis.size).toBe(0);
   });
   test("bots fly both, and shoot helicopters down", () => {
     const splats: Record<string, number> = {}; let down = 0;
@@ -217,7 +250,7 @@ describe("the heli", () => {
     sim.content.modes.teamsplat.koTarget = 999; sim.content.modes.teamsplat.timeLimit = 0;
     // Whether they get it down depends on their classes. Here it is about whether they try.
     sim.content.streaks.main.heliHealth = 300;
-    sim.setMode("teamsplat"); sim.setLevel("town"); sim.setBots(8); sim.startMatch();
+    sim.setMode("teamsplat"); sim.setLevel("street"); sim.setBots(8); sim.startMatch();
     for (let i = 0; i < 60 * 240; i++) { if (i % 900 === 0) { const all = [...sim.state.players.values()].filter((p) => p.alive && !p.ride), p = all[(i / 900) % all.length]; if (p) p.held |= bitOf(i % 1800 ? "heli" : "missile"); } sim.tick(DT); }
     expect(splats.missile).toBeGreaterThan(0); expect(splats.heli).toBeGreaterThan(0); expect(down).toBeGreaterThan(0);
   }, 60000);

@@ -8,7 +8,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 const DT = 1 / 60;
 function setup(rows: string[], ...ids: string[]) {
   const content = defaultContent();
-  content.levels.test = { ...content.levels.towers, map: rows.join("\n"), mirror: false };
+  content.levels.test = { ...content.levels.speedball, map: rows.join("\n"), mirror: false };
   content.world.main.spawnShield = 0;
   const sim = new PaintSim({ content, rng: rngFrom(2) });
   sim.setMode("practice"); sim.setLevel("test");
