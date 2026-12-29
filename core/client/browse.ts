@@ -5,6 +5,7 @@ import { GAMES, count, roundImage } from "./games.ts";
 import { menuSounds } from "./menu-sounds.ts";
 import { MACHINES } from "./places.ts";
 import { save, saved } from "./player.ts";
+import type { Way } from "./steer.ts";
 import { LEFT, icon } from "./wardrobe.ts";
 
 /** Something to play from the menu: a big game, or one round of a collection. */
@@ -37,9 +38,9 @@ export class Browser {
     const before = saved("machine");
     this.groups.forEach((g, i) => { const k = g.picks.findIndex((p) => p.key === before); if (k >= 0) { this.group = i; this.at[i] = k; } });
     this.people = this.groups.map(() => el("i"));
-    this.tabs = this.groups.map((g, i) => el("button", { className: "tab", onclick: () => { if (i === this.group) return; menuSounds.press(); this.turnTo(i); } }, el("b", {}, g.name), el("small", {}, g.say), this.people[i]));
+    this.tabs = this.groups.map((g, i) => el("button", { className: "set", onclick: () => { if (i === this.group) return; menuSounds.press(); this.turnTo(i); } }, el("b", {}, g.name), el("small", {}, g.say), this.people[i]));
     this.root = el("section", { className: "free" },
-      el("header", {}, el("button", { className: "candy round back", ariaLabel: "Back", onclick: () => on.back() }, icon(LEFT)), el("nav", { className: "tabs" }, ...this.tabs)),
+      el("header", {}, el("button", { className: "candy round back", ariaLabel: "Back", onclick: () => on.back() }, icon(LEFT)), el("nav", { className: "sets" }, ...this.tabs)),
       this.shelf, el("div", { className: "chosen" }, this.cover, el("div", { className: "about" }, this.name, this.about, this.busy), this.play));
     this.fill();
     addEventListener("resize", () => this.pave());
@@ -66,6 +67,14 @@ export class Browser {
     setText(this.busy, !this.now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${this.list === SMALL ? `in ${GAMES[this.pick.room].name} now, join them` : playing ? "playing now" : "in the lobby"}` : "");
   }
 
+  /** To the group next to this one. */
+  turn(d: -1 | 1): boolean { const i = this.group + d; if (!this.tabs[i]) return false; const there = this.root.contains(document.activeElement); menuSounds.press(); this.turnTo(i); if (there) (this.tabs.includes(document.activeElement as HTMLButtonElement) ? this.tabs[i] : this.first).focus({ preventScroll: true }); return true; }
+  /** Left and right on the names of the groups go to the other one, where the nearest button would be a game. Down goes back to the one you chose. */
+  way(w: Way): boolean {
+    if (!this.tabs.includes(document.activeElement as HTMLButtonElement)) return false;
+    if (w === "down") { this.first.focus({ preventScroll: true }); this.first.scrollIntoView({ block: "nearest" }); return true; }
+    return w === "left" ? this.turn(-1) : w === "right" && (this.turn(1) || true);
+  }
   private turnTo(i: number): void { this.group = i; this.fill(); this.pave(); this.shelf.scrollTop = 0; this.choose(this.at[i]); this.first.scrollIntoView({ block: "nearest" }); this.news(this.now); }
   /** The first click or tap chooses, so the way to Play may lead over other games. The second one starts. */
   private fill(): void {

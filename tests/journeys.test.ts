@@ -257,7 +257,9 @@ there("the main menu shows every game", async () => {
   };
   await shown(single.filter((id) => !sets.includes(id)).map(pageOf));
   await page.screenshot({ path: "test-results/big-games.png" });
-  await page.getByRole("button", { name: /^Minigames/ }).click();
+  // With only the arrow keys: up to the names of the groups, and to the other one.
+  for (const key of ["ArrowUp", "ArrowRight"]) await page.keyboard.press(key);
+  await page.locator(".set.on", { hasText: "Minigames" }).waitFor();
   await shown(small.map((s) => s.href));
   await page.screenshot({ path: "test-results/minigames-list.png" });
   // One click chooses, and Play goes there. That the lobby then has that one on the card is in pages.test.ts.

@@ -171,7 +171,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") leave();
 });
 function leave(): void { if (uninvite()) menuSounds.back(); else if (full) { menuSounds.back(); more(false); } else if (page === "free" || (page === "you" && !newHere)) { menuSounds.back(); show("home"); } }
-steer({ root: () => openPane() ?? invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => openPane()?.querySelector<HTMLElement>(".close") ?? (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? browser.first : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: close });
+/** The games are what the keys steer now, and nothing is on top of them. */
+const onGames = () => page === "free" && !full && !invited() && !openPane();
+steer({ root: () => openPane() ?? invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => openPane()?.querySelector<HTMLElement>(".close") ?? (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? browser.first : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: close, way: (w) => onGames() && browser.way(w), turn: (d) => { if (onGames()) browser.turn(d); } });
 dress();
 if (back) { begun = true; tune.play(); }
 show(back ? before === "free" || before === "you" ? before : "home" : "title");
