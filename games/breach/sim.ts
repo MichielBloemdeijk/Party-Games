@@ -490,11 +490,12 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private coreless = new Set<number>();
   private rage(team: number): number { return this.furious(team) ? this.rules.fury : this.state.safe < 1 && this.coreless.has(team) && this.coreless.size < this.cave.teams ? this.rules.standFury : 1; }
 
-  hurt(id: string, damage: number, by: string, kx = 0, ky = 0): void {
+  /** An arrow gets nothing from the rage of who shot it, or else losing your core would be good for somebody with a bow. */
+  hurt(id: string, damage: number, by: string, kx = 0, ky = 0, arrow = false): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
     if (!p?.alive || (p.guard > 0 && p.hp > 0) || !m || this.state.phase !== "playing" || calm(this.state, this.mode.prepare, this.rules)) return;
     const from = this.state.players.get(by);
-    if (from && from !== p) damage *= this.rage(from.team);
+    if (from && from !== p && !arrow) damage *= this.rage(from.team);
     damage *= 1 - Math.min(0.95, this.power("armour", p.armour));
     p.hp -= damage;
     p.vx += kx; p.vy += ky;
@@ -720,7 +721,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
           this.show({ k: "clink", x: f.x, y: f.y }, f.x, f.y); gone = true; break; }
         for (const [pid, p] of s.players) {
           if (!p.alive || !p.inGame || p.team === a.team || Math.hypot(p.x - f.x, p.y - f.y) > RADIUS + 0.1) continue;
-          { const k = this.rules.arrowKnock / Math.hypot(a.vx, a.vy); this.hurt(pid, f.damage, a.owner, a.vx * k, a.vy * k); }
+          { const k = this.rules.arrowKnock / Math.hypot(a.vx, a.vy); this.hurt(pid, f.damage, a.owner, a.vx * k, a.vy * k, true); }
           gone = true;
           break;
         }

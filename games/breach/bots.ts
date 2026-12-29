@@ -36,7 +36,7 @@ export type Type = "builder" | "rusher" | "mixed" | "archer";
 /** What each type saves for. */
 const WISHES: Record<Type, Kind[]> = {
   builder: ["pick", "bow", "armour", "sword", "bow", "armour", "bow", "sword", "armour", "sword", "pick", "bomb"],
-  rusher: ["pick", "sword", "armour", "sword", "bow", "armour", "pick", "bomb", "bomb"],
+  rusher: ["pick", "sword", "bow", "armour", "sword", "armour", "pick", "bomb", "bomb"],
   mixed: ["pick", "sword", "armour", "bow", "sword", "armour", "pick", "bomb"],
   archer: ["pick", "bow", "bow", "armour", "sword", "bow", "armour", "armour", "sword", "pick", "bomb", "bomb"],
 };
@@ -164,8 +164,8 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
   return cmd;
 }
 
-/** Goes slowly at a fort: archers always, and others after they were knocked out twice, or when they can't come back for ever. */
-const careful = (sim: BreachSim, p: Player, b: Brain): boolean => typeOf(sim, p, b.nature) === "archer" || !(sim.state.cores[p.team] > 0) || p.falls - b.fell >= 2;
+/** Goes slowly at a fort: archers always, and others after they were knocked out once, or when they can't come back for ever. */
+const careful = (sim: BreachSim, p: Player, b: Brain): boolean => typeOf(sim, p, b.nature) === "archer" || !(sim.state.cores[p.team] > 0) || p.falls > b.fell;
 /** The closest turret of somebody else that an arrow can reach. */
 function turretInSight(sim: BreachSim, p: Player, known: Uint8Array): { x: number; y: number } | undefined {
   const { w } = sim.cave, far = Math.min(sim.rules.arrowRange - 0.6, 8.5), px = Math.floor(p.x), py = Math.floor(p.y);
@@ -279,7 +279,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   // The last stand is in the middle, so whoever builds makes a nest there. Archers only want something to stand behind.
   const last = open && now > sim.mode.prepare + sim.mode.fight - 11, heart = { x: w / 2, y: h / 2 }, inMiddle = Math.hypot(p.x - heart.x, p.y - heart.y) < 5;
   if (last && (builder || type === "archer") && near > 4) {
-    const guards = countAround(sim, p.team, "turret", heart.x, heart.y, 7), nest = builder && guards < 4 && canPay("turret") && (guards < 2 || countAround(sim, p.team, "barricade", heart.x, heart.y, 7) > 2) ? "turret" : countAround(sim, p.team, "barricade", heart.x, heart.y, 7) < 6 && canPay("barricade") ? "barricade" : undefined;
+    const guards = countAround(sim, p.team, "turret", heart.x, heart.y, 7), nest = builder && guards < 2 && canPay("turret") ? "turret" : countAround(sim, p.team, "barricade", heart.x, heart.y, 7) < 6 && canPay("barricade") ? "barricade" : undefined;
     if (nest && plenty(nest)) {
       if (!inMiddle) return go(middle);
       for (let n = 0; n < 8; n++) { const a = sim.rng() * 7, x = p.x + Math.cos(a) * 1.7, y = p.y + Math.sin(a) * 1.7; if (!sim.whyNot(p, nest, x, y)) return place(nest, x, y); }
@@ -304,9 +304,11 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     if (first) {
       const mates = crew.filter((o) => o.alive && Math.hypot(o.x - own.x, o.y - own.y) < 7).length, far = (q: { x: number; y: number }) => Math.hypot(q.x - first.x, q.y - first.y);
       const ring = fort(mid).filter(([k]) => k !== "spikes").map(([, x, y]) => spot(p.team, x + 0.5, y + 0.5));
+      // With enough of them inside, they fight next to their turrets. A wall is for when you are with fewer, or while they are still outside.
+      const brawl = there.length <= mates && Math.hypot(first.x - own.x, first.y - own.y) < 7.5 && p.hp > sim.rules.health * 0.35;
       // In your own wall no sword or arrow gets to you, and you do get to them. So take the wall closest to them that nobody stands in yet.
       const cover = ring.filter((q) => isBuilt(known[cell(q.x, q.y)], "barricade") && !crew.some((o) => o !== p && o.alive && Math.hypot(o.x - q.x, o.y - q.y) < 0.6)).sort((q, o) => far(q) - far(o))[0];
-      if (cover) { b.hide = true; return go(cell(cover.x, cover.y)); }
+      if (cover && !brawl) { b.hide = true; return go(cell(cover.x, cover.y)); }
       // Too many of them and no wall left: put one up, on the other side of the core.
       if (there.length > mates) {
         const safest = ring.filter((q) => known[cell(q.x, q.y)] === CELL.FLOOR).sort((q, o) => far(o) - far(q))[0];
@@ -346,8 +348,8 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     // Turrets first. After that a fort wants its walls before better gear, and a builder among others does not.
     const goal = guns < nests ? (pile[2] > 0 ? next("turret") : undefined) : holds ? undefined : wish && next(wish), spare = (k: Kind) => canPay(k) && plenty(k) && (k === "turret" && guns < nests || next(k)!.cost.every((much, n) => !much || pile[n] - much >= (goal?.cost[n] ?? 0)));
     const free = fort(mid).map(([kind, x, y]) => ({ kind, ...spot(p.team, x + 0.5, y + 0.5) })).filter((q) => known[cell(q.x, q.y)] === CELL.FLOOR && spare(q.kind));
-    // Everybody takes another place.
-    const at = free[Math.min(free.length - 1, crew.indexOf(p) % 3)];
+    // Every builder takes another place.
+    const at = free[Math.min(free.length - 1, crew.filter((o) => typeOf(sim, o, 0) === "builder").indexOf(p) % 3)] ?? free[0];
     if (at) {
       if (!sim.whyNot(p, at.kind, at.x, at.y)) return place(at.kind, at.x, at.y);
       if (Math.hypot(at.x - p.x, at.y - p.y) > sim.rules.buildReach - 0.6) return go(homeRow);
