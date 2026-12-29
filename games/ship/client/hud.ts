@@ -103,6 +103,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}${hintsNow()}`;
     $("say").hidden = !$("say").textContent;
     setText($("hint"), touch || padOn() || locked || free || p.seat || says ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
+    setText(this.way.lastElementChild as HTMLElement, padOn() ? hint("Left click") : "Tab");
     const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
     const table = at && !!aim && ship.pieces.get(String((aim.order as { id?: string }).id))?.what === "holo";
@@ -115,7 +116,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}${hintsNow()}`;
     if (key !== this.where) {
       this.where = key;
       // A controller has a button for standing up and for the helm. The others are chosen with the stick.
-      const pad = padOn(), mark = (k: string) => k === "stand" ? hint("Q") : pad ? (k === "helm" ? hint("E") : "") : KEYS[k] ?? "4", more = pad && list.some(([k]) => !mark(k));
+      const pad = padOn(), mark = (k: string) => k === "stand" ? hint("Q") : pad ? (k === "helm" ? hint("E") : "") : KEYS[k] ?? "4", more = pad && !free && list.some(([k]) => !mark(k));
       this.acts.replaceChildren(...(more && !touch ? [el("kbd", { className: "more" }, hint("Left click"))] : []), ...(free ? [] : list.map(([k, text]) => el("button", { onclick: (e) => { this.desk.order((k === "planet" ? { k, id: me } : { k }) as never); (e.currentTarget as HTMLElement).blur(); } }, sign(DRAWN[k] ?? "star"), el("span", {}, text), ...(touch || !mark(k) ? [] : [el("kbd", {}, mark(k))])))));
     }
     const wreck = pilot ? [...state.wrecks.values()][0] : undefined, part = wreck && [...wreck.rooms.values()][0], loot = part && partOf(part.part).name.toLowerCase();

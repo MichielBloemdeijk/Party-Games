@@ -1,4 +1,4 @@
-import { aimStick, padKeys, padOn, stick } from "../../../core/client/pad.ts";
+import { aimStick, findPad, menuButtons, padKeys, padOn, stick } from "../../../core/client/pad.ts";
 import { steer } from "../../../core/client/steer.ts";
 import type { Looker } from "./input.ts";
 import type { Tools } from "./tools.ts";
@@ -10,6 +10,8 @@ import type { Tools } from "./tools.ts";
  */
 padKeys("ship", [["Jump, ram, use a box", "Space", 0], ["Use", "KeyE", 2], ["Glove, put down, ram", "KeyF", 7], ["Round menu", "KeyC", 3], ["Stand up, go back", "KeyQ", 1], ["Buttons on the screen", "MouseLeft", 4], ["Undo", "KeyZ", 5], ["Take away", "Delete", 6]]);
 
+/** While you build, the lowest and the right button are yes and back, the same way around as in the menu of this controller. */
+export function yesAndBack(): [yes: "Space" | "Q", back: "Space" | "Q"] { const pad = findPad(); return pad && menuButtons(pad)[0] === 0 ? ["Space", "Q"] : ["Q", "Space"]; }
 /** A window or a row of buttons that the stick goes through. `first` are the buttons to begin with, the best one first. */
 export interface Place { root: HTMLElement; first: string; back(): void; /** They come in one by one, so wait for them. */ waits?: boolean }
 /** How fast you look around, in radians per second, and how fast the dot goes, in screens per second. */
@@ -51,7 +53,7 @@ export class Pads {
     if (!padOn()) return null;
     const over = this.over(); if (over !== undefined) return over;
     const back = () => { this.picks = false; };
-    return !this.picks ? null : this.tools.mode ? { root: document.getElementById("tray")!, first: ".r, button", back } : { root: document.body, first: "#turn, #acts button, #loot, #bar button", back };
+    return !this.picks ? null : this.tools.mode ? { root: document.getElementById("tray")!, first: ".r, button", back } : { root: document.body, first: "#turn, #way, #acts button, #loot, #bar button", back };
   }
   /** The stick is busy with buttons, so nobody walks. */
   get busy(): boolean { return !!this.place(); }
@@ -72,6 +74,12 @@ export class Pads {
   }
   /** The trigger, while you build: puts down, chooses, or picks up what is at the dot. */
   pull(): void { const t = this.tools; if (!t.paper && !t.pop.page) t.pull(this.dot.x * innerWidth, this.dot.y * innerHeight); }
+  /** Yes or back, while you build. Returns false when this key means something else now. */
+  answer(code: string): boolean {
+    const t = this.tools; if (!padOn() || !t.free || (code !== "Space" && code !== "KeyQ")) return false;
+    if (code.replace("Key", "") === yesAndBack()[0]) this.pull(); else t.back();
+    return true;
+  }
   /** The cross turns and stretches what you hold, and from outside it zooms. Returns false when it may walk. */
   arrow(code: string, again = false): boolean {
     const t = this.tools, side = code === "ArrowRight" ? 1 : code === "ArrowLeft" ? -1 : 0, up = code === "ArrowUp" ? 1 : code === "ArrowDown" ? -1 : 0;

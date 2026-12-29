@@ -49,8 +49,8 @@ export class Controls {
   onLock: (on: boolean) => void = () => {};
   /** Pressing the mouse button while it is caught. */
   onUse: (button: number) => void = () => {};
-  /** The cross of a controller may do something else than walk. Returns true when it did. */
-  onArrow: (code: string) => boolean = () => false;
+  /** The cross and the lowest button of a controller may do something else than walk and jump. Returns true when they did. */
+  onPad: (code: string) => boolean = () => false;
   private held = new Set<string>();
   private tapped = new Set<string>();
   private canvas: HTMLElement;
@@ -62,7 +62,7 @@ export class Controls {
     addEventListener("keydown", (e) => {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const a = BINDS[e.code];
-      if (/^Arrow/.test(e.code) && !e.repeat && this.onArrow(e.code)) { e.preventDefault(); return; }
+      if (/^(Arrow|Space)/.test(e.code) && !e.repeat && this.onPad(e.code)) { e.preventDefault(); return; }
       if (a) { e.preventDefault(); if (!e.repeat) { this.held.add(a); this.tapped.add(a); } } else if (!e.repeat || /Bracket|Minus|Equal/.test(e.code)) { if (e.code === "Tab") e.preventDefault(); this.onKey(e.code); }
     });
     addEventListener("keyup", (e) => this.held.delete(BINDS[e.code]));

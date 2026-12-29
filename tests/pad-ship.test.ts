@@ -112,12 +112,12 @@ test.skipIf(!browser)("somebody walks, sticks, builds and visits with a controll
   await page.waitForTimeout(500); await shot(page, "prizes"); await press(page, B);
   // The menu opens, and goes away again.
   await press(page, PLUS); await page.locator("#menu").waitFor(); await press(page, B); await page.locator("#menu").waitFor({ state: "hidden" });
-  // Shake: somebody grabs you, and a seat flies.
+  // A seat flies.
   await page.evaluate(() => (window as any).ship.order({ k: "pilot" }));
   await page.waitForFunction(() => { const s = (window as any).ship; return s.state.players.get(s.me).seat > 0; });
   await lean(page, 0, -1, 0, 0); await page.waitForFunction(() => { const s = (window as any).ship; return s.state.ships.get(s.me).burn; }); await lean(page, 0, 0, 0, 0);
   await page.waitForTimeout(800); await shot(page, "fly");
-  await press(page, B); await page.waitForFunction(() => { const s = (window as any).ship; return !s.state.players.get(s.me).seat; });
+  await press(page, A); await page.waitForFunction(() => { const s = (window as any).ship; return !s.state.players.get(s.me).seat; });
   expect(errors).toEqual([]);
 });
 

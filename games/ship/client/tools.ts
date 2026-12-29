@@ -18,6 +18,7 @@ import type { Progress } from "../showcase.ts";
 import type { Content, Rules } from "../spec.ts";
 import { asShip } from "./home.ts";
 import type { Hands, Looker } from "./input.ts";
+import { yesAndBack } from "./pads.ts";
 import { Popit, icon, type Pop } from "./popit.ts";
 import { note, tick, unpeel } from "./sounds.ts";
 import { partName, type Pictures } from "./pictures.ts";
@@ -203,7 +204,7 @@ export class Tools implements Hands, Pop {
   /** What a finger points at. It is thick, so a small piece right next to it counts too. */
   private feel(x: number, y: number): Hit | null {
     const h = this.ray(x, y);
-    if (!this.thumbs || h?.kind === "piece") return h;
+    if ((!this.thumbs && !padOn()) || h?.kind === "piece") return h;
     for (const r of [12, 24]) for (let i = 0; i < 8; i++) { const q = this.ray(x + Math.cos(i * 0.785) * r, y + Math.sin(i * 0.785) * r); if (q?.kind === "piece" && (!h || q.far < h.far + 0.6)) return q; }
     return h;
   }
@@ -252,8 +253,13 @@ export class Tools implements Hands, Pop {
   get holds(): boolean { return this.mode === "stick" ? this.art > 0 : this.builds && (!!this.fresh || this.chosen?.kind === "piece"); }
   /** Do you carry a piece that was there already? */
   get carries(): boolean { return this.dragging; }
-  /** The trigger of a controller. On what you chose it picks that up, and the next time it puts it down. */
-  pull(x: number, y: number): void { if (this.dragging) this.drop(); else if (this.grab(x, y)) this.key = ""; else this.tap(x, y); }
+  /** The trigger of a controller. It picks up what you chose, wherever you look, and the next time it puts that down. Another piece at the dot is chosen first. */
+  pull(x: number, y: number): void {
+    if (this.dragging) { this.drop(); return; }
+    const c = this.chosen, h = this.builds && !this.fresh && c?.kind === "piece" ? this.feel(x, y) : null;
+    if (c?.kind !== "piece" || !this.builds || this.fresh || (h?.kind === "piece" && h.id !== c.id)) { this.tap(x, y); return; }
+    this.hold0 = [0, 0]; this.dragging = true;
+  }
   /** One step to the side or in size, with the cross of a controller. */
   nudge(side: number, up: number, again: boolean): void {
     if (this.mode === "stick") { this.spin -= side * (Math.PI / 24); if (up) this.grow(up); return; }
@@ -560,7 +566,7 @@ export class Tools implements Hands, Pop {
   private buttons(name: string, there: boolean): HTMLElement {
     const does: [string, string][] = this.mode === "stick" ? (this.art ? [["F", "Stick it on"], ["Z", "Undo"]] : [["F", "Peel one off"], ["Z", "Undo"]])
       : this.holds ? [["F", there ? (this.dragging ? "Let go" : "Pick it up") : "Put it down"], ["Delete", there ? "Take away" : "Put it back"], ["Z", "Undo"]] : [["F", "Choose"], ["Z", "Undo"]];
-    return el("p", { className: "pads" }, ...(name ? [name] : []), ...does.map(([key, text]) => el("span", {}, el("kbd", {}, hint(key)), text)), ...(this.holds ? [el("span", {}, el("kbd", {}, "D-pad"), "Turn, size")] : this.round ? [el("span", {}, el("kbd", {}, "D-pad"), "Closer")] : []), el("span", {}, el("kbd", {}, hint("Left click")), "More"), el("span", {}, el("kbd", {}, hint("Q")), "Back"));
+    return el("p", { className: "pads" }, ...(name ? [name] : []), ...does.map(([key, text]) => el("span", {}, el("kbd", {}, hint(key)), text)), ...(this.holds ? [el("span", {}, el("kbd", {}, "D-pad"), "Turn, size")] : this.round ? [el("span", {}, el("kbd", {}, "D-pad"), "Closer")] : []), el("span", {}, el("kbd", {}, hint("Left click")), "More"), el("span", {}, el("kbd", {}, hint(yesAndBack()[1])), "Back"));
   }
 
   /** The round buttons under your hand. */

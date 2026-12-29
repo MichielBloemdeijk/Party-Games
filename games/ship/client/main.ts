@@ -215,7 +215,7 @@ const pads = new Pads(look, tools, () => {
   if (tools.paper) return { root: panel, first: ".berth, .sight, .tile, .go, button:not(.close)", back: () => { tools.back(); } };
   return tools.pop.page ? { root: popit, first: ".it.on, .it", waits: true, back: () => { tools.back(); } } : undefined;
 });
-controls.onArrow = (code) => !menu.visible && pads.arrow(code);
+controls.onPad = (code) => !menu.visible && !derby.on && (pads.answer(code) || pads.arrow(code));
 // A controller needs no mouse, and then nothing has to be caught.
 addEventListener("pad-on", () => { if (controls.locked) { meant = true; controls.unlock(); } });
 const returnButton = el("button", { className: "prize-return", onclick: () => stopCloseup() }, "Back to walking");
@@ -258,7 +258,7 @@ const key = (code: string): void => {
   if (padOn()) {
     if (code === "MouseLeft") { pads.pick(); return; }
     // With something in your hand the same buttons do what building needs. The tray says so.
-    if (tools.free && code === "KeyQ") { tools.back(); return; }
+    if (pads.answer(code)) return;
     if (tools.free && code === "KeyC") { tools.set("pop"); return; }
     if (tools.free && (code === "KeyE" || code === "KeyF")) { pads.pull(); return; }
   }
