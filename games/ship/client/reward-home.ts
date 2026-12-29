@@ -1,3 +1,4 @@
+import { hint } from "../../../core/client/pad.ts";
 import { chest } from "../../../core/client/chest.ts";
 import { el } from "../../../core/client/dom.ts";
 import { save, saved } from "../../../core/client/player.ts";
@@ -88,7 +89,7 @@ export class Collection {
     this.fresh = this.have.find((id) => !this.seen.includes(id));
     const total = prizes.length + this.have.length;
     button.replaceChildren(this.fresh ? pics.award(this.fresh) : prizes.length ? portrait(prizes[0], pics, color) : this.have.length ? pics.award(this.have[0]) : chest(),
-      "My prizes", ...(total ? [el("b", {}, this.fresh ? "New" : String(total))] : []), el("kbd", {}, "J"));
+      "My prizes", ...(total ? [el("b", {}, this.fresh ? "New" : String(total))] : []), el("kbd", {}, hint("J")));
   }
   gallery(prizes: Reward[], desk: Desk, pics: Pictures, color: string, onPlanet: boolean,
     use?: (reward: Reward) => void, visit?: (kind: Kind) => void): Node[] {

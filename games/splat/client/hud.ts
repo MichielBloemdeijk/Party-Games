@@ -91,7 +91,7 @@ export class PaintHud {
   private fell = el("div", { id: "fell", hidden: true });
   /** What you steer, how long it still flies, and what the keys do now. */
   private craft = el("div", { id: "craft", hidden: true }, el("b"), el("i"), el("small")); private blip = 99;
-  private skip = el("button", { className: "skip", hidden: true }, sign(SKIP), el("b", {}, "Skip round"), el("kbd", { className: "gh-key" }, "Enter"));
+  private skip = el("button", { className: "skip", hidden: true }, sign(SKIP), el("b", {}, "Skip round"), el("kbd", { className: "gh-key" }));
   /** Hides the bots while they play the rest of the round much too fast. */
   private rush = el("div", { id: "rush", role: "status", hidden: true }, sign(SKIP), el("b", {}, "Skipping…"));
   /** The button to skip the rest of the round is there. */
