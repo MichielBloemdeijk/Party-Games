@@ -61,7 +61,7 @@ export class Picker {
     this.browser?.root.remove();
     const had = this.wall.contains(document.activeElement);
     this.wall.dataset.step = this.step;
-    this.wall.replaceChildren(...all.map((c, i) => { const b = el("button", { className: "pic" + (c.id === on ? " on" : ""), ariaLabel: [c.name, ...(c.facts ?? [])].join(", "), ariaPressed: String(c.id === on), onclick: () => { menuSounds.hover(i); if (this.step === "round") this.act.mode(c.id); else this.act.level(c.id); } }, this.picture(c), ...(c.sign ? [this.sign(c.sign)] : []), el("b", {}, c.name, ...(c.facts?.length ? [el("span", {}, ...c.facts.map((f) => el("u", {}, f)))] : [])), ...(c.id === on ? [icon(CHECK)] : [])); b.style.setProperty("--i", String(i)); b.dataset.id = c.id; return b; }));
+    this.wall.replaceChildren(...all.map((c, i) => { const b = el("button", { className: "pic" + (c.id === on ? " on" : ""), tip: { name: c.name, stats: c.facts?.join(" · "), text: c.about }, ariaLabel: [c.name, ...(c.facts ?? [])].join(", "), ariaPressed: String(c.id === on), onclick: () => { menuSounds.hover(i); if (this.step === "round") this.act.mode(c.id); else this.act.level(c.id); } }, this.picture(c), ...(c.sign ? [this.sign(c.sign)] : []), el("b", {}, c.name, ...(c.facts?.length ? [el("span", {}, ...c.facts.map((f) => el("u", {}, f)))] : [])), ...(c.id === on ? [icon(CHECK)] : [])); b.style.setProperty("--i", String(i)); b.dataset.id = c.id; return b; }));
     this.fit(); if (had) this.wall.querySelector<HTMLElement>(".on")?.focus({ preventScroll: true });
     const c = all.find((x) => x.id === on);
     this.bar.replaceChildren(el("div", {}, el("h2", {}, c?.name ?? ""), el("p", {}, c?.about ?? "")), el("button", { className: "candy gold", onclick: next }, last ? "Done" : "Next"));

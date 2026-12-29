@@ -2,6 +2,10 @@
 
 A 3D paintball shooter in first person, in places you will know again: a harbour at sunset, an old paint factory, a skate park, a village and a pine forest. Paint stays where it lands, runs down walls and sticks to people.
 
+## Watching on TV
+
+Open `/splat?watch` on a shared screen. The camera follows the action over a shoulder, moves around cover and follows helicopters and missiles. Pick a name to stay with one player, or choose Auto camera to follow the action. The TV uses no mouse lock.
+
 ## Playing
 
 WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim while shooting, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), Enter skip, F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
@@ -56,6 +60,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `drops.ts`, `goo.ts` | Paint that flies around, and paint that runs down your screen |
 | `plants.ts` | Bark, pines, hedges and the logs of the forts |
 | `bunker.ts` | The blow-up bunkers: they fill up, wobble when they are hit, and go soft |
+| `watch.ts`, `chase.ts` | TV scores, focus, camera movement, clearance around walls and cover |
 | `podium.ts` | The blocks at the end |
 | `howto.ts` | The three moving pictures in the help |
 | `objectives.ts`, `marks.ts` | Checkpoints, flags and blots in the world, and the signs on the screen that tell where they are |
@@ -172,4 +177,4 @@ Difficulty levels are picked in the menu. Tune them, or Duplicate one to make yo
 
 `npx tsx games/splat/training.ts runner far=8` tells whether a class is played better with another number from `tactics.ts`. Without a number it tries them all, which takes long.
 
-The paint sounds are recipes in `client/sounds.ts`: change a number to change the sound.
+Two bright pops mean your paint hit somebody. A deeper splat means it hit you. On stereo speakers, listen left or right for other players firing and for paint hitting the walls. The paint sounds are recipes in `client/sounds.ts`.

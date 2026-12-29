@@ -102,7 +102,7 @@ export class RoundFrame {
   /** Loads a page to visit before anybody asks for it. */
   prepare(game: string): void { if (this.keep && !this.guest && !this.frame && !small) this.invite(game, ""); }
   private make(src: string, title: string): HTMLIFrameElement {
-    const f = el("iframe", { title, allow: "autoplay; fullscreen; gamepad" }), as = new URLSearchParams(location.search).get("as");
+    const f = el("iframe", { ariaLabel: title, allow: "autoplay; fullscreen; gamepad" }), as = new URLSearchParams(location.search).get("as");
     f.src = as ? `${src}&as=${encodeURIComponent(as)}` : src;
     return f;
   }

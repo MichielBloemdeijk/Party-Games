@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { software } from "./device.ts";
 import { Film, GRADES, type Grade, type Mood } from "./film.ts";
 import { LOOKS, Rig, type Look } from "./light.ts";
+import { outdoorShade } from "./shade.ts";
 import { Sky, type Below } from "./sky.ts";
 
 export interface StudioOptions {
@@ -41,6 +42,12 @@ export class Studio {
   pace(ms: number): void { this.film.pace(ms); }
   /** What it is about: shadows fall around it, and it stays sharp. */
   look(x: number, y: number, z: number, reach?: number): void { this.rig.follow(x, y, z, reach); const p = this.camera.position; this.film.focus = Math.hypot(p.x - x, p.y - y, p.z - z); }
-  render(dt: number): void { this.film.render(dt); }
+  render(dt: number): void {
+    // Share the drifting shade across fields and plants. Keep each canvas's weather to itself.
+    if (software) return this.film.render(dt);
+    const { clouds, power } = this.rig.look, old = outdoorShade.daylight;
+    outdoorShade.daylight = clouds * Math.min(0.14, Math.max(0, power - 2.2) * 0.08);
+    try { this.film.render(dt); } finally { outdoorShade.daylight = old; }
+  }
   dispose(): void { this.film.dispose(); this.rig.dispose(); this.sky.dispose(); }
 }

@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
 import type { Achievements, Earned, Progress } from "../shared/achievements.ts";
+import type { RivalNews } from "../shared/rivals.ts";
 import type { GameStats } from "../shared/stats.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { Game, GameDef, GameInfo } from "../shared/game.ts";
@@ -33,9 +34,12 @@ export const askers = new Map<string, (r: RoundReport) => void>();
 export const mouth = { say: (_from: string, _to: string, _id: string, _what: unknown): void => {} };
 export const ears = new Map<string, Pick<Game<unknown>, "onSay" | "onHeard">>();
 
-const listeners = new Map<string, (n: News) => void>();
+const listeners = new Map<string, (n: Exclude<News, RivalNews>) => void>();
+/** A game can have several rounds in flight at once. */
+const duels = new Map<string, (n: RivalNews) => void>();
 /** The answer of the front door: somebody earned something, or moved up on the leaderboard. */
 export const hear = (n: News): void => {
+  if (n.k === "rival") return duels.get(n.room)?.(n);
   if (n.k === "knows") for (const f of students) f(n);
   if (n.k === "when") { for (const f of clocks) f(n.when); return; }
   listeners.get(n.game)?.(n);
@@ -106,7 +110,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     popped = new Set<string>();
     /** Seconds since what people do many times was saved. */
     unsaved = 0;
-    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data), ask: (order) => ask.send(game, order), say: (to, id, what) => mouth.say(game, to, id, what), rounds });
+    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f, false), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data), ask: (order) => ask.send(game, order), say: (to, id, what) => mouth.say(game, to, id, what), rounds });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */
@@ -138,6 +142,17 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.state.joinUrl = process.env.JOIN_URL ?? "";
       this.announce();
       this.rehearse();
+      if (stats) {
+        this.tally.onRival = (by, id, what) => {
+          if (!def.quiet) outbox.send({ k: "rival", room: this.roomId, game, mode: this.state.mode, by, id, what });
+        };
+        duels.set(this.roomId, (n) => {
+          for (const c of this.clients) {
+            const me = this.ids.get(c.sessionId);
+            if (me === n.by || me === n.id) c.send("rival", n);
+          }
+        });
+      }
       this.sim.onResult = (result) => {
         this.decided = this.sim.matchId;
         outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result, tally: this.tally.result(result, this.sim) });
@@ -288,7 +303,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     progress(list: Progress[]) { if (list.length) outbox.send({ k: "progress", game, list }); }
     card({ player, name, color, title, about }: Progress): Earned { return { player, name, color: this.state.players.get(player)?.color ?? color, title, about }; }
     /** Looks for achievements and stats. The first match starts before the simulation is ready, and nobody is there yet. */
-    watch(f: { k: string }) { if (this.sim) { this.watcher.see(f, this.sim); this.tally.see(f, this.sim); } }
+    watch(f: { k: string }, visible = true) { if (this.sim) { this.watcher.see(f, this.sim); this.tally.see(f, this.sim, visible); } }
 
     /** The player behind a connection. Somebody who comes back gets the same id again. */
     idOf(c: Client): string { return this.ids.get(c.sessionId) ?? c.sessionId; }
@@ -444,7 +459,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     onDispose() {
       for (const stop of this.screens.values()) stop?.();
       this.screens.clear();
-      students.delete(this.student); clocks.delete(this.timing);
+      students.delete(this.student); clocks.delete(this.timing); duels.delete(this.roomId);
       this.progress(this.watcher.stop());
       if (this.saveTimer) { clearTimeout(this.saveTimer); this.writeSave(); }
     }

@@ -2,6 +2,8 @@
 
 The last night bus drives through the dusk, and everybody in it wants to drive. Whoever has the wheel swings the bus and throws the others around. Until somebody presses STOP: then the bus slams its brakes, and everybody who does not hold a pole flies out through the front, the driver first. For 2 to 12 people and bots.
 
+Open `/walk?watch` on a TV to follow the riders. The camera moves in on a fight for the wheel and pulls back when the bus brakes so you can see who flies out.
+
 ## Playing
 
 One stick and two buttons. The screen says what the buttons do right now.
@@ -52,6 +54,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/hero.ts`, `client/props.ts` | Camera, people and the crow that brings them back |
 | `client/hud.ts` | Who did it, what a button gives, and the board between two rides |
 | `client/road.ts`, `client/path.ts` | The road outside: which parts it has, and how it bends. The rules know nothing about it |
+| `client/sounds.ts` | The two notes of the stop bell, the hiss of the brakes and hands grabbing poles |
 | `client/air.ts`, `client/night.ts` | The light of the evening, street lamps and headlights |
 | `client/land.ts`, `client/ground.ts`, `client/flora.ts`, `client/dressing.ts`, `client/crowd.ts` | The landscape in pieces of 30 metres, plants, buildings, and the village at the end |
 

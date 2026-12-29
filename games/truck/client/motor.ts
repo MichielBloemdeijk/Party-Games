@@ -57,6 +57,10 @@ class Motor {
     set(this.out.gain, level * (1 - this.calm * 0.25) * loud(), 0.08); set(this.pan.pan, pan, 0.08);
   }
   hush(): void { if (!this.off) { this.out.gain.setTargetAtTime(0, this.c.currentTime, 0.1); this.off = true; } }
+  stop(): void {
+    this.out.gain.setTargetAtTime(0, this.c.currentTime, 0.043);
+    for (const loop of [this.low, this.high, this.road, this.turbo]) loop.src.stop(this.c.currentTime + 0.31);
+  }
 }
 const BODY: Record<string, number> = { snout: 0.94, brick: 1.04, bubble: 1.16, tusk: 0.84, loaf: 1.1 };
 interface Bank { low: AudioBuffer; high: AudioBuffer; turbo: AudioBuffer; road: AudioBuffer; rain: AudioBuffer; wind: AudioBuffer; fuse: AudioBuffer }
@@ -68,15 +72,33 @@ export class Cabin {
   /** Set this to hear thunder with the lightning. Without it, thunder comes by itself. */
   flash: (() => number) | null = null; private flashed = false;
 
-  private open(): boolean {
+  /** Keep the recordings between drives. Only connect loops while somebody plays. */
+  private prepare(): boolean {
     if (this.bank) return true;
-    const s = speaker(); if (!s) return false;
     const low = loopOf(1, (q) => diesel(q, 24, 0), 0), high = loopOf(1, (q) => diesel(q, 48, 1), 0), turbo = loopOf(1.5, (q) => q.tone(0, 2, 1460, 0.4, Math.sin).tone(0, 2, 2204, 0.2, Math.sin).air(0, 2, 1200, 3600, 0.5)), road = loopOf(2, (q) => q.air(0, 3, 60, 420, (t) => 0.75 + 0.25 * Math.sin(t * 6.283 * 4)).air(0, 3, 500, 1500, 0.22)), rain = loopOf(2.5, (q) => { q.air(0, 3, 700, 5200, 0.2); for (let i = 0; i < 210; i++) q.tone(Math.random() * 2.5, 0.03, 900 + Math.random() * 2600, fade(0.1 + Math.random() * 0.22, 0.006), Math.sin); }), wind = loopOf(4, (q) => q.air(0, 5, (t) => 240 + 90 * Math.sin(t * 1.57), (t) => 620 + 240 * Math.sin(t * 1.57), 0.8)), fuse = loopOf(1.3, (q) => q.air(0, 2, 2600, 8000, () => 0.35 + Math.random() * 0.25));
     if (!low || !high || !turbo || !road || !rain || !wind || !fuse) return false;
     this.bank = { low, high, turbo, road, rain, wind, fuse };
+    return true;
+  }
+  private open(): boolean {
+    const s = speaker();
+    if (!s || !loud() || !this.prepare() || !foot.on) {
+      if (this.motors.length) {
+        for (const motor of this.motors) motor.stop();
+        this.motors = [];
+        for (const loop of [this.rain, this.wind, this.fuse]) if (loop) {
+          const now = loop.src.context.currentTime;
+          loop.gain.gain.setTargetAtTime(0, now, 0.043);
+          loop.src.stop(now + 0.31);
+        }
+        this.rain = this.wind = this.fuse = null;
+      }
+      return false;
+    }
+    if (this.motors.length) return true;
     this.motors = [0, 1, 2].map(() => new Motor(s.c, s.to, this.bank!));
     const loop = (buffer: AudioBuffer): Loop => { const src = s.c.createBufferSource(), gain = s.c.createGain(); src.buffer = buffer; src.loop = true; gain.gain.value = 0; src.connect(gain).connect(s.to); src.start(); return { src, gain }; };
-    this.rain = loop(rain); this.wind = loop(wind); this.fuse = loop(fuse);
+    this.rain = loop(this.bank!.rain); this.wind = loop(this.bank!.wind); this.fuse = loop(this.bank!.fuse);
     return true;
   }
   /** Something that happens again and again: true when it is time. */
@@ -114,7 +136,7 @@ export class Cabin {
     const wet = state.weather === "storm" && on ? 1 : 0, k = loud();
     this.rain!.gain.gain.setTargetAtTime(wet * 0.3 * k, now, 0.6); this.wind!.gain.gain.setTargetAtTime(on ? (wet * (0.09 + Math.abs(state.wind) * 0.05) + Math.min(1, Math.abs(v) / 30) ** 2 * 0.07) * k : 0, now, 0.4); this.wind!.src.playbackRate.setTargetAtTime(0.8 + Math.abs(v) / 50, now, 0.3);
     if (!wet) return;
-    if (this.flash) { const f = this.flash() > 0.95; if (f && !this.flashed) setTimeout(() => thunder(0.5 + Math.random() * 0.4), 350 + Math.random() * 1400); this.flashed = f; }
+    if (this.flash) { const f = this.flash() > 0.95; if (f && !this.flashed) setTimeout(() => { if (foot.on) thunder(0.5 + Math.random() * 0.4); }, 350 + Math.random() * 1400); this.flashed = f; }
     else if ((this.storm -= dt) < 0) { this.storm = 9 + Math.random() * 12; thunder(0.4 + Math.random() * 0.5); }
   }
   /** Loads are somebody, so they make noise. */

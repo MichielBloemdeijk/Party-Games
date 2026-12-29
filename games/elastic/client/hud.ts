@@ -111,7 +111,7 @@ export class Hud {
         const mate = state.players.get(id)!;
         return hanging(mate) ? `Help! ${Math.ceil(mate.hang)}` : mate.name;
       },
-      clock: mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null,
+      music: { theme: "bounce" }, clock: mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null,
       actions: [{ label: "Yank", key: "Space", how: sweeps || saves && !now ? "" : saves ? "Yank them back!" : "Yank to rescue", sign: "pull", ready, down }],
       winner: state.winner.split(" wins")[0], ...series(state, mode, TEAM_NAMES),
     }, dt);

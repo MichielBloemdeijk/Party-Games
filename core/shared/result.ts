@@ -1,4 +1,5 @@
 import type { Progress, Standing } from "./achievements.ts";
+import type { RivalHit, RivalNews } from "./rivals.ts";
 import type { Tallied } from "./stats.ts";
 
 /** How a finished match ended for one player. */
@@ -26,14 +27,17 @@ export interface Gone {
   /** They could not come back into this match anyway. */
   out: boolean;
 }
+/** A side broke its promise to another side. Keep the people who were there at the time. */
+export interface BrokenPact { by: string[]; against: string[]; cost: number }
 /** A match that was played until somebody won. Practice and matches that the host stopped have no result. */
-export interface MatchResult { mode: string; level: string; seconds: number; teams: boolean; players: PlayerResult[]; left?: Gone[] }
+export interface MatchResult { mode: string; level: string; seconds: number; teams: boolean; players: PlayerResult[]; left?: Gone[]; betrayals?: BrokenPact[]; /** Groups on the same side outside this match. */ allies?: string[][] }
 
 /** What the games tell the front door, which keeps it. */
 export type Report =
   | { k: "player"; id: string; game: string; name: string; skin: string; cls: string; color: number; collection?: boolean }
   /** `tuned`: somebody changed the settings in the console, so it may not be fair to compare. */
   | { k: "match"; game: string; tuned: boolean; result: MatchResult; tally?: Tallied }
+  | ({ k: "rival"; room: string } & RivalHit)
   /** Somebody ended a match before it was decided. */
   | { k: "stopped"; game: string; mode: string; player: string }
   | { k: "progress"; game: string; list: Progress[] }
@@ -44,6 +48,7 @@ export type Report =
  * To results also who moved up on the leaderboard. To who somebody is: how far they are in this game.
  */
 export type News = { k: "earned"; game: string; list: Progress[] } | { k: "standing"; game: string; player: string; list: Standing }
+  | RivalNews
   /** Who moved up on the leaderboard of this game. `before` is 0 for somebody who was not on it yet. */
   | { k: "ranked"; game: string; list: { player: string; place: number; before: number }[] }
   /** Which kinds of this game somebody practised, also under the same name on another device. `all`: they know no others, because they want to practise again. */

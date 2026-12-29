@@ -7,6 +7,8 @@ import type { BoardQuery, Boards, StatInfo } from "../shared/stats.ts";
 import { ACROSS, measure } from "./across.ts";
 import { Leaderboards } from "./boards.ts";
 import { tables } from "./games.ts";
+import { nightOf } from "./night.ts";
+import { Rivalries } from "./rivals.ts";
 import { isPlayerId } from "./player.ts";
 
 export interface PlayedMatch { id: number; game: string; mode: string; level: string; ended: string; seconds: number; teams: boolean; tuned: boolean; players: PlayerResult[] }
@@ -21,6 +23,7 @@ export type Earnable = Pick<Progress, "id" | "title" | "about" | "goal">;
 export class History {
   private db: DatabaseSync;
   private leaderboards: Leaderboards;
+  private rivalries: Rivalries;
   constructor(file: string) {
     if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
@@ -28,6 +31,9 @@ export class History {
     this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 2000;
       CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, skin TEXT NOT NULL, color INTEGER NOT NULL, classes TEXT NOT NULL DEFAULT '{}', seen TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS matches (id INTEGER PRIMARY KEY, game TEXT NOT NULL, mode TEXT NOT NULL, level TEXT NOT NULL, ended TEXT NOT NULL, seconds REAL NOT NULL, teams INTEGER NOT NULL, tuned INTEGER NOT NULL) STRICT;
+      CREATE INDEX IF NOT EXISTS matches_ended ON matches (ended);
+      CREATE TABLE IF NOT EXISTS broken_pacts (match INTEGER NOT NULL REFERENCES matches, attackers TEXT NOT NULL, defenders TEXT NOT NULL, cost INTEGER NOT NULL) STRICT;
+      CREATE INDEX IF NOT EXISTS broken_pacts_match ON broken_pacts (match);
       -- player is empty for bots. name is what they were called then.
       CREATE TABLE IF NOT EXISTS results (match INTEGER NOT NULL REFERENCES matches, player TEXT, name TEXT NOT NULL, bot INTEGER NOT NULL, team INTEGER NOT NULL, place INTEGER NOT NULL, score REAL NOT NULL, wins INTEGER NOT NULL, falls INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS results_match ON results (match);
@@ -37,6 +43,7 @@ export class History {
       -- Who tried what kind of game before playing it. name is what they were called then.
       CREATE TABLE IF NOT EXISTS practised (player TEXT NOT NULL, name TEXT NOT NULL, game TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (player, game, kind)) STRICT;`);
     this.leaderboards = new Leaderboards(this.db);
+    this.rivalries = new Rivalries(this.db);
   }
 
   /** Keeps what a game reports, and answers when that is news for the players. A problem here must never stop a game. */
@@ -44,6 +51,7 @@ export class History {
     try {
       if (r.k === "player") { this.player(r); return { k: "standing", game: r.game, player: r.id, list: this.standing(r.id, r.game) }; }
       else if (r.k === "learned") this.db.prepare("INSERT OR IGNORE INTO practised VALUES (?, ?, ?, ?)").run(r.player, r.name, r.game, r.kind);
+      else if (r.k === "rival") return this.together(() => this.rivalries.hit(r));
       else if (r.k === "stopped") this.leaderboards.stopped(r.player, r.game, r.mode);
       else {
         const list = r.k === "match" ? this.across(r, this.match(r)) : this.progress(r);
@@ -89,6 +97,7 @@ export class History {
     this.db.prepare("DELETE FROM practised WHERE game = ? AND (player = ? OR lower(name) = ?)").run(game, player, name === NOBODY ? "" : name.toLowerCase());
     return { k: "knows", game, player, kinds: [], all: true };
   }
+  rivals(player: string) { return this.rivalries.show(player); }
   boards(q: BoardQuery, player: string, games: Record<string, StatInfo>): Boards { return this.leaderboards.show(q, player, games); }
   /** All of it or nothing. */
   private together<T>(act: () => T): T {
@@ -113,6 +122,16 @@ export class History {
       const stat = this.db.prepare("INSERT INTO stats VALUES (?, ?, ?, ?)"), beaten = this.db.prepare("INSERT INTO beaten VALUES (?, ?, ?, ?)");
       for (const [player, all] of Object.entries(tally?.stats ?? {})) for (const [name, n] of Object.entries(all)) stat.run(id, player, name, n);
       for (const b of tally?.beaten ?? []) beaten.run(id, ...b);
+      if (Array.isArray(m.betrayals) && m.betrayals.length) {
+        const save = this.db.prepare("INSERT INTO broken_pacts VALUES (?, ?, ?, ?)");
+        const side = (ids: string[]) => Array.isArray(ids) && ids.every(isPlayerId) ? ids.toSorted().join(" ") : "";
+        for (const pact of m.betrayals) {
+          if (!Number.isSafeInteger(pact?.cost) || pact.cost < 0) continue;
+          const by = side(pact.by), against = side(pact.against);
+          if (by && against) save.run(id, by, against, pact.cost);
+        }
+      }
+      if (m.allies?.length) this.rivalries.allies(Number(id), m.allies);
       return Number(id);
     });
   }
@@ -154,6 +173,8 @@ export class History {
     const p = this.db.prepare("SELECT name, skin, color, classes FROM players WHERE id = ?").get(id);
     return p ? { name: String(p.name), skin: String(p.skin), color: Number(p.color), classes: JSON.parse(String(p.classes)) } : null;
   }
+  /** Only this evening. No codes or player ids leave the server. */
+  night(games: Record<string, StatInfo>) { return nightOf(this.db, games, Date.now()); }
   /** The last matches, newest first. */
   matches(limit = 20): PlayedMatch[] {
     const of = this.db.prepare("SELECT * FROM results WHERE match = ? ORDER BY place, score DESC");

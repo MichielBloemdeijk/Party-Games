@@ -12,7 +12,7 @@ Look for the arrow and white ring to find yourself. Your partners have a coloure
 
 - **The band** does nothing while it is loose. Walk apart and it gets tight. A bright stripe shows which parts can sweep. Then it pulls you both back, and knocks away everybody it touches. The tighter and faster, the further they fly.
 - **Yank** pulls your partner towards you at full speed. They bowl over everybody in their way. It takes 2 seconds to recharge.
-- **Over the edge** you dangle from the band. Your partner has 2.5 seconds to yank you back, or you both fall. The red circle shrinks as time runs out. Others can push your partner meanwhile.
+- **Over the edge** you dangle from the band. Your partner has 2.5 seconds to yank you back, or you both fall. The red circle shrinks as time runs out. Others can push your partner meanwhile. A yank makes the band twang. Two rising notes go with the confetti when a partner pulls you back up.
 - **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away, but a last piece always stays. Most points after 75 seconds wins.
 - **Trios** is the other mode. Three people each have a band to one knot in the middle, and a yank pulls both your partners. Anybody who still stands can save the others, also two at once, so everything hits harder and a yank takes 4 seconds to recharge.
 - **How many groups** follows from how many people there are: up to six pairs or four trios. With few people, bots fill up to four pairs or three trios.
@@ -22,6 +22,10 @@ Look for the arrow and white ring to find yourself. Your partners have a coloure
 ## On a phone
 
 The left thumb walks. Tap anywhere on the right to yank once, or hold to repeat. If a partner is over the edge while your yank recharges, you can hold to pull them back as soon as it is ready. See `client/touch.ts`.
+
+## Watching on TV
+
+Open `/elastic?watch` on a second screen to see the team scores and follow a band. The camera pulls back as the partners stretch apart and dips when one of them dangles. Tap the name at the bottom to choose who to follow.
 
 ## Where things are
 

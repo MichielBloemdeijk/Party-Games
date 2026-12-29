@@ -1,0 +1,65 @@
+/* A camera on the main menu, and a postcard over the results of a long game. */
+.night-button svg { width: 23px; height: 23px; fill: currentColor; flex: none; }
+#title .records .night-button::before { content: none; }
+#title .records .night-button { --c: #d63575; }
+#title .records .night-button svg { color: #ffe6af; }
+@media (min-width: 1051px) and (max-width: 1360px) {
+  #title .records .candy:not(.night-button) { font-size: 0; width: 44px; height: 44px; border-radius: 50%; }
+}
+@media (min-width: 375px) and (max-width: 1050px) and (min-height: 521px) {
+  #title .corner:not(:has(.tv)) .records .candy.night-button { width: auto; font-size: 13px; border-radius: 14px; padding-inline: 9px; }
+}
+@media (min-width: 450px) and (max-width: 1050px) and (min-height: 521px) {
+  #title .corner .records .candy.night-button { width: auto; font-size: 13px; border-radius: 14px; padding-inline: 9px; }
+}
+/* The QR square and live controls share the top row with the selected game. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  #title .home .words { container-type: inline-size; }
+  #title .home .words h1 { font-size: min(58px, 27cqw); }
+}
+.night-dialog { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; overflow: hidden; background: none; border: 0; }
+.night-dialog::backdrop { background: transparent; }
+#night.pane h2, #night h3, #night b, #night .night-count { font: 400 21px/1.1 var(--fat); letter-spacing: 0; color: var(--cream); }
+#night.pane h2 { margin: 22px 0 11px; font-size: 25px; }
+#night .sheet { overscroll-behavior: contain; }
+.night-cover { display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); gap: 20px; align-items: center; padding: 8px 3px 4px; }
+.night-shot { padding: 8px 8px 14px; background: var(--cream); border: 3px solid var(--ink); border-radius: 19px; box-shadow: 0 5px 0 #160b43; rotate: -1deg; }
+.night-frame { display: grid; place-items: center; width: 100%; aspect-ratio: 12 / 7; overflow: hidden; background: #291a69; border: 3px solid var(--ink); border-radius: 11px; text-align: center; text-wrap: balance; }
+.night-frame canvas { display: block; width: 100%; }
+#night .night-tools { display: flex; gap: 10px; padding: 10px 0 2px; justify-content: center; }
+#night .night-tools .candy { min-height: 44px; box-shadow: 0 4px 0 var(--ink); padding: 5px 13px 3px; }
+.night-stories { display: flex; flex-direction: column; gap: 11px; overflow-wrap: anywhere; }
+#night .night-count { text-align: center; font-size: 17px; color: #ffeda9; }
+.night-stories article { display: grid; gap: 6px; padding: 14px 16px; background: #1c145c; border: 3px solid var(--ink); border-radius: 18px; box-shadow: inset 0 2px 0 #ffffff17; }
+#night .night-stories h3 { margin: 0; font-size: 17px; text-transform: uppercase; color: #64f4d0; }
+#night .night-stories article:nth-child(3) h3 { color: #ff9cbc; }
+#night .night-stories b { font-size: 25px; }
+.night-stories span, .night-crew span { font-size: 15px; color: #ddd6ff; }
+.night-crew, .night-games { display: grid; gap: 9px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 253px), 1fr)); }
+.night-crew article { display: grid; grid-template-columns: 58px minmax(0, 1fr); grid-template-rows: minmax(58px, auto) auto auto; align-items: center; gap: 7px 12px; padding: 11px 13px 13px; overflow-wrap: anywhere; background: linear-gradient(104deg, color-mix(in srgb, var(--player) 22%, #1a1247), #1a1247 87%); border: 3px solid var(--ink); border-radius: 16px; }
+.night-crew img.face { display: block; width: 58px; height: 58px; object-fit: cover; background: var(--player); border: 3px solid var(--ink); border-radius: 50%; }
+#night .night-crew b { display: block; color: var(--player); }
+.night-crew small { font-size: 14px; color: #fff5e0; }
+.night-crew :is(span, strong) { grid-column: 1 / -1; }
+.night-crew strong { font-size: 15px; color: #ffd879; }
+.night-games > div { display: flex; gap: 10px; align-items: center; padding: 6px 12px 6px 6px; background: #19104788; border-radius: 13px; font-size: 16px; }
+.night-games img { width: 64px; height: 44px; border-radius: 8px; object-fit: cover; }
+.night-games b { margin-left: auto; }
+#night .night-note, #night .night-empty p { font-size: 15px; color: #d8d1ff; }
+.night-empty { max-width: 26em; margin: 12vh auto 0; text-align: center; text-wrap: balance; }
+.night-empty svg { width: 72px; height: 72px; fill: var(--sun); }
+@media (max-width: 730px) {
+  .night-cover { grid-template-columns: 100%; gap: 18px; }
+  .night-shot { justify-self: center; width: min(100%, 440px); }
+  #night .night-tools .candy { flex: 1; padding-inline: 4px; font-size: 14px; }
+  #night .night-count { font-size: min(4.5vw, 17px); }
+  #night .night-stories b { font-size: min(6vw, 25px); }
+  #night.pane h2 { font-size: 22px; }
+}
+@media (max-height: 520px) {
+  #night .sheet { padding-top: 6px; }
+  .night-empty { margin-top: 0; }
+  .night-empty svg { width: 42px; height: 42px; }
+  #night .night-empty h2 { margin-top: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { #night.pane, #night .candy.gold::after { animation: none; } }

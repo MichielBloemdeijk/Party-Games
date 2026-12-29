@@ -185,7 +185,7 @@ export class Stage {
   readonly blob = new THREE.MeshBasicMaterial({ color: "#161136", transparent: true, depthWrite: false });
   private boundary = new Boundary(this.scene);
   private crowd = stands();
-  private renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGLRenderer;
   private studio: Studio;
   private mobile = false;
   private projected = new THREE.Vector3();
@@ -205,8 +205,8 @@ export class Stage {
     this.crowd.root.scale.setScalar(Math.max(0.65, l.rings / 8));
   }
 
-  aim(x: number, y: number, height: number, back: number, lift: number): void {
-    this.camera.position.set(x, height, y + back);
+  aim(x: number, y: number, height: number, back: number, lift: number, turn = 0): void {
+    this.camera.position.set(x + Math.sin(turn) * back, height, y + Math.cos(turn) * back);
     this.camera.lookAt(x, lift, y);
     this.camera.updateMatrixWorld();
     this.studio.look(x, 0, y, Math.max(12, height * 0.83));

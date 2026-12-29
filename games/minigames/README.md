@@ -40,6 +40,8 @@ T console, Esc menu.
 
 **Shade.** Stay below 50° or lose a heart. Put your feet in a shadow to cool down. Your own shadow doesn't count. The blue arrow helps you find shade. When the sun is about to jump it points to where the shade will land. When the sun gets ready to jump, dashed rings show where the shadows of the parasols will be, so run there first. Parasols shake for three seconds before they blow away, and new ones never land in the middle. Ice cream cools you, but it lands out in the sun and melts. A dashed line in the sand shows how far the next big wave comes: it cools whoever stands in it, and washes them down the beach. White arrows show which way your push will send people. A gold arrow means a counter. Push then, and they fly almost twice as far while you cool down. Miss and you fall on your face. In the last 15 seconds the tide comes in, the rope closes and everybody gets hotter and hotter. A big crab walks off with the last parasol, so stay under it.
 
+**Rivals.** When another player costs you your last heart, they get a knockout against you. In **Leaderboards** open **Rivals** to see how you did against one another across all games tonight.
+
 **Hearts.** In Rocket Night, Armed Sheep and Shade you take a heart from somebody you hit who has more of them than you.
 
 **Rocket Night.** The searchlights pick who gets the next rockets. Stand still and they find you. Keep moving to outrun them. The ring at your feet burns down with the fuse. A rocket you pass on at the last moment still counts as yours when it goes off. Dash into somebody to make them tumble and shorten their fuse. Dash at the last moment and you slip past a carrier or even a flying rocket. An arrow shows which way a rocket will launch. You can steer it in the air. Rings break off the edge of the roof, so there is less and less room.
@@ -74,6 +76,12 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 **The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. Players who are still tied share a place, even when the leaders play on. Everyone who shares first gets a win. The result of a match has it as `place`.
 
+The [countdown music](../../docs/screen.md#music-against-the-clock) follows the part you play. In Group Photo the last flash ends the tune so you can look at the album. In Cheers it ends at the toast. The music button in the lobby turns it off on this device.
+
+## Watching on TV
+
+Open `/minigames?watch` on a second screen. It follows each round automatically. Tap the name at the bottom to stay with one player. The TV leaves the faces off the glass bridge and hides the ghosts in Behind You until they are caught.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
@@ -89,9 +97,10 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/stages/<id>.ts` | How one minigame looks. It only reads the state, so it can be replaced without touching the rules |
 | `client/models.ts` | The models in the arenas, made by `art/models/minigames.py` ([how](../../art/models/README.md)). A stage draws simple shapes until they are here |
 | `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
+| `client/hero.ts`, `client/stages/curtain.ts` | The eyes and mouth react to a hit, a throw or a fall. A stage can set `pose.expression` for a special moment, such as the winner's first jump |
 | `spec.ts`, `view` | Where the camera is. `upright` and `wide` say how it looks down on a phone that is held upright, and how much of the arena fits in the part that the screen kit leaves free |
 | `client/finale.ts` | Stands still for a moment at the end of a round, and then slow motion. After that the winner is on the stand of the screen kit |
-| `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
+| `client/sounds.ts` | The clock, lift bell, shutter, horn and other short sounds shared by the minigames |
 | `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The words on the card and in the practice are `WORDS`, with the small film that goes with them |
 
 **Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.

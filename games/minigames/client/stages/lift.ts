@@ -56,13 +56,14 @@ export class LiftStage extends Stage {
   private clock = el("b");
   private says = el("strong");
   private count = el("b");
+  caption = "";
   private board = el("div", { className: "pub-board", hidden: true }, el("div", { className: "time" }, this.clock), el("div", { className: "say" }, this.says), el("div", { className: "load" }, this.count));
 
   private lift(): Thing | undefined { for (const t of this.k.state().things.values()) if (t.kind === "lift") return t; return undefined; }
   private load(): number { let n = 0; const s = this.k.state(); for (const p of s.players.values()) if (p.alive && p.tag === 1) n++; for (const t of s.things.values()) if (t.kind === "case" && t.n) n++; return n; }
 
   build(): void {
-    ($("hud").parentElement ?? document.body).append(this.board);
+    if (!this.k.watch) ($("hud").parentElement ?? document.body).append(this.board);
     const r = this.k.state().r, t = this.lift()!, { hx, hy } = hall(r), box = cab(t), root = this.root, things = new THREE.Group(), rnd = dice(12), W = 17.5, L = (this.lights = new Lamps(64));
     root.add(L.obj); this.own.push(L); root.userData.free = () => this.own.forEach((o) => o.dispose());
     const add: Add = (geo, mt, x, y, z, turn = 0, to = things) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; to.add(o); return o; };
@@ -252,8 +253,6 @@ export class LiftStage extends Stage {
     const left = Math.max(0, s.clock - (s.beat === WAITING && !t.target ? lastCall(L) : 0)), extra = on - t.n, me = p?.tag === 1, name = s.players.get(this.guilty)?.name ?? "Somebody", ride = s.beat === UP || s.beat === DOWN, fight = s.beat === FIGHT;
     const endangered = fight ? edgeRider(s, t)?.[1] : undefined;
     if (endangered) this.k.marks.spot(endangered.x, endangered.y, 0.89, "#ff4527", 1 - s.clock / L.buck, { width: 0.19 });
-    setText(this.clock, ride ? (s.beat === UP ? "↑" : "↓") : String(Math.ceil(left)));
-    setText(this.count, `${on}/${t.n}`);
     let say: string;
     if (s.beat === UP) say = me ? `+${t.v}!` : "There they go!";
     else if (s.beat === DOWN) say = this.guilty === this.k.me ? "It was you!" : this.guilty ? `Thanks, ${name}!` : "One too many!";
@@ -263,6 +262,13 @@ export class LiftStage extends Stage {
     else if (extra > 0) say = `${extra} too many!`;
     else if (extra === 0) say = `Full · +${t.v}`;
     else say = `${-extra} ${extra === -1 ? "place" : "places"} · +${t.v}`;
+    // Keep the car's timer and weight together below the TV title, clear of the leaders.
+    if (this.k.watch) {
+      this.caption = `${on}/${t.n} · ${say}${ride ? "" : ` · ${Math.ceil(left)}s`}`;
+      return;
+    }
+    setText(this.clock, ride ? (s.beat === UP ? "↑" : "↓") : String(Math.ceil(left)));
+    setText(this.count, `${on}/${t.n}`);
     setText(this.says, say);
     const b = this.board.classList;
     b.toggle("hot", fight || s.beat === CALL || (!ride && left < 2.5));

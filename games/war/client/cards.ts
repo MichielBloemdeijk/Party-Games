@@ -1,4 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
+import { explain } from "../../../core/client/tooltip.ts";
 import { ALSO, BRANCHES, HONOURS, LEADERS, TECHS, type Also, type Choice, type Idea, type Leader, type Part, type Title } from "../deck.ts";
 import { KINDS, type Kind } from "../map.ts";
 import { chip, emblem } from "./emblems.ts";
@@ -21,8 +22,12 @@ export function face(leader: Leader | "", color: string, className = ""): HTMLEl
   f.style.setProperty("--who", color);
   return f;
 }
-/** Says more about something: on hover, or when you hold a finger on it. See tips.ts. */
-export function tip<T extends HTMLElement>(e: T, title: string, text = ""): T { e.dataset.tip = text ? `${title}|${text}` : title; e.setAttribute("aria-label", text ? `${title}. ${text}` : title); return e; }
+/** Readouts also open with a quick tap. Buttons keep that tap for their action. */
+export function tip<T extends HTMLElement>(e: T, title: string, text = ""): T {
+  e.ariaLabel ??= title;
+  if (e.matches(".stat, .good")) e.tabIndex = 0;
+  return explain(e, { name: title, text, tap: e.matches("button") ? undefined : "full" });
+}
 
 const each = (p: Part, sign: "+" | "-" | "") => KINDS.filter((k) => p[k]).map((k) => { const e = amount(`${sign}${p[k]}`, k); e.classList.add("chip", ...(sign ? [sign === "+" ? "plus" : "minus"] : [])); return e; });
 export const chips = each;
