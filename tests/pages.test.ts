@@ -125,6 +125,13 @@ describe.concurrent.each(all)("%s", (id) => {
     const games = page.locator("#menu .browse");
     await games.locator(".set.on", { hasText: "Minigames" }).waitFor();
     await games.locator(".game.on.here", { hasText: "Armed Sheep" }).waitFor();
+    // Look at something else, go back and look again: still one screen, and at where you are.
+    await games.locator(".set", { hasText: "Big games" }).tap();
+    await page.locator("#menu .back").first().tap();
+    await games.waitFor({ state: "hidden" });
+    await page.locator("#menu button.ticket").tap();
+    await games.locator(".game.on.here", { hasText: "Armed Sheep" }).waitFor();
+    expect(await games.count()).toBe(1);
     await page.screenshot({ path: "test-results/what-do-we-play.png" });
     await games.locator(".game", { hasText: "Magnets" }).tap();
     // Nothing happens to the others before you press the large button.

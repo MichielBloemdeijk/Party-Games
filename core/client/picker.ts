@@ -27,7 +27,7 @@ export class Picker {
 
   constructor(act: Picker["act"], private labels: Partial<Record<Step, string>> = {}) { this.act = act; this.root.append(this.tabs, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall); }
   /** Starts at the first thing that there is to choose. Whoever just came to this game has chosen that already. */
-  open(came = false): void { this.key = ""; this.fresh = true; this.came = came; this.browser = undefined; }
+  open(came = false): void { this.key = ""; this.fresh = true; this.came = came; }
   /** Where the keys start. */
   get first(): HTMLElement | null { return this.step === "game" && this.browser ? this.browser.first : this.wall.querySelector<HTMLElement>(".on"); }
   /** All games, when the keys steer those. */
@@ -55,7 +55,7 @@ export class Picker {
     const next = () => { menuSounds.press(); const s = steps[steps.indexOf(this.step) + 1]; if (!s) { this.act.done(); return; } this.step = s; this.show(this.now); }, last = steps.indexOf(this.step) === steps.length - 1;
     this.root.dataset.step = this.step; this.wall.hidden = this.bar.hidden = this.step === "game";
     if (this.step === "game") { this.browse(little ? `${p.game}/${p.mode}` : p.game, last, next); return; }
-    this.browser?.root.remove(); this.browser = undefined;
+    this.browser?.root.remove();
     const had = this.wall.contains(document.activeElement);
     this.wall.dataset.step = this.step;
     this.wall.replaceChildren(...all.map((c, i) => { const b = el("button", { className: "pic" + (c.id === on ? " on" : ""), ariaLabel: [c.name, ...(c.facts ?? [])].join(", "), ariaPressed: String(c.id === on), onclick: () => { menuSounds.hover(i); if (this.step === "round") this.act.mode(c.id); else this.act.level(c.id); } }, this.picture(c), ...(c.sign ? [this.sign(c.sign)] : []), el("b", {}, c.name, ...(c.facts?.length ? [el("span", {}, ...c.facts.map((f) => el("u", {}, f)))] : [])), ...(c.id === on ? [icon(CHECK)] : [])); b.style.setProperty("--i", String(i)); b.dataset.id = c.id; return b; }));
@@ -67,7 +67,9 @@ export class Picker {
   private browse(here: string, last: boolean, next: () => void): void {
     const go = (p: { key: string; room: string }) => { const mode = p.key.split("/")[1]; if (p.key === this.here) this.next(); else if (mode && p.room === this.now.game) { menuSounds.press(); this.act.mode(mode); this.next(); } else this.act.travel(p.room, mode); };
     this.next = next; this.here = here; this.last = last;
-    if (this.browser) this.browser.mark(here); else this.root.append((this.browser = new Browser({ enter: go, button: (p) => (p.key === this.here ? (this.last ? "Done" : "Next") : p.key.includes("/") && p.room === this.now.game ? "Choose" : "Go there") }, here)).root);
+    if (this.browser) this.browser.mark(here); else this.browser = new Browser({ enter: go, button: (p) => (p.key === this.here ? (this.last ? "Done" : "Next") : p.key.includes("/") && p.room === this.now.game ? "Choose" : "Go there") }, here);
+    // There is only one, however often somebody looks.
+    if (!this.browser.root.isConnected) this.root.append(this.browser.root);
     this.browser.open();
   }
   private here = ""; private last = true; private next = () => {};
