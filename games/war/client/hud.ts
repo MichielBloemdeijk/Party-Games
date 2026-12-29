@@ -6,7 +6,8 @@ import { WHY } from "../../../core/shared/ship.ts";
 import { withOrders } from "./destinations.ts";
 import type { Campaign, Side } from "../campaign.ts";
 import { EVENTS, GUESTS, HONOURS, LEADERS, PLANS, WONDERS, fleetName, plusText, sectorName, type Plan, type Title } from "../deck.ts";
-import { builds, cap, tagged } from "./commands.ts";
+import { hintsNow, padOn } from "../../../core/client/pad.ts";
+import { builds, cap, picks, tagged, tapWord } from "./commands.ts";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
 import { type Building } from "../map.ts";
 import { emblem } from "./emblems.ts";
@@ -24,7 +25,9 @@ import { TWIST, WINDOWS, memory } from "./windows.ts";
 
 export { gameIcon, gameName };
 /** What you do with a finger, or with a mouse. */
-const TAP = () => (document.body.classList.contains("touch") ? "Tap" : "Click");
+const TAP = tapWord;
+/** The button of a controller for the big button on the screen. */
+const big = () => (padOn() ? [cap("Space")] : []);
 const BUILT = { mine: "Mine", fort: "Fort", yard: "Shipyard", monument: "Monument" } as const;
 const WHAT = { mine: "Gives more", fort: "Hard to take", yard: "Cheaper fleets", monument: "Gives a star" } as const satisfies Record<keyof typeof BUILT, string>;
 /** The emblem that is also on their land and their fleets. */
@@ -72,7 +75,7 @@ export class WarHud {
     document.getElementById("hud")!.append(this.notice);
   }
   private part(id: string, key: unknown, build: () => (Node | string)[]): void {
-    const p = this.parts[id], k = JSON.stringify(key);
+    const p = this.parts[id], k = JSON.stringify(key) + hintsNow();
     if (p.key === k) return;
     p.key = k;
     const kids = build(), at = p.box.scrollTop;
@@ -137,7 +140,7 @@ export class WarHud {
     const grip = gripOf(front), held = grip ? `${grip.wins ? `${name(grip.side)} ${grip.side === side || war.sides[grip.side].people.length > 1 ? "win" : "wins"}` : "The act ends"} in ${Math.max(1, Math.ceil(grip.left))}` : "", act = front?.act ?? 0, doomed = front ? front.nodes.filter((v) => v.doomed && !v.gone).length : 0;
     const [title, sub] = ((): [string, string] => {
       switch (stage) {
-        case "choose": return soon ? [`${n.clock}`, n.mine.planet >= 0 || side < 0 ? waiting.length ? "The bell is about to ring" : "Everybody is ready" : "Quick, tap a planet!"]
+        case "choose": return soon ? [`${n.clock}`, n.mine.planet >= 0 || side < 0 ? waiting.length ? "The bell is about to ring" : "Everybody is ready" : picks("Quick, tap a planet!")]
           : side < 0 || n.watch ? ["Everybody picks a planet", waiting.length ? `Waiting for ${list(waiting.map(of))}` : ""]
           : n.mine.planet < 0 ? ["Your turn", c.big ? `The big game: ${gameName(c.big)}` : "Where do you go?"] : [`You go to ${planetName(n.mine.planet)}`, waiting.length > 1 ? `${waiting.length} still choosing` : waiting.length ? `Waiting for ${of(waiting[0])}` : "Everybody is ready"];
         case "bell": return front ? [`Act ${act} is over`, `Next: ${gameName(seen.round?.game ?? "")}`] : [`Everybody plays ${gameName(seen.round?.game ?? "")}`, c.big ? "The last turn of a chapter is a big one" : `because ${planetName(host)} is the busiest planet`];
@@ -172,7 +175,7 @@ export class WarHud {
     top.classList.toggle("urgent", !!risk);
     if (danger) {
       // Keep Find under the finger when the clock or a fleet count changes.
-      this.part("top", ["collapse"], () => [el("div", {}, this.countdown, this.atRisk), this.find]);
+      this.part("top", ["collapse"], () => { this.find.replaceChildren("Find", cap("F")); return [el("div", {}, this.countdown, this.atRisk), this.find]; });
       setText(this.countdown, `Black hole · ${time(n.clock)}`);
       setText(this.atRisk, risk ? `${risk.ships} ${risk.ships === 1 ? "ship" : "ships"} on ${planetName(risk.at)}` : `${danger.planets} striped ${danger.planets === 1 ? "planet" : "planets"} will vanish`);
       this.find.hidden = !risk;
@@ -281,7 +284,7 @@ export class WarHud {
         if (stage !== "wait" && stage !== "result" && !late) actions.push(go);
         return actions.length ? [el("div", { className: "recap" }, ...details), el("div", { className: "next" }, ...actions)] : details;
       };
-      const tour = seen.homes && side >= 0 && !n.watch ? [el("p", { className: "note" }, "Tap a friend’s home to visit them.")] : [];
+      const tour = seen.homes && side >= 0 && !n.watch ? [el("p", { className: "note" }, picks("Tap a friend’s home to visit them."))] : [];
       if (stage === "bell" || stage === "play") {
         const r = seen.round; if (!r) return [];
         const at = new Map<number, string[]>(); for (const [id, k] of Object.entries(seen.choices)) at.set(k, [...(at.get(k) ?? []), id]);
@@ -306,7 +309,7 @@ export class WarHud {
       if (stage === "over") { const { emperor: e, standing: w } = war, won = (k: number, text: string) => el("div", { className: "won" }, dot(n.colors[k]), el("b", {}, name(k)), el("span", {}, text)); return [...(n.battle ? [won(w, "won the battle")] : e === w ? [won(e, "won everything")] : [won(e, `${many(e) ? "rule" : "rules"} the galaxy, with the most stars`), won(w, "won the last battle")]), b("Show winners", () => this.does.winners(), "wide main")]; }
       if (front) {
         if (n.watch) return [];
-        if (front.pause > 0) return front.act === 1 ? [el("h2", { className: "objective" }, icon("crown"), BATTLE_GOAL), el("p", {}, `${TAP()} a place with your ships, then ${TAP().toLowerCase()} the planet they go to. Take free planets first: for ${SHIELD} seconds nobody can attack yours.`), el("p", { className: "note" }, `Each planet earns a crown every 10 seconds. Later acts pay more. Most crowns wins, or hold every planet for ${FINALE.grip} seconds.`), ...(side >= 0 && !n.watch ? [el("p", { className: "first-keys" }, cap("Space"), " Pick fleet  →  ", cap("1–9"), " Launch"), ...start] : [])]
+        if (front.pause > 0) return front.act === 1 ? [el("h2", { className: "objective" }, icon("crown"), BATTLE_GOAL), el("p", {}, `${TAP()} a place with your ships, then ${TAP().toLowerCase()} the planet they go to. Take free planets first: for ${SHIELD} seconds nobody can attack yours.`), el("p", { className: "note" }, `Each planet earns a crown every 10 seconds. Later acts pay more. Most crowns wins, or hold every planet for ${FINALE.grip} seconds.`), ...(side >= 0 && !n.watch ? [el("p", { className: "first-keys" }, cap("Space"), " Pick fleet  →  ", padOn() ? cap("Left click") : cap("1–9"), " Launch"), ...start] : [])]
           : [el("p", {}, n.battle && !seen.last ? "The black hole took the outer planets. Follow the new lanes from your ship." : seen.last?.gains ? `Crowns from the game: ${order.filter((k) => seen.last!.gains![k] > 0).map((k) => `${name(k)} +${seen.last!.gains![k]}`).join(", ") || "none"}.` : ""), el("p", {}, `Each planet now earns ${front.act} crowns every 10 seconds.`), ...(side >= 0 && !n.watch ? [go] : [])];
         const v = front.nodes[i];
         if (n.watch || !v || v.gone) return [
@@ -323,7 +326,7 @@ export class WarHud {
             v.doomed ? [el("div", { className: "bad" }, "The black hole eats this planet next.")] : []),
           ...(v.building === "fort" ? [el("div", {}, "The fort boosts defenders.")] : v.building === "yard" ? [el("div", {}, "The shipyard builds faster.")] : []),
           this.fleets,
-          ...(canSend ? [el("div", { className: "pick send" }, el("span", {}, "How many?"), ...[0.5, 1].map((x) => {
+          ...(canSend ? [el("div", { className: "pick send" }, el("span", {}, "How many?", ...(padOn() ? [" ", cap(",")] : [])), ...[0.5, 1].map((x) => {
             const half = x === 0.5, label = half ? "Half" : "All", on = n.share === x && (!half || split);
             const button = b([label, half ? this.half : this.all], () => this.does.share(x), on ? "on" : "", half && !split);
             button.setAttribute("aria-label", half ? "Send half" : "Send all");
@@ -367,12 +370,12 @@ export class WarHud {
       if (taken && side >= 0 && c.partners(side).includes(p.owner)) out.push(el("p", { className: "bad" }, `An attack ends your trade route with ${foe}.`));
       if (!choosing || side < 0) return out;
       const actions: Node[] = [];
-      if (can && !here) actions.push(b([icon(own ? "shield" : taken ? "swords" : "target"), own ? (c.cradled(i) ? "Stay and work" : "Defend it") : taken ? "Attack" : "Go here"], () => { this.does.send({ k: "choose", planet: i }); tone("choose"); }, "wide main go-there"));
+      if (can && !here) actions.push(b([icon(own ? "shield" : taken ? "swords" : "target"), own ? (c.cradled(i) ? "Stay and work" : "Defend it") : taken ? "Attack" : "Go here", ...big()], () => { this.does.send({ k: "choose", planet: i }); tone("choose"); }, "wide main go-there"));
       if (can && here) actions.push(b([icon("check"), "You go here", el("small", {}, "Compare planets")], () => this.open("destinations"), "wide chosen compare"));
       if (can && here && eco) {
         // What this game means for you. The cards themselves have a window.
         const plan = n.mine.plan;
-        actions.push(b([plan ? art(plan) : icon("swords"), el("span", {}, el("b", {}, plan ? PLANS[plan].name : "Make a plan"), el("small", {}, plan === "feud" && n.mine.foe >= 0 ? `Against ${name(n.mine.foe)}` : plan ? "Tap to change it" : "What is this game about for you?"))], () => { this.panel = "plan"; tone("card", 0.5); }, `wide my-plan${plan ? " on" : " ask"}`));
+        actions.push(b([plan ? art(plan) : icon("swords"), el("span", {}, el("b", {}, plan ? PLANS[plan].name : "Make a plan"), el("small", {}, plan === "feud" && n.mine.foe >= 0 ? `Against ${name(n.mine.foe)}` : plan ? picks("Tap to change it") : "What is this game about for you?"))], () => { this.panel = "plan"; tone("card", 0.5); }, `wide my-plan${plan ? " on" : " ask"}`));
       }
       if (can && eco && S.fleets.length) {
         const send = n.mine.orders.map((to, k) => (to === i ? k : -1)).filter((k) => k >= 0), idle = S.fleets.some((at, k) => (n.mine.orders[k] ?? at) === at && at !== i), back = send.findLast((k) => S.fleets[k] !== i) ?? send.at(-1);
@@ -398,7 +401,7 @@ export class WarHud {
       return controls ? tagged(button, key) : button;
     };
     this.part("bar", [controls, y, S?.goods, S?.fleets.length, S?.leader, side, !!front, n.watch, mineRow?.stars, standing, stage === "over"], () => n.watch || stage === "over" ? [] : [
-      ...(mineRow ? [tip(b([face(S.leader, n.colors[side], S.leader ? "" : "bare"), el("b", {}, front ? this.score : String(mineRow.stars), icon(crown)), el("small", {}, place(standing + 1))], () => { if (windows) { this.panel = "empire"; this.memory.who = side; tone("card", 0.3); } }, "crest"), front ? "Your crowns" : "Your empire", front ? "Hold planets to earn more." : "Tap to see where your stars come from.")] : []),
+      ...(mineRow ? [tip(b([face(S.leader, n.colors[side], S.leader ? "" : "bare"), el("b", {}, front ? this.score : String(mineRow.stars), icon(crown)), el("small", {}, place(standing + 1))], () => { if (windows) { this.panel = "empire"; this.memory.who = side; tone("card", 0.3); } }, "crest"), front ? "Your crowns" : "Your empire", front ? "Hold planets to earn more." : picks("Tap to see where your stars come from."))] : []),
       ...(y ? [el("div", { className: "goods" }, ...eachKind((k) => { const plus = y[k] - (k === "energy" ? c.upkeep(side) : 0), full = S.goods[k] >= c.store(side); return tip(el("span", { className: `good ${k}${full ? " full" : ""}` }, icon(k), el("b", {}, String(S.goods[k])), el("small", { className: plus < 0 ? "bad" : "" }, full ? "full" : signed(plus))), `${k[0].toUpperCase()}${k.slice(1)}`, `${k === "energy" ? "For natives, gates, trade routes and big plans." : k === "minerals" ? "For fleets and buildings." : "For new technologies."} You get ${plus} more every turn, and you can keep ${c.store(side)}.`); }), tip(el("span", { className: "good fleet" }, icon("fleet"), el("b", {}, String(S.fleets.length)), el("small", {}, `of ${war.rules.maxFleets}`)), "Fleets", `The first two are free. Every other one needs ${war.rules.cost.upkeep} energy a turn.`))] : []),
       ...(controls && side >= 0 ? [this.pace] : []),
       el("div", { className: "tools" },
@@ -423,19 +426,19 @@ export class WarHud {
       ...queue.filter((q) => q.must && q.id !== "twist").map((q) => ({ id: q.id, icon: q.id === "vote" ? "vote" : q.id === "law" ? "law" : q.id === "event" ? "news" : "target", text: q.id === "event" ? "Something happened" : q.id === "vote" ? "Vote" : q.id === "leader" ? "Choose a leader" : q.id === "law" ? "Write your law" : "Secret goal", sub: q.id === "leader" ? "For the whole war" : q.text, go: () => { this.panel = q.id; } } as Step)),
       n.mine.planet < 0 && { id: "go", icon: "target", text: "Choose a planet", sub: "The arrows show where", go: () => { this.open("destinations"); tone("card", 0.4); }, must: true },
       busy && n.mine.planet >= 0 && !n.mine.plan && { id: "plan", icon: "swords", text: "Make a plan", sub: "Pick a secret bonus", go: () => { this.panel = "plan"; tone("card", 0.5); } },
-      idle >= 0 && { id: `fleet${idle}`, icon: "fleet", text: n.fleet === idle ? "Tap a planet" : "Send your fleet", sub: n.fleet === idle ? "Follow the arrows" : `${S.crew[idle] ? fleetName(S.crew[idle].name) : `Fleet ${idle + 1}`} ${S.crew[idle] ? "wait" : "waits"} at home`, go: () => this.does.pickFleet(idle) },
+      idle >= 0 && { id: `fleet${idle}`, icon: "fleet", text: n.fleet === idle ? picks("Tap a planet") : "Send your fleet", sub: n.fleet === idle ? "Follow the arrows" : `${S.crew[idle] ? fleetName(S.crew[idle].name) : `Fleet ${idle + 1}`} ${S.crew[idle] ? "wait" : "waits"} at home`, go: () => this.does.pickFleet(idle) },
       learn && { id: "idea", icon: "idea", text: "Learn something", sub: S.ideas.length ? `You have ${S.goods.science} science` : "It changes a rule, only for you", go: () => { this.panel = "ideas"; tone("card", 0.4); } },
       rich && { id: "wonder", icon: "wonder", text: site >= 0 ? "Go on with your wonder" : "Start a wonder", sub: `${war.rules.star.wonder} stars, every chapter`, go: () => { this.panel = "wonders"; tone("card", 0.4); } },
       bare !== undefined && { id: `build${bare}`, icon: "hammer", text: "Build something", sub: `${planetName(bare)} is still empty`, go: () => this.does.select(bare) },
     ] as (Step | false)[]).filter((x): x is Step => !!x && !this.skipped.has(x.id));
     const step = (fresh && steps.find((s) => s.id === "go")) || steps[0], mineDone = side >= 0 && ended(me);
-    this.part("turn", [choosing, eco, step?.id, step?.sub, steps.length, mineDone, waiting.length, soon ? n.clock : -1, picked, stage, ready, seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id))], () => {
+    this.part("turn", [n.selected >= 0, choosing, eco, step?.id, step?.sub, steps.length, mineDone, waiting.length, soon ? n.clock : -1, picked, stage, ready, seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id))], () => {
       // After a turn the same button is in the same place.
       if (stage === "result" && !n.watch) { const last = turn.turn >= war.rules.turns, slow = seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id) && id !== me); return [b([icon(ready ? "check" : "target"), el("b", {}, ready ? "Ready" : last ? "Go on" : "Next turn"), el("small", {}, slow.length ? `Waiting for ${slow.length === 1 ? of(slow[0]) : `${slow.length} people`}` : ready ? "Here we go" : "Everybody waits for you")], () => { this.does.send({ k: "go" }); tone("select"); }, `step go-on${ready ? " done" : ""}`, ready)]; }
       return !choosing || n.watch ? [] : [
-      ...(mineDone ? [b([icon("check"), el("b", {}, waiting.length ? "Turn ended" : "Everybody is ready"), el("small", {}, waiting.length ? `Waiting for ${waiting.length === 1 ? of(waiting[0]) : `${waiting.length} people`}${eco ? ". Tap to change" : ""}` : "Here we go")], () => { if (eco) this.does.send({ k: "go" }); }, "step done"), ...(picked ? [b([icon("ship"), "Walk around in your ship"], () => this.does.board(), "skip")] : [])]
-        : step ? [b([icon(step.icon), el("b", {}, step.text), el("small", {}, step.sub)], step.go, `step${step.must ? " must" : ""}${step.id === "plan" ? " plan-step" : ""}`), ...(step.must ? [] : [b("Skip", () => { this.skipped.add(step.id); this.does.pickFleet(-1); }, "skip"), b("End turn", () => this.does.send({ k: "go" }), "skip")])]
-        : [b([icon("check"), el("b", {}, "End turn"), el("small", {}, waiting.length > 1 ? `${waiting.length - 1} others are still busy` : "Everybody waits for you")], () => this.does.send({ k: "go" }), "step end")]),
+      ...(mineDone ? [b([icon("check"), el("b", {}, waiting.length ? "Turn ended" : "Everybody is ready"), el("small", {}, waiting.length ? `Waiting for ${waiting.length === 1 ? of(waiting[0]) : `${waiting.length} people`}${eco ? picks(". Tap to change") : ""}` : "Here we go")], () => { if (eco) this.does.send({ k: "go" }); }, "step done"), ...(picked ? [b([icon("ship"), "Walk around in your ship"], () => this.does.board(), "skip")] : [])]
+        : step ? [b([icon(step.icon), el("b", {}, step.text), el("small", {}, step.sub), ...(n.selected >= 0 && step.id === "go" ? [] : big())], step.go, `step${step.must ? " must" : ""}${step.id === "plan" ? " plan-step" : ""}`), ...(step.must ? [] : [b("Skip", () => { this.skipped.add(step.id); this.does.pickFleet(-1); }, "skip"), b("End turn", () => this.does.send({ k: "go" }), "skip")])]
+        : [b([icon("check"), el("b", {}, "End turn"), el("small", {}, waiting.length > 1 ? `${waiting.length - 1} others are still busy` : "Everybody waits for you"), ...big()], () => this.does.send({ k: "go" }), "step end")]),
     ]; });
 
     // ---- windows

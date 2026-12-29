@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { face as portrait } from "../../../core/client/portraits.ts";
+import { hint as keyHint, hintsNow, padOn, stick as padStick, walkHint } from "../../../core/client/pad.ts";
 import { save, saved } from "../../../core/client/session.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Campaign } from "../campaign.ts";
@@ -80,10 +81,10 @@ export class Helm {
     for (let i = 0; i < n; i++) this.specks.push(new THREE.Vector3(Math.random() * 40, Math.random() * 18, Math.random() * 40));
     this.halo.visible = false; page.view.scene.add(this.halo, this.crew.obj, this.finds.obj, this.lines, this.race.obj, this.star.obj, this.beams.obj);
     try { this.race.best = JSON.parse(saved("war-race") || "null") as Race["best"]; } catch { /* nobody raced yet */ }
-    const small = (label: string, name: Parameters<typeof icon>[0], f: () => void, key: string) => el("button", { className: "helm-small", ariaLabel: label, tip: { name: label, key }, onclick: f }, icon(name), el("kbd", {}, key));
+    const small = (label: string, name: Parameters<typeof icon>[0], f: () => void, key: string, pad: string) => { const cap = el("kbd", {}, key); this.caps.push(() => { cap.textContent = padOn() ? keyHint(pad) : key; }); return el("button", { className: "helm-small", ariaLabel: label, tip: { name: label, key }, onclick: f }, icon(name), cap); };
     $("labels").after(this.shouts.root);
     this.card.addEventListener("pointerenter", () => { this.held = 1e12; }); this.card.addEventListener("pointerleave", () => { this.held = performance.now() + 400; }); this.card.addEventListener("pointerdown", () => { this.held = Math.max(this.held, performance.now() + FLIGHT.calm * 1000); });
-    this.root.append(this.link as unknown as HTMLElement, this.edge, this.stamp, this.toast, this.board, this.count, this.shop.root, this.card, this.hint, el("div", { className: "helm-right" }, this.turnButton, el("div", { className: "helm-fun" }, small("Honk", "honk", () => this.honk(), "E"), small("Wave", "wave", () => this.wave(), "Q")), this.boostButton), this.base);
+    this.root.append(this.link as unknown as HTMLElement, this.edge, this.stamp, this.toast, this.board, this.count, this.shop.root, this.card, this.hint, el("div", { className: "helm-right" }, this.turnButton, el("div", { className: "helm-fun" }, small("Honk", "honk", () => this.honk(), "E", ","), small("Wave", "wave", () => this.wave(), "Q", "F")), this.boostButton), this.base);
     $("hud").before(this.pad); $("hud").append(this.root, this.bell);
     this.listen();
   }
@@ -126,15 +127,18 @@ export class Helm {
         if (!e.repeat) this.card.querySelectorAll<HTMLButtonElement>(".acts button")[Number(e.code[5]) - 1]?.click();
         return;
       }
-      if (/^(Arrow|Key[WASDEQ]$|Space|Shift|Enter)/.test(e.code)) e.preventDefault(); else return;
+      const pad = !e.isTrusted && padOn();
+      if (/^(Arrow|Key[WASDEQ]$|Space|Shift|Enter)/.test(e.code) || pad && /^(Key[FR]|Comma|Equal|MouseLeft)$/.test(e.code)) e.preventDefault(); else return;
       if (e.repeat) return;
       this.keys.add(e.code);
-      if (e.code === "KeyE") this.honk(); if (e.code === "KeyQ") this.wave();
-      if (e.code === "Enter") ((this.card.querySelector("button.main:enabled") ?? this.card.querySelector("button:enabled")) as HTMLButtonElement | null)?.click();
+      if (e.code === "KeyE" || pad && e.code === "Comma") this.honk(); if (e.code === "KeyQ" || pad && e.code === "KeyF") this.wave(); if (pad && e.code === "KeyR") this.spin();
+      if (e.code === "Enter" || e.code === "MouseLeft") ((this.card.querySelector("button.main:enabled") ?? this.card.querySelector("button:enabled")) as HTMLButtonElement | null)?.click();
       if (/^(ArrowLeft|KeyA|ArrowRight|KeyD)$/.test(e.code)) { const now = performance.now(); if (now - this.pressed < 260 && this.last === e.code) this.spin(); this.pressed = now; this.last = e.code; }
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code)); addEventListener("blur", () => { this.keys.clear(); this.button = false; this.stick = null; this.base.hidden = true; });
   }
+  /** Puts the names of the keys, or of the buttons of a controller, on the small buttons. */
+  private caps: (() => void)[] = []; private named = "";
   private pressed = 0; private last = ""; private active = true;
   private spin(): void { if (this.pilot.roll < 1) return; this.pilot.spin(this.hands.turn < 0 ? -1 : 1); this.does |= DOES.roll; helmTone("roll", 0.5); this.page.view.burst(this.pilot.p, new THREE.Color(this.page.color(this.page.me)), 14); }
   honk(): void { this.does |= DOES.honk; this.loud(this.page.me, this.pilot.p, 0.5); if (this.rides) { helmTone("whale", 0.7, 1.15); this.page.view.burst(this.a.set(0, 2.6, 3).applyQuaternion(this.finds.whale.quaternion).add(this.finds.whale.position), new THREE.Color("#9fe8ff"), 70, 0.5); } }
@@ -174,7 +178,9 @@ export class Helm {
     if (h.turn && !h.go) h.go = 0.45;
     if (s && !s.mouse) { h.turn = Math.sign(s.dx) * Math.abs(s.dx) ** 1.35; h.go = s.dy > 0.55 ? -s.dy : clamp(Math.hypot(s.dx, s.dy) * 1.15, 0, 1) * (s.dy > 0.2 ? 0.45 : 1); }
     else if (s && (s.far > 9 || performance.now() - s.at > 220)) { const x = s.dx || s.x, y = s.dy || s.y; h.turn = clamp((x - innerWidth / 2) / (innerWidth * 0.3), -1, 1); h.turn = Math.sign(h.turn) * Math.abs(h.turn) ** 1.4; h.go = y > innerHeight * 0.86 ? -1 : clamp(1.3 - y / innerHeight * 0.55, 0.4, 1); }
-    h.boost = this.button || has("ShiftLeft", "ShiftRight", "Space");
+    // A controller steers like a finger does.
+    const c = padStick(); if (c) { h.turn = Math.sign(c.x) * Math.abs(c.x) ** 1.35; h.go = c.y > 0.55 ? -c.y : clamp(Math.hypot(c.x, c.y) * 1.15, 0, 1) * (c.y > 0.2 ? 0.45 : 1); }
+    h.boost = this.button || has("ShiftLeft", "ShiftRight", "Space", "Equal");
   }
 
   // ---------------------------------------------------------------- on and off
@@ -191,7 +197,7 @@ export class Helm {
     document.body.classList.add("helm"); this.pad.hidden = this.root.hidden = false;
     helmTone("boost", 0.5);
     const touch = document.body.classList.contains("touch"), seen = Number(saved("war-flown") || 0); save("war-flown", String(seen + 1));
-    if (seen < 3) { this.hint.replaceChildren(...(touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, "or use W A S D. Shift boosts, E honks, Q waves")])); this.hint.hidden = false;  }
+    if (seen < 3) { this.hint.replaceChildren(...(padOn() ? [el("b", {}, "The left stick flies"), el("span", {}, `${keyHint("=")} boosts, ${keyHint("Left click")} does what the card says, ${keyHint("Right click")} goes back to the map`)] : touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, `or use ${walkHint()}. ${keyHint("Shift")} boosts, ${keyHint("E")} honks, ${keyHint("Q")} waves`)])); this.hint.hidden = false;  }
   }
   /** Back to the map. */
   stop(keep = false): void {
@@ -327,6 +333,7 @@ export class Helm {
   update(dt: number, T: number, free: boolean): void {
     const { view, me } = this.page, p = this.pilot;
     this.active = free;
+    if (this.named !== hintsNow()) { this.named = hintsNow(); for (const f of this.caps) f(); }
     this.world.places = [...view.places()]; this.world.ways = view.ways; this.world.hole = view.holeSize;
     this.moveOthers(dt);
     if (this.on) {

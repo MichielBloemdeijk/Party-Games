@@ -5,6 +5,9 @@ import { speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { explain as hint } from "../../../core/client/tooltip.ts";
+import { hint as keyHint, hintsNow, padKeys, padOn } from "../../../core/client/pad.ts";
+import { PadPointer, pointKeys, type Spot } from "../../../core/client/pad-pointer.ts";
+import { openPane } from "../../../core/client/records.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
@@ -30,7 +33,7 @@ import { BlackHoleSound, meal, mealText, warning, type Meal, type Risk, type War
 import "./battle.css";
 import { Coach } from "./coach.ts";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
-import { builds, cap, cycle, digits, firstOrders, initialShare, keyGuide } from "./commands.ts";
+import { builds, cap, cycle, digits, firstOrders, initialShare, keyGuide, picks, tapWord } from "./commands.ts";
 import { badge, destinations, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { bellClock } from "./boarding.ts";
@@ -108,7 +111,7 @@ function happened(all: Fx[]): void {
   for (const f of all) {
     if (f.k === "law") { tone("law", 0.7); view.ripple(f.planet, "#ff4d5e"); }
     if (f.k === "built") { tone("build", f.side === side() ? 0.5 : 0.25); view.ripple(f.planet, colors()[f.side]); }
-    if (f.k === "fall") { view.ripple(f.planet, colors()[f.to]); if (f.from >= 0) view.wreck(f.planet, colors()[f.from]); tone("take", 0.6); }
+    if (f.k === "fall") { view.ripple(f.planet, colors()[f.to]); if (f.from === side()) buzz(120); if (f.from >= 0) view.wreck(f.planet, colors()[f.from]); tone("take", 0.6); }
     if (f.k === "wonder") { tone("wonder", 0.6); view.ripple(f.planet, "#ffd84d"); }
     if (f.k === "deal") tone("deal", 0.5);
     if (f.k === "send" && f.side === side()) {
@@ -272,6 +275,7 @@ function findFleet(risk: Risk): void {
   const routes = risk.exits.length ? risk.exits : [...targets().keys()];
   view.show([risk.at, ...routes.map(mapIndex)]);
   tone("select");
+  if (padOn()) ring?.to(mapIndex(risk.at));
 }
 /** Something picked from a list: the map also goes there. */
 function selectFrom(i: number): void { select(i); if (i >= 0 && !front && seen && i < seen.war.planets.length) view.visit(i); }
@@ -288,6 +292,7 @@ function jump(i: number) {
   const p = view.screen(mapIndex(i), 0);
   if (p.x < 32 || p.x > innerWidth - 32 || p.y < 65 || p.y > innerHeight - 36 || p.z >= 1) view.show();
   tone("select", 0.4);
+  if (padOn()) ring?.to(mapIndex(i));
 }
 function nextFleet(direction: number, bases = false) {
   if (!front) return;
@@ -300,7 +305,7 @@ const setShare = (n: number) => {
   // The number is only half of the order, so the places on the map jump up for a moment.
   labels.classList.remove("where"); void labels.offsetWidth; labels.classList.add("where");
 };
-const hud = new WarHud({ send, keys: () => guide.showModal(), next: () => nextFleet(1), home, select: selectFrom, findFleet, share: setShare, whole: () => { view.show(); whole = true; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus, pickFleet: (i) => { flying = i; selected = -1; dirty = true; if (i >= 0) { tone("select"); view.show([-1 - side(), ...rules().owned(side()), ...rules().reach(side())]); } }, board: (at = "") => flight.board(at), winners: () => victory.show() });
+const hud = new WarHud({ send, keys: () => guide.open_(), next: () => nextFleet(1), home, select: selectFrom, findFleet, share: setShare, whole: () => { view.show(); whole = true; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus, pickFleet: (i) => { flying = i; selected = -1; dirty = true; if (i >= 0) { tone("select"); view.show([-1 - side(), ...rules().owned(side()), ...rules().reach(side())]); } }, board: (at = "") => flight.board(at), winners: () => victory.show() });
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
 const reveal = new Reveal(), ceremony = new Ceremony(), goal = new GoalSign();
 const visitingPrizes = prizeVisit(story, round);
@@ -337,7 +342,7 @@ const menu = session && new Menu(saved("name"), { ...session.actions, console: (
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
-  if (!guide.open) return;
+  if (!guide.open || (padOn() && !e.isTrusted)) return;
   if (e.code === "KeyK" || e.code === "Escape") { e.preventDefault(); if (!e.repeat) guide.close(); }
   if (e.code !== "Tab") e.stopImmediatePropagation();
 }, true);
@@ -362,7 +367,7 @@ addEventListener("keydown", (e) => {
   if (code === "KeyK" || code === "KeyV") {
     e.preventDefault(); if (lesson) return;
     if (!e.repeat) {
-      if (code === "KeyK") guide.showModal();
+      if (code === "KeyK") guide.open_();
       else if (flight.helm.on) flight.helm.stop(); else flight.fly();
     }
     return;
@@ -391,6 +396,7 @@ addEventListener("keydown", (e) => {
   else if (code === "KeyL") focus(front.crowns.indexOf(Math.max(...front.crowns)));
   else if (code === "KeyR") home();
   else if (code === "KeyF" || code === "KeyC") press(code.slice(3));
+  else if (code === "Comma") press(share === 1 ? "S" : "A");
   else if (/^Key[SAQWE]$/.test(code)) {
     // A quick pair of keystrokes may arrive before the next frame has redrawn the card.
     const node = front.nodes[selected], army = node?.armies[side()];
@@ -415,7 +421,7 @@ let opened = saved("war-opening");
 const HOLD = `Whoever holds every planet for ${FINALE.grip} seconds ends the act, and wins in the last one. Take one back in time and it goes on. Without any planet your ships hit ${FINALE.brave} times as hard, and every planet you take steals a tenth of the crowns of its owner.`;
 function explain(eco: boolean, pairs: boolean): HelpPart[] {
   if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
-    ["Fighting", ["Tap a fleet to see how many ships will leave. Tap a flight time to send them there, or drag between planets. A red time means they may arrive too late. Press K for controls. Space picks a fleet and the number beside a flight time sends ships.", "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
+    ["Fighting", [`Tap a fleet to see how many ships will leave. Tap a flight time to send them there, or drag between planets. A red time means they may arrive too late. ${padOn() ? `${keyHint("Space")} goes to your next fleet.` : `${keyHint("K")} shows the controls. ${keyHint("Space")} picks a fleet and the number beside a flight time sends ships.`}`, "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
     ["The black hole", ["The black hole eats the planets with striped rings. When the alarm sounds, tap Find, then an EXIT to send ships away.", "Your own ship can't be taken or eaten, so you are never out."]], ["Coming back", [HOLD]]];
   return [["The idea", ["A war over planets, fought with all the other games. It takes as long as you like, and it is saved after every step.", `<b>Two winners:</b> whoever has the most stars after the last chapter, and whoever wins the last battle.${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Every turn", ["Tap a planet next to yours. Nobody sees where the others go until the bell.", "The planet where most people go decides the game. <b>Everybody plays it, also if you went somewhere else.</b>", "The card of a planet shows the places that win it. If somebody defends it, or goes there too, you also have to finish above them.", "Finish last on the busiest planet, and you write a <b>law</b> for that planet."]],
@@ -426,10 +432,10 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const key = JSON.stringify([pairs, eco, lobby, others, self.partner, self.host, state.old]);
+  const key = JSON.stringify([hintsNow(), pairs, eco, lobby, others, self.partner, self.host, state.old]);
   if (key === menuKey) return;
   menuKey = key;
-  help?.set(explain(eco, pairs)); if (!battle) shortHelp();
+  help?.set(explain(eco, pairs).map(([t, all]): HelpPart => [t, all.map(picks)])); if (!battle) shortHelp();
   partners.replaceChildren(...(pairs && lobby ? [el("h2", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: self.partner === id ? "on" : "", onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
   revive.replaceChildren(...(lobby && state.old && self.host ? [el("h2", {}, "The war before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${state.old}.`))] : []));
 }
@@ -445,7 +451,7 @@ function guideThem(): void {
   if (!lesson) {
     const tip = stage === "finale" && front && !watch && !omen.on && !flight.helm.on && !document.querySelector("dialog[open]") && !menu?.visible && rulesBox?.hidden !== false ? firstOrders(front, s, sent, selected) : null;
     if (!tip) return coach.show("", null);
-    const picked = selected === tip.from, i = mapIndex(picked ? tip.to : tip.from), at = view.screen(i), tap = document.body.classList.contains("touch") ? "Tap" : "Click";
+    const picked = selected === tip.from, i = mapIndex(picked ? tip.to : tip.from), at = view.screen(i), tap = tapWord();
     return coach.show(picked ? tip.text : `${tap} your ${front!.nodes[tip.from].home ? "ship" : "planet"}`, { x: at.x, y: at.y, r: view.sizeOf(i) }, picked ? view.screen(mapIndex(tip.from)) : undefined);
   }
   if (stage !== "finale") return coach.show("", null);
@@ -453,7 +459,7 @@ function guideThem(): void {
   if (lesson.got) { const i = mapIndex(lesson.sim.first), at = view.screen(i); took ||= last; return coach.show("Now it gives you crowns!", last - took < 4500 && front?.nodes[lesson.sim.first].owner === s ? { x: at.x, y: at.y, r: view.sizeOf(i) } : null); }
   if (going) return coach.show("", null);
   const { ship, first } = lesson.sim, picked = selected === ship, i = mapIndex(picked ? first : ship), at = view.screen(i);
-  coach.show(picked ? "Now this planet" : document.body.classList.contains("touch") ? "Tap your ship" : "Click your ship", { x: at.x, y: at.y, r: view.sizeOf(i) });
+  coach.show(picked ? "Now this planet" : `${tapWord()} your ship`, { x: at.x, y: at.y, r: view.sizeOf(i) });
 }
 const names = new Labels(labels);
 const ORBIT = 1.5;
@@ -513,7 +519,7 @@ function drawLabels(dt: number): void {
     let index = 0;
     for (const [i, { seconds, late }] of arrivals) {
       const key = digits[index++], exit = escape?.exits.includes(i);
-      add(mapIndex(i), { id: `eta${i}`, key: `${key}.${seconds}.${exit}`, build: () => [...(key ? [cap(key)] : []), exit ? "EXIT" : `${seconds}s`],
+      add(mapIndex(i), { id: `eta${i}`, key: `${key}.${seconds}.${exit}.${padOn()}`, build: () => [...(key ? [cap(key)] : []), exit ? "EXIT" : `${seconds}s`],
         cls: exit ? "escape" : late ? "arrival late" : "arrival", rank: 90, fixed: true }, 0);
     }
   }
@@ -681,14 +687,14 @@ function omens(now: number): void {
 }
 /** The card next to the window. The words before the battle itself begin with the same goal. */
 const lessonCard = (touch: boolean) => ({ name: "Last Battle", icon: '<circle cx="12" cy="12" r="6.500"/><path d="M19.500 7.500c2.600 0 4 .6 4 1.700 0 2.700-6.300 7.300-13 9.300-5.500 1.600-10 1.500-10-.7 0-1.300 1.600-3 4.200-4.700l.5 1.800c-1.300.9-2 1.700-2 2.100.8.800 4 .5 7.600-.6 5.500-1.700 10.200-4.700 10.700-6.500-.3-.4-1-.6-2-.6z" opacity=".75"/>',
-  goal: `${BATTLE_GOAL}!`, about: "", tip: touch ? "Tap your ship, and then the planet next to it." : "Click your ship, and then the planet next to it.", colors: ["#3a3fb0", "#1a1250", "#ffc94d"] as [string, string, string] });
+  goal: `${BATTLE_GOAL}!`, about: "", tip: `${touch ? "Tap" : tapWord()} your ship, and then the planet next to it.`, colors: ["#3a3fb0", "#1a1250", "#ffc94d"] as [string, string, string] });
 /** Before a battle, while everybody looks at the map. */
 const soon = (): boolean => !lesson && state.phase === "countdown";
 /** The rules of the lesson run here, at their own pace, and the card next to the window says what to do. */
 function rehearse(dt: number): void {
   for (owedTime = Math.min(0.1, owedTime + dt); owedTime >= 1 / TICK_RATE; owedTime -= 1 / TICK_RATE) practice.step(orders.shift() ?? {}, 1 / TICK_RATE);
-  const touch = document.body.classList.contains("touch");
-  showPractice({ phase: "practice", timer: state.timer, me, touch, card: lessonCard(touch), people: [], heads: new Map(), actions: touch ? [{ label: "Tap", key: "", how: "Your ship", sign: "launch" }, { label: "Tap", key: "", how: "Then the planet", sign: "aim" }] : [{ label: "", key: "Click", how: "Your ship", sign: "launch" }, { label: "", key: "Click", how: "Then the planet", sign: "aim" }] });
+  const touch = document.body.classList.contains("touch"), click = padOn() ? "Left click" : "Click";
+  showPractice({ phase: "practice", timer: state.timer, me, touch, card: lessonCard(touch), people: [], heads: new Map(), actions: touch ? [{ label: "Tap", key: "", how: "Your ship", sign: "launch" }, { label: "Tap", key: "", how: "Then the planet", sign: "aim" }] : [{ label: "", key: click, how: "Your ship", sign: "launch" }, { label: "", key: click, how: "Then the planet", sign: "aim" }] });
 }
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -794,6 +800,46 @@ function frame(now: number): void {
   view.render(dt); omens(now);
   drawLabels(dt); guideThem();
 }
+// ---------------------------------------------------------------- a controller
+
+// The ring clicks on the map like a mouse. At the helm the stick steers, and the arrows still go through the buttons.
+const buttons = (): void => padKeys("war", [...pointKeys().map(([what, key, b]) => [key === "Equal" ? "Zoom in, boost" : what, key, b] as [string, string, number]),
+  ["Next fleet, big button", "Space", 3], ["Fly, back to the map", "KeyV", 2], ["Half or all, honk", "Comma", 4], ["Fleet in danger, wave", "KeyF", 5], ["Home ship, roll", "KeyR", 10], ["Whole map", "KeyC", 11]]);
+buttons(); addEventListener("pad-on", () => { buttons(); touching(false); dirty = true; });
+/** Nothing else is in front of the map. */
+const open_ = (): boolean => !!seen && !menu?.visible && !openPane() && !round.frame && !reveal.running && !flight.moving && !document.body.classList.contains("console");
+/** The planets and ships that can be chosen now. Where you can go pulls the most. */
+function spots(): Spot[] {
+  const homes = breather() || canChoose() || stage === "finale", near = canChoose() ? new Set(rules().reach(side())) : null, out: Spot[] = [];
+  for (const { i } of view.places()) {
+    if (i < 0 && !homes || front?.nodes[i]?.gone) continue;
+    const p = view.screen(i, 0), k = i < 0 ? seen!.war.planets.length - 1 - i : i, good = arrivals.has(k) || near?.has(i) || !!front?.nodes[k]?.armies[side()];
+    if (p.z < 1) out.push({ id: i, x: p.x, y: p.y, pull: Math.max(good ? 74 : 44, view.sizeOf(i) * 1.4) });
+  }
+  return out;
+}
+const front_ = (): HTMLElement | null => (guide.open ? guide : story.open ? $("story") : !victory.root.hidden ? victory.root : ceremony.on ? $("ceremony") : hud.panel ? $("panel") : null);
+const ring = watch ? null : new PadPointer({
+  canvas, spots, hud: "#hud", on: open_, window: front_, busy: () => flight.helm.on,
+  map: () => !["bell", "play"].includes(stage), drag: (x0, y0, x1, y1) => view.drag(x0, y0, x1, y1), zoom: (by, x, y) => view.zoom(by, x, y),
+  aiming: () => flying >= 0 || stage === "finale" && selected >= 0,
+  back: () => {
+    dirty = true;
+    if (guide.open) guide.close(); else if (story.open) $("story").querySelector<HTMLElement>("nav .main")?.click(); else if (ceremony.on) document.querySelector<HTMLElement>("#ceremony .cy-skip")?.click(); else if (!victory.root.hidden) return; else if (hud.panel) hud.panel = "";
+    else if (flight.helm.on) flight.helm.stop(); else if (flying >= 0) flying = -1; else if (selected >= 0) select(-1); else if (view.zoomed) view.away();
+  },
+});
+addEventListener("keydown", (e) => {
+  // Only what comes from pad.ts. Real keys do what they always did.
+  if (e.isTrusted || !padOn() || !seen || watch || menu?.visible || openPane() || round.frame || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
+  // Everybody can go on to the next part of what a round changed.
+  if (reveal.running) { if (e.code === "MouseLeft" || e.code === "Space") document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse", pointerId: 78 })); return; }
+  if (front_()) return;
+  if (stage !== "finale" && e.code === "KeyV") { if (flight.helm.on) flight.helm.stop(); else flight.fly(); }
+  if (flight.helm.on) return;
+  if (stage !== "finale" && e.code === "KeyC") { view.show(); whole = true; dirty = true; }
+  if (e.code === "Space" && (stage !== "finale" || (front?.pause ?? 0) > 0)) for (const at of ["#card .go-there", "#card .main", "#turn .step:not(.done)"]) { const b = document.querySelector<HTMLButtonElement>(`${at}:enabled`); if (b?.offsetWidth) { b.click(); break; } }
+});
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.

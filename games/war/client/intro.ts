@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
 import type { WarView } from "./view.ts";
+import { picks } from "./commands.ts";
 
 // How somebody learns the war: three drawings instead of a page of text, and a short flight that ends at the first thing to do.
 
@@ -51,11 +52,11 @@ export class Opening {
     this.pose.to.set(0, 0, 0).lerp(mid, e ** 1.3); this.pose.p.set(Math.sin(turn) * r, high, Math.cos(turn) * r); this.pose.fov = 52 - 12 * e;
     this.pose.q.setFromRotationMatrix(this.m.lookAt(this.pose.p, this.pose.to, THREE.Object3D.DEFAULT_UP));
   }
-  private say(text: string): void { if (text === this.said) return; this.said = text; this.words.textContent = text; this.words.classList.toggle("mid", text.startsWith("Tap")); this.words.classList.remove("in"); void this.words.offsetWidth; this.words.classList.add("in"); this.tone(text.startsWith("Tap") ? "choose" : "reveal"); }
+  private say(text: string): void { if (text === this.said) return; this.said = text; this.words.textContent = text; this.words.classList.toggle("mid", /^(Tap|Pick)/.test(text)); this.words.classList.remove("in"); void this.words.offsetWidth; this.words.classList.add("in"); this.tone(/^(Tap|Pick)/.test(text) ? "choose" : "reveal"); }
   update(dt: number): void {
     if (this.t < 0) return;
     this.t += dt; const t = this.t; if (t > LONG + STAY) { this.stop(); return; }
-    this.place(Math.min(1, t / LONG)); this.say(t < 3 ? "The war for the galaxy" : t < HAND_UP ? "Your home" : "Tap a planet with arrows");
+    this.place(Math.min(1, t / LONG)); this.say(t < 3 ? "The war for the galaxy" : t < HAND_UP ? "Your home" : picks("Tap a planet with arrows"));
     const up = t > HAND_UP; this.hand.hidden = !up;
     this.rings.forEach((e, k) => { const i = this.near[k]; e.hidden = i === undefined || t < 3.6; if (e.hidden) return; const s = this.view.project(this.view.spot(i, this.a)), r = this.view.sizeOf(i) * 1.5; e.style.width = e.style.height = `${(r * 2).toFixed(1)}px`; e.style.transform = `translate(${(s.x - r).toFixed(1)}px, ${(s.y - r).toFixed(1)}px)`; });
     if (up) { const i = this.near[Math.floor((t - HAND_UP) / 1.5) % this.near.length], s = this.view.project(this.view.spot(i, this.a)), r = this.view.sizeOf(i); this.hand.style.transform = `translate(${(s.x + r * 0.2).toFixed(1)}px, ${(s.y + r * 0.2).toFixed(1)}px)`; }
