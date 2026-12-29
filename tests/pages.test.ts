@@ -65,6 +65,15 @@ describe.concurrent.each(all)("%s", (id) => {
       // In practice the game is in a window, and everything of the game has to be inside that.
       const root = document.documentElement, screen = { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight }, box = root.classList.contains("framed") ? document.body.getBoundingClientRect() : screen;
       const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < box.left - 1 || r.right > box.right + 1).map((b) => `${b.name} sticks out`);
+      // The bot controls live behind the host button on a phone, even when there are two rows of bots.
+      if (shown("#menu.lobby .crew").length) out.push("the bot panel covers the dance floor");
+      const title = document.querySelector<HTMLElement>("#menu.lobby header h1");
+      if (title && title.clientHeight > 3 * parseFloat(getComputedStyle(title).lineHeight) + 1) out.push("the game title stacks up vertically");
+      const ticket = shown("#menu.lobby .what")[0], controls = shown("#menu.lobby .go")[0];
+      if (ticket && controls && ticket.r.bottom > controls.r.top + 1) out.push("the game ticket covers the controls");
+      for (const { r, name } of shown("#menu.lobby:not(.floating) .who")) {
+        if (ticket && r.right > ticket.r.left && r.bottom > ticket.r.top) out.push(`the game ticket covers ${name}`);
+      }
       for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < box.top - 1 || b.r.bottom > box.bottom + 1) out.push(`${b.name} is below the screen`);
       for (const b of shown("#practice button")) if (b.r.left < 0 || b.r.top < 0 || b.r.right > screen.right || b.r.bottom > screen.bottom) out.push(`${b.name} is not on the screen`);
       round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
