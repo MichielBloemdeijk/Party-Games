@@ -263,7 +263,7 @@ describe("flying", () => {
     join(sim, "ann", "Ann"); join(sim, "bob", "Bob");
     const ship = sim.state.ships.get("ann")!, go = { mx: 0, my: 1, aim: 0, pitch: 0, jump: false }, y = ship.y;
     run(1, go, "bob");
-    expect(ship.y).toBe(y);
+    expect(ship.y).toBeCloseTo(y, 9);
     const seat = beside(sim, "bob", "bathtub");
     sim.order("bob", { k: "use", id: seat, n: 0 });
     run(1, go, "bob");

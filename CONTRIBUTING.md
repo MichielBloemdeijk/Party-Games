@@ -53,6 +53,8 @@ Keep the art styles consistent, and similar between the games where possible, so
 - **Console edits stay on your PC**, in `saves/`, which Git ignores. To share a setting with everybody, put it in the `library.ts` of that game.
 - **The reference matches guard the rules.** If a test says that a game no longer plays its reference match the same way, and you meant to change that, run `npm run record` and commit the result. Do the same after a merge conflict in a `reference.json`.
 - **Game rules have no graphics or networking**, so they can be tested. Add a test in the `tests/` of the game when you change them.
+- **Tests come in three groups**, see `vitest.config.ts`. `rules` plays the rules without a network, and goes first because most mistakes show there. `real` does the same with the real network library, and `live` has servers and browsers. Run one with `npx vitest run --project rules`. A new test is in `rules` by itself. Does it need a server, a browser or the clock? Add it to the list `live`.
+- **Keep tests quick.** Wait for what has to happen (`expect.poll`, `vi.waitFor`) and not for a number of seconds, because a busy computer is slower. Start servers and browsers with `openSite` and `testBrowser` from `scripts/site.ts`. Play no more matches than it takes to see that something is wrong.
 - **Only add art, sounds and fonts that may be shared**, and keep their license file next to them.
 - **`npm install` warns about vulnerabilities.** They are in parts of Colyseus that the games do not use directly. Don't run `npm audit fix --force`, because it replaces parts of Colyseus with an older version that does not match the rest.
 

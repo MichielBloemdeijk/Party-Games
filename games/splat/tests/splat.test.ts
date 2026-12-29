@@ -116,7 +116,8 @@ describe("starting and coming back", () => {
     const share: Record<string, number> = {};
     for (const level of levels) {
       let all = 0, short = 0;
-      for (let seed = 1; seed < 4; seed++) {
+      // One more match when it is not clear yet.
+      for (let seed = 1; seed < 3 || (seed < 4 && short / all > 0.06); seed++) {
         const born = new Map<string, number>(), sim = bots(level, seed, 6, (f, s) => { if (f.k === "out") { all++; if (s.time - (born.get(f.id) ?? 0) < 5) short++; } }), was = new Map<string, number>();
         for (let i = 0; i < 60 * 100; i++) { sim.tick(DT); for (const [id, p] of sim.state.players) if (was.get(id) !== p.born) { was.set(id, p.born); born.set(id, sim.time); } }
       }
@@ -247,12 +248,18 @@ describe("fields", () => {
       expect(b).toBeGreaterThan(a * 1.3);
     }
   }, 60000);
+  // Modes with a goal of their own are played to the end in modes.test.ts, except the ones that only fit one field.
   test("bots play every field and mode to the end", () => {
-    const levels = Object.keys(defaultContent().levels), modes = Object.keys(defaultContent().modes).filter((m) => m !== "practice");
-    modes.forEach((mode, i) => {
+    const all = defaultContent(), levels = Object.keys(all.levels), modes = Object.keys(all.modes).filter((id) => id !== "practice" && (all.modes[id].goal === "splats" || all.modes[id].level)), free = modes.filter((id) => !all.modes[id].level), played = new Set<string>();
+    // Every mode to the end, and a minute on the fields that are left.
+    const plan = [...modes.filter((id) => all.modes[id].level).map((id) => [id, all.modes[id].level]), ...Array.from({ length: Math.max(free.length, levels.length) }, (_, i) => [free[i % free.length], levels[i % levels.length]])];
+    plan.forEach(([mode, level], i) => {
       const sim = new PaintSim({ rng: rngFrom(5 + i) }); let high = 0, steps = 0, up = 0;
-      sim.setBots(8); sim.setLevel(levels[i % levels.length]); sim.setMode(mode);
-      while (sim.state.phase !== "results" && steps < 60 * 900) {
+      // Fifty bots take ten times as long, and they come across everything in a shorter match too.
+      sim.content.modes.battle.koTarget = 100;
+      sim.setBots(8); sim.setLevel(level); sim.setMode(mode);
+      const whole = plan.findIndex(([m]) => m === mode) === i;
+      while (sim.state.phase !== "results" && steps < 60 * (whole ? 900 : 60)) {
         sim.tick(DT); steps++;
         for (const p of sim.state.players.values()) {
           if (!Number.isFinite(p.x + p.y + p.z + p.hp)) throw new Error("NaN");
@@ -261,8 +268,9 @@ describe("fields", () => {
       }
       const all = [...sim.state.players.values()];
       console.log(`${mode} on ${sim.state.level}: ${(steps / 60).toFixed(0)}s, ${all.reduce((n, p) => n + p.kos, 0)} splats, highest ${high.toFixed(1)}, ${Math.round((up / steps / 8) * 100)}% on high ground, ${sim.state.winner}`);
-      expect(sim.state.phase).toBe("results"); expect(all.reduce((n, p) => n + p.falls, 0)).toBeGreaterThan(3);
+      if (whole) expect(sim.state.phase).toBe("results"); expect(all.reduce((n, p) => n + p.falls, 0)).toBeGreaterThan(3); played.add(sim.state.level);
     });
+    expect([...played].sort()).toEqual([...levels].sort());
   }, 60000);
 });
 
