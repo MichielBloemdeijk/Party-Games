@@ -71,6 +71,34 @@ test("only consecutive finishes can win the comeback, and a shared first still c
   expect(h.night({}).people.map((p) => p.wins)).toEqual([1, 1]);
 });
 
+test("the night counts each game in a collection, including its own knockouts and comeback", () => {
+  const h = history();
+  const playRound = (mode: string, place: number, aKo: number, bKo: number) => h.add({
+    k: "match", game: "minigames", tuned: false,
+    result: { mode, level: "", seconds: 60, teams: false, players: [person(a, place), person(b, 3 - place)] },
+    tally: { fair: 2, stats: { [a]: { ko: aKo }, [b]: { ko: bKo } }, beaten: [] },
+  });
+  playRound("rocket", 2, 1, 0);
+  playRound("rocket", 2, 2, 0);
+  playRound("magnets", 1, 4, 1);
+  const recap = h.night({ minigames: { modes: {}, ko: "Knockouts", list: [] } });
+  const rocket = "minigames/rocket", magnets = "minigames/magnets";
+  expect(recap.games).toEqual([{ game: rocket, matches: 2 }, { game: magnets, matches: 1 }]);
+  expect(recap.comeback).toEqual({ player: 0, from: rocket, place: 2, to: magnets });
+  expect(recap.people).toMatchObject([
+    { best: { game: magnets, place: 1 }, stat: { game: rocket, label: "Knockouts", value: 3 } },
+    { best: { game: rocket, place: 1 }, stat: { game: magnets, label: "Knockouts", value: 1 } },
+  ]);
+});
+
+test("unknown collection rounds and ordinary modes stay under their game", () => {
+  const h = history();
+  for (const [game, mode] of [["minigames", ""], ["minigames", "retired"], ["minigames", "constructor"], ["crumble", "korace"], ["crumble", "shootout"]]) {
+    h.add({ k: "match", game, tuned: false, result: { mode, level: "", seconds: 60, teams: false, players: [person(a, 1)] } });
+  }
+  expect(h.night({}).games).toEqual([{ game: "minigames", matches: 3 }, { game: "crumble", matches: 2 }]);
+});
+
 test("a betrayal needs both a former teammate and a later direct hit, on opposite sides", () => {
   const h = history(), duo = [person(a, 1), person(b, 2)];
   play(h, "test", duo, { beaten: [[a, b, 5]] });

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Night, NightPlayer } from "../shared/night.ts";
 import type { StatInfo } from "../shared/stats.ts";
+import { gameKey } from "./games.ts";
 import { isPlayerId } from "./player.ts";
 import { eveningOf, RULES } from "./ranking.ts";
 
@@ -35,9 +36,10 @@ export function nightOf(db: DatabaseSync, games: Record<string, StatInfo>, now: 
     all.set(i, { game, label, value: highest ? Math.max(before, n) : before + n, unit });
   };
 
-  const matches = db.prepare("SELECT id, game, teams FROM matches WHERE ended >= ? AND ended < ? ORDER BY ended, id").all(start.toISOString(), end.toISOString());
+  const matches = db.prepare("SELECT id, game, mode, teams FROM matches WHERE ended >= ? AND ended < ? ORDER BY ended, id").all(start.toISOString(), end.toISOString());
   for (const m of matches) {
-    const game = String(m.game), info = games[game], present = new Map<number, number>();
+    const room = String(m.game), game = gameKey(room, String(m.mode)), info = games[room];
+    const present = new Map<number, number>();
     const rows = crew.all(m.id, m.id), bots = rows.filter((r) => r.bot).map((r) => Number(r.place));
     for (const r of rows) {
       const id = String(r.player);
