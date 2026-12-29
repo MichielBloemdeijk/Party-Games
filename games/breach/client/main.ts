@@ -18,7 +18,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, rolls, teamOf, whyNotHere } from "../cave.ts";
 import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
-import { stepPlayer, swingBlock, type Mover, type MoveWorld, type Track } from "../move.ts";
+import { seatFor, stepPlayer, swingBlock, type Mover, type MoveWorld, type Track } from "../move.ts";
 import { lessonOf } from "../practice.ts";
 import { railsOf, type Rail } from "../rails.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
@@ -27,6 +27,7 @@ import { highlight } from "./highlight.ts";
 import { BreachHud } from "./hud.ts";
 import { impact } from "./impact.ts";
 import { BreachMusic, moodOf } from "./music.ts";
+import { RideSign } from "./ride.ts";
 import { rulesOf } from "./rules.ts";
 import { SKINS, SKIN_CHOICES, dress, say as sayIn, skinOf } from "./skins.ts";
 import { initTones, setTones, tone } from "./sounds.ts";
@@ -225,6 +226,14 @@ function trackNow(): Track | null {
   const { cells } = own;
   return { rails, free: (n) => n >= 0 && n < rails.length - 1 && rolls(cells[rails[n].i], p.team), cart: () => ([...match.players.values()].some((o) => o !== p && o.riding && o.alive && o.inGame && o.team === p.team) ? null : cart.s) };
 }
+const rideSign = new RideSign(() => touch.dash());
+/** The cart, when a dash takes you into it right now. */
+const seatNow = () => {
+  if (lesson || !mine || building || state.phase !== "playing" || !live() || !self().alive || match.carts.get(String(self().team))?.home) return null;
+  const { x, y } = touch.active ? touch.heading() : keysWay();
+  return seatFor(mine.state as Mover, x * mirror, y, world);
+};
+const keysWay = () => ({ x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) });
 /** Do you stand in the part of the cave that is still there? */
 let free = false;
 const prepare = () => (content!.modes[state.mode] ?? Object.values(content!.modes)[0]).prepare;
@@ -277,9 +286,12 @@ function frame(now: number): void {
   const steps = predict.tick(now), on = live() && p.alive;
   for (let i = 0; i < steps; i++) {
     free = !lesson && state.safe < 1 && !!known && isSafe(mine.state.x, mine.state.y, known.w, known.h, state.safe);
-    const s = lesson ? p : mine.state as Mover, { x, y } = touch.active ? touch.axis() : { x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) }, n = Math.max(1, Math.hypot(x, y)), d: Command = lesson ? { ...IDLE } : input.data;
+    const s = lesson ? p : mine.state as Mover, { x, y } = touch.active ? touch.axis() : keysWay(), n = Math.max(1, Math.hypot(x, y)), d: Command = lesson ? { ...IDLE } : input.data;
     Object.assign(d, IDLE);
     if (on) Object.assign(d, { mx: Math.fround(x / n * mirror), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });
+    // The screen says that a dash takes you into the cart, so it goes there.
+    const into = d.dash ? seatNow() : null;
+    if (into && (into.dx || into.dy)) { d.mx = Math.fround(into.dx); d.my = Math.fround(into.dy); }
     // The map may have been sent before this page was listening.
     const lost = !own && now - asked > 500 && !lastAct; if (lost) asked = now;
     if (lost && !lesson) acts.unshift({ act: SYNC });
@@ -301,7 +313,8 @@ function frame(now: number): void {
   const R = content!.world.main, enemies = [...state.players.values()].filter((e) => e.inGame && e.alive && e.team !== p.team).map(pos).filter((e) => sees(e.x, e.y)).map((e) => ({ x: e.x - at.x, y: e.y - at.y }));
   const reaches = (what: "shoot" | "bomb", far: number) => enemies.filter((e) => { const d = Math.hypot(e.x, e.y); return d <= far && freeWay(at.x, at.y, Math.atan2(e.y, e.x), d, STOPS[what]) >= d; });
   const targets = { shoot: reaches("shoot", R.arrowRange), bomb: reaches("bomb", R.bombThrow) };
-  const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on && state.phase !== "results");
+  const seat = on && !hud.wheel.open ? seatNow() : null;
+  const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: seat ? say("Ride") : "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on && state.phase !== "results");
   touch.makes(say("Forge"));
   aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
@@ -326,6 +339,7 @@ function frame(now: number): void {
   document.body.classList.toggle("final", now < final);
   spirits.place(state, view, pos);
   hud.update({ state, content: content!, me, known, view, pos, sees, building, atForge: atForge(), touch: touch.active, down, final: now < final, step: lesson?.sim.step ?? null }, dt);
+  rideSign.show(seat && sees(seat.x, seat.y) ? view.toScreen(seat.x, seat.y, 1.15) : null, say("Ride"));
   lightAt(view.toScreen(at.x, at.y, 0.5));
   // Not through the wall, and not where your clan has never been.
   showLaws(view.camera, (id) => { const q = state.players.get(id), o = q?.alive ? pos(q) : null; return o && (q!.team === p.team || sees(o.x, o.y)) ? o : null; }, 1.1);
