@@ -2,7 +2,7 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { colorOf } from "../../../core/client/character.ts";
 import { CELL, CUP, holeFrom, middle, millAt, sliderAt, type Hole } from "../course.ts";
 import type { GolfState } from "../schema.ts";
-import type { Content, LevelDef } from "../spec.ts";
+import type { Content, LevelDef, ModeDef } from "../spec.ts";
 import type { Pos, View } from "./view.ts";
 
 const FILL: Record<string, string> = { "~": "#3fa9d8", ",": "#e8cf8a", i: "#cfeffb" };
@@ -24,6 +24,20 @@ export function levelMap(level: LevelDef, content: Content): SVGSVGElement {
     svg += `<circle cx="${h.cup.x}" cy="${h.cup.y}" r="${CUP}" fill="#20222e"/><path d="M${h.cup.x} ${h.cup.y}v-3.400l2 .9-2 .9" fill="#ef476f" stroke="#fff" stroke-width=".25"/>`;
     const r = Math.max(h.w, h.h) + 2;
     return { viewBox: `${h.w / 2 - r / 2} ${h.h / 2 - r / 2} ${r} ${r}`, svg };
+  });
+}
+
+/** A drawing of a mode, for as long as there is no picture of it in rounds/. */
+export function modeMap(mode: ModeDef): SVGSVGElement {
+  const strokes = mode.count === "strokes";
+  return drawing(`mode ${strokes}`, () => {
+    const ball = (x: number, y: number, c: string) => `<ellipse cx="${x + 1}" cy="${y + 4}" rx="5" ry="2" fill="#0b103055"/><circle cx="${x}" cy="${y}" r="4.500" fill="${c}" stroke="#0b1030" stroke-width="1.200"/><path d="M${x - 2.4} ${y - 1.600}a3 3 0 0 1 2.400-1.600" fill="none" stroke="#fff" stroke-width="1.200" stroke-linecap="round"/>`;
+    const trail = (x: number, y: number) => `<path d="M${x - 7} ${y + 5}l-9 7M${x - 9} ${y + 1}l-7 5" stroke="#ffffffb0" stroke-width="1.600" stroke-linecap="round"/>`;
+    const flag = '<ellipse cx="74" cy="34" rx="8" ry="3.600" fill="#0b1030"/><path d="M74 34V8" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M75 8l15 5-15 5z" fill="#ff3b5c"/>';
+    const arm = (a: number) => `<rect x="-3" y="-20" width="6" height="17" rx="2" fill="#ef476f" stroke="#0b1030" stroke-width="1.200" transform="rotate(${a})"/>`;
+    const things = `<g transform="translate(46 42) rotate(20)">${[0, 90, 180, 270].map(arm).join("")}<circle r="4.500" fill="#fff8ee" stroke="#0b1030" stroke-width="1.200"/></g><rect x="64" y="56" width="26" height="7" rx="2" fill="#ffb703" stroke="#0b1030" stroke-width="1.200" transform="rotate(-14 77 60)"/>`;
+    const race = [[26, 62, "#ffd23f"], [40, 50, "#4cc9f0"], [55, 42, "#ff5f8a"]] as const;
+    return { viewBox: "0 0 100 80", svg: `<path d="M-60-40h220v160H-60z" fill="#2f8f55"/><path d="M-60 90C10 40 60 90 160 20v100H-60z" fill="#46a764"/>${flag}${strokes ? things + ball(20, 64, "#4cc9f0") : race.map(([x, y, c]) => trail(x, y) + ball(x, y, c)).join("")}` };
   });
 }
 
