@@ -8,7 +8,7 @@ import { WAKE } from "../cargo.ts";
 import { into } from "../approach.ts";
 import { TRAILER, type Country } from "../country.ts";
 import { boxAt, dockAt, tame } from "../drive.ts";
-import { better, bonusOf, type Fx, type Player, type Trailer, type TruckState } from "../schema.ts";
+import { better, deliveryPay, type Fx, type Player, type Trailer, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import type { stepOf } from "../practice.ts";
 import { titlesOf } from "../titles.ts";
@@ -26,7 +26,7 @@ const HOOK = '<path d="M9 1h6v7h-2v3.500a5.800 5.800 0 1 1-7.700 5.500H9a2.300 2
 /** What the button does now. */
 const WORDS: Record<string, string> = { hitch: "Hitch", steal: "Steal", unhook: "Unhitch", dump: "Half pay", drop: "Leave" };
 const weatherOf = (c: Content, mode: Content["modes"][string]): Record<string, [name: string, small: string, color: string]> => ({
-  dusk: ["First shift", "Pick a load and go", "#ffb02e"], night: ["Night shift", c.world.main.nightSteal < 1 ? "Thieves are faster now" : "Follow your lights", "#9db2ff"], storm: ["Storm", `Danger money: ${mode.stormPay} times the pay`, "#8fd4e8"], rush: ["Rush hour", `Everything pays ${mode.rushPay} times as much`, "#ff7a5c"],
+  dusk: ["First shift", "Pick a load and go", "#ffb02e"], night: ["Night shift", c.world.main.nightSteal < 1 ? "Thieves are faster now" : "Follow your lights", "#9db2ff"], storm: ["Storm", `Pay x${mode.stormPay}, except for gold`, "#8fd4e8"], rush: ["Rush hour", `Pay x${mode.rushPay}, except for gold`, "#ff7a5c"],
 });
 
 /** Everything on top of the picture that is only about this game. The board, the clock, the names and the end come from the kit. */
@@ -45,7 +45,7 @@ export class Hud {
   private chip = el("div", { className: "tk-teach", hidden: true, role: "status" });
   private words: { e: HTMLElement; x: number; y: number; up: number; t: number }[] = [];
   private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>();
-  private stage = ""; private left = 1; private towed = ""; private card: Card | null = null; private t = 0; private titles: ReturnType<typeof titlesOf> | null = null;
+  private stage = ""; private left = 1; private worth = 0; private towed = ""; private card: Card | null = null; private t = 0; private titles: ReturnType<typeof titlesOf> | null = null;
   /** Something everybody should know, for a moment, and what a new load wants from you. */
   private news = { text: "", until: 0 }; private taught = new Map<string, number>();
   /** Who has been close behind you for how long, and until when we do not say it again. */
@@ -64,8 +64,6 @@ export class Hud {
     this.stamp = stamp; this.kit.call = (text, o) => this.shout(text, o, 1, true);
     document.getElementById("hud")!.prepend(this.map.root, this.cargo, this.gauge, this.alert, this.chip, this.stop.root);
   }
-  get pick(): number { return this.stop.pick; }
-  set pick(n: number) { this.stop.pick = n; }
   /** Nothing of the last match or of practice stays on the screen. */
   clear(): void { this.left = 1; for (const w of this.words) w.e.remove(); this.words = []; this.stage = ""; this.news.until = 0; this.step = ""; this.towed = ""; this.tail = { id: "", t: 0, quiet: 0 }; this.queue = []; this.big = { level: 0, until: 0 }; this.robber.t = this.quiet = this.wrong = 0; }
   private say(text: string, x: number, y: number, up: number, color: string, big = false): void {
@@ -155,8 +153,8 @@ export class Hud {
       for (const [k, [word, pic, ready]] of Object.entries(dress) as [Act, [string, string, number]][]) { const b = controls.buttons[k]; setText(b.querySelector("span")!, word); this.kit.dress(b, word, pic as never); b.style.setProperty("--ready", `${Math.round(ready * 100)}%`); b.classList.toggle("idle", k === "hook" && !can); b.classList.toggle("hold", k === "hook" && (can === "dump" || can === "drop")); b.classList.toggle("away", k === "hook" && can === "dump" && (back || !!self?.grade)); b.classList.toggle("now", (k === "hook" && (can === "hitch" || can === "steal")) || (k === "back" && view.backing >= 0 && !!self && self.v > -0.5)); }
     }
     const t = self?.trailer ? state.trailers.get(self.trailer) : undefined;
-    this.plate(state, content, C, self, t, me, pos, drive && !(this.since < 4 && !touch && state.shift === 1 && !lesson), mode);
-    this.parking(self, t, C, view.backing, drive, W, bonusOf(state.weather, mode), touch);
+    this.plate(state, content, C, self, t, me, pos, drive && !(this.since < 4 && !touch && state.shift === 1 && !lesson));
+    this.parking(self, t, C, view.backing, drive, state, content, touch);
     this.warn(state, content, self, t, me, drive, can, busy, dt);
     this.learned = this.step === "done" ? this.learned + dt : 0;
     const teach = this.step && lesson && (!this.learned || (this.learned > 3.5 && this.learned < 7.5)) ? this.teach(this.step, C, t, touch) : "";
@@ -176,15 +174,16 @@ export class Hud {
   private since = 0;
 
   /** What you carry, how it is doing, where it goes and what it is worth right now. */
-  private plate(state: TruckState, content: Content, C: Country, self: Player | undefined, t: Trailer | undefined, me: string, pos: Pos, on: boolean, mode: Content["modes"][string]): void {
+  private plate(state: TruckState, content: Content, C: Country, self: Player | undefined, t: Trailer | undefined, me: string, pos: Pos, on: boolean): void {
     const K = t && content.loads[t.kind];
     if (this.cargo.hidden !== !(on && K)) this.cargo.hidden = !(on && K);
     if (!self || !t || !K) { this.towed = ""; return; }
-    if (this.towed !== self.trailer) { this.towed = self.trailer; this.left = t.left; this.taught.set(t.kind, (this.taught.get(t.kind) ?? 0) + 1); if (this.taught.get(t.kind)! <= 2) this.tell(K.says, 3.6); }
+    const worth = deliveryPay(t, state, content).pay;
+    if (this.towed !== self.trailer) { this.towed = self.trailer; this.left = t.left; this.worth = worth; this.taught.set(t.kind, (this.taught.get(t.kind) ?? 0) + 1); if (this.taught.get(t.kind)! <= 2) this.tell(K.says, 3.6); }
     if (this.cargo.hidden) return;
-    const s = pos(me, self), way = C.guide(s.x, s.y, s.dir, t.to, 1).left, here = C.ground(self.x, self.y).depot === t.to, [, what, pay, , zs, to] = this.cargo.children as unknown as HTMLElement[], bar = this.cargo.querySelector<HTMLElement>(".bar i")!, sleeps = K.trick === "sleeps", worth = t.pay * t.left * bonusOf(state.weather, mode);
+    const s = pos(me, self), way = C.guide(s.x, s.y, s.dir, t.to, 1).left, here = C.ground(self.x, self.y).depot === t.to, [, what, pay, , zs, to] = this.cargo.children as unknown as HTMLElement[], bar = this.cargo.querySelector<HTMLElement>(".bar i")!, sleeps = K.trick === "sleeps";
     show(this.pic, loadPicture(K.looks, t.left, sleeps ? (t.awake > 0 ? 2 : t.mood) : 0));
-    setText(what, K.name); setText(pay, money(worth)); setText(to.children[1], C.depots[t.to]?.name ?? ""); setText(to.children[2], here ? `perfect ${money(worth * content.world.main.perfect)}` : `${Math.max(1, Math.round(way / 10)) * 10} m`);
+    setText(what, K.name); setText(pay, money(worth)); setText(to.children[1], C.depots[t.to]?.name ?? ""); setText(to.children[2], here ? `perfect ${money(deliveryPay(t, state, content, content.world.main.perfectAt).pay)}` : `${Math.max(1, Math.round(way / 10)) * 10} m`);
     this.cargo.style.setProperty("--c", yardColor(t.to)); this.cargo.classList.toggle("mood", sleeps); this.cargo.classList.toggle("awake", sleeps && t.awake > 0); this.cargo.classList.toggle("stir", sleeps && t.awake <= 0 && t.mood > 0.6); this.cargo.classList.toggle("poor", !sleeps && t.left < 0.5);
     this.cargo.classList.toggle("here", here);
     // A giraffe has a row of Zs that go away one by one. When it is awake, a ring around its head runs out until it sleeps again.
@@ -194,20 +193,20 @@ export class Hud {
     } else bar.style.width = `${Math.round(t.left * 100)}%`;
     if (t.left < this.left - 0.012) {
       this.cargo.classList.remove("hurt"); void this.cargo.offsetWidth; this.cargo.classList.add("hurt");
-      const lost = (this.left - t.left) * t.pay * bonusOf(state.weather, mode), e = el("s", {}, `-${money(lost)}`); if (lost >= 1) { this.cargo.querySelector("s")?.remove(); this.cargo.append(e); setTimeout(() => e.remove(), 1100); }
-      this.left = t.left;
+      const lost = this.worth - worth, e = el("s", {}, `-${money(lost)}`); if (lost >= 1) { this.cargo.querySelector("s")?.remove(); this.cargo.append(e); setTimeout(() => e.remove(), 1100); }
+      this.left = t.left; this.worth = worth;
     }
-    this.left = Math.max(this.left, t.left);
+    if (this.left < t.left) { this.left = t.left; this.worth = worth; }
   }
   /** How good this parking is, and what that brings. */
-  private parking(self: Player | undefined, t: Trailer | undefined, C: Country, bay: number, on: boolean, W: Content["world"][string], extra: number, touch: boolean): void {
+  private parking(self: Player | undefined, t: Trailer | undefined, C: Country, bay: number, on: boolean, state: TruckState, content: Content, touch: boolean): void {
     const g = self?.grade ?? 0; this.gauge.hidden = !on || !self || !t || (!g && bay < 0);
     if (this.gauge.hidden || !self || !t) return;
-    const top = g >= W.perfectAt, fine = g >= W.goodAt, times = top ? W.perfect : fine ? W.good : W.sloppy, way = top || self.v > 1 ? 0 : this.wheel(self, C, t.to, bay);
+    const W = content.world.main, top = g >= W.perfectAt, fine = g >= W.goodAt, way = top || self.v > 1 ? 0 : this.wheel(self, C, t.to, bay);
     this.gauge.style.setProperty("--g", String(g)); this.gauge.style.setProperty("--good", String(W.goodAt)); this.gauge.style.setProperty("--top", String(W.perfectAt)); this.gauge.style.setProperty("--c", top ? "#ffd34d" : fine ? "#7dff8f" : g ? "#ff8f5c" : "#fff"); this.gauge.classList.toggle("top", top); this.gauge.classList.toggle("start", !g);
     const press = !g && self.v > -0.3; this.gauge.classList.toggle("press", press);
     this.gauge.dataset.way = way < 0 ? "left" : way > 0 ? "right" : "";
-    setText(this.gauge.querySelector("b")!, g ? String(g) : ""); setText(this.gauge.querySelector("span")!, top ? "Perfect! Keep it there" : press ? (touch ? "Hold BACK" : "Hold S") : way < 0 ? "To the left" : way > 0 ? "To the right" : fine ? "Good" : "Straight back"); setText(this.gauge.querySelector("em")!, money(t.pay * t.left * (g ? times : W.perfect) * extra));
+    setText(this.gauge.querySelector("b")!, g ? String(g) : ""); setText(this.gauge.querySelector("span")!, top ? "Perfect! Keep it there" : press ? (touch ? "Hold BACK" : "Hold S") : way < 0 ? "To the left" : way > 0 ? "To the right" : fine ? "Good" : "Straight back"); setText(this.gauge.querySelector("em")!, money(deliveryPay(t, state, content, g || W.perfectAt).pay));
   }
   /** Which way to steer now, to get the tail in the middle of the bay: -1 is left on the screen, and 0 is fine as it is. */
   private wheel(p: Player, C: Country, depot: number, bay: number): number {
