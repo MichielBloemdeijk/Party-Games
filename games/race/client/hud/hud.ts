@@ -59,7 +59,7 @@ export class Hud {
   private lesson = el("div", { className: "race-lesson" }); private step = ""; private stepped = 0; private map = new MiniMap(); private tower = new Tower(); private table = new Table();
   private root = el("div", { className: "race-hud" }, this.rank, this.lap, this.map.root, this.tower.root, this.item,
     el("div", { className: "race-dash" }, el("div", { className: "over" }, this.front, this.tag, this.back), el("div", { className: "race-speed" }, this.speed, el("span", {}, "km/h")), this.battery), this.behind.root, this.lamps, this.title, this.lesson, this.note, this.table.root, this.photo.root);
-  private slot = ""; private fresh = 0; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private flash = 0; private words = ""; private spin = 0; private was = 0; private ended = 0; private long = 0; private last: { id: string; n: number; t: number } | null = null; private touch = false;
+  private slot = ""; private fresh = 0; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private flash = 0; private words = ""; private spin = 0; private was = 0; private ended = 0; private long = 0; private last: { id: string; n: number; t: number } | null = null; private reacted = false; private touch = false;
   private buttons: Record<"drift" | "boost" | "item", HTMLElement>;
   private card: Card = { name: "Whoosh", icon: '<path d="M1 14l6-2 4-5h6l3 5 3 2v4H1z"/><circle cx="6.500" cy="18.500" r="3.200"/><circle cx="17.500" cy="18.500" r="3.200"/>', goal: "Get there first!", tip: TIP, about: "", demo: "race", colors: ["#7a3df0", "#2a1a66", "#4dffc3"] };
 
@@ -159,16 +159,17 @@ export class Hud {
     const on = s.phase === "countdown" || waiting ? s.lights : 0, green = s.stage === "race" && s.clock < 1 && playing && content.modes[s.mode]?.winBy !== "none" && !o.practice;
     this.lamps.classList.toggle("on", !o.practice && (on > 0 || green || (waiting && s.stage === "lights"))); this.lamps.classList.toggle("go", green);
     [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
-    setText(this.lamps.children[1], green ? (self.react ? "" : "Boost!") : s.stage === "race" ? "" : `${o.touch ? "Tap Boost" : "Press Shift"} when they go out`);
+    setText(this.lamps.children[1], green ? (this.reacted ? "" : "Boost!") : s.stage === "race" ? "" : `${o.touch ? "Tap Boost" : "Press Shift"} when they go out`);
     const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
     if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
 
   event(f: Fx, s: RaceState, me: string): void {
     const name = (id: string) => s.players.get(id)?.name ?? "", self = s.players.get(me);
-    if (f.k === "go") { this.clear(); if (s.race > 0) this.kit.call("Go!", { seconds: 0.8, color: "#35ff6e" }); }
+    if (f.k === "go") { this.clear(); this.reacted = false; if (s.race > 0) this.kit.call("Go!", { seconds: 0.8, color: "#35ff6e" }); }
     if (f.k === "points" || !("id" in f)) return;
     const mine = f.id === me;
+    if (f.k === "start" && mine) this.reacted = true;
     if (f.k === "start" && mine) this.kit.call(f.t < 0 ? "Too early!" : f.t < 0.22 ? "Perfect start!" : "Good start!", { small: f.t > 0 ? `${f.t.toFixed(2)} seconds` : "Your motor stutters", color: f.t < 0 ? "#ff5a4f" : "#4dffc3", seconds: 1.1 });
     if (f.k === "surge" && mine) this.kit.call("Surge!", { small: "Stronger boost", color: "#ff5cf0", seconds: 1 });
     if (f.k === "lap" && f.n < s.laps) {

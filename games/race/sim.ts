@@ -8,7 +8,7 @@ import { Items } from "./items.ts";
 import { defaultContent } from "./library.ts";
 import { Order } from "./order.ts";
 import { Player, RaceState, type Command, type Fx } from "./schema.ts";
-import { FASTEST_LAP, MAX_RACES, POINTS, type BotDef, type Content } from "./spec.ts";
+import { MAX_RACES, pointsFor, type BotDef, type Content } from "./spec.ts";
 import { trackOf, type Track } from "./track.ts";
 import { TRACKS } from "./tracks/index.ts";
 
@@ -17,6 +17,8 @@ interface PlayerMeta extends MatchMeta {
   boost: boolean; item: boolean;
   /** Seconds since the boost key went down, to see who jumped the lights. */
   pressed: number;
+  /** Seconds between the lights and the boost. Below 0: too early. */
+  react: number;
   /** Places in the races of this match so far. */
   places: number[];
   /** Pushes that everybody has seen already do not need a sound again. */
@@ -30,6 +32,8 @@ export const PERFECT = 0.22, GOOD = 0.5;
 const CRUISE = 47;
 /** A press this shortly before the lights go out is too early. */
 const EARLY = 0.5;
+/** How fast a car goes whose driver is away for a moment, in metres per second. */
+const AWAY = 38;
 
 /** The authoritative game. It has no networking or rendering, so tests can run it directly. */
 export class RaceSim extends Match<Player, Content, PlayerMeta> {
@@ -85,7 +89,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   levelOf(race: number): string { const ids = Object.keys(this.content.levels); return ids[(Math.max(0, ids.indexOf(this.state.level)) + race) % ids.length]; }
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
-  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, boost: false, item: false, pressed: 9, places: [], bumped: 0 }; }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, boost: false, item: false, pressed: 9, react: 0, places: [], bumped: 0 }; }
 
   // ---------------------------------------------------------------- races
 
@@ -107,20 +111,31 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     s.laps = Math.max(1, Math.min(50, Math.round(level.laps * this.mode.lapsScale)));
     // A round of another game has its own length.
     if (this.single && this.mode.timeLimit > 0) s.laps = Math.max(1, Math.min(s.laps, Math.round((this.mode.timeLimit - 10) / (this.track.length / CRUISE))));
+    for (const p of s.players.values()) { p.came = 0; p.time = 0; }
     s.clock = s.left = s.lights = s.record = 0; s.recordBy = ""; s.stage = "lights";
     this.hold = this.rules.lightsHold + this.rng() * this.rules.lightsMore;
     this.ranks = new Order(this);
     this.items.reset();
   }
+  override removePlayer(id: string): void { super.removePlayer(id); this.gone(id, true); }
+  override leaveMatch(id: string): void { const was = this.state.players.get(id)?.inGame; super.leaveMatch(id); if (was && !this.state.players.get(id)?.inGame) this.gone(id, false); }
+  /** Nothing in the race waits for somebody who is not there, or drives after them. */
+  private gone(id: string, all: boolean): void {
+    this.ranks?.drop(id, all); this.items?.forget(id);
+    if (all) { this.grid = this.grid?.filter((o) => o !== id) ?? []; this.spots?.delete(id); }
+  }
   /** On the grid, or behind everybody for whoever comes in halfway. */
   spawn(id: string): void {
     const s = this.state, p = s.players.get(id), m = this.meta.get(id);
     if (!p || !m) return;
-    const live = this.racing && this.ranks.time > 0;
+    const live = this.racing && this.ranks.time > 0, was = live ? this.ranks.runs.get(id) : undefined;
     let s0: number, far: number, lat: number;
     if (live) {
       const last = this.ranks.list.filter((o) => o !== id && this.ranks.runs.has(o)).at(-1);
-      far = (last ? this.ranks.run(last).far : 0) - 12; lat = 0; s0 = far;
+      far = (last ? this.ranks.run(last).far : 0) - 12; lat = 0;
+      // Sitting out for a moment never brings you further.
+      if (was) far = was.finished ? was.far : Math.min(was.far, last ? far : Infinity);
+      s0 = far;
     } else {
       if (!this.grid.includes(id)) this.grid.push(id);
       const n = this.grid.indexOf(id); far = s0 = -7 - n * 6.5; lat = n % 2 ? 3 : -3;
@@ -129,11 +144,13 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     p.alive = true;
     // Computer players got a car of their own when they came in.
     if (p.cls !== m.nextClass) this.equip(p, m.nextClass);
-    Object.assign(p, { power: R.startCharge, surge: 0, safe: 0, ghost: live ? R.ghostTime * 1.5 : 0, held: false, bog: 0, draft: 0, wing: false, slow: 1, help: 0, lap: 1, gap: 0, ahead: 0, lapTime: 0, best: 0, time: 0, react: 0, got: 0, item: "", roll: 0, bag: 0, place: 0 });
+    const keeps = was ? { power: Math.min(p.power, R.startCharge), best: p.best, time: p.time } : {};
+    Object.assign(p, { power: R.startCharge, surge: 0, safe: 0, ghost: live ? R.ghostTime * 1.5 : 0, held: false, bog: 0, draft: 0, wing: false, slow: 1, help: 0, lap: 1, gap: 0, ahead: 0, lapTime: 0, best: 0, time: 0, item: "", roll: 0, bag: 0, place: 0, tow: 0, came: 0 }, keeps);
     put(p, this.track, s0, lat, live ? R.backSpeed : 0);
-    m.boost = m.item = false; m.pressed = 9;
+    m.boost = m.item = false; m.pressed = 9; if (!was) m.react = 0;
     if (p.bot) m.brain = newBrain(this.rng, m.brain);
     this.ranks.add(id, p, far);
+    if (p.time && was) p.lap = s.laps;
     if (!live) p.place = this.grid.indexOf(id) + 1;
   }
 
@@ -150,14 +167,17 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     for (const [id, m] of this.meta) {
       const p = s.players.get(id);
       if (!p?.inGame || !(m.boost || m.pressed < EARLY)) continue;
-      p.bog = 0.7; p.react = -1; this.emit({ k: "start", id, t: -1 });
+      p.bog = 0.7; m.react = -1; this.emit({ k: "start", id, t: -1 });
     }
   }
   private endRace(): void {
-    const s = this.state, list = this.ranks.list;
+    const s = this.state, list = this.ranks.list.filter((id) => s.players.get(id)?.inGame && this.meta.has(id));
+    // Nobody hears that they were too late: whoever is still driving gets the time that they were going to have.
+    this.ranks.close();
     list.forEach((id, n) => {
       const p = s.players.get(id)!, m = this.meta.get(id)!;
-      p.got = (POINTS[n] ?? 1) + (s.recordBy === id && n < 10 ? FASTEST_LAP : 0); p.kos += p.got;
+      p.came = p.came < 0 ? -n - 1 : n + 1;
+      p.kos += pointsFor(n + 1, s.recordBy === id);
       m.places.push(n + 1);
     });
     for (const p of s.players.values()) { p.item = ""; p.roll = 0; }
@@ -200,12 +220,14 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     m.pressed += dt;
     if (cmd.boost && !m.boost) {
       m.pressed = 0;
-      if (this.racing && !p.react && this.ranks.time < GOOD && this.ranks.time >= 0) {
-        p.react = Math.max(0.01, this.ranks.time);
+      if (this.racing && !m.react && this.ranks.time < GOOD && this.ranks.time >= 0) {
+        m.react = Math.max(0.01, this.ranks.time);
         p.kick = Math.max(p.kick, this.ranks.time < PERFECT ? 1.2 : 0.7);
-        this.emit({ k: "start", id, t: p.react });
+        this.emit({ k: "start", id, t: m.react });
       }
     }
+    // The page always says gas, so without it nobody is there: a phone that sleeps, or a page that loads again. The car goes on by itself, and nobody can hit it.
+    if (!p.bot && !cmd.gas && this.racing && !p.time) { p.ghost = Math.max(p.ghost, 0.3); this.move(id, p, cruise(this, p, AWAY), dt); return; }
     if (cmd.item && !m.item && this.racing && !p.time) this.items.use(id, p);
     m.boost = cmd.boost; m.item = cmd.item;
     // Whoever is there drives on by itself: see tick().

@@ -1,6 +1,7 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
+// A player can have 63 fields, and that is how many there are.
 // x and y are the ground and z is up. `aim` is where the nose points: it keeps counting and never jumps from pi to -pi.
 export const Player = schema({
   ...playerFields(), // place in `place`, points of the Grand Prix in `kos`, falls off the road in `falls`
@@ -28,6 +29,7 @@ export const Player = schema({
   trick: t.float64().default(0), // -1 or 1 for a trick in the air that pays when you land
   held: t.boolean().default(false), // the drift key was down already
   bog: t.float64().default(0), // seconds of slow start after jumping the lights
+  tow: t.float64().default(0), // seconds that a Tow Drone still pulls you
   // ---- what the server knows
   draft: t.float32().default(0), // 0..1 right behind somebody
   wing: t.boolean().default(false),
@@ -41,15 +43,14 @@ export const Player = schema({
   lapTime: t.float32().default(0), // of the lap you are in
   best: t.float32().default(0), // fastest lap of this race
   time: t.float32().default(0), // of the whole race, once you are there. 0 = still driving
-  react: t.float32().default(0), // seconds between the lights and your boost. Below 0: too early
-  got: t.uint8().default(0), // points from this race, once it is over
+  came: t.int8().default(0), // place in this race once it is over, because in the results `place` is about the whole match. Below 0: still driving then, so `time` is what it was going to be
   item: t.string().default(""), // what you hold
   roll: t.float32().default(0), // seconds until you know what it is
   bag: t.float32().default(0), // seconds of Airbag left
 }, "RacePlayer");
 export type Player = SchemaType<typeof Player>;
 /** Everything of a car that its own page works out in advance. */
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "aim", "yaw", "steer", "path", "s", "lat", "drift", "loose", "spark", "power", "boosting", "kick", "surge", "spin", "safe", "ghost", "back", "lost", "air", "trick", "held", "bog"] as const;
+export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "aim", "yaw", "steer", "path", "s", "lat", "drift", "loose", "spark", "power", "boosting", "kick", "surge", "spin", "safe", "ghost", "back", "lost", "air", "trick", "held", "bog", "tow"] as const;
 
 /** A cone on the road, or a Toy Car on its way. */
 export const Thing = schema({

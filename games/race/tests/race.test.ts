@@ -6,7 +6,7 @@ import { defaultContent } from "../library.ts";
 import { lineOf } from "../line.ts";
 import { IDLE, type Command, Player, type Fx } from "../schema.ts";
 import { RaceSim } from "../sim.ts";
-import { POINTS } from "../spec.ts";
+import { POINTS, pointsFor } from "../spec.ts";
 import { ahead, along, groundAt, heightAt, trackOf } from "../track.ts";
 import { TRACKS } from "../tracks/index.ts";
 
@@ -193,9 +193,11 @@ describe("the boxes", () => {
     r.run(1); expect(p.roll).toBe(0); r.run(4); expect(r.s.taken).not.toContain("1");
   });
   test("whoever is behind gets the strong things", () => {
-    const r = race(["ann"], { seed: 5 }), count = (part: number) => { const n: Record<string, number> = {}; for (let i = 0; i < 2000; i++) { const k = r.sim.items.draw(part); n[k] = (n[k] ?? 0) + 1; } return n; };
+    const r = race(["ann"], { seed: 5 }), count = (part: number, lonely = 0) => { const n: Record<string, number> = {}; for (let i = 0; i < 2000; i++) { const k = r.sim.items.draw(part, lonely); n[k] = (n[k] ?? 0) + 1; } return n; };
     r.run(21); const first = count(0), last = count(1);
-    expect(first.safety ?? 0).toBe(0); expect(last.safety).toBeGreaterThan(150); expect(last.juice).toBeGreaterThan(first.juice * 2); expect(first.cone).toBeGreaterThan((last.cone ?? 0) * 4);
+    expect(first.safety ?? 0).toBe(0); expect(last.safety).toBeGreaterThan(150); expect(last.toy).toBeGreaterThan(first.toy * 1.5); expect(first.cone).toBeGreaterThan((last.cone ?? 0) * 4);
+    // A Tow Drone is only for whoever is far behind.
+    expect([first.tow, last.tow, count(0, 90).tow]).toEqual([undefined, undefined, undefined]); expect(count(1, 90).tow).toBeGreaterThan(500);
   });
   test("a cone costs about a second, and never two in a row", () => {
     const r = race(["ann", "bob"]); r.run(3.2);
@@ -243,6 +245,62 @@ describe("the boxes", () => {
   });
 });
 
+describe("who comes and goes", () => {
+  const WHEN = { countdown: 0, lights: 0.4, race: 5, late: 40, flag: 0, table: 0 };
+  test.each(Object.keys(WHEN) as (keyof typeof WHEN)[])("somebody who leaves never stops the game: %s", (when) => {
+    // The first one, one in the middle and the last one, with a Toy Car and a Safety Car after them. For good, or only to the menu.
+    for (const who of [0, 3, -1]) for (const all of [true, false]) {
+      const r = race(["ann", "bob", "cat", "dan"], { bots: 4, mode: "grandprix", seed: 3 + who, go: false }); r.sim.content.items.main.towTime = 2;
+      for (const id of ["ann", "bob", "cat", "dan"]) r.cmds[id] = { help: true };
+      if (when === "countdown") r.s.phase = "countdown", r.s.timer = 2; else if (when === "lights") r.run(WHEN[when]); else r.run(9, () => r.sim.racing);
+      if (when === "race" || when === "late") r.run(WHEN[when]);
+      if (when === "flag" || when === "table") { const ids = r.sim.ranks.list; ids.forEach((id, i) => r.at(id, r.sim.ranks.goal - 12 - i * 60, 0, 45)); r.run(40, () => (when === "flag" ? r.s.stage === "flag" : r.s.stage === "table")); expect(r.s.stage).toBe(when); }
+      const list = r.sim.ranks.list, gone = list.at(who)!;
+      if (r.sim.racing) for (const [id, item] of [[list[1], "toy"], [list[4], "toy"], [list[5], "safety"], [list[6], "tow"]]) if (id !== gone) { const p = r.p(id); p.item = item; p.roll = 0; r.sim.items.use(id, p); }
+      if (all) r.sim.removePlayer(gone); else r.sim.leaveMatch(gone);
+      r.run(12);
+      expect(r.sim.ranks.list).not.toContain(gone); expect(r.s.safetyFor).not.toBe(gone);
+      expect([...r.s.players.values()].filter((p) => p.inGame).map((p) => p.place).sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    }
+  });
+  test("whoever comes in halfway has no fastest lap for half a lap", () => {
+    const r = race(["ann", "bob"], { bots: 2 }); r.cmds.ann = r.cmds.bob = { help: true }; r.run(60);
+    r.sim.addPlayer("cat", "cat"); r.sim.enter("cat"); const from = r.p("cat").far; expect(from).toBeLessThan(r.p("bob").far);
+    r.at("cat", Math.ceil(from / r.sim.track.length) * r.sim.track.length - 60, 0, 45); r.cmds.cat = { help: true };
+    for (let t = 0; t < 3; t += DT) { r.sim.apply("cat", { ...GAS, help: true }, DT); r.run(DT); }
+    expect(r.s.recordBy).not.toBe("cat"); expect(r.p("cat").best).toBe(0); expect(r.of("lap").filter((f) => f.id === "cat")).toHaveLength(0);
+    expect(r.of("sector").filter((f) => f.id === "cat")).toHaveLength(0);
+  });
+  test("sitting out is no shortcut, and whoever finished stays finished", () => {
+    const r = race(["ann", "bob"], { bots: 3 }); r.cmds.ann = r.cmds.bob = { help: true }; r.run(12);
+    r.at("ann", 50, 0, 20); r.sim.leaveMatch("ann"); r.run(3); r.sim.enter("ann"); expect(r.p("ann").far).toBeCloseTo(50, 0); expect(r.sim.ranks.list.at(-1)).not.toBe(undefined);
+    r.at("bob", r.sim.ranks.goal - 5, 0, 48); r.run(0.5); const { time } = r.p("bob"); expect(time).toBeGreaterThan(0);
+    r.sim.leaveMatch("bob"); r.run(1); r.sim.enter("bob"); r.run(0.2); expect(r.p("bob").time).toBe(time); expect(r.p("bob").place).toBe(1);
+  });
+  test("a page that says nothing drives on by itself, and nobody can hit it", () => {
+    const r = race(["ann", "bob"]); r.run(4); const from = r.p("ann").far; r.cmds.ann = { gas: false }; r.run(8);
+    expect(r.p("ann").far - from).toBeGreaterThan(150); expect(r.p("ann").ghost).toBeGreaterThan(0); r.cmds.ann = {}; r.run(1); expect(r.p("ann").ghost).toBe(0);
+  });
+  test("driving the wrong way is over soon, also with taps on the brake", () => {
+    const r = race(["ann", "bob"]); r.run(4); const p = r.p("ann"); r.at("ann", 200, 0, 20); p.aim += Math.PI; p.vx *= -1; p.vy *= -1;
+    let t = 0; for (; t < 9 && !r.of("back").length; t += DT) { r.cmds.ann = { brake: Math.floor(t * 60) % 60 < 6 }; r.run(DT); if (p.lost > 0.6) expect(p.ghost).toBeGreaterThan(0); }
+    expect(t).toBeLessThan(3); expect(Math.cos(p.aim - r.sim.track.paths[0].a[Math.round(p.s / r.sim.track.paths[0].step)])).toBeGreaterThan(0.8);
+  });
+  test("a tow drone brings somebody to the next car and lets go", () => {
+    for (const level of Object.keys(TRACKS)) for (const far of [150, 700, 1300]) {
+      const r = race(["ann", "bob"], { level }); r.run(4); r.at("ann", far + 130, 0, 46); r.at("bob", far, 3, 40); r.cmds.ann = r.cmds.bob = { help: true }; r.run(0.05);
+      const p = r.p("bob"); p.item = "tow"; r.sim.items.use("bob", p); r.run(0.5); expect(p.tow).toBeGreaterThan(0);
+      const t = r.run(6, () => p.tow <= 0); expect(t, level).toBeLessThan(3.4); const gap = r.p("ann").far - p.far; expect(gap, `${level} ${far}`).toBeGreaterThan(4); expect(gap).toBeLessThan(75);
+      r.run(2); expect(p.back).toBe(0); expect(speedOf(p)).toBeGreaterThan(12); expect(r.of("fall").filter((f) => f.id === "bob")).toHaveLength(0);
+    }
+  });
+  test("whoever is still driving at the end gets a time, in the right order", () => {
+    const r = race(["ann", "bob", "cat"]); r.run(1); const goal = r.sim.ranks.goal; r.at("ann", goal - 20, 0, 48); r.at("bob", goal * 0.6, 0, 40); r.at("cat", goal * 0.5, 0, 40); r.cmds.bob = r.cmds.cat = { help: true };
+    r.run(60, () => r.s.stage === "table" || r.s.phase === "results");
+    expect([r.p("ann").came, r.p("bob").came, r.p("cat").came]).toEqual([1, -2, -3]); expect(r.p("bob").time).toBeGreaterThan(r.p("ann").time + 5); expect(r.p("cat").time).toBeGreaterThan(r.p("bob").time);
+  });
+});
+
 describe("the computer players", () => {
   test("are not all the same, and stay the same driver in the next race", () => {
     const r = race([], { mode: "grandprix", bots: 6 }), self = () => [...r.sim.meta.values()].map((m) => m.brain!.self), before = self(), seen = new Set<string>();
@@ -262,12 +320,14 @@ describe("the grand prix", () => {
     const r = race(["ann"], { mode: "grandprix", bots: 7 }), tracks: string[] = []; r.cmds.ann = { help: true };
     const points: number[] = []; let result: { place: number }[] | undefined;
     r.sim.onResult = (x) => { result = x.players; };
-    const seconds = r.run(700, () => { if (r.sim.racing && tracks.length === r.s.race) tracks.push(r.s.track); if (r.s.stage === "table" && points.length === r.s.race) points.push([...r.s.players.values()].reduce((a, p) => a + p.got, 0)); return r.s.phase === "results"; });
+    const seconds = r.run(700, () => { if (r.sim.racing && tracks.length === r.s.race) tracks.push(r.s.track); if (r.s.stage === "table" && points.length === r.s.race) points.push([...r.s.players.values()].reduce((a, p) => a + pointsFor(Math.abs(p.came), r.s.recordBy === r.sim.ranks.list[Math.abs(p.came) - 1]), 0)); return r.s.phase === "results"; });
     expect(new Set(tracks).size).toBe(3); expect(seconds).toBeLessThan(480);
     const all = POINTS.slice(0, 8).reduce((a, b) => a + b, 0);
     for (const sum of points) { expect(sum).toBeGreaterThanOrEqual(all); expect(sum).toBeLessThanOrEqual(all + 1); }
     expect(result?.map((p) => p.place).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     const list = [...r.s.players.values()].sort((a, b) => a.place - b.place).map((p) => p.kos); expect(list).toEqual([...list].sort((a, b) => b - a));
+    // The last race keeps its own order, also when `place` is about all of them.
+    const last = [...r.s.players.values()].sort((a, b) => Math.abs(a.came) - Math.abs(b.came)).map((p) => p.time); expect(last).toEqual([...last].sort((a, b) => a - b));
   }, 60000);
 });
 

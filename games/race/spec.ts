@@ -7,6 +7,8 @@ export const MAX_RACES = 5;
 /** Points by place. Everybody gets something, so the last race still matters. */
 export const POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 export const FASTEST_LAP = 1;
+/** What a place in a race pays. The point for the fastest lap is only for the first ten. */
+export const pointsFor = (place: number, fastest: boolean): number => (POINTS[place - 1] ?? 1) + (fastest && place <= 10 ? FASTEST_LAP : 0);
 
 const TRACK_IDS = Object.keys(TRACKS) as (keyof typeof TRACKS)[];
 
@@ -16,11 +18,12 @@ export const SPEC = {
     lights: num(5, 2, 8, "Start lights. One more every half a second"),
     lightsHold: num(0.7, 0.2, 5, "At least this long all lights are on, before they go out"),
     lightsMore: num(1.5, 0, 5, "And at most this much longer. Nobody knows"),
-    finishTime: num(14, 3, 60, "Seconds that the others have left when the first one is there"),
+    finishTime: num(22, 3, 60, "Seconds that the others have left when the first one is there. It stops as soon as all people are in"),
     tableTime: num(6, 2, 20, "Seconds to look at the points between two races"),
     introTime: num(4, 0, 12, "Seconds to look at the next track before the lights"),
     catchUp: num(0.05, 0, 0.3, "How much faster the last one may be than the first one. 0 = no help"),
     catchGap: num(260, 20, 1000, "How many metres behind the first one you get all of that help"),
+    fewDraft: num(1.9, 1, 4, "With two or three cars the slipstream reaches this many times as far"),
     bumpPush: num(0.5, 0, 2, "How hard cars push each other away"),
     practice: practiceField(60),
   },
@@ -77,6 +80,8 @@ export const SPEC = {
     wing: num(4, 0, 40, "Extra speed with the wing open"),
     wingGap: num(1, 0.1, 5, "The wing opens when you are at most this many seconds behind somebody"),
 
+    towSpeed: num(85, 20, 150, "How fast a Tow Drone flies"),
+
     grass: num(0.62, 0.1, 1, "Speed on grass and snow, times the normal one"),
     sand: num(0.58, 0.1, 1),
     tarmac: num(0.93, 0.1, 1, "Next to the road in the city"),
@@ -97,10 +102,11 @@ export const SPEC = {
     roll: num(0.9, 0, 5, "Seconds before you know what you got"),
     juice: num(45, 0, 100, "Battery from a Juice Can"),
     juiceKick: num(1.1, 0, 5, "And seconds of a push"),
-    coneLife: num(40, 1, 200, "Seconds that a cone stays"),
+    coneLife: num(18, 1, 200, "Seconds that a cone stays"),
     toySpeed: num(74, 10, 150, "How fast a Toy Car drives"),
     toyNear: num(58, 10, 150, "How fast it is right behind you. A boost is faster than that"),
     toyLife: num(7, 1, 30),
+    towTime: num(3.2, 0.5, 10, "At most this many seconds that a Tow Drone pulls you"),
     bagTime: num(9, 1, 60, "Seconds that the Airbag stays"),
     safetyTime: num(4, 0.5, 20, "Seconds that the Safety Car stays in front of the leader"),
     safetyTop: num(0.68, 0.1, 1, "How fast the leader may go then, times the normal speed"),

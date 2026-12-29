@@ -40,9 +40,9 @@ function own(K: BotDef, b: Brain): BotDef {
 }
 
 /** Whoever has finished drives on calmly, without anybody at the wheel. */
-export function cruise(sim: RaceSim, p: Player): Command {
+export function cruise(sim: RaceSim, p: Player, top = 26): Command {
   const t = sim.track, q = t.paths[p.path] ?? t.paths[0], v = speedOf(p), look = 9 + v * 0.35, w = spot(q, p.s + look), lat = clamp(p.lat, -3, 3), x = w.x - Math.sin(w.a) * lat, y = w.y + Math.cos(w.a) * lat;
-  const off = turn(Math.atan2(y - p.y, x - p.x) - p.aim), most = Math.min(26, Math.sqrt(26 / Math.max(1e-4, Math.abs(q.bend[nearest(q, p.s + look)]))));
+  const off = turn(Math.atan2(y - p.y, x - p.x) - p.aim), most = Math.min(top, Math.sqrt(26 / Math.max(1e-4, Math.abs(q.bend[nearest(q, p.s + look)]))));
   return { ...NOTHING, steer: clamp(off * 3, -1, 1), gas: v < most, brake: v > most + 9 };
 }
 
@@ -133,8 +133,8 @@ function place(sim: RaceSim, id: string, p: Player, b: Brain, now: number, v: nu
   let to = b.side * 1.3, near = 26, tail = false;
   for (const o of sim.ranks.list) {
     if (o === id) continue;
-    const q = s.players.get(o)!;
-    if (q.path || q.back > 0 || q.ghost > 0) continue;
+    const q = s.players.get(o);
+    if (!q || q.path || q.back > 0 || q.ghost > 0) continue;
     const d = ahead(t, now, lapAt(t, q)), slower = v - speedOf(q);
     if (d < -4 || d > near) continue;
     const side = q.lat - p.lat;
@@ -172,9 +172,10 @@ function place(sim: RaceSim, id: string, p: Player, b: Brain, now: number, v: nu
 function useful(sim: RaceSim, id: string, p: Player, now: number, care: number, held: number): boolean {
   const item = p.item as Item, n = sim.ranks.list.indexOf(id), s = sim.state, t = sim.track;
   if (held > 14 - 6 * care || sim.rng() > care + 0.3) return held > 3;
-  const behind = sim.ranks.list[n + 1], front = sim.ranks.list[n - 1], gap = (o?: string) => (o ? Math.abs(ahead(t, now, lapAt(t, s.players.get(o)!))) : 1e9);
+  const behind = sim.ranks.list[n + 1], front = sim.ranks.list[n - 1], gap = (o?: string) => { const q = o && s.players.get(o); return q ? Math.abs(ahead(t, now, lapAt(t, q))) : 1e9; };
   if (item === "juice") return p.power < 55 && p.drift === 0;
   if (item === "cone") return gap(behind) < 25 && gap(behind) > 6;
+  if (item === "tow") return !!front && gap(front) > 22;
   if (item === "toy") return !!front && gap(front) < 90;
   if (item === "bag") return p.bag <= 0 && n < sim.ranks.list.length - 1;
   return n > 0;

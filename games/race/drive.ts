@@ -8,7 +8,7 @@ import { KERB, ahead, along, groundAt, heightAt, lapOf, locate, nearest, sideway
 // The nose turns, and the speed follows it a moment later: that is all the weight there is. With grip it follows almost at once. In a drift it
 // follows late, so the car goes sideways through the corner, can turn much tighter, and sparks. Letting go of the drift pays those out.
 
-export type Car = Pick<Player, "x" | "y" | "z" | "vx" | "vy" | "vz" | "aim" | "yaw" | "steer" | "path" | "s" | "lat" | "drift" | "loose" | "spark" | "power" | "boosting" | "kick" | "surge" | "spin" | "safe" | "ghost" | "back" | "lost" | "air" | "trick" | "held" | "bog">;
+export type Car = Pick<Player, "x" | "y" | "z" | "vx" | "vy" | "vz" | "aim" | "yaw" | "steer" | "path" | "s" | "lat" | "drift" | "loose" | "spark" | "power" | "boosting" | "kick" | "surge" | "spin" | "safe" | "ghost" | "back" | "lost" | "air" | "trick" | "held" | "bog" | "tow">;
 /** What a car needs to know about everything around it. */
 export interface Road {
   track: Track; rules: Drive; car: CarDef;
@@ -24,10 +24,14 @@ export type Happened = { k: "wall" | "land"; p: number } | { k: "drift"; n: numb
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const place: { s: number; lat: number } = { s: 0, lat: 0 }, other: { s: number; lat: number } = { s: 0, lat: 0 }, mid: Spot = { x: 0, y: 0, a: 0 }, far: Spot = { x: 0, y: 0, a: 0 };
+/** Seconds that you may drive the wrong way before you are put back, and after how many of them the screen says so. */
+export const TURN = 2.2, WARN = 0.7;
+/** How high a Tow Drone lifts a car. */
+const LIFT = 0.55;
 /** Half as wide as a car, and as far as its wheels are from the wall. */
 export const WIDE = 0.95;
 /** A drift key without a corner waits for one. This much steering starts it. */
-const STEER_FROM = 0.22;
+const STEER_FROM = 0.22, AGAIN = 0.5;
 
 export const speedOf = (p: { vx: number; vy: number }): number => Math.hypot(p.vx, p.vy);
 export const stageOf = (R: Drive, spark: number): 0 | 1 | 2 | 3 => (spark >= R.stage3 ? 3 : spark >= R.stage2 ? 2 : spark >= R.stage1 ? 1 : 0);
@@ -39,7 +43,7 @@ export function put(p: Car, t: Track, s: number, lat: number, speed = 0): void {
   const q = t.paths[0], w = spot(q, s, mid), a = w.a + turn(0);
   Object.assign(p, {
     x: w.x - Math.sin(a) * lat, y: w.y + Math.cos(a) * lat, z: heightAt(q, s, lat), vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0,
-    aim: p.aim + turn(a - p.aim), yaw: 0, steer: 0, path: 0, s: ((s % t.length) + t.length) % t.length, lat, drift: 0, loose: 0, spark: 0, boosting: false, kick: 0, spin: 0, back: 0, lost: 0, air: 0, trick: 0,
+    aim: p.aim + turn(a - p.aim), yaw: 0, steer: 0, path: 0, s: ((s % t.length) + t.length) % t.length, lat, drift: 0, loose: 0, spark: 0, boosting: false, kick: 0, spin: 0, back: 0, lost: 0, air: 0, trick: 0, tow: 0,
   });
 }
 
@@ -97,6 +101,9 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   const R = w.rules, C = w.car, t = w.track, less = (v: number) => (v > dt ? v - dt : 0);
   p.kick = less(p.kick); p.surge = less(p.surge); p.safe = less(p.safe); p.ghost = less(p.ghost); p.bog = less(p.bog);
 
+  // On the hook of a Tow Drone: along the road, over every hole, and nothing is in the way.
+  if (p.tow > 0) { towed(p, t, R, dt); return; }
+
   // Fallen off: wait, and then stand on the road again.
   if (p.back > 0) {
     p.back = less(p.back);
@@ -134,6 +141,8 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     if (flying && p.air > 0.05) { if (!p.trick) { p.trick = p.steer < 0 ? -1 : 1; happened?.({ k: "trick" }); } p.held = true; }
     else if (!flying && v > R.driftFrom && Math.abs(cmd.steer) > STEER_FROM) { p.drift = Math.sign(cmd.steer); p.spark = 0; p.held = true; p.aim += p.drift * 0.07; }
   }
+  // A wall, a hit or a trick ended it, and the key is still down: it begins again once the tyres hold and you really turn.
+  else if (!p.drift && !flying && p.loose < 0.3 && v > R.driftFrom && Math.abs(cmd.steer) > AGAIN) { p.drift = Math.sign(cmd.steer); p.spark = 0; }
   if (p.drift && v < R.driftFrom * 0.7) { p.drift = 0; p.spark = 0; }
   p.loose += clamp((p.drift ? 1 : 0) - p.loose, -dt * 4, dt * 7);
 
@@ -205,9 +214,29 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     for (const d of t.pads) if (d.path === p.path && Math.abs(q.closed ? ahead(t, d.s, p.s) : p.s - d.s) < 3.2 && Math.abs(p.lat - d.side) < 2.3) { if (p.kick < R.padKick - 0.25) happened?.({ k: "pad" }); p.kick = Math.max(p.kick, R.padKick); }
     if (p.path === 0) for (const z of t.surges) if (p.surge < R.surgeTime - 4 && onSurge(t, z, p.s, p.lat)) { p.surge = R.surgeTime; p.power = Math.min(100, p.power + R.surgeCharge); happened?.({ k: "surge" }); }
   }
-  // Standing still, or against a wall the wrong way round.
-  const along_ = Math.cos(p.aim - road.a);
-  if (!w.frozen && cmd.gas && !cmd.brake && !spinning && (speedOf(p) < 3 || along_ < -0.3)) { p.lost += dt; if (p.lost > 1.2) { rescue(p, t, R); happened?.({ k: "back" }); } } else p.lost = 0;
+  // Standing still, or the wrong way round. That is forgotten slowly, so a tap on the brake does not help.
+  const wrong = !w.frozen && !spinning && Math.cos(p.aim - road.a) < -0.3;
+  if (wrong || (!w.frozen && cmd.gas && !cmd.brake && !spinning && speedOf(p) < 3)) {
+    p.lost += dt;
+    // Whoever drives towards the others goes through them.
+    if (wrong && p.lost > 0.4) p.ghost = Math.max(p.ghost, 0.25);
+    if (p.lost > (wrong ? TURN : 1.2)) { rescue(p, t, R); happened?.({ k: "back" }); }
+  } else p.lost = Math.max(0, p.lost - dt * 0.7);
+}
+
+/** Nobody steers now: the car hangs on its hook and follows the middle of the road. */
+function towed(p: Car, t: Track, R: Drive, dt: number): void {
+  p.tow = p.tow > dt ? p.tow - dt : 0; p.ghost = Math.max(p.ghost, 0.5); p.safe = Math.max(p.safe, 0.5); p.back = p.spin = p.lost = p.air = p.vz = p.trick = p.spark = p.drift = 0; p.boosting = false; p.held = true;
+  let q = t.paths[p.path] ?? t.paths[0]; const v = Math.min(R.towSpeed, speedOf(p) + R.towSpeed * 1.6 * dt);
+  p.s += v * dt;
+  if (q.closed) p.s %= q.length; else if (p.s >= q.length) { p.s = (t.cuts[p.path - 1].to + p.s - q.length) % t.length; p.path = 0; q = t.paths[0]; }
+  p.lat -= clamp(p.lat, -7 * dt, 7 * dt);
+  const w = spot(q, p.s, mid), x = w.x - Math.sin(w.a) * p.lat, y = w.y + Math.cos(w.a) * p.lat, off = turn(w.a - p.aim), high = heightAt(q, p.s, p.lat) + LIFT;
+  p.yaw = clamp(off * 9, -3, 3); p.aim += p.yaw * dt; p.steer = clamp(off * 3, -1, 1); p.loose = 0;
+  // Onto the middle of the road from wherever it was, and not with a jump.
+  const near = 1 - Math.exp(-dt * 14); p.x += Math.cos(w.a) * v * dt; p.y += Math.sin(w.a) * v * dt; p.x += (x - p.x) * near; p.y += (y - p.y) * near;
+  p.z = p.z < high ? Math.min(high, p.z + 9 * dt) : Math.max(high, p.z - 14 * dt); if (p.z < high - LIFT) p.z = high - LIFT;
+  p.vx = Math.cos(w.a) * v; p.vy = Math.sin(w.a) * v;
 }
 
 /** The strip that gives Surge: all of the second half of its length counts, so you have to stay on it. */
