@@ -15,6 +15,8 @@ export interface LoadPose {
 }
 interface Kit { parts: Fleet[]; put(p: LoadPose): void }
 const M = new THREE.Matrix4(), N = new THREE.Matrix4(), O = new THREE.Matrix4(), H = new THREE.Matrix4(), V = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), Y = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
+/** How much a load hides the cab from behind, 0 to 1. The camera looks past it. */
+export const tallOf = (looks: string, left: number, awake: number): number => (looks === "wheel" ? 1 : looks === "jelly" ? 0.35 + left * 0.45 : looks === "giraffe" || looks === "gold" ? (awake > 0 ? 0.7 : 0) : looks === "rockets" ? 0.3 : 0);
 /** The floor of a trailer, and the middle of the load on it. */
 export const FLOOR = 1.31, MID = -4.6;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ALWAYS = { low: -9, high: -8 };
@@ -145,7 +147,7 @@ function wheel(color: string, max: number): Kit {
   const who = new Fleet(C.hamster, max, ALWAYS), feet = new Fleet(C.paw, max * 4, { ...ALWAYS, shadow: false }), patchy = new Fleet((m) => m.of([0.6, 0, 0, 0]).both(0.6, (z) => m.box("#ffd9b0", 1.72, 0, z, 0.2, 0.74, 0.05, 0, [0, 0, 0.7]).box("#ffd9b0", 1.72, 0, z, 0.2, 0.74, 0.05, 0, [0, 0, -0.7])), max * 3, { ...ALWAYS, shadow: false });
   return { parts: [tyre, frame, who, feet, patchy], put(p) {
     const m = p.mem, v = m.v; m.spin += (v * p.dt) / 2.4; const air = 0.62 + 0.38 * clamp((p.left - 0.25) / 0.75), lean = m.a.to(p.sway * 0.27, p.dt), jog = p.t * (3 + Math.min(16, Math.abs(v) * 0.75)), run = clamp(Math.abs(v) / 6), high = 0.42 + 4.6 * air, wobble = clamp(Math.abs(p.sway) - 0.45, 0, 1), y = FLOOR;
-    frame.put(at(p, MID, y, 0)); H.copy(at(p, MID, y + 0.36, 0, 0, 0, lean));
+    const skew = 0.2 + Math.sin(p.t * 0.9 + m.seed) * 0.05 * run; frame.put(at(p, MID, y, 0, skew)); H.copy(at(p, MID, y + 0.36, 0, skew, 0, lean));
     N.copy(H).multiply(O.makeScale(1 + (1 - air) * 0.32, air, 1 + (1 - air) * 0.7)).multiply(O.makeTranslation(0, 2.32, 0)).multiply(O.makeRotationZ(-m.spin)); tyre.put(N);
     const hurt = p.left < 0.45 ? 3 : p.left < 0.65 ? 2 : p.left < 0.85 ? 1 : 0; for (let i = 0; i < hurt; i++) patchy.put(M.copy(N).multiply(O.makeRotationZ(i * 2.1 + 0.5)));
     // Runs backwards when you go ahead, like on a ball. It looks at where it comes from.
@@ -194,6 +196,7 @@ export class Loads {
       for (const p of kit.parts) this.obj.add(...p.meshes);
     }
   }
+  looks(kind: string): string { return this.defs[kind]?.looks ?? ""; }
   put(kind: string, p: LoadPose): void {
     const kit = this.kits.get(kind), d = this.defs[kind]; if (!kit || !d) return;
     const m = p.mem; m.at.copy(p.at); m.hot = d.looks === "soup";

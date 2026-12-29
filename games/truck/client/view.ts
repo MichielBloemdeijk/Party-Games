@@ -64,7 +64,7 @@ export class View {
     if (this.turn !== this.day.turn) { this.turn = this.day.turn; this.world!.light(this.day.look, this.day.night, this.day.wet); }
     if (this.w !== innerWidth || this.h !== innerHeight) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.touch); }
     const p = state.players.get(me), s = p?.inGame ? pos(me, p) : null;
-    if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, stun: p.stun > 0, near: VIEW.near, fov: VIEW.fov, side: 0 }, dt);
+    if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, stun: p.stun > 0, near: VIEW.near, fov: VIEW.fov, side: 0, tall: this.trucks.tall(state, p) }, dt);
     else { const d = C.depots[0], at = s ?? { x: d?.x ?? C.w / 2, y: d?.y ?? C.d / 2 }; this.chase.tour(this.camera, C, at.x, at.y, this.t, 24, 10); }
     this.feel.aim(this.camera);
     const q = this.fx.trauma * VIEW.shake; if (q > 0) { this.camera.position.x += Math.sin(this.t * 71) * q * q * 0.5; this.camera.position.y += Math.sin(this.t * 83) * q * q * 0.4; }
@@ -72,7 +72,7 @@ export class View {
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     const seen = (x: number, y: number, r: number) => { B.center.set(x, C.height(x, y) + 2, y); B.radius = r; return this.frustum.intersectsSphere(B) && Math.hypot(x - this.camera.position.x, y - this.camera.position.z) < 420; };
     this.trucks.touch = this.touch; this.trucks.update(state, content, C, pos, dt, seen); this.cabin.flash ??= () => this.rain.flash; this.cabin.update(state, content, C, this.trucks, this.camera, me, dt);
-    this.road(C, s, p, state); this.show.update(state, content, C, pos, me, dt); this.fx.update(dt);
+    this.road(C, s, p, state); this.show.night = this.trucks.night = this.day.night; this.show.wet = this.trucks.wet = this.day.wet; this.show.update(state, content, C, pos, me, dt); this.fx.update(dt);
     const f = s ?? { x: this.camera.position.x, y: this.camera.position.z };
     this.beside(state, C, pos, me, f, dt);
     // Shadows mostly in front of you, because that is where you look.

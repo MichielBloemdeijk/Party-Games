@@ -2,24 +2,17 @@ import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import type { Effects } from "../../../core/client/effects.ts";
 import type { Feel } from "../../../core/client/feel.ts";
-import { Lamps } from "../../../core/client/light.ts";
 import { TRAILER, type Country } from "../country.ts";
 import { boxAt } from "../drive.ts";
 import type { Fx, Player, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { Beams } from "./beams.ts";
 import { BODIES } from "./bodies.ts";
 import { Debris } from "./debris.ts";
 import { Many } from "./shapes.ts";
 import type { Spot, Trucks } from "./trucks.ts";
 
-const M = new THREE.Matrix4(), N = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), COLOR = new THREE.Color();
-/** Light in the air in front of a lamp: a cone that fades out. It adds to what is behind it. */
-function cone(): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(1.5, 0.16, 11, 12, 3, true).rotateZ(-Math.PI / 2).translate(5.5, 0, 0), at = g.getAttribute("position"), rgb = new Float32Array(at.count * 3);
-  for (let i = 0; i < at.count; i++) rgb.fill((1 - at.getX(i) / 11) ** 1.7, i * 3, i * 3 + 3);
-  g.setAttribute("color", new THREE.BufferAttribute(rgb, 3)); return g;
-}
-const adds = () => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+const M = new THREE.Matrix4(), N = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), COLOR = new THREE.Color(), clamp = (v: number) => Math.max(0, Math.min(1, v));
 const MARKS = software ? 160 : 520;
 interface Mark { x: number; y: number; h: number; a: number; long: number; slope: number; life: number; dark: number }
 
@@ -27,51 +20,55 @@ interface Mark { x: number; y: number; h: number; a: number; long: number; slope
 const LIFT = software ? 0.45 : 0, SMALL = software ? 0.62 : 1;
 /** Everything around the trucks that is gone in a moment: light on the road, smoke, dust, sparks, water, black lines from tyres, and what falls off. */
 export class Show {
-  readonly lamps = new Lamps(64); readonly debris: Debris;
-  private puff = 0; private lit = 0; private first = true; private smoke = new Map<string, number>(); private t = 0;
-  private cones = new Many(cone(), adds(), 28, false);
+  readonly beams = new Beams(); readonly debris: Debris;
+  private puff = 0; private smoke = new Map<string, number>(); private t = 0;
+  /** 0 is day and 1 is dark, and how wet it is. Set by the view, because dark comes slowly. */ night = 0; wet = 0;
   private marks: Mark[] = []; private mark = 0; private last = new Map<string, { x: number; y: number }>();
   private lines = new Many(new THREE.PlaneGeometry(1, 0.36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), MARKS, false);
   /** One real lamp, for your own truck: it makes bumps, trees and trailers come out of the dark. Not with low graphics. */
   private spot: THREE.SpotLight | null = null;
   constructor(scene: THREE.Scene, private camera: THREE.Camera, private fx: Effects, private feel: Feel, readonly trucks: Trucks) {
-    this.debris = new Debris(fx); this.cones.mesh.renderOrder = 5; this.lines.mesh.renderOrder = 1; scene.add(this.lamps.obj, this.debris.obj, this.cones.mesh, this.lines.mesh); trucks.camera = camera;
+    this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
     if (!software) { this.spot = new THREE.SpotLight("#fff0c8", 0, 75, 0.52, 0.75, 1.1); scene.add(this.spot, this.spot.target); }
     trucks.loads.onLoss = (looks, color, n, at, m) => this.loss(looks, color, n, at, m.v);
   }
 
   update(state: TruckState, content: Content, C: Country, pos: (id: string, p: Player) => Spot, me: string, dt: number): void {
-    void content; void pos; this.t += dt; this.beam(state, C, me); this.dust(state, C, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
+    void content; void pos; this.t += dt; this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
     if (state.phase === "lobby") this.debris.clear();
   }
 
   /** The light of the headlamps on the road, for everybody, and red light behind whoever brakes. */
   private beam(state: TruckState, C: Country, me: string): void {
-    const L = this.lamps;
-    if (this.first) { this.first = false; for (let i = 0; i < 60; i++) L.add({ x: 0, y: -90, z: 0, color: "#000000", size: 0 }); }
-    const dark = state.weather === "night" ? 1 : state.weather === "storm" ? 0.85 : 0.3, was = this.lit;
-    // Low graphics have no film to catch what is too bright.
-    const plain = software ? 0.36 : 1; let n = 0;
-    const put = (x: number, y: number, up: number, color: string, size: number, pool: number, power: number) => { const h = C.height(x, y); if (n < 60) L.set(n++, { x, y: h + up, z: y, color, size, pool, floor: h + 0.18, power }); };
+    const L = this.beams, k = clamp((this.night - 0.25) / 0.6), dark = Math.max(0.22 + 0.78 * k * k * (3 - 2 * k), Math.min(1, this.wet * 1.2) * 0.85);
+    // Low graphics have no film to catch what is too bright. And many trucks together are not many times as bright.
+    let near = 0; for (const d of this.trucks.drivers.values()) if (d.far < 45) near++;
+    const plain = (software ? 0.5 : 1), crowd = 1 / (1 + Math.max(0, near - 2) * 0.16);
     for (const [id, p] of state.players) {
       const d = this.trucks.drivers.get(id); if (!p.inGame || !d || d.far > 260) continue;
-      const s = d.seen, c = Math.cos(s.dir), z = Math.sin(s.dir), B = BODIES[d.kind], hot = s.burn ? 1.35 : 1;
-      put(s.x + c * 11, s.y + z * 11, 1, "#ffedbe", 0, 7.5, dark * 1.5 * hot * plain); put(s.x + c * 21, s.y + z * 21, 1, "#ffedbe", 0, 12, dark * hot * plain);
-      if (d.brake > 0.25 && Math.abs(s.v) > 0.4) { const q = p.tow ? boxAt(s, -TRAILER.back - 1) : { x: s.x - c * 2.4, y: s.y - z * 2.4 }; put(q.x, q.y, 1, "#ff2a1a", 0, 4.4, (0.25 + dark * 0.5) * d.brake); }
-      if (dark > 0.5 && d.far < 120) for (const side of [1, -1]) { M.copy(d.cab).multiply(T.makeTranslation(B.lamp[0] + 0.1, B.lamp[1], B.lamp[2] * side)).multiply(T.makeRotationZ(-0.075)); this.cones.put(M, COLOR.set("#ffe9b8").multiplyScalar((software ? 0.06 : 0.115) * dark * hot)); }
-      if (id === me && this.spot) {
-        const l = this.spot; V.set(B.lamp[0] - 0.4, B.lamp[1] + 1.2, 0).applyMatrix4(d.cab); W.set(B.lamp[0] + 24, B.lamp[1] - 1.6, 0).applyMatrix4(d.cab); l.position.copy(V); l.target.position.copy(W); l.target.updateMatrixWorld(); l.intensity = (dark > 0.5 ? 46 : 0) * dark * hot;
+      const s = d.seen, c = Math.cos(s.dir), z = Math.sin(s.dir), B = BODIES[d.kind], hot = s.burn ? 1.35 : 1, mine = id === me, fade = clamp((260 - d.far) / 80);
+      L.onRoad(C, s.x + c * 4.4, s.y + z * 4.4, s.dir, 40, 8.5, "#ffe9b8", dark * 11 * hot * plain * fade * (mine ? 1 : 0.8 * crowd));
+      if (d.brake > 0.25 && Math.abs(s.v) > 0.4) { const a = p.tow ? s.tail : s.dir, q = p.tow ? boxAt(s, -TRAILER.back + 0.6) : { x: s.x - c * 1.2, y: s.y - z * 1.2 }; L.onRoad(C, q.x, q.y, a + Math.PI, 6.5, 3.4, "#ff2a1a", (0.6 + dark * 2.6) * d.brake * plain * fade, 1); }
+      if (dark > 0.45 && d.far < 120) { const h = C.height(s.x + c * 5, s.y + z * 5); for (const side of [1, -1]) { V.set(B.lamp[0] + 0.05, B.lamp[1], B.lamp[2] * side).applyMatrix4(d.cab); W.set(1, -0.02, side * 0.03).transformDirection(d.cab); L.inAir(V, W, h, "#ffe9b8", 0.75 * clamp((dark - 0.45) * 2.4) * hot * (mine ? 1 : crowd)); } }
+      if (mine && this.spot) {
+        const l = this.spot; V.set(B.lamp[0] - 0.4, B.lamp[1] + 1.2, 0).applyMatrix4(d.cab); W.set(B.lamp[0] + 24, B.lamp[1] - 1.6, 0).applyMatrix4(d.cab); l.position.copy(V); l.target.position.copy(W); l.target.updateMatrixWorld(); l.intensity = 46 * clamp((dark - 0.35) * 1.6) * hot;
       }
     }
-    this.lit = n; for (let i = n; i < was; i++) L.set(i, { x: 0, y: -90, z: 0, color: "#000000", size: 0 });
-    this.cones.end();
+    L.end();
   }
 
-  private dust(state: TruckState, C: Country, dt: number): void {
+  /** Is this in the way when you look at your own trailer? */
+  private hides(x: number, y: number, z: number, own: { x: number; y: number } | null): boolean {
+    if (!own) return false;
+    const c = this.camera.position, dx = own.x - c.x, dz = own.y - c.z, l = Math.hypot(dx, dz) || 1, k = ((x - c.x) * dx + (z - c.z) * dz) / l; void y;
+    return k > 0 && k < l + 2 && Math.abs((x - c.x) * dz - (z - c.z) * dx) / l < (software ? 2.2 : 1.5);
+  }
+  private dust(state: TruckState, C: Country, me: string, dt: number): void {
+    const self = this.trucks.drivers.get(me)?.seen, own = self ? boxAt(self, -TRAILER.axle + 1) : null;
     const F = this.fx, wet = state.weather === "storm"; this.puff += dt; const tick = this.puff > 0.06; if (tick) this.puff = 0;
     for (const [id, d] of this.trucks.drivers) {
       const p = state.players.get(id); if (!p?.inGame || d.far > 130) continue;
-      const s = d.seen, fast = Math.abs(s.v), c = Math.cos(s.dir), z = Math.sin(s.dir), B = BODIES[d.kind], big = p.gear === "engine" ? 1.6 : 1;
+      const s = d.seen, fast = Math.abs(s.v), c = Math.cos(s.dir), z = Math.sin(s.dir), B = BODIES[d.kind], big = p.gear === "engine" ? 1.6 : 1, mine = id === me, a = s.dir + Math.PI;
       // The motor breathes: slow when it stands, and black clouds when it pulls
       let wait = (this.smoke.get(id) ?? 0) - dt * (1 + Math.max(0, d.pull) * 1.1 + (s.burn ? 8 : 0));
       if (wait < 0) {
@@ -79,16 +76,19 @@ export class Show {
         for (const side of both ? [1, -1] : [1]) {
           V.set(B.pipe[0], B.pipe[1], B.pipe[2] * side).applyMatrix4(d.cab);
           if (s.burn) { F.smoke(V.x, V.y + 0.3, V.z, 1, "#ff8a2a", { speed: 1.5, up: 7, size: 0.55 * big, life: 0.28, glow: 2 }); F.sparks(V.x, V.y, V.z, 2, "#ffb347", { speed: 3, up: 7, size: 0.07 }); }
-          else F.smoke(V.x, V.y + 0.2, V.z, 1, d.kind === "loaf" ? "#f2eef8" : hard ? "#4d4656" : "#b9b2c2", { speed: 0.5, up: hard ? 4 : 2, size: (hard ? 0.62 : 0.36) * big, life: hard ? 0.9 : 0.7, alpha: hard ? 0.6 : 0.34, gravity: -1 });
+          // Your own is thin and goes backwards, because the road is behind it. With low graphics a cloud is a disc, so it has to be small.
+          else F.smoke(V.x, V.y + 0.2, V.z, 1, d.kind === "loaf" ? "#f2eef8" : hard ? (mine ? "#6a6274" : "#4d4656") : "#b9b2c2", { speed: mine ? 3.5 : 0.8, a, cone: 0.7, up: hard ? (mine ? 2.6 : 4) : 2, size: (hard ? 0.62 : 0.36) * big * (mine ? 0.6 : 1) * SMALL, life: mine ? 0.45 : hard ? 0.9 : 0.7, alpha: (hard ? (mine ? 0.3 : 0.55) : mine ? 0.2 : 0.34) * (software ? 0.5 : 1), gravity: -1 });
         }
       }
       this.smoke.set(id, wait);
       if (!tick) continue;
       const g = C.ground(s.x, s.y), h = g.h, wheel = p.tow ? boxAt(s, -TRAILER.axle) : { x: s.x, y: s.y };
       if (g.ford && fast > 2) for (const side of [1, -1]) F.burst(s.x + c * 3 - z * side * 1.3, h + 0.4, s.y + z * 3 + c * side * 1.3, 4, "#cdeef8", { speed: 5 + fast * 0.25, up: 4 + fast * 0.25, size: 0.32, a: s.dir + side * 1.3, cone: 1 });
-      else if ((!g.hard || (g.road >= 0 && g.depot < 0 && C.roads[g.road].kind === "dirt")) && fast > 4) { F.dust(wheel.x, wheel.y, 1, { color: wet ? "#8f7a63" : "#e0bf92", y: C.height(wheel.x, wheel.y) + LIFT, size: (1 + fast * 0.05) * SMALL, alpha: software ? 0.3 : 0.5, life: 0.8 }); if (d.far < 50 && Math.random() < 0.3) F.burst(s.x, h + 0.3, s.y, 1, g.hard ? "#8a6a48" : "#6fa04a", { speed: 4, up: 4, size: 0.2, a: s.dir + Math.PI, cone: 1 }); }
-      else if (Math.abs(p.u) > 1.3 || (p.slip > 0 && fast > 4) || (d.pull < -9 && fast > 5)) F.smoke(s.x, h + 0.2, s.y, 1, "#efeaf2", { speed: 1, up: 0.9, size: 0.95, alpha: 0.5, life: 0.9 });
-      else if (wet && fast > 9) for (const side of [1, -1]) F.smoke(wheel.x - z * side, C.height(wheel.x, wheel.y) + 0.3 + LIFT, wheel.y + c * side, 1, "#c8d8ea", { speed: 1.2, up: 1.6, size: (0.7 + fast * 0.02) * SMALL, alpha: software ? 0.12 : 0.24, life: 0.55 });
+      else if ((!g.hard || (g.road >= 0 && g.depot < 0 && C.roads[g.road].kind === "dirt")) && fast > 4) {
+        // Beside the wheels and outwards. Behind your own trailer it would only hide it.
+        for (const side of mine ? [1, -1] : [Math.random() < 0.5 ? 1 : -1]) { const w = mine ? 1.75 : 0.8, tc = Math.cos(p.tow ? s.tail : s.dir), ts = Math.sin(p.tow ? s.tail : s.dir), x = wheel.x - ts * side * w, y = wheel.y + tc * side * w; if (!mine && this.hides(x, 0, y, own)) continue; F.dust(x, y, 1, { color: wet ? "#8f7a63" : "#e0bf92", y: C.height(x, y) + LIFT, size: (1 + fast * 0.05) * SMALL * (mine ? 0.62 : 1), alpha: (mine ? 0.3 : 0.5) * (software ? 0.45 : 1), life: mine ? 0.6 : 0.8, ...(mine ? { a: s.dir + side * 1.75, cone: 0.5, speed: 4 + fast * 0.16 } : {}) }); } if (d.far < 50 && Math.random() < 0.3) F.burst(s.x, h + 0.3, s.y, 1, g.hard ? "#8a6a48" : "#6fa04a", { speed: 4, up: 4, size: 0.2, a: s.dir + Math.PI, cone: 1 }); }
+      else if (Math.abs(p.u) > 1.3 || (p.slip > 0 && fast > 4) || (d.pull < -9 && fast > 5)) for (const side of [1, -1]) F.smoke(s.x - z * side * 1.2, h + 0.25 + LIFT * 0.6, s.y + c * side * 1.2, 1, "#efeaf2", { speed: 1.6, a: s.dir + side * 1.9, cone: 0.6, up: 0.8, size: (mine ? 0.55 : 0.85) * SMALL, alpha: (mine ? 0.34 : 0.45) * (software ? 0.5 : 1), life: 0.7 });
+      else if (wet && fast > 9) for (const side of [1, -1]) F.smoke(wheel.x - z * side, C.height(wheel.x, wheel.y) + 0.3 + LIFT, wheel.y + c * side, 1, "#c8d8ea", { speed: 1.2, up: 1.6, a: s.dir + side * 1.9, cone: 0.5, size: (0.7 + fast * 0.02) * SMALL * (mine ? 0.75 : 1), alpha: (mine ? 0.16 : 0.24) * (software ? 0.5 : 1), life: 0.5 });
       if (p.gear === "leak" && fast > 2 && Math.random() < 0.12) { V.set(0, 1.2, 0).applyMatrix4(d.cab); this.debris.add("drop", V.x, V.y, V.z, { color: "#f08a3c", up: 0.5, wild: 0.4, size: 0.5 }); }
       // Who drags somebody else's trailer away makes sparks
       if (p.tug > 0 && p.what && Math.random() < 0.6) { const q = boxAt(s, 0); F.sparks(q.x, h + 1.1, q.y, 2, "#ffd27a", { speed: 5, up: 3 }); }
@@ -96,7 +96,7 @@ export class Show {
     }
     if (tick) for (const q of state.spills.values()) if (Math.random() < 0.05) F.smoke(q.x, C.height(q.x, q.y) + 0.2, q.y, 1, "#f7d8b0", { speed: 0.4, up: 1.4, size: 0.7, alpha: 0.35 });
     // What boils, steams
-    if (tick) for (const m of this.trucks.mems.values()) if (m.hot && m.seen > this.trucks.time - 0.1 && Math.random() < 0.3) { V.set(-4.6, 3.5, 0).applyMatrix4(m.at); if (V.distanceTo(this.camera.position) < 90) F.smoke(V.x, V.y, V.z, 1, "#fff4e6", { speed: 0.5, up: 1.7, size: 0.75, alpha: 0.3, life: 1.2, gravity: -0.6 }); }
+    if (tick) for (const m of this.trucks.mems.values()) if (m.hot && m.seen > this.trucks.time - 0.1 && Math.random() < (software ? 0.18 : 0.3)) { V.set(-4.6, 3.5, 0).applyMatrix4(m.at); if (V.distanceTo(this.camera.position) < 90) F.smoke(V.x, V.y, V.z, 1, "#fff4e6", { speed: 0.5, up: 1.7, size: 0.75 * SMALL, alpha: software ? 0.12 : 0.22, life: 1.1, gravity: -0.6 }); }
   }
 
   /** Black lines where tyres did not roll. */
@@ -135,7 +135,7 @@ export class Show {
       const s = K.drivers.get(f.id)?.seen, side = s ? Math.sign((f.y - s.y) * Math.cos(s.dir) - (f.x - s.x) * Math.sin(s.dir)) : 0; K.knock(f.id, f.n, -side); if ("by" in f && f.by) K.knock(f.by, f.n, side);
       F.star(f.x, h + 1.6, f.y, 1 + f.n * 0.14); F.sparks(f.x, h + 1.2, f.y, Math.min(26, 6 + f.n * 1.5), "#ffc861", { size: 0.08 });
       if (f.n > 8) { F.smoke(f.x, h + 1, f.y, 5, "#cfc8d6", { speed: 4, up: 2, size: 0.8, alpha: 0.6 }); D.add(["lamp", "bumper", "nut"][Math.floor(Math.random() * 3)], f.x, h + 1.4, f.y, { vx: s ? Math.cos(s.dir) * s.v * 0.4 : 0, vz: s ? Math.sin(s.dir) * s.v * 0.4 : 0, up: 7 }); D.add("nut", f.x, h + 1.4, f.y, { up: 6 }); }
-      if (mine) { F.shake(Math.min(0.55, 0.15 + f.n * 0.03)); if (f.n > 7) this.feel.hit(0.05); }
+      if (mine) { const m = K.drivers.get(me)?.seen, l = m ? Math.hypot(m.x - f.x, m.y - f.y) || 1 : 1; if (m) this.feel.kick((m.x - f.x) / l, (m.y - f.y) / l, Math.min(0.5, 0.12 + f.n * 0.025)); F.shake(Math.min(0.4, 0.08 + f.n * 0.02)); if (f.n > 7) this.feel.hit(0.05); }
     }
     else if (f.k === "boink") { K.knock(f.id, 4); F.star(f.x, h + 1.2, f.y, 2); F.burst(f.x, h + 1.6, f.y, 7, "#b06a3c", { speed: 6, up: 6, size: 0.4 }); if (mine) F.shake(0.2); }
     else if (f.k === "hitch") { K.knock(f.id, 6); F.ring(f.x, f.y, 4, "#ffffff", 0.4, h + 0.2); F.dust(f.x, f.y, 6, { y: h, size: 1.4 }); F.sparks(f.x, h + 1.1, f.y, 8); if (mine) F.shake(0.2); }

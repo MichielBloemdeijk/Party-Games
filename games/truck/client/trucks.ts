@@ -7,7 +7,7 @@ import type { Car, Player, Trailer, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { BODIES, BODY_NAMES, FRONT, GEAR, WHEEL, bodyOf, chassis, cushion, flatbed, helm, legs, littleCar, pennant, tyre, type Body, type BodyName } from "./bodies.ts";
 import { Company } from "./company.ts";
-import { Loads, type Mem } from "./loads.ts";
+import { Loads, tallOf, type Mem } from "./loads.ts";
 import { Person } from "./people.ts";
 import { Fleet, type Lit } from "./shapes.ts";
 import { yardColor } from "./world.ts";
@@ -41,6 +41,7 @@ export class Trucks {
   /** Looks from here. Close by everything has all its corners. */
   camera: THREE.Camera | null = null;
   touch = false;
+  /** How dark and how wet it is, 0 to 1. */ night = 0; wet = 0;
   /** Where trailers stand that nobody pulls. */ readonly parked: { x: number; y: number; a: number }[] = [];
   private bodies = {} as Record<BodyName, Fleet>; private parts: Record<string, Fleet> = {};
   private under = new Fleet(chassis, MAX); private helm = new Fleet(helm, MAX, { shadow: false, low: -9, high: -8 }); private bed = new Fleet(flatbed, 60); private legs = new Fleet(legs, 60, { shadow: false }); private wheel = new Fleet(tyre, MAX * 6 + 60 * 4, { low: -9, high: -8, far: 0.7 }); private car = new Fleet(littleCar, 40); private pillow = new Fleet(cushion, MAX); private flag = new Fleet(pennant, 60, { low: -9, high: -8, shadow: false, look: { side: THREE.DoubleSide } }); private white = new Fleet((m) => m.of([0.7, 0, 0, 0]).hoop("#fffaf0", 0, 0, 0.225, 0.44, 0.055, [0, 0, 0], 18), MAX * 10, { shadow: false, low: -9, high: -8, far: 0.6 });
@@ -95,7 +96,7 @@ export class Trucks {
     this.loads.set(content.loads);
     for (const [id, d] of this.drivers) if (!state.players.get(id)?.inGame) { this.drop(d); this.drivers.delete(id); }
     for (const [id, m] of this.mems) if (this.t - m.seen > 6 && !state.trailers.has(id)) this.mems.delete(id);
-    const head = { night: 1.1, storm: 1, rush: 0.55 }[state.weather] ?? 0.7, blink = this.t % 0.7 < 0.38 ? 1 : 0;
+    const head = 0.6 + 0.5 * Math.max(this.night, this.wet), blink = this.t % 0.7 < 0.38 ? 1 : 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       this.gears.set(id, p.gear); const s = pos(id, p), d = this.driver(id, p, content, s), B = BODIES[d.kind], soft = B.soft;
@@ -173,6 +174,8 @@ export class Trucks {
     }
     this.cars.length = n;
   }
+  /** How much of the cab somebody's load hides. */
+  tall(state: TruckState, p: Player): number { const t = p.trailer ? state.trailers.get(p.trailer) : undefined; return p.tow ? tallOf(this.loads.looks(p.tow), t?.left ?? 1, t?.awake ?? 0) : 0; }
   /** Something nice happened to somebody, or somebody pulls the horn. */
   cheer(id: string, seconds: number): void { const d = this.drivers.get(id); if (d) d.happy = Math.max(d.happy, seconds); }
   hoot(id: string): void { const d = this.drivers.get(id); if (d) { d.hoot = 0.6; d.rise.v += 1.6; } }
