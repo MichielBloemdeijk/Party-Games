@@ -12,14 +12,20 @@ const run = (b: Ball, map: string, seconds: number, each: (b: Ball) => void = ()
 const BOX = "......\n......\n......\n......\n.....O\nTTT...";
 
 describe("a hole from text", () => {
-  it("has walls around the grass, in one piece", () => {
-    const h = holeFrom(BOX);
-    expect(h.errors).toEqual([]); expect(h.walls).toHaveLength(4); expect(h.tees.length).toBeGreaterThanOrEqual(12);
+  it("has straight walls around the grass, in one piece, and round corners", () => {
+    const h = holeFrom(BOX), long = h.walls.filter((w) => Math.hypot(w.bx - w.ax, w.by - w.ay) > 3), low = h.walls.find((w) => w.ay === h.h && w.by === h.h)!;
+    expect(h.errors).toEqual([]); expect(long).toHaveLength(4); expect(low.ny).toBe(1); expect(h.walls.length).toBeLessThan(40);
+    // Everybody can lie in the bend, but not in the corner itself.
+    expect(groundAt(h, 0.2, 0.2)).toBe(""); expect(groundAt(h, 0.5, 0.5)).toBe("."); expect(groundAt(h, 0.05, 6)).toBe("."); expect(h.tees.length).toBeGreaterThanOrEqual(12);
     expect(groundAt(h, 1, 1)).toBe("."); expect(groundAt(h, -1, 1)).toBe("");
   });
   it("cuts a cell in half on the side of the grass", () => {
     const h = holeFrom("/.\\\n.O.\n\\./\nTTT");
     expect([groundAt(h, 0.3, 0.3), groundAt(h, 1.7, 1.7), groundAt(h, 5.7, 0.3), groundAt(h, 4.3, 1.7)]).toEqual(["", ".", "", "."]);
+  });
+  it("gives a pond a soft edge that stays close to its cells", () => {
+    const h = holeFrom(".O.....\n.......\n..~~~..\n..~~~..\n.......\nTTT....");
+    expect([groundAt(h, 7, 6), groundAt(h, 4.6, 6), groundAt(h, 3.4, 6), groundAt(h, 4.1, 4.1)]).toEqual(["~", "~", ".", "."]);
   });
   it("knows the way around a wall and through a pipe", () => {
     const wall = holeFrom("O....\n.....\nTTT..\n---\nwall 0 1 4 1");

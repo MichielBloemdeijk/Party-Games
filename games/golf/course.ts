@@ -1,5 +1,6 @@
 // Turns the text of a hole into shapes. The rules, the bots, the menu and the drawing all use the result, so what you see is what you hit.
 // README.md explains how to write a hole.
+import { kindAt, wallsAround } from "./round.ts";
 
 export interface Point { x: number; y: number }
 /** A straight wall. `nx`, `ny` points away from the grass, or is 0 for a thin wall with grass on both sides. */
@@ -55,16 +56,8 @@ export const cellAt = (h: Hole, x: number, y: number): number => {
   return c < 0 || r < 0 || c >= h.cols || r >= h.rows ? -1 : r * h.cols + c;
 };
 export const middle = (h: Hole, i: number): Point => ({ x: ((i % h.cols) + 0.5) * CELL, y: (Math.floor(i / h.cols) + 0.5) * CELL });
-/** What the ball rolls on here. "" is nothing at all. */
-export function groundAt(h: Hole, x: number, y: number): string {
-  const i = cellAt(h, x, y);
-  if (i < 0) return "";
-  const k = h.cells[i], side = h.half[i];
-  if (k === " " || k === "#") return "";
-  if (!side) return k;
-  const m = middle(h, i);
-  return (x - m.x) * side.x + (y - m.y) * side.y >= 0 ? "." : "";
-}
+/** What the ball rolls on here: "." is all grass, also at the tee, and "" is nothing at all. Its edges are round, see round.ts. */
+export const groundAt = (h: Hole, x: number, y: number): string => kindAt(h, x, y);
 /** How far it still is to the cup from any place. */
 export function farFrom(h: Hole, x: number, y: number): number {
   const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
@@ -81,8 +74,9 @@ export function farFrom(h: Hole, x: number, y: number): number {
   return d < CELL * 2 && clear(h, { x, y }, h.cup) ? d : best;
 }
 
+const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number): number => (qx - px) * (ry - py) - (qy - py) * (rx - px);
 const crosses = (a: Point, b: Point, w: Wall): boolean => {
-  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  if (Math.min(w.ax, w.bx) > Math.max(a.x, b.x) || Math.max(w.ax, w.bx) < Math.min(a.x, b.x) || Math.min(w.ay, w.by) > Math.max(a.y, b.y) || Math.max(w.ay, w.by) < Math.min(a.y, b.y)) return false;
   return side(a.x, a.y, b.x, b.y, w.ax, w.ay) * side(a.x, a.y, b.x, b.y, w.bx, w.by) < 0 && side(w.ax, w.ay, w.bx, w.by, a.x, a.y) * side(w.ax, w.ay, w.bx, w.by, b.x, b.y) < 0;
 };
 /** Is there no wall between these places? Things that move do not count. */
@@ -106,32 +100,8 @@ function parse(text: string): Hole {
     if (k === "/") return up + left > down + right ? { x: -s, y: -s } : { x: s, y: s };
     return up + right > down + left ? { x: s, y: -s } : { x: -s, y: s };
   });
-  /** Does this cell have grass at its edge in this direction? */
-  const grassy = (c: number, r: number, dx: number, dy: number): boolean => {
-    if (c < 0 || r < 0 || c >= cols || r >= h.rows) return false;
-    const side = h.half[r * cols + c];
-    return side ? side.x * dx + side.y * dy > 0 : full(c, r);
-  };
-
-  // Walls along every edge between grass and nothing. Pieces in one line become one wall, so a ball never trips over a seam.
-  const line = (count: number, at: (k: number) => number, make: (from: number, to: number, out: number) => Wall) => {
-    let from = 0, was = 0;
-    for (let k = 0; k <= count; k++) {
-      const now = k < count ? at(k) : 0;
-      if (now === was) continue;
-      if (was) h.walls.push(make(from, k, was));
-      from = k; was = now;
-    }
-  };
-  for (let r = 0; r <= h.rows; r++) line(cols, (c) => { const a = grassy(c, r - 1, 0, 1), b = grassy(c, r, 0, -1); return a === b ? 0 : a ? 1 : -1; },
-    (a, b, out) => ({ ax: a * CELL, ay: r * CELL, bx: b * CELL, by: r * CELL, nx: 0, ny: out, r: 0 }));
-  for (let c = 0; c <= cols; c++) line(h.rows, (r) => { const a = grassy(c - 1, r, 1, 0), b = grassy(c, r, -1, 0); return a === b ? 0 : a ? 1 : -1; },
-    (a, b, out) => ({ ax: c * CELL, ay: a * CELL, bx: c * CELL, by: b * CELL, nx: out, ny: 0, r: 0 }));
-  h.half.forEach((side, i) => {
-    if (!side) return;
-    const x = (i % cols) * CELL, y = Math.floor(i / cols) * CELL, rising = cells[i] === "/";
-    h.walls.push({ ax: x, ay: rising ? y + CELL : y, bx: x + CELL, by: rising ? y : y + CELL, nx: -side.x, ny: -side.y, r: 0 });
-  });
+  // Along the edge of the grass, with round corners.
+  h.walls.push(...wallsAround(h));
 
   cells.forEach((k, i) => { if (k === "B") h.posts.push({ ...middle(h, i), r: BUMPER, bouncy: true }); });
   things(h, rest.join("\n"));

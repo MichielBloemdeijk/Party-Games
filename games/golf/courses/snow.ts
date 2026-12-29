@@ -3,7 +3,8 @@ import type { Course } from "./index.ts";
 /** Ice, slopes and snow ploughs. No slope ends in water: whoever is hit on one comes back on it, and would roll in again. */
 export default {
   name: "Cold Feet",
-  mood: "day", trees: "pine", grass: "#6b74b0", trim: "#7d4a35", land: "#e8f0fa",
+  place: "snow",
+  mood: "day", grass: "#6b74b0", trim: "#7d4a35",
   holes: {
     "snow-curling": { name: "Curling Club", map: String.raw`
  /.......\

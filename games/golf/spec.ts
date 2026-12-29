@@ -51,10 +51,9 @@ export const SPEC = {
     name: text("New course"),
     holes: text("", "The holes, with a comma between them. A match draws some of them, and plays them in this order", true),
     mood: pick("day", ["day", "dusk", "night", "indoor", "party", "plain"], "Light and sky"),
-    grass: color("#46a764", "What you play on"),
-    trim: color("#f4efe6", "The walls"),
-    land: color("#7fae5a", "Everything around it"),
-    trees: pick("round", ["round", "tall", "pine", "bush", "none"]),
+    place: pick("garden", ["garden", "fair", "snow", "castle", "pirates", "jungle", "factory"], "What stands around it, and what everything is made of"),
+    grass: color("#4c8f47", "What you play on"),
+    trim: color("#f4e2c8", "The walls, on the map"),
   },
   modes: {
     ...(({ friendlyFire: _, teams: _t, ...rest }) => rest)(MODE_FIELDS),

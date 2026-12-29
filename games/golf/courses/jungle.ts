@@ -3,7 +3,8 @@ import type { Course } from "./index.ts";
 /** An old temple between the trees: always a safe way, and a short one that somebody long ago did not want you to take. */
 export default {
   name: "Temple of Oops",
-  mood: "day", grass: "#5c9130", trim: "#d9b37a", land: "#2f6e3c", trees: "tall",
+  place: "jungle",
+  mood: "day", grass: "#5c9130", trim: "#d9b37a",
   holes: {
     // Wind along like the snake, or one straight shot through all three holes in the walls.
     "jungle-snake": { name: "Snake Eyes", map: String.raw`

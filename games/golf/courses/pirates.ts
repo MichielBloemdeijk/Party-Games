@@ -3,7 +3,8 @@ import type { Course } from "./index.ts";
 /** Islands, planks and things that push you into the sea. */
 export default {
   name: "Shiver Me Tinders",
-  mood: "dusk", trees: "tall", grass: "#7fae55", trim: "#6e4530", land: "#b8ad84",
+  place: "pirates",
+  mood: "dusk", grass: "#7fae55", trim: "#6e4530",
   holes: {
     "pirate-plank": { name: "Walk the Plank", map: String.raw`
 /.........\

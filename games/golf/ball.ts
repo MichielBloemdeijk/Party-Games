@@ -1,4 +1,5 @@
 import { CELL, CUP, PIPE, SLOPES, THIN, cellAt, groundAt, millAt, sliderAt, type Hole, type Point } from "./course.ts";
+import { wallsNear } from "./round.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
 
@@ -107,7 +108,7 @@ function solid(b: Ball, h: Hole, R: Rules, t: number, bump: Bump): void {
       if (into <= deep || d < 1e-9) return;
       deep = into; nx = dx / d; ny = dy / d; wx = vx; wy = vy; bouncy = kicks;
     };
-    for (const w of h.walls) { const p = nearest(b, w.ax, w.ay, w.bx, w.by); touch(p.x, p.y, w.r); }
+    for (const w of wallsNear(h, b.x, b.y)) { const p = nearest(b, w.ax, w.ay, w.bx, w.by); touch(p.x, p.y, w.r); }
     for (const p of h.posts) touch(p.x, p.y, p.r, 0, 0, p.bouncy);
     for (const m of h.mills) {
       if (Math.hypot(b.x - m.x, b.y - m.y) > m.long + r + THIN) continue;

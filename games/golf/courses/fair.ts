@@ -3,7 +3,8 @@ import type { Course } from "./index.ts";
 /** A funfair after dark: everything here moves, kicks or throws you. */
 export default {
   name: "Unfair Funfair",
-  mood: "night", grass: "#c9707c", trim: "#ffd98a", land: "#4c4650", trees: "none",
+  place: "fair",
+  mood: "night", grass: "#c9707c", trim: "#ffd98a",
   holes: {
     "fair-gallery": { name: "Shooting Gallery", map: String.raw`
 /.........\

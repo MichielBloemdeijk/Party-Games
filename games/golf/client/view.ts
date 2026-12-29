@@ -16,6 +16,7 @@ import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
 import { holeOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import type { Pull } from "./controls.ts";
+import { placeOf } from "./places/index.ts";
 import { World } from "./world.ts";
 
 /** People are this large on top of their ball. */
@@ -68,8 +69,8 @@ export class View {
   update(state: GolfState, content: Content, me: string, pos: Pos, pull: Pull | null, ready: boolean, t: number, dt: number, overview: boolean): void {
     const show = this.preview, level = content.levels[show?.level ?? state.level] ?? Object.values(content.levels)[0], hole = show ? holeOf(content, { course: show.hole, hole: 0 }) : holeOf(content, state), { holes: _, name: _n, ...looks } = level, key = JSON.stringify(looks), R = content.world.main;
     if (this.world?.hole !== hole || this.key !== key) {
-      if (this.key !== key) this.studio.set(level.mood, { below: "none" });
-      this.world?.dispose(); this.world = new World(hole, level, LOOKS[level.mood]); this.scene.add(this.world.obj); this.key = key; this.cut = true;
+      const place = placeOf(level); if (this.key !== key) this.studio.set(level.mood, { below: "none", look: place.look, grade: place.grade });
+      this.world?.dispose(); this.world = new World(hole, level, { ...LOOKS[level.mood], ...place.look }); this.scene.add(this.world.obj); this.key = key; this.cut = true;
     }
     // A new hole starts its clock again, and otherwise it only catches up.
     this.clock += dt; if (Math.abs(this.clock - t) > 0.3) this.clock = t; else this.clock += (t - this.clock) * Math.min(1, dt * 5);

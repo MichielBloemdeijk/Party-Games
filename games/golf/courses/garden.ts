@@ -3,6 +3,7 @@ import type { Course } from "./index.ts";
 /** The first course: every hole shows one new thing. */
 export default {
   name: "The Garden",
+  place: "garden",
   holes: {
     "garden-bend": { name: "Round the Bend", map: String.raw`
  /.........
