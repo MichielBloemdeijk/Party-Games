@@ -1,3 +1,4 @@
+import { hint, walkHint } from "../../../core/client/pad.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
@@ -92,7 +93,7 @@ export class Hud {
     if (document.body.dataset.step !== now) document.body.dataset.step = now;
     if (!todo || !view) { this.guide.show(null, 0, "", "", "", ""); return; }
     const [icon, word, color, up, lift] = ({ grab: ["hand", what ? `Grab the ${what}` : "Grab it", "#ffd34d", 1.7, 10], carry: ["car", "To your car!", "#7dff8f", 1.5, 20], seat: ["seat", "Alarm! Get in!", "#ff7a6a", 1.5, 26], pull: ["hand", "Pull one out!", "#ff6a5a", 1.5, 26] } as const)[todo.what];
-    const walk = touch ? "Push the left stick" : "Walk: W A S D", how = todo.what === "carry" ? walk : todo.what === "seat" && !todo.near ? `${todo.seats + 1} people, ${todo.seats} seat${todo.seats > 1 ? "s" : ""}` : !todo.near ? (touch ? "Walk: left stick" : "Walk: W A S D") : todo.what === "pull" ? (touch ? "Tap fast" : "Press Space, fast") : touch ? "Tap the button" : "Press Space";
+    const walk = touch ? "Push the left stick" : `Walk: ${walkHint()}`, how = todo.what === "carry" ? walk : todo.what === "seat" && !todo.near ? `${todo.seats + 1} people, ${todo.seats} seat${todo.seats > 1 ? "s" : ""}` : !todo.near ? (touch ? "Walk: left stick" : `Walk: ${walkHint()}`) : todo.what === "pull" ? (touch ? "Tap fast" : `Press ${hint("Space")}, fast`) : touch ? "Tap the button" : `Press ${hint("Space")}`;
     this.guide.show(view.toScreen(todo.x, todo.y, up), lift, DRAWN[icon], word, how, color, view.spots.get(this.me), touch);
   }
 

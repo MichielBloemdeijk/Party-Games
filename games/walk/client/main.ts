@@ -112,6 +112,7 @@ function frame(now: number): void {
   }
   const ready: [number, number] = [1, Math.max(0, Math.min(1, 1 - (p.dashCd ?? 0) / W.dashCooldown))];
   hud.update(shown, settings, me, view, controls.touching, { x: p.x, y: p.y, held: p.held, grip: p.grip }, self.alive && !self.seat ? within(p, shown, lesson ? lesson.sim.ground(me) : ground) : -1, (k) => !busy && controls.down(k), ready, dt);
+  help.set(HELP(controls.touching));
   controls.show(!busy && self.inGame && shown.phase === "playing" && shown.pause <= 0, hud.labels, ready);
 }
 requestAnimationFrame(frame);

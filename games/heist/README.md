@@ -14,6 +14,7 @@ One stick and three buttons. The big button does whatever the screen says: grab,
 |---|---|---|---|---|
 | Phone | Left thumb, anywhere on the left | Big button | Second button | Small button |
 | Computer | WASD or the arrows | Space, E or click | Shift or right click | Q |
+| Controller | Left stick | Lowest button | Right button | Left button |
 
 T console, H how to play, Esc menu.
 

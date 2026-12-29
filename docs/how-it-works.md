@@ -85,7 +85,7 @@ The title, the main menu, the dressing room and the lobby are places on one smal
 
 **The dressing room** has two halves: `wardrobe.ts` is the row of pictures at the bottom, and `dressing.ts` is what you can touch in the room, such as the pots of paint.
 
-`steer.ts` lets the arrow keys and a controller move between buttons. `qr.ts` makes the code that friends scan.
+`steer.ts` lets the arrow keys and a controller move between buttons. `pad.ts` turns the buttons of a controller into the keys of a game, `pad-usb.ts` wakes a Switch 2 Pro Controller on a cable, and `pad-settings.ts` lets people choose other keys and buttons. `qr.ts` makes the code that friends scan.
 
 On a phone, tap the code in the lobby to see the full address. The host can open the gear at the top to add or remove bots. This leaves the floor clear for the characters, even with twelve players.
 
