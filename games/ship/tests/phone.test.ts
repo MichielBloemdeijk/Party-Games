@@ -114,6 +114,8 @@ there("the menu never comes back by itself after you join, however often you do 
   await page.goto(`${url}/ship?as=joins`);
   await page.locator("#menu .big").waitFor({ timeout: 60_000 });
   if (await page.locator("#help").isVisible()) await page.locator("#help button").last().click();
+  // A click on a place doesn't wait for the loading curtain to go up, and gets lost in it.
+  await page.waitForFunction(() => { const big = document.querySelector("#menu .big")!, r = big.getBoundingClientRect(); return big.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
   const wrong: string[] = [];
   for (let i = 0; i < 20; i++) {
     const at = (await page.locator("#menu .big").boundingBox())!; await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
