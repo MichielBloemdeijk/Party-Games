@@ -38,7 +38,7 @@ export const volcano: TrackDef = {
   jumps: [{ at: 9.35, long: 30, high: 5, hole: 26 }],
   wings: [{ from: 14.25, to: 14.95 }, { from: 9.55, to: 9.85 }],
   pads: [{ at: 9.16, side: 0 }, { at: 0.3, side: 0.8 }, { at: 10.45, side: 0.8 }],
-  boxes: [{ at: 14.85, count: 5 }, { at: 1.62, count: 5 }, { at: 6.7, count: 5 }, { at: 12.5, count: 4 }],
+  boxes: [{ at: 14.87, count: 5 }, { at: 1.62, count: 5 }, { at: 6.7, count: 5 }, { at: 12.5, count: 4 }],
   surges: [{ at: 9.7, side: 1.3, long: 28 }],
   cuts: [
     // Loose ash is slow, so this way only pays for whoever saved some battery.
