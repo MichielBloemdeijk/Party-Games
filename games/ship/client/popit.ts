@@ -1,5 +1,6 @@
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { el } from "../../../core/client/dom.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { ART, COPY, FREE_ART, SETS, artName } from "../art.ts";
 import { THEMES } from "../parts.ts";
@@ -56,7 +57,7 @@ export class Popit {
   close(): void { const still = this.page !== "home" && this.t.mode === "pop"; if (still) this.open("home"); else { this.open(""); if (this.t.mode === "pop") this.t.go(""); } }
   back(): boolean { if (!this.page) return false; if (this.page === "home") { this.close(); return true; } this.t.go(""); return true; }
   private pages = 1;
-  private turn(d: number): void { if (this.pages < 2) return; this.leafAt = (this.leafAt + d + this.pages) % this.pages; this.key = ""; leaf(); this.update(); }
+  turn(d: number): void { if (this.pages < 2) return; this.leafAt = (this.leafAt + d + this.pages) % this.pages; this.key = ""; leaf(); this.update(); }
 
   private art(n: number): HTMLElement { const c = el("canvas", { width: 128, height: 128, className: "pic" }); c.getContext("2d")!.drawImage(picture(n), 0, 0, 128, 128); return c; }
   private named(name: string): HTMLElement { return this.art(ART.indexOf(name)); }
@@ -124,7 +125,7 @@ export class Popit {
       this.wire(b, q, i); kids.push(b);
     });
     const rb = D * 0.452, bs = D * (big ? 0.082 : 0.098), arc = Math.min(Math.PI * 1.25, beads.length * 0.44);
-    beads.forEach((q, i) => { const a = Math.PI * -0.5 + (beads.length > 1 ? (i / (beads.length - 1) - 0.5) * arc : 0), b = el("button", { className: `bead${q.on ? " on" : ""}`, ariaLabel: q.name }, q.pic()); Object.assign(b.style, { left: `${D / 2 + Math.cos(a) * rb}px`, top: `${D / 2 + Math.sin(a) * rb}px`, width: `${bs}px`, height: `${bs}px`, animationName: same ? "none" : "", animationDelay: `${150 + i * 22}ms` }); b.onpointerenter = () => this.tell(q.name); b.onpointerleave = () => this.tell(title); b.onclick = () => { q.act(); }; kids.push(b); });
+    beads.forEach((q, i) => { const a = Math.PI * -0.5 + (beads.length > 1 ? (i / (beads.length - 1) - 0.5) * arc : 0), b = el("button", { className: `bead${q.on ? " on" : ""}`, ariaLabel: q.name }, q.pic()); Object.assign(b.style, { left: `${D / 2 + Math.cos(a) * rb}px`, top: `${D / 2 + Math.sin(a) * rb}px`, width: `${bs}px`, height: `${bs}px`, animationName: same ? "none" : "", animationDelay: `${150 + i * 22}ms` }); b.onpointerenter = () => this.tell(q.name); b.onpointerleave = () => this.tell(title); b.onfocus = () => { if (padOn()) this.tell(q.name); }; b.onclick = () => { q.act(); }; kids.push(b); });
     if (this.pages > 1) for (const d of [-1, 1]) { const b = el("button", { className: "bead flip", ariaLabel: d > 0 ? "More" : "Back" }, icon(d > 0 ? "more" : "less")); Object.assign(b.style, { left: `${D / 2 + d * D * 0.105}px`, top: `${D / 2 + D * 0.44}px`, width: `${bs}px`, height: `${bs}px` }); b.onclick = () => this.turn(d); kids.push(b); }
     if (this.pages > 1) { const dots = el("div", { className: "dots" }, ...Array.from({ length: this.pages }, (_, i) => el("i", { className: i === this.leafAt ? "on" : "" }))); Object.assign(dots.style, { left: `${D / 2}px`, top: `${D / 2 + D * 0.44}px` }); kids.push(dots); }
     // You, in the middle. A tap brings you back to the first page.
@@ -141,6 +142,7 @@ export class Popit {
   private tell(text: string): void { this.label.textContent = text; this.label.hidden = !text; }
   private wire(b: HTMLButtonElement, q: Item, i: number): void {
     b.onpointerleave = () => this.tell(this.title);
+    b.onfocus = () => { if (padOn()) this.tell(this.page === "home" || q.className === "look" ? this.title : q.name || "Colour"); };
     b.onpointerenter = (e) => { if (e.pointerType === "mouse") { tick(560 + (i % 12) * 34); if (q.name && this.page !== "home" && q.className !== "look") this.tell(q.name); } };
     b.onclick = () => { b.blur(); tick(780); q.act(); this.update(); };
     if (!q.pulls || q.off) return;

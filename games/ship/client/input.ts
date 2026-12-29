@@ -1,5 +1,6 @@
 import { el } from "../../../core/client/dom.ts";
 import { buzz } from "../../../core/client/feel.ts";
+import { stick } from "../../../core/client/pad.ts";
 
 /** Keyboard, mouse and touch. While you walk the mouse is caught and turns you. While you build it is free, and dragging turns you. */
 const BINDS: Record<string, string> = {
@@ -48,6 +49,8 @@ export class Controls {
   onLock: (on: boolean) => void = () => {};
   /** Pressing the mouse button while it is caught. */
   onUse: (button: number) => void = () => {};
+  /** The cross and the lowest button of a controller may do something else than walk and jump. Returns true when they did. */
+  onPad: (code: string) => boolean = () => false;
   private held = new Set<string>();
   private tapped = new Set<string>();
   private canvas: HTMLElement;
@@ -59,6 +62,7 @@ export class Controls {
     addEventListener("keydown", (e) => {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const a = BINDS[e.code];
+      if (/^(Arrow|Space)/.test(e.code) && !e.repeat && this.onPad(e.code)) { e.preventDefault(); return; }
       if (a) { e.preventDefault(); if (!e.repeat) { this.held.add(a); this.tapped.add(a); } } else if (!e.repeat || /Bracket|Minus|Equal/.test(e.code)) { if (e.code === "Tab") e.preventDefault(); this.onKey(e.code); }
     });
     addEventListener("keyup", (e) => this.held.delete(BINDS[e.code]));
@@ -103,6 +107,7 @@ export class Controls {
   unlock(): void { if (this.locked) document.exitPointerLock(); }
   /** Forward and right, each -1..1. */
   axis(): { f: number; r: number } {
+    const pad = stick(); if (pad) return { f: -pad.y, r: pad.x };
     const h = (k: string) => (this.down(k) ? 1 : 0), f = h("up") - h("down"), r = h("right") - h("left"), d = Math.hypot(f, r) || 1;
     return { f: f / d, r: r / d };
   }
@@ -187,6 +192,7 @@ export class Touch {
     addEventListener("pointercancel", end);
     addEventListener("pointerdown", (e) => this.by(e.pointerType), true);
     addEventListener("keydown", (e) => { if (/^(Key[WASD]|Arrow)/.test(e.code) && !typing(e.target)) this.set(false); });
+    addEventListener("pad-on", () => this.set(false));
     if (this.phone) this.set(true);
   }
   private by(pointer: string): void { if (pointer !== "mouse") this.set(true); else if (!this.phone) this.set(false); }

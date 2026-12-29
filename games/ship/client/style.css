@@ -393,3 +393,12 @@ body.touch #tray .row { border-radius: 24px; padding: 8px 8px 7px; gap: 3px; fle
 /* One hint at a time: first how to walk, then what the war wants, and then what happens aboard. */
 body.first-hint :is(#hint, #tip, #turn, #moment, #say, #eve), body:has(#turn:not([hidden])) #moment { visibility: hidden; }
 #hud .you kbd { background: #fff; }
+/* A controller: its own buttons say what they do, so the keys of the rest go. The rooms in the floor plan are buttons then. */
+body.pad:not(.touch) :is(#turn, #home-prizes, #postcards) kbd { display: none; }
+body.pad:not(.touch) :is(#game, #derby) { cursor: none; }
+body.pad:has(#tray:not([hidden])) #cross { width: 16px; height: 16px; margin: -8px; border-width: 3px; }
+#tray .pads { display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 20px); justify-content: center; align-items: center; gap: 6px 14px; } #tray .pads span { display: inline-flex; align-items: center; gap: 6px; }
+.squares { position: absolute; inset: 0; pointer-events: none; } .squares[hidden] { display: none; }
+#hud #panel.doll .squares button { position: absolute; translate: -50% -50%; min-height: 0; padding: 0; border: 0; border-radius: 14%; background: none; box-shadow: none; pointer-events: auto; }
+/* What the stick has chosen. White, as in the menu, would get lost on paper and wood. */
+body.pad.steered :is(#hud, #derby, #mirror, #loot) :is(button, input):focus, body.pad.steered #loot:focus { outline: 4px solid #ff5a7a; outline-offset: 3px; }
