@@ -53,6 +53,8 @@ export class View {
   private below = 0;
   /** Which car the scene at the end of the alarm is about. */
   stage = -1;
+  /** Follow the action on TV without singling out one crew through the walls. */
+  spectator = false;
   /** A fixed camera, for pictures. */
   fixed: Shot | null = null;
   private mirror = new Mirror();
@@ -174,7 +176,7 @@ export class View {
     this.drawCars(state, content, ground, dt, loud);
     this.drawBlocks(loud && !this.fin, dt);
     this.drawLoot(state, content, pos, dt, wide);
-    this.drawPeople(state, content, me, pos, dt);
+    this.drawPeople(state, content, this.spectator ? "" : me, pos, dt);
     this.drawGuards(state, content, ground, dt, wide);
     this.drawBits(state, dt); this.opening(dt);
     if (!this.fin) this.drawPolice(state, ground, dt, loud, content);
@@ -561,6 +563,12 @@ export class View {
     if (!wide && a && live) {
       const near = state.stage === "alarm" && Math.hypot(own.x - a.x, own.y - a.y) < 6.5 && !ground.inside(a.x, a.y), last = near && state.slow < 1;
       to = { x: a.x, y: a.y - 0.4, zoom: this.zoom * (small ? 0.86 : 1) * upright * (state.stage === "chase" ? 1.15 : 1), tilt: 51, yaw: 0 }; speed = 8;
+      if (this.spectator && self) {
+        // Keep both the carrier and the far end of the loot on screen.
+        const loot = this.lootAt(self.hold);
+        if (loot) { to.x += (loot.x - a.x) * 0.45; to.y += (loot.y - a.y) * 0.45; }
+        to.tilt = 46; to.yaw = Math.sin(this.now * 0.31) * 0.16;
+      }
       // In the car: close by, looking at the road ahead.
       const ride = state.stage === "chase" ? self?.seat || self?.bumper || 0 : 0;
       if (ride && self) {
@@ -595,7 +603,7 @@ export class View {
       // First your crew and its car, and at last down to where you stand. With more time all of the building in between.
       const t = this.intro, first = state.phase === "countdown", left = first ? state.timer : state.clock, c = this.carAt(team), prize = [...state.loot.values()].find((l) => l.prize);
       // It stops at the big prize, so that everybody knows what to run for. The card with the title is on the left or at the top, so look past it.
-      const by = (zoom: number) => (first ? (shape > 1 ? [-zoom * shape * 0.27, 0] : [0, -zoom * 0.22]) : [0, 0]), z1 = (first ? 11 : 8.5) * upright, z2 = (first ? 11 : 12) * upright - Math.min(1, t / 3) * 1.2;
+      const by = (zoom: number) => (first && !this.spectator ? (shape > 1 ? [-zoom * shape * 0.27, 0] : [0, -zoom * 0.22]) : [0, 0]), z1 = (first ? 11 : 8.5) * upright, z2 = (first ? 11 : 12) * upright - Math.min(1, t / 3) * 1.2;
       if (t < (first ? 1.1 : 1)) { const [u, v] = by(z1); to = { x: c.x + u, y: c.y + 0.4 + v, zoom: z1, tilt: 30, yaw: first ? 0.2 : 0.45 }; speed = t < 0.1 ? 1e3 : 14; }
       else if (first || t > 2.4) { if (prize) { const [u, v] = by(z2); to = { x: prize.x + u, y: prize.y - 0.3 + v, zoom: z2, tilt: 42, yaw: -0.12 }; } speed = 5; } else speed = 5;
       if (left < 0.75) { to = { x: a.x, y: a.y, zoom: this.zoom * upright, tilt: 51, yaw: 0 }; speed = 4; }
@@ -604,9 +612,13 @@ export class View {
     if (this.fin) {
       const F = this.finale!, n = Math.max(1, this.order.length), tall = shape < 1, t = F.t; this.studio.film.depth = 6;
       const cage = this.jailed.length ? 1 : 0; to = { x: F.at.x - 0.2 - cage * 2, y: F.at.y + (tall ? 1.2 : 0.5) + cage * 1.1, zoom: (tall ? 12.5 + n * 1.5 : 6.3 + n * 0.75) + cage * 1.5 - Math.min(0.8, t * 0.15), tilt: 13, yaw: 0.98 - Math.min(0.25, t * 0.025) }; speed = 3;
-      this.low = to.zoom * (state.phase === "results" ? 0.24 : tall ? 0.2 : 0.17); const q = light.spot.value; q.set(F.at.x + 1, F.at.y, 0.95, 9);
+      // On TV there is no payout card to leave room for below the cars.
+      if (this.spectator) { to.x += cage * 1.4; to.y -= cage * 0.6; }
+      this.low = this.spectator ? -0.5 : to.zoom * (state.phase === "results" ? 0.24 : tall ? 0.2 : 0.17); const q = light.spot.value; q.set(F.at.x + 1, F.at.y, 0.95, 9);
     }
     if (!this.fin) this.low = 0;
+    // Pan between neighbours. Cut across town instead of flying through buildings.
+    if (this.spectator && Math.hypot(to.x - s.x, to.y - s.y) > Math.max(10, to.zoom)) this.cut = true;
     if (this.fixed) { to = this.fixed; this.cut = true; }
     const k = this.cut ? 1 : 1 - Math.exp(-(this.stage >= 0 ? real : Math.max(dt, real * 0.5)) * speed), k2 = this.cut ? 1 : 1 - Math.exp(-real * Math.min(speed, 4.5)); this.cut = false;
     s.x += (to.x - s.x) * k; s.y += (to.y - s.y) * k; s.zoom += (to.zoom - s.zoom) * k2; s.tilt += (to.tilt - s.tilt) * k2; s.yaw += (to.yaw - s.yaw) * k2;

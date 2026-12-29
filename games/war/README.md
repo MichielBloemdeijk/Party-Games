@@ -4,6 +4,8 @@ All games together. Everybody fights over the planets of one galaxy, and every t
 
 **After the battle.** Open the results to trace the lead on a graph, compare match awards and check your all-time achievements. When Ship is running, choose **Prizes** and **My prizes** to visit your collection. **Back to results** takes you to the same page. A standalone Last Battle hands out match awards. War also sends keepsakes home.
 
+Tap the camera on the final standings for the [night recap](../../docs/how-it-works.md#night-recap). It includes a group photo, highlights from all games and the most expensive broken pacts.
+
 ## Playing
 
 Everything works by touch and with a mouse. Tap a planet to read about it, and tap the big button in its window to go there. Drag to move the map, and pinch or scroll to zoom, from the whole galaxy down to the houses on one planet. Zooming goes to where you point. Double tap a planet to fly right up to it, and again to go back. Twist with two fingers or drag with the right mouse button to turn the map. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu. The first time, three drawings tell how it works, and a new war starts with a short flight that ends at your home.
@@ -11,6 +13,8 @@ Everything works by touch and with a mouse. Tap a planet to read about it, and t
 **The bell.** The map goes dark, everybody's choice shoots out one by one, and the camera dives to the busiest planet. There you read which game it is and who fights for the planet. The secret plans turn over, a card says what you need yourself, and then come the laws.
 
 **During the game** a small sign on top of it says what you fight for, like "Mopsy, 2nd or better". It is green when you would have it now and red when you would not. Crossed swords mark the people that you fight.
+
+**Rivals.** Playing in pairs keeps duels and finishes against your partner out of the count, even when a round gives you separate places. Open **Leaderboards** and choose **Rivals** to compare your duels and finishes with other players.
 
 **The result** goes past the planets that changed hands, yours last, and a tap skips one. Then a card tells what became of your own goal, with the place you needed, your own place and the fleets you lost.
 
@@ -33,7 +37,7 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 - **Somebody new** takes over a bot, and can join at any time as long as there is one. If a game has already called its players, you can look around the map and vote on the length until that game ends. You inherit the bot’s finish and rewards for that round. If you were called and lost your connection, you go straight back into the game.
 - **Stopped by accident?** The menu has "Go on with it" for the war before this one, until the next one starts.
 - **Afterwards** you see the whole race once more, from the first turn or act to the last. Then the winners take the stage, and then everybody in order, with your own place on top and what decided it. One tap, **Skip** or S goes to the next step. If nobody touches anything the prizes open after a while. **Winners** takes you back, and **Map** shows the final positions. The prizes, graphs and tables stay until the host starts again. With fewer than five people the bots get prizes too.
-- **A big screen for everybody:** open `/war?watch`. It shows the map without buttons, and does not count as a player.
+- **Watch on a big screen.** Open `/war?watch` or `/war?table=battle&watch` without taking a seat. While people choose in secret the camera visits planets in map order. In the last battle it follows launches and fights, then pulls back to show the standings and the whole galaxy. Drag or zoom to take over the camera for a few seconds.
 
 **The black hole.** In both versions of the battle, the last 25 seconds show which of your fleets are on planets with striped rings. The alarm sounds when you have ships to move. Tap **Find** to zoom in, choose **Send half** or **Send all**, then tap an **EXIT**. These destinations survive this act, but rivals can still fight you there. Your own ship is always safe. Ships already in flight are only lost to the black hole if their destination disappears. The striped planets lose dust to the hole, faster and faster, and the last five seconds count down inside it. Then it tears them off one by one, and you read what everybody lost. The camera leans in for that moment, because nobody can give orders then. If you moved the map yourself, it stays where you put it.
 
@@ -43,7 +47,7 @@ Everything that you choose or order is white: the fleet, its lanes and the fligh
 
 ## Only the last battle
 
-**Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away. For the first 22 seconds (`SHIELD` in `spec.ts`) every planet that belongs to somebody has a shield, so everybody can look around and take a free one. Two arrows show the first orders. Without any planet your ship can land anywhere, not only next to it. When an act ends early, ships on their way to a planet that vanishes turn around.
+**Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away. **Main menu** takes only you out, and the host can take everybody back to the **Lobby**. For the first 22 seconds (`SHIELD` in `spec.ts`) every planet that belongs to somebody has a shield, so everybody can look around and take a free one. Two arrows show the first orders. Without any planet your ship can land anywhere, not only next to it. When an act ends early, ships on their way to a planet that vanishes turn around.
 
 **Practice.** Before your first battle there is a small map with your ship and one weak planet next to it. Tap your ship and then that planet. Once you took it you got it, and from then on the other side plays too. After that there is 3, 2, 1, and the real battle begins. At the end of a whole war practice comes right before the last battle, only when somebody in that war never did it, and the war stands still meanwhile. Whoever knows the battle gets the card with **Practise first** on it instead, and time to look at the map (`countdown` of a battle, 12 seconds in a war).
 
@@ -104,14 +108,15 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/helm.ts`, `client/pilot.ts`, `client/crew.ts`, `client/helm-card.ts`, `client/finds.ts`, `client/shouts.ts` | At the helm: the camera and hands, how it flies, everybody else, the card, things to find, and honks and waves |
 | `client/race.ts`, `client/star.ts`, `client/garage.ts`, `client/beams.ts`, `client/helm-sounds.ts` | At the helm: the race through the gates, the star to steal, the shop with tails and horns, the light over planets you can go to, and the sounds |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
-| `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
+| `client/sounds.ts` | A tap on the map, the push of departing ships and a different call for each type of unit |
+| `client/music.ts` | Music for the map and countdown |
 | `client/hud.ts`, `client/destinations.ts`, `client/style.css`, `client/icons.ts` | The bar, the lists, the notifications, the window of a planet and the big button |
 | `client/windows.ts`, `client/windows.css` | The windows: technology, wonders, your empire, deals, fleets, events, votes, laws |
 | `client/report.ts` | What the last turn brought, in short |
 | `worlds.ts` | What kind of world a planet is and its two colours, the same on the map, in a round and in the result |
 | `client/recap.ts`, `client/reveal.ts` | What a round changed, one planet at a time on the map |
 | `client/cards.ts`, `client/pictures/` | The pictures, faces and what a choice costs. A picture has the name of what it is about, and [comes from Blender](../../art/cards/README.md) |
-| `client/tips.ts` | More about something: on hover, or when you hold a finger on it |
+| [Shared hints](../../core/client/tooltip.ts) | Hover, focus or hold to read more. A tap also works on readouts. |
 | `client/fleets.ts` | Fleet symbols, counts, formations and flight times in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 

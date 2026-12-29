@@ -67,6 +67,31 @@ test("a borrowed Flare round leaves the saved campaign and its replies alone", a
   expect(readFileSync(file, "utf8")).toBe(original);
 }, 30_000);
 
+test("a TV follows a borrowed round without a seat, a vote or a say in the start", async () => {
+  const { room } = await start(order());
+  let started = 0, stopped = 0;
+  room.sim.publicView = (send: (message: string) => void) => {
+    started++; send("public picture");
+    return () => { stopped++; };
+  };
+  const display = await server.connectTo(room, { uid: "", watch: true });
+  const messages: string[] = [];
+  display.onMessage("*", () => {});
+  display.onMessage("screen", (m: string) => messages.push(m));
+  display.send("screen"); display.send("screen");
+  display.send("profile", { name: "TV", ready: true }); display.send("enter"); display.send("claim");
+  await until(() => messages.length);
+  expect([started, messages, room.started, room.ids.size, room.state.players.size]).toEqual([1, ["public picture"], false, 0, 1]);
+  const ann = await join_(room, "ann");
+  ann.send("screen");
+  await join_(room, "bob"); await until(() => room.started);
+  await expect.poll(() => (display.state as any).players.size).toBe(3);
+  display.send("match", { lobby: true });
+  await display.leave(); await until(() => stopped === 1);
+  expect([started, room.ids.size, room.state.phase]).toEqual([1, 2, "countdown"]);
+  await finish(room);
+}, 30_000);
+
 test("a round brings its own people and bots, leaves the normal room alone, and says who came where", async () => {
   const normal = await server.createRoom("crumble", {}), before = JSON.stringify([(normal.state as any).phase, (normal.state as any).mode, (normal.state as any).players.size]);
   const { room } = await start(order({ laws: ["huge"], level: "donut" })), s = room.state;
@@ -252,3 +277,26 @@ test("between processes the front door answers for a game that is not running", 
   pass({ k: "say", from: "off", to: "nothing", id: "3", what: 1 });
   expect(got.map(([id, m]) => [id, m.k, "answer" in m ? m.answer : "report" in m ? m.report : m.k === "say" ? m.what : 0])).toEqual([["b", "say", 1], ["a", "heard", 2], ["a", "heard", null], ["a", "heard", null], ["a", "answer", { id: "r1", failed: true }]]);
 });
+
+test("revenge reaches only the two opponents in the right room and skips friends in the parent game", async () => {
+  const { History } = await import("../core/server/history.ts");
+  const history = new History(":memory:"), send = outbox.send;
+  const ann = playerId("ann"), bob = playerId("bob"), cat = playerId("cat");
+  const { room } = await start(order({ people: [person("ann", 3), person("bob", 5), person("cat", 6)], stake: { title: "Teams", prize: "win", goals: { [cat]: { title: "Win", mates: [ann] } } } }));
+  const normal = await server.createRoom("crumble", {}), got: string[] = [];
+  onTestFinished(() => { outbox.send = send; history.close(); return room.disconnect(); });
+  outbox.send = (r) => { if (r.k === "rival" || r.k === "player") for (const n of history.report(r)) hear(n); };
+  for (const [where, who] of [[normal, "ann"], [room, "ann"], [room, "bob"], [room, "cat"]] as const) {
+    const c = await join_(where, who);
+    c.onMessage("rival", () => got.push(where === normal ? "normal" : who));
+  }
+  await until(() => room.started);
+  const fall = (by: string, id: string) => room.sim.emit({ k: "fall", by, id });
+  fall(ann, bob); // Still practising.
+  room.state.phase = "playing"; room.state.practice = 0;
+  room.watch({ k: "fall", by: ann, id: bob }, false); // A private note can never reveal a secret.
+  fall(ann, cat); fall(cat, ann); fall(bob, ann); fall(ann, bob);
+  await until(() => got.length >= 2);
+  expect(got.sort()).toEqual(["ann", "bob"]);
+  expect(history.rivals(ann).list).toMatchObject([{ who: { name: "bob" }, hits: [1, 1], revenge: [1, 0] }]);
+}, 20_000);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { clock, edgeLight } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
@@ -306,7 +307,7 @@ export class ShadeStage extends Stage {
     this.flying = this.flying.filter((f) => { f.t += dt; f.vy += dt * 1.5; f.o.position.x += f.vx * dt; f.o.position.z += f.vz * dt; f.o.position.y += f.vy * dt; f.o.rotation.x += dt * 4.3; f.o.rotation.z += dt * 3.1; if (f.t < 2.6) return true; (f.o.userData.free as () => void)?.(); f.o.removeFromParent(); return false; });
     // Before the prizes everything is tidied up. Only the last shoes may smoke for a moment.
     this.shoes = this.shoes.filter((x, i, all) => { x.t -= dt; if (over) x.t = Math.min(x.t, i < all.length - 2 ? 0.25 : 1.1); x.o.scale.setScalar(Math.min(1, Math.max(0.001, x.t * 4))); if (x.vy || x.y > 0) { x.vy -= 16 * dt; x.y += x.vy * dt; if (x.y < 0) { x.y = 0; F.dust(x.o.position.x, x.o.position.z, 3, { color: "#f6d79c", speed: 1.6 }); if (x.vy < -4) sound("plop", 0.3, 0.8); x.vy = x.vy < -2 ? x.vy * -0.42 : 0; } x.o.position.y = x.y; x.o.rotation.x = x.y * 0.5; x.o.rotation.z = x.y * 0.35; } if (x.t > 0 && on) { if (Math.random() < dt * 5) F.smoke(x.o.position.x, x.y + 0.4, x.o.position.z - 0.1, 1, "#6a5a5a", { speed: 0.2, up: 1.6, size: 0.3, life: 0.9, alpha: 0.35 }); return true; } x.o.removeFromParent(); return false; });
-    if (live && me?.alive && !me.tag && me.meter > 0.5 && (this.hiss -= dt) < 0) { this.hiss = 0.4; sound("sizzle", (me.meter - 0.4) * 1.5, 0.8 + me.meter * 0.5); if (me.meter > 0.8) navigator.vibrate?.(40); }
+    if (live && me?.alive && !me.tag && me.meter > 0.5 && (this.hiss -= dt) < 0) { this.hiss = 0.4; sound("sizzle", (me.meter - 0.4) * 1.5, 0.8 + me.meter * 0.5); if (me.meter > 0.8) buzz(40); }
     // A parasol ticks before it goes.
     let soon = 9; for (const t of s.things.values()) if (t.kind === "parasol" && t.n === SHAKES) soon = Math.min(soon, Math.ceil(t.v)); if (soon !== this.left) { this.left = soon; if (soon < 4 && live) sound("tick", 0.6, 1.3 - soon * 0.12); }
   }
@@ -347,11 +348,11 @@ export class ShadeStage extends Stage {
     if (f.what === "crab") { sound("ding", 0.8, 0.8); sound("plop", 0.9, 0.6); F.ring(f.x, f.y, 2, "#ff8a62", 0.6); }
     if (f.what === "counter") { this.k.actor(f.id)?.hero.act("throw"); play("hit", near * 1.2, 0.7); sound("whoom", near, 1.5); const x = f.x + Math.cos(f.a) * 0.9, y = f.y + Math.sin(f.a) * 0.9; F.star(x, 1, y, 2); F.ring(x, y, 2.4, "#fff1a8", 0.35); F.dust(x, y, 14, { color: "#f6d79c", a: f.a, cone: 0.7, speed: 8 }); F.shake(mine ? 0.35 : 0.12 * near); }
     if (f.what === "push" || f.what === "miss") { const a = this.k.actor(f.id); if (a) { a.hero.act("throw"); a.own.trip = f.what === "miss"; } play(f.what === "push" ? "hit" : "dash", near); F.dust(f.x, f.y, 3, { color: "#f6d79c", a: f.a + Math.PI, cone: 1, speed: 3 }); if (f.what === "push") F.star(f.x + Math.cos(f.a) * 0.8, 1, f.y + Math.sin(f.a) * 0.8, 1); }
-    if (f.what === "scorch") { sound("sizzle", near * 1.1, 1.3); F.ring(f.x, f.y, 1.3, "#ff4a12", 0.4); F.smoke(f.x, 0.3, f.y, 5, "#ffffff", { speed: 2, up: 1.6, size: 0.35, life: 0.6, alpha: 0.5 }); if (mine) { F.shake(0.2); navigator.vibrate?.(60); } }
+    if (f.what === "scorch") { sound("sizzle", near * 1.1, 1.3); F.ring(f.x, f.y, 1.3, "#ff4a12", 0.4); F.smoke(f.x, 0.3, f.y, 5, "#ffffff", { speed: 2, up: 1.6, size: 0.35, life: 0.6, alpha: 0.5 }); if (mine) { F.shake(0.2); buzz(60); } }
     if (f.what === "lens") { play("boo", near * 0.7); sound("ding", near * 0.6, 0.7); }
     if (f.what === "swell") { sound("whoom", 0.8, 0.5); sound("whistle", 0.35, 0.8); }
     if (f.what === "wave") { sound("whoom", 1.2, 0.8); play("fall", 0.8, 0.5); F.shake(0.3); }
-    if (f.what === "splash") { sound("plop", mine ? 1 : 0.4, 0.8); F.burst(f.x, 0.8, f.y, 9, "#bff4ff", { speed: 5, up: 6, size: 0.2, life: 0.6 }); F.smoke(f.x, 0.8, f.y, 3, "#f0ffff", { speed: 2, up: 2.5, size: 0.5, life: 0.6, alpha: 0.6 }); if (mine) navigator.vibrate?.(60); }
+    if (f.what === "splash") { sound("plop", mine ? 1 : 0.4, 0.8); F.burst(f.x, 0.8, f.y, 9, "#bff4ff", { speed: 5, up: 6, size: 0.2, life: 0.6 }); F.smoke(f.x, 0.8, f.y, 3, "#f0ffff", { speed: 2, up: 2.5, size: 0.5, life: 0.6, alpha: 0.6 }); if (mine) buzz(60); }
     if (f.what === "lift") { play("throw", 0.7, 0.7); sound("whoom", 0.5, 1.8); F.dust(f.x, f.y, 9, { color: "#f6d79c", speed: 4 }); }
     if (f.what === "plant") { play("hit", 0.6, 0.6); F.dust(f.x, f.y, 12, { color: "#f6d79c", speed: 4 }); F.ring(f.x, f.y, 1.2, "#fff1dc", 0.35); }
     if (f.what === "revenge") { sound("ding", mine ? 1 : 0.6, 1.4); F.ring(f.x, f.y, 2.2, "#fff1a8", 0.6); F.burst(f.x, 1, f.y, 14, "#ffe37a", { speed: 4, up: 6, size: 0.22, life: 0.7, glow: 1.5 }); }

@@ -3,6 +3,7 @@ import { el } from "./dom.ts";
 import type { Demo } from "./game-demos.ts";
 import type { Sign } from "./game-signs.ts";
 import { face } from "./portraits.ts";
+import type { Theme } from "./round-score.ts";
 
 // What the parts of the screen on top of a game share. Games use game-hud.ts.
 
@@ -63,6 +64,8 @@ export interface Frame {
   actions: Action[];
   /** Seconds left, or null when nobody knows. */
   clock?: number | null;
+  /** A different tune or a different deadline. With no override the score follows the clock. */
+  music?: { theme: Theme; left?: number | null; from?: number } | false;
   /** What is going on. */
   line?: string;
   /** The game has a panel of its own (class gh-own), so there is no clock and no line. */

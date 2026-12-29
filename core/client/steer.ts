@@ -3,7 +3,7 @@
  * Enter or A presses it, and Escape or B goes back. A mouse or a finger never notices.
  */
 const OK = "button:not(:disabled), a[href], input, select, summary, [tabindex]:not([tabindex='-1'])";
-export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean }
+export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean; /** The two buttons on the shoulders of a controller: the group before this one, or the next. */ turn?(d: -1 | 1): void }
 export type Way = "up" | "down" | "left" | "right";
 
 const shown = (e: HTMLElement): boolean => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).pointerEvents !== "none"; };
@@ -54,6 +54,7 @@ export function steer(s: Steering): void {
     if (!before.length) return;
     if (hit(0) || hit(9)) { dispatchEvent(new Event("pad")); const f = document.activeElement as HTMLElement | null, r = s.root(); if (f && r?.contains(f) && f.matches(OK)) f.click(); else s.first?.()?.focus(); }
     if (hit(1)) s.back();
+    if (hit(4) || hit(5)) s.turn?.(hit(4) ? -1 : 1);
   };
   poll();
 }

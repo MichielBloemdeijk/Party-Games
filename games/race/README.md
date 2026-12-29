@@ -2,6 +2,8 @@
 
 A big racing game: your own electric race car, with the camera behind it. Drift through the corners to fill your battery, boost to spend it, and surprise whoever is in front. For 2 to 12 people, and bots fill the empty places.
 
+On the TV, open `/race?watch`. The camera pulls back for a close pass and swings around the winner at the finish. The board follows the cars lap by lap and shows Grand Prix points between races.
+
 ## Playing
 
 The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu.
@@ -57,6 +59,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `order.ts` has laps, places, gaps, the slipstream and the wing. `contact.ts` is what happens between two cars. `items.ts` is what is in the boxes.
 - `line.ts` works out the fastest way round. `bots.ts` drives along it with the same keys as everybody. The group `bots` in `spec.ts` says how well, and `spread` how much they differ: every bot has strong and weak points and its own side of the road, and keeps those for the whole match.
 - `practice.ts` is the lesson before the first race. `achievements.ts` and `stats.ts` are what you can earn and what the leaderboards count.
+- `client/sounds.ts` has the clicks of a charging drift, the two thumps of the suspension on landing, and the bubbles when a car hits water.
 - `client/seen.ts` says where every car is at this moment. News about others is a moment old, and at 50 metres per second that is a whole car, so they are moved on along their curve.
 - `client/view.ts` puts the world (`client/world/`), the cars (`client/cars/`), the camera, the effects and the sound together. `client/cars/jolt.ts` is how a car and its driver react to a knock, with springs. `client/things.ts` draws what is in the boxes and the small batteries. `client/hud/` has everything on the screen, the keys and the thumbs: `tower.ts` is the order on the left, `behind.ts` warns for what comes from behind, `ring.ts` is the battery around your car, `say.ts` is the one place where words wait for their turn, so two never cover each other, `photo.ts` is the photo finish, `film.ts` the little film on the start card, `garage.ts` the pictures of the cars in the menu and `table.ts` the points between two races.
 

@@ -1,4 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
+import { buzz } from "../../../core/client/feel.ts";
 
 /** Keyboard, mouse and touch. While you walk the mouse is caught and turns you. While you build it is free, and dragging turns you. */
 const BINDS: Record<string, string> = {
@@ -154,7 +155,7 @@ export class Touch {
         if (this.fingers.get(e.pointerId) !== f || f.moved || this.fingers.size > 1 || !hands.pick(f.x, f.y)) return;
         f.kept = true;
         if (this.move?.id === e.pointerId) this.move = null;
-        navigator.vibrate?.(12);
+        buzz(12);
       }, QUICK);
     });
     addEventListener("pointermove", (e) => {

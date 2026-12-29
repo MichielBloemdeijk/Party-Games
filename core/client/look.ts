@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { Expression } from "./face.ts";
 
 /** What a character is doing right now. The models turn this into animation. */
 export interface Pose {
@@ -11,6 +12,8 @@ export interface Pose {
   /** 0..1 flash after a hit, and gun kick after a shot. */
   flash: number; kick: number;
   reloading: boolean; cheer: boolean;
+  /** Override the expression that goes with the movement. */
+  expression?: Expression;
   weapon?: GunLook;
   /** Empty hands. */
   bare?: boolean;

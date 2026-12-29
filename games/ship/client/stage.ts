@@ -40,8 +40,8 @@ export class Stage {
     this.paper.instanceMatrix.needsUpdate = true;
   }
   /** The list of names is on the right of a wide screen, and under it on a phone that stands up. */
-  aim(cam: THREE.PerspectiveCamera, dt: number): void {
-    const tall = innerHeight > innerWidth, low = innerHeight < 480, far = tall ? 190 : 112, side = tall ? 0 : low ? -28 : -21, up = tall ? -34 : 11, sway = Math.sin(this.t * 0.35) * 5; void dt;
+  aim(cam: THREE.PerspectiveCamera, dt: number, watch = false): void {
+    const tall = innerHeight > innerWidth, low = innerHeight < 480, far = tall ? 190 : 112, side = watch || tall ? 0 : low ? -28 : -21, up = watch ? 11 : tall ? -34 : 11, sway = Math.sin(this.t * 0.35) * 5; void dt;
     cam.aspect = innerWidth / Math.max(1, innerHeight); cam.fov = tall ? 50 : 42; cam.position.set(AT.x + side + sway, AT.y + 38 + (tall ? 20 : 0), AT.z - far); cam.lookAt(AT.x + side, AT.y + up, AT.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   dispose(): void { this.obj.removeFromParent(); }

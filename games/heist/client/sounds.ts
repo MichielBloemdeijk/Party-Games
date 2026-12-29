@@ -1,30 +1,30 @@
-import { makeSounds, playSound } from "../../../core/client/audio.ts";
+import { effect, prepareEffects } from "../../../core/client/audio.ts";
+import type { Cue as Tone } from "../../../core/client/cue.ts";
+export { renderCue as render } from "../../../core/client/cue.ts";
 
-/** Notes as [start, pitch from, pitch to, how fast it dies out, level], and an optional burst of noise. */
-interface Tone { length: number; notes: [number, number, number, number, number][]; noise?: [level: number, decay: number] }
 export const TONES = {
-  grab: { length: 0.14, notes: [[0, 240, 420, 0.03, 0.4]], noise: [0.18, 0.015] },
-  heavy: { length: 0.4, notes: [[0, 95, 70, 0.09, 0.8], [0.02, 180, 230, 0.12, 0.25]], noise: [0.3, 0.05] },
-  drop: { length: 0.2, notes: [[0, 190, 80, 0.04, 0.6]], noise: [0.3, 0.02] },
+  grab: { length: 0.19, notes: [[0, 225, 160, 0.023, 0.44, "wood"], [0.033, 580, 830, 0.029, 0.26, "metal"]], noise: [0.46, 0.018, 3300, 550] },
+  heavy: { length: 0.48, notes: [[0, 122, 74, 0.1, 0.66], [0.036, 150, 247, 0.11, 0.28, "reed"], [0.119, 420, 331, 0.026, 0.18, "metal"]], noise: [0.56, 0.048, 930, 290] },
+  drop: { length: 0.3, notes: [[0, 192, 87, 0.042, 0.61, "wood"], [0.079, 280, 164, 0.035, 0.26, "wood"]], noise: [0.41, 0.016, 3400, 760] },
   bump: { length: 0.3, notes: [[0, 130, 55, 0.06, 1]], noise: [0.7, 0.03] },
   // Glass, and a piano that everybody hears
-  glass: { length: 0.6, notes: [[0, 2600, 2500, 0.05, 0.3], [0.04, 3400, 3300, 0.07, 0.22], [0.09, 2100, 2050, 0.06, 0.25], [0.15, 4100, 4000, 0.05, 0.14]], noise: [0.6, 0.05] },
+  glass: { length: 0.63, notes: [[0, 1280, 1180, 0.064, 0.33, "glass"], [0.007, 382, 210, 0.043, 0.46]], noise: [0.73, 0.049, 5800, 810], scatter: [15, 0.43, 1750, 0.19, "glass"] },
   piano: { length: 1.5, notes: [[0, 131, 131, 0.5, 0.36], [0, 139, 139, 0.5, 0.32], [0.01, 185, 185, 0.45, 0.28], [0.02, 294, 294, 0.4, 0.25], [0.03, 415, 415, 0.35, 0.21]], noise: [0.35, 0.03] },
   honk: { length: 0.42, notes: [[0, 350, 330, 0.07, 0.6], [0, 705, 660, 0.06, 0.45], [0, 1060, 990, 0.05, 0.25], [0.16, 390, 340, 0.08, 0.6], [0.16, 785, 680, 0.07, 0.4]] },
-  cash: { length: 0.7, notes: [[0, 1319, 1319, 0.07, 0.35], [0.08, 1568, 1568, 0.07, 0.35], [0.16, 2093, 2093, 0.2, 0.4], [0.16, 2637, 2637, 0.16, 0.2]], noise: [0.1, 0.01] },
-  lock: { length: 0.35, notes: [[0, 900, 850, 0.02, 0.4], [0.1, 1300, 1250, 0.02, 0.4], [0.19, 1760, 1760, 0.08, 0.35]], noise: [0.2, 0.006] },
+  cash: { length: 0.61, notes: [[0, 287, 162, 0.036, 0.42, "wood"], [0.028, 988, 988, 0.049, 0.23, "metal"], [0.09, 1319, 1319, 0.052, 0.22], [0.16, 1568, 1568, 0.133, 0.26, "glass"]], noise: [0.4, 0.021], scatter: [4, 0.11, 1270, 0.14, "metal"] },
+  lock: { length: 0.37, notes: [[0, 525, 457, 0.019, 0.27, "metal"], [0.065, 678, 620, 0.024, 0.32, "metal"], [0.148, 236, 160, 0.038, 0.58, "wood"], [0.151, 1108, 1108, 0.061, 0.26, "metal"]], noise: [0.61, 0.019, 3900, 350, 0.14] },
   ram: { length: 0.4, notes: [[0, 110, 60, 0.07, 1]], noise: [0.9, 0.05] },
   whistle: { length: 0.42, notes: [[0, 1900, 2350, 0.09, 0.4], [0.17, 2400, 1700, 0.11, 0.42]] },
   horn: { length: 0.55, notes: [[0, 392, 392, 0.2, 0.5], [0, 494, 494, 0.2, 0.45], [0, 784, 784, 0.12, 0.15]] },
   huh: { length: 0.3, notes: [[0, 210, 360, 0.09, 0.55], [0, 420, 720, 0.07, 0.2]] },
   hey: { length: 0.42, notes: [[0, 620, 480, 0.05, 0.5], [0.13, 760, 520, 0.12, 0.6], [0.13, 1140, 780, 0.08, 0.25]] },
-  cuffs: { length: 0.3, notes: [[0, 2300, 2200, 0.02, 0.4], [0.08, 2700, 2600, 0.03, 0.4], [0.02, 300, 120, 0.09, 0.5]], noise: [0.2, 0.01] },
+  cuffs: { length: 0.31, notes: [[0, 1350, 1160, 0.018, 0.31, "metal"], [0.085, 1560, 1510, 0.032, 0.3, "metal"], [0.092, 330, 115, 0.055, 0.56]], noise: [0.49, 0.014, 5600, 700], scatter: [4, 0.07, 1450, 0.12, "metal"] },
   free: { length: 0.35, notes: [[0, 523, 523, 0.05, 0.4], [0.08, 784, 784, 0.12, 0.4]] },
   wriggle: { length: 0.09, notes: [[0, 1600, 1900, 0.02, 0.25]] },
-  camera: { length: 0.5, notes: [[0, 1480, 1480, 0.05, 0.35], [0.14, 1480, 1480, 0.05, 0.35], [0.28, 1480, 1480, 0.07, 0.35]] },
+  camera: { length: 0.52, notes: [[0, 1340, 1340, 0.034, 0.22], [0.115, 1340, 1340, 0.036, 0.22], [0.244, 1790, 1790, 0.068, 0.24], [0.238, 210, 120, 0.034, 0.41, "wood"]], noise: [0.51, 0.021, 5200, 1000, 0.23] },
   phone: { length: 0.9, notes: [[0, 1175, 1175, 0.05, 0.3], [0.06, 1397, 1397, 0.05, 0.3], [0.12, 1175, 1175, 0.05, 0.3], [0.18, 1397, 1397, 0.05, 0.3], [0.5, 1175, 1175, 0.05, 0.3], [0.56, 1397, 1397, 0.05, 0.3], [0.62, 1175, 1175, 0.05, 0.3]] },
   dark: { length: 0.8, notes: [[0, 440, 40, 0.18, 0.7]], noise: [0.25, 0.03] },
-  alarm: { length: 1.9, notes: [[0, 880, 660, 0.2, 0.55], [0.45, 880, 660, 0.2, 0.55], [0.9, 880, 660, 0.2, 0.55], [1.35, 880, 660, 0.25, 0.55]] },
+  alarm: { length: 1.68, notes: [[0, 746, 574, 0.15, 0.38, "reed"], [0.17, 740, 558, 0.113, 0.28, "reed"], [0.64, 746, 574, 0.15, 0.38, "reed"], [0.81, 740, 558, 0.113, 0.28, "reed"], [1.25, 558, 480, 0.155, 0.34, "reed"]] },
   sit: { length: 0.25, notes: [[0, 170, 110, 0.05, 0.7], [0.08, 660, 880, 0.05, 0.25]], noise: [0.35, 0.02] },
   pull: { length: 0.35, notes: [[0, 260, 900, 0.07, 0.5], [0.12, 150, 70, 0.07, 0.7]], noise: [0.3, 0.04] },
   shove: { length: 0.24, notes: [[0, 260, 80, 0.05, 0.8]], noise: [0.5, 0.03] },
@@ -45,21 +45,7 @@ export const TONES = {
 } satisfies Record<string, Tone>;
 export type ToneName = keyof typeof TONES;
 
-export function render(t: Tone, rate: number): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(Math.floor(t.length * rate));
-  for (const [at, from, to, decay, level] of t.notes) {
-    let phase = 0;
-    for (let i = Math.floor(at * rate); i < out.length; i++) {
-      const s = i / rate - at;
-      phase += (2 * Math.PI * (to + (from - to) * Math.exp(-s / decay))) / rate;
-      out[i] += (Math.sin(phase) + 0.2 * Math.sin(phase * 2)) * level * Math.min(1, s / 0.004) * Math.exp(-s / decay);
-    }
-  }
-  if (t.noise) { let low = 0; for (let i = 0; i < out.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.45; out[i] += low * 1.6 * t.noise[0] * Math.exp(-i / rate / t.noise[1]); } }
-  const fade = rate * 0.02;
-  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]) * Math.min(1, (out.length - 1 - i) / fade);
-  return out;
+export const initTones = (): void => prepareEffects(TONES);
+export function tone(name: ToneName, gain = 1): void {
+  effect(TONES[name], gain, 1, name === "cash" || name === "tally" || name === "alarm" ? 0 : 0.045);
 }
-let ready: Record<ToneName, AudioBuffer[]> | null = null;
-export function initTones(): void { ready ??= Object.fromEntries(Object.entries(TONES).map(([k, t]) => [k, makeSounds((rate) => render(t, rate), 2)])) as Record<ToneName, AudioBuffer[]>; }
-export function tone(name: ToneName, gain = 1): void { const s = ready?.[name]; if (s?.length && gain > 0.03) playSound(s, gain); }

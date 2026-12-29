@@ -11,6 +11,9 @@
   <canvas id="scene"></canvas>
   <main id="title"></main>
   <div id="toast" role="status"></div>
-  <script type="module" src="/core/client/title.ts"></script>
+  <script type="module">
+    if (new URLSearchParams(location.search).has("watch")) import("/core/client/channels.ts");
+    else import("/core/client/title.ts");
+  </script>
 </body>
 </html>

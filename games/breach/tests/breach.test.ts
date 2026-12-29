@@ -4,7 +4,7 @@ import { botThink, newBrain, typeOf } from "../bots.ts";
 import { BLOCKS, CELL, buildCave, built, freeWay, passable, teamOf } from "../cave.ts";
 import { rulesOf } from "../client/rules.ts";
 import { defaultContent } from "../library.ts";
-import { Bomb, IDLE, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
+import { Bomb, IDLE, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type Fx, type PublicMap } from "../schema.ts";
 import { offer, pay } from "../forge.ts";
 import { swingBlock } from "../move.ts";
 import { BreachSim } from "../sim.ts";
@@ -170,6 +170,31 @@ test("nobody can see or hear more of the other side than they should", () => {
   open();
   expect(sim.known[1].includes(CELL.UNKNOWN)).toBe(false);
   expect(ann.alive).toBe(true);
+});
+
+test("the TV gets just the wall even during a peek, then the common map and its changes", () => {
+  const { sim, ann, rich, toForge, order, open } = match();
+  const screen: PublicMap[] = [], late: PublicMap[] = [], off = sim.publicView((m) => screen.push(m));
+  const { w, h, wall, rails } = sim.cave;
+  rich(); toForge(); order("peek");
+  expect(sim.known[1].includes(CELL.UNKNOWN)).toBe(false);
+  expect(screen).toEqual([{ w, h, wall }]);
+  open();
+  const all = [...sim.known[2]];
+  expect(all.some((c, i) => c === CELL.DIRT && sim.cells[i] === CELL.IRON)).toBe(true);
+  expect(screen.slice(1)).toEqual([{ w, h, all, rails }]);
+  const leave = sim.publicView((m) => late.push(m));
+  expect(late).toEqual([screen[1]]);
+  off();
+  ann.x = 5.5; ann.y = 12.5; order("barricade", { aim: 0, dist: 2 });
+  const patch = late[1];
+  expect(patch).toHaveProperty("at");
+  if ("at" in patch) patch.at.forEach((i, n) => { all[i] = patch.to[n]; });
+  expect(all).toEqual([...sim.known[2]]);
+  sim.loadLevel();
+  expect(late.at(-1)).toEqual({ w, h, wall });
+  expect(screen).toHaveLength(2);
+  leave();
 });
 
 test("what the clans are sent adds up to what they know, also after asking again", () => {

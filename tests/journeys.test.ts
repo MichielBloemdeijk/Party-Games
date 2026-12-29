@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Client, type Room } from "@colyseus/sdk";
 import { devices, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test, type TestContext } from "vitest";
@@ -61,10 +61,19 @@ describe.concurrent("a match that others can join", () => {
     } finally { await guest.close(); await host.close(); }
   }, 180_000);
 
-  inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async () => {
+  inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
     try {
       const { page, errors } = await visit(device, url + "/party?as=host");
+      const tv = await device.newPage();
+      tv.on("pageerror", e => errors.push(e.message));
+      await tv.goto(url + "/?watch");
+      const channels = tv.locator(".station");
+      await expect.poll(() => channels.count(), { timeout: 20_000 }).toBe(openGames.length + Object.keys(tables).length);
+      const party = channels.filter({ has: tv.locator("strong", { hasText: /^Party$/i }) });
+      await party.click();
+      const stage = tv.frameLocator(".channel-screen");
+      await stage.locator("body.watch").waitFor();
       // Everybody votes at once, so that the round comes soon.
       await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const [key, value] of [["vote", 6], ["draw", 6]]) room.send("content", { op: "set", group: "world", id: "main", key, value }); });
       await page.getByRole("button", { name: "Start match" }).click();
@@ -76,6 +85,26 @@ describe.concurrent("a match that others can join", () => {
       // It loads behind the wheel. After that, what is in the middle and in the corners is the round, and nothing of the party.
       await expect.poll(() => page.evaluate(() => [[640, 360], [5, 5], [1275, 5], [5, 715], [1275, 715]].map(([x, y]) => document.elementFromPoint(x, y)?.id)), { timeout: 30_000 }).toEqual(Array(5).fill("round"));
       await page.waitForTimeout(3000); await page.screenshot({ path: "test-results/party-round.png" });
+      const onAir = stage.locator("#round");
+      await onAir.waitFor({ state: "attached" });
+      const link = new URL((await onAir.getAttribute("src"))!, url);
+      expect(link.searchParams.has("watch")).toBe(true);
+      expect(link.searchParams.get("round")).toBe(new URL((await round.getAttribute("src"))!, url).searchParams.get("round"));
+      await stage.frameLocator("#round").locator(".tv-show").waitFor({ timeout: 30_000 });
+      const info = (await (await fetch(url + "/games")).json()).games.party;
+      expect(info.people).toBe(1);
+      await tv.screenshot({ path: "test-results/party-tv.png" });
+      // When both connections drop, the round must not keep playing behind another reconnect screen.
+      const lost = await stage.locator("body").evaluate(async () => {
+        await (window as unknown as { party: { room: Room } }).party.room.leave(false);
+        return [document.querySelectorAll("#round").length, document.querySelectorAll(".notice[role=status]").length];
+      });
+      expect(lost).toEqual([0, 1]);
+      await tv.getByRole("button", { name: "Channels" }).click();
+      await channels.first().waitFor();
+      expect(info.mode).toBeTruthy();
+      await expect.poll(() => party.locator("small").innerText(), { timeout: 10_000 }).toContain(info.mode);
+      expect(await tv.locator(".channel-screen").count()).toBe(0);
       // The next tests start a party of their own, with the normal settings.
       await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const key of ["vote", "draw"]) room.send("content", { op: "reset", group: "world", id: "main", key }); room.send("match", { lobby: true }); });
       await page.getByRole("button", { name: "Start match" }).waitFor({ timeout: 20_000 });
@@ -116,8 +145,8 @@ describe.concurrent("the first game", () => {
 
   inOrder("the flight to another page goes on where it was", async () => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), page = await device.newPage(), id = allGames.find((g) => g !== "war" && g !== "party")!;
-    await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await page.getByRole("button", { name: "One game" }).click(); await page.getByRole("button", { name: "All games" }).click({ timeout: 30_000 });
-    await page.locator(`.cards a[href="${pageOf(id)}"]`).click();
+    await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await page.getByRole("button", { name: "One game" }).click();
+    await page.locator(`.cards a[href="${pageOf(id)}"]`).click({ timeout: 30_000 }); await page.getByRole("link", { name: "Play", exact: true }).click();
     await page.locator("#curtain.open").waitFor({ state: "attached" });
     const name = () => page.evaluate(() => ({ name: document.querySelector("#curtain b")?.textContent, tip: document.querySelector("#curtain p")?.textContent })), one = await name();
     await page.waitForURL(`**${pageOf(id)}`, { waitUntil: "commit" }); await page.waitForFunction(() => !!document.querySelector("#curtain b")); expect(await name()).toEqual(one);
@@ -232,7 +261,7 @@ there("Low graphics keeps the same room and controls through repeated network dr
   } finally { await page.close(); }
 }, 45_000);
 
-there("the main menu shows every game", async () => {
+there("the main menu shows every game", async ({ expect }) => {
   const page = await browser!.newPage();
   await page.goto(url);
   await start(page);
@@ -247,16 +276,30 @@ there("the main menu shows every game", async () => {
   await dockReady(page);
   await page.screenshot({ path: "test-results/main-menu.png" });
   await page.getByRole("button", { name: "One game" }).click();
-  // One machine at a time, and a small button for all of them at once.
-  await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
-  await page.getByRole("button", { name: "All games" }).click();
-  // The war, the party and your ship have a button of their own.
-  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id));
-  await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
-  expect((await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort()).toEqual(single.map(pageOf).sort());
-  expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  // The big games are one group, and every minigame has its own picture in the other. The war and your ship have a button of their own, and the party is for whoever can't choose.
+  const info = (id: string) => JSON.parse(readFileSync(`games/${id}/game.json`, "utf8")) as { collection?: boolean; rounds?: Record<string, { name: string }> };
+  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id)), sets = single.filter((id) => !tables[id] && info(id).collection);
+  const small = sets.flatMap((id) => Object.entries(info(id).rounds!).map(([mode, r]) => ({ name: r.name, href: `${pageOf(id)}?play=${mode}` })));
+  const shown = async (hrefs: string[]) => {
+    await expect.poll(async () => (await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort(), { timeout: 30_000 }).toEqual([...hrefs].sort());
+    await expect.poll(() => page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  };
+  await page.locator("#title .free").waitFor({ timeout: 30_000 });
+  await shown([...single.filter((id) => !sets.includes(id)), "party"].map(pageOf));
+  await page.screenshot({ path: "test-results/big-games.png" });
+  // With only the arrow keys: up to the names of the groups, and to the other one.
+  for (const key of ["ArrowUp", "ArrowRight"]) await page.keyboard.press(key);
+  await page.locator(".set.on", { hasText: "Minigames" }).waitFor();
+  await shown(small.map((s) => s.href));
+  await page.screenshot({ path: "test-results/minigames-list.png" });
+  // One click chooses, and Play goes there. That the lobby then has that one on the card is in pages.test.ts.
+  const last = small.at(-1)!;
+  await page.locator(`.cards a[href="${last.href}"]`).click();
+  await page.locator(".chosen h2", { hasText: last.name }).waitFor();
+  await page.getByRole("link", { name: "Play", exact: true }).click();
+  await page.waitForURL(`**${last.href}`, { waitUntil: "commit" });
   await page.close();
-}, 60_000);
+}, 120_000);
 
 there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780, true], ["on a phone sideways", 780, 390, true]] as const)("the leaderboards and achievements open from the main menu %s", async (_name, width, height, touch) => {
   const device = await browser!.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), page = await device.newPage(), errors: string[] = [];
@@ -358,7 +401,8 @@ there("My ship in the main menu walks everybody straight into their own ship", a
   } finally { await Promise.all(people.map((p) => p.close())); }
 }, 150_000);
 
-there("a sideways guest can see everyone above the ready and host controls", async ({ expect }) => {
+// Both journeys below use Last Battle. The first fills every seat, the second needs its own host.
+inOrder("a sideways guest can see everyone above the ready and host controls", async ({ expect }) => {
   const phone = await browser!.newContext({ ...devices["Pixel 5"], viewport: { width: 780, height: 390 } });
   const guests: Room[] = [];
   const join = async (name: string) => {
@@ -402,6 +446,34 @@ there("a sideways guest can see everyone above the ready and host controls", asy
     await Promise.all(guests.map((room) => room.leave()));
   }
 }, 60_000);
+
+inOrder("at the end of a battle everybody can go to the main menu, and the host can take all back to the lobby", async () => {
+  const contexts = [await browser!.newContext({ viewport: { width: 1280, height: 720 } }), await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })];
+  try {
+    const [{ page: host, errors }, { page: guest }] = [await visit(contexts[0], url + "/war?table=battle&as=Rook"), await visit(contexts[1], url + "/war?table=battle&as=Juno")];
+    await host.getByRole("button", { name: "Start match" }).waitFor();
+    // As short as a battle can be.
+    await host.evaluate(() => { const { room } = (window as any).war; for (const [key, value] of Object.entries({ countdown: 1, acts: 1, act: 20 })) room.send("content", { op: "set", group: "modes", id: "quick", key, value }); room.send("match", { mode: "quick", practice: "never", start: true }); });
+    const way = (page: Page, name: string) => page.locator("#victory .we-ways button", { hasText: name });
+    for (const page of [host, guest]) await page.waitForFunction(() => (window as any).war.stage() === "over", undefined, { timeout: 60_000 });
+    for (const page of [host, guest]) { while (!(await way(page, "Main menu").isVisible())) { await page.locator("#victory footer button", { hasText: "Skip" }).click({ timeout: 2000 }).catch(() => {}); } }
+    expect(await way(guest, "Lobby").count()).toBe(0);
+    const covered = (page: Page) => page.locator("#victory :is(.we-ways, footer) button").evaluateAll((all) => all.filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((b) => b.textContent));
+    for (const [page, width, height] of [[host, 1280, 720], [host, 740, 340], [host, 360, 700], [guest, 390, 780]] as const) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(1200);
+      expect(await covered(page)).toEqual([]);
+      await page.screenshot({ path: `test-results/battle-end-${page === host ? "host" : "guest"}-${width}.png` });
+    }
+    // The graphs have a way out too.
+    await guest.getByRole("button", { name: "Prizes and graphs" }).tap();
+    await guest.screenshot({ path: "test-results/battle-end-graphs.png" });
+    await guest.locator("#story nav button", { hasText: "Main menu" }).tap();
+    await guest.waitForURL((to) => to.pathname === "/");
+    await way(host, "Lobby").click();
+    await host.getByRole("button", { name: "Start match" }).waitFor();
+    expect(errors).toEqual([]);
+  } finally { for (const c of contexts) await c.close(); }
+}, 120_000);
 
 there("the war goal uses the real place when a phone pins your portrait beside the leader", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });

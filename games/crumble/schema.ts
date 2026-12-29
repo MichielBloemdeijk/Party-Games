@@ -50,6 +50,7 @@ export type Barrier = SchemaType<typeof Barrier>;
 /** A crate, rock and so on. Everything else about it is in content.obstacles[kind]. */
 export const Obstacle = schema({
   x: t.float64(), y: t.float64(), r: t.float64(), kind: t.string(), hp: t.float32().default(1), // 1 = whole, 0 = broken
+  chipped: t.uint8().default(0), // missing fittings, bit 1 on the left and bit 2 on the right
 }, "Obstacle");
 export type Obstacle = SchemaType<typeof Obstacle>;
 
@@ -95,7 +96,7 @@ export type Fx =
   | { k: "boom"; x: number; y: number; r: number }
   | { k: "wall"; x: number; y: number; a: number }
   | { k: "break"; x: number; y: number; a: number }
-  | { k: "smash"; x: number; y: number; kind: string }
+  | { k: "smash"; x: number; y: number; kind: string; chipped: number }
   | { k: "fizzle"; x: number; y: number }
   | { k: "dash"; id: string; a: number }
   | { k: "throw"; id: string }

@@ -41,9 +41,9 @@ export class ShipHud {
   private grab = el("button", { id: "grab" });
   private acts = $("acts");
   private bar = $("bar");
-  private you = el("button", { className: "you", ariaLabel: LABEL });
+  private you = el("button", { className: "you", ariaLabel: LABEL, tip: LABEL });
   private looks = "";
-  private way = el("button", { id: "way", hidden: true }, sign(BALL), el("span", {}, "Where to?"), el("kbd", {}, "Tab"));
+  private way = el("button", { id: "way", hidden: true, tip: { name: "Pick a place to fly to", key: "Tab" } }, sign(BALL), el("span", {}, "Where to?"), el("kbd", {}, "Tab"));
   private posts = [0, 1].map(() => { const e = el("button", { className: "signpost" }, el("i"), el("b"), el("small")); e.hidden = true; return { e, key: "", tap: () => {} }; });
   /** The planet that you point at while you fly, by its number, or 0. */
   aims = 0;
@@ -61,7 +61,7 @@ export class ShipHud {
 
   constructor(desk: Desk, view: ShipView, tools: Tools, menu: () => void, use: () => void, glove: () => void, act: (code: string) => void) {
     this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => { if (!document.querySelector("body.first-hint, #turn:not([hidden])")) this.say(t); });
-    $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: menu }, sign("menu")), el("div", {}, this.name));
+    $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", tip: { name: "Menu", key: "Esc" }, onclick: menu }, sign("menu")), el("div", {}, this.name));
     for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); }
     this.tip.after(this.grab);
     this.grab.onclick = () => { glove(); this.grab.blur(); };

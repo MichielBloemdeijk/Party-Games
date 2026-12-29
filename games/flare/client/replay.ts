@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buzz } from "../../../core/client/feel.ts";
 import { parts, sunCards, unpack, type Fight, type Film, type Flight } from "../film.ts";
 import { BUILD, WRECK } from "../rules.ts";
 import { SIZE, isOpen } from "../map.ts";
@@ -79,7 +80,7 @@ export class Replay {
     view.speed = 3.2;
     if (a.k === "reveal") {
       const near = f.flights.filter((x) => x.by === me), all = (near.length ? [...near, ...f.flights.filter((x) => near.some((n) => Math.hypot(X(n.to) - X(x.to), Z(n.to) - Z(x.to)) < 5))] : f.flights).flatMap((x) => [x.from, x.to]);
-      const own = seen.owners.flatMap((o, i) => (o === me ? [i] : []));
+      const own = me ? seen.owners.flatMap((o, i) => (o === me ? [i] : [])) : [];
       if (!this.s.still()) view.shot({ ...view.frame([...all, ...own]), steep: 0.6 });
       this.arrows = f.flights.filter((x) => x.from !== x.to).map((x) => ({ from: x.from, to: x.to, owner: x.by, on: x.by === me ? 1 : 0, attack: x.claim && seen.owners[x.to] > 0, jump: x.jump }));
       tone("reveal", 0.5);
@@ -356,7 +357,7 @@ export class Replay {
         this.s.burnt(w.at, [w.at]);
         e.flash(0, x, 0.4, z, WHITE, 6 + w.reach * 2, 0.6); e.flash(1, x, 0.5, z, FIRE, 1.9 + w.reach * 0.5, 1.6); e.ring(x, z, WHITE, 5 + w.reach * 2.4, 1.1); e.burst(x, 0.5, z, FIRE, 150, 8, 1.9); e.burst(x, 0.5, z, WHITE, 60, 12, 1.3);
       }
-      view.goal.d *= 1.42; view.goal.steep = 0.4; view.jolt(1.5); tone("blast", 1); navigator.vibrate?.(180);
+      view.goal.d *= 1.42; view.goal.steep = 0.4; view.jolt(1.5); tone("blast", 1); buzz(180);
       this.s.dirty();
     }
     const b = u - squeeze; let over = true, mine = false;

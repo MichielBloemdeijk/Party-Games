@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
 import { $, el, setText } from "../../../../core/client/dom.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS, Lamps, type Lamp } from "../../../../core/client/light.ts";
 import { dice, flowers, grass, scatter, trees, type TreeSpot } from "../../../../core/client/nature.ts";
@@ -340,7 +341,7 @@ export class CheersStage extends Stage {
         break;
       case "blocked": sound("lid", near + 0.2, 0.7); play("smash", near * 0.7); pubSound("splash", near); D.splash(f.x, 1.4, f.y, 22, BEER, { a: f.a + Math.PI, cone: 2, speed: 6, up: 4, size: 0.1 }); F.star(at.x, at.y + 1.1, at.z + 0.3, 0.6, "#8affd8", 0.12); this.shouts.say(f.id, "Hand on it!", "good", 0.9); feel()?.hit(0.08 * near); if (mine) F.shake(0.3); break;
       case "miss": pubSound("splash", near * 0.7, 1.2); D.splash(at.x, at.y + 1, at.z, 8, BEER, { speed: 3, up: 3, size: 0.1 }); break;
-      case "slip": pubSound("slip", near + 0.1); pubSound("splash", near * 0.7); D.splash(f.x, 0.5, f.y, 12, BEER, { a: f.a, cone: 2.6, speed: 5.5, up: 3.4, size: 0.1 }); D.splash(at.x, 1.2, at.z, 9, FOAM, { speed: 3, up: 5, size: 0.11 }); if (mine) { F.shake(0.35); navigator.vibrate?.(70); } break;
+      case "slip": pubSound("slip", near + 0.1); pubSound("splash", near * 0.7); D.splash(f.x, 0.5, f.y, 12, BEER, { a: f.a, cone: 2.6, speed: 5.5, up: 3.4, size: 0.1 }); D.splash(at.x, 1.2, at.z, 9, FOAM, { speed: 3, up: 5, size: 0.11 }); if (mine) { F.shake(0.35); buzz(70); } break;
       case "foam": pubSound("splash", near, 0.8); sound("plop", near, 0.8); D.splash(at.x, at.y + 1, at.z, 30, FOAM, { speed: 3.2, up: 6.5, size: 0.15 }); this.shouts.say(f.id, "Too full!", "bad"); break;
       case "tap": if (f.n) { pubSound("thud", 1, 0.7); F.shake(0.4); F.confetti(f.x, 4, f.y, 40, { up: 8, speed: 4 }); F.glow(f.x, 2.6, f.y + 1, 6, "#ffd25e", 0.7); } sound("ding", 0.4, f.n ? 0.7 : 1.2); break;
       case "toast": {

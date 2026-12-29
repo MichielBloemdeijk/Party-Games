@@ -53,9 +53,27 @@ export class Bits {
     else for (let i = first; i < this.at.length; i += 9) this.work.map(solid, this.at, i, this.paint);
     return this;
   }
+  private position!: THREE.BufferAttribute;
+  /** A loose board can come off the same mesh that holds the rest of the wood. */
+  removable(draw: () => void): (gone: boolean) => void {
+    const start = this.at.length;
+    draw();
+    const length = this.at.length - start;
+    let saved: Float32Array | undefined;
+    return (gone) => {
+      if (!length || gone === !!saved) return;
+      const a = this.position;
+      if (gone) {
+        saved = (a.array as Float32Array).slice(start, start + length);
+        a.array.fill(0, start, start + length);
+      } else { a.array.set(saved!, start); saved = undefined; }
+      a.addUpdateRange(start, length); a.needsUpdate = true;
+    };
+  }
   mesh(m: THREE.Material, cast = true, receive = true): THREE.Mesh {
     const g = new THREE.BufferGeometry();
     for (const [name, a, n] of [["position", this.at, 3], ["normal", this.up, 3], ["color", this.rgb, 3], ["edge", this.edge, 1], ["uv", this.uv, 2], ["paint", this.paint, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    this.position = g.getAttribute("position") as THREE.BufferAttribute;
     const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = receive; o.matrixAutoUpdate = false;
     this.at = []; this.up = []; this.rgb = []; this.edge = []; this.uv = []; this.paint = [];
     return o;

@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
 import { $, el, setText } from "../../../../core/client/dom.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -56,13 +57,14 @@ export class LiftStage extends Stage {
   private clock = el("b");
   private says = el("strong");
   private count = el("b");
+  caption = "";
   private board = el("div", { className: "pub-board", hidden: true }, el("div", { className: "time" }, this.clock), el("div", { className: "say" }, this.says), el("div", { className: "load" }, this.count));
 
   private lift(): Thing | undefined { for (const t of this.k.state().things.values()) if (t.kind === "lift") return t; return undefined; }
   private load(): number { let n = 0; const s = this.k.state(); for (const p of s.players.values()) if (p.alive && p.tag === 1) n++; for (const t of s.things.values()) if (t.kind === "case" && t.n) n++; return n; }
 
   build(): void {
-    ($("hud").parentElement ?? document.body).append(this.board);
+    if (!this.k.watch) ($("hud").parentElement ?? document.body).append(this.board);
     const r = this.k.state().r, t = this.lift()!, { hx, hy } = hall(r), box = cab(t), root = this.root, things = new THREE.Group(), rnd = dice(12), W = 17.5, L = (this.lights = new Lamps(64));
     root.add(L.obj); this.own.push(L); root.userData.free = () => this.own.forEach((o) => o.dispose());
     const add: Add = (geo, mt, x, y, z, turn = 0, to = things) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; to.add(o); return o; };
@@ -88,7 +90,7 @@ export class LiftStage extends Stage {
       const w = W - X0 - 0.2, x = s * (X0 + 0.2 + w / 2);
       add(bevel(w, HIGH - 0.3, 0.5, 0.05), paper("#2f6a68"), x, HIGH / 2, Z - 0.25); add(bevel(w, 1.5, 0.62, 0.05), dark, x, 0.75, Z - 0.22); add(bevel(w, 0.14, 0.76, 0.04), oak, x, 1.52, Z - 0.2); for (let i = 0; i < 7; i++) add(bevel(1.5, 0.95, 0.1, 0.05), oak, s * (X0 + 1.2 + i * 2), 0.72, Z + 0.11);
       // The door to the stairs, where everybody comes back.
-      const dx = s * (hx - 1.1); add(bevel(2.1, 3.5, 0.3, 0.08), oak, dx, 1.75, Z + 0.1); add(bevel(1.6, 3.1, 0.34, 0.04), mat("#1c1420"), dx, 1.6, Z + 0.12); for (let i = 0; i < 4; i++) add(bevel(1.5, 0.22, 0.3, 0.03), red, dx, 0.14 + i * 0.34, Z + 0.16 - i * 0.02); L.add({ x: dx, y: 2.9, z: Z + 0.7, color: "#ffb45a", size: 1.3, pool: 2.4, power: 0.55, floor: 0 });
+      const dx = s * (hx - 1.1); add(bevel(2.1, 3.5, 0.3, 0.08), oak, dx, 1.75, Z + 0.1); add(bevel(1.6, 3.1, 0.34, 0.04), mat("#1c1420"), dx, 1.6, Z + 0.12); for (let i = 0; i < 4; i++) add(bevel(1.5, 0.22, 0.3, 0.03), red, dx, 0.14 + i * 0.34, Z + 0.18 - i * 0.01); L.add({ x: dx, y: 2.9, z: Z + 0.7, color: "#ffb45a", size: 1.3, pool: 2.4, power: 0.55, floor: 0 });
       add(bevel(1.2, 0.34, 0.12, 0.04), mat("#ffe2a0", { glow: 1.3 }), dx, 3.75, Z + 0.22);
       // Lamps, and pictures that hang crooked.
       for (const q of [X0 + 0.9, hx + 1.2]) { add(puck(0.1, 0.3, 0.03, 12), brass, s * q, 3.1, Z + 0.2).rotation.x = 0.8; add(turned("cap", [[0.12, 0.42], [0.34, 0], [0.36, 0], [0.14, 0.44]], 20), mat("#ffcf86", { glow: 1.5, side: THREE.DoubleSide }), s * q, 3.15, Z + 0.45); L.add({ x: s * q, y: 3.3, z: Z + 0.7, color: "#ffb45a", size: 1.5, pool: 2.6, power: 0.55, floor: 0 }); }
@@ -252,8 +254,6 @@ export class LiftStage extends Stage {
     const left = Math.max(0, s.clock - (s.beat === WAITING && !t.target ? lastCall(L) : 0)), extra = on - t.n, me = p?.tag === 1, name = s.players.get(this.guilty)?.name ?? "Somebody", ride = s.beat === UP || s.beat === DOWN, fight = s.beat === FIGHT;
     const endangered = fight ? edgeRider(s, t)?.[1] : undefined;
     if (endangered) this.k.marks.spot(endangered.x, endangered.y, 0.89, "#ff4527", 1 - s.clock / L.buck, { width: 0.19 });
-    setText(this.clock, ride ? (s.beat === UP ? "↑" : "↓") : String(Math.ceil(left)));
-    setText(this.count, `${on}/${t.n}`);
     let say: string;
     if (s.beat === UP) say = me ? `+${t.v}!` : "There they go!";
     else if (s.beat === DOWN) say = this.guilty === this.k.me ? "It was you!" : this.guilty ? `Thanks, ${name}!` : "One too many!";
@@ -263,6 +263,13 @@ export class LiftStage extends Stage {
     else if (extra > 0) say = `${extra} too many!`;
     else if (extra === 0) say = `Full · +${t.v}`;
     else say = `${-extra} ${extra === -1 ? "place" : "places"} · +${t.v}`;
+    // Keep the car's timer and weight together below the TV title, clear of the leaders.
+    if (this.k.watch) {
+      this.caption = `${on}/${t.n} · ${say}${ride ? "" : ` · ${Math.ceil(left)}s`}`;
+      return;
+    }
+    setText(this.clock, ride ? (s.beat === UP ? "↑" : "↓") : String(Math.ceil(left)));
+    setText(this.count, `${on}/${t.n}`);
     setText(this.says, say);
     const b = this.board.classList;
     b.toggle("hot", fight || s.beat === CALL || (!ride && left < 2.5));
@@ -332,7 +339,7 @@ export class LiftStage extends Stage {
       case "call": sound("doors", 1); F.shake(0.15); break;
       case "jump": sound("leap", near + 0.1); a?.hero.act("dash"); F.dust(f.x, f.y, 5, { color: "#e8dcc8" }); if (f.n === t.n) { sound("ding", 0.8, 1.5); F.ring(f.x, f.y, 2.2, "#7dffaa", 0.5); } break;
       case "up": pubSound("motor", 0.9); sound("ding", 0.8, 1.2); F.confetti(t.x, 2, t.y, t.target ? 90 : 26, { up: 9, speed: 3.5 }); if (t.target) { pubSound("cheer", 1); feel()?.punch(0.5); } break;
-      case "down": pubSound("snap", 1); F.sparks(t.x, 5, t.y, 34, "#ffd07a", { speed: 9, up: 6 }); feel()?.hit(0.12); F.shake(0.45); navigator.vibrate?.(120); this.landed = this.doorFell = false; this.whistled = false; this.pile = 0; break;
+      case "down": pubSound("snap", 1); F.sparks(t.x, 5, t.y, 34, "#ffd07a", { speed: 9, up: 6 }); feel()?.hit(0.12); F.shake(0.45); buzz(120); this.landed = this.doorFell = false; this.whistled = false; this.pile = 0; break;
       case "pay": { const s = this.k.state(), n = f.n - 100, down = s.beat === DOWN, who = s.players.get(f.id); if (down && who?.tag === 1) { this.later.push({ id: f.id, n }); break; } this.shouts.say(f.id, `${n > 0 ? "+" : ""}${n}`, n >= 9 ? "gold" : n > 0 ? "good" : "bad", 1.6, n >= 3); if (f.id === this.k.me) sound("ding", 0.7, n > 0 ? 1.4 : 0.7); break; }
       case "fight": sound("doors", 1, 1.3); sound("honk", 0.8, 0.8); F.shake(0.3); feel()?.punch(0.3); break;
       case "buck": pubSound("kick", 1, 0.7); sound("creak", 1, 1.4); sound("whistle", 0.35, 1.7); this.tiltV += Math.cos(f.a) * -2.4; this.sag = 0.5; F.shake(0.35); F.ring(f.x, f.y, 1.6, "#ffcf7a", 0.35); feel()?.hit(0.07); this.shouts.say(f.id, "Out!", "bad", 0.8); break;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS, Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -200,7 +201,8 @@ export class TileStage extends Stage {
       for (const k of [0, 1]) this.neon.setColorAt(r * 2 + k, this.c.set(safeRow(r, rows) ? "#5dffb4" : odd ? "#ff4f9a" : "#4fc3ff").multiplyScalar(1.9));
       for (let c = 0; c < ACROSS; c++) {
         const { x, y } = middle(r, c), i = r * ACROSS + c; this.pane.setXYZW(i, 0, safeRow(r, rows) ? 0 : 1, (i * 0.377) % 1, 0);
-        if (safeRow(r, rows)) continue;
+        // Faces belong on individual screens only. TV shows the glass and actual breaks.
+        if (safeRow(r, rows) || this.k.watch) continue;
         const seen = fakes(s.beat, r, c, size.a, size.v, odd).filter((t) => t !== own), most = size.v + (odd ? 1 : 0), per = Math.ceil(Math.sqrt(most)), lines = Math.ceil(most / per);
         const rad = Math.min(most < 2 ? 0.6 : 0.44, 0.88 / per), gap = rad * 2.1, big = Math.min(rad * 1.24, 0.92 / per);
         // A hole in the row of faces would give it away, so they always start at the same corner.
@@ -438,7 +440,7 @@ export class TileStage extends Stage {
     if (f.what === "no") { sound("honk", mine ? 0.5 : near * 0.8, 1.5); this.k.actor(f.id)?.hero.act("throw"); }
     if (f.what === "fall" || f.what === "drop") {
       noise("crack", near * 1.3); setTimeout(() => sound("whistle", near, 1.1), 380);
-      if (mine) { F.shake(0.25); navigator.vibrate?.([40, 200, 160]); }
+      if (mine) { F.shake(0.25); buzz([40, 200, 160]); }
       // What you found out yourself, you keep seeing.
       if (mine && f.what === "fall" && !this.crosses.some(({ s }) => s.position.x === f.x && s.position.z === f.y)) { const s = sprite(1.25); s.material = sign("✕", "#ff5a5a"); s.position.set(f.x, 0.25, f.y); s.userData.row = rowAt(f.y); s.visible = false; this.more.add(s); this.crosses.push({ s, t: 1.3 }); }
     }

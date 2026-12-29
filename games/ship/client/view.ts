@@ -15,6 +15,7 @@ import type { Content, LevelDef } from "../spec.ts";
 import { lastColor } from "../toys.ts";
 import { isSeat, pieceOf } from "../pieces.ts";
 import { GAZE, drawMirrors } from "./bridge.ts";
+import { Display } from "./showpiece.ts";
 import { Chase } from "./chase.ts";
 import { LAMPS, felted, weave } from "./craft.ts";
 import { Doll } from "./doll.ts";
@@ -39,11 +40,11 @@ import { STUCK } from "./stickers.ts";
 import { dressUp, spotOn, type Spot } from "./worn.ts";
 
 export interface At { x: number; y: number; z: number; aim: number; pitch: number }
-export interface Orbit { yaw: number; pitch: number; far: number; x: number; y: number; z: number; /** For the camera behind a ship that flies. */ fov?: number; roll?: number }
+export interface Orbit { yaw: number; pitch: number; far: number; x: number; y: number; z: number; /** For the camera behind a ship that flies. */ fov?: number; roll?: number; /** Surface normal for a close look on a planet. */ up?: [number, number, number] }
 /** Where a ship is drawn. `h` is how high it flies, `up` how far it rises above ships that wait, and `pitch` how much its nose points up. */
 interface Soft { x: number; y: number; a: number; h: number; up: number; pitch: number }
 interface Loose { far: FarShip; rope: THREE.Group; line: THREE.Mesh; spin: number }
-interface Actor { body: ModernBody; obj: THREE.Group; key: string; x: number; y: number; z: number; held: THREE.Object3D | null; kind: string; color: string; stars: THREE.Group | null; dizzy: number }
+interface Actor { pal: Display; body: ModernBody; obj: THREE.Group; key: string; x: number; y: number; z: number; held: THREE.Object3D | null; kind: string; color: string; stars: THREE.Group | null; dizzy: number }
 const PIANO = [262, 294, 330, 349, 392, 440, 494, 523];
 
 /** A narrow lens for looking at a whole ship, so that round things stay round at the edge of the screen. */
@@ -256,7 +257,7 @@ export class ShipView {
     this.suds.update(state, this.time, (k) => (k === id && this.near.obj.visible ? this.near.obj : this.far.get(k)?.obj), this.scene);
     if (place?.solids.some((s) => s.hot)) this.scorch(state, on, place.solids, me);
     this.near.names = state.names;
-    let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, goes: ship.goes, x: ax, y: ay, eye: this.eye, put, spray: this.spray, last: () => this.last(state) });
+    let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, inspect: !!this.orbit?.up, on: this.atHome ? on : 0, goes: ship.goes, x: ax, y: ay, eye: this.eye, put, spray: this.spray, last: () => this.last(state) });
     if (place && !this.orbit) this.few(state, on); if (this.orbit && !this.atHome) this.homes.balls(state, (o, r) => { if (this.blocks(o.position, r)) o.visible = false; });
     this.skies(state);
     for (const [k, f] of this.far) if (!state.ships.has(k) || (k === id && !(place && !this.orbit))) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
@@ -378,6 +379,7 @@ export class ShipView {
     if (this.orbit) {
       const o = this.orbit, c = Math.cos(o.pitch), far = lens ? (o.far * Math.tan((Math.min(innerWidth > innerHeight ? 120 : 95, fov * tallK) * Math.PI) / 360)) / Math.tan((wide * Math.PI) / 360) : o.far;
       cam.position.set(o.x + Math.cos(o.yaw) * c * far, o.z + Math.sin(o.pitch) * far, o.y + Math.sin(o.yaw) * c * far);
+      if (o.up) cam.up.set(o.up[0], o.up[2], o.up[1]);
       cam.lookAt(o.x, o.z, o.y);
       if (o.roll) cam.rotateZ(o.roll);
       return;
@@ -500,6 +502,7 @@ export class ShipView {
 
   // ---------------------------------------------------------------- people
 
+  private friend = new Display("pal", this.camera);
   private crowd(state: ShipState, content: Content, me: string, id: string, on: number, at: (id: string, p: Player) => At, dt: number): void {
     const self = state.players.get(me)!, ship = state.ships.get(id)!, here = new Set<string>();
     for (const [k, p] of state.players) {
@@ -508,11 +511,11 @@ export class ShipView {
       const color = colorOf(p.paint ? { color: p.paint - 1, team: 0 } : p), skin = skinOf(content, p), key = `${color}|${JSON.stringify(skin)}`, q = at(k, p);
       let a = this.actors.get(k);
       if (a?.key !== key) {
-        if (a) { a.body.dispose(); a.obj.removeFromParent(); }
+        if (a) { free(a.pal.obj); a.body.dispose(); a.obj.removeFromParent(); }
         const body = new ModernBody(color, skin), obj = new THREE.Group();
         obj.add(body.obj); felted(body.obj);
         this.scene.add(obj);
-        this.actors.set(k, (a = { body, obj, key, x: NaN, y: 0, z: 0, held: null, kind: "", color, stars: null, dizzy: 0 }));
+        this.actors.set(k, (a = { pal: new Display("pal", obj, [0, 0, 0], 0.39), body, obj, key, x: NaN, y: 0, z: 0, held: null, kind: "", color, stars: null, dizzy: 0 }));
       }
       const moved = Number.isNaN(a.x) ? [0, 0] : [(q.x - a.x) / Math.max(dt, 0.001), (q.y - a.y) / Math.max(dt, 0.001)];
       a.x = q.x; a.y = q.y; a.z = q.z;
@@ -548,9 +551,23 @@ export class ShipView {
       if (k === me && !this.orbit && this.back > 0.01) a.obj.visible = this.shows;
       const t = p.holds ? ship.things.get(p.holds)?.kind ?? "" : "";
       if ((t && thingKey(t)) !== a.kind) { a.held?.removeFromParent(); a.held = t ? thingView(t) : null; a.kind = t && thingKey(t); if (a.held) a.obj.add(a.held); }
+      if (a.pal.tick(state.homes.get(k), this.time)) {
+        const side = pose.aim - Math.PI / 2, t = this.time + p.color, gap = 0.57 + Math.sin(t * 1.7) * 0.04;
+        a.pal.obj.position.set(Math.cos(side) * gap, 1.23 + Math.sin(t * 3.2) * 0.09, Math.sin(side) * gap);
+        a.pal.obj.rotation.y = -side + Math.sin(t * 1.65) * 0.37;
+      }
       a.held?.position.set(Math.cos(p.aim) * 0.42 - Math.sin(p.aim) * 0.2, 0.95, Math.sin(p.aim) * 0.42 + Math.cos(p.aim) * 0.2);
     }
-    for (const [k, a] of this.actors) if (!here.has(k)) { a.body.dispose(); a.obj.removeFromParent(); this.actors.delete(k); }
+    for (const [k, a] of this.actors) if (!here.has(k)) { free(a.pal.obj); a.body.dispose(); a.obj.removeFromParent(); this.actors.delete(k); }
+    // When looking through your own eyes, a companion flies just to the side of your hand.
+    const pal = this.friend.obj, cam = this.camera;
+    pal.visible = !here.has(me) && !this.orbit && !self.seat && !self.held && !self.tumble;
+    if (pal.visible && this.friend.tick(state.homes.get(me), this.time)) {
+      const height = Math.tan(cam.fov * Math.PI / 360) * 0.55, width = height * cam.aspect;
+      pal.position.set(width * (-0.66 + Math.sin(this.time * 2) * 0.037), height * (-0.42 + Math.sin(this.time * 3.1) * 0.052), -0.55);
+      pal.scale.setScalar(Math.min(height, width) * 0.38);
+      pal.rotation.set(-0.2, 0.59 + Math.sin(this.time * 1.6) * 0.29, 0);
+    }
     const mine = !this.orbit && self.holds ? ship.things.get(self.holds)?.kind ?? "" : "";
     if ((mine && thingKey(mine)) !== this.handKind) { this.handKind = mine && thingKey(mine); this.hand.clear(); if (mine) { const o = thingView(mine); o.scale.setScalar(0.8); this.hand.add(o); } }
     this.grips(state, me, here, dt); this.swats.tick(this.camera, dt);
