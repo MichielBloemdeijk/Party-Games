@@ -35,7 +35,7 @@ export const SPEC = {
     volume: num(0.5, 0, 1),
   },
   bots: {
-    think: num(2.3, 0.1, 8, "Seconds that they look and aim once their ball lies still"),
+    think: num(2.6, 0.1, 8, "Seconds that they look and aim once their ball lies still"),
     least: num(1.2, 0, 5, "Even the best one takes this long"),
     first: num(1, 0, 5, "Extra seconds for the first shot on a hole"),
     timing: num(0.6, 0, 5, "Extra seconds when something moves in front of them"),
@@ -43,7 +43,7 @@ export const SPEC = {
     tries: num(14, 1, 60, "How many shots they imagine first"),
     wobble: num(0.1, 0, 0.6, "How far off they aim, in radians"),
     sloppy: num(0.16, 0, 0.6, "How far off their power is"),
-    spread: num(0.6, 0, 1, "How much better one bot is than another"),
+    spread: num(0.5, 0, 1, "How much better one bot is than another"),
   },
   classes: { name: text("Player"), about: text("") },
   skins: SKIN_FIELDS,

@@ -58,6 +58,14 @@ Below `---` come things in columns and rows, counted from 0 at the top left. 2.5
 
 `npx tsx games/golf/courses/look.ts <course or hole> --pictures` lets bots play it, says what is wrong, and puts a picture in `test-results/golf/`. The limits are in `courses/check.ts`, and the tests check every hole with them.
 
+## Balance
+
+`npx tsx games/golf/balance.ts` plays thousands of matches on every course, and says who wins, how long it takes and how strong the bots are. Add `ask=6` for only the bots, `level=castle` for one course, `threads=2` to leave more of the computer free, or a change like `modes.rush.lastCall=20` to try that. `npm run arena golf` works too. How people play is a guess, written down in `PEOPLE` in `arena.ts`: a normal person looks and aims for 1.7 to 3.1 seconds, and is usually up to 3 degrees off.
+
+- **Aiming beats hurrying**, but only since a ball that rolls faster than 9 goes over the cup. At 12, whoever just kept hitting won twice as often as they should with 8 people or more.
+- **Bots** play like normal people. They look and aim for about 2.6 seconds, a second longer on the first shot and a bit longer when something moves in front of them.
+- **The place at the tee** matters little, and being behind on purpose never pays.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
