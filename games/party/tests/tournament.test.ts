@@ -159,9 +159,15 @@ describe("playing a tournament", () => {
     expect(seen().tournament?.scores).toEqual([{ team: 2, points: 7, gain: 7, won: 1 }, { team: 1, points: 6, gain: 6, won: 0 }]);
     go(); finish(["a", "b", "c", "d", "e"]); go();
     for (const game of games) {
+      // No player wins for the whole team. Only Party can settle the averages.
+      expect(game.stake?.goals).toBeUndefined();
+      expect(game.stake?.own?.a).toContain("Red");
+      expect(game.stake?.own?.b).toContain("Blue");
       // The round server uses these even when the game itself has no teams.
-      const allies = Object.fromEntries(game.people.map(({ id }) => [id, game.stake?.goals?.[id]?.mates]));
-      expect(allies).toEqual({ a: ["d", "e"], b: ["c"], c: ["b"], d: ["a", "e"], e: ["a", "d"] });
+      expect(game.people).toMatchObject([
+        { id: "a", mates: ["d", "e"] }, { id: "b", mates: ["c"] }, { id: "c", mates: ["b"] },
+        { id: "d", mates: ["a", "e"] }, { id: "e", mates: ["a", "d"] },
+      ]);
     }
     expect(results[0]).toMatchObject({ teams: true, mode: "tournament" });
     expect(results[0].players.map((p) => [p.id, p.place, p.team, p.score])).toEqual([["b", 1, 2, 24], ["c", 1, 2, 18], ["a", 2, 1, 30], ["d", 2, 1, 15], ["e", 2, 1, 12]]);

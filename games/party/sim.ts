@@ -322,17 +322,13 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const near = rest.filter((id) => g[id].points + maximum(id) > lead).length;
     const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`, goals: Record<string, Goal> = {};
     if (this.tournament?.teams) {
-      const t = this.tournament;
-      const here = this.here;
-      for (const id of here) {
+      // A minigame sees individual places. Only Party can settle the team averages.
+      const t = this.tournament, own: Record<string, string> = {};
+      for (const id of this.here) {
         const team = t.sides[id], score = t.scores.find((s) => s.team === team)!;
-        goals[id] = {
-          title: `Play for ${TEAM_NAMES[team]}!`, about: `${points(score.points)} so far. Your team's average counts.`,
-          mates: here.filter((o) => o !== id && t.sides[o] === team), top: 1,
-          won: `First place for ${TEAM_NAMES[team]}!`, lost: "Team scores next",
-        };
+        own[id] = `${TEAM_NAMES[team]} · ${points(score.points)} so far. Your team's average counts.`;
       }
-      return { title: `Round ${this.round} of ${this.rounds}`, prize: "", spoils: `+${points(win)}`, pays, goals };
+      return { title: `Round ${this.round} of ${this.rounds}`, prize: "", spoils: `+${points(win)}`, pays, own };
     }
     if (lead) for (const [i, id] of all.entries()) {
       // The lead when one win is enough for it, and otherwise the next one above.
@@ -362,8 +358,12 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     // A seat can change hands while the wheel turns.
     this.trip.now!.stake = this.stake();
     const model = this.written === "bob" ? this.guests[this.writer]?.skin : undefined;
-    const look = (id: string) => ({ id, name: this.guests[id].name, color: this.guests[id].color, skin: model ?? this.guests[id].skin });
-    this.trip.ask(this.invited.map(look), this.here.filter((id) => this.guests[id].bot).map(look));
+    const sides = this.tournament?.teams ? this.tournament.sides : null;
+    const look = (id: string) => ({
+      id, name: this.guests[id].name, color: this.guests[id].color, skin: model ?? this.guests[id].skin,
+      ...(sides && { mates: this.seats.filter((other) => other !== id && sides[other] === sides[id]) }),
+    });
+    this.trip.ask(this.invited.map(look), this.seats.filter((id) => this.guests[id].bot).map(look));
     this.stale = true;
   }
   onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => !!this.guests[id] || this.replacements.has(id), () => this.here)) this.stale = true; }
