@@ -132,7 +132,7 @@ describe("playing a tournament", () => {
     expect(sim.order("b", { k: "law", law: "tiny" })).toBe(true);
     sim.tick(0); finish(["a", "b"]); go();
     expect(games[1].laws).toEqual(["tiny"]);
-    expect(sim.state.winner).toBe("a wins the tournament!");
+    expect(sim.state.winner).toBe("a wins!");
     sim.toLobby(); sim.startMatch(); sim.tick(0);
     expect(seen().tournament).toBeUndefined();
     expect(seen()).toMatchObject({ stage: "vote", rounds: 4 });
@@ -161,7 +161,7 @@ describe("playing a tournament", () => {
     go(); finish(["a", "b", "c", "d", "e"]); go();
     expect(results[0]).toMatchObject({ teams: true, mode: "tournament" });
     expect(results[0].players.map((p) => [p.id, p.place, p.team, p.score])).toEqual([["b", 1, 2, 24], ["c", 1, 2, 18], ["a", 2, 1, 30], ["d", 2, 1, 15], ["e", 2, 1, 12]]);
-    expect(sim.state.winner).toBe("Blue wins the tournament!");
+    expect(sim.state.winner).toBe("Blue wins!");
     expect(seen().order).toEqual(results[0].players.map((p) => p.id));
     expect(seen().tournament?.scores.map((s) => s.points)).toEqual([21, 19]);
     sim.startMatch(); sim.tick(0);

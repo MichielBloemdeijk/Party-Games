@@ -11,10 +11,6 @@
   #menu .open-tournament { min-height: 42px; margin-bottom: 6px; font-size: 16px; }
 }
 @media (max-width: 380px) and (min-height: 521px) and (max-height: 680px) {
-  #menu.lobby:has(.open-tournament:not([hidden])) .join .share { padding: 0; gap: 0; }
-  #menu.lobby:has(.open-tournament:not([hidden])) .join .share :is(strong, span) { display: none; }
-  #menu.lobby:has(.open-tournament:not([hidden])) .join .share .qr { width: 48px; }
-  #menu.lobby:has(.open-tournament:not([hidden])) header h1 { flex-basis: 74px; white-space: nowrap; }
   #menu .what:has(.open-tournament:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
   #menu .what:has(.open-tournament:not([hidden])) .ticket { grid-template: "name" auto "where" auto "em" auto / minmax(0, 1fr); justify-items: center; padding: 6px; text-align: center; }
   #menu .what:has(.open-tournament:not([hidden])) .ticket .art { display: none; }

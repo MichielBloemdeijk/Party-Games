@@ -392,8 +392,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.stepPhase(dt);
     if (this.stage === "over" && this.state.phase === "results") {
       const best = this.guests[this.finish[0]];
-      if (this.tournament?.teams) this.state.winner = `${TEAM_NAMES[standings(this.tournament)[0].team]} wins the tournament!`;
-      else if (best) this.state.winner = `${best.name} wins the ${this.tournament ? "tournament" : "party"}!`;
+      if (this.tournament?.teams) this.state.winner = `${TEAM_NAMES[standings(this.tournament)[0].team]} wins!`;
+      else if (best) this.state.winner = `${best.name} wins${this.tournament ? "" : " the party"}!`;
     }
     if (!this.on) return;
     if (this.stage !== "over") { this.left -= dt; this.step(dt); }
