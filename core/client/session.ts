@@ -27,6 +27,7 @@ import { LawScreen, quiet, type Where } from "./laws.ts";
 import { knowMe } from "./login.ts";
 import { playerCode, save, saved } from "./player.ts";
 import { keepDiary } from "./trouble.ts";
+import "./zoom.ts";
 
 export { save, saved };
 

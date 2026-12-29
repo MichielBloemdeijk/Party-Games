@@ -71,7 +71,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 #admin svg { width: 100%; background: #0f1320; border-radius: 6px; margin: 8px 0; touch-action: none; cursor: pointer; }
 
 /* Touch controls */
-html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 input, textarea, .join strong { -webkit-user-select: text; user-select: text; }
 #touch { position: fixed; inset: 0; touch-action: none; --edge: max(22px, env(safe-area-inset-left)); --right: max(22px, env(safe-area-inset-right)); --bottom: max(26px, env(safe-area-inset-bottom)); }
 #touch[hidden] { display: none; }
