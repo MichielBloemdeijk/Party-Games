@@ -65,6 +65,7 @@ export const SPEC = {
     name: text("New course"),
     holes: text("", "The holes, with a comma between them. A match draws some of them, and plays them in this order", true),
     field: text("", "The hole for Jackpot: one with 1, 2 and 3 for its cups. Empty for any of them"),
+    mixed: bool(false, "The holes are of other courses: each one keeps its own look, and a match takes them from as many courses as it can"),
     mood: pick("day", ["day", "dusk", "night", "indoor", "party", "plain"], "Light and sky"),
     place: pick("garden", ["garden", "fair", "snow", "castle", "pirates", "jungle", "factory"], "What stands around it, and what everything is made of"),
     grass: color("#4c8f47", "What you play on"),
@@ -72,7 +73,7 @@ export const SPEC = {
   },
   modes: {
     ...(({ friendlyFire: _, teams: _t, ...rest }) => rest)(MODE_FIELDS),
-    teams: fair(anyway, num(0, 0, 0, "Everybody plays for themselves")),
+    teams: fair(anyway, num(0, 0, 6, "At most this many pairs, with one ball for two people. 0 = everybody has their own ball")),
     about: text("", "Explains the mode in the menu", true),
     winBy: pick("kos", ["kos"]),
     koTarget: num(100, 1, 1000, "Not used: the last hole decides"),
@@ -86,6 +87,8 @@ export const SPEC = {
     count: pick("first", ["first", "strokes", "cups"], "What wins a hole: being in first, or the fewest strokes. Or the points of many cups on one field"),
     placeTime: fair(anyway, num(0, 0, 90, "Seconds in which everybody puts something on the hole. 0 for never")),
     showTime: fair(anyway, num(3.5, 0, 15, "Seconds to see what everybody put there")),
+    turnTime: fair(anyway, num(8, 2, 60, "Pairs: seconds to aim and pull. Then the ball goes by itself")),
+    turnHurry: fair(anyway, num(4, 1, 60, "Pairs: seconds that are left once your partner let go")),
     lastWorth: num(2, 1, 5, "How many times the last hole counts"),
     powerUps: fair(anyway, bool(false, "Presents on the grass with a power-up in them")),
     // Only when many cups count.

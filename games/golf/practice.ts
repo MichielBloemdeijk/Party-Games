@@ -3,7 +3,7 @@ import { rngFrom } from "../../core/shared/random.ts";
 import { lies } from "./ball.ts";
 import { CELL, cellAt, clear, middle, type Point } from "./course.ts";
 import { STAGE, type Fx, type GolfState } from "./schema.ts";
-import { GolfSim } from "./sim.ts";
+import { OneBall } from "./oneball.ts";
 import type { Content } from "./spec.ts";
 
 // Practice before a match: you lie in sight of the cup of the first hole, and putt it in. Then you start again from further away,
@@ -16,7 +16,7 @@ const ENJOY = 1.4;
 /** After this long without getting it in you start again. */
 const LONG = 25;
 
-export class PracticeSim extends GolfSim {
+export class PracticeSim extends OneBall {
   /** How often you got it in. */
   done = 0;
   private me = "";
@@ -38,15 +38,16 @@ export class PracticeSim extends GolfSim {
       taken.push(at);
       Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, shots: 0, wet: 0, sunk: false, came: 0, ghost: false });
     }
+    this.share(me);
   }
   /** Dry grass from which you can see the cup. */
   private spots(): Point[] {
     const h = this.hole, R = this.rules.radius, open = (q: Point) => ".TO,".includes(h.cells[cellAt(h, q.x, q.y)] ?? " ");
     return h.cells.flatMap((k, i) => (".T".includes(k) ? [middle(h, i)] : [])).filter((q) => {
       const dx = h.cup.x - q.x, dy = h.cup.y - q.y, d = Math.hypot(dx, dy); if (d < CELL) return false;
-      // As wide as a ball, and nothing on the way.
+      // As wide as a ball, and nothing on the way: no water or ice at its side either, because corners are round.
       for (const side of [-1, 1]) { const ox = (-dy / d) * R * side, oy = (dx / d) * R * side; if (!clear(h, { x: q.x + ox, y: q.y + oy }, { x: h.cup.x + ox, y: h.cup.y + oy })) return false; }
-      for (let k = 0; k <= d; k += 0.5) { const at = { x: q.x + (dx / d) * k, y: q.y + (dy / d) * k }; if (!open(at) || h.posts.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < o.r + R * 2) || h.mills.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < o.long + R * 2)) return false; }
+      for (let k = 0; k <= d; k += 0.5) { const at = { x: q.x + (dx / d) * k, y: q.y + (dy / d) * k }; if (![-1.6, 0, 1.6].every((k) => open({ x: at.x - (dy / d) * R * k, y: at.y + (dx / d) * R * k })) || h.posts.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < o.r + R * 2) || h.mills.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < o.long + R * 2)) return false; }
       return true;
     });
   }
@@ -55,11 +56,13 @@ export class PracticeSim extends GolfSim {
     const p = this.state.players.get(this.me)!, { cup } = this.hole, dx = cup.x - p.x, dy = cup.y - p.y, d = Math.hypot(dx, dy) || 1, along = ((q.x - p.x) * dx + (q.y - p.y) * dy) / d;
     return along > -1.5 && along < d + 1.5 && Math.abs((q.x - p.x) * dy - (q.y - p.y) * dx) / d < 1.7;
   }
+  private get calm(): boolean { return !this.done || this.since < LOOK; }
+  /** Your partner on the ball does play. */
+  protected override holds(id: string): boolean { return this.calm && this.state.players.get(id)?.team !== this.state.players.get(this.me)?.team; }
   override tick(dt: number): void {
     this.since += dt;
     // Nobody else moves until you know how it works.
-    const calm = !this.done || this.since < LOOK;
-    for (const [id, m] of this.meta) if (id !== this.me && calm) m.brain?.reset();
+    for (const [id, m] of this.meta) if (id !== this.me && this.calm) m.brain?.reset();
     this.state.left = 999;
     super.tick(dt);
     const p = this.state.players.get(this.me);

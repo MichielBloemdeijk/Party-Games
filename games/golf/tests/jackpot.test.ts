@@ -31,7 +31,7 @@ describe("the fields of Jackpot", () => {
     for (const [i] of f.spots.entries()) for (const t of f.bare.tees) expect(farFrom(openField(f, 1 << i, i), t.x, t.y)).toBeLessThan(120);
   });
   it.each(fields)("%s: a bot gets into every cup, and the hard ones take longer", (course, _id, map) => {
-    const f = fieldOf(map)!, long = f.spots.map((_, i) => { let all = 0; for (let seed = 1; seed <= 4; seed++) { const { sim } = match(course, [], 1, seed), p = [...sim.state.players.values()][0]; for (let t = 0; t < 60 * 80 && !p.firsts; t++) { sim.state.open = 1 << i; sim.tick(DT); } all += p.firsts ? sim.state.clock : 80; } return all / 4; });
+    const f = fieldOf(map)!, long = f.spots.map((_, i) => { let all = 0; for (let seed = 1; seed <= 12; seed++) { const { sim } = match(course, [], 1, seed), p = [...sim.state.players.values()][0]; for (let t = 0; t < 60 * 80 && !p.firsts; t++) { sim.state.open = 1 << i; sim.tick(DT); } all += p.firsts ? sim.state.clock : 80; } return all / 12; });
     for (const s of long) expect(s).toBeLessThan(45);
     const usual = [0, 1, 2].map((k) => { const l = long.filter((_, i) => f.spots[i].kind === k); return l.reduce((a, b) => a + b, 0) / l.length; }); expect(usual[1]).toBeGreaterThan(usual[0]); expect(usual[2]).toBeGreaterThan(usual[0] * 1.2);
   }, 60_000);

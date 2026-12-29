@@ -44,5 +44,5 @@ export const RECIPES: Record<string, Recipe> = {
 };
 
 /** How to get a good still out of the rounds and places of a game: seconds after the start, and for a round that needs longer its own. `false`: this game has none.
- * `stage`: a file of the game with a function `stage(name)`, which shows a scene for "rounds/<mode>", "places/<level>" or "cover" by itself. */
+ * `stage`: a file of the game with a function `stage(name)`, which shows a scene for "rounds/<mode>", "places/<level>" or "cover" by itself, or gives the names of other ones to make it of. */
 export const STILLS: Record<string, false | { bots?: number; wait?: number; after?: Record<string, number>; stage?: string }> = { party: false, war: false, race: { wait: 2.5 }, golf: { wait: 1, stage: "/games/golf/client/cover.ts" } };

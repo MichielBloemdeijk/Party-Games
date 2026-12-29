@@ -50,6 +50,15 @@ const still = (shot: Buffer, size = 0.72) => studio.evaluate(async ([src, SIZE])
     if (sum > best) { best = sum; at = [x / w, y / h]; } }
   const c = Object.assign(document.createElement("canvas"), { width: 512, height: 320 }), g = c.getContext("2d")!; g.filter = "saturate(1.15) contrast(1.05) brightness(1.06)"; g.imageSmoothingQuality = "high"; g.drawImage(i, i.width * at[0], i.height * at[1], i.width * SIZE, i.height * SIZE, 0, 0, 512, 320); return c.toDataURL("image/jpeg", 0.78);
 }, [`data:image/jpeg;base64,${shot.toString("base64")}`, size] as const);
+/** Slanted strips of a few stills next to each other, for a place that is a bit of everything. */
+const strips = async (list: Buffer[]): Promise<Buffer> => Buffer.from((await studio.evaluate(async (all) => {
+  const W = 512, H = 320, lean = 46, c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d")!, wide = (W + lean) / all.length;
+  for (const [n, src] of all.entries()) {
+    const i = new Image(); i.src = src; await i.decode(); const x = n * wide - lean, shape = new Path2D(`M${x + lean} 0H${x + lean + wide}L${x + wide} ${H}H${x}z`);
+    g.save(); g.clip(shape); g.drawImage(i, x + (wide + lean) / 2 - W / 2, 0, W, H); g.restore(); if (n) { g.strokeStyle = "#fff"; g.lineWidth = 6; g.beginPath(); g.moveTo(x + lean, -4); g.lineTo(x, H + 4); g.stroke(); }
+  }
+  return c.toDataURL("image/jpeg", 0.88);
+}, list.map((b) => `data:image/jpeg;base64,${b.toString("base64")}`))).split(",")[1], "base64");
 /** Every round and every place of a game, each a few seconds after the start, seen by somebody who plays. Every match shows a round and a place at the same time. */
 async function stills(id: string): Promise<void> {
   if (id.includes("-") || STILLS[id] === false) return; const how = STILLS[id] || {}, context = await browser!.newContext({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 }), page = await context.newPage();
@@ -60,7 +69,9 @@ async function stills(id: string): Promise<void> {
     await match({ mode: modes[0], level: first, botCount: how.bots ?? 6 }); await wait(500); await match({ start: true }); for (let i = 0; i < 150 && !(await playing()); i++) await wait(100);
     await page.addStyleTag({ content: HIDE });
     for (const name of [...modes.map((m) => `rounds/${m}`), ...levels.map((l) => `places/${l}`)]) {
-      if (!(await page.evaluate(async ([file, n]) => (await import(file)).stage(n) as boolean, [how.stage, name] as const))) { console.warn(`${id}: there is no scene of ${name}`); continue; }
+      const scene = await page.evaluate(async ([file, n]) => (await import(file)).stage(n) as boolean | string[], [how.stage, name] as const);
+      if (!scene) { console.warn(`${id}: there is no scene of ${name}`); continue; }
+      if (Array.isArray(scene)) { done.set(name, await strips(scene.flatMap((s) => done.get(s) ?? []))); continue; }
       await wait(1000 + (how.wait ?? 1) * 1000); done.set(name, Buffer.from((await still(await page.screenshot({ type: "jpeg", quality: 95 }), 1)).split(",")[1], "base64"));
     }
   } else for (const j of jobs) {

@@ -58,3 +58,17 @@
 .golf-edges i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; rotate: var(--way); }
 .golf-edges i::after { content: ""; position: absolute; left: 21px; top: -6px; border: 6px solid transparent; border-left: 9px solid #fff; border-right: 0; }
 .golf-edges > .pot i::after { left: 27px; top: -8px; border-width: 8px; border-left: 11px solid #ffcf1f; border-right: 0; }
+
+/* One Ball: which half of the shot is yours. */
+.gp-pair { position: absolute; z-index: 2; right: max(20px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; min-width: 250px; padding: 9px 18px 15px 12px; box-sizing: border-box; overflow: hidden; pointer-events: none; font-family: var(--title); color: #fff; background: #0b1030e0; border: 3px solid var(--ink); border-radius: 13px; }
+.gp-pair[hidden] { display: none; }
+.gp-pair.in { animation: gp-get .4s var(--spring); }
+.gp-pair .pic svg { display: block; width: 50px; height: 50px; }
+.gp-pair div { display: grid; gap: 1px; } .gp-pair b { font: 900 24px/1.1 var(--title); white-space: nowrap; } .gp-pair span { font-size: 15.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-time { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #58d86a; transform-origin: 0 50%; }
+.gp-pair.late { background: #a3172de8; } .gp-pair.late .gp-time { background: #ffd23f; } .gp-pair.done { opacity: .8; }
+@media (orientation: portrait) and (max-width: 640px) { .gp-pair { right: 10px; min-width: 0; max-width: calc(100vw - 132px); padding: 8px 13px 13px 9px; gap: 9px; } .gp-pair b { font-size: 19px; } .gp-pair span { font-size: 14px; } .gp-pair .pic svg { width: 40px; height: 40px; } }
+@media (orientation: landscape) and (max-height: 519px) { .gp-pair { bottom: max(8px, env(safe-area-inset-bottom)); padding: 5px 14px 10px 9px; } .gp-pair b { font-size: 19px; } .gp-pair span { font-size: 14px; } .gp-pair .pic svg { width: 36px; height: 36px; } }
+@media (min-width: 900px) and (min-height: 520px) { .gp-pair { right: 26px; bottom: 26px; min-width: 330px; padding: 13px 24px 20px 17px; gap: 16px; } .gp-pair b { font-size: 31px; } .gp-pair span { font-size: 18.5px; } .gp-pair .pic svg { width: 64px; height: 64px; } }
+/* In practice there is a button in the corner at the right, and no map at the left. */
+.gp-pair.try { right: auto; left: max(20px, env(safe-area-inset-left)); }
