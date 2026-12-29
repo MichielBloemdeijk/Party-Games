@@ -23,7 +23,7 @@ import { Board } from "./show.ts";
 /** The floor of the studio, below the stage. */
 const LOW = -0.95, BACK = -2.3, WHITE = "#ffffff", FOV = 46, HALF = Math.tan((FOV * Math.PI) / 360);
 /** What the photographer shouts, what that means, and what it says below the picture. */
-const WISHES: Record<number, { shout: string; means: string; color: string; sign: Sign }> = {
+export const WISHES: Record<number, { shout: string; means: string; color: string; sign: Sign }> = {
   [CLIMB]: { shout: "Climb!", means: "Highest head wins. Get on each other!", color: "#ffcf4d", sign: "crown" },
   [JUMP]: { shout: "Jump!", means: "Be in the air at the flash", color: "#6fdcff", sign: "jump" },
   [ALONE]: { shout: "Just me!", means: "Everybody inside shares the points. Push!", color: "#ff8f7a", sign: "push" },

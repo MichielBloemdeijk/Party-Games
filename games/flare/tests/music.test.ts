@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { HOOK, plays, sceneOf, score, type Moment, type Note, type PieceId, type Voice } from "../client/music.ts";
+import { finaleNote, HOOK, plays, sceneOf, score, type Moment, type Note, type PieceId, type Voice } from "../client/music.ts";
 
 const LOOPS = ["voyage", "danger"] as const, ALL: PieceId[] = [...LOOPS, "end"];
 const of = (id: PieceId, voice: Voice) => score(id).notes.filter((n) => n.voice === voice);
@@ -60,4 +60,20 @@ test("the tune is for planning and the drum for the film", () => {
   const who = (film: boolean) => (["lead", "star", "pad", "bass", "pulse", "drum"] as const).filter((v) => plays(v, { piece: "voyage", film }));
   expect(who(false)).toEqual(["lead", "star", "pad", "bass"]);
   expect(who(true)).toEqual(["star", "pad", "bass", "pulse", "drum"]);
+});
+
+test("the last ten seconds of planning pick up the pulse, then the drum", () => {
+  const part = (left: number) => (["lead", "pulse", "drum"] as const).filter((voice) => plays(voice, { piece: "voyage", film: false }, left));
+  expect(part(11)).toEqual(["lead"]);
+  expect(part(10)).toEqual(["lead", "pulse"]);
+  expect(part(5)).toEqual(["pulse", "drum"]);
+  expect(part(0)).toEqual(["lead"]);
+});
+
+test("the campaign finale raises the pulse twice and leaves the score intact", () => {
+  const scene = sceneOf({ phase: "playing", round: 1, last: 0, film: "", telling: false, stage: "finale" })!;
+  const pulse = of("danger", "pulse")[0], bass = of("danger", "bass")[0], pitch = pulse.pitch;
+  expect([11, 10, 5, 0].map((left) => finaleNote(pulse, scene, left).pitch - pitch)).toEqual([0, 12, 24, 0]);
+  expect(finaleNote(bass, scene, 5)).toBe(bass);
+  expect(finaleNote(pulse, { ...scene, film: false }, 5)).toBe(pulse);
 });

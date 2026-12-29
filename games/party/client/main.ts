@@ -13,6 +13,7 @@ import { RoundFrame, gameAbout, gameIcon, gameName, joinToWatch } from "../../..
 import { GAMES, roundImage } from "../../../core/client/games.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { closeNight, nightButton } from "../../../core/client/night.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { Session, giveStake, saved, startSound } from "../../../core/client/session.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
@@ -52,7 +53,7 @@ if (editor) {
   $("menu").querySelector(".now")!.after(editor.button);
   $("menu").querySelector(".match")!.append(editor.schedule);
 }
-if (menu) $("hud").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: () => { menu.open = true; } }, sign("menu")));
+if (menu) $("hud").append(el("button", { className: "gh-menu", ariaLabel: "Menu", tip: { name: "Menu", key: "Esc" }, onclick: () => { menu.open = true; } }, sign("menu")));
 
 /** A collection of games as a picture: small tiles are short games, wide ones are long. */
 function collection(l: { long: string }): SVGSVGElement {
@@ -89,7 +90,7 @@ room.onMessage("fx", (all: Fx[]) => { if (!round.frame && !document.hidden) for 
 // ---------------------------------------------------------------- what is on the screen
 
 const color = (g: Guest) => COLORS[g.color % COLORS.length], skin = (g: Guest) => skinOf(content!, g);
-const mug = (id: string) => { const g = seen!.guests[id], f = el("i", { className: "gh-head mug", title: g.name }, face(color(g), skin(g))); f.style.setProperty("--c", color(g)); return f; };
+const mug = (id: string) => { const g = seen!.guests[id], f = el("i", { className: "gh-head mug", tip: g.name }, face(color(g), skin(g))); f.style.setProperty("--c", color(g)); return f; };
 const name = (id: string) => el("b", { style: `color:${color(seen!.guests[id])}` } as never, seen!.guests[id].name);
 const mine = () => (seen && me in seen.guests ? seen.guests[me] : null);
 function vote(n: number): void { if (!mine() || seen!.votes[me] === n) return; chime(true); send({ k: "vote", n }); }
@@ -197,6 +198,7 @@ function build(): void {
     if (!prizes.done) return;
     if (state.players.get(me)?.host) dock.append(el("button", { className: "big", onclick: () => { chime(true); room.send("match", { restart: true }); } }, s.tournament ? "Play again" : "Another party"), el("button", { onclick: () => { chime(false); room.send("match", { lobby: true }); } }, "Back to the lobby"));
     else if (mine()) dock.append(el("p", {}, s.tournament ? "The host can start a rematch" : "The host can start another party"));
+    if (!watch) dock.append(nightButton());
   }
 }
 /** Equal points in the final order. This says what put somebody above the next one, by the same rules as `ranking` in sim.ts. */
@@ -365,6 +367,7 @@ function frame(at: number): void {
     part = seen?.stage ?? ""; since = 0; spin = null; shown = false; built = "";
     if (part === "draw") whoosh(); else if (part === "points") play("break"); if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
     quiet();
+    if (part !== "over") closeNight();
   }
   menu?.update(state as never, editor!.forMenu(content!, seen) as never, me);
   editor?.update(content!);

@@ -9,7 +9,7 @@ import { along, railsOf, type Rail } from "./rails.ts";
 import { calm, crack, heldByWall, lode, schedule, type Happening } from "./events.ts";
 import { pickTactic, type Tactic } from "./tactics.ts";
 import { addTo, offer, pay, pileOf } from "./forge.ts";
-import { Arrow, BAG, Bomb, BreachState, Cart, Player, SPIRIT, Sack, bagOf, loadOf, SYNC, pileAt, type CellsMessage, type Command, type Fx, type No, type Note } from "./schema.ts";
+import { Arrow, BAG, Bomb, BreachState, Cart, Player, SPIRIT, Sack, bagOf, loadOf, SYNC, pileAt, type CellsMessage, type Command, type Fx, type No, type Note, type PublicMap } from "./schema.ts";
 import { BOT_SPIRIT_DELAY, SPIRIT_PAUSE, GEAR, KINDS, MATERIALS, bagSize, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
 
 interface Meta extends MatchMeta {
@@ -132,6 +132,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.known = [];
     for (const t of this.clans()) this.known[t] = Uint8Array.from(this.cells, (_, i) => this.seen(t, i));
     this.dirty.clear();
+    if (this.displays.size) this.publish(this.snapshot());
   }
   protected newTactic(_team: number): Tactic { return pickTactic(this.bot.tactics, this.rng); }
   private fullHealth(c: number): number {
@@ -156,12 +157,29 @@ export class BreachSim extends Match<Player, Content, Meta> {
   }
   private lookAgain(): void { for (let i = 0; i < this.cells.length; i++) this.dirty.add(i); }
 
+  private displays = new Set<(map: PublicMap) => void>();
+  publicView(show: (map: PublicMap) => void): () => void {
+    this.displays.add(show);
+    show(this.snapshot());
+    return () => this.displays.delete(show);
+  }
+  private publish(map: PublicMap): void { for (const show of this.displays) show(map); }
+  private snapshot(): PublicMap {
+    const { w, h, wall, rails } = this.cave;
+    // Once open, every clan gets the same cells. Unexposed ore is still hidden.
+    return this.state.open ? { w, h, all: [...this.known[1]], rails } : { w, h, wall };
+  }
+
   /** Tells everybody what changed in the part of the map they know. */
-  protected sendCells(): void {
+  protected sendCells(opened = false): void {
     const { w, h } = this.cave;
     for (const t of this.clans()) {
       const at: number[] = [], to: number[] = [];
       for (const i of this.dirty) { const c = this.seen(t, i); if (c !== this.known[t][i]) { this.known[t][i] = c; at.push(i); to.push(c); } }
+      if (t === 1 && this.state.open && this.displays.size) {
+        if (opened) this.publish(this.snapshot());
+        else if (at.length) this.publish({ at, to });
+      }
       for (const [id, p] of this.state.players) {
         if (p.bot || p.team !== t) continue;
         const m = this.meta.get(id)!;
@@ -582,13 +600,13 @@ export class BreachSim extends Match<Player, Content, Meta> {
   // ---------------------------------------------------------------- time
 
   tick(dt: number): void {
-    const s = this.state;
+    const s = this.state, open = s.open;
     // Taking turns, because whoever moves first wins every close fight.
     this.turn = !this.turn;
     if (s.botMode !== "still") for (const [id, p] of this.turn ? [...s.players] : [...s.players].reverse()) if (p.bot && p.inGame) this.apply(id, botThink(this, id, p, this.meta.get(id)!.brain, dt), dt);
     if (s.phase === "playing") this.stepWorld(dt);
     this.stepPhase(dt);
-    this.sendCells();
+    this.sendCells(!open && s.open);
   }
   private stepWorld(dt: number): void {
     const s = this.state, R = this.rules, mode = this.mode;

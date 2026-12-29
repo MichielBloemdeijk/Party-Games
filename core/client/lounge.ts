@@ -205,11 +205,17 @@ export class Lounge {
     if (me && this.keys.size && !me.a.falling) {
       const x = (this.keys.has("KeyD") ? 1 : 0) - (this.keys.has("KeyA") ? 1 : 0), z = (this.keys.has("KeyS") ? 1 : 0) - (this.keys.has("KeyW") ? 1 : 0), d = Math.hypot(x, z); if (d) this.walk(me, me.a.obj.position.x + x / d, me.a.obj.position.z + z / d);
     }
+    // One spontaneous gesture at a time. Buttons and gestures from friends always go through.
+    let quiet = all.every(({ a }) => !a.doing || a.doing === "groove");
     for (const b of all) {
       b.a.obj.visible = !this.dressing || w.moving; b.bumped = Math.max(0, b.bumped - dt);
-      if (!b.a.doing && !b.a.falling && !b.a.goal) {
+      if ((!b.a.doing || b.a.doing === "groove") && !b.a.falling && !b.a.goal) {
         b.mood -= dt;
-        if (b.mood < 0) { b.mood = 5 + Math.random() * 11; b.a.do((b.ready ? ["dance", "cheer", "look", "spin"] : b.bot ? ["dance", "wave", "look", "scratch"] : ["wave", "look", "scratch", "dance"])[Math.floor(Math.random() * 4)] as Emote); } else b.a.do("groove");
+        if (quiet && b.mood < 0) {
+          quiet = false; b.mood = 5 + Math.random() * 11;
+          const moves = b.ready ? ["dance", "cheer", "look", "spin"] as const : b.bot ? ["dance", "wave", "look", "scratch"] as const : ["wave", "look", "scratch", "dance"] as const;
+          b.a.do(moves[Math.floor(Math.random() * moves.length)]);
+        } else if (!b.a.doing) b.a.do("groove");
       }
       // A slow computer shows fewer pictures of a fall, and not a slower fall.
       for (let left = Math.min(0.4, past); left > 1e-4; left -= 0.05) b.a.update(Math.min(0.05, left), beat);

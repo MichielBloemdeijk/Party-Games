@@ -29,9 +29,9 @@ export class Garage {
   toggle(on = this.root.hidden): void { this.root.hidden = !on; if (on) this.draw(); }
   private draw(): void {
     const o = this.own, row = (kind: "trail" | "horn", list: typeof TRAILS | typeof HORNS, art: string[]) => el("div", { className: "row" }, ...list.map((x, i) => {
-      const id = `${kind[0]}${i}`, has = o.has.includes(id), picked = o[kind] === i, b = el("button", { className: `${picked ? "on" : ""}${has ? "" : " new"}`, disabled: !has && o.dust < x.price, ariaLabel: x.name, title: x.name, onclick: () => { if (!has) { o.dust -= x.price; o.has.push(id); } o[kind] = i; this.keep(); this.draw(); this.changed(kind === "horn"); } }, drawing(`war-${id}`, () => ({ viewBox: "0 0 64 64", svg: art[i] })), el("small", {}, has ? x.name : el("i"), has ? "" : String(x.price)));
+      const id = `${kind[0]}${i}`, has = o.has.includes(id), picked = o[kind] === i, b = el("button", { className: `${picked ? "on" : ""}${has ? "" : " new"}`, disabled: !has && o.dust < x.price, ariaLabel: x.name, tip: { name: x.name, stats: has ? (picked ? "Equipped" : "Yours") : `${x.price} stardust`, warning: !has && o.dust < x.price ? `Need ${x.price - o.dust} more stardust` : undefined }, onclick: () => { if (!has) { o.dust -= x.price; o.has.push(id); } o[kind] = i; this.keep(); this.draw(); this.changed(kind === "horn"); } }, drawing(`war-${id}`, () => ({ viewBox: "0 0 64 64", svg: art[i] })), el("small", {}, has ? x.name : el("i"), has ? "" : String(x.price)));
       return b;
     }));
-    this.root.replaceChildren(el("header", {}, el("b", {}, "Stardust shop"), el("span", {}, el("i"), String(o.dust)), el("button", { className: "shut", ariaLabel: "Close", onclick: () => this.toggle(false) }, "×")), row("trail", TRAILS, DRAWN), row("horn", HORNS, HORN));
+    this.root.replaceChildren(el("header", {}, el("b", {}, "Stardust shop"), el("span", {}, el("i"), String(o.dust)), el("button", { className: "shut", ariaLabel: "Close", tip: "Close", onclick: () => this.toggle(false) }, "×")), row("trail", TRAILS, DRAWN), row("horn", HORNS, HORN));
   }
 }

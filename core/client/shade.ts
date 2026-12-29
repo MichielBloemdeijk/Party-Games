@@ -13,8 +13,49 @@ export const airLight = { value: new THREE.Color(1, 1, 1) };
 
 /** How dark the shadows of clouds are that drift over grass, 0..1. */
 export const cloudShade = { value: 0 };
+/** On world surfaces a stage can set its own shade, or let daylight set it. */
+export const outdoorShade = { daylight: 0, get value() { return cloudShade.value || this.daylight; } };
 /** GLSL for that: a number to multiply a colour with. Needs `noise`, `time` and `clouds`. */
 export const CLOUDS = "uniform float clouds; float cloudy(vec2 at) { return 1. - clouds * smoothstep(.5, .66, texture2D(noise, at * .0085 + vec2(time * .006, time * .003)).r); }";
+
+/** The same colours on the horizon, overhead and in the water. */
+export const SKY_BAND = `
+vec3 skyBand(float y, vec3 horizon, vec3 mid, vec3 top) {
+  return mix(mix(horizon, mid, smoothstep(0., .28, y)), top, smoothstep(.2, .85, y));
+}`;
+
+/** Use the visible sky for reflections too. The reflection holds still, so moving clouds never need another render. */
+export const SKY_LIGHT = `${SKY_BAND}
+uniform sampler2D noise; uniform vec3 top, mid, horizon, sun, way; uniform vec4 more; uniform float time;
+vec4 nz(vec2 p) { return texture2D(noise, p); }
+vec3 daylight(vec3 n, float s) {
+  vec3 c = skyBand(n.y, horizon, mid, top);
+  #ifndef SOFT
+  // The air near the horizon is warmer on the sun side and cooler behind the viewer.
+  float band = more.x * (1. - smoothstep(.02, .44, abs(n.y)));
+  float across = dot(n.xz, way.xz) * band;
+  c = mix(c, mid, max(0., -across) * .32) + horizon * max(0., across) * .22;
+  #endif
+  return c + sun * (pow(s, 6.) * .12 + pow(s, 40.) * .25) * (1. - more.w * .7);
+}
+vec3 cloudLayer(vec3 c, vec3 n, float s) {
+  if (more.x <= 0. || n.y <= 0.) return c;
+  vec2 q = n.xz / (n.y + .22) * .11 + time * vec2(.0016, .0007);
+  float body = nz(q).r * .62 + nz(q * 2.7 + 7.).g * .3 + nz(q * 6.).r * .1;
+  float cover = smoothstep(.66 - more.x * .2, .86 - more.x * .14, body);
+  #ifdef SOFT
+  float b = nz(q + way.xz * .012).r * .62 + nz(q * 2.7 + 7.).g * .3;
+  vec3 lit = mix(mix(mid, horizon, .5), (vec3(1.) * .35 + sun * .72) * mix(1., .3, more.w), .55 + clamp((body - b) * 5., -.3, .45));
+  #else
+  // Measure the change towards the light on both scales. Thick clouds have a cool belly and a bright lip.
+  float next = nz(q + way.xz * .023).r * .67 + nz(q * 2.7 + 7. + way.xz * .045).g * .33;
+  float side = smoothstep(-.12, .13, body - next);
+  vec3 bright = (sun * .77 + horizon * .38) * mix(1., .25, more.w);
+  vec3 lit = mix(mix(mid, top, .2), bright, .18 + .78 * side);
+  lit += bright * (.24 + s * s * .75) * (1. - cover) * side;
+  #endif
+  return mix(c, lit, cover * smoothstep(0., .16, n.y) * .9);
+}`;
 
 let noise: THREE.DataTexture | null = null;
 /** Soft noise in a small texture that repeats: r large and soft, g the same but other, b fine, a round cells. Much cheaper than noise in a shader, and it never shimmers far away. */

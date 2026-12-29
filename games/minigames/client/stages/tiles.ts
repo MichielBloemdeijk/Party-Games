@@ -200,7 +200,8 @@ export class TileStage extends Stage {
       for (const k of [0, 1]) this.neon.setColorAt(r * 2 + k, this.c.set(safeRow(r, rows) ? "#5dffb4" : odd ? "#ff4f9a" : "#4fc3ff").multiplyScalar(1.9));
       for (let c = 0; c < ACROSS; c++) {
         const { x, y } = middle(r, c), i = r * ACROSS + c; this.pane.setXYZW(i, 0, safeRow(r, rows) ? 0 : 1, (i * 0.377) % 1, 0);
-        if (safeRow(r, rows)) continue;
+        // Faces belong on individual screens only. TV shows the glass and actual breaks.
+        if (safeRow(r, rows) || this.k.watch) continue;
         const seen = fakes(s.beat, r, c, size.a, size.v, odd).filter((t) => t !== own), most = size.v + (odd ? 1 : 0), per = Math.ceil(Math.sqrt(most)), lines = Math.ceil(most / per);
         const rad = Math.min(most < 2 ? 0.6 : 0.44, 0.88 / per), gap = rad * 2.1, big = Math.min(rad * 1.24, 0.92 / per);
         // A hole in the row of faces would give it away, so they always start at the same corner.

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { software, solid, type Solid } from "./device.ts";
-import { CLOUDS, WORLD, WORLD_AT, clock, cloudShade, noiseUniform, patch } from "./shade.ts";
+import { CLOUDS, WORLD, WORLD_AT, clock, cloudShade, noiseUniform, outdoorShade, patch } from "./shade.ts";
 
 export type Surface = "wood" | "tiles" | "bricks" | "carpet" | "metal" | "snow" | "sand" | "dirt" | "fabric" | "grass" | "plaster" | "tar" | "roofing" | "paint";
 export interface SurfaceOptions {
@@ -25,11 +25,13 @@ const CODE: Record<Surface, string> = {
     vec2 e = min(f, vec2(len, size) - f); float gap = smoothstep(.0, .02, min(e.x, e.y)), edge = smoothstep(.07, .015, min(e.x, e.y));
     vec4 g = nz(vec2(q.x * .09 + t * 7., q.y * 1.3 + t * 3.)), k = nz(vec2(q.x * .35 + t, q.y * 4.5 + t * 5.)); float grain = g.r * .6 + k.g * .4;
     c = mix(color, second, clamp(t * .55 + (g.g - .5) * .5, 0., 1.)); c *= .8 + .34 * grain; c *= 1. - .16 * smoothstep(.56, .7, k.r) * fade; c = mix(c, c * 1.28 + .03, edge * wear * smoothstep(.3, .6, g.b + .2));
-    float nail = smoothstep(.028, .018, length(vec2(e.x - .09, abs(f.y - size * .5) - size * .26))); c = mix(c, seam * .7, nail * fade * .8); c = mix(seam, c, gap); h = (gap * .02 + grain * .006 - nail * .004) * fade; r = -.12 * edge + .1 * (1. - grain);`,
+    float nail = smoothstep(.028, .018, length(vec2(e.x - .09, abs(f.y - size * .5) - size * .26))); c = mix(c, seam * .7, nail * fade * .8); c = mix(seam, c, gap); h = (gap * .02 + grain * .006 - nail * .004) * fade;
+    r = mix(.22, .14 * (.42 - grain) - .1 * edge - .065 * wear, gap);`,
   // Stone tiles with round corners, two tones, chips and stains.
   tiles: `vec2 id = floor(q / size), f = (fract(q / size) - .5) * size, b = abs(f) - size * .5 + .09; float d = length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .062, t = rnd(id); vec4 n = nz(q * .11 + t), m = nz(q * .6 + t * 3.);
     d += (m.r - .5) * .035 * wear + smoothstep(.62, .8, n.g) * .03 * wear * m.b; float on = smoothstep(.012, -.012, d), edge = smoothstep(-.09, -.02, d);
-    c = mix(color, second, mod(id.x + id.y, 2.)); c *= .88 + .2 * t; c *= .88 + .24 * n.r; c *= .95 + .1 * m.b; c = mix(c, c * 1.22 + .02, edge * wear * .8 * m.r); c = mix(seam, c, on); h = on * .03 - smoothstep(-.12, .0, d) * .012 + m.r * .004 * fade; r = -.08 * t + .12 * n.g;`,
+    c = mix(color, second, mod(id.x + id.y, 2.)); c *= .88 + .2 * t; c *= .88 + .24 * n.r; c *= .95 + .1 * m.b; c = mix(c, c * 1.22 + .02, edge * wear * .8 * m.r); c = mix(seam, c, on); h = on * .03 - smoothstep(-.12, .0, d) * .012 + m.r * .004 * fade;
+    r = mix(.18, .12 * (n.g - .5) - .08 * t - .035 * edge, on);`,
   bricks: `float row = floor(q.y / (size * .5)); vec2 z = vec2(size, size * .5), p = q + vec2(mod(row, 2.) * size * .5, 0.), id = floor(p / z), f = (fract(p / z) - .5) * z, b = abs(f) - z * .5 + .06; float t = rnd(id); vec4 n = nz(q * .15 + t), m = nz(q * .9 + t * 3.);
     float d = length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .035 + (m.r - .5) * .03 * wear, on = smoothstep(.01, -.012, d); c = mix(color, second, t * t); c *= .82 + .3 * m.g; c = mix(c, c * 1.2, smoothstep(-.05, -.01, d) * .5); c = mix(seam * (.9 + .2 * m.b), c, on); h = on * .03 + m.r * .006 * fade; r = .05;`,
   // Pile that lies in all directions, with a pattern of diamonds.
@@ -38,7 +40,8 @@ const CODE: Record<Surface, string> = {
   // Plates with bolts, scratches, and places where many feet made it shiny.
   metal: `vec2 id = floor(q / size), f = (fract(q / size) - .5) * size, b = abs(f) - size * .5 + .08; float d = length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .066, t = rnd(id), on = smoothstep(.01, -.01, d); vec4 n = nz(q * .1 + t), m = nz(vec2(q.x * .25, q.y * 3.) + t);
     c = mix(color, second, t * .7) * (.88 + .22 * n.r); float scratch = smoothstep(.63, .72, m.g) * smoothstep(.45, .7, n.g) * wear * fade; c = mix(c, c * 1.35 + .04, scratch); vec2 o = abs(f) - size * .5 + .2; float bolt = smoothstep(.055, .04, length(o)); c = mix(c, c * 1.18, bolt * fade); c = mix(c, c * 1.25, smoothstep(-.06, -.015, d) * .5 * wear); c = mix(seam, c, on);
-    h = on * .02 + bolt * .022 * smoothstep(.055, .02, length(o)) + n.b * .001; r = -.18 * smoothstep(.4, .7, n.r) + .12 * scratch;`,
+    h = on * .02 + bolt * .022 * smoothstep(.055, .02, length(o)) + n.b * .001;
+    r = mix(.22, -.2 * smoothstep(.4, .7, n.r) + .15 * scratch - .1 * bolt, on);`,
   snow: `vec4 n = nz(q * .06), m = nz(q * .33), k = nz(q * 3.1); float d = n.r * .7 + m.g * .3; c = mix(second, color, smoothstep(.25, .75, d)); c *= .97 + .05 * m.r; float s = smoothstep(.93, 1., rnd(floor(q * 26.))) * step(.55, fract(rnd(floor(q * 26.) + 3.) * 9. + dot(vViewPosition, vec3(.35)))); c += s * .7 * fade; h = m.r * .05 + k.b * .008 * fade; r = -.25 * s;`,
   sand: `vec4 n = nz(q * .07), m = nz(q * .4), k = nz(q * 5.); float w = q.x * .35 + q.y + (n.r - .5) * 2.4, s = sin(w * 6.2831853 / size) * .5 + .5; s = mix(s, s * s, .5) * smoothstep(.2, .6, n.g); c = mix(second, color, s * .5 + n.r * .6); c *= .93 + .14 * mix(.5, k.b, fade); h = s * .03 + k.b * .004 * fade; r = .1;`,
   // Earth with clods and small stones.
@@ -83,14 +86,17 @@ export function surface(kind: Surface, o: SurfaceOptions): Solid {
   m = solid({ color: software ? base : "#ffffff", roughness: o.rough ?? D.rough, metalness: o.metal ?? D.metal ?? 0, side: o.side ?? THREE.FrontSide, vertexColors: !!o.vertexColors });
   if (!software) patch(m, {
     key: `surface-${kind}${o.own ? "-own" : ""}`,
-    uniforms: { noise: noiseUniform, time: clock, clouds: cloudShade, sColor: { value: base }, sSecond: { value: other }, sSeam: { value: seam }, set: { value: new THREE.Vector4(o.size ?? D.size, o.wear ?? 0.6, Math.cos(o.turn ?? 0), Math.sin(o.turn ?? 0)) }, relief: { value: o.relief ?? 1 }, ground: { value: new THREE.Vector2(o.foot ?? -1e3, o.wet ?? -1e3) } },
-    attributes: "attribute float edge;", head: `${WORLD} varying float vEdge; uniform sampler2D noise; uniform vec3 sColor, sSecond, sSeam; uniform vec4 set; uniform vec2 ground; uniform float relief; uniform float time; float surfH, surfR; ${CLOUDS}
+    uniforms: { noise: noiseUniform, time: clock, clouds: o.own ? cloudShade : outdoorShade, sColor: { value: base }, sSecond: { value: other }, sSeam: { value: seam }, set: { value: new THREE.Vector4(o.size ?? D.size, o.wear ?? 0.6, Math.cos(o.turn ?? 0), Math.sin(o.turn ?? 0)) }, relief: { value: o.relief ?? 1 }, ground: { value: new THREE.Vector3(o.foot ?? -1e3, o.wet ?? 0, o.wet === undefined ? 0 : 1) } },
+    attributes: "attribute float edge;", head: `${WORLD} varying float vEdge; uniform sampler2D noise; uniform vec3 sColor, sSecond, sSeam; uniform vec4 set; uniform vec3 ground; uniform float relief; uniform float time; float surfH, surfR; ${CLOUDS}
       vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`,
     bend: "vEdge = edge;",
     vertex: o.own ? "vec3 k_ = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vAt = transformed * k_; vUp = objectNormal;" : WORLD_AT,
     color: `vec3 up_ = abs(vUp); vec2 q0 = up_.y > .55 ? vAt.xz : up_.x > up_.z ? vAt.zy : vAt.xy, q = mat2(set.z, set.w, -set.w, set.z) * q0; vec3 color = sColor, second = sSecond, seam = sSeam; float size = set.x, wear = set.y, h = 0., r = 0., fade = 1. - smoothstep(.008, .036, length(fwidth(q))); vec3 c = color;
       ${CODE[kind]}
-      float wet_ = smoothstep(.17, .05, vAt.y - ground.y + (nz(vAt.xz * .4).g - .5) * .09); c *= 1. - .42 * wet_; r -= .45 * wet_;
+      if (ground.z > 0.) {
+        float wet_ = 1. - smoothstep(.05, .17, vAt.y - ground.y + (nz(vAt.xz * .4).g - .5) * .09);
+        c *= 1. - .42 * wet_; r -= .58 * wet_;
+      }
       c = mix(c, c * 1.3 + .035, vEdge * wear * (.45 + .55 * nz(q * .7).g)); surfH = h * relief; surfR = r; diffuseColor.rgb *= c * cloudy(vAt.xz);`,
     rough: "roughnessFactor = clamp(roughnessFactor + surfR, .08, 1.);",
     normal: `vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(surfH), dFdy(surfH)) * .9; vec3 g = sign(det) * (dh.x * a + dh.y * b); normal = normalize(max(abs(det), 1e-9) * normal - g);`,

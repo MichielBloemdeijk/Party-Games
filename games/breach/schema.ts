@@ -96,6 +96,9 @@ export const SPIRIT = 32;
 /** The message "cells": the whole map of a clan, or only what changed. */
 export type CellsMessage = { w: number; h: number; all: number[]; /** The cells of every railway, by team. */ rails: number[][] } | { at: number[]; to: number[] };
 
+/** The TV gets only the wall until it falls. After that all clans see the same map. */
+export type PublicMap = { w: number; h: number; wall: number[] } | CellsMessage;
+
 /** Why you can't have something right now. */
 export type No = "best" | "full" | "open" | "looking" | "pay" | "forge" | "far" | "room" | "taken" | "track";
 /** Before the wall falls, these only go to the clans that can see the place. */

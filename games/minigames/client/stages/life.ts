@@ -12,7 +12,7 @@ import type { Actor } from "../stage.ts";
 export const FACES = ["shock", "laugh", "dizzy", "squeeze", "sad", "happy", "panic", "cool"] as const;
 export type Mood = (typeof FACES)[number];
 /** Where the glass of every shape of helmet is, and how wide. The same numbers as in core/client/models.ts. */
-const GLASS: Record<SkinDef["shape"], [front: number, wide: number]> = { capsule: [0.24, 0.41], ball: [0.29, 0.492], cone: [0.22, 0.377], box: [0.2, 0.55] };
+const GLASS: Record<SkinDef["shape"], [front: number, wide: number]> = { capsule: [0.24, 0.41], ball: [0.29, 0.492], cone: [0.22, 0.377], box: [0.2, 0.34] };
 
 let sheet: THREE.Texture | null = null; const cut: THREE.BufferGeometry[] = []; let paper: THREE.MeshBasicMaterial | null = null;
 /** All faces on one sheet: 4 wide and 2 high. */

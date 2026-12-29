@@ -2,6 +2,10 @@
 
 Dwarf clans and the wall between them. All clans dig, forge and build on their own part of a mountain, without seeing the others. Then the wall falls, and they fight until one clan is left. For 4 to 12 people in 2, 3 or 4 clans, best in one room, because you have to talk.
 
+## Watching on TV
+
+Open `/breach?watch` on a shared screen. While the clans prepare, the camera follows the wall and counts down to its fall. Even when a clan buys a peek, the TV gets only the shape of the wall. Once it falls, the camera follows the fight. Tap the camera button to follow a particular player.
+
 ## Playing
 
 WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, Q bomb, E the wheel of the forge (or 1-6 forge, 7-9 build), scroll to zoom, H how to play, T console, Esc menu. In the menu three small plays with your own dwarf show how the game goes (`client/story.ts`).
@@ -44,7 +48,7 @@ The host picks a skin in the menu: dwarves in the mountain, penguins in the ice,
 
 ## Music
 
-All skins play the same tune in `client/music.ts`. The dwarves have it low, with open fifths and a hammer on the beat. For the astronauts it floats, with long echoes and small notes that go round. The penguins have a music box that waddles. It is calm while you dig, silent when the wall groans and falls, quicker in the fight, and in minor for the last stand. When the match is over you hear the start of the tune once more, and it ends high. It is much quieter than the sounds of the game, because those tell you something.
+All skins play the same tune in `client/music.ts`. The dwarves have it low, with open fifths and a hammer on the beat. For the astronauts it floats, with long echoes and small notes that go round. The penguins have a music box that waddles. It is calm while you dig, silent when the wall groans and falls, quicker in the fight, and in minor for the last stand. In the last ten seconds before the cave starts to fall and again as the safe ground runs out, the drum answers itself. At five seconds the bass gets a high echo. When the match is over you hear the start of the tune once more, and it ends high. It is much quieter than the sounds of the game, because those tell you something.
 
 The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. Under Musical Statues there is only the march of the law. `STYLES` has the notes of every skin and `BANDS` the instruments.
 
@@ -52,4 +56,4 @@ The **Music on** button in the lobby turns it off on this device, together with 
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `cave.ts` digs a new mountain every round, the same for every clan. What makes a mountain special are settings of its level (`honeycomb`, `cavern`, `streams`, `pools`), so you can mix them in the console. In the code lava is a `HAZARD`, and `client/hazard.ts` draws it. `events.ts` has the surprises. `forge.ts` says who pays and what it costs. `bots.ts` is what one bot does, and `tactics.ts` how a clan of them plays together. `npm run arena breach` lets those ways to play fight each other, see [Testing the balance](../../docs/balance.md). `rails.ts` lays the railway, `stepCarts` in `sim.ts` moves the carts, and riding is in `move.ts`, because the browser predicts it. `client/` has the view, screen, sounds and rules text: `rock.ts` makes the mountain out of the blocks, `lamplight.ts` lets every lamp shine through the tunnels but not through the rock, `greatwall.ts` is the wall that falls (the graphics card moves the same stones that stood there), `cavein.ts` the roof that comes down at the end, `decor.ts` and `tracks.ts` what people left behind in the tunnels, `slash.ts` the arcs of the weapons, `rubble.ts` everything that rolls, `fallen.ts` the bodies of whoever is knocked out, `pointers.ts` the arrows (they measure every panel and stay off it), `faces.ts` the pictures of everybody in the lists and the lobby, and `impact.ts` says what you see, hear and feel of everything that happens.
 
-The server keeps the real map and sends every clan only the part it can see (`seen` in `sim.ts`), so nothing about the other side's rock and buildings is in the browser. The positions of players are synced to everybody, and only hidden on the screen.
+The server keeps the real map and sends every clan only the part it can see (`seen` in `sim.ts`), so nothing about the other side's rock and buildings is in the browser. The positions of players are synced to everybody, and only hidden on the screen. The TV uses a separate map subscription (`publicView` in `sim.ts`). After the wall falls, it receives the common map with the same hidden ore as every player.

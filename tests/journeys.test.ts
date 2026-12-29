@@ -247,7 +247,7 @@ there("the main menu shows every game", async () => {
   await dockReady(page);
   await page.screenshot({ path: "test-results/main-menu.png" });
   await page.getByRole("button", { name: "One game" }).click();
-  // The big games are one group, and every minigame has its own picture in the other. The war, the party and your ship have a button of their own.
+  // The big games are one group, and every minigame has its own picture in the other. The war and your ship have a button of their own, and the party is for whoever can't choose.
   const info = (id: string) => JSON.parse(readFileSync(`games/${id}/game.json`, "utf8")) as { collection?: boolean; rounds?: Record<string, { name: string }> };
   const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id)), sets = single.filter((id) => !tables[id] && info(id).collection);
   const small = sets.flatMap((id) => Object.entries(info(id).rounds!).map(([mode, r]) => ({ name: r.name, href: `${pageOf(id)}?play=${mode}` })));
@@ -256,7 +256,7 @@ there("the main menu shows every game", async () => {
     await expect.poll(() => page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   };
   await page.locator("#title .free").waitFor({ timeout: 30_000 });
-  await shown(single.filter((id) => !sets.includes(id)).map(pageOf));
+  await shown([...single.filter((id) => !sets.includes(id)), "party"].map(pageOf));
   await page.screenshot({ path: "test-results/big-games.png" });
   // With only the arrow keys: up to the names of the groups, and to the other one.
   for (const key of ["ArrowUp", "ArrowRight"]) await page.keyboard.press(key);
@@ -266,7 +266,7 @@ there("the main menu shows every game", async () => {
   // One click chooses, and Play goes there. That the lobby then has that one on the card is in pages.test.ts.
   const last = small.at(-1)!;
   await page.locator(`.cards a[href="${last.href}"]`).click();
-  await page.locator(".chosen h1", { hasText: last.name }).waitFor();
+  await page.locator(".chosen h2", { hasText: last.name }).waitFor();
   await page.getByRole("link", { name: "Play", exact: true }).click();
   await page.waitForURL(`**${last.href}`, { waitUntil: "commit" });
   await page.close();
@@ -416,6 +416,34 @@ there("a sideways guest can see everyone above the ready and host controls", asy
     await Promise.all(guests.map((room) => room.leave()));
   }
 }, 60_000);
+
+there("at the end of a battle everybody can go to the main menu, and the host can take all back to the lobby", async () => {
+  const contexts = [await browser!.newContext({ viewport: { width: 1280, height: 720 } }), await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })];
+  try {
+    const [{ page: host, errors }, { page: guest }] = [await visit(contexts[0], url + "/war?table=battle&as=Rook"), await visit(contexts[1], url + "/war?table=battle&as=Juno")];
+    await host.getByRole("button", { name: "Start match" }).waitFor();
+    // As short as a battle can be.
+    await host.evaluate(() => { const { room } = (window as any).war; for (const [key, value] of Object.entries({ countdown: 1, acts: 1, act: 20 })) room.send("content", { op: "set", group: "modes", id: "quick", key, value }); room.send("match", { mode: "quick", practice: "never", start: true }); });
+    const way = (page: Page, name: string) => page.locator("#victory .we-ways button", { hasText: name });
+    for (const page of [host, guest]) await page.waitForFunction(() => (window as any).war.stage() === "over", undefined, { timeout: 60_000 });
+    for (const page of [host, guest]) { while (!(await way(page, "Main menu").isVisible())) { await page.locator("#victory footer button", { hasText: "Skip" }).click({ timeout: 2000 }).catch(() => {}); } }
+    expect(await way(guest, "Lobby").count()).toBe(0);
+    const covered = (page: Page) => page.locator("#victory :is(.we-ways, footer) button").evaluateAll((all) => all.filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map((b) => b.textContent));
+    for (const [page, width, height] of [[host, 1280, 720], [host, 740, 340], [host, 360, 700], [guest, 390, 780]] as const) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(1200);
+      expect(await covered(page)).toEqual([]);
+      await page.screenshot({ path: `test-results/battle-end-${page === host ? "host" : "guest"}-${width}.png` });
+    }
+    // The graphs have a way out too.
+    await guest.getByRole("button", { name: "Prizes and graphs" }).tap();
+    await guest.screenshot({ path: "test-results/battle-end-graphs.png" });
+    await guest.locator("#story nav button", { hasText: "Main menu" }).tap();
+    await guest.waitForURL((to) => to.pathname === "/");
+    await way(host, "Lobby").click();
+    await host.getByRole("button", { name: "Start match" }).waitFor();
+    expect(errors).toEqual([]);
+  } finally { for (const c of contexts) await c.close(); }
+}, 120_000);
 
 there("the war goal uses the real place when a phone pins your portrait beside the leader", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });
