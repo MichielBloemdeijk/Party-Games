@@ -26,7 +26,7 @@ const HOOK = '<path d="M9 1h6v7h-2v3.500a5.800 5.800 0 1 1-7.700 5.500H9a2.300 2
 /** What the button does now. */
 const WORDS: Record<string, string> = { hitch: "Hitch", steal: "Steal", unhook: "Unhitch", dump: "Half pay", drop: "Leave" };
 const weatherOf = (c: Content, mode: Content["modes"][string]): Record<string, [name: string, small: string, color: string]> => ({
-  dusk: ["First shift", "Pick a load and go", "#ffb02e"], night: ["Night shift", c.world.main.nightSteal < 1 ? "Thieves are faster now" : "Follow your lights", "#9db2ff"], storm: ["Storm", `Danger money: ${mode.stormPay} times the pay`, "#8fd4e8"], rush: ["Rush hour", `Loads pay ${mode.rushPay} times as much, except gold`, "#ff7a5c"],
+  dusk: ["First shift", "Pick a load and go", "#ffb02e"], night: ["Night shift", c.world.main.nightSteal < 1 ? "Thieves are faster now" : "Follow your lights", "#9db2ff"], storm: ["Storm", `Pay x${mode.stormPay}, except for gold`, "#8fd4e8"], rush: ["Rush hour", `Pay x${mode.rushPay}, except for gold`, "#ff7a5c"],
 });
 
 /** Everything on top of the picture that is only about this game. The board, the clock, the names and the end come from the kit. */
