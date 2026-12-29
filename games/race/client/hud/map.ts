@@ -30,6 +30,10 @@ export class MiniMap {
     }
     const g = c.getContext("2d")!; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.drawImage(this.back, 0, 0);
     g.setTransform(2 * this.k, 0, 0, 2 * this.k, 2 * this.k * this.ox, 2 * this.k * this.oy);
-    for (const o of [...list].sort((a, b) => +a.mine - +b.mine || b.p.place - a.p.place)) { g.fillStyle = colorOf(o.p); g.strokeStyle = o.mine ? "#fff" : "#0b1030"; g.lineWidth = (o.mine ? 3 : 2) / this.k; g.beginPath(); g.arc(o.x, o.y, (o.mine ? 7.5 : 5) / this.k, 0, 7); g.fill(); g.stroke(); }
+    for (const o of [...list].sort((a, b) => b.p.place - a.p.place)) { if (o.mine) continue; g.fillStyle = colorOf(o.p); g.strokeStyle = "#0b1030"; g.lineWidth = 2 / this.k; g.beginPath(); g.arc(o.x, o.y, 5 / this.k, 0, 7); g.fill(); g.stroke(); }
+    // Yours is an arrow: larger, with a dark edge around the light one, so that it is never one of the dots.
+    const me = list.find((o) => o.mine); if (!me) return;
+    g.translate(me.x, me.y); g.rotate(me.aim); g.scale(1 / this.k, 1 / this.k); g.beginPath(); g.moveTo(13, 0); g.lineTo(-8, 9); g.lineTo(-4, 0); g.lineTo(-8, -9); g.closePath(); g.lineJoin = "round";
+    g.strokeStyle = "#0b1030"; g.lineWidth = 9; g.stroke(); g.strokeStyle = "#fff"; g.lineWidth = 4.5; g.stroke(); g.fillStyle = colorOf(me.p); g.fill();
   }
 }

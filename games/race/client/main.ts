@@ -14,6 +14,7 @@ import { lessonOf } from "../practice.ts";
 import { IDLE, Input, PREDICTED, type Command, type Fx, type RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { Controls, type Key } from "./hud/controls.ts";
+import { Garage } from "./hud/garage.ts";
 import { Hud, rulesText } from "./hud/hud.ts";
 import { levelMap } from "./hud/map.ts";
 import { Touch } from "./hud/touch.ts";
@@ -49,7 +50,8 @@ const hud = new Hud(() => { menu.open = true; }, touch.buttons);
 const helpKey = "race-help", helpButtons = [true, false].map((on) => el("button", { type: "button", onclick: () => { try { localStorage.setItem(helpKey, on ? "1" : "0"); } catch { /* private window */ } helping(); } }, on ? "On" : "Off"));
 const helping = (): void => { steers = saved(helpKey) !== "0"; helpButtons.forEach((b, i) => { b.classList.toggle("on", steers === (i === 0)); b.setAttribute("aria-pressed", String(steers === (i === 0))); }); };
 let steers = true; helping();
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", map: levelMap, help: () => help.toggle(true), extra: [el("h2", {}, "Steering help"), el("div", { className: "chips" }, ...helpButtons), el("p", { className: "note" }, "Keeps your car on the road a little. Without it you can be faster.")], minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)) } as never);
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "race", store, points: "points", classes: "Car", map: levelMap, help: () => help.toggle(true), extra: [el("h2", {}, "Steering help"), el("div", { className: "chips" }, ...helpButtons), el("p", { className: "note" }, "Keeps your car on the road a little. Without it you can be faster.")], minutes: (m: Content["modes"][string]) => (m.winBy === "none" ? undefined : Math.round(m.races * 2.3)), facts: (m: Content["modes"][string]) => (m.races > 1 ? [`${m.races} tracks`, `about ${Math.round(m.races * 2.3)} minutes`, "starts at"] : []) } as never);
+const garage = new Garage();
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -104,8 +106,11 @@ function frame(now: number): void {
   if (part !== wasTrack) { wasTrack = part; if (lesson || state.stage === "lights") view.chase.cut(); }
   view.target = me;
   help.set(rulesText(settings, shown, touch.active));
-  menu.update(state as never, content! as never, me);
+  menu.update(state as never, content! as never, me); if (menu.visible) garage.update(content!, real);
   touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table", exact.power / 100, !!self.item && !self.roll);
+  // The first lap says that you can pull to brake.
+  touch.teach(!!lesson || (state.race === 0 && real.lap <= 1 && state.stage === "race"));
+  if (view.things) view.things.cars = list;
   view.update(shown, settings, list, dt, tour);
   view.sounds.update(list.find((o) => o.mine), settings, !tour && !document.hidden && shown.phase !== "results");
   hud.update({ state: shown, content: settings, me, view, list, own: exact as never, touch: touch.active, down: held, dt, practice: lesson?.sim });

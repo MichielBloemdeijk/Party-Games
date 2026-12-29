@@ -3,11 +3,12 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { RaceState } from "../schema.ts";
 import { heightAt, spot, type Track } from "../track.ts";
+import type { Seen } from "./seen.ts";
 
 // What lies and drives on the road next to the cars: item boxes, cones, Toy Cars and the Safety Car.
 // They are toys with light of their own, so that you see at 50 metres per second and at night what it is. One draw call for all of a kind.
 
-const INK = "#1b1330", STAR = 0, WAIT = 1, BLANK = 2, CELLS = 4, MOST = 60, TOYS = 24, LOOSE = 24;
+const INK = "#1b1330", STAR = 0, WAIT = 1, BLANK = 2, CELLS = 4, MOST = 60, TOYS = 24, LOOSE = 24, DRONES = 12;
 let sheet: THREE.CanvasTexture | undefined;
 /** Four little pictures in a row: the side of a box, the board of the Safety Car, and white. */
 function pictures(): THREE.CanvasTexture {
@@ -55,19 +56,27 @@ function safetyShape(): THREE.BufferGeometry {
     part(new THREE.BoxGeometry(0.12, 0.2, 2.1), "#ff3350", { at: [-2.58, 0.86, 0], glow: 1.7 }), part(new THREE.BoxGeometry(0.16, 0.24, 2.1), INK, { at: [-1, 2.02, 0] }),
     part(new RoundedBoxGeometry(0.16, 0.98, 2.5, 1, 0.06), INK, { at: [-2.35, 2.38, 0] }), part(new THREE.PlaneGeometry(2.3, 0.86), "#ffffff", { at: [-2.45, 2.38, 0], turn: [0, -Math.PI / 2, 0], cell: WAIT, glow: 1.8 }), ...wheels, ...stripes])!;
 }
+/** Four rotors that turn on a bar, and a hook below. It hangs above whoever it pulls. */
+function droneShape(): THREE.BufferGeometry {
+  const arms = [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [part(new THREE.TorusGeometry(0.56, 0.075, 6, 18), "#ffd23d", { at: [x * 1.05, 0.28, z * 1.05], turn: FLAT, glow: 1.3 }), part(round(0.12, 0.26, 8), INK, { at: [x * 1.05, 0.24, z * 1.05], glow: 1.5 }), part(new THREE.BoxGeometry(1.5, 0.12, 0.16), INK, { at: [x * 0.52, 0.14, z * 0.52], turn: [0, -x * z * Math.PI / 4, 0], glow: 1.4 })]));
+  return mergeGeometries([part(new RoundedBoxGeometry(1.5, 0.62, 1.05, 2, 0.2), "#ffd23d", { glow: 1.2 }), part(new RoundedBoxGeometry(0.3, 0.34, 0.86, 1, 0.1), "#26305e", { at: [0.68, 0.02, 0], glow: 1.3 }), part(new THREE.SphereGeometry(0.1, 8, 6), "#8dffd6", { at: [0.86, 0.04, 0.22], glow: 1.6 }), part(new THREE.SphereGeometry(0.1, 8, 6), "#8dffd6", { at: [0.86, 0.04, -0.22], glow: 1.6 }),
+    part(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), "#ffffff", { at: [0, -0.95, 0] }), part(new THREE.TorusGeometry(0.2, 0.07, 6, 12, 4.4), "#ffffff", { at: [0, -1.8, 0], turn: [0, 0, 2.6], glow: 1.2 }), ...arms])!;
+}
+const bladeShape = (): THREE.BufferGeometry => mergeGeometries([-1, 1].flatMap((x) => [-1, 1].map((z) => part(new THREE.BoxGeometry(0.98, 0.03, 0.13), "#ffffff", { at: [x * 1.05, 0.37, z * 1.05], turn: [0, x * z, 0] }))))!;
 /** A soft round spot: a shadow below things, and light below a box. */
 function spotMap(): THREE.CanvasTexture { const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = 64; const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, "#fff"); f.addColorStop(0.45, "rgba(255,255,255,.62)"); f.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
 
 interface Loose { kind: string; x: number; y: number; z: number; a: number; t: number; vx: number; vy: number }
 export class Things {
   readonly obj = new THREE.Group();
-  private boxes: THREE.InstancedMesh; private cones: THREE.InstancedMesh; private toys: THREE.InstancedMesh; private keys: THREE.InstancedMesh; private spots: THREE.InstancedMesh; private safety = new THREE.Group(); private lamps: THREE.MeshBasicMaterial[];
+  private boxes: THREE.InstancedMesh; private cones: THREE.InstancedMesh; private toys: THREE.InstancedMesh; private keys: THREE.InstancedMesh; private spots: THREE.InstancedMesh; private drones: THREE.InstancedMesh; private blades: THREE.InstancedMesh; private pulls = new Map<string, number>(); private safety = new THREE.Group(); private lamps: THREE.MeshBasicMaterial[];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private e = new THREE.Euler(); private size: number[]; private pop: number[]; private t = 0; private smooth = new Map<string, { kind: string; x: number; y: number; z: number; a: number; t: number }>(); private loose: Loose[] = []; private at = -1; private came = 0;
   private track: Track;
   constructor(scene: THREE.Scene, track: Track) {
     this.track = track; this.size = track.boxes.map(() => 1); this.pop = track.boxes.map(() => 0);
     const paint = new THREE.MeshBasicMaterial({ map: pictures(), vertexColors: true }), many = (g: THREE.BufferGeometry, n: number, m: THREE.Material = paint) => { const x = new THREE.InstancedMesh(g, m, Math.max(1, n)); x.frustumCulled = false; x.count = 0; this.obj.add(x); return x; };
     this.boxes = many(boxShape(), track.boxes.length); this.cones = many(coneShape(), MOST + LOOSE); this.toys = many(toyShape(), TOYS + LOOSE); this.keys = many(keyShape(), TOYS + LOOSE);
+    this.drones = many(droneShape(), DRONES); this.blades = many(bladeShape(), DRONES);
     const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2); this.spots = many(flat, track.boxes.length + MOST + TOYS, new THREE.MeshBasicMaterial({ map: spotMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); this.spots.renderOrder = 2;
     this.lamps = [0, 1].map(() => new THREE.MeshBasicMaterial({ color: "#ffb020" }));
     this.safety.add(new THREE.Mesh(safetyShape(), paint), ...this.lamps.map((m, i) => { const b = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.34, 0.72, 1, 0.1), m); b.position.set(-1, 2.2, i ? 0.62 : -0.62); return b; })); this.safety.visible = false;
@@ -78,17 +87,20 @@ export class Things {
   }
   private below(x: number, y: number, z: number, size: number, color: string): void { const n = this.spots.count; this.put(this.spots, x, y, z + 0.06, 0, size); if (this.spots.count > n) this.spots.setColorAt(n, tone.set(color)); }
 
+  /** Everybody on the track, for the Tow Drones. */
+  cars: readonly Seen[] = [];
   update(state: RaceState, dt: number, eye?: THREE.Vector3): void {
     // Nothing may fill your whole screen, so what comes too close to the camera gets smaller.
-    const room = (x: number, y: number, h: number) => (eye ? Math.min(1, Math.max(0, (Math.hypot(x - eye.x, y - eye.z, h - eye.y) - 2.2) / 4)) : 1);
+    const room = (x: number, y: number, h: number, from = 6.2) => (eye ? Math.min(1, Math.max(0, (Math.hypot(x - eye.x, y - eye.z, h - eye.y) - 2.2) / (from - 2.2))) : 1);
     this.t += dt; for (const x of [this.boxes, this.cones, this.toys, this.keys, this.spots]) x.count = 0;
     this.track.boxes.forEach((b, i) => {
       const gone = state.taken[i] === "1"; if (gone && this.size[i] > 0.5) this.pop[i] = 0.001;
       this.size[i] = gone ? 0 : this.size[i] + (1 - this.size[i]) * Math.min(1, dt * 7);
-      // A box that somebody takes swells up for a moment, and is gone.
-      let size = this.size[i]; if (this.pop[i]) { this.pop[i] += dt; if (this.pop[i] > 0.14) this.pop[i] = 0; else size = 1 + this.pop[i] * 5; }
+      // A box that somebody takes jumps up and is gone. It never grows, because then it is all that you see.
+      let size = this.size[i], up = 0; if (this.pop[i]) { this.pop[i] += dt; const k = this.pop[i] / 0.12; if (k > 1) this.pop[i] = 0; else { size = 0.85 * (1 - k); up = k * 2.2; } }
+      size *= room(b.x, b.y, b.z + 1.4 + up, 9);
       if (size < 0.02) return;
-      this.put(this.boxes, b.x, b.y, b.z + 1.4 + Math.sin(this.t * 3 + i) * 0.14, this.t * 1.5 + i * 0.7, size, 0.12 * Math.sin(this.t * 2 + i), 0.12 * Math.cos(this.t * 1.7 + i)); this.below(b.x, b.y, b.z, 4.2 * size, "#ffc83d");
+      this.put(this.boxes, b.x, b.y, b.z + up + 1.4 + Math.sin(this.t * 3 + i) * 0.14, this.t * 1.5 + i * 0.7, size, 0.12 * Math.sin(this.t * 2 + i), 0.12 * Math.cos(this.t * 1.7 + i)); this.below(b.x, b.y, b.z, 4.2 * size, "#ffc83d");
     });
     for (const [id, o] of this.smooth) if (!state.things.has(id)) { this.smooth.delete(id); if (this.loose.length < LOOSE) this.loose.push({ kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, t: 0, vx: Math.cos(o.a) * (o.kind === "toy" ? 26 : 14), vy: Math.sin(o.a) * (o.kind === "toy" ? 26 : 14) }); }
     const k = 1 - Math.exp(-dt * 22);
@@ -100,6 +112,14 @@ export class Things {
       const hop = Math.abs(Math.sin(at.t * 17)) * 0.09, lean = Math.sin(at.t * 23) * 0.05;
       this.put(this.toys, at.x, at.y, at.z + hop, o.a, size * 1.12, lean); this.put(this.keys, at.x - Math.cos(o.a) * 0.45, at.y - Math.sin(o.a) * 0.45, at.z + hop + 1.4, o.a + at.t * 9, size * 1.1); this.below(at.x, at.y, at.z, 3.4, "#140c24");
     }
+    // A Tow Drone drops onto the car, and flies off when it lets go.
+    this.drones.count = this.blades.count = 0;
+    for (const o of this.cars) {
+      const was = this.pulls.get(o.id) ?? 0, k_ = o.p.tow > 0 ? Math.min(1, was + dt * 5) : was - dt * 2.2; if (k_ <= 0) { this.pulls.delete(o.id); continue; } this.pulls.set(o.id, k_);
+      const h = o.z + o.up + 2.95 + (1 - k_) ** 2 * 9, x = o.x + Math.cos(o.aim) * (0.5 + (1 - k_) * 6), y = o.y + Math.sin(o.aim) * (0.5 + (1 - k_) * 6), size = 0.86 * (0.4 + 0.6 * k_) * room(x, y, h);
+      this.put(this.drones, x, y, h, o.aim, size, -0.16 + Math.sin(this.t * 9) * 0.04, Math.sin(this.t * 7) * 0.05); this.put(this.blades, x, y, h, o.aim + (Math.floor(this.t * 40) % 2) * 0.8, size, -0.16);
+    }
+    this.drones.instanceMatrix.needsUpdate = this.blades.instanceMatrix.needsUpdate = true;
     // Something that was hit flies away.
     for (const o of this.loose) { o.t += dt; const h = o.z + 0.3 + 13 * o.t - 16 * o.t * o.t; o.x += o.vx * dt; o.y += o.vy * dt; if (h < o.z - 0.5) o.t = 9; else this.put(o.kind === "toy" ? this.toys : this.cones, o.x, o.y, h, o.a + o.t * 5, (1 - o.t * 0.4) * room(o.x, o.y, h), o.t * 13, o.t * 8); }
     this.loose = this.loose.filter((o) => o.t < 1);
