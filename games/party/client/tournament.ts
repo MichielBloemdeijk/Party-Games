@@ -24,8 +24,7 @@ type Page = "Games" | "Playlist" | "Teams" | "Presets";
 export class TournamentEditor {
   readonly button = button("Tournament", () => this.state.setup ? this.show() : this.edit({ op: "open" }), { className: "candy open-tournament", hidden: true });
   readonly schedule = el("div", { className: "cup-schedule plate2" });
-  private readonly details = el("span");
-  private ticket?: { card: Element; original: Element[] };
+  private menuView?: Content;
   private readonly root = el("dialog", { className: "tourney", ariaLabel: "Tournament" });
   private readonly browser = el("section", { className: "browser" });
   private readonly order = el("section", { className: "playlist" });
@@ -69,28 +68,32 @@ export class TournamentEditor {
   }
   /** A tournament has a fixed playlist. Show it in the pause menu where the usual settings would be. */
   showSchedule(s: Seen | null): void {
+    this.menuView = undefined;
     const t = s?.tournament;
     if (!t || !s) { this.schedule.replaceChildren(); return; }
-    this.details.replaceChildren(el("strong", {}, `Round ${s.round} of ${s.rounds}`), format(t.teams));
     this.schedule.replaceChildren(el("h2", {}, `Tournament · ${format(t.teams)}`), note("Return to the lobby to change the playlist."),
       el("ol", {}, ...t.games.map((game, i) => el("li", { className: i + 1 === s.round ? "current" : "" }, gameName(game)))));
   }
-  /** Keep the menu's art and click handler. Restore its usual settings when the series ends. */
-  private showTicket(): void {
-    const card = this.button.previousElementSibling?.firstElementChild;
-    if (card !== this.ticket?.card) this.ticket = undefined;
-    if (!this.schedule.childElementCount) {
-      if (this.ticket) this.ticket.card.replaceChildren(...this.ticket.original);
-      this.ticket = undefined;
-    } else if (card && !this.ticket) {
-      const original = [...card.children];
-      this.ticket = { card, original };
-      card.replaceChildren(original[0], el("b", {}, "Tournament"), this.details, ...(card instanceof HTMLButtonElement ? [el("em", {}, "Playlist")] : []));
+  /** Let the ticket and its hint describe this series without changing the saved Party settings. */
+  forMenu(content: Content, s: Seen | null): Content {
+    if (!s?.tournament) return content;
+    if (!this.menuView || content !== this.content) {
+      const { mode, level } = this.state;
+      const about = `Round ${s.round} of ${s.rounds}. Open the playlist to see all the games.`;
+      this.menuView = {
+        ...content,
+        modes: { ...content.modes, [mode]: { ...content.modes[mode], name: "Tournament", about } },
+        levels: { ...content.levels, [level]: { ...content.levels[level], name: format(s.tournament.teams) } },
+      };
     }
+    return this.menuView;
   }
   update(content: Content): void {
     this.content = content;
-    if (this.ticket || this.schedule.childElementCount) this.showTicket();
+    if (this.menuView && !this.self.inGame) {
+      const action = this.button.previousElementSibling?.querySelector(".ticket em");
+      if (action) setText(action, "Playlist");
+    }
     const hidden = this.state.phase !== "lobby" || !(this.self.host || this.state.setup);
     if (this.button.hidden !== hidden) this.button.hidden = hidden;
     if (!this.state.setup) {

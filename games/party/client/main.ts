@@ -46,7 +46,7 @@ help?.set([
   ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", teams: () => state.players.get(me)?.inGame ? seen?.tournament?.teams ?? 0 : 0, pickerLabels: { round: "Length", place: "Games" }, facts: ({ rounds }: { rounds: number }) => [`${rounds} ${rounds === 1 ? "round" : "rounds"}`, `~${minutes(rounds)} min`], modeMap: course, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", teams: () => state.players.get(me)?.inGame ? seen?.tournament?.teams ?? 0 : 0, pickerLabels: { round: "Length", place: "Games" }, facts: ({ rounds }: { rounds: number }) => seen?.tournament ? [`Round ${seen.round} of ${seen.rounds}`] : [`${rounds} ${rounds === 1 ? "round" : "rounds"}`, `~${minutes(rounds)} min`], modeMap: course, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
 
 if (editor) {
   $("menu").querySelector(".now")!.after(editor.button);
@@ -366,7 +366,7 @@ function frame(at: number): void {
     if (part === "draw") whoosh(); else if (part === "points") play("break"); if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
     quiet();
   }
-  menu?.update(state as never, content as never, me);
+  menu?.update(state as never, editor!.forMenu(content!, seen) as never, me);
   editor?.update(content!);
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
   giveStake(seen?.trip?.stake);
