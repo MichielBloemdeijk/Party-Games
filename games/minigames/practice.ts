@@ -100,7 +100,11 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
         sim.state.mode = mode; sim.state.level = level;
         // Four players trigger the small-party multiplier. A custom floor can
         // otherwise end inside the starting spots, knocking everyone out at once.
-        if (id === "magnets") { const M = copy.magnets.main; M.few = Math.max(M.few, (Math.max(2, M.coreSize) + sim.radius * 2) / sim.fit(M.arena)); }
+        if (id === "magnets") {
+          // The player stands at least half a radius from the middle. Leave room for the core too.
+          const M = copy.magnets.main, room = Math.max(1, M.coreSize) + sim.radius;
+          M.few = Math.max(M.few, 2 * room / sim.fit(M.arena));
+        }
       }
       sim.startMatch();
       // Refresh the ground after leaving the lobby, before the first button press.
@@ -156,7 +160,7 @@ function setUp(sim: PartySim, me: string): void {
     }
     case "magnets": {
       // A clear line between two bumpers, with the other colour already in reach.
-      const x = r * 0.72, y = r * 0.28, gap = Math.min(r * 0.3, c.magnets.main.kickRange * 0.8);
+      const x = r * 0.72, y = r * 0.28, gap = Math.min(r * 0.3, Math.max(2 * sim.radius, c.magnets.main.kickRange * 0.8));
       put(p, x - gap, y, { x, y }); put(bot, x, y, p);
       put(bots[1], -r * 0.6, -r * 0.5, mid); put(bots[2], -r * 0.65, r * 0.35, mid);
       break;
@@ -166,7 +170,8 @@ function setUp(sim: PartySim, me: string): void {
       // Across the middle, away from the bales that would block you and the shot.
       const sheep = things("sheep")[0];
       Object.assign(sheep, { x: -r * 0.06, y: -r * 0.07, a: 0, n: CALM });
-      put(p, sheep.x - c.sheep.main.shout * 0.85, sheep.y, sheep); put(bot, r * 0.55, sheep.y, p);
+      const gap = Math.min(r * 0.35, Math.max(sheep.r + sim.radius, c.sheep.main.shout * 0.85));
+      put(p, sheep.x - gap, sheep.y, sheep); put(bot, r * 0.55, sheep.y, p);
       break;
     }
     case "airlock": {

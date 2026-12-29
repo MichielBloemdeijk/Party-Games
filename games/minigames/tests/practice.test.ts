@@ -111,7 +111,9 @@ it("keeps a custom round playable when the small-party floor would miss the spaw
   const play = lessonOf(live.state, live.content, me, () => {});
   expect(play.sim.state.mode).toBe("custom");
   expect(play.sim.state.level).toBe("small");
-  expect(play.sim.state.players.get(me)!.alive).toBe(true);
+  const p = play.sim.state.players.get(me)!;
+  expect(p.alive).toBe(true);
+  expect(Math.hypot(p.x, p.y)).toBeGreaterThan(live.content.magnets.main.coreSize + play.sim.radius);
   expect(live.content.magnets.main.few).toBe(0.3);
 });
 
@@ -160,4 +162,12 @@ it.each(["small", "normal", "big"])("Armed Sheep starts clear of the bales with 
   for (let i = 0; i < 60; i++) play.step(IDLE, dt);
   expect(fx).toContainEqual(expect.objectContaining({ k: "out", by: me }));
   expect(play.got).toBe(true);
+});
+
+it("keeps a longer shout from moving the player outside the pasture", () => {
+  const live = countdown("sheep");
+  live.state.level = "small";
+  live.content.sheep.main.shout = 8;
+  const { sim } = lessonOf(live.state, live.content, me, () => {}), p = sim.state.players.get(me)!;
+  expect(Math.hypot(p.x, p.y) + sim.radius).toBeLessThan(sim.state.r);
 });
