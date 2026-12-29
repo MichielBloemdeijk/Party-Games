@@ -66,6 +66,20 @@ The podium keeps a copy of the ranked players through the finish animation. Some
 
 There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. Everybody who shares a place stands on that step, up to twelve people, in two rows when there are many. Don't toss a coin: nobody can see why they lost.
 
+## Instant replays
+
+When something worth a second look happens, **Replay** appears on the results screen. Tap it to watch the lead-up and the hit again at half speed. The small white mark shows when the hit lands. Tap **Skip** or press Escape to return. You can play it again while the results last. The next round always starts on time.
+
+Crumble, Splat, Elastic, Breach, Two Seats, Whoosh, Mind the Giraffe, Who Pressed STOP?!, the minigames and the races and battles between ships can pick highlights. The game favours moments that involve you. A shot from across the map, a whole group going over the edge or a goose at the wheel takes priority over a routine hit. Replays stay in this tab and disappear after the round. Practice and rounds with the lights out are skipped.
+
+### Adding a highlight
+
+1. In the game's `client/highlight.ts`, export `highlight(fx, state)`. For a public effect worth showing, return a `Highlight` with the player's id, an optional second player in `by`, a short title and a rank from 1 to 3. Ignore ordinary actions. Give `at` when the action takes place somewhere other than the player's position.
+2. Create `new Replay(highlight, me)` from `core/client/replay.ts`. Call `replay.event(fx)` for the effects from the room that the player can see. Call `replay.frame(state, camera, renderer)` right after drawing the game. Use the actual match state even during practice. Clear it with `replay.clear()` when leaving the game inside the same page.
+3. On a shared screen, only pass the public camera and its effects. Without a player id on a page with `?watch`, rank 2 and 3 moments can play in a corner while the action continues. A break between replays keeps the screen clear.
+
+`replay-film.ts` copies the finished WebGL picture into small targets on the graphics card. The buttons, messages and other parts of the page stay out of it. `replay-tape.ts` keeps about 2.4 seconds of recent play plus one chosen clip. It reuses pictures and releases the rest at the finish. Low and touch screens use fewer and smaller pictures.
+
 ## What is at stake
 
 When another game asked for the round it can say what it is about, with `stake` in `RoundOrder` (`core/shared/round.ts`). The kit shows it on the card, small during the game, and at the end: "Moss takes Grumble!". A game that uses the kit does nothing for this. A round without a stake just leaves it out.
