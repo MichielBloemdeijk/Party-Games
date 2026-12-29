@@ -162,8 +162,9 @@ describe.concurrent("the first game", () => {
 
   inOrder("a lost connection comes back by itself", async () => {
     const [game] = allGames, device = await browser!.newContext(), { page } = await visit(device, url + `/${game}`), name = await myName(page);
-    await fetch(`${url}/restart/${game}`, { method: "POST", headers: { "x-party-games": "1" } });
-    await page.locator(".notice", { hasText: "Reconnecting" }).waitFor({ timeout: 20_000 });
+    // It is there for half a second only, so look before the restart.
+    const seen = page.locator(".notice", { hasText: "Reconnecting" }).waitFor({ timeout: 20_000 });
+    await Promise.all([seen, fetch(`${url}/restart/${game}`, { method: "POST", headers: { "x-party-games": "1" } })]);
     await page.waitForFunction(() => !document.querySelector(".notice") && !!document.querySelector("#menu .who.me"), undefined, { timeout: 60_000 });
     expect(await myName(page)).toBe(name);
     await device.close();
