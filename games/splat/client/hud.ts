@@ -26,7 +26,7 @@ const CRATE = '<path fill-rule="evenodd" d="M2 5h20v16H2zM5 8v10h14V8z"/><path d
 const DROP = '<path d="M12 1c4 6 7.500 9.500 7.500 14a7.500 7.500 0 0 1-15 0C4.500 10.500 8 7 12 1z"/>';
 const MISSILE = '<path fill-rule="evenodd" d="M21.500 2.500c.6 5-1.200 9-4.500 12.200L10.300 21l-1.800-5.500L3 13.700 9.300 7C12.500 3.700 16.500 1.900 21.500 2.500zM15 7a2 2 0 1 0 2 2a2 2 0 0 0-2-2z"/><path d="M5.500 16.500l2 2L2 22z"/>';
 const HELI = '<path d="M3 2h18v2.500h-7.500V7H15c4.500 0 7 3 7 7.500V16H9.500L7 12.500 2.500 12 1 7h2l1.500 2.500H10.500V4.500H3zM16 9.500V13h3.500c-.2-2-1.500-3.300-3.500-3.500z" fill-rule="evenodd"/><path d="M8 19h13v2.500H8z"/>';
-const SIGN: Record<Reward, Sign | (string & {})> = { uav: "look", drop: CRATE, sentry: "aim", strike: "launch", missile: MISSILE, rain: "cloud", gold: "crown", heli: HELI, nuke: "bomb" };
+export const SIGN: Record<Reward, Sign | (string & {})> = { uav: "look", drop: CRATE, sentry: "aim", strike: "launch", missile: MISSILE, rain: "cloud", gold: "crown", heli: HELI, nuke: "bomb" };
 const SKIP = '<path d="M2 4 11 12 2 20ZM11 4 20 12 11 20ZM19 4H22.500V20H19Z"/>';
 const TAKE = ["Z", "X", "G", "B", "N"];
 /** What you hear when you get somebody again before the last one is back. */
@@ -138,7 +138,8 @@ export class PaintHud {
     if (this.ending < 0) { view.again = view.justSplatted; this.ending = view.again ? 0 : SLOW; this.grand = state.timer > (mode?.resultsTime ?? 3) * 1.5 && !state.nukeBy; this.queue = []; $("alarm").replaceChildren(); this.goggles.replaceChildren(); document.body.classList.add("finale"); }
     const was = this.ending; this.ending += dt;
     if (!this.grand || this.ending < BLOCKS_AT || was >= BLOCKS_AT) return;
-    const list = this.count12(state, content, me).slice().sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0)), first = list[0], sick = mode?.goal === "infected", win = teams.count ? this.team(state, content) : first?.name ?? "";
+    // Whoever shares your place stands behind you, so that "You came 2nd" is about the block you stand on.
+    const list = this.count12(state, content, me).slice().sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0) || Number(b.id === me) - Number(a.id === me)), first = list[0], sick = mode?.goal === "infected", win = teams.count ? this.team(state, content) : first?.name ?? "";
     this.order = list.map((p) => p.id); document.body.classList.add("blocks"); playTune("win"); this.stagePanel.hidden = false;
     const all = [...state.players.values()].filter((p) => p.inGame), most = (of: (p: Player) => number) => all.reduce<Player | null>((a, p) => (of(p) > (a ? of(a) : 0) ? p : a), null), titles: [string, Player | null, (p: Player) => string][] = [["Most paint", most((p) => p.painted), (p) => `${p.painted} splats`], ["Longest shot", most((p) => p.far), (p) => `${p.far} m`], ["Most own paint", most((p) => p.own), (p) => (p.own ? "on themselves" : "")]];
     const own = list.find((p) => p.id === me), nobody = state.winner === "Draw";
