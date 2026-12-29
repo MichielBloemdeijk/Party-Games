@@ -341,6 +341,33 @@ describe("the computer players", () => {
 });
 
 describe("the grand prix", () => {
+  test("if every driver sits out at the final flag, a new arrival cannot start a second Quick Race", () => {
+    const r = race(["ann", "bob"]);
+    r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 10, -3, 48);
+    r.run(2); expect(r.s.stage).toBe("flag");
+    r.sim.leaveMatch("ann"); r.sim.leaveMatch("bob");
+    r.sim.addPlayer("cat", "cat"); r.sim.enter("cat");
+    r.run(12);
+    expect(r.s.phase).toBe("lobby"); expect(r.s.race).toBe(0);
+    expect(r.p("cat").kos).toBe(0);
+  });
+  test.each(["grandprix", "quick"])("joining after everyone has finished a %s cannot reopen the race", (mode) => {
+    const r = race(["ann", "bob"], { mode });
+    let results: string[] = [];
+    r.sim.onResult = ({ players }) => { results = players.map((q) => q.id); };
+    r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 10, -3, 48);
+    r.run(2);
+    expect(r.s.stage).toBe("flag"); expect(r.sim.ranks.done).toEqual(["bob", "ann"]);
+    r.sim.addPlayer("cat", "cat"); r.sim.enter("cat");
+    r.run(3);
+    expect(r.s.stage).toBe("table");
+    expect([r.p("cat").came, r.p("cat").kos]).toEqual([0, 0]);
+    if (mode === "quick") expect(results).toEqual(["bob", "ann"]);
+    else {
+      r.run(12, () => r.s.race === 1);
+      expect(r.sim.grid).toEqual(["cat", "ann", "bob"]);
+    }
+  });
   test.each(["grandprix", "quick"])("joining at the %s results cannot change who finished where", (mode) => {
     const r = race(["ann", "bob"], { mode });
     r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 35, -3, 48);

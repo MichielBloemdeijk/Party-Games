@@ -34,7 +34,7 @@ A **Grand Prix** is three races on three tracks, about seven minutes in all. Eve
 
 The four cars differ a little, and the Car page in the menu shows how: the Badger is heavy and fast, the Wasp turns best, the Otter fills its battery fastest and the Comet is good at everything.
 
-People can come and go at any moment. The results stay the same if someone joins or returns while the points are on screen. Whoever joins halfway starts at the back, and the car of somebody who is away goes on slowly and is in nobody's way.
+People can come and go at any moment. Once everyone has crossed the line, new arrivals join at the points screen and enter the next race. Returning through the menu while the points are on screen keeps your place and time. Whoever joins halfway starts at the back, and the car of somebody who is away goes on slowly and is in nobody's way.
 
 Before the first race there is a short practice: a corner to drift through, a full battery to spend, and a car to overtake.
 
