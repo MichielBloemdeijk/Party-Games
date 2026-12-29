@@ -42,6 +42,9 @@ export class Signs {
       for (let i = row.length - 2; i >= 0; i--) row[i].x = Math.min(row[i].x, row[i + 1].x - gap);
       const free = all.filter((a) => !row.includes(a));
       free.forEach((a, i) => { a.x = Math.max(first, Math.min(last, a.x)); for (let k = 0; k < 4; k++) for (const b of [...row, ...free.slice(0, i)]) if (Math.abs(a.x - b.x) < wide && Math.abs(a.y - b.y) < high) a.y = b.y - high; });
+      // None climbs over the clock, the scores or the map: the nearest ones stay, the others wait.
+      const roof = tall ? lane + high * 0.85 : lane;
+      for (const f of free) if (f.y < roof) all.splice(all.indexOf(f), 1);
     }
     while (this.labels.length < all.length) this.labels.push(this.make());
     // Everybody keeps their own sign, so that they glide to a new place.
