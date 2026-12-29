@@ -96,7 +96,7 @@ body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { vis
 .payer.paying { animation: gh-knock .5s; }
 /* The bonus lands on the points, and stays as the reason why they are more than somebody else got for the same place. */
 .payer .stamp { position: absolute; left: 50%; top: 100%; translate: -50% -22%; z-index: 1; padding: .16em .5em .22em; font: 900 calc(16 * var(--u))/1 var(--title); font-style: normal; text-transform: uppercase; white-space: nowrap; color: var(--ink); background: #ffd34d; border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(6 * var(--u)); rotate: -4deg; opacity: 0; }
-.payer.boosted { z-index: 2; } .payer.boosted .stamp { opacity: 1; animation: gh-stamp .34s var(--slam); } .payer.boosted > i:not(.mug) { color: #ff8a3c !important; animation: more .5s var(--slam); } @keyframes more { from { transform: scale(2.2); } }
+.payer.boosted { z-index: 2; } .payer.boosted .stamp { opacity: 1; animation: gh-stamp .34s var(--slam); } .payer.boosted > i:not(.mug) { color: #ff8a3c; animation: more .5s var(--slam); } .payer.boosted:first-child > i:not(.mug), .payer.boosted.me > i:not(.mug) { color: #b03410; } @keyframes more { from { transform: scale(2.2); } }
 .coin { position: absolute; left: 0; top: 0; margin: -13px; font-style: normal; z-index: 3; } .coin .gh-sign { font-size: calc(27 * var(--u)); color: var(--accent); } .coin svg { stroke: var(--ink); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; overflow: visible; }
 
 /* The law of whoever is last, and buttons */
