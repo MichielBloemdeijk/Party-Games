@@ -16,7 +16,11 @@ let pane: NightPane | undefined;
 
 /** On the first page and at the end of a long game. Only open a studio when someone asks for a picture. */
 export function nightButton(): HTMLButtonElement {
-  return el("button", { className: "night-button", title, ariaLabel: title, onclick: () => { menuSounds.press(); (pane ??= new NightPane()).toggle(true); } }, icon(CAMERA), el("span", {}, title));
+  const props = {
+    className: "night-button", ariaLabel: title, tip: { name: title, text: "See tonight’s highlights and save a group photo." },
+    onclick: () => { menuSounds.press(); (pane ??= new NightPane()).toggle(true); },
+  };
+  return el("button", props, icon(CAMERA), el("span", {}, title));
 }
 /** The host has started another match while someone was reading. */
 export function closeNight(): void { pane?.toggle(false); }
