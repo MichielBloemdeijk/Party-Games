@@ -220,7 +220,7 @@ export class FlareMusic {
       this.piece = piece;
     }
     if (!this.piece) return;
-    const s = audible && volume.value > 0 && audioState() === "running" ? speaker() : null;
+    const s = audible && volume.value > 0 && audioState() === "running" ? speaker(0, "music") : null;
     // An ending that was missed does not come later.
     if (!s) { this.quiet(); if (id === "end") this.piece = null; return; }
     const { notes, length, doors } = this.piece, now = s.c.currentTime;

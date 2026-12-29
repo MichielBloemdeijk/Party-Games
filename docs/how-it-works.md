@@ -90,6 +90,8 @@ The title, the main menu, the dressing room and the lobby are places on one smal
 
 On a phone, tap the code in the lobby to see the full address. The host can open the gear at the top to add or remove bots. This leaves the floor clear for the characters, even with twelve players.
 
+**Your own volume.** Settings, in the main menu and in every game, has a slider for effects and one for music. They are saved on the device (`levels.ts`) and multiply `volume` in the console, which the host sets for everybody. Only the faders in `audio.ts` use them, so a game does nothing for it except ask for `speaker(0, "music")` when it plays music. The music button and the slider are one setting: off shows 0% and means no music at all, also not the march of Musical Statues, and on brings back the level from before. A level counts as chosen once it stays for a second, so steps with keys on the way to nothing do not.
+
 People can put an outfit together from the parts of all skins. It travels as a short text (`core/shared/outfit.ts`), and the server refuses what does not exist. You can only change your character in the main menu and the lobby. **Start over** and **End match for everyone** ask once whether you are sure.
 
 ## Teams

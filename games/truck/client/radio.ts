@@ -57,7 +57,7 @@ export class Radio {
     this.next = this.bar = 0; this.asked = "";
   }
   private open(): { c: AudioContext; to: GainNode } | null {
-    const s = speaker(); if (!s) return null;
+    const s = speaker(0, "music"); if (!s) return null;
     if (!this.box) {
       // It comes out of a small speaker in a door.
       const low = s.c.createBiquadFilter(), high = s.c.createBiquadFilter(), g = s.c.createGain(); low.type = "highpass"; low.frequency.value = 95; high.type = "lowpass"; high.frequency.value = 6200; g.gain.value = 0; g.connect(low).connect(high).connect(s.to); this.box = g;

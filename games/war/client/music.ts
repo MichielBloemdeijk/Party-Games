@@ -85,7 +85,7 @@ export class MapMusic {
     if (!part || !audible || volume.value <= 0 || audioState() !== "running") { this.quiet(); return; }
     if (this.level !== volume.value) this.quiet();
     if (!this.out) {
-      const s = speaker();
+      const s = speaker(0, "music");
       if (!s) return;
       this.out = s.c.createGain();
       this.out.connect(s.to);

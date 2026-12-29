@@ -333,7 +333,7 @@ const musicButton = el("button", { className: "line music", onclick: () => {
 function showMusic(): void {
   musicButton.classList.toggle("on", musicOn);
   musicButton.setAttribute("aria-pressed", String(musicOn));
-  musicButton.replaceChildren(el("b", {}, musicOn ? "Music on" : "Music off"), el("span", {}, "Only on this device. The bell still rings."));
+  musicButton.replaceChildren(el("b", {}, musicOn ? "Map music on" : "Map music off"), el("span", {}, "Only on this device. The bell still rings."));
 }
 showMusic();
 /** Whoever likes the ship best can begin every turn there. Nobody is brought there without asking for it. */

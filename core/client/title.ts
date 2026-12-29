@@ -15,7 +15,9 @@ import { askLoot } from "./loot.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
 import { cableButton } from "./pad-usb.ts";
 import { invite, invited, uninvite } from "./invite.ts";
+import { onLevels } from "./levels.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
+import { soundSettings } from "./sound-settings.ts";
 import { nightButton } from "./night.ts";
 import type { Place } from "./party-planet.ts";
 import { askLogin, closeLogin, knowMe, loginOpen, pinField } from "./login.ts";
@@ -152,9 +154,11 @@ async function who(): Promise<void> {
 }
 const signIn = el("button", { className: "candy gold small sign-in", hidden: true, ariaLabel: "Log in", onclick: () => { menuSounds.press(); void who(); } }, icon('<path d="M12 1a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM1 23c0-6 5-8.500 11-8.500S23 17 23 23z"/>'), el("span", {}, "Log in"));
 const screen = el("button", { className: "candy", onclick: () => { menuSounds.press(); if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => toast("This browser can't do that")); } }, "Full screen");
-const music = el("button", { className: "candy", onclick: () => { tune.toggle(); menuSounds.press(); setText(music, tune.on ? "Music on" : "Music off"); } }, tune.on ? "Music on" : "Music off");
+const music = el("button", { className: "candy", onclick: () => { tune.toggle(); menuSounds.press(); } });
+const sayMusic = () => setText(music, tune.shown() ? "Music on" : "Music off");
+sayMusic(); onLevels(sayMusic);
 const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (e.target === box) more(false); } }, el("div", { className: "plate2 box" },
-  el("div", { className: "two" }, screen, music), graphicsSettings(true), ...cableButton(), ...accelerationHint(),
+  el("div", { className: "two" }, screen, music), soundSettings(), graphicsSettings(true), ...cableButton(), ...accelerationHint(),
   account,
   el("button", { className: "candy gold", onclick: () => { menuSounds.back(); more(false); } }, "Close")));
 function more(on: boolean): void {

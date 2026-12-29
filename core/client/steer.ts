@@ -41,7 +41,11 @@ export function steer(s: Steering): void {
     const way = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" } as Record<string, Way>)[e.key];
     if (!way || e.ctrlKey || e.metaKey || e.altKey || !s.root()) return;
     if (typing() && (way === "left" || way === "right")) return;
-    if ((document.activeElement as HTMLInputElement | null)?.type === "range" && (way === "left" || way === "right")) return;
+    if ((document.activeElement as HTMLInputElement | null)?.type === "range" && (way === "left" || way === "right")) {
+      // The browser moves the slider. A game under the menu must not take the key away.
+      if (s.root()?.contains(document.activeElement)) e.stopPropagation();
+      return;
+    }
     if (move(way)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   addEventListener("pointermove", (e) => { if (e.movementX || e.movementY) document.body.classList.remove("steered"); }, { passive: true });
