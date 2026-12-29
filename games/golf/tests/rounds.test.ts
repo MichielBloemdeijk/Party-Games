@@ -9,9 +9,9 @@ import type { Fx } from "../schema.ts";
 import { GolfSim } from "../sim.ts";
 
 const { laws, levels } = game.rounds.rush;
-function round(law: string | null, seed: number, bots = 8) {
+function round(law: string | null, seed: number, bots = 8, seconds = 150) {
   const seen: Fx[] = [], swaps: string[][] = [], sim = new GolfSim({ content: defaultContent(), rng: rngFrom(seed), emit: (f) => seen.push(f) });
-  const order = { id: "x", game: "golf", mode: "rush", level: levels[seed % levels.length], laws: law ? [law] : [], seconds: 150, bots: Array.from({ length: bots }, (_, i) => ({ id: `b${i}`, name: `B${i}`, color: i })) };
+  const order = { id: "x", game: "golf", mode: "rush", level: levels[seed % levels.length], laws: law ? [law] : [], seconds, bots: Array.from({ length: bots }, (_, i) => ({ id: `b${i}`, name: `B${i}`, color: i })) };
   const book = setUpRound("golf", golf, sim, order as unknown as RoundOrder); let time = 0;
   book.send = (m) => { if (m.event?.k === "swap") swaps.push(m.event.who); };
   for (; sim.state.phase !== "results" && time < 200; time += sim.state.phase === "playing" ? 1 / 60 : 0) sim.tick(1 / 60);
@@ -27,5 +27,6 @@ describe("a round for Party or War", () => {
       for (const p of all) expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
     }
   }, 30_000);
+  it("ends on the points so far when there is too little time", () => { const { sim, seen, time } = round(null, 4, 8, 40); expect(time).toBeLessThan(41); expect(sim.state.hole).toBeLessThan(2); expect(seen.some((f) => f.k === "sunk")).toBe(true); }, 30_000);
   it("lets people trade places", () => { expect(round("swap", 3).swaps.some((who) => who.length > 1)).toBe(true); }, 30_000);
 });

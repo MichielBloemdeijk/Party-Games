@@ -268,7 +268,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   }
 
   protected override forced(): string | undefined {
-    if (!this.finished) return "";
+    // Party and War can ask for a round that is too short for all holes. Then the points so far decide.
+    if (!this.finished) return this.mode.timeLimit > 0 && this.state.timer >= this.mode.timeLimit ? undefined : "";
     // Somebody may have left since.
     return [...this.state.players].filter(([, p]) => p.inGame && p.place).sort(([, a], [, b]) => a.place - b.place)[0]?.[0] ?? undefined;
   }
