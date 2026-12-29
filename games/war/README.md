@@ -32,7 +32,7 @@ Everything works by touch and with a mouse. Tap a planet to read about it, and t
 - **A whale.** Fly to its back and it takes you along. Steer to leave.
 - **Stardust.** Collect it, and tap the counter to buy a tail or a horn that everybody sees and hears. Yours stay on your device.
 
-Every empire has its own colour and its own emblem: on its land, at its name, on its fleets and in every list.
+Every empire has its own colour and its own emblem: on its land, at its name, on its fleets and in every list. The map always shows who owns what, also while the war waits for somebody.
 
 The map plays a short tune when you pick destinations. Other players’ choices answer it. The tune comes back faster just before the bell and stops just before the reveal. Tap **Music on** in your menu to turn it off on this device. You still hear the bell and the game sounds.
 
