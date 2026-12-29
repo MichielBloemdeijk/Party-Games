@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { software, solid } from "../../../core/client/device.ts";
 import { dice } from "../../../core/client/nature.ts";
+import { noiseUniform } from "../../../core/client/shade.ts";
 import { surface } from "../../../core/client/surface.ts";
 import { YARD, type Country } from "../country.ts";
 import type { LevelDef } from "../spec.ts";
@@ -56,8 +57,8 @@ function picture(C: Country, level: LevelDef, fields: Field[]): THREE.CanvasText
     c.copy(grass).lerp(dry, Math.max(0, n - 0.45) * 1.1).lerp(deep, Math.max(0, 0.5 - n) * 1.1);
     if (quarry) { const k = 1 - Math.min(1, Math.max(0, Math.hypot(x - quarry.x - 38, y - quarry.y - 85) - 38) / 34); if (k > 0) { c.lerp(clay, k * 0.95); const band = Math.sin(h * 2.4); if (band > 0.2) c.offsetHSL(0, 0, 0.05 * k); else c.offsetHSL(-0.01, 0, -0.05 * k); } }
     c.lerp(rock, Math.min(1, Math.max(0, steep - 0.42 + m * 0.06) * 3.4)).lerp(snow, Math.min(1, Math.max(0, (h - 22 + m * 2.5 - steep * 4) / 5)));
-    if (h < 1.6) c.lerp(sand, Math.min(1, (1.6 - h + m * 0.3) / 0.9));
-    if (h < 0.1) c.multiplyScalar(0.72);
+    if (h < 2.3) c.lerp(sand, Math.min(1, (2.3 - h + m * 0.3) / 0.8));
+    if (h < 0.35) c.multiplyScalar(0.7);
     const o = (j * nx + i) * 4; c.convertLinearToSRGB(); img.data[o] = c.r * 255; img.data[o + 1] = c.g * 255; img.data[o + 2] = c.b * 255; img.data[o + 3] = 255;
   }
   low.width = nx; low.height = ny; low.getContext("2d")!.putImageData(img, 0, 0);
@@ -89,6 +90,10 @@ export class Land {
   private gone: { dispose(): void }[] = [];
   constructor(C: Country, level: LevelDef, fields: Field[]) {
     const map = picture(C, level, fields), W = C.w + PAST * 2, D = C.d + PAST * 2, m = software ? solid({ map, roughness: 1 }) : (surface("grass", { color: "#ffffff", second: "#e6ecd6", size: 3, vertexColors: true, relief: 0.8 }) as THREE.MeshStandardMaterial);
+    // Close by you see blades and earth, and further on broad stripes and patches, so that it is never one felt cloth.
+    if (!software) { const before = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (s, r) => { before.call(m, s, r); s.uniforms.uNoise = noiseUniform; s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 vLand;\nvoid main() { vLand = position;"); s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec3 vLand; uniform sampler2D uNoise;\nvoid main() {").replace("#include <color_fragment>", `#include <color_fragment>
+      { float far = length(vViewPosition), near = 1. - smoothstep(22., 60., far); vec4 fine = texture2D(uNoise, vLand.xz * .42), mid = texture2D(uNoise, vLand.zx * .09 + .3), big = texture2D(uNoise, vLand.xz * .017);
+        float k = 1. + (fine.r - .5) * .5 * near + (fine.b - .5) * .3 * near + (mid.g - .5) * .3 * (1. - smoothstep(120., 300., far)) + (big.r - .5) * .22; diffuseColor.rgb *= k; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.04, .72), smoothstep(.5, .72, mid.r) * .5); }`); }; m.customProgramCacheKey = () => `${key}|land`; }
     m.map = map; m.needsUpdate = true; this.gone.push(map); if (software) this.gone.push(m);
     const PARTS = [7, 6], w = W / PARTS[0], d = D / PARTS[1];
     for (let i = 0; i < PARTS[0]; i++) for (let j = 0; j < PARTS[1]; j++) {
