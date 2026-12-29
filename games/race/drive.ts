@@ -211,7 +211,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     p.vz -= R.gravity * dt; p.z = Math.max(fall, -400); p.air += dt;
     // Down the side of the ramp, or into a hole.
     const road = along(q, q.z, p.s);
-    if (now === "drop" && p.z < road - 0.5) sink(p, R, dt);
+    if (now === "drop" && p.z < road - 0.2) sink(p, R, dt);
     if (p.z < road - 3.5) { p.back = R.backTime; p.drift = 0; p.spark = 0; p.boosting = false; p.trick = 0; happened?.({ k: "fall" }); return; }
   }
 

@@ -99,7 +99,7 @@ export const SPEC = {
     safeTime: num(2.2, 0, 10, "Seconds that nothing can hit you after that"),
     backTime: num(0.6, 0, 5, "Seconds until you are back after a fall"),
     fallMore: num(30, 0, 100, "How much more it is pulled down then"),
-    fallDrag: num(3.4, 0, 20, "How fast a car that falls stops flying on, per second"),
+    fallDrag: num(5, 0, 20, "How fast a car that falls stops flying on, per second"),
     backSpeed: num(24, 0, 60, "Speed you get back with"),
     ghostTime: num(1.6, 0, 10, "Seconds that others drive through you then"),
   },

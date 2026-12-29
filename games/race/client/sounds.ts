@@ -177,4 +177,4 @@ export class Sounds {
   }
 }
 /** How loud each sound is next to the others. */
-const LEVEL: Record<Kind, number> = { beep: 0.55, click: 0.4, stage: 0.36, kick: 0.5, kick2: 0.55, kick3: 0.6, chirp: 0.32, perfect: 0.55, good: 0.4, cough: 0.7, siren: 0.34, pop: 0.6, wind: 0.42, tick: 0.55, splash: 0.7, pad: 0.5, surge: 0.5, box: 0.5, item: 0.42, use: 0.5, bump: 0.75, scrape: 0.55, land: 0.75, wing: 0.4, lap: 0.5, best: 0.55, last: 0.6, pass: 0.38, passed: 0.34, back: 0.4, trick: 0.42, saved: 0.7, finish: 0.65 };
+const LEVEL: Record<Kind, number> = { beep: 0.55, click: 0.4, stage: 0.36, kick: 0.5, kick2: 0.55, kick3: 0.6, chirp: 0.32, perfect: 0.55, good: 0.4, cough: 0.7, siren: 0.34, pop: 0.6, wind: 0.42, tick: 0.55, splash: 0.36, pad: 0.5, surge: 0.5, box: 0.5, item: 0.42, use: 0.5, bump: 0.75, scrape: 0.55, land: 0.75, wing: 0.4, lap: 0.5, best: 0.55, last: 0.6, pass: 0.38, passed: 0.34, back: 0.4, trick: 0.42, saved: 0.7, finish: 0.65 };

@@ -65,7 +65,7 @@ const BAND: Record<Exclude<Voice, "kick" | "snare" | "hat">, Sound> = {
   pluck: { tones: [1, 0.2, 0.3, 0.05], gain: 0.03, attack: 0.004 }, bass: { tones: [1, 0.7, 0.4, 0.22, 0.12], gain: 0.105, attack: 0.008 },
 };
 /** Seconds that a piece waits, because a jingle or the lights go first. */
-const WAIT: Record<Mood, number> = { calm: 0.5, lights: 0.1, race: 0.45, last: 1.3, after: 3.2, end: 0.4 }, LOUD: Record<Mood, number> = { calm: 1.5, lights: 0.8, race: 0.62, last: 0.7, after: 1, end: 2.1 }, AHEAD = 0.25;
+const WAIT: Record<Mood, number> = { calm: 0.5, lights: 0.1, race: 0.45, last: 1.3, after: 2, end: 0.4 }, LOUD: Record<Mood, number> = { calm: 1.5, lights: 0.8, race: 0.62, last: 0.7, after: 1, end: 2.1 }, AHEAD = 0.25;
 
 /** What this moment sounds like. */
 export function moodOf(s: RaceState, me: string): Mood | null {

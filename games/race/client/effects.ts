@@ -113,9 +113,9 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     }
   }
 
-  /** All four wheels come down at once: a ring of dust, and a short light below the car. */
+  /** All four wheels come down at once: clouds to all sides, and a short light below the car. */
   private lands(o: Seen, hard: number): void {
-    const k = Math.min(1, hard / 12), n = Math.round((software ? 7 : 14) * (0.5 + k * 0.5)); this.fx.ring(o.x, o.y, 2.2 + k * 1.6, "#fff1d0", 0.3, o.z + 0.1, 1); this.fx.glow(o.x, o.z + 0.1, o.y, 1.6 + k, "#ffd9a0", 0.12, 0.9);
+    const k = Math.min(1, hard / 12), n = Math.round((software ? 7 : 14) * (0.5 + k * 0.5)); this.fx.glow(o.x, o.z + 0.1, o.y, 1.6 + k, "#ffd9a0", 0.12, 0.9);
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + this.chance() * 0.3, v = 4 + k * 5 + this.chance() * 2, x = Math.cos(a), y = Math.sin(a); this.puffs.add(o.x + x * 1.3, o.z + 0.12, o.y + y * 1.3, 0.16 + k * 0.16 + this.chance() * 0.1, 0.34 + k * 0.16, "#f1e6d6", { vx: o.vx * 0.82 + x * v, vz: o.vy * 0.82 + y * v, vy: 0.7 + this.chance(), drag: 3 }); }
     if (k > 0.3) for (let i = 0; i < 6 + k * 10; i++) { const x = -Math.cos(o.aim) * 1.2, y = -Math.sin(o.aim) * 1.2, w = (this.chance() - 0.5) * 9; this.sparks.add(o.x + x, o.z + 0.1, o.y + y, o.vx, o.vy, x * 8 - y * w, 1 + this.chance() * 3, y * 8 + x * w, 0.22, 0.34, 0.05, "#ffb45a"); }
   }
@@ -125,8 +125,8 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     const path = track.paths[o.p.path] ?? track.paths[0]; if (o.p.back <= 0) { t.wet = false; t.since = 0; t.edge = heightAt(path, o.p.s, 0); return; }
     t.since += dt; const deep = this.sea ?? t.edge - 11; if (o.mine && o.p.back < 0.13 && this.wiped <= 0) this.wiped = 1;
     if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, wet = this.sea !== null, color = wet ? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
-    for (let i = 0; i < 26 * k; i++) { const a = this.chance() * 6.283, v = 1 + this.chance() * 5, up = 9 + this.chance() * 12 * (1.2 - v / 7); P.add(o.x + Math.cos(a) * 0.8, y, o.y + Math.sin(a) * 0.8, 0.5 + this.chance() * 0.9, 0.9 + this.chance() * 0.35, color, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.45, pull: wet ? 22 : 4, drag: 0.4, floor: deep - 0.8, glow: 0.8 }); }
-    for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.9 + this.chance() * 0.5, 0.9, color, { vx: Math.cos(a) * 10, vz: Math.sin(a) * 10, vy: 1, drag: 2.2, glow: 0.7 }); }
+    for (let i = 0; i < 44 * k; i++) { const a = this.chance() * 6.283, low = i % 3 === 0, v = low ? 2 + this.chance() * 4 : 1 + this.chance() * 6, up = low ? 5 + this.chance() * 4 : 11 + this.chance() * 11, tint = wet && i % 2 ? "#a9dcff" : color; P.add(o.x + Math.cos(a) * 0.9, y, o.y + Math.sin(a) * 0.9, low ? 0.9 + this.chance() * 0.7 : 0.22 + this.chance() * 0.5, 0.85 + this.chance() * 0.4, tint, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.4, pull: wet ? 24 : 4, drag: 0.4, floor: deep - 1, glow: 0.8 }); }
+    for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.7 + this.chance() * 0.6, 0.9, color, { vx: Math.cos(a) * 10, vz: Math.sin(a) * 10, vy: 1, drag: 2.2, glow: 0.7 }); }
     if (wet) { F.ring(o.x, o.y, 7, "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3); if (wet) this.splashed?.(o);
   }
   /** Somebody fell into the water. */ splashed: ((o: Seen) => void) | null = null;
