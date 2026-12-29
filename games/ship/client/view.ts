@@ -136,8 +136,8 @@ export class ShipView {
       this.scene.environmentIntensity = 0.5;
       let environment = reflect();
       // Both the room reflections and the static floor shadows live only on the GPU.
+      canvas.addEventListener("webglcontextlost", () => environment.dispose());
       canvas.addEventListener("webglcontextrestored", () => {
-        environment.dispose();
         environment = reflect();
         this.near.darkens = 2;
       });
