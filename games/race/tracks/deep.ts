@@ -1,7 +1,7 @@
 import type { TrackDef } from "../track.ts";
 
 /** The drain of the sea: a round hole that the road leaps over. The whirlpool in the picture is here too. */
-export const DRAIN = { x: 4, y: 576, r: 21 };
+export const DRAIN = { x: 2, y: 576, r: 21 };
 
 /**
  * The bottom of the sea on the day somebody pulled the plug: long drifts that change sides all the time, down between walls of water, under a ship that
