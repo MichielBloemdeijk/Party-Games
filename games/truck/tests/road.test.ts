@@ -51,6 +51,20 @@ test("a storm and the rush hour pay more", () => {
   expect(at("dusk")).toBe(1); expect(at("storm")).toBeGreaterThan(1.1); expect(at("rush")).toBeGreaterThan(at("storm"));
 });
 
+test("taking back ends it: two people do not rob each other all evening", () => {
+  const g = game(2); g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" })); g.run(1);
+  const [p, q] = [g.p(0), g.p(1)], t = g.s.trailers.get(p.trailer)!, next = (a: typeof p, b: typeof p, who: string) => { g.put(0, { v: 0 }); Object.assign(b === p ? q : p, ahead(p, 0, 4), { dir: p.dir, tail: p.dir, v: 0 }); void a; g.run(0.05); g.run(0.05, (id) => ({ hook: id === who })); g.run(1.4); };
+  p.safe = 0; next(q, p, "p1");
+  expect(q.trailer).not.toBe("");
+  g.run(1.4); next(p, q, "p0");
+  expect(p.trailer).not.toBe("");
+  expect(t.steals).toBe(2);
+  // Even now: the first thief has to wait like everybody, and longer than for a load that nobody stole.
+  expect(p.safe).toBeGreaterThan(content.world.main.guard);
+  g.run(1.4); g.run(0.1);
+  expect(q.can).toBe("");
+});
+
 // ---------------------------------------------------------------- on the way
 
 /** A row of geese right across the road, `far` metres in front of the first player. */

@@ -4,6 +4,8 @@ import { bonusOf, Trailer, type Player } from "./schema.ts";
 import type { Meta, TruckSim } from "./sim.ts";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+/** Seconds in which somebody who was robbed may take it back before anybody else can. */
+const REVENGE = 12;
 /** How a trailer on the road rolls on when nobody pulls it. */
 interface Loose { v: number; idle: number }
 
@@ -143,7 +145,7 @@ export class Jobs {
       // Once you are at it, you have to stay next to the hitch.
       const busy = m.task?.what === "steal"; let close = R.stealRange * reach;
       for (const [k, q] of sim.people()) {
-        if (q === p || !q.trailer || q.safe > (m.grudge === k && sim.now < m.grudgeTill ? R.guard - 1.2 : 0) || q.ox || q.oy) continue;
+        if (q === p || !q.trailer || (q.safe > 0 && !this.angry(id, k)) || q.ox || q.oy) continue;
         const t = s.trailers.get(q.trailer);
         if (!t || sim.country.ground(q.x, q.y).depot === t.to) continue;
         const d = Math.min(Math.hypot(q.x - p.x, q.y - p.y), busy ? 99 : Math.hypot(q.x - p.x - Math.cos(p.dir) * 3, q.y - p.y - Math.sin(p.dir) * 3));
@@ -203,17 +205,21 @@ export class Jobs {
     this.drop(id);
     for (const q of this.sim.state.players.values()) if (q.thief === id) q.thief = "";
   }
+  /** Whether this one was robbed by that one a moment ago, and may take it back. */
+  angry(id: string, by: string): boolean { const m = this.sim.meta.get(id)!; return m.grudge === by && this.sim.now < m.grudgeTill && this.sim.now > m.grudgeTill - REVENGE + 1.2; }
   private steal(id: string, p: Player, from: string, only: boolean): void {
     const sim = this.sim, q = sim.state.players.get(from)!, trailer = q.trailer, t = sim.state.trailers.get(trailer);
     sim.meta.get(id)!.task = null; p.tug = 0; q.thief = "";
     if (!t) return;
     this.drop(from);
     q.lost++;
-    // Angry people are fast, and may take it back at once.
-    const m = sim.meta.get(from)!; m.grudge = id; m.grudgeTill = sim.now + 12; q.tank = 1;
+    // Angry people are fast, and may take it back at once. After that it is even, or two people would do nothing else.
+    const m = sim.meta.get(from)!, mine = sim.meta.get(id)!, back = mine.grudge === from && sim.now < mine.grudgeTill;
+    if (!back) { m.grudge = id; m.grudgeTill = sim.now + REVENGE; q.tank = 1; }
+    mine.grudge = "";
     if (only) { sim.fx("unhook", from, q, t.pay, id); return; }
     this.loose.delete(trailer);
-    this.take(p, id, trailer, t, sim.loadDef(t.kind).trick === "gold" ? sim.rules.guard / 2 : sim.rules.guard);
+    this.take(p, id, trailer, t, sim.rules.guard * (sim.loadDef(t.kind).trick === "gold" ? 0.5 : 1) * (1 + t.steals * sim.rules.stealGuard));
     p.stolen++;
     // Everybody wants what was stolen.
     if (t.steals < sim.rules.stealMost) t.pay = Math.min(65000, t.pay + Math.round((t.pay / (1 + t.steals * sim.rules.stealPay)) * sim.rules.stealPay / 10) * 10);

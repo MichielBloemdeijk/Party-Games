@@ -58,8 +58,9 @@ export const SPEC = {
     wantMost: num(2.5, 1, 5, "Where nobody came for long, loads pay this much more"),
     wantDrop: num(0.8, 0, 3, "How much less they want when somebody sets off for that yard"),
     wantGrow: num(0.0022, 0, 0.05, "How much more they want per second, for every driver"),
-    stealPay: num(0.25, 0, 2, "How much more a load is worth every time that somebody steals it"),
+    stealPay: num(0.5, 0, 2, "How much more a load is worth every time that somebody steals it"),
     stealMost: num(4, 0, 20, "That often"),
+    stealGuard: num(0.5, 0, 5, "How much longer nobody can steal it, for every time that it was stolen before"),
     nightSteal: num(0.65, 0.1, 2, "Multiplies how long stealing takes in the night"),
     // On the way
     quiet: num(5, 1, 60, "Seconds without anything happening to you until something is on the road ahead"),
