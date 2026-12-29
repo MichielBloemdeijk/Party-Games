@@ -109,6 +109,17 @@ describe("a match of Rush", () => {
     // The last hole counts double.
     const last = fx.slice(fx.findLastIndex((f) => f.k === "hole")).find((f) => f.k === "sunk"); expect(last).toMatchObject({ place: 1, points: POINTS[0] * 2 });
   });
+  it("draws other holes for the next match, in the order of the course", () => {
+    const { sim } = match(4, 2), all = sim.content.levels.fair.holes.split(","); sim.setLevel("fair"); expect(all).toHaveLength(5);
+    const seen = new Set<string>(); sim.startMatch(); while (sim.frozen) sim.tick(DT);
+    for (let i = 0; i < 12; i++) {
+      const last = sim.state.course.split(","); sim.toLobby(); sim.startMatch(); while (sim.frozen) sim.tick(DT); const now = sim.state.course.split(",");
+      expect(now).toHaveLength(3); expect(now).toEqual(all.filter((id) => now.includes(id)));
+      for (const id of all) if (!last.includes(id)) expect(now).toContain(id);
+      seen.add(now.join());
+    }
+    expect(seen.size).toBeGreaterThan(3);
+  });
   it("goes on when nobody gets it in", () => {
     const { sim } = match(1, 0); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob"); let over = false; sim.onResult = () => { over = true; };
     sim.startMatch(); for (let t = 0; t < 260 && !over; t += DT) sim.tick(DT); expect(over).toBe(true);

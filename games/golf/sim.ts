@@ -26,6 +26,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   readonly rng: () => number;
   /** The last hole is over. */
   private finished = false;
+  /** The holes of the last match that really began. */
+  private lastHoles: string[] = [];
   protected emit: (fx: Fx) => void;
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
@@ -54,7 +56,10 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const all = level.holes.split(",").map((id) => id.trim()).filter((id) => Object.hasOwn(this.content.holes, id));
     // Whoever deletes all holes in the console can still play one.
     if (!all.length) all.push(Object.keys(this.content.holes)[0]);
-    s.course = all.slice(0, Math.max(1, Math.floor(this.mode.holes))).join(",");
+    // Any of them, but first those that weren't in the last match. They stay in the order of the course, which ends with the wildest.
+    const many = Math.max(1, Math.floor(this.mode.holes));
+    const drawn = all.length <= many ? all : all.map((id) => ({ id, luck: this.rng() + (this.lastHoles.includes(id) ? 1 : 0) })).sort((a, b) => a.luck - b.luck).slice(0, many).map((d) => d.id);
+    s.course = all.filter((id) => drawn.includes(id)).join(",");
     s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0;
     this.finished = false;
     for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = 0; p.alive = false; }
@@ -153,7 +158,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
       s.stage = STAGE.over; s.left = mode.pause;
       if (s.hole === this.holes - 1) this.settle();
     } else if (s.left <= 0) {
-      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; }
+      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; this.lastHoles = s.course.split(","); }
       else if (s.hole < this.holes - 1) this.nextHole();
       else this.finished = true;
     }
