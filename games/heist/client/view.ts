@@ -15,7 +15,7 @@ import { CHASE, DIZZY, FLY, HELD, LOOK, type Fx, type Guard, type HeistState, ty
 import type { Content } from "../spec.ts";
 import { Beam, Cone, Glints, Puffs, Rays, puddle } from "./beams.ts";
 import { Building } from "./building.ts";
-import { BACK, Ride, policeCar, roofLights, seatsOf } from "./cars.ts";
+import { BACK, Ride, policeCar, roofLights } from "./cars.ts";
 import { Finale } from "./finale.ts";
 import { place as light } from "./glow.ts";
 import { filmed } from "./street.ts";
@@ -195,6 +195,15 @@ export class View {
     this.rides.forEach((r, i) => {
       const c = state.cars[i];
       if (!c) return;
+      // Crews can grow or shrink before the alarm sets the final seat count.
+      if (r.car.seats !== c.seats) {
+        const car = new Ride(TEAM_COLORS[i + 1], i % 4, c.seats);
+        car.body.add(r.pile);
+        drop(r.car.obj);
+        this.scene.add(car.obj);
+        r.car = car;
+        r.crew = [];
+      }
       const k = Math.abs(c.s - r.s) > 5 ? 1 : 1 - Math.exp(-18 * dt), alarm = state.stage === "alarm" && state.phase === "playing";
       r.s += (c.s - r.s) * k; r.tilt += ((c.side - r.side) * 6 - r.tilt) * Math.min(1, dt * 8); r.side += (c.side - r.side) * k;
       const at = this.carAt(i), o = r.car.obj; o.visible = !this.fin || this.order.includes(i);
@@ -215,7 +224,7 @@ export class View {
       if (lead && r.car.tug === 0) { const v = (lead.y - at.y) * Math.cos(at.a) - (lead.x - at.x) * Math.sin(at.a); r.way = v >= 0 ? 1 : -1; }
       const now = [...state.players].filter(([, p]) => p.seat === i + 1).map(([id]) => id), n = r.car.seats;
       if (now.length !== r.crew.filter(Boolean).length || now.some((id) => !r.crew.includes(id))) { r.crew = Array.from({ length: n }, (_, q) => (now.includes(r.crew[q]) ? r.crew[q] : "")); for (const id of now) if (!r.crew.includes(id)) { const q = r.crew.indexOf(""); if (q >= 0) r.crew[q] = id; } }
-      if (c.who && lead) { const q = r.crew.indexOf(c.who), door = r.way > 0 ? n - 1 : 0; if (q >= 0 && q !== door) { [r.crew[q], r.crew[door]] = [r.crew[door], r.crew[q]]; } }
+      if (c.who && lead) { const q = r.crew.indexOf(c.who), door = r.way > 0 ? Math.min(n, 3) - 1 : 0; if (q >= 0 && q !== door) { [r.crew[q], r.crew[door]] = [r.crew[door], r.crew[q]]; } }
       r.car.tug = c.who && c.tug > 0 && alarm ? r.way : 0;
       r.car.show((q) => !!r.crew[q], alarm, this.now);
       r.car.step(dt, alarm ? 1 : 0, alarm ? 0.35 + 0.65 * Math.min(1, now.length / n) : state.stage === "door" ? 1 : 0, c.gone ? 1 : 0, r.tilt + (loud ? Math.sin(this.now * 31 + i) * 0.02 : 0) + r.car.tug * c.tug * 0.5);
@@ -288,7 +297,7 @@ export class View {
     if (!r || !c) return { ...at, h: 0 };
     const o = r.car.obj, facing = -o.rotation.y;
     if (p.seat) {
-      const q = Math.max(0, r.crew.indexOf(id)), to = seatsOf(r.car.seats)[Math.min(q, r.car.seats - 1)];
+      const q = Math.max(0, r.crew.indexOf(id)), to = r.car.places[q];
       if (a.as[0] !== "s") a.seat = [to[0], to[1]]; else { const k = Math.min(1, pose.dt * 9); a.seat[0] += (to[0] - a.seat[0]) * k; a.seat[1] += (to[1] - a.seat[1]) * k; }
       if (alarm && c.who === id && c.tug > 0) return pulled(r.car, a.seat, r.way, c.tug, r.jerk, pose);
       if (a.kick > 0) return boot(r.car, a.seat, a.kickSide, 1 - a.kick, pose);
@@ -299,7 +308,7 @@ export class View {
       else if (alarm && c.who && c.tug > 0.05) { pose.play = "laugh"; pose.face = "grin"; }
       else if (q === 0) { pose.play = "wheel"; const g = (z: number) => r.car.body.localToWorld(new THREE.Vector3(0.66, 1.08, a.seat[1] + z)); pose.left = g(-0.16); pose.right = g(0.16); pose.face = c.gone ? "grit" : p.belt > 0.35 ? "calm" : "wide"; }
       else pose.face = c.gone ? "grin" : p.belt > 0.35 ? "grin" : "wide";
-      return { x: w.x, y: w.z, aim: scene ? this.toCamera(facing) : facing, h: 0.5 };
+      return { x: w.x, y: w.z, aim: scene ? this.toCamera(facing) : facing, h: q < 3 ? 0.5 : 0.75 };
     }
     if (p.bumper) { const v = (p.y - o.position.z) * Math.cos(facing) - (p.x - o.position.x) * Math.sin(facing); a.seat[1] += (v - a.seat[1]) * Math.min(1, pose.dt * 12); return hangs(r.car, a.seat[1], this.now, pose); }
     if (!alarm) return { ...at, h: 0 };
