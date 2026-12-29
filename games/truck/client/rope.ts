@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Country } from "../country.ts";
+import { TRAILER, type Country } from "../country.ts";
 import { boxAt } from "../drive.ts";
 import type { TruckState } from "../schema.ts";
 import { Many } from "./shapes.ts";
@@ -20,8 +20,21 @@ export class Ropes {
   /** Somebody got it, or was thrown off. */
   end(thief: string, won: boolean): void { const l = this.lines.get(thief); if (l) { l.gone = Math.max(l.gone, 1e-4); l.won = won; } }
 
+  /** Somebody at the dock pulls your trailer in, because it did not want to go by itself. */
+  private docks(state: TruckState, C: Country, trucks: Trucks, dt: number): void {
+    for (const [id, p] of state.players) {
+      const t = p.trailer ? state.trailers.get(p.trailer) : undefined, q = trucks.drivers.get(id), k = t && t.rope > 1 && p.dock >= 0 && q && q.far < 110 ? C.depots[t.to]?.docks[p.dock] : undefined, end = k && q && boxAt(q.seen, -TRAILER.back);
+      if (!k || !end || Math.hypot(end.x - k.x, end.y - k.y) > 17) { this.pulled.delete(id); continue; }
+      const on = (this.pulled.get(id) ?? 0) + dt, h = C.height(k.x + Math.cos(k.a) * 3, k.y + Math.sin(k.a) * 3); this.pulled.set(id, on);
+      // Hauled in hand over hand.
+      const f = Math.min(1, on / (THROW * 1.6)), pull = q.seen.v < -0.4 ? 0.55 + 0.3 * Math.sin(this.t * 9) : 0.15;
+      A.set(k.x, h + 1.7, k.y); B.set(end.x, C.height(end.x, end.y) + 1.3, end.y).lerp(A, 1 - f); B.y += Math.sin(f * Math.PI) * 2.4; this.draw(A, B, 0.9 * (1 - pull), 0.03, C1.set("#ffd34d"), 1.25);
+    }
+  }
+  private pulled = new Map<string, number>();
+
   update(state: TruckState, C: Country, trucks: Trucks, me: string, dt: number): void {
-    this.t += dt;
+    this.t += dt; this.docks(state, C, trucks, dt);
     for (const [id, p] of state.players) {
       const v = state.players.get(p.what), d = trucks.drivers.get(id), q = trucks.drivers.get(p.what); if (!(p.tug > 0) || !v || p.trailer || v.thief !== id || !d || !q || d.far > 150) continue;
       let l = this.lines.get(id); if (!l || l.gone > 0) this.lines.set(id, (l = { t: 0, tug: 0, gone: 0, won: false, x: 0, y: 0, z: 0, creak: 0 }));
@@ -38,13 +51,16 @@ export class Ropes {
         // Won: the trailer comes along on it. Lost: it whips back.
         const g = l.gone / SNAP; k = 1 - bend(g); up = l.won ? 0 : Math.sin(g * Math.PI) * 2.6; sag = l.won ? 0.2 : 1.4; shiver = 0.35 * (l.won ? 0 : 1);
       }
-      B.lerp(A, 1 - k); B.y += up; C1.copy(CREAM).lerp(RED, Math.min(1, l.tug * 1.15)); P.copy(A);
-      for (let i = 1; i <= PARTS; i++) {
-        const f = i / PARTS, mid = 4 * f * (1 - f), w = Math.sin(this.t * 61 + i * 2.1) * shiver * mid; Q.lerpVectors(A, B, f); Q.y += -sag * mid + w; Q.x += w * 0.6;
-        S.subVectors(Q, P); const long = S.length(); R.setFromUnitVectors(UP, S.normalize()); this.parts.put(M.compose(P, R, S.set(1 + l.tug * 0.35, long, 1 + l.tug * 0.35)), C1); P.copy(Q);
-      }
-      this.hooks.put(M.compose(B, R, S.set(1, 1, 1)));
+      B.lerp(A, 1 - k); B.y += up; this.draw(A, B, sag, shiver, C1.copy(CREAM).lerp(RED, Math.min(1, l.tug * 1.15)), 1 + l.tug * 0.35);
     }
     this.parts.end(); this.hooks.end();
+  }
+  private draw(A: THREE.Vector3, B: THREE.Vector3, sag: number, shiver: number, color: THREE.Color, fat: number): void {
+    P.copy(A);
+    for (let i = 1; i <= PARTS; i++) {
+      const f = i / PARTS, mid = 4 * f * (1 - f), w = Math.sin(this.t * 61 + i * 2.1) * shiver * mid; Q.lerpVectors(A, B, f); Q.y += -sag * mid + w; Q.x += w * 0.6;
+      S.subVectors(Q, P); const long = S.length(); R.setFromUnitVectors(UP, S.normalize()); this.parts.put(M.compose(P, R, S.set(fat, long, fat)), color); P.copy(Q);
+    }
+    this.hooks.put(M.compose(B, R, S.set(1, 1, 1)));
   }
 }

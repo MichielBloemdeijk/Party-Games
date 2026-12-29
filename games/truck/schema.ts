@@ -57,6 +57,7 @@ export const Trailer = schema({
   woke: t.uint8().default(0), // how often a giraffe woke up
   steals: t.uint8().default(0), // how often it was stolen. Every time makes it worth more
   rush: t.uint8().default(0), // seconds in which it pays extra, because somebody wants it right now. 0 when nobody does
+  rope: t.uint8().default(0), // how often parking it went wrong. The dock helps more every time, and from the second time on somebody pulls it in
 }, "TruckTrailer");
 export type Trailer = SchemaType<typeof Trailer>;
 
@@ -130,7 +131,7 @@ export type Fx =
     /** A yard wants this one load right now, within `n` seconds. `id` is the trailer. Then somebody brought it (`by`), or it was too late. */ | "order" | "ordered" | "late"
     /** Whoever pulls the golden load gets `n` dollars every second. */ | "shine"
     /** Picked up a coin of `n` dollars. A thief got `n` at once, or somebody ran into your road block. */ | "coin" | "cash" | "block"
-    /** A load is ruined and flies apart. `n` is what you still get. The victim shook off the thief `by`. */ | "burst" | "shake"; id: string; by: string; x: number; y: number; n: number }
+    /** A load is ruined and flies apart. `n` is what you still get. It nearly did. Two times it did not fit, so the dock throws a rope. The victim shook off the thief `by`. */ | "burst" | "fright" | "rope" | "shake"; id: string; by: string; x: number; y: number; n: number }
   /** A load is delivered. `grade` is 0 to 100, -1 when it was only left there, or `NOSE` when it was driven in the wrong way around. The pay is base, times what is left, times the parking, times the weather, times `calm` for a giraffe that slept all the way. */
   | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number; base: number; left: number; park: number; extra: number; calm: number };
 

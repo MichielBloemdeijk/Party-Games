@@ -7,7 +7,7 @@ import { Cargo } from "./cargo.ts";
 import { Contacts } from "./contacts.ts";
 import { Purse } from "./coins.ts";
 import { countryOf, YARD, type Country, type Depot } from "./country.ts";
-import { dockAt, gradeOf, gripOf, stepRig, tame, type DriveWorld, type Parking } from "./drive.ts";
+import { dockAt, gradeOf, gripOf, ropeOf, stepRig, tame, type DriveWorld, type Parking } from "./drive.ts";
 import { Jobs } from "./jobs.ts";
 import { defaultContent } from "./library.ts";
 import { better, IDLE, priceFor, Player, Tale, TruckState, type Command, type Fx, type Stage, type Trailer, type Weather } from "./schema.ts";
@@ -32,6 +32,10 @@ export interface Meta extends MatchMeta {
   tired: number; knocked: number;
   /** Seconds of standing across the road, and who ran into that. */
   across: number; blocked: string[];
+  /** Was robbed, and has nothing new yet. */
+  sore: boolean;
+  /** Is nearly in a bay, and seconds of trying in this yard. */
+  tries: boolean; busy: number;
   /** Where you were a while ago, and for how long you have not got away from there. */
   nx: number; ny: number; round: number;
   /** Seconds without anything happening, what a guest still wants to pay, and until the goose in the cab hoots, and the horn or the soup works again. */
@@ -81,7 +85,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     const sim = this;
     this.drive = {
       get rules() { return sim.rules; }, get country() { return sim.country; }, get frozen() { return sim.frozen; }, get loads() { return sim.content.loads; }, get gear() { return sim.content.gear; },
-      get grip() { return gripOf(sim.state.weather); }, get wind() { return sim.state.wind; },
+      get grip() { return gripOf(sim.state.weather); }, get wind() { return sim.state.wind; }, rope: 0,
     };
     this.contentChanged();
     this.startMatch();
@@ -102,7 +106,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   // ---------------------------------------------------------------- what the core asks for
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); p.tale = new Tale(); return p; }
-  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, wx: 0, wy: 0, lost: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, tired: 0, knocked: 0, across: 0, blocked: [], nx: 0, ny: 0, round: 0, quiet: 0, tip: 0, quack: 0, toot: 0, wag: 0, wags: 0, wagAt: 0, began: false, brain: newBrain() }; }
+  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, wx: 0, wy: 0, lost: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, sore: false, tries: false, busy: 0, tired: 0, knocked: 0, across: 0, blocked: [], nx: 0, ny: 0, round: 0, quiet: 0, tip: 0, quack: 0, toot: 0, wag: 0, wags: 0, wagAt: 0, began: false, brain: newBrain() }; }
   active(p: Player): boolean { return p.alive; }
   override contentChanged(): void {
     if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
@@ -184,6 +188,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     if (!p?.inGame || !m) return;
     m.cmd = cmd;
     this.drive.onHit = (hard, x, y, part) => this.contacts.crash(id, hard, { x, y }, part, "");
+    this.drive.rope = ropeOf(this.trailerOf(p));
     if (m.sink <= 0) stepRig(p, cmd, this.drive, dt);
     p.aim = p.dir;
     if (cmd.honk && !m.was.honk) this.honk(id, p);
@@ -258,7 +263,14 @@ export class TruckSim extends Match<Player, Content, Meta> {
     if (p.trailer && this.nosed(p)) { this.jobs.deliver(id, p, null, true); return; }
     const t = this.trailerOf(p), at = t && !p.ox && !p.oy ? dockAt(p, this.country) : null, near = !!at && at.depot === t!.to && at.deep < 12 && Math.abs(at.side) < 4.5 && Math.abs(at.turn) < 1.1;
     p.dock = at && at.depot === t!.to ? at.n : -1;
-    p.grade = near ? Math.max(1, gradeOf(at!)) : 0;
+    // Pulled in on a rope is fine, but nobody calls it perfect.
+    p.grade = near ? clamp(gradeOf(at!), 1, t!.rope > 1 ? this.rules.perfectAt - 1 : 100) : 0;
+    if (near && at!.deep < 8) m.tries = true;
+    // It did not fit, or it takes for ever: the dock helps.
+    m.busy = t && this.country.ground(p.x, p.y).depot === t.to ? m.busy + dt : 0;
+    const missed = !near && m.tries, more = this.rules.rope && t && t.rope < 2 && (missed || m.busy > this.rules.rope * (1 + t.rope * 0.6));
+    if (!near) m.tries = false;
+    if (more && ++t.rope > 1) this.fx("rope", id, p);
     if (!near) { m.still = 0; return; }
     m.still = Math.abs(p.v) < 0.5 && at!.deep < 2.2 ? m.still + dt : 0;
     if ((at!.deep < 0.75 && Math.abs(at!.side) < 3.3) || m.still > 0.35) this.jobs.deliver(id, p, at as Parking);

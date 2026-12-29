@@ -240,7 +240,9 @@ export class Jobs {
     this.loose.delete(trailer);
     // Letting go and hitching again does not make it safe again.
     const was = this.past.get(trailer), guard = was?.last === id ? Math.max(0, was.safe - sim.now) : sim.loadDef(t.kind).trick === "gold" ? sim.rules.goldGuard : sim.rules.guard;
-    this.take(p, id, trailer, t, Math.max(sim.rules.calm - (sim.long - s.clock), guard));
+    // Whoever was just robbed gets the next one home in peace.
+    const m = sim.meta.get(id)!, mercy = m.sore && trailer !== s.gold ? sim.rules.mercy : 0; m.sore = false;
+    this.take(p, id, trailer, t, Math.max(sim.rules.calm - (sim.long - s.clock), guard, mercy));
     sim.fx("hitch", id, p, t.pay);
   }
   private take(p: Player, id: string, trailer: string, t: Trailer, safe: number): void {
@@ -280,11 +282,11 @@ export class Jobs {
     sim.meta.get(id)!.task = null; p.tug = 0; q.thief = "";
     if (!t) return;
     this.drop(from);
-    q.lost++;
+    q.lost++; sim.meta.get(from)!.sore = true;
     // Angry people are fast, and may take it back at once. After that it is even, or two people would do nothing else.
     const m = sim.meta.get(from)!, mine = sim.meta.get(id)!, back = mine.grudge === from && sim.now < mine.grudgeTill;
     if (!back) { m.grudge = id; m.grudgeTill = sim.now + sim.rules.revenge; q.tank = 1; }
-    mine.grudge = "";
+    mine.grudge = ""; mine.sore = false;
     if (only) { sim.fx("unhook", from, q, t.pay, id); return; }
     this.loose.delete(trailer);
     const fresh = !this.past.get(trailer)?.ids.has(id), leads = sim.ranking()[0][0] === from, gold = sim.loadDef(t.kind).trick === "gold";
@@ -310,7 +312,7 @@ export class Jobs {
   deliver(id: string, p: Player, at: Parking | null, nose = false): void {
     const sim = this.sim, R = sim.rules, t = sim.trailerOf(p), trailer = p.trailer;
     if (!t) return;
-    const grade = at ? gradeOf(at) : nose ? NOSE : -1, { pay, park, extra, calm } = deliveryPay(t, sim.state, sim.content, grade);
+    const grade = at ? Math.min(gradeOf(at), t.rope > 1 ? R.perfectAt - 1 : 100) : nose ? NOSE : -1, { pay, park, extra, calm } = deliveryPay(t, sim.state, sim.content, grade);
     this.earn(p, pay);
     p.loads++; p.best = Math.max(p.best, pay);
     if (grade >= R.perfectAt) p.perfects++; else if (grade === -1) p.tale.dumps++;
@@ -319,7 +321,7 @@ export class Jobs {
     if (trailer === sim.state.gold) sim.fx("goldgone", id, p, pay);
     if (t.rush) sim.fx("ordered", trailer, p, pay, id);
     p.trailer = p.tow = p.can = p.what = ""; p.grade = 0; p.dock = -1; p.tug = 0;
-    sim.meta.get(id)!.task = null;
+    sim.meta.get(id)!.task = null; sim.meta.get(id)!.tries = false;
     // The dock stops you. And lighter at once, so off you go.
     if (at) p.v = Math.max(p.v, -0.4);
     p.tank = Math.min(1, p.tank + (grade >= R.perfectAt ? 0.6 : 0.25));

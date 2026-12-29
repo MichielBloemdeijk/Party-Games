@@ -8,7 +8,7 @@ import { Practice } from "../../../core/client/practice.ts";
 import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { countryOf } from "../country.ts";
-import { gripOf, stepRig, type DriveWorld, type Rig } from "../drive.ts";
+import { gripOf, ropeOf, stepRig, type DriveWorld, type Rig } from "../drive.ts";
 import { store } from "../library.ts";
 import { lessonOf, stepOf } from "../practice.ts";
 import { IDLE, Input, PREDICTED, type Command, type Fx, type Player, type TruckState } from "../schema.ts";
@@ -73,6 +73,7 @@ let mine: any = null, last = performance.now(), gas = 0;
 const world: DriveWorld = {
   get rules() { return content!.world.main; }, get country() { return country(); }, get frozen() { return state.phase !== "playing" || state.stage !== "shift"; },
   get loads() { return content!.loads; }, get gear() { return content!.gear; }, get grip() { return gripOf(state.weather); }, get wind() { return state.wind; },
+  get rope() { return ropeOf(state.trailers.get(state.players.get(me)?.trailer ?? "")); },
 };
 const glide = new Glide(), steady = new Steady(), pickup = new Pickup(); view.scene.add(pickup.obj);
 const exact = (p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), dir: predict.value(p, "dir"), tail: predict.value(p, "tail"), ox: predict.value(p, "ox"), oy: predict.value(p, "oy"), sway: predict.value(p, "sway"), v: predict.value(p, "v"), steer: predict.value(p, "steer"), burn: p.burn });

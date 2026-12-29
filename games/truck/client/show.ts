@@ -178,6 +178,9 @@ export class Show {
     else if (f.k === "flash") { F.glow(f.x, h + 4.4, f.y, 14, "#ffffff", 0.22, 3); F.star(f.x, h + 4.4, f.y, 5, "#ffffff", 0.12); }
     else if (f.k === "paid") { const top = f.grade >= 90; this.arrivals.start(f, me, C); K.cheer(f.id, top ? 3 : 1.4); F.ring(f.x, f.y, top ? 9 : 5, top ? "#ffd34d" : "#7dff8f", 0.6, h + 0.2); F.confetti(f.x, h + 3, f.y, top ? 90 : f.grade >= 62 ? 40 : 14); if (top) for (let i = 0; i < 8; i++) D.add("star", f.x, h + 3, f.y, { up: 11, wild: 5, life: 2.2 }); if (mine) { F.shake(0.18); this.feel.punch(0.4); } }
     else if (f.k === "burst") this.burst(f, me, h);
+    // It holds, only just: everything on it jumps, and so do you.
+    else if (f.k === "fright") { const L = K.loads, at = N.makeRotationY(-(K.drivers.get(f.id)?.seen.tail ?? 0)).setPosition(f.x + Math.cos(K.drivers.get(f.id)?.seen.tail ?? 0) * 4.6, h, f.y + Math.sin(K.drivers.get(f.id)?.seen.tail ?? 0) * 4.6), kind = f.by; if (kind) this.loss(L.looks(kind), L.tint(kind), software ? 1 : 3, at.clone(), K.drivers.get(f.id)?.seen.v ?? 0); K.jolt(f.id, 6); K.knock(f.id, 10); F.ring(f.x, f.y, 6, "#ffffff", 0.35, h + 0.3); F.star(f.x, h + 4.6, f.y, 3, "#fff3c0", 0.16); if (mine) { F.shake(0.25); this.feel.hit(0.06); } }
+    else if (f.k === "rope") { F.ring(f.x, f.y, 5, "#ffd34d", 0.4, h + 0.3); if (mine) this.feel.punch(0.12); }
     else if (f.k === "coin") { F.star(f.x, h + 1.4, f.y, 1.1, "#ffe27a", 0.14); F.sparks(f.x, h + 1.2, f.y, 5, "#ffd34d", { speed: 4, up: 6, size: 0.07 }); }
     else if (f.k === "cash" || f.k === "block") { K.cheer(f.id, 1); const q = this.on(f.id, 1, 3.4, 0); if (q) for (let i = 0; i < 6; i++) D.add("star", q.x, q.y, q.z, { up: 9, wild: 4, size: 0.75, life: 1.3 }); }
     // The victim got loose: the thief is thrown off, and shakes his head about it.

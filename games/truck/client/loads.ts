@@ -101,7 +101,7 @@ function jelly(color: string, max: number): Kit {
   return { parts: [plate, floor, cherry, calm, panic], put(p) {
     const m = p.mem, n = Math.max(1, Math.round(p.left * 5)), lean = p.sway + m.b.to(m.bounce.x * 3 - m.pull * 0.0, p.dt), nod = m.a.to(-m.pull * 0.035, p.dt), puff = Math.sin(p.t * 3 + m.seed) * 0.02 + m.c.to(m.bounce.x * 0.6, p.dt), h = 0.58 * (1 + puff);
     plate.put(at(p, MID, FLOOR, 0)); let z = 0, x = 0, y = FLOOR + 0.12;
-    const worried = Math.abs(lean) > 0.55 || p.left < 0.25;
+    const worried = Math.abs(lean) > 0.55 || p.left < 0.42;
     for (let i = 0; i < n; i++) {
       const s = 1 - i * 0.115, tz = lean * 0.11 * i, tx = -nod * 0.1 * i, w = 1 - puff * 0.5 + Math.sin(p.t * 11 + i * 1.3) * 0.012 * (1 + Math.abs(lean) * 3);
       M.copy(p.at).multiply(O.makeTranslation(MID + x, y, z)).multiply(O.makeRotationX(tz)).multiply(O.makeRotationZ(tx)); H.copy(M); floor.put(M.multiply(O.makeScale(s * w, 1 + puff, s * w)), tint.copy(base).offsetHSL(i * 0.028, 0, i * 0.035));

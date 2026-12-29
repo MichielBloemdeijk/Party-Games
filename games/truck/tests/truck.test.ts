@@ -10,7 +10,7 @@ import { TruckSim } from "../sim.ts";
 import { driver } from "./driver.ts";
 import { C, content, DT, game, onMain, rig } from "./game.ts";
 
-const world: DriveWorld = { rules: content.world.main, country: C, frozen: false, loads: content.loads, gear: content.gear, grip: 1, wind: 0 };
+const world: DriveWorld = { rules: content.world.main, country: C, frozen: false, loads: content.loads, gear: content.gear, grip: 1, wind: 0, rope: 0 };
 const drive = (p: Rig, seconds: number, input: Partial<Command> | ((t: number) => Partial<Command>), w = world, each?: () => void) => { for (let t = 0; t < seconds - 1e-9; t += DT) { stepRig(p, { ...IDLE, ...(typeof input === "function" ? input(t) : input) }, w, DT); each?.(); } return p; };
 
 // ---------------------------------------------------------------- driving
