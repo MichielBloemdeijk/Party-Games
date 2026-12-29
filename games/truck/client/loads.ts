@@ -196,6 +196,7 @@ export class Loads {
       for (const p of kit.parts) this.obj.add(...p.meshes);
     }
   }
+  tint(kind: string): string { return this.defs[kind]?.loadColor ?? "#ffffff"; }
   looks(kind: string): string { return this.defs[kind]?.looks ?? ""; }
   put(kind: string, p: LoadPose): void {
     const kit = this.kits.get(kind), d = this.defs[kind]; if (!kit || !d) return;
