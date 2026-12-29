@@ -61,9 +61,9 @@ export class Company {
     }
     if (p.guest) {
       const r = this.rider(`in ${id}`, p.guest, content), w = Math.sin(this.t * 7), out = Math.min(1, (r.t += dt) * 1.6), wind = Math.min(1, Math.abs(d.seen.v) / 22); r.who.body.obj.visible = true; r.who.suit.simple(d.far > 22); r.who.stand(dt, 0, false, 1.45);
-      // Hangs out of the window up to the waist, arms in the air, and loves it. Not when the truck leans that way.
+      // Stands on the step of the door, arms in the air, and loves it. From behind you see it next to the biggest load. Not when the truck leans that way.
       r.who.arm(1, [1, 0.35, 0.1 - wind * 0.5], [1, 0.9 + w * 0.6, -wind * 0.4]); r.who.arm(-1, [1, 0.35, 0.1 - wind * 0.5], [1, 0.9 - w * 0.6, -wind * 0.4]);
-      r.who.at(M.copy(d.cab).multiply(T.makeTranslation(B.seat + 0.12, B.roof - 1.62, 0.36 + 0.5 * out)).multiply(T.makeRotationX(0.75 * out + d.lean.x * 1.5 + w * 0.05)).multiply(T.makeRotationZ(wind * 0.2)));
+      r.who.at(M.copy(d.cab).multiply(T.makeTranslation(B.seat + 0.1, B.roof - 1.62 + 0.62 * out, 0.36 + 1.12 * out)).multiply(T.makeRotationX(0.4 * out + d.lean.x * 1.5 + w * 0.05)).multiply(T.makeRotationZ(wind * 0.2)));
     }
   }
 }
