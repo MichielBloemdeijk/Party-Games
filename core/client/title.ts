@@ -248,7 +248,7 @@ const onGames = () => page === "free" && !full && !invited() && !openPane();
 steer({
   root: () => loginOpen() ?? openPane() ?? invited() ?? (!routes.hidden ? routes : full ? box : page ? pages[page] : null),
   first: () => loginOpen()?.querySelector<HTMLElement>("button") ?? openPane()?.querySelector<HTMLElement>(".close") ?? (!routes.hidden ? vote : page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? browser.first : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null),
-  back: close, way: (w) => onGames() && browser.way(w), turn: (d) => { if (onGames()) browser.turn(d); },
+  back: close, way: (w) => onGames() && browser.way(w),
 });
 dress();
 if (back) { begun = true; tune.play(); void whoAmI().then(() => { signIn.hidden = loggedIn(); }); }

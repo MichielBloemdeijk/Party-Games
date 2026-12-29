@@ -43,7 +43,7 @@ export class Browser {
     this.people = this.groups.map(() => el("i"));
     this.tabs = this.groups.map((g, i) => el("button", { className: "set", onclick: () => { if (i === this.group) return; menuSounds.press(); this.turnTo(i); } }, el("b", {}, g.name), el("small", {}, g.say), this.people[i]));
     this.root = el("section", { className: `browse ${here ? "inside flat" : "free"}` },
-      el("div", { className: "top" }, ...(on.back ? [el("button", { className: "candy round back", ariaLabel: "Back", tip: "Main menu", onclick: () => on.back!() }, icon(LEFT))] : []), el("div", { className: "sets" }, ...this.tabs)),
+      el("div", { className: "top" }, ...(on.back ? [el("button", { className: "candy round back", ariaLabel: "Back", tip: "Main menu", onclick: () => on.back!() }, icon(LEFT))] : []), el("div", { className: "sets pad-tabs" }, ...this.tabs)),
       this.shelf, el("div", { className: "chosen" }, this.cover, el("div", { className: "about" }, this.name, this.about, this.busy), this.play));
     this.fill();
     addEventListener("resize", () => this.pave());

@@ -23,7 +23,7 @@ export class Picker {
   readonly root = el("div", { className: "picker" });
   private content?: object;
   private step: Step = "round"; private now!: Picked; private fresh = true; private came = false; /** The same screen as in the main menu. */ private browser?: Browser; private key = "";
-  private tabs = el("div", { className: "steps" }); private buttons: Partial<Record<Step, HTMLButtonElement>> = {}; private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" }); private teams = el("div", { className: "sides" }); /** A card that does not go with the teams, and that somebody wants to know more about. */ private asked = "";
+  private tabs = el("div", { className: "steps pad-tabs" }); private buttons: Partial<Record<Step, HTMLButtonElement>> = {}; private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" }); private teams = el("div", { className: "sides" }); /** A card that does not go with the teams, and that somebody wants to know more about. */ private asked = "";
   private act: { mode(id: string): void; level(id: string): void; /** Everybody goes to another game, and maybe to one round of it. */ travel(game: string, mode?: string): void; /** Other teams, and maybe what somebody wants to play with those. */ split(split: number, more?: { mode?: string; level?: string }): void; done(): void };
 
   constructor(act: Picker["act"], private labels: Partial<Record<Step, string>> = {}) { this.act = act; this.root.append(this.tabs, this.teams, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall); }
