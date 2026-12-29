@@ -106,14 +106,16 @@ Splats in one life earn rewards, in the modes where you respawn:
 | Streak | Reward | |
 | --- | --- | --- |
 | 3 | UAV | Shows where enemies are, through walls, for you or your whole team. It lasts 8 seconds, also when you are splatted |
-| 5 | Paint Drop (Z) | A crate with a faster reload and an extra grenade (a bigger magazine for classes without one). Anybody can take it |
+| 5 | Paint Drop (Z) | A crate that fills your marker and has a random other kill streak, never a nuke. The lower ones are a bit more likely. Anybody can take it |
 | 7 | Sentry (X) | Shoots enemies for 25 seconds. Paint, grenades and dashes break it |
 | 9 | Airstrike (G) | Balloons along a line. The ground shows where, and roofs protect |
+| 10 | Missile Strike (B) | A missile falls from high above and goes where you look. You see where enemies are. Hold the shoot button to dive. Your own body stays behind, so hide first. A roof protects you from it |
 | 11 | Paint Rain | Ten seconds of drops over the whole field |
 | 13 | Golden Marker | Shoots faster, but everybody sees that you have it |
+| 14 | Heli (N) | You hover above the field with a machine gun for 25 seconds, or until you press N again. It takes 900 damage to shoot you down, and more when there are over five enemies. That counts as a splat. You land where you called it |
 | 16 | Nuke | Wins the match, or the round when a mode has more than one |
 
-Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike or rain does. Ending a streak of 8 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the nuke's animation is in `client/nuke.ts`.
+Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike, missile, rain or heli does. No more than two helis fly at the same time, and you cannot call one while you carry a flag. In realistic modes a heli still takes more than one hit, but it shoots slower. Ending a streak of 8 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the models of the sentry, missile and heli in `client/machines.ts`, and the nuke's animation is in `client/nuke.ts`.
 
 ## Coming back to life
 

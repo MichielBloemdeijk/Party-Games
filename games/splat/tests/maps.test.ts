@@ -3,10 +3,12 @@ import { zoneSpots } from "../goals.ts";
 import { apartness, judge, kindOf, layoutOf, type Layout } from "../layout.ts";
 import { buildField, fieldOf, findPath, nodeAt, nodeSpot } from "../level.ts";
 import { defaultContent } from "../library.ts";
+import { RIDE } from "../move.ts";
 import { roomsOf } from "../rooms.ts";
 import { IDLE, type Command } from "../schema.ts";
 import { PaintSim } from "../sim.ts";
 import { castRay } from "../solids.ts";
+import { HELD, bitOf } from "../streaks.ts";
 import { terrainOf } from "../terrain.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
@@ -80,4 +82,27 @@ test("the golden marker lies where people can get it, also below a roof", () => 
     const at = (sim.rewards as unknown as { middle(): { x: number; y: number; z: number } }).middle(), from = f.starts[1][0], node = nodeAt(f, at.x, at.y, at.z);
     expect(Math.abs(terrainOf(f).z[node] - at.z), id).toBeLessThan(0.3); expect(findPath(f, nodeAt(f, from.x, from.y, 0), node), id).not.toBeNull();
   }
+});
+
+describe("below the roof of a house", () => {
+  /** `a` stands outside, `b` in the room. */
+  function game(calls: "a" | "b", what: "missile" | "heli") {
+    const content = defaultContent(); content.levels.test = { ...content.levels.speedball, map: HOUSE.join("\n"), mirror: false }; content.world.main.spawnShield = content.modes.splatrace.countdown = 0;
+    const sim = new PaintSim({ content, rng: rngFrom(3) }); sim.setLevel("test"); for (const id of ["a", "b"]) { sim.addPlayer(id, id); sim.enter(id); }
+    sim.setMode("splatrace"); const p = (id: string) => sim.state.players.get(id)!, at = { z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, air: 0 };
+    Object.assign(p("a"), at, { x: -7, y: -4 }); Object.assign(p("b"), at, { x: 0, y: 0 }); p(calls).held = bitOf(what);
+    const step = (cmd: Partial<Command>) => { for (const id of ["a", "b"]) sim.apply(id, { ...IDLE, ...(id === calls ? cmd : {}) }, DT); sim.tick(DT); };
+    step({ use: HELD.indexOf(what) + 1 }); return { sim, p, step };
+  }
+  test("a missile does not reach you", () => {
+    const { sim, p, step } = game("a", "missile"); expect(sim.state.missiles.size).toBe(1);
+    for (let i = 0; i < 900 && sim.state.missiles.size; i++) { const m = sim.state.missiles.get("a")!; step({ a: true, aim: Math.atan2(-m.y, -m.x), pitch: Math.atan2(-m.z, Math.hypot(m.x, m.y)) }); }
+    expect(sim.state.missiles.size).toBe(0); expect(p("b")).toMatchObject({ falls: 0, hp: 100 });
+  });
+  test("you can call a heli, and you come back there", () => {
+    const { sim, p, step } = game("b", "heli"); for (let i = 0; i < 120; i++) step({ mx: 1 });
+    expect(p("b").ride).toBe(RIDE.heli); expect(p("b").z).toBeGreaterThan(8);
+    for (let i = 0; i < 60 * sim.content.streaks.main.heliTime; i++) step({});
+    expect(p("b")).toMatchObject({ ride: RIDE.none, x: 0, y: 0 }); expect(p("b").z).toBeLessThan(0.1);
+  });
 });

@@ -80,6 +80,20 @@ body.hurting #goggles::after { content: ""; position: absolute; inset: 0; box-sh
 .hp.hit::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; background: white; animation: knock .25s ease-out forwards; }
 @keyframes knock { from { scale: 1.15 1.6; } to { opacity: 0; } }
 #uav { position: absolute; top: calc(var(--safe-t) + 60 * var(--u)); left: 50%; padding: 3px 14px; border-radius: 7px; background: #7dff8f; color: var(--ink); border: 3px solid var(--ink); transform: skewX(-9deg); font: 900 calc(16 * var(--u))/1.1 var(--title); text-transform: uppercase; }
+/* What you steer: the time or the height that is left, and what the keys do. */
+#craft { position: absolute; left: 50%; translate: -50% 0; top: calc(var(--safe-t) + 60 * var(--u)); display: grid; justify-items: center; gap: calc(5 * var(--u)); font-family: var(--title); color: #fff; }
+#craft[hidden] { display: none; }
+#craft b { font-size: calc(34 * var(--u)); line-height: 1; font-weight: 900; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; font-variant-numeric: tabular-nums; }
+#craft i { width: calc(190 * var(--u)); height: calc(14 * var(--u)); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(5 * var(--u)); transform: skewX(-9deg); background: linear-gradient(var(--c), var(--c)) 0 / var(--left) 100% no-repeat, #1c2760; }
+#craft small { padding: calc(3 * var(--u)) calc(10 * var(--u)); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(6 * var(--u)); background: #fff; color: var(--ink); font: 900 calc(14 * var(--u))/1 var(--title); text-transform: uppercase; white-space: nowrap; }
+#craft.soon b { color: #ff9f90; } #craft.soon i { --c: #ff5a4f !important; }
+body:has(#goals:not([hidden])) #craft { top: calc(var(--safe-t) + 97 * var(--u)); }
+/* What is said goes below the middle, or it covers how far you still have to go. */
+body:has(#craft:not([hidden])) #gh .gh-calls { top: 60%; }
+@media (max-width: 560px) { body:has(#craft:not([hidden])) #gh .gh-calls { top: 34%; } body.touch #craft { top: calc(var(--safe-t) + 196 * var(--u)); } }
+/* The camera of a missile: corners around the picture, and darker at the edge. */
+body.steers #hud::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, #0000 48%, #0b103099 100%); }
+body.steers #hud::after { content: ""; position: absolute; left: 50%; top: 50%; width: 46vmin; height: 46vmin; translate: -50% -50%; --k: #ffffffd0; background: linear-gradient(var(--k), var(--k)) 0 0 / 5vmin 4px, linear-gradient(var(--k), var(--k)) 0 0 / 4px 5vmin, linear-gradient(var(--k), var(--k)) 100% 0 / 5vmin 4px, linear-gradient(var(--k), var(--k)) 100% 0 / 4px 5vmin, linear-gradient(var(--k), var(--k)) 0 100% / 5vmin 4px, linear-gradient(var(--k), var(--k)) 0 100% / 4px 5vmin, linear-gradient(var(--k), var(--k)) 100% 100% / 5vmin 4px, linear-gradient(var(--k), var(--k)) 100% 100% / 4px 5vmin; background-repeat: no-repeat; }
 .ping { position: absolute; left: 0; top: 0; }
 .ping::before { content: ""; position: absolute; width: 16px; height: 16px; margin: -8px; rotate: 45deg; border: 4px solid currentColor; background: #0006; box-shadow: 0 0 0 2px #0b1030; }
 #hint { position: absolute; left: 50%; top: 62%; padding: 8px 24px 10px; font: 900 calc(24 * var(--u))/1.1 var(--title); color: var(--ink); background: #ffc94d; border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); transform: skewX(-9deg); animation: up .4s; }
@@ -189,7 +203,7 @@ body.finale .gh-menu { opacity: 0; }
 /* ---- the nuke */
 #alarm { position: absolute; top: 16%; left: 0; right: 0; display: grid; justify-items: center; font-family: var(--title); color: #fff; } #alarm b { font-size: calc(96 * var(--u)); line-height: 1; font-weight: 900; text-transform: uppercase; transform: skewX(-9deg); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; text-shadow: 0 .08em 0 var(--ink); color: #ff5a4f; } #alarm span { margin-top: 6px; padding: 4px 18px; font: 900 calc(22 * var(--u))/1.1 var(--title); color: var(--ink); background: #fff; border: calc(3 * var(--u)) solid var(--ink); border-radius: 7px; transform: skewX(-9deg); } #alarm.beat b { animation: gh-beat .38s var(--slam); }
 body.nuke .gh-calls { top: 32%; } body.nuke #hud::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 160px #ff2020aa; animation: pulse .5s infinite alternate; }
-body.film :is(#me, #jar, #cross, #plates, #goggles, #hint, #touch, #fell, #uav, #fps) { display: none !important; } body.film #gh > :not(.gh-end, .gh-confetti) { display: none; }
+body.film :is(#me, #craft, #jar, #cross, #plates, #goggles, #hint, #touch, #fell, #uav, #fps) { display: none !important; } body.film #gh > :not(.gh-end, .gh-confetti) { display: none; }
 .whiteout { position: absolute; inset: 0; animation: flash 2.2s ease-out forwards; }
 @keyframes flash { 0%, 18% { opacity: var(--most); } 100% { opacity: 0; } }
 #drips { position: absolute; inset: 0; overflow: hidden; }
@@ -205,7 +219,7 @@ body.soon #gh .gh-how, #gh[data-phase="playing"] .gh-how { opacity: 0; translate
 #gh .gh-calls { inset: 19% 0 auto; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 31%; }
 
 /* ---- the end: first the last splat, then the blocks */
-body.finale :is(#me, #jar, #cross, #plates, #touch, #fell, #uav, #hint, #fps), body.finale #gh :is(.gh-board, .gh-feed, .gh-acts, .gh-line, .gh-calls, #sides, .gh-clock) { display: none !important; }
+body.finale :is(#me, #craft, #jar, #cross, #plates, #touch, #fell, #uav, #hint, #fps), body.finale #gh :is(.gh-board, .gh-feed, .gh-acts, .gh-line, .gh-calls, #sides, .gh-clock) { display: none !important; }
 #hud::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 9vh 0 #0b1030, inset 0 -9vh 0 #0b1030; opacity: 0; transition: opacity .25s; z-index: -1; } body.replay:not(.blocks, .film) #hud::after { opacity: 1; }
 #stage { position: absolute; inset: 0; font-family: var(--title); color: #fff; } #stage b, #stage em { font-style: normal; font-weight: 900; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; }
 #stage .won { position: absolute; top: calc(var(--safe-t) + 10 * var(--u)); left: 50%; translate: -50% 0; display: grid; justify-items: center; width: max-content; max-width: 96vw; animation: gh-stamp .4s var(--slam); } #stage .won b { font-size: calc(104 * var(--u)); line-height: 1; text-transform: uppercase; transform: skewX(-9deg); color: var(--c); text-shadow: 0 .07em 0 var(--ink); white-space: nowrap; } #stage .won b.long { font-size: calc(72 * var(--u)); }
