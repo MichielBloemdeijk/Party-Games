@@ -54,6 +54,8 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   tick(dt: number): void;
   /** What the laws of core/shared/lawbook.ts have to know about this game. Without it, only the ones that touch nobody work. */
   law?: LawHooks;
+  /** Extra public information for a big screen, like the map after it opens. Returns a way to stop listening. */
+  publicView?(show: (data: unknown) => void): () => void;
   /** Only for games with bot difficulties. */
   setBotLevel?(id: string): void;
   /** Only for turn-based games, which get orders instead of inputs. */

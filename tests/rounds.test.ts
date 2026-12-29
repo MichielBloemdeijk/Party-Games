@@ -67,6 +67,31 @@ test("a borrowed Flare round leaves the saved campaign and its replies alone", a
   expect(readFileSync(file, "utf8")).toBe(original);
 }, 30_000);
 
+test("a TV follows a borrowed round without a seat, a vote or a say in the start", async () => {
+  const { room } = await start(order());
+  let started = 0, stopped = 0;
+  room.sim.publicView = (send: (message: string) => void) => {
+    started++; send("public picture");
+    return () => { stopped++; };
+  };
+  const display = await server.connectTo(room, { uid: "", watch: true });
+  const messages: string[] = [];
+  display.onMessage("*", () => {});
+  display.onMessage("screen", (m: string) => messages.push(m));
+  display.send("screen"); display.send("screen");
+  display.send("profile", { name: "TV", ready: true }); display.send("enter"); display.send("claim");
+  await until(() => messages.length);
+  expect([started, messages, room.started, room.ids.size, room.state.players.size]).toEqual([1, ["public picture"], false, 0, 1]);
+  const ann = await join_(room, "ann");
+  ann.send("screen");
+  await join_(room, "bob"); await until(() => room.started);
+  await expect.poll(() => (display.state as any).players.size).toBe(3);
+  display.send("match", { lobby: true });
+  await display.leave(); await until(() => stopped === 1);
+  expect([started, room.ids.size, room.state.phase]).toEqual([1, 2, "countdown"]);
+  await finish(room);
+}, 30_000);
+
 test("a round brings its own people and bots, leaves the normal room alone, and says who came where", async () => {
   const normal = await server.createRoom("crumble", {}), before = JSON.stringify([(normal.state as any).phase, (normal.state as any).mode, (normal.state as any).players.size]);
   const { room } = await start(order({ laws: ["huge"], level: "donut" })), s = room.state;

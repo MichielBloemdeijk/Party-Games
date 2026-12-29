@@ -3,23 +3,37 @@ import { ROUND_OVER } from "../shared/round.ts";
 import type { Trip } from "../shared/trip.ts";
 import { $, el } from "./dom.ts";
 import { GAMES, overview } from "./games.ts";
-import { roomOf } from "./session.ts";
+import { roomOf, roundOver } from "./session.ts";
 
 // For the pages of long games, which play rounds of other games and can be shown on a big screen.
 
 /** Joins only to look, for a big screen that everybody can see. Keeps trying, and loads the page again after a restart. */
 export async function joinToWatch(game: string): Promise<Room> {
   document.body.classList.add("watch");
+  const round = new URLSearchParams(location.search).get("round");
   const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
   for (;;) {
     try {
-      const room = await client.join(roomOf(game), { uid: "", watch: true });
+      const display = { uid: "", watch: true };
+      const room = await (round ? client.joinById(round, display) : client.join(roomOf(game), display));
       room.reconnection.enabled = false;
       room.onMessage("*", () => {});
-      room.onLeave(() => { const back = setInterval(async () => { if ((await overview())?.games[roomOf(game)]) { clearInterval(back); location.reload(); } }, 1000); });
+      let over = false;
+      if (round) room.onMessage("over", () => { over = true; roundOver(); });
+      room.onLeave(() => {
+        if (over) return;
+        const back = setInterval(async () => { if ((await overview())?.games[roomOf(game)]) { clearInterval(back); location.reload(); } }, 1000);
+      });
       $("banner").textContent = "";
       return room;
-    } catch { await new Promise((r) => setTimeout(r, 1000)); }
+    } catch (e) {
+      if (round && /not found|locked|expired/i.test(String(e))) {
+        if (parent !== window) roundOver();
+        else $("banner").textContent = "This round is over";
+        return new Promise(() => {});
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
   }
 }
 
