@@ -14,7 +14,7 @@ import { ModernBody } from "../../../core/client/models.ts";
 import { hint, hintsNow, padOn, stick, walkHint } from "../../../core/client/pad.ts";
 import { showPractice } from "../../../core/client/practice.ts";
 import { roundMusic } from "../../../core/client/round-music.ts";
-import { askPractice, lightAt, mirror } from "../../../core/client/session.ts";
+import { lightAt, mirror } from "../../../core/client/session.ts";
 import { COUNT, PRACTICE } from "../../../core/shared/match.ts";
 import type { Lesson } from "../../../core/shared/practice.ts";
 import { TALENTS, middle, seatRoom, type Talent } from "../derby.ts";
@@ -107,8 +107,6 @@ export class DerbyView {
   private plan = el("div", { className: "plan" });
   private planKey = "";
   private home = el("div", { className: "home", hidden: true });
-  /** For somebody who knows it already, and wants to try it again. */
-  private first = el("button", { type: "button", className: "gh-try", hidden: true, onpointerdown: (e: Event) => e.stopPropagation(), onclick: () => askPractice() }, "Practise first");
   /** In practice: what to do now, with an arrow to where. */
   private hint = el("div", { className: "hint", hidden: true }, el("b"), el("i"));
   /** They used what was in a box. */
@@ -171,8 +169,6 @@ export class DerbyView {
       if (s.moved) this.last = { x: s.x, y: s.y, until: performance.now() + 700 };
     };
     addEventListener("pointerup", up); addEventListener("pointercancel", up);
-    // The button on a controller for practice, while the card asks.
-    addEventListener("pad-practise", (e) => { if (this.on && this.first.isConnected && !this.first.hidden && !this.root.hidden) { e.preventDefault(); askPractice(); } });
     addEventListener("keydown", (e) => { if (!this.on || (e.target as HTMLElement).matches?.("input, textarea, select")) return; if (e.code === "Space" || (e.code === "KeyF" && padOn())) { e.preventDefault(); if (!e.repeat) this.press(); } this.keys.add(e.code); });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     addEventListener("blur", () => { this.keys.clear(); this.stick = null; });
@@ -640,10 +636,9 @@ export class DerbyView {
     const count = Math.ceil(state.timer);
     if (state.phase === "countdown") {
       if (count !== this.was.count) { this.was.count = count; if (count <= 3 && count > 0) { this.shouted = { text: String(count), until: now + 950 }; this.big.classList.remove("go"); void this.big.offsetWidth; this.big.classList.add("go"); note(count === 3 ? 440 : 440, 0.14, "triangle"); } }
-      this.first.hidden = state.practice !== PRACTICE.offer || state.timer <= COUNT + 0.5;
       const how = count > 3 && state.practice !== PRACTICE.over;
       this.big.classList.toggle("how", how);
-      if (how) { const key = `${race}${this.hand}${hintsNow()}${this.lent}`; if (this.howKey !== key) { this.howKey = key; this.first.replaceChildren("Practise first", ...(this.hand === "pad" ? [" ", el("kbd", { className: "gh-key" }, hint("P"))] : [])); this.big.replaceChildren(el("b", {}, this.goal(race)), this.card(race), ...(this.lent ? [el("small", {}, this.lent)] : []), this.first); } this.shouted.text = ""; }
+      if (how) { const key = `${race}${this.hand}${hintsNow()}${this.lent}`; if (this.howKey !== key) { this.howKey = key; this.big.replaceChildren(el("b", {}, this.goal(race)), this.card(race), ...(this.lent ? [el("small", {}, this.lent)] : [])); } this.shouted.text = ""; }
       else { this.howKey = ""; setText(this.big, this.shouted.text); }
     } else { this.big.classList.remove("how"); this.howKey = ""; setText(this.big, this.shouted.until > now ? this.shouted.text : ""); }
     this.says = this.says.filter((s) => s.until > now);

@@ -117,4 +117,3 @@ html.framed #derby :is(.top, .place, .plan, .plate.self) { display: none; }
 #derby .do.now { animation: now .5s ease-in-out infinite alternate; }
 @keyframes nudge-up { to { transform: translateY(-5px); } }
 @keyframes now { to { scale: 1.1; box-shadow: 0 0 0 8px #ffd23f66; } }
-#derby .big .gh-try { margin-top: 12px; }

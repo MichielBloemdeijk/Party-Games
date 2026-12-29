@@ -38,7 +38,7 @@ const signed = (n: number) => n < 0 ? String(n) : `+${n}`;
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export type PanelId = "" | "ideas" | "trade" | "length" | "law" | "twist" | "goal" | "event" | "vote" | "leader" | "wonders" | "empire" | "fleets" | "plan" | "destinations";
-export interface Now { seen: Seen; front: Front | null; mine: Mine; me: string; side: number; clock: number; colors: string[]; selected: number; host: boolean; share: number; watch: boolean; /** At how many seconds left the clock of a turn gets clearer, and when the bell is near. */ warn: number; bell: number; /** The fleet you are sending somewhere, or -1. */ fleet: number; /** Only the last battle, without a war. */ battle: boolean; /** The map before a battle begins. `go`: you can still say that you are ready. `again`: practise it after all. */ begin?: { go: boolean; again: (() => void) | null } | null }
+export interface Now { seen: Seen; front: Front | null; mine: Mine; me: string; side: number; clock: number; colors: string[]; selected: number; host: boolean; share: number; watch: boolean; /** At how many seconds left the clock of a turn gets clearer, and when the bell is near. */ warn: number; bell: number; /** The fleet you are sending somewhere, or -1. */ fleet: number; /** Only the last battle, without a war. */ battle: boolean; /** The map before a battle begins. `go`: you can still say that you are ready. `again`: practise it after all. */ begin?: { go: boolean } | null }
 export interface Does { keys(): void; next(): void; home(): void; send(o: Order): void; select(i: number): void; findFleet(risk: Risk): void; share(n: number): void; whole(): void; menu(): void; help(): void; focus(side: number): void; /** Picks a fleet to send, or none with -1. */ pickFleet(i: number): void; /** To your ship, on top of the map. */ board(at?: string): void; winners(): void }
 /** What every part of the screen needs to know. */
 export interface Context extends Pick<Now, "seen" | "me" | "side" | "colors" | "selected"> {
@@ -132,7 +132,7 @@ export class WarHud {
     const writerPlayed = seen.last?.places.some((p) => p.id === war.writer);
     const go = b([ready ? "Ready " : "Go on ", el("small", {}, `${readyCount(seen)} of ${seen.are}`)], () => this.does.send({ k: "go" }), `wide main${ready ? " on" : ""}`, ready);
     if (front && stage === "finale") tagged(go, "Enter");
-    const start = n.begin && !n.begin.go ? [] : [go, ...(n.begin?.again ? [b("Practise first", n.begin.again, "wide again")] : [])];
+    const start = n.begin && !n.begin.go ? [] : [go];
     const settled = stage === "chapter" || stage === "result";
     const turn = settled ? finishedTurn(seen) : war;
 
@@ -265,7 +265,7 @@ export class WarHud {
     }
     this.parts.card.box.classList.toggle("planet-card", !front && !!p && (choosing || stage === "choose"));
     this.parts.card.box.classList.toggle("report", stage === "result");
-    this.part("card", [stage, i, route, side, n.mine, n.watch, n.share, front ? [front.act, n.begin?.go, !n.begin?.again, front.pause > 0, front.winner, front.pause > 0 ? 0 : calm(front.nodes[i], side)] : [p, S, war.pacts, war.twists, war.motion, war.comet, war.mood, war.fights, danger_.get(i), c.state.planets.map((q) => q.owner), war.sides.map((s) => [s.away, s.fleets])], seen.last, seen.go, seen.are, seen.need, seen.waited, seen.round, war.sides.map((s) => [s.stars, s.plan, s.foe, s.leader]), seen.here, war.emperor, war.standing, seen.ship, seen.homes, n.host], () => {
+    this.part("card", [stage, i, route, side, n.mine, n.watch, n.share, front ? [front.act, n.begin?.go, front.pause > 0, front.winner, front.pause > 0 ? 0 : calm(front.nodes[i], side)] : [p, S, war.pacts, war.twists, war.motion, war.comet, war.mood, war.fights, danger_.get(i), c.state.planets.map((q) => q.owner), war.sides.map((s) => [s.away, s.fleets])], seen.last, seen.go, seen.are, seen.need, seen.waited, seen.round, war.sides.map((s) => [s.stars, s.plan, s.foe, s.leader]), seen.here, war.emperor, war.standing, seen.ship, seen.homes, n.host], () => {
       const laws = (at: { law: Law; title: string; by: string }[]) => at.map((l) => tip(el("div", { className: "law" }, el("b", {}, l.title || LAWS[l.law][0]), ` ${LAWS[l.law][1]}`, ...(l.by ? [el("small", {}, `by ${of(l.by)}`)] : [])), l.title || LAWS[l.law][0], LAWS[l.law][1]));
       const who = (id: string) => el("span", { className: "who" }, dot(n.colors[c.sideOf(id)]), el("span", {}, id === me ? "You" : seen.people[id]?.name ?? "?"));
       const rest = stage === "chapter" || stage === "wait", house = rest ? war.sides[i - war.planets.length] : undefined;

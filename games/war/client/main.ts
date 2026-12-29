@@ -18,7 +18,7 @@ import { Practice } from "../../../core/client/practice.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { showPractice } from "../../../core/client/practice.ts";
 import { face as portrait } from "../../../core/client/portraits.ts";
-import { Session, askPractice, giveStake, roomOf, save, saved, startSound, table } from "../../../core/client/session.ts";
+import { Session, giveStake, roomOf, save, saved, startSound, table } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { COUNT, PRACTICE } from "../../../core/shared/match.ts";
 import { VisitBar } from "../../../core/client/visit.ts";
@@ -861,7 +861,7 @@ function frame(now: number): void {
     view.later = stage === "bell" || stage === "play";
     view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, danger: new Set(eager ? myTurn().danger.keys() : []), reach: eager ? new Set(flying >= 0 ? posts() : rules().reach(s)) : stage === "finale" && !watch ? waysBack(front, s) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: new Set(arrivals.keys()), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
     if (stage === "over" && front && !end) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
-    hud.update({ seen, front, mine, me, side: s, clock: ticks(), colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost(), begin: soon() ? { again: state.practice === PRACTICE.offer && state.timer > COUNT ? askPractice : null, go: state.practice !== PRACTICE.over && state.timer > COUNT } : null }, danger);
+    hud.update({ seen, front, mine, me, side: s, clock: ticks(), colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost(), begin: soon() ? { go: state.practice !== PRACTICE.over && state.timer > COUNT } : null }, danger);
     fold(); uncover();
   }
   if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: ticks(), colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }, headOf), isHost());

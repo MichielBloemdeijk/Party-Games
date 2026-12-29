@@ -2,7 +2,6 @@
 html.framed :is(#bar, #top, #sides, #tasks, #card, #dock, #turn, #pilot, .rules-button, .dispatch, .short-visit) { display: none !important; }
 /* Nobody walks here. */
 html:has(body.war) #practice .how > div:first-child { display: none; }
-#card .again { background: #26346f; color: #fff; }
 
 /* What to do now, right above the thing to tap. */
 .coach {
