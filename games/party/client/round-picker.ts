@@ -45,7 +45,7 @@ export function chooseRound(item: Entry, setup: Setup, index: number | undefined
   if (menu.seconds || round.laws.length) tabs.push("Rules");
   let tab = tabs[0];
   const preview = el("div", { className: "pick-preview" }), options = el("div", { className: "pick-options" });
-  const nav = el("nav", { ariaLabel: "Round settings" }), summary = el("div", { ariaLive: "polite" });
+  const nav = el("nav", { className: "pad-tabs", ariaLabel: "Round settings" }), summary = el("div", { ariaLive: "polite" });
   const accept = button(index === undefined ? "Add round" : "Save changes", () => { root.close(); done(draft); }, "candy gold");
   const back = button("Back", () => root.close(), "candy small");
   const root = el("dialog", { className: "cup-pick", ariaLabel: name + " round settings" },
