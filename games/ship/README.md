@@ -89,6 +89,8 @@ The host picks them under Mode in the menu. Everybody flies the ship they built,
 
 **Scrapyard.** Ram the others. Hard hits break off the room they hit, and every room you break is a point. The last three ships get 3, 2 and 1 points on top (`lasted`). The most points wins, and with equal points whoever lasted longer. A tap is a run-up. The ring around Ram shows when you can use it again. The nose is armour: it blocks more than half of a hit (`armour`), and all of it during a ram (`guard`), when the turquoise arc is bright. Hits on the side or the back break more (`side`). So turn your nose to whoever comes at you, and go around theirs. Good bots do that too. In a head-on crash both hits count before either ship gets repairs. Whoever has only the seat left is a pest: touch a piece of scrap to hook it, and tap to throw it. Leaving the round gives up your ship. If you come back you play as a pest. The yard gets smaller, and in the end everything rusts, so it is over in two and a half minutes.
 
+In **Leaderboards** open **Rivals** to compare finishes. In Scrapyard, whoever breaks your last room and leaves you with only a seat wins a duel against you.
+
 **Never played one of these?** Then you practise first, for as long as everybody else needs. In Toilet Race the first ring hangs right in front of you. In Scrapyard there is a ship with weak rooms to ram. Nothing in there counts, and your ship stays whole.
 
 **What your ship is good for.** It has one talent, which the game tells you at the start. A Rocket has longer boosts, a Bully hits harder, a Brick is hard to push, a Hoarder gets more out of everything, and a Darling gets hurt less.
