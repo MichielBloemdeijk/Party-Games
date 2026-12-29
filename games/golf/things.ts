@@ -90,7 +90,7 @@ const ROOM = 1;
 export const OFF_CUP = CUP + 1.5;
 const OFF_TEE = 1.3, OFF_PIPE = PIPE + 0.8;
 /** The way to the cup is looked for in steps of this size, for a ball that needs this much room around its middle. */
-const GRID = 0.5, WIDTH = 0.5;
+const GRID = 0.5, WIDTH = 0.9;
 
 interface Ground { hard: Shape[]; cols: number; rows: number; shut: Uint8Array; starts: number[]; ends: Uint8Array; pipes: { from: number[]; to: number }[]; /** The things that have a place here at all. */ room: Kind[] | null }
 const grounds = new WeakMap<Hole, Ground>();
@@ -121,20 +121,24 @@ function reaches(g: Ground, things: readonly Shape[]): boolean {
     const far = s.r + WIDTH, c0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - far) / GRID)), c1 = Math.min(cols - 1, Math.ceil((Math.max(s.ax, s.bx) + far) / GRID)), r0 = Math.max(0, Math.floor((Math.min(s.ay, s.by) - far) / GRID)), r1 = Math.min(rows - 1, Math.ceil((Math.max(s.ay, s.by) + far) / GRID));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (distance(c * GRID, r * GRID, s) < WIDTH) shut[r * cols + c] = 1;
   }
+  // 1 is a place from which there is a way, because we stop as soon as there is none. 2 is what we look at now.
   for (const start of g.starts) {
     if (seen[start]) continue;
-    const todo = [start]; let found = false; seen[start] = 1;
+    const todo = [start], now = [start]; let found = false; seen[start] = 2;
     while (todo.length) {
       const i = todo.pop()!, c = i % cols;
       if (g.ends[i]) found = true;
       for (let n = 0; n < 4; n++) {
         const to = n === 0 ? i - 1 : n === 1 ? i + 1 : n === 2 ? i - cols : i + cols;
-        if ((n === 0 && !c) || (n === 1 && c === cols - 1) || to < 0 || to >= shut.length || seen[to] || shut[to]) continue;
-        seen[to] = 1; todo.push(to);
+        if ((n === 0 && !c) || (n === 1 && c === cols - 1) || to < 0 || to >= shut.length || seen[to] === 2 || shut[to]) continue;
+        // Close to a wall a start lies outside of what an earlier one found, but it can still get there.
+        if (seen[to] === 1) { found = true; continue; }
+        seen[to] = 2; todo.push(to); now.push(to);
       }
-      for (const p of g.pipes) if (p.from.includes(i) && !seen[p.to]) { seen[p.to] = 1; todo.push(p.to); }
+      for (const p of g.pipes) if (p.from.includes(i)) { if (seen[p.to] === 1) found = true; else if (!seen[p.to]) { seen[p.to] = 2; todo.push(p.to); now.push(p.to); } }
     }
     if (!found) return false;
+    for (const i of now) seen[i] = 1;
   }
   return true;
 }
