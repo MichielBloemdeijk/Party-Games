@@ -206,8 +206,13 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     if (!this.plan.size) this.plan = null;
     return spot;
   }
+  /** Open ground, but no corners of small rooms: from there you see nothing but a wall. */
+  private static wide = new WeakMap<object, Spot[]>();
   private roomy(): Spot[] {
-    const all = this.solids(), free = this.field.open.filter((s) => !all.some((o) => o.z0 < 1.6 && pushOut(o, s.x, s.y, 0.5)));
+    const f = this.field, sight = (s: Spot, a: number) => (castRay(f.solids, s.x, s.y, 1.4, Math.cos(a) * 7, Math.sin(a) * 7, 0)?.t ?? 1) >= 1;
+    let wide = PaintSim.wide.get(f);
+    if (!wide) PaintSim.wide.set(f, (wide = f.open.filter((s) => { let row = 0; for (let i = 0; i < 26; i++) { row = sight(s, i * 0.24) ? row + 1 : 0; if (row > 2) return true; } return false; })));
+    const all = this.solids(), free = wide.filter((s) => !all.some((o) => o.z0 < 1.6 && pushOut(o, s.x, s.y, 0.5)));
     return free.length ? free : [{ x: 0, y: 0 }];
   }
   /** As far from each other as they can be, and where nobody sees anybody. */
@@ -261,9 +266,9 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   private outlook(s: Spot): number {
     const home = Math.abs(s.x) + Math.abs(s.y) < 1 ? 0 : Math.atan2(-s.y, -s.x), solids = this.solids();
     let best = home, most = -Infinity;
-    for (let i = -7; i <= 7; i++) {
+    for (let i = -7; i <= 8; i++) {
       // Three lines, because one can slip through between two walls.
-      const a = home + i * 0.4, open = Math.min(...[-0.12, 0, 0.12].map((o) => 14 * Math.min(1, castRay(solids, s.x, s.y, 1.3, Math.cos(a + o) * 14, Math.sin(a + o) * 14, 0)?.t ?? 1))), view = open - Math.abs(i) * 0.9 - (open < 7 ? 20 : 0);
+      const a = home + i * 0.4, open = Math.min(...[-0.12, 0, 0.12].map((o) => 14 * Math.min(1, castRay(solids, s.x, s.y, 1.3, Math.cos(a + o) * 14, Math.sin(a + o) * 14, 0)?.t ?? 1))), view = open - Math.abs(i) * 0.9 - (open < 7 ? 20 + (7 - open) * 4 : 0);
       if (view > most) { most = view; best = a; }
     }
     return best;

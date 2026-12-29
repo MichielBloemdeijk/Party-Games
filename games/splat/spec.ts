@@ -150,6 +150,7 @@ export const SPEC = {
     prizeLife: num(30, 1, 120),
   },
   goals: {
+    homeSafe: num(13, 0, 60, "Team modes, on fields with an S: a team comes back somewhere else when an enemy is this close to where it came back before. 0 = always at home"),
     ladderBack: num(1, 0, 10, "Gun Game: guns you lose when somebody dashes into you, or when you splat yourself"),
     lives: num(3, 1, 20, "One Ball Left: how often you can be splatted"),
     ballsBack: num(1, 0, 10, "One Ball Left: balls you get for a splat"),
@@ -178,8 +179,9 @@ export const SPEC = {
   skins: SKIN_FIELDS,
   levels: {
     name: text("New field"),
-    map: text("", "Every character is 2 by 2 units. . floor, 1 to 5 block of that height, > < ^ v slope going up that way, = bridge at height 2, P checkpoint, F flag, # wall, W wall with a window, H hedge, T tree, o and O low and tall barrel, x crate, A to D where teams start.", true),
+    map: text("", "Every character is 2 by 2 units. . floor, 1 to 5 block of that height, > < ^ v slope going up that way, = bridge at height 2, P checkpoint, F flag, S where a team can come back besides home, # wall, W wall with a window, w thin wall, d doorway, a comma for the floor of a room with a roof on it, H hedge, T tree, o and O low and tall barrel, x crate, A to D where teams start.", true),
     mirror: bool(true, "The map is one half. The other half is the same, turned around"),
+    flip: bool(false, "With mirror: the map is the left half, and the right half is its reflection. Then a lane is the same lane for both teams"),
     place: pick("skatepark", ["harbour", "skatepark", "factory", "roofs", "village", "forest"], "What it looks like, and what is around it"),
     floorColor: color("#cfcac6"),
     blockColor: color("#4f9be0"),

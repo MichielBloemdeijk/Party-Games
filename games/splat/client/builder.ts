@@ -17,11 +17,13 @@ const L = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Quaternion
 const MADE: Record<string, [Surface, Omit<SurfaceOptions, "color" | "vertexColors">]> = {
   paint: ["paint", { wear: 0.9, rough: 0.5 }], shiny: ["paint", { wear: 0.4, rough: 0.28 }], steel: ["metal", { size: 1.25, wear: 0.9, second: "#dcdce4", seam: "#7d7f8c" }], wood: ["wood", { second: "#c3ae9c", seam: "#54423a", size: 0.31, wear: 0.9 }],
   brick: ["bricks", { second: "#cdb8b0", seam: "#b9b0aa", size: 0.5, wear: 0.9 }], plaster: ["plaster", { second: "#cfc4b8", wear: 0.7, relief: 0.55 }], concrete: ["plaster", { second: "#d4d3d6", wear: 0.5, rough: 0.8, relief: 0.4 }], stone: ["bricks", { second: "#c9c6cf", seam: "#8d8a92", size: 0.72, wear: 1, relief: 1.6 }],
-  tiles: ["tiles", { second: "#e6e0da", seam: "#9a948e", size: 2, wear: 0.9 }], tar: ["plaster", { second: "#eeeef4", wear: 0.25, rough: 0.82, relief: 0.35 }], fabric: ["fabric", { size: 0.05 }], bark: ["plaster", {}], log: ["plaster", {}], leaves: ["fabric", {}], grass: ["grass", { second: "#d2dc9e" }], dirt: ["dirt", { second: "#d9c9b8" }], cobble: ["tiles", { second: "#e2dcd6", seam: "#8f8579", size: 0.42, wear: 1, relief: 0.8 }],
+  tiles: ["tiles", { second: "#e6e0da", seam: "#9a948e", size: 2, wear: 0.9 }], tar: ["plaster", { second: "#eeeef4", wear: 0.25, rough: 0.82, relief: 0.35 }], fabric: ["fabric", { size: 0.05 }], ceiling: ["plaster", {}], bark: ["plaster", {}], log: ["plaster", {}], leaves: ["fabric", {}], grass: ["grass", { second: "#d2dc9e" }], dirt: ["dirt", { second: "#d9c9b8" }], cobble: ["tiles", { second: "#e2dcd6", seam: "#8f8579", size: 0.42, wear: 1, relief: 0.8 }],
 };
 export type Stuff = keyof typeof MADE;
 const LIGHT = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color(1.6, 1.6, 1.6) });
-export const stuff = (name: Stuff): THREE.Material => paintable(name === "bark" ? bark() : name === "log" ? log() : name === "leaves" ? leafStuff() : name === "tar" ? yard(surface(MADE.tar[0], { color: "#ffffff", vertexColors: true, ...MADE.tar[1] })) : surface(MADE[name][0], { color: "#ffffff", vertexColors: true, ...MADE[name][1] }));
+/** A ceiling gets the light that comes back from the floor. */
+const bounced = <M extends THREE.Material>(m: M): M => { const e = m as unknown as THREE.MeshStandardMaterial; if (e.emissive) { e.emissive.set("#8a8272"); e.emissiveIntensity = 0.55; } return m; };
+export const stuff = (name: Stuff): THREE.Material => paintable(name === "ceiling" ? bounced(surface("plaster", { color: "#ffffff", vertexColors: true })) : name === "bark" ? bark() : name === "log" ? log() : name === "leaves" ? leafStuff() : name === "tar" ? yard(surface(MADE.tar[0], { color: "#ffffff", vertexColors: true, ...MADE.tar[1] })) : surface(MADE[name][0], { color: "#ffffff", vertexColors: true, ...MADE[name][1] }));
 /** The ground of a place where people work: pieces that were filled up again, cracks, marks of tyres and spots of oil. Big, quiet shapes: close by there is only a little grain. */
 const yard = <M extends THREE.Material>(m: M): M => patch(m, {
   key: "yard", uniforms: { noise: noiseUniform }, head: "float yardWet;",
@@ -50,7 +52,7 @@ export class Builder {
   tone(c: string, light = 0, sat = 0, hue = 0): string { return `#${new THREE.Color(c).offsetHSL(hue, sat, light).getHexString()}`; }
 
   /** Puts a shape on a solid. `u` goes along its width and `v` along its depth, `y` is the height above the ground. */
-  on(name: Stuff, s: Solid, g: THREE.BufferGeometry, u: number, y: number, v: number, color: string, turn = 0, tx = 0, tz = 0, size: THREE.Vector3 = ONE): void {
+  on(name: Stuff | "light", s: Solid, g: THREE.BufferGeometry, u: number, y: number, v: number, color: string, turn = 0, tx = 0, tz = 0, size: THREE.Vector3 = ONE): void {
     L.makeRotationY(-s.a).setPosition(s.x, 0, s.y);
     this.of(name).put(g, L.multiply(M.compose(A.set(u, y, v), Q.setFromEuler(E.set(tx, turn, tz, "YXZ")), size)), color, this.f.solids.indexOf(s));
   }

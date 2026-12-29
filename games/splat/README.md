@@ -1,6 +1,6 @@
 # Splat
 
-A 3D paintball shooter in first person, in places you will know again: a harbour at sunset, an old paint factory, a skate park, rooftops at night, a village square and a pine forest. Paint stays where it lands, runs down walls and sticks to people.
+A 3D paintball shooter in first person, in places you will know again: a harbour at sunset, an old paint factory, a skate park, a village and a pine forest. Paint stays where it lands, runs down walls and sticks to people.
 
 ## Playing
 
@@ -42,11 +42,12 @@ The rules are in `goals.ts`. Their numbers are under Goals in the console, and w
 
 ## Where things are
 
-Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop. `client/` has the camera, controls, field and screen:
+Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop, `rooms.ts` finds its rooms and houses, and `layout.ts` measures how it is built. `client/` has the camera, controls, field and screen:
 
 | File | What it does |
 | --- | --- |
 | `places.ts` | The six places: light, sky, what every block of a map looks like, and everything around the field |
+| `interiors.ts` | Walls, roofs, floors and furniture of houses. Every house and room gets its own colour |
 | `builder.ts`, `bits.ts`, `signs.ts` | Put thousands of small shapes and signs into a few objects |
 | `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down |
 | `drops.ts`, `goo.ts` | Paint that flies around, and paint that runs down your screen |
@@ -60,15 +61,43 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 
 ## Levels
 
-Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `#` a wall two levels high, `W` a wall with a window, `H` a hedge, `T` a tree (only the trunk stops paint), `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
+Each level has its own kind of fight. The small ones are for two to six people, the others for more, and bots fill up what is missing.
 
-Every level has a `place`, which is one of the six in `client/places.ts`. The same map in another place plays the same and looks different.
+| Level | What it is |
+| --- | --- |
+| Speedball, Little Dock | The basic ones: small, and understood in one look |
+| The Killhouse | Close quarters: thin walls, doors and corners. Every room has its own colour |
+| The Lodge | A big house with rooms, a yard inside, and a roof that you can fight on |
+| Main Street | A street with two buses, and houses to go through, over and behind |
+| Container Yard | A maze of rows, with some containers to climb |
+| The Keep | A fort with gates on all sides, and a wall to walk on |
+| Ferry Terminal | Long and narrow: hall after hall, so the fight moves along a line |
+| Dry Crossing | Three lanes: a long one, a gatehouse in the middle, and rooms. Good for flags and checkpoints |
+| Pine Hill | A forest without walls, only trunks |
+| Paintburg | For Big Battle, with room for fifty |
 
-`P` is where a checkpoint goes and `F` is for a flag. Both are optional: without them the game looks for good places itself, just as far from both teams.
+Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2:
 
-Little Dock is small and full of corners, for Gun Game, Sticks and Cans and One Ball Left. Paint Works has three lanes with a room in two of them, for flags and checkpoints. Paintburg is for Big Battle, almost five times as big as Paint Works.
+| | |
+| --- | --- |
+| `.` | Floor |
+| `1` to `5` | A block of that many levels. Jumping gets you up one level, so higher places need steps or a slope |
+| `>` `<` `^` `v` | A slope |
+| `=` | A bridge you can walk under |
+| `#` | A wall two levels high, as thick as the square |
+| `w` `W` `d` | A thin wall, one with a window, and a doorway |
+| `,` | The floor of a room. It gets a roof, together with the walls around it, and you can walk on top |
+| `H` `T` | A hedge, and a tree (only the trunk stops paint) |
+| `o` `O` `x` | A low barrel, a tall one, and a crate |
+| `A` to `D` | Where teams start |
+| `P` `F` | A checkpoint and a flag. Without them the game looks for good places itself, just as far from both teams |
+| `S` | Another place for a team to come back, when an enemy stands at home |
 
-Old Town and Pine Hill are bigger, for slower games: one side is full of cover, the other is open with long lines of sight.
+Usually you draw one half, and the other half is the same, turned around. With `flip` it is a reflection.
+
+Every level has a `place`, which is one of the six in `client/places.ts`. The same map in another place plays the same and looks different. No level uses the rooftops at the moment, but you can pick them in the console.
+
+**Making a map?** [Making maps](MAPS.md) says what every kind needs, and `npx tsx games/splat/maps.ts <level>` checks yours.
 
 ## Kill streaks
 

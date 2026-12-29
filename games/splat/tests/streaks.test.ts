@@ -13,7 +13,7 @@ const DT = 1 / 60, FLAT = Array<string>(8).fill("............").join("\n");
 /** Everybody stands on an empty field of 24 by 16. */
 function setup(mode = "splatrace", ...ids: string[]) {
   const fx: Fx[] = [], content = defaultContent();
-  content.levels.test = { ...content.levels.towers, map: FLAT, mirror: false };
+  content.levels.test = { ...content.levels.speedball, map: FLAT, mirror: false };
   content.world.main.spawnShield = content.modes[mode].countdown = 0;
   const sim = new PaintSim({ content, emit: (f) => fx.push(f), rng: rngFrom(3) });
   sim.setLevel("test");

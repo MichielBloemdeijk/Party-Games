@@ -1,4 +1,4 @@
-import { CELL, nodeAt, type Field } from "./level.ts";
+import { CELL, covered, nodeAt, type Field } from "./level.ts";
 import { floorAt } from "./move.ts";
 import { castRay } from "./solids.ts";
 import { wallBetween } from "./squares.ts";
@@ -32,7 +32,7 @@ export function terrainOf(f: Field): Terrain {
     t.y[i] = (r + 0.5) * CELL - f.hy;
     t.ok[i] = f.links[i].length ? 1 : 0;
     if (!t.ok[i]) continue;
-    t.z[i] = f.grid[r][c] === "=" && i < cells ? 0 : floorAt(f.solids, t.x[i], t.y[i], 99, 0.05, 0);
+    t.z[i] = covered(f, cell) && i < cells ? 0 : floorAt(f.solids, t.x[i], t.y[i], 99, 0.05, 0);
     let sum = 0;
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
