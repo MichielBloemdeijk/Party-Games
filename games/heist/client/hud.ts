@@ -198,6 +198,7 @@ export class Hud {
     this.kit.root.classList.toggle("escaped", escaped);
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: this.heads,
+      music: (state.stage === "alarm" || state.stage === "chase") && { theme: "chase" },
       clock: live && !escaped && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live ? this.line(state, self, content, ground) : "",
       badge: (id) => { const p = state.players.get(id); return p && p.cuffs > 0 ? String(Math.ceil(p.cuffs)) : ""; },
     }, dt);

@@ -8,6 +8,7 @@ import { Ending } from "./game-end.ts";
 import { sign, signFor, type Sign } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
 import { practising, showPractice } from "./practice.ts";
+import { roundMusic } from "./round-music.ts";
 import { stakeOf } from "./session.ts";
 import { explain } from "./tooltip.ts";
 
@@ -126,6 +127,8 @@ export class GameHud {
     this.time += dt; this.t += dt; this.people = f.people;
     if (f.phase !== this.phase) this.turn(f);
     const live = f.phase === "playing", W = innerWidth, H = innerHeight, u = unit(), me = f.people.find((p) => p.id === f.me);
+    const music = f.music || undefined, left = music?.left === undefined ? f.clock : music.left;
+    roundMusic.update(live && me && f.music !== false ? left ?? null : null, music?.theme, music?.from);
     if (f.phase === "countdown") this.before(f);
     if (live) this.during(f, me, H, u, dt);
     this.board.update(f, dt, W, H, u);

@@ -42,6 +42,7 @@ el("button", { tip: { name: "Shield", stats: "2 defence", text: "Protects this s
 | `actions` | The buttons, with one word each and their `key`. `ready` from 0 to 1 is the sweep while it cools down, `down` that it is pressed. The key hint fades once somebody used it. `how` is what the card says |
 | `heads` | Where the top of every head is on the screen. The kit keeps names apart. You are an arrow in your own colour |
 | `clock` | Seconds left, or null. The last ten are red, and tick |
+| `music` | Optional. Choose a `theme`, give `left` in seconds if the action ends before the clock, or set `from` to change when the tune starts. Use `false` for silence |
 | `line` | What is going on, in a few words. A changing number like altitude updates in place. New words make the line pop in |
 | `badge` | A word above somebody's head |
 | `own` | The game has a panel of its own at the top in the middle, so there is no clock and no line. Give that panel the class `gh-own`, and it stands in the right place on every screen. With `side` it is at the left |
@@ -64,6 +65,14 @@ Things that happen are calls:
 `hud.safe` is the part where the game itself belongs: below the board and the clock, and on an upright phone above the thumbs. Fit your arena in there. Whoever is outside the picture comes back as a small portrait at the edge, with an arrow. `hud.covers` is true once the ending hides the whole game, so that you can stop drawing it.
 
 `core/client/game-signs.ts` has the symbols, also one for every law. `law-cards.ts` draws a law, the same before a round, in the party and in the war. Without a `sign`, the word on the button picks one, so look there before drawing a new one. `core/client/game-sounds.ts` has the sounds.
+
+## Music against the clock
+
+By default a timed round plays a short tune in the last 30 seconds. When the clock turns red at ten seconds the tempo rises from 120 to 144 beats a minute. At five the two voices answer twice as fast. Both stop just before the whistle. Low keeps the tune and drops the chord and shaker parts.
+
+`core/client/round-score.ts` has the four arrangements, `swing` by default, `bounce`, `drive` and `chase`. `round-music.ts` plays through the shared mixer. It reads the clock each frame, so joining late, an extra round or a change to the time limit all work without another timer. For a clock of your own, see the final toast and flash in `games/minigames/client/music.ts`.
+
+A game with its own soundtrack calls `roundMusic.own(() => music.quiet())` once. This hands it the score and tells it when to fade, even if the page stops drawing. Check `roundMusic.allowed()` before playing. This respects the music button, volume, focus, menu and practice. Musical Statues needs the room quiet when its march stops. Silent Movie has its own sound too.
 
 ## The start
 
