@@ -142,7 +142,16 @@ describe.concurrent("the first game", () => {
     await second.goto(url); await phone.goto(url);
     await start(second); await start(phone);
     await second.getByRole("button", { name: "Settings" }).click();
-    const code = await second.getByLabel("Player code").inputValue();
+    const playerCode = second.getByLabel("Player code");
+    expect(await playerCode.getAttribute("type")).toBe("password");
+    await second.getByRole("button", { name: "Show code" }).click();
+    expect(await playerCode.getAttribute("type")).toBe("text");
+    const code = await playerCode.inputValue();
+    await playerCode.fill("wrong");
+    await second.getByRole("button", { name: "Close", exact: true }).click();
+    await second.getByRole("button", { name: "Settings" }).click();
+    expect(await playerCode.getAttribute("type")).toBe("password");
+    expect(await playerCode.inputValue()).toBe(code);
     await second.goto(`${url}/${game}`); await second.locator("#menu .big").waitFor({ timeout: 60_000 });
     await phone.getByRole("button", { name: "Settings" }).click();
     await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
