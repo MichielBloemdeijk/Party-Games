@@ -89,7 +89,7 @@ function frame(now: number): void {
   // In practice everything on the screen comes from the lesson, and the match only hears that you do nothing.
   const real = state.players.get(me)!, shown = lesson?.sim.state ?? state, settings = lesson?.sim.content ?? content!, self = shown.players.get(me)!;
   view.load(shown, settings);
-  mine ??= predict.reconciler(real, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Car, cmd: Command) => step(s, cmd, ctx.dt), smoothMs: 70, snap: 6 });
+  mine ??= predict.reconciler(real, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Car, cmd: Command) => step(s, cmd, ctx.dt), smoothMs: 150, snap: 6 });
 
   const steps = predict.tick(now), busy = menu.visible;
   for (let i = 0; i < steps; i++) {
