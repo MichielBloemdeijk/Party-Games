@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { coinAt } from "../coins.ts";
 import { stepRig, type DriveWorld } from "../drive.ts";
-import { Geese, Hiker, IDLE } from "../schema.ts";
+import { deliveryPay, Geese, Hiker, IDLE } from "../schema.ts";
 import { C, content, DT, game, onMain, rig } from "./game.ts";
 
 // What makes a road worth driving: yards that want something, thieves, geese, hitchhikers and cameras.
@@ -54,6 +54,26 @@ test("in the night a thief is faster", () => {
 test("a storm and the rush hour pay more", () => {
   const g = game(1), at = (w: string) => { g.s.weather = w; return g.sim.jobs.bonus; };
   expect(at("dusk")).toBe(1); expect(at("storm")).toBeGreaterThan(1.1); expect(at("rush")).toBeGreaterThan(at("storm"));
+});
+
+test("the value of a load and the parking estimate include the same bonuses as the receipt", () => {
+  for (const [kind, woke, value] of [["giraffe", 0, 350], ["giraffe", 1, 250], ["gold", 0, 200], ["jelly", 0, 250]] as const) {
+    const g = game(1), p = g.p(0);
+    g.s.weather = "rush";
+    g.run(0.1);
+    g.sim.jobs.hitch("p0", p.what);
+    const t = g.sim.trailerOf(p)!;
+    Object.assign(t, { kind, woke, pay: 400, left: 0.5 });
+    const quote = (grade?: number) => deliveryPay(t, g.s, g.sim.content, grade).pay;
+    expect(quote()).toBe(value);
+    expect(quote(-1)).toBe(value / 2);
+    expect(quote(90)).toBe(Math.round(value * 1.6));
+    expect(quote(98)).toBe(quote(90));
+    expect(quote(99)).toBe(value * 2);
+    g.sim.jobs.deliver("p0", p, { depot: t.to, n: 0, deep: 0, side: 0, turn: 0 });
+    expect(p.kos).toBe(quote(100));
+    expect(g.saw("paid")[0].n).toBe(value * 2);
+  }
 });
 
 test("taking back ends it: two people do not rob each other all evening", () => {

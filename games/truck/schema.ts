@@ -1,5 +1,6 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
+import type { Content } from "./spec.ts";
 
 /** What is only counted for the silly titles at the end: hoots, giraffes of others you woke, your own that woke up, loads left in a yard without parking, and swims. */
 export const Tale = schema({ hoots: t.uint16().default(0), woke: t.uint8().default(0), woken: t.uint8().default(0), dumps: t.uint8().default(0), dips: t.uint8().default(0) }, "TruckTale");
@@ -132,8 +133,17 @@ export type Fx =
 /** The most money, then the most perfect parkings, the most loads, and the fewest dents. */
 export const better = (a: Player, b: Player): number => b.kos - a.kos || b.perfects - a.perfects || b.loads - a.loads || a.dents - b.dents;
 
-/** Everything pays this much more in this weather. */
+/** Weather bonus for ordinary loads. */
 export const bonusOf = (weather: string, mode: { rushPay: number; stormPay: number }): number => (weather === "rush" ? mode.rushPay : weather === "storm" ? mode.stormPay : 1);
+
+/** What this load pays in its current condition. Leave out the grade for its value before parking. */
+export function deliveryPay(t: Trailer, state: TruckState, content: Content, grade?: number) {
+  const R = content.world.main, K = content.loads[t.kind] ?? Object.values(content.loads)[0];
+  const mode = content.modes[state.mode] ?? Object.values(content.modes)[0];
+  const park = grade === undefined ? 1 : grade < 0 ? R.dump : grade >= 99 ? R.flawless : grade >= R.perfectAt ? R.perfect : grade >= R.goodAt ? R.good : R.sloppy;
+  const calm = K.trick === "sleeps" && !t.woke ? R.asleep : 1, extra = K.trick === "gold" ? 1 : bonusOf(state.weather, mode);
+  return { pay: Math.round(t.pay * t.left * park * extra * calm), park, extra, calm };
+}
 
 /** What a thing in the shop costs somebody: a part of what they have, and never more than that. The last third gets it for nothing. */
 export function priceFor(base: number, p: Player, all: Iterable<Player>, gear?: string): number {
