@@ -48,8 +48,9 @@ export class Glow {
         #include <colorspace_fragment>
       }` }), 6);
   private road = new Pool(ROAD, new THREE.ShaderMaterial({ ...mixing, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    // A bit closer to the eye than it is, or a road that bends cuts it off.
     // one: half of its length, as a direction over the road, and the shape. two: half of its width, and how strong.
-    vertexShader: "attribute vec4 at, tint, one, two; varying vec2 p; varying vec4 c; varying float kind, k; void main() { p = position.xy; c = tint; kind = at.w; k = two.w; gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + one.xyz * p.x + two.xyz * p.y, 1.); }",
+    vertexShader: "attribute vec4 at, tint, one, two; varying vec2 p; varying vec4 c; varying float kind, k; void main() { p = position.xy; c = tint; kind = at.w; k = two.w; vec4 m = viewMatrix * vec4(at.xyz + one.xyz * p.x + two.xyz * p.y, 1.); m.xyz *= 1. - (kind > .5 ? .34 : .12) / max(1., length(m.xyz)); gl_Position = projectionMatrix * m; }",
     fragmentShader: `varying vec2 p; varying vec4 c; varying float kind, k;
       void main() { float a; if (kind < .5) { vec2 q = max(abs(p) - vec2(.42, .3), 0.) / vec2(.58, .7); a = 1. - smoothstep(0., 1., length(q)); a *= a; }
         // A ring of light around a car, with nothing in the middle, so that the car stands in its own dark spot.
