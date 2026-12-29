@@ -9,6 +9,7 @@ import type { Fx, PartyState } from "../schema.ts";
 import type { PartySim } from "../sim.ts";
 import type { Content, MiniId } from "../spec.ts";
 import { Ghost } from "./ghost.ts";
+import { musicLeft, themes } from "./music.ts";
 import type { View } from "./view.ts";
 
 /** What to do, how in at most nine words, and the film that shows it. The start card and the practice both say this. */
@@ -112,9 +113,10 @@ export class Hud {
       { label: labels[0], key: "Space", how: how[0], ready: ready[0], down: down("a") },
       { label: labels[1], key: "Shift", how: how[1], ready: ready[1], down: down("b") },
     ];
+    const clock = live && this.lasts(state, content) ? this.limit - state.timer : null;
     this.kit.update({
       phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
-      clock: live && this.lasts(state, content) ? this.limit - state.timer : null,
+      clock, music: live && { theme: themes[game], left: musicLeft(game, state, content, clock) },
       line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
       badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },
     }, dt);

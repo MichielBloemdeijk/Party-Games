@@ -11,6 +11,7 @@ import { GAMES } from "../../../core/client/games.ts";
 import type { Help, HelpPart } from "../../../core/client/help.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { showPractice } from "../../../core/client/practice.ts";
+import { roundMusic } from "../../../core/client/round-music.ts";
 import { askPractice, lightAt, mirror } from "../../../core/client/session.ts";
 import { COUNT, PRACTICE } from "../../../core/shared/match.ts";
 import type { Lesson } from "../../../core/shared/practice.ts";
@@ -218,7 +219,7 @@ export class DerbyView {
       (this.on ? this.scene : view.scene).add(view.space);
       view.space.position.set(0, 0, 0);
       this.fresh = true; this.was.phase = "";
-      if (!this.on) { this.clear(); this.root.hidden = true; engines(0); }
+      if (!this.on) { roundMusic.update(null); this.clear(); this.root.hidden = true; engines(0); }
     }
     if (!this.on) return false;
     this.t += dt; FIRE.value = this.t;
@@ -243,7 +244,8 @@ export class DerbyView {
     this.fx.update(dt);
     this.sound();
     this.root.hidden = busy;
-    if (!busy) { this.hud(now, content.modes[state.mode]?.timeLimit || Infinity); this.guide(); if (this.lesson) this.teach(this.lesson); }
+    if (busy) roundMusic.update(null);
+    else { this.hud(now, content.modes[state.mode]?.timeLimit || Infinity); this.guide(); if (this.lesson) this.teach(this.lesson); }
     this.n.help.set(this.rules());
     this.scene.environment = view.scene.environment;
     view.heavens(dt, this.camera, this.scene);
@@ -594,6 +596,7 @@ export class DerbyView {
     } else if (this.note.parentElement !== this.top || this.top.childElementCount !== 1) this.top.replaceChildren(this.note);
     const whole = [...state.pilots.values()].filter((q) => !q.pest).length, first = [...state.pilots].find(([, q]) => q.done && q.place === 1), R = this.rust;
     const until = first ? Math.min(limit, first[1].done + R.late) : limit;
+    roundMusic.update(live && !this.lesson ? until - state.timer : null, race ? "bounce" : "drive");
     const left = Math.max(0, Math.ceil(until - state.timer));
     setText(this.note, over ? "" : !live ? (race && this.world instanceof RaceWorld ? this.world.course.name : "Scrapyard")
       : race ? (first || left < 30 ? `${left} ${left === 1 ? "second" : "seconds"} left` : "")

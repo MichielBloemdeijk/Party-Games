@@ -448,6 +448,7 @@ export class PaintHud {
     // The board waits too, or everybody goes out at once, with all the sounds.
     if (!rushing) this.kit.update({
       phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content, me), actions, heads: this.heads,
+      music: !!mode && mode.winBy !== "none" && (!this.stage || this.stage === "falling") && { theme: "drive", left: this.stage === "falling" ? content.streaks.main.nukeDelay - state.nukeT : undefined },
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
       line: !playing || rides || practising() || this.stage || !self?.inGame ? "" : extra ? "A tie! The next one wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
       winner: teams.count && state.phase === "results" ? this.team(state, content) : undefined,
