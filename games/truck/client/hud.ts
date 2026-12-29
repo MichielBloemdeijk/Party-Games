@@ -1,0 +1,272 @@
+import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { el, setText } from "../../../core/client/dom.ts";
+import { head } from "../../../core/client/game-bits.ts";
+import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
+import { practising } from "../../../core/client/practice.ts";
+import { mirror } from "../../../core/client/session.ts";
+import { WAKE } from "../cargo.ts";
+import { into } from "../approach.ts";
+import { TRAILER, type Country } from "../country.ts";
+import { boxAt, dockAt, tame } from "../drive.ts";
+import { better, bonusOf, type Fx, type Player, type Trailer, type TruckState } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import type { stepOf } from "../practice.ts";
+import { titlesOf } from "../titles.ts";
+import type { Act, Controls } from "./controls.ts";
+import { MiniMap } from "./map.ts";
+import { loadPicture, show } from "./pictures.ts";
+import { PitStop } from "./pitstop.ts";
+import { Prey } from "./prey.ts";
+import { Signs } from "./signs.ts";
+import type { Pos, View } from "./view.ts";
+import { yardColor } from "./world.ts";
+
+export const money = (n: number) => `$${Math.round(n)}`;
+const HOOK = '<path d="M9 1h6v7h-2v3.500a5.800 5.800 0 1 1-7.700 5.500H9a2.300 2.300 0 1 0 2.300-2.300H9.500V8H9z"/>', BACK = '<path d="M4 3h16v4H4zM12 23l-8-9h5V8h6v6h5z"/>', HORN = '<path d="M1 9h5l9-6v18l-9-6H1z"/><path d="M17 8q3 4 0 8M20 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2.500"/>', FIRE = '<path d="M13 0c1 5 7 7 7 14a8 8 0 0 1-16 0c0-4 2-6 4-9 0 3 1 4 2 4 2-2 3-5 3-9z"/>', TRUCK = '<path d="M1 5h13v11H1zM15 8h4.500l3.500 4v4h-8z"/><circle cx="6" cy="18.500" r="2.800"/><circle cx="18" cy="18.500" r="2.800"/>';
+/** What the button does now. */
+const WORDS: Record<string, string> = { hitch: "Hitch", steal: "Steal", unhook: "Unhitch", dump: "Half pay", drop: "Leave" };
+const weatherOf = (c: Content, mode: Content["modes"][string]): Record<string, [name: string, small: string, color: string]> => ({
+  dusk: ["First shift", "Pick a load and go", "#ffb02e"], night: ["Night shift", c.world.main.nightSteal < 1 ? "Thieves are faster now" : "Follow your lights", "#9db2ff"], storm: ["Storm", `Danger money: ${mode.stormPay} times the pay`, "#8fd4e8"], rush: ["Rush hour", `Everything pays ${mode.rushPay} times as much`, "#ff7a5c"],
+});
+
+/** Everything on top of the picture that is only about this game. The board, the clock, the names and the end come from the kit. */
+export class Hud {
+  readonly kit: GameHud;
+  readonly map = new MiniMap();
+  readonly stop = new PitStop();
+  readonly signs = new Signs();
+  readonly prey = new Prey();
+  /** What you have to do now during practice, where the kit has no line. Empty in a match. */
+  step: ReturnType<typeof stepOf> | "" = "";
+  private pic = el("i", { className: "pic" });
+  private cargo = el("div", { className: "tk-cargo", hidden: true }, this.pic, el("b", { className: "what" }), el("em"), el("div", { className: "bar" }, el("i")), el("div", { className: "zs" }, ...Array.from({ length: 6 }, () => el("i", {}, "Z")), el("b")), el("div", { className: "to" }, el("i"), el("span"), el("small")));
+  private gauge = el("div", { className: "tk-gauge", hidden: true }, el("div", { className: "dial" }, el("i"), el("b"), el("u")), el("span"), el("em"));
+  private alert = el("div", { className: "tk-alert", hidden: true });
+  private chip = el("div", { className: "tk-teach", hidden: true, role: "status" });
+  private words: { e: HTMLElement; x: number; y: number; up: number; t: number }[] = [];
+  private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>();
+  private stage = ""; private left = 1; private towed = ""; private card: Card | null = null; private t = 0; private titles: ReturnType<typeof titlesOf> | null = null;
+  /** Something everybody should know, for a moment, and what a new load wants from you. */
+  private news = { text: "", until: 0 }; private taught = new Map<string, number>();
+  /** Who has been close behind you for how long, and until when we do not say it again. */
+  private tail = { id: "", t: 0, quiet: 0 };
+  /** Seconds in which the receipt has the middle of the screen for itself. */
+  private quiet = 0;
+  /** Only one big word at a time. How much the one that is up matters, until when it stays, and what waits for its turn. */
+  private big = { level: 0, until: 0 }; private queue: { text: string; o: { small?: string; color?: string; seconds?: number }; level: number; from: number; till: number }[] = [];
+  /** Who robbed you, for how long you still see where they are, how long you drive the wrong way, and whether you were in this match already. */
+  private robber = { id: "", t: 0 }; private wrong = 0; private inside = false;
+
+  constructor(onMenu: () => void) {
+    this.kit = new GameHud({ menu: onMenu });
+    // The kit has big words of its own ("You lead!"), and those wait for their turn too.
+    const stamp = this.kit.call.bind(this.kit);
+    this.stamp = stamp; this.kit.call = (text, o) => this.shout(text, o, 1, true);
+    document.getElementById("hud")!.prepend(this.map.root, this.cargo, this.gauge, this.alert, this.chip, this.stop.root);
+  }
+  get pick(): number { return this.stop.pick; }
+  set pick(n: number) { this.stop.pick = n; }
+  /** Nothing of the last match or of practice stays on the screen. */
+  clear(): void { this.left = 1; for (const w of this.words) w.e.remove(); this.words = []; this.stage = ""; this.news.until = 0; this.step = ""; this.towed = ""; this.tail = { id: "", t: 0, quiet: 0 }; this.queue = []; this.big = { level: 0, until: 0 }; this.robber.t = this.quiet = this.wrong = 0; }
+  private say(text: string, x: number, y: number, up: number, color: string, big = false): void {
+    const e = el("div", { className: `tk-word${big ? " big" : ""}` }, text); e.style.setProperty("--c", color);
+    document.getElementById("plates")!.append(e); this.words.push({ e, x, y, up, t: 0 });
+  }
+  private stamp: GameHud["call"];
+  /** A big word in the middle. 3 is about your money, 2 is for everybody, 1 is nice to know. What matters less waits a moment, or stays away. */
+  private shout(text: string, o: { small?: string; color?: string; seconds?: number } = {}, level = 1, waits = false, later = 0): void {
+    if (later || (this.t < this.big.until && level < this.big.level)) { if (later || waits) this.queue.push({ text, o, level, from: this.t + later, till: this.t + later + 3 }); return; }
+    this.stamp(text, o); this.big = { level, until: this.t + (o.seconds ?? 1.3) + 0.15 };
+  }
+  private tell(text: string, seconds = 3.2): void { this.news.text = text; this.news.until = this.t + seconds; }
+
+  event(f: Fx, state: TruckState, content: Content, C: Country, me: string): void {
+    const mine = f.id === me, by = "by" in f ? f.by : "", kit = this.kit, load = (id: string) => content.loads[state.trailers.get(state.players.get(id)?.trailer ?? "")?.kind ?? ""], kind = (id: string) => load(id)?.name.toLowerCase() ?? "load", W = content.world.main;
+    if (f.k === "paid") {
+      const word = f.grade < 0 ? "Dumped" : f.grade >= 99 ? "Flawless!" : f.grade >= W.perfectAt ? "Perfect!" : f.grade >= W.goodAt ? "Nice!" : "Crooked...", K = content.loads[f.load];
+      // The receipt: why it is this much.
+      const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? [`not parked x${Math.round((f.park ?? 0.5) * 100) / 100}`] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.calm > 1 ? [`still asleep x${f.calm}`] : []), ...(f.extra !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${f.extra}`] : [])];
+      const late = mine && practising() && !this.learned ? 1.5 : 0;
+      if (mine) this.quiet = 1.9 + late;
+      if (mine) this.shout(`${word} +${money(f.n)}`, { small: parts.join(", "), color: f.grade >= W.perfectAt ? "#ffd34d" : f.grade >= W.goodAt ? "#7dff8f" : "#fff", seconds: 1.9 }, 3, true, late);
+      else { if (this.quiet <= 0) this.say(`+${money(f.n)}`, f.x, f.y, 5, "#ffd34d"); if (K?.trick === "gold") kit.tell(f.id, `brought ${K.name.replace(/^The /, "the ")}`); }
+    } else if (f.k === "steal") {
+      if (by === me) this.shout("Stolen!", { small: `Your ${kind(me)} now`, color: "#7dff8f", seconds: 1.4 }, 3);
+      else if (mine) { this.robber = { id: by, t: 12 }; this.shout("Robbed!", { small: "Get it back!", color: "#ff5a4f", seconds: 1.6 }, 3); }
+      kit.tell(by, "robbed", f.id);
+    } else if (f.k === "unhook") { if (mine) this.shout("Unhitched!", { small: "It is behind you", color: "#ff5a4f", seconds: 1.3 }, 3); else if (by === me) this.shout("Unhitched them!", { color: "#7dff8f", seconds: 1 }, 2); }
+    else if (f.k === "wake") { if (!mine) this.say("AAAH!", f.x, f.y, 7, "#ffd34d", true); else this.shout("It is awake!", { small: "Hold on until it sleeps again", color: "#ffb02e", seconds: 1.3 }); }
+    else if (f.k === "shave" && mine) this.say(`Close! +${money(f.n)}`, f.x, f.y, 3, "#8fe0ff");
+    else if (f.k === "bang") this.say("BANG!", f.x, f.y, 6, "#ff8f5c", true);
+    else if (f.k === "gold") this.shout(`${content.loads[state.trailers.get(state.gold)?.kind ?? ""]?.name ?? "Gold"}!`, { small: `At ${this.near(C, f.x, f.y).replace(/^The /, "the ")}. Everybody wants it`, color: "#ffd34d", seconds: 2 }, 2, true);
+    else if (f.k === "back" && mine && !f.n) this.shout("Back on the road", { seconds: 0.9 });
+    else if (f.k === "splash" && mine) this.shout("Splash!", { color: "#8fe0ff", seconds: 0.9 });
+    else if (f.k === "geese") this.say("HONK!", f.x, f.y, 3, "#ffffff", mine);
+    else if (f.k === "goose") { if (mine) this.shout("Goose in your cab!", { small: "It hoots by itself", color: "#ffffff", seconds: 1.5 }); else kit.tell(f.id, "has a goose in the cab"); }
+    else if (f.k === "guest" && mine) this.say("Hop in!", f.x, f.y, 5, "#7dff8f", true);
+    else if (f.k === "tip" && mine) this.say(`Thanks! +${money(f.n)}`, f.x, f.y, 5, "#7dff8f", true);
+    else if (f.k === "flash" && mine) this.say(`${Math.round(f.n)} km/h`, f.x, f.y, 5, "#ffffff", true);
+    else if (f.k === "record") { if (mine) this.shout(`Fastest so far! +${money(f.n)}`, { color: "#8fe0ff", seconds: 1.3 }); else if (by === me) kit.tell(f.id, "was faster than you"); }
+    else if (f.k === "cash" && mine) this.say(`+${money(f.n)} at once`, f.x, f.y, 5, "#7dff8f", true);
+    else if (f.k === "block" && mine) this.say(`Road block! +${money(f.n)}`, f.x, f.y, 5, "#ffd34d", true);
+    else if (f.k === "burst") { if (mine) this.shout("It burst!", { small: `${money(f.n)} for the pieces. Get a new one`, color: "#ff5d8f", seconds: 1.6 }, 3); else this.say("SPLAT!", f.x, f.y, 6, "#ff5d8f", true); }
+    else if (f.k === "shake") { if (mine) this.shout("Shook them off!", { color: "#7dff8f", seconds: 1.1 }, 2); else if (by === me) this.shout("Shaken off!", { small: "Catch your breath", color: "#ff5a4f", seconds: 1.1 }, 2); }
+    else if (f.k === "hungry") { const d = C.depots[Math.round(f.n)]; if (d) this.tell(`${d.name} is hungry: loads for it pay more`); }
+  }
+  private near(C: Country, x: number, y: number): string { return C.depots.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a)).name; }
+
+  update(state: TruckState, content: Content, C: Country, me: string, view: View, pos: Pos, controls: Controls, goal: number, dt: number): void {
+    const self = state.players.get(me), live = state.phase === "playing", drive = live && state.stage === "shift", touch = controls.touching, W = content.world.main, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], level = content.levels[state.level] ?? Object.values(content.levels)[0], sky = weatherOf(content, mode), lesson = practising();
+    this.t += dt;
+    const now = `${state.phase}${state.stage}${state.shift}`;
+    if (now !== this.stage) {
+      this.stage = now;
+      const w = sky[state.weather];
+      // The first time everybody just read what to do, and the loads are what matters.
+      if (drive && w && state.shift > 1) this.shout(w[0], { small: w[1], color: w[2], seconds: 1.8 }, 2);
+      if (state.phase === "countdown") this.taught.clear();
+      this.left = self?.trailer ? state.trailers.get(self.trailer)?.left ?? 1 : 1; this.since = 0;
+    }
+    if (drive) this.since += dt;
+    this.quiet = Math.max(0, this.quiet - dt); this.robber.t = Math.max(0, this.robber.t - dt);
+    this.queue = this.queue.filter((q) => { if (this.t > q.till) return false; if (this.t < q.from || (this.t < this.big.until && q.level <= this.big.level)) return true; this.shout(q.text, q.o, q.level); return false; });
+    // Somebody who comes in halfway starts with some money, and wants to know that.
+    const inside = live && !!self?.inGame; if (inside && !this.inside && drive && !lesson && self!.kos > 0 && !self!.loads) this.shout("Welcome!", { small: `You start with ${money(self!.kos)}`, color: "#7dff8f", seconds: 2 }, 2); this.inside = inside;
+    const back = drive && view.backing >= 0 && !!self?.trailer, busy = this.t < this.big.until;
+    for (const [k, on] of [["tk-backing", back], ["tk-small", back || (touch && innerHeight < 520 && innerWidth > innerHeight && !this.cargo.hidden && this.cargo.classList.contains("here"))], ["tk-paid", this.quiet > 0]] as const) document.body.classList.toggle(k, on);
+    this.board(state, content);
+    const can = self?.can ?? "";
+    const actions: Action[] = [
+      { label: state.phase === "countdown" ? "Hitch" : can === "dump" ? (back || self?.grade ? "" : "Hold: half pay") : can === "drop" ? "Hold: leave" : WORDS[can] ?? "", key: "Space", how: "Hitch, steal", down: controls.down("hook"), sign: HOOK as never },
+      { label: "Boost", key: "Shift", how: "Boost", ready: self?.burn ? 1 : self?.tank ?? 1, down: controls.down("boost"), sign: FIRE as never },
+      { label: "Hoot", key: "E", how: lesson ? "" : "Hoot", ready: 1 - (self?.honkCd ?? 0) / 0.7, down: controls.down("honk"), sign: HORN as never },
+    ];
+    this.heads.clear();
+    for (const [id, p] of state.players) if (p.inGame) { const s = pos(id, p), at = view.screen(s.x, s.y, 5.4); if (at && at.far < 150) this.heads.set(id, at); }
+    this.card ??= { name: "Mind the Giraffe", icon: TRUCK, goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", demo: "haul", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
+    this.card.about = `Hitch a load, bring it home in one piece, and back it into a bay. A perfect parking pays ${W.perfect} times as much. Most money wins.`;
+    this.kit.update({
+      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson && !busy && !this.signs.row ? this.line(state, self, C, back, dt) : "",
+      badge: (id) => { const p = state.players.get(id); return p?.trailer && p.trailer === state.gold ? "GOLD" : ""; },
+    }, dt);
+    controls.show(drive && !!self?.inGame);
+    if (touch) {
+      const dress: Record<Act, [string, string, number]> = { hook: [WORDS[can] ?? "Hitch", HOOK, can === "dump" || can === "drop" ? 1 - (self?.tug ?? 0) : can ? 1 : 0], back: ["Back", BACK, 1], boost: ["Boost", FIRE, self?.tank ?? 1], honk: ["Hoot", HORN, 1] };
+      for (const [k, [word, pic, ready]] of Object.entries(dress) as [Act, [string, string, number]][]) { const b = controls.buttons[k]; setText(b.querySelector("span")!, word); this.kit.dress(b, word, pic as never); b.style.setProperty("--ready", `${Math.round(ready * 100)}%`); b.classList.toggle("idle", k === "hook" && !can); b.classList.toggle("hold", k === "hook" && (can === "dump" || can === "drop")); b.classList.toggle("away", k === "hook" && can === "dump" && (back || !!self?.grade)); b.classList.toggle("now", (k === "hook" && (can === "hitch" || can === "steal")) || (k === "back" && view.backing >= 0 && !!self && self.v > -0.5)); }
+    }
+    const t = self?.trailer ? state.trailers.get(self.trailer) : undefined;
+    this.plate(state, content, C, self, t, me, pos, drive && !(this.since < 4 && !touch && state.shift === 1 && !lesson), mode);
+    this.parking(self, t, C, view.backing, drive, W, bonusOf(state.weather, mode), touch);
+    this.warn(state, content, self, t, me, drive, can, busy, dt);
+    this.learned = this.step === "done" ? this.learned + dt : 0;
+    const teach = this.step && lesson && (!this.learned || (this.learned > 3.5 && this.learned < 7.5)) ? this.teach(this.step, C, t, touch) : "";
+    this.chip.hidden = !teach; if (teach && this.chip.textContent !== teach) { this.chip.textContent = teach; this.chip.classList.remove("new"); void this.chip.offsetWidth; this.chip.classList.add("new"); }
+    // The keys stand in that corner at the very start.
+    this.map.root.hidden = !drive || (this.since < 4 && !touch && state.shift === 1 && !lesson);
+    if (drive) this.map.update(C, state, me, pos, goal, t ? yardColor(t.to) : "", dt);
+    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.learned > 6) && (state.shift === 1 || this.since > 1.5), touch, dt);
+    this.prey.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && !lesson, this.signs.row, this.robber.t > 0 ? this.robber.id : "", touch);
+    document.body.classList.toggle("tk-picking", this.signs.row);
+    this.stop.update(state, content, self, live && state.stage === "rest", sky[state.next]);
+    this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at || (this.signs.row && at.y < innerHeight * 0.36); if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
+  }
+  /** Seconds since you got it in practice. */
+  private learned = 0;
+  /** Seconds of driving in this shift. */
+  private since = 0;
+
+  /** What you carry, how it is doing, where it goes and what it is worth right now. */
+  private plate(state: TruckState, content: Content, C: Country, self: Player | undefined, t: Trailer | undefined, me: string, pos: Pos, on: boolean, mode: Content["modes"][string]): void {
+    const K = t && content.loads[t.kind];
+    if (this.cargo.hidden !== !(on && K)) this.cargo.hidden = !(on && K);
+    if (!self || !t || !K) { this.towed = ""; return; }
+    if (this.towed !== self.trailer) { this.towed = self.trailer; this.left = t.left; this.taught.set(t.kind, (this.taught.get(t.kind) ?? 0) + 1); if (this.taught.get(t.kind)! <= 2) this.tell(K.says, 3.6); }
+    if (this.cargo.hidden) return;
+    const s = pos(me, self), way = C.guide(s.x, s.y, s.dir, t.to, 1).left, here = C.ground(self.x, self.y).depot === t.to, [, what, pay, , zs, to] = this.cargo.children as unknown as HTMLElement[], bar = this.cargo.querySelector<HTMLElement>(".bar i")!, sleeps = K.trick === "sleeps", worth = t.pay * t.left * bonusOf(state.weather, mode);
+    show(this.pic, loadPicture(K.looks, t.left, sleeps ? (t.awake > 0 ? 2 : t.mood) : 0));
+    setText(what, K.name); setText(pay, money(worth)); setText(to.children[1], C.depots[t.to]?.name ?? ""); setText(to.children[2], here ? `perfect ${money(worth * content.world.main.perfect)}` : `${Math.max(1, Math.round(way / 10)) * 10} m`);
+    this.cargo.style.setProperty("--c", yardColor(t.to)); this.cargo.classList.toggle("mood", sleeps); this.cargo.classList.toggle("awake", sleeps && t.awake > 0); this.cargo.classList.toggle("stir", sleeps && t.awake <= 0 && t.mood > 0.6); this.cargo.classList.toggle("poor", !sleeps && t.left < 0.5);
+    this.cargo.classList.toggle("here", here);
+    // A giraffe has a row of Zs that go away one by one. When it is awake, a ring around its head runs out until it sleeps again.
+    if (sleeps) {
+      const awake = t.awake > 0, n = Math.ceil((1 - Math.min(1, t.mood)) * (zs.children.length - 1)); for (let i = 0; i < zs.children.length - 1; i++) zs.children[i].classList.toggle("off", i >= n);
+      if (awake) { this.pic.style.setProperty("--ring", `${Math.round((t.awake / WAKE) * 100)}%`); setText(zs.lastElementChild as HTMLElement, `Awake! Sleeps in ${Math.ceil(t.awake)}`); }
+    } else bar.style.width = `${Math.round(t.left * 100)}%`;
+    if (t.left < this.left - 0.012) {
+      this.cargo.classList.remove("hurt"); void this.cargo.offsetWidth; this.cargo.classList.add("hurt");
+      const lost = (this.left - t.left) * t.pay * bonusOf(state.weather, mode), e = el("s", {}, `-${money(lost)}`); if (lost >= 1) { this.cargo.querySelector("s")?.remove(); this.cargo.append(e); setTimeout(() => e.remove(), 1100); }
+      this.left = t.left;
+    }
+    this.left = Math.max(this.left, t.left);
+  }
+  /** How good this parking is, and what that brings. */
+  private parking(self: Player | undefined, t: Trailer | undefined, C: Country, bay: number, on: boolean, W: Content["world"][string], extra: number, touch: boolean): void {
+    const g = self?.grade ?? 0; this.gauge.hidden = !on || !self || !t || (!g && bay < 0);
+    if (this.gauge.hidden || !self || !t) return;
+    const top = g >= W.perfectAt, fine = g >= W.goodAt, times = top ? W.perfect : fine ? W.good : W.sloppy, way = top || self.v > 1 ? 0 : this.wheel(self, C, t.to, bay);
+    this.gauge.style.setProperty("--g", String(g)); this.gauge.style.setProperty("--good", String(W.goodAt)); this.gauge.style.setProperty("--top", String(W.perfectAt)); this.gauge.style.setProperty("--c", top ? "#ffd34d" : fine ? "#7dff8f" : g ? "#ff8f5c" : "#fff"); this.gauge.classList.toggle("top", top); this.gauge.classList.toggle("start", !g);
+    const press = !g && self.v > -0.3; this.gauge.classList.toggle("press", press);
+    this.gauge.dataset.way = way < 0 ? "left" : way > 0 ? "right" : "";
+    setText(this.gauge.querySelector("b")!, g ? String(g) : ""); setText(this.gauge.querySelector("span")!, top ? "Perfect! Keep it there" : press ? (touch ? "Hold BACK" : "Hold S") : way < 0 ? "To the left" : way > 0 ? "To the right" : fine ? "Good" : "Straight back"); setText(this.gauge.querySelector("em")!, money(t.pay * t.left * (g ? times : W.perfect) * extra));
+  }
+  /** Which way to steer now, to get the tail in the middle of the bay: -1 is left on the screen, and 0 is fine as it is. */
+  private wheel(p: Player, C: Country, depot: number, bay: number): number {
+    const k = dockAt(p, C); if (!k || k.depot !== depot) return 0;
+    const look = into(p, C, depot, bay >= 0 ? bay : k.n)[2], rear = boxAt(p, -TRAILER.back), a = look ? tame(Math.atan2(look.y - rear.y, look.x - rear.x) - p.tail - Math.PI) : tame(k.turn), least = this.gauge.dataset.way ? 0.07 : 0.13;
+    return Math.abs(a) < least ? 0 : -Math.sign(a) * mirror;
+  }
+  /** Who is stealing from you, who is about to, how far you are yourself, and geese. */
+  private warn(state: TruckState, content: Content, self: Player | undefined, t: Trailer | undefined, me: string, on: boolean, can: string, busy: boolean, dt: number): void {
+    let key = "", n = 0, bad = false, who: Player | undefined, text = "";
+    const T = this.tail; T.quiet = Math.max(0, T.quiet - dt);
+    if (on && self) {
+      if (self.thief) { who = state.players.get(self.thief); n = who?.tug ?? 0; text = "is stealing it! Boost!"; bad = true; }
+      else if (self.tug > 0 && can !== "drop") { who = state.players.get(self.what); n = self.tug; text = "Stay close..."; }
+      else if (t && self.safe <= 0) {
+        // Somebody without a load who stays right behind you is up to something.
+        let id = "", least = 21;
+        for (const [k, q] of state.players) { if (k === me || !q.inGame || q.trailer || Math.cos(q.dir - self.dir) < 0.6) continue; const d = Math.hypot(q.x - self.x, q.y - self.y); if (d < least) { least = d; id = k; } }
+        if (id && id === T.id) T.t += dt; else { T.id = id; T.t = 0; }
+        if (T.t > 0.6 && T.t < 3 && T.quiet <= 0) { who = state.players.get(id); text = `wants your ${content.loads[t.kind]?.name.toLowerCase() ?? "load"}`; } else if (T.t >= 3) { T.quiet = 9; T.t = 0; }
+      }
+    }
+    // A big word is up: only a thief is more important.
+    if (busy && !bad) text = "";
+    this.alert.hidden = !text;
+    if (!text) return;
+    key = `${text}${who?.name ?? ""}`;
+    if (this.alert.dataset.key !== key) { this.alert.dataset.key = key; this.alert.replaceChildren(...(who ? [head({ color: colorOf(who), skin: skinOf(content, who) })] : []), el("b", {}, who && text[0] === text[0].toLowerCase() ? `${who.name} ${text}` : text), el("i", { className: "full" })); }
+    this.alert.classList.toggle("bad", bad); this.alert.style.setProperty("--n", `${Math.round(n * 100)}%`);
+  }
+
+  private teach(step: ReturnType<typeof stepOf>, C: Country, t: Trailer | undefined, touch: boolean): string {
+    const yard = C.depots[t?.to ?? -1]?.name.replace(/^The /, "the ") ?? "the yard";
+    return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", done: "Now they all drive. Steal one!" }[step];
+  }
+  private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, dt: number): string {
+    if (!self?.inGame) return "";
+    if (state.goldIn > 0) return `Gold in ${Math.ceil(state.goldIn)}...`;
+    const t = self.trailer ? state.trailers.get(self.trailer) : undefined;
+    if (self.grade) return "";
+    if (t && back) return "";
+    if (t && C.ground(self.x, self.y).depot === t.to) return self.loads < 3 ? "Follow the arrows around" : "";
+    // The arrows are behind you, so nobody sees them.
+    if (t || self.v < 2) { const q = t ? C.guide(self.x, self.y, self.dir, t.to, 16) : null; this.wrong = q && self.v > 1 && Math.abs(tame(Math.atan2(q.y - self.y, q.x - self.x) - self.dir)) > 2.1 ? this.wrong + dt : 0; } else this.wrong = 0;
+    if (this.wrong > 0.7) return "Turn around!";
+    if (this.t < this.news.until) return this.news.text;
+    if (!t) return this.signs.row ? "" : self.can === "hitch" ? "" : "Get a load!";
+    return "";
+  }
+  private board(state: TruckState, content: Content): void {
+    let n = 0;
+    const all = [...state.players].filter(([, p]) => p.inGame), over = state.phase === "results";
+    this.titles = over ? this.titles ?? titlesOf(all) : null;
+    for (const [id, p] of all) {
+      const s = (this.people[n++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = p.kos; s.text = money(p.kos); s.none = p.kos === 0;
+      s.place = over ? 1 + all.filter(([, q]) => better(q, p) < 0).length : undefined;
+      s.why = this.titles?.get(id)?.title;
+    }
+    this.people.length = n;
+  }
+}

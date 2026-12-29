@@ -1,0 +1,7 @@
+{
+  "name": "Mind the Giraffe",
+  "about": "Haul silly loads through the hills, steal the good ones, and park backwards for a bonus.",
+  "rounds": {
+    "shift": { "name": "Mind the Giraffe", "about": "Bring loads home in one piece. Most money wins", "icon": "<path d=\"M1 5h13v11H1zM15 8h4.500l3.500 4v4h-8z\"/><circle cx=\"6\" cy=\"18.500\" r=\"2.800\"/><circle cx=\"18\" cy=\"18.500\" r=\"2.800\"/>", "laws": ["rink", "coffee", "rubber", "wrong", "dark", "bob", "loud", "silent", "snitch", "pass"], "levels": ["pudding"], "big": 145 }
+  }
+}

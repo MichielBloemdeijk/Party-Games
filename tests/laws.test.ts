@@ -36,7 +36,7 @@ function whole(set: Set): ReturnType<typeof begin> {
   const g = begin(set), what = `${set.id} ${set.mode} ${set.laws.join(" + ")} with ${set.n ?? 6}`;
   let odd = "";
   const most = (rounds[set.id!][set.mode!].big ?? set.seconds ?? 60) + 45;
-  g.run(most, () => { if (!odd) for (const [id, p] of g.sim.state.players) if (!Number.isFinite(p.x + p.y + p.vx + p.vy) || Math.hypot(p.x, p.y) > 900) odd = `${what}: ${id} is at ${p.x}, ${p.y}`; });
+  g.run(most, () => { if (!odd) for (const [id, p] of g.sim.state.players) if (!Number.isFinite(p.x + p.y + (p.vx ?? 0) + (p.vy ?? 0)) || Math.hypot(p.x, p.y) > 900) odd = `${what}: ${id} is at ${p.x}, ${p.y}`; });
   expect(odd).toBe("");
   expect(g.result, `${what} never ends`).toBeDefined();
   const places = g.result!.players.map((p) => p.place);
