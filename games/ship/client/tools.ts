@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { el, setText } from "../../../core/client/dom.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { hint, hintsNow, padOn } from "../../../core/client/pad.ts";
 import { FREE_ART, artName } from "../art.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
 import { SIZES, plainPiece, trimOf, weightOf } from "../build.ts";
@@ -247,6 +248,17 @@ export class Tools implements Hands, Pop {
     Object.assign(e.p, poseOf(e.hand));
     e.send = 0;
   }
+  /** Do you hold something that can turn? */
+  get holds(): boolean { return this.mode === "stick" ? this.art > 0 : this.builds && (!!this.fresh || this.chosen?.kind === "piece"); }
+  /** Do you carry a piece that was there already? */
+  get carries(): boolean { return this.dragging; }
+  /** The trigger of a controller. On what you chose it picks that up, and the next time it puts it down. */
+  pull(x: number, y: number): void { if (this.dragging) this.drop(); else if (this.grab(x, y)) this.key = ""; else this.tap(x, y); }
+  /** One step to the side or in size, with the cross of a controller. */
+  nudge(side: number, up: number, again: boolean): void {
+    if (this.mode === "stick") { this.spin -= side * (Math.PI / 24); if (up) this.grow(up); return; }
+    if (side) this.twist(2, -side, again); if (up) this.scale(up);
+  }
   drop(): void { this.dragging = false; if (this.edit) this.edit.send = 1; this.flush(); }
   hover(x: number, y: number): void { this.at = { x, y }; }
   tap(x: number, y: number): void {
@@ -421,6 +433,7 @@ export class Tools implements Hands, Pop {
   }
   private remove(): void {
     const c = this.chosen, r = c?.kind === "room" ? this.ship?.rooms.get(String(c.id)) : null;
+    this.dragging = false;
     if (this.fresh) { this.let(); return; }
     if (r) this.desk.order({ k: "remove", x: r.x, y: r.y }); else if (c) this.desk.order({ k: "drop", id: c.id });
     this.edit = null; this.view.work.held = null; this.chosen = null;
@@ -522,7 +535,7 @@ export class Tools implements Hands, Pop {
       else { if (!w.done && this.ghost) this.ghost.position.copy(w.n).multiplyScalar(0.14 * Math.sin(Math.min(1, (t - w.t) / 0.09) * 1.571)); return; }
     } else this.slap = null;
     const at = this.at;
-    if (!at || (this.view.renderer.domElement.matches(":hover") === false && !document.body.classList.contains("touch"))) { this.hide(); return; }
+    if (!at || (this.view.renderer.domElement.matches(":hover") === false && !padOn() && !document.body.classList.contains("touch"))) { this.hide(); return; }
     if (this.fresh) {
       const f = this.fresh, h = this.spot(at.x, at.y, f.piece.what);
       f.shown = f.view.obj.visible = !!h;
@@ -543,10 +556,17 @@ export class Tools implements Hands, Pop {
 
   // ---------------------------------------------------------------- what you do with it
 
+  /** What the buttons of a controller do now. */
+  private buttons(name: string, there: boolean): HTMLElement {
+    const does: [string, string][] = this.mode === "stick" ? (this.art ? [["F", "Stick it on"], ["Z", "Undo"]] : [["F", "Peel one off"], ["Z", "Undo"]])
+      : this.holds ? [["F", there ? (this.dragging ? "Let go" : "Pick it up") : "Put it down"], ["Delete", there ? "Take away" : "Put it back"], ["Z", "Undo"]] : [["F", "Choose"], ["Z", "Undo"]];
+    return el("p", { className: "pads" }, ...(name ? [name] : []), ...does.map(([key, text]) => el("span", {}, el("kbd", {}, hint(key)), text)), ...(this.holds ? [el("span", {}, el("kbd", {}, "D-pad"), "Turn, size")] : this.round ? [el("span", {}, el("kbd", {}, "D-pad"), "Closer")] : []), el("span", {}, el("kbd", {}, hint("Left click")), "More"), el("span", {}, el("kbd", {}, hint("Q")), "Back"));
+  }
+
   /** The round buttons under your hand. */
   private build(ship: Ship): void {
     const own = this.own, home = this.home, c = this.chosen, what = c?.kind === "piece" ? (this.edit?.p ?? ship.pieces.get(String(c.id))) : this.fresh?.piece, room = c?.kind === "room" ? ship.rooms.get(String(c.id)) : undefined, page = this.pop.page;
-    const key = [this.mode, own, home?.id, this.art, c?.kind, c?.id, what?.what, what?.text, room?.part, this.snap, this.more, this.told, !!this.fresh, ship.hull.join(), this.thumbs, page].join();
+    const key = [this.mode, own, home?.id, this.art, c?.kind, c?.id, what?.what, what?.text, room?.part, this.snap, this.more, this.told, !!this.fresh, ship.hull.join(), this.thumbs, page, padOn(), hintsNow(), this.dragging, this.self.worn.length > 0].join();
     if (key === this.key) return;
     const fresh = this.key.split(",")[0] !== this.mode || !this.tray.children.length;
     this.key = key;
@@ -555,7 +575,7 @@ export class Tools implements Hands, Pop {
     const t = (name: string, title: string, does: (again: boolean) => void) => steady(el("button", { tip: { name: title, repeat: true }, ariaLabel: title, className: "r" }, icon(name)), does);
     const word = (label: string, does: () => void, on = false) => { const q = button(label, () => { tick(700); does(); }); q.classList.toggle("on", on); return q; };
     const pic = (node: Node, title: string, does: () => void) => { const q = el("button", { className: "r pick", tip: title, ariaLabel: title, onclick: () => { does(); q.blur(); } }, node); return q; };
-    const undo = b("undo", "Undo", () => this.undo()), done = (does: () => void) => { const q = b("ok", "Done", does); q.classList.add("go"); return q; }, say = (text: string) => el("p", {}, text), row = (...k: Node[]) => el("div", { className: "row" }, ...k);
+    const undo = b("undo", "Undo", () => this.undo()), done = (does: () => void) => { const q = b("ok", "Done", does); q.classList.add("go"); return q; }, say = (text: string) => padOn() ? this.buttons(what ? PIECES[what.what].name : room ? (isBridge(room) ? "The bridge" : partName(room.part)) : "", !!what && !this.fresh) : el("p", {}, text), row = (...k: Node[]) => el("div", { className: "row" }, ...k);
     // On a phone: what you need all the time, with a word below it. The rest waits behind a button.
     const w = (word: string, q: HTMLElement) => el("label", { className: "w" }, q, el("small", {}, word)), more = () => w(this.more ? "Less" : "More", b(this.more ? "up" : "down", this.more ? "Less" : "More", () => { this.more = !this.more; this.key = `${this.mode},`; }, this.more)), rest = (...k: Node[]) => (this.more && k.length ? [row(...k)] : []);
     if (!what && !this.art && !room) this.more = false;

@@ -7,9 +7,11 @@ import { Effects } from "../../../core/client/effects.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import type { Action, Card } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import type { Help, HelpPart } from "../../../core/client/help.ts";
 import { ModernBody } from "../../../core/client/models.ts";
+import { hint, hintsNow, padOn, stick, walkHint } from "../../../core/client/pad.ts";
 import { showPractice } from "../../../core/client/practice.ts";
 import { roundMusic } from "../../../core/client/round-music.ts";
 import { askPractice, lightAt, mirror } from "../../../core/client/session.ts";
@@ -169,7 +171,9 @@ export class DerbyView {
       if (s.moved) this.last = { x: s.x, y: s.y, until: performance.now() + 700 };
     };
     addEventListener("pointerup", up); addEventListener("pointercancel", up);
-    addEventListener("keydown", (e) => { if (!this.on || (e.target as HTMLElement).matches?.("input, textarea, select")) return; if (e.code === "Space") { e.preventDefault(); if (!e.repeat) this.press(); } this.keys.add(e.code); });
+    // The button on a controller for practice, while the card asks.
+    addEventListener("pad-practise", (e) => { if (this.on && this.first.isConnected && !this.first.hidden && !this.root.hidden) { e.preventDefault(); askPractice(); } });
+    addEventListener("keydown", (e) => { if (!this.on || (e.target as HTMLElement).matches?.("input, textarea, select")) return; if (e.code === "Space" || (e.code === "KeyF" && padOn())) { e.preventDefault(); if (!e.repeat) this.press(); } this.keys.add(e.code); });
     addEventListener("keyup", (e) => this.keys.delete(e.code));
     addEventListener("blur", () => { this.keys.clear(); this.stick = null; });
   }
@@ -183,6 +187,10 @@ export class DerbyView {
     return lesson;
   }
   private press(): void { this.act = 2; }
+  /** The buttons at the end, while they are there. */
+  get choices(): HTMLElement | null { return this.on && !this.end.hidden && !this.root.hidden && this.end.querySelector("button") ? this.end : null; }
+  /** What somebody plays with, for words and pictures. */
+  private get hand(): "touch" | "pad" | "mouse" { return this.n.watch ? "mouse" : this.n.touch() ? "touch" : padOn() ? "pad" : "mouse"; }
   private get self(): Pilot | undefined { return this.n.state.pilots.get(this.n.me); }
   private shipOf(id: string): Ship | undefined { return this.n.state.loaners.get(id) ?? this.n.state.ships.get(id); }
   private color = (id: string): string => colorOf(this.n.state.players.get(id));
@@ -195,7 +203,10 @@ export class DerbyView {
     let x = 0, y = 0;
     const k = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0), kx = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft"), ky = k("KeyS", "ArrowDown") - k("KeyW", "ArrowUp");
     if (!busy) {
-      if (kx || ky) { x = kx; y = ky; this.mouse = null; }
+      const pad = stick();
+      if (padOn()) this.mouse = null;
+      if (pad) { x = pad.x; y = pad.y; }
+      else if (kx || ky) { x = kx; y = ky; this.mouse = null; }
       else if (this.stick) { x = this.stick.x; y = this.stick.y; }
       else if (this.last.until > performance.now()) { x = this.last.x; y = this.last.y; }
       else if (this.mouse) {
@@ -444,6 +455,7 @@ export class DerbyView {
   event(e: Fx): void {
     if (!this.on) return;
     const { state, me } = this.n, at = (id: string) => this.flyers.get(id), mine = "id" in e && e.id === me;
+    if (padOn()) this.shake(e, mine);
     switch (e.k) {
       case "crash": {
         const n = this.near(e.x, e.y), own = e.a === me || e.b === me;
@@ -499,6 +511,12 @@ export class DerbyView {
     }
     void state;
   }
+  /** A controller shakes when something happens to you. */
+  private shake(e: Fx, mine: boolean): void {
+    if (e.k === "crash") { if ((e.a === this.n.me || e.b === this.n.me) && e.hard > 6) buzz(Math.min(110, 15 + e.hard * 3)); }
+    else if (e.k === "item") { if (!mine && e.to.includes(this.n.me)) buzz(70); }
+    else if (mine) { const ms = { bare: 160, off: 100, tow: 60, wrap: 50, saved: 40, pipe: 40, ring: 15 }[e.k as string]; if (ms) buzz(ms); }
+  }
   private tell(text: string, seconds = 1.9): void { if (text) this.says = [{ text: text[0].toUpperCase() + text.slice(1), until: performance.now() + seconds * 1000, big: false }]; }
   private shouted = { text: "", until: 0 };
   private shout(text: string): void { this.shouted = { text, until: performance.now() + 1500 }; this.big.classList.remove("go"); void this.big.offsetWidth; this.big.classList.add("go"); }
@@ -507,23 +525,24 @@ export class DerbyView {
 
   private lent = ""; private howKey = "";
   /** How to fly, as two little pictures: what your hand does, and what the ship does then. */
-  private card(race: boolean, touch: boolean): HTMLElement {
+  private card(race: boolean): HTMLElement {
+    const by = this.hand, touch = by === "touch", pad = by === "pad", round = '<circle cx="94" cy="32" r="21" fill="#ffffff30" stroke="#161b29" stroke-width="3"/><circle cx="100" cy="25" r="12" fill="#fff" stroke="#161b29" stroke-width="3"/>', knob = `<circle cx="36" cy="44" r="23" fill="#fff" stroke="#161b29" stroke-width="3"/><text x="36" y="52" text-anchor="middle" font-size="${hint("Space").length > 1 ? 17 : 24}" font-weight="900" fill="#161b29">${hint("Space")}</text>`;
     const ship = '<path d="M-13 9 0-15 13 9 7 7-7 7Z" fill="currentColor" stroke="#161b29" stroke-width="3"/>', way = '<path class="way" d="M44 62Q62 34 92 28" fill="none" stroke="#ffd166" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 10"/>';
     const hand = touch ? '<g transform="translate(94 26)"><circle r="17" fill="#ffffff30"/><circle r="8" fill="#ffffff"/><path d="M-5 5c-1 10 0 20 6 26 7 5 16 3 19-5l3-14c0-6-7-7-9-2l-6-7-6-6c-4-3-9 2-7 8Z" fill="#ffe2c4" stroke="#161b29" stroke-width="3" stroke-linejoin="round"/></g>' : '<path d="m90 16 0 30 7-7 6 13 7-3-6-13 10-1Z" fill="#fff" stroke="#161b29" stroke-width="3" stroke-linejoin="round"/>';
     const press = touch ? '<circle class="tap" cx="34" cy="38" r="15" fill="none" stroke="#ffd166" stroke-width="4"/><path d="M28 40c-1 12 0 24 7 30 7 5 16 3 19-5l4-14c0-6-7-7-9-2l-6-7-7-8c-4-3-9 2-8 6Z" fill="#ffe2c4" stroke="#161b29" stroke-width="3" stroke-linejoin="round"/>' : '<rect x="18" y="18" width="36" height="54" rx="18" fill="#fff" stroke="#161b29" stroke-width="3"/><path d="M36 18a18 18 0 0 0-18 18v6h18Z" fill="#ffd166" stroke="#161b29" stroke-width="3"/><path class="tap" d="M10 22 3 17M14 13l-4-8" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/>';
     const what = race ? '<g transform="translate(72 24) scale(1.75)" fill="none" stroke="#ffd166" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="2" width="20" height="20" rx="4"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17.500v.100"/></g>' : '<g transform="translate(70 24) scale(1.75)" fill="none" stroke="#ffd166" stroke-width="2.400" stroke-linejoin="round" stroke-linecap="round"><path d="M1 12h11M8 6l6 6-6 6M20 3l-2 6 4 2-4 4 2 6"/></g>';
     const box = (art: string, text: string) => { const d = el("div"); d.innerHTML = `<svg viewBox="0 0 124 88">${art}</svg>`; d.append(el("span", {}, text)); return d; };
-    const card = el("div", { className: "card" }, box(`${way}<g transform="translate(34 68) rotate(35)">${ship}</g>${hand}`, touch ? "Point with your thumb" : "Fly to your mouse"), box(press + what, `${touch ? "Tap" : "Click"} ${race ? "to use a box" : "to ram"}`)); card.style.setProperty("--ship", this.color(this.n.me)); return card;
+    const card = el("div", { className: "card" }, box(`${way}<g transform="translate(34 68) rotate(35)">${ship}</g>${pad ? round : hand}`, pad ? "Point the left stick" : touch ? "Point with your thumb" : "Fly to your mouse"), box((pad ? knob : press) + what, `${touch ? "Tap" : pad ? hint("Space") : "Click"} ${race ? "to use a box" : "to ram"}`)); card.style.setProperty("--ship", this.color(this.n.me)); return card;
   }
   /** What to do, in a few words. The card before the match and the one next to practice say the same. */
   private goal(race: boolean): string { return race ? "Fly to the toilet!" : "Ram them to pieces!"; }
   /** Practice: what is on the card next to the window, and the one thing to do now, right where it is. */
   private teach({ sim, got }: Lesson<PracticeSim, DerbyFx>): void {
     if (this.n.watch) return;
-    const { state, me } = this.n, race = state.derby === "race", touch = this.n.touch(), p = this.self!, f = this.flyers.get(me), press = touch ? "Tap" : "Click";
+    const { state, me } = this.n, race = state.derby === "race", touch = this.n.touch(), pad = this.hand === "pad", p = this.self!, f = this.flyers.get(me), press = touch ? "Tap" : pad ? hint("Space") : "Click";
     const card: Card = { name: race ? "Toilet Race" : "Scrapyard", icon: GAMES.ship?.rounds?.[state.derby]?.icon ?? "", goal: this.goal(race), about: "", colors: race ? ["#3b4bb8", "#1d1b4f", "#ffd166"] : ["#7a4a2c", "#2a1d33", "#ffb13d"],
-      tip: `${touch ? "Hold your thumb down and point where to fly." : "Your ship flies to your mouse."} ${race ? "Rings push you." : `${press}${touch ? " Ram" : ""} to hit hard.`}` };
-    const actions: Action[] = [{ label: "", key: "Mouse", how: "Fly there", sign: "aim" }, { label: "", key: "Click", how: race ? "Use your box" : "Ram", sign: race ? "star" : "hit" }];
+      tip: `${touch ? "Hold your thumb down and point where to fly." : pad ? "Point the left stick where to fly." : "Your ship flies to your mouse."} ${race ? "Rings push you." : `${press}${touch ? " Ram" : ""} to hit hard.`}` };
+    const actions: Action[] = [...(pad ? [] : [{ label: "", key: "Mouse", how: "Fly there", sign: "aim" } as Action]), { label: "", key: pad ? "Space" : "Click", how: race ? "Use your box" : "Ram", sign: race ? "star" : "hit" }];
     showPractice({ phase: "practice", timer: this.live.timer, me, touch, card, people: [], heads: new Map(), actions: touch ? [] : actions });
     // One thing at a time, and only as long as it is new.
     let text = "", at: { x: number; y: number } | null = null, button = false;
@@ -536,7 +555,7 @@ export class DerbyView {
       else if (box) { text = "Grab a box"; place(box.x, box.y, 5); }
     } else if (!got) {
       const q = this.flyers.get(RIVALS[0]), near = q && Math.hypot(q.x - f.x, q.y - f.y) < LESSON.scrap.near;
-      if (near && p.rest === 0) { text = touch ? "Now tap Ram!" : "Now click!"; button = touch; }
+      if (near && p.rest === 0) { text = touch ? "Now tap Ram!" : pad ? `Now ${hint("Space")}!` : "Now click!"; button = touch; }
       else if (!(p.on & ON.boost)) text = `Fly at ${this.name(RIVALS[0])}`;
       if (q && !button) place(q.x, q.y, q.reach);
     }
@@ -624,7 +643,7 @@ export class DerbyView {
       this.first.hidden = state.practice !== PRACTICE.offer || state.timer <= COUNT + 0.5;
       const how = count > 3 && state.practice !== PRACTICE.over;
       this.big.classList.toggle("how", how);
-      if (how) { const touch = this.n.touch(), key = `${race}${touch}${this.lent}`; if (this.howKey !== key) { this.howKey = key; this.big.replaceChildren(el("b", {}, this.goal(race)), this.card(race, touch), ...(this.lent ? [el("small", {}, this.lent)] : []), this.first); } this.shouted.text = ""; }
+      if (how) { const key = `${race}${this.hand}${hintsNow()}${this.lent}`; if (this.howKey !== key) { this.howKey = key; this.first.replaceChildren("Practise first", ...(this.hand === "pad" ? [" ", el("kbd", { className: "gh-key" }, hint("P"))] : [])); this.big.replaceChildren(el("b", {}, this.goal(race)), this.card(race), ...(this.lent ? [el("small", {}, this.lent)] : []), this.first); } this.shouted.text = ""; }
       else { this.howKey = ""; setText(this.big, this.shouted.text); }
     } else { this.big.classList.remove("how"); this.howKey = ""; setText(this.big, this.shouted.until > now ? this.shouted.text : ""); }
     this.says = this.says.filter((s) => s.until > now);
@@ -682,7 +701,7 @@ export class DerbyView {
 
   private rules(): HelpPart[] {
     if (this.n.watch) return [];
-    const on = this.n.touch(), steer = on ? "Put your thumb anywhere and point where you want to fly." : "Your ship flies to the mouse. <b>W A S D</b> also works.", tap = on ? "Tap" : "Click or press <b>Space</b>";
+    const by = this.hand, steer = by === "touch" ? "Put your thumb anywhere and point where you want to fly." : by === "pad" ? "Point the left stick where you want to fly." : `Your ship flies to the mouse. <b>${walkHint()}</b> also works.`, tap = by === "touch" ? "Tap" : by === "pad" ? `Use <b>${hint("Space")}</b>` : `Click or press <b>${hint("Space")}</b>`;
     return this.n.state.derby === "race" ? [
       ["Toilet Race", [steer, `Boxes give you something. ${tap} to use it, or wait and it goes off by itself.`, "Rings give you a push. Stay on the road. Next to it you are slow, and after a while the glove puts you back.", "Whoever is behind flies a bit faster and finds better things."]],
       ["Shortcuts", ["The <b>sewer</b> only opens when its lamp is green.", "The narrow way between the rocks is for small ships."]],
