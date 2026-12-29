@@ -29,8 +29,8 @@ const HOOK = '<path d="M9 1h6v7h-2v3.500a5.800 5.800 0 1 1-7.700 5.500H9a2.300 2
 const WORDS: Record<string, string> = { hitch: "Hitch", steal: "Steal", unhook: "Unhitch", dump: "Half pay", drop: "Leave" };
 const weatherOf = (c: Content, mode: Content["modes"][string], shift: number): Record<string, [name: string, small: string, color: string]> => {
   // What is new in this shift matters more than the weather.
-  const gold = mode.goldAt > 0 && shift >= mode.shifts, news = gold ? `Gold is coming. It pays $${c.world.main.goldTick} a second` : mode.orderAt > 0 && shift > 1 ? `Rush orders pay x${c.world.main.orderPay}` : "", last = gold && mode.shifts > 1 ? "Last shift: " : "";
-  return { dusk: [last ? "Last shift" : "First shift", news || "Pick a load and go", "#ffb02e"], night: [`${last}Night`, news || (c.world.main.nightSteal < 1 ? "Thieves are faster now" : "Follow your lights"), "#9db2ff"], storm: [`${last}Storm`, news || `Pay x${mode.stormPay}, except for gold`, "#8fd4e8"], rush: [`${last}Rush hour`, news || `Pay x${mode.rushPay}, except for gold`, "#ff7a5c"] };
+  const gold = mode.goldAt > 0 && shift >= mode.shifts, news = gold ? `Gold is coming. It pays $${c.world.main.goldTick} a second` : mode.orderAt > 0 && shift > 1 ? `Rush orders pay x${c.world.main.orderPay}` : "", last = gold && mode.shifts > 1 ? "Last shift" : "";
+  return { dusk: [last || "First shift", news || "Pick a load and go", "#ffb02e"], night: [last || "Night", news || (c.world.main.nightSteal < 1 ? "Thieves are faster now" : "Follow your lights"), "#9db2ff"], storm: [last || "Storm", news || `Pay x${mode.stormPay}, except for gold`, "#8fd4e8"], rush: [last || "Rush hour", news || `Pay x${mode.rushPay}, except for gold`, "#ff7a5c"] };
 };
 
 /** Everything on top of the picture that is only about this game. The board, the clock, the names and the end come from the kit. */
@@ -165,6 +165,8 @@ export class Hud {
       { label: "Boost", key: "Shift", how: "Boost", ready: self?.burn ? 1 : self?.tank ?? 1, down: controls.down("boost"), sign: FIRE as never },
       { label: "Hoot", key: "E", how: lesson ? "" : "Hoot", ready: 1 - (self?.honkCd ?? 0) / 0.7, down: controls.down("honk"), sign: HORN as never },
     ];
+    // Everybody stands still, so there is nothing to press.
+    if (state.stage === "rest") for (const a of actions) a.label = "";
     this.heads.clear();
     for (const [id, p] of state.players) if (p.inGame) { const s = pos(id, p), at = view.screen(s.x, s.y, 5.4); if (at && at.far < 150) this.heads.set(id, at); }
     this.card ??= { name: "Mind the Giraffe", icon: TRUCK, goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", demo: "haul", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
@@ -281,7 +283,7 @@ export class Hud {
     if (t && C.ground(self.x, self.y).depot === t.to) return self.loads < 3 ? "Follow the arrows around" : "";
     // The arrows are behind you, so nobody sees them.
     if (t || self.v < 2) { const q = t ? C.guide(self.x, self.y, self.dir, t.to, 16) : null; this.wrong = q && self.v > 1 && Math.abs(tame(Math.atan2(q.y - self.y, q.x - self.x) - self.dir)) > 2.1 ? this.wrong + dt : 0; } else this.wrong = 0;
-    if (this.wrong > 0.7) return "Turn around!";
+    if (this.wrong > 0.7 && state.clock > 8) return "Turn around!";
     if (this.t < this.news.until) return this.news.text;
     // The end is about one thing.
     const keeper = state.players.get(state.trailers.get(state.gold)?.by ?? ""); if (keeper && keeper !== self) return `${keeper.name} has the gold. Steal it!`;

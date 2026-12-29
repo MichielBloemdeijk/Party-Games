@@ -37,7 +37,7 @@ T console, H how to play, Esc menu.
 
 | Mode | |
 |---|---|
-| **Three shifts** (`evening`) | Every shift is another game. The first is only loads. In the second, a night or a storm, rush orders come in: a load that a yard wants right now, under a red light, for double the pay when it is there in time. With five people or more there are two at once. The clock belongs to the load, so whoever steals it can still make it. The last is the rush hour, where ordinary loads pay more, with the golden giraffe. About six and a half minutes. Between shifts you see who climbed, and you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost. When everybody has chosen it goes on |
+| **Three shifts** (`evening`) | Every shift is another game. The first is only loads. In the second, a night or a storm, rush orders come in: a load that a yard wants right now, under a red light, for double the pay when it is there in time. With five people or more there are two at once. The clock belongs to the load, so whoever steals it can still make it. The last is the rush hour, where ordinary loads pay more, with the golden giraffe. About six and a half minutes. Between shifts you see who climbed, and you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost. When everybody has chosen it goes on. The end shows the truck that won, and one line about your own evening |
 | **One shift** (`shift`) | A rush hour of about two minutes, with the golden load. This is the one that other games can pick |
 
 Whoever has the most money wins. Ties go to the most perfect parkings. Everybody gets a silly title at the end, for what they did most.
@@ -91,7 +91,7 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `client/plants.ts`, `props.ts`, `flock.ts` | Trees, crops, cones, fences and cows. `flock.ts` draws thousands of them at once and lets trucks knock them over, only on your own screen |
 | `client/kit.ts`, `clear.ts` | The one picture that all walls and signs share, and how you look through what stands in front of your truck |
 | `client/daylight.ts`, `rain.ts` | Every shift has its own light, from dusk to dawn, and rain that is snow in the mountains |
-| `client/camera.ts` | Behind the truck, and above it in the yard of your load and when you go backwards |
+| `client/camera.ts` | Behind the truck, above it in the yard of your load and when you go backwards, beside it in the break, and along the truck of whoever won |
 | `client/arrive.ts`, `dockhand.ts`, `purse.ts` | What happens when a load comes in: how it leaves the trailer, who shows you the way, and the money that flies to your name |
 | `client/rope.ts`, `wanted.ts` | The rope of a thief, and the light above what everybody wants |
 | `client/show.ts`, `boost.ts`, `debris.ts`, `splat.ts`, `beams.ts`, `coins.ts` | Dust, sparks and splashes, flames and wind of a boost, pieces of a load that bursts, what sticks to your windscreen, headlamps, and coins |

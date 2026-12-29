@@ -154,3 +154,5 @@ body.touch .act.hook.idle, body.touch.tk-backing :is(.act.boost, .act.honk) { op
   body.touch .tk-map { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } body.touch:has(.tk-cargo:not([hidden])) .tk-map { visibility: hidden; }
   body.touch:not(.tk-small) .tk-cargo { left: 50%; translate: -50% 0; width: min(330px, calc(100vw - 28px)); max-width: none; grid-template-columns: 56px 1fr auto; } body.touch:not(.tk-small) .tk-cargo .what { font-size: 16px; } body.touch:not(.tk-small) .tk-cargo em { font-size: 25px; } body.touch .tk-cargo.awake:not(.tk-small *) { animation: none; }
 }
+/* With a line about you under it, the name of who won still stays below the podium. */
+@media (orientation: landscape) { #gh .gh-end:not(.listed) .gh-name:has(.gh-note) { --cap: 10.5vh; bottom: 1.5%; } #gh .gh-end:not(.listed) .gh-note { margin-top: 0; } }
