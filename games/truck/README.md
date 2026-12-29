@@ -29,6 +29,8 @@ T console, H how to play, Esc menu.
 
 **Each other.** Drive next to the back of somebody's cab and press **Steal**. Stay there for a moment and the load is yours. They get a warning: boosting away or ramming you is how they keep it. Nobody can steal what was hitched less than five seconds ago, in the first moments of a shift, or in the yard where it has to go. With a load of your own you can still unhitch somebody. Driving right behind somebody pulls you along and fills your boost, and so does passing a small car with a hair between you.
 
+**Yards and coins.** Only a few yards are open in a shift, three with up to seven people, so everybody meets. Every shift starts in another corner, and what is still on your truck then is paid in part. Coins lie on the roads between open yards, and dirt roads pay double. Letting go of a load takes a short hold of the button, so nobody drops one by accident.
+
 **On the way.** A yard where nobody comes gets hungry, and then loads for it pay up to twice as much: a red word on the card and dollars on the map. A load that was stolen is worth more every time. Hitchhikers pay when you reach a yard, but only when you slow down for them. Geese walk over the road: hoot, or one of them gets into your cab and hoots by itself. And whoever is the fastest past a speed camera gets money for it.
 
 **Trouble.** Stuck, upside down or in the river: a moment later you are back on the road with your load.
