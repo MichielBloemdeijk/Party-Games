@@ -430,7 +430,7 @@ describe("the grand prix", () => {
     expect(r.p("cat").kos).toBe(0);
   });
   test("whoever comes in last sees that for a moment, before the points are there", () => {
-    const r = race(["ann", "bob"], { mode: "grandprix" }), look = r.sim.content.rules.main.lastLook;
+    const r = race(["ann", "bob"], { mode: "grandprix" }), look = r.sim.content.world.main.lastLook;
     r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 320, -3, 60);
     let i = 0; while (!r.p("ann").time && i++ < 900) r.run(1 / 60);
     expect(r.p("ann").time).toBeGreaterThan(0); expect(r.s.clock).toBeGreaterThan(4);
