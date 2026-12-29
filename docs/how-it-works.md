@@ -83,6 +83,8 @@ The title, the main menu, the dressing room and the lobby are places on one smal
 
 `steer.ts` lets the arrow keys and a controller move between buttons. `qr.ts` makes the code that friends scan.
 
+On a phone, tap the code in the lobby to see the full address. The host can open the gear at the top to add or remove bots. This leaves the floor clear for the characters, even with twelve players.
+
 People can put an outfit together from the parts of all skins. It travels as a short text (`core/shared/outfit.ts`), and the server refuses what does not exist. You can only change your character in the main menu and the lobby. **Start over** and **End match for everyone** ask once whether you are sure.
 
 ## Practice
