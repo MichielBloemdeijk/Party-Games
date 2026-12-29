@@ -102,7 +102,9 @@ describe.concurrent("the first game", () => {
   inOrder("the host changes the bots, and finds every setting on top of everything else", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, url + `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();
     try {
+      await page.setViewportSize({ width: 900, height: 540 });
       await page.getByRole("button", { name: "For the host" }).click();
+      await page.setViewportSize({ width: 1280, height: 720 });
       const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
       await page.getByRole("button", { name: "More settings" }).click();
       /** What is really there in the middle and in the corners of the console. */
@@ -280,6 +282,11 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
     await dockReady(page);
     expect(await inside("#title .home nav button, #title .records button, #title .onward")).toEqual([]);
     await page.screenshot({ path: `test-results/main-menu-${width}.png` });
+    if (touch) {
+      // The practice button used to cover the square on a phone held sideways.
+      await page.locator("#title .share .qr").tap();
+      await page.locator(".bigqr .shut").tap();
+    }
     await press("Leaderboards");
     for (const tab of ["Stats", "Awards", "Skill"]) await press(tab);
     await page.locator("#boards .board p").first().waitFor();
