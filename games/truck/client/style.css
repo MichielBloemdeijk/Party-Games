@@ -60,7 +60,7 @@ body.tk-resting :is(.gh-board, .gh-acts, .gh-mine, .gh-line, .gh-feed), body.tk-
 .act.now { animation: tk-now .5s infinite alternate; } @keyframes tk-now { to { scale: 1.09; box-shadow: 0 0 0 7px #7dff8f; } }
 .act.boost { width: 78px; height: 78px; right: calc(var(--right) + 102px); bottom: calc(var(--bottom) - 4px); background: conic-gradient(#ffb347 var(--ready, 100%), #4b5a97 0) border-box; }
 .act.honk { width: 66px; height: 66px; right: calc(var(--right) + 102px); bottom: calc(var(--bottom) + 84px); background: #fff; } .act.honk > .gh-sign { font-size: 26px; }
-.stick.wheel { left: var(--edge); width: 150px; height: 74px; border-radius: 99px; } .stick.wheel.on { left: 0; top: 0; bottom: auto; margin: -37px 0 0 -75px; opacity: .85; } .stick.wheel.back { background: #ff5a4f66; }
+.stick.wheel { left: var(--edge); width: 150px; height: 74px; border-radius: 99px; } .stick.wheel:not(.on) { width: min(150px, calc(100vw - var(--right) - var(--edge) - 194px)); } .stick.wheel.on { left: 0; top: 0; bottom: auto; margin: -37px 0 0 -75px; opacity: .85; } .stick.wheel.back { background: #ff5a4f66; }
 .stick.wheel::before, .stick.wheel::after { content: ""; position: absolute; top: 50%; translate: 0 -50%; border: 9px solid transparent; } .stick.wheel::before { left: 6px; border-right-color: #fff; border-left: 0; } .stick.wheel::after { right: 6px; border-left-color: #fff; border-right: 0; }
 body.touch .tk-map { left: auto; bottom: auto; right: max(calc(14 * var(--u)), env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 48px); width: 118px; }
 body.touch .tk-cargo { min-width: calc(286 * var(--u)); grid-template-columns: calc(64 * var(--u)) 1fr auto; left: calc(max(10px, env(safe-area-inset-left)) + 52px); top: max(10px, env(safe-area-inset-top)); bottom: auto; column-gap: calc(8 * var(--u)); } body.touch .tk-cargo .pic { width: calc(78 * var(--u)); height: calc(78 * var(--u)); margin: calc(-6 * var(--u)) 0 0 calc(-8 * var(--u)); } body.touch .tk-cargo .what { font-size: calc(19 * var(--u)); } body.touch .tk-cargo em { font-size: calc(25 * var(--u)); } body.touch .tk-cargo s { top: auto; bottom: calc(-22 * var(--u)); }
@@ -86,3 +86,4 @@ body.touch .tk-gauge { top: 23%; scale: .85; transform-origin: 0 0; } body.touch
 }
 /* The silly titles are half of the ending. */
 #gh .gh-line-up .bar small { font-size: max(11px, calc(var(--row) * .4)); color: #fff; text-shadow: 0 0 3px #0b1030, 0 1.5px 0 #0b1030; }
+@media (max-height: 379px) and (orientation: landscape) { body.touch .tk-map { width: 108px; } }
