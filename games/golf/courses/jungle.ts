@@ -64,9 +64,9 @@ boost 2.5 7.5 w
 boost 6.5 7.5 e
 boost 3.5 5.5 w
 boost 5.5 5.5 e
-boost 1.5 9.5 w
+boost 1.5 9 w
 boost 4.5 9.5 e
-boost 7.5 9.5 e
+boost 7.5 9 e
 ` },
     // Two corridors, and in each a block that comes and goes. Go behind the one that leaves.
     "jungle-boulder": { name: "Rolling Stones", map: String.raw`

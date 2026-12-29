@@ -5,6 +5,8 @@ import type { Hole, Point, Wall } from "./course.ts";
 const CELL = 2;
 /** How far the edge of water, sand and ice wanders from the squares, in units. */
 const WANDER = 0.2;
+/** How much more a path of one cell between two ponds counts. Round corners would make it thinner than on the map, and it is hard enough. */
+const PATH = 1.45;
 /** Ground that wanders. Slopes don't, because conveyor belts and roofs are straight. */
 const LOOSE = "~,i";
 /** How far a ball can be from a wall and still touch it, with some room. */
@@ -45,9 +47,11 @@ export function shareOf(h: Hole, kind: string, x: number, y: number): number {
   for (const k in all) if (k === kind) own = all[k]; else most = Math.max(most, all[k]);
   return own + most > 0 ? own / (own + most) : 0;
 }
+/** Is this cell between two pieces of water? */
+const path = (h: Hole, c: number, r: number): boolean => (cell(h, c - 1, r) === "~" && cell(h, c + 1, r) === "~") || (cell(h, c, r - 1) === "~" && cell(h, c, r + 1) === "~");
 /** How much each kind of ground counts here. Ponds, bunkers and ice listen to more cells around them, and so they get rounder corners. */
 function weigh(h: Hole, x: number, y: number, loose: boolean): Record<string, number> {
-  const p = loose ? wander(x, y) : { x, y }, u = p.x / CELL - 0.5, v = p.y / CELL - 0.5, c = Math.floor(u), r = Math.floor(v), a = soft(u - c), b = soft(v - r), out: Record<string, number> = {}, add = (c: number, r: number, w: number) => { const k = group(cell(h, c, r)); if (k && w > 0) out[k] = (out[k] ?? 0) + w; };
+  const p = loose ? wander(x, y) : { x, y }, u = p.x / CELL - 0.5, v = p.y / CELL - 0.5, c = Math.floor(u), r = Math.floor(v), a = soft(u - c), b = soft(v - r), out: Record<string, number> = {}, add = (c: number, r: number, w: number) => { const k = group(cell(h, c, r)); if (k && w > 0) out[k] = (out[k] ?? 0) + (loose && k === "." && path(h, c, r) ? w * PATH : w); };
   for (let i = 0; i < 4; i++) add(c + (i & 1), r + (i >> 1), (i & 1 ? a : 1 - a) * (i >> 1 ? b : 1 - b));
   if (loose) { const cc = Math.round(u), rr = Math.round(v), A = bell(u - cc), B = bell(v - rr); for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) add(cc + i - 1, rr + j - 1, A[i] * B[j]); }
   return out;
