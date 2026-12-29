@@ -24,6 +24,7 @@ import { LootSign } from "./loot.ts";
 import type { MenuActions } from "./menu.ts";
 import { joinInTime, roundGone, STUCK } from "./join.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
+import { knowMe } from "./login.ts";
 import { playerCode, save, saved } from "./player.ts";
 import { keepDiary } from "./trouble.ts";
 
@@ -156,6 +157,11 @@ export class Session<S extends object, C extends object> {
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
     // Name, skin and colour are the same in all games. Classes differ, so each game remembers its own.
+    // A friend who scanned the code comes in here and not through the main menu. A page inside another page has asked already.
+    if (!round && !visiting) {
+      const how = await knowMe(true);
+      if (how === "old" || how === "new") { location.reload(); await new Promise(() => {}); }
+    }
     const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
     const done = patience("Joining the game"), room = await connect(game, client);
     // Until we know our player id, a lost hello needs a fresh join.

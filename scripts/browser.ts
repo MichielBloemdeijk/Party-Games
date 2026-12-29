@@ -2,15 +2,16 @@ import { chromium, type Browser } from "playwright-core";
 
 /**
  * The Edge or Chrome of this PC, without a window, for tests and pictures. Null when there is none.
+ * Nobody has to say who they are first, unless `asks`.
  * Always open one with this. In a browser without a window, a game that locks the mouse still moves the real cursor of whoever is using the PC.
  */
-export async function openBrowser(args: string[] = [], channels = ["msedge", "chrome"]): Promise<Browser | null> {
+export async function openBrowser(args: string[] = [], channels = ["msedge", "chrome"], asks = false): Promise<Browser | null> {
   let browser: Browser | null = null;
   for (const channel of channels) browser ??= await chromium.launch({ channel, args }).catch(() => null);
   if (!browser) return null;
   // newPage() makes its context with newContext(), so this reaches every page.
   const open = browser.newContext.bind(browser);
-  browser.newContext = async (options) => { const context = await open(options); await context.addInitScript(pretendLock); return context; };
+  browser.newContext = async (options) => { const context = await open(options); await context.addInitScript(pretendLock); if (!asks) await context.addInitScript(() => { try { if (localStorage.getItem("later") === null) localStorage.setItem("later", "yes"); } catch { /* a page without storage */ } }); return context; };
   return browser;
 }
 

@@ -57,7 +57,8 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   .party-options small { font-size: 14px; }
 }
 /* ---- behind the wheel */
-.box { width: min(460px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 15px; padding: 24px; } .box .device { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .device button { flex: none; } .box h2 { margin: 0; font-size: 21px; color: var(--cream); }
+.box { width: min(460px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 15px; padding: 24px; } .box .account { display: grid; gap: 12px; } .box .device h2 { min-width: 0; overflow-wrap: anywhere; }
+.box .device { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .device button { flex: none; } .box h2 { margin: 0; font-size: 21px; color: var(--cream); }
 .code { display: grid; grid-template-columns: 1fr auto; gap: 12px; } .code input { min-width: 0; padding: 10px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); font: 700 20px/1 ui-monospace, Consolas, monospace; text-align: center; }
 @media (max-width: 380px) {
   .box { padding: 14px; gap: 12px; }
@@ -145,3 +146,11 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   #title .corner, #title .corner .records { gap: 5px; }
   #title .corner :is(.round,.records .candy) { width: 40px; height: 40px; }
 }
+#title .sign-in { min-height: 44px; } #title .sign-in svg { display: none; }
+/* Upright there is no room for the words. */
+@media (max-width: 620px) and (orientation: portrait) {
+  #title .corner:has(.sign-in:not([hidden])), #title .corner:has(.sign-in:not([hidden])) .records { gap: 5px; }
+  #title .corner:has(.sign-in:not([hidden])) .candy.candy.candy { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; flex: none; }
+  #title .sign-in span { display: none; } #title .sign-in svg { display: block; width: 20px; height: 20px; }
+}
+@media (max-width: 340px) and (orientation: portrait) { #title .corner:has(.sign-in:not([hidden])) .candy.candy.candy { width: 38px; height: 38px; } #title .corner:has(.sign-in:not([hidden])), #title .corner:has(.sign-in:not([hidden])) .records { gap: 4px; } }

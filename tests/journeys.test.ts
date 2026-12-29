@@ -265,36 +265,29 @@ describe.concurrent("the first game", () => {
     expect(await myName(second)).toBe("Nomad");
     await first.close();
 
-    // Another device has its own player, until somebody types the code there.
     const other = await browser!.newContext(), { page: phone } = await visit(other, url + `/${game}`);
     // The other page hears of it a moment later.
     await expect.poll(() => second.locator("#menu .who:not(.bot)").count(), { timeout: 10_000 }).toBe(2);
+    // Another device has its own player, until somebody logs in there.
     await second.goto(url); await phone.goto(url);
     await start(second); await start(phone);
-    await second.getByRole("button", { name: "Settings" }).click();
-    const playerCode = second.getByLabel("Player code");
-    expect(await playerCode.getAttribute("type")).toBe("password");
-    await second.getByRole("button", { name: "Show code" }).click();
-    expect(await playerCode.getAttribute("type")).toBe("text");
-    const code = await playerCode.inputValue();
-    await playerCode.fill("wrong");
-    await second.getByRole("button", { name: "Close", exact: true }).click();
-    await second.getByRole("button", { name: "Settings" }).click();
-    expect(await playerCode.getAttribute("type")).toBe("password");
-    expect(await playerCode.inputValue()).toBe(code);
+    const logIn = async (page: Page, sure: string) => {
+      await page.getByRole("button", { name: "Settings" }).click();
+      await page.locator(".account").getByRole("button", { name: "Log in" }).click();
+      await page.getByLabel("Your name", { exact: true }).last().fill("nomad");
+      await page.getByLabel("PIN", { exact: true }).fill("2468");
+      await page.getByRole("button", { name: "Let's go" }).click();
+      if (sure) { await page.getByLabel("PIN once more").last().fill("2468"); await page.getByRole("button", { name: sure }).click(); }
+    };
+    await logIn(second, "Make it mine");
+    await second.locator(".login").waitFor({ state: "detached" });
     await second.goto(`${url}/${game}`); await second.locator("#menu .big").waitFor({ timeout: 60_000 });
-    await phone.getByRole("button", { name: "Settings" }).click();
-    await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
-    await phone.getByRole("button", { name: "Use", exact: true }).click();
-    await phone.getByText("Nobody has played with this code yet").waitFor();
-    await phone.getByLabel("Player code").fill(code.toLowerCase());
     // The page saves who you are now and then loads itself again. Going somewhere else before that is done can hang.
-    await Promise.all([phone.waitForEvent("load", { timeout: 60_000 }), phone.getByRole("button", { name: "Use", exact: true }).click()]);
-    await phone.waitForFunction(() => Object.values(localStorage).includes("Nomad"));
+    await Promise.all([phone.waitForEvent("load", { timeout: 60_000 }), logIn(phone, "")]);
     await phone.goto(`${url}/${game}`);
     await second.locator(".notice", { hasText: "somewhere else" }).waitFor({ timeout: 30_000 });
     await phone.locator("#menu .big").waitFor({ timeout: 60_000 });
-    await expect.poll(() => myName(phone)).toBe("Nomad");
+    await expect.poll(() => myName(phone)).toBe("nomad");
     expect(await phone.locator("#menu .who:not(.bot)").count()).toBe(1);
     await device.close(); await other.close();
   }, 180_000);

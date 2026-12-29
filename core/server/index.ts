@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import express from "express";
 import type { Overview } from "../shared/game.ts";
+import { cleanName } from "../shared/login.ts";
 import type { LootAsk } from "../shared/loot.ts";
 import type { Practised } from "../shared/result.ts";
 import { SHIP } from "../shared/ship.ts";
@@ -67,6 +68,8 @@ process.env.JOIN_URL = publicUrl(port);
 process.env.HOSTED_GAMES = games.join(",");
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
+// The games check passes themselves, so they need the key before they start.
+process.env.LOGIN_KEY = history.accounts.key();
 const whenFile = join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "practice.json");
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => { loot.report(r); return history.report(r); }, (m) => { if (!loot.heard(m)) pass(m); })]));
 const loot = new LootDoor((m) => hosts.get(SHIP)?.tell(m) ?? false);
@@ -92,9 +95,20 @@ app.get("/games", async (_req, res) => {
 });
 app.use("/play", (_req, res) => { res.sendStatus(404); });
 app.get("/results", (req, res) => { res.set("Cache-Control", "no-store").json(history.matches(Math.min(100, Math.max(1, Number(req.query.limit) || 20)))); });
-// Somebody types their code on another device. It is sent like this and not in the address, because addresses end up in histories.
+// A name and a PIN open a player on any device. They are sent like this and not in the address, because addresses end up in histories.
+app.post("/login", express.json({ limit: "1kb" }), (req, res) => {
+  const answer = history.accounts.login(req.body ?? {}, (id) => history.find(id));
+  if (answer) res.set("Cache-Control", "no-store").json(answer); else res.sendStatus(400);
+});
+app.post("/pin", express.json({ limit: "1kb" }), (req, res) => {
+  const { code, pin } = req.body ?? {};
+  res.sendStatus(typeof code === "string" && history.accounts.setPin(playerId(code), pin) ? 204 : 400);
+});
+// Who a device is, and under which name from now on.
 app.post("/player", express.json({ limit: "1kb" }), (req, res) => {
-  const p = typeof req.body?.code === "string" ? history.find(playerId(req.body.code)) : null;
+  const id = typeof req.body?.code === "string" ? playerId(req.body.code) : "", name = cleanName(req.body?.name);
+  if (id && name) history.rename(id, name);
+  const p = id ? history.find(id) : null;
   if (p) res.json(p); else res.sendStatus(404);
 });
 // The code tells who asks, because only you may see how far you are.

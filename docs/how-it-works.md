@@ -105,6 +105,8 @@ The host chooses first time, always or never in the menu. That is in `practice.j
 
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
 
+Whoever logs in with a name and PIN gets a pass instead of a code: the player id, signed with a key that is in `history.db`. The front door gives the key to the games, so each of them can check a pass by itself. The id never changes. A name only points to it (`core/server/accounts.ts`), so you can change your name, and another way to log in can be added without moving anybody. PINs are saved scrambled. After five wrong ones for a name everybody has to wait, longer each time. Who played before there were PINs, chooses one at the first login and gets everything back. A pass stays good until the key changes, also when the PIN changes.
+
 When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Practice and matches that the host stops have no result. People who left before the end are kept apart from it, for the leaderboards. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
 
 ## Achievements

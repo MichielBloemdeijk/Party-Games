@@ -35,7 +35,8 @@ Friends on the same network scan the code in the main menu or the lobby with the
 - **Menus work by touch, mouse, keyboard and controller.**
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.
 - **You stay the same player**, also after closing the browser. If your connection drops, you stay in the match for 15 seconds and carry on where you were. After that you still get your score back, as long as the match lasts. In Flare the computer plays for you until you return.
-- **To play on another device**, open **Settings** in the main menu on your first device and press **Show code**. Keep it private. On the other device, replace the code in **Settings** with yours and press **Use**. Do this too when the address of the games changes, because browsers remember you per address.
+- **Your name and a PIN of four digits** are how you log in. The first time you choose the PIN yourself. With the same name and PIN you are the same player on every device, with your ship, prizes and matches. You need them again when the address of the games changes, because browsers remember you per address. You can also play without a name and log in later.
+- **Forgot your PIN?** On a device where you are still logged in, choose a new one in **Settings**. Otherwise the person with the server runs `npm run forget-pin <name>`, and then you choose a new one when you log in.
 
 ## Work on it
 
