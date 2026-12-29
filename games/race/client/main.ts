@@ -37,7 +37,7 @@ let content: Content | null = null;
 /** Something happened: in the match, or in your own practice. */
 function happened(f: Fx, s: RaceState): void {
   view.event(f, (id) => all.get(id), s, me);
-  hud.event(f, s, me);
+  hud.event(f, s, me, content!);
   if (touch.active && "id" in f && f.id === me) { if (f.k === "hit") navigator.vibrate?.(80); else if (f.k === "wall") navigator.vibrate?.(20 + f.p * 40); else if (f.k === "drift" && f.n) navigator.vibrate?.(12); }
 }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });

@@ -128,6 +128,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   spawn(id: string): void {
     const s = this.state, p = s.players.get(id), m = this.meta.get(id);
     if (!p || !m) return;
+    // Returning from the menu after points were awarded must keep the result until the next grid.
+    if (s.stage === "table" && p.came) { p.alive = true; return; }
     const live = this.racing && this.ranks.time > 0, was = live ? this.ranks.runs.get(id) : undefined;
     let s0: number, far: number, lat: number;
     if (live) {
@@ -151,7 +153,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     if (p.bot) m.brain = newBrain(this.rng, m.brain);
     this.ranks.add(id, p, far);
     if (p.time && was) p.lap = s.laps;
-    if (!live) p.place = this.grid.indexOf(id) + 1;
+    if (!live && s.stage !== "table") p.place = this.grid.indexOf(id) + 1;
   }
 
   /** Called when somebody has driven all laps. */
@@ -182,13 +184,13 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     });
     for (const p of s.players.values()) { p.item = ""; p.roll = 0; }
     this.emit({ k: "points", race: s.race });
-    if (s.race + 1 < s.races) { s.stage = "table"; s.clock = 0; return; }
+    // The table shows the race (came) and then the standings (place), with the same tie-break as the next grid.
     const order = this.standings();
     // Whoever never passed the start line has the same place as the others who did not.
     const drove = order.filter((id) => (this.ranks.runs.get(id)?.far ?? 0) > 0), still = s.races === 1 ? drove.length : order.length;
     order.forEach((id, n) => { s.players.get(id)!.place = still < order.length && !drove.includes(id) ? still + 1 : n + 1; });
     s.stage = "table"; s.clock = 0;
-    this.winner = order[0] ?? "";
+    if (s.race + 1 >= s.races) this.winner = order[0] ?? "";
   }
   /** Everybody by points. Whoever has the better races is first with as many points. */
   standings(): string[] {
