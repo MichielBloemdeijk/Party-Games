@@ -8,7 +8,7 @@ import { feet } from "../../../core/client/nature.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { braking, buttonAt, groundOf, halfOf, poleNear, polesOf, seatAt, type Mover } from "../move.ts";
 import { HANDLE, LIT, STOP, type BusState, type Fx, type Player } from "../schema.ts";
-import { caseNear, rideLength, rulesOf } from "../sim.ts";
+import { caseNear, isFinal, rideLength, rulesOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { AIR, Air } from "./air.ts";
 import { Bus } from "./bus.ts";
@@ -35,6 +35,8 @@ const HANG = 2.9;
 /** The parts of the road in one ride. The last one is the village, and the bus stops in the middle of its square. */
 const PARTS = 10, STRETCH = 75, START = (PARTS - 1) * ROAD.part, END = START + STRETCH - 24;
 export const routeOf = (moments: string): string => { const m = moments.split(",").map((w) => w.trim()).filter(Boolean); return [...Array.from({ length: PARTS - 1 }, (_, i) => m[(i + 2) % m.length] ?? "road"), "last"].join(); };
+/** What the sign on the bus says about a ride. */
+const SIGNS: Record<string, string> = { ice: "ICY FLOOR", wheels: "TWO WHEELS", poles: "HARDLY ANY POLES", open: "NO SIDE WALLS" };
 /** A way out: ahead, left or right. */
 const WAY = [[1, 0], [0, -1], [0, 1]] as const;
 const ease = (v: number, to: number, k: number, dt: number) => v + (to - v) * (1 - Math.exp(-k * dt));
@@ -124,6 +126,8 @@ export class View {
     this.brakes = brake ? 1 : 0;
     for (const [id, p] of state.players) { const held = id === me && own ? own.held : p.held; if (p.inGame && p.alive && held && held <= HANDLE) holders[held - 1] = colorOf(p); }
     this.bus.update({ speed: this.speed, lit: riding && state.what === LIT ? [state.lit, state.lit2] : [], pressed: stop ? state.pressed : -1, brake: force, seats, open: state.stage > 0, holders, alarm: ding, ice: state.twist === "ice" }, dt, now);
+    const sign = this.bus.sign; if (this.upright) { sign.obj.position.set(state.long / 2 + 1.1, 1.9, 0); sign.obj.rotation.set(0, -Math.PI / 2, 0); sign.obj.rotateX(-0.5); } else { sign.obj.position.set(-state.long * 0.3, 2.75, -state.wide / 2 - 0.5); sign.obj.rotation.set(-0.5, 0, 0); }
+    const final = isFinal(state, mode.rides); sign.say(state.phase === "lobby" ? "13  NOWHERE" : stop && !state.last ? "WHO PRESSED STOP?!" : state.last || this.ending > 0 ? "LAST STOP" : final ? "STOP COUNTS x2" : SIGNS[state.twist] ?? "13  NOWHERE", stop || final ? "#ff5a4a" : "#ffb63c");
     this.bus.obj.updateMatrixWorld(true);
     for (const z of [-1, 1]) { this.place(state.long / 2 + 1.8, z * state.wide * 0.33, -0.2); this.street.extra(this.v.x, this.v.y, this.v.z, "#ffd68a", 1 + night, 0, 0, 0.5 + night * 0.5); }
     this.street.done();
@@ -150,7 +154,7 @@ export class View {
     // Room for the buttons of a phone, and for the board.
     const want = Math.max(across / (2 * t * cam.aspect), down / (2 * t)) * (this.upright ? 1.12 : this.mobile ? 1.08 : 1.04) * 1; this.ahead = this.fresh ? 0 : ease(this.ahead, this.ending > 0.3 ? 2.4 : 0, 2.2, dt); this.far = this.fresh ? want : this.far + (want - this.far) * Math.min(1, dt * 2.4);
     const steep = this.upright ? 1.02 : 0.94, back = Math.cos(steep) * this.far, up = Math.sin(steep) * this.far, a = this.a, trauma = Math.max(this.fx.trauma, this.out.trauma), k = trauma * trauma * 0.5 * this.content.view.main.shake, n = performance.now() / 1000;
-    const rear = state.long > 15 ? 1.5 : 0.8, board = (this.mobile ? 0.9 : 1.5) + this.ahead, lx = this.upright ? -back - rear + this.ahead * 0.6 : board, low = this.mobile ? 0.75 : 0.25, lz = this.upright ? 0 : back + low;
+    const rear = state.long > 15 ? 1.5 : 0.8, board = (this.mobile ? 0.9 : 1.5) + this.ahead, lx = this.upright ? -back - rear + this.ahead * 0.6 : board, low = this.mobile ? 0.4 : -0.2, lz = this.upright ? 0 : back + low;
     cam.position.set(this.mid.x + Math.cos(a) * lx - Math.sin(a) * lz, this.mid.y + up + 1, this.mid.z + Math.sin(a) * lx + Math.cos(a) * lz);
     const tx = this.upright ? 0.4 - rear + this.ahead * 0.6 : board, tz = this.upright ? 0 : low + 0.1; cam.lookAt(this.mid.x + Math.cos(a) * tx - Math.sin(a) * tz, this.mid.y + 1.3, this.mid.z + Math.sin(a) * tx + Math.cos(a) * tz);
     if (this.upright) { cam.up.set(0, 1, 0); }
@@ -193,7 +197,7 @@ export class View {
         let hx = o.x, hy = o.y, h = 0; const upright = !held || a.slack < 0.02;
         root.scale.setScalar(1);
         if (seat) {
-          const dir = seat > 1 ? -1 : 1, w = this.steers[seat - 1] ?? 0; pose.body = "sit"; pose.arms = "hold"; pose.aim = aim; pose.lean = 0; pose.limp = 0; pose.roll = -this.lean[seat - 1] * 0.45 * dir; h = 0.34; hx -= dir * 0.05; pose.hands = this.place(o.x + dir * 0.48, w * 0.05, 1.12, this.hand).clone();
+          const dir = seat > 1 ? -1 : 1, w = this.steers[seat - 1] ?? 0; pose.body = "sit"; pose.arms = "hold"; pose.aim = aim; pose.lean = 0; pose.limp = 0; pose.roll = -this.lean[seat - 1] * 0.45 * dir; h = 0.6; hx -= dir * 0.05; pose.hands = this.place(o.x + dir * 0.48, o.y + w * 0.05, 1.38, this.hand).clone();
           const cap = seat > 1 ? this.cap2 : this.cap; cap.visible = true;
         } else if (m.air > 0) {
           // Out of the seat, in a high arc over everybody
