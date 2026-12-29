@@ -372,7 +372,8 @@ there("My ship in the main menu walks everybody straight into their own ship", a
   } finally { await Promise.all(people.map((p) => p.close())); }
 }, 150_000);
 
-there("a sideways guest can see everyone above the ready and host controls", async ({ expect }) => {
+// Both journeys below use Last Battle. The first fills every seat, the second needs its own host.
+inOrder("a sideways guest can see everyone above the ready and host controls", async ({ expect }) => {
   const phone = await browser!.newContext({ ...devices["Pixel 5"], viewport: { width: 780, height: 390 } });
   const guests: Room[] = [];
   const join = async (name: string) => {
@@ -417,7 +418,7 @@ there("a sideways guest can see everyone above the ready and host controls", asy
   }
 }, 60_000);
 
-there("at the end of a battle everybody can go to the main menu, and the host can take all back to the lobby", async () => {
+inOrder("at the end of a battle everybody can go to the main menu, and the host can take all back to the lobby", async () => {
   const contexts = [await browser!.newContext({ viewport: { width: 1280, height: 720 } }), await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })];
   try {
     const [{ page: host, errors }, { page: guest }] = [await visit(contexts[0], url + "/war?table=battle&as=Rook"), await visit(contexts[1], url + "/war?table=battle&as=Juno")];
