@@ -144,6 +144,8 @@ export class RoundFrame {
     if (on) {
       if (small) this.dismiss();
       const q = new URLSearchParams({ round: r!.room }); if (r!.laws.length) q.set("laws", r!.laws.join());
+      // The display follows the same room, without joining the roster or bringing a profile.
+      if (new URLSearchParams(location.search).has("watch")) q.set("watch", "");
       const f = this.frame = this.make(`/${r!.game.split("/")[0]}?${q}`, gameName(r!.game));
       f.id = "round"; f.onload = () => f.contentWindow?.focus();
       if (this.gate) f.className = "comes";

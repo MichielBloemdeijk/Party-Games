@@ -95,6 +95,8 @@ const cover = el("img", { alt: "" }), action = el("b"), playing = el("small");
 const onward = el("button", { className: "candy gold onward", hidden: true }, cover, el("span", {}, action, playing), icon(RIGHT));
 const share = el("div", { className: "friends" });
 const gear = icon('<path fill-rule="evenodd" d="M10 0h4l.700 3.200 2.300 1 2.800-1.800 2.800 2.800-1.800 2.800 1 2.300L24 11v4l-3.200.700-1 2.300 1.800 2.800-2.800 2.800-2.800-1.800-2.300 1L13 24h-3l-.700-3.200-2.300-1-2.800 1.800-2.800-2.800 1.800-2.800-1-2.300L0 13V10l3.200-.700 1-2.300L2.400 4.200l2.800-2.800L8 3.200l1.300-.500zM12 7.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9z"/>');
+const tv = el("button", { className: "candy round tv", ariaLabel: "Watch on TV", onclick: () => { location.assign("/?watch"); } },
+  icon('<path fill-rule="evenodd" d="M5 4h14a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-5v1h3v2H7v-2h3v-1H5a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Zm0 3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H5Zm5 1 6 3.5-6 3.5Z"/>'));
 const cog = el("button", { className: "candy round", ariaLabel: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
 
 /** Every game at once, next to its machine. */
@@ -133,7 +135,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && ful
 
 const pages: Record<Page, HTMLElement> = {
   title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, el("span", {}, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start"))),
-  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy), onward, el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, cog)),
+  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy), onward, el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, tv, cog)),
   you: el("section", { className: "you" }, wardrobe.root),
   free: browser.root,
 };
