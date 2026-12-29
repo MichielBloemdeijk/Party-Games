@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { A, B, drawn, hold, PLUS, press, pretendPad, R } from "../scripts/pretend-pad.ts";
 import { openSite, testBrowser, visit } from "../scripts/site.ts";
 import { ringTo } from "./pad-ring.ts";
@@ -20,6 +20,8 @@ async function start(as: string, mode: string): Promise<{ page: Page; errors: st
   await page.waitForFunction(() => (window as any).flare.state.phase !== "lobby");
   // On the card + means ready.
   await press(page, PLUS); await page.screenshot({ path: `test-results/pad-flare-${mode}-card.png` });
+  // Before the card is there + opens the menu, and B closes that.
+  await expect.poll(async () => { if (await page.locator("#menu").isVisible()) await press(page, B); return page.locator("#menu").isVisible(); }).toBe(false);
   await page.waitForFunction(() => (window as any).flare.plan(), undefined, { timeout: 30_000 });
   return { page, errors, close: () => device.close() };
 }
