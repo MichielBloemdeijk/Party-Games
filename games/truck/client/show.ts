@@ -11,8 +11,10 @@ import { Beams } from "./beams.ts";
 import { BODIES } from "./bodies.ts";
 import { Debris } from "./debris.ts";
 import { Many } from "./shapes.ts";
+import { say } from "./sounds.ts";
+import { Ropes } from "./rope.ts";
 import { Splat } from "./splat.ts";
-import type { Spot, Trucks } from "./trucks.ts";
+import { HITCH, type Spot, type Trucks } from "./trucks.ts";
 
 const N = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), COLOR = new THREE.Color(), clamp = (v: number) => Math.max(0, Math.min(1, v));
 const MARKS = software ? 160 : 520;
@@ -22,6 +24,7 @@ interface Mark { x: number; y: number; h: number; a: number; long: number; slope
 const LIFT = software ? 0.45 : 0, SMALL = software ? 0.62 : 1;
 /** Everything around the trucks that is gone in a moment: light on the road, smoke, dust, sparks, water, black lines from tyres, and what falls off. */
 export class Show {
+  private soon: { at: number; go: () => void }[] = []; private ropes = new Ropes();
   readonly beams = new Beams(); readonly debris: Debris; readonly arrivals: Arrivals; private splat = new Splat();
   private puff = 0; private smoke = new Map<string, number>(); private t = 0;
   /** 0 is day and 1 is dark, and how wet it is. Set by the view, because dark comes slowly. */ night = 0; wet = 0;
@@ -30,13 +33,13 @@ export class Show {
   /** One real lamp, for your own truck: it makes bumps, trees and trailers come out of the dark. Not with low graphics. */
   private spot: THREE.SpotLight | null = null;
   constructor(scene: THREE.Scene, private camera: THREE.Camera, private fx: Effects, private feel: Feel, readonly trucks: Trucks) {
-    this.arrivals = new Arrivals(trucks); scene.add(this.arrivals.obj); this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
+    this.arrivals = new Arrivals(trucks); scene.add(this.arrivals.obj, this.ropes.obj); this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
     if (!software) { this.spot = new THREE.SpotLight("#fff0c8", 0, 75, 0.52, 0.75, 1.1); scene.add(this.spot, this.spot.target); }
     trucks.loads.onLoss = (looks, color, n, at, m) => this.loss(looks, color, n, at, m.v);
   }
 
   update(state: TruckState, content: Content, C: Country, pos: (id: string, p: Player) => Spot, me: string, dt: number): void {
-    void content; void pos; this.t += dt; this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
+    void content; void pos; this.t += dt; for (let i = this.soon.length - 1; i >= 0; i--) if (this.t >= this.soon[i].at) this.soon.splice(i, 1)[0].go(); this.ropes.update(state, C, this.trucks, me, dt); this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
     if (state.phase === "lobby") { this.debris.clear(); this.arrivals.clear(); }
   }
 
@@ -77,7 +80,7 @@ export class Show {
         wait = 0.42; const both = d.kind !== "tusk" && d.kind !== "loaf", hard = d.pull > 1.2;
         for (const side of both ? [1, -1] : [1]) {
           V.set(B.pipe[0], B.pipe[1], B.pipe[2] * side).applyMatrix4(d.cab);
-          if (s.burn) { F.smoke(V.x, V.y + 0.3, V.z, 1, "#ff8a2a", { speed: 1.5, up: 7, size: 0.55 * big, life: 0.28, glow: 2 }); F.sparks(V.x, V.y, V.z, 2, "#ffb347", { speed: 3, up: 7, size: 0.07 }); }
+          if (s.burn) { F.smoke(V.x, V.y + 0.3, V.z, 2, "#ff8a2a", { speed: 1.5, up: 9, size: 0.72 * big, life: 0.34, glow: 2 }); F.sparks(V.x, V.y, V.z, 2, "#ffb347", { speed: 3, up: 7, size: 0.07 }); }
           // Your own is thin and goes backwards, because the road is behind it. With low graphics a cloud is a disc, so it has to be small.
           else F.smoke(V.x, V.y + 0.2, V.z, 1, d.kind === "loaf" ? "#f2eef8" : hard ? (mine ? "#6a6274" : "#4d4656") : "#b9b2c2", { speed: mine ? 3.5 : 0.8, a, cone: 0.7, up: hard ? (mine ? 2.6 : 4) : 2, size: (hard ? 0.62 : 0.36) * big * (mine ? 0.6 : 1) * SMALL, life: mine ? 0.45 : hard ? 0.9 : 0.7, alpha: (hard ? (mine ? 0.3 : 0.55) : mine ? 0.2 : 0.34) * (software ? 0.5 : 1), gravity: -1 });
         }
@@ -93,6 +96,7 @@ export class Show {
       else if (wet && fast > 9) for (const side of [1, -1]) F.smoke(wheel.x - z * side, C.height(wheel.x, wheel.y) + 0.3 + LIFT, wheel.y + c * side, 1, "#c8d8ea", { speed: 1.2, up: 1.6, a: s.dir + side * 1.9, cone: 0.5, size: (0.7 + fast * 0.02) * SMALL * (mine ? 0.75 : 1), alpha: (mine ? 0.16 : 0.24) * (software ? 0.5 : 1), life: 0.5 });
       if (p.gear === "leak" && fast > 2 && Math.random() < 0.12) { V.set(0, 1.2, 0).applyMatrix4(d.cab); this.debris.add("drop", V.x, V.y, V.z, { color: "#f08a3c", up: 0.5, wild: 0.4, size: 0.5 }); }
       // Who drags somebody else's trailer away makes sparks
+      if (p.tug > 0 && p.what && !p.trailer) for (const side of [1, -1]) F.smoke(s.x - c * 1.2 - z * side * 1.2, h + 0.3 + LIFT * 0.6, s.y - z * 1.2 + c * side * 1.2, 1, "#f4eef4", { speed: 2.4, a: a, cone: 0.9, up: 1, size: (0.5 + p.tug * 0.5) * SMALL, alpha: 0.4 * (software ? 0.5 : 1), life: 0.6 });
       if (p.tug > 0 && p.what && Math.random() < 0.6) { const q = boxAt(s, 0); F.sparks(q.x, h + 1.1, q.y, 2, "#ffd27a", { speed: 5, up: 3 }); }
       if (p.stun > 0 && Math.random() < 0.5) { V.set(B.seat, B.roof + 1.9, 0).applyMatrix4(d.cab); F.star(V.x + Math.cos(this.t * 9) * 0.8, V.y, V.z + Math.sin(this.t * 9) * 0.8, 0.7, "#ffe27a", 0.16); }
     }
@@ -150,9 +154,16 @@ export class Show {
       if (mine) { const m = K.drivers.get(me)?.seen, l = m ? Math.hypot(m.x - f.x, m.y - f.y) || 1 : 1; if (m) this.feel.kick((m.x - f.x) / l, (m.y - f.y) / l, Math.min(0.5, 0.12 + f.n * 0.025)); F.shake(Math.min(0.4, 0.08 + f.n * 0.02)); if (f.n > 7) this.feel.hit(0.05); }
     }
     else if (f.k === "boink") { K.knock(f.id, 4); F.star(f.x, h + 1.2, f.y, 2); F.burst(f.x, h + 1.6, f.y, 7, "#b06a3c", { speed: 6, up: 6, size: 0.4 }); if (mine) F.shake(0.2); }
-    else if (f.k === "hitch") { K.knock(f.id, 6); F.ring(f.x, f.y, 4, "#ffffff", 0.4, h + 0.2); F.dust(f.x, f.y, 6, { y: h, size: 1.4 }); F.sparks(f.x, h + 1.1, f.y, 8); if (mine) F.shake(0.2); }
+    else if (f.k === "hitch") {
+      // First it rolls towards you, and then it falls into the lock.
+      F.dust(f.x, f.y, 3, { y: h, size: 0.9 });
+      this.soon.push({ at: this.t + HITCH, go: () => {
+        const q = this.on(f.id, -0.6, 1.2, 0); if (!q) return; const { x, y, z } = q, d = K.drivers.get(f.id)!; K.knock(f.id, 14); d.dive.v += 2.2; K.jolt(f.id, 2.6); K.thumb(f.id);
+        F.ring(x, z, 5, "#ffffff", 0.35, y - 1); F.star(x, y + 0.4, z, 2.4, "#fff3c0", 0.14); F.sparks(x, y, z, 16, "#ffc861", { speed: 7, up: 5 }); F.dust(x, z, 6, { y: y - 1, size: 1.4 }); if (mine) { F.shake(0.26); this.feel.hit(0.055); this.feel.punch(0.16); }
+      } });
+    }
     else if (f.k === "drop" || f.k === "unhook") F.dust(f.x, f.y, 6, { y: h, size: 1.5 });
-    else if (f.k === "steal") { K.cheer(f.by, 1.8); K.knock(f.id, 8); F.ring(f.x, f.y, 7, "#ff5a4f", 0.5, h + 0.2); F.star(f.x, h + 2.5, f.y, 3); F.sparks(f.x, h + 1.1, f.y, 18); if (mine) { F.shake(0.4); this.feel.hit(0.09); } }
+    else if (f.k === "steal") { this.ropes.end(f.by, true); K.cheer(f.by, 1.8); K.fist(f.id); K.knock(f.id, 14); K.knock(f.by, 12); this.soon.push({ at: this.t + 0.3, go: () => { K.jolt(f.by, 3); K.knock(f.by, 9); const q = this.on(f.by, -0.6, 1.2, 0); if (q) { F.sparks(q.x, q.y, q.z, 12); F.ring(q.x, q.z, 4, "#ffffff", 0.3, q.y - 1); } } }); F.ring(f.x, f.y, 7, "#ff5a4f", 0.5, h + 0.2); F.star(f.x, h + 2.5, f.y, 3); F.sparks(f.x, h + 1.1, f.y, 18); if (mine) { F.shake(0.4); this.feel.hit(0.09); } }
     else if (f.k === "honk") { K.hoot(f.id); const q = f.n === 1 ? null : this.on(f.id, 3.1, 3.4, 0); if (q) { F.ring(q.x, q.z, state(this, f.id) === "horn" ? 9 : 3.4, "#fff4c8", 0.3, q.y, 0.7); } }
     else if (f.k === "wake") { F.burst(f.x, h + 4, f.y, 12, "#ffffff", { speed: 6, up: 6, size: 0.4 }); F.star(f.x, h + 5, f.y, 2.4); D.add("slipper", f.x, h + 3, f.y, { up: 9, wild: 5 }); D.add("slipper", f.x, h + 3, f.y, { up: 9, wild: 5 }); D.add("pillow", f.x, h + 3, f.y, { up: 7, wild: 5 }); }
     else if (f.k === "tumble") F.burst(f.x, h + 3, f.y, 5, "#ffffff", { speed: 4, up: 4, size: 0.35 });
@@ -169,7 +180,7 @@ export class Show {
     else if (f.k === "coin") { F.star(f.x, h + 1.4, f.y, 1.1, "#ffe27a", 0.14); F.sparks(f.x, h + 1.2, f.y, 5, "#ffd34d", { speed: 4, up: 6, size: 0.07 }); }
     else if (f.k === "cash" || f.k === "block") { K.cheer(f.id, 1); const q = this.on(f.id, 1, 3.4, 0); if (q) for (let i = 0; i < 6; i++) D.add("star", q.x, q.y, q.z, { up: 9, wild: 4, size: 0.75, life: 1.3 }); }
     // The victim got loose: the thief is thrown off, and shakes his head about it.
-    else if (f.k === "shake") { K.cheer(f.id, 1.2); K.knock(f.by, 12, 1); const q = this.on(f.by, 2.4, 4.6, 0); if (q) F.star(q.x, q.y, q.z, 2.6, "#8fe0ff"); F.sparks(f.x, h + 1.2, f.y, 16, "#8fe0ff"); F.ring(f.x, f.y, 6, "#8fe0ff", 0.4, h + 0.2); if (mine) this.feel.punch(0.25); }
+    else if (f.k === "shake") { this.ropes.end(f.by, false); K.fist(f.by); K.cheer(f.id, 1.2); K.knock(f.by, 12, 1); const q = this.on(f.by, 2.4, 4.6, 0); if (q) F.star(q.x, q.y, q.z, 2.6, "#8fe0ff"); F.sparks(f.x, h + 1.2, f.y, 16, "#8fe0ff"); F.ring(f.x, f.y, 6, "#8fe0ff", 0.4, h + 0.2); if (mine) this.feel.punch(0.25); }
     else if (f.k === "gold") { F.boom(f.x, h + 2, f.y, 3, "#ffd34d"); }
   }
 }

@@ -5,7 +5,8 @@ import { CHROME, Fleet, GLOSS, GLOW, Model, PLAIN, RUBBER, STEEL, type Stuff } f
 
 interface Soft { x: number; v: number; to(goal: number, dt: number): number }
 /** What a trailer and its load remember from picture to picture: springs, something that turns, and what was left of it. */
-export interface Mem { lean: Soft; bounce: Soft; a: Soft; b: Soft; c: Soft; spin: number; up: number; left: number; seen: number; /** Steams. */ hot: boolean; v: number; pull: number; seed: number; /** Where it was last drawn. */ at: THREE.Matrix4 }
+export interface Mem { lean: Soft; bounce: Soft; a: Soft; b: Soft; c: Soft; spin: number; up: number; left: number; seen: number; /** Steams. */ hot: boolean; v: number; pull: number; seed: number; /** Where it was last drawn. */ at: THREE.Matrix4;
+  /** Who has it, how it hangs behind them, and how it still has to come over after somebody took it. */ who: string; x: number; y: number; dir: number; pitch: Soft; over: { x: number; y: number; a: number; t: number; long: number; back: boolean } | null }
 /** What a load looks like at this moment. */
 export interface LoadPose {
   /** Where its trailer is. */ at: THREE.Matrix4;
