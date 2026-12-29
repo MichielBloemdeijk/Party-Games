@@ -1,6 +1,7 @@
 import { addLaw, dealLaws, nextGame } from "../../core/shared/laws.ts";
 import { agreedLength, earliestEnd, quorum } from "../../core/shared/long.ts";
 import type { Guest } from "./deck.ts";
+import type { Fight, Force } from "./fight.ts";
 import { KINDS, buildMap, homeAt, type Building, type Find, type Kind, type Planet } from "./map.ts";
 import { EVENTS, EVENT_IDS, FLEET_NAMES, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, type Also, type Branch, type Choice, type EventId, type Idea, type Leader, type Mood, type Motion, type Part, type Plan, type Title, type Wonder } from "./deck.ts";
 import { BUILDINGS, GOALS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Law, type Twist, type WarRules } from "./spec.ts";
@@ -84,6 +85,8 @@ export interface WarState {
   news: News[];
   /** How the last turn went for everybody at the planet they chose, and what the last chapter paid. */
   aims?: Aim[]; tally?: Tally;
+  /** Every planet that somebody came for in the last turn. */
+  fights?: Fight[];
 }
 /** What gives stars at the end of a chapter. */
 export type Source = "palace" | "planets" | "wonders" | "titles" | "monuments" | "masterpieces" | "friends" | "kept" | "peace" | "sectors" | "rule" | "rebels";
@@ -808,6 +811,14 @@ export class Campaign {
   }
   /** A good neighbour attacked nobody in this chapter. Everybody likes them, so they are harder to attack. */
   calm(side: number): boolean { const s = this.state; return s.rules.economy && !!s.sides[side] && !s.sides[side].raids && (s.turn > 1 || s.chapter > 1); }
+  /** How many people play this turn. */
+  crowd(): number { return Object.keys(this.state.choices).length || this.state.sides.reduce((n, x) => n + (x.away ? 0 : x.people.length), 0); }
+  /** What a side has at a planet it wants, before the game. With `beaten`, how many people it beat, it is what it has after it. */
+  power(side: number, planet: number, beaten?: number): Force { const n = this.state.sides[side].orders.filter((to) => to === planet).length, parts: Force["parts"] = [...(beaten !== undefined ? [{ why: "beaten" as const, n: beaten }] : []), ...(n ? [{ why: "fleets" as const, n }] : [])]; return { n: parts.reduce((k, x) => k + x.n, 0), parts }; }
+  /** What stands at a planet. `beaten` only when its owner is there: how many people they beat. */
+  defence(planet: number, beaten?: number): Force { const p = this.state.planets[planet], n = p.owner < 0 ? 0 : this.state.sides[p.owner].orders.filter((to) => to === planet).length, base = Math.max(0, Math.floor(this.crowd() / 2) - 1), parts: Force["parts"] = [beaten !== undefined && beaten > base ? { why: "beaten", n: beaten } : { why: "base", n: base }, ...(n ? [{ why: "guards" as const, n }] : [])]; return { n: parts.reduce((k, x) => k + x.n, 0), parts }; }
+  /** How many more fleets of a side still count at a planet. */
+  room(side: number, planet: number): number { return Math.max(0, 2 - this.state.sides[side].orders.filter((to) => to === planet).length); }
   /** If something defends a planet when its owner is not there, besides fleets. */
   guarded(i: number): boolean { const p = this.state.planets[i]; return p.building === "fort" || this.done(i) || (p.owner >= 0 && (this.led(p.owner, "nap") || this.owns(p.owner, "cheese"))); }
   /** Whoever gets a planet sees what is around it, and takes what lies there. */
