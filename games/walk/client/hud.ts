@@ -50,11 +50,11 @@ export class Hud {
   private people: Someone[] = []; private shoutFor = 0; private worth = [0, 1].map(() => el("b", { className: "worth", hidden: true }, el("span"), el("small", {}, "x2"))); private was = [0, 0];
   private yell = el("div", { id: "yell", hidden: true }); private yelling = 0; private lines = 0;
   private grip = el("div", { id: "grip", hidden: true }, el("i")); private tip = ""; private learned = { drive: 0, press: 0, hold: 0, drop: 0, lift: 0, hurl: 0, wait: 0 }; private told = new Map<string, number>(); private sweat = 0; private swung = false;
-  private earned = 0; private tales = new Map<string, Tale>(); private board = el("div", { id: "ride", hidden: true }); private you = el("b", { id: "you", hidden: true }, "You"); private shown = "";
+  private earned = 0; private tales = new Map<string, Tale>(); private board = el("div", { id: "ride", hidden: true }); private photo = el("i", { id: "photo", hidden: true }); private snapped = false; private you = el("b", { id: "you", hidden: true }, "You"); private shown = "";
   private card: Card = { name: "Who Pressed STOP?!", icon: GAMES.walk?.rounds?.ride?.icon ?? "", goal: "Grab the wheel!", tip: "Somebody pressed STOP? Hold on to a pole!", about: "Points for every moment at the wheel, and for everybody you throw out with STOP.", colors: ["#e23b2e", "#5b2a63", "#ffd34d"] };
   /** What the crown gives to whoever throws it out. */
   private bounty = el("b", { className: "bounty", hidden: true });
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(this.bounty, ...this.worth, this.grip, this.you, this.yell, this.board); }
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(this.bounty, ...this.worth, this.grip, this.you, this.yell, this.board, this.photo); }
 
   private pop(at: { x: number; y: number }, text: string, color: string, big = false): void {
     // Never over the words at the top.
@@ -124,6 +124,7 @@ export class Hud {
   update(state: BusState, content: Content, me: string, view: View, touch: boolean, own: { x: number; y: number; held: number; grip: number } | null, within: number, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number): void {
     this.content = content; const self = state.players.get(me), live = state.phase === "playing", riding = live && state.pause <= 0, B = content.bell.main, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], W = content.world.main, rehearsing = practising();
     const start = mode.pause, pile = riding ? false : live && state.time > 0 && state.pause > start - PILE; this.away = live && !rehearsing && (view.shot > 0.25 || pile || (state.what === STOP && riding && state.time > state.since + B.warn));
+    if (!pile) this.snapped = false; else if (!this.snapped && state.pause < start - PILE + 0.75) { this.snapped = true; this.photo.hidden = false; this.photo.classList.remove("new"); void this.photo.offsetWidth; this.photo.classList.add("new"); tone("photo", 0.8); setTimeout(() => { this.photo.hidden = true; }, 420); }
     document.body.classList.toggle("flying", this.away); const tally = live && !riding && !rehearsing && !pile && state.time > 0;
     // As large as fits, for however many people there are.
     if (tally && !document.body.classList.contains("tally")) { const low = Math.max(1, ...[...document.querySelectorAll("#gh .gh-row")].map((e) => e.getBoundingClientRect().bottom)); document.body.style.setProperty("--tally", Math.max(1, Math.min(1.75, (innerHeight * 0.97) / low)).toFixed(2)); }
@@ -152,7 +153,7 @@ export class Hud {
       const e = this.worth[n], on = riding && state.what === LIT && d >= 0; if (e.hidden !== !on) e.hidden = !on; if (!on) { this.was[n] = 0; return; }
       const [x, y] = buttonAt(d, state.long, state.wide, state.wheels.length), hand = [...state.players].find(([, q]) => q.held === HANDLE + d + 1), hot = near(state.grown / Math.max(1, B.most - B.first)), s = view.onScreen(x, y, 1.5), r = e.offsetWidth / 2, shout = $("shout"), under = shout.hidden ? 0 : shout.getBoundingClientRect().bottom + 6;
       // Next to the button, on the side where there is room, and never on the big words.
-      const right = s.x < innerWidth * (view.mobile ? 0.72 : 0.78); e.style.translate = `${Math.max(4, Math.min(innerWidth - r * 2 - 4, right ? s.x + r * 0.7 : s.x - r * 2.7)).toFixed(1)}px ${Math.max(under, s.y - r).toFixed(1)}px`; setText(e.firstElementChild!, String(now)); (e.lastElementChild as HTMLElement).hidden = !final; e.classList.toggle("more", later > now); e.classList.toggle("held", !!hand); e.style.setProperty("--who", hand ? colorOf(hand[1]) : "#fff"); e.style.setProperty("--hot", hot.toFixed(2));
+      const right = s.x < innerWidth * (view.mobile ? 0.72 : 0.78); e.style.translate = `${Math.max(4, Math.min(innerWidth - r * 2 - 4, right ? s.x + r : s.x - r * 3)).toFixed(1)}px ${Math.max(under, s.y - r).toFixed(1)}px`; setText(e.firstElementChild!, String(now)); (e.lastElementChild as HTMLElement).hidden = !final; e.classList.toggle("more", later > now); e.classList.toggle("held", !!hand); e.style.setProperty("--who", hand ? colorOf(hand[1]) : "#fff"); e.style.setProperty("--hot", hot.toFixed(2));
       if (now !== this.was[n]) { e.classList.remove("new"); void e.offsetWidth; if (now > this.was[n]) { e.classList.add("new"); if (this.was[n]) tone("step", hand ? 0.75 : 0.3, 0.85 + hot * 0.9); } this.was[n] = now; }
     });
     // The crown is worth something to everybody else.

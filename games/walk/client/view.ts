@@ -10,7 +10,7 @@ import { braking, buttonAt, groundOf, halfOf, poleNear, polesOf, seatAt, type Mo
 import { HANDLE, LIT, STOP, type BusState, type Fx, type Player } from "../schema.ts";
 import { caseNear, isFinal, rideLength, rulesOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
-import { FLIGHTS, SLIDES, Scratches, brace, fine, flat, flying, follow, panic, sliding, staggering, sulk, triumph, type Flight, type Slide } from "./acts.ts";
+import { FLIGHTS, SLIDES, Scratches, angry, brace, fine, flat, flying, follow, laugh, panic, sliding, staggering, sulk, triumph, waiting, type Flight, type Slide } from "./acts.ts";
 import { AIR, Air } from "./air.ts";
 import { Bus, FLOOR } from "./bus.ts";
 import { Crowd } from "./crowd.ts";
@@ -30,7 +30,7 @@ interface Actor {
   x: number; y: number; h: number; aim: number; speed: number; flash: number; slack: number;
   /** Seconds since they flew out, from where, and how. */
   gone: number; from: THREE.Vector3; way: number; spin: number; hit: boolean; was: boolean; /** Not everybody moves at the same time. */ shy: number; /** Thrown out by the last stop: they stay where the crowd is. */ ended: boolean; /** Seconds that they fly out of the seat. */ toss: number; squash: number; squashV: number; /** Seconds of the slide, of a swing, and since the bell. */ slid: number; swung: number; /** How they slide and fly this time. */ slide: Slide; flight: Flight; clawed: number;
-  /** Seconds that they are still proud, or not at all. */ proud: number; sorry: number; /** Their hands on the driver, from 0 to 1, and for a driver how far they lean over. */ tug: number; tilt: number; /** The wheel came along. */ wheel: THREE.Group | null; peel: number; /** Seconds that they are a pancake. */ flat: number; /** Knocked over by a suitcase: for how long already, or -1, and which way. */ ko: number; koA: number; /** Seconds since they threw something. */ threw: number; /** Seconds that they hang on the driver while the bus swings. */ cling: number; clingWay: number; header: boolean; /** Where the bus was when they hit the road. */ road: number; /** What their face leaves on the road. */ skid: THREE.Mesh;
+  /** Seconds that they are still proud, or not at all. */ proud: number; sorry: number; /** Their hands on the driver, from 0 to 1, and for a driver how far they lean over. */ tug: number; tilt: number; /** The wheel came along. */ wheel: THREE.Group | null; peel: number; /** Seconds that they are a pancake. */ flat: number; /** Knocked over by a suitcase: for how long already, or -1, and which way. */ ko: number; koA: number; /** Seconds since they threw something. */ threw: number; /** Seconds that they jump, before the bus leaves. */ eager: number; /** Seconds that they hang on the driver while the bus swings. */ /** Seconds since they stand up on the bus after the last stop. */ sunk: number; cling: number; clingWay: number; header: boolean; /** Where the bus was when they hit the road. */ road: number; /** What their face leaves on the road. */ skid: THREE.Mesh;
 }
 const near01 = (v: number) => Math.max(0, Math.min(1, v)), smooth = (v: number) => { const k = near01(v); return k * k * (3 - 2 * k); };
 /** How high somebody hangs who is out. */
@@ -166,14 +166,14 @@ export class View {
     this.studio.look(this.mid.x, this.mid.y + 0.8, this.mid.z, state.long * 0.75 + 3); this.renderer.setRenderTarget(null);
     this.studio.render(real); this.fresh = false;
   }
-  private lean: number[] = []; private wound: number[] = []; private brakes = 0; private ding = 0;
+  private gloats = 0; /** You press something while the bus is not there yet. */ eager = false; private lean: number[] = []; private wound: number[] = []; private brakes = 0; private ding = 0;
   /** The camera is ahead of the bus, to see who comes out: from 0 to 1. And how far it is on its way in, while the bell rings. */
   shot = 0; private shotV = 0; private near = 0; private watch = 0; /** Somebody flies or lies in front of the bus. */ private down = 0; private calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   private moveCamera(state: BusState, dt: number): void {
     const cam = this.camera, long = state.long + 5.4, wide = state.wide + 4.6, t = Math.tan((cam.fov * Math.PI) / 360), across = this.upright ? wide : long, down = this.upright ? long * (state.long > 15 ? 0.95 : state.long > 10 ? 0.88 : 0.8) : wide * 0.95;
     // Room for the buttons of a phone, and for the board.
-    const want = Math.max(across / (2 * t * cam.aspect), down / (2 * t)) * (this.upright ? 1.12 : this.mobile ? 1.08 : 1.04) * 1; this.ahead = this.fresh ? 0 : ease(this.ahead, this.ending > 0.3 ? (this.upright ? 2.4 : 1.2 + state.long * 0.2) : 0, 2.6, dt); this.far = this.fresh ? want : this.far + (want - this.far) * Math.min(1, dt * 2.4);
+    const want = Math.max(across / (2 * t * cam.aspect), down / (2 * t)) * (this.upright ? 1.12 : this.mobile ? 1.08 : 1.04) * 1; this.ahead = this.fresh ? 0 : ease(this.ahead, this.ending > 0.3 ? (this.upright ? 4.4 : 3 + state.long * 0.3) : 0, 3.2, dt); this.far = this.fresh ? want : this.far + (want - this.far) * Math.min(1, dt * 2.4);
     // Who flies out? The camera runs ahead of the bus, goes down and looks back at it. Then everybody comes to you.
     const over = this.ending > 0, self = state.players.get(this.me), steering = !!self && !self.alive && self.up < this.content.world.main.hang, goal = this.watch > 0 && !over && !steering ? 1 : 0, S = this.content.view.main.shot * (this.calm.matches ? 0.3 : 1), h = Math.min(dt, 0.03);
     this.shotV += ((goal - this.shot) * (goal ? 190 : 62) - this.shotV * (goal ? 19 : 15)) * h; this.shot += this.shotV * h; if (this.fresh) this.shot = this.shotV = 0; this.near = ease(this.near, this.ding ? 1 : 0, this.ding ? 5 : 12, dt);
@@ -196,7 +196,7 @@ export class View {
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24).rotateX(-Math.PI / 2), paint("#140a1e", 0.4)); shadow.userData.hero = true; shadow.renderOrder = 1;
       const mark = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false })); mark.userData.hero = true; mark.renderOrder = 2;
       this.bus.deck.add(root, crow.obj, shadow, mark);
-      a = { id, key, root, hero, crow, shadow, mark, x: p.x, y: p.y, h: 0, aim: p.aim, speed: 0, flash: 0, slack: 0, gone: 0, from: new THREE.Vector3(), way: 0, spin: 0, hit: false, was: true, shy: Math.random() * 7, ended: false, toss: 0, squash: 0, squashV: 0, slid: 0, swung: 0, slide: "run", flight: "star", clawed: 0, proud: 0, sorry: 0, tug: 0, tilt: 0, wheel: null, peel: 0, flat: 0, ko: -1, koA: 0, threw: 9, cling: 0, clingWay: 1, header: false, road: 0, skid: new THREE.Mesh(SKID, paint("#2b1c30", 0.55).clone()) }; a.skid.userData.hero = true; a.skid.visible = false; a.skid.renderOrder = 1; this.bus.obj.add(a.skid); this.actors.set(id, a);
+      a = { id, key, root, hero, crow, shadow, mark, x: p.x, y: p.y, h: 0, aim: p.aim, speed: 0, flash: 0, slack: 0, gone: 0, from: new THREE.Vector3(), way: 0, spin: 0, hit: false, was: true, shy: Math.random() * 7, ended: false, toss: 0, squash: 0, squashV: 0, slid: 0, swung: 0, slide: "run", flight: "star", clawed: 0, proud: 0, sorry: 0, tug: 0, tilt: 0, wheel: null, peel: 0, flat: 0, ko: -1, koA: 0, threw: 9, eager: 0, sunk: 0, cling: 0, clingWay: 1, header: false, road: 0, skid: new THREE.Mesh(SKID, paint("#2b1c30", 0.55).clone()) }; a.skid.userData.hero = true; a.skid.visible = false; a.skid.renderOrder = 1; this.bus.obj.add(a.skid); this.actors.set(id, a);
     }
     return a;
   }
@@ -205,12 +205,14 @@ export class View {
   private drawPeople(state: BusState, content: Content, pos: (id: string, p: Player) => Place, own: Mover | null, dt: number, now: number): void {
     const W = content.world.main, brake = this.brakes > 0, done = this.won >= 0, n = state.wheels.length, poles = polesOf(state.poles), over = this.ending > 0;
     for (const a of [...this.actors.values()]) if (!state.players.get(a.id)?.inGame) this.drop(a);
-    this.top = null; this.spots.clear(); this.cap.visible = this.cap2.visible = this.crown.visible = false;
+    this.gloats = 0; const waits = state.phase === "countdown" ? state.timer : state.pause > 0 && state.time === 0 ? state.pause : 0; this.top = null; this.spots.clear(); this.cap.visible = this.cap2.visible = this.crown.visible = false;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const a = this.actor(id, p, content), o = pos(id, p), mine = id === this.me, m = (mine && own ? own : p) as Mover, held = m.held, seat = p.seat;
       a.flash = Math.max(0, a.flash - dt * 5);
-      if (!p.alive) { if (p.way === 0 && !a.ended && p.up > W.hang + 0.12) this.down = this.watch = Math.max(this.watch, 0.08); this.drawOut(a, p, o, W, dt, now, mine); }
+      // After the last stop: whoever is still on the bus, or hangs above it, runs to the front to see who is not.
+      const fun = over && ((state.pause > 0 && state.time > 0) || done) && !a.ended && (p.alive || p.up <= W.hang || a.gone > W.fly);
+      if (fun) this.gloat(a, p, o, this.gloats++, state, W, dt, now); else if ((a.sunk = 0), !p.alive) { if (p.way === 0 && !a.ended && p.up > W.hang + 0.12) this.down = this.watch = Math.max(this.watch, 0.08); this.drawOut(a, p, o, W, dt, now, mine); }
       else {
         if (!a.was) { a.hero.act("land"); a.was = true; a.ended = false; a.skid.visible = false; a.x = o.x; a.y = o.y; a.root.rotation.set(0, 0, 0); a.root.quaternion.identity(); }
         const v = Math.min(12, Math.hypot(o.x - a.x, o.y - a.y) / Math.max(dt, 0.004)); a.speed += (v - a.speed) * Math.min(1, dt * 16);
@@ -260,6 +262,12 @@ export class View {
         } else if (this.ding && !p.bag) {
           const jump = near01((this.ding - (a.shy % 0.13)) / 0.3); pose.limbs = panic(now2); h += Math.sin(jump * Math.PI) * 0.55;
         } else if (wound) { pose.limbs = brace(1); if (a.speed > 1.5) pose.limbs.crouch = 0; pose.roll = -wound * 0.2; }
+        else if (waits > 0 && !p.bag) {
+          const w = waiting(Math.floor(a.shy * 10), now2, waits, state.twist, state.hat === id); pose.speed = 0; pose.limbs = w.limbs; pose.roll = w.roll; pose.lean = w.lean; pose.look = w.look; h += w.h; pose.aim = this.upright ? w.turn * 1.8 : w.turn;
+          // There is one pole, and everybody looks at the same one.
+          if (state.twist === "poles" && waits >= 1.15 && poles[0]) { pose.aim = Math.atan2(poles[0][1] - o.y, poles[0][0] - o.x); pose.look = 0; pose.roll = 0; }
+          if (mine) { a.eager = this.eager && a.eager <= 0 ? 0.36 : Math.max(0, a.eager - dt); const k = a.eager / 0.36; if (k > 0) { h += Math.sin(k * Math.PI) * 0.6; pose.limbs = triumph(now2); } }
+        }
         // Pulling at the driver: both hands on them, heels in the floor, and lean.
         const tug = !seat && !held && !stun && !slide && m.air <= 0 ? near01((p.pull - 0.04) * 6) : 0; a.tug = ease(a.tug, tug, 14, dt);
         if (a.tug > 0.05 && !slide && !stuck && !held && !seat) {
@@ -310,10 +318,10 @@ export class View {
       a.flight = this.drove.delete(a.id) ? "driver" : FLIGHTS[Math.floor(Math.random() * 3)]; if (a.flight === "driver" && !a.ended) { a.wheel = this.bus.spare(); a.hero.gear.add(a.wheel); a.wheel.position.set(0.42, 0.84, 0); a.wheel.scale.setScalar(0.85); } }
     a.gone += dt; const root = a.root, [dx, dy] = WAY[a.way] ?? WAY[0], k = near01(a.gone / W.fly);
     if (a.ended) {
-      const luck = Math.abs(Math.sin(a.from.z * 91 + a.spin)), far = 3.4 + luck * 4.6, wide = (a.from.z / 2.4) * 0.9 + a.spin * 0.5, t = near01(a.gone / 0.8), up = smooth((a.gone - 1.1 - luck * 0.6) / 0.35);
+      const luck = Math.abs(Math.sin(a.from.z * 91 + a.spin)), far = 2.6 + luck * 3.6, wide = (a.from.z / 2.4) * 0.9 + a.spin * 0.5, t = near01(a.gone / 0.8), up = smooth((a.gone - 1.1 - luck * 0.6) / 0.35);
       root.position.set(a.from.x + far * t, a.from.y + 4 * 2.6 * t * (1 - t) - t * 1.12, a.from.z + wide * t); this.axis.set(0.1, a.spin * 0.3, -1).normalize(); root.quaternion.setFromAxisAngle(this.axis, t < 1 ? -t * 7.9 : -Math.PI / 2 * (1 - up)); root.updateMatrixWorld(true);
       if (t >= 1 && !a.hit) { a.hit = true; root.getWorldPosition(this.v); this.out.dust(this.v.x, this.v.z, 12, { y: this.v.y }); this.out.ring(this.v.x, this.v.z, 2.4, "#ffffff", 0.32, this.v.y); this.fx.shake(0.12); tone("splat", mine ? 0.9 : 0.5); }
-      a.hero.pose({ dt, speed: 0, aim: up > 0.5 ? luck * 2 - 1 : 0, size: 0.98 * W.size, flash: 0, body: up > 0.5 ? "cheer" : "fall", limp: t < 1 ? 0.8 : up > 0.5 ? 0 : 0.2 });
+      a.hero.pose({ dt, speed: 0, aim: up > 0.5 ? Math.PI + (luck - 0.5) * 0.8 : 0, size: 0.98 * W.size, flash: 0, body: up > 0.5 ? (this.won >= 0 && p.place === 1 ? "cheer" : "stand") : "fall", limp: t < 1 ? 0.8 : up > 0.5 ? 0 : 0.2, limbs: up > 0.5 && !(this.won >= 0 && p.place === 1) ? angry(now + a.shy) : null });
       a.crow.obj.visible = a.shadow.visible = a.mark.visible = false; return;
     }
     if (p.up > W.hang) {
@@ -352,6 +360,15 @@ export class View {
   private flip = new THREE.Matrix4(); private moved = 0;
   /** From the bus as a whole, which does not lean, to the world. */
   private spot(x: number, h: number, z: number): THREE.Vector3 { return this.bus.obj.localToWorld(this.v.set(x, h, z)); }
+  /** On the edge of the bus, to laugh at whoever lies on the road. Whoever still hangs from a crow comes down first. */
+  private gloat(a: Actor, p: Player, o: Place, n: number, state: BusState, W: Content["world"]["main"], dt: number, now: number): void {
+    a.sunk += dt; const up = !p.alive && a.gone > 0, down = up ? near01(a.sunk / 0.38) : 1, t = Math.max(0, a.sunk - (up ? 0.45 : 0) - (a.shy % 0.3)), tx = state.long / 2 - 1.5 - Math.floor(n / 4) * 1.15, ty = ((n % 4) - 1.5) * state.wide * 0.21 * (n % 8 > 3 ? -0.85 : 1), k = smooth(t / 0.9), first = this.won >= 0 && p.place === 1, x = o.x + (tx - o.x) * k, y = o.y + (ty - o.y) * k, runs = k > 0.01 && k < 0.97, now2 = now + a.shy;
+    if (up && down >= 1 && !a.was) { a.was = true; a.hero.act("land"); this.place(o.x, o.y, 0.1); this.fx.dust(this.v.x, this.v.z, 8, { y: this.v.y }); }
+    a.wheel?.removeFromParent(); a.wheel = null; a.root.scale.setScalar(1); a.root.quaternion.identity(); a.root.position.set(x, 0.03 + (1 - down * down) * HANG + (runs || down < 1 ? 0 : Math.abs(Math.sin(now2 * 6.5)) * (first ? 0.35 : 0.1)), y); a.root.updateMatrixWorld(true); a.x = x; a.y = y; a.aim = 0;
+    a.hero.pose({ dt, speed: runs ? Math.hypot(tx - o.x, ty - o.y) * 1.1 : 0, aim: runs ? Math.atan2(ty - o.y, tx - o.x) : 0, size: 0.98 * W.size, flash: 0, body: down < 1 ? "fall" : first ? "cheer" : "stand", lean: runs ? 0.2 : 0, limbs: runs || down < 1 || first ? null : laugh(now2) });
+    a.crow.obj.visible = up && a.sunk < 0.7; if (a.crow.obj.visible) { a.crow.obj.position.set(o.x, HANG + 1.95 + a.sunk * a.sunk * 14, o.y); a.crow.update(now, 1); }
+    a.mark.visible = a.skid.visible = false; a.shadow.visible = true; a.shadow.position.set(x, 0.055, y); a.shadow.scale.setScalar(0.85); (a.shadow.material as THREE.MeshBasicMaterial).opacity = 0.32;
+  }
   private drawWind(power: number, dt: number): void {
     const m = this.wind.material as THREE.LineBasicMaterial; m.opacity += (power * 0.4 - m.opacity) * Math.min(1, dt * 7); this.wind.visible = m.opacity > 0.03; if (!this.wind.visible) return;
     const p = this.lines, L = this.state.long; this.wind.position.copy(this.mid); this.wind.rotation.y = -this.a;
