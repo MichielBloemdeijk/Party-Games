@@ -8,6 +8,7 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
+import { padOn, stick } from "../../../core/client/pad.ts";
 import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
@@ -23,6 +24,7 @@ import { lessonOf } from "../practice.ts";
 import { railsOf, type Rail } from "../rails.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
 import { KINDS, bagSize, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
+import { padAim } from "./controls.ts";
 import { highlight } from "./highlight.ts";
 import { BreachHud } from "./hud.ts";
 import { impact } from "./impact.ts";
@@ -97,9 +99,11 @@ const practice = new Practice(() => { drop(); return lessonOf(match, dressed!, m
 
 // ---------------------------------------------------------------- controls
 
-const KEYS: Record<string, string> = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "dash", KeyQ: "bomb" };
+const KEYS: Record<string, string> = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "dash", KeyQ: "bomb", MouseLeft: "use", MouseRight: "shoot" };
 const held = new Set<string>(), tapped = new Set<string>(), touch = new Touch(), down = (k: string) => (touch.active ? touch.down(k) : held.has(k) || tapped.has(k));
 let mouse = { x: innerWidth / 2, y: innerHeight / 2 }, building: Build | null = null, aimAt = { x: 0, y: 0 };
+/** Where an arrow goes. With a controller right at somebody close to that line, like with a thumb on a phone. */
+let arrowAt = aimAt;
 /** Orders for the forge that still have to be sent. Each takes one step, with an empty one after it. */
 const acts: { act: number; at?: { x: number; y: number } }[] = [];
 const spirits = new Spirits((color) => acts.push({ act: SPIRIT + color }));
@@ -119,9 +123,12 @@ function choose(k: Kind): void {
 }
 addEventListener("keydown", (e) => {
   if ((e.target as HTMLElement).matches?.("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (building && e.code === "MouseLeft") return place(aimAt);
+  if (building && e.code === "MouseRight") { building = null; return; }
   const k = KEYS[e.code];
   if (k) { e.preventDefault(); if (!e.repeat) press(k); return; }
   if (e.repeat) return;
+  if (e.code === "KeyZ") view.zoom = view.zoom < 14 ? 15 : view.zoom < 21 ? 22 : content?.view.main.zoom ?? 9.6;
   if (e.code === "KeyT") admin.toggle();
   if (e.code === "KeyE" || e.code === "Tab") { e.preventDefault(); touch.onMake(); }
   if (e.code === "Escape") { if (hud.wheel.open) hud.wheel.close(); else if (building) building = null; else menu.open = !menu.open; }
@@ -233,7 +240,7 @@ const seatNow = () => {
   const { x, y } = touch.active ? touch.heading() : keysWay();
   return seatFor(mine.state as Mover, x * mirror, y, world);
 };
-const keysWay = () => ({ x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) });
+const keysWay = () => stick() ?? ({ x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) });
 /** Do you stand in the part of the cave that is still there? */
 let free = false;
 const prepare = () => (content!.modes[state.mode] ?? Object.values(content!.modes)[0]).prepare;
@@ -295,7 +302,7 @@ function frame(now: number): void {
     // The map may have been sent before this page was listening.
     const lost = !own && now - asked > 500 && !lastAct; if (lost) asked = now;
     if (lost && !lesson) acts.unshift({ act: SYNC });
-    const order = lastAct ? undefined : acts.shift(), to = order?.at ?? aimAt;
+    const order = lastAct ? undefined : acts.shift(), to = order?.at ?? (d.shoot && !d.bomb ? arrowAt : aimAt);
     lastAct = d.act = order?.act ?? 0;
     d.aim = Math.fround(on ? Math.atan2(to.y - s.y, to.x - s.x) : p.aim);
     d.dist = Math.fround(Math.min(60, Math.hypot(to.x - s.x, to.y - s.y)));
@@ -316,7 +323,10 @@ function frame(now: number): void {
   const seat = on && !hud.wheel.open ? seatNow() : null;
   const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: seat ? say("Ride") : "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on && state.phase !== "results");
   touch.makes(say("Forge"));
-  aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
+  const walk = keysWay(), pad = touch.active ? null : padAim({ x: walk.x * mirror, y: walk.y }, !!building, R.buildReach, R.bombThrow);
+  const goal = touch.active ? to : pad?.to, foe = pad && touch.near(pad.to);
+  aimAt = goal ? { x: at.x + goal.x, y: at.y + goal.y } : view.pointAt(mouse.x, mouse.y);
+  arrowAt = foe ? { x: at.x + foe.x, y: at.y + foe.y } : aimAt;
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
   playStory(p, now);
@@ -328,7 +338,10 @@ function frame(now: number): void {
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   const pick = on && state.phase === "playing" && (lesson || !world.frozen) && !building && !hud.wheel.open && !shot && !down("shoot") && !enemies.some((e) => Math.hypot(e.x, e.y) < 2);
   view.setMark(pick ? swingBlock(pos(p), p.team, R.swingReach, known.cells, known.w) : -1);
-  view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
+  // A controller has no cursor, so whoever aims with it sees where the arrow or the bomb goes.
+  const ray = pad?.held && on && !building && !hud.wheel.open && (p.bombs || p.bow) ? pad.to : null, way = ray ? Math.atan2(ray.y, ray.x) : 0;
+  if (ray) view.setAim(at, { angle: way, far: freeWay(at.x, at.y, way, p.bombs ? Math.hypot(ray.x, ray.y) : R.arrowRange, STOPS[p.bombs ? "bomb" : "shoot"]), wide: p.bombs ? R.bombRadius : 0 });
+  else view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   const visited = spirits.update(state, p), following = visited ?? company(p, now), home = !p.alive && !following && downAt && now - downAt > 1000 ? view.coreAt(p.team) : null;
   view.glide = !p.alive;
   view.update(state, me, pos, dt, following ? pos(following) : home ?? at, lobby || now < peek, sees, (q) => Math.min(1, bagOf(q) / bagSize(content!.world.main, q.pick)));

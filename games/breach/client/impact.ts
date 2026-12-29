@@ -1,4 +1,5 @@
 import { TEAM_COLORS, colorOf } from "../../../core/client/character.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { BLOCKS, CELL, teamOf } from "../cave.ts";
 import type { BreachState, Fx } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -66,7 +67,7 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       fx.dust(x + Math.cos(a) * 0.2, y + Math.sin(a) * 0.2, 2, { color: C.dust, a, cone: 1, speed: 2.6, alpha: 0.4 });
       if (f.by === me && f.id !== me) { fx.star(px, 0.85, py, 0.58, "#fff8ad", 0.12); view.light(px, py, 2.2, "#ffc677", 1.5, 0.12); }
       if (mine) { view.kick(Math.cos(a), Math.sin(a), f.id === me ? 0.3 : 0.16); view.feel.hit(0.07); }
-      if (f.id === me) fx.shake(0.26);
+      if (f.id === me) { fx.shake(0.26); buzz(60); }
       tone("hit", 0.75 * near); break;
     }
     case "clink": { if (!close) break; const by = striker(); fx.sparks(x + Math.cos(by.a) * 0.3, 0.7, y + Math.sin(by.a) * 0.3, 9, C.spark, { a: by.a, cone: 2, speed: 6, up: 4, life: 0.35 }); view.light(x, y, 2.6, "#fff0c8", 2, 0.12); if (by.id === me) view.kick(Math.cos(by.a), Math.sin(by.a), 0.08); tone("clink", 0.45 * near); break; }
@@ -75,12 +76,12 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       fx.boom(x, 0.5, y, f.r, C.boom[0]); view.light(x, y, f.r * 4.2, C.boom[0], 7, 0.6); view.light(x, y, f.r * 2, "#fff3c4", 6, 0.16);
       rubble.throw(x, 0.4, y, f.keg ? 26 : 14, content.levels[state.level]?.rockColor ?? C.rubble, { speed: f.r * 3.2, up: 8, size: 0.27, life: 4.5, spread: 0.7 });
       fx.dust(x, y, 12, { color: C.dust, alpha: 0.5, size: 1.2, speed: f.r * 1.8, life: 1.5 });
-      if (near > 0.5) { const a = self ? Math.atan2(self.y - y, self.x - x) : 0; view.kick(Math.cos(a), Math.sin(a), 0.5 * near); view.feel.hit(0.07); view.punch(0.4 * near); }
+      if (near > 0.5) { const a = self ? Math.atan2(self.y - y, self.x - x) : 0; view.kick(Math.cos(a), Math.sin(a), 0.5 * near); view.feel.hit(0.07); view.punch(0.4 * near); buzz(90); }
       tone("boom", (f.keg ? 1.15 : 0.95) * Math.max(0.12, near)); break;
     }
-    case "burn": fx.burst(x, 0.3, y, 14, SKINS[skinOf(content)].hazard.hot, { speed: 2, up: 6, size: 0.14, glow: 2 }); fx.smoke(x, 0.9, y, 2, "#8a7f8f", { up: 3, size: 0.34, alpha: 0.4 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) fx.shake(0.2); break;
+    case "burn": fx.burst(x, 0.3, y, 14, SKINS[skinOf(content)].hazard.hot, { speed: 2, up: 6, size: 0.14, glow: 2 }); fx.smoke(x, 0.9, y, 2, "#8a7f8f", { up: 3, size: 0.34, alpha: 0.4 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) { fx.shake(0.2); buzz(50); } break;
     case "quake":
-      fx.shake(1); tone("quake", 1); view.punch(0.3);
+      fx.shake(1); buzz(200); tone("quake", 1); view.punch(0.3);
       for (const i of f.at) { const a = i % known.w + 0.5, b = Math.floor(i / known.w) + 0.5; if (self && Math.hypot(a - self.x, b - self.y) < 13) { rubble.throw(a, 0.5, b, 5, content.levels[state.level]?.rockColor ?? C.rubble, { speed: 1.8, up: 5, size: 0.22, life: 4 }); fx.dust(a, b, 3, { color: C.dust, size: 0.9, life: 1.3, alpha: 0.5 }); } }
       break;
     case "vein": tone("vein", 0.8); view.light(x, y, 8, content.blocks.gem.blockColor, 4, 2); break;
@@ -93,7 +94,7 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       fx.burst(x, 1.05, y, 7, ["#e8762c", "#f1c453", "#c4552a", "#efe9dd"][(p?.color ?? 0) % 4], { a, cone: 2.4, speed: 3.6, up: 4.5, size: 0.15, life: 1.1, kind: "feathers" });
       fx.star(x, 0.95, y, 1.25, "#fff3cf", 0.14); fx.ring(x, y, 2, col, 0.42, 0.06, 1.5); fx.smoke(x, 0.45, y, 7, C.dust, { speed: 2.4, up: 1.1, size: 0.5, life: 0.75, alpha: 0.42, glow: 1.01 });
       view.light(x, y, 5, "#ffd9a0", 1.4, 0.3);
-      view.feel.hit(0.08); if (f.id === me || f.by === me) { view.feel.hit(0.13); view.punch(0.6); view.kick(Math.cos(a), Math.sin(a), 0.5); fx.shake(0.4); }
+      view.feel.hit(0.08); if (f.id === me || f.by === me) { view.feel.hit(0.13); view.punch(0.6); view.kick(Math.cos(a), Math.sin(a), 0.5); fx.shake(0.4); buzz(f.id === me ? 200 : 60); }
       tone("ko", 0.85 * Math.max(near, f.by === me ? 0.8 : 0)); break;
     }
     case "crack": {
@@ -103,14 +104,14 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
     }
     case "alarm": tone("alarm", f.team === self?.team ? 0.8 : 0.25); break;
     case "core": {
-      fx.shake(0.9); view.punch(0.5); tone("core", 1);
+      fx.shake(0.9); view.punch(0.5); buzz(160); tone("core", 1);
       const at = view.coreAt(f.team);
       if (at) { const col = TEAM_COLORS[f.team]; fx.boom(at.x, 0.9, at.y, 3.2, col); fx.burst(at.x, 1, at.y, 50, col, { speed: 9, up: 11, size: 0.26, life: 1.3, glow: 1.8 }); view.light(at.x, at.y, 14, col, 7, 1); for (let n = 0; n < 3; n++) fx.ring(at.x, at.y, 3 + n * 1.6, col, 0.5 + n * 0.2, 0.06, 1.8); }
       break;
     }
     case "knock": fx.dust(x, y, 3, { color: C.knock, y: 1.4, alpha: 0.4 }); rubble.throw(x, 1.4, y, 2, C.rubble, { speed: 1, up: 1.5, size: 0.1 }); tone("knock", Math.max(0.12, near) * 0.9); break;
     case "peek": tone("peek", 0.7); break;
-    case "open": fx.shake(1); view.fall(); view.feel.hit(0.12); tone("open", 1); setTimeout(() => tone("horn", 0.8), 650); break;
-    case "cave": fx.shake(0.9); tone("cave", 1); setTimeout(() => tone("horn", 0.6), 500); break;
+    case "open": fx.shake(1); buzz(250); view.fall(); view.feel.hit(0.12); tone("open", 1); setTimeout(() => tone("horn", 0.8), 650); break;
+    case "cave": fx.shake(0.9); buzz(250); tone("cave", 1); setTimeout(() => tone("horn", 0.6), 500); break;
   }
 }
