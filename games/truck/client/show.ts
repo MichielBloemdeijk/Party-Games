@@ -81,7 +81,7 @@ export class Show {
         wait = 0.42; const both = d.kind !== "tusk" && d.kind !== "loaf", hard = d.pull > 1.2;
         for (const side of both ? [1, -1] : [1]) {
           V.set(B.pipe[0], B.pipe[1], B.pipe[2] * side).applyMatrix4(d.cab);
-          if (s.burn) { F.smoke(V.x, V.y + 0.3, V.z, 2, "#ff8a2a", { speed: 1.5, up: 9, size: 0.72 * big, life: 0.34, glow: 2 }); F.sparks(V.x, V.y, V.z, 2, "#ffb347", { speed: 3, up: 7, size: 0.07 }); }
+          if (s.burn) { F.smoke(V.x, V.y + 0.3, V.z, 2, "#ff8a2a", { speed: 1.5, up: 9, size: 0.56 * big, life: 0.34, glow: 2 }); F.sparks(V.x, V.y, V.z, 2, "#ffb347", { speed: 3, up: 7, size: 0.07 }); }
           // Your own is thin and goes backwards, because the road is behind it. With low graphics a cloud is a disc, so it has to be small.
           else F.smoke(V.x, V.y + 0.2, V.z, 1, d.kind === "loaf" ? "#f2eef8" : hard ? (mine ? "#6a6274" : "#4d4656") : "#b9b2c2", { speed: mine ? 3.5 : 0.8, a, cone: 0.7, up: hard ? (mine ? 2.6 : 4) : 2, size: (hard ? 0.62 : 0.36) * big * (mine ? 0.6 : 1) * SMALL, life: mine ? 0.45 : hard ? 0.9 : 0.7, alpha: (hard ? (mine ? 0.3 : 0.55) : mine ? 0.2 : 0.34) * (software ? 0.5 : 1), gravity: -1 });
         }
