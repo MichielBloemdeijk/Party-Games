@@ -1,7 +1,7 @@
 import { el, setText } from "../../../../core/client/dom.ts";
 import { head, type Someone } from "../../../../core/client/game-bits.ts";
 import { sounds } from "../../../../core/client/game-sounds.ts";
-import { cupOf, levelAt } from "../../cups.ts";
+import { cupOf, nextLevel } from "../../cups.ts";
 import type { Player, RaceState } from "../../schema.ts";
 import { pointsFor, type Content } from "../../spec.ts";
 import { levelMap } from "./map.ts";
@@ -48,5 +48,5 @@ export class Table {
     const to = after ? this.after(s, content) : undefined;
     this.next.hidden = !to; if (to) this.next.replaceChildren(levelMap(to), el("div", {}, el("small", {}, "Next"), el("b", {}, to.name)));
   }
-  private after(s: RaceState, content: Content) { return content.levels[levelAt(content.levels, s.track, 1)]; }
+  private after(s: RaceState, content: Content) { return content.levels[nextLevel(content.levels, s.track)]; }
 }

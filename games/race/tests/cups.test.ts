@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { CUPS, cupOf, levelAt } from "../cups.ts";
+import { CUPS, cupOf, levelAt, nextLevel } from "../cups.ts";
 import { defaultContent } from "../library.ts";
 import { RaceSim } from "../sim.ts";
 
-const DT = 1 / 60, SUNSET = ["harbour", "canyon", "funfair"], WILD = ["snow", "jungle", "volcano"];
+const DT = 1 / 60, ORDER = { "One Day Cup": ["airport", "siesta", "canyon", "harbour"], "Wild Cup": ["snow", "jungle", "deep", "volcano"], "Shrunk Cup": ["aisle", "house", "bath", "nap"], "Make-Believe Cup": ["funfair", "popup", "soup", "moon"] };
 
 /** The tracks of a whole match and what the end says, without driving it: every race is over as soon as it begins. */
 function played(mode: string, level: string, change: (c: ReturnType<typeof defaultContent>) => void = () => {}): { tracks: string[]; winner: string } {
@@ -24,32 +24,32 @@ const driven = (...of: Parameters<typeof played>): string[] => played(...of).tra
 describe("cups", () => {
   test("every level that comes with the game is in one cup, and every cup has only levels that exist", () => {
     expect(Object.values(CUPS).flatMap((c) => c.tracks).sort()).toEqual(Object.keys(defaultContent().levels).sort());
-    expect([cupOf("canyon")?.name, cupOf("jungle")?.name, cupOf("mine")]).toEqual(["Sunset Cup", "Wild Cup", undefined]);
+    expect(Object.fromEntries(Object.values(CUPS).map((c) => [c.name, c.tracks]))).toEqual(ORDER);
+    expect([cupOf("canyon")?.name, cupOf("jungle")?.name, cupOf("mine")]).toEqual(["One Day Cup", "Wild Cup", undefined]);
   });
-  test.each([
-    ["harbour", ["harbour", "canyon", "funfair"]], ["canyon", ["canyon", "funfair", "harbour"]], ["funfair", ["funfair", "harbour", "canyon"]],
-    ["snow", ["snow", "jungle", "volcano"]], ["jungle", ["jungle", "volcano", "snow"]], ["volcano", ["volcano", "snow", "jungle"]],
-  ])("a Grand Prix that starts on %s drives the three tracks of its cup", (level, tracks) => {
+  test.each(Object.values(ORDER).flatMap((tracks) => tracks.map((level) => [level, tracks] as const)))("a Grand Prix with %s drives its whole cup from the first track, and one race stays there", (level, tracks) => {
     expect(driven("grandprix", level)).toEqual(tracks);
     expect(driven("pure", level)).toEqual(tracks);
-  });
-  test.each([...SUNSET, ...WILD])("one race on %s stays there", (level) => {
     expect(driven("quick", level)).toEqual([level]);
     expect(driven("double", level)).toEqual([level]);
+    // What the points say comes next is what comes next.
+    tracks.slice(1).forEach((id, i) => expect(nextLevel(defaultContent().levels, tracks[i])).toBe(id));
   });
   test("levels from the console have no cup, and take turns with each other", () => {
     const add = (...ids: string[]) => (c: ReturnType<typeof defaultContent>) => { for (const id of ids) c.levels[id] = { ...c.levels.harbour, name: id }; };
-    expect(driven("grandprix", "mine", add("mine"))).toEqual(["mine", "mine", "mine"]);
-    expect(driven("grandprix", "yours", add("mine", "yours"))).toEqual(["yours", "mine", "yours"]);
-    expect(driven("grandprix", "volcano", add("mine"))).toEqual(["volcano", "snow", "jungle"]);
+    expect(driven("grandprix", "mine", add("mine"))).toEqual(["mine", "mine", "mine", "mine"]);
+    expect(driven("grandprix", "yours", add("mine", "yours"))).toEqual(["yours", "mine", "yours", "mine"]);
+    expect(driven("grandprix", "volcano", add("mine"))).toEqual(["snow", "jungle", "deep", "volcano"]);
   });
   test("the winner of a Grand Prix wins the cup by name, and one race is just a match", () => {
-    expect(played("grandprix", "canyon").winner).toMatch(/. wins the Sunset Cup!$/);
+    expect(played("grandprix", "canyon").winner).toMatch(/. wins the One Day Cup!$/);
     expect(played("pure", "volcano").winner).toMatch(/. wins the Wild Cup!$/);
     expect(played("quick", "volcano").winner).toMatch(/. wins the match!$/);
     expect(played("grandprix", "mine", (c) => { c.levels.mine = { ...c.levels.harbour, name: "Mine" }; }).winner).toMatch(/. wins the match!$/);
   });
   test("a level that somebody took out of the game is skipped", () => {
-    expect([0, 1, 2].map((n) => levelAt({ harbour: 1, funfair: 1, snow: 1 }, "harbour", n))).toEqual(["harbour", "funfair", "harbour"]);
+    const levels = { airport: 1, harbour: 1, snow: 1 };
+    expect([0, 1, 2].map((n) => levelAt(levels, "harbour", n, 4))).toEqual(["airport", "harbour", "airport"]);
+    expect(nextLevel(levels, "airport")).toBe("harbour");
   });
 });

@@ -7,6 +7,16 @@ import { canyon } from "./canyon.ts";
 import { funfair } from "./funfair.ts";
 import { harbour } from "./harbour.ts";
 import { jungle } from "./jungle.ts";
+import { airport } from "./airport.ts";
+import { siesta } from "./siesta.ts";
+import { deep } from "./deep.ts";
+import { aisle } from "./aisle.ts";
+import { house } from "./house.ts";
+import { bath } from "./bath.ts";
+import { nap } from "./nap.ts";
+import { popup } from "./popup.ts";
+import { soup } from "./soup.ts";
+import { moon } from "./moon.ts";
 import type { Steps } from "./kit.ts";
 import { paper } from "./paper.ts";
 import { Yard, glowsOf, lanesOf } from "./parts.ts";
@@ -17,7 +27,13 @@ import { volcano } from "./volcano.ts";
 
 // Everything that stands still, and the light. One World per race. What a place has of its own is in a file with its name (see place.ts); this puts it together.
 
-const SITES: Record<TrackId, Site> = { harbour, canyon, funfair, snow, jungle, volcano };
+/** Only functions: nothing of a place is made before somebody drives there. */
+const SITES: Record<TrackId, Site> = {
+  airport, siesta, canyon, harbour,
+  snow, jungle, deep, volcano,
+  aisle, house, bath, nap,
+  funfair, popup, soup, moon,
+};
 
 export class World {
   readonly obj = new THREE.Group(); readonly place: Place; private site: Site;

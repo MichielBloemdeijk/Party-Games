@@ -14,14 +14,28 @@ interface Piece { notes: Note[]; length: number; /** Where it begins again. */ f
 
 const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10] };
 interface Way { key: number; scale: keyof typeof SCALES; roots: number[]; /** Where the second half of a beat falls. */ swing: number }
-/** The city by night, the dusty canyon, and the merry-go-round of the funfair. Then clear air in the mountains, a dance in the jungle, and trouble below the volcano. */
+/**
+ * One Day: a bright morning, a lazy noon, the dusty canyon and the city by night. Wild: clear air in the mountains, a dance in the jungle, deep and rolling,
+ * and trouble below the volcano. Shrunk: the music of a shop, a club, something for in the bath and a lullaby. Make-Believe: the merry-go-round of the
+ * funfair, a silent film, somebody who sneaks on big feet, and something grand for the Moon.
+ */
 const WAYS: Record<string, Way> = {
-  harbour: { key: 45, scale: "minor", roots: [0, 5, 2, 6, 0, 5, 3, 4], swing: 0.5 },
+  airport: { key: 46, scale: "major", roots: [0, 4, 5, 3, 0, 4, 3, 4], swing: 0.5 },
+  siesta: { key: 42, scale: "major", roots: [0, 3, 0, 4, 0, 3, 1, 4], swing: 0.64 },
   canyon: { key: 40, scale: "dorian", roots: [0, 0, 3, 6, 0, 3, 6, 4], swing: 0.58 },
-  funfair: { key: 43, scale: "major", roots: [0, 5, 3, 4, 0, 5, 1, 4], swing: 0.6 },
+  harbour: { key: 45, scale: "minor", roots: [0, 5, 2, 6, 0, 5, 3, 4], swing: 0.5 },
   snow: { key: 48, scale: "lydian", roots: [0, 1, 5, 4, 0, 1, 2, 4], swing: 0.5 },
   jungle: { key: 41, scale: "mixolydian", roots: [0, 6, 3, 0, 0, 6, 3, 4], swing: 0.62 },
+  deep: { key: 38, scale: "dorian", roots: [0, 3, 0, 6, 0, 3, 2, 6], swing: 0.5 },
   volcano: { key: 38, scale: "phrygian", roots: [0, 1, 0, 6, 0, 1, 5, 6], swing: 0.5 },
+  aisle: { key: 47, scale: "major", roots: [0, 5, 1, 4, 0, 5, 1, 4], swing: 0.56 },
+  house: { key: 43, scale: "dorian", roots: [0, 0, 6, 3, 0, 0, 2, 3], swing: 0.5 },
+  bath: { key: 44, scale: "major", roots: [0, 2, 3, 4, 0, 2, 3, 0], swing: 0.62 },
+  nap: { key: 45, scale: "minor", roots: [0, 3, 5, 4, 0, 3, 6, 4], swing: 0.56 },
+  funfair: { key: 43, scale: "major", roots: [0, 5, 3, 4, 0, 5, 1, 4], swing: 0.6 },
+  popup: { key: 48, scale: "major", roots: [0, 3, 4, 0, 5, 3, 4, 4], swing: 0.6 },
+  soup: { key: 39, scale: "minor", roots: [0, 5, 0, 4, 0, 5, 3, 4], swing: 0.66 },
+  moon: { key: 37, scale: "minor", roots: [0, 5, 2, 6, 3, 5, 6, 4], swing: 0.5 },
 };
 
 // Eight bars of eight eighths. A digit is a step of the scale, a point holds what sounds, and a line is silence.

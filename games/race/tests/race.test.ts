@@ -499,12 +499,12 @@ describe("the grand prix", () => {
     r.run(12, () => r.s.race === 2);
     expect(r.sim.grid.indexOf("ann")).toBeGreaterThan(r.sim.grid.indexOf("bob"));
   });
-  test("three races on three tracks, points for everybody, under eight minutes", () => {
+  test("four races on four tracks, points for everybody, under eleven minutes", () => {
     const r = race(["ann"], { mode: "grandprix", bots: 7 }), tracks: string[] = []; r.cmds.ann = { help: true };
     const points: number[] = []; let result: { place: number }[] | undefined;
     r.sim.onResult = (x) => { result = x.players; };
-    const seconds = r.run(700, () => { if (r.sim.racing && tracks.length === r.s.race) tracks.push(r.s.track); if (r.s.stage === "table" && points.length === r.s.race) points.push([...r.s.players.values()].reduce((a, p) => a + pointsFor(Math.abs(p.came), r.s.recordBy === r.sim.ranks.list[Math.abs(p.came) - 1]), 0)); return r.s.phase === "results"; });
-    expect(new Set(tracks).size).toBe(3); expect(seconds).toBeLessThan(480);
+    const seconds = r.run(900, () => { if (r.sim.racing && tracks.length === r.s.race) tracks.push(r.s.track); if (r.s.stage === "table" && points.length === r.s.race) points.push([...r.s.players.values()].reduce((a, p) => a + pointsFor(Math.abs(p.came), r.s.recordBy === r.sim.ranks.list[Math.abs(p.came) - 1]), 0)); return r.s.phase === "results"; });
+    expect(new Set(tracks).size).toBe(4); expect(seconds).toBeLessThan(660);
     const all = POINTS.slice(0, 8).reduce((a, b) => a + b, 0);
     for (const sum of points) { expect(sum).toBeGreaterThanOrEqual(all); expect(sum).toBeLessThanOrEqual(all + 1); }
     expect(result?.map((p) => p.place).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);

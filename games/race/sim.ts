@@ -103,8 +103,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   active(p: Player): boolean { return p.inGame; }
   skillOf(_p: Player): BotDef { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
-  /** The level of a race: the chosen one first, and then the others of its cup. */
-  levelOf(race: number): string { return levelAt(this.content.levels, this.state.level, race); }
+  /** The level of a race: the chosen one, or in a Grand Prix the tracks of its cup in their order. */
+  levelOf(race: number): string { return levelAt(this.content.levels, this.state.level, race, this.mode.races); }
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, boost: false, item: false, pressed: 9, react: 0, places: [], bumped: 0, shoved: 0 }; }
