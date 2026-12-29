@@ -4,6 +4,7 @@ import { head } from "../../../core/client/game-bits.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { practising } from "../../../core/client/practice.ts";
+import { WAKE } from "../cargo.ts";
 import type { Country } from "../country.ts";
 import { better, bonusOf, type Fx, type Player, type Trailer, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -75,14 +76,14 @@ export class Hud {
       if (by === me) kit.call("Stolen!", { small: `Your ${kind(me)} now, and worth more`, color: "#7dff8f", seconds: 1.4 }); else if (mine) kit.call("Robbed!", { small: "You are faster now. Get it back!", color: "#ff5a4f", seconds: 1.6 });
       kit.tell(by, "robbed", f.id);
     } else if (f.k === "unhook") { if (mine) kit.call("Unhitched!", { small: "It is behind you", color: "#ff5a4f", seconds: 1.3 }); else if (by === me) kit.call("Unhitched them!", { color: "#7dff8f", seconds: 1 }); }
-    else if (f.k === "wake") { this.say("AAAH!", f.x, f.y, 7, "#ffd34d", true); if (mine) kit.call("It is awake!", { small: "Hold on until it sleeps again", color: "#ffb02e", seconds: 1.3 }); }
+    else if (f.k === "wake") { if (!mine) this.say("AAAH!", f.x, f.y, 7, "#ffd34d", true); else kit.call("It is awake!", { small: "Hold on until it sleeps again", color: "#ffb02e", seconds: 1.3 }); }
     else if (f.k === "shave" && mine) this.say(`Close! +${money(f.n)}`, f.x, f.y, 3, "#8fe0ff");
     else if (f.k === "bang") this.say("BANG!", f.x, f.y, 6, "#ff8f5c", true);
     else if (f.k === "gold") kit.call(`${content.loads[state.trailers.get(state.gold)?.kind ?? ""]?.name ?? "Gold"}!`, { small: `At ${this.near(C, f.x, f.y).replace(/^The /, "the ")}. Everybody wants it`, color: "#ffd34d", seconds: 2 });
     else if (f.k === "back" && mine && !f.n) kit.call("Back on the road", { seconds: 0.9 });
     else if (f.k === "splash" && mine) kit.call("Splash!", { color: "#8fe0ff", seconds: 0.9 });
     else if (f.k === "geese") this.say("HONK!", f.x, f.y, 3, "#ffffff", mine);
-    else if (f.k === "goose") { if (mine) kit.call("A goose is in your cab!", { small: "It hoots by itself", color: "#ffffff", seconds: 1.5 }); else kit.tell(f.id, "has a goose in the cab"); }
+    else if (f.k === "goose") { if (mine) kit.call("Goose in your cab!", { small: "It hoots by itself", color: "#ffffff", seconds: 1.5 }); else kit.tell(f.id, "has a goose in the cab"); }
     else if (f.k === "guest" && mine) this.say("Hop in!", f.x, f.y, 5, "#7dff8f", true);
     else if (f.k === "tip" && mine) this.say(`Thanks! +${money(f.n)}`, f.x, f.y, 5, "#7dff8f", true);
     else if (f.k === "flash" && mine) this.say(`${Math.round(f.n)} km/h`, f.x, f.y, 5, "#ffffff", true);
@@ -156,7 +157,8 @@ export class Hud {
     show(this.pic, loadPicture(K.looks, t.left, sleeps ? (t.awake > 0 ? 2 : t.mood) : 0));
     setText(what, K.name); setText(pay, money(worth)); setText(to.children[1], C.depots[t.to]?.name ?? ""); setText(to.children[2], C.ground(self.x, self.y).depot === t.to ? "here" : `${Math.max(1, Math.round(way / 10)) * 10} m`);
     this.cargo.style.setProperty("--c", yardColor(t.to)); this.cargo.classList.toggle("mood", sleeps); this.cargo.classList.toggle("awake", sleeps && t.awake > 0); this.cargo.classList.toggle("stir", sleeps && t.awake <= 0 && t.mood > 0.6); this.cargo.classList.toggle("poor", !sleeps && t.left < 0.5);
-    bar.style.width = `${Math.round((sleeps ? (t.awake > 0 ? 1 : t.mood) : t.left) * 100)}%`;
+    // Full is good for every load. A giraffe that woke up fills it again while it calms down.
+    const good = sleeps ? (t.awake > 0 ? 1 - t.awake / WAKE : 1 - t.mood) : t.left; bar.style.width = `${Math.round(good * 100)}%`;
     if (t.left < this.left - 0.012) {
       this.cargo.classList.remove("hurt"); void this.cargo.offsetWidth; this.cargo.classList.add("hurt");
       const lost = (this.left - t.left) * t.pay * bonusOf(state.weather, mode), e = el("s", {}, `-${money(lost)}`); if (lost >= 1) { this.cargo.querySelector("s")?.remove(); this.cargo.append(e); setTimeout(() => e.remove(), 1100); }

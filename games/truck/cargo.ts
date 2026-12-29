@@ -3,7 +3,7 @@ import { boxAt, rough } from "./drive.ts";
 import { Spill, type Player, type Trailer } from "./schema.ts";
 import type { TruckSim } from "./sim.ts";
 
-const WAKE = 3.6;
+export const WAKE = 3.6;
 /** What a load does on the way, and what that costs. */
 export class Cargo {
   private readonly sim: TruckSim;
