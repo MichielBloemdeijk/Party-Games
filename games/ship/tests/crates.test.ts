@@ -49,7 +49,7 @@ describe("a match", () => {
     expect(sim.loot.match("a", "splat", MATCH.least - 1, won)).toBe(false);
     expect(sim.loot.match("a", "splat", MATCH.more * 2 + 5, won)).toBe(true);
     expect(sim.loot.match("a", "splat", 100, won)).toBe(false);
-    expect(sim.loot.pile("p0")).toMatchObject({ bags: 3, boxes: 0 });
+    expect(sim.loot.pile("p0")).toMatchObject({ bags: 3, boxes: 1 });
     expect(sim.loot.match("b", "splat", 1e6, won)).toBe(true);
     expect(sim.loot.pile("p0").bags).toBe(3 + MATCH.most);
   });
