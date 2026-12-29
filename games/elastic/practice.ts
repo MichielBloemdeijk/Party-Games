@@ -26,7 +26,9 @@ const ALONG = 0.35;
 /** How long after you did something it still counts as yours, and how long somebody may take to go over the edge. */
 const YOURS = 0.5, FLIGHT = 3;
 /** How long you stand still after your sweep, before your partner goes over the edge. */
-const PAUSE = 0.7;
+const PAUSE = 0.7, RUSH = 6;
+/** They are really back when they have stood on the floor for this long after your yank. */
+const SAFE = 0.35;
 /** This many seconds of walking apart is on purpose. */
 const APART = 0.1;
 
@@ -39,13 +41,16 @@ export class PracticeSim extends ElasticSim {
   /** When you swept them, and when you could do everything. */
   private sweptAt = Infinity;
   private wokeAt = Infinity;
+  /** You pulled your partner up, and how long they stand since then. */
+  private pulled = false;
+  private stood = 0;
   /** What you pressed last, and when. */
   private last: Command = IDLE;
   private movedAt = -99;
 
   /** Everybody in their place. `team` is your team in the match, so that you keep your colour. */
   begin(me: string, team: number): void {
-    this.me = me; this.place = null; this.wokeAt = this.sweptAt = Infinity; this.apart = 0;
+    this.me = me; this.place = null; this.wokeAt = this.sweptAt = Infinity; this.pulled = false; this.stood = 0; this.apart = 0;
     this.loadLevel(); this.place = this.findPlace();
     this.startMatch();
     const mine = this.state.players.get(me)!.team, other = team === 1 ? 2 : 1;
@@ -60,6 +65,10 @@ export class PracticeSim extends ElasticSim {
   }
   /** You swept somebody off, so now somebody has to be saved. */
   sweep(): void { this.sweptAt = Math.min(this.sweptAt, this.time); }
+  /** You pulled your partner up. */
+  pull(): void { this.pulled = true; this.stood = 0; }
+  /** Your partner is back, and stays. */
+  get saved(): boolean { return this.pulled && this.stood > SAFE; }
   /** What you learn now: 1 is to sweep, 2 is to save your partner, and after that everybody plays. */
   get step(): 1 | 2 | 3 { return this.wokeAt < Infinity ? 3 : this.sweptAt < Infinity ? 2 : 1; }
   /** The one who goes over the edge in the second step. */
@@ -68,7 +77,24 @@ export class PracticeSim extends ElasticSim {
   override tick(dt: number): void {
     super.tick(dt);
     const p = this.state.players.get(this.partner), you = this.state.players.get(this.me);
-    if (this.step !== 2 || !p || !you || !hanging(p) || !holds(you)) return;
+    if (this.step !== 2 || !p || !you) return;
+    if (holds(p) && p.yankT <= 0 && this.active(you)) {
+      if (this.pulled) {
+        // Back up. They walk to where there is floor all around, so that they do not slip off again right away.
+        const to = this.at(0, -BEHIND), dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d) * RUSH * 0.7;
+        p.mx = p.my = 0; p.vx = (dx / d) * k; p.vy = (dy / d) * k; this.stood += dt;
+      } else if (this.time > this.sweptAt + PAUSE) {
+        // They run for it, also when the others on the band hold them back.
+        const f = this.place!.f; p.vx = f.x * RUSH; p.vy = f.y * RUSH;
+      }
+    } else this.stood = 0;
+    if (!hanging(p) || !holds(you)) return;
+    if (this.pulled && p.yankT <= 0) {
+      // You stand right at the edge yourself, so your yank ends in the air. Then they climb the last bit.
+      const to = this.at(0, -BEHIND), dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy) || 1; p.x += (dx / d) * RUSH * dt; p.y += (dy / d) * RUSH * dt;
+      if (this.solidAt(p.x, p.y)) p.hang = p.air = 0; else p.hang = this.mode.hangTime;
+      return;
+    }
     // You stand firm meanwhile, or their weight would slowly pull you over as well.
     p.hang = this.mode.hangTime; if (!you.yankT) you.vx = you.vy = 0;
   }
@@ -191,8 +217,9 @@ export function lessonOf(live: ElasticState, content: Content, me: string, show:
       if (sim.step === 2) {
         // Only a yank that really brings your partner back.
         const p = sim.state.players.get(sim.partner);
-        if (low && p && !hanging(p) && fx.some((f) => f.k === "yank" && f.id === me && f.to.includes(sim.partner))) { sim.wake(); return true; }
+        if (low && fx.some((f) => f.k === "yank" && f.id === me && f.to.includes(sim.partner))) sim.pull();
         low = !!p && hanging(p);
+        if (sim.saved) { sim.wake(); return true; }
         return false;
       }
       for (const f of fx) if (f.k === "hit" && sim.busy && sim.sweeps) { const p = sim.state.players.get(f.id), by = sim.state.players.get(f.by); if (p && by && sim.isRival(p) && !sim.isRival(by)) swept.set(f.id, sim.time); }

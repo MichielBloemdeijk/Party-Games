@@ -42,7 +42,7 @@ export class Hud {
   };
 
   /** What practice is about right now, see PracticeSim. */
-  step = 0;
+  step = 0; private fell = false;
 
   constructor(onMenu: () => void) {
     this.kit = new GameHud({ menu: onMenu });
@@ -99,7 +99,9 @@ export class Hud {
     this.card.tip = three && !practising() ? "Walk apart, and sweep the others off." : "Walk apart to stretch the band.";
     // Practice teaches one thing at a time, and only shows the button that goes with it.
     const saves = practising() && this.step === 2, sweeps = practising() && this.step === 1;
-    if (saves) { this.card.goal = "Save your partner!"; this.card.tip = touch ? "Tap Yank to pull them back up." : "Press Space to pull them back up."; }
+    this.fell = saves && (this.fell || help); const now = this.fell;
+    if (saves && !now) { this.card.goal = "Nice sweep!"; this.card.tip = "Now watch your partner."; }
+    else if (saves) { this.card.goal = "Save your partner!"; this.card.tip = touch ? "Tap Yank to pull them back up." : "Press Space to pull them back up."; }
     else if (sweeps) this.card.tip = "Walk apart until the band lights up. Then walk into them.";
     this.kit.root.classList.toggle("rescue", help && ready >= 1);
     this.kit.update({
@@ -110,7 +112,7 @@ export class Hud {
         return hanging(mate) ? `Help! ${Math.ceil(mate.hang)}` : mate.name;
       },
       clock: mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null,
-      actions: [{ label: "Yank", key: "Space", how: sweeps ? "" : saves ? "Yank them back!" : "Yank to rescue", sign: "pull", ready, down }],
+      actions: [{ label: "Yank", key: "Space", how: sweeps || saves && !now ? "" : saves ? "Yank them back!" : "Yank to rescue", sign: "pull", ready, down }],
       winner: state.winner.split(" wins")[0], ...series(state, mode, TEAM_NAMES),
     }, dt);
     view.free = this.kit.free;
