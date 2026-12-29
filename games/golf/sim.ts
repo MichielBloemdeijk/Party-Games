@@ -2,12 +2,13 @@ import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { lies, speedOf, stepBall, type Bump } from "./ball.ts";
 import { Brain } from "./bots.ts";
-import { farFrom, type Hole } from "./course.ts";
+import { farFrom, type Hole, type Point } from "./course.ts";
 import { defaultContent } from "./library.ts";
 import { GolfState, IDLE, Player, STAGE, type Command, type Fx } from "./schema.ts";
 import { Sabotage } from "./sabotage.ts";
 import type { Content } from "./spec.ts";
 import { holeWith } from "./things.ts";
+import { GRAB, against, draw, itemOf, padsOf, powerOf, targetOf } from "./powers.ts";
 
 interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched them last, and when. */ by: string; at: number; wasWet: boolean; /** When they became solid. */ solid: number }
 
@@ -33,6 +34,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   private lastHoles: string[] = [];
   protected emit: (fx: Fx) => void;
   private sabotage: Sabotage;
+  /** When each present is back. */
+  private back: number[] = [];
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number; tell?: (id: string, type: string, data: unknown) => void } = {}) {
     super();
@@ -49,6 +52,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   get holes(): number { return this.state.course.split(",").length; }
   /** The fewest strokes win a hole, and not who is in first. */
   get strokes(): boolean { return this.mode.count === "strokes"; }
+  /** The presents that lie there now, and nothing in a mode without them. */
+  get pads(): Point[] { return this.mode.powerUps ? padsOf(this.hole).filter((_, i) => !(this.state.taken & (1 << i))) : []; }
   /** Nobody can hit now. */
   get frozen(): boolean { return this.state.phase !== "playing" || this.state.stage !== STAGE.play; }
   active(p: Player): boolean { return p.alive && p.inGame && !p.sunk && p.wet <= 0; }
@@ -70,15 +75,15 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const many = Math.max(1, Math.floor(this.mode.holes));
     const drawn = all.length <= many ? all : all.map((id) => ({ id, luck: this.rng() + (this.lastHoles.includes(id) ? 1 : 0) })).sort((a, b) => a.luck - b.luck).slice(0, many).map((d) => d.id);
     s.course = all.filter((id) => drawn.includes(id)).join(",");
-    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0; s.things = "";
+    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0; s.things = ""; s.taken = 0; this.back = [];
     this.finished = false;
-    for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = 0; p.alive = false; }
+    for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = p.item = 0; p.alive = false; }
   }
 
   /** The next hole. Whoever has the fewest points stands closest to the cup. */
   private nextHole(): void {
     const s = this.state;
-    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0; s.things = "";
+    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0; s.things = ""; s.taken = 0; this.back = [];
     const order = [...s.players].filter(([, p]) => p.inGame).sort(([, a], [, b]) => a.kos - b.kos);
     for (const [, p] of order) p.alive = false;
     for (const [id] of order) this.spawn(id);
@@ -90,7 +95,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const free = this.hole.tees.filter((t) => others.every((q) => Math.hypot(q.x - t.x, q.y - t.y) > this.rules.radius * 2 + 0.05));
     // On the first hole luck decides who stands in front.
     const at = (this.state.hole ? free[0] : free[Math.floor(this.rng() * Math.min(free.length, 12))]) ?? this.hole.tees[0];
-    Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, t: this.state.clock, shots: 0, wet: 0, sunk: false, came: 0, got: 0, kicks: 0, alive: true });
+    Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, t: this.state.clock, shots: 0, wet: 0, sunk: false, came: 0, got: 0, kicks: 0, sticky: 0, heavy: 0, magnet: 0, egg: 0, frost: 0, safe: 0, alive: true });
     m.by = ""; m.at = m.solid = -99; m.wasWet = false; p.ghost = this.mode.ghostShots > 0;
     m.brain?.reset();
     this.equip(p, m.nextClass);
@@ -103,11 +108,13 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     if (!p || !p.alive || !p.inGame) return;
     if (this.frozen || Math.abs(p.t - s.clock) > 0.2) p.t = s.clock;
     if (s.stage === STAGE.place && s.phase === "playing") this.sabotage.hear(id, p, cmd);
-    const could = !this.frozen && lies(p, this.rules), shots = p.shots, bump: Bump = (what, x, y, speed) => {
+    const could = !this.frozen && lies(p, this.rules), shots = p.shots, item = p.item, bump: Bump = (what, x, y, speed) => {
       if (what !== "splash" && what !== "sunk") this.emit({ k: what, id, x, y, power: speed / this.rules.maxShot });
     };
     if (cmd.hit && could) this.emit({ k: "hit", id, x: p.x, y: p.y, a: cmd.aim, power: cmd.power });
+    if (cmd.use && item && !this.frozen) this.strike(id, p);
     stepBall(p, cmd, this.hole, this.rules, this.frozen, dt, bump);
+    if (cmd.use && item && !p.item && !against(powerOf(item))) this.emit({ k: "power", id, to: "", power: item, x: p.x, y: p.y });
     if (p.shots > shots) { p.aim = cmd.aim; const m = this.meta.get(id)!; m.by = ""; m.at = -99; }
   }
 
@@ -121,10 +128,43 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     if (!this.frozen) {
       for (const [id, p] of s.players) if (p.ghost && p.shots >= this.mode.ghostShots && lies(p, this.rules)) { p.ghost = false; this.meta.get(id)!.solid = s.clock; }
       this.contacts(dt);
+      this.presents();
       this.arrivals();
     }
     this.stepHole(dt);
     this.stepPhase(dt);
+  }
+
+  /** Uses a power-up on somebody else. With nobody to use it on you keep it. */
+  private strike(id: string, p: Player): void {
+    const power = powerOf(p.item), s = this.state, hit = power && targetOf(this.hole, this.rules, s.players, p, power); if (!hit) return;
+    const [to, q] = hit, time = this.rules.powerTime; p.item = 0;
+    // Somebody who sent nothing for a while has an old clock, see apply.
+    if (Math.abs(q.t - s.clock) > 0.2) q.t = s.clock;
+    // For a moment nobody can do anything to them again.
+    q.safe = q.t + (power === "swap" ? 5 : time + 3);
+    this.emit({ k: "power", id, to, power: itemOf(power!), x: q.x, y: q.y });
+    if (power === "egg") q.egg = q.t + time;
+    else if (power === "freeze") q.frost = q.t + time;
+    else {
+      // Both lie still on flat ground, so each of these is a good place for a ball.
+      const mine = { x: p.x, y: p.y }, theirs = { x: q.x, y: q.y };
+      for (const [b, at] of [[p, theirs], [q, mine]] as const) Object.assign(b, { ...at, bx: at.x, by: at.y, vx: 0, vy: 0, sticky: b.sticky === 1 ? 1 : 0 });
+    }
+  }
+  /** Who rolls over a present, and which are back. */
+  private presents(): void {
+    const s = this.state; if (!this.mode.powerUps) return;
+    padsOf(this.hole).forEach((at, i) => {
+      if (s.taken & (1 << i)) { if (s.clock < (this.back[i] ?? 0)) return; s.taken &= ~(1 << i); }
+      let who: [string, Player] | null = null, least = GRAB;
+      for (const one of s.players) { const p = one[1], d = Math.hypot(p.x - at.x, p.y - at.y); if (d < least && !p.item && this.active(p)) { least = d; who = one; } }
+      if (!who) return;
+      const [id, p] = who, others = [...s.players.values()].filter((q) => q !== p && q.inGame);
+      p.item = itemOf(draw(this.rng, others.filter((q) => q.kos > p.kos).length / Math.max(1, others.length), !others.some((q) => !q.sunk)));
+      s.taken |= 1 << i; this.back[i] = s.clock + this.rules.presentBack;
+      this.emit({ k: "pick", id, power: p.item, x: at.x, y: at.y });
+    });
   }
 
   private contacts(dt: number): void {
@@ -137,11 +177,11 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
         a.x -= x * far; a.y -= y * far; b.x += x * far; b.y += y * far;
         continue;
       }
-      const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0, push = (wide - d) / 2, into = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
-      a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+      const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0, ma = a.heavy > a.t ? R.weight : 1, mb = b.heavy > b.t ? R.weight : 1, la = mb / (ma + mb), lb = ma / (ma + mb), push = wide - d, into = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      a.x -= nx * push * la; a.y -= ny * push * la; b.x += nx * push * lb; b.y += ny * push * lb;
       if (into <= 0) continue;
-      const fast = speedOf(a) >= speedOf(b), k = (into * (1 + R.knock)) / 2;
-      a.vx -= nx * k; a.vy -= ny * k; b.vx += nx * k; b.vy += ny * k;
+      const fast = speedOf(a) >= speedOf(b), k = into * (1 + R.knock);
+      a.vx -= nx * k * la; a.vy -= ny * k * la; b.vx += nx * k * lb; b.vy += ny * k * lb;
       if (into < 0.8) continue;
       const [by, id] = fast ? [ida, idb] : [idb, ida], m = this.meta.get(id)!;
       m.by = by; m.at = this.state.clock;

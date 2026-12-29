@@ -6,10 +6,11 @@ import { longRun } from "../../core/arena/progress.ts";
 import { grid } from "../../core/arena/report.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { TRICKS } from "./arena.ts";
+import { POWERS } from "./powers.ts";
 import { defaultContent, store } from "./library.ts";
 
 const words = process.argv.slice(2), opt = (name: string) => words.find((w) => w.startsWith(`${name}=`))?.slice(name.length + 1);
-const each = Number(words.find((w) => /^\d+$/.test(w)) ?? 150), SIZES = [2, 4, 8, 12], tricks = opt("tricks")?.split(",") ?? Object.keys(TRICKS), ask = opt("ask") ?? "1234567", asks = (list: string) => [...list].some((q) => ask.includes(q)), content = defaultContent(), courses = opt("level")?.split(",") ?? Object.keys(content.levels);
+const each = Number(words.find((w) => /^\d+$/.test(w)) ?? 150), SIZES = [2, 4, 8, 12], tricks = opt("tricks")?.split(",") ?? Object.keys(TRICKS), ask = opt("ask") ?? "12345678", asks = (list: string) => [...list].some((q) => ask.includes(q)), content = defaultContent(), courses = opt("level")?.split(",") ?? Object.keys(content.levels);
 for (const w of words) {
   const [, group, id, key, value] = /^([^.=]+)\.([^.=]+)\.([^.=]+)=(.+)$/.exec(w) ?? [];
   if (!group) continue;
@@ -30,9 +31,9 @@ const add = (what: string, count: number, who: () => Fighter[], luck = false) =>
 };
 const fill = (n: number, make: () => Fighter): Fighter[] => Array.from({ length: n }, make);
 for (const n of SIZES) {
-  if (asks("3457")) add(`equal ${n}`, each * 4, () => fill(n, () => person()));
+  if (asks("34578")) add(`equal ${n}`, each * 4, () => fill(n, () => person()));
   if (asks("347")) add(`luck ${n}`, each * 4, () => fill(n, () => person()), true);
-  if (asks("157")) add(`skill ${n}`, each * 2, () => [person("good"), person("weak"), ...fill(n - 2, () => person())]);
+  if (asks("1578")) add(`skill ${n}`, each * 2, () => [person("good"), person("weak"), ...fill(n - 2, () => person())]);
   if (asks("27")) for (const t of tricks) add(`${t} ${n}`, each, () => [...fill(Math.max(1, n / 4), () => ({ plays: t, skill: "normal" })), ...fill(n - Math.max(1, n / 4), () => person())]);
   if (asks("6")) for (const s of ["weak", "normal", "good"]) add(`${s} against bots ${n}`, each, () => [person(s), ...fill(n - 1, () => ({ plays: "bot", skill: rng().toFixed(2) }))]);
 }
@@ -99,3 +100,12 @@ if (asks("6")) show("6. ONE PERSON AGAINST BOTS. How often the person wins, wher
 const ahead = (l: string) => { const all = holes("luck 8", [1], l), usual = mean(all.map((x) => x.v("got"))); return sure(all.filter((x) => x.v("start") <= 4).map((x) => x.v("got") / usual)); };
 if (asks("7")) show("7. EVERY COURSE, with 8 people", [["", "a hole", "first in", "not in %", "front of tee 1", "good wins", "weak wins", "hasty wins", "full wins"], ...courses.map((l) => [l, `${mean(times(8, l).map((x) => x.v("long"))).toFixed(0)}s`, `${at(first(8, l), 0.5).toFixed(0)}s`, part(times(8, l).map((x) => +!x.v("came"))),
   ahead(l), wins("skill 8", (f) => f.skill === "good", 8, l), wins("skill 8", (f) => f.skill === "weak", 8, l), wins("hasty 8", (f) => f.plays === "hasty", 8, l), wins("full 8", (f) => f.plays === "full", 8, l)])]);
+
+/** Of everybody in these matches, how often per player and match. */
+const often = (what: string, key: string, fits: (s: One, all: One[]) => boolean = () => true) => sure(of(what).flatMap(({ out }) => out.stats.filter((s) => fits(s, out.stats)).map((s) => s[key] ?? 0)));
+const total = (s: One, word: string) => POWERS.reduce((n, p) => n + (s[`${word} ${p}`] ?? 0), 0);
+if (asks("8")) show("8. POWER-UPS, with normal people. How often per player in a match", [heads,
+  ...["pick", "use"].map((w) => line(`all, ${w}`, (n) => sure(of(`equal ${n}`).flatMap(({ out }) => out.stats.map((s) => total(s, w)))))),
+  ...["pick", "use"].flatMap((w) => POWERS.map((p) => line(`${w} ${p}`, (n) => often(`equal ${n}`, `${w} ${p}`)))),
+  line("hit by somebody", (n) => sure(of(`equal ${n}`).flatMap(({ out }) => out.stats.map((s) => total(s, "hit"))))),
+  ...POWERS.map((p) => line(`wins with a used ${p}, where 1 is a fair share`, (n) => { const l = of(`equal ${n}`).flatMap(({ out }) => out.stats.flatMap((s, i) => (s[`use ${p}`] ? [+(out.place[i] === 1) * n] : []))); return l.length ? sure(l) : "-"; }))]);

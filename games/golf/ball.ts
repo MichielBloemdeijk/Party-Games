@@ -1,4 +1,4 @@
-import { CELL, CUP, PIPE, SLOPES, THIN, cellAt, groundAt, gustAt, inWind, millAt, sliderAt, type Hole, type Point } from "./course.ts";
+import { CELL, CUP, PIPE, SLOPES, THIN, cellAt, clear, groundAt, gustAt, inWind, millAt, sliderAt, type Hole, type Point } from "./course.ts";
 import { wallsNear } from "./round.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
@@ -17,7 +17,12 @@ export interface Ball {
   bx: number; by: number;
   /** How often something threw it since it was hit. */
   kicks?: number;
+  /** Power-ups, see powers.ts. `sticky`: 1 for the next shot, and 2 for this one. The others work until that moment of `t`. */
+  item?: number; sticky?: number; heavy?: number; magnet?: number; egg?: number; frost?: number;
 }
+type Effects = Pick<Ball, "sticky" | "magnet" | "egg" | "frost">;
+/** What makes this ball roll in its own way, for a ball that is only imagined. */
+export const effectsOf = (b: Effects): Effects => ({ sticky: b.sticky, magnet: b.magnet, egg: b.egg, frost: b.frost });
 /** What happened on the way, for the sound and the picture. */
 export type Bump = (what: "wall" | "bumper" | "pipe" | "boost" | "splash" | "sunk", x: number, y: number, speed: number) => void;
 const quiet: Bump = () => {};
@@ -34,7 +39,7 @@ export function hit(b: Ball, aim: number, power: number, R: Rules): void {
   const v = hitSpeed(power, R);
   b.bx = b.x; b.by = b.y;
   b.vx = Math.cos(aim) * v; b.vy = Math.sin(aim) * v;
-  b.shots++; b.kicks = 0;
+  b.shots++; b.kicks = 0; b.sticky = b.sticky === 1 ? 2 : 0;
 }
 
 /** Does a ball that lies here go somewhere by itself? */
@@ -43,15 +48,22 @@ const on = (s: Point, x: number, y: number): boolean => Math.abs(x - s.x) < CELL
 /** May it still be thrown before the next shot? */
 const loose = (b: Ball, h: Hole): boolean => !h.throws || (b.kicks ?? 0) < h.throws;
 
+/** Uses what somebody holds, when it only does something to their own ball. The server does the rest. */
+function use(b: Ball, R: Rules): void {
+  if (b.item === 1) b.heavy = b.t + R.powerTime; else if (b.item === 2) b.sticky = 1; else if (b.item === 3) b.magnet = b.t + R.powerTime; else return;
+  b.item = 0;
+}
+
 /** One step for a player: their clock, their shot and their ball. */
 export function stepBall(b: Ball, cmd: Command, h: Hole, R: Rules, frozen: boolean, dt: number, bump: Bump = quiet): void {
   b.t += dt;
   if (frozen || b.sunk) return;
   if (b.wet > 0) {
     b.wet -= dt;
-    if (b.wet <= 0) { b.wet = 0; b.x = b.bx; b.y = b.by; b.vx = b.vy = 0; }
+    if (b.wet <= 0) { b.wet = 0; b.x = b.bx; b.y = b.by; b.vx = b.vy = 0; if (b.sticky === 2) b.sticky = 0; }
     return;
   }
+  if (cmd.use) use(b, R);
   if (cmd.hit && lies(b, R)) {
     const { bx, by } = b;
     hit(b, cmd.aim, cmd.power, R);
@@ -67,13 +79,17 @@ export function roll(b: Ball, h: Hole, R: Rules, dt: number, bump: Bump = quiet)
 }
 
 function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): void {
-  const ground = groundAt(h, b.x, b.y), slope = SLOPES[ground];
+  const ground = groundAt(h, b.x, b.y), glued = b.sticky === 2, slope = glued ? undefined : SLOPES[ground];
   if (slope) { b.vx += slope.x * R.slope * dt; b.vy += slope.y * R.slope * dt; }
-  if (h.fans.length) { const gust = gustAt(t) * R.wind * dt; if (gust) for (const f of h.fans) { const k = inWind(f, b.x, b.y) * gust; b.vx += f.dx * k; b.vy += f.dy * k; } }
+  if (h.fans.length && !glued) { const gust = gustAt(t) * R.wind * dt; if (gust) for (const f of h.fans) { const k = inWind(f, b.x, b.y) * gust; b.vx += f.dx * k; b.vy += f.dy * k; } }
   const v = speedOf(b);
   if (v > 0) {
-    const grip = ground === "," ? R.sand : ground === "i" ? R.ice : 1, left = Math.max(0, v - (R.friction + R.drag * v) * grip * dt);
+    const grip = ground === "," ? R.sand : ground === "i" && !glued ? R.ice : (b.frost ?? 0) > t ? R.frost : 1, left = Math.max(0, v - (R.friction + R.drag * v) * grip * dt);
     b.vx *= left / v; b.vy *= left / v;
+    // An egg rolls in a bend, the other way with every shot. The dotted line shows it.
+    if ((b.egg ?? 0) > t) { const a = R.crooked * dt * (b.shots % 2 ? 1 : -1), c = Math.cos(a), s = Math.sin(a), { vx, vy } = b; b.vx = vx * c - vy * s; b.vy = vx * s + vy * c; }
+    // Only a ball that rolls, so that everybody still has to hit it.
+    if ((b.magnet ?? 0) > t && left > R.restSpeed) { const x = h.cup.x - b.x, y = h.cup.y - b.y, d = Math.hypot(x, y); if (d < R.reach && d > 0.01 && clear(h, b, h.cup)) { b.vx += (x / d) * R.magnet * dt; b.vy += (y / d) * R.magnet * dt; } }
   }
   const fromX = b.x, fromY = b.y;
   b.x += b.vx * dt; b.y += b.vy * dt;
@@ -99,7 +115,7 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
 
   const dx = h.cup.x - b.x, dy = h.cup.y - b.y, d = Math.hypot(dx, dy);
   if (d < CUP) {
-    if (speedOf(b) < R.cupSpeed) { b.sunk = true; b.vx = b.vy = 0; b.x = h.cup.x; b.y = h.cup.y; bump("sunk", b.x, b.y, 0); return; }
+    if (speedOf(b) < (glued ? R.sticks : R.cupSpeed)) { b.sunk = true; b.vx = b.vy = 0; b.x = h.cup.x; b.y = h.cup.y; bump("sunk", b.x, b.y, 0); return; }
     // Too fast, but the edge still pulls it aside.
     b.vx += (dx / (d || 1)) * R.lip * dt; b.vy += (dy / (d || 1)) * R.lip * dt;
   }
@@ -138,6 +154,7 @@ function solid(b: Ball, h: Hole, R: Rules, t: number, bump: Bump): void {
     b.x += nx * deep; b.y += ny * deep;
     const into = (b.vx - wx) * nx + (b.vy - wy) * ny;
     if (into >= 0) continue;
+    if (b.sticky === 2) { if (into < -1) bump("wall", b.x - nx * r, b.y - ny * r, -into); b.vx = b.vy = 0; continue; }
     b.vx -= (1 + R.bounce) * into * nx; b.vy -= (1 + R.bounce) * into * ny;
     if (bouncy && loose(b, h)) {
       if (h.throws) b.kicks = (b.kicks ?? 0) + 1;
@@ -155,7 +172,8 @@ function nearest(p: Point, ax: number, ay: number, bx: number, by: number): Poin
 
 /** The dotted line: where a shot from here goes, until a little after its first bounce. */
 export function trace(from: Ball, aim: number, power: number, h: Hole, R: Rules): { points: Point[]; bounce: Point | null } {
-  const b: Ball = { x: from.x, y: from.y, vx: 0, vy: 0, t: from.t, shots: 0, wet: 0, sunk: false, bx: 0, by: 0 }, points: Point[] = [{ x: b.x, y: b.y }];
+  const b: Ball = { x: from.x, y: from.y, vx: 0, vy: 0, t: from.t, shots: from.shots, wet: 0, sunk: false, bx: 0, by: 0, ...effectsOf(from) }, points: Point[] = [{ x: b.x, y: b.y }];
+  // Whoever aims while the last one still sticks makes a normal shot.
   let bounce: Point | null = null, after = R.afterBounce, last: Point = b;
   hit(b, aim, power, R);
   for (let i = 0; i < 150 && after > 0; i++) {

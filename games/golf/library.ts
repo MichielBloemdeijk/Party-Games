@@ -19,7 +19,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   holes: Object.assign({}, ...Object.values(COURSES).map((c) => c.holes)),
   levels: Object.fromEntries(Object.entries(COURSES).map(([id, { holes, ...look }]) => [id, { ...look, holes: Object.keys(holes).join(",") }])),
   modes: {
-    rush: { name: "Rush", about: "Everybody plays the same hole at once, and the first one in gets the most points. The last hole counts double.", respawn: true, winsNeeded: 1, countdown: 9, resultsTime: 6 },
+    rush: { name: "Rush", about: "Everybody plays the same hole at once, and the first one in gets the most points. The last hole counts double.", respawn: true, winsNeeded: 1, countdown: 9, resultsTime: 6, powerUps: true },
     sabotage: { name: "Sabotage", about: "First everybody secretly puts something on the hole, like a fan or a windmill. Then all play it at once, and the fewest strokes wins. The last hole counts double.", respawn: true, winsNeeded: 1, countdown: 9, resultsTime: 6, count: "strokes", placeTime: 15, holeTime: 75, lastCall: 20, botCall: 10, look: 0, pause: 3.6 },
   },
 };

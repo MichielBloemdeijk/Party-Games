@@ -16,7 +16,7 @@ export default {
       if (!p) return null;
       if (!brains.has(id)) brains.set(id, new Brain(rng()));
       const c = sim.frozen ? IDLE : borrow(sim, rng, () => brains.get(id)!.think(sim, p, dt));
-      if (c.hit) { hitting.add(id); return { ...c }; }
+      if (c.hit || c.use) { hitting.add(id); return { ...c }; }
       // An input is held, so let go once.
       return hitting.delete(id) ? { ...IDLE } : null;
     };

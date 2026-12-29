@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { anyway, color, fair, halfOrMore, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, fair, halfOrMore, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units: a cell of a map is 2 wide. Times are in seconds.
 export const SPEC = {
@@ -23,6 +23,14 @@ export const SPEC = {
     cupSpeed: num(9, 2, 45, "Faster than this a ball goes over the cup"),
     lip: num(45, 0, 200, "How hard the edge of the cup pulls at a ball that is too fast"),
     wetTime: num(1.1, 0.2, 5, "How long you are gone after the water"),
+    powerTime: num(8, 1, 30, "Seconds that a power-up works"),
+    presentBack: num(5, 1, 60, "Seconds until a present is back"),
+    weight: num(5, 1, 20, "How many times heavier a heavy ball is"),
+    sticks: num(15, 2, 45, "Faster than this even a sticky ball goes over the cup"),
+    magnet: num(10, 0, 40, "How hard the hole pulls with a magnet"),
+    reach: num(5, 1, 20, "From how far away"),
+    crooked: num(0.75, 0, 4, "How crooked an egg rolls, in radians a second"),
+    frost: num(0.4, 0.05, 1, "How fast a frozen ball slows down, where 1 is as always"),
     afterBounce: num(2.5, 0, 20, "How far the dotted line goes on after the first bounce"),
   },
   view: {
@@ -78,6 +86,7 @@ export const SPEC = {
     placeTime: fair(anyway, num(0, 0, 90, "Seconds in which everybody puts something on the hole. 0 for never")),
     showTime: fair(anyway, num(3.5, 0, 15, "Seconds to see what everybody put there")),
     lastWorth: num(2, 1, 5, "How many times the last hole counts"),
+    powerUps: fair(anyway, bool(false, "Presents on the grass with a power-up in them")),
   },
 } as const satisfies Record<string, Record<string, Field>>;
 

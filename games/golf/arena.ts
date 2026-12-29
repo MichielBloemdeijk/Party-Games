@@ -2,9 +2,10 @@ import { defineArena, type Fighter } from "../../core/arena/arena.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
 import { lies } from "./ball.ts";
-import { Brain, outcome, timed, ways } from "./bots.ts";
+import { Brain, Pocket, outcome, timed, ways } from "./bots.ts";
 import { CELL, farFrom } from "./course.ts";
-import { IDLE, STAGE, type Command, type Player } from "./schema.ts";
+import { type Fx, IDLE, STAGE, type Command, type Player } from "./schema.ts";
+import { powerOf } from "./powers.ts";
 import { GolfSim } from "./sim.ts";
 import type { Content } from "./spec.ts";
 
@@ -17,11 +18,11 @@ const DEGREE = Math.PI / 180;
 /** Imagines this many shots like a bot does, and takes the best one. */
 function search(s: GolfSim, p: Player, rng: Rng, when: number, tries: number, low = 0.03, high = 1): Shot {
   const h = s.hole, seen = ways(h, p), near = Math.hypot(h.cup.x - p.x, h.cup.y - p.y) < CELL * 5;
-  let best: Shot = { aim: 0, power: low }, end = Infinity;
+  const presents = p.item ? [] : s.pads; let best: Shot = { aim: 0, power: low }, end = Infinity;
   for (let k = 0; k < tries; k++) {
     const goal = seen.length ? seen[seen.length - 1 - Math.floor(rng() ** 2 * seen.length)] : null, wild = !goal || rng() < 0.25;
     const aim = wild ? rng() * Math.PI * 2 : Math.atan2(goal.y - p.y, goal.x - p.x) + (rng() - 0.5) * 0.12;
-    const power = Math.min(high, Math.max(low, near && !wild ? 0.12 + rng() * 0.55 : 0.25 + rng() * 0.75)), e = outcome(p, aim, power, h, s.rules, when);
+    const power = Math.min(high, Math.max(low, near && !wild ? 0.12 + rng() * 0.55 : 0.25 + rng() * 0.75)), e = outcome(p, aim, power, h, s.rules, when, presents);
     if (e < end) { end = e; best = { aim, power }; }
   }
   return best;
@@ -75,9 +76,12 @@ export const SKILLS: Record<string, number> = { weak: 0.1, normal: 0.5, good: 0.
 class Hands {
   private way: Way; private rng: Rng;
   private left = -1; private fresh = true; private shot: Shot | null = null;
+  private pocket = new Pocket();
   constructor(way: Way, rng: Rng) { this.way = way; this.rng = rng; }
   begin(): void { this.left = -1; this.fresh = true; this.shot = null; }
   think(s: GolfSim, p: Player, dt: number): Command {
+    // As fast with a power-up as with a shot.
+    if (this.pocket.step(s, p, dt, Math.max(1.4, this.way.wait[1]))) { this.shot = null; if (this.left >= 0) this.left = Math.max(this.left, 0.8); return { ...IDLE, use: true }; }
     const { wait: [a, b], first, timing, aim, power, late, plan } = this.way, rng = this.rng;
     if (!lies(p, s.rules)) {
       this.shot = null;
@@ -98,12 +102,14 @@ class Hands {
 
 /** What somebody did on one hole. `start` is their place at the tee, and 1 is closest to the cup. `at` is when they got in, or 0. */
 export interface Played { start: number; before: number; came: number; got: number; at: number; shots: number; falls: number; watched: number }
-export interface Round { places: number[]; seconds: number; result?: MatchResult; /** Per hole, and then per player. */ holes: Played[][]; long: number[] }
+export interface Round { places: number[]; seconds: number; result?: MatchResult; /** Per hole, and then per player. */ holes: Played[][]; long: number[]; /** Per player: `pick heavy`, `use heavy` and `hit heavy` (by somebody else), how often in the match. */ powers: Record<string, number>[] }
 /**
  * Plays one match. `plays` is "bot", "person" or one of the TRICKS. With `luck` the places at every tee are drawn, instead of the last one in front.
  */
 export function playMatch(content: Content, mode: string, level: string, seed: number, how: { plays: string; skill: string }[], luck = false, DT = 1 / 60, bots = "medium"): Round {
-  const sim = new GolfSim({ content, rng: rngFrom(seed) }), s = sim.state, rng = rngFrom(seed + 0.5);
+  const powers = how.map(() => ({}) as Record<string, number>), count = (id: string, what: string) => { const o = powers[+id.slice(1)]; o[what] = (o[what] ?? 0) + 1; };
+  const emit = (f: Fx) => { if (f.k === "pick") count(f.id, `pick ${powerOf(f.power)}`); if (f.k === "power") { count(f.id, `use ${powerOf(f.power)}`); if (f.to) count(f.to, `hit ${powerOf(f.power)}`); } };
+  const sim = new GolfSim({ content, rng: rngFrom(seed), emit }), s = sim.state, rng = rngFrom(seed + 0.5);
   sim.setBots(0); sim.toLobby(); sim.setMode(mode); sim.setLevel(level); sim.setBotLevel(bots);
   // They count as people, so the sim leaves the thinking to this file.
   const ids = how.map((_, i) => { sim.addPlayer(`p${i}`, `P${i}`); return `p${i}`; }), hands = how.map(({ plays, skill }) => (plays === "bot" ? new Brain(SKILLS[skill] ?? Number(skill)) : new Hands(TRICKS[plays] ?? PEOPLE[skill], rng)));
@@ -136,7 +142,7 @@ export function playMatch(content: Content, mode: string, level: string, seed: n
     }
     stage = s.stage;
   }
-  return { places: ids.map((id) => result?.players.find((p) => p.id === id)?.place ?? 0), seconds: result?.seconds ?? 0, result, holes, long };
+  return { places: ids.map((id) => result?.players.find((p) => p.id === id)?.place ?? 0), seconds: result?.seconds ?? 0, result, holes, long, powers };
 }
 
 const settled = new WeakMap<object, Content>();
@@ -154,6 +160,6 @@ export default defineArena<Content>({
   play(settings, { fighters, level, mode, seed }) {
     const r = playMatch(ready(settings), mode, level, seed, fighters.map((f: Fighter) => ({ plays: f.plays, skill: f.skill })), fighters[0].tee === "luck", undefined, fighters[0].bots);
     // Everything per hole, for balance.ts: start2 is the place at the tee of the second one.
-    return { place: r.places, seconds: r.seconds, stats: fighters.map((_, i) => Object.fromEntries(r.holes.flatMap((h, n) => [...Object.entries(h[i]), ["long", r.long[n]]].map(([k, v]) => [`${k}${n + 1}`, v])))) };
+    return { place: r.places, seconds: r.seconds, stats: fighters.map((_, i) => ({ ...r.powers[i], ...Object.fromEntries(r.holes.flatMap((h, n) => [...Object.entries(h[i]), ["long", r.long[n]]].map(([k, v]) => [`${k}${n + 1}`, v]))) })) };
   },
 });

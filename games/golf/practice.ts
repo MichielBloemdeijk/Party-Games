@@ -80,6 +80,8 @@ export function lessonOf(live: GolfState, content: Content, me: string, show: (f
   const own = structuredClone(content), you = live.players.get(me)!;
   let round = 0;
   // The holes that were drawn for the match, and not others.
+  // Without presents: first the shot itself.
+  for (const m of Object.values(own.modes)) m.powerUps = false;
   if (own.levels[live.level]) own.levels[live.level].holes = live.course;
   return new Lesson<PracticeSim, Fx>(me, {
     start: (emit, used) => {
