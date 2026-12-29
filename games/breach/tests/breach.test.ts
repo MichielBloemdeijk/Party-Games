@@ -9,6 +9,7 @@ import { offer, pay } from "../forge.ts";
 import { swingBlock } from "../move.ts";
 import { BreachSim } from "../sim.ts";
 import { TACTICS, pickTactic, tacticOf } from "../tactics.ts";
+import { bombSpot } from "../tricks.ts";
 import { GEAR, KINDS, MATERIALS, goodOf, type Kind } from "../spec.ts";
 
 const DT = 1 / 60;
@@ -500,6 +501,43 @@ test("nobody comes back inside something that an enemy built at their core", () 
   (sim as any).set(cell(sim, at.x, at.y), built(2, "barricade")); sim.spawn("ann");
   expect(passable(sim.at(ann.x, ann.y), 1)).toBe(true);
   expect(Math.hypot(ann.x - at.x, ann.y - at.y)).toBeLessThan(2);
+});
+
+test("a bomb thrown into the rock opens a cave, and leaves what was in there on the floor", () => {
+  for (const down of [false, true]) {
+    const { sim, ann, run, open } = match(), { w } = sim.cave;
+    if (down) open();
+    Object.assign(ann, { x: 8.5, y: 5.5, bombs: 1 });
+    for (let y = 2; y < 9; y++) for (let x = 7; x < 18; x++) (sim as any).set(y * w + x, x < 10 ? CELL.FLOOR : CELL.DIRT);
+    (sim as any).set(cell(sim, 13.5, 5.5), CELL.STONE);
+    run(DT, { bomb: true, aim: 0, dist: 5 }); run(2);
+    const gone = [10, 11, 12, 13, 14, 15, 16].filter((x) => sim.cells[5 * w + x] === CELL.FLOOR);
+    expect([gone, sim.state.sacks.size]).toEqual([[11, 12, 13, 14, 15], 1]);
+  }
+});
+
+test("a good bot throws two bombs at a turret and keeps the rest, and only bombs people with what is left over", () => {
+  const { sim, bob, open } = match((c) => { for (const b of Object.values(c.bots)) b.tricks = 1; }), { w } = sim.cave;
+  const bot = sim.addPlayer("bo", "bo", true);
+  open(); Object.assign(bot, { inGame: true, team: 1, x: 14.5, y: 8.5, bombs: 5 }); Object.assign(bob, { x: 1.5, y: 1.5 });
+  for (let y = 3; y < 14; y++) for (let x = 9; x < 21; x++) (sim as any).set(y * w + x, CELL.FLOOR);
+  (sim as any).set(8 * w + 19, built(2, "turret")); sim.known[1].set(sim.cells);
+  const aims = () => { const spot = bombSpot(sim, bot, sim.known[1]); if (spot) { const id = String(sim.state.bombs.size); sim.state.bombs.set(id, new Bomb().assign({ x: bot.x, y: bot.y, tx: spot.x, ty: spot.y, team: 1, owner: "bo" })); } return !!spot; };
+  expect([aims(), aims(), aims()]).toEqual([true, true, false]);
+  sim.state.bombs.clear(); (sim as any).set(8 * w + 19, CELL.FLOOR); sim.known[1].set(sim.cells);
+  Object.assign(bob, { x: 18.5, y: 8.5, hp: 40, guard: 0 });
+  const left = (bombs: number) => { sim.state.bombs.clear(); bot.bombs = bombs; return aims(); };
+  expect([left(3), left(2)]).toEqual([true, false]);
+});
+
+test("a bot stays where it is when a teammate throws a bomb", () => {
+  const { sim } = match(), bot = sim.addPlayer("bo", "bo", true), b = newBrain(rngFrom(1));
+  sim.setProfile("bo", { team: 1 }); bot.inGame = true; sim.spawn("bo");
+  for (const [team, owner, runs] of [[1, "ann", false], [2, "bob", true], [1, "bo", true]] as const) {
+    sim.state.bombs.set("b1", new Bomb().assign({ x: bot.x, y: bot.y, tx: bot.x - 1, ty: bot.y, team, owner })); b.look = 0;
+    botThink(sim, "bo", bot, b, DT);
+    expect(b.flee !== undefined, owner).toBe(runs);
+  }
 });
 
 test("a bot walks out of the blast of a bomb", () => {
