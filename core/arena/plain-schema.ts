@@ -12,6 +12,7 @@ class PlainArray<V> extends Array<V> {
   /** filter, map and so on give a normal list. */
   static override get [Symbol.species](): ArrayConstructor { return Array; }
   clear(): void { this.length = 0; }
+  toJSON(): V[] { return Array.from(this); }
   clone(): PlainArray<V> { return listOf(Array.from(this, copy)); }
 }
 /** Not with new PlainArray(...list), because a list with one number would become that many empty places. */

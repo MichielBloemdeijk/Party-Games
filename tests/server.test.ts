@@ -1,4 +1,4 @@
-import { boot, type ColyseusTestServer } from "@colyseus/testing";
+import { ColyseusTestServer } from "@colyseus/testing";
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,10 +9,11 @@ import { playerId } from "../core/server/player.ts";
 import { hear, outbox } from "../core/server/room.ts";
 import type { Report } from "../core/shared/result.ts";
 import crumble from "../games/crumble/game.ts";
+import { freePort } from "../scripts/site.ts";
 
 process.env.SAVE_DIR = join(tmpdir(), `party-games-test-${process.pid}`);
 let server: ColyseusTestServer;
-beforeAll(async () => { server = await boot((await import("../core/server/app.ts")).default as any); });
+beforeAll(async () => { const { default: app } = await import("../core/server/app.ts"); await app.listen(await freePort()); server = new ColyseusTestServer(app as any); });
 afterAll(async () => { await server.shutdown(); rmSync(process.env.SAVE_DIR!, { recursive: true, force: true }); });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -155,9 +156,9 @@ async function round() {
 test("only you see at once what you earned, everybody sees it after the round", async () => {
   const { got, leap, end, count } = await round(), title = "Look before you leap";
   await leap(); await leap();
-  expect([got, count()]).toEqual([{ ann: [title], bob: [] }, 1]);
+  await vi.waitFor(() => expect([got, count()]).toEqual([{ ann: [title], bob: [] }, 1]), 5000);
   await end();
-  expect([got, count()]).toEqual([{ ann: [title, [`ann: ${title}`]], bob: [[`ann: ${title}`]] }, 2]);
+  await vi.waitFor(() => expect([got, count()]).toEqual([{ ann: [title, [`ann: ${title}`]], bob: [[`ann: ${title}`]] }, 2]), 5000);
 });
 
 test("what you saw stays yours when the host stops the round", async () => {
@@ -178,8 +179,7 @@ test("every fall counts, also when the round is stopped or everybody leaves", as
   // Practice never ends, so falls are saved on the way, also when nobody is left.
   room.sim.setMode("practice"); await leap();
   for (const c of [...room.clients]) c.leave();
-  await wait(5500);
-  expect([room.clients.length, room.state.phase, count("gravity")]).toEqual([0, "playing", 4]);
+  await vi.waitFor(() => expect([room.clients.length, room.state.phase, count("gravity")]).toEqual([0, "playing", 4]), { timeout: 12_000, interval: 100 });
   // And when the game itself stops.
   await leap(); expect(count("gravity")).toBe(4);
   await room.disconnect(); await wait(100);

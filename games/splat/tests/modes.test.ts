@@ -157,8 +157,8 @@ test("the last bots play every mode to its end on every field that fits", () => 
     const content = defaultContent(), done: string[] = []; content.modes[mode].countdown = 0;
     const sim = new PaintSim({ content, rng: rngFrom(5) }); sim.onResult = (r) => { done.push(mode); expect(r.players.length).toBe(8); expect(Math.min(...r.players.map((p) => p.place))).toBe(1); };
     sim.toLobby(); sim.setMode(mode); sim.setLevel(level); sim.setBots(8); sim.startMatch();
-    let points = 0; while (sim.state.phase === "playing" && sim.state.timer < m.timeLimit + m.overtime + 1) { sim.tick(DT); if (scoresByTeam(m)) points = Math.max(points, ...sim.state.scores); }
-    expect(sim.state.phase, `${mode} on ${level}`).toBe("results"); if (sim.state.winner !== "Draw") expect(done, `${mode} on ${level}`).toEqual([mode]); if (scoresByTeam(m)) expect(points, `${mode} on ${level}`).toBeGreaterThan(0);
+    let points = 0; while (sim.state.phase === "playing" && sim.state.timer < m.timeLimit + m.overtime + 1) { sim.tick(DT); for (const p of sim.state.players.values()) if (!Number.isFinite(p.x + p.y + p.z + p.hp)) throw new Error(`${mode} on ${level}: NaN`); if (scoresByTeam(m)) points = Math.max(points, ...sim.state.scores); }
+    expect(sim.state.phase, `${mode} on ${level}`).toBe("results"); expect([...sim.state.players.values()].reduce((n, p) => n + p.falls, 0), `${mode} on ${level}`).toBeGreaterThan(3); if (sim.state.winner !== "Draw") expect(done, `${mode} on ${level}`).toEqual([mode]); if (scoresByTeam(m)) expect(points, `${mode} on ${level}`).toBeGreaterThan(0);
   }
 }, 240000);
 
