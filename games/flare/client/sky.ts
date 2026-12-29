@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { colourTarget, software } from "../../../core/client/device.ts";
 import { ADD, SHARED, clock, shared } from "./look.ts";
+import { discard } from "./models.ts";
 import type { Skin } from "./skins/skin.ts";
 
 const NOISE = `
@@ -16,7 +17,9 @@ float ridge(vec3 p) { float v = 0., k = .5; for (int i = 0; i < 5; i++) { float 
  */
 export class Sky {
   readonly obj = new THREE.Group();
-  readonly background: THREE.Texture;
+  private readonly target: THREE.WebGLCubeRenderTarget;
+  get background(): THREE.Texture { return this.target.texture; }
+  dispose(): void { discard(this.obj); this.target.dispose(); }
   private stars: THREE.Points;
   constructor(renderer: THREE.WebGLRenderer, skin: Skin | null = null) {
     const size = software ? 256 : renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches ? 1024 : 640;
@@ -50,7 +53,7 @@ export class Sky {
     ball.frustumCulled = false;
     const scene = new THREE.Scene(), eye = new THREE.CubeCamera(0.1, 100, target); scene.add(ball); eye.update(renderer, scene);
     ball.geometry.dispose(); ball.material.dispose();
-    this.background = target.texture;
+    this.target = target;
 
     // Loose stars between here and there, so that everything shifts when the camera moves.
     const count = software ? 160 : 700, at = new Float32Array(count * 3), tint = new Float32Array(count * 3), big = new Float32Array(count * 2), c = new THREE.Color();

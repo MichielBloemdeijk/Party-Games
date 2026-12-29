@@ -14,7 +14,7 @@ import { Effects, FIRE, WHITE } from "./effects.ts";
 import { Fields, type Paint } from "./fields.ts";
 import { Fleets, type Fleet } from "./fleets.ts";
 import { Many, X, Z, clamp, clock, ease, mix, setScreen } from "./look.ts";
-import { bakeModel, modelMaterial, starlight } from "./models.ts";
+import { bakeModel, discard, modelMaterial, starlight } from "./models.ts";
 import { Sky } from "./sky.ts";
 import { Stars } from "./stars.ts";
 import { Trails } from "./trails.ts";
@@ -86,7 +86,7 @@ export class FlareView {
   wear(skin: Skin | null): void {
     if (skin === this.skin) return;
     this.skin = skin; this.wet();
-    this.scene.remove(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj); if (this.hole) { this.scene.remove(this.hole.obj); this.hole = null; }
+    this.space.dispose(); this.fleets.dispose(); discard(this.deep.mesh); discard(this.stars.obj);
     this.space = new Sky(this.renderer, skin); this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin);
     this.scene.background = this.space.background; this.scene.add(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj);
     this.skyKey = ""; this.was = [];
@@ -195,7 +195,7 @@ export class FlareView {
     this.skyKey = look;
     // The tiny galaxy of practice lies in the clouds of a large one.
     this.deep.set(this.size < 6 ? 13 : this.size, level.holeColor, level.armColor);
-    if (this.hole) this.scene.remove(this.hole.obj);
+    if (this.hole) discard(this.hole.obj);
     const size = Math.max(0.5, hole * 0.72);
     this.hole = { obj: (this.skin ? makeMiddle(this.skin, size) : makeHole(level.holeColor, size * 0.92)).obj, size }; this.hole.obj.position.y = 0.05; this.scene.add(this.hole.obj);
     this.ships.clear(); this.fields.skip();
