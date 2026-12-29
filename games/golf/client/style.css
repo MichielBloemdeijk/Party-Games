@@ -2,3 +2,5 @@
 #game.pulling { cursor: grabbing; }
 /* You pull with a finger or the mouse, so there is no stick and there are no arrow keys to show. */
 #practice .how .gh-stick, #practice .how .gh-wasd, #practice .how > :first-child { display: none; }
+/* The pull is explained before the start. During play there is no button to press. */
+#gh[data-phase=playing] .gh-acts { display: none; }
