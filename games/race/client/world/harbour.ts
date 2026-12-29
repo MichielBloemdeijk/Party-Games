@@ -12,7 +12,7 @@ import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import type { Sides } from "./road.ts";
-import { boat, container, crane, ferry, palm, stall, string, yacht } from "./shapes.ts";
+import { boat, container, crane, dave, ferry, palm, stall, string, yacht } from "./shapes.ts";
 
 // A harbour city by night, just after rain: the quay with ships, a drawbridge that stands open, a tunnel below a hotel, and the fish market.
 
@@ -78,6 +78,8 @@ function* build(y: Yard): Steps {
   yield; for (let x = -243; x < 306; x += 31) palm(k, rnd, x + rnd() * 3, STREET, -13.7);
   yield; for (let x = -228; x < 300; x += 31) { k.put(x, STREET, QUAY + 0.8); k.pole(0, 0, 0, 0.1, 3.6, { color: "#2b3050" }); k.ball(0, 3.9, 0, 0.34, { color: "#ffe2b0", glow: 3.6 }, 1, 1); y.lamp(x, 3.9, QUAY + 0.8, "#ffc27a", { size: 1.2, power: 1.5, reach: 12, bright: 0.7, floor: WATER, sea: true }); }
   yield; for (let x = -240; x < 306; x += 7) { k.put(x, STREET, QUAY + 0.45); k.round(0, 0, 0, [[0.26, 0], [0.2, 0.4], [0.34, 0.5], [0.3, 0.7], [0, 0.72]], 6, { color: "#39427a" }); }
+  // The last ferry has left without Dave.
+  dave(k, -34, STREET, -13.7, -2.5, "wave");
   const PAINT = ["#ff5a5a", "#3dbbff", "#ffd23d", "#5fe08c", "#f4f6ff"], STRING = ["#ffd98a", "#ff8ad0", "#8ae6ff"], sea = (x: number, h: number, z: number, color: string, power = 0.7, size = 0) => { y.glows.push({ x, y: h, z, color, size, power, floor: WATER, sea: true }); };
   ferry(k, -75, WATER, -46, 0.03, 1.12); ferry(k, 255, WATER, -84, 0.5, 1.5, ["#a02348", "#fff4e6"]); ferry(k, -330, WATER, -120, -0.4, 1.3, ["#0f6a6a", "#f4f6ff"]);
   yield; for (let i = 0; i < 7; i++) sea(-108 + i * 11, 6 + (i % 3) * 3, -38, "#ffcf8a", 0.55); for (let i = 0; i < 5; i++) sea(222 + i * 14, 8 + (i % 2) * 5, -68 - i * 6, "#ffcf8a", 0.55);
