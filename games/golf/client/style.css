@@ -4,3 +4,26 @@
 #practice .how .gh-stick, #practice .how .gh-wasd, #practice .how > :first-child { display: none; }
 /* The pull is explained before the start. During play there is no button to press. */
 #gh[data-phase=playing] .gh-acts { display: none; }
+
+/* Sabotage: what you put on the hole. At the bottom of an upright phone, at the right of one held sideways, and at the left of a large screen, where the board is at the right. */
+.gp-panel { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 0 10px max(12px, env(safe-area-inset-bottom)); display: grid; gap: 9px; justify-items: center; pointer-events: none; font-family: var(--title); color: #fff; animation: gp-in .35s var(--slam); }
+.gp-panel[hidden], .gp-panel [hidden] { display: none; }
+@keyframes gp-in { from { opacity: 0; } }
+.gp-panel p { margin: 0; padding: 4px 13px 5px; display: flex; gap: 8px; align-items: baseline; border-radius: 8px; background: #0b1030d9; font-size: 15px; line-height: 1.2; } .gp-panel p b { color: var(--accent); font-weight: 900; } .gp-panel p span { font-weight: 700; }
+.gp-cards, .gp-keys { display: flex; gap: 9px; justify-content: center; width: 100%; max-width: 420px; }
+.gp-panel button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; min-width: 0; font: 900 16px/1 var(--title); color: var(--ink); border: 3.5px solid var(--ink); border-radius: 11px; box-shadow: inset 0 -5px 0 #0b103030, inset 0 3px 0 #fff8, 0 3px 0 #0b103066; transition: transform .16s var(--spring), opacity .2s; }
+.gp-panel button:active { transform: scale(.94); }
+.gp-card { flex: 1; height: 88px; display: grid; justify-items: center; align-content: center; gap: 3px; background: #dfe6fb; } .gp-card .pic svg { display: block; width: 50px; height: 50px; pointer-events: none; }
+.gp-card.on { background: var(--accent); transform: translateY(-5px); }
+.gp-turn { flex: 0 0 104px; height: 56px; display: flex; align-items: center; justify-content: center; gap: 7px; background: #54d6ff; } .gp-turn svg { display: block; width: 25px; height: 25px; }
+.gp-ready { flex: 1; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px; background: #58d86a; } .gp-ready b { font-size: 21px; font-weight: 900; } .gp-ready small { font-size: 15px; font-weight: 900; opacity: .75; font-variant-numeric: tabular-nums; }
+.gp-panel.late .gp-ready { background: #ff6a5c; } .gp-panel.done .gp-ready { background: #dfe6fb; } .gp-panel.done .gp-card:not(.on), .gp-panel.done .gp-turn { opacity: .35; }
+@media (orientation: landscape) {
+  .gp-panel { left: auto; right: max(12px, env(safe-area-inset-right)); top: calc(64 * var(--u)); bottom: max(10px, env(safe-area-inset-bottom)); width: clamp(248px, 21vw, 300px); padding: 0; align-content: center; gap: clamp(7px, 1.4vh, 14px); }
+  .gp-panel p { flex-direction: column; align-items: center; gap: 1px; text-align: center; font-size: clamp(14px, 2.2vh, 18px); }
+  .gp-card { height: clamp(84px, 17vh, 118px); font-size: 13.5px; } .gp-card .pic svg { width: clamp(44px, 8vh, 60px); height: clamp(44px, 8vh, 60px); }
+  .gp-keys { flex-wrap: wrap; } .gp-turn { flex: 1 0 100%; height: 50px; } .gp-ready { flex: 1 0 100%; height: clamp(56px, 9vh, 70px); }
+}
+@media (orientation: landscape) and (min-height: 520px) { .gp-panel { right: auto; left: max(18px, env(safe-area-inset-left)); } }
+.gp-tags i { position: absolute; left: 0; top: 0; height: 3px; transform-origin: 0 50%; background: var(--c, #888); box-shadow: 0 0 0 1px #0b103099; } .gp-tags i.mine { background: #fff; }
+.gp-tags span { position: absolute; left: 0; top: 0; padding: 1px 7px 2px; font: 900 max(12px, calc(17 * var(--u)))/1.15 var(--title); color: #fff; background: color-mix(in srgb, var(--c, #888) 72%, #0b1030); border: 2px solid var(--ink); border-radius: 6px; white-space: nowrap; } .gp-tags .mine { background: #fff; color: var(--ink); z-index: 1; }

@@ -14,7 +14,9 @@ export const Player = schema({
   sunk: t.boolean().default(false),
   bx: t.float64().default(0), // where they were hit from
   by: t.float64().default(0),
+  kicks: t.uint8().default(0), // how often something threw them since their shot
   // Only from the server
+  set: t.boolean().default(false), // done with placing something. What it is stays secret
   came: t.uint8().default(0), // in which place they got in on this hole. 0 = not yet
   got: t.uint8().default(0), // points for this hole
   firsts: t.uint8().default(0), // how many holes they won
@@ -23,16 +25,17 @@ export const Player = schema({
 export type Player = SchemaType<typeof Player>;
 
 /** The fields the shared step reads or writes. */
-export const PREDICTED = ["x", "y", "vx", "vy", "t", "shots", "wet", "sunk", "bx", "by"] as const;
+export const PREDICTED = ["x", "y", "vx", "vy", "t", "shots", "wet", "sunk", "bx", "by", "kicks"] as const;
 
 /** What a hole is doing, in `state.stage`. */
-export const STAGE = { look: 0, play: 1, over: 2 } as const;
+export const STAGE = { look: 0, play: 1, over: 2, /** Everybody puts something on the hole. */ place: 3, /** Now everybody sees what. */ show: 4 } as const;
 
 export const GolfState = schema({
   ...matchFields({ mode: "rush", level: "garden", bots: 8 }),
   players: t.map(Player),
   course: t.string().default(""), // the ids of the holes of this match, with commas
   hole: t.uint8().default(0), // which of those
+  things: t.string().default(""), // what people put on this hole, once everybody may see it (see things.ts)
   stage: t.uint8().default(0),
   left: t.float32().default(0), // seconds left of this stage
   clock: t.float64().default(0), // for everything that moves by itself
@@ -43,9 +46,16 @@ export const Input = schema({
   aim: t.float32().default(0),
   power: t.float32().default(0),
   hit: t.boolean().default(false),
+  // While placing: which of your three things, where, and whether you are done. Only the server gets this.
+  pick: t.uint8().default(0), // 0 = nothing to say
+  x: t.float32().default(0),
+  y: t.float32().default(0),
+  turn: t.uint8().default(0),
+  done: t.boolean().default(false),
 }, "GolfInput");
-export interface Command { aim: number; power: number; hit: boolean }
-export const IDLE: Command = { aim: 0, power: 0, hit: false };
+export interface Shot { aim: number; power: number; hit: boolean }
+export interface Command extends Shot { pick?: number; x?: number; y?: number; turn?: number; done?: boolean }
+export const IDLE: Required<Command> = { aim: 0, power: 0, hit: false, pick: 0, x: 0, y: 0, turn: 0, done: false };
 
 /** One-shot effects sent alongside the state. */
 export type Fx =

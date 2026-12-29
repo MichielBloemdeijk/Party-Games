@@ -2,10 +2,12 @@ import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { lies, speedOf, stepBall, type Bump } from "./ball.ts";
 import { Brain } from "./bots.ts";
-import { farFrom, holeFrom, type Hole } from "./course.ts";
+import { farFrom, type Hole } from "./course.ts";
 import { defaultContent } from "./library.ts";
 import { GolfState, IDLE, Player, STAGE, type Command, type Fx } from "./schema.ts";
+import { Sabotage } from "./sabotage.ts";
 import type { Content } from "./spec.ts";
+import { holeWith } from "./things.ts";
 
 interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched them last, and when. */ by: string; at: number; wasWet: boolean }
 
@@ -13,11 +15,12 @@ interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched th
 export const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1];
 /** A knock counts as the reason for this many seconds. */
 const BLAME = 4;
+/** When strokes count, bots take their time: a second of theirs lasts longer. */
+const CALM = 0.65;
 
-/** The hole that is being played, for the rules and for every page. */
-export function holeOf(content: Content, s: { course: string; hole: number }): Hole {
-  return holeFrom((content.holes[s.course.split(",")[s.hole]] ?? Object.values(content.holes)[0])?.map ?? "");
-}
+const mapOf = (content: Content, s: { course: string; hole: number }): string => (content.holes[s.course.split(",")[s.hole]] ?? Object.values(content.holes)[0])?.map ?? "";
+/** The hole that is being played, with everything that people put on it, for the rules and for every page. Without `things` it is the bare hole. */
+export function holeOf(content: Content, s: { course: string; hole: number; things?: string }): Hole { return holeWith(mapOf(content, s), s.things ?? ""); }
 
 /** The authoritative game. It has no networking or rendering, so tests can run it directly. */
 export class GolfSim extends Match<Player, Content, PlayerMeta> {
@@ -29,12 +32,14 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   /** The holes of the last match that really began. */
   private lastHoles: string[] = [];
   protected emit: (fx: Fx) => void;
+  private sabotage: Sabotage;
 
-  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number; tell?: (id: string, type: string, data: unknown) => void } = {}) {
     super();
     this.content = opts.content ?? defaultContent();
     this.emit = opts.emit ?? (() => {});
     this.rng = opts.rng ?? Math.random;
+    this.sabotage = new Sabotage(() => this.rng(), opts.tell ?? (() => {}));
     this.contentChanged();
     this.startMatch();
   }
@@ -42,6 +47,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   get rules() { return this.content.world.main; }
   get hole(): Hole { return holeOf(this.content, this.state); }
   get holes(): number { return this.state.course.split(",").length; }
+  /** The fewest strokes win a hole, and not who is in first. */
+  get strokes(): boolean { return this.mode.count === "strokes"; }
   /** Nobody can hit now. */
   get frozen(): boolean { return this.state.phase !== "playing" || this.state.stage !== STAGE.play; }
   active(p: Player): boolean { return p.alive && p.inGame && !p.sunk && p.wet <= 0; }
@@ -60,7 +67,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const many = Math.max(1, Math.floor(this.mode.holes));
     const drawn = all.length <= many ? all : all.map((id) => ({ id, luck: this.rng() + (this.lastHoles.includes(id) ? 1 : 0) })).sort((a, b) => a.luck - b.luck).slice(0, many).map((d) => d.id);
     s.course = all.filter((id) => drawn.includes(id)).join(",");
-    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0;
+    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0; s.things = "";
     this.finished = false;
     for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = 0; p.alive = false; }
   }
@@ -68,7 +75,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   /** The next hole. Whoever has the fewest points stands closest to the cup. */
   private nextHole(): void {
     const s = this.state;
-    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0;
+    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0; s.things = "";
     const order = [...s.players].filter(([, p]) => p.inGame).sort(([, a], [, b]) => a.kos - b.kos);
     for (const [, p] of order) p.alive = false;
     for (const [id] of order) this.spawn(id);
@@ -80,7 +87,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const free = this.hole.tees.filter((t) => others.every((q) => Math.hypot(q.x - t.x, q.y - t.y) > this.rules.radius * 2 + 0.05));
     // On the first hole luck decides who stands in front.
     const at = (this.state.hole ? free[0] : free[Math.floor(this.rng() * Math.min(free.length, 12))]) ?? this.hole.tees[0];
-    Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, t: this.state.clock, shots: 0, wet: 0, sunk: false, came: 0, got: 0, alive: true });
+    Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, t: this.state.clock, shots: 0, wet: 0, sunk: false, came: 0, got: 0, kicks: 0, alive: true });
     m.by = ""; m.at = -99; m.wasWet = false;
     m.brain?.reset();
     this.equip(p, m.nextClass);
@@ -92,6 +99,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const p = this.state.players.get(id), s = this.state;
     if (!p || !p.alive || !p.inGame) return;
     if (this.frozen || Math.abs(p.t - s.clock) > 0.2) p.t = s.clock;
+    if (s.stage === STAGE.place && s.phase === "playing") this.sabotage.hear(id, p, cmd);
     const could = !this.frozen && lies(p, this.rules), shots = p.shots, bump: Bump = (what, x, y, speed) => {
       if (what !== "splash" && what !== "sunk") this.emit({ k: what, id, x, y, power: speed / this.rules.maxShot });
     };
@@ -105,7 +113,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     s.clock += dt;
     for (const [id, p] of s.players) {
       const brain = this.meta.get(id)?.brain;
-      if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, dt), dt);
+      if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, this.strokes ? dt * CALM : dt), dt);
     }
     if (!this.frozen) { this.contacts(); this.arrivals(); }
     this.stepHole(dt);
@@ -138,11 +146,27 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
       m.wasWet = p.wet > 0;
       if (!p.sunk || p.came || !p.inGame) continue;
       p.came = 1 + Math.max(0, ...[...s.players.values()].map((q) => q.came));
+      if (this.strokes) {
+        // The points come when everybody is in. Once most of them are, the others have to hurry.
+        const all = [...s.players.values()].filter((q) => q.inGame);
+        if (all.filter((q) => q.sunk).length * 4 >= all.length * 3) s.left = Math.min(s.left, this.mode.lastCall);
+        this.emit({ k: "sunk", id, by, place: p.came, shots: p.shots, points: 0 });
+        continue;
+      }
       p.got = (POINTS[p.came - 1] ?? 1) * (s.hole === this.holes - 1 ? this.mode.lastWorth : 1);
       p.kos += p.got;
       if (p.came === 1) { p.firsts++; s.left = Math.min(s.left, this.mode.lastCall); }
       this.emit({ k: "sunk", id, by, place: p.came, shots: p.shots, points: p.got });
     }
+  }
+
+  /** Points for the fewest strokes. With just as many, whoever was in first is ahead. */
+  private countStrokes(): void {
+    const s = this.state, worth = s.hole === this.holes - 1 ? this.mode.lastWorth : 1;
+    [...s.players.values()].filter((p) => p.inGame && p.came).sort((a, b) => a.shots - b.shots || a.came - b.came).forEach((p, i) => {
+      p.came = i + 1; p.got = (POINTS[i] ?? 1) * worth; p.kos += p.got;
+      if (!i) p.firsts++;
+    });
   }
 
   private stepHole(dt: number): void {
@@ -155,10 +179,17 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     if (s.stage === STAGE.play) {
       if (people.length && people.every((p) => p.sunk)) s.left = Math.min(s.left, mode.botCall);
       if (s.left > 0 && all.some((p) => !p.sunk)) return;
+      if (this.strokes) this.countStrokes();
       s.stage = STAGE.over; s.left = mode.pause;
       if (s.hole === this.holes - 1) this.settle();
+    } else if (s.stage === STAGE.place) {
+      const bare = holeOf(this.content, { course: s.course, hole: s.hole });
+      if (!this.sabotage.step(s.players, bare, s.hole, dt) && s.left > 0) return;
+      s.things = this.sabotage.reveal(s.players, bare, mapOf(this.content, s));
+      s.stage = STAGE.show; s.left = mode.showTime;
     } else if (s.left <= 0) {
-      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; this.lastHoles = s.course.split(","); }
+      if (s.stage === STAGE.look && mode.placeTime > 0) { s.stage = STAGE.place; s.left = mode.placeTime; this.sabotage.begin(s.players); }
+      else if (s.stage === STAGE.look || s.stage === STAGE.show) { s.stage = STAGE.play; s.left = mode.holeTime; this.lastHoles = s.course.split(","); }
       else if (s.hole < this.holes - 1) this.nextHole();
       else this.finished = true;
     }

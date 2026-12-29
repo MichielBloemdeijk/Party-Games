@@ -7,7 +7,7 @@ import { GolfSim } from "./sim.ts";
 export default defineGame({
   store, bots: 8,
   input: Input,
-  sanitize: { aim: [-7, 7], power: [0, 1] },
+  sanitize: { aim: [-7, 7], power: [0, 1], x: [0, 200], y: [0, 200] },
   idle: IDLE,
   cosmetic: /^(name|mood|grass|trim|land|trees)$/,
   practice: { kind: () => "golf", seconds: (c) => c.world.main.practice },
