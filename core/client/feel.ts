@@ -1,5 +1,11 @@
 import type * as THREE from "three";
 
+/** A round inside another game waits for its own first tap. TV only shows the hit. */
+export function buzz(pattern: VibratePattern): boolean {
+  if (document.hidden || navigator.userActivation?.hasBeenActive === false || new URLSearchParams(location.search).has("watch")) return false;
+  return navigator.vibrate?.(pattern) ?? false;
+}
+
 /**
  * What makes a hit feel like one: time stands still for a moment, and the camera gets a push.
  *

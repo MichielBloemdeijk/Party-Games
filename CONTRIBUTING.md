@@ -39,6 +39,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
 - **Keep it as loud as the other games:** pass `near` = 1 for what you do or what happens to you, and 0.6 or less for others, because `play` makes others softer when it is busy. Use `play("ko")` when you knock somebody out and `play("down")` when it is you. Do not make an `AudioContext` of your own: `speaker()` gives you the shared one, with the volume and the silence behind another tab.
 - **Give a game its own sound.** Keep short [cues](core/client/cue.ts) in the client of the game. Pass a reusable cue object to `effect` in [audio.ts](core/client/audio.ts) for a single cached sound with several layers. Call `prepareEffects` for frequent cues during loading. For your own waveforms use `makeSounds`, then `playSound`. Set the fourth argument to zero for notes that must stay in key.
+- **Vibrate only for players.** Use [buzz](core/client/feel.ts) for a pulse or pattern. It skips TV, hidden tabs and frames still waiting for a first tap.
 - **Compare before you share:** put a screenshot of your change next to the other games.
 
 ## Adding something to a game

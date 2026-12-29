@@ -5,6 +5,7 @@ import { LAWS, type SignedLaw } from "../shared/laws.ts";
 
 import { colorOf } from "./character.ts";
 import { el, setText } from "./dom.ts";
+import { buzz } from "./feel.ts";
 import * as sound from "./law-sounds.ts";
 import { Tattletale } from "./tattletale.ts";
 import "./laws.css";
@@ -142,7 +143,7 @@ export class LawScreen {
     if (e.k === "judged") {
       this.marks.set(e.id, { how: e.how, at: this.time }); this.judging?.used(e.id);
       sound.chord(true); if (e.how === "pie") sound.pie(); else sound.slip(pan);
-      if (mine) { if (e.how === "pie") this.cream(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120); }
+      if (mine) { if (e.how === "pie") this.cream(); buzz(120); }
       this.say(`${this.who(e.id)} made a sound. ${e.how === "pie" ? "Pie is served." : "Mind the banana."}`, 2.6, "card");
     }
     this.tale?.happen(e);
