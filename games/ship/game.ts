@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { defineGame } from "../../core/shared/game.ts";
 import { store } from "./library.ts";
 import { keepIn, type Keep } from "./saves.ts";
-import { IDLE, Input } from "./schema.ts";
+import { IDLE, Input, type Fx } from "./schema.ts";
 import { ShipSim } from "./sim.ts";
 
 let kept: Keep | undefined;
@@ -19,6 +19,7 @@ function shelf(): Keep | undefined {
 
 export default defineGame({
   store, bots: 2,
+  tvEvents: ["bare", "flushed", "off"] satisfies Fx["k"][],
   input: Input,
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], pitch: [-1.6, 1.6] },
   idle: IDLE,

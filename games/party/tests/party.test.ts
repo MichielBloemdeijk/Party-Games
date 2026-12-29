@@ -36,6 +36,16 @@ function party(o: { people?: string[]; bots?: number; mode?: string; level?: str
 }
 
 describe("a party", () => {
+  it("brings the TV to a round from the draw until the points", () => {
+    const { sim, run } = party();
+    sim.startMatch();
+    expect(sim.tvCue()).toBe("break");
+    for (const stage of ["draw", "play", "points"]) {
+      run(60, () => sim.stage === stage);
+      expect(sim.stage).toBe(stage);
+      expect(sim.tvCue()).toBe(stage === "points" ? "break" : "round");
+    }
+  });
   it("plays all its rounds, counts the last one double and names the best", () => {
     const { sim, orders, results, run } = party({ people: ["ann", "bob", "cat"], mode: "short", wins: ["bob", "cat", "ann"] });
     sim.startMatch();

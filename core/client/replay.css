@@ -35,3 +35,7 @@ body.show-reel #game { z-index: 5; cursor: default; }
   .reel.inset .reel-flag b, .reel.inset button .gh-sign, .reel.inset .reel-caption span { display: none; }
   .reel.inset .reel-flag { font-size: 12px; }
 }
+@media (max-width: 380px) {
+  .reel.inset .reel-flag svg { display: none; }
+  .reel.inset :is(.reel-flag, button) { padding-inline: .35em; }
+}

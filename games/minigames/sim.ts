@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
@@ -51,6 +52,11 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     this.rng = opts.rng ?? Math.random;
     this.contentChanged();
     this.startMatch();
+  }
+
+  tvCue(): TVCue | undefined {
+    // The mini can end earlier than the mode clock, or get an extra turn for a tie.
+    if ((this.sudden || this.limit) - this.state.timer <= 15) return "finish";
   }
 
   get W() { return this.content.world.main; }
