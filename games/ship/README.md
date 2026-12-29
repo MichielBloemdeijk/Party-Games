@@ -31,6 +31,8 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 
 **Showcase.** In **My prizes**, choose **Finds** for the things in your bags and crates, or **Showcase** for 12 rewards you earn as you play. Tap any picture, even one with a lock, to see what it takes. Earn an achievement to get the Rising star cup, find a crate part for the Treasure seat, collect three stickers for Bumble, or take a planet in a War for the Little worlds lights.
 
+Finish 10 matches within 6 hours to earn **One more, then bed** and unlock the **After party** lights. Each time you finish a match, it counts along with the others you finished in the previous 6 hours, even if you played through midnight.
+
 Choose one trophy, chair, companion and set of lights. A tick marks each choice. Use **See on bridge** to look at the result or **Put away** to take it down. Visitors can use the trophy cabinet or read your postcards to learn how you earned them. Your companion flies beside you when you visit friends. On your planet, use **See on planet** for a close look at the prizes on your garden bench. Your companion waits there while you are away. All four are just for looks. They take up no building space and give no advantage.
 
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.

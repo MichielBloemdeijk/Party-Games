@@ -16,7 +16,7 @@ export const SHOWCASE = {
   toast: { kind: "pal", name: "Crumbs", goal: 1, won: "Finished below every bot in a match with at least 3 bots.", how: "Earn “Humbled by toasters”. Finish below every bot in a match with at least 3 bots." },
   suns: { kind: "lights", name: "Golden hour", goal: 1, won: "Collected gold paint.", how: "Get gold paint from a bag or an empty crate." },
   moons: { kind: "lights", name: "Little worlds", goal: 1, won: "Took a planet in a War.", how: "Take a planet in a War." },
-  midnight: { kind: "lights", name: "After party", goal: 1, won: "Finished 10 matches in one evening.", how: "Earn “One more, then bed”. Finish 10 matches in one evening." },
+  midnight: { kind: "lights", name: "After party", goal: 1, won: "Finished 10 matches within 6 hours.", how: "Earn “One more, then bed”. Finish 10 matches within 6 hours." },
 } as const;
 export type Award = keyof typeof SHOWCASE;
 export type Kind = (typeof SHOWCASE)[Award]["kind"];
