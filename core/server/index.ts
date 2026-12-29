@@ -123,7 +123,8 @@ app.post("/loot", express.json({ limit: "1kb" }), async (req, res) => {
   const { code, open, pick } = req.body ?? {} as { code?: unknown } & LootAsk;
   if (typeof code !== "string" || !code.trim()) return void res.sendStatus(400);
   const answer = await loot.ask(playerId(code), { open: open === true, pick: Number.isInteger(pick) ? pick : undefined });
-  if (answer) res.set("Cache-Control", "no-store").json(answer); else res.sendStatus(503);
+  // No ship on this computer, or not yet: then there is nothing to open, and that is no mistake.
+  res.set("Cache-Control", "no-store").json(answer);
 });
 // What you practised, and whoever wants to practise something again. On this PC you also choose when that happens.
 app.post("/practised", express.json({ limit: "1kb" }), async (req, res) => {

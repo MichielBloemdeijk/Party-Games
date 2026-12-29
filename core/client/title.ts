@@ -79,13 +79,13 @@ const tiles = CHOICES.map((c) => {
   return b;
 });
 /** Bags and loot boxes that wait in your ship, in words. */
-let waits = "";
+let waits = "", asked = 0;
 const toOpen = el("em", { hidden: true });
 tiles[CHOICES.findIndex((c) => c.id === "ship")].append(toOpen);
 async function look(): Promise<void> {
   const p = document.hidden ? null : await askLoot();
   if (p) { const n = p.bags + p.boxes; waits = n ? whatIs(p) : ""; toOpen.hidden = !n; setText(toOpen, `Open ${n}`); words(); }
-  setTimeout(look, p ? 20000 : 3000);
+  setTimeout(look, p || ++asked > 10 ? 20000 : 3000);
 }
 /** The planet turns to this place. */
 function choose(c: Choice, quiet = false): void {

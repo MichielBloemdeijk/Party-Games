@@ -5,7 +5,7 @@
 #loot .chest { position: absolute; left: 0; bottom: -4px; width: 104px; animation: loot-hop 2.6s 1s infinite; } #loot .chest svg { display: block; width: 100%; overflow: visible; }
 #loot i { position: absolute; left: 72px; top: -14px; min-width: 32px; height: 32px; padding: 0 7px; box-sizing: border-box; display: grid; place-items: center; border: 3px solid var(--ink, #1b1240); border-radius: 99px; background: #ff3d6e; color: #fff; font: 400 18px/1 var(--fat); font-style: normal; }
 #loot b { display: block; font: 400 24px/1.05 var(--fat); white-space: nowrap; } #loot span { display: block; margin-top: 2px; font: 800 14px/1.15 var(--title); white-space: nowrap; }
-#loot:hover:enabled { filter: none; translate: 0 -3px; } #loot:active:enabled { translate: 0 4px; transform: none; } #loot:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+#loot:hover:enabled { filter: none; translate: 0 -3px; } #loot:active:enabled { translate: 0 4px; } #loot:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
 /* Aboard a ship your left thumb steers, so it is above that. */
 @media (max-width: 899px), (max-height: 520px), (pointer: coarse) { #loot.aboard { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 62px); } }
 /* Upright the awards and the order are at the bottom of the results, and the winner stands in the middle. */

@@ -65,6 +65,8 @@ export class LootSign {
   /** Something of yours lies over this page. */
   get covers(): boolean { return !!this.frame; }
   get total(): number { return this.pile ? this.pile.bags + this.pile.boxes : 0; }
+  /** The ship answered, so there is one to go to. */
+  get ship(): boolean { return !!this.pile; }
   /** The ship tells it by itself while you are there. */
   heard(p: Pile): void { this.pile = p; }
 
