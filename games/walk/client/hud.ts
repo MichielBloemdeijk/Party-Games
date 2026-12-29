@@ -146,7 +146,7 @@ export class Hud {
       if (ready) this.board.replaceChildren(el("small", {}, `Ride ${state.ride + 1} of ${rides}`), el("strong", {}, twist?.[0] ?? "One more!"), el("span", {}, twist?.[1] ?? "Hold on to something"), el("i"));
       else {
         const all = [...this.tales].filter(([id]) => state.players.get(id)?.inGame), top = (k: keyof Tale) => all.reduce<[string, number]>((m, [id, t]) => (t[k] > m[1] ? [id, t[k]] : m), ["", 0]), rows: HTMLElement[] = [], drive = top("best"), threw = top("thrown"), flew = top("flew");
-        if (drive[0]) rows.push(el("p", {}, who(drive[0]), ` drove ${drive[1].toFixed(1)} s without a break`)); if (threw[0]) rows.push(el("p", {}, who(threw[0]), ` threw out ${threw[1]}`)); if (flew[0]) rows.push(el("p", {}, who(flew[0]), ` flew out ${flew[1]} times`));
+        if (drive[0]) rows.push(el("p", {}, who(drive[0]), ` drove ${drive[1].toFixed(1)} s without a break`)); if (threw[0]) rows.push(el("p", {}, who(threw[0]), ` threw out ${threw[1]}`)); if (flew[0]) rows.push(el("p", {}, who(flew[0]), flew[1] === 1 ? " flew out once" : ` flew out ${flew[1]} times`));
         this.board.replaceChildren(el("small", {}, `End of ride ${state.ride + 1}`), ...rows, el("span", {}, "All points count"));
       }
       this.board.classList.remove("new"); void this.board.offsetWidth; this.board.classList.add("new");
