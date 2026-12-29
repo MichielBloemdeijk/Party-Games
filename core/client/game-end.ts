@@ -19,9 +19,10 @@ export class Ending {
   private act = 0; private t = 0;
   private readonly board: Board;
   private finish: Someone[] = [];
+  private eliminated = new Map<string, number>();
   constructor(board: Board) { this.board = board; }
 
-  clear(): void { this.finish = []; this.act = 0; this.t = 0; this.root.hidden = true; this.root.replaceChildren(); this.root.className = "gh-end"; this.hero?.paper.clear(); document.body.classList.remove("gh-over"); }
+  clear(): void { this.finish = []; this.eliminated.clear(); this.act = 0; this.t = 0; this.root.hidden = true; this.root.replaceChildren(); this.root.className = "gh-end"; this.hero?.paper.clear(); document.body.classList.remove("gh-over"); }
   /** It covers the whole game, so that does not have to be drawn. */
   get covers(): boolean { return this.act > 1 || (this.act === 1 && this.t > 0.6); }
 
@@ -30,12 +31,13 @@ export class Ending {
     // A player can leave during the finish animation. Games also reuse the objects in people.
     if (!this.act) {
       const ranked = f.people.filter(p => p.place).sort((a, b) => a.place! - b.place!);
-      if (ranked[0]?.place === 1 && ranked.length > this.finish.length) this.finish = ranked.map(p => ({ ...p }));
-      if (f.hold || t < 0.9) return;
-      if (!this.finish.length) this.finish = ranked.map(p => ({ ...p }));
+      if (ranked.length > this.finish.length && (ranked[0].place === 1 || (!f.hold && t >= 0.9 && !this.finish.length))) {
+        this.finish = ranked.map(p => ({ ...p }));
+        for (const p of ranked) if (this.board.isOut(p.id)) this.eliminated.set(p.id, this.board.outAt(p.id));
+      }
     }
     const done = this.finish;
-    if (!done.length) return;
+    if (f.hold || t < 0.9 || !done.length) return;
     me = done.find(p => p.id === f.me) ?? me;
     if (this.act === 0) { this.act = 1; this.t = 0; this.win(f, done, stake); }
     if (this.act === 1 && this.t > ALONE) { this.act = 2; this.hero!.paper.calm(); this.list(f, done, stake, me); }
@@ -74,8 +76,8 @@ export class Ending {
 
   /** Everybody in order, with how close it was. */
   private list(f: Frame, done: Someone[], s: Stake | null, me: Someone | undefined): void {
-    const lives = done.some((p) => p.hearts !== undefined), top = Math.max(...done.map((p) => p.points ?? 0), 1), long = Math.max(1, ...done.map((p) => this.board.outAt(p.id))), stay = (p: Someone) => this.board.outAt(p.id) || long;
-    const much = (p: Someone) => stay(p) / long + (this.board.isOut(p.id) ? 0 : 0.35 * (p.hearts ?? 0)), most = Math.max(...done.map(much)), scored = done.some((q) => (q.points ?? 0) > 0);
+    const lives = done.some((p) => p.hearts !== undefined), top = Math.max(...done.map((p) => p.points ?? 0), 1), long = Math.max(1, ...this.eliminated.values()), stay = (p: Someone) => this.eliminated.get(p.id) || long;
+    const much = (p: Someone) => stay(p) / long + (this.eliminated.has(p.id) ? 0 : 0.35 * (p.hearts ?? 0)), most = Math.max(...done.map(much)), scored = done.some((q) => (q.points ?? 0) > 0);
     // A whole team can share a place with different points each. Then the bar is only about the points.
     const own = !lives && scored && done.some((p, i) => i && p.place === done[i - 1].place && p.points !== done[i - 1].points);
     let before = 2;
@@ -84,7 +86,7 @@ export class Ending {
       const part = lives ? much(p) / most : scored ? (p.points ?? 0) / top : 1 - i / done.length, w = own ? Math.max(0.03, part) : i && p.place === done[i - 1].place ? before : Math.max(0.03, i ? Math.min(part, before - 0.025) : part); before = w;
       const near = (q?: Someone) => !!q && lives && !p.out && !q.out && q.hearts === p.hearts && q.points !== p.points, same = done.filter((q) => q.place === p.place), detail = same.some((q) => { const k = done.indexOf(q); return near(done[k - 1]) || near(done[k + 1]); });
       const hearts = p.hearts ?? 1;
-      const value: (Node | string)[] = !lives ? [p.text ?? String(p.points ?? 0)] : this.board.isOut(p.id) ? [`${Math.round(stay(p))}s`] : [...(detail ? [el("small", {}, sign(f.tie ?? "hit"), String(Math.round(p.points ?? 0)))] : []), ...(hearts > 3 ? [String(hearts)] : []), el("span", { className: "hearts", innerHTML: HEART.repeat(hearts > 3 ? 1 : hearts) })];
+      const value: (Node | string)[] = !lives ? [p.text ?? String(p.points ?? 0)] : this.eliminated.has(p.id) ? [`${Math.round(stay(p))}s`] : [...(detail ? [el("small", {}, sign(f.tie ?? "hit"), String(Math.round(p.points ?? 0)))] : []), ...(hearts > 3 ? [String(hearts)] : []), el("span", { className: "hearts", innerHTML: HEART.repeat(hearts > 3 ? 1 : hearts) })];
       const e = el("div", { className: `gh-line-up${p.id === f.me ? " me" : ""}${p.place === 1 ? " first" : ""}` }, el("b", { className: "nr" }, String(p.place)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === f.me ? "You" : p.name), ...(p.why ? [el("small", {}, p.why)] : [])), el("b", { className: "how" }, ...value));
       e.style.setProperty("--c", p.color); e.style.setProperty("--i", String(i)); e.style.setProperty("--w", String(clamp(w, 0.03, 1)));
       return e;

@@ -535,14 +535,24 @@ there("the podium survives a winner leaving before the reveal or before opening 
       <script type="module">
         import { Ending } from "/core/client/game-end.ts";
         import { Board } from "/core/client/game-board.ts";
-        const view = new Ending(new Board());
+        import { defaultContent } from "/games/race/library.ts";
+        import { loadModels } from "/core/client/models.ts";
+        await loadModels();
+        const skin = Object.values(defaultContent().skins)[0];
+        const board = new Board(), view = new Ending(board);
         document.getElementById("hud").append(view.root);
-        const first = { id: "p", name: "Pep", skin: {}, color: "#ffc94d", place: 1, points: 7 };
-        const me = { id: "me", name: "Pip", skin: {}, color: "#44ddff", place: 2, points: 6 };
-        window.finish = (present, time) => view.update({ me: me.id, people: present ? [me, first] : [me] }, null, me, time, time);
+        const first = { id: "p", name: "Pep", skin, color: "#ffc94d", place: 1, points: 7 };
+        const me = { id: "me", name: "Pip", skin, color: "#44ddff", place: 2, points: 6 };
+        const out = { id: "s", name: "Sol", skin, color: "#bb1188", place: 3, hearts: 0, out: true };
+        window.finish = (present, time) => {
+          board.isOut = id => present && id === out.id;
+          board.outAt = id => board.isOut(id) ? 37 : 0;
+          view.update({ me: me.id, people: present ? [me, first, out] : [me] }, null, me, time, time);
+        };
         window.nextMatch = () => view.clear();
       </script>` }));
     await page.goto(url + "/podium-test");
+    await page.waitForFunction(() => "finish" in window);
     await page.evaluate(() => {
       const w = window as any;
       w.finish(true, 0.1);
@@ -550,7 +560,8 @@ there("the podium survives a winner leaving before the reveal or before opening 
       w.finish(false, 3);
     });
     expect(await page.locator(".gh-name b").textContent()).toBe("Pep");
-    expect(await page.locator(".gh-line-up").count()).toBe(2);
+    expect(await page.locator(".gh-line-up").count()).toBe(3);
+    expect(await page.locator(".gh-line-up").last().textContent()).toContain("37s");
     await page.evaluate(() => {
       const w = window as any;
       w.nextMatch();
