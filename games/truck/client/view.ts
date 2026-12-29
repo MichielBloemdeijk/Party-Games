@@ -55,7 +55,7 @@ export class View {
     dt = this.feel.step(dt); this.t += dt;
     if (key !== this.made) {
       this.made = key; this.world?.dispose();
-      this.country = countryOf(level); this.world = new World(this.country, level, this.day.look); this.scene.add(this.world.obj); this.turn = -1; this.world.flock.onHit = (kind, x, y, h, mine) => this.bump(kind, x, y, h, mine); this.chase.cut();
+      this.country = countryOf(level); this.world = new World(this.country, level, this.day.look); this.scene.add(this.world.obj); this.turn = -1; this.world.flock.onHit = (kind, x, y, mine) => this.bump(kind, x, y, mine); this.chase.cut();
     }
     const C = this.country!;
     const mode = content.modes[state.mode], rest = state.stage === "rest" ? 1 - state.clock / Math.max(1, mode?.rest ?? 9) : 0;
@@ -63,7 +63,7 @@ export class View {
     if (this.turn !== this.day.turn) { this.turn = this.day.turn; this.world!.light(this.day.look, this.day.night, this.day.wet); }
     if (this.w !== innerWidth || this.h !== innerHeight) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.touch); }
     const p = state.players.get(me), s = p?.inGame ? pos(me, p) : null;
-    if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, stun: p.stun > 0, near: VIEW.near, fov: VIEW.fov, side: 0, tall: this.trucks.tall(state, p) }, dt);
+    if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, near: VIEW.near, fov: VIEW.fov, tall: this.trucks.tall(state, p) }, dt);
     else { const d = C.depots[0], at = s ?? { x: d?.x ?? C.w / 2, y: d?.y ?? C.d / 2 }; this.chase.tour(this.camera, C, at.x, at.y, this.t, 24, 10); }
     this.feel.aim(this.camera);
     const q = this.fx.trauma * VIEW.shake; if (q > 0) { this.camera.position.x += Math.sin(this.t * 27) * q * q * 0.26; this.camera.position.y += Math.sin(this.t * 23 + 1) * q * q * 0.2; }
@@ -92,11 +92,10 @@ export class View {
     this.rain.update(this.camera.position, this.day.wet, state.wind, C.height(f.x, f.y), dt);
     this.studio.film.grade.exposure = this.day.exposure * (1 + this.rain.flash * 0.7);
   }
-  private bump(kind: string, x: number, y: number, h: number, mine: boolean): void {
+  private bump(kind: string, x: number, y: number, mine: boolean): void {
     const near = Math.max(0, 1 - Math.hypot(x - this.camera.position.x, y - this.camera.position.z) / 90); if (near <= 0) return;
     if (mine && kind !== "tree" && kind !== "cow" && kind !== "sheep") this.feel.punch(0.12);
     hearProp(kind, near * (mine ? 1 : 0.5));
-    void h;
   }
 
   /** Arrows on the road to where you have to go. In the yard they go around until your tail is in front of a bay, and then backwards into it. */

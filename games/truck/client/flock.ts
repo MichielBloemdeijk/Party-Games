@@ -25,7 +25,7 @@ const CELL = 50, M = new THREE.Matrix4(), T = new THREE.Matrix4(), Q = new THREE
 export class Flock {
   readonly obj = new THREE.Group();
   /** Called for everything that is hit. */
-  onHit: ((sound: string, x: number, y: number, h: number, mine: boolean) => void) | null = null;
+  onHit: ((sound: string, x: number, y: number, mine: boolean) => void) | null = null;
   private kins = new Map<string, Kin>(); private seeds = new Map<string, Seed[]>(); private kinds = new Map<string, Kind>(); private cells = new Map<number, Cell>();
   private live: (Live & { k: Kin; i: number } | null)[] = []; private c = new THREE.Color();
 
@@ -99,7 +99,7 @@ export class Flock {
         let at = this.live.indexOf(null); if (at < 0) at = this.live.length;
         if (at > 240) continue;
         this.live[at] = Object.assign(o, { k: l.k, i }); l.k.live[i] = at;
-        this.onHit?.(hit.sound, l.k.at[i * 4], l.k.at[i * 4 + 2], l.k.at[i * 4 + 1], b.mine);
+        this.onHit?.(hit.sound, l.k.at[i * 4], l.k.at[i * 4 + 2], b.mine);
       }
     }
   }

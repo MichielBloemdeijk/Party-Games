@@ -99,7 +99,7 @@ export class Cabin {
     for (const m of [this.motors[1], this.motors[2]]) { const n = near.find(([id]) => id === m.id); if (!n || !foot.on) { m.hush(); continue; } const s = n[1].seen, k = 1 - Math.hypot(s.x - ear.x, s.y - ear.y) / 62; m.run(n[1], state.players.get(n[0])!, n[1].pull > 0.4 || Math.abs(s.v) > 12 ? 1 : 0, k * k * 0.2, side(s.x, s.y), false, this.dirt(C, n[1]), dt); }
     if (on) this.own(mine!, self!, dt);
     this.weather(state, now, foot.on, mine?.seen.v ?? 0, dt);
-    if (foot.on) this.loads(state, content, trucks, ear, side, me, now, dt); else this.fuse!.gain.gain.setTargetAtTime(0, now, 0.1);
+    if (foot.on) this.loads(state, content, trucks, ear, side, me, now); else this.fuse!.gain.gain.setTargetAtTime(0, now, 0.1);
   }
   private dirt(C: Country, d: Driver): boolean { const g = C.ground(d.seen.x, d.seen.y); return !g.hard || (g.road >= 0 && g.depot < 0 && C.roads[g.road].kind === "dirt"); }
   private own(d: Driver, p: Player, dt: number): void {
@@ -118,8 +118,8 @@ export class Cabin {
     else if ((this.storm -= dt) < 0) { this.storm = 9 + Math.random() * 12; thunder(0.4 + Math.random() * 0.5); }
   }
   /** Loads are somebody, so they make noise. */
-  private loads(state: TruckState, content: Content, trucks: Trucks, ear: { x: number; y: number }, side: (x: number, y: number) => number, me: string, now: number, dt: number): void {
-    let hiss = 0; void dt;
+  private loads(state: TruckState, content: Content, trucks: Trucks, ear: { x: number; y: number }, side: (x: number, y: number) => number, me: string, now: number): void {
+    let hiss = 0;
     const list = [...trucks.mems].filter(([, m]) => m.seen > trucks.time - 0.2).map(([id, m]) => { this.at.setFromMatrixPosition(m.at); return { id, m, far: Math.hypot(this.at.x - ear.x, this.at.z - ear.y), x: this.at.x, y: this.at.z }; }).filter((q) => q.far < 45).sort((a, b) => a.far - b.far).slice(0, 4);
     for (const { id, m, far, x, y } of list) {
       const t = state.trailers.get(id), K = t && content.loads[t.kind]; if (!t || !K) continue;

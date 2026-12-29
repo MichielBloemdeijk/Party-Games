@@ -163,7 +163,7 @@ export class Hud {
     this.chip.hidden = !teach; if (teach && this.chip.textContent !== teach) { this.chip.textContent = teach; this.chip.classList.remove("new"); void this.chip.offsetWidth; this.chip.classList.add("new"); }
     // The keys stand in that corner at the very start.
     this.map.root.hidden = !drive || (this.since < 4 && !touch && state.shift === 1 && !lesson);
-    if (drive) this.map.update(C, level, state, me, pos, goal, t ? yardColor(t.to) : "", dt);
+    if (drive) this.map.update(C, state, me, pos, goal, t ? yardColor(t.to) : "", dt);
     this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.learned > 6) && (state.shift === 1 || this.since > 1.5), touch, dt);
     this.prey.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && !lesson, this.signs.row, this.robber.t > 0 ? this.robber.id : "", touch);
     document.body.classList.toggle("tk-picking", this.signs.row);

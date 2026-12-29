@@ -20,7 +20,7 @@ export class ChaseCamera {
   /** Next time it starts right behind the truck. */
   cut(): void { this.fresh = true; }
 
-  update(camera: THREE.PerspectiveCamera, C: Country, s: Spot, o: { tow: boolean; gas: number; stun: boolean; near: number; fov: number; side: number; /** How much the load hides the cab, 0 to 1. */ tall?: number }, dt: number): void {
+  update(camera: THREE.PerspectiveCamera, C: Country, s: Spot, o: { tow: boolean; gas: number; near: number; fov: number; /** How much the load hides the cab, 0 to 1. */ tall?: number }, dt: number): void {
     const aspect = innerWidth / Math.max(1, innerHeight), tall = Math.max(1, Math.min(1.75, 1.15 / aspect)), going = s.v < -0.35 || (o.gas < 0 && s.v < 0.6);
     // It does not jump up for every small tap on the brake: at once in front of a bay, later in the rest of a yard, and out on the road only when you really go backwards.
     this.reverse = Math.max(0, Math.min(1.2, this.reverse + (o.tow && going ? dt : s.v > 1.2 || !o.tow ? -dt * 4 : 0)));

@@ -42,7 +42,7 @@ export class Landmarks {
   readonly obj = new THREE.Group(); readonly lamps: LampSpot[] = [];
   private alive: Alive[] = []; private gone: { dispose(): void }[] = []; private beam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   constructor(private C: Country, private atlas: Atlas, k: Kit, moves: Mover[], signs: ReturnType<typeof signsOf>, clear: (x: number, y: number, gap: number) => boolean) {
-    this.things(k); this.movers(moves); this.streets(k); this.boards(k, signs, clear); this.wires(k, clear); this.afloat(k);
+    this.things(k); this.movers(moves); this.streets(k); this.boards(k, signs, clear); this.wires(k, clear); this.afloat();
   }
   /** A shape of its own that moves. */
   private part(draw: (k: Kit) => void, x: number, h: number, y: number, a: number, shadow = false): THREE.Group {
@@ -146,8 +146,8 @@ export class Landmarks {
     }
   }
   /** Boats on the water and balloons above it all. */
-  private afloat(k: Kit): void {
-    const C = this.C; void k;
+  private afloat(): void {
+    const C = this.C;
     const big = this.part((q) => { q.box("#2f4a70", 0, 1.4, 0, 46, 5, 10); q.box("#c9423c", 0, -0.9, 0, 45, 1, 9.6); q.add(new THREE.CylinderGeometry(5, 5, 5, 3), "#2f4a70", [24.4, 1.4, 0], [0, Math.PI / 2, 0]); q.box("#fff6e6", -17, 7, 0, 8, 7, 8.6, { cell: "plaster-lit", times: [1, 2] }); q.box("#e2473c", -18, 12.4, 0, 3, 4, 3); for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) for (let l = 0; l < 1 + ((i + j) % 3); l++) q.box(["#ffb02e", "#4ea3ff", "#ff6fa3", "#7bd957", "#fff0d8"][(i + j * 2 + l) % 5], -8 + i * 6.4, 5.2 + l * 2.6, j ? 2.4 : -2.4, 6, 2.6, 4.2, { cell: "corrugated" }); q.box("#ffffff", -17, 15.4, 0, 0.5, 0.5, 0.5, { cell: "red" }); }, 196, -0.4, C.d - 2, -0.05);
     this.alive.push({ obj: big, step: (t) => { big.position.y = -0.4 + Math.sin(t * 0.6) * 0.14; big.rotation.x = Math.sin(t * 0.45) * 0.012; } });
     for (const [x, y, c, a] of [[330, C.d - 22, "#e2473c", 0.6], [575, C.d - 14, "#ffd23f", 2.4], [752, C.d - 26, "#7bd957", 1.2], [500, 236, "#4ea3ff", 1.4]] as const) { if (C.land(x, y) > -1) continue; const b = this.part((q) => { q.box(c, 0, 0.5, 0, 5, 1.3, 2); q.add(new THREE.CylinderGeometry(1, 1, 1.3, 3), c, [2.9, 0.5, 0], [0, Math.PI / 2, 0]); q.box("#fff6e6", -0.6, 1.2, 0, 4, 0.2, 1.6); q.tube("#7a4a3a", 0.4, 4, 0, 0.1, 6, { sides: 5 }); for (const f of [0, 1]) { const v: [number, number, number][] = [[-1.9, 1.7, 0], [0.3, 1.7, 0], [0.3, 6.8, 0]]; if (f) v.reverse(); q.tri(v[0], v[1], v[2], "#fffaf0"); } q.box("#ffffff", 0.4, 7.1, 0, 0.25, 0.25, 0.25, { cell: "warm" }); }, x, -0.4, y, a); this.alive.push({ obj: b, step: (t) => { b.position.y = -0.4 + Math.sin(t * 1.1 + x) * 0.18; b.rotation.x = Math.sin(t * 0.9 + x) * 0.07; b.rotation.y = -a + Math.sin(t * 0.12 + x) * 0.4; } }); }

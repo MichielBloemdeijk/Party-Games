@@ -19,7 +19,7 @@ export class MiniMap {
   /** The way to go, in pixels, and seconds until we look again. */
   private way: number[] = []; private look = 0;
   constructor() { this.root.className = "tk-map"; }
-  update(C: Country, level: LevelDef, state: TruckState, me: string, pos: Pos, goal: number, color: string, dt: number): void {
+  update(C: Country, state: TruckState, me: string, pos: Pos, goal: number, color: string, dt: number): void {
     if ((this.wait -= dt) > 0) return;
     this.wait = 0.08;
     const W = 300, k = W / C.w, H = Math.round(C.d * k), g = this.root.getContext("2d")!;
@@ -31,7 +31,6 @@ export class MiniMap {
       for (const r of C.rivers) line(r.pts, r.half * 2 * k, "#2f6b93");
       for (const r of C.roads) if (r.kind === "dirt") line(r.pts, 3, "#8c7355");
       for (const r of C.roads) if (r.kind !== "dirt") line(r.pts, r.kind === "main" ? 6 : 4, "#c9d1ee");
-      void level;
     }
     g.drawImage(this.base, 0, 0);
     // The road ahead in the colour of the yard.
