@@ -62,6 +62,20 @@ const FAR: { [K in MiniId]?: (t: Try, dt: number, fx: readonly Fx[], cmd: Comman
   shade: ({ p }, dt) => (p.tag === 1 ? dt : 0),
 };
 
+/** Magnets pull and sheep wander even while the bots rest. Keep the first target in place.
+ * Only this local try waits. The room keeps counting down. */
+class MiniLesson extends Lesson<PartySim, Fx> {
+  private started = -1;
+  override step(cmd: Command, dt: number): void {
+    const id = this.sim.id;
+    if ((id === "magnets" || id === "sheep") && this.started !== this.tries) {
+      if (!cmd.mx && !cmd.my && !cmd.a && !(id === "sheep" && cmd.b)) return;
+      this.started = this.tries;
+    }
+    super.step(cmd, dt);
+  }
+}
+
 /** Practice of the round that `live` is about to be. It never touches that. */
 export function lessonOf(live: PartyState, content: Content, me: string, show: (f: Fx) => void): Lesson<PartySim, Fx> {
   const { mode, level } = live, { name, skin, color, cls } = live.players.get(me)!, copy = structuredClone(content), id = copy.modes[mode].game;
@@ -73,7 +87,7 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
   if (id === "airlock") copy.airlock.main.open = Math.min(copy.airlock.main.open, 2.6);
   let rng = rngFrom(42), t: Try | null = null, time = 0;
   const count = FAR[id];
-  return new Lesson<PartySim, Fx>(me, {
+  return new MiniLesson(me, {
     start(emit, used) {
       rng = rngFrom(42);
       const sim = used ?? new PartySim({ content: copy, rng: () => rng(), emit });
@@ -140,15 +154,19 @@ function setUp(sim: PartySim, me: string): void {
       if (snack) { put(p, snack.x, snack.y + 3.2, snack); put(bots[2], r * 0.72, r * 0.5, mid); }
       break;
     }
-    case "magnets":
-      // One of the other colour, between you and the edge. The rest is out of reach.
-      put(p, r * 0.02, r * 0.52, { x: r, y: r * 0.52 }); put(bot, r * 0.7, r * 0.4, p);
+    case "magnets": {
+      // A clear line between two bumpers, with the other colour already in reach.
+      const x = r * 0.72, y = r * 0.28, gap = Math.min(r * 0.3, c.magnets.main.kickRange * 0.8);
+      put(p, x - gap, y, { x, y }); put(bot, x, y, p);
       put(bots[1], -r * 0.6, -r * 0.5, mid); put(bots[2], -r * 0.65, r * 0.35, mid);
       break;
+    }
     case "sheep": {
       s.timer = c.sheep.main.calm + 0.1;
-      put(p, -r * 0.42, r * 0.25, { x: r, y: r * 0.25 }); put(bot, r * 0.66, r * 0.2, p);
-      Object.assign(things("sheep")[0], { x: -r * 0.05, y: r * 0.22, a: 0, n: CALM });
+      // Across the middle, away from the bales that would block you and the shot.
+      const sheep = things("sheep")[0];
+      Object.assign(sheep, { x: -r * 0.06, y: -r * 0.07, a: 0, n: CALM });
+      put(p, sheep.x - c.sheep.main.shout * 0.85, sheep.y, sheep); put(bot, r * 0.55, sheep.y, p);
       break;
     }
     case "airlock": {
@@ -168,10 +186,13 @@ function setUp(sim: PartySim, me: string): void {
       break;
     case "cheers": {
       const tap = things("tap").find((t) => t.n)!, { x, y } = spout(tap), n = Math.cos(tap.a), m = Math.sin(tap.a), far = 3;
-      put(p, x + n * far - m * 0.6, y + m * far + n * 0.6, tap); p.meter = Math.min(p.meter, 0.1);
-      // They stay on the other side, at the other barrel.
-      bots.forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.35 + i * 0.28), r * (0.45 - i * 0.3), mid));
+      // Start on the clear side of the table, with a rival to shove off the tap.
+      put(p, x + n * far + m * 0.65, y + m * far - n * 0.65, tap); p.meter = Math.min(p.meter, 0.1);
+      put(bot, x, y, tap);
+      bots.slice(1).forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.63 + i * 0.28), r * (0.15 - i * 0.3), mid));
+      // Let the player see the result of the shove before the bots fight back.
       s.clock = LOOK + 5;
+      sim.rest(s.clock);
       break;
     }
     case "behind": {

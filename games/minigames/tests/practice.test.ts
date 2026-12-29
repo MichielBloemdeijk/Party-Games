@@ -2,8 +2,10 @@ import { expect, it } from "vitest";
 import { LOOK } from "../../../core/shared/practice.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { human, newBrain, newHands } from "../bots.ts";
+import { magnetTarget } from "../client/magnet-target.ts";
 import { defaultContent } from "../library.ts";
 import { lessonOf } from "../practice.ts";
+import { spout } from "../rules/cheers.ts";
 import { FALLING, OPEN, openingHeight } from "../rules/chute.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -70,10 +72,11 @@ it.each(MODES)("%s: first you can have a look", (mode) => {
   const live = countdown(mode), play = lessonOf(live.state, live.content, me, () => {}), s = play.sim.state, p = s.players.get(me)!;
   const others = [...s.players].filter(([id]) => id !== me).map(([, q]) => q), at = others.map((q) => [q.x, q.y]);
   // In bed, on the glass, in the air and in the photo everybody belongs together. On an office chair they are at the start.
-  if (!["blanket", "tiles", "chute", "photo", "chairs"].includes(mode)) for (const q of others) expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(2.9);
+  // In Magnets one rival starts close enough for a flip.
+  if (!["blanket", "tiles", "chute", "photo", "chairs"].includes(mode)) for (const q of others) expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(mode === "magnets" ? 2 * play.sim.radius : 2.9);
   for (let i = 0; i < (LOOK - 0.1) * 60; i++) play.step(IDLE, dt);
   expect(p.alive).toBe(true); expect(play.tries).toBe(0);
-  if (!["blanket", "tiles", "chute", "photo", "chairs", "magnets"].includes(mode)) others.forEach((q, i) => expect(Math.hypot(q.x - at[i][0], q.y - at[i][1])).toBeLessThan(1));
+  if (!["blanket", "tiles", "chute", "photo", "chairs"].includes(mode)) others.forEach((q, i) => expect(Math.hypot(q.x - at[i][0], q.y - at[i][1])).toBeLessThan(1));
 });
 
 it("begins again right after you fall, and keeps what you got", () => {
@@ -112,9 +115,49 @@ it("keeps a custom round playable when the small-party floor would miss the spaw
   expect(live.content.magnets.main.few).toBe(0.3);
 });
 
-it("gives time to read before the first knock-off in Magnets", () => {
-  const live = countdown("magnets"), play = lessonOf(live.state, live.content, me, () => {});
-  const p = play.sim.state.players.get(me)!;
-  for (let i = 0; i < 180; i++) play.step(IDLE, dt);
-  expect(play.sim.state.players.get(me)).toBe(p);
+it.each(["small", "normal", "big"])("Magnets keeps a charged first flip in reach until you act on %s", (level) => {
+  const live = countdown("magnets");
+  live.state.level = level;
+  const play = lessonOf(live.state, live.content, me, () => {}), { state, content } = play.sim;
+  const target = () => magnetTarget(state, me, content.magnets.main.kickRange), rival = target();
+  expect(rival).toBeDefined();
+  for (let i = 0; i < 6 * 60; i++) play.step(IDLE, dt);
+  expect(play.tries).toBe(0);
+  expect(target()).toBe(rival);
+  play.step({ ...IDLE, a: true }, dt);
+  expect(play.got).toBe(true);
+  for (let i = 0; i < 60; i++) play.step(IDLE, dt);
+  expect(state.players.get(rival!)!.alive).toBe(false);
+});
+
+it.each(["small", "normal", "big"])("Cheers has a clear run at the tap holder on %s", (level) => {
+  const live = countdown("cheers"), fx: Fx[] = [];
+  live.state.level = level;
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f)), { state, radius } = play.sim;
+  const p = state.players.get(me)!, tap = [...state.things.values()].find((t) => t.kind === "tap" && t.n)!;
+  for (const t of state.things.values()) if (t.kind === "table") expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeGreaterThan(t.r + radius);
+  for (let i = 0; i < 1.5 * 60; i++) play.step(IDLE, dt);
+  const holder = tap.owner, to = spout(tap);
+  expect(state.players.get(holder)?.bot).toBe(true);
+  for (let i = 0; i < 60 && tap.owner !== me; i++) {
+    const x = to.x - p.x, y = to.y - p.y, d = Math.max(1, Math.hypot(x, y));
+    play.step({ ...IDLE, mx: x / d, my: y / d }, dt);
+  }
+  expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "shoulder", id: holder }));
+  expect(tap.owner).toBe(me);
+  for (let i = 0; i < 8 * 60 && !state.beat; i++) play.step(IDLE, dt);
+  expect(play.got).toBe(true);
+});
+
+it.each(["small", "normal", "big"])("Armed Sheep starts clear of the bales with a shot at a rival on %s", (level) => {
+  const live = countdown("sheep"), fx: Fx[] = [];
+  live.state.level = level;
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f)), { state, radius } = play.sim;
+  const p = state.players.get(me)!;
+  for (const t of state.things.values()) if (t.kind === "bale") expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeGreaterThan(t.r + radius);
+  for (let i = 0; i < LOOK * 60; i++) play.step(IDLE, dt);
+  play.step({ ...IDLE, a: true }, dt);
+  for (let i = 0; i < 60; i++) play.step(IDLE, dt);
+  expect(fx).toContainEqual(expect.objectContaining({ k: "out", by: me }));
+  expect(play.got).toBe(true);
 });
