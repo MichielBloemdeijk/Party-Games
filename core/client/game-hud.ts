@@ -138,7 +138,7 @@ export class GameHud {
   /** Another phase: put the old one away. */
   private turn(f: Frame): void {
     const before = this.phase;
-    explain(this.menu, { name: "Menu", key: "Esc", text: f.phase === "playing" ? f.card.goal : undefined });
+    explain(this.menu, { name: "Menu", key: "Esc", text: f.phase === "playing" ? f.card?.goal : undefined });
     this.phase = f.phase; this.t = 0;
     if (f.phase === "countdown" || f.phase === "lobby" || f.phase === "practice") {
       this.board.clear(); this.card.clear(); this.losses = []; this.blame.clear(); this.calls.replaceChildren(); this.feed.replaceChildren();
