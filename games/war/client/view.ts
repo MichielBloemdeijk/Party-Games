@@ -336,7 +336,7 @@ export class WarView {
 
   /** Shows this state of the war. In the finale `front` says who owns what. */
   update(seen: Seen, front: Front | null, colors: string[], skins: Record<string, SkinDef>, faces: Record<string, string>, marks: Marks): void {
-    const { war } = seen, still = seen.stage === "wait", n = war.sides.length, eco = war.rules.economy;
+    const { war } = seen, n = war.sides.length, eco = war.rules.economy;
     // A new war has another map. One of the same size looks the same, but its homes are somewhere else, and what the black hole ate is back.
     if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S * WIDE) > 0.01 || (g.gone >= 0 && !front?.nodes[i].gone))
       || this.homes.some((h, i) => { const at = homeAt(war.sides[i].seat, n); return Math.hypot(h.x - at.x * S * WIDE, h.z - at.y * S) > 0.01; })) this.clear();
@@ -357,11 +357,11 @@ export class WarView {
         world.obj.add(top); this.scene.add(obj);
       }
       if (f?.gone && g.gone < 0 && !this.later) { g.gone = 0; g.fall = HOLE_MEAL.first + meal++ * HOLE_MEAL.next; g.obj.matrixAutoUpdate = false; this.jolt.bump(0.25); this.burst(this.spot(i), EMBER, 26, R); }
-      const color = owner >= 0 ? colors[owner] : "", look = { seed: i, world: kind, owner: color, grey: still, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
+      const color = owner >= 0 ? colors[owner] : "", look = { seed: i, world: kind, owner: color, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
       const key = JSON.stringify([look, MODELS.ready]);
       if (g.key === key) return;
       g.key = key; g.owner = owner; g.color = color; g.free();
-      g.world.dress({ owner: color, grey: still, dark: look.dark, gold: look.gold });
+      g.world.dress({ owner: color, dark: look.dark, gold: look.gold });
       const plain = makePlanet({ ...look, laws: 0, wonder: 0 }), rest = makePlanet({ ...look, owner: "", building: "" }), { obj } = plain, free = () => { plain.free(); rest.free(); };
       // The models were made for a planet of another size.
       obj.scale.setScalar(1 / MODEL); rest.obj.scale.setScalar(1 / MODEL); g.more.clear(); g.more.add(rest.obj); g.top.clear(); g.top.add(obj, g.more); g.free = free; g.building = building; g.level = look.level; g.sign = obj;
@@ -374,7 +374,7 @@ export class WarView {
       obj.scale.setScalar(R / MODEL); h.obj.add(obj); h.obj.position.set(h.x, 0, h.z);
       h.bodies = s.away ? [] : s.people.map((id, k) => { const body = new ModernBody(faces[id], skins[seen.people[id].skin] ?? Object.values(skins)[0]), dx = (k - (s.people.length - 1) / 2) * 2.5; body.obj.position.set(dx, 0.34, 0); body.obj.scale.setScalar(2.1); h.obj.add(body.obj); return { body, x: dx }; });
       // Everybody has a small sandy planet of their own next to their ship.
-      if (!s.away && s.people.some((id) => !seen.people[id]?.bot)) { h.isle = new World("desert", 7, R * 0.4); const way = berthOf(h.x, h.z), turn = Math.atan2(-way.x * 0.85 - h.x / Math.hypot(h.x, h.z) * 0.5, -way.z * 0.85 - h.z / Math.hypot(h.x, h.z) * 0.5); h.isle.obj.position.set(Math.sin(turn) * 3.7, -0.5, Math.cos(turn) * 3.7); h.isle.dress({ owner: colors[i], grey: false, dark: false, gold: false }); h.obj.add(h.isle.obj); }
+      if (!s.away && s.people.some((id) => !seen.people[id]?.bot)) { h.isle = new World("desert", 7, R * 0.4); const way = berthOf(h.x, h.z), turn = Math.atan2(-way.x * 0.85 - h.x / Math.hypot(h.x, h.z) * 0.5, -way.z * 0.85 - h.z / Math.hypot(h.x, h.z) * 0.5); h.isle.obj.position.set(Math.sin(turn) * 3.7, -0.5, Math.cos(turn) * 3.7); h.isle.dress({ owner: colors[i], dark: false, gold: false }); h.obj.add(h.isle.obj); }
       this.homes[i] = h;
       this.scene.add(h.obj);
     });
@@ -418,13 +418,13 @@ export class WarView {
     this.globes = []; this.homes = []; this.people = []; this.flying = null; this.routeKey = this.ringKey = this.laneKey = ""; this.front = null; this.again = null;
   }
   private drawRings(seen: Seen, front: Front | null, marks: Marks): void {
-    const { war } = seen, still = seen.stage === "wait", list: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[] = [], add = (i: number, kind: number, c: THREE.ColorRepresentation, k = 1, r = R * 1.9) => list.push({ at: this.spot(i), r, color: new THREE.Color(c).multiplyScalar(k), kind });
+    const { war } = seen, list: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[] = [], add = (i: number, kind: number, c: THREE.ColorRepresentation, k = 1, r = R * 1.9) => list.push({ at: this.spot(i), r, color: new THREE.Color(c).multiplyScalar(k), kind });
     // One ring says one thing: thin is where you can go, and white is what you chose or point at. White, because no empire has that colour.
     const eye = marks.hover ?? -1, asked = marks.selected >= 0 ? marks.selected : eye, land = !front && war.twists.includes("regions") && war.planets[asked] ? war.planets[asked].region : -1;
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) return;
       if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
-      if (g.owner >= 0 && !still) add(i, RING.owner, g.color, 0.95);
+      if (g.owner >= 0) add(i, RING.owner, g.color, 0.95);
       if (front?.nodes[i].doomed) add(i, RING.doomed, "#ffffff", 1.25, R * 2.25);
       if (marks.mine === i || (front && marks.selected === i)) add(i, RING.chosen, ORDER, 1.15, R * 2.15);
       else if (marks.selected === i || eye === i) add(i, RING.look, "#ccfaff", 1.3, R * 2.15);
@@ -435,19 +435,19 @@ export class WarView {
     if (key !== this.ringKey) { this.ringKey = key; this.rings.set(list); }
   }
   private drawLanes(seen: Seen, front: Front | null, colors: string[], me: number): void {
-    const { war } = seen, count = war.planets.length, still = seen.stage === "wait", nodes = war.planets.map((p, i) => ({ next: front ? front.nodes[i].next.filter((j) => j < count) : p.next, owner: front ? front.nodes[i].owner : p.owner, gone: !!front?.nodes[i].gone }));
+    const { war } = seen, count = war.planets.length, nodes = war.planets.map((p, i) => ({ next: front ? front.nodes[i].next.filter((j) => j < count) : p.next, owner: front ? front.nodes[i].owner : p.owner, gone: !!front?.nodes[i].gone }));
     const homes = war.sides.map((s, i) => front ? front.nodes[count + i].next : homeAt(s.seat, war.sides.length).next);
-    const key = JSON.stringify([nodes, homes, colors, still, me]);
+    const key = JSON.stringify([nodes, homes, colors, me]);
     if (key === this.laneKey) return;
     this.laneKey = key;
     const list: Line[] = [], ways: { a: THREE.Vector3; b: THREE.Vector3; color: THREE.Color }[] = [], ties: [number, number][] = [], pale = new THREE.Color("#5f78c8").multiplyScalar(0.42), line = (i: number, j: number, color: THREE.Color, width: number, busy: boolean) => {
       const a = this.spot(i), b = this.spot(j), w = b.clone().sub(a).normalize(); a.addScaledVector(w, R * 1.75); b.addScaledVector(w, -R * 1.75);
       list.push({ a, b, color, width, flow: 0 }); if (busy) ways.push({ a, b, color });
     };
-    nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner && !still; line(i, j, same ? new THREE.Color(colors[a.owner]).multiplyScalar(0.85) : pale, same ? 0.2 : 0.13, same); if (same && ties.length < 56) ties.push([i, j]); } });
+    nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner; line(i, j, same ? new THREE.Color(colors[a.owner]).multiplyScalar(0.85) : pale, same ? 0.2 : 0.13, same); if (same && ties.length < 56) ties.push([i, j]); } });
     homes.forEach((next, i) => { for (const j of next) if (!nodes[j].gone) { const mine = nodes[j].owner === i; line(-1 - i, j, new THREE.Color(colors[i]).multiplyScalar(mine ? 0.85 : 0.34), mine ? 0.2 : 0.12, mine); if (mine && ties.length < 56) ties.push([count + i, j]); } });
     this.lanes.set(list); this.traffic.set(ways); this.ways = list.map(({ a, b }) => ({ a, b }));
-    this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me, this.taken >= 0 ? this.globes[this.taken] : null); this.crests.set(this.homes.map((h, i) => ({ x: h.x, z: h.z, color: colors[i] })));
+    this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me, this.taken >= 0 ? this.globes[this.taken] : null); this.crests.set(this.homes.map((h, i) => ({ x: h.x, z: h.z, color: colors[i] })));
   }
   private drawRoutes(all: Marks["routes"]): void {
     const key = JSON.stringify(all);
