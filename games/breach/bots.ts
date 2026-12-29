@@ -3,7 +3,7 @@ import { offer, pay, pileOf } from "./forge.ts";
 import { IDLE, bagOf, loadOf, type Command, type Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
 import { countAround, fort, opening, tacticOf } from "./tactics.ts";
-import { can, easyCore, inCover, onFloor, outOfTheWay, underFire } from "./tricks.ts";
+import { bombSpot, can, easyCore, inCover, onFloor, outOfTheWay, underFire } from "./tricks.ts";
 import { GEAR, KINDS, MATERIALS, bagSize, isBuild, type Kind } from "./spec.ts";
 
 export interface Brain {
@@ -20,8 +20,8 @@ export interface Brain {
   want: number; wait: number; ordered: number;
   /** Stays in a wall of the fort, and fights from there. */
   hide: boolean;
-  /** Seconds until they shoot again. */
-  shot: number;
+  /** Seconds until they shoot again, and until they look for something to bomb. */
+  shot: number; lob: number;
   /** Which way an archer walks around somebody. */
   side: number;
   /** How often they had fallen when the wall fell. */
@@ -37,7 +37,7 @@ export interface Brain {
   /** The clan whose core they go for. */
   prey: number;
 }
-export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, at: 0, flee: undefined, want: 0, wait: 0, ordered: 99, hide: false, shot: 0, side: 1, fell: 0, out: 0, ride: 0, stuck: 0, hold: false, dug: 0, prey: 0 });
+export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, at: 0, flee: undefined, want: 0, wait: 0, ordered: 99, hide: false, shot: 0, lob: 0, side: 1, fell: 0, out: 0, ride: 0, stuck: 0, hold: false, dug: 0, prey: 0 });
 
 export type Type = "builder" | "rusher" | "mixed" | "archer";
 /** What each type saves for. */
@@ -73,7 +73,8 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
     b.foe = "";
     b.flee = undefined;
     if (sim.rng() < 0.3) b.side = -b.side;
-    for (const bomb of sim.state.bombs.values()) if (Math.hypot(p.x - bomb.tx, p.y - bomb.ty) < sim.rules.bombRadius + 0.3) b.flee = Math.atan2(p.y - bomb.ty, p.x - bomb.tx);
+    // A bomb of a teammate does nothing to them.
+    for (const bomb of sim.state.bombs.values()) if ((bomb.team !== p.team || bomb.owner === id || sim.mode.friendlyFire) && Math.hypot(p.x - bomb.tx, p.y - bomb.ty) < sim.rules.bombRadius + 0.3) b.flee = Math.atan2(p.y - bomb.ty, p.x - bomb.tx);
     let near = 8;
     const picky = can(sim, b, "finish");
     for (const [other, o] of sim.state.players) {
@@ -81,7 +82,7 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
       if (o.alive && o.inGame && o.team !== p.team && d < near && known[Math.floor(o.y) * w + Math.floor(o.x)] !== CELL.UNKNOWN && sim.clear(p.x, p.y, o.x, o.y, p.team, known)) { near = d; b.foe = other; }
     }
   }
-  b.ordered += dt; b.shot -= dt; b.dug -= dt;
+  b.ordered += dt; b.shot -= dt; b.dug -= dt; b.lob -= dt;
   if (!open) b.fell = p.falls;
   if (p.riding) return steer(sim, p, b, cmd, dt);
   // Whoever is choosing something does not walk on.
@@ -146,11 +147,17 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
       if (d < safe) { const back = stepBack(sim, p, dx, dy, 1, b.side, known, w); if (back) { cmd.mx = back.x; cmd.my = back.y; } }
     }
   }
-  // Bombs are for turrets and the core.
-  if (open && p.bombs) {
+  if (open && p.bombs && can(sim, b, "bomb")) {
+    if (b.lob <= 0) {
+      b.lob = sim.bot.reaction;
+      const spot = bombSpot(sim, p, known);
+      if (spot) { cmd.bomb = true; cmd.aim = Math.atan2(spot.y - p.y, spot.x - p.x) + b.miss * 0.3; cmd.dist = Math.hypot(spot.x - p.x, spot.y - p.y); }
+    }
+  // Others only bomb turrets and the core.
+  } else if (open && p.bombs) {
     for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) {
       const i = (Math.floor(p.y) + y) * w + Math.floor(p.x) + x, c = known[i] ?? 0, d = Math.hypot(x, y);
-      if (d < 2.6 || d > sim.rules.bombThrow || teamOf(c) === p.team || Math.floor(p.y) + y >= h || !(isBuilt(c, "turret") || isBuilt(c, "core"))) continue;
+      if (d < sim.rules.bombRadius + 0.3 || d > sim.rules.bombThrow || teamOf(c) === p.team || Math.floor(p.y) + y >= h || !(isBuilt(c, "turret") || isBuilt(c, "core"))) continue;
       cmd.bomb = true; cmd.aim = Math.atan2(y, x); cmd.dist = d;
     }
   }
