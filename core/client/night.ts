@@ -2,7 +2,7 @@ import "./night.css";
 import type { Night, NightPlayer } from "../shared/night.ts";
 import { el } from "./dom.ts";
 import { nth } from "./game-bits.ts";
-import { GAMES } from "./games.ts";
+import { GAMES, roundImage } from "./games.ts";
 import { menuSounds } from "./menu-sounds.ts";
 import { groupPhoto, outfit } from "./night-photo.ts";
 import { Pane } from "./pane.ts";
@@ -10,7 +10,11 @@ import { face } from "./portraits.ts";
 import { icon } from "./wardrobe.ts";
 
 const CAMERA = '<path fill-rule="evenodd" d="M3 5h4l2-3h6l2 3h4q3 0 3 3v11q0 3-3 3H3q-3 0-3-3V8q0-3 3-3zm9 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z"/>';
-const title = "Night recap", game = (id: string) => GAMES[id]?.name ?? id;
+const title = "Night recap";
+function game(key: string): string {
+  const [id, mode] = key.split("/"), card = GAMES[id];
+  return card?.rounds?.[mode]?.name ?? card?.name ?? id;
+}
 const many = (n: number, word: string, plural = word + "s") => `${n} ${n === 1 ? word : plural}`;
 let pane: NightPane | undefined;
 
@@ -70,9 +74,10 @@ class NightPane extends Pane {
       el("div", { className: "night-count" }, many(people.length, "player"), " · ", many(games.length, "game"), " · ", many(total, "result")), ...moments(data));
     sheet.replaceChildren(el("div", { className: "night-cover" }, souvenir(data), stories),
       el("h2", {}, "Everyone’s highlights"), el("div", { className: "night-crew" }, ...people.map(highlight)),
-      el("h2", {}, "What we played"), el("div", { className: "night-games" }, ...games.map((g) =>
-        el("div", {}, ...(GAMES[g.game]?.image ? [el("img", { alt: "", src: GAMES[g.game].image })] : []),
-          el("span", {}, game(g.game)), el("b", {}, `×${g.matches}`)))),
+      el("h2", {}, "What we played"), el("div", { className: "night-games" }, ...games.map((g) => {
+        const src = roundImage(g.game);
+        return el("div", {}, ...(src ? [el("img", { alt: "", src })] : []), el("span", {}, game(g.game)), el("b", {}, `×${g.matches}`));
+      })),
       el("p", { className: "night-note" }, "Tonight ends at 6 am on the host’s clock. Rounds and final standings count as separate results."));
     sheet.scrollTop = 0;
   }

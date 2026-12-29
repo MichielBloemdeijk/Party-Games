@@ -1,4 +1,5 @@
-/** Public results for this evening. References into people only make sense in this one reply. */
+/** Public results for this evening. References into people only make sense in this one reply.
+ * A game is its room id, or "room/mode" for a named round in a collection. */
 export interface Night {
   date: string;
   games: { game: string; matches: number }[];

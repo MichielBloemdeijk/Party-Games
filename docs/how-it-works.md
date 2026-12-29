@@ -149,7 +149,7 @@ The server builds the recap from finished matches in the history database each t
 
 - **Biggest comeback** goes to whoever climbed the most places to first between two consecutive finishes.
 - **Biggest betrayal** shows the two sides whose broken pacts cost the most stars in total. When there were no broken pacts, look for a pair of former teammates and the most hits one landed on the other in a later game.
-- Each player gets their best finish and an unusual stat when available. Totals add up across matches of the same game. Records such as top speed keep the highest value.
+- Each player gets their best finish and an unusual stat when available. Totals add up across matches of the same game. Each named minigame counts separately. Different modes of a regular game count together. Records such as top speed keep the highest value.
 
 `core/server/night.ts` uses each player’s name from their last match of the evening and their latest saved outfit. `POST /night` returns positions in the group instead of player ids. The client draws the group in `core/client/night-photo.ts` using the portrait studio.
 
