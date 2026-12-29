@@ -18,9 +18,11 @@ export interface Road {
   draft: number; wing: boolean; slow: number;
   /** Extra speed for whoever is behind, as a part of the top speed. */
   help: number;
+  /** What a boost costs, times the normal cost. */
+  use: number;
 }
 /** What happened in a step. The rules tell everybody, and the page of the driver does nothing with it. */
-export type Happened = { k: "wall" | "land"; p: number } | { k: "drift"; n: number } | { k: "pad" | "surge" | "trick" | "fall" | "back" };
+export type Happened = { k: "wall" | "land"; p: number } | { k: "drift" | "snap"; n: number } | { k: "pad" | "surge" | "trick" | "fall" | "back" };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const place: { s: number; lat: number } = { s: 0, lat: 0 }, other: { s: number; lat: number } = { s: 0, lat: 0 }, mid: Spot = { x: 0, y: 0, a: 0 }, far: Spot = { x: 0, y: 0, a: 0 };
@@ -37,6 +39,10 @@ const STEER_FROM = 0.22, AGAIN = 0.5;
 
 export const speedOf = (p: { vx: number; vy: number }): number => Math.hypot(p.vx, p.vy);
 export const stageOf = (R: Drive, spark: number): 0 | 1 | 2 | 3 => (spark >= R.stage3 ? 3 : spark >= R.stage2 ? 2 : spark >= R.stage1 ? 1 : 0);
+/** Just after a drift `spark` counts back below zero: the whole part says which sparks it had, and the rest how much of that moment is left. */
+export const stageAfter = (spark: number): 0 | 1 | 2 | 3 => (spark < 0 ? Math.ceil(-spark) - 1 : 0) as 0 | 1 | 2 | 3;
+/** How strong a boost is with this much battery: a full one pushes hard, and the last bit hardly does. */
+export const strengthOf = (R: Drive, power: number): number => R.boostWeak + (1 - R.boostWeak) * Math.min(1, power / R.boostFull);
 /** Metres along the lap, also on a shortcut. */
 export const lapAt = (t: Track, p: Pick<Car, "path" | "s">): number => lapOf(t, p.path, p.s);
 
@@ -99,6 +105,18 @@ function helping(p: Car, q: Path, v: number): number {
   return clamp(off * 3.2, -1, 1);
 }
 
+/**
+ * The steering help sees a wall coming: how hard to turn away from it, 0..1, below zero to the left. It looks where you are in a moment when you
+ * go on like this. Next to a drop the edge of the road counts, and where another road begins there is nothing in the way.
+ */
+function cushion(p: Car, t: Track, q: Path, v: number, R: Drive): number {
+  const T = R.wallSee, i = nearest(q, p.s), a = q.a[i], rel = turn(Math.atan2(p.vy, p.vx) - a); if (Math.abs(rel) > 1.5) return 0;
+  const far = nearest(q, p.s + v * T * 0.6), bend = (q.bend[i] + q.bend[far]) / 2, to = p.lat + v * Math.sin(rel) * T + ((v * p.yaw - v * v * bend) * T * T) / 2, right = to > 0;
+  const j = nearest(q, p.s + v * T), wide = (k: number) => q.half[k] + ((right ? q.rightOpen[k] : q.leftOpen[k]) ? -1.6 : (right ? q.right[k] : q.left[k]) - WIDE - 0.3), over = Math.abs(to) - Math.min(wide(i), wide(j));
+  if (over <= 0 || q.hole[i] || q.hole[j] || through(p, t)) return 0;
+  return clamp(over / R.wallSoft, 0, 1) * (right ? -1 : 1);
+}
+
 /** The most that the road bends from here to a moment further on. */
 function bendNear(q: Path, s: number, v: number): number { let most = 0; for (let d = 0; d <= 4 + v * 0.5; d += 5) most = Math.max(most, Math.abs(q.bend[nearest(q, s + d)])); return most; }
 
@@ -128,7 +146,8 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   if (cmd.help && !w.frozen && !spinning && !flying && cmd.gas) {
     const h = helping(p, q, v) * R.help, own = Math.abs(want);
     // Nobody steers: it still brings you round the corner, but it takes no risk there.
-    if (!p.drift && own < STEER_FROM) calm = Math.sqrt(R.calm / Math.max(1e-4, bendNear(q, p.s, v)));
+    // Whoever steers may go faster, but not so fast that the road is not wide enough. Drifting or boosting is up to you.
+    if (!p.drift && (own < STEER_FROM || (!cmd.boost && p.kick <= 0))) calm = Math.sqrt((own < STEER_FROM ? R.calm : R.calmHands) / Math.max(1e-4, bendNear(q, p.s, v)));
     // Hands off: it does most of it. Hands on: only a little, and in a drift almost nothing, because there you want to go sideways.
     // Whoever holds a key too long would swing from wall to wall, so the key does less when the nose points far enough away from the road.
     if (!p.drift && own) { const rel = turn(p.aim - spot(q, p.s + v * 0.35, far).a) * Math.sign(want), k = clamp((rel - R.helpFrom) / (R.helpMost - R.helpFrom), 0, 1); want *= 1 - k * (1 + BACK / Math.max(BACK, own)); }
@@ -138,12 +157,13 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   p.steer += clamp(want - p.steer, -rate * dt, rate * dt);
 
   // ---- drifting
+  if (p.spark < 0) { const n = stageAfter(p.spark), left = -p.spark - n - dt / R.exitTime; p.spark = left > 0 ? -n - left : 0; }
   const press = cmd.drift && !w.frozen && !spinning;
   if (!press) {
     if (p.drift) {
       const n = stageOf(R, p.spark);
       if (n) { p.kick = Math.max(p.kick, [0, R.kick1, R.kick2, R.kick3][n]); charge(p, R, [0, R.charge1, R.charge2, R.charge3][n] * C.charge); }
-      happened?.({ k: "drift", n }); p.drift = 0; p.spark = 0;
+      happened?.({ k: "drift", n }); p.drift = 0; p.spark = -n - 1;
     }
     p.held = false;
   } else if (!p.held) {
@@ -166,22 +186,30 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   else yaw = p.steer * Math.min(R.turnMost, (R.grip * C.grip * holds * (cmd.brake ? 1.12 : 1)) / Math.max(1, v)) * Math.min(1, v / 7);
   if (spinning) yaw = 0;
   if (flying) yaw *= R.airSteer;
-  p.yaw = yaw;
-  p.aim += yaw * dt;
+  // Letting go of a drift: the car comes straight by itself, so that a drift never ends in the wall.
+  const out = p.spark < 0 && !p.drift && !flying && !spinning ? -p.spark - stageAfter(p.spark) : 0;
+  if (out && cmd.help) { const off = turn(spot(q, p.s + v * 0.4, far).a - p.aim); yaw += clamp(off * R.exitTurn, -2.6, 2.6) * out; }
+  // And with the help on a wall pushes back before you are there. That costs speed, so whoever steers well is faster.
+  const soft = cmd.help && !w.frozen && !flying && !spinning && v > 14 ? cushion(p, t, q, v, R) : 0; let bent = soft * R.wallAway; yaw += bent;
+  p.yaw = yaw - bent;
+  p.aim += yaw * dt; bent *= dt;
 
   // ---- faster and slower
+  if (bent) { const c = Math.cos(bent), n = Math.sin(bent), x = p.vx; p.vx = x * c - p.vy * n; p.vy = x * n + p.vy * c; }
   const cos = Math.cos(p.aim), sin = Math.sin(p.aim);
   let f = p.vx * cos + p.vy * sin, l = p.vy * cos - p.vx * sin;
   const surged = p.surge > 0;
-  p.boosting = cmd.boost && !w.frozen && !spinning && p.power > (p.boosting ? 0 : R.boostFrom);
-  if (p.boosting) p.power = Math.max(0, p.power - R.boostUse * (surged ? R.surgeUse : 1) * dt);
+  const was2 = p.boosting; p.boosting = cmd.boost && !w.frozen && !spinning && p.power > (p.boosting ? 0 : R.boostFrom);
+  // Boost right after a drift with sparks: a push for free. Holding the key all the time never gets it.
+  if (p.boosting && !was2 && p.spark < -1) { const n = stageAfter(p.spark); p.kick += [0, R.snap1, R.snap2, R.snap3][n]; p.spark += n; happened?.({ k: "snap", n }); }
+  if (p.boosting) p.power = Math.max(0, p.power - R.boostUse * (surged ? R.surgeUse : 1) * (w.draft > 0.3 ? R.draftUse : 1) * w.use * dt);
   else if (cmd.gas && !w.frozen) p.power = Math.max(0, p.power - R.drain * dt);
   if (!w.frozen && !flying) {
-    const dirt = below === "grass" || below === "snow" ? R.grass : below === "sand" ? R.sand : below === "tarmac" && q.ground !== "tarmac" ? R.tarmac : 1, soft = p.boosting || p.kick > 0 ? dirt + (1 - dirt) * R.offBoost : dirt;
+    const dirt = below === "grass" || below === "snow" ? R.grass : below === "sand" ? R.sand : below === "tarmac" && q.ground !== "tarmac" ? R.tarmac : 1, keeps = p.boosting || p.kick > 0 ? dirt + (1 - dirt) * R.offBoost : dirt;
     // They come on top of each other, so that letting go of a drift is always felt.
-    const own = p.boosting ? R.boost + (surged ? R.surgeBoost : 0) : 0, extra = p.kick > 0 ? R.kick : 0, push = Math.max(own, extra) + R.both * Math.min(own, extra);
+    const own = p.boosting ? (R.boost + (surged ? R.surgeBoost : 0)) * strengthOf(R, p.power) : 0, extra = p.kick > 0 ? R.kick : 0, push = Math.max(own, extra) + R.both * Math.min(own, extra);
     let top = R.top * C.top * (1 + w.help) * w.slow * (p.power <= 0 ? R.emptyTop : 1) * (p.drift ? R.driftTop : 1) + (push + w.draft * R.draft + (w.wing ? R.wing : 0)) * w.slow;
-    top *= soft;
+    top *= keeps;
     if (spinning) top = Math.min(top, R.top * R.spinSlow);
     // Down is faster than up.
     f -= R.slope * dt * slopeOf(q, p.s);
@@ -190,11 +218,12 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
       p.power = Math.min(100, p.power + ((was * was - f * f) / 100) * R.chargeBrake * C.charge);
     } else if (!cmd.gas) f = Math.max(0, f - 6 * dt);
     else if (f < top) f = Math.min(top, f + Math.min(R.accel * C.accel * (push ? 1.7 : 1) * (p.bog > 0 ? 0.25 : 1), (top - f) * R.pull + 1.5) * dt);
-    else f = Math.max(top, f - (f - top) * (soft < 0.9 ? 2.6 : spinning ? 3.4 : R.fade) * dt - 1.2 * dt);
+    else f = Math.max(top, f - (f - top) * (keeps < 0.9 ? 2.6 : spinning ? 3.4 : R.fade) * dt - 1.2 * dt);
     if (w.draft > 0) p.power = Math.min(100, p.power + R.chargeDraft * w.draft * C.charge * dt);
     if (f > calm) f = Math.max(calm, f - R.calmBrake * dt);
+    if (soft && f > R.wallLeast) f = Math.max(R.wallLeast, f - Math.abs(soft) * R.wallCost * dt);
     // What the tyres pull straight again mostly becomes speed.
-    const grip = spinning ? 2.5 : R.hold + (R.driftHold - R.hold) * p.loose, keep = R.keep + (R.driftKeep - R.keep) * p.loose, was = Math.hypot(f, l);
+    const grip = spinning ? 2.5 : (R.hold + (R.driftHold - R.hold) * p.loose) * (1 + (R.exitGrip - 1) * out), keep = R.keep + (R.driftKeep - R.keep) * p.loose, was = Math.hypot(f, l);
     l *= Math.exp(-grip * dt);
     const now = Math.hypot(f, l);
     if (now > 0.1 && f > 0) { const k = (now + (was - now) * keep) / now; f *= k; l *= k; }
@@ -290,11 +319,13 @@ function edge(p: Car, t: Track, q: Path, R: Drive, dt: number, happened?: (h: Ha
   let go = p.vx * tx + p.vy * ty;
   // Almost straight into it: go on along the road and not back.
   if (Math.abs(go) < 0.25 * v) go = 0.25 * v;
-  go = Math.sign(go) * Math.max(Math.abs(go) * (1 - R.wallSlow * hard ** 1.25), v * R.wallKeep, Math.min(least, 0.96 * v));
+  go = Math.sign(go) * Math.max(Math.abs(go) * (1 - R.wallSlow * hard ** 1.25), hard < R.wallSkim ? Math.min(Math.abs(go), v * R.wallSlip) : 0, v * R.wallKeep, Math.min(least, 0.96 * v));
   p.vx = tx * go - nx * into * 0.12; p.vy = ty * go - ny * into * 0.12;
   const to = go >= 0 ? w.a : w.a + Math.PI, off = turn(to - sign * 0.03 - p.aim);
+  // A little away from it again, or a car would stick to it.
+  if (hard > 0.03) { p.vx -= nx * R.wallOff; p.vy -= ny * R.wallOff; }
   // Only when the nose points into the wall, and not when the tail touches it.
-  if (off * sign < 0) p.aim += off * (hard > 0.12 ? R.wallTurn : 0.12);
+  if (off * sign < 0) p.aim += off * (hard > R.wallSkim ? R.wallTurn : hard > 0.12 ? Math.min(1, R.wallTurn * 1.5) : 0.12);
   if (hard > 0.3 && v > 14) { p.drift = 0; p.spark = 0; }
   if (hard > 0.07 && v > 8) happened?.({ k: "wall", p: clamp(hard * 1.4 * Math.min(1, v / 40), 0, 1) });
 }

@@ -5,7 +5,8 @@ import { CHROME, Fleet, GLOSS, GLOW, Model, PLAIN, RUBBER, STEEL, type Stuff } f
 
 interface Soft { x: number; v: number; to(goal: number, dt: number): number }
 /** What a trailer and its load remember from picture to picture: springs, something that turns, and what was left of it. */
-export interface Mem { lean: Soft; bounce: Soft; a: Soft; b: Soft; c: Soft; spin: number; up: number; left: number; seen: number; /** Steams. */ hot: boolean; v: number; pull: number; seed: number; /** Where it was last drawn. */ at: THREE.Matrix4 }
+export interface Mem { lean: Soft; bounce: Soft; a: Soft; b: Soft; c: Soft; spin: number; up: number; left: number; seen: number; /** Steams. */ hot: boolean; v: number; pull: number; seed: number; /** Where it was last drawn. */ at: THREE.Matrix4;
+  /** Who has it, how it hangs behind them, and how it still has to come over after somebody took it. */ who: string; x: number; y: number; dir: number; pitch: Soft; over: { x: number; y: number; a: number; t: number; long: number; back: boolean } | null }
 /** What a load looks like at this moment. */
 export interface LoadPose {
   /** Where its trailer is. */ at: THREE.Matrix4;
@@ -47,6 +48,8 @@ function giraffe(max: number): Kit {
   return { parts: [body, legs, link, head, mask, cap, pom, bed, zed, bubble, sweat], put(p) {
     const m = p.mem, panic = p.awake > 0 ? 1 : 0, stir = clamp((p.mood - 0.25) / 0.7), up = m.a.to(panic ? 1 : stir * 0.2, p.dt), loose = m.b.to(p.sway + m.bounce.x * 4, p.dt), breath = Math.sin(p.t * 1.9 + m.seed), calm = clamp(1 - up * 1.6), wild = Math.sin(p.t * 9 + m.seed) * panic;
     bed.put(at(p, -3.95, FLOOR - 0.02, 0));
+    // It got up, so only its bed is left.
+    if (p.left <= 0) return;
     body.put(at(p, -3.3 + wild * 0.05, FLOOR + 0.16 + Math.abs(wild) * 0.22, p.sway * 0.12, Math.PI, 0, -p.sway * 0.1).multiply(O.makeScale(1, 1 + breath * 0.045 * calm, 1 + breath * 0.02 * calm)));
     for (let i = 0; i < 4; i++) { const front = i < 2, side = i % 2 ? 1 : -1, kick = panic * Math.sin(p.t * 19 + i * 1.7); legs.put(at(p, front ? -4.5 : -2.7, FLOOR + 0.42 + Math.max(0, kick) * 0.5, side * (0.86 + p.sway * 0.05), front ? Math.PI - side * 0.3 : side * 0.35 + Math.PI, kick * 0.75, 0)); }
     // From the shoulder to the pillow, or straight up when it wakes
@@ -79,6 +82,16 @@ function golden(max: number): Kit {
     if (p.far < 110) for (let i = 0; i < 4; i++) { const k = (p.t * 0.9 + i * 0.27) % 1, a = i * 2.4 + Math.floor(p.t * 0.9 + i * 0.27) * 1.9; at(p, MID + Math.cos(a) * 1.5, y + 1 + ((i * 1.7 + a) % 4.6), Math.sin(a) * 1.3); glint.put(faceEye(M, Math.sin(k * Math.PI) * 1.2)); }
   } };
 }
+/** The same giraffe, but on its feet and with its nightcap still on. `up` is how far it has got up, and `duck` how low it holds its head, because doors are not made for giraffes. */
+function walker(max: number): { parts: Fleet[]; put(p: LoadPose, up: number, duck: number): void } {
+  const c = C.TAN, body = new Fleet((m) => C.standing(m, c), max), link = new Fleet((m) => C.link(m, c), max * 7, ALWAYS), head = new Fleet((m) => C.giraffeHead(m, c), max, ALWAYS), cap = new Fleet(C.nightcap, max, ALWAYS), pom = new Fleet(C.pompom, max, { ...ALWAYS, shadow: false });
+  return { parts: [body, link, head, cap, pom], put(p, up, duck) {
+    const y = FLOOR - 1.5 * (1 - up), sway = Math.sin(p.t * 13), pop = 1 + Math.sin(up * Math.PI) * 0.25;
+    body.put(at(p, MID, y, 0, Math.PI, 0, sway * 0.07).multiply(O.makeScale(1, pop, 1)));
+    const hx = MID - 1.5 - duck * 2.1, hy = y + (5.4 - duck * 2.9) * (0.4 + 0.6 * up), hz = sway * 0.4 * (1 - duck); V.set(MID - 0.95, y + 2.85, sway * 0.1); D.set(hx, hy, hz); A.set(MID - 1.5 - duck * 0.4, y + 3.7 - duck * 0.5, 0); B.set(hx + 0.35 + duck * 0.5, hy - 1 + duck * 1.2, hz * 0.4); neck(link, p, 6, 1.05, 0.8, "#ffffff");
+    H.copy(at(p, hx, hy - 0.1, hz, Math.PI + sway * 0.3 * (1 - duck), 0.05, sway * 0.1, 1.12)); head.put(H); cap.put(on(H, -0.28, 0.86, 0, 0, 0.42)); pom.put(on(H, -0.98, 1.42, 0.34, 0, -0.42 + sway * 0.5, 0));
+  } };
+}
 /** Five floors that shear over each other, and a face that knows it. What falls off starts at the top. */
 function jelly(color: string, max: number): Kit {
   const plate = new Fleet((m) => m.of(GLOSS).tube("#f6f2ff", 0, 0.06, 0, 1.3, 0.12, "y", 24, 1.44), max, { shadow: false }), look = { transparent: true, opacity: 0.84 } as const;
@@ -88,7 +101,7 @@ function jelly(color: string, max: number): Kit {
   return { parts: [plate, floor, cherry, calm, panic], put(p) {
     const m = p.mem, n = Math.max(1, Math.round(p.left * 5)), lean = p.sway + m.b.to(m.bounce.x * 3 - m.pull * 0.0, p.dt), nod = m.a.to(-m.pull * 0.035, p.dt), puff = Math.sin(p.t * 3 + m.seed) * 0.02 + m.c.to(m.bounce.x * 0.6, p.dt), h = 0.58 * (1 + puff);
     plate.put(at(p, MID, FLOOR, 0)); let z = 0, x = 0, y = FLOOR + 0.12;
-    const worried = Math.abs(lean) > 0.55 || p.left < 0.25;
+    const worried = Math.abs(lean) > 0.55 || p.left < 0.42;
     for (let i = 0; i < n; i++) {
       const s = 1 - i * 0.115, tz = lean * 0.11 * i, tx = -nod * 0.1 * i, w = 1 - puff * 0.5 + Math.sin(p.t * 11 + i * 1.3) * 0.012 * (1 + Math.abs(lean) * 3);
       M.copy(p.at).multiply(O.makeTranslation(MID + x, y, z)).multiply(O.makeRotationX(tz)).multiply(O.makeRotationZ(tx)); H.copy(M); floor.put(M.multiply(O.makeScale(s * w, 1 + puff, s * w)), tint.copy(base).offsetHSL(i * 0.028, 0, i * 0.035));
@@ -182,6 +195,7 @@ export class Loads {
   readonly obj = new THREE.Group();
   /** Something fell off: which kind it looks like, how many pieces, where the trailer is, and what it remembers. */
   onLoss: (looks: string, color: string, n: number, at: THREE.Matrix4, m: Mem) => void = () => {};
+  private walkers: ReturnType<typeof walker> | null = null;
   private kits = new Map<string, Kit>(); private made = ""; private defs: Record<string, LoadDef> = {};
   /** Builds a shape for every kind of load in the settings. */
   set(defs: Record<string, LoadDef>, max = 30): void {
@@ -205,5 +219,7 @@ export class Loads {
     if (p.left > m.left + 0.02) m.left = p.left; const piece = d.looks === "jelly" ? 0.2 : 0.09, n = Math.floor((m.left - p.left) / piece + 1e-3); if (n > 0) { m.left -= n * piece; this.onLoss(d.looks, d.loadColor, Math.min(4, n), p.at, m); }
     kit.put(p);
   }
-  end(): void { for (const k of this.kits.values()) for (const p of k.parts) p.end(); }
+  /** A giraffe that gets out of its bed and goes in on its own feet. */
+  walk(p: LoadPose, up: number, duck: number): void { if (!this.walkers) { this.walkers = walker(6); for (const f of this.walkers.parts) this.obj.add(...f.meshes); } this.walkers.put(p, up, duck); }
+  end(): void { for (const k of this.kits.values()) for (const p of k.parts) p.end(); if (this.walkers) for (const p of this.walkers.parts) p.end(); }
 }

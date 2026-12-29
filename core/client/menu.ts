@@ -1,5 +1,6 @@
 import { MAX_PLAYERS, TEAM_NAMES } from "../shared/config.ts";
 import { compare } from "../shared/fair.ts";
+import { SHIP } from "../shared/ship.ts";
 import type { Store } from "../shared/store.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { words } from "./admin.ts";
@@ -33,6 +34,8 @@ export interface MenuActions {
   /** What you do on the floor of the lobby, for the others to see. */
   lobby?(m: Said): void;
   onLobby?(f: (id: string, m: Said) => void): void;
+  /** Goes to your ship while you wait, when it runs on this computer. */
+  ship?: { there(): boolean; visit(): void };
 }
 
 type Level = { name: string };
@@ -224,7 +227,7 @@ export class Menu {
   /** The floor moves on, also when the game has nothing new to tell. */
   private frame = (): void => {
     requestAnimationFrame(this.frame);
-    const l = this.lounge!; if (!l.shown && !l.leaving) { l.sleep(); return; } if (document.hidden) return;
+    const l = this.lounge!; if (!l.shown && !l.leaving) { l.sleep(); return; } if (document.hidden || document.body.classList.contains("aboard-ship")) return;
     l.draw();
     if (!l.shown || !this.floating) return;
     // The names float over the heads, and make room for each other.
@@ -348,7 +351,7 @@ export class Menu {
 
     // ---- the big button, and what you can do while you wait
     const guests = people.filter((p) => !p.host), ready = guests.filter((p) => p.ready).length;
-    this.part("go", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, self.name, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[self.cls]?.name], () => {
+    this.part("go", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, self.name, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[self.cls]?.name, this.act.ship?.there()], () => {
       if (pause) return [];
       const big = (label: string, onclick: () => void, on = false) => el("button", { className: "candy big" + (on ? " on" : " gold"), onclick: press(onclick) }, label);
       const [say, main] = !lobby ? ["A match is going on", big("Join match", () => act.enter())]
@@ -357,6 +360,7 @@ export class Menu {
       const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
       return [el("button", { className: "self", ariaLabel: "Change character", tip: "Change character", onclick: press(() => this.turn("dress")) }, face(colorOf(self), skinOf(content, self)), el("b", {}, "My look")),
         el("button", { className: "self gear", tip: many ? this.opts.classes ?? "Change class" : "Settings", onclick: press(() => this.turn("settings")) }, icon(many ? EMOTE_ICONS.cheer : GEAR), el("b", {}, many ? content.classes[self.cls]?.name ?? "Class" : "Settings")),
+        ...(this.act.ship?.there() ? [el("button", { className: "self aboard", tip: { name: "My ship", text: "Go aboard while you wait. You are back when the match starts." }, onclick: press(() => this.act.ship!.visit()) }, el("img", { src: GAMES[SHIP].image, alt: "" }), el("b", {}, "My ship"))] : []),
         ...(this.lounge ? [el("div", { className: "emotes" }, ...EMOTES.map((e, i) => el("button", { className: "emote", ariaLabel: e, tip: { name: e[0].toUpperCase() + e.slice(1), key: String(i + 1) }, onclick: () => this.lounge!.emote(e) }, icon(EMOTE_ICONS[e]))))] : []),
         el("div", { className: "start" }, el("p", {}, say), main)];
     });

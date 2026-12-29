@@ -4,6 +4,7 @@ import { software } from "../../../core/client/device.ts";
 import { bevel, puck } from "../../../core/client/surface.ts";
 import { buttonAt, buttonsFor, seatAt } from "../move.ts";
 import { AIR } from "./air.ts";
+import { Sign, farSide, floorPicture } from "./inside.ts";
 import { G, drawn, mat, paint, put, still } from "./shapes.ts";
 import { Meter } from "./meter.ts";
 import { release } from "./release.ts";
@@ -18,14 +19,14 @@ function rod(to: THREE.Object3D, m: THREE.Material, a: [number, number, number],
   const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), o = put(to, T, m, 0, 0, 0, [r, d.length(), r], shadow); o.position.copy(p).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return o;
 }
 /** What there is to see at one wheel. */
-export interface SeatLook { color: string; /** How full the wheel is. */ charge: number; /** Nobody can pull them out yet. */ safe: boolean; pull: number; puller: string; steer: number; /** Which way it leans, from -1 to 1. */ lean: number }
-export interface Mood {
+export interface SeatLook { color: string; /** How full the wheel is. */ charge: number; /** Nobody can pull them out yet. */ safe: boolean; /** The driver winds up for a swing to this side. */ wind: number; pull: number; puller: string; steer: number; /** Which way it leans, from -1 to 1. */ lean: number }
+export interface Mood { eye: THREE.Quaternion;
   speed: number; /** The buttons that are lit, and the one that was pressed. */ lit: readonly number[]; pressed: number;
-  /** How hard it brakes, from 0 to 1. */ brake: number; seats: readonly SeatLook[];
+  /** How much the button gives, from 0 to 1. */ heat: number; /** How hard it brakes, from 0 to 1. */ brake: number; seats: readonly SeatLook[];
   /** The walls at the side are gone. */ open: boolean; /** Colour of whoever holds each pole, or "". */ holders: readonly string[]; /** Hold on, everybody! */ alarm: boolean; ice: boolean;
 }
 interface Button { group: THREE.Group; box: THREE.Group; top: THREE.Mesh; glow: THREE.MeshStandardMaterial; ring: THREE.Mesh; beam: THREE.Mesh; push: number; up: number }
-interface Place { wheel: THREE.Group; charge: Meter; pull: Meter; arrow: THREE.Mesh; empty: THREE.Mesh; at: number; dir: number }
+interface Place { wheel: THREE.Group; grown: number; charge: Meter; pull: Meter; arrow: THREE.Mesh; empty: THREE.Mesh; at: number; dir: number }
 
 /**
  * The last bus, after its roof blew off. A wide wooden floor, yellow poles, straps on a rail, a wheel that everybody wants, and red buttons.
@@ -40,29 +41,39 @@ export class Bus {
   readonly light = new THREE.SpotLight("#ffe0a4", 0, 60, 0.62, 0.75, 1.15);
   /** Leaning forward and to the right, on springs, and the same for the straps. */
   private nose = 0; private noseV = 0; private tip = 0; private tipV = 0; private sx = 0; private svx = 0; private sy = 0; private svy = 0; shout = 0;
-  constructor() { this.obj.add(this.deck); this.deck.position.y = FLOOR; }
+  readonly sign = new Sign(); private stems = new THREE.Group(); private grown = 1; private grownV = 0; private sprouts = 9;
+  /** The driver throws the wheel around: the harder, the further it tips and the higher the rings fly. */
+  kick(way: number, power: number): void { this.tipV += way * power * power * 3.4; this.svy += way * power * 11; }
+  /** How far the bus leans over, for what slides on its floor. */
+  get leaning(): number { return this.tip; }
+  /** All poles jump out of the floor. */
+  sprout(): void { this.grown = this.grownV = this.sprouts = 0; }
+  constructor() { this.deck.add(this.sign.obj); this.sign.say("13  NOWHERE"); this.obj.add(this.deck); this.deck.position.y = FLOOR; }
+
+  private torn = 0; private beat = 0;
+  /** A wheel for whoever took it along. The bus gets another one when somebody sits down. */
+  spare(): THREE.Group { const o = new THREE.Group(), w = this.places[0]?.wheel.clone(); if (w) { w.position.set(0, 0, 0); w.rotation.set(0, 0, 1); w.scale.setScalar(1); w.visible = true; o.add(w); } this.torn = 1.3; return o; }
 
   /** Builds it again when it has another size. */
   build(long: number, wide: number, poles: readonly (readonly [number, number])[], wheels: number): void {
     const key = `${long} ${wide} ${wheels} ${poles.join()}`; if (key === this.made) return; this.made = key;
     for (const o of [...this.deck.children, ...this.obj.children.filter((c) => c !== this.deck)]) if (!o.userData.hero) { release(o); o.removeFromParent(); }
-    this.wheels = []; this.straps = []; this.buttons = []; this.rings = []; this.walls = []; this.lids = []; this.places = []; this.brows = []; this.driver = new THREE.Group(); this.head = new THREE.Group();
+    this.wheels = []; this.straps = []; this.buttons = []; this.rings = []; this.walls = []; this.lids = []; this.places = []; this.brows = []; this.stems = new THREE.Group(); this.driver = new THREE.Group(); this.head = new THREE.Group();
     const D = this.deck, f = new THREE.Group(), hx = long / 2, hy = wide / 2, NOSE = 1.75;
-    const red = mat("#d2413a", { rough: 0.32 }), deep = mat("#8f2830", { rough: 0.4 }), cream = mat("#f6e8c8", { rough: 0.4 }), dark = mat("#221f2e", { rough: 0.5 }), chrome = mat("#d3d6e2", { metal: 0.8, rough: 0.22 }), wood = mat("#b98a5c"), wood2 = mat("#a87a4e"), pole = mat("#f2b83c", { rough: 0.35 }), rubber = mat("#38344a");
+    const red = mat("#d2413a", { rough: 0.32 }), deep = mat("#8f2830", { rough: 0.4 }), cream = mat("#f6e8c8", { rough: 0.4 }), dark = mat("#221f2e", { rough: 0.5 }), chrome = mat("#d3d6e2", { metal: 0.8, rough: 0.22 }), slab = mat("#6d889e"), pole = mat("#f2b83c", { rough: 0.35 }), rubber = mat("#38344a");
     D.add(f);
     // Below the floor
     put(f, bevel(long + 0.1, 0.62, wide + 0.12, 0.16), red, 0, -0.36, 0); put(f, bevel(long + 0.2, 0.1, wide + 0.24, 0.04), cream, 0, -0.06, 0); put(f, bevel(long - 0.2, 0.3, wide - 0.1, 0.08), deep, 0, -0.72, 0);
-    // Planks, with a rubber path in the middle
-    const n = Math.round(wide / 0.42); for (let i = 0; i < n; i++) put(f, bevel(long - 0.06, 0.06, wide / n - 0.03, 0.02), i % 2 ? wood : wood2, 0, 0.0, -hy + ((i + 0.5) * wide) / n);
-    for (const s of [-1, 1]) put(f, B, cream, 0, 0.032, s * 0.62, [long - 1.8, 0.006, 0.05], false);
+    const seats = Array.from({ length: wheels }, (_, i) => seatAt(i, long)), picture = floorPicture(long, wide, seats), cover = new THREE.MeshStandardMaterial({ map: picture, roughness: 0.55 }); put(f, bevel(long - 0.02, 0.06, wide - 0.02, 0.02), slab, 0, 0, 0);
+    const floor = put(D, new THREE.PlaneGeometry(long - 0.04, wide - 0.04).rotateX(-Math.PI / 2), cover, 0, 0.034, 0, 1, false); floor.userData.free = () => { picture.dispose(); cover.dispose(); floor.geometry.dispose(); };
     // Low walls. They come off in the end.
     for (const s of [-1, 1]) {
-      const w = new THREE.Group(), gap = 1.3;
+      const w = new THREE.Group(), gap = 1.3; if (s < 0) { farSide(w, long, 0); w.position.set(0, 0, -hy - 0.02); D.add(still(w, true)); this.walls.push({ o: w, side: s, v: new THREE.Vector3(), gone: 0 }); continue; }
       for (const k of [-1, 1]) { const l = hx - gap, x = k * (gap + l / 2); put(w, bevel(l, 0.42, 0.13, 0.05), red, x, 0.2, 0); put(w, bevel(l + 0.04, 0.09, 0.2, 0.04), cream, x, 0.44, 0); for (let i = 0; i < 3; i++) put(w, bevel(0.1, 0.4, 0.1, 0.03), red, x + (i - 1) * l * 0.42, 0.62 - i * 0.05, 0); }
       const name = put(w, new THREE.PlaneGeometry(Math.min(3.9, hx - gap - 0.2), 0.42), new THREE.MeshStandardMaterial({ map: SIDE, transparent: true, roughness: 0.4, emissive: "#f6e8c8", emissiveMap: SIDE, emissiveIntensity: 0.45 }), -(gap + (hx - gap) / 2), 0.2, s * 0.075, 1, false); name.rotation.y = s > 0 ? 0 : Math.PI;
       w.position.set(0, 0, s * (hy + 0.02)); D.add(w); this.walls.push({ o: w, side: s, v: new THREE.Vector3(), gone: 0 });
     }
-    for (const s of [-1, 1]) for (const e of [-1, 1]) { put(f, bevel(0.3, 0.5, 0.3, 0.08), red, e * (hx - 0.1), 0.2, s * (hy - 0.1)); put(f, S, mat("#ffb347", { glow: 1 }), e * (hx - 0.1), 0.5, s * (hy - 0.1), [0.1, 0.08, 0.1], false); }
+    for (const s of [1]) for (const e of [-1, 1]) { put(f, bevel(0.3, 0.5, 0.3, 0.08), red, e * (hx - 0.1), 0.2, s * (hy - 0.1)); put(f, S, mat("#ffb347", { glow: 1 }), e * (hx - 0.1), 0.5, s * (hy - 0.1), [0.1, 0.08, 0.1], false); }
     // The nose, with the driver in front of everybody
     put(f, bevel(NOSE, 0.72, wide * 0.92, 0.22), red, hx + NOSE / 2 - 0.05, -0.38, 0); put(f, bevel(NOSE - 0.1, 0.08, wide * 0.93, 0.03), cream, hx + NOSE / 2 - 0.05, -0.02, 0); put(f, bevel(0.24, 0.24, wide * 0.96, 0.09), chrome, hx + NOSE, -0.68, 0);
     put(f, bevel(0.5, 0.28, wide * 0.8, 0.08), dark, hx + NOSE - 0.42, 0.1, 0);
@@ -75,12 +86,13 @@ export class Bus {
     }
     // Poles, straps on a rail along both sides of the middle
     poles.forEach(([x, y]) => {
-      rod(f, pole, [x, 0, y], [x, 2.2, y], 0.085, true); put(f, S, pole, x, 2.24, y, 0.15); put(f, G.coin, chrome, x, 0.05, y, [0.17, 0.07, 0.17]);
+      const P = this.stems; rod(P, pole, [x, 0, y], [x, 2.2, y], 0.095, true); put(P, S, pole, x, 2.24, y, 0.17); for (const h of [0.5, 1.75]) put(P, G.coin, cream, x, h, y, [0.115, 0.1, 0.115], false); put(f, G.coin, chrome, x, 0.05, y, [0.2, 0.08, 0.2]);
       const ring = put(D, new THREE.RingGeometry(0.46, 0.58, 36).rotateX(-Math.PI / 2), paint("#ffffff", 0.3).clone(), x, 0.05, y, 1, false); this.rings.push(ring);
     });
+    D.add(still(this.stems, true));
     for (const s of [-1]) {
-      const z = s * hy * 0.96; for (const e of [-1, 1]) rod(f, chrome, [e * (hx - 0.3), 0, z], [e * (hx - 0.3), 2.5, z], 0.035); rod(f, chrome, [-hx + 0.3, 2.5, z], [hx - 0.3, 2.5, z], 0.026);
-      const k = Math.floor(long / 1.5); for (let i = 0; i < k; i++) { const g = new THREE.Group(); put(g, B, rubber, 0, -0.17, 0, [0.03, 0.34, 0.05], false); put(g, G.ring, cream, 0, -0.42, 0, [0.12, 0.3, 0.12], false).rotation.x = Math.PI / 2; g.position.set(-hx + 0.9 + (i * (long - 1.8)) / Math.max(1, k - 1), 2.5, z); D.add(g); this.straps.push(g); }
+      const z = s * hy * 0.98; for (const e of [-1, 1]) rod(f, chrome, [e * (hx - 0.12), 0, z], [e * (hx - 0.12), 2.5, z], 0.04); rod(f, chrome, [-hx + 0.3, 2.5, z], [hx - 0.3, 2.5, z], 0.026);
+      const k = Math.floor(long / 1.5); for (let i = 0; i < k; i++) { const g = new THREE.Group(); put(g, B, rubber, 0, -0.17, 0, [0.05, 0.34, 0.08], false); put(g, G.ring, cream, 0, -0.45, 0, [0.16, 0.4, 0.16], false).rotation.x = Math.PI / 2; g.position.set(-hx + 0.9 + (i * (long - 1.8)) / Math.max(1, k - 1), 2.5, z); D.add(g); this.straps.push(g); }
     }
     // The wheels lift with the body when the bus tips forward under braking.
     this.frontWheel.set(hx - 0.6, hy - 0.05);
@@ -97,14 +109,14 @@ export class Bus {
     // The wheel, and a worn seat behind it. The second one looks out of the back.
     for (let i = 0; i < wheels; i++) {
       const [x, y] = seatAt(i, long), dir = i ? -1 : 1, plush = mat("#3f7a6c"), back = mat("#d98a3a");
-      put(f, puck(0.5, 0.1, 0.05, 28), chrome, x, 0.07, y); put(f, T, chrome, x, 0.2, y, [0.11, 0.3, 0.11]); put(f, bevel(0.66, 0.18, 0.8, 0.09), plush, x - dir * 0.05, 0.4, y); put(f, bevel(0.14, 0.52, 0.8, 0.07), back, x - dir * 0.42, 0.66, y);
-      rod(f, dark, [x + dir * 0.82, 0, y], [x + dir * 0.56, 0.86, y], 0.055); put(f, bevel(0.24, 0.5, 1.5, 0.08), dark, x + dir * 0.94, 0.25, y);
+      put(f, puck(0.78, 0.2, 0.07, 32), deep, x, 0.1, y); put(f, puck(0.68, 0.22, 0.07, 32), mat("#ffc93d", { rough: 0.4 }), x, 0.2, y); put(f, T, chrome, x, 0.42, y, [0.12, 0.3, 0.12]); put(f, bevel(0.68, 0.2, 0.84, 0.09), plush, x - dir * 0.05, 0.64, y); put(f, bevel(0.16, 0.6, 0.84, 0.07), back, x - dir * 0.42, 0.94, y); put(f, bevel(0.12, 0.2, 0.4, 0.06), plush, x - dir * 0.42, 1.3, y);
+      rod(f, dark, [x + dir * 0.86, 0, y], [x + dir * 0.58, 1.1, y], 0.06); put(f, bevel(0.24, 0.62, 1.5, 0.08), dark, x + dir * 0.96, 0.31, y); for (const [k, z] of [-0.45, 0, 0.45].entries()) put(f, G.coin, mat(["#7fe8ff", "#ffcf4a", "#ff6a5a"][k], { glow: 0.6 }), x + dir * 0.95, 0.63, y + z, [0.12, 0.05, 0.12], false);
       const w = new THREE.Group(); put(w, G.ring, dark, 0, 0, 0, [0.4, 0.62, 0.4]); put(w, B, dark, 0, 0, 0, [0.74, 0.05, 0.08], false); put(w, B, dark, 0, 0, 0, [0.08, 0.05, 0.4], false); put(w, G.coin, mat("#ffcf4a", { glow: 0.6 }), 0, 0.03, 0, [0.12, 0.08, 0.12], false);
-      w.position.set(x + dir * 0.5, 0.94, y); w.rotation.order = "ZYX"; w.rotation.z = dir * 0.85; D.add(w);
-      const charge = new Meter(D, 1.06, 0.2, 0.45), pull = new Meter(D, 1.4, 0.2, 0), empty = put(D, new THREE.CylinderGeometry(0.7, 0.55, 5, 24, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: BEAM }), x, 0.3, y, 1, false);
-      charge.obj.position.set(x, 0.06, y); pull.obj.position.set(x, 0.07, y);
+      w.position.set(x + dir * 0.5, 1.2, y); w.rotation.order = "ZYX"; w.rotation.z = dir * 0.85; D.add(w);
+      const charge = new Meter(D, 1.06, 0.2, 0.45), pull = new Meter(D, 0.78, 0.26, 0.7), empty = put(D, new THREE.CylinderGeometry(0.7, 0.55, 5, 24, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: BEAM }), x, 0.3, y, 1, false);
+      charge.obj.position.set(x, 0.06, y); pull.obj.position.set(x - dir * 0.05, 1.98, y); pull.obj.renderOrder = 8; (pull.obj.material as THREE.ShaderMaterial).depthTest = false;
       const arrow = put(D, lanes(wheels > 1 ? 3 : 4, (wheels > 1 ? 0.46 : 0.8) * long), new THREE.MeshBasicMaterial({ map: ARROW, transparent: true, opacity: 0, depthWrite: false }), 0, 0.06, 0, 1, false);
-      this.places.push({ wheel: w, charge, pull, arrow, empty, dir, at: wheels > 1 ? dir * long * 0.24 : 0 });
+      this.places.push({ wheel: still(w), grown: 1, charge, pull, arrow, empty, dir, at: wheels > 1 ? dir * long * 0.24 : 0 });
     }
     this.ice = put(D, new THREE.PlaneGeometry(long - 0.1, wide - 0.1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#bfe6ff", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.62, depthWrite: false }), 0, 0.045, 0, 1, false); this.ice.receiveShadow = true; this.ice.visible = false;
     // An arrow on the floor, as soon as the bell rings.
@@ -126,28 +138,30 @@ export class Bus {
     h.position.set(0.06, 0.7, 0); d.add(h); d.position.set(x, 0.28, z); d.scale.setScalar(1.12); this.deck.add(d);
   }
   update(m: Mood, dt: number, now: number): void {
-    const h = Math.min(dt, 0.03), F = m.brake, side = m.seats.reduce((n, q) => n + q.lean, 0) / Math.max(1, m.seats.length) * (m.seats.length > 1 ? 1.3 : 1), [, wide] = this.made.split(" ").map(Number);
+    const h = Math.min(dt, 0.03), F = m.brake, side = m.seats.reduce((n, q) => n + q.lean, 0) / Math.max(1, m.seats.length) * (m.seats.length > 1 ? 1.3 : 1), wind = m.seats.reduce((n, q) => n + q.wind, 0) / Math.max(1, m.seats.length), [, wide] = this.made.split(" ").map(Number);
     for (const w of this.wheels) w.rotation.z -= (m.speed / 0.52) * dt;
     // The bus tips. The camera never does.
-    this.noseV += ((-F * 0.17 - this.nose) * 130 - this.noseV * 11) * h; this.nose += this.noseV * h;
-    this.tipV += ((side * 0.26 - this.tip) * 150 - this.tipV * 12) * h; this.tip += this.tipV * h;
+    this.noseV += ((-F * 0.17 - this.nose) * 130 - this.noseV * 11) * h; this.nose += this.noseV * h; this.sign.update(dt); this.torn = Math.max(0, this.torn - dt);
+    if ((this.sprouts += dt) < 4) { this.grownV += ((this.sprouts > 0.25 ? 1 : 0) - this.grown) * 190 * h - this.grownV * 11 * h; this.grown = Math.max(0.01, this.grown + this.grownV * h); this.stems.scale.y = this.grown; } else this.stems.scale.y = 1;
+    this.tipV += ((side * 0.34 - wind * 0.1 - this.tip) * 170 - this.tipV * 10) * h; this.tip += this.tipV * h;
     this.deck.rotation.z = this.nose + Math.sin(now * 2.1) * 0.004; this.deck.rotation.x = this.tip + Math.sin(now * 1.3) * 0.005;
     this.deck.position.y = FLOOR + Math.sin(now * 31) * 0.005 + Math.abs(Math.sin(now * 2.3)) ** 8 * 0.04 + Math.abs(this.nose) * this.frontWheel.x + Math.abs(this.tip) * this.frontWheel.y;
     this.svx += ((F * 1.25 - this.sx) * 70 - this.svx * 5) * h; this.sx += this.svx * h; this.svy += ((side * 1.25 - this.sy) * 70 - this.svy * 5) * h; this.sy += this.svy * h;
     this.straps.forEach((s, i) => { s.rotation.z = this.sx + Math.sin(now * 3 + i) * 0.05; s.rotation.x = -this.sy + Math.sin(now * 2.4 + i * 2) * 0.05; });
+    this.beat += dt * (8 + m.heat * 22);
     this.buttons.forEach((b, i) => {
-      const lit = m.lit.includes(i), hit = m.pressed === i, beat = 0.5 + 0.5 * Math.sin(now * 9);
+      const lit = m.lit.includes(i), hit = m.pressed === i, beat = 0.5 + 0.5 * Math.sin(this.beat);
       b.push = ease(b.push, hit ? 1 : 0, 30, dt); b.up = ease(b.up, lit || hit ? 1 : 0, 12, dt); b.top.scale.y = 0.75 - b.push * 0.5;
-      b.glow.emissiveIntensity = hit ? 1.5 : lit ? 0.6 + beat * 0.55 : 0; b.glow.color.set(lit || hit ? "#e01b10" : "#8a2f2c"); b.box.scale.setScalar(0.72 + b.up * (0.5 + (lit ? beat * 0.12 : 0)));
-      (b.ring.material as THREE.MeshBasicMaterial).opacity = b.up * (lit ? 0.6 + beat * 0.35 : 0.3); b.ring.scale.setScalar(0.6 + b.up * 0.4);
+      b.glow.emissiveIntensity = hit ? 1.5 : lit ? 0.6 + beat * (0.5 + m.heat * 0.7) : 0; b.glow.color.set(lit || hit ? "#e01b10" : "#8a2f2c"); b.box.scale.setScalar(0.72 + b.up * (0.5 + (lit ? beat * 0.12 + m.heat * 0.34 : 0)));
+      (b.ring.material as THREE.MeshBasicMaterial).opacity = b.up * (lit ? 0.6 + beat * 0.35 : 0.3); b.ring.scale.setScalar(0.6 + b.up * (0.4 + (lit ? m.heat * 0.3 : 0)));
       const l = b.beam.material as THREE.MeshBasicMaterial; l.opacity = ease(l.opacity, lit ? 0.75 : 0, 14, dt); b.beam.visible = l.opacity > 0.01;
     });
     this.places.forEach((p, i) => {
       const q = m.seats[i]; if (!q) return;
-      p.wheel.rotation.y = -q.steer * p.dir;
+      p.wheel.rotation.y = -q.steer * p.dir; p.grown = ease(p.grown, this.torn > 0 && !q.color ? 0 : 1, this.torn > 0 && !q.color ? 60 : 9, dt); p.wheel.visible = p.grown > 0.03; p.wheel.scale.setScalar(p.grown);
       // Full and red: come closer and you fly. Empty and green: now!
       p.charge.obj.visible = !!q.color; if (q.color) p.charge.set(Math.max(0.02, q.charge), q.safe ? "#8fc4ff" : q.charge > 0.97 ? "#ff4030" : q.charge > 0.5 ? "#ff9a3c" : "#6dff7a", q.charge > 0.97 ? 1.3 + Math.sin(now * 20) * 0.35 : 1.25);
-      p.pull.obj.visible = q.pull > 0.02; if (p.pull.obj.visible) p.pull.set(q.pull, q.puller, 1.7);
+      p.pull.obj.visible = q.pull > 0.02; if (p.pull.obj.visible) { p.pull.set(q.pull, q.puller, 1.5); p.pull.obj.quaternion.copy(this.deck.getWorldQuaternion(QA).invert()).multiply(m.eye).multiply(QB); p.pull.obj.scale.setScalar(0.78 + (q.pull > 0.6 ? Math.sin(now * 26) * 0.05 : 0)); }
       const e = p.empty.material as THREE.MeshBasicMaterial; e.opacity = ease(e.opacity, q.color ? 0 : 0.55 + Math.sin(now * 8) * 0.2, 10, dt); p.empty.visible = e.opacity > 0.02;
       const a = p.arrow.material as THREE.MeshBasicMaterial, on = Math.abs(q.lean) > 0.05 && !m.alarm && !F; a.opacity = ease(a.opacity, on ? 0.8 : 0, on ? 20 : 34, dt); p.arrow.visible = a.opacity > 0.02;
       if (on) { const w = Math.sign(q.lean); a.color.set(q.color || "#ffd98a").multiplyScalar(1.4); p.arrow.rotation.y = -w * Math.PI / 2; p.arrow.position.set(p.at, 0.062, w * ((now * 3) % 0.7)); p.arrow.scale.set(wide * 0.5, 1, 1); }
@@ -169,6 +183,7 @@ export class Bus {
     this.light.intensity = 40 + AIR.night.value * 66;
   }
 }
+const QA = new THREE.Quaternion(), QB = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const BEAM = drawn(64, (g, s) => { const l = g.createLinearGradient(0, 0, 0, s); l.addColorStop(0, "#0000"); l.addColorStop(1, "#ffffffcc"); g.fillStyle = l; g.fillRect(0, 0, s, s); });
 /** Arrows next to each other over this many metres. */
 function lanes(n: number, long: number): THREE.BufferGeometry { return mergeGeometries(Array.from({ length: n }, (_, i) => new THREE.PlaneGeometry(1, 1.5).rotateX(-Math.PI / 2).translate(0, 0, ((i + 0.5) / n - 0.5) * long)))!; }

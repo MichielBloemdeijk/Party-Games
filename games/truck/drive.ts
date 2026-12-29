@@ -32,6 +32,8 @@ export interface DriveWorld {
   grip: number;
   /** Pushes trailers to the right, seen from the north. */
   wind: number;
+  /** How much the dock helps whoever drives now more than others, 0 to 1. At 1 somebody pulls the trailer in with a rope. */
+  rope: number;
   /** Server only. `part` is 0 for the cab and 1 for the trailer. */
   onHit?(hard: number, x: number, y: number, part: number): void;
 }
@@ -46,7 +48,7 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
   const R = w.rules, K = p.tow ? w.loads[p.tow] : undefined, T = w.gear[p.gear];
   p.stun = Math.max(0, p.stun - dt); p.slip = Math.max(0, p.slip - dt);
   if (!p.alive || w.frozen) { p.v = p.u = p.yaw = 0; p.burn = false; return; }
-  const gas = p.stun > 0 ? 0 : clamp(cmd.gas, -1, 1), g = w.country.ground(p.x, p.y), cos = Math.cos(p.dir), sin = Math.sin(p.dir);
+  let gas = p.stun > 0 ? 0 : clamp(cmd.gas, -1, 1); const g = w.country.ground(p.x, p.y), cos = Math.cos(p.dir), sin = Math.sin(p.dir);
   const wet = w.grip * (p.slip > 0 ? 0.3 : 1) * (g.hard ? 1 : 0.62), before = p.v;
 
   // ---- how fast
@@ -55,7 +57,9 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
   const top = R.speed * (T?.speed ?? 1) * (K?.pace ?? 1) * (g.hard ? 1 : R.offRoad) * (g.ford ? 0.6 : 1) * (1 + (R.draft - 1) * p.draft) * (p.burn ? R.boost : 1), pull = R.power * (T?.power ?? 1) * (K?.pull ?? 1);
   const hill = clamp((w.country.height(p.x + cos * 4, p.y + sin * 4) - w.country.height(p.x - cos * 4, p.y - sin * 4)) / 8, -0.5, 0.5), drag = clamp(hill * R.slope * (K?.heavy ?? 0.7), -pull * 0.72, pull * 0.72);
   // Slowly on the last metres, so there is time to look.
-  const bay = K && p.v < 0.5 && gas <= 0 ? near(p, w.country) : null, back = bay ? R.back + (R.backBay - R.back) * bay.k * clamp((17 - bay.at.deep) / 6, 0, 1) : R.back;
+  const bay = K && p.v < 0.5 && gas <= 0 ? near(p, w.country, w.rope) : null, back = bay ? R.back + (R.backBay - R.back) * bay.k * clamp((17 - bay.at.deep) / 6, 0, 1) : R.back;
+  // On the rope you may let go of everything.
+  if (bay && !gas && w.rope >= 1 && p.stun <= 0 && bay.at.deep < 15 && Math.abs(bay.at.side) < 7) gas = -0.6;
   if (gas > 0 || p.burn) {
     const f = clamp(p.v / top, 0, 1);
     // Not back to exactly 0, or a hill takes it below that again every step and nobody ever gets going.
@@ -81,8 +85,8 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
     if (bay) {
       // In front of a bay your hands say where the tail has to go, and it straightens by itself as soon as you let go. Without help they only bend it.
       // Less and less, because the last metre is about centimetres.
-      const pull = R.pull + Math.max(0, R.save - R.pull) * clamp((8 - bay.at.deep) / 3, 0, 1) * clamp((80 - gradeOf(bay.at)) / 25, 0, 1), across = clamp(bay.at.side * pull, -0.3, 0.3) * (1 - Math.abs(p.steer)) - p.steer * R.across * clamp(bay.at.deep / 11, 0.35, 1), need = clamp((bay.at.turn - across) * 0.42, -R.backTurn * 1.6, R.backTurn * 1.6);
-      bend += (need - bend) * bay.k * R.help;
+      const pull = R.pull + Math.max(0, R.save - R.pull) * clamp((8 - bay.at.deep) / 3, 0, 1) * clamp((80 - gradeOf(bay.at)) / 25, 0, 1) + 0.12 * w.rope, across = clamp(bay.at.side * pull, -0.3 - 0.15 * w.rope, 0.3 + 0.15 * w.rope) * (1 - Math.abs(p.steer) * (1 - w.rope)) - p.steer * (1 - 0.85 * w.rope) * R.across * clamp(bay.at.deep / 11, 0.35, 1), need = clamp((bay.at.turn - across) * 0.42, -R.backTurn * 1.6, R.backTurn * 1.6);
+      bend += (need - bend) * bay.k * (R.help + (1 - R.help) * w.rope * Math.sign(R.help));
     }
     const turn = p.v * clamp(bend, -R.backTurn * 1.6, R.backTurn * 1.6), to = Math.asin(clamp((D * turn) / Math.min(-0.5, p.v), -0.86, 0.86));
     yaw = clamp(turn + (to - fold) * 3.6, -0.35 - speed / 3.4, 0.35 + speed / 3.4);
@@ -125,11 +129,13 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
 /** Is this a bad road, or no road at all? */
 export const rough = (g: Ground, country: Country): boolean => !g.hard || (g.depot < 0 && g.road >= 0 && country.roads[g.road].kind === "dirt");
 
+/** What `DriveWorld.rope` is for this trailer. */
+export const ropeOf = (t: { rope: number } | undefined): number => Math.min(1, (t?.rope ?? 0) / 2);
 /** The parking bay that you are backing into, and how much it has to say about that, 0 to 1. */
-function near(p: Rig, country: Country): { at: Parking; k: number } | null {
+function near(p: Rig, country: Country, rope: number): { at: Parking; k: number } | null {
   const at = dockAt(p, country);
   if (!at) return null;
-  const k = clamp((26 - at.deep) / 8, 0, 1) * clamp((9 - Math.abs(at.side)) / 3, 0, 1) * clamp((1.35 - Math.abs(at.turn)) / 0.35, 0, 1);
+  const k = clamp((26 - at.deep) / 8, 0, 1) * clamp((9 + 2 * rope - Math.abs(at.side)) / 3, 0, 1) * clamp((1.35 - Math.abs(at.turn)) / 0.35, 0, 1);
   return k > 0 ? { at, k } : null;
 }
 

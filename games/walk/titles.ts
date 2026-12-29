@@ -1,10 +1,10 @@
 /** What somebody did in a whole match. */
-export interface Deeds { /** Seconds at the wheel, in this turn, and the longest turn. */ drove: number; stint: number; best: number; /** Pressed STOP, and how many people that threw out. */ stops: number; thrown: number; holds: number; falls: number; splats: number; shoves: number; whiffs: number; drops: number; slips: number; /** People that hit the side because of you. */ swung: number }
+export interface Deeds { /** Seconds at the wheel, in this turn, and the longest turn. */ drove: number; stint: number; best: number; /** Pressed STOP, and how many people that threw out. */ stops: number; thrown: number; holds: number; falls: number; splats: number; shoves: number; whiffs: number; drops: number; slips: number; /** People that hit the side because of you. */ swung: number; /** People that a suitcase of yours hit. */ cases: number }
 
 /** One silly title for everybody, and nobody shares it. The most remarkable ones go first. */
 const TITLES: readonly [title: string, much: number, of: (d: Deeds) => number][] = [
   ["Pressed STOP!", 5, (d) => d.stops], ["Ejector seat", 9, (d) => d.thrown], ["Bus driver", 26, (d) => d.drove], ["Windscreen fly", 9, (d) => d.falls], ["Pole dancer", 6, (d) => d.holds],
-  ["Wall art", 7, (d) => d.splats], ["Pushy", 6, (d) => d.shoves], ["Shoves thin air", 6, (d) => d.whiffs], ["Sweaty hands", 3, (d) => d.slips], ["No driving licence", 12, (d) => d.swung], ["Glued to the seat", 8, (d) => d.best], ["Falling star", 9, (d) => d.drops],
+  ["Wall art", 7, (d) => d.splats], ["Pushy", 6, (d) => d.shoves], ["Shoves thin air", 6, (d) => d.whiffs], ["Sweaty hands", 3, (d) => d.slips], ["No driving licence", 12, (d) => d.swung], ["Glued to the seat", 8, (d) => d.best], ["Falling star", 9, (d) => d.drops], ["Lost property", 5, (d) => d.cases],
 ];
 const REST = ["Just a passenger", "Forgot the ticket", "Missed their stop", "Wrong bus", "Fell asleep", "Looked out the window", "Asked the driver", "Lost a shoe", "Has a day ticket", "Sat backwards", "Left an umbrella", "Only one stop"];
 export function titles(all: { id: string; did: Deeds }[]): [string, string][] {

@@ -1,5 +1,5 @@
 import { NUM_COLORS, TEAM_NAMES } from "../../core/shared/config.ts";
-import type { Call } from "../../core/shared/game.ts";
+import type { Call, TVCue } from "../../core/shared/game.ts";
 import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
@@ -7,6 +7,7 @@ import { payOf, type Goal, type RoundModes, type RoundOrder, type RoundReport, t
 import { Slot } from "../../core/shared/schema.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
 import { defaultContent } from "./library.ts";
+import { gameOf, modeOf, settingsOf } from "./playlist.ts";
 import { PartyState, Player, type Fx, type Guest, type Order, type Seen, type Stage } from "./schema.ts";
 import { worth, type Content } from "./spec.ts";
 import { kickoff, playable, problem, scoreTeams, seatTeams, standings, Tournaments, type Tournament } from "./tournament.ts";
@@ -61,7 +62,14 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.contentChanged();
     this.toLobby();
   }
+
+  tvCue(): TVCue | undefined {
+    if (this.stage === "draw" || this.stage === "play") return "round";
+    if (this.stage === "vote" || this.stage === "points") return "break";
+  }
+
   private get rules() { return this.content.world.main; }
+  private get selected() { return this.tournament?.games[this.round - 1]; }
   private get on(): boolean { return this.stage !== ""; }
   /** Announce the tournament to the main menu without replacing the selected Party settings. */
   override get mode() { return this.tournament || this.editor.draft ? { ...super.mode, name: "Tournament" } : super.mode; }
@@ -221,8 +229,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.stage = ""; this.guests = {}; this.dice = false;
     super.setBots(this.state.botCount);
     if (this.tournament) {
-      const available = this.editor.available(this.rules.skip);
-      const games = this.tournament.games.filter((g) => available.includes(g));
+      const excluded = this.rules.skip.split(",").map((g) => g.trim());
+      const games = this.tournament.games.filter((item) => this.editor.allowed(item, excluded));
       if (!games.length) return this.toLobby();
       const ids = [...this.state.players].filter(([, p]) => this.state.phase === "lobby" || p.inGame).map(([id]) => id);
       const n = Math.min(this.teams, Math.max(2, ids.length));
@@ -264,9 +272,10 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private nextRound(): void {
     this.round++; this.replacements.clear(); this.seats = [];
     this.votes = {}; this.chosen = -1; this.written = ""; this.title = ""; this.trip.clear();
-    this.options = this.tournament ? [this.tournament.games[this.round - 1]] : this.deal();
+    this.options = this.selected ? [gameOf(this.selected)] : this.deal();
     const last = this.finish.findLast((id) => this.isHere(id)) ?? "";
-    this.cards = this.mode.laws && this.round > 1 ? this.dealLaws() : [];
+    const noLaw = this.selected && settingsOf(this.selected)?.noLaw;
+    this.cards = this.mode.laws && this.round > 1 && !noLaw ? this.dealLaws() : [];
     this.writer = this.cards.length ? last : "";
     this.behind = this.extra > 0 && last && this.guests[last].points < this.guests[this.ranking[0]].points ? last : "";
     this.boost = this.behind ? 1 + this.extra : 1;
@@ -305,7 +314,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     }
     this.last = game;
     this.times.set(game, (this.times.get(game) ?? 0) + 1);
-    this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : [], this.stake());
+    const seconds = this.selected ? settingsOf(this.selected)?.seconds : undefined;
+    this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], seconds ?? mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : [], this.stake());
     this.begin("draw", this.rules.draw);
   }
   /** What this round is about: the points, who can take the lead with them, and for everybody whom they can pass. */
@@ -352,14 +362,18 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.trip.now!.stake = this.stake();
     const model = this.written === "bob" ? this.guests[this.writer]?.skin : undefined;
     const sides = this.tournament?.teams ? this.tournament.sides : null;
+    const item = this.selected;
+    const teams = item && this.trip.modeOf(gameOf(item))?.tournament?.modes?.[modeOf(item)]?.teams;
+    const together = sides && teams === this.teams && new Set(this.seats.map((id) => sides[id])).size === teams;
     const look = (id: string) => ({
       id, name: this.guests[id].name, color: this.guests[id].color, skin: model ?? this.guests[id].skin,
+      ...(together && { team: sides[id] }),
       ...(sides && { mates: this.seats.filter((other) => other !== id && sides[other] === sides[id]) }),
     });
-    this.trip.ask(this.invited.map(look), this.seats.filter((id) => this.guests[id].bot).map(look));
+    this.trip.ask(this.invited.map(look), this.seats.filter((id) => this.guests[id].bot).map(look), item ? settingsOf(item) : undefined);
     this.stale = true;
   }
-  onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => this.seats.includes(id), () => this.seats)) this.stale = true; }
+  onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => this.seats.includes(id), () => this.seats, !!this.tournament)) this.stale = true; }
 
   private score(): void {
     this.dice = this.trip.dice;

@@ -274,7 +274,7 @@ export class WarHud {
         const actions: Node[] = [];
         // A saved gift can outlive the ship server. Wait for a live reply about homes.
         if ((rest || late) && seen.homes) {
-          actions.push(b(["Your ship", ...(stage === "chapter" && seen.ship ? [el("small", {}, "Bags and crates")] : [])], () => this.does.board(), "main ship"));
+          actions.push(b(["Your ship", ...(stage === "chapter" && seen.ship ? [el("small", {}, "Bags and loot boxes")] : [])], () => this.does.board(), "main ship"));
           actions.push(b("My planet", () => this.does.board(me), "planet"));
           if (stage === "chapter") go.classList.remove("main");
         }

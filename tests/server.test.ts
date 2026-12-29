@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { DOZED, REPLACED } from "../core/shared/config.ts";
 import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
-import { hear, outbox } from "../core/server/room.ts";
+import { hear, live, outbox } from "../core/server/room.ts";
 import type { Report } from "../core/shared/result.ts";
 import crumble from "../games/crumble/game.ts";
 import { freePort } from "../scripts/site.ts";
@@ -238,6 +238,33 @@ test("in a game with a secret, falls wait until the round is over or stopped, al
   room.sim.toLobby(); await wait(100);
   expect(count("gravity")).toBe(1);
 }, 20_000);
+
+test("the public TV cue ignores private notes and borrowed rounds, and expires on restart", async () => {
+  const room = await server.createRoom("splat", {}), inside = room as any;
+  const host = await server.connectTo(room, { name: "Player" });
+  host.onMessage("*", () => {});
+  const info = live.get("splat")!;
+  try {
+    expect(info().tv).toBeUndefined();
+    inside.sim.setMode("splatrace"); inside.sim.startMatch();
+    const state = inside.sim.state;
+    state.phase = "playing"; state.practice = 0; state.timer = 1;
+    const event = { k: "crown", id: host.sessionId };
+    const plain = info();
+    inside.watch(event, false);
+    expect(info()).toEqual(plain);
+    inside.sim.single = true; inside.watch(event);
+    expect(info()).toEqual(plain);
+    inside.sim.single = false; inside.watch(event);
+    expect(info()).toEqual({ ...plain, tv: "action" });
+    state.timer = inside.sim.mode.timeLimit - 4;
+    expect(info().tv).toBe("finish");
+    inside.sim.toLobby();
+    expect(info().tv).toBeUndefined();
+    inside.sim.startMatch(); state.phase = "playing"; state.practice = 0; state.timer = 1;
+    expect(info().tv).toBeUndefined();
+  } finally { await room.disconnect(); }
+});
 
 test("a big screen can watch a full party without taking a seat or becoming host", async () => {
   const room = await server.createRoom("party", {});

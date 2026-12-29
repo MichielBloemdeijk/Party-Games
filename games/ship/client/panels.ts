@@ -1,7 +1,6 @@
 import type * as THREE from "three";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { face } from "../../../core/client/portraits.ts";
-import { visiting } from "../../../core/client/session.ts";
 import { el } from "../../../core/client/dom.ts";
 import { artName } from "../art.ts";
 import { whyNot, whyStay } from "../build.ts";
@@ -58,8 +57,8 @@ export class Panels {
 
   update(visible: boolean): void {
     const { state, me } = this.desk, mode = this.tools.mode, open = this.tools.paper, ship = state.ships.get(me);
-    // A wall plus always opens the full shelf. A new crate gets the next ordinary visit to Rooms.
-    if (ship && !state.show.step && this.found !== state.found.size) {
+    // A wall plus always opens the full shelf. A new part gets the next ordinary visit to Rooms.
+    if (ship && this.found !== state.found.size) {
       this.found = state.found.size;
       this.pending = finds(state, me).find((id) => !state.shared.includes(id) && !aboard(ship, id)) ?? "";
     }
@@ -159,14 +158,10 @@ export class Panels {
     this.collection.preview(this.prizeButton, this.prizes, this.pics, home ? colorOfHome(home) : "", album.progress ?? {});
   }
 
-  private get mayAward(): boolean {
-    const { state, me } = this.desk, p = state.players.get(me)!;
-    return !visiting && p.inGame && state.phase === "playing" && !state.show.step && (p.host || state.openAdmin);
-  }
   private galleryKey(): string {
     this.refreshPrizes();
     const { state, me } = this.desk;
-    return ["prizes", this.prizeKey, [...(state.homes.get(me)?.display.values() ?? [])], this.mayAward, state.players.get(me)?.on, state.ships.get(me)?.rooms.size].join();
+    return ["prizes", this.prizeKey, [...(state.homes.get(me)?.display.values() ?? [])], state.players.get(me)?.on, state.ships.get(me)?.rooms.size].join();
   }
   private gallery(): Node[] {
     const { state, me } = this.desk, home = state.homes.get(me), onPlanet = this.box?.id === me;
@@ -185,8 +180,7 @@ export class Panels {
         if (!aboard(this.ship, reward.part)) this.take(reward.part);
       }
     };
-    const award = () => { if (this.mayAward) { this.desk.order({ k: "award" }); this.tools.set(""); } };
-    return this.collection.gallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", onPlanet, use, this.mayAward ? award : undefined, this.seeDisplay);
+    return this.collection.gallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", onPlanet, use, this.seeDisplay);
   }
 
   // ---------------------------------------------------------------- the mailbox
@@ -204,7 +198,7 @@ export class Panels {
   private landing(show: boolean): void {
     const b = show ? this.box : null;
     const { state, me } = this.desk, self = state.players.get(me)!;
-    this.prizeButton.hidden = !show || !!state.show.step || !!self.seat || (!!self.on && b?.id !== me);
+    this.prizeButton.hidden = !show || !!self.seat || (!!self.on && b?.id !== me);
     if (!this.prizeButton.hidden) this.refreshPrizes();
     this.post.hidden = !b || (!b.mailbox && !b.h.words.size && !b.h.notes.length && !b.h.display.size);
     if (!b || this.post.hidden) return;
@@ -362,7 +356,7 @@ export class Panels {
       const gold = state.found.get(id) === me, b = el("button", { className: `tile${this.part === id ? " on" : ""}${gold ? " gold" : ""}${mine.includes(id) && !aboard(ship, id) ? " new" : ""}`, tip: { name: partName(id), text: partOf(id).about }, ariaLabel: partName(id), onclick: () => this.take(id) }, this.pics.part(id, gold), el("b", {}, PARTS[id].name), el("small", { className: PARTS[id].kind }, KIND[PARTS[id].kind]));
       b.style.setProperty("--c", colorOfRoom({ part: id, color: 0 })); b.addEventListener("pointerdown", (e) => this.follow(e, id, b)); b.ondragstart = () => false; return b;
     });
-    if (shut) tiles.push(el("button", { className: "tile shut", disabled: true }, el("i", {}, "?"), el("b", {}, `${shut} more`), el("small", {}, "In crates")));
+    if (shut) tiles.push(el("button", { className: "tile shut", disabled: true }, el("i", {}, "?"), el("b", {}, `${shut} more`), el("small", {}, "In loot boxes")));
     const drawings = Array.from({ length: 4 }, (_, n) => {
       const d = this.designs[n], c = el("canvas", { width: 150, height: 110 }), g = c.getContext("2d")!;
       g.strokeStyle = "#ffffff30"; g.lineWidth = 1; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(i * 10, 0); g.lineTo(i * 10, 110); g.moveTo(0, i * 10); g.lineTo(150, i * 10); g.stroke(); }

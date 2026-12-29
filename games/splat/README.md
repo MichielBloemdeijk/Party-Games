@@ -8,6 +8,8 @@ Open `/splat?watch` on a shared screen. The camera follows the action over a sho
 
 ## Playing
 
+In a [Party tournament](../party/README.md#tournaments), choose **Splat** to pick one of 16 competitive modes. Each round can have its own map and time limit. Big Battle always uses Paintburg and fills the field to 50 with bots.
+
 WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim while shooting, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), Enter skip, F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
 
 **Practice.** Before the first match somebody stands in plain sight in front of you, in the same place as the match. Splat them, and from then on the others shoot back, but softly. It takes a minute at most, and nothing of it counts. It is the same for all modes and in `practice.ts`.

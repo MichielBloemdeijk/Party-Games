@@ -1,29 +1,35 @@
 import { MAX_PLAYERS, TEAM_NAMES } from "../../core/shared/config.ts";
 import type { RoundModes } from "../../core/shared/round.ts";
 import type { Guest } from "./schema.ts";
+import { entry, fits, gameOf, savedEntry, type Entry, type Settings } from "./playlist.ts";
 import { SPEC } from "./spec.ts";
 
 export const MAX_ROUNDS = SPEC.modes.rounds.max, MAX_TEAMS = TEAM_NAMES.length - 1, MAX_PRESETS = 12, NAME_LIMIT = 24;
-export interface Playlist { games: string[]; teams: number; sides: Record<string, number> }
+export interface Playlist { games: Entry[]; teams: number; sides: Record<string, number> }
 interface Preset extends Playlist { name: string }
 export interface Setup extends Playlist {
   available: string[];
+  excluded: string[];
+  /** Rows from a saved playlist whose settings are no longer available. */
+  unavailable: number[];
   /** A veto belongs to a player, covers every copy of a game and is never part of a preset. */
   vetoes: Record<string, string>;
   presets: { name: string; rounds: number; teams: number }[];
 }
 export type Edit =
   | { op: "open" | "close" | "start" | "balance" }
-  | { op: "add" | "veto"; game: string }
+  | { op: "add"; game: string; settings?: Settings }
+  | { op: "configure"; game: string; index: number; settings: Settings; previous?: Entry }
+  | { op: "veto"; game: string }
   | { op: "move"; index: number; by: -1 | 1 }
   | { op: "remove"; index: number }
   | { op: "teams"; count: number }
   | { op: "assign"; player: string; team: number }
   | { op: "save" | "replace" | "load" | "delete"; name: string };
 
-export function playable(d: Setup): string[] {
+export function playable(d: Setup): Entry[] {
   const vetoed = new Set(Object.values(d.vetoes));
-  return d.games.filter((game) => d.available.includes(game) && !vetoed.has(game));
+  return d.games.filter((item, i) => !d.unavailable.includes(i) && !vetoed.has(gameOf(item)));
 }
 export function problem(d: Setup): string {
   if (!d.available.length) return "No games are available on this server.";
@@ -61,17 +67,23 @@ export class Tournaments {
   private presets: Preset[] = [];
   private changed = false;
   private readonly games: string[];
+  private readonly modes: Record<string, RoundModes>;
   constructor(modes: Record<string, RoundModes> = {}) {
+    this.modes = modes;
     this.games = Object.entries(modes).flatMap(([id, modes]) => Object.keys(modes).map((mode) => `${id}/${mode}`));
   }
-  available(skip: string): string[] {
-    const out = new Set(skip.split(",").map((g) => g.trim()));
-    return this.games.filter((game) => !out.has(game));
+  allowed(item: Entry, excluded: string[]): boolean {
+    const game = gameOf(item);
+    if (!this.games.includes(game) || excluded.includes(game)) return false;
+    const [id, mode] = game.split("/");
+    return fits(item, this.modes[id][mode], excluded);
   }
   sync(ids: string[], skip: string): void {
     const d = this.draft;
     if (!d) return;
-    d.available = this.available(skip);
+    d.excluded = skip.split(",").map((g) => g.trim()).filter(Boolean);
+    d.available = this.games.filter((game) => !d.excluded.includes(game));
+    d.unavailable = d.games.flatMap((item, i) => this.allowed(item, d.excluded) ? [] : [i]);
     const keep = { ...this.reserved, ...d.sides };
     d.sides = seatTeams(ids, d.teams, keep);
     // Temporary bots in the new lobby must not displace a saved group.
@@ -94,14 +106,26 @@ export class Tournaments {
     const d = this.draft;
     if (!d) {
       if (e.op !== "open") return false;
-      this.draft = { ...copy(this.last), vetoes: {}, available: [], presets: [] };
+      this.draft = { ...copy(this.last), vetoes: {}, available: [], excluded: [], unavailable: [], presets: [] };
       return true;
     }
     switch (e.op) {
       case "add":
-        if (!d.available.includes(e.game) || d.games.length >= MAX_ROUNDS) return false;
-        d.games.push(e.game);
+      case "configure": {
+        if (!d.available.includes(e.game) || (e.op === "configure" && e.settings === undefined)) return false;
+        const item = entry(e.game, e.settings);
+        if (!item || !this.allowed(item, d.excluded)) return false;
+        if (e.op === "add") {
+          if (d.games.length >= MAX_ROUNDS) return false;
+          d.games.push(item);
+        } else {
+          if (!Number.isInteger(e.index) || !d.games[e.index] || gameOf(d.games[e.index]) !== e.game) return false;
+          // A move may still be on its way to the host when they edit a second copy of this game.
+          if (e.previous !== undefined && JSON.stringify(e.previous) !== JSON.stringify(d.games[e.index])) return false;
+          d.games[e.index] = item;
+        }
         break;
+      }
       case "move":
       case "remove": {
         const i = e.index;
@@ -115,7 +139,7 @@ export class Tournaments {
       }
       case "veto":
         if (e.game === "") delete d.vetoes[id];
-        else if (d.available.includes(e.game) && d.games.includes(e.game)) d.vetoes[id] = e.game;
+        else if (d.available.includes(e.game) && d.games.some((item) => gameOf(item) === e.game)) d.vetoes[id] = e.game;
         else return false;
         break;
       case "teams":
@@ -152,15 +176,15 @@ export class Tournaments {
   unsaved(): object | undefined {
     if (!this.changed) return;
     this.changed = false;
-    return { version: 1, presets: this.presets.map((p) => ({ name: p.name, ...copy(p) })) };
+    return { version: 2, presets: this.presets.map((p) => ({ name: p.name, ...copy(p) })) };
   }
   restore(saved: unknown): void | false {
     const s = saved as { version: number; presets: Preset[] };
-    if (s?.version !== 1 || !Array.isArray(s.presets) || s.presets.length > MAX_PRESETS) return false;
+    if (![1, 2].includes(s?.version) || !Array.isArray(s.presets) || s.presets.length > MAX_PRESETS) return false;
     const list: Preset[] = [];
     for (const p of s.presets) {
       if (!validName(p?.name) || list.some((q) => q.name.toLowerCase() === p.name.toLowerCase()) || !validTeams(p.teams)) return false;
-      if (!Array.isArray(p.games) || !p.games.length || p.games.length > MAX_ROUNDS || !p.games.every((g) => typeof g === "string" && /^[a-z0-9-]{1,48}\/[a-z0-9-]{1,48}$/.test(g))) return false;
+      if (!Array.isArray(p.games) || !p.games.length || p.games.length > MAX_ROUNDS || !p.games.every((item) => savedEntry(item, s.version))) return false;
       if (!p.sides || typeof p.sides !== "object" || Array.isArray(p.sides) || Object.keys(p.sides).length > MAX_PLAYERS || !Object.values(p.sides).every((n) => Number.isInteger(n) && n >= 1 && n <= p.teams)) return false;
       list.push({ name: p.name, ...copy(p) });
     }

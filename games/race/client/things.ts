@@ -1,14 +1,16 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { software } from "../../../core/client/device.ts";
 import type { RaceState } from "../schema.ts";
 import { heightAt, spot, type Track } from "../track.ts";
+import { send } from "./cars/spray.ts";
 import type { Seen } from "./seen.ts";
 
 // What lies and drives on the road next to the cars: item boxes, cones, Toy Cars and the Safety Car.
 // They are toys with light of their own, so that you see at 50 metres per second and at night what it is. One draw call for all of a kind.
 
-const INK = "#1b1330", STAR = 0, WAIT = 1, BLANK = 2, CELLS = 4, MOST = 60, TOYS = 24, LOOSE = 24, DRONES = 12;
+const INK = "#1b1330", STAR = 0, WAIT = 1, BLANK = 2, CELLS = 4, MOST = 60, TOYS = 24, LOOSE = 24, DRONES = 12, GOLDS = 24;
 let sheet: THREE.CanvasTexture | undefined;
 /** Four little pictures in a row: the side of a box, the board of the Safety Car, and white. */
 function pictures(): THREE.CanvasTexture {
@@ -35,6 +37,13 @@ const side = (points: number[][], wide: number, soft: number): THREE.BufferGeome
 const round = (r: number, wide: number, n = 14) => new THREE.CylinderGeometry(r, r, wide, n), FLAT = [Math.PI / 2, 0, 0];
 
 function boxShape(): THREE.BufferGeometry { return part(new RoundedBoxGeometry(1.62, 1.62, 1.62, 2, 0.16), "#ffffff", { cell: STAR, glow: 1.2 }); }
+/** A fat little battery that stands up. It shines, so that you see the snake of them from far away. */
+function cellShape(): THREE.BufferGeometry {
+  return mergeGeometries([part(round(0.42, 0.72, 12), "#28e0a0", { at: [0, 0.5, 0], glow: 1.5 }), part(round(0.44, 0.2, 12), INK, { at: [0, 0.96, 0], glow: 1.4 }), part(round(0.44, 0.12, 12), INK, { at: [0, 0.1, 0], glow: 1.4 }), part(round(0.17, 0.2, 8), "#ffffff", { at: [0, 1.15, 0], glow: 1.3 }),
+    ...[0, Math.PI].map((turn) => part(new THREE.ShapeGeometry(new THREE.Shape([[0.06, 0.3], [-0.2, -0.05], [-0.03, -0.05], [-0.08, -0.32], [0.2, 0.06], [0.03, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)))), "#ffffff", { at: [0, 0.5, 0.45], glow: 1.7 }).applyMatrix4(new THREE.Matrix4().makeRotationY(turn + Math.PI / 2)))])!;
+}
+/** The golden one is for whoever is alone: larger, and it glows. */
+function goldShape(): THREE.BufferGeometry { const g = cellShape(), c = g.getAttribute("color") as THREE.BufferAttribute; for (let i = 0; i < c.count; i++) if (c.getY(i) > c.getX(i) * 1.6 && c.getY(i) > c.getZ(i)) c.setXYZ(i, c.getY(i) * 1.25, c.getY(i) * 0.86, c.getX(i) * 0.4); return g; }
 function coneShape(): THREE.BufferGeometry {
   const band = (y: number, h: number, color: string) => { const r = (v: number) => 0.62 - v * 0.33; return part(new THREE.CylinderGeometry(r(y + h), r(y), h, 14, 1, true), color, { at: [0, y + 0.14 + h / 2, 0], glow: 1.25 }); };
   return mergeGeometries([part(new RoundedBoxGeometry(1.5, 0.16, 1.5, 1, 0.06), "#ff7a1f", { at: [0, 0.08, 0], glow: 1.1 }), band(0, 0.42, "#ff7a1f"), band(0.42, 0.34, "#ffffff"), band(0.76, 0.3, "#ff7a1f"), band(1.06, 0.26, "#ffffff"), band(1.32, 0.3, "#ff7a1f"), part(new THREE.SphereGeometry(0.115, 10, 6), "#ff7a1f", { at: [0, 1.76, 0] })])!;
@@ -66,18 +75,20 @@ const bladeShape = (): THREE.BufferGeometry => mergeGeometries([-1, 1].flatMap((
 /** A soft round spot: a shadow below things, and light below a box. */
 function spotMap(): THREE.CanvasTexture { const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = 64; const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, "#fff"); f.addColorStop(0.45, "rgba(255,255,255,.62)"); f.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = f; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
 
+/** Metres from where you see the small batteries. */
+const FAR = software ? 110 : 200;
 interface Loose { kind: string; x: number; y: number; z: number; a: number; t: number; vx: number; vy: number }
 export class Things {
   readonly obj = new THREE.Group();
-  private boxes: THREE.InstancedMesh; private cones: THREE.InstancedMesh; private toys: THREE.InstancedMesh; private keys: THREE.InstancedMesh; private spots: THREE.InstancedMesh; private drones: THREE.InstancedMesh; private blades: THREE.InstancedMesh; private pulls = new Map<string, number>(); private safety = new THREE.Group(); private lamps: THREE.MeshBasicMaterial[];
+  private boxes: THREE.InstancedMesh; private cells: THREE.InstancedMesh; private full: number[]; private golds: THREE.InstancedMesh; private cones: THREE.InstancedMesh; private toys: THREE.InstancedMesh; private keys: THREE.InstancedMesh; private spots: THREE.InstancedMesh; private drones: THREE.InstancedMesh; private blades: THREE.InstancedMesh; private pulls = new Map<string, number>(); private safety = new THREE.Group(); private lamps: THREE.MeshBasicMaterial[];
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private e = new THREE.Euler(); private size: number[]; private pop: number[]; private t = 0; private smooth = new Map<string, { kind: string; x: number; y: number; z: number; a: number; t: number }>(); private loose: Loose[] = []; private at = -1; private came = 0;
   private track: Track;
   constructor(scene: THREE.Scene, track: Track) {
-    this.track = track; this.size = track.boxes.map(() => 1); this.pop = track.boxes.map(() => 0);
+    this.track = track; this.size = track.boxes.map(() => 1); this.pop = track.boxes.map(() => 0); this.full = track.cells.map(() => 1);
     const paint = new THREE.MeshBasicMaterial({ map: pictures(), vertexColors: true }), many = (g: THREE.BufferGeometry, n: number, m: THREE.Material = paint) => { const x = new THREE.InstancedMesh(g, m, Math.max(1, n)); x.frustumCulled = false; x.count = 0; this.obj.add(x); return x; };
-    this.boxes = many(boxShape(), track.boxes.length); this.cones = many(coneShape(), MOST + LOOSE); this.toys = many(toyShape(), TOYS + LOOSE); this.keys = many(keyShape(), TOYS + LOOSE);
+    this.boxes = many(boxShape(), track.boxes.length); this.cells = many(cellShape(), track.cells.length); this.golds = many(goldShape(), GOLDS); this.cones = many(coneShape(), MOST + LOOSE); this.toys = many(toyShape(), TOYS + LOOSE); this.keys = many(keyShape(), TOYS + LOOSE);
     this.drones = many(droneShape(), DRONES); this.blades = many(bladeShape(), DRONES);
-    const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2); this.spots = many(flat, track.boxes.length + MOST + TOYS, new THREE.MeshBasicMaterial({ map: spotMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); this.spots.renderOrder = 2;
+    const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2); this.spots = many(flat, track.boxes.length + track.cells.length + MOST + TOYS + GOLDS, new THREE.MeshBasicMaterial({ map: spotMap(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); this.spots.renderOrder = 2;
     this.lamps = [0, 1].map(() => new THREE.MeshBasicMaterial({ color: "#ffb020" }));
     this.safety.add(new THREE.Mesh(safetyShape(), paint), ...this.lamps.map((m, i) => { const b = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.34, 0.72, 1, 0.1), m); b.position.set(-1, 2.2, i ? 0.62 : -0.62); return b; })); this.safety.visible = false;
     this.obj.add(this.safety); scene.add(this.obj);
@@ -92,7 +103,7 @@ export class Things {
   update(state: RaceState, dt: number, eye?: THREE.Vector3): void {
     // Nothing may fill your whole screen, so what comes too close to the camera gets smaller.
     const room = (x: number, y: number, h: number, from = 6.2) => (eye ? Math.min(1, Math.max(0, (Math.hypot(x - eye.x, y - eye.z, h - eye.y) - 2.2) / (from - 2.2))) : 1);
-    this.t += dt; for (const x of [this.boxes, this.cones, this.toys, this.keys, this.spots]) x.count = 0;
+    this.t += dt; for (const x of [this.boxes, this.cells, this.golds, this.cones, this.toys, this.keys, this.spots]) x.count = 0;
     this.track.boxes.forEach((b, i) => {
       const gone = state.taken[i] === "1"; if (gone && this.size[i] > 0.5) this.pop[i] = 0.001;
       this.size[i] = gone ? 0 : this.size[i] + (1 - this.size[i]) * Math.min(1, dt * 7);
@@ -102,12 +113,19 @@ export class Things {
       if (size < 0.02) return;
       this.put(this.boxes, b.x, b.y, b.z + up + 1.4 + Math.sin(this.t * 3 + i) * 0.14, this.t * 1.5 + i * 0.7, size, 0.12 * Math.sin(this.t * 2 + i), 0.12 * Math.cos(this.t * 1.7 + i)); this.below(b.x, b.y, b.z, 4.2 * size, "#ffc83d");
     });
-    for (const [id, o] of this.smooth) if (!state.things.has(id)) { this.smooth.delete(id); if (this.loose.length < LOOSE) this.loose.push({ kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, t: 0, vx: Math.cos(o.a) * (o.kind === "toy" ? 26 : 14), vy: Math.sin(o.a) * (o.kind === "toy" ? 26 : 14) }); }
+    // Small batteries hop one after the other, so the row shows which way it goes.
+    this.track.cells.forEach((c, i) => {
+      const k = (this.full[i] = state.cells[i] === "1" || state.stage === "lights" || state.stage === "table" || state.phase === "results" ? Math.max(0, this.full[i] - dt * 12) : Math.min(1, this.full[i] + dt * 5)), size = k * (1.6 - 0.6 * k) * room(c.x, c.y, c.z + 0.6, 7); if (size < 0.02) return; if (eye && Math.hypot(c.x - eye.x, c.y - eye.z) > FAR) return;
+      this.put(this.cells, c.x, c.y, c.z + 0.3 + Math.max(0, Math.sin(this.t * 5 - i * 0.9)) * 0.45, this.t * 2.4 + i, size); this.below(c.x, c.y, c.z, 2.6 * size, "#2fffb0");
+    });
+    for (const [id, o] of this.smooth) if (!state.things.has(id)) { this.smooth.delete(id); if (o.kind !== "gold" && this.loose.length < LOOSE) this.loose.push({ kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, t: 0, vx: Math.cos(o.a) * (o.kind === "toy" ? 26 : 14), vy: Math.sin(o.a) * (o.kind === "toy" ? 26 : 14) }); }
     const k = 1 - Math.exp(-dt * 22);
     for (const [id, o] of state.things) {
       let at = this.smooth.get(id); if (!at) this.smooth.set(id, (at = { kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, t: 0 })); at.t += dt;
       const born = Math.min(1, at.t / 0.22), size = (born < 1 ? born * (1.7 - 0.7 * born) : 1) * (o.kind === "toy" ? room(at.x, at.y, at.z) : 1);
       if (o.kind === "cone") { this.put(this.cones, o.x, o.y, o.z, o.a, size); this.below(o.x, o.y, o.z, 2.6, "#140c24"); continue; }
+      // They fall out of the sky one after the other, and bounce once.
+      if (o.kind === "gold") { const u = Math.max(0, at.t - (+id.slice(1) % 3) * 0.09), fall = Math.max(0, 9 - u * u * 60), hop = u > 0.387 ? Math.max(0, Math.sin((u - 0.387) * 9)) * Math.exp(-(u - 0.387) * 3.5) * 1.1 : 0; this.put(this.golds, o.x, o.y, o.z + 0.35 + fall + hop + (u > 1.2 ? Math.max(0, Math.sin(this.t * 6)) * 0.4 : 0), this.t * 3, 1.5 * room(o.x, o.y, o.z + 0.6, 7)); this.below(o.x, o.y, o.z, 4.6, "#ffcf3d"); continue; }
       at.x += (o.x + Math.cos(o.a) * 3 - at.x) * k; at.y += (o.y + Math.sin(o.a) * 3 - at.y) * k; at.z += (o.z - at.z) * k; at.a = o.a;
       const hop = Math.abs(Math.sin(at.t * 17)) * 0.09, lean = Math.sin(at.t * 23) * 0.05;
       this.put(this.toys, at.x, at.y, at.z + hop, o.a, size * 1.12, lean); this.put(this.keys, at.x - Math.cos(o.a) * 0.45, at.y - Math.sin(o.a) * 0.45, at.z + hop + 1.4, o.a + at.t * 9, size * 1.1); this.below(at.x, at.y, at.z, 3.4, "#140c24");
@@ -119,12 +137,11 @@ export class Things {
       const h = o.z + o.up + 2.95 + (1 - k_) ** 2 * 9, x = o.x + Math.cos(o.aim) * (0.5 + (1 - k_) * 6), y = o.y + Math.sin(o.aim) * (0.5 + (1 - k_) * 6), size = 0.86 * (0.4 + 0.6 * k_) * room(x, y, h);
       this.put(this.drones, x, y, h, o.aim, size, -0.16 + Math.sin(this.t * 9) * 0.04, Math.sin(this.t * 7) * 0.05); this.put(this.blades, x, y, h, o.aim + (Math.floor(this.t * 40) % 2) * 0.8, size, -0.16);
     }
-    this.drones.instanceMatrix.needsUpdate = this.blades.instanceMatrix.needsUpdate = true;
+    send(this.drones); send(this.blades);
     // Something that was hit flies away.
     for (const o of this.loose) { o.t += dt; const h = o.z + 0.3 + 13 * o.t - 16 * o.t * o.t; o.x += o.vx * dt; o.y += o.vy * dt; if (h < o.z - 0.5) o.t = 9; else this.put(o.kind === "toy" ? this.toys : this.cones, o.x, o.y, h, o.a + o.t * 5, (1 - o.t * 0.4) * room(o.x, o.y, h), o.t * 13, o.t * 8); }
     this.loose = this.loose.filter((o) => o.t < 1);
-    for (const x of [this.boxes, this.cones, this.toys, this.keys, this.spots]) x.instanceMatrix.needsUpdate = true;
-    if (this.spots.instanceColor) this.spots.instanceColor.needsUpdate = true;
+    for (const x of [this.boxes, this.cells, this.golds, this.cones, this.toys, this.keys, this.spots]) send(x);
     this.came = Math.max(0, Math.min(1, this.came + (state.safety > 0.25 ? dt * 3 : -dt * 3.5))); this.safety.visible = this.came > 0 && this.at !== -2;
     if (this.safety.visible) {
       if (this.at < 0 || (state.safety > 0 && Math.abs(this.at - state.safetyS) > 60)) this.at = state.safetyS; this.at += state.safety > 0 ? (state.safetyS - this.at) * (1 - Math.exp(-dt * 14)) : 60 * dt;

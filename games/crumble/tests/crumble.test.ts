@@ -12,6 +12,15 @@ const { applyOp, defaultContent, diffContent, loadContent } = store;
 const DT = 1 / 60;
 const NONE: Command = { mx: 0, my: 0, aim: 0, dist: 5, a: false, b: false, barrier: false, dash: false, reload: false };
 
+test("the TV leaves a match behind walls quiet even near its finish", () => {
+  const sim = new Sim({ rng: rngFrom(1) });
+  sim.setMode("shootout");
+  sim.state.timer = sim.mode.timeLimit - 1;
+  expect(sim.tvCue()).toBe("quiet");
+  sim.setMode("korace");
+  expect(sim.tvCue()).toBeUndefined();
+});
+
 function setup(...ids: string[]) {
   const fx: Fx[] = [];
   const sim = new Sim({ emit: (f) => fx.push(f), rng: rngFrom(1) });

@@ -1,8 +1,12 @@
-/* A stage over the ship. The in-game models are also the prize illustrations. */
-body:has(#show:not([hidden])) :is(#touch, #plates, #hud > :not(#show), #toast) { visibility: hidden; }
-#hud:has(#show:not([hidden])) { z-index: 18; }
+/* The page that opens bags and loot boxes, on top of any game: open.html. */
+@font-face { font-family: "Party"; src: url("/fonts/party.woff2") format("woff2"); font-display: block; }
+body.opening { background: none; font-size: 16px; }
+#show .heap { display: flex; justify-content: center; align-items: flex-end; } #show .both .heap .chest { width: min(36vh, 44vw, 340px); } #show .both .heap .loot { width: min(40vh, 44vw, 330px); }
+#show .unseal.shakes .heap { animation: prize-shake .38s linear; } @keyframes prize-shake { 20%, 60% { transform: translate(-9px, 3px) rotate(-3deg); } 40%, 80% { transform: translate(9px, -3px) rotate(3deg); } }
+#show button.taken { scale: 1.06; border-color: white !important; box-shadow: 0 0 0 5px var(--sun), 0 0 60px #ffd84c !important; } #show .quiet .chest { width: min(30vh, 50vw, 260px); margin: 0 auto 10px; }
+#show button.next { background: linear-gradient(#ffe08a, #ffc93d 46%); min-width: 7em; } #show .lots .art { gap: 2% 4%; } #show .stickers.lots .pic { height: 44%; width: 29%; } #show.heaps .card { width: min(17vw, 170px); }
 #show {
-  position: absolute; inset: 0; isolation: isolate; overflow: hidden; pointer-events: auto;
+  position: fixed; inset: 0; isolation: isolate; overflow: hidden;
   display: grid; grid-template-rows: auto minmax(0,1fr) auto; align-items: center;
   padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   text-align: center; color: white; font: 400 clamp(16px,2.4vmin,23px)/1.1 var(--fat);
@@ -24,6 +28,7 @@ body:has(#show:not([hidden])) :is(#touch, #plates, #hud > :not(#show), #toast) {
 #show:not(.opened) .contents { visibility: hidden; }
 #show button { font: inherit; color: var(--ink); border: 3px solid var(--ink); border-radius: 14px; padding: .55em 1em; background: #f5ebff; box-shadow: inset 0 4px #fff7, inset 0 -5px #36184b33, 0 4px var(--ink); min-height: 44px; }
 #show button:focus-visible { outline: 4px solid white; outline-offset: 3px; }
+#show button.unseal:focus-visible { outline: 0; } #show button.unseal:focus-visible span { outline: 4px solid white; outline-offset: 3px; }
 #show button:active:enabled { translate: 0 3px; }
 #show button.unseal {
   position: absolute; inset: 0; display: grid; justify-items: center; align-content: center;
@@ -68,14 +73,7 @@ body:has(#show:not([hidden])) :is(#touch, #plates, #hud > :not(#show), #toast) {
 #show button.pick:disabled { opacity: 1; }
 #show button.pick:enabled { background: linear-gradient(160deg,#fffad7,#ffcf52); }
 #show button.pick:enabled:is(:hover,:focus-visible) { border-color: white; transform: rotate(-2deg); box-shadow: 0 0 0 4px var(--ink), 0 9px var(--ink); }
-#show .hint, #show .others { margin: 24px auto 0; color: white; text-shadow: 0 2px var(--ink); text-wrap: balance; }
-#show .others { display: flex; flex-wrap: wrap; gap: 6px 22px; justify-content: center; max-width: 850px; }
-#show .others p { margin: 0; font-size: .92em; } #show .others b { color: #ffda59; font-weight: 400; }
-#show footer { display: flex; align-items: center; justify-content: center; gap: 12px; padding-block: 4px; }
-#show .time { display: flex; align-items: center; gap: 8px; width: clamp(120px,24vw,300px); }
-#show .time span { min-width: 2em; }
-#show .track { flex: 1; height: 17px; border: 3px solid var(--ink); background: #130934; border-radius: 20px; overflow: hidden; }
-#show .track i { display: block; height: 100%; transform-origin: left; background: var(--sun); box-shadow: inset 0 3px #fff7; }
+#show .hint, #show footer { display: flex; align-items: center; justify-content: center; gap: 12px; padding-block: 4px; }
 #show .collection { background: var(--mint); }
 #show.many .card { width: min(21vw,200px); padding: 9px; }
 #show.many .art { height: 11vh; }
@@ -94,7 +92,6 @@ body:has(#show:not([hidden])) :is(#touch, #plates, #hud > :not(#show), #toast) {
 }
 @media (max-width: 620px) and (orientation: portrait) {
   #show footer { flex-wrap: wrap; gap: 8px; }
-  #show .time { width: 80%; }
   #show .card, #show.many .card { width: 48%; padding: 8px; border-width: 3px; border-radius: 16px; }
   #show .card .art { height: 17vh; }
   #show.choosing .card, #show.many .card { width: 100%; display: grid; grid-template-columns: min(24vw,12vh) 1fr; gap: 3px 6px; justify-items: start; text-align: left; }
@@ -117,10 +114,11 @@ body:has(#show:not([hidden])) :is(#touch, #plates, #hud > :not(#show), #toast) {
   #show .card small { padding: 3px 8px; border-width: 2px; }
   #show .reveal .card { width: min(80vw,530px); display: grid; grid-template-columns: 35% 1fr; gap: 5px; }
   #show .reveal .art { height: 32vh; grid-row: 1/4; }
-  #show .hint, #show .others { margin-top: 14px; font-size: 14px; }
-  #show footer { font-size: 15px; }
+  #show .hint,   #show footer { font-size: 15px; }
   #show .loot { width: 60vh; }
 }
+/* Whoever taps does not need to see what a keyboard is at. */
+@media (hover: none) { #show button:focus-visible, #show button.unseal:focus-visible span { outline: 0; } }
 @media (prefers-reduced-motion: reduce) {
   #show *, #show.opened .card { animation: none !important; }
   #show.opened .unseal { display: none; }

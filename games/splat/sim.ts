@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { BOT_NAMES, Match, type MatchMeta } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
@@ -72,6 +73,10 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     };
     this.contentChanged();
     this.startMatch();
+  }
+
+  tvCue(): TVCue | undefined {
+    if (this.state.nukeBy) return "finish";
   }
 
   get rules() { return this.content.world.main; }

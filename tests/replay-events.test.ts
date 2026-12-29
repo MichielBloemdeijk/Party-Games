@@ -43,7 +43,7 @@ test("a knock, a whole group going over and missing the bus stop make different 
   expect(breach({ k: "ko", ...p, by: "" }, cave)).toBeUndefined();
   expect(crumble({ k: "fall", ...p, by: "" })?.rank).toBe(3);
   expect(elastic({ k: "out", ...pair })!.rank).toBeGreaterThan(elastic({ k: "fall", ...p })!.rank);
-  expect(bus({ k: "out", ...pair, n: 2, points: 2, took: "gold", way: -1, drove: false })?.by).toBe("gold");
+  expect(bus({ k: "out", ...pair, n: 2, points: 2, took: "gold", way: -1, drove: false, crown: false })?.by).toBe("gold");
   expect(mini({ k: "out", ...pair, how: "up", left: 0, a: 1 })?.rank).toBe(2);
   expect(heist({ k: "caught", ...p, n: 0, a: 0 })?.rank).toBe(2);
 });

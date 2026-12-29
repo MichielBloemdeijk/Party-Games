@@ -1,5 +1,5 @@
 import { NUM_COLORS } from "../../core/shared/config.ts";
-import type { Call } from "../../core/shared/game.ts";
+import type { Call, TVCue } from "../../core/shared/game.ts";
 import { Match, PRACTICE, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
 import { duelOf } from "../../core/shared/round.ts";
@@ -119,6 +119,18 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.contentChanged();
     this.toLobby();
   }
+
+  tvCue(): TVCue | undefined {
+    if (this.stage === "wait") return "quiet";
+    if (this.stage === "bell" || this.stage === "play") return "round";
+    if (this.stage === "result" || this.stage === "chapter" || this.stage === "twist") return "break";
+    if (this.stage === "finale") {
+      const f = this.front?.state;
+      if (f && f.act === f.acts && Math.min(f.left, f.grip?.left ?? Infinity) <= 15) return "finish";
+      return "action";
+    }
+  }
+
   get rules() { return this.content.world.main; }
 
   // ---------------------------------------------------------------- players

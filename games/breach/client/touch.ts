@@ -47,7 +47,7 @@ export class Touch {
   private walk: Thumb | null = null;
   private aim: Thumb | null = null;
   private drags: Partial<Record<Button, Thumb>> = {};
-  private shots = new Map<Button | "use", { to: Vec; until: number }>();
+  private shots = new Map<Button | "use", { to: Vec; until: number; dragged?: boolean }>();
   private facing: Vec = { x: 1, y: 0 };
   private around: Around = { enemies: [], targets: { shoot: [], bomb: [] }, building: false, reach: 3, bow: false, bombs: 0, flying: 9, throwing: 7, dashing: 0, words: { dash: "", shoot: "", bomb: "" } };
   private sticks = { walk: this.stick("left"), aim: this.stick("right") };
@@ -108,7 +108,7 @@ export class Touch {
       if (s?.id !== e.pointerId) continue;
       const to = this.target(k, s);
       delete this.drags[k];
-      if (!cancelled && to) this.shots.set(k, { to, until: performance.now() + HOLD });
+      if (!cancelled && to) this.shots.set(k, { to, until: performance.now() + HOLD, dragged: s.moved });
     }
     for (const b of Object.values(this.buttons)) b.classList.remove("down");
     for (const which of ["walk", "aim"] as const) {
@@ -143,6 +143,10 @@ export class Touch {
 
   /** Which way to walk. A dash goes the way you walk, so it takes over for a moment. */
   axis(): Vec { return this.shots.get("dash")?.to ?? this.lean(this.walk) ?? { x: 0, y: 0 }; }
+  /** Where the thumbs want to go, also with a dash that was dragged there. Nowhere when a dash was only tapped. */
+  heading(): Vec { const dash = this.shots.get("dash"); return (dash?.dragged ? dash.to : this.lean(this.walk)) ?? { x: 0, y: 0 }; }
+  /** The same as a tap on the button for it. */
+  dash(): void { this.shots.set("dash", { to: unit(this.lean(this.walk) ?? this.facing), until: performance.now() + HOLD }); }
   down(k: string): boolean {
     const shot = this.shots.get(k as Button), first = this.first();
     if (k !== "dash" && first && first !== k) return false;
