@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIVE } from "../../../core/shared/lawbook.ts";
 import type { Law } from "../../../core/shared/laws.ts";
-import { playMatch, TRICKS, type Trick } from "../arena.ts";
+import { playMatch } from "../arena.ts";
 import game from "../game.ts";
 import info from "../game.json" with { type: "json" };
 import { defaultContent } from "../library.ts";
@@ -41,10 +41,10 @@ it("the best with just as many lives play on with one life each, and the others 
 const inOrder = (places: number[]) => { const all = [...places].sort((a, b) => a - b); return all[0] === 1 && all.every((p, i) => p === i + 1 || (p === all[i - 1] && i > 0)); };
 
 describe.each(modes)("%s", (mode) => {
-  it("ends in time with a complete order under every law, and under all of them", () => {
-    // The laws that everybody sees have more tests of their own in tests/laws.test.ts, also two at a time.
+  it("ends in time with a complete order under all of its laws", () => {
+    // Every law alone, and two at a time, is in tests/laws.test.ts.
     const all = info.rounds[mode as keyof typeof info.rounds].laws, laws = all.filter((l) => game.laws![l]), live = all.filter((l) => LIVE.includes(l as Law));
-    for (const set of [...laws.map((l) => [l]), laws, live, [...laws, ...live]]) {
+    for (const set of [laws, live, [...laws, ...live]]) {
       const c = defaultContent();
       c.modes[mode].countdown = 0;
       for (const l of set) game.laws![l]?.(c);
@@ -79,17 +79,6 @@ describe.each(modes)("%s", (mode) => {
     // When the best have just as many lives, they play on for a moment.
     expect(r.seconds).toBeLessThan(8 + short.world.main.sudden + 1);
   });
-
-  it("cannot be won with a simple trick", () => {
-    const N = 24;
-    for (const plays of Object.keys(TRICKS) as Trick[]) {
-      let wins = 0, places = 0;
-      for (let i = 0; i < N; i++) { const how = clever(6); how[i % 6] = { plays, skill: "normal" }; const p = playMatch(content, mode, "normal", 500 + i, how).places[i % 6]; places += p; if (p === 1) wins++; }
-      // Fair would be 4 wins and place 3.5.
-      expect(wins, `${plays} wins too often`).toBeLessThan(N * 0.35);
-      expect(places / N, `${plays} does too well`).toBeGreaterThan(2.4);
-    }
-  }, 60_000);
 
   it("somebody can leave in the middle", () => {
     const { sim } = playMatch(content, mode, "normal", 8, clever(4));

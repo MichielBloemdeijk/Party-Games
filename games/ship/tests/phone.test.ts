@@ -1,29 +1,12 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { openBrowser } from "../../../scripts/browser.ts";
+import { openSite, testBrowser } from "../../../scripts/site.ts";
 
 // Plays the ship on a phone-sized screen in a real browser, like tests/pages.test.ts does for every game.
-const PORT = 6100 + (process.pid % 80), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-ship-"));
-const browser = await openBrowser(["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"]); let server: ChildProcess;
-if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
-const there = test.skipIf(!browser);
-
-beforeAll(async () => {
-  if (!browser) return;
-  mkdirSync("test-results", { recursive: true });
-  server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
-  const ready = async () => { try { return "ship" in (await (await fetch(`${url}/games`)).json()).games; } catch { return false; } };
-  while (!await ready()) await new Promise((r) => setTimeout(r, 200));
-}, 60_000);
-afterAll(async () => {
-  await browser?.close();
-  if (server) { const gone = new Promise((r) => server.once("exit", r)); server.kill(); await gone; await new Promise((r) => setTimeout(r, 500)); }
-  for (const dir of [saves, `node_modules/.vite/${PORT}`]) rmSync(dir, { recursive: true, force: true });
-});
+const browser = await testBrowser("low"), there = browser ? test.concurrent : test.skip;
+let site: Awaited<ReturnType<typeof openSite>>, url = "";
+beforeAll(async () => { if (browser) ({ url } = site = await openSite(["ship"])); }, 60_000);
+afterAll(async () => { await browser?.close(); await site?.close(); });
 
 /** Everything on the screen that is wrong for a thumb: what overlaps, what sticks out and what belongs to a keyboard. */
 const faults = (page: Page) => page.evaluate(() => {
@@ -115,7 +98,6 @@ there("a phone gets buttons for thumbs from the start", async () => {
 there("the menu never comes back by itself after you join, however often you do it", async () => {
   const device = await browser!.newContext({ viewport: { width: 640, height: 400 } }), page = await device.newPage(), errors: string[] = [], menu = page.locator("#menu");
   page.on("pageerror", (e) => errors.push(e.message));
-  for (const c of browser!.contexts()) if (c !== device) await c.close();
   await page.goto(`${url}/ship?as=joins`);
   await page.locator("#menu .big").waitFor({ timeout: 60_000 });
   if (await page.locator("#help").isVisible()) await page.locator("#help button").last().click();

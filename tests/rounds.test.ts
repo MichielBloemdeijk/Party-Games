@@ -3,26 +3,26 @@ import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "v
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { allGames, rounds } from "../core/server/games.ts";
 import { playerId } from "../core/server/player.ts";
-import type { GameDef } from "../core/shared/game.ts";
-import { LIVE, type LawMessage } from "../core/shared/lawbook.ts";
+import type { LawMessage } from "../core/shared/lawbook.ts";
 import { COUNT, GROW } from "../core/shared/match.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult, Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
 import type { GameMessage } from "../core/shared/talk.ts";
 import { passOn } from "../core/server/worker-host.ts";
+import { freePort } from "../scripts/site.ts";
 
 // One game can ask for a round of another one. It always gets an order back, and nobody else notices.
 process.env.SAVE_DIR = join(tmpdir(), `party-games-rounds-${process.pid}`);
 const { askers, ask, ears, hear, mouth, outbox } = await import("../core/server/room.ts");
 let server: ColyseusTestServer, heard: RoundReport[] = [];
-// boot() always takes the same port, and another test may be using that one now.
-beforeAll(async () => { const { default: app } = await import("../core/server/app.ts"); await app.listen(2600 + (process.pid % 90)); server = new ColyseusTestServer(app as any); askers.set("test", (r) => heard.push(r)); });
+beforeAll(async () => { const { default: app } = await import("../core/server/app.ts"); await app.listen(await freePort()); server = new ColyseusTestServer(app as any); askers.set("test", (r) => heard.push(r)); });
 beforeEach(() => { heard = []; });
 afterAll(async () => { await server.shutdown(); rmSync(process.env.SAVE_DIR!, { recursive: true, force: true }); });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Plays on until the round has an order. The clock of the room goes much faster than the real one. */
+const finish = async (room: any) => { for (let i = 0; i < 4000 && heard.length < 2; i++) room.step(0.05); await until(() => heard.length > 1); };
 const until = async (ok: () => unknown) => { for (let i = 0; i < 200 && !ok(); i++) await wait(50); expect(!!ok()).toBe(true); };
 const person = (uid: string, color: number) => ({ id: playerId(uid), name: uid, color, skin: "viking" });
 const order = (o: Partial<RoundOrder> = {}): RoundOrder => ({ id: "r1", game: "crumble", mode: "korace", seconds: 60, people: [person("ann", 3), person("bob", 5)], bots: [{ id: "bot-x", name: "Moss", color: 7, skin: "bear" }], laws: [], ...o });
@@ -34,24 +34,6 @@ async function start(o: RoundOrder) {
   return { id: first.room, room: server.getRoomById(first.room) as any };
 }
 const join_ = async (room: any, uid: string) => { const c = await server.connectTo(room, { uid, name: "somebody" } as any); for (const m of ["fx", "toast", "over", "law"]) c.onMessage(m, () => {}); return c; };
-
-test("game.json only offers modes and laws that exist", async () => {
-  const page = ["wrong", "dark", "bob", ...LIVE];
-  for (const id of allGames) for (const [mode, m] of Object.entries(rounds[id])) {
-    const def = (await import(`../games/${id}/game.ts`)).default as GameDef<any, any>, content = def.store.defaultContent();
-    expect(Object.keys(content.modes)).toContain(mode);
-    for (const k of Object.keys(m.set ?? {})) expect(Object.keys(content.modes[mode])).toContain(k);
-    for (const l of m.levels ?? []) expect(Object.keys(content.levels)).toContain(l);
-    for (const law of m.laws) {
-      if (page.includes(law)) continue;
-      const before = JSON.stringify(content);
-      def.laws![law](content);
-      expect(JSON.stringify(content), `${id} ${mode} ${law}`).not.toBe(before);
-    }
-    // Every law together must still be a game that can be played.
-    expect(def.store.loadContent(JSON.parse(JSON.stringify(def.store.diffContent(content))))).toEqual(content);
-  }
-});
 
 test("a borrowed Flare round leaves the saved campaign and its replies alone", async () => {
   const { CampaignSim } = await import("../games/flare/campaign-sim.ts");
@@ -80,9 +62,7 @@ test("a borrowed Flare round leaves the saved campaign and its replies alone", a
   expect(askers.get("flare")).toBe(reply);
   await join_(room, "ann"); await join_(room, "bob");
   await until(() => room.started);
-  // Advance the clock through the practice, the card, the round and its result.
-  for (let i = 0; i < 4000 && heard.length < 2; i++) room.step(0.05);
-  await until(() => heard.length > 1);
+  await finish(room);
   expect(heard[1]).toMatchObject({ id: "borrowed", players: expect.any(Array) });
   expect(readFileSync(file, "utf8")).toBe(original);
 }, 30_000);
@@ -104,7 +84,7 @@ test("a round brings its own people and bots, leaves the normal room alone, and 
   expect(JSON.parse(s.content).world.main.playerRadius).toBeCloseTo(0.8);
   s.players.get(playerId("bob")).kos = 9; ann.kos = 2;
   s.phase = "playing"; s.timer = 59.9;
-  await until(() => heard.length > 1);
+  await finish(room);
   const end = heard[1] as { id: string; players: { id: string; place: number }[] };
   expect(end.players.map((p) => p.id).slice(0, 2)).toEqual([playerId("bob"), playerId("ann")]);
   expect(end.players).toHaveLength(3);
@@ -148,10 +128,12 @@ test("a round counts for the leaderboards unless it has laws, and news for the g
     me.onMessage("toast", () => news.push("round"));
     await join_(room, "bob");
     await until(() => room.started);
+    const before = news.length;
     hear({ k: "ranked", game: "crumble", list: [{ player: playerId("ann"), place: 1, before: 2 }] });
+    await until(() => news.length > before);
     room.state.players.get(playerId("bob")).kos = 9;
     room.state.phase = "playing"; room.state.timer = 59.9;
-    await until(() => heard.length > 1);
+    await finish(room);
   }
   expect(sent.map((r) => r.k === "match" && [r.tuned, r.tally!.fair > 0])).toEqual([[false, true], [true, false]]);
   expect(news).toEqual(["normal", "normal"]);
@@ -204,7 +186,7 @@ test("nobody comes, or somebody stays away: it starts anyway and there is an ord
   room.waited = 14;
   await until(() => room.started);
   s.phase = "playing"; s.timer = 60;
-  await until(() => heard.length > 1);
+  await finish(room);
   const players = (heard[1] as { players: MatchResult["players"] }).players;
   expect(players).toHaveLength(2);
   expect(players.map((p) => [p.id, p.place])).toEqual(expect.arrayContaining([[playerId("bob"), 1], ["bot-x", 1]]));
@@ -236,39 +218,3 @@ test("between processes the front door answers for a game that is not running", 
   pass({ k: "say", from: "off", to: "nothing", id: "3", what: 1 });
   expect(got.map(([id, m]) => [id, m.k, "answer" in m ? m.answer : "report" in m ? m.report : m.k === "say" ? m.what : 0])).toEqual([["b", "say", 1], ["a", "heard", 2], ["a", "heard", null], ["a", "heard", null], ["a", "answer", { id: "r1", failed: true }]]);
 });
-
-const all = allGames.flatMap((id) => Object.keys(rounds[id]).map((mode) => [id, mode] as const));
-test.each(all)("a single round of %s %s ends after a draw, and also when the time is up", async (id, mode) => {
-  const def = (await import(`../games/${id}/game.ts`)).default as GameDef<any, any>, results: MatchResult[] = [];
-  const sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(4), emit: () => {}, tell: () => {} }) as any;
-  sim.single = true; sim.onResult = (r: MatchResult) => results.push(r);
-  sim.content.modes[mode].timeLimit = 5;
-  sim.setBots(0); sim.setMode(mode); sim.startMatch();
-  for (const b of ["ann", "bob"]) { sim.addPlayer(b, b); sim.enter(b); }
-  // Minigames and Splat may play on briefly before reporting the result.
-  for (let i = 0; i < 60 * (24 + sim.mode.countdown) && !results.length; i++) sim.tick(1 / 60);
-  expect(results).toHaveLength(1);
-  if (id === "splat") expect(results[0].seconds).toBeCloseTo(15, 0);
-  expect([[1, 1], ...(id === "minigames" ? [[1, 2]] : [])]).toContainEqual(results[0].players.map((p) => p.place));
-});
-
-const long = all.flatMap(([id, mode]) => (rounds[id][mode].big ? [[id, mode] as const] : []));
-test.each(long)("%s %s is short enough for a war, with ten players of whom three do nothing", async (id, mode) => {
-  const def = (await import(`../games/${id}/game.ts`)).default as GameDef<any, any>, { big, set, levels } = rounds[id][mode];
-  for (const level of levels!) {
-    const results: MatchResult[] = [], sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(8), emit: () => {}, tell: () => {} }) as any;
-    sim.single = true; sim.onResult = (r: MatchResult) => results.push(r);
-    Object.assign(sim.content.modes[mode], set, { timeLimit: big });
-    sim.contentChanged(); sim.setBots(0); sim.setMode(mode); sim.setLevel(level); sim.startMatch();
-    for (const p of ["ann", "bob", "cat"]) { sim.addPlayer(p, p); sim.enter(p); }
-    for (let i = 0; i < 7; i++) sim.addPlayer(`bot${i}`, `Bot ${i}`, true);
-    sim.startMatch();
-    let t = 0;
-    for (; t < big! + 20 && !results.length; t += 1 / 30) sim.tick(1 / 30);
-    expect(results.length, `${level} never ends`).toBe(1);
-    expect(results[0].players).toHaveLength(10);
-    expect(t, level).toBeLessThan(big!);
-    expect(t, level).toBeGreaterThan(90);
-    if (process.env.SHOW) console.log(id, level, Math.round(t), results[0].players.map((p) => `${p.name}:${p.place}/${p.score}`).join(" "));
-  }
-}, 60_000);

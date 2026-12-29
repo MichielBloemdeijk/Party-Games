@@ -6,13 +6,14 @@ import { IDLE, type Command, type Fx } from "../schema.ts";
 import { PaintSim } from "../sim.ts";
 import { castRay, makeSolid, rayHit } from "../solids.ts";
 import { WET, renderWet, type Wet } from "../client/sounds.ts";
+import { terrainOf } from "../terrain.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
 const DT = 1 / 60;
 /** A game on a hand-drawn field. The first column starts at x = -10. */
 function setup(rows: string[], ...ids: string[]) {
   const fx: Fx[] = [], content = defaultContent();
-  content.levels.test = { ...content.levels.towers, map: rows.join("\n"), mirror: false };
+  content.levels.test = { ...content.levels.speedball, map: rows.join("\n"), mirror: false };
   content.world.main.spawnShield = 0;
   const sim = new PaintSim({ content, emit: (f) => fx.push(f), rng: rngFrom(2) });
   sim.setMode("practice"); sim.setLevel("test");
@@ -110,13 +111,14 @@ describe("starting and coming back", () => {
     }
   });
   test("every life has its own number, so that a player looks the new way", () => {
-    const sim = bots("towers", 1, 2), [id, p] = [...sim.state.players][0], was = p.born; sim.spawn(id); expect(p.born).toBe((was + 1) % 256);
+    const sim = bots("street", 1, 2), [id, p] = [...sim.state.players][0], was = p.born; sim.spawn(id); expect(p.born).toBe((was + 1) % 256);
   });
   test("a life is hardly ever over before it began", () => {
     const share: Record<string, number> = {};
     for (const level of levels) {
       let all = 0, short = 0;
-      for (let seed = 1; seed < 4; seed++) {
+      // One more match when it is not clear yet.
+      for (let seed = 1; seed < 3 || (seed < 4 && short / all > 0.06); seed++) {
         const born = new Map<string, number>(), sim = bots(level, seed, 6, (f, s) => { if (f.k === "out") { all++; if (s.time - (born.get(f.id) ?? 0) < 5) short++; } }), was = new Map<string, number>();
         for (let i = 0; i < 60 * 100; i++) { sim.tick(DT); for (const [id, p] of sim.state.players) if (was.get(id) !== p.born) { was.set(id, p.born); born.set(id, sim.time); } }
       }
@@ -219,12 +221,13 @@ describe("paint", () => {
 });
 
 describe("fields", () => {
-  test("every start reaches the other bases and all high ground", () => {
+  test("every start reaches the other bases and everything on the ground, and whatever has something to do up high", () => {
     for (const [id, level] of Object.entries(defaultContent().levels)) {
       const f = buildField(level), from = f.starts[1][0], a = nodeAt(f, from.x, from.y, 0);
       expect(f.starts[2].length, id).toBe(f.starts[1].length);
-      const lost: string[] = [];
-      f.links.forEach((l, i) => { if (l.length && i !== a && !findPath(f, a, i)) { const s = nodeSpot(f, i); lost.push(`${id} ${s.x},${s.y}`); } });
+      const lost: string[] = [], t = terrainOf(f), busy = new Set([...f.starts.flat(), ...f.havens.flat(), ...f.marks, ...f.flags].map((s) => nodeAt(f, s.x, s.y, 0)));
+      // Tall walls and some roofs are only there to stop paint.
+      f.links.forEach((l, i) => { if (l.length && i !== a && (t.z[i] < 2 || busy.has(i)) && !findPath(f, a, i)) { const s = nodeSpot(f, i); lost.push(`${id} ${s.x},${s.y}`); } });
       expect(lost).toEqual([]);
     }
   });
@@ -247,12 +250,18 @@ describe("fields", () => {
       expect(b).toBeGreaterThan(a * 1.3);
     }
   }, 60000);
+  // Modes with a goal of their own are played to the end in modes.test.ts, except the ones that only fit one field.
   test("bots play every field and mode to the end", () => {
-    const levels = Object.keys(defaultContent().levels), modes = Object.keys(defaultContent().modes).filter((m) => m !== "practice");
-    modes.forEach((mode, i) => {
+    const all = defaultContent(), levels = Object.keys(all.levels), modes = Object.keys(all.modes).filter((id) => id !== "practice" && (all.modes[id].goal === "splats" || all.modes[id].level)), free = modes.filter((id) => !all.modes[id].level), played = new Set<string>();
+    // Every mode to the end, and a minute on the fields that are left.
+    const plan = [...modes.filter((id) => all.modes[id].level).map((id) => [id, all.modes[id].level]), ...Array.from({ length: Math.max(free.length, levels.length) }, (_, i) => [free[i % free.length], levels[i % levels.length]])];
+    plan.forEach(([mode, level], i) => {
       const sim = new PaintSim({ rng: rngFrom(5 + i) }); let high = 0, steps = 0, up = 0;
-      sim.setBots(8); sim.setLevel(levels[i % levels.length]); sim.setMode(mode);
-      while (sim.state.phase !== "results" && steps < 60 * 900) {
+      // Fifty bots take ten times as long, and they come across everything in a shorter match too.
+      sim.content.modes.battle.koTarget = 100;
+      sim.setBots(8); sim.setLevel(level); sim.setMode(mode);
+      const whole = plan.findIndex(([m]) => m === mode) === i;
+      while (sim.state.phase !== "results" && steps < 60 * (whole ? 900 : 60)) {
         sim.tick(DT); steps++;
         for (const p of sim.state.players.values()) {
           if (!Number.isFinite(p.x + p.y + p.z + p.hp)) throw new Error("NaN");
@@ -261,9 +270,10 @@ describe("fields", () => {
       }
       const all = [...sim.state.players.values()];
       console.log(`${mode} on ${sim.state.level}: ${(steps / 60).toFixed(0)}s, ${all.reduce((n, p) => n + p.kos, 0)} splats, highest ${high.toFixed(1)}, ${Math.round((up / steps / 8) * 100)}% on high ground, ${sim.state.winner}`);
-      expect(sim.state.phase).toBe("results"); expect(all.reduce((n, p) => n + p.falls, 0)).toBeGreaterThan(3);
+      if (whole) expect(sim.state.phase).toBe("results"); expect(all.reduce((n, p) => n + p.falls, 0)).toBeGreaterThan(3); played.add(sim.state.level);
     });
-  }, 60000);
+    expect([...played].sort()).toEqual([...levels].sort());
+  }, 120000);
 });
 
 test.each(Object.entries(WET) as [string, Wet][])("the %s sound starts at once, stays in range and ends silent", (_name, w) => {

@@ -2,7 +2,7 @@ import { refills, type Wish } from "./goals.ts";
 import { planThrow } from "./grenades.ts";
 import { BALL_R, RIDE, eyeOf, floorAt } from "./move.ts";
 import { IDLE, type Command, type Player } from "./schema.ts";
-import { newSenses, sense, turnTo, type Contact, type Senses } from "./senses.ts";
+import { aloft, newSenses, sense, turnTo, type Contact, type Eyes, type Senses } from "./senses.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
 import type { Entry, WeaponDef } from "./spec.ts";
@@ -56,12 +56,12 @@ export function botThink(sim: PaintSim, id: string, p: Player, b: Brain, dt: num
   Object.assign(c, IDLE, { aim: p.aim, pitch: p.pitch, mx: c.mx, my: c.my, duck: c.duck, zoom: c.zoom, lean: c.lean });
   if (behaviour === "still" || !p.alive || sim.frozen) return Object.assign(c, { mx: 0, my: 0, duck: false, zoom: false, lean: 0 });
 
-  const C = sim.classOf(p), t = terrainOf(sim.field), B = sim.skillOf(p), s: Self = { sim, id, p, b, B, S: sim.styleOf(p), t, me: placeOf(t, p), now: sim.time, gun: sim.content.weapons[C.primary], foe: undefined, wishes: [] };
+  const C = sim.classOf(p), t = terrainOf(sim.field), B = sim.skillOf(p), heli = sim.state.helis.get(id), eyes = heli ? aloft(p, heli) : p, s: Self = { sim, id, p, b, B, S: sim.styleOf(p), t, me: placeOf(t, eyes), now: sim.time, gun: sim.content.weapons[C.primary], foe: undefined, wishes: [] };
   if (!b.routes || b.routes.price.length !== t.n) { b.routes = newRoutes(t.n); b.goal = -1; b.way = []; }
-  if (behaviour === "fight") sense(sim, id, p, b.senses, B, t, s.me, dt);
+  if (behaviour === "fight") sense(sim, id, p, b.senses, B, t, s.me, dt, eyes);
   if (p.a.ammo !== b.ammo) { if (p.a.ammo < b.ammo) b.shots++; b.ammo = p.a.ammo; }
 
-  if (p.ride) { pilot(s, dt); return c; }
+  if (p.ride) { pilot(s, dt, eyes); return c; }
 
   s.foe = b.senses.contacts.get(b.foe);
   const known = [...b.senses.contacts.values()];
@@ -298,7 +298,7 @@ function steer(s: Self, known: Contact[]): void {
   b.x = p.x; b.y = p.y;
 
   // A crate nearby is worth a few steps.
-  if (b.plan === "roam") for (const k of sim.state.crates.values()) if ((k.owner || !p.gold) && k.fall < 1 && Math.hypot(k.x - p.x, k.y - p.y) < 14 && Math.abs(k.z - p.z) < 0.5 && straight(s, k.x, k.y)) { c.mx = c.my = 0; go(k.x - p.x, k.y - p.y); }
+  if (b.plan === "roam") for (const k of sim.state.crates.values()) if ((k.owner || !p.gold) && k.fall < 1 && (k.hold < 1 || k.owner === s.id) && Math.hypot(k.x - p.x, k.y - p.y) < 14 && Math.abs(k.z - p.z) < 0.5 && straight(s, k.x, k.y)) { c.mx = c.my = 0; go(k.x - p.x, k.y - p.y); }
 
   if (!foe) { b.leaning = 0; c.lean = 0; return; }
   const dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
@@ -358,7 +358,7 @@ function act(s: Self): void {
     if (p.held & 1 && quiet && chance(1)) c.use = 1;
     else if (p.held & 2 && fresh(s, foe, 4) && d > 5 && d < 18 && chance(1.5)) c.use = 2;
     else if (p.held & 4 && foe?.seen && d > 9 && Math.abs(turnTo(p.aim, Math.atan2(foe.y - p.y, foe.x - p.x))) < 0.15 && chance(2)) c.use = 3;
-    // While it steers something its body stands there, or it is gone for a while. So not in the middle of a fight.
+    // While it steers something its body stands there. So not in the middle of a fight.
     else if (p.held & bitOf("missile") && quiet && chance(1)) c.use = HELD.indexOf("missile") + 1;
     else if (p.held & bitOf("heli") && quiet && sim.rewards.sky && !sim.rewards.carries(s.id) && chance(1)) c.use = HELD.indexOf("heli") + 1;
   }
@@ -402,7 +402,7 @@ function act(s: Self): void {
 
 // ---------------------------------------------------------------- a missile or a helicopter
 
-function pilot(s: Self, dt: number): void {
+function pilot(s: Self, dt: number, eyes: Eyes): void {
   const { b, p, B, sim, now } = s, c = b.cmd, rng = sim.rng, m = sim.state.missiles.get(s.id);
   // What it was doing on the ground is over.
   b.goal = -1; b.way = []; b.plan = "roam"; b.throwing = null;
@@ -429,13 +429,12 @@ function pilot(s: Self, dt: number): void {
     c.a = Math.abs(c.pitch - m.pitch) < 0.1 && (d < 2 || Math.abs(turnTo(m.aim, c.aim)) < 0.15);
     return;
   }
-  s.gun = sim.content.weapons.heli;
+  // Somebody found its body: that matters more.
+  if (p.hp < p.maxHp * 0.6 && rng() < dt * 4) { c.use = HELD.indexOf("heli") + 1; return; }
+  // It flies by itself, so there is only shooting to do, from up there.
+  s.gun = sim.content.weapons.heli; s.p = { ...eyes, ride: p.ride, hp: p.hp, maxHp: p.maxHp } as Player;
   if (b.think <= now) { b.think = now + 0.3; pickFoe(s); }
   s.foe = b.senses.contacts.get(b.foe);
-  if (now > b.swap) { b.side = rng() < 0.5 ? -1 : 1; b.swap = now + 1.5 + rng() * 2; }
-  // Around whoever it is after, or over the middle when there is nobody. Never still, because that is easy to hit.
-  const x = (s.foe?.x ?? 0) - p.x, y = (s.foe?.y ?? 0) - p.y, d = Math.hypot(x, y) || 1, near = s.foe ? (d - 9) / 5 : 0.3, k = Math.max(-1, Math.min(1, near));
-  c.mx = (x / d) * k - (y / d) * b.side * 0.8; c.my = (y / d) * k + (x / d) * b.side * 0.8;
   aim(s, dt);
 }
 
@@ -497,7 +496,7 @@ function aim(s: Self, dt: number): void {
     want = b.gaze; up = b.gazeUp;
     for (const k of sim.state.turrets.values()) {
       const from = sim.state.players.get(k.owner), d = Math.hypot(k.x - p.x, k.y - p.y);
-      if (!gun || !from || sim.sameTeam(p, from) || d > Math.min(25, gun.range * 0.9) || Math.abs(turnTo(p.aim, Math.atan2(k.y - p.y, k.x - p.x))) > 1) continue;
+      if (!gun || !from || k.owner === s.id || sim.sameTeam(p, from) || d > Math.min(25, gun.range * 0.9) || Math.abs(turnTo(p.aim, Math.atan2(k.y - p.y, k.x - p.x))) > 1) continue;
       if (castRay(sim.solids().filter((o) => o.x !== k.x || o.y !== k.y), eye.x, eye.y, eye.z, k.x - eye.x, k.y - eye.y, k.z + 0.6 - eye.z)) continue;
       at(k.x, k.y, k.z + 0.6 + (gun.drop * (d / gun.speed) ** 2) / 2);
       size = 0.4 / d; shoot = true; speed = B.turnSpeed;

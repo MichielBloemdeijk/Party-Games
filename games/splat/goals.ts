@@ -1,5 +1,5 @@
 import type { MatchResult } from "../../core/shared/result.ts";
-import { cellAt, nodeAt, nodeSpot, type Field, type Spot } from "./level.ts";
+import { cellAt, covered, nodeAt, nodeSpot, type Field, type Spot } from "./level.ts";
 import { floorAt } from "./move.ts";
 import { Flag, Tag, Zone, type PaintState, type Player } from "./schema.ts";
 import type { PaintSim } from "./sim.ts";
@@ -46,7 +46,8 @@ function reachable(f: Field): Place3[] {
   if (list) return list;
   const from = f.starts[1][0] ?? f.open[0], start = from ? nodeAt(f, from.x, from.y, 0) : 0, seen = new Set([start]), queue = [start];
   for (let i = 0; i < queue.length; i++) for (const l of f.links[queue[i]]) if (!seen.has(l.to)) { seen.add(l.to); queue.push(l.to); }
-  list = queue.filter((n) => !/[<>^v=]/.test(cellAt(f, n))).map((n) => { const s = nodeSpot(f, n); return { ...s, z: floorAt(f.solids, s.x, s.y, 99, 0.05, 0) }; });
+  // Inside a room it is about the floor, not about its roof.
+  list = queue.filter((n) => !/[<>^v=]/.test(cellAt(f, n)) && n < f.grid.length * f.cols).map((n) => { const s = nodeSpot(f, n); return { ...s, z: covered(f, n) ? 0 : floorAt(f.solids, s.x, s.y, 99, 0.05, 0) }; });
   walked.set(f, list);
   return list;
 }
@@ -67,10 +68,12 @@ export function zoneSpots(f: Field, n: number): Place3[] {
   const a = homeOf(f, 1), b = homeOf(f, 2), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, out: Place3[] = [], wide = Math.min(f.hx, f.hy) * 0.62;
   const add = (s: Place3) => { if (out.length < n && !out.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 5)) out.push(s); };
   // Always two at a time, because the two halves of a map are the same.
-  const pair = (x: number, y: number) => { const s = nearest(f, x, y); add(s); add(nearest(f, a.x + b.x - s.x, a.y + b.y - s.y)); };
+  const pair = (x: number, y: number) => { const s = nearest(f, x, y); add(s); add(nearest(f, a.x + b.x - s.x, f.flip ? s.y : a.y + b.y - s.y)); };
   const at = (along: number, side = 0) => pair(a.x + dx * along - (dy / d) * side, a.y + dy * along + (dx / d) * side);
   if (n % 2) add(nearest(f, (a.x + b.x) / 2, (a.y + b.y) / 2));
-  for (const m of f.marks.slice(0, Math.ceil(f.marks.length / 2))) pair(m.x, m.y);
+  // On a reflected map a P on the line in the middle is just as far for both, so it stands alone, and those come first.
+  if (f.flip) for (const m of f.marks.filter((m) => m.x < 0).map((m) => (m.x > -3 ? { x: 0, y: m.y } : m)).sort((p, q) => q.x - p.x)) pair(m.x, m.y);
+  else for (const m of f.marks.slice(0, Math.ceil(f.marks.length / 2))) pair(m.x, m.y);
   at(0.24); at(0.5, wide); at(0.36, wide); at(0.36, -wide);
   return out.sort((p, q) => (p.x - q.x) * dx + (p.y - q.y) * dy || p.y - q.y);
 }
@@ -118,7 +121,7 @@ export class Goals {
   reset(): void {
     const { s, sim, G } = this, mode = sim.mode, f = sim.field;
     s.zones.clear(); s.flags.clear(); s.tags.clear();
-    this.due.clear(); this.homes.clear(); this.gone = []; this.paid = false;
+    this.due.clear(); this.homes.clear(); this.seats.clear(); this.gone = []; this.paid = false;
     this.restore();
     while (s.scores.length) s.scores.pop();
     for (let i = 0; i <= sim.teams; i++) s.scores.push(this.kind === "battle" && i ? mode.koTarget : 0);
@@ -375,8 +378,27 @@ export class Goals {
 
   // ---------------------------------------------------------------- coming back
 
-  /** Where a team can come back besides home: around the checkpoints that it has, and where nobody fights. */
+  /** Where every team came back last. */
+  private seats = new Map<number, Spot[]>();
+  /**
+   * A team keeps coming back in the same place, so that both teams know where to expect each other. Only when enemies get there it moves:
+   * to the place that is furthest from them, and rather close to teammates. Never to where the other team comes back.
+   */
+  private seat(p: Player): Spot[] | null {
+    const { sim } = this, f = sim.field, safe = this.G.homeSafe, home = f.starts[p.team] ?? [];
+    if (!f.havens.length || !home.length || !safe || this.s.phase !== "playing") return null;
+    const live = [...this.s.players.values()].filter((q) => q !== p && q.alive && q.inGame), foes = live.filter((q) => !sim.sameTeam(p, q)), mates = live.filter((q) => sim.sameTeam(p, q));
+    const far = (spots: Spot[], who: Player[]) => Math.min(60, ...who.flatMap((q) => spots.map((s) => Math.hypot(q.x - s.x, q.y - s.y)))), now = this.seats.get(p.team) ?? home;
+    if (far(now, foes) >= safe) return now;
+    const theirs = f.starts.flatMap((_, t) => (t && t !== p.team && t <= sim.teams ? [this.seats.get(t) ?? f.starts[t]] : [])), free = [...f.starts.slice(1, sim.teams + 1), ...f.havens].filter((g) => g.length && !theirs.includes(g));
+    const worth = (g: Spot[]) => far(g, foes) - (mates.length ? far(g, mates) * 0.3 : 0), best = free.reduce((a, b) => (worth(b) > worth(a) ? b : a), now);
+    this.seats.set(p.team, best);
+    return best;
+  }
+  /** Where a team can come back besides home: in Big Battle around the checkpoints that it has, and where nobody fights. */
   bases(p: Player): Spot[] | null {
+    // A flag needs a home that stays where it is.
+    if (this.on && this.atHome && !["battle", "flags"].includes(this.kind)) return this.seat(p);
     if (!this.on || this.kind !== "battle" || this.s.phase !== "playing") return null;
     const { s, sim } = this, mine = [...s.zones.values()].filter((z) => z.team === p.team && !z.fight && !z.by && ![...s.players.values()].some((q) => q.alive && !sim.sameTeam(p, q) && Math.hypot(q.x - z.x, q.y - z.y) < 15));
     const z = mine[Math.floor(sim.rng() * (mine.length + 1))];

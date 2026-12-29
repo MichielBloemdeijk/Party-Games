@@ -18,9 +18,9 @@ export function report(played: Played[], v: View): string {
   const open = played.filter((p) => !p.outcome.place.includes(1)).length;
   if (open) out.push(`${open} matches ended without a winner.`);
   for (const t of v.balanced) {
-    const list = v.traits[t].map((x) => ({ x, s: shareOf(played, has(t, x)) })).sort((a, b) => b.s.share - a.s.share), stats = Object.keys(list[0].s.stats);
+    const list = v.traits[t].map((x) => ({ x, s: shareOf(played, has(t, x)) })).sort((a, b) => b.s.share - a.s.share), stats = Object.keys(list.find(({ s }) => s.n)?.s.stats ?? {});
     out.push(`${t.toUpperCase()}: matches won, where ${pct(fair)} is fair and ${pct(fair * (1 - v.slack))} to ${pct(fair * (1 + v.slack))} is fine`,
-      grid([["", "won", "margin", ...stats, "verdict"], ...list.map(({ x, s }) => [x, pct(s.share), `±${(100 * s.margin).toFixed(1)}`, ...stats.map((k) => s.stats[k].toFixed(2)), judge(s, fair, v.slack)])]));
+      grid([["", "won", "margin", ...stats, "verdict"], ...list.map(({ x, s }) => [x, pct(s.share), `±${(100 * s.margin).toFixed(1)}`, ...stats.map((k) => s.stats[k]?.toFixed(2) ?? "-"), judge(s, fair, v.slack)])]));
     for (const o of Object.keys(v.traits)) if (o !== t) out.push(`${t} by ${o}`, grid([["", ...v.traits[o]], ...list.map(({ x }) => [x, ...v.traits[o].map((y) => cell(shareOf(played, (f) => f[t] === x && f[o] === y)))])]));
     if (v.levels.length > 1) out.push(`${t} by level`, grid([["", ...v.levels], ...list.map(({ x }) => [x, ...v.levels.map((l) => cell(shareOf(played, (f: Fighter, j: Job) => f[t] === x && j.level === l)))])]));
   }
