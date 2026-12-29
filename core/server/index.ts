@@ -5,6 +5,7 @@
 import { exec } from "node:child_process";
 import { statSync, watch } from "node:fs";
 import { createServer as createHttp } from "node:http";
+import { createServer as createHttps } from "node:https";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -15,7 +16,8 @@ import type { LootAsk } from "../shared/loot.ts";
 import type { Practised } from "../shared/result.ts";
 import { SHIP } from "../shared/ship.ts";
 import { PERIODS } from "../shared/stats.ts";
-import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
+import { isOwnPage, isThisPc, lanAddress, publicUrl, tunnel } from "./address.ts";
+import { certificate } from "./certificate.ts";
 import { compressed, forever } from "./files.ts";
 import { ROOT, pick, tables } from "./games.ts";
 import { History } from "./history.ts";
@@ -64,13 +66,17 @@ async function choosePort(): Promise<number> {
 
 const port = await choosePort();
 process.env.JOIN_URL = publicUrl(port);
+const saves = process.env.SAVE_DIR ?? join(ROOT, "saves");
+/** HTTPS=1 also opens a door with https, or another number for that port. Only there does a browser let a page wake a controller on a cable. */
+const safePort = !process.env.HTTPS || process.env.HTTPS === "0" ? 0 : process.env.HTTPS !== "1" ? Number(process.env.HTTPS) : await isFree(443) ? 443 : 8443;
+if (safePort && !serving) throw new Error("HTTPS only works with npm start");
 // Workers need the whole list for voting. GAMES names only the worker's own game.
 process.env.HOSTED_GAMES = games.join(",");
 // Matches from development must not end up between the real ones.
-const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
+const history = new History(join(saves, serving ? "history.db" : "history-dev.db"));
 // The games check passes themselves, so they need the key before they start.
 process.env.LOGIN_KEY = history.accounts.key();
-const whenFile = join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "practice.json");
+const whenFile = join(saves, "practice.json");
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => { loot.report(r); return history.report(r); }, (m) => { if (!loot.heard(m)) pass(m); })]));
 const loot = new LootDoor((m) => hosts.get(SHIP)?.tell(m) ?? false);
 history.onCollection = (n) => hosts.get(tables[n.game] ?? n.game)?.hear(n);
@@ -83,7 +89,7 @@ function route(url = ""): { host: WorkerHost; path: string } | null {
   return host ? { host, path } : null;
 }
 
-const app = express(), server = createHttp(app);
+const app = express(), server = createHttp(app), safe = safePort ? createHttps(certificate(saves), app) : null;
 // Otherwise error pages show where the files are.
 app.set("env", "production");
 // Another website that is open in somebody's browser must not join or restart anything.
@@ -158,7 +164,7 @@ app.post("/restart/:id", async (req, res) => {
   console.log(`  ${host.id} restarted`);
   res.sendStatus(204);
 });
-server.on("upgrade", (req, socket, head) => {
+for (const door of safe ? [server, safe] : [server]) door.on("upgrade", (req, socket, head) => {
   (socket as Socket).setNoDelay(true);
   const to = route(req.url);
   if (to && !isOwnPage(req)) socket.destroy();
@@ -204,7 +210,9 @@ process.on("exit", () => { for (const h of hosts.values()) h.kill(); });
 
 await Promise.all([...hosts.values()].map((h) => h.start()));
 await new Promise<void>((done, fail) => { server.once("error", fail); server.listen(port, done); });
+if (safe) await new Promise<void>((done, fail) => { safe.once("error", fail); safe.listen(safePort, done); });
 if (serving) {
   console.log(`\n  The games are running: ${games.join(", ")}. Keep this window open.\n\n  ${tunnel ? `Friends open  ${process.env.JOIN_URL || "the address of your tunnel"}\n\n  Open each game yourself first: whoever comes in first is the host` : `Friends on this network open  ${process.env.JOIN_URL}`}\n`);
+  if (safe) console.log(`  For a Switch 2 Pro Controller on a cable, open  https://${lanAddress() ?? "localhost"}${safePort === 443 ? "" : `:${safePort}`}\n  The browser warns about the certificate, because this server made it itself. Choose Advanced and go on.\n`);
   openPage(port);
 } else console.log(`\n  ${games.join(", ")}: ${games.length === 1 ? `http://localhost:${port}/${games[0]}` : `http://localhost:${port}`}\n`);
