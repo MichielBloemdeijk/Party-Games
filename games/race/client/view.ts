@@ -68,7 +68,7 @@ export class View {
     this.studio.render(dt);
     showLaws(this.camera, new Map(list.map((q) => [q.id, { x: q.x, y: q.y, z: q.z }])) as never, 1.6);
   }
-  event(f: Fx, get: (id: string) => Seen | undefined, state: RaceState, me: string): void { this.show.event(f, get, state, me); this.sounds.event(f, get, me); }
+  event(f: Fx, get: (id: string) => Seen | undefined, state: RaceState, me: string): void { this.cars.event(f, get, me); this.chase.event(f, get, me); this.show.event(f, get, state, me); this.sounds.event(f, get, me); }
   /** Where a place in the world is on the screen, in pixels. */
   toScreen(x: number, y: number, z: number): { x: number; y: number; behind: boolean } {
     const p = this.p.set(x, z, y).project(this.camera);

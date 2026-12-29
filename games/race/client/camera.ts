@@ -1,6 +1,8 @@
 import type * as THREE from "three";
+import type { Fx } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { along, heightAt, locate, nearest, spot, turn, type Path, type Track } from "../track.ts";
+import { Spring } from "./cars/jolt.ts";
 import type { Seen } from "./seen.ts";
 
 // The camera behind your own car. It follows where the car goes and only partly where its nose points, so a drift shows the side of the car.
@@ -15,9 +17,17 @@ const WALL = 0.7, ABOVE = 1.35;
 export class Chase {
   private yaw = 0; private look = 0; private back = 6; private fov = 66; private high = 0; private started = false; private slow = false; private t = 0;
   private dip = 0; private dipv = 0; private wasUp = 0; private fall = 0; private lastZ = 0; private kick = 0; private orbit = 0; private near = 1; private rise = 0; private side = 0; private bend = 0; private down = false; private hold = { x: 0, y: 0, z: 0, vx: 0, vy: 0, high: 0 }; private was = { x: 0, y: 0 }; private eye = { x: 0, y: 0 };
-  private at = { s: 0, lat: 0 };
+  private at = { s: 0, lat: 0 }; private push = new Spring(190, 14); private lift = new Spring(210, 15);
   /** Put it behind the car at once: after a start, a fall, or for somebody else. With `slow` it comes down from above instead. */
   cut(slow = false): void { this.started = false; this.slow = slow; }
+
+  /** A knock against your own car pushes the camera the same way, once. That says from where it came, and a shaking picture does not. */
+  event(f: Fx, get: (id: string) => Seen | undefined, me: string): void {
+    if (!("id" in f)) return; const o = get(me); if (!o) return;
+    if (f.k === "wall" && f.id === me) { this.push.v -= (Math.sign(o.p.lat) || 1) * 7 * f.p; this.lift.v -= 3 * f.p; }
+    else if (f.k === "bump" && (f.id === me || f.by === me)) { const q = get(f.id === me ? f.by : f.id); if (q) this.push.v -= Math.sign((q.y - o.y) * Math.cos(o.aim) - (q.x - o.x) * Math.sin(o.aim)) * (2 + 5 * f.p); }
+    else if (f.k === "hit" && f.id === me) { this.lift.v += 6; this.push.v += 3; }
+  }
 
   update(camera: THREE.PerspectiveCamera, o: Seen, content: Content, dt: number, shake: number, track?: Track): void {
     const V = content.view.main, top = content.drive.main.top, p = o.p, v = o.speed, tall = innerWidth < innerHeight, path = track?.paths[p.path];
@@ -53,11 +63,11 @@ export class Chase {
     // Shaking is a few slow waves on top of each other. Fast ones make people sick, and you see them as blur.
     const k = V.shake * (shake ** 2 * 0.22 + this.kick * 0.006 + Math.max(0, fast - 0.85) * 0.006), T = this.t, wx = (Math.sin(T * 41) + Math.sin(T * 27 + 1)) * 0.5 * k, wy = (Math.sin(T * 36 + 2) + Math.sin(T * 23)) * 0.5 * k;
     const yaw = this.yaw + this.orbit, back = this.back + (1 - start) * 7, c = Math.cos(yaw), s = Math.sin(yaw);
-    const aside = this.side * V.chaseSide * (1 - done) + wx;
+    this.push.step(0, dt); this.lift.step(0, dt); const aside = this.side * V.chaseSide * (1 - done) + wx + this.push.x * V.shake;
     let x = o.x - c * back - s * aside, y = o.y - s * back + c * aside, high = V.height * (tall ? V.tallUp : 1) * (1 - done * 0.1) + (this.rise * V.chaseUp + this.bend * V.bendUp) * (1 - done) + (1 - start) * 4.5; const base = this.high;
     // Never through a wall, and never through a hill.
     if (path) [x, y, high] = this.inside(path, x, y, p.s - Math.cos(this.orbit) * back, base, high);
-    camera.position.set(x, base + high + this.dip + wy, y);
+    camera.position.set(x, base + high + this.dip + wy + this.lift.x * V.shake, y);
     const view = yaw + this.look * (1 - done), ahead = done ? 0.2 : 7, lx = o.x + Math.cos(view) * ahead, ly = o.y + Math.sin(view) * ahead;
     camera.up.set(0, 1, 0); camera.lookAt(lx - s * (wx * 0.6 + aside * 0.5), base + (done ? 0.7 : 0.55) + clamp(o.pitch, -0.25, 0.25) * 5 + this.dip * 0.6 + wy * 0.6, ly + c * (wx * 0.6 + aside * 0.5));
     camera.rotateZ(clamp(-p.yaw * 0.012 * Math.min(1, v / 30), -0.024, 0.024) * (1 - done));

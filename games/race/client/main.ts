@@ -118,4 +118,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { race: { room, state, me, view, menu, touch, controls, predict, input, all, reconciler: () => mine, lesson: () => lesson, content: () => content } });
+Object.assign(window, { race: { room, state, me, view, hud, menu, touch, controls, predict, input, all, reconciler: () => mine, lesson: () => lesson, content: () => content } });

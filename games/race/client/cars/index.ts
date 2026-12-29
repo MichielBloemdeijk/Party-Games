@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { colorOf, skinOf } from "../../../../core/client/character.ts";
-import { software } from "../../../../core/client/device.ts";
+import { software, solid } from "../../../../core/client/device.ts";
 import { airLight } from "../../../../core/client/shade.ts";
 import { stageOf } from "../../drive.ts";
-import type { Player, RaceState } from "../../schema.ts";
+import type { Item } from "../../items.ts";
+import type { Fx, Player, RaceState } from "../../schema.ts";
 import type { Content } from "../../spec.ts";
 import { KERB, along, groundAt, type Track } from "../../track.ts";
 import type { Seen } from "../seen.ts";
@@ -11,18 +12,12 @@ import { PLANS, body, modelOf, wheel, type Model, type Plan } from "./bodies.ts"
 import { BONE, BONES, Shaper, carMaterial, veilDepth, veilMaterial } from "./build.ts";
 import { makeDriver, seatIn } from "./driver.ts";
 import { Glow } from "./glow.ts";
+import { Jolt, Spring } from "./jolt.ts";
 import { NUMBERS, paint } from "./paint.ts";
 
 /** The colours of the sparks: none yet, and the three stages. The battery on the screen uses them too. */
 export const SPARKS = ["#ffffff", "#4db8ff", "#ff9a2e", "#ff4fd8"] as const;
 export const SURGE = "#ff4df0", BOOST = "#7dffb0";
-
-/** Something heavy on something soft: it goes too far, and comes back. */
-class Spring {
-  v = 0; x = 0; private stiff: number; private slow: number;
-  constructor(stiff: number, slow: number) { this.stiff = stiff; this.slow = slow; }
-  step(to: number, dt: number): number { for (let left = dt; left > 1e-5; left -= 1 / 120) { const h = Math.min(left, 1 / 120); this.v += ((to - this.x) * this.stiff - this.v * this.slow) * h; this.x += this.v * h; } return this.x; }
-}
 
 /** A car as it is on the screen now, for the effects and the sound. */
 export interface Shown {
@@ -32,10 +27,11 @@ export interface Shown {
   /** The wheels slide, 0..1, and the road shakes the car, 0..1. */ slide: number; rough: number;
   /** Lets go of the ground, or lands: metres per second upwards. */ rise: number;
   /** How hard it came down in this frame, in metres per second. 0 nearly always. */ landed: number;
+  /** What the last knock still does to it. */ readonly jolt: Jolt;
 }
 interface Car extends Shown {
   mesh: THREE.SkinnedMesh; tilt: THREE.Bone; key: string; near: [number, number]; small: [number, number]; range: [number, number];
-  roll: Spring; pitch: Spring; heave: Spring; turn: number; steer: number; spin: number; spinFrom: number; trick: number; trickWay: number; flap: number; look: number; cheer: number; speed: number; speedUp: number; wasDrift: number; hop: number; more: number; wasTrick: boolean; squash: Spring; pop: number; gone: boolean; charge: number; seed: number; lastZ: number; veil: number; veiled: [THREE.SkinnedMesh, THREE.SkinnedMesh] | null;
+  arms: [number, number]; roll: Spring; pitch: Spring; heave: Spring; turn: number; steer: number; spinFrom: number; trick: number; trickWay: number; flap: number; look: number; gaze: number; cheer: number; speed: number; speedUp: number; wasDrift: number; hop: number; more: number; wasTrick: boolean; squash: Spring; pop: number; gone: boolean; charge: number; seed: number; lastZ: number; veil: number; veiled: [THREE.SkinnedMesh, THREE.SkinnedMesh] | null;
 }
 
 /** How much is left of a car that you look through. */
@@ -47,8 +43,8 @@ export class Cars {
   /** So many frames it draws a bubble that nobody sees. */ warm = 4;
   private cars = new Map<string, Car>(); private material = carMaterial(paint());
   /** Below this height a fallen car is under water, or gone in the depth. */ sea = -1e4;
-  private bags: THREE.InstancedMesh; private time = 0;
-  private m = new THREE.Matrix4(); private f = new THREE.Vector3(); private s = new THREE.Vector3(); private p = new THREE.Vector3(); private c = new THREE.Color();
+  private bags: THREE.InstancedMesh; private hats: THREE.InstancedMesh; private time = 0;
+  private m = new THREE.Matrix4(); private f = new THREE.Vector3(); private s = new THREE.Vector3(); private p = new THREE.Vector3(); private c = new THREE.Color(); private e = new THREE.Euler();
 
   constructor(scene: THREE.Scene) {
     this.glow = new Glow(this.obj);
@@ -56,10 +52,26 @@ export class Cars {
     this.bags = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false,
       vertexShader: "varying vec3 n, v, c; void main() { vec4 m = modelViewMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0], instanceMatrix[0]), dot(instanceMatrix[1], instanceMatrix[1]), dot(instanceMatrix[2], instanceMatrix[2])))); v = normalize(-m.xyz); c = instanceColor; gl_Position = projectionMatrix * m; }",
       fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), s = smoothstep(.955, .985, dot(normalize(n), normalize(vec3(-.52, .62, .5)))); gl_FragColor = vec4(mix(c, vec3(1.), s * .8 + e * .25), .08 + .62 * pow(e, 2.2) + s * .55);\n#include <colorspace_fragment>\n}" }), 14);
+    // The cone that you drove into is a party hat for a moment.
+    const cone = new THREE.CylinderGeometry(0.035, 0.24, 0.52, software ? 9 : 14, 4).translate(0, 0.26, 0), at = cone.getAttribute("position"), tint = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) { const y = at.getY(i); this.c.set(y > 0.12 && y < 0.3 ? "#ffffff" : "#ff7a1a").toArray(tint, i * 3); } cone.setAttribute("color", new THREE.BufferAttribute(tint, 3));
+    this.hats = new THREE.InstancedMesh(cone, solid({ vertexColors: true, roughness: 0.6 }), 12); this.hats.frustumCulled = false; this.hats.count = 0; this.obj.add(this.hats);
     this.bags.setColorAt(0, this.c); this.bags.frustumCulled = false; this.bags.renderOrder = 5; this.bags.count = 0; this.obj.add(this.bags); scene.add(this.obj);
   }
 
   get(id: string): Shown | undefined { return this.cars.get(id); }
+
+  /** Something happened, and you see it in the cars and in the drivers. Also in whoever is close by. */
+  event(f: Fx, get: (id: string) => Seen | undefined, me: string): void {
+    if (!("id" in f)) return; const o = get(f.id), c = this.cars.get(f.id); if (!o || !c) return;
+    const right = (a: Seen, b: Seen) => { const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, cx = Math.cos(a.aim), cy = Math.sin(a.aim); return [(x * -cy + y * cx) / d, (x * cx + y * cy) / d] as const; };
+    if (f.k === "wall") c.jolt.wall(f.p, Math.sign(o.p.lat) || 1, f.id === me);
+    else if (f.k === "bump") { const q = get(f.by), d = this.cars.get(f.by); if (!q || !d) return; const [s, a] = right(o, q), [t, b] = right(q, o); c.jolt.bump(f.p, s, a, f.by, f.id === me); d.jolt.bump(f.p, t, b, f.id, f.by === me); }
+    else if (f.k === "hit") {
+      const q = get(f.by), way = q && f.by !== f.id ? -Math.sign(right(o, q)[0]) || 1 : c.seed > 5 ? 1 : -1; c.jolt.hit(f.item as Item, way, f.id === me);
+      for (const [id, n] of this.cars) if (id !== f.id && Math.hypot(n.root.position.x - o.x, n.root.position.z - o.y) < 24) n.jolt.look(f.id, 1.1, 0.12);
+      if (f.by !== f.id) this.cars.get(f.by)?.jolt.sign(1.3, 1, true);
+    }
+  }
 
   private make(p: Player, content: Content, key: string): Car {
     const color = colorOf(p), skin = skinOf(content, p), model: Model = modelOf(p.cls), plan = PLANS[model], driver = makeDriver(color, skin, 1.02, plan.seat), looks = { own: color, trim: skin.accent, number: p.color % NUMBERS.length };
@@ -73,7 +85,7 @@ export class Cars {
     on(BONE.torso, tilt, J.torso); on(BONE.head, bones[BONE.torso], J.head, J.torso); on(BONE.armL, bones[BONE.torso], J.armL, J.torso); on(BONE.armR, bones[BONE.torso], J.armR, J.torso);
     on(BONE.flap, tilt, [plan.flap.x, plan.flap.y, 0]); on(BONE.charge, tilt, [plan.lamp.x - 0.012, plan.lamp.y, 0]); on(BONE.stop, tilt, [plan.stop.x - 0.03, plan.stop.y, 0]); on(BONE.rim, tilt, [0, 0, 0]);
     mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
-    const car: Car = { root, mesh, bones, tilt, plan, key, near: shape.near, small: shape.far, range: shape.near, far: 0, slide: 0, rough: 0, rise: 0, landed: 0, roll: new Spring(190, 13), pitch: new Spring(170, 13), heave: new Spring(260, 15), turn: 0, steer: 0, spin: 0, spinFrom: 0, trick: 0, trickWay: 0, flap: -1.1, look: 0, cheer: 0, speed: 0, speedUp: 0, wasDrift: 0, hop: 1, more: 0, wasTrick: false, squash: new Spring(420, 17), veil: 0, veiled: null, pop: 1, gone: false, charge: 0.5, seed: Math.random() * 10, lastZ: NaN };
+    const car: Car = { root, mesh, bones, tilt, plan, key, near: shape.near, small: shape.far, range: shape.near, far: 0, slide: 0, rough: 0, rise: 0, landed: 0, jolt: new Jolt(), arms: [0, 0], roll: new Spring(190, 13), pitch: new Spring(170, 13), heave: new Spring(260, 15), turn: 0, steer: 0, spinFrom: 0, trick: 0, trickWay: 0, flap: -1.1, look: 0, gaze: 0, cheer: 0, speed: 0, speedUp: 0, wasDrift: 0, hop: 1, more: 0, wasTrick: false, squash: new Spring(420, 17), veil: 0, veiled: null, pop: 1, gone: false, charge: 0.5, seed: Math.random() * 10, lastZ: NaN };
     // Shadows come from the simple shape. Nobody sees the difference.
     mesh.onBeforeShadow = () => shape.geo.setDrawRange(...car.small); mesh.onAfterShadow = () => shape.geo.setDrawRange(...car.range);
     this.obj.add(root); return car;
@@ -81,7 +93,7 @@ export class Cars {
   private drop(c: Car): void { c.root.removeFromParent(); if (c.veiled) (c.veiled[1].material as THREE.Material).dispose(); c.mesh.geometry.dispose(); c.mesh.skeleton.dispose(); }
 
   update(list: readonly Seen[], state: RaceState, content: Content, dt: number, camera: THREE.Camera, track: Track): void {
-    const R = content.drive.main, mine = list.find((o) => o.mine), VIEW = { more: content.view.main.driftMore, most: content.view.main.driftMost, hop: content.view.main.driftHop }, seen = new Set<string>(); let bags = 0; this.time += dt; const T = this.time;
+    const R = content.drive.main, mine = list.find((o) => o.mine), VIEW = { more: content.view.main.driftMore, most: content.view.main.driftMost, hop: content.view.main.driftHop }, seen = new Set<string>(); let bags = 0, hats = 0; this.time += dt; const T = this.time;
     // The nearest few get every detail.
     const order = [...list].sort((a, b) => this.away(a, camera) - this.away(b, camera)), detail = software ? 1 : 4;
     order.forEach((o, rank) => {
@@ -104,15 +116,17 @@ export class Cars {
       const lean = c.roll.step(Math.max(-0.11, Math.min(0.11, -p.yaw * v * 0.0021 - p.drift * 0.03)) + bump * 0.02, dt), dive = c.pitch.step(Math.max(-0.05, Math.min(0.045, c.speedUp * 0.0011)) + bump * 0.012, dt), heave = c.heave.step(on ? bump * 0.02 : 0.05, dt);
 
       // ---- where it is, and which way it points
-      if (p.spin > 0) { if (!c.spinFrom) c.spinFrom = p.spin; const t = 1 - p.spin / c.spinFrom; c.spin = (1 - (1 - t) ** 1.7) * Math.PI * 4; } else { c.spinFrom = 0; c.spin = 0; }
+      if (p.spin > 0) c.spinFrom ||= p.spin; else c.spinFrom = 0;
+      const J = c.jolt, down = J.step(dt, v, c.spinFrom ? 1 - p.spin / c.spinFrom : -1); if (down) { c.squash.v -= 3.4; c.heave.v -= 1.6; }
       // One trick is one roll. Back on its wheels too early, it goes to the nearest way up instead of finishing the turn on the road.
       // A tiny hop over a kerb is too short for it.
       if (!p.trick) c.wasTrick = false; else if (!c.wasTrick && !on && p.air > 0.18) { c.wasTrick = true; c.trickWay = p.trick; c.trick = 0; }
       if (c.trickWay) { if (on) { const to = c.trick < 0.5 ? 0 : 1; c.trick += (to - c.trick) * k(26); if (Math.abs(to - c.trick) < 0.012) c.trickWay = c.trick = 0; } else if ((c.trick += dt * 2.9) >= 1) c.trickWay = c.trick = 0; }
       if (p.back > 0) c.gone = true; else if (c.gone) { c.gone = false; c.pop = 0; } c.pop = Math.min(1, c.pop + dt * 3.4);
-      const flip = c.trick * c.trick * (3 - 2 * c.trick), size = 0.4 + 0.6 * (1 + 2.2 * (c.pop - 1) ** 3 + 1.2 * (c.pop - 1) ** 2), hop = p.spin > 0 && c.spinFrom ? Math.sin(Math.min(1, (1 - p.spin / c.spinFrom) * 2) * Math.PI) * 0.5 : 0;
+      const flip = c.trick * c.trick * (3 - 2 * c.trick), size = 0.4 + 0.6 * (1 + 2.2 * (c.pop - 1) ** 3 + 1.2 * (c.pop - 1) ** 2);
       const flat = Math.max(-0.2, Math.min(0.12, c.squash.step(0, dt))), skip = on && c.hop < 1 ? Math.sin(c.hop * Math.PI) * VIEW.hop : 0;
-      c.root.position.set(o.x, o.z + hop + skip, o.y); c.root.rotation.set(-o.roll, -o.aim - c.more - c.spin, o.pitch, "YZX"); c.root.scale.set(size * (1 - flat * 0.4), size * (1 + flat), size * (1 - flat * 0.55));
+      const cr = J.crush.x, late = J.behind / Math.max(1, v);
+      c.root.position.set(o.x - o.vx * late, o.z + skip + J.hop + J.up + J.lift, o.y - o.vy * late); c.root.rotation.set(-o.roll + J.roll.x + J.over, -o.aim - c.more - J.yaw.x - J.round, o.pitch + J.pitch.x + J.dive, "YZX"); c.root.scale.set(size * (1 - flat * 0.4 - cr), size * (1 + flat + cr * 0.45), size * (1 - flat * 0.55 + cr * 0.55));
       if (flip && flip < 1) { if (!on) c.root.position.y += 0.85 * Math.sin(flip * Math.PI); c.root.rotation.x += c.trickWay * flip * Math.PI * 2; }
       c.tilt.position.y = heave; c.tilt.rotation.set(lean, 0, dive, "YZX");
 
@@ -125,17 +139,31 @@ export class Cars {
       const lies = p.wing ? 0.06 : -1.1; c.flap += (lies - c.flap) * k(13); B[BONE.flap].rotation.z = c.flap;
       c.charge += (p.power / 100 - c.charge) * k(12); B[BONE.charge].scale.set(1, 1, Math.max(0.001, c.charge)); const braking = on && c.speedUp < -9 && p.spin <= 0; B[BONE.stop].scale.setScalar(braking ? 1 : 0.001);
       const done = p.time > 0 || state.phase === "results"; c.cheer += ((done ? 1 : 0) - c.cheer) * k(5); c.look += (Math.max(-0.7, Math.min(0.7, p.steer * 0.42 + slip * 0.55)) - c.look) * k(7);
-      const beat = Math.sin(T * 9 + c.seed); B[BONE.torso].rotation.set(-lean * 1.6 + c.look * 0.14, 0, c.speedUp * 0.0022 + c.cheer * beat * 0.04); B[BONE.head].rotation.set(c.look * 0.16 - lean, -c.look + (p.spin > 0 ? Math.sin(T * 26) * 0.3 : 0), dive * -2 + (p.boosting ? 0.1 : 0) + c.rough * bump * 0.05, "YXZ");
-      B[BONE.head].position.y = B[BONE.head].userData.y ??= B[BONE.head].position.y; B[BONE.head].position.y += Math.max(-0.05, Math.min(0.06, -c.heave.v * 0.02));
-      // Arms wide after the finish, because straight up they are behind the big head.
-      for (const [b, side] of [[BONE.armL, 1], [BONE.armR, -1]] as const) { B[b].rotation.set(-side * c.cheer * (0.62 + beat * 0.2), 0, c.cheer * 1.5 + c.steer * side * 0.22 * (1 - c.cheer)); B[b].scale.setScalar(1 + c.cheer * 0.75); }
+      const beat = Math.sin(T * 9 + c.seed), H = B[BONE.head]; let gaze = -c.look;
+      // Whoever just hit you gets a look, and a fist.
+      if (J.looks && p.spin <= 0) { const q = list.find((l) => l.id === J.who); if (q && Math.hypot(q.x - o.x, q.y - o.y) < 26) gaze = Math.max(-1.75, Math.min(1.75, Math.atan2(Math.sin(o.aim - Math.atan2(q.y - o.y, q.x - o.x)), Math.cos(o.aim - Math.atan2(q.y - o.y, q.x - o.x))))); }
+      c.gaze += (gaze - c.gaze) * k(gaze === -c.look ? 9 : 15); const dizzy = p.spin > 0 ? 1 : Math.min(1, J.stars) * 0.8;
+      B[BONE.torso].rotation.set(-lean * 1.6 + c.look * 0.14 + J.tip.x * 0.35 - J.roll.x * 0.5, 0, c.speedUp * 0.0022 + c.cheer * beat * 0.04 - J.nod.x * 0.25);
+      H.rotation.set(c.look * 0.16 - lean + J.tip.x - J.roll.x * 0.4 + dizzy * Math.sin(T * 8.5) * 0.3, c.gaze, dive * -2 + (p.boosting ? 0.1 : 0) + c.rough * bump * 0.05 - J.nod.x + dizzy * Math.cos(T * 8.5) * 0.24, "YXZ");
+      H.position.y = H.userData.y ??= H.position.y; H.position.y += Math.max(-0.05, Math.min(0.06, -c.heave.v * 0.02));
+      // Arms wide after the finish, because straight up they are behind the big head. In the air both go up, and a fist or a wave is one of them.
+      for (const [i, b, side] of [[0, BONE.armL, 1], [1, BONE.armR, -1]] as const) {
+        const signs = J.fist > 0 && J.hand === -side, scared = p.spin > 0 || c.trickWay ? 1 : 0; c.arms[i] += (Math.max(signs || scared ? 1 : 0, c.cheer) - c.arms[i]) * k(signs || scared ? 20 : c.cheer > 0.02 ? 30 : 9);
+        const up = c.arms[i], pump = signs ? (J.happy ? Math.sin(T * 15) * 0.32 : Math.abs(Math.sin(T * 13)) * 0.5 - 0.2) : scared ? Math.sin(T * 24 + i * 2) * 0.24 : beat * 0.2;
+        B[b].rotation.set(-side * up * (0.62 + (signs && !J.happy ? 0 : pump)), 0, up * (1.5 + (signs && !J.happy ? pump : 0)) + c.steer * side * 0.22 * (1 - up)); B[b].scale.setScalar(1 + up * 0.75);
+      }
       c.mesh.updateMatrixWorld(true); c.root.updateMatrixWorld(true);
 
       this.veil(o, c, mine, camera, dt); if (o.z < this.sea - 0.5) c.root.visible = false; else c.root.visible = true;
       if (far < 150) this.lamps(o, c, content, braking, far);
+      if (J.hat > 0 && hats < 12) {
+        // At the end it blows off.
+        const u = Math.max(0, 1 - J.hat / 0.4), grow = Math.min(1, (1.9 - J.hat) * 9); this.m.makeRotationFromEuler(this.e.set(0.16 + u * 2.5, 0, 0.1 + u * 3)).scale(this.s.setScalar(Math.max(0.01, 1.5 * grow * (1 - u * 0.4)))).setPosition(-0.03 - u * 1.6, 0.5 + u * 1.3, u * 0.5).premultiply(B[BONE.head].matrixWorld); this.hats.setMatrixAt(hats++, this.m);
+      }
       if (p.bag > 0 || p.ghost > 0) { const fade = p.bag > 0 ? 1 + (p.bag < 1.6 ? Math.sin(p.bag * 14) * 0.06 : 0) : Math.min(1, p.ghost * 2), puff = 1 + 0.03 * Math.sin(T * 5 + c.seed); this.m.makeScale(2.75 * fade * puff, 1.6 * fade, 1.75 * fade * puff).setPosition(0, 0.55, 0).premultiply(c.root.matrixWorld); if (bags < 14) { this.bags.setMatrixAt(bags, this.m); this.bags.setColorAt(bags++, this.c.set(p.bag > 0 ? "#6fd0ff" : "#c9b8ff")); } }
     });
     for (const [id, c] of this.cars) if (!seen.has(id)) { this.drop(c); this.cars.delete(id); }
+    this.hats.count = hats; this.hats.visible = hats > 0; if (hats) this.hats.instanceMatrix.needsUpdate = true;
     if (!bags && this.warm > 0) { this.warm--; this.bags.setMatrixAt(bags++, this.m.makeScale(0.001, 0.001, 0.001).setPosition(0, -900, 0)); }
     this.bags.count = bags; this.bags.visible = bags > 0; this.bags.instanceMatrix.needsUpdate = this.bags.instanceColor!.needsUpdate = true;
   }
@@ -174,6 +202,7 @@ export class Cars {
     }
     const lamp = (b: number, size: number, color: string, power: number) => { at.setFromMatrixPosition(c.bones[b].matrixWorld); G.dot(at.x - f.x * 0.05, at.y, at.z - f.z * 0.05, size, color, power); };
     if (braking) lamp(BONE.stop, 0.75, "#ff2a3c", 1.5); else if (far > 25) lamp(BONE.stop, 0.4, "#ff2a3c", 0.7);
+    if (c.jolt.stars > 0 && p.back <= 0) { at.setFromMatrixPosition(c.bones[BONE.head].matrixWorld); const n = Math.min(1, c.jolt.stars * 3), T = this.time * 6.2; for (let i = 0; i < 3; i++) { const a = T + (i * Math.PI * 2) / 3; G.pop(at.x + Math.cos(a) * 0.62, at.y + 0.62 + Math.sin(a * 2) * 0.06, at.z + Math.sin(a) * 0.62, 0.27 * n, "#ffd23d", 1, T * 0.8 + i); } }
     if (p.surge > 0) lamp(BONE.charge, 1.1, SURGE, 0.8);
   }
   /** For the effects: the colour of the sparks now. */
