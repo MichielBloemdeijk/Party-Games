@@ -6,7 +6,7 @@ import { speaker, volume } from "./audio.ts";
 import { COLORS, TEAM_COLORS, teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { noGraphics } from "./device.ts";
-import { Director } from "./director.ts";
+import { Director, previousPin } from "./director.ts";
 import { $ } from "./dom.ts";
 import { GAMES } from "./games.ts";
 import { joinToWatch } from "./long.ts";
@@ -67,6 +67,13 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
   const room = await joinToWatch(game);
   const state = room.state as S;
   let content: (C & Library) | undefined, text = "", phase = "", key = "", last = performance.now(), refresh = 0, on = false;
+  // Either this round or its parent can reload. Only this tab needs the choice, once.
+  const shotAt = () => ({ room: room.roomId, field: key, phase, timer: state.timer, at: Date.now() });
+  const remember = () => {
+    if (!director.lock || !on) return;
+    try { sessionStorage.setItem("tv-follow", JSON.stringify({ ...shotAt(), id: director.lock })); } catch { /* Storage is optional. */ }
+  };
+  addEventListener("pagehide", remember);
   room.onMessage("fx", (list: F[]) => {
     if (!on || !content || !director.focus || state.mode + "/" + state.level !== key || state.content !== text || state.phase === "lobby" || shot.private?.(state, content)) return;
     for (const fx of list) {
@@ -80,7 +87,7 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
     room.onMessage("screen", (data) => shot.extra!(data, state));
     room.send("screen");
   }
-  room.onLeave(() => { clear(); on = false; volume.value = speaker.volume = 0; tv.wait("Reconnecting…"); shot.pause?.(); });
+  room.onLeave(() => { remember(); clear(); on = false; volume.value = speaker.volume = 0; tv.wait("Reconnecting…"); shot.pause?.(); });
   const draw = (now: number) => {
     if (!room.connection.isOpen) return;
     requestAnimationFrame(draw);
@@ -97,8 +104,14 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
     teams.count = mode?.teams >= 2 ? mode.teams : 0;
     const change = state.mode + "/" + state.level;
     if (change !== key || state.phase !== phase) {
+      const joining = !key;
       if (change !== key || state.phase === "countdown" || state.phase === "lobby") { clear(); director.reset(); tv.reset(); }
       key = change; phase = state.phase; refresh = 0;
+      if (joining) try {
+        const saved = sessionStorage.getItem("tv-follow");
+        sessionStorage.removeItem("tv-follow");
+        director.pin(previousPin(saved, shotAt()));
+      } catch { /* Without storage the director starts on Auto. */ }
     }
     const stage = shot.heat?.(state);
     if (stage !== heat) { heat = stage; clear(); tv.resetLead(); refresh = 0; }

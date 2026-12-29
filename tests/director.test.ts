@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { Director } from "../core/client/director.ts";
+import { Director, previousPin } from "../core/client/director.ts";
 
 const field = ["Ann", "Bob", "Cam", "Dee"].map((id, i) => ({ id, score: 8 - i, eligible: true }));
 
@@ -37,4 +37,19 @@ test("a quiet match visits all twelve players and returns to the leader", () => 
   const shown = Array.from({ length: 22 }, (_, i) => tv.pick(players, i * 7000));
   expect(new Set(shown).size).toBe(12);
   expect(shown.filter(id => id === "1").length).toBeGreaterThan(3);
+});
+
+test("a TV can get back its camera only for the same live round", () => {
+  const shot = { room: "one", field: "ride/city", phase: "playing", timer: 12, at: 10000 };
+  const last = JSON.stringify({ ...shot, id: "Cam" });
+  expect(previousPin(last, { ...shot, at: 13000, timer: 15 })).toBe("Cam");
+  expect(previousPin(JSON.stringify({ ...shot, id: "Cam", phase: "countdown" }), { ...shot, timer: 1 })).toBe("Cam");
+  for (const change of [{ room: "other" }, { field: "ride/sea" }, { timer: 1 }, { at: 41000 }, { at: 9000 },
+    { phase: "lobby" }, { phase: "results" }, { phase: "countdown" }]) expect(previousPin(last, { ...shot, ...change })).toBe("");
+  for (const raw of [null, "null", "{", "{}", JSON.stringify({ ...shot, id: 2 })]) expect(previousPin(raw, shot)).toBe("");
+  const tv = new Director();
+  tv.pin(previousPin(last, shot));
+  expect(tv.pick(field, 200)).toBe("Cam");
+  expect(tv.pick(field.slice(0, 2), 300)).toBe("Ann");
+  expect(tv.lock).toBe("");
 });
