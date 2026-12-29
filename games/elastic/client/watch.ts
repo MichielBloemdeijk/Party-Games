@@ -1,4 +1,5 @@
 import { broadcast } from "../../../core/client/broadcast.ts";
+import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { HEX_FLOOR } from "../../../core/shared/floor.ts";
 import { hanging, matesOf, tied } from "../group.ts";
 import type { ElasticState, Fx, Player } from "../schema.ts";
@@ -35,7 +36,9 @@ await broadcast<ElasticState, Content, Fx>("elastic", (canvas) => {
     },
     pause() { view.shot = null; view.wipe(); },
     event(fx, state, _, focus) { view.event(fx, state, focus); },
-    eligible: tied,
+    eligible(p, _, state) {
+      return tied(p) && (state.phase !== "results" || state.winner === "Draw" || state.winner.startsWith(`${TEAM_NAMES[p.team]} team wins`));
+    },
     subject(fx) {
       if (fx.k === "out") return fx.by;
       if (fx.k === "yank" || (fx.k === "hit" && fx.power > 1)) return fx.id;

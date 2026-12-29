@@ -1,4 +1,5 @@
 import { broadcast } from "../../../core/client/broadcast.ts";
+import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { MAX_TILES } from "../grid.ts";
 import type { Fx, GameState } from "../schema.ts";
 import { isFinale } from "../stakes.ts";
@@ -25,7 +26,12 @@ await broadcast<GameState, Content, Fx>("crumble", (canvas) => {
     },
     event(fx, state, content, focus) { view.event(fx, state, content, focus); },
     pause() { view.wipe(); },
-    eligible(p) { return p.alive && !p.ghost; },
+    eligible(p, _, state, content) {
+      if (!p.alive || p.ghost) return false;
+      if (state.phase !== "results" || state.winner === "Draw") return true;
+      const side = content.modes[state.mode]?.teams >= 2 ? `${TEAM_NAMES[p.team]} team` : p.name;
+      return state.winner.startsWith(`${side} wins the `);
+    },
     subject(fx) {
       if (fx.k === "giant" || fx.k === "stomp" || (fx.k === "hit" && fx.off)) return fx.id;
       if (fx.k === "down" || fx.k === "fall") return fx.by;
@@ -45,8 +51,14 @@ await broadcast<GameState, Content, Fx>("crumble", (canvas) => {
     },
     caption(state, content) {
       if (state.phase !== "playing") return "";
-      if (isFinale(content.modes[state.mode], state.timer)) return "Knockouts count twice";
+      const mode = content.modes[state.mode];
+      if (isFinale(mode, state.timer)) return "Knockouts count twice";
       if (state.star < 0) return "Giant star incoming";
+      if (mode?.winBy === "last" && !mode.respawn) {
+        let left = 0;
+        for (const p of state.players.values()) if (p.inGame && p.alive && !p.ghost) left++;
+        return `${left} still standing`;
+      }
       return "";
     },
   };
