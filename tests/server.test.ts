@@ -282,7 +282,7 @@ test("whoever is away gives up the host role, and later leaves the lobby, but ne
   ago(host, 70); ago(guest, 70); await wait(1200); expect(isHost(host)).toBe(true);
   // A page that never says anything about this gets no role, and does not have to leave.
   guest.c.send("awake", true); await expect.poll(() => isHost(guest)).toBe(true);
-  expect([guest.heard, host.heard]).toEqual([["host is away, so you are the host now"], ["You were away, so guest is the host now"]]);
+  await expect.poll(() => [guest.heard, host.heard]).toEqual([["host is away, so you are the host now"], ["You were away, so guest is the host now"]]);
   host.c.send("awake", true); await wait(1200); expect(isHost(guest)).toBe(true);
   // During a match everybody stays, and after it everybody gets time again.
   guest.c.send("match", { mode: "practice", start: true }); await expect.poll(() => state.phase).toBe("playing");
