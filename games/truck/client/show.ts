@@ -198,6 +198,8 @@ export class Show {
     else if (f.k === "burst") this.burst(f, me, h);
     // It holds, only just: everything on it jumps, and so do you.
     else if (f.k === "fright") { const L = K.loads, at = N.makeRotationY(-(K.drivers.get(f.id)?.seen.tail ?? 0)).setPosition(f.x + Math.cos(K.drivers.get(f.id)?.seen.tail ?? 0) * 4.6, h, f.y + Math.sin(K.drivers.get(f.id)?.seen.tail ?? 0) * 4.6), kind = f.by; if (kind) this.loss(L.looks(kind), L.tint(kind), software ? 1 : 3, at.clone(), K.drivers.get(f.id)?.seen.v ?? 0); K.jolt(f.id, 6); K.knock(f.id, 10); F.ring(f.x, f.y, 6, "#ffffff", 0.35, h + 0.3); F.star(f.x, h + 4.6, f.y, 3, "#fff3c0", 0.16); if (mine) { F.shake(0.25); this.feel.hit(0.06); } }
+    // It falls on the truck out of nowhere, and the truck feels that.
+    else if (f.k === "buy") { const d = K.drivers.get(f.id), q = this.on(f.id, 1, 3.6, 0); if (d && q) { d.rise.v -= 3.2; d.dive.v -= 1.2; K.thumb(f.id); F.star(q.x, q.y, q.z, 3.2, "#fff3c0", 0.16); F.sparks(q.x, q.y, q.z, software ? 10 : 26, "#ffc861", { speed: 8, up: 6 }); F.ring(q.x, q.z, 5, "#ffd34d", 0.4, C.height(q.x, q.z) + 0.3); F.dust(q.x, q.z, software ? 3 : 7, { y: C.height(q.x, q.z), size: 1.2 }); if (mine) F.shake(0.12); } }
     else if (f.k === "rope") { F.ring(f.x, f.y, 5, "#ffd34d", 0.4, h + 0.3); if (mine) this.feel.punch(0.12); }
     else if (f.k === "coin") { F.star(f.x, h + 1.4, f.y, 1.1, "#ffe27a", 0.14); F.sparks(f.x, h + 1.2, f.y, 5, "#ffd34d", { speed: 4, up: 6, size: 0.07 }); }
     else if (f.k === "cash" || f.k === "block") { K.cheer(f.id, 1); const q = this.on(f.id, 1, 3.4, 0); if (q) for (let i = 0; i < 6; i++) D.add("star", q.x, q.y, q.z, { up: 9, wild: 4, size: 0.75, life: 1.3 }); }

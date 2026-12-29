@@ -121,7 +121,8 @@ export class Trucks {
     const head = 0.6 + 0.5 * Math.max(this.night, this.wet), blink = this.t % 0.7 < 0.38 ? 1 : 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
-      this.gears.set(id, p.gear); const s = pos(id, p), d = this.driver(id, p, content, s), B = BODIES[d.kind], soft = B.soft;
+      // What you choose in the break is on your truck at once.
+      const gear = (state.stage === "rest" && p.picked ? state.shop[p.picked - 1] : "") || p.gear; this.gears.set(id, gear); const s = pos(id, p), d = this.driver(id, p, content, s), B = BODIES[d.kind], soft = B.soft;
       d.roll += (s.v * dt) / WHEEL; d.seen = s; d.happy = Math.max(0, d.happy - dt); d.hoot = Math.max(0, d.hoot - dt); d.thumb = Math.max(0, d.thumb - dt); d.fist = Math.max(0, d.fist - dt);
       // A rope between two trucks pulls both of them over.
       const other = p.thief ? p.thief : p.tug > 0 && !p.trailer ? p.what : "", o = other ? this.drivers.get(other)?.seen : undefined, hard = p.thief ? state.players.get(p.thief)?.tug ?? 0 : p.tug, aside = o ? Math.sign((o.y - s.y) * Math.cos(s.dir) - (o.x - s.x) * Math.sin(s.dir)) * (0.35 + 0.65 * hard) : 0;
@@ -138,15 +139,15 @@ export class Trucks {
       const at = this.stand(M, C, s.x, s.y, s.dir, FRONT, 0.3, d.lean.x * 0.35 + stun, d.dive.x * 0.4, 0), color = colorOf(p), hazard = p.thief || p.stun > 0 ? blink : 0, slow = Math.abs(s.v) < 14 && Math.abs(s.steer) > 0.5 ? blink : 0;
       const lit: Lit = [0.3 + d.brake * 1.1, Math.max(hazard, s.steer < 0 ? slow : 0), Math.max(hazard, s.steer > 0 ? slow : 0), head * (p.burn ? 1.6 : 1), s.v < -0.3 ? 1.2 : 0];
       U.copy(at); this.under.put(U, color, lit);
-      for (const z of [1, -1]) { for (const x of [0.62, -0.62]) this.wheelAt(U, x, z, d.roll, 0, color, 0, p.gear === "tyres"); this.wheelAt(U, FRONT, z, d.roll, s.steer * 0.55, color, 0, p.gear === "tyres"); }
+      for (const z of [1, -1]) { for (const x of [0.62, -0.62]) this.wheelAt(U, x, z, d.roll, 0, color, 0, gear === "tyres"); this.wheelAt(U, FRONT, z, d.roll, s.steer * 0.55, color, 0, gear === "tyres"); }
       // The cabin turns around a point low between the wheels
       const cab = d.cab.copy(U).multiply(T.makeTranslation(2.4, 0.9 + Math.max(-0.1, d.rise.x) + idle, 0)).multiply(T.makeRotationX(d.lean.x)).multiply(T.makeRotationZ(d.dive.x)).multiply(T.makeTranslation(-2.4, -0.9, 0)), trim = trimOf(color);
       this.bodies[d.kind].put(cab, color, lit, trim);
-      const g = this.gear(p.gear, B, d.kind); if (g) g.put(cab, color, lit, trim);
+      const g = this.gear(gear, B, d.kind); if (g) g.put(cab, color, lit, trim);
       const hx = B.seat + 0.84, hy = B.roof + 0.5; this.helm.put(U.copy(cab).multiply(T.makeTranslation(hx, hy, 0)).multiply(T.makeRotationZ(0.62)).multiply(T.makeRotationY(-s.steer * 2.1)), color, lit, trim);
       this.drive(id, p, s, d, B, state, dt);
       const t = p.trailer ? state.trailers.get(p.trailer) : undefined;
-      if (p.tow) this.trailer(C, s.x + s.ox, s.y + s.oy, s.tail, p.trailer || id, p.tow, s.sway, t, d, s.v, color, lit, dt, p.gear);
+      if (p.tow) this.trailer(C, s.x + s.ox, s.y + s.oy, s.tail, p.trailer || id, p.tow, s.sway, t, d, s.v, color, lit, dt, gear);
       if (p.tow && p.trailer) { let w = this.tows.get(id); if (!w) this.tows.set(id, (w = { x: 0, y: 0, a: 0, id: "", kind: "", left: 1, seen: 0 })); w.x = s.x + s.ox; w.y = s.y + s.oy; w.a = s.tail; w.id = p.trailer; w.kind = p.tow; w.left = t?.left ?? 1; w.seen = this.t; }
     }
     this.parked.length = 0; for (const t of state.trailers.values()) if (!t.by) this.parked.push(t);

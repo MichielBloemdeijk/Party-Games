@@ -86,6 +86,14 @@ export class ChaseCamera {
     this.wide += (base - this.wide) * ease(dt, s.burn ? 13 : 2.6);
     if (Math.abs(camera.fov - this.wide) > 0.01) { camera.fov = this.wide; camera.updateProjectionMatrix(); }
   }
+  /** The break: your truck from the front, in the part of the picture that the list and the shop leave free. */
+  shop(camera: THREE.PerspectiveCamera, C: Country, s: Spot, t: number): void {
+    const a = s.dir + 0.75 + Math.sin(t * 0.35) * 0.22, r = 13, x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r, h = C.height(s.x, s.y), W = innerWidth, H = innerHeight;
+    camera.up.set(0, 1, 0); camera.position.set(x, Math.max(h + 3.6, C.height(x, y) + 1.4), y); camera.lookAt(s.x + Math.cos(s.dir), h + 2.1, s.y + Math.sin(s.dir));
+    camera.near = 0.5; camera.fov = 44; camera.setViewOffset(W, H, W > H && H >= 520 ? -0.2 * W : 0, W > H && H >= 520 ? 0.2 * H : 0, W, H); this.off = this.fresh = true;
+  }
+  /** The picture is moved aside. */ private off = false;
+  /** The middle is the middle again. */ level(camera: THREE.PerspectiveCamera): void { if (this.off) { this.off = false; camera.clearViewOffset(); } }
   /** The end belongs to whoever won: low along the truck, from the tail to the nose, and `t` is how long already. */
   hail(camera: THREE.PerspectiveCamera, C: Country, s: Spot, tow: boolean, t: number): void {
     const k = 1 - Math.pow(1 - Math.min(1, t / 2.6), 2.2), tall = innerWidth < innerHeight ? 1.45 : 1, a = s.dir + 2.5 - 2.05 * k - t * 0.03, r = (tow ? 13.5 - 3 * k : 10.5 - 1.5 * k) * tall, x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r, h = C.height(s.x, s.y), back = tow ? 2.4 * (1 - k) : 0;

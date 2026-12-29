@@ -140,6 +140,11 @@ body.touch .tk-cargo > u { top: auto; bottom: calc(-20 * var(--u)); left: calc(1
 body:not(.touch) .tk-cargo s { top: calc(-50 * var(--u)); }
 /* Nothing is more urgent than a thief: the big word goes, and the edge of the picture turns red. */
 body.tk-robbing #gh .gh-calls { visibility: hidden; } #hud::before { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 calc(110 * clamp(.8px, 100vmin / 720, 2px)) #ff2a1a; opacity: 0; transition: opacity .2s; } body.tk-robbing #hud::before { opacity: .75; }
+/* With room enough your truck stands beside the list, and what you buy falls on it. */
+@media (min-height: 520px) and (orientation: landscape) {
+  .tk-stop { background: linear-gradient(90deg, #131b48f2 34%, #131b4800 58%), linear-gradient(0deg, #131b48e6 8%, #131b4800 46%); } .tk-stop .top { grid-column: 1; gap: calc(18 * var(--u)); } .tk-stop h2 { font-size: calc(45 * var(--u)); white-space: nowrap; } .tk-stop .in { font-size: calc(32 * var(--u)); }
+  .tk-stop .shop { grid-area: 1 / 2 / 3 / 3; align-self: end; } .tk-stop h3 { font-size: calc(28 * var(--u)); -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill; } .tk-stop button { min-height: calc(236 * var(--u)); grid-template-rows: calc(80 * var(--u)) auto 1fr auto; gap: calc(5 * var(--u)); } .tk-stop button .pic { width: calc(82 * var(--u)); height: calc(82 * var(--u)); } .tk-stop button b { font-size: calc(25 * var(--u)); } .tk-stop button span { font-size: calc(18 * var(--u)); }
+}
 /* The story of a shift comes when everybody stands where they belong. */
 .tk-stop .rows p { margin: calc(14 * var(--u)) 0 0; text-align: center; font-size: calc(24 * var(--u)); line-height: 1; color: #ffd34d; -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill; opacity: 0; } .tk-stop.told .rows p { opacity: 1; animation: tk-in .25s; } .tk-stop .row em { font-variant-numeric: tabular-nums; transform-origin: 100% 50%; }
 /* Only the buttons that do something now. While you back up there is one thing to press. */
