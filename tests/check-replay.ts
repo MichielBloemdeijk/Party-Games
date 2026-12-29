@@ -31,13 +31,15 @@ function check(watch: boolean, antialias: boolean) {
     document.querySelector<HTMLButtonElement>(".reel-open")?.click(); draw(4900, 0x00ff00);
   }
   const showing = !!document.querySelector(".reel"), middle = pixel(innerWidth / 2);
-  document.querySelector<HTMLButtonElement>(".reel button")?.click();
+  // A controller has one button for both.
+  const minus = () => dispatchEvent(new Event("pad-practise", { cancelable: true }));
+  if (watch) document.querySelector<HTMLButtonElement>(".reel button")?.click(); else minus();
   const skipped = !document.querySelector(".reel");
   // With a late tap, the hit must still arrive before the countdown.
   let late: number[] | null = null;
   if (!watch) {
     state.timer = 1.6; draw(5000, 0x0000ff);
-    document.querySelector<HTMLButtonElement>(".reel-open")?.click(); draw(5700, 0x0000ff);
+    minus(); draw(5700, 0x0000ff);
     late = pixel(innerWidth / 2);
   }
   state.phase = "countdown"; draw(6100, 0x00ff00);
