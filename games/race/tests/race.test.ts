@@ -194,6 +194,13 @@ describe("the car", () => {
       expect(c.heard.map((h) => h.k), `at ${v}`).not.toContain("fall"); expect(c.heard.map((h) => h.k)).toContain("land");
     }
   });
+  test("the leap over the lake on Hot Lap carries a car that was just hit, and one at full boost", () => {
+    for (const v of [30, 38, 50, 62]) {
+      const t = trackOf(TRACKS.volcano), j = t.jumps.find((x) => !x.path)!, c = car("volcano", j.s - 20, 0, v);
+      c.run(3, { help: true });
+      expect(c.heard.map((h) => h.k), `at ${v}`).not.toContain("fall"); expect(c.p.air, `at ${v}`).toBe(0); expect(c.p.s, `at ${v}`).toBeGreaterThan(j.s + j.hole);
+    }
+  });
 });
 
 describe("the race", () => {
