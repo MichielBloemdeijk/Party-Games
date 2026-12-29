@@ -75,7 +75,10 @@
 @media (max-width: 700px) and (orientation: portrait) {
   .hs-cars { top: calc(max(12 * var(--u), env(safe-area-inset-top)) + 0px); gap: 5px; } .hs-car { height: 32px; padding: 0 10px 0 6px; gap: 5px; } .hs-car > .gh-sign { font-size: 20px; } .hs-car > div { gap: 5px; } .hs-car b { font-size: 16px; min-width: 0; } .hs-car.me { height: 40px; } .hs-car.me b { font-size: 21px; } .hs-car.me > .gh-sign { font-size: 26px; }
   .hs-car .seats i, .hs-car.me .seats i { width: 21px; height: 21px; font-size: 11px; border-width: 2px; } .hs-car:not(.me) .seats { display: none; } .hs-car.late:not(.me) .seats { display: flex; }
-  .hs-noise { left: 50%; top: calc(var(--safe-t, 12px) + 146 * var(--u)); } #gh:not(.aside) .gh-line { top: calc(var(--safe-t) + 172 * var(--u)); } .gh-feed { top: calc(var(--safe-t) + 224 * var(--u)); }
+  .hs-noise { left: 50%; top: calc(var(--safe-t, 12px) + 146 * var(--u)); } 
+  /* What you have to do has a line of its own, below the cars of all crews. News about others goes under it, one at a time. */
+  #gh { --todo: calc(max(12 * var(--u), env(safe-area-inset-top)) + var(--crews, 3) * 37px + 14px); }
+  #gh#gh:not(.aside):not(.escaped) .gh-line { top: var(--todo); } #gh .gh-feed { top: calc(var(--todo) + 56px); } #gh .gh-feed > :not(:last-child) { display: none; }
   .hs-left h2 { left: 5%; bottom: 13%; font-size: 17vw; }
   .hs-tally { flex-direction: column; gap: 9px; width: min(94vw, 420px); } .hs-crew { width: 100%; gap: 4px; padding: 5px 10px 8px; } .hs-crew::before { background: linear-gradient(var(--c) 40px, #1c2760 40px); } .hs-crew .head { height: 33px; } .hs-crew .head .gh-sign { font-size: 32px; } .hs-crew .head b { font-size: 25px; } .hs-one { font-size: 15px; grid-template-columns: 34px 1fr auto; } .hs-one .pic { width: 32px; height: 31px; } .hs-one > div b { font-size: 18px; } .hs-one small { font-size: 11px; }
 }

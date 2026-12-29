@@ -16,7 +16,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     crown: { name: "Crown", shape: "crown", value: 24, pace: 0.92, fragile: 0.1, loud: 3, lootColor: "#ffd24a" },
     goose: { name: "Angry goose", shape: "goose", trick: "goose", value: 18, pace: 0.86, fragile: 0, loud: 5, lootColor: "#f4f1e8" },
     // For two or more
-    piano: { name: "Piano", shape: "piano", trick: "piano", people: 2, value: 42, long: 1.9, wide: 1.4, pace: 0.66, fragile: 0.1, loud: 9, lootColor: "#26222e" },
+    piano: { name: "Piano", shape: "piano", trick: "piano", people: 2, value: 42, long: 1.9, wide: 1.4, pace: 0.66, fragile: 0.1, loud: 9, lootColor: "#9a4a35" },
     tank: { name: "Fish tank", shape: "tank", trick: "tank", people: 2, value: 40, long: 1.8, wide: 0.9, pace: 0.72, fragile: 0.18, loud: 6, lootColor: "#58c4e8" },
     chandelier: { name: "Chandelier", shape: "chandelier", people: 2, value: 38, long: 1.4, wide: 1.4, pace: 0.76, fragile: 0.26, loud: 7, lootColor: "#ffe9a8" },
     sofa: { name: "Sofa, with a guard asleep on it", shape: "sofa", trick: "sleeper", people: 2, value: 36, long: 2.1, wide: 1, pace: 0.74, fragile: 0.03, loud: 4, lootColor: "#b0475a" },
