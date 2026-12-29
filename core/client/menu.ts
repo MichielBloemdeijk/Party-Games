@@ -182,7 +182,7 @@ export class Menu {
     steer({
       // The rules stay open over the game after the menu has closed.
       root: () => (!document.getElementById("admin")?.hidden ? null : !this.visible ? rules() : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
-      first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
+      first: () => (rules() ? rules()!.querySelector<HTMLElement>("[autofocus]") ?? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
       way: (w) => (this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
       turn: (d) => { if (this.page === "match" && !invited() && !rules()) this.picker.games?.turn(d); },
       back: () => { if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software } from "../../../../core/client/device.ts";
-import { buzz } from "../../../../core/client/feel.ts";
+import { buzz } from "../shake.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { clock, edgeLight } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";

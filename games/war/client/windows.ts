@@ -13,6 +13,7 @@ import { art, chips, dot, face, goods, honour, node, outcome, terms, tile, tip, 
 import { amount, icon, type Icon } from "./icons.ts";
 import type { Context, PanelId } from "./hud.ts";
 import { tone } from "./sounds.ts";
+import { picks } from "./commands.ts";
 
 export const TWIST = { regions: "Whole sectors", pacts: "Promises", goals: "Secret goals", boom: "Boom", coalition: "All against one", gold: "Gold planet" } as const satisfies Record<Twist, string>;
 export const GOAL = { grow: "Grow", hold: "Hold", hunter: "Hunter", brave: "Brave" } as const satisfies Record<Goal, string>;
@@ -75,7 +76,7 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
   leader(x, m) {
     const who = x.S.leaders.includes(m.leader as Leader) ? m.leader as Leader : "", same = who ? x.war.sides.findIndex((s, i) => i !== x.side && s.leader === who) : -1;
     return [title(x, "Who leads your empire?", ["For the whole war. Everybody has one strong and one weak side."], false), body(`leaders${who ? " picking" : ""}`, ...x.S.leaders.map((l) => el("button", { className: `leader${l === who ? " on" : ""}`, onclick: () => { m.leader = l; tone("card", 0.6); } }, art(l), el("div", {}, el("b", {}, LEADERS[l].name), ...traits(l)))) ),
-      el("div", { className: "decide" }, b(who ? `Lead with ${LEADERS[who].name}` : "Tap a leader to look closer", () => { if (!who) return; x.send({ k: "leader", leader: who }); tone("learn"); x.close(); }, "main", !who), ...(same >= 0 ? [el("small", {}, `${x.name(same)} picked this one too. That is fine.`)] : []))];
+      el("div", { className: "decide" }, b(who ? `Lead with ${LEADERS[who].name}` : picks("Tap a leader to look closer"), () => { if (!who) return; x.send({ k: "leader", leader: who }); tone("learn"); x.close(); }, "main", !who), ...(same >= 0 ? [el("small", {}, `${x.name(same)} picked this one too. That is fine.`)] : []))];
   },
   plan(x) {
     const { war, S, side } = x, now = x.plan.plan, at = x.plan.planet, foes = x.order.filter((k) => k !== side && !war.sides[k].away), first = x.plan.foe >= 0 ? x.plan.foe : foes.find((k) => war.planets[at]?.owner === k) ?? foes[0] ?? -1, pick = (q: Plan, foe = -1) => { x.send({ k: "plan", plan: q, foe }); tone("card", 0.6); };

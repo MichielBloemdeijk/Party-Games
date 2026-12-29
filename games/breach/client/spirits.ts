@@ -2,6 +2,7 @@ import { $, el, setText } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import type { BreachState, Fx, Player } from "../schema.ts";
 import { SPIRIT_PAUSE } from "../spec.ts";
+import { Choosing } from "./controls.ts";
 import { tone } from "./sounds.ts";
 import type { BreachView } from "./view.ts";
 
@@ -29,6 +30,8 @@ export class Spirits {
   private root = el("div", { id: "spirits", hidden: true });
   private key = "";
   private sent?: Visit;
+  /** With a controller: whom it chose, and until when a press still belongs to the fight. */
+  private pad = new Choosing(); private chosen = -1; private calm = 0;
   private bubble?: { id: string; node: HTMLElement };
   constructor(private send: (color: number) => void) { $("hud").append(this.root); }
 
@@ -48,7 +51,8 @@ export class Spirits {
   /** Watch the person you picked until the next visit or your return. */
   update(state: BreachState, self: Player): Player | undefined {
     const down = state.phase === "playing" && self.inGame && !self.alive;
-    if (this.root.hidden === down) this.root.hidden = !down;
+    if (this.root.hidden === down) { this.root.hidden = !down; this.calm = performance.now() + 600; }
+    this.steer(down);
     if (!down) { this.key = ""; this.sent = undefined; return; }
     if (this.sent && state.timer >= this.sent.until) this.sent = undefined;
     if (this.sent) {
@@ -74,7 +78,7 @@ export class Spirits {
       const label = cheer ? "Cheer" : "Boo";
       // Somebody can fall between pressing and lifting a finger, changing the entire row.
       const names = side.map((p) => el("button", {
-        ariaLabel: `${label} ${p.name}`,
+        ariaLabel: `${label} ${p.name}`, value: String(p.color),
         onpointerdown: (e) => { if (e.button === 0) this.send(p.color); },
         onclick: (e) => { if (!e.detail) this.send(p.color); },
       }, p.name));
@@ -82,6 +86,16 @@ export class Spirits {
         el("strong", {}, face(cheer), label), el("div", { className: "names" }, ...names)));
     }
     if (!living.length) this.root.append(el("div", {}, "Waiting for a teammate"));
+  }
+
+  private steer(down: boolean): void {
+    if (!down || this.sent || performance.now() < this.calm || document.body.classList.contains("in-menu")) { this.pad.stop(); return; }
+    const pad = this.pad.look(), names = [...this.root.querySelectorAll("button")];
+    if (!pad || !names.length) return;
+    const n = names.findIndex((b) => Number(b.value) === this.chosen), now = names[n < 0 ? 0 : (n + pad.step + names.length) % names.length];
+    this.chosen = Number(now.value);
+    for (const b of names) { b.classList.toggle("on", b === now); b.dataset.key = this.pad.yes; }
+    if (pad.yes || pad.key("MouseLeft")) this.send(this.chosen);
   }
 
   place(state: BreachState, view: BreachView, pos: (p: Player) => { x: number; y: number }): void {

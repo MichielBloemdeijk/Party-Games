@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { colorOf } from "../../../core/client/character.ts";
 import { el } from "../../../core/client/dom.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { save, saved } from "../../../core/client/session.ts";
 import { FREE_ART } from "../art.ts";
 import { bridgeOf } from "../bridge.ts";
@@ -21,8 +22,11 @@ type Lesson = "walk" | "stick" | "fly";
 const INK = 'stroke="#0b1030" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"';
 const mitten = (x: number, y: number, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-9 30V6c-7 3-12-1-13-6-1-4 3-6 6-4l7 3v-14c0-10 24-10 24 0v24l-2 21z" fill="#fff" ${INK}/><path d="M-11 28h28v10h-28z" fill="#ff7a59" ${INK}/><path d="M-1-14v8M7-14v8" ${INK} fill="none"/></g>`;
 const cap = (x: number, y: number, t: string, on = "") => `<g class="${on}"><rect x="${x}" y="${y}" width="26" height="26" rx="6" fill="#fff" ${INK}/><text x="${x + 13}" y="${y + 19}" text-anchor="middle" font-size="17" font-weight="900" fill="#0b1030">${t}</text></g>`;
-const PICTURES: Record<Lesson, (touch: boolean) => string> = {
-  walk: (touch) => touch
+type Hand = "touch" | "pad" | "keys";
+const PICTURES: Record<Lesson, (hand: Hand) => string> = {
+  walk: (hand) => hand === "pad"
+    ? `<circle cx="50" cy="50" r="33" fill="#7fa0ff55" ${INK}/><g class="roams"><circle cx="50" cy="50" r="19" fill="#fff" ${INK}/><circle cx="50" cy="50" r="11" fill="none" ${INK}/></g>`
+    : hand === "touch"
     ? `<circle cx="50" cy="48" r="33" fill="#7fa0ff55" ${INK}/><g class="roams"><circle cx="50" cy="48" r="15" fill="#fff" ${INK}/>${mitten(54, 62, 0.95)}</g>`
     : `${cap(37, 12, "W", "press")}${cap(7, 44, "A")}${cap(37, 44, "S")}${cap(67, 44, "D", "press late")}<path d="M22 86c14-8 42-8 56 0" ${INK} fill="none"/><path d="M71 79l9 7-11 5" ${INK} fill="none"/>`,
   stick: () => `<path d="M8 8h84v84H8z" fill="#4c8d5a"/><path d="M8 66h84" stroke="#2d5f3a" stroke-width="4"/><g class="slaps"><path d="M44 14l9 19 21 3-15 15 4 21-19-10-19 10 4-21-15-15 21-3z" fill="#ffd23f" stroke="#fff" stroke-width="13" stroke-linejoin="round"/><path d="M44 14l9 19 21 3-15 15 4 21-19-10-19 10 4-21-15-15 21-3z" fill="#ffd23f" ${INK}/><g fill="#0b1030"><circle cx="38" cy="42" r="3.4"/><circle cx="51" cy="42" r="3.4"/></g><path d="M37 50c4 5 11 5 15 0" ${INK} fill="none"/></g><g class="hand">${mitten(70, 58, 1)}</g>`,
@@ -33,7 +37,7 @@ const WORDS: Record<Lesson, string> = { walk: "Walk", stick: "Stick it on", fly:
 export class Teach {
   private box = el("div", { id: "teach", hidden: true });
   private done: Set<string>;
-  private touch: boolean | null = null;
+  private hand: Hand | null = null;
   private showing: Lesson | null = null;
   private stamp = 0;
   /** The loose sticker is in reach. */
@@ -122,9 +126,9 @@ export class Teach {
   private card(dt: number, show: boolean, touch: boolean): void {
     this.stamp = Math.max(0, this.stamp - dt); if (this.bye > 0) this.bye -= dt;
     const l0 = this.loose, now = this.stamp > 0 ? this.showing : l0 && !l0.gone && this.close ? "stick" : (LESSONS.find((l) => !this.done.has(l) && (l !== "stick" || this.loose || this.tries < 160)) ?? null);
-    this.box.hidden = !show || !now; if (this.touch === touch && this.showing === now) return;
-    this.touch = touch; this.showing = now; this.box.replaceChildren(); if (!now) return;
-    const e = el("div", { className: `l-${now}` }, el("i"), el("b", {}, WORDS[now])); (e.firstChild as HTMLElement).innerHTML = `<svg viewBox="0 0 100 100">${PICTURES[now](touch)}</svg>`; this.box.append(e);
+    this.box.hidden = !show || !now; const hand = touch ? "touch" : padOn() ? "pad" : "keys"; if (this.hand === hand && this.showing === now) return;
+    this.hand = hand; this.showing = now; this.box.replaceChildren(); if (!now) return;
+    const e = el("div", { className: `l-${now}` }, el("i"), el("b", {}, WORDS[now])); (e.firstChild as HTMLElement).innerHTML = `<svg viewBox="0 0 100 100">${PICTURES[now](hand)}</svg>`; this.box.append(e);
   }
 
   private sticker(dt: number, on: boolean, at: At, ship: Ship): void {

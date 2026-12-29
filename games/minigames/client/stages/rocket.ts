@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
-import { buzz } from "../../../../core/client/feel.ts";
+import { buzz } from "../shake.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { sizeOf } from "../../move.ts";

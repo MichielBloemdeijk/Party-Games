@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { Ribbon } from "../../../../core/client/effects.ts";
-import { buzz } from "../../../../core/client/feel.ts";
+import { buzz } from "../shake.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS, Lamps } from "../../../../core/client/light.ts";
 import { dice, land, trees } from "../../../../core/client/nature.ts";
@@ -300,7 +300,8 @@ export class MidnightStage extends Stage {
       case "crash": {
         // Two in the air at once, or a small one that breaks on the giant.
         play("boom", near * (f.n ? 0.45 : 0.75), f.n ? 1.7 : 1.1); F.sparks(f.x, 1, f.y, f.n ? 12 : 26, "#ffdf9a", { speed: f.n ? 6 : 9, up: 5 }); F.glow(f.x, 1, f.y, f.n ? 1.4 : 2.4, "#ffd08a", 0.22, 1.8); F.ring(f.x, f.y, f.n ? 1.1 : this.k.content().midnight.main.blast, "#fff0c8", 0.35);
-        if (!f.n) { F.smoke(f.x, 1, f.y, 5, "#8d86a8", { speed: 2, up: 2, size: 0.7, life: 0.8, alpha: 0.5 }); this.fire.burst(f.x, 1.6, f.y, 1.5, this.k.state().players.has(f.id) ? this.k.color(f.id) : pick(BRIGHT), "ring", "#ffffff", 60); this.tracks.mark(f.x, f.y, 0.8, 0.8, 0, 0.7, true); F.shake(0.12 * near); } break;
+        if (!f.n) { F.smoke(f.x, 1, f.y, 5, "#8d86a8", { speed: 2, up: 2, size: 0.7, life: 0.8, alpha: 0.5 }); this.fire.burst(f.x, 1.6, f.y, 1.5, this.k.state().players.has(f.id) ? this.k.color(f.id) : pick(BRIGHT), "ring", "#ffffff", 60); this.tracks.mark(f.x, f.y, 0.8, 0.8, 0, 0.7, true); F.shake(0.12 * near); }
+        const me = this.k.actor(this.k.me); if (me?.alive && Math.hypot(me.x - f.x, me.y - f.y) < this.k.content().midnight.main.blast) buzz(90); break;
       }
       case "closer": night("shut", 0.8); play("wall", 0.6, 0.6); F.shake(0.2); for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2, R = this.k.state().r; F.dust(Math.cos(a) * R, Math.sin(a) * R, 2, { color: "#eef4ff", speed: 2.4, size: 0.5 }); } break;
       case "heart": night("jewel", mine ? 1 : 0.4); if (a) { F.burst(a.x, 1.6, a.y, 10, "#ff6f8a", { speed: 3, up: 4, size: 0.22 }); F.ring(a.x, a.y, 1.6, "#ff8fa8", 0.4); } break;

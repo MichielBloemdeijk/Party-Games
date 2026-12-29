@@ -4,6 +4,7 @@ import { buzz } from "../../../core/client/feel.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { hint, hintsNow, padOn, walkHint } from "../../../core/client/pad.ts";
 import { mouseLent } from "../../../core/client/mouse.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
@@ -28,7 +29,7 @@ import { best, Touch } from "./touch.ts";
 import { PaintView, type Place } from "./view.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
-import { el } from "../../../core/client/dom.ts";
+import { el, toast } from "../../../core/client/dom.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
@@ -45,7 +46,8 @@ let hud!: PaintHud;
 let content: Content | null = null, wasAlive = false, born = -1, riding = 0, kept = { yaw: 0, pitch: 0 };
 
 const happened = (f: Fx, state: PaintState, content: Content) => {
-  if (f.k === "hit" && f.id === me && touch.active) buzz(30);
+  if (f.k === "hit" && f.id === me && (touch.active || padOn())) buzz(30);
+  if ((f.k === "out" || f.k === "crash") && f.id === me && padOn()) buzz(140);
   view.event(f, state, content, me);
   hud.event(f, state, content, me, look.yaw);
 };
@@ -58,6 +60,7 @@ room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of l
 let lesson: ReturnType<typeof lessonOf> | null = null;
 const practice = new Practice(() => { born = -1; return lessonOf(state, content!, me, (f) => { const { sim } = lesson!; happened(f, sim.state, sim.content); }); }, () => { controls.stand(); touch.stand(); view.wipe(); born = -1; });
 
+let next = { cls: "", at: -1e9 };
 const pick = (cls: string) => { profile({ cls }); lesson?.sim.setClass(me, cls); };
 
 /** A small drawing of a field. Higher is lighter. */
@@ -81,12 +84,12 @@ function swapCamera(): void { view.third = !view.third; save("camera", view.thir
 cameraName();
 
 controls.toggleCrouch = saved("crouch") === "toggle";
-const crouch = el("button", { onclick: () => { controls.toggleCrouch = !controls.toggleCrouch; controls.stand(); save("crouch", controls.toggleCrouch ? "toggle" : "hold"); crouchName(); crouch.blur(); } });
+const crouch = el("button", { className: "by-key", onclick: () => { controls.toggleCrouch = !controls.toggleCrouch; controls.stand(); save("crouch", controls.toggleCrouch ? "toggle" : "hold"); crouchName(); crouch.blur(); } });
 const crouchName = () => { crouch.textContent = controls.toggleCrouch ? "Crouch: press to switch" : "Crouch: hold"; };
 crouchName();
 controls.crouchKey = saved("crouchKey") === "C" ? "C" : "Ctrl";
-const crouchKey = el("button", { onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
-const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey}`; };
+const crouchKey = el("button", { className: "by-key", onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
+const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey === "C" ? "C" : "Ctrl or C"}`; };
 // Only in full screen may a page keep Ctrl and W for itself, and only in some browsers and on a safe address such as localhost.
 const full = el("button", { onclick: async () => {
   full.blur();
@@ -101,7 +104,7 @@ document.addEventListener("fullscreenchange", fullName);
 fullName();
 let showFps = saved("fps") === "on";
 const fps = el("button", { onclick: () => { swapFps(); fps.blur(); } });
-const fpsName = () => { fps.textContent = showFps ? "Framerate (F): shown" : "Framerate (F): hidden"; };
+const fpsName = () => { fps.replaceChildren("Framerate", el("span", { className: "key" }, " (F)"), showFps ? ": shown" : ": hidden"); };
 function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); fpsName(); }
 fpsName();
 let soft = (saved("flash") || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "soft" : "full")) === "soft";
@@ -119,14 +122,15 @@ const askSkip = () => { if (hud.canSkip) { skip = true; catchMouse(); } };
 hud = new PaintHud(() => { menu.open = true; }, askSkip);
 keyName();
 const help = new Help("splat");
-const key = (k: string, what: string) => `<b>${k}</b> ${what}`;
+const key = (k: string, what: string) => `<b>${hint(k)}</b> ${what}`;
 let explained = "";
-const explain = () => { const now = `${touch.active}${controls.crouchKey}${!!content?.abilities.main.on}`; if (now !== explained) { explained = now; help.set(rules()); } };
-const finds = () => content?.abilities.main.on ? [`Walk over a round sign to take what it shows. ${touch.active ? "The green button uses it" : `<b>${TRICK_KEY}</b> uses it`}.`] : [];
+const explain = () => { const now = `${touch.active}${controls.crouchKey}${hintsNow()}${!!content?.abilities.main.on}`; if (now !== explained) { explained = now; help.set(rules()); } };
+const finds = () => content?.abilities.main.on ? [`Walk over a round sign to take what it shows. ${touch.active ? "The green button uses it" : `<b>${hint(TRICK_KEY)}</b> uses it`}.`] : [];
 const rules = (): HelpPart[] => [
-  ["Splat them all", [howTo(touch.active, controls.crouchKey), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
-  touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
-    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]],
+  ["Splat them all", [howTo(touch.active, !padOn() && controls.crouchKey === "Ctrl" ? "Ctrl" : hint("C")), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
+  padOn() ? ["And then", [`<b>${walkHint()}</b> walks, <b>right stick</b> looks around. ` + key("C", "crouch, ") + key("R", "reload."), key("Right click", "aim. Then ") + key("Q", "and ") + key("E", "lean to the left and right."), "Splat a few in a row and something big is yours: " + key("U", "uses it. 16 in a row is the nuke."), "<b>◀ ▶</b> on the cross: another class, at any time.", ...finds()]]
+    : touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
+    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right click", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]],
 ];
 /** A big battle needs its own field. After it, the one from before comes back. */
 let usual = "";
@@ -141,7 +145,7 @@ const menu = new Menu(saved("name"), {
 }, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, homes: homesOf, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks, tricks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
-function catchMouse(): void { if (!touch.active) controls.lock(); }
+function catchMouse(): void { if (!touch.active && !padOn()) controls.lock(); }
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (!(e.target as HTMLElement).closest(".big")) return;
   if (touch.active) { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }
@@ -158,7 +162,16 @@ controls.onKey = (code) => {
     const cls = Object.keys(content.classes)[Number(code.slice(5)) - 1];
     if (cls) pick(cls);
   }
+  // The cross of a controller goes to the next one. Pressed quickly it goes on from the last choice, because the server answers later.
+  const way = code === "ArrowRight" ? 1 : code === "ArrowLeft" ? -1 : 0;
+  if (way && content && !menu.visible) {
+    const all = Object.keys(content.classes), from = performance.now() - next.at < 1000 ? next.cls : state.players.get(me)!.cls;
+    next = { cls: all[(all.indexOf(from) + way + all.length) % all.length], at: performance.now() };
+    pick(next.cls); if (!hud.choosing) toast(content.classes[next.cls].name);
+  }
 };
+// With a controller + skips.
+addEventListener("pad-ready", (e) => { if (hud.canSkip && !menu.visible) { e.preventDefault(); askSkip(); } });
 // Escape first lets go of the mouse without telling the page, so open the menu then.
 // In practice it only means that you want to click "I'm ready".
 controls.onLock = (on) => { if (on) lent = false; else if (!lent && !mouseLent() && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
@@ -232,6 +245,7 @@ function frame(now: number): void {
 
   const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = settings.weapons[riding === RIDE.heli ? "heli" : self.a.weapon];
   const zooming = !busy && self.alive && riding !== RIDE.missile && (gun?.zoom ?? 1) > 1 && source.down("zoom");
+  if (!busy) look.stick(dt);
   view.aimDown(zooming, gun?.zoom ?? 1, dt);
   look.zoom = view.zoom;
   look.aiming = view.aiming;
@@ -245,7 +259,7 @@ function frame(now: number): void {
     d.zoom = zooming;
     d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
-    d.use = busy ? 0 : touch.active ? (touch.down("use") ? (riding ? HELD.indexOf("heli") + 1 : best(self.held)) : 0) : HELD.map((_, i) => i + 1).find((n) => controls.down(`use${n}`)) ?? 0;
+    d.use = busy ? 0 : source.down("use") ? (riding === RIDE.heli ? HELD.indexOf("heli") + 1 : riding ? 0 : best(self.held)) : touch.active ? 0 : HELD.map((_, i) => i + 1).find((n) => controls.down(`use${n}`)) ?? 0;
     d.ability = !busy && source.down("trick");
     d.skip = skip;
     skip = false;
@@ -266,7 +280,7 @@ function frame(now: number): void {
   else replay.frame(state, view.camera, view.renderer);
   hud.nuke(shown, settings, view.stage, soft);
   hud.match = content!;
-  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
+  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !padOn() && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
   lendMouse();
   explain();
   showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });

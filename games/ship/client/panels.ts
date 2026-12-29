@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { hint, padOn } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { el } from "../../../core/client/dom.ts";
 import { artName } from "../art.ts";
@@ -71,7 +72,7 @@ export class Panels {
     this.root.hidden = !open;
     if (visible && !this.tools.free) this.warm();
     if (!open || !ship) { this.key = ""; return; }
-    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "prizes" ? this.galleryKey() : mode === "mail" ? this.mailKey() : ["plan", this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "prizes" ? this.galleryKey() : mode === "mail" ? this.mailKey() : ["plan", padOn(), this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
     if (mode === "plan") this.room3d();
     if (key === this.key || this.drag) return;
     const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", tip: "Close", onclick: () => this.tools.set("") }, "✕");
@@ -214,7 +215,7 @@ export class Panels {
     const title = mail ? `From ${this.author(mail.by)}` : top?.title ?? (!b.mailbox || (mine && h.notes.length) ? "Read notes" : "Leave a note");
     this.post.classList.toggle("unread", !!mail);
     this.post.replaceChildren(art, el("span", {}, el("small", {}, label), el("b", {}, title)),
-      el("strong", {}, el("kbd", {}, "M"), mail ? "Read" : cards.length ? "Postcards" : "Open", " ›"));
+      el("strong", {}, el("kbd", {}, hint("M")), mail ? "Read" : cards.length ? "Postcards" : "Open", " ›"));
   }
   openMail(): void {
     const b = this.box;
@@ -293,8 +294,9 @@ export class Panels {
     return chosen ? !whyStay(ship, chosen, x, y) : id ? partOf(id).kind !== "seat" && !whyNot(ship, id, x, y, this.rules()) : this.spot?.x === x && this.spot.y === y;
   }
   /** A finger on the ship itself. */
-  private touch(x: number, y: number): void {
-    const q = this.doll.cell(this.camera, x, y), ship = this.ship; if (!q) { this.room = this.part = ""; this.spot = null; return; }
+  private touch(x: number, y: number): void { this.press(this.doll.cell(this.camera, x, y)); }
+  private press(q: { x: number; y: number } | null): void {
+    const ship = this.ship; if (!q) { this.room = this.part = ""; this.spot = null; return; }
     const hit = [...ship.rooms].find(([, r]) => r.x === q.x && r.y === q.y);
     if (hit) { this.room = this.room === hit[0] ? "" : hit[0]; this.part = ""; this.spot = null; tune(this.room ? [440, 587] : [440, 330], 0.05); return; }
     const chosen = ship.rooms.get(this.room);
@@ -337,18 +339,30 @@ export class Panels {
     };
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   }
+  /** With a controller every room and every free square is a button, so that the stick goes over the ship itself. */
+  private squares = el("div", { className: "squares" });
+  private frames(): void {
+    this.squares.hidden = !padOn(); if (this.squares.hidden) return;
+    const all = [...[...this.ship.rooms.values()].map((r) => ({ x: r.x, y: r.y, name: partName(r.part) })), ...this.doll.squares.map((q) => ({ x: q.x, y: q.y, name: "Free square" }))], key = all.map((q) => `${q.name}${q.x},${q.y}`).join();
+    if (this.squares.dataset.key !== key) {
+      this.squares.dataset.key = key;
+      this.squares.replaceChildren(...all.map((q) => el("button", { ariaLabel: `${q.name} ${q.x},${q.y}`, onfocus: () => { this.doll.over = q; }, onblur: () => { this.doll.over = null; }, onclick: (e: MouseEvent) => { if (!e.detail) this.press(q); } })));
+    }
+    all.forEach((q, i) => { const { x, y, size } = this.doll.place(this.camera, q); Object.assign((this.squares.children[i] as HTMLElement).style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px` }); });
+  }
   /** Keeps the picture between the sign at the top and the board. */
   private room3d(): void {
+    this.frames();
     const d = this.doll, board = this.root.querySelector(".board")?.getBoundingClientRect(), top = this.root.querySelector(".head")?.getBoundingClientRect(), wide = innerWidth > innerHeight && innerHeight <= 520;
     d.fits = (x, y) => this.fits(x, y); d.chosen = this.ship.rooms.get(this.room) ?? null;
     if (board) Object.assign(d.cover, wide ? { left: 0, right: innerWidth - board.left, top: 8, bottom: 8 } : { left: 0, right: 0, top: top ? top.bottom : 60, bottom: innerHeight - board.top });
   }
   private plan(): Node[] {
     const { state, me } = this.desk, ship = this.ship, chosen = ship.rooms.get(this.room), mine = finds(state, me), fixed = chosen?.part === "bridge" || (chosen && partOf(chosen.part).kind === "seat");
-    const stage = el("div", { className: "stage" });
+    const stage = el("div", { className: "stage" }, this.squares);
     stage.onpointerdown = (e) => { const at = { x: e.clientX, y: e.clientY }; stage.onpointerup = (q) => { if (Math.hypot(q.clientX - at.x, q.clientY - at.y) < 14) this.touch(q.clientX, q.clientY); }; };
     stage.onpointermove = (e) => { if (!this.drag && e.pointerType === "mouse") this.doll.over = this.part || this.room ? this.doll.cell(this.camera, e.clientX, e.clientY) : null; };
-    const head = this.part ? [`Put the ${PARTS[this.part].name.toLowerCase()} on a square`] : chosen ? [partName(chosen.part), chosen.owner && chosen.owner !== me ? "Borrowed from a friend" : "Tap a square to move it"] : this.spot ? ["Pick a room for this square"] : ["Your ship", "Drag a room onto a square"];
+    const head = this.part ? [`Put the ${PARTS[this.part].name.toLowerCase()} on a square`] : chosen ? [partName(chosen.part), chosen.owner && chosen.owner !== me ? "Borrowed from a friend" : padOn() ? "Pick a square to move it" : "Tap a square to move it"] : this.spot ? ["Pick a room for this square"] : ["Your ship", padOn() ? "Pick a room, and then a square" : "Drag a room onto a square"];
     const but = (cls: string, pic: string, text: string, onclick: () => void) => el("button", { className: cls, ariaLabel: text, onclick }, icon(pic), el("b", {}, text));
     const tools = el("div", { className: "tools" }, ...(chosen && !fixed ? [but("fold", "trash", chosen.owner ? "Give back" : "Fold up", () => { this.desk.order({ k: "remove", x: chosen.x, y: chosen.y }); this.room = ""; tune([523, 392, 262], 0.06); })] : []), but("", "undo", "Undo", () => this.desk.order({ k: "back" })), but("", "shake", "Shake", () => this.desk.order({ k: "shake" })));
     const seen = PART_IDS.filter((id) => this.desk.may(id)), order = [...seen.filter((id) => mine.includes(id) && !aboard(ship, id)), ...seen.filter((id) => !(mine.includes(id) && !aboard(ship, id)))], shut = PART_IDS.length - seen.length;

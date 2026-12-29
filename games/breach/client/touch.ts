@@ -85,6 +85,7 @@ export class Touch {
     addEventListener("pointercancel", (e) => this.end(e, true));
     addEventListener("pointerdown", (e) => this.set(e.pointerType !== "mouse"), true);
     addEventListener("blur", () => this.release());
+    addEventListener("pad-on", () => this.set(false));
     if (matchMedia("(pointer: coarse)").matches) this.set(true);
   }
   private stick(side: string): { base: HTMLElement; knob: HTMLElement } {
@@ -135,8 +136,12 @@ export class Touch {
     if (!s.moved) return this.closest(this.around.targets[k]) ?? this.ahead();
     if (!v) return null;
     if (k === "bomb") return times(v, this.around.throwing);
+    return this.near(v) ?? times(unit(v), this.around.flying);
+  }
+  /** Whoever an arrow can hit close to this way. */
+  near(v: Vec): Vec | undefined {
     const way = Math.atan2(v.y, v.x), off = (e: Vec) => { const d = Math.atan2(e.y, e.x) - way; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
-    return this.around.targets.shoot.filter((e) => off(e) < SNAP).sort((a, b) => off(a) - off(b))[0] ?? times(unit(v), this.around.flying);
+    return this.around.targets.shoot.filter((e) => off(e) < SNAP).sort((a, b) => off(a) - off(b))[0];
   }
   /** Only one of these can aim at a time. */
   private first(): "shoot" | "bomb" | "use" | undefined { return (["shoot", "bomb", "use"] as const).find((k) => this.shots.has(k)); }

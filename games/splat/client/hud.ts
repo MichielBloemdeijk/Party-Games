@@ -15,10 +15,12 @@ import { save, saved } from "../../../core/client/session.ts";
 import { GameHud, type Action, type Someone } from "../../../core/client/game-hud.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
+import { hint, hintsNow, padOn } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { FILMS, filmOf } from "./films.ts";
 import { SIGN } from "./gifts.ts";
+import { best } from "./touch.ts";
 import { goo, gooOn } from "./goo.ts";
 import { TRICK, TRICK_KEY } from "./tricks.ts";
 import { BLOCKS_AT, SLOW } from "./podium.ts";
@@ -28,6 +30,8 @@ const again = (e: HTMLElement, name: string) => { e.classList.remove(name); void
 const DROP = '<path d="M12 1c4 6 7.500 9.500 7.500 14a7.500 7.500 0 0 1-15 0C4.500 10.500 8 7 12 1z"/>';
 const SKIP = '<path d="M2 4 11 12 2 20ZM11 4 20 12 11 20ZM19 4H22.500V20H19Z"/>';
 const TAKE = ["Z", "X", "G", "B", "N"];
+/** The key for this reward. A controller has one button for whatever is best. */
+const takes = (i: number): string => (padOn() ? hint("U") : TAKE[i] ?? "");
 /** What you hear when you get somebody again before the last one is back. */
 /** In the names of the health bars: this one is about the helicopter of somebody. */
 const SKY = "heli ";
@@ -87,11 +91,13 @@ export class PaintHud {
   private fell = el("div", { id: "fell", hidden: true });
   /** What you steer, how long it still flies, and what the keys do now. */
   private craft = el("div", { id: "craft", hidden: true }, el("b"), el("i"), el("small")); private blip = 99;
-  private skip = el("button", { className: "skip", hidden: true }, sign(SKIP), el("b", {}, "Skip round"), el("kbd", { className: "gh-key" }, "Enter"));
+  private skip = el("button", { className: "skip", hidden: true }, sign(SKIP), el("b", {}, "Skip round"), el("kbd", { className: "gh-key" }));
   /** Hides the bots while they play the rest of the round much too fast. */
   private rush = el("div", { id: "rush", role: "status", hidden: true }, sign(SKIP), el("b", {}, "Skipping…"));
   /** The button to skip the rest of the round is there. */
   get canSkip(): boolean { return !this.fell.hidden && !this.skip.hidden; }
+  /** The cards with what you come back as are there. */
+  get choosing(): boolean { const c = this.fell.querySelector<HTMLElement>(".cards"); return !this.fell.hidden && !!c && !c.hidden; }
   private keys: Record<string, string> = {};
   private crowned = false; private extra = false;
   // ---- one at a time in the middle. Whoever was just splatted first sees by whom.
@@ -105,7 +111,7 @@ export class PaintHud {
     const moved = Math.hypot(at.x - this.stood.x, at.y - this.stood.y); this.stood.x = at.x; this.stood.y = at.y;
     this.stuck = down("move") && moved < dt * 1.2 ? this.stuck + dt : Math.max(0, this.stuck - dt * 3);
     if (this.now < T.until) return T.text; if (this.now < T.next || !self.alive) return "";
-    T.text = L.jump && this.stuck > 0.35 ? (touch ? "Tap Jump to get on top" : "Press Space to jump") : L.aim && foe && zooms ? (touch ? "Far away? Tap Aim" : "Far away? Hold right click to aim") : "";
+    T.text = L.jump && this.stuck > 0.35 ? (touch ? "Tap Jump to get on top" : `Press ${hint("Space")} to jump`) : L.aim && foe && zooms ? (touch ? "Far away? Tap Aim" : `Far away? Hold ${padOn() ? hint("Right click") : "right click"} to aim`) : "";
     if (T.text) { T.until = this.now + 4; T.next = this.now + 12; } return this.now < T.until ? T.text : "";
   }
   private queue: { text: string; o: NonNullable<Parameters<GameHud["call"]>[1]>; rank: number; till: number; about: string }[] = []; private free = 0; private rank = 0;
@@ -276,7 +282,7 @@ export class PaintHud {
     const h = state.helis.get(me), left = heli ? h?.left ?? 0 : m?.z ?? 0, n = Math.ceil(left);
     this.set(this.craft, "--left", `${Math.round(Math.min(1, heli ? (h?.hp ?? 0) / (h?.maxHp || 1) : left / Math.max(0.1, S.missileHeight)) * 100)}%`); this.set(this.craft, "--c", colorOf(self));
     setText(name, heli ? `${n} s` : `${n} m`); bar.hidden = false;
-    setText(tip, heli ? (touch || !canExitHeli(h, S) ? "Shoot them from above" : `${TAKE[HELD.indexOf("heli")]}: get out`) : touch ? "Hold Faster to dive" : "Hold click to dive");
+    setText(tip, heli ? (touch || !canExitHeli(h, S) ? "Shoot them from above" : `${takes(HELD.indexOf("heli"))}: get out`) : touch ? "Hold Faster to dive" : `Hold ${padOn() ? hint("Left click") : "click"} to dive`);
     this.craft.classList.toggle("soon", heli && left < 5);
     // The number is the time that is left, the bar how much it can still take.
     // A missile beeps faster the closer it comes.
@@ -350,15 +356,15 @@ export class PaintHud {
     const mode = content.modes[state.mode], out = !self.alive && self.inGame && state.phase === "playing" && state.skip !== "on" && !this.stage;
     if (this.fell.hidden === out) { this.fell.hidden = !out; if (out) { this.keys.fell = ""; again(this.fell, "in"); } }
     if (!out) return;
-    const back = comesBack(mode, self), by = state.players.get(this.killer), sick = mode?.goal === "infected" && self.team === SICK, key = [this.killer, self.cls, self.kit, sick, back, view.pictures.length].join();
+    const back = comesBack(mode, self), by = state.players.get(this.killer), sick = mode?.goal === "infected" && self.team === SICK, key = [this.killer, self.cls, self.kit, sick, back, view.pictures.length, hintsNow()].join();
     if (key !== this.keys.fell) {
-      this.keys.fell = key;
+      this.keys.fell = key; setText(this.skip.lastElementChild!, hint("Enter"));
       const c = by ? colorOf(by) : "#8fa0d8"; this.fell.style.setProperty("--c", c);
       const head = el("i", { className: "gh-head" }, by ? face(c, skinOf(content, by)) : "");
       this.fell.replaceChildren(
         el("div", { className: "who" }, head, el("div", {}, el("small", {}, by ? "Splatted by" : "Oops!"), el("b", {}, by ? by.name : "Your own paint"))),
         ...(back ? [el("div", { className: "cards", hidden: !!mode?.kit || sick }, ...Object.entries(content.classes).map(([id, k], i) => {
-          const b = el("button", { className: id === self.cls ? "on" : "", onclick: (e: Event) => { pick(id); (e.currentTarget as HTMLElement).blur(); } }, el("i"), el("b", {}, k.name), el("kbd", { className: "gh-key" }, String(i + 1)));
+          const b = el("button", { className: id === self.cls ? "on" : "", onclick: (e: Event) => { pick(id); (e.currentTarget as HTMLElement).blur(); } }, el("i"), el("b", {}, k.name), el("kbd", { className: "gh-key" }, padOn() ? (id === self.cls ? "◀ ▶" : "") : String(i + 1)));
           (b.firstElementChild as HTMLElement).style.backgroundImage = `url(${view.pictures[i] ?? ""})`;
           return b;
         })), el("p", {}, el("b"), el("i"))] : [el("p", {}, el("b")), this.skip]));
@@ -443,13 +449,13 @@ export class PaintHud {
     // The card has room for four. The rest is below its own button as soon as it starts.
     const cans = mode?.goal === "sticks", rest = practising(), aims = (w?.zoom ?? 1) > 1 && !cans;
     const actions: Action[] = !self ? [] : [
-      { label: rides ? (flies ? "Shoot" : "Faster") : "", key: "Click", how: before ? "Shoot" : "", sign: rides && !flies ? "launch" : "shoot", down: rides && down("a") },
+      { label: rides ? (flies ? "Shoot" : "Faster") : "", key: padOn() ? "Left click" : "Click", how: before ? "Shoot" : "", sign: rides && !flies ? "launch" : "shoot", down: rides && down("a") },
       { label: flies ? "Aim" : "", key: "Right click", how: before && (rest ? (w?.zoom ?? 1) > 1 : aims) ? "Aim" : "", sign: "aim", down: flies && down("zoom") },
       { label: "", key: "Space", how: rest || before && !aims && !cans ? "Jump" : "", sign: "jump" },
       { label: free ? "Dash" : "", key: "Shift", how: before ? "Dash" : "", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), sign: "dash", down: down("dash") },
       { label: free && second ? second.name : "", key: "Q", how: before && second && (rest || cans) ? second.name : "", ready: self.extra ? 1 : 1 - self.b.cd / Math.max(0.01, cd / (second?.fireRate || 1)), sign: "bomb", down: down("b") },
       { label: free && C?.barrierMax ? "Bunker" : "", key: "E", how: rest && C?.barrierMax ? "Bunker" : "", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), sign: "cover", down: down("barrier") },
-      ...HELD.map((r, i): Action => ({ label: flies && r === "heli" && canExitHeli(state.helis.get(me), content.streaks.main) ? "Get out" : free && self.held & bitOf(r) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
+      ...HELD.map((r, i): Action => ({ label: flies && r === "heli" && canExitHeli(state.helis.get(me), content.streaks.main) ? "Get out" : free && self.held & bitOf(r) && (!padOn() || i + 1 === best(self.held)) ? REWARD_NAMES[r].replace(" Strike", "") : "", key: padOn() ? "U" : TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(padOn() ? "use" : `use${i + 1}`) })),
       { label: free && trick ? ABILITY_NAMES[trick] : "", key: TRICK_KEY, how: "", sign: (trick ? TRICK[trick] : "star") as Sign, down: down("trick") },
     ];
     const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say(!mode || ["splats", "ladder", "sticks"].includes(mode.goal) ? "Next splat wins!" : "Next point wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
@@ -498,7 +504,7 @@ export class PaintHud {
     if (!rides && s.reload > 0) this.set(this.cross, "--fill", `${Math.max(0, Math.round(load * 100))}%`);
     this.set(this.jar, "--fill", `${Math.round(load * 100)}%`);
     this.jar.classList.toggle("load", s.reload > 0); this.jar.classList.toggle("low", !!w?.magazine && s.reload <= 0 && s.ammo <= size * 0.25); this.jar.classList.toggle("gold", self.gold);
-    setText(this.jar.lastElementChild!, s.reload > 0 ? "Reload" : !refills(content, self) ? (s.ammo ? w?.name ?? "" : "Dash!") : w?.magazine && s.ammo <= size * 0.25 && !touch ? "Press R" : w?.name ?? "");
+    setText(this.jar.lastElementChild!, s.reload > 0 ? "Reload" : !refills(content, self) ? (s.ammo ? w?.name ?? "" : "Dash!") : w?.magazine && s.ammo <= size * 0.25 && !touch ? `Press ${hint("R")}` : w?.name ?? "");
   }
   /** Paint in your face: big lumps that cover nearly everything, and get thin at the end. */
   private smother(left: number): void {
@@ -577,7 +583,7 @@ export class PaintHud {
     const id = "id" in f ? f.id : "", own = id === me, touch = document.body.classList.contains("touch");
     if (f.k === "streak") { if (f.left === 2) { kit.tell(id, "2 more for a NUKE!"); playTune("warning"); } else if (!own) kit.tell(id, `${f.n} in a row!`); }
     if (f.k === "shutdown") kit.tell(id, `stopped a streak: +${f.bonus}`);
-    if (f.k === "earned" && own) { this.say(`${REWARD_NAMES[f.r]}!`, { small: touch ? "Tap it to use it" : `Press ${TAKE[HELD.indexOf(f.r as (typeof HELD)[number])] ?? ""} to use it`, color: "#ffc94d", seconds: 1.8 }, 5, `use ${f.r}`); playTune("reward"); }
+    if (f.k === "earned" && own) { this.say(`${REWARD_NAMES[f.r]}!`, { small: touch ? "Tap it to use it" : `Press ${takes(HELD.indexOf(f.r as (typeof HELD)[number]))} to use it`, color: "#ffc94d", seconds: 1.8 }, 5, `use ${f.r}`); playTune("reward"); }
     if (f.k === "called" && own) this.unsay(`use ${f.r}`);
     if (f.k === "denied" && own) kit.call(f.why === "flag" ? "Not with a flag" : f.why === "sky" ? "The sky is full" : "No room here", { seconds: 0.9, color: "#ff8a72" });
     if (f.k === "pickup" && !f.by) { if (own) this.say("Golden marker!", { small: "You shoot much faster", color: "#ffc94d", seconds: 1.8 }, 3); else kit.tell(id, "has the golden marker!"); }
@@ -586,7 +592,7 @@ export class PaintHud {
     // Whoever has to look up hears it, and how to get rid of it.
     if (f.k === "called" && !own && (f.r === "missile" || f.r === "heli") && !(teams.count > 0 && state.players.get(id)?.team === state.players.get(me)?.team)) { this.say(f.r === "heli" ? "Enemy heli!" : "Missile!", { small: f.r === "heli" ? "Shoot it down together" : "Get under something", color: "#ff6b5e", seconds: 1.8 }, 2); playTune("warning"); }
     if (f.k === "prize") this.say("Golden marker!", { small: "It lands in the middle. Get it!", color: "#ffc94d", seconds: 2.2 }, 2);
-    if (f.k === "took" && own) { const a = abilityOf(f.what); if (a) this.say(`${ABILITY_NAMES[a]}!`, { small: ABILITY_HINTS[a] + (touch ? "" : ` (${TRICK_KEY})`), color: "#ffc94d", seconds: 1.8 }, 5, "trick"); }
+    if (f.k === "took" && own) { const a = abilityOf(f.what); if (a) this.say(`${ABILITY_NAMES[a]}!`, { small: ABILITY_HINTS[a] + (touch ? "" : ` (${hint(TRICK_KEY)})`), color: "#ffc94d", seconds: 1.8 }, 5, "trick"); }
     if (f.k === "trick") {
       const a = abilityOf(f.what); if (own) this.unsay("trick");
       if (a === "face") this.faceColor = colorOf(state.players.get(id));

@@ -6,6 +6,7 @@ import { series } from "../../../core/client/game-bits.ts";
 import { GameHud, type Action, type Card } from "../../../core/client/game-hud.ts";
 import { signFor, type Sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
+import { hint, padOn } from "../../../core/client/pad.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { stakeOf } from "../../../core/client/session.ts";
 import { PRACTICE } from "../../../core/shared/match.ts";
@@ -113,7 +114,7 @@ export class Hud {
     this.kit.update({
       phase: view.finishing && state.phase === "results" ? "playing" : picking ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
       music: mode.winBy !== "none" && { theme: "drive", from: mode.finale || 30 },
-      line: !live ? "" : self?.ghost ? this.haunts < FIRST || this.booed ? "" : (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
+      line: !live ? "" : self?.ghost ? this.haunts < FIRST || this.booed ? "" : (touch ? "Tap Boo near somebody" : padOn() ? `${hint("Left click")} near somebody scares them` : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
       winner: state.phase === "results" && (teams || state.winner === "Draw") ? state.winner.split(" wins")[0] : undefined, ...series(state, mode, TEAM_NAMES),
       badge: (id) => { const p = state.players.get(id); if (p?.ghost && id === me) return "You"; return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
@@ -126,7 +127,7 @@ export class Hud {
     this.rescue.hidden = !view.canSave;
     document.body.classList.toggle("rescuing", view.canSave);
     if (view.canSave && self) {
-      setText(this.rescue, touch ? "Tap Dash!" : "Space to save!");
+      setText(this.rescue, touch ? "Tap Dash!" : `${hint("Space")} to save!`);
       this.rescue.style.setProperty("--time", String(Math.max(0, 1 - self.fall / R.edgeSave)));
     }
     const hit = this.impact;
@@ -143,13 +144,13 @@ export class Hud {
 
   private actions(content: Content, self: Player | undefined, cd: number, down: (k: string) => boolean, touch: boolean): Action[] {
     if (!self) return [];
-    const C = content.classes[self.cls] ?? Object.values(content.classes)[0], W = content.world.main;
-    if (self.ghost) return [{ label: "Boo", key: "Click", sign: "boo", ready: 1 - self.dashCd / Math.max(0.01, W.ghostCooldown * cd), down: down("a") }, { label: "", key: "" }, { label: "", key: "" }, { label: touch ? "Boo" : "", key: "", sign: "boo" }];
+    const C = content.classes[self.cls] ?? Object.values(content.classes)[0], W = content.world.main, click = padOn() ? "Left click" : "Click";
+    if (self.ghost) return [{ label: "Boo", key: click, sign: "boo", ready: 1 - self.dashCd / Math.max(0.01, W.ghostCooldown * cd), down: down("a") }, { label: "", key: "" }, { label: "", key: "" }, { label: touch ? "Boo" : "", key: "", sign: "boo" }];
     const ready = (s: Slot | undefined, id: string) => { const w = content.weapons[id]; return !w || !s ? 1 : s.reload > 0 ? 1 - s.reload / Math.max(0.01, w.reload * cd) : w.magazine > 0 ? 1 : 1 - s.cd / Math.max(0.01, cd / w.fireRate); };
     const first = content.weapons[self.a?.weapon ?? ""], second = content.weapons[self.b?.weapon ?? ""];
     const huge = self.giant > 0;
     return [
-      { label: huge ? "Slam" : first ? "Shoot" : "", key: "Click", how: huge ? "Slam" : "Shoot", sign: huge ? "hit" : first?.blastRadius ? "launch" : "shoot", ready: huge ? 1 : ready(self.a, self.a?.weapon), down: down("a") },
+      { label: huge ? "Slam" : first ? "Shoot" : "", key: click, how: huge ? "Slam" : "Shoot", sign: huge ? "hit" : first?.blastRadius ? "launch" : "shoot", ready: huge ? 1 : ready(self.a, self.a?.weapon), down: down("a") },
       { label: huge ? "" : second?.name ?? "", key: "Q", sign: signFor(second?.name ?? "") as Sign, ready: ready(self.b, self.b?.weapon), down: down("b") },
       { label: !huge && C?.barrierMax ? "Wall" : "", key: "E", sign: "cover", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), down: down("barrier") },
       { label: "Dash", key: "Space", how: "Dash into them", sign: "dash", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), down: down("dash") },

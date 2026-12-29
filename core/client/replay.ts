@@ -2,6 +2,7 @@ import { Vector3, type Camera, type WebGLRenderer } from "three";
 import { el } from "./dom.ts";
 import { earnedRoom } from "./earned.ts";
 import { sign } from "./game-signs.ts";
+import { hint, padOn } from "./pad.ts";
 import { ReplayFilm } from "./replay-film.ts";
 import "./replay.css";
 
@@ -30,6 +31,8 @@ export class Replay<F, S extends State = State> {
   private finished = false;
   private readonly tv: boolean;
   private readonly button = el("button", { className: "reel-open", type: "button", onclick: () => this.play() }, sign("turn"), "Replay");
+  /** The button of a controller for both, only while somebody plays with one. */
+  private readonly pads = [el("kbd", { hidden: true }), el("kbd", { hidden: true })];
   private readonly progress = el("i");
   private readonly impact = el("b");
   private readonly title = el("b");
@@ -41,7 +44,10 @@ export class Replay<F, S extends State = State> {
   constructor(highlight: (fx: F, state: S) => Highlight | undefined, me?: string) {
     this.highlight = highlight; this.me = me;
     this.tv = !me && new URLSearchParams(location.search).has("watch");
-    const skip = el("button", { type: "button", ariaLabel: "Skip replay", onclick: () => this.stop() }, "Skip", sign("dash"));
+    const skip = el("button", { type: "button", ariaLabel: "Skip replay", onclick: () => this.stop() }, "Skip", sign("dash"), this.pads[1]);
+    this.button.append(this.pads[0]);
+    // The same button that starts practising on the card. Otherwise it opens the menu, which the other one still does.
+    if (!this.tv) addEventListener("pad-practise", (e) => { if (this.started !== null) this.stop(); else if (this.offered) this.play(); else return; e.preventDefault(); });
     this.screen = el("div", { className: this.tv ? "reel inset" : "reel" },
       el("div", { className: "reel-flag" }, sign("turn"), "Replay", el("b", {}, "½×")), skip,
       el("div", { className: "reel-caption", role: "status" }, this.title, this.who),
@@ -105,6 +111,7 @@ export class Replay<F, S extends State = State> {
     if (!this.live && !film.tape.finishing && !this.finished) { film.finish(); this.finished = true; }
     const clip = film.tape.clip;
     if (clip && this.tv && clip.time > this.shown && this.started === null && time >= this.cooldown && ((playing && done && clip.score >= 2) || this.finished)) this.play(time);
+    if (this.offered || this.started !== null) for (const k of this.pads) { k.hidden = !padOn(); const name = hint("P"); if (k.textContent !== name) k.textContent = name; }
     if (clip && !this.tv && over && time - this.since >= 1000) {
       this.button.style.setProperty("--below", earnedRoom() + "px");
       if (this.started === null && this.left < 1400) this.button.remove();

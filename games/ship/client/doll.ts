@@ -124,6 +124,13 @@ export class Doll {
     for (const [x, z] of this.near.stands) { if (!rooms.some((r) => Math.abs(x - r.x * C) < C / 2 + 0.2 && Math.abs(z - r.y * C) < C / 2 + 0.2)) continue; const q = mesh(cyl(0.17, 0.17, 0.02, 20), fab("#c98f55", "wood"), [x, CUT - 0.022, z]); q.castShadow = false; g.add(q); }
     if (this.edges) free(this.edges); this.edges = g; this.obj.add(g);
   }
+  /** Everything that somebody can choose: the rooms, and the free squares around them. */
+  get squares(): readonly Cell[] { return this.cells; }
+  /** Where a square is on the screen, and how large. */
+  place(camera: THREE.PerspectiveCamera, q: Cell): { x: number; y: number; size: number } {
+    const at = (d: number) => { const v = new THREE.Vector3((q.x + d) * C, 0.1, q.y * C).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight }; }, a = at(-0.5), b = at(0.5);
+    return { ...at(0), size: Math.hypot(a.x - b.x, a.y - b.y) };
+  }
   /** The square of the grid at a point on the screen. */
   cell(camera: THREE.PerspectiveCamera, x: number, y: number): Cell | null {
     const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);

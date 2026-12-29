@@ -1,5 +1,7 @@
 import { el, setText } from "../../../core/client/dom.ts";
+import { aimStick, menuHasPad, padOn } from "../../../core/client/pad.ts";
 import { practising } from "../../../core/client/practice.ts";
+import { Choosing } from "./controls.ts";
 import { KINDS, isBuild, type Kind, type Material } from "../spec.ts";
 
 /** What the wheel shows of one thing. */
@@ -29,6 +31,9 @@ const middle = (n: number) => (n < 6 ? (n - 2.5) * STEP : 140 + (n - 6) * STEP);
 /** The things to build lie from left to right, like the keys. */
 const PLACE = KINDS.map((_, n) => middle(n < 6 ? n : 14 - n));
 
+/** The slice in this direction. */
+const sliceAt = (a: number) => PLACE.findIndex((p) => Math.abs(((a - p + 540) % 360) - 180) <= STEP / 2);
+
 /** Everything that the forge makes, in a circle around your finger. The game goes on behind it. */
 export class Wheel {
   open = false;
@@ -44,6 +49,7 @@ export class Wheel {
   private over = -1; private shown = "";
   private now: Slice[] = [];
   private finger = -1;
+  private pad = new Choosing();
   private bought = { name: "", until: 0 };
   made(name: string): void {
     if (!this.open) return;
@@ -76,7 +82,7 @@ export class Wheel {
       if (d < IN / 106) return -1;
       if (d > 1.12) return -2;
       const a = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360;
-      return PLACE.findIndex((p) => Math.abs(((a - p + 540) % 360) - 180) <= STEP / 2);
+      return sliceAt(a);
     };
     // The whole screen belongs to the wheel while it is open, so that a click next to it closes it.
     const back = this.back;
@@ -101,10 +107,22 @@ export class Wheel {
       const n = at(e);
       this.over = Math.max(-1, n);
       if (n < 0) return;
-      const s = this.slices[n]; if (!this.now[n]?.can) { this.no(n); this.denied(n); return; }
-      s.box.classList.remove("yes", "nope"); void s.box.offsetWidth; s.box.classList.add("yes"); this.pick(KINDS[n]);
+      this.take(n);
     });
     back.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  private take(n: number): void {
+    const s = this.slices[n]; if (!this.now[n]?.can) { this.no(n); this.denied(n); return; }
+    s.box.classList.remove("yes", "nope"); void s.box.offsetWidth; s.box.classList.add("yes"); this.pick(KINDS[n]);
+  }
+  /** The right stick points at a slice, which stays chosen when you let go. You still walk with the left one. */
+  private steer(): void {
+    const pad = this.pad.look(); if (!pad) return;
+    menuHasPad();
+    const a = aimStick();
+    if (a && Math.hypot(a.x, a.y) > 0.4) { const way = (Math.atan2(a.x, -a.y) * 180 / Math.PI + 360) % 360; this.over = sliceAt(way); this.lack.until = 0; }
+    if (pad.back || pad.key("KeyE") || pad.key("MouseRight")) this.close();
+    else if (this.over >= 0 && (pad.yes || pad.key("MouseLeft"))) { this.bought.until = this.lack.until = 0; this.take(this.over); }
   }
   private back = el("div", { className: "wheel-back", hidden: true });
 
@@ -114,8 +132,9 @@ export class Wheel {
   update(slices: Slice[] | null, say: (t: string) => string, atForge: boolean): void {
     if (!slices) this.close();
     if (this.root.hidden === this.open) { this.root.hidden = this.back.hidden = !this.open; document.body.classList.toggle("wheeling", this.open); }
-    if (!this.open || !slices) return;
+    if (!this.open || !slices) { this.pad.stop(); return; }
     this.now = slices;
+    this.steer();
     slices.forEach((s, n) => {
       const e = this.slices[n], over = n === this.over, key = JSON.stringify([s.icon.length, s.name, s.level, s.have, s.price.map((p) => [p.material, p.much, p.short]), s.can, s.far, over]);
       if (key === e.key) return;
@@ -130,7 +149,7 @@ export class Wheel {
     const now = performance.now(), bought = now < this.bought.until, lacks = now < this.lack.until;
     const n = lacks ? this.lack.n : this.over, s = slices[n], short = lacks && !!s?.price.some((p) => p.short);
     const any = slices.some((s) => s.can);
-    const key = bought ? `made ${this.bought.name}` : s ? `${n} ${s.name} ${s.can} ${s.far} ${s.reason} ${short} ${s.price.map((p) => [p.material, p.much, p.short])}` : `none ${atForge} ${any}`;
+    const key = bought ? `made ${this.bought.name}` : s ? `${n} ${s.name} ${s.can} ${s.far} ${s.reason} ${short} ${s.price.map((p) => [p.material, p.much, p.short])}` : `none ${atForge} ${any} ${padOn()}`;
     if (key === this.shown) return;
     this.shown = key;
     this.hub.classList.toggle("lack", short);
@@ -138,7 +157,7 @@ export class Wheel {
     if (bought) { setText(this.name, this.bought.name); setText(this.about, "Made it!"); this.cost.replaceChildren(); return; }
     if (short) { setText(this.name, "Still need"); setText(this.about, ""); this.cost.replaceChildren(...s.price.filter((p) => p.short).map((p) => chip({ ...p, much: p.short }))); return; }
     setText(this.name, s ? s.name : say(atForge ? "Forge" : "Build"));
-    const hint = !atForge ? say("Go to your forge for gear") : any ? (practising() ? "Pick the bright one" : "Hold to preview") : say("Dig for wood and stone");
+    const hint = !atForge ? say("Go to your forge for gear") : padOn() ? "Point with the right stick" : any ? (practising() ? "Pick the bright one" : "Hold to preview") : say("Dig for wood and stone");
     setText(this.about, s ? s.reason ? say(s.reason) : s.far ? say("Go to your forge") : say(ABOUT[KINDS[n]]) : hint);
     this.cost.replaceChildren(...(s?.price ?? []).map(chip));
   }

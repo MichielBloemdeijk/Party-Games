@@ -14,7 +14,7 @@ import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
-import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
+import { LAND, SIZE, buildGalaxy, distance, isOpen } from "../map.ts";
 import { BUILD, BUILDABLES, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, linked, MAX_SHIP, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
@@ -40,6 +40,9 @@ import { Television } from "./television.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { unit } from "../../../core/client/game-bits.ts";
+import { hint, hintsNow, padKeys, padOn } from "../../../core/client/pad.ts";
+import { PadPointer, pointKeys, type Spot } from "../../../core/client/pad-pointer.ts";
+import { openPane } from "../../../core/client/records.ts";
 import { el, toast as say } from "../../../core/client/dom.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { teamsSeen } from "../../../core/shared/split.ts";
@@ -129,12 +132,14 @@ const suns = (): number[] => {
 const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
-  call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, seat(), order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text, others) => hud.toll(n, text, (others ?? []).map(([o, k]) => { const p = state.players.get([...state.seats][o - 1]); return { color: hex(o), skin: content!.skins[p?.skin ?? ""] ?? Object.values(content!.skins)[0], n: k }; })), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, still: () => !!lesson, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
+  call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, seat(), order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text, others) => { if (n > lostNow) buzz(n > 2 ? 160 : 80); lostNow = Math.max(0, n); hud.toll(n, text, (others ?? []).map(([o, k]) => { const p = state.players.get([...state.seats][o - 1]); return { color: hex(o), skin: content!.skins[p?.skin ?? ""] ?? Object.values(content!.skins)[0], n: k }; })); }, burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, still: () => !!lesson, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
 });
 
 /** The match once more, at the end. */
 const tale = new Tale({ color: hex, name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", dirty: () => { dirty = true; }, tone });
 let ending: Fx | null = null;
+/** How many of your systems the suns took so far in this film. */
+let lostNow = 0;
 /** There was a film in the last picture. */
 let filming = false;
 /** Nothing that was said about your plan is still there when it is played. */
@@ -165,6 +170,7 @@ function happened(list: Fx[]): void {
     if (f.k === "clash") tone("clash", 0.6);
     if (f.k === "end") tone("fall", 1);
     if (f.k === "place") tone("build", 0.4);
+    if (f.k === "fall" && f.id === me) buzz(250);
     if (f.k === "take") tone(f.lost ? "boom" : "take", f.lost ? 0.7 : 0.35);
     if (f.k === "wreck") tone("boom", 0.4);
     if (f.k === "salvage") tone("salvage", 0.4);
@@ -206,6 +212,7 @@ function wonder(): void {
   if (again) return;
   camp.raising = true; tone("select");
   if (document.body.classList.contains("touch")) toast("Tap one of your systems. Whoever has it gets the stars");
+  else if (padOn()) toast(`Pick one of your systems with ${hint("Left click")}. Whoever has it gets the stars`);
 }
 function choose(b: Buildable): void {
   if (!myTurn() || lesson) return;
@@ -237,6 +244,7 @@ function nextShip(): void {
   stepped = true;
   if (camp.on) view.focus(selected);
   else if (!lesson) frameMoves(world(), true);
+  if (padOn()) ring?.to(selected);
   tone("select");
 }
 /** Keep the available moves above the shop. Only Next fleet overrides a manual pan or zoom. */
@@ -364,6 +372,25 @@ addEventListener("click", (e) => {
   if (document.body.classList.contains("touch") && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
 }, true);
 addEventListener("resize", () => { dirty = true; });
+// A controller moves a ring over the map, and that clicks like a mouse.
+const buttons = (): void => padKeys("flare", [...pointKeys(), ["Next fleet, skip", "Space", 3], ["Undo", "KeyZ", 2], ["Done", "KeyE", 5], ["Whole galaxy", "KeyC", 4]]);
+buttons(); addEventListener("pad-on", () => { buttons(); touching(false); dirty = true; });
+/** Everything that the ring can land on. What you can do now pulls the most. */
+function spots(): Spot[] {
+  const out: Spot[] = [], put = (id: number, i: number, pull?: number) => { const p = view.project(i, 0.2); if (p.x > -60 && p.x < innerWidth + 60 && p.y > -60 && p.y < innerHeight + 60) out.push({ id, x: p.x, y: p.y, pull }); };
+  if (camp.finale) { const to = camp.targets(); camp.front!.nodes.forEach((v, k) => { if (!v.gone) put(k, camp.front!.tiles[k], to.has(k) || v.armies[camp.seat] ? 90 : 60); }); return out; }
+  const o = seat(), act = myTurn(), v = act ? seen() : null;
+  for (let i = 0; i < SIZE; i++) if (isOpen(state.land[i])) { if (camp.breather) { if (state.builds[i] & BUILD.CORE) put(i, i, 70); } else put(i, i, marked.has(i) || v && v.owners[i] === o && v.ships[i] && !v.done[i] ? 58 : 32); }
+  return out;
+}
+const ring = watch ? null : new PadPointer({
+  canvas, spots, hud: "#hud", drag: (x0, y0, x1, y1) => view.drag(x0, y0, x1, y1), zoom: (by) => view.zoom(by),
+  on: () => !menu?.visible && !openPane() && !camp.round.frame && !document.body.classList.contains("console") && state.phase !== "lobby",
+  map: () => !replay.active && !tale.active && (camp.on || state.phase === "playing"),
+  window: () => ["story", "panel"].map((id) => document.getElementById(id)!).find((e) => !e.hidden) ?? null,
+  aiming: () => !!chosen || !!aiming || camp.raising || selected >= 0,
+  back: () => { dirty = true; if (!document.getElementById("story")!.hidden) document.querySelector<HTMLElement>("#story nav .main")?.click(); else if (camp.hud.panel) camp.hud.panel = ""; else if (camp.house >= 0) camp.house = -1; else if (camp.finale) camp.selected = -1; else clear(); },
+});
 addEventListener("keydown", (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || e.ctrlKey && e.code !== "KeyZ" || e.metaKey) return;
   if (watch) return;
@@ -375,7 +402,8 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyZ") undo();
   if (e.code === "KeyC") view.overview();
   if (e.code === "Space") { e.preventDefault(); if (tale.active) tale.stop(); else if (replay.active) { if (!lesson) replay.skip(); } else nextShip(); }
-  if (e.code === "Enter" && !e.repeat) { e.preventDefault(); end(); }
+  if (e.code === "Equal" || e.code === "Minus") view.zoom(e.code === "Equal" ? 0.88 : 1 / 0.88);
+  if ((e.code === "Enter" || e.code === "KeyE") && !e.repeat) { e.preventDefault(); end(); }
   if (/^Digit[1-8]$/.test(e.code)) { const b = (content!.modes[state.mode].suns ? SHORT : BUILDABLES)[Number(e.code[5]) - 1]; if (b) choose(b); }
 });
 
@@ -518,6 +546,7 @@ function frame(now: number): void {
     else if (watch && !camp.on && !holding) hud.broadcast(state, counts, content, hex);
     extras(); showSkins();
     label(w, v, o, act, places, marks);
+    marked = marks;
     // What else is at the bottom of the screen has to stay above the bar.
     const bar = document.getElementById("bar")!;
     document.body.style.setProperty("--bar", `${bar.hidden ? 0 : innerHeight - topOf(bar)}px`);
@@ -553,6 +582,8 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 let holding = false, ended = false, fanned = -1, room_ = false, modeKey = "", rememberKey = "", against: Map<number, number>[] | null = null, stepped = false, outlook: Forecast | null = null;
+/** Where you can go or build now. */
+let marked: ReadonlyMap<number, number> = new Map();
 let you: Parameters<FlareHud["update"]>[2] | null = null;
 /** Suns that are cold, and the one that you cool down with your plan. */
 const cold = (): Set<number> => { const out = new Set<number>(); if (camp.on) return out; for (let i = 0; i < SIZE; i++) if (state.calm[i]) out.add(i); const c = mine()?.card; if (c?.id === "cool") out.add(c.at); return out; };
@@ -640,7 +671,7 @@ const self_ = () => state.players.get(me);
 let extraKey = "";
 /** What the menu and the explanation say about campaigns. */
 function extras(): void {
-  const mode = content!.modes[state.mode], long = mode?.chapters > 0, old = state.phase === "lobby" && state.players.get(me)?.host ? state.old ?? "" : "", key = `${long}${old}${state.mode}${mode?.together}${mode?.suns}`;
+  const mode = content!.modes[state.mode], long = mode?.chapters > 0, old = state.phase === "lobby" && state.players.get(me)?.host ? state.old ?? "" : "", key = `${long}${old}${state.mode}${mode?.together}${mode?.suns}${hintsNow()}`;
   if (key === extraKey) return;
   extraKey = key;
   // Nobody can take a Capital in a campaign, and there is no final round.
@@ -655,4 +686,4 @@ function menuContent(c: Content): MenuContent {
 }
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { flare: { lesson: () => lesson, room, get state() { return state; }, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan, camp, send, replay, hud, card, where: (i: number) => [X(i), Z(i)] } });
+Object.assign(window, { flare: { lesson: () => lesson, room, get state() { return state; }, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, able: () => { const w = world(), power = powerCache(w); return [...(chosen ? sites(w, seat(), chosen, power) : selected >= 0 ? reach(w, selected, power) : new Map<number, number>()).keys()]; }, seen, plan: () => plan, camp, send, replay, hud, card, where: (i: number) => [X(i), Z(i)] } });

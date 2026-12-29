@@ -2,6 +2,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import "../../../core/client/game-hud.css";
+import { hint, hintsNow, padOn } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { isBridge } from "../bridge.ts";
 import { enginesOf } from "../build.ts";
@@ -43,7 +44,7 @@ export class ShipHud {
   private bar = $("bar");
   private you = el("button", { className: "you", ariaLabel: LABEL, tip: LABEL });
   private looks = "";
-  private way = el("button", { id: "way", hidden: true, tip: { name: "Pick a place to fly to", key: "Tab" } }, sign(BALL), el("span", {}, "Where to?"), el("kbd", {}, "Tab"));
+  private way = el("button", { id: "way", hidden: true, tip: { name: "Pick a place to fly to", key: "Tab" } }, sign(BALL), el("span", {}, "Where to?"), el("kbd"));
   private posts = [0, 1].map(() => { const e = el("button", { className: "signpost" }, el("i"), el("b"), el("small")); e.hidden = true; return { e, key: "", tap: () => {} }; });
   /** The planet that you point at while you fly, by its number, or 0. */
   aims = 0;
@@ -62,7 +63,7 @@ export class ShipHud {
   constructor(desk: Desk, view: ShipView, tools: Tools, menu: () => void, use: () => void, glove: () => void, act: (code: string) => void) {
     this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => { if (!document.querySelector("body.first-hint, #turn:not([hidden])")) this.say(t); });
     $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", tip: { name: "Menu", key: "Esc" }, onclick: menu }, sign("menu")), el("div", {}, this.name));
-    for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); }
+    for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); q.e.addEventListener("click", (v) => { if (!v.detail) q.tap(); }); }
     this.tip.after(this.grab);
     this.grab.onclick = () => { glove(); this.grab.blur(); };
     this.tip.onclick = () => { use(); this.tip.blur(); };
@@ -84,24 +85,25 @@ export class ShipHud {
     if (!show || !ship) return;
     const owner = state.players.get(p.ship), sits = !p.on && ship.pieces.get(String(p.seat))?.what === "captain", pilot = !!p.seat && !p.on && !sits, home = homeAt(state, p.on);
     setText(this.name, home ? (home.id === me ? "Your planet" : title(home.name)) : p.on ? `On ${placeAt(state, p.on)?.name ?? "a planet"}` : p.ship === me ? "Your ship" : `The ship of ${owner?.name ?? (this.desk.state.names.get(p.ship) || "somebody")}`);
-const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
-    if (looks !== this.looks) { this.looks = looks; this.you.style.setProperty("--you", color); this.you.replaceChildren(face(color, skinOf(this.desk.content() as never, p)), el("b", {}, LABEL), ...(touch ? [] : [el("kbd", {}, "C")])); }
+const color = colorOf(p), looks = `${color}${p.skin}${touch}${hintsNow()}`;
+    if (looks !== this.looks) { this.looks = looks; this.you.style.setProperty("--you", color); this.you.replaceChildren(face(color, skinOf(this.desk.content() as never, p)), el("b", {}, LABEL), ...(touch ? [] : [el("kbd", {}, hint("C"))])); }
     document.body.classList.toggle("flies", this.view.flies);
     this.bar.hidden = free || this.view.flies;
-    $("cross").hidden = free || sits || this.view.flies;
+    $("cross").hidden = (free && (!padOn() || this.tools.paper || !!this.tools.pop.page)) || sits || this.view.flies;
     const go = pilot && !aim && this.aims && ship.goes !== this.aims ? `Fly to ${this.placeName(this.aims)}` : "", says = aim?.label ?? go;
     this.tip.hidden = free || !says;
-    if (says) this.words(this.tip, touch ? "" : "E", says);
+    if (says) this.words(this.tip, touch ? "" : hint("E"), says);
     // What you can also pick up by hand needs no second button. On a phone there is only room for one.
     const got = p.grip ? state.players.get(p.grip)?.name : "", what = prey && !(aim && (touch || aim.order.k === "grab")) ? `Grab ${prey.who ? prey.name : `the ${THINGS[prey.name as keyof typeof THINGS]?.name ?? "thing"}`}` : got ? `Throw ${got}` : "";
     this.grab.hidden = free || !what;
     this.grab.classList.toggle("alone", this.tip.hidden);
-    if (what) this.words(this.grab, touch ? "" : "F", what);
-    if (p.held) this.said = { text: `${state.players.get(p.held)?.name ?? "Somebody"} has you! ${touch ? "Tap Kick" : "Press Space"} ${WRIGGLE} times to get out`, until: now + 100 };
+    if (what) this.words(this.grab, touch ? "" : hint("F"), what);
+    if (p.held) this.said = { text: `${state.players.get(p.held)?.name ?? "Somebody"} has you! ${touch ? "Tap Kick" : `Press ${hint("Space")}`} ${WRIGGLE} times to get out`, until: now + 100 };
     setText($("say"), now < this.said.until ? this.said.text : !free ? sticker : "");
     $("say").hidden = !$("say").textContent;
-    setText($("hint"), touch || locked || free || p.seat || says ? "" : "Click to look around");
+    setText($("hint"), touch || padOn() || locked || free || p.seat || says ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
+    setText(this.way.lastElementChild as HTMLElement, padOn() ? hint("Left click") : "Tab");
     const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
     const table = at && !!aim && ship.pieces.get(String((aim.order as { id?: string }).id))?.what === "holo";
@@ -110,14 +112,16 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     const d = p.on || p.seat ? null : this.view.near.deck, room = d && this.view.near.owner === p.ship ? roomAt(d, p.x - d.ox, p.y)?.[1] : undefined;
     if (room && ship.rooms.size && [...ship.rooms.values()].some((r) => r.x === room.x && r.y === room.y && r.owner === me)) list.unshift(["claim", "Take your room back"]);
     if (p.call) list.unshift(["answer", `Pick up: ${state.players.get(p.call)?.name ?? "somebody"} calls`]);
-    const key = free ? "" : `${list.join()}${touch}`;
+    const key = free ? "" : `${list.join()}${touch}${hintsNow()}`;
     if (key !== this.where) {
       this.where = key;
-      this.acts.replaceChildren(...(free ? [] : list.map(([k, text]) => el("button", { onclick: (e) => { this.desk.order((k === "planet" ? { k, id: me } : { k }) as never); (e.currentTarget as HTMLElement).blur(); } }, sign(DRAWN[k] ?? "star"), el("span", {}, text), ...(touch ? [] : [el("kbd", {}, KEYS[k] ?? "4")])))));
+      // A controller has a button for standing up and for the helm. The others are chosen with the stick.
+      const pad = padOn(), mark = (k: string) => k === "stand" ? hint("Q") : pad ? (k === "helm" ? hint("E") : "") : KEYS[k] ?? "4", more = pad && !free && list.some(([k]) => !mark(k));
+      this.acts.replaceChildren(...(more && !touch ? [el("kbd", { className: "more" }, hint("Left click"))] : []), ...(free ? [] : list.map(([k, text]) => el("button", { onclick: (e) => { this.desk.order((k === "planet" ? { k, id: me } : { k }) as never); (e.currentTarget as HTMLElement).blur(); } }, sign(DRAWN[k] ?? "star"), el("span", {}, text), ...(touch || !mark(k) ? [] : [el("kbd", {}, mark(k))])))));
     }
     const wreck = pilot ? [...state.wrecks.values()][0] : undefined, part = wreck && [...wreck.rooms.values()][0], loot = part && partOf(part.part).name.toLowerCase();
     const loose = !part ? "" : wreck!.hook === p.ship ? `You are pulling the ${loot} in!` : wreck!.hook ? `${this.nameOf(wreck!.hook)} pulls it in. Bump them to snap the rope!` : part.owner === me ? `Fly close to your ${loot} to catch it` : `Fly close to the ${loot} of ${this.nameOf(part.owner)} to hook it`;
-    if (pilot) setText($("fly"), !enginesOf(ship).length ? "This ship has no engine on the outside" : ship.at ? `Landed on ${this.placeName(ship.at)}` : loose ? loose : ship.goes ? `Flying to ${this.placeName(ship.goes)}` : ship.burn || performance.now() > this.taught ? "" : touch ? "Stick up: fly. Sideways: turn" : "W flies, A and D turn");
+    if (pilot) setText($("fly"), !enginesOf(ship).length ? "This ship has no engine on the outside" : ship.at ? `Landed on ${this.placeName(ship.at)}` : loose ? loose : ship.goes ? `Flying to ${this.placeName(ship.goes)}` : ship.burn || performance.now() > this.taught ? "" : touch || padOn() ? "Stick up: fly. Sideways: turn" : `${hint("W")} flies, ${hint("A")} and ${hint("D")} turn`);
     if (!pilot) this.taught = now + 9000;
     $("fly").hidden = !pilot || free || !$("fly").textContent;
   }

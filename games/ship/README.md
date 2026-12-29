@@ -27,6 +27,8 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 | Copy, remove, undo, snap | C, Del, Z, X |
 | Console, menu | T, Esc |
 
+**Controller.** The left stick walks or flies, and the right stick looks around. The lowest button jumps, the left one uses what you look at, and the right one stands up. The top one opens the round menu, and the right trigger is the glove. The left shoulder button goes to the buttons on the screen: choose one with the stick. That is also how you step out, visit, open your prizes and reach the rest of the tray while you build. While you build, yes and back are the same buttons as in the menu. The right trigger also puts down what you hold or picks it up again, the D-pad turns it and changes its size, the left trigger takes it away and the right shoulder button undoes. From outside the left stick moves the dot. In Toilet Race and Scrapyard you point the left stick, and the lowest button or the right trigger uses your box or rams. Writing on a sign or a postcard still needs a keyboard.
+
 **My prizes.** Tap the chest on your ship or home planet to see what you own, from stickers and rare parts to War trophies.
 
 **Showcase.** In **My prizes**, choose **Finds** for the things in your bags and loot boxes, or **Showcase** for 12 rewards you earn as you play. Tap any picture, even one with a lock, to see what it takes. Earn an achievement to get the Rising star cup, find a rare part for the Treasure seat, collect three stickers for Bumble, or take a planet in a War for the Little worlds lights.
@@ -155,6 +157,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `client/clutter.ts` | What hangs from the ceiling and swings when you walk by, in one mesh |
 | `client/nature.ts`, `client/sky.ts` | Grass, water, leaves and air on a planet, and the light of the sun in space |
 | `client/models.ts` | The furniture and loose things as real models, made by `art/models/ship.py` and `rare.py` ([how](../../art/models/README.md)). `kit.ts`, `toys.ts` and `outings.ts` have the simple shapes that you see until they are here. Cups and statues on a home planet come from `art/models/prizes.py`, and are only downloaded when somebody has one |
+| `client/pads.ts` | What a controller does, and how the stick goes through the buttons on the screen |
 | `client/tools.ts` | Building and sticking with a mouse or a finger. `client/popit.ts` is the round menu, and `client/pictures.ts` makes the pictures in it |
 
 **Bags.** `Loot.match()` gives them after a match, and `MATCH` in `crates.ts` says how many. A match of less than half a minute gives nothing. Of every four bags somebody opens, two have stickers, one has a thing and one has gold paint. You never get the same twice.

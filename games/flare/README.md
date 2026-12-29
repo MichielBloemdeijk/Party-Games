@@ -21,6 +21,8 @@ Your fleet attacks with its strength plus any card bonus. The strongest nearby f
 
 Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
 
+With a controller, the left stick moves a ring that lands on systems and fleets by itself. The confirm button chooses and the back button cancels. The right stick moves the map, and the lower shoulder buttons zoom. The arrows go through the buttons and the shop, and the left stick goes back to the map. The left button undoes, the top button goes to your next fleet or skips the film, the left shoulder shows the whole galaxy, and the right shoulder means done.
+
 **Reading the shop.** Hover, focus or hold an item to see its cost, upkeep and effects, even when it costs too much. A hold leaves your plan alone. Tap to choose it and see a short reminder. In your very first round only the arrows speak. Selecting it highlights the systems where it can go. The energy panel shows your balance and the change per round. It shows income, upkeep, mines built and open mine sites in every mode. Tap the green swirl for the storm rules.
 
 ## Burning suns, and why

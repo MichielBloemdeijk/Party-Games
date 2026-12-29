@@ -18,6 +18,7 @@ import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
 import { buzz } from "../../../core/client/feel.ts";
 import { sign } from "../../../core/client/game-signs.ts";
+import { hint, hintsNow, padOn, walkHint } from "../../../core/client/pad.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
 import { Session, lightAt, showLaws, mirror, saved, startSound } from "../../../core/client/session.ts";
@@ -52,7 +53,7 @@ view.setMobile(touch.active);
 let content: Content | null = null;
 
 /** Something happened, in the match or in practice. */
-function happened(f: Fx, state: GameState, content: Content, quiet = false): void { if (f.k === "hit" && f.id === me && touch.active) buzz(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view, quiet); }
+function happened(f: Fx, state: GameState, content: Content, quiet = false): void { if (f.k === "hit" && f.id === me && (touch.active || padOn())) buzz(Math.min(60, 12 + f.power * 8)); if (padOn() && (f.k === "fall" || f.k === "down" || f.k === "giant") && f.id === me) buzz(140); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view, quiet); }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { if (!("id" in f) || !view.hidden.has(f.id)) replay.event(f); happened(f, state, content); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
@@ -65,9 +66,9 @@ const hud = new Hud(() => { menu.open = true; }), select = new Select(pick);
 const swap = el("button", { id: "swap", type: "button", tip: "Change fighter", onclick: () => { select.open = true; } }, sign("swap"));
 hud.kit.root.append(swap); view.onSave = (a, mine) => hud.saved(a, mine);
 const help = new Help("crumble");
-let explained: boolean | null = null;
-const explain = () => { if (touch.active !== explained) { explained = touch.active; help.set(rules()); } };
-const rules = (): [string, string[]][] => [["Knock them off the edge", [howTo(), touch.active ? "Left thumb walks. Right thumb aims, and shoots when you push it further." : "<b>W A S D</b> walk, <b>mouse</b> aim and shoot, <b>Space</b> dash. The buttons at the bottom name the rest."]]];
+let explained = "";
+const explain = () => { const now = `${touch.active} ${hintsNow()}`; if (now === explained) return; explained = now; help.set(rules()); if (padOn()) swap.dataset.key = hint("C"); else delete swap.dataset.key; };
+const rules = (): [string, string[]][] => [["Knock them off the edge", [howTo(), touch.active ? "Left thumb walks. Right thumb aims, and shoots when you push it further." : padOn() ? `<b>${walkHint()}</b> walk, <b>Right stick</b> aim, <b>${hint("Left click")}</b> shoot, <b>${hint("Space")}</b> dash. Push the right stick less far to throw closer. <b>${hint("R")}</b> reload, <b>${hint("C")}</b> another fighter.` : `<b>${walkHint()}</b> walk, <b>mouse</b> aim and shoot, <b>${hint("Space")}</b> dash. The buttons at the bottom name the rest.`]]];
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(),
 }, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, help: () => help.toggle(true), extra: [select.button] });
@@ -159,19 +160,23 @@ function frame(now: number): void {
   });
 
   const steps = predict.tick(now);
-  let touchAim: { x: number; y: number } | null = null;
+  let stickAim: { x: number; y: number } | null = null;
   if (touch.active) {
     const enemies = [...shown.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !view.hidden.has(id) && !(!lesson && teams.count && p.team === self.team)).map(([, p]) => p);
     // A stick gives a direction relative to the fighter, even during a dash.
-    touchAim = touch.update(shown, settings, self, lesson ? self : mine.state, enemies, !menu.visible && !select.open && state.phase !== "results");
+    stickAim = touch.update(shown, settings, self, lesson ? self : mine.state, enemies, !menu.visible && !select.open && state.phase !== "results");
   } else {
-    aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
+    // A bomb lands where a controller points, so there a ring shows the place, as the mouse does by itself.
+    const second = settings.weapons[self.b?.weapon ?? ""], lob = second?.kind === "lob" && self.giant <= 0, pad = controls.point(lob ? second.range : 9, mirror, menu.visible || select.open);
+    stickAim = pad;
+    if (!pad) aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
     document.getElementById("touch")!.hidden = true;
-    view.setTarget(null, 1);
+    const from = pos(self);
+    view.setTarget(pad?.aimed && lob && self.alive && self.fall === 0 && self.b.cd <= 0 && shown.phase === "playing" ? { x: from.x + pad.x, y: from.y + pad.y } : null, second?.blastRadius || 0.5);
     view.setGhosts(null, null);
   }
   for (let i = 0; i < steps; i++) {
-    const busy = menu.visible || select.open, s = lesson ? self : mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = touchAim?.x ?? aimAt.x - s.x, dy = touchAim?.y ?? aimAt.y - s.y;
+    const busy = menu.visible || select.open, s = lesson ? self : mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = stickAim?.x ?? aimAt.x - s.x, dy = stickAim?.y ?? aimAt.y - s.y;
     const d: Command = lesson ? { ...IDLE } : input.data;
     d.mx = Math.fround(axis.x * mirror);
     d.my = Math.fround(axis.y);
@@ -185,10 +190,10 @@ function frame(now: number): void {
   }
 
   // Sample the rendered position only after prediction has processed every input this frame.
-  if (touchAim) {
+  if (stickAim) {
     const at = pos(self);
-    aimAt = { x: at.x + touchAim.x, y: at.y + touchAim.y };
-    showHeld(self, at);
+    aimAt = { x: at.x + stickAim.x, y: at.y + stickAim.y };
+    if (touch.active) showHeld(self, at);
   }
   menu.update(state, content!, me); choose();
   setCrosshair(colorOf(self));

@@ -26,3 +26,12 @@ test("a game that you can play with a controller never names a key itself, becau
   }
   expect(wrong).toEqual([]);
 });
+
+test("the right stick of a Switch 2 Pro Controller on a cable has its own numbers, and up is minus", async () => {
+  const { findPad } = await import("../client/pad.ts");
+  const pad = { id: "Switch 2 Pro Controller (Vendor: 057e Product: 2069)", index: 1, connected: true, mapping: "", axes: [0, 0, 0, 0.75, 0, 0.375], buttons: [] };
+  Object.defineProperty(navigator, "getGamepads", { value: () => [pad], configurable: true });
+  expect(findPad()).toMatchObject({ x: 0, aimX: 1, aimY: -0.5 });
+  Object.assign(pad, { id: "Xbox", mapping: "standard", axes: [0, 0, 0.5, -1] });
+  expect(findPad()).toMatchObject({ aimX: 0.5, aimY: -1 });
+});

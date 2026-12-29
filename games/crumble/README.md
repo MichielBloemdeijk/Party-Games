@@ -6,6 +6,8 @@ A knockback brawler on floating islands that fall apart. Every hit pushes you fu
 
 WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q uses your second weapon, E barrier, Space or Shift dash, R reload, C or the arrows button picks another fighter (1-9 also works), H help, T console, Esc menu. [Phones and tablets](#phones-and-tablets) have touch controls.
 
+With a controller: the left stick walks and the right stick aims. The right trigger shoots, the left trigger uses your second weapon, the lowest button or the left shoulder dashes, the right shoulder or the right button puts up a barrier, the left button reloads and the top one picks another fighter. Push the right stick less far to throw a bomb closer. A ring shows where it lands. Without the right stick you aim where you walk.
+
 In the lobby, tap **Change** on the game card to choose a round and a place. If they do not fit together, the last choice decides and the other follows. Tap your fighter’s name to change fighter. In a fight for knockouts, switching keeps the share of ammo left in the magazine and the time until you can fire, reload, dash or put up a barrier again. In elimination rounds you pick for the next round.
 
 The number above somebody is how hurt they are. Below 60% a hit makes them stumble, from there on it is a real shove, and from about 120% they fly off. A white arrow points where you aim and a small cross flashes when you hit someone. A bomb’s ring fills up as its fuse burns down.

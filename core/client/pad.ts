@@ -5,6 +5,9 @@ import { saved, save } from "./player.ts";
  *
  *     padKeys("heist", [["Grab, throw", "Space", 0, 7], ["Dash", "ShiftLeft", 1]]);   // what it does, its key, and its buttons
  *     const s = stick(); if (s) return s;                                              // in what reads the direction
+ *     const a = aimStick(); if (a) return a;                                           // the right stick, to aim or look around
+ *
+ * What only the mouse does has the key "MouseLeft", "MouseMiddle" or "MouseRight": let the game listen to that as if it were a key.
  *
  * Buttons have the numbers of the standard layout, which go by place: 0 is the lowest of the four, whatever is printed on it.
  * People can choose another button, and also another key: that one then does what the key of the game did.
@@ -30,8 +33,8 @@ const stale = new Set<number>(), down = new Map<number, string>();
 
 // ---- which controller
 
-/** A controller as the standard layout has it: which buttons are down, and the left stick with down as +1. */
-export interface Pad { id: string; index: number; buttons: boolean[]; x: number; y: number }
+/** A controller as the standard layout has it: which buttons are down, and both sticks with down as +1. */
+export interface Pad { id: string; index: number; buttons: boolean[]; x: number; y: number; aimX: number; aimY: number }
 /** Chrome gives a Switch 2 Pro Controller on a cable as it comes. Per button of the standard layout: its own number. After those come Capture, GR, GL and C. */
 const RAW = [0, 1, 2, 3, 12, 4, 13, 5, 14, 6, 15, 7, 11, 8, 10, 9, 16, 17, 18, 19, 20];
 /** How far its sticks really go. Up is + there. */
@@ -39,10 +42,11 @@ const REACH = 0.75;
 const isRaw = (p: Gamepad): boolean => !p.mapping && /057e/i.test(p.id) && /2069/.test(p.id);
 const inside = (v: number): number => Math.max(-1, Math.min(1, v));
 function read(p: Gamepad): Pad {
-  const raw = isRaw(p), on = p.buttons.map((b) => b.pressed || b.value > 0.4), [x = 0, y = 0] = p.axes;
-  return { id: p.id, index: p.index, buttons: raw ? RAW.map((i) => !!on[i]) : on, x: raw ? inside(x / REACH) : x, y: raw ? inside(-y / REACH) : y };
+  const raw = isRaw(p), on = p.buttons.map((b) => b.pressed || b.value > 0.4), [x = 0, y = 0] = p.axes, [ax = 0, ay = 0] = raw ? [p.axes[3], p.axes[5]] : p.mapping ? [p.axes[2], p.axes[3]] : []; // on a controller that the browser does not know these can be anything
+  const far = (v: number) => (raw ? inside(v / REACH) : v), up = raw ? -1 : 1;
+  return { id: p.id, index: p.index, buttons: raw ? RAW.map((i) => !!on[i]) : on, x: far(x), y: far(y * up), aimX: far(ax), aimY: far(ay * up) };
 }
-const moves = (p: Pad): boolean => p.buttons.some(Boolean) || Math.hypot(p.x, p.y) > 0.5;
+const moves = (p: Pad): boolean => p.buttons.some(Boolean) || Math.hypot(p.x, p.y) > 0.5 || Math.hypot(p.aimX, p.aimY) > 0.5;
 /** The controller that somebody used last. Chrome can keep one in the list that is not there any more. */
 export function findPad(): Pad | null {
   const all = [...(navigator.getGamepads?.() ?? [])].flatMap((p) => (p?.connected ? [read(p)] : [])), kept = all.find((p) => p.index === index);
@@ -87,7 +91,7 @@ export function rebind(key: string, button: number): void {
 }
 /** Gives this another key. Whatever had that key gets the old one. */
 export function retype(key: string, code: string): void {
-  const k = keys.find((o) => o.key === key); if (!k || !canType(code)) return;
+  const k = keys.find((o) => o.key === key); if (!k || byMouse(key) || !canType(code)) return;
   const other = keys.find((o) => o !== k && o.own === code); if (other) other.own = k.own;
   k.own = code;
   keep();
@@ -95,7 +99,9 @@ export function retype(key: string, code: string): void {
 export function resetPad(): void { for (const k of keys) { k.buttons = k.normal; k.own = k.key; } keep(); }
 export const isNormal = (): boolean => keys.every((k) => k.buttons === k.normal && k.own === k.key);
 export const keyName = (code: string): string => SIGNS[code] ?? code.replace(/^Key|(?<=Shift)(Left|Right)$/g, "").replace("Numpad", "Num ");
-const SIGNS: Record<string, string> = { Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", IntlBackslash: "<", Backquote: "`", Minus: "-", Equal: "=" };
+/** The mouse does this, and no key can take that over. */
+export const byMouse = (code: string): boolean => code.startsWith("Mouse");
+const SIGNS: Record<string, string> = { MouseLeft: "Left click", MouseMiddle: "Middle click", MouseRight: "Right click", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", IntlBackslash: "<", Backquote: "`", Minus: "-", Equal: "=" };
 /** Waits for the next button. Null when somebody takes too long or changes their mind. Returns how to stop. */
 export function askButton(f: (button: number | null) => void): () => void {
   asked?.(null);
@@ -135,7 +141,17 @@ export const hintsNow = (): string => `${using ? index : "keys"} ${changes}`;
 /** The left stick, at most 1 long, or null when nobody touches it. */
 export function stick(): { x: number; y: number } | null {
   if (!using) return null;
-  const now = navigator.getGamepads()[index], { x, y } = now ? read(now) : { x: 0, y: 0 }, d = Math.hypot(x, y);
+  const now = navigator.getGamepads()[index]; if (!now) return null;
+  const { x, y } = read(now); return past(x, y);
+}
+/** The right stick, the same way. */
+export function aimStick(): { x: number; y: number } | null {
+  if (!using) return null;
+  const now = navigator.getGamepads()[index]; if (!now) return null;
+  const { aimX, aimY } = read(now); return past(aimX, aimY);
+}
+function past(x: number, y: number): { x: number; y: number } | null {
+  const d = Math.hypot(x, y);
   if (d < DEAD) return null;
   const k = Math.min(1, (d - DEAD) / (0.95 - DEAD)) / d;
   return { x: x * k, y: y * k };
@@ -188,7 +204,8 @@ function listen(): void {
   addEventListener("keydown", (e) => {
     if (!e.isTrusted) return;
     if (typed) { stop(e); if (e.code === "Escape") typed(null); else if (canType(e.code) && !e.repeat) typed(e.code); return; }
-    if (e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains("in-menu") || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
+    // With the mouse caught, Ctrl is a key of the game, and the others go on.
+    if ((e.ctrlKey && !document.pointerLockElement) || e.metaKey || e.altKey || document.body.classList.contains("in-menu") || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
     const k = keys.find((o) => o.own === e.code);
     if (k ? k.own === k.key : !keys.some((o) => o.key === e.code)) return;
     // A key that gave its work to another one does nothing, also when it goes up.
