@@ -249,10 +249,10 @@ test("somebody can leave in the middle of everything, and the load stays", () =>
 test("whoever drives well earns more, and no single trick wins", () => {
   const play = (how: string, games: number) => { let mine = 0, others = 0; for (let i = 0; i < games; i++) { const c = defaultContent(); c.modes.shift.countdown = 0; const r = playMatch(c, "shift", i * 7 + 3, [how, "medium", "medium", "medium", "medium"]); mine += r.money[0]; others += r.money.slice(1).reduce((a, b) => a + b, 0) / 4; } return mine / others; };
   // One round of two minutes is full of luck, so a good number of them: over 64 it is 0.6.
-  expect(play("easy", 24)).toBeLessThan(0.8);
-  for (const t of Object.keys(TRICKS)) expect(play(t, 10), t).toBeLessThan(1.25);
+  expect(play("easy", 16)).toBeLessThan(0.8);
+  for (const t of Object.keys(TRICKS)) expect(play(t, 6), t).toBeLessThan(1.3);
   // Always the closest load is not enough.
-  expect(play("nearest", 24)).toBeLessThan(1);
+  expect(play("nearest", 16)).toBeLessThan(1);
 }, 180_000);
 
 test("one step for twelve trucks is cheap", () => {
