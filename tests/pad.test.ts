@@ -23,6 +23,41 @@ const press = async (page: Page, button: number) => { await hold(page, button); 
 const heard = (page: Page) => page.evaluate(() => window.heard.splice(0));
 const B = 0, A = 1, R = 5, PLUS = 9;
 
+/** A Switch 2 Pro Controller on a cable, that somebody chose before. Keeps what it was sent. */
+function pretendCable(): void {
+  const sent: string[] = []; Object.assign(window, { sent });
+  const ends = [{ endpointNumber: 2, type: "bulk", direction: "out" }, { endpointNumber: 2, type: "bulk", direction: "in" }];
+  const d = { vendorId: 0x057e, productId: 0x2069, opened: false, configuration: { interfaces: [{ interfaceNumber: 1, alternates: [{ endpoints: ends }] }] }, open: async () => { d.opened = true; }, close: async () => { d.opened = false; }, selectConfiguration: async () => {}, claimInterface: async () => {}, transferIn: async () => ({}),
+    transferOut: async (_: number, data: Uint8Array) => { if (!d.opened) throw new Error("closed"); sent.push([...data].map((b) => b.toString(16).padStart(2, "0")).join("")); return { status: "ok" }; } };
+  Object.defineProperty(navigator, "usb", { value: { getDevices: async () => [d], requestDevice: async () => d, addEventListener: () => {} } });
+  let down: number[] = [];
+  Object.assign(window, { hold: (b: number[]) => { down = b; } });
+  const id = "Switch 2 Pro Controller (Vendor: 057e Product: 2069)", pad = (index: number, on: number[]) => ({ id, index, connected: true, mapping: "", axes: [0, 0, 0, 0, 0, 0], vibrationActuator: null, buttons: Array.from({ length: 21 }, (_, i) => ({ pressed: on.includes(i), value: 0 })) });
+  navigator.getGamepads = () => [pad(0, []), pad(1, down)] as unknown as Gamepad[];
+}
+test.skipIf(!browser)("wakes a controller on a cable, and shakes it when you get hit, also from a frame", { timeout: 90_000 }, async ({ expect, onTestFinished }) => {
+  const device = await browser!.newContext({ viewport: { width: 1000, height: 560 } }), BUZZ = "0a9100020004000001000000";
+  onTestFinished(() => device.close());
+  await device.addInitScript(pretendCable);
+  const { page } = await visit(device, `${site.url}/heist?as=cable`), sent = () => page.evaluate(() => (window as unknown as { sent: string[] }).sent);
+  await expect.poll(async () => (await sent()).length).toBe(14);
+  type Page_ = { evaluate: typeof page.evaluate };
+  const shake = (where: Page_) => where.evaluate(async () => {
+    (window as unknown as { hold(b: number[]): void }).hold([0]);
+    for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+    const script = document.createElement("script"); script.type = "module"; script.textContent = 'import { buzz } from "/core/client/feel.ts"; buzz(60);'; document.body.append(script);
+  });
+  await page.waitForTimeout(500);
+  await shake(page);
+  await expect.poll(async () => (await sent()).filter((s) => s === BUZZ).length).toBe(1);
+  await page.evaluate(() => { const f = document.createElement("iframe"); f.allow = "gamepad"; f.src = "/elastic?as=inside"; f.style.cssText = "position: fixed; inset: 0; width: 100%; height: 100%; z-index: 999"; document.body.append(f); });
+  const inside = (await (await page.waitForSelector("iframe")).contentFrame())!;
+  await inside.locator("#menu .big").waitFor({ timeout: 30_000 });
+  await page.evaluate(() => document.querySelector("iframe")!.contentWindow!.focus());
+  await shake(inside);
+  await expect.poll(async () => (await sent()).filter((s) => s === BUZZ).length).toBe(2);
+});
+
 test.skipIf(!browser)("a game in a frame has the controller for itself", { timeout: 60_000 }, async ({ expect, onTestFinished }) => {
   const device = await browser!.newContext({ viewport: { width: 1000, height: 560 } });
   onTestFinished(() => device.close());
