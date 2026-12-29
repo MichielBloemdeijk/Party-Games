@@ -51,6 +51,9 @@ export class Rig {
   private env: THREE.WebGLRenderTarget | null = null;
   private reflected?: Look;
   // Three restores uploaded textures, but only we know how to repaint this generated sky.
+  private release = () => {
+    this.env?.dispose(); this.env = null; this.scene.environment = null;
+  };
   private restore = () => { if (this.reflected) this.reflect(this.reflected); };
   private reach = 0; private way = new THREE.Vector3(); private x = new THREE.Vector3(); private y = new THREE.Vector3(); private at = new THREE.Vector3(); private tint = new THREE.Color();
 
@@ -58,7 +61,10 @@ export class Rig {
     this.renderer = renderer; this.scene = scene; this.look = look;
     const s = this.key.shadow; s.bias = -0.0004; s.normalBias = 0.035; s.radius = 1.3;
     scene.add(this.key, this.key.target, this.fill, this.back);
-    if (!software) renderer.domElement.addEventListener("webglcontextrestored", this.restore);
+    if (!software) {
+      renderer.domElement.addEventListener("webglcontextlost", this.release);
+      renderer.domElement.addEventListener("webglcontextrestored", this.restore);
+    }
     this.set(look); this.quality(0); this.follow(0, 0, 0, reach);
   }
   /** Another light. Give `false` to keep the reflections, for light that changes all the time. */
@@ -115,9 +121,10 @@ export class Rig {
     p.dispose(); box.dispose(); mat.dispose(); old?.dispose();
   }
   dispose(): void {
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.release);
     this.renderer.domElement.removeEventListener("webglcontextrestored", this.restore);
     this.scene.remove(this.key, this.key.target, this.fill, this.back);
-    this.key.dispose(); this.env?.dispose(); this.scene.environment = null; this.scene.fog = null;
+    this.key.dispose(); this.release(); this.scene.fog = null;
   }
 }
 

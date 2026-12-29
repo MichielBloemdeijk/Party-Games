@@ -72,9 +72,9 @@ async function reflections() {
     canvas.addEventListener("webglcontextlost", () => setTimeout(() => ext.restoreContext(), 150), { once: true });
     ext.loseContext();
   });
-  const result = { before, after: pixels(), gas, repainted: density() };
+  const after = pixels(), repainted = density();
   clouds.dispose();
-  return result;
+  return { before, after, gas, repainted, error: gl.getError() };
 }
 if (location.search === "?restore") Object.assign(window, { recovery: await reflections() });
 else Object.assign(window, { check: { ...await flight(), hole: hole() } });

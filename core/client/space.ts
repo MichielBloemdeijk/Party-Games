@@ -28,8 +28,20 @@ function bake(renderer: THREE.WebGLRenderer, w: number, h: number, fragmentShade
     quad.geometry.dispose(); mat.dispose();
   };
   paint();
-  renderer.domElement.addEventListener("webglcontextrestored", paint);
-  target.addEventListener("dispose", () => renderer.domElement.removeEventListener("webglcontextrestored", paint));
+  const canvas = renderer.domElement;
+  const forget = () => {
+    canvas.removeEventListener("webglcontextlost", release);
+    canvas.removeEventListener("webglcontextrestored", paint);
+  };
+  const release = () => {
+    // Drop Three's bindings while they still belong to the old context. The game keeps the target.
+    target.removeEventListener("dispose", forget);
+    target.dispose();
+    target.addEventListener("dispose", forget);
+  };
+  canvas.addEventListener("webglcontextlost", release);
+  canvas.addEventListener("webglcontextrestored", paint);
+  target.addEventListener("dispose", forget);
   return target;
 }
 
