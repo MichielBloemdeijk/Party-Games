@@ -50,10 +50,12 @@ export function rocket(paint: THREE.Material): THREE.Group {
 
 /** These have a place of their own. The war and the party are made of the other games, and your ship is not a game at all: it is where you live. */
 export const OWN = ["party", "war", "ship"];
-/** Every game that you can play by itself has a machine. */
-export const MACHINES = Object.keys(GAMES).filter((id) => !OWN.includes(id) && !GAMES[id].hidden);
+/** Every big game that you can play by itself has a machine. The little ones take their turn on the same machines. */
+export const MACHINES = Object.keys(GAMES).filter((id) => !OWN.includes(id) && !GAMES[id].hidden && !GAMES[id].collection);
+/** What a machine shows: a picture, and a name above it. */
+export interface Shown { name: string; image: string }
 /** The roundabout with the machines. */
-interface Arcade { /** Brings a machine to the front, at once when `at`. */ turn(i: number, at?: boolean): void; /** Goes along with a finger. */ drag(angle: number): void; /** The machine that is most in front. */ nearest(): number; /** Nobody chooses any more: it goes round slowly. */ rest(): void; /** The machine below a finger, or -1. */ hit(ray: THREE.Ray): number }
+interface Arcade { /** Brings number `i` of a list to the front, and puts the ones around it on the machines next to it. At once when `at`. */ show(list: readonly Shown[], i: number, at?: boolean): void; /** Goes along with a finger. */ drag(angle: number): void; /** How many machines somebody dragged it on, back or forth. */ dragged(): number; /** Nobody chooses any more: it goes round slowly. */ rest(): void; /** How far the machine below a finger is from the one in front, or null. */ hit(ray: THREE.Ray): number | null }
 export const parts: { arcade?: Arcade; war?: { hop(): void }; ship?: { /** The ship jumps on its legs. */ hop(): void }; logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
 
 const BUILD: Record<Place, Build> = {
@@ -185,18 +187,34 @@ const BUILD: Record<Place, Build> = {
     m.add(lathe([[0.62, 0], [0.55, 0.16], [0.2, 0.26]], 28), INK, 0, 3.78, 0, { top: PLUM });
     wheel.add(m.bake()); const stick = new THREE.Group(), k = new Clay(); k.add(rod(0.1, 0.95, 0.1, 14), "#d9dcf0", 0, 0.45, 0, { metal: true, top: "#ffffff" }); k.add(ball(28), "#ff3f55", 0, 1.1, 0, { size: 0.42, top: "#ff8a7a" }); stick.add(k.bake()); stick.position.set(0, 3.95, wheel.position.z); s.root.add(stick);
     const map = new THREE.CanvasTexture(sheet), shown = new THREE.MeshBasicMaterial({ map }); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; wheel.add(new THREE.Mesh(mergeGeometries(flat), shown));
-    const fit = (i: number, img: HTMLImageElement | null) => {
+    const fit = (i: number, title: string, img: HTMLImageElement | null) => {
       const x = (i % cols) * cell[0], y = Math.floor(i / cols) * (cell[1] + cell[2]);
       if (img) { const q = Math.max(cell[0] / img.width, cell[1] / img.height), a = cell[0] / q, b = cell[1] / q; g.drawImage(img, (img.width - a) / 2, (img.height - b) / 2, a, b, x, y, cell[0], cell[1]); }
-      g.fillStyle = look[i % look.length]; g.fillRect(x, y + cell[1], cell[0], cell[2]); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.fillStyle = "#fff"; g.strokeStyle = "#1b1240"; const name = GAMES[ids[i]].name.toUpperCase(); let px = 84; do { px -= 3; g.font = `400 ${px}px Party, sans-serif`; } while (g.measureText(name).width > cell[0] - 40); g.lineWidth = px * 0.24; g.strokeText(name, x + cell[0] / 2, y + cell[1] + cell[2] / 2 + 5); g.fillText(name, x + cell[0] / 2, y + cell[1] + cell[2] / 2 + 5); map.needsUpdate = true;
+      g.fillStyle = look[i % look.length]; g.fillRect(x, y + cell[1], cell[0], cell[2]); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.fillStyle = "#fff"; g.strokeStyle = "#1b1240"; // A long name stands on two lines, broken where they are most alike.
+      const words = title.toUpperCase().split(" "), size = (lines: string[], most: number) => { let px = most; do { px -= 3; g.font = `400 ${px}px Party, sans-serif`; } while (Math.max(...lines.map((l) => g.measureText(l).width)) > cell[0] - 40); return px; };
+      let lines = [words.join(" ")], px = size(lines, 84);
+      for (let k = 1; k < words.length && px < 48; k++) { const two = [words.slice(0, k).join(" "), words.slice(k).join(" ")], q = size(two, 51); if (q > px) { px = q; lines = two; } }
+      size(lines, px + 3); g.lineWidth = px * 0.24; lines.forEach((l, k) => { const at = [x + cell[0] / 2, y + cell[1] + cell[2] / 2 + 5 + (k - (lines.length - 1) / 2) * px * 0.98] as const; g.strokeText(l, ...at); g.fillText(l, ...at); }); map.needsUpdate = true;
     };
-    void document.fonts.load("40px Party").catch(() => {}).then(() => ids.forEach((id, i) => { fit(i, null); const img = new Image(); img.onload = () => fit(i, img); img.src = GAMES[id].image; }));
+    /** What is on every machine now, and the pictures that came in. */
+    const on: (Shown | null)[] = ids.map(() => null), came = new Map<string, HTMLImageElement>(), ready = document.fonts.load("40px Party").catch(() => {});
+    const put = (k: number, what: Shown) => {
+      if (on[k] === what) return; on[k] = what;
+      const old = came.get(what.image); if (old) { void ready.then(() => { if (on[k] === what) fit(k, what.name, old); }); return; }
+      const img = new Image(); img.onload = () => { came.set(what.image, img); void ready.then(() => { if (on[k] === what) fit(k, what.name, img); }); }; img.src = what.image;
+    };
+    ids.forEach((id, i) => put(i, GAMES[id]));
     s.lamps.push({ x: 0, y: 1, z: 1.6, color: "#c59bff", size: 0, pool: 4.6, floor: 0.24, power: 0.85 }, { x: -2.6, y: 1, z: 0.9, color: "#ff6bb0", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 2.6, y: 1, z: 0.9, color: "#58c8ff", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 0, y: 5.05, z: wheel.position.z, color: "#ff5f7a", size: 2.2, pool: 0, power: 0.4 });
-    let want = 0, now = 0, idle = true, tilt = 0;
+    let want = 0, now = 0, idle = true, tilt = 0, chosen = 0;
+    /** The short way round. */
+    const short = (d: number) => ((((d + (n >> 1)) % n) + n) % n) - (n >> 1);
     parts.arcade = {
-      turn: (i: number, at = false) => { idle = false; const best = -i * step, off = Math.round((now - best) / TAU) * TAU; want = best + off; if (at) now = want; },
-      drag: (d: number) => { idle = false; want += d; now += d; }, nearest: () => ((Math.round(-want / step) % n) + n) % n, rest: () => { idle = true; },
-      hit: (ray) => { const p = new THREE.Vector3(); let best = -1, near = 0.75, far = 1e9; ids.forEach((_, i) => { const a = i * step; wheel.localToWorld(p.set(Math.sin(a) * (inside + 0.7), 1.7, Math.cos(a) * (inside + 0.7))); const d = ray.distanceToPoint(p), away = p.distanceTo(ray.origin); if (d < near && away < far - 1.2) { near = Math.max(d, 0.3) + 0.25; far = away; best = i; } }); return best; },
+      show: (list, i, at = false) => {
+        idle = false; chosen = i % n; for (let d = -(n >> 1); d < n - (n >> 1); d++) put((chosen + d + n) % n, list[(((i + d) % list.length) + list.length) % list.length]);
+        const best = -chosen * step, off = Math.round((now - best) / TAU) * TAU; want = best + off; if (at) now = want;
+      },
+      drag: (d: number) => { idle = false; want += d; now += d; }, dragged: () => short((Math.round(-want / step) % n) - chosen), rest: () => { idle = true; },
+      hit: (ray) => { const p = new THREE.Vector3(); let best = -1, near = 0.75, far = 1e9; ids.forEach((_, i) => { const a = i * step; wheel.localToWorld(p.set(Math.sin(a) * (inside + 0.7), 1.7, Math.cos(a) * (inside + 0.7))); const d = ray.distanceToPoint(p), away = p.distanceTo(ray.origin); if (d < near && away < far - 1.2) { near = Math.max(d, 0.3) + 0.25; far = away; best = i; } }); return best < 0 ? null : short(best - chosen); },
     };
     s.tick = (dt, t) => {
       if (idle) { want -= dt * 0.16; now = want; } const old = now; now += (want - now) * (1 - Math.exp(-dt * 7)); wheel.rotation.y = now;
@@ -334,8 +352,8 @@ export const RISER = { from: 2.75, to: 4.2, high: 0.5 };
 /** Puts everything on its place. */
 export function furnish(w: PartyPlanet, places: readonly Place[]): void { for (const p of places) BUILD[p](w); }
 /** Where the camera stands at every place, on a wide screen and on a phone that is held upright. */
-/** Close to one machine. What is written about it stands to the left, and on an upright phone below. */
-export const MACHINE = { wide: { from: [-1.3, 2.1, 7.3], to: [-1.45, 1.6, 0], fov: 32 }, tall: { from: [0.3, 2.3, 9.3], to: [0, 0.9, 0], fov: 38 } } satisfies { wide: Shot; tall: Shot };
+/** Close to one machine. All the games stand to the left of it and its own words below, and on an upright phone everything is below. */
+export const MACHINE = { wide: { from: [-2.05, 1.95, 9.2], to: [-2.35, 0.95, 0], fov: 32 }, tall: { from: [0.2, 2.9, 15.5], to: [0, -1.25, 0], fov: 38 } } satisfies { wide: Shot; tall: Shot };
 export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
   sign: { wide: { from: [0, 1.9, 25.5], to: [0, 2.35, 0], fov: 31 }, tall: { from: [0, 3.5, 47], to: [0, 3.2, 0], fov: 41 } },
   party: { wide: { from: [-2.2, 2.7, 12.2], to: [-1.9, 1.35, -1], fov: 34 }, tall: { from: [0, 3.4, 17], to: [0, 0.6, -1], fov: 40 } },

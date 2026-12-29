@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Client, type Room } from "@colyseus/sdk";
 import { devices, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test, type TestContext } from "vitest";
@@ -116,8 +116,8 @@ describe.concurrent("the first game", () => {
 
   inOrder("the flight to another page goes on where it was", async () => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), page = await device.newPage(), id = allGames.find((g) => g !== "war" && g !== "party")!;
-    await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await page.getByRole("button", { name: "One game" }).click(); await page.getByRole("button", { name: "All games" }).click({ timeout: 30_000 });
-    await page.locator(`.cards a[href="${pageOf(id)}"]`).click();
+    await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await page.getByRole("button", { name: "One game" }).click();
+    await page.locator(`.cards a[href="${pageOf(id)}"]`).click({ timeout: 30_000 }); await page.getByRole("link", { name: "Play", exact: true }).click();
     await page.locator("#curtain.open").waitFor({ state: "attached" });
     const name = () => page.evaluate(() => ({ name: document.querySelector("#curtain b")?.textContent, tip: document.querySelector("#curtain p")?.textContent })), one = await name();
     await page.waitForURL(`**${pageOf(id)}`, { waitUntil: "commit" }); await page.waitForFunction(() => !!document.querySelector("#curtain b")); expect(await name()).toEqual(one);
@@ -247,16 +247,30 @@ there("the main menu shows every game", async () => {
   await dockReady(page);
   await page.screenshot({ path: "test-results/main-menu.png" });
   await page.getByRole("button", { name: "One game" }).click();
-  // One machine at a time, and a small button for all of them at once.
-  await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
-  await page.getByRole("button", { name: "All games" }).click();
-  // The war, the party and your ship have a button of their own.
-  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id));
-  await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
-  expect((await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort()).toEqual(single.map(pageOf).sort());
-  expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  // The big games are one group, and every minigame has its own picture in the other. The war, the party and your ship have a button of their own.
+  const info = (id: string) => JSON.parse(readFileSync(`games/${id}/game.json`, "utf8")) as { collection?: boolean; rounds?: Record<string, { name: string }> };
+  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id)), sets = single.filter((id) => !tables[id] && info(id).collection);
+  const small = sets.flatMap((id) => Object.entries(info(id).rounds!).map(([mode, r]) => ({ name: r.name, href: `${pageOf(id)}?play=${mode}` })));
+  const shown = async (hrefs: string[]) => {
+    await expect.poll(async () => (await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort(), { timeout: 30_000 }).toEqual([...hrefs].sort());
+    await expect.poll(() => page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  };
+  await page.locator("#title .free").waitFor({ timeout: 30_000 });
+  await shown(single.filter((id) => !sets.includes(id)).map(pageOf));
+  await page.screenshot({ path: "test-results/big-games.png" });
+  // With only the arrow keys: up to the names of the groups, and to the other one.
+  for (const key of ["ArrowUp", "ArrowRight"]) await page.keyboard.press(key);
+  await page.locator(".set.on", { hasText: "Minigames" }).waitFor();
+  await shown(small.map((s) => s.href));
+  await page.screenshot({ path: "test-results/minigames-list.png" });
+  // One click chooses, and Play goes there. That the lobby then has that one on the card is in pages.test.ts.
+  const last = small.at(-1)!;
+  await page.locator(`.cards a[href="${last.href}"]`).click();
+  await page.locator(".chosen h1", { hasText: last.name }).waitFor();
+  await page.getByRole("link", { name: "Play", exact: true }).click();
+  await page.waitForURL(`**${last.href}`, { waitUntil: "commit" });
   await page.close();
-}, 60_000);
+}, 120_000);
 
 there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780, true], ["on a phone sideways", 780, 390, true]] as const)("the leaderboards and achievements open from the main menu %s", async (_name, width, height, touch) => {
   const device = await browser!.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), page = await device.newPage(), errors: string[] = [];

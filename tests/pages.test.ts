@@ -106,6 +106,15 @@ describe.concurrent.each(all)("%s", (id) => {
     expect(errors).toEqual([]);
   }, 120_000);
 
+  if (id === "minigames") inOrder("a link to one minigame opens the lobby with that one", async ({ expect, onTestFinished }) => {
+    const device = await browser!.newContext({ hasTouch: true });
+    onTestFinished(() => device.close());
+    const { page, errors } = await visit(device, url + "/minigames?as=wish&play=sheep");
+    await calm(page, expect);
+    await expect.poll(() => page.evaluate(() => (window as any).minigames?.state?.mode), { timeout: 30_000 }).toBe("sheep");
+    expect(errors).toEqual([]);
+  }, 60_000);
+
   if (id === "minigames") inOrder("the practice window follows a change of game or level", async ({ expect, onTestFinished }) => {
     const device = await browser!.newContext({ hasTouch: true });
     onTestFinished(() => device.close());
