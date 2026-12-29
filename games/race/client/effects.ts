@@ -171,6 +171,10 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
   }
 
   event(f: Fx, get: (id: string) => Seen | undefined, state: RaceState, me: string): void {
+    if (f.k === "light" || f.k === "go") {
+      // Exhaust on every light, and smoke from all wheels when they go out.
+      for (const [id, c] of this.cars.all()) { const q = get(id); if (!q || c.far > 45) continue; const cx = Math.cos(q.aim), cy = Math.sin(q.aim), go = f.k === "go"; for (const side of go ? [-0.95, 0.95] : [-0.25, 0.25]) for (let i = 0; i < (go ? 4 : 2); i++) { const v = 1.5 + this.chance() * (go ? 5 : 2.5); this.puffs.add(q.x - cx * (go ? 1.4 : 2.1) - cy * side, q.z + (go ? 0.12 : 0.4), q.y - cy * (go ? 1.4 : 2.1) + cx * side, (go ? 0.3 : 0.15) + this.chance() * 0.14, (go ? 0.6 : 0.4) + this.chance() * 0.2, go ? "#e8ebf8" : "#aab2d4", { vx: -cx * v + (this.chance() - 0.5) * 1.5, vz: -cy * v + (this.chance() - 0.5) * 1.5, vy: 0.8 + this.chance(), drag: 2.4 }); } if (!go && f.n >= 4) this.fx.shake(0.02); }
+    }
     if (!("id" in f)) return;
     const o = get(f.id), c = this.cars.get(f.id); if (!o || !c || c.far > 130) return;
     const mine = f.id === me, F = this.fx, z = o.z + 0.6, shake = (k: number) => { if (mine) F.shake(k); }, back = Math.atan2(-o.vy, -o.vx);

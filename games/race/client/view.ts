@@ -63,6 +63,7 @@ export class View {
     this.cars.update(list, state, content, dt, this.camera, this.track);
     const o = list.find((q) => q.id === this.target) ?? list[0];
     this.chase.beside = this.pictured || state.stage === "table" || state.phase === "results";
+    this.chase.grid = !state.practice && state.stage === "lights";
     if (tour || !o) this.chase.tour(this.camera, this.track, this.time, content); else this.chase.update(this.camera, o, content, dt, this.show.fx.trauma, this.track);
     this.show.finale = state.final && (state.stage === "race" || state.stage === "flag"); this.show.update(list, content, this.camera, dt, this.track); this.sounds.hear(list, this.cars, this.track, this.camera, state, this.target);
     if (o && !tour) this.studio.look(o.x, o.z, o.y, 30); else this.studio.look(this.camera.position.x, this.camera.position.y - 8, this.camera.position.z, 40);

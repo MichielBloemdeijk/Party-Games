@@ -31,7 +31,7 @@ export interface Shown {
 }
 interface Car extends Shown {
   mesh: THREE.SkinnedMesh; tilt: THREE.Bone; key: string; near: [number, number]; small: [number, number]; range: [number, number];
-  arms: [number, number]; roll: Spring; pitch: Spring; heave: Spring; turn: number; steer: number; spinFrom: number; trick: number; trickWay: number; flap: number; look: number; gaze: number; cheer: number; speed: number; speedUp: number; wasDrift: number; hop: number; more: number; wasTrick: boolean; wasBoost: boolean; squash: Spring; pop: number; gone: boolean; charge: number; seed: number; lastZ: number; veil: number; veiled: [THREE.SkinnedMesh, THREE.SkinnedMesh] | null;
+  arms: [number, number]; roll: Spring; pitch: Spring; heave: Spring; turn: number; steer: number; spinFrom: number; trick: number; trickWay: number; flap: number; look: number; gaze: number; cheer: number; speed: number; speedUp: number; wasDrift: number; hop: number; more: number; wasTrick: boolean; revs: number; wasBoost: boolean; squash: Spring; pop: number; gone: boolean; charge: number; seed: number; lastZ: number; veil: number; veiled: [THREE.SkinnedMesh, THREE.SkinnedMesh] | null;
 }
 
 /** How much is left of a car that you look through. */
@@ -61,7 +61,17 @@ export class Cars {
   get(id: string): Shown | undefined { return this.cars.get(id); }
 
   /** Something happened, and you see it in the cars and in the drivers. Also in whoever is close by. */
+  all(): Iterable<[string, Car]> { return this.cars; }
   event(f: Fx, get: (id: string) => Seen | undefined, me: string): void {
+    // Every red light everybody gives gas, and now and then they look at whoever is next to them.
+    if (f.k === "light") {
+      const all = [...this.cars].map(([id, c]) => ({ id, c, o: get(id)! })).filter((q) => q.o);
+      for (const q of all) {
+        const pick = Math.sin(q.c.seed * 37 + f.n * 5.3) * 0.5 + 0.5; q.c.jolt.launch(0.22 + f.n * 0.05 + pick * 0.12); q.c.revs = 1;
+        if (f.n > 4 || pick < 0.4) continue; let near = q, far = 24; for (const r of all) { const d = r === q ? 99 : Math.hypot(r.o.x - q.o.x, r.o.y - q.o.y); if (d < far) { far = d; near = r; } } if (near === q) continue;
+        q.c.jolt.look(near.id, 0.85, pick * 0.2); if (pick > 0.66) q.c.jolt.sign(0.8, (near.o.x - q.o.x) * -Math.sin(q.o.aim) + (near.o.y - q.o.y) * Math.cos(q.o.aim) > 0 ? 1 : -1, pick > 0.8);
+      }
+    }
     if (!("id" in f)) return; const o = get(f.id), c = this.cars.get(f.id); if (!o || !c) return;
     const right = (a: Seen, b: Seen) => { const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, cx = Math.cos(a.aim), cy = Math.sin(a.aim); return [(x * -cy + y * cx) / d, (x * cx + y * cy) / d] as const; };
     if (f.k === "drift" && f.n) c.jolt.launch(0.4 + f.n * 0.22);
@@ -87,7 +97,7 @@ export class Cars {
     on(BONE.torso, tilt, J.torso); on(BONE.head, bones[BONE.torso], J.head, J.torso); on(BONE.armL, bones[BONE.torso], J.armL, J.torso); on(BONE.armR, bones[BONE.torso], J.armR, J.torso);
     on(BONE.flap, tilt, [plan.flap.x, plan.flap.y, 0]); on(BONE.charge, tilt, [plan.lamp.x - 0.012, plan.lamp.y, 0]); on(BONE.stop, tilt, [plan.stop.x - 0.03, plan.stop.y, 0]); on(BONE.rim, tilt, [0, 0, 0]);
     mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
-    const car: Car = { root, mesh, bones, tilt, plan, key, near: shape.near, small: shape.far, range: shape.near, far: 0, slide: 0, rough: 0, rise: 0, landed: 0, jolt: new Jolt(), arms: [0, 0], roll: new Spring(190, 13), pitch: new Spring(170, 13), heave: new Spring(260, 15), turn: 0, steer: 0, spinFrom: 0, trick: 0, trickWay: 0, flap: -1.1, look: 0, gaze: 0, cheer: 0, speed: 0, speedUp: 0, wasDrift: 0, hop: 1, more: 0, wasTrick: false, wasBoost: false, squash: new Spring(420, 17), veil: 0, veiled: null, pop: 1, gone: false, charge: 0.5, seed: Math.random() * 10, lastZ: NaN };
+    const car: Car = { root, mesh, bones, tilt, plan, key, near: shape.near, small: shape.far, range: shape.near, far: 0, slide: 0, rough: 0, rise: 0, landed: 0, jolt: new Jolt(), revs: 0, arms: [0, 0], roll: new Spring(190, 13), pitch: new Spring(170, 13), heave: new Spring(260, 15), turn: 0, steer: 0, spinFrom: 0, trick: 0, trickWay: 0, flap: -1.1, look: 0, gaze: 0, cheer: 0, speed: 0, speedUp: 0, wasDrift: 0, hop: 1, more: 0, wasTrick: false, wasBoost: false, squash: new Spring(420, 17), veil: 0, veiled: null, pop: 1, gone: false, charge: 0.5, seed: Math.random() * 10, lastZ: NaN };
     // Shadows come from the simple shape. Nobody sees the difference.
     mesh.onBeforeShadow = () => shape.geo.setDrawRange(...car.small); mesh.onAfterShadow = () => shape.geo.setDrawRange(...car.range);
     this.obj.add(root); return car;
@@ -130,7 +140,9 @@ export class Cars {
       const cr = J.crush.x, late = J.behind / Math.max(1, v);
       c.root.position.set(o.x - o.vx * late, o.z + skip + J.hop + J.up + J.lift, o.y - o.vy * late); c.root.rotation.set(-o.roll + J.roll.x + J.over, -o.aim - c.more - J.yaw.x - J.round, o.pitch + J.pitch.x + J.dive, "YZX"); c.root.scale.set(size * (1 - flat * 0.4 - cr), size * (1 + flat + cr * 0.45), size * (1 - flat * 0.55 + cr * 0.55));
       if (flip && flip < 1) { if (!on) c.root.position.y += 0.85 * Math.sin(flip * Math.PI); c.root.rotation.x += c.trickWay * flip * Math.PI * 2; }
-      c.tilt.position.y = heave; c.tilt.rotation.set(lean, 0, dive, "YZX");
+      // Waiting for the lights the motor shakes the car, more with every light.
+      c.revs *= Math.exp(-dt * 3.2); const idle = state.stage === "lights" ? (0.35 + state.lights * 0.13 + c.revs * 0.9) : 0;
+      c.tilt.position.y = heave + idle * 0.018 * Math.sin(T * 88 + c.seed); c.tilt.rotation.set(lean + idle * 0.014 * Math.sin(T * 71 + c.seed * 2), 0, dive + idle * 0.009 * Math.sin(T * 63 + c.seed), "YZX");
 
       // ---- wheels. Really fast ones seem to stand still or turn back on a screen, so they never turn faster than you can see
       const want = p.drift ? Math.max(-0.5, Math.min(0.5, slip * 0.8 + p.steer * 0.16)) : p.steer * 0.36 * (1 - Math.min(1, v / 70) * 0.45); c.steer += (want - c.steer) * k(16);
