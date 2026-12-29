@@ -23,6 +23,8 @@ import { report } from "./report.ts";
 import { tone } from "./sounds.ts";
 import { canWaitAboard, finishedTurn, planetResult, readyCount } from "./recap.ts";
 import { TWIST, WINDOWS, memory } from "./windows.ts";
+import { paintOf } from "../worlds.ts";
+import { prizePicture } from "../../../core/client/game-bits.ts";
 
 export { gameIcon, gameName };
 /** What you do with a finger, or with a mouse. */
@@ -345,7 +347,7 @@ export class WarHud {
       const own = p.owner === side && side >= 0, can = choosing && c.reach(side).includes(i), here = choosing && n.mine.planet === i, foe = p.owner >= 0 ? name(p.owner) : "", R = war.rules, game = c.big || p.game, dark = p.hidden;
       const taken = !own && p.owner >= 0, safe = own && c.cradled(i), finished = c.done(i);
       const picture = finished ? p.great! : dark ? "unknown" : p.guest && p.owner < 0 ? p.guest : p.building || p.kind;
-      const head = el("header", { className: "view" }, eco ? art(picture) : "", el("div", {}, el("h2", {}, planetName(i)), el("small", {}, ...(p.owner >= 0 ? [face(war.sides[p.owner].leader, n.colors[p.owner], war.sides[p.owner].leader ? "" : "bare")] : []), own ? "Yours" : foe || (dark ? "Nobody has been here" : p.guest ? GUESTS[p.guest].name : "Free"))), tip(b(icon("close"), () => this.does.select(-1), "x"), "Close")); head.style.setProperty("--owner", p.owner >= 0 ? n.colors[p.owner] : "#7d8bc4");
+      const head = el("header", { className: eco ? "view" : "view plain" }, eco ? art(picture) : "", el("div", {}, ...(eco ? [] : [prizePicture(paintOf(war, i))]), el("h2", {}, planetName(i)), el("small", {}, ...(p.owner >= 0 ? [face(war.sides[p.owner].leader, n.colors[p.owner], war.sides[p.owner].leader ? "" : "bare")] : []), own ? "Yours" : foe || (dark ? "Nobody has been here" : p.guest ? GUESTS[p.guest].name : "Free"))), tip(b(icon("close"), () => this.does.select(-1), "x"), "Close")); head.style.setProperty("--owner", p.owner >= 0 ? n.colors[p.owner] : "#7d8bc4");
       const stat = (i: Icon, big: string, title: string, text: string, className = "") => tip(el("div", { className: `stat ${className}` }, icon(i), el("b", {}, big)), title, text), region = war.planets.filter((q) => q.region === p.region);
       const out: Node[] = [head];
 
