@@ -64,7 +64,7 @@ export const SPEC = {
   view: {
     fov: num(80, 50, 110, "Field of view"),
     thirdDistance: num(3.2, 1.5, 8, "Camera distance when looking over the shoulder"),
-    shake: num(1, 0, 4, "Screen shake"),
+    shake: num(0.7, 0, 4, "Screen shake"),
     bob: num(1, 0, 3, "How much your head and hands swing while you walk"),
     particles: num(1, 0, 3),
     splats: num(1, 0.3, 3, "Size of paint marks"),
