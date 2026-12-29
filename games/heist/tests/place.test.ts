@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
+import { TICK_RATE } from "../../../core/shared/config.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { Ground } from "../ground.ts";
+import { Ground, doorAt } from "../ground.ts";
 import { defaultContent } from "../library.ts";
-import { DOOR, buildPlace, dock, flood, nodeOf, packPlace, parseLoot, readPlace, unfair } from "../place.ts";
+import { DOOR, OUTSIDE, buildPlace, dock, flood, nodeOf, packPlace, parseLoot, readPlace, unfair } from "../place.ts";
+import { IDLE } from "../schema.ts";
 import { HeistSim } from "../sim.ts";
 
 const content = defaultContent(), sizes = (kind: string) => content.loot[kind];
@@ -18,15 +20,51 @@ test("every building has enough loot, and everything in it can be reached from e
     expect(p.rounds.length, name).toBeGreaterThan(0);
     // Without opening a single lock there is always something to take.
     g.update((n) => (p.doors[n].kind === DOOR.OPEN ? 0 : 100), () => false);
+    // A guard at the main entrance must leave a second way out, even with one crew.
+    const exits = p.doors.filter((d) => d.kind === DOOR.OPEN && d.rooms[1] === -1).map(doorAt);
+    expect(exits.length, name).toBeGreaterThanOrEqual(2);
+    const inside = exits.map(({ x, y }) => ({
+      x: Math.max(OUTSIDE + 2, Math.min(p.w - OUTSIDE - 2, x)),
+      y: Math.max(OUTSIDE + 2, Math.min(p.h - OUTSIDE - 2, y)),
+    }));
+    const loop = flood(p, nodeOf(p, inside[0]), (x, y) => !g.inside(x, y) || g.solid(x, y));
+    for (const door of inside) expect(loop[nodeOf(p, door)], name).toBeLessThan(200);
     p.cars.forEach((c, i) => {
       const keys = g.way(dock(c), true), none = g.way(dock(c));
       for (const at of [...p.items, p.phone, p.fuse, ...p.rounds.flat()]) expect(keys[nodeOf(p, at)], `${name} car ${i}`).toBeLessThan(200);
-      expect(p.items.filter((k) => none[nodeOf(p, k)] < 200).length, `${name} without locks`).toBeGreaterThan(2);
+      const easy = p.items.filter((k) => none[nodeOf(p, k)] < 200), home = dock(c);
+      expect(easy.length, `${name} without locks`).toBeGreaterThan(2);
+      expect(easy.some((k) => !k.prize && sizes(k.kind).people === 2), name).toBe(true);
+      expect(easy.some((k) => sizes(k.kind).people === 1 && g.sees(home.x, home.y, k.x, k.y) && none[nodeOf(p, k)] <= 7), name).toBe(true);
     });
     // Everybody starts at the same distance from the loot, more or less.
     expect(unfair(p, sizes), name).toBeLessThan(0.75);
   }
 }, 30_000);
+
+test("the first grab through a car entrance goes straight back into the car without help", () => {
+  // A larger object just inside the door used to catch the grab intended for the first small item.
+  for (const [level, seed] of [["museum", 550], ["bank", 519], ["hotel", 528], ["villa", 568]] as const) {
+    const sim = new HeistSim({ content: defaultContent(), rng: rngFrom(seed) });
+    sim.setMode("job"); sim.setLevel(level); sim.toLobby();
+    sim.addPlayer("a", "A"); sim.addPlayer("b", "B"); sim.startMatch();
+    const s = sim.state, p = s.players.get("a")!, side = sim.ground.place.cars[0].side;
+    const dx = [0, -1, 0, 1][side], dy = [1, 0, -1, 0][side];
+    for (let t = 0; t < (sim.mode.countdown + 5) * TICK_RATE && !s.cars[0].things; t++) {
+      const walk = p.hold ? -1 : 1;
+      sim.apply("a", { ...IDLE, mx: dx * walk, my: dy * walk, a: !p.hold && p.can === "grab" }, 1 / TICK_RATE);
+      sim.tick(1 / TICK_RATE);
+    }
+    expect(s.cars[0].things, level).toBe(1);
+  }
+});
+
+test("even the small hotel with a vault offers a shared load before opening locks", () => {
+  const p = buildPlace(content.levels.hotel, rngFrom(191), 1, sizes), g = new Ground(p);
+  g.update((i) => p.doors[i].kind === DOOR.OPEN ? 0 : 100, () => false);
+  const way = g.way(g.dock(0));
+  expect(p.items.some((k) => !k.prize && sizes(k.kind).people === 2 && way[nodeOf(p, k)] < 200)).toBe(true);
+});
 
 test("a building arrives the same over the network", () => {
   for (const e of all.filter((_, i) => i % 9 === 0)) {
