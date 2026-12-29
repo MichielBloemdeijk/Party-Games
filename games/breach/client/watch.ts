@@ -9,7 +9,6 @@ import { initTones, setTones, tone } from "./sounds.ts";
 import { BreachView, type Known } from "./view.ts";
 
 const mode = (s: BreachState, c: Content) => c.modes[s.mode] ?? Object.values(c.modes)[0];
-const clock = (s: number) => Math.max(0, Math.ceil(s)) + "s";
 
 await broadcast<BreachState, Content, Fx>("breach", (canvas) => {
   // Before the wall falls even the lamps, carts and fallen bags could give away a plan.
@@ -100,10 +99,14 @@ await broadcast<BreachState, Content, Fx>("breach", (canvas) => {
     label: (p, _id, state) => state.open ? p.kos + " KO" : p.wins + " W",
     team: (n, state) => state.teamWins[n] ?? 0,
     eligible: (p, _id, state) => !state.open || p.alive,
+    remaining(state, c) {
+      const { prepare, fight, collapse } = mode(state, c);
+      return prepare + (state.open ? fight : 0) + (state.safe < 1 ? collapse : 0) - state.timer;
+    },
     caption(state, c) {
-      const { prepare, fight } = mode(state, c);
-      if (!state.open) return say(skinOf(c), "Wall falls in ") + clock(prepare - (state.phase === "playing" ? state.timer : 0));
-      return state.safe < 1 ? "Last stand" : "Last stand in " + clock(prepare + fight - state.timer);
+      if (state.phase !== "playing") return "";
+      if (!state.open) return say(skinOf(c), "Until the wall falls");
+      return state.safe < 1 ? "Last stand" : "Until the last stand";
     },
     subject(fx, state) {
       if (!state.open) return;

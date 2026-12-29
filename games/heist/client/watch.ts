@@ -11,7 +11,7 @@ import { View } from "./view.ts";
 const money = (n: number) => "$" + Math.round(n) + "k";
 // The cars belong to the crews. At payday the money is divided up and the race is individual.
 const hauling = (s: HeistState) => s.phase === "playing" && s.stage !== "tally";
-const stage: Record<string, string> = { plan: "Planning", quiet: "Alarm in", alarm: "Doors shut in", door: "Doors shut", chase: "Getaway", tally: "Payday" };
+const stage: Record<string, string> = { plan: "Planning", quiet: "Until the alarm", alarm: "Until doors shut", door: "Doors shut", chase: "Getaway", tally: "Payday" };
 
 await loadHeroes();
 await broadcast<HeistState, Content, Fx>("heist", (canvas) => {
@@ -52,11 +52,10 @@ await broadcast<HeistState, Content, Fx>("heist", (canvas) => {
     },
     label: (p) => money(p.kos),
     eligible: (p, _id, state) => p.alive && (state.stage !== "chase" || !!(p.seat || p.bumper)),
+    remaining: (s) => s.clock,
     caption(s) {
       if (s.phase !== "playing") return "";
-      const title = stage[s.stage] ?? "";
-      const time = s.stage === "quiet" || s.stage === "alarm" ? " " + Math.ceil(s.clock) + "s" : "";
-      return title + time + (hauling(s) ? " · Car loot ($k)" : "");
+      return (stage[s.stage] ?? "") + (hauling(s) ? " · Car loot ($k)" : "");
     },
     subject(fx, state) {
       switch (fx.k) {
