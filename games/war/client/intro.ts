@@ -43,7 +43,9 @@ export function shortHelp(eco: boolean): void {
   first.classList.add("war-first");
   first.querySelector("ul")?.replaceWith(el("div", { className: "steps" }, ...CARDS.map(([text, svg], i) =>
     el("figure", {}, el("div", { innerHTML: `<svg viewBox="0 0 240 150" aria-hidden="true">${stars}${svg}</svg>` }),
-      el("figcaption", {}, el("i", {}, String(i + 1)), text)))));
+      el("figcaption", {}, el("i", {}, String(i + 1)), picks(text))))));
+  // This page is enough to begin, so a controller starts on the button that closes it.
+  const done = box.querySelector<HTMLButtonElement>(".close"); if (done) done.autofocus = true;
   next.replaceChildren(el("span", { className: "more-rules" }, "All the rules"), el("span", { className: "next-page" }, "Next"));
   if (!eco) return;
 
@@ -52,7 +54,7 @@ export function shortHelp(eco: boolean): void {
   if (!tech || !open) return;
   tech.classList.add("war-tree");
   tech.querySelector("ul")?.replaceWith(technology());
-  first.append(el("p", { className: "war-ready" }, "Pick a leader when asked. Tap ", el("b", {}, "End turn"), " when you’re ready."),
+  first.append(el("p", { className: "war-ready" }, picks("Pick a leader when asked. Tap "), el("b", {}, "End turn"), " when you’re ready."),
     el("button", { className: "war-goods", type: "button", ariaLabel: "See tech tree", onclick: () => { open.click(); tech.scrollTop = 0; open.focus({ preventScroll: true }); } },
       el("span", {}, icon("energy"), "Energy", el("small", {}, "Gates")),
       el("span", {}, icon("minerals"), "Minerals", el("small", {}, "Fleets and buildings")),

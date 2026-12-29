@@ -49,6 +49,9 @@ test.skipIf(!browser)("plays a turn of a war with a controller: a planet, the wi
   await page.evaluate(() => (window as any).war.room.send("match", { mode: "every", practice: "never", botCount: 3, start: true }));
   await expect.poll(() => stage(page), { timeout: 60_000 }).toBe("choose"); await page.waitForTimeout(2500);
   const picked = () => page.evaluate(() => (window as any).war.mine().planet as number);
+  // The first turn is explained in a window, and A closes that.
+  const rules = page.locator("#help"); await rules.waitFor(); await press(page, A); if (await rules.isVisible()) { expect(await rules.locator(".close").evaluate((e) => e === document.activeElement)).toBe(true); await shot(page, "rules"); await press(page, A); }
+  await rules.waitFor({ state: "hidden", timeout: 5000 });
   // Anything that asks something first is answered with A.
   for (let i = 0; i < 6 && await page.locator("#panel").isVisible(); i++) { await shot(page, `asks-${i}`); await page.waitForTimeout(400); await press(page, A); await page.waitForTimeout(500); if (await page.locator("#panel").isVisible()) await press(page, B); }
   await page.evaluate(() => { const w = (window as any).war; w.goal = w.reach()[0]; });

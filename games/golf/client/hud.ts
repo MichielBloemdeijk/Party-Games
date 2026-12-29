@@ -2,6 +2,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { nth } from "../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
+import { hint, padOn } from "../../../core/client/pad.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { ABOUT, POWERS, against, powerOf, type Power } from "../powers.ts";
 import { pairOf, paired } from "../oneball.ts";
@@ -30,19 +31,20 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
   return [
     ...(paired(m) ? [["Together on one ball", [
       "<b>One aims, the other sets the power.</b> You do it at the same time, and you see what the other one does.",
-      `Both: ${touch ? "put your thumb anywhere" : "hold the mouse button anywhere"}, pull back and let go. Whoever aims stands on top, and only says which way. For the other one only counts how far they pull.`,
+      `Both: ${padOn() ? `pull the left stick back and press <kbd>${hint("Space")}</kbd>` : `${touch ? "put your thumb anywhere" : "hold the mouse button anywhere"}, pull back and let go`}. Whoever aims stands on top, and only says which way. For the other one only counts how far they pull.`,
       `When you have both let go, the ball rolls. Until then you can pull again. You have ${m.turnTime} seconds, and ${m.turnHurry} once your partner let go. Then it goes by itself.`,
       "After every shot you swap. You can already pull while the ball still rolls.",
       "In the lobby you choose who you play with. Without a partner you get a bot, that waits for you.",
     ]] as HelpPart] : []),
     ["Your shot", [
-      ...(paired(m) ? [] : [`${touch ? "Put your thumb anywhere" : "Hold the mouse button anywhere"}, pull back and let go. The further you pull, the harder.`]),
+      ...(paired(m) ? [] : [`${padOn() ? `Pull the left stick back and press <kbd>${hint("Space")}</kbd>` : `${touch ? "Put your thumb anywhere" : "Hold the mouse button anywhere"}, pull back and let go`}. The further you pull, the harder.`]),
       "The dots show where it goes, until just after the first bounce.",
       "The ring around your ball turns white when you can hit again.",
-      `Changed your mind? Go back to where you started${touch ? "" : ", or press the right button"}.`,
+      padOn() ? "Changed your mind? Let go of the stick." : `Changed your mind? Go back to where you started${touch ? "" : ", or press the right button"}.`,
+      ...(touch ? [] : [padOn() ? "The arrows of your controller turn the line and change the power bit by bit." : `Or without a mouse: <kbd>${hint("A")}</kbd> and <kbd>${hint("D")}</kbd> turn the line, <kbd>${hint("W")}</kbd> and <kbd>${hint("S")}</kbd> change the power, and <kbd>${hint("Space")}</kbd> putts.`]),
     ]],
     ...(m.placeTime > 0 ? [["Before every hole", [
-      `Choose one of three things and drag it to where you want it.${touch ? " Tap it to turn it." : " Click it to turn it, or press <kbd>R</kbd>."}`,
+      padOn() ? `Choose one of three things with <kbd>${hint("C")}</kbd> and move it with the left stick. <kbd>${hint("R")}</kbd> turns it, and <kbd>${hint("Space")}</kbd> says that you are ready.` : `Choose one of three things and drag it to where you want it.${touch ? " Tap it to turn it." : ` Click it to turn it, or press <kbd>${hint("R")}</kbd>.`}`,
       "Nobody sees what you do, until everybody is ready.",
       "It can't lie on the tee or close to the cup, and there is always a way to get in. Did two people want the same place? Then one of the two moves.",
     ]] as HelpPart] : []),
@@ -64,13 +66,13 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
       ...(m.count === "cups" ? [] : [`The last hole counts ${m.lastWorth === 2 ? "double" : `${m.lastWorth} times`}, and whoever is last stands in front at the next tee.`]),
     ]],
     ...(m.powerUps ? [["Presents", [
-      `Roll over a present and you get what is in it. You hold one at a time. ${touch ? "Tap the round button" : "Press <kbd>Space</kbd>"} to use it.`,
+      `Roll over a present and you get what is in it. You hold one at a time. ${touch ? "Tap the round button" : `Press <kbd>${hint("E")}</kbd>`} to use it.`,
       ...POWERS.filter((p) => !against(p)).map((p) => `<b>${ABOUT[p].name}</b>: ${WHAT(content)[p]}`),
       "The others hit whoever is closest to the hole. You see a ring around them, and their name on the button.",
       ...POWERS.filter(against).map((p) => `<b>${ABOUT[p].name}</b>: ${WHAT(content)[p]}`),
       "Nobody can hit you on your first shot, in the water, or just after somebody else did.",
     ]] as HelpPart] : []),
-    ...(touch ? [] : [["Keys", ["<kbd>H</kbd> this window, <kbd>T</kbd> console, <kbd>Esc</kbd> menu."]] as HelpPart]),
+    ...(touch || padOn() ? [] : [["Keys", [`<kbd>H</kbd> this window, <kbd>${hint("T")}</kbd> console, <kbd>${hint("Esc")}</kbd> menu.`]] as HelpPart]),
   ];
 }
 
@@ -122,13 +124,13 @@ export class Hud {
     }
     this.people.length = n;
     this.card.name = practising() ? "Fore!" : mode.name; this.card.goal = cups ? "Most points wins!" : strokes ? "Fewest strokes wins!" : pairs ? "Two on one ball!" : "Get it in first!";
-    this.card.tip = pairs ? (practising() ? "One aims, the other sets the power. Then you swap." : state.players.get(own)?.part === 2 ? `${mate?.name ?? "Your partner"} aims, you set the power. Then you swap.` : `You aim, ${mate?.name ?? "your partner"} sets the power. Then you swap.`) : mode.placeTime > 0 && !practising() ? "First, put something in their way." : cups ? "Hard holes pay more. Gold is the jackpot." : touch ? "Pull back anywhere, and let go." : "Hold the mouse, pull back, let go.";
+    this.card.tip = pairs ? (practising() ? "One aims, the other sets the power. Then you swap." : state.players.get(own)?.part === 2 ? `${mate?.name ?? "Your partner"} aims, you set the power. Then you swap.` : `You aim, ${mate?.name ?? "your partner"} sets the power. Then you swap.`) : mode.placeTime > 0 && !practising() ? "First, put something in their way." : cups ? "Hard holes pay more. Gold is the jackpot." : padOn() ? `Pull the stick back, press ${hint("Space")}.` : touch ? "Pull back anywhere, and let go." : "Hold the mouse, pull back, let go.";
     this.kit.update({
       phase: state.phase, timer: state.timer, me: own, touch, card: this.card, people: this.people, heads: this.heads, line,
       clock: playing && state.stage === STAGE.play && !practising() ? state.left : null,
       badge: (id) => { const p: Player | undefined = state.players.get(id === own ? me : id); return p?.got && !cups && state.stage === STAGE.over ? `+${p.got}` : ""; },
       // Not a button, so it is only there to explain.
-      actions: touch || playing && !practising() ? [] : [{ label: "Putt", key: "Drag", how: "Pull back, let go", ready: ready ? 1 : 0, down: pulling }, ...(mode.placeTime > 0 && !practising() ? [{ label: "Place", key: "Drag", how: "Hide one thing" }] : [])],
+      actions: touch || playing && !practising() ? [] : [{ label: "Putt", key: padOn() ? "Space" : "Drag", how: padOn() ? "Stick back, press" : "Pull back, let go", ready: ready ? 1 : 0, down: pulling }, ...(mode.placeTime > 0 && !practising() ? [{ label: "Place", key: padOn() ? "R" : "Drag", how: padOn() ? "Turn your thing" : "Hide one thing" }] : [])],
     }, dt);
     view.free = this.kit.free;
     const shown = playing && !practising() && self.inGame && state.stage !== STAGE.over;
