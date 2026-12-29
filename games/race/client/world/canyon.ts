@@ -8,19 +8,20 @@ import { Kit, rgb, type RGB, type V3, type Steps } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
+import type { Site } from "./place.ts";
 import { balloon, cactus, mesa, stall, stone } from "./shapes.ts";
 
 // Red rock at sundown: table mountains, a river with a waterfall, a bridge with a train, an old mine and balloons in the air.
 
 const RIVER: [number, number][] = [[96, 60], [92, 180], [104, 250], [58, 320], [-8, 384], [-60, 450], [-90, 620], [-80, 900]], LAKE = { x: 88, z: 170, r: 46 }, LOW = -1.6;
-export const MINE = { from: 88, to: 194 };
+const MINE = { from: 88, to: 194 };
 const ROCKS = ["#a8482f", "#c4623a", "#b5533a", "#d47a48", "#93402f", "#d98850"];
 const lineTo = (x: number, z: number, list: readonly (readonly [number, number])[]) => { let least = Infinity; for (let i = 0; i + 1 < list.length; i++) { const [ax, az] = list[i], bx = list[i + 1][0] - ax, bz = list[i + 1][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz))); least = Math.min(least, Math.hypot(x - ax - bx * t, z - az - bz * t)); } return least; };
 const ease = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Table mountains: middle, radius and height. None of them stands on the road. */
-export const MESAS: [number, number, number, number][] = [[180, 90, 34, 40], [-60, 120, 40, 34], [60, 80, 22, 26], [-160, 190, 36, 46], [-200, 60, 30, 30], [170, 320, 30, 58], [330, 270, 46, 62], [440, 60, 44, 54], [420, 210, 40, 70], [20, 470, 40, 52], [170, 480, 50, 66], [-190, 410, 46, 58], [-300, 390, 44, 72], [-420, 190, 46, 60], [-500, 60, 46, 52], [-430, -120, 44, 60], [-250, -170, 48, 48], [-90, -110, 40, 40], [80, -120, 46, 56], [240, -90, 40, 46], [360, -70, 36, 60], [-340, 330, 26, 40]];
+const MESAS: [number, number, number, number][] = [[180, 90, 34, 40], [-60, 120, 40, 34], [60, 80, 22, 26], [-160, 190, 36, 46], [-200, 60, 30, 30], [170, 320, 30, 58], [330, 270, 46, 62], [440, 60, 44, 54], [420, 210, 40, 70], [20, 470, 40, 52], [170, 480, 50, 66], [-190, 410, 46, 58], [-300, 390, 44, 72], [-420, 190, 46, 60], [-500, 60, 46, 52], [-430, -120, 44, 60], [-250, -170, 48, 48], [-90, -110, 40, 40], [80, -120, 46, 56], [240, -90, 40, 46], [360, -70, 36, 60], [-340, 330, 26, 40]];
 
-export function shapeOf(t: Track): (x: number, z: number) => number {
+function shapeOf(t: Track): (x: number, z: number) => number {
   // The land follows the road that is near, stays below it, and rises to all sides where there is room.
   const at: [number, number, number, number, number][] = []; t.paths.forEach((p, n) => { for (let i = 0; i < p.n; i += 2) { const s = i * p.step; if (n && s > MINE.from - 4 && s < MINE.to + 4) continue; const wide = p.half[i] + Math.max(p.left[i], p.right[i]) + (n ? 1 : 0); at.push([p.x[i], p.y[i], Math.min(p.z[i], p.z[(i + 1) % p.n], p.z[(i + p.n - 1) % p.n]) - Math.abs(p.tilt[i]) * wide, wide, n]); } });
   const cut = t.paths[1], under: [number, number, number][] = []; for (let i = 0; i < cut.n; i += 2) { const s = i * cut.step; if (s >= MINE.from - 2 && s <= MINE.to + 2) under.push([cut.x[i], cut.y[i], cut.z[i]]); }
@@ -37,7 +38,7 @@ export function shapeOf(t: Track): (x: number, z: number) => number {
   };
 }
 
-export function* build(y: Yard, high: (x: number, z: number) => number): Steps {
+function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const { kit: k, rnd, main, t } = y, c = paper().cells, P = paper().sponsors, mine = t.paths[1]; k.thinShadow = true;
   // In front of the mine there is no land: the doors stand there.
   const door = (x: number, z: number) => { for (const s of [MINE.from, MINE.to]) { const w = y.at(s, 0, 0, mine), co = Math.cos(w.turn), si = Math.sin(w.turn), a = (x - w.x) * co + (z - w.z) * si, b = -(x - w.x) * si + (z - w.z) * co; const inside = s === MINE.from ? a : -a; if (inside > -7.5 && inside < 13 && Math.abs(b) < 8.5) return true; } return false; };
@@ -81,7 +82,7 @@ export function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; for (let i = 0; i < 60; i++) { const s = -112 + rnd() * 70, q = y.at(s, -(y.wall(s, -1) + 1.4 + rnd() * 1.6)); y.people.add(q.x, high(q.x, q.z), q.z, 1); }
   const line = skyline("mountains", look, { near: 880, far: 1100, high: 200, foot: -30, layers: 2, color: "#a05a68", seed: 5 }); y.extra.push(line);
 }
-export const LOOK = { hazeFrom: 130, hazeTo: 900, haze: "#e8b39a", power: 4, fill: 1.5, key: "#ffd2a0", sky: "#8fa4ff", ground: "#8a7078" };
+const LOOK = { hazeFrom: 130, hazeTo: 900, haze: "#e8b39a", power: 4, fill: 1.5, key: "#ffd2a0", sky: "#8fa4ff", ground: "#8a7078" };
 
 /** The old mine: beams, lamps, crystals that glow, and rails. */
 function shaft(y: Yard): void {
@@ -116,3 +117,9 @@ function train(y: Yard, high: (x: number, z: number) => number): void {
   for (const e of [-1, 1]) { const [x, , z] = [q.x + dx * e * (L + 16), 0, q.z + dz * e * (L + 16)]; mesa(k, y.rnd, x, high(x, z), z, 21, top - high(x, z) + 22, ROCKS); }
   y.moving.push((time) => { const at = -L - 2 + ((time * 15) % (L * 2 + 170)); mesh.visible = at < L + 38; mesh.position.set(q.x + dx * at, top + 0.1, q.z + dz * at); });
 }
+
+export const canyon: Site = {
+  look: () => ({ mood: "dusk", light: { below: "none", look: LOOK }, air: 0.8, wet: 0, gate: { glow: 0.35, color: "#5a3a34", lamp: "#ffd08a" }, fence: "#6a4a44", tyres: ["#fff2dc", "#e8503a"],
+  road: { style: 1, road: "#41566a", kerb: ["#e8432f", "#fff2dc"], line: "#fff0d4", ground: { tarmac: "#5a6274", grass: "#8f8a4a", sand: "#e2bd7c", snow: "#dfe8f5" }, wall: { tall: 0.95, color: "#e9d3bb", cap: "#e8503a", back: "#a06a50", boards: 0.4 }, deck: { color: "#8a5a44", leg: "#7a4a36", every: 22 }, sign: paper().cells.turn } }),
+  plan: (t) => { const high = shapeOf(t); return { ground: high, build: (y) => build(y, high), sides: { skip: (path, s) => path === 1 && s > MINE.from + 1 && s < MINE.to - 1 } }; },
+};

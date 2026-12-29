@@ -8,13 +8,14 @@ import { Kit, rgb, type Paint, type RGB, type V3, type Steps } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
+import type { Site } from "./place.ts";
 import { boat, palm, stall, string, tent, tube } from "./shapes.ts";
 
 // A funfair on a pier in the sea by night: a helter-skelter as high as a church, a wheel over the road, a roller coaster, tents, and a whale that swallows you.
 
 const SEA = -5, PIER = -1.15, PINK = "#ff5fc8", CYAN = "#3df0ff", GOLD = "#ffd35a", GREEN = "#7dff9a", BULBS = [GOLD, PINK, CYAN, GREEN], NAVY = "#2a2160";
 /** Where the pier is: around everything that is low, but not below the open edges, so that who falls gets wet. */
-export function pierOf(y: Pick<Yard, "main" | "t">): (x: number, z: number) => boolean {
+function pierOf(y: Pick<Yard, "main" | "t">): (x: number, z: number) => boolean {
   const { main, t } = y, at: [number, number, number, boolean, boolean][] = []; for (let i = 0; i < main.n; i += 4) at.push([main.x[i], main.y[i], main.a[i], !!main.leftOpen[i], !!main.rightOpen[i]]); void t;
   return (x, z) => {
     if (((x - 262) / 62) ** 2 + ((z + 42) / 86) ** 2 < 1 || ((x + 268) / 58) ** 2 + ((z + 42) / 34) ** 2 < 1) return false;
@@ -23,9 +24,9 @@ export function pierOf(y: Pick<Yard, "main" | "t">): (x: number, z: number) => b
     return least < 40 ** 2 || Math.hypot(x - TOWER.x, z - TOWER.y) < 74 || Math.hypot(x - 90, z - 5) < 70 || Math.hypot(x + 120, z - 25) < 70;
   };
 }
-export const ground = (pier: (x: number, z: number) => boolean) => (x: number, z: number): number => (pier(x, z) ? PIER : SEA - 1);
+const ground = (pier: (x: number, z: number) => boolean) => (x: number, z: number): number => (pier(x, z) ? PIER : SEA - 1);
 
-export function* build(y: Yard, pier: (x: number, z: number) => boolean): Steps {
+function* build(y: Yard, pier: (x: number, z: number) => boolean): Steps {
   const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors, high = ground(pier);
   // Lamps: warm light on the wood, so that the colours are for what you should look at. On the tower there are bulbs instead.
   yield; for (let s = 10, n = 0; s < main.length; s += 30, n++) { if ((s > 350 && s < 760) || Math.abs(s - 1355) < 22 || (s > 1138 && s < 1190)) continue; y.post(s, n % 2 ? 1 : -1, n % 5 === 4 ? PINK : "#ffc878", { pole: n % 2 ? "#ff5fa8" : "#f4f0ff", power: 1.8, reach: 18 }); }
@@ -69,7 +70,7 @@ export function* build(y: Yard, pier: (x: number, z: number) => boolean): Steps 
   const line = skyline("city", look, { near: 760, far: 980, high: 60, foot: -10, layers: 2, color: "#27307c", seed: 4 }); y.extra.push(line);
   yield; fireworks(y);
 }
-export const LOOK = { power: 2.1, fill: 1.6, hazeFrom: 90, hazeTo: 620, haze: "#4a4699", top: "#0e0f42", mid: "#322c88", horizon: "#8062c4", low: "#241f60", key: "#ffdcb8", sky: "#8c9cff" };
+const LOOK = { power: 2.1, fill: 1.6, hazeFrom: 90, hazeTo: 620, haze: "#4a4699", top: "#0e0f42", mid: "#322c88", horizon: "#8062c4", low: "#241f60", key: "#ffdcb8", sky: "#8c9cff" };
 
 /** The tower in the middle of the spiral: stripes that turn with you, windows, a roof with a flag. */
 function tower(y: Yard): void {
@@ -177,3 +178,9 @@ function fireworks(y: Yard): void {
   const each = 90, sets = 5, at: number[] = [], id: number[] = []; for (let s = 0; s < sets; s++) for (let i = 0; i < each; i++) { const u = y.rnd() * 2 - 1, a = y.rnd() * 6.283, r = Math.sqrt(1 - u * u) * (0.85 + y.rnd() * 0.15); at.push(Math.cos(a) * r, u, Math.sin(a) * r); id.push(s, y.rnd()); }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("who", new THREE.Float32BufferAttribute(id, 2)); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time: clock }, vertexShader: "attribute vec2 who; uniform float time; varying vec3 c; float r(float x) { return fract(sin(x * 78.233) * 43758.5); } void main() { float T = time / 4.6 + who.x * .37, n = floor(T), t = fract(T) * 4.6, k = r(n * 1.7 + who.x * 9.); float a = k * 6.283; vec3 o = vec3(cos(a) * 330., 95. + 40. * r(n + who.x), sin(a) * 300.); float b = 1. - exp(-t * 1.9); vec3 p = o + position * b * (30. + 18. * k) + vec3(0., -3.2 * t * t, 0.); vec3 h = .55 + .45 * cos(6.283 * (k * 3. + vec3(0., .33, .67))); c = h * 3. * smoothstep(3.4, .6, t) * step(.35, r(n * 3.1 + who.x)) * (.6 + .4 * sin(time * 30. + who.y * 90.)); vec4 v = viewMatrix * vec4(p, 1.); gl_PointSize = clamp(900. / -v.z, 1.5, 6.); gl_Position = projectionMatrix * v; }", fragmentShader: "varying vec3 c; void main() { float d = length(gl_PointCoord - .5); gl_FragColor = vec4(c * smoothstep(.5, .1, d), 1.); }" }); const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 4; y.extra.push(p);
 }
+
+export const funfair: Site = {
+  look: () => ({ mood: "night", light: { below: "none", look: LOOK }, air: 0.42, wet: 0.35, gate: { glow: 0.75, color: "#2a3058", lamp: "#fff0d0" }, sea: { high: -5 }, fence: "#c8a8ff", tyres: ["#ffd23d", "#ff4fa0"],
+  road: { style: 2, road: "#a5865a", kerb: ["#ff3f7f", "#fff3dc"], line: "#fff3c8", ground: { tarmac: "#8a6a42", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1, color: "#3a56c8", cap: "#ffe6b0", strip: "#ffc24a", back: "#2c3f98", boards: 0.5 }, deck: { color: "#7a5230", leg: "#f0e6ff", every: 20 }, sign: paper().cells.turn } }),
+  plan: (t) => { const pier = pierOf({ main: t.paths[0], t }); return { ground: ground(pier), build: (y) => build(y, pier) }; },
+};

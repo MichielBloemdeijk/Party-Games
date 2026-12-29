@@ -4,20 +4,20 @@ import * as THREE from "three";
 
 /** Left, bottom, right, top in the picture. */
 export type Cell = readonly [number, number, number, number];
-type Draw = (g: CanvasRenderingContext2D) => void;
-const W = 512, H = 128, COLS = 4, ROWS = 10, FONT = '"Party", "Arial Black", "Roboto Black", "Avenir Next Heavy", sans-serif';
+export type Draw = (g: CanvasRenderingContext2D) => void;
+const W = 512, H = 128, COLS = 4, FONT = '"Party", "Arial Black", "Roboto Black", "Avenir Next Heavy", sans-serif';
 
-function words(g: CanvasRenderingContext2D, text: string, color: string, o: { x?: number; y?: number; size?: number; wide?: number; edge?: string; lean?: number } = {}): void {
+export function words(g: CanvasRenderingContext2D, text: string, color: string, o: { x?: number; y?: number; size?: number; wide?: number; edge?: string; lean?: number } = {}): void {
   const size = o.size ?? 84, wide = o.wide ?? W - 56;
   g.save(); g.translate(o.x ?? W / 2, o.y ?? H / 2 + 4); if (o.lean) g.transform(1, 0, -o.lean, 1, 0, 0);
   g.font = `900 ${size}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; const k = Math.min(1, wide / Math.max(1, g.measureText(text).width)); g.scale(k, 1);
   if (o.edge) { g.lineJoin = "round"; g.lineWidth = 16; g.strokeStyle = o.edge; g.strokeText(text, 0, 0); }
   g.fillStyle = color; g.fillText(text, 0, 0); g.restore();
 }
-const fill = (g: CanvasRenderingContext2D, c: string) => { g.fillStyle = c; g.fillRect(0, 0, W, H); };
-const dot = (g: CanvasRenderingContext2D, x: number, y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-const poly = (g: CanvasRenderingContext2D, c: string, ...p: number[]) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); };
-const plain = (text: string, back: string, ink: string, more?: Draw, o: Parameters<typeof words>[3] = {}): Draw => (g) => { fill(g, back); more?.(g); words(g, text, ink, o); };
+export const fill = (g: CanvasRenderingContext2D, c: string) => { g.fillStyle = c; g.fillRect(0, 0, W, H); };
+export const dot = (g: CanvasRenderingContext2D, x: number, y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+export const poly = (g: CanvasRenderingContext2D, c: string, ...p: number[]) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.fill(); };
+export const plain = (text: string, back: string, ink: string, more?: Draw, o: Parameters<typeof words>[3] = {}): Draw => (g) => { fill(g, back); more?.(g); words(g, text, ink, o); };
 
 /** Nobody who really exists. Some of them are our own games. */
 const SPONSORS: Record<string, Draw> = {
@@ -54,6 +54,11 @@ const SIGNS: Record<string, Draw> = {
   // The side of a container: ribs of light and dark, in the colour of whoever paints it.
   ribs: (g) => { for (let i = 0; i < 16; i++) { const x = i * 32; g.fillStyle = "#ffffff"; g.fillRect(x, 0, 12, H); g.fillStyle = "#8f8f9a"; g.fillRect(x + 12, 0, 5, H); g.fillStyle = "#c4c4cc"; g.fillRect(x + 17, 0, 10, H); g.fillStyle = "#e4e4ea"; g.fillRect(x + 27, 0, 5, H); } g.fillStyle = "#70707c"; g.fillRect(0, 0, W, 7); g.fillRect(0, H - 9, W, 9); },
 };
+/** The boards of one place, drawn in its own file. Call it there while the file loads: `const S = signs({ lift: plain("SKI LIFT", "#fff", "#e02a4a") })`, and then `S().lift` is where it is. */
+export function signs<K extends string>(mine: Record<K, Draw>): () => Record<K, Cell> {
+  const names = Object.keys(mine) as K[]; for (const k of names) { if (made || k in SIGNS || k in SPONSORS) throw new Error(`The board ${k} is there already, or comes too late`); SIGNS[k] = mine[k]; }
+  return () => { const { cells } = paper(); return Object.fromEntries(names.map((k) => [k, cells[k]])) as Record<K, Cell>; };
+}
 /** Two or four small ones next to each other: how far it still is to the corner. */
 const SMALL: [string, Draw][] = [["150", (g) => number(g, "150")], ["100", (g) => number(g, "100")], ["50", (g) => number(g, "50")], ["blank", (g) => { g.fillStyle = "#fff"; g.fillRect(-20, -20, 200, 200); }]];
 function number(g: CanvasRenderingContext2D, text: string): void { g.fillStyle = "#f7f8ff"; g.fillRect(0, 0, 128, 128); g.fillStyle = "#15182f"; g.fillRect(0, 0, 128, 14); g.fillRect(0, 114, 128, 14); words(g, text, "#15182f", { x: 64, y: 66, wide: 112, size: 66 }); }
@@ -62,7 +67,7 @@ export interface Paper { texture: THREE.CanvasTexture; cells: Record<string, Cel
 let made: Paper | null = null;
 export function paper(): Paper {
   if (made) return made;
-  const canvas = document.createElement("canvas"), all = [...Object.entries(SPONSORS), ...Object.entries(SIGNS)], cells: Record<string, Cell> = {}; canvas.width = W * COLS; canvas.height = H * ROWS;
+  const canvas = document.createElement("canvas"), all = [...Object.entries(SPONSORS), ...Object.entries(SIGNS)], cells: Record<string, Cell> = {}, ROWS = Math.max(10, Math.ceil((all.length + 1) / COLS)); canvas.width = W * COLS; canvas.height = H * ROWS;
   const g = canvas.getContext("2d")!, last = all.length, Y = (r: number) => 1 - r / ROWS, inset = 0.008;
   const draw = () => {
     g.setTransform(1, 0, 0, 1, 0, 0); fill(g, "#fff");

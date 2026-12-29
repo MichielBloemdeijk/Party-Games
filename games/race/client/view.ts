@@ -39,7 +39,7 @@ export class View {
     const next = this.next?.id === id ? this.next.world : new World({ track: this.track, id, rules: content.drive.main }); if (this.next && this.next.world !== next) this.next.world.dispose(); this.next = null;
     next.build(); this.world = next; this.scene.add(next.obj); this.things = new Things(this.scene, this.track);
     this.studio.set(this.world.place.mood, { ...this.world.place.light, grade: { tilt: 0, ...this.world.place.light?.grade } });
-    this.chase.cut(); this.show.clear(id);
+    this.chase.cut(); this.show.clear(this.world.place.sea);
   }
 
   /** While you look at the points, the world of the next race is built a little in every frame, so that nothing stops when it starts. */

@@ -11,13 +11,12 @@ import { BOOST, SPARKS, SURGE, type Cars, type Shown } from "./cars/index.ts";
 import { Marks } from "./cars/marks.ts";
 import { Puffs, Sparks } from "./cars/spray.ts";
 import type { Seen } from "./seen.ts";
+import type { Place } from "./world/place.ts";
 
 // Everything that flies off a car, and the wind around it. What stays on the car itself, such as lamps, is in cars/index.ts.
 
 /** What is thrown up next to the road. */
 const DIRT: Partial<Record<Ground, string>> = { grass: "#8fb26a", sand: "#e8c48a", snow: "#f4f8ff", drop: "#d8c8b0" };
-/** How high the water is next to a road that you can fall off. */
-const SEA: Record<string, number> = { harbour: -2.4, funfair: -5 };
 /** The picture stays quiet for whoever asked for that. */
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 interface Trail { k: number; lit: boolean; kick: string; carry: number; burn: number; wait: number; sparks: number; stage: number; pop: number; wet: boolean; since: number; edge: number; push: number; fire: number; ribbon: number[] }
@@ -28,11 +27,11 @@ interface Rocket { x: number; y: number; z: number; t: number; color: string; si
 interface Streak { x: number; y: number; z: number; long: number; k: number }
 
 export class Show {
-  readonly fx: Effects; private cars: Cars; private marks: Marks; private sparks = new Sparks(); private puffs: Puffs; private wipe: HTMLElement | null = null; private wiped = 0; private sea: number | null = null; private trails = new Map<string, Trail>(); private wind: Streak[] = []; private stuck: Stuck[] = []; private soot = 0; private rockets: Rocket[] = []; private fuse = 0; private t = 0; private p = new THREE.Vector3(); private q = new THREE.Vector3(); private out = { s: 0, lat: 0 }; private blow = 0; private seed = 1;
+  readonly fx: Effects; private cars: Cars; private marks: Marks; private sparks = new Sparks(); private puffs: Puffs; private wipe: HTMLElement | null = null; private wiped = 0; private sea: number | null = null; private splash: string | undefined; private trails = new Map<string, Trail>(); private wind: Streak[] = []; private stuck: Stuck[] = []; private soot = 0; private rockets: Rocket[] = []; private fuse = 0; private t = 0; private p = new THREE.Vector3(); private q = new THREE.Vector3(); private out = { s: 0, lat: 0 }; private blow = 0; private seed = 1;
   constructor(scene: THREE.Scene, cars: Cars) { this.cars = cars; this.marks = new Marks(scene); this.puffs = new Puffs(scene); this.fx = new Effects(scene); }
   /** For another track. It also shows one of everything far below the ground, so that the graphics card has made it all before the race begins. */
-  clear(track = ""): void {
-    this.sea = SEA[track] ?? null; this.cars.sea = this.sea ?? -1e4; this.sparks.clear(); this.puffs.clear(); this.puffs.add(0, -900, 0, 0.1, 0.1, "#ffffff"); this.cars.glow.spike(0, -900, 0, 0.1, -900, 0, 0.01, "#ffffff");
+  clear(sea?: Place["sea"]): void {
+    this.sea = sea?.high ?? null; this.splash = sea?.splash; this.cars.sea = this.sea ?? -1e4; this.sparks.clear(); this.puffs.clear(); this.puffs.add(0, -900, 0, 0.1, 0.1, "#ffffff"); this.cars.glow.spike(0, -900, 0, 0.1, -900, 0, 0.01, "#ffffff");
     this.marks.clear(); this.trails.clear(); this.joy = 0; this.wind.length = this.stuck.length = this.rockets.length = 0; const F = this.fx, y = -900;
     F.burst(0, y, 0, 10, "#ffffff"); F.burst(0, y, 0, 2, "#ffffff", { kind: "stars" }); F.burst(0, y, 0, 2, "#ffffff", { kind: "stones" }); F.confetti(0, y, 0, 2, { life: 0.3 }); F.flash(0, 0, 0.1, "#ffffff", 0.2, y); this.cars.glow.dot(0, y, 0, 0.1, "#ffffff"); this.cars.glow.spot(0, y, 0, this.p.set(0.1, 0, 0), this.q.set(0, 0, 0.1), "#ffffff", 0.01); this.cars.warm = 4;
   }
@@ -151,10 +150,10 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
   private fallen(o: Seen, t: Trail, track: Track, dt: number): void {
     const path = track.paths[o.p.path] ?? track.paths[0]; if (o.p.back <= 0) { t.wet = false; t.since = 0; t.edge = heightAt(path, o.p.s, 0); return; }
     t.since += dt; const deep = this.sea ?? t.edge - 11; if (o.mine && o.p.back < 0.13 && this.wiped <= 0) this.wiped = 1;
-    if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, wet = this.sea !== null, color = wet ? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
-    for (let i = 0; i < 44 * k; i++) { const a = this.chance() * 6.283, low = i % 3 === 0, v = low ? 2 + this.chance() * 4 : 1 + this.chance() * 6, up = low ? 5 + this.chance() * 4 : 11 + this.chance() * 11, tint = wet && i % 2 ? "#a9dcff" : color; P.add(o.x + Math.cos(a) * 0.9, y, o.y + Math.sin(a) * 0.9, low ? 0.9 + this.chance() * 0.7 : 0.22 + this.chance() * 0.5, 0.85 + this.chance() * 0.4, tint, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.4, pull: wet ? 24 : 4, drag: 0.4, floor: deep - 1, glow: 0.8 }); }
+    if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, wet = this.sea !== null, color = wet ? this.splash ?? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
+    for (let i = 0; i < 44 * k; i++) { const a = this.chance() * 6.283, low = i % 3 === 0, v = low ? 2 + this.chance() * 4 : 1 + this.chance() * 6, up = low ? 5 + this.chance() * 4 : 11 + this.chance() * 11, tint = wet && i % 2 ? this.splash ?? "#a9dcff" : color; P.add(o.x + Math.cos(a) * 0.9, y, o.y + Math.sin(a) * 0.9, low ? 0.9 + this.chance() * 0.7 : 0.22 + this.chance() * 0.5, 0.85 + this.chance() * 0.4, tint, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.4, pull: wet ? 24 : 4, drag: 0.4, floor: deep - 1, glow: 0.8 }); }
     for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.7 + this.chance() * 0.6, 0.9, color, { vx: Math.cos(a) * 10, vz: Math.sin(a) * 10, vy: 1, drag: 2.2, glow: 0.7 }); }
-    if (wet) { F.ring(o.x, o.y, 7, "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3); if (wet) this.splashed?.(o);
+    if (wet) { F.ring(o.x, o.y, 7, this.splash ?? "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3); if (wet) this.splashed?.(o);
   }
   /** Somebody fell into the water. */ splashed: ((o: Seen) => void) | null = null;
   /** A band that runs over the picture in a fifth of a second, while your car is put back. */

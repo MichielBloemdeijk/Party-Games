@@ -10,24 +10,25 @@ import { rgb, type Steps, type Paint, type V3 } from "./kit.ts";
 import { landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
+import type { Site } from "./place.ts";
 import type { Sides } from "./road.ts";
 import { boat, container, crane, ferry, palm, stall, string, yacht } from "./shapes.ts";
 
 // A harbour city by night, just after rain: the quay with ships, a drawbridge that stands open, a tunnel below a hotel, and the fish market.
 
-export const TUNNEL = [1168, 1292] as const;
+const TUNNEL = [1168, 1292] as const;
 const CANAL = [109, 143] as const, QUAY = -14.6, WATER = -1.5, STREET = -0.24, WARM = "#ffb765", COLD = "#9fd8ff", PINK = "#ff5fc8", CYAN = "#3df0ff";
 const inCanal = (x: number, z: number) => x > CANAL[0] && x < CANAL[1] && z > 178;
 const hole = (x: number, z: number) => z < QUAY || inCanal(x, z);
 
 /** The street, and lower where a banked road next to it goes down. */
-export function groundOf(t: Track): (x: number, z: number) => number {
+function groundOf(t: Track): (x: number, z: number) => number {
   const low: [number, number, number, number][] = []; for (const p of t.paths) for (let i = 0; i < p.n; i += 2) { const wide = p.half[i] + Math.max(p.left[i], p.right[i]), down = STREET + 0.12 - (p.z[i] - Math.abs(p.tilt[i]) * wide); if (down > 0) low.push([p.x[i], p.y[i], wide, down]); }
   return (x, z) => { if (hole(x, z)) return WATER; let most = 0; for (const [a, b, wide, down] of low) { const f = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)) - wide; if (f < 20) most = Math.max(most, down * Math.min(1, (20 - f) / 8)); } return STREET - most; };
 }
 
 /** Low walls where there is water to look at: along the quay, and on the bridge over the canal. */
-export const low = (t: Track): NonNullable<Sides["low"]> => (path, s, side) => { if (path) return false; const p = t.paths[0], i = nearest(p, s), x = p.x[i], z = p.y[i]; return (side < 0 && Math.abs(z) < 3 && x > -240 && x < 306) || (z > 205 && x > CANAL[0] - 52 && x < CANAL[1] + 46); };
+const low = (t: Track): NonNullable<Sides["low"]> => (path, s, side) => { if (path) return false; const p = t.paths[0], i = nearest(p, s), x = p.x[i], z = p.y[i]; return (side < 0 && Math.abs(z) < 3 && x > -240 && x < 306) || (z > 205 && x > CANAL[0] - 52 && x < CANAL[1] + 46); };
 
 /** The windows of the town are drawn by a shader. The light version of the graphics has none, so there the walls get a small picture with windows. */
 let panes: THREE.MeshLambertMaterial | null = null;
@@ -42,7 +43,7 @@ function lights(m: THREE.Mesh): THREE.Mesh {
 /** On slow computers roofs are empty: what stands on them is most of the shape of a town, and you hardly see it. */
 class City extends Town { override box(x: number, y: number, z: number, w: number, h: number, d: number, color: THREE.ColorRepresentation, kind?: number): void { if (software && (h < 0.5 || Math.max(w, d) < 2)) return; super.box(x, y, z, w, h, d, color, kind); } }
 
-export function* build(y: Yard): Steps {
+function* build(y: Yard): Steps {
   const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors;
   // Lamps along the road: warm in the streets, cold on the bridge, and none in the tunnel, which has its own.
   const [T0, T1] = TUNNEL;
@@ -109,7 +110,7 @@ export function* build(y: Yard): Steps {
   const beams = new THREE.Mesh(new THREE.ConeGeometry(16, 260, 20, 1, true).translate(0, -130, 0).rotateX(Math.PI), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: "varying vec2 q; varying float f; void main() { q = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); f = abs(dot(n, normalize(p.xyz))); gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 q; varying float f; void main() { gl_FragColor = vec4(vec3(.5, .62, 1.) * f * f * pow(clamp(q.y, .0001, 1.), 1.6) * .14, 1.); }" }));
   const two = beams.clone(); beams.position.set(60, 70, 120); two.position.set(510, 66, 60); for (const b of [beams, two]) { b.frustumCulled = false; b.renderOrder = 4; y.extra.push(b); } y.moving.push((t) => { beams.rotation.set(0.4 * Math.sin(t * 0.23), 0, 0.5 * Math.cos(t * 0.17)); two.rotation.set(0.45 * Math.cos(t * 0.19), 0, 0.4 * Math.sin(t * 0.27)); });
 }
-export const LOOK = { power: 2.1, fill: 1.5, hazeFrom: 90, hazeTo: 560, haze: "#3f4590" };
+const LOOK = { power: 2.1, fill: 1.5, hazeFrom: 90, hazeTo: 560, haze: "#3f4590" };
 
 /** The road at 6 m up breaks open here: two leaves, four towers with a lamp, and the canal below. */
 function bridge(y: Yard): void {
@@ -160,3 +161,9 @@ function market(y: Yard): void {
   // From the main road: a big fish that points the way.
   const q = y.at(1481, y.wall(1481, 1) + 3.4); k.put(q.x, 6.4, q.z, 0.2); k.round(0, 0, 0, [[0, -1.2], [1.4, -0.7], [1.8, 0], [1.4, 0.7], [0, 1.2]], 10, { color: "#3df0ff", glow: 1.4 }); k.tri([-1.6, 0, 0], [-3.4, 1.4, 0], [-3.4, -1.4, 0], { color: "#3df0ff", glow: 1.6 }); k.tri([-3.4, 1.4, 0], [-1.6, 0, 0], [-3.4, -1.4, 0], { color: "#3df0ff", glow: 1.6 }); k.pole(0, -6.6, 0, 0.12, 6, { color: "#2b3050" });
 }
+
+export const harbour: Site = {
+  look: () => ({ mood: "night", light: { below: "none", look: LOOK }, air: 0.34, wet: 1, gate: { glow: 0.75, color: "#2a3058", lamp: "#fff0d0" }, sea: { high: -2.4 }, fence: "#5f6aa6", tyres: ["#f4f6ff", "#ff4d6d"],
+  road: { style: 0, road: "#54586a", kerb: ["#ff3f60", "#f4f6ff"], line: "#eef1ff", ground: { tarmac: "#646a80", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" }, wall: { tall: 1.15, color: "#aeb8e6", cap: "#dfe5ff", strip: "#46b8ff", back: "#4d578a", boards: 0.7, fence: true }, deck: { color: "#59649c", leg: "#6a76b0", every: 26 }, sign: paper().cells.turnneon } }),
+  plan: (t) => ({ ground: groundOf(t), build, sides: { low: low(t) } }),
+};
