@@ -17,7 +17,7 @@ T console, H how to play, Esc menu.
 
 **Quiet, one minute.** Until the alarm, everybody carries whatever they can to the car in the colour of their crew. Loot goes in by itself once it is close. Too much noise brings the alarm early, and the bar with the bell below the clock shows how close that is. The star marks the prize: the one big thing that every crew wants. It stands about as far from every car.
 
-**Alarm, about half a minute.** The guards run, the cars wait, and there is one seat too few. Any car will do. Once every seat is taken, only 13 seconds are left.
+**Alarm, about half a minute.** The guards run and the cars wait. The alarm sets the seat count for each crew. There is one seat too few, but always at least one. If people joined late, extra passengers can sit along the sides at the back. Any car will do. Once every seat is taken, only 13 seconds are left.
 
 - **Pull out.** Press fast to pull somebody out of a full car. It is quicker together.
 - **Hold tight.** Whoever is pulled presses fast to stay in. From a seat you can also kick everybody away.
