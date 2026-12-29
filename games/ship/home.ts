@@ -58,7 +58,7 @@ const places = new WeakMap<Home, { key: string; place: HomePlace }>();
 /** What there is to walk on, bump into and use on a home. Made again when something changed. */
 export function placeOf(id: string, h: Home): HomePlace {
   const key = `${h.rev},${h.slot},${h.name},${h.pieces.size}`, old = places.get(h);
-  if (old?.key === key) return old.place;
+  if (old?.key === key && (!id || id === old.place.id)) return old.place;
   const base = shape(h.seed), name = h.name ? `the planet of ${h.name}` : "a planet", place: HomePlace = { ...base, ...spotOf(h.slot), id, on: HOME + h.slot, name, hello: `Welcome to ${name}.`, ground: "#7fb069", look: MIDDLE, solids: [], uses: [], can: [], pads: [] };
   const high = (v: Vec) => Math.hypot(...v) - heightOf(place, ...unit(v));
   for (const [k, p] of h.pieces) {
@@ -133,6 +133,12 @@ function room(h: Home, what: string, from: number): Vec {
     }
   }
   return around(Math.PI, 12, fire);
+}
+
+/** A bench by the fire for the planet's display. With no bench left, find a clear patch of grass. */
+export function displayBench(h: Home): Piece {
+  const seat = [...h.pieces.values()].find((p) => p.what === "gardenbench");
+  return seat ?? stand({ what: "gardenbench", u: room(h, "gardenbench", 3), to: placeOf("", h).look }, shape(h.seed));
 }
 
 // ---------------------------------------------------------------- what a war tells

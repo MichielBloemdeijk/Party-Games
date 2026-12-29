@@ -14,6 +14,8 @@ import { FarHome, colorOfHome } from "./home.ts";
 import { WIND } from "./nature.ts";
 import { placeView } from "./places.ts";
 import { FarShip } from "./ship.ts";
+import type { Award } from "../showcase.ts";
+import { showpiece } from "./showpiece.ts";
 import { shell } from "./hull.ts";
 import type { Keepsake } from "./postcards.ts";
 import { GOLD, pieceView, thingView } from "./pieces.ts";
@@ -81,6 +83,9 @@ export class Pictures {
   loot(what: "lootbag" | "lootbox", ...colors: string[]): HTMLElement[] { return SHAPES.ready ? [el("div", { className: "loot" }, ...colors.map((c) => this.get(`${what}${c}`, () => toy(what, c)!)))] : []; }
   thing(kind: string): HTMLCanvasElement { return this.get(`thing ${kind}`, () => thingView(kind)); }
   art(n: number): HTMLCanvasElement { const c = el("canvas", { width: 96, height: 96, className: "pic" }); c.getContext("2d")!.drawImage(picture(n), 0, 0, 96, 96); return c; }
+  award(key: Award): HTMLCanvasElement {
+    return this.get("award " + key, () => { const m = showpiece(key); m.tick(key === "nova" ? 0 : 0.52); m.obj.rotation.y = -0.36; return m.obj; });
+  }
   /** The same statue as on the ground, or a stamp from the sticker book. */
   stamp(card: Keepsake, color: string): HTMLCanvasElement {
     if (card.kind === "colony") return this.art(ART.indexOf("Ringed planet"));
