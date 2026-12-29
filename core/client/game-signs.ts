@@ -14,6 +14,7 @@ export const SIGNS = {
   launch: '<path fill-rule="evenodd" d="M12 0c3.600 3 5 6.600 5 10v7H7v-7c0-3.400 1.400-7 5-10zM10 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0z"/><path d="M6 11l-4 5v5l4-3zM18 11l4 5v5l-4-3zM9 18h6l-3 6z" opacity=".65"/>',
   boo: '<path fill-rule="evenodd" d="M3 22.500V11a9 9 0 0 1 18 0v11.500l-3.500-3-2.700 3-2.800-3-2.800 3-2.700-3zM7.500 10a1.700 2.300 0 1 0 3.400 0a1.700 2.300 0 1 0-3.400 0zM13.100 10a1.700 2.300 0 1 0 3.400 0a1.700 2.300 0 1 0-3.400 0zM9.500 14.500h5c0 3.400-5 3.400-5 0z"/>',
   dodge: '<path d="M2 19C2 10 7 6.500 13.500 6.500V1.500L23 9.700l-9.500 8.200v-5C9 12.900 5 14 2 19z"/>',
+  cut: '<g fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><circle cx="6" cy="18.500" r="3"/><circle cx="18" cy="18.500" r="3"/><path d="M7.600 15.800L17 2M16.400 15.800L7 2"/></g>',
   chute: '<path d="M1 11a11 10 0 0 1 22 0c-2-1.600-4-1.600-5.500 0-1.700-1.600-3.800-1.600-5.500 0-1.700-1.600-3.800-1.600-5.500 0C5 9.400 3 9.400 1 11z"/><path d="M2.500 12.500l8 7M21.500 12.500l-8 7M12 12.500v6" stroke="currentColor" stroke-width="1.500" fill="none"/><circle cx="12" cy="20.500" r="2.800"/>',
   look: '<path fill-rule="evenodd" d="M0 12c3.300-5.400 7.500-8 12-8s8.700 2.600 12 8c-3.300 5.400-7.500 8-12 8S3.300 17.400 0 12zM7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0z"/><circle cx="12.800" cy="11.200" r="2.600"/>',
   spray: '<path d="M8 7h7a2.500 2.500 0 0 1 2.500 2.500V21A2.500 2.500 0 0 1 15 23.500H8A2.500 2.500 0 0 1 5.500 21V9.500A2.500 2.500 0 0 1 8 7zM9.500 3h4v3h-4z"/><path d="M9 0h9v3H9z"/><path d="M19.500 1l4.500-1v5l-4.500-1.500zM20 7l3.500 2-1 1.500L19.300 8z" opacity=".6"/>',
@@ -49,7 +50,7 @@ export const sign = (what: Sign | (string & {}), className = ""): HTMLElement =>
 /** Which symbol fits a word on a button. The first that is found counts. */
 const WORDS: [RegExp, Sign][] = [
   [/five|hand up/, "five"], [/boo/, "boo"], [/flip/, "magnet"], [/launch|rocket/, "launch"], [/dash|sprint|run/, "dash"], [/dodge|roll/, "dodge"], [/kick/, "kick"], [/jump|leap|climb/, "jump"],
-  [/open|chute/, "chute"], [/grab|hold|let go|take|pick|\beat\b/, "grab"], [/push|shove/, "push"], [/look/, "look"], [/spray|brake/, "spray"], [/cheers|drink/, "cheers"], [/cover|shield|block|barrier/, "cover"],
+  [/\bcut\b/, "cut"], [/open|chute/, "chute"], [/grab|hold|let go|take|pick|\beat\b/, "grab"], [/push|shove/, "push"], [/look/, "look"], [/spray|brake/, "spray"], [/cheers|drink/, "cheers"], [/cover|shield|block|barrier/, "cover"],
   [/turn|spin/, "turn"], [/pose|photo/, "photo"], [/swap/, "swap"], [/sausage|throw/, "sausage"], [/cloud/, "cloud"], [/wait|chew|reload/, "wait"], [/pull/, "pull"], [/shoot|fire|gun/, "shoot"], [/bomb|blast/, "bomb"], [/aim/, "aim"], [/hit|smash|punch|swing/, "hit"],
 ];
 /** The symbol for a word like "Push". */
