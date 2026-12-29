@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Clay, ball, hoop, lathe, puffs, rod, star } from "./clay.ts";
 import { software, solid } from "./device.ts";
-import { GAMES } from "./games.ts";
+import { GAMES, MACHINES } from "./games.ts";
 import { Logo } from "./logo.ts";
 import { ground, round, ROUND, type PartyPlanet, type Place, type Shot } from "./party-planet.ts";
 import { bevel, puck } from "./surface.ts";
@@ -48,10 +48,6 @@ export function rocket(paint: THREE.Material): THREE.Group {
   g.add(c.bake(), o); return g;
 }
 
-/** These have a place of their own. The war and the party are made of the other games, and your ship is not a game at all: it is where you live. */
-export const OWN = ["party", "war", "ship"];
-/** Every big game that you can play by itself has a machine. The little ones take their turn on the same machines. */
-export const MACHINES = Object.keys(GAMES).filter((id) => !OWN.includes(id) && !GAMES[id].hidden && !GAMES[id].collection);
 /** What a machine shows: a picture, and a name above it. */
 export interface Shown { name: string; image: string }
 /** The roundabout with the machines. */
