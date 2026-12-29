@@ -199,7 +199,7 @@ export class Cars {
       }
       c.mesh.updateMatrixWorld(true); c.root.updateMatrixWorld(true);
 
-      this.veil(o, c, mine, camera, dt); if (o.z < this.sea - 0.5) c.root.visible = false; else c.root.visible = true;
+      this.veil(o, c, mine, camera, dt); c.root.visible = o.z >= this.sea - 0.5 || heightAt(track.paths[p.path] ?? track.paths[0], p.s, 0) < this.sea; // on the floor next to a full bath you are not under water
       if (far < 150) this.lamps(o, c, content, braking, far);
       if (J.hat > 0 && hats < 12) {
         // At the end it blows off.

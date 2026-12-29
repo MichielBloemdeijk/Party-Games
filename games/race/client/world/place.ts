@@ -14,7 +14,7 @@ export interface Place {
   air: number; wet: number; fence: string; tyres: [string, string];
   /** The arch at the start line: how much its board glows, its beams and its lamps. */
   gate: { glow: number; color: string; lamp: string };
-  /** What you fall into next to an open edge: how high it lies, and the colour of the splash when it is no water. Left out: only dust, far below. */
+  /** What you fall into next to an open edge: how high it lies, and the colour of the splash when it is no water. Left out: only dust, far below. Whoever falls from a road below it only gets dust too. */
   sea?: { high: number; splash?: string };
 }
 /** What a place knows once it has seen the road. */

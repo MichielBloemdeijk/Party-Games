@@ -149,8 +149,8 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
   /** Whoever fell: a splash in the water, or a cloud where there is none. For your own car a curtain hides the way back. */
   private fallen(o: Seen, t: Trail, track: Track, dt: number): void {
     const path = track.paths[o.p.path] ?? track.paths[0]; if (o.p.back <= 0) { t.wet = false; t.since = 0; t.edge = heightAt(path, o.p.s, 0); return; }
-    t.since += dt; const deep = this.sea ?? t.edge - 11; if (o.mine && o.p.back < 0.13 && this.wiped <= 0) this.wiped = 1;
-    if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, wet = this.sea !== null, color = wet ? this.splash ?? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
+    t.since += dt; const wet = this.sea !== null && t.edge > this.sea, deep = wet ? this.sea! : t.edge - 11; if (o.mine && o.p.back < 0.13 && this.wiped <= 0) this.wiped = 1;
+    if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, color = wet ? this.splash ?? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
     for (let i = 0; i < 44 * k; i++) { const a = this.chance() * 6.283, low = i % 3 === 0, v = low ? 2 + this.chance() * 4 : 1 + this.chance() * 6, up = low ? 5 + this.chance() * 4 : 11 + this.chance() * 11, tint = wet && i % 2 ? this.splash ?? "#a9dcff" : color; P.add(o.x + Math.cos(a) * 0.9, y, o.y + Math.sin(a) * 0.9, low ? 0.9 + this.chance() * 0.7 : 0.22 + this.chance() * 0.5, 0.85 + this.chance() * 0.4, tint, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.4, pull: wet ? 24 : 4, drag: 0.4, floor: deep - 1, glow: 0.8 }); }
     for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.7 + this.chance() * 0.6, 0.9, color, { vx: Math.cos(a) * 10, vz: Math.sin(a) * 10, vy: 1, drag: 2.2, glow: 0.7 }); }
     if (wet) { F.ring(o.x, o.y, 7, this.splash ?? "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3); if (wet) this.splashed?.(o);
