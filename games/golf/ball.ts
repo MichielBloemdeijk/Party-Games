@@ -1,4 +1,4 @@
-import { CELL, CUP, PIPE, SLOPES, THIN, cellAt, groundAt, gustAt, inWind, millAt, sliderAt, type Hole, type Point } from "./course.ts";
+import { type Boost, CELL, CUP, PIPE, SLOPES, THIN, cellAt, groundAt, gustAt, inWind, millAt, sliderAt, type Hole, type Point } from "./course.ts";
 import { wallsNear } from "./round.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
@@ -38,8 +38,12 @@ export function hit(b: Ball, aim: number, power: number, R: Rules): void {
 }
 
 /** Does a ball that lies here go somewhere by itself? */
-const drifts = (h: Hole, x: number, y: number): boolean => !!SLOPES[groundAt(h, x, y)] || h.fans.some((f) => inWind(f, x, y) > 0) || (h.throws > 0 && h.boosts.some((s) => on(s, x, y)));
+const drifts = (h: Hole, x: number, y: number): boolean => !!SLOPES[groundAt(h, x, y)] || h.fans.some((f) => inWind(f, x, y) > 0);
 const on = (s: Point, x: number, y: number): boolean => Math.abs(x - s.x) < CELL / 2 && Math.abs(y - s.y) < CELL / 2;
+/** Closer than this in front of a boost a shot is not thrown by it. */
+const ASLEEP = 3;
+/** Was this ball hit from on top of this boost, or from right in front of it? Then it lets the ball pass, or it would push it into the same wall every time. */
+const asleep = (b: Ball, s: Boost): boolean => { const x = b.bx - s.x, y = b.by - s.y; return on(s, b.bx, b.by) || (Math.hypot(x, y) < ASLEEP && x * s.dx + y * s.dy > 0); };
 /** May it still be thrown before the next shot? */
 const loose = (b: Ball, h: Hole): boolean => !h.throws || (b.kicks ?? 0) < h.throws;
 
@@ -78,7 +82,7 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
   const fromX = b.x, fromY = b.y;
   b.x += b.vx * dt; b.y += b.vy * dt;
 
-  for (const s of h.boosts) if (on(s, b.x, b.y) && b.vx * s.dx + b.vy * s.dy < R.boost - 0.5 && loose(b, h)) {
+  for (const s of h.boosts) if (on(s, b.x, b.y) && b.vx * s.dx + b.vy * s.dy < R.boost - 0.5 && loose(b, h) && !asleep(b, s)) {
     b.vx = s.dx * R.boost; b.vy = s.dy * R.boost;
     if (h.throws) b.kicks = (b.kicks ?? 0) + 1;
     bump("boost", b.x, b.y, R.boost);

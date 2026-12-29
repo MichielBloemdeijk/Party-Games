@@ -49,6 +49,18 @@ describe("things on a hole", () => {
       }
     }
   });
+  it("never keeps you between a boost and a wall", () => {
+    // Every way that a boost can lie against a wall, also in a corner and at the end of a passage as wide as itself.
+    const rows = (n: number, w: number) => `${".".repeat(w)}\n`.repeat(n), room = `${rows(6, 8)}O.......\nTTT.....`, lane = `..######\n..######\n..######\n..######\n........\n........\nO.......\nTTT.....`, slim = `.#######\n.#######\n.#######\n.#######\n........\n........\nO.......\nTTT.....`;
+    for (const [name, map, places] of [["room", room, [[5, 1], [1, 1], [15, 1], [15, 7], [9, 5]]], ["lane", lane, [[2, 1], [1, 3], [3, 5], [2, 7]]], ["slim", slim, [[1, 1], [1, 3], [1, 5], [1, 7]]]] as [string, string, [number, number][]][]) for (const [x, y] of places) for (let turn = 0; turn < 8; turn++) {
+      const h = holeWith(map, write([{ kind: "boost", x, y, turn, by: "" }])), start = ball(x, y); start.bx = start.by = -99;
+      const rest = (b: Ball) => { let t = 0; do { b.t += DT; roll(b, h, R, DT); t += DT; } while (t < 20 && !b.sunk && !lies(b, R)); expect(t, `${name} ${x} ${y} ${turn} never rests`).toBeLessThan(20); return b; };
+      // It is thrown and lies still. From there the cup has to be within reach, in a few shots.
+      let from = [rest(start)], shots = 0; const seen = new Set<string>();
+      for (; shots < 6 && !from.some((b) => b.sunk); shots++) from = from.flatMap((b) => Array.from({ length: 48 }, (_, i) => { const c = { ...b }; hit(c, (i * Math.PI) / 12, i < 24 ? 0.3 : 0.7, R); return rest(c); })).filter((b) => { const key = `${b.sunk} ${Math.round(b.x)} ${Math.round(b.y)}`; return !seen.has(key) && seen.add(key); });
+      expect(from.some((b) => b.sunk), `${name} ${x} ${y} ${turn}: stuck`).toBe(true);
+    }
+  });
   it("is written and read without changing", () => { const list = settle(maps[0][1], wild(maps[0][1], 1)); expect(read(write(list))).toEqual(list); expect(list.length).toBeGreaterThan(5); });
   it.each(maps)("%s: twelve things at once leave a way to the cup, and nothing stands where it may not", (id, map) => {
     const h = holeFrom(map); let many = 0;

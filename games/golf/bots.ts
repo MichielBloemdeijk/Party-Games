@@ -19,7 +19,7 @@ const NARROW = 1;
  * Like somebody who only has the dotted line, it knows nothing after the second bounce.
  */
 export function outcome(from: Player | Ball, aim: number, power: number, h: Hole, R: Rules, when = from.t): number {
-  const v = hitSpeed(power, R), b: Ball = { x: from.x, y: from.y, vx: Math.cos(aim) * v, vy: Math.sin(aim) * v, t: when, shots: 0, wet: 0, sunk: false, bx: 0, by: 0 };
+  const v = hitSpeed(power, R), b: Ball = { x: from.x, y: from.y, vx: Math.cos(aim) * v, vy: Math.sin(aim) * v, t: when, shots: 0, wet: 0, sunk: false, bx: from.x, by: from.y };
   let t = 0, bounces = 0;
   const count: Bump = (what) => { if (what === "wall" || what === "bumper") bounces++; };
   for (; t < AHEAD; t += 1 / 30) {
