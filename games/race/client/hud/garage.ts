@@ -12,7 +12,7 @@ const done = new Map<string, Promise<string>>();
 function picture(cls: string, color: number, skin: string, look: string): Promise<string> {
   const key = [cls, color, skin, look].join(), old = done.get(key); if (old) return old;
   const made = snapshot(W * 2, H * 2, () => {
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(17.5, W / H, 0.1, 60); studio(scene);
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(14.5, W / H, 0.1, 60); studio(scene);
     const car = portrait(cls, color, skin, { slide: -0.5 }); scene.add(car);
     const box = new THREE.Box3().setFromObject(car), mid = box.getCenter(new THREE.Vector3()); camera.position.set(mid.x + 9, mid.y + 3.4, mid.z + 8.6); camera.lookAt(mid.x, mid.y - 0.05, mid.z);
     return { scene, camera, done: () => car.traverse((o) => { (o as THREE.Mesh).geometry?.dispose?.(); }) };

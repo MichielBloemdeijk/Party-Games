@@ -13,7 +13,7 @@ body.touch .gh-how > div:first-child > span::after, body.touch #practice .how > 
 /* The buttons say which key they are, so the row with keys can go when the race begins. */
 #menu .race-car { display: block; width: 100%; aspect-ratio: 300 / 168; object-fit: contain; } #menu .kind .race-car { margin: -4px 0 2px; } #menu .self.gear .race-car { position: absolute; inset: 4px -14px 22px; width: calc(100% + 28px); max-width: none; height: auto; }
 #menu .race-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; margin-top: 7px; font: 700 12px/1.2 system-ui, "Segoe UI", sans-serif; } #menu .race-bars span { display: flex !important; align-items: center; gap: 7px; opacity: 1 !important; font-size: 12px !important; } #menu .race-bars i { flex: 1; height: 7px; border-radius: 4px; background: linear-gradient(90deg, #4dffc3 calc(var(--v) * 100%), #0b103066 0); border: 1.500px solid var(--ink); }
-#menu.lobby[data-page="settings"] .kinds { grid-template-columns: repeat(4, 1fr); } #menu.lobby[data-page="settings"] .you:has(.race-car) { width: min(780px, calc(100% - 24px)); } #menu .kind .race-bars { grid-template-columns: 1fr; } #menu.lobby[data-page="settings"] .kind { padding: 8px 12px 10px; }
+#menu.lobby[data-page="settings"] .kinds { grid-template-columns: repeat(4, 1fr); } #menu.lobby[data-page="settings"] .you:has(.race-car) { width: min(780px, calc(100% - 24px)); } #menu .kind .race-bars { grid-template-columns: 1fr; } #menu.lobby[data-page="settings"] .kind { display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 12px 10px; } #menu .kind .race-bars { margin-top: auto; padding-top: 7px; width: 100%; } #menu .kind .race-car { align-self: center; }
 @media (max-height: 520px) { #menu.lobby[data-page="settings"] .you:has(.race-car) { width: min(600px, calc(100% - 24px)); bottom: 74px; max-height: calc(100% - 138px); } }
 @media (max-width: 620px) { #menu.lobby[data-page="settings"] .kinds { grid-template-columns: 1fr 1fr; } }
 body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition: opacity .2s; }
@@ -130,7 +130,7 @@ body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition:
 
 /* ---- the buttons of a phone */
 /* On a laptop the boost has the colour of the battery too. */
-#gh .gh-act:nth-child(2) .round { --c: #3ce6b0; }
+#gh .gh-act:nth-child(2) .round { background: conic-gradient(#3ce6b0 var(--ready, 100%), #4b5a97 0); }
 .act.race-drift, .act.race-boost, .act.race-item { border: 4px solid var(--ink, #0b1030); }
 .act.race-drift { width: 104px; height: 104px; right: calc(var(--right) + 2px); bottom: calc(var(--bottom) + 4px); background: #ffb02e; }
 .act.race-boost { width: 88px; height: 88px; right: calc(var(--right) + 112px); bottom: calc(var(--bottom) + 0px); background: conic-gradient(#3ce6b0 var(--ready, 100%), #4b5a97 0) border-box; }
@@ -159,4 +159,5 @@ body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition:
 }
 /* Sideways there is no height for a table and a line about what comes next. */
 @media (max-height: 530px) and (min-aspect-ratio: 1/1) { .race-hud.small .race-table { --high: min(32px, calc((100vh - 96px) / var(--count))); padding: 8px 14px 10px; } .race-hud.small .race-table h2 { font-size: 18px; margin-bottom: 4px; } .race-table .next { position: absolute; right: 12px; top: 6px; margin: 0; } .race-table .next svg { width: 44px; height: 26px; }  .race-table .next b { font-size: 13px; } .race-photo { width: 58vh; } .race-hud.small .race-table .rows > div { font-size: min(16px, calc((100vh - 96px) / var(--count) * .55)); } .race-title { bottom: 8%; } .race-hud.small .race-lights { top: 3%; } .race-hud.small .race-lights.go { top: 23%; } .race-flag { top: 25%; } .race-hud.small:has(.race-note.on, .race-slot.on) .race-tag { opacity: 0; } }
+@media (max-height: 530px) and (min-aspect-ratio: 1/1) { .race-turn { top: 20%; } .race-turn i { font-size: calc(96 * var(--u)); } .race-turn b { font-size: calc(26 * var(--u)); } }
 @media (prefers-reduced-motion: reduce) { .race-behind .alarm.on, .race-photo.in .paper, .race-place.moved, .race-turn.on, .race-battery.low { animation: none; } }
