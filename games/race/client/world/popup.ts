@@ -3,7 +3,7 @@ import { software } from "../../../../core/client/device.ts";
 import { nearest, type Track } from "../../track.ts";
 import { Kit, type Paint, type Steps, type V3 } from "./kit.ts";
 import { sweep } from "./land.ts";
-import { dot, fill, paper, plain, poly, signs } from "./paper.ts";
+import { fill, paper, plain, poly, signs } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
 import { string } from "./shapes.ts";
@@ -34,7 +34,6 @@ const S = signs({
   dragon: plain("DO NOT FEED THE DRAGON", INK, YELLOW, undefined, { size: 60 }),
   wet: plain("DRY SEA. NO SWIMMING", WHITE, NAVY, undefined, { size: 60 }),
   title: plain("WHOOSH: THE BOOK", RED, YELLOW, undefined, { edge: "#8f1b10" }),
-  dots: (g) => { fill(g, "#ffffff"); for (let x = 0; x < 16; x++) for (let y = 0; y < 4; y++) dot(g, x * 32 + 16, y * 32 + 16, 5 + x * 0.55, "#c9c4bb"); },
 });
 
 // ---------------------------------------------------------------- scissors
@@ -93,8 +92,10 @@ function word(k: Kit, text: string, high: number, paints: string[]): void {
 function pageOf(t: Track): (x: number, z: number) => number {
   // Only the ends of the ribbon lie on paper: in the middle it hangs over the forest.
   const at: [number, number, number, number][] = []; t.paths.forEach((p, n) => { for (let i = 0; i < p.n; i += 2) { const s = i * p.step; if (n && s > 38 && s < p.length - 38) continue; const wide = p.half[i] + Math.max(p.left[i], p.right[i]), j = Math.min(p.n - 1, i + 1), low = Math.min(p.z[i], p.z[j], p.z[Math.max(0, i - 1)]) - Math.abs(p.tilt[i]) * wide; at.push([p.x[i], p.y[i], low - 0.45, wide]); } });
+  // Below the leap it stays flat for the moat, and begins to climb again where the road hides it.
+  const main = t.paths[0], gaps = t.jumps.filter((j) => !j.path && j.hole).map((j) => { const i = nearest(main, j.s + j.hole / 2); return { x: main.x[i], z: main.y[i], c: Math.cos(main.a[i]), s: Math.sin(main.a[i]), long: j.hole / 2 + 5 }; });
   return (x, z) => {
-    if (!inBook(x, z, -0.5) && inCurl(x, z) < 0.5) return DESK; let up = PAGE, most = Infinity;
+    if (!inBook(x, z, -0.5) && inCurl(x, z) < 0.5) return DESK; if (gaps.some((g) => Math.abs((x - g.x) * g.c + (z - g.z) * g.s) < g.long && Math.abs((z - g.z) * g.c - (x - g.x) * g.s) < 30)) return PAGE; let up = PAGE, most = Infinity;
     for (const [a, b, h, wide] of at) { const dx = a - x, dz = b - z; if (dx > 34 || dx < -34 || dz > 34 || dz < -34) continue; const f = Math.sqrt(dx * dx + dz * dz) - wide; if (f > 14) continue; up = Math.max(up, h - Math.max(0, f - 1) * 0.8); most = Math.min(most, h + Math.max(0, f - 1.5) * 0.7); }
     return Math.max(PAGE, Math.min(up, most));
   };
@@ -220,7 +221,7 @@ function* sea(y: Yard, c: ReturnType<typeof S>): Steps {
 }
 
 function* forest(y: Yard, high: (x: number, z: number) => number, clear: (x: number, z: number, r: number) => boolean, c: ReturnType<typeof S>): Steps {
-  const { kit: k, rnd, main } = y, inks: [string, string][] = [[BLUE, NAVY], [YELLOW, "#eba913"], [SKY, "#6fa6e4"], [RED, "#cc3420"], [BLUE, NAVY], [YELLOW, "#eba913"]];
+  const { kit: k, rnd } = y, inks: [string, string][] = [[BLUE, NAVY], [YELLOW, "#eba913"], [SKY, "#6fa6e4"], [RED, "#cc3420"], [BLUE, NAVY], [YELLOW, "#eba913"]];
   // Low trees next to the road, so that you see over them where it goes, and high ones behind.
   for (let i = 0, n = software ? 170 : 330; i < n; i++) {
     if (!(i & 7)) yield; const s = 600 + rnd() * 580, side = rnd() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 3 + rnd() ** 1.5 * 62)), f = y.free(q.x, q.z), h = high(q.x, q.z), tall = Math.min(3, 0.72 + Math.max(0, f - 4) * 0.075) * (0.85 + rnd() * 0.35); if (f < 2 + tall * 0.7 || h < PAGE - 1 || !inBook(q.x, q.z, 3) || !clear(q.x, q.z, tall * 1.7)) continue;
@@ -230,14 +231,14 @@ function* forest(y: Yard, high: (x: number, z: number) => number, clear: (x: num
   yield; for (const [s, side, off] of [[655, -1, 5], [752, -1, 6], [856, -1, 6], [930, -1, 7], [1012, 1, 4], [1048, -1, 6], [1120, -1, 7]] as const) { const q = y.at(s, side * (y.wall(s, side) + off)); if (y.free(q.x, q.z) < 2) continue; k.put(q.x, high(q.x, q.z), q.z, q.turn + Math.PI / 2, 2.1); const cat = s === 1048; card(k, side > 0 ? mirror(cat ? CAT : WOLF) : cat ? CAT : WOLF, { color: cat ? RED : INK }, { rim: 0.16, thick: 0.2 }); const e = side > 0 ? -1 : 1; if (cat) for (const x of [-0.42, 0.42]) k.ball(x, 2.75, 0.15, 0.19, { color: YELLOW, glow: 1.5 }, 1, 0); else k.ball(3.6 * e, 3.05, 0.14, 0.17, { color: YELLOW, glow: 2 }, 1, 0); }
   // The largest tree of the book does not look like one at all.
   yield; k.put(10, PAGE, 14, -0.7); card(k, [[-3, 0], [3, 0], [2.2, 13], [9, 17], [16, 15], [19, 23], [13, 31], [15, 39], [5, 43], [-3, 40], [-11, 43], [-17, 35], [-14, 27], [-19, 20], [-10, 15], [-2.2, 14]], { color: BLUE }, { rim: 0.7, thick: 0.8 }); card(k, [[-3, 0], [3, 0], [2.2, 14], [-2.2, 14]], { color: YELLOW }, { thick: 1.2 }); for (const [x, h, r] of [[-9, 24, 2.4], [2, 33, 2.8], [10, 24, 2.2], [-6, 36, 1.8], [2, 21, 1.8]]) k.round(x, h - r, 0.4, [[0, 0], [r, r], [0, r * 2]], 8, { color: RED }); k.box(0, 0, 6, 17, 5, 0.5, { color: INK }); k.board(0, 0.5, 6.3, 16, 4, c.tree, 0.2);
-  void main; y.sign(700, -1, c.tree, { w: 8, h: 2, up: 1.6, off: 1.4, glow: 0.25, pole: INK, turn: 0.4 });
+  y.sign(700, -1, c.tree, { w: 8, h: 2, up: 1.6, off: 1.4, glow: 0.25, pole: INK, turn: 0.4 });
 }
 
-function* lastPage(y: Yard, high: (x: number, z: number) => number, c: ReturnType<typeof S>): Steps {
+function* lastPage(y: Yard, c: ReturnType<typeof S>): Steps {
   const { kit: k } = y;
   // THE END, as high as houses, where the road turns for the last time.
   k.put(-424, PAGE, -56, -Math.PI / 2); word(k, "THE", 20, [RED]); k.put(-428, PAGE, -142, -Math.PI / 2); word(k, "END", 20, [BLUE]);
-  yield; const o = y.at(2052, 0); y.arch(2052, c.lap, { high: 7.6, tall: 2.2, color: RED, glow: 0.4 }); void o; void high;
+  yield; y.arch(2052, c.lap, { high: 7.6, tall: 2.2, color: RED, glow: 0.4 });
   // Hills of card inside the last bend and between the pages.
   yield; for (const [x, z, a, size, color] of [[-262, -140, 1.4, 1.7, SKY], [-236, -134, 1.75, 2.3, BLUE], [-196, -146, 1.5, 1.8, SKY], [-60, -120, 0.1, 3, SKY], [-20, -98, -0.1, 3.8, BLUE], [-78, -78, 0.05, 2.6, NAVY], [40, -20, 0.15, 3, SKY], [-206, 78, 0.5, 1.6, ROSE], [-120, 60, 0.4, 3, ROSE], [-90, 82, 0.35, 2.2, RED], [130, -30, 0, 2.4, SKY], [180, 6, -0.15, 2, BLUE]] as const) if (y.free(x, z) > size * 8) { k.put(x, PAGE, z, a, size); card(k, HILL, { color }, { rim: 0.35, thick: 0.3 }); card(k, [[1.6, 6.45], [1, 6.6], [-0.1, 5.6], [0.6, 5.2], [1.2, 5.6], [1.9, 5]].reverse() as P2[], { color: WHITE }, { thick: 0.5 }); y.taken.push({ x, z, r: size * 8 }); }
 }
@@ -255,7 +256,7 @@ function* village(y: Yard, high: (x: number, z: number) => number, clear: (x: nu
   }
 }
 
-/** Along the whole road: flowers, folded birds, words that were cut out, and fields of printed dots. */
+/** Along the whole road: flowers, bushes, folded birds and balls of paper. */
 function* scraps(y: Yard, high: (x: number, z: number) => number, clear: (x: number, z: number, r: number) => boolean): Steps {
   const { kit: k, rnd, main } = y, petals = [RED, YELLOW, BLUE, ROSE];
   for (let i = 0, n = software ? 260 : 560; i < n; i++) {
@@ -307,7 +308,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; y.stand(-50, 1, 60, { rows: 7, roof: RED, board: all.start, color: NAVY, seats: [RED, YELLOW, BLUE] }); yield; y.stand(26, 1, 36, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, WHITE, RED] }); yield; y.stand(1430, 1, 24, { rows: 5, roof: BLUE, color: NAVY, seats: [RED, YELLOW, WHITE] }); yield; y.stand(1770, 1, 36, { rows: 6, roof: RED, color: NAVY, seats: [YELLOW, BLUE, WHITE] }); yield; y.stand(2110, -1, 48, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, RED, WHITE] });
   // The title, one word after the other along the start.
   yield; for (const [text, s, off, ink] of [["ONCE", 34, 14, RED], ["UPON", 78, 14, BLUE], ["A", 122, 16, YELLOW], ["TIME", 146, 14, RED]] as const) { const q = y.at(s, -(y.wall(s, -1) + off + text.length * 7.6)); k.put(q.x, PAGE, q.z, q.turn + Math.PI / 2 - 0.45); word(k, text, 13.5, [ink]); y.taken.push({ x: q.x + 10, z: q.z + 12, r: 24 }); }
-  yield* sea(y, c); yield; castle(y, c); yield; dragon(y); yield* lastPage(y, high, c); yield* life(y); yield* village(y, high, clear); yield* forest(y, high, clear, c); yield* scraps(y, high, clear);
+  yield* sea(y, c); yield; castle(y, c); yield; dragon(y); yield* lastPage(y, c); yield* life(y); yield* village(y, high, clear); yield* forest(y, high, clear, c); yield* scraps(y, high, clear);
 
   // Every fold has a dotted line, as in a book with things to cut out, and two flags where it ends.
   yield; for (const j of y.t.jumps) { const p = y.t.paths[j.path]; for (const [s, paint] of [[j.s - j.long, WHITE], [j.s - 1.2, YELLOW]] as const) { const half = p.half[nearest(p, s)] - 0.6; for (let lat = -half; lat < half - 0.8; lat += 2) { const a = y.at(s - 0.4, lat, 0.07, p), b = y.at(s + 0.4, lat, 0.07, p), d = y.at(s + 0.4, lat + 1.1, 0.07, p), e = y.at(s - 0.4, lat + 1.1, 0.07, p); k.put(a.x, 0, a.z); const o = (v: { x: number; y: number; z: number }): V3 => [v.x - a.x, v.y, v.z - a.z]; k.quad(o(e), o(d), o(b), o(a), { color: paint, glow: 0.3 }); } }
