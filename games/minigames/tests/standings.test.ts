@@ -96,3 +96,35 @@ it("counts a shared round once each, keeping any previous wins", () => {
   expect(results[0].players.map((p) => p.wins)).toEqual([2, 1, 1]);
   expect(s.winner).toBe("0 wins the match!");
 });
+
+it("reports an abandoned borrowed round once without awarding a late ghost the win", () => {
+  const { sim, join, results } = round("behind", 2);
+  sim.single = true;
+  const ghost = join();
+  sim.leaveMatch("0"); sim.removePlayer("1");
+  sim.tick(dt); sim.tick(dt);
+  expect(results.map((r) => r.players)).toEqual([[]]);
+  expect(ghost.wins).toBe(0);
+});
+
+it("leaves team wins and the winner announcement to the team rules", () => {
+  const { sim, s, results, finish } = round("behind", 4);
+  sim.mode.teams = 2;
+  sim.toLobby(); sim.startMatch(); finish();
+  expect(results).toHaveLength(1);
+  const won = results[0].players.filter((p) => p.place === 1);
+  expect(won).toHaveLength(2);
+  const team = won[0].team;
+  expect(s.teamWins[team]).toBe(1);
+  for (const p of results[0].players) expect(p.wins).toBe(p.team === team ? 1 : 0);
+  expect(s.winner).toContain("team wins the match!");
+});
+
+it("does not grant shared wins in an endless mode", () => {
+  const { sim, s, results } = round("behind", 3);
+  sim.mode.winBy = "none";
+  s.timer = 1; sim.tick(dt);
+  expect(s.phase).toBe("playing");
+  expect(results).toHaveLength(0);
+  expect([...s.players.values()].map((p) => p.wins)).toEqual([0, 0, 0]);
+});

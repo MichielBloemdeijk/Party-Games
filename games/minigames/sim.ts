@@ -237,7 +237,11 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   tick(dt: number): void {
     const s = this.state;
     // Nobody left to finish. A ghost alone cannot win or start the next round.
-    if (s.phase === "playing" && !this.all().length) return this.toLobby();
+    if (s.phase === "playing" && !this.all().length) {
+      // A borrowed round must answer its caller, even when nobody earned a place.
+      if (this.single) this.onResult?.({ mode: s.mode, level: s.level, seconds: this.played, teams: !!this.teams, players: [] });
+      return this.toLobby();
+    }
     this.time += dt;
     this.now = this.ground();
     for (const [id, p] of s.players) {
@@ -263,7 +267,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     }
     const was = s.phase;
     this.stepPhase(dt);
-    if (was === "playing" && s.phase === "results") {
+    if (was === "playing" && s.phase === "results" && this.individualWins) {
       const round = this.all(true).filter(([, p]) => p.place === 1).map(([, p]) => p);
       const match = round.filter((p) => this.single || p.wins >= this.mode.winsNeeded);
       const best = match.length ? match : round;
@@ -300,6 +304,9 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   }
 
   // ---------------------------------------------------------------- the end
+
+  /** The core already credits everyone on a winning team. */
+  private get individualWins(): boolean { return !this.teams && this.mode.winBy !== "none"; }
 
   /** A mode with a time limit ends there, also with a complete order. */
   private get limit(): number { const t = this.mode.timeLimit; return t > 0 ? Math.min(t, this.mini.limit) : this.mini.limit; }
@@ -353,6 +360,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     // The core counts by `kos`, so the points of the result go up by at least one per place.
     let kos = -1;
     for (let i = all.length - 1; i >= 0; i--) all[i].p.kos = kos = i < all.length - 1 && same(i + 1) ? kos : Math.max(kos + 1, Math.min(60000, Math.round(all[i].p.score)));
+    if (!this.individualWins) { this.winner = all[0]?.id ?? ""; return; }
     // The core credits one winner and immediately reports the result. Credit the others first.
     const best = all.filter(({ p }) => p.place === 1).sort((a, b) => b.p.wins - a.p.wins);
     this.winner = best[0]?.id ?? "";
