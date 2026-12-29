@@ -14,7 +14,7 @@ const open = async (who: string, url: string) => {
 const host = await open("host", `${at}/${game}?host=${CODE}&as=ann${table ? `&table=${table}` : ""}`);
 await host.waitForFunction((g) => (window as any)[g]?.state?.players?.size > 0, game, { timeout: 30_000 });
 await host.evaluate(() => fetch("/practised", { method: "POST", body: JSON.stringify({ code: localStorage.getItem("ann:player"), when: "never" }) }));
-const guest = await open("guest", `${at}/j/${CODE}/${game}?as=bob${table ? `&table=${table}` : ""}`);
+const guest = await open("guest", `${at}/${game}?join=${CODE}&as=bob${table ? `&table=${table}` : ""}`);
 await guest.waitForFunction((g) => [...((window as any)[g]?.state?.players?.values() ?? [])].filter((p: any) => !p.bot).length === 2, game, { timeout: 30_000 });
 if (game === "flare") await host.evaluate(() => (window as any).flare.room.send("content", { op: "set", group: "modes", id: "campaign", key: "turnTime", value: 8 }));
 if (game === "flare") await host.evaluate(() => (window as any).flare.room.send("match", { mode: "campaign" }));

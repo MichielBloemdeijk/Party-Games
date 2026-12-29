@@ -2,7 +2,7 @@
  * What goes over a link between two pages: small packets that carry requests and sockets, as if there were a server.
  * A packet is [what, more, id (4 bytes)] and then its content. Long content goes in parts, because a data channel has a limit.
  */
-export const ASK = 1, ANSWER = 2, OPEN = 3, OPENED = 4, DATA = 5, CLOSE = 6;
+export const ASK = 1, ANSWER = 2, OPEN = 3, OPENED = 4, DATA = 5, CLOSE = 6, GO = 7;
 export interface Packet { what: number; id: number; body: Uint8Array<ArrayBuffer> }
 const HEAD = 6, PART = 16 * 1024 - HEAD, MAX = 4 * 1024 * 1024;
 const text = new TextEncoder(), read = new TextDecoder();

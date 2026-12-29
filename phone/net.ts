@@ -1,6 +1,6 @@
 // Runs before anything else on every page of the phone version. The page thinks that it talks to a server, but
 // ?host=CODE has the game itself (in a worker), and ?join=CODE talks to the phone that does.
-import { ANSWER, ASK, CLOSE, DATA, OPEN, OPENED, json, pack, parse, unpacker, type Packet } from "./frames.ts";
+import { ANSWER, ASK, CLOSE, DATA, GO, OPEN, OPENED, json, pack, parse, unpacker, type Packet } from "./frames.ts";
 import { reach, receive, type Link } from "./link.ts";
 
 const q = new URLSearchParams(location.search), hosting = q.has("host"), joining = q.get("join") ?? "";
@@ -9,6 +9,8 @@ const OURS = /^\/(play\/|(games|achievements|boards|practised|player|results)$)/
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const random = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => LETTERS[b % 32]).join("");
 
+/** What the page around the games hears: the connection came or went, somebody came in, or the host went to another game. */
+export interface LinkNews { up?: boolean; why?: string; guests?: number; go?: string }
 /** What a page inside this one uses: a round of another game, or a visit. It has a connection only through us. */
 interface Net { up(): Promise<unknown>; send(what: number, id: number, body: Uint8Array): void; next(): number; answers: Map<number, (p: Packet) => void>; sockets: Map<number, { take(p: Packet): void; end(code: number, reason: string): void; gone(): boolean }> }
 const around = ((): Net | null => { try { return window.parent === window ? null : (window.parent as { partyNet?: Net }).partyNet ?? null; } catch { return null; } })();
@@ -20,12 +22,15 @@ if (around || hosting || joining) {
   (window as { partySeen?: typeof seen }).partySeen = seen;
   const answers: Net["answers"] = around?.answers ?? new Map(), sockets: Net["sockets"] = around?.sockets ?? new Map();
   const start = hosting ? host : () => reach(joining);
+  /** For the page around the games, see shell.ts. It may start to listen later, so it finds what it missed here. */
+  const news: LinkNews[] = (window as { partyNews?: LinkNews[] }).partyNews = [];
+  const tell = (detail: LinkNews) => { news.push(detail); dispatchEvent(new CustomEvent("party-link", { detail })); };
   const upHere = (): Promise<Link> => trying ??= start().then((l) => {
-    link = l;
-    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else { const s = sockets.get(p.id); if (s?.gone()) { sockets.delete(p.id); send(CLOSE, p.id, json({ code: 1001, reason: "" })); } else s?.take(p); } });
-    l.onClose = () => { link = null; trying = null; for (const s of [...sockets.values()]) s.end(1006, ""); };
+    link = l; tell({ up: true });
+    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else if (p.what === GO) tell({ go: parse<string>(p.body) }); else { const s = sockets.get(p.id); if (s?.gone()) { sockets.delete(p.id); send(CLOSE, p.id, json({ code: 1001, reason: "" })); } else s?.take(p); } });
+    l.onClose = () => { link = null; trying = null; tell({ up: false, why: "the connection broke" }); for (const s of [...sockets.values()]) s.end(1006, ""); };
     return l;
-  }, (e) => { trying = null; throw e; });
+  }, (e) => { trying = null; tell({ up: false, why: e instanceof Error ? e.message : String(e) }); throw e; });
   const sendHere = (what: number, id: number, body: Uint8Array) => { if (link) for (const part of pack(what, id, body)) link.send(part); };
   const up = around ? around.up : upHere, send = around ? around.send : sendHere, next = around ? around.next : () => ++last;
   (window as { partyNet?: Net }).partyNet = { up, send, next, answers, sockets };
@@ -78,7 +83,7 @@ if (around || hosting || joining) {
     const { status, value } = parse<{ status: number; value: unknown }>(got.body);
     return new Response(status === 204 ? null : JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
   };
-  void up().catch((e) => console.warn("No connection yet:", e));
+  if (!around) void up().catch((e) => console.warn("No connection yet:", e));
 }
 
 /** This page has the game. A round or a visit inside it is a page of its own, and uses the one around it. */
@@ -102,11 +107,15 @@ async function host(): Promise<Link> {
     };
     worker.postMessage({ start: { address: (window as { partyAddress?: string }).partyAddress ?? location.origin, code } });
   });
+  // Everybody goes where the host goes.
+  let place = "";
+  const go = (l: Link) => { for (const b of pack(GO, 0, json(place))) l.send(b); }, count = () => dispatchEvent(new CustomEvent<LinkNews>("party-link", { detail: { guests: links.size } }));
+  (window as { partyGo?: (to: string) => void }).partyGo = (to) => { place = to; for (const l of links.values()) go(l); };
   receive(code, key, (l) => {
     const id = ++n;
-    links.set(id, l);
+    links.set(id, l); go(l); count();
     l.onData = (data) => worker.postMessage({ from: id, data }, [data]);
-    l.onClose = () => { links.delete(id); worker.postMessage({ from: id, gone: true }); };
+    l.onClose = () => { links.delete(id); count(); worker.postMessage({ from: id, gone: true }); };
   }, () => {}, () => { q.set("host", ""); location.search = String(q); });
   stayAwake();
   return ends;

@@ -16,7 +16,7 @@ const host = await open("host", `${at}/${game}?host=${CODE}&as=ann`);
 await host.waitForTimeout(5000);
 // The host may say that nobody has to practise first.
 await host.evaluate(() => fetch("/practised", { method: "POST", body: JSON.stringify({ code: localStorage.getItem("ann:player"), when: "never" }) }));
-const guest = await open("guest", `${at}/j/${CODE}/${game}?as=bob`);
+const guest = await open("guest", `${at}/${game}?join=${CODE}&as=bob`);
 await guest.waitForTimeout(5000);
 for (const [n, p] of [["host", host], ["guest", guest]] as const) {
   say(n, "banner:", await p.locator("#banner").textContent().catch(() => "?"), "| text:", (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, " ").slice(0, 300));

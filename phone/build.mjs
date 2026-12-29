@@ -1,5 +1,5 @@
 // npm run phone:build  → dist-phone, a website without a server behind it. See phone/README.md.
-import { existsSync, readFileSync, readdirSync, writeFileSync, cpSync, rmSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync, cpSync, rmSync, mkdirSync, renameSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
@@ -8,6 +8,8 @@ const out = process.env.OUT ?? "dist-phone", here = import.meta.dirname, at = (f
 if (!process.env.KEEP_PAGES || !existsSync("dist/index.html")) execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "warn"], { stdio: "inherit" });
 rmSync(out, { recursive: true, force: true }); mkdirSync(out);
 cpSync("dist", out, { recursive: true });
+// The first page is the one around the games. The normal menu is inside it.
+renameSync(`${out}/index.html`, `${out}/menu.html`);
 
 // The ship saves its journeys in files of its own, so it needs some work first.
 const NOT_YET = ["ship"];
@@ -37,8 +39,10 @@ const shared = { bundle: true, minify: !process.env.PLAIN, platform: "browser", 
 await Promise.all([
   build({ ...shared, entryPoints: { host: "phone/host.ts" }, outdir: `${out}/phone`, format: "esm", splitting: true, plugins: [swap] }),
   build({ ...shared, entryPoints: { net: "phone/net.ts" }, outdir: `${out}/phone`, format: "iife" }),
+  build({ ...shared, entryPoints: { shell: "phone/shell.ts" }, outdir: `${out}/phone`, format: "iife", external: ["/fonts/*", "*.woff2"] }),
 ]);
-for (const f of ["index.html", ...readdirSync(`${out}/games`).map((g) => `games/${g}/index.html`)]) {
+cpSync("phone/shell.html", `${out}/index.html`);
+for (const f of ["index.html", "menu.html", ...readdirSync(`${out}/games`).map((g) => `games/${g}/index.html`)]) {
   const html = readFileSync(`${out}/${f}`, "utf8");
   if (!html.includes("<head>")) throw new Error(`No head in ${f}`);
   writeFileSync(`${out}/${f}`, html.replace("<head>", `<head><script src="/phone/net.js"></script>`));
