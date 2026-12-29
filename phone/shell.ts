@@ -45,14 +45,26 @@ function ask(): void {
   input.focus();
 }
 
+/** People wait for a game anyway, so in the meantime get what every game needs. */
+let warmed = false;
+async function warm(): Promise<void> {
+  if (warmed) return;
+  warmed = true;
+  for (const f of (window as { partyWarm?: string[] }).partyWarm ?? []) { if (games) return; try { await (await fetch(f)).arrayBuffer(); } catch { return; } }
+}
+
 function open(path: string, arrived?: (path: string) => void): void {
-  root.hidden = true;
   const to = path + (as ? `${path.includes("?") ? "&" : "?"}as=${encodeURIComponent(as)}` : "");
   if (!games) {
     games = el("iframe", { id: "games", title: "Party Games", allow: "autoplay; fullscreen; gamepad; clipboard-write; screen-wake-lock" });
     games.onload = () => { games?.contentWindow?.focus(); const at = where(); if (at) arrived?.(at); };
     games.src = to;
     document.body.append(games);
+    // Nobody looks at an empty page: this one stays until the other shows something.
+    const page = games, seen = () => { clearInterval(look); page.style.visibility = ""; if (games === page) root.hidden = true; };
+    page.style.visibility = "hidden"; root.querySelectorAll("button").forEach((b) => { b.disabled = true; }); root.querySelector("h2")?.replaceChildren("Here we go…");
+    const look = setInterval(() => { if (games !== page) return clearInterval(look); try { if (page.contentDocument?.getElementById("curtain")) seen(); } catch { seen(); } }, 50);
+    page.addEventListener("load", seen, { once: true });
   } else games.contentWindow!.location.href = to;
 }
 /** Where the page inside is, without what is only for this person. */
@@ -92,6 +104,7 @@ function host(): void {
     // Back to where everybody was.
     if (again && before?.code === code) play(before.place || "/menu.html");
     function play(path: string) { open(path, (at) => { const place = inMenu(at) ? "" : at; remember(code, place); own.partyGo?.(place); }); }
+    if (!games) void warm();
   });
   // Leaving this page ends the game for everybody.
   addEventListener("beforeunload", (e) => { if (games) e.preventDefault(); });
@@ -105,7 +118,7 @@ function guest(): void {
   let again = 0;
   hear((n) => {
     if (n.wait !== undefined) { waits = n.wait; tell(); }
-    if (n.up) { linked = true; tell(); clearTimeout(again); if (!place) wait("You are in!", "The host picks a game."); }
+    if (n.up) { linked = true; tell(); clearTimeout(again); if (!place) { wait("You are in!", "The host picks a game."); setTimeout(() => { if (!place) void warm(); }, 500); } }
     if (n.up === false) {
       linked = false; tell();
       if (!place) wait("Looking for the host…", `Code ${joining}: ${n.why ?? ""}. Trying again.`);

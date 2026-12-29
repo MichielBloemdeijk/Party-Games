@@ -1,6 +1,7 @@
 // npm run phone  → shows dist-phone and is the meeting point, to try it at home. Knows nothing about games.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { extname, join, normalize } from "node:path";
 import { networkInterfaces } from "node:os";
 import { WebSocketServer } from "ws";
@@ -8,6 +9,9 @@ import { WebSocketServer } from "ws";
 const root = join(import.meta.dirname, "..", process.env.OUT ?? "dist-phone"), port = Number(process.env.PHONE_PORT ?? 8200);
 const lan = Object.values(networkInterfaces()).flat().find((a) => a.family === "IPv4" && !a.internal && /^(192\.168|10)\./.test(a.address))?.address ?? "localhost";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml" };
+/** Compressed once, and again when the file changed. That makes a game about three times as small. */
+const SMALLER = new Set([".html", ".js", ".css", ".json", ".glb"]), made = new Map();
+const small = (tag, body) => { if (!made.has(tag)) made.set(tag, gzipSync(body)); return made.get(tag); };
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://x"), join_ = /^\/j\/([A-Z2-9]{6})(\/.*)?$/.exec(url.pathname);
   // /j/CODE/splat is what friends scan. Whoever hosts may be in another game by then, so everybody starts at the front page.
@@ -16,9 +20,14 @@ const server = createServer((req, res) => {
   if (path === "/") path = "/index.html"; else if (/^\/[a-z]+$/.test(path)) path = `/games${path}/index.html`;
   const file = join(root, path);
   if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
+  const type = extname(file), { size, mtimeMs } = statSync(file), zip = SMALLER.has(type) && /\bgzip\b/.test(req.headers["accept-encoding"] ?? ""), tag = `"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}${zip ? "-z" : ""}"`;
+  const head = { "Content-Type": TYPES[type] ?? "application/octet-stream", ETag: tag, Vary: "Accept-Encoding", "Cache-Control": path.startsWith("/assets/") ? "max-age=31536000, immutable" : "no-cache" };
+  // The browser has it already.
+  if (req.headers["if-none-match"]?.includes(tag)) { res.writeHead(304, head).end(); return; }
   let body = readFileSync(file);
   if (path.endsWith(".html")) body = body.toString().replace("<head>", `<head><script>window.partyAddress="http://${lan}:${port}"</script>`);
-  res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": path.startsWith("/assets/") ? "max-age=31536000, immutable" : "no-cache" }).end(body);
+  if (zip) { body = small(`${file} ${tag}`, body); head["Content-Encoding"] = "gzip"; }
+  res.writeHead(200, { ...head, "Content-Length": Buffer.byteLength(body) }).end(body);
 });
 
 const doors = new Map(); // code → { key, host, guests }

@@ -6,6 +6,7 @@ A website where the browser of one player is the server. Nobody installs anythin
 - `npm run phone` shows it, and is the meeting point where phones find each other. Open the first page, tap Host, and let friends scan the square or type the code. `/splat?host` still opens one game without the page around it.
 - `npx tsx phone/try-flow.ts` hosts, joins and changes games with three pages.
 - `npx tsx phone/try.ts splat` lets one page host and another join, and measures it. `phone/try-round.ts party` waits for a round of another game.
+- `npx tsx phone/try-load.ts splat` says what a friend with a slow phone sees after scanning the code, and when.
 
 **How it works.** The pages and the rooms are the same as in the normal version. `net.ts` replaces `fetch` and `WebSocket` for the addresses of the game server. On the phone that hosts they go to a worker (`host.ts`) with the same rooms as the server. On the other phones they go over a WebRTC data channel to that phone. `stand-ins/` has the few parts of Node that the rooms need.
 
