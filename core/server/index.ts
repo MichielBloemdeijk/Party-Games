@@ -66,6 +66,7 @@ process.env.HOSTED_GAMES = games.join(",");
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
 const whenFile = join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "practice.json");
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r), (m) => pass(m))]));
+history.onCollection = (n) => hosts.get(tables[n.game] ?? n.game)?.hear(n);
 // A table runs in the process of its game.
 const pass = passOn({ get: (id) => hosts.get(tables[id] ?? id) });
 
@@ -108,6 +109,10 @@ app.post("/boards", express.json({ limit: "1kb" }), async (req, res) => {
   const { code, game, mode, period } = req.body ?? {}, text = (v: unknown) => (typeof v === "string" ? v.slice(0, 40) : "");
   const stats = await Promise.all([...hosts.values()].map((h) => h.stats()));
   res.json(history.boards({ game: text(game), mode: text(mode), period: PERIODS.find((p) => p === period) ?? "all" }, typeof code === "string" ? playerId(code) : "", Object.assign({}, ...stats)));
+});
+app.post("/night", async (_req, res) => {
+  const stats = await Promise.all([...hosts.values()].map((h) => h.stats()));
+  res.set("Cache-Control", "no-store").json(history.night(Object.assign({}, ...stats)));
 });
 // What you practised, and whoever wants to practise something again. On this PC you also choose when that happens.
 app.post("/practised", express.json({ limit: "1kb" }), async (req, res) => {

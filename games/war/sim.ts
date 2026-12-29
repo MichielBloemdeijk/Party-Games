@@ -283,7 +283,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const p = this.people[id];
       return { id, name: p.name, bot: p.bot, team: 0, place: first.has(i) ? 1 : 1 + first.size + rest.filter((j) => points(j) > points(i)).length, score: Math.round(points(i)), wins: this.battle ? Number(i === standing) : Number(i === emperor) + Number(i === standing), falls: 0 };
     }));
-    return { mode: this.state.mode, level: this.state.level, seconds: this.seconds, teams: false, allies: sides.filter((s) => s.people.length > 1).map((s) => s.people), players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
+    return { mode: this.state.mode, level: this.state.level, seconds: this.seconds, teams: false, betrayals: this.story.betrayals, allies: sides.filter((s) => s.people.length > 1).map((s) => s.people), players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
   }
 
   /** For the page and the ship: the names of a side. */
@@ -570,7 +570,12 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     for (const [id, i] of Object.entries(s.choices)) { const owner = s.planets[i].owner, side = war.sideOf(id); if (owner >= 0 && owner !== side && war.allied(side, owner)) count(this.story, id, "broken"); }
     const choices = { ...s.choices }, flights = war.flights(), had = s.sides.map((x) => x.stars);
     const chapter = s.chapter, host = s.host;
-    const falls = war.settle(Object.fromEntries(places.map((p) => [p.id, p.place])), dice ? 0 : this.rules.prize), done = s.chapter !== chapter || s.phase === "finale";
+    const falls = war.settle(Object.fromEntries(places.map((p) => [p.id, p.place])), dice ? 0 : this.rules.prize, (a, b, cost) => {
+      const crew = (side: number) => s.sides[side].people.filter((id) => !this.people[id].bot);
+      const by = crew(a), against = crew(b);
+      if (by.length && against.length) (this.story.betrayals ??= []).push({ by, against, cost });
+    });
+    const done = s.chapter !== chapter || s.phase === "finale";
     this.last = { game, dice, places, host, choices, flights, falls, held: s.planets.flatMap((p, i) => (p.shield ? [i] : [])), ...(level.length && { level }), gains: done ? s.sides.map((x, i) => r1(x.stars - had[i])) : null };
     if (done) this.chapterDone(id);
     for (const f of falls) this.emit({ k: "fall", ...f });

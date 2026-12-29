@@ -11,6 +11,7 @@ import { GAMES } from "../../../core/client/games.ts";
 import type { Help, HelpPart } from "../../../core/client/help.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { showPractice } from "../../../core/client/practice.ts";
+import { roundMusic } from "../../../core/client/round-music.ts";
 import { askPractice, lightAt, mirror } from "../../../core/client/session.ts";
 import { COUNT, PRACTICE } from "../../../core/shared/match.ts";
 import type { Lesson } from "../../../core/shared/practice.ts";
@@ -123,7 +124,7 @@ export class DerbyView {
     const sun = new THREE.DirectionalLight("#ffeccc", software ? 2.1 : 2.7);
     sun.position.set(0.5, 1, -0.45);
     this.scene.add(new THREE.HemisphereLight("#cfd8ff", "#7a5a9c", software ? 2.6 : 1.05), sun);
-    const menu = el("button", { className: "gh-menu", onclick: () => { needs.menu(); menu.blur(); } }, sign("menu"));
+    const menu = el("button", { className: "gh-menu", tip: { name: "Menu", key: "Esc" }, onclick: () => { needs.menu(); menu.blur(); } }, sign("menu"));
     menu.setAttribute("aria-label", "Menu");
     this.home.innerHTML = '<svg viewBox="0 0 60 44"><path d="M4 4l21 18L4 40V29l8-7-8-7Z" fill="#fff" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/><path d="M23 3l33 19-33 19 9-19Z" fill="#ffd166" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/></svg>';
     this.root.append(this.wrap, this.pins, this.home, this.knob, this.top, this.place, this.plan, this.big, this.say, this.button, this.hint, this.end, menu);
@@ -218,7 +219,7 @@ export class DerbyView {
       (this.on ? this.scene : view.scene).add(view.space);
       view.space.position.set(0, 0, 0);
       this.fresh = true; this.was.phase = "";
-      if (!this.on) { this.clear(); this.root.hidden = true; engines(0); }
+      if (!this.on) { roundMusic.update(null); this.clear(); this.root.hidden = true; engines(0); }
     }
     if (!this.on) return false;
     this.t += dt; FIRE.value = this.t;
@@ -243,7 +244,8 @@ export class DerbyView {
     this.fx.update(dt);
     this.sound();
     this.root.hidden = busy;
-    if (!busy) { this.hud(now, content.modes[state.mode]?.timeLimit || Infinity); this.guide(); if (this.lesson) this.teach(this.lesson); }
+    if (busy) roundMusic.update(null);
+    else { this.hud(now, content.modes[state.mode]?.timeLimit || Infinity); this.guide(); if (this.lesson) this.teach(this.lesson); }
     this.n.help.set(this.rules());
     this.scene.environment = view.scene.environment;
     view.heavens(dt, this.camera, this.scene);
@@ -594,6 +596,7 @@ export class DerbyView {
     } else if (this.note.parentElement !== this.top || this.top.childElementCount !== 1) this.top.replaceChildren(this.note);
     const whole = [...state.pilots.values()].filter((q) => !q.pest).length, first = [...state.pilots].find(([, q]) => q.done && q.place === 1), R = this.rust;
     const until = first ? Math.min(limit, first[1].done + R.late) : limit;
+    roundMusic.update(live && !this.lesson ? until - state.timer : null, race ? "bounce" : "drive");
     const left = Math.max(0, Math.ceil(until - state.timer));
     setText(this.note, over ? "" : !live ? (race && this.world instanceof RaceWorld ? this.world.course.name : "Scrapyard")
       : race ? (first || left < 30 ? `${left} ${left === 1 ? "second" : "seconds"} left` : "")

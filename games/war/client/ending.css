@@ -48,9 +48,11 @@
 
 /* ---- the buttons */
 #victory footer { position: absolute; z-index: 2; right: max(3vw, env(safe-area-inset-right)); bottom: max(calc(16 * var(--u)), env(safe-area-inset-bottom)); display: flex; justify-content: flex-end; gap: calc(10 * var(--u)); pointer-events: auto; }
-#victory footer button { min-height: 48px; padding: 4px calc(20 * var(--u)) 8px; display: flex; align-items: center; gap: 9px; font: 900 max(16px, calc(21 * var(--u)))/1 var(--title); white-space: nowrap; color: var(--ink); background: #fff; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); box-shadow: inset 0 calc(-5 * var(--u)) 0 #b9c4e4, 0 calc(3 * var(--u)) 0 #0b103066; transform: skewX(-8deg); transition: transform .14s var(--spring); }
-#victory footer .main { background: var(--accent); box-shadow: inset 0 calc(-5 * var(--u)) 0 #d98a1a, 0 calc(3 * var(--u)) 0 #0b103066; } #victory footer button:hover { transform: skewX(-8deg) scale(1.04); } #victory footer button:active { transform: skewX(-8deg) scale(.95); }
+:is(#victory footer, .we-ways) button { min-height: 48px; padding: 4px calc(20 * var(--u)) 8px; display: flex; align-items: center; gap: 9px; font: 900 max(16px, calc(21 * var(--u)))/1 var(--title); white-space: nowrap; color: var(--ink); background: #fff; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); box-shadow: inset 0 calc(-5 * var(--u)) 0 #b9c4e4, 0 calc(3 * var(--u)) 0 #0b103066; transform: skewX(-8deg); transition: transform .14s var(--spring); }
+#victory footer .main { background: var(--accent); box-shadow: inset 0 calc(-5 * var(--u)) 0 #d98a1a, 0 calc(3 * var(--u)) 0 #0b103066; } :is(#victory footer, .we-ways) button:hover { transform: skewX(-8deg) scale(1.04); } :is(#victory footer, .we-ways) button:active { transform: skewX(-8deg) scale(.95); }
 #victory footer:not(.ready) button { opacity: .8; }
+/* The ways out stay away from the buttons that go on. */
+.we-ways { position: absolute; z-index: 2; left: max(3vw, env(safe-area-inset-left)); top: max(calc(16 * var(--u)), env(safe-area-inset-top)); display: flex; gap: calc(10 * var(--u)); pointer-events: auto; } .we-ways:empty { display: none; } .we-end:has(~ .we-ways:not(:empty)) .we-what { visibility: hidden; }
 
 /* Who earned an achievement: with the order, and never on the winner or on what decided it. The order makes room. */
 body:has(#victory:not([hidden])) #earned { inset: max(12px, env(safe-area-inset-top)) max(3vw, env(safe-area-inset-right)) auto auto !important; translate: none; max-height: 13vh; overflow: hidden; font-family: var(--title); } body:has(#victory footer:not(.ready)) #earned, body.story #earned { visibility: hidden; }
@@ -72,8 +74,9 @@ body:has(#earned:not([hidden])) .we-side { top: calc(13vh + 26px); } body:has(#e
   .we-left { bottom: 8px; gap: 4px; } .we-end:not(.listed) .we-left { right: 90px; left: 90px; } .we-how { font-size: 14px; padding: 1px 10px 3px; } .we-titles p { font-size: 14px; padding: 1px 10px 3px; } .we-end .we-what { top: 6px; font-size: 14px; }
   body:has(#victory:not([hidden])) #earned { inset: auto auto 6px 2vw !important; width: 44vw; max-width: none; box-sizing: border-box; max-height: 21vh; } body:has(#earned:not([hidden])) .listed :is(.we-hows, .we-titles) { visibility: hidden; } body:has(#earned:not([hidden])) .we-side { top: 6px; } body:has(#earned:not([hidden])) .we-order { --row: min(44px, (100dvh - 72px - 62 * var(--u)) / var(--n) - var(--gap)); }
   #victory footer:not(.ready) { bottom: auto; top: 7px; }
-  #victory footer button { min-height: 44px; font-size: 15px; } #victory footer { bottom: 7px; }
+  :is(#victory footer, .we-ways) button { min-height: 44px; font-size: 15px; } #victory footer { bottom: 7px; } .we-ways { top: 7px; }
 }
+@media (max-width: 400px) { #victory footer { gap: 5px; } #victory footer button { font-size: 14px; padding-inline: 7px; } }
 /* Small screens have no room for the names of keys, also in a small window on a computer. */
 @media (max-aspect-ratio: 1/1), (max-height: 480px) { #victory footer kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { .we-race.done .we-row.first, .we-order .we-row, .we-own { animation: none; } }
@@ -94,3 +97,24 @@ body:has(#earned:not([hidden])) .we-side { top: calc(13vh + 26px); } body:has(#e
 #story .wide-table table { min-width: min(100%, 1100px); border-spacing: 3px; } #story .wide-table tbody th { background: none; font-size: 17px; font-weight: 800; } #story .wide-table .who { display: flex; align-items: center; gap: 7px; } #story .wide-table .who .gh-head { font-size: 20px; } #story .wide-table td { height: 38px; font-size: 18px; font-weight: 900; } #story .numbers td { background: #1c2760; } #story .numbers .top { color: var(--ink); background: #ffc94d; } #story .numbers thead th { max-width: none; font-size: 15px; color: #b9c6f7; }
 @media (max-aspect-ratio: 1/1) { #story .prizes { display: flex; flex-direction: column; gap: 10px; } #story article { flex: none; min-height: 0; padding-block: 9px 12px; } #story article b { font-size: 22px; } #story h2 { font-size: 24px; } #story article > i { width: 62px; font-size: 42px; } #story article::before { background: linear-gradient(100deg, color-mix(in srgb, var(--c, #1c2760) 62%, #1c2760) 82px, #1c2760 83px); } #story nav button { padding-inline: 8px; font-size: 16px; } #story .wide-table tbody th { background: #16205a; } }
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) { #story { padding-block: 6px; } #story nav button { min-height: 40px; font-size: 15px; } #story .prizes { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 14px; align-content: start; } #story article { min-height: min-content; padding: 7px 14px 9px 10px; gap: 0 10px; } #story article > i { width: 48px; font-size: 34px; } #story article::before { background: linear-gradient(100deg, color-mix(in srgb, var(--c, #1c2760) 62%, #1c2760) 66px, #1c2760 67px); } #story article b { font-size: 18px; } #story article .who { margin-top: 2px; font-size: 15px; } #story article .who .gh-head { font-size: 17px; } #story article p { margin-top: 2px; font-size: 13px; } #story .wide-table td { height: 28px; font-size: 15px; } #story .wide-table tbody th { background: #16205a; } }
+
+/* The camera opens tonight’s results without leaving the map. Leave the left half for the winner. */
+@media (min-aspect-ratio: 1/1) {
+  #victory footer.ready { max-width: 46vw; }
+  #victory footer.ready button { min-width: 0; justify-content: center; padding-inline: clamp(5px, .75vw, 16px); white-space: normal; text-wrap: balance; font-size: clamp(14px, 1.4vw, 22px); }
+  #victory footer.ready .night-button { flex-shrink: 0; }
+}
+@media (max-width: 1350px), (max-height: 520px) {
+  #victory footer .night-button span { display: none; }
+  #victory footer button.night-button { min-width: 44px; padding-inline: 8px; justify-content: center; }
+}
+@media (max-width: 950px) {
+  #victory footer.ready { gap: 5px; }
+  #victory footer.ready button { min-width: 0; white-space: normal; font-size: clamp(13px, 3.9vw, 16px); padding-inline: 5px; }
+  #victory footer.ready .night-button { flex: 0 0 44px; }
+  #victory footer.ready kbd { display: none; }
+}
+@media (max-width: 620px) and (min-aspect-ratio: 1/1) {
+  #victory footer.ready { gap: 3px; }
+  #victory footer.ready button { min-width: 44px; padding-inline: 3px; font-size: 14px; }
+}

@@ -115,6 +115,31 @@ describe.concurrent.each(all)("%s", (id) => {
     expect(errors).toEqual([]);
   }, 60_000);
 
+  if (id === "minigames") inOrder("the host chooses another minigame in the lobby, and then takes everybody to a big game", async ({ expect, onTestFinished }) => {
+    const device = await browser!.newContext({ hasTouch: true });
+    onTestFinished(() => device.close());
+    const { page, errors } = await visit(device, url + "/minigames?as=guide&play=sheep");
+    await calm(page, expect);
+    await page.locator("#menu button.ticket").tap();
+    // It opens where you are.
+    const games = page.locator("#menu .browse");
+    await games.locator(".set.on", { hasText: "Minigames" }).waitFor();
+    await games.locator(".game.on.here", { hasText: "Armed Sheep" }).waitFor();
+    await page.screenshot({ path: "test-results/what-do-we-play.png" });
+    await games.locator(".game", { hasText: "Magnets" }).tap();
+    // Nothing happens to the others before you press the large button.
+    expect(await page.evaluate(() => (window as any).minigames.state.mode)).toBe("sheep");
+    await games.getByRole("link", { name: "Choose" }).tap();
+    await expect.poll(() => page.evaluate(() => (window as any).minigames.state.mode)).toBe("magnets");
+    await page.locator("#menu .pick-step").first().tap();
+    await games.locator(".set", { hasText: "Big games" }).tap();
+    await games.locator(".game", { hasText: "Splat" }).tap();
+    await games.getByRole("link", { name: "Go there" }).tap();
+    // Not with the minigame of before in its address.
+    await page.waitForURL((to) => to.pathname === "/splat" && !to.searchParams.has("play"), { waitUntil: "commit", timeout: 20_000 });
+    expect(errors).toEqual([]);
+  }, 120_000);
+
   if (id === "minigames") inOrder("the practice window follows a change of game or level", async ({ expect, onTestFinished }) => {
     const device = await browser!.newContext({ hasTouch: true });
     onTestFinished(() => device.close());
@@ -142,6 +167,8 @@ describe.concurrent.each(all)("%s", (id) => {
       // The quick war has no leaders and nothing to build.
       await page.locator("#menu button.ticket").tap();
       const picker = page.locator("#menu .picker");
+      // All games come first, and then what kind of war.
+      await picker.locator(".pick-step").nth(1).tap();
       await picker.getByRole("button", { name: /^One evening/ }).tap();
       await picker.locator('.pic.on[data-id="evening"]').waitFor();
       await picker.getByRole("button", { name: "Next" }).tap();
@@ -157,9 +184,13 @@ describe.concurrent.each(all)("%s", (id) => {
         return free;
       }, { timeout: 45_000, interval: 500 }).toBeGreaterThan(6);
       // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
-      if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+      const choose = page.getByRole("button", { name: "Choose your leader" });
+      await expect.poll(async () => {
+        if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+        return choose.isVisible();
+      }, { timeout: 20_000 }).toBe(true);
       // Nobody has to choose a leader before they saw the map. The first tap only looks at one, the second button decides.
-      await page.getByRole("button", { name: "Choose your leader" }).tap();
+      await choose.tap();
       await leader.tap();
       await page.getByRole("button", { name: /^Lead with/ }).tap();
       await page.locator("#panel").waitFor({ state: "hidden" });

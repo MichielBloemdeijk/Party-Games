@@ -8,7 +8,7 @@ import { TICK_RATE } from "../../../core/shared/config.ts";
 import { joinToWatch } from "../../../core/client/long.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { volume } from "../../../core/client/audio.ts";
-import { tune } from "../../../core/client/menu-sounds.ts";
+import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
@@ -401,11 +401,9 @@ const admin = session && new Admin({ store, behaviour: false, ...session.console
 
 startSound(initTones);
 const music = new FlareMusic();
-// A hidden page draws nothing, so it can't stop the music by itself.
-document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
-addEventListener("pagehide", () => music.quiet());
+roundMusic.own(() => music.quiet());
 /** Whoever is still in the lobby hears the tune of the lobby. The big screen has no lobby. */
-const musical = () => tune.on && !document.hidden && (watch || !!state.players.get(me)?.inGame);
+const musical = () => roundMusic.allowed() && (watch || !!state.players.get(me)?.inGame);
 
 // ---------------------------------------------------------------- every frame
 
@@ -539,7 +537,8 @@ function frame(now: number): void {
   camp.render(dt);
   menu?.update(live as never, menuContent(settings), me);
   view.stars.pointer = over; view.stars.near = free && view.stars.staged < 0.1 && view.goal.d < 9 ? 1 : 0;
-  music.update(sceneOf({ phase: state.phase, round: state.round, last: mode?.finalRound ?? 0, film: replay.active ? replay.part : "", telling: holding || tale.active, stage: camp.seen?.stage ?? "" }), musical());
+  const urgent = state.phase === "playing" && !free && ((act && mode?.turnTime) || camp.planning || camp.seen?.stage === "finale");
+  music.update(sceneOf({ phase: state.phase, round: state.round, last: mode?.finalRound ?? 0, film: replay.active ? replay.part : "", telling: holding || tale.active, stage: camp.seen?.stage ?? "" }), musical(), urgent ? state.clock : 0);
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);

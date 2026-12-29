@@ -23,6 +23,10 @@ Look for the arrow and white ring to find yourself. Your partners have a coloure
 
 The left thumb walks. Tap anywhere on the right to yank once, or hold to repeat. If a partner is over the edge while your yank recharges, you can hold to pull them back as soon as it is ready. See `client/touch.ts`.
 
+## Watching on TV
+
+Open `/elastic?watch` on a second screen to see the team scores and follow a band. The camera pulls back as the partners stretch apart and dips when one of them dangles. Tap the name at the bottom to choose who to follow.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:

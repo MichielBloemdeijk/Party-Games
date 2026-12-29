@@ -4,6 +4,8 @@ All games together. Everybody fights over the planets of one galaxy, and every t
 
 **After the battle.** Open the results to trace the lead on a graph, compare match awards and check your all-time achievements. When Ship is running, choose **Prizes** and **My prizes** to visit your collection. **Back to results** takes you to the same page. A standalone Last Battle hands out match awards. War also sends keepsakes home.
 
+Tap the camera on the final standings for the [night recap](../../docs/how-it-works.md#night-recap). It includes a group photo, highlights from all games and the most expensive broken pacts.
+
 ## Playing
 
 Everything works by touch and with a mouse. Tap a planet to read about it, and tap the big button in its window to go there. Drag to move the map, and pinch or scroll to zoom, from the whole galaxy down to the houses on one planet. Zooming goes to where you point. Double tap a planet to fly right up to it, and again to go back. Twist with two fingers or drag with the right mouse button to turn the map. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu. The first time, three drawings tell how it works, and a new war starts with a short flight that ends at your home.
@@ -45,7 +47,7 @@ Everything that you choose or order is white: the fleet, its lanes and the fligh
 
 ## Only the last battle
 
-**Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away. For the first 22 seconds (`SHIELD` in `spec.ts`) every planet that belongs to somebody has a shield, so everybody can look around and take a free one. Two arrows show the first orders. Without any planet your ship can land anywhere, not only next to it. When an act ends early, ships on their way to a planet that vanishes turn around.
+**Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away. **Main menu** takes only you out, and the host can take everybody back to the **Lobby**. For the first 22 seconds (`SHIELD` in `spec.ts`) every planet that belongs to somebody has a shield, so everybody can look around and take a free one. Two arrows show the first orders. Without any planet your ship can land anywhere, not only next to it. When an act ends early, ships on their way to a planet that vanishes turn around.
 
 **Practice.** Before your first battle there is a small map with your ship and one weak planet next to it. Tap your ship and then that planet. Once you took it you got it, and from then on the other side plays too. After that there is 3, 2, 1, and the real battle begins. At the end of a whole war practice comes right before the last battle, only when somebody in that war never did it, and the war stands still meanwhile. Whoever knows the battle gets the card with **Practise first** on it instead, and time to look at the map (`countdown` of a battle, 12 seconds in a war).
 
@@ -113,7 +115,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `worlds.ts` | What kind of world a planet is and its two colours, the same on the map, in a round and in the result |
 | `client/recap.ts`, `client/reveal.ts` | What a round changed, one planet at a time on the map |
 | `client/cards.ts`, `client/pictures/` | The pictures, faces and what a choice costs. A picture has the name of what it is about, and [comes from Blender](../../art/cards/README.md) |
-| `client/tips.ts` | More about something: on hover, or when you hold a finger on it |
+| [Shared hints](../../core/client/tooltip.ts) | Hover, focus or hold to read more. A tap also works on readouts. |
 | `client/fleets.ts` | Fleet symbols, counts, formations and flight times in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 
