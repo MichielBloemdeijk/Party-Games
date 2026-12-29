@@ -116,7 +116,13 @@ export function fill(root: object, kept: Kept, land?: Land): string[] {
   const reuse = (now: unknown, ok: (o: object) => boolean): object | null => { if (now === null || typeof now !== "object" || used.has(now) || (now !== root && !ok(now))) return null; used.add(now); return now; };
   const build = (id: number, n: Node, now: unknown, path: string): void => {
     switch (n.k) {
-      case "f": made[id] = now; if (now === undefined) bad.push(path); return;
+      case "f": {
+        // Something made during the match, such as a bot, can hold on to what the simulation has itself, such as its dice.
+        const name = path.slice(path.lastIndexOf(".") + 1), own = root as Record<string, unknown>;
+        made[id] = now ?? (typeof own[name] === "function" ? (...a: unknown[]) => (own[name] as (...a: unknown[]) => unknown)(...a) : undefined);
+        if (made[id] === undefined) bad.push(path);
+        return;
+      }
       case "w": made[id] = now; return;
       case "l": made[id] = land?.parts.get(n.at); if (!made[id]) bad.push(`${path}: no class for ${n.at}`); return;
       case "t": { made[id] = new TYPED[n.c](unb64(n.v).buffer); return; }

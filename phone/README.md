@@ -16,6 +16,7 @@ A website where the browser of one player is the server. Nobody installs anythin
 
 **When the page of the host is loaded again,** or was closed. `again.ts` writes all rooms to the database of the browser every few seconds, and when the host leaves. `keep.ts` does that for any game: it copies everything that hangs on the simulation, and fills a new one with it. The rooms get the same id, so everybody comes back to where they were. "Go on with your last game" on the first page does the same, for two hours.
 - `npx tsx phone/try-keep.ts` keeps every game halfway through a match, goes on in another process, and checks that both do exactly the same.
+- `MODE=jackpot npx tsx phone/try-keep.ts golf` does it for another mode. That one differs: its bots choose a new hole to aim for, because the game keeps those in a WeakMap, and nobody can look inside one.
 - `npx tsx phone/try-again.ts crumble` and `phone/try-gone.ts` do it with real pages.
 - A new kind of object in the rules that is not data, a class, a Map or a Set is listed by `try-keep.ts` as odd or missing.
 
