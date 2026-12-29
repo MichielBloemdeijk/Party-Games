@@ -7,7 +7,7 @@ import { WHEN } from "./lessons.ts";
 import { Records, openPane } from "./records.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "./character.ts";
 import { go, home, pilot, world } from "./curtain.ts";
-import { GAMES, joinNow, stillOf } from "./games.ts";
+import { GAMES, joinNow, roundImage, stillOf } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { Lounge, type Someone } from "./lounge.ts";
@@ -145,7 +145,7 @@ export class Menu {
     this.normal = opts.store.defaultContent();
     world(GAMES[opts.game].image);
     this.wardrobe = new Wardrobe((p) => act.profile(p), () => { menuSounds.ready(); this.turn(""); });
-    this.picker = new Picker({ mode: (id) => act.match({ mode: id }), level: (id) => act.match({ level: id }), travel: (id) => this.travel(id), done: () => this.turn("") }, opts.pickerLabels);
+    this.picker = new Picker({ mode: (id) => act.match({ mode: id }), level: (id) => act.match({ level: id }), travel: (id, mode) => this.travel(id, mode), done: () => this.turn("") }, opts.pickerLabels);
     void name;
     const part = (id: string, tag: "div" | "nav" | "footer" = "div") => (this.parts[id] = { box: el(tag, { className: `part ${id}` }), key: "" }).box;
     const out = opts.back ?? { label: "Main menu", act: home };
@@ -171,7 +171,9 @@ export class Menu {
     const rules = openPane;
     steer({
       root: () => (!this.visible || !document.getElementById("admin")?.hidden ? null : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
-      first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
+      first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
+      way: (w) => (this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
+      turn: (d) => { if (this.page === "match" && !invited() && !rules()) this.picker.games?.turn(d); },
       back: () => { if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
     });
     // The first time can fail, for example while the game is still starting.
@@ -190,7 +192,7 @@ export class Menu {
   }
 
   /** Another page over the lobby or in the pause menu. */
-  private turn(page: Page): void { if (page === this.page) page = ""; this.page = page; this.sure = ""; this.root.dataset.page = page; this.lounge?.dress(page === "dress"); if (page === "match") this.picker.open(); if (page && document.body.classList.contains("steered")) setTimeout(() => this.root.querySelector<HTMLElement>(page === "match" ? ".match .pic.on" : page === "host" ? ".host button" : page === "settings" ? ".you button" : ".look.on")?.focus()); }
+  private turn(page: Page, came = false): void { if (page === this.page) page = ""; this.page = page; this.sure = ""; this.root.dataset.page = page; this.lounge?.dress(page === "dress"); if (page === "match") this.picker.open(came); if (page && document.body.classList.contains("steered")) setTimeout(() => (page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(page === "host" ? ".host button" : page === "settings" ? ".you button" : ".look.on"))?.focus()); }
 
   private part(id: string, key: unknown, build: () => (Node | string)[]): void {
     const p = this.parts[id], k = JSON.stringify(key);
@@ -211,7 +213,13 @@ export class Menu {
     } }, this.sure === label ? "Sure? Press again" : label);
   }
   /** Everybody goes to another game, the host first. */
-  private travel(id: string): void { menuSounds.launch(); try { sessionStorage.setItem("pick", id); } catch { /* private browsing */ } this.act.lobby?.({ go: id }); setTimeout(() => go(GAMES[id].href, GAMES[id].name, GAMES[id].image), 120); }
+  /** On the way to another game. The lobby of this one goes on for a moment, and has nothing to say about that. */ private leaving = false;
+  private travel(id: string, mode = ""): void {
+    menuSounds.launch(); this.leaving = true; const g = GAMES[id], image = mode ? roundImage(`${id}/${mode}`) : g.image, name = g.rounds?.[mode]?.name ?? g.name;
+    // Whoever chose only the game goes on choosing there.
+    if (!mode) try { sessionStorage.setItem("pick", id); } catch { /* private browsing */ }
+    this.act.lobby?.({ go: id }); setTimeout(() => go(mode ? `${g.href}${g.href.includes("?") ? "&" : "?"}play=${mode}` : g.href, name, image), 120);
+  }
 
   /** The floor moves on, also when the game has nothing new to tell. */
   private frame = (): void => {
@@ -384,7 +392,7 @@ export class Menu {
         levels: Object.entries(content.levels).map(([id, l]): Choice => ({ id, name: l.name, about: (l as { about?: string }).about ?? "", image: stillOf(this.opts.game, "places", id), draw: () => levelMap(l) })) }));
     }
     // Everybody came along to this game: whoever chose it goes on choosing.
-    if (lobby && self.host && this.lounge) { let pick = ""; try { pick = sessionStorage.getItem("pick") ?? ""; if (pick) sessionStorage.removeItem("pick"); } catch { /* private browsing */ } if (pick === this.opts.game && (Object.keys(content.modes).length > 1 || Object.keys(content.levels).length > 1)) this.turn("match"); }
+    if (lobby && self.host && this.lounge && !this.leaving) { let pick = ""; try { pick = sessionStorage.getItem("pick") ?? ""; if (pick) sessionStorage.removeItem("pick"); } catch { /* private browsing */ } if (pick === this.opts.game && (Object.keys(content.modes).length > 1 || Object.keys(content.levels).length > 1)) this.turn("match", true); }
   }
 }
 const PLUS = '<path d="M9 2.500h6V9h6.500v6H15v6.500H9V15H2.500V9H9z"/>';

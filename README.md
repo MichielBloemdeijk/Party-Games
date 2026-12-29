@@ -28,7 +28,7 @@ Friends on the same network scan the code in the main menu or the lobby with the
 - **No time for a war?** Last Battle under One game is only the end of one, in about five minutes. A war that you saved waits until you go back.
 - **Watch on TV.** Open `/?watch` on a big screen, or pick the TV icon in the main menu. Choose a channel to watch without taking a seat. In Party, War and Flare the screen follows the players into the next game and back. When you see **Auto**, tap it to choose who the camera follows. **Channels** takes you back to the list.
 - **Every game has its own lobby**, and all can be played at the same time. The main menu shows who is where, and brings you back to where you were.
-- **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
+- **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, or does nothing for a minute in the lobby, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
 - **The lobby is a place.** Everybody who joins walks around in it while you wait, by tapping the ground or with WASD. You can wave, dance, cheer, jump and bump into each other.
 - **Menus work by touch, mouse, keyboard and controller.**
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.

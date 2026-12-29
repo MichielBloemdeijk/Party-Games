@@ -30,6 +30,8 @@ export class Victory {
   private readonly left = el("div", { className: "we-left" });
   private readonly side = el("div", { className: "we-side" });
   private readonly foot = el("footer");
+  /** The ways out, in the corner. */
+  private readonly ways = el("nav", { className: "we-ways", ariaLabel: "Leave" });
   private readonly end = el("div", { className: "gh-end we-end" });
   private readonly shot: Shot = { left: 0, right: 1, top: 0, feet: 1 };
   private hero?: Triumph;
@@ -39,8 +41,9 @@ export class Victory {
   private first: Someone[] = []; private others: Someone[] = [];
   private leader = -1; private said = 0;
 
-  constructor(private open: (page: Page) => void, private map: () => void, private again: () => void) {
-    const gh = el("div", { id: "gh" }, this.race, this.end, this.foot);
+  /** `lobby` takes everybody back to the lobby, and `leave` only you to the main menu. */
+  constructor(private open: (page: Page) => void, private map: () => void, private again: () => void, private lobby: () => void, private leave: () => void) {
+    const gh = el("div", { id: "gh" }, this.race, this.end, this.ways, this.foot);
     this.root.append(gh);
     this.root.addEventListener("click", (e) => { if (!(e.target as Element).closest("button")) this.skip(); });
     // Whoever does something reads this page, so it does not turn by itself any more.
@@ -212,6 +215,7 @@ export class Victory {
   private buttons(): void {
     const { watch, battle } = this.told!;
     this.foot.classList.toggle("ready", this.act === "list");
+    this.ways.replaceChildren(...(watch || this.act !== "list" ? [] : [el("button", { onclick: this.leave }, "Main menu"), ...(this.host ? [el("button", { onclick: this.lobby }, "Lobby")] : [])]));
     if (watch) { this.foot.replaceChildren(); return; }
     if (this.act !== "list") { this.foot.replaceChildren(tagged(el("button", { onclick: () => this.skip() }, "Skip"), "S")); return; }
     this.foot.replaceChildren(

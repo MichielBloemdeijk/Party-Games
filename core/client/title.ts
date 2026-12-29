@@ -8,12 +8,11 @@ import { Records, openPane } from "./records.ts";
 import { COLORS } from "./character.ts";
 import { go, pilot, raise } from "./curtain.ts";
 import { $, el, setText, toast } from "./dom.ts";
-import { GAMES, count, overview } from "./games.ts";
+import { GAMES, count, overview, OWN } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import type { Place } from "./party-planet.ts";
-import { OWN } from "./places.ts";
 import { becomePlayer, playerCode, save, saved } from "./player.ts";
 import { steer } from "./steer.ts";
 import { TitleScene } from "./title-scene.ts";
@@ -101,7 +100,7 @@ const cog = el("button", { className: "candy round", ariaLabel: "Settings", oncl
 const watchChannel = { className: "candy round tv", ariaLabel: "Watch on TV", tip: "Watch on TV", onclick: () => { location.assign("/?watch"); } };
 const tv = el("button", watchChannel,
   icon('<path fill-rule="evenodd" d="M5 4h14a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-5v1h3v2H7v-2h3v-1H5a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Zm0 3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H5Zm5 1 6 3.5-6 3.5Z"/>'));
-const browser = new Browser({ show: (list, i, at) => scene?.pick(list, i, at), enter: enterPick, party: () => enterIf("party"), back: () => { menuSounds.back(); show("home"); } });
+const browser = new Browser({ show: (list, i, at) => scene?.pick(list, i, at), enter: enterPick, back: () => { menuSounds.back(); show("home"); } });
 function enterPick(p: Pick): void { if (now && !now.games[p.room]) { toast("Not running on this computer"); return; } menuSounds.launch(); go(p.href, p.name, p.image); }
 if (scene) scene.onMachine = (steps, go) => browser.step(steps, go); else browser.root.classList.add("flat");
 
