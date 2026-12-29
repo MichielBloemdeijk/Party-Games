@@ -7,6 +7,7 @@ import { el } from "./dom.ts";
 import type { Coat, Tab, Touched } from "./dressing.ts";
 import { menuSounds } from "./menu-sounds.ts";
 import { portrait } from "./portraits.ts";
+import { explain } from "./tooltip.ts";
 
 export interface Dressed { name: string; color: number; skin: string }
 const svg = (d: string) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = d; return s; };
@@ -58,7 +59,7 @@ export class Wardrobe {
     this.swipe();
     this.root.append(el("label", { className: "player-name" }, this.name, svg('<path d="M3 16L15 4l5 5L8 21l-6 1zm13-13 2-2q1-1 2 0l3 3q1 1 0 2l-2 2z"/>')),
       el("div", { className: "rack" }, el("nav", { className: "tabs" }, ...this.tabs), this.brush, this.strip),
-      el("div", { className: "end" }, el("button", { className: "candy round dice", ariaLabel: "Surprise me", title: "Surprise me", onclick: () => this.dice() }, svg(DICE)), el("button", { className: "candy gold done", onclick: done }, "Done")));
+      el("div", { className: "end" }, el("button", { className: "candy round dice", ariaLabel: "Surprise me", tip: { name: "Surprise me", text: "Try a random outfit and colour." }, onclick: () => this.dice() }, svg(DICE)), el("button", { className: "candy gold done", onclick: done }, "Done")));
   }
   /** A mouse drags the row along as well, and the wheel turns it. */
   private swipe(): void {
@@ -109,7 +110,7 @@ export class Wardrobe {
     for (const card of this.list()) {
       let c = this.cards.get(card.id);
       if (!c) { const img = el("img", { alt: "", draggable: false }), b = el("button", { className: `look${card.paint ? " pot" : ""}${card.flag ? " flag" : ""}` }, img, ...(card.paint ? [] : [el("span", {}, card.label)])); if (card.paint) b.style.setProperty("--c", card.paint); this.cards.set(card.id, (c = { b, img, want: "" })); this.strip.append(b); }
-      const { b, img } = c; b.onclick = card.act; b.ariaLabel = card.label; select(b, card.on); b.disabled = !!card.by; if (card.paint) b.title = card.label;
+      const { b, img } = c; b.onclick = card.act; b.ariaLabel = card.label; select(b, card.on); b.disabled = !!card.by; if (card.paint) explain(b, card.label);
       const who = card.by ? { color: COLORS[card.by.color], skin: card.by.skin } : card.skin ? { color, skin: card.skin } : null, want = who ? who.color + text(who.skin) : "";
       if (want !== c.want) { c.want = want; const mine = c; if (!who) img.removeAttribute("src"); else void portrait(who.color, who.skin, card.whole).then((url) => { if (url && mine.want === want) img.src = url; }); }
     }

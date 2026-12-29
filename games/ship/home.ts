@@ -8,6 +8,7 @@ import { PLACES, dirOf, heightOf, type PlaceDef } from "./places.ts";
 import { both, towards } from "./pose.ts";
 import type { Keep } from "./saves.ts";
 import { Home, Note, Piece, type Fx, type Placing, type Player, type ShipState } from "./schema.ts";
+import { SHOWCASE, credit, earned, fromWar, isAward, type Progress } from "./showcase.ts";
 import type { Rules } from "./spec.ts";
 import { clean, plain, readSticker, stick, type StickerData } from "./stickers.ts";
 
@@ -57,7 +58,7 @@ const places = new WeakMap<Home, { key: string; place: HomePlace }>();
 /** What there is to walk on, bump into and use on a home. Made again when something changed. */
 export function placeOf(id: string, h: Home): HomePlace {
   const key = `${h.rev},${h.slot},${h.name},${h.pieces.size}`, old = places.get(h);
-  if (old?.key === key) return old.place;
+  if (old?.key === key && (!id || id === old.place.id)) return old.place;
   const base = shape(h.seed), name = h.name ? `the planet of ${h.name}` : "a planet", place: HomePlace = { ...base, ...spotOf(h.slot), id, on: HOME + h.slot, name, hello: `Welcome to ${name}.`, ground: "#7fb069", look: MIDDLE, solids: [], uses: [], can: [], pads: [] };
   const high = (v: Vec) => Math.hypot(...v) - heightOf(place, ...unit(v));
   for (const [k, p] of h.pieces) {
@@ -134,6 +135,12 @@ function room(h: Home, what: string, from: number): Vec {
   return around(Math.PI, 12, fire);
 }
 
+/** A bench by the fire for the planet's display. With no bench left, find a clear patch of grass. */
+export function displayBench(h: Home): Piece {
+  const seat = [...h.pieces.values()].find((p) => p.what === "gardenbench");
+  return seat ?? stand({ what: "gardenbench", u: room(h, "gardenbench", 3), to: placeOf("", h).look }, shape(h.seed));
+}
+
 // ---------------------------------------------------------------- what a war tells
 
 /** Something that happened in a war, for the planet of everybody in `who`. `n` is a name that is never used again, so telling it twice does no harm. */
@@ -153,10 +160,10 @@ function readNews(o: unknown): News | null {
 
 type SavedPiece = Placing & { id: number; on?: boolean; words?: string };
 interface Snap { pieces: SavedPiece[]; stickers: (StickerData & { id?: string; who: string })[] }
-interface SavedHome extends Snap { v: 1; name: string; color: number; seed: number; next: number; names: Record<string, string>; flag: [by: string, name: string, color: number, art: number]; notes: { by: string; text: string; art: number }[]; unread: boolean; heard: string[]; fresh: number }
+interface SavedHome extends Snap { progress: Progress; display: string[]; v: 1; name: string; color: number; seed: number; next: number; names: Record<string, string>; flag: [by: string, name: string, color: number, art: number]; notes: { by: string; text: string; art: number }[]; unread: boolean; heard: string[]; fresh: number }
 interface Index { v: 1; n: number; list: Record<string, { name: string; color: number; seen: number }> }
 /** What everybody does not have to see. */
-interface Yard { next: number; heard: string[]; /** New things from wars since the owner was here. */ fresh: number; before: Snap[]; stuck: Map<string, string[]>; bot: boolean; names: Record<string, string>; used: Map<number, number>; sang: Map<string, number> }
+interface Yard { progress: Progress; next: number; heard: string[]; /** New things from wars since the owner was here. */ fresh: number; before: Snap[]; stuck: Map<string, string[]>; bot: boolean; names: Record<string, string>; used: Map<number, number>; sang: Map<string, number> }
 
 export interface HomeHost {
   readonly state: ShipState; readonly rules: Rules; readonly rng: () => number; readonly store?: Keep;
@@ -165,6 +172,7 @@ export interface HomeHost {
   /** Out of any glove, and with empty hands. */
   loosen(id: string, p: Player): void;
   person(id: string): boolean;
+  album(id: string): void;
   /** What a cuckoo clock shouts. */
   cuckoo(): string;
   /** Seconds since the start. */
@@ -222,10 +230,11 @@ export class Homes {
       slot = this.homes.get(idle)!.slot;
       this.close(idle);
     }
-    const h = new Home(), saved = bot ? null : this.read(store?.read(`home-${id}`)), y: Yard = { next: 1, heard: [], fresh: 0, before: [], stuck: new Map(), bot, names: {}, used: new Map(), sang: new Map() };
+    const h = new Home(), saved = bot ? null : this.read(store?.read(`home-${id}`)), y: Yard = { progress: {}, next: 1, heard: [], fresh: 0, before: [], stuck: new Map(), bot, names: {}, used: new Map(), sang: new Map() };
     Object.assign(h, { slot, seed: saved?.seed ?? seedOf(id), name: p?.name || saved?.name || this.index.list[id]?.name || "", color: p?.color ?? saved?.color ?? this.index.list[id]?.color ?? 0 });
     this.yards.set(id, y);
     if (saved) this.fill(id, h, y, saved); else for (const q of plant(h.seed)) h.pieces.set(String(y.next++), q);
+    credit(y.progress, fromWar(h));
     h.rev = 1;
     this.homes.set(id, h);
     return h;
@@ -269,6 +278,24 @@ export class Homes {
     else if (h.unread) this.host.say(id, "There is mail on your planet.");
   }
 
+  /** The owner alone receives these counts. Visitors see the chosen models, even when the owner is away. */
+  awards(id: string, gains: Progress): Progress {
+    const y = this.yards.get(id);
+    if (!y || y.bot) return {};
+    if (credit(y.progress, gains)) this.save(id);
+    return { ...y.progress };
+  }
+  private display(id: string, award: unknown, on: unknown): boolean {
+    const h = this.homes.get(id), y = this.yards.get(id);
+    if (!h || !y || !isAward(award) || typeof on !== "boolean" || !earned(y.progress, award)) return false;
+    const { kind } = SHOWCASE[award];
+    if (on) h.display.set(kind, award);
+    else if (h.display.get(kind) === award) h.display.delete(kind);
+    else return false;
+    this.save(id);
+    return true;
+  }
+
   // ---------------------------------------------------------------- keeping
 
   private snap(h: Home): Snap {
@@ -278,7 +305,7 @@ export class Homes {
   private pack(id: string): SavedHome {
     const h = this.homes.get(id)!, y = this.yards.get(id)!, s = this.snap(h), names: Record<string, string> = {};
     for (const q of [...s.stickers.map((k) => k.who), ...[...h.notes].map((k) => k.by)]) names[q] = this.host.state.names.get(q) ?? y.names[q] ?? "";
-    return { v: 1, name: h.name, color: h.color, seed: h.seed, next: y.next, ...s, names, flag: [h.flagBy, h.flagName, h.flagColor, h.flagArt], notes: [...h.notes].map((q) => ({ by: q.by, text: q.text, art: q.art })), unread: h.unread, heard: y.heard, fresh: y.fresh };
+    return { progress: y.progress, display: [...h.display.values()], v: 1, name: h.name, color: h.color, seed: h.seed, next: y.next, ...s, names, flag: [h.flagBy, h.flagName, h.flagColor, h.flagArt], notes: [...h.notes].map((q) => ({ by: q.by, text: q.text, art: q.art })), unread: h.unread, heard: y.heard, fresh: y.fresh };
   }
   private last = new Map<string, SavedHome>();
   private save(id: string): void { if (this.yards.get(id)?.bot === false) this.host.store?.write(`home-${id}`, () => (this.homes.has(id) ? this.pack(id) : this.last.get(id))); }
@@ -288,7 +315,10 @@ export class Homes {
     if (!isObject(o) || !Array.isArray(o.pieces)) return null;
     const list = <T>(v: unknown, f: (q: Record<string, unknown>) => T | null, most: number): T[] => (Array.isArray(v) ? v : []).slice(0, most).flatMap((q) => { const r = isObject(q) ? f(q) : null; return r ? [r] : []; }), whole = (v: unknown, most = 65534) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most ? (v as number) : 0), flag = Array.isArray(o.flag) ? o.flag : [];
     const pieces = list(o.pieces, (q) => { const p = readPiece({ ...q, out: false }, undefined, true); return p && whole(q.id) ? { ...p, id: q.id as number, ...(q.on === false ? { on: false } : {}), ...(typeof q.words === "string" ? { words: q.words.slice(0, 240) } : {}) } : null; }, MOST + FROM_WARS + 10);
+    const progress: Progress = {};
+    if (isObject(o.progress)) credit(progress, o.progress);
     return {
+      progress, display: Array.isArray(o.display) ? o.display.filter(isAward) : [],
       v: 1, name: text(o.name, 24), color: whole(o.color, 99), seed: whole(o.seed), next: Math.max(whole(o.next), 1 + Math.max(0, ...pieces.map((p) => p.id))), pieces,
       stickers: list(o.stickers, (q) => { const s = readMark(q); return s && typeof q.who === "string" ? { ...s, who: q.who } : null; }, 500), names: isObject(o.names) ? (o.names as Record<string, string>) : {},
       flag: [text(flag[0], 80), text(flag[1], 24), whole(flag[2], 99), whole(flag[3])], notes: list(o.notes, (q) => (typeof q.by === "string" ? { by: q.by, text: text(q.text, NOTE_LENGTH), art: whole(q.art) } : null), NOTES), unread: o.unread === true,
@@ -304,6 +334,8 @@ export class Homes {
     [h.flagBy, h.flagName, h.flagColor, h.flagArt] = s.flag;
     for (const q of s.notes) h.notes.push(Object.assign(new Note(), q));
     h.unread = s.unread;
+    y.progress = s.progress;
+    for (const key of s.display) if (isAward(key) && earned(y.progress, key)) h.display.set(SHOWCASE[key].kind, key);
   }
   /** Sticks a sticker, and gives it a number. */
   private put(owner: string, h: Home, y: Yard, who: string, s: StickerData): string { return stick(h, owner, who, s, String(y.next++), this.host.rules); }
@@ -341,6 +373,7 @@ export class Homes {
       h.words.set(key, [news.title, news.text, news.icon ?? ""].join("\n"));
     }
     y.fresh = Math.min(99, y.fresh + 1);
+    if (credit(y.progress, fromWar(h)) && this.host.person(id)) this.host.album(id);
     this.changed(id);
     if (this.host.person(id)) this.host.say(id, `New on your planet: ${m.new} ${news.k === "law" || news.k === "prize" ? `"${news.title}"` : news.title}.`);
   }
@@ -382,6 +415,7 @@ export class Homes {
 
   /** Everything that somebody does with a planet. Null means that this is about a ship. */
   order(id: string, p: Player, o: Record<string, unknown>): boolean | null {
+    if (o.k === "display") return p.alive && !p.bot && this.display(id, o.award, o.on);
     if (o.k === "mine") { this.wake(id); this.greet(id); return null; }
     if (o.k === "planet") return typeof o.id === "string" && !!p.alive && this.visit(id, o.id);
     const place = homeAt(this.host.state, p.on);

@@ -226,14 +226,8 @@ body.touch #hud #feed { font-size: 14px; } body.touch #feed div:nth-last-child(n
 .storm-key .gh-sign:first-child { font-size: 22px; }
 .storm-key .gh-sign:last-child { color: var(--bolt); }
 #tip { bottom: calc(var(--bar, 0px) + 10px); pointer-events: none; }
-body:has(#fl-hint:not([hidden])) #tip { visibility: hidden; }
-#fl-hint { position: fixed; z-index: 9999; pointer-events: none; box-sizing: border-box; width: max-content; max-width: min(320px, 100vw - 16px); padding: 12px 15px; border: 2px solid #9985f5; border-radius: 14px; background: #1b123deF; box-shadow: 0 4px 0 #090722, 0 8px 26px #05031c88; color: #fff; font: 700 15px/1.3 var(--title); }
-#fl-hint > * { display: block; }
-#fl-hint b { font-size: 19px; }
-#fl-hint strong { color: #86ffd5; }
-#fl-hint span { color: #e1dcff; margin-top: 5px; }
-#fl-hint.short { max-width: calc(100vw - 16px); padding: 6px 13px; } #fl-hint.short span { display: none; } #fl-hint.short :is(b, strong) { display: inline; font-size: 15px; } #fl-hint.short strong { margin-left: 9px; }
-#fl-hint em { margin-top: 6px; color: var(--bolt); font-style: normal; }
+html:has(#game-tip:not([hidden])) #tip { visibility: hidden; }
+body:has(#coach:not([hidden])) ~ #game-tips { display: none; }
 @media (max-width: 1050px) {
   #bar .items:is(.n8,.n9) .item > b { font-size: clamp(9px, 1.1vw, 12px); }
   #bar .wallet { padding-inline: 12px; }
@@ -264,7 +258,6 @@ body:has(#fl-hint:not([hidden])) #tip { visibility: hidden; }
   #bar .items:is(.n8,.n9) .item { min-height: 52px; }
   #bar .item.on { transform: translateY(-3px); }
   #bar .acts .end { flex-direction: row; }
-  #fl-hint { padding: 7px 12px; font-size: 13px; }
 }
 @media (max-width: 700px) and (max-height: 520px) {
   #helm .storm-key { position: absolute; top: 48px; left: -44px; }

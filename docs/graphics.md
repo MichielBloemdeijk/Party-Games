@@ -21,14 +21,16 @@ studio.resize(innerWidth, innerHeight, phone);
 studio.pace(milliseconds); studio.look(x, y, z, 14); studio.render(dt);
 ```
 
+- On Max, glass and metal reflect a snapshot of the sky, including its clouds. The key light and a long strip of light catch the edges. For a changing sky, use `studio.rig.set(look, false)` between snapshots and `studio.rig.set(look)` at a change of scene.
 - The rig rebuilds its last reflected sky after WebGL restores the context. Space also repaints its sky and cloud textures. Call `studio.dispose()` when retiring a studio so it stops listening. Games with other static render targets must repaint those too.
 - Make the renderer with `antialias: false`. The film does that itself.
 - `studio.set("night")` changes everything at once. `LOOKS` in `light.ts` has all colours, and `GRADES` in `film.ts` how the picture is coloured.
 - It gets lighter by itself when frames come late, on phones, and without a graphics card. Draw a round spot below everybody when `studio.shadows` is false.
+- On Max, the film reads nearby depth samples to shade the ground where objects touch it. This effect can switch off when frames come late. Keep the shadow area in `studio.look` close to the play area so feet still cast a clear shadow.
 - `studio.film.depth` is how much stays sharp around the focus, in metres.
 - Make lamps brighter than white (`new THREE.Color("#ffd58a").multiplyScalar(2.5)`, or `emissiveIntensity`). Only those glow.
 
-Many lamps cost two draw calls. They are not real light, but they do light up the floor:
+Many lamps cost two draw calls. They brighten a round patch of floor. On Max a glint inside that patch moves as the camera moves. Set `floor` to the height of the ground, or use `pool: 0` for a light over a gap.
 
 ```ts
 const lamps = new Lamps(20); scene.add(lamps.obj);
@@ -46,7 +48,9 @@ scene.add(trees("round", [{ x: 4, z: -6, size: 1.2 }]), rocks([{ x: 2, z: 3 }]),
 feet.clear(); feet.add(player.x, 0, player.z); // every frame: grass bends away
 ```
 
-`depthAt(x, z)` is how deep the water is there, and below 0 on land. Trees are `round`, `tall`, `pine`, `bush` or `hedge`. Water is as dark as the light around it. Give it `lamps: [{ x, y, z, color }]` and each gets a long glint, and give the ground next to it `wet: y` in `surface`. `thin(scene, 0.5)` leaves out half of the grass. `wind` and `cloudShade` in `shade.ts` are for everything together.
+`depthAt(x, z)` is how deep the water is there, and below 0 on land. Trees are `round`, `tall`, `pine`, `bush` or `hedge`. Water is as dark as the light around it. On Max it picks up the haze at the horizon and a streak of sunlight on the waves. Give it `lamps: [{ x, y, z, color }]` and each gets a long glint, and give the ground next to it `wet: y` in `surface`.
+
+`thin(scene, 0.5)` leaves out half of the grass. `wind` and `cloudShade` in `shade.ts` are for everything together. In bright daylight, clouds shade the ground, grass and trees as they drift. A positive `cloudShade.value` sets the strength for a stage. Reset it to 0 when leaving the stage.
 
 ## Town: `town.ts`
 
@@ -90,6 +94,10 @@ Fire leaves a mark that stays until the next round: `const burnt = new Scorch(ro
 
 ## One draw call for a character: `weld.ts`
 `weld(rig, kind)` melts body, helmet, hat, cape and eyes into one mesh with cloth, gloss and seams. Its shadow comes from a rough copy, and `simple(true)` uses fewer corners on a small screen. `lighter(geo, small)` does the same for a model that is there many times. With `own: color` the lower half of a hat gets the colour of the player.
+
+The lights on the glass follow the curve of each helmet. `ModernBody.pose` picks an expression for a hit, a fall or a cheer. Set `expression` on a pose to tell a different story. A game with its own animation mixer can call `body.face.update(dt, "wink")` instead. The available expressions are in `face.ts`. After welding, only the part of the mesh with the lights changes. This works on Low too.
+
+In the lobby, a wave gets a wink, a bump a surprised look and a short frown. On the podium the winner gets stars in their eyes. These movements stay in the picture and leave the rules alone.
 
 Make `through.visible` true and a character shows as one flat colour where something solid stands in front of it. In a minigame that happens by itself. A stage where hiding is the game sets `outlines = false`.
 

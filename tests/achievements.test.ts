@@ -255,3 +255,23 @@ test("a history from before achievements keeps everything", () => {
   expect([h.find(ann)?.name, h.matches().map((m) => [m.id, m.players.length]), earned(h.add({ k: "progress", game: "crumble", list: [{ player: ann, name: "Ann", color: 1, id: "leap", title: "Leap", about: "Dash", times: 1, goal: 1 }] })).length]).toEqual(["Ann", [[7, 1]], 1]);
   h.close();
 });
+
+test("rooms can follow completed badges across games without seeing partial progress", () => {
+  const h = new History(":memory:"), updates: News[] = [];
+  onTestFinished(() => h.close());
+  h.onCollection = (n) => updates.push(n);
+  const player = { k: "player", id: ann, game: "gallery", name: "Ann", skin: "viking", color: 2, cls: "" } as const;
+  const badge = { player: ann, name: "Ann", color: 2, id: "gravity", title: "Gravity", about: "Fall", goal: 5, times: 5 };
+  h.report(player);
+  h.report({ k: "progress", game: "crumble", list: [badge, { ...badge, player: bob, id: "other" }] });
+  h.report({ k: "progress", game: "splat", list: [{ ...badge, times: 4 }] });
+  expect(updates).toEqual([]);
+  h.report({ ...player, collection: true });
+  const first = { k: "collection", game: "gallery", player: ann, list: [{ game: "crumble", id: "gravity" }] };
+  expect(updates).toEqual([first]);
+  h.report({ k: "progress", game: "splat", list: [badge, { ...badge, id: "jump" }] });
+  h.report({ k: "progress", game: "splat", list: [badge] });
+  expect(updates).toEqual([first, { ...first, list: [...first.list, { game: "splat", id: "gravity" }, { game: "splat", id: "jump" }] }]);
+  h.report({ ...player, id: cat, collection: true });
+  expect(updates.at(-1)).toEqual({ ...first, player: cat, list: [] });
+});

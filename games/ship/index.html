@@ -34,6 +34,9 @@
   <div id="menu" hidden></div>
   <div id="toast" role="status"></div>
   <aside id="admin" hidden></aside>
-  <script type="module" src="/games/ship/client/main.ts"></script>
+  <script type="module">
+    if (new URLSearchParams(location.search).has("watch")) import("/games/ship/client/watch.ts");
+    else import("/games/ship/client/main.ts");
+  </script>
 </body>
 </html>

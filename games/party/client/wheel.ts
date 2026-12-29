@@ -1,6 +1,6 @@
 import { el } from "../../../core/client/dom.ts";
 import { sign } from "../../../core/client/game-signs.ts";
-import { tick } from "../../../core/client/law-sounds.ts";
+import { wheel } from "./sounds.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import type { Seen } from "../schema.ts";
 
@@ -39,7 +39,7 @@ export function drawWheel(s: Seen, holder: HTMLElement): (progress: number) => v
     disc.style.rotate = `${turn}turn`;
     const now = progress === 1 ? s.won : edges.findIndex((edge) => edge > (1 - turn % 1) % 1);
     if (now !== previous) {
-      tick();
+      if (progress < 1) wheel("pin", progress);
       key.children[previous]?.classList.remove("lit");
       key.children[now]?.classList.add("lit");
       previous = now;

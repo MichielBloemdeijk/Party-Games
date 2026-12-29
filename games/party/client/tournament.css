@@ -1,0 +1,177 @@
+/* A second way into Party, on the same ticket as the normal lobby. */
+#menu .open-tournament { --c: #6853e8; }
+#menu .open-tournament .gh-sign { font-size: 1.25em; color: var(--sun); }
+#menu .what:has(.open-tournament:not([hidden])) { gap: 15px; }
+@media (min-width: 900px) and (min-height: 661px) and (max-height: 850px) {
+  #menu .what:has(.open-tournament:not([hidden])) .ticket .art { height: clamp(68px, 55vh - 315px, 130px); }
+  #menu .what:has(.open-tournament:not([hidden])) .crew { padding: 6px 12px 8px; }
+  #menu .what:has(.open-tournament:not([hidden])) .crew > b { margin-bottom: 4px; }
+}
+@media (max-width: 899px) and (min-height: 521px) {
+  #menu .open-tournament { min-height: 42px; margin-bottom: 6px; font-size: 16px; }
+}
+@media (max-width: 380px) and (min-height: 521px) and (max-height: 680px) {
+  #menu .what:has(.open-tournament:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+  #menu .what:has(.open-tournament:not([hidden])) .ticket { grid-template: "name" auto "where" auto "em" auto / minmax(0, 1fr); justify-items: center; padding: 6px; text-align: center; }
+  #menu .what:has(.open-tournament:not([hidden])) .ticket .art { display: none; }
+  #menu .what:has(.open-tournament:not([hidden])) .ticket b { padding: 0; font-size: 14px; }
+  #menu .what:has(.open-tournament:not([hidden])) .ticket span { font-size: 11px; padding: 0; }
+  #menu .what:has(.open-tournament:not([hidden])) .ticket em { font-size: 11px; padding: 4px 8px; border-width: 2px; }
+  #menu .open-tournament { margin: 0; font-size: 13px; padding: 5px; flex-direction: column; }
+  #menu .open-tournament .gh-sign { font-size: 2em; }
+}
+@media (max-height: 520px) {
+  #menu .open-tournament { min-height: 40px; padding: 5px 8px; gap: 5px; font-size: 13px; }
+  #menu .what:has(.open-tournament:not([hidden])) { gap: 10px; }
+}
+@media (max-height: 390px) {
+  #menu .what:has(.open-tournament:not([hidden])) .ticket .art { display: none; }
+}
+
+/* One shared ticket. The games, teams and saved presets occupy the left half.
+   The playlist stays in view on the right, or gets its own tab on a phone. */
+.tourney::backdrop { background: #0c0629ab; }
+.tourney { width: min(1120px, 96vw); height: min(850px, 94dvh); max-width: 100%; max-height: 100%; margin: auto;
+  padding: 0; border: 4px solid var(--ink); border-radius: 28px; background: #302077; color: white; box-shadow: 0 8px 0 var(--ink), 0 18px 50px #09042499; }
+.tourney[open] { display: grid; grid-template: "head head" auto "tabs list" auto "browse list" minmax(0, 1fr) "foot foot" auto / minmax(0, 1.25fr) minmax(368px, 1fr); overflow: hidden; }
+.tourney header, .tourney footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 22px 20px; }
+.tourney header { grid-area: head; background: #5431ba; border-bottom: 4px solid var(--ink); box-shadow: inset 0 3px #ffffff42; }
+.tourney :is(h1, h2), .tourney footer b { margin: 0; font: 400 26px/1 var(--fat); text-transform: uppercase; color: var(--cream); }
+.tourney h1 { margin-right: auto; font-size: clamp(26px, 4vw, 48px); text-shadow: 0 .07em 0 var(--ink); -webkit-text-stroke: .13em var(--ink); paint-order: stroke fill; }
+.tourney header span { font-size: 16px; font-weight: 750; }
+.tourney footer { grid-area: foot; border-top: 4px solid var(--ink); background: #1b1240; }
+.tourney footer p:empty, .tourney header span:empty { display: none; }
+.tourney footer b { font-size: 21px; }
+.tourney footer button { flex: none; font-size: 24px; }
+.tourney section { min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #9c8ae2 transparent; padding: 16px 20px 24px; }
+.tourney section > * + * { margin-top: 12px; }
+.tourney .browser { grid-area: browse; }
+.tourney .playlist { grid-area: list; background: #211552; border-left: 3px dashed #7661c4; }
+.tourney nav { grid-area: tabs; display: flex; gap: 6px; padding: 12px 18px 2px; }
+.tourney button:not(.candy), .tourney input, .tourney select { min-width: 0; min-height: 44px; padding: 6px 12px; border: 2px solid var(--ink); border-radius: 12px; font: 750 15px/1.15 system-ui, sans-serif; background: #5139ad; color: #fff; }
+.tourney button:not(.candy) { box-shadow: inset 0 2px #ffffff24, inset 0 -3px #0002; }
+.tourney nav:has(> button:only-child) { display: none; }
+.tourney nav button:not(.candy) { flex: 1; font: 400 19px/1 var(--fat); text-transform: uppercase; }
+.tourney button[aria-pressed=true]:not(.candy) { background: var(--sun); color: var(--ink); }
+.tourney button.remove { background: #9b2e68; }
+.tourney button:not(.candy):disabled { opacity: .46; cursor: default; }
+.tourney input { flex: 1; background: #1a1046; font-size: 16px; }
+.tourney input::placeholder { color: #c9bff2; }
+.tourney .filters, .tourney .row, .tourney .controls { display: flex; gap: 6px; align-items: center; }
+.tourney .note2 { color: #e4dfff; }
+.tourney :is(.row, .round-row) > b:not(.number), .tourney .row > p { overflow-wrap: anywhere; flex: 1; min-width: 0; }
+.tourney .row > b { font-size: 17px; }
+.tourney :is(.player, .preset) { background: #20134f; padding: 8px 12px; border-radius: 16px; gap: 10px; }
+.tourney .player img { width: 44px; border-radius: 12px; background: #5034a5; }
+.tourney .row small { display: block; color: #c9bff2; font-size: 13px; }
+.tourney select { border-left: 13px solid var(--team); min-width: 110px; }
+.tourney select:disabled { opacity: 1; appearance: none; }
+.tourney .controls button { min-width: 42px; }
+.tourney .browser .controls button { flex: 1; padding-inline: 5px; }
+
+/* Use the original game art as the add button. Marks count repeats. */
+.tourney .catalogue { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 10px; }
+.tourney .catalogue button:not(.candy) { display: flex; flex-direction: column; position: relative; padding: 0 0 8px; overflow: hidden; text-align: left; border: 3px solid var(--ink); border-radius: 16px; background: #231653; }
+.tourney .catalogue img { display: block; width: 100%; aspect-ratio: 1.95; object-fit: cover; border-bottom: 3px solid var(--ink); }
+.tourney .catalogue b { margin: 7px 10px; font: 400 16px/1.1 var(--fat); text-transform: uppercase; }
+.tourney .catalogue small { margin: auto 10px 0; font-size: 13px; color: #cec3ff; }
+.tourney .catalogue :is(i, strong) { position: absolute; top: 6px; padding: 2px 6px; border: 2.5px solid var(--ink); border-radius: 10px; background: var(--mint); color: var(--ink); font: 900 17px/1.25 system-ui, sans-serif; }
+.tourney .catalogue i { right: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; font-size: 24px; line-height: 1; }
+.tourney .catalogue strong { left: 6px; background: var(--sun); }
+.tourney .catalogue button:has(strong) { border-color: var(--sun); }
+.tourney .catalogue > p { grid-column: 1 / -1; }
+
+/* Selected order, with the playable rounds numbered again after a veto. */
+.tourney .empty { display: grid; justify-items: center; gap: 14px; padding: 40px 10px; font-size: 18px; text-align: center; }
+.tourney .empty .gh-sign { font-size: 68px; color: var(--sun); rotate: -9deg; }
+.tourney .round-row { display: flex; align-items: center; gap: 9px; padding: 8px; border-radius: 16px; background: #3a2882; }
+.tourney .round-row .number { display: grid; place-items: center; width: 32px; height: 38px; flex: none; border: 2px solid var(--ink); border-radius: 8px; background: var(--cream); color: var(--ink); font: 400 18px/1 var(--fat); rotate: -4deg; }
+.tourney .round-name { min-width: 0; flex: 1; font-size: 16px; line-height: 1.18; overflow-wrap: anywhere; }
+.tourney .round-name small { display: block; color: var(--sun); font-weight: 750; }
+.tourney .round-row.skipped { background: #512350; }
+.tourney .skipped .number { background: #ff90ba; }
+.tourney .skipped .round-name b { text-decoration: line-through; color: #e1ccdf; }
+.tourney .skipped .round-name small { color: #ffc2d8; }
+.tourney .round-row .controls { gap: 4px; }
+.tourney .round-row button { padding: 4px 7px; }
+.tourney .round-row button:not([aria-pressed]) { font-size: 21px; }
+@media (max-width: 820px), (max-height: 545px) {
+  .tourney { height: 100dvh; width: 100vw; border: 0; border-radius: 0; }
+  .tourney header, .tourney footer { padding: 8px max(12px, env(safe-area-inset-right)) 13px max(12px, env(safe-area-inset-left)); gap: 10px; }
+  .tourney header { padding-top: max(8px, env(safe-area-inset-top)); }
+  .tourney footer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .tourney h1 { font-size: 24px; }
+  .tourney header span { text-align: right; font-size: 13px; }
+  .tourney h2 { font-size: 20px; }
+  .tourney footer b { font-size: 16px; }
+  .tourney footer p { font-size: 12px; }
+  .tourney footer .candy { font-size: 17px; padding: 6px 12px; max-width: 48%; min-height: 48px; }
+  .tourney section { padding: 9px max(12px, env(safe-area-inset-right)) 14px max(12px, env(safe-area-inset-left)); }
+  .tourney section > * + * { margin-top: 8px; }
+  .tourney nav { padding: 8px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); gap: 4px; }
+  .tourney nav button:not(.candy) { padding-inline: 2px; font-size: clamp(13px, 3.8vw, 17px); }
+  .tourney :is(.filters,.row) button { padding-inline: 8px; min-width: 42px; }
+  .tourney .catalogue { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+}
+@media (max-width: 820px) {
+  .tourney[open] { grid-template: "head" auto "tabs" auto "content" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); }
+  .tourney .browser, .tourney .playlist { grid-area: content; border: none; }
+  .tourney .playlist h2 { display: none; }
+}
+@media (max-width: 460px) {
+  .tourney .round-row:has(.remove) { flex-wrap: wrap; }
+  .tourney .round-row:has(.remove) .controls { width: 100%; }
+  .tourney .round-row:has(.remove) button { flex: 1; }
+  .tourney .filters { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .tourney .filters input { grid-column: 1 / -1; }
+  .tourney .row.preset { gap: 6px; padding: 8px; }
+  .tourney .preset button { font-size: 14px; }
+  .tourney footer b { font-size: clamp(13px, 4vw, 16px); }
+}
+@media (max-height: 410px) {
+  .tourney header { padding-block: 4px 8px; }
+  .tourney footer { padding-block: 5px 10px; }
+  .tourney .candy { min-height: 40px; }
+  .tourney nav { padding-top: 4px; }
+  .tourney .tap-hint, .tourney .catalogue small { display: none; }
+  .tourney .catalogue { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
+  .tourney .catalogue button:not(.candy) { display: grid; grid-template-columns: 56px 1fr; min-height: 65px; padding: 0 29px 0 0; align-items: center; }
+  .tourney .catalogue img { height: 100%; aspect-ratio: auto; border: 0; }
+  .tourney .catalogue b { margin: 6px; font-size: 13px; overflow-wrap: anywhere; }
+  .tourney .catalogue i { top: 50%; translate: 0 -50%; right: 3px; width: 25px; height: 25px; font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tourney .candy.gold::after { animation: none; }
+}
+
+/* The stage shows team scores alongside the individual pillars. */
+.team-scores { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin: max(8px, 1.3vh) auto 0; }
+.team-scores > div { display: flex; gap: .45em; align-items: center; padding: .25em .6em; background: #1b144c; color: white; font: 800 clamp(15px, 2.8vmin, 32px)/1.12 var(--title); border: 3px solid var(--ink); border-left: .55em solid var(--team); border-radius: .4em; }
+.team-scores .mine { background: white; color: var(--ink); }
+.team-scores strong { font-size: 1.2em; }
+.team-scores span { color: #86ffa7; }
+.team-scores .mine span { color: #196c33; }
+.tag[data-team]::after { display: block; content: attr(data-team); font: 800 1em/1 var(--title); }
+.prizes .gh-line-up:has(.team-heads) { grid-template-columns: calc(var(--row) * .8) auto 1fr calc(var(--row) * 1.5); }
+.prizes .team-heads { display: flex; }
+.prizes .team-heads .gh-head + .gh-head { margin-left: -.34em; }
+.prizes .team-heads:has(:nth-child(5)) .gh-head { font-size: calc(var(--row) * .45); }
+.cup-preview { width: min(94vw, 1350px); text-align: center; }
+.cup-preview .schedule { display: flex; justify-content: center; gap: 1.2vw; margin-block: 4vh 2vh; }
+.cup-preview .schedule > div { width: min(22%, 32vh); background: #352580; border: 4px solid var(--ink); border-radius: 18px; overflow: hidden; }
+.cup-preview .schedule img { width: 100%; aspect-ratio: 1.6; object-fit: cover; }
+.cup-preview .schedule b { display: block; padding: .5em; font: 400 clamp(14px, 2.7vmin, 40px)/1.1 var(--fat); text-transform: uppercase; }
+.cup-preview .note2 { margin: 8px; color: var(--sun); font-size: clamp(14px, 2.6vmin, 32px); }
+.cup-preview .team-scores div { flex-wrap: wrap; justify-content: center; }
+@media (max-height: 520px), (max-width: 720px) {
+  .team-scores { gap: 3px; margin-top: 5px; }
+  .team-scores > div { font-size: 13px; padding: 3px 6px; gap: 4px; }
+  .team-scores strong { font-size: 15px; }
+  #dock .close { text-align: center; }
+}
+
+#menu .cup-schedule:empty, #menu:has(.cup-schedule:not(:empty)) :is(.match .picker, .what .crew, .ticket .art i) { display: none; }
+#menu .cup-schedule { max-height: 100%; padding: 18px; overflow-y: auto; }
+#menu .cup-schedule ol { margin: 14px 0 0; padding: 0; list-style-position: inside; }
+#menu .cup-schedule li { padding: .5em .7em; color: var(--cream); font: 750 17px/1.2 system-ui, sans-serif; }
+#menu .cup-schedule li.current { border-radius: 12px; background: var(--sun); color: var(--ink); }

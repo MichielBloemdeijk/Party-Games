@@ -216,7 +216,7 @@ function bike(g: THREE.Object3D, n: number): void { const c = mat(["#3fa7a0", "#
 /** Behind the windows of the shops there are shelves with things, lamps and somebody who works late. */
 function shops(m: THREE.Material): void {
   patch(m, { key: "shops", end: `if (vKind.x < .5 && vWall.y < 2.3) {
-    vec2 q = vWall.xy; float s = vKind.y, e = length(fwidth(q)), x = q.x, y = q.y - .35, shelf = floor(y / .55), cell = floor(x / .3), h = rnd(vec2(cell + s, shelf)), fx = abs(fract(x / .3) - .5) * .3, fy = mod(y, .55);
+    vec2 q = vWall; float s = vKind.y, e = length(fwidth(q)), x = q.x, y = q.y - .35, shelf = floor(y / .55), cell = floor(x / .3), h = rnd(vec2(cell + s, shelf)), fx = abs(fract(x / .3) - .5) * .3, fy = mod(y, .55);
     float thing = step(.25, h) * smoothstep(e, -e, max(fx - .06 - .07 * fract(h * 7.), fy - .16 - .26 * fract(h * 13.))), board = smoothstep(.05 + e, .05, fy), post = smoothstep(.05 + e, .03, abs(fract(x / 1.5) - .5) * 1.5), lamp = smoothstep(.5, 0., length(vec2(fract(x / 1.5) - .25, (y - 1.75) * .8)));
     vec3 g = totalEmissiveRadiance; float k = .16 + .3 * smoothstep(0., 1.8, y) + 1.1 * lamp; vec3 tint = .5 + .5 * cos(6.28 * (fract(h * 5.) + vec3(0., .33, .67)));
     vec3 o = g * k * mix(vec3(1.), tint * .35 + .1, thing * .85) * (1. - .75 * board) * (1. - .9 * post); outgoingLight += o - g; totalEmissiveRadiance = o; }` });

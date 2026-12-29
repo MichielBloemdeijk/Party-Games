@@ -3,7 +3,9 @@ import { software } from "../../../core/client/device.ts";
 import { dice } from "../../../core/client/nature.ts";
 import { WORLD, WORLD_AT, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { surface, type Surface, type SurfaceOptions } from "../../../core/client/surface.ts";
-import type { Field } from "../level.ts";
+import { CRATE, type Field } from "../level.ts";
+import { braceKey } from "../scenery.ts";
+import { squareOf } from "../squares.ts";
 import type { Solid } from "../solids.ts";
 import type { LevelDef } from "../spec.ts";
 import { Bits, FLOOR, NONE, corrugated, wedge, bevel, puck } from "./bits.ts";
@@ -119,7 +121,8 @@ export class Builder {
       put("paint", corrugated(w - 0.28, h - 0.2), u, y + h / 2, v + b * (Z - 0.02), color, b > 0 ? 0 : Math.PI);
       if (b < 0 || plain) put("paint", corrugated(d - 0.28, h - 0.2), u + b * (X - 0.02), y + h / 2, v, color, (b * Math.PI) / 2);
     }
-    put("paint", bevel(w - 0.06, 0.06, d - 0.06, 0.02), u, y + h - 0.031, v, light);
+    // The roof lies a bit lower than the frame around it: two faces at the same height flicker.
+    put("paint", bevel(w - 0.06, 0.06, d - 0.06, 0.02), u, y + h - 0.045, v, light);
     if (plain) return;
     // The doors.
     for (const b of [-1, 1]) {
@@ -135,15 +138,19 @@ export class Builder {
     for (let c = 0; c < k; c++) for (let a = 0; a < n; a++) for (let b = 0; b < m; b++) { const p = ((a + 0.5) / n - 0.5) * W, q = ((b + 0.5) / m - 0.5) * D; out.push({ u: along ? p : q, v: along ? q : p, y: s.z0 + (c * high) / k, w: along ? W / n : D / m, d: along ? D / m : W / n, h: high / k }); }
     return out;
   }
+  readonly braces = new Map<number, { color: string; hide(gone: boolean): void }>();
   /** A wooden box with a frame and a slanted plank on each side. */
   crate(s: Solid, color: string, dark: string): void {
-    const h = s.z1 - s.z0, w = s.w, t = 0.12;
+    const h = s.z1 - s.z0, w = s.w, t = CRATE.trim, cell = squareOf(this.f, s.x, s.y), wood = this.of("wood");
     this.on("wood", s, bevel(w - 0.08, h - 0.04, w - 0.08, 0.02), 0, h / 2, 0, color);
     for (const a of [-1, 1]) {
       for (const b of [-1, 1]) this.on("wood", s, bevel(t, h, t, 0.02), a * (w / 2 - t / 2), h / 2, b * (w / 2 - t / 2), dark);
       for (const y of [t / 2, h - t / 2]) { this.on("wood", s, bevel(w - t * 2, t, 0.09, 0.02), 0, y, a * (w / 2 - 0.045), dark); this.on("wood", s, bevel(0.09, t, w - t * 2, 0.02), a * (w / 2 - 0.045), y, 0, dark); }
       const long = Math.hypot(w - t * 2, h - t * 2), tilt = Math.atan2(h - t * 2, w - t * 2);
-      this.on("wood", s, bevel(long, t, 0.06, 0.02), 0, h / 2, a * (w / 2 - 0.045), dark, 0, 0, tilt); this.on("wood", s, bevel(0.06, t, long, 0.02), a * (w / 2 - 0.045), h / 2, 0, dark, 0, tilt);
+      const x = wood.removable(() => this.on("wood", s, bevel(0.06, t, long, 0.02), a * (w / 2 - 0.045), h / 2, 0, dark, 0, tilt));
+      const y = wood.removable(() => this.on("wood", s, bevel(long, t, 0.06, 0.02), 0, h / 2, a * (w / 2 - 0.045), dark, 0, 0, tilt));
+      this.braces.set(braceKey(cell, a > 0 ? 0 : 2), { color: dark, hide: x });
+      this.braces.set(braceKey(cell, a > 0 ? 1 : 3), { color: dark, hide: y });
     }
   }
   /** A slope: a flat top on a body, with sides in another colour. */
@@ -158,7 +165,7 @@ export class Builder {
     const h = s.z1 - s.z0, along = s.w >= s.d, W = along ? s.w : s.d, D = along ? s.d : s.w, turn = along ? 0 : Math.PI / 2, at = (name: Stuff, g: THREE.BufferGeometry, p: number, y: number, q: number, c: string) => this.on(name, s, g, along ? p : q, y, along ? q : p, c, turn);
     if (step) { const n = Math.round(W / step); for (let i = 0; i < n; i++) at(top, bevel(W / n - 0.025, 0.1, D, 0.02), ((i + 0.5) / n - 0.5) * W, s.z1 - 0.05, 0, this.tone(color, (this.rnd() - 0.5) * 0.07)); }
     else at(top, bevel(W, 0.1, D - 0.16, 0.02), 0, s.z1 - 0.05, 0, color);
-    for (const b of [-1, 1]) at("paint", bevel(W, h - (step ? 0.1 : 0), 0.12, 0.02), 0, s.z0 + (h - (step ? 0.1 : 0)) / 2, b * (D / 2 - 0.06 - (step ? 0.12 : 0)), beam);
+    for (const b of [-1, 1]) at("paint", bevel(W, h - (step ? 0.1 : 0.012), 0.12, 0.02), 0, s.z0 + (h - (step ? 0.1 : 0.012)) / 2, b * (D / 2 - 0.06 - (step ? 0.12 : 0)), beam);
     const n = Math.max(1, Math.round(W / 1.4)); for (let i = 0; i <= n; i++) at("paint", bevel(0.1, h - 0.14, D - 0.3, 0.02), (i / n - 0.5) * (W - 0.12), s.z0 + (h - 0.14) / 2, 0, beam);
   }
   /** Loose pieces of rope or cable that hang between points. */

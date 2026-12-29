@@ -5,7 +5,7 @@ import { qrImage } from "./qr.ts";
 /** The address for friends with its square code. A tap makes both as large as the screen, to hold up to somebody. */
 export function invite(url: string): HTMLButtonElement {
   const short = url.replace(/^https?:\/\//, ""), code = () => { const q = qrImage(url); return q ? [q] : []; };
-  return el("button", { className: "share", ariaLabel: `Friends join at ${short}`, onclick: () => {
+  return el("button", { className: "share", tip: "Show the QR code to friends on the same WiFi.", ariaLabel: `Friends join at ${short}`, onclick: () => {
     menuSounds.press();
     const text = el("strong", {}, short), shut = () => { menuSounds.back(); box.remove(); dispatchEvent(new Event("layer")); };
     const box: HTMLElement = el("div", { className: "scrim over", onclick: (e) => { if (e.target === box) shut(); } }, el("div", { className: "plate2 bigqr" }, el("h2", { className: "fat" }, "Friends join here"), ...code(), text,

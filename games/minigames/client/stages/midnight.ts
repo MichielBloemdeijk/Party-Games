@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { Ribbon } from "../../../../core/client/effects.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS, Lamps } from "../../../../core/client/light.ts";
 import { dice, land, trees } from "../../../../core/client/nature.ts";
@@ -307,7 +308,7 @@ export class MidnightStage extends Stage {
       case "nudge": play("boo", 0.5, 1.5); F.flash(f.x, f.y, 1.1, "#cfe0ff", 0.3); F.burst(f.x, 1, f.y, 10, "#cfe0ff", { speed: 4, up: 4, size: 0.18 }); break;
       case "plant": play("chip", 0.5, 0.7); this.after(0.36, () => { night("shut", 0.6); for (const t of this.k.state().things.values()) if (t.kind === "rocket") F.dust(t.x, t.y, 5, { color: "#eef4ff", speed: 2.6, size: 0.4 }); if (f.a) { F.shake(0.35); this.tracks.mark(0, 0, 1.1, 1.1, 0, 0.9); } }); break;
       case "toss": a?.hero.act("throw"); night("toss", mine ? 1 : near * 0.4, 0.9 + Math.random() * 0.3); break;
-      case "snowed": a?.hero.act("hit"); if (a) a.flash = 0.7; night("snow", mine ? 1 : near * 0.8, 0.8); F.burst(f.x, 1.1, f.y, 14, "#f6faff", { speed: 4.5, up: 3, size: 0.16, life: 0.5 }); F.smoke(f.x, 1.1, f.y, 3, "#ffffff", { speed: 1.6, up: 0.6, size: 0.5, life: 0.35, alpha: 0.8 }); if (mine) { F.shake(0.25); navigator.vibrate?.(40); } break;
+      case "snowed": a?.hero.act("hit"); if (a) a.flash = 0.7; night("snow", mine ? 1 : near * 0.8, 0.8); F.burst(f.x, 1.1, f.y, 14, "#f6faff", { speed: 4.5, up: 3, size: 0.16, life: 0.5 }); F.smoke(f.x, 1.1, f.y, 3, "#ffffff", { speed: 1.6, up: 0.6, size: 0.5, life: 0.35, alpha: 0.8 }); if (mine) { F.shake(0.25); buzz(40); } break;
       case "clonk": play("wall", near * 0.7, 1.7); break;
       case "splat": night("snow", near * 0.6, 1.1 + Math.random() * 0.3); F.burst(f.x, 0.7, f.y, 12, "#f2f7ff", { speed: 3.6, up: 2.6, size: 0.17, life: 0.5 }); F.dust(f.x, f.y, 3, { color: "#eef4ff", speed: 2 }); this.tracks.mark(f.x, f.y, 0.3, 0.3, 0, 0.6); break;
     }

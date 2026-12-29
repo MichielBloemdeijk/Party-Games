@@ -54,3 +54,21 @@
   #card:has(.places) .news { margin: 0; font-size: 13px; }
   #card[hidden] { display: none; }
 }
+
+/* Keep the live map clear when the big screen is a phone or tablet. */
+body.watch #sides { max-height: calc(100dvh - 28px); }
+body.watch #card { max-width: calc(100vw - 24px); }
+@media (max-width: 1080px), (max-height: 520px) {
+  body.watch #hud #top { left: 50%; right: auto; translate: -50% 0; height: auto; display: block; min-width: 0; max-width: 48vw; padding: 5px 16px 8px; white-space: normal; }
+  body.watch #hud #top b { font-size: 19px; }
+  body.watch #hud #top span { display: block; font-size: 13px; }
+  body.watch #hud #sides { width: min(22vw, 212px); max-width: none; font-size: 14px; }
+  body.watch .mark, body.watch .mark b, body.watch .mark .army { font-size: 14px; }
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  body.watch #hud #top { width: calc(100vw - 14px); max-width: none; }
+  body.watch #hud #sides { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 10px) / 3); width: auto; left: 7px; right: 7px; padding-inline: 0; top: max(86px, calc(env(safe-area-inset-top) + 82px)); }
+  body.watch #sides button { min-width: 0; gap: 4px; padding: 3px 4px; }
+  body.watch #sides .face { width: 20px; height: 20px; flex: none; }
+  body.watch #sides b { margin-left: auto; }
+}

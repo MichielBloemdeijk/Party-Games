@@ -3,23 +3,49 @@ import { ROUND_OVER } from "../shared/round.ts";
 import type { Trip } from "../shared/trip.ts";
 import { $, el } from "./dom.ts";
 import { GAMES, overview } from "./games.ts";
-import { roomOf } from "./session.ts";
+import { joinInTime, roundGone } from "./join.ts";
+import { roomOf, roundOver } from "./session.ts";
 
 // For the pages of long games, which play rounds of other games and can be shown on a big screen.
+
+// A nested round can own keyboard focus. Let its replay or camera picker consume Escape first.
+if (parent !== window && new URLSearchParams(location.search).has("watch")) addEventListener("keydown", event => {
+  if (event.key === "Escape") setTimeout(() => { if (!event.defaultPrevented) top?.postMessage("tv-channels", location.origin); }, 0);
+});
 
 /** Joins only to look, for a big screen that everybody can see. Keeps trying, and loads the page again after a restart. */
 export async function joinToWatch(game: string): Promise<Room> {
   document.body.classList.add("watch");
+  const round = new URLSearchParams(location.search).get("round");
   const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
   for (;;) {
     try {
-      const room = await client.join(roomOf(game), { uid: "", watch: true });
+      const display = { uid: "", watch: true };
+      const room = await joinInTime(round ? client.joinById(round, display) : client.join(roomOf(game), display));
       room.reconnection.enabled = false;
       room.onMessage("*", () => {});
-      room.onLeave(() => { const back = setInterval(async () => { if ((await overview())?.games[roomOf(game)]) { clearInterval(back); location.reload(); } }, 1000); });
+      let over = false;
+      if (round) room.onMessage("over", () => { over = true; roundOver(); });
+      room.onLeave(() => {
+        if (over) return;
+        if (!document.body.classList.contains("on-air")) {
+          // The parent will load the round again. Stop its sound, camera and second reconnect screen.
+          document.getElementById("round")?.remove();
+          document.body.append(el("div", { className: "notice tv-wait", role: "status" },
+            el("strong", {}, GAMES[roomOf(game)].name), el("span", {}, "Reconnecting…")));
+        }
+        const back = setInterval(async () => { if ((await overview())?.games[roomOf(game)]) { clearInterval(back); location.reload(); } }, 1000);
+      });
       $("banner").textContent = "";
       return room;
-    } catch { await new Promise((r) => setTimeout(r, 1000)); }
+    } catch (e) {
+      if (round && roundGone(e)) {
+        if (parent !== window) roundOver();
+        else $("banner").textContent = "This round is over";
+        return new Promise(() => {});
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
   }
 }
 
@@ -86,7 +112,7 @@ export class RoundFrame {
   /** Loads a page to visit before anybody asks for it. */
   prepare(game: string): void { if (this.keep && !this.guest && !this.frame && !small) this.invite(game, ""); }
   private make(src: string, title: string): HTMLIFrameElement {
-    const f = el("iframe", { title, allow: "autoplay; fullscreen; gamepad" }), as = new URLSearchParams(location.search).get("as");
+    const f = el("iframe", { ariaLabel: title, allow: "autoplay; fullscreen; gamepad" }), as = new URLSearchParams(location.search).get("as");
     f.src = as ? `${src}&as=${encodeURIComponent(as)}` : src;
     return f;
   }
@@ -144,6 +170,8 @@ export class RoundFrame {
     if (on) {
       if (small) this.dismiss();
       const q = new URLSearchParams({ round: r!.room }); if (r!.laws.length) q.set("laws", r!.laws.join());
+      // The display follows the same room, without joining the roster or bringing a profile.
+      if (new URLSearchParams(location.search).has("watch")) q.set("watch", "");
       const f = this.frame = this.make(`/${r!.game.split("/")[0]}?${q}`, gameName(r!.game));
       f.id = "round"; f.onload = () => f.contentWindow?.focus();
       if (this.gate) f.className = "comes";

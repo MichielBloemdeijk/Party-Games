@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -294,9 +295,9 @@ export class BitterbalStage extends Stage {
       case "bite": { if (mine) this.bites++; pubSound("crunch", loud, 0.9 + Math.random() * 0.25); const x = f.x + Math.cos(a?.aim ?? 0) * 0.7, z = f.y + Math.sin(a?.aim ?? 0) * 0.7; this.bits.splash(x, 1.2, z, 4, "#c9802e", { speed: 2.5, up: 3, size: 0.09 }); this.bits.splash(x, 1.2, z, 2, "#ffe3ad", { speed: 2, up: 2.5, size: 0.1 }); break; }
       case "had": this.shouts.say(f.id, `+${f.n}`, f.n >= this.k.content().bitterbal.main.most ? "gold" : "good", mine ? 1.2 : 0.9, false); break;
       case "ate": sound("haha", loud * 0.6, 1.2); if (mine) F.ring(f.x, f.y, 1.4, this.k.color(f.id), 0.35); break;
-      case "burn": this.shouts.say(f.id, "Hot!", "bad", 0.9, false); sound("sizzle", loud, 1.2); F.smoke(f.x, 1, f.y, 5, "#fff0e0", { speed: 1.6, up: 2.5, size: 0.4, alpha: 0.24 }); F.sparks(f.x, 1, f.y, 8, "#ff7a2a", { speed: 5, up: 4 }); a?.hero.act("hit"); if (mine) { F.shake(0.3); navigator.vibrate?.(90); } break;
+      case "burn": this.shouts.say(f.id, "Hot!", "bad", 0.9, false); sound("sizzle", loud, 1.2); F.smoke(f.x, 1, f.y, 5, "#fff0e0", { speed: 1.6, up: 2.5, size: 0.4, alpha: 0.24 }); F.sparks(f.x, 1, f.y, 8, "#ff7a2a", { speed: 5, up: 4 }); a?.hero.act("hit"); if (mine) { F.shake(0.3); buzz(90); } break;
       case "clash": F.star(f.x, 1.2, f.y, 0.9, "#ffb14a", 0.12); F.ring(f.x, f.y, 1.6, "#ff8a3a", 0.3); play("smash", near, 1); feel()?.hit(0.05 * near); break;
-      case "knock": play("chip", near, 1); crumb(9, 1.3, 7); feel()?.hit(mine ? 0.1 : 0.05 * near); if (mine) { F.shake(0.3); navigator.vibrate?.(60); } break;
+      case "knock": play("chip", near, 1); crumb(9, 1.3, 7); feel()?.hit(mine ? 0.1 : 0.05 * near); if (mine) { F.shake(0.3); buzz(60); } break;
       case "crumb": this.shouts.say(f.id, `-${f.n}`, "bad", 0.9, false); sound("plop", loud, 1.5); crumb(8, 1.2, 6); break;
       case "tackle": if (mine) play("ko"); break;
       case "bounce": sound("plop", near * 0.3, 1.8); F.dust(f.x, f.y, 2, low); break;
@@ -304,7 +305,7 @@ export class BitterbalStage extends Stage {
       case "gobble": case "snap": case "snatch":
         pubSound("thud", near, 1); F.shake(0.25 * near + 0.1); F.dust(f.x, f.y, 6, { ...low, speed: 5 }); this.squash(f.x, f.y);
         if (f.what === "gobble") { let size = SIZE, tone = 1; for (const t of this.k.state().things.values()) if (t.kind === "ball" && Math.hypot(t.x - f.x, t.y - f.y) < 2 && t.n < HELD) { tone = t.n === READY || t.n === HOT ? stepOf(this.k.content().bitterbal.main, t.v) : 1; size = SIZE * BIG[tone]; } this.guest.gobble(size, tone); }
-        else if (f.what === "snatch") { this.guest.snatch(f.id); this.shouts.say(f.id, "Caught!", "bad", 0.8); sound("whistle", near, 1.5); if (mine) navigator.vibrate?.(200); } else this.guest.miss();
+        else if (f.what === "snatch") { this.guest.snatch(f.id); this.shouts.say(f.id, "Caught!", "bad", 0.8); sound("whistle", near, 1.5); if (mine) buzz(200); } else this.guest.miss();
         break;
       case "splat": sound("plop", near, 0.8); F.dust(f.x, f.y, 6, { ...low, speed: 4 }); this.bits.splash(f.x, 0.3, f.y, 9, "#dff4ff", { speed: 4, up: 4, size: 0.1 }); a?.hero.act("land"); break;
       default: return false;

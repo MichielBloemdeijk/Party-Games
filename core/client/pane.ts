@@ -21,7 +21,7 @@ export class Pane {
   protected fill(title: string, tools: Node[], parts: Node[]): void {
     const at = this.sheet.scrollTop;
     this.sheet.replaceChildren(...parts);
-    this.box.replaceChildren(el("header", {}, el("h1", {}, title), ...tools, el("button", { className: "candy round close", ariaLabel: "Close", onclick: () => this.toggle(false) }, icon(CROSS))), this.sheet);
+    this.box.replaceChildren(el("header", {}, el("h1", {}, title), ...tools, el("button", { className: "candy round close", ariaLabel: "Close", tip: "Close", onclick: () => this.toggle(false) }, icon(CROSS))), this.sheet);
     this.sheet.scrollTop = at;
   }
 }

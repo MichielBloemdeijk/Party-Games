@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
@@ -427,7 +428,7 @@ export class AirlockStage extends Stage {
     if (f.what === "climb") { sound("leap", near, 1); play("throw", near); F.ring(f.x, f.y, 1.3, "#ffffff", 0.3); if (mine) F.shake(0.2); }
     if (f.what === "slip") { sound("creak", near); sound("plop", near); }
     if (f.what === "loose" && f.a !== undefined) { sound(f.n ? "honk" : "tick", f.n ? 1 : 0.5, f.n ? 0.6 : 1.8); }
-    if (f.what === "bonk") { play("smash", near); if (f.n === DUCK) sound("honk", 1, 1.4); for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.2832; F.smoke(f.x + Math.cos(a) * 0.35, 1 + Math.sin(a) * 0.35, f.y + 0.2, 1, "#f2f8ff", { a: Math.cos(a) > 0 ? 0 : Math.PI, cone: 0.6, speed: 3.4, up: Math.sin(a) * 3, size: 0.34, life: 0.32, alpha: 0.75 }); } F.ring(f.x, f.y, 1.2, "#e8f6ff", 0.22); if (mine) { F.shake(0.5); navigator.vibrate?.(120); } }
+    if (f.what === "bonk") { play("smash", near); if (f.n === DUCK) sound("honk", 1, 1.4); for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.2832; F.smoke(f.x + Math.cos(a) * 0.35, 1 + Math.sin(a) * 0.35, f.y + 0.2, 1, "#f2f8ff", { a: Math.cos(a) > 0 ? 0 : Math.PI, cone: 0.6, speed: 3.4, up: Math.sin(a) * 3, size: 0.34, life: 0.32, alpha: 0.75 }); } F.ring(f.x, f.y, 1.2, "#e8f6ff", 0.22); if (mine) { F.shake(0.5); buzz(120); } }
     if (f.what === "clank") { play("wall", 0.35, f.n === DUCK ? 0.7 : 1.5); if (f.n === DUCK) sound("honk", 0.4, 1.9); F.sparks(f.x, 1, f.y, 9, "#ffe2a0", { a: f.a, cone: 1, speed: 6, up: 2, life: 0.3, size: 0.045 }); F.smoke(f.x, 0.9, f.y, 2, "#f2f8ff", { speed: 1.5, up: 0.6, size: 0.35, life: 0.35, alpha: 0.6 }); }
     if (f.what === "offduck") { sound("leap", near, 1.2); F.dust(f.x, f.y, 4, { speed: 3, size: 0.5 }); }
     if (f.what === "clang") { play("wall", 1, 0.6); play("boom", 0.6, 1.5); sound("ding", 0.9, 0.7); F.shake(0.35); F.ring(f.x, f.y, 2.2, "#ffe9a8", 0.45); F.sparks(f.x, 0.3, f.y, 16, "#ffe2a0", { speed: 5, up: 5, life: 0.5, size: 0.055 }); for (let i = 0; i < 8; i++) F.smoke(f.x + Math.cos(i * 0.785) * 0.5, 0.15, f.y + Math.sin(i * 0.785) * 0.5, 1, "#e6f0ff", { a: i * 0.785, cone: 0.3, speed: 4, up: 0.8, size: 0.5, life: 0.6, alpha: 0.6 }); }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
-import { Feel } from "../../../core/client/feel.ts";
+import { buzz, Feel } from "../../../core/client/feel.ts";
 import type { Look } from "../../../core/client/light.ts";
 import { feet } from "../../../core/client/nature.ts";
 import { Studio } from "../../../core/client/studio.ts";
@@ -76,6 +76,8 @@ export class View {
   private mid = new THREE.Vector3(); private a = 0; private state!: BusState; private content!: Content; private me = "";
   /** The phone is upright: the bus drives up the screen. */
   upright = false; /** Only practice: the bus never arrives. */ practice = false; /** Which of its three steps. */ part = 0;
+  /** The TV can reframe the live shot after the bus and riders have moved. */
+  frameBus?: (state: BusState, content: Content, dt: number) => void;
   private wind: THREE.LineSegments; private lines = new Float32Array(24 * 6);
 
   constructor(canvas: HTMLCanvasElement) {
@@ -165,6 +167,7 @@ export class View {
     this.drawWind(this.speed > 6 ? 0.2 + late * 0.3 : 0, dt);
     this.fx.update(dt); this.out.update(dt);
     this.moveCamera(state, real);
+    this.frameBus?.(state, content, real);
     this.studio.look(this.mid.x, this.mid.y + 0.8, this.mid.z, state.long * 0.75 + 3); this.renderer.setRenderTarget(null);
     this.studio.render(real); this.fresh = false;
   }
@@ -388,29 +391,29 @@ export class View {
     switch (f.k) {
       case "ding": {
         if (f.button >= 0) { const [x, y] = buttonAt(f.button, this.state.long, this.state.wide, this.state.wheels.length); at(x, y, 1.2); F.ring(this.v.x, this.v.z, 3.4, "#ff6a44", 0.45, this.v.y); F.star(this.v.x, this.v.y + 0.3, this.v.z, 1.1, "#ffd98a"); F.glow(this.v.x, this.v.y, this.v.z, 4, "#ff7a50", 0.35); this.actors.get(f.id)?.hero.act("throw"); }
-        tone("bell", 0.85); if (f.id) this.bus.shout = 1.3; this.feel.hit(f.id ? 0.07 : 0); F.shake(0.2); if (mine(f.id)) navigator.vibrate?.(40); break;
+        tone("bell", 0.85); if (f.id) this.bus.shout = 1.3; this.feel.hit(f.id ? 0.07 : 0); F.shake(0.2); if (mine(f.id)) buzz(40); break;
       }
       case "brake": { let i = Math.floor(Math.random() * 4); for (const a of this.actors.values()) { a.slide = SLIDES[i++ % 4]; a.clawed = 0; } this.feel.hit(0.12); }
         this.feel.kick(Math.cos(this.a), Math.sin(this.a), f.last ? 0.75 : 0.55); F.shake(f.last ? 0.75 : 0.55); tone("brake", 0.8); this.feel.punch(0.15); break;
-      case "swing": { const c = Math.cos(this.a), s = Math.sin(this.a); this.feel.kick(s * f.way, -c * f.way, 0.08 * f.power); F.shake(0.1 * f.power); tone("creak", 0.35 + f.power * 0.4, 1.15 - f.power * 0.3); if (mine(f.id)) navigator.vibrate?.(20); break; }
+      case "swing": { const c = Math.cos(this.a), s = Math.sin(this.a); this.feel.kick(s * f.way, -c * f.way, 0.08 * f.power); F.shake(0.1 * f.power); tone("creak", 0.35 + f.power * 0.4, 1.15 - f.power * 0.3); if (mine(f.id)) buzz(20); break; }
       case "honk": tone("toot", mine(f.id) ? 0.7 : 0.5); break;
       case "seat": {
         const [x, y] = seatAt(f.wheel, this.state.long), a = this.actors.get(f.id); at(x, y, 0.9); if (a) a.flash = 1; F.star(this.v.x, this.v.y + 0.4, this.v.z, mine(f.id) || mine(f.from) ? 1 : 0.55); F.burst(this.v.x, this.v.y, this.v.z, f.from ? 18 : 8, col(f.id), { speed: 5, up: 5 });
-        tone(f.from ? "yank" : "sit", mine(f.id) || mine(f.from) ? 0.95 : 0.6); this.feel.hit(f.from ? 0.08 : 0.03); if (mine(f.id)) { F.confetti(this.v.x, this.v.y + 0.5, this.v.z, 16); this.feel.punch(0.3); } if (mine(f.from)) { F.shake(0.5); navigator.vibrate?.(90); } break;
+        tone(f.from ? "yank" : "sit", mine(f.id) || mine(f.from) ? 0.95 : 0.6); this.feel.hit(f.from ? 0.08 : 0.03); if (mine(f.id)) { F.confetti(this.v.x, this.v.y + 0.5, this.v.z, 16); this.feel.punch(0.3); } if (mine(f.from)) { F.shake(0.5); buzz(90); } break;
       }
       case "splat": { at(f.x, f.y, 1); const c = Math.cos(this.a), s = Math.sin(this.a), near = mine(f.id) || f.by === this.me; this.feel.kick(-s * f.way, c * f.way, mine(f.id) ? 0.3 : 0.08); if (near) this.feel.hit(0.05); F.star(this.v.x, this.v.y - 0.5, this.v.z - 0.5, near ? 0.75 : 0.45, "#ffffff"); F.burst(this.v.x, this.v.y, this.v.z, 8, col(f.id), { speed: 4, up: 3 }); tone("splat", mine(f.id) ? 0.9 : near ? 0.55 : 0.35); if (mine(f.id)) F.shake(0.35); break; }
       case "stop": { const a = this.actors.get(f.id); if (a) { if (f.n) a.proud = 1.1; else a.sorry = 1; } break; }
-      case "out": if (f.drove) this.drove.add(f.id); at(f.x, f.y, 0.8); F.burst(this.v.x, this.v.y, this.v.z, 8, col(f.id), { speed: 5, up: 3 }); tone("out", 0.4 + Math.min(4, f.n) * 0.12); F.shake(mine(f.id) ? 0.6 : 0.16); if (mine(f.id)) { this.feel.hit(0.1); navigator.vibrate?.(120); } else if (f.by === this.me) this.feel.hit(0.05); break;
-      case "shove": { const a = this.actors.get(f.to); this.actors.get(f.id)?.hero.act("throw"); a?.hero.act("hit"); if (a) { a.flash = 1; if (f.how === "drop") a.flat = 0.5; } at(f.x, f.y, 1); F.star(this.v.x, this.v.y, this.v.z, mine(f.id) || mine(f.to) ? 1 : 0.5); F.dust(this.v.x, this.v.z, 5, { y: this.v.y - 0.8 }); tone(f.how === "drop" ? "bowl" : "shove", mine(f.id) || mine(f.to) ? 0.95 : 0.4); if (mine(f.id) || mine(f.to)) { this.feel.hit(f.how === "drop" ? 0.09 : 0.07); this.feel.kick(Math.cos(f.a + this.a), Math.sin(f.a + this.a), 0.22); F.shake(0.25); navigator.vibrate?.(35); } break; }
+      case "out": if (f.drove) this.drove.add(f.id); at(f.x, f.y, 0.8); F.burst(this.v.x, this.v.y, this.v.z, 8, col(f.id), { speed: 5, up: 3 }); tone("out", 0.4 + Math.min(4, f.n) * 0.12); F.shake(mine(f.id) ? 0.6 : 0.16); if (mine(f.id)) { this.feel.hit(0.1); buzz(120); } else if (f.by === this.me) this.feel.hit(0.05); break;
+      case "shove": { const a = this.actors.get(f.to); this.actors.get(f.id)?.hero.act("throw"); a?.hero.act("hit"); if (a) { a.flash = 1; if (f.how === "drop") a.flat = 0.5; } at(f.x, f.y, 1); F.star(this.v.x, this.v.y, this.v.z, mine(f.id) || mine(f.to) ? 1 : 0.5); F.dust(this.v.x, this.v.z, 5, { y: this.v.y - 0.8 }); tone(f.how === "drop" ? "bowl" : "shove", mine(f.id) || mine(f.to) ? 0.95 : 0.4); if (mine(f.id) || mine(f.to)) { this.feel.hit(f.how === "drop" ? 0.09 : 0.07); this.feel.kick(Math.cos(f.a + this.a), Math.sin(f.a + this.a), 0.22); F.shake(0.25); buzz(35); } break; }
       case "lift": at(f.x, f.y, 0.5); F.dust(this.v.x, this.v.z, 4, { y: this.v.y - 0.4 }); tone("grab", mine(f.id) ? 0.9 : 0.25); break;
-      case "cover": { at(...buttonAt(f.button, this.state.long, this.state.wide, this.state.wheels.length), 1.1); F.ring(this.v.x, this.v.z, 1.8, col(f.id), 0.3, this.v.y); tone("grab", mine(f.id) ? 0.9 : 0.5); if (mine(f.id)) navigator.vibrate?.(25); break; }
+      case "cover": { at(...buttonAt(f.button, this.state.long, this.state.wide, this.state.wheels.length), 1.1); F.ring(this.v.x, this.v.z, 1.8, col(f.id), 0.3, this.v.y); tone("grab", mine(f.id) ? 0.9 : 0.5); if (mine(f.id)) buzz(25); break; }
       case "off": at(f.x, f.y, 1.2); F.burst(this.v.x, this.v.y, this.v.z, 12, "#ff6a44", { speed: 4, up: 4 }); tone("slip", mine(f.id) ? 0.9 : 0.5); break;
       case "gold": { const p = this.state.players.get(f.id); this.note = { text: `GOLD FOR ${(p?.name ?? "").toUpperCase().slice(0, 9)}`, left: 2.4, color: "#ffd34d" }; tone("king", mine(f.id) ? 0.9 : 0.5); break; }
       case "throw": { const a = this.actors.get(f.id); if (a) a.threw = 0; } tone("whiff", mine(f.id) ? 1 : 0.4); if (mine(f.id)) this.feel.kick(Math.cos((self?.aim ?? 0) + this.a), Math.sin((self?.aim ?? 0) + this.a), 0.12); break;
       case "bump": {
         const a = this.actors.get(f.to), near = mine(f.id) || mine(f.to); if (!f.thrown) { if (a) a.hero.act("hit"); at(f.x, f.y, 0.4); F.dust(this.v.x, this.v.z, 5, { y: this.v.y }); tone("bowl", mine(f.to) ? 0.5 : 0.12); if (mine(f.to)) F.shake(0.15); break; }
         if (a) { a.flash = 0.6; if (f.seat) a.header = true; else { a.ko = 0; a.koA = f.a; } } this.junk.burst(f.x, f.y, f.a); tone("quack", near || f.seat ? 0.6 : 0.3); if (f.gold) tone("king", 0.7); at(f.x, f.y, 0.9); F.star(this.v.x, this.v.y + 0.3, this.v.z, f.seat ? 1.3 : near ? 0.9 : 0.5); F.burst(this.v.x, this.v.y, this.v.z, f.seat ? 20 : 9, a ? col(f.to) : "#ffffff", { speed: 5, up: 4 });
-        tone(f.seat ? "yank" : "bowl", near ? 0.95 : 0.4); if (near || f.seat) { this.feel.hit(0.09); this.feel.kick(Math.cos(f.a + this.a), Math.sin(f.a + this.a), 0.25); F.shake(near ? 0.3 : 0.15); } if (near) navigator.vibrate?.(45); break;
+        tone(f.seat ? "yank" : "bowl", near ? 0.95 : 0.4); if (near || f.seat) { this.feel.hit(0.09); this.feel.kick(Math.cos(f.a + this.a), Math.sin(f.a + this.a), 0.25); F.shake(near ? 0.3 : 0.15); } if (near) buzz(45); break;
       }
       case "grab": at(f.x, f.y, 1.2); tone("grab", mine(f.id) ? 0.7 : 0.2); break;
       case "slip": at(f.x, f.y, 1.4); F.burst(this.v.x, this.v.y, this.v.z, 8, "#9adcff", { speed: 2.5, up: 3, size: 0.07 }); if (mine(f.id)) tone("slip", 0.8); break;
