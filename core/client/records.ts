@@ -5,6 +5,7 @@ import { GAMES } from "./games.ts";
 import { Lessons } from "./lessons.ts";
 import { AchievementList } from "./list.ts";
 import { menuSounds } from "./menu-sounds.ts";
+import { explain } from "./tooltip.ts";
 
 /** Keyboard and controller input stays inside the window that is on top. */
 export const openPane = (): HTMLElement | null => document.querySelector(".pane:not([hidden])");
@@ -16,10 +17,14 @@ export class Records {
   constructor(game = "") {
     const boards = new BoardsPane(game), lessons = new Lessons(game);
     this.list = new AchievementList(game, GAMES[game]?.name);
-    for (const [button, title] of [[boards.button, "Leaderboards"], [this.list.button, "Achievements"], [lessons.button, "Practice"]] as const) {
+    for (const [button, title, text] of [
+      [boards.button, "Leaderboards", "Compare scores, stats and awards."],
+      [this.list.button, "Achievements", "See what you’ve earned and what to try next."],
+      [lessons.button, "Practice", "Choose which games to practise again."],
+    ] as const) {
       button.className = "candy small";
       button.dataset.kind = title.toLowerCase();
-      button.title = title;
+      explain(button, { name: title, text });
       button.addEventListener("click", () => menuSounds.press());
     }
     this.root = el("div", { className: "records" }, boards.button, this.list.button, lessons.button);

@@ -70,7 +70,7 @@ export class Leaderboards {
   private read(m: Row, results: Row[], took: Row[], stats: Row[], beaten: Row[]): Past | null {
     const evening = eveningOf(Date.parse(String(m.ended))), teams = !!m.teams, extra = new Map(took.map((t) => [String(t.player), t]));
     const end = results.map((r): Took => {
-      const id = String(r.player ?? "");
+      const id = r.bot ? "" : String(r.player ?? "");
       return { id, name: String(r.name), bot: !!r.bot, team: Number(r.team), place: Number(r.place), score: Number(r.score), came: Number(extra.get(id)?.came ?? 0), left: false, out: false, stayed: 1 };
     });
     const gone = took.filter((t) => Number(t.gone)).map((t): Took => ({ id: String(t.player), name: String(t.name), bot: false, team: Number(t.team), place: LAST, score: 0, came: Number(t.came), left: true, out: Number(t.gone) === 2, stayed: Number(t.stayed) }));

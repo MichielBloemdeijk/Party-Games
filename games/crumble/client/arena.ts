@@ -99,7 +99,7 @@ const TOP: Record<ThemeId, string> = {
     float grate = step(.86, s) * smoothstep(.0, .02, d - .16) * smoothstep(.55, .5, abs(fract(l.y * 5.) - .5) * 2.); c *= 1. - .6 * grate; h = (.02 - line * .015 + bolt * .02 + k.b * .008 - grate * .02) * (1. - wet); r = mix(.7, .1, wet);`,
 };
 
-const HEAD = `uniform sampler2D noise, cracks; uniform float time, uHot; uniform vec3 uA, uB, uC, uD, uCrack, uGlow, uWarn, uDeep; varying vec3 vL; varying vec2 vH; varying vec4 vM; varying float vS, vP, vE; float tH, tR; vec3 tG;
+const HEAD = `uniform sampler2D noise, cracks; uniform float time, uHot; uniform vec3 uA, uB, uC, uD, uCrack, uGlow, uWarn, uDeep; varying vec3 vL; varying vec2 vH; varying vec4 vM; flat varying float vS; varying float vP, vE; float tH, tR; vec3 tG;
   vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`;
 const TURN = "float cy = cos(aHome.z), sy = sin(aHome.z);";
 

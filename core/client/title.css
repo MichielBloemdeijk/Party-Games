@@ -15,7 +15,7 @@
 /* ---- the ways to go */
 section.home { display: grid; grid-template: "words corner" auto "dock dock" 1fr / 1fr auto; padding: max(34px, env(safe-area-inset-top)) max(44px, env(safe-area-inset-right)) max(34px, env(safe-area-inset-bottom)) max(56px, env(safe-area-inset-left)); }
 .words { grid-area: words; align-self: start; padding-top: 7vh; pointer-events: none; }
-.words h1, .free h1 { margin: 0; font: 400 clamp(56px, 9.4vw, 170px)/.86 var(--fat); text-transform: uppercase; color: var(--cream); -webkit-text-stroke: .085em var(--ink); paint-order: stroke fill; text-shadow: 0 .06em 0 var(--ink), 0 .16em .3em #0d042c80; }
+.words h1 { margin: 0; font: 400 clamp(56px, 9.4vw, 170px)/.86 var(--fat); text-transform: uppercase; color: var(--cream); -webkit-text-stroke: .085em var(--ink); paint-order: stroke fill; text-shadow: 0 .06em 0 var(--ink), 0 .16em .3em #0d042c80; }
 .words p { margin: 16px 0 0 6px; max-width: 24em; color: #fff; font: 700 clamp(17px, 1.6vw, 28px)/1.25 system-ui, "Segoe UI", sans-serif; text-shadow: 0 2px 0 var(--ink), 0 0 14px #1b0a44; }
 .words .busy { color: #8dffb0; } .words .busy:empty { display: none; }
 /* Live games have a separate ticket, independent of the selected destination. */
@@ -37,28 +37,6 @@ section.home { display: grid; grid-template: "words corner" auto "dock dock" 1fr
 button.tile.on { color: #fff; border-color: var(--ink); background: radial-gradient(120% 90% at 50% 0, color-mix(in srgb, var(--c) 45%, #fff), transparent 66%), var(--c); transform: translateY(-14px) rotate(-1.6deg) scale(1.1); box-shadow: inset 0 3px 0 #ffffff80, inset 0 -10px 0 color-mix(in srgb, var(--c) 74%, #1b0a44), 0 0 0 5px #fff, 0 12px 0 5px var(--ink), 0 30px 44px #0b042580; z-index: 1; outline: 0; }
 button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); animation: nod 1.07s infinite alternate ease-in-out; }
 @keyframes nod { to { rotate: -9deg; } }
-/* ---- one machine for every game, with its name next to it */
-.free { display: flex; flex-direction: column; padding: max(26px, env(safe-area-inset-top)) max(44px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(44px, env(safe-area-inset-left)); animation: fade .25s; pointer-events: none; }
-.free.wall { background: linear-gradient(#1a0b48c4, #1a0b4880 40%, #1a0b48b3); } .free .all { margin-left: auto; } .free .all.on { --c: var(--sun); color: var(--ink); }
-.free:not(.wall) header h1 { visibility: hidden; }
-.machine { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3.4vh; width: 46vw; padding: 0 0 9vh 1vw; }
-.machine h1 { margin: 0; max-width: 31vw; font: 400 clamp(40px, 5.2vw, 100px)/.92 var(--fat); text-transform: uppercase; color: var(--cream); -webkit-text-stroke: .085em var(--ink); paint-order: stroke fill; text-shadow: 0 .06em 0 var(--ink), 0 .16em .3em #0d042c80; text-wrap: balance; }
-.machine p { margin: 2.2vh 0 0 4px; max-width: min(21em, 30vw); color: #fff; font: 700 clamp(17px, 1.6vw, 29px)/1.3 system-ui, "Segoe UI", sans-serif; text-shadow: 0 2px 0 var(--ink), 0 0 14px #1b0a44, 0 0 5px #1b0a44; } .machine .busy { color: #8dffb0; } .machine .busy:empty { display: none; }
-.ways { display: flex; align-items: center; gap: 20px; } .ways .play { min-width: clamp(180px, 17vw, 330px); min-height: clamp(62px, 5.6vw, 104px); font-size: clamp(28px, 2.9vw, 54px); text-decoration: none; } .ways .round { width: clamp(54px, 4.3vw, 82px); height: clamp(54px, 4.3vw, 82px); }
-.dots { display: flex; gap: 9px; margin-left: 5px; } .dots i { width: 13px; height: 13px; border: 3px solid var(--ink); border-radius: 50%; background: #ffffff80; transition: transform .2s, background .2s; } .dots i.on { background: var(--sun); transform: scale(1.5); }
-/* ---- or all of them at once */
-.free header { display: flex; align-items: center; gap: 22px; margin-bottom: 18px; } .free h1 { font-size: clamp(32px, 4.6vw, 78px); }
-.cards { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; align-content: center; gap: var(--gap); padding: 12px 10px; }
-.game { container-type: size; position: relative; display: block; overflow: hidden; border: 4px solid var(--ink); border-radius: 22px; background: var(--night); color: #fff; text-decoration: none; box-shadow: 0 7px 0 var(--ink), 0 18px 30px #0b042580; transition: transform .2s cubic-bezier(.3, 1.8, .5, 1), box-shadow .2s; animation: pop .4s backwards; }
-.game img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
-.game::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, #160a3ee6 96%); box-shadow: inset 0 3px 0 #ffffff59; border-radius: 17px; }
-.game b, .game span, .game i { position: absolute; z-index: 1; left: 16px; right: 16px; }
-.game b { bottom: 13px; font: 400 clamp(17px, 1.9vw, 34px)/.95 var(--fat); text-transform: uppercase; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; transition: bottom .2s; }
-.game span { bottom: 12px; opacity: 0; font: 650 clamp(12px, .95vw, 16px)/1.3 system-ui, sans-serif; text-shadow: 0 1px 3px #000; transition: opacity .2s; }
-.game i:not(:empty) { left: auto; right: 12px; top: 12px; padding: 8px 11px 6px; border: 3px solid var(--ink); border-radius: 14px; background: var(--mint); color: var(--ink); font: 400 13px/1 var(--fat); font-style: normal; text-transform: uppercase; }
-.game:hover, .game:focus-visible { transform: translateY(-6px) scale(1.035) rotate(-.6deg); box-shadow: 0 0 0 5px #fff, 0 12px 0 5px var(--ink), 0 26px 40px #0b042580; z-index: 2; outline: 0; }
-.game:is(:hover, :focus-visible) img { transform: scale(1.07); }
-@media (min-width: 901px) { .game:is(:hover, :focus-visible) b { bottom: 62px; } .game:is(:hover, :focus-visible) span { opacity: 1; } }
 /* ---- behind the wheel */
 .box { width: min(460px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 15px; padding: 24px; } .box .device { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .device button { flex: none; } .box h2 { margin: 0; font-size: 21px; color: var(--cream); }
 .code { display: grid; grid-template-columns: 1fr auto; gap: 12px; } .code input { min-width: 0; padding: 10px 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--cream); color: var(--ink); font: 700 20px/1 ui-monospace, Consolas, monospace; text-align: center; }
@@ -76,8 +54,6 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   .friends { grid-area: friends; align-self: start; justify-self: stretch; margin-top: 14px; } .friends .share { width: 100%; grid-template: "qr say" auto "qr url" auto / auto minmax(0, 1fr); align-content: center; gap: 2px 13px; text-align: left; justify-items: start; padding: 7px 12px 7px 8px; border-width: 3px; border-radius: 17px; box-shadow: 0 5px 0 var(--ink); } .friends .share .qr { width: 58px; align-self: center; border-width: 2px; border-radius: 8px; } .friends .share strong { font-size: min(5.9vw, 30px); white-space: nowrap; } .friends .share span { margin: 0; font-size: 14px; }
   .words { padding-top: 2.4vh; text-align: center; } .words h1 { font-size: min(17.5vw, 92px); } .words p { margin: 10px auto 0; font-size: 17px; } .onward { grid-area: live; margin-top: 15px; max-width: 100%; justify-self: center; }
   .dock { width: 100%; max-width: 520px; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 12px; } .tile { grid-column: span 2; } .tile:nth-child(-n + 2) { grid-column: span 3; } .tile { min-width: 0; width: 100%; padding: 6px 10px 13px; } .tile svg { width: 84px; height: 84px; margin-top: -20px; } .tile b { font-size: 21px; } .tile:nth-child(n + 3) { padding-inline: 4px; } .tile:nth-child(n + 3) svg { width: 72px; height: 72px; } .tile:nth-child(n + 3) b { font-size: min(4.3vw, 21px); } button.tile.on { transform: translateY(-5px) rotate(-1.2deg) scale(1.03); }
-  .free { padding-inline: 14px; } .machine { width: 100%; justify-content: flex-end; align-items: center; text-align: center; gap: 2vh; padding: 0 0 1vh; } .machine h1 { max-width: none; font-size: min(12.5vw, 80px); } .machine p { max-width: 21em; margin: 1.4vh auto 0; font-size: 17px; } .ways { width: 100%; gap: 12px; } .ways .play { flex: 1; min-width: 0; } .ways .round { width: 60px; height: 60px; }
-  .cards { padding-inline: 2px; } .game { border-radius: 18px; } .game b { font-size: 17px; left: 11px; right: 11px; } .free header { gap: 14px; margin-bottom: 8px; }
 }
 /* ---- a phone on its side */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
@@ -85,7 +61,6 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   .friends { grid-area: invite; align-self: start; margin-right: 12px; } .friends .share { grid-template: "say qr" 1fr "url qr" 1fr / auto auto; gap: 0 9px; justify-items: end; text-align: right; padding: 4px 5px 4px 12px; border-width: 3px; border-radius: 14px; box-shadow: 0 4px 0 var(--ink); } .friends .share .qr { width: 34px; border: 0; border-radius: 5px; align-self: center; } .friends .share strong { font-size: 13px; } .friends .share span { font-size: 10px; margin: 0; }
   .words { padding-top: 0; } .words h1 { font-size: 58px; } .words p { margin-top: 7px; font-size: 14px; } .onward { grid-area: 1 / 2 / 2 / 4; margin-top: 70px; min-height: 44px; max-width: 46vw; } .candy.round { width: 44px; height: 44px; }
   .dock { gap: 13px; width: 100%; max-width: 660px; } .tile { padding: 3px 9px 11px; border-width: 3px; border-radius: 19px; box-shadow: inset 0 2px 0 #ffffff80, inset 0 -7px 0 color-mix(in srgb, var(--c) 74%, #1b0a44), 0 5px 0 var(--ink); } .tile svg { width: 60px; height: 60px; margin-top: -20px; } .tile b { font-size: 15px; } button.tile.on { transform: translateY(-6px) rotate(-1.4deg) scale(1.07); }
-  .free { padding: 10px 18px; } .machine { gap: 2.6vh; padding-bottom: 4vh; } .machine h1 { font-size: 36px; } .machine p { font-size: 14px; margin-top: 6px; } .ways { gap: 12px; } .ways { gap: 8px; } .ways .play { min-height: 50px; min-width: 118px; font-size: 22px; } .ways .round { width: 46px; height: 46px; } .dots i { width: 11px; height: 11px; border-width: 2.5px; } .game b { font-size: 17px; } .free header { margin-bottom: 4px; } .free { padding-top: 10px; } .press { font-size: 29px; } .box { gap: 9px; padding: 14px; }
 }
 /* The full address is also on the card that opens when you tap the square. */
 @media (max-width: 729px) and (max-height: 520px) {
@@ -121,9 +96,12 @@ button.tile.on svg { transform: translateY(-9px) rotate(5deg) scale(1.13); anima
   .tile b { font-size: 17px; }
 }
 
-/* Short game cards need separate space for the player count and the name. */
-@container (max-height: 105px) {
-  .cards .game i:not(:empty) { inset: 3px 4px auto auto; padding: 3px 5px 2px; border-width: 2px; font-size: clamp(8px, 8cqw, 12px); }
-  .cards .game b { inset: auto 6px 5px; font-size: clamp(11px, 22cqh, 17px); }
-  .cards .game span { display: none; }
+#title .corner .tv { --c: #187aaa; }
+@media (min-width: 1051px) and (max-width: 1360px) {
+  #title .corner { gap: 10px; }
+  #title .corner .records .candy { font-size: 0; width: 44px; height: 44px; border-radius: 50%; }
+}
+@media (max-width: 380px) {
+  #title .corner, #title .corner .records { gap: 5px; }
+  #title .corner :is(.round,.records .candy) { width: 40px; height: 40px; }
 }

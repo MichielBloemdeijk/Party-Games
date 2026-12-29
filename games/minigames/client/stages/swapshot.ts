@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { crowded, play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
@@ -255,7 +256,7 @@ export class SwapShotStage extends Stage {
     if (f.what === "swap") {
       // f.id is who was hit, and stood at the place where the shooter is now.
       const l = this.lastShot, by = l && l.k === "do" ? l.id : ""; if (l && by) { this.go(by, l.x, l.y, f.x, f.y, 1); this.go(f.id, f.x, f.y, l.x, l.y, -1); for (const [x, y, who] of [[f.x, f.y, by], [l.x, l.y, f.id]] as const) { const c = this.k.color(who); F.ring(x, y, 1.35, c, 0.32, 0.1, 1.5); F.sparks(x, 0.9, y, 7, c, { speed: 5, up: 4, life: 0.35, size: 0.055 }); } }
-      const me = mine || by === this.k.me; sound("zip", me ? 0.75 : crowded(near)); play("dash", me ? 0.9 : near * 0.5, 1.6); if (mine) { F.shake(f.n ? 0.5 : 0.3); navigator.vibrate?.(f.n ? 160 : 60); if (f.n) sound("haha", 0.9); if (by) this.thief = { id: by, t: 1.6 }; } else if (me && f.n) { this.saved = 1; sound("leap", 1, 1.2); sound("whoom", 0.8, 1.6); F.shake(0.35); navigator.vibrate?.(40); }
+      const me = mine || by === this.k.me; sound("zip", me ? 0.75 : crowded(near)); play("dash", me ? 0.9 : near * 0.5, 1.6); if (mine) { F.shake(f.n ? 0.5 : 0.3); buzz(f.n ? 160 : 60); if (f.n) sound("haha", 0.9); if (by) this.thief = { id: by, t: 1.6 }; } else if (me && f.n) { this.saved = 1; sound("leap", 1, 1.2); sound("whoom", 0.8, 1.6); F.shake(0.35); buzz(40); }
     }
     if (f.what === "save") { this.pending = f.id; const long = f.a || f.n; this.save = { a: f.id, b: "", x: f.x, y: f.y, t: 0, long }; }
     if (f.what === "saved" && this.save && this.pending) {
@@ -264,9 +265,9 @@ export class SwapShotStage extends Stage {
     }
     if (f.what === "crack") { play("chip", 0.25); F.dust(f.x, f.y, 2, { size: 0.3 }); }
     if (f.what === "drop") { play("break", 0.12 + this.k.near(f.x, f.y) * 0.3); F.dust(f.x, f.y, 4, { color: "#f6d3b0", speed: 2.4, size: 0.6 }); F.burst(f.x, -0.2, f.y, 5, "#ffb36b", { speed: 3, up: 2, size: 0.2, gravity: 14 }); }
-    if (f.what === "fall") { if (mine) { sound("whoom", 1, 1.1); play("boo", 0.5); F.shake(0.2); navigator.vibrate?.(80); } else play("boo", near * 0.4); }
+    if (f.what === "fall") { if (mine) { sound("whoom", 1, 1.1); play("boo", 0.5); F.shake(0.2); buzz(80); } else play("boo", near * 0.4); }
     if (f.what === "deal") { sound("doors", 0.8, 1.3); sound("creak", 0.4, 1.6); }
-    if (f.what === "trade") { const last = this.traded; if (last && last.t === this.time) { this.go(f.id, last.x, last.y, f.x, f.y, 1, 0.4); this.go(last.id, f.x, f.y, last.x, last.y, -1, 0.4); this.traded = null; } else this.traded = { id: f.id, x: f.x, y: f.y, t: this.time }; F.ring(f.x, f.y, 1.5, this.k.color(f.id), 0.35, 0.1, 1.5); if (mine) { F.shake(0.4); navigator.vibrate?.(90); } }
+    if (f.what === "trade") { const last = this.traded; if (last && last.t === this.time) { this.go(f.id, last.x, last.y, f.x, f.y, 1, 0.4); this.go(last.id, f.x, f.y, last.x, last.y, -1, 0.4); this.traded = null; } else this.traded = { id: f.id, x: f.x, y: f.y, t: this.time }; F.ring(f.x, f.y, 1.5, this.k.color(f.id), 0.35, 0.1, 1.5); if (mine) { F.shake(0.4); buzz(90); } }
     if (f.what === "traded") { this.flash = 1; this.traded = null; sound("zip", 1, 0.7); sound("whoom", 0.9, 1.5); play("boom", 0.5, 1); F.shake(0.3); }
     if (f.what === "call") { const a = this.k.actor(f.id), p = this.k.state().players.get(f.id); if (a && p) this.go(f.id, f.x, f.y, p.x, p.y, 1, 0.55); }
     if (f.what === "last") { this.flash = 1; this.finale = true; this.wear.fill(0); sound("zip", 1, 0.5); sound("whoom", 1, 0.7); play("boom", 0.8, 1); F.shake(0.6); }

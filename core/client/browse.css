@@ -1,0 +1,71 @@
+/* Pick a game: browse.ts. On the left all of them, on the right the machine of the one you point at (title-scene.ts) and its words. */
+.browse { --left: 57%; display: grid; grid-template: "head ." auto "cards ." minmax(0, 1fr) "cards chosen" auto / var(--left) minmax(0, 1fr); column-gap: 2.4vw; padding: max(24px, env(safe-area-inset-top)) max(36px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(36px, env(safe-area-inset-left)); animation: fade .25s; pointer-events: none; }
+.browse::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #1a0b48e6 calc(var(--left) - 4%), #1a0b4800 calc(var(--left) + 12%)), linear-gradient(0deg, #1a0b48e6, #1a0b4800 46%); }
+.browse .top { grid-area: head; display: flex; align-items: center; gap: 20px; margin-bottom: 10px; }
+/* ---- the two groups */
+.browse .sets { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }
+.browse .set { --c: #46318f; position: relative; display: grid; justify-items: center; gap: 5px; padding: 15px 12px 12px; border: 4px solid var(--ink); border-radius: 20px; background: var(--c); color: #d9cffb; box-shadow: inset 0 3px 0 #ffffff33, 0 6px 0 var(--ink); transition: transform .2s cubic-bezier(.3, 1.9, .5, 1); }
+.browse .set b { font: 400 clamp(19px, 2vw, 36px)/1 var(--fat); text-transform: uppercase; white-space: nowrap; }
+.browse .set small { font: 750 clamp(12px, 1vw, 17px)/1 system-ui, "Segoe UI", sans-serif; text-transform: none; opacity: .85; }
+.browse .set.on, .browse .set.on:hover:enabled { --c: var(--sun); background: linear-gradient(#ffe48a, var(--sun)); color: var(--ink); transform: translateY(-3px); box-shadow: inset 0 3px 0 #ffffffb0, 0 9px 0 var(--ink); }
+.browse .set i:not(:empty) { position: absolute; right: -8px; top: -11px; min-width: 32px; padding: 7px 7px 5px; border: 3px solid var(--ink); border-radius: 16px; background: var(--mint); color: var(--ink); font: 400 15px/1 var(--fat); font-style: normal; }
+/* ---- all of them, in rows that fill the screen. On a small screen you scroll. */
+.browse .cards { --low: 104px; scroll-padding: 18px; grid-area: cards; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(var(--low), 1fr); gap: clamp(10px, 1.2vw, 22px); padding: 15px 14px 18px; margin-left: -14px; }
+.browse[data-group="small"] .cards { --low: 88px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.browse .game { container-type: size; position: relative; display: block; overflow: hidden; padding: 0; border: 4px solid var(--ink); border-radius: 20px; background: var(--night); color: #fff; text-align: left; text-decoration: none; box-shadow: 0 6px 0 var(--ink), 0 14px 24px #0b042580; transition: transform .2s cubic-bezier(.3, 1.8, .5, 1), box-shadow .2s; animation: pop .35s backwards; }
+.browse .game img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
+.browse .game::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 38%, #160a3eeb 94%); box-shadow: inset 0 3px 0 #ffffff59; border-radius: 15px; }
+.browse .game b, .browse .game span, .browse .game i { position: absolute; z-index: 1; left: 12px; right: 12px; }
+.browse .game b { bottom: 10px; font: 400 clamp(13px, 9.6cqw, 32px)/.98 var(--fat); text-transform: uppercase; text-wrap: balance; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+.browse .game i:not(:empty) { left: auto; right: 9px; top: 9px; padding: 7px 9px 5px; border: 3px solid var(--ink); border-radius: 13px; background: var(--mint); color: var(--ink); font: 400 13px/1 var(--fat); font-style: normal; text-transform: uppercase; }
+@media (hover: hover) { .browse .game:hover, .browse button.game.extra:hover:enabled { transform: translateY(-4px); filter: brightness(1.12); } }
+.browse .game.on, .steered .browse .game:focus-visible { transform: translateY(-4px) scale(1.035); box-shadow: 0 0 0 5px #fff, 0 10px 0 5px var(--ink), 0 22px 34px #0b042580; z-index: 2; outline: 0; filter: none; }
+.browse .game.on img { transform: scale(1.08); }
+/* The last one is for whoever can't choose. */
+.browse .game.extra { background: #ff4f86; } .browse .game.extra img { opacity: .5; }
+.browse .game.extra::after { background: linear-gradient(90deg, #ff4f86f2 20%, #ff4f8626); }
+.browse .game.extra b { top: 50%; bottom: auto; translate: 0 -92%; font-size: clamp(15px, min(7.6cqw, 27cqh), 34px); } .browse .game.extra span { top: 50%; translate: 0 26%; font: 750 clamp(12px, min(4.6cqw, 17cqh), 19px)/1.2 system-ui, "Segoe UI", sans-serif; text-shadow: 0 2px 0 var(--ink); }
+/* ---- the one that you point at */
+.browse .chosen { grid-area: chosen; display: grid; justify-items: center; gap: 1.8vh; padding-bottom: 6px; text-align: center; }
+.browse .chosen .large { display: none; }
+.browse .chosen h2 { margin: 0; font: 400 clamp(30px, 3.6vw, 72px)/.94 var(--fat); text-transform: uppercase; text-wrap: balance; color: var(--cream); -webkit-text-stroke: .1em var(--ink); paint-order: stroke fill; text-shadow: 0 .06em 0 var(--ink), 0 .16em .3em #0d042c80; }
+.browse .chosen p { margin: 1.2vh auto 0; max-width: 23em; color: #fff; font: 700 clamp(15px, 1.35vw, 25px)/1.3 system-ui, "Segoe UI", sans-serif; text-shadow: 0 2px 0 var(--ink), 0 0 14px #1b0a44, 0 0 5px #1b0a44; text-wrap: balance; }
+.browse .chosen .busy { color: #8dffb0; } .browse .chosen .busy:empty { display: none; }
+.browse .chosen .play { min-width: clamp(200px, 19vw, 360px); min-height: clamp(58px, 5.2vw, 98px); font-size: clamp(27px, 2.7vw, 50px); text-decoration: none; }
+/* Without 3D there is no machine, so the picture itself is there. */
+.browse.flat .chosen .large { display: block; width: 100%; aspect-ratio: 1.6; object-fit: cover; border: 4px solid var(--ink); border-radius: 24px; box-shadow: 0 8px 0 var(--ink); }
+/* ---- a phone that is held upright: the machine, all of them, and the button at your thumb */
+@media (max-aspect-ratio: 1/1) {
+  .browse { grid-template: "head" auto "." 23vh "cards" minmax(0, 1fr) "chosen" auto / minmax(0, 1fr); padding-inline: 14px; padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .browse::before { background: linear-gradient(#1a0b48a0, #1a0b4800 14%, #1a0b4800 28%, #1a0b48f2 36%); }
+  .browse .top { gap: 12px; margin: 0; } .browse .sets { gap: 8px; } .browse .set { padding: 13px 6px 10px; border-width: 3px; border-radius: 16px; gap: 4px; } .browse .set b { font-size: 17px; } .browse .set small { font-size: 12px; }
+  .browse .cards, .browse[data-group="small"] .cards { --low: 82px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 9px; padding: 11px 12px 15px; margin-inline: -8px; }
+  .browse .game { border-width: 3px; border-radius: 15px; } .browse .game::after { border-radius: 11px; } .browse .game b { left: 8px; right: 6px; bottom: 7px; font-size: clamp(12px, 11.5cqw, 24px); -webkit-text-stroke-width: 4px; } .browse .game i:not(:empty) { right: 4px; top: 4px; padding: 4px 6px 3px; border-width: 2px; font-size: 11px; }
+  .browse .chosen { grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 12px; padding: 12px 0 4px; text-align: left; min-height: 104px; } .browse .chosen h2 { font-size: 24px; } .browse .chosen p { margin: 5px 0 0; font-size: 14px; text-wrap: pretty; } .browse .chosen .play { min-width: 116px; min-height: 62px; font-size: 26px; }
+  .browse.flat { grid-template-rows: auto 0 minmax(0, 1fr) auto; } .browse.flat .chosen .large { display: none; }
+}
+/* ---- a phone on its side */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .browse { --left: 60%; padding-block: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+  .browse .top { gap: 11px; margin-bottom: 5px; } .browse .candy.round { width: 44px; height: 44px; } .browse .sets { gap: 8px; } .browse .set { padding: 12px 8px 7px; min-height: 44px; border-width: 3px; border-radius: 15px; align-content: center; } .browse .set b { font-size: 16px; } .browse .set small { display: none; }
+  .browse .cards, .browse[data-group="small"] .cards { --low: 74px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; padding: 10px 11px 14px; margin-left: -10px; }
+  .browse .game { border-width: 3px; border-radius: 14px; } .browse .game::after { border-radius: 10px; } .browse .game b { left: 8px; right: 6px; bottom: 6px; font-size: clamp(12px, 11.5cqw, 20px); -webkit-text-stroke-width: 4px; } .browse .game i:not(:empty) { right: 4px; top: 4px; padding: 4px 6px 3px; border-width: 2px; font-size: 11px; }
+  .browse .chosen { gap: 8px; padding-bottom: 2px; } .browse .chosen h2 { font-size: 23px; } .browse .chosen p { margin-top: 4px; font-size: 13px; } .browse .chosen .play { min-width: 150px; min-height: 48px; font-size: 22px; }
+  .browse.flat .chosen .large { height: 120px; aspect-ratio: auto; }
+}
+/* ---- in the lobby, under What do we play. There is no machine, so the picture itself is there. */
+.browse.inside { min-height: 0; padding: 0; grid-template: "head chosen" auto "cards chosen" minmax(0, 1fr) / 64% minmax(0, 1fr); } .browse.inside::before { content: none; }
+.inside.browse .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .inside.browse[data-group="small"] .cards { --low: 74px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.inside.browse .chosen { align-content: center; } #menu .inside.browse h2 { font-size: clamp(28px, 3.1vw, 62px); line-height: .94; }
+/* The steps above these are yellow already. */
+.inside.browse .set.on, .inside.browse .set.on:hover:enabled { background: linear-gradient(#fff, var(--cream)); filter: none; }
+.browse .game > svg { position: absolute; z-index: 1; left: 8px; top: 8px; width: 30px; height: 30px; padding: 5px; border: 3px solid var(--ink); border-radius: 50%; background: var(--mint); fill: var(--ink); }
+:is(#menu, #title) .browse .game { color: #fff; } :is(#menu, #title) .browse .play { color: var(--ink); }
+@media (max-aspect-ratio: 1/1) {
+  .browse.inside { grid-template: "head" auto "cards" minmax(0, 1fr) "chosen" auto / minmax(0, 1fr); } .inside.browse .cards, .inside.browse[data-group="small"] .cards { --low: 78px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-inline: -6px; } #menu .inside.browse h2 { font-size: 23px; }
+  .browse .game > svg { left: 5px; top: 5px; width: 24px; height: 24px; padding: 3px; border-width: 2px; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .inside.browse .cards { --low: 70px; grid-template-columns: repeat(4, minmax(0, 1fr)); } .inside.browse[data-group="small"] .cards { --low: 70px; grid-template-columns: repeat(4, minmax(0, 1fr)); } #menu .inside.browse h2 { font-size: 21px; } .inside.browse .chosen .large { height: auto; aspect-ratio: 2; }
+  .browse .game > svg { left: 5px; top: 5px; width: 24px; height: 24px; padding: 3px; border-width: 2px; }
+}

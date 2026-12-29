@@ -223,8 +223,8 @@ const skatepark: PlaceKind = {
     const { f, l } = b, { hx, hy } = f, main = l.blockColor, pop = l.accentColor;
     b.floor("concrete", -hx, -hy, hx, hy, l.floorColor, -1); b.ring("concrete", [2.2, 2.2, 2.2, 2.2], b.tone(l.floorColor, -0.05), -0.004);
     // Big painted shapes on the floor.
-    const disc = (x: number, z: number, r: number, c: string, i: number, r0 = 0, a = 0, part = Math.PI * 2) => { const g = r0 ? new THREE.RingGeometry(r0, r, 48, 1, a, part) : new THREE.CircleGeometry(r, 48, a, part); b.of("concrete").put(g.rotateX(-HALF), new THREE.Matrix4().makeTranslation(x, 0.003 + i * 0.0015, z), c, -1); g.dispose(); };
-    for (const s of [-1, 1]) { disc(s * (hx - 6), s * (hy - 6), 5.6, "#ff9a7a", 1); disc(s * (hx - 6), s * (hy - 6), 3.6, "#ffd27a", 2); disc(s * (hx - 6), -s * (hy - 7), 6.6, "#6fc7c4", 1, 5.2); disc(s * (hx - 6), -s * (hy - 7), 3.4, "#f0a6c8", 2); }
+    const disc = (x: number, z: number, r: number, c: string, i: number, r0 = 0, a = 0, part = Math.PI * 2) => { const g = r0 ? new THREE.RingGeometry(r0, r, 48, 1, a, part) : new THREE.CircleGeometry(r, 48, a, part); b.of("concrete").put(g.rotateX(-HALF), new THREE.Matrix4().makeTranslation(x, 0.002 + i * 0.0035, z), c, -1); g.dispose(); };
+    for (const s of [-1, 1]) { disc(s * (hx - 6), s * (hy - 6), 5.6, "#ff9a7a", 1); disc(s * (hx - 6), s * (hy - 6), 3.6, "#ffd27a", 2); disc(s * (hx - 6), -s * (hy - 7), 6.6, "#6fc7c4", 0, 5.2); disc(s * (hx - 6), -s * (hy - 7), 3.4, "#f0a6c8", 2); }
     disc(0, 0, 6.8, "#f3eee6", 1, 5.9); disc(0, 0, 4.4, "#7fa8e8", 2); disc(0, 0, 2.6, "#f3eee6", 3);
     const wild = ["tag1", "tag2", "face", "star", "eyes", "skate"] as const; let k = 0;
     f.solids.forEach((s, i) => {
@@ -243,7 +243,7 @@ const skatepark: PlaceKind = {
       // Smooth concrete with a coloured body and a steel lip that everybody grinds on.
       const c = i % 3 === 0 ? main : i % 3 === 1 ? "#f2f0ee" : "#58b8b4", t = 0.13;
       b.on("concrete", s, bevel(s.w - 0.05, high - t, s.d - 0.05, 0.03), 0, s.z0 + (high - t) / 2, 0, c); b.on("concrete", s, bevel(s.w - 0.02, t, s.d - 0.02, 0.02), 0, s.z1 - t / 2, 0, "#e9e5e2");
-      for (const a of [-1, 1]) { b.on("steel", s, bevel(s.w, 0.1, 0.1, 0.03), 0, s.z1 - 0.05, a * (s.d / 2 - 0.05), "#d5dae6"); b.on("steel", s, bevel(0.1, 0.1, s.d, 0.03), a * (s.w / 2 - 0.05), s.z1 - 0.05, 0, "#d5dae6"); }
+      for (const a of [-1, 1]) { b.on("steel", s, bevel(s.w, 0.1, 0.1, 0.03), 0, s.z1 - 0.038, a * (s.d / 2 - 0.05), "#d5dae6"); b.on("steel", s, bevel(0.1, 0.1, s.d, 0.03), a * (s.w / 2 - 0.05), s.z1 - 0.038, 0, "#d5dae6"); }
       for (const side of [0, 1, 2, 3]) { const wide = side % 2 ? s.w : s.d; if (b.rnd() < 0.7) { const g = wild[k++ % wild.length]; b.sign(s, side, g, (b.rnd() - 0.5) * wide * 0.2, s.z0 + (high - t) * 0.5, Math.min((high - t) * 0.86, (wide * 0.8) / 1.6)); } b.sign(s, side, "moss", wide * 0.3, 0.3, 0.6, "#7f7a78"); }
     });
     // A low wall to sit on, with holes for the grass.

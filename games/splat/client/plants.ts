@@ -82,11 +82,12 @@ export function logShape(r: number, high: number, sides: number): THREE.BufferGe
   const k = at.length / 3; for (let i = 0; i <= sides; i++) { const a = (i / sides) * 6.2832; at.push(Math.cos(a) * (r - 0.05), high, Math.sin(a) * (r - 0.05)); up.push(0, 1, 0); uv.push(Math.cos(a) * 0.02, 0); } for (let i = 1; i + 1 < sides; i++) index.push(k, k + i + 1, k + i);
   g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); cache.set(key, g); return g;
 }
-/** Wood that is not cut into planks: the grain goes up, with long dry cracks and here and there a knot. */
+/** Wood that is not cut into planks: the grain goes up, with long dry cracks and here and there a knot.
+ * `vPole` is one whole number per pole. Some cards make 6.9999 of 7 halfway a face, and without the extra half that gives specks. */
 export function log(): Lit {
   return patch(surface("plaster", { color: "#ffffff", vertexColors: true, second: "#e6dccf", wear: 0.2, relief: 0.15, rough: 0.8 }), {
     key: "log", uniforms: { noise: noiseUniform }, head: `varying vec2 vLog; varying float vPole; float logH;`, vertex: "vLog = uv; vec4 pl_ = modelMatrix * vec4(transformed, 1.); vPole = floor(pl_.x * 1.7) + floor(pl_.z * 1.9) * 7.;",
-    color: `vec2 b = vLog + fract(sin(floor(vPole) * 12.9) * 43.7) * 9.; vec4 a_ = texture2D(noise, b * vec2(.7, .09)), g_ = texture2D(noise, b * vec2(3.4, .13));
+    color: `vec2 b = vLog + fract(sin(floor(vPole + .5) * 12.9) * 43.7) * 9.; vec4 a_ = texture2D(noise, b * vec2(.7, .09)), g_ = texture2D(noise, b * vec2(3.4, .13));
       vec2 kc = vec2(.5, 1.3), ki = floor(b / kc), kf = (fract(b / kc) - .5) * kc - (vec2(fract(sin(ki.x * 7.1 + ki.y * 3.3) * 91.), fract(sin(ki.x * 3.7 + ki.y * 9.1) * 57.)) - .5) * vec2(.25, .8); float kd = length(kf * vec2(1., .62)), knot = smoothstep(.055, .03, kd) * step(.55, fract(sin(ki.x * 5.3 + ki.y * 1.9) * 77.));
       float line = smoothstep(.07, .0, abs(a_.g - .5 + (g_.r - .5) * .06)) * smoothstep(.5, .66, a_.r), grain = g_.g; float ring_ = .5 + .5 * sin(kd * 150.);
       diffuseColor.rgb *= (.8 + .36 * grain) * (.88 + .22 * a_.r); diffuseColor.rgb *= 1. - .62 * line; diffuseColor.rgb *= mix(vec3(1.), vec3(.52, .44, .4) * (.8 + .35 * ring_), knot); diffuseColor.rgb *= .8 + .2 * smoothstep(0., .5, vLog.y); logH = grain * .005 - line * .02 - knot * .004;`,

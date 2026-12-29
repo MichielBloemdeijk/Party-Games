@@ -1,5 +1,6 @@
 {
   "name": "Minigames",
+  "collection": true,
   "about": "Short games of about a minute, everybody for themselves. One stick and one or two buttons.",
   "rounds": {
     "rocket": { "name": "Rocket Night", "about": "Pass the lit rocket on before it goes off", "icon": "<path fill-rule=\"evenodd\" d=\"M12 0c3.6 3 5 6.6 5 10v7H7v-7c0-3.4 1.400-7 5-10zM10 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z\"/><path d=\"M6 11l-4 5v5l4-3zM18 11l4 5v5l-4-3z\" opacity=\"0.65\"/><path d=\"M9 18h6l-3 6z\" opacity=\"0.65\"/>", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"] },

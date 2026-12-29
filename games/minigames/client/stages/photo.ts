@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
 import { el } from "../../../../core/client/dom.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { sign, type Sign } from "../../../../core/client/game-signs.ts";
 import { Lamps } from "../../../../core/client/light.ts";
@@ -23,7 +24,7 @@ import { Board } from "./show.ts";
 /** The floor of the studio, below the stage. */
 const LOW = -0.95, BACK = -2.3, WHITE = "#ffffff", FOV = 46, HALF = Math.tan((FOV * Math.PI) / 360);
 /** What the photographer shouts, what that means, and what it says below the picture. */
-const WISHES: Record<number, { shout: string; means: string; color: string; sign: Sign }> = {
+export const WISHES: Record<number, { shout: string; means: string; color: string; sign: Sign }> = {
   [CLIMB]: { shout: "Climb!", means: "Highest head wins. Get on each other!", color: "#ffcf4d", sign: "crown" },
   [JUMP]: { shout: "Jump!", means: "Be in the air at the flash", color: "#6fdcff", sign: "jump" },
   [ALONE]: { shout: "Just me!", means: "Everybody inside shares the points. Push!", color: "#ff8f7a", sign: "push" },
@@ -372,7 +373,7 @@ export class PhotoStage extends Stage {
     const F = this.k.fx, mine = "id" in f && f.id === this.k.me, near = mine ? 1 : 0.55, a = "id" in f ? this.k.actor(f.id) : undefined;
     if (f.k === "hit") {
       if (f.power < 1.2) { if (mine) play("hit", 0.15); return true; }
-      if (a) { a.flash = 0.6; a.hero.act("hit"); } const z = (a?.own.deep ?? 0) as number; if (this.k.state().clock > 0.5) { F.smoke(f.x - Math.cos(f.a) * 0.4, f.y + 0.8, z + 0.2, 3, "#fff6e8", { a: f.a, cone: 0.5, speed: 5, up: 0.8, size: 0.3, life: 0.35, alpha: 0.75 }); F.star(f.x - Math.cos(f.a) * 0.45, f.y + 1, z + 0.5, 0.9, "#ffe27a", 0.16); } play("hit", near, 1); if (mine) { F.shake(0.25); navigator.vibrate?.(60); } return true;
+      if (a) { a.flash = 0.6; a.hero.act("hit"); } const z = (a?.own.deep ?? 0) as number; if (this.k.state().clock > 0.5) { F.smoke(f.x - Math.cos(f.a) * 0.4, f.y + 0.8, z + 0.2, 3, "#fff6e8", { a: f.a, cone: 0.5, speed: 5, up: 0.8, size: 0.3, life: 0.35, alpha: 0.75 }); F.star(f.x - Math.cos(f.a) * 0.45, f.y + 1, z + 0.5, 0.9, "#ffe27a", 0.16); } play("hit", near, 1); if (mine) { F.shake(0.25); buzz(60); } return true;
     }
     if (f.k !== "do") return false;
     if (f.what === "push" || f.what === "miss") { a?.hero.act("throw"); play(f.what === "push" ? "dash" : "throw", near); }
@@ -384,7 +385,7 @@ export class PhotoStage extends Stage {
       const s = this.k.state(), j = this.frame(), near_ = [...s.players].filter(([, p]) => j && p.alive && p.inGame && p.hold && !p.meter && inFrame(p, j) && [...s.players.values()].some((q) => q !== p && q.alive && q.inGame && Math.abs(q.x - p.x) < 1.6 && Math.abs(q.z - p.z) < 0.5));
       this.click = { n: f.n, frames: 0, t: 0, ears: j?.v !== HIDE && near_.length ? near_[(f.n * 5) % near_.length][0] : "" };
       sound("shutter", 1); this.blink = 1; this.kick = 1; this.board.hush(); this.bright(true);
-      navigator.vibrate?.(40);
+      buzz(40);
     }
     if (f.what === "top") setTimeout(() => play(mine ? "win" : "wall", mine ? 0.8 : 0.4), 700);
     return true;

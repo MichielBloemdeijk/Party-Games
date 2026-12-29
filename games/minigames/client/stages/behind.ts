@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
@@ -111,6 +112,8 @@ export class BehindStage extends Stage {
       const k = Math.min(1, u.t * 7), pop = k < 1 ? k * 1.25 : 1 + Math.max(0, 0.25 - (u.t - 0.14) * 2), me = t.target === this.k.me; o.position.set(0, 0, 0); const loud = me || t.owner === this.k.me; u.s.position.set(from.x, 2.75, from.y); u.s.visible = loud || u.t < 0.9; u.s.scale.setScalar((loud ? 2.8 : 1.5) * pop); u.m.position.set(to.x + 0.5, 2.05 + Math.abs(Math.sin(T * 9)) * 0.2, to.y); u.m.scale.setScalar(me ? 1.1 : 0.7); return;
     }
     if (t.kind !== "ghost") return;
+    // A spectator mustn't give away a ghost that its owner can't see.
+    if (this.k.watch && !t.n && s.phase !== "results") { o.visible = false; return; }
     const me = s.players.get(this.k.me), mine = t.owner === this.k.me, hidden = mine && !!me?.alive && !t.n && s.phase === "playing" && this.scare <= 0, owner = this.k.actor(t.owner), d = owner ? Math.hypot(owner.x - t.x, owner.y - t.y) : 9, u = o.userData as Spook & { all: THREE.Material[]; seen?: number };
     if (this.curtain.set && owner) { const n = [...s.players.keys()].indexOf(t.owner), many = Math.max(1, s.players.size), a = T * 1.1 + (n / many) * Math.PI * 2, wide = this.upright ? 2.4 : 4.6; o.position.set(Math.cos(a) * wide, 3.3 + Math.sin(a) * 0.75 + Math.sin(T * 3 + n) * 0.12, -hall(s.r).hy + 0.75 + Math.sin(a) * 0.35); u.body.rotation.y = -Math.PI / 2 + Math.sin(T * 5 + n) * 0.6; u.body.rotation.z = Math.sin(T * 6 + n * 2) * 0.25; }
     // The whole game: you do not get to see your own.
@@ -165,7 +168,7 @@ export class BehindStage extends Stage {
     this.place.paintings.forEach(([x, y, z, w], i) => { const dx = Math.max(-1, Math.min(1, (this.eyes.x - x) / 6)); for (const k of [0, 1]) { o.position.set(x + (k ? 1 : -1) * w * 0.075 + dx * w * 0.022, y - 0.012 * w - clamp((this.eyes.z + hy) / (hy * 2)) * 0.02 * w, z); o.rotation.set(0, 0, 0); o.scale.set(w * 0.022, w * 0.03, 0.02); o.updateMatrix(); this.pupils.setMatrixAt(i * 2 + k, o.matrix); } }); this.pupils.instanceMatrix.needsUpdate = true;
 
     // Candles, that turn blue when any ghost is close. Yours too.
-    const ghosts: { x: number; y: number }[] = []; for (const t of s.things.values()) if (t.kind === "ghost" && !t.n) ghosts.push(t);
+    const ghosts: { x: number; y: number }[] = []; if (!this.k.watch) for (const t of s.things.values()) if (t.kind === "ghost" && !t.n) ghosts.push(t);
     this.dark.clear(); let n = 0, lamp = 0;
     const flame = (x: number, y: number, z: number, wide: number) => {
       let cold = 0; for (const g of ghosts) cold = Math.max(cold, clamp(1.5 - Math.hypot(g.x - x, g.y - z) / 2.2)); const life = this.lit, flick = 0.85 + 0.15 * Math.sin(T * 13 + x * 5 + z * 3) * Math.sin(T * 7.7 + z);
@@ -223,7 +226,7 @@ export class BehindStage extends Stage {
     this.coins.count = this.nCoin; this.coins.instanceMatrix.needsUpdate = true; this.gems.count = this.nGem * 2; this.gems.instanceMatrix.needsUpdate = true; for (let i = 0; i < this.gems.count; i++) this.gems.setColorAt(i, this.c.set(i % 2 ? "#ff5fdc" : "#ffc0f6").multiplyScalar(1 + 0.25 * Math.sin(T * 8 + i))); if (this.gems.instanceColor) this.gems.instanceColor.needsUpdate = true; this.nCoin = this.nGem = 0;
 
     // Your heart: slow, faster, and twice as fast when it is time to look.
-    const close = on > this.now && !!me && me.dashCd <= 0 && me.stun <= 0; this.beat += dt * (on > 0 ? (close ? 5.2 : 1.6 + on * 3) : 0.8); if (this.beat > 1) { this.beat = 0; if (on > 0.02) { night("heart", close ? 1 : 0.55, close ? 1.25 : 0.9); if (close) navigator.vibrate?.(35); } }
+    const close = on > this.now && !!me && me.dashCd <= 0 && me.stun <= 0; this.beat += dt * (on > 0 ? (close ? 5.2 : 1.6 + on * 3) : 0.8); if (this.beat > 1) { this.beat = 0; if (on > 0.02) { night("heart", close ? 1 : 0.55, close ? 1.25 : 0.9); if (close) buzz(35); } }
     this.pulse.visible = on > 0.02; if (a) { this.pulse.position.x = a.x; this.pulse.position.z = a.y; } this.pulse.scale.setScalar(0.7 + this.beat * (0.9 + on)); this.pulse.material.color.set(close ? "#e8fbff" : "#5fd0ff"); this.pulse.material.opacity = (on > 0 ? 0.45 + on * 0.6 : 0) * (1 - this.beat);
     if (close && a) {
       // The lantern is small on a phone. An icy ring and two inward arrows mark the same moment.
@@ -294,7 +297,7 @@ export class BehindStage extends Stage {
       case "fooled": night("giggle", near, 1.4); break;
       case "shout": a?.hero.act("throw"); night("hey", mine ? 0.9 : near, 0.9 + ((f.id.charCodeAt(0) + f.id.length) % 5) * 0.12); break;
       case "nothing": play("wall", near * 0.6, 0.6); break;
-      case "caught": night("scream", mine ? 1 : near); play("ko", near * 0.8); F.burst(f.x, 1, f.y, 18, "#b9c8ff", { speed: 5, up: 7, size: 0.17, life: 1 }); F.smoke(f.x, 0.9, f.y, 5, "#cfdcff", { speed: 2, up: 1.6, size: 0.7, life: 0.6, alpha: 0.6 }); if (mine) { this.scare = 0.9; F.shake(0.8); navigator.vibrate?.(250); } break;
+      case "caught": night("scream", mine ? 1 : near); play("ko", near * 0.8); F.burst(f.x, 1, f.y, 18, "#b9c8ff", { speed: 5, up: 7, size: 0.17, life: 1 }); F.smoke(f.x, 0.9, f.y, 5, "#cfdcff", { speed: 2, up: 1.6, size: 0.7, life: 0.6, alpha: 0.6 }); if (mine) { this.scare = 0.9; F.shake(0.8); buzz(250); } break;
     }
     return true;
   }

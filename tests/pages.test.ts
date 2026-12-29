@@ -65,6 +65,15 @@ describe.concurrent.each(all)("%s", (id) => {
       // In practice the game is in a window, and everything of the game has to be inside that.
       const root = document.documentElement, screen = { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight }, box = root.classList.contains("framed") ? document.body.getBoundingClientRect() : screen;
       const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < box.left - 1 || r.right > box.right + 1).map((b) => `${b.name} sticks out`);
+      // The bot controls live behind the host button on a phone, even when there are two rows of bots.
+      if (shown("#menu.lobby .crew").length) out.push("the bot panel covers the dance floor");
+      const title = document.querySelector<HTMLElement>("#menu.lobby header h1");
+      if (title && title.clientHeight > 3 * parseFloat(getComputedStyle(title).lineHeight) + 1) out.push("the game title stacks up vertically");
+      const ticket = shown("#menu.lobby .what")[0], controls = shown("#menu.lobby .go")[0];
+      if (ticket && controls && ticket.r.bottom > controls.r.top + 1) out.push("the game ticket covers the controls");
+      for (const { r, name } of shown("#menu.lobby:not(.floating) .who")) {
+        if (ticket && r.right > ticket.r.left && r.bottom > ticket.r.top) out.push(`the game ticket covers ${name}`);
+      }
       for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < box.top - 1 || b.r.bottom > box.bottom + 1) out.push(`${b.name} is below the screen`);
       for (const b of shown("#practice button")) if (b.r.left < 0 || b.r.top < 0 || b.r.right > screen.right || b.r.bottom > screen.bottom) out.push(`${b.name} is not on the screen`);
       round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
@@ -106,6 +115,61 @@ describe.concurrent.each(all)("%s", (id) => {
     expect(errors).toEqual([]);
   }, 120_000);
 
+  if (id === "minigames") inOrder("a link to one minigame opens the lobby with that one", async ({ expect, onTestFinished }) => {
+    const device = await browser!.newContext({ hasTouch: true });
+    onTestFinished(() => device.close());
+    const { page, errors } = await visit(device, url + "/minigames?as=wish&play=sheep");
+    await calm(page, expect);
+    await expect.poll(() => page.evaluate(() => (window as any).minigames?.state?.mode), { timeout: 30_000 }).toBe("sheep");
+    expect(errors).toEqual([]);
+  }, 60_000);
+
+  if (id === "minigames") inOrder("the host chooses another minigame in the lobby, and then takes everybody to a big game", async ({ expect, onTestFinished }) => {
+    const device = await browser!.newContext({ hasTouch: true });
+    onTestFinished(() => device.close());
+    const { page, errors } = await visit(device, url + "/minigames?as=guide&play=sheep");
+    await calm(page, expect);
+    await page.locator("#menu button.ticket").tap();
+    // It opens where you are.
+    const games = page.locator("#menu .browse");
+    await games.locator(".set.on", { hasText: "Minigames" }).waitFor();
+    await games.locator(".game.on.here", { hasText: "Armed Sheep" }).waitFor();
+    // Look at something else, go back and look again: still one screen, and at where you are.
+    await games.locator(".set", { hasText: "Big games" }).tap();
+    await page.locator("#menu .back").first().tap();
+    await games.waitFor({ state: "hidden" });
+    await page.locator("#menu button.ticket").tap();
+    await games.locator(".game.on.here", { hasText: "Armed Sheep" }).waitFor();
+    expect(await games.count()).toBe(1);
+    await page.screenshot({ path: "test-results/what-do-we-play.png" });
+    await games.locator(".game", { hasText: "Magnets" }).tap();
+    // Nothing happens to the others before you press the large button.
+    expect(await page.evaluate(() => (window as any).minigames.state.mode)).toBe("sheep");
+    await games.getByRole("link", { name: "Choose" }).tap();
+    await expect.poll(() => page.evaluate(() => (window as any).minigames.state.mode)).toBe("magnets");
+    // This went wrong once in hundreds of times, so it says what was there instead.
+    await page.locator("#menu .pick-step").first().tap();
+    await games.waitFor().catch(async (e: Error) => {
+      await page.screenshot({ path: "test-results/what-do-we-play-lost.png" });
+      throw new Error(`${e.message}\nThe page was ${await page.locator("#menu").getAttribute("data-page") || "the lobby"} at ${page.url()}, with ${(await page.locator("#menu .pick-step").evaluateAll((all) => all.map((b) => `${b.textContent}${b.classList.contains("on") ? " (on)" : ""}`))).join(", ")}`);
+    });
+    // A change that arrives while somebody presses a button does not eat the click.
+    await page.locator("#menu .pick-step", { hasText: "Place" }).tap();
+    await games.waitFor({ state: "hidden" });
+    const back = (await page.locator("#menu .pick-step").first().boundingBox())!;
+    await page.mouse.move(back.x + back.width / 2, back.y + back.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => (window as any).minigames.room.send("match", { mode: "rocket" }));
+    await page.locator("#menu .pick-step", { hasText: "Rocket Night" }).waitFor();
+    await page.mouse.up();
+    await games.locator(".set", { hasText: "Big games" }).tap();
+    await games.locator(".game", { hasText: "Splat" }).tap();
+    await games.getByRole("link", { name: "Go there" }).tap();
+    // Not with the minigame of before in its address.
+    await page.waitForURL((to) => to.pathname === "/splat" && !to.searchParams.has("play"), { waitUntil: "commit", timeout: 20_000 });
+    expect(errors).toEqual([]);
+  }, 120_000);
+
   if (id === "minigames") inOrder("the practice window follows a change of game or level", async ({ expect, onTestFinished }) => {
     const device = await browser!.newContext({ hasTouch: true });
     onTestFinished(() => device.close());
@@ -133,6 +197,8 @@ describe.concurrent.each(all)("%s", (id) => {
       // The quick war has no leaders and nothing to build.
       await page.locator("#menu button.ticket").tap();
       const picker = page.locator("#menu .picker");
+      // All games come first, and then what kind of war.
+      await picker.locator(".pick-step").nth(1).tap();
       await picker.getByRole("button", { name: /^One evening/ }).tap();
       await picker.locator('.pic.on[data-id="evening"]').waitFor();
       await picker.getByRole("button", { name: "Next" }).tap();
@@ -148,9 +214,13 @@ describe.concurrent.each(all)("%s", (id) => {
         return free;
       }, { timeout: 45_000, interval: 500 }).toBeGreaterThan(6);
       // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
-      if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+      const choose = page.getByRole("button", { name: "Choose your leader" });
+      await expect.poll(async () => {
+        if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+        return choose.isVisible();
+      }, { timeout: 20_000 }).toBe(true);
       // Nobody has to choose a leader before they saw the map. The first tap only looks at one, the second button decides.
-      await page.getByRole("button", { name: "Choose your leader" }).tap();
+      await choose.tap();
       await leader.tap();
       await page.getByRole("button", { name: /^Lead with/ }).tap();
       await page.locator("#panel").waitFor({ state: "hidden" });

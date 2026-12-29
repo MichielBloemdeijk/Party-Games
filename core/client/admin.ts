@@ -44,8 +44,8 @@ export class Admin {
     search.oninput = () => { this.query = search.value.trim().toLowerCase(); this.build(); };
     this.root.append(
       el("header", {}, el("strong", {}, "Console"),
-        el("button", { onclick: () => this.copy(), title: "Copies every change you made as text" }, "Copy changes"),
-        el("button", { onclick: () => this.toggle(), ariaLabel: "Close" }, "✕")),
+        el("button", { onclick: () => this.copy(), tip: "Copy your changes as text" }, "Copy changes"),
+        el("button", { onclick: () => this.toggle(), ariaLabel: "Close", tip: "Close settings" }, "✕")),
       search, this.nav, this.main);
     // Somebody else became the host.
     setInterval(() => { if (!this.root.hidden && this.host.state().players.get(this.host.me()) && !this.host.isHost() && !this.host.state().openAdmin) this.toggle(); }, 500);
@@ -215,7 +215,7 @@ export class Admin {
       inputs.push(box);
     }
     for (const i of inputs) { i.ariaLabel = label; if (f.type !== "num") i.classList.add("wide"); }
-    const undo = el("button", { className: "undo", title: "Back to the original", ariaLabel: `Reset ${label}`, onclick: () => this.host.edit({ op: "reset", group, id, key }) }, "↺");
+    const undo = el("button", { className: "undo", tip: "Back to the original", ariaLabel: `Reset ${label}`, onclick: () => this.host.edit({ op: "reset", group, id, key }) }, "↺");
     row.append(el("label", {}, label), ...inputs, undo);
 
     const refresh = () => {

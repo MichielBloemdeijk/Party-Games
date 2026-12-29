@@ -132,8 +132,6 @@ export class Hero {
     this.inner.add(this.rig);
     // The model looks along +z.
     this.rig.rotation.y = Math.PI / 2;
-    // The dark glass and the ears of a square head stick out next to it.
-    if (def.shape === "box") this.rig.traverse((o) => { if (!(o instanceof THREE.Mesh) || o instanceof THREE.SkinnedMesh) return; const c = (o.material as THREE.MeshStandardMaterial).color.getHexString(); if (c === "0b0e1a") o.geometry.scale(0.58, 1, 1); else if (c === "262d42") o.geometry.scale(0.56, 1, 1); });
     // One draw call for everybody. Which part is what shows in the materials that models.ts gave them.
     this.suit = weld(this.rig, (o) => {
       const m = o.material as THREE.MeshStandardMaterial, c = m.color.getHexString();

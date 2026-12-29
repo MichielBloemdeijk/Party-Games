@@ -88,7 +88,7 @@ export class CampaignScreen {
     if (!this.breather || this.seat < 0) this.round.visiting = "";
     this.visit.update(state.clock, s?.go.filter((i) => s.here.includes(i)).length ?? 0, s?.are ?? 0, stage === "wait" ? s?.need : 0);
     if (stage === "over" || this.story.open) this.story.update(this.tale(), !!state.players.get(this.n.me)?.host);
-    this.round.show(s && stage === "play" && !this.n.watch && s.here.includes(this.seat) ? s.trip : null);
+    this.round.show(s && stage === "play" && (this.n.watch || s.here.includes(this.seat)) ? s.trip : null);
     if (state.clock !== this.lastTick) { this.lastTick = state.clock; if (stage === "finale") { this.n.redraw(); if (state.clock === 20 && this.front?.nodes.some((v) => v.doomed && !v.gone)) tone("flare", 0.6); } }
   }
   private changed(before: Stage | ""): void {

@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import { crowded, makeSounds, play, playSound, speaker, volume } from "../../../core/client/audio.ts";
+import { renderCue, type Cue } from "../../../core/client/cue.ts";
 import { sounds as kit } from "../../../core/client/game-sounds.ts";
 import { stageOf } from "../drive.ts";
 import type { Fx, RaceState } from "../schema.ts";
@@ -23,6 +24,7 @@ const OTHERS = 3;
 
 /** What sounds as long as you drive. */
 interface Bed {
+  stop(): void;
   tones: OscillatorNode[]; low: BiquadFilterNode; hum: GainNode; body: GainNode; thin: GainNode; wind: BiquadFilterNode; air: GainNode; road: BiquadFilterNode; ground: GainNode; squeal: GainNode; bandA: BiquadFilterNode; bandB: BiquadFilterNode; rattle: OscillatorNode; kerb: GainNode; jet: GainNode; jetBand: BiquadFilterNode; jetTone: OscillatorNode; jetSing: GainNode; crowd: GainNode; charge: OscillatorNode; charging: GainNode;
   others: { id: string; tone: OscillatorNode; second: OscillatorNode; band: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode; noise: GainNode; near: number }[];
 }
@@ -42,25 +44,26 @@ export class Sounds {
     /** Notes one after the other, each with its own start and length in seconds. */
     const notes = (long: number, list: [number, number, number, number?][], parts = [1, 0.35, 0.12]) => (rate: number) => { const n = Math.floor(rate * long), d = new Float32Array(n); for (const [hz, from, time, loud = 1] of list) { const a = Math.floor(from * rate); for (let i = a; i < n; i++) { const s = (i - a) / rate; if (s > time * 3) break; const e = Math.min(1, s * 220) * Math.exp((-s * 3) / time); for (let k = 0; k < parts.length; k++) d[i] += Math.sin(TAU * hz * (k + 1) * s) * parts[k] * e * 0.36 * loud; } } return d; };
     const hit = (p: number) => (t: number) => Math.min(1, t * 90) * (1 - t) ** p, flat = (t: number) => Math.min(1, t * 50) * Math.min(1, (1 - t) * 9), swell = (t: number) => Math.min(1, t * 9) * (1 - t) ** 1.5, up = (a: number, b: number) => (t: number) => a * (b / a) ** Math.min(1, t * 1.25);
+    const impact = (cue: Cue, variants = 2) => makeSounds((rate) => renderCue(cue, rate), variants);
     this.made = {
       beep: makeSounds(sound(0.2, () => 523, flat, { parts: [1, 0.3, 0.12] }), 1),
       // The start: a chord that opens up for a good one, and a cough of the motor for whoever was too early.
       perfect: makeSounds(notes(1.3, [[392, 0, 0.3, 0.7], [494, 0.05, 0.3, 0.7], [587, 0.1, 0.35, 0.8], [784, 0.15, 0.5], [988, 0.2, 0.6, 0.9], [1568, 0.26, 0.6, 0.5]]), 1), good: makeSounds(notes(0.6, [[494, 0, 0.16, 0.8], [740, 0.06, 0.26]]), 1),
       cough: makeSounds(sound(0.95, (t) => 88 - 40 * t + 18 * Math.sin(t * 60), (t) => Math.max(0, Math.sin(Math.min(1, t * 1.08) ** 1.35 * Math.PI * 4)) ** 0.7 * (1 - t * 0.6), { parts: [1, 0.7, 0.5, 0.35], noise: () => 0.9, dull: () => 0.18 }), 2),
-      click: makeSounds(sound(0.05, (t) => 2100 - 900 * t, hit(2.4), { parts: [0.8, 0.3], noise: (t) => 0.5 * (1 - t), dull: () => 0.7 }), 2), stage: makeSounds(notes(0.34, [[784, 0, 0.12], [1568, 0.03, 0.16, 0.5]]), 2),
+      click: impact({ length: 0.079, notes: [[0, 960, 820, 0.014, 0.43, "metal"], [0.021, 570, 460, 0.011, 0.26]], noise: [0.51, 0.008, 3200, 670] }), stage: makeSounds(notes(0.34, [[784, 0, 0.12], [1568, 0.03, 0.16, 0.5]]), 2),
       // Three ways to leave a drift: a short puff, a whoosh with a fifth in it, and a bang with a whole chord behind it.
-      kick: makeSounds(sound(0.34, up(190, 420), swell, { parts: [0.5, 0.2], noise: (t) => 1.2 * (1 - t), dull: (t) => 0.4 - 0.2 * t }), 3), kick2: makeSounds(sound(0.6, (t) => up(196, 784)(t) * (1 + 0.012 * Math.sin(t * 90)), swell, { parts: [0.7, 0.2, 0.6, 0.15], noise: (t) => 1 * (1 - t), dull: (t) => 0.14 + 0.3 * Math.sin(t * Math.PI) }), 2),
+      kick: impact({ length: 0.36, notes: [[0, 197, 80, 0.046, 0.59], [0.023, 220, 520, 0.072, 0.33]], noise: [0.94, 0.075, 900, 3800] }), kick2: makeSounds(sound(0.6, (t) => up(196, 784)(t) * (1 + 0.012 * Math.sin(t * 90)), swell, { parts: [0.7, 0.2, 0.6, 0.15], noise: (t) => 1 * (1 - t), dull: (t) => 0.14 + 0.3 * Math.sin(t * Math.PI) }), 2),
       kick3: makeSounds((rate) => { const a = sound(0.95, up(98, 588), (t) => Math.min(1, t * 24) * (1 - t) ** 1.3, { parts: [1, 0.6, 0.5, 0.4, 0.3], noise: (t) => 0.8 * (1 - t), dull: (t) => 0.1 + 0.5 * t })(rate), b = notes(0.95, [[587, 0.05, 0.3, 0.5], [740, 0.09, 0.3, 0.5], [880, 0.13, 0.34, 0.5], [1175, 0.17, 0.5, 0.6]])(rate); for (let i = 0; i < a.length; i++) a[i] += b[i] ?? 0; return a; }, 2),
-      chirp: makeSounds(sound(0.16, (t) => 1150 - 420 * t, hit(1.5), { parts: [0.5, 0.25], noise: (t) => 0.8 * (1 - t), dull: () => 0.6 }), 4),
+      chirp: impact({ length: 0.185, notes: [[0, 840, 620, 0.046, 0.34], [0.016, 380, 250, 0.034, 0.26]], noise: [0.92, 0.051, 3800, 680] }),
       // The Safety Car, somebody else's Toy Car: two tones, a pop, and a spring that winds up.
       siren: makeSounds(sound(1.5, (t) => (Math.floor(t * 4) % 2 ? 494 : 659), (t) => Math.min(1, t * 30) * Math.min(1, (1 - t) * 6) * (0.75 + 0.25 * Math.cos(t * 4 * TAU)), { parts: [1, 0.5, 0.35, 0.2] }), 1), pop: makeSounds(sound(0.2, (t) => 260 + 700 * t, hit(2.2), { parts: [1.1, 0.3], noise: (t) => 1.2 * (1 - t) ** 8, dull: () => 0.8 }), 3),
       wind: makeSounds(sound(0.045, (t) => 1500 - 500 * t, hit(2), { parts: [0.6, 0.5, 0.3], noise: (t) => 0.7 * (1 - t), dull: () => 0.9 }), 4), tick: makeSounds(sound(0.13, (t) => 880 - 60 * t, hit(2.2), { parts: [1, 0.2, 0.3] }), 1),
-      splash: makeSounds(sound(1.1, (t) => 120 - 60 * t, (t) => Math.min(1, t * 40) * (1 - t) ** 1.8, { parts: [0.5 , 0.2], noise: () => 2.2, dull: (t) => 0.62 - 0.45 * t }), 2),
+      splash: impact({ length: 0.95, notes: [[0, 163, 62, 0.127, 0.88], [0.123, 350, 890, 0.068, 0.36], [0.244, 241, 411, 0.075, 0.39]], noise: [1.73, 0.188, 3400, 420], scatter: [11, 0.57, 530, 0.3, "rubber"] }),
       pad: makeSounds(sound(0.5, up(300, 1200), swell, { parts: [0.8, 0.3], noise: (t) => 0.8 * (1 - t), dull: () => 0.4 }), 2), surge: makeSounds(sound(1, (t) => 220 * 2 ** (Math.floor(t * 8) / 3) * (1 + 0.004 * Math.sin(t * 60)), (t) => Math.min(1, t * 30) * (1 - t) ** 0.9, { parts: [0.7, 0.35, 0.25], noise: (t) => 0.35 * t, dull: () => 0.5 }), 1),
       box: makeSounds(notes(0.4, [[988, 0, 0.09], [1319, 0.06, 0.12], [1976, 0.12, 0.14, 0.6]]), 1), item: makeSounds(notes(0.5, [[659, 0, 0.1], [880, 0.07, 0.1], [1319, 0.14, 0.2]]), 1), use: makeSounds(sound(0.34, up(420, 960), swell, { parts: [0.7, 0.3], noise: (t) => 0.7 * (1 - t), dull: () => 0.35 }), 2),
       // Light plastic and carbon, and nothing that sounds like a real crash.
-      bump: makeSounds(sound(0.24, (t) => 170 - 90 * t, hit(2.6), { parts: [1, 0.5, 0.3], noise: (t) => 1.5 * (1 - t) ** 4, dull: () => 0.35 }), 4), scrape: makeSounds(sound(0.5, (t) => 90 - 30 * t, hit(1.7), { parts: [0.5], noise: (t) => 1.7 * (0.6 + 0.4 * Math.sin(t * 190)), dull: (t) => 0.42 - 0.25 * t }), 3),
-      land: makeSounds(sound(0.42, (t) => 96 - 48 * t, hit(2.4), { parts: [1.2, 0.4], noise: (t) => 0.9 * (1 - t) ** 5, dull: () => 0.2 }), 3), wing: makeSounds(sound(0.26, (t) => 640 + 260 * t, hit(2.2), { parts: [0.25], noise: (t) => 0.9 * (1 - t), dull: (t) => 0.5 + 0.3 * t }), 2),
+      bump: impact({ length: 0.25, notes: [[0, 191, 75, 0.061, 0.86, "rubber"], [0.015, 370, 215, 0.024, 0.37, "wood"]], noise: [0.72, 0.021, 2500, 540] }), scrape: makeSounds(sound(0.5, (t) => 90 - 30 * t, hit(1.7), { parts: [0.5], noise: (t) => 1.7 * (0.6 + 0.4 * Math.sin(t * 190)), dull: (t) => 0.42 - 0.25 * t }), 3),
+      land: impact({ length: 0.42, notes: [[0, 134, 54, 0.079, 0.94, "reed"], [0.024, 312, 127, 0.038, 0.28], [0.096, 174, 87, 0.06, 0.59, "rubber"]], noise: [0.77, 0.041, 1730, 370] }), wing: makeSounds(sound(0.26, (t) => 640 + 260 * t, hit(2.2), { parts: [0.25], noise: (t) => 0.9 * (1 - t), dull: (t) => 0.5 + 0.3 * t }), 2),
       lap: makeSounds(notes(0.7, [[784, 0, 0.16], [1175, 0.11, 0.3]]), 1), best: makeSounds(notes(0.9, [[784, 0, 0.12], [988, 0.08, 0.12], [1175, 0.16, 0.12], [1568, 0.24, 0.36]]), 1), last: makeSounds(notes(1.1, [[784, 0, 0.14], [784, 0.16, 0.14], [784, 0.32, 0.14], [1175, 0.48, 0.4]], [1, 0.5, 0.3, 0.15]), 1),
       pass: makeSounds(notes(0.32, [[660, 0, 0.08], [990, 0.06, 0.14]]), 1), passed: makeSounds(notes(0.32, [[520, 0, 0.08], [390, 0.07, 0.14]]), 1), back: makeSounds(notes(0.8, [[523, 0, 0.12], [659, 0.08, 0.12], [784, 0.16, 0.12], [1046, 0.24, 0.3]]), 1), trick: makeSounds(notes(0.5, [[1175, 0, 0.08], [1480, 0.06, 0.08], [1760, 0.12, 0.2]]), 1),
       saved: makeSounds(sound(0.36, (t) => 240 + 260 * Math.sin(t * 9) * (1 - t), hit(1.8), { parts: [1, 0.2], noise: (t) => 0.6 * (1 - t) ** 6, dull: () => 0.5 }), 2), finish: makeSounds(notes(1.8, [[523, 0, 0.2], [659, 0.12, 0.2], [784, 0.24, 0.2], [1046, 0.36, 0.7], [1319, 0.36, 0.7, 0.6], [784, 0.36, 0.7, 0.6]]), 1),
@@ -68,7 +71,7 @@ export class Sounds {
   }
   /** A little tune. Two at once is noise, so the most important one speaks. After your finish nothing else does. */
   private sing(k: Kind, gain: number): void { const now = performance.now(), n = FIRST[k] ?? 1; if ((now - this.spoke < 400 && n <= this.rank) || (this.rank === 6 && now - this.spoke < 4000)) return; this.spoke = now; this.rank = n; this.say(k, gain); }
-  private say(k: Kind, gain: number, speed = 1): void { playSound(this.made[k] ?? [], crowded(gain) * LEVEL[k], speed); }
+  private say(k: Kind, gain: number, speed = 1): void { playSound(this.made[k] ?? [], crowded(gain) * LEVEL[k], speed, FIRST[k] || k === "perfect" || k === "good" ? 0 : 0.035); }
 
   event(f: Fx, get: (id: string) => Seen | undefined, me: string): void {
     if (f.k === "light") return this.say("beep", 1, 1);
@@ -100,25 +103,35 @@ export class Sounds {
   /** Who is where, for the cars of the others and the audience. Every frame, before `update`. */
   hear(list: readonly Seen[], cars: Cars, track: Track, camera: THREE.Camera, state: RaceState | null = null, me = ""): void { this.state = state; this.me = me; this.list = list; this.cars = cars; this.track = track; this.camera = camera; }
 
-  private start(c: AudioContext, to: AudioNode): Bed {
+  private start(c: AudioContext, out: AudioNode): Bed {
+    const sources: AudioScheduledSourceNode[] = [], to = c.createGain();
+    to.connect(out);
+    const stop = () => {
+      to.gain.setTargetAtTime(0, c.currentTime, 0.043);
+      for (const source of sources) source.stop(c.currentTime + 0.31);
+    };
     const gain = (into: AudioNode, value = 0) => { const g = c.createGain(); g.gain.value = value; g.connect(into); return g; }, filter = (type: BiquadFilterType, hz: number, q: number, into: AudioNode) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; f.connect(into); return f; };
-    const osc = (type: OscillatorType, into: AudioNode | AudioParam, hz = 100) => { const o = c.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(into as AudioNode); o.start(); return o; };
+    const osc = (type: OscillatorType, into: AudioNode | AudioParam, hz = 100) => { const o = c.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(into as AudioNode); o.start(); sources.push(o); return o; };
     const buf = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // Two loops of another length, so that you never hear them repeat.
-    const noise = (into: AudioNode[], speed: number) => { const n = c.createBufferSource(); n.buffer = buf; n.loop = true; n.playbackRate.value = speed; for (const x of into) n.connect(x); n.start(0, speed); };
+    const noise = (into: AudioNode[], speed: number) => { const n = c.createBufferSource(); n.buffer = buf; n.loop = true; n.playbackRate.value = speed; for (const x of into) n.connect(x); n.start(0, speed); sources.push(n); };
     const hum = gain(to), low = filter("lowpass", 900, 0.6, hum), body = gain(to), thin = gain(to), air = gain(to), wind = filter("bandpass", 700, 0.5, air), ground = gain(to), road = filter("lowpass", 220, 0.7, ground), squeal = gain(to), bandA = filter("bandpass", 980, 7, squeal), bandB = filter("bandpass", 1420, 9, squeal), kerb = gain(to), chop = gain(kerb), thud = filter("lowpass", 300, 1.2, chop), jet = gain(to), jetBand = filter("bandpass", 900, 0.8, jet), jetSing = gain(to), crowd = gain(to), many = filter("bandpass", 900, 0.8, crowd), charging = gain(to);
     // The motor: a soft saw, the same an octave lower, and the thin whistle of the gears.
     const wave = c.createPeriodicWave(new Float32Array(7), Float32Array.from([0, 1, 0.42, 0.3, 0.12, 0.16, 0.06])), a = osc("sine", low), b = osc("triangle", body), e = osc("sine", thin); a.setPeriodicWave(wave);
     const rattle = osc("square", chop.gain, 20); chop.gain.value = 0.5; noise([wind, bandA, jetBand, many], 1); noise([road, bandB, thud], 0.83);
     const others = Array.from({ length: OTHERS }, () => { const pan = c.createStereoPanner(); pan.connect(to); const g = gain(pan), band = filter("bandpass", 700, 0.7, g), hiss = gain(band), tone = osc("sine", band), second = osc("triangle", band); tone.setPeriodicWave(wave); noise([hiss], 0.9 + Math.random() * 0.3); return { id: "", tone, second, band, gain: g, pan, noise: hiss, near: 0 }; });
-    return { tones: [a, b, e], low, hum, body, thin, wind, air, road, ground, squeal, bandA, bandB, rattle, kerb, jet, jetBand, jetTone: osc("triangle", jetSing), jetSing, crowd, charge: osc("sine", charging), charging, others };
+    return { stop, tones: [a, b, e], low, hum, body, thin, wind, air, road, ground, squeal, bandA, bandB, rattle, kerb, jet, jetBand, jetTone: osc("triangle", jetSing), jetSing, crowd, charge: osc("sine", charging), charging, others };
   }
 
   /** Every frame: your own car, the road, the wind, and who is near. */
   update(o: Seen | undefined, content: Content, on: boolean): void {
     const now = performance.now(); if (now - this.t < 24) return; const dt = Math.min(0.1, (now - this.t) / 1000); this.t = now;
     this.content = content; const S = this.state; this.music.update(S?.track ?? "harbour", S ? moodOf(S, this.me, content) : null, !document.hidden);
-    const out = volume.value > 0 ? speaker() : null; if (!out) return;
+    const out = volume.value > 0 && on && o && S?.phase !== "lobby" && S?.stage !== "table" ? speaker() : null;
+    if (!out || (o?.p.time && this.fading <= 0)) {
+      if (this.bed) { this.bed.stop(); this.bed = null; this.fading = 0; this.last = 0; this.stage = this.cheer = 0; this.drifts = this.wing = false; }
+      return;
+    }
     const { c } = out, B = (this.bed ??= this.start(c, out.to)), t = c.currentTime, set = (p: AudioParam, v: number, k = 0.05) => p.setTargetAtTime(v, t, k), p = o?.p, R = content.drive.main;
     // After your own finish the motor dies away. At a table or a view of the track it is not there at all, and never stops with a click.
     const wants = on && o && p && !p.time && S?.stage !== "table" ? 1 : 0; this.fading += clamp(wants - this.fading, p?.time ? -dt / 1.5 : -dt / 0.35, dt / 0.25);
@@ -127,12 +140,12 @@ export class Sounds {
     const gain = o ? (o.speed - this.last) / dt : 0; this.last = o?.speed ?? 0; const load = clamp(0.5 + gain * 0.035 + push * 0.35 - (1 - v) * 0.05 + air * 0.3), brake = clamp(-gain / 22);
     this.gust += ((Math.random() - 0.5) * 2 - this.gust) * 0.05; const pitch = (VOICE[p?.cls ?? ""] ?? 1) * (92 + 300 * v ** 0.92 + push * 34 + air * 22 - brake * 14) * (1 + this.gust * 0.004);
     set(B.tones[0].frequency, pitch, 0.04); set(B.tones[1].frequency, pitch * 0.5, 0.04); set(B.tones[2].frequency, pitch * 5.02, 0.04); set(B.low.frequency, 420 + 900 * v + 1500 * load * v, 0.06);
-    set(B.hum.gain, live * (0.05 + 0.075 * load) * (1 - spin * 0.5), 0.07); set(B.body.gain, live * (0.07 + 0.08 * load), 0.07); set(B.thin.gain, live * v * (0.004 + 0.012 * load + brake * 0.01), 0.07);
+    set(B.hum.gain, live * (0.05 + 0.075 * load) * (1 - spin * 0.5), 0.07); set(B.body.gain, live * (0.07 + 0.08 * load), 0.07); set(B.thin.gain, live * v * (0.003 + 0.007 * load + brake * 0.007), 0.07);
     // In the slipstream of somebody it is quiet around you.
     const draft = p?.draft ?? 0; set(B.air.gain, live * (v * v * 0.17 + push * 0.05) * (1 - draft * 0.55) * (1 + this.gust * 0.15), 0.12); set(B.wind.frequency, (420 + v * 850 + push * 300) * (1 - draft * 0.35), 0.12);
     set(B.ground.gain, live * (1 - air) * (Math.min(1, v * 1.6) * 0.13 + rough * 0.3), 0.05); set(B.road.frequency, 130 + v * 190 + rough * 300, 0.08);
     // Tyres sing instead of scream, and only as loud as they slide.
-    const screech = live * (1 - air) * clamp((slide - 0.12) * 1.3); set(B.squeal.gain, screech * 0.55 + live * spin * 0.45, 0.05); set(B.bandA.frequency, 820 + v * 260 + this.gust * 60 - spin * 150, 0.06); set(B.bandB.frequency, 1240 + v * 330 + this.gust * 90, 0.06);
+    const screech = live * (1 - air) * clamp((slide - 0.12) * 1.3); set(B.squeal.gain, screech * 0.42 + live * spin * 0.36, 0.05); set(B.bandA.frequency, 820 + v * 260 + this.gust * 60 - spin * 150, 0.06); set(B.bandB.frequency, 1240 + v * 330 + this.gust * 90, 0.06);
     // Kerbs come by one after the other.
     const kerb = o && rough > 0.1 && shown ? rough : 0; set(B.kerb.gain, live * (1 - air) * kerb * 0.5, 0.03); set(B.rattle.frequency, clamp(o ? o.speed / 1.7 : 10, 6, 38), 0.05);
     set(B.jet.gain, live * push * 0.13, push ? 0.03 : 0.16); set(B.jetBand.frequency, 700 + push * 900, 0.2); set(B.jetTone.frequency, pitch * 1.5, 0.05); set(B.jetSing.gain, live * push * 0.035, 0.08);

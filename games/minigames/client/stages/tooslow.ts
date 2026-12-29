@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -357,7 +358,7 @@ export class TooSlowStage extends Stage {
     if (f.k === "do") {
       if (f.what === "hand") { noise("swing", mine ? 0.6 : near * 0.15, 0.8); if (mine) sound("zip", 0.25, 0.8); }
       if (f.what === "pull") noise("swing", mine ? 0.8 : near * 0.2, 1.3);
-      if (f.what === "duel") { const o = rival(S, f.id); if (mine || o === me) { sound("ding", 0.35, 1.5); navigator.vibrate?.(15); } }
+      if (f.what === "duel") { const o = rival(S, f.id); if (mine || o === me) { sound("ding", 0.35, 1.5); buzz(15); } }
       if (f.what === "miss" && mine) { this.word(f.n ? `AWKWARD ${signed(-f.n)}` : "AWKWARD", "#c6cfee", f.x, f.y, 0.7); sound("plop", 0.7); noise("ooh", 0.2); }
       if (f.what === "double") { setTimeout(() => noise("roar", 0.8), 300); this.words.forEach((q) => { q.t = Math.max(q.t, 1); }); }
       if (f.what === "turn") {
@@ -376,7 +377,7 @@ export class TooSlowStage extends Stage {
       if (f.what === "slapped") {
         this.slapped = { id: f.id, lost: f.n };
         if (a) { a.own.flown = true; a.own.down = 0; a.own.sore = 5; }
-        if (mine) navigator.vibrate?.([80, 40, 160]);
+        if (mine) buzz([80, 40, 160]);
       }
       if (f.what === "slap") {
         // The server sends the victim just before the hitter, even in a crowd.
@@ -387,7 +388,7 @@ export class TooSlowStage extends Stage {
         const own = mine || poor === me, best = Math.max(...[...S.players.values()].map((p) => p.score)), leader = (S.players.get(poor)?.score ?? 0) >= best - 3;
         noise("smack", own ? 1.3 : 0.5 + near * 0.4); noise("ooh", 0.8); setTimeout(() => noise("roar", 0.7), 350); this.fans.cheer(1);
         setTimeout(() => { this.kick = own ? 1 : leader ? 0.6 : 0.25; F.ring(f.x, f.y, 2.6, "#fff4d8", 0.3, 0.25); F.shake(own ? 0.4 : 0.12); F.smoke(f.x, 0.9, f.y, 4, "#fff4e4", { a: f.a, cone: 0.8, speed: 6, up: 1.4, size: 0.34, life: 0.45, alpha: 0.7 }); }, TOUCH * 1000);
-        this.word(own ? `SLAP! ${signed(mine ? f.n : -lost)}` : `SLAP! ${signed(f.n)}`, mine ? "#ffcf4d" : "#ff6a5a", f.x - Math.cos(f.a) * 0.6, f.y + 0.3, 0.95, TOUCH + 0.05, own); if (mine) navigator.vibrate?.(90);
+        this.word(own ? `SLAP! ${signed(mine ? f.n : -lost)}` : `SLAP! ${signed(f.n)}`, mine ? "#ffcf4d" : "#ff6a5a", f.x - Math.cos(f.a) * 0.6, f.y + 0.3, 0.95, TOUCH + 0.05, own); if (mine) buzz(90);
         this.show.until = this.time + 2.6; this.tell("SLAPPED!", "#d83f4e", [f.id, "laugh", 0], poor ? [poor, "sad", 0.3] : undefined);
       }
       return true;
@@ -398,7 +399,7 @@ export class TooSlowStage extends Stage {
       clap(0.45 + big * 0.5, "#fff6c8", -0.3); if (big > 0.6) F.ring(f.x, f.y, 2, "#fff0b0", 0.3, 0.9); F.sparks(f.x, 1.35, f.y, 5 + Math.round(big * 7), "#ffe9a8", { speed: 4 + big * 3, up: 3, life: 0.35, size: 0.05 });
       for (const id of [f.id, f.other]) { const q = this.k.actor(id); if (q) { q.own.slap = 1; q.own.glad = 1.2; } }
       if (!this.smack?.face) this.smack = { a: f.id, b: f.other, t: 0, x: f.x, y: f.y, dir: 0, hold: CLAP + big * 0.1, face: false };
-      if (involved) { F.shake(0.1 + big * 0.15); navigator.vibrate?.(35); } if (involved || main_) this.word(`${big > 0.6 ? "HUGE FIVE" : "HIGH FIVE"} ${signed(mine || !involved ? f.points : f.otherPoints)}`, "#8dff9f", f.x, f.y, 0.95, 0, involved);
+      if (involved) { F.shake(0.1 + big * 0.15); buzz(35); } if (involved || main_) this.word(`${big > 0.6 ? "HUGE FIVE" : "HIGH FIVE"} ${signed(mine || !involved ? f.points : f.otherPoints)}`, "#8dff9f", f.x, f.y, 0.95, 0, involved);
     } else {
       if (a) { a.own.laugh = 1.1; a.own.wob = 1; } this.fans.cheer(0.75); sound("haha", involved ? 0.9 : 0.25 + near * 0.3); noise("grow", mine ? 0.7 : volume * 0.5); noise("ooh", involved ? 0.5 : 0.2);
       // The big screen says TOO SLOW! for everybody. In the ring it only says what it was worth to you.
@@ -406,7 +407,7 @@ export class TooSlowStage extends Stage {
       if (involved) this.word(mine ? `FOOLED! ${signed(f.points)}` : `OUCH! ${f.otherPoints ? signed(f.otherPoints) : ""}`, mine ? "#ff9ad8" : "#ff6a5a", f.x, f.y, 1, 0, true); else if (!told && (main_ || near > 0.72)) this.word("TOO SLOW!", "#ffcf4d", f.x, f.y, 0.95);
       const at = [f.x + Math.cos(f.a) * 0.8, f.y + Math.sin(f.a) * 0.8]; setTimeout(() => { play("smash", volume * 0.7); F.dust(at[0], at[1], 8, { color: "#fff4dc", speed: 3.4, size: 0.5 }); }, 280);
       if (told) { this.show.until = this.time + 2.3; this.tell("TOO SLOW!", "#a83fb0", [f.id, "laugh", 0.3 + (S.players.get(f.id)?.meter ?? 0) * 1.3], [f.other, "shock", 0]); }
-      if (f.other === me) { F.shake(0.3); navigator.vibrate?.(140); }
+      if (f.other === me) { F.shake(0.3); buzz(140); }
     }
     return true;
   }
