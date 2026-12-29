@@ -45,6 +45,11 @@ export class Show {
     if (state.phase === "lobby") { this.debris.clear(); this.arrivals.clear(); }
   }
 
+  /** This one won: horn, jumps and paper, right where the truck stands. */
+  crown(id: string): void {
+    for (const at of [0.25, 0.75, 1.25, 1.75]) this.soon.push({ at: this.t + at, go: () => { const d = this.trucks.drivers.get(id), q = this.on(id, 0, 3, 0); if (!d || !q) return; this.trucks.cheer(id, 3); d.rise.v += 3.4; d.lean.v += (Math.random() - 0.5) * 2; this.trucks.jolt(id, 4); this.fx.confetti(q.x, q.y + 2, q.z, software ? 16 : 46); if (at < 1) this.trucks.hoot(id); } });
+  }
+
   /** The moment somebody pushes the button: down first, and then the nose goes up and everything behind it flies away. */
   private boost(state: TruckState, C: Country, me: string): void {
     for (const [id, p] of state.players) {

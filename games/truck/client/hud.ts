@@ -72,7 +72,7 @@ export class Hud {
     document.getElementById("hud")!.prepend(this.map.root, this.cargo, this.gauge, this.alert, this.chip, this.stop.root);
   }
   /** Nothing of the last match or of practice stays on the screen. */
-  clear(): void { this.purse.clear(); this.left = 1; for (const w of this.words) w.e.remove(); this.words = []; this.stage = ""; this.news.until = 0; this.step = ""; this.towed = ""; this.tail = { id: "", t: 0, quiet: 0 }; this.queue = []; this.big = { level: 0, until: 0 }; this.robber.t = this.quiet = this.wrong = 0; }
+  clear(): void { this.purse.clear(); this.foes.clear(); this.left = 1; for (const w of this.words) w.e.remove(); this.words = []; this.stage = ""; this.news.until = 0; this.step = ""; this.towed = ""; this.tail = { id: "", t: 0, quiet: 0 }; this.queue = []; this.big = { level: 0, until: 0 }; this.robber.t = this.quiet = this.wrong = 0; }
   private say(text: string, x: number, y: number, up: number, color: string, big = false): void {
     const e = el("div", { className: `tk-word${big ? " big" : ""}` }, text); e.style.setProperty("--c", color);
     document.getElementById("plates")!.append(e); this.words.push({ e, x, y, up, t: 0 });
@@ -105,6 +105,7 @@ export class Hud {
       const door = C.depots.some((d) => (state.want[d.n] ?? 0) > 0 && Math.hypot(d.x - f.x, d.y - f.y) < 80);
       if (by === me) this.shout(door ? "Right at the door!" : "Stolen!", { small: `Your ${kind(me)} now${this.loot ? `, +${money(this.loot)}` : ""}`, color: "#7dff8f", seconds: 1.4 }, 3);
       else if (mine) { this.robber = { id: by, t: 12 }; this.shout(door ? "At the door?!" : "Robbed!", { small: "Get it back!", color: "#ff5a4f", seconds: 1.6 }, 3); }
+      if (by === me || mine) { const k = by === me ? f.id : by, q = this.foes.get(k) ?? { lost: 0, got: 0 }; if (mine) q.lost++; else q.got++; this.foes.set(k, q); }
       kit.tell(by, door ? "robbed at the door" : "robbed", f.id);
     } else if (f.k === "unhook") { if (mine) this.shout("Unhitched!", { small: "It is behind you", color: "#ff5a4f", seconds: 1.3 }, 3); else if (by === me) this.shout("Unhitched them!", { color: "#7dff8f", seconds: 1 }, 2); }
     else if (f.k === "wake") { if (!mine) this.say("AAAH!", f.x, f.y, 7, "#ffd34d", true); else this.shout("It is awake!", { small: "Drive smoothly, then it sleeps", color: "#ffb02e", seconds: 1.3 }); }
@@ -147,7 +148,7 @@ export class Hud {
       const w = sky[state.weather]; if (live && state.stage === "rest" && this.big.level < 4) this.whistle();
       // The first time everybody just read what to do, and the loads are what matters.
       if (drive && w && state.shift > 1) this.shout(w[0], { small: w[1], color: w[2], seconds: 1.8 }, 2);
-      if (state.phase === "countdown") this.taught.clear();
+      if (state.phase === "countdown") { this.taught.clear(); this.foes.clear(); }
       this.left = self?.trailer ? state.trailers.get(self.trailer)?.left ?? 1 : 1; this.since = 0;
     }
     if (drive) this.since += dt; if (state.stage === "rest") this.over += dt; else if (this.big.level === 4) this.big.level = 0;
@@ -169,7 +170,7 @@ export class Hud {
     this.card ??= { name: "Mind the Giraffe", icon: TRUCK, goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", demo: "haul", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
     this.card.about = `Hitch a load, bring it home in one piece, and back it into a bay. A perfect parking pays ${W.perfect} times as much. Most money wins.`;
     this.kit.update({
-      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson && !busy && !this.signs.row && !self?.thief && !pulls ? this.line(state, self, C, back, dt) : "",
+      phase: state.phase, timer: state.timer, me, touch, card: this.card, hold: state.phase === "results" && view.hailing, note: state.phase === "results" ? this.memory(state, self) : "", people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson && !busy && !this.signs.row && !self?.thief && !pulls ? this.line(state, self, C, back, dt) : "",
       badge: (id) => { const p = state.players.get(id); return p?.trailer && p.trailer === state.gold ? "GOLD" : ""; },
     }, dt);
     controls.show(drive && !!self?.inGame);
@@ -224,6 +225,7 @@ export class Hud {
     }
     if (this.left < t.left) { this.left = t.left; this.worth = worth; }
   }
+  /** How often everybody robbed you, and you them, for one line at the end. */ private foes = new Map<string, { lost: number; got: number }>();
   /** The dock has you on a rope. */ private roped = false;
   /** How good this parking is, and what that brings. */
   private parking(self: Player | undefined, t: Trailer | undefined, C: Country, bay: number, on: boolean, state: TruckState, content: Content, touch: boolean): void {
@@ -286,6 +288,15 @@ export class Hud {
     // Right after a robbery the sign above the thief says what to do.
     if (!t) return this.signs.row || this.robber.t > 0 ? "" : self.can === "hitch" ? "" : "Get a load!";
     return "";
+  }
+  /** What you will tell the others about: one line under who won. */
+  private memory(state: TruckState, self: Player | undefined): string {
+    if (!self?.inGame) return ""; const all = [...this.foes].map(([id, n]) => ({ ...n, name: state.players.get(id)?.name })).filter((q) => q.name), lost = all.reduce((n, q) => n + q.lost, 0), got = all.reduce((n, q) => n + q.got, 0), worst = [...all].sort((a, b) => b.lost - a.lost)[0], best = [...all].sort((a, b) => b.got - a.got)[0];
+    if (worst?.lost > 1) return lost > worst.lost ? `You were robbed ${lost} times, ${worst.lost} times by ${worst.name}` : `${worst.name} robbed you ${worst.lost} times. Remember that`;
+    if (best?.got > 1) return `You robbed ${best.name} ${best.got} times. Say sorry`;
+    if (self.perfects > 2) return `You parked ${self.perfects} loads perfectly`;
+    if (got && lost) return `You stole ${got} and lost ${lost}`;
+    return self.best > 0 ? `Your best load brought ${money(self.best)}` : "";
   }
   private board(state: TruckState, content: Content, me: string, dt: number): void {
     let n = 0;

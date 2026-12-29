@@ -5,7 +5,7 @@ import { Feel } from "../../../core/client/feel.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { countryOf, type Country } from "../country.ts";
 import { backNow, into, loop, type Step } from "../approach.ts";
-import type { Fx, Player, TruckState } from "../schema.ts";
+import { better, type Fx, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { openAt } from "./clear.ts";
 import { ChaseCamera } from "./camera.ts";
@@ -69,7 +69,9 @@ export class View {
     if (this.w !== innerWidth || this.h !== innerHeight) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.touch); }
     const p = state.players.get(me), s = p?.inGame ? pos(me, p) : null;
     if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, near: VIEW.near, fov: VIEW.fov, came: this.show.arrivals.mine, tall: this.trucks.tall(state, p), yard: !!this.goal && !!p.tow && (!!this.plan || this.backing >= 0) && C.ground(s.x, s.y).depot === this.goal.depot }, dt);
+    else if (state.phase === "results" && this.winner(state)) { const [id, w] = this.winner(state)!; if (!this.over) { this.over = this.t; this.show.crown(id); } this.chase.hail(this.camera, C, pos(id, w), !!w.tow, this.t - this.over); }
     else { const d = C.depots[0], at = s ?? { x: d?.x ?? C.w / 2, y: d?.y ?? C.d / 2 }; this.chase.tour(this.camera, C, at.x, at.y, this.t, 24, 10); }
+    if (state.phase !== "results") this.over = 0;
     const roof = this.chase.door; openAt(roof.x, roof.h, roof.y, s && !wide ? roof.k : 0);
     this.feel.aim(this.camera);
     const q = this.fx.trauma * VIEW.shake; if (q > 0) { this.camera.position.x += Math.sin(this.t * 27) * q * q * 0.26; this.camera.position.y += Math.sin(this.t * 23 + 1) * q * q * 0.2; }
@@ -85,6 +87,10 @@ export class View {
     this.studio.look(lx, C.height(f.x, f.y), ly, 40);
     this.studio.render(dt);
   }
+
+  /** Since when it is over, and who the last picture is about. */ private over = 0;
+  private winner(state: TruckState): [string, Player] | undefined { return [...state.players].filter(([, p]) => p.inGame).sort((a, b) => better(a[1], b[1]))[0]; }
+  /** How long the end still belongs to the truck of whoever won. */ get hailing(): boolean { return this.over > 0 && this.t - this.over < 2.3; }
 
   /** Everything beside the road, the rain, and lightning. Trucks and trailers knock things over. */
   private beside(state: TruckState, C: Country, pos: Pos, me: string, f: { x: number; y: number }, dt: number): void {
