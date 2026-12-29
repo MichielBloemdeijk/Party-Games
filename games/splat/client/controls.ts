@@ -70,6 +70,8 @@ export class Controls {
       const crouching = e.ctrlKey && this.crouchKey === "Ctrl" && this.locked;
       if (typing(e.target) || (e.ctrlKey && !crouching) || e.metaKey || e.altKey) return;
       if (crouching) e.preventDefault();
+      // The cross of a controller. You walk with the stick, so this can choose what you are.
+      if (!e.isTrusted && e.code.startsWith("Arrow")) { this.onKey(e.code); return; }
       const a = action(e.code);
       if (a) { e.preventDefault(); if (!e.repeat) press(a); } else if (!e.repeat) this.onKey(e.code);
     });

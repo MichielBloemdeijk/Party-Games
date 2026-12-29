@@ -29,7 +29,7 @@ import { best, Touch } from "./touch.ts";
 import { PaintView, type Place } from "./view.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
-import { el } from "../../../core/client/dom.ts";
+import { el, toast } from "../../../core/client/dom.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
@@ -60,6 +60,7 @@ room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of l
 let lesson: ReturnType<typeof lessonOf> | null = null;
 const practice = new Practice(() => { born = -1; return lessonOf(state, content!, me, (f) => { const { sim } = lesson!; happened(f, sim.state, sim.content); }); }, () => { controls.stand(); touch.stand(); view.wipe(); born = -1; });
 
+let next = { cls: "", at: -1e9 };
 const pick = (cls: string) => { profile({ cls }); lesson?.sim.setClass(me, cls); };
 
 /** A small drawing of a field. Higher is lighter. */
@@ -127,7 +128,7 @@ const explain = () => { const now = `${touch.active}${controls.crouchKey}${hints
 const finds = () => content?.abilities.main.on ? [`Walk over a round sign to take what it shows. ${touch.active ? "The green button uses it" : `<b>${hint(TRICK_KEY)}</b> uses it`}.`] : [];
 const rules = (): HelpPart[] => [
   ["Splat them all", [howTo(touch.active, !padOn() && controls.crouchKey === "Ctrl" ? "Ctrl" : hint("C")), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
-  padOn() ? ["And then", [`<b>${walkHint()}</b> walks, <b>right stick</b> looks around. ` + key("C", "crouch, ") + key("R", "reload."), key("Right click", "aim. Then ") + key("Q", "and ") + key("E", "lean to the left and right."), "Splat a few in a row and something big is yours: " + key("U", "uses it. 16 in a row is the nuke."), "Are you out? The cross chooses another class.", ...finds()]]
+  padOn() ? ["And then", [`<b>${walkHint()}</b> walks, <b>right stick</b> looks around. ` + key("C", "crouch, ") + key("R", "reload."), key("Right click", "aim. Then ") + key("Q", "and ") + key("E", "lean to the left and right."), "Splat a few in a row and something big is yours: " + key("U", "uses it. 16 in a row is the nuke."), "<b>◀ ▶</b> on the cross: another class, at any time.", ...finds()]]
     : touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]]
     : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right click", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke.", ...finds()]],
 ];
@@ -161,15 +162,16 @@ controls.onKey = (code) => {
     const cls = Object.keys(content.classes)[Number(code.slice(5)) - 1];
     if (cls) pick(cls);
   }
+  // The cross of a controller goes to the next one. Pressed quickly it goes on from the last choice, because the server answers later.
+  const way = code === "ArrowRight" ? 1 : code === "ArrowLeft" ? -1 : 0;
+  if (way && content && !menu.visible) {
+    const all = Object.keys(content.classes), from = performance.now() - next.at < 1000 ? next.cls : state.players.get(me)!.cls;
+    next = { cls: all[(all.indexOf(from) + way + all.length) % all.length], at: performance.now() };
+    pick(next.cls); if (!hud.choosing) toast(content.classes[next.cls].name);
+  }
 };
-// With a controller: + skips, and the cross chooses what you come back as.
+// With a controller + skips.
 addEventListener("pad-ready", (e) => { if (hud.canSkip && !menu.visible) { e.preventDefault(); askSkip(); } });
-addEventListener("keydown", (e) => {
-  const way = e.code === "ArrowRight" ? 1 : e.code === "ArrowLeft" ? -1 : 0;
-  if (!way || !padOn() || !hud.choosing || menu.visible) return;
-  const all = Object.keys(content!.classes), n = all.indexOf(state.players.get(me)!.cls);
-  pick(all[(n + way + all.length) % all.length]);
-});
 // Escape first lets go of the mouse without telling the page, so open the menu then.
 // In practice it only means that you want to click "I'm ready".
 controls.onLock = (on) => { if (on) lent = false; else if (!lent && !mouseLent() && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };

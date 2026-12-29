@@ -49,6 +49,11 @@ test.skipIf(!browser)("Splat is played with a controller, without catching the m
   }, [x, y] as const);
   const far = await turned(1, 0), near = await turned(0.5, 0), down = await turned(0, 1);
   expect(far.yaw).toBeGreaterThan(0.1); expect(near.yaw).toBeGreaterThan(0); expect(near.yaw).toBeLessThan(far.yaw * 0.45); expect(down.pitch).toBeLessThan(-0.05);
+  // The cross goes through the classes while you play, and doesn't make you walk.
+  const cls = () => page.evaluate(() => who(splat.lesson().sim.state)[1].cls as string), was = await cls();
+  const cross = await heard(RIGHT); expect(cross((c) => Math.hypot(c.mx, c.my) > 0)).toBe(false);
+  await expect.poll(cls).not.toBe(was); await shot("class");
+  await press(page, LEFT); await expect.poll(cls).toBe(was);
   // Two rewards: the button uses the best one, and only that is on the screen.
   await page.evaluate(() => { who(splat.lesson().sim.state)[1].held = 3; });
   await drawn(page); await shot("reward");
