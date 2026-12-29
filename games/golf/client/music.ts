@@ -233,7 +233,7 @@ export class GolfMusic {
     this.scene = scene;
     if (!scene) { this.quiet(0.12); return; }
     if (fresh) { this.missed = false; if (scene.part === "end") this.quiet(0.12); }
-    const s = audible && volume.value > 0 && audioState() === "running" ? speaker() : null;
+    const s = audible && volume.value > 0 && audioState() === "running" ? speaker(0, "music") : null;
     if (!s) { this.quiet(); this.missed = ONCE.includes(scene.part); return; }
     if (this.missed) return;
     const now = s.c.currentTime, first = scene.part === "rush" ? -1 : 0;

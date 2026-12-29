@@ -1,5 +1,6 @@
 import type { LawEvent } from "../shared/lawbook.ts";
 import { el } from "./dom.ts";
+import { levelOf } from "./levels.ts";
 import { wah } from "./law-sounds.ts";
 import type { Seen } from "./laws.ts";
 
@@ -58,11 +59,13 @@ export class Tattletale {
   }
   /** Some phones have no voice, and some browsers only give one after a tap. */
   private speak(text: string): void {
+    // The voice of the device does not go through the faders.
+    if (!levelOf("effects")) return;
     const s = window.speechSynthesis as SpeechSynthesis | undefined, voices = s?.getVoices().filter((x) => x.lang.startsWith("en")) ?? [];
     if (!s || (!voices.length && s.getVoices().length)) return wah();
     s.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-GB"; u.rate = 1.02; u.pitch = 0.9; u.volume = 1;
+    u.lang = "en-GB"; u.rate = 1.02; u.pitch = 0.9; u.volume = levelOf("effects");
     const local = voices.find((x) => x.localService); if (local) { u.voice = local; u.lang = local.lang; }
     u.onerror = (e) => { if (e.error !== "canceled" && e.error !== "interrupted") wah(); };
     s.speak(u);

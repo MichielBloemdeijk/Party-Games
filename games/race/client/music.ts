@@ -93,7 +93,7 @@ export class RaceMusic {
   update(track: string, mood: Mood | null, audible: boolean): void {
     const fresh = mood !== this.mood, key = `${track} ${mood}`;
     if (key !== this.key) { this.quiet(mood === "race" || mood === "sprint" ? 0.08 : 0.3); this.mood = mood; this.key = key; this.piece = null; if (mood) { this.piece = this.pieces.get(key) ?? write(track, mood); this.pieces.set(key, this.piece); } }
-    if (!mood || !this.piece) return; const s = audible && roundMusic.allowed() ? speaker() : null; if (!s) { this.quiet(0.05); return; }
+    if (!mood || !this.piece) return; const s = audible && roundMusic.allowed() ? speaker(0, "music") : null; if (!s) { this.quiet(0.05); return; }
     const { c } = s, now = c.currentTime; if (!this.out) { this.open(c, s.to, LOUD[mood]); this.start = now + (fresh || mood === "end" ? WAIT[mood] : 0.3); this.i = 0; }
     const { notes, length, from } = this.piece;
     for (;;) { if (this.i >= notes.length) { this.start += length - from; this.i = notes.findIndex((n) => n.at >= from - 1e-6); } const n = notes[this.i], at = this.start + n.at; if (at > now + AHEAD) return; this.i++; if (at >= now - 0.03) this.strike(c, n, Math.max(at, now)); }

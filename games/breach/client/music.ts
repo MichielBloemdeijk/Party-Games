@@ -258,7 +258,7 @@ export class BreachMusic {
       this.skin = skin; this.mood = mood;
     }
     if (!mood || !this.piece) return;
-    const s = audible && volume.value > 0 && audioState() === "running" ? speaker() : null;
+    const s = audible && volume.value > 0 && audioState() === "running" ? speaker(0, "music") : null;
     if (!s) { this.quiet(); if (mood === "end") this.piece = null; return; }
     const now = s.c.currentTime;
     if (!this.out) { this.open(s.c, s.to, BANDS[skin]); this.start = now + (fresh ? WAIT[mood] : 0.3); this.index = 0; }

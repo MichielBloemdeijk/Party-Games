@@ -51,7 +51,7 @@ export class Music {
   private march?: GainNode;
   /** Call every frame. */
   play(on: boolean): void {
-    const s = on ? speaker() : null;
+    const s = on ? speaker(0, "music") : null;
     if (!s) {
       // Freeze cuts the queued notes too, leaving the record scratch audible.
       if (this.march) this.march.gain.setTargetAtTime(0, this.march.context.currentTime, 0.004);

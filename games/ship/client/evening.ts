@@ -69,10 +69,11 @@ export class EveningView {
     // Confetti out of the ceiling around you.
     if ((this.rain -= dt) <= 0) { this.rain = this.t < 3 ? 0.09 : 0.32; const p = new THREE.Vector3(at.x + (Math.random() - 0.5) * 3.4, 2.35, at.y + (Math.random() - 0.5) * 3.4); this.obj.localToWorld(p); this.spray(p, 5, COLORS[Math.floor(Math.random() * 5)], { speed: 0.9, up: 0.2, size: 0.055, life: 1.9, gravity: 1.5 }); }
     const s = Math.floor(this.t / STEP); if (s === this.step || quiet || !roundMusic.allowed()) return; this.step = s;
-    const bar = Math.floor(s / 8) % 4, b = BASS[Math.floor((s % 32) / 2)]; if (s % 2 === 0) { note(b, 0.2, "triangle", b, 0.9); note(120, 0.09, "sine", 46, 0.9); } else for (const hz of CHORD[bar]) note(hz, 0.07, "triangle", hz, 0.22);
+    const play = (hz: number, time: number, type: OscillatorType, to?: number, near?: number) => note(hz, time, type, to, near, "music");
+    const bar = Math.floor(s / 8) % 4, b = BASS[Math.floor((s % 32) / 2)]; if (s % 2 === 0) { play(b, 0.2, "triangle", b, 0.9); play(120, 0.09, "sine", 46, 0.9); } else for (const hz of CHORD[bar]) play(hz, 0.07, "triangle", hz, 0.22);
     const rush = urgency(e.left);
-    if (rush === 2 || (rush && s % 2)) note(CHORD[bar][s % 3] / 2, 0.18, "triangle", undefined, 0.42);
-    const hz = TUNE[s % 32]; if (hz && s >= 16) note(hz, 0.16, "triangle", hz, 0.5); if (s % 4 === 2) note(5200, 0.03, "square", 3800, 0.18);
+    if (rush === 2 || (rush && s % 2)) play(CHORD[bar][s % 3] / 2, 0.18, "triangle", undefined, 0.42);
+    const hz = TUNE[s % 32]; if (hz && s >= 16) play(hz, 0.16, "triangle", hz, 0.5); if (s % 4 === 2) play(5200, 0.03, "square", 3800, 0.18);
   }
   private rooms: { x: number; y: number; own: boolean; bridge: boolean; d: number }[] = [];
 

@@ -76,7 +76,7 @@ export const roundMusic = {
   update(left: number | null, theme: Theme = "swing", from = 30): void {
     if (hush) return;
     if (left === null || !(left > 0 && left <= from) || !this.allowed()) return stop();
-    const s = speaker();
+    const s = speaker(0, "music");
     if (!s) return stop();
     if (playing !== theme || from !== length) {
       stop();
