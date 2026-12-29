@@ -14,7 +14,7 @@ const WAIT = 14;
 /** Seconds before the start: to read what you are going to do, and more for every law and for what is at stake. It starts earlier when everybody is ready. */
 const CARD = 9, READ = 2;
 /** Half of the seconds that the end of a round is shown. */
-const END = 4.75;
+const END = 3.75;
 
 /** To the other games. In one process, as in tests, they are right here. */
 export const wire = { send: (m: GameMessage): void => { void receive(m); } };

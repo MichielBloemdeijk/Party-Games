@@ -54,7 +54,7 @@ Things that happen are calls:
 
 ## The start
 
-The card stays for nine seconds, and two more for every law and for a stake. Everybody can press or tap to say that they are ready, and when all people have, the count begins at once. Bots are always ready. The kit does this with `sayReady()` and `isReady()` of `core/client/session.ts`, so a game only has to set the `countdown` of its mode to about nine. With a short countdown there is no row of heads.
+The card stays for nine seconds, and two more for every law and for a stake. Everybody can press or tap to say that they are ready, and when all people have, the count begins at once. When more than half of them have, the others get four more seconds before it begins. Bots are always ready. The kit does this with `sayReady()` and `isReady()` of `core/client/session.ts`, so a game only has to set the `countdown` of its mode to about nine. With a short countdown there is no row of heads.
 
 **Practice** comes before all this when the game is new for somebody. The page then becomes a small window (`core/client/frame.ts`), with the goal, the tip and the buttons of the card next to it (`core/client/practice.ts`). During practice the screen only shows what belongs to the game itself: no board, clock or count. A phone shows the goal and the tip, because its buttons already have words on them. When everybody knows the game, the card has a button **Practise first**. [Practice](../CONTRIBUTING.md#practice) says how a game adds its own.
 
