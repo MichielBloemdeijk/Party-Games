@@ -25,11 +25,14 @@ const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
 // The main menu shows which match goes on, so only one of these can go on at a time.
 describe.concurrent("a match that others can join", () => {
-  inOrder("Auto TV waits for the first game, pins in place and switches without taking a seat", async ({ expect }) => {
+  inOrder("Auto TV waits for the first game, pins in place and switches without taking a seat", async ({ expect, onTestFinished }) => {
+    // Other journeys visit Ship and join Splat. Only these two matches should be on air here.
+    const { url, port, close } = await openSite(["splat", "crumble"]);
+    onTestFinished(close);
     const device = await browser!.newContext(), tv = await device.newPage(), errors: string[] = [], players: Room[] = [];
     tv.on("pageerror", e => errors.push(e.message));
     const join = async (id: string) => {
-      const room = await new Client(`ws://localhost:${site.port}/play/${id}`).join(id, { name: "Player" });
+      const room = await new Client(`ws://localhost:${port}/play/${id}`).join(id, { name: "Player" });
       players.push(room); room.onMessage("*", () => {}); room.send("match", { start: true });
       return room;
     };
