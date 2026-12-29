@@ -54,6 +54,7 @@ export class WarView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   private film: Film | null = null;
+  private contextLost = false;
   private globes: Globe[] = [];
   private homes: Home[] = [];
   private studio: Studio;
@@ -134,6 +135,22 @@ export class WarView {
     this.resize();
     addEventListener("resize", () => this.resize());
     MODELS.whenReady(() => { this.useModels(); this.again?.(); });
+    const worlds = () => [this.moon, this.isle, ...this.globes.map((g) => g.world)];
+    canvas.addEventListener("webglcontextlost", () => {
+      this.contextLost = true;
+      // The next map can replace any of these buffers. Release them while the old context still owns them.
+      this.scene.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Line) o.geometry.dispose();
+        if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+      });
+      this.studio.release(worlds()); this.borders.release(); this.film?.release();
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.contextLost = false;
+      this.studio.restore(worlds());
+      // The ownership has not changed, but the texture with the borders is gone.
+      this.laneKey = ""; this.borders.clear(); this.again?.();
+    });
   }
   private useModels(): void {
     UNIT_IDS.forEach((u, i) => {
@@ -369,7 +386,7 @@ export class WarView {
       }
     }
     this.front = front; this.brave = war.sides.map((_, k) => brave(front, k)); this.allies = seen.war.pacts ?? [];
-    this.drawLanes(seen, front, colors, marks.side ?? -1);
+    if (!this.contextLost) this.drawLanes(seen, front, colors, marks.side ?? -1);
     const mapIndex = (i: number) => i < war.planets.length ? i : war.planets.length - 1 - i;
     this.drawRoutes(front ? [...marks.targets].map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes);
     this.last_ = seen; this.sail(seen);
@@ -562,6 +579,8 @@ export class WarView {
     this.renderer.info.reset();
     const now = performance.now(), T = (clock.value += dt);
     sky.t.value = T; this.extra?.(dt, T); this.feast(dt); this.aimCamera(dt);
+    // Setting a render target would recreate the bindings we just released.
+    if (this.contextLost) return;
     const eye = this.camera.position, far = this.far, grow = this.grow;
     planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height); pixel.value = this.renderer.domElement.height / 2 / Math.tan(this.camera.fov * Math.PI / 360);
     this.hole.update(dt, this.camera, 0.62 - 0.2 * this.k + 0.3 * this.pull); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, (1 - 0.72 * this.k) * mix(0.42, 1, step(12, 48, this.k > 0.5 ? 60 : this.look.d)));
