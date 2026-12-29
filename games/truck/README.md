@@ -15,7 +15,7 @@ T console, H how to play, Esc menu.
 
 1. **Pick a load.** The cards say what waits close to you, where it goes and what it pays. The big button hitches the one with the green edge, and yellow arrows and rings on the ground lead you to them. Every loaded truck around you shows what its load is worth, so you can also pick a victim.
 2. **Follow the arrows.** What is left of the load decides what you get, and everybody can see how yours is doing.
-3. **Park.** In the yard the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. Above 90 pays 1.6 times as much. The arrow next to the gauge says which way to steer. Whoever does not want to park holds the big button and gets half.
+3. **Park.** In the yard of your load you look down on your truck, and the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. Above 90 pays 1.6 times as much. The arrow next to the gauge says which way to steer. Whoever does not want to park holds the big button and gets half.
 
 | Load | |
 |---|---|
@@ -91,7 +91,7 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `client/plants.ts`, `props.ts`, `flock.ts` | Trees, crops, cones, fences and cows. `flock.ts` draws thousands of them at once and lets trucks knock them over, only on your own screen |
 | `client/kit.ts`, `clear.ts` | The one picture that all walls and signs share, and how you look through what stands in front of your truck |
 | `client/daylight.ts`, `rain.ts` | Every shift has its own light, from dusk to dawn, and rain that is snow in the mountains |
-| `client/camera.ts` | Behind the truck, and above it when you go backwards |
+| `client/camera.ts` | Behind the truck, and above it in the yard of your load and when you go backwards |
 | `client/show.ts`, `debris.ts`, `splat.ts`, `beams.ts`, `coins.ts` | Dust, sparks and splashes, pieces of a load that bursts, what sticks to your windscreen, headlamps, and coins |
 | `client/motor.ts`, `radio.ts`, `synth.ts` | Motors and the sounds around you, songs, and the instruments for them |
 | `client/glide.ts`, `steady.ts` | Keep other trucks smooth between two messages of the server, and your own when somebody bumps you |

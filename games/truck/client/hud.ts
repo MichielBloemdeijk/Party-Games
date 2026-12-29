@@ -241,7 +241,7 @@ export class Hud {
 
   private teach(step: ReturnType<typeof stepOf>, C: Country, t: Trailer | undefined, touch: boolean): string {
     const yard = C.depots[t?.to ?? -1]?.name.replace(/^The /, "the ") ?? "the yard";
-    return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", done: "Now they all drive. Steal one!" }[step];
+    return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", first: touch ? "The giraffe first! Tap HITCH" : "The giraffe first! Press SPACE", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", done: "Now they all drive. Steal one!" }[step];
   }
   private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, dt: number): string {
     if (!self?.inGame) return "";

@@ -7,7 +7,7 @@ const MOST = 72;
 
 /**
  * The way to go, painted on the road: bright arrows with a dark edge that run ahead of you. It bends with the road and follows every hill.
- * In a yard there is a line below them, because there is no road to follow there.
+ * In a yard there is a dark line with a bright edge below them, because there is no road to follow there, and lamps shine on the ground.
  */
 export class Trail {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -25,7 +25,7 @@ export class Trail {
           float leg = abs(y + x * .85 - wide * .28) * .76, body = max(leg - wide * .2, x - wide * .84), mark = smoothstep(ay * .7, -ay * .7, body), edge = smoothstep(ay * .7, -ay * .7, body - .26);
           float band = smoothstep(aa, -aa, x - wide * .5) * line, rim = smoothstep(aa, -aa, x - wide * .5 - .2) * line;
           float ends = smoothstep(0., 5., p.y) * smoothstep(0., 7., total - p.y);
-          vec3 c = mix(vec3(.02, .03, .09), color * .8, band); float a = max(band * .55, rim * .6); c = mix(c, vec3(.02, .03, .09), edge); a = max(a, edge * .8); c = mix(c, color, mark); a = max(a, mark);
+          vec3 c = mix(color * .8, vec3(.03, .04, .12), band); float a = max(band * .72, rim * .85); c = mix(c, vec3(.02, .03, .09), edge); a = max(a, edge * .8); c = mix(c, color, mark); a = max(a, mark);
           gl_FragColor = vec4(c, a * ends); if (gl_FragColor.a < .01) discard;
           #include <colorspace_fragment>
         }` }));
