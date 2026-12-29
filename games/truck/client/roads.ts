@@ -79,7 +79,7 @@ function yardPicture(): [THREE.CanvasTexture, THREE.CanvasTexture] {
 }
 const FLOORS: Record<string, string> = { harbour: "#c7ccd8", town: "#e6cdb4", hut: "#d8c4b0", market: "#eec9a0", quarry: "#e2b07a", zoo: "#e9cf98", mill: "#d8c3c0" };
 
-/** Roads, crossings and yards: three draw calls, and one for a yard in view. */
+/** Roads, crossings and yards: one draw call for all roads, and a few for the crossings and yards in view. */
 export class Roads {
   readonly obj = new THREE.Group();
   private tar: THREE.Material; private floor: THREE.Material; private meet: THREE.Material; private gone: { dispose(): void }[] = [];
@@ -91,12 +91,12 @@ export class Roads {
     // Where the road is, there is no floor.
     this.floor.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("void main() {", "attribute float off; varying float vOff;\nvoid main() { vOff = off;"); s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vOff;\nvoid main() { if (vOff < -.15) discard;"); }; this.floor.customProgramCacheKey = () => "yard";
     this.meet = solid({ map, emissive: "#ffffff", emissiveIntensity: 0, transparent: true, roughness: 0.9 }); junctionLook(this.meet, level.dirtColor);
-    const J = new Junctions(C), x = from("plain") / ALL, corners = J.build(x + 0.003, x + PARTS.plain / ALL - 0.003, LONG), cross = new THREE.Mesh(corners, this.meet); cross.receiveShadow = true; cross.matrixAutoUpdate = false; cross.renderOrder = -0.5;
+    const J = new Junctions(C), x = from("plain") / ALL, corners = J.build(x + 0.003, x + PARTS.plain / ALL - 0.003, LONG), cross = corners.map((g) => { const m = new THREE.Mesh(g, this.meet); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -0.5; return m; });
     for (const r of C.roads) this.ribbon(C, r, J);
     const g = new THREE.BufferGeometry(), n = this.at.length / 3, up = new Float32Array(n * 3); for (let i = 0; i < n; i++) up[i * 3 + 1] = 1;
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.at, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute("normal", new THREE.BufferAttribute(up, 3));
     const road = new THREE.Mesh(g, this.tar); road.receiveShadow = true; road.matrixAutoUpdate = false; road.renderOrder = -1;
-    this.obj.add(road, cross, this.yards(C, J)); this.gone.push(g, corners, this.meet, map, lit, yard, yardLit, this.tar, this.floor); this.at = []; this.uv = [];
+    this.obj.add(road, ...cross, this.yards(C, J)); this.gone.push(g, ...corners, this.meet, map, lit, yard, yardLit, this.tar, this.floor); this.at = []; this.uv = [];
   }
   /** Lines and signs on the road light up in the dark, and rain makes it shine. */
   set(night: number, wet: number): void { for (const m of [this.tar, this.floor, this.meet] as THREE.MeshStandardMaterial[]) { m.emissiveIntensity = 0.06 + night * 0.34; m.roughness = (m === this.floor ? 0.88 : 0.9) - wet * 0.5; } }

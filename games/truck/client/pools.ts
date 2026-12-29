@@ -12,7 +12,7 @@ export class Pools {
   constructor(C: Country, lamps: readonly LampSpot[]) {
     this.look = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { power: this.power }, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       // A bit towards the camera, so that the small differences between ground and light never show.
-      vertexShader: "attribute vec2 p; attribute vec3 tint; varying vec2 q; varying vec3 c; uniform float power; void main() { q = p; c = tint * power; vec4 m = viewMatrix * vec4(position, 1.); float far = length(m.xyz); gl_Position = projectionMatrix * m; vec4 f = projectionMatrix * vec4(m.xyz * (1. - min(.5, far * .012) / far), 1.); gl_Position.z = f.z / f.w * gl_Position.w; }",
+      vertexShader: "attribute vec2 p; attribute vec3 tint; varying vec2 q; varying vec3 c; uniform float power; void main() { q = p; c = tint * power; vec4 m = viewMatrix * vec4(position, 1.); float far = length(m.xyz); gl_Position = projectionMatrix * m; vec4 f = projectionMatrix * vec4(m.xyz * (1. - min(1.3, far * .035) / far), 1.); gl_Position.z = f.z / f.w * gl_Position.w; }",
       fragmentShader: `varying vec2 q; varying vec3 c; void main() { float r = dot(q, q); if (r > 1.) discard; float k = (1. - r) * (1. - r) / (1. + r * 5.); gl_FragColor = vec4(c * k * ${software ? "1.8" : "4.2"}, 1.); }` });
     const by = new Map<string, { at: number[]; p: number[]; tint: number[]; index: number[] }>(), c = new THREE.Color();
     for (const l of lamps) {
