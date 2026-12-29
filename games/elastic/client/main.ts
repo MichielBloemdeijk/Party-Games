@@ -2,6 +2,7 @@ import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -41,7 +42,7 @@ let content: Content | null = null;
 
 /** Something happened, in the match or in practice. */
 function happened(f: Fx, state: ElasticState): void {
-  if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8));
+  if (f.k === "hit" && f.id === me && touch.active) buzz(Math.min(60, 12 + f.power * 8));
   if (f.k === "yank" && f.id === me) touch.done();
   view.event(f, state, me);
   hud.event(f, state);

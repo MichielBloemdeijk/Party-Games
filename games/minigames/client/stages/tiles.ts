@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS, Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -439,7 +440,7 @@ export class TileStage extends Stage {
     if (f.what === "no") { sound("honk", mine ? 0.5 : near * 0.8, 1.5); this.k.actor(f.id)?.hero.act("throw"); }
     if (f.what === "fall" || f.what === "drop") {
       noise("crack", near * 1.3); setTimeout(() => sound("whistle", near, 1.1), 380);
-      if (mine) { F.shake(0.25); navigator.vibrate?.([40, 200, 160]); }
+      if (mine) { F.shake(0.25); buzz([40, 200, 160]); }
       // What you found out yourself, you keep seeing.
       if (mine && f.what === "fall" && !this.crosses.some(({ s }) => s.position.x === f.x && s.position.z === f.y)) { const s = sprite(1.25); s.material = sign("✕", "#ff5a5a"); s.position.set(f.x, 0.25, f.y); s.userData.row = rowAt(f.y); s.visible = false; this.more.add(s); this.crosses.push({ s, t: 1.3 }); }
     }

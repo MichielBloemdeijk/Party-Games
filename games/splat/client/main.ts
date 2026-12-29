@@ -1,5 +1,6 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -42,7 +43,7 @@ let hud!: PaintHud;
 let content: Content | null = null, wasAlive = false, born = -1, riding = 0, kept = { yaw: 0, pitch: 0 };
 
 const happened = (f: Fx, state: PaintState, content: Content) => {
-  if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(30);
+  if (f.k === "hit" && f.id === me && touch.active) buzz(30);
   view.event(f, state, content, me);
   hud.event(f, state, content, me, look.yaw);
 };

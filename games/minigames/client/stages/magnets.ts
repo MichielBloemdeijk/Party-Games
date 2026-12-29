@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
@@ -216,14 +217,14 @@ export class MagnetStage extends Stage {
     if (f.what === "sling" && f.n > 0.3) {
       const c = side(this.k.state().players.get(f.id)?.tag ?? PLUS);
       F.sparks(f.x, 0.8, f.y, Math.round(9 * f.n), c, { a: f.a, cone: 0.7, speed: 15, up: 3, life: 0.45, size: 0.06 }); F.burst(f.x, 0.5, f.y, Math.round(4 * f.n), "#474c66", { a: f.a, cone: 0.6, speed: 12, up: 3, life: 0.5, size: 0.09 }); zap(mine ? 1 : 0.45, 1);
-      if (mine) { F.shake(0.4 * f.n); navigator.vibrate?.(90); }
+      if (mine) { F.shake(0.4 * f.n); buzz(90); }
     }
     if (f.what === "core") {
       const c = side(f.n), R = this.k.state().r; this.wave(0, 0, R * 1.02, 0.34, c); F.sparks(0, 1.6 - this.duck() * 0.6, 0, 26, c, { speed: 12, up: 5, life: 0.5, size: 0.06 });
       this.core?.pop(); this.field?.kick(); this.field?.crowd.cheer(0.5); zap(1, 0.6); play("boom", 0.7, 1.4); F.shake(0.45);
     }
     if (f.what === "bite") {
-      this.core?.bite(); zap(mine ? 1 : 0.4, 0.8); play("wall", mine ? 0.8 : 0.25, 0.8); F.sparks(Math.cos(f.a) * 1.3, 1.1, Math.sin(f.a) * 1.3, 22, "#bfe4ff", { a: f.a, cone: 0.8, speed: 13, up: 3, life: 0.4, size: 0.055 }); F.smoke(f.x, 1.2, f.y, 3, "#cfd3ea", { speed: 1, up: 1.5, size: 0.4, life: 0.5 }); if (mine) { F.shake(0.3); navigator.vibrate?.(80); }
+      this.core?.bite(); zap(mine ? 1 : 0.4, 0.8); play("wall", mine ? 0.8 : 0.25, 0.8); F.sparks(Math.cos(f.a) * 1.3, 1.1, Math.sin(f.a) * 1.3, 22, "#bfe4ff", { a: f.a, cone: 0.8, speed: 13, up: 3, life: 0.4, size: 0.055 }); F.smoke(f.x, 1.2, f.y, 3, "#cfd3ea", { speed: 1, up: 1.5, size: 0.4, life: 0.5 }); if (mine) { F.shake(0.3); buzz(80); }
     }
     if (f.what === "pad") { if (a) { a.own.snap = 1; a.own.pop = 0.8; } this.wave(f.x, f.y, 1.7, 0.4, GOLD); F.sparks(f.x, 0.4, f.y, 16, GOLD, { speed: 4, up: 9, life: 0.55, size: 0.055 }); sound("zip", mine ? 0.7 : 0.2, 1.4); sound("ding", mine ? 0.6 : 0.12, 1.6); }
     if (f.what === "gather") { this.pulled = 0.01; this.core?.pop(); sound("whoom", 1, 0.55); sound("focus", 0.8, 0.7); play("boom", 0.4, 0.6); this.wave(0, 0, this.k.state().r, 0.6, "#ffffff"); }

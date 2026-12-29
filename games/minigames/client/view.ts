@@ -3,7 +3,7 @@ import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects, Ribbon } from "../../../core/client/effects.ts";
-import { Feel } from "../../../core/client/feel.ts";
+import { buzz, Feel } from "../../../core/client/feel.ts";
 import { Marks } from "../../../core/client/marks.ts";
 import type { Free } from "../../../core/client/game-hud.ts";
 import type { Mood } from "../../../core/client/film.ts";
@@ -422,7 +422,7 @@ export class View {
       a.hero.obj.position.set(f.x, 0.1, f.y);
       a.hero.obj.scale.setScalar(1);
       this.feel.hit(mine ? 0.12 : 0.06 * near); this.feel.kick(Math.cos(f.a), Math.sin(f.a), mine ? 0.5 : 0.2 * near);
-      if (mine) { F.shake(0.5); navigator.vibrate?.(120); play("down"); }
+      if (mine) { F.shake(0.5); buzz(120); play("down"); }
     }
     if (this.stage.event(f)) return;
     switch (f.k) {
@@ -447,7 +447,7 @@ export class View {
           F.burst(target.x, 0.7, target.y, 8, color, { a: Math.atan2(target.y - f.y, target.x - f.x), cone: 1.4, speed: 5, up: 3, kind: "stars" });
         }
         if (mine && f.targets.length) sound("plop", 0.8, 1.5);
-        if (pushed) { F.shake(0.13); navigator.vibrate?.(35); }
+        if (pushed) { F.shake(0.13); buzz(35); }
         break;
       }
       case "back": F.burst(f.x, 0.4, f.y, 12, "#ffffff", { speed: 4, up: 4, life: 0.5 }); play("wall", mine ? 1 : near * 0.5); break;

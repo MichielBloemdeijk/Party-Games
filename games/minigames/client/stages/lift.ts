@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
 import { $, el, setText } from "../../../../core/client/dom.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -338,7 +339,7 @@ export class LiftStage extends Stage {
       case "call": sound("doors", 1); F.shake(0.15); break;
       case "jump": sound("leap", near + 0.1); a?.hero.act("dash"); F.dust(f.x, f.y, 5, { color: "#e8dcc8" }); if (f.n === t.n) { sound("ding", 0.8, 1.5); F.ring(f.x, f.y, 2.2, "#7dffaa", 0.5); } break;
       case "up": pubSound("motor", 0.9); sound("ding", 0.8, 1.2); F.confetti(t.x, 2, t.y, t.target ? 90 : 26, { up: 9, speed: 3.5 }); if (t.target) { pubSound("cheer", 1); feel()?.punch(0.5); } break;
-      case "down": pubSound("snap", 1); F.sparks(t.x, 5, t.y, 34, "#ffd07a", { speed: 9, up: 6 }); feel()?.hit(0.12); F.shake(0.45); navigator.vibrate?.(120); this.landed = this.doorFell = false; this.whistled = false; this.pile = 0; break;
+      case "down": pubSound("snap", 1); F.sparks(t.x, 5, t.y, 34, "#ffd07a", { speed: 9, up: 6 }); feel()?.hit(0.12); F.shake(0.45); buzz(120); this.landed = this.doorFell = false; this.whistled = false; this.pile = 0; break;
       case "pay": { const s = this.k.state(), n = f.n - 100, down = s.beat === DOWN, who = s.players.get(f.id); if (down && who?.tag === 1) { this.later.push({ id: f.id, n }); break; } this.shouts.say(f.id, `${n > 0 ? "+" : ""}${n}`, n >= 9 ? "gold" : n > 0 ? "good" : "bad", 1.6, n >= 3); if (f.id === this.k.me) sound("ding", 0.7, n > 0 ? 1.4 : 0.7); break; }
       case "fight": sound("doors", 1, 1.3); sound("honk", 0.8, 0.8); F.shake(0.3); feel()?.punch(0.3); break;
       case "buck": pubSound("kick", 1, 0.7); sound("creak", 1, 1.4); sound("whistle", 0.35, 1.7); this.tiltV += Math.cos(f.a) * -2.4; this.sag = 0.5; F.shake(0.35); F.ring(f.x, f.y, 1.6, "#ffcf7a", 0.35); feel()?.hit(0.07); this.shouts.say(f.id, "Out!", "bad", 0.8); break;

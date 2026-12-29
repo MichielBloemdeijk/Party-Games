@@ -16,6 +16,7 @@ import { setCrosshair } from "./crosshair.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
@@ -51,7 +52,7 @@ view.setMobile(touch.active);
 let content: Content | null = null;
 
 /** Something happened, in the match or in practice. */
-function happened(f: Fx, state: GameState, content: Content, quiet = false): void { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view, quiet); }
+function happened(f: Fx, state: GameState, content: Content, quiet = false): void { if (f.k === "hit" && f.id === me && touch.active) buzz(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view, quiet); }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { if (!("id" in f) || !view.hidden.has(f.id)) replay.event(f); happened(f, state, content); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.

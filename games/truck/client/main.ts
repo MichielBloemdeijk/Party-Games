@@ -1,6 +1,7 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -63,7 +64,7 @@ function happened(f: Fx, on: TruckState, c: Content): void {
   const self = on.players.get(me), kind = on.trailers.get(on.players.get(f.id)?.trailer ?? "")?.kind ?? "";
   view.event(f, me); hud.event(f, on, c, country(), me);
   hear(f, me, self ? Math.hypot(f.x - self.x, f.y - self.y) : 0, c.loads[kind]?.trick === "chords");
-  if (controls.touching && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) navigator.vibrate?.(35);
+  if (controls.touching && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) buzz(35);
 }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state, content); } });
 

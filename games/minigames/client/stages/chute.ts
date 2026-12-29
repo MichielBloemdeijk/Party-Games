@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -350,7 +351,7 @@ export class ChuteStage extends Stage {
     if (f.what === "stuck") { const v = this.k.actor(f.id); if (v) v.own.slip = 1; play("boo", near, 1); if (mine) F.shake(0.3); }
     if (f.what === "ring") { noise("coin", near + 0.15); this.bits.throw(f.x, f.n, f.y, 14, "#ffd23e", { speed: 7, up: 4, size: 0.12, life: 0.5 }); F.ring(f.x, f.y, 3, "#ffe27a", 0.3, f.n); if (mine) F.shake(0.12); }
     if (f.what === "bowl" || f.what === "aboard") { const v = this.k.actor(f.id); if (v) { v.own.arc = 1; if (f.what === "bowl") v.hero.act("hit"); } noise("boing", near * 0.7, 1.2); if (f.what === "bowl") F.star(f.x, 1, f.y, 0.5); }
-    if (f.what === "goose") { noise("goose", near + 0.2); this.bits.throw(f.x, f.n + 0.8, f.y, 22, "#ffffff", { speed: 4, up: 4, size: 0.17, life: 1.2, gravity: 3, flat: 0.25 }); if (mine) { F.shake(0.5); navigator.vibrate?.(80); } }
+    if (f.what === "goose") { noise("goose", near + 0.2); this.bits.throw(f.x, f.n + 0.8, f.y, 22, "#ffffff", { speed: 4, up: 4, size: 0.17, life: 1.2, gravity: 3, flat: 0.25 }); if (mine) { F.shake(0.5); buzz(80); } }
     if (f.what === "boing") { noise("boing", near + 0.1, 0.7); for (const t of this.k.state().things.values()) if (t.kind === "balloon") F.ring(f.x, f.y, 2.6, "#ffffff", 0.35, f.n); this.root.traverse((o) => { if (o.userData.o && o.userData.hit !== undefined) o.userData.hit = 1; }); if (mine) F.shake(0.35); }
     if (f.what === "land") { noise("thud", near * 0.6, 1.4); F.dust(f.x, f.y, 6, { color: "#cfe0a0", speed: 3 }); }
     if (f.what === "bull" || f.what === "on") { const b = f.what === "bull"; this.land.crowd.joy = b ? 2.4 : 1.2; noise("cheer", b ? 0.7 : 0.4); if (b) { F.confetti(f.x, 1, f.y, 44, { up: 9, speed: 5 }); F.ring(f.x, f.y, 3.4, "#ffd23e", 0.5); if (mine) play("win", 0.7); } }
@@ -361,7 +362,7 @@ export class ChuteStage extends Stage {
     }
     if (f.what === "crash") {
       this.land.crowd.joy = 0.6; noise("ooh", 0.5); sound("plop", near + 0.3); play("smash", near + 0.2, 2); play("boom", near * 0.7); F.ring(f.x, f.y, 3, "#e8d8a8", 0.4);
-      this.bits.throw(f.x, 0.3, f.y, 22, "#7a5236", { speed: 6, up: 9, size: 0.16, life: 0.9 }); this.bits.throw(f.x, 0.3, f.y, 10, "#6fae3c", { speed: 5, up: 7, size: 0.13, life: 1 }); this.bits.throw(f.x, 0.3, f.y, 8, col, { speed: 5, up: 7, size: 0.12, life: 0.9 }); F.dust(f.x, f.y, 8, { color: "#d8c49a", speed: 5, size: 0.8 }); if (mine) { F.shake(1); navigator.vibrate?.(200); }
+      this.bits.throw(f.x, 0.3, f.y, 22, "#7a5236", { speed: 6, up: 9, size: 0.16, life: 0.9 }); this.bits.throw(f.x, 0.3, f.y, 10, "#6fae3c", { speed: 5, up: 7, size: 0.13, life: 1 }); this.bits.throw(f.x, 0.3, f.y, 8, col, { speed: 5, up: 7, size: 0.12, life: 0.9 }); F.dust(f.x, f.y, 8, { color: "#d8c49a", speed: 5, size: 0.8 }); if (mine) { F.shake(1); buzz(200); }
     }
     return true;
   }
