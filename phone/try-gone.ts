@@ -20,6 +20,7 @@ await inside(host)!.evaluate(() => fetch("/practised", { method: "POST", body: J
 await inside(host)!.evaluate((g) => (window as any)[g].room.send("match", { start: true }), game);
 await until("the match plays", async () => (await look(host))?.phase === "playing");
 await host.waitForTimeout(3500);
+if (process.env.COST) { await host.waitForTimeout(25_000); say(game, "ms to keep it, each time:", await host.evaluate(() => (window as any).partyTook)); await browser.close(); process.exit(0); }
 
 const hide = (on: boolean) => host.evaluate((h) => { Object.defineProperty(document, "hidden", { value: h, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, on);
 const before = (await look(host))!;

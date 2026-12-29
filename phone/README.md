@@ -18,9 +18,11 @@ A website where the browser of one player is the server. Nobody installs anythin
 - `npx tsx phone/try-again.ts crumble` and `phone/try-gone.ts` do it with real pages.
 - A new kind of object in the rules that is not data, a class, a Map or a Set is listed by `try-keep.ts` as odd or missing.
 
+**Achievements, matches and leaderboards.** Everybody has a book on their own phone (`book.ts`, in localStorage): what they earned, their last 300 matches, and what they practised. A page shows its book to whoever hosts, and gets back what is new. `books.ts` gives the same answers as the database of the server, from the books of the people who are here now. So the leaderboard compares only them. Clearing the data of the browser throws the book away.
+- `npx tsx phone/try-books.ts` gives made-up evenings to both, and checks that every answer is the same. `phone/try-own.ts` does it with real pages.
+
 **What does not work yet**
 - The game waits while the phone that hosts is locked or shows another app.
 - Ship. It saves to files of its own.
-- Achievements, leaderboards and results are not kept.
 - Only phones on the same network find each other. For other networks it needs a STUN and a TURN server (`partyIce`).
 - The meeting point runs on your own computer. For a real website it has to become a small online service.

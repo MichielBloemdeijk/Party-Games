@@ -33,7 +33,7 @@ for (const game of games) {
     await inside(bob)!.evaluate((g) => (window as any)[g].room.send("profile", { ready: true }), game);
     await inside(host)!.evaluate((g) => (window as any)[g].room.send("match", { start: true }), game);
     if (!await until("the match plays", async () => (await look(host))?.phase === "playing", 30)) { await host.screenshot({ path: `test-results/again-${game}-host.png` }); say(JSON.stringify(await look(host))); continue; }
-    const round = (p: Page) => inside(p)!.evaluate(() => { const f = [...document.querySelectorAll("iframe")].find((x) => x.src.includes("round=")); if (!f) return null; const u = new URL(f.src), st = (f.contentWindow as any)?.[u.pathname.slice(1)]?.state; return { id: `${u.pathname} ${u.searchParams.get("round")}`, phase: st?.phase as string, people: st ? [...st.players.values()].filter((x: any) => !x.bot).length : 0 }; }).catch(() => null);
+    const round = (p: Page) => inside(p)!.evaluate(() => { const f = [...document.querySelectorAll("iframe")].find((x) => x.src.includes("round=")); if (!f) return null; const u = new URL(f.src), st = (f.contentWindow as any)?.[u.pathname.slice(1)]?.state; return { id: `${u.pathname} ${u.searchParams.get("round")}`, phase: st?.phase as string, left: st?.timer as number, people: st ? [...st.players.values()].filter((x: any) => !x.bot).length : 0 }; }).catch(() => null);
     if (["party", "war"].includes(game)) await until("both play a round of another game", async () => (await round(host))?.phase === "playing" && (await round(bob))?.phase === "playing", 110);
     else await host.waitForTimeout(3000);
 
@@ -54,7 +54,8 @@ for (const game of games) {
     check("the same players", c.all === d?.all, `${c.people} people and ${c.bots} bots → ${d?.people} and ${d?.bots}`);
     check("the same host", c.host === d?.host, `${c.host} → ${d?.host}`);
     say("     clock", c.timer.toFixed(1), "→", d?.timer.toFixed(1), "| scores", c.scores === d?.scores ? "the same" : `${c.scores} → ${d?.scores}`);
-    if (was) { await until("both are back in the same round", async () => { const [x, y] = [await round(host), await round(bob)]; return x?.id === was.id && y?.id === was.id && x.people === 2 && y.people === 2; }); await bob.screenshot({ path: `test-results/again-${game}-bob.png` }); await until("the round ends, and both are out of it", async () => !await round(host) && !await round(bob), 60); }
+    if (was) { await until("both are back in the same round", async () => { const [x, y] = [await round(host), await round(bob)]; return x?.id === was.id && y?.id === was.id && x.people === 2 && y.people === 2; }); await bob.screenshot({ path: `test-results/again-${game}-bob.png` }); await until("the round ends, and both are out of it", async () => !await round(host) && !await round(bob), Number(process.env.ROUND ?? 60)); }
+    if (was) say("     round", JSON.stringify(was), JSON.stringify(await round(host)));
     const e = await look(bob); await bob.waitForTimeout(1500); check("it plays on", (await look(bob))?.where !== e?.where);
   } catch (e) { say("FAILED", String(e).slice(0, 400)); process.exitCode = 1; }
   for (const x of browser.contexts()) await x.close();

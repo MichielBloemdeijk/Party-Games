@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Game, GameDef } from "../core/shared/game.ts";
 import type { PortDef } from "../core/shared/reference.ts";
-const { fill, keep } = await import("./keep.ts"), { rngFrom } = await import("../core/shared/random.ts");
+const { fill, keep, landOf, share } = await import("./keep.ts"), { rngFrom } = await import("../core/shared/random.ts");
 const again = process.env.AGAIN, games = process.argv.length > 2 ? process.argv.slice(2) : readdirSync("games").filter((g) => existsSync(`games/${g}/port.ts`)), dt = 1 / 60, AFTER = 1200;
 const text = (v: unknown) => JSON.stringify(v), skip = (path: string) => path === "sim.content";
 /** Random numbers of which we know where they are. */
@@ -19,7 +19,7 @@ for (const g of games) try {
   const goOn = (past: (object | null)[][]) => { const out: string[] = []; for (let i = 0; i < AFTER; i++) { log.length = 0; step(past[i % past.length]); out.push(text((sim.state as any).toJSON()) + log.join()); } return out; };
   if (again) {
     const { kept, a, past, held: h, states } = JSON.parse(readFileSync(again, "utf8"));
-    let t = performance.now(); const bad = fill(sim, kept); t = performance.now() - t;
+    let t = performance.now(); const bad = fill(sim, kept, share(landOf(def, sim.content, ref.mode, ref.level), null, kept.land)); t = performance.now() - t;
     d.a = a; for (const [k, v] of h) held.set(k, v);
     const mine = goOn(past), n = mine.findIndex((s, i) => s !== states[i]);
     let where = ""; if (n >= 0) { let k = 0; while (mine[n][k] === states[n][k]) k++; where = `\n    first: ${states[n].slice(Math.max(0, k - 70), k + 25)}  ≠  ${mine[n].slice(k, k + 25)}`; }
@@ -33,9 +33,9 @@ for (const g of games) try {
   let t = performance.now();
   for (let i = 1; i <= half; i++) { const now = ids.map((id) => (i % 6 === 1 ? JSON.parse(text(pilot(id, 0.1))) as object | null : null)); past.push(now); step(now); }
   const tick = (performance.now() - t) / half; t = performance.now();
-  const kept = keep(sim, skip), size = text(kept).length; t = performance.now() - t;
+  const land = share(landOf(def, sim.content, ref.mode, ref.level), sim as any); const twin = performance.now() - t; t = performance.now(); const kept = keep(sim, skip, land), size = text(kept).length; t = performance.now() - t;
   const file = join(mkdtempSync(join(tmpdir(), "keep-")), "kept.json"), start = { kept: JSON.parse(text(kept)), a: d.a, past, held: [...held] }, phase = sim.state.phase;
   writeFileSync(file, text({ ...start, states: goOn(past) }));
   const out = execFileSync(process.execPath, ["--import", "tsx", "phone/try-keep.ts", g], { env: { ...process.env, AGAIN: file }, encoding: "utf8", maxBuffer: 1e8 }).trim();
-  console.log(`${g.padEnd(10)} ${phase} | ${(size / 1024).toFixed(0)} kB, keep ${t.toFixed(0)} ms, tick ${tick.toFixed(2)} ms | ${out}${kept.odd.length ? `\n    odd: ${kept.odd.slice(0, 5).join(" | ")}` : ""}`);
+  console.log(`${g.padEnd(10)} ${phase} | ${(size / 1024).toFixed(0)} kB, land ${Object.keys(kept.land!).join()} ${twin.toFixed(0)} ms, keep ${t.toFixed(0)} ms, tick ${tick.toFixed(2)} ms | ${out}${kept.odd.length ? `\n    odd: ${kept.odd.slice(0, 5).join(" | ")}` : ""}`);
 } catch (e) { console.log(g, "FAILED", String((e as Error).stack).split("\n").slice(0, 6).join(" ").slice(0, 700)); }

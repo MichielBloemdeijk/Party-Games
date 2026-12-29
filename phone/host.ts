@@ -7,29 +7,28 @@ import { LocalDriver, LocalPresence, connectClientToRoom, matchMaker } from "@co
 import { WebSocketClient } from "../node_modules/@colyseus/ws-transport/build/WebSocketClient.mjs";
 import { Encoder } from "@colyseus/schema";
 import type { GameDef } from "../core/shared/game.ts";
-import type { News, Report } from "../core/shared/result.ts";
+import type { News } from "../core/shared/result.ts";
 import { ask as asker, createRoom, hear, live, mouth, outbox } from "../core/server/room.ts";
 import { createRoundRoom, receive, wire } from "../core/server/rounds.ts";
 import { tables } from "../core/server/games.ts";
 import { isWhen, readWhen, writeWhen } from "../core/server/knowing.ts";
 import { isPlayerId, playerId } from "../core/server/player.ts";
 import { backOf, begin, everybody, keepAll, keeps, missing, stored } from "./again.ts";
-import { ANSWER, ASK, CLOSE, DATA, OPEN, OPENED, json, pack, parse, unpacker, type Packet } from "./frames.ts";
-import { load as loadFiles, existsSync, readFileSync, writeFileSync } from "./stand-ins/fs.ts";
+import { ANSWER, ASK, CLOSE, DATA, KEEP, MINE, OPEN, OPENED, json, pack, parse, unpacker, type Packet } from "./frames.ts";
+import { load as loadFiles } from "./stand-ins/fs.ts";
+import { Books } from "./books.ts";
+import { PERIODS, type StatInfo } from "../core/shared/stats.ts";
+import type { Achievements } from "../core/shared/achievements.ts";
+import type { GameStats } from "../core/shared/stats.ts";
 import { LOAD } from "phone:games";
 
 Encoder.BUFFER_SIZE = 64 * 1024;
-const WHEN = "/saves/practice.json", KNOWN = "/saves/known.json";
+const WHEN = "/saves/practice.json";
 const post = (m: object, move: Transferable[] = []) => (self as unknown as Worker).postMessage(m, move);
 
-/** What the front door of the server remembers in its database. Here only who practised what. */
-let known: Record<string, string[]> = {};
-const answer = (r: Report): News[] => {
-  if (r.k === "player") return [{ k: "standing", game: r.game, player: r.id, list: {} }, { k: "knows", game: r.game, player: r.id, kinds: known[`${r.game}/${r.id}`] ?? [] }];
-  if (r.k === "learned") { (known[`${r.game}/${r.player}`] ??= []).push(r.kind); writeFileSync(KNOWN, JSON.stringify(known)); }
-  return [];
-};
-outbox.send = (r) => { const news = answer(r); if (news.length) queueMicrotask(() => { for (const n of news) hear(n); }); };
+/** Everybody has their own achievements and matches on their own phone. */
+const books = new Books((link, code, news) => { for (const b of pack(KEEP, 0, json({ code, news }))) post({ to: link, data: b.buffer }, [b.buffer]); });
+outbox.send = (r) => { let news: News[] = []; try { news = books.report(r); } catch (e) { console.warn("Could not write down a result", e); } if (news.length) queueMicrotask(() => { for (const n of news) hear(n); }); };
 
 /** What a game needs before a round of it can start. */
 const defined = new Map<string, Promise<string[]>>();
@@ -37,9 +36,9 @@ const define = (id: string): Promise<string[]> => {
   if (!LOAD[id]) return Promise.reject(new Error(`There is no game called ${id}`));
   if (!defined.has(id)) defined.set(id, (async () => {
     const { def: d, achievements, stats } = await LOAD[id](), def = d as GameDef<any, any>, file = (name: string) => `/saves/${name}.json`;
-    matchMaker.defineRoomType(id, keeps(id, createRoom(id, def, file(id), achievements, stats)));
-    matchMaker.defineRoomType(`${id}-round`, keeps(id, createRoundRoom(id, def, file(id), stats)));
-    const extra = Object.entries(def.tables ?? {}).map(([t, own]) => { matchMaker.defineRoomType(`${id}-${t}`, keeps(id, createRoom(`${id}-${t}`, own, file(`${id}-${t}`)))); return `${id}-${t}`; });
+    matchMaker.defineRoomType(id, keeps(id, def, createRoom(id, def, file(id), achievements, stats)));
+    matchMaker.defineRoomType(`${id}-round`, keeps(id, def, createRoundRoom(id, def, file(id), stats)));
+    const extra = Object.entries(def.tables ?? {}).map(([t, own]) => { matchMaker.defineRoomType(`${id}-${t}`, keeps(id, own, createRoom(`${id}-${t}`, own, file(`${id}-${t}`)))); return `${id}-${t}`; });
     return [id, ...extra];
   })());
   return defined.get(id)!;
@@ -69,6 +68,9 @@ class Pipe extends EventEmitter {
   end(code: number, reason = "") { if (this.readyState === 3) return; this.readyState = 3; this.emit("close", code, reason); }
 }
 
+/** What can be earned and counted in all games, for the lists in the menu. */
+const everything = () => Promise.all(Object.entries(LOAD).map(async ([id, load]) => ({ id, ...await (load as () => Promise<{ def: GameDef<any, any>; achievements?: Achievements; stats?: GameStats }>)() })));
+
 const links = new Map<number, { take(raw: ArrayBuffer): void; end(): void }>();
 function connect(from: number) {
   /** While the games wait, nobody is sent away for saying too much in one second. */
@@ -87,11 +89,20 @@ function connect(from: number) {
     if (pathname === "/games") return [200, { joinUrl: process.env.JOIN_URL, games: Object.fromEntries([...Object.keys(LOAD), ...Object.keys(tables)].map((g) => [g, live.get(g)?.() ?? { people: 0, phase: "lobby", mode: "", host: "", openAdmin: false }])) }];
     if (pathname === "/practised" && method === "POST") {
       if (!from && isWhen(what.when)) { writeWhen(WHEN, what.when); hear({ k: "when", when: what.when }); }
-      for (const g of Object.keys(LOAD)) if (isPlayerId(me) && (what.again === g || what.again === "*")) { delete known[`${g}/${me}`]; writeFileSync(KNOWN, JSON.stringify(known)); hear({ k: "knows", game: g, player: me, kinds: [], all: true }); }
+      for (const g of Object.keys(LOAD)) if (isPlayerId(me) && (what.again === g || what.again === "*")) hear(books.again(me, g));
       return [200, { when: readWhen(WHEN), yours: !from, games: {} }];
     }
-    if (pathname === "/achievements") return [200, {}];
-    if (pathname === "/results") return [200, []];
+    if (pathname === "/player") { const p = me && books.find(me); return p ? [200, p] : [404, {}]; }
+    if (pathname === "/results") return [200, books.results(20)];
+    if (pathname === "/achievements" || pathname === "/boards") {
+      const all = await everything();
+      if (pathname === "/achievements") return [200, books.listing(me, Object.fromEntries(all.map(({ id, achievements }) => [id, Object.entries(achievements ?? {}).map(([key, { name, about, goal }]) => ({ id: key, title: name, about, goal: goal ?? 1 }))])))];
+      const word = (v: unknown) => (typeof v === "string" ? v.slice(0, 40) : "");
+      return [200, books.boards({ game: word(what.game), mode: word(what.mode), period: PERIODS.find((p) => p === what.period) ?? "all" }, me, Object.fromEntries(all.map(({ id, def, stats }) => [id, {
+        ko: stats?.ko.name, out: stats?.ko.out, modes: Object.fromEntries(Object.entries((def.store.defaultContent() as { modes: Record<string, { name?: string }> }).modes).map(([m, { name }]) => [m, name ?? m])),
+        list: Object.entries(stats?.list ?? {}).map(([key, { name, about, unit, highest }]) => ({ id: key, name, about, unit, highest })),
+      } satisfies StatInfo])))];
+    }
     return [404, {}];
   }
   async function open(id: number, url: string) {
@@ -108,7 +119,8 @@ function connect(from: number) {
     catch (e: any) { client.error(e.code, e.message, () => pipe.close(again ? 4003 : 4002)); }
   }
   const got = (p: Packet) => {
-    if (p.what === ASK) void ask(parse(p.body)).catch((e) => [500, { error: String(e) }] as [number, unknown]).then(([status, value]) => send(ANSWER, p.id, json({ status, value })));
+    if (p.what === MINE) { const { code, book } = parse<{ code: unknown; book: unknown }>(p.body); books.meet(from, code, book); }
+    else if (p.what === ASK) void ask(parse(p.body)).catch((e) => [500, { error: String(e) }] as [number, unknown]).then(([status, value]) => send(ANSWER, p.id, json({ status, value })));
     else if (p.what === OPEN) void open(p.id, parse<{ url: string }>(p.body).url);
     else if (p.what === DATA) { const c = seats.get(p.id); if (c && waits()) c._messageCountResetsAt = 0; pipes.get(p.id)?.emit("message", Buffer.from(p.body.buffer, p.body.byteOffset, p.body.byteLength)); }
     else if (p.what === CLOSE) pipes.get(p.id)?.end(parse<{ code: number }>(p.body).code);
@@ -137,7 +149,7 @@ outside.every(() => {
 let ready = false, code = "";
 /** Keeping a big game takes a moment on a phone, so the longer it takes, the less often it happens. */
 let nextTime = 0;
-const keepNow = (): void => { if (!ready) return; const took = keepAll(code); nextTime = outside.now() + Math.min(30_000, Math.max(3000, took * 250)); };
+const keepNow = (): void => { if (!ready) return; const took = keepAll(code); post({ took: Math.round(took) }); nextTime = outside.now() + Math.min(30_000, Math.max(3000, took * 250)); };
 outside.every(() => { if (!waits() && everybody() && outside.now() > nextTime) keepNow(); }, 500);
 
 self.onmessage = async ({ data: m }: MessageEvent) => {
@@ -145,7 +157,6 @@ self.onmessage = async ({ data: m }: MessageEvent) => {
     code = m.start.code;
     process.env.JOIN_URL = `${m.start.address}/j/${code}`;
     await loadFiles();
-    try { if (existsSync(KNOWN)) known = JSON.parse(readFileSync(KNOWN)); } catch { /* Start again. */ }
     await matchMaker.setup(new LocalPresence(), new LocalDriver(), "");
     await matchMaker.accept();
     matchMaker.controller.exposedMethods = ["join", "joinById", "reconnect"];
@@ -163,7 +174,7 @@ self.onmessage = async ({ data: m }: MessageEvent) => {
   if (m.keep) return keepNow();
   if (m.away !== undefined) { if (away === m.away) return; away = m.away; if (away) { keepNow(); settle(); } else gather(false); return; }
   if (!ready) return;
-  if (m.gone) { links.get(m.from)?.end(); links.delete(m.from); return; }
+  if (m.gone) { links.get(m.from)?.end(); links.delete(m.from); books.gone(m.from); return; }
   if (!links.has(m.from)) links.set(m.from, connect(m.from));
   try { links.get(m.from)!.take(m.data); } catch (e) { console.warn("Strange packet", e); }
 };

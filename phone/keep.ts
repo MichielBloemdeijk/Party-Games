@@ -4,10 +4,12 @@ import { ArraySchema, MapSchema, Schema } from "@colyseus/schema";
  * A running game as text, and back. It copies everything that can be reached from the simulation, so the games don't have to do anything for it.
  * Functions cannot be copied: a new simulation has its own, in the same places. A function in a place that a new one does not have is reported in `odd`.
  */
-export interface Kept { root: unknown; nodes: Node[]; odd: string[] }
+export interface Kept { root: unknown; nodes: Node[]; odd: string[]; land?: Record<string, number> }
 type Node =
   | { k: "o"; c?: string; p: [string, unknown][] } | { k: "a"; v: unknown[]; p?: [string, unknown][] } | { k: "m"; v: [unknown, unknown][] } | { k: "s"; v: unknown[] }
-  | { k: "t"; c: string; v: string } | { k: "S"; c: string; p: [string, unknown][]; own: [string, unknown][] } | { k: "M"; v: [string, unknown][] } | { k: "A"; v: unknown[] } | { k: "f" } | { k: "w" };
+  | { k: "t"; c: string; v: string } | { k: "S"; c: string; p: [string, unknown][]; own: [string, unknown][] } | { k: "M"; v: [string, unknown][] } | { k: "A"; v: unknown[] } | { k: "f" } | { k: "w" }
+  /** A part of the landscape, see `Land`. */
+  | { k: "l"; at: string };
 const TYPED: Record<string, any> = { Uint8Array, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array, Float64Array, Uint8ClampedArray };
 
 /** Every class by its name, see stand-ins/names.js. */
@@ -21,8 +23,46 @@ const fieldsOf = (s: Schema): string[] => { const m = (s.constructor as any)[Sym
 const b64 = (b: Uint8Array): string => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
 const unb64 = (t: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 
+/**
+ * Big things that are the same in every match on a level, such as the roads. A game makes them once and never changes them, so every simulation has the very same object.
+ * They don't have to be kept: we only write down which part of it something is.
+ */
+export interface Land { names: Map<object, string>; parts: Map<string, object>; sizes: Record<string, number> }
+interface Sim { content: unknown; state: { mode: string; level: string } }
+/** Finds them by starting a match in another simulation. */
+export function landOf(def: { create(o: any): any }, content: unknown, mode: string, level: string): Record<string, object> {
+  try {
+    const twin = def.create({ content, emit: () => {}, tell: () => {}, rounds: {} });
+    twin.setBots(0); twin.setMode(mode); twin.setLevel(level); twin.toLobby(); twin.startMatch();
+    return Object.fromEntries(Object.entries(twin).filter(([k, v]) => v !== null && typeof v === "object" && k !== "content" && k !== "state")) as Record<string, object>;
+  } catch { return {}; }
+}
+const walked = new WeakMap<object, object[]>();
+/** Everything inside, always in the same order. */
+function inside(root: object): object[] {
+  const had = walked.get(root); if (had) return had;
+  const seen = new Set<object>([root]);
+  for (const o of seen) {
+    const next: unknown[] = o instanceof Map ? [...o].flat() : o instanceof Set ? [...o] : ArrayBuffer.isView(o) ? [] : Object.keys(o).filter((k) => !Object.getOwnPropertyDescriptor(o, k)!.get).map((k) => (o as Record<string, unknown>)[k]);
+    for (const v of next) if (v !== null && typeof v === "object") seen.add(v);
+  }
+  const all = [...seen]; walked.set(root, all); return all;
+}
+/** `only`: the names that somebody wrote down. Without it, what this simulation shares with the other one. */
+export function share(twin: Record<string, object>, sim: Sim | null, only?: Record<string, number>): Land {
+  const names = new Map<object, string>(), parts = new Map<string, object>(), sizes: Record<string, number> = {};
+  for (const [k, root] of Object.entries(twin)) {
+    if (only ? !(k in only) : (sim as unknown as Record<string, unknown>)[k] !== root) continue;
+    const all = inside(root); sizes[k] = all.length;
+    if (only && only[k] !== all.length) throw new Error(`The ${k} is not what it was`);
+    all.forEach((o, i) => { if (!names.has(o)) names.set(o, `${k} ${i}`); parts.set(`${k} ${i}`, o); });
+  }
+  return { names, parts, sizes };
+}
+
 /** `skip` are objects that belong to the outside, such as what the room gave to the game. */
-export function keep(root: object, skip: (path: string, v: object) => boolean = () => false): Kept {
+export function keep(root: object, skip: (path: string, v: object) => boolean = () => false, land?: Land): Kept {
+  const used: Record<string, number> = {};
   const nodes: Node[] = [], ids = new Map<object, number>(), odd: string[] = [], todo: (() => void)[] = [];
   const put = (v: unknown, path: string): unknown => {
     if (typeof v === "number") return Number.isFinite(v) && !Object.is(v, -0) ? v : { n: Object.is(v, -0) ? "-0" : String(v) };
@@ -33,6 +73,8 @@ export function keep(root: object, skip: (path: string, v: object) => boolean = 
     if (had !== undefined) return { r: had };
     const id = nodes.length; ids.set(o, id); nodes.push({ k: "f" });
     if (typeof v === "function" || skip(path, o)) return { r: id };
+    const part = land?.names.get(o);
+    if (part) { const k = part.split(" ")[0]; used[k] ??= land!.sizes[k]; nodes[id] = { k: "l", at: part }; return { r: id }; }
     todo.push(() => { nodes[id] = node(o, path); });
     return { r: id };
   };
@@ -52,7 +94,7 @@ export function keep(root: object, skip: (path: string, v: object) => boolean = 
   };
   const first = put(root, "sim");
   while (todo.length) todo.pop()!();
-  return { root: first, nodes, odd };
+  return { root: first, nodes, odd, land: used };
 }
 
 /** Something with functions of its own, which may hold on to the object that they are in. */
@@ -61,7 +103,7 @@ const alive = (o: object): boolean => Object.keys(o).some((k) => { const d = Obj
  * Puts what was kept into a new simulation. Objects with a class or with functions are filled again, because the room and those functions hold on to them.
  * Plain data always becomes a new object: the one that is there can belong to everybody, like the track of a race or the walls of a level.
  */
-export function fill(root: object, kept: Kept): string[] {
+export function fill(root: object, kept: Kept, land?: Land): string[] {
   const made = new Array<unknown>(kept.nodes.length), done = new Set<number>(), bad: string[] = [], used = new Set<object>();
   const get = (v: unknown, now: unknown, path: string): unknown => {
     if (v === null || typeof v !== "object") return v;
@@ -76,6 +118,7 @@ export function fill(root: object, kept: Kept): string[] {
     switch (n.k) {
       case "f": made[id] = now; if (now === undefined) bad.push(path); return;
       case "w": made[id] = now; return;
+      case "l": made[id] = land?.parts.get(n.at); if (!made[id]) bad.push(`${path}: no class for ${n.at}`); return;
       case "t": { made[id] = new TYPED[n.c](unb64(n.v).buffer); return; }
       case "a": { const before = Array.isArray(now) ? now : [], a: unknown[] = []; made[id] = a; const v = n.v.map((x, i) => get(x, before[i], `${path}[${i}]`)); for (const x of v) a.push(x); for (const [k, x] of n.p ?? []) (a as any)[k] = get(x, (a as any)[k], `${path}.${k}`); return; }
       case "m": { const before: Map<unknown, unknown> = now instanceof Map ? now : new Map(), m = new Map<unknown, unknown>(), keys = [...before.keys()]; made[id] = m; const v = n.v.map(([k, x], i) => { const key = get(k, typeof k === "object" ? keys[i] : undefined, `${path}<key ${i}>`); return [key, get(x, before.get(key), `${path}<${String(key)}>`)] as const; }); for (const [k, x] of v) m.set(k, x); return; }
