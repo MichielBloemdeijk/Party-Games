@@ -1,27 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import type { Page } from "playwright-core";
+import { A, B, drawn, heard, PLUS, press, pretendPad, R } from "../scripts/pretend-pad.ts";
 import { openSite, testBrowser, visit } from "../scripts/site.ts";
 
-// Plays with a controller that is not there: the page gets one from navigator.getGamepads.
 const GAMES = { elastic: "Yank", heist: "Grab, get in", minigames: "First button", walk: "Hold, press STOP", truck: "Hitch, steal", race: "Drift" };
 const browser = await testBrowser("low");
 let site: Awaited<ReturnType<typeof openSite>>;
 beforeAll(async () => { if (browser) site = await openSite(Object.keys(GAMES), { practice: false }); }, 60_000);
 afterAll(async () => { await browser?.close(); await site?.close(); });
-
-declare global { interface Window { pad: { id: string; down: number[]; axes: number[]; shakes: number }; heard: string[] } }
-/** Runs in the page before the game does. */
-function pretendPad(): void {
-  window.pad = { id: "Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)", down: [], axes: [0, 0, 0, 0], shakes: 0 }; window.heard = [];
-  navigator.getGamepads = () => [{ id: window.pad.id, index: 0, connected: true, mapping: "standard", timestamp: 0, axes: window.pad.axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: window.pad.down.includes(i), touched: false, value: window.pad.down.includes(i) ? 1 : 0 })), vibrationActuator: { playEffect: async () => { window.pad.shakes++; return "complete"; } } } as unknown as Gamepad];
-  for (const type of ["keydown", "keyup"]) addEventListener(type, (e) => window.heard.push(`${type} ${(e as KeyboardEvent).code}`));
-}
-const hold = (page: Page, ...down: number[]) => page.evaluate((d) => { window.pad.down = d; }, down);
-/** Counted in pictures and not in time, because a page that just opened draws slowly. */
-const drawn = (page: Page) => page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); });
-const press = async (page: Page, button: number) => { await hold(page, button); await drawn(page); await hold(page); await drawn(page); };
-const heard = (page: Page) => page.evaluate(() => window.heard.splice(0));
-const B = 0, A = 1, R = 5, PLUS = 9;
 
 /** A Switch 2 Pro Controller on a cable, that somebody chose before. Keeps what it was sent. */
 function pretendCable(): void {
