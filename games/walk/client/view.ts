@@ -132,7 +132,7 @@ export class View {
     if (!this.fresh && Math.hypot(dx, dz) < 5) { const f = this.fx as unknown as Record<string, { x: number; z: number }[]>; for (const k of ["puffs", "bits", "flakes", "balls"]) for (const p of f[k]) { p.x += dx; p.z += dz; } }
     this.drawPeople(state, content, pos, own, dt, now);
     if (this.speed > 3 && Math.random() < dt * 14) { this.v.set(-state.long / 2 - 0.2, -0.95, (Math.random() - 0.5) * state.wide); this.bus.obj.localToWorld(this.v); this.out.smoke(this.v.x, this.mid.y + 0.25, this.v.z, 1, "#b9a796", { speed: 0.5, up: 0.5, size: 0.5, life: 0.7, alpha: 0.22 }); }
-    if (brake && this.speed > 1) for (const z of [-1, 1]) { this.v.set(-state.long / 2 + 1.7, 0.1, z * state.wide * 0.48); this.bus.obj.localToWorld(this.v); if (Math.random() < 0.6) this.out.smoke(this.v.x, this.v.y, this.v.z, 1, "#d8d2dc", { speed: 0.9, up: 0.7, size: 0.8, life: 0.8, alpha: 0.4 }); this.out.sparks(this.v.x, this.v.y, this.v.z, 1, "#ffb45a"); }
+    if (brake && this.speed > 1) for (const z of [-1, 1]) { this.v.set(this.bus.frontWheel.x, 0.1, z * this.bus.frontWheel.y); this.bus.obj.localToWorld(this.v); if (Math.random() < 0.6) this.out.smoke(this.v.x, this.v.y, this.v.z, 1, "#d8d2dc", { speed: 0.9, up: 0.7, size: 0.8, life: 0.8, alpha: 0.4 }); this.out.sparks(this.v.x, this.v.y, this.v.z, 1, "#ffb45a"); }
     if (this.ending > 0.2 && Math.random() < dt * 9) { this.place((Math.random() - 0.3) * state.long, (Math.random() - 0.5) * 9, 4.5); this.out.confetti(this.v.x, this.v.y, this.v.z, 5); }
     this.drawWind(this.speed > 6 ? 0.2 + late * 0.3 : 0, dt);
     this.fx.update(dt); this.out.update(dt);
