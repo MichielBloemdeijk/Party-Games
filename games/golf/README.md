@@ -21,7 +21,7 @@ There are two modes: **Rush** and **Sabotage**.
 
 - **Before every hole** everybody gets three random things, and secretly puts one of them on the hole. You see all of it from above. Tap a card, drag the thing to its place (it hangs a little above your finger), and tap it or press **Turn** (R) to turn it. After 15 seconds, or as soon as all people are ready, everybody sees who put what where. Whoever does nothing gets the first thing, where it already lies.
 - **Then all play it at once.** The fewest strokes gets the most points, the same points as in Rush. With just as many strokes, whoever was in first is ahead. Here too you are a ghost until your first shot is over. Falling into the water costs nothing extra: you play that stroke again from where you were.
-- **In time.** A hole takes a minute at most, and whoever isn't in gets nothing. When three out of four are in, the others have 20 seconds left. When all people are in, the bots get 10. The last hole counts double.
+- **In time.** A hole takes 75 seconds at most, and whoever isn't in gets nothing. When three out of four are in, the others have 20 seconds left. When all people are in, the bots get 10. The last hole counts double.
 - **It always fits.** Nothing lies on the tee, close to the cup, at a pipe or on top of something else, and there is always a way to the cup. When two people want the same place, luck decides who gets it, and the other thing moves to the closest place that is free.
 
 | Thing | What it does |
