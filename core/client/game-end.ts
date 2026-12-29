@@ -18,21 +18,30 @@ export class Ending {
   private readonly shot: Shot = { left: 0, right: 1, top: 0, feet: 1 };
   private act = 0; private t = 0;
   private readonly board: Board;
+  private finish: Someone[] = [];
   constructor(board: Board) { this.board = board; }
 
-  clear(): void { this.act = 0; this.t = 0; this.root.hidden = true; this.root.replaceChildren(); this.root.className = "gh-end"; this.hero?.paper.clear(); document.body.classList.remove("gh-over"); }
+  clear(): void { this.finish = []; this.act = 0; this.t = 0; this.root.hidden = true; this.root.replaceChildren(); this.root.className = "gh-end"; this.hero?.paper.clear(); document.body.classList.remove("gh-over"); }
   /** It covers the whole game, so that does not have to be drawn. */
   get covers(): boolean { return this.act > 1 || (this.act === 1 && this.t > 0.6); }
 
   update(f: Frame, stake: Stake | null, me: Someone | undefined, t: number, dt: number): void {
     this.t += dt;
-    const done = f.people.filter((p) => p.place).sort((a, b) => a.place! - b.place!);
-    if (f.hold || t < 0.9 || !done.length) return;
+    // A player can leave during the finish animation. Games also reuse the objects in people.
+    if (!this.act) {
+      const ranked = f.people.filter(p => p.place).sort((a, b) => a.place! - b.place!);
+      if (ranked[0]?.place === 1 && ranked.length > this.finish.length) this.finish = ranked.map(p => ({ ...p }));
+      if (f.hold || t < 0.9) return;
+      if (!this.finish.length) this.finish = ranked.map(p => ({ ...p }));
+    }
+    const done = this.finish;
+    if (!done.length) return;
+    me = done.find(p => p.id === f.me) ?? me;
     if (this.act === 0) { this.act = 1; this.t = 0; this.win(f, done, stake); }
     if (this.act === 1 && this.t > ALONE) { this.act = 2; this.hero!.paper.calm(); this.list(f, done, stake, me); }
     // Everybody who shares a place stands there.
     const first = done.filter((p) => p.place === 1), others = done.filter((p) => p.place! > 1 && p.place! <= 3);
-    this.hero!.draw(first, others, first[0].color, this.where(innerWidth, innerHeight), dt);
+    this.hero!.draw(first, others, first[0]?.color ?? "#ffc94d", this.where(innerWidth, innerHeight), dt);
   }
   /** Pull back when the scores slide in. The steps add about a third of the winner's height below their feet. */
   private where(W: number, H: number): Shot {
@@ -44,8 +53,8 @@ export class Ending {
   private win(f: Frame, done: Someone[], s: Stake | null): void {
     const first = done.filter((p) => p.place === 1), own = first.some((p) => p.id === f.me), names = first.map((p) => (p.id === f.me ? "You" : p.name)).sort((a, b) => Number(b === "You") - Number(a === "You"));
     const label = names.length > 2 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : names.join(" & ");
-    const name = f.winner || (names.length > 3 || label.length > 26 ? `${names.length} players` : label), many = !f.winner && (own || first.length > 1), draw = f.winner === "Draw";
-    let text = s?.spoils;
+    const name = f.winner || (!first.length ? "Results" : names.length > 3 || label.length > 26 ? `${names.length} players` : label), many = !f.winner && (own || first.length > 1), noVerb = f.winner === "Draw" || (!first.length && !f.winner);
+    let text = first.length ? s?.spoils : undefined;
     if (s?.pays && text && !f.winner) {
       const order = done.map(({ id, place, none }) => ({ id, place: place!, none }));
       const awards = order.filter((p) => p.place === 1).map((p) => payOf(s.pays!, p, order, s.multipliers));
@@ -55,11 +64,11 @@ export class Ending {
     }
     const spoils = text ? el("p", { className: "gh-spoils" }, sign("star"), text) : null;
     this.hero ??= new Triumph();
-    this.root.replaceChildren(this.hero.root, el("div", { className: "gh-name" }, sign("crown"), el("b", { className: name.length > 14 ? "long" : name.length > 8 ? "mid" : "" }, name), ...(draw ? [] : [el("em", {}, `${many ? "win" : "wins"}${f.verb ? ` ${f.verb}` : ""}!`)]), ...(spoils ? [spoils] : []), ...(f.note && !spoils ? [el("p", { className: "gh-note" }, f.note)] : [])));
+    this.root.replaceChildren(this.hero.root, el("div", { className: "gh-name" }, sign("crown"), el("b", { className: name.length > 14 ? "long" : name.length > 8 ? "mid" : "" }, name), ...(noVerb ? [] : [el("em", {}, `${many ? "win" : "wins"}${f.verb ? ` ${f.verb}` : ""}!`)]), ...(spoils ? [spoils] : []), ...(f.note && !spoils ? [el("p", { className: "gh-note" }, f.note)] : [])));
     this.root.classList.toggle("more", !!f.more);
     // The size counts on "wins!" behind it.
-    this.root.style.setProperty("--letters", String(name.length + (draw ? -5 : f.verb ? f.verb.length + 1 : 0)));
-    this.root.hidden = false; again(this.root, "in"); this.hero.begin(first[0].color); document.body.classList.add("gh-over");
+    this.root.style.setProperty("--letters", String(name.length + (noVerb ? -5 : f.verb ? f.verb.length + 1 : 0)));
+    this.root.hidden = false; again(this.root, "in"); this.hero.begin(first[0]?.color ?? "#ffc94d"); document.body.classList.add("gh-over");
     if (f.more) { this.hero.paper.clear(); sounds.stamp(); } else sounds.fanfare(); if (spoils) setTimeout(() => { if (this.act) sounds.stamp(); }, 800);
   }
 

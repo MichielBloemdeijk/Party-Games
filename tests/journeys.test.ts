@@ -525,3 +525,39 @@ there("match awards, badges and crown graphs on a phone keep personal prizes off
     expect(await button("My prizes").count() + await button("Achievements").count()).toBe(0);
   } finally { await page.close(); }
 }, 30_000);
+
+there("the podium survives a winner leaving before the reveal or before opening the page", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 780 } });
+  try {
+    await page.route("**/podium-test", route => route.fulfill({ contentType: "text/html", body: `
+      <link rel="stylesheet" href="/core/client/style.css">
+      <div id="plates"></div><div id="hud"></div>
+      <script type="module">
+        import { Ending } from "/core/client/game-end.ts";
+        import { Board } from "/core/client/game-board.ts";
+        const view = new Ending(new Board());
+        document.getElementById("hud").append(view.root);
+        const first = { id: "p", name: "Pep", skin: {}, color: "#ffc94d", place: 1, points: 7 };
+        const me = { id: "me", name: "Pip", skin: {}, color: "#44ddff", place: 2, points: 6 };
+        window.finish = (present, time) => view.update({ me: me.id, people: present ? [me, first] : [me] }, null, me, time, time);
+        window.nextMatch = () => view.clear();
+      </script>` }));
+    await page.goto(url + "/podium-test");
+    await page.evaluate(() => {
+      const w = window as any;
+      w.finish(true, 0.1);
+      w.finish(false, 1);
+      w.finish(false, 3);
+    });
+    expect(await page.locator(".gh-name b").textContent()).toBe("Pep");
+    expect(await page.locator(".gh-line-up").count()).toBe(2);
+    await page.evaluate(() => {
+      const w = window as any;
+      w.nextMatch();
+      w.finish(false, 1);
+      w.finish(false, 3);
+    });
+    expect(await page.locator(".gh-name b").textContent()).toBe("Results");
+    expect(await page.locator(".gh-line-up .nr").textContent()).toBe("2");
+  } finally { await page.close(); }
+}, 60_000);
