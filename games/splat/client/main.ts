@@ -5,6 +5,7 @@ import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { mouseLent } from "../../../core/client/mouse.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { classFor } from "../goals.ts";
 import { UNIT, fieldOf } from "../level.ts";
@@ -14,6 +15,7 @@ import { RIDE, placedSolids, stepPlayer, type BunkerSolid, type Mover, type Move
 import { HELD, MISSILE_PITCH } from "../streaks.ts";
 import { IDLE, Input, PREDICTED, type Command, type Fx, type Heli, type PaintState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { Controls, Looker } from "./controls.ts";
 import { drawSimply } from "./soft.ts";
 import { howTo } from "./howto.ts";
@@ -30,6 +32,7 @@ banner.textContent = "Loading…";
 drawSimply();
 await loadModels();
 const session = await Session.join<PaintState, Content>("splat"), { room, state, me, profile } = session;
+const replay = new Replay(highlight, me);
 const look = new Looker(), view = new PaintView(canvas), controls = new Controls(canvas, look), touch = new Touch(look, (on) => view.setMobile(on));
 look.sensitivity = Number(saved("sensitivity")) || 1;
 view.third = saved("camera") === "third";
@@ -42,7 +45,10 @@ const happened = (f: Fx, state: PaintState, content: Content) => {
   view.event(f, state, content, me);
   hud.event(f, state, content, me, look.yaw);
 };
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state, content); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) {
+  if ((f.k === "out" || f.k === "crash" || (f.k === "hit" && f.head)) && (f.id === me || view.sees(f.x, f.y, f.z))) replay.event(f);
+  happened(f, state, content);
+} });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
@@ -150,11 +156,12 @@ controls.onKey = (code) => {
 // In practice it only means that you want to click "I'm ready".
 controls.onLock = (on) => { if (on) lent = false; else if (!lent && !mouseLent() && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
 
-/** The game let go of the mouse by itself, so that you can press Skip. */
+/** Lend the mouse to the Skip and Replay buttons. */
 let lent = false, offered = false;
 function lendMouse(): void {
-  if (hud.canSkip === offered) return;
-  offered = !offered;
+  const needsMouse = hud.canSkip || replay.offered;
+  if (needsMouse === offered) return;
+  offered = needsMouse;
   if (offered && controls.locked) { lent = true; controls.unlock(); }
   else if (!offered && lent) { lent = false; if (!menu.visible && !consoleOpen()) catchMouse(); }
 }
@@ -243,6 +250,8 @@ function frame(now: number): void {
   if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
   menu.update(state as never, content as unknown as MenuContent, me);
   view.update(shown, settings, me, pos, sky, look, dt, state.phase === "lobby" || !real.inGame);
+  if (content!.modes[state.mode]?.winBy === "none") replay.clear();
+  else replay.frame(state, view.camera, view.renderer);
   hud.nuke(shown, settings, view.stage, soft);
   hud.match = content!;
   hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);

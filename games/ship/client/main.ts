@@ -10,6 +10,7 @@ import { mouseLent } from "../../../core/client/mouse.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, roundOver, save, saved, startSound, visiting } from "../../../core/client/session.ts";
 import { joinNow } from "../../../core/client/games.ts";
 import { deckOf, outlook, type Deck } from "../deck.ts";
@@ -23,6 +24,7 @@ import { PLACES } from "../places.ts";
 import { lessonOf } from "../practice.ts";
 import { IDLE, Input, type Command, type Fx, type Order, type Player, type Prize, type Ship, type ShipState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { findAim, whoStuck, type Aim } from "./aim.ts";
 import { Captain } from "./captain.ts";
 import { DerbyView } from "./derby.ts";
@@ -60,6 +62,7 @@ if (prizeVisit) {
 }
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
+const replay = new Replay(highlight, me);
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
 const sendOrder = (o: Order) => room.send("order", o);
 // Aboard ship, "ships" opens Visit locally. On the podium it tells the server to take everybody home.
@@ -86,7 +89,7 @@ room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
   for (const f of list) {
     // While you practise you only see your own game.
-    if (!derby.lesson) derby.event(f);
+    if (!derby.lesson) { derby.event(f); if (derby.on) replay.event(f); }
     if (derby.on) continue;
     view.event(f, state, me);
     if (f.k === "put" && f.ship === me) tools.placed(f.id);
@@ -292,6 +295,7 @@ function frame(now: number): void {
   else menu.update(state as never, content as unknown as MenuContent, me);
   if (content) { derby.settings(content); practice.update(); }
   if (content && derby.frame(content, now, dt, busy)) {
+    replay.frame(state, derby.camera, view.renderer);
     show.update(now, false);
     if (tools.free) tools.set("");
     if (controls.locked) { meant = true; controls.unlock(); }
@@ -305,6 +309,7 @@ function frame(now: number): void {
     }
     return;
   }
+  replay.clear();
   if (!ship) return;
   show.update(now, !busy && !consoleOpen());
   deck = deckNow(ship);

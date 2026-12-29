@@ -185,7 +185,7 @@ export class Stage {
   readonly blob = new THREE.MeshBasicMaterial({ color: "#161136", transparent: true, depthWrite: false });
   private boundary = new Boundary(this.scene);
   private crowd = stands();
-  private renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGLRenderer;
   private studio: Studio;
   private mobile = false;
   private projected = new THREE.Vector3();

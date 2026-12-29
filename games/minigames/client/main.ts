@@ -4,6 +4,7 @@ import { noGraphics } from "../../../core/client/device.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, lightAt, showLaws, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { store } from "../library.ts";
@@ -12,6 +13,7 @@ import { lessonOf } from "../practice.ts";
 import { MINIS } from "../rules/index.ts";
 import { Input, PREDICTED, mirrored, type Command, type Fx, type PartyState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { Controls } from "./controls.ts";
 import { loadHeroes } from "./hero.ts";
 import { Hud } from "./hud.ts";
@@ -26,12 +28,13 @@ if (noGraphics) {
 banner.textContent = "Loading…";
 await loadHeroes();
 const session = await Session.join<PartyState, Content>("minigames"), { room, state, me } = session;
+const replay = new Replay(highlight, me);
 const view = new View(canvas), controls = new Controls(canvas, (on) => view.setMobile(on));
 view.setMobile(controls.touching);
 let content: Content | null = null;
 const hud = new Hud(() => { menu.open = true; });
 
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { view.event(f); hud.event(f, state, me); } });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); view.event(f); hud.event(f, state, me); } });
 
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, {
   game: "minigames", store, points: "points",
@@ -96,6 +99,7 @@ function frame(now: number): void {
   const player = shown.players.get(me)!;
   view.practice = !!lesson;
   view.update(shown, settings, me, at, dt, state.phase === "lobby" || !self.inGame);
+  replay.frame(state, view.camera, view.renderer);
   const s = view.stage!, ready: [number, number] = player.ghost ? [1 - player.barrierCd / Math.max(0.1, settings.world.main.ghostCooldown), 1] : [s.ready(player, 0), s.ready(player, 1)];
   hud.update(shown, settings, me, view, controls.touching, (k) => !busy && controls.down(k), ready, dt);
   const lit = at(me, player);

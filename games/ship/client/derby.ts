@@ -62,7 +62,7 @@ const GUARD = new THREE.Color("#ffffff"), ARMOUR = new THREE.Color("#5c6f86");
 export class DerbyView {
   private n: Needs;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(42, 1, 1, 900);
+  readonly camera = new THREE.PerspectiveCamera(42, 1, 1, 900);
   private fx = new Effects(this.scene);
   private world: World | null = null;
   private worldKey = "";

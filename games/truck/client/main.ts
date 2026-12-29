@@ -5,6 +5,7 @@ import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { countryOf } from "../country.ts";
@@ -13,6 +14,7 @@ import { store } from "../library.ts";
 import { lessonOf, stepOf } from "../practice.ts";
 import { IDLE, Input, PREDICTED, type Command, type Fx, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { Between } from "./between.ts";
 import { Controls } from "./controls.ts";
 import { Garage } from "./garage.ts";
@@ -34,6 +36,7 @@ if (noGraphics) {
 banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<TruckState, Content>("truck"), { room, state, me } = session;
+const replay = new Replay(highlight, me);
 const view = new View(canvas), controls = new Controls(canvas), help = new Help("truck"), engine = new Engine();
 const hud = new Hud(() => { menu.open = true; });
 let content: Content | null = null;
@@ -61,7 +64,7 @@ function happened(f: Fx, on: TruckState, c: Content): void {
   hear(f, me, self ? Math.hypot(f.x - self.x, f.y - self.y) : 0, c.loads[kind]?.trick === "chords");
   if (controls.touching && f.id === me && (f.k === "bump" || f.k === "crash" || f.k === "steal" || f.k === "hitch")) navigator.vibrate?.(35);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state, content); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state, content); } });
 
 // ---------------------------------------------------------------- prediction
 
@@ -118,6 +121,7 @@ function frame(now: number): void {
   view.goal = to; view.touch = controls.touching;
   pickup.update(on, country(), self, self.inGame && view.country ? pos(me, self) : null, dt);
   view.update(on, c, me, pos, gas, dt, wide);
+  replay.frame(state, view.camera, view.renderer);
   hud.step = lesson ? stepOf(lesson.sim, me, view.backing >= 0) : "";
   hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt);
   // With the lights out you see your truck and a bit of road, and who is parking looks behind it.

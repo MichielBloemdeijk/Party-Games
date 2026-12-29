@@ -6,6 +6,7 @@ import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { Session, lightAt, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { store } from "../library.ts";
 import { buttonAt, groundOf, poleNear, step, type Ground, type Mover } from "../move.ts";
@@ -13,6 +14,7 @@ import { lessonOf } from "../practice.ts";
 import { HANDLE, IDLE, Input, LIT, PREDICTED, mirrored, type BusState, type Command, type Fx, type Player } from "../schema.ts";
 import { rulesOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { Controls } from "./controls.ts";
 import { loadHeroes } from "./hero.ts";
 import { HELP, Hud } from "./hud.ts";
@@ -27,13 +29,14 @@ if (noGraphics) {
 banner.textContent = "Loading…";
 await loadHeroes();
 const session = await Session.join<BusState, Content>("walk"), { room, state, me } = session;
+const replay = new Replay(highlight, me);
 const help = new Help("walk"), view = new View(canvas), controls = new Controls(canvas, (on) => { view.setMobile(on); help.set(HELP(on)); });
 view.setMobile(controls.touching); help.set(HELP(controls.touching));
 let content: Content | null = null;
 banner.textContent = "";
 const hud = new Hud(() => { menu.open = true; });
 const happened = (f: Fx, of: BusState) => { view.event(f); hud.event(f, of, me, view); };
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state); } });
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
 const practice = new Practice(() => lessonOf(state, content!, me, (f) => { if (lesson) happened(f, lesson.sim.state); }), () => controls.reset());
@@ -98,6 +101,7 @@ function frame(now: number): void {
   menu.update(state as never, content! as never, me);
   const p = own() ?? (self as Mover);
   view.update(shown, settings, me, pos, own(), dt);
+  replay.frame(state, view.camera, view.renderer);
   showLaws(view.camera, (id) => { const q = shown.players.get(id); if (!q?.inGame || !q.alive) return null; const o = pos(id, q), v = view.place(o.x, o.y, 0); return { x: v.x, y: v.z, z: v.y }; }, 1.75 * W.size);
   if (self.inGame) { const o = pos(me, self); lightAt(view.onScreen(o.x, o.y, 0.8)); }
   if (shown.phase === "playing" || shown.phase === "countdown") {

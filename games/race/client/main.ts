@@ -5,6 +5,7 @@ import { el } from "../../../core/client/dom.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, mirror, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
@@ -13,6 +14,7 @@ import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
 import { IDLE, Input, PREDICTED, type Command, type Fx, type RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { Controls, type Key } from "./hud/controls.ts";
 import { Garage } from "./hud/garage.ts";
 import { Hud, rulesText } from "./hud/hud.ts";
@@ -30,6 +32,7 @@ banner.textContent = "Loading…";
 await loadModels();
 
 const session = await Session.join<RaceState, Content>("race"), { room, state, me } = session;
+const replay = new Replay(highlight, me);
 const view = new View(canvas), controls = new Controls(canvas), touch = new Touch((on) => view.setPhone(on)), help = new Help("race"), all = new Everybody();
 view.setPhone(touch.active);
 let content: Content | null = null;
@@ -40,7 +43,7 @@ function happened(f: Fx, s: RaceState): void {
   hud.event(f, s, me, lesson?.sim.content ?? content!);
   if (touch.active && "id" in f && f.id === me) { if (f.k === "hit") navigator.vibrate?.(80); else if (f.k === "wall") navigator.vibrate?.(20 + f.p * 40); else if (f.k === "drift" && f.n) navigator.vibrate?.(12); }
 }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state); } });
 // The room owns the clock and who is ready. Only this browser sees the practice.
 let lesson: ReturnType<typeof lessonOf> | null = null;
 const practice = new Practice(() => lessonOf(state, content!, me, (f) => happened(f, lesson!.sim.state)), () => { hud.clear(); view.chase.cut(); });
@@ -112,6 +115,8 @@ function frame(now: number): void {
   touch.teach(!!lesson || (state.race === 0 && real.lap <= 1 && state.stage === "race"));
   if (view.things) view.things.cars = list;
   view.update(shown, settings, list, dt, tour);
+  if (content!.modes[state.mode]?.winBy === "none") replay.clear();
+  else replay.frame(state, view.camera, view.renderer);
   view.sounds.update(list.find((o) => o.mine), settings, !tour && !document.hidden && shown.phase !== "results");
   hud.update({ state: shown, content: settings, me, view, list, own: exact as never, touch: touch.active, down: held, dt, practice: lesson?.sim });
 }

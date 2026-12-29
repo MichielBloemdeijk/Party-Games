@@ -5,6 +5,7 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { Ground } from "../ground.ts";
@@ -14,6 +15,7 @@ import { DOOR, readPlace } from "../place.ts";
 import { lessonOf } from "../practice.ts";
 import { IDLE, Input, LIE, PREDICTED, type Command, type Fx, type HeistState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { Controls } from "./controls.ts";
 import { loadHeroes } from "./hero.ts";
 import { Hud } from "./hud.ts";
@@ -30,6 +32,7 @@ if (noGraphics) {
 banner.textContent = "Loading…";
 await loadHeroes();
 const session = await Session.join<HeistState, Content>("heist"), { room, me } = session, match = session.state;
+const replay = new Replay(highlight, me);
 const view = new View(canvas), controls = new Controls(canvas, () => {}), help = new Help("heist");
 /** What is on the screen now: the match, or in practice the lesson. */
 let state = match;
@@ -90,7 +93,7 @@ function show(f: Fx): void {
   if (view.wrecked) { hud.shout(view.wrecked); view.wrecked = ""; }
   hear(f);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) show(f); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); show(f); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
@@ -148,6 +151,7 @@ function frame(now: number): void {
   help.set(rulesOf(c, state, controls.touching));
   const playing = state.phase === "playing", wide = !self.inGame || state.phase === "lobby" || state.phase === "countdown" || state.phase === "results" || state.stage === "plan" || state.stage === "tally", mode = c.modes[state.mode] ?? Object.values(c.modes)[0];
   view.update(state, c, g, made, me, pos, dt, wide, playing && state.stage === "quiet" ? mode.quiet - state.clock : 0);
+  replay.frame(match, view.camera, view.renderer);
   const lit = view.spots.get(me);
   if (lit) lightAt(lit);
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.inGame && p.alive && !p.seat ? pos(id, p) : null; }, 1.5);
