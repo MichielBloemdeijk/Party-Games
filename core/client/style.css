@@ -102,6 +102,10 @@ body.touch #feed { left: max(12px, env(safe-area-inset-left)); right: auto; top:
 
 
 .notice { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0b0e18cc; font-size: 28px; text-align: center; }
+.tv-wait { display: grid; align-content: center; justify-items: center; text-align: center; gap: .5em; position: absolute; inset: 0; background: linear-gradient(160deg,#17133555,#160b3cfa 93%), var(--still) center / cover, var(--ink); font: 400 clamp(14px, 1.6vw, 36px)/1.1 var(--fat); text-transform: uppercase; color: white; }
+.notice.tv-wait { background: repeating-radial-gradient(circle, #ffffff08 0 2vmin, transparent 2vmin 10vmin), radial-gradient(ellipse at 60% 10%, #5738aa, #150e3b 85%); }
+.tv-wait strong { font-size: clamp(26px,5vw,110px); text-shadow: 0 .1em 0 var(--ink), 0 0 .35em #110c30; max-width: 90vw; }
+.tv-wait span { color: var(--sun); text-shadow: 0 .1em .33em var(--ink); max-width: 80vw; }
 
 /* The windows of pane.ts, over everything else */
 .pane { position: fixed; z-index: 30; left: 50%; top: 50%; translate: -50% -50%; width: min(600px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 18px 24px; background: linear-gradient(var(--bg), var(--bg)), #0d101a; border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--edge-light), 0 12px 60px #000c; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

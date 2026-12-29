@@ -94,6 +94,12 @@ describe.concurrent("a match that others can join", () => {
       const info = (await (await fetch(url + "/games")).json()).games.party;
       expect(info.people).toBe(1);
       await tv.screenshot({ path: "test-results/party-tv.png" });
+      // When both connections drop, the round must not keep playing behind another reconnect screen.
+      const lost = await stage.locator("body").evaluate(async () => {
+        await (window as unknown as { party: { room: Room } }).party.room.leave(false);
+        return [document.querySelectorAll("#round").length, document.querySelectorAll(".notice[role=status]").length];
+      });
+      expect(lost).toEqual([0, 1]);
       await tv.getByRole("button", { name: "Channels" }).click();
       await channels.first().waitFor();
       expect(info.mode).toBeTruthy();

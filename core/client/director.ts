@@ -1,3 +1,17 @@
+interface Shot { room: string; field: string; phase: string; timer: number; at: number }
+
+/** A reload can cross the start, but a new room or a match clock that went back needs a fresh camera. */
+export function previousPin(raw: string | null, here: Shot): string {
+  if (!raw || (here.phase !== "playing" && here.phase !== "countdown")) return "";
+  let old: Shot & { id: string };
+  try { old = JSON.parse(raw); } catch { return ""; }
+  if (old?.room !== here.room || old.field !== here.field || typeof old.id !== "string") return "";
+  const age = here.at - old.at;
+  if (!(age >= 0 && age <= 30000)) return "";
+  if (old.phase === "countdown") return old.id;
+  return old.phase === "playing" && here.phase === "playing" && here.timer >= old.timer ? old.id : "";
+}
+
 /** The director can change shots or keep the same player in frame until they leave. */
 export interface Runner { id: string; score: number; eligible: boolean }
 export class Director {
