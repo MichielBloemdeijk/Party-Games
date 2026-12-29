@@ -4,7 +4,7 @@ Crazy minigolf in which everybody plays the same hole at the same time. You stan
 
 ## Playing
 
-Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
+Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. With a controller you pull the left stick back and press the lowest button; its arrows change the shot bit by bit. In Sabotage the stick moves your thing. WASD and Space do the same on a keyboard. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
 
 There are five modes: **Rush**, **Grand Tour**, **Sabotage**, **One Ball** and **Jackpot**.
 
@@ -23,7 +23,7 @@ There are five modes: **Rush**, **Grand Tour**, **Sabotage**, **One Ball** and *
 
 A long Rush. It plays every hole of the course (about 2.5 to 3 minutes), or nine in **All Over the Place** (about 5). That place has the holes of all courses, every hole keeps the look of its own course, and Rush and Sabotage can be played there too. The last hole counts triple, so whoever is behind still has a chance.
 
-**In Party and War** you play a short Rush: three holes of 40 seconds at most, and 15 once somebody is in. Together that takes about 75 seconds.
+**In Party and War** you play a short Rush: three holes of 40 seconds at most, and 15 once somebody is in. Together that takes about 75 seconds. In a tournament the host can also choose another mode, a course and how long it takes. When there is no time for another hole after the next one, that next one is the last, and counts for more.
 
 **Sabotage**
 
@@ -66,7 +66,7 @@ A long Rush. It plays every hole of the course (about 2.5 to 3 minutes), or nine
 
 ## Power-ups
 
-Roll over a present and you get what is in it. You hold one at a time, and use it with the button at the bottom right, or **Space**. The present is back after 5 seconds. Four to six of them lie on every hole, on dry grass and never close to the tee, the cup, a pipe or something in the way. They are on in Rush and off in Sabotage: `powerUps` of a mode in the console. Practice has none.
+Roll over a present and you get what is in it. You hold one at a time, and use it with the button at the bottom right, or **E**. The present is back after 5 seconds. Four to six of them lie on every hole, on dry grass and never close to the tee, the cup, a pipe or something in the way. They are on in Rush and off in Sabotage: `powerUps` of a mode in the console. Practice has none.
 
 | | |
 |---|---|

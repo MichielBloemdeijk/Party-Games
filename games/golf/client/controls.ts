@@ -1,4 +1,11 @@
 import { pointed } from "../../../core/client/frame.ts";
+import { padKeys, stick } from "../../../core/client/pad.ts";
+
+/** A controller, with the buttons counted by place: 0 is the lowest of the four. The stick is the finger that pulls. */
+padKeys("golf", [["Putt", "Space", 0, 7], ["Use a present", "KeyE", 2], ["Turn it", "KeyR", 1, 3], ["Another thing", "KeyC", 4, 5]]);
+const WAYS: Record<string, [x: number, y: number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+/** With the keys: how fast the line turns and the power changes, per second. The first moment goes slower, for the last little bit. */
+const TURN = 2.2, POWER = 0.75, SLOW = 0.25;
 
 /** A pull shorter than this part of a full one is no shot, so that you can change your mind. */
 const NOTHING = 0.07;
@@ -7,7 +14,7 @@ const PATIENCE = 900;
 
 export interface Pull { aim: number; power: number }
 
-/** Pull back anywhere and let go, with a finger or the mouse. */
+/** Pull back anywhere and let go, with a finger or the mouse. Or pull with a stick or the keys, and press a button. */
 export class Controls {
   onKey: (code: string) => void = () => {};
   /** Somebody plays with a finger. */
@@ -19,6 +26,11 @@ export class Controls {
   private from = { x: 0, y: 0 }; private to = { x: 0, y: 0 };
   private shot: (Pull & { until: number }) | null = null;
   private canvas: HTMLElement;
+  private held = new Set<string>(); private since = 0;
+  /** What the keys chose. */
+  private keys: Pull | null = null;
+  /** The stick after a shot: it only pulls again once it has been in the middle. */
+  private spent = false;
 
   constructor(canvas: HTMLElement) {
     this.canvas = canvas;
@@ -39,13 +51,17 @@ export class Controls {
       if (pull) this.shot = { ...pull, until: performance.now() + PATIENCE };
     });
     addEventListener("pointercancel", (e) => { if (e.pointerId === this.pointer) this.reset(); });
-    addEventListener("blur", () => this.reset());
+    addEventListener("blur", () => { this.held.clear(); this.reset(); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     addEventListener("pointerdown", (e) => this.set(e.pointerType !== "mouse"), true);
     addEventListener("keydown", (e) => {
-      if ((e.target as HTMLElement).matches?.("input:not([type=range]):not([type=checkbox]):not([type=color]), textarea, select") || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if ((e.target as HTMLElement).matches?.("input:not([type=range]):not([type=checkbox]):not([type=color]), textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (WAYS[e.code]) { e.preventDefault(); if (!this.held.size) this.since = performance.now(); this.held.add(e.code); return; }
+      if (e.repeat) return;
       this.onKey(e.code);
     });
+    addEventListener("keyup", (e) => { this.held.delete(e.code); });
+    addEventListener("pad-on", () => this.set(false));
   }
   /** Phones start with the large buttons and names. Call it once everything is there. */
   begin(): void { if (matchMedia("(pointer: coarse)").matches) this.set(true); }
@@ -55,9 +71,33 @@ export class Controls {
     document.body.classList.toggle("touch", on);
     this.onTouch(on);
   }
+  /** Where the stick or the keys point, at most 1 long. */
+  way(): { x: number; y: number } | null {
+    const pad = stick(); if (pad) return pad;
+    let x = 0, y = 0; for (const k of this.held) { x += WAYS[k][0]; y += WAYS[k][1]; }
+    const d = Math.hypot(x, y); return d ? { x: x / d, y: y / d } : null;
+  }
+  /** Call it every frame. The keys turn the line and change the power, and it stays like that until you putt. `aim`: where the line starts. */
+  tick(dt: number, aim: number): void {
+    const pad = stick(); if (!pad) this.spent = false; else { this.keys = null; return; }
+    if (this.pointer !== null) { this.keys = null; return; }
+    const way = this.way(); if (!way) return;
+    this.keys ??= { aim, power: 0.4 };
+    const k = dt * (performance.now() - this.since < 250 ? SLOW : 1);
+    this.keys.aim += Math.sign(way.x) * TURN * k; this.keys.power = Math.min(1, Math.max(0.03, this.keys.power - Math.sign(way.y) * POWER * k));
+  }
+  /** Hits as hard as you pull now. With a finger or the mouse, letting go does that. */
+  putt(): void {
+    const pull = this.pointer === null ? this.pull : null; if (!pull) return;
+    this.keys = null; this.spent = true; this.shot = { ...pull, until: performance.now() + PATIENCE };
+  }
   /** The shot that you would make by letting go now. */
   get pull(): Pull | null {
-    if (this.pointer === null) return null;
+    if (this.pointer === null) {
+      const pad = this.spent ? null : stick(); if (!pad) return this.keys;
+      // Softer in the middle, so that a short putt is not a matter of a hair.
+      return { aim: Math.atan2(-pad.y, -pad.x), power: Math.hypot(pad.x, pad.y) ** 1.4 };
+    }
     const x = this.from.x - this.to.x, y = this.from.y - this.to.y, power = Math.min(1, Math.hypot(x, y) / Math.max(1, this.full));
     return power < NOTHING ? null : { aim: Math.atan2(y, x), power: (power - NOTHING) / (1 - NOTHING) };
   }
@@ -70,5 +110,5 @@ export class Controls {
     this.shot = null;
     return s;
   }
-  reset(): void { this.pointer = null; this.shot = null; this.canvas.classList.remove("pulling"); }
+  reset(): void { this.pointer = null; this.shot = this.keys = null; this.canvas.classList.remove("pulling"); }
 }

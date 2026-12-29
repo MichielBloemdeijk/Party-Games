@@ -72,3 +72,7 @@
 @media (min-width: 900px) and (min-height: 520px) { .gp-pair { right: 26px; bottom: 26px; min-width: 330px; padding: 13px 24px 20px 17px; gap: 16px; } .gp-pair b { font-size: 31px; } .gp-pair span { font-size: 18.5px; } .gp-pair .pic svg { width: 64px; height: 64px; } }
 /* In practice there is a button in the corner at the right, and no map at the left. */
 .gp-pair.try { right: auto; left: max(20px, env(safe-area-inset-left)); }
+
+/* What to press on a controller. */
+.gp-panel kbd { display: none; padding: 2px 8px 3px; font: 900 13px/1.1 var(--title); color: #fff; background: var(--ink); border: 0; border-radius: 6px; }
+body.pad .gp-panel kbd { display: inline-block; } .gp-panel p kbd { margin-top: 4px; }
