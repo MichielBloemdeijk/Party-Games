@@ -46,6 +46,9 @@ export const HOLE_ALERT = { repeat: 10, urgent: 5, ticks: 3 };
 /** How the black hole eats. `first` is how long the first planet takes in seconds, and every next one comes `next` later. The camera leans in this much, and shakes this much of its distance. */
 export const HOLE_MEAL = { tremble: 0.45, first: 1.7, next: 0.32, lean: 0.24, shake: 0.0042 };
 
+/** Seconds at the start of the last battle in which nobody can attack a planet that belongs to somebody. Long enough to look around and take a free one. */
+export const SHIELD = 22;
+
 /** What you can set for a battle without a war around it. */
 const BATTLE = {
   countdown: num(12, 1, 30, "Seconds to look at the map before it begins. Everybody can agree to begin earlier"),

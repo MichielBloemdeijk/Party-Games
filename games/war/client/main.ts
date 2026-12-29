@@ -21,12 +21,12 @@ import { battleStore, store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
 import { lessonOf } from "../practice.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
-import { BATTLE_GOAL, planetName, type Content, type LevelDef } from "../spec.ts";
+import { BATTLE_GOAL, SHIELD, planetName, type Content, type LevelDef } from "../spec.ts";
 import { BlackHoleSound, meal, mealText, warning, type Meal, type Risk, type Warning } from "./black-hole.ts";
 import "./battle.css";
 import { Coach } from "./coach.ts";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
-import { builds, cap, cycle, digits, initialShare, keyGuide } from "./commands.ts";
+import { builds, cap, cycle, digits, firstOrders, initialShare, keyGuide } from "./commands.ts";
 import { badge, destinations, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { bellClock } from "./boarding.ts";
@@ -34,7 +34,7 @@ import { Flight } from "./flight.ts";
 import { prizeVisit } from "./prize-visit.ts";
 import { Opening, shortHelp } from "./intro.ts";
 import { Bell } from "./bell.ts";
-import { emblem } from "./emblems.ts";
+import { chip, emblem } from "./emblems.ts";
 import { FIND_ICONS, icon } from "./icons.ts";
 import "./fly.css";
 import "./phone.css";
@@ -141,7 +141,8 @@ $("visit").append(el("button", { className: "visit-menu", title: "Menu", ariaLab
 
 // ---------------------------------------------------------------- taps
 
-let lastLaunch = -1;
+/** How many fleets you sent in this battle. */
+let lastLaunch = -1, sent = 0;
 let arrivals: ReturnType<typeof destinations> = new Map();
 const targets = () => front ? destinations(front, selected, side(), share) : new Map();
 const canChoose = () => stage === "choose" && side() >= 0;
@@ -159,7 +160,7 @@ function readyShip(): void {
 }
 function dispatch(to: number): boolean {
   if (watch || stage !== "finale" || !targets().has(to)) return false;
-  lastLaunch = selected;
+  lastLaunch = selected; sent++;
   send({ k: "send", from: selected, to, share });
   // Release the source so selecting the next planet never sends a second wave by accident.
   select(-1);
@@ -290,7 +291,11 @@ function nextFleet(direction: number, bases = false) {
   if (i < 0) tone("no", 0.4); else jump(i);
 }
 const home = () => jump(front?.nodes.findIndex((v) => v.home && v.owner === side()) ?? -1);
-const setShare = (n: number) => { share = n; dirty = true; };
+const setShare = (n: number) => {
+  share = n; dirty = true;
+  // The number is only half of the order, so the places on the map jump up for a moment.
+  labels.classList.remove("where"); void labels.offsetWidth; labels.classList.add("where");
+};
 const hud = new WarHud({ send, keys: () => guide.showModal(), next: () => nextFleet(1), home, select: selectFrom, findFleet, share: setShare, whole: () => { view.show(); whole = true; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus, pickFleet: (i) => { flying = i; selected = -1; dirty = true; if (i >= 0) { tone("select"); view.show([-1 - side(), ...rules().owned(side()), ...rules().reach(side())]); } }, board: (at = "") => flight.board(at), winners: () => victory.show() });
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
 const reveal = new Reveal(), ceremony = new Ceremony(), goal = new GoalSign();
@@ -432,7 +437,13 @@ let took = 0;
 /** The first time: first your ship, and then the planet right next to it. */
 function guideThem(): void {
   const s = side(), going = front?.moves.some((m) => m.side === s);
-  if (!lesson || stage !== "finale") return coach.show("", null);
+  if (!lesson) {
+    const tip = stage === "finale" && front && !watch && !omen.on && !flight.helm.on && !document.querySelector("dialog[open]") && !menu?.visible && rulesBox?.hidden !== false ? firstOrders(front, s, sent, selected) : null;
+    if (!tip) return coach.show("", null);
+    const picked = selected === tip.from, i = mapIndex(picked ? tip.to : tip.from), at = view.screen(i), tap = document.body.classList.contains("touch") ? "Tap" : "Click";
+    return coach.show(picked ? tip.text : `${tap} your ${front!.nodes[tip.from].home ? "ship" : "planet"}`, { x: at.x, y: at.y, r: view.sizeOf(i) });
+  }
+  if (stage !== "finale") return coach.show("", null);
   // What it was for. After that you are on your own.
   if (lesson.got) { const i = mapIndex(lesson.sim.first), at = view.screen(i); took ||= last; return coach.show("Now it gives you crowns!", last - took < 4500 && front?.nodes[lesson.sim.first].owner === s ? { x: at.x, y: at.y, r: view.sizeOf(i) } : null); }
   if (going) return coach.show("", null);
@@ -449,13 +460,16 @@ function drawLabels(dt: number): void {
   const add = (i: number, t: Omit<Tag, "x" | "y" | "r">, r = ORBIT, up = 0) => { const p = view.screen(i, up), size = view.sizeOf(i); if (flight.helm.on ? flight.helm.far(i) || view.behind(i) : view.far < 0.3 && view.behind(i)) return; if (flight.helm.on && flight.helm.seen === i) return; tags.push({ ...t, x: p.x, y: p.y, r: (size > 90 ? 1.08 : r) * size, hidden: p.z > 1 || t.hidden || (!t.fixed && discs.some((o) => o.i !== i && o.r > size * 1.15 && Math.hypot(o.x - p.x, o.y - p.y) < o.r * 0.96)), disc: i, over: !t.fixed && !front && size > 90 }); };
   // How many fleets of each side are above a planet. From close by you can see them yourself.
   const fleets = (i: number): [number, number][] => (front || !w.rules.economy || (!away && !flight.helm.on) ? [] : w.sides.map((x, k) => [k, x.fleets.filter((f) => (f < 0 ? -1 - k : f) === i).length] as [number, number]).filter(([, n]) => n));
+  // On a phone only what you have and what you can reach has a number. The rest says whose it is.
+  const reach = compact && upright() && s >= 0 ? new Set(front!.nodes.flatMap((v, i) => (sizeOf(v.armies[s]) >= 1 ? [i, ...v.next] : []))) : null;
   const ships = (list: [number, number][], own = -1) => list.map(([k, n]) => { const e = el("i", { className: "ships" }, ...(k === own ? [] : [emblem(all[k])]), icon("fleet"), String(n)); e.style.background = all[k]; return e; });
   w.planets.forEach((p, i) => {
     const f = front?.nodes[i];
     if (f) {
       if (f.gone || stage === "over") return;
       const armies = Object.entries(f.armies).map(([k, a]) => ({ ...fleet(a), color: all[+k], mine: +k === s, brave: brave(front, +k) })).filter((a) => a.total);
-      if (armies.length) add(i, { id: `p${i}`, key: JSON.stringify([armies, compact]), build: () => fleetMarks(armies, compact), cls: "fleets", rank: armies.some((a) => a.mine) ? 60 : 40 }, 1.7);
+      const far = !!reach && !reach.has(i);
+      if (armies.length) add(i, { id: `p${i}`, key: JSON.stringify(far ? armies.map((a) => a.color) : [armies, compact]), build: () => (far ? [el("span", { className: "rivals" }, ...armies.map((a) => chip(a.color)))] : fleetMarks(armies, compact)), cls: "fleets", rank: armies.some((a) => a.mine) ? 60 : 40 }, 1.7);
       return;
     }
     // From far a planet says what you play there and how many fleets it has. The rest is for the one you point at, and for close by.
@@ -470,8 +484,9 @@ function drawLabels(dt: number): void {
     const a = front?.nodes[w.planets.length + i]?.armies[i], army = a && fleet(a), name = x.people.map((id) => (id === me ? "You" : seen!.people[id].name)).join(" & "), here = fleets(-1 - i);
     if (stage === "over" && !watch) return;
     const hide = (compact && i !== s && (name.length > 6 || w.sides.length > 8)) || (tight && i !== s);
-    add(-1 - i, { id: `h${i}`, key: JSON.stringify([name, army, all[i], hide, here, brave(front, i)]), cls: "home", rank: i === s ? 45 : 10, build: () => {
+    add(-1 - i, { id: `h${i}`, key: JSON.stringify([name, army, all[i], hide, here, brave(front, i), !!reach && i !== s]), cls: "home", rank: i === s ? 45 : 10, build: () => {
       const b = el("b", { className: "own" }, emblem(all[i]), name); b.style.setProperty("--own", all[i]);
+      if (reach && i !== s) return [el("span", { className: "rivals" }, chip(all[i]))];
       return [...(army?.total ? [badge(army, all[i], hide, brave(front, i))] : []), ...(hide && army?.total ? [] : [b]), ...ships(here, i)];
     } }, 1.2);
   });
@@ -483,6 +498,12 @@ function drawLabels(dt: number): void {
       id: `m${risk.at}`, key: "risk", build: () => ["!"], cls: "risk", rank: 100, fixed: true,
     }, 0);
   }
+  // How long your own planets are still safe: a ring that runs out.
+  if (front?.shield && stage === "finale" && front.pause <= 0) w.planets.forEach((_, i) => {
+    if (front!.nodes[i].owner !== s || arrivals.has(i)) return;
+    const n = Math.ceil(front!.shield!);
+    add(i, { id: `s${i}`, key: `shield.${n}`, rank: 95, fixed: true, cls: "shielded", build: () => { const e = el("i", {}, icon("shield"), String(n)); e.style.setProperty("--k", (front!.shield! / SHIELD).toFixed(3)); return [e]; } }, 0);
+  });
   if (!flight.helm.on) {
     let index = 0;
     for (const [i, { seconds, late }] of arrivals) {
@@ -505,6 +526,7 @@ function changed(before: Stage | ""): void {
   if (stage === "choose") { selected = -1; mine = { ...mine, planet: -1, orders: [] }; flying = -1; send({ k: "sync" }); if (before) tone("reveal", 0.35); }
   if (stage === "bell" || (stage === "play" && before !== "bell")) { selected = -1; hud.panel = ""; if (!front) view.fly(seen, seen.choices, (id) => c.sideOf(id), stage === "play"); tone(stage === "bell" ? "bell" : "reveal", 0.6); }
   if (stage === "finale" || stage === "result") selected = lastLaunch = -1;
+  if (stage === "finale" && front?.act === 1) sent = 0;
   // Nothing can be picked while the war waits, and the card says who is missing.
   if (stage === "wait") { selected = -1; hud.panel = ""; }
   if (stage === "over") { hud.panel = ""; selected = -1; end = before === "finale" && !matchMedia("(prefers-reduced-motion: reduce)").matches ? performance.now() + (front?.swept ? 2500 : 1900) : 0; if (!end) victory.start(); }
@@ -523,7 +545,7 @@ function changed(before: Stage | ""): void {
 function aim(): void {
   // The menu hides the HUD. Its zero-sized dock would put the map above the screen.
   if (!seen || stage === "over" || menu?.visible || reveal.running || ceremony.on || round.frame || flight.helm.on || (stage === "play" && !front)) return;
-  const s = side(), key = JSON.stringify([innerWidth, innerHeight, stage, front?.act, seen.war.planets.length, folded()]);
+  const s = side(), key = JSON.stringify([innerWidth, innerHeight, stage, front?.act, seen.war.planets.length, folded(), $("sides").offsetHeight > 0]);
   if (key === fitKey) return;
   fitKey = key;
   const tiny = small(), asked = selected >= 0;
@@ -533,9 +555,9 @@ function aim(): void {
   if (lesson) { view.walls = []; view.room = { side: 30, low: 30 }; view.swing = innerHeight > innerWidth * 1.15 ? Math.PI / 2 : -Math.PI / 2; return view.show(); }
   // Reserve room for the fleet controls before the first tap, so targets stay put.
   if (upright() && !watch && stage === "finale") {
-    const space = Math.min(308, Math.max(274, innerHeight * 0.395));
+    const space = 226;
     view.walls.push({ x0: 0, y0: innerHeight - space, x1: innerWidth, y1: innerHeight });
-    $("card").style.setProperty("--fleet-space", `${space}px`);
+    $("card").style.setProperty("--fleet-space", `${space + 14}px`);
   }
   if (stage === "finale" && !watch) {
     // Keep room for home badges and the tallest command panel even before selection.
@@ -620,7 +642,7 @@ function herald(was: Front | null, now: Front | null): void {
   if (was.pause > 0 && now.pause <= 0) return omen.say("Go!", "", 0.8, "next");
   // The countdown says all there is to say.
   if (gripOf(now)) return;
-  if (brave(now, s) && planetsOf(was, s)) return omen.say("No planets left", `${harder} now`, 2.2, "hole");
+  if (brave(now, s) && planetsOf(was, s)) return omen.say("No planets left", "Your ship can land anywhere now. It hits harder too", 2.2, "hole");
   // Somebody goes past the one in front. In the last act everybody hears it.
   const ahead = now.crowns.reduce((a, c, k) => (c > now.crowns[a] ? k : a), 0);
   if (!last || lesson) lead = -1; else if (lead < 0) lead = ahead;

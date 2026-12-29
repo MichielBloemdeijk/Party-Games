@@ -4,6 +4,7 @@ import { KINDS, type Building, type Kind } from "../map.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
 import { target } from "./destinations.ts";
+import { destinations } from "./fleets.ts";
 import type { Icon } from "./icons.ts";
 
 /** What you see and can do when you fly close to something. The orders are the same as on the map. */
@@ -62,7 +63,7 @@ const fleetsAt = (seen: Seen, at: number): [number, number][] => seen.war.sides.
 function battle(o: Look, node: number, title: string, owner: number): Card | null {
   const v = o.front!.nodes[node]; if (!v || v.gone) return null;
   const { side, seen } = o, mine = v.armies[side], acts: Act[] = [], live = seen.stage === "finale" && o.front!.pause <= 0, from = o.carry;
-  if (live && from >= 0 && from !== node && o.front!.nodes[from]?.next.includes(node) && o.front!.nodes[from].armies[side] && (!v.home || v.owner === side)) {
+  if (live && from >= 0 && from !== node && destinations(o.front!, from, side, 1).has(node)) {
     if (canSplit(o.front!.nodes[from].armies[side])) acts.push({ text: "Send half here", icon: "fleet", order: { k: "send", from, to: node, share: 0.5 }, main: true });
     acts.push({ text: "Send all here", icon: "fleet", order: { k: "send", from, to: node, share: 1 }, main: !acts.length });
   }

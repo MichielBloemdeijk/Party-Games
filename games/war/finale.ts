@@ -1,14 +1,46 @@
 import * as shared from "../../core/shared/finale.ts";
 import type { Campaign } from "./campaign.ts";
 import { homeAt } from "./map.ts";
+import { SHIELD } from "./spec.ts";
 
 export { FINALE, UNITS, UNIT_IDS, armyOf, sizeOf, type Army, type FinaleState, type Move, type Node, type Unit } from "../../core/shared/finale.ts";
 
 /** Half an army rounds down separately for each type of ship. */
 export const canSplit = (army: shared.Army): boolean => shared.UNIT_IDS.some((u) => army[u] >= 2);
 
+/** At the start nobody can attack a planet of somebody else. */
+export const shielded = (s: { shield?: number }, to: shared.Node, side: number): boolean => !!s.shield && !to.home && to.owner >= 0 && to.owner !== side;
+
 /** The last battle, on the map of the war. */
 export class Finale extends shared.Finale {
+  /** `shield`: seconds in which nobody can attack a planet that belongs to somebody. */
+  declare readonly state: shared.FinaleState & { shield?: number };
+
+  /** Free planets first. And whoever has no planet left can land anywhere, not only next to their ship. */
+  override send(side: number, from: number, to: number, share = 1): boolean {
+    const { nodes } = this.state, a = nodes[from], b = nodes[to];
+    if (!a || !b || shielded(this.state, b, side)) return false;
+    if (!a.home || a.owner !== side || b.home || a.next.includes(to) || this.held(side)) return super.send(side, from, to, share);
+    a.next.push(to);
+    const sent = super.send(side, from, to, share);
+    a.next.pop();
+    return sent;
+  }
+
+  override tick(dt: number): void {
+    const s = this.state, { act, left } = s, before = [...s.moves];
+    super.tick(dt);
+    if (s.shield) { s.shield -= dt; if (s.shield <= 0) delete s.shield; }
+    // An act that ends early was no warning. Whoever was on the way to a planet that is gone now turns around.
+    if (left - dt <= 0 || (s.phase === "map" && s.act === act)) return;
+    for (const m of before) if (m.at < 1 && s.nodes[m.to].gone) {
+      const back = s.nodes[m.from].gone ? s.nodes.find((n) => n.home && n.owner === m.side) : s.nodes[m.from];
+      if (!back) continue;
+      const at = back.armies[m.side] ??= shared.armyOf();
+      for (const u of shared.UNIT_IDS) at[u] += m.army[u];
+    }
+  }
+
   /** Read the result before the scoreboard rounds crowns and fleet strength. */
   tiebreak(): "ships" | "draw" | "fraction" | undefined {
     const { winner, crowns } = this.state;
@@ -23,7 +55,9 @@ export class Finale extends shared.Finale {
 
   static from(rng: () => number, war: Campaign, seconds = shared.FINALE.seconds): Finale {
     const { planets, sides, rules } = war.state;
-    return new Finale(rng, shared.Finale.state(planets, sides.map((s, i) => ({ ...homeAt(s.seat, sides.length), fleets: war.strength(i) })), rules.acts, seconds)).begin();
+    const f = new Finale(rng, shared.Finale.state(planets, sides.map((s, i) => ({ ...homeAt(s.seat, sides.length), fleets: war.strength(i) })), rules.acts, seconds)).begin();
+    f.state.shield = SHIELD;
+    return f;
   }
 }
 

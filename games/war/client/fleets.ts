@@ -2,8 +2,8 @@ import { el } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import type { Front } from "../schema.ts";
 import { chip, emblem } from "./emblems.ts";
-import { gripOf } from "./grip.ts";
-import { UNIT_IDS, UNITS, sizeOf, type Army, type Unit } from "../finale.ts";
+import { gripOf, planetsOf } from "./grip.ts";
+import { UNIT_IDS, UNITS, shielded, sizeOf, type Army, type Unit } from "../finale.ts";
 
 const names = { dart: "Darts", tank: "Tanks", bomber: "Bombers" } as const;
 // Top views of the three models. Keep the nose, tracks and wings clear at 14 pixels.
@@ -103,9 +103,11 @@ export function destinations(front: Front, from: number, side: number, share: nu
   const a = front.nodes[from], group = launch(a?.armies[side], share);
   const routes = new Map<number, { seconds: number; late: boolean }>(), grip = gripOf(front), hurry = grip && grip.side !== side ? grip.left : Infinity;
   if (!group || front.pause > 0 || front.phase !== "map") return routes;
-  for (const i of a.next) {
+  // Without a planet your ship can land anywhere.
+  const near = a.home && !planetsOf(front, side) ? [...new Set([...a.next, ...front.nodes.keys()])].filter((i) => i !== from && !front.nodes[i].home) : a.next;
+  for (const i of near) {
     const b = front.nodes[i];
-    if (b.gone || (b.home && b.owner !== side)) continue;
+    if (b.gone || (b.home && b.owner !== side) || shielded(front, b, side)) continue;
     const time = flightTime(front, from, i, group.speed);
     // A surviving lane stays open across acts, even if the origin disappears.
     routes.set(i, { seconds: Math.ceil(time), late: ((front.act === front.acts || b.doomed) && time >= front.left) || time >= hurry });
