@@ -100,6 +100,9 @@ const gear = icon('<path fill-rule="evenodd" d="M10 0h4l.700 3.200 2.300 1 2.800
 const cog = el("button", { className: "candy round", ariaLabel: "Settings", tip: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
 
 /** Every game at once, next to its machine. */
+const watchChannel = { className: "candy round tv", ariaLabel: "Watch on TV", tip: "Watch on TV", onclick: () => { location.assign("/?watch"); } };
+const tv = el("button", watchChannel,
+  icon('<path fill-rule="evenodd" d="M5 4h14a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-5v1h3v2H7v-2h3v-1H5a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Zm0 3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1H5Zm5 1 6 3.5-6 3.5Z"/>'));
 const browser = new Browser({ show: (list, i, at) => scene?.pick(list, i, at), enter: enterPick, back: () => { menuSounds.back(); show("home"); } });
 function enterPick(p: Pick): void { if (now && !now.games[p.room]) { toast("Not running on this computer"); return; } menuSounds.launch(); go(p.href, p.name, p.image); }
 if (scene) scene.onMachine = (steps, go) => browser.step(steps, go); else browser.root.classList.add("flat");
@@ -135,7 +138,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && ful
 
 const pages: Record<Page, HTMLElement> = {
   title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, el("span", {}, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start"))),
-  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy), onward, el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, cog)),
+  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy), onward, el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, tv, cog)),
   you: el("section", { className: "you" }, wardrobe.root),
   free: browser.root,
 };

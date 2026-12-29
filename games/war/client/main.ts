@@ -130,7 +130,7 @@ const breather = (): boolean => stage === "chapter" || stage === "wait";
 function showRound(): void {
   if (!breather() && stage !== "finale" && seen && selected >= seen.war.planets.length) { selected = -1; dirty = true; }
   giveStake(seen?.round?.stake);
-  round.show(!watch && stage === "play" && seen!.here.includes(me) && seen!.round?.invited?.includes(me) ? seen!.round : null);
+  round.show(stage === "play" && (watch || (seen!.here.includes(me) && seen!.round?.invited?.includes(me))) ? seen!.round : null);
 }
 const visit = new VisitBar(round, "war");
 const waitingFor = el("b"), returnWhen = el("span");

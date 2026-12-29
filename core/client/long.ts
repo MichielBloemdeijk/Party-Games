@@ -8,6 +8,11 @@ import { roomOf, roundOver } from "./session.ts";
 
 // For the pages of long games, which play rounds of other games and can be shown on a big screen.
 
+// A nested round can own keyboard focus. Let its replay or camera picker consume Escape first.
+if (parent !== window && new URLSearchParams(location.search).has("watch")) addEventListener("keydown", event => {
+  if (event.key === "Escape") setTimeout(() => { if (!event.defaultPrevented) top?.postMessage("tv-channels", location.origin); }, 0);
+});
+
 /** Joins only to look, for a big screen that everybody can see. Keeps trying, and loads the page again after a restart. */
 export async function joinToWatch(game: string): Promise<Room> {
   document.body.classList.add("watch");
@@ -160,6 +165,8 @@ export class RoundFrame {
     if (on) {
       if (small) this.dismiss();
       const q = new URLSearchParams({ round: r!.room }); if (r!.laws.length) q.set("laws", r!.laws.join());
+      // The display follows the same room, without joining the roster or bringing a profile.
+      if (new URLSearchParams(location.search).has("watch")) q.set("watch", "");
       const f = this.frame = this.make(`/${r!.game.split("/")[0]}?${q}`, gameName(r!.game));
       f.id = "round"; f.onload = () => f.contentWindow?.focus();
       if (this.gate) f.className = "comes";
