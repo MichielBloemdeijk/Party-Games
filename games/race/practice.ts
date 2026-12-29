@@ -18,7 +18,7 @@ const AGAIN = 1;
 /** You get this much more road after the corner. Then you missed it, and it begins again. */
 const MISSED = 50, FAR = 420;
 /** The battery once you drifted, and seconds of boosting that count. */
-const FULL = 70, BOOSTED = 0.35;
+const FULL = 100, BOOSTED = 0.35;
 /** Where the others are, in metres after the corner. */
 const OTHERS = [75, 135, 180];
 
