@@ -101,7 +101,7 @@ float fbm(vec3 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a *
 /** Draws a spiral galaxy once into a texture, to lie below the systems. */
 export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: string, size: number): THREE.WebGLRenderTarget {
   const target = new THREE.WebGLRenderTarget(size, size, { type: colourTarget });
-  const mat = new THREE.ShaderMaterial({
+  const draw = () => bake(renderer, new THREE.ShaderMaterial({
     uniforms: { c: { value: new THREE.Color(arms) }, k: { value: new THREE.Color(core) } }, depthTest: false,
     vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }",
     fragmentShader: `varying vec2 p; uniform vec3 c, k; ${NOISE}
@@ -119,8 +119,10 @@ export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: st
         col = col * fade + k * (exp(-r * 9.) * .62 + exp(-r * 3.6) * .09);
         gl_FragColor = vec4(col, 1.);
       }`,
-  });
-  bake(renderer, mat, target);
+  }), target);
+  draw();
+  renderer.domElement.addEventListener("webglcontextrestored", draw);
+  target.addEventListener("dispose", () => renderer.domElement.removeEventListener("webglcontextrestored", draw));
   return target;
 }
 function bake(renderer: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget): void {

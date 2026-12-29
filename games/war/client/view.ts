@@ -134,6 +134,11 @@ export class WarView {
     this.resize();
     addEventListener("resize", () => this.resize());
     MODELS.whenReady(() => { this.useModels(); this.again?.(); });
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.studio.restore([this.moon, this.isle, ...this.globes.map((g) => g.world)]);
+      // The ownership has not changed, but the texture with the borders is gone.
+      this.laneKey = ""; this.borders.clear(); this.again?.();
+    });
   }
   private useModels(): void {
     UNIT_IDS.forEach((u, i) => {

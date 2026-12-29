@@ -101,10 +101,14 @@ export class Studio {
   private paint = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader: PAINT,
     uniforms: { face: { value: FACES[0] }, size: { value: 1 }, caps: { value: 0 }, part: { value: 0 }, c: { value: [] }, form: { value: 0 }, sea: { value: 0 }, o: { value: new THREE.Vector3() } } });
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly clouds = cube(software ? 32 : CLOSE > 500 ? 512 : 256);
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
     this.quad.frustumCulled = false; this.scene.add(this.quad);
-    const size = software ? 32 : CLOSE > 500 ? 512 : 256, target = cube(size), mat = new THREE.ShaderMaterial({ depthTest: false, vertexShader: this.paint.vertexShader, fragmentShader: CLOUDS, uniforms: { face: { value: FACES[0] } } });
+    this.paintClouds();
+  }
+  private paintClouds(): void {
+    const renderer = this.renderer, target = this.clouds, mat = new THREE.ShaderMaterial({ depthTest: false, vertexShader: this.paint.vertexShader, fragmentShader: CLOUDS, uniforms: { face: { value: FACES[0] } } });
     this.quad.material = mat;
     const old = renderer.getRenderTarget();
     FACES.forEach((f, i) => { mat.uniforms.face.value = f; renderer.setRenderTarget(target, i); renderer.render(this.scene, this.camera); });
@@ -112,9 +116,16 @@ export class Studio {
     sky.clouds.value = target.texture;
     this.quad.material = this.paint;
   }
+  /** Repaint from the first face, even when the context was lost halfway through a planet. */
+  restore(worlds: World[]): void {
+    this.paintClouds();
+    this.jobs.length = 0;
+    for (const m of this.fine) { m.of = null; m.ready = false; }
+    for (const world of worlds) { world.resetPaint(); this.add(world); }
+  }
   add(world: World): void {
-    const maps: Maps = { a: cube(BASE), b: cube(BASE), size: BASE, of: world, ready: false };
-    world.rough = maps;
+    const maps: Maps = world.rough ??= { a: cube(BASE), b: cube(BASE), size: BASE, of: world, ready: false };
+    maps.ready = false;
     this.jobs.push({ maps, world, at: 0, end: 12, tiles: 1, done: () => { maps.ready = true; world.show(maps, null); } });
   }
   drop(world: World): void {
@@ -285,6 +296,12 @@ export class World {
   soft(k: number): void { this.mat.uniforms.dim.value = Math.max(this.still, k); }
   /** Warm light from the middle of the galaxy. */
   warm(from: THREE.Vector3, k: number): void { (this.mat.uniforms.core.value as THREE.Vector4).set(from.x, from.y, from.z, k); }
+  resetPaint(): void {
+    this.fine = null; this.sharp = 0; this.leave = false;
+    const u = this.mat.uniforms;
+    u.a0.value = u.b0.value = u.a1.value = u.b1.value = NONE;
+    u.sharp.value = 0;
+  }
   show(rough: Maps, _fine: null): void { this.mat.uniforms.a0.value = rough.a.texture; this.mat.uniforms.b0.value = rough.b.texture; }
   /** `apart` is how many times its radius the camera is away from the middle. */
   update(dt: number, apart: number): void {
