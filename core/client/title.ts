@@ -133,7 +133,7 @@ pin.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") void change
 /** Under which name you log in on another device. Not known until the server has answered. */
 let known: string | undefined;
 function accountRow(): void {
-  const enter = el("button", { className: "candy gold", onclick: () => { more(false); void who(); } }, "Log in");
+  const enter = el("button", { className: "candy gold", onclick: () => { menuSounds.press(); void who(); } }, "Log in");
   account.replaceChildren(...(loggedIn() ? [
     el("div", { className: "device" }, el("h2", { className: "fat" }, me.name), el("button", { className: "candy small", tip: "Somebody else can log in on this device. Your things stay with your name.", onclick: () => { menuSounds.back(); logout(); location.reload(); } }, "Log out")),
     el("p", { className: "note2" }, known && known !== nameKey(me.name) ? `Somebody else is called ${me.name} too. On another device you log in as ${known}, with your PIN.` : "On another device you log in with this name and your PIN."),
@@ -146,6 +146,8 @@ async function who(): Promise<void> {
   if (how === "old") { location.reload(); return; }
   if (how === "new") { me.name = saved("name"); dress(); toast(`Hello ${me.name}!`); }
   signIn.hidden = loggedIn(); keep();
+  // It came on top of the settings.
+  if (full) { accountRow(); account.querySelector("button")?.focus({ preventScroll: true }); }
 }
 const signIn = el("button", { className: "candy gold small sign-in", hidden: true, ariaLabel: "Log in", onclick: () => { menuSounds.press(); void who(); } }, icon('<path d="M12 1a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM1 23c0-6 5-8.500 11-8.500S23 17 23 23z"/>'), el("span", {}, "Log in"));
 const screen = el("button", { className: "candy", onclick: () => { menuSounds.press(); if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => toast("This browser can't do that")); } }, "Full screen");

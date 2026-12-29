@@ -88,7 +88,7 @@ test("guessing a PIN takes longer each time, and nobody can write their own pass
 });
 
 test.skipIf(!browser)("a friend comes in, chooses a name and PIN, and is the same player on another device", async () => {
-  const me = async (page: Page) => (await page.waitForFunction(() => { const g = (window as any).crumble, p = g?.state?.players?.get(g.me); return p && { id: g.me, name: p.name }; }, null, { timeout: 60_000 })).jsonValue();
+  const me = async (page: Page) => (await page.waitForFunction(() => { const id = localStorage.getItem("player")!.split(".")[0], p = (window as any).crumble?.state?.players?.get(id); return p && { id, name: p.name }; }, null, { timeout: 60_000 })).jsonValue();
   const fill = async (page: Page, name: string, pin: string) => { await page.getByLabel("Your name", { exact: true }).last().fill(name); await page.getByLabel("PIN", { exact: true }).fill(pin); await page.getByRole("button", { name: "Let's go" }).click(); };
   const device = await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), page = await device.newPage(), errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -124,7 +124,7 @@ test.skipIf(!browser)("a friend comes in, chooses a name and PIN, and is the sam
   await tab.screenshot({ path: "test-results/login-sideways.png" });
   await tab.getByRole("button", { name: "Play without a name" }).click(); await tab.locator("#menu .big").waitFor({ timeout: 60_000 });
   await tab.reload(); await tab.locator("#menu .big").waitFor({ timeout: 60_000 });
-  expect((await me(tab)).id).not.toBe(first.id);
+  expect(await tab.evaluate(() => localStorage.getItem("player"))).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
   await guest.close();
   expect(errors).toEqual([]);
 }, 240_000);
