@@ -53,3 +53,11 @@ test("a narrow phone can still see the shooter at the end of a blind passage", (
   const camera = frame({ ...p, pitch: 0.16 }, passage);
   expect(camera.x).toBeGreaterThan(2);
 });
+
+test("turning around a corner keeps the camera clear between two good angles", () => {
+  const frame = follow(16 / 9);
+  const post = makeSolid({ x: -1.24, y: 0.17, w: 0.1, d: 0.06, z1: 2.4 });
+  frame(p, [post]);
+  const next = frame({ ...p, aim: 1.55 }, [post]);
+  expect(next.distanceTo(new Vector3(0, p.z, 0))).toBeGreaterThan(1.65);
+});

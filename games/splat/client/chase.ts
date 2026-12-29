@@ -39,7 +39,10 @@ export class Chase {
     const height = air ? Math.min(1.34, Math.max(0.45, -p.pitch)) : 0.35;
     const shoulder = (side: number) => p.aim + side * (0.36 + arc) * (1 - narrow * 0.6);
     let angle = air ? shoulder(this.side) : p.aim + this.offset, lift = air ? height : this.rise;
-    const free = room(this.yaw, this.lift);
+    const blend = 1 - Math.exp(-6 * dt);
+    // The path between two clear angles can still pass through the corner of a wall.
+    const between = () => room(this.yaw + turn(angle - this.yaw) * blend, this.lift + (lift - this.lift) * blend);
+    let free = cut ? 0 : between();
     // Prefer a small change of angle to a hard cut. In a doorway switch shoulders only
     // when the new shot gives enough room, so the camera never bounces between the jambs.
     if (!air && (this.next <= this.time || free < 1.65)) {
@@ -57,15 +60,16 @@ export class Chase {
         const a = n * Math.PI / 6, available = room(a, 0.1);
         if (available > space) { space = available; angle = a; lift = 0.1; }
       }
+      if (!cut) free = between();
     }
     this.offset = angle - p.aim; this.rise = lift;
-    const jump = cut || free < 1.65 && room(angle, lift) > free + 0.8;
-    const k = jump ? 1 : 1 - Math.exp(-6 * dt);
+    const jump = cut || free < 1.65 && room(angle, lift) >= 1.65;
+    const k = jump ? 1 : blend;
     this.yaw += turn(angle - this.yaw) * k;
     this.lift += (lift - this.lift) * k;
     this.pitch += (p.pitch - this.pitch) * k;
     // Slide in at once, ease back out. Never interpolate through a wall.
-    const safe = room(this.yaw, this.lift);
+    const safe = jump ? room(this.yaw, this.lift) : free;
     this.back = jump ? safe : Math.min(safe, this.back + (reach - this.back) * (1 - Math.exp(-4 * dt)));
     const flat = this.back * Math.cos(this.lift);
     camera.position.set(p.x - Math.cos(this.yaw) * flat, p.z + this.back * Math.sin(this.lift), p.y - Math.sin(this.yaw) * flat);
