@@ -50,7 +50,7 @@ export class Sky {
   update(dt: number, camera: THREE.PerspectiveCamera, scene: THREE.Scene, turn: number): void {
     planetTime.value += dt;
     if (!this.space) return;
-    scene.background = this.space.background; scene.backgroundRotation.y = turn; scene.backgroundIntensity = 1.15;
+    scene.backgroundRotation.y = turn; scene.backgroundIntensity = 1.15;
     this.obj.position.copy(camera.position); this.obj.rotation.y = turn;
     this.space.update(dt, camera, innerHeight * this.renderer.getPixelRatio());
     // By day only the planet itself is seen, like a moon, not the light around it.

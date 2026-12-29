@@ -15,9 +15,11 @@ export interface SpaceOptions { colors: SpaceColors; /** The same number gives t
   /** How big the loose stars are, for a scene that is much bigger or smaller. */ stars?: number;
   /** Which way the sun is. */ sun?: THREE.Vector3 }
 
+/** How to let go of the pixels of something baked, and how to paint them again. */
+const baked = new WeakMap<THREE.WebGLRenderTarget, { release: () => void; paint: () => void }>();
 /** Draws something once into a texture. */
-function bake(renderer: THREE.WebGLRenderer, w: number, h: number, fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(w, h, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
+function bake(renderer: THREE.WebGLRenderer, w: number, h: number, fragmentShader: string, uniforms: Record<string, THREE.IUniform>, options: THREE.RenderTargetOptions = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(w, h, { type: colourTarget, depthBuffer: false, ...options });
   // The target stays connected to the scene and uniforms, but a reset loses its pixels.
   const paint = () => {
     const mat = new THREE.ShaderMaterial({ vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader, uniforms, depthTest: false, toneMapped: false });
@@ -42,12 +44,15 @@ function bake(renderer: THREE.WebGLRenderer, w: number, h: number, fragmentShade
   canvas.addEventListener("webglcontextlost", release);
   canvas.addEventListener("webglcontextrestored", paint);
   target.addEventListener("dispose", forget);
+  baked.set(target, { release, paint });
   return target;
 }
 
 /** A sky with clouds of gas, dark dust and thousands of small stars, all around you. */
 function makeSky(renderer: THREE.WebGLRenderer, o: Required<Pick<SpaceOptions, "colors" | "seed" | "sun">>): THREE.WebGLRenderTarget {
-  const size = software ? 512 : renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches ? 2048 : 1024;
+  const big = !software && renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches, size = software ? 512 : big ? 2048 : 1024;
+  // The big one has no alpha and smaller floats, which takes half the memory. Not every GPU can draw into those. No smaller copies either: it is never seen from far away.
+  const small = big && renderer.extensions.has("EXT_color_buffer_float") ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : {};
   const sky = bake(renderer, size * 2, size, `varying vec2 u; uniform vec3 a, b, sun, way; uniform float seed; ${NOISE}
     float ridge(vec3 p) { float v = 0., k = .5; for (int i = 0; i < 5; i++) { float n = 1. - abs(noise(p) * 2. - 1.); v += k * n * n; p = p * 2.1 + 3.7; k *= .5; } return v; }
     void main() {
@@ -70,8 +75,28 @@ function makeSky(renderer: THREE.WebGLRenderer, o: Required<Pick<SpaceOptions, "
         if (h > .972 - band * .03) { float r = length(fract(q) - .5 - (vec3(hash(i + 1.), hash(i + 2.), hash(i + 4.)) - .5) * .5), t = hash(i + 3.); col += mix(vec3(.62, .74, 1.), vec3(1., .8, .6), t * t) * smoothstep(.2, 0., r) * (.12 + 1.5 * pow(hash(i + 9.), 5.)) * (1. - dust * .6 * band); }
       }
       gl_FragColor = vec4(max(col, 0.), 1.);
-    }`, { a: { value: new THREE.Color(o.colors.a) }, b: { value: new THREE.Color(o.colors.b) }, sun: { value: new THREE.Color(o.colors.sun) }, way: { value: o.sun }, seed: { value: o.seed } });
-  sky.texture.mapping = THREE.EquirectangularReflectionMapping;
+    }`, { a: { value: new THREE.Color(o.colors.a) }, b: { value: new THREE.Color(o.colors.b) }, sun: { value: new THREE.Color(o.colors.sun) }, way: { value: o.sun }, seed: { value: o.seed } }, { ...small, generateMipmaps: false, wrapS: THREE.RepeatWrapping });
+  return sky;
+}
+
+/**
+ * Draws the sky straight from its flat picture. As the `background` of a scene, three.js first copies it into a cube with depth buffers,
+ * which takes many times the memory of the picture and stays as long as the sky does.
+ */
+function backdrop(map: THREE.Texture): THREE.Mesh {
+  const turn = new THREE.Matrix3(), m = new THREE.Matrix4(), power = { value: 1 };
+  const sky = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: { map: { value: map }, power, turn: { value: turn } },
+    vertexShader: "uniform mat3 turn; varying vec3 d; void main() { d = turn * position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = 0.; }",
+    fragmentShader: `uniform sampler2D map; uniform float power; varying vec3 d;
+      void main() {
+        vec3 n = normalize(d); gl_FragColor = vec4(textureLod(map, vec2(atan(n.z, n.x) * .15915494 + .5, asin(clamp(n.y, -1., 1.)) * .31830989 + .5), 0.).rgb * power, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  sky.frustumCulled = false; sky.renderOrder = -1000;
+  sky.onBeforeRender = (_, scene) => { power.value = scene.backgroundIntensity; turn.setFromMatrix4(m.makeRotationFromEuler(scene.backgroundRotation)).transpose(); };
   return sky;
 }
 
@@ -83,11 +108,13 @@ export const makePuffs = (renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarge
 
 /**
  * Real space around a scene: a sky far away, and in front of it stars, clouds and rocks at different distances,
- * so that everything shifts when the camera moves. Set `background` on the scene and add `obj`.
+ * so that everything shifts when the camera moves. Only add `obj`: the sky is in it, and not the `background` of the scene.
+ * It does listen to `backgroundRotation` and `backgroundIntensity`.
  */
 export class Space {
   readonly obj = new THREE.Group();
-  readonly background: THREE.Texture;
+  /** The sky as a flat picture, for something that bends its light. */
+  readonly picture: THREE.Texture;
   private sky: THREE.WebGLRenderTarget;
   private puffs: THREE.WebGLRenderTarget | null = null;
   private time = { value: 0 };
@@ -102,7 +129,7 @@ export class Space {
     const rnd = () => ((n = (n * 9301 + 49297) % 233280) / 233280);
     const place = (to: number, flat = 1) => { const a = rnd() * 6.283, y = (rnd() * 2 - 1) * flat, r = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(to); };
     this.sky = makeSky(renderer, { colors: o.colors, seed, sun });
-    this.background = this.sky.texture;
+    this.picture = this.sky.texture; this.obj.add(backdrop(this.picture));
 
     // ---- loose stars
     const count = software ? 200 : 900, at = new Float32Array(count * 3), tint = new Float32Array(count * 3), size = new Float32Array(count * 2), c = new THREE.Color();
@@ -175,6 +202,12 @@ export class Space {
     this.spin.forEach((r, i) => this.rocks!.setMatrixAt(i, this.m.compose(r.at, this.q.setFromAxisAngle(r.axis, this.time.value * r.speed + i), r.size)));
     this.rocks.instanceMatrix.needsUpdate = true;
   }
+
+  private resting = false;
+  /** Lets go of the sky while nobody sees it. */
+  rest(): void { if (!this.resting) { this.resting = true; baked.get(this.sky)!.release(); } }
+  /** Paints it again. */
+  wake(): void { if (this.resting) { this.resting = false; baked.get(this.sky)!.paint(); } }
 
   dispose(): void {
     this.sky.dispose(); this.puffs?.dispose();
