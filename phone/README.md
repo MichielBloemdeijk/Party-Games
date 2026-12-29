@@ -11,9 +11,15 @@ A website where the browser of one player is the server. Nobody installs anythin
 
 **The page around the games.** `shell.ts` is the first page. The menu and the games are in a frame inside it, so the worker and all connections stay while the games change. Friends go where the host goes.
 
+**When the host is away.** Browsers stop a page that nobody sees. So on a phone the games wait as soon as the host looks at something else: all rooms use the clock of `stand-ins/clock.ts`, which can stand still. When the host is back, the games wait until everybody is connected again, but not for long.
+
+**When the page of the host is loaded again,** or was closed. `again.ts` writes all rooms to the database of the browser every few seconds, and when the host leaves. `keep.ts` does that for any game: it copies everything that hangs on the simulation, and fills a new one with it. The rooms get the same id, so everybody comes back to where they were. "Go on with your last game" on the first page does the same, for two hours.
+- `npx tsx phone/try-keep.ts` keeps every game halfway through a match, goes on in another process, and checks that both do exactly the same.
+- `npx tsx phone/try-again.ts crumble` and `phone/try-gone.ts` do it with real pages.
+- A new kind of object in the rules that is not data, a class, a Map or a Set is listed by `try-keep.ts` as odd or missing.
+
 **What does not work yet**
-- The game stops while the phone that hosts is locked or shows another app. Browsers do that.
-- Reloading on the phone that hosts ends the match, because the game lives in that page.
+- The game waits while the phone that hosts is locked or shows another app.
 - Ship. It saves to files of its own.
 - Achievements, leaderboards and results are not kept.
 - Only phones on the same network find each other. For other networks it needs a STUN and a TURN server (`partyIce`).

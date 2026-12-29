@@ -37,7 +37,7 @@ const swap = { name: "swap", setup(b) {
 } };
 const shared = { bundle: true, minify: !process.env.PLAIN, platform: "browser", target: "es2022", logLevel: "warning" };
 await Promise.all([
-  build({ ...shared, entryPoints: { host: "phone/host.ts" }, outdir: `${out}/phone`, format: "esm", splitting: true, plugins: [swap] }),
+  build({ ...shared, entryPoints: { host: "phone/host.ts" }, outdir: `${out}/phone`, format: "esm", splitting: true, keepNames: true, banner: { js: readFileSync(at("names.js"), "utf8") }, plugins: [swap] }),
   build({ ...shared, entryPoints: { net: "phone/net.ts" }, outdir: `${out}/phone`, format: "iife" }),
   build({ ...shared, entryPoints: { shell: "phone/shell.ts" }, outdir: `${out}/phone`, format: "iife", external: ["/fonts/*", "*.woff2"] }),
 ]);

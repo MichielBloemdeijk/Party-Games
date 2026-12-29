@@ -1,6 +1,6 @@
 // Runs before anything else on every page of the phone version. The page thinks that it talks to a server, but
 // ?host=CODE has the game itself (in a worker), and ?join=CODE talks to the phone that does.
-import { ANSWER, ASK, CLOSE, DATA, GO, OPEN, OPENED, json, pack, parse, unpacker, type Packet } from "./frames.ts";
+import { ANSWER, ASK, CLOSE, DATA, GO, OPEN, OPENED, WAIT, json, pack, parse, unpacker, type Packet } from "./frames.ts";
 import { reach, receive, type Link } from "./link.ts";
 
 const q = new URLSearchParams(location.search), hosting = q.has("host"), joining = q.get("join") ?? "";
@@ -9,8 +9,9 @@ const OURS = /^\/(play\/|(games|achievements|boards|practised|player|results)$)/
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const random = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => LETTERS[b % 32]).join("");
 
-/** What the page around the games hears: the connection came or went, somebody came in, or the host went to another game. */
-export interface LinkNews { up?: boolean; why?: string; guests?: number; go?: string }
+/** What the page around the games hears: the connection came or went, somebody came in, or the host went to another game.
+ * `run` is another one after the host loaded their page again. `wait` is 1 while the host is away, and 2 while the games wait for everybody to come back. `again` says that there are games to go on with. */
+export interface LinkNews { up?: boolean; why?: string; guests?: number; go?: string; run?: string; wait?: number; again?: boolean }
 /** What a page inside this one uses: a round of another game, or a visit. It has a connection only through us. */
 interface Net { up(): Promise<unknown>; send(what: number, id: number, body: Uint8Array): void; next(): number; answers: Map<number, (p: Packet) => void>; sockets: Map<number, { take(p: Packet): void; end(code: number, reason: string): void; gone(): boolean }> }
 const around = ((): Net | null => { try { return window.parent === window ? null : (window.parent as { partyNet?: Net }).partyNet ?? null; } catch { return null; } })();
@@ -20,6 +21,7 @@ if (around || hosting || joining) {
   /** For tests: what came in, and the longest silence between two packets in ms. */
   const seen = { packets: 0, bytes: 0, gap: 0, at: 0 };
   (window as { partySeen?: typeof seen }).partySeen = seen;
+  (window as { partyBreak?: () => void }).partyBreak = () => link?.close();
   const answers: Net["answers"] = around?.answers ?? new Map(), sockets: Net["sockets"] = around?.sockets ?? new Map();
   const start = hosting ? host : () => reach(joining);
   /** For the page around the games, see shell.ts. It may start to listen later, so it finds what it missed here. */
@@ -27,7 +29,7 @@ if (around || hosting || joining) {
   const tell = (detail: LinkNews) => { news.push(detail); dispatchEvent(new CustomEvent("party-link", { detail })); };
   const upHere = (): Promise<Link> => trying ??= start().then((l) => {
     link = l; tell({ up: true });
-    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else if (p.what === GO) tell({ go: parse<string>(p.body) }); else { const s = sockets.get(p.id); if (s?.gone()) { sockets.delete(p.id); send(CLOSE, p.id, json({ code: 1001, reason: "" })); } else s?.take(p); } });
+    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else if (p.what === GO) tell(parse<LinkNews>(p.body)); else if (p.what === WAIT) tell({ wait: parse<number>(p.body) }); else { const s = sockets.get(p.id); if (s?.gone()) { sockets.delete(p.id); send(CLOSE, p.id, json({ code: 1001, reason: "" })); } else s?.take(p); } });
     l.onClose = () => { link = null; trying = null; tell({ up: false, why: "the connection broke" }); for (const s of [...sockets.values()]) s.end(1006, ""); };
     return l;
   }, (e) => { trying = null; tell({ up: false, why: e instanceof Error ? e.message : String(e) }); throw e; });
@@ -94,12 +96,14 @@ async function host(): Promise<Link> {
   const kept = `door:${code}`; let key = ""; try { key = localStorage.getItem(kept) ?? ""; } catch { /* private browsing */ }
   if (!key) { key = random(20); try { localStorage.setItem(kept, key); } catch { /* private browsing */ } }
   const worker = new Worker("/phone/host.js", { type: "module" }), links = new Map<number, Link>();
-  let n = 0;
+  let n = 0, wait = 0;
+  const share = (l: Link, what: number, v: unknown) => { for (const b of pack(what, 0, json(v))) l.send(b); }, say = (detail: LinkNews) => { (window as { partyNews?: LinkNews[] }).partyNews?.push(detail); dispatchEvent(new CustomEvent<LinkNews>("party-link", { detail })); };
   const ends: Link = { send: (b) => worker.postMessage({ from: 0, data: b.buffer }, [b.buffer]), close: () => {}, onData: () => {}, onClose: () => {} };
   await new Promise<void>((ready, fail) => {
     worker.onerror = (e) => { console.error("The game stopped", e.message, e.filename, e.lineno); fail(new Error(e.message)); };
     worker.onmessage = ({ data: m }) => {
-      if (m.ready) ready();
+      if (m.ready) { if (m.again) say({ again: true }); ready(); }
+      else if (m.wait !== undefined) { wait = m.wait; say({ wait }); for (const l of links.values()) share(l, WAIT, wait); }
       else if (m.pace) (window as { partyPace?: unknown }).partyPace = m.pace;
       else if (m.to === 0) ends.onData(m.data);
       else if (m.data) links.get(m.to)?.send(new Uint8Array(m.data));
@@ -109,14 +113,20 @@ async function host(): Promise<Link> {
   });
   // Everybody goes where the host goes.
   let place = "";
-  const go = (l: Link) => { for (const b of pack(GO, 0, json(place))) l.send(b); }, count = () => dispatchEvent(new CustomEvent<LinkNews>("party-link", { detail: { guests: links.size } }));
+  const run = random(8), go = (l: Link) => share(l, GO, { go: place, run }), count = () => dispatchEvent(new CustomEvent<LinkNews>("party-link", { detail: { guests: links.size } }));
   (window as { partyGo?: (to: string) => void }).partyGo = (to) => { place = to; for (const l of links.values()) go(l); };
   receive(code, key, (l) => {
     const id = ++n;
-    links.set(id, l); go(l); count();
+    links.set(id, l); share(l, WAIT, wait); go(l); count();
     l.onData = (data) => worker.postMessage({ from: id, data }, [data]);
     l.onClose = () => { links.delete(id); count(); worker.postMessage({ from: id, gone: true }); };
   }, () => {}, () => { q.set("host", ""); location.search = String(q); });
+  // A phone stops a page that nobody sees, so the games wait. A computer goes on, and there the host may well look at something else.
+  const phone = matchMedia("(pointer: coarse)").matches, look = () => { if (phone) worker.postMessage({ away: document.hidden }); };
+  document.addEventListener("visibilitychange", look);
+  if (document.hidden) look();
+  // While the browser asks if you really want to go, there is time to write everything down.
+  for (const e of ["beforeunload", "pagehide"]) addEventListener(e, () => worker.postMessage({ keep: true }));
   stayAwake();
   return ends;
 }

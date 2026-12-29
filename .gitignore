@@ -7,4 +7,4 @@ export
 .env*
 test-results
 dist-phone
-dist-phone-try
+dist-phone-try*

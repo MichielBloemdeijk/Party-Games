@@ -1,5 +1,6 @@
 // The game itself, in a worker of the page of whoever hosts. Runs the same rooms as the server does.
 import "./stand-ins/globals.ts";
+import { hold, outside, waits } from "./stand-ins/clock.ts";
 import { EventEmitter } from "events";
 import { LocalDriver, LocalPresence, connectClientToRoom, matchMaker } from "@colyseus/core";
 // @ts-expect-error: this file has no types of its own.
@@ -12,6 +13,7 @@ import { createRoundRoom, receive, wire } from "../core/server/rounds.ts";
 import { tables } from "../core/server/games.ts";
 import { isWhen, readWhen, writeWhen } from "../core/server/knowing.ts";
 import { isPlayerId, playerId } from "../core/server/player.ts";
+import { backOf, begin, everybody, keepAll, keeps, missing, stored } from "./again.ts";
 import { ANSWER, ASK, CLOSE, DATA, OPEN, OPENED, json, pack, parse, unpacker, type Packet } from "./frames.ts";
 import { load as loadFiles, existsSync, readFileSync, writeFileSync } from "./stand-ins/fs.ts";
 import { LOAD } from "phone:games";
@@ -35,9 +37,9 @@ const define = (id: string): Promise<string[]> => {
   if (!LOAD[id]) return Promise.reject(new Error(`There is no game called ${id}`));
   if (!defined.has(id)) defined.set(id, (async () => {
     const { def: d, achievements, stats } = await LOAD[id](), def = d as GameDef<any, any>, file = (name: string) => `/saves/${name}.json`;
-    matchMaker.defineRoomType(id, createRoom(id, def, file(id), achievements, stats));
-    matchMaker.defineRoomType(`${id}-round`, createRoundRoom(id, def, file(id), stats));
-    const extra = Object.entries(def.tables ?? {}).map(([t, own]) => { matchMaker.defineRoomType(`${id}-${t}`, createRoom(`${id}-${t}`, own, file(`${id}-${t}`))); return `${id}-${t}`; });
+    matchMaker.defineRoomType(id, keeps(id, createRoom(id, def, file(id), achievements, stats)));
+    matchMaker.defineRoomType(`${id}-round`, keeps(id, createRoundRoom(id, def, file(id), stats)));
+    const extra = Object.entries(def.tables ?? {}).map(([t, own]) => { matchMaker.defineRoomType(`${id}-${t}`, keeps(id, createRoom(`${id}-${t}`, own, file(`${id}-${t}`)))); return `${id}-${t}`; });
     return [id, ...extra];
   })());
   return defined.get(id)!;
@@ -46,7 +48,7 @@ const define = (id: string): Promise<string[]> => {
 const started = new Map<string, Promise<void>>();
 const start = (id: string): Promise<void> | null => {
   if (!LOAD[id]) return null;
-  if (!started.has(id)) started.set(id, define(id).then(async (rooms) => { for (const r of rooms) await matchMaker.createRoom(r, {}); }));
+  if (!started.has(id)) started.set(id, define(id).then(async (rooms) => { for (const r of rooms) await backOf(r); }));
   return started.get(id)!;
 };
 // Games ask each other for rounds. They are all in this worker, but the other one may not have been loaded yet.
@@ -69,6 +71,8 @@ class Pipe extends EventEmitter {
 
 const links = new Map<number, { take(raw: ArrayBuffer): void; end(): void }>();
 function connect(from: number) {
+  /** While the games wait, nobody is sent away for saying too much in one second. */
+  const seats = new Map<number, { _messageCountResetsAt?: number }>();
   const pipes = new Map<number, Pipe>(), ip = from ? `guest-${from}` : "127.0.0.1", context = () => ({ headers: new Headers(), ip } as any);
   const send = (what: number, id: number, body: Uint8Array) => { for (const b of pack(what, id, body)) post({ to: from, data: b.buffer }, [b.buffer]); };
   async function ask({ url, method, body }: { url: string; method: string; body: string }): Promise<[number, unknown]> {
@@ -94,42 +98,76 @@ function connect(from: number) {
     const { pathname, searchParams: s } = new URL(url, "http://x"), room = /\/([\w-]+)$/.exec(pathname.replace(/^\/play\/[^/]+/, ""))?.[1], session = s.get("sessionId");
     const pipe = new Pipe((what, body) => send(what, id, body));
     pipes.set(id, pipe);
-    pipe.on("close", () => pipes.delete(id));
+    pipe.on("close", () => { pipes.delete(id); seats.delete(id); });
     send(OPENED, id, new Uint8Array());
     // Without a session it only wants to know how fast an answer comes.
     if (!session || !room) { pipe.on("message", () => pipe.send(new Uint8Array([18]))); return; }
     const client = new WebSocketClient(session, pipe as any), again = s.get("reconnectionToken") ?? undefined;
+    seats.set(id, client as any);
     try { await connectClientToRoom(matchMaker.getLocalRoomById(room), client, context(), { reconnectionToken: again, skipHandshake: s.has("skipHandshake") }); }
     catch (e: any) { client.error(e.code, e.message, () => pipe.close(again ? 4003 : 4002)); }
   }
   const got = (p: Packet) => {
     if (p.what === ASK) void ask(parse(p.body)).catch((e) => [500, { error: String(e) }] as [number, unknown]).then(([status, value]) => send(ANSWER, p.id, json({ status, value })));
     else if (p.what === OPEN) void open(p.id, parse<{ url: string }>(p.body).url);
-    else if (p.what === DATA) pipes.get(p.id)?.emit("message", Buffer.from(p.body.buffer, p.body.byteOffset, p.body.byteLength));
+    else if (p.what === DATA) { const c = seats.get(p.id); if (c && waits()) c._messageCountResetsAt = 0; pipes.get(p.id)?.emit("message", Buffer.from(p.body.buffer, p.body.byteOffset, p.body.byteLength)); }
     else if (p.what === CLOSE) pipes.get(p.id)?.end(parse<{ code: number }>(p.body).code);
   };
   return { take: unpacker(got), end: () => { for (const p of [...pipes.values()]) p.end(1006); } };
 }
 
-let ready = false;
+/** Why the games wait: the host looks at something else, or not everybody is back yet. */
+let away = false, back: { since: number; least: number; most: number; host: number } | null = null, told = 0;
+const settle = (): void => {
+  const now = away ? 1 : back ? 2 : 0;
+  hold(now > 0);
+  if (now !== told) post({ wait: told = now });
+};
+/** Waits until everybody is here again, but not forever. After loading the page again nobody has a connection, so then it takes longer. */
+const gather = (loaded: boolean): void => { back = { since: outside.now(), least: loaded ? 500 : 1000, most: loaded ? 20_000 : 8000, host: loaded ? 60_000 : 0 }; settle(); };
+outside.every(() => {
+  if (!back || away) return;
+  const now = outside.now(), { here, all } = missing(), gone = now - back.since;
+  // The most counts from when the host is here again.
+  if (back.host && here) { back.host = 0; back.since = now; return; }
+  if (back.host ? gone < back.host : gone < back.least || (!all && gone < back.most)) return;
+  back = null; settle();
+}, 100);
+
+let ready = false, code = "";
+/** Keeping a big game takes a moment on a phone, so the longer it takes, the less often it happens. */
+let nextTime = 0;
+const keepNow = (): void => { if (!ready) return; const took = keepAll(code); nextTime = outside.now() + Math.min(30_000, Math.max(3000, took * 250)); };
+outside.every(() => { if (!waits() && everybody() && outside.now() > nextTime) keepNow(); }, 500);
+
 self.onmessage = async ({ data: m }: MessageEvent) => {
   if (m.start) {
-    process.env.JOIN_URL = `${m.start.address}/j/${m.start.code}`;
+    code = m.start.code;
+    process.env.JOIN_URL = `${m.start.address}/j/${code}`;
     await loadFiles();
     try { if (existsSync(KNOWN)) known = JSON.parse(readFileSync(KNOWN)); } catch { /* Start again. */ }
     await matchMaker.setup(new LocalPresence(), new LocalDriver(), "");
     await matchMaker.accept();
     matchMaker.controller.exposedMethods = ["join", "joinById", "reconnect"];
+    const games = stored(code);
+    if (games.length) {
+      hold(true);
+      for (const g of games) try { await start(g); } catch (e) { console.warn(`Could not go on with ${g}`, e); }
+      await begin();
+      if (everybody()) gather(true); else hold(false);
+    }
     ready = true;
-    post({ ready: true });
+    post({ ready: true, again: games.length > 0 });
     return;
   }
+  if (m.keep) return keepNow();
+  if (m.away !== undefined) { if (away === m.away) return; away = m.away; if (away) { keepNow(); settle(); } else gather(false); return; }
   if (!ready) return;
   if (m.gone) { links.get(m.from)?.end(); links.delete(m.from); return; }
   if (!links.has(m.from)) links.set(m.from, connect(m.from));
   try { links.get(m.from)!.take(m.data); } catch (e) { console.warn("Strange packet", e); }
 };
 // How evenly this worker runs, for tests: the longest wait of a 16 ms timer in the last second.
-let at = performance.now(), worst = 0;
-setInterval(() => { const now = performance.now(); worst = Math.max(worst, now - at); at = now; }, 16);
-setInterval(() => { post({ pace: { worst: Math.round(worst), at: Date.now() } }); worst = 0; }, 1000);
+let at = outside.now(), worst = 0;
+outside.every(() => { const now = outside.now(); worst = Math.max(worst, now - at); at = now; }, 16);
+outside.every(() => { post({ pace: { worst: Math.round(worst), at: outside.date() } }); worst = 0; }, 1000);

@@ -9,6 +9,10 @@ const q = new URLSearchParams(location.search), hosting = q.has("host"), joining
 const own = window as { partyGo?: (to: string) => void; partyAddress?: string; partyNet?: { up(): Promise<unknown> }; partyNews?: LinkNews[] };
 /** Also hears what happened before this page was ready. */
 const hear = (f: (n: LinkNews) => void): void => { own.partyNews?.forEach(f); addEventListener("party-link", (e) => f((e as CustomEvent<LinkNews>).detail)); };
+/** The last evening that this phone hosted, to go on with after the page was closed or loaded again. */
+interface Last { code: string; place: string; at: number }
+const last = (): Last | null => { try { const l = JSON.parse(localStorage.getItem("party-last") ?? "null") as Last | null; return l && Date.now() - l.at < 2 * 3600_000 ? l : null; } catch { return null; } };
+const remember = (code: string, place: string): void => { try { localStorage.setItem("party-last", JSON.stringify({ code, place, at: Date.now() } satisfies Last)); } catch { /* private browsing */ } };
 const root = $("shell"), CODE = /^[A-Z2-9]{6}$/;
 
 /** The games themselves. Every page in here uses our connection, see net.ts. */
@@ -29,6 +33,7 @@ function show(wide: boolean, ...what: (Element | null)[]): void { root.hidden = 
 function front(): void {
   show(false, el("h1", { className: "fat" }, "Party Games"), el("p", {}, "One phone has the game. Everybody else plays along in their browser."),
     el("div", { className: "row" }, big("Host", () => go({ host: "" }), true), big("Join", ask)),
+    last() && big("Go on with your last game", () => go({ host: last()!.code })),
     el("p", {}, "Whoever hosts keeps this page open and the screen on."));
 }
 function ask(): void {
@@ -60,11 +65,21 @@ function where(): string {
   } catch { return ""; }
 }
 
+/** A line on top of the game, which covers nothing that matters. */
+function strip(): (text: string) => void {
+  const line = el("div", { id: "lost", role: "status", hidden: true });
+  document.body.append(line);
+  return (text) => { line.textContent = text; line.hidden = !text; };
+}
+
 function host(): void {
-  let ready = false;
+  let ready = false, again = false;
+  const tell = strip();
   const friends = el("p", { role: "status" }, "Nobody is here yet.");
   show(false, el("h2", { className: "fat" }, "Getting ready…"));
   hear((n) => {
+    if (n.again) again = true;
+    if (n.wait !== undefined) tell(n.wait === 2 ? "Waiting until everybody is back…" : "");
     if (n.guests !== undefined) friends.textContent = n.guests ? `${n.guests} ${n.guests === 1 ? "friend is" : "friends are"} here.` : "Nobody is here yet.";
     if (n.up === false && !ready) show(false, el("h2", { className: "fat" }, "This does not work here"), el("p", {}, n.why ?? ""), big("Back", () => go({})));
     if (!n.up || ready) return;
@@ -72,28 +87,38 @@ function host(): void {
     const code = new URLSearchParams(location.search).get("host")!, url = `${own.partyAddress ?? location.origin}/j/${code}`, square = qrImage(url);
     square?.classList.add("qr");
     show(true, square, el("h2", { className: "fat" }, "Friends join here"), el("div", { className: "code" }, code), el("p", {}, `Scan it, or open ${new URL(url).host} and type the code.`), friends,
-      el("div", { className: "row" }, big("Pick a game", () => open("/menu.html", (at) => own.partyGo?.(inMenu(at) ? "" : at)), true)));
+      el("div", { className: "row" }, big("Pick a game", () => play("/menu.html"), true)));
+    const before = last();
+    // Back to where everybody was.
+    if (again && before?.code === code) play(before.place || "/menu.html");
+    function play(path: string) { open(path, (at) => { const place = inMenu(at) ? "" : at; remember(code, place); own.partyGo?.(place); }); }
   });
   // Leaving this page ends the game for everybody.
   addEventListener("beforeunload", (e) => { if (games) e.preventDefault(); });
 }
 
 function guest(): void {
-  let place = "";
-  const lost = el("div", { id: "lost", role: "status", hidden: true }, "Looking for the host…");
-  document.body.append(lost);
+  let place = "", run = "", waits = 0, linked = false;
+  const line = strip(), tell = () => line(!place ? "" : !linked ? "Looking for the host…" : waits === 1 ? "The host is away for a moment. The game waits." : waits === 2 ? "Waiting until everybody is back…" : "");
   const wait = (title: string, about: string) => show(false, el("h2", { className: "fat" }, title), el("p", {}, about), big("Leave", () => go({})));
   wait("Looking for the host…", `Code ${joining}`);
   let again = 0;
   hear((n) => {
-    if (n.up) { lost.hidden = true; clearTimeout(again); if (!place) wait("You are in!", "The host picks a game."); }
+    if (n.wait !== undefined) { waits = n.wait; tell(); }
+    if (n.up) { linked = true; tell(); clearTimeout(again); if (!place) wait("You are in!", "The host picks a game."); }
     if (n.up === false) {
-      if (place) lost.hidden = false; else wait("Looking for the host…", `Code ${joining}: ${n.why ?? ""}. Trying again.`);
+      linked = false; tell();
+      if (!place) wait("Looking for the host…", `Code ${joining}: ${n.why ?? ""}. Trying again.`);
       clearTimeout(again); again = window.setTimeout(() => void own.partyNet!.up().catch(() => {}), 2000);
     }
-    if (n.go === undefined || n.go === place && (games || !place)) return;
-    place = n.go;
+    if (n.go === undefined) return;
+    // The host loaded the page again, so the old connection of our game means nothing any more.
+    const fresh = !!run && run !== n.run;
+    run = n.run ?? "";
+    if (n.go === place && !fresh && (games || !place)) return;
+    place = n.go; tell();
     if (!/^\/[a-z]+(\?|$)/.test(place)) { place = ""; games?.remove(); games = null; wait("You are in!", "The host picks a game."); }
+    else if (fresh && games) games.contentWindow!.location.replace(place + (as ? `${place.includes("?") ? "&" : "?"}as=${encodeURIComponent(as)}` : ""));
     else if (!games || where() !== place) open(place);
   });
 }
