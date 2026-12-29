@@ -1,4 +1,3 @@
-import { initTones } from "./sounds.ts";
 import { Predict } from "@colyseus/sdk";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { PRACTICE } from "../../../core/shared/match.ts";
@@ -27,6 +26,7 @@ import { painter } from "./painter.ts";
 import { Select } from "./select.ts";
 import { Help } from "../../../core/client/help.ts";
 import { howTo } from "./intro.ts";
+import { initTones } from "./sounds.ts";
 import { Touch } from "./touch.ts";
 import { View } from "./view.ts";
 

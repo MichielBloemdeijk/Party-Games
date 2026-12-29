@@ -19,9 +19,9 @@ import { LAWS } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
 import type { Fx, Guest, Order, PartyState, Seen, Stage as Part } from "../schema.ts";
 import { worth, type Content } from "../spec.ts";
-import { initTones, wheel } from "./sounds.ts";
 import { drawWheel } from "./wheel.ts";
 import { Prizes } from "./prizes.ts";
+import { initTones, wheel } from "./sounds.ts";
 import { Stage, type Actor } from "./stage.ts";
 
 const watch = new URLSearchParams(location.search).has("watch");

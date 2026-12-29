@@ -1,4 +1,3 @@
-import { initTones } from "./sounds.ts";
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
@@ -19,6 +18,7 @@ import type { Content } from "../spec.ts";
 import { Controls } from "./controls.ts";
 import { Hud, rulesText } from "./hud.ts";
 import { levelMap } from "./map.ts";
+import { initTones } from "./sounds.ts";
 import { Touch } from "./touch.ts";
 import { View } from "./view.ts";
 

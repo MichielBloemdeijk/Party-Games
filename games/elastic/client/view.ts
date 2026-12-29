@@ -12,8 +12,8 @@ import type { ElasticState, Fx, Player } from "../schema.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Content } from "../spec.ts";
 import { BandsView, DANGLE } from "./bands.ts";
-import { band } from "./sounds.ts";
 import { Stage } from "./stage.ts";
+import { band } from "./sounds.ts";
 
 /** From above a hat is most of what you see, so it is always a lighter shade of the team and never the colour of another one. */
 const PALE = 0.5, dressed = new Map<string, SkinDef>();
