@@ -60,14 +60,15 @@ export class Town {
     g.computeBoundingSphere();
     const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), {
       key: "town", uniforms: { noise: noiseUniform, time: clock, lit: { value: this.o.lit }, street: { value: this.o.street }, haze: { value: new THREE.Color(this.o.haze ?? "#000000") } }, attributes: "attribute vec4 wall; attribute vec2 kind;",
-      head: `varying vec4 vWall; varying vec2 vKind; varying vec3 vAt; uniform sampler2D noise; uniform float lit, street, time; uniform vec3 haze; float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      head: `varying vec2 vWall; flat varying vec2 vSize, vKind; varying vec3 vAt; uniform sampler2D noise; uniform float lit, street, time; uniform vec3 haze; float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float box(vec2 p, vec2 b) { vec2 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); } vec3 townGlow;`,
-      vertex: "vWall = wall; vKind = kind; vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
-      color: `vec3 c = diffuseColor.rgb; townGlow = vec3(0.); vec2 q = vWall.xy; float e = length(fwidth(q)), s = vKind.y; vec4 n = texture2D(noise, q * .07 + s), m = texture2D(noise, q * .6 + s); c *= .84 + .3 * n.r; c *= .95 + .1 * m.b;
+      // Which windows have light hangs on `vKind.y`. Smooth, it is a tiny bit different in every pixel, and on some graphics cards one window gets light and dark specks.
+      vertex: "vWall = wall.xy; vSize = wall.zw; vKind = kind; vAt = (modelMatrix * vec4(transformed, 1.)).xyz;",
+      color: `vec3 c = diffuseColor.rgb; townGlow = vec3(0.); vec2 q = vWall; float e = length(fwidth(q)), s = vKind.y; vec4 n = texture2D(noise, q * .07 + s), m = texture2D(noise, q * .6 + s); c *= .84 + .3 * n.r; c *= .95 + .1 * m.b;
         if (vKind.x < .5) {
           // Bricks here and there, and then windows in rows, with a frame, a sill, and people at home.
-          float many = max(1., floor((vWall.z - .5) / 1.45)), wide = vWall.z / many; vec2 cell = vec2(wide, 1.9), id = floor(q / cell), f = (fract(q / cell) - .5) * cell; float fromTop = vWall.w - q.y, h = rnd(id + s), style = floor(rnd(vec2(s, 2.)) * 3.);
-          vec2 half_ = style < 1. ? vec2(.34, .56) : style < 2. ? vec2(.44, .46) : vec2(.28, .62); float d = box(f, half_), on = step(.55, fromTop) * step(.1, vWall.z - 1.);
+          float many = max(1., floor((vSize.x - .5) / 1.45)), wide = vSize.x / many; vec2 cell = vec2(wide, 1.9), id = floor(q / cell), f = (fract(q / cell) - .5) * cell; float fromTop = vSize.y - q.y, h = rnd(id + s), style = floor(rnd(vec2(s, 2.)) * 3.);
+          vec2 half_ = style < 1. ? vec2(.34, .56) : style < 2. ? vec2(.44, .46) : vec2(.28, .62); float d = box(f, half_), on = step(.55, fromTop) * step(.1, vSize.x - 1.);
           c = mix(c, c * .82, smoothstep(.62, .7, n.g) * .8); float band = smoothstep(.06, .03, abs(fract(q.y / cell.y) * cell.y - .1)); c *= 1. + .22 * band;
           if (q.y > 3.) {
             c = mix(c, c * 1.55 + .05, smoothstep(.13 + e, .11, d) * on); c = mix(c, c * .5, smoothstep(.0, .05, -(f.y + half_.y + .02)) * smoothstep(.45, .35, abs(f.x)) * smoothstep(-.35, -.05, f.y + half_.y) * on * .6);
