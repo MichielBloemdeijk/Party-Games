@@ -18,10 +18,13 @@ export interface Stagehand {
   /** Rings, aim lines and places where something lands. Set them every frame. */
   marks: Marks;
   me: string; mobile: boolean;
+  /** TV follows this player without showing any player's private view. */
+  watch?: { focus: string };
   /** Is this the practice round, before the real countdown? */
   practice(): boolean;
   state(): PartyState; content(): Content; mode(): Entry<"modes">;
   actor(id: string): Actor | undefined;
+  toScreen(x: number, height: number, y: number): { x: number; y: number };
   color(id: string): string;
   /** 0..1: how close something is to what you look at, for the volume of sounds. */
   near(x: number, y: number): number;

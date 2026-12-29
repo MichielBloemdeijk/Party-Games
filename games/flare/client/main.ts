@@ -8,7 +8,7 @@ import { TICK_RATE } from "../../../core/shared/config.ts";
 import { joinToWatch } from "../../../core/client/long.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { volume } from "../../../core/client/audio.ts";
-import { tune } from "../../../core/client/menu-sounds.ts";
+import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
@@ -35,6 +35,7 @@ import { FlareHud, standardHelp, sunsHelp, cardText, type Label, clashes } from 
 import { initTones, tone } from "./sounds.ts";
 import { X, Z } from "./look.ts";
 import { FlareView, type Seen, type Shot } from "./view.ts";
+import { Television } from "./television.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { unit } from "../../../core/client/game-bits.ts";
@@ -52,6 +53,7 @@ const session = watch ? null : await Session.join<FlareState, Content>("flare"),
 /** What is on the screen: the match, or the practice before it, that only exists in this browser. */
 let state = live;
 const view = new FlareView(canvas);
+const television = watch ? new Television(canvas, view) : null;
 /** The settings of the match, and of what is on the screen. */
 let settings: Content | null = null, content: Content | null = null, rules: Content | null = null, turnKey = "";
 let selected = -1, hover = -1, chosen: Buildable | null = null, mouse = { x: 0, y: 0, over: false }, dirty = true, homeFor = "", plan: Plan | null = null, livePlan: Plan | null = null, heard = 0;
@@ -135,7 +137,7 @@ let ending: Fx | null = null;
 let filming = false;
 /** Nothing that was said about your plan is still there when it is played. */
 const hush = (): void => { document.getElementById("toast")!.classList.remove("show"); hud.hush(); };
-room.onMessage("plan", (p: Plan) => { livePlan = p; if (!lesson) { plan = p; dirty = true; } });
+if (!watch) room.onMessage("plan", (p: Plan) => { livePlan = p; if (!lesson) { plan = p; dirty = true; } });
 room.onMessage("fx", (list: Fx[]) => { if (!lesson) happened(list); });
 function happened(list: Fx[]): void {
   if (!content) return;
@@ -172,9 +174,9 @@ function happened(list: Fx[]): void {
   }
 }
 room.onStateChange(() => { dirty = true; });
-room.onMessage("mine", (m: Mine) => { camp.mine = m; dirty = true; });
+if (!watch) room.onMessage("mine", (m: Mine) => { camp.mine = m; dirty = true; });
 
-const send = (o: Order | CampaignOrder) => { if (lesson) orders.push(o as Order); else room.send("order", o); };
+const send = (o: Order | CampaignOrder) => { if (watch) return; if (lesson) orders.push(o as Order); else room.send("order", o); };
 const camp = new CampaignScreen({ state: live, view, me, watch, send, content: () => content!, plan: () => mine(), redraw: () => { dirty = true; }, clear: () => clear(), again: () => room.send("match", { lobby: true }) });
 send({ k: "sync" });
 session?.onResume(() => send({ k: "sync" }));
@@ -401,11 +403,9 @@ const admin = session && new Admin({ store, behaviour: false, ...session.console
 
 startSound(initTones);
 const music = new FlareMusic();
-// A hidden page draws nothing, so it can't stop the music by itself.
-document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
-addEventListener("pagehide", () => music.quiet());
+roundMusic.own(() => music.quiet());
 /** Whoever is still in the lobby hears the tune of the lobby. The big screen has no lobby. */
-const musical = () => tune.on && !document.hidden && (watch || !!state.players.get(me)?.inGame);
+const musical = () => roundMusic.allowed() && (watch || !!state.players.get(me)?.inGame);
 
 // ---------------------------------------------------------------- every frame
 
@@ -422,12 +422,16 @@ function frame(now: number): void {
   // In practice everything on the screen comes from the lesson, and the match hears nothing.
   state = lesson?.sim.state ?? live; content = lesson?.sim.content ?? settings;
   if (lesson) rehearse(dt);
-  if (state.land.length < SIZE || !state.seats.length) return;
+  if (state.land.length < SIZE || !state.seats.length) {
+    if (watch) hud.idle(state.winner || "Nobody has started yet");
+    return;
+  }
   camp.read();
   if (worn !== skin()) { worn = skin(); view.wear(worn); music.wear(worn?.music ?? SPACE); dirty = true; }
   // The other game has the screen, so it also gets the graphics card.
   if (camp.round.frame) { music.quiet(); menu?.update(live as never, menuContent(settings), me); return; }
   const self = state.players.get(me), mode = content.modes[state.mode], films = !camp.on && !!mode;
+  if (watch) teams.count = mode?.teams >= 2 ? Math.floor(mode.teams) : 0;
   if (modeKey !== state.mode) { modeKey = state.mode; rules = null; dirty = true; }
   if (state.phase === "results" && !holding && !camp.on && !ended) { ended = true; view.speed = 2.2; view.overview(); } else if (state.phase !== "results") ended = false;
   if (ending && !replay.active) { hud.say(camp.heard(ending)); view.event(ending, color, content!); hud.event(ending, state); if (ending.k === "end") tone("fall", 1); ending = null; }
@@ -457,7 +461,7 @@ function frame(now: number): void {
   if (myTurn() && mode.turnTime && !replay.active && camp.on && state.clock <= 5 && state.clock !== lastClock) tone("tick", 0.5);
   lastClock = state.clock;
 
-  const w = world(), o = seat(), v = seen(), free = replay.active, act = myTurn() && !free, over = menu?.visible || camp.finale || free ? -1 : mouse.over ? view.pick(mouse.x, mouse.y) : now - touched < 2500 ? hover : -1;
+  const w = world(), o = seat(), v = seen(), free = replay.active, act = myTurn() && !free, over = watch || menu?.visible || camp.finale || free ? -1 : mouse.over ? view.pick(mouse.x, mouse.y) : now - touched < 2500 ? hover : -1;
   if (over !== hover && mouse.over) hover = over;
   const hk = `${over}`;
   if (hk !== hoverKey) { hoverKey = hk; dirty = true; }
@@ -509,6 +513,7 @@ function frame(now: number): void {
     you = { owner: o, planning: act, locked: !!p?.locked, energy: p?.energy ?? self?.energy ?? 0, canUndo: !!p?.canUndo, chosen, fresh: act ? fresh().length : 0, hand: p?.hand ?? [], card: p?.card?.id ?? null, aiming, forecast: outlook, film: free || tale.active, stepping: stepped, blank: blank() };
     hud.update(state, w, you, hex, camp.on && head && goods ? { head, goods, planning: camp.planning, score: (n) => camp.score(n), note: (n) => camp.note(n), wonder: camp.canWonder && o ? { ...camp.wonder(w), on: camp.raising } : null } : undefined);
     if (watch && state.phase === "lobby") hud.idle(state.winner || "Nobody has started yet");
+    else if (watch && !camp.on && !holding) hud.broadcast(state, counts, content, hex);
     extras(); showSkins();
     label(w, v, o, act, places, marks);
     // What else is at the bottom of the screen has to stay above the bar.
@@ -536,10 +541,12 @@ function frame(now: number): void {
   document.body.classList.toggle("fl-plan", state.phase === "playing" && !camp.on);
   if (coach.speaks) document.getElementById("toast")!.classList.remove("show");
   hud.tip(state, w, menu?.visible || camp.hud.panel || selected >= 0 || chosen || aiming || camp.raising || state.phase !== "playing" || coach.speaks ? -1 : over, cold(), over >= 0 && camp.on ? camp.tip(w, over) : []);
+  television?.update(state, camp.seen?.stage ?? "", camp.front, holding, fingers.size > 0, now);
   camp.render(dt);
   menu?.update(live as never, menuContent(settings), me);
   view.stars.pointer = over; view.stars.near = free && view.stars.staged < 0.1 && view.goal.d < 9 ? 1 : 0;
-  music.update(sceneOf({ phase: state.phase, round: state.round, last: mode?.finalRound ?? 0, film: replay.active ? replay.part : "", telling: holding || tale.active, stage: camp.seen?.stage ?? "" }), musical());
+  const urgent = state.phase === "playing" && !free && ((act && mode?.turnTime) || camp.planning || camp.seen?.stage === "finale");
+  music.update(sceneOf({ phase: state.phase, round: state.round, last: mode?.finalRound ?? 0, film: replay.active ? replay.part : "", telling: holding || tale.active, stage: camp.seen?.stage ?? "" }), musical(), urgent ? state.clock : 0);
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);

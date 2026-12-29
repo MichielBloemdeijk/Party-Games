@@ -13,6 +13,7 @@ import type { Looker } from "./input.ts";
 import { KEYS } from "./keys.ts";
 import { note } from "./sounds.ts";
 import type { Desk } from "./tools.ts";
+import { onDisplay } from "./postcards.ts";
 import { HELM } from "./bridge.ts";
 import type { ShipView } from "./view.ts";
 import { calls, mirror, tell, war } from "./war.ts";
@@ -54,9 +55,16 @@ export class Captain {
   }
   /** Do you sit in the chair of the captain? */
   get sits(): boolean { const p = this.desk.state.players.get(this.desk.me)!; return !!p.seat && !p.on && this.ship?.pieces.get(String(p.seat))?.what === "captain"; }
-  /** Looks at something on the bridge. */
-  /** Turns your eyes to a piece of the bridge. */
-  face(what: string): void { setTimeout(() => { const s = this.ship, p = this.desk.state.players.get(this.desk.me)!, q = s && [...s.pieces.values()].find((o) => o.what === what); if (!q) return; const x = q.x / 1000 + s!.slot * 100 - p.x, y = q.y / 1000 - p.y; this.look.yaw = Math.atan2(y, x); this.look.pitch = what === "holo" ? 0.11 : -0.05; }, 260); }
+  /** Give the walk to the bridge time to arrive before turning towards a piece. */
+  face(what: string): void {
+    setTimeout(() => {
+      const s = this.ship, p = this.desk.state.players.get(this.desk.me), q = s && [...s.pieces.values()].find((o) => o.what === what);
+      if (!p?.alive || p.on || !s || !q) return;
+      this.look.yaw = Math.atan2(q.y / 1000 - p.y, q.x / 1000 + s.slot * 100 - p.x);
+      this.look.pitch = what === "captain" ? -0.11 : what === "mirror" ? 0.23 : 0.11;
+      HELM.review = what === "captain" ? 6 : 0;
+    }, 260);
+  }
   /** The key for the big yellow button, because the mouse is caught while you walk or fly. Returns true when it was there. */
   answer(): boolean { if (this.turn.hidden) return false; this.turn.click(); return true; }
   map(): void { note(440, 0.12, "triangle", 880); if (war.map && war.framed) tell("map"); else this.say(war.map ? "The star map opens here during a war." : ["No war today. All quiet out there.", "Not a single fleet. Lovely.", "The galaxy says hello."][this.won++ % 3]); }
@@ -96,7 +104,15 @@ export class Captain {
     const q = this.ship?.pieces.get(String(o.id)), does = q && pieceOf(q.what).uses?.[o.n]?.does;
     if (does === "map") this.map();
     else if (does === "mirror") { this.glass = String(o.id); this.open = true; this.root.hidden = false; this.onOpen(true); }
-    else if (does === "trophies") { const list = war.won, w = list[list.length - 1 - (this.won++ % Math.max(1, list.length))], [a, b] = w?.text.split("\n") ?? []; this.say(w ? `${a || pieceOf(w.what).name}${b ? `. ${b}` : ""}` : EMPTY[this.won++ % EMPTY.length]); }
+    else if (does === "trophies") {
+      const shown = war.home ? onDisplay(war.home).map((c) => c.title + ". " + c.detail) : [];
+      for (const w of [...war.won].reverse()) {
+        const [title, detail] = w.text.split("\n");
+        shown.push((title || pieceOf(w.what).name) + (detail ? ". " + detail : ""));
+      }
+      const list = shown.length ? shown : EMPTY;
+      this.say(list[this.won++ % list.length]);
+    }
   }
   close(): void { if (!this.open) return; this.open = false; this.root.hidden = true; this.onOpen(false); chime(true); }
   /** The table opens a map during the war and takes you to the owner’s planet between wars. */
@@ -105,6 +121,7 @@ export class Captain {
     // The big screen says who is here tonight, and brings you to them.
     if (!war.map && this.here && this.look.pitch > 0.24) { const s = this.ship!, q = [...s.pieces.values()].find((o) => o.what === "captain"), [fx, fy] = q ? rotate(turnOf(q), [0, 1, 0]) : [0, 1]; if (Math.cos(this.look.yaw - Math.atan2(fy, fx)) > 0.8) return { label: "Visit somebody", order: { k: "ships" } as unknown as Order }; }
     if (self.on || !aim || aim.order.k !== "use" || this.ship?.pieces.get(String(aim.order.id))?.what !== "holo") return aim;
+    if (HELM.review > 0) return null;
     if (war.map) return calls() ? { ...aim, label: "Your turn! Open the star map" } : aim;
     const id = self.ship, home = this.desk.state.homes.get(id);
     if (!home) return null;
@@ -114,6 +131,7 @@ export class Captain {
   /** Call every frame. */
   update(now: number, dt: number, visible: boolean): void {
     const { state, me } = this.desk, self = state.players.get(me)!, call = calls(), content = this.desk.content();
+    if (HELM.review && (!this.here || self.seat || Math.hypot(self.vx, self.vy) > 0.1)) HELM.review = 0;
     this.leave(dt, visible);
     if (call && !this.was) this.bell = now;
     this.was = call;

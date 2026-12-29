@@ -20,6 +20,10 @@ The number above somebody is how hurt they are. Below 60% a hit makes them stumb
 - **Team scores:** the boxes in team colours show knockouts in Team KO Race and Team Shootout, or rounds won in Team Last Standing and Elimination.
 - **Last One Standing:** the edge falls from the start of the round. Even with only two players left, you can dash back just after you slip. Whoever is out haunts the others as a ghost. Everybody is at the top of the screen, crossed out once they are out, with how many are left next to the clock.
 
+## Watching on TV
+
+Open `/crumble?watch` on a second screen. The camera follows the action, with a white ring around the featured fighter. Tap the name at the bottom to follow someone else. In modes with limited sight, the TV shows scores during play so opponents stay hidden behind walls.
+
 ## Where things are
 
 Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
@@ -34,7 +38,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `roombots.ts`, `paths.ts` | How bots fight in rooms, and find their way |
 | `client/view.ts` | What is where on the screen, the camera, and what every event looks like |
 | `client/intro.ts` | What everybody sees before the first match |
-| `client/ko.ts`, `client/faces.ts`, `client/finale.ts` | The card of a knockout, the row of faces with points, the arrows at the edge of the screen, and the music and heartbeat at the end |
+| `client/ko.ts`, `client/faces.ts` | The card of a knockout, the row of faces with points and the arrows at the edge of the screen |
 | `client/themes.ts` | The six places: meadow, blossom, ice, lava, ruins and city |
 | `client/arena.ts`, `client/decor.ts` | The tiles: their shape, material, cracks, how they shake and fall, and what grows on them |
 | `client/rooms.ts` | The rooms of a building: which there are, the colour of their light, their lamps and numbers |
@@ -42,7 +46,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `client/props.ts`, `client/actor.ts` | Crates, barrels, bombs, the star and the crown, and the fighters with what they carry |
 | `client/juice.ts` | Shots, explosions, hits, rings, beams and pieces that fly around |
 | `client/select.ts` | Choose your fighter |
-| `client/hud.ts` | The game screen, on top of `core/client/game-hud.ts` |
+| `client/hud.ts` | The game screen uses `core/client/game-hud.ts`. The shared [countdown tune](../../docs/screen.md#music-against-the-clock) starts with double points in KO Race and Team KO Race, or in the last 30 seconds of other timed modes |
 | `client/touch.ts` | Controls for phones and tablets |
 
 ## Tuning the brawl
@@ -71,8 +75,9 @@ Crates, explosive barrels, rocks, pillars, hedges, desks, plants and computer ra
 
 - Place them with the painter under Levels, or write their letter in the level's Map text: `C` crate, `B` barrel, `R` rock, `P` pillar, `H` hedge, `D` desk, `L` plant, `S` computer rack.
 - Levels without a Map text can scatter them with `random obstacles`.
+- Shoot a desk on the left to knock off its left monitor. Shoot from the other side to take out the second one. Dashes and blasts can also knock parts loose, from rack fans to crate planks. The rest of the obstacle keeps its usual protection.
 - An obstacle falls with the tile below it. Broken ones return next round, or after `obstacle regrow` seconds of the mode.
-- The rules are in `sim.ts`, the art in `client/props.ts`.
+- The rules are in `sim.ts`. The models are in `client/props.ts` and loose parts tumble in `client/fittings.ts`.
 
 ## Bots
 

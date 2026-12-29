@@ -21,7 +21,7 @@ Your fleet attacks with its strength plus any card bonus. The strongest nearby f
 
 Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
 
-**Reading the shop.** Hover or focus an item to see what it does, even when it costs too much. A tap shows one short line, so that the map stays free. In your very first round only the arrows speak. Selecting it highlights the systems where it can go. The energy panel shows your balance and the change per round. It shows income, upkeep, mines built and open mine sites in every mode. Tap the green swirl for the storm rules.
+**Reading the shop.** Hover, focus or hold an item to see its cost, upkeep and effects, even when it costs too much. A hold leaves your plan alone. Tap to choose it and see a short reminder. In your very first round only the arrows speak. Selecting it highlights the systems where it can go. The energy panel shows your balance and the change per round. It shows income, upkeep, mines built and open mine sites in every mode. Tap the green swirl for the storm rules.
 
 ## Burning suns, and why
 
@@ -63,9 +63,9 @@ Whoever is host picks a skin in the lobby: Space, Sky pirates, Deep sea, Garden 
 
 ## Music
 
-`client/music.ts` has one theme that goes on through the whole match: two leaps up into the open, and a slow fall back. While you plan there are long chords, small notes like stars, and now and then the tune. During the film a drum and a low pulse take over from the tune. It is silent when a sun bursts, and comes back with a new part. In the last third of the match, where suns reach further, it gets faster and darker. When everything has been told it ends in major.
+`client/music.ts` has one theme that goes on through the whole match: two leaps up into the open, and a slow fall back. While you plan there are long chords, small notes like stars, and now and then the tune. The low pulse comes in with ten seconds left to plan. At five the drum takes over from the tune. You hear both again during the film. It is silent when a sun bursts, and comes back with a new part. In the last third of the match, where suns reach further, it gets faster and darker. When everything has been told it ends in major.
 
-In a campaign the calm music is for the map and the dark one for the finale. The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
+In a campaign the calm music is for the map and the dark one for the finale. The pulse climbs an octave with ten seconds left in the finale, then another with five. The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
 
 ## The other modes, and why
 
@@ -110,7 +110,7 @@ The mode Campaign: One Evening is Flare with the other games in it: four chapter
 - Everybody also has a planet in the ship. Laws, sectors you won, finished wonders, wins and prizes from every campaign stand there. During a break a tap on a name or a Capital brings you to the planet of that person, when the ship is running.
 - Every second chapter ends with a big game of a few minutes, such as Breach, and without laws.
 - At the end everybody gets a prize, and there are graphs of the stars, systems, crowns and every game. They stay for half an hour, or until the host starts something new.
-- `/flare?watch` shows the map without buttons, for a big screen.
+- **Watch on a big screen.** Open `/flare?watch` without taking a seat. The camera visits Capitals while everyone plans in secret and follows fleets when the orders play out. The standings show how many systems each player or team holds. During a film the scores wait for the outcome. Drag or zoom to move the camera yourself for a few seconds.
 
 The games come from whichever other games are running and have `rounds` in their `game.json`, so start more than Flare alone: `npm run dev flare crumble splat`.
 

@@ -60,6 +60,7 @@ export class Curtain {
     pose.aim = Math.PI / 2 - Math.atan2(sx, 9) * 0.6 + Math.sin(t * 2.2 + place) * (first ? 0.3 : 0.1); pose.speed = 0; pose.flash = 0; pose.lean = 0; pose.spin = 0;
     const beat = first ? 0.66 : 0.46 + (place % 4) * 0.05, q = (t / beat) % 1, n = Math.floor(t / beat);
     pose.body = first ? "cheer" : "stand"; pose.arms = first ? undefined : "up"; if (first && n % 4 === 3) pose.spin = q * Math.PI * 2;
+    pose.expression = first ? (n % 4 < 2 ? "victory" : "joy") : this.time < 1 && place > 2 ? "sad" : "joy";
     if (first && n > this.beat) { this.beat = n; this.land?.(x, z); }
     o.visible = true; o.rotation.set(0, 0, 0); o.position.set(x, this.at[1] + 4 * q * (1 - q) * (first ? 0.62 : 0.14), z); a.x = x; a.y = z; a.z = o.position.y; return true;
   }

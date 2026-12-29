@@ -1,10 +1,13 @@
+import { roundMusic } from "../../../core/client/round-music.ts";
 import { Admin } from "../../../core/client/admin.ts";
 import { speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { explain as hint } from "../../../core/client/tooltip.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
+import { home as toMenu } from "../../../core/client/curtain.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
@@ -52,6 +55,7 @@ import { Ceremony } from "./ceremony.ts";
 import { Reveal } from "./reveal.ts";
 import { GoalSign } from "./goal.ts";
 import { WarView } from "./view.ts";
+import { Television } from "./television.ts";
 
 const query = new URLSearchParams(location.search), watch = query.has("watch"), battle = table === "battle", canvas = $("game") as HTMLCanvasElement;
 $("banner").textContent = "Loading…";
@@ -60,19 +64,19 @@ const music = new MapMusic();
 const holeSound = new BlackHoleSound();
 let danger: Warning | null = null;
 let musicOn = saved("war-music") !== "off";
-document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
-window.addEventListener("pagehide", () => music.quiet());
+roundMusic.own(() => music.quiet());
 await loadModels();
 
 const session = watch ? null : await Session.join<WarRoomState, Content>("war"), room = session?.room ?? await joinToWatch("war"), me = session?.me ?? "", state = room.state as unknown as WarRoomState;
 const view = new WarView(canvas), labels = $("labels");
+const television = watch ? new Television(canvas, view) : null;
 let content: Content | null = null, seen: Seen | null = null, front: Front | null = null, mine: Mine = { planet: -1, orders: [], goal: "", plan: "", foe: -1, charm: -1 };
 /** The fleet you are sending somewhere, or -1. */
 let flying = -1;
 let warText = "", frontText = "", stage: Stage | "" = "", rang = false, holding = false, selected = -1, share = 0.5, dirty = true, whole = false, fitKey = "", turnKey = "", lastTick = -1;
 /** Your own small battle before the real one. As long as it is there, the map and your orders are for that. */
 let lesson: ReturnType<typeof lessonOf> | null = null, orders: Order[] = [], owedTime = 0;
-const send = (o: Order) => { if (lesson && o.k !== "hold") orders.push(o); else room.send("order", o); };
+const send = (o: Order) => { if (watch) return; if (lesson && o.k !== "hold") orders.push(o); else room.send("order", o); };
 /** Another map: nothing of the one before it stays. */
 const turnOver = () => { warText = frontText = "-"; stage = ""; seen = front = null; selected = lastLaunch = -1; orders = []; owedTime = took = 0; lead = holder = -1; owed = null; omen.stop(); spoils.clear(); danger = null; dirty = true; };
 const practice = new Practice(() => { turnOver(); return lessonOf(state, content!, me, (f) => happened([f])); }, () => { lesson = null; turnOver(); });
@@ -92,7 +96,7 @@ let hover = -1;
 const buzz = (ms: number) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
 const upright = () => innerWidth <= 720 && innerHeight > innerWidth;
 
-room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });
+if (!watch) room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });
 room.onMessage("fx", (all: Fx[]) => { if (!lesson) happened(all); });
 function happened(all: Fx[]): void {
   if (!seen) return;
@@ -137,7 +141,7 @@ const aboardReady = el("button", { className: "main aboard-ready", hidden: true,
 } });
 $("visit").append(aboardReady);
 // The menu of the war is one tap away from the ship too. It needs the map below it.
-$("visit").append(el("button", { className: "visit-menu", title: "Menu", ariaLabel: "Menu", onclick: () => { round.leave(); if (menu) menu.open = true; } }, el("i"), el("i"), el("i")));
+$("visit").append(el("button", { className: "visit-menu", tip: "Menu", ariaLabel: "Menu", onclick: () => { round.leave(); if (menu) menu.open = true; } }, el("i"), el("i"), el("i")));
 
 // ---------------------------------------------------------------- taps
 
@@ -300,7 +304,8 @@ const hud = new WarHud({ send, keys: () => guide.showModal(), next: () => nextFl
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
 const reveal = new Reveal(), ceremony = new Ceremony(), goal = new GoalSign();
 const visitingPrizes = prizeVisit(story, round);
-const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }));
+const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }), () => session?.room.send("match", { lobby: true }), toMenu);
+story.leave = toMenu;
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 /** Aboard your ship, or at the helm of your small rocket. */
 const flight = new Flight({ view, round, me, mirror: (look) => session?.profile(look), tint: () => state.players.get(me)?.color, seen: () => seen, clock: () => near(), side, chosen: () => mine.planet >= 0, busy: () => ceremony.on || reveal.running || opening.waits(mine.planet >= 0) || !!hud.panel || !!menu?.visible || watch || document.getElementById("help")?.hidden === false, tone: (n) => tone(n), map: () => (seen ? mapForShip(seen, side(), mine.planet, colors(), gameName) : null) },
@@ -549,7 +554,7 @@ function aim(): void {
   if (key === fitKey) return;
   fitKey = key;
   const tiny = small(), asked = selected >= 0;
-  view.walls = watch ? [{ x0: 0, y0: stage === "finale" ? innerHeight - 190 : 0, x1: 400, y1: innerHeight }, ...wallsNow(["card"])] : wallsNow(asked ? ["card"] : []);
+  view.walls = wallsNow(!watch && asked ? ["card"] : []);
   view.room = tiny ? { side: 15, low: 15 } : { side: 40, low: 22 };
   // In the small window there is nothing next to the map. Your ship is on the left, or below.
   if (lesson) { view.walls = []; view.room = { side: 30, low: 30 }; view.swing = innerHeight > innerWidth * 1.15 ? Math.PI / 2 : -Math.PI / 2; return view.show(); }
@@ -580,7 +585,7 @@ function aim(): void {
 let rulesOpen = false, rulesSeen = saved("war-rules");
 const ruled = () => !!seen && !front && !watch && stage === "choose" && selected < 0 && flying < 0;
 const folded = () => small() && ruled() && !rulesOpen;
-const rulesButton = el("button", { className: "rules-button", hidden: true, title: "The rules now", ariaLabel: "The rules now", onclick: () => { rulesOpen = !rulesOpen; tone("select"); dirty = true; } }, icon("law"));
+const rulesButton = el("button", { className: "rules-button", hidden: true, tip: "The rules now", ariaLabel: "The rules now", onclick: () => { rulesOpen = !rulesOpen; tone("select"); dirty = true; } }, icon("law"));
 $("hud").append(rulesButton);
 canvas.addEventListener("pointerdown", () => { if (rulesOpen) { rulesOpen = false; dirty = true; } });
 const lens = el("button", { className: "lens", onclick: () => look(selected) }); lens.innerHTML = `<svg viewBox="0 0 24 24" class="ico"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" d="M15.500 15.500 21 21M10 4a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13z"/></svg>`;
@@ -592,7 +597,8 @@ function fold(): void {
   document.body.classList.toggle("rules-folded", folded()); rulesButton.hidden = !(small() && ruled() && !$("card").hidden); rulesButton.classList.toggle("on", rulesOpen);
   const head = $("card").querySelector(":scope > header");
   if (head && !front && lens.parentElement !== head) head.append(lens);
-  const close = view.closeTo !== null && view.closeTo === selected; lens.classList.toggle("on", close); lens.title = lens.ariaLabel = close ? "Back to the map" : "Look from close by";
+  const close = view.closeTo !== null && view.closeTo === selected; lens.classList.toggle("on", close); const label = close ? "Back to the map" : "Look from close by";
+  if (lens.ariaLabel !== label) { lens.ariaLabel = label; hint(lens, label); }
 }
 /** Somebody's head in a window of their colour. */
 const headOf = (id: string): HTMLElement => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; };
@@ -699,7 +705,11 @@ function frame(now: number): void {
   if (live.war !== warText) {
     warText = live.war;
     seen = warText ? JSON.parse(warText) as Seen : null;
-    if (!seen) { victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
+    if (!seen) {
+      // A host can reopen the lobby mid-reveal. Stop projecting routes before clearing their planets.
+      bell.stop(); reveal.stop(view); ceremony.end(); omen.stop(); spoils.clear();
+      victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; fitKey = "";
+    }
     dirty = true;
   }
   if (live.front !== frontText) { frontText = live.front; const before = front; front = frontText ? JSON.parse(frontText) as Front : null; if (front && soon()) front.pause = Math.max(0.1, state.timer); dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } if (stage === "finale" || seen?.stage === "finale") herald(before, front); }
@@ -737,7 +747,7 @@ function frame(now: number): void {
   // The last ten seconds of a battle have the tune of the last ten seconds of a turn.
   const close = stage === "finale" && !!front && front.act === front.acts && front.pause <= 0 && ticks() >= 0 && ticks() <= 10;
   const grip = stage === "finale" ? gripOf(front) : null, tight = grip && grip.left <= 10 ? Math.ceil(grip.left) : close && !grip ? ticks() : -1;
-  music.update(stage === "choose" || tight >= 0, tight >= 0 ? tight : near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
+  music.update(stage === "choose" || tight >= 0, tight >= 0 ? tight : near(), musicOn && roundMusic.allowed() && !round.frame && !story.open, stage === "over" && victory.won);
   if (dirty) {
     danger = warning(stage === "finale" ? front : null, ticks(), watch ? -1 : side());
     const cue = holeSound.update(front, ticks(), danger);
@@ -777,8 +787,9 @@ function frame(now: number): void {
   }
   if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: ticks(), colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }, headOf), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
-  if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
+  if (!seen && watch) hud.idle(battle ? "Last Battle" : "War", state.winner);
   aim();
+  television?.update(seen, front, ticks(), now, dt, fingers.size > 0);
   if (!victory.root.hidden && !story.open && !menu?.visible) { victory.frame(dt); if (!victory.covers) view.render(dt); return; }
   view.render(dt); omens(now);
   drawLabels(dt); guideThem();

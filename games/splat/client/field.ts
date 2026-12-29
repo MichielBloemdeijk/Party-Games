@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { TREE, type Field } from "../level.ts";
 import type { LevelDef } from "../spec.ts";
 import { software } from "../../../core/client/device.ts";
+import { Fragments } from "./fragments.ts";
 import { Builder } from "./builder.ts";
 import type { Paintwork } from "./paintwork.ts";
 import { placeOf, type Alive, type PlaceKind } from "./places.ts";
@@ -72,12 +73,14 @@ export class FieldMesh {
   readonly obj: THREE.Group;
   readonly place: PlaceKind;
   private alive: Alive | void;
+  readonly fragments: Fragments;
 
   constructor(f: Field, l: LevelDef, work: Paintwork, phone: boolean, sun: THREE.Vector3) {
     this.place = placeOf(l);
     const b = new Builder(f, l, work);
     this.alive = this.place.build(b, phone);
     this.obj = b.done();
+    this.fragments = new Fragments(f, this.obj, b.braces);
     if (!software) return;
     const map = shaded(f, sun), g = new THREE.PlaneGeometry(f.hx * 2, f.hy * 2).rotateX(-Math.PI / 2), m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), o = new THREE.Mesh(g, m);
     o.position.y = 0.01; o.userData.free = () => { map.dispose(); g.dispose(); m.dispose(); }; this.obj.add(o);

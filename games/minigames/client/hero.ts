@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { loadModel } from "../../../core/client/download.ts";
 import { ModernBody, loadModels } from "../../../core/client/models.ts";
+import type { Expression } from "../../../core/client/face.ts";
 import { CLOTH, DARK, EYE, GLASS, HAT, SHELL, weld, type Welded } from "../../../core/client/weld.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 
@@ -14,6 +15,7 @@ export interface HeroPose {
   /** stand = standing or running, fall = arms and legs in the air, sit = legs still, cheer = waving. */
   body: "stand" | "fall" | "sit" | "cheer";
   arms?: "hold" | "up";
+  expression?: Expression;
   /** Leaning over in the walking direction, in radians. Falls over at 1.5. */
   lean?: number;
   /** Turning around its own axis, on top of `aim`. */
@@ -57,7 +59,6 @@ export class Hero {
   private once: { part: Part; left: number } | null = null;
   private suit: Welded;
   private pop = 1;
-  private blink = 1 + Math.random() * 3;
   /** Squashed below 0 and stretched above it, on a spring. */
   private stretch = 0; private pull = 0;
   private fall = 0; private phase = Math.random() * 7;
@@ -130,9 +131,9 @@ export class Hero {
       const turn = Math.atan2(Math.sin(p.aim - this.lastAim), Math.cos(p.aim - this.lastAim)) / dt; this.lastAim = p.aim;
       this.bank += (Math.max(-0.28, Math.min(0.28, turn * 0.03 * run)) - this.bank) * Math.min(1, dt * 9);
       for (let left = Math.min(dt, 0.05); left > 0; left -= 0.008) { const h = Math.min(left, 0.008); this.pull += (-this.stretch * 420 - this.pull * 17) * h; this.stretch += this.pull * h; }
-      if ((this.blink -= dt) < -0.13) this.blink = 1.4 + Math.random() * 3.6;
     }
-    const open = p.flash > 0.4 ? 0.25 : this.blink > 0 ? 1 : 0.08, eyes = this.suit.eyes; eyes.value += (open - eyes.value) * Math.min(1, dt * 40);
+    this.body.face.update(dt, p.expression ?? (this.once?.part === "hit" || p.flash > 0.4 || p.body === "fall" ? "surprise" :
+      p.body === "cheer" ? "joy" : this.once?.part === "throw" ? "focus" : p.arms === "up" ? "wink" : "calm"));
     const breath = p.body === "stand" ? Math.sin(performance.now() / 420 + this.phase) * 0.012 * (1 - run) : 0, tall = Math.max(-0.35, Math.min(0.35, this.stretch)) + breath, wide = 1 / Math.sqrt(1 + tall);
     const s = p.size * (0.4 + 0.6 * this.pop * (2 - this.pop)), squash = p.flash * 0.16;
     this.turn.rotation.y = -p.aim + (p.spin ?? 0);

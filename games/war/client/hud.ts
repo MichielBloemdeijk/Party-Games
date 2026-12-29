@@ -19,7 +19,6 @@ import { brave, gripOf } from "./grip.ts";
 import { crownRace, launch, roster, unitKey } from "./fleets.ts";
 import { report } from "./report.ts";
 import { tone } from "./sounds.ts";
-import { startTips } from "./tips.ts";
 import { canWaitAboard, finishedTurn, planetResult, readyCount } from "./recap.ts";
 import { TWIST, WINDOWS, memory } from "./windows.ts";
 
@@ -71,7 +70,6 @@ export class WarHud {
     this.does = does;
     for (const id of ["bar", "top", "sides", "tasks", "card", "dock", "turn", "panel"]) this.parts[id] = { box: document.getElementById(id)!, key: "" };
     document.getElementById("hud")!.append(this.notice);
-    startTips();
   }
   private part(id: string, key: unknown, build: () => (Node | string)[]): void {
     const p = this.parts[id], k = JSON.stringify(key);
@@ -80,6 +78,14 @@ export class WarHud {
     const kids = build(), at = p.box.scrollTop;
     p.box.replaceChildren(...kids); p.box.hidden = !kids.length;
     if (id === "panel" || id === "sides") p.box.scrollTop = at;
+  }
+  /** A stopped match must not leave the previous standings or report on TV. */
+  idle(title: string, last: string): void {
+    this.part("top", ["idle", title, last], () => {
+      this.parts.top.box.className = "";
+      return [el("b", {}, title), el("span", {}, last || "Waiting for the players")];
+    });
+    for (const id of ["sides", "tasks", "card", "dock", "turn", "panel"]) this.part(id, "idle", () => []);
   }
   /** For the host: a bot plays for somebody who is away. */
   private stand(seen: Seen, id: string): HTMLElement {
@@ -172,7 +178,7 @@ export class WarHud {
       this.find.hidden = !risk;
       this.find.onclick = risk ? () => this.does.findFleet(risk) : null;
     } else { const left = timed && !soon ? [this.timer] : []; this.part("top", [title, sub, small, soon, timed, turn.chapter, turn.turn, side >= 0 && !front], () => [
-      el("b", { className: soon ? "count" : title.length > 21 ? "long" : "" }, title), el("span", {}, sub), ...(small && side >= 0 && !front && !n.watch ? [(() => { const e = b([icon("clock"), el("span", { className: "all" }, small), el("span", { className: "few" }, `Chapter ${turn.chapter}  ·  ${turn.turn}/${war.rules.turns}`), ...left], () => this.open("length"), "length"); e.setAttribute("aria-label", "Length"); e.title = "How long the war takes"; return e; })()] : small ? [el("small", {}, small, ...left)] : []),
+      el("b", { className: soon ? "count" : title.length > 21 ? "long" : "" }, title), el("span", {}, sub), ...(small && side >= 0 && !front && !n.watch ? [(() => { const e = b([icon("clock"), el("span", { className: "all" }, small), el("span", { className: "few" }, `Chapter ${turn.chapter}  ·  ${turn.turn}/${war.rules.turns}`), ...left], () => this.open("length"), "length"); e.setAttribute("aria-label", "Length"); return tip(e, "How long the war takes"); })()] : small ? [el("small", {}, small, ...left)] : []),
     ]);
     if (timed) setText(this.timer, time(n.clock)); }
     top.classList.toggle("late", timed && !soon && n.clock <= n.warn);
@@ -299,6 +305,7 @@ export class WarHud {
       if (stage === "wait") { const miss = Object.keys(seen.people).filter((id) => !seen.people[id].bot && !seen.here.includes(id)), crowd = Object.values(seen.people).filter((p) => !p.bot).length; return recap([el("p", {}, `Still needed: ${seen.need - seen.are < miss.length ? `${seen.need - seen.are} of ` : ""}${list(miss.map(of))}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or taps the yellow strip in another game. ${seen.waited < PATIENT && !war.small ? `After ${PATIENT - seen.waited} more ${PATIENT - seen.waited === 1 ? "minute" : "minutes"} ${crowd === 2 ? "you can go on alone" : "half of the people is enough"}. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...(n.host ? miss.map((id) => this.stand(seen, id)) : [el("p", { className: "note" }, "The host can let a bot play for somebody.")]), ...tour]); }
       if (stage === "over") { const { emperor: e, standing: w } = war, won = (k: number, text: string) => el("div", { className: "won" }, dot(n.colors[k]), el("b", {}, name(k)), el("span", {}, text)); return [...(n.battle ? [won(w, "won the battle")] : e === w ? [won(e, "won everything")] : [won(e, `${many(e) ? "rule" : "rules"} the galaxy, with the most stars`), won(w, "won the last battle")]), b("Show winners", () => this.does.winners(), "wide main")]; }
       if (front) {
+        if (n.watch) return [];
         if (front.pause > 0) return front.act === 1 ? [el("h2", { className: "objective" }, icon("crown"), BATTLE_GOAL), el("p", {}, `${TAP()} a place with your ships, then ${TAP().toLowerCase()} the planet they go to. Take free planets first: for ${SHIELD} seconds nobody can attack yours.`), el("p", { className: "note" }, `Each planet earns a crown every 10 seconds. Later acts pay more. Most crowns wins, or hold every planet for ${FINALE.grip} seconds.`), ...(side >= 0 && !n.watch ? [el("p", { className: "first-keys" }, cap("Space"), " Pick fleet  →  ", cap("1–9"), " Launch"), ...start] : [])]
           : [el("p", {}, n.battle && !seen.last ? "The black hole took the outer planets. Follow the new lanes from your ship." : seen.last?.gains ? `Crowns from the game: ${order.filter((k) => seen.last!.gains![k] > 0).map((k) => `${name(k)} +${seen.last!.gains![k]}`).join(", ") || "none"}.` : ""), el("p", {}, `Each planet now earns ${front.act} crowns every 10 seconds.`), ...(side >= 0 && !n.watch ? [go] : [])];
         const v = front.nodes[i];
@@ -404,7 +411,7 @@ export class WarHud {
     const court = busy && !rich && (S.palace ?? 0) < war.rules.maxPalace && eachKind((k) => S.goods[k] >= c.palaceCost(side)).every(Boolean);
     this.part("dock", [court, choosing, eco, cost, S?.goods.minerals, S?.fleets.length, learn, ring, rich, site, this.panel, c.has("pacts"), seen.offers.length], () => {
       if (n.watch || !choosing) return [];
-      const key = (id: PanelId, picture: Icon, text: string, extra: Node[] = [], className = "") => b([el("i", { className: "disc" }, icon(picture)), el("span", {}, text), ...extra], () => { tone("card", 0.35); this.open(id); }, `dock-key ${id}${this.panel === id ? " on" : ""} ${className}`);
+      const key = (id: PanelId, picture: Icon, text: string, extra: Node[] = [], className = "") => tip(b([el("i", { className: "disc" }, icon(picture)), el("span", {}, text), ...extra], () => { tone("card", 0.35); this.open(id); }, `dock-key ${id}${this.panel === id ? " on" : ""} ${className}`), text);
       if (!eco) return c.has("pacts") ? [key("trade", "deal", "Promises")] : [];
       const tech = key("ideas", "idea", "Technology", [], learn ? "hot" : ""); tech.style.setProperty("--done", String(ring));
       return [key("fleets", "fleet", "Fleets", [amount(cost, "minerals")]), tech, key("wonders", "wonder", "Wonders", site >= 0 ? [el("small", {}, `${war.planets[site].wonder}/${war.rules.maxWonder}`)] : [], rich ? "hot" : ""), key("trade", "deal", "Deals"), key("empire", "crown", "Empire", [], court ? "hot" : "")];

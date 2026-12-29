@@ -1,6 +1,7 @@
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { BOT_NAMES, Match, type MatchMeta } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
+import { Scenery } from "./scenery.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { Goals, classFor, comesBack, pointsOf, refills } from "./goals.ts";
 import { defaultContent } from "./library.ts";
@@ -34,6 +35,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   content: Content;
   time = 0;
   field!: Field;
+  private scenery = new Scenery(this);
   private left = new Map<string, number>();
   private throws = new Map<string, { vx: number; vy: number; vz: number }>();
   /** Who still holds the second button since the last step. */
@@ -433,6 +435,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
 
   explode(x: number, y: number, z: number, weapon: string, w: WeaponDef, owner: string): void {
     this.emit({ k: "boom", x, y, z, r: w.blastRadius, by: owner });
+    this.scenery.blast(x, y, z, w.blastRadius);
     for (const [id, p] of this.state.players) {
       // You can dance in your own rain.
       if (!p.alive || (weapon === "rain" && id === owner)) continue;
@@ -575,6 +578,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const g = w.drop * this.rules.ballDrop, dx = b.vx * dt, dy = b.vy * dt, dz = m.vz * dt - (g * dt * dt) / 2, r = BALL_R * w.size;
     const wall = castRay(Math.hypot(dx, dy) + r < REACH ? this.near(m.x, m.y) : this.solids(), m.x, m.y, m.z, dx, dy, dz, r), who = this.playerOnLine(m, dx, dy, dz, r, b.owner, wall?.t ?? 1.0001);
     const t = who?.t ?? wall?.t ?? 1, at = { x: m.x + dx * t, y: m.y + dy * t, z: m.z + dz * t };
+    this.scenery.cross(m.x, m.y, m.z, at);
+    if (!who && wall?.solid?.look === "crate") this.scenery.wood(wall.solid, wall, at);
     if (who || wall) {
       if (w.blastRadius > 0) {
         // Step back a little, so the burst is not inside the wall.
@@ -606,7 +611,9 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     b.fuse -= dt;
     const wall = wallAhead(this.near(b.x, b.y), b, v, dt), who = this.playerOnLine(b, v.vx * dt, v.vy * dt, v.vz * dt, GRENADE_R, b.owner, wall?.t ?? 1.0001);
     if (who || b.fuse <= 0) { this.explode(b.x, b.y, b.z, b.weapon, w, b.owner); return false; }
+    const { x, y, z } = b;
     if (fly(b, v, w, wall, this.field, dt) > 3) this.emit({ k: "bounce", x: b.x, y: b.y, z: b.z });
+    this.scenery.cross(x, y, z, b);
     return true;
   }
 
@@ -642,6 +649,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const s = this.state;
     this.field = fieldOf(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
     this.clearShots();
+    this.scenery.reset();
     s.barriers.clear();
     this.solidsChanged();
     this.rewards.clear(true);

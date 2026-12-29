@@ -29,6 +29,12 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 
 **My prizes.** Tap the chest on your ship or home planet to see what you own, from stickers and rare parts to War trophies. The host can start the show from here. Tap to open your bags or let them open on their own. Skip show only skips your view. If a crate needs your choice, it comes back. Missed bags wait until you can see them.
 
+**Showcase.** In **My prizes**, choose **Finds** for the things in your bags and crates, or **Showcase** for 12 rewards you earn as you play. Tap any picture, even one with a lock, to see what it takes. Earn an achievement to get the Rising star cup, find a crate part for the Treasure seat, collect three stickers for Bumble, or take a planet in a War for the Little worlds lights.
+
+Finish 10 matches within 6 hours to earn **One more, then bed** and unlock the **After party** lights. Each time you finish a match, it counts along with the others you finished in the previous 6 hours, even if you played through midnight.
+
+Choose one trophy, chair, companion and set of lights. A tick marks each choice. Use **See on bridge** to look at the result or **Put away** to take it down. Visitors can use the trophy cabinet or read your postcards to learn how you earned them. Your companion flies beside you when you visit friends. On your planet, use **See on planet** for a close look at the prizes on your garden bench. Your companion waits there while you are away. All four are just for looks. They take up no building space and give no advantage.
+
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
 
 The big yellow button is for whatever you look at. While you decorate, a tray with words under its buttons stays at the top on a phone, and **More** has the rest.
@@ -79,6 +85,12 @@ After the crates your bubble says **New** if you have a part to try. Open **Room
 
 **Rare parts** only come out of crates. The phone box calls a friend, who steps out of it when they pick up (P). The photo booth and the photocopier make stickers. The cannon fires whoever stands in front of it into another ship, or else you, and the washing machine gives you the colour of somebody else for two minutes. The garden gnome only moves when nobody looks. In the bouncy castle the floor and the walls throw you back, and the rope throws everybody at once. The fridge always has a cake with the face of whoever came last in the newest chapter. The cuckoo clock shouts the name of somebody who is not there yet. The inflatable crocodile goes flat while you sit on it, and can be pumped up until it bangs. There are also a fish tank, a bottle of shaken soda, a piano and a chicken coop.
 
+## Watch on a big screen
+
+Open `/ship?watch` to watch without taking a seat. In Hang Out the camera circles the outside of each ship. It skips anyone who is building or has **Leave me and my ship alone** on. It stays outside cabins and home planets and never shows mail.
+
+In Toilet Race and Scrapyard the camera follows pilots, turns with the course and catches big hits. Tap the name in the corner to follow a pilot, or choose **Auto camera** to see the action around the field. The board shows race progress or points, including the bonus for lasting longest once the match ends.
+
 ## Two games with your ship
 
 The host picks them under Mode in the menu. Everybody flies the ship they built, and how it is built decides how it flies. Whoever has not built anything yet borrows a good one. Nothing that happens here changes your real ship.
@@ -88,6 +100,8 @@ The host picks them under Mode in the menu. Everybody flies the ship they built,
 **Toilet Race.** Fly along the arrows to the giant toilet, in about two minutes. The gold arrow points along the road at the start and guides you back if you stray. A lopsided ship turns quicker one way but flies straight when aimed. Rings give a boost. Boxes have soda, toilet paper for somebody's screen, a rubber duck that stops one bad thing, an air horn, a sheep, a plunger on a rope, a swap, and a flush for everybody ahead of you. What you don't use goes off by itself. Next to the road you are slow. After four seconds off the road the giant glove puts you on it again. There are two shortcuts per course: a narrow one between rocks, and a sewer with a lid that opens and closes. Whoever is behind flies faster and finds better things, so a silly ship can win.
 
 **Scrapyard.** Ram the others. Hard hits break off the room they hit, and every room you break is a point. The last three ships get 3, 2 and 1 points on top (`lasted`). The most points wins, and with equal points whoever lasted longer. A tap is a run-up. The ring around Ram shows when you can use it again. The nose is armour: it blocks more than half of a hit (`armour`), and all of it during a ram (`guard`), when the turquoise arc is bright. Hits on the side or the back break more (`side`). So turn your nose to whoever comes at you, and go around theirs. Good bots do that too. In a head-on crash both hits count before either ship gets repairs. Whoever has only the seat left is a pest: touch a piece of scrap to hook it, and tap to throw it. Leaving the round gives up your ship. If you come back you play as a pest. The yard gets smaller, and in the end everything rusts, so it is over in two and a half minutes.
+
+In **Leaderboards** open **Rivals** to compare finishes. In Scrapyard, whoever breaks your last room and leaves you with only a seat wins a duel against you.
 
 **Never played one of these?** Then you practise first, for as long as everybody else needs. In Toilet Race the first ring hangs right in front of you. In Scrapyard there is a ship with weak rooms to ram. Nothing in there counts, and your ship stays whole.
 
@@ -123,6 +137,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `homebot.ts` | What bots do on a planet |
 | `stickers.ts`, `art.ts` | The rules and the list of stickers. `client/art.ts` draws them, with the newer sets in `client/artwork.ts`. More of them, and the newer loose things, are in `client/more.ts`. `client/stickers.ts` bends them over a surface, and `client/worn.ts` hangs them on people |
 | `crates.ts` | Bags and crates |
+| `showcase.ts`, `client/showpiece.ts`, `client/reward-home.ts` | The goals, moving models and choices in My prizes. The server credits completed achievements, the owner’s album and finds, and War cards. A planet keeps progress in its save even when old War cards make room for new ones. Only the chosen items are shared with guests |
 | `perks.ts` | What a ship is good for in another game. The war uses it |
 | `derby.ts`, `derbySpec.ts`, `derbySchema.ts` | What the race and the scrapyard share: whose ship flies, steering, bumping, places and rematches. Their settings and their state |
 | `race.ts`, `course.ts`, `scrap.ts` | The rules of each, and the six courses |

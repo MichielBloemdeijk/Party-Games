@@ -1,3 +1,4 @@
+import type { Rivals } from "../shared/rivals.ts";
 import { PERIODS, type Boards, type Period, type StatBoard } from "../shared/stats.ts";
 import { COLORS } from "./character.ts";
 import { el } from "./dom.ts";
@@ -5,9 +6,10 @@ import { GAMES } from "./games.ts";
 import { menuSounds } from "./menu-sounds.ts";
 import { Pane } from "./pane.ts";
 import { playerCode } from "./player.ts";
+import { rivalBoard } from "./rivals.ts";
 
-type Tab = "ranking" | "stats" | "awards";
-const TABS: Record<Tab, string> = { ranking: "Skill", stats: "Stats", awards: "Awards" };
+type Tab = "ranking" | "stats" | "awards" | "rivals";
+const TABS: Record<Tab, string> = { ranking: "Skill", stats: "Stats", awards: "Awards", rivals: "Rivals" };
 const PERIOD: Record<Period, string> = { all: "All time", month: "This month", tonight: "Tonight" };
 const COLUMN = { total: "Total", each: "Per match", share: "Of matches", ratio: "Ratio", best: "Best match" };
 
@@ -32,6 +34,8 @@ export class BoardsPane extends Pane {
   private stat = "";
   private sort = 0;
   private data: Boards | null = null;
+  private duels: Rivals | null = null;
+  private rival = 0;
   /** The server did not answer. */
   private failed = false;
   /** Goes up with every question, because an old answer can arrive late. */
@@ -45,17 +49,27 @@ export class BoardsPane extends Pane {
 
   async refresh(): Promise<void> {
     const asked = ++this.asked;
-    let data: Boards | null = null;
+    const rivals = this.tab === "rivals";
+    let data: Boards | Rivals | null = null;
     try {
-      const res = await fetch("/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: playerCode, game: this.game, mode: this.mode, period: this.period }), signal: AbortSignal.timeout(5000) });
+      const res = await fetch(rivals ? "/rivals" : "/boards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: playerCode, game: this.game, mode: this.mode, period: this.period }), signal: AbortSignal.timeout(5000) });
       if (res.ok) data = await res.json();
     } catch { /* It says so below. */ }
     if (asked !== this.asked) return;
     this.failed = !data;
-    if (data) this.data = data;
+    if (data && "list" in data) { this.duels = data; this.rival = 0; }
+    else if (data) this.data = data;
     this.draw();
   }
   private pick(change: () => void): void { change(); void this.refresh(); }
+
+  private open(tab: Tab): void {
+    const refresh = this.tab === "rivals" || tab === "rivals";
+    this.tab = tab;
+    this.box.querySelector(".sheet")!.scrollTop = 0;
+    if (refresh) { this.failed = false; this.duels = null; void this.refresh(); }
+    this.draw();
+  }
 
   private draw(): void {
     const choose = (label: string, value: string, all: [string, string][], change: (v: string) => void) => {
@@ -63,15 +77,21 @@ export class BoardsPane extends Pane {
       s.value = value;
       return s;
     };
-    const modes = this.data?.modes ?? [];
+    const modes = this.data?.modes ?? [], list = this.duels?.list ?? [];
+    const body = this.failed ? [el("p", { className: "nothing" }, "The server does not answer.")]
+      : this.tab === "rivals" ? (this.duels ? [rivalBoard(this.duels.me, list[this.rival])] : [])
+      : this.data ? this[this.tab](this.data) : [];
     this.fill("Leaderboards", [
-      el("div", { className: "tabs" }, ...(Object.keys(TABS) as Tab[]).map((t) => el("button", { className: `candy small${t === this.tab ? " on" : ""}`, ariaPressed: String(t === this.tab), onclick: () => { menuSounds.press(); this.tab = t; this.draw(); } }, TABS[t]))),
-      el("div", { className: "filters" },
+      el("div", { className: "tabs" }, ...(Object.keys(TABS) as Tab[]).map((t) => el("button", { className: `candy small${t === this.tab ? " on" : ""}`, ariaPressed: String(t === this.tab), onclick: () => { menuSounds.press(); this.open(t); } }, TABS[t]))),
+      this.tab === "rivals" ? el("div", { className: "filters rival-pick" }, el("span", {}, "Tonight"),
+        ...(list.length > 1 ? [choose("Opponent", String(this.rival), list.map((r, i) => [String(i), r.who.name + (r.nemesis ? " ★" : "")]), (v) => {
+          this.rival = Number(v); this.box.querySelector(".sheet")!.scrollTop = 0; this.draw();
+        })] : [])) : el("div", { className: "filters" },
         choose("Game", this.game, [["", "All games"], ...Object.entries(GAMES).map(([id, g]): [string, string] => [id, g.name])], (v) => this.pick(() => { this.game = v; this.mode = ""; })),
         ...(this.game && (modes.length > 1 || this.mode) ? [choose("Mode", this.mode, [["", "All modes"], ...modes.map((m): [string, string] => [m.id, m.name])], (v) => this.pick(() => { this.mode = v; }))] : []),
         choose("Period", this.period, PERIODS.map((p): [string, string] => [p, PERIOD[p]]), (v) => this.pick(() => { this.period = v as Period; }))),
     ], [
-      el("div", { className: "board" }, ...(this.failed ? [el("p", { className: "nothing" }, "The server does not answer.")] : this.data ? this[this.tab](this.data) : [])),
+      el("div", { className: "board" }, ...body),
     ]);
   }
   private nothing(): Node[] { return [el("p", { className: "nothing" }, el("b", {}, "Nothing here yet"), "Matches count when at least two people play against each other, until somebody wins.")]; }

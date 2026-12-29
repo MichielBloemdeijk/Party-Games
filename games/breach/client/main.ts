@@ -8,11 +8,11 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
-import { tune } from "../../../core/client/menu-sounds.ts";
+import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
-import { Session, lawsNow, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
+import { Session, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, rolls, teamOf, whyNotHere } from "../cave.ts";
@@ -144,11 +144,9 @@ canvas.addEventListener("pointerdown", (e) => {
 addEventListener("pointerup", (e) => { if (e.button === 2) held.delete("shoot"); else { held.delete("use"); held.delete("shoot"); } });
 startSound(initTones);
 const music = new BreachMusic();
-// A hidden page draws nothing, so it can't stop the music by itself.
-document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
-addEventListener("pagehide", () => music.quiet());
+roundMusic.own(() => music.quiet());
 /** The lobby has its own tune, and Musical Statues its own march that everybody has to hear stop. */
-const musical = () => tune.on && !document.hidden && self().inGame && !lawsNow().some((l) => l.law === "statues");
+const musical = () => self().inGame && roundMusic.allowed();
 addEventListener("click", (e) => { if (touch.active && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, true);
 
 // ---------------------------------------------------------------- menu
@@ -271,7 +269,9 @@ function frame(now: number): void {
   // In practice everything on the screen comes from the lesson, and the match only hears that you do nothing.
   state = lesson?.sim.state ?? match; content = lesson?.sim.content ?? dressed;
   const p = self(), real = match.players.get(me)!;
-  music.update(skinOf(content!), p.inGame ? moodOf(state, prepare(), content!.world.main) : null, musical());
+  const mode = content!.modes[state.mode] ?? Object.values(content!.modes)[0];
+  const cave = mode.prepare + mode.fight - state.timer;
+  music.update(skinOf(content!), p.inGame ? moodOf(state, mode.prepare, content!.world.main) : null, musical(), cave > 0 ? cave : cave + mode.collapse);
   mine ??= predict.reconciler(real, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt), smoothMs: 50, snap: 3 });
 
   const steps = predict.tick(now), on = live() && p.alive;

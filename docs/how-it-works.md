@@ -38,6 +38,8 @@ The server pings each browser every 3 seconds. It waits for four missed replies 
 
 A short drop keeps your place in the queue for host. If the host leaves while everyone else is offline, the first player back can start the game.
 
+A page that was left open does not keep the others waiting. Pages say when somebody touches them or when they go out of sight (`core/client/awake.ts`). In the lobby and on the results, the host role goes to somebody who is there after a minute, or after 30 seconds out of sight. Whoever is away for three minutes, or one minute out of sight, leaves the lobby and comes back with one tap. The times are in `AFK` in `core/shared/config.ts`. Nobody has to leave during a match.
+
 A restart or failed recovery sends the player through the usual fresh join once the game appears in the list and responds on a fresh socket. A newer tab takes priority over an old connection trying to return.
 
 The window of the server says when somebody lost the connection and why, whether they came back, and when they left. After more than 4 seconds without news, the browser tells the server how that looked from its side (`core/client/trouble.ts`): whether the page kept running, so the network was silent, or the page or the whole computer stood still.
@@ -69,13 +71,13 @@ A game can have more rooms that are always open, with their own rules and settin
 
 ## The main menu
 
-`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **My ship** walks you straight into your own ship, without a lobby, because it is a place to live and not a game. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **One game** has two groups: the big games, and the minigames each with its own picture. That second group is every round of a game with `"collection": true` in its `game.json`, and a link such as `/minigames?play=rocket` opens the lobby with that one chosen. And **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **My ship** walks you straight into your own ship, without a lobby, because it is a place to live and not a game. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **One game** has two groups: the big games, and the minigames each with its own picture. That second group is every round of a game with `"collection": true` in its `game.json`, and a link such as `/minigames?play=rocket` opens the lobby with that one chosen. The host has the same screen in the lobby, under **What do we play?** (`core/client/browse.ts`), and takes everybody along to another game. And **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
 
 The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
 The title, the main menu, the dressing room and the lobby are places on one small planet. `party-planet.ts` is the planet with its light and camera, `places.ts` furnishes the places and says from where you see them, `title-scene.ts` is the title and the main menu, and `actor.ts` is somebody who walks, waves and dances. `clay.ts` makes the rounded shapes. A page builds only the places it needs.
 
-`menu.ts` is the lobby before a match and the pause menu during one. Behind it, `lounge.ts` shows everybody on the planet. Where people walk and what they do goes over the network as `lobby` messages, which the server only checks and passes on (`core/server/room.ts`). It is no part of the match. While the lobby covers the game, the game draws only now and then. `picker.ts` is the wall of pictures where the host chooses game, round and place. What only the host needs is behind one small button.
+`menu.ts` is the lobby before a match and the pause menu during one. Behind it, `lounge.ts` shows everybody on the planet. Where people walk and what they do goes over the network as `lobby` messages, which the server only checks and passes on (`core/server/room.ts`). It is no part of the match. While the lobby covers the game, the game draws only now and then. `picker.ts` is where the host chooses game, round and place, each with a picture. What only the host needs is behind one small button.
 
 **From page to page** you fly in your own rocket. `flight.js` is a small script in the head of every page (the build puts it there), so the next page starts with exactly the picture that the last one ended with. `curtain.ts` starts it and takes it away when the page is ready. Its pictures (`core/client/flight/`) are made of the planet itself by `npm run covers -- --only=flight`.
 
@@ -111,12 +113,13 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
+- A permanent room can implement `onAchievements(player, badges)` to hear which achievements a player has on arrival and whenever they earn another. The server sends only completed badges, each with a game and an id. An empty game means an achievement across games.
 - **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
 ## Leaderboards
 
-**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
+**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows skill, stats and awards for one game (and mode) or all of them, and for all time, this month or tonight. **Rivals** follows your opponents across games tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
 
 **Which matches count:** at least two people played against each other until somebody won, and the settings were close enough to normal. Bots are no opponents.
 
@@ -135,6 +138,28 @@ When somebody wins a match, the game reports who took part, their place, score, 
 **Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above the players when a match won't count. Records ("best match") need normal settings.
 
 A mode that people made themselves is compared with the built-in mode that looks most like it.
+
+## Night recap
+
+Open the camera on the main menu or the final standings of Party, War or Last Battle. The recap brings together everyone who played this evening. **New pose** takes another picture. **Save photo** downloads a PNG to this device. The photo contains the characters and the date. Names stay off the picture.
+
+The server builds the recap from finished matches in the history database each time you open it. An evening goes through midnight until 6 am on the host’s clock. A round in another game and the final standings are separate results. Special rules and playing against bots count too. Practice and stopped matches have no result. Bots and people without a player code stay out of the picture. People who played and then left can still appear.
+
+- **Biggest comeback** goes to whoever climbed the most places to first between two consecutive finishes.
+- **Biggest betrayal** shows the two sides whose broken pacts cost the most stars in total. When there were no broken pacts, look for a pair of former teammates and the most hits one landed on the other in a later game.
+- Each player gets their best finish and an unusual stat when available. Totals add up across matches of the same game. Records such as top speed keep the highest value.
+
+`core/server/night.ts` uses each player’s name from their last match of the evening and their latest saved outfit. `POST /night` returns positions in the group instead of player ids. The client draws the group in `core/client/night-photo.ts` using the portrait studio.
+
+## Rivalries
+
+Open **Leaderboards** and choose **Rivals** to compare yourself with a friend. The left score is yours. The game cards show exactly what counted, including knockouts, splats, capitals taken, hits in a race and stolen loads. Every credited move wins one duel. Your nemesis is the opponent who got you most often, at least twice. A tie goes to the most recent.
+
+- Win consecutive duels against the same person for a streak. Win the next one after losing to them for revenge. Changing games or playing against somebody else in between keeps your history together. Only the two of you see the notice.
+- **Finished ahead** compares your places in matches, including games without knockouts. Both players must have joined in the first half and finished. Equal places are a draw.
+- Special rules are fine. Only opponents count. Practice, endless modes, bots, teammates and uncredited falls add nothing to your duels. A match the host stops keeps its duels but gives no places. Everything starts fresh at 6 in the morning.
+
+The server uses the same credit as `stats.ts`. Only public events from play can start a duel. The room sends the two player ids to the front door, which saves each move in order in `rival_hits` and sends the news back by room id. This keeps simultaneous rounds apart. `rival_allies` remembers partners from the game that asked for a round. A player requests their own record with their code by POST to `/rivals`. Older matches still give places. Their totals alone cannot tell the order of the moves.
 
 ## Playing over the internet
 
@@ -195,3 +220,9 @@ If a match file cannot be read or the game reports an unknown format, the server
 ## One game says something to another
 
 Anything else goes with `say(to, id, what)`: the other game hears it in `onSay()`, and what that returns comes back in `onHeard()` with the same id (`core/shared/talk.ts`). The answer is `null` when the other game is not running or does not listen, so always make your game work without one. What the two say to each other is described in their own README, because neither may import the other.
+
+## Cameras for the big screen
+
+Games with a TV view open their camera from a separate entry point when the URL contains `?watch`. The client calls `broadcast` in `core/client/broadcast.ts` with its renderer and scoring rules. No player session, controls or prediction run on this page. The director chooses a subject from the visible players, follows public events and returns to the leader. A viewer can also follow one person.
+
+A TV connects without a player code. It takes no seat, receives no private orders and cannot move players, vote or start the game. This also applies when it follows a temporary round by room ID. Games can supply extra public information with `publicView`. Send an initial picture when a display subscribes, send changes to that display and return a function to detach it. Keep private maps and plans in player messages. The `private` camera callback covers the picture when watching would give an advantage. The `visible` callback removes people from camera choices and standings.

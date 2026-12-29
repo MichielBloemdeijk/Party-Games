@@ -34,6 +34,24 @@ function start(names: string[], o: { mode?: string; level?: string; bots?: numbe
   return { sim, asked, fx, results, seen, run };
 }
 
+test("the night recap keeps a broken pact through a mid-war save and restore", () => {
+  const ids = ["ann", "bob", "cat"], w = start(ids);
+  w.sim.startMatch();
+  w.run(.5, undefined, []);
+  const war = w.sim.war!, s = war.state, by = war.sideOf("ann"), against = war.sideOf("bob");
+  s.twists = ["pacts"];
+  s.sides[by].stars = 1;
+  s.planets[0].owner = against;
+  expect(war.makePact(by, against)).toBe(true);
+  s.choices = { ann: 0, bob: 0, cat: 1 };
+  w.run(180, () => w.sim.stage === "result", []);
+  expect(w.sim.stage).toBe("result");
+  const next = start(ids);
+  next.sim.restore(w.sim.unsaved());
+  next.run(3600, () => next.results.length > 0);
+  expect(next.results[0].betrayals).toEqual([{ by: ["ann"], against: ["bob"], cost: 1 }]);
+});
+
 test("results belong to the turn just played, including both chapter endings", () => {
   const w = start(["ann", "bob", "cat"]);
   w.sim.startMatch();
@@ -74,6 +92,10 @@ test.each([["short", "alone", 4, 0], ["short", "alone", 2, 3], ["evening", "pair
   w.run(6 * 3600, () => w.results.length > 0);
   const [r] = w.results, won = r.players.filter((p) => p.place === 1), everybody = r.players.length;
   expect(everybody).toBeGreaterThanOrEqual(Math.max(3, people + bots));
+  expect(r.allies).toHaveLength(level === "pairs" ? everybody / 2 : 0);
+  for (const round of w.asked) for (const p of round.people) {
+    expect(p.mates ?? []).toEqual(r.allies?.find((g) => g.includes(p.id))?.filter((id) => id !== p.id) ?? []);
+  }
   expect(won.length).toBeGreaterThanOrEqual(level === "pairs" ? 2 : 1);
   expect(won.length).toBeLessThanOrEqual(level === "pairs" ? 4 : 2);
   expect(w.asked.length).toBe(mode === "short" ? 2 * 6 + 2 : 4 * 6 + 3);

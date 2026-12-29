@@ -79,7 +79,7 @@ export class WorkerHost {
           const { id, games } = m as InfoReply;
           polls.get(id)?.(games);
         }
-        else if (["player", "match", "progress", "stopped", "learned"].includes((m as Partial<Report> | null)?.k ?? "")) {
+        else if (["player", "match", "progress", "stopped", "learned", "rival"].includes((m as Partial<Report> | null)?.k ?? "")) {
           const news = this.onReport(m as Report) ?? [];
           // The game may have stopped in the meantime.
           for (const n of news) if (child.connected) child.send(n, () => {});

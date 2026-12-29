@@ -1,3 +1,4 @@
+import { SHOWCASE, isAward } from "../showcase.ts";
 import type { Home } from "../schema.ts";
 
 const LABEL = { cup: "War winner", rocketcup: "Battle winner", prize: "Prize", sign: "Law", colony: "Planet taken" };
@@ -16,4 +17,11 @@ export function keepsakes(h: Home): Keepsake[] {
   }
   const rank = { cup: 0, rocketcup: 0, prize: 1, sign: 2, colony: 3 };
   return cards.sort((a, b) => rank[a.kind] - rank[b.kind] || Number(b.id) - Number(a.id));
+}
+
+/** Visitors can read the story behind each choice without seeing the rest of the album. */
+export function onDisplay(h: Home) {
+  return [...h.display.values()].filter(isAward).map((award) => ({
+    id: "display-" + award, award, title: SHOWCASE[award].name, label: "On display", detail: SHOWCASE[award].won,
+  }));
 }

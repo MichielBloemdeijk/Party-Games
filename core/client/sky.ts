@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { software } from "./device.ts";
 import { LOOKS, type Look } from "./light.ts";
-import { clock, noiseUniform } from "./shade.ts";
+import { SKY_LIGHT, clock, noiseUniform } from "./shade.ts";
 
 /** What you see when you look down past the edge of the world: nothing but colour, a sea of clouds, stars, or the lights of a city. */
 export type Below = "none" | "clouds" | "mist" | "stars" | "city";
@@ -16,24 +16,20 @@ export class Sky {
       side: THREE.BackSide, depthWrite: false, fog: false, defines: software ? { SOFT: 1 } : {},
       uniforms: { time: clock, noise: noiseUniform, top: c(), mid: c(), horizon: c(), low: c(), sun: c(), way: { value: new THREE.Vector3() }, more: { value: new THREE.Vector4() }, below: { value: 0 }, depth: { value: depth } },
       vertexShader: "varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; gl_Position.z = p.w * .99999; }",
-      fragmentShader: `varying vec3 d; uniform sampler2D noise; uniform vec3 top, mid, horizon, low, sun, way; uniform vec4 more; uniform float time, depth; uniform int below;
-        vec4 nz(vec2 p) { return texture2D(noise, p); }
+      fragmentShader: `varying vec3 d; uniform vec3 low; uniform float depth; uniform int below;
+        ${SKY_LIGHT}
         float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float stars(vec2 p, float many) { vec2 i = floor(p), f = fract(p) - .5; float h = hash(i); if (h < many) return 0.; vec2 o = (vec2(hash(i + 3.), hash(i + 7.)) - .5) * .7; return smoothstep(.13 * (.4 + hash(i + 11.)), 0., length(f - o)) * (.35 + 1.6 * pow(hash(i + 5.), 4.)) * (.8 + .2 * sin(time * (1. + 2. * h) + h * 99.)); }
         void main() {
           vec3 n = normalize(d); float y = n.y, s = max(0., dot(n, way));
-          vec3 c = mix(mix(horizon, mid, smoothstep(0., .28, y)), top, smoothstep(.2, .85, y));
-          c += sun * (pow(s, 6.) * .12 + pow(s, 40.) * .25) * (1. - more.w * .7);
+          vec3 c = daylight(n, s);
           #ifndef SOFT
           if (more.y > 0.) { vec2 q = vec2(atan(n.z, n.x) * 3.18, y * 5.); c += (stars(q * 9., .8) + stars(q * 17. + 4., .86) * .6) * more.y * smoothstep(-.05, .4, y) * vec3(.85, .9, 1.) * 1.3; }
           #endif
           if (more.z > 0. && y > 0.) { float w = nz(vec2(n.x * .35 + time * .003, .2)).r * 1.4, b = nz(vec2(n.x * 1.7 + w, time * .008)).g, h = y - .22 - w * .35; float k = smoothstep(0., .05, h) * exp(-max(h, 0.) * 5.) * (.35 + b); c += mix(vec3(.1, .9, .55), vec3(.55, .25, .95), smoothstep(0., .4, h)) * k * more.z * .8; }
           if (more.w > 0.) { float m = smoothstep(.9985, .9988, s), e = nz(n.xy * 9.).r; c += vec3(1., .97, .88) * (m * (1.1 - .35 * smoothstep(.45, .75, e)) + pow(s, 260.) * .35) * more.w; }
           else c += sun * smoothstep(.9988, .9993, s) * 4. * smoothstep(-.02, .02, y);
-          if (more.x > 0. && y > .0) {
-            vec2 q = n.xz / (y + .22) * .11 + time * vec2(.0016, .0007); float a = nz(q).r * .62 + nz(q * 2.7 + 7.).g * .3 + nz(q * 6.).r * .1, b = nz(q + way.xz * .012).r * .62 + nz(q * 2.7 + 7.).g * .3, t = smoothstep(.66 - more.x * .2, .86 - more.x * .14, a);
-            vec3 lit = mix(mix(mid, horizon, .5), (vec3(1.) * .35 + sun * .72) * mix(1., .3, more.w), .55 + clamp((a - b) * 5., -.3, .45)); c = mix(c, lit, t * smoothstep(.0, .16, y) * .9);
-          }
+          c = cloudLayer(c, n, s);
           if (y < .02) {
             float k = smoothstep(.02, -.02, y), far = smoothstep(-.02, -.42, y); vec3 g = mix(horizon, low, far); vec2 at = cameraPosition.xz + n.xz / max(.02, -y) * (cameraPosition.y + depth);
             if (below == 1 || below == 2) {

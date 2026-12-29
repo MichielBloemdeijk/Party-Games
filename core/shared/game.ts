@@ -1,5 +1,6 @@
 import type { LawHooks } from "./lawbook.ts";
 import type { Match, MatchMeta, MatchPlayer } from "./match.ts";
+import type { Badge } from "./result.ts";
 import type { RoundModes, RoundOrder, RoundReport } from "./round.ts";
 import type { Store } from "./store.ts";
 
@@ -54,6 +55,8 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   tick(dt: number): void;
   /** What the laws of core/shared/lawbook.ts have to know about this game. Without it, only the ones that touch nobody work. */
   law?: LawHooks;
+  /** Extra public information for a big screen, like the map after it opens. Returns a way to stop listening. */
+  publicView?(show: (data: unknown) => void): () => void;
   /** Only for games with bot difficulties. */
   setBotLevel?(id: string): void;
   /** Only for turn-based games, which get orders instead of inputs. */
@@ -69,6 +72,8 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   stays?(): boolean;
   /** Only for games that people leave for a while. Whom it needs now, if anybody. */
   call?(): Call | undefined;
+  /** All completed achievements, when a player joins and when they earn another in any game. Only in a permanent room. */
+  onAchievements?(player: string, badges: Badge[]): void;
   /** Only for games that ask for rounds of other games. */
   onRound?(r: RoundReport): void;
   /** Another game says something. What you return goes back as the answer. Don't trust it to look the way you expect. */
