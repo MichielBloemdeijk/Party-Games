@@ -83,7 +83,7 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
     if (bay) {
       // In front of a bay your hands say where the tail has to go, and it straightens by itself as soon as you let go. Without help they only bend it.
       // Less and less, because the last metre is about centimetres.
-      const across = clamp(bay.at.side * R.pull, -0.3, 0.3) * (1 - Math.abs(p.steer)) - p.steer * R.across * clamp(bay.at.deep / 11, 0.35, 1), need = clamp((bay.at.turn - across) * 0.42, -R.backTurn * 1.6, R.backTurn * 1.6);
+      const pull = R.pull + Math.max(0, R.save - R.pull) * clamp((8 - bay.at.deep) / 3, 0, 1) * clamp((80 - gradeOf(bay.at)) / 25, 0, 1), across = clamp(bay.at.side * pull, -0.3, 0.3) * (1 - Math.abs(p.steer)) - p.steer * R.across * clamp(bay.at.deep / 11, 0.35, 1), need = clamp((bay.at.turn - across) * 0.42, -R.backTurn * 1.6, R.backTurn * 1.6);
       bend += (need - bend) * bay.k * R.help;
     }
     const turn = p.v * clamp(bend, -R.backTurn * 1.6, R.backTurn * 1.6), to = Math.asin(clamp((D * turn) / Math.min(-0.5, p.v), -0.86, 0.86));
@@ -105,6 +105,8 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
       p.swayV += (-s * s * (p.sway - (K.reach * clamp(felt, -26, 26)) / G * (long ? -1 : 1)) - 2 * K.calm * s * p.swayV + bumpy * K.reach) * dt;
       p.sway = clamp(p.sway + p.swayV * dt, -1.8, 1.8);
       if (Math.abs(p.sway) === 1.8) p.swayV = 0;
+      // It feels that this goes wrong, and holds back a little.
+      if (!long && p.v > 9 && Math.abs(p.sway) > 0.75) p.v -= R.steady * Math.min(1, (Math.abs(p.sway) - 0.75) * 4) * dt;
       if (K.push && speed > 1) { if (long) p.v += p.sway * K.push * dt; else p.tw -= p.sway * K.push * dt * Math.min(1, speed / 12); }
     } else p.sway = p.swayV = 0;
     p.tail += p.tw * dt;

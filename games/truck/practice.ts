@@ -19,6 +19,7 @@ export class PracticeSim extends TruckSim {
   awake = false;
   /** Where you bring it. */
   yard = 0;
+  override gentle = true;
   private me = ""; private place: Place = { x: 0, y: 0, a: 0 };
   /** Seconds since your trailer is gone without having been parked. */
   private gone = 0;
@@ -75,7 +76,7 @@ export function lessonOf(live: TruckState, content: Content, me: string, show: (
   const { name, skin, color, cls } = live.players.get(me)! as Player, copy = structuredClone(content), { mode, level } = live;
   Object.assign(copy.modes[mode], { winBy: "none", teams: 0, countdown: 0, timeLimit: 0, respawn: true, shifts: 1, order: "dusk", goldAt: 0, shop: false });
   // An empty road, and nobody who steals the very first load.
-  Object.assign(copy.world.main, { cars: 0, geese: 0, hikers: 0 });
+  Object.assign(copy.world.main, { cars: 0, geese: 0, hikers: 0, coin: 0 });
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
       const sim = used ?? new PracticeSim({ content: copy, rng: rngFrom(42), emit });

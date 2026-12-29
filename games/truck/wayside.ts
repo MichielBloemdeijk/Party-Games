@@ -119,7 +119,7 @@ export class Wayside {
     if (p.guest && g.depot >= 0) this.arrive(id, p, m);
     m.quiet = g.depot >= 0 || sim.people().some(([, q]) => q !== p && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) < 32) ? 0 : m.quiet + dt;
     if (m.quiet < R.quiet || p.v < 8) return;
-    m.quiet = this.ahead(p) ? -3 : R.quiet - 1;
+    m.quiet = this.ahead(p) ? -2 : R.quiet - 0.3;
   }
   private arrive(id: string, p: Player, m: Meta): void {
     const pay = Math.round(m.tip * this.sim.jobs.bonus);
@@ -140,10 +140,10 @@ export class Wayside {
   /** Puts something on the way of somebody who has nothing to do. */
   private ahead(p: Player): boolean {
     const sim = this.sim, C = sim.country, s = sim.state, t = sim.trailerOf(p), depot = t?.to ?? this.towards(p);
-    for (const far of [100, 120, 140, 85, 160]) {
+    for (const far of [100, 120, 80, 140, 65, 160]) {
       const q = C.guide(p.x, p.y, p.dir, depot, far), dx = q.x - p.x, dy = q.y - p.y;
       if (dx * Math.cos(p.dir) + dy * Math.sin(p.dir) < 30 || !this.fits(q.x, q.y)) continue;
-      const g = C.nearest(q.x, q.y), way = q.dx * C.at(C.roads[g.road], g.s).dx + q.dy * C.at(C.roads[g.road], g.s).dy >= 0 ? 1 : -1, room = Math.floor(sim.people().length / 2);
+      const g = C.nearest(q.x, q.y), way = q.dx * C.at(C.roads[g.road], g.s).dx + q.dy * C.at(C.roads[g.road], g.s).dy >= 0 ? 1 : -1, room = sim.people().length;
       if (!p.guest && s.hikers.size < sim.rules.hikers + room && sim.rules.hikers && sim.rng() < 0.4) { this.hiker(g.road, g.s, way); return true; }
       if (s.geese.size < sim.rules.geese + room && sim.rules.geese) { this.flock(g.road, g.s); return true; }
       return false;
@@ -158,7 +158,7 @@ export class Wayside {
   /** On a road, not in a yard, on a bridge, in the water, or close to something else. */
   private fits(x: number, y: number): boolean {
     const C = this.sim.country, s = this.sim.state, g = C.ground(x, y);
-    return g.road >= 0 && g.off < 0.4 && g.depot < 0 && !g.bridge && !g.ford && C.depots.every((d) => Math.hypot(d.x - x, d.y - y) > 52) && [...s.geese.values(), ...s.hikers.values()].every((o) => Math.hypot(o.x - x, o.y - y) > 28);
+    return g.road >= 0 && g.off < 0.4 && g.depot < 0 && !g.bridge && !g.ford && C.depots.every((d) => Math.hypot(d.x - x, d.y - y) > 36) && [...s.geese.values(), ...s.hikers.values()].every((o) => Math.hypot(o.x - x, o.y - y) > 28);
   }
   private flock(road: number, at: number): void {
     const sim = this.sim, r = sim.country.roads[road], q = sim.country.at(r, at), way = sim.rng() < 0.5 ? 1 : -1, out = r.half + 1, g = new Geese(), n = 4 + Math.floor(sim.rng() * 4), k = `g${++this.made}`;

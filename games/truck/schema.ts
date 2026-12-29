@@ -53,6 +53,7 @@ export const Trailer = schema({
   by: t.string().default(""), // who pulls it
   home: t.uint8().default(0), // the yard where it waits
   stand: t.int8().default(-1), // where in that yard, or -1 when it is on the road
+  woke: t.uint8().default(0), // how often a giraffe woke up
   steals: t.uint8().default(0), // how often it was stolen. Every time makes it worth more
 }, "TruckTrailer");
 export type Trailer = SchemaType<typeof Trailer>;
@@ -75,6 +76,15 @@ export type Hiker = SchemaType<typeof Hiker>;
 export const Cam = schema({ x: t.float32(), y: t.float32(), dir: t.float32(), best: t.uint16().default(0), by: t.string().default("") }, "TruckCam");
 export type Cam = SchemaType<typeof Cam>;
 
+/** Five coins in a row on a road. `coinAt` in coins.ts says where each of them lies. */
+export const Coins = schema({
+  road: t.uint8(), s: t.float32(), off: t.float32(), // which road, how far along it, and how far to the right of its middle
+  left: t.uint8().default(31), // one bit for every coin that is still there
+  n: t.uint8().default(3), // dollars for each
+  lost: t.boolean().default(false), // knocked out of somebody, and soon gone
+}, "TruckCoins");
+export type Coins = SchemaType<typeof Coins>;
+
 /** shift: drive. rest: who has what, and choose something for the truck. */
 export type Stage = "shift" | "rest" | "end";
 export type Weather = "dusk" | "night" | "storm" | "rush";
@@ -84,8 +94,8 @@ export const TruckState = schema({
   trailers: t.map(Trailer),
   cars: t.array(Car),
   spills: t.map(Spill),
-  geese: t.map(Geese), hikers: t.map(Hiker), cams: t.array(Cam),
-  want: t.array("float32"), // per yard: how badly they want something there. It multiplies the pay on the signs of loads that go there
+  geese: t.map(Geese), hikers: t.map(Hiker), cams: t.array(Cam), coins: t.map(Coins),
+  want: t.array("float32"), // per yard: how badly they want something there. It multiplies the pay on the signs of loads that go there. 0 means that this yard is closed in this shift
   stage: t.string().default("shift"),
   shift: t.uint8().default(1),
   weather: t.string().default("dusk"), next: t.string().default("night"),
@@ -113,12 +123,21 @@ export type Fx =
     /** Drove through geese. One of them got into the cab. A hoot scared them. */ | "geese" | "goose" | "shoo"
     /** A hitchhiker got in, and paid `n`. */ | "guest" | "tip"
     /** Past a speed camera with `n` km/h. `record` is the money for being the fastest so far, and `by` had it before. */ | "flash" | "record"
-    /** This yard (`n`) pays double now. */ | "hungry"; id: string; by: string; x: number; y: number; n: number }
-  /** A load is delivered. `grade` is 0 to 100, or -1 when it was only left there. The pay is base, times what is left, times the parking, times the weather. */
-  | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number; base: number; left: number; park: number; extra: number };
+    /** This yard (`n`) pays double now. */ | "hungry"
+    /** Picked up a coin of `n` dollars. A thief got `n` at once, or somebody ran into your road block. */ | "coin" | "cash" | "block"
+    /** A load is ruined and flies apart. `n` is what you still get. The victim shook off the thief `by`. */ | "burst" | "shake"; id: string; by: string; x: number; y: number; n: number }
+  /** A load is delivered. `grade` is 0 to 100, or -1 when it was only left there. The pay is base, times what is left, times the parking, times the weather, times `calm` for a giraffe that slept all the way. */
+  | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number; base: number; left: number; park: number; extra: number; calm: number };
 
 /** The most money, then the most perfect parkings, the most loads, and the fewest dents. */
 export const better = (a: Player, b: Player): number => b.kos - a.kos || b.perfects - a.perfects || b.loads - a.loads || a.dents - b.dents;
 
 /** Everything pays this much more in this weather. */
 export const bonusOf = (weather: string, mode: { rushPay: number; stormPay: number }): number => (weather === "rush" ? mode.rushPay : weather === "storm" ? mode.stormPay : 1);
+
+/** What a thing in the shop costs somebody: a part of what they have, and never more than that. The last third gets it for nothing. */
+export function priceFor(base: number, p: Player, all: Iterable<Player>): number {
+  const here = [...all].filter((q) => q.inGame), ahead = here.filter((q) => q.kos > p.kos).length;
+  if (here.length > 2 && ahead >= Math.ceil((here.length * 2) / 3)) return 0;
+  return Math.min(p.kos, Math.max(base, Math.round((p.kos * 0.15) / 10) * 10));
+}

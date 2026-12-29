@@ -26,8 +26,6 @@ export class Contacts {
     if (by) { m.hitBy = by; m.hitAt = sim.now; }
     p.dents++;
     if (p.guest) m.tip = Math.max(sim.rules.tipBump, m.tip - sim.rules.tipBump);
-    // A good push shakes off a thief.
-    if (hard > 5 && m.task?.what === "steal" && by === m.task.whom) { sim.state.players.get(by)!.thief = ""; m.task = null; p.tug = 0; }
     sim.cargo.jolt(id, p, hard);
     sim.fx(by ? "bump" : "crash", id, at, hard, by);
   }
@@ -41,7 +39,7 @@ export class Contacts {
       // Whoever was just put back on the road can't be hit, and hits nobody.
       if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > 44 || p.back > 0.3 || q.back > 0.3) continue;
       let hard = 0, at = { x: 0, y: 0 }, pushP = 0, pushQ = 0;
-      const mp = this.weight(p), mq = this.weight(q), sp = mq / (mp + mq);
+      const mp = this.weight(p, a), mq = this.weight(q, b), sp = mq / (mp + mq);
       for (const d of sets[i]) for (const e of sets[j]) {
         const dx = d.x - e.x, dy = d.y - e.y, far = Math.hypot(dx, dy), depth = d.r + e.r - far;
         if (depth <= 0) continue;
@@ -54,6 +52,12 @@ export class Contacts {
           const kick = Math.min(7, into * 0.28) * R.bump, gp = sim.content.gear[p.gear]?.bump ?? 1, gq = sim.content.gear[q.gear]?.bump ?? 1;
           this.kick(p, nx, ny, kick * sp * gq); this.kick(q, -nx, -ny, kick * (1 - sp) * gp);
         }
+      }
+      if (hard > 2) {
+        // Whoever pushes a thief away is rid of them.
+        if (hard > 3 && p.thief === b && pushP > pushQ) sim.jobs.shake(b); else if (hard > 3 && q.thief === a && pushQ > pushP) sim.jobs.shake(a);
+        this.stopped(a, p, b); this.stopped(b, q, a);
+        if (hard > 4) { if (!p.tow && q.tow && pushP > pushQ) this.knock(b, q); else if (!q.tow && p.tow && pushQ > pushP) this.knock(a, p); }
       }
       if (hard > 2.5) { this.crash(a, hard * (pushP > pushQ ? 0.6 : 1), at, 0, b); this.crash(b, hard * (pushQ > pushP ? 0.6 : 1), at, 0, a); }
     }
@@ -73,7 +77,20 @@ export class Contacts {
       });
     }
   }
-  private weight(p: Player): number { return p.tow ? 1.5 + this.sim.loadDef(p.tow).heavy * 0.5 : 1.35; }
+  private weight(p: Player, id: string): number { return (p.tow ? 1.5 + this.sim.loadDef(p.tow).heavy * 0.5 : 1.35) * (this.blocks(id) ? 3 : 1); }
+  /** Stands across the road with a trailer. After a few seconds others can push it away again. */
+  private blocks(id: string): boolean { const t = this.sim.meta.get(id)!.across; return t > 0.4 && t < 7; }
+  private stopped(id: string, p: Player, by: string): void {
+    const sim = this.sim, m = sim.meta.get(id)!;
+    if (!this.blocks(id) || m.blocked.includes(by) || m.blocked.length >= 3 || !sim.rules.block) return;
+    m.blocked.push(by); sim.jobs.earn(p, sim.rules.block); sim.fx("block", id, p, sim.rules.block, by);
+  }
+  /** Money falls out of a loaded truck that is rammed by an empty one. */
+  private knock(id: string, p: Player): void {
+    const sim = this.sim, m = sim.meta.get(id)!;
+    if (sim.now < m.knocked || !sim.rules.knock) return;
+    m.knocked = sim.now + 5; sim.purse.spill(p.x, p.y, p.dir, sim.rules.knock);
+  }
   /** A horn so big that everybody close by slides away. It also shakes off a thief. */
   blow(id: string, p: Player, hard: number): void {
     const sim = this.sim;
@@ -83,7 +100,7 @@ export class Contacts {
       this.kick(q, dx / far, dy / far, hard * (1.2 - far / 15));
       const m = sim.meta.get(k)!;
       m.hitBy = id; m.hitAt = sim.now;
-      if (m.task?.what === "steal" && m.task.whom === id) { p.thief = ""; m.task = null; q.tug = 0; }
+      if (p.thief === k) sim.jobs.shake(k);
       sim.fx("bump", k, q, 4, id);
     }
   }
