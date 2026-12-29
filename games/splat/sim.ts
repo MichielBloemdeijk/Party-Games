@@ -6,8 +6,8 @@ import { Goals, classFor, comesBack, pointsOf, refills } from "./goals.ts";
 import { defaultContent } from "./library.ts";
 import { fieldOf, type Field, type Spot } from "./level.ts";
 import { falloff, fly, launch, wallAhead } from "./grenades.ts";
-import { BALL_R, GRENADE_R, bodyOf, bunkerSolid, eyeOf, floorAt, placedSolids, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
-import { Ball, Bunker, Grenade, PaintState, Player, type Command, type Fx } from "./schema.ts";
+import { BALL_R, GRENADE_R, bodyOf, bunkerSolid, eyeOf, floorAt, flying, placedSolids, stepPlayer, tallness, widthOf, type BunkerSolid, type MoveWorld } from "./move.ts";
+import { Ball, Bunker, Grenade, IDLE, PaintState, Player, type Command, type Fx } from "./schema.ts";
 import type { Noise } from "./senses.ts";
 import { castRay, pushOut, passes, rayHit } from "./solids.ts";
 import { terrainOf } from "./terrain.ts";
@@ -55,6 +55,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const sim = this;
     this.world = {
       get rules() { return sim.rules; },
+      get streaks() { return sim.content.streaks.main; },
       get frozen() { return sim.frozen; },
       get hx() { return sim.field.hx; },
       get hy() { return sim.field.hy; },
@@ -113,6 +114,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     super.equip(p, cls);
     // Changing class halfway a fight must not heal you.
     const max = this.rules.health * this.classOf(p).health;
+    // A helicopter has its own.
+    if (this.rewards?.refit(p, max)) return;
     p.hp = p.maxHp > 0 ? (p.hp / p.maxHp) * max : max;
     p.maxHp = max;
   }
@@ -123,6 +126,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const p = this.state.players.get(id);
     if (!p?.alive || !p.inGame || this.state.phase !== "playing" || this.mode.winBy === "last") return super.setClass(id, cls);
     if (p.cls === cls || !Object.hasOwn(this.content.classes, cls)) return;
+    // Not while your hands are full: that is for your next life.
+    if (p.ride) { this.meta.get(id)!.nextClass = cls; return; }
     const capacity = (slot: Slot) => {
       const w = this.content.weapons[slot.weapon];
       return slot === p.a && w ? magazineOf(p, w, this.content.weapons[p.b.weapon], this.content.streaks.main) : w?.magazine ?? 0;
@@ -149,7 +154,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
 
   spawn(id: string): void {
     const p = this.state.players.get(id)!, m = this.meta.get(id)!, spot = this.first(id) ?? this.place(p);
-    Object.assign(p, { x: spot.x, y: spot.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, slide: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield, born: (p.born + 1) % 256 });
+    Object.assign(p, { x: spot.x, y: spot.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, slide: 0, pitch: 0, dashT: 0, ride: 0, rideT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield, born: (p.born + 1) % 256 });
     p.aim = p.face = this.outlook(spot);
     Rewards.lose(p);
     m.lastHit = -99;
@@ -280,6 +285,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     if (!canAct) return;
     if (!dashing && p.dashT > 0) this.emit({ k: "dash", id });
     p.shield = Math.max(0, p.shield - dt);
+    // Whoever steers something has no hands for anything else, but waiting goes on.
+    if (p.ride) { this.rewards.steer(id, p, cmd, dt); cmd = IDLE; }
     this.stepSlot(id, p, p.a, C.primary, cmd.a, cmd, dt);
     this.stepSlot(id, p, p.b, C.secondary, cmd.b, cmd, dt);
     if (cmd.b) this.holding.add(id); else this.holding.delete(id);
@@ -303,7 +310,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
         if (slot.reload > 0) return;
         slot.ammo = size;
       } else if (slot.ammo <= 0 || (cmd.reload && slot.ammo < size)) {
-        slot.reload = Math.max(1e-3, w.reload * scale * (p.boost ? S.dropReload : 1));
+        slot.reload = Math.max(1e-3, w.reload * scale * (p.boost ? S.goldReload : 1));
         return;
       }
     }
@@ -396,15 +403,17 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
       return;
     }
     const R = this.rules, d = Math.hypot(dx, dy) || 1, push = knock * R.knockScale * R.knockDecay;
-    p.vx += (dx / d) * push;
-    p.vy += (dy / d) * push;
-    const full = damage * R.damageScale * (head ? R.headshot : 1), hit = this.mode.oneHit && full > 0 ? p.hp : full;
+    const air = flying(p);
+    if (!air) { p.vx += (dx / d) * push; p.vy += (dy / d) * push; }
+    // It takes more than one ball to shoot down a helicopter, in every mode.
+    const full = damage * R.damageScale * (head && !air ? R.headshot : 1), hit = this.mode.oneHit && full > 0 && !air ? p.hp : full;
     p.hp = Math.max(0, p.hp - hit);
     m.lastHit = this.time;
     if (by === id) p.own += Math.round(hit);
     const spot = at ?? { x: p.x, y: p.y, z: p.z + 1 };
-    this.emit({ k: "hit", x: spot.x, y: spot.y, z: spot.z, a: Math.atan2(dy, dx), id, by, damage: hit, head });
+    this.emit({ k: "hit", x: spot.x, y: spot.y, z: spot.z, a: Math.atan2(dy, dx), id, by, damage: hit, head: head && !air });
     if (p.hp > 0) return;
+    if (air) this.emit({ k: "crash", id, x: p.x, y: p.y, z: p.z + 1 });
     p.alive = false;
     p.falls++;
     m.respawnIn = this.mode.respawnDelay || R.respawnDelay;
@@ -413,6 +422,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     if (enemy) { enemy.kos++; enemy.far = Math.max(enemy.far, Math.round(Math.hypot(enemy.x - p.x, enemy.y - p.y))); }
     this.emit({ k: "out", x: p.x, y: p.y, z: p.z + 0.8, id, by, w: weapon });
     if (enemy) this.rewards.scored(by, enemy, streak, weapon, id);
+    this.rewards.out(id, p);
     this.goals.out(id, p, by, enemy, weapon);
   }
 
@@ -421,7 +431,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     for (const [id, p] of this.state.players) {
       // You can dance in your own rain.
       if (!p.alive || (weapon === "rain" && id === owner)) continue;
-      const tall = tallness(p), head = eyeOf(p), mid = p.z + tall * 0.55, d = Math.hypot(p.x - x, p.y - y, Math.max(p.z - z, z - p.z - tall, 0));
+      const tall = tallness(p), head = eyeOf(p), mid = p.z + tall * 0.55, d = Math.hypot(Math.max(0, Math.hypot(p.x - x, p.y - y) - (widthOf(p, this.rules.playerRadius) - this.rules.playerRadius)), Math.max(p.z - z, z - p.z - tall, 0));
       if (d > w.blastRadius + this.rules.playerRadius || !(this.clear(x, y, z, p.x, p.y, mid) || this.clear(x, y, z, head.x, head.y, p.z + tall))) continue;
       const k = falloff(d, w);
       this.hurt(id, p.x - x || 1e-6, p.y - y, w.knock * k, w.damage * k, owner, weapon);
@@ -487,7 +497,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
       const m = this.meta.get(id)!, R = this.rules;
       if (!p.alive) {
         if (p.inGame && comesBack(this.mode, p) && (m.respawnIn -= dt) <= 0) this.spawn(id);
-      } else if (R.regenRate > 0 && p.hp < p.maxHp && this.time - m.lastHit > R.regenDelay) p.hp = Math.min(p.maxHp, p.hp + R.regenRate * dt);
+      } else if (R.regenRate > 0 && !flying(p) && p.hp < p.maxHp && this.time - m.lastHit > R.regenDelay) p.hp = Math.min(p.maxHp, p.hp + R.regenRate * dt);
     }
     const phase = this.state.phase;
     this.stepPhase(dt);
@@ -532,11 +542,11 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   private flight = new Map<string, { x: number; y: number; z: number; vz: number }>();
 
   /** The first player on a line. */
-  private playerOnLine(o: { x: number; y: number; z: number }, dx: number, dy: number, dz: number, pad: number, owner: string, before: number) {
+  playerOnLine(o: { x: number; y: number; z: number }, dx: number, dy: number, dz: number, pad: number, owner: string, before: number) {
     let found: { id: string; t: number } | null = null;
     for (const [id, p] of this.state.players) {
       if (id === owner || !p.alive || !this.canHurt(owner, p)) continue;
-      if (passes(o.x - p.x, o.y - p.y, dx, dy, this.rules.playerRadius + Math.abs(p.lean) + pad + 1e-6)) continue;
+      if (passes(o.x - p.x, o.y - p.y, dx, dy, widthOf(p, this.rules.playerRadius) + Math.abs(p.lean) + pad + 1e-6)) continue;
       for (const part of bodyOf(p, this.rules.playerRadius)) {
         const hit = rayHit(part, o.x, o.y, o.z, dx, dy, dz, pad);
         if (hit && hit.t < (found?.t ?? before)) found = { id, t: hit.t };
