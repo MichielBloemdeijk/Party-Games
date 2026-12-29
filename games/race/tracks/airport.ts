@@ -20,7 +20,7 @@ export const airport: TrackDef = {
   start: 11.4,
   width: 16,
   widths: [[11.3, 28], [11.95, 28], [0, 20], [1, 18], [2, 20], [2.4, 22], [2.75, 20], [3, 17], [5, 16], [6, 18], [7, 18], [7.6, 16], [9, 16], [9.6, 16], [10.5, 18]],
-  heights: [[2, 0], [2.36, 8.6], [2.42, 8.6], [2.72, 0], [9, 0], [9.31, 2.8], [9.39, 2.8], [9.6, 0]],
+  heights: [[2, 0], [2.36, 8.6], [2.42, 8.6], [2.655, 0], [9, 0], [9.31, 2.8], [9.39, 2.8], [9.6, 0]],
   banks: [[11.6, 0], [0, 7], [1, 8], [2, 7], [2.5, 0], [3, 7], [4, 4], [5, 4], [6, 12], [7, 12], [7.6, 0], [9.5, 0], [10, 8], [11, 8]],
   verge: { wide: 5, ground: "tarmac" },
   verges: [
@@ -37,6 +37,6 @@ export const airport: TrackDef = {
   boxes: [{ at: 11.67, count: 5 }, { at: 1.5, count: 5 }, { at: 3.5, count: 5 }, { at: 7.5, count: 5 }],
   surges: [{ at: 11.2, side: -1.3, long: 30 }],
   cuts: [
-    { from: 2.64, to: 5.4, name: "Baggage Belt", width: 7, ground: "tarmac", verge: { wide: 1, ground: "tarmac" }, corners: [[126, -170, 26], [40, -170, 60]] },
+    { from: 2.665, to: 5.4, name: "Baggage Belt", width: 7, ground: "tarmac", verge: { wide: 1, ground: "tarmac" }, corners: [[127, -173, 26], [40, -170, 60]] },
   ],
 };

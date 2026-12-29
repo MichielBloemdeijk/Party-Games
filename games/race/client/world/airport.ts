@@ -15,7 +15,7 @@ import { balloon, dave, tube } from "./shapes.ts";
 
 const FLOOR = -0.3, WHITE = "#f6f4ef", STEEL = "#8d93ad", DARK = "#2c3150", ORANGE = "#ff6b35", TEAL = "#1fb5a8", YELLOW = "#ffd23d", GLASS = "#7fb9d6", RUBBER = "#23232f";
 /** Slabs of concrete: x from and to, z from and to. Everywhere else is grass. */
-const APRONS: [number, number, number, number][] = [[-26, 92, -160, -22], [-130, 200, -350, -160], [-214, -26, -248, -94], [-250, 74, -72, -20], [-235, 62, 20, 98], [92, 226, 30, 152], [288, 420, -72, 62]];
+const APRONS: [number, number, number, number][] = [[-26, 92, -160, -22], [-130, 200, -350, -160], [-214, -26, -248, -94], [-250, 74, -72, -20], [-235, 62, 20, 98], [92, 226, 30, 152], [-162, -130, -94, -72], [288, 420, -72, 62]];
 const HANGAR = { x0: -128, x1: -62, z0: -199, z1: -129, wall: 15, top: 25 }, HALL = { from: 74, to: 214 }, STATION = { x: -164, z: -205 };
 
 /** On the picture of a scanner: what is in the bag, in the colours that these machines have. */
@@ -139,7 +139,7 @@ function crossing(y: Yard, low: readonly [number, number, number, number]): void
   const { kit: k, main } = y; let a = 0; for (let i = 0; i < main.n; i++) if (main.hole[i]) { a = i * main.step; break; } let b = a; while (main.hole[Math.round(b / main.step)]) b += main.step;
   for (const at of [a - 19, b + 17]) { const w = y.wall(at, 1); for (const e of [-1, 1]) { const q = y.at(at, e * (w - 1.6)); if (Math.abs(q.z) < 23) continue; k.put(q.x, FLOOR, q.z, q.turn); k.box(0, 0, 0, 3, q.y - 1.6, 3, { color: "#a5a9bd" }); for (let n = 0; n < 4; n++) k.box(0, 0.2 + n * 0.9, 0, 3.1, 0.45, 3.1, { color: n % 2 ? "#15182f" : YELLOW, foot: 1 }); } const q = y.at(at, 0); k.put(q.x, q.y - 2.5, q.z, q.turn); k.box(0, 0, 0, 3.4, 1.5, w * 2, { color: "#8d93ad" }, { under: true }); }
   // Two boards on the side of the bridge that you see from the start, and lamps at the end of the road.
-  for (const at of [a - 8, b + 7]) { const q = y.at(at, -y.wall(at, -1) - 0.42); k.put(q.x, q.y - 1.15, q.z, q.turn + Math.PI); k.box(0, 0, 0, 11.4, 2.9, 0.16, { color: "#15182f" }, { under: true }); k.board(0, 0.1, 0.12, 11, 2.7, low, 0.8); }
+  for (const at of [a - 8, b + 7]) { const q = y.at(at, -y.wall(at, -1) - 0.42); k.put(q.x, q.y - 1.15, q.z, q.turn + Math.PI); k.box(0, 0, 0, 11.4, 2.9, 0.16, { color: "#15182f" }, { under: true }); k.board(0, 0.1, 0.12, 11, 2.7, low, 0.3); }
   for (const at of [a - 1, b + 1]) for (const e of [-1, 1]) { const q = y.at(at, e * (y.wall(at, e) + 0.2)); k.put(q.x, q.y, q.z, q.turn); k.box(0, 0, 0, 0.6, 4, 0.6, { color: WHITE }); for (let i = 0; i < 4; i++) k.box(0, 0.4 + i * 0.95, 0, 0.66, 0.48, 0.66, { color: ORANGE, glow: 1.4, foot: 1 }); y.lamp(q.x, q.y + 4.1, q.z, "#ff7a3d", { size: 1.8, power: 1.2, reach: 14, bright: 0.6, floor: q.y }); }
 }
 
@@ -188,17 +188,17 @@ function* terminal(y: Yard, s: Own): Steps {
   yield; const B = { x0: -12, x1: 78, z0: -148, z1: -112, h: 12 }, X = (B.x0 + B.x1) / 2, Z = (B.z0 + B.z1) / 2; k.put(X, FLOOR, Z); k.box(0, 0, 0, B.x1 - B.x0, B.h, B.z1 - B.z0, { color: "#c3c6d6" });
   for (let i = 0; i < 15; i++) { const x = -44.6 + i * 6; for (const [h0, h1] of [[1, 5.4], [6.4, 11]]) k.quad([x, h0, 18.1], [x + 5.2, h0, 18.1], [x + 5.2, h1, 18.1], [x, h1, 18.1], { color: (i * 7 + h0) % 3 < 1 ? GLASS : "#ffd9a0", glow: (i * 7 + h0) % 3 < 1 ? 0.3 : 0.85 }); } for (let i = 0; i < 6; i++) for (const e of [-1, 1]) for (const [h0, h1] of [[1, 5.4], [6.4, 11]]) { const z = -17 + i * 5.8, a: V3[] = [[e * 45.1, h0, z + 5], [e * 45.1, h0, z], [e * 45.1, h1, z], [e * 45.1, h1, z + 5]]; k.quad(...((e > 0 ? a : [a[1], a[0], a[3], a[2]]) as [V3, V3, V3, V3]), { color: i % 2 ? GLASS : "#ffd9a0", glow: i % 2 ? 0.3 : 0.85 }); }
   for (let i = 0; i < 10; i++) { const f = (u: number) => 2.2 + 5.4 * Math.sin((u / 10) * Math.PI) ** 0.8, x0 = -48 + i * 9.6, h0 = B.h + f(i) - 2, h1 = B.h + f(i + 1) - 2; plate(k, [[x0, h0, 24], [x0 + 9.6, h1, 24], [x0 + 9.6, h1 + 1, -21], [x0, h0 + 1, -21]], 0.8, { color: i % 2 ? WHITE : "#e6e4e8" }); k.quad([x0, B.h - 0.1, 18], [x0 + 9.6, B.h - 0.1, 18], [x0 + 9.6, h1, 18], [x0, h0, 18], { color: GLASS, glow: 0.3 }); }
-  k.box(0, 14.5, 25, 45, 11.4, 0.8, { color: "#15182f" }); k.board(0, 14.8, 25.45, 44, 10.8, s.oops, 1.2); for (const e of [-1, 1]) k.beam([e * 20, 12, 18], [e * 20, 16, 24.6], 0.6, { color: STEEL });
+  k.box(0, 14.5, 25, 45, 11.4, 0.8, { color: "#15182f" }); k.board(0, 14.8, 25.45, 44, 10.8, s.oops, 0.6); for (const e of [-1, 1]) k.beam([e * 20, 12, 18], [e * 20, 16, 24.6], 0.6, { color: STEEL });
 }
 
 /** Planes with their noses at the road, and air bridges that go over it. */
 function* gates(y: Yard, s: Own): Steps {
   const { kit: k } = y, FIN = ["#e0447c", "#5f6fd0", ORANGE, TEAL]; let n = 0;
-  for (const at of [1062, 1128, 1200, 1268]) {
+  for (const at of [1062, 1116, 1168, 1218]) {
     yield; const R = y.wall(at, 1), q = y.at(at, 0), tail = FIN[n], cell = [s.gate, s.maybe, s.run, s.liquids][n]; n++; k.put(q.x, 0, q.z, q.turn); const wall = { color: WHITE }, lo = 6.9, hi = 10, a = -(R + 6), b = R + 9;
     k.box(0, lo, (a + b) / 2, 4.4, hi - lo, b - a, { color: "#e4e6f0" }, { under: true, top: { color: "#c3c6d6" } }); for (const e of [-1, 1]) { k.box(e * 2.24, lo + 1.1, (a + b) / 2, 0.08, 1.1, b - a - 1, { color: "#ffd9a0", glow: 1.2, foot: 1 }); k.box(e * 2.26, lo, (a + b) / 2, 0.1, 0.5, b - a, { color: tail, foot: 1 }); }
     for (const z of [-(R + 2.4), R + 2.4]) k.box(0, FLOOR - 2, z, 1.6, lo - FLOOR + 2, 1.6, { color: STEEL }); k.round(0, FLOOR - 2, a - 3, [[5, 0], [5, 12.6], [5.6, 12.7], [5.6, 13.6], [0, 14.6]], 12, (i, j) => (i === 0 ? (j % 2 ? { color: GLASS, glow: 0.4 } : wall) : { color: tail })); k.round(0, lo - 0.3, b, [[3.4, 0], [3.4, 3.7], [0, 4.4]], 10, { color: tail });
-    k.box(-2.5, lo + 0.05, 0, 0.3, 3.4, 12.6, { color: "#15182f" }); k.quad([-2.68, lo + 0.2, -6.1], [-2.68, lo + 0.2, 6.1], [-2.68, lo + 3.25, 6.1], [-2.68, lo + 3.25, -6.1], { color: "#ffffff", cell, glow: 1 });
+    k.box(-2.5, lo + 0.05, 0, 0.3, 3.4, 12.6, { color: "#15182f" }); k.quad([-2.68, lo + 0.2, -6.1], [-2.68, lo + 0.2, 6.1], [-2.68, lo + 3.25, 6.1], [-2.68, lo + 3.25, -6.1], { color: "#ffffff", cell, glow: 0.12 });
     const w = y.at(at + 3, R + 31), h = y.ground(w.x, w.z); k.put(w.x, h, w.z, q.turn - Math.PI / 2, 1.05); plane(k, { tail });
     for (let i = 0; i < 5; i++) { const g = y.at(at - 14 - i * 2.4, R + 5 + (i % 2) * 2); pile(y, g.x, g.z, 5, 1.6); }
   }
@@ -233,7 +233,7 @@ function hangar(y: Yard, found: readonly [number, number, number, number], run: 
     for (const e of [-1, 1]) { const g: V3[] = [[e * H, wall, a], [e * H, wall, b], [e * H, bh + 0.7, b], [e * H, ah + 0.7, a]], flip = [g[1], g[0], g[3], g[2]], q: Paint = { color: "#d9dbe6" }; k.quad(...((e > 0 ? g : flip) as [V3, V3, V3, V3]), q); k.quad(...((e > 0 ? flip : g) as [V3, V3, V3, V3]), { color: "#6a7398" }); } }
   for (const e of [-1, 1]) { k.box(0, base, e * W, D, wall - base, 0.8, { color: "#a4abc8" }); for (let i = 0; i < 7; i++) k.box(-H + 1 + (i * (D - 2)) / 6, base, e * (W - 0.8), 0.8, wall - base + 1, 0.9, { color: "#5b6690" }); for (const f of [-1, 1]) { const n = f > 0 ? 2 : 8; for (let i = 0; i < n; i++) k.box(e * H, base, f * (W - 1.6 - i * 2.4), i % 2 ? 0.5 : 0.8, wall - base, 2.4, { color: i % 2 ? "#c3c8da" : "#d9dbe6" }); } k.box(e * H, wall - 0.6, 0, 1.4, 1.2, W * 2, { color: YELLOW }, { under: true }); }
   for (let i = 0; i < 5; i++) for (const z of [-12, 14]) { const x = -26 + i * 13; k.box(x, wall + 3.4, z, 3.4, 0.3, 1.4, { color: "#fff2d0", glow: 2.8, foot: 1 }, { under: true }); y.light.add(X + x, wall - 3, Z + z, "#ffe6bc", 1.5, 24); }
-  for (const [e, cell] of [[-1, found], [1, run]] as const) { k.put(X + e * (H + 0.6), 0, Z, e < 0 ? Math.PI / 2 : -Math.PI / 2); k.box(e < 0 ? 10 : -10, wall + 0.9, 0, 27, 6.8, 0.5, { color: "#15182f" }); k.board(e < 0 ? 10 : -10, wall + 1.1, 0.35, 26, 6.4, cell, 1); }
+  for (const [e, cell] of [[-1, found], [1, run]] as const) { k.put(X + e * (H + 0.6), 0, Z, e < 0 ? Math.PI / 2 : -Math.PI / 2); k.box(e < 0 ? 10 : -10, wall + 0.9, 0, 27, 6.8, 0.5, { color: "#15182f" }); k.board(e < 0 ? 10 : -10, wall + 1.1, 0.35, 26, 6.4, cell, 0.35); }
   // The plane, its engines on the floor, two people who are sure that it is fine, and a ladder.
   k.put(X, y.ground(X, z0 + 18), z0 + 18, Math.PI, 0.86); plane(k, { tail: "#e0447c", engines: false }); const f = y.ground(X, -166); k.put(X + 14, f, -168.5, 0.5); turbine(k, 0, 1.3, 0, "#e0447c"); k.put(X - 16, f, -167.5, 2.4); turbine(k, 0, 1.3, 0, "#e0447c"); k.put(X + 2, f, -166.5, 0.2); k.box(0, 0, 0, 2.4, 1.3, 1.1, { color: "#e02a4a" }); k.box(3, 0, 0.3, 1, 0.8, 1, { color: YELLOW }); for (const e of [-0.45, 0.45]) k.beam([-6, 0, e], [-4, 7, e], 0.16, { color: YELLOW }); for (let i = 1; i < 8; i++) k.beam([-6 + i * 0.25, i * 0.88, -0.45], [-6 + i * 0.25, i * 0.88, 0.45], 0.12, { color: YELLOW });
   for (const x of [-20, -8, 6, 9, 22]) y.people.add(X + x, f, -165 - rnd() * 1.5, 1.1, { color: YELLOW });
@@ -278,7 +278,7 @@ function sky(y: Yard, student: readonly [number, number, number, number]): void 
   const m = p.whole(true); m.frustumCulled = false; y.extra.push(m); m.rotation.order = "YZX"; y.moving.push((time) => { const u = ((time + 9) % 30) / 30, x = -700 + u * 1500, d = Math.max(0, 1 - Math.abs(x - 20) / 420), dip = d * d * (3 - 2 * d); m.position.set(x, 112 - dip * 90 + Math.sin(time * 1.7) * 1.2, 128); m.rotation.set(Math.sin(time * 1.3) * 0.16, 0, x < 20 ? -0.12 * dip : 0.24 * dip); });
 }
 
-const LOOK = { from: [1, 0.3, -0.1] as [number, number, number], key: "#ffd29a", power: 4.8, sky: "#d6e0ff", ground: "#b8a08c", fill: 1.75, haze: "#ffd6b0", hazeFrom: 150, hazeTo: 950, top: "#5fa4ea", mid: "#ffc9a3", horizon: "#ffecc0", low: "#f0c8a8", clouds: 0.8, edge: "#ffd2a4", edgePower: 1 };
+const LOOK = { from: [1, 0.3, -0.1] as [number, number, number], key: "#ffd29a", power: 4.2, sky: "#d6e0ff", ground: "#b8a08c", fill: 1.75, haze: "#ffcfae", hazeFrom: 150, hazeTo: 950, top: "#4a90e2", mid: "#f8b0b4", horizon: "#ffe2a6", low: "#f0c8a8", clouds: 0.8, edge: "#ffd2a4", edgePower: 1 };
 
 export const airport: Site = {
   look: () => ({ mood: "day", light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: "#4a5270", lamp: "#ffe2b0" }, fence: "#6a7398", tyres: ["#ffffff", ORANGE],
