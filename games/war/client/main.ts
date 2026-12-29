@@ -1,3 +1,4 @@
+import { buzz } from "../../../core/client/feel.ts";
 import { roundMusic } from "../../../core/client/round-music.ts";
 import { Admin } from "../../../core/client/admin.ts";
 import { speaker, volume } from "../../../core/client/audio.ts";
@@ -93,7 +94,6 @@ const isHost = () => !!state.players.get(me)?.host;
 const small = (): boolean => Math.min(innerWidth, innerHeight) < 560;
 /** What the mouse is on, or -1. */
 let hover = -1;
-const buzz = (ms: number) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
 const upright = () => innerWidth <= 720 && innerHeight > innerWidth;
 
 if (!watch) room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });

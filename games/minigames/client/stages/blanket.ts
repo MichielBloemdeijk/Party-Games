@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software } from "../../../../core/client/device.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
@@ -278,16 +279,16 @@ export class BlanketStage extends Stage {
       case "dark": night("shut", 0.7); break;
       case "caught": this.caught.add(f.id); play("boo", mine ? 1 : 0.45, 1); this.granny.angry(); this.look = { x: f.x, t: 0.9 };
         // One after the other, and you still see who it is.
-        this.late.push({ t: this.queue, f: () => { F.burst(f.x, HIGH + 1.4, -0.3, 8, "#ffe08a", { speed: 3, up: 4, size: 0.16 }); if (a) { a.flash = 0.38; a.hero.act("hit"); } } }); this.queue += 0.07; if (mine) { F.shake(0.5); navigator.vibrate?.(150); } break;
+        this.late.push({ t: this.queue, f: () => { F.burst(f.x, HIGH + 1.4, -0.3, 8, "#ffe08a", { speed: 3, up: 4, size: 0.16 }); if (a) { a.flash = 0.38; a.hero.act("hit"); } } }); this.queue += 0.07; if (mine) { F.shake(0.5); buzz(150); } break;
       case "feet": {
         const to = this.k.actor([...this.k.state().players].find(([, p]) => Math.abs(p.x - f.x) < 0.3)?.[0] ?? ""), from = a?.x ?? f.x; this.quilt.kick(from, f.n ? f.x : from + Math.cos(f.a) * 0.7); night("rub", near);
-        if (f.n) { night("yelp", mine || to?.id === this.k.me ? 1 : 0.5, 0.85 + Math.random() * 0.4); if (to) { to.hero.act("hit"); to.flash = 0.6; if (to.id === this.k.me) { F.shake(0.3); navigator.vibrate?.(60); } } F.burst(f.x, HIGH + 0.9, 0.7, 14, "#9fdcff", { speed: 3, up: 3.5, size: 0.17, life: 0.7 }); F.ring(f.x, 0.4, 0.9, "#bfeaff", 0.35, HIGH + 0.75); } break;
+        if (f.n) { night("yelp", mine || to?.id === this.k.me ? 1 : 0.5, 0.85 + Math.random() * 0.4); if (to) { to.hero.act("hit"); to.flash = 0.6; if (to.id === this.k.me) { F.shake(0.3); buzz(60); } } F.burst(f.x, HIGH + 0.9, 0.7, 14, "#9fdcff", { speed: 3, up: 3.5, size: 0.17, life: 0.7 }); F.ring(f.x, 0.4, 0.9, "#bfeaff", 0.35, HIGH + 0.75); } break;
       }
       case "heave": {
         // Three good ones in a row: bigger, brighter and higher every time.
         const c = this.k.color(f.id), dir = Math.cos(f.a), x = a?.x ?? f.x; this.quilt.wave(x + dir * 0.7, 0.4, 0.5 + f.n * 0.2);
         F.ring(x + dir * 0.55, 0.35, 0.55 + f.n * 0.3, c, 0.3, HIGH + 0.78); if (mine || f.n === 3) F.burst(x + dir * 0.5, HIGH + 0.95, 0.4, 3 + f.n * 3, c, { speed: 2 + f.n, up: 3 + f.n * 0.6, size: 0.12 + f.n * 0.03, life: 0.5, kind: "stars" });
-        night("coin", mine ? 0.75 : 0.12, 0.7 + f.n * 0.28); if (f.n === 3) { night("toss", near); if (mine) { F.shake(0.1); navigator.vibrate?.(20); } } break;
+        night("coin", mine ? 0.75 : 0.12, 0.7 + f.n * 0.28); if (f.n === 3) { night("toss", near); if (mine) { F.shake(0.1); buzz(20); } } break;
       }
       case "won": { const lost = this.k.actor([...this.k.state().players].find(([, p]) => Math.abs(p.x - f.x) < 0.3)?.[0] ?? ""); night("rub", near, 0.8); night("toss", near); this.quilt.wave(f.x, 0.4, 0.5); if (lost) { lost.hero.act("hit"); lost.flash = 0.5; } F.dust(f.x, 0.3, 5, { color: "#fff1da", y: HIGH + 0.9, speed: 2.4, size: 0.3 }); if (mine || lost?.id === this.k.me) F.shake(0.18); break; }
       case "cat": night("meow", 0.6); break; case "meow": night("meow", 0.7, 1.15); break; case "purr": night("purr", f.id === this.k.me ? 0.8 : 0.3); break;

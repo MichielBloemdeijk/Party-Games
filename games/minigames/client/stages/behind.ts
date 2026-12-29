@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
+import { buzz } from "../../../../core/client/feel.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
@@ -225,7 +226,7 @@ export class BehindStage extends Stage {
     this.coins.count = this.nCoin; this.coins.instanceMatrix.needsUpdate = true; this.gems.count = this.nGem * 2; this.gems.instanceMatrix.needsUpdate = true; for (let i = 0; i < this.gems.count; i++) this.gems.setColorAt(i, this.c.set(i % 2 ? "#ff5fdc" : "#ffc0f6").multiplyScalar(1 + 0.25 * Math.sin(T * 8 + i))); if (this.gems.instanceColor) this.gems.instanceColor.needsUpdate = true; this.nCoin = this.nGem = 0;
 
     // Your heart: slow, faster, and twice as fast when it is time to look.
-    const close = on > this.now && !!me && me.dashCd <= 0 && me.stun <= 0; this.beat += dt * (on > 0 ? (close ? 5.2 : 1.6 + on * 3) : 0.8); if (this.beat > 1) { this.beat = 0; if (on > 0.02) { night("heart", close ? 1 : 0.55, close ? 1.25 : 0.9); if (close) navigator.vibrate?.(35); } }
+    const close = on > this.now && !!me && me.dashCd <= 0 && me.stun <= 0; this.beat += dt * (on > 0 ? (close ? 5.2 : 1.6 + on * 3) : 0.8); if (this.beat > 1) { this.beat = 0; if (on > 0.02) { night("heart", close ? 1 : 0.55, close ? 1.25 : 0.9); if (close) buzz(35); } }
     this.pulse.visible = on > 0.02; if (a) { this.pulse.position.x = a.x; this.pulse.position.z = a.y; } this.pulse.scale.setScalar(0.7 + this.beat * (0.9 + on)); this.pulse.material.color.set(close ? "#e8fbff" : "#5fd0ff"); this.pulse.material.opacity = (on > 0 ? 0.45 + on * 0.6 : 0) * (1 - this.beat);
     if (close && a) {
       // The lantern is small on a phone. An icy ring and two inward arrows mark the same moment.
@@ -296,7 +297,7 @@ export class BehindStage extends Stage {
       case "fooled": night("giggle", near, 1.4); break;
       case "shout": a?.hero.act("throw"); night("hey", mine ? 0.9 : near, 0.9 + ((f.id.charCodeAt(0) + f.id.length) % 5) * 0.12); break;
       case "nothing": play("wall", near * 0.6, 0.6); break;
-      case "caught": night("scream", mine ? 1 : near); play("ko", near * 0.8); F.burst(f.x, 1, f.y, 18, "#b9c8ff", { speed: 5, up: 7, size: 0.17, life: 1 }); F.smoke(f.x, 0.9, f.y, 5, "#cfdcff", { speed: 2, up: 1.6, size: 0.7, life: 0.6, alpha: 0.6 }); if (mine) { this.scare = 0.9; F.shake(0.8); navigator.vibrate?.(250); } break;
+      case "caught": night("scream", mine ? 1 : near); play("ko", near * 0.8); F.burst(f.x, 1, f.y, 18, "#b9c8ff", { speed: 5, up: 7, size: 0.17, life: 1 }); F.smoke(f.x, 0.9, f.y, 5, "#cfdcff", { speed: 2, up: 1.6, size: 0.7, life: 0.6, alpha: 0.6 }); if (mine) { this.scare = 0.9; F.shake(0.8); buzz(250); } break;
     }
     return true;
   }

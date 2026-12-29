@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Admin } from "../../../core/client/admin.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { Session, saved, startSound } from "../../../core/client/session.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { pointed } from "../../../core/client/frame.ts";
@@ -170,7 +171,7 @@ function happened(list: Fx[]): void {
     if (f.k === "fall") tone("fall", 0.9);
     if (f.k === "flare") tone("flare", 0.8);
     if (f.k === "undo") tone("select", 0.4);
-    if (f.k === "turn" && f.id === me && state.phase !== "lobby" && !camp.round.frame && !replay.active) { tone("turn", 0.7); navigator.vibrate?.(60); }
+    if (f.k === "turn" && f.id === me && state.phase !== "lobby" && !camp.round.frame && !replay.active) { tone("turn", 0.7); buzz(60); }
   }
 }
 room.onStateChange(() => { dirty = true; });
