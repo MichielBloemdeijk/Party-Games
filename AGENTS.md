@@ -18,7 +18,8 @@ Party games for a local network: a Node server, and browsers as clients. [How it
 - Open a browser from a script or test with `openBrowser` from `scripts/browser.ts`, also in a script you throw away. Otherwise a game that locks the mouse moves the real cursor of whoever is using the computer.
 
 **Before you say it is done**
-- Run `npm run typecheck` and `npm test`. That includes opening every game in a real browser, with pictures in `test-results/`. Look at them after a visual change.
+- While you work, run only the tests of what you change: `npx vitest run games/<id>`, or `npx vitest run --project rules` for all rules without a browser or a server.
+- Run `npm run typecheck` and `npm test`. It uses about 6 threads. That includes opening every game in a real browser, with pictures in `test-results/`. Look at them after a visual change.
 - `reference.json` fails when the rules play differently. Did you mean to? Then run `npm run record <id>` and commit it. If not, you broke something.
 - Did you change the balance of a game with an `arena.ts`? Check it with `npm run arena <id>`.
 - Did you change the war, or a game that takes part in it? Run `npm run playthrough`.

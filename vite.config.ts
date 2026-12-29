@@ -15,6 +15,8 @@ function flight(): string {
 
 export default defineConfig({
   build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: only ? [`games/${only}/index.html`] : ["index.html", ...games.map((id) => `games/${id}/index.html`)] } },
+  // Otherwise Vite finds some of these late, and then reloads every page that is open.
+  optimizeDeps: { include: ["three", "@colyseus/sdk", ...["environments/RoomEnvironment", "geometries/RoundedBoxGeometry", "geometries/TeapotGeometry", "loaders/GLTFLoader", "utils/BufferGeometryUtils", "utils/SkeletonUtils"].map((f) => `three/examples/jsm/${f}.js`)] },
   plugins: [{
     name: "game-pages",
     transformIndexHtml: { order: "post", handler: (html, page) => (/^(games\/[^/]+\/)?index\.html$/.test(page.filename.replaceAll("\\", "/").replace(`${process.cwd().replaceAll("\\", "/")}/`, "")) ? html.replace("<head>", () => `<head>${flight()}`) : html) },

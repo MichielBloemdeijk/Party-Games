@@ -11,6 +11,7 @@ import { rngFrom } from "../core/shared/random.ts";
 import type { Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
 import minigames from "../games/minigames/game.ts";
+import { freePort } from "../scripts/site.ts";
 
 // Before a game that is new for somebody, everybody practises until they are ready.
 const LIMIT = 40, dt = 1 / 60;
@@ -210,7 +211,7 @@ describe("on the server", async () => {
   const file = join(process.env.SAVE_DIR, "practice.json");
   const { askers, ask, hear, outbox } = await import("../core/server/room.ts");
   let server: ColyseusTestServer, heard: RoundReport[] = [], sent: Report[] = [];
-  beforeAll(async () => { const { default: app } = await import("../core/server/app.ts"); await app.listen(2700 + (process.pid % 90)); server = new ColyseusTestServer(app as any); askers.set("test", (r) => heard.push(r)); outbox.send = (r) => { sent.push(r); }; });
+  beforeAll(async () => { const { default: app } = await import("../core/server/app.ts"); await app.listen(await freePort()); server = new ColyseusTestServer(app as any); askers.set("test", (r) => heard.push(r)); outbox.send = (r) => { sent.push(r); }; });
   beforeEach(() => { heard = []; sent = []; forget(); rmSync(file, { force: true }); });
   afterAll(async () => { await server.shutdown(); rmSync(process.env.SAVE_DIR!, { recursive: true, force: true }); });
   const until = async (ok: () => unknown) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 25)); expect(!!ok()).toBe(true); };

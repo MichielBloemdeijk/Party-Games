@@ -53,7 +53,7 @@ function clashes(list: Tri[], near: number): string[] {
       if (Math.abs(t.n.x * (x + 0.5) * S + t.n.y * (y + 0.5) * S + t.n.z * (z + 0.5) * S - t.d) > S * 0.88) continue;
       const k = `${x},${y},${z}`, cell = grid.get(k); if (!cell) { grid.set(k, [t]); continue; }
       for (const o of cell) {
-        if (alike(o.c, t.c) || o.n.dot(t.n) < 0.9995 || Math.abs(o.n.dot(t.at) - o.d) > near || Math.abs(t.n.dot(o.at) - t.d) > near) continue;
+        if (o.n.dot(t.n) < 0.9995 || Math.abs(o.n.dot(t.at) - o.d) > near || Math.abs(t.n.dot(o.at) - t.d) > near || alike(o.c, t.c)) continue;
         const oid = (o as Tri & { id?: number }).id!, key = `${oid},${id}`; if (done.has(key)) continue; done.add(key);
         const m = shared(o, t); if (m > 1e-4) { const w = `${o.c} / ${t.c} looks ${[t.n.x, t.n.y, t.n.z].map((v) => v.toFixed(1))}`, w2 = `${w} at ${t.at.toArray().map((v) => v.toFixed(2))}`; const had = [...out.keys()].find((q) => q.startsWith(w)); out.set(had ?? w2, (out.get(had ?? w2) ?? 0) + m); }
       }
