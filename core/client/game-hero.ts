@@ -163,23 +163,31 @@ export class Winner {
       seen.add(p.id);
       // Whoever stands first in a row brings the step along for all of them.
       const f = this.figure(p, s.place, i % columns ? 0 : s.wide, s.size, STEPS[s.place] + back * this.back * s.size);
-      if (s.place === 1) this.dance(f, x, z, i, dt); else this.stand(f, x, z - 0.12, side, dt);
+      if (s.place === 1) this.dance(f, x, z, i, dt); else this.stand(f, x, z - 0.12, side, s.place, dt);
       if (f.step) f.step.position.x = s.x - x;
     });
   }
   /** Jumps for joy: stretched in the air and flat when it lands. */
   private dance(f: Figure, x: number, z: number, i: number, dt: number): void {
-    const t = this.t - f.born + i * 0.13, k = (t % BEAT) / BEAT, up = Math.sin(k * Math.PI), land = Math.max(0, 1 - Math.min(k, 1 - k) * 9), pop = Math.min(1, t / 0.3), turn = (t % 4.2) / 0.55, rise = Math.min(1, t / 0.22), s = f.size * (1 - (1 - pop) ** 3), o = f.body.obj;
-    f.body.pose({ ...still, dt: dt * 1.25, aim: Math.PI / 2 + Math.sin(t * Math.PI / BEAT / 2) * 0.45 + (t > 2 && turn < 1 ? turn * turn * (3 - 2 * turn) * Math.PI * 2 : 0), cheer: true });
-    const tall = 1 + up * 0.07 - land * 0.17, wide = 1 - up * 0.04 + land * 0.12;
-    f.root.position.set(x, 0, z); o.position.y = f.high * rise + up * 0.3 * f.size; o.scale.set(s * wide, s * tall, s * wide); o.rotation.z = Math.sin(t * Math.PI / BEAT) * 0.06;
+    const t = this.t - f.born + i * 0.13, k = (t % BEAT) / BEAT, cycle = t % 4.2, turn = cycle / 0.55;
+    const pop = Math.min(1, t / 0.3), rise = Math.min(1, t / 0.22), s = f.size * (1 - (1 - pop) ** 3), o = f.body.obj;
+    // A double take, a big leap, then smaller hops as the scores come in.
+    const expression = t < 0.36 ? "surprise" : cycle < 1.54 ? "victory" : cycle > 3.67 ? "wink" : "joy";
+    f.body.pose({ ...still, dt: dt * 1.25, aim: Math.PI / 2 + Math.sin(t * Math.PI / BEAT / 2) * 0.45 + (t > 2 && turn < 1 ? turn * turn * (3 - 2 * turn) * Math.PI * 2 : 0), cheer: true, expression });
+    const energy = 0.46 + 0.54 * Math.max(0, Math.min(1, 3.1 - t)), up = 4 * k * (1 - k) * energy;
+    const land = Math.max(0, 1 - Math.min(k, 1 - k) * 7) * energy;
+    const tall = 1 + up * 0.07 - land * 0.17, wide = 1 / Math.sqrt(tall);
+    f.root.position.set(x, 0, z); o.position.y = f.high * rise + up * 0.3 * f.size; o.scale.set(s * wide, s * tall, s * wide); o.rotation.z = Math.sin(t * Math.PI / BEAT) * 0.095 * energy;
     if (f.step) f.step.scale.y = f.high * rise;
   }
-  /** Second and third: happy, but not that happy. */
-  private stand(f: Figure, x: number, z: number, i: number, dt: number): void {
+  /** A brief droop on the bottom step, then everybody cheers together. */
+  private stand(f: Figure, x: number, z: number, i: number, place: number, dt: number): void {
     const t = this.t - f.born, pop = Math.min(1, t / 0.3), rise = 1 - (1 - Math.min(1, t / 0.3)) ** 3, s = f.size * (1 - (1 - pop) ** 3), o = f.body.obj, hop = Math.max(0, Math.sin(t * (i ? 5 : 6.5))) * (i ? 0.03 : 0.08);
-    f.body.pose({ ...still, dt: dt * (i ? 0.9 : 1.3), aim: Math.PI / 2 + (this.only > 1 ? 0 : i ? 0.35 : -0.35) + Math.sin(t * 1.7 + i) * 0.12, cheer: i === 0 || t < 1.6 });
-    f.root.position.set(x, 0, z); o.position.y = f.high * rise + hop; o.scale.setScalar(s); o.rotation.z = Math.sin(t * 3 + i) * 0.025;
+    const miss = place === 3 && t < 1 && this.only === 1, sigh = miss ? Math.sin(t * Math.PI) : 0;
+    const cheer = !miss && t < 2.8;
+    f.body.pose({ ...still, dt: dt * (i ? 0.9 : 1.3), aim: Math.PI / 2 + (this.only > 1 ? 0 : i ? 0.35 : -0.35) + Math.sin(t * 1.7 + i) * 0.12,
+      cheer, expression: miss ? "sad" : cheer ? (place === 2 && t < 0.7 ? "wink" : "joy") : "calm" });
+    f.root.position.set(x, 0, z); o.position.y = f.high * rise + (cheer ? hop : 0); o.scale.set(s * (1 + sigh * 0.035), s * (1 - sigh * 0.07), s); o.rotation.z = Math.sin(t * 3 + i) * 0.025;
     if (f.step) f.step.scale.y = Math.max(0.01, f.high * rise);
   }
   /** Gold, turned out of one piece, above the head of the winner. */

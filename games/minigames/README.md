@@ -89,6 +89,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/stages/<id>.ts` | How one minigame looks. It only reads the state, so it can be replaced without touching the rules |
 | `client/models.ts` | The models in the arenas, made by `art/models/minigames.py` ([how](../../art/models/README.md)). A stage draws simple shapes until they are here |
 | `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
+| `client/hero.ts`, `client/stages/curtain.ts` | The eyes and mouth react to a hit, a throw or a fall. A stage can set `pose.expression` for a special moment, such as the winner's first jump |
 | `spec.ts`, `view` | Where the camera is. `upright` and `wide` say how it looks down on a phone that is held upright, and how much of the arena fits in the part that the screen kit leaves free |
 | `client/finale.ts` | Stands still for a moment at the end of a round, and then slow motion. After that the winner is on the stand of the screen kit |
 | `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
