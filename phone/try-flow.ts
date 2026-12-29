@@ -19,14 +19,14 @@ const shot = (p: Page, n: string) => p.screenshot({ path: `test-results/flow-${n
 
 const host = await open("host", `${at}/?as=ann`);
 await shot(host, "1-front");
-await host.getByRole("button", { name: "Host" }).click();
+await host.getByRole("button", { name: "Host", exact: true }).click();
 await host.locator(".code").waitFor();
 const code = (await host.locator(".code").textContent())!;
 await shot(host, "2-code");
 const bob = await open("bob", `${at}/?as=bob`, { ...phone, viewport: { width: 360, height: 760 } });
-await bob.getByRole("button", { name: "Join" }).click(); await bob.locator("input").fill(code.toLowerCase());
+await bob.getByRole("button", { name: "Join", exact: true }).click(); await bob.locator("input").fill(code.toLowerCase());
 await shot(bob, "3-join");
-await bob.getByRole("button", { name: "Join" }).click();
+await bob.getByRole("button", { name: "Join", exact: true }).click();
 await until("bob is in and waits", async () => (await bob.locator("#shell").innerText()).toLowerCase().includes("you are in"));
 await until("the host sees one friend", async () => (await host.locator("#shell").innerText()).includes("1 friend"));
 await shot(bob, "4-waits");

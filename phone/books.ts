@@ -57,10 +57,12 @@ export class Books {
   meet(link: number, code: unknown, book: unknown): void {
     if (typeof code !== "string" || !code) return;
     const id = playerId(code), known = this.books.get(id), theirs = clean(book), all = known ? mix(theirs, known) : theirs;
-    this.books.set(id, all); this.at.set(id, { link, code }); this.boards_ = null;
-    if (!known) return;
+    // Matches that somebody lost, with a new icon or phone, are also in the books of the others who were there.
+    const lost = [...this.books.values()].flatMap((b) => b.matches).filter((m) => !all.matches.some((n) => n.uid === m.uid) && m.result.players.some((p) => p.id === id)), full = lost.length ? mix(all, { matches: lost }) : all;
+    this.books.set(id, full); this.at.set(id, { link, code }); this.boards_ = null;
+    if (!known && !lost.length) return;
     const has = Object.fromEntries(Object.entries(all.has).filter(([k, a]) => theirs.has[k]?.times !== a.times || theirs.has[k].earned !== a.earned)), had = new Set(theirs.matches.map((m) => m.uid));
-    this.give(link, code, { ...all, has, matches: all.matches.filter((m) => !had.has(m.uid)) });
+    this.give(link, code, { ...full, has, matches: full.matches.filter((m) => !had.has(m.uid)) });
   }
   gone(link: number): void { for (const [id, a] of this.at) if (a.link === link) this.at.delete(id); this.boards_ = null; }
   private of(id: string): Book { let b = this.books.get(id); if (!b) this.books.set(id, b = empty()); return b; }

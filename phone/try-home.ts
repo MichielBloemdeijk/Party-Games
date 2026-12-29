@@ -1,0 +1,24 @@
+// npx tsx phone/try-home.ts : an iPhone with an icon on the home screen. It has only the cookies of Safari, and still is the same person. It joins from the list, and the game stays out of the notch.
+import type { Page } from "playwright-core";
+import { openBrowser } from "../scripts/browser.ts";
+const at = process.env.AT ?? "http://localhost:8200", b = (await openBrowser())!, t0 = Date.now(), check = (what: string, ok: boolean, more: unknown = "") => { console.log(((Date.now() - t0) / 1000).toFixed(1), ok ? "ok  " : "FAIL", what, more); if (!ok) process.exitCode = 1; };
+const phone = { viewport: { width: 852, height: 393 }, hasTouch: true, isMobile: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1" };
+const inside = (p: Page) => p.frames().find((f) => f !== p.mainFrame() && f.parentFrame() === p.mainFrame());
+const who = (p: Page) => p.evaluate(() => { const code = localStorage.getItem("player")!; return { code, name: localStorage.getItem("name"), has: JSON.stringify(JSON.parse(localStorage.getItem(`book:${code}`) ?? "{}").has ?? {}) }; });
+const safari = await b.newContext(phone), one = await safari.newPage();
+await one.goto(at); await one.evaluate(() => { const code = localStorage.getItem("player")!, has: Record<string, object> = {}; for (let i = 0; i < 150; i++) has[`${["splat", "crumble", ""][i % 3]}/thing-${i}`] = { times: i + 1, earned: i % 2 ? "2026-12-29T10:00:00.000Z" : "" }; localStorage.setItem("name", "Zoë é"); localStorage.setItem(`book:${code}`, JSON.stringify({ name: "Zoë é", has })); });
+await one.reload(); await one.getByRole("button", { name: "Full screen" }).click(); await one.screenshot({ path: "test-results/home-help.png" });
+const before = await who(one), home = await b.newContext(phone); await home.addCookies(await safari.cookies()); await safari.close();
+const host = await (await b.newContext({ ...phone, userAgent: "Android" })).newPage(); await host.goto(at); await host.evaluate(() => localStorage.setItem("name", "Jip")); await host.getByRole("button", { name: "Host", exact: true }).click(); await host.locator(".code").waitFor();
+const app = await home.newPage(), c = await home.newCDPSession(app); await c.send("Emulation.setSafeAreaInsetsOverride" as any, { insets: { top: 0, left: 59, right: 59, bottom: 21 } } as any);
+await app.goto(at); const after = await who(app), sort = (s: string) => JSON.stringify(Object.entries(JSON.parse(s)).sort());
+check("the same player with the same name", after.code === before.code && after.name === before.name, after.name); check("all 150 achievements came along", sort(after.has) === sort(before.has));
+await app.getByRole("button", { name: "Join", exact: true }).click(); await app.getByRole("button", { name: "Join Jip" }).waitFor({ timeout: 6000 }); await app.screenshot({ path: "test-results/home-join.png" });
+await host.getByRole("button", { name: "Pick a game" }).click(); await host.waitForTimeout(2500); await inside(host)!.evaluate(() => { location.href = "/splat"; });
+await app.getByRole("button", { name: "Join Jip" }).click();
+for (let i = 0; i < 200 && !(await inside(app)?.evaluate(() => (window as any).splat?.state?.players?.size > 1).catch(() => false)); i++) await app.waitForTimeout(100);
+check("joined without a code", !!await inside(app)?.evaluate(() => (window as any).splat?.state?.players?.size > 1));
+const safe = await inside(app)!.evaluate(() => ["top", "right", "bottom", "left"].map((s) => document.documentElement.style.getPropertyValue(`--safe-${s}`)).join(" "));
+check("the game knows about the notch", safe === "0px 59px 21px 59px", safe); await app.waitForTimeout(1500); await app.screenshot({ path: "test-results/home-game.png" });
+const m = await (await fetch(`${at}/manifest.webmanifest`)).json() as { icons: { src: string }[] }; check("icons are there", (await Promise.all([...m.icons.map((i) => i.src), "/icons/180.png"].map(async (i) => (await fetch(at + i)).ok))).every(Boolean));
+await b.close();

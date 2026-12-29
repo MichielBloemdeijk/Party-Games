@@ -22,6 +22,8 @@ A website where the browser of one player is the server. Nobody installs anythin
 **Achievements, matches and leaderboards.** Everybody has a book on their own phone (`book.ts`, in localStorage): what they earned, their last 300 matches, and what they practised. A page shows its book to whoever hosts, and gets back what is new. `books.ts` gives the same answers as the database of the server, from the books of the people who are here now. So the leaderboard compares only them. Clearing the data of the browser throws the book away.
 - `npx tsx phone/try-books.ts` gives made-up evenings to both, and checks that every answer is the same. `phone/try-own.ts` does it with real pages.
 
+**Full screen on an iPhone.** Safari has that only for videos. An icon on the home screen (`manifest.webmanifest`) opens without the bars of Safari, but it is a browser of its own with empty storage. Only cookies are copied when somebody makes the icon, so `moving.ts` keeps who you are and what you earned in cookies too. Scanning a code still opens Safari, so the Join page lists the games that are open on this network (`/near`). `safe.ts` tells the games inside the frame where the notch is. `npx tsx phone/try-home.ts` checks all of this, but not on a real iPhone.
+
 **What does not work yet**
 - The game waits while the phone that hosts is locked or shows another app.
 - Ship. It saves to files of its own.

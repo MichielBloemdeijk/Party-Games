@@ -2,7 +2,9 @@
 // ?host=CODE has the game itself (in a worker), and ?join=CODE talks to the phone that does.
 import { ANSWER, ASK, CLOSE, DATA, GO, KEEP, MINE, OPEN, OPENED, WAIT, json, pack, parse, unpacker, type Packet } from "./frames.ts";
 import { reach, receive, type Link } from "./link.ts";
-import { playerCode } from "../core/client/player.ts";
+import { pack as packCookies } from "./moving.ts";
+import { playerCode, saved } from "../core/client/player.ts";
+import { useSafe } from "./safe.ts";
 import { readBook, writeBook, type Book } from "./book.ts";
 
 const q = new URLSearchParams(location.search), hosting = q.has("host"), joining = q.get("join") ?? "";
@@ -17,6 +19,8 @@ export interface LinkNews { up?: boolean; why?: string; guests?: number; go?: st
 /** What a page inside this one uses: a round of another game, or a visit. It has a connection only through us. */
 interface Net { up(): Promise<unknown>; send(what: number, id: number, body: Uint8Array): void; next(): number; me: { code: string }; answers: Map<number, (p: Packet) => void>; sockets: Map<number, { take(p: Packet): void; end(code: number, reason: string): void; gone(): boolean }> }
 const around = ((): Net | null => { try { return window.parent === window ? null : (window.parent as { partyNet?: Net }).partyNet ?? null; } catch { return null; } })();
+
+if (around) useSafe(); else packCookies(playerCode, readBook(playerCode));
 
 if (around || hosting || joining) {
   let link: Link | null = null, trying: Promise<Link> | null = null, last = 0;
@@ -33,7 +37,7 @@ if (around || hosting || joining) {
   const me = around?.me ?? { code: "" }, showBook = (by: Net["send"]) => by(MINE, 0, json({ code: playerCode, book: readBook(playerCode) }));
   const upHere = (): Promise<Link> => trying ??= start().then((l) => {
     link = l;
-    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else if (p.what === GO) tell(parse<LinkNews>(p.body)); else if (p.what === KEEP) { const { code, news } = parse<{ code: string; news: Partial<Book> }>(p.body); writeBook(code, news); } else if (p.what === WAIT) tell({ wait: parse<number>(p.body) }); else { const s = sockets.get(p.id); if (s?.gone()) { sockets.delete(p.id); send(CLOSE, p.id, json({ code: 1001, reason: "" })); } else s?.take(p); } });
+    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else if (p.what === GO) tell(parse<LinkNews>(p.body)); else if (p.what === KEEP) { const { code, news } = parse<{ code: string; news: Partial<Book> }>(p.body); writeBook(code, news); if (code === playerCode) packCookies(code, readBook(code)); } else if (p.what === WAIT) tell({ wait: parse<number>(p.body) }); else { const s = sockets.get(p.id); if (s?.gone()) { sockets.delete(p.id); send(CLOSE, p.id, json({ code: 1001, reason: "" })); } else s?.take(p); } });
     me.code = playerCode; showBook(sendHere); tell({ up: true });
     l.onClose = () => { link = null; trying = null; tell({ up: false, why: "the connection broke" }); for (const s of [...sockets.values()]) s.end(1006, ""); };
     return l;
@@ -128,7 +132,7 @@ async function host(): Promise<Link> {
     links.set(id, l); share(l, WAIT, wait); go(l); count();
     l.onData = (data) => worker.postMessage({ from: id, data }, [data]);
     l.onClose = () => { links.delete(id); count(); worker.postMessage({ from: id, gone: true }); };
-  }, () => {}, () => { q.set("host", ""); location.search = String(q); });
+  }, () => {}, () => { q.set("host", ""); location.search = String(q); }, saved("name"));
   // A phone stops a page that nobody sees, so the games wait. A computer goes on, and there the host may well look at something else.
   const phone = matchMedia("(pointer: coarse)").matches, look = () => { if (phone) worker.postMessage({ away: document.hidden }); };
   document.addEventListener("visibilitychange", look);

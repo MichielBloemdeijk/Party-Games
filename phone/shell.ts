@@ -4,6 +4,7 @@ import { $, el } from "../core/client/dom.ts";
 import { qrImage } from "../core/client/qr.ts";
 import type { LinkNews } from "./net.ts";
 import "../core/client/zoom.ts";
+import { tellSafe } from "./safe.ts";
 
 const q = new URLSearchParams(location.search), hosting = q.has("host"), joining = q.get("join") ?? "", as = q.get("as");
 const own = window as { partyGo?: (to: string) => void; partyAddress?: string; partyNet?: { up(): Promise<unknown> }; partyNews?: LinkNews[] };
@@ -13,6 +14,7 @@ const hear = (f: (n: LinkNews) => void): void => { own.partyNews?.forEach(f); ad
 interface Last { code: string; place: string; at: number }
 const last = (): Last | null => { try { const l = JSON.parse(localStorage.getItem("party-last") ?? "null") as Last | null; return l && Date.now() - l.at < 2 * 3600_000 ? l : null; } catch { return null; } };
 const remember = (code: string, place: string): void => { try { localStorage.setItem("party-last", JSON.stringify({ code, place, at: Date.now() } satisfies Last)); } catch { /* private browsing */ } };
+tellSafe();
 const root = $("shell"), CODE = /^[A-Z2-9]{6}$/;
 
 /** The games themselves. Every page in here uses our connection, see net.ts. */
@@ -34,15 +36,33 @@ function front(): void {
   show(false, el("h1", { className: "fat" }, "Party Games"), el("p", {}, "One phone has the game. Everybody else plays along in their browser."),
     el("div", { className: "row" }, big("Host", () => go({ host: "" }), true), big("Join", ask)),
     last() && big("Go on with your last game", () => go({ host: last()!.code })),
-    el("p", {}, "Whoever hosts keeps this page open and the screen on."));
+    el("p", {}, "Whoever hosts keeps this page open and the screen on."),
+    /iPhone|iPod/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone ? big("Full screen", icon) : null);
+}
+/** Safari on an iPhone has no full screen for websites, but an icon on the home screen opens without its bars. */
+function icon(): void {
+  show(false, el("h2", { className: "fat" }, "Full screen on an iPhone"), el("ol", {}, el("li", {}, "Tap the share button of Safari: the square with an arrow. It can be behind the three dots."), el("li", {}, "Choose “Add to Home Screen”, and tap Add."), el("li", {}, "Open Party Games with the new icon. Your name and achievements come along.")), big("Back", front, true));
+}
+/** Games that somebody hosts on this network, so that nobody has to type a code. */
+function near(): Element {
+  const list = el("div", { className: "near", role: "status" });
+  const look = async () => {
+    try {
+      const all = await (await fetch("/near")).json() as { code: string; name: string }[];
+      const text = all.map((g) => g.code + g.name).join(); if (list.dataset.is !== text) { list.dataset.is = text; list.replaceChildren(...all.map((g) => big(g.name ? `Join ${g.name}` : g.code, () => go({ join: g.code }), true))); }
+    } catch { /* Then there is still the code. */ }
+    if (list.isConnected) setTimeout(look, 2500);
+  };
+  setTimeout(look); return list;
 }
 function ask(): void {
   const input = el("input", { maxLength: 6, ariaLabel: "The code of the host", autocomplete: "off", spellcheck: false }), wrong = el("p", { role: "status" }, "Ask the host for the code, or scan the square on their phone.");
   input.autocapitalize = "characters";
   const send = () => { const code = input.value.toUpperCase().replace(/\s/g, ""); if (CODE.test(code)) go({ join: code }); else { wrong.textContent = "A code has six letters or numbers, like KPR4XM."; input.focus(); } };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
-  show(false, el("h2", { className: "fat" }, "Which code?"), input, wrong, el("div", { className: "row" }, big("Back", front), big("Join", send, true)));
-  input.focus();
+  show(false, near(), el("h2", { className: "fat" }, "Which code?"), input, wrong, el("div", { className: "row" }, big("Back", front), big("Join", send, true)));
+  // On a phone the keyboard would cover the games in the list.
+  if (!matchMedia("(pointer: coarse)").matches) input.focus();
 }
 
 /** People wait for a game anyway, so in the meantime get what every game needs. */

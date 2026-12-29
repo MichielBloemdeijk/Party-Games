@@ -42,6 +42,10 @@ await Promise.all([
   build({ ...shared, entryPoints: { shell: "phone/shell.ts" }, outdir: `${out}/phone`, format: "iife", external: ["/fonts/*", "*.woff2"] }),
 ]);
 cpSync("phone/shell.html", `${out}/index.html`);
+cpSync("phone/manifest.webmanifest", `${out}/manifest.webmanifest`); mkdirSync(`${out}/icons`); for (const n of [180, 192, 512]) cpSync(`phone/icons/${n}.png`, `${out}/icons/${n}.png`);
+// See phone/safe.ts.
+const safe = (t) => t.replace(/env\(\s*safe-area-inset-(top|right|bottom|left)\s*(,[^()]*)?\)/g, (all, side) => `var(--safe-${side},${all})`);
+for (const f of readdirSync(`${out}/assets`).filter((f) => /\.(css|js)$/.test(f))) { const t = readFileSync(`${out}/assets/${f}`, "utf8"), n = safe(t); if (n !== t) writeFileSync(`${out}/assets/${f}`, n); }
 // What nearly every game needs. Phones get it while people wait for the first one.
 const uses = new Map();
 for (const g of games) for (const [, src] of readFileSync(`${out}/games/${g}/index.html`, "utf8").matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)) uses.set(src, (uses.get(src) ?? 0) + 1);
@@ -49,7 +53,7 @@ const warm = [...[...uses].filter(([, n]) => n > games.length / 2).map(([src]) =
 for (const f of ["index.html", "menu.html", ...readdirSync(`${out}/games`).map((g) => `games/${g}/index.html`)]) {
   const html = readFileSync(`${out}/${f}`, "utf8");
   if (!html.includes("<head>")) throw new Error(`No head in ${f}`);
-  let page = html;
+  let page = f === "index.html" ? html : safe(html);
   // The flight that people see while a page loads is not for a page inside another one. In the page around the games it is, and a phone may need longer.
   if (f !== "index.html") for (const [a, b] of [["if (window !== parent ||", "if ((window !== parent && !parent.document.getElementById(\"games\")) ||"], ['classList.add("up"), 11000)', 'classList.add("up"), 45000)']]) {
     if (!page.includes(a)) throw new Error(`The flight in ${f} is not what it was: ${a}`);

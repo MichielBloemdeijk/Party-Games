@@ -34,11 +34,11 @@ function talker(pc: RTCPeerConnection, send: (s: Signal) => void): (s: Signal) =
 }
 
 /** The phone that has the game. Keeps the door open for as long as the page is. */
-export function receive(code: string, key: string, joined: (l: Link) => void, state: (open: boolean) => void, taken: () => void): void {
+export function receive(code: string, key: string, joined: (l: Link) => void, state: (open: boolean) => void, taken: () => void, name = ""): void {
   const guests = new Map<number, (s: Signal) => void>();
   let wait = 500;
   const open = () => {
-    const ws = new WebSocket(`${meetUrl(code, "host")}&key=${key}`);
+    const ws = new WebSocket(`${meetUrl(code, "host")}&key=${key}&name=${encodeURIComponent(name)}`);
     ws.onopen = () => { wait = 500; state(true); };
     ws.onclose = (e) => { state(false); if (e.code === 4001) return taken(); setTimeout(open, wait); wait = Math.min(10_000, wait * 2); };
     ws.onmessage = (e) => {
