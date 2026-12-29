@@ -47,6 +47,10 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
     case "fuse": view.fuse(f.i, content.world.main.kegFuse); tone("fuse", Math.max(0.15, near)); break;
     case "sack": fx.star(x, 0.5, y, 0.6, "#c8fff4", 0.2); fx.ring(x, y, 0.9, "#5cf2d6", 0.3); tone("loot", (f.id === me ? 0.7 : 0.25) * near); break;
     case "bank": { const p = state.players.get(f.id); if (f.id === me) tone("bank", 0.6); if (p) { const col = TEAM_COLORS[p.team]; fx.ring(p.x, p.y, 1.6, col, 0.45, 0.06, 1.4); view.light(p.x, p.y, 4, "#ffd58a", 1.6, 0.4); } break; }
+    case "load": tone("load", (f.id === me ? 0.7 : 0.35) * near); fx.dust(x, y, 3, { color: C.dust, y: 0.7, alpha: 0.3 }); fx.ring(x, y, 0.9, "#ffd58a", 0.3); break;
+    case "roll": tone("clack", 0.9 * near); fx.dust(x, y, 6, { color: C.dust, alpha: 0.45, size: 0.5, speed: 2 }); break;
+    case "rob": tone(f.id === me ? "loot" : "alarm", f.id === me ? 0.7 : f.team === self?.team ? 0.7 : 0.2 * near); fx.star(x, 0.7, y, 0.7, "#ffe08a", 0.2); fx.ring(x, y, 1.2, TEAM_COLORS[state.players.get(f.id)?.team ?? 0] ?? "#ffffff", 0.4); break;
+    case "unload": tone("bank", 0.5); tone("load", 0.6 * near); fx.ring(x, y, 1.6, TEAM_COLORS[f.team], 0.45, 0.06, 1.4); fx.dust(x, y, 6, { color: C.dust, alpha: 0.4 }); view.light(x, y, 4, "#ffd58a", 1.6, 0.4); break;
     case "full": if (f.id === me) tone("full", 0.5); break;
     case "built": fx.dust(x, y, 9, { color: C.dust, alpha: 0.55, size: 0.6, speed: 2.4 }); fx.ring(x, y, 1, "#ffffff", 0.3); rubble.throw(x, 0.4, y, 4, "#a8703c", { speed: 2.4, up: 3, size: 0.1, life: 1.4 }); tone("built", 0.75 * near); break;
     case "bought": {

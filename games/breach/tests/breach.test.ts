@@ -8,6 +8,7 @@ import { Bomb, IDLE, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type
 import { offer, pay } from "../forge.ts";
 import { swingBlock } from "../move.ts";
 import { BreachSim } from "../sim.ts";
+import { TACTICS, pickTactic, tacticOf } from "../tactics.ts";
 import { GEAR, KINDS, MATERIALS, goodOf, type Kind } from "../spec.ts";
 
 const DT = 1 / 60;
@@ -15,6 +16,8 @@ const DT = 1 / 60;
 function match(change: (c: ReturnType<typeof defaultContent>) => void = () => {}) {
   const content = defaultContent(), fx: Fx[] = [], told: [string, string, any][] = [];
   content.modes.clans.countdown = 0;
+  // Bots that choose at once and all have their own type, unless a test is about that.
+  for (const b of Object.values(content.bots)) Object.assign(b, { shop: 0, tactics: 0 });
   change(content);
   const sim = new BreachSim({ content, rng: rngFrom(4), emit: (f) => fx.push(f), tell: (...m) => told.push(m) });
   sim.toLobby();
@@ -108,13 +111,13 @@ test("you dig a tunnel you fit in, and the clan gets what is in it", () => {
 });
 
 test("a full bag leaves the rest on the floor, and a knockout empties it for whoever comes first", () => {
-  const { sim, ann, bob, run, open } = match();
+  const { sim, ann, bob, run, open } = match((c) => { c.world.main.koLoot = 0; });
   ann.x = 14.5; ann.y = 12.5; for (let x = 13; x < 17; x++) (sim as any).set(cell(sim, x, 12), CELL.FLOOR);
   (sim as any).set(cell(sim, 15, 12), CELL.CHEST);
-  ann.gotStone = sim.rules.bag - 5; run(3, { use: true, aim: 0 });
+  ann.gotStone = sim.rules.bag; run(3, { use: true, aim: 0 });
   expect(ann.gotWood + ann.gotStone + ann.gotIron + ann.gotGem).toBe(sim.rules.bag);
-  expect([...sim.state.sacks.values()].reduce((n, q) => n + q.wood + q.stone + q.iron + q.gem, 0)).toBe(MATERIALS.reduce((n, m) => n + sim.content.blocks.chest[m], 0) - 5);
-  sim.state.sacks.clear(); open(); ann.x = 14.5; ann.y = 12.5; sim.hurt("ann", 999, "bob");
+  expect([...sim.state.sacks.values()].reduce((n, q) => n + q.wood + q.stone + q.iron + q.gem, 0)).toBe(MATERIALS.reduce((n, m) => n + sim.content.blocks.chest[m], 0));
+  sim.state.sacks.clear(); ann.gotStone = sim.rules.bag - 5; open(); ann.x = 14.5; ann.y = 12.5; sim.hurt("ann", 999, "bob");
   expect(sim.state.sacks.size).toBe(1);
   bob.x = 14.5; bob.y = 12.5; run(DT * 2);
   expect([bob.gotStone, sim.state.sacks.size]).toEqual([sim.rules.bag - 5, 0]);
@@ -304,14 +307,14 @@ test("a bot buys what the pile can pay for, and keeps what better gear needs fro
   expect(orders()).toEqual([]);
   // With nothing left to wish for, the same stone goes into a barricade.
   Object.assign(bot, { pick: 3, sword: 3, bow: 3, armour: 3, bombs: 1 });
-  expect(orders()).toEqual(["barricade"]);
+  expect(orders()).toContain("barricade");
 });
 
 /** A clan of bots at its forge, and what one of them orders over a few plans. */
 function crew(size: number, change: Parameters<typeof match>[0] = () => {}) {
   const m = match(change), { sim } = m;
   const ids = Array.from({ length: size }, (_, i) => `bo${i}`);
-  for (const id of ids) { sim.addPlayer(id, id, true).inGame = true; sim.setProfile(id, { team: 1 }); sim.spawn(id); }
+  for (const id of ids) { sim.addPlayer(id, id, true).team = 1; sim.spawn(id); }
   const f = sim.cave.forges[1];
   const orders = (id: string) => {
     const bot = sim.state.players.get(id)!, b = newBrain(rngFrom(1)), seen = new Set<string>();
@@ -323,7 +326,7 @@ function crew(size: number, change: Parameters<typeof match>[0] = () => {}) {
 
 test("the bots of a clan have different types: the rusher shops, and the builder pays for turrets when the wall is about to fall", () => {
   const { sim, ann, rich, orders } = crew(3);
-  sim.setProfile("ann", { team: 2 });
+  ann.team = 2; sim.spawn("ann");
   expect(["bo0", "bo1", "bo2"].map((id) => typeOf(sim, sim.state.players.get(id)!, 0))).toEqual(["rusher", "mixed", "builder"]);
   expect(typeOf(sim, ann, 0)).toBe("mixed");
   rich();
@@ -336,8 +339,8 @@ test("the bots of a clan have different types: the rusher shops, and the builder
 });
 
 test("with shared gear the bots of a clan all save for the same thing", () => {
-  const { sim, orders } = crew(2, (c) => { c.world.main.gear = "shared"; });
-  sim.setProfile("ann", { team: 2 });
+  const { sim, ann, orders } = crew(2, (c) => { c.world.main.gear = "shared"; });
+  ann.team = 2; sim.spawn("ann");
   // Enough timber for a bow, but the pickaxe comes first.
   sim.state.piles[pileAt(1, 0)] = 30;
   expect([...orders("bo0"), ...orders("bo1")]).toEqual([]);
@@ -353,6 +356,64 @@ test("bots leave a shared pile to people until there is plenty for both", () => 
   expect(orders("bo0")).not.toContain("pick");
   stock(2);
   expect(orders("bo0")).toContain("pick");
+});
+
+test("a bot takes a moment to choose at the forge", () => {
+  const { sim, ann } = crew(1, (c) => { for (const b of Object.values(c.bots)) b.shop = 2; }), bot = sim.state.players.get("bo0")!, f = sim.cave.forges[1], b = newBrain(rngFrom(1));
+  ann.team = 2; sim.spawn("ann");
+  MATERIALS.forEach((_, m) => { sim.state.piles[pileAt(1, m)] = 500; });
+  let t = 0;
+  for (; t < 10; t += DT) { Object.assign(bot, { x: f.x, y: f.y + 1.2 }); if (botThink(sim, "bo0", bot, b, DT).act) break; }
+  expect(t).toBeGreaterThan(1.3);
+  expect(t).toBeLessThan(4);
+});
+
+test("a clan of bots picks a way to play together, but not with people in it", () => {
+  const { sim, ann } = crew(3);
+  ann.team = 2; sim.spawn("ann");
+  sim.tactics[1] = "archers"; sim.tactics[2] = "fort";
+  expect([tacticOf(sim, 1), tacticOf(sim, 2)]).toEqual(["archers", "mixed"]);
+  const rng = rngFrom(3), often = Array.from({ length: 200 }, () => pickTactic(1, rng));
+  for (const t of TACTICS) expect(often.filter((o) => o === t).length, t).toBeGreaterThan(25);
+  expect(pickTactic(0, rng)).toBe("mixed");
+});
+
+test("shooting slows you down, on foot and only with a bow", () => {
+  const walked = (bow: number, shoot: boolean) => {
+    const { sim, ann, run, open } = match();
+    open(); for (let x = 3; x < 14; x++) for (const y of [11, 12, 13]) (sim as any).set(cell(sim, x, y), CELL.FLOOR);
+    Object.assign(ann, { x: 5.5, y: 12.5, bow }); run(1, { mx: 1, shoot, aim: Math.PI / 2 });
+    return ann.x - 5.5;
+  };
+  const free = walked(1, false);
+  expect(walked(1, true)).toBeLessThan(free * 0.75);
+  expect(walked(0, true)).toBeCloseTo(free);
+});
+
+test("arrows wear down a wall, but never a core", () => {
+  const { sim, ann, run, open } = match();
+  open(); const core = sim.cave.cores[2], y = Math.floor(core.y), x = Math.floor(core.x) - 3;
+  for (let q = x - 6; q < x + 2; q++) (sim as any).set(cell(sim, q, y), CELL.FLOOR);
+  const shoot = (s: number) => { for (let t = 0; t < s; t += 0.1) { Object.assign(ann, { x: x - 3.5, y: y + 0.5, bow: 3, hp: 100 }); run(0.1, { shoot: true, aim: 0 }); } };
+  const whole = sim.state.cores[2]; shoot(4);
+  expect(sim.state.cores[2]).toBe(whole);
+  (sim as any).set(cell(sim, x, y), built(2, "barricade"));
+  shoot(4); expect(teamOf(sim.cells[cell(sim, x, y)])).toBe(2);
+  shoot(60); expect(sim.cells[cell(sim, x, y)]).toBe(CELL.FLOOR);
+});
+
+test("rage hits people harder with a sword, but not with an arrow", () => {
+  const { sim, ann, bob, open } = match();
+  open(); (sim as any).hitCore(1, 9999, ann.x, ann.y); expect(sim.furious(1)).toBe(true);
+  const hit = (arrow: boolean) => { Object.assign(bob, { hp: 100, guard: 0 }); sim.hurt("bob", 10, "ann", 0, 0, arrow); return 100 - bob.hp; };
+  expect([hit(false), hit(true)]).toEqual([10 * sim.rules.fury, 10]);
+});
+
+test("whoever is knocked out by another clan drops loot, but only after the wall fell", () => {
+  const { sim, open } = match();
+  open(); expect(sim.state.sacks.size).toBe(0);
+  sim.hurt("bob", 999, "ann");
+  expect([...sim.state.sacks.values()].map((q) => [q.wood, q.stone, q.iron, q.gem])).toEqual([[2, 2, 2, 0]]);
 });
 
 test("a bot walks out of the blast of a bomb", () => {

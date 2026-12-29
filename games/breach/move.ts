@@ -1,4 +1,5 @@
 import { CELL, isBuilt, teamOf } from "./cave.ts";
+import { along, type Rail } from "./rails.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
 
@@ -19,6 +20,17 @@ export function swingBlock(p: { x: number; y: number; aim: number }, team: numbe
 export interface Mover {
   x: number; y: number; vx: number; vy: number; mx: number; my: number; aim: number;
   dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean;
+  /** Seconds that they still walk slowly because of a shot. */
+  drawT: number;
+  riding: boolean; rail: number; railV: number;
+}
+/** What somebody needs to know to ride. */
+export interface Track {
+  rails: readonly Rail[];
+  /** Can the cart roll over this piece? */
+  free(n: number): boolean;
+  /** Where the cart stands on it, or null when there is none or somebody is in it. */
+  cart(): number | null;
 }
 export interface MoveWorld {
   rules: Rules;
@@ -27,8 +39,12 @@ export interface MoveWorld {
   solid(x: number, y: number): boolean;
   /** Is this a hazard, that you can only wade through? */
   hazard(x: number, y: number): boolean;
+  /** Do they have a bow? */
+  bow?: () => boolean;
   /** Everybody else who stands here. Nobody can stand in an enemy. */
   others?: () => Iterable<{ x: number; y: number; alive: boolean; inGame: boolean; team: number }>;
+  /** The railway of the clan of the one who moves. */
+  track?: () => Track | null;
   /** The one who moves, and their clan. */
   self?: unknown; team?: number;
 }
@@ -39,23 +55,30 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
   const R = world.rules;
   p.aim = cmd.aim;
   p.dashCd = Math.max(0, p.dashCd - dt);
+  // A tap counts as much as holding the button, so clicking fast doesn't help.
+  p.drawT = cmd.shoot && !world.frozen && world.bow?.() ? R.bowSlowTime : Math.max(0, p.drawT - dt);
   let ix = world.frozen ? 0 : cmd.mx, iy = world.frozen ? 0 : cmd.my;
   const len = Math.hypot(ix, iy);
   if (len > 1) { ix /= len; iy /= len; }
+  const ox = p.x, oy = p.y;
+  if (p.riding && ride(p, cmd, ix, iy, world, dt)) return;
   if (cmd.dash && !world.frozen && p.dashCd <= 0 && p.dashT <= 0) {
     p.dashX = len > 0.1 ? cmd.mx / len : Math.cos(cmd.aim);
     p.dashY = len > 0.1 ? cmd.my / len : Math.sin(cmd.aim);
     p.dashT = R.dashTime;
     p.dashCd = R.dashCooldown;
   }
+  // The dash that took you out of the cart is over, so the next one may take you in.
+  if (p.dashT <= 0 && p.rail < 0) p.rail = 0;
   if (p.dashT > 0) {
     const step = Math.min(dt, p.dashT);
     p.x += p.dashX * R.dashSpeed * step;
     p.y += p.dashY * R.dashSpeed * step;
     p.dashT = p.dashT - dt < 1e-9 ? 0 : p.dashT - dt;
     p.mx = p.dashX * R.speed; p.my = p.dashY * R.speed;
+    if (board(p, world)) return;
   } else {
-    const speed = R.speed * (world.hazard(p.x, p.y) ? R.hazardSpeed : 1), dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), k = d > R.accel * dt ? R.accel * dt / d : 1;
+    const speed = R.speed * (world.hazard(p.x, p.y) ? R.hazardSpeed : 1) * (p.drawT > 0 ? R.bowSpeed : 1), dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), k = d > R.accel * dt ? R.accel * dt / d : 1;
     p.mx += dx * k; p.my += dy * k;
     p.x += (p.mx + p.vx) * dt; p.y += (p.my + p.vy) * dt;
   }
@@ -63,7 +86,46 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
   p.vx *= drag; p.vy *= drag;
   if (Math.abs(p.vx) + Math.abs(p.vy) < 0.01) p.vx = p.vy = 0;
   if (p.dashT <= 0) apart(p, world, dt);
+  // A hard blow in a crowd can go further than the edge of a block in one step. Then only the part of it counts that ends in the open.
+  const inside = (x: number, y: number) => world.solid(Math.floor(x), Math.floor(y));
+  if (inside(p.x, p.y) && !inside(ox, oy)) { if (!inside(p.x, oy)) p.y = oy; else if (!inside(ox, p.y)) p.x = ox; else { p.x = ox; p.y = oy; } }
   collide(p, world);
+}
+
+const spot = { x: 0, y: 0, a: 0 };
+/** Seconds after you jump in before a dash takes you out again, so that one press is not both. */
+const SIT = 0.5;
+/** Whoever dashes into the cart of their clan is in it, and it goes on the way they went. */
+function board(p: Mover, world: MoveWorld): boolean {
+  const track = world.track?.(), s = track?.cart();
+  if (!track || s === null || s === undefined || world.frozen) return false;
+  along(track.rails, s, spot);
+  if (p.rail < 0 || Math.hypot(spot.x - p.x, spot.y - p.y) > 0.6) return false;
+  const way = p.dashX * Math.cos(spot.a) + p.dashY * Math.sin(spot.a);
+  p.riding = true; p.rail = s; p.railV = Math.abs(way) > 0.35 ? Math.sign(way) * world.rules.cartSpeed : 0;
+  p.x = spot.x; p.y = spot.y; p.vx = p.vy = p.mx = p.my = p.dashT = 0; p.dashCd = SIT;
+  return true;
+}
+/** One step in the cart. A shot slows it down as much as somebody who walks, so nobody can roll away and shoot forever. Returns false when they are out of it and walk again. */
+function ride(p: Mover, cmd: Command, ix: number, iy: number, world: MoveWorld, dt: number): boolean {
+  const track = world.track?.(), R = world.rules, push = Math.hypot(ix, iy), out = (): false => { p.riding = false; p.railV = 0; return false; };
+  // Out with a dash, which goes on as any other.
+  if (!track || !track.rails.length) return out();
+  if (cmd.dash && p.dashCd <= 0 && !world.frozen) { p.rail = -1; return out(); }
+  along(track.rails, p.rail, spot);
+  const way = ix * Math.cos(spot.a) + iy * Math.sin(spot.a), clear = Math.abs(way) > 0.35, still = Math.abs(p.railV) < 0.5;
+  // To the side: around a bend it just goes on, and when it stands still you step out.
+  if (push > 0.5 && !clear && still) return out();
+  const want = push <= 0.1 || world.frozen ? 0 : (clear ? Math.sign(way) : Math.sign(p.railV)) * R.cartSpeed * (p.drawT > 0 ? R.bowSpeed : 1), more = R.cartPull * dt;
+  p.railV += Math.max(-more, Math.min(more, want - p.railV));
+  const here = Math.floor(p.rail), low = track.free(here - 1) ? -Infinity : here + 0.5, high = track.free(here + 1) ? Infinity : here + 0.5, to = p.rail + p.railV * dt;
+  // At the end, or at something that an enemy put on the rails, whoever still pushes on walks on.
+  const end = (p.railV < 0 && to <= low) || (p.railV > 0 && to >= high);
+  p.rail = Math.max(Math.min(low, p.rail), Math.min(Math.max(high, p.rail), to));
+  along(track.rails, p.rail, spot);
+  p.mx = (spot.x - p.x) / dt; p.my = (spot.y - p.y) / dt; p.x = spot.x; p.y = spot.y; p.vx = p.vy = 0;
+  if (end) { p.railV = p.mx = p.my = 0; if (push > 0.5) p.riding = false; }
+  return true;
 }
 
 /** Pushes them out of whoever they stand in. A dash goes through everybody. */

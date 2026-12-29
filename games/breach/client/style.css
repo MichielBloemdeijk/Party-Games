@@ -64,6 +64,8 @@ html, body { background: #0b0806; }
 .hp { position: absolute; left: 0; top: 0; width: calc(52 * var(--u)); height: calc(10 * var(--u)); background: #131a44; border: calc(2.5 * var(--u)) solid var(--ink); border-radius: calc(4 * var(--u)); overflow: hidden; }
 .hp > * { position: absolute; inset: 0; transform-origin: left; } .hp u { background: linear-gradient(#fff7 0 34%, #0000 34%) var(--c); } .hp s { background: #fff; }
 .hp.mine { z-index: 1; width: calc(76 * var(--u)); height: calc(14 * var(--u)); } .hp.mine u { background: linear-gradient(#fff7 0 34%, #0000 34%) #5fe36a; } .hp.low u { background: linear-gradient(#fff7 0 34%, #0000 34%) #ff4b3a; } .hp.hit { animation: hp-hit .22s; } @keyframes hp-hit { 40% { scale: 1.25 1.6; } }
+.cart-tag { position: absolute; left: 0; top: 0; padding: calc(1 * var(--u)) calc(8 * var(--u)); background: #131a44; border: calc(2.5 * var(--u)) solid var(--c); border-radius: calc(8 * var(--u)); color: #ffe3a6; font: 700 calc(15 * var(--u)) / 1.2 var(--title); white-space: nowrap; }
+.cart-tag[hidden] { display: none; }
 #pointers { position: fixed; inset: 0; overflow: hidden; pointer-events: none; transition: opacity .25s; }
 .arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; font-family: var(--title); will-change: transform; filter: drop-shadow(0 calc(3 * var(--u)) 0 #0b103055); }
 .arrow > i { position: absolute; width: calc(50 * var(--u)); height: calc(50 * var(--u)); left: calc(-25 * var(--u)); top: calc(-25 * var(--u)); z-index: 1; }

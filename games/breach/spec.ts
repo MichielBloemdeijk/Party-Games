@@ -37,14 +37,21 @@ export const SPEC = {
     healAfter: num(5, 0, 60, "Seconds without damage before you heal"),
     healing: num(8, 0, 200, "Health per second"),
     bag: num(24, 1, 999, "How much you can carry before you have to bring it home"),
+    bagMore: num(12, 0, 999, "How much more you can carry with every better pickaxe"),
+    cartLoad: num(60, 0, 9999, "How much the mine cart of a clan holds. 0 = no carts"),
+    cartSpeed: num(7, 0.5, 30, "How fast a cart rolls, with or without somebody in it"), cartPull: num(16, 1, 200, "How fast it gets there when you ride it"),
+    cartRam: num(25, 0, 500, "Damage to an enemy that you ride into"), cartKnock: num(9, 0, 60),
+    cartThrow: num(4, 0, 100, "How hard a blow has to push you to throw you out of the cart. A sword does, an arrow does not"),
+    cartReach: num(1.6, 0.5, 10, "How close you have to be to put something in the cart, or for an enemy to take it out"),
     bankReach: num(3.4, 1, 50, "How close to your core or forge you put it down"),
-    fury: num(2, 1, 5, "How much harder a clan hits when its core is gone and that of the others still stands"),
+    fury: num(2, 1, 5, "How much harder a clan hits people and buildings when its core is gone and that of the others still stands. Arrows only do that to buildings"),
     lastLives: num(3, 0, 9, "How often they still come back after their core broke"),
     respawn: num(4, 0, 60, "Seconds until you are back, as long as your core stands"),
     guard: num(1.5, 0, 20, "Seconds that nobody can hurt you when you are back. It ends as soon as you strike"),
-    coreHealth: num(24, 1, 2000),
+    coreHealth: num(42, 1, 2000),
     crackHeal: num(35, 0, 1000, "Health for the whole clan that breaks off a third of a core"),
     crackLoot: num(3, 0, 200, "How much of everything falls out of the core with every third"),
+    koLoot: num(2, 0, 200, "How much wood, stone and iron somebody drops who is knocked out by another clan after the wall fell. So a raid that fails pays for the repairs"),
     wallBefore: num(1.3, 0, 5, "Seconds before the wall falls that everybody stands still and looks"),
     wallAfter: num(1.5, 0, 5, "And after that"),
     wallCalm: num(2.9, 0, 20, "Seconds after the fall in which nobody can be hurt"),
@@ -53,15 +60,17 @@ export const SPEC = {
     swingTime: num(0.36, 0.05, 3, "Time between swings of the pickaxe or sword"),
     swingReach: num(1.25, 0.5, 5),
     swingKnock: num(6.5, 0, 40),
-    bowTime: num(0.9, 0.05, 10), arrowSpeed: num(14, 1, 50), arrowRange: num(9, 1, 50),
+    bowTime: num(0.9, 0.05, 10), arrowSpeed: num(14, 1, 50), arrowRange: num(9, 1, 50), arrowKnock: num(0.7, 0, 40), arrowDig: num(0.1, 0, 5, "Part of the damage of an arrow that a building takes. Arrows fly further than those of a turret, so with patience you can shoot a fort to pieces. Never a core"),
+    bowSpeed: num(0.6, 0.1, 1, "How fast you walk while you shoot, as a part of your walking speed. So nobody can run away and shoot forever"), bowSlowTime: num(0.5, 0, 3, "Seconds that a shot slows you down"),
     bombThrow: num(6, 1, 30, "How far you can throw"), bombFuse: num(1.1, 0, 10, "After landing"),
-    bombRadius: num(2.1, 0.5, 10), bombDig: num(9, 0, 200, "Damage to rock and buildings"), bombKnock: num(11, 0, 60),
+    bombRadius: num(2.1, 0.5, 10), bombDig: num(12, 0, 200, "Damage to rock and buildings"), bombCore: num(4, 0, 200, "Damage to a core. Bombs fly over every wall, so with much of this no fort can stop them"), bombKnock: num(11, 0, 60),
     startBombs: num(1, 0, 9),
     kegFuse: num(0.9, 0.05, 10, "Seconds between hitting a keg of powder and the bang"), kegRadius: num(2.7, 0.5, 10), kegDig: num(14, 0, 200, "Damage to rock and buildings"), kegPower: num(55, 0, 500, "Damage to whoever stands next to it, of any clan"),
     swap: num(3, 0, 50, "How many of what you have most of the forge takes for one that you miss. Gems can't be swapped for. 0 turns it off"),
     forgeReach: num(3, 1, 50, "How close to the forge you have to be"),
     buildReach: num(3.5, 1, 50),
-    turretTime: num(0.9, 0.1, 10), turretRange: num(5.5, 1, 30),
+    turretTime: num(0.9, 0.1, 10), turretRange: num(6.5, 1, 30),
+    turretHealth: num(20, 1, 500, "Damage to rock that a turret takes. A swing does as much as the pickaxe is worth"), spikeHealth: num(8, 1, 500, "Every sting takes one"),
     spikeTime: num(0.5, 0.05, 5, "Time between stings"),
     hear: num(6, 0, 40, "How close to the wall the others hear you dig"),
     hazardDamage: num(40, 0, 500, "Per second, for whoever stands in lava. A dash takes you over it"),
@@ -92,6 +101,9 @@ export const SPEC = {
     reaction: num(0.35, 0.02, 3, "Seconds between decisions in a fight"),
     miss: num(0.25, 0, 2, "How badly they aim"),
     idle: num(0.15, 0, 1, "How often they take a break from digging"),
+    lead: num(0.5, 0, 1, "How well they shoot at where somebody is going to be, and not at where they are"),
+    shop: num(1.6, 0, 20, "Seconds they need to choose something at the forge. The next thing on the same visit and a building go faster"),
+    tactics: num(0.6, 0, 1, "How often a clan of bots picks one way to play together: raid at once, build a fort, or shoot from far"),
     raiders: num(0.7, 0, 1, "Part of the bots that attacks. The rest guards the core"),
   },
   classes: { name: text("Dwarf"), about: text("") },
@@ -137,6 +149,8 @@ export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>>
 export type LevelDef = Entry<"levels">;
 export type Good = Entry<"goods">;
 export type Rules = Entry<"world">;
+/** How much somebody with this pickaxe can carry. */
+export const bagSize = (R: Rules, pick: number): number => R.bag + R.bagMore * Math.max(0, pick - 1);
 export const SINGLES: readonly Group[] = ["world", "view"];
 
 /** What the forge has of this kind at this level. */
