@@ -71,6 +71,8 @@ export interface MenuOptions {
   minutes?(mode: never, id: string): number | undefined;
   /** Extra personal settings, below the classes. */
   extra?: Node[];
+  /** Game settings shared by the room, in the host's rules panel. */
+  hostOptions?: Node[];
   /** Opens the explanation of the game. */
   help?(): void;
   /** Where the way out goes, when that is not the main menu. */
@@ -383,6 +385,7 @@ export class Menu {
     this.part("crew", [alone, heads, full], () => { this.parts.crew.box.classList.toggle("many", count > 3); return alone ? [el("b", {}, count ? "Bots" : "Add a bot"), bots()] : []; });
     this.part("rules", [canEdit, pause && unfair, !lobby && !pause, this.sure, self.host, state.rehearse, state.openAdmin, full, state.botLevel, content.bots, heads], () => (!canEdit ? [] : [el("div", { className: "hosting" },
       ...(pause && unfair ? [el("p", { className: "unfair" }, unfair)] : []),
+      ...(this.opts.hostOptions ?? []),
       el("div", {}, el("h3", {}, "Bots"), full && !count ? el("p", { className: "note2" }, "All seats have players") : bots()),
       ...(state.botLevel && Object.keys(content.bots ?? {}).length > 1 ? [el("div", {}, el("h3", {}, "How good they are"), el("div", { className: "seg" }, ...Object.keys(content.bots!).map((id) => el("button", { className: "candy small" + (id === state.botLevel ? " on" : ""), onclick: press(() => act.match({ botLevel: id })) }, botName(content, id)))))] : []),
       ...(self.host && state.rehearse ? [el("div", {}, el("h3", {}, "Practise before a game"), el("div", { className: "seg" }, ...Object.entries(WHEN).map(([id, name]) => el("button", { className: "candy small" + (id === state.rehearse ? " on" : ""), onclick: press(() => act.match({ practice: id })) }, name))))] : []),
