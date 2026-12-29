@@ -210,7 +210,7 @@ export const makeSounds = (render: (rate: number) => Float32Array<ArrayBuffer>, 
 
 const playing = new Set<AudioBufferSourceNode>();
 const variations = new WeakMap<AudioBuffer[], Variations>();
-function sample(versions: AudioBuffer[], gain: number, speed: number, spread: number): boolean {
+function sample(versions: AudioBuffer[], gain: number, speed: number, spread: number, pan = 0): boolean {
   const c = ctx!;
   let choices = variations.get(versions);
   if (!choices) variations.set(versions, choices = new Variations());
@@ -219,8 +219,17 @@ function sample(versions: AudioBuffer[], gain: number, speed: number, spread: nu
   const s = c.createBufferSource(), g = c.createGain();
   s.buffer = versions[index];
   s.playbackRate.value = speed * (1 + (Math.random() * 2 - 1) * spread);
-  g.gain.value = gain;
-  s.connect(g).connect(punchy);
+  s.connect(g);
+  if (pan) {
+    // Match the centre level of a mono source routed directly to the effects bus.
+    const p = c.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    g.gain.value = gain * Math.SQRT2;
+    g.connect(p).connect(punchy);
+  } else {
+    g.gain.value = gain;
+    g.connect(punchy);
+  }
   playing.add(s);
   s.onended = () => playing.delete(s);
   s.start();
@@ -228,9 +237,9 @@ function sample(versions: AudioBuffer[], gain: number, speed: number, spread: nu
 }
 
 /** Pass zero spread for a musical cue that must stay in tune. */
-export function playSound(versions: AudioBuffer[], gain: number, speed = 1, spread = 0.035): void {
+export function playSound(versions: AudioBuffer[], gain: number, speed = 1, spread = 0.035, pan = 0): void {
   if (!punchy || ctx?.state !== "running" || document.hidden || volume.value <= 0 || gain < 0.02 || !versions.length) return;
-  if (sample(versions, gain, speed, spread)) played.count++;
+  if (sample(versions, gain, speed, spread, pan)) played.count++;
 }
 
 const made = new WeakMap<Cue, AudioBuffer[]>();
