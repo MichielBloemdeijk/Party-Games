@@ -45,3 +45,22 @@ export class Dockhand {
     this.wand.end();
   }
 }
+/** Somebody inside the hall who takes what you bring: arms wide open while it comes, and then very happy with it, or covered in it. */
+export class Taker {
+  readonly obj = new THREE.Group(); private who: Person | null = null; private t = -1; private at = { x: 0, y: 0, h: 0, a: 0, side: 1 }; private fell = false;
+  /** The load on this trailer goes into this bay now. */
+  start(C: Country, depot: number, x: number, y: number, ruined: boolean): void {
+    const d = C.depots[depot], k = d?.docks.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a)); if (!k) return;
+    this.t = 0; this.fell = ruined; this.at = { x: k.x - Math.cos(k.a) * 2.7, y: k.y - Math.sin(k.a) * 2.7, h: d.h + 0.72, a: k.a, side: 1 };
+  }
+  update(content: Content, dt: number): void {
+    if (this.t < 0) return; this.t += dt; const t = this.t, grow = Math.min(1, t / 0.14) * (1 - Math.max(0, Math.min(1, (t - 1.72) / 0.14)));
+    if (t > 1.9) { this.t = -1; if (this.who) this.who.body.obj.visible = false; return; }
+    if (!this.who) { this.who = new Person("#ff8a3c", Object.values(content.skins)[0]); this.obj.add(this.who.body.obj); }
+    // It comes in after most of a second. A step back, and it pushes them over when it was in pieces.
+    const w = this.who, a = this.at, got = Math.max(0, t - 0.86), happy = got > 0.16 && !this.fell, back = Math.min(1, got / 0.2), wave = Math.sin(t * 17), size = BIG * 1.05 * grow, over = this.fell ? back * (2 - back) * 1.35 : 0, side = 2.5 + back * 0.9;
+    w.body.obj.visible = true; w.suit.simple(software); w.stand(dt, 0, happy, SIZE);
+    if (!happy) for (const k of [1, -1] as const) w.arm(k, this.fell && got > 0 ? [1, 0.6 + wave * 0.3 * k, 0] : [0.9, 0.35 + wave * 0.18, 0.5], this.fell && got > 0 ? [0.6, 1, 0] : [0.35, 0.8, 0.8]);
+    w.at(M.makeTranslation(a.x - Math.sin(a.a) * side * a.side, a.h + (happy ? Math.abs(Math.sin(t * 10)) * 0.9 : Math.abs(wave) * 0.12), a.y + Math.cos(a.a) * side * a.side).multiply(T.makeRotationY(-a.a)).multiply(T.makeRotationZ(0.55 + over)).multiply(T.makeScale(size, size, size)));
+  }
+}

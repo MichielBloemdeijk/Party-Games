@@ -121,6 +121,9 @@ body.touch .tk-gauge { top: 23%; scale: .85; transform-origin: 0 0; } body.touch
   .tk-stop button { min-height: 0; grid-template: auto auto / calc(84 * var(--u)) 1fr auto; justify-items: start; align-items: center; text-align: left; column-gap: calc(14 * var(--u)); padding: calc(11 * var(--u)) calc(14 * var(--u)) calc(17 * var(--u)); } .tk-stop button .pic { grid-area: 1 / 1 / 3 / 2; width: calc(80 * var(--u)); height: calc(80 * var(--u)); } .tk-stop button em { grid-area: 1 / 3 / 3 / 4; } .tk-stop button b { align-self: end; } .tk-stop button span { grid-area: 2 / 2; align-self: start; font-size: calc(18 * var(--u)); } .tk-stop button.on { translate: 0; } .tk-stop button.free em { font-size: calc(18 * var(--u)); }
   .tk-stop .next { flex-wrap: wrap; justify-content: center; max-width: 92%; box-sizing: border-box; row-gap: calc(4 * var(--u)); font-size: calc(24 * var(--u)); }
 }
+/* Your load goes in right where your thumbs are, so for a moment the buttons are only felt. */
+body.touch.tk-paid #popup { bottom: 10px !important; top: auto !important; }
+body.touch.tk-paid #touch > * { opacity: 0 !important; transition: opacity .12s; } body.touch #touch > * { transition: opacity .3s, scale .15s; }
 /* The silly titles are half of the ending. */
 #gh .gh-line-up .bar small { font-size: max(13px, calc(var(--row) * .4)); color: #fff; text-shadow: 0 0 3px #0b1030, 0 1.5px 0 #0b1030; }
 @media (max-height: 379px) and (orientation: landscape) { body.touch .tk-map { width: 108px; } }
