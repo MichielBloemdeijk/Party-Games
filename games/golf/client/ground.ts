@@ -27,9 +27,9 @@ const CODE = {
   grass: `float wide = 2.7, s = sin((dot(at, vec2(.88, .47)) + (n.r - .5) * 1.1) * 6.2831853 / (wide * 2.)); s = smoothstep(-.22, .22, s); c = mix(base, second, s * .62 + (n.g - .5) * .3); float lane = smoothstep(1.02, .96, A.x) ; c = mix(c, mix(base, second, .85), lane * .8);
     float blade = k.b * .6 + m.b * .4; c *= mix(1., .86 + .28 * blade, fade); c = mix(c, base * .74, smoothstep(.42 + (k.g - .5) * .3, .08, A.x) * .8); h = (blade * .03 + s * .012) * fade; r = .1 - .08 * s;`,
   // Raked: the lines follow the edge, like in a Japanese garden.
-  sand: `float line = sin((A.z + (n.r - .5) * .7 + (m.r - .5) * .12) * 13.); c = mix(second, base, .55 + .45 * line * min(1., A.z * 1.6)); c *= .93 + .14 * mix(.5, k.b, fade); c = mix(c, c * 1.08, smoothstep(.6, .8, n.g)); h = -smoothstep(0., .5, A.z) * .2 + line * .016 * fade * min(1., A.z * 2.); r = .15; c *= 1. - .2 * smoothstep(.3, .0, A.z);`,
+  sand: `float rim = smoothstep(1.9, .9, A.z), line = mix(sin((at.y + sin(at.x * .55 + n.g * 5.) * .55 + (m.r - .5) * .3) * 5.5) * .45, sin((A.z + (n.r - .5) * .7 + (m.r - .5) * .12) * 13.), rim); c = mix(second, base, .55 + .45 * line * min(1., A.z * 1.6)); c *= .93 + .14 * mix(.5, k.b, fade); c = mix(c, c * 1.08, smoothstep(.6, .8, n.g)); h = -smoothstep(0., .5, A.z) * .2 + line * .016 * fade * min(1., A.z * 2.); r = .15; c *= 1. - .2 * smoothstep(.3, .0, A.z);`,
   // Frozen deep below, with white cracks and rime along the edge.
-  ice: `float crack = abs(nz(at * .045 + m.rg * .012).g - .5), web = smoothstep(.02, .004, crack) * smoothstep(.35, .55, n.b + m.r * .3), deep = n.r * .6 + m.g * .4; c = mix(base, second, smoothstep(.3, .7, deep)); c = mix(c, vec3(1.), web * .55); float sweep = smoothstep(.62, .75, nz(at * vec2(.05, .16) + .2).r); c = mix(c, vec3(1.), sweep * .22);
+  ice: `float crack = abs(nz(at * .045 + m.rg * .012).g - .5), web = smoothstep(.022, .005, crack) * smoothstep(.2, .4, n.b + m.r * .3), deep = n.r * .6 + m.g * .4; c = mix(base, second, .25 + .5 * smoothstep(.35, .65, deep)); c = mix(c, vec3(1.), web * .7); float sweep = smoothstep(.62, .75, nz(at * vec2(.05, .16) + .2).r); c = mix(c, vec3(1.), sweep * .1);
     float rime = smoothstep(.75, .0, A.w + (m.r - .5) * .7); c = mix(c, vec3(.95, .985, 1.), rime * .9); h = rime * (.03 + k.b * .02) - web * .008; r = -.62 + rime * .7 + sweep * .15;`,
   // A hill: light at the top, dark at the foot.
   slope: `float s = smoothstep(-.2, .2, sin((along + (n.r - .5) * .8) * 6.2831853 / 1.9)); c = mix(second, base, clamp(low + (s - .5) * .22, 0., 1.)); c *= mix(1., .88 + .24 * (k.b * .6 + m.b * .4), fade); h = (k.b * .03) * fade; c = mix(c, c * 1.35 + .03, smoothstep(.16, .02, low) * .55); r = .08;`,
@@ -83,6 +83,18 @@ function painted(h: Hole, f: Fields, grass: [string, string], L: GroundLook): TH
   fill(f.bunkers, (L.sand ?? ["#f0d794"])[0]); fill(f.rinks, (L.ice ?? ["#c9f0ff"])[0]); g.globalAlpha = 0.8; fill(f.tees, L.tee ?? "#3f6f58"); g.globalAlpha = 1;
   g.strokeStyle = L.arrow ?? "#fff6dc"; g.lineWidth = 0.28; h.cells.forEach((k, i) => { const d = SLOPES[k]; if (!d) return; const m = middle(h, i), s = { x: -d.y, y: d.x }; g.beginPath(); g.moveTo(m.x + s.x * 0.5 - d.x * 0.25, m.y + s.y * 0.5 - d.y * 0.25); g.lineTo(m.x + d.x * 0.25, m.y + d.y * 0.25); g.lineTo(m.x - s.x * 0.5 - d.x * 0.25, m.y - s.y * 0.5 - d.y * 0.25); g.stroke(); });
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; const m = solid({ map }); m.userData.map = map; return m;
+}
+
+/** The same sand and ice for a round patch of `R` metres that somebody puts on the hole. */
+export function patchMaterial(kind: "sand" | "ice", L: GroundLook, R: number): THREE.Material {
+  const [a, b] = L[kind] ?? (kind === "sand" ? ["#f0d794", "#d9b56c"] : ["#bfeaf8", "#8fd0ec"]), code = L.code?.[kind] ?? CODE[kind], offset = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  if (software) return solid({ color: a, roughness: 0.9, ...offset });
+  return patch(solid({ color: "#ffffff", roughness: L.rough ?? 0.88, ...offset }), {
+    key: `golfpatch-${kind}-${R}-${hash(code)}`, uniforms: { noise: noiseUniform, time: clock, base: c3(a), second: c3(b) },
+    head: `${WORLD} ${NOISE} varying vec2 vIn; uniform vec3 base, second; float gH, gR;`, vertex: `${WORLD_AT} vIn = position.xz;`,
+    color: `vec2 at = vAt.xz; float px = length(fwidth(at)), fade = 1. - smoothstep(.02, .085, px), h = 0., r = 0., inside = ${R.toFixed(2)} - length(vIn); vec4 A = vec4(9., -9., inside, inside), n = nz(at * .034), m = nz(at * .21), k = nz(at * 1.15); vec3 c = base; ${code} gH = h; gR = r; diffuseColor.rgb = c;`,
+    rough: "roughnessFactor = clamp(roughnessFactor + gR, .06, 1.);", normal: RELIEF,
+  });
 }
 
 /** The land next to the hole. `code` is GLSL as above: it changes `c`, `h` and `r`, and knows `at`, `d` (metres from the wall), `dry` (metres from where you can lie), `n`, `m`, `k`, `fade`, `time`, `base`, `second` and `third`. */

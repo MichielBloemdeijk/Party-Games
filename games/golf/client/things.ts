@@ -1,71 +1,54 @@
 import * as THREE from "three";
-import { solid } from "../../../core/client/device.ts";
-import { bevel, puck, surface } from "../../../core/client/surface.ts";
-import { BUMPER, CELL, FAN, THIN, WIDE, gustAt, sliderAt, windFrom, type Hole } from "../course.ts";
+import { Clay, ball, hoop, lathe, rod } from "../../../core/client/clay.ts";
+import { bevel, puck } from "../../../core/client/surface.ts";
+import { BUMPER, FAN, THIN, WIDE, gustAt, windFrom, type Hole } from "../course.ts";
 import { BLOCK, MILL, PATCH, SLIDE, WALL, direction, distance, shapeOf, type Thing } from "../things.ts";
+import { patchMaterial } from "./ground.ts";
+import { Obstacles, type ObstacleList } from "./obstacles.ts";
+import type { Place } from "./place.ts";
 
-/** Something on the hole, drawn. `turn` moves it along: the clock of the hole, and how far its wind gets. */
-interface Model { obj: THREE.Group; still?: THREE.Object3D; turn?: (t: number, long: number) => void }
-const glow = (color: string, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
+/** Something on the hole, drawn. `turn` moves it along: the clock of the hole, how much later it is, and how far its wind gets. */
+interface Model { obj: THREE.Group; turn?: (t: number, dt: number, long: number) => void }
+const patches = new WeakMap<Place, Partial<Record<"sand" | "ice", THREE.Material>>>();
+const gusts = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false });
 
-/** Everything has a foot in the colour of whoever put it there, so that you know whom to thank. */
-function model(t: Thing, color: string): Model {
-  const obj = new THREE.Group(), d = direction(t.turn), yaw = -(t.turn * Math.PI) / 4, white = solid({ color: "#fff8ee", roughness: 0.5 }), red = solid({ color: "#ef476f", roughness: 0.5 }), dark = solid({ color: "#262d42", roughness: 0.6 }), own = solid({ color, roughness: 0.45 });
-  const put = (into: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; into.add(o); return o; };
-  const flat = (r: number, m: THREE.Material, y: number) => { const o = put(obj, new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), m, 0, y, 0); o.castShadow = false; return o; };
-  const rim = (r: number, wide = 0.16) => { const o = put(obj, new THREE.RingGeometry(r, r + wide, 44).rotateX(-Math.PI / 2), glow(color), 0, 0.02, 0); o.castShadow = o.receiveShadow = false; };
+/** Like the course drew it itself: the same windmills, kerbs and sand. Everything has a line around its foot in the colour of whoever put it there, so that you know whom to thank. */
+function model(t: Thing, color: string, place: Place): Model {
+  const obj = new THREE.Group(), foot = new Clay(), d = direction(t.turn), yaw = -(t.turn * Math.PI) / 4, flat: [number, number, number] = [Math.PI / 2, 0, 0];
+  const rim = (r: number, wide = 0.07) => foot.add(hoop(r, wide, Math.PI * 2, 44), color, 0, 0.03, 0, { turn: flat, size: [1, 1, 0.5], glow: 1 });
+  const course = (list: ObstacleList): Model => { const o = new Obstacles(list, place); obj.add(foot.bake(), o.obj); o.update(0, 0); return { obj, turn: (time, dt) => o.update(time, dt) }; };
   obj.position.set(t.x, 0, t.y);
   switch (t.kind) {
-    case "bumper": {
-      put(obj, puck(BUMPER, 0.7), solid({ color: "#ff4f86", roughness: 0.35 }), 0, 0.35, 0); rim(BUMPER + 0.05);
-      const ring = put(obj, new THREE.TorusGeometry(BUMPER * 0.72, 0.09, 8, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color("#fff3b0").multiplyScalar(1.5) }), 0, 0.72, 0); ring.castShadow = false;
-      return { obj };
-    }
-    case "mill": {
-      const arms = new THREE.Group(); obj.add(arms); rim(MILL + THIN, 0.09);
-      for (let k = 0; k < 4; k++) { const arm = new THREE.Group(); arm.rotation.y = (k * Math.PI) / 2; arms.add(arm); put(arm, bevel(MILL, 0.36, THIN * 2, 0.04), white, MILL / 2, 0.34, 0); put(arm, bevel(MILL * 0.6, 0.1, 0.62, 0.03), red, MILL * 0.66, 0.56, 0.12); }
-      put(obj, puck(0.42, 1.1, 0.06, 24, 0.34), white, 0, 0.55, 0); put(obj, new THREE.ConeGeometry(0.56, 0.55, 20), own, 0, 1.36, 0);
-      return { obj, turn: (time) => { arms.rotation.y = -(Math.PI / 2) * time; } };
-    }
-    case "sand": {
-      flat(PATCH, surface("sand", { color: "#ecd59a" }), 0.012); rim(PATCH - 0.12, 0.12);
-      return { obj };
-    }
-    case "ice": {
-      flat(PATCH, solid({ color: "#bfeeff", roughness: 0.08, metalness: 0.1 }), 0.012); rim(PATCH - 0.12, 0.12);
-      for (const [x, z, long] of [[-0.5, -0.3, 0.9], [-0.25, 0.05, 0.5], [0.45, 0.6, 0.7]]) { const s = put(obj, new THREE.PlaneGeometry(long, 0.1).rotateX(-Math.PI / 2), glow("#ffffff", 0.85), x, 0.02, z); s.rotation.y = 0.7; s.castShadow = false; }
-      return { obj };
-    }
-    case "boost": {
-      const tile = new THREE.Group(), marks: THREE.Mesh[] = []; tile.rotation.y = yaw; flat(CELL * 0.5, solid({ color: "#3b2f6b" }), 0.012); rim(CELL * 0.5, 0.13); obj.add(tile);
-      const s = new THREE.Shape([[-0.2, -0.55], [0.3, 0], [-0.2, 0.55], [-0.52, 0.55], [-0.02, 0], [-0.52, -0.55]].map(([u, v]) => new THREE.Vector2(u, v)));
-      for (let k = 0; k < 3; k++) { const m = put(tile, new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffe45c", transparent: true }), 0, 0.03, 0); m.castShadow = false; marks.push(m); }
-      return { obj, turn: (time) => marks.forEach((m, k) => { const at = (((time * 1.1 + k / 3) % 1) + 1) % 1; m.position.x = at * 1.3 - 0.6; (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(at * Math.PI); }) };
-    }
+    case "bumper": rim(BUMPER + 0.1, 0.09); return course({ posts: [{ x: 0, y: 0, r: BUMPER, bouncy: true }] });
+    case "mill": rim(0.42, 0.1); return course({ mills: [{ x: 0, y: 0, long: MILL, turn: Math.PI / 2, arms: 4 }] });
+    case "boost": rim(1.2); return course({ boosts: [{ x: 0, y: 0, dx: d.x, dy: d.y }] });
     case "wall": {
-      const w = new THREE.Group(); w.rotation.y = yaw; obj.add(w);
-      put(w, bevel((WALL + THIN) * 2, 0.6, THIN * 2, 0.04), surface("bricks", { color: "#d9694f", size: 0.4 }), 0, 0.3, 0); put(w, bevel((WALL + THIN) * 2 + 0.06, 0.12, THIN * 2 + 0.12, 0.04), own, 0, 0.64, 0);
-      return { obj };
+      foot.add(bevel((WALL + THIN) * 2 + 0.22, 0.05, THIN * 2 + 0.24, 0.02), color, 0, 0.02, 0, { turn: [0, yaw, 0], glow: 0.9 });
+      return course({ walls: [{ ax: -d.x * WALL, ay: -d.y * WALL, bx: d.x * WALL, by: d.y * WALL, nx: 0, ny: 0, r: THIN }] });
     }
     case "block": {
-      const slider = { ax: -d.x * SLIDE, ay: -d.y * SLIDE, bx: d.x * SLIDE, by: d.y * SLIDE, w: BLOCK, h: BLOCK, time: 3.2 }, box = new THREE.Group(), rail = put(obj, bevel(SLIDE * 2, 0.03, 0.2, 0.01), own, 0, 0.015, 0); rail.rotation.y = yaw; rail.castShadow = false; obj.add(box);
-      put(box, bevel(BLOCK, 0.85, BLOCK, 0.09), solid({ color: "#ffb703", roughness: 0.5 }), 0, 0.425, 0);
-      // It looks where it goes.
-      const eyes = [-0.22, 0.22].map((x) => { put(box, new THREE.SphereGeometry(0.19, 14, 10), white, x, 0.86, 0.12); return put(box, new THREE.SphereGeometry(0.1, 10, 8), dark, x, 0.99, 0.18); });
-      return { obj, turn: (time) => { const at = sliderAt(slider, time), v = Math.hypot(at.vx, at.vy) || 1; box.position.set(at.x, 0, at.y); eyes.forEach((e, i) => e.position.set((i ? 0.22 : -0.22) + (at.vx / v) * 0.08, 0.98, 0.14 + (at.vy / v) * 0.08)); } };
+      for (const s of [-1, 1]) foot.add(hoop(0.24, 0.07, Math.PI * 2, 24), color, d.x * SLIDE * s, 0.03, d.y * SLIDE * s, { turn: flat, glow: 1 });
+      return course({ sliders: [{ ax: -d.x * SLIDE, ay: -d.y * SLIDE, bx: d.x * SLIDE, by: d.y * SLIDE, w: BLOCK, h: BLOCK, time: 3.2 }] });
+    }
+    case "sand": case "ice": {
+      const kept = patches.get(place) ?? {}; patches.set(place, kept);
+      const o = new THREE.Mesh(new THREE.CircleGeometry(PATCH, 48).rotateX(-Math.PI / 2), (kept[t.kind] ??= patchMaterial(t.kind, place.ground, PATCH))); o.position.y = 0.012; o.receiveShadow = true;
+      rim(PATCH - 0.03, 0.05); obj.add(o, foot.bake()); return { obj };
     }
     case "fan": {
-      const body = new THREE.Group(), blades = new THREE.Group(), wind: THREE.Mesh[] = []; body.rotation.y = yaw; obj.add(body); rim(FAN + 0.04);
-      put(obj, puck(FAN, 0.22), own, 0, 0.11, 0); put(body, new THREE.CylinderGeometry(0.09, 0.12, 0.6, 10), dark, 0, 0.45, 0);
-      // It leans back, so that you see the blades from above.
-      const head = new THREE.Group(); head.position.set(0.05, 0.95, 0); head.rotation.z = 0.75; body.add(head); head.add(blades);
-      put(head, new THREE.TorusGeometry(0.72, 0.08, 8, 30).rotateY(Math.PI / 2), white, 0, 0, 0); put(head, new THREE.SphereGeometry(0.17, 12, 10), red, 0.06, 0, 0);
-      for (let k = 0; k < 3; k++) { const b = put(blades, bevel(0.07, 0.62, 0.34, 0.03), solid({ color: "#39b6e8", roughness: 0.4 }), 0, 0.33, 0), arm = new THREE.Group(); arm.rotation.x = (k * Math.PI * 2) / 3; blades.add(arm); arm.add(b); }
-      for (let k = 0; k < 9; k++) { const s = put(body, new THREE.PlaneGeometry(1.1, 0.1).rotateX(-Math.PI / 2), glow("#ffffff", 0.5), 0, 0.25, 0); s.castShadow = s.receiveShadow = false; wind.push(s); }
-      let angle = 0, was = 0;
-      return { obj, turn: (time, long) => {
-        const gust = gustAt(time), dt = Math.min(0.1, Math.max(0, time - was)); was = time; angle += dt * (2 + gust * 26); blades.rotation.x = angle;
-        wind.forEach((s, k) => { const at = (((time * 1.7 + k * 0.37) % 1) + 1) % 1; s.position.set(FAN + 0.4 + at * Math.max(0, long - FAN - 0.9), 0.25, ((k % 5) / 4 - 0.5) * 2 * (WIDE - 0.15)); (s.material as THREE.MeshBasicMaterial).opacity = gust * 0.75 * Math.sin(at * Math.PI); s.visible = gust > 0; });
+      // Blue blades mean wind on every course. It leans back, so that you see them from above.
+      const body = new THREE.Group(), head = new THREE.Group(), stand = new Clay(), cage = new Clay(), wings = new Clay(), side = place.kerb.colors[0], n = 9;
+      rim(FAN + 0.06, 0.09); stand.add(lathe([[FAN, 0], [FAN * 0.96, 0.16], [0.3, 0.3], [0.13, 0.42], [0.11, 0.8]], 26), side, 0, 0, 0); stand.add(puck(0.1, 0.06, 0.02, 12), "#ff4f5e", 0.32, 0.27, 0.2);
+      for (const x of [-0.13, 0.13]) cage.add(hoop(0.74, 0.055, Math.PI * 2, 30), "#fffaf0", x, 0, 0, { turn: [0, Math.PI / 2, 0] });
+      for (let k = 0; k < 8; k++) cage.add(rod(0.022, 1.46, 0.022, 6), "#e4e8f2", -0.14, 0, 0, { turn: [(k * Math.PI) / 8, 0, 0] });
+      cage.add(rod(0.2, 0.34, 0.24, 14), side, -0.26, 0, 0, { turn: [0, 0, Math.PI / 2] });
+      for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; wings.add(ball(12), "#22a7ee", 0, Math.cos(a) * 0.36, Math.sin(a) * 0.36, { turn: [a, 0.45, 0], size: [0.05, 0.36, 0.23], top: "#7fd8ff" }); } wings.add(ball(12), "#ffcf3f", 0.06, 0, 0, { size: 0.15 });
+      const blades = wings.bake(), wind = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.045, 1, 3, 6).rotateZ(Math.PI / 2), gusts, n), m = new THREE.Matrix4(), size = new THREE.Vector3(), at = new THREE.Vector3(), none = new THREE.Quaternion(); wind.frustumCulled = false; wind.visible = false;
+      head.position.set(0.03, 1.02, 0); head.rotation.z = 0.75; head.add(cage.bake(), blades); body.rotation.y = yaw; body.add(stand.bake(), head, wind); obj.add(foot.bake(), body); let angle = 0;
+      return { obj, turn: (time, dt, long) => {
+        const gust = gustAt(time); angle += dt * (2 + gust * 26); blades.rotation.x = angle; wind.visible = gust > 0; if (!gust) return;
+        // Streaks that show how far it blows, thin at both ends.
+        for (let k = 0; k < n; k++) { const u = (((time * 1.7 + k * 0.37) % 1) + 1) % 1, s = Math.sin(u * Math.PI) * gust; wind.setMatrixAt(k, m.compose(at.set(FAN + 0.4 + u * Math.max(0, long - FAN - 0.9), 0.28, ((k % 5) / 4 - 0.5) * 2 * (WIDE - 0.15) + Math.sin(u * 7 + k) * 0.06), none, size.set(0.3 + s * 0.8, s, s))); } wind.instanceMatrix.needsUpdate = true;
       } };
     }
   }
@@ -78,22 +61,22 @@ export class Things {
   private key = "";
 
   /** `hole` is the one with these things on it. `fresh` lets them fall down one by one. */
-  show(list: readonly Thing[], key: string, hole: Hole, color: (id: string) => string, fresh: boolean): void {
+  show(list: readonly Thing[], key: string, hole: Hole, place: Place, color: (id: string) => string, fresh: boolean): void {
     if (key === this.key) return;
     this.wipe(); this.key = key;
-    list.forEach((t, i) => { const m = model(t, color(t.by)); this.obj.add(m.obj); this.list.push({ t, m, long: this.wind(t, hole), age: fresh ? -i * 0.09 : 9, kick: 0 }); });
+    list.forEach((t, i) => { const m = model(t, color(t.by), place); this.obj.add(m.obj); this.list.push({ t, m, long: this.wind(t, hole), age: fresh ? -i * 0.09 : 9, kick: 0 }); });
   }
   private wind(t: Thing, hole: Hole): number { const d = direction(t.turn); return t.kind === "fan" ? windFrom(hole, t.x, t.y, d.x, d.y) : 0; }
   /** One thing that you drag around. It is only made again when it looks different. */
-  hold(t: Thing | null, hole: Hole, color: (id: string) => string): void {
+  hold(t: Thing | null, hole: Hole, place: Place, color: (id: string) => string): void {
     if (!t) { if (this.list.length) this.wipe(); return; }
-    this.show([t], `${t.kind} ${t.turn}`, hole, color, false);
+    this.show([t], `${t.kind} ${t.turn} ${hole.cup.x} ${hole.cup.y}`, hole, place, color, false);
     const o = this.list[0]; if (o.t.x !== t.x || o.t.y !== t.y) { o.t = t; o.long = this.wind(t, hole); }
     o.m.obj.position.x = t.x; o.m.obj.position.z = t.y;
   }
   update(t: number, dt: number): void {
     for (const o of this.list) {
-      o.age += dt; o.kick = Math.max(0, o.kick - dt * 4); o.m.turn?.(t, o.long);
+      o.age += dt; o.kick = Math.max(0, o.kick - dt * 4); o.m.turn?.(t, dt, o.long);
       const k = Math.min(1, Math.max(0, o.age / 0.35)), s = k * (1 + Math.sin(k * Math.PI) * 0.35) * (1 + o.kick * 0.3);
       o.m.obj.visible = k > 0; o.m.obj.scale.setScalar(Math.max(0.01, s)); o.m.obj.position.y = (1 - k) * 3;
     }
@@ -104,9 +87,9 @@ export class Things {
     if (o) o.kick = 1;
     return !!o;
   }
-  /** Shapes of the kit are shared, so only what was made here goes. */
+  /** Shapes of a course are shared, but every one of these was made here. */
   wipe(): void {
-    for (const { m } of this.list) { m.obj.removeFromParent(); m.obj.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && /^(Circle|Ring|Torus|Cone|Plane|Shape|Sphere|Cylinder)Geometry$/.test(g.type)) g.dispose(); }); }
+    for (const { m } of this.list) { m.obj.removeFromParent(); m.obj.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); }); }
     this.list = []; this.key = "";
   }
 }

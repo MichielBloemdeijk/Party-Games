@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CELL, PIPE, SLOPES, type Hole, type Point } from "../course.ts";
-import { contour, greenAt, kindAt, ringsOf, shareOf } from "../round.ts";
+import { contour, greenAt, kindAt, poolsOf, ringsOf, shareOf } from "../round.ts";
 
 /** Points of the picture for each unit, and how far it goes on around the hole. */
 const FINE = 3, AROUND = 7;
@@ -26,9 +26,9 @@ export interface Fields {
 
 export function fieldsOf(h: Hole): Fields {
   const x0 = -AROUND, z0 = -AROUND, cols = Math.ceil((h.w + AROUND * 2) * FINE), rows = Math.ceil((h.h + AROUND * 2) * FINE), W = cols / FINE, D = rows / FINE, n = cols * rows;
-  const has = (k: string) => h.cells.some((c) => k.includes(c)), share = (k: string) => (has(k) ? contour(h, (x, y) => Math.min(shareOf(h, k, x, y), greenAt(h, x, y) + 0.3), 0.3) : []);
+  const has = (k: string) => h.cells.some((c) => k.includes(c));
   const teeAt = (x: number, y: number) => box(h, "T", x, y), slopeAt = (x: number, y: number) => box(h, "<>^v", x, y);
-  const rings = ringsOf(h), pools = share("~"), bunkers = share(","), rinks = share("i"), tees = has("T") ? contour(h, teeAt, 0.4) : [], hills = has("<>^v") ? contour(h, slopeAt, 0.4) : [];
+  const rings = ringsOf(h), pools = poolsOf(h, "~"), bunkers = poolsOf(h, ","), rinks = poolsOf(h, "i"), tees = has("T") ? contour(h, teeAt, 0.4) : [], hills = has("<>^v") ? contour(h, slopeAt, 0.4) : [];
   // Where you can lie: the grass without the water.
   const dryRings = pools.length ? contour(h, (x, y) => Math.min(greenAt(h, x, y), 1 - shareOf(h, "~", x, y)), 0.25) : rings;
   const measure = (lines: Point[][], inside: (x: number, z: number) => boolean): Float32Array => {

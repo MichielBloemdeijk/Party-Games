@@ -4,7 +4,7 @@ import type { Course } from "./index.ts";
 export default {
   name: "Unfair Funfair",
   place: "fair",
-  mood: "night", grass: "#c9707c", trim: "#ffd98a",
+  mood: "night", grass: "#6e505e", trim: "#ffd98a",
   holes: {
     "fair-gallery": { name: "Shooting Gallery", map: String.raw`
 /.........\

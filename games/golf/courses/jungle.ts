@@ -4,7 +4,7 @@ import type { Course } from "./index.ts";
 export default {
   name: "Temple of Oops",
   place: "jungle",
-  mood: "day", grass: "#5c9130", trim: "#d9b37a",
+  mood: "day", grass: "#4e7d40", trim: "#d9b37a",
   holes: {
     // Wind along like the snake, or one straight shot through all three holes in the walls.
     "jungle-snake": { name: "Snake Eyes", map: String.raw`

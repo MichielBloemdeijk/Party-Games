@@ -27,14 +27,15 @@ interface Actor { root: THREE.Group; ball: THREE.Mesh; body: ModernBody; suit: W
 export type Pos = (p: Player) => Point;
 
 const paints = new Map<string, THREE.Material>();
-/** The colour of its player, with white spots, so that you see it roll. */
+/** The colour of its player, with a white band and dimples, so that you see it roll. */
 function paint(color: string): THREE.Material {
   let m = paints.get(color); if (m) return m;
-  const c = document.createElement("canvas"); c.width = 128; c.height = 64; const g = c.getContext("2d")!;
-  g.fillStyle = color; g.fillRect(0, 0, 128, 64); g.fillStyle = "#ffffff"; g.fillRect(0, 26, 128, 12);
-  g.fillStyle = "#0002"; for (let y = 4; y < 64; y += 8) for (let x = (y / 8) % 2 ? 4 : 0; x < 128; x += 8) { g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); }
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
-  paints.set(color, (m = solid({ map, roughness: 0.35 }))); return m;
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128; const g = c.getContext("2d")!, dot = (x: number, y: number, r: number, fill: string) => { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, r / Math.max(0.25, Math.sin((y / 128) * Math.PI)), r, 0, 0, 7); g.fill(); };
+  g.fillStyle = color; g.fillRect(0, 0, 256, 128); g.fillStyle = "#ffffff"; g.fillRect(0, 50, 256, 28); g.fillStyle = "#1a1c3055"; g.fillRect(0, 48, 256, 2); g.fillRect(0, 78, 256, 2);
+  // Each dimple is dark at one side and light at the other.
+  for (let r = 1; r < 12; r++) { const y = (r / 12) * 128, n = Math.max(4, Math.round(Math.sin((r / 12) * Math.PI) * 20)); for (let i = 0; i < n; i++) { const x = ((i + (r % 2) / 2) / n) * 256; dot(x, y + 0.9, 3.1, "#ffffff70"); dot(x, y, 2.9, "#14163040"); } }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  paints.set(color, (m = solid({ map, roughness: 0.3 }))); return m;
 }
 
 /** Decides what is where on the screen. It only reads the state of the game and never changes it. */
@@ -59,6 +60,8 @@ export class View {
   /** The hole with everything that people put on it. */
   private full: World["hole"] | null = null; private flat = 0; /** Where the haze begins and ends. */ private haze: [number, number] | null = null; private glide: Point | null = null;
   private world: World | null = null; private key = "";
+  /** The hole after this one. It is made while everybody looks at who won, so that it is there at once. */
+  private next: World | null = null; private rest = 0;
   private focus = new THREE.Vector3(0, 20, 0); private cut = true; private lead = { x: 0, y: 0 };
   private phone = false; private at = new THREE.Vector3(); private axis = new THREE.Vector3(); private roll = new THREE.Quaternion();
   private sphere = new THREE.SphereGeometry(1, 22, 16); private blob = new THREE.MeshBasicMaterial({ color: "#0d1a12", transparent: true, opacity: 0.35, depthWrite: false }); private spot = new THREE.CircleGeometry(1.05, 20).rotateX(-Math.PI / 2);
@@ -78,15 +81,18 @@ export class View {
     if (this.world?.hole !== bare || this.key !== key) {
       const place = placeOf(level);
       if (this.key !== key) { this.studio.set(level.mood, { below: "none", look: place.look, grade: place.grade }); const f = this.scene.fog; this.haze = f instanceof THREE.Fog ? [f.near, f.far] : null; }
-      this.world?.dispose(); this.world = new World(bare, level, { ...LOOKS[level.mood], ...place.look }); this.scene.add(this.world.obj); this.key = key; this.cut = true;
+      const made = this.key === key && this.next?.hole === bare ? this.next : null; if (!made) this.next?.dispose(); this.next = null;
+      this.world?.dispose(); this.world = made ?? new World(bare, level, { ...LOOKS[level.mood], ...place.look }); this.scene.add(this.world.obj); this.key = key; this.cut = true;
     }
+    this.rest = !show && state.phase === "playing" && state.stage === STAGE.over ? this.rest + dt : 0;
+    if (this.rest > 0.9 && !this.next && state.hole + 1 < state.course.split(",").length) this.next = new World(holeOf(content, { course: state.course, hole: state.hole + 1 }), level, { ...LOOKS[level.mood], ...placeOf(level).look });
     // A new hole starts its clock again, and otherwise it only catches up.
     this.clock += dt; if (Math.abs(this.clock - t) > 0.3) this.clock = t; else this.clock += (t - this.clock) * Math.min(1, dt * 5);
     this.fx.amount = content.view.main.particles;
     let near = 99; for (const p of state.players.values()) if (p.inGame && !p.sunk && p.alive) { const at = pos(p); near = Math.min(near, Math.hypot(at.x - hole.cup.x, at.y - hole.cup.y)); }
     this.full = hole; const tint = (id: string) => colorOf(state.players.get(id));
-    this.things.show(show ? [] : read(state.things), show ? "" : `${state.course} ${state.hole} ${state.things}`, hole, tint, state.stage === STAGE.show); this.things.update(this.clock, dt);
-    this.carried.hold(this.placing, bare, tint); this.carried.update(this.clock, dt); this.placingMarks(bare);
+    this.things.show(show ? [] : read(state.things), show ? "" : `${state.course} ${state.hole} ${state.things}`, hole, this.world.place, tint, state.stage === STAGE.show); this.things.update(this.clock, dt);
+    this.carried.hold(this.placing, bare, this.world.place, tint); this.carried.update(this.clock, dt); this.placingMarks(bare);
     this.world.update(this.clock, dt, state.phase === "playing" ? near : 99);
     this.people(state, content, me, pos, pull, dt);
     const self = state.players.get(me);
@@ -117,7 +123,8 @@ export class View {
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i]; gone += Math.hypot(b.x - a.x, b.y - a.y);
       if (gone < next + shift * 0.8) continue; next += 0.8;
-      this.marks.spot(b.x, b.y, 0.15, i > points.length - 3 ? color : hot, 1, { alpha: alpha * (1 - (i / points.length) * 0.45), width: 0.05 });
+      // A ring so small that it is a dot, with a dark edge, so that you see it on snow as well as on grass.
+      this.marks.ring(b.x, b.y, 0.07, i > points.length - 3 ? color : hot, { alpha: alpha * (1 - (i / points.length) * 0.35), width: 0.08 });
     }
     if (bounce) this.marks.ring(bounce.x, bounce.y, R.radius, "#ffffff", { width: 0.07, alpha: alpha * 0.8 });
   }
@@ -150,7 +157,7 @@ export class View {
     // To and from the hole seen from above the picture glides.
     this.flat += ((box ? 1 : 0) - this.flat) * k;
     // From that high everything would be in the haze.
-    if (this.haze && this.scene.fog instanceof THREE.Fog) { const away = this.flat * Math.max(0, this.focus.y - 20); this.scene.fog.near = this.haze[0] + away; this.scene.fog.far = this.haze[1] + away; }
+    if (this.haze && this.scene.fog instanceof THREE.Fog) { const away = Math.max(0, this.focus.y - 20); this.scene.fog.near = this.haze[0] + away; this.scene.fog.far = this.haze[1] + away; }
     if (free || (!box && this.flat < 0.01)) { this.glide = null; this.flat = 0; }
     else if (box || this.glide) { const to = box ? middle(box) : { x: 0, y: 0 }, g = this.glide ??= { x: 0, y: 0 }; g.x += (to.x - g.x) * k; g.y += (to.y - g.y) * k; shift = g; }
     if (shift) this.camera.setViewOffset(innerWidth, innerHeight, -innerWidth * shift.x, -innerHeight * shift.y, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();

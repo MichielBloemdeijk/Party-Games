@@ -4,7 +4,7 @@ import type { Course } from "./index.ts";
 export default {
   name: "The Rubber Duck Factory",
   place: "factory",
-  mood: "indoor", grass: "#bd8068", trim: "#f6ead2",
+  mood: "indoor", grass: "#6f9c8e", trim: "#f6ead2",
   holes: {
     "factory-belts": { name: "Assembly Line", map: String.raw`
 /.........\

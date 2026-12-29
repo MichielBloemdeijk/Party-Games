@@ -1,24 +1,22 @@
 import { drawing } from "../../../core/client/drawing.ts";
 import { colorOf } from "../../../core/client/character.ts";
-import { CELL, CUP, holeFrom, middle, millAt, sliderAt, type Hole } from "../course.ts";
+import { CUP, holeFrom, millAt, sliderAt, type Hole, type Point } from "../course.ts";
+import { poolsOf, ringsOf } from "../round.ts";
 import type { GolfState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import type { Pos, View } from "./view.ts";
 
-const FILL: Record<string, string> = { "~": "#3fa9d8", ",": "#e8cf8a", i: "#cfeffb" };
+const FILL: ["~" | "," | "i", string][] = [["~", "#3fa9d8"], [",", "#e8cf8a"], ["i", "#cfeffb"]];
 /** A small drawing of a course: its first hole. */
 export function levelMap(level: LevelDef, content: Content): SVGSVGElement {
   const text = content.holes[level.holes.split(",")[0]?.trim()]?.map ?? "";
   return drawing(text + level.grass + level.trim, () => {
     const h = holeFrom(text); let svg = "";
-    h.cells.forEach((k, i) => {
-      if (k === " " || k === "#") return;
-      const m = middle(h, i), x = m.x - CELL / 2, y = m.y - CELL / 2, side = h.half[i], fill = FILL[k] ?? level.grass;
-      if (!side) { svg += `<rect x="${x}" y="${y}" width="${CELL + 0.05}" height="${CELL + 0.05}" fill="${fill}"/>`; return; }
-      const a = k === "/" ? [[x, y + CELL], [x + CELL, y]] : [[x, y], [x + CELL, y + CELL]], c = [m.x + Math.sign(side.x) * CELL / 2, m.y + Math.sign(side.y) * CELL / 2];
-      svg += `<path d="M${[...a, c].map((p) => p.join(" ")).join("L")}Z" fill="${fill}"/>`;
-    });
-    for (const w of h.walls) svg += `<path d="M${w.ax} ${w.ay}L${w.bx} ${w.by}" stroke="${level.trim}" stroke-width=".5" stroke-linecap="round"/>`;
+    const line = `M${ringsOf(h).map((r) => r.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join("L")).join("ZM")}Z`, id = `golf${text.length}-${Math.round(h.cup.x)}-${h.cells.length}`;
+    svg += `<clipPath id="${id}"><path d="${line}" clip-rule="evenodd"/></clipPath><path d="${line}" fill="${level.grass}" fill-rule="evenodd"/><g clip-path="url(#${id})">`;
+    for (const [k, fill] of FILL) for (const r of poolsOf(h, k)) svg += `<path d="M${r.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join("L")}Z" fill="${fill}"/>`;
+    svg += `</g><path d="${line}" fill="none" stroke="${level.trim}" stroke-width=".5"/>`;
+    for (const w of h.walls) if (w.r) svg += `<path d="M${w.ax} ${w.ay}L${w.bx} ${w.by}" stroke="${level.trim}" stroke-width=".5" stroke-linecap="round"/>`;
     for (const p of h.posts) svg += `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${p.bouncy ? "#ff5f8a" : level.trim}"/>`;
     for (const m of h.mills) svg += `<path d="M${m.x - m.long * 0.7} ${m.y - m.long * 0.7}l${m.long * 1.4} ${m.long * 1.4}M${m.x + m.long * 0.7} ${m.y - m.long * 0.7}l${-m.long * 1.4} ${m.long * 1.4}" stroke="#ef476f" stroke-width=".5"/>`;
     svg += `<circle cx="${h.cup.x}" cy="${h.cup.y}" r="${CUP}" fill="#20222e"/><path d="M${h.cup.x} ${h.cup.y}v-3.400l2 .9-2 .9" fill="#ef476f" stroke="#fff" stroke-width=".25"/>`;
@@ -44,15 +42,10 @@ export class MiniMap {
       this.of = h; for (const c of [this.root, this.base]) { c.width = Math.round((h.w + edge * 2) * k); c.height = Math.round((h.h + edge * 2) * k); }
       this.root.style.setProperty("--wide", String(h.w + edge * 2)); this.root.style.setProperty("--high", String(h.h + edge * 2));
       const b = this.base.getContext("2d")!; b.setTransform(k, 0, 0, k, edge * k, edge * k); b.lineCap = "round";
-      h.cells.forEach((c, i) => {
-        if (c === " " || c === "#") return;
-        const m = middle(h, i), x = m.x - CELL / 2, y = m.y - CELL / 2, side = h.half[i]; b.fillStyle = FILL[c] ?? level.grass;
-        if (!side) { b.fillRect(x, y, CELL + 0.05, CELL + 0.05); return; }
-        const [p, q] = c === "/" ? [[x, y + CELL], [x + CELL, y]] : [[x, y], [x + CELL, y + CELL]];
-        b.beginPath(); b.moveTo(p[0], p[1]); b.lineTo(q[0], q[1]); b.lineTo(m.x + Math.sign(side.x) * CELL / 2, m.y + Math.sign(side.y) * CELL / 2); b.fill();
-      });
-      b.strokeStyle = level.trim; b.lineWidth = 0.6; for (const w of h.walls) { b.beginPath(); b.moveTo(w.ax, w.ay); b.lineTo(w.bx, w.by); b.stroke(); }
-      for (const p of h.patches) { b.fillStyle = FILL[p.k]; b.beginPath(); b.arc(p.x, p.y, p.r, 0, 7); b.fill(); }
+      const line = (rings: Point[][]) => { b.beginPath(); for (const r of rings) { r.forEach((p, i) => (i ? b.lineTo(p.x, p.y) : b.moveTo(p.x, p.y))); b.closePath(); } }, all = ringsOf(h);
+      b.fillStyle = level.grass; line(all); b.fill("evenodd"); b.save(); b.clip("evenodd"); for (const [kind, fill] of FILL) { b.fillStyle = fill; line(poolsOf(h, kind)); b.fill("evenodd"); } b.restore();
+      b.strokeStyle = level.trim; b.lineWidth = 0.6; line(all); b.stroke(); for (const w of h.walls) if (w.r) { b.beginPath(); b.moveTo(w.ax, w.ay); b.lineTo(w.bx, w.by); b.stroke(); }
+      for (const p of h.patches) { b.fillStyle = FILL.find(([k]) => k === p.k)![1]; b.beginPath(); b.arc(p.x, p.y, p.r, 0, 7); b.fill(); }
       const dot = (x: number, y: number, r: number, c: string) => { b.fillStyle = c; b.beginPath(); b.arc(x, y, r, 0, 7); b.fill(); };
       for (const p of h.posts) dot(p.x, p.y, p.r, p.bouncy ? "#ff5f8a" : level.trim);
       for (const p of h.pipes) { dot(p.x, p.y, 0.8, INK); dot(p.tx, p.ty, 0.5, INK); }

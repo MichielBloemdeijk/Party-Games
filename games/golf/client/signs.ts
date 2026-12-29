@@ -27,7 +27,7 @@ export class Signs {
 let kept: THREE.ShaderMaterial | null = null;
 const material = () => (kept ??= new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, uniforms: { time: clock }, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-  vertexShader: "attribute vec4 at; attribute vec3 tint; attribute vec2 more; varying vec2 p; varying vec3 c; varying vec4 a; varying float e; void main() { a = at; c = tint; e = more.y; p = vec2(position.x, -position.y); float s = sin(more.x), o = cos(more.x); vec2 q = p * at.z; p = q; gl_Position = projectionMatrix * viewMatrix * vec4(at.x + q.x * o - q.y * s, .02, at.y + q.x * s + q.y * o, 1.); }",
+  vertexShader: "attribute vec4 at; attribute vec3 tint; attribute vec2 more; varying vec2 p; varying vec3 c; varying vec4 a; varying float e; void main() { a = at; c = tint; e = more.y; p = vec2(position.x, -position.y); float s = sin(more.x), o = cos(more.x); vec2 q = p * at.z; p = q; gl_Position = projectionMatrix * modelViewMatrix * vec4(at.x + q.x * o - q.y * s, .02, at.y + q.x * s + q.y * o, 1.); }",
   fragmentShader: `varying vec2 p; varying vec3 c; varying vec4 a; varying float e; uniform float time;
     float arrow(vec2 q, float w) { return abs(q.x + abs(q.y) * .85) - w; }
     void main() { float aa = fwidth(p.x) + fwidth(p.y), k = a.w, R = a.z; vec4 o = vec4(0.);

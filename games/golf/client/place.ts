@@ -4,7 +4,7 @@ import type { Grade } from "../../../core/client/film.ts";
 import type { Lamps, Look } from "../../../core/client/light.ts";
 import { dice, rocks, scatter, trees, type PlantSpot, type TreeColors, type TreeKind, type TreeSpot } from "../../../core/client/nature.ts";
 import type { Hole, Mill, Point, Post, Slider } from "../course.ts";
-import { within, type Fields } from "./fields.ts";
+import { outward, within, type Fields } from "./fields.ts";
 import type { GroundLook, LandLook } from "./ground.ts";
 import type { KerbLook } from "./kerb.ts";
 
@@ -16,9 +16,10 @@ export interface Place {
   /** Changes to the light of its mood, and to the film. */ look?: Partial<Look>; grade?: Partial<Grade>;
   ground: GroundLook; land: LandLook;
   /** The edge around the hole, and the same for thin walls when they are different. */ kerb: KerbLook; wall?: Pick<KerbLook, "colors" | "stripes" | "piece" | "gap" | "uneven">;
+  /** A second edge on top of it, such as snow, moss or the teeth of a castle. */ cap?: KerbLook;
   /** What the kerb is made of. */ stuff?: "paint" | "plaster" | "metal" | "snow";
   water?: { shallow: string; deep: string; foam?: string; flow?: [number, number]; waves?: number };
-  /** The sea lies all around, and the hole is an island. */ sea?: boolean;
+  /** The sea lies all around, and the hole is an island. */ sea?: boolean; /** Other islands in that sea, where things can stand. */ isles?(h: Hole): Isle[];
   /** How high the land is, with `d` metres to the hole. At less than 5 it counts as flat. Not for a sea. */ high?(x: number, z: number, d: number): number;
   /** The top of a piece of nothing in the middle of the hole, and what stands on it: see `Yard.beds`. */ bed?: string;
   /** Colours of pipes, the first pipe has the first one. */ pipes?: string[];
@@ -29,6 +30,9 @@ export interface Place {
   /** Everything around the hole. */
   dress(y: Yard): void;
 }
+
+/** An island `r` metres wide to each side. */
+export interface Isle { x: number; z: number; r: number }
 
 /** What a place gets to put its things in, and what it can ask about the hole. */
 export class Yard {
@@ -64,6 +68,15 @@ export class Yard {
     for (const p of tries) { if (out.length >= count) break; if (this.taken.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < q.r + r) || out.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < (o.apart ?? r * 2)) || (o.ok && !o.ok(p.x, p.z)) || !this.free(p.x, p.z, tall, r)) continue; out.push({ x: p.x, y: this.y(p.x, p.z), z: p.z }); }
     for (const p of out) this.taken.push({ x: p.x, z: p.z, r });
     return out;
+  }
+  /** Places on the edge around the hole, `step` metres apart and `out` metres away from the side that balls hit. `turn` is the way out. */
+  along(step: number, out = 0.23, ok: (x: number, z: number) => boolean = () => true): { x: number; z: number; turn: number }[] {
+    const all: { x: number; z: number; turn: number }[] = [];
+    for (const ring of this.fields.rings) {
+      const side = outward(ring), long = ring.map((a, i) => { const b = ring[(i + 1) % ring.length]; return Math.hypot(b.x - a.x, b.y - a.y); }), total = long.reduce((a, b) => a + b, 0), n = Math.max(3, Math.round(total / step)); let i = 0, gone = 0;
+      for (let k = 0; k < n; k++) { const s = (k / n) * total; while (i < ring.length - 1 && gone + long[i] < s) gone += long[i++]; const j = (i + 1) % ring.length, u = (s - gone) / (long[i] || 1), a = ring[i], b = ring[j], ox = side[i].x + (side[j].x - side[i].x) * u, oy = side[i].y + (side[j].y - side[i].y) * u, x = a.x + (b.x - a.x) * u, z = a.y + (b.y - a.y) * u; if (ok(x, z)) all.push({ x: x + ox * out, z: z + oy * out, turn: Math.atan2(ox, oy) }); }
+    }
+    return all;
   }
   /** Places in the water of the hole, at least `r` from the bank and from each other. Things there float at the height `wet`, and stay low. */
   water(count: number, r: number, seed = 6): { x: number; z: number }[] {

@@ -4,7 +4,7 @@ import type { Course } from "./index.ts";
 export default {
   name: "Castle Crumble",
   place: "castle",
-  mood: "plain", grass: "#5f9468", trim: "#b4bac6",
+  mood: "plain", grass: "#4d8752", trim: "#b4bac6",
   holes: {
     // Through the big gate while it is open, or around through the little door of the kitchen.
     "castle-gate": { name: "Knock Knock", map: String.raw`

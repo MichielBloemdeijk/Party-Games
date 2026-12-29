@@ -37,7 +37,8 @@ export class World {
       own(bank(f.dryRings.length && place.sea ? f.dryRings.map((r) => [...r].reverse()) : f.pools, [[-0.02, 0], [0.05, -0.05], [0.16, -0.22], [0.45, -0.5], [1, -0.78]]), surface("dirt", { color: earth, wet: WATER }));
       if (!place.sea) own(plate(f.pools, -0.74), solid({ color: bottom, roughness: 1 }));
     }
-    const seaDepth = (x: number, z: number) => -f.dry(x, z) * 0.4, pool = (x: number, z: number) => (f.edge(x, z) < -0.36 ? -0.3 : Math.min(f.water(x, z) * 0.62, 0.95 + 0.25 * Math.sin(x * 1.3 + z * 0.6) * Math.cos(z * 1.1))), colors = { shallow: deep?.shallow ?? "#6fe0e6", deep: deep?.deep ?? "#1a7fc0", foam: deep?.foam, flow: deep?.flow, waves: deep?.waves };
+    const isles = place.isles?.(h) ?? [], isle = (x: number, z: number) => { let high = -9; for (const i of isles) { const k = Math.hypot(x - i.x, z - i.z) / i.r + 0.09 * Math.sin(Math.atan2(z - i.z, x - i.x) * 3 + i.x); if (k < 2) high = Math.max(high, (1 - k * k) * 0.85); } return high; };
+    const seaDepth = (x: number, z: number) => Math.min(-f.dry(x, z) * 0.4, -isle(x, z) * 1.4), pool = (x: number, z: number) => (f.edge(x, z) < -0.36 ? -0.3 : Math.min(f.water(x, z) * 0.62, 0.95 + 0.25 * Math.sin(x * 1.3 + z * 0.6) * Math.cos(z * 1.1))), colors = { shallow: deep?.shallow ?? "#6fe0e6", deep: deep?.deep ?? "#1a7fc0", foam: deep?.foam, flow: deep?.flow, waves: deep?.waves };
     const wet = (x0: number, z0: number, x1: number, z1: number, at: (x: number, z: number) => number, most: number) => { const o = add(water(x0, z0, x1, z1, WATER, look, at, { ...colors, parts: Math.min(software ? 40 : most, Math.round(Math.max(x1 - x0, z1 - z0) * 2.6)) })); this.free.push(o.userData.free); };
     if (place.sea) wet(-OUT, -OUT, h.w + OUT, h.h + OUT, seaDepth, 110);
     else if (f.pools.length) {
@@ -47,14 +48,14 @@ export class World {
 
     // The edge that balls bounce off.
     const strip = new Strip(), skip = place.sea ? (p: { x: number; y: number }) => f.water(p.x, p.y) > -0.35 : place.kerb.skip;
-    for (const ring of f.rings) strip.along(ring, true, { ...place.kerb, skip });
+    for (const ring of f.rings) { strip.along(ring, true, { ...place.kerb, skip }); if (place.cap) strip.along(ring, true, { ...place.cap, skip }); }
     if (!strip.empty) add(strip.mesh(kerbStuff(place)));
     // Pieces of nothing in the middle are filled up to the top of their edge.
     const top = (place.kerb.shape ? Math.max(...place.kerb.shape.map((p) => p[1])) : 0.46) - 0.1; if (f.rings.length > 1) own(plate(f.rings, top, [], true), surface("dirt", { color: place.bed ?? "#7a5a3e" }));
 
     // Land around it.
     const soil = landMaterial(f, place.land), hills = (x: number, z: number) => { const d = -f.edge(x, z); return LAND + (place.high && d > FLAT ? place.high(x, z, d) * Math.min(1, (d - FLAT) / 4) : 0); };
-    const beach = (x: number, z: number) => { const d = -f.dry(x, z); return d < 0 ? LAND - 0.2 : LAND - 0.06 - Math.min(2.2, d * 0.34) * Math.min(1, d); }, high = place.sea ? beach : hills;
+    const beach = (x: number, z: number) => { const d = -f.dry(x, z); return d < 0 ? Math.max(-1.5, LAND - 0.2 + Math.min(0, d + 0.3) * 1.6) : Math.max(isles.length ? WATER + isle(x, z) : -9, LAND - 0.06 - Math.min(2.2, d * 0.34) * Math.min(1, d)); }, high = place.sea ? beach : hills;
     if (!place.sea) {
       const m = FLAT - 0.5, box = [{ x: -m, y: -m }, { x: h.w + m, y: -m }, { x: h.w + m, y: h.h + m }, { x: -m, y: h.h + m }]; own(plate([turning(f.rings.reduce((a, b) => (Math.abs(turning(b)) > Math.abs(turning(a)) ? b : a))) > 0 ? box.reverse() : box, ...f.rings], LAND), soil);
       // The flat piece in the middle covers what lies below it there.
@@ -70,9 +71,10 @@ export class World {
   }
   /** The points of the land closest to the flat piece move onto its edge, so that nothing is open between them. */
   private seam(g: THREE.BufferGeometry, x0: number, z0: number, x1: number, z1: number): void {
-    const p = g.getAttribute("position") as THREE.BufferAttribute, n = Math.round(Math.sqrt(p.count)) - 1, step = p.getX(1) - p.getX(0), deep = Math.abs(p.getZ(n + 1) - p.getZ(0));
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); if (x > x0 && x < x1 && z > z0 && z < z1) continue; const a = x <= x0 && x > x0 - step ? x0 : x >= x1 && x < x1 + step ? x1 : x, b = z <= z0 && z > z0 - deep ? z0 : z >= z1 && z < z1 + deep ? z1 : z, near = x > x0 - step && x < x1 + step && z > z0 - deep && z < z1 + deep; if (near) p.setXYZ(i, a, LAND, b); }
-    g.computeVertexNormals();
+    const p = g.getAttribute("position") as THREE.BufferAttribute, n = Math.round(Math.sqrt(p.count)) - 1, step = p.getX(1) - p.getX(0), deep = Math.abs(p.getZ(n + 1) - p.getZ(0)), flat: number[] = [];
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); if (x > x0 && x < x1 && z > z0 && z < z1) continue; const a = x <= x0 && x > x0 - step ? x0 : x >= x1 && x < x1 + step ? x1 : x, b = z <= z0 && z > z0 - deep ? z0 : z >= z1 && z < z1 + deep ? z1 : z, near = x > x0 - step && x < x1 + step && z > z0 - deep && z < z1 + deep; if (near) { p.setXYZ(i, a, LAND, b); flat.push(i); } }
+    // What lies below the flat piece may not tilt the light at its edge.
+    g.computeVertexNormals(); const up = g.getAttribute("normal"); for (const i of flat) up.setXYZ(i, 0, 1, 0);
   }
   /** The closest bumper jumps. */
   kick(x: number, y: number): void { this.obstacles.kick(x, y); }

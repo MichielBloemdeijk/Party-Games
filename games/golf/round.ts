@@ -145,3 +145,5 @@ function simple(ring: Point[]): Point[] {
   for (let i = first; i < first + n;) { const kind = line(i, i + 1); let j = i + 1; while (j < first + n && line(j, j + 1) === kind) j++; if (kind) out.push(ring[i % n]); else bend(i, j); i = j; }
   return out;
 }
+/** The outlines of all water, sand or ice of a hole, for whoever draws it. They go a little below the walls. */
+export const poolsOf = (h: Hole, kind: "~" | "," | "i"): Point[][] => (h.cells.includes(kind) ? contour(h, (x, y) => Math.min(shareOf(h, kind, x, y), greenAt(h, x, y) + 0.3), 0.3) : []);

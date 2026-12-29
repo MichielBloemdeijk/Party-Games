@@ -4,7 +4,7 @@ import type { Course } from "./index.ts";
 export default {
   name: "Cold Feet",
   place: "snow",
-  mood: "day", grass: "#6b74b0", trim: "#7d4a35",
+  mood: "day", grass: "#418c7c", trim: "#7d4a35",
   holes: {
     "snow-curling": { name: "Curling Club", map: String.raw`
  /.......\
