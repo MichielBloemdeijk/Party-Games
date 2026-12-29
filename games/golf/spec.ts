@@ -71,7 +71,7 @@ export const SPEC = {
   },
   modes: {
     ...(({ friendlyFire: _, teams: _t, ...rest }) => rest)(MODE_FIELDS),
-    teams: fair(anyway, num(0, 0, 0, "Everybody plays for themselves")),
+    teams: fair(anyway, num(0, 0, 6, "At most this many pairs, with one ball for two people. 0 = everybody has their own ball")),
     about: text("", "Explains the mode in the menu", true),
     winBy: pick("kos", ["kos"]),
     koTarget: num(100, 1, 1000, "Not used: the last hole decides"),
@@ -85,6 +85,8 @@ export const SPEC = {
     count: pick("first", ["first", "strokes"], "What wins a hole: being in first, or the fewest strokes"),
     placeTime: fair(anyway, num(0, 0, 90, "Seconds in which everybody puts something on the hole. 0 for never")),
     showTime: fair(anyway, num(3.5, 0, 15, "Seconds to see what everybody put there")),
+    turnTime: fair(anyway, num(8, 2, 60, "Pairs: seconds to aim and pull. Then the ball goes by itself")),
+    turnHurry: fair(anyway, num(4, 1, 60, "Pairs: seconds that are left once your partner let go")),
     lastWorth: num(2, 1, 5, "How many times the last hole counts"),
     powerUps: fair(anyway, bool(false, "Presents on the grass with a power-up in them")),
   },

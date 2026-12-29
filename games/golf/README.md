@@ -6,7 +6,7 @@ Crazy minigolf in which everybody plays the same hole at the same time. You stan
 
 Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
 
-There are two modes: **Rush** and **Sabotage**.
+There are three modes: **Rush**, **Sabotage** and **One Ball**.
 
 **Rush**
 
@@ -35,6 +35,15 @@ There are two modes: **Rush** and **Sabotage**.
 | Boost | Shoots balls the way it points |
 | Wall | Stands in the way |
 | Block | Slides there and back |
+
+**One Ball**
+
+- **Two people on one ball.** One aims and the other sets the power, at the same time. Both pull back and let go, as in the other modes. Whoever aims stands on the head of the other.
+- **It rolls when both have let go.** Until then you can pull again, and both of you see the line and the power as they are now. After every shot you swap. You can already pull while the ball rolls.
+- **A short clock:** 8 seconds for a shot, 3 more for the first one on a hole, and 4 once your partner let go. Then it goes by itself: the way that was aimed, or towards the hole, and as hard as was pulled, or softly.
+- **Always in pairs.** You choose your partner in the lobby with the colours. Without one you get a bot, so an odd number of people is no problem, and there are always two pairs or more. A bot that aims is ready within about five seconds. A bot with the power follows your line and only lets go after you do.
+- **Somebody leaves, or does nothing for two shots?** Then a bot does their half, on the same ball and with the same points, until they are back.
+- The rest is Rush without presents: three holes, points for who is in first, a ghost on the first shot, and a hurry of 25 seconds. A hole takes 75 seconds at most. Both of a pair get all the points.
 
 **Practice.** The first time, you lie in sight of the cup and putt it in. Then you start again a little further away, and the bots play along. Nothing of it counts.
 
@@ -121,6 +130,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `arena.ts` plays matches without a screen, for `npm run arena golf`. `npx tsx games/golf/balance.ts` uses it to answer the questions in [Balance](#balance).
 - `things.ts` is what people put down in Sabotage: what there is, where it fits, and `holeWith`, which adds it to a hole as lines of text. So the ball, the bots and the dotted line know nothing about people placing things. What moves stays a whole ball away from everything hard, so it squeezes nobody. The way to the cup is looked for as if everything that moves is everywhere at once.
 - `sabotage.ts` keeps what everybody chose until all may see it. You send it with your input, and only you hear your three things (the message `hand`). Then it goes into `state.things`, with the id of whoever put it there.
+- `oneball.ts` is the game with pairs: `OneBall` extends the simulation, and in the other modes it changes nothing. The first of a pair has the real ball, and the other one gets a copy of it after every step (`balls` in `sim.ts` is everybody with a ball of their own). `apply` only listens to what the two do, and the server decides when the ball goes. So the page does not predict it, but shows it like the ball of somebody else: a moment late, and smooth for both. `client/oneball.ts` is your half of the shot and the panel for it.
 - After one shot, boosts and bumpers throw a ball at most six times on a hole with things on it, so it always comes to rest.
 - `practice.ts` is the lesson before the first match.
 - `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, `client/map.ts` the maps and the flag at the edge, and `client/hud.ts` the screen. `client/placing.ts` is choosing and dragging in Sabotage, and `client/things.ts` draws the things. `client/powers.ts` has the presents, the looks of a ball with a power-up, and the button.

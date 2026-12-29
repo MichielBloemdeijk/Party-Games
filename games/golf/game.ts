@@ -1,7 +1,7 @@
 import { defineGame } from "../../core/shared/game.ts";
 import { store } from "./library.ts";
 import { IDLE, Input } from "./schema.ts";
-import { GolfSim } from "./sim.ts";
+import { OneBall } from "./oneball.ts";
 
 /** Minigolf in which everybody plays at the same time. The name of this folder is the name of its room and its page. */
 export default defineGame({
@@ -11,5 +11,5 @@ export default defineGame({
   idle: IDLE,
   cosmetic: /^(name|mood|grass|trim|land|trees)$/,
   practice: { kind: () => "golf", seconds: (c) => c.world.main.practice },
-  create: (opts) => new GolfSim(opts),
+  create: (opts) => new OneBall(opts),
 });

@@ -29,6 +29,10 @@ export const Player = schema({
   got: t.uint8().default(0), // points for this hole
   firsts: t.uint8().default(0), // how many holes they won
   place: t.uint8().default(0), // of the match, once it is over
+  // Two people on one ball, see oneball.ts. `aim` is where the one who aims points, and `set` that they let go
+  part: t.uint8().default(0), // 1 = aims, 2 = sets the power, 0 = does both
+  pull: t.float32().default(0), // how far the one with the power pulls now
+  until: t.float64().default(0), // when the ball goes by itself, by the clock of the hole. 0 = not yet
 }, "GolfPlayer");
 export type Player = SchemaType<typeof Player>;
 
@@ -82,4 +86,6 @@ export type Fx =
   | { k: "pick"; id: string; power: number; x: number; y: number }
   /** Somebody used what was in it, on `to` or on themselves. */
   | { k: "power"; id: string; to: string; power: number; x: number; y: number }
+  /** One of a pair did nothing until the time was up. */
+  | { k: "slept"; id: string }
   | { k: "hole"; n: number };

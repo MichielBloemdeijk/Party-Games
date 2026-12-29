@@ -3,7 +3,7 @@ import { rngFrom } from "../../core/shared/random.ts";
 import { lies } from "./ball.ts";
 import { CELL, cellAt, clear, middle, type Point } from "./course.ts";
 import { STAGE, type Fx, type GolfState } from "./schema.ts";
-import { GolfSim } from "./sim.ts";
+import { OneBall } from "./oneball.ts";
 import type { Content } from "./spec.ts";
 
 // Practice before a match: you lie in sight of the cup of the first hole, and putt it in. Then you start again from further away,
@@ -16,7 +16,7 @@ const ENJOY = 1.4;
 /** After this long without getting it in you start again. */
 const LONG = 25;
 
-export class PracticeSim extends GolfSim {
+export class PracticeSim extends OneBall {
   /** How often you got it in. */
   done = 0;
   private me = "";
@@ -38,6 +38,7 @@ export class PracticeSim extends GolfSim {
       taken.push(at);
       Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, shots: 0, wet: 0, sunk: false, came: 0, ghost: false });
     }
+    this.share(me);
   }
   /** Dry grass from which you can see the cup. */
   private spots(): Point[] {
@@ -55,11 +56,13 @@ export class PracticeSim extends GolfSim {
     const p = this.state.players.get(this.me)!, { cup } = this.hole, dx = cup.x - p.x, dy = cup.y - p.y, d = Math.hypot(dx, dy) || 1, along = ((q.x - p.x) * dx + (q.y - p.y) * dy) / d;
     return along > -1.5 && along < d + 1.5 && Math.abs((q.x - p.x) * dy - (q.y - p.y) * dx) / d < 1.7;
   }
+  private get calm(): boolean { return !this.done || this.since < LOOK; }
+  /** Your partner on the ball does play. */
+  protected override holds(id: string): boolean { return this.calm && this.state.players.get(id)?.team !== this.state.players.get(this.me)?.team; }
   override tick(dt: number): void {
     this.since += dt;
     // Nobody else moves until you know how it works.
-    const calm = !this.done || this.since < LOOK;
-    for (const [id, m] of this.meta) if (id !== this.me && calm) m.brain?.reset();
+    for (const [id, m] of this.meta) if (id !== this.me && this.calm) m.brain?.reset();
     this.state.left = 999;
     super.tick(dt);
     const p = this.state.players.get(this.me);

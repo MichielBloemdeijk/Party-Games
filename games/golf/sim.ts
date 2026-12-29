@@ -58,6 +58,9 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   get frozen(): boolean { return this.state.phase !== "playing" || this.state.stage !== STAGE.play; }
   active(p: Player): boolean { return p.alive && p.inGame && !p.sunk && p.wet <= 0; }
 
+  /** Everybody with a ball of their own. In pairs that is one of the two, see oneball.ts. */
+  protected get balls(): Iterable<[string, Player]> { return this.state.players; }
+
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   /** How good the bots are now. */
   get bot() { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
@@ -121,18 +124,23 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   tick(dt: number): void {
     const s = this.state;
     s.clock += dt;
-    for (const [id, p] of s.players) {
-      const brain = this.meta.get(id)?.brain;
-      if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, dt), dt);
-    }
+    this.steer(dt);
     if (!this.frozen) {
-      for (const [id, p] of s.players) if (p.ghost && p.shots >= this.mode.ghostShots && lies(p, this.rules)) { p.ghost = false; this.meta.get(id)!.solid = s.clock; }
+      for (const [id, p] of this.balls) if (p.ghost && p.shots >= this.mode.ghostShots && lies(p, this.rules)) { p.ghost = false; this.meta.get(id)!.solid = s.clock; }
       this.contacts(dt);
       this.presents();
       this.arrivals();
     }
     this.stepHole(dt);
     this.stepPhase(dt);
+  }
+
+  /** What the bots do. */
+  protected steer(dt: number): void {
+    for (const [id, p] of this.state.players) {
+      const brain = this.meta.get(id)?.brain;
+      if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, dt), dt);
+    }
   }
 
   /** Uses a power-up on somebody else. With nobody to use it on you keep it. */
@@ -172,7 +180,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   }
 
   private contacts(dt: number): void {
-    const all = [...this.state.players].filter(([, p]) => this.active(p) && !p.ghost), R = this.rules, wide = R.radius * 2;
+    const all = [...this.balls].filter(([, p]) => this.active(p) && !p.ghost), R = this.rules, wide = R.radius * 2;
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const [ida, a] = all[i], [idb, b] = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
       if (d >= wide) continue;
@@ -196,7 +204,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   /** Who fell into the water, and who is in the cup. */
   private arrivals(): void {
     const s = this.state;
-    for (const [id, p] of s.players) {
+    for (const [id, p] of this.balls) {
       const m = this.meta.get(id)!, by = s.clock - m.at < BLAME && s.players.has(m.by) ? m.by : "";
       if (p.wet > 0 && !m.wasWet) { p.falls++; this.emit({ k: "splash", id, by, x: p.x, y: p.y }); }
       m.wasWet = p.wet > 0;
@@ -253,7 +261,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
 
   /** The final order: points, then holes won, then who got further on the last hole. */
   private settle(): void {
-    const all = [...this.state.players.values()].filter((p) => p.inGame), late = new Map(all.map((p) => [p, p.came || 100 + farFrom(this.hole, p.x, p.y)]));
+    const all = [...this.balls].map(([, p]) => p).filter((p) => p.inGame), late = new Map(all.map((p) => [p, p.came || 100 + farFrom(this.hole, p.x, p.y)]));
     all.sort((a, b) => b.kos - a.kos || b.firsts - a.firsts || late.get(a)! - late.get(b)!).forEach((p, i) => { p.place = i + 1; });
   }
 
