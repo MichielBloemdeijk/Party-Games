@@ -19,7 +19,7 @@ export const SPEC = {
     boost: num(21, 5, 45, "Speed after a boost"),
     pipeOut: num(8, 1, 30, "The least speed when a ball comes out of a pipe"),
     restSpeed: num(1.2, 0.1, 4, "Below this speed you can hit again"),
-    cupSpeed: num(7, 2, 45, "Faster than this a ball goes over the cup"),
+    cupSpeed: num(9, 2, 45, "Faster than this a ball goes over the cup"),
     lip: num(45, 0, 200, "How hard the edge of the cup pulls at a ball that is too fast"),
     wetTime: num(1.1, 0.2, 5, "How long you are gone after the water"),
     afterBounce: num(2.5, 0, 20, "How far the dotted line goes on after the first bounce"),
