@@ -138,9 +138,20 @@ export function carMaterial(map: THREE.Texture): Solid {
   return patch(solid({ vertexColors: true, map, roughness: 1, metalness: 1 }), {
     key: "race-car", attributes: "attribute vec4 stuff;", head: "varying vec4 vStuff;", move: "vStuff = stuff;", rough: "roughnessFactor = vStuff.x;", normal: "metalnessFactor = vStuff.y;",
     light: "totalEmissiveRadiance += diffuseColor.rgb * (vStuff.z * 2.6 + vStuff.w * .14);",
-    // Somebody who drives between you and the camera becomes a sieve, so that you still see your own car.
-    color: "float cn = smoothstep(1.4, 4., vViewPosition.z); if (cn < 1. && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) > cn * cn + .04) discard;",
     end: `vec3 cv = normalize(vViewPosition); float cf = 1. - saturate(dot(normal, cv)), cs = dot(reflect(-cv, normal), normalize(vec3(-.35, .78, .5)));
       outgoingLight += vStuff.w * ((.35 + .65 * diffuseColor.rgb) * cf * cf * cf * .22 + vec3(.9, .95, 1.) * (smoothstep(.86, .96, cs) * .06 + smoothstep(.955, .975, cs) * .2));`,
   });
+}
+
+/** The depth of a car that you look through. It hides nothing itself, but keeps the wheels behind its body out of sight. */
+export const veilDepth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
+/** The same car as thin glass with a clear edge in the colour of its driver. `opacity` says how thin. */
+export function veilMaterial(map: THREE.Texture, own: THREE.Color): THREE.Material {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, map, transparent: true, depthWrite: false }), edge = { value: own.clone().lerp(new THREE.Color("#ffffff"), 0.25) };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.edge = edge;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vN, vV;").replace("#include <project_vertex>", "#include <project_vertex>\nvec3 gn = normal; mat4 gs = bindMatrixInverse * boneMatX * bindMatrix; vN = normalize(normalMatrix * mat3(gs) * gn); vV = -mvPosition.xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 edge; varying vec3 vN, vV;").replace("#include <opaque_fragment>", "float ge = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.2); outgoingLight = mix(outgoingLight * (.55 + .4 * vN.y), edge * 1.25, ge); diffuseColor.a = mix(diffuseColor.a, 1., ge * .55 * (1. - step(.98, diffuseColor.a)));\n#include <opaque_fragment>");
+  };
+  m.customProgramCacheKey = () => "race-veil"; return m;
 }

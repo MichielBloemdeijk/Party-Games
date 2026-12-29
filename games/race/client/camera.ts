@@ -14,16 +14,17 @@ const WALL = 0.7, ABOVE = 1.35;
 
 export class Chase {
   private yaw = 0; private look = 0; private back = 6; private fov = 66; private high = 0; private started = false; private slow = false; private t = 0;
-  private dip = 0; private dipv = 0; private wasUp = 0; private fall = 0; private lastZ = 0; private kick = 0; private orbit = 0; private near = 1;
+  private dip = 0; private dipv = 0; private wasUp = 0; private fall = 0; private lastZ = 0; private kick = 0; private orbit = 0; private near = 1; private rise = 0; private side = 0; private bend = 0; private down = false; private hold = { x: 0, y: 0, z: 0, vx: 0, vy: 0, high: 0 }; private was = { x: 0, y: 0 }; private eye = { x: 0, y: 0 };
   private at = { s: 0, lat: 0 };
   /** Put it behind the car at once: after a start, a fall, or for somebody else. With `slow` it comes down from above instead. */
   cut(slow = false): void { this.started = false; this.slow = slow; }
 
   update(camera: THREE.PerspectiveCamera, o: Seen, content: Content, dt: number, shake: number, track?: Track): void {
     const V = content.view.main, top = content.drive.main.top, p = o.p, v = o.speed, tall = innerWidth < innerHeight, path = track?.paths[p.path];
+    if (this.falls(camera, o, path, dt)) return;
     const go = v > 5 ? Math.atan2(o.vy, o.vx) : o.aim, slip = v > 5 ? turn(o.aim - go) : 0, fast = clamp((v - 10) / (top - 10), 0, 1.35), push = p.boosting || p.kick > 0 ? 1 : 0;
     if (!this.started) {
-      this.started = true; this.yaw = o.aim; this.look = 0; this.high = o.z; this.fov = V.fov; this.dip = this.dipv = this.fall = this.orbit = 0; this.near = this.slow ? 0 : 1; this.back = V.distance; this.slow = false; this.lastZ = o.z;
+      this.started = true; this.yaw = o.aim; this.look = 0; this.high = o.z; this.fov = V.fov; this.dip = this.dipv = this.fall = this.orbit = this.rise = this.side = this.bend = 0; this.near = this.slow ? 0 : 1; this.back = V.distance; this.slow = false; this.lastZ = o.z;
     }
     this.t += dt; this.near = Math.min(1, this.near + dt / 1.5);
 
@@ -32,6 +33,9 @@ export class Chase {
     // Where it looks: into the next corner, before you turn.
     const far = path && p.back <= 0 ? turn(path.a[nearest(path, p.s + 12 + v * 0.55)] - path.a[nearest(path, p.s)]) : 0;
     this.look += (clamp(far * V.corner, -0.2, 0.2) - this.look) * damp(2.6, dt);
+    // Right behind somebody it goes up and a little to the side, so that you see who it is. Before a tight corner it goes up, so that you see where it ends.
+    this.rise += (p.draft - this.rise) * damp(1.6, dt); this.bend += (clamp((Math.abs(far) - 0.35) / 0.6, 0, 1) - this.bend) * damp(2, dt);
+    this.side += ((p.draft > 0.15 ? (this.look < -0.03 ? -1 : 1) * p.draft : 0) - this.side) * damp(1.3, dt);
     // After the finish it goes around your car, so that you see yourself wave.
     const done = p.time > 0 ? 1 : 0; this.orbit += ((done ? 2.55 : 0) - this.orbit) * damp(done ? 0.75 : 5, dt);
 
@@ -43,20 +47,34 @@ export class Chase {
 
     // The car runs away from it for a moment when you boost, and then it is there again.
     this.kick += (push - this.kick) * damp(push ? 7 : 2.4, dt); const pull = push ? this.kick * (1 - this.kick) * 4 : 0;
-    const start = 1 - (1 - this.near) ** 3, want = V.distance * (tall ? 1.1 : 1) + fast * 0.35 + this.kick * 0.35 + pull * 0.8 + done * 1.2; this.back += (want - this.back) * damp(4, dt);
-    this.fov += (V.fov + V.fovMore * clamp(fast - 0.2, 0, 1) + this.kick * V.fovBoost + (tall ? 8 : 0) - done * 12 - this.fov) * damp(5, dt);
+    const start = 1 - (1 - this.near) ** 3, want = V.distance * (tall ? V.tallBack : 1) + fast * 0.35 + this.kick * 0.35 + pull * 0.8 + done * 1.2; this.back += (want - this.back) * damp(4, dt);
+    this.fov += (V.fov + V.fovMore * clamp(fast - 0.2, 0, 1) + this.kick * V.fovBoost + (tall ? V.tallFov : 0) - done * 12 - this.fov) * damp(5, dt);
 
     // Shaking is a few slow waves on top of each other. Fast ones make people sick, and you see them as blur.
     const k = V.shake * (shake ** 2 * 0.22 + this.kick * 0.006 + Math.max(0, fast - 0.85) * 0.006), T = this.t, wx = (Math.sin(T * 41) + Math.sin(T * 27 + 1)) * 0.5 * k, wy = (Math.sin(T * 36 + 2) + Math.sin(T * 23)) * 0.5 * k;
     const yaw = this.yaw + this.orbit, back = this.back + (1 - start) * 7, c = Math.cos(yaw), s = Math.sin(yaw);
-    let x = o.x - c * back - s * wx, y = o.y - s * back + c * wx, high = V.height * (tall ? 1.12 : 1) * (1 + done * 0.12) + (1 - start) * 4.5; const base = this.high;
+    const aside = this.side * V.chaseSide * (1 - done) + wx;
+    let x = o.x - c * back - s * aside, y = o.y - s * back + c * aside, high = V.height * (tall ? V.tallUp : 1) * (1 - done * 0.1) + (this.rise * V.chaseUp + this.bend * V.bendUp) * (1 - done) + (1 - start) * 4.5; const base = this.high;
     // Never through a wall, and never through a hill.
     if (path) [x, y, high] = this.inside(path, x, y, p.s - Math.cos(this.orbit) * back, base, high);
     camera.position.set(x, base + high + this.dip + wy, y);
     const view = yaw + this.look * (1 - done), ahead = done ? 0.2 : 7, lx = o.x + Math.cos(view) * ahead, ly = o.y + Math.sin(view) * ahead;
-    camera.up.set(0, 1, 0); camera.lookAt(lx - s * wx * 0.6, base + (done ? 0.7 : 0.8) + clamp(o.pitch, -0.25, 0.25) * 5 + this.dip * 0.6 + wy * 0.6, ly + c * wx * 0.6);
+    camera.up.set(0, 1, 0); camera.lookAt(lx - s * (wx * 0.6 + aside * 0.5), base + (done ? 0.7 : 0.55) + clamp(o.pitch, -0.25, 0.25) * 5 + this.dip * 0.6 + wy * 0.6, ly + c * (wx * 0.6 + aside * 0.5));
     camera.rotateZ(clamp(-p.yaw * 0.012 * Math.min(1, v / 30), -0.024, 0.024) * (1 - done));
     if (Math.abs(camera.fov - this.fov) > 0.02) { camera.fov = this.fov; camera.updateProjectionMatrix(); }
+  }
+
+  /** Over the edge: the camera stays up on the road and looks after your car, until you are back. */
+  private falls(camera: THREE.PerspectiveCamera, o: Seen, path: Path | undefined, dt: number): boolean {
+    const H = this.hold, far = Math.hypot(o.x - this.was.x, o.y - this.was.y), under = path && o.p.time <= 0 ? heightAt(path, o.p.s, 0) - o.z : 0; this.was.x = o.x; this.was.y = o.y;
+    if (this.down && (far > 5 || under < -0.5)) { this.down = false; this.cut(); return false; }
+    if (!this.down) {
+      const gone = this.started && far < 5 && under > 0.7 && o.up <= 0; if (!gone) { H.vx = (camera.position.x - this.eye.x) / Math.max(dt, 1e-3); H.vy = (camera.position.z - this.eye.y) / Math.max(dt, 1e-3); this.eye.x = camera.position.x; this.eye.y = camera.position.z; return false; }
+      this.down = true; H.x = o.x; H.y = o.z + under; H.z = o.y; H.high = Math.max(camera.position.y, o.z + under + 2.6); const v = Math.hypot(H.vx, H.vy), k = v > 60 ? 60 / v : 1; H.vx *= k; H.vy *= k;
+    }
+    // It brakes at the edge, rises a little, and only turns.
+    const slow = Math.exp(-dt * 5.5); H.vx *= slow; H.vy *= slow; camera.position.x += H.vx * dt; camera.position.z += H.vy * dt; camera.position.y += (H.high + 1 - camera.position.y) * damp(5, dt);
+    const k = damp(14, dt); H.x += (o.x - H.x) * k; H.z += (o.y - H.z) * k; H.y += (o.z - H.y) * k; camera.up.set(0, 1, 0); camera.lookAt(H.x, Math.max(H.y, camera.position.y - 22), H.z); return true;
   }
 
   private inside(path: Path, x: number, y: number, guess: number, base: number, high: number): [number, number, number] {

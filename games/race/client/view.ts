@@ -38,7 +38,7 @@ export class View {
     this.world?.dispose(); this.things?.dispose();
     this.world = new World(this.scene, { track: this.track, id, rules: content.drive.main }); this.things = new Things(this.scene, this.track);
     this.studio.set(this.world.place.mood, { ...this.world.place.light, grade: { tilt: 0, ...this.world.place.light?.grade } });
-    this.chase.cut(); this.show.clear();
+    this.chase.cut(); this.show.clear(id);
   }
 
   update(state: RaceState, content: Content, list: readonly Seen[], dt: number, tour: boolean): void {

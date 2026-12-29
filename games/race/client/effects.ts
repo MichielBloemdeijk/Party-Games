@@ -9,21 +9,24 @@ import { groundAt, heightAt, locate, type Ground, type Track } from "../track.ts
 import { BONE } from "./cars/build.ts";
 import { BOOST, SPARKS, SURGE, type Cars, type Shown } from "./cars/index.ts";
 import { Marks } from "./cars/marks.ts";
+import { Puffs, Sparks } from "./cars/spray.ts";
 import type { Seen } from "./seen.ts";
 
 // Everything that flies off a car, and the wind around it. What stays on the car itself, such as lamps, is in cars/index.ts.
 
 /** What is thrown up next to the road. */
 const DIRT: Partial<Record<Ground, string>> = { grass: "#8fb26a", sand: "#e8c48a", snow: "#f4f8ff", drop: "#d8c8b0" };
-const TIPS = 16;
-interface Trail { x: Float32Array; n: number; k: number; kick: string; last: number; carry: number; burn: number; wait: number }
+/** How high the water is next to a road that you can fall off. */
+const SEA: Record<string, number> = { harbour: -2.4, funfair: -5 };
+interface Trail { k: number; kick: string; carry: number; burn: number; wait: number; sparks: number; stage: number; pop: number; wet: boolean; since: number; edge: number }
 interface Streak { x: number; y: number; z: number; long: number; k: number }
 
 export class Show {
-  readonly fx: Effects; private cars: Cars; private marks: Marks; private trails = new Map<string, Trail>(); private wind: Streak[] = []; private t = 0; private p = new THREE.Vector3(); private q = new THREE.Vector3(); private out = { s: 0, lat: 0 }; private blow = 0; private seed = 1;
-  constructor(scene: THREE.Scene, cars: Cars) { this.cars = cars; this.marks = new Marks(scene); this.fx = new Effects(scene); }
+  readonly fx: Effects; private cars: Cars; private marks: Marks; private sparks = new Sparks(); private puffs: Puffs; private wipe: HTMLElement | null = null; private wiped = 0; private sea: number | null = null; private trails = new Map<string, Trail>(); private wind: Streak[] = []; private t = 0; private p = new THREE.Vector3(); private q = new THREE.Vector3(); private out = { s: 0, lat: 0 }; private blow = 0; private seed = 1;
+  constructor(scene: THREE.Scene, cars: Cars) { this.cars = cars; this.marks = new Marks(scene); this.puffs = new Puffs(scene); this.fx = new Effects(scene); }
   /** For another track. It also shows one of everything far below the ground, so that the graphics card has made it all before the race begins. */
-  clear(): void {
+  clear(track = ""): void {
+    this.sea = SEA[track] ?? null; this.cars.sea = this.sea ?? -1e4; this.sparks.clear(); this.puffs.clear(); this.puffs.add(0, -900, 0, 0.1, 0.1, "#ffffff"); this.cars.glow.spike(0, -900, 0, 0.1, -900, 0, 0.01, "#ffffff");
     this.marks.clear(); this.trails.clear(); this.wind.length = 0; const F = this.fx, y = -900;
     F.burst(0, y, 0, 10, "#ffffff"); F.burst(0, y, 0, 2, "#ffffff", { kind: "stars" }); F.burst(0, y, 0, 2, "#ffffff", { kind: "stones" }); F.confetti(0, y, 0, 2, { life: 0.3 }); F.flash(0, 0, 0.1, "#ffffff", 0.2, y); this.cars.glow.dot(0, y, 0, 0.1, "#ffffff"); this.cars.glow.spot(0, y, 0, this.p.set(0.1, 0, 0), this.q.set(0, 0, 0.1), "#ffffff", 0.01); this.cars.warm = 4;
   }
@@ -33,8 +36,9 @@ export class Show {
     this.fx.amount = content.view.main.particles; this.t += dt; const G = this.cars.glow, F = this.fx, rules = content.drive.main;
     for (const o of list) {
       const { p } = o, c = this.cars.get(o.id); if (!c) continue; const far = c.far;
-      let t = this.trails.get(o.id); if (!t) this.trails.set(o.id, (t = { x: new Float32Array(TIPS * 6), n: 0, k: 0, kick: "#ffc04d", last: 0, carry: 0, burn: 0, wait: 0 }));
-      if (far > 110 || p.back > 0) { t.n = 0; t.k = 0; this.marks.add(`${o.id}0`, 0, 0, 0, 0, 0, 0, 0); this.marks.add(`${o.id}1`, 0, 0, 0, 0, 0, 0, 0); continue; }
+      let t = this.trails.get(o.id); if (!t) this.trails.set(o.id, (t = { k: 0, kick: "#ffc04d", carry: 0, burn: 0, wait: 0, sparks: 0, stage: 0, pop: 1, wet: false, since: 0, edge: 0 }));
+      this.fallen(o, t, track, dt);
+      if (far > 110 || p.back > 0) { t.stage = 0; t.k = 0; this.marks.add(`${o.id}0`, 0, 0, 0, 0, 0, 0, 0); this.marks.add(`${o.id}1`, 0, 0, 0, 0, 0, 0, 0); continue; }
       const e = c.root.matrixWorld.elements, fx = e[0], fy = e[1], fz = e[2], sx = e[8], sy = e[9], sz = e[10], ox = e[12], oy = e[13], oz = e[14], ux = e[4], uy = e[5], uz = e[6];
       /** A place on the car, in the world: forward, up, and to the right. */
       const at = (a: number, b: number, d: number) => this.p.set(ox + fx * a + ux * b + sx * d, oy + fy * a + uy * b + sy * d, oz + fz * a + uz * b + sz * d);
@@ -42,19 +46,25 @@ export class Show {
       if (n) t.kick = SPARKS[n];
 
       // ---- how many puffs and sparks this frame may have, whatever the speed of the screen is
-      t.carry += dt * (mine ? 34 : near ? 20 : 9); let puffs = Math.floor(t.carry); t.carry -= puffs; puffs = Math.min(puffs, 3);
+      t.carry += dt * (mine ? 46 : near ? 22 : 8) * content.view.main.particles; let puffs = Math.floor(t.carry); t.carry -= puffs; puffs = Math.min(puffs, 3); const slide = c.slide;
       for (; puffs > 0; puffs--) for (const side of [-1, 1]) {
-        if (!on) break; const a = at(R.x - 0.1, 0.1, side * R.z), slide = c.slide;
-        if (dirt && v > 7) { if (this.chance() < 0.75) F.smoke(a.x, a.y + 0.1, a.z, 1, dirt, { a: behind, cone: 1, speed: v * 0.14, up: 2.6, size: 0.55, life: 0.45, alpha: 0.7, gravity: 3 }); }
+        if (!on) break; const a = at(R.x - 0.15, 0.1, side * R.z);
+        if (dirt && v > 7) this.puffs.add(a.x, a.y + 0.1, a.z, 0.16 + this.chance() * 0.2, 0.42, dirt, { vx: o.vx * 0.5 + (this.chance() - 0.5) * 3, vz: o.vy * 0.5 + (this.chance() - 0.5) * 3, vy: 3.4 + this.chance() * 2, pull: 9 });
         // Smoke hangs behind the car and is pulled along a bit. At 50 metres per second it would be a row of loose balls otherwise.
-        else if (slide > 0.22 && v > 9) for (let j = 0; j < (mine && !software ? 2 : 1); j++) { const d = this.chance() * v * 0.03, w = (this.chance() - 0.5) * 0.5; F.smoke(a.x - (o.vx / v) * d + sx * w, a.y + 0.05 + this.chance() * 0.2, a.z - (o.vy / v) * d + sz * w, 1, n > 1 ? mixed(SPARKS[n]) : "#dfe7ff", { a: behind + Math.PI, cone: 0.5, speed: v * 0.42, up: 0.7, size: 0.3 + slide * 0.34 + this.chance() * 0.2, life: 0.5 + slide * 0.25, alpha: (0.1 + slide * 0.17) * (software ? 0.6 : 1) }); }
-        if (n && this.chance() < 0.4 + n * 0.2) F.sparks(a.x, a.y, a.z, 1, SPARKS[n], { a: behind + side * 0.35, cone: 0.7, speed: 6 + n * 2.5, up: 2 + n * 0.8, size: 0.032 + n * 0.007, life: 0.28 + n * 0.05, glow: 2 + n * 0.4 });
+else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55, u = this.chance(), big = (0.12 + slide * 0.2) * (0.55 + u * 0.75), keep = 0.66 + this.chance() * 0.22; this.puffs.add(a.x + sx * w, a.y + 0.02 + u * 0.12, a.z + sz * w, big, 0.2 + slide * 0.14 + this.chance() * 0.14, n ? mixed(SPARKS[n]) : "#dfe4f7", { vx: o.vx * keep + sx * side * 1.5, vz: o.vy * keep + sz * side * 1.5, vy: 0.9 + this.chance() * 1.9, drag: 1.2 }); }
       }
-      if (n) for (const side of [-1, 1]) {
-        // Light between the wheel and the road, and from the second stage on a tongue of it behind the wheel.
-        const beat = 0.85 + 0.15 * Math.sin(this.t * (11 + n * 2) + side), a = at(R.x - 0.12, 0.08, side * R.z); G.dot(a.x, a.y, a.z, 0.45 + n * 0.2, SPARKS[n], (0.7 + n * 0.25) * beat);
-        if (n > 1) { const x = a.x, y = a.y, z = a.z, b = at(R.x - 0.7 - n * 0.42 * beat, 0.32, side * (R.z + 0.1)); G.jet(x, y, z, b.x, b.y, b.z, 0.13 + n * 0.035, SPARKS[n], 0.8, side * 0.3); }
+      if (n) {
+        // Hot sparks: a fan behind each wheel, more and longer with every stage.
+        const most = (near ? 1 : 0.4) * content.view.main.particles * (software ? 0.5 : 1); t.sparks += dt * [0, 85, 115, 150][n] * most; let m = Math.min(8, Math.floor(t.sparks)); t.sparks -= Math.floor(t.sparks); const big = [0, 1, 1.45, 2][n];
+        for (; m > 0; m--) for (const side of [-1, 1]) {
+          const a = at(R.x - 0.28, 0.07, side * (R.z + (this.chance() - 0.5) * R.w * 0.7)), back = 3.5 + this.chance() * 7, wide = side * (0.8 + this.chance() * 4.6) - p.drift * 1.2, up = 1.3 + this.chance() * (2.2 + n * 0.9);
+          this.sparks.add(a.x, a.y, a.z, o.vx, o.vy, -fx * back + sx * wide, -fy * back + up, -fz * back + sz * wide, 0.17 + this.chance() * 0.18, (0.4 + this.chance() * 0.3) * (0.7 + big * 0.3), 0.062 + 0.022 * big, SPARKS[n]);
+        }
+        // Light between the wheel and the road, and one star at every new stage.
+        for (const side of [-1, 1]) { const beat = 0.85 + 0.15 * Math.sin(this.t * (11 + n * 2) + side), a = at(R.x - 0.12, 0.08, side * R.z); G.dot(a.x, a.y, a.z, 0.42 + n * 0.16, SPARKS[n], (0.35 + n * 0.12) * beat); }
       }
+      if (n > t.stage) t.pop = 0; t.stage = n; if (t.pop < 1) { t.pop += dt / 0.17; const u = Math.min(1, t.pop), z = n || 1; for (const side of [-1, 1]) { const a = at(R.x - 0.1, R.r * 0.9, side * (R.z + R.w * 0.55)); G.pop(a.x, a.y, a.z, (0.55 + z * 0.17) * (0.45 + 0.55 * Math.sqrt(u)), SPARKS[z], 1 - u ** 3, side * 0.4 + u * 0.7); G.dot(a.x, a.y, a.z, 1.1 + z * 0.25, SPARKS[z], (1 - u) * 1.1); } }
+      if (c.landed > 2.5 && far < 70) this.lands(o, c.landed);
 
       // ---- rubber on the road
       if (far < 70) { const hard = on && !dirt ? Math.max(c.slide > 0.25 ? 0.25 + c.slide * 0.4 : 0, p.spin > 0 ? 0.5 : 0) : 0; for (const side of [-1, 1]) { const w = R.w * 0.42; locate(path, ox + fx * R.x + sx * side * R.z, oz + fz * R.x + sz * side * R.z, p.s, this.out); const a = at(R.x, 0, side * R.z); this.marks.add(`${o.id}${side < 0 ? 0 : 1}`, a.x, hard ? heightAt(path, this.out.s, this.out.lat) + 0.025 : a.y, a.z, sx * w, sy * w, sz * w, hard); } }
@@ -68,20 +78,22 @@ export class Show {
         if (near && this.chance() < dt * 24) { const b = at(c.plan.lamp.x - 0.4, 0.4, 0); F.sparks(b.x, b.y, b.z, 1, color, { a: behind, cone: 0.5, speed: 8, up: 1.4, size: 0.035, life: 0.35 }); }
       }
 
-      // ---- lines from the tips of the wing, when it is open or very fast
-      const line = far < 65 && !software ? Math.max(p.wing ? 0.7 : 0, t.burn * 0.9, v > rules.top * 1.02 && on ? 0.3 : 0) : 0; t.k += (line - t.k) * (1 - Math.exp(-dt * 6));
+      // ---- short lines from the tips of the wing, only when it is open or in a boost. They end before the camera, or they look like paint on the road
+      const line = far < 65 && !software && p.spin <= 0 && !p.trick && on && !p.drift && v > 25 ? Math.max(p.wing ? 0.75 : 0, p.boosting ? 0.9 : 0) : 0; t.k += (line - t.k) * (1 - Math.exp(-dt * (line ? 9 : 16)));
       if (t.k > 0.03) {
-        t.last += dt; if (t.last > 0.022 || !t.n) { t.last = 0; t.x.copyWithin(6, 0, TIPS * 6 - 6); t.n = Math.min(TIPS, t.n + 1); }
-        const y = c.plan.flap.y + 0.32; let a = at(c.plan.flap.x - 0.36, y, -c.plan.flap.wide); t.x[0] = a.x; t.x[1] = a.y; t.x[2] = a.z; a = at(c.plan.flap.x - 0.36, y, c.plan.flap.wide); t.x[3] = a.x; t.x[4] = a.y; t.x[5] = a.z;
-        const color = p.surge > 0 ? SURGE : p.boosting ? BOOST : p.kick > 0 ? t.kick : "#dfeaff";
-        for (let i = 1; i < t.n; i++) for (const d of [0, 3]) { const j = i * 6 + d, k = j - 6, u = 1 - (i - 1) / (TIPS - 1), w = 1 - i / (TIPS - 1); G.line(t.x[k], t.x[k + 1], t.x[k + 2], t.x[j], t.x[j + 1], t.x[j + 2], 0.045 * (0.4 + 0.6 * u), color, 0.6 * t.k * u * u, 0.6 * t.k * w * w, (0.4 + 0.6 * w) / (0.4 + 0.6 * u)); }
-      } else t.n = 0;
+        const color = p.boosting ? (p.surge > 0 ? SURGE : BOOST) : "#dfeaff", long = 3.4, bend = p.yaw * 0.055;
+        for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+          // They curve the way the car came from.
+          const u0 = i / 4, u1 = (i + 1) / 4, q = (u: number) => { const d = u * long; return at(c.plan.tip.x - d, c.plan.tip.y + 0.02 * d, side * c.plan.tip.z - bend * d * d * 0.5); }, a = q(u0), x = a.x, y = a.y, z = a.z, b = q(u1);
+          G.line(x, y, z, b.x, b.y, b.z, 0.05 * (1 - u0 * 0.75), color, 0.75 * t.k * (1 - u0) ** 1.4, 0.75 * t.k * (1 - u1) ** 1.4, (1 - u1 * 0.75) / (1 - u0 * 0.75));
+        }
+      }
 
       // ---- the plank below the car touches the road, like at a real race
       if (near && on && v > 34) { const low = c.bones[BONE.body].position.y < -0.055, bump = c.rough > 0.35; t.wait -= dt; if ((low || bump && this.chance() < 0.3) && t.wait <= 0) { t.wait = 0.05; const a = at(-1.5, 0.08, (this.chance() - 0.5) * 0.9); F.sparks(a.x, a.y, a.z, low ? 7 : 2, "#ffb45a", { a: behind, cone: 0.45, speed: v * 0.3, up: 2.4, size: 0.035, life: 0.4 }); } }
       if (mine) this.air(o, c, t, camera, dt, rules.top);
     }
-    G.draw(); this.marks.draw(); this.fx.update(dt);
+    this.sparks.draw(G, dt); this.puffs.draw(dt); G.draw(); this.marks.draw(); this.curtain(dt); this.fx.update(dt);
   }
 
   /** Thin lines of wind that you drive through. They hang still in the air, so they tell how fast you are, and only at the edges of what you see. */
@@ -101,25 +113,50 @@ export class Show {
     }
   }
 
+  /** All four wheels come down at once: a ring of dust, and a short light below the car. */
+  private lands(o: Seen, hard: number): void {
+    const k = Math.min(1, hard / 12), n = Math.round((software ? 7 : 14) * (0.5 + k * 0.5)); this.fx.ring(o.x, o.y, 2.2 + k * 1.6, "#fff1d0", 0.3, o.z + 0.1, 1); this.fx.glow(o.x, o.z + 0.1, o.y, 1.6 + k, "#ffd9a0", 0.12, 0.9);
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + this.chance() * 0.3, v = 4 + k * 5 + this.chance() * 2, x = Math.cos(a), y = Math.sin(a); this.puffs.add(o.x + x * 1.3, o.z + 0.12, o.y + y * 1.3, 0.16 + k * 0.16 + this.chance() * 0.1, 0.34 + k * 0.16, "#f1e6d6", { vx: o.vx * 0.82 + x * v, vz: o.vy * 0.82 + y * v, vy: 0.7 + this.chance(), drag: 3 }); }
+    if (k > 0.3) for (let i = 0; i < 6 + k * 10; i++) { const x = -Math.cos(o.aim) * 1.2, y = -Math.sin(o.aim) * 1.2, w = (this.chance() - 0.5) * 9; this.sparks.add(o.x + x, o.z + 0.1, o.y + y, o.vx, o.vy, x * 8 - y * w, 1 + this.chance() * 3, y * 8 + x * w, 0.22, 0.34, 0.05, "#ffb45a"); }
+  }
+
+  /** Whoever fell: a splash in the water, or a cloud where there is none. For your own car a curtain hides the way back. */
+  private fallen(o: Seen, t: Trail, track: Track, dt: number): void {
+    const path = track.paths[o.p.path] ?? track.paths[0]; if (o.p.back <= 0) { t.wet = false; t.since = 0; t.edge = heightAt(path, o.p.s, 0); return; }
+    t.since += dt; const deep = this.sea ?? t.edge - 11; if (o.mine && o.p.back < 0.13 && this.wiped <= 0) this.wiped = 1;
+    if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, wet = this.sea !== null, color = wet ? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
+    for (let i = 0; i < 26 * k; i++) { const a = this.chance() * 6.283, v = 1 + this.chance() * 5, up = 7 + this.chance() * 9 * (1.2 - v / 7); P.add(o.x + Math.cos(a) * 0.8, y, o.y + Math.sin(a) * 0.8, 0.35 + this.chance() * 0.6, 0.9 + this.chance() * 0.35, color, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.45, pull: wet ? 22 : 4, drag: 0.4, floor: deep - 0.8, glow: 0.8 }); }
+    for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.6 + this.chance() * 0.4, 0.9, color, { vx: Math.cos(a) * 7, vz: Math.sin(a) * 7, vy: 1, drag: 2.2, glow: 0.7 }); }
+    if (wet) { F.ring(o.x, o.y, 7, "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3);
+  }
+  /** A band that runs over the picture in a fifth of a second, while your car is put back. */
+  private curtain(dt: number): void {
+    if (this.wiped <= 0 && !this.wipe) return;
+    if (!this.wipe) { const e = (this.wipe = document.createElement("div")); e.style.cssText = "position:fixed;inset:0 -30vw;z-index:4;pointer-events:none;background:linear-gradient(90deg,transparent,#7de8ff 2%,#141a38 5%,#141a38 95%,#7de8ff 98%,transparent)"; document.body.append(e); }
+    this.wiped = Math.max(0, this.wiped - dt / 0.34); const u = 1 - this.wiped, x = u < 0.38 ? -100 + (u / 0.38) * 100 : u < 0.55 ? 0 : ((u - 0.55) / 0.45) * 100; this.wipe.style.transform = `skewX(-12deg) translateX(${x.toFixed(1)}%)`; this.wipe.hidden = this.wiped <= 0;
+  }
+
   event(f: Fx, get: (id: string) => Seen | undefined, state: RaceState, me: string): void {
     if (!("id" in f)) return;
     const o = get(f.id), c = this.cars.get(f.id); if (!o || !c || c.far > 130) return;
     const mine = f.id === me, F = this.fx, z = o.z + 0.6, shake = (k: number) => { if (mine) F.shake(k); }, back = Math.atan2(-o.vy, -o.vx);
     if (f.k === "wall") {
-      const side = Math.sign(o.p.lat) || 1, x = o.x - Math.sin(o.aim) * side, y = o.y + Math.cos(o.aim) * side; F.sparks(x, z - 0.2, y, 8 + f.p * 22, "#ffcf7a", { a: back, cone: 1.5, speed: 6 + o.speed * 0.2, up: 4 }); F.smoke(x, z, y, 2 + Math.round(f.p * 4), "#d9dbe8", { size: 0.7, speed: 2, alpha: 0.4 });
-      if (f.p > 0.45) { F.star(x + Math.cos(o.aim), z + 0.2, y + Math.sin(o.aim), 0.45 + f.p * 0.4); F.burst(x, z, y, 4 + f.p * 6, colorOf(state.players.get(f.id)), { a: back, cone: 2, speed: 8, size: 0.2 }); } shake(0.18 + f.p * 0.5);
-    } else if (f.k === "bump") { const b = get(f.by); if (b) { const x = (o.x + b.x) / 2, y = (o.y + b.y) / 2; F.sparks(x, z, y, 8 + f.p * 12, "#fff0b8", { speed: 7 }); if (f.p > 0.3) F.star(x, z + 0.3, y, 0.5 + f.p * 0.6); } if (mine || f.by === me) F.shake(0.15 + f.p * 0.35); }
-    else if (f.k === "land") { F.dust(o.x, o.y, 8, { y: o.z, speed: 4, size: 0.5, life: 0.5 }); if (f.p > 0.3) F.sparks(o.x, o.z + 0.1, o.y, 10 + f.p * 14, "#ffb45a", { a: back, cone: 0.9, speed: 4 + o.speed * 0.25, up: 3 }); shake(0.12 + f.p * 0.3); }
-    else if (f.k === "drift" && f.n) { const a = SPARKS[f.n]; F.ring(o.x, o.y, 1.8 + f.n * 0.7, a, 0.35, o.z + 0.12, 1.6); F.sparks(o.x - Math.cos(o.aim) * 1.8, o.z + 0.3, o.y - Math.sin(o.aim) * 1.8, 8 + f.n * 7, a, { a: back, cone: 1, speed: 9 + f.n * 2, up: 3 }); F.glow(o.x - Math.cos(o.aim) * 2, o.z + 0.4, o.y - Math.sin(o.aim) * 2, 1.4 + f.n * 0.5, a, 0.25); }
+      const side = Math.sign(o.p.lat) || 1, x = o.x - Math.sin(o.aim) * side, y = o.y + Math.cos(o.aim) * side; F.sparks(x, z - 0.2, y, 8 + f.p * 22, "#ffcf7a", { a: back, cone: 1.5, speed: 6 + o.speed * 0.2, up: 4 }); for (let i = 0; i < 2 + f.p * 4; i++) this.puffs.add(x, z - 0.3, y, 0.16 + f.p * 0.14 + this.chance() * 0.1, 0.35, "#e4e6f2", { vx: o.vx * 0.5 + (this.chance() - 0.5) * 5, vz: o.vy * 0.5 + (this.chance() - 0.5) * 5, vy: 1 + this.chance() * 2.5 });
+      if (f.p > 0.45) { F.star(x + Math.cos(o.aim), z, y + Math.sin(o.aim), 0.2 + f.p * 0.16, "#ffe27a", 0.13); F.burst(x, z, y, 4 + f.p * 6, colorOf(state.players.get(f.id)), { a: back, cone: 2, speed: 8, size: 0.2 }); } shake(0.18 + f.p * 0.5);
+    } else if (f.k === "bump") { const b = get(f.by); if (b) { const x = (o.x + b.x) / 2, y = (o.y + b.y) / 2; F.sparks(x, z, y, 8 + f.p * 12, "#fff0b8", { speed: 7 }); if (f.p > 0.35) F.star(x, z - 0.1, y, 0.2 + f.p * 0.18, "#ffe27a", 0.13); } if (mine || f.by === me) F.shake(0.15 + f.p * 0.35); }
+    else if (f.k === "land") { shake(0.12 + f.p * 0.3); }
+    else if (f.k === "drift" && f.n) {
+      const a = SPARKS[f.n], cx = Math.cos(o.aim), cy = Math.sin(o.aim), many = (6 + f.n * 7) * this.fx.amount; F.glow(o.x - cx * 2, o.z + 0.4, o.y - cy * 2, 1.3 + f.n * 0.4, a, 0.2);
+      for (let i = 0; i < many; i++) { const d = 7 + this.chance() * 9, w = (this.chance() - 0.5) * 11; this.sparks.add(o.x - cx * 1.9, o.z + 0.3, o.y - cy * 1.9, o.vx, o.vy, -cx * d - cy * w, 1.5 + this.chance() * 5, -cy * d + cx * w, 0.2 + this.chance() * 0.2, 0.5 + f.n * 0.08, 0.075 + f.n * 0.02, a); }
+    }
     else if (f.k === "hit") { F.boom(o.x + o.vx * 0.07, z, o.y + o.vy * 0.07, 1.9); F.burst(o.x, z, o.y, 12, colorOf(state.players.get(f.id))); shake(0.55); }
     else if (f.k === "saved") { F.ring(o.x, o.y, 3.4, "#bfe9ff", 0.4, o.z + 0.3); F.flash(o.x, o.y, 2.6, "#8fd8ff", 0.35, z); F.burst(o.x, z, o.y, 8, "#bfe9ff", { gravity: 4 }); }
     else if (f.k === "box") F.confetti(o.x, z + 0.6, o.y, 10);
     else if (f.k === "finish") { F.confetti(o.x, z + 2, o.y, 60, { speed: 7 }); }
     else if (f.k === "trick") { F.ring(o.x, o.y, 2.2, "#ffe27a", 0.4, o.z + 0.4); F.burst(o.x, z, o.y, 8, "#ffe27a", { kind: "stars", speed: 5 }); }
     else if (f.k === "pad" || f.k === "surge") { const a = f.k === "pad" ? "#25e8ff" : SURGE; F.ring(o.x, o.y, 3.2, a, 0.4, o.z + 0.12, 1.5); F.sparks(o.x, o.z + 0.2, o.y, 14, a, { a: back, cone: 1.2, speed: 11, up: 3 }); F.glow(o.x, z, o.y, 2.2, a, 0.22, 1.2); }
-    else if (f.k === "fall") F.smoke(o.x, z, o.y, 6, "#e6e8f6", { size: 1, speed: 3, alpha: 0.6 });
     else if (f.k === "back") { F.flash(o.x, o.y, 2.6, "#c9b8ff", 0.45, z); F.ring(o.x, o.y, 2.8, "#c9b8ff", 0.45, o.z + 0.1); }
-    else if (f.k === "start" && f.t >= 0 && f.t < 0.45) for (const side of [-0.9, 0.9]) { const x = o.x - Math.cos(o.aim) * 1.4 - Math.sin(o.aim) * side, y = o.y - Math.sin(o.aim) * 1.4 + Math.cos(o.aim) * side; F.smoke(x, o.z + 0.2, y, 6, "#e6e8f6", { a: o.aim + Math.PI, cone: 1, speed: 4, up: 1, size: 0.9, life: 0.8, alpha: 0.5 }); }
+    else if (f.k === "start" && f.t >= 0 && f.t < 0.45) for (const side of [-0.9, 0.9]) for (let i = 0; i < 8; i++) { const x = o.x - Math.cos(o.aim) * 1.5 - Math.sin(o.aim) * side, y = o.y - Math.sin(o.aim) * 1.5 + Math.cos(o.aim) * side, d = 1 + this.chance() * 5; this.puffs.add(x, o.z + 0.15, y, 0.22 + this.chance() * 0.26, 0.5 + this.chance() * 0.35, "#eef2ff", { vx: -Math.cos(o.aim) * d + (this.chance() - 0.5) * 3, vz: -Math.sin(o.aim) * d + (this.chance() - 0.5) * 3, vy: 0.8 + this.chance() * 1.6 }); }
   }
 }
 /** Smoke with a little of the colour of the sparks in it. */

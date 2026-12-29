@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BONE, CARBON, LACQUER, LAMP, RUBBER, STEEL, Shaper, type Ring } from "./build.ts";
+import { BONE, CARBON, LACQUER, LAMP, RUBBER, STEEL, Shaper, type Ring, type V3 } from "./build.ts";
 import { NAME, NUMBER, SPONSOR } from "./paint.ts";
 
 // The four cars. They share the chassis and what sits on it, and everything that you recognise them by is their own.
@@ -14,12 +14,13 @@ export interface Plan {
   /** Where the rear flap turns, and how long it is. */ flap: { x: number; y: number; long: number; wide: number };
   /** Where the lights at the back are: the battery, and the one for braking. */ lamp: { x: number; y: number; wide: number }; stop: { x: number; y: number };
   /** Where the driver sits. */ seat: { x: number; y: number };
+  /** The right end of the rear wing. */ tip: { x: number; y: number; z: number };
 }
 export const PLANS: Record<Model, Plan> = {
-  comet: { front: { x: 1.42, z: 0.87, r: 0.38, w: 0.34 }, rear: { x: -1.3, z: 0.88, r: 0.46, w: 0.46 }, flap: { x: -1.92, y: 0.86, long: 0.42, wide: 0.8 }, lamp: { x: -2.07, y: 0.76, wide: 0.66 }, stop: { x: -2.0, y: 0.42 }, seat: { x: -0.12, y: 0 } },
-  badger: { front: { x: 1.36, z: 0.89, r: 0.42, w: 0.42 }, rear: { x: -1.28, z: 0.9, r: 0.52, w: 0.54 }, flap: { x: -1.84, y: 0.8, long: 0.48, wide: 0.9 }, lamp: { x: -2.02, y: 0.7, wide: 0.72 }, stop: { x: -2.0, y: 0.38 }, seat: { x: -0.12, y: 0.03 } },
-  wasp: { front: { x: 1.5, z: 0.88, r: 0.36, w: 0.28 }, rear: { x: -1.26, z: 0.9, r: 0.44, w: 0.38 }, flap: { x: -1.78, y: 0.9, long: 0.38, wide: 0.78 }, lamp: { x: -1.95, y: 0.79, wide: 0.5 }, stop: { x: -2.3, y: 0.5 }, seat: { x: -0.05, y: -0.02 } },
-  otter: { front: { x: 1.38, z: 0.84, r: 0.38, w: 0.36 }, rear: { x: -1.3, z: 0.86, r: 0.46, w: 0.44 }, flap: { x: -1.98, y: 0.76, long: 0.38, wide: 0.74 }, lamp: { x: -2.12, y: 0.66, wide: 0.6 }, stop: { x: -2.05, y: 0.4 }, seat: { x: -0.1, y: 0.02 } },
+  comet: { front: { x: 1.42, z: 0.87, r: 0.38, w: 0.4 }, rear: { x: -1.3, z: 0.85, r: 0.47, w: 0.57 }, flap: { x: -1.94, y: 1.02, long: 0.34, wide: 0.64 }, lamp: { x: -2.1, y: 0.63, wide: 0.44 }, stop: { x: -2.12, y: 0.4 }, seat: { x: -0.12, y: 0.05 }, tip: { x: -2.15, y: 1.3, z: 0.66 } },
+  badger: { front: { x: 1.36, z: 0.87, r: 0.42, w: 0.48 }, rear: { x: -1.28, z: 0.84, r: 0.54, w: 0.66 }, flap: { x: -1.95, y: 0.72, long: 0.36, wide: 0.5 }, lamp: { x: -2.13, y: 0.58, wide: 0.42 }, stop: { x: -2.13, y: 0.36 }, seat: { x: -0.12, y: 0.07 }, tip: { x: -2.1, y: 0.95, z: 0.5 } },
+  wasp: { front: { x: 1.5, z: 0.88, r: 0.36, w: 0.33 }, rear: { x: -1.26, z: 0.88, r: 0.45, w: 0.48 }, flap: { x: -1.78, y: 0.98, long: 0.3, wide: 0.36 }, lamp: { x: -1.98, y: 0.68, wide: 0.42 }, stop: { x: -2.34, y: 0.5 }, seat: { x: -0.05, y: 0.03 }, tip: { x: -2.02, y: 1.42, z: 0.78 } },
+  otter: { front: { x: 1.38, z: 0.84, r: 0.38, w: 0.42 }, rear: { x: -1.3, z: 0.84, r: 0.47, w: 0.54 }, flap: { x: -1.98, y: 1.0, long: 0.3, wide: 0.42 }, lamp: { x: -2.14, y: 0.6, wide: 0.42 }, stop: { x: -2.14, y: 0.38 }, seat: { x: -0.1, y: 0.06 }, tip: { x: -2.1, y: 0.78, z: 0.7 } },
 };
 
 const DARK = "#1d2238", INK = "#12162a", WHITE = "#f2f4ff", CREAM = "#fff0d6";
@@ -61,7 +62,7 @@ export function body(s: Shaper, model: Model, paint: Paints): void {
     pair([{ x: -1.45, y: 0.32, w: 0.18, h: 0.16, z: 0.46, n: 5 }, { x: -0.85, y: 0.38, w: 0.29, h: 0.25, z: 0.61, n: 5 }, { x: 0.35, y: 0.4, w: 0.31, h: 0.25, z: 0.65, n: 5 }, { x: 0.62, y: 0.42, w: 0.28, h: 0.21, z: 0.64, n: 5 }], 10, (i, up) => (i === 2 ? INK : up > 0.5 ? own : up < -0.4 ? DARK : deep));
     s.loft([{ x: -1.8, y: 0.52, w: 0.18, h: 0.12, n: 4 }, { x: -1.1, y: 0.68, w: 0.26, h: 0.2, n: 4 }, { x: -0.55, y: 0.76, w: 0.27, h: 0.22, n: 4 }], 12, (_, a) => stripe(a) ?? own, { front: false });
     // Two fat pipes that blow the warm air out.
-    s.mat = STEEL; both((k) => { s.stick([-1.25, 0.72, k * 0.32], [-2.02, 0.62, k * 0.34], 0.085, "#8d96bb", 8); }); s.mat = LAMP; both((k) => s.stick([-2.0, 0.622, k * 0.34], [-2.03, 0.62, k * 0.34], 0.062, trim, 8)); s.mat = LACQUER;
+    s.mat = STEEL; both((k) => { s.stick([-0.95, 0.74, k * 0.3], [-1.86, 1.14, k * 0.34], 0.105, "#8d96bb", 8); }); s.mat = LAMP; both((k) => s.stick([-1.85, 1.135, k * 0.34], [-1.885, 1.15, k * 0.34], 0.08, trim, 8)); s.mat = LACQUER;
   } else if (model === "wasp") {
     // Needle nose, a waist, and a striped tail that ends in a sting.
     s.loft([{ x: -2.3, y: 0.5, w: 0.05, h: 0.05, n: 2 }, { x: -1.95, y: 0.5, w: 0.11, h: 0.11, n: 2 }, { x: -1.6, y: 0.51, w: 0.19, h: 0.19, n: 2 }, { x: -1.25, y: 0.52, w: 0.25, h: 0.25, n: 2 }, { x: -0.9, y: 0.53, w: 0.28, h: 0.28, n: 2 }, { x: -0.55, y: 0.53, w: 0.27, h: 0.29, n: 2.2 }], 14, (i) => (i % 2 ? own : INK));
@@ -81,6 +82,12 @@ export function body(s: Shaper, model: Model, paint: Paints): void {
       for (let i = 0; i < n; i++) { const q = [line[i], line[i + 1], line[2 * n - i], line[2 * n + 1 - i]] as [number, number][], z = k * w.z; s.wing(q, [{ z: z - w.w * 0.62 }, { z: z + w.w * 0.62 }], i === n - 1 || i === 0 ? trim : own); } });
     if (near) both((k) => { for (const d of [-0.09, 0.02, 0.13]) s.stick([1.9, 0.38, k * 0.2], [1.86 - d * 0.3, 0.4 + d, k * 0.62], 0.01, WHITE, 3); });
   }
+
+  // ---- what you look at for the whole race: a painted gearbox, and fins below it that the air runs out of
+  { const e = P.lamp.x, w = P.rear.z - P.rear.w / 2 - 0.05; s.mat = LACQUER;
+    if (model !== "wasp") s.loft([{ x: e + 0.06, y: 0.5, w: w * 0.92, h: 0.17, n: 5 }, { x: e + 0.4, y: 0.52, w: w * 0.86, h: 0.2, n: 5 }, { x: -1.35, y: 0.5, w: w * 0.6, h: 0.22, n: 4 }], 12, (_, a) => (Math.sin(a) > 0.5 ? own : Math.sin(a) < -0.5 ? DARK : deep));
+    s.mat = CARBON; s.wing([[e - 0.06, 0.26], [e - 0.06, 0.3], [-1.55, 0.13], [-1.55, 0.09]], [{ z: -w }, { z: w }], INK); s.mat = { ...LACQUER, glow: 0.1 };
+    for (const k of near ? [-1, -0.36, 0.36, 1] : [-1, 1]) s.plate([[e - 0.07, 0.08], [-1.5, 0.08], [-1.5, 0.14], [e - 0.07, 0.3]], k * w, 0.035, Math.abs(k) === 1 ? trim : light); }
 
   // ---- where the driver sits
   s.mat = { ...RUBBER, rough: 0.7 };
@@ -129,17 +136,21 @@ function frontWing(s: Shaper, model: Model, paint: Paints, own: string, trim: st
 
 function rearWing(s: Shaper, model: Model, own: string, trim: string, deep: string): void {
   const F = PLANS[model].flap, w = F.wide, near = !s.far; s.mat = LACQUER;
+  // Only about 60% as wide as the car, so that the fat tyres stand free. And no two cars look the same from behind.
   if (model === "wasp") {
-    // Bent down in the middle, like wings that are about to beat.
-    const span = [-w, -0.3, 0, 0.3, w].map((z) => ({ z, x: F.x + 0.12 - Math.abs(z) * 0.12, y: F.y - 0.1 + Math.abs(z) * 0.16 })); s.wing(scaled(1, 0.9), span, (i) => (i === 0 || i === 3 ? INK : own));
-    for (const k of [-1, 1]) s.plate([[F.x - 0.36, F.y - 0.14], [F.x + 0.2, F.y - 0.06], [F.x + 0.04, F.y + 0.36], [F.x - 0.38, F.y + 0.46]], k * w, 0.035, trim);
-    for (const k of [-1, 1]) s.stick([-1.5, 0.62, k * 0.08], [F.x + 0.1, F.y - 0.1, k * 0.2], 0.03, INK, 5);
+    // Two wings that go up to the outside, like those of an insect.
+    for (const k of [-1, 1]) { const span = [{ z: 0.02, x: F.x + 0.1, y: F.y - 0.12, k: 1 }, { z: 0.38 * k, x: F.x + 0.02, y: F.y + 0.06, k: 0.95 }, { z: 0.8 * k, x: F.x - 0.14, y: F.y + 0.42, k: 0.55 }]; s.wing(scaled(0.95, 0.9), k > 0 ? span : span.reverse(), (i) => (i === (k > 0 ? 1 : 0) ? trim : INK)); s.plate([[F.x - 0.3, F.y + 0.36], [F.x + 0.02, F.y + 0.38], [F.x - 0.1, F.y + 0.56], [F.x - 0.36, F.y + 0.6]], k * 0.8, 0.035, own); s.stick([-1.5, 0.66, k * 0.08], [F.x + 0.08, F.y - 0.1, k * 0.16], 0.03, INK, 5); }
+  } else if (model === "otter") {
+    // A hoop from one side to the other, round like everything on this car.
+    const n = near ? 8 : 5, span = Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI; return { z: -Math.cos(a) * 0.72, x: F.x + 0.12, y: 0.62 + Math.sin(a) * 0.46 }; });
+    for (let i = 0; i < n; i++) { const [a, b] = [span[i], span[i + 1]]; s.stick([a.x - 0.2, a.y, a.z], [b.x - 0.2, b.y, b.z], 0.045, trim, 5); const q: V3[] = [[a.x - 0.2, a.y, a.z], [b.x - 0.2, b.y, b.z], [b.x + 0.2, b.y - 0.03, b.z], [a.x + 0.2, a.y - 0.03, a.z]]; s.face(q, own); s.face([...q].reverse(), deep); s.stick([a.x + 0.2, a.y - 0.03, a.z], [b.x + 0.2, b.y - 0.03, b.z], 0.03, own, 4); }
+    s.mat = CARBON; s.plate([[-1.62, 0.6], [-1.4, 0.7], [F.x + 0.2, F.y + 0.02], [F.x - 0.04, F.y + 0.02]], 0, 0.06, INK);
   } else {
-    const thick = model === "badger" ? 1.7 : 1;
-    s.wing(scaled(model === "badger" ? 1.15 : 1, thick), [-w, -w * 0.5, w * 0.5, w].map((z) => ({ z, x: F.x + 0.1, y: F.y - 0.06 - (model === "otter" ? (1 - (z / w) ** 2) * 0.05 : 0) })), (i) => (i === 1 ? deep : own));
-    const plate: [number, number][] = model === "badger" ? [[F.x - 0.4, 0.42], [F.x + 0.3, 0.52], [F.x + 0.3, F.y + 0.08], [F.x, F.y + 0.44], [F.x - 0.42, F.y + 0.46]] : model === "otter" ? [[F.x - 0.3, 0.52], [F.x + 0.1, 0.5], [F.x + 0.26, F.y], [F.x + 0.12, F.y + 0.26], [F.x - 0.14, F.y + 0.38], [F.x - 0.36, F.y + 0.34]] : [[F.x - 0.34, 0.46], [F.x + 0.06, 0.4], [F.x + 0.28, F.y - 0.02], [F.x + 0.1, F.y + 0.3], [F.x - 0.36, F.y + 0.42]];
-    for (const k of [-1, 1]) { s.plate(plate, k * (w + 0.02), model === "badger" ? 0.07 : 0.045, model === "badger" ? INK : own); if (near && model !== "badger") s.bar(F.x - 0.37, F.x - 0.31, F.y - 0.1, F.y + 0.36, k * (w + 0.02) - 0.03, k * (w + 0.02) + 0.03, trim); }
-    s.mat = CARBON; if (model === "otter") s.plate([[-1.62, 0.5], [-1.4, 0.6], [F.x + 0.18, F.y - 0.08], [F.x - 0.04, F.y - 0.08]], 0, 0.06, INK); else for (const k of [-1, 1]) s.plate([[-1.74, 0.48], [-1.56, 0.5], [F.x + 0.2, F.y - 0.08], [F.x + 0.02, F.y - 0.08]], k * 0.12, 0.035, INK);
+    const thick = model === "badger" ? 1.7 : 0.9, low = model === "badger";
+    s.wing(scaled(low ? 1.15 : 0.9, thick), [-w, -w * 0.5, w * 0.5, w].map((z) => ({ z, x: F.x + 0.1, y: F.y - 0.06 })), (i) => (i === 1 ? deep : own));
+    const plate: [number, number][] = low ? [[F.x - 0.34, F.y - 0.2], [F.x + 0.3, F.y - 0.2], [F.x + 0.3, F.y + 0.08], [F.x, F.y + 0.3], [F.x - 0.36, F.y + 0.34]] : [[F.x - 0.3, F.y - 0.22], [F.x + 0.1, F.y - 0.24], [F.x + 0.26, F.y - 0.02], [F.x + 0.08, F.y + 0.24], [F.x - 0.32, F.y + 0.34]];
+    for (const k of [-1, 1]) { s.plate(plate, k * (w + 0.02), low ? 0.07 : 0.045, low ? INK : own); if (near && !low) s.bar(F.x - 0.33, F.x - 0.27, F.y - 0.2, F.y + 0.3, k * (w + 0.02) - 0.03, k * (w + 0.02) + 0.03, trim); }
+    s.mat = CARBON; if (!low) for (const k of [-1, 1]) s.plate([[-1.74, 0.6], [-1.56, 0.62], [F.x + 0.2, F.y - 0.06], [F.x + 0.02, F.y - 0.06]], k * 0.12, 0.035, INK);
   }
   // The flap: a board with the name of the car, that lies flat when the wing is open.
   s.bone = BONE.flap; s.mat = LACQUER; const L = F.long, wide = w - 0.03;
@@ -152,8 +163,9 @@ function rearWing(s: Shaper, model: Model, own: string, trim: string, deep: stri
 export function wheel(s: Shaper, w: Wheels, out: 1 | -1, model: Model, paint: Paints): void {
   const h = w.w / 2, r = w.r, T = "#1a1d30", side = "#262b45", tyre = RUBBER, cover = model === "wasp" ? INK : model === "otter" ? CREAM : model === "badger" ? WHITE : DARK, spoke = model === "comet" ? WHITE : model === "badger" ? INK : paint.own, k = r * 0.66;
   // From the inside to the outside. On the left side everything is turned around.
-  const line: [number, number, string, typeof tyre][] = [[0, -h * 0.5, "#0e1122", CARBON], [k, -h * 0.86, side, tyre], [r * 0.93, -h, T, tyre], [r, -h * 0.72, T, tyre], [r, h * 0.72, T, tyre], [r * 0.93, h, side, tyre], [r * 0.84, h * 1.02, paint.trim, { ...tyre, glow: 0.12 }], [r * 0.79, h * 1.02, side, tyre], [k, h * 0.9, spoke, STEEL], [k * 0.9, h * 0.84, cover, { ...LACQUER, metal: 0.4 }], [k * 0.26, h * 0.94, paint.own, LACQUER], [0, h * 1.02, paint.own, LACQUER]];
-  const swirl = (part: number, at: number) => (line[part][3].metal === 0.4 && Math.floor(at * (model === "badger" ? 6 : 10)) % 2 ? spoke : null);
-  if (s.far) for (const i of [10, 7, 6, 3, 1]) if (i < line.length - 1) line.splice(i, 1);
+  const line: [number, number, string, typeof tyre][] = [[0, -h * 0.5, "#0e1122", CARBON], [k, -h * 0.86, side, tyre], [r * 0.93, -h, T, tyre], [r * 0.985, -h * 0.84, paint.trim, { ...tyre, glow: 0.1 }], [r, -h * 0.7, T, tyre], [r, h * 0.7, paint.trim, { ...tyre, glow: 0.1 }], [r * 0.985, h * 0.84, T, tyre], [r * 0.93, h, side, tyre], [r * 0.84, h * 1.02, paint.trim, { ...tyre, glow: 0.12 }], [r * 0.79, h * 1.02, side, tyre], [k, h * 0.9, spoke, STEEL], [k * 0.9, h * 0.84, cover, { ...LACQUER, metal: 0.4 }], [k * 0.26, h * 0.94, paint.own, LACQUER], [0, h * 1.02, paint.own, LACQUER]];
+  // Four light blocks on the tread. That few, so that a fast wheel still seems to turn the right way.
+  const swirl = (part: number, at: number) => (line[part][0] === r && line[part + 1]?.[0] === r ? (Math.floor(at * 8 + 0.01) % 2 ? "#363d62" : null) : line[part][3].metal === 0.4 && Math.floor(at * (model === "badger" ? 6 : 10)) % 2 ? spoke : null);
+  if (s.far) for (const i of [12, 9, 8, 6, 3, 1]) if (i < line.length - 1) line.splice(i, 1);
   s.lathe(out > 0 ? line : [...line].reverse().map(([a, z], i, all) => { const from = line[line.length - 1 - i - 1] ?? line[0]; void all; return [a, -z, from[2], from[3]] as [number, number, string, typeof tyre]; }), 16, 0, 0, 0, out > 0 ? swirl : (part, at) => swirl(line.length - 2 - part, at));
 }
