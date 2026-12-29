@@ -49,7 +49,7 @@ const toSnack = () => page.evaluate((ripe) => {
 }, READY);
 
 /** What both buttons of every minigame have to do. */
-const PLAY: Record<MiniId, { two?: false; play(): Promise<void> }> = {
+const PLAY: Record<MiniId, { two?: false; /** Whoever lies at an end can only look one way. */ still?: true; play(): Promise<void> }> = {
   rocket: { play: async () => { await tap(FIRST, "dash"); await tap(SECOND, "fly"); } },
   bitterbal: { play: async () => {
     // Walk up to a snack, grab it, and eat it with the button held down.
@@ -66,7 +66,7 @@ const PLAY: Record<MiniId, { two?: false; play(): Promise<void> }> = {
   } },
   chairs: { two: false, play: async () => { await hold(page, FIRST); await was("spraying", (s) => s.meter < 0.9); await rest(); await forget(); await was("filling up", (s) => s.meter > 0.98); } },
   chute: { play: async () => { await tapping(SECOND); await was("grabbing", (s) => s.dashCd > 0 || !!s.hold); await tap(FIRST, "open"); } },
-  blanket: { play: async () => {
+  blanket: { still: true, play: async () => {
     await tilt(1); await tapping(FIRST, await page.evaluate(() => (window as any).minigames.content().blanket.main.rhythm)); await did("heave"); await rest();
     await tap(SECOND, "feet");
   } },
@@ -104,7 +104,7 @@ async function practise(id: MiniId): Promise<void> {
 
 describe.skipIf(!browser)("with a controller", () => {
   test.each([...GAMES])("%s", { timeout: 90_000 }, async (id) => {
-    const { two, play } = PLAY[id];
+    const { two, still, play } = PLAY[id];
     await practise(id);
 
     // What it says next to the window and in the picture is on the controller.
@@ -120,7 +120,7 @@ describe.skipIf(!browser)("with a controller", () => {
 
     // Half a tilt is half as fast, just as with a thumb, and you go somewhere or look there.
     await rest(); await drawn(page); await forget(); await tilt(0.5, -0.3);
-    await expect.poll(() => page.evaluate(() => { const { steps, far } = window.log, [a] = steps; return far.some((d) => d > 0.3 && d < 0.8) && steps.some((s) => Math.abs(s.x - a.x) + Math.abs(s.y - a.y) > 0.2 || Math.abs(s.aim - a.aim) > 0.2); }), { timeout: 15_000, message: "moving" }).toBe(true);
+    await expect.poll(() => page.evaluate((still) => { const { steps, far } = window.log, [a] = steps; return far.some((d) => d > 0.3 && d < 0.8) && (still || steps.some((s) => Math.abs(s.x - a.x) + Math.abs(s.y - a.y) > 0.2 || Math.abs(s.aim - a.aim) > 0.2)); }, still), { timeout: 15_000, message: "moving" }).toBe(true);
     await rest();
 
     // You feel a push, and also when something makes you stand still.
