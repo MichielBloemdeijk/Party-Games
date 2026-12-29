@@ -21,7 +21,7 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
     ["How to play", [
       `Everybody plays at the same time. First in gets the most points, and there are ${m.holes} holes.`,
       `When the first one is in, the others have ${m.lastCall} seconds left.`,
-      ...(m.calm ? [`The first ${m.calm} seconds you roll through each other. After that you bump.`] : []),
+      ...(m.ghostShots ? [`${m.ghostShots === 1 ? "Your first shot" : `Your first ${m.ghostShots} shots`} on a hole can't be bumped. Once your ball lies still, it can.`] : []),
       "Knock somebody into the water, and they go back to where they hit from.",
       `The last hole counts ${m.lastWorth === 2 ? "double" : `${m.lastWorth} times`}, and whoever is last stands in front at the next tee.`,
     ]],
@@ -57,7 +57,7 @@ export class Hud {
     else if (playing && self.wet > 0) line = "Splash!";
     else if (playing && first && state.stage === STAGE.play) line = `${first.name} is in. Hurry!`;
     else if (playing && !this.used && ready && !pulling) line = "Pull back and let go";
-    else if (playing && state.calm > 0) line = "No bumping yet";
+    else if (playing && self.ghost && state.stage === STAGE.play) line = "First shot: no bumping";
     this.heads.clear(); let n = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;

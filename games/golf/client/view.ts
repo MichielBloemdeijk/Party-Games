@@ -167,8 +167,8 @@ export class View {
       const out = p.sunk || p.wet > 0; a.gone = out ? a.gone + dt : 0;
       const down = p.sunk ? Math.min(1.7, a.gone * 5) : p.wet > 0 ? Math.min(1.6, a.gone * 2.6) : 0;
       a.root.visible = !out || a.gone < 0.8; a.root.position.set(at.x, -down, at.y); a.ball.position.y = r; a.ball.scale.setScalar(r);
-      // You can't bump into the others yet, so they are ghosts.
-      const ghost = id !== me && state.calm > 0; a.body.obj.visible = !ghost; a.ball.castShadow = !ghost; a.ball.material = ghost ? this.ghost(color) : paint(color);
+      // Nobody can bump into them yet. Your own ball always looks solid.
+      const ghost = id !== me && p.ghost; a.body.obj.visible = !ghost; a.ball.castShadow = !ghost; a.ball.material = ghost ? this.ghost(color) : paint(color);
       // Up on their toes when it goes fast.
       a.body.obj.position.set(0, r * 1.92 + (v > 1 ? Math.abs(Math.sin(performance.now() / 70)) * 0.04 : 0), 0);
       a.suit.simple(this.phone && state.phase !== "countdown"); a.suit.through.visible = false; a.suit.edge.value = 0; a.suit.flash.value = 0;

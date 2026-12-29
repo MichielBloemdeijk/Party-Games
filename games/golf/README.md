@@ -7,7 +7,7 @@ Crazy minigolf in which everybody plays the same hole at the same time. You stan
 Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
 
 - **Rush** is a race over three holes. The first one in gets 12 points, then 10, 8, 7, and so on. Whoever isn't in gets nothing. The last hole counts double.
-- **A calm start:** in the first 5 seconds of a hole balls roll through each other. After that they bump.
+- **A calm start:** on every hole you are a ghost until your first shot has come to rest, and roll through everybody. After that you can bump, and be bumped by, everybody who isn't a ghost either.
 - **Hurry:** a hole takes a minute at most. When the first one is in, the others have 20 seconds left. When all people are in, the bots get 5.
 - **Water** costs a second, and puts you back to where you were hit from.
 - **At the next tee** whoever has the fewest points stands closest to the cup. On the first hole luck decides.
