@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -80,6 +81,18 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   }
 
   // ---------------------------------------------------------------- lookups
+
+  tvCue(): TVCue | undefined {
+    const s = this.state;
+    if (s.stage === "table" || s.stage === "intro") return "break";
+    if (s.stage === "flag") return s.left <= 15 ? "finish" : "action";
+    if (s.stage !== "race") return;
+    const first = s.players.get(this.ranks.list[0]), second = s.players.get(this.ranks.list[1]);
+    if (!first || first.lap < s.laps || first.far <= 0) return;
+    // A car parked before the line must not hold the TV indefinitely.
+    if (!first.back && this.ranks.goal - first.far < Math.min(CRUISE, speedOf(first)) * 15) return "finish";
+    if (second && second.gap < 1) return "action";
+  }
 
   get rules() { return this.content.world.main; }
   /** Nobody may drive yet. */

@@ -24,6 +24,17 @@ function play(mode: "race" | "scrap", people: number, bots = 0, seed = 1, keep?:
 }
 const shipOf = (sim: ShipSim) => JSON.stringify([...sim.state.ships].map(([id, s]) => [id, s.rooms.toJSON(), s.pieces.toJSON()]));
 
+test("the TV follows the derby finish but stays quiet on visits", () => {
+  const { sim, pilot } = play("race", 2);
+  expect(sim.tvCue()).toBeUndefined();
+  const first = pilot("p0");
+  first.done = 30; first.place = 1;
+  sim.state.timer = first.done + sim.content.race.main.late - 5;
+  expect(sim.tvCue()).toBe("finish");
+  sim.toLobby(); sim.setMode("tour"); sim.startMatch();
+  expect(sim.tvCue()).toBe("quiet");
+});
+
 describe("the courses", () => {
   test("nothing solid stands in the middle, and following the line ends at the toilet", () => {
     for (let n = 0; n < COURSES; n++) {

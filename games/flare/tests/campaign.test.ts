@@ -33,6 +33,17 @@ const ready = (sim: CampaignSim, ...ids: string[]) => { for (const id of ids) si
 const round = (sim: CampaignSim, ...ids: string[]) => { const { serial } = sim.state; ready(sim, ...ids); for (let t = 0; t < 60 && sim.state.serial === serial && sim.stage === "plan"; t += 0.05) sim.tick(0.05); };
 const until = (sim: CampaignSim, stage: string, seconds = 400) => { for (let t = 0; t < seconds && sim.stage !== stage; t += 0.05) sim.tick(0.05); expect(sim.stage).toBe(stage); };
 
+it("the TV leaves a paused campaign quiet and uses the next match's public clock", () => {
+  const { sim } = begin();
+  sim.stage = "wait";
+  expect(sim.tvCue()).toBe("quiet");
+  sim.toLobby(); sim.setMode("suns"); sim.startMatch();
+  sim.state.clock = 30;
+  expect(sim.tvCue()).toBeUndefined();
+  sim.state.clock = 6;
+  expect(sim.tvCue()).toBe("action");
+});
+
 describe("the rules of the board in a campaign", () => {
   it("nobody can enter a Capital, or the systems next to it", () => {
     const { sim } = begin(), w = sim.worldOf(sim.draftOf("ann")!), b = w.board, core = [...Array(SIZE).keys()].find((i) => b.owner[i] === 2 && b.build[i] & BUILD.CORE)!, next = linked(b, core)[0];

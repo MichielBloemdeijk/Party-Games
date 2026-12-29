@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -47,6 +48,13 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     this.contentChanged();
     this.startMatch();
   }
+
+  tvCue(): TVCue | undefined {
+    const s = this.state;
+    if (s.pause > 0) return "break";
+    if (this.length - s.time <= 12) return s.ride + 1 === this.rides ? "finish" : "action";
+  }
+
   get W() { return this.content.world.main; }
   get D() { return this.content.wheel.main; }
   get B() { return this.content.bell.main; }

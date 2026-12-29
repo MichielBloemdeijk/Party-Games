@@ -172,6 +172,18 @@ test("nobody can see or hear more of the other side than they should", () => {
   expect(ann.alive).toBe(true);
 });
 
+test("the TV cue ignores a private peek and follows the wall and last stand clocks", () => {
+  const { sim, rich, toForge, order, open } = match();
+  rich(); toForge(); order("peek");
+  expect(sim.tvCue()).toBe("quiet");
+  sim.state.timer = sim.mode.prepare - 4;
+  expect(sim.tvCue()).toBe("action");
+  open();
+  expect(sim.tvCue()).toBeUndefined();
+  sim.state.timer = sim.mode.prepare + sim.mode.fight + sim.mode.collapse - 5;
+  expect(sim.tvCue()).toBe("finish");
+});
+
 test("the TV gets just the wall even during a peek, then the common map and its changes", () => {
   const { sim, ann, rich, toForge, order, open } = match();
   const screen: PublicMap[] = [], late: PublicMap[] = [], off = sim.publicView((m) => screen.push(m));

@@ -47,6 +47,7 @@ export class ScoreStrip {
     this.expand(false);
   }
   resetLead() { this.lead = ""; this.flash.hidden = true; }
+  get busy(): boolean { return !this.choices.hidden || !this.flash.hidden || this.status.classList.contains("closing"); }
   reset() { this.resetLead(); this.expand(false); }
   private standings(list: Entry[], total?: (n: number) => number) {
     if (!list.some(e => e.team)) return list;

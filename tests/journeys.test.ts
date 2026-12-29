@@ -25,6 +25,48 @@ const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
 // The main menu shows which match goes on, so only one of these can go on at a time.
 describe.concurrent("a match that others can join", () => {
+  inOrder("Auto TV waits for the first game, pins in place and switches without taking a seat", async ({ expect }) => {
+    const device = await browser!.newContext(), tv = await device.newPage(), errors: string[] = [], players: Room[] = [];
+    tv.on("pageerror", e => errors.push(e.message));
+    const join = async (id: string) => {
+      const room = await new Client(`ws://localhost:${site.port}/play/${id}`).join(id, { name: "Player" });
+      players.push(room); room.onMessage("*", () => {}); room.send("match", { start: true });
+      return room;
+    };
+    const press = (name: string) => tv.getByRole("button", { name, exact: true }).click();
+    const screen = tv.locator(".channel-screen");
+    try {
+      await tv.goto(url + "/?watch");
+      await press("Watch Auto TV");
+      await tv.getByText("Waiting for a match").waitFor();
+      expect(await screen.count()).toBe(0);
+      const length = await tv.evaluate(() => history.length), a = await join("splat");
+      await screen.waitFor();
+      await tv.frameLocator(".channel-screen").locator("body.watch").waitFor();
+      expect(await screen.getAttribute("src")).toContain("/splat?watch");
+      await press("Stay here");
+      const saved = await screen.elementHandle();
+      expect(tv.url()).toBe(url + "/?watch=splat");
+      const b = await join("crumble");
+      await press("Auto TV");
+      await tv.getByRole("button", { name: "Next" }).waitFor();
+      expect(await saved!.evaluate(frame => frame.isConnected)).toBe(true);
+      await press("Next");
+      await expect.poll(() => screen.getAttribute("src")).toContain("/crumble?watch");
+      const { games } = await (await fetch(url + "/games")).json();
+      expect([games.splat.people, games.crumble.people, await screen.count()]).toEqual([1, 1, 1]);
+      b.send("match", { lobby: true });
+      await expect.poll(() => screen.getAttribute("src")).toContain("/splat?watch");
+      expect(await tv.evaluate(() => history.length)).toBe(length);
+      a.send("match", { lobby: true });
+      await tv.getByText("Waiting for a match").waitFor();
+      await press("Channels");
+      await tv.locator(".station").first().waitFor();
+      expect(tv.url()).toBe(url + "/?watch");
+      expect(errors).toEqual([]);
+    } finally { await device.close(); await Promise.all(players.map(room => room.leave())); }
+  }, 100_000);
+
   inOrder("Party explains both choices and brings a friend straight to the host's tournament", async ({ expect }) => {
     const host = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
     const guest = await browser!.newContext();

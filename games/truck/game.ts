@@ -1,11 +1,12 @@
 import { defineGame } from "../../core/shared/game.ts";
 import { store } from "./library.ts";
-import { IDLE, Input } from "./schema.ts";
+import { IDLE, Input, type Fx } from "./schema.ts";
 import { TruckSim } from "./sim.ts";
 
 /** Everything the server and the scripts need to run this game. The name of this folder is the name of its room and its page. */
 export default defineGame({
   store, bots: 5,
+  tvEvents: ["paid", "steal", "splash", "burst", "goose", "record"] satisfies Fx["k"][],
   input: Input,
   sanitize: { steer: [-1, 1], gas: [-1, 1], pick: [0, 3] },
   idle: IDLE,

@@ -62,8 +62,8 @@ export class ReplayFilm {
     if (!show) return;
     const W = innerWidth, H = innerHeight, aspect = show.a.width / show.a.height;
     const w = Math.round(Math.min(W * (tv ? 0.36 : 1), H * (tv ? 0.38 : 1) * aspect)), h = Math.round(w / aspect);
-    // On a narrow display the channel switcher occupies the lower right corner.
-    const inset = parent !== window && W <= 640 ? 74 : 18;
+    // Leave room for the remote in channels.css. On a phone its three buttons stack.
+    const inset = parent === window || W >= 1200 ? 18 : W <= 540 && H >= 440 ? 154 : 80;
     const x = tv ? W - w - 18 : (W - w) / 2, y = tv ? inset : (H - h) / 2;
     const r = this.renderer, u = this.quad.material.uniforms, clear = r.autoClear;
     u.a.value = show.a.texture; u.b.value = show.b.texture; u.mixAt.value = show.mix;

@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -102,6 +103,14 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private clans(): number[] { return Array.from({ length: this.cave.teams }, (_, i) => i + 1); }
 
   // ---------------------------------------------------------------- the map
+
+  tvCue(): TVCue | undefined {
+    // All the audience sees before the wall falls is its countdown.
+    if (!this.state.open) return this.wallIn <= 8 ? "action" : "quiet";
+    const untilStand = this.wallIn + this.mode.fight;
+    if (untilStand + this.mode.collapse <= 15) return "finish";
+    if (untilStand > 0 && untilStand <= 8) return "action";
+  }
 
   /** Seconds until the wall falls. */
   get wallIn(): number { return this.state.phase === "playing" ? this.mode.prepare - this.state.timer : this.mode.prepare; }
