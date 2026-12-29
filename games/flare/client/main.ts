@@ -42,6 +42,7 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { unit } from "../../../core/client/game-bits.ts";
 import { el, toast as say } from "../../../core/client/dom.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
+import { teamsSeen } from "../../../core/shared/split.ts";
 
 /** A line of words. It says what went wrong, or what something does the first time, and never stays when a film starts. */
 /** One voice at a time: while the first turn is explained, nothing else speaks. */
@@ -432,7 +433,7 @@ function frame(now: number): void {
   // The other game has the screen, so it also gets the graphics card.
   if (camp.round.frame) { music.quiet(); menu?.update(live as never, menuContent(settings), me); return; }
   const self = state.players.get(me), mode = content.modes[state.mode], films = !camp.on && !!mode;
-  if (watch) teams.count = mode?.teams >= 2 ? Math.floor(mode.teams) : 0;
+  if (watch) teams.count = teamsSeen(mode, state);
   if (modeKey !== state.mode) { modeKey = state.mode; rules = null; dirty = true; }
   if (state.phase === "results" && !holding && !camp.on && !ended) { ended = true; view.speed = 2.2; view.overview(); } else if (state.phase !== "results") ended = false;
   if (ending && !replay.active) { hud.say(camp.heard(ending)); view.event(ending, color, content!); hud.event(ending, state); if (ending.k === "end") tone("fall", 1); ending = null; }

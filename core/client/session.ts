@@ -26,7 +26,9 @@ import { joinInTime, roundGone, STUCK } from "./join.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { knowMe } from "./login.ts";
 import { playerCode, save, saved } from "./player.ts";
+import { cameWith } from "./split-bar.ts";
 import { keepDiary } from "./trouble.ts";
+import { teamsSeen } from "../shared/split.ts";
 import "./zoom.ts";
 
 export { save, saved };
@@ -75,9 +77,9 @@ export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
 async function connect(game: string, client: Client): Promise<Room> {
-  const color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
+  const color = saved("color"), tint = new URLSearchParams(location.search).get("tint"), sides = round || visiting ? null : cameWith(roomOf(game));
   for (;;) {
-    const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined };
+    const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined, ...sides };
     try { return await joinInTime(round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
     catch (e) {
       // It is over already.
@@ -284,10 +286,9 @@ export class Session<S extends object, C extends object> {
       admin.refresh();
       raise();
     }
-    const match = [s.mode, s.level, s.botCount, s.botMode, s.botLevel, s.openAdmin, this.isHost()].join();
+    const match = [s.mode, s.level, s.split, s.botCount, s.botMode, s.botLevel, s.openAdmin, this.isHost()].join();
     if (match !== this.match) { this.match = match; admin.refresh(); }
-    const n = Math.floor(this.modes[s.mode]?.teams ?? 0);
-    teams.count = n >= 2 ? n : 0;
+    teams.count = teamsSeen(this.modes[s.mode], s);
     if (s.phase !== this.phase) {
       const before = this.phase;
       this.phase = s.phase;

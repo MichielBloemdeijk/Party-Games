@@ -2,10 +2,11 @@ import { mixed } from "./outfit.ts";
 import { MAX_PLAYERS, NUM_COLORS, TEAM_NAMES } from "./config.ts";
 import type { Gone, MatchResult } from "./result.ts";
 import type { Slot } from "./schema.ts";
+import { MOST_TEAMS, SPLIT, allows, offers, teamsIn, type Sided } from "./split.ts";
 
 /** The settings a mode needs for the rounds below. Games can add their own. */
-export interface MatchMode {
-  respawn?: boolean; teams: number; friendlyFire?: boolean; winBy: string; koTarget: number; timeLimit: number;
+export interface MatchMode extends Sided {
+  respawn?: boolean; friendlyFire?: boolean; winBy: string; koTarget: number; timeLimit: number;
   winsNeeded: number; countdown: number; resultsTime: number;
 }
 export interface MatchContent {
@@ -28,7 +29,7 @@ interface Players<P> extends Iterable<[string, P]> {
   values(): Iterable<P>; keys(): Iterable<string>;
 }
 export interface MatchState<P> {
-  players: Players<P>; mode: string; level: string; phase: string; timer: number; winner: string;
+  players: Players<P>; mode: string; level: string; /** How the host divides people, see split.ts. */ split: number; phase: string; timer: number; winner: string;
   teamWins: { [team: number]: number }; botCount: number; content: string;
   /** One of PRACTICE: whether everybody tries the game before this match. */ practice: number;
 }
@@ -130,7 +131,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
 
   get mode(): C["modes"][string] { return (this.content.modes[this.state.mode] ?? Object.values(this.content.modes)[0]) as C["modes"][string]; }
   classOf(p: P): C["classes"][string] { return (this.content.classes[p.cls] ?? Object.values(this.content.classes)[0]) as C["classes"][string]; }
-  get teams(): number { const n = Math.min(TEAM_NAMES.length - 1, Math.floor(this.mode.teams)); return n >= 2 ? n : 0; }
+  get teams(): number { return teamsIn(this.mode, this.state.split); }
   sameTeam(a: P, b: P): boolean { return a === b || (this.teams > 0 && a.team === b.team); }
   /** May `by` hurt `p`? Your own bombs always can. */
   protected canHurt(by: string, p: P): boolean {
@@ -207,7 +208,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
 
   /** Gives everybody a valid team and lets bots fill the smaller ones. */
   balanceTeams(): void {
-    const n = this.teams;
+    // People in the lobby already stand in the teams that were chosen, also while the mode still has to change.
+    const n = this.state.phase === "lobby" && this.state.split > SPLIT.solo ? this.state.split : this.teams;
     if (!n) return;
     const size = Array<number>(n + 1).fill(0);
     const all = [...this.state.players.values()], live = this.state.phase !== "lobby";
@@ -483,6 +485,27 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     return { mode: s.mode, level: s.level, seconds: this.played, teams: this.teams > 0, players: players.sort((a, b) => a.place - b.place || b.score - a.score), left };
   }
 
+  /** How many teams have a place to start on this level. */
+  protected teamHomes(_level: string): number { return MOST_TEAMS; }
+  /** Can this be played like that at all, with some mode on some level? */
+  canSplit(split: number): boolean { return offers(this.content.modes, this.content.levels, (l) => this.teamHomes(l), split); }
+  /** Do the mode and the level that are chosen now go with the teams that are chosen? */
+  get suits(): boolean { return allows(this.mode, this.state.split) && this.teamHomes(this.state.level) >= this.state.split; }
+  /**
+   * The host chooses how people are divided. In the lobby the mode or the level may have to change after that. During a match
+   * it has to go with them, or with the `mode` that comes next, and the match starts again.
+   */
+  setSplit(split: number, mode = this.state.mode): void {
+    const s = this.state, next = this.content.modes[mode], was = this.teams;
+    if (!next || !this.canSplit(split)) return;
+    if (s.phase === "lobby") {
+      s.split = split;
+      if (this.teams !== was) this.toLobby(); else this.balanceTeams();
+    } else if (allows(next, split) && this.teamHomes(s.level) >= split) {
+      s.split = split;
+      if (mode === s.mode && this.teams !== was) this.startMatch();
+    }
+  }
   setMode(mode: string): void {
     if (!Object.hasOwn(this.content.modes, mode)) return;
     this.state.mode = mode;

@@ -1,4 +1,5 @@
 import type { HelpPart } from "../../../core/client/help.ts";
+import { teamsIn } from "../../../core/shared/split.ts";
 import type { BreachState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { say, skinOf } from "./skins.ts";
@@ -6,7 +7,7 @@ import { say, skinOf } from "./skins.ts";
 const time = (s: number) => (s < 100 ? `${Math.round(s)} seconds` : `${Math.round(s / 30) / 2} minutes`);
 /** How to play, with the numbers of the settings and the words of the skin. */
 export function rulesOf(c: Content, state: BreachState, touch = false): HelpPart[] {
-  const m = c.modes[state.mode] ?? Object.values(c.modes)[0], R = c.world.main, teams = Math.floor(m.teams), shared = R.materials === "shared", level = c.levels[state.level] ?? Object.values(c.levels)[0];
+  const m = c.modes[state.mode] ?? Object.values(c.modes)[0], R = c.world.main, teams = teamsIn(m, state.split), shared = R.materials === "shared", level = c.levels[state.level] ?? Object.values(c.levels)[0];
   const parts: HelpPart[] = [
     ["Before the wall falls", [
       `You have <b>${time(m.prepare)}</b>. <b>Dig</b> by ${touch ? "pushing the right stick all the way" : "holding the left mouse button"}, and bring your <b>bag</b> home to the core or the forge. ${shared ? "It is for your whole clan." : "It is yours to spend."} Knocked out? Then you drop it.${R.bagMore ? " A better pickaxe comes with a bigger bag." : ""}`,

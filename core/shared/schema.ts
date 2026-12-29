@@ -36,6 +36,7 @@ export const playerFields = () => ({
 export const matchFields = (start: { mode: string; level: string; bots: number }) => ({
   mode: t.string().default(start.mode), // id in content.modes
   level: t.string().default(start.level), // id in content.levels
+  split: t.uint8().default(0), // how the host divides people, see split.ts
   phase: t.string().default("lobby"), // lobby | countdown | playing | results
   timer: t.float32().default(0),
   practice: t.uint8().default(0), // PRACTICE in match.ts
