@@ -57,7 +57,6 @@ test.skipIf(!browser)("you put something down in Sabotage", { timeout: 150_000 }
   // Without a match of somebody else, and without practice.
   const own = await openSite(["golf"], { practice: false }); onTestFinished(own.close);
   const { device, page, errors } = await open("place", own.url); onTestFinished(() => device.close());
-  page.on("framenavigated", (f) => console.log("NAV", f.url())); page.on("console", (m) => console.log("LOG", m.type(), m.text().slice(0, 300)));
   await page.evaluate(() => { const set = (key: string, value: unknown) => golf.room.send("content", { op: "set", group: "modes", id: "rush", key, value }); set("placeTime", 60); set("count", "strokes"); });
   await page.waitForFunction(() => golf.content().modes.rush.placeTime === 60);
   await page.locator("#menu .big").click();
@@ -68,8 +67,9 @@ test.skipIf(!browser)("you put something down in Sabotage", { timeout: 150_000 }
   await push(page, before.x > 8 ? -1 : 1, 0); await page.waitForTimeout(700); await push(page, 0, 0); const moved = await thing();
   expect(Math.hypot(moved.x - before.x, moved.y - before.y)).toBeGreaterThan(1);
   await press(page, LB); expect((await thing()).kind).not.toBe(before.kind);
-  await press(page, A); await expect.poll(() => page.evaluate(() => golf.state.players.get(golf.me).set)).toBeTruthy();
-  // Ready means that nothing moves any more, until you press it again.
-  const there = await thing(); await push(page, 0, 1); await page.waitForTimeout(300); await push(page, 0, 0); expect(await thing()).toMatchObject({ x: there.x, y: there.y });
+  // You are the only one here, so everybody is ready now, long before the time is up.
+  const left = await page.evaluate(() => golf.state.left); expect(left).toBeGreaterThan(20);
+  await press(page, A); await page.waitForFunction(() => !golf.placer.open && !!golf.state.things, undefined, { timeout: 8_000 });
+  expect(await page.evaluate(() => golf.state.things)).toContain(await page.evaluate(() => golf.me));
   expect(errors).toEqual([]);
 });
