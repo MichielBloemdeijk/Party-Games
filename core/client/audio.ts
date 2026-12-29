@@ -6,7 +6,8 @@ import { gunKind, type GunLook } from "./look.ts";
 let ctx: AudioContext | null = null;
 let mix: GainNode, voices: GainNode, center: { c: AudioContext; to: AudioNode };
 let bus: GainNode, loud: GainNode, punchy: GainNode, room: GainNode;
-let noise: AudioBuffer;
+let noise: AudioBuffer, impulse: AudioBuffer, echo: ConvolverNode;
+let echoUntil = 0;
 /** A few versions of each heavy sound, so that repeated shots do not sound like copies. */
 const blasts = {} as Record<BlastName, AudioBuffer[]>;
 // Move the faders even for notes already queued, with a short ramp to avoid clicks.
@@ -52,7 +53,12 @@ export function openAudio(): void {
     if (document.hidden) {
       // A long alarm should not continue where it left off after a tab switch.
       for (const source of playing) source.stop(c.currentTime + 0.07);
-      setTimeout(() => { if (document.hidden && c.state === "running") { slept = true; void c.suspend(); } }, 80);
+      setTimeout(() => {
+        if (!document.hidden || c.state !== "running") return;
+        // The echo also freezes on suspend. Empty it after the fade, while the tab is silent.
+        if (echoUntil > c.currentTime) resetEcho(c);
+        slept = true; void c.suspend();
+      }, 80);
     } else if (slept) { slept = false; void c.resume(); }
   };
   document.addEventListener("visibilitychange", visibility);
@@ -89,11 +95,24 @@ export function initAudio(): void {
   });
   noise = buffer(1, () => Math.random() * 2 - 1);
   // A short room echo gives the modern sounds some depth.
-  const echo = c.createConvolver();
-  echo.buffer = buffer(0.7, (i) => (Math.random() * 2 - 1) * Math.exp((-i / c.sampleRate) * 9));
+  impulse = buffer(0.7, (i) => (Math.random() * 2 - 1) * Math.exp((-i / c.sampleRate) * 9));
   room = c.createGain();
   room.gain.value = 0.22;
+  resetEcho(c);
+}
+
+function resetEcho(c: AudioContext): void {
+  if (echo) { room.disconnect(); echo.disconnect(); }
+  echo = c.createConvolver();
+  echo.buffer = impulse;
   room.connect(echo).connect(bus);
+  echoUntil = 0;
+}
+
+const playing = new Set<AudioScheduledSourceNode>();
+function track(source: AudioScheduledSourceNode): void {
+  playing.add(source);
+  source.onended = () => playing.delete(source);
 }
 
 function envelope(t: number, time: number, gain: number, attack: number, wet: boolean): GainNode {
@@ -102,7 +121,10 @@ function envelope(t: number, time: number, gain: number, attack: number, wet: bo
   if (attack) g.gain.exponentialRampToValueAtTime(gain, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0008, t + time);
   g.connect(bus);
-  if (wet) g.connect(room);
+  if (wet) {
+    g.connect(room);
+    echoUntil = Math.max(echoUntil, t + time + impulse.duration);
+  }
   return g;
 }
 
@@ -114,7 +136,7 @@ function tone(type: OscillatorType, from: number, to: number, time: number, gain
   o.frequency.setValueAtTime(from, t);
   o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + time);
   o.connect(envelope(t, time, gain, attack, true));
-  o.start(t); o.stop(t + time);
+  o.start(t); o.stop(t + time); track(o);
 }
 function air(from: number, to: number, time: number, gain: number, type: BiquadFilterType = "lowpass", at = 0, attack = 0, q = 0.8): void {
   const t = ctx!.currentTime + at, s = ctx!.createBufferSource(), f = ctx!.createBiquadFilter();
@@ -122,7 +144,7 @@ function air(from: number, to: number, time: number, gain: number, type: BiquadF
   f.type = type; f.Q.value = q;
   f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + time);
   s.connect(f).connect(envelope(t, time, gain, attack, true));
-  s.start(t, Math.random() * 0.3); s.stop(t + time);
+  s.start(t, Math.random() * 0.3); s.stop(t + time); track(s);
 }
 
 /** The minigun fires all the time, so it has to be quieter than single shots. */
@@ -208,7 +230,6 @@ export const makeSounds = (render: (rate: number) => Float32Array<ArrayBuffer>, 
   return b;
 }) : [];
 
-const playing = new Set<AudioBufferSourceNode>();
 const variations = new WeakMap<AudioBuffer[], Variations>();
 function sample(versions: AudioBuffer[], gain: number, speed: number, spread: number, pan = 0): boolean {
   const c = ctx!;
@@ -230,9 +251,7 @@ function sample(versions: AudioBuffer[], gain: number, speed: number, spread: nu
     g.gain.value = gain;
     g.connect(punchy);
   }
-  playing.add(s);
-  s.onended = () => playing.delete(s);
-  s.start();
+  s.start(); track(s);
   return true;
 }
 
