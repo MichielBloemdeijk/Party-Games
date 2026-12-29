@@ -4,6 +4,7 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { fuse } from "./fuse.ts";
 import { solid, type Solid } from "./device.ts";
+import { Face } from "./face.ts";
 import type { SkinDef } from "../shared/common.ts";
 import { gunKind, type Act, type Body, type GunKind, type GunLook, type Pose } from "./look.ts";
 
@@ -47,6 +48,16 @@ function joinLimbs(scene: THREE.Object3D): void {
   for (const l of limbs.slice(1)) l.removeFromParent();
 }
 
+/** Lift the brow over the lights. The chin guard, ears and top of the hat stay put. */
+function clearVisor(hat: THREE.Mesh): void {
+  const g = hat.geometry.clone(), p = g.getAttribute("position"), ease = THREE.MathUtils.smoothstep;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), front = ease(p.getZ(i), 0.26, 0.54), brow = ease(y, 0.22, 0.42) * (1 - ease(y, 0.56, 0.98));
+    p.setY(i, y + 0.15 * front * brow);
+  }
+  g.computeVertexNormals(); hat.geometry = g;
+}
+
 /** Loads the characters once. Body parts and animations: KayKit Adventurers by Kay Lousberg (CC0). */
 export function loadModels(): Promise<void> {
   return (loading ??= (async () => {
@@ -56,7 +67,10 @@ export function loadModels(): Promise<void> {
       gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) map ??= toGrey((o.material as THREE.MeshStandardMaterial).map!); });
       gltf.scene.traverse((o) => {
         const hat = o.name === "Mage_Hat" ? "wizard" : o.name === "Barbarian_Hat" ? "bear" : o.name === "Knight_Helmet" ? "helmet" : "";
-        if (hat) hats.set(hat, { node: o as THREE.Mesh, map: map! });
+        if (hat && o instanceof THREE.Mesh) {
+          if (hat !== "wizard") clearVisor(o);
+          hats.set(hat, { node: o, map: map! });
+        }
       });
       for (const h of hats.values()) if (h.map === map) h.node.removeFromParent();
       joinLimbs(gltf.scene);
@@ -66,7 +80,7 @@ export function loadModels(): Promise<void> {
         clips = {
           idle: part(by("Idle"), false), run: part(by("Running_A"), false), left: part(by("Running_Strafe_Left"), false), right: part(by("Running_Strafe_Right"), false), back: part(by("Walking_Backwards"), false),
           aim: part(by("2H_Ranged_Aiming"), true), shoot: part(by("2H_Ranged_Shoot"), true), reload: part(by("2H_Ranged_Reload"), true), throw: part(by("Throw"), true), hit: part(by("Hit_A"), true),
-          rest: part(by("Idle"), true), dash: by("Dodge_Forward"), fall: by("Jump_Idle"), land: by("Jump_Land"), cheer: by("Cheer"),
+          rest: part(by("Idle"), true), stride: part(by("Running_A"), true), dash: by("Dodge_Forward"), fall: by("Jump_Idle"), land: by("Jump_Land"), cheer: by("Cheer"),
         };
       }
     }));
@@ -121,12 +135,13 @@ export function buildGun(kind: GunKind, add: Add, dark: Mat, glow: Mat): void {
   }
 }
 
-type Clip = "rest" | "idle" | "run" | "left" | "right" | "back" | "aim" | "shoot" | "reload" | "throw" | "hit" | "dash" | "fall" | "land" | "cheer";
-const MOVES: Clip[] = ["idle", "run", "left", "right", "back"], ARMS: Clip[] = ["rest", "aim", "shoot", "reload", "throw", "hit"], FULL: Clip[] = ["dash", "fall", "land", "cheer"];
+type Clip = "rest" | "idle" | "run" | "left" | "right" | "back" | "stride" | "aim" | "shoot" | "reload" | "throw" | "hit" | "dash" | "fall" | "land" | "cheer";
+const MOVES: Clip[] = ["idle", "run", "left", "right", "back"], ARMS: Clip[] = ["rest", "stride", "aim", "shoot", "reload", "throw", "hit"], FULL: Clip[] = ["dash", "fall", "land", "cheer"];
 
 /** KayKit body and animations, with our own coloured suit, helmet, face, hat and gun. */
 export class ModernBody implements Body {
   readonly obj = new THREE.Group();
+  readonly face: Face;
   private pivot = new THREE.Group();
   private rig: THREE.Object3D;
   private mixer: THREE.AnimationMixer;
@@ -135,6 +150,9 @@ export class ModernBody implements Body {
   private mats: Mat[] = [];
   private tinted: Mat[] = [];
   private hand: THREE.Object3D;
+  private head: THREE.Object3D;
+  private restHead: THREE.Quaternion;
+  private nod = 0; private tilt = 0;
   private gun: THREE.Group | null = null;
   private gunKey = "";
   private freeGun = () => {};
@@ -181,10 +199,15 @@ export class ModernBody implements Body {
     });
     const bone = (n: string) => this.rig.getObjectByName(n)!;
     this.hand = bone("handslotr");
-    const helmet = new THREE.Group();
+    const helmet = new THREE.Group(), H = HELMETS[def.shape];
+    this.face = new Face(def.face, H.s[0] * 0.82, H.front);
+    // Keep the eyes first in the glow mesh. An antenna can share the rest of it.
+    this.adder(helmet)(this.face.geometry, light, 0, 0, 0);
     this.buildHead(helmet, def, shell, glass, light, accent, mat);
     this.freeHead = fuse(helmet, (m) => m !== glass && m !== light);
-    bone("head").add(helmet);
+    for (const o of helmet.children) if (o instanceof THREE.Mesh && o.material === light) this.face.bind(o.geometry);
+    this.head = bone("head"); this.restHead = this.head.quaternion.clone();
+    this.head.add(helmet);
 
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of [...MOVES, ...ARMS, ...FULL]) {
@@ -213,13 +236,6 @@ export class ModernBody implements Body {
     add(H.geo, shell, 0, y, 0, H.s);
     add(sphere, glass, 0, y - 0.02, H.front, [H.s[0] * 0.82, 0.31, 0.32]);
     for (const s of [-1, 1]) add(barrel, this.dark, s * H.s[0] * 0.96, y, 0, [0.13, 0.13, 0.09]).rotation.y = Math.PI / 2;
-    const z = H.front + 0.3;
-    if (def.face === "visor") add(box, light, 0, y, z - 0.015, [0.4, 0.075, 0.06]);
-    else if (def.face === "cyclops") add(sphere, light, 0, y, z - 0.02, [0.13, 0.13, 0.05]);
-    else for (const s of [-1, 1]) {
-      const e = add(sphere, light, s * 0.15, y, z - 0.05, [0.065, def.face === "angry" ? 0.075 : 0.115, 0.05]);
-      if (def.face === "angry") { e.scale.x = 0.11; e.rotation.z = s * 0.45; }
-    }
 
     const model = hats.get(def.hat);
     if (model) {
@@ -304,10 +320,13 @@ export class ModernBody implements Body {
       want.back = (go * Math.max(0, -f)) / sum;
       want.right = (go * Math.max(0, s)) / sum;
       want.left = (go * Math.max(0, -s)) / sum;
-      want[this.once?.clip ?? (p.reloading ? "reload" : p.bare ? "rest" : "aim")] = 1;
+      if (p.bare && !this.once && !p.reloading) {
+        // Empty hands swing in time with the feet. Aiming and throwing still own both arms.
+        want.stride = p.air ? 0 : want.run; want.rest = 1 - want.stride;
+      } else want[this.once?.clip ?? (p.reloading ? "reload" : "aim")] = 1;
       if (p.air) { want.fall = 0.8; for (const k of MOVES) want[k] = 0; }
       const pace = Math.max(0.6, Math.min(2.2, speed / 4.4));
-      A.run.timeScale = A.left.timeScale = A.right.timeScale = pace;
+      A.stride.timeScale = A.run.timeScale = A.left.timeScale = A.right.timeScale = pace;
       A.back.timeScale = pace * 1.5;
     }
     for (const k in A) {
@@ -315,7 +334,19 @@ export class ModernBody implements Body {
       this.weights[c] += ((want[c] ?? 0) - this.weights[c]) * Math.min(1, dt * (c === "dash" || c === "shoot" ? 40 : 16));
       A[c].setEffectiveWeight(this.weights[c] < 0.004 ? 0 : this.weights[c]);
     }
-    this.mixer.update(dt);
+    // The mixer can skip a joint that is still. Take off the last nod first.
+    this.head.quaternion.copy(this.restHead);
+    this.mixer.update(dt); this.restHead.copy(this.head.quaternion);
+    const feeling = p.expression ?? (p.fall > 0 ? "sad" : p.cheer ? "joy" :
+      this.once?.clip === "hit" || p.flash > 0.35 || p.air ? "surprise" :
+      p.dashing || this.once ? "focus" : "calm");
+    this.face.update(dt, feeling);
+    const nod = feeling === "sad" ? 0.23 : feeling === "surprise" ? -0.15 :
+      feeling === "victory" ? -0.1 : feeling === "focus" ? 0.055 : 0;
+    const tilt = feeling === "wink" ? 0.135 : feeling === "sad" ? -0.08 : 0;
+    const k = 1 - Math.exp(-dt * (feeling === "surprise" ? 21 : 10));
+    this.nod += (nod - this.nod) * k; this.tilt += (tilt - this.tilt) * k;
+    this.head.rotateX(this.nod).rotateZ(this.tilt);
 
     const face = p.dashing ? p.dashDir : p.aim, squash = p.flash * 0.18;
     this.rig.rotation.y = Math.PI / 2 - face;

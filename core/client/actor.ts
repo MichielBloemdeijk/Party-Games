@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { SkinDef } from "../shared/common.ts";
+import type { Expression } from "./face.ts";
 import { ModernBody } from "./models.ts";
 import { still } from "./portraits.ts";
 import { rim } from "./shade.ts";
@@ -15,6 +16,23 @@ export const STYLES = 5;
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), q = new THREE.Quaternion(), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const soft = (k: number) => k * k * (3 - 2 * k), hump = (k: number) => Math.sin(Math.min(1, Math.max(0, k)) * Math.PI);
+
+/** Leave a beat for the eyes to react before the rest of the gesture catches up. */
+function expression(doing: Doing, t: number, falling: boolean): Expression {
+  if (falling) return "surprise";
+  switch (doing) {
+    case "wave": return t < 0.33 ? "joy" : t < 0.75 ? "wink" : "joy";
+    case "bump": return t < 0.28 ? "surprise" : "sad";
+    case "land": return t < 0.14 ? "blink" : "joy";
+    case "jump": return t < 0.11 ? "focus" : t < 0.27 ? "surprise" : "joy";
+    case "cheer": return t < 0.82 ? "victory" : "joy";
+    case "dance": return t % 2.7 < 0.48 ? "wink" : "joy";
+    case "ready": case "spin": return "wink";
+    case "launch": return t < 0.3 ? "focus" : "surprise";
+    case "scratch": return t > 0.48 && t < 1.28 ? "surprise" : "calm";
+    default: return "calm";
+  }
+}
 /**
  * One of the shared characters in a menu: it stands, sits, walks to a place, and shows what it feels with its whole body.
  * `obj` is where the feet are. Facing 0 looks at +z, which is where the camera is.
@@ -74,8 +92,12 @@ export class Actor {
   /** `beat` counts the beats of the music. */
   update(dt: number, beat: number): void {
     this.time += dt;
-    const long = LONG[this.doing], t = this.time, b = this.body, at = b.obj.position;
-    if (long && t > long) { this.doing = ""; this.time = 0; }
+    const duration = LONG[this.doing], b = this.body, at = b.obj.position;
+    if (duration && this.time > duration) {
+      const landed = this.doing === "jump" || this.doing === "spin";
+      if (landed) this.squashV = this.doing === "jump" ? -5.2 : -3.4;
+      this.do(landed ? "land" : "");
+    }
     // ---- walking
     let go = 0, dir = this.facing;
     if (this.goal) {
@@ -93,8 +115,11 @@ export class Actor {
       if (this.drop <= 0) { this.drop = 0; this.squashV = -Math.min(13, this.fallV * 1.1); this.do("land"); this.onLand(Math.min(1, this.fallV / 14)); }
     }
     // ---- the whole body: a spring for squash, and what the emotes add
-    this.squashV += (-this.squash * 210 - this.squashV * 15) * dt; this.squash += this.squashV * dt;
-    let up = 0, turn = 0, side = 0, tip = 0, jump = 0; const D = this.doing, k = long ? Math.min(1, t / long) : 0;
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 120) {
+      const step = Math.min(left, 1 / 120);
+      this.squashV -= (this.squash * 210 + this.squashV * 15) * step; this.squash += this.squashV * step;
+    }
+    let up = 0, turn = 0, side = 0, tip = 0, jump = 0; const D = this.doing, t = this.time, long = LONG[D], k = long ? Math.min(1, t / long) : 0;
     let slide = 0, crouch = 0; const S = this.style, own = beat + (S % 2) * 0.5, step = Math.sin(own * Math.PI), half = Math.sin(own * Math.PI * 0.5), down = 1 - Math.abs(step);
     if (D === "groove") {
       if (S === 0) { crouch = down * 0.42; side = step * 0.1; turn = step * 0.22; }
@@ -113,21 +138,32 @@ export class Actor {
     if (D === "lean") { side = Math.sin(t * 0.6) * 0.03; turn = Math.sin(t * 0.42) * 0.22; }
     // Down, wait, and up like a rocket.
     if (D === "launch") { const q1 = 0.3, h = Math.max(0, t - q1); crouch = t < q1 ? soft(Math.min(1, t / 0.2)) * 1.25 : 0; jump = h * h * 46; air = h > 0; turn = h * h * 14; }
-    if (D === "jump") { const q1 = 0.18, h = (k - q1) / (1 - q1); if (k < q1) this.squash = -0.16 * hump(k / q1 / 2); else { jump = 4 * h * (1 - h) * 1.05; air = h < 0.96; } if (k > 0.97 && this.squashV > -3) this.squashV = -6; }
+    if (D === "jump") {
+      const h = (k - 0.18) / 0.82;
+      if (h < 0) { crouch = hump(k / 0.36) * 0.55; this.squash = -0.12 * hump(k / 0.36); }
+      else { jump = 4 * h * (1 - h) * 1.05; air = h < 0.96; }
+    }
     if (D === "spin") { turn = soft(k) * Math.PI * 4; jump = hump(k) * 0.55; }
     if (D === "cheer") { up = Math.abs(Math.sin(t * 6)) * 0.45 * Math.min(1, (long! - t) * 3); crouch = (1 - Math.abs(Math.sin(t * 6))) * 0.6; }
-    if (D === "bump") tip = Math.sin(k * Math.PI * 3) * 0.32 * (1 - k);
+    if (D === "bump") { tip = Math.sin(k * Math.PI * 3) * 0.32 * (1 - k); crouch = hump(k) * 0.46; }
+    if (D === "land") crouch = hump(k * 1.6) * 0.68;
     if (D === "wave") { turn = 0; side = Math.sin(t * 9) * 0.035; }
     if (go > 0.3) { slide = crouch = 0; }
     at.x = slide; at.y = up + jump + this.drop - crouch * 0.12; if (D === "sit") at.y -= 0.2;
-    this.lean += ((this.roll ? Math.min(0.2, go * 0.02) : 0) - this.lean) * Math.min(1, dt * 8);
+    this.lean += (Math.max(-0.4, Math.min(0.4, wrap(want - this.facing))) - this.lean) * (1 - Math.exp(-dt * 13));
     const s = Math.max(-0.32, Math.min(0.3, this.squash)); b.obj.scale.set(1 - s * 0.5, 1 + s, 1 - s * 0.5); b.obj.rotation.set(tip * 0.4, 0, side + tip * 0.5);
     const aim = Math.PI / 2 - (this.facing + turn);
     // The animation only writes what changed, so what was added on top the last time has to come off first.
     for (const [o, was] of this.rest) o.quaternion.copy(was);
     // The body thinks in the world of the rules, where y is our z.
-    b.pose({ ...still, dt, aim, vx: Math.sin(this.facing) * go, vy: Math.cos(this.facing) * go, air: air || undefined });
+    b.pose({ ...still, dt, aim, vx: Math.sin(this.facing) * go, vy: Math.cos(this.facing) * go, air: air || undefined, expression: expression(D, t, this.falling) });
     for (const [o, was] of this.rest) was.copy(o.quaternion);
+    // Look into a turn before the feet follow. At rest only the shoulders breathe.
+    this.bend("head", Y, this.lean * 0.82); this.bend("spine", Z, -this.lean * 0.35);
+    if (!D && go < 0.3 && !air) {
+      const breath = Math.sin(t * 2.4 + this.seed);
+      this.bend("spine", X, breath * 0.026); this.bend("head", X, -0.035 - breath * 0.04);
+    }
     if (crouch > 0.01) for (const n of ["l", "r"]) { this.bend(`upperleg${n}`, X, -0.62 * crouch); this.bend(`lowerleg${n}`, X, 1.1 * crouch); }
     this.limbs(D, t, k, own, S);
     // ---- glasses fall on the nose, and go up when they are not needed
@@ -145,7 +181,14 @@ export class Actor {
     }
     if (D === "wave") {
       const on = Math.min(1, t * 6, (1.9 - t) * 5), w = Math.sin(t * 11);
-      this.reach("r", 0.62, 0.62, 0.15, 0.1 + w * 0.5, 0.95, 0.1, on); this.reach("l", 0.7, -0.65, 0, -0.75, -0.5, 0.35, on * 0.8); this.bend("head", Z, 0.14 * on);
+      this.reach("r", 0.95, 0.46 - w * 0.14, 0.18, 0.67 + w * 0.64, 0.95, 0.26, on);
+      this.reach("l", 0.7, -0.65, 0, -0.75, -0.5, 0.35, on * 0.8);
+      this.bend("spine", Z, -0.1 * on); this.bend("head", Z, (0.18 + w * 0.045) * on);
+    }
+    if (D === "land" || D === "bump") {
+      const brace = hump(k * 1.3), bump = D === "bump";
+      for (const n of ["l", "r"] as const) this.reach(n, 0.75, bump ? -0.1 : -0.55, 0.26, 0.28, bump ? 0.8 : -0.25, 0.74, brace);
+      this.bend("spine", X, brace * (bump ? -0.16 : 0.28)); this.bend("head", X, -0.13 * brace);
     }
     if (D === "groove") {
       if (S === 0) { this.bend("head", X, hit * 0.16); this.reach("l", 0.42, -0.85, 0.2 + s * 0.2, -0.1, 0.35 + s * 0.35, 0.9, 0.92); this.reach("r", 0.42, -0.85, 0.2 - s * 0.2, -0.1, 0.35 - s * 0.35, 0.9, 0.92); }
@@ -162,8 +205,21 @@ export class Actor {
       else for (const n of ["l", "r"] as const) this.reach(n, 0.5, 0.45 + hit * -0.6, 0.2, 0.1, 0.98, 0.1, on);
       this.bend("head", Z, s * 0.2 * on);
     }
-    if (D === "cheer") { const on = Math.min(1, t * 6, (2.1 - t) * 4), w = Math.sin(t * 12) * 0.25; for (const n of ["l", "r"] as const) this.reach(n, 0.5, 0.85, 0.1, 0.35 + w, 0.95, 0.05, on); this.bend("head", X, -0.16 * on); }
-    if (D === "jump" || D === "spin") { const on = hump(k); for (const n of ["l", "r"] as const) this.reach(n, 0.6, 0.75, 0, 0.45, 0.9, 0, on * 0.95); }
+    if (D === "cheer") {
+      const on = Math.min(1, t * 6, (2.1 - t) * 4), w = Math.sin(t * 6);
+      for (const n of ["l", "r"] as const) {
+        const pump = Math.max(0, n === "l" ? w : -w);
+        this.reach(n, 0.85 - pump * 0.34, 0.22 + pump * 0.78, 0.18, 0.48 * pump, 1, 0.58 - pump * 0.53, on);
+      }
+      this.bend("spine", Z, 0.13 * w * on); this.bend("head", X, -0.08 * on);
+    }
+    if (D === "jump" || D === "spin") {
+      const on = hump(k);
+      for (const n of ["l", "r"] as const) this.reach(n, 0.6, 0.75, 0, 0.45, 0.9, 0, on * 0.95);
+      const tuck = hump((k - 0.18) / 0.82);
+      this.bend("upperlegl", X, -0.68 * tuck); this.bend("lowerlegl", X, 0.98 * tuck);
+      this.bend("lowerlegr", X, 0.44 * tuck); this.bend("spine", Z, 0.12 * tuck);
+    }
     if (D === "ready") { const on = Math.min(1, Math.max(0, t - 0.35) * 6, (1.5 - t) * 5); this.reach("r", 0.35, -0.3, 0.85, 0.05, 0.9, 0.45, on); this.reach("l", 0.78, -0.6, -0.1, -0.85, -0.42, 0.3, on); this.bend("head", Z, -0.12 * on); }
     if (D === "launch") { const go = t > 0.3 ? 1 : 0; for (const n of ["l", "r"] as const) if (go) this.reach(n, 0.16, 0.98, 0, 0.05, 1, 0, Math.min(1, (t - 0.3) * 12)); else this.reach(n, 0.5, -0.6, -0.6, 0.4, -0.7, -0.6, Math.min(1, t * 8)); }
     if (D === "scratch") { const on = Math.min(1, t * 5, (2.2 - t) * 5), w = Math.sin(t * 17) * 0.14; this.reach("r", 0.85, 0.42, 0.15, -0.62 + w, 0.78, 0, on); this.bend("head", Z, 0.16 * on); }

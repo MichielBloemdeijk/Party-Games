@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { solid, type Solid } from "./device.ts";
+import { Face } from "./face.ts";
 import { airLight, edgeLight, patch } from "./shade.ts";
 
 /** What a part of a character is made of. */
@@ -56,6 +57,7 @@ export function weld(rig: THREE.Object3D, kind: (o: THREE.Mesh) => number, o: { 
   rig.traverse((o) => { if (o instanceof THREE.Mesh) { if (o instanceof THREE.SkinnedMesh) main ??= o; if (shown(o)) parts.push(o); else gone.push(o); } });
   const body = main as unknown as THREE.SkinnedMesh, bones = body.skeleton.bones, at: number[] = [], nor: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], is: number[] = [], lid: number[] = [], index: number[] = [];
   const v = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(), mid = new THREE.Vector3(), m = new THREE.Matrix4(), nm = new THREE.Matrix3(), headBone = bones.findIndex((b) => b.name === "head");
+  const geo = new THREE.BufferGeometry();
   let top = 0; const toHead = headBone >= 0 ? body.skeleton.boneInverses[headBone] : new THREE.Matrix4();
   for (const o of parts) {
     const mt = o.material as THREE.MeshStandardMaterial, what = kind(o), start = at.length / 3, skin = o instanceof THREE.SkinnedMesh;
@@ -71,6 +73,8 @@ export function weld(rig: THREE.Object3D, kind: (o: THREE.Mesh) => number, o: { 
       m.copy(body.skeleton.boneInverses[bone]).invert().multiply(new THREE.Matrix4().copy(b.matrixWorld).invert().multiply(o.matrixWorld));
     }
     nm.getNormalMatrix(m); mid.set(0, 0, 0).applyMatrix4(m); up.set(0, 1, 0).transformDirection(new THREE.Matrix4().copy(body.skeleton.boneInverses[Math.max(0, headBone)]).invert());
+    // The face is still on the same bone, but its vertices now live in this mesh.
+    Face.of(g)?.bind(geo, start, m);
     const double = mt.side === THREE.DoubleSide, glow = what === EYE ? 1 : mt.emissive && mt.emissive.r + mt.emissive.g + mt.emissive.b > 0.01 ? 0.5 : 0;
     for (let pass = 0; pass < (double ? 2 : 1); pass++) for (let i = 0; i < count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m); n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize(); if (pass) { n.negate(); v.addScaledVector(n, 0.004); }
@@ -86,7 +90,7 @@ export function weld(rig: THREE.Object3D, kind: (o: THREE.Mesh) => number, o: { 
     for (let pass = 0; pass < (double ? 2 : 1); pass++) for (let i = 0; i < tri; i += 3) { const s = start + pass * count, a = s + (ix ? ix.getX(i) : i), b = s + (ix ? ix.getX(i + 1) : i + 1), c = s + (ix ? ix.getX(i + 2) : i + 2); if (flip !== (pass === 1)) index.push(a, c, b); else index.push(a, b, c); }
   }
   const all = index.length; rough(at, is, index, all, 0.09); const small_ = index.length; rough(at, is, index, all, 0.052, true);
-  const geo = new THREE.BufferGeometry(), set = (k: string, a: number[], size: number) => geo.setAttribute(k, new THREE.Float32BufferAttribute(a, size));
+  const set = (k: string, a: number[], size: number) => geo.setAttribute(k, new THREE.Float32BufferAttribute(a, size));
   set("position", at, 3); set("normal", nor, 3); set("color", col, 3); set("skinWeight", sw, 4); set("is", is, 4); set("lid", lid, 3); geo.setAttribute("skinIndex", new THREE.Uint8BufferAttribute(si, 4)); geo.setIndex(index); geo.setDrawRange(0, all);
 
   const flash = { value: 0 }, tint = { value: new THREE.Color(1, 1, 1) }, eyes = { value: 1 }, edge = { value: 0 }, soot = { value: 0 }, material = suit({ flash, tint, eyes, edge, soot, own: { value: new THREE.Vector4(own.r, own.g, own.b, o.own ? half(at, is, index, all) : -1e3) } }, headBone >= 0 ? new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(toHead).invert()).y : 1.2, rimPower), mesh = new THREE.SkinnedMesh(geo, material);
