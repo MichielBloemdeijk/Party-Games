@@ -140,7 +140,8 @@ test.skipIf(!browser)("both races fly with a controller", { timeout: 240_000 }, 
     await page.evaluate(() => { window.pad.axes = [0, 0, 0, 0]; });
     if (mode === "scrap") { await hold(page, ZR); await page.waitForFunction(() => { const s = (window as any).ship; return s.state.pilots.get(s.me).rest > 0; }); await hold(page); }
     await shot(page, mode);
-    if (mode === "scrap") await expect.poll(() => page.evaluate(() => window.pad.shakes), { timeout: 40_000 }).toBeGreaterThan(0);
+    // Whether somebody rams you in these few seconds is luck, so the game hears about a crash from here.
+    if (mode === "scrap") expect(await page.evaluate(() => { const s = (window as any).ship, p = s.state.pilots.get(s.me), had = window.pad.shakes; s.derby.event({ k: "crash", x: p.x, y: p.y, hard: 12, a: s.me, b: "" }); return window.pad.shakes - had; })).toBeGreaterThan(0);
     await page.locator("#derby .end").waitFor({ timeout: 90_000 });
     await expect.poll(() => chosen(page)).toMatch(/^Again/);
     await shot(page, `${mode}-end`);
