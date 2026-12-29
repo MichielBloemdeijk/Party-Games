@@ -10,7 +10,13 @@ export interface Rating { name: string; elo: number; wins: number; matches: numb
 export async function rate(pool: Pool, all: Fighter[], matches: number, seed = 1, players = Math.min(4, all.length)): Promise<Rating[]> {
   const rng = rngFrom(seed), groups: number[][] = [];
   for (let n = 0; n < matches; n++) { const ids = all.map((_, i) => i); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; } groups.push(ids.slice(0, players)); }
-  const jobs: Job[] = groups.map((g, n) => ({ fighters: g.map((i) => all[i]), level: LEVELS[n % LEVELS.length], seed: seed * 1e6 + n })), results = await longRun<Job, Result>("flare", jobs, { play: (l, each) => pool.run(l, each) });
+  const jobs: Job[] = groups.map((g, n) => ({ fighters: g.map((i) => all[i]), level: LEVELS[n % LEVELS.length], seed: seed * 1e6 + n }));
+  const ratings = (l: Job[], results: Result[]) => ratingsOf(all, l.map((j) => j.fighters.map((f) => all.indexOf(f))), results);
+  return ratings(jobs, await longRun<Job, Result>("flare", jobs, { play: (l, each) => pool.run(l, each), show: (l, r) => table(ratings(l, r)) }));
+}
+
+/** The Elo ratings after these matches. `groups` says who played in each. */
+function ratingsOf(all: Fighter[], groups: number[][], results: Result[]): Rating[] {
   // The chance to win a match is your strength divided by that of everybody in it. This finds the strengths that fit best.
   let power = all.map(() => 1);
   const won = all.map(() => 0.5), played = all.map(() => 0);
@@ -29,4 +35,4 @@ export async function rate(pool: Pool, all: Fighter[], matches: number, seed = 1
     return { name: f.name, elo: Math.round(1000 + 400 * Math.log10(power[i])), wins: Math.floor(won[i]), matches: played[i], share: average(i, (n, k) => results[n].share[k]), broke: average(i, (n, k) => results[n].broke[k]), built };
   }).sort((a, b) => b.elo - a.elo);
 }
-export const table = (list: Rating[]) => list.map((r) => `${String(r.elo).padStart(5)}  ${r.name.padEnd(14)} ${(100 * r.wins / r.matches).toFixed(0).padStart(3)}% won, ${(100 * r.share).toFixed(0).padStart(2)}% of the galaxy, broke ${r.broke.toFixed(1)}  ${Object.entries(r.built).map(([k, v]) => `${k} ${v}`).join(", ")}`).join("\n");
+export const table = (list: Rating[]) => list.map((r) => `${String(r.elo).padStart(5)}  ${r.name.padEnd(14)} ${(100 * r.wins / Math.max(1, r.matches)).toFixed(0).padStart(3)}% won, ${(100 * r.share).toFixed(0).padStart(2)}% of the galaxy, broke ${r.broke.toFixed(1)}  ${Object.entries(r.built).map(([k, v]) => `${k} ${v}`).join(", ")}`).join("\n");
