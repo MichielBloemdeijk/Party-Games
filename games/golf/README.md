@@ -6,7 +6,7 @@ Crazy minigolf in which everybody plays the same hole at the same time. You stan
 
 Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
 
-There are two modes: **Rush** and **Sabotage**.
+There are three modes: **Rush**, **Sabotage** and **Jackpot**.
 
 **Rush**
 
@@ -35,6 +35,15 @@ There are two modes: **Rush** and **Sabotage**.
 | Boost | Shoots balls the way it points |
 | Wall | Stands in the way |
 | Block | Slides there and back |
+
+**Jackpot**
+
+- **One large field full of holes**, for 100 seconds. The sign on a flag says what the hole pays: 15 for an easy one (white), 30 for a hard one (orange), and gold is the jackpot. Whoever has the most points at the end wins. With just as many points, whoever got in most often, and then whoever is closest to an open hole.
+- **A hole closes** when a ball is in, and a moment later another one of the same colour opens somewhere else. So there are always holes of all three kinds. With more people, more of them are open: 5 to 9 at once.
+- **The jackpot** starts at 50, and every ball that goes in anywhere else adds 5. Whoever wins it gets all of it, and after 4 seconds the other golden hole opens with 50.
+- **You play on from there.** The lid lifts you out after 1.3 seconds. Water costs a second and puts you back, like in Rush, and here too you are a ghost until your first shot is over.
+- **Finding them:** the map in the corner has a dot in the colour of every open hole. Numbers at the edge of the screen point to the jackpot and the closest ones that you can't see. Before the match you see the whole field.
+- There are no presents. Two balls that drop in at the very same moment both get everything.
 
 **Practice.** The first time, you lie in sight of the cup and putt it in. Then you start again a little further away, and the bots play along. Nothing of it counts.
 
@@ -101,6 +110,12 @@ Below `---` come things in columns and rows, counted from 0 at the top left. 2.5
 
 `npx tsx games/golf/courses/look.ts <course or hole> --pictures` lets bots play it, says what is wrong, and puts a picture in `test-results/golf/`. The limits are in `courses/check.ts`, and the tests check every hole with them.
 
+### Making a field
+
+The fields of Jackpot are in `courses/fields.ts`, one for every course. A field is written like a hole, with `1`, `2` and `3` instead of `O`: an easy hole, a hard one, and a place for the jackpot. Make at least 5, 4 and 2 of them, and 16 at most, and put the tee in the middle. A hard hole opens away from the tee, or has water, a wall or something that moves next to it. The setting `field` of a course says which one it uses.
+
+`npx tsx games/golf/courses/look.ts fields --pictures` makes a picture of all of them, and `tests/jackpot.test.ts` lets a bot play for every single hole.
+
 ## Balance
 
 `npx tsx games/golf/balance.ts` plays thousands of matches on every course, and says who wins, how long it takes and how strong the bots are. Add `ask=6` for only the bots, `bots=hard` for how good they are, `level=castle` for one course, `threads=2` to leave more of the computer free, or a change like `modes.rush.lastCall=20` to try that. `npm run arena golf` works too. How people play is a guess, written down in `PEOPLE` in `arena.ts`: a normal person looks and aims for 1.7 to 3.1 seconds, and is usually up to 3 degrees off.
@@ -108,6 +123,7 @@ Below `---` come things in columns and rows, counted from 0 at the top left. 2.5
 - **Aiming beats hurrying**, but only since a ball that rolls faster than 9 goes over the cup. At 12, whoever just kept hitting won twice as often as they should with 8 people or more.
 - **Bots** play like normal people. They look and aim for about 2.6 seconds, a second longer on the first shot and a bit longer when something moves in front of them.
 - **The place at the tee** matters little, and being behind on purpose never pays.
+- **Jackpot:** with 4 to 12 people about a third of all points comes from each kind of hole. Whoever only plays for one kind doesn't win more often than somebody who chooses: `FIELD_TRICKS` in `arena.ts`.
 
 ## Where things are
 
@@ -121,6 +137,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `arena.ts` plays matches without a screen, for `npm run arena golf`. `npx tsx games/golf/balance.ts` uses it to answer the questions in [Balance](#balance).
 - `things.ts` is what people put down in Sabotage: what there is, where it fits, and `holeWith`, which adds it to a hole as lines of text. So the ball, the bots and the dotted line know nothing about people placing things. What moves stays a whole ball away from everything hard, so it squeezes nobody. The way to the cup is looked for as if everything that moves is everywhere at once.
 - `sabotage.ts` keeps what everybody chose until all may see it. You send it with your input, and only you hear your three things (the message `hand`). Then it goes into `state.things`, with the id of whoever put it there.
+- `jackpot.ts` is the mode with many holes: `fieldOf` reads a field, `openField` is that field with some cups open, `Jackpot` keeps on the server which one opens when, and `Goal` is how a bot chooses one. Which cups are open and what the jackpot is worth is in `state.open` and `state.pot`, so your own browser knows it too. For a bot the cup is the one that it plays for, so the rest of `bots.ts` knows nothing about it. `client/jackpot.ts` draws the flags, the lids and the numbers at the edge.
 - After one shot, boosts and bumpers throw a ball at most six times on a hole with things on it, so it always comes to rest.
 - `practice.ts` is the lesson before the first match.
 - `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, `client/map.ts` the maps and the flag at the edge, and `client/hud.ts` the screen. `client/placing.ts` is choosing and dragging in Sabotage, and `client/things.ts` draws the things. `client/powers.ts` has the presents, the looks of a ball with a power-up, and the button.

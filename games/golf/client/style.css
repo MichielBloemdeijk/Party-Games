@@ -49,3 +49,12 @@
 .gp-note { display: grid; gap: 1px; max-width: 190px; padding: 6px 12px 8px; text-align: right; color: #fff; background: #0b1030d9; border-radius: 10px; font-size: 15px; line-height: 1.2; transition: opacity .3s; } .gp-note b { color: var(--p); font-size: 17px; font-weight: 900; } .gp-note span { font-weight: 700; } .gp-note.gone { opacity: 0; }
 @media (orientation: landscape) and (max-height: 519px) { .gp-hold { grid-template-columns: auto auto; align-items: center; } .gp-power { width: 88px; height: 88px; } .gp-power .pic svg { width: 46px; height: 46px; } }
 @media (min-width: 900px) and (min-height: 520px) { .gp-hold { right: 26px; bottom: 26px; gap: 19px; } .gp-power { width: 112px; height: 112px; } .gp-power .pic svg { width: 62px; height: 62px; } .gp-power b { max-width: 98px; font-size: 18px; } .gp-note { font-size: 17px; max-width: 240px; } }
+/* Jackpot: what the cups outside of the picture pay. */
+.golf-edges { position: absolute; inset: 0; pointer-events: none; }
+.golf-edges[hidden], .golf-edges > [hidden] { display: none !important; }
+.golf-edges > div { position: absolute; left: 0; top: 0; min-width: 34px; height: 28px; margin: -14px 0 0 -17px; box-sizing: border-box; border-radius: 14px; border: 2.5px solid #0b1030; background: #fff8ee; color: #20304a; display: grid; place-items: center; font: 900 14px/1 system-ui, sans-serif; }
+.golf-edges > .hard { background: #ff7a2f; color: #fff; }
+.golf-edges > .pot { background: #ffcf1f; color: #5a2a00; min-width: 46px; height: 36px; margin: -18px 0 0 -23px; border-radius: 18px; font-size: 19px; }
+.golf-edges i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; rotate: var(--way); }
+.golf-edges i::after { content: ""; position: absolute; left: 21px; top: -6px; border: 6px solid transparent; border-left: 9px solid #fff; border-right: 0; }
+.golf-edges > .pot i::after { left: 27px; top: -8px; border-width: 8px; border-left: 11px solid #ffcf1f; border-right: 0; }

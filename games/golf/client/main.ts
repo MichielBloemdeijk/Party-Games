@@ -48,7 +48,7 @@ function happened(f: Fx, s: GolfState): void {
     if (f.k === "knock" && f.id === me) navigator.vibrate?.(Math.min(60, 15 + f.power * 90));
     if (f.k === "pick" && f.id === me) navigator.vibrate?.(15);
     if (f.k === "power" && f.to === me) navigator.vibrate?.([40, 30, 40]);
-    if (f.k === "sunk" && f.id === me) navigator.vibrate?.([20, 40, 60]);
+    if ((f.k === "sunk" || f.k === "scored") && f.id === me) navigator.vibrate?.([20, 40, 60]);
   }
   view.event(f, s, me);
   hud.event(f, me);

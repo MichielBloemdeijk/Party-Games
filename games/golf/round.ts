@@ -77,6 +77,8 @@ function look(h: Hole, x: number, y: number): string {
   return best;
 }
 
+/** Two holes that only differ in their cups share everything here. */
+export const sameShape = (of: Hole, as: Hole): void => { known.set(as, shape(of)); };
 export const ringsOf = (h: Hole): Point[][] => shape(h).rings;
 /** The walls that a ball here could touch. */
 export function wallsNear(h: Hole, x: number, y: number): readonly Wall[] {

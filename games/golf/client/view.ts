@@ -103,6 +103,7 @@ export class View {
     this.carried.hold(this.placing, bare, this.world.place, tint); this.carried.update(this.clock, dt); this.placingMarks(bare);
     const pads = !show && state.phase !== "lobby" && state.stage !== STAGE.place && content.modes[state.mode]?.powerUps ? padsOf(hole) : null; this.presents.update(pads, state.taken, this.clock, dt); this.pads = pads?.filter((_, i) => !(state.taken & (1 << i))) ?? [];
     this.world.update(this.clock, dt, state.phase === "playing" ? near : 99);
+    this.world.cups?.update(show ? 0xffff : state.open, show ? 50 : state.pot, content.modes[state.mode] ?? Object.values(content.modes)[0], state.phase === "playing" ? [...state.players.values()].filter((p) => p.inGame && p.alive && !p.sunk).map(pos) : [], this.clock, dt);
     this.people(state, content, me, pos, pull, dt);
     const self = state.players.get(me);
     if (self && !self.sunk && self.alive && self.inGame && !overview && !this.box) {
@@ -146,26 +147,28 @@ export class View {
 
   private move(state: GolfState, content: Content, me: string, pos: Pos, dt: number, overview: boolean, pulling: boolean): void {
     const V = content.view.main, hole = this.full!, self = state.players.get(me), aspect = innerWidth / Math.max(1, innerHeight), tall = Math.min(1.5, Math.max(0.8, 0.78 / aspect));
-    let x = hole.cup.x, y = hole.cup.y, high = V.height * tall, speed = V.follow, up = 0;
+    const field = !!hole.spots; let x = field ? hole.w / 2 : hole.cup.x, y = field ? hole.h / 2 : hole.cup.y, high = V.height * tall * (field ? 1.25 : 1), speed = V.follow, up = 0;
     const looking = state.phase === "playing" && state.stage === STAGE.look, all = Math.max(hole.h * 1.25 + 3, (hole.w + 4) / Math.max(0.3, aspect) * 1.15);
     if (overview) { const middle = this.preview || innerWidth <= 860 ? 1 : Math.max(0.35, (innerWidth - 640) / innerWidth); x = hole.w / 2; y = hole.h / 2; high = Math.max(hole.h * 1.3 + 3, ((hole.w + 4) * 1.2) / (aspect * middle)); speed = 3; }
     // All of it, from above and as large as it fits.
     else if (this.box) { const b = this.box, see = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)); x = hole.w / 2; y = hole.h / 2; high = Math.max((hole.h + 2.4) / b.h, (hole.w + 2) / (b.w * aspect)) / see; speed = 5; }
+    // Before the match you see the whole field first, and then yourself.
+    else if (field && this.free && state.phase === "countdown" && state.timer > 3.5) { const b = this.free, see = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)); x = hole.w / 2; y = hole.h / 2; high = Math.max((hole.h + 4) / b.h, (hole.w + 4) / (b.w * aspect)) / see; speed = 3; }
     // First the cup, and then along the way to your own ball.
     else if (looking && state.left > content.modes[state.mode].look * 0.55) { high *= 0.85; speed = 6; }
     else if (looking) { x = hole.w / 2; y = hole.h / 2; high = Math.min(all, high * 1.9); speed = 3; }
     else if (self?.inGame && self.alive && !self.sunk) {
-      const p = pos(self), to = ways(hole, p), goal = to[Math.min(to.length - 1, 4)] ?? hole.cup, dx = goal.x - p.x, dy = goal.y - p.y, d = Math.hypot(dx, dy), k = d ? Math.min(V.lead, d / 2) / d : 0;
+      const p = pos(self), to = field ? [p] : ways(hole, p), goal = to[Math.min(to.length - 1, 4)] ?? hole.cup, dx = goal.x - p.x, dy = goal.y - p.y, d = Math.hypot(dx, dy), k = d ? Math.min(V.lead, d / 2) / d : 0;
       // It only looks ahead when you are not aiming, because then the picture has to stand still.
       if (!pulling) { const s = 1 - Math.exp(-2.5 * dt); this.lead.x += (dx * k - this.lead.x) * s; this.lead.y += (dy * k - this.lead.y) * s; }
       x = p.x + this.lead.x * Math.min(1, aspect); y = p.y + this.lead.y * (aspect > 1 ? 1.3 : 1);
       // At the tee it shows more of the way, and less of what lies behind it.
-      if (!this.free || state.phase !== "countdown") {
+      if (!field && (!this.free || state.phase !== "countdown")) {
         const back = V.tilt / V.height, down = Math.atan2(1, back) + THREE.MathUtils.degToRad(this.camera.fov / 2), below = high * (back - 1 / Math.tan(down));
         y = Math.min(y, Math.max(hole.h / 2, hole.h + 2.5 - below, p.y - below * 0.62));
       }
       if (state.phase === "countdown" && this.free) { x = p.x; y = p.y; high *= 0.42; up = 0.6; }
-    } else high *= 0.9;
+    } else if (field && self?.inGame) { x = self.x; y = self.y; } else high *= 0.9;
     const k = this.cut ? 1 : 1 - Math.exp(-speed * dt); this.cut = false;
     this.focus.x += (x - this.focus.x) * k; this.focus.z += (y - this.focus.z) * k; this.focus.y += (high - this.focus.y) * k;
     const free = state.phase === "countdown" && !overview ? this.free : null, box = overview ? null : this.box, middle = (f: Free) => ({ x: f.x + f.w / 2 - 0.5, y: f.y + f.h / 2 - 0.5 }); let shift = free ? middle(free) : null;
@@ -253,6 +256,8 @@ export class View {
       case "boost": play("dash", near, 1.5); F.ring(x, y, 1.6, "#ffe45c", 0.35); break;
       case "pipe": play("throw", near, 1); F.ring(x, y, 1.5, "#ffffff", 0.3); break;
       case "knock": { const own = mine || f.by === me; play("hit", own ? 1 : near, 0.4 + f.power * 2); F.star(x, 0.7, y, 0.5 + f.power * 2); if (own) F.shake(Math.min(0.5, 0.1 + f.power * 0.7)); a?.body.act("hit"); break; }
+      case "scored": play("earned", near, f.kind === 2 ? 0.8 : 1); F.confetti(x, 0.4, y, (mine ? 40 : 14) * (f.kind === 2 ? 2 : 1)); F.ring(x, y, f.kind === 2 ? 4 : 2.4, f.kind === 2 ? "#ffcf1f" : color, 0.5); if (f.kind === 2) { play("boom", Math.max(0.35, near) * 0.6); F.burst(x, 0.8, y, 30, "#ffd23f", { speed: 5, up: 8, size: 0.2 }); } if (mine) F.shake(f.kind === 2 ? 0.45 : 0.25); break;
+      case "open": F.dust(x, y, 6); F.ring(x, y, f.kind === 2 ? 3.4 : 1.8, f.kind === 2 ? "#ffcf1f" : "#ffffff", 0.5); play("chip", f.kind === 2 ? 0.7 : Math.max(0, 1 - Math.hypot(x - this.focus.x, y - this.focus.z) / 24) * 0.4); break;
       case "pick": play(mine ? "earned" : "chip", mine ? 0.8 : near); F.burst(x, 0.7, y, 14, "#ffd23f", { speed: 3.5, up: 4, size: 0.17 }); F.ring(x, y, 1.7, "#b184ff", 0.35); break;
       case "power": this.used(f, state, me, near); break;
       case "splash": play("fall", near); F.burst(x, 0, y, 26, "#bdf3ff", { speed: 4, up: 7, size: 0.2 }); F.ring(x, y, 2.2, "#e8fcff", 0.6, -0.15); if (mine) { play("down"); F.shake(0.4); } else if (f.by === me) play("ko"); break;

@@ -1,5 +1,6 @@
 // Turns the text of a hole into shapes. The rules, the bots, the menu and the drawing all use the result, so what you see is what you hit.
 // README.md explains how to write a hole.
+import type { Spot } from "./jackpot.ts";
 import { kindAt, wallsAround } from "./round.ts";
 
 export interface Point { x: number; y: number }
@@ -30,6 +31,8 @@ export interface Hole {
   throws: number;
   /** The way to the cup from the middle of each cell, in units. Infinity where you can't get there. */
   far: number[];
+  /** Only on a field of Jackpot: every place for a cup, and those that are open now. Then `cup` is the one to play for. See jackpot.ts. */
+  spots?: Spot[]; cups?: Point[];
   /** What is wrong with the text. Such a hole can still be loaded, but not be shared. */
   errors: string[];
 }
@@ -97,6 +100,9 @@ const crosses = (a: Point, b: Point, w: Wall): boolean => {
   if (Math.min(w.ax, w.bx) > Math.max(a.x, b.x) || Math.max(w.ax, w.bx) < Math.min(a.x, b.x) || Math.min(w.ay, w.by) > Math.max(a.y, b.y) || Math.max(w.ay, w.by) < Math.min(a.y, b.y)) return false;
   return side(a.x, a.y, b.x, b.y, w.ax, w.ay) * side(a.x, a.y, b.x, b.y, w.bx, w.by) < 0 && side(w.ax, w.ay, w.bx, w.by, a.x, a.y) * side(w.ax, w.ay, w.bx, w.by, b.x, b.y) < 0;
 };
+/** The cup that a ball here could drop into. */
+export function cupNear(h: Hole, x: number, y: number): Point { let best = h.cup, least = Infinity; for (const c of h.cups ?? []) { const d = Math.hypot(c.x - x, c.y - y); if (d < least) { least = d; best = c; } } return h.cups && !h.cups.length ? NONE : best; }
+const NONE: Point = { x: -999, y: -999 };
 /** Is there no wall between these places? Things that move do not count. */
 export const clear = (h: Hole, a: Point, b: Point): boolean => !h.walls.some((w) => crosses(a, b, w));
 
@@ -176,7 +182,7 @@ function things(h: Hole, text: string): void {
 }
 
 /** Fills in how far every cell is from the cup, around walls and water. */
-function measure(h: Hole, cup: number): void {
+export function measure(h: Hole, cup: number): void {
   const { cols, rows, cells } = h, open = (i: number) => !" #~".includes(cells[i]) && !h.half[i], done = new Set<number>();
   h.far = cells.map(() => Infinity);
   h.far[cup] = 0;

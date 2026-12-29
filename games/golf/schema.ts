@@ -49,6 +49,8 @@ export const GolfState = schema({
   taken: t.uint16().default(0), // which presents are gone for a moment, one bit for each of padsOf(hole)
   left: t.float32().default(0), // seconds left of this stage
   clock: t.float64().default(0), // for everything that moves by itself
+  open: t.uint16().default(0), // Jackpot: which cups of the field are open, one bit for each of its spots
+  pot: t.uint16().default(0), // Jackpot: what the jackpot is worth now
 }, "GolfState");
 export type GolfState = SchemaType<typeof GolfState>;
 
@@ -78,6 +80,9 @@ export type Fx =
   /** `by` knocked them in, or is "". */
   | { k: "splash"; id: string; by: string; x: number; y: number }
   | { k: "sunk"; id: string; by: string; place: number; shots: number; points: number }
+  /** Jackpot: a ball in a cup of this kind (see jackpot.ts), and another cup that opens. */
+  | { k: "scored"; id: string; by: string; x: number; y: number; kind: number; points: number }
+  | { k: "open"; id: string; x: number; y: number; kind: number; points: number }
   /** Somebody took a present. */
   | { k: "pick"; id: string; power: number; x: number; y: number }
   /** Somebody used what was in it, on `to` or on themselves. */
