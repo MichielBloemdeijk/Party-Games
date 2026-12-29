@@ -94,7 +94,7 @@ export class Hud {
       const word = f.grade === NOSE ? "Nose first" : f.grade < 0 ? "Dumped" : f.grade >= 99 ? "Flawless!" : f.grade >= W.perfectAt ? "Perfect!" : f.grade >= W.goodAt ? "Nice!" : "Crooked...", K = content.loads[f.load];
       // The receipt: why it is this much.
       const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? [`${f.grade === NOSE ? "wrong way around" : "not parked"} x${Math.round((f.park ?? 0.5) * 100) / 100}`] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.calm > 1 ? [`still asleep x${f.calm}`] : []), ...(hurry > 1 ? [`just in time x${hurry}`] : []), ...(sky !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${sky}`] : [])];
-      const late = mine && practising() && !this.learned ? 1.5 : 0;
+      const late = mine && practising() && !this.learned ? 2.1 : 0;
       if (mine) this.quiet = 1.6 + late;
       // A dock keeps the coins for a moment, because there is a load to look at.
       if (mine) this.purse.take(f.n, this.find(f.x, f.y, 3), f.grade > 0 ? 0.3 : 0.05);
@@ -176,20 +176,21 @@ export class Hud {
     this.plate(state, content, C, self, t, me, pos, drive && !(this.since < 4 && !touch && state.shift === 1 && !lesson));
     this.parking(self, t, C, view.backing, drive, state, content, touch);
     this.warn(state, content, self, t, me, drive, can, busy, dt);
-    this.learned = this.step === "done" ? this.learned + dt : 0;
-    const teach = this.step && lesson && (!this.learned || (this.learned > 3.5 && this.learned < 7.5)) ? this.teach(this.step, C, t, touch) : "";
+    const after = this.step === "steal" || this.step === "grab" || this.step === "done"; this.learned = after ? this.learned + dt : 0; this.mean = this.step === "done" ? this.mean + dt : 0;
+    // First enjoy the parking, then comes the other half of the game.
+    const teach = this.step && lesson && (!after || (this.learned > 3 && this.mean < 5 && !(this.t < this.big.until && this.big.level > 2))) ? this.teach(this.step, C, t, touch) : "";
     this.chip.hidden = !teach; if (teach && this.chip.textContent !== teach) { this.chip.textContent = teach; this.chip.classList.remove("new"); void this.chip.offsetWidth; this.chip.classList.add("new"); }
     // The keys stand in that corner at the very start.
     this.map.root.hidden = !drive || (this.since < 4 && !touch && state.shift === 1 && !lesson);
     if (drive) this.map.update(C, state, me, pos, goal, t ? yardColor(t.to) : "", dt);
-    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.learned > 6) && (state.shift === 1 || this.since > 1.5), touch, dt);
-    this.prey.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && !lesson && !(this.big.level > 2 && this.t < this.big.until), this.signs.row, this.robber.t > 0 ? this.robber.id : "", touch);
+    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.mean > 0) && (state.shift === 1 || this.since > 1.5), touch, dt);
+    this.prey.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || (this.learned > 3 && !this.mean)) && !(this.big.level > 2 && this.t < this.big.until), this.signs.row, this.robber.t > 0 ? this.robber.id : "", touch);
     document.body.classList.toggle("tk-picking", this.signs.row);
     this.stop.update(state, content, self, live && state.stage === "rest" && this.over > 1.35, sky[state.next]);
     this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at || (this.signs.row && at.y < innerHeight * 0.36); if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
   }
-  /** Seconds since you got it in practice. */
-  private learned = 0;
+  /** Seconds since you got it in practice, and since you robbed somebody there. */
+  private learned = 0; private mean = 0;
   /** Seconds of driving in this shift. */
   private since = 0;
 
@@ -260,7 +261,7 @@ export class Hud {
 
   private teach(step: ReturnType<typeof stepOf>, C: Country, t: Trailer | undefined, touch: boolean): string {
     const yard = C.depots[t?.to ?? -1]?.name.replace(/^The /, "the ") ?? "the yard";
-    return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", first: touch ? "The giraffe first! Tap HITCH" : "The giraffe first! Press SPACE", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", done: "Now they all drive. Steal one!" }[step];
+    return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", first: touch ? "The giraffe first! Tap HITCH" : "The giraffe first! Press SPACE", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", steal: "Somebody has jelly. Drive next to it!", grab: touch ? "Tap STEAL!" : "Press SPACE!", done: "That was mean. Do it again!" }[step];
   }
   private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, dt: number): string {
     if (!self?.inGame) return "";

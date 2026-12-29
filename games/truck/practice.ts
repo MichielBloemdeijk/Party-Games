@@ -1,24 +1,30 @@
 import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { newBrain } from "./bots.ts";
-import { Trailer, type Command, type Fx, type Player, type TruckState } from "./schema.ts";
+import { YARD } from "./country.ts";
+import { IDLE, Trailer, type Command, type Fx, type Player, type TruckState } from "./schema.ts";
 import { TruckSim } from "./sim.ts";
 import type { Content } from "./spec.ts";
 
 // Practice before a match: a giraffe stands right behind you on the road, a yard is close in front of you, and you park it there backwards.
-// That is the whole game once, in half a minute. After that the others drive too. See "Practice" in CONTRIBUTING.md.
+// That is the whole game once, in half a minute. Then somebody with a load waits outside, for you to steal it, and after that the others drive too.
+// See "Practice" in CONTRIBUTING.md.
 
 /** Metres of road between you and the yard, and how much of the road has to be straight. */
 const AWAY = 58, STRAIGHT = 40;
 /** The trailer that waits for you. */
 const FIRST = "first";
-/** The trailer of the first victim, and how far down somebody who pulls it pushes the pedal. */
-const PREY = "prey", LAZY = 0.45;
+/** The trailer of the first victim. It stands this far past the gate, waits until you are this close, and then crawls away with this speed. */
+const PREY = "prey", PAST = 15, CLOSE = 26, CRAWL = 6.5;
 interface Place { x: number; y: number; a: number }
 
 export class PracticeSim extends TruckSim {
-  /** You parked one, so from now on the others play too. */
+  /** You parked one, so now comes the second thing: stealing. */
   awake = false;
+  /** You did that too, so from now on everybody plays. */
+  mean = false;
+  /** The victim saw you, and drives off. */
+  private off = false;
   /** Where you bring it. */
   yard = 0;
   override gentle = true;
@@ -29,7 +35,7 @@ export class PracticeSim extends TruckSim {
   eager = false; private astray = 0;
 
   begin(me: string): void {
-    this.me = me; this.awake = false; this.gone = 0;
+    this.me = me; this.awake = this.mean = this.off = false; this.gone = 0;
     this.startMatch();
     this.state.botMode = "still";
     this.place = this.quiet();
@@ -48,7 +54,9 @@ export class PracticeSim extends TruckSim {
       this.astray = p.can === "hitch" || p.back > 0 ? 0 : this.astray + dt;
       if (this.astray > 0.8) { const t = this.state.trailers.get(FIRST)!; this.astray = 0; this.put(p, t.x + Math.cos(t.a) * 2.4, t.y + Math.sin(t.a) * 2.4, t.a); }
     } else if (id === this.me) this.eager = false;
-    else if (p?.trailer === PREY) cmd = { ...cmd, gas: Math.min(LAZY, cmd.gas), boost: false };
+    else if (this.awake && !this.mean && p) cmd = p.trailer === PREY && this.off ? { ...cmd, gas: p.v > CRAWL ? 0 : cmd.gas, boost: false, hook: false } : { ...IDLE };
+    // Standing still is what it has to do, so that is no reason to try the other way.
+    if (this.awake && !this.mean && !this.off && id !== this.me) { const b = this.meta.get(id)?.brain; if (b) b.jam = b.flip = 0; }
     super.apply(id, cmd, dt);
   }
   wake(): void {
@@ -56,14 +64,16 @@ export class PracticeSim extends TruckSim {
     for (const [id, m] of this.meta) if (id !== this.me) m.brain = newBrain();
     this.tempt();
   }
-  /** Somebody without a hurry comes past with a load, just when you know how it works. */
+  /** Whoever you can rob now, with something you can not miss. */
+  get prey(): Player | null { return this.awake && !this.mean ? this.state.players.get(this.state.trailers.get(PREY)?.by ?? "") ?? null : null; }
+  /** Somebody without a hurry waits right outside the gate, just when you know how it works. */
   private tempt(): void {
-    const C = this.country, q = [...this.state.players].find(([id, p]) => id !== this.me && p.inGame && !p.trailer), { x, y, a } = this.place;
+    const C = this.country, q = [...this.state.players].find(([id, p]) => id !== this.me && p.inGame && !p.trailer), D = C.depots[this.yard];
     const to = C.depots.filter((d) => d.n !== this.yard && this.state.want[d.n] !== 0).sort((m, n) => C.between(this.yard, n.n) - C.between(this.yard, m.n))[0], kind = Object.entries(this.content.loads).find(([, l]) => l.looks === "jelly")?.[0] ?? Object.keys(this.content.loads)[0];
     if (!q || !to) return;
-    const t = new Trailer(); Object.assign(t, { kind, x, y, a: a + Math.PI, to: to.n, pay: 320, home: this.yard, stand: -1 }); this.state.trailers.set(PREY, t);
-    // On the other side of the road, away from the yard.
-    this.put(q[1], x + Math.sin(a) * 6, y - Math.cos(a) * 6, a + Math.PI); this.jobs.hitch(q[0], PREY); q[1].safe = 0;
+    const gate = C.out(D, YARD.deep / 2 + 4, 0), g = C.guide(gate.x, gate.y, D.a, to.n, PAST, 3), a = Math.atan2(g.dy, g.dx);
+    const t = new Trailer(); Object.assign(t, { kind, x: g.x, y: g.y, a, to: to.n, pay: 320, home: this.yard, stand: -1 }); this.state.trailers.set(PREY, t);
+    this.off = false; this.put(q[1], g.x, g.y, a); this.jobs.hitch(q[0], PREY); q[1].safe = 0;
   }
   /** It was dumped or it is under water: once more, after you saw why. */
   get lost(): boolean { return !this.awake && this.gone > 1.4; }
@@ -71,6 +81,13 @@ export class PracticeSim extends TruckSim {
     super.tick(dt);
     // Nobody has to hurry here.
     this.state.clock = Math.max(this.state.clock, this.mode.shift * 0.7);
+    if (this.awake && !this.mean) {
+      const p = this.state.players.get(this.me)!, t = this.state.trailers.get(PREY), q = this.prey;
+      if (t?.by === this.me) this.mean = true;
+      // It got away, or it broke: there is always another one.
+      else if (!q || q === p) { if (t) this.state.trailers.delete(PREY); this.tempt(); }
+      else { q.safe = 0; this.off ||= !p.trailer && Math.hypot(q.x - p.x, q.y - p.y) < CLOSE; }
+    }
     this.gone = this.state.trailers.has(FIRST) || this.state.players.get(this.me)?.trailer ? 0 : this.gone + dt;
   }
 
@@ -90,9 +107,9 @@ export class PracticeSim extends TruckSim {
 }
 
 /** What to do now, as a short word for the page. */
-export function stepOf(sim: PracticeSim, me: string, backing: boolean): "hitch" | "first" | "near" | "drive" | "round" | "back" | "straight" | "done" {
+export function stepOf(sim: PracticeSim, me: string, backing: boolean): "hitch" | "first" | "near" | "drive" | "round" | "back" | "straight" | "steal" | "grab" | "done" {
   const p = sim.state.players.get(me)!, t = sim.trailerOf(p);
-  if (sim.awake) return "done";
+  if (sim.awake) return sim.mean ? "done" : p.can === "steal" ? "grab" : "steal";
   if (!t) return p.can !== "hitch" ? "near" : sim.eager ? "first" : "hitch";
   if (p.grade) return "straight";
   return backing ? "back" : sim.country.ground(p.x, p.y).depot === t.to ? "round" : "drive";
@@ -101,8 +118,8 @@ export function stepOf(sim: PracticeSim, me: string, backing: boolean): "hitch" 
 /** Practice of the match that `live` is about to be. It never touches that. */
 export function lessonOf(live: TruckState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
   const { name, skin, color, cls } = live.players.get(me)! as Player, copy = structuredClone(content), { mode, level } = live;
-  Object.assign(copy.modes[mode], { winBy: "none", teams: 0, countdown: 0, timeLimit: 0, respawn: true, shifts: 1, order: "dusk", goldAt: 0, shop: false });
-  // An empty road, and nobody who steals the very first load.
+  Object.assign(copy.modes[mode], { winBy: "none", teams: 0, countdown: 0, timeLimit: 0, respawn: true, shifts: 1, order: "dusk", goldAt: 0, orderAt: 0, shop: false });
+  // An empty road, no rush orders, and nobody who steals the very first load.
   Object.assign(copy.world.main, { cars: 0, geese: 0, hikers: 0, coin: 0 });
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {

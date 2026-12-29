@@ -117,9 +117,9 @@ function frame(now: number): void {
   menu.update(state as never, content! as never, me); if (menu.visible) garage.update(content!, state.players.get(me));
   help.set(rulesOf(c, controls.touching));
   const wide = !lesson && (!self.inGame || state.phase === "lobby" || state.phase === "results"), to = goal(self);
-  view.goal = to; view.touch = controls.touching;
+  view.goal = to; view.touch = controls.touching; { const [id, q] = lesson?.sim.prey && !self.trailer ? [...on.players].find(([, o]) => o === lesson!.sim.prey)! : []; view.prey = q ? pos(id!, q) : null; }
   // First look at what you brought, and then at what is next.
-  const came = view.show.arrivals.mine; pickup.update(on, country(), self, self.inGame && view.country && !(came >= 0 && came < 1.2) ? pos(me, self) : null, dt);
+  const came = view.show.arrivals.mine; pickup.update(on, country(), self, self.inGame && view.country && !view.prey && !(came >= 0 && came < 1.2) ? pos(me, self) : null, dt);
   view.update(on, c, me, pos, gas, dt, wide);
   hud.step = lesson ? stepOf(lesson.sim, me, view.backing >= 0) : "";
   hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt); view.hand = hud.hand;

@@ -11,7 +11,7 @@ Big trucks, silly loads and a small country at dusk. Hitch something, bring it h
 
 T console, H how to play, Esc menu.
 
-**Practice.** Before the first match a giraffe stands right behind you on a quiet road, with a yard close by. Take it, drive there and park it. After that the others drive too, and one of them comes past slowly with a jelly that is easy to steal. It takes half a minute and nothing of it counts. It is in `practice.ts`.
+**Practice.** Before the first match a giraffe stands right behind you on a quiet road, with a yard close by. Take it, drive there and park it. Then somebody with a jelly waits right outside the gate until you come close, and arrows lead you to it: steal that one, and from then on everybody drives. It takes half a minute, there are no rush orders in it, and nothing of it counts. It is in `practice.ts`.
 
 1. **Pick a load.** The cards say what waits close to you, where it goes and what it pays. The big button hitches the one with the green edge, and yellow arrows and rings on the ground lead you to them. Every loaded truck around you shows what its load is worth, so you can also pick a victim.
 2. **Follow the arrows.** The cards and your load show what it is worth before parking, including bonuses for the weather and for a giraffe that has never woken up. Gold gets no weather bonus.

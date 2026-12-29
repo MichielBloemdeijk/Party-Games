@@ -30,6 +30,8 @@ export class View {
   country: Country | null = null; world: World | null = null;
   /** The way to go, or null. Set by the page. */
   goal: { depot: number; color: string } | null = null;
+  /** Somebody to rob, in practice: the arrows go there. */
+  prey: Spot | null = null;
   touch = false;
   /** The bay to back into now, or -1 when there is still some driving to do. */
   backing = -1;
@@ -107,6 +109,7 @@ export class View {
     this.bay.visible = this.trail.mesh.visible = this.beacon.mesh.visible = false;
     const goal = this.goal;
     if (!s || !goal || !p?.tow) { this.plan = null; this.backing = -1; }
+    if (s && this.prey && !(this.show.arrivals.mine >= 0 && this.show.arrivals.mine < 1.2)) { this.hunt(C, s, this.prey); return; }
     // First look at what you brought.
     if (s && goal && !(this.show.arrivals.mine >= 0 && this.show.arrivals.mine < 1.2 && !p?.tow)) {
       const D = C.depots[goal.depot], away = Math.hypot(D.x - s.x, D.y - s.y), yard = !!p?.tow && (away < 44 || (away < 62 && (!!this.plan || this.backing >= 0 || C.guide(s.x, s.y, s.dir, goal.depot, 1).left < 60)));
@@ -125,6 +128,12 @@ export class View {
         }
       }
     }
+  }
+  /** Arrows to somebody you can rob, that end next to the trailer. */
+  private hunt(C: Country, s: Spot, q: Spot): void {
+    const c = Math.cos(q.dir), z = Math.sin(q.dir), side = Math.sign((s.y - q.y) * c - (s.x - q.x) * z) || 1, x = q.x - c * 3 - z * side * 4.6, y = q.y - z * 3 + c * side * 4.6, far = Math.hypot(x - s.x, y - s.y), k = Math.min(18, far * 0.5), ax = s.x + Math.cos(s.dir) * k, ay = s.y + Math.sin(s.dir) * k, way: Dot[] = [], n = Math.min(34, Math.floor(far / 2)), T = this.trail; T.begin();
+    for (let i = 0; i <= n; i++) { const f = Math.min(1, (4 + ((far - 4) * i) / Math.max(1, n)) / far), g = 1 - f; way.push({ x: g * g * s.x + 2 * g * f * ax + f * f * x, y: g * g * s.y + 2 * g * f * ay + f * f * y, dx: c, dy: z }); }
+    if (far > 7) T.bend(C, way, 2.4); T.end("#ffe14a", 2.4, 9, 1, this.t * 9);
   }
   private inYard(C: Country, s: Spot, p: Player, state: TruckState, depot: number): void {
     const D = C.depots[depot];
