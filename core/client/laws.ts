@@ -30,6 +30,8 @@ export class LawScreen {
   private readonly line = el("div", { id: "law-line", hidden: true, role: "status" });
   private readonly ink = el("canvas", { id: "law-ink" });
   private readonly g = this.ink.getContext("2d")!;
+  /** The colours of people in a silent movie, painted over the grey picture. */
+  private readonly paint?: CanvasRenderingContext2D;
   private readonly tale?: Tattletale;
   private readonly music = new sound.Music();
   private time = 0; private last = performance.now(); private playing = false;
@@ -62,6 +64,7 @@ export class LawScreen {
     if (this.on.has("silent")) { document.body.classList.add("silent"); this.judging = new Judge((id) => room.send("law", { point: id })); }
     // Under the names, buttons and scores, so that those can always be read.
     document.querySelector("#game")!.after(this.ink, ...(this.on.has("silent") ? [el("div", { id: "film" })] : []));
+    if (this.on.has("silent")) { const c = el("canvas", { id: "law-paint" }); document.querySelector("#game")!.after(c); this.paint = c.getContext("2d")!; }
     document.body.append(this.cards, this.line);
     if (this.on.has("statues")) document.body.append(this.statues);
     room.onMessage("law", (m: LawMessage) => {
@@ -177,6 +180,7 @@ export class LawScreen {
     if (ink.width !== w || ink.height !== h) { ink.width = w; ink.height = h; }
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight);
     const live = this.state.phase === "playing";
+    this.colour(tall);
     if (live || this.state.phase === "countdown") for (const c of news.chains) for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) this.chain(c[i], c[j]);
     if (live && news.leader) this.bell(news.leader, tall, dt);
     if (live && news.ill) this.germs(news.ill, tall);
@@ -193,6 +197,22 @@ export class LawScreen {
     g.globalAlpha = 1;
   }
 
+  /** Everybody in their own colour, with a soft edge, as if somebody did it with a brush. A quarter of the pixels is enough for that. */
+  private colour(tall: number): void {
+    const g = this.paint; if (!g) return;
+    const c = g.canvas, k = 0.5, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight);
+    for (const [id, p] of this.state.players) {
+      if (!p.inGame || this.where(id)?.hidden) continue;
+      const feet = this.at(id, 0), head = this.at(id, tall);
+      if (!feet || !head || feet.behind || head.behind || (id === this.me && feet.far < 1)) continue;
+      const high = Math.max(10, Math.hypot(head.x - feet.x, head.y - feet.y)), wide = Math.max(high * 0.62, tall * 0.4 * innerHeight / Math.max(1, feet.far)), color = colorOf(p);
+      g.save(); g.translate((head.x + feet.x) / 2, (head.y + feet.y) / 2); g.rotate(Math.atan2(head.y - feet.y, head.x - feet.x) + Math.PI / 2); g.scale(wide * 0.78, high * 0.74);
+      const soft = g.createRadialGradient(0, 0, 0, 0, 0, 1); soft.addColorStop(0, color); soft.addColorStop(0.72, color); soft.addColorStop(1, `${color}00`);
+      g.fillStyle = soft; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+    }
+  }
   /** Links of iron that hang down when there is room. */
   private chain(a: string, b: string): void {
     if (a !== this.me && b !== this.me && (this.where(a)?.hidden || this.where(b)?.hidden)) return;
