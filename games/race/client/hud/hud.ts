@@ -53,9 +53,9 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
   const endless = !lapsOf(state, content);
   const rules: HelpPart = ["How to play", [
     `${endless ? "Keep driving and try to beat your best lap." : state.races > 1 ? `${state.races} races, with points for every place. Most points wins.` : `${state.laps > 1 ? `${state.laps} laps` : "One lap"}. First over the line wins.`} The gas goes by itself.`,
-    "Hold <b>Drift</b> while you steer into a corner. The longer and tighter you drift, the better the sparks: blue, orange, pink. Let go for a push and for battery.",
+    "Hold <b>Drift</b> while you steer into a corner. The longer and tighter you drift, the better the sparks: blue, orange, pink. Let go for a push and for battery, and press <b>Boost</b> right after it for a free kick.",
     "Your <b>battery</b> also fills when you brake late, and when you drive right behind somebody. <b>Boost</b> spends it.",
-    "Small green batteries lie on the straights: every one is a sip. Boost into the side of somebody and you <b>shove</b> them away and take some of theirs.",
+    "Small green batteries lie on the straights: every one is a sip. All alone? Golden ones fall in front of you. Boost into the side of somebody and you <b>shove</b> them away and take some of theirs.",
     "Close behind somebody on a straight with green lines? Your <b>wing</b> opens and you are faster.",
     "Drive over the pink arrows next to the road for <b>Surge</b>: you lose a moment, but your boost is stronger and cheaper for a while.",
     ...(endless ? [] : ["In the <b>last lap</b> boosting is cheap and the boxes come back sooner, so keep something for it."]),

@@ -6,9 +6,10 @@ A big racing game: your own electric race car, with the camera behind it. Drift 
 
 The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu.
 
-- **Drift**: hold it while you steer into a corner. The car goes sideways and turns much tighter. The longer and tighter, the better the sparks: blue, orange, pink. Let go for a push and for battery. The push also counts while you boost.
-- **The battery** also fills when you brake from high speed and when you drive right behind somebody. An empty one makes you a little slower, never more than that. What does not fit in a full one gives you a longer push.
+- **Drift**: hold it while you steer into a corner. The car goes sideways and turns much tighter. The longer and tighter, the better the sparks: blue, orange, pink. Let go for a push and for battery, and the car straightens out by itself. Boost within half a second after a drift and you get a free kick, bigger with better sparks.
+- **The battery** also fills when you brake from high speed and when you drive right behind somebody. The fuller it is, the harder a boost pushes, so little sips in between are worth less than one good boost. An empty one makes you a little slower, never more than that. What does not fit in a full one gives you a push instead. The bar around your car shows it.
 - **Small batteries** lie in a snake on the straights. Every one is a sip, and it is back a second after somebody took it, so going out of your way for them is up to you.
+- **Golden batteries** fall out of the sky in front of whoever has nobody near for a few seconds. Every one is a big sip and a small push, until you are back among the others.
 - **Shoving**: boost into the side of somebody and they slide away, and part of their battery is yours. The same person can not be shoved again right away.
 - **The last lap**: boosting is cheap, the boxes are back sooner, the leader finds no Juice Can, and whoever is behind gets more help. A race of one lap does this in its last third.
 - **The start**: five red lights, and then they go out. Boost at that moment for a perfect start. Too early and you stand still.
@@ -26,20 +27,20 @@ Whoever is behind gets the strong things more often. A hit costs about a second,
 |---|---|---|
 | Juice Can | A big gulp for your battery, and a push | |
 | Traffic Cone | Lies on the road behind you | Drive around it |
-| Toy Car | Chases whoever is in front of you | Boost away until it runs down, or drop a cone: that stops it |
+| Toy Car | Chases whoever is in front of you | Boost away, it can not keep up. Or wait until it runs down, or drop a cone: that stops it |
 | Airbag | Takes the next hit, for 9 seconds | Wait |
-| Tow Drone | Pulls you along the road until just behind the car in front. Only for whoever is far behind | |
-| Safety Car | Drops in front of the leader, who has to slow down, just like whoever is close behind | Waiting fills your battery, so boost when it leaves |
+| Tow Drone | Pulls you along the road until just behind the car in front, and the very last one gets carried one car further. Only for whoever is far behind, or all alone | |
+| Safety Car | Drops in front of the leader, who has to slow down, just like whoever is close behind | Waiting fills your battery, so boost when it leaves. There is never more than one |
 
 ### Modes
 
-A **Grand Prix** is three races on three tracks, about seven minutes in all. Every place gets points. The fastest lap earns one more for a driver in the top ten. Tied on points? The best finishes decide, then the most recent finish. From the second race on, whoever has the most points starts at the back. **Quick Race** is one race, in **Double Trouble** every item counts twice, **No Items** is a Grand Prix without boxes, and **Free Driving** keeps timing laps without a finish. When the first one is there, the others have 22 seconds left. Whoever is still driving then also gets a place and a time.
+A **Grand Prix** is three races on three tracks, about seven minutes in all. Every place gets points. The fastest lap earns one more for a driver in the top ten. Tied on points? The best finishes decide, then the most recent finish. From the second race on, whoever has the most points starts at the back. **Quick Race** is one race, in **Double Trouble** every item counts twice, **No Items** is a Grand Prix without boxes, and **Free Driving** keeps timing laps without a finish. When the first one is there, the others have 22 seconds left, and the last one over the line gets a moment too before the points. Whoever is still driving then also gets a place and a time.
 
 The four cars differ a little, and the Car page in the menu shows how: the Badger is heavy and fast, the Wasp turns best, the Otter fills its battery fastest and the Comet is good at everything.
 
 People can come and go at any moment. Once everyone has crossed the line, new arrivals join at the points screen and enter the next race. Returning through the menu while the points are on screen keeps your place and time. Whoever joins halfway starts at the back, and the car of somebody who is away goes on slowly and is in nobody's way.
 
-Before the first race there is a short practice: a corner to drift through, a full battery to spend, and a car to overtake.
+Before the first race there is a short practice: a corner to drift through, a full battery to spend, and cars to overtake. Is it empty before you got past one? Then you get another.
 
 Steering help keeps you on the road a little, and stops you from turning too far when you hold a key too long. When you do not steer at all it still brings you round, but slowly: `calm` in `spec.ts`. It is on at first, and everybody turns it off for themselves in the menu.
 
@@ -57,6 +58,6 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `line.ts` works out the fastest way round. `bots.ts` drives along it with the same keys as everybody. The group `bots` in `spec.ts` says how well, and `spread` how much they differ: every bot has strong and weak points and its own side of the road, and keeps those for the whole match.
 - `practice.ts` is the lesson before the first race. `achievements.ts` and `stats.ts` are what you can earn and what the leaderboards count.
 - `client/seen.ts` says where every car is at this moment. News about others is a moment old, and at 50 metres per second that is a whole car, so they are moved on along their curve.
-- `client/view.ts` puts the world (`client/world/`), the cars (`client/cars/`), the camera, the effects and the sound together. `client/cars/jolt.ts` is how a car and its driver react to a knock, with springs. `client/things.ts` draws what is in the boxes and the small batteries. `client/hud/` has everything on the screen, the keys and the thumbs: `tower.ts` is the order on the left, `behind.ts` warns for what comes from behind, `ring.ts` is the battery next to your car, `moment.ts` says with a face what just happened between you and somebody else, `photo.ts` is the photo finish, `film.ts` the little film on the start card, `garage.ts` the pictures of the cars in the menu and `table.ts` the points between two races.
+- `client/view.ts` puts the world (`client/world/`), the cars (`client/cars/`), the camera, the effects and the sound together. `client/cars/jolt.ts` is how a car and its driver react to a knock, with springs. `client/things.ts` draws what is in the boxes and the small batteries. `client/hud/` has everything on the screen, the keys and the thumbs: `tower.ts` is the order on the left, `behind.ts` warns for what comes from behind, `ring.ts` is the battery around your car, `say.ts` is the one place where words wait for their turn, so two never cover each other, `photo.ts` is the photo finish, `film.ts` the little film on the start card, `garage.ts` the pictures of the cars in the menu and `table.ts` the points between two races.
 
 All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you drive. Changed how a car drives? `npm run arena race` says whether all four are still worth picking.
