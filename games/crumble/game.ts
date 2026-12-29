@@ -1,11 +1,12 @@
 import { defineGame } from "../../core/shared/game.ts";
 import { store } from "./library.ts";
-import { IDLE, Input } from "./schema.ts";
+import { IDLE, Input, type Fx } from "./schema.ts";
 import { Sim } from "./sim.ts";
 
 /** The top-down brawler. The name of this folder is the name of its room and its page. */
 export default defineGame({
   store, bots: 3,
+  tvEvents: ["down", "fall", "giant"] satisfies Fx["k"][],
   input: Input,
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], dist: [0, 60] },
   idle: IDLE,

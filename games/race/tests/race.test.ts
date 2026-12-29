@@ -37,6 +37,19 @@ function car(level: keyof typeof TRACKS, s: number, lat = 0, speed = 0) {
   return { p, track, road, heard, open, R: road.rules, run: (seconds: number, cmd: Partial<Command> = {}) => { for (let t = 0; t < seconds; t += DT) stepCar(p, { ...GAS, ...cmd }, road, DT, (h) => heard.push(h)); } };
 }
 
+test("the TV follows a close final lap without getting stuck on a parked car", () => {
+  const { sim, s, p } = race(["ann", "bob"]);
+  const first = p(sim.ranks.list[0]), second = p(sim.ranks.list[1]);
+  first.lap = s.laps; first.far = sim.ranks.goal - 900; second.gap = 0.6;
+  expect(sim.tvCue()).toBe("action");
+  first.far = sim.ranks.goal - 100; first.vx = 30; first.vy = 0;
+  expect(sim.tvCue()).toBe("finish");
+  first.vx = 0; second.gap = 5;
+  expect(sim.tvCue()).toBeUndefined();
+  s.stage = "table";
+  expect(sim.tvCue()).toBe("break");
+});
+
 describe("the tracks", () => {
   test.each(Object.keys(TRACKS) as (keyof typeof TRACKS)[])("%s is a road that you can drive", (id) => {
     const t = trackOf(TRACKS[id]), main = t.paths[0], line = lineOf(t, defaultContent().drive.main);
