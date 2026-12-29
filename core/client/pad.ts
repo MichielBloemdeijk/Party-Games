@@ -204,7 +204,8 @@ function listen(): void {
   addEventListener("keydown", (e) => {
     if (!e.isTrusted) return;
     if (typed) { stop(e); if (e.code === "Escape") typed(null); else if (canType(e.code) && !e.repeat) typed(e.code); return; }
-    if (e.ctrlKey || e.metaKey || e.altKey || document.body.classList.contains("in-menu") || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
+    // With the mouse caught, Ctrl is a key of the game, and the others go on.
+    if ((e.ctrlKey && !document.pointerLockElement) || e.metaKey || e.altKey || document.body.classList.contains("in-menu") || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
     const k = keys.find((o) => o.own === e.code);
     if (k ? k.own === k.key : !keys.some((o) => o.key === e.code)) return;
     // A key that gave its work to another one does nothing, also when it goes up.

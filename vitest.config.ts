@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 
 const all = ["games/*/tests/**/*.test.ts", "core/tests/**/*.test.ts", "tests/**/*.test.ts"];
 /** With a server or a browser, or against the clock. */
-const live = [...["achievements", "earned", "film", "journeys", "leaderboards", "login", "loot", "pad", "pad-breach", "pad-crumble", "pad-flare", "pad-minigames", "pad-ship", "pad-splat", "pad-war", "pages", "practice", "processes", "rounds", "server", "tooltips"].map((f) => `tests/${f}.test.ts`), "games/breach/tests/screen.test.ts", "games/ship/tests/phone.test.ts"];
+const live = [...["achievements", "earned", "film", "journeys", "leaderboards", "login", "loot", "pad", "pad-breach", "pad-crumble", "pad-flare", "pad-minigames", "pad-more", "pad-ship", "pad-splat", "pad-war", "pages", "practice", "processes", "rounds", "server", "tooltips"].map((f) => `tests/${f}.test.ts`), "games/breach/tests/screen.test.ts", "games/ship/tests/phone.test.ts"];
 /** Without those, but with the real network library. These check that the lighter one is just as good, or don't play at all. */
 const real = ["arena", "boundaries", "files", "graphics", "models", "plain", "reference"].map((f) => `tests/${f}.test.ts`);
 

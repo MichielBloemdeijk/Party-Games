@@ -8,7 +8,7 @@ const OK = "button:not(:disabled), a[href], input, select, summary, [tabindex]:n
 export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean; /** The two buttons on the shoulders of a controller: the group before this one, or the next. */ turn?(d: -1 | 1): void }
 export type Way = "up" | "down" | "left" | "right";
 
-const shown = (e: HTMLElement): boolean => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).pointerEvents !== "none"; };
+const shown = (e: HTMLElement): boolean => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2 && e.checkVisibility({ visibilityProperty: true }) && getComputedStyle(e).pointerEvents !== "none"; };
 export function steer(s: Steering): void {
   const move = (way: Way): boolean => {
     if (s.way?.(way)) { document.body.classList.add("steered"); return true; }
@@ -44,6 +44,15 @@ export function steer(s: Steering): void {
   addEventListener("pointermove", (e) => { if (e.movementX || e.movementY) document.body.classList.remove("steered"); }, { passive: true });
 
   // ---- a controller
+  /** On a slider left and right change it, as the arrow keys do. A twentieth at a time, or it takes for ever. */
+  const slide = (way: Way): boolean => {
+    const bar = document.activeElement as HTMLInputElement | null;
+    if (bar?.type !== "range" || (way !== "left" && way !== "right") || !s.root()?.contains(bar)) return false;
+    const low = Number(bar.min || 0), high = Number(bar.max || 100), one = Math.max(Number(bar.step) || 0, (high - low) / 20);
+    bar.value = String(Number(bar.value) + (way === "right" ? one : -one));
+    for (const type of ["input", "change"]) bar.dispatchEvent(new Event(type, { bubbles: true }));
+    return true;
+  };
   let old: boolean[] = [], open = false, held: Way | null = null, again = 0, place: HTMLElement | null = null, asked = 0;
   const poll = () => {
     requestAnimationFrame(poll);
@@ -59,7 +68,7 @@ export function steer(s: Steering): void {
     // The press that opened this menu is not one in it, and neither is one that somebody chooses for a game.
     if (!open || asking()) { open = true; return; }
     const way: Way | null = b[12] || y < -0.6 ? "up" : b[13] || y > 0.6 ? "down" : b[14] || x < -0.6 ? "left" : b[15] || x > 0.6 ? "right" : null;
-    if (way && (way !== held || now > again)) { move(way); again = now + (way === held ? 130 : 380); }
+    if (way && (way !== held || now > again)) { if (!slide(way)) move(way); again = now + (way === held ? 130 : 380); }
     held = way;
     if (!before.length) return;
     if (hit(ok) || hit(9)) { dispatchEvent(new Event("pad")); const f = document.activeElement as HTMLElement | null, r = s.root(); if (f && r?.contains(f) && f.matches(OK)) f.click(); else s.first?.()?.focus(); }
