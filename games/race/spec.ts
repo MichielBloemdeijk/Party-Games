@@ -217,7 +217,7 @@ export const SPEC = {
     resultsTime: fair(anyway, num(7, 0.5, 15)),
     respawn: bool(true, "Come back after falling"),
     about: text(""),
-    races: num(3, 1, MAX_RACES, "Races in a match, each on the next track of the cup"),
+    races: num(4, 1, MAX_RACES, "Races in a match. More than one starts at the first track of the cup"),
     lapsScale: num(1, 0.2, 4, "Multiplies the laps of every track"),
     items: bool(true, "Item boxes on the road"),
     double: bool(false, "Every item counts twice, and boxes come back sooner"),

@@ -35,6 +35,13 @@ describe("cups", () => {
     // What the points say comes next is what comes next.
     tracks.slice(1).forEach((id, i) => expect(nextLevel(defaultContent().levels, tracks[i])).toBe(id));
   });
+  test("the console can ask for another number of races", () => {
+    const races = (n: number) => (c: ReturnType<typeof defaultContent>) => { c.modes.grandprix.races = n; };
+    expect(driven("grandprix", "harbour", races(2))).toEqual(["airport", "siesta"]);
+    expect(driven("grandprix", "harbour", races(5))).toEqual(["airport", "siesta", "canyon", "harbour", "airport"]);
+    // One and a half is one race, on the track that was chosen.
+    expect(driven("grandprix", "harbour", races(1.5))).toEqual(["harbour"]);
+  });
   test("levels from the console have no cup, and take turns with each other", () => {
     const add = (...ids: string[]) => (c: ReturnType<typeof defaultContent>) => { for (const id of ids) c.levels[id] = { ...c.levels.harbour, name: id }; };
     expect(driven("grandprix", "mine", add("mine"))).toEqual(["mine", "mine", "mine", "mine"]);
