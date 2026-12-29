@@ -1,8 +1,8 @@
 import { BLOCKS, CELL, isBuilt, isSafe, passable, teamOf } from "./cave.ts";
 import { offer, pay, pileOf } from "./forge.ts";
-import { IDLE, bagOf, type Command, type Player } from "./schema.ts";
+import { IDLE, bagOf, loadOf, type Command, type Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
-import { GEAR, KINDS, MATERIALS, type Kind } from "./spec.ts";
+import { GEAR, KINDS, MATERIALS, bagSize, type Kind } from "./spec.ts";
 
 export interface Brain {
   /** Seconds until the next plan, and until the next look around. */
@@ -193,10 +193,16 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   }
   if (sim.wallIn < 6) return go(raider ? (teams > 2 && b.nature * 100 % 1 < 0.5 ? mine(mid + 4, lh - 2) : mine(lw - 2, teams > 2 ? mid + 4 : Math.floor(p.y))) : homeRow);
 
-  // A full bag goes home first, and so does a half full one when it is almost time.
-  if (bagOf(p) >= sim.rules.bag * (sim.wallIn < 25 ? 0.3 : 0.85)) return go(mine(6, mid - 1));
+  // A full bag goes home first, and so does a half full one when it is almost time. Or to the cart, when that is closer and there is still time.
+  const hall = mine(6, mid - 1), ride = sim.cartOf(p.team), size = bagSize(sim.rules, p.pick), late = sim.wallIn < 25, cartAt = ride ? cell(ride.x, ride.y) : -1;
+  if (bagOf(p) >= size * (late ? 0.3 : 0.85)) return go(ride && !late && !ride.cart.home && cost[cartAt] < cost[hall] * 0.7 ? cartAt : hall);
+  // When it is almost time, whoever is closest sends the cart home.
+  if (ride && late && !ride.cart.home && loadOf(ride.cart)) {
+    const far = (o: Player) => Math.hypot(o.x - ride.x, o.y - ride.y);
+    if (crew.every((o) => o === p || !o.alive || far(o) >= far(p))) return go(far(p) < 0.6 ? hall : cartAt);
+  }
   // What somebody else could not carry is easy to take.
-  if (bagOf(p) < sim.rules.bag * 0.6) { let near = 7, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y), far = cost[i]; if (known[i] === CELL.FLOOR && far < near) { near = far; at = i; } } if (at >= 0) return go(at); }
+  if (bagOf(p) < size * 0.6) { let near = 7, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y), far = cost[i]; if (known[i] === CELL.FLOOR && far < near) { near = far; at = i; } } if (at >= 0) return go(at); }
 
   // Dig for what the next wish needs.
   if (b.path.length && !passable(known[b.path.at(-1)!], p.team)) return;
@@ -207,7 +213,10 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   const g = buildTime && guns < 2 ? next("turret") : wish && next(wish), need = MATERIALS.map((_, n) => Math.max(0.35, Math.min(3, ((g?.cost[n] ?? 0) - pile[n]) / 4 + 0.6)));
   const ore = best((i) => { const block = sim.content.blocks[BLOCKS[known[i]] ?? ""]; return block ? MATERIALS.reduce((sum, m, n) => sum + block[m] * need[n], 0) * (0.8 + sim.rng() * 0.4) : 0; });
   if (ore >= 0 && cost[ore] < 9) return go(ore);
-  // Nothing in sight, so look for it further from home.
+  // Nothing in sight. Then the railway is worth digging free, for the cart.
+  const track = ride && sim.rails[p.team].find((r) => !passable(known[r.i], p.team));
+  if (track && cost[track.i] < 40 && sim.rng() < 0.5) return go(track.i);
+  // Or else they look for it further from home.
   let far = -1, most = -Infinity;
   for (let n = 0; n < 12; n++) {
     const x = 1 + Math.floor(sim.rng() * (lw - 2)), y = 1 + Math.floor(sim.rng() * (lh - 2)), i = mine(x, y);

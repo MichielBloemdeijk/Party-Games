@@ -25,6 +25,9 @@ const DWARVES = {
   ko: { length: 0.7, notes: [[0, 420, 90, 0.2, 0.6]], noise: [0.2, 0.05] },
   knock: { length: 0.35, notes: [[0, 120, 70, 0.05, 0.7], [0.14, 110, 65, 0.05, 0.5]] },
   tick: { length: 0.1, notes: [[0, 900, 900, 0.03, 0.35]] },
+  // Wheels over a joint of the rails, and a load that falls into the cart
+  clack: { length: 0.16, notes: [[0, 640, 600, 0.02, 0.3], [0.05, 520, 490, 0.025, 0.25], [0, 120, 80, 0.03, 0.4]], noise: [0.2, 0.012] },
+  load: { length: 0.35, notes: [[0, 240, 150, 0.04, 0.5], [0.07, 300, 180, 0.04, 0.4], [0.14, 220, 130, 0.05, 0.4]], noise: [0.35, 0.05] },
   alarm: { length: 0.8, notes: [[0, 330, 330, 0.14, 0.6], [0.22, 247, 247, 0.14, 0.6], [0.44, 330, 330, 0.16, 0.6]] },
   peek: { length: 0.7, notes: [[0, 330, 990, 0.25, 0.4]] },
   // A horn, with the wall coming down under it
@@ -60,6 +63,8 @@ const PENGUINS: Record<ToneName, Tone> = {
   ko: { length: 0.75, notes: [[0, 620, 760, 0.07, 0.5], [0.13, 720, 300, 0.2, 0.55]], noise: [0.12, 0.05] },
   knock: { length: 0.4, notes: [[0, 210, 130, 0.05, 0.65], [0.15, 190, 120, 0.05, 0.5]], noise: [0.2, 0.02] },
   tick: { length: 0.12, notes: [[0, 1320, 1320, 0.035, 0.35]] },
+  clack: { length: 0.16, notes: [[0, 990, 960, 0.02, 0.25], [0.05, 830, 800, 0.025, 0.2], [0, 140, 100, 0.03, 0.4]], noise: [0.15, 0.012] },
+  load: { length: 0.35, notes: [[0, 392, 330, 0.05, 0.4], [0.07, 494, 415, 0.05, 0.35], [0.14, 330, 294, 0.05, 0.35]], noise: [0.35, 0.04] },
   alarm: { length: 0.9, notes: [[0, 420, 520, 0.09, 0.55], [0, 635, 780, 0.07, 0.25], [0.24, 420, 520, 0.09, 0.55], [0.24, 635, 780, 0.07, 0.25], [0.48, 440, 330, 0.16, 0.6]] },
   peek: { length: 0.8, notes: [[0, 1200, 1900, 0.08, 0.3], [0.2, 1900, 1100, 0.14, 0.3]] },
   // One big crack, and everything that slides after it
@@ -94,6 +99,8 @@ const ASTRONAUTS: Record<ToneName, Tone> = {
   ko: { length: 0.8, notes: [[0, 1100, 110, 0.22, 0.45], [0.03, 1650, 160, 0.2, 0.2]], noise: [0.35, 0.12] },
   knock: { length: 0.4, notes: [[0, 90, 180, 0.05, 0.7], [0.15, 90, 180, 0.05, 0.5]] },
   tick: { length: 0.1, notes: [[0, 1200, 1200, 0.025, 0.35]] },
+  clack: { length: 0.14, notes: [[0, 880, 860, 0.02, 0.25], [0.05, 740, 720, 0.02, 0.2], [0, 90, 70, 0.03, 0.4]] },
+  load: { length: 0.35, notes: [[0, 330, 220, 0.04, 0.45], [0.07, 440, 260, 0.04, 0.4], [0.14, 300, 190, 0.05, 0.4]], noise: [0.2, 0.04] },
   alarm: { length: 0.95, notes: [[0, 520, 780, 0.13, 0.5], [0.3, 520, 780, 0.13, 0.5], [0.6, 520, 780, 0.13, 0.5]] },
   peek: { length: 0.9, notes: [[0, 1568, 1568, 0.05, 0.3], [0.18, 1568, 1568, 0.05, 0.2], [0.36, 2093, 2093, 0.12, 0.25]] },
   // The shield runs out of power
@@ -130,7 +137,7 @@ export function setTones(id: SkinId): void {
 }
 export function initTones(): void { started = true; setTones(skin); }
 /** Small sounds that tell you something. They are soft already, so they have to stay clear of the music. */
-const SMALL: ReadonlySet<ToneName> = new Set(["loot", "clink", "twang", "tick", "swing"]);
+const SMALL: ReadonlySet<ToneName> = new Set(["loot", "clink", "twang", "tick", "swing", "clack"]);
 /** Long and deep sounds feel much louder than their peaks. You can't miss them anyway, because the screen shakes too. */
 const HEAVY: Partial<Record<ToneName, number>> = { quake: 0.18, open: 0.18, cave: 0.18, boom: 0.27, core: 0.27, rumble: 0.27, horn: 0.27 };
 /** Everything here is soft compared to other games, because so much happens at the same time. */

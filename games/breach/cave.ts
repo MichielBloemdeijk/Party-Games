@@ -1,3 +1,4 @@
+import { course } from "./rails.ts";
 import type { LevelDef } from "./spec.ts";
 
 /** What a block of the map can be. Buildings are 16 times the team, plus one of BUILT. */
@@ -15,6 +16,8 @@ export function passable(c: number, team: number): boolean {
   const t = teamOf(c), what = c & 15;
   return t > 0 && (what === BUILT.spikes || what === BUILT.bridge || (t === team && what !== BUILT.forge && what !== BUILT.core));
 }
+/** Can the cart of this clan roll over it? Not over what an enemy built there, and not through rock. */
+export const rolls = (c: number, team: number): boolean => c === CELL.FLOOR || (teamOf(c) === team && passable(c, team));
 /** How far a shot gets before something stops it, and never further than `far`. */
 export function freeWay(x: number, y: number, angle: number, far: number, stops: (x: number, y: number) => boolean): number {
   for (let d = 0; d < far; d += 0.1) if (stops(x + Math.cos(angle) * d, y + Math.sin(angle) * d)) return d;
@@ -37,6 +40,8 @@ export interface Cave {
   cores: Spot[]; forges: Spot[];
   /** The blocks of the wall, and those that turn out to hold treasure. */
   wall: number[]; chests: number[];
+  /** The cells of the old railway of each clan, by team, from its hall to a wall. */
+  rails: number[][];
   /** Turns a place counted from the outer edges into the same place on the land of a clan. */
   spot(team: number, x: number, y: number): Spot;
   /** The cell in that place, or -1 when that is not on the land. */
@@ -88,7 +93,7 @@ export function buildCave(level: LevelDef, rng: () => number, teams = 2): Cave {
   // Home: an open hall with the core at the back and the forge in the corner.
   for (let y = mid - 3; y <= mid + 3; y++) for (let x = 2; x <= 8; x++) if (Math.abs(y - mid) < 3 || (x > 2 && x < 8)) put(x, y, CELL.FLOOR);
 
-  const cells = new Uint8Array(w * h).fill(CELL.WALL), land = new Uint8Array(w * h), cores: Spot[] = [], forges: Spot[] = [], hall = (x: number, y: number) => (x === 3 || x === 4) && (y === mid - 1 || y === mid);
+  const cells = new Uint8Array(w * h).fill(CELL.WALL), land = new Uint8Array(w * h), cores: Spot[] = [], forges: Spot[] = [], rails: number[][] = [[]], track = course(own, lw, last, mid * lw + 6, corners), hall = (x: number, y: number) => (x === 3 || x === 4) && (y === mid - 1 || y === mid);
   for (let team = 1; team <= (corners ? 4 : 2); team++) {
     const home = team <= teams;
     for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
@@ -96,7 +101,7 @@ export function buildCave(level: LevelDef, rng: () => number, teams = 2): Cave {
       cells[i] = rim ? CELL.BEDROCK : hall(x, y) ? (home ? built(team, "core") : CELL.CHEST) : home && x === 6 && y === mid - 3 ? built(team, "forge") : own[y * lw + x];
       land[i] = rim ? 0 : home ? team : NOBODY;
     }
-    if (home) { cores[team] = spot(team, 4, mid); forges[team] = spot(team, 6.5, mid - 2.5); }
+    if (home) { rails[team] = track.map((i) => at(team, i % lw, Math.floor(i / lw))); cores[team] = spot(team, 4, mid); forges[team] = spot(team, 6.5, mid - 2.5); }
   }
   for (let x = 0; x < w; x++) cells[x] = cells[(h - 1) * w + x] = CELL.BEDROCK;
   for (let y = 0; y < h; y++) cells[y * w] = cells[y * w + w - 1] = CELL.BEDROCK;
@@ -110,7 +115,7 @@ export function buildCave(level: LevelDef, rng: () => number, teams = 2): Cave {
     if (n > 1) for (const [x, y] of [[lw, lh >> 1], [lw, h - 1 - (lh >> 1)]]) treasure(x, y);
     if (n > 1) for (const x of [lw >> 1, w - 1 - (lw >> 1)]) for (let k = 0; k < thick; k++) chests.push((h / 2 - 1 + k) * w + x);
   } else for (let k = 0; k < n; k++) treasure(lw, Math.round((k + 1) * h / (n + 1)));
-  return { w, h, teams, lw, lh, mid, cells, land, cores, forges, wall, chests: [...new Set(chests)], spot, index: (team, x, y) => (x > 0 && y > 0 && x < lw && y <= last ? at(team, x, y) : -1) };
+  return { w, h, teams, lw, lh, mid, cells, land, cores, forges, rails, wall, chests: [...new Set(chests)], spot, index: (team, x, y) => (x > 0 && y > 0 && x < lw && y <= last ? at(team, x, y) : -1) };
 }
 
 interface Land { lw: number; lh: number; last: number; mid: number; corners: boolean }

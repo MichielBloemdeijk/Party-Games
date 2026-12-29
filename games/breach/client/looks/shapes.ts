@@ -156,7 +156,7 @@ export interface Rig {
 const ease = (k: number) => 1 - (1 - k) ** 3, soft = (k: number) => k * k * (3 - 2 * k), TINY = 0.0001;
 export interface Pose {
   /** There is rock right in front of them. */
-  wall?: boolean; fighting: boolean; /** How full the bag is. */ bag: number; dashing: boolean; happy?: boolean }
+  wall?: boolean; fighting: boolean; /** How full the bag is. */ bag: number; dashing: boolean; happy?: boolean; /** Moves without walking. */ still?: boolean }
 export class Character {
   readonly obj = new THREE.Group();
   private make: () => Rig; private rig!: Rig; private skin: THREE.SkinnedMesh | null = null; private material: THREE.MeshStandardMaterial;
@@ -217,8 +217,8 @@ export class Character {
   update(p: Worn & { swings: number }, x: number, y: number, aim: number, o: Pose, dt: number): void {
     const key = `${p.pick}${p.sword}${p.bow}${p.armour}`;
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(p); if (!first) this.squash = -1.2; }
-    const R = this.rig, moved = Number.isNaN(this.x) ? 0 : Math.hypot(x - this.x, y - this.y), step = dt > 0 ? Math.min(1, moved / Math.max(dt, 0.001) / 3.2) : 0;
-    this.age += dt; this.walked += moved < 1 ? moved : 0; this.pace += (step - this.pace) * (1 - Math.exp(-dt * 16));
+    const R = this.rig, moved = Number.isNaN(this.x) ? 0 : Math.hypot(x - this.x, y - this.y), step = dt > 0 && !o.still ? Math.min(1, moved / Math.max(dt, 0.001) / 3.2) : 0;
+    this.age += dt; this.walked += moved < 1 && !o.still ? moved : 0; this.pace += (step - this.pace) * (1 - Math.exp(-dt * 16));
     if (p.swings !== this.swings) { if (this.swings >= 0 && this.swinging > 0.16) this.strike(); this.swings = p.swings; }
     this.swinging += dt; this.flash -= dt; this.squash *= Math.exp(-dt * 9);
     const spin = Number.isNaN(this.turned) ? 0 : Math.atan2(Math.sin(aim - this.turned), Math.cos(aim - this.turned)); this.turned = Number.isNaN(this.turned) ? aim : this.turned + spin * (1 - Math.exp(-dt * 26));

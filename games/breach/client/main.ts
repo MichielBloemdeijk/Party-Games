@@ -14,13 +14,14 @@ import { Practice } from "../../../core/client/practice.ts";
 import { Session, lawsNow, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, rolls, teamOf } from "../cave.ts";
 import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
-import { stepPlayer, swingBlock, type Mover, type MoveWorld } from "../move.ts";
+import { stepPlayer, swingBlock, type Mover, type MoveWorld, type Track } from "../move.ts";
 import { lessonOf } from "../practice.ts";
+import { railsOf, type Rail } from "../rails.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
-import { KINDS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
+import { KINDS, bagSize, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
 import { BreachHud } from "./hud.ts";
 import { impact } from "./impact.ts";
 import { BreachMusic, moodOf } from "./music.ts";
@@ -36,6 +37,7 @@ banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<BreachState, Content>("breach"), { room, me } = session, match = session.state;
 const view = new BreachView(canvas); let thud = 0;
+view.clack = (x, y) => { const p = state.players.get(me); if (p) tone("clack", 0.5 * Math.max(0, 1 - Math.hypot(p.x - x, p.y - y) / 14)); };
 view.thud = (near) => { const t = performance.now(); if (t > thud) { thud = t + 90; tone("knock", 0.25 + near * 0.45); } };
 /** The settings as the skin of this match shows them, and as they are. The numbers are the same. */
 let dressed: Content | null = null, raw: Content | null = null;
@@ -63,7 +65,7 @@ room.onMessage("cells", (m: CellsMessage) => {
 });
 /** A map with what is new in it, also in the picture when that is where you are. */
 function learn(k: Known | null, m: CellsMessage, seen = true): Known | null {
-  if ("all" in m) { k = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (seen && content) view.setMap(k, levelOf(), content); }
+  if ("all" in m) { k = { w: m.w, h: m.h, cells: Uint8Array.from(m.all), rails: m.rails }; if (seen && content) view.setMap(k, levelOf(), content); }
   else if (k) { m.at.forEach((i, n) => { k!.cells[i] = m.to[n]; }); if (seen) view.changed(m.at); }
   return k;
 }
@@ -208,10 +210,19 @@ const input = (room as any).input({ type: Input });
 const world: MoveWorld = {
   get rules() { return dressed!.world.main; },
   get frozen() { return match.phase === "countdown" || match.phase === "lobby" || heldByWall(match, prepare(), dressed!.world.main); },
-  get self() { return match.players.get(me)!; }, get team() { return match.players.get(me)!.team; }, others: () => match.players.values() as never,
+  get self() { return match.players.get(me)!; }, get team() { return match.players.get(me)!.team; }, others: () => match.players.values() as never, track: trackNow,
   solid: (x, y) => !passable(cellAt(x, y), self().team) || (free && fallen(x, y, known!.w, known!.h, state.safe)),
   hazard: (x, y) => cellAt(x, y) === CELL.HAZARD,
 };
+let rails: Rail[] = [], railsFrom: number[] | null = null;
+/** The rails of your own clan, as the server has them. */
+function trackNow(): Track | null {
+  const p = match.players.get(me)!, cart = match.carts.get(String(p.team)), steps = own?.rails[p.team];
+  if (!cart || !own || !steps || match.safe < 1) return null;
+  if (steps !== railsFrom) { railsFrom = steps; rails = railsOf(steps, own.w); }
+  const { cells } = own;
+  return { rails, free: (n) => n >= 0 && n < rails.length - 1 && rolls(cells[rails[n].i], p.team), cart: () => ([...match.players.values()].some((o) => o !== p && o.riding && o.alive && o.inGame && o.team === p.team) ? null : cart.s) };
+}
 /** Do you stand in the part of the cave that is still there? */
 let free = false;
 const prepare = () => (content!.modes[state.mode] ?? Object.values(content!.modes)[0]).prepare;
@@ -299,7 +310,7 @@ function frame(now: number): void {
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   const visited = spirits.update(state, p), following = visited ?? company(p, now), home = !p.alive && !following && downAt && now - downAt > 1000 ? view.coreAt(p.team) : null;
   view.glide = !p.alive;
-  view.update(state, me, pos, dt, following ? pos(following) : home ?? at, lobby || now < peek, sees, (q) => bagOf(q) / content!.world.main.bag);
+  view.update(state, me, pos, dt, following ? pos(following) : home ?? at, lobby || now < peek, sees, (q) => Math.min(1, bagOf(q) / bagSize(content!.world.main, q.pick)));
   // A moment after the last blow you are in the hall of the clan that won.
   if (state.phase !== "results") over = final = 0; else if (!over) { over = now; if (blow && now - blow.at < 900) { final = now + FINAL + SETTLE; view.last(blow.x, blow.y, FINAL / 1000); } }
   view.celebrate(over && now > Math.max(over, final) + 900 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);

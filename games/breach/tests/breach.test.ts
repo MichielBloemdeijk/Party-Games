@@ -111,10 +111,10 @@ test("a full bag leaves the rest on the floor, and a knockout empties it for who
   const { sim, ann, bob, run, open } = match();
   ann.x = 14.5; ann.y = 12.5; for (let x = 13; x < 17; x++) (sim as any).set(cell(sim, x, 12), CELL.FLOOR);
   (sim as any).set(cell(sim, 15, 12), CELL.CHEST);
-  ann.gotStone = sim.rules.bag - 5; run(3, { use: true, aim: 0 });
+  ann.gotStone = sim.rules.bag; run(3, { use: true, aim: 0 });
   expect(ann.gotWood + ann.gotStone + ann.gotIron + ann.gotGem).toBe(sim.rules.bag);
-  expect([...sim.state.sacks.values()].reduce((n, q) => n + q.wood + q.stone + q.iron + q.gem, 0)).toBe(MATERIALS.reduce((n, m) => n + sim.content.blocks.chest[m], 0) - 5);
-  sim.state.sacks.clear(); open(); ann.x = 14.5; ann.y = 12.5; sim.hurt("ann", 999, "bob");
+  expect([...sim.state.sacks.values()].reduce((n, q) => n + q.wood + q.stone + q.iron + q.gem, 0)).toBe(MATERIALS.reduce((n, m) => n + sim.content.blocks.chest[m], 0));
+  sim.state.sacks.clear(); ann.gotStone = sim.rules.bag - 5; open(); ann.x = 14.5; ann.y = 12.5; sim.hurt("ann", 999, "bob");
   expect(sim.state.sacks.size).toBe(1);
   bob.x = 14.5; bob.y = 12.5; run(DT * 2);
   expect([bob.gotStone, sim.state.sacks.size]).toEqual([sim.rules.bag - 5, 0]);

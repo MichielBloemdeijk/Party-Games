@@ -7,10 +7,10 @@ import { Feel } from "../../../core/client/feel.ts";
 import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { BLOCKS, BUILT, CELL, teamOf } from "../cave.ts";
-import type { BreachState, Player } from "../schema.ts";
+import { loadOf, type BreachState, type Player } from "../schema.ts";
 import type { Build, Content, LevelDef, SkinId } from "../spec.ts";
 import { plain, stuff } from "./bake.ts";
-import { Decor } from "./decor.ts";
+import { Decor, type CartSeen } from "./decor.ts";
 import { GreatWall } from "./greatwall.ts";
 import { CaveIn } from "./cavein.ts";
 import { wear } from "./hats.ts";
@@ -29,7 +29,7 @@ let gems: THREE.MeshStandardMaterial | null = null;
 /** Cut stone: dark at the foot, light on its edges, with a glint that runs over it. */
 const GEM = (): THREE.MeshStandardMaterial => (gems ??= patch(stuff(0.6), { key: "gem", uniforms: { time: clock }, head: "uniform float time;", end: "vec3 e_ = normalize(vViewPosition); float r_ = pow(1. - saturate(dot(normal, e_)), 2.4), run_ = fract((vAt.x + vAt.z) * .21 + vAt.y * .35 - time * .22), glint_ = smoothstep(.0, .03, run_) * smoothstep(.09, .03, run_), slow_ = .8 + .35 * sin(time * 1.3 + vAt.x * 2. + vAt.z); float lit_ = dot(outgoingLight, vec3(.33)); outgoingLight = outgoingLight * slow_ + (diffuseColor.rgb + .35) * (r_ * .5 + glint_ * .9) * (.12 + min(1., lit_ * 1.6)); " }));
 const BUILDINGS = Object.keys(BUILT) as Building[], HIGH = 1.16;
-export interface Known { w: number; h: number; cells: Uint8Array }
+export interface Known { w: number; h: number; cells: Uint8Array; /** The cells of the railway of each clan, by team. */ rails: number[][] }
 type Pos = { x: number; y: number; aim: number };
 interface Flying { obj: THREE.Group; age: number; x: number; y: number }
 interface Thing { c: number; obj: THREE.Group; x: number; y: number; move: ((now: number) => void) | void; light: Shine | null; tint: THREE.Color; born: number }
@@ -57,7 +57,7 @@ export class BreachView {
   private planks = SKINS.dwarves.bridge.planks;
   private around: THREE.Group | null = null;
   private things = new Map<number, Thing>();
-  private bodies = new Map<string, { look: string; body: Character; lamp: THREE.Color; x: number; y: number; swings: number; offX: number; offY: number }>();
+  private bodies = new Map<string, { look: string; body: Character; lamp: THREE.Color; x: number; y: number; swings: number; offX: number; offY: number; /** How high the cart lifts them. */ up: number }>();
   private fallen!: Fallen; private struck = new Map<string, { dx: number; dy: number; until: number }>();
   private flying = new Map<string, Flying>();
   private ghosts = new Map<string, THREE.Mesh>(); private ghost: THREE.Mesh | null = null; private ghostLook = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false }); private plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -229,6 +229,10 @@ export class BreachView {
     const s = this.strain, beat = 0.75 + 0.25 * Math.sin(this.now * 13) * Math.sin(this.now * 7.3);
     for (const r of this.rays) { const much = s * s * 1.5 * beat * Math.max(0, 1 - r.far / (6 + s * 32)); if (much > 0.02 && Math.abs(r.x - this.at.x) < 26 && Math.abs(r.y - this.at.y) < 18) L.add(r.x, r.y, 4.2, this.wall.heat.value, much); }
   }
+  /** A cart rolls over a joint of the rails here. */
+  clack: (x: number, y: number) => void = () => {};
+  /** The carts that you can see. */
+  get carts(): readonly CartSeen[] { return this.decor.seen; }
   private cores = new Map<number, { x: number; y: number }>();
   /** Where the core of this clan stands, or stood. */
   coreAt(team: number): { x: number; y: number } | null { return this.cores.get(team) ?? null; }
@@ -316,7 +320,7 @@ export class BreachView {
     for (let i = 0; i < cells.length; i++) if (teamOf(cells[i]) && !this.things.has(i)) this.things.set(i, this.furnish(cells[i], i, fresh));
     if (fresh) { this.cores.clear(); this.thirds.clear(); }
     for (const t of this.things.values()) if ((t.c & 15) === BUILT.core && t.light) this.cores.set(teamOf(t.c), { x: t.x + 0.5, y: t.y + 0.5 });
-    this.decor.set(cells, w, h, level.rockColor, this.now, fresh, this.cores);
+    this.decor.set(cells, w, h, level.rockColor, this.now, fresh, this.known!.rails);
   }
   /** The mesh of this shape, with room for one more than `n`. It grows when it is full. */
   private layer(name: string, n: number): THREE.InstancedMesh {
@@ -453,10 +457,11 @@ export class BreachView {
       const party = this.feast?.at.get(id), at = party ?? pos(p), shown = this.feast ? !!party : p.alive && p.inGame && sees(at.x, at.y) && near(at.x, at.y, 3), hat = clothesOf(this.rocks.content as never, p), look = `${colorOf(p)} ${COLORS[p.color % COLORS.length]} ${hat.hat} ${hat.accent}`;
       let d = this.bodies.get(id);
       if (!shown || d?.look !== look) { if (d && (d.look !== look || !p.alive || !p.inGame || !sees(at.x, at.y))) { const s = this.struck.get(id); if (s && !p.alive && d.body.obj.visible && s.until > now) { const [coat, own, hat_, accent] = d.look.split(" "); this.fallen.add(d.body, `${this.skin} ${d.look}`, { pick: p.pick, sword: p.sword, bow: p.bow, armour: p.armour }, () => wear(this.look.character(coat, own), hat_, accent), s.dx, s.dy, d.lamp); } else d.body.dispose(); this.struck.delete(id); this.bodies.delete(id); d = undefined; } else if (d) d.body.obj.visible = false; if (!shown) continue; }
-      if (!d) { const [coat, own, hat_, accent] = look.split(" "); d = { look, body: new Character(() => wear(this.look.character(coat, own), hat_, accent)), lamp: new THREE.Color("#ffe0ae").lerp(this.tmp.set(coat), 0.12), x: at.x, y: at.y, swings: -1, offX: 0, offY: 0 }; this.scene.add(d.body.obj); this.bodies.set(id, d); if (this.since > 0 && this.since < 4) d.body.grown(); }
+      if (!d) { const [coat, own, hat_, accent] = look.split(" "); d = { look, body: new Character(() => wear(this.look.character(coat, own), hat_, accent)), lamp: new THREE.Color("#ffe0ae").lerp(this.tmp.set(coat), 0.12), x: at.x, y: at.y, swings: -1, offX: 0, offY: 0, up: 0 }; this.scene.add(d.body.obj); this.bodies.set(id, d); if (this.since > 0 && this.since < 4) d.body.grown(); }
       d.body.obj.visible = true;
       // Friends walk through each other, but on the screen they stand next to each other.
-      if (!party && id !== me) {
+      if (p.riding && !party) d.offX = d.offY = 0;
+      else if (!party && id !== me) {
         let px = 0, py = 0;
         for (const [other, o] of state.players) if (other !== id && o.alive && o.inGame && o.team === p.team) { const b = pos(o), ex = at.x + d.offX - b.x, ey = at.y + d.offY - b.y, far = Math.hypot(ex, ey); if (far > 0.95) continue; const turn = far > 0.05 ? Math.atan2(ey, ex) : p.color * 2.4, much = (0.95 - far) * (other === me ? 1 : 0.5); px += Math.cos(turn) * much; py += Math.sin(turn) * much; }
         const e = Math.min(1, dt * 9); d.offX += (px - (px || py ? 0 : d.offX)) * e; d.offY += (py - (px || py ? 0 : d.offY)) * e; const l = Math.hypot(d.offX, d.offY); if (l > 0.7) { d.offX *= 0.7 / l; d.offY *= 0.7 / l; }
@@ -465,7 +470,8 @@ export class BreachView {
       let foe = false;
       for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.4 && sees(o.x, o.y)) foe = true;
       const ahead = this.cell(at.x + Math.cos(at.aim) * 0.95, at.y + Math.sin(at.aim) * 0.95), wall = ahead > 0 && ahead < 16 && ahead !== CELL.HAZARD;
-      d.body.update(p, at.x + d.offX, at.y + d.offY, at.aim, { fighting: foe, wall, bag: bag(p), dashing: p.dashT > 0, happy: !!party || (won && p.alive) }, dt);
+      d.body.update(p, at.x + d.offX, at.y + d.offY, at.aim, { fighting: foe, wall, bag: bag(p), dashing: p.dashT > 0, still: p.riding, happy: !!party || (won && p.alive) }, dt);
+      d.up += ((p.riding && !party ? 0.5 : 0) - d.up) * (1 - Math.exp(-dt * 16)); d.body.obj.position.y += d.up;
       const mine = id === me; if (mine) {
         // Something in front of you: another dwarf, or what is left of the wall.
         let hid = this.since > -1 && this.since < 7 && Math.abs(at.x - this.spotted.x) < 3; const front = this.cell(at.x, at.y + 0.75); if (front > 0 && front < 16 && front !== CELL.HAZARD) hid = true;
@@ -528,7 +534,14 @@ export class BreachView {
     for (const g of this.shining) if (near(g.x, g.y) && !this.cavein.gone(g.x, g.y)) L.add(g.x, g.y, g.r, g.color, g.power * (1 - g.flicker * (0.5 + 0.5 * Math.sin(now * 1.9 + g.x * 3 + g.y * 5))));
     const cold = SKINS[this.skin!].hazard.sparks < 0.5;
     for (const i of this.pools) { const x = i % w + 0.5, y = Math.floor(i / w) + 0.5; if (near(x, y)) L.add(x, y, cold ? 2 : 3, this.hot, (cold ? 0.22 : 0.62) + 0.1 * Math.sin(now * 1.3 + x * 2 + y)); }
-    this.decor.update(now, L, this.at, reach, dt, this.bodies.values(), this.bodies.get(me));
+    this.decor.update(now, L, this.at, reach, dt, [...state.carts].map(([key, c]) => { const team = Number(key), rider = [...state.players.values()].find((p) => p.riding && p.alive && p.inGame && p.team === team); return { team, s: c.s, full: loadOf(c) / Math.max(1, R.cartLoad), rider: rider && pos(rider) }; }), this.bodies.get(me));
+    for (const c of this.decor.seen) {
+      if (!near(c.x, c.y, 2)) continue;
+      this.marks.ring(c.x, c.y, 0.62, TEAM_COLORS[c.team], { width: 0.05, alpha: 0.45 }); L.add(c.x, c.y, 2.2, this.tmp.set(TEAM_COLORS[c.team]), 0.5 + 0.5 * Math.min(1, c.full));
+      if (!c.clack) continue;
+      this.clack(c.x, c.y);
+      for (const side of [-1, 1]) this.fx.sparks(c.x - Math.sin(c.a) * 0.25 * side, 0.12, c.y + Math.cos(c.a) * 0.25 * side, 2, "#ffcf7a", { speed: 1.6, up: 1.4, size: 0.04, life: 0.25 });
+    }
     this.wall.update(now, dt, this.strain, L, this.at, reach);
     if (this.strain > 0.05 && this.wall.standing) this.shine(this.known.cells, w, h, L);
     for (let n = this.flashes.length - 1; n >= 0; n--) { const f = this.flashes[n]; f.age += dt; if (f.age >= f.life) { this.flashes.splice(n, 1); continue; } L.add(f.x, f.y, f.r, f.color, f.power * (1 - f.age / f.life) ** 1.6); }

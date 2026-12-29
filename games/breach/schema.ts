@@ -14,6 +14,10 @@ export const Player = schema({
   dashT: t.float64().default(0),
   dashX: t.float64().default(0),
   dashY: t.float64().default(0),
+  // In the cart of their clan: how far along the rails, in cells, and how fast. Below 0 is towards home.
+  riding: t.boolean().default(false),
+  rail: t.float64().default(0),
+  railV: t.float64().default(0),
   hp: t.float32().default(100),
   back: t.float32().default(0), // seconds until they are back
   guard: t.float32().default(0), // seconds that nobody can hurt them, because they only just came back
@@ -39,7 +43,7 @@ export const Player = schema({
 export type Player = SchemaType<typeof Player>;
 
 /** The fields the shared movement step reads or writes. */
-export const PREDICTED = ["x", "y", "vx", "vy", "mx", "my", "aim", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
+export const PREDICTED = ["x", "y", "vx", "vy", "mx", "my", "aim", "dashT", "dashX", "dashY", "dashCd", "alive", "riding", "rail", "railV"] as const;
 
 /** Only the start is synced; both sides fly arrows in a straight line. */
 export const Arrow = schema({ x: t.float32(), y: t.float32(), vx: t.float32(), vy: t.float32(), team: t.uint8(), owner: t.string() }, "BreachArrow");
@@ -51,6 +55,10 @@ export type Bomb = SchemaType<typeof Bomb>;
 /** What fell out of a bag, or did not fit in one. For whoever comes first. */
 export const Sack = schema({ x: t.float32(), y: t.float32(), wood: t.uint16(), stone: t.uint16(), iron: t.uint16(), gem: t.uint16() }, "BreachSack");
 export type Sack = SchemaType<typeof Sack>;
+/** The mine cart of a clan, `s` cells from the start of its railway. Everybody works out the rest from the rails. */
+export const Cart = schema({ s: t.float32(), home: t.boolean().default(false), wood: t.uint16().default(0), stone: t.uint16().default(0), iron: t.uint16().default(0), gem: t.uint16().default(0) }, "BreachCart");
+export type Cart = SchemaType<typeof Cart>;
+export const loadOf = (c: Cart): number => c.wood + c.stone + c.iron + c.gem;
 /** What is in somebody's bag, in the order of MATERIALS. */
 export const BAG = ["gotWood", "gotStone", "gotIron", "gotGem"] as const;
 export const bagOf = (p: Player): number => p.gotWood + p.gotStone + p.gotIron + p.gotGem;
@@ -62,6 +70,7 @@ export const BreachState = schema({
   arrows: t.map(Arrow),
   bombs: t.map(Bomb),
   sacks: t.map(Sack),
+  carts: t.map(Cart), // by team
   botLevel: t.string().default("medium"), // an entry of the bots settings
   open: t.boolean().default(false), // the wall has fallen
   safe: t.float32().default(1), // the part of the cave that still stands, from the middle
@@ -84,10 +93,10 @@ export const SYNC = 255;
 export const SPIRIT = 32;
 
 /** The message "cells": the whole map of a clan, or only what changed. */
-export type CellsMessage = { w: number; h: number; all: number[] } | { at: number[]; to: number[] };
+export type CellsMessage = { w: number; h: number; all: number[]; /** The cells of every railway, by team. */ rails: number[][] } | { at: number[]; to: number[] };
 
 /** Why you can't have something right now. */
-export type No = "best" | "full" | "open" | "looking" | "pay" | "forge" | "far" | "room" | "taken";
+export type No = "best" | "full" | "open" | "looking" | "pay" | "forge" | "far" | "room" | "taken" | "track";
 /** Before the wall falls, these only go to the clans that can see the place. */
 export type Fx =
   | { k: "chip"; i: number; left: number }
@@ -96,6 +105,11 @@ export type Fx =
   | { k: "sack"; id: string; x: number; y: number; got: number[] }
   | { k: "bank"; id: string; got: number[] }
   | { k: "full"; id: string }
+  /** Somebody puts their bag in the cart, sends it home, or takes out what is in there. And it arrives. */
+  | { k: "load"; id: string; x: number; y: number; got: number[] }
+  | { k: "roll"; team: number; x: number; y: number }
+  | { k: "rob"; id: string; team: number; x: number; y: number; got: number[] }
+  | { k: "unload"; team: number; x: number; y: number; got: number[] }
   | { k: "built"; i: number }
   | { k: "bought"; id: string; what: number; level: number }
   /** The forge says no: what for, why, and which material is missing. Only to whoever asked. */
