@@ -3,7 +3,9 @@ import { software } from "../../../core/client/device.ts";
 import { dice } from "../../../core/client/nature.ts";
 import { WORLD, WORLD_AT, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { surface, type Surface, type SurfaceOptions } from "../../../core/client/surface.ts";
-import type { Field } from "../level.ts";
+import { CRATE, type Field } from "../level.ts";
+import { braceKey } from "../scenery.ts";
+import { squareOf } from "../squares.ts";
 import type { Solid } from "../solids.ts";
 import type { LevelDef } from "../spec.ts";
 import { Bits, FLOOR, NONE, corrugated, wedge, bevel, puck } from "./bits.ts";
@@ -135,15 +137,19 @@ export class Builder {
     for (let c = 0; c < k; c++) for (let a = 0; a < n; a++) for (let b = 0; b < m; b++) { const p = ((a + 0.5) / n - 0.5) * W, q = ((b + 0.5) / m - 0.5) * D; out.push({ u: along ? p : q, v: along ? q : p, y: s.z0 + (c * high) / k, w: along ? W / n : D / m, d: along ? D / m : W / n, h: high / k }); }
     return out;
   }
+  readonly braces = new Map<number, { color: string; hide(gone: boolean): void }>();
   /** A wooden box with a frame and a slanted plank on each side. */
   crate(s: Solid, color: string, dark: string): void {
-    const h = s.z1 - s.z0, w = s.w, t = 0.12;
+    const h = s.z1 - s.z0, w = s.w, t = CRATE.trim, cell = squareOf(this.f, s.x, s.y), wood = this.of("wood");
     this.on("wood", s, bevel(w - 0.08, h - 0.04, w - 0.08, 0.02), 0, h / 2, 0, color);
     for (const a of [-1, 1]) {
       for (const b of [-1, 1]) this.on("wood", s, bevel(t, h, t, 0.02), a * (w / 2 - t / 2), h / 2, b * (w / 2 - t / 2), dark);
       for (const y of [t / 2, h - t / 2]) { this.on("wood", s, bevel(w - t * 2, t, 0.09, 0.02), 0, y, a * (w / 2 - 0.045), dark); this.on("wood", s, bevel(0.09, t, w - t * 2, 0.02), a * (w / 2 - 0.045), y, 0, dark); }
       const long = Math.hypot(w - t * 2, h - t * 2), tilt = Math.atan2(h - t * 2, w - t * 2);
-      this.on("wood", s, bevel(long, t, 0.06, 0.02), 0, h / 2, a * (w / 2 - 0.045), dark, 0, 0, tilt); this.on("wood", s, bevel(0.06, t, long, 0.02), a * (w / 2 - 0.045), h / 2, 0, dark, 0, tilt);
+      const x = wood.removable(() => this.on("wood", s, bevel(0.06, t, long, 0.02), a * (w / 2 - 0.045), h / 2, 0, dark, 0, tilt));
+      const y = wood.removable(() => this.on("wood", s, bevel(long, t, 0.06, 0.02), 0, h / 2, a * (w / 2 - 0.045), dark, 0, 0, tilt));
+      this.braces.set(braceKey(cell, a > 0 ? 0 : 2), { color: dark, hide: x });
+      this.braces.set(braceKey(cell, a > 0 ? 1 : 3), { color: dark, hide: y });
     }
   }
   /** A slope: a flat top on a body, with sides in another colour. */

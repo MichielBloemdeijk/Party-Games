@@ -28,6 +28,8 @@ The rules are in `goals.ts`. Their numbers are under Goals in the console, and w
 
 **Skipping.** In the modes where you don't come back, Skip appears as soon as everybody who plays is out and only bots go on. Anybody who is out can press it (or Enter): the bots play the rest of the round about twenty times as fast, so the result is real, and the next round starts. If they still need three minutes, whoever has the most splats wins. Rounds in Party and War can't be skipped.
 
+**Windows and crates.** Shoot through a window and the glass flies out the other side. A grenade can break it on the way through or when it bursts nearby. Aim at the slanted board on an outdoor crate to knock it off, or blast it off with a grenade. The crate itself still stops paint. Everybody sees the same pieces missing until the next round.
+
 **Hits.** The number by the sights adds up damage in a burst. Red means a helmet hit and gold means a splat. A coloured arrow shows which way the paint came from as you turn. The yellow ring fills as you reload.
 
 **The first time.** Splat Race is the round you start with. Practice is right behind it on the game card. If you are stuck behind something the game tells you how to jump, and with somebody far away how to aim, until you have done it once.
@@ -50,6 +52,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `interiors.ts` | Walls, roofs, floors and furniture of houses. Every house and room gets its own colour |
 | `builder.ts`, `bits.ts`, `signs.ts` | Put thousands of small shapes and signs into a few objects |
 | `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down. On Max, `stamps.ts` redraws the last 4,096 pieces of splats after a graphics reset. Older marks and dried drips can disappear |
+| `../scenery.ts`, `fragments.ts` | Which shots break a pane or a crate board, and how the pieces scatter |
 | `drops.ts`, `goo.ts` | Paint that flies around, and paint that runs down your screen |
 | `plants.ts` | Bark, pines, hedges and the logs of the forts |
 | `bunker.ts` | The blow-up bunkers: they fill up, wobble when they are hit, and go soft |
