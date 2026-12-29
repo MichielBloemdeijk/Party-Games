@@ -47,6 +47,16 @@ describe("a ball", () => {
     const long = `${".".repeat(20)}\n.....O${".".repeat(14)}\nTTT`; let over = false;
     run(ball(3, 3, 26, 0), long, 0.6, (b) => { over ||= !b.sunk && b.x > 13; }); expect(over).toBe(true);
   });
+  it("is not squeezed through a wall by a slider that closes against it", () => {
+    const h = holeFrom("....O.\n......\n......\nTTT...\n---\nslide 3 1.5 0.5 1.5 1 1 2"), rng = rngFrom(3); let stuck = 0;
+    for (let i = 0; i < 300; i++) {
+      const b = ball(0.5 + rng() * 3, 2.2 + rng() * 1.6); hit(b, rng() * 7, rng(), R); b.t = rng() * 2;
+      for (let k = 0; k < 240 && !b.sunk; k++) { b.t += DT; roll(b, h, R, DT); expect(groundAt(h, b.x, b.y)).not.toBe(""); }
+      // And it can go on, although the block can still eat a shot.
+      if (!b.sunk) { const x = b.x, y = b.y; let far = 0; for (let k = 0; k < 240; k++) { if (lies(b, R)) hit(b, 1.2, 0.5, R); b.t += DT; roll(b, h, R, DT); far = Math.max(far, Math.hypot(b.x - x, b.y - y)); } if (far < 0.3) stuck++; }
+    }
+    expect(stuck).toBe(0);
+  });
   it("comes back out of the water to where it was hit", () => {
     const b = ball(1, 3); hit(b, 0, 0.6, R); let wet = false;
     run(b, "O.....\n..~~~~\nTTT...", 3, (q) => { wet ||= q.wet > 0; }); expect(wet).toBe(true); expect([b.x, b.y]).toEqual([1, 3]);

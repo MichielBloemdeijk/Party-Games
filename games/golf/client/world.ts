@@ -106,7 +106,7 @@ export class World {
       this.arrow(p.tx + p.dx * 1.3, p.ty + p.dy * 1.3, p.dx, p.dy, color, 0);
     });
     for (const s of h.boosts) { disc(CELL * 0.48, solid({ color: "#3b2f6b" }), s.x, 0.01, s.y); for (let k = 0; k < 3; k++) this.arrow(s.x + s.dx * (k - 1) * 0.5, s.y + s.dy * (k - 1) * 0.5, s.dx, s.dy, "#ffe45c", k / 3); }
-    h.cells.forEach((k, i) => { const d = SLOPES[k]; if (d) { const m = middle(h, i); this.arrow(m.x, m.y, d.x, d.y, tone(grass, 0.28), 0.5); } });
+    h.cells.forEach((k, i) => { const d = SLOPES[k]; if (d) { const m = middle(h, i); this.arrow(m.x, m.y, d.x, d.y, "#fff6dc", (m.x * d.x + m.y * d.y) / 7); } });
 
     // The cup and its flag.
     disc(CUP + 0.1, new THREE.MeshBasicMaterial({ color: "#ffffff" }), h.cup.x, 0.012, h.cup.y); disc(CUP, dark, h.cup.x, 0.018, h.cup.y);
@@ -140,7 +140,7 @@ export class World {
   /** `t` is the clock of the hole, and `near` how close the closest ball is to the cup. */
   update(t: number, dt: number, near: number): void {
     for (const a of this.arms) a.turn(t);
-    for (const c of this.chevrons) { const k = (t * 0.9 + c.at) % 1; c.mesh.position.set(c.x + c.dx * (k - 0.5) * 0.5, 0.025, c.y + c.dy * (k - 0.5) * 0.5); (c.mesh.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI); }
+    for (const c of this.chevrons) { const k = (((t * 0.9 - c.at) % 1) + 1) % 1; c.mesh.position.set(c.x + c.dx * (k - 0.5) * 0.5, 0.025, c.y + c.dy * (k - 0.5) * 0.5); (c.mesh.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * Math.sin(k * Math.PI); }
     for (const [i, k] of this.kicks) { const left = Math.max(0, k - dt * 4), s = 1 + left * 0.35; this.bumpers[i].scale.set(s, 1 + left * 0.15, s); if (left) this.kicks.set(i, left); else this.kicks.delete(i); }
     // Somebody lifts the flag out when a ball comes close.
     this.flag.position.y += ((near < 3.5 ? 2 : 0) - this.flag.position.y) * Math.min(1, dt * 7);

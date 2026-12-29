@@ -51,7 +51,7 @@ Below `---` come things in columns and rows, counted from 0 at the top left. 2.5
 | `wall x y x y` | A thin straight wall, at any angle |
 | `post x y r` | A round post |
 | `mill x y long seconds arms` | Arms that turn around a point. Negative seconds turn the other way. Two arms when left out |
-| `slide x y x y w h seconds` | A block that goes from the first place to the second and back |
+| `slide x y x y w h seconds` | A block that goes from the first place to the second and back. Keep at least 0.3 between it and any wall, or it squeezes people |
 | `pipe x y x y n` | In at the first place and out at the second, in the direction `n`, `e`, `s` or `w` |
 | `boost x y e` | Shoots the ball away in that direction |
 

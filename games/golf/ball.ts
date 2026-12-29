@@ -60,6 +60,7 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
     const grip = ground === "," ? R.sand : ground === "i" ? R.ice : 1, left = Math.max(0, v - (R.friction + R.drag * v) * grip * dt);
     b.vx *= left / v; b.vy *= left / v;
   }
+  const fromX = b.x, fromY = b.y;
   b.x += b.vx * dt; b.y += b.vy * dt;
 
   for (const s of h.boosts) if (Math.abs(b.x - s.x) < CELL / 2 && Math.abs(b.y - s.y) < CELL / 2 && b.vx * s.dx + b.vy * s.dy < R.boost - 0.5) {
@@ -74,6 +75,11 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
   }
 
   solid(b, h, R, t, bump);
+  // A slider that closes against a wall can squeeze a ball through it. Then it stays where it was, or goes back to where it was hit.
+  if (outside(h, b.x, b.y)) {
+    b.vx = b.vy = 0;
+    if (outside(h, fromX, fromY)) { b.x = b.bx; b.y = b.by; } else { b.x = fromX; b.y = fromY; }
+  }
 
   const dx = h.cup.x - b.x, dy = h.cup.y - b.y, d = Math.hypot(dx, dy);
   if (d < CUP) {
@@ -83,6 +89,8 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
   }
   if (groundAt(h, b.x, b.y) === "~") { b.wet = R.wetTime; bump("splash", b.x, b.y, speedOf(b)); b.vx = b.vy = 0; }
 }
+
+const outside = (h: Hole, x: number, y: number): boolean => { const k = groundAt(h, x, y); return k === "" || k === "#"; };
 
 /** Pushes the ball out of everything hard, the deepest first, because in a corner the other one is often solved with it. */
 function solid(b: Ball, h: Hole, R: Rules, t: number, bump: Bump): void {

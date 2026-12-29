@@ -23,9 +23,11 @@ if (words.includes("--pictures")) {
     await page.goto(`${site.url}/golf`); await page.locator("#menu .big").waitFor({ timeout: 90_000 });
     await page.addStyleTag({ content: "body > *:not(#game), body > *:not(#game) * { visibility: hidden !important; }" });
     await page.evaluate(() => { (window as any).golf.room.send("match", { botCount: 0 }); });
+    let before = "";
     for (const { course, hole } of list) {
       await page.evaluate(([c, h]) => { (window as any).golf.view.preview = { level: c, hole: h }; }, [course, hole]);
-      await page.waitForTimeout(1800);
+      // Another look takes longer to load.
+      await page.waitForTimeout(course === before ? 1800 : 5000); before = course;
       await page.screenshot({ path: `test-results/golf/${hole}.png` });
     }
     console.log(`Pictures of ${list.length} holes are in test-results/golf/`);
