@@ -272,7 +272,7 @@ export class WarHud {
           actions.push(b("My planet", () => this.does.board(me), "planet"));
           if (stage === "chapter") go.classList.remove("main");
         }
-        if (stage !== "wait" && !late) actions.push(go);
+        if (stage !== "wait" && stage !== "result" && !late) actions.push(go);
         return actions.length ? [el("div", { className: "recap" }, ...details), el("div", { className: "next" }, ...actions)] : details;
       };
       const tour = seen.homes && side >= 0 && !n.watch ? [el("p", { className: "note" }, "Tap a friend’s home to visit them.")] : [];
@@ -354,7 +354,7 @@ export class WarHud {
         const worst = c.needs(side, i, count), all = worst >= count;
         const plusWhy = plus ? [el("small", { className: "plus-why" }, `You count ${plusText(c.plus(side, i))}`)] : [];
         const hint = plus ? `Your place counts ${Math.abs(plus)} ${plus > 0 ? "better" : "worse"} here.` : "Fleets that go with you make your place count better.";
-        out.push(own && c.cradled(i) ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Nobody can take this in the first chapter. Stay, and you work for more.")), "Your first planet", "From the second chapter on others can attack it.") : own ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Attackers have to end above you.", ...(war.rules.hold ? [` Keep it when somebody comes and you get ${Math.round(war.rules.hold * c.worth())} stars.`] : []), ...plusWhy)), "Stay here to defend", `${hint}${eco ? " When nobody comes, you work and earn more." : ""}`) : taken && war.mood === "peace" ? el("p", { className: "how bad" }, icon("deal"), el("span", {}, "Peace this turn. Nobody can take it.")) : tip(el("div", { className: "how-to" }, el("small", {}, all ? "Just beat everybody who comes here" : worst < 1 ? "Too strong now. Bring a fleet, or a better plan" : "These places win, if nobody here beats you"), medals(count, worst), ...plusWhy), "Which places win", hint));
+        out.push(own && c.cradled(i) ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Nobody can take this in the first chapter. Stay, and you work for more.")), "Your first planet", "From the second chapter on others can attack it.") : own ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Attackers have to end above you.", ...(war.rules.hold ? [` Keep it when somebody comes and you get ${Math.round(war.rules.hold * c.worth())} stars.`] : []), ...plusWhy)), "Stay here to defend", `${hint}${eco ? " When nobody comes, you work and earn more." : ""}`) : taken && war.mood === "peace" ? el("p", { className: "how bad" }, icon("deal"), el("span", {}, "Peace this turn. Nobody can take it.")) : tip(el("div", { className: "how-to" }, ...(all ? [el("p", { className: "beat" }, icon("swords"), el("span", {}, el("b", {}, "Beat everybody who comes here"), "Alone here? Then it is yours."))] : worst < 1 ? [el("small", {}, "Too strong now. Bring a fleet, or a better plan")] : [el("small", {}, "The place you need in the game"), medals(count, worst)]), ...plusWhy), "Which places win", hint));
       } else if ((choosing && !can) || p.dark) out.push(el("p", { className: "note" }, p.dark ? "Closed this turn, because everybody just fought here." : c.cradled(i) ? "Safe in the first chapter." : taken && war.sides[p.owner].safe ? `${verb(p.owner, "is", "are")} away, so nobody can attack this.` : p.shield ? "Defended last turn, so nobody can attack it now." : "Too far away. You can go to planets next to yours."));
       if (pact) out.push(el("p", { className: "bad" }, `You promised not to attack ${foe}. Breaking that costs ${R.star.traitor} stars.`));
       if (taken && side >= 0 && c.partners(side).includes(p.owner)) out.push(el("p", { className: "bad" }, `An attack ends your trade route with ${foe}.`));
@@ -422,11 +422,14 @@ export class WarHud {
       bare !== undefined && { id: `build${bare}`, icon: "hammer", text: "Build something", sub: `${planetName(bare)} is still empty`, go: () => this.does.select(bare) },
     ] as (Step | false)[]).filter((x): x is Step => !!x && !this.skipped.has(x.id));
     const step = (fresh && steps.find((s) => s.id === "go")) || steps[0], mineDone = side >= 0 && ended(me);
-    this.part("turn", [choosing, eco, step?.id, step?.sub, steps.length, mineDone, waiting.length, soon ? n.clock : -1, picked], () => !choosing || n.watch ? [] : [
+    this.part("turn", [choosing, eco, step?.id, step?.sub, steps.length, mineDone, waiting.length, soon ? n.clock : -1, picked, stage, ready, seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id))], () => {
+      // After a turn the same button is in the same place.
+      if (stage === "result" && !n.watch) { const last = turn.turn >= war.rules.turns, slow = seen.here.filter((id) => !seen.people[id].bot && !seen.go.includes(id) && id !== me); return [b([icon(ready ? "check" : "target"), el("b", {}, ready ? "Ready" : last ? "Go on" : "Next turn"), el("small", {}, slow.length ? `Waiting for ${slow.length === 1 ? of(slow[0]) : `${slow.length} people`}` : ready ? "Here we go" : "Everybody waits for you")], () => { this.does.send({ k: "go" }); tone("select"); }, `step go-on${ready ? " done" : ""}`, ready)]; }
+      return !choosing || n.watch ? [] : [
       ...(mineDone ? [b([icon("check"), el("b", {}, waiting.length ? "Turn ended" : "Everybody is ready"), el("small", {}, waiting.length ? `Waiting for ${waiting.length === 1 ? of(waiting[0]) : `${waiting.length} people`}${eco ? ". Tap to change" : ""}` : "Here we go")], () => { if (eco) this.does.send({ k: "go" }); }, "step done"), ...(picked ? [b([icon("ship"), "Walk around in your ship"], () => this.does.board(), "skip")] : [])]
         : step ? [b([icon(step.icon), el("b", {}, step.text), el("small", {}, step.sub)], step.go, `step${step.must ? " must" : ""}${step.id === "plan" ? " plan-step" : ""}`), ...(step.must ? [] : [b("Skip", () => { this.skipped.add(step.id); this.does.pickFleet(-1); }, "skip"), b("End turn", () => this.does.send({ k: "go" }), "skip")])]
         : [b([icon("check"), el("b", {}, "End turn"), el("small", {}, waiting.length > 1 ? `${waiting.length - 1} others are still busy` : "Everybody waits for you")], () => this.does.send({ k: "go" }), "step end")]),
-    ]);
+    ]; });
 
     // ---- windows
     const w = this.panel, m = this.memory;

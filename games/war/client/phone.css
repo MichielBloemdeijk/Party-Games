@@ -46,3 +46,11 @@
   #top:not(.collapse, .urgent) { max-width: min(44vw, calc(100vw - 380px)); padding-inline: 16px; }
   #top:not(.collapse, .urgent) > b { overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* Two short columns of news leave room for the map above them. */
+@media (max-width: 720px) and (min-height: 521px) {
+  #card:has(> .places), #card .recap:has(> .places) { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; align-items: start; }
+  #card:has(.places) .places, #card:has(.places) .note { grid-column: 1 / -1; margin-bottom: 0; }
+  #card:has(.places) .news { margin: 0; font-size: 13px; }
+  #card[hidden] { display: none; }
+}

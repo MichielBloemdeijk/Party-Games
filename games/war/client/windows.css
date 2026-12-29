@@ -17,6 +17,7 @@
 .medals { display: flex; gap: 4px; margin-top: 6px; }
 .medals i { flex: 1; max-width: 34px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; font: 800 14px/1 var(--title); color: #7f8cb8; background: #0a1030; box-shadow: inset 0 0 0 1.5px #36447c; }
 .medals .win { color: #0a2a14; background: radial-gradient(circle at 35% 25%, #e4ffe9, #6fe58d 55%, #2fa556); box-shadow: 0 0 10px #56e27e66, inset 0 0 0 1.5px #d8ffe2; }
+.how-to .beat { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; font-size: 13px; color: #b9c8ff; } .how-to .beat .ico { flex: none; width: 26px; height: 26px; color: #ff9a8f; } .how-to .beat b { display: block; font: 800 17px/1.15 var(--title); color: #fff; }
 .medals.many { gap: 2px; } .medals.many i { font-size: 12px; }
 
 /* Something that happened */

@@ -42,7 +42,7 @@ export const lostAt = (seen: Seen, side: number, planet: number): string[] => se
 export function aimCard(a: Aim, seen: Seen, picture: Node, name: (side: number) => string): HTMLElement {
   const count = seen.last?.places.length ?? 0, p = seen.war.planets[a.planet], w = aimWords(a, count, name, p.guest || ""), lost = lostAt(seen, a.side, a.planet), lesson = seen.war.news.find((n) => n.k === "lesson" && n.side === a.side && n.planet === a.planet), work = seen.war.news.find((n) => n.k === "work" && n.side === a.side && n.planet === a.planet), stood = seen.war.news.find((n) => n.k === "stood" && n.side === a.side && n.planet === a.planet);
   return el("section", { className: `aim ${w.good ? "good" : "ouch"}${w.quiet ? " quiet" : ""}` }, el("div", { className: "aim-view" }, picture), el("div", { className: "aim-words" }, el("h2", {}, w.title), el("p", {}, w.text), ...(w.why ? [el("p", { className: "aim-why" }, w.why)] : [])),
-    ...(a.how === "won" || a.how === "lost" ? [medals(count, a.need, a.place)] : []),
+    ...((a.how === "won" || a.how === "lost") && a.need < count ? [medals(count, a.need, a.place)] : []),
     ...lost.map((n) => el("div", { className: "wreck" }, el("i", {}, icon("fleet"), icon("fleet")), el("span", {}, el("b", {}, n), n.endsWith("s") ? " are lost" : " is lost"))),
     ...(stood?.k === "stood" ? [el("div", { className: "aim-extra" }, star(`+${stood.n}`), "for holding it")] : []),
     ...(work?.k === "work" ? [el("div", { className: "aim-extra" }, ...chips({ [p.kind]: work.n }, "+"), "from a day of work")] : []),
@@ -67,6 +67,6 @@ export function winning(g: Goal, me: string, place: (id: string) => number): boo
 }
 /** The task in a few words: "3rd or better", "Stay above Rook". */
 export function task(g: Goal, name: (id: string) => string): string {
-  const who = g.rivals.length === 1 ? name(g.rivals[0]) : `${g.rivals.length} others`;
+  const who = g.rivals.length < 3 ? g.rivals.map(name).join(" and ") : `${g.rivals.length} others`;
   return g.how === "rest" ? "Your day off" : g.how === "calm" ? "Play well, earn more" : g.how === "defend" ? `Stay above ${who}` : g.need < 1 ? "Only a miracle" : g.rivals.length ? (g.need >= g.count ? `Beat ${who}` : `${needed(g.need, g.count)}, above ${who}`) : g.need >= g.count ? "It is yours" : needed(g.need, g.count);
 }
