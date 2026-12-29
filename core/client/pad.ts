@@ -14,7 +14,7 @@ type Kind = "xbox" | "nintendo" | "playstation";
 
 const NAMES: Record<Kind, string[]> = {
   xbox: ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3"],
-  nintendo: ["B", "A", "Y", "X", "L", "R", "ZL", "ZR", "−", "+", "L3", "R3"],
+  nintendo: ["B", "A", "Y", "X", "L", "R", "ZL", "ZR", "−", "+", "L3", "R3", "Up", "Down", "Left", "Right", "Home", "Capture", "GR", "GL", "C"],
   playstation: ["✕", "○", "□", "△", "L1", "R1", "L2", "R2", "Create", "Options", "L3", "R3"],
 };
 const SELECT = 8, START = 9, HOME = 16, WAYS: Record<number, string> = { 12: "ArrowUp", 13: "ArrowDown", 14: "ArrowLeft", 15: "ArrowRight" };
@@ -28,15 +28,26 @@ const stale = new Set<number>(), down = new Map<number, string>();
 
 // ---- which controller
 
-/** The controller that somebody pressed last. */
-export function findPad(): Gamepad | null {
-  const all = (navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p?.connected);
-  const pad = all.find((p) => p.buttons.some(pressed)) ?? all.find((p) => p.index === index) ?? all[0] ?? null;
+/** A controller as the standard layout has it: which buttons are down, and the left stick with down as +1. */
+export interface Pad { id: string; index: number; buttons: boolean[]; x: number; y: number }
+/** Chrome gives a Switch 2 Pro Controller on a cable as it comes. Per button of the standard layout: its own number. After those come Capture, GR, GL and C. */
+const RAW = [0, 1, 2, 3, 12, 4, 13, 5, 14, 6, 15, 7, 11, 8, 10, 9, 16, 17, 18, 19, 20];
+/** How far its sticks really go. Up is + there. */
+const REACH = 0.75;
+const isRaw = (p: Gamepad): boolean => !p.mapping && /057e/i.test(p.id) && /2069/.test(p.id);
+const inside = (v: number): number => Math.max(-1, Math.min(1, v));
+function read(p: Gamepad): Pad {
+  const raw = isRaw(p), on = p.buttons.map((b) => b.pressed || b.value > 0.4), [x = 0, y = 0] = p.axes;
+  return { id: p.id, index: p.index, buttons: raw ? RAW.map((i) => !!on[i]) : on, x: raw ? inside(x / REACH) : x, y: raw ? inside(-y / REACH) : y };
+}
+const moves = (p: Pad): boolean => p.buttons.some(Boolean) || Math.hypot(p.x, p.y) > 0.5;
+/** The controller that somebody used last. Chrome can keep one in the list that is not there any more. */
+export function findPad(): Pad | null {
+  const all = [...(navigator.getGamepads?.() ?? [])].flatMap((p) => (p?.connected ? [read(p)] : [])), kept = all.find((p) => p.index === index);
+  const pad = (kept && moves(kept) ? kept : all.find(moves)) ?? kept ?? all[0] ?? null;
   index = pad?.index ?? -1;
   return pad;
 }
-const pressed = (b: GamepadButton): boolean => b.pressed || b.value > 0.4;
-export const padButtons = (pad: Gamepad): boolean[] => pad.buttons.map(pressed);
 export function kindOf(id: string): Kind {
   if (/xbox|045e/i.test(id)) return "xbox";
   if (/057e|nintendo|joy-?con|switch|pro controller/i.test(id)) return "nintendo";
@@ -47,7 +58,7 @@ export function buttonName(button: number): string {
   return NAMES[kindOf(navigator.getGamepads?.()[index]?.id ?? "")][button] ?? `Button ${button + 1}`;
 }
 /** The buttons for yes and back in a menu. On a Nintendo controller A is on the right. */
-export function menuButtons(pad: Gamepad): [ok: number, back: number] { return kindOf(pad.id) === "nintendo" ? [1, 0] : [0, 1]; }
+export function menuButtons(pad: Pad): [ok: number, back: number] { return kindOf(pad.id) === "nintendo" ? [1, 0] : [0, 1]; }
 
 // ---- which button does what
 
@@ -72,7 +83,7 @@ export function resetPad(): void { for (const k of keys) k.buttons = k.normal; k
 /** Waits for the next button. Null when somebody takes too long or changes their mind. Returns how to stop. */
 export function askButton(f: (button: number | null) => void): () => void {
   asked?.(null);
-  const pad = findPad(); if (pad) padButtons(pad).forEach((on, i) => { if (on) stale.add(i); });
+  const pad = findPad(); if (pad) pad.buttons.forEach((on, i) => { if (on) stale.add(i); });
   const done = (b: number | null) => { if (asked !== done) return; asked = null; clearTimeout(timer); f(b); }, timer = setTimeout(() => done(null), 6000);
   asked = done;
   return () => done(null);
@@ -94,7 +105,7 @@ export function hint(key: string): string {
 /** The left stick, at most 1 long, or null when nobody touches it. */
 export function stick(): { x: number; y: number } | null {
   if (!using) return null;
-  const { axes: [x = 0, y = 0] = [] } = navigator.getGamepads()[index] ?? {}, d = Math.hypot(x, y);
+  const now = navigator.getGamepads()[index], { x, y } = now ? read(now) : { x: 0, y: 0 }, d = Math.hypot(x, y);
   if (d < DEAD) return null;
   const k = Math.min(1, (d - DEAD) / (0.95 - DEAD)) / d;
   return { x: x * k, y: y * k };
@@ -129,8 +140,8 @@ function poll(): void {
   const pad = findPad();
   // A page inside this one has the controller when it has the focus.
   if (!pad || document.hidden || !document.hasFocus() || document.activeElement instanceof HTMLIFrameElement) { fresh = true; for (const b of [...down.keys()]) letGo(b); return; }
-  const now = padButtons(pad), far = Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0) > 0.5;
-  if (!using && (far || now.some(Boolean))) { using = true; dispatchEvent(new Event("pad-on")); }
+  const now = pad.buttons;
+  if (!using && moves(pad)) { using = true; dispatchEvent(new Event("pad-on")); }
   for (const b of [...down.keys()]) if (!now[b]) letGo(b);
   now.forEach((on, i) => { if (!on) stale.delete(i); else if (fresh) stale.add(i); });
   fresh = false;

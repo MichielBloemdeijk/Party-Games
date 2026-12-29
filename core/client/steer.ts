@@ -1,4 +1,4 @@
-import { asking, findPad, menuButtons, menuHasPad, padButtons } from "./pad.ts";
+import { asking, findPad, menuButtons, menuHasPad } from "./pad.ts";
 
 /**
  * Goes through a menu with the arrow keys or a controller: the focus moves to the nearest button on that side.
@@ -49,7 +49,7 @@ export function steer(s: Steering): void {
     requestAnimationFrame(poll);
     // A game in a frame on this page has the controller for itself.
     const pad = findPad(); if (!pad || document.hidden || !document.hasFocus() || document.activeElement instanceof HTMLIFrameElement) return;
-    const b = padButtons(pad), [ok, no] = menuButtons(pad), before = old, hit = (i: number) => b[i] && !before[i], [x = 0, y = 0] = pad.axes, now = performance.now(); old = b;
+    const b = pad.buttons, [ok, no] = menuButtons(pad), before = old, hit = (i: number) => b[i] && !before[i], { x, y } = pad, now = performance.now(); old = b;
     if (!s.root()) { held = null; open = false; return; }
     menuHasPad();
     // The press that opened this menu is not one in it, and neither is one that somebody chooses for a game.

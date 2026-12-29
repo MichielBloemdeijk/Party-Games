@@ -10,6 +10,7 @@ import { go, pilot, raise } from "./curtain.ts";
 import { $, el, setText, toast } from "./dom.ts";
 import { GAMES, count, overview, OWN } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
+import { cableButton } from "./pad-usb.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { nightButton } from "./night.ts";
@@ -125,7 +126,7 @@ code.onkeydown = (e) => { if (e.key === "Enter") void use(); };
 const screen = el("button", { className: "candy", onclick: () => { menuSounds.press(); if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => toast("This browser can't do that")); } }, "Full screen");
 const music = el("button", { className: "candy", onclick: () => { tune.toggle(); menuSounds.press(); setText(music, tune.on ? "Music on" : "Music off"); } }, tune.on ? "Music on" : "Music off");
 const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (e.target === box) more(false); } }, el("div", { className: "plate2 box" },
-  el("div", { className: "two" }, screen, music), graphicsSettings(true), ...accelerationHint(),
+  el("div", { className: "two" }, screen, music), graphicsSettings(true), ...cableButton(), ...accelerationHint(),
   el("div", { className: "device" }, el("h2", { className: "fat" }, "Another device"), reveal), el("p", { className: "note2" }, "The same code makes you the same player there. Keep it to yourself."), el("div", { className: "code" }, code, el("button", { className: "candy", tip: "Continue as this player on this device.", onclick: () => void use() }, "Use")), said,
   el("button", { className: "candy gold", onclick: () => { menuSounds.back(); more(false); } }, "Close")));
 function more(on: boolean): void {

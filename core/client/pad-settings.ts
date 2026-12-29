@@ -1,4 +1,5 @@
 import { el } from "./dom.ts";
+import { cableButton } from "./pad-usb.ts";
 import { askButton, buttonName, findPad, padList, rebind, resetPad } from "./pad.ts";
 
 /** Which button of a controller does what in this game. Empty for a game that has no buttons for it yet. */
@@ -25,5 +26,5 @@ export function padSettings(): Node[] {
   }
   show();
   for (const type of ["gamepadconnected", "gamepaddisconnected", "pad-on"]) addEventListener(type, show);
-  return [el("div", { className: "graphics pads", role: "group", ariaLabel: "Controller" }, el("b", { className: "fat" }, "Controller"), ...rows.map((r) => r.row), note, reset)];
+  return [el("div", { className: "graphics pads", role: "group", ariaLabel: "Controller" }, el("b", { className: "fat" }, "Controller"), ...rows.map((r) => r.row), note, reset), ...cableButton()];
 }
