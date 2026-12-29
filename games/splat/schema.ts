@@ -107,7 +107,7 @@ export const Tag = schema({
 export type Tag = SchemaType<typeof Tag>;
 
 export const PaintState = schema({
-  ...matchFields({ mode: "splatrace", level: "towers", bots: 5 }),
+  ...matchFields({ mode: "splatrace", level: "street", bots: 5 }),
   players: t.map(Player),
   bullets: t.map(Ball),
   bombs: t.map(Grenade),

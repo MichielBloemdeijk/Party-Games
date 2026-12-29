@@ -1,7 +1,7 @@
 import { pointsOf } from "./goals.ts";
 import { HELI_EYE, HELI_TALL, RIDE, floorAt, tallness, turretSolid } from "./move.ts";
 import { Crate, Heli, Missile, Strike, Turret, type Command, type PaintState, type Player } from "./schema.ts";
-import { cellAt, findPath, nodeAt, nodeSpot } from "./level.ts";
+import { cellAt, covered, findPath, nodeAt, nodeSpot } from "./level.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
 import { ROUND_OVERTIME, type Entry, type WeaponDef } from "./spec.ts";
@@ -108,7 +108,9 @@ export class Rewards {
   private middle(): { x: number; y: number; z: number } {
     const f = this.sim.field, from = f.open[0], spots = f.links.map((l, i) => ({ i, n: l.length, ...nodeSpot(f, i) })).filter((o) => o.n > 1 && !SLOPE.test(cellAt(f, o.i))).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
     const best = spots.slice(0, 40).find((o) => from && findPath(f, nodeAt(f, from.x, from.y, 0), o.i)) ?? { x: 0, y: 0 };
-    return { x: best.x, y: best.y, z: floorAt(this.sim.solids(), best.x, best.y, 99, 0.4, 0) };
+    // Below a roof it lies on the ground: not every roof has a way up.
+    const under = "i" in best && best.i < f.cols * f.rows && covered(f, best.i);
+    return { x: best.x, y: best.y, z: under ? 0 : floorAt(this.sim.solids(), best.x, best.y, 99, 0.4, 0) };
   }
 
   /** Uses a reward that you kept. `n` is its place in HELD plus one. */

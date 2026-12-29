@@ -14,7 +14,7 @@ const DT = 1 / 60, FLAT = Array<string>(8).fill("............").join("\n");
 /** Everybody stands on an empty field of 24 by 16. */
 function setup(mode = "splatrace", ...ids: string[]) {
   const fx: Fx[] = [], content = defaultContent();
-  content.levels.test = { ...content.levels.towers, map: FLAT, mirror: false };
+  content.levels.test = { ...content.levels.speedball, map: FLAT, mirror: false };
   content.world.main.spawnShield = content.modes[mode].countdown = 0;
   const sim = new PaintSim({ content, emit: (f) => fx.push(f), rng: rngFrom(3) });
   sim.setLevel("test");
@@ -250,7 +250,7 @@ describe("the heli", () => {
     sim.content.modes.teamsplat.koTarget = 999; sim.content.modes.teamsplat.timeLimit = 0;
     // Whether they get it down depends on their classes. Here it is about whether they try.
     sim.content.streaks.main.heliHealth = 300;
-    sim.setMode("teamsplat"); sim.setLevel("town"); sim.setBots(8); sim.startMatch();
+    sim.setMode("teamsplat"); sim.setLevel("street"); sim.setBots(8); sim.startMatch();
     for (let i = 0; i < 60 * 240; i++) { if (i % 900 === 0) { const all = [...sim.state.players.values()].filter((p) => p.alive && !p.ride), p = all[(i / 900) % all.length]; if (p) p.held |= bitOf(i % 1800 ? "heli" : "missile"); } sim.tick(DT); }
     expect(splats.missile).toBeGreaterThan(0); expect(splats.heli).toBeGreaterThan(0); expect(down).toBeGreaterThan(0);
   }, 60000);
