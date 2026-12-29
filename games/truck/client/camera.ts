@@ -40,8 +40,8 @@ export class ChaseCamera {
     const c = Math.cos(this.yaw), z = Math.sin(this.yaw), A = this.above, mid = boxAt(s, -5), dock = P && this.bay > 0.02 ? C.depots[P.depot].docks[P.n] : null, k = dock ? this.bay * 0.3 : 0;
     // From above it is about the trailer and the place where it goes.
     const lx = s.x + c * (6 + fast * 5), ly = s.y + z * (6 + fast * 5), // Upright the plates are above, so everything moves down a bit.
-      low = Math.max(0, tall - 1) * 5.5 - Math.max(-2.5, Math.min(3, ((P?.deep ?? 7) - 7) * 0.25)) * this.bay, tx = mid.x + c * low + ((dock?.x ?? mid.x) + (dock ? Math.cos(dock.a) * 5 : 0) - mid.x) * k, ty = mid.y + z * low + ((dock?.y ?? mid.y) + (dock ? Math.sin(dock.a) * 5 : 0) - mid.y) * k;
-    const gx = lx + (tx - lx) * A, gy = ly + (ty - ly) * A, gh = C.height(s.x, s.y) + (1.9 + (0.5 - 1.9) * A), down = this.back + (8.5 * tall - this.back) * A, top = this.high + ((25 + (tall > 1.2 ? 0 : 3)) * tall * o.near - this.high) * A;
+      low = Math.max(0, tall - 1) * 5.5 - Math.max(-2.5, Math.min(1, ((P?.deep ?? 7) - 7) * 0.25)) * this.bay, tx = mid.x + c * low + ((dock?.x ?? mid.x) + (dock ? Math.cos(dock.a) * 5 : 0) - mid.x) * k, ty = mid.y + z * low + ((dock?.y ?? mid.y) + (dock ? Math.sin(dock.a) * 5 : 0) - mid.y) * k;
+    const gx = lx + (tx - lx) * A, gy = ly + (ty - ly) * A, gh = C.height(s.x, s.y) + (1.9 + (0.5 - 1.9) * A), down = this.back + (8.5 * tall - this.back) * A, top = this.high + ((25 + (tall > 1.2 ? 0 : 3) + Math.max(0, Math.min(5, (P?.deep ?? 0) - 11)) * this.bay) * tall * o.near - this.high) * A;
     const ox = s.x + (tx - s.x) * A, oy = s.y + (ty - s.y) * A;
     let px = ox - c * down, py = oy - z * down;
     // Past a tall load: from the side where the cab comes out in a bend, and else from the left, where the others come from.

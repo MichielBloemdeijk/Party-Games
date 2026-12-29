@@ -105,7 +105,7 @@ const ONLY_ME = new Set<Fx["k"]>(["shave", "back", "buy", "tip", "record", "coin
 export function hear(f: Fx, me: string, far: number, chords: boolean): void {
   const near = Math.max(0, 1 - far / 90), mine = f.id === me || ("by" in f && f.by === me), pan = mine || !("x" in f) ? 0 : side(f.x, f.y), part = mine ? 1 : near * near * 0.6;
   if (f.k === "gold") return say("gold", 0.85);
-  if (f.k === "coin") { if (f.id !== me) return; const now = performance.now(); row = now - rowAt < 700 ? row + 1 : 0; rowAt = now; return say("shave", 0.4, 0, 1.1 + Math.min(8, row) * 0.09); }
+  if (f.k === "coin") { if (f.id !== me) return; const now = performance.now(); row = now - rowAt < 700 ? row + 1 : 0; rowAt = now; return say("coin", 0.5, 0, 0.94 + Math.min(8, row) * 0.06); }
   if (f.k === "stage") return say("whistle", 0.8);
   if (f.k === "paid") return near > 0 || f.id === me ? say(f.grade >= 90 ? "perfect" : "cash", f.id === me ? 0.95 : near * 0.35, pan) : undefined;
   if ((ONLY_ME.has(f.k) && f.id !== me) || part <= 0) return;
