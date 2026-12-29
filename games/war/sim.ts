@@ -673,6 +673,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     f.played(order);
     this.last = { game, dice: this.trip.dice, places, host: -1, choices: {}, flights: [], falls: [], held: [], gains: f.state.crowns.map((c, i) => r1(c - before[i])) };
     this.pause = 8;
+    // Publish the return to the map with the new act, or a fast result can hide the black hole report.
+    this.sent = 0;
     this.begin("finale");
     this.show();
   }
