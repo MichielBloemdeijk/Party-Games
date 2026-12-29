@@ -13,6 +13,7 @@ import { PIECES, pieceOf, rotate, turnOf, type Turn, type Vec } from "../pieces.
 import { dot, cross, unit } from "../move.ts";
 import { about, both, pickUp, poseOf, snapped, towards, undone, type Hand } from "../pose.ts";
 import { Piece, type Order, type Placing, type Ship, type ShipState } from "../schema.ts";
+import type { Progress } from "../showcase.ts";
 import type { Content, Rules } from "../spec.ts";
 import { asShip } from "./home.ts";
 import type { Hands, Looker } from "./input.ts";
@@ -28,7 +29,7 @@ import { spotOnMe } from "./worn.ts";
 export type Mode = "" | "pop" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail" | "prizes";
 /** How long your next sticker waits after a slap, so that you see the one that lands. */
 const REST = 0.62, EYE = new THREE.PerspectiveCamera();
-export interface Album { album: number[]; gold: string[]; small: string[] }
+export interface Album { album: number[]; gold: string[]; small: string[]; progress?: Progress }
 export interface Desk { state: ShipState; me: string; order(o: Order): void; content(): Content; album(): Album; tell(text: string): void; may(part: string): boolean }
 
 /** Hold a button to go on. */

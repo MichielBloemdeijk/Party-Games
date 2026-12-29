@@ -29,6 +29,12 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 
 **My prizes.** Tap the chest on your ship or home planet to see what you own, from stickers and rare parts to War trophies. The host can start the show from here. Tap to open your bags or let them open on their own. Skip show only skips your view. If a crate needs your choice, it comes back. Missed bags wait until you can see them.
 
+**Showcase.** In **My prizes**, choose **Finds** for the things in your bags and crates, or **Showcase** for 12 rewards you earn as you play. Tap any picture, even one with a lock, to see what it takes. Earn an achievement to get the Rising star cup, find a crate part for the Treasure seat, collect three stickers for Bumble, or take a planet in a War for the Little worlds lights.
+
+Finish 10 matches within 6 hours to earn **One more, then bed** and unlock the **After party** lights. Each time you finish a match, it counts along with the others you finished in the previous 6 hours, even if you played through midnight.
+
+Choose one trophy, chair, companion and set of lights. A tick marks each choice. Use **See on bridge** to look at the result or **Put away** to take it down. Visitors can use the trophy cabinet or read your postcards to learn how you earned them. Your companion flies beside you when you visit friends. On your planet, use **See on planet** for a close look at the prizes on your garden bench. Your companion waits there while you are away. All four are just for looks. They take up no building space and give no advantage.
+
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
 
 The big yellow button is for whatever you look at. While you decorate, a tray with words under its buttons stays at the top on a phone, and **More** has the rest.
@@ -131,6 +137,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `homebot.ts` | What bots do on a planet |
 | `stickers.ts`, `art.ts` | The rules and the list of stickers. `client/art.ts` draws them, with the newer sets in `client/artwork.ts`. More of them, and the newer loose things, are in `client/more.ts`. `client/stickers.ts` bends them over a surface, and `client/worn.ts` hangs them on people |
 | `crates.ts` | Bags and crates |
+| `showcase.ts`, `client/showpiece.ts`, `client/reward-home.ts` | The goals, moving models and choices in My prizes. The server credits completed achievements, the owner’s album and finds, and War cards. A planet keeps progress in its save even when old War cards make room for new ones. Only the chosen items are shared with guests |
 | `perks.ts` | What a ship is good for in another game. The war uses it |
 | `derby.ts`, `derbySpec.ts`, `derbySchema.ts` | What the race and the scrapyard share: whose ship flies, steering, bumping, places and rematches. Their settings and their state |
 | `race.ts`, `course.ts`, `scrap.ts` | The rules of each, and the six courses |

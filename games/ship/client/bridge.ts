@@ -3,9 +3,10 @@ import { software } from "../../../core/client/device.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { dressUp, type WornLook } from "./worn.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
-import { ball, box, cone, cyl, fuse, glow, group, halos, melt, mesh, random, ring, sign } from "./kit.ts";
+import { ball, box, cone, cyl, free as release, fuse, glow, group, halos, melt, mesh, random, ring, sign } from "./kit.ts";
 import { board, of, pad, screw, stitches } from "./hull.ts";
 import type { Around, Build, Live } from "./pieces.ts";
+import { Display } from "./showpiece.ts";
 import { Orrery } from "./orrery.ts";
 import { eve, stars, wish } from "./evening.ts";
 import { calls, spots, war, type Spot } from "./war.ts";
@@ -151,7 +152,7 @@ class Hologram {
     time.value = a.t; alarm.value += ((calls() ? 0.55 + 0.45 * Math.sin(a.t * 3.4) : 0) - alarm.value) * Math.min(1, dt * 6);
     // Nobody can look in the mirror through a map of light, so it makes room.
     const seen = this.ray.copy(GLASS).sub(GAZE.from), off = seen.angleTo(this.from.copy(GAZE.to).sub(GAZE.from)); this.stares = seen.length() < 3 && off < (this.folds ? 0.36 : 0.2) ? this.stares + dt : 0; this.folds = this.stares > 0.35;
-    this.fold += ((this.folds ? 1 : 0) - this.fold) * Math.min(1, dt * 7); const open = 1 - this.fold; this.lean.visible = this.air.visible = open > 0.03; this.air.scale.set(open, 0.66 * open, open); this.air.position.y = 0.95 + 0.29 * open;
+    this.fold += ((this.folds || HELM.review > 0 ? 1 : 0) - this.fold) * Math.min(1, dt * 7); const open = 1 - this.fold; this.lean.visible = this.air.visible = open > 0.03; this.air.scale.set(open, 0.66 * open, open); this.air.position.y = 0.95 + 0.29 * open;
     // The map leans towards whoever looks at it, with its top away from them.
     const me = a.me(), far = me ? Math.hypot(me.x, me.z) : 9, near = me && far < 6 && me.y < 3, y = near ? Math.atan2(me.x, me.z) : Math.sin(a.t * 0.2) * 0.4;
     this.turn += Math.atan2(Math.sin(y - this.turn), Math.cos(y - this.turn)) * Math.min(1, dt * 3);
@@ -396,13 +397,24 @@ export function captain({ still, live, c }: Build): Live {
   top.add(mesh(cyl(0.01, 0.01, 0.09, 6), brass, [-0.33, 0.78, 0.16]), mesh(ball(0.026, 10), of("#e2433f", "china"), [-0.33, 0.83, 0.16]));
   // It turns, so it can not melt into the ship.
   fuse(top); live.add(top);
+  const seat = new Display("chair", live);
   const helm = wheel(still, wood, brass, own); const two = pair(still, c); live.add(helm.obj, two);
-  let v = 0, y = 0;
-  return { tick: (dt, a) => { v += (-y * 26 - v * 3.2) * dt; y += v * dt; top.rotation.y = y; helm.tick(dt, a.t); const me = a.me(); (two.userData.hang as THREE.Object3D).visible = innerHeight > innerWidth && !!me && Math.hypot(me.x, me.z) < 0.5; }, react: (_n, _v, a) => { v += 5.5; a.note(190, 0.2, "triangle", 260); a.note(90, 0.14, "square", 60); } };
+  let v = 0, y = 0, swivel = 0;
+  return { tick: (dt, a) => {
+    v += (-y * 26 - v * 3.2) * dt; y += v * dt;
+    // Turn the chosen chair to the door for a moment, with the globe folded down.
+    HELM.review = HELM.sits ? 0 : Math.max(0, HELM.review - dt);
+    swivel += ((HELM.review ? Math.PI : 0) - swivel) * Math.min(1, dt * 7);
+    top.visible = !seat.tick(war.home, a.t);
+    top.rotation.y = y; seat.obj.rotation.y = y + swivel;
+    helm.tick(dt, a.t);
+    const me = a.me();
+    (two.userData.hang as THREE.Object3D).visible = innerHeight > innerWidth && !!me && Math.hypot(me.x, me.z) < 0.5;
+  }, react: (_n, _v, a) => { v += 5.5; a.note(190, 0.2, "triangle", 260); a.note(90, 0.14, "square", 60); } };
 }
 
 /** The wheel in front of the chair, with your hands on it once you sit. */
-export const HELM = { /** Do you sit here? */ sits: false, /** 0 to 1 while you leave through the window. */ go: 0 };
+export const HELM = { review: 0, /** Do you sit here? */ sits: false, /** 0 to 1 while you leave through the window. */ go: 0 };
 function wheel(still: THREE.Group, wood: THREE.Material, brass: THREE.Material, own: THREE.Material): { obj: THREE.Object3D; tick(dt: number, t: number): void } {
   const at: V3 = [0, 0.95, 0.44], lean = -0.7, R = 0.2;
   still.add(mesh(new THREE.LatheGeometry([[0, 0], [0.15, 0], [0.15, 0.03], [0.07, 0.08], [0.045, 0.2], [0.05, 0.6], [0.075, 0.82], [0.06, 0.9], [0, 0.92]].map(([a, b]) => new THREE.Vector2(a, b)), 20), of("#2c3a5e", "painted"), [0, 0, 0.46]), mesh(ring(0.07, 0.014, 20), brass, [0, 0.8, 0.46], [Math.PI / 2, 0, 0]));
@@ -440,6 +452,7 @@ export function mirror({ still, live, c }: Build): Live {
   const pts = lens.getSpacedPoints(26), bulbs: THREE.Mesh[] = [];
   for (const [i, p] of pts.entries()) if (p.y > 0.1 && i % 2) { const b = mesh(ball(0.032, 10), glow("#ffe2b0", 1.4), [p.x * 1.08, p.y + 0.24 + (p.y - 0.75) * 0.05, 0.075 - p.y * 0.05]); bulbs.push(b); still.add(mesh(cyl(0.026, 0.026, 0.03, 8), brass, [b.position.x, b.position.y, b.position.z - 0.028], [Math.PI / 2, 0, 0]), b); }
   live.add(halos(bulbs.map((b) => ({ at: [b.position.x, b.position.y, b.position.z + 0.02], size: 0.34, color: "#ffc987" })), 0.8));
+  const garland = new Display("lights", live, [0, 2.26, 0.02], 0.59);
   // You, in another small room behind the glass.
   const w = software ? 96 : 256, target = new THREE.WebGLRenderTarget(w, Math.round(w * 2.26), { samples: software ? 0 : 4 }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1 / 2.26, 0.1, 20);
   scene.background = dressing(); scene.backgroundIntensity = 0.55;
@@ -454,6 +467,7 @@ export function mirror({ still, live, c }: Build): Live {
   looks.add(view);
   return {
     tick: (dt, a) => {
+      garland.tick(war.home, a.t);
       pane.getWorldPosition(GLASS).y += 0.8;
       if (had !== war.you.key && war.you.skin) { had = war.you.key; if (body) { body.dispose(); body.obj.removeFromParent(); } body = new ModernBody(war.you.color, war.you.skin as SkinDef); scene.add(body.obj); cheer = first ? 0 : 1.2; first = false; if (cheer) a.spray([0, 1.2, 0.3], 26, war.you.color, { speed: 2, size: 0.07, life: 0.6, up: 1 }); }
       const me = a.me(), far = me ? Math.hypot(me.x, me.z) : 99, near = far < 3.4 && me!.z > -0.2; cheer -= dt;
@@ -508,16 +522,20 @@ export function trophies({ still, live, c }: Build): Live {
   for (const y of [0.62, 1.12, 1.58]) still.add(slab(0.97, 0.034, y + 0.017, wood), edge(0.975, y - 0.018, 0.009, glow("#ffdca0", 1.3)));
   still.add(mesh(new THREE.TorusGeometry(0.075, 0.018, 6, 5), brass, [0, 2.12, 0.05], [-0.2, 0, Math.PI / 2]), mesh(ball(0.04, 5), glow("#ffd166", 1.2), [0, 2.12, 0.045], [0, 0, 0], [1, 1, 0.4]));
   for (const s of [-1, 1]) still.add(mesh(board(0.37, 0.42, 0.03, 0.012, 0.02), wood, [s * 0.2, 0.34, 0.045], [0, s * 0.27, 0]), mesh(board(0.26, 0.31, 0.012, 0.005, 0.02), own, [s * 0.205, 0.34, 0.066], [0, s * 0.27, 0]), mesh(ball(0.022, 10), brass, [s * 0.05, 0.36, 0.105]));
+  const trophy = new Display("trophy", live, [0, 1.602, 0.025], 0.34);
   const shelf = new THREE.Group(); live.add(shelf);
   let key = "?";
   return {
     tick: (_dt, a) => {
-      if (key !== war.wonKey) {
-        key = war.wonKey; for (const o of [...shelf.children]) { o.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.userData.keep) m.geometry.dispose(); }); o.removeFromParent(); }
+      const featured = trophy.tick(war.home, a.t), next = war.wonKey + "/" + featured;
+      if (key !== next) {
+        key = next; for (const o of [...shelf.children]) release(o);
         const spot = (i: number): V3 => [((i % 4) - 1.5) * 0.2, [0.638, 1.138, 1.598][Math.floor(i / 4)], i % 4 === 0 || i % 4 === 3 ? -0.08 : 0.02];
-        war.won.slice(-12).reverse().forEach((w, i) => { const g = medal(w, i); g.position.set(...spot(i)); shelf.add(g); });
+        // Two places in the top row make room for the trophy the captain picked.
+        const spaces = featured ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 11] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        war.won.slice(-spaces.length).reverse().forEach((w, i) => { const g = medal(w, i); g.position.set(...spot(spaces[i])); shelf.add(g); });
         // What you do not have yet stands there as a shape of felt, with a card that says how to get it.
-        const have = new Set(war.won.map((w) => (KINDS.some((q) => q[0] === w.what) ? w.what : "prize"))), n = Math.min(12, war.won.length), free = [1, 6, 8, 3, 4, 10, 2, 7, 0, 5, 9, 11].filter((i) => i >= n);
+        const have = new Set(war.won.map((w) => (KINDS.some((q) => q[0] === w.what) ? w.what : "prize"))), free = [1, 6, 8, 3, 4, 10, 2, 7, 0, 5, 9, 11].filter((i) => spaces.indexOf(i) >= war.won.length);
         KINDS.filter(([what]) => !have.has(what)).forEach(([what, ...words], k) => {
           const i = free[k]; if (i === undefined) return; const g = medal({ what }, 0), p = spot(i); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = GHOST(); }); g.userData.spin = false; g.position.set(p[0], p[1], p[2] - 0.05);
           const card = sign(0.17, 0.085, words, "#4a3420", "#fff4d6"); card.position.set(p[0], p[1] + 0.068, p[2] + 0.06); card.rotation.x = -0.32; shelf.add(g, card);

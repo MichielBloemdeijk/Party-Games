@@ -101,6 +101,7 @@ export const Home = schema({
   slot: t.uint8().default(0), color: t.uint8().default(0), seed: t.uint16().default(0), name: t.string().default(""),
   rev: t.uint16().default(0), // another number whenever a piece changes
   pieces: t.map(Piece), stickers: t.map(Sticker), authors: t.array("string"),
+  display: t.map("string"), // just the chosen keepsakes, by kind. Progress stays with the owner.
   words: t.map("string"), // what is written on a piece from a war, in lines
   flagBy: t.string().default(""), flagName: t.string().default(""), flagColor: t.uint8().default(0), flagArt: t.uint16().default(0), // whoever raised theirs last, "" = the owner
   notes: t.array(Note), unread: t.boolean().default(false),
@@ -176,6 +177,7 @@ export type Order =
   | { k: "hull"; side: number; art: number }
   | { k: "undo" | "clean" | "shake" | "home" | "stand" | "land" | "out" | "in" | "throw" | "award" }
   | { k: "answer" } // the phone
+  | { k: "display"; award: string; on: boolean }
   | { k: "mine" } // tell me what I have: a screen asks this once it is ready
   | { k: "add"; part: string; x: number; y: number }
   | { k: "remove"; x: number; y: number }

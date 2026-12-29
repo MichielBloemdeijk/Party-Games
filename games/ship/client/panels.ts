@@ -15,10 +15,10 @@ import type { Doll } from "./doll.ts";
 import { colorOfHome } from "./home.ts";
 import { colorOfRoom } from "./hull.ts";
 import { modern } from "./models.ts";
-import { keepsakes } from "./postcards.ts";
+import { keepsakes, onDisplay } from "./postcards.ts";
 import { partName, type Pictures } from "./pictures.ts";
 import { icon } from "./popit.ts";
-import { previewPrizes, prizeGallery } from "./reward-home.ts";
+import { Collection } from "./reward-home.ts";
 import "./reward-home.css";
 import { tune } from "./sounds.ts";
 import { type Desk, type Tools } from "./tools.ts";
@@ -42,10 +42,14 @@ export class Panels {
   private prizeButton = el("button", { id: "home-prizes", hidden: true, onclick: () => this.openPrizes() });
   private prizeKey = "";
   private prizes: Reward[] = [];
+  private collection: Collection;
+  seeDisplay: (kind: string) => void = () => {};
   private onPost = "";
   private card = "";
   constructor(desk: Desk, tools: Tools, pics: Pictures) {
     this.desk = desk; this.tools = tools; this.pics = pics;
+    this.collection = new Collection(desk.me);
+    this.collection.onSeen = () => { this.prizeKey = ""; };
     this.root.before(this.post, this.prizeButton);
   }
   /** Opens the plan to fill one square. */
@@ -141,18 +145,18 @@ export class Panels {
     this.root.className = "prize-room";
     this.root.hidden = false;
     const home = state.homes.get(me);
-    this.root.replaceChildren(...prizeGallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", false),
+    this.root.replaceChildren(...this.collection.gallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", false),
       el("small", {}, "Visit your ship after the race to use your prizes."));
   }
 
   private refreshPrizes(): void {
     const { state, me } = this.desk, home = state.homes.get(me), album = this.desk.album();
     const key = [state.found.size, state.shared.length, home?.rev, home?.color, home?.words.size && modern("prize"),
-      album.album.length, album.small.length, album.gold.length].join();
+      album.album.length, album.small.length, album.gold.length, JSON.stringify(album.progress)].join();
     if (this.prizeKey === key) return;
     this.prizeKey = key;
     this.prizes = prizesOf(state, me, album);
-    previewPrizes(this.prizeButton, this.prizes, this.pics, home ? colorOfHome(home) : "");
+    this.collection.preview(this.prizeButton, this.prizes, this.pics, home ? colorOfHome(home) : "", album.progress ?? {});
   }
 
   private get mayAward(): boolean {
@@ -162,7 +166,7 @@ export class Panels {
   private galleryKey(): string {
     this.refreshPrizes();
     const { state, me } = this.desk;
-    return ["prizes", this.prizeKey, this.mayAward, state.players.get(me)?.on, state.ships.get(me)?.rooms.size].join();
+    return ["prizes", this.prizeKey, [...(state.homes.get(me)?.display.values() ?? [])], this.mayAward, state.players.get(me)?.on, state.ships.get(me)?.rooms.size].join();
   }
   private gallery(): Node[] {
     const { state, me } = this.desk, home = state.homes.get(me), onPlanet = this.box?.id === me;
@@ -182,7 +186,7 @@ export class Panels {
       }
     };
     const award = () => { if (this.mayAward) { this.desk.order({ k: "award" }); this.tools.set(""); } };
-    return prizeGallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", onPlanet, use, this.mayAward ? award : undefined);
+    return this.collection.gallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", onPlanet, use, this.mayAward ? award : undefined, this.seeDisplay);
   }
 
   // ---------------------------------------------------------------- the mailbox
@@ -202,16 +206,16 @@ export class Panels {
     const { state, me } = this.desk, self = state.players.get(me)!;
     this.prizeButton.hidden = !show || !!state.show.step || !!self.seat || (!!self.on && b?.id !== me);
     if (!this.prizeButton.hidden) this.refreshPrizes();
-    this.post.hidden = !b || (!b.mailbox && !b.h.words.size && !b.h.notes.length);
+    this.post.hidden = !b || (!b.mailbox && !b.h.words.size && !b.h.notes.length && !b.h.display.size);
     if (!b || this.post.hidden) return;
     const { id, h } = b, mine = id === this.desk.me;
     const last = h.notes[h.notes.length - 1];
-    const key = [id, h.rev, h.color, h.unread, h.notes.length, last?.by, last?.art, h.words.size && modern("prize")].join();
+    const key = [id, h.rev, h.color, h.unread, [...h.display.values()], h.notes.length, last?.by, last?.art, h.words.size && modern("prize")].join();
     if (key === this.onPost) return;
     this.onPost = key;
-    const cards = keepsakes(h), top = cards[0];
+    const cards = [...keepsakes(h), ...onDisplay(h)], top = cards[0];
     const mail = mine && h.unread ? [...h.notes].reverse().find((n) => n.by !== id) : undefined;
-    const art = mail?.art ? this.pics.art(mail.art) : top && !mail ? this.pics.stamp(top, colorOfHome(h)) : this.pics.piece("mailbox");
+    const art = mail?.art ? this.pics.art(mail.art) : top && !mail ? "award" in top ? this.pics.award(top.award) : this.pics.stamp(top, colorOfHome(h)) : this.pics.piece("mailbox");
     const label = mail ? "New mail" : top ? top.label : mine ? "Your mailbox" : "Guest book";
     const title = mail ? `From ${this.author(mail.by)}` : top?.title ?? (!b.mailbox || (mine && h.notes.length) ? "Read notes" : "Leave a note");
     this.post.classList.toggle("unread", !!mail);
@@ -229,7 +233,7 @@ export class Panels {
   private mailKey(): string {
     const b = this.box;
     if (!b) { this.tools.set(""); return "none"; }
-    return JSON.stringify(["mail", b.id, b.h.rev, b.h.name, b.h.words.size && modern("prize"), this.card, this.letter.art, this.desk.album().album.length, ...[...b.h.notes].map((n) => [n.by, n.text, n.art])]);
+    return JSON.stringify(["mail", b.id, b.h.rev, b.h.name, b.h.words.size && modern("prize"), [...b.h.display.values()], this.card, this.letter.art, this.desk.album().album.length, ...[...b.h.notes].map((n) => [n.by, n.text, n.art])]);
   }
   private mail(): Node[] {
     const b = this.box, { state, me } = this.desk;
@@ -245,7 +249,7 @@ export class Panels {
     }
     const list = notes.map((n, i) => el("div", { className: "note" }, ...(n.art ? [this.pics.art(n.art)] : []), el("div", {}, ...(n.text ? [el("p", {}, n.text)] : []), el("small", {}, this.author(n.by))), ...(mine ? [el("button", { ariaLabel: "Throw this note away", tip: "Throw this note away", onclick: () => this.desk.order({ k: "tear", n: i }) }, "✕")] : []))).reverse();
     const inbox = list.length ? [el("div", { className: "notes" }, ...list)] : [];
-    const cards = keepsakes(b.h), at = Math.max(0, cards.findIndex((c) => c.id === this.card)), card = cards[at];
+    const cards = [...keepsakes(b.h), ...onDisplay(b.h)], at = Math.max(0, cards.findIndex((c) => c.id === this.card)), card = cards[at];
     const heading = el("h2", {}, mine ? "Your postcards" : `Postcards from ${b.h.name || "this planet"}`);
     if (inbox.length) heading.append(el("button", { className: "read-notes", onclick: () => {
       inbox[0].scrollTop = 0;
@@ -264,7 +268,7 @@ export class Panels {
       } }, "Quote");
       quote.disabled = !!input.value;
       input.oninput = () => { this.letter.text = input.value; quote.disabled = !!input.value; };
-      kids.push(el("div", { className: "souvenir" }, el("div", { className: "stamp" }, this.pics.stamp(card, colorOfHome(b.h))),
+      kids.push(el("div", { className: "souvenir" }, el("div", { className: "stamp" }, "award" in card ? this.pics.award(card.award) : this.pics.stamp(card, colorOfHome(b.h))),
         el("div", {}, el("small", {}, card.label), el("strong", {}, card.title), el("p", {}, card.detail)),
         el("div", { className: "turn-page" }, ...(cards.length > 1 ? [arrow(true), el("b", {}, `${at + 1} / ${cards.length}`), arrow(false)] : []), ...(b.mailbox ? [quote] : []))));
     }
