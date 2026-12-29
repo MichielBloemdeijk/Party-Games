@@ -3,7 +3,7 @@ import type { Page } from "playwright-core";
 import { openSite, testBrowser, visit } from "../scripts/site.ts";
 
 // Plays with a controller that is not there: the page gets one from navigator.getGamepads.
-const GAMES = { elastic: "Yank", heist: "Grab, get in", minigames: "First button", walk: "Hold, press STOP", truck: "Hitch, steal", race: "Drift" };
+const GAMES = { elastic: "Yank", heist: "Grab, get in", minigames: "First button", walk: "Hold, press STOP", truck: "Hitch, steal", race: "Drift", golf: "Putt" };
 const browser = await testBrowser("low");
 let site: Awaited<ReturnType<typeof openSite>>;
 beforeAll(async () => { if (browser) site = await openSite(Object.keys(GAMES), { practice: false }); }, 60_000);

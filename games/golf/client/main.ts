@@ -7,6 +7,7 @@ import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { tune } from "../../../core/client/menu-sounds.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { Practice } from "../../../core/client/practice.ts";
 import { Replay } from "../../../core/client/replay.ts";
 import { Session, lawsNow, saved, startSound } from "../../../core/client/session.ts";
@@ -51,7 +52,7 @@ const myself = me, leadIn = (s: GolfState) => (content && paired(content.modes[s
 /** Something happened, in the match or in practice. */
 function happened(f: Fx, s: GolfState): void {
   const me = leadIn(s); if (f.k === "slept") { crew.slept(f.id, s, myself, hud); return; }
-  if (controls.touch) {
+  if (controls.touch || padOn()) {
     if (f.k === "hit" && f.id === me) buzz(8 + f.power * 25);
     if (f.k === "knock" && f.id === me) buzz(Math.min(60, 15 + f.power * 90));
     if (f.k === "pick" && f.id === me) buzz(15);
@@ -78,7 +79,10 @@ const admin = new Admin({ store, behaviour: false, ...session.console, content: 
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
   if (code === "KeyR") placer.turn();
-  if (code === "Space") powers.press();
+  if (code === "KeyC") placer.another();
+  if (code === "KeyE") powers.press();
+  // A button that has the focus gets this key itself, but not from a controller.
+  if (code === "Space" && (padOn() || !document.activeElement?.matches("button"))) { if (placer.open) placer.finish(); else controls.putt(); }
   if (code === "Escape") menu.open = !menu.open;
 };
 startSound();
@@ -122,7 +126,9 @@ function frame(now: number): void {
   controls.full = Math.min(innerWidth, innerHeight) * settings.view.main.pull;
   const above = !lesson && state.phase === "playing" && (state.stage === STAGE.place || state.stage === STAGE.show);
   if (busy || above) controls.reset();
+  placer.steer(above && !busy ? controls.way() : null, dt);
   placer.update(state, content!, me, above, busy);
+  if (!busy && !above && !still && self.inGame && !self.sunk) { const at = pos(self), { cup } = holeOf(settings, shown); controls.tick(dt, Math.atan2(cup.y - at.y, cup.x - at.x)); }
   const power = !lesson && !still && !busy && self.alive && self.inGame && !self.sunk ? powerOf(self.item) : null, hit = power && targetOf(holeOf(content!, state), content!.world.main, state.players, real, power);
   view.target = hit?.[1] ?? null; powers.update(self.item, hit?.[1].name ?? null, !!power, controls.touch);
   crew.update(pairs && !busy ? shown : null, settings, me, controls, dt);

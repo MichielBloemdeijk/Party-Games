@@ -197,7 +197,7 @@ float cover(vec3 p) { return edge(mass(turn(p, t * .011 + seed * 1.7))); }`;
 /** Close by the clouds get small curls and sharper sides. */
 const CURLS = `${NOISE3} float curls(vec3 p, float near) { vec3 q = turn(p, t * .011 + seed * 1.7); float m = mass(q), c = fbm(q * 15. + vec3(0., t * .02, 0.), ${matchMedia("(pointer: coarse)").matches ? 2 : 3}); m += c * .3 * near * smoothstep(.1, .5, m); float mid = .94 - cloudy * .46, wide = (.08 + cloudy * .06) * mix(1., .55, near); return smoothstep(mid - wide, mid + wide, m); }`;
 
-export interface Dress { owner: string; grey: boolean; dark: boolean; gold: boolean }
+export interface Dress { owner: string; dark: boolean; gold: boolean }
 /** One planet. From far it is a ball with paint, and close by it has mountains, clouds that float above it, and lights at night. */
 export class World {
   readonly obj = new THREE.Group();
@@ -294,7 +294,7 @@ export class World {
   }
   dress(d: Dress): void {
     const u = this.mat.uniforms;
-    (u.owner.value as THREE.Color).set(d.owner || "#000000"); u.dim.value = this.still = d.grey ? 0.85 : d.dark ? 0.62 : 0; u.gold.value = d.gold ? 0.85 : 0;
+    (u.owner.value as THREE.Color).set(d.owner || "#000000"); u.dim.value = this.still = d.dark ? 0.62 : 0; u.gold.value = d.gold ? 0.85 : 0;
   }
   private still = 0;
   /** Darker for a while, such as when it is too far to go to. */

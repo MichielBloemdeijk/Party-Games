@@ -17,7 +17,7 @@ test("understands a Switch 2 Pro Controller on a cable, next to one that is not 
 });
 
 test("a game that you can play with a controller never names a key itself, because yours can be another one", () => {
-  const fixed = /(?<!\[)WASD|W A S D|<(kbd|b)>(?!H<)[A-Z]<|\b(Space|SPACE|Shift) (or|and|drops|is boost)\b|"Shift:|<(kbd|b)>(Space|Shift|Esc)\b|\b([Pp]ress|[Hh]old) (<\w+>)?(Space|SPACE|Shift|Enter|[B-HJ-Z])\b|content: "[^"]*\b[A-Z]:/;
+  const fixed = /(?<!\[)WASD|W A S D|<(kbd|b)>(?!H<)[A-Z]<|\b(Space|SPACE|Shift) (or|and|drops|is boost)\b|"Shift:|<(kbd|b)>(Space|Shift|Esc)\b|\b([Pp]ress|[Hh]old) (<\w+>)?(Space|SPACE|Shift|Enter|[B-HJ-Z])\b|content: "[^"]*\b[A-Z]:|el\("kbd", *\{[^}]*\}, *"(?!H")\w/;
   const wrong: string[] = [];
   for (const game of readdirSync("games")) {
     const files = (readdirSync(join("games", game), { recursive: true }) as string[]).filter((f) => /client.*\.(ts|css)$/.test(f)).map((f) => join("games", game, f));

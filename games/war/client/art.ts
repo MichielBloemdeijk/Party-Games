@@ -28,7 +28,7 @@ const random = (seed: number) => { let s = seed * 7919 + 13; return () => ((s = 
 const grey = (c: string, on: boolean) => (on ? `#${new THREE.Color(c).lerp(new THREE.Color("#6d7a96"), 0.85).getHexString()}` : c);
 
 export const R = 1.35;
-export interface Look { seed: number; owner: string; grey: boolean; gold: boolean; world: World; building: Building; level: number; wonder: number; laws: number; shield: boolean; dark: boolean }
+export interface Look { seed: number; owner: string; gold: boolean; world: World; building: Building; level: number; wonder: number; laws: number; shield: boolean; dark: boolean }
 
 /** Where the light on the map comes from. */
 export const SUN = new THREE.Vector3(-8, 16, 12);
@@ -36,7 +36,7 @@ export const SUN = new THREE.Vector3(-8, 16, 12);
 export function makePlanet(o: Look): { obj: THREE.Group; free: () => void } {
   const real = planetModel(o);
   if (real) return real;
-  const g = new THREE.Group(), r = R, off = o.grey || o.dark;
+  const g = new THREE.Group(), r = R, off = o.dark;
   if (o.owner) {
     const c = grey(o.owner, off);
     g.add(part(ring(r * 1.38, r * 0.065), glow(c, off ? 0.8 : 1.2), 0, 0, 0, FLAT), part(cyl(0.05, 0.05, r * 0.95, 6), mat("#e9eefb"), r * 0.5, r * 1.25), part(box(r * 0.62, r * 0.38, 0.06), mat(c, { roughness: 0.8 }), r * 0.82, r * 1.55));
