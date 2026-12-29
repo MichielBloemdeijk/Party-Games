@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
 
-const out = "dist-phone", here = import.meta.dirname, at = (f) => join(here, "stand-ins", f);
+const out = process.env.OUT ?? "dist-phone", here = import.meta.dirname, at = (f) => join(here, "stand-ins", f);
 if (!process.env.KEEP_PAGES || !existsSync("dist/index.html")) execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "warn"], { stdio: "inherit" });
 rmSync(out, { recursive: true, force: true }); mkdirSync(out);
 cpSync("dist", out, { recursive: true });
@@ -16,13 +16,13 @@ const info = Object.fromEntries(games.map((g) => [g, JSON.parse(readFileSync(`ga
 const own = {
   "phone:games": `export const LOAD = {${games.map((g) => `${JSON.stringify(g)}: async () => ({ def: (await import(${JSON.stringify(resolve(`games/${g}/game.ts`))})).default, ${["achievements", "stats"].map((f) => `${f}: ${existsSync(`games/${g}/${f}.ts`) ? `(await import(${JSON.stringify(resolve(`games/${g}/${f}.ts`))})).default` : "undefined"}`).join(", ")} })`).join(",\n")}};`,
   // The same as core/server/games.ts, which looks in the folders.
-  "phone:list": `export const ROOT = "/", allGames = ${JSON.stringify(games)}, openGames = ${JSON.stringify(games.filter((g) => !info[g].hidden))}, rounds = {}, tables = {}; export const pick = (ids) => ids.length ? ids : allGames;`,
+  "phone:list": `export const ROOT = "/", allGames = ${JSON.stringify(games)}, openGames = ${JSON.stringify(games.filter((g) => !info[g].hidden))}, rounds = ${JSON.stringify(Object.fromEntries(games.map((g) => [g, (!info[g].hidden && info[g].rounds) || {}])))}, tables = ${JSON.stringify(Object.fromEntries(games.flatMap((g) => Object.keys(info[g].tables ?? {}).map((t) => [`${g}-${t}`, g]))))}; export const pick = (ids) => ids.length ? ids : allGames;`,
 };
 const none = { http: "export const createServer = () => { throw new Error('no server here'); }; export default { createServer };", https: "export default {};", os: "export const hostname = () => 'phone', cpus = () => [], networkInterfaces = () => ({}); export default { hostname, cpus, networkInterfaces };", url: "export const URL = globalThis.URL; export default { URL };", ws: "export default class {}; export class WebSocketServer {}", express: "export default () => { throw new Error('no server here'); };", async_hooks: "export class AsyncLocalStorage { run(_s, f, ...a) { return f(...a); } getStore() {} }", "fs/promises": "export default {};", child_process: "export default {};", net: "export default {};", cluster: "export default {};" };
 const swap = { name: "swap", setup(b) {
   b.onResolve({ filter: /^phone:/ }, (a) => ({ path: a.path, namespace: "own" }));
   b.onLoad({ filter: /.*/, namespace: "own" }, (a) => ({ contents: own[a.path], loader: "js", resolveDir: process.cwd() }));
-  b.onResolve({ filter: /\/games\.ts$/ }, (a) => (a.importer.replaceAll("\\", "/").includes("core/server/") ? { path: "phone:list", namespace: "own" } : undefined));
+  b.onResolve({ filter: /\/games\.ts$/ }, (a) => (/core\/server\//.test(`${a.importer} ${a.path}`.replaceAll("\\", "/")) ? { path: "phone:list", namespace: "own" } : undefined));
   b.onResolve({ filter: /\/address\.ts$/ }, (a) => (a.importer.replaceAll("\\", "/").includes("core/server/") ? { path: at("address.ts") } : undefined));
   b.onResolve({ filter: /^(node:)?(fs|crypto)$/ }, (a) => ({ path: at(`${a.path.replace("node:", "")}.ts`) }));
   b.onResolve({ filter: /^(node:)?path$/ }, () => ({ path: resolve("node_modules/path-browserify/index.js") }));

@@ -7,7 +7,9 @@ import { WebSocketClient } from "../node_modules/@colyseus/ws-transport/build/We
 import { Encoder } from "@colyseus/schema";
 import type { GameDef } from "../core/shared/game.ts";
 import type { News, Report } from "../core/shared/result.ts";
-import { createRoom, hear, live, outbox } from "../core/server/room.ts";
+import { ask as asker, createRoom, hear, live, mouth, outbox } from "../core/server/room.ts";
+import { createRoundRoom, receive, wire } from "../core/server/rounds.ts";
+import { tables } from "../core/server/games.ts";
 import { isWhen, readWhen, writeWhen } from "../core/server/knowing.ts";
 import { isPlayerId, playerId } from "../core/server/player.ts";
 import { ANSWER, ASK, CLOSE, DATA, OPEN, OPENED, json, pack, parse, unpacker, type Packet } from "./frames.ts";
@@ -27,17 +29,33 @@ const answer = (r: Report): News[] => {
 };
 outbox.send = (r) => { const news = answer(r); if (news.length) queueMicrotask(() => { for (const n of news) hear(n); }); };
 
+/** What a game needs before a round of it can start. */
+const defined = new Map<string, Promise<string[]>>();
+const define = (id: string): Promise<string[]> => {
+  if (!LOAD[id]) return Promise.reject(new Error(`There is no game called ${id}`));
+  if (!defined.has(id)) defined.set(id, (async () => {
+    const { def: d, achievements, stats } = await LOAD[id](), def = d as GameDef<any, any>, file = (name: string) => `/saves/${name}.json`;
+    matchMaker.defineRoomType(id, createRoom(id, def, file(id), achievements, stats));
+    matchMaker.defineRoomType(`${id}-round`, createRoundRoom(id, def, file(id), stats));
+    const extra = Object.entries(def.tables ?? {}).map(([t, own]) => { matchMaker.defineRoomType(`${id}-${t}`, createRoom(`${id}-${t}`, own, file(`${id}-${t}`))); return `${id}-${t}`; });
+    return [id, ...extra];
+  })());
+  return defined.get(id)!;
+};
 /** A game starts when somebody first opens it, so that the phone does not run twelve of them. */
 const started = new Map<string, Promise<void>>();
 const start = (id: string): Promise<void> | null => {
   if (!LOAD[id]) return null;
-  if (!started.has(id)) started.set(id, (async () => {
-    const { def, achievements, stats } = await LOAD[id]();
-    matchMaker.defineRoomType(id, createRoom(id, def as GameDef<any, any>, `/saves/${id}.json`, achievements, stats));
-    await matchMaker.createRoom(id, {});
-  })());
+  if (!started.has(id)) started.set(id, define(id).then(async (rooms) => { for (const r of rooms) await matchMaker.createRoom(r, {}); }));
   return started.get(id)!;
 };
+// Games ask each other for rounds. They are all in this worker, but the other one may not have been loaded yet.
+wire.send = (m) => { void (async () => {
+  try { if (m.k === "ask") await define(m.order.game); else if (m.k === "say") await start(tables[m.to] ?? m.to); } catch (e) { console.warn("Could not load a game", e); }
+  await receive(m);
+})(); };
+asker.send = (from, order) => wire.send({ k: "ask", from, order });
+mouth.say = (from, to, id, what) => wire.send({ k: "say", from, to, id, what });
 
 class Pipe extends EventEmitter {
   readyState = 1; pingCount = 0;
@@ -62,7 +80,7 @@ function connect(from: number) {
       try { return [200, await matchMaker.controller.invokeMethod(how, name, what, context())]; }
       catch (e: any) { return [e.code >= 400 && e.code < 600 ? e.code : 500, { code: e.code, error: e.message }]; }
     }
-    if (pathname === "/games") return [200, { joinUrl: process.env.JOIN_URL, games: Object.fromEntries(Object.keys(LOAD).map((g) => [g, live.get(g)?.() ?? { people: 0, phase: "lobby", mode: "", host: "", openAdmin: false }])) }];
+    if (pathname === "/games") return [200, { joinUrl: process.env.JOIN_URL, games: Object.fromEntries([...Object.keys(LOAD), ...Object.keys(tables)].map((g) => [g, live.get(g)?.() ?? { people: 0, phase: "lobby", mode: "", host: "", openAdmin: false }])) }];
     if (pathname === "/practised" && method === "POST") {
       if (!from && isWhen(what.when)) { writeWhen(WHEN, what.when); hear({ k: "when", when: what.when }); }
       for (const g of Object.keys(LOAD)) if (isPlayerId(me) && (what.again === g || what.again === "*")) { delete known[`${g}/${me}`]; writeFileSync(KNOWN, JSON.stringify(known)); hear({ k: "knows", game: g, player: me, kinds: [], all: true }); }

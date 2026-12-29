@@ -5,7 +5,7 @@ import { extname, join, normalize } from "node:path";
 import { networkInterfaces } from "node:os";
 import { WebSocketServer } from "ws";
 
-const root = join(import.meta.dirname, "../dist-phone"), port = Number(process.env.PHONE_PORT ?? 8200);
+const root = join(import.meta.dirname, "..", process.env.OUT ?? "dist-phone"), port = Number(process.env.PHONE_PORT ?? 8200);
 const lan = Object.values(networkInterfaces()).flat().find((a) => a.family === "IPv4" && !a.internal && /^(192\.168|10)\./.test(a.address))?.address ?? "localhost";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml" };
 const server = createServer((req, res) => {

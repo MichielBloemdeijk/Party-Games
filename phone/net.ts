@@ -9,42 +9,53 @@ const OURS = /^\/(play\/|(games|achievements|boards|practised|player|results)$)/
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const random = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => LETTERS[b % 32]).join("");
 
-if (hosting || joining) {
+/** What a page inside this one uses: a round of another game, or a visit. It has a connection only through us. */
+interface Net { up(): Promise<unknown>; send(what: number, id: number, body: Uint8Array): void; next(): number; answers: Map<number, (p: Packet) => void>; sockets: Map<number, { take(p: Packet): void; end(code: number, reason: string): void; gone(): boolean }> }
+const around = ((): Net | null => { try { return window.parent === window ? null : (window.parent as { partyNet?: Net }).partyNet ?? null; } catch { return null; } })();
+
+if (around || hosting || joining) {
   let link: Link | null = null, trying: Promise<Link> | null = null, last = 0;
   /** For tests: what came in, and the longest silence between two packets in ms. */
   const seen = { packets: 0, bytes: 0, gap: 0, at: 0 };
   (window as { partySeen?: typeof seen }).partySeen = seen;
-  const answers = new Map<number, (p: Packet) => void>(), sockets = new Map<number, Socket>();
+  const answers: Net["answers"] = around?.answers ?? new Map(), sockets: Net["sockets"] = around?.sockets ?? new Map();
   const start = hosting ? host : () => reach(joining);
-  const up = (): Promise<Link> => trying ??= start().then((l) => {
+  const upHere = (): Promise<Link> => trying ??= start().then((l) => {
     link = l;
-    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else sockets.get(p.id)?.take(p); });
+    l.onData = unpacker((p) => { if (p.what === ANSWER) { answers.get(p.id)?.(p); answers.delete(p.id); } else { const s = sockets.get(p.id); if (s?.gone()) { sockets.delete(p.id); send(CLOSE, p.id, json({ code: 1001, reason: "" })); } else s?.take(p); } });
     l.onClose = () => { link = null; trying = null; for (const s of [...sockets.values()]) s.end(1006, ""); };
     return l;
   }, (e) => { trying = null; throw e; });
-  const send = (what: number, id: number, body: Uint8Array) => { if (link) for (const part of pack(what, id, body)) link.send(part); };
+  const sendHere = (what: number, id: number, body: Uint8Array) => { if (link) for (const part of pack(what, id, body)) link.send(part); };
+  const up = around ? around.up : upHere, send = around ? around.send : sendHere, next = around ? around.next : () => ++last;
+  (window as { partyNet?: Net }).partyNet = { up, send, next, answers, sockets };
+  // A page that goes away takes its sockets with it.
+  const mine = new Set<Socket>();
+  addEventListener("pagehide", (e) => { if (!e.persisted) for (const s of [...mine]) s.leave(); });
 
   class Socket extends EventTarget {
     static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
     readyState = 0; binaryType = "arraybuffer"; bufferedAmount = 0; protocol = ""; extensions = ""; url: string;
     onopen: ((e: Event) => void) | null = null; onmessage: ((e: MessageEvent) => void) | null = null; onclose: ((e: CloseEvent) => void) | null = null; onerror: ((e: Event) => void) | null = null;
-    private id = ++last;
+    private id = next();
     constructor(url: string | URL) {
       super();
       this.url = String(url);
       const { pathname, search } = new URL(this.url);
-      sockets.set(this.id, this);
+      sockets.set(this.id, this); mine.add(this);
       up().then(() => { if (this.readyState === 0) send(OPEN, this.id, json({ url: pathname + search })); }, (e) => { console.warn("No connection:", e); this.end(1006, ""); });
     }
+    gone(): boolean { return window.closed; }
+    leave() { if (this.readyState === 3) return; send(CLOSE, this.id, json({ code: 1001, reason: "" })); this.readyState = 3; sockets.delete(this.id); }
     private tell(e: Event) { this.dispatchEvent(e); (this as unknown as Record<string, ((e: Event) => void) | null>)[`on${e.type}`]?.(e); }
     take(p: Packet) {
       if (p.what === OPENED) { this.readyState = 1; this.tell(new Event("open")); }
-      else if (p.what === DATA) { const now = performance.now(); if (seen.at) seen.gap = Math.max(seen.gap, now - seen.at); seen.at = now; seen.packets++; seen.bytes += p.body.length; this.tell(new MessageEvent("message", { data: p.body.slice().buffer })); }
+      else if (p.what === DATA) { const now = performance.now(); if (seen.at) seen.gap = Math.max(seen.gap, now - seen.at); seen.at = now; seen.packets++; seen.bytes += p.body.length; const own = new Uint8Array(p.body.length); own.set(p.body); this.tell(new MessageEvent("message", { data: own.buffer })); }
       else if (p.what === CLOSE) { const { code, reason } = parse<{ code: number; reason: string }>(p.body); this.end(code, reason); }
     }
     end(code: number, reason: string) {
       if (this.readyState === 3) return;
-      this.readyState = 3; sockets.delete(this.id);
+      this.readyState = 3; sockets.delete(this.id); mine.delete(this);
       this.tell(new CloseEvent("close", { code, reason, wasClean: code === 1000 }));
     }
     send(d: ArrayBuffer | ArrayBufferView | string) { if (this.readyState === 1) send(DATA, this.id, typeof d === "string" ? new TextEncoder().encode(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d)); }
@@ -56,7 +67,7 @@ if (hosting || joining) {
     const url = new URL(to instanceof Request ? to.url : String(to), location.href);
     if (url.origin !== location.origin && !url.pathname.startsWith("/play/") || !OURS.test(url.pathname)) return realFetch(to, init);
     await up();
-    const id = ++last, body = init?.body;
+    const id = next(), body = init?.body;
     const got = await new Promise<Packet>((done, fail) => {
       const stop = () => { answers.delete(id); fail(init?.signal?.reason ?? new DOMException("Too late", "TimeoutError")); };
       const timer = setTimeout(stop, 15_000);
