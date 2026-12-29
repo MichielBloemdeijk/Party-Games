@@ -439,6 +439,31 @@ test("arrows wear down a wall, but never a core", () => {
   shoot(60); expect(sim.cells[cell(sim, x, y)]).toBe(CELL.FLOOR);
 });
 
+test("a blow on somebody who can't be hurt yet is shown as one that bounces off", () => {
+  const { sim, fx, ann, bob, run, open } = match();
+  const strike = (cmd: Partial<Command>, seconds: number, guard: number) => {
+    Object.assign(ann, { x: 5.5, y: 12.5, bow: 1, guard: 0 }); Object.assign(bob, { x: 6.5, y: 12.5, hp: 100, guard, vx: 0, vy: 0 });
+    for (let x = 5; x < 9; x++) (sim as any).set(cell(sim, x, 12), CELL.FLOOR);
+    fx.length = 0; run(seconds, cmd); run(0.3);
+    return [Math.round(bob.hp) < 100, bob.vx !== 0, ...fx.filter((f) => f.k === "hit" || f.k === "block").map((f) => f.k)];
+  };
+  open(); run(1);
+  for (const cmd of [{ shoot: true }, { use: true }]) {
+    expect(strike(cmd, DT, 1)).toEqual([false, false, "block"]);
+    expect(fx.find((f) => f.k === "block")).toMatchObject({ id: "bob", by: "ann", a: 0 });
+    run(1); expect(strike(cmd, DT, 0)).toEqual([true, true, "hit"]); run(1);
+  }
+  // A hit says how much it did, after the armour.
+  expect(fx.find((f) => f.k === "hit")).toMatchObject({ much: goodOf(sim.content, "sword", 1)!.power });
+  bob.armour = 3; strike({ shoot: true }, DT, 0); bob.armour = 0;
+  expect((fx.find((f) => f.k === "hit") as any).much).toBeCloseTo(goodOf(sim.content, "bow", 1)!.power * (1 - goodOf(sim.content, "armour", 3)!.power)); run(1);
+  // The same right after the wall fell, when everybody can walk again.
+  sim.state.timer = sim.mode.prepare + sim.rules.wallAfter + 0.1;
+  expect(strike({ shoot: true }, DT, 0)).toEqual([false, false, "block"]);
+  sim.state.timer = sim.mode.prepare + sim.rules.wallCalm; (sim as any).meta.get("ann").bow = 0; run(DT);
+  expect(strike({ shoot: true }, DT, 0)).toEqual([true, true, "hit"]);
+});
+
 test("rage hits people harder with a sword, but not with an arrow", () => {
   const { sim, ann, bob, open } = match();
   open(); (sim as any).hitCore(1, 9999, ann.x, ann.y); expect(sim.furious(1)).toBe(true);

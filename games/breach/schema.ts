@@ -118,7 +118,10 @@ export type Fx =
   | { k: "bought"; id: string; what: number; level: number }
   /** The forge says no: what for, why, and which material is missing. Only to whoever asked. */
   | { k: "no"; id: string; what: number; why: No; m?: number }
-  | { k: "hit"; id: string; x: number; y: number; by: string }
+  /** `much` is the damage, after what the armour stopped. */
+  | { k: "hit"; id: string; x: number; y: number; by: string; much: number }
+  /** A blow on somebody who can't be hurt yet. `a` is the way it went, when it came from a side. */
+  | { k: "block"; id: string; x: number; y: number; by: string; a?: number }
   | { k: "clink"; x: number; y: number }
   | { k: "twang"; x: number; y: number }
   | { k: "boom"; x: number; y: number; r: number; keg?: boolean }
