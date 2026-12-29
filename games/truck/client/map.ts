@@ -42,15 +42,19 @@ export class MiniMap {
     }
     if (this.way.length > 2 && color) for (const [w, c] of [[9, "#0b1030"], [5, color]] as const) { g.beginPath(); for (let i = 0; i < this.way.length; i += 2) g.lineTo(this.way[i], this.way[i + 1]); g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.strokeStyle = c; g.stroke(); }
     const t = performance.now() / 1000, beat = 0.5 + 0.5 * Math.sin(t * 6);
-    for (const d of C.depots) { const on = d.n === goal, r = on ? 9 + beat * 3 : 6; g.fillStyle = yardColor(d.n); g.strokeStyle = "#0b1030"; g.lineWidth = 2.5; g.beginPath(); g.arc((d.x + Math.cos(d.a) * YARD.deep * 0.1) * k, (d.y + Math.sin(d.a) * YARD.deep * 0.1) * k, r, 0, 7); g.fill(); g.stroke(); }
+    // A closed yard is a small grey dot.
+    for (const d of C.depots) { const on = d.n === goal, shut = state.want[d.n] === 0, r = on ? 9 + beat * 3 : shut ? 4 : 7.5; g.fillStyle = shut ? "#5d6688" : yardColor(d.n); g.strokeStyle = "#0b1030"; g.lineWidth = 2.5; g.beginPath(); g.arc((d.x + Math.cos(d.a) * YARD.deep * 0.1) * k, (d.y + Math.sin(d.a) * YARD.deep * 0.1) * k, r, 0, 7); g.fill(); g.stroke(); }
     // Somebody there wants something badly.
     for (const d of C.depots) if ((state.want[d.n] ?? 1) >= 1.6) { const x = (d.x + 14) * k + 8, y = d.y * k - 9; g.fillStyle = "#ffd34d"; g.strokeStyle = "#0b1030"; g.lineWidth = 4; g.font = "900 19px sans-serif"; g.textAlign = "center"; g.strokeText("$$", x, y + 6); g.fillText("$$", x, y + 6); }
     const gold = state.gold ? state.trailers.get(state.gold) : undefined;
     if (gold) { g.strokeStyle = "#ffd34d"; g.lineWidth = 3; g.beginPath(); g.arc(gold.x * k, gold.y * k, 10 + beat * 7, 0, 7); g.stroke(); }
+    // Whoever has the most wears the crown.
+    let lead = "", most = 0; for (const [id, p] of state.players) if (p.inGame && p.kos > most) { most = p.kos; lead = id; }
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = pos(id, p), mine = id === me, r = mine ? 9 : 5.5, x = s.x * k, y = s.y * k, c = Math.cos(s.dir), z = Math.sin(s.dir);
       g.fillStyle = colorOf(p); g.strokeStyle = mine ? "#fff" : "#0b1030"; g.lineWidth = mine ? 3 : 2; g.beginPath(); g.moveTo(x + c * r * 1.3, y + z * r * 1.3); g.lineTo(x - c * r - z * r * 0.85, y - z * r + c * r * 0.85); g.lineTo(x - c * r + z * r * 0.85, y - z * r - c * r * 0.85); g.closePath(); g.fill(); g.stroke();
+      if (id === lead) { g.fillStyle = "#ffd34d"; g.strokeStyle = "#0b1030"; g.lineWidth = 2; g.beginPath(); for (const [a, b] of [[-8, -9], [-9, -19], [-4, -14], [0, -21], [4, -14], [9, -19], [8, -9]]) g.lineTo(x + a, y + b); g.closePath(); g.fill(); g.stroke(); }
     }
   }
 }

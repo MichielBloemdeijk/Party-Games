@@ -86,7 +86,7 @@ export class Hud {
     if (f.k === "paid") {
       const word = f.grade < 0 ? "Dumped" : f.grade >= 99 ? "Flawless!" : f.grade >= W.perfectAt ? "Perfect!" : f.grade >= W.goodAt ? "Nice!" : "Crooked...", K = content.loads[f.load];
       // The receipt: why it is this much.
-      const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? [`not parked x${Math.round((f.park ?? 0.5) * 100) / 100}`] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.calm > 1 ? [`still asleep x${f.calm}`] : []), ...(f.extra !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${f.extra}`] : [])];
+      const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? [`not parked x${Math.round((f.park ?? 0.5) * 100) / 100}`] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.calm > 1 ? [`still asleep x${f.calm}`] : []), ...("calm" in f && Number(f.calm) > 1 ? [`still asleep x${f.calm}`] : []), ...(f.extra !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${f.extra}`] : [])];
       const late = mine && practising() && !this.learned ? 1.5 : 0;
       if (mine) this.quiet = 1.9 + late;
       if (mine) this.shout(`${word} +${money(f.n)}`, { small: parts.join(", "), color: f.grade >= W.perfectAt ? "#ffd34d" : f.grade >= W.goodAt ? "#7dff8f" : "#fff", seconds: 1.9 }, 3, true, late);
@@ -138,7 +138,7 @@ export class Hud {
     this.board(state, content);
     const can = self?.can ?? "";
     const actions: Action[] = [
-      { label: state.phase === "countdown" ? "Hitch" : WORDS[can] ?? "", key: "Space", how: "Hitch, steal", down: controls.down("hook"), sign: HOOK as never },
+      { label: state.phase === "countdown" ? "Hitch" : can === "dump" ? (back || self?.grade ? "" : "Hold: half pay") : can === "drop" ? "Hold: leave" : WORDS[can] ?? "", key: "Space", how: "Hitch, steal", down: controls.down("hook"), sign: HOOK as never },
       { label: "Boost", key: "Shift", how: "Boost", ready: self?.burn ? 1 : self?.tank ?? 1, down: controls.down("boost"), sign: FIRE as never },
       { label: "Hoot", key: "E", how: lesson ? "" : "Hoot", ready: 1 - (self?.honkCd ?? 0) / 0.7, down: controls.down("honk"), sign: HORN as never },
     ];
@@ -147,7 +147,7 @@ export class Hud {
     this.card ??= { name: "Mind the Giraffe", icon: TRUCK, goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", demo: "haul", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
     this.card.about = `Hitch a load, bring it home in one piece, and back it into a bay. A perfect parking pays ${W.perfect} times as much. Most money wins.`;
     this.kit.update({
-      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson && !busy && !this.signs.row ? this.line(state, self, C, back, touch, dt) : "",
+      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson && !busy && !this.signs.row ? this.line(state, self, C, back, dt) : "",
       badge: (id) => { const p = state.players.get(id); return p?.trailer && p.trailer === state.gold ? "GOLD" : ""; },
     }, dt);
     controls.show(drive && !!self?.inGame);
@@ -157,10 +157,10 @@ export class Hud {
     }
     const t = self?.trailer ? state.trailers.get(self.trailer) : undefined;
     this.plate(state, content, C, self, t, me, pos, drive && !(this.since < 4 && !touch && state.shift === 1 && !lesson), mode);
-    this.parking(self, t, C, view.backing, drive, W, bonusOf(state.weather, mode));
+    this.parking(self, t, C, view.backing, drive, W, bonusOf(state.weather, mode), touch);
     this.warn(state, content, self, t, me, drive, can, busy, dt);
     this.learned = this.step === "done" ? this.learned + dt : 0;
-    const teach = this.step && lesson && (!this.learned || (this.learned > 2.2 && this.learned < 6)) ? this.teach(this.step, C, t, touch) : "";
+    const teach = this.step && lesson && (!this.learned || (this.learned > 3.5 && this.learned < 7.5)) ? this.teach(this.step, C, t, touch) : "";
     this.chip.hidden = !teach; if (teach && this.chip.textContent !== teach) { this.chip.textContent = teach; this.chip.classList.remove("new"); void this.chip.offsetWidth; this.chip.classList.add("new"); }
     // The keys stand in that corner at the very start.
     this.map.root.hidden = !drive || (this.since < 4 && !touch && state.shift === 1 && !lesson);
@@ -201,13 +201,14 @@ export class Hud {
     this.left = Math.max(this.left, t.left);
   }
   /** How good this parking is, and what that brings. */
-  private parking(self: Player | undefined, t: Trailer | undefined, C: Country, bay: number, on: boolean, W: Content["world"][string], extra: number): void {
+  private parking(self: Player | undefined, t: Trailer | undefined, C: Country, bay: number, on: boolean, W: Content["world"][string], extra: number, touch: boolean): void {
     const g = self?.grade ?? 0; this.gauge.hidden = !on || !self || !t || (!g && bay < 0);
     if (this.gauge.hidden || !self || !t) return;
     const top = g >= W.perfectAt, fine = g >= W.goodAt, times = top ? W.perfect : fine ? W.good : W.sloppy, way = top || self.v > 1 ? 0 : this.wheel(self, C, t.to, bay);
     this.gauge.style.setProperty("--g", String(g)); this.gauge.style.setProperty("--good", String(W.goodAt)); this.gauge.style.setProperty("--top", String(W.perfectAt)); this.gauge.style.setProperty("--c", top ? "#ffd34d" : fine ? "#7dff8f" : g ? "#ff8f5c" : "#fff"); this.gauge.classList.toggle("top", top); this.gauge.classList.toggle("start", !g);
+    const press = !g && self.v > -0.3; this.gauge.classList.toggle("press", press);
     this.gauge.dataset.way = way < 0 ? "left" : way > 0 ? "right" : "";
-    setText(this.gauge.querySelector("b")!, g ? String(g) : ""); setText(this.gauge.querySelector("span")!, top ? "Perfect! Keep it there" : way < 0 ? "To the left" : way > 0 ? "To the right" : g ? (fine ? "Good" : "Straight back") : "Straight back"); setText(this.gauge.querySelector("em")!, money(t.pay * t.left * (g ? times : W.perfect) * extra));
+    setText(this.gauge.querySelector("b")!, g ? String(g) : ""); setText(this.gauge.querySelector("span")!, top ? "Perfect! Keep it there" : press ? (touch ? "Hold BACK" : "Hold S") : way < 0 ? "To the left" : way > 0 ? "To the right" : fine ? "Good" : "Straight back"); setText(this.gauge.querySelector("em")!, money(t.pay * t.left * (g ? times : W.perfect) * extra));
   }
   /** Which way to steer now, to get the tail in the middle of the bay: -1 is left on the screen, and 0 is fine as it is. */
   private wheel(p: Player, C: Country, depot: number, bay: number): number {
@@ -243,12 +244,12 @@ export class Hud {
     const yard = C.depots[t?.to ?? -1]?.name.replace(/^The /, "the ") ?? "the yard";
     return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", done: "Now they all drive. Steal one!" }[step];
   }
-  private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, touch: boolean, dt: number): string {
+  private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, dt: number): string {
     if (!self?.inGame) return "";
     if (state.goldIn > 0) return `Gold in ${Math.ceil(state.goldIn)}...`;
     const t = self.trailer ? state.trailers.get(self.trailer) : undefined;
     if (self.grade) return "";
-    if (t && back) return touch ? "Now go BACK!" : "Now back up!  S";
+    if (t && back) return "";
     if (t && C.ground(self.x, self.y).depot === t.to) return "Follow the arrows around";
     // The arrows are behind you, so nobody sees them.
     if (t || self.v < 2) { const q = t ? C.guide(self.x, self.y, self.dir, t.to, 16) : null; this.wrong = q && self.v > 1 && Math.abs(tame(Math.atan2(q.y - self.y, q.x - self.x) - self.dir)) > 2.1 ? this.wrong + dt : 0; } else this.wrong = 0;

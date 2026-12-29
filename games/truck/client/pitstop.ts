@@ -2,7 +2,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { head } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
-import { better, type Player, type TruckState } from "../schema.ts";
+import { better, priceFor, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { titlesOf } from "../titles.ts";
 import { gearPicture } from "./pictures.ts";
@@ -36,14 +36,14 @@ export class PitStop {
     const all = here.sort((a, b) => better(a[1], b[1])).map(([id, p], i) => ({ id, p, n: i + 1, me: p === self }));
     const rows = rowsOf(all, tall ? 4 : flat ? 5 : 7).map(({ id, p, n, me }) => el("div", { className: `row${me ? " me" : ""}` }, el("u", {}, String(n)), head({ color: colorOf(p), skin: skinOf(content, p) }), el("div", {}, el("b", {}, me ? "You" : p.name), el("small", {}, titles.get(id)!.title)), el("em", {}, `$${p.kos}`), el("i", {}, p.earned ? `+${p.earned}` : "")));
     const things = [...state.shop].map((id, i) => {
-      const g = content.gear[id], price = g?.price ?? 0, poor = price > self.kos, mine = self.picked === i + 1, had = self.gear === id;
-      return el("button", { type: "button", className: `${mine ? "on" : ""}${poor && !mine ? " poor" : ""}`, ariaLabel: g?.name ?? id, onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
-        el("kbd", {}, String(i + 1)), el("i", { className: "pic", innerHTML: gearPicture(id) }), el("b", {}, g?.name ?? id), el("span", {}, had ? "You have this one" : g?.says ?? ""), el("em", {}, mine ? "Yours!" : !price || self.kos <= 0 ? "On the house" : poor ? `All your $${self.kos}` : `$${price}`));
+      const g = content.gear[id], price = priceFor(g?.price ?? 0, self, state.players.values()), free = !price, mine = self.picked === i + 1, had = self.gear === id;
+      return el("button", { type: "button", className: `${mine ? "on" : ""}${free && !mine ? " free" : ""}`, ariaLabel: g?.name ?? id, onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
+        el("kbd", {}, String(i + 1)), el("i", { className: "pic", innerHTML: gearPicture(id) }), el("b", {}, g?.name ?? id), el("span", {}, had ? "You have this one" : g?.says ?? ""), el("em", {}, mine ? "Yours!" : free ? "Free for you" : `$${price}`));
     });
     this.root.replaceChildren(
       el("div", { className: "top" }, el("h2", {}, `Shift ${state.shift} is over`), el("div", { className: "in" }, sign("wait"), this.clock)),
       el("div", { className: "rows" }, ...rows),
-      ...(things.length ? [el("div", { className: "shop" }, el("h3", {}, "Buy one thing for your truck"), el("div", { className: "things" }, ...things))] : []),
+      ...(things.length ? [el("div", { className: "shop" }, el("h3", {}, priceFor(1, self, state.players.values()) ? "Buy one thing for your truck" : "You are behind, so one is for free!"), el("div", { className: "things" }, ...things))] : []),
       ...(next ? [el("div", { className: "next" }, sign(SKY[state.next] ?? SKY.dusk), el("b", {}, `Next: ${next[0]}`), el("span", {}, next[1]))] : []));
     this.root.style.setProperty("--w", next?.[2] ?? "#ffb02e");
   }

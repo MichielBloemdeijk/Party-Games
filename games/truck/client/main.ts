@@ -84,7 +84,7 @@ function goal(self: Player | undefined): { depot: number; color: string } | null
   const C = country(), t = self.trailer ? on.trailers.get(self.trailer) : undefined;
   if (t) return { depot: t.to, color: yardColor(t.to) };
   let best = -1, least = 1e9;
-  for (const d of C.depots) { const far = Math.hypot(d.x - self.x, d.y - self.y); if (far < least) { least = far; best = d.n; } }
+  for (const d of C.depots) { if (on.want[d.n] === 0) continue; const far = Math.hypot(d.x - self.x, d.y - self.y); if (far < least) { least = far; best = d.n; } }
   return best < 0 || least < NEAR ? null : { depot: best, color: "#ffffff" };
 }
 
