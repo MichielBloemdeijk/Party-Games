@@ -12,13 +12,28 @@ import type { BreachSim } from "./sim.ts";
  * - finish: hit whoever is almost down, and not somebody who can't be hurt yet.
  * - retreat: step back and heal when they are almost down and others of their clan are close.
  * - sneak: with a fort, send one of them to a core that nobody guards.
+ * - hunt: pick the core that is easy to break, finish one that is almost gone, and all go for one later in the fight.
  */
-export const TRICKS = ["treasure", "wait", "cover", "save", "finish", "retreat", "sneak"] as const;
+export const TRICKS = ["treasure", "wait", "cover", "save", "finish", "retreat", "sneak", "hunt"] as const;
 export type Trick = (typeof TRICKS)[number];
 /** Does this bot know this trick? Every bot knows other ones, and how many is up to the difficulty. */
 export const can = (sim: BreachSim, b: Brain, trick: Trick): boolean => (b.nature * 97 + TRICKS.indexOf(trick) * 0.618) % 1 < sim.bot.tricks;
 
 interface Way { cost: Float64Array }
+/** The core of another clan that takes the least to break: close by, with few turrets and people around it, or almost gone. Returns the block to hit, or -1. */
+export function easyCore(sim: BreachSim, p: Player, b: Brain, known: Uint8Array, { cost }: Way, foes: Player[], ok: (team: number) => boolean): number {
+  const { teams, cores } = sim.cave, at = [-1, -1, -1, -1, -1], guns = [0, 0, 0, 0, 0];
+  known.forEach((c, i) => { const t = teamOf(c); if (!t || t === p.team) return; if (isBuilt(c, "core") && (at[t] < 0 || cost[i] < cost[at[t]])) at[t] = i; else if (isBuilt(c, "turret")) guns[t]++; });
+  let low = Infinity, pick = 0;
+  for (let t = 1; t <= teams; t++) {
+    if (at[t] < 0 || !(sim.state.cores[t] > 0) || !ok(t)) continue;
+    const guards = foes.filter((o) => o.team === t && Math.hypot(o.x - cores[t].x, o.y - cores[t].y) < 9).length;
+    const much = cost[at[t]] + guns[t] * 4 + guards * 3 + sim.state.cores[t] / sim.rules.coreHealth * 20 - (t === b.prey ? 5 : 0);
+    if (much < low) { low = much; pick = t; }
+  }
+  b.prey = pick;
+  return pick ? at[pick] : -1;
+}
 /** The best place to stay out of a fight between others: far from everybody and from their turrets, and where the cave still stands. */
 export function outOfTheWay(sim: BreachSim, p: Player, known: Uint8Array, { cost }: Way, closest: (x: number, y: number) => number): number {
   const { w, h } = sim.cave, guns: [number, number][] = [];

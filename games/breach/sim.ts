@@ -128,7 +128,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.bare.clear();
     this.happenings = schedule(this.rules.events, this.mode.prepare, this.rng);
     this.peeking.fill(0);
-    this.coreless.clear();
+    this.coreless.clear(); this.trophies.fill(0);
     this.left.clear();
     this.alarmed.fill(0);
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
@@ -355,7 +355,9 @@ export class BreachSim extends Match<Player, Content, Meta> {
     // They all come back at once, one last time, and with rage. So whoever breaks a core still has to win the fight.
     for (const [id, p] of s.players) if (p.inGame && p.team === team) { p.lives = Math.round(this.rules.lastLives); if (p.alive) p.hp = this.rules.health; else this.spawn(id); }
     this.dropCore(team);
-    this.emit({ k: "core", team });
+    const winner = s.players.get(by)?.team ?? 0;
+    if (winner !== team) this.trophies[winner]++;
+    this.emit({ k: "core", team, by: winner });
     this.note({ k: "broke", id: by, team });
   }
   /** A third of the core breaks off. That is worth something right away: health for whoever did it, and loot on the floor. */
@@ -530,6 +532,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
   furious(team: number): boolean { const s = this.state; return s.open && s.safe === 1 && !(s.cores[team] > 0) && this.clans().some((t) => s.cores[t] > 0); }
   /** The clans whose core was gone before the last stand. */
   private coreless = new Set<number>();
+  /** How many cores each clan broke this round. */
+  private trophies = [0, 0, 0, 0, 0];
   private rage(team: number): number { return this.furious(team) ? this.rules.fury : this.state.safe < 1 && this.coreless.has(team) && this.coreless.size < this.cave.teams ? this.rules.standFury : 1; }
 
   /** An arrow gets nothing from the rage of who shot it, or else losing your core would be good for somebody with a bow. */
@@ -647,6 +651,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
         this.coreless = new Set(this.clans().filter((t) => !(s.cores[t] > 0)));
         for (const [id, p] of s.players) if (p.inGame && s.cores[p.team] > 0) { if (!p.alive) this.spawn(id); p.lives = Math.round(R.standLives * Math.ceil(s.cores[p.team] / (R.coreHealth / 3) - 1e-6)); }
         for (const p of s.players.values()) if (this.coreless.has(p.team) && p.alive) p.lives = 0;
+        // Whoever broke a core gets something for it now, also when they were already out.
+        for (const p of s.players.values()) if (p.inGame && this.trophies[p.team]) { if (!p.alive && !p.lives) p.back = R.standBack; p.lives += Math.round(R.coreLives * this.trophies[p.team]); }
         for (const t of this.clans()) { s.cores[t] = 0; this.dropCore(t); }
         this.emit({ k: "cave" });
       }
