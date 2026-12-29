@@ -71,8 +71,9 @@ Crates, explosive barrels, rocks, pillars, hedges, desks, plants and computer ra
 
 - Place them with the painter under Levels, or write their letter in the level's Map text: `C` crate, `B` barrel, `R` rock, `P` pillar, `H` hedge, `D` desk, `L` plant, `S` computer rack.
 - Levels without a Map text can scatter them with `random obstacles`.
+- Shoot a desk on the left to knock off its left monitor. Shoot from the other side to take out the second one. Dashes and blasts can also knock parts loose, from rack fans to crate planks. The rest of the obstacle keeps its usual protection.
 - An obstacle falls with the tile below it. Broken ones return next round, or after `obstacle regrow` seconds of the mode.
-- The rules are in `sim.ts`, the art in `client/props.ts`.
+- The rules are in `sim.ts`. The models are in `client/props.ts` and loose parts tumble in `client/fittings.ts`.
 
 ## Bots
 

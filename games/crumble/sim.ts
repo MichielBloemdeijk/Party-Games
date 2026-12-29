@@ -1,7 +1,7 @@
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import type { ClassDef, Content, ObstacleDef, WeaponDef } from "./spec.ts";
 import { defaultContent } from "./library.ts";
-import { circleHitsWall, segmentHitsWall } from "./geometry.ts";
+import { circleHitsWall, obstacleTurn, segmentHitsWall } from "./geometry.ts";
 import { MAX_TILES, circleHitsBlock, gridOf, wallBetween, type Grid } from "./grid.ts";
 import { FEW, buildLevel, buildObstacles, sized } from "./level.ts";
 import { Match, PRACTICE, type MatchMeta } from "../../core/shared/match.ts";
@@ -435,7 +435,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       if (hits >= 1 && (i === center || !shielded(t.x, t.y))) this.hitTile(i, Math.floor(hits));
     });
     for (const b of walls) if (circleHitsWall(x, y, w.blastRadius, b)) this.hitWall(b, w.wallDamage, x, y);
-    for (const o of obstacles) if (circleHitsWall(x, y, w.blastRadius, o) && !shielded(o.x, o.y, o) && !this.walled(x, y, o.x, o.y)) this.wear(o, "blast", 1, owner);
+    for (const o of obstacles) if (circleHitsWall(x, y, w.blastRadius, o) && !shielded(o.x, o.y, o) && !this.walled(x, y, o.x, o.y)) this.wear(o, "blast", 1, owner, x, y);
   }
 
   private hitWall(b: Barrier, damage: number, x: number, y: number): void {
@@ -457,12 +457,18 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     const def = this.content.obstacles[o.kind];
     if (!def || o.hp <= 0) return;
     const needed = { blast: def.bombsToBreak, shot: def.shotsToBreak, dash: def.dashesToBreak }[how];
-    if (needed <= 0) { if (how === "shot") this.emit({ k: "chip", x, y, a: 0 }); return; }
-    o.hp -= amount / needed;
-    if (o.hp > 1e-4) return this.emit({ k: "chip", x, y, a: 0 });
+    if (needed > 0) o.hp -= amount / needed;
+    if (o.hp > 1e-4) {
+      // Loose fittings come off even when the obstacle itself withstands this kind of hit.
+      const p = how === "dash" ? this.state.players.get(by) : undefined, turn = obstacleTurn(def.look, o.x, o.y);
+      const side = ((p?.x ?? x) - o.x) * Math.cos(turn) - ((p?.y ?? y) - o.y) * Math.sin(turn);
+      o.chipped |= side < 0 ? 1 : 2;
+      if (needed > 0 || how === "shot") this.emit({ k: "chip", x: how === "shot" ? x : o.x, y: how === "shot" ? y : o.y, a: 0 });
+      return;
+    }
     o.hp = 0;
     for (const [id, v] of this.state.obstacles) if (v === o) this.removeObstacle(id);
-    this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind });
+    this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind, chipped: o.chipped });
     if (def.blastRadius > 0) this.blasts.push({ t: CHAIN, x: o.x, y: o.y, blast: blastOf(def), owner: by });
   }
 
@@ -726,7 +732,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   private crush(o: Obstacle, by: string): void {
     const def = this.content.obstacles[o.kind];
     for (const [id, v] of this.state.obstacles) if (v === o) this.removeObstacle(id);
-    this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind });
+    this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind, chipped: o.chipped });
     if (def?.blastRadius > 0) this.blasts.push({ t: CHAIN, x: o.x, y: o.y, blast: blastOf(def), owner: by });
   }
   private stomp(id: string, p: Player, r: number): void {

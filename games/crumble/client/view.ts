@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { obstacleTurn } from "../geometry.ts";
 import { gridOf, wallBetween, type Grid } from "../grid.ts";
 import { buildLevel, buildObstacles, sized } from "../level.ts";
 import { TILE, type Barrier, type Bomb, type Bullet, type Fx, type GameState, type Obstacle, type Player } from "../schema.ts";
@@ -19,7 +20,7 @@ import { Marks } from "../../../core/client/marks.ts";
 import { Beams, Bubbles, Chunks, Fire, Impacts, Rings, Shots, behindPeople, Heard } from "./juice.ts";
 import { outline, outlineFor } from "./outline.ts";
 import { Rooms } from "./rooms.ts";
-import { Props, type BombProp, type Prop } from "./props.ts";
+import { Props, type BombProp, type Prop, type ObstacleProp } from "./props.ts";
 import { STAR_FALL, doomTimes, leaderOf } from "../stakes.ts";
 import { rescueLanding } from "../move.ts";
 import { buildOf } from "./select.ts";
@@ -67,7 +68,7 @@ export class View {
   private bullets = new Map<string, { b: Bullet; age: number; rocket: THREE.Object3D | null; puff: number }>();
   private bombs = new Map<string, BombProp>();
   private walls = new Map<string, { look: Prop; age: number; hp: number; shake: number }>();
-  private obstacles = new Map<string, { look: Prop; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
+  private obstacles = new Map<string, { look: ObstacleProp; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
   private focus = new THREE.Vector3(); private far = { height: 16, back: 12, yaw: 0 }; private fresh = true;
   private levelKey = ""; private levelSeen: unknown = null; private dressed = 0; private base: ArrayLike<number> = []; private tileCache: ArrayLike<number> = [];
   private props = new Props(this.scene); private rooms = new Rooms(this.scene); private heard: Heard; private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire; private hits: Impacts; private bubbles: Bubbles; private marks: Marks;
@@ -94,6 +95,7 @@ export class View {
     // Smoke and light never cover a person.
     const soft = (this.fx as unknown as { softMesh?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }).softMesh; if (soft) behindPeople(soft.material);
     this.chunks.ground = (x, z) => this.onFloor(x, z);
+    this.props.fittings.terrain = (x, z) => this.tileCache[this.grid.at(x, z)] ?? TILE.GONE;
     this.scene.add(this.marker, this.wallGhost); for (const m of [this.marker, this.wallGhost]) m.renderOrder = 4;
     this.setGhosts(null, null); this.marker.visible = false;
     this.arena.onDrop = (x, y) => {
@@ -120,6 +122,7 @@ export class View {
   private drop(v: { obj: THREE.Object3D; dispose(): void }): void { this.scene.remove(v.obj); v.dispose(); }
   /** Everything that was flying or standing around goes at once, because the next picture is of another game: practice, or the match after it. */
   wipe(): void {
+    this.props.fittings.clear();
     for (const v of this.bullets.values()) if (v.rocket) this.scene.remove(v.rocket);
     for (const v of this.bombs.values()) this.drop(v);
     for (const v of [...this.walls.values(), ...this.obstacles.values()]) this.drop(v.look);
@@ -186,6 +189,7 @@ export class View {
     const chosen = content.levels[state.level]; if (!chosen) return; const level = sized(chosen, state.few);
     if (level === this.levelSeen) return; this.levelSeen = level;
     const key = JSON.stringify(level); if (key === this.levelKey) return;
+    this.props.fittings.clear();
     this.levelKey = key; this.dressed++; this.grid = gridOf(level);
     const base = (this.base = buildLevel(level)), s = (this.size = { x: 0, y: 0, r: 4, ring: 0, inner: 99 }), T = this.grid.tiles;
     T.forEach((t, i) => { if (base[i] === TILE.GONE) return; s.x = Math.max(s.x, Math.abs(t.x)); s.y = Math.max(s.y, Math.abs(t.y)); s.r = Math.max(s.r, Math.hypot(t.x, t.y) + 1); s.ring = Math.max(s.ring, t.ring); s.inner = Math.min(s.inner, t.ring); });
@@ -228,7 +232,7 @@ export class View {
     else if (this.podium) { this.platform(false); this.stageKey = ""; }
     this.lookAround(state, content, me, pos, dt); this.edge(state, content, me);
     this.arena.update(this.grid, this.tileCache, dt);
-    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.guide(state, content, me, aimAt); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt); this.props.draw(this.focus.x, this.focus.z, state.phase === "lobby" ? 99 : 26); this.rooms.update(dt); { const a = this.actors.get(me), p = state.players.get(me); this.heard.update(dt, a?.x ?? 0, a?.y ?? 0, !!p?.alive); }
+    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.guide(state, content, me, aimAt); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt); this.props.draw(this.focus.x, this.focus.z, state.phase === "lobby" ? 99 : 26, dt); this.rooms.update(dt); { const a = this.actors.get(me), p = state.players.get(me); this.heard.update(dt, a?.x ?? 0, a?.y ?? 0, !!p?.alive); }
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.later.splice(i, 1); l.go(); } }
     this.shots.end(); this.rings.end(); this.bubbles.end(); this.marks.draw(); this.beams.update(dt); this.fire.update(dt); this.hits.update(dt); this.chunks.update(dt); this.fx.update(dt);
     this.shoot(state, content, me, aimAt, real, overview);
@@ -522,6 +526,7 @@ export class View {
   }
 
   private drawObstacles(state: GameState, content: Content, dt: number): void {
+    if (state.phase === "lobby" || state.phase === "countdown") this.props.fittings.clear();
     for (const [id, v] of this.obstacles) {
       if (state.obstacles.get(id)) continue;
       // Without floor it falls, otherwise it was broken or the level changed.
@@ -536,15 +541,15 @@ export class View {
       let v = this.obstacles.get(id);
       if (v && v.key !== key) { this.drop(v.look); v = undefined; }
       if (!v) {
-        v = { look: this.props.make(def), key, x: o.x, y: o.y, age: 0, hp: o.hp, shake: 0, drop: 0 };
+        v = { look: this.props.make(def, o.chipped), key, x: o.x, y: o.y, age: 0, hp: o.hp, shake: 0, drop: 0 };
         v.look.obj.position.set(o.x, 0, o.y);
         // Slightly turned, so that rows don't look like copies.
-        if (def.look !== "pillar") v.look.obj.rotation.y = def.look === "rock" ? o.x * 2.3 + o.y * 1.7 : Math.sin(o.x * 7.1 + o.y * 3.3) * 0.16;
+        v.look.obj.rotation.y = obstacleTurn(def.look, o.x, o.y);
         this.scene.add(v.look.obj);
         this.obstacles.set(id, v);
       }
       v.age += dt;
-      if (o.hp < v.hp) { v.hp = o.hp; v.shake = 1; }
+      if (v.look.chip(o.chipped) || o.hp < v.hp) { v.hp = o.hp; v.shake = 1; }
       v.shake = Math.max(0, v.shake - dt * 6);
       v.look.obj.position.y = this.arena.heightAt(o.x, o.y);
       v.look.set(Math.min(1, v.age / 0.3), o.hp, v.shake, false);
@@ -554,6 +559,9 @@ export class View {
   /** Particles, freeze, camera and sound for something that just happened. */
   event(f: Fx, state: GameState, content: Content, me: string): void {
     const at = "x" in f ? f : (() => { const a = this.actors.get(f.id); return { x: a?.x ?? 0, y: a?.y ?? 0 }; })(), near = this.near(at.x, at.y), mine = "id" in f && f.id === me, F = this.fx, actor = "id" in f ? this.actors.get(f.id) : undefined, T = this.theme, feel = this.feel;
+    if (f.k === "smash" && near && content.obstacles[f.kind]) {
+      this.props.smash(content.obstacles[f.kind], f.x, f.y, this.arena.heightAt(f.x, f.y), f.chipped);
+    }
     switch (f.k) {
       case "shot": {
         const w = content.weapons[f.w], heavy = w ? clamp(Math.sqrt(w.knock * w.pellets), 0.6, 2.4) : 1, color = w?.color ?? "#fff", c = Math.cos(f.a), s = Math.sin(f.a), x = at.x + c * 1.15, y = at.y + s * 1.15;
