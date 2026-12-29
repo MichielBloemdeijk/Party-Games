@@ -15,7 +15,7 @@ const golden = (c: THREE.Color) => { const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.
 /** A planet with everything that stands on it, or null when there are no models. */
 export function planetModel(o: Look): { obj: THREE.Group; free: () => void } | null {
   if (!MODELS.ready) return null;
-  const g = new THREE.Group(), off = o.grey || o.dark, put = (name: string, dyes: Dyes, x: number, y: number, z: number, turn: [number, number, number] = [0, 0, 0], size = 1, gold = false) => {
+  const g = new THREE.Group(), off = o.dark, put = (name: string, dyes: Dyes, x: number, y: number, z: number, turn: [number, number, number] = [0, 0, 0], size = 1, gold = false) => {
     const t = MODELS.get(name, dyes, off ? asleep : gold ? golden : undefined, off ? "asleep" : gold ? "gold" : "");
     if (t) for (const [geo, mat] of [[t.body, toyMat], [t.glow, glowMat]] as const) if (geo) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(...turn); m.scale.setScalar(size); g.add(m); }
   };
