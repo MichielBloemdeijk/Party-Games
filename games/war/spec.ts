@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
-import { bool, num, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, fair, num, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 import type { Building, Kind, Find } from "./map.ts";
 export { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 export type { Idea } from "./deck.ts";
@@ -7,7 +7,7 @@ export type { Idea } from "./deck.ts";
 /** What can be tuned in the console. The rules themselves are further down. */
 export const SPEC = {
   world: {
-    turnTimer: bool(true, "Limit the time to plan each turn. Turn it off to wait until everybody has chosen a planet and, in games with resources, ended their turn."),
+    turnTimer: fair(anyway, bool(true, "Limit planning time. Turn it off to wait for everyone to pick a planet and, in games with resources, end their turn.")),
     choose: num(60, 5, 600, "Seconds to choose a planet. Somebody who plays with bots only has no clock at all"),
     think: num(60, 0, 600, "Seconds more when there are resources to spend"),
     warn: num(20, 5, 60, "At this many seconds before the end of a turn the clock gets clearer"),

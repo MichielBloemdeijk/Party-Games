@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { compare } from "../../../core/shared/fair.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
@@ -257,6 +258,14 @@ test("choices stay secret until the bell, and it rings right after the last one 
   expect(w.run(20, () => w.sim.stage === "bell", [])).toBeLessThan(w.sim.rules.ready + 0.2);
   w.run(0.3, undefined, []);
   expect(Object.keys(w.seen().choices).sort()).toEqual(["ann", "bob", "cat"]);
+});
+
+test("taking more time to plan keeps the same leaderboard rules", () => {
+  const normal = store.defaultContent(), custom = store.defaultContent();
+  custom.world.main.turnTimer = false;
+  for (const id of Object.keys(normal.modes)) expect(compare(store, normal, custom, id)).toEqual({ odd: [], exact: true });
+  custom.world.main.prize *= 5;
+  expect(compare(store, normal, custom, "evening").odd.map(o => o.key)).toEqual(["prize"]);
 });
 
 test("turning off the timer waits for the last planet, then counts down to the bell as usual", () => {
