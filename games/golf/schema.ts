@@ -35,6 +35,7 @@ export const GolfState = schema({
   hole: t.uint8().default(0), // which of those
   stage: t.uint8().default(0),
   left: t.float32().default(0), // seconds left of this stage
+  calm: t.float32().default(0), // seconds left in which balls roll through each other
   clock: t.float64().default(0), // for everything that moves by itself
 }, "GolfState");
 export type GolfState = SchemaType<typeof GolfState>;
