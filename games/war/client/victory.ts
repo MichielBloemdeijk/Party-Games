@@ -5,6 +5,7 @@ import { again, head, nth, type Someone } from "../../../core/client/game-bits.t
 import { Triumph, type Shot } from "../../../core/client/game-hero.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
+import { closeNight, nightButton } from "../../../core/client/night.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import { FINALE } from "../finale.ts";
 import type { Front, Seen } from "../schema.ts";
@@ -56,6 +57,7 @@ export class Victory {
   show(): void { this.root.hidden = false; this.timer = -Infinity; }
   start(): void { this.root.hidden = false; this.timer = 0; }
   clear(): void {
+    closeNight();
     this.root.hidden = true; this.act = ""; this.won = false; this.told = undefined; this.hero?.paper.clear();
     document.body.classList.remove("gh-over");
   }
@@ -219,7 +221,7 @@ export class Victory {
     if (watch) { this.foot.replaceChildren(); return; }
     if (this.act !== "list") { this.foot.replaceChildren(tagged(el("button", { onclick: () => this.skip() }, "Skip"), "S")); return; }
     this.foot.replaceChildren(
-      tagged(el("button", { onclick: () => { this.root.hidden = true; this.map(); } }, "Map"), "C"),
+      tagged(el("button", { onclick: () => { this.root.hidden = true; this.map(); } }, "Map"), "C"), nightButton(),
       ...(battle && this.host ? [tagged(el("button", { onclick: this.again }, "Another battle"), "Shift+N")] : []),
       tagged(el("button", { className: "main", onclick: () => this.open("prizes") }, "Prizes and graphs"), "P"));
   }

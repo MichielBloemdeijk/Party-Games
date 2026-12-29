@@ -249,3 +249,15 @@ body.playing #labels { display: none; }
   .prizes .gh-line-up .bar span { font-size: max(11px, calc(var(--row) * .42)); }
   .prizes .gh-line-up { font-size: max(11px, calc(var(--row) * .5)); }
 }
+
+/* Keep the recap within reach beside the two host actions. */
+[data-part="over"] #dock .night-button { display: flex; align-items: center; justify-content: center; gap: 8px; }
+[data-part="over"] #dock:has(.night-button) button { min-width: 0; }
+[data-part="over"] #dock:has(.night-button) button:not(.edict) { padding-inline: min(1.2vw, 12px); font-size: clamp(14px, 1.5vw, 22px); }
+@media (max-width: 1260px) { [data-part="over"] #dock .night-button svg { display: none; } }
+@media (max-width: 510px) {
+  [data-part="over"] #dock { gap: 5px; }
+  [data-part="over"] #dock .night-button span { display: none; }
+  [data-part="over"] #dock .night-button svg { display: block; }
+  [data-part="over"] #dock button.night-button { flex: 0 0 46px; }
+}

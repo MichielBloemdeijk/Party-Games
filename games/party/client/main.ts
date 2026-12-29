@@ -13,6 +13,7 @@ import { RoundFrame, gameAbout, gameIcon, gameName, joinToWatch } from "../../..
 import { GAMES, roundImage } from "../../../core/client/games.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { closeNight, nightButton } from "../../../core/client/night.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { Session, giveStake, saved, startSound } from "../../../core/client/session.ts";
 import { LAWS } from "../../../core/shared/laws.ts";
@@ -182,6 +183,7 @@ function build(): void {
     if (!prizes.done) return;
     if (state.players.get(me)?.host) dock.append(el("button", { className: "big", onclick: () => { chime(true); room.send("match", { restart: true }); } }, "Another party"), el("button", { onclick: () => { chime(false); room.send("match", { lobby: true }); } }, "Back to the lobby"));
     else if (mine()) dock.append(el("p", {}, "The host can start another party"));
+    if (!watch) dock.append(nightButton());
   }
 }
 /** Equal points in the final order. This says what put somebody above the next one, by the same rules as `ranking` in sim.ts. */
@@ -344,6 +346,7 @@ function frame(at: number): void {
     part = seen?.stage ?? ""; since = 0; spin = null; shown = false; built = "";
     if (part === "draw") whoosh(); else if (part === "points") play("break"); if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
     quiet();
+    if (part !== "over") closeNight();
   }
   menu?.update(state as never, content as never, me);
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
