@@ -126,10 +126,21 @@ export class ShipView {
     const s = this.sun.shadow.camera;
     s.left = s.bottom = -9; s.right = s.top = 9; s.near = 1; s.far = 60;
     if (!software) {
-      const p = new THREE.PMREMGenerator(this.renderer);
-      this.scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture;
+      const reflect = () => {
+        const room = new RoomEnvironment(), p = new THREE.PMREMGenerator(this.renderer);
+        const baked = p.fromScene(room, 0.04);
+        this.scene.environment = baked.texture;
+        room.dispose(); p.dispose();
+        return baked;
+      };
       this.scene.environmentIntensity = 0.5;
-      p.dispose();
+      let environment = reflect();
+      // Both the room reflections and the static floor shadows live only on the GPU.
+      canvas.addEventListener("webglcontextrestored", () => {
+        environment.dispose();
+        environment = reflect();
+        this.near.darkens = 2;
+      });
     } else this.hemi.intensity = 2.6;
     weave(this.renderer);
     this.heaven = new Sky(this.renderer);

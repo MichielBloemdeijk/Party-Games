@@ -117,7 +117,6 @@ export class DerbyView {
 
   constructor(needs: Needs) {
     this.n = needs; this.live = needs.state;
-    this.scene.environment = needs.view.scene.environment;
     this.guards.renderOrder = 1;
     this.under.frustumCulled = this.guards.frustumCulled = false; this.scene.add(this.under, this.guards);
     this.scene.environmentIntensity = 0.5;
@@ -246,6 +245,7 @@ export class DerbyView {
     this.root.hidden = busy;
     if (!busy) { this.hud(now); this.guide(); if (this.lesson) this.teach(this.lesson); }
     this.n.help.set(this.rules());
+    this.scene.environment = view.scene.environment;
     view.heavens(dt, this.camera, this.scene);
     view.renderer.render(this.scene, this.camera);
     if (this.self) { const f = this.flyers.get(me); if (f) lightAt(this.toScreen(f.x, 0, f.y)); }
