@@ -53,8 +53,10 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
     `${endless ? "Keep driving and try to beat your best lap." : state.races > 1 ? `${state.races} races, with points for every place. Most points wins.` : `${state.laps > 1 ? `${state.laps} laps` : "One lap"}. First over the line wins.`} The gas goes by itself.`,
     "Hold <b>Drift</b> while you steer into a corner. The longer and tighter you drift, the better the sparks: blue, orange, pink. Let go for a push and for battery.",
     "Your <b>battery</b> also fills when you brake late, and when you drive right behind somebody. <b>Boost</b> spends it.",
+    "Small green batteries lie on the straights: every one is a sip. Boost into the side of somebody and you <b>shove</b> them away and take some of theirs.",
     "Close behind somebody on a straight with green lines? Your <b>wing</b> opens and you are faster.",
     "Drive over the pink arrows next to the road for <b>Surge</b>: you lose a moment, but your boost is stronger and cheaper for a while.",
+    ...(endless ? [] : ["In the <b>last lap</b> boosting is cheap and the boxes come back sooner, so keep something for it."]),
     ...(endless ? [] : ["Press Boost the moment the lights go out. Too early costs you."]),
   ]];
   const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often.", ...(m.double ? ["In this mode every item counts <b>twice</b>."] : [])]]] : [];
@@ -72,11 +74,11 @@ export class Hud {
   private speed = el("b"); private bar = el("i"); private bank = el("u"); private battery = el("div", { className: "race-battery" }, this.bar, this.bank, el("span"), picture(BOLT, "bolt"));
   private tag = el("div", { className: "race-tag" });
   private item = el("div", { className: "race-slot" }); private lamps = el("div", { className: "race-lights" }, el("div", {}, ...[0, 1, 2, 3, 4].map(() => el("i"))), el("p"), el("div", { className: "word" }, el("strong"), el("span"))); private note = el("div", { className: "race-note" }); private back2 = el("div", { className: "race-turn" }, picture('<path d="M5 22V9.500a7 7 0 0 1 14 0V13h4.500L16.500 23 9.500 13H14V9.500a2.200 2.200 0 0 0-4.500 0V22z"/>'), el("b", {}, "Turn around!"));
-  private cloth = el("div", { className: "race-flag" }, el("i"), el("div", {}, el("b"), el("span")), el("i")); private waved = 0; private soon: { text: string; small: string; t: number } | null = null; private late = 0; private stage = ""; private ticked = 99; private often = 0; private empty = 0; private worded = 0; private title = el("div", { className: "race-title" }, el("small"), el("b"), el("span"));
+  private cloth = el("div", { className: "race-flag" }, el("i"), el("div", {}, el("b"), el("span")), el("i")); private waved = 0; private rolls = false; private soon: { text: string; small: string; t: number } | null = null; private late = 0; private stage = ""; private ticked = 99; private often = 0; private empty = 0; private worded = 0; private title = el("div", { className: "race-title" }, el("small"), el("b"), el("span"));
   private lesson = el("div", { className: "race-lesson" }); private step = ""; private stepped = 0; private map = new MiniMap(); private tower = new Tower(); private table = new Table();
   private root = el("div", { className: "race-hud" }, this.rank, this.lap, this.map.root, this.tower.root, this.item,
     el("div", { className: "race-dash" }, el("div", { className: "over" }, this.tag), el("div", { className: "race-speed" }, this.speed, el("span", {}, "km/h")), this.battery), this.ring.root, this.behind.root, this.moment.root, this.back2, this.lamps, this.title, this.lesson, this.note, this.cloth, this.table.root, this.photo.root);
-  private slot = ""; private fresh = 0; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private flash = 0; private words = ""; private spin = 0; private was = 0; private ended = 0; private long = 0; private last: { id: string; n: number; t: number } | null = null; private rest = 0; private touch = false; private pressed = 0; private dry = 0; private hints = { gas: 0, dry: 0 };
+  private slot = ""; private fresh = 0; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private flash = 0; private words = ""; private spin = 0; private was = 0; private ended = 0; private long = 0; private last: { id: string; n: number; t: number } | null = null; private rest = 0; private touch = false; private pressed = 0; private dry = 0; private hints = { gas: 0, dry: 0, wall: 0 };
   private buttons: Record<"drift" | "boost" | "item", HTMLElement>;
   private card: Card = { name: "Whoosh", icon: CAR, goal: "Get there first!", tip: TIP, about: "", demo: "race", colors: ["#7a3df0", "#2a1a66", "#4dffc3"] };
 
@@ -137,6 +139,8 @@ export class Hud {
     const p0 = view.track.paths[own.path] ?? view.track.paths[0], wrong = racing && !self.time && own.lost > WARN && Math.cos(own.aim - p0.a[Math.min(p0.n - 1, Math.max(0, Math.round(own.s / p0.step)))]) < 0;
     this.back2.classList.toggle("on", wrong);
     if (this.soon && (this.soon.t -= dt) <= 0) { this.flag(this.soon.text, this.soon.small, "mine"); this.soon = null; }
+    // A hop over a kerb is too short to roll.
+    if (this.rolls && !(self.air > 0)) this.rolls = false; else if (this.rolls && self.air > 0.18) { this.rolls = false; this.kit.call("Barrel roll!", { color: "#ffe27a", seconds: 0.6 }); }
     this.waved -= dt; this.cloth.classList.toggle("on", this.waved > 0 && !tabled && this.photo.on <= 0);
     // The last seconds of whoever is not there yet.
     if (racing && s.stage === "flag" && !self.time) { const n = Math.ceil(s.left); if (n !== this.ticked && n > 0 && n <= 5) sounds.tick(n); this.ticked = n; }
@@ -211,6 +215,9 @@ export class Hud {
     if (f.k === "start" && mine) { this.word(f.t < 0 ? "Too early!" : f.t < 0.22 ? "Perfect start!" : "Good start!", f.t > 0 ? `${f.t.toFixed(2)} seconds` : "Your motor stutters", f.t < 0 ? "#ff5a4f" : "#4dffc3", 1.3); }
     if (f.k === "drift" && mine && !f.n && this.empty < 2) { this.empty++; this.say("Hold it longer, until you see sparks", 1.8); }
     if (f.k === "drift" && mine && f.n) this.kit.call(["", "Nice!", "Super!", "PINK!"][f.n], { color: SPARKS[f.n], seconds: 0.5 });
+    if (f.k === "trick" && mine) this.rolls = true;
+    // The gas never stops, so somebody has to say that there is a brake.
+    if (f.k === "wall" && mine && f.p > 0.45 && this.hints.wall < 3 && !s.practice) { this.hints.wall++; if (this.hints.wall > 1) this.say(document.body.classList.contains("touch") ? "Too fast! Pull your thumb down to brake" : "Too fast! Press S to brake", 2.2, "bad"); }
     if (f.k === "surge" && mine) this.kit.call("Surge!", { small: "Stronger boost", color: "#ff5cf0", seconds: 1 });
     if (f.k === "lap" && showLap(s, content, f.n)) {
       if (f.best === 2 && f.n > 1) this.say(`Fastest lap: ${mine ? "you" : name(f.id)}, ${clockOf(f.t)}`, 2.6, "record");

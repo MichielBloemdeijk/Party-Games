@@ -75,6 +75,7 @@ export class Cars {
     if (!("id" in f)) return; const o = get(f.id), c = this.cars.get(f.id); if (!o || !c) return;
     const right = (a: Seen, b: Seen) => { const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, cx = Math.cos(a.aim), cy = Math.sin(a.aim); return [(x * -cy + y * cx) / d, (x * cx + y * cy) / d] as const; };
     if (f.k === "drift" && f.n) c.jolt.launch(0.4 + f.n * 0.22);
+    else if (f.k === "land") { c.squash.v -= 2 + f.p * 5; c.jolt.crush.v += f.p * 1.6; c.jolt.nod.v += 3 * f.p; if (f.p > 0.35) c.jolt.jump(1.6 + f.p * 2); }
     else if (f.k === "wall") c.jolt.wall(f.p, Math.sign(o.p.lat) || 1, f.id === me);
     else if (f.k === "bump") { const q = get(f.by), d = this.cars.get(f.by); if (!q || !d) return; const [s, a] = right(o, q), [t, b] = right(q, o); c.jolt.bump(f.p, s, a, f.by, f.id === me); d.jolt.bump(f.p, t, b, f.id, f.by === me); }
     else if (f.k === "shove") { const q = get(f.by), d = this.cars.get(f.by); if (!q || !d) return; const [s] = right(o, q), [t] = right(q, o); c.jolt.bump(1, s, 0, f.by, f.id === me); c.jolt.roll.v -= Math.sign(s) * 3; d.jolt.bump(0.5, t, 0, f.id, f.by === me, true); d.jolt.sign(1.2, t < 0 ? 1 : -1, true); }
@@ -133,7 +134,7 @@ export class Cars {
       // One trick is one roll. Back on its wheels too early, it goes to the nearest way up instead of finishing the turn on the road.
       // A tiny hop over a kerb is too short for it.
       if (!p.trick) c.wasTrick = false; else if (!c.wasTrick && !on && p.air > 0.18) { c.wasTrick = true; c.trickWay = p.trick; c.trick = 0; }
-      if (c.trickWay) { if (on) { const to = c.trick < 0.5 ? 0 : 1; c.trick += (to - c.trick) * k(26); if (Math.abs(to - c.trick) < 0.012) c.trickWay = c.trick = 0; } else if ((c.trick += dt * 2.9) >= 1) c.trickWay = c.trick = 0; }
+      if (c.trickWay) { if (on) { const to = c.trick < 0.5 ? 0 : 1; c.trick += (to - c.trick) * k(26); if (Math.abs(to - c.trick) < 0.012) c.trickWay = c.trick = 0; } else if ((c.trick += dt * 2.1) >= 1) c.trickWay = c.trick = 0; }
       if (p.back > 0) c.gone = true; else if (c.gone) { c.gone = false; c.pop = 0; } c.pop = Math.min(1, c.pop + dt * 3.4);
       const flip = c.trick * c.trick * (3 - 2 * c.trick), size = 0.4 + 0.6 * (1 + 2.2 * (c.pop - 1) ** 3 + 1.2 * (c.pop - 1) ** 2);
       const flat = Math.max(-0.2, Math.min(0.12, c.squash.step(0, dt))), skip = on && c.hop < 1 ? Math.sin(c.hop * Math.PI) * VIEW.hop : 0;
