@@ -140,11 +140,11 @@ function garland(key: Award): Model {
   const bulbs = points.slice(1, -1).map((p, i) => {
     const color = (night ? [AQUA, "#ff5791", "#b992ff"] : moon ? ["#92edeb", "#fee490", "#bfa9ff"] : ["#ff914b", "#fff5ab", YELLOW])[i % 3];
     const g = group(mesh(cyl(0.023, 0.033, 0.12, 8), gold(), [0, -0.045, 0]));
-    if (night) g.add(mesh(new THREE.OctahedronGeometry(0.143), glow(color), [0, -0.2, 0], [0, 0, 0], [0.9, 1.28, 0.9]));
-    else if (moon) g.add(mesh(ball(0.098, 12), glow(color), [0, -0.18, 0]), mesh(ring(0.135, 0.014, 15), gold(), [0, -0.18, 0], [1.18, 0.26, 0]));
-    else g.add(star(0.156, [0, -0.205, 0], glow(color)));
+    if (night) g.add(mesh(new THREE.OctahedronGeometry(0.143), glow(color, 1.12), [0, -0.2, 0], [0, 0, 0], [0.9, 1.28, 0.9]));
+    else if (moon) g.add(mesh(ball(0.098, 12), glow(color, 1.12), [0, -0.18, 0]), mesh(ring(0.135, 0.014, 15), gold(), [0, -0.18, 0], [1.18, 0.26, 0]));
+    else g.add(star(0.156, [0, -0.205, 0], glow(color, 1.12)));
     fuse(g); g.position.copy(p); obj.add(g);
-    if (!software) g.add(halos([{ at: [0, -0.18, 0.05], color, size: 0.61 }], 0.66));
+    if (!software) g.add(halos([{ at: [0, -0.18, -0.21], color, size: 0.57 }], 0.18));
     return g;
   });
   return { obj, tick(t) { bulbs.forEach((b, i) => { b.rotation.z = 0.19 * Math.sin(t * 2.6 - i * 0.8); b.rotation.y = night ? i + t : 0.52 * Math.cos(t * 2 - i); }); } };
