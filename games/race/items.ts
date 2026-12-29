@@ -99,7 +99,8 @@ export class Items {
     this.cellAway.forEach((v, i) => { if (v > 0 && (this.cellAway[i] = v - dt) <= 0) changed = true; });
     for (const [id, p] of s.players) {
       if (!p.inGame || p.time || p.back > 0 || p.path || p.tow > 0) continue;
-      for (const [i, c] of all.entries()) if (this.cellAway[i] <= 0 && Math.abs(c.s - p.s) < 1.9 && Math.abs(c.lat - p.lat) < 1.7 && Math.abs(c.z - p.z) < 2) { this.cellAway[i] = sim.rules.cellBack; changed = true; p.power = Math.min(100, p.power + sim.rules.cell); sim.emit({ k: "cell", id, i }); }
+      const at = p.s, lat = p.lat, z = p.z;
+      for (let i = 0; i < all.length; i++) { const c = all[i]; if (Math.abs(c.s - at) >= 1.9 || this.cellAway[i] > 0 || Math.abs(c.lat - lat) >= 1.7 || Math.abs(c.z - z) >= 2) continue; this.cellAway[i] = sim.rules.cellBack; changed = true; p.power = Math.min(100, p.power + sim.rules.cell); sim.emit({ k: "cell", id, i }); }
     }
     if (changed) s.cells = this.cellAway.map((v) => (v > 0 ? 1 : 0)).join("");
   }

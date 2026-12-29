@@ -6,6 +6,12 @@ import type { Glow } from "./glow.ts";
 // What flies off the wheels: hot sparks with a hard edge, and fat little clouds. Both are solid, so you read them from the corner of your eye
 // on every road, also on a pink kerb.
 
+/** Sends only what is in use to the graphics card, and nothing at all when there is nothing. */
+export function send(mesh: THREE.InstancedMesh, ...more: THREE.InstancedBufferAttribute[]): void {
+  mesh.visible = mesh.count > 0; if (!mesh.count) return;
+  for (const a of [mesh.instanceMatrix, ...(mesh.instanceColor ? [mesh.instanceColor] : []), ...more]) { a.clearUpdateRanges(); a.addUpdateRange(0, mesh.count * a.itemSize); a.needsUpdate = true; }
+}
+
 interface Bit { x: number; y: number; z: number; /** Where the car goes: it takes them along for a moment. */ cx: number; cz: number; vx: number; vy: number; vz: number; life: number; max: number; long: number; wide: number; color: string; floor: number }
 const MOST = software ? 90 : 260;
 
@@ -35,7 +41,7 @@ const PUFFS = software ? 70 : 220;
 
 /** One fat ball with four smaller ones that grow out of it, flat below: a cloud from a drawing, and not a marble. */
 function tuft(): THREE.BufferGeometry {
-  const at: number[] = [], nor: number[] = [], p = new THREE.Vector3(), lumps = software ? [[0, 0, 0, 0.8, 1], [0.5, 0.1, 0.25, 0.5, 0], [-0.4, 0.22, -0.3, 0.52, 0]] : [[0, 0, 0, 0.74, 1], [0.52, 0.02, 0.2, 0.5, 1], [-0.42, 0.12, 0.38, 0.46, 1], [-0.22, 0.3, -0.42, 0.5, 1], [0.2, 0.44, 0.02, 0.44, 1]];
+  const at: number[] = [], nor: number[] = [], p = new THREE.Vector3(), lumps = software ? [[0, 0, 0, 0.8, 1], [0.5, 0.1, 0.25, 0.5, 0], [-0.4, 0.22, -0.3, 0.52, 0]] : [[0, 0, 0, 0.74, 1], [0.52, 0.02, 0.2, 0.5, 1], [-0.42, 0.12, 0.38, 0.46, 0], [-0.22, 0.3, -0.42, 0.5, 1], [0.2, 0.44, 0.02, 0.44, 0]];
   for (const [x, y, z, r, fine] of lumps) { const g = new THREE.IcosahedronGeometry(1, fine).getAttribute("position"); for (let i = 0; i < g.count; i++) { p.fromBufferAttribute(g, i).normalize(); nor.push(p.x, p.y, p.z); at.push(x + p.x * r, Math.max(-0.42, y + p.y * r), z + p.z * r); } }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
 }
@@ -67,7 +73,7 @@ export class Puffs {
       const k = u < 0.18 ? 0.35 + 0.6 * Math.sin((u / 0.18) * Math.PI * 0.5) : 0.95 + (u - 0.18) * 0.4 - Math.max(0, u - 0.72) ** 2 * 7; this.age.setXY(n, Math.max(0, (u - 0.3) / 0.7) ** 1.1 * 1.12, p.seed); this.m.compose(this.p.set(p.x, p.y, p.z), this.q.setFromEuler(this.e.set(Math.sin(p.turn) * 0.5, p.turn, 0)), this.s.set(Math.max(0.001, p.size * k), Math.max(0.001, p.size * k * 0.86), Math.max(0.001, p.size * k)));
       this.mesh.setMatrixAt(n, this.m); this.mesh.setColorAt(n, this.c.setRGB(p.r, p.g, p.b)); n++;
     }
-    this.list.length = n; this.mesh.count = n; this.mesh.visible = n > 0; if (n) { this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = this.age.needsUpdate = true; }
+    this.list.length = n; this.mesh.count = n; send(this.mesh, this.age);
   }
   clear(): void { this.list.length = 0; }
 }

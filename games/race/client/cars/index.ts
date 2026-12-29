@@ -14,6 +14,7 @@ import { makeDriver, seatIn } from "./driver.ts";
 import { Glow } from "./glow.ts";
 import { Jolt, Spring } from "./jolt.ts";
 import { NUMBERS, paint } from "./paint.ts";
+import { send } from "./spray.ts";
 
 /** The colours of the sparks: none yet, and the three stages. The battery on the screen uses them too. */
 export const SPARKS = ["#ffffff", "#4db8ff", "#ff9a2e", "#ff4fd8"] as const;
@@ -178,9 +179,9 @@ export class Cars {
       if (p.bag > 0 || p.ghost > 0) { const fade = p.bag > 0 ? 1 + (p.bag < 1.6 ? Math.sin(p.bag * 14) * 0.06 : 0) : Math.min(1, p.ghost * 2), puff = 1 + 0.03 * Math.sin(T * 5 + c.seed); this.m.makeScale(2.75 * fade * puff, 1.6 * fade, 1.75 * fade * puff).setPosition(0, 0.55, 0).premultiply(c.root.matrixWorld); if (bags < 14) { this.bags.setMatrixAt(bags, this.m); this.bags.setColorAt(bags++, this.c.set(p.bag > 0 ? "#6fd0ff" : "#c9b8ff")); } }
     });
     for (const [id, c] of this.cars) if (!seen.has(id)) { this.drop(c); this.cars.delete(id); }
-    this.hats.count = hats; this.hats.visible = hats > 0; if (hats) this.hats.instanceMatrix.needsUpdate = true;
+    this.hats.count = hats; send(this.hats);
     if (!bags && this.warm > 0) { this.warm--; this.bags.setMatrixAt(bags++, this.m.makeScale(0.001, 0.001, 0.001).setPosition(0, -900, 0)); }
-    this.bags.count = bags; this.bags.visible = bags > 0; this.bags.instanceMatrix.needsUpdate = this.bags.instanceColor!.needsUpdate = true;
+    this.bags.count = bags; send(this.bags);
   }
 
   /** Whoever drives between the camera and your car, or through the camera, becomes a thin veil in one piece: first its depth, then its colour once. */
