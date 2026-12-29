@@ -39,6 +39,8 @@ The last moment goes in slow motion, the doors slam shut, and everybody sees who
 | **Three Robberies** (`evening`) | Three buildings with new crews every time, about six minutes |
 | **One Robbery** (`job`) | One building, about two minutes. This is also the big game that the [War](../war/README.md) can pick |
 
+**Finding a route.** Walk straight through the entrance in front of your car for a first pickup. Every crew has a clear path back out. The open halls connect the street doors, so you can go around a guard. Look for an unlocked way through before picking a lock for a shortcut.
+
 ### Things to do
 
 Nobody has a fixed role, so a crew can split up as it likes.
