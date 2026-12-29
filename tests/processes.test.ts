@@ -188,11 +188,16 @@ test("ten people play a match, drop out, come back as themselves, and the result
 
   // Everybody but P9 walks off the edge.
   const inputs = all.slice(0, 9).map((c) => (c.room as any).input());
-  for (let i = 0; i < 600 && s.phase === "playing"; i++) {
-    inputs.forEach((input, n) => { const p = at(`P${n}`), d = Math.hypot(p.x, p.y) || 1; input.data.mx = p.x / d; input.data.my = p.x || p.y ? p.y / d : 1; input.send(); });
-    await wait(16);
+  for (let round = 0; round === 0 || (s.winner === "Draw" && round < 5); round++) {
+    // When the last ones fall at the same moment it is a draw, which keeps no result, and another round begins.
+    await until(() => s.phase === "playing");
+    for (let i = 0; i < 1200 && s.phase === "playing"; i++) {
+      inputs.forEach((input, n) => { const p = at(`P${n}`), d = Math.hypot(p.x, p.y) || 1; input.data.mx = p.x / d; input.data.my = p.x || p.y ? p.y / d : 1; input.send(); });
+      await wait(16);
+    }
+    await until(() => s.phase === "results");
   }
-  await until(() => s.phase === "results");
+  expect(s.winner).toContain("wins the match");
   let match: any;
   await until(async () => !!([match] = await (await fetch(`${url}/results`)).json())[0]);
   expect([match.game, match.mode, match.tuned, match.players.length]).toEqual(["crumble", "laststanding", true, 10]);
@@ -211,7 +216,7 @@ test("ten people play a match, drop out, come back as themselves, and the result
   await expect(join_("crumble", "P12")).rejects.toThrow(/full/i);
   await join_("crumble", "P11");
   await until(more[1].closed);
-}, 60000);
+}, 120_000);
 
 test("serves the page of every running game and nothing of others", async () => {
   expect(await (await fetch(`${url}/flare`)).text()).toContain("<title>Flare</title>");
