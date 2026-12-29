@@ -247,7 +247,7 @@ there("the main menu shows every game", async () => {
   await dockReady(page);
   await page.screenshot({ path: "test-results/main-menu.png" });
   await page.getByRole("button", { name: "One game" }).click();
-  // The big games are one group, and every minigame has its own picture in the other. The war, the party and your ship have a button of their own.
+  // The big games are one group, and every minigame has its own picture in the other. The war and your ship have a button of their own, and the party is for whoever can't choose.
   const info = (id: string) => JSON.parse(readFileSync(`games/${id}/game.json`, "utf8")) as { collection?: boolean; rounds?: Record<string, { name: string }> };
   const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id)), sets = single.filter((id) => !tables[id] && info(id).collection);
   const small = sets.flatMap((id) => Object.entries(info(id).rounds!).map(([mode, r]) => ({ name: r.name, href: `${pageOf(id)}?play=${mode}` })));
@@ -256,7 +256,7 @@ there("the main menu shows every game", async () => {
     await expect.poll(() => page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   };
   await page.locator("#title .free").waitFor({ timeout: 30_000 });
-  await shown(single.filter((id) => !sets.includes(id)).map(pageOf));
+  await shown([...single.filter((id) => !sets.includes(id)), "party"].map(pageOf));
   await page.screenshot({ path: "test-results/big-games.png" });
   // With only the arrow keys: up to the names of the groups, and to the other one.
   for (const key of ["ArrowUp", "ArrowRight"]) await page.keyboard.press(key);
@@ -266,7 +266,7 @@ there("the main menu shows every game", async () => {
   // One click chooses, and Play goes there. That the lobby then has that one on the card is in pages.test.ts.
   const last = small.at(-1)!;
   await page.locator(`.cards a[href="${last.href}"]`).click();
-  await page.locator(".chosen h1", { hasText: last.name }).waitFor();
+  await page.locator(".chosen h2", { hasText: last.name }).waitFor();
   await page.getByRole("link", { name: "Play", exact: true }).click();
   await page.waitForURL(`**${last.href}`, { waitUntil: "commit" });
   await page.close();
