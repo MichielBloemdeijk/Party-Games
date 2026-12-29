@@ -31,6 +31,17 @@
       "set": {
         "holeTime": 40,
         "lastCall": 15
+      },
+      "tournament": {
+        "modes": {
+          "rush": {"name": "Rush", "about": "Three holes, all at once. First in gets the most points."},
+          "tour": {"name": "Grand Tour", "about": "Up to nine holes, as many as fit in the time. The last one counts triple."},
+          "sabotage": {"name": "Sabotage", "about": "Put something in their way first. Then the fewest strokes wins.", "set": {"placeTime": 12, "holeTime": 45, "lastCall": 15}},
+          "oneball": {"name": "One Ball", "about": "Two on one ball: one aims, the other sets the power.", "set": {"holeTime": 60, "lastCall": 15}},
+          "jackpot": {"name": "Jackpot", "about": "One field full of holes. Hard ones pay more, and gold is the jackpot.", "set": {}}
+        },
+        "maps": {"garden": "The Garden", "fair": "Unfair Funfair", "snow": "Cold Feet", "castle": "Castle Crumble", "pirates": "Shiver Me Tinders", "jungle": "Temple of Oops", "factory": "The Rubber Duck Factory", "everywhere": "All Over the Place"},
+        "seconds": [90, 180, 300, 600]
       }
     }
   }

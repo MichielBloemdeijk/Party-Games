@@ -3,6 +3,7 @@ import { colorOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { unit } from "../../../core/client/game-bits.ts";
+import { hint, padOn } from "../../../core/client/pad.ts";
 import type { Free } from "../../../core/client/game-hud.ts";
 import type { Hand } from "../sabotage.ts";
 import { STAGE, type Command, type Fx, type GolfState } from "../schema.ts";
@@ -18,6 +19,8 @@ import type { View } from "./view.ts";
 const LIFT = 62;
 /** Further than this from where you started it is dragging, and not a tap. */
 const TAP = 8;
+/** How fast the stick and the keys move it, in metres per second. */
+const WALK = 9;
 /** Drawings of 48 by 48. */
 const ART: Record<Kind, string> = {
   fan: '<path d="M20 34h8v9h-8z" fill="#262d42"/><path d="M13 42h22v4H13z" fill="#fff"/><circle cx="24" cy="20" r="15" fill="#eaf6ff" stroke="#0b1030" stroke-width="3"/><g fill="#39b6e8"><path d="M24 20c-6-3-7-9-2-12 5 1 5 7 2 12z"/><path d="M24 20c6-3 11 0 11 6-4 3-9-1-11-6z"/><path d="M24 20c0 7-5 10-10 7 0-5 5-7 10-7z"/></g><circle cx="24" cy="20" r="3" fill="#ef476f"/>',
@@ -35,18 +38,25 @@ const picture = (inside: string) => { const i = el("i", { className: "pic" }); i
 /** `offX`, `offY`: where the thing is from your finger. `far`: you are really dragging. `moved`: since the last picture. */
 interface Drag { id: number; x: number; y: number; fromX: number; fromY: number; offX: number; offY: number; lift: number; far: boolean; card: boolean; moved: boolean }
 
+/** After a click the button would keep the focus, and then Space presses it once more. */
+const leave = (e: MouseEvent): void => { if (e.detail) (e.currentTarget as HTMLElement).blur(); };
+
 export class Placer {
   /** What you are putting down, or null when there is nothing to do. */
   thing: Thing | null = null;
   private hand: Hand | null = null; private last: Hand | null = null; private slot = 0; private done = false; private me = "";
+  /** The buttons of a controller: to turn it, for ready, and for another card. */
+  private keys = [el("kbd"), el("kbd"), el("kbd")];
   private name = el("b"); private about = el("span");
   private cards: HTMLButtonElement[] = []; private row = el("div", { className: "gp-cards" });
-  private turner = el("button", { type: "button", className: "gp-turn", ariaLabel: "Turn", onclick: () => this.turn() }, picture(TURN), el("span", {}, "Turn"));
+  private turner = el("button", { type: "button", className: "gp-turn", ariaLabel: "Turn", onclick: (e: MouseEvent) => { leave(e); this.turn(); } }, picture(TURN), el("span", {}, "Turn"), this.keys[0]);
   private word = el("b"); private time = el("small");
-  private ready = el("button", { type: "button", className: "gp-ready", onclick: () => { this.done = !this.done; play(this.done ? "earned" : "wall", 0.5); } }, this.word, this.time);
-  private panel = el("section", { className: "gp-panel", hidden: true, ariaLabel: "Place something" }, el("p", {}, this.name, this.about), this.row, el("div", { className: "gp-keys" }, this.turner, this.ready));
+  private ready = el("button", { type: "button", className: "gp-ready", onclick: (e: MouseEvent) => { leave(e); this.finish(); } }, this.word, this.time, this.keys[1]);
+  private panel = el("section", { className: "gp-panel", hidden: true, ariaLabel: "Place something" }, el("p", {}, this.name, this.about, this.keys[2]), this.row, el("div", { className: "gp-keys" }, this.turner, this.ready));
   private tags = el("div", { className: "gp-tags" }); private said = ""; private names: { t: Thing; e: HTMLElement; line: HTMLElement }[] = [];
   private drag: Drag | null = null;
+  /** Where the stick or the keys want it. */
+  private walk: { x: number; y: number } | null = null;
   /** Where your finger wants it, and where it is in the picture: that follows smoothly when it has to jump. */
   private want: { x: number; y: number } | null = null; private seen: { x: number; y: number } | null = null; private then = 0;
   private view: View; private hole: ReturnType<typeof holeOf> | null = null;
@@ -86,6 +96,18 @@ export class Placer {
     const d = this.drag; if (!d?.moved || !this.free) return;
     d.moved = false; const at = this.view.ground(d.x + d.offX, d.y + d.offY); if (at && this.hole) { this.thing = drag(this.hole, this.thing!, at); this.want = at; }
   }
+  /** With a stick or the keys. It goes on from where it really is after you let go. */
+  steer(way: { x: number; y: number } | null, dt: number): void {
+    if (!way || !this.free || this.drag || !this.hole) { this.walk = null; return; }
+    const t = this.thing!, h = this.hole, w = (this.walk ??= { x: t.x, y: t.y });
+    w.x = Math.min(h.w, Math.max(0, w.x + way.x * WALK * dt)); w.y = Math.min(h.h, Math.max(0, w.y + way.y * WALK * dt));
+    this.thing = drag(h, t, w);
+  }
+  finish(): void { if (this.panel.hidden || !this.thing) return; this.done = !this.done; play(this.done ? "earned" : "wall", 0.5); }
+  /** The card after this one. */
+  another(): void { if (!this.free) return; this.choose((this.slot + 1) % this.cards.length); play("wall", 0.6, 0.7); }
+  /** Is this the stage in which these keys do something? */
+  get open(): boolean { return !this.panel.hidden; }
   turn(): void {
     const t = this.thing; if (!t || !this.free || KINDS[t.kind].turns < 2) return;
     this.move({ ...t, turn: (t.turn + 1) % KINDS[t.kind].turns }); play("wall", 0.6, 0.9);
@@ -106,7 +128,7 @@ export class Placer {
     this.cards = hand.kinds.map((k, i) => {
       const c = el("button", { type: "button", className: "gp-card" }, picture(ART[k]), el("span", {}, KINDS[k].name)), take = () => { if (this.slot !== i && !this.done) { this.choose(i); play("wall", 0.6, 0.7); } };
       c.addEventListener("pointerdown", (e) => { if (e.button > 0) return; take(); this.grab(e, true); });
-      c.addEventListener("click", take);
+      c.addEventListener("click", (e) => { leave(e); take(); });
       return c;
     });
     this.row.replaceChildren(...this.cards);
@@ -129,13 +151,14 @@ export class Placer {
     }
     const open = on && !!this.hand && !busy; if (this.panel.hidden === open) this.panel.hidden = !open;
     if (busy) this.drag = null;
+    if (open && padOn()) ["R", "Space", "C"].forEach((k, i) => setText(this.keys[i], i === 2 ? `${hint(k)}: another one` : hint(k)));
     this.follow();
     if (open) {
       const wait = [...state.players.values()].filter((p) => p.inGame && !p.bot && !p.set).length;
       setText(this.word, this.done ? "Change it" : "Ready!"); setText(this.time, this.done && wait ? `Waiting for ${wait}` : `${Math.ceil(state.left)} s`);
       this.panel.classList.toggle("done", this.done); this.panel.classList.toggle("late", state.left < 5 && !this.done);
     }
-    this.view.placing = this.smooth(on ? this.thing : null); this.view.wanted = this.drag?.far ? this.want : null; this.view.held = !!this.drag?.far; this.view.box = on || show ? this.room(open) : null;
+    this.view.placing = this.smooth(on ? this.thing : null); this.view.wanted = this.drag?.far ? this.want : this.walk; this.view.held = !!this.drag?.far || !!this.walk; this.view.box = on || show ? this.room(open) : null;
     this.label(state, me, show);
   }
   private smooth(t: Thing | null): Thing | null {

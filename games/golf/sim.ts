@@ -115,7 +115,13 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   }
 
   /** The next hole. Whoever has the fewest points stands closest to the cup. */
+  /** The longest that one more hole can take, in seconds. */
+  private get aHole(): number { const m = this.mode; return m.look + (m.placeTime > 0 ? m.placeTime + m.showTime : 0) + m.holeTime + m.pause; }
+  /** How long the last hole can take, so that a round for Party or War ends with an order and not in the middle of it. */
+  private get rest(): number { const { timeLimit, pause } = this.mode; return timeLimit > 0 && this.state.hole === this.holes - 1 ? Math.max(5, timeLimit - this.state.timer - pause - 0.5) : Infinity; }
   private nextHole(): void {
+    // A round for Party or War can be too short for all of them. Then the last one that fits is the last hole, and counts for more.
+    const { timeLimit } = this.mode, st = this.state; if (timeLimit > 0 && st.timer + 2 * this.aHole > timeLimit) st.course = st.course.split(",").slice(0, st.hole + 2).join(",");
     const s = this.state;
     s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0; s.things = ""; s.taken = 0; this.back = [];
     const order = [...s.players].filter(([, p]) => p.inGame).sort(([, a], [, b]) => a.kos - b.kos);
@@ -287,7 +293,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
       s.stage = STAGE.show; s.left = mode.showTime;
     } else if (s.left <= 0) {
       if (s.stage === STAGE.look && mode.placeTime > 0) { s.stage = STAGE.place; s.left = mode.placeTime; this.sabotage.begin(s.players); }
-      else if (s.stage === STAGE.look || s.stage === STAGE.show) { s.stage = STAGE.play; s.left = mode.holeTime; this.lastHoles = s.course.split(","); }
+      else if (s.stage === STAGE.look || s.stage === STAGE.show) { s.stage = STAGE.play; s.left = Math.min(mode.holeTime, this.rest); this.lastHoles = s.course.split(","); }
       else if (s.hole < this.holes - 1) this.nextHole();
       else this.finished = true;
     }
