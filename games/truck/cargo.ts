@@ -3,7 +3,8 @@ import { boxAt, rough } from "./drive.ts";
 import { Spill, type Player, type Trailer } from "./schema.ts";
 import type { TruckSim } from "./sim.ts";
 
-export const WAKE = 3.6;
+/** Seconds of panic. It goes faster when you drive smoothly. */
+export const WAKE = 6;
 /** Seconds of deep sleep after that. */
 const NAP = 4;
 /** What a load does on the way, and what that costs. */
@@ -43,7 +44,8 @@ export class Cargo {
         // Rough roads, wild bends and hitting the brakes. Hoots and bumps come from outside.
         const jerk = (p.v - l.v) / dt; l.v = p.v;
         if (t.awake > 0) {
-          t.awake = Math.max(0, t.awake - dt);
+          // Smooth is what sings it to sleep again. Whoever swerves waits until it has had enough.
+          t.awake = Math.max(0, t.awake - dt * (Math.abs(p.steer) < 0.3 && jerk > -9 && !bad ? sim.rules.hush : Math.abs(p.steer) > 0.75 ? 0.5 : 1));
           if ((l.kick -= dt) <= 0) { l.kick = 0.35; p.swayV += (sim.rng() - 0.5) * 9; p.tw += (sim.rng() - 0.5) * 1.1; }
           if (t.awake <= 0) { t.mood = 0.1; l.nap = sim.now + NAP; }
         } else if (sim.now > l.nap) {

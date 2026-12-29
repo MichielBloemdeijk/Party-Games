@@ -103,8 +103,9 @@ export function lessonOf(live: TruckState, content: Content, me: string, show: (
       return sim;
     },
     over: (sim) => sim.lost,
+    // With the nose first is not how it should be, but whoever does that knows where it goes.
     got(sim, fx) {
-      const did = sim.now > LOOK && fx.some((f) => f.k === "paid" && f.id === me && f.grade >= 0);
+      const did = sim.now > LOOK && fx.some((f) => f.k === "paid" && f.id === me && f.grade !== -1);
       if (did) sim.wake();
       return did;
     },

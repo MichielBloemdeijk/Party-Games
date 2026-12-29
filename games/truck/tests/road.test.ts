@@ -39,7 +39,7 @@ test("a stolen load is worth more, and whoever was robbed may take it back soone
   expect(t.steals).toBe(1);
   expect(t.pay / pay).toBeGreaterThan(1.15);
   expect(p.tank).toBeGreaterThan(0.9);
-  g.run(1.4);
+  g.run(content.world.main.stealBack);
   for (const [who, side] of [[p, 4], [r, -4]] as const) Object.assign(who, ahead(q, 0, side), { dir: q.dir, tail: q.dir, v: 0 });
   g.run(0.1);
   expect([p.can, r.can]).toEqual(["steal", ""]);
@@ -81,7 +81,7 @@ test("taking back ends it: two people do not rob each other all evening", () => 
   const [p, q] = [g.p(0), g.p(1)], t = g.s.trailers.get(p.trailer)!, next = (a: typeof p, b: typeof p, who: string) => { g.put(0, { v: 0 }); Object.assign(b === p ? q : p, ahead(p, 0, 4), { dir: p.dir, tail: p.dir, v: 0 }); void a; g.run(0.05); g.run(0.05, (id) => ({ hook: id === who })); g.run(1.8); };
   p.safe = 0; next(q, p, "p1");
   expect(q.trailer).not.toBe("");
-  g.run(1.4); next(p, q, "p0");
+  g.run(content.world.main.stealBack); next(p, q, "p0");
   expect(p.trailer).not.toBe("");
   expect(t.steals).toBe(2);
   // Even now: the first thief has to wait like everybody, and longer than for a load that nobody stole.

@@ -5,7 +5,7 @@ import { TRICKS, playMatch } from "../arena.ts";
 import { TRAILER } from "../country.ts";
 import { dockAt, gradeOf, stepRig, tame, type DriveWorld, type Rig } from "../drive.ts";
 import { defaultContent } from "../library.ts";
-import { IDLE, type Command } from "../schema.ts";
+import { deliveryPay, IDLE, NOSE, type Command } from "../schema.ts";
 import { TruckSim } from "../sim.ts";
 import { driver } from "./driver.ts";
 import { C, content, DT, game, onMain, rig } from "./game.ts";
@@ -237,14 +237,83 @@ test("trucks push each other, and nobody ends up inside somebody else", () => {
   expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(3);
 });
 
-test("the golden load is announced, and stands somewhere that everybody can reach", () => {
-  const g = game(3, (c) => { c.modes.evening.shift = 60; c.modes.evening.rest = 2; c.modes.evening.goldAt = 12; });
+test("the golden load is announced in the last shift, and stands somewhere that everybody can reach", () => {
+  const g = game(3, (c) => { c.modes.evening.shifts = 2; c.modes.evening.shift = 60; c.modes.evening.rest = 2; c.modes.evening.goldAt = 12; });
   g.run(62.5); g.run(6);
   expect(g.s.goldIn).toBeGreaterThan(0);
   g.run(9);
   const t = g.s.trailers.get(g.s.gold)!;
   expect(content.loads[t.kind].trick).toBe("gold");
   expect(g.saw("gold").length).toBe(1);
+});
+
+test("whoever pulls the golden load earns by the second, and anybody can take it at once", () => {
+  const g = game(2, (c) => { c.modes.evening.shifts = 1; c.modes.evening.goldAt = 2; }), R = content.world.main;
+  g.run(2.5);
+  const t = g.s.trailers.get(g.s.gold)!, p = g.p(0), q = g.p(1);
+  g.sim.jobs.hitch("p0", g.s.gold); g.run(0.02);
+  expect(p.safe).toBeLessThanOrEqual(R.goldGuard);
+  g.put(0, { v: 0 }); const was = p.kos; g.run(3.05);
+  expect(p.kos - was).toBe(3 * R.goldTick);
+  expect(p.safe).toBe(0);
+  Object.assign(q, { x: p.x - Math.sin(p.dir) * 4, y: p.y + Math.cos(p.dir) * 4, dir: p.dir, tail: p.dir, v: 0 });
+  const to = t.to; g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p1" })); g.run(R.stealTime + 0.1);
+  expect(q.trailer).toBe(g.s.gold);
+  // Everybody knows where it goes, whoever has it.
+  expect(t.to).toBe(to);
+});
+
+test("in the second shift a yard wants one load right now, and pays double when it is in time", () => {
+  const g = game(1, (c) => { c.modes.evening.shift = 90; c.modes.evening.rest = 2; }), R = content.world.main;
+  g.run(20);
+  expect(g.saw("order").length).toBe(0);
+  g.run(72.5); g.run(content.modes.evening.orderAt + 1);
+  const [f] = g.saw("order"), t = g.s.trailers.get(f.id)!;
+  expect(t.rush).toBeGreaterThan(R.orderTime);
+  const full = deliveryPay(t, g.s, content).pay, left = t.rush;
+  t.rush = 0; expect(full).toBeCloseTo(deliveryPay(t, g.s, content).pay * R.orderPay, -1); t.rush = left;
+  g.sim.jobs.hitch("p0", f.id);
+  g.sim.jobs.deliver("p0", g.p(0), null);
+  expect(g.saw("ordered").length).toBe(1);
+  // The next one is too late.
+  g.run(content.modes.evening.orderEvery + 1);
+  const next = g.saw("order")[1]; expect(next).toBeDefined();
+  g.run(80);
+  expect(g.saw("late").some((l) => l.id === next.id) || !g.s.trailers.has(next.id)).toBe(true);
+});
+
+test("with the nose first into a bay counts too, for a bit less", () => {
+  const g = game(1);
+  g.run(0.1); g.run(0.05, () => ({ hook: true })); g.run(1);
+  const p = g.p(0), t = g.s.trailers.get(p.trailer)!, d = C.depots[t.to], k = d.docks[1], at = C.out(d, 8, (k.y - d.y) * Math.cos(d.a) - (k.x - d.x) * Math.sin(d.a));
+  Object.assign(p, { x: at.x, y: at.y, dir: k.a + Math.PI, tail: k.a + Math.PI, v: 0, yaw: 0, tw: 0, ox: 0, oy: 0 });
+  const pay = deliveryPay(t, g.s, content).pay;
+  g.run(4, () => ({ gas: 0.6 }));
+  expect(p.trailer).toBe("");
+  expect([p.loads, p.perfects, p.tale.dumps]).toEqual([1, 0, 0]);
+  // Whoever drives into the wall breaks something.
+  const [f] = g.saw("paid") as { grade: number; left: number }[];
+  expect(f.grade).toBe(NOSE); expect(p.kos).toBeCloseTo(pay * f.left * content.world.main.nose, -1);
+});
+
+test("shaking the wheel throws a goose out, into the cab of whoever is close", () => {
+  const g = game(2), [p, q] = [g.p(0), g.p(1)];
+  g.put(0, { v: 0 }); g.put(1, { v: 0 }); q.y = p.y + 8; p.goose = 6;
+  g.run(0.5, () => ({ steer: 0.2 }));
+  expect(p.goose).toBeGreaterThan(5);
+  let n = 0; g.run(1.4, (id) => (id === "p0" ? { steer: Math.floor(n++ / 14) % 2 ? 1 : -1 } : {}));
+  expect(p.goose).toBe(0); expect(q.goose).toBeGreaterThan(4);
+});
+
+test("a giraffe goes back to sleep sooner when you drive smoothly", () => {
+  const time = (steer: (t: number) => number) => {
+    const g = game(1); g.run(0.05); g.run(0.05, () => ({ hook: true }));
+    const p = g.p(0), t = g.s.trailers.get(p.trailer)!; t.kind = p.tow = "giraffe"; g.put(0, { v: 0 }); t.awake = 6; t.mood = 1;
+    let n = 0; for (; t.awake > 0 && n < 900; n++) g.run(DT, () => ({ steer: steer(n * DT) }));
+    return n * DT;
+  };
+  expect(time(() => 0)).toBeLessThan(3);
+  expect(time((t) => (Math.floor(t * 0.9) % 2 ? 1 : -1))).toBeGreaterThan(6);
 });
 
 // ---------------------------------------------------------------- a match

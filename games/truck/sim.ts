@@ -35,7 +35,7 @@ export interface Meta extends MatchMeta {
   /** Where you were a while ago, and for how long you have not got away from there. */
   nx: number; ny: number; round: number;
   /** Seconds without anything happening, what a guest still wants to pay, and until the goose in the cab hoots, and the horn or the soup works again. */
-  quiet: number; tip: number; quack: number; toot: number;
+  quiet: number; tip: number; quack: number; toot: number; /** Which way the wheel went last, how often it went the other way, and when. */ wag: number; wags: number; wagAt: number;
   /** Was there from the start, or came in later and got something to begin with. */
   began: boolean;
   brain: Brain;
@@ -102,7 +102,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   // ---------------------------------------------------------------- what the core asks for
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); p.tale = new Tale(); return p; }
-  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, wx: 0, wy: 0, lost: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, tired: 0, knocked: 0, across: 0, blocked: [], nx: 0, ny: 0, round: 0, quiet: 0, tip: 0, quack: 0, toot: 0, began: false, brain: newBrain() }; }
+  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, wx: 0, wy: 0, lost: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, tired: 0, knocked: 0, across: 0, blocked: [], nx: 0, ny: 0, round: 0, quiet: 0, tip: 0, quack: 0, toot: 0, wag: 0, wags: 0, wagAt: 0, began: false, brain: newBrain() }; }
   active(p: Player): boolean { return p.alive; }
   override contentChanged(): void {
     if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
@@ -247,8 +247,15 @@ export class TruckSim extends Match<Player, Content, Meta> {
   nearestYard(x: number, y: number): Depot { return this.country.depots.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a)); }
   inYard(d: Depot, x: number, y: number, more = 0): boolean { const c = Math.cos(d.a), s = Math.sin(d.a), dx = x - d.x, dy = y - d.y; return Math.abs(dx * c + dy * s) < YARD.deep / 2 + more && Math.abs(dy * c - dx * s) < YARD.wide / 2 + more; }
 
+  /** Drove into a bay the way you drive into a garage. It counts, but nobody claps. */
+  private nosed(p: Player): boolean {
+    const d = this.country.depots[this.trailerOf(p)?.to ?? -1];
+    if (!d || p.v < -0.5 || p.v > 9 || !this.rules.nose || Math.abs(p.x - d.x) + Math.abs(p.y - d.y) > 60) return false;
+    return d.docks.some((k) => { const c = Math.cos(k.a), s = Math.sin(k.a), dx = p.x - k.x, dy = p.y - k.y; return dx * c + dy * s < 7.5 && Math.abs(dy * c - dx * s) < 3.4 && Math.cos(p.dir - k.a) < -0.8; });
+  }
   /** The bay you are backing into, how good it looks, and whether you are there. */
   private park(id: string, p: Player, m: Meta, dt: number): void {
+    if (p.trailer && this.nosed(p)) { this.jobs.deliver(id, p, null, true); return; }
     const t = this.trailerOf(p), at = t && !p.ox && !p.oy ? dockAt(p, this.country) : null, near = !!at && at.depot === t!.to && at.deep < 12 && Math.abs(at.side) < 4.5 && Math.abs(at.turn) < 1.1;
     p.dock = at && at.depot === t!.to ? at.n : -1;
     p.grade = near ? Math.max(1, gradeOf(at!)) : 0;
