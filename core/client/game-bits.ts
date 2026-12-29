@@ -2,6 +2,7 @@ import type { SkinDef } from "../shared/common.ts";
 import { el } from "./dom.ts";
 import type { Demo } from "./game-demos.ts";
 import type { Sign } from "./game-signs.ts";
+import { teamsIn, type Sided } from "../shared/split.ts";
 import { face } from "./portraits.ts";
 import type { Theme } from "./round-score.ts";
 
@@ -91,10 +92,10 @@ export interface Frame {
 export interface Free { x: number; y: number; w: number; h: number }
 
 /** For the end of a round: is this the end of the match, what is the score in rounds, and why is there another one? `clan` is what a team is called. */
-export function series(state: { phase: string; winner: string; teamWins: { [team: number]: number } }, mode: { teams: number; winsNeeded: number }, teams: readonly string[]): Pick<Frame, "more" | "verb" | "note"> {
+export function series(state: { phase: string; winner: string; split?: number; teamWins: { [team: number]: number } }, mode: Sided & { winsNeeded: number }, teams: readonly string[]): Pick<Frame, "more" | "verb" | "note"> {
   // A round of another game is always the only one.
   if (state.phase !== "results" || document.body.classList.contains("round")) return {};
-  const score = mode.winsNeeded > 1 && mode.teams >= 2 ? Array.from({ length: Math.floor(mode.teams) }, (_, i) => `${teams[i + 1]} ${state.teamWins[i + 1] ?? 0}`).join(", ") : "";
+  const n = teamsIn(mode, state.split), score = mode.winsNeeded > 1 && n ? Array.from({ length: n }, (_, i) => `${teams[i + 1]} ${state.teamWins[i + 1] ?? 0}`).join(", ") : "";
   if (state.winner === "Draw") return { more: true, note: `Nobody was ahead, so there is one more round${score ? `. ${score}` : ""}` };
   if (mode.winsNeeded <= 1) return {};
   if (state.winner.endsWith("round")) return { more: true, verb: "the round", note: `${score ? `${score}. ` : ""}First to ${mode.winsNeeded} wins the match` };

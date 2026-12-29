@@ -71,7 +71,7 @@ export const SPEC = {
     trim: color("#f4e2c8", "The walls, on the map"),
   },
   modes: {
-    ...(({ friendlyFire: _, teams: _t, ...rest }) => rest)(MODE_FIELDS),
+    ...(({ friendlyFire: _, teams: _t, maxTeams: _m, ...rest }) => rest)(MODE_FIELDS),
     teams: fair(anyway, num(0, 0, 0, "Everybody plays for themselves")),
     about: text("", "Explains the mode in the menu", true),
     winBy: pick("kos", ["kos"]),

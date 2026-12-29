@@ -14,6 +14,7 @@ import { loadModels } from "./models.ts";
 import { Replay, type Highlight } from "./replay.ts";
 import { startSound } from "./session.ts";
 import { ScoreStrip } from "./score-strip.ts";
+import { teamsSeen } from "../shared/split.ts";
 
 type Field = MatchState<MatchPlayer>;
 type Person<S extends Field> = NonNullable<ReturnType<S["players"]["get"]>>;
@@ -102,7 +103,7 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
       refresh = 0; raise();
     }
     const mode = content.modes[state.mode];
-    teams.count = mode?.teams >= 2 ? mode.teams : 0;
+    teams.count = teamsSeen(mode, state);
     const change = state.mode + "/" + state.level;
     if (change !== key || state.phase !== phase) {
       const joining = !key;
