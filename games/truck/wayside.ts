@@ -139,9 +139,10 @@ export class Wayside {
 
   /** Puts something on the way of somebody who has nothing to do. */
   private ahead(p: Player): boolean {
-    const sim = this.sim, C = sim.country, s = sim.state, t = sim.trailerOf(p), depot = t?.to ?? this.towards(p);
-    for (const far of [100, 120, 80, 140, 65, 160]) {
-      const q = C.guide(p.x, p.y, p.dir, depot, far), dx = q.x - p.x, dy = q.y - p.y;
+    const sim = this.sim, C = sim.country, s = sim.state, t = sim.trailerOf(p), depot = t?.to ?? this.towards(p), here = C.nearest(p.x, p.y), r = C.roads[here.road], at = C.at(r, here.s), on = at.dx * Math.cos(p.dir) + at.dy * Math.sin(p.dir) >= 0 ? 1 : -1;
+    // Where they probably go, and otherwise simply further along this road.
+    for (const far of [100, 120, 80, 140, 65, 160, -90, -120, -60]) {
+      const q = far > 0 ? C.guide(p.x, p.y, p.dir, depot, far) : C.at(r, Math.max(0, Math.min(r.len, here.s - far * on))), dx = q.x - p.x, dy = q.y - p.y;
       if (dx * Math.cos(p.dir) + dy * Math.sin(p.dir) < 30 || !this.fits(q.x, q.y)) continue;
       const g = C.nearest(q.x, q.y), way = q.dx * C.at(C.roads[g.road], g.s).dx + q.dy * C.at(C.roads[g.road], g.s).dy >= 0 ? 1 : -1, room = sim.people().length;
       if (!p.guest && s.hikers.size < sim.rules.hikers + room && sim.rules.hikers && sim.rng() < 0.4) { this.hiker(g.road, g.s, way); return true; }
