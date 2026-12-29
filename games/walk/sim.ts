@@ -169,7 +169,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     const fresh = cmd.a && !m.a; m.a = cmd.a;
     if (p.bag && (p.held || p.stun > 0 || p.seat || p.up > 0 || p.air > 0 || p.slide)) this.letGo(p);
     if (p.dash > was.dash) m.hit = false;
-    if (p.up > 0) { if (fresh && p.up < this.W.hang - 0.15 && p.up > 0.25) p.up = 0.25; return; }
+    if (p.up > 0) { if (fresh && p.up < this.W.hang - 0.15 && p.up > this.W.dive) p.up = this.W.dive; return; }
     if (p.seat) return this.drive(id, p, m, cmd, fresh);
     if (!was.held && p.held) this.emit({ k: "grab", id, x: p.x, y: p.y });
     if (was.held && !p.held) { m.letGo = s.time; if (p.stun > 0) { m.did.slips++; this.emit({ k: "slip", id, x: p.x, y: p.y }); } }
@@ -221,7 +221,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     this.emit({ k: "seat", id, from: was, wheel: i });
   }
   /** Out of the seat, in an arc over everybody, to the middle of the bus. */
-  private toss(i: number, by: string): void {
+  protected toss(i: number, by: string): void {
     const s = this.state, w = s.wheels[i], q = s.players.get(w.driver); if (!q) return;
     const T = this.D.toss, back = i ? -1 : 1, far = Math.min(s.long * 0.42, 5.2), m = this.meta.get(w.driver)!;
     q.seat = 0; q.air = T; q.vx = (-back * far) / T; q.vy = ((this.rng() - 0.5) * s.wide * 0.6) / T; q.stun = 0; q.pull = 0;
@@ -269,7 +269,9 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
       // Whoever is in its way.
       const by = c.by || (swing || Math.abs(c.vy) > W.trip ? s.wheels[halfOf(c.x, s.wheels.length)]?.by ?? "" : "");
       for (const [i, q] of this.in) {
-        if (q.up || q.air || q.tough > 0 || (i === c.by && flies) || Math.hypot(q.x - c.x, q.y - c.y) > 0.78 || Math.hypot(c.vx - q.vx, c.vy - q.vy) < W.trip) continue;
+        if (q.up || q.air || q.tough > 0 || (i === c.by && flies) || Math.hypot(q.x - c.x, q.y - c.y) > 0.78) continue;
+        // A slow one is only in the way: whoever walks into it kicks it along.
+        if (Math.hypot(c.vx, c.vy) < W.trip) { if (!q.seat && !q.held && Math.hypot(q.vx, q.vy) > 2 && (c.x - q.x) * q.vx + (c.y - q.y) * q.vy > 0) { c.vx = q.vx * 0.7; c.vy = q.vy * 0.7; } continue; }
         const a = Math.atan2(c.vy, c.vx), thrown = flies && c.by;
         if (q.seat) {
           if (!thrown) continue;
@@ -383,7 +385,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
       const m = this.meta.get(id)!;
       if (p.up > 0) {
         // Nobody lands while the bus brakes.
-        const next = p.up - dt; p.up = brake && next <= 0.25 && p.up > 0.25 ? p.up : Math.max(0, next);
+        const next = p.up - dt; p.up = brake && next <= W.dive && p.up > W.dive ? p.up : Math.max(0, next);
         if (p.up <= 0) { p.alive = true; p.vx = p.vy = p.stun = 0; p.grip = 1; m.did.drops++; this.land(id, p, W.tough); }
         continue;
       }

@@ -19,14 +19,14 @@ function rod(to: THREE.Object3D, m: THREE.Material, a: [number, number, number],
   const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), o = put(to, T, m, 0, 0, 0, [r, d.length(), r], shadow); o.position.copy(p).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return o;
 }
 /** What there is to see at one wheel. */
-export interface SeatLook { color: string; /** How full the wheel is. */ charge: number; /** Nobody can pull them out yet. */ safe: boolean; pull: number; puller: string; steer: number; /** Which way it leans, from -1 to 1. */ lean: number }
-export interface Mood {
+export interface SeatLook { color: string; /** How full the wheel is. */ charge: number; /** Nobody can pull them out yet. */ safe: boolean; /** The driver winds up for a swing to this side. */ wind: number; pull: number; puller: string; steer: number; /** Which way it leans, from -1 to 1. */ lean: number }
+export interface Mood { eye: THREE.Quaternion;
   speed: number; /** The buttons that are lit, and the one that was pressed. */ lit: readonly number[]; pressed: number;
   /** How hard it brakes, from 0 to 1. */ brake: number; seats: readonly SeatLook[];
   /** The walls at the side are gone. */ open: boolean; /** Colour of whoever holds each pole, or "". */ holders: readonly string[]; /** Hold on, everybody! */ alarm: boolean; ice: boolean;
 }
 interface Button { group: THREE.Group; box: THREE.Group; top: THREE.Mesh; glow: THREE.MeshStandardMaterial; ring: THREE.Mesh; beam: THREE.Mesh; push: number; up: number }
-interface Place { wheel: THREE.Group; charge: Meter; pull: Meter; arrow: THREE.Mesh; empty: THREE.Mesh; at: number; dir: number }
+interface Place { wheel: THREE.Group; grown: number; charge: Meter; pull: Meter; arrow: THREE.Mesh; empty: THREE.Mesh; at: number; dir: number }
 
 /**
  * The last bus, after its roof blew off. A wide wooden floor, yellow poles, straps on a rail, a wheel that everybody wants, and red buttons.
@@ -45,6 +45,10 @@ export class Bus {
   /** All poles jump out of the floor. */
   sprout(): void { this.grown = this.grownV = this.sprouts = 0; }
   constructor() { this.deck.add(this.sign.obj); this.sign.say("13  NOWHERE"); this.obj.add(this.deck); this.deck.position.y = FLOOR; }
+
+  private torn = 0;
+  /** A wheel for whoever took it along. The bus gets another one when somebody sits down. */
+  spare(): THREE.Group { const o = new THREE.Group(), w = this.places[0]?.wheel.clone(); if (w) { w.position.set(0, 0, 0); w.rotation.set(0, 0, 1); w.scale.setScalar(1); w.visible = true; o.add(w); } this.torn = 1.3; return o; }
 
   /** Builds it again when it has another size. */
   build(long: number, wide: number, poles: readonly (readonly [number, number])[], wheels: number): void {
@@ -105,10 +109,10 @@ export class Bus {
       rod(f, dark, [x + dir * 0.86, 0, y], [x + dir * 0.58, 1.1, y], 0.06); put(f, bevel(0.24, 0.62, 1.5, 0.08), dark, x + dir * 0.96, 0.31, y); for (const [k, z] of [-0.45, 0, 0.45].entries()) put(f, G.coin, mat(["#7fe8ff", "#ffcf4a", "#ff6a5a"][k], { glow: 0.6 }), x + dir * 0.95, 0.63, y + z, [0.12, 0.05, 0.12], false);
       const w = new THREE.Group(); put(w, G.ring, dark, 0, 0, 0, [0.4, 0.62, 0.4]); put(w, B, dark, 0, 0, 0, [0.74, 0.05, 0.08], false); put(w, B, dark, 0, 0, 0, [0.08, 0.05, 0.4], false); put(w, G.coin, mat("#ffcf4a", { glow: 0.6 }), 0, 0.03, 0, [0.12, 0.08, 0.12], false);
       w.position.set(x + dir * 0.5, 1.2, y); w.rotation.order = "ZYX"; w.rotation.z = dir * 0.85; D.add(w);
-      const charge = new Meter(D, 1.06, 0.2, 0.45), pull = new Meter(D, 1.4, 0.2, 0), empty = put(D, new THREE.CylinderGeometry(0.7, 0.55, 5, 24, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: BEAM }), x, 0.3, y, 1, false);
-      charge.obj.position.set(x, 0.06, y); pull.obj.position.set(x, 0.07, y);
+      const charge = new Meter(D, 1.06, 0.2, 0.45), pull = new Meter(D, 0.78, 0.26, 0.7), empty = put(D, new THREE.CylinderGeometry(0.7, 0.55, 5, 24, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: BEAM }), x, 0.3, y, 1, false);
+      charge.obj.position.set(x, 0.06, y); pull.obj.position.set(x - dir * 0.05, 1.98, y); pull.obj.renderOrder = 8; (pull.obj.material as THREE.ShaderMaterial).depthTest = false;
       const arrow = put(D, lanes(wheels > 1 ? 3 : 4, (wheels > 1 ? 0.46 : 0.8) * long), new THREE.MeshBasicMaterial({ map: ARROW, transparent: true, opacity: 0, depthWrite: false }), 0, 0.06, 0, 1, false);
-      this.places.push({ wheel: w, charge, pull, arrow, empty, dir, at: wheels > 1 ? dir * long * 0.24 : 0 });
+      this.places.push({ wheel: still(w), grown: 1, charge, pull, arrow, empty, dir, at: wheels > 1 ? dir * long * 0.24 : 0 });
     }
     this.ice = put(D, new THREE.PlaneGeometry(long - 0.1, wide - 0.1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#bfe6ff", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.62, depthWrite: false }), 0, 0.045, 0, 1, false); this.ice.receiveShadow = true; this.ice.visible = false;
     // An arrow on the floor, as soon as the bell rings.
@@ -130,12 +134,12 @@ export class Bus {
     h.position.set(0.06, 0.7, 0); d.add(h); d.position.set(x, 0.28, z); d.scale.setScalar(1.12); this.deck.add(d);
   }
   update(m: Mood, dt: number, now: number): void {
-    const h = Math.min(dt, 0.03), F = m.brake, side = m.seats.reduce((n, q) => n + q.lean, 0) / Math.max(1, m.seats.length) * (m.seats.length > 1 ? 1.3 : 1), [, wide] = this.made.split(" ").map(Number);
+    const h = Math.min(dt, 0.03), F = m.brake, side = m.seats.reduce((n, q) => n + q.lean, 0) / Math.max(1, m.seats.length) * (m.seats.length > 1 ? 1.3 : 1), wind = m.seats.reduce((n, q) => n + q.wind, 0) / Math.max(1, m.seats.length), [, wide] = this.made.split(" ").map(Number);
     for (const w of this.wheels) w.rotation.z -= (m.speed / 0.52) * dt;
     // The bus tips. The camera never does.
-    this.noseV += ((-F * 0.17 - this.nose) * 130 - this.noseV * 11) * h; this.nose += this.noseV * h; this.sign.update(dt);
+    this.noseV += ((-F * 0.17 - this.nose) * 130 - this.noseV * 11) * h; this.nose += this.noseV * h; this.sign.update(dt); this.torn = Math.max(0, this.torn - dt);
     if ((this.sprouts += dt) < 4) { this.grownV += ((this.sprouts > 0.25 ? 1 : 0) - this.grown) * 190 * h - this.grownV * 11 * h; this.grown = Math.max(0.01, this.grown + this.grownV * h); this.stems.scale.y = this.grown; } else this.stems.scale.y = 1;
-    this.tipV += ((side * 0.26 - this.tip) * 150 - this.tipV * 12) * h; this.tip += this.tipV * h;
+    this.tipV += ((side * 0.36 - wind * 0.085 - this.tip) * 170 - this.tipV * 10) * h; this.tip += this.tipV * h;
     this.deck.rotation.z = this.nose + Math.sin(now * 2.1) * 0.004; this.deck.rotation.x = this.tip + Math.sin(now * 1.3) * 0.005;
     this.deck.position.y = FLOOR + Math.sin(now * 31) * 0.005 + Math.abs(Math.sin(now * 2.3)) ** 8 * 0.04 + Math.abs(this.nose) * this.frontWheel.x + Math.abs(this.tip) * this.frontWheel.y;
     this.svx += ((F * 1.25 - this.sx) * 70 - this.svx * 5) * h; this.sx += this.svx * h; this.svy += ((side * 1.25 - this.sy) * 70 - this.svy * 5) * h; this.sy += this.svy * h;
@@ -149,10 +153,10 @@ export class Bus {
     });
     this.places.forEach((p, i) => {
       const q = m.seats[i]; if (!q) return;
-      p.wheel.rotation.y = -q.steer * p.dir;
+      p.wheel.rotation.y = -q.steer * p.dir; p.grown = ease(p.grown, this.torn > 0 && !q.color ? 0 : 1, this.torn > 0 && !q.color ? 60 : 9, dt); p.wheel.visible = p.grown > 0.03; p.wheel.scale.setScalar(p.grown);
       // Full and red: come closer and you fly. Empty and green: now!
       p.charge.obj.visible = !!q.color; if (q.color) p.charge.set(Math.max(0.02, q.charge), q.safe ? "#8fc4ff" : q.charge > 0.97 ? "#ff4030" : q.charge > 0.5 ? "#ff9a3c" : "#6dff7a", q.charge > 0.97 ? 1.3 + Math.sin(now * 20) * 0.35 : 1.25);
-      p.pull.obj.visible = q.pull > 0.02; if (p.pull.obj.visible) p.pull.set(q.pull, q.puller, 1.7);
+      p.pull.obj.visible = q.pull > 0.02; if (p.pull.obj.visible) { p.pull.set(q.pull, q.puller, 1.5); p.pull.obj.quaternion.copy(this.deck.getWorldQuaternion(QA).invert()).multiply(m.eye).multiply(QB); p.pull.obj.scale.setScalar(0.78 + (q.pull > 0.6 ? Math.sin(now * 26) * 0.05 : 0)); }
       const e = p.empty.material as THREE.MeshBasicMaterial; e.opacity = ease(e.opacity, q.color ? 0 : 0.55 + Math.sin(now * 8) * 0.2, 10, dt); p.empty.visible = e.opacity > 0.02;
       const a = p.arrow.material as THREE.MeshBasicMaterial, on = Math.abs(q.lean) > 0.05 && !m.alarm && !F; a.opacity = ease(a.opacity, on ? 0.8 : 0, on ? 20 : 34, dt); p.arrow.visible = a.opacity > 0.02;
       if (on) { const w = Math.sign(q.lean); a.color.set(q.color || "#ffd98a").multiplyScalar(1.4); p.arrow.rotation.y = -w * Math.PI / 2; p.arrow.position.set(p.at, 0.062, w * ((now * 3) % 0.7)); p.arrow.scale.set(wide * 0.5, 1, 1); }
@@ -174,6 +178,7 @@ export class Bus {
     this.light.intensity = 40 + AIR.night.value * 66;
   }
 }
+const QA = new THREE.Quaternion(), QB = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const BEAM = drawn(64, (g, s) => { const l = g.createLinearGradient(0, 0, 0, s); l.addColorStop(0, "#0000"); l.addColorStop(1, "#ffffffcc"); g.fillStyle = l; g.fillRect(0, 0, s, s); });
 /** Arrows next to each other over this many metres. */
 function lanes(n: number, long: number): THREE.BufferGeometry { return mergeGeometries(Array.from({ length: n }, (_, i) => new THREE.PlaneGeometry(1, 1.5).rotateX(-Math.PI / 2).translate(0, 0, ((i + 0.5) / n - 0.5) * long)))!; }

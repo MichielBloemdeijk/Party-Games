@@ -24,8 +24,9 @@ export const SPEC = {
     push: num(6.4, 0, 40, "How hard a shove is"),
     stun: num(0.4, 0, 3, "Seconds that you can do nothing after a shove"),
     tough: num(0.9, 0, 5, "Seconds that nobody can shove you again after that"),
-    fly: num(0.8, 0.1, 4, "Seconds of flying when you are out"),
-    hang: num(1.35, 0, 9, "Seconds above the bus after that, to choose where you drop"),
+    fly: num(1.15, 0.1, 4, "Seconds of flying when you are out"),
+    hang: num(1.1, 0, 9, "Seconds above the bus after that, to choose where you drop"),
+    dive: num(0.18, 0.05, 1, "Seconds from there to the floor. Whoever stands there is flat for a moment"),
     glide: num(8, 1, 30, "How fast you steer there"),
     drop: num(0.95, 0, 4, "Whoever stands this close to where you land is knocked over"),
     away: num(2.5, 0, 10, "Nobody drops closer to a wheel than this"),
@@ -80,6 +81,7 @@ export const SPEC = {
     crowd: num(9, 3, 99, "With this many people there is a longer bus with two wheels"),
   },
   view: {
+    shot: num(1, 0, 2, "How far the camera goes ahead of the bus to see who flies out"),
     shake: num(1, 0, 4), particles: num(1, 0, 3), volume: num(0.5, 0, 1), fog: num(1, 0.2, 3, "Higher = you see less far"),
   },
   bots: {
@@ -100,7 +102,7 @@ export const SPEC = {
     about: text("", "Shown in the menu"),
     rides: num(1, 1, 9, "Rides in one match. The points of all of them count"),
     longest: num(90, 20, 3600, "One ride never takes longer than this. With more time there are more rides"),
-    pause: num(7, 2, 30, "Seconds between two rides"),
+    pause: num(8, 2, 30, "Seconds between two rides"),
     twists: text("", "What can be different from the second ride on: ice, wheels, poles, open"),
   },
 } as const satisfies Record<string, Record<string, Field>>;

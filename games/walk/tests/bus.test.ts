@@ -148,7 +148,7 @@ describe("outside the bus", () => {
     expect(g.of("shove").at(-1)).toMatchObject({ id: "ann", to: "cat", how: "drop" });
   });
   it("can be shortened by dropping early", () => {
-    const g = ride(3), p = g.p("ann"); p.alive = false; p.up = 1.35; g.run(0.3); g.run(0.4, { ann: { a: true } });
+    const g = ride(3), p = g.p("ann"); p.alive = false; p.up = 1.1; g.run(0.3); g.run(0.4, { ann: { a: true } });
     expect(p.up).toBe(0);
   });
 });
@@ -226,5 +226,5 @@ it("gives everybody their own title at the end", () => {
 
 it("a round with more time than one ride should take has more rides", () => {
   const { ride, night } = defaultContent().modes, of = (m: typeof ride) => [ridesIn(m), Math.round(rideLength(m))];
-  expect([of(ride), of({ ...ride, timeLimit: 180 }), of(night)]).toEqual([[1, 70], [2, 87], [3, 62]]);
+  expect([of(ride), of({ ...ride, timeLimit: 180 }), of(night)]).toEqual([[1, 70], [2, 86], [3, 61]]);
 });

@@ -33,6 +33,14 @@ export interface HeroPose {
   eat?: boolean;
   /** Both hands go here, in the world: on a counter, or up in the air. */
   hands?: THREE.Vector3 | null;
+  /** Arms and legs go exactly here, for everything that no animation has. */
+  limbs?: Limbs | null;
+}
+/** Where feet and hands are, left and right, seen from the body: x ahead, y up from the floor, z to the right, for a size of 1. Too far is fine, then they are stretched. */
+export interface Limbs {
+  feet?: [THREE.Vector3, THREE.Vector3]; hands?: [THREE.Vector3, THREE.Vector3]; /** The hands in the world instead. */ grab?: [THREE.Vector3, THREE.Vector3];
+  /** How far the knees go down, how far the back and the head bend forward, and how wide the eyes are. */
+  crouch?: number; bend?: number; head?: number; wide?: number;
 }
 export type Act = "throw" | "hit" | "land" | "back";
 
@@ -107,7 +115,7 @@ export class Hero {
   private feet = [new THREE.Vector3(), new THREE.Vector3()]; private pitch = [0, 0];
   private loose = 0; private worn = 0; private walk = 1; private go = 0; private held = 0; private side = 1; private over = false; private gripAt = new THREE.Vector3(); private reach = 0; private reachAt = new THREE.Vector3();
   private blink = Math.random() * 3; private nod = 0; private nodV = 0; private lastHip = 0; private hang = [0, 0]; private hangV = [0, 0];
-  private foot: THREE.Mesh | null = null;
+  private foot: THREE.Mesh | null = null; private limbs: Limbs | null = null; private legK = 0; private armK = 0; private low = 0; private bend = 0; private headK = 0; private wide = 0;
   /** Not everybody walks in the same way: long or short steps, wide or narrow, which foot hurts, how much they swing. */
   private own = { step: 0.88 + Math.random() * 0.24, hurt: Math.random() < 0.5 ? 0 : 1, swing: 0.75 + Math.random() * 0.6, wide: 0.075 + Math.random() * 0.045, bounce: 0.7 + Math.random() * 0.7, slouch: Math.random() * 0.12, luck: Math.random() * 9, sway: 0.7 + Math.random() * 0.7 };
 
@@ -204,8 +212,10 @@ export class Hero {
       o.rotateX(Math.sin(t) * k); o.rotateZ(Math.sin(t * 0.83 + 1) * k * 0.8);
     }
     if (this.walk > 0.02) this.step(p, dt, s);
+    this.stretch(p.limbs ?? null, dt);
+    this.wide += ((p.limbs?.wide ?? 0) - this.wide) * Math.min(1, dt * 22);
     this.blink -= dt; if (this.blink < -0.13) this.blink = 1.4 + Math.random() * 3.6;
-    const sleepy = 1 - smooth((this.worn - 0.45) * 2) * 0.45, open = p.flash > 0.4 ? 0.25 : this.blink > 0 ? sleepy : 0.08; this.suit.eyes.value += (open - this.suit.eyes.value) * Math.min(1, dt * 40);
+    const sleepy = 1 - smooth((this.worn - 0.45) * 2) * 0.45, open = p.flash > 0.4 ? 0.25 : this.wide > 0.3 ? 1 + this.wide * 0.55 : this.blink > 0 ? sleepy : 0.08; this.suit.eyes.value += (open - this.suit.eyes.value) * Math.min(1, dt * 40);
     this.suit.flash.value = p.flash;
   }
 
@@ -300,7 +310,30 @@ export class Hero {
       this.foot.position.set(f.x + 0.04, f.y + 0.06, f.z); this.foot.rotation.set(0, Math.PI / 2, -this.pitch[hurt] * 0.9, "ZYX"); this.foot.scale.setScalar(k * throb);
     }
   }
-  /** Whatever is in the hand to eat follows the hand. */
+  /** Puts hands and feet where `limbs` says, over whatever the rest of the body does. */
+  private stretch(l: Limbs | null, dt: number): void {
+    const b = this.bones, k = Math.min(1, dt * 20); this.legK += ((l?.feet || l?.crouch ? 1 : 0) - this.legK) * k; this.armK += ((l?.hands || l?.grab ? 1 : 0) - this.armK) * k; this.low += ((l?.crouch ?? 0) - this.low) * k; this.bend += ((l?.bend ?? 0) - this.bend) * k; this.headK += ((l?.head ?? 0) - this.headK) * k; if (l) this.limbs = l;
+    const L = this.limbs; if (!L || (this.legK < 0.02 && this.armK < 0.02)) { this.limbs = null; return; }
+    if (L.feet) { b.hips.position.lerp(T.set(0, HIPS - this.low / RIG, 0), this.legK); b.hips.quaternion.slerp(Q.identity(), this.legK); for (const o of [b.spine, b.chest, b.head]) o.quaternion.slerp(Q.identity(), this.legK * 0.85); } else b.hips.position.y -= this.low / RIG;
+    b.spine.rotateX(this.bend * 0.6); b.chest.rotateX(this.bend * 0.4); b.head.rotateX(this.headK - this.bend * 0.4);
+    this.obj.updateMatrix(); if (this.obj.parent) this.obj.matrixWorld.multiplyMatrices(this.obj.parent.matrixWorld, this.obj.matrix); else this.obj.matrixWorld.copy(this.obj.matrix);
+    refresh(this.turn); refresh(this.inner); let o: THREE.Object3D | null = b.hips.parent; const line = CHAIN; line.length = 0; while (o && o !== this.inner) { line.push(o); o = o.parent; } for (let i = line.length - 1; i >= 0; i--) refresh(line[i]);
+    refresh(b.hips); refresh(b.spine); refresh(b.chest); refresh(b.head); const M = this.inner.matrixWorld;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1;
+      if (this.legK > 0.02) {
+        const up = i ? b.upperlegr : b.upperlegl, low = i ? b.lowerlegr : b.lowerlegl, foot = i ? b.footr : b.footl, upQ = AQ.copy(up.quaternion), lowQ = BQ.copy(low.quaternion);
+        if (L.feet) T.copy(L.feet[i]); else T.set(0, 0, side * 0.13); T.y += ANKLE * RIG; T.applyMatrix4(M); POLE.set(1, 0, side * 0.3).transformDirection(M);
+        limb(up, low, foot, T, POLE); if (this.legK < 0.98) { up.quaternion.slerp(upQ, 1 - this.legK); low.quaternion.slerp(lowQ, 1 - this.legK); }
+        refresh(up); refresh(low); this.rig.matrixWorld.decompose(D, PQ, E); const flat = SOLE.copy(PQ).multiply(this.footQ[i]); foot.parent!.matrixWorld.decompose(D, PQ, E); foot.quaternion.copy(PQ.invert().multiply(flat)); refresh(foot);
+      }
+      if (this.armK > 0.02 && (L.hands || L.grab)) {
+        const up = i ? b.upperarmr : b.upperarml, low = i ? b.lowerarmr : b.lowerarml, hand = i ? b.wristr : b.wristl, upQ = AQ.copy(up.quaternion), lowQ = BQ.copy(low.quaternion);
+        if (L.grab) T.copy(L.grab[i]); else T.copy(L.hands![i]).applyMatrix4(M); POLE.set(-0.6, -0.5, side * 0.8).transformDirection(M);
+        limb(up, low, hand, T, POLE); if (this.armK < 0.98) { up.quaternion.slerp(upQ, 1 - this.armK); low.quaternion.slerp(lowQ, 1 - this.armK); }
+      }
+    }
+  }
   /** Where the top of the head is, and how it is turned: for a cap. */
   crown(o: THREE.Object3D, up: number): void { const h = this.bones.head; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(o.position, o.quaternion, SPARE); o.position.add(SPARE.set(0, up, 0).applyQuaternion(o.quaternion)); }
 
