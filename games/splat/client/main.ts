@@ -10,8 +10,9 @@ import { classFor } from "../goals.ts";
 import { UNIT, fieldOf } from "../level.ts";
 import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
-import { placedSolids, stepPlayer, type BunkerSolid, type Mover, type MoveWorld } from "../move.ts";
-import { IDLE, Input, PREDICTED, type Command, type Fx, type PaintState, type Player } from "../schema.ts";
+import { RIDE, placedSolids, stepPlayer, type BunkerSolid, type Mover, type MoveWorld } from "../move.ts";
+import { HELD, MISSILE_PITCH } from "../streaks.ts";
+import { IDLE, Input, PREDICTED, type Command, type Fx, type Heli, type PaintState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { Controls, Looker } from "./controls.ts";
 import { drawSimply } from "./soft.ts";
@@ -34,7 +35,7 @@ look.sensitivity = Number(saved("sensitivity")) || 1;
 view.third = saved("camera") === "third";
 view.setMobile(touch.active);
 let hud!: PaintHud;
-let content: Content | null = null, wasAlive = false, born = -1;
+let content: Content | null = null, wasAlive = false, born = -1, riding = 0, kept = { yaw: 0, pitch: 0 };
 
 const happened = (f: Fx, state: PaintState, content: Content) => {
   if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(30);
@@ -164,6 +165,7 @@ startSound(initWet);
 
 const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
 predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z", "lean"], snap: 3 });
+predict.attachAll("helis", { mode: "lerp", fields: ["x", "y", "z"], snap: 6 });
 const input = (room as any).input({ type: Input });
 const field = () => fieldOf(content!.levels[state.level] ?? Object.values(content!.levels)[0]);
 const world: MoveWorld = {
@@ -179,6 +181,9 @@ const pos = (id: string, p: Player): Place => {
   return id === me && p.alive ? { ...at, aim: view.aim.yaw, pitch: view.aim.pitch } : { ...at, aim: p.aim, pitch: p.pitch };
 };
 
+/** Where a helicopter is, and where its gun points. */
+const sky = (id: string, h: Heli): Place => ({ x: predict.value(h, "x"), y: predict.value(h, "y"), z: predict.value(h, "z"), lean: 0, ...(id === me ? { aim: view.aim.yaw, pitch: view.aim.pitch } : { aim: h.aim, pitch: h.pitch }) });
+
 function frame(now: number): void {
   requestAnimationFrame(frame);
   view.pace(now - last);
@@ -193,6 +198,15 @@ function frame(now: number): void {
   if (self.alive && self.born !== born) { born = self.born; look.yaw = Math.atan2(Math.sin(self.face), Math.cos(self.face)); look.pitch = 0; }
   if (!self.alive && wasAlive) { controls.stand(); touch.stand(); }
   wasAlive = self.alive;
+  // On a missile or in a helicopter you look down. After it you look where you looked before.
+  if (self.ride !== riding) {
+    if (!riding) kept = { yaw: look.yaw, pitch: look.pitch };
+    const m = shown.missiles.get(me), h = shown.helis.get(me);
+    riding = self.ride;
+    if (!riding) { if (self.alive && born === self.born) Object.assign(look, kept); } else { look.pitch = riding === RIDE.missile ? m?.pitch ?? -1.15 : -0.75; if (m) look.yaw = Math.atan2(Math.sin(m.aim), Math.cos(m.aim)); else if (h) look.yaw = Math.atan2(-h.y, -h.x); }
+    controls.stand(); touch.stand();
+  }
+  if (riding === RIDE.missile) look.pitch = Math.max(MISSILE_PITCH.steep, Math.min(MISSILE_PITCH.flat, look.pitch));
 
   solids = [...field().solids, ...placedSolids(state)];
   mine ??= predict.reconciler(real, {
@@ -200,8 +214,8 @@ function frame(now: number): void {
     step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, classFor(content!, real), world, ctx.dt),
   });
 
-  const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = settings.weapons[self.a.weapon];
-  const zooming = !busy && self.alive && (gun?.zoom ?? 1) > 1 && source.down("zoom");
+  const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = settings.weapons[riding === RIDE.heli ? "heli" : self.a.weapon];
+  const zooming = !busy && self.alive && riding !== RIDE.missile && (gun?.zoom ?? 1) > 1 && source.down("zoom");
   view.aimDown(zooming, gun?.zoom ?? 1, dt);
   look.zoom = view.zoom;
   look.aiming = view.aiming;
@@ -215,7 +229,7 @@ function frame(now: number): void {
     d.zoom = zooming;
     d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
-    d.use = busy ? 0 : touch.active ? (touch.down("use") ? best(self.held) : 0) : [1, 2, 3].find((n) => controls.down(`use${n}`)) ?? 0;
+    d.use = busy ? 0 : touch.active ? (touch.down("use") ? (riding ? HELD.indexOf("heli") + 1 : best(self.held)) : 0) : HELD.map((_, i) => i + 1).find((n) => controls.down(`use${n}`)) ?? 0;
     d.skip = skip;
     skip = false;
     if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE, { aim: real.aim }); }
@@ -228,10 +242,10 @@ function frame(now: number): void {
   const streaksText = `Kill streaks for everyone: ${content!.streaks.main.on ? "on" : "off"}`;
   if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
   menu.update(state as never, content as unknown as MenuContent, me);
-  view.update(shown, settings, me, pos, look, dt, state.phase === "lobby" || !real.inGame);
+  view.update(shown, settings, me, pos, sky, look, dt, state.phase === "lobby" || !real.inGame);
   hud.nuke(shown, settings, view.stage, soft);
   hud.match = content!;
-  hud.update(shown, settings, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
+  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
   lendMouse();
   explain();
   showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });

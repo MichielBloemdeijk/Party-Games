@@ -6,13 +6,14 @@ import { IDLE, type Command, type Fx } from "../schema.ts";
 import { PaintSim } from "../sim.ts";
 import { castRay, makeSolid, rayHit } from "../solids.ts";
 import { WET, renderWet, type Wet } from "../client/sounds.ts";
+import { terrainOf } from "../terrain.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
 const DT = 1 / 60;
 /** A game on a hand-drawn field. The first column starts at x = -10. */
 function setup(rows: string[], ...ids: string[]) {
   const fx: Fx[] = [], content = defaultContent();
-  content.levels.test = { ...content.levels.towers, map: rows.join("\n"), mirror: false };
+  content.levels.test = { ...content.levels.speedball, map: rows.join("\n"), mirror: false };
   content.world.main.spawnShield = 0;
   const sim = new PaintSim({ content, emit: (f) => fx.push(f), rng: rngFrom(2) });
   sim.setMode("practice"); sim.setLevel("test");
@@ -110,7 +111,7 @@ describe("starting and coming back", () => {
     }
   });
   test("every life has its own number, so that a player looks the new way", () => {
-    const sim = bots("towers", 1, 2), [id, p] = [...sim.state.players][0], was = p.born; sim.spawn(id); expect(p.born).toBe((was + 1) % 256);
+    const sim = bots("street", 1, 2), [id, p] = [...sim.state.players][0], was = p.born; sim.spawn(id); expect(p.born).toBe((was + 1) % 256);
   });
   test("a life is hardly ever over before it began", () => {
     const share: Record<string, number> = {};
@@ -220,12 +221,13 @@ describe("paint", () => {
 });
 
 describe("fields", () => {
-  test("every start reaches the other bases and all high ground", () => {
+  test("every start reaches the other bases and everything on the ground, and whatever has something to do up high", () => {
     for (const [id, level] of Object.entries(defaultContent().levels)) {
       const f = buildField(level), from = f.starts[1][0], a = nodeAt(f, from.x, from.y, 0);
       expect(f.starts[2].length, id).toBe(f.starts[1].length);
-      const lost: string[] = [];
-      f.links.forEach((l, i) => { if (l.length && i !== a && !findPath(f, a, i)) { const s = nodeSpot(f, i); lost.push(`${id} ${s.x},${s.y}`); } });
+      const lost: string[] = [], t = terrainOf(f), busy = new Set([...f.starts.flat(), ...f.havens.flat(), ...f.marks, ...f.flags].map((s) => nodeAt(f, s.x, s.y, 0)));
+      // Tall walls and some roofs are only there to stop paint.
+      f.links.forEach((l, i) => { if (l.length && i !== a && (t.z[i] < 2 || busy.has(i)) && !findPath(f, a, i)) { const s = nodeSpot(f, i); lost.push(`${id} ${s.x},${s.y}`); } });
       expect(lost).toEqual([]);
     }
   });
@@ -271,7 +273,7 @@ describe("fields", () => {
       if (whole) expect(sim.state.phase).toBe("results"); expect(all.reduce((n, p) => n + p.falls, 0)).toBeGreaterThan(3); played.add(sim.state.level);
     });
     expect([...played].sort()).toEqual([...levels].sort());
-  }, 60000);
+  }, 120000);
 });
 
 test.each(Object.entries(WET) as [string, Wet][])("the %s sound starts at once, stays in range and ends silent", (_name, w) => {

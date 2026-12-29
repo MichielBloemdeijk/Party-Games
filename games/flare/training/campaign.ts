@@ -1,5 +1,6 @@
 // npx tsx games/flare/training/campaign.ts [empires] [campaigns] [seed] [setting=value ...]: plays campaigns without a screen, with people who are not equally good at the games.
 import { command } from "../../../core/shared/finale.ts";
+import { nowAndThen } from "../../../core/arena/progress.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { RoundModes } from "../../../core/shared/round.ts";
 import { think } from "../bots.ts";
@@ -68,12 +69,25 @@ export function playCampaign(o: CampaignJob) {
 }
 const w0 = (sim: CampaignSim) => sim.world.board;
 
-if (process.argv[1]?.endsWith("training/campaign.ts")) {
+if (/training[\\/]campaign\.ts$/.test(process.argv[1] ?? "")) {
   const [n, games, seed] = process.argv.slice(2, 5).map(Number), rest = process.argv.slice(5), set = Object.fromEntries(rest.filter((a) => a.includes("=")).map((a) => { const [k, v] = a.split("="); return [k, v === "true" ? true : v === "false" ? false : Number(v)]; })) as Record<string, number>, trick = (rest.find((a) => a in TRICKS) ?? "") as Trick, { chapters, skill, ...tune } = set;
-  const pc = (v: number) => `${(100 * v).toFixed(0)}%`, f1 = (v: number) => v.toFixed(1), t0 = Date.now();
+  const pc = (v: number) => `${(100 * v).toFixed(0)}%`, f1 = (v: number) => v.toFixed(1), t0 = Date.now(), due = nowAndThen();
   let best = 0, bestLast = 0, half = 0, knew = 0, both = 0, tricked = 0, trickedLast = 0, least = 0, top = 0, starsBy = { land: 0, sectors: 0, wonders: 0, goal: 0 }, ratio = 0;
   const sum = { rounds: 0, broke: 0, taken: 0, small: 0, clash: 0, alone: 0, claims: 0, fullM: 0, fullS: 0, e: 0, m: 0, s: 0 }, built: Record<string, number> = {}, goals: Record<string, [number, number]> = {}, ideas: Record<string, [number, number]> = {};
+  /** The results after so many campaigns. */
+  const show = (done: number): string => {
+    const all = starsBy.land + starsBy.sectors + starsBy.wonders + starsBy.goal, R = sum.rounds;
+    return [`${n} empires, ${done} campaigns of ${chapters ?? 4} chapters ${rest.join(" ")} (${((Date.now() - t0) / 1000).toFixed(0)} s)`,
+      `  best game player: Emperor ${pc(best / done)}, finale ${pc(bestLast / done)} (chance ${pc(1 / n)}) | leader halfway wins ${pc(half / Math.max(1, knew))} | both winners the same ${pc(both / done)} | second has ${pc(ratio / done)} of the stars of the first`,
+      `  systems at the end ${f1(least / done)} to ${f1(top / done)} | below 9 systems ${pc(sum.small / R)} of the time | broke ${(sum.broke / done / n).toFixed(1)} times each | taken from others ${f1(sum.taken / R)} per round | claims on others ${pc(sum.alone / sum.claims)}, two want the same ${pc(sum.clash / sum.claims)}`,
+      `  stock: energy ${f1(sum.e / R)}, minerals ${f1(sum.m / R)} (full ${pc(sum.fullM / R)}), science ${f1(sum.s / R)} (full ${pc(sum.fullS / R)})`,
+      `  each: ${Object.entries(built).map(([k, v]) => `${k} ${f1(v / done)}`).join(", ")}`,
+      `  stars from: ${(["land", "sectors", "wonders", "goal"] as const).map((k) => `${k} ${pc(starsBy[k] / all)}`).join(", ")} | goals: ${Object.entries(goals).map(([k, v]) => `${k} ${pc(v[1] / v[0])}`).join(", ")}`,
+      `  ideas, share of owners who win: ${Object.keys(IDEAS).filter((k) => ideas[k]).map((k) => `${k} ${pc(ideas[k][1] / ideas[k][0])}`).join(", ")}`,
+      trick ? `  TRICK ${trick}: Emperor ${pc(tricked / done)}, finale ${pc(trickedLast / done)}` : ""].filter(Boolean).join("\n");
+  };
   for (let g = 0; g < games; g++) {
+    if (g && due()) console.log(`${g} of ${games} campaigns, so far:\n${show(g)}\n`);
     const r = playCampaign({ empires: n, seed: seed + g, set: tune as never, chapters, skill, tricks: trick ? [trick] : undefined, each: (sim) => { if (sim.got && sim.camp!.state.turn === 1) for (const q of sim.got) for (const k of ["land", "sectors", "wonders", "goal"] as const) starsBy[k] += q[k]; } });
     if (r.emperor === r.best) best++;
     if (r.standing === r.best) bestLast++;
@@ -81,20 +95,12 @@ if (process.argv[1]?.endsWith("training/campaign.ts")) {
     if (r.emperor === r.standing) both++;
     if (r.of(r.emperor) === 0) tricked++;
     if (r.of(r.standing) === 0) trickedLast++;
-    least += Math.min(...r.systems) / games; top += Math.max(...r.systems) / games;
-    const sorted = [...r.stars].sort((a, b) => b - a); ratio += sorted[1] / sorted[0] / games;
+    least += Math.min(...r.systems); top += Math.max(...r.systems);
+    const sorted = [...r.stars].sort((a, b) => b - a); ratio += sorted[1] / sorted[0];
     r.sim.camp!.state.empires.forEach((e, i) => e.ideas.forEach((d) => { const v = (ideas[d] ??= [0, 0]); v[0]++; if (i === r.emperor) v[1]++; }));
-    for (const [k, v] of Object.entries(r.count.built)) built[k] = (built[k] ?? 0) + v / games / n;
+    for (const [k, v] of Object.entries(r.count.built)) built[k] = (built[k] ?? 0) + v / n;
     for (const [k, v] of Object.entries(r.goals)) { const q = (goals[k] ??= [0, 0]); q[0] += v[0]; q[1] += v[1]; }
     const q = r.count; sum.rounds += q.rounds; sum.broke += q.broke; sum.taken += q.taken; sum.small += q.small; sum.clash += q.clash; sum.alone += q.alone; sum.claims += q.claims; sum.fullM += q.full.minerals; sum.fullS += q.full.science; sum.e += q.stock.energy; sum.m += q.stock.minerals; sum.s += q.stock.science;
   }
-  const all = starsBy.land + starsBy.sectors + starsBy.wonders + starsBy.goal, R = sum.rounds;
-  console.log([`${n} empires, ${games} campaigns of ${chapters ?? 4} chapters ${rest.join(" ")} (${((Date.now() - t0) / 1000).toFixed(0)} s)`,
-    `  best game player: Emperor ${pc(best / games)}, finale ${pc(bestLast / games)} (chance ${pc(1 / n)}) | leader halfway wins ${pc(half / Math.max(1, knew))} | both winners the same ${pc(both / games)} | second has ${pc(ratio)} of the stars of the first`,
-    `  systems at the end ${f1(least)} to ${f1(top)} | below 9 systems ${pc(sum.small / R)} of the time | broke ${(sum.broke / games / n).toFixed(1)} times each | taken from others ${f1(sum.taken / R)} per round | claims on others ${pc(sum.alone / sum.claims)}, two want the same ${pc(sum.clash / sum.claims)}`,
-    `  stock: energy ${f1(sum.e / R)}, minerals ${f1(sum.m / R)} (full ${pc(sum.fullM / R)}), science ${f1(sum.s / R)} (full ${pc(sum.fullS / R)})`,
-    `  each: ${Object.entries(built).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", ")}`,
-    `  stars from: ${(["land", "sectors", "wonders", "goal"] as const).map((k) => `${k} ${pc(starsBy[k] / all)}`).join(", ")} | goals: ${Object.entries(goals).map(([k, v]) => `${k} ${pc(v[1] / v[0])}`).join(", ")}`,
-    `  ideas, share of owners who win: ${Object.keys(IDEAS).filter((k) => ideas[k]).map((k) => `${k} ${pc(ideas[k][1] / ideas[k][0])}`).join(", ")}`,
-    trick ? `  TRICK ${trick}: Emperor ${pc(tricked / games)}, finale ${pc(trickedLast / games)}` : ""].filter(Boolean).join("\n"));
+  console.log(show(games));
 }

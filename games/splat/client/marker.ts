@@ -117,9 +117,30 @@ export function buildMarker(w: WeaponDef | undefined, paint: string, gold = fals
   return { geometry: p.geometry(), tip, hopper, round, sight, front, spin };
 }
 
+/** Where things are on a bow: how far forward the grip is, how high the arrow lies and how far next to it, where the string is at rest, and how far it can go back. */
+export const BOW = { grip: 0.08, arrow: 0.1, side: 0.042, rest: -0.1, pull: 0.46, end: 0.62 } as const;
+function bowFrame(p: Parts, main: string, paint: string): Parts {
+  p.tube([[0, BOW.end, BOW.rest], [0, 0.5, 0.06], [0, 0.26, 0.13], [0, 0.0, BOW.grip], [0, -0.26, 0.13], [0, -0.5, 0.06], [0, -BOW.end, BOW.rest]], 0.026, "gloss", main, 34, 10).add(bevel(0.06, 0.24, 0.075, 0.02), "rubber", BLACK, 0, -0.03, BOW.grip);
+  for (const s of [-1, 1]) p.add(BALL, "gloss", paint, 0, s * BOW.end, BOW.rest, 0, 0, 0, 0.034, 0.034, 0.034);
+  return p;
+}
+/** Two straight pieces, from both ends to the hand. */
+function bowString(p: Parts, z: number, draw: number): Parts {
+  for (const s of [-1, 1]) { const y = s * BOW.end - BOW.arrow, l = Math.hypot(y, draw * BOW.pull); p.add(puck(0.007, l, 0.001, 6), "cloth", "#ffffff", 0, BOW.arrow + y / 2, z - (draw * BOW.pull) / 2, Math.atan2(draw * BOW.pull, y)); }
+  return p;
+}
+/** A brush, dipped in paint. The string holds it at `z`. */
+function bowArrow(p: Parts, paint: string, z: number, x = 0, y: number = BOW.arrow): Parts {
+  p.add(puck(0.013, 0.76, 0.005, 10), "plastic", "#c98f55", x, y, z + 0.38, FLAT).add(puck(0.024, 0.08, 0.008, 12), "metal", STEEL, x, y, z + 0.78, FLAT).add(BALL, "paint", paint, x, y, z + 0.87, 0, 0, 0, 0.034, 0.034, 0.09);
+  for (let i = 0; i < 3; i++) p.add(bevel(0.004, 0.05, 0.11, 0.001), "plastic", paint, x + Math.sin(i * 2.094) * 0.028, y + Math.cos(i * 2.094) * 0.028, z + 0.09, 0, 0, -i * 2.094);
+  return p;
+}
+/** The parts of a bow that move. The string goes back over `BOW.pull`, times its scale, and the arrow starts at 0 where the string holds it. */
+export const buildBow = (w: WeaponDef, paint: string): { frame: THREE.BufferGeometry; string: THREE.BufferGeometry; arrow: THREE.BufferGeometry } => ({ frame: bowFrame(new Parts(), w.color, paint).geometry(), string: bowString(new Parts(), 0, 1).geometry(), arrow: bowArrow(new Parts(), paint, 0, 0, 0).geometry() });
+
 /** What is not a gun: a brush, a roller, a bow or a can. The hand holds it at the middle, just like a marker. */
 function buildTool(w: WeaponDef, paint: string): Marker {
-  const p = new Parts(), main = w.color, wood = "#c98f55", tip = new THREE.Vector3(0, 0.12, 0.9), front = new THREE.Vector3(0, -0.02, 0.34); let sight = 0.34;
+  const p = new Parts(), main = w.color, tip = new THREE.Vector3(0, 0.12, 0.9), front = new THREE.Vector3(0, -0.02, 0.34); let sight = 0.34;
   if (w.look === "brush") {
     p.add(puck(0.034, 0.95, 0.016, 14), "gloss", main, 0, 0.02, 0.12, FLAT).add(puck(0.037, 0.2, 0.014, 14), "rubber", BLACK, 0, 0.02, 0.02, FLAT).add(BALL, "gloss", main, 0, 0.02, -0.36, 0, 0, 0, 0.042, 0.042, 0.05);
     p.add(bevel(0.24, 0.1, 0.16, 0.025), "metal", STEEL, 0, 0.02, 0.66).add(bevel(0.25, 0.025, 0.03, 0.008), "metal", GREY, 0, 0.068, 0.64);
@@ -132,11 +153,8 @@ function buildTool(w: WeaponDef, paint: string): Marker {
     for (let i = 0; i < 4; i++) p.add(BALL, "paint", paint, -0.13 + i * 0.09, -0.11 - (i % 2) * 0.03, 0.78, 0, 0, 0, 0.018, 0.04 + (i % 3) * 0.012, 0.018);
     tip.set(0, 0, 0.9);
   } else if (w.look === "bow") {
-    p.tube([[0, 0.62, -0.1], [0, 0.5, 0.06], [0, 0.26, 0.13], [0, 0.0, 0.08], [0, -0.26, 0.13], [0, -0.5, 0.06], [0, -0.62, -0.1]], 0.026, "gloss", main, 34, 10).add(bevel(0.06, 0.22, 0.075, 0.02), "rubber", BLACK, 0, 0, 0.08);
-    for (const s of [-1, 1]) p.add(BALL, "gloss", paint, 0, s * 0.62, -0.1, 0, 0, 0, 0.034, 0.034, 0.034).tube([[0, s * 0.62, -0.1], [0, s * 0.3, -0.17], [0, 0.13 * Math.max(0, s), -0.22]], 0.006, "cloth", "#ffffff", 8, 5);
-    // The arrow is a brush, dipped in paint.
-    p.add(puck(0.013, 0.84, 0.005, 10), "plastic", wood, 0, 0.13, 0.2, FLAT).add(puck(0.024, 0.08, 0.008, 12), "metal", STEEL, 0, 0.13, 0.64, FLAT).add(BALL, "paint", paint, 0, 0.13, 0.73, 0, 0, 0, 0.032, 0.032, 0.085);
-    for (let i = 0; i < 3; i++) p.add(bevel(0.004, 0.05, 0.11, 0.001), "plastic", paint, Math.sin(i * 2.094) * 0.028, 0.13 + Math.cos(i * 2.094) * 0.028, -0.14, 0, 0, -i * 2.094);
+    // One picture of all of it, with the string a bit back. Whoever holds it has the parts, see `Bow`.
+    bowFrame(p, main, paint); bowString(p, BOW.rest, 0.3); bowArrow(p, paint, BOW.rest - 0.3 * BOW.pull);
     tip.set(0, 0.13, 0.8); front.set(0, 0.13, -0.16); sight = 0.24;
   } else {
     p.add(puck(0.19, 0.4, 0.02, 28), "metal", STEEL, 0, 0.12, 0.24).add(puck(0.194, 0.24, 0.006, 28), "gloss", main, 0, 0.11, 0.24).add(puck(0.196, 0.06, 0.004, 28), "gloss", "#ffffff", 0, 0.11, 0.24).add(RING(0.19, 0.014), "metal", GREY, 0, 0.325, 0.24, FLAT).add(puck(0.175, 0.03, 0.008, 26), "paint", paint, 0, 0.325, 0.24);

@@ -12,7 +12,7 @@ const DT = 1 / 60, FLAT = Array<string>(9).fill("................");
 /** People on an empty field, in a mode that has begun. They only do what the test says. */
 function setup(mode: string, ids: string[], tune: (c: Content) => void = () => {}, rows = FLAT) {
   const fx: Fx[] = [], content = defaultContent();
-  content.levels.test = { ...content.levels.towers, map: rows.join("\n"), mirror: false };
+  content.levels.test = { ...content.levels.speedball, map: rows.join("\n"), mirror: false };
   content.world.main.spawnShield = 0; content.world.main.respawnDelay = content.modes[mode].respawnDelay = 1; content.modes[mode].countdown = 0;
   tune(content);
   const sim = new PaintSim({ content, emit: (f) => fx.push(f), rng: rngFrom(2) }), s = sim.state;
@@ -104,7 +104,7 @@ describe("Checkpoints", () => {
   test("they lie just as far from both teams on every field", () => {
     for (const [name, level] of Object.entries(defaultContent().levels)) for (const n of [3, 5]) {
       const f = fieldOf(level), spots = zoneSpots(f, n); expect(spots.length, name).toBe(n);
-      for (const s of spots) expect(spots.some((o) => Math.hypot(o.x + s.x, o.y + s.y) < 0.1), `${name}: ${JSON.stringify(spots)}`).toBe(true);
+      for (const s of spots) expect(spots.some((o) => Math.hypot(o.x + s.x, f.flip ? o.y - s.y : o.y + s.y) < 0.1), `${name}: ${JSON.stringify(spots)}`).toBe(true);
     }
   });
   test("the hot spot moves, and only gives points to who is there alone", () => {
@@ -153,7 +153,7 @@ describe("Big Battle", () => {
 
 test("the last bots play every mode to its end on every field that fits", () => {
   const modes = Object.entries(defaultContent().modes).filter(([, m]) => m.goal !== "splats");
-  for (const [mode, m] of modes) for (const level of m.level ? [] : ["dock", "works"]) {
+  for (const [mode, m] of modes) for (const level of m.level ? [] : ["dock", "terminal"]) {
     const content = defaultContent(), done: string[] = []; content.modes[mode].countdown = 0;
     const sim = new PaintSim({ content, rng: rngFrom(5) }); sim.onResult = (r) => { done.push(mode); expect(r.players.length).toBe(8); expect(Math.min(...r.players.map((p) => p.place))).toBe(1); };
     sim.toLobby(); sim.setMode(mode); sim.setLevel(level); sim.setBots(8); sim.startMatch();

@@ -2,7 +2,7 @@
 const BINDS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   Space: "jump", ShiftLeft: "dash", KeyE: "barrier", KeyQ: "b", KeyR: "reload",
-  KeyZ: "use1", KeyX: "use2", KeyG: "use3",
+  KeyZ: "use1", KeyX: "use2", KeyG: "use3", KeyB: "use4", KeyN: "use5",
 };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const BUTTONS = ["a", "barrier", "zoom"];

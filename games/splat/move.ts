@@ -1,13 +1,21 @@
 import { castRay, makeSolid, pushOut, topAt, type Solid } from "./solids.ts";
-import type { Command, PaintState } from "./schema.ts";
+import { IDLE, type Command, type PaintState } from "./schema.ts";
 import type { ClassDef, Entry } from "./spec.ts";
 
 /** How big a paintball and a grenade are. */
 export const BALL_R = 0.09, GRENADE_R = 0.18;
 
 export const TALL = 1.6, SMALL = 1.05;
-export const tallness = (p: { duck: number }) => TALL + (SMALL - TALL) * p.duck;
-export const eyeHeight = (p: { duck: number }) => tallness(p) - 0.2;
+/** What somebody does instead of walking: they steer a missile, or shoot from a helicopter. Their body stands there. */
+export const RIDE = { none: 0, missile: 1, heli: 2 } as const;
+/** How high and wide a helicopter is. Its place is where its skids are. */
+export const HELI_TALL = 2, HELI_R = 1.35;
+/** Its gun hangs below it, so nothing of it is in your view. */
+export const HELI_EYE = -0.1;
+export const heliSolid = (h: { x: number; y: number; z: number }): Solid => makeSolid({ kind: "can", x: h.x, y: h.y, z0: h.z, z1: h.z + HELI_TALL, w: HELI_R * 2 });
+type Tall = { duck: number };
+export const tallness = (p: Tall) => TALL + (SMALL - TALL) * p.duck;
+export const eyeHeight = (p: Tall) => tallness(p) - 0.2;
 
 type Leaning = { x: number; y: number; z: number; aim: number; duck: number; lean: number };
 /** Where your eyes are, and where your paint leaves from. */
@@ -22,7 +30,7 @@ export function bodyOf(p: Leaning, radius: number): Solid[] {
 
 export interface Mover {
   x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number; pitch: number; duck: number; zoom: number; lean: number; air: number; slide: number;
-  dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean;
+  dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean; ride: number;
 }
 /** A placed bunker as a shape. `id` tells the server which one was hit. */
 export type BunkerSolid = Solid & { id?: string };
@@ -63,6 +71,8 @@ export function floorAt(solids: readonly Solid[], x: number, y: number, z: numbe
  */
 export function stepPlayer(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number): void {
   if (!p.alive) return;
+  // Your body stays where it is and as it is, also when it was behind something low.
+  if (p.ride) cmd = { ...IDLE, aim: p.aim, pitch: p.pitch, duck: p.duck > 0.5 };
   walk(p, cmd, C, world, dt);
   if (!world.frozen) lean(p, cmd, world, dt);
 }

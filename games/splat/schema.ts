@@ -35,6 +35,7 @@ export const Player = schema({
   boost: t.boolean().default(false), // picked up a Paint Drop
   extra: t.uint8().default(0), // grenades that need no waiting
   gold: t.boolean().default(false),
+  ride: t.uint8().default(0), // RIDE in move.ts
   // For the end of the match
   painted: t.uint16().default(0), // marks on the place
   far: t.uint16().default(0), // the longest splat, in units
@@ -44,7 +45,7 @@ export const Player = schema({
   lives: t.uint8().default(0), // only counts where you have a few
 }, "PaintPlayer");
 export type Player = SchemaType<typeof Player>;
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "slide", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
+export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "slide", "dashT", "dashX", "dashY", "dashCd", "alive", "ride"] as const;
 
 /** Only the start is synced; both sides compute the same curve from it. */
 export const Ball = schema({
@@ -62,9 +63,9 @@ export const Bunker = schema({
 }, "Bunker");
 export type Bunker = SchemaType<typeof Bunker>;
 
-/** Lies still after `fall` seconds, for `life` seconds. */
+/** Lies still after `fall` seconds, for `life` seconds. The first `hold` of those it is only for its owner. */
 export const Crate = schema({
-  x: t.float32(), y: t.float32(), z: t.float32(), fall: t.float32(), life: t.float32(), owner: t.string(), // nobody owns the golden marker
+  x: t.float32(), y: t.float32(), z: t.float32(), fall: t.float32(), life: t.float32(), hold: t.float32().default(0), owner: t.string(), // nobody owns the golden marker
 }, "Crate");
 export type Crate = SchemaType<typeof Crate>;
 export const Turret = schema({
@@ -76,6 +77,18 @@ export const Strike = schema({
   x: t.float32(), y: t.float32(), a: t.float32(), len: t.float32(), wide: t.float32(), t: t.float32(), owner: t.string(),
 }, "Strike");
 export type Strike = SchemaType<typeof Strike>;
+
+/** Somebody steers it down. The key is who, so everybody has at most one. */
+export const Missile = schema({
+  x: t.float32(), y: t.float32(), z: t.float32(), aim: t.float32(), pitch: t.float32(), fast: t.boolean(),
+}, "Missile");
+export type Missile = SchemaType<typeof Missile>;
+
+/** Flies around the field by itself while somebody shoots from it. The key is who. `turn` is how far around it is, `aim` and `pitch` are its gun. */
+export const Heli = schema({
+  x: t.float32(), y: t.float32(), z: t.float32(), mx: t.float32().default(0), my: t.float32().default(0), turn: t.float32(), aim: t.float32(), pitch: t.float32(), hp: t.float32(), maxHp: t.float32(), left: t.float32(),
+}, "Heli");
+export type Heli = SchemaType<typeof Heli>;
 
 /** A checkpoint or hot spot. `take` goes from 0 to 1 while the team `by` paints it. */
 export const Zone = schema({
@@ -94,7 +107,7 @@ export const Tag = schema({
 export type Tag = SchemaType<typeof Tag>;
 
 export const PaintState = schema({
-  ...matchFields({ mode: "splatrace", level: "towers", bots: 5 }),
+  ...matchFields({ mode: "splatrace", level: "street", bots: 5 }),
   players: t.map(Player),
   bullets: t.map(Ball),
   bombs: t.map(Grenade),
@@ -102,6 +115,8 @@ export const PaintState = schema({
   crates: t.map(Crate),
   turrets: t.map(Turret),
   strikes: t.map(Strike),
+  missiles: t.map(Missile),
+  helis: t.map(Heli),
   leader: t.string().default(""), // who wears the crown
   nukeBy: t.string().default(""), // who called it
   nukeT: t.float32().default(0), // seconds since then
@@ -139,7 +154,7 @@ export type Fx =
   | { k: "shot"; id: string; w: string }
   | { k: "splat"; x: number; y: number; z: number; nx: number; ny: number; nz: number; by: string; s: number }
   | { k: "blocked"; id: string; by: string }
-  | { k: "hit"; x: number; y: number; z: number; a: number; id: string; by: string; damage: number; head: boolean }
+  | { k: "hit"; x: number; y: number; z: number; a: number; id: string; by: string; damage: number; head: boolean; air?: boolean } // `air`: not them but their helicopter
   | { k: "out"; x: number; y: number; z: number; id: string; by: string; w: string }
   | { k: "boom"; x: number; y: number; z: number; r: number; by: string }
   | { k: "bounce"; x: number; y: number; z: number }
@@ -153,7 +168,8 @@ export type Fx =
   | { k: "earned" | "called"; id: string; r: Reward }
   | { k: "prize"; x: number; y: number; z: number } // a golden marker is on its way
   | { k: "crown"; id: string; from: string } // the crown was splatted
-  | { k: "denied"; id: string }
+  | { k: "denied"; id: string; why: "" | "flag" | "sky" }
+  | { k: "crash"; id: string; by: string; x: number; y: number; z: number } // a helicopter was shot down
   | { k: "pickup"; id: string; x: number; y: number; z: number; by: string }
   | { k: "nuke"; id: string }
   | { k: "gun"; id: string; up: boolean } // another gun in Gun Game

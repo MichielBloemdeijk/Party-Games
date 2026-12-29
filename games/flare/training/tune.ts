@@ -19,7 +19,7 @@ export const points = (r: Result, n: number, players: number): number => ((r.win
 export async function tune(pool: Pool, start: Mind, rivals: Fighter[], opts: { generations: number; copies?: number; matches?: number; seed?: number; plans?: number; /** Numbers that stay as they are. */ fixed?: (keyof Mind)[]; /** Changes the settings of the game. */ change?: Change; log?: (s: string) => void }): Promise<Mind> {
   const { generations, copies = 24, matches = 60, seed = 1, plans = 1, fixed = [], change, log = () => {} } = opts, rng = rngFrom(seed * 7919), hall: Mind[] = [start];
   const bell = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(Math.PI * 2 * rng()), keys = KEYS(start), spread = Object.fromEntries(keys.map((k) => [k, 0.35])) as Record<keyof Mind, number>;
-  const content = change && changed(change);
+  const content = change && changed(change), round = (m: Mind) => Object.fromEntries(keys.map((k) => [k, Number(m[k].toPrecision(3))])) as unknown as Mind;
   let mean = { ...start };
   for (let g = 0; g < generations; g++) {
     const minds = Array.from({ length: copies }, (_, n) => {
@@ -44,7 +44,9 @@ export async function tune(pool: Pool, start: Mind, rivals: Fighter[], opts: { g
     }
     log(`${g + 1}: center ${score[0].toFixed(3)}, best ${score[order[0]].toFixed(3)}, average ${(score.reduce((a, b) => a + b) / copies).toFixed(3)}`);
     mean = next;
+    // Whoever stops halfway still has these.
+    log(`   so far: ${JSON.stringify(round(mean))}`);
     if (g % 3 === 2) hall.push({ ...mean });
   }
-  return Object.fromEntries(keys.map((k) => [k, Number(mean[k].toPrecision(3))])) as unknown as Mind;
+  return round(mean);
 }

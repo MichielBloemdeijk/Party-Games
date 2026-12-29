@@ -13,6 +13,7 @@ import { defaultContent as flareContent } from "../games/flare/library.ts";
 import { prizes, type Story } from "../games/war/story.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { PlayerResult } from "../core/shared/result.ts";
+import { longRun } from "../core/arena/progress.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { playerId } from "../core/server/player.ts";
@@ -30,8 +31,12 @@ const HELP = `npm run playthrough [wars] [anything below, in any order]
   people=4      how many of the players act like people: they build, trade, write laws, walk away and come back
   bots=4        how many are bots
   seed=1        the first war has this number, the next one a number higher. The same number is always the same war
+  threads=4     use only so many processor cores. Normally it takes three quarters of them
   log           tell what happens, step by step. Handy with one war
-  save=folder   keep how the last war ended. Start the games with SAVE_DIR=folder to look at it. The code TESTS-ANN22 makes you the first person, TESTS-BEN22 the second`;
+  save=folder   keep how the last war ended. Start the games with SAVE_DIR=folder to look at it. The code TESTS-ANN22 makes you the first person, TESTS-BEN22 the second
+
+It says how far it is, and shows the results so far after half a minute, then up to every two minutes, and when you stop it.
+Stop it whenever you like: the same command goes on from there. With log or save it starts again.`;
 
 /** A whole war, from the lobby to the winner. */
 function playWar(job: Job): Outcome {
@@ -173,49 +178,54 @@ if (!isMainThread && parentPort) {
 } else {
   const words = process.argv.slice(2), opt: Record<string, string> = {};
   for (const w of words) {
-    const [, name, value] = /^(mode|level|people|bots|seed|save)=(.+)$/.exec(w) ?? [];
+    const [, name, value] = /^(mode|level|people|bots|seed|save|threads)=(.+)$/.exec(w) ?? [];
     if (/^\d+$/.test(w)) opt.wars = w; else if (w === "log" || w === "campaign") opt[w] = "yes"; else if (name) opt[name] = value; else { console.log(HELP); process.exit(/help$/.test(w) ? 0 : 1); }
   }
   const only = !!opt.campaign, c = only ? flareContent() : defaultContent(), mode = opt.mode ?? (only ? "evening" : "every"), level = opt.level ?? Object.keys(c.levels)[0];
   if (!c.modes[mode] || !c.levels[level] || (only && !(c.modes[mode] as { chapters?: number }).chapters)) { console.log(HELP); process.exit(1); }
-  const count = Number(opt.wars ?? (only ? 8 : 24)), first = Number(opt.seed ?? 1), extra = words.every((w) => /^\d+$/.test(w)) ? Math.floor(count / 6) : 0;
+  const count = Number(opt.wars ?? (only ? 8 : 24)), first = Number(opt.seed ?? 1), extra = words.every((w) => /^(threads=)?\d+$/.test(w)) ? Math.floor(count / 6) : 0;
   const jobs = Array.from({ length: count }, (_, i): Job => ({ seed: first + i, mode, level, people: Number(opt.people ?? 4), bots: Number(opt.bots ?? 4), log: !!opt.log, save: i === count - 1 ? opt.save : undefined, campaign: only }));
   // These take longest, so they go first.
   jobs.unshift(...Array.from({ length: extra }, (_, i): Job => ({ seed: i + 1, mode: "evening", level: "", people: 4, bots: 4, log: false, campaign: true })));
-  const began = performance.now(), all: Outcome[] = [], size = Math.min(jobs.length, Math.max(1, Math.floor(availableParallelism() * 0.75)));
-  await new Promise<void>((done, fail) => {
-    let next = 0;
-    for (let i = 0; i < size; i++) {
+  const began = performance.now(), size = Math.max(1, Math.floor(Number(opt.threads) || availableParallelism() * 0.75));
+  const play = (list: Job[], each: (n: number, o: Outcome) => void) => new Promise<Outcome[]>((ok, fail) => {
+    const all: Outcome[] = [];
+    let next = 0, done = 0;
+    for (let i = 0; i < Math.min(size, list.length); i++) {
+      let n = -1;
       const w = new Worker(new URL(import.meta.url));
       w.on("error", fail);
       w.on("message", (m: Outcome | "ready") => {
-        if (m !== "ready") { all.push(m); for (const l of m.log) console.log(l); if (all.length === jobs.length) done(); }
-        if (next < jobs.length) w.postMessage(jobs[next++]); else void w.terminate();
+        if (m !== "ready") { all[n] = m; for (const l of m.log) console.log(l); each(n, m); if (++done === list.length) ok(all); }
+        if (next < list.length) w.postMessage(list[n = next++]); else void w.terminate();
       });
     }
   });
-  const sum = (list: number[]) => list.reduce((a, b) => a + b, 0), took = (performance.now() - began) / 1000, n = (v: number, d = 0) => v.toFixed(d).padStart(6);
-  const report = (what: string, name: string, list: Outcome[]): number => {
-    const wars = list.length, seconds = sum(list.map((o) => o.seconds));
+  const sum = (list: number[]) => list.reduce((a, b) => a + b, 0), n = (v: number, d = 0) => v.toFixed(d).padStart(6);
+  const report = (what: string, name: string, list: Outcome[]): string => {
+    const lines: string[] = [], tell = (...parts: string[]) => lines.push(parts.join(" ")), took = (performance.now() - began) / 1000, wars = list.length, seconds = sum(list.map((o) => o.seconds));
     const games = new Map<string, Played[]>();
     for (const g of list.flatMap((o) => o.games)) games.set(g.game, [...(games.get(g.game) ?? []), g]);
-    console.log(`\n${wars} ${what} (${name}), ${(seconds / 3600).toFixed(1)} hours of play in ${took.toFixed(0)} seconds. One is ${Math.round(seconds / 60 / wars)} minutes for people, and took ${(sum(list.map((o) => o.took)) / wars / 1000).toFixed(1)} seconds here.\n`);
-    console.log("game                        played  seconds  longest  with a law");
-    for (const [g, rows] of [...games].sort()) console.log(g.padEnd(26), n(rows.length), " ", n(sum(rows.map((x) => x.seconds)) / rows.length), " ", n(Math.max(...rows.map((x) => x.seconds))), "    ", n(rows.filter((x) => x.laws.length).length));
-    console.log(`\nminutes for each: ${Object.entries(list.reduce((a, o) => { for (const [k, v] of Object.entries(o.stages)) a[k] = (a[k] ?? 0) + v / 60 / wars; return a; }, {} as Record<string, number>)).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", ")}`);
+    tell(`\n${wars} ${what} (${name}), ${(seconds / 3600).toFixed(1)} hours of play in ${took.toFixed(0)} seconds. One is ${Math.round(seconds / 60 / wars)} minutes for people, and took ${(sum(list.map((o) => o.took)) / wars / 1000).toFixed(1)} seconds here.\n`);
+    tell("game                        played  seconds  longest  with a law");
+    for (const [g, rows] of [...games].sort()) tell(g.padEnd(26), n(rows.length), " ", n(sum(rows.map((x) => x.seconds)) / rows.length), " ", n(Math.max(...rows.map((x) => x.seconds))), "    ", n(rows.filter((x) => x.laws.length).length));
+    tell(`\nminutes for each: ${Object.entries(list.reduce((a, o) => { for (const [k, v] of Object.entries(o.stages)) a[k] = (a[k] ?? 0) + v / 60 / wars; return a; }, {} as Record<string, number>)).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", ")}`);
     const orders: Record<string, [number, number]> = {};
     for (const o of list) for (const [k, [a, b]] of Object.entries(o.orders)) { const x = (orders[k] ??= [0, 0]); x[0] += a; x[1] += b; }
-    console.log(`orders done/refused: ${Object.entries(orders).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}`);
-    console.log(`restarts of the server: ${sum(list.map((o) => o.restarts))}, parts of wonders: ${sum(list.map((o) => o.wonder))}, brought by ships: ${sum(list.map((o) => o.gifts))}`);
+    tell(`orders done/refused: ${Object.entries(orders).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}`);
+    tell(`restarts of the server: ${sum(list.map((o) => o.restarts))}, parts of wonders: ${sum(list.map((o) => o.wonder))}, brought by ships: ${sum(list.map((o) => o.gifts))}`);
     const won: Record<string, number> = {};
     for (const p of list.flatMap((o) => o.prizes)) won[p.title] = (won[p.title] ?? 0) + 1;
-    console.log(`prizes: ${Object.entries(won).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}. The end is at most ${Math.round(Math.max(...list.map((o) => o.size)) / 1000)} kB`);
+    tell(`prizes: ${Object.entries(won).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")}. The end is at most ${Math.round(Math.max(...list.map((o) => o.size)) / 1000)} kB`);
     const broken = list.filter((o) => o.wrong.length).sort((a, b) => a.seed - b.seed);
-    for (const o of broken) console.log(`\nNumber ${o.seed} of the ${what} (npm run playthrough 1 ${o.campaign ? "campaign " : ""}seed=${o.seed} log):\n  ${o.wrong.join("\n  ")}`);
-    console.log(broken.length ? `\n${broken.length} of ${wars} ${what} had something wrong` : `\nAll ${wars} ${what} went well`);
-    return broken.length;
+    for (const o of broken) tell(`\nNumber ${o.seed} of the ${what} (npm run playthrough 1 ${o.campaign ? "campaign " : ""}seed=${o.seed} log):\n  ${o.wrong.join("\n  ")}`);
+    tell(broken.length ? `\n${broken.length} of ${wars} ${what} had something wrong` : `\nAll ${wars} ${what} went well`);
+    return lines.join("\n");
   };
-  const wrong = [["wars", c.modes[mode].name, all.filter((o) => !o.campaign)], ["campaigns", only ? c.modes[mode].name : flareContent().modes.evening.name, all.filter((o) => o.campaign)]] as [string, string, Outcome[]][];
-  const broken = wrong.filter(([, , l]) => l.length).map(([what, name, l]) => report(what, name, l));
-  process.exit(sum(broken) ? 1 : 0);
+  const show = (all: Outcome[]) => ([["wars", c.modes[mode].name, all.filter((o) => !o.campaign)], ["campaigns", only ? c.modes[mode].name : flareContent().modes.evening.name, all.filter((o) => o.campaign)]] as [string, string, Outcome[]][])
+    .filter(([, , l]) => l.length).map(([what, name, l]) => report(what, name, l)).join("\n");
+  // Every game takes part, so a change to any of them means playing again.
+  const all = await longRun<Job, Outcome>("war", jobs, { play, show: (_, l) => show(l), code: ["games", "core/server", "scripts"], fresh: !!(opt.log || opt.save), what: only ? "campaigns" : extra ? "wars and campaigns" : "wars" });
+  console.log(show(all));
+  process.exit(all.some((o) => o.wrong.length) ? 1 : 0);
 }

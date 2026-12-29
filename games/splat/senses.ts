@@ -1,5 +1,5 @@
-import { eyeOf, tallness } from "./move.ts";
-import type { Player } from "./schema.ts";
+import { HELI_EYE, HELI_TALL, eyeHeight, eyeOf, tallness } from "./move.ts";
+import type { Heli, Player } from "./schema.ts";
 import type { PaintSim } from "./sim.ts";
 import type { Entry } from "./spec.ts";
 import { viewOf, type Terrain } from "./terrain.ts";
@@ -40,6 +40,12 @@ export interface Senses {
 }
 export const newSenses = (): Senses => ({ contacts: new Map(), viewed: new Float32Array(0), heat: new Float32Array(0), nextView: 0, alarm: null, heard: -1, pinged: -99 });
 
+/** Where somebody looks from: their own eyes, or a helicopter. */
+export type Eyes = Pick<Player, "x" | "y" | "z" | "mx" | "my" | "aim" | "pitch" | "duck" | "zoom" | "lean" | "air" | "a">;
+export const aloft = (p: Player, h: Heli): Eyes => ({ x: h.x, y: h.y, z: h.z + HELI_EYE - eyeHeight({ duck: 0 }), mx: h.mx, my: h.my, aim: h.aim, pitch: h.pitch, duck: 0, zoom: 0, lean: 0, air: 0, a: p.a });
+/** A helicopter is a contact of its own, next to whoever called it. */
+const SKY = "heli ";
+
 /** Half the width of a normal screen. */
 const WIDE = Math.tan((56 * Math.PI) / 180);
 /** How far a noise reaches, as in client/view.ts. There is no left or right in it, so only the distance is known. */
@@ -47,22 +53,21 @@ const LOUD: Record<string, number> = { shot: 32, throw: 14, dash: 14 };
 export const turnTo = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** How far somebody is from the middle of the screen: 0 in the middle, 1 at the edge, more is out of view. */
-const offCentre = (sim: PaintSim, p: Player, x: number, y: number): number => {
+const offCentre = (sim: PaintSim, p: Eyes, x: number, y: number): number => {
   const a = Math.abs(turnTo(p.aim, Math.atan2(y - p.y, x - p.x))), zoom = 1 + ((sim.content.weapons[p.a.weapon]?.zoom ?? 1) - 1) * p.zoom;
   return a > 1.4 ? 9 : (Math.tan(a) * zoom) / WIDE;
 };
 
-export function sense(sim: PaintSim, id: string, p: Player, s: Senses, B: Entry<"bots">, t: Terrain, me: number, dt: number): void {
-  const now = sim.time, eye = eyeOf(p);
+export function sense(sim: PaintSim, id: string, p: Player, s: Senses, B: Entry<"bots">, t: Terrain, me: number, dt: number, from: Eyes = p): void {
+  const now = sim.time, eye = eyeOf(from);
   if (s.viewed.length !== t.n) { s.viewed = new Float32Array(t.n).fill(-30); s.heat = new Float32Array(t.n); s.contacts.clear(); }
 
-  for (const [oid, o] of sim.state.players) {
-    if (oid === id || sim.sameTeam(p, o)) continue;
+  /** `who` is only there when it is about somebody themselves, not about their helicopter. */
+  const notice = (oid: string, o: Player | Heli, who: Player | null): void => {
     let c = s.contacts.get(oid);
-    if (!o.alive || !o.inGame) { if (c) s.contacts.delete(oid); continue; }
     if (!c) s.contacts.set(oid, (c = { x: 0, y: 0, z: 0, vx: 0, vy: 0, tall: 1.6, seen: false, at: -99, since: -99, hunch: 0, next: now + sim.rng() * 0.1, line: false, onlyHead: false, hp: 1, aim: 0, shield: false, steady: 1, midX: 0, midY: 0, gone: true, trail: [] }));
     if (now >= c.next) {
-      const step = 0.1, tall = tallness(o), top = eyeOf(o), off = offCentre(sim, p, o.x, o.y), d = Math.hypot(o.x - p.x, o.y - p.y);
+      const step = 0.1, tall = who ? tallness(who) : HELI_TALL, top = who ? eyeOf(who) : o, off = offCentre(sim, from, o.x, o.y), d = Math.hypot(o.x - from.x, o.y - from.y);
       c.next = now + step;
       const body = off < 1 && sim.clear(eye.x, eye.y, eye.z, o.x, o.y, o.z + tall * 0.5), head = off < 1 && (body || sim.clear(eye.x, eye.y, eye.z, top.x, top.y, o.z + tall * 0.88));
       c.line = head;
@@ -78,8 +83,8 @@ export function sense(sim: PaintSim, id: string, p: Player, s: Senses, B: Entry<
         c.seen = false;
       }
     }
-    if (!c.seen) continue;
-    c.trail.push({ t: now, x: o.x, y: o.y, z: o.z, tall: tallness(o) });
+    if (!c.seen) return;
+    c.trail.push({ t: now, x: o.x, y: o.y, z: o.z, tall: who ? tallness(who) : HELI_TALL });
     if (c.trail.length > 45) c.trail.shift();
     // Everything known about them is a moment old.
     let k = c.trail.length - 1;
@@ -98,8 +103,11 @@ export function sense(sim: PaintSim, id: string, p: Player, s: Senses, B: Entry<
     } else if (k <= 12) c.steady = 1;
     c.at = now;
     c.gone = false;
-    c.hp = o.hp; c.aim = o.aim; c.shield = o.shield > 0;
-  }
+    c.hp = o.hp; c.aim = o.aim; c.shield = !!who && who.shield > 0;
+  };
+  for (const [oid, o] of sim.state.players) if (oid !== id && !sim.sameTeam(p, o)) { if (o.alive && o.inGame) notice(oid, o, o); else s.contacts.delete(oid); }
+  for (const [oid, h] of sim.state.helis) { const o = sim.state.players.get(oid); if (o && oid !== id && !sim.sameTeam(p, o)) notice(SKY + oid, h, null); }
+  for (const key of s.contacts.keys()) if (key.startsWith(SKY) && !sim.state.helis.has(key.slice(SKY.length))) s.contacts.delete(key);
 
   // A UAV shows everybody now and then, to the whole team.
   if (now - s.pinged >= sim.content.streaks.main.uavEvery && [...sim.state.players.values()].some((q) => q.uav > 0 && sim.sameTeam(p, q))) {
@@ -110,22 +118,22 @@ export function sense(sim: PaintSim, id: string, p: Player, s: Senses, B: Entry<
       if (o && !c.seen) Object.assign(c, { x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, tall: 1.6, at: now, gone: false });
     }
   }
-  for (const n of sim.noises) if (n.n > s.heard) { s.heard = n.n; hear(sim, id, p, s, t, n); }
+  for (const n of sim.noises) if (n.n > s.heard) { s.heard = n.n; hear(sim, id, p, s, t, n, from); }
 
   // Remember which places were in view, and forget slowly what was going on there.
   if (now < s.nextView) return;
   s.nextView = now + 0.2;
-  const view = viewOf(t, me), look = Math.cos(Math.atan(WIDE / (1 + ((sim.content.weapons[p.a.weapon]?.zoom ?? 1) - 1) * p.zoom))), ax = Math.cos(p.aim), ay = Math.sin(p.aim);
+  const view = viewOf(t, me), look = Math.cos(Math.atan(WIDE / (1 + ((sim.content.weapons[from.a.weapon]?.zoom ?? 1) - 1) * from.zoom))), ax = Math.cos(from.aim), ay = Math.sin(from.aim);
   for (let i = 0; i < t.n; i++) {
     s.heat[i] *= 0.985;
     if (!view[i]) continue;
-    const dx = t.x[i] - p.x, dy = t.y[i] - p.y, d = Math.hypot(dx, dy);
+    const dx = t.x[i] - from.x, dy = t.y[i] - from.y, d = Math.hypot(dx, dy);
     if (d < 2.5 || dx * ax + dy * ay > look * d) { s.viewed[i] = now; s.heat[i] = 0; }
   }
   for (const c of s.contacts.values()) {
     if (c.seen || c.gone || c.line || now - c.at < 0.3) continue;
     // Looking at an empty place.
-    if (offCentre(sim, p, c.x, c.y) > 0.8 || !sim.clear(eye.x, eye.y, eye.z, c.x, c.y, c.z + 1.3)) continue;
+    if (offCentre(sim, from, c.x, c.y) > 0.8 || !sim.clear(eye.x, eye.y, eye.z, c.x, c.y, c.z + 1.3)) continue;
     c.gone = true;
     warm(s, t, now, 1.5, (x, y) => Math.hypot(x - c.x, y - c.y) < 4 + 6 * Math.min(3, now - c.at));
   }
@@ -139,20 +147,20 @@ function warm(s: Senses, t: Terrain, now: number, much: number, where: (x: numbe
 /** Something that made a sound, or hit somebody. */
 export interface Noise { n: number; t: number; k: string; by: string; to: string; x: number; y: number; z: number; a: number }
 
-function hear(sim: PaintSim, id: string, p: Player, s: Senses, t: Terrain, n: Noise): void {
+function hear(sim: PaintSim, id: string, p: Player, s: Senses, t: Terrain, n: Noise, eyes: Eyes): void {
   if (n.k === "hit") {
     // The screen shows an arrow to where it came from.
     if (n.to !== id) return;
     const a = n.a + Math.PI + (sim.rng() - 0.5) * 0.3;
     s.alarm = { a, t: n.t };
-    warm(s, t, sim.time, 0.8, (x, y) => Math.abs(turnTo(a, Math.atan2(y - p.y, x - p.x))) < 0.25);
+    warm(s, t, sim.time, 0.8, (x, y) => Math.abs(turnTo(a, Math.atan2(y - eyes.y, x - eyes.x))) < 0.25);
     return;
   }
-  const from = sim.state.players.get(n.by), reach = LOUD[n.k] ?? 0, d = Math.hypot(n.x - p.x, n.y - p.y);
+  const from = sim.state.players.get(n.by), reach = LOUD[n.k] ?? 0, d = Math.hypot(n.x - eyes.x, n.y - eyes.y);
   if (!from || n.by === id || sim.sameTeam(p, from) || d > reach) return;
   const c = s.contacts.get(n.by);
   if (c?.seen) return;
   // Paint flying out of a gun is easy to spot, if it is on the screen.
   if (c?.line) { c.hunch = Math.min(1, c.hunch + 0.4); return; }
-  if (sim.rng() < 0.3) warm(s, t, sim.time, 0.25, (x, y) => Math.abs(Math.hypot(x - p.x, y - p.y) - d) < 2 + d * 0.15);
+  if (sim.rng() < 0.3) warm(s, t, sim.time, 0.25, (x, y) => Math.abs(Math.hypot(x - eyes.x, y - eyes.y) - d) < 2 + d * 0.15);
 }

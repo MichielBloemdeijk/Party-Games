@@ -1,5 +1,5 @@
 import type { Room } from "@colyseus/sdk";
-import { TROUBLE, type Trouble } from "../shared/trouble.ts";
+import { SLOW, TROUBLE, type Slow, type Trouble } from "../shared/trouble.ts";
 
 /** Longer than this between two signs of life, and the page itself stood still. In seconds. */
 const STILL = 2;
@@ -38,7 +38,7 @@ export class Diary {
 }
 
 /** Tells the server afterwards what a bad moment looked like from here. */
-export function keepDiary(room: Room, name: string): void {
+export function keepDiary(room: Room, name: string, slow: Slow): void {
   const key = `trouble-${name}`, now = () => Date.now() / 1000, diary = new Diary(now());
   // Old news can still come in just before a dead connection ends, and then the report gets lost with it. So keep it for a while.
   let last: Trouble | null = null, told = 0;
@@ -50,6 +50,8 @@ export function keepDiary(room: Room, name: string): void {
     sessionStorage.removeItem(key);
     if (now() - at < OLD) send(trouble);
   } catch { /* Then not. */ }
+  // The server takes one report every few seconds, so this one waits for the one above.
+  if (slow.fails || slow.loading >= SLOW) setTimeout(() => room.send("trouble", slow), 4000);
   let frames = 0, since = now();
   const frame = () => { frames++; requestAnimationFrame(frame); };
   requestAnimationFrame(frame);

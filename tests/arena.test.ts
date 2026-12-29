@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
 import { longRun } from "../core/arena/progress.ts";
 import { Pool, loadArena } from "../core/arena/pool.ts";
+import { report } from "../core/arena/report.ts";
 import { mixed } from "../core/arena/stats.ts";
 import { allGames } from "../core/server/games.ts";
 
@@ -17,14 +18,22 @@ test.each(allGames.filter((id) => existsSync(`games/${id}/arena.ts`)))("%s plays
   expect(JSON.stringify(content)).toBe(untouched);
 }, 120000);
 
-test("a long run that is stopped goes on where it was, and starts again with other settings", async () => {
+test("a long run that is stopped shows what it has, goes on where it was, and starts again with other settings", async () => {
   const jobs = [1, 2, 3, 4], settings = Math.random(), played: number[] = [], log: string[] = [];
   const run = (upTo: number, more: object = {}) => longRun<number, number>("flare", jobs, {
-    settings: { settings, ...more }, log: (t) => log.push(t),
+    settings: { settings, ...more }, log: (t) => log.push(t.trim()), show: (list, all) => list.map((j, n) => `${j} gave ${all[n]}`).join(", "),
     play: async (list, each) => list.map((j, n) => { if (j > upTo) throw new Error("stopped"); played.push(j); each(n, j * 10); return j * 10; }),
   });
   await expect(run(2)).rejects.toThrow("stopped");
-  expect([await run(9), played, log]).toEqual([[10, 20, 30, 40], [1, 2, 3, 4], ["2 of 4 matches were already played before"]]);
+  expect([await run(9), played, log]).toEqual([[10, 20, 30, 40], [1, 2, 3, 4], ["Stopped after 2 of 4 matches (50%). The same command goes on from here", "SO FAR\n\n1 gave 10, 2 gave 20", "2 of 4 matches were already played before"]]);
   expect(await run(9, { other: true })).toEqual([10, 20, 30, 40]);
   expect(played).toHaveLength(8);
+  expect(await run(9, { other: true })).toEqual([10, 20, 30, 40]);
+  expect(played).toHaveLength(8);
+});
+
+test("results can be shown after a single match, when most traits have not played yet", () => {
+  const traits = { class: ["a", "b", "c"], skill: ["low", "high"] }, job = { fighters: [{ class: "b", skill: "low" }, { class: "b", skill: "low" }], level: "one", mode: "m", seed: 1 };
+  const text = report([{ job, outcome: { place: [0, 0], seconds: 1, stats: [{ kos: 2 }, { kos: 4 }] } }], { traits, balanced: ["class"], levels: ["one", "two"], players: 2, slack: 0.15 });
+  expect(text).toMatch(/b .*3\.00/); expect(text).toMatch(/c .* -/);
 });
