@@ -42,7 +42,12 @@ await broadcast<RaceState, Content, Fx>("race", (canvas) => {
       for (const p of state.players.values()) if (p.inGame && p.team === team) total += p.kos;
       return total;
     },
+    remaining(state, content) {
+      if (state.stage === "flag") return state.left;
+      if (state.stage === "table") return content.world.main.tableTime - state.clock;
+    },
     caption(state, content) {
+      if (state.stage === "table") return "Grand Prix standings";
       if (state.stage === "flag") return "Chequered flag";
       if (state.stage === "race" && state.safety > 0) return "Safety car";
       return content.levels[state.track]?.name ?? "";

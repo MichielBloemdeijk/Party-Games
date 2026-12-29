@@ -2,7 +2,7 @@ import { Vector3 } from "three";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { LIT, STOP, type BusState, type Fx } from "../schema.ts";
-import { ridesIn } from "../sim.ts";
+import { rideLength, ridesIn } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { loadHeroes } from "./hero.ts";
 import { initTones, tone } from "./sounds.ts";
@@ -75,7 +75,13 @@ await broadcast<BusState, Content, Fx>("walk", (canvas) => {
     },
     label(p) { return String(p.kos); },
     eligible(p, _id, state) { return state.phase === "results" ? p.place === 1 : p.alive; },
+    remaining(state, content) {
+      if (state.pause > 0) return state.pause;
+      const mode = content.modes[state.mode];
+      if (mode) return rideLength(mode) - state.time;
+    },
     caption(state, content) {
+      if (state.pause > 0 && state.time > 0) return "Next ride";
       if (state.what === STOP) return state.last ? "Last stop" : "Stopping!";
       if (state.what === LIT) return "Button lit";
       const mode = content.modes[state.mode];

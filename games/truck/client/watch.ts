@@ -48,6 +48,7 @@ await broadcast<TruckState, Content, Fx>("truck", (canvas) => {
       return total;
     },
     label(p) { return `$${p.kos}`; },
+    remaining(state) { return state.clock; },
     caption(state, content) { return state.stage === "rest" ? "Pit stop" : `Shift ${state.shift}/${content.modes[state.mode]?.shifts ?? state.shift}`; },
     eligible(p, _id, state) { return state.phase === "results" ? p.place === 1 : p.alive && p.back <= 0; },
     subject(f) {
