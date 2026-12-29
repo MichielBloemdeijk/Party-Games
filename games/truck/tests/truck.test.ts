@@ -124,7 +124,7 @@ test("hitch, and back it into a bay: that pays", () => {
   expect(p.trailer).toBe("");
   expect(p.loads).toBe(1);
   expect(p.perfects).toBe(1);
-  expect(p.kos).toBe(Math.round(t.pay * t.left * content.world.main.perfect));
+  expect(p.kos).toBe(Math.round(t.pay * t.left * content.world.main.flawless * (t.kind === "giraffe" ? content.world.main.asleep : 1)));
 });
 
 test("a load can be stolen, but not right after somebody hitched it", () => {
@@ -146,11 +146,18 @@ test("a load can be stolen, but not right after somebody hitched it", () => {
   expect([q.stolen, p.lost]).toEqual([1, 1]);
   // Boosting away is the answer to a thief.
   const h = game(2); h.run(0.05); h.run(0.05, (id) => ({ hook: id === "p0" })); h.run(1);
-  const [a, b] = [h.p(0), h.p(1)]; h.put(0, { v: 20 }); a.safe = 0; Object.assign(b, { x: a.x - Math.sin(a.dir) * -4, y: a.y + Math.cos(a.dir) * -4, dir: a.dir, tail: a.dir, v: 20 });
+  // A thief who keeps up, and a victim who needs 0.4 s to notice, by day and in the night.
+  for (const weather of ["dusk", "night"]) {
+    h.s.weather = weather;
+  const [a, b] = [h.p(0), h.p(1)]; h.sim.meta.get("p1")!.tired = 0; h.put(0, { v: 20, tank: 1, u: 0 }); a.safe = 0; Object.assign(b, { x: a.x - Math.sin(a.dir) * -4, y: a.y + Math.cos(a.dir) * -4, dir: a.dir, tail: a.dir, v: 20 });
   h.run(0.02);
-  h.run(0.05, (id) => ({ gas: 1, hook: id === "p1", boost: id === "p0" })); h.run(1.5, (id) => (id === "p0" ? { gas: 1, boost: true } : {}));
-  expect(h.saw("tug").length).toBe(1);
-  expect(b.trailer).toBe("");
+  const tugs = h.saw("tug").length, still = () => { Object.assign(b, { x: a.x + Math.sin(a.dir) * 4, y: a.y - Math.cos(a.dir) * 4, dir: a.dir, v: a.v }); };
+  h.run(0.05, (id) => ({ gas: 1, hook: id === "p1" }));
+  for (let t = 0; t < 1.7; t += DT) { still(); h.run(DT, (id) => ({ gas: 1, boost: id === "p0" && t > 0.4 })); }
+  expect(h.saw("tug").length).toBe(tugs + 1);
+  expect(h.saw("shake").length).toBeGreaterThan(0);
+  expect(b.trailer).toBe(""); expect(a.trailer).not.toBe("");
+  }
 });
 
 test("nobody is robbed in the first moments of a shift", () => {

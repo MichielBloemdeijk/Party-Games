@@ -94,12 +94,15 @@ export const horns = new Map<string, { body: string; ship: boolean; color: numbe
 /** Where the ear is, and what is to the right of it. */
 export const ear = { x: 0, y: 0, rx: 1, ry: 0 };
 const side = (x: number, y: number): number => { const dx = x - ear.x, dy = y - ear.y, far = Math.hypot(dx, dy); return far < 3 ? 0 : Math.max(-0.7, Math.min(0.7, ((dx * ear.rx + dy * ear.ry) / far) * Math.min(1, far / 14))); };
-const SOUND: Partial<Record<Fx["k"], [SoundName, number]>> = { hitch: ["hitch", 0.9], drop: ["drop", 0.8], unhook: ["drop", 0.9], boink: ["boink", 0.8], shave: ["shave", 0.65], steal: ["steal", 0.85], wake: ["wake", 0.95], tumble: ["tumble", 0.6], bang: ["bang", 1], splash: ["splash", 0.95], back: ["back", 0.6], buy: ["buy", 0.7], geese: ["flap", 0.9], shoo: ["flap", 0.6], goose: ["honk", 1], guest: ["hop", 0.8], tip: ["cash", 0.8], record: ["perfect", 0.8], flash: ["flash", 0.7] };
+/** Coins right after each other sound higher and higher. */
+let row = 0, rowAt = 0;
+const SOUND: Partial<Record<Fx["k"], [SoundName, number]>> = { hitch: ["hitch", 0.9], drop: ["drop", 0.8], unhook: ["drop", 0.9], boink: ["boink", 0.8], shave: ["shave", 0.65], steal: ["steal", 0.85], wake: ["wake", 0.95], tumble: ["tumble", 0.6], bang: ["bang", 1], splash: ["splash", 0.95], back: ["back", 0.6], buy: ["buy", 0.7], cash: ["cash", 0.8], burst: ["bang", 1], shake: ["shave", 0.9], block: ["cash", 0.7], geese: ["flap", 0.9], shoo: ["flap", 0.6], goose: ["honk", 1], guest: ["hop", 0.8], tip: ["cash", 0.8], record: ["perfect", 0.8], flash: ["flash", 0.7] };
 const ONLY_ME = new Set<Fx["k"]>(["shave", "back", "buy", "tip", "record"]);
 /** What everybody hears, wherever they are, and what only belongs to whoever it is about. */
 export function hear(f: Fx, me: string, far: number, chords: boolean): void {
   const near = Math.max(0, 1 - far / 90), mine = f.id === me || ("by" in f && f.by === me), pan = mine || !("x" in f) ? 0 : side(f.x, f.y), part = mine ? 1 : near * near * 0.6;
   if (f.k === "gold") return say("gold", 0.85);
+  if (f.k === "coin") { if (f.id !== me) return; const now = performance.now(); row = now - rowAt < 700 ? row + 1 : 0; rowAt = now; return say("shave", 0.4, 0, 1.1 + Math.min(8, row) * 0.09); }
   if (f.k === "stage") return say("whistle", 0.8);
   if (f.k === "paid") return near > 0 || f.id === me ? say(f.grade >= 90 ? "perfect" : "cash", f.id === me ? 0.95 : near * 0.35, pan) : undefined;
   if ((ONLY_ME.has(f.k) && f.id !== me) || part <= 0) return;

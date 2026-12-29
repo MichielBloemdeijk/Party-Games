@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { coinAt } from "../coins.ts";
 import { stepRig, type DriveWorld } from "../drive.ts";
 import { Geese, Hiker, IDLE } from "../schema.ts";
 import { C, content, DT, game, onMain, rig } from "./game.ts";
@@ -12,10 +13,13 @@ test("a yard that nobody goes to pays more and more, and less as soon as somebod
   const g = game(1);
   g.run(0.05);
   const spread = [...g.s.want].sort((a, b) => a - b);
-  expect(spread[6] / spread[0]).toBeGreaterThan(2.5);
-  const poor = g.s.want.indexOf(spread[0]), t = [...g.s.trailers.values()].find((t) => t.to === poor)!, pay = t.pay;
+  // Three yards are open, and the others want nothing at all.
+  expect(spread.filter((w) => w > 0).length).toBe(3);
+  expect(spread[6] / spread[4]).toBeGreaterThan(2.5);
+  const poor = g.s.want.indexOf(spread[4]), t = [...g.s.trailers.values()].find((t) => t.to === poor)!, pay = t.pay;
   g.run(110);
-  expect(g.s.want[poor]).toBeGreaterThan(spread[0]);
+  expect(g.s.want[poor]).toBeGreaterThan(spread[4]);
+  expect(g.s.want.filter((w) => w > 0).length).toBe(3);
   expect(t.pay).toBeGreaterThan(pay);
   const [k, u] = [...g.s.trailers].find(([, u]) => u.stand >= 0)!, was = g.s.want[u.to], sign = u.pay;
   g.sim.jobs.hitch("p0", k);
@@ -29,8 +33,9 @@ test("a stolen load is worth more, and whoever was robbed may take it back soone
   const g = game(3); g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" })); g.run(1);
   const [p, q, r] = [g.p(0), g.p(1), g.p(2)], t = g.s.trailers.get(p.trailer)!, pay = t.pay;
   p.safe = 0; p.tank = 0; g.put(0, { v: 0 }); Object.assign(q, ahead(p, 0, 4), { dir: p.dir, tail: p.dir, v: 0 });
-  g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p1" })); g.run(1.4);
+  g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p1" })); g.run(1.8);
   expect(q.trailer).not.toBe("");
+  expect(q.kos).toBeGreaterThan(20);
   expect(t.steals).toBe(1);
   expect(t.pay / pay).toBeGreaterThan(1.15);
   expect(p.tank).toBeGreaterThan(0.9);
@@ -53,7 +58,7 @@ test("a storm and the rush hour pay more", () => {
 
 test("taking back ends it: two people do not rob each other all evening", () => {
   const g = game(2); g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" })); g.run(1);
-  const [p, q] = [g.p(0), g.p(1)], t = g.s.trailers.get(p.trailer)!, next = (a: typeof p, b: typeof p, who: string) => { g.put(0, { v: 0 }); Object.assign(b === p ? q : p, ahead(p, 0, 4), { dir: p.dir, tail: p.dir, v: 0 }); void a; g.run(0.05); g.run(0.05, (id) => ({ hook: id === who })); g.run(1.4); };
+  const [p, q] = [g.p(0), g.p(1)], t = g.s.trailers.get(p.trailer)!, next = (a: typeof p, b: typeof p, who: string) => { g.put(0, { v: 0 }); Object.assign(b === p ? q : p, ahead(p, 0, 4), { dir: p.dir, tail: p.dir, v: 0 }); void a; g.run(0.05); g.run(0.05, (id) => ({ hook: id === who })); g.run(1.8); };
   p.safe = 0; next(q, p, "p1");
   expect(q.trailer).not.toBe("");
   g.run(1.4); next(p, q, "p0");
@@ -157,7 +162,7 @@ test("things in the shop cost money, and whoever has too little pays all of it",
   g.run(4);
   const id = g.s.shop[1];
   expect(g.p(0).gear).toBe(id);
-  expect(g.p(0).kos).toBe(1000 - content.gear[id].price);
+  expect(g.p(0).kos).toBe(1000 - Math.max(150, content.gear[id].price));
   expect([g.p(1).gear, g.p(1).kos]).toEqual([id, 0]);
 });
 
@@ -199,12 +204,60 @@ test("whoever comes in halfway starts with something, but not in front", () => {
   [900, 500, 700].forEach((n, i) => { g.p(i).kos = n; });
   g.sim.addPlayer("late", "Late"); g.sim.enter("late");
   const p = g.s.players.get("late")!;
-  expect(p.kos).toBe(400);
+  expect(p.kos).toBe(560);
   g.run(0.5);
   expect(p.alive).toBe(true);
   expect(C.ground(p.x, p.y).hard).toBe(true);
   // Going out for a moment does not pay again.
   g.sim.leaveMatch("late"); p.kos = 0; g.sim.enter("late");
   expect(p.kos).toBe(0);
+});
+
+test("letting go and hitching again does not make a load safe, and two friends cannot pump one up", () => {
+  const g = game(2); g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" })); g.run(1);
+  const p = g.p(0), q = g.p(1), load = p.trailer, t = g.s.trailers.get(load)!; p.safe = 0; g.put(0, { v: 0 });
+  g.sim.jobs.drop("p0"); g.run(0.5);
+  expect(p.can).not.toBe("hitch");
+  g.run(0.7); g.run(0.05, (id) => ({ hook: id === "p0" }));
+  expect(p.trailer).toBe(load); expect(p.safe).toBe(0);
+  const steal = (from: string, by: string) => { const at = g.s.players.get(from)!, to = g.s.players.get(by)!; at.safe = 0; Object.assign(g.sim.meta.get(by)!, { tired: 0 }); (g.sim.jobs as any).steal(by, to, from, false); };
+  steal("p0", "p1"); const pay = t.pay, both = p.kos + q.kos;
+  steal("p1", "p0"); steal("p0", "p1"); steal("p1", "p0");
+  expect(t.pay).toBe(pay); expect(p.kos + q.kos).toBe(both);
+});
+
+test("a load that is completely ruined bursts: that pays a little, and makes room for a new one", () => {
+  const g = game(1); g.run(0.05); g.run(0.05, () => ({ hook: true })); g.run(1);
+  const p = g.p(0), t = g.s.trailers.get(p.trailer)!; t.kind = p.tow = "jelly"; g.put(0, { v: 10 });
+  g.sim.cargo.lose(t, 1); g.run(0.1);
+  expect(p.trailer).toBe(""); expect(g.saw("burst").length).toBe(1); expect(p.kos).toBeGreaterThan(5);
+  // A giraffe only gets less, whatever happens.
+  const h = game(1); h.run(0.05); h.run(0.05, () => ({ hook: true })); h.run(1);
+  const q = h.p(0), u = h.s.trailers.get(q.trailer)!; u.kind = q.tow = "giraffe"; h.sim.cargo.lose(u, 1); h.run(0.1);
+  expect(q.trailer).not.toBe(""); expect(u.left).toBeCloseTo(0.6);
+});
+
+test("coins lie on the roads, and you get them by driving over them", () => {
+  const g = game(1, (c) => { c.world.main.coin = 3; }), p = g.p(0); g.run(0.05);
+  expect(g.s.coins.size).toBeGreaterThan(5);
+  const [k, c] = [...g.s.coins][0], a = coinAt(C, c, 0), b = coinAt(C, c, 4), dir = Math.atan2(b.y - a.y, b.x - a.x);
+  Object.assign(p, rig({ x: a.x - Math.cos(dir) * 8, y: a.y - Math.sin(dir) * 8, dir, tail: dir, v: 14 }));
+  g.run(2, () => ({ gas: 0.3 }));
+  expect(p.kos).toBe(5 * c.n); expect(g.s.coins.get(k)!.left).toBe(0);
+});
+
+test("every shift is in another corner, and everybody starts there together in front of a load", () => {
+  const g = game(6, (c) => { c.modes.evening.shift = 10; c.modes.evening.rest = 2; });
+  g.run(0.05); const was = [...g.sim.jobs.open];
+  g.run(12.2);
+  expect(g.s.shift).toBe(2);
+  expect(g.sim.jobs.open.filter((n) => was.includes(n)).length).toBeLessThan(2);
+  for (const p of g.s.players.values()) { expect(p.can).toBe("hitch"); expect(g.sim.jobs.open).toContain(C.ground(p.x, p.y).depot); }
+});
+
+test("whoever comes back in the same match has everything again", () => {
+  const g = game(3); g.run(1); Object.assign(g.p(0), { gear: "horn", loads: 4, perfects: 2, kos: 700 });
+  g.sim.removePlayer("p0"); g.sim.addPlayer("p0", "P0"); g.sim.enter("p0");
+  const p = g.p(0); expect([p.gear, p.loads, p.perfects]).toEqual(["horn", 4, 2]);
 });
 void onMain;

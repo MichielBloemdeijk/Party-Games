@@ -10,11 +10,11 @@ export const rig = (o: Partial<Rig>): Rig => ({ x: 0, y: 0, dir: 0, v: 0, u: 0, 
 /** In the middle of the straight of the main road, looking east. */
 export const onMain = (o: Partial<Rig> = {}) => { const r = C.roads.find((r) => r.kind === "main")!, at = r.pts.find((q) => q.bridge)!, a = Math.atan2(at.dy, at.dx); return rig({ x: at.x, y: at.y, dir: a, tail: a, ...o }); };
 
-/** A match with this many people, who only do what the test says. No small cars, nothing on the way, and no calm start. */
+/** A match with this many people, who only do what the test says. No small cars, nothing on the way, no coins, and no calm start. */
 export function game(people = 2, change?: (c: ReturnType<typeof defaultContent>) => void, seed = 1) {
   const c = defaultContent(), fx: Fx[] = [];
   for (const m of Object.values(c.modes)) m.countdown = 0;
-  Object.assign(c.world.main, { cars: 0, calm: 0, geese: 0, hikers: 0, cams: 0 });
+  Object.assign(c.world.main, { cars: 0, calm: 0, geese: 0, hikers: 0, cams: 0, coin: 0 });
   change?.(c);
   const sim = new TruckSim({ content: c, rng: rngFrom(seed), emit: (f) => fx.push(f) });
   sim.toLobby();

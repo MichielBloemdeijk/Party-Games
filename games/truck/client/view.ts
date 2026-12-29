@@ -8,6 +8,7 @@ import { backNow, into, loop, type Step } from "../approach.ts";
 import type { Fx, Player, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { ChaseCamera } from "./camera.ts";
+import { CoinRows } from "./coins.ts";
 import { Daylight } from "./daylight.ts";
 import type { Body } from "./flock.ts";
 import { Cabin } from "./motor.ts";
@@ -38,6 +39,7 @@ export class View {
   private arrows: Many; private bay: THREE.Mesh; private bayLook = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false });
   /** Dust, sparks, headlamps, and what flies off a truck. */
   readonly show: Show;
+  private readonly coins = new CoinRows();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
@@ -47,7 +49,7 @@ export class View {
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count * 3).fill(1), 3));
     this.arrows = new Many(g, glowing(1.25), 16, false);
     this.bay = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.4).rotateX(-Math.PI / 2), this.bayLook); this.bay.visible = false; this.bay.renderOrder = 2;
-    this.scene.add(this.trucks.obj, this.arrows.mesh, this.bay, this.rain.obj);
+    this.scene.add(this.coins.many.mesh, this.trucks.obj, this.arrows.mesh, this.bay, this.rain.obj);
   }
 
   update(state: TruckState, content: Content, me: string, pos: Pos, gas: number, dt: number, wide: boolean): void {
@@ -74,7 +76,7 @@ export class View {
     this.trucks.touch = this.touch; this.trucks.update(state, content, C, pos, dt, seen); this.cabin.flash ??= () => this.rain.flash; this.cabin.update(state, content, C, this.trucks, this.camera, me, dt);
     this.road(C, s, p, state); this.show.night = this.trucks.night = this.day.night; this.show.wet = this.trucks.wet = this.day.wet; this.show.update(state, content, C, pos, me, dt); this.fx.update(dt);
     const f = s ?? { x: this.camera.position.x, y: this.camera.position.z };
-    this.beside(state, C, pos, me, f, dt);
+    this.beside(state, C, pos, me, f, dt); this.coins.update(state, C, f.x, f.y, this.t);
     // Shadows mostly in front of you, because that is where you look.
     const ahead = s ? 14 * (1 - this.chase.above) : 0, lx = f.x + (s ? Math.cos(s.dir) * ahead : 0), ly = f.y + (s ? Math.sin(s.dir) * ahead : 0);
     this.studio.look(lx, C.height(f.x, f.y), ly, 40);

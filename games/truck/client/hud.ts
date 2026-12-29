@@ -86,7 +86,7 @@ export class Hud {
     if (f.k === "paid") {
       const word = f.grade < 0 ? "Dumped" : f.grade >= 99 ? "Flawless!" : f.grade >= W.perfectAt ? "Perfect!" : f.grade >= W.goodAt ? "Nice!" : "Crooked...", K = content.loads[f.load];
       // The receipt: why it is this much.
-      const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? [`not parked x${Math.round((f.park ?? 0.5) * 100) / 100}`] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.extra !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${f.extra}`] : [])];
+      const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? [`not parked x${Math.round((f.park ?? 0.5) * 100) / 100}`] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.calm > 1 ? [`still asleep x${f.calm}`] : []), ...(f.extra !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${f.extra}`] : [])];
       const late = mine && practising() && !this.learned ? 1.5 : 0;
       if (mine) this.quiet = 1.9 + late;
       if (mine) this.shout(`${word} +${money(f.n)}`, { small: parts.join(", "), color: f.grade >= W.perfectAt ? "#ffd34d" : f.grade >= W.goodAt ? "#7dff8f" : "#fff", seconds: 1.9 }, 3, true, late);
@@ -108,6 +108,10 @@ export class Hud {
     else if (f.k === "tip" && mine) this.say(`Thanks! +${money(f.n)}`, f.x, f.y, 5, "#7dff8f", true);
     else if (f.k === "flash" && mine) this.say(`${Math.round(f.n)} km/h`, f.x, f.y, 5, "#ffffff", true);
     else if (f.k === "record") { if (mine) this.shout(`Fastest so far! +${money(f.n)}`, { color: "#8fe0ff", seconds: 1.3 }); else if (by === me) kit.tell(f.id, "was faster than you"); }
+    else if (f.k === "cash" && mine) this.say(`+${money(f.n)} at once`, f.x, f.y, 5, "#7dff8f", true);
+    else if (f.k === "block" && mine) this.say(`Road block! +${money(f.n)}`, f.x, f.y, 5, "#ffd34d", true);
+    else if (f.k === "burst") { if (mine) this.shout("It burst!", { small: `${money(f.n)} for the pieces. Get a new one`, color: "#ff5d8f", seconds: 1.6 }, 3); else this.say("SPLAT!", f.x, f.y, 6, "#ff5d8f", true); }
+    else if (f.k === "shake") { if (mine) this.shout("Shook them off!", { color: "#7dff8f", seconds: 1.1 }, 2); else if (by === me) this.shout("Shaken off!", { small: "Catch your breath", color: "#ff5a4f", seconds: 1.1 }, 2); }
     else if (f.k === "hungry") { const d = C.depots[Math.round(f.n)]; if (d) this.tell(`${d.name} is hungry: loads for it pay more`); }
   }
   private near(C: Country, x: number, y: number): string { return C.depots.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a)).name; }
