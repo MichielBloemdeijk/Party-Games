@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -214,6 +214,47 @@ test("which matches count", () => {
   h.add(match([place(ann, 1), place(bob, 2, { came: 0.4 })]));
   expect(count()).toBe(3);
 });
+test("a stand-in bot keeps the seat in War without earning prizes or a ranking for its owner", () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 28, 2), toFake: ["Date"] });
+  const { h, ranking } = open(), badges: string[] = [];
+  onTestFinished(() => h.close());
+  h.onCollection = (n) => { if (n.player === ann) badges.push(...n.list.map((b) => b.id)); };
+  h.report({ k: "player", game: "ship", collection: true, id: ann, name: "Ann", skin: "", color: 1, cls: "" });
+  const seat = place(ann, 1, { bot: true });
+  for (let i = 0; i < 10; i++) h.report(match([seat, place(bob, 2)]));
+  expect(badges).toEqual([]);
+  expect(ranking()).toEqual([]);
+  expect(h.matches(1)[0].players[0]).toMatchObject({ bot: true, id: "" });
+  expect(seat.id).toBe(ann);
+  expect(h.listing(bob, {})[""].find((a) => a.title === "One more, then bed")?.earned).toBe(true);
+});
+
+test("old stand-ins are excluded from finishes and teammate counts while earlier badges stay unlocked", () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 28, 20), toFake: ["Date"] });
+  const dir = mkdtempSync(join(tmpdir(), "bot-seats-")), file = join(dir, "history.db");
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const first = open(file);
+  for (let i = 0; i < 9; i++) first.h.add(match([place("bot1", 1, { bot: true, team: 1 }), place(bob, 1, { team: 1 }), place(cat, 2, { team: 2 })], { teams: true }));
+  first.h.close();
+  // Older saves recorded the absent player's id on the bot's results.
+  const old = new DatabaseSync(file);
+  old.prepare("UPDATE results SET player = ? WHERE bot").run(ann);
+  old.prepare("INSERT INTO achievements VALUES (?, '', 'night', 1, ?)").run(ann, new Date().toISOString());
+  old.close();
+  const { h, stat } = open(file);
+  onTestFinished(() => h.close());
+  expect(stat("matches").Ann).toBeUndefined();
+  expect(h.matches(1)[0].players.find((p) => p.bot)?.id).toBe("");
+  h.add(duel(ann, bob, { game: "splat" }));
+  const badge = (player: string, title: string) => h.listing(player, {})[""].find((a) => a.title === title)!;
+  expect(badge(ann, "World tour").times).toBe(1);
+  expect(badge(ann, "Social butterfly").times).toBe(0);
+  expect(badge(bob, "Social butterfly").times).toBe(0);
+  expect(badge(ann, "One more, then bed").earned).toBe(false);
+  expect(badge(bob, "One more, then bed").earned).toBe(true);
+  expect(badge(ann, "Night shift").earned).toBe(true);
+});
+
 test("leaving is losing, except the first time of an evening and for whoever was out for good", () => {
   vi.useFakeTimers({ now: new Date(2026, 4, 1, 21), toFake: ["Date"] });
   const { h, stat, show } = open(), leave = (p: ReturnType<typeof gone>) => h.add(match([place(ann, 1), place(cat, 2)], { left: [p] })), lasts = () => stat("lasts").Bob ?? [0, 0];

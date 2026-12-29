@@ -16,6 +16,9 @@ export interface PlayedMatch { id: number; game: string; mode: string; level: st
 /** What somebody is called who never chose a name. */
 const NOBODY = "Player";
 
+/** A stand-in bot keeps its owner's seat id so War can hand it back. Only the person earns credit. */
+const countsForPlayer = (p: PlayerResult) => !p.bot && isPlayerId(p.id);
+
 /** An achievement as the list in the menu shows it. */
 export type Earnable = Pick<Progress, "id" | "title" | "about" | "goal">;
 
@@ -71,7 +74,7 @@ export class History {
         for (const id of new Set(news[0].list.map((p) => p.player))) this.share(id, this.collectors);
       }
       if (r.k !== "match" || !before) return news;
-      const now = this.leaderboards.places(r.game), list = r.result.players.map((p) => ({ player: p.id, place: now.get(p.id) ?? 0, before: before.get(p.id) ?? 0 }));
+      const now = this.leaderboards.places(r.game), list = r.result.players.filter(countsForPlayer).map((p) => ({ player: p.id, place: now.get(p.id) ?? 0, before: before.get(p.id) ?? 0 }));
       const up = list.filter((p) => p.place && (!p.before || p.place < p.before));
       return up.length ? [...news, { k: "ranked", game: r.game, list: up }] : news;
     } catch (e) { console.warn("  Could not work out the leaderboard", e); return []; }
@@ -115,9 +118,9 @@ export class History {
       const { lastInsertRowid: id } = this.db.prepare("INSERT INTO matches (game, mode, level, ended, seconds, teams, tuned, fair) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
         .run(game, m.mode, m.level, new Date().toISOString(), Math.round(m.seconds), Number(m.teams), Number(tuned), tally?.fair ?? null);
       const add = this.db.prepare("INSERT INTO results VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      for (const p of m.players) add.run(id, isPlayerId(p.id) ? p.id : null, p.name, Number(p.bot), p.team, p.place, p.score, p.wins, p.falls);
+      for (const p of m.players) add.run(id, countsForPlayer(p) ? p.id : null, p.name, Number(p.bot), p.team, p.place, p.score, p.wins, p.falls);
       const took = this.db.prepare("INSERT INTO took VALUES (?, ?, ?, ?, ?, ?, ?)");
-      for (const p of m.players) if (isPlayerId(p.id) && p.came !== undefined) took.run(id, p.id, p.name, p.team, p.came, 1 - p.came, 0);
+      for (const p of m.players) if (countsForPlayer(p) && p.came !== undefined) took.run(id, p.id, p.name, p.team, p.came, 1 - p.came, 0);
       for (const p of m.left ?? []) if (isPlayerId(p.id)) took.run(id, p.id, p.name, p.team, p.came, p.stayed, p.out ? 2 : 1);
       const stat = this.db.prepare("INSERT INTO stats VALUES (?, ?, ?, ?)"), beaten = this.db.prepare("INSERT INTO beaten VALUES (?, ?, ?, ?)");
       for (const [player, all] of Object.entries(tally?.stats ?? {})) for (const [name, n] of Object.entries(all)) stat.run(id, player, name, n);
@@ -138,7 +141,7 @@ export class History {
   /** Looks for achievements across all games. */
   private across({ result }: Extract<Report, { k: "match" }>, match: number): Progress[] {
     const color = this.db.prepare("SELECT color FROM players WHERE id = ?");
-    const list = result.players.filter((p) => isPlayerId(p.id)).flatMap((p) => measure(this.db, p.id, match).filter(([, , times]) => times > 0)
+    const list = result.players.filter(countsForPlayer).flatMap((p) => measure(this.db, p.id, match).filter(([, , times]) => times > 0)
       .map(([id, a, times]) => ({ player: p.id, name: p.name, color: Number(color.get(p.id)?.color ?? 0), id, title: a.name, about: a.about, times, goal: a.goal })));
     // These are counted from all matches every time, instead of added up.
     return this.count("", list, "excluded.times");
@@ -180,7 +183,7 @@ export class History {
     const of = this.db.prepare("SELECT * FROM results WHERE match = ? ORDER BY place, score DESC");
     return this.db.prepare("SELECT * FROM matches ORDER BY id DESC LIMIT ?").all(limit).map((m) => ({
       id: Number(m.id), game: String(m.game), mode: String(m.mode), level: String(m.level), ended: String(m.ended), seconds: Number(m.seconds), teams: !!m.teams, tuned: !!m.tuned,
-      players: of.all(m.id).map((p) => ({ id: String(p.player ?? ""), name: String(p.name), bot: !!p.bot, team: Number(p.team), place: Number(p.place), score: Number(p.score), wins: Number(p.wins), falls: Number(p.falls) })),
+      players: of.all(m.id).map((p) => ({ id: p.bot ? "" : String(p.player ?? ""), name: String(p.name), bot: !!p.bot, team: Number(p.team), place: Number(p.place), score: Number(p.score), wins: Number(p.wins), falls: Number(p.falls) })),
     }));
   }
   close(): void { this.db.close(); }
