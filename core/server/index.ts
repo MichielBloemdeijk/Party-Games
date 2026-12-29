@@ -66,6 +66,7 @@ process.env.HOSTED_GAMES = games.join(",");
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
 const whenFile = join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "practice.json");
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r), (m) => pass(m))]));
+history.onCollection = (n) => hosts.get(tables[n.game] ?? n.game)?.hear(n);
 // A table runs in the process of its game.
 const pass = passOn({ get: (id) => hosts.get(tables[id] ?? id) });
 

@@ -257,6 +257,10 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));
       listeners.set(game, (n) => {
         if (n.k === "knows" || n.k === "when") return;
+        if (n.k === "collection") {
+          if (this.state.players.has(n.player)) this.sim.onAchievements?.(n.player, n.list);
+          return;
+        }
         if (n.k === "standing") return this.watcher.know(n.player, n.list);
         if (n.k === "ranked") {
           for (const { player, place, before } of n.list) this.clients.find((c) => this.idOf(c) === player)?.send("toast", before ? `You went up from ${nth(before)} to ${nth(place)} on the leaderboard` : `You are ${nth(place)} on the leaderboard now`);
@@ -365,7 +369,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     /** Lets the front door remember what somebody chose. A colour can be taken here, so keep the one they asked for. */
     report(id: string, color?: number) {
       const p = this.state.players.get(id);
-      if (p && isPlayerId(id)) outbox.send({ k: "player", id, game, name: p.name, skin: p.skin, cls: p.cls, color: Number.isInteger(color) ? color! : p.color });
+      if (p && isPlayerId(id)) outbox.send({ k: "player", id, game, collection: !!this.sim.onAchievements && !this.sim.single, name: p.name, skin: p.skin, cls: p.cls, color: Number.isInteger(color) ? color! : p.color });
     }
 
     /** Somebody on the PC that runs the server. They can always take the host role back. */

@@ -111,6 +111,7 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
+- A permanent room can implement `onAchievements(player, badges)` to hear which achievements a player has on arrival and whenever they earn another. The server sends only completed badges, each with a game and an id. An empty game means an achievement across games.
 - **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
