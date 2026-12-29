@@ -174,7 +174,8 @@ export class Menu {
     const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? ".host" : this.page === "settings" ? ".you" : "");
     const rules = openPane;
     steer({
-      root: () => (!this.visible || !document.getElementById("admin")?.hidden ? null : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
+      // The rules stay open over the game after the menu has closed.
+      root: () => (!document.getElementById("admin")?.hidden ? null : !this.visible ? rules() : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
       first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
       way: (w) => (this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
       turn: (d) => { if (this.page === "match" && !invited() && !rules()) this.picker.games?.turn(d); },

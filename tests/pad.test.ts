@@ -30,9 +30,9 @@ function pretendCable(): void {
   const d = { vendorId: 0x057e, productId: 0x2069, opened: false, configuration: { interfaces: [{ interfaceNumber: 1, alternates: [{ endpoints: ends }] }] }, open: async () => { d.opened = true; }, close: async () => { d.opened = false; }, selectConfiguration: async () => {}, claimInterface: async () => {}, transferIn: async () => ({}),
     transferOut: async (_: number, data: Uint8Array) => { if (!d.opened) throw new Error("closed"); sent.push([...data].map((b) => b.toString(16).padStart(2, "0")).join("")); return { status: "ok" }; } };
   Object.defineProperty(navigator, "usb", { value: { getDevices: async () => [d], requestDevice: async () => d, addEventListener: () => {} } });
-  let down: number[] = [];
-  Object.assign(window, { hold: (b: number[]) => { down = b; } });
-  const id = "Switch 2 Pro Controller (Vendor: 057e Product: 2069)", pad = (index: number, on: number[]) => ({ id, index, connected: true, mapping: "", axes: [0, 0, 0, 0, 0, 0], vibrationActuator: null, buttons: Array.from({ length: 21 }, (_, i) => ({ pressed: on.includes(i), value: 0 })) });
+  let down: number[] = [], tilt = 0;
+  Object.assign(window, { hold: (b: number[], y = 0) => { down = b; tilt = y; } });
+  const id = "Switch 2 Pro Controller (Vendor: 057e Product: 2069)", pad = (index: number, on: number[]) => ({ id, index, connected: true, mapping: "", axes: [0, tilt, 0, 0, 0, 0], vibrationActuator: null, buttons: Array.from({ length: 21 }, (_, i) => ({ pressed: on.includes(i), value: 0 })) });
   navigator.getGamepads = () => [pad(0, []), pad(1, down)] as unknown as Gamepad[];
 }
 test.skipIf(!browser)("wakes a controller on a cable, and shakes it when you get hit, also from a frame", { timeout: 90_000 }, async ({ expect, onTestFinished }) => {
@@ -56,6 +56,34 @@ test.skipIf(!browser)("wakes a controller on a cable, and shakes it when you get
   await page.evaluate(() => document.querySelector("iframe")!.contentWindow!.focus());
   await shake(inside);
   await expect.poll(async () => (await sent()).filter((s) => s === BUZZ).length).toBe(2);
+});
+
+test.skipIf(!browser)("shows what is chosen in the menu, also after a click with the mouse", { timeout: 90_000 }, async ({ expect, onTestFinished }) => {
+  const device = await browser!.newContext({ viewport: { width: 1000, height: 560 } });
+  onTestFinished(() => device.close());
+  await device.addInitScript(pretendCable);
+  const { page } = await visit(device, `${site.url}/race?as=menu`), menu = page.locator("#menu");
+  const tap = async (b: number[], y = 0) => { await page.evaluate(async ([b, y]) => { const w = window as unknown as { hold(b: number[], y?: number): void }, frames = async () => { for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame); }; w.hold(b, y); await frames(); w.hold([]); await frames(); }, [b, y] as const); };
+  const chosen = () => page.evaluate(() => { const e = document.activeElement as HTMLElement, c = getComputedStyle(e); return `${e.innerText.trim().toLowerCase().slice(0, 20)}, ${c.outlineStyle === "solid" && parseFloat(c.outlineWidth) > 1 ? "seen" : "not seen"}`; });
+  // The numbers of this controller itself: 6 is +, 1 is A and 0 is B.
+  const PLUS = [6], A = [1], B = [0], DOWN = -0.75, UP = 0.75;
+  await page.getByRole("button", { name: "Start match" }).click();
+  await menu.waitFor({ state: "hidden" });
+  // On the card and in practice + means ready.
+  await expect.poll(async () => { if (!await menu.isVisible()) await tap(PLUS); return menu.isVisible(); }, { timeout: 30_000, interval: 600 }).toBe(true);
+  await expect.poll(chosen).toBe("resume, seen");
+  await tap([], DOWN); await expect.poll(chosen).toBe("how to play, seen");
+  await tap([], DOWN); await expect.poll(chosen).toBe("settings, seen");
+  await tap([], UP); await tap(A);
+  await page.locator("#help").waitFor();
+  await expect.poll(async () => await page.evaluate(() => !!document.activeElement?.closest("#help"))).toBe(true);
+  await expect.poll(chosen).toMatch(/, seen$/);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/menu-help.png` });
+  await tap(B); await page.locator("#help").waitFor({ state: "hidden" });
+  await expect.poll(async () => { if (!await menu.isVisible()) await tap(PLUS); return menu.isVisible(); }, { timeout: 30_000, interval: 600 }).toBe(true);
+  await expect.poll(chosen).toBe("resume, seen");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/menu-now.png` });
+  await tap(B); await menu.waitFor({ state: "hidden" });
 });
 
 test.skipIf(!browser)("a game in a frame has the controller for itself", { timeout: 60_000 }, async ({ expect, onTestFinished }) => {

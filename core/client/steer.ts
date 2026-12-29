@@ -44,13 +44,17 @@ export function steer(s: Steering): void {
   addEventListener("pointermove", (e) => { if (e.movementX || e.movementY) document.body.classList.remove("steered"); }, { passive: true });
 
   // ---- a controller
-  let old: boolean[] = [], open = false, held: Way | null = null, again = 0;
+  let old: boolean[] = [], open = false, held: Way | null = null, again = 0, place: HTMLElement | null = null, asked = 0;
   const poll = () => {
     requestAnimationFrame(poll);
     // A game in a frame on this page has the controller for itself.
     const pad = findPad(); if (!pad || document.hidden || !document.hasFocus() || document.activeElement instanceof HTMLIFrameElement) return;
     const b = pad.buttons, [ok, no] = menuButtons(pad), before = old, hit = (i: number) => b[i] && !before[i], { x, y } = pad, now = performance.now(); old = b;
-    if (!s.root()) { held = null; open = false; return; }
+    if (hit(8) || hit(9) || (place && hit(ok))) asked = now;
+    const root = s.root();
+    if (!root) { held = null; open = false; place = null; return; }
+    // Whoever opens something with the controller sees at once what is chosen. A menu that comes by itself waits, or a press meant for the game starts something.
+    if (root !== place) { if (!root.contains(document.activeElement) && now - asked < 700) { const f = s.first?.(); if (f && shown(f)) { document.body.classList.add("steered"); f.focus({ preventScroll: true }); } } if (root.contains(document.activeElement) || now - asked >= 700) place = root; }
     menuHasPad();
     // The press that opened this menu is not one in it, and neither is one that somebody chooses for a game.
     if (!open || asking()) { open = true; return; }
