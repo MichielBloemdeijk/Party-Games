@@ -154,9 +154,14 @@ export class Session<S extends object, C extends object> {
     room.reconnection.enabled = false;
     let over = false;
     if (round) room.onMessage("over", () => { over = true; roundOver(); });
-    room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game), client); });
     // No answer on a socket that is open: start again.
     const deaf = setTimeout(() => void comeBack(roomOf(game), client), STUCK);
+    room.onLeave((code) => {
+      // A newer tab may have taken over before we heard who we are.
+      clearTimeout(deaf); done();
+      if (over) return;
+      if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game), client);
+    });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     clearTimeout(deaf); done();
     $("banner").textContent = "";
