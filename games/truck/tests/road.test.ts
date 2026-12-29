@@ -133,18 +133,18 @@ test("no road is quiet for long: something always comes your way", () => {
 
 // ---------------------------------------------------------------- things to buy, getting stuck, and coming in late
 
-test("things in the shop cost money, and whoever is too poor cannot take them", () => {
+test("things in the shop cost money, and whoever has too little pays all of it", () => {
   const g = game(2, (c) => { c.modes.evening.shift = 20; c.modes.evening.rest = 4; });
   g.p(0).kos = 1000;
   g.run(20.2);
-  expect(g.s.stage).toBe("rest");
+  expect(g.s.stage).toBe("rest"); g.p(1).kos = 7;
   g.run(1, () => ({ pick: 2 }));
-  expect([g.p(0).picked, g.p(1).picked]).toEqual([2, 0]);
+  expect([g.p(0).picked, g.p(1).picked]).toEqual([2, 2]);
   g.run(4);
   const id = g.s.shop[1];
   expect(g.p(0).gear).toBe(id);
   expect(g.p(0).kos).toBe(1000 - content.gear[id].price);
-  expect(g.p(1).gear).toBe("");
+  expect([g.p(1).gear, g.p(1).kos]).toEqual([id, 0]);
 });
 
 test("a ship's horn shakes off a thief", () => {

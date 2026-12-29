@@ -163,7 +163,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     p.aim = p.dir;
     if (cmd.honk && !m.was.honk) this.honk(id, p);
     if (cmd.hook && !m.was.hook && !this.frozen) this.jobs.press(id, p, m);
-    if (this.stage === "rest" && cmd.pick > 0 && cmd.pick <= this.state.shop.length && p.picked !== cmd.pick && this.priceOf(cmd.pick) <= p.kos) { p.picked = cmd.pick; this.fx("buy", id, p, cmd.pick); }
+    if (this.stage === "rest" && cmd.pick > 0 && cmd.pick <= this.state.shop.length && p.picked !== cmd.pick) { p.picked = cmd.pick; this.fx("buy", id, p, cmd.pick); }
     m.was = { hook: cmd.hook, honk: cmd.honk };
   }
 
@@ -244,6 +244,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   /** Seconds next to somebody until their load is yours. */
   get stealTime(): number { return this.rules.stealTime * (this.state.weather === "night" ? this.rules.nightSteal : 1); }
   /** What a thing in the shop costs. `n` is from 1. */
+  /** Whoever has less than this pays all they have, so nobody looks at a shop where nothing can be bought. */
   priceOf(n: number): number { return this.content.gear[this.state.shop[n - 1]]?.price ?? 0; }
 
   private weather(dt: number): void {

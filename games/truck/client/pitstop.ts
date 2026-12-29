@@ -37,8 +37,8 @@ export class PitStop {
     const rows = rowsOf(all, tall ? 4 : flat ? 5 : 7).map(({ id, p, n, me }) => el("div", { className: `row${me ? " me" : ""}` }, el("u", {}, String(n)), head({ color: colorOf(p), skin: skinOf(content, p) }), el("div", {}, el("b", {}, me ? "You" : p.name), el("small", {}, titles.get(id)!.title)), el("em", {}, `$${p.kos}`), el("i", {}, p.earned ? `+${p.earned}` : "")));
     const things = [...state.shop].map((id, i) => {
       const g = content.gear[id], price = g?.price ?? 0, poor = price > self.kos, mine = self.picked === i + 1, had = self.gear === id;
-      return el("button", { type: "button", className: `${mine ? "on" : ""}${poor ? " poor" : ""}`, ariaLabel: g?.name ?? id, onclick: (e: Event) => { if (!poor) this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
-        el("kbd", {}, String(i + 1)), el("i", { className: "pic", innerHTML: gearPicture(id) }), el("b", {}, g?.name ?? id), el("span", {}, had ? "You have this one" : g?.says ?? ""), el("em", {}, poor ? `$${price}: too poor` : mine ? "Yours!" : price ? `$${price}` : "Free"));
+      return el("button", { type: "button", className: `${mine ? "on" : ""}${poor && !mine ? " poor" : ""}`, ariaLabel: g?.name ?? id, onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
+        el("kbd", {}, String(i + 1)), el("i", { className: "pic", innerHTML: gearPicture(id) }), el("b", {}, g?.name ?? id), el("span", {}, had ? "You have this one" : g?.says ?? ""), el("em", {}, mine ? "Yours!" : !price || self.kos <= 0 ? "On the house" : poor ? `All you have: $${self.kos}` : `$${price}`));
     });
     this.root.replaceChildren(
       el("div", { className: "top" }, el("h2", {}, `Shift ${state.shift} is over`), el("div", { className: "in" }, sign("wait"), this.clock)),
