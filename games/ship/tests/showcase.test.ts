@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { BAG_ART, FOUND_ART, FREE_ART, START_ART, photoOf } from "../art.ts";
+import { onDisplay } from "../client/postcards.ts";
+import { displayBench, placeOf } from "../home.ts";
 import { about } from "../perks.ts";
 import { AWARDS, earned, fromAlbum, fromBadges, type Progress } from "../showcase.ts";
 import { ShipSim } from "../sim.ts";
@@ -64,7 +66,18 @@ it("only changes the owner's display, one per kind, without changing perks or pi
   expect(Object.fromEntries(h.display)).toEqual({ trophy: "orbit", chair: "pearl", lights: "midnight", pal: "toast" });
   expect(g.display("toast", false)).toBe(true);
   expect(h.display.has("pal")).toBe(false);
+  expect(onDisplay(h).map((card) => card.title).sort()).toEqual(["After party", "Grand orbit", "Pearl shell"]);
   expect([g.home("bob").display.size, about(ship), h.pieces.size, "progress" in h]).toEqual([0, before, n, false]);
+});
+
+it("finds space after removing the last garden bench without creating pieces or changing planet ownership", () => {
+  const g = game(); g.join("ann");
+  const home = g.home();
+  for (const [k, p] of home.pieces) if (p.what === "gardenbench") home.pieces.delete(k);
+  const left = home.pieces.size;
+  expect(displayBench(home).what).toBe("gardenbench");
+  expect(placeOf("ann", home).id).toBe("ann");
+  expect(home.pieces.size).toBe(left);
 });
 
 it("restores displays for visitors even before the owner returns and accepts old homes without a collection", () => {

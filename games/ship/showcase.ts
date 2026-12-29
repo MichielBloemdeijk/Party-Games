@@ -5,18 +5,18 @@ import type { Home } from "./schema.ts";
 
 /** These keys stay in saves. A display is a choice of one per kind, separate from the pieces of a ship. */
 export const SHOWCASE = {
-  nova: { kind: "trophy", name: "Rising star", goal: 1, how: "Earn your first achievement." },
-  orbit: { kind: "trophy", name: "Grand orbit", goal: 3, how: "Earn achievements in 3 different games." },
-  rocket: { kind: "trophy", name: "Victory launch", goal: 1, how: "Win the last battle of a War." },
-  chest: { kind: "chair", name: "Treasure seat", goal: 1, how: "Find a ship part in your own crate." },
-  pearl: { kind: "chair", name: "Pearl shell", goal: 5, how: "Earn 5 different achievements." },
-  throne: { kind: "chair", name: "Royal velvet", goal: 1, how: "Win a War." },
-  bee: { kind: "pal", name: "Bumble", goal: 3, how: "Collect 3 different stickers from bags or ship events." },
-  ray: { kind: "pal", name: "Ripple", goal: 2, how: "Find stickers at 2 different outposts, like the car wash or campfire." },
-  toast: { kind: "pal", name: "Crumbs", goal: 1, how: "Earn Humbled by toasters. Finish below every bot in a match with at least 3 bots." },
-  suns: { kind: "lights", name: "Golden hour", goal: 1, how: "Get gold paint from a bag or an empty crate." },
-  moons: { kind: "lights", name: "Little worlds", goal: 1, how: "Take a planet in a War." },
-  midnight: { kind: "lights", name: "After party", goal: 1, how: "Earn One more, then bed. Finish 10 matches in one evening." },
+  nova: { kind: "trophy", name: "Rising star", goal: 1, won: "First achievement unlocked.", how: "Earn your first achievement." },
+  orbit: { kind: "trophy", name: "Grand orbit", goal: 3, won: "Earned achievements in 3 different games.", how: "Earn achievements in 3 different games." },
+  rocket: { kind: "trophy", name: "Victory launch", goal: 1, won: "Won the last battle of a War.", how: "Win the last battle of a War." },
+  chest: { kind: "chair", name: "Treasure seat", goal: 1, won: "Found a ship part in a crate.", how: "Find a ship part in your own crate." },
+  pearl: { kind: "chair", name: "Pearl shell", goal: 5, won: "Earned 5 different achievements.", how: "Earn 5 different achievements." },
+  throne: { kind: "chair", name: "Royal velvet", goal: 1, won: "Won a War.", how: "Win a War." },
+  bee: { kind: "pal", name: "Bumble", goal: 3, won: "Collected 3 different stickers from bags or ship events.", how: "Collect 3 different stickers from bags or ship events." },
+  ray: { kind: "pal", name: "Ripple", goal: 2, won: "Found stickers at 2 different outposts.", how: "Find stickers at 2 different outposts, like the car wash or campfire." },
+  toast: { kind: "pal", name: "Crumbs", goal: 1, won: "Finished below every bot in a match with at least 3 bots.", how: "Earn “Humbled by toasters”. Finish below every bot in a match with at least 3 bots." },
+  suns: { kind: "lights", name: "Golden hour", goal: 1, won: "Collected gold paint.", how: "Get gold paint from a bag or an empty crate." },
+  moons: { kind: "lights", name: "Little worlds", goal: 1, won: "Took a planet in a War.", how: "Take a planet in a War." },
+  midnight: { kind: "lights", name: "After party", goal: 1, won: "Finished 10 matches in one evening.", how: "Earn “One more, then bed”. Finish 10 matches in one evening." },
 } as const;
 export type Award = keyof typeof SHOWCASE;
 export type Kind = (typeof SHOWCASE)[Award]["kind"];

@@ -32,6 +32,7 @@ import { Toys } from "./toys.ts";
 interface PlayerMeta extends MatchMeta {
   brain: Brain | null;
   badges?: Progress;
+  albumReady?: boolean;
   /** What this person stuck last: ship and sticker. */
   stuck: [string, string][];
   /** Rooms of others they have seen in this match, and pads they jumped on. */
@@ -342,7 +343,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     const m = this.meta.get(id);
     if (!m || m.brain || this.single) return;
     m.badges = fromBadges(badges);
-    if (this.state.homes.has(id)) this.album(id);
+    if (m.albumReady) this.album(id);
   }
   private album(id: string): void {
     const person = this.person(id), found = Object.entries(this.loot.ledger.found).some(([part, q]) => q.by === id && isPart(part));
@@ -497,6 +498,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (["add", "remove", "shake", "put", "set", "drop", "paint", "keep", "load"].includes(o.k)) this.crane.finish(id);
     switch (o.k) {
       case "mine":
+        m.albumReady = true;
         this.album(id);
         this.tellDesigns(id);
         if (this.mail.has(id)) this.tell(id, "prizes", this.mail.get(id));
