@@ -38,4 +38,4 @@ export const RECIPES: Record<string, Recipe> = {
 };
 
 /** How to get a good still out of the rounds and places of a game: seconds after the start, and for a round that needs longer its own. `false`: this game has none. */
-export const STILLS: Record<string, false | { bots?: number; wait?: number; after?: Record<string, number> }> = { party: false, war: false };
+export const STILLS: Record<string, false | { bots?: number; wait?: number; after?: Record<string, number> }> = { party: false, war: false, race: { wait: 2.5 } };
