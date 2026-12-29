@@ -83,7 +83,7 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `cargo.ts` | What a load does on the way |
 | `coins.ts`, `wayside.ts` | Coins on the road, and what else happens beside it: hitchhikers, geese and speed cameras |
 | `contacts.ts`, `traffic.ts` | Trucks that touch each other, and the small cars |
-| `bots.ts`, `arena.ts` | Bots, and matches between bots with one idea only: `npm run arena truck evening` |
+| `bots.ts`, `arena.ts` | Bots, and matches between bots with one idea only: `npm run arena truck mode=evening` |
 | `client/view.ts`, `world.ts`, `trucks.ts`, `loads.ts`, `shapes.ts` | The picture |
 | `client/land.ts`, `roads.ts`, `sea.ts`, `town.ts`, `landmarks.ts` | The country: hills and fields, tar, water, houses and yards, and everything that you steer by |
 | `client/junctions.ts`, `pools.ts` | Crossings with kerbs and side lines, and the light of lamps on the ground |

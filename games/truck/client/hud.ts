@@ -2,7 +2,6 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { head } from "../../../core/client/game-bits.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
-import { sign } from "../../../core/client/game-signs.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { mirror } from "../../../core/client/session.ts";
 import { WAKE } from "../cargo.ts";

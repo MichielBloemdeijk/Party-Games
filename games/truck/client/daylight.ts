@@ -37,8 +37,8 @@ export class Daylight {
   exposure = 1;
   /** Goes up by one with every new light, so that others know when to change with it. */
   turn = 0;
-  private all: Record<string, Full[]>; private now: Full; private wait = 0; private mirror = ""; private first = true;
-  constructor(private studio: Studio) { this.all = Object.fromEntries(Object.entries(SHIFTS).map(([k, l]) => [k, l.map(full)])); this.now = this.all.dusk[0]; }
+  private all: Record<string, Full[]>; private wait = 0; private mirror = ""; private first = true;
+  constructor(private studio: Studio) { this.all = Object.fromEntries(Object.entries(SHIFTS).map(([k, l]) => [k, l.map(full)])); }
   static get start(): Look { return full(GOLD).look; }
   private at(weather: string, part: number): Full { const l = this.all[weather] ?? this.all.dusk, k = Math.max(0, Math.min(0.999, part || 0)) * (l.length - 1), i = Math.floor(k); return between(l[i], l[i + 1], k - i); }
   /** `part` is how much of the shift is over. In the rest it is `rest`, 0 to 1, on the way to the next shift. */
@@ -47,7 +47,7 @@ export class Daylight {
     if (this.wait > 0 && !this.first) return;
     this.wait = rest > 0 ? 0.05 : 0.4;
     const key = `${weather}${rest > 0.5 ? next : ""}`, aim = rest > 0 ? between(this.at(weather, 1), this.at(next, 0), rest * rest * (3 - 2 * rest)) : this.at(weather, part), jump = this.first || (rest <= 0 && this.mirror !== "" && !this.mirror.endsWith(weather));
-    this.now = aim; this.night = aim.night; this.wet = aim.wet; this.look = aim.look; this.exposure = aim.grade.exposure; this.turn++; this.first = false;
+    this.night = aim.night; this.wet = aim.wet; this.look = aim.look; this.exposure = aim.grade.exposure; this.turn++; this.first = false;
     this.studio.film.set({ ...aim.grade }); this.studio.sky.set(aim.look);
     // The reflections cost a moment, so they only change now and then.
     this.studio.rig.set(aim.look, jump || key !== this.mirror); this.mirror = key;

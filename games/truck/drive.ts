@@ -38,8 +38,6 @@ export interface DriveWorld {
 
 /** Circles that together are about a truck and a trailer: metres in front of the hitch, and how big. */
 export const CAB = [[0.2, 1.4], [3.1, 1.4]] as const, BOX = [[-1.6, 1.3], [-4.3, 1.3], [-7, 1.3], [-8.35, 1.25]] as const;
-/** The front of the truck, from the hitch. */
-export const NOSE = 4.6;
 const G = 13, clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const tame = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 

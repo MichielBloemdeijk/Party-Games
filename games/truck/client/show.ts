@@ -13,7 +13,7 @@ import { Many } from "./shapes.ts";
 import { Splat } from "./splat.ts";
 import type { Spot, Trucks } from "./trucks.ts";
 
-const M = new THREE.Matrix4(), N = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), COLOR = new THREE.Color(), clamp = (v: number) => Math.max(0, Math.min(1, v));
+const N = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), COLOR = new THREE.Color(), clamp = (v: number) => Math.max(0, Math.min(1, v));
 const MARKS = software ? 160 : 520;
 interface Mark { x: number; y: number; h: number; a: number; long: number; slope: number; life: number; dark: number }
 

@@ -37,7 +37,7 @@ export const TRICKS: Record<string, Trick> = {
   /** Full speed, always. */
   nobrake: { hands: (_s, _id, p, c) => (p.v > 0.3 && c.gas <= 0 ? { ...c, gas: p.tow && p.dock >= 0 ? c.gas : 1 } : c) },
   /** Leaves everything in the yard, and never parks. */
-  dumper: { hands: (s, _id, p, c) => ({ ...c, hook: p.can === "dump" ? s.now % 0.2 < 0.1 : c.hook }) },
+  dumper: { hands: (_s, _id, p, c) => ({ ...c, hook: p.can === "dump" || c.hook }) },
   /** Hoots all the time. */
   hooter: { hands: (s, _id, _p, c) => ({ ...c, honk: s.now % 0.2 < 0.1 }) },
 };
@@ -68,7 +68,7 @@ export function playMatch(content: Content, mode: string, seed: number, plays: s
   return { sim, result: r, seconds: t / 60, places: ids.map((id) => r?.players.find((p) => p.id === id)?.place ?? 0), money: ids.map((id) => of(id).kos), stats: ids.map((id) => ({ money: of(id).kos, loads: of(id).loads, perfect: of(id).perfects, stolen: of(id).stolen })) };
 }
 
-/** Simulated matches for `npm run arena truck evening`. */
+/** Simulated matches for `npm run arena truck mode=evening`. */
 export default defineArena<Content>({
   traits: () => ({ plays: ["medium", "easy", "hard", ...Object.keys(TRICKS)] }),
   balanced: [],

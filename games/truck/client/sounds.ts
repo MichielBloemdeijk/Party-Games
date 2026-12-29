@@ -1,7 +1,7 @@
 import { audioState, speaker, volume } from "../../../core/client/audio.ts";
 import type { Fx } from "../schema.ts";
 import { foot } from "./motor.ts";
-import { brass, fade, fifth, note, reed, sine, soft, sounds, type Sheet } from "./synth.ts";
+import { brass, fade, fifth, note, reed, sine, sounds, type Sheet } from "./synth.ts";
 
 /** 0 when somebody turned all sound off. The slider itself is behind `speaker`. */
 export const loud = (): number => (volume.value > 0 ? 1 : 0);

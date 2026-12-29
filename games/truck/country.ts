@@ -26,7 +26,6 @@ export const TRAILER = { back: 9.6, axle: 7.2, nose: 0.9, half: 1.3 };
 const STEP = 4, CELL = 16, GRID = 4, REACH = 13;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k, clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
-export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 interface Control { node: number; x: number; y: number; h: number; bridge: boolean; ford: boolean }
 interface Blob { x: number; y: number; r: number; h: number }
