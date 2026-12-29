@@ -4,6 +4,8 @@ import { WORLD, WORLD_AT, clock, noiseUniform, patch } from "../../../core/clien
 import type { Entry } from "../spec.ts";
 import { AIR } from "./air.ts";
 import { SEA } from "./path.ts";
+import { drawn } from "./shapes.ts";
+import { ROAD } from "./road.ts";
 
 /** Colours of the land that all pieces of it share. */
 export const LAND = { grass: { value: new THREE.Color() }, dry: { value: new THREE.Color() }, bloom: { value: new THREE.Color() }, crop: { value: new THREE.Color() }, road: { value: new THREE.Color() }, half: { value: 3.5 }, /** 1 where the land goes down to the sea. */ beach: { value: 0 }, /** How much of the land is in bloom, and whether there are fields. */ much: { value: new THREE.Vector2(1, 1) } };
@@ -70,6 +72,18 @@ export const road = patch(solid({ color: software ? "#5b5763" : "#ffffff", rough
   rough: "roughnessFactor = clamp(roughnessFactor + gR, .05, 1.);", normal: `if (gW < .5) { ${RELIEF} } else { vec2 r = (nz(vAt.xz * .9 + time * .05).rg - .5) * .05 * aWet; normal = normalize((viewMatrix * vec4(r.x, 1., r.y, 0.)).xyz); }`,
   end: "outgoingLight += diffuseColor.rgb * pool(vAt); if (gW > .01) { vec3 v = normalize(vAt - cameraPosition), r = reflect(v, normalize(vec3((nz(vAt.xz * .5 + time * .02).rg - .5) * .06, 1.).xzy)); float fr = .25 + .75 * pow(1. - saturate(-v.y), 3.); outgoingLight = mix(outgoingLight, sky(r) * .9 + outgoingLight * .4, gW * fr); }",
 });
+
+/** Low graphics have no shader, so there the same road is a small picture: worn lines, tracks, some repairs, and gravel along the edge. In metres. */
+export const PAINT = { long: 13.2, wide: 15 };
+if (software) {
+  const t = drawn(256, (g, s) => {
+    const X = s / PAINT.long, Y = s / PAINT.wide, mid = s / 2, e = ROAD.half, box = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x * X, mid + y * Y, w * X, h * Y); };
+    g.clearRect(0, 0, s, s); box(0, -e - 0.3, 99, e * 2 + 0.6, "#8d8078"); box(0, -e, 99, e * 2, "#5b5763");
+    for (const y of [-2.2, 1.3]) box(0, y, 99, 0.9, "#524e5b"); box(2, -2.9, 2.6, 1.5, "#4b4754"); box(8.4, 0.5, 1.9, 2.1, "#676270"); box(5.6, 1.9, 1.2, 0.9, "#4b4754");
+    for (const x of [0, 6.6]) box(x, -0.1, 2.8, 0.2, "#d8cfc0"); for (const y of [-e + 0.34, e - 0.46]) box(0, y, 99, 0.12, "#b9b0a6");
+  });
+  t.wrapS = THREE.RepeatWrapping; Object.assign(road, { map: t, alphaTest: 0.5 }); (road as unknown as { color: THREE.Color }).color.set("#ffffff");
+}
 
 /** Still water: the sky, the trees on the other side upside down, and long stripes of light. `way.y` runs across it and `far` is where the other side is. */
 export const water = patch(new THREE.MeshBasicMaterial({ color: software ? "#5a6a9c" : "#ffffff" }), { key: "walkwater", uniforms: { ...uniforms, bank }, head: `${HEAD} varying vec4 vSide; uniform sampler2D bank;`, attributes: `${WAY} attribute vec4 side;`, vertex: `${FLAT} vSide = side;`,
