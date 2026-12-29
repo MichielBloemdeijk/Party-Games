@@ -89,7 +89,7 @@ Before the first round of a match, everybody can try the game for a moment when 
 
 - **The match decides** (`core/shared/match.ts`): it stays in `countdown`, and `practice` in the state says whether people practise, are done, or can still ask for it. Bots do not count. Neither do people who watch or came in later, so they never hold anybody up. Whoever was ready and then asks for practice stays ready. With laws or a stake there is still time to read afterwards.
 - **The server remembers** (`core/server/knowing.ts`): per person and per kind of game whether they practised or finished it. It is in `history.db`, so it stays after a restart and on another device.
-- **The game runs in your own browser.** The server only hears who is ready. So nothing from practice can reach the match.
+- **The game runs in your own browser.** If the host switches game or level during practice, the browser starts a new lesson for that choice. The server only hears who is ready. So nothing from practice can reach the match.
 
 The host chooses first time, always or never in the menu. That is in `practice.json` in the saves, for all games together. How long it may take is `practice` under World in the console.
 

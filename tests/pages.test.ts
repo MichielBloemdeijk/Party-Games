@@ -106,6 +106,23 @@ describe.concurrent.each(all)("%s", (id) => {
     expect(errors).toEqual([]);
   }, 120_000);
 
+  if (id === "minigames") inOrder("the practice window follows a change of game or level", async ({ expect, onTestFinished }) => {
+    const device = await browser!.newContext({ hasTouch: true });
+    onTestFinished(() => device.close());
+    const { page, errors } = await visit(device, url + "/minigames?as=practice");
+    await calm(page, expect);
+    const match = (change: object) => page.evaluate((settings) => (window as any).minigames.room.send("match", settings), change);
+    await match({ mode: "rocket", level: "normal", start: true });
+    await page.locator("#practice.in h2", { hasText: "Rocket Night" }).waitFor();
+    await match({ mode: "magnets" });
+    await page.locator("#practice.in h2", { hasText: "Magnets" }).waitFor();
+    await match({ level: "small" });
+    await expect.poll(() => page.evaluate(() => (window as any).minigames.lesson()?.sim.state.level)).toBe("small");
+    await page.locator("#practice.in button").tap();
+    await page.locator("#practice").waitFor({ state: "hidden", timeout: 20_000 });
+    expect(errors).toEqual([]);
+  }, 120_000);
+
   if (id !== "war") return;
   for (const [width, height] of [[390, 780], [780, 390]]) inOrder(`a finger opens every window of the war on a phone of ${width} by ${height}`, async ({ expect }) => {
     const phone = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
