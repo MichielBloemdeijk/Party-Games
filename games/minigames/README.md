@@ -12,7 +12,9 @@ One stick and at most two buttons. The screen says what the buttons do right now
 |---|---|---|---|
 | Phone | Left thumb, anywhere on the left | Big button | Small button |
 | Computer | WASD or the arrows | Space, or click | Shift, or right click |
-| Controller | Left stick | Lowest button | Right button |
+| Controller | Left stick, a little for slow | Lowest button, or ZR | Right or left button, or ZL |
+
+The controller shakes when something hits you. With ZR and ZL you can hold on and kick at the same time. **+** says that you are ready, and opens the menu during a match.
 
 You can hold both mouse buttons together. Release either one to stop just that action.
 
@@ -102,6 +104,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `spec.ts`, `view` | Where the camera is. `upright` and `wide` say how it looks down on a phone that is held upright, and how much of the arena fits in the part that the screen kit leaves free |
 | `client/finale.ts` | Stands still for a moment at the end of a round, and then slow motion. After that the winner is on the stand of the screen kit |
 | `client/sounds.ts` | The clock, lift bell, shutter, horn and other short sounds shared by the minigames |
+| `client/shake.ts` | Shakes the controller or the phone. `FELT` in `client/view.ts` says for which events, next to every bump, fall and stun |
 | `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The words on the card and in the practice are `WORDS`, with the small film that goes with them |
 
 **Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.

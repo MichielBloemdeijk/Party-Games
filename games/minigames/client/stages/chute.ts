@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
-import { buzz } from "../../../../core/client/feel.ts";
+import { buzz } from "../shake.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
@@ -247,6 +247,7 @@ export class ChuteStage extends Stage {
   override update(dt: number): void {
     super.update(dt); this.frame = dt;
     const s = this.k.state(), C = this.k.content().chute.main, id = this.k.watch?.focus ?? this.k.me, self = s.players.get(id), a = this.k.actor(id), playing = s.phase === "playing", raw = playing ? s.clock - C.wait : -1, t = this.time, F = this.k.fx, kind = kindOf(s.beat);
+    const held = playing && !!self && !!this.holder(self); if (held && !this.held) buzz(70); this.held = held;
     if (s.beat !== this.jump) { this.jump = s.beat; this.steered = 0; this.opened.clear(); this.best = ""; this.down.clear(); for (const [id, p] of s.players) this.before.set(id, p.score); }
     this.elapsed = Math.abs(this.elapsed - raw) > 0.2 ? raw : this.elapsed + dt + (raw - this.elapsed - dt) * 0.1; const gone = Math.max(0, this.on);
     this.fly(this.on, this.plane.position); this.plane.position.x = Math.sin(t * 0.7) * 0.05; this.plane.position.y += Math.sin(t * 1.5) * 0.06; this.plane.rotation.set(-Math.min(0.2, Math.max(0, gone - LEAVE) * 0.14), 0, Math.sin(t * 0.9) * 0.012); this.plane.visible = gone < DEPARTED;
@@ -375,6 +376,8 @@ export class ChuteStage extends Stage {
   /** Above this height somebody under a parachute can still fall again. */
   private spare(): number { const C = this.k.content().chute.main; return openingHeight(C, this.k.state().beat) + C.spare; }
   override how(): [string, string] { return ["Open your parachute", "Hold to grab somebody"]; }
+  /** Does somebody hang on your leg? */
+  private held = false;
   private holder(p: Player): Player | undefined { for (const q of this.k.state().players.values()) if (q.tag === HOLDING && this.k.state().players.get(q.hold) === p) return q; return undefined; }
   /** While somebody holds you, the button fills up until you are free. Every press helps. */
   override ready(p: Player, b: 0 | 1): number { const by = b ? undefined : this.holder(p); if (by) return Math.max(0, Math.min(0.99, 1 - by.meter / this.k.content().chute.main.holdTime)); return b ? 1 - p.dashCd / Math.max(0.1, this.k.content().chute.main.grabPause) : p.tag === WAITING ? 0 : p.tag === OPEN ? Math.max(0, 1 - p.meter / Math.max(0.1, this.k.content().chute.main.loose)) : p.tag === FALLING ? this.clear() : 1; }
