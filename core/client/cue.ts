@@ -41,7 +41,16 @@ export function renderCue(cue: Cue, rate: number): Float32Array<ArrayBuffer> {
     const [count, span, pitch, level, voice] = cue.scatter;
     for (let i = 0; i < count; i++) {
       const t = (i + Math.random()) / count, hz = pitch * (0.65 + Math.random() * 0.95);
-      note(0.014 + span * t, hz, hz * 0.94, 0.009 + 0.021 * Math.random(), level * (1 - 0.72 * t), voice);
+      const at = 0.014 + span * t, hit = level * (1 - 0.72 * t);
+      note(at, hz, hz * 0.96, (voice === "glass" ? 0.026 : 0.008) * (0.7 + Math.random()), hit, voice);
+      // A tiny scrape as each fragment skids. Give splinters more grit than ringing glass.
+      const start = Math.round(at * rate), end = Math.min(out.length, start + Math.ceil(rate * 0.011));
+      const grit = hit * (voice === "wood" ? 1.8 : 0.65);
+      let low = 0;
+      for (let j = start; j < end; j++) {
+        low += (Math.random() * 2 - 1 - low) * 0.41;
+        out[j] += low * grit * (end - j) / (end - start);
+      }
     }
   }
   if (cue.noise) {

@@ -234,13 +234,19 @@ export function playSound(versions: AudioBuffer[], gain: number, speed = 1, spre
 }
 
 const made = new WeakMap<Cue, AudioBuffer[]>();
-/** Short, occasional effects only. Reuse the same cue object so its samples are baked once. */
-export function effect(cue: Cue, gain = 1, speed = 1, spread = 0.035): void {
-  if (!punchy || ctx?.state !== "running" || document.hidden || volume.value <= 0 || gain < 0.02) return;
+/** Supply the same cue objects on every call. Build frequent effects during loading. */
+function samplesOf(cue: Cue): AudioBuffer[] {
   let versions = made.get(cue);
   if (!versions) {
     versions = makeSounds((rate) => renderCue(cue, rate), cue.noise || cue.scatter ? 2 : 1);
     made.set(cue, versions);
   }
-  playSound(versions, gain, speed, spread);
+  return versions;
+}
+export function prepareEffects(cues: Record<string, Cue>): void {
+  if (ctx) for (const cue of Object.values(cues)) samplesOf(cue);
+}
+export function effect(cue: Cue, gain = 1, speed = 1, spread = 0.035): void {
+  if (!punchy || ctx?.state !== "running" || document.hidden || volume.value <= 0 || gain < 0.02) return;
+  if (sample(samplesOf(cue), gain, speed, spread)) played.count++;
 }
