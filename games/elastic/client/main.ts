@@ -6,6 +6,7 @@ import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { HEX_FLOOR, TILE } from "../../../core/shared/floor.ts";
@@ -15,6 +16,7 @@ import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { lessonOf } from "../practice.ts";
 import { IDLE, Input, PREDICTED, type Command, type ElasticState, type Fx, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { Controls } from "./controls.ts";
 import { Hud, rulesText } from "./hud.ts";
 import { levelMap } from "./map.ts";
@@ -30,6 +32,8 @@ banner.textContent = "Loading…";
 await loadModels();
 
 const session = await Session.join<ElasticState, Content>("elastic"), { room, state, me } = session;
+const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new View(canvas), controls = new Controls(canvas), touch = new Touch((on) => view.stage.setMobile(on)), help = new Help("elastic");
 view.stage.setMobile(touch.active);
 let content: Content | null = null;
@@ -41,7 +45,7 @@ function happened(f: Fx, state: ElasticState): void {
   view.event(f, state, me);
   hud.event(f, state);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
@@ -117,6 +121,7 @@ function frame(now: number): void {
   touch.update(!menu.visible && state.phase !== "results", ready);
   view.near = !!lesson; hud.step = lesson?.sim.step ?? 0;
   view.update(shown, settings, me, pos, heading, dt, state.phase === "lobby" || !real.inGame);
+  replay.frame(state, view.stage.camera, view.stage.renderer);
   hud.update(shown, settings, me, view, pos, ready, touch.active, touch.active ? touch.yank : controls.down("yank"), dt);
 }
 requestAnimationFrame(frame);

@@ -47,3 +47,19 @@ test.skipIf(!browser)("reflections return after graphics context loss", async (t
     expect(count.error).toBe(0);
   } finally { await page.close(); }
 }, 60_000);
+
+test.skipIf(!browser)("replays keep the live view on TV and give players the choice at results", async () => {
+  const page = await browser!.newPage({ viewport: { width: 640, height: 360 } });
+  try {
+    const url = `http://localhost:${server.config.server.port}/replay`;
+    await page.route(url, route => route.fulfill({ contentType: "text/html", body: '<!doctype html><body><script type="module" src="/tests/check-replay.ts"></script>' }));
+    await page.goto(url);
+    const results = await page.evaluate(() => (window as unknown as { checked: unknown[] }).checked);
+    const red = [255, 0, 0], green = [0, 255, 0];
+    const both = { masked: 0, showing: true, skipped: true, textures: 0, error: 0, cleared: true };
+    expect(results).toEqual([
+      { ...both, live: green, corner: green, middle: red, late: green, resets: ["visibility", "timer"] },
+      { ...both, live: green, corner: red, middle: green, late: null, resets: [] },
+    ]);
+  } finally { await page.close(); }
+}, 60_000);

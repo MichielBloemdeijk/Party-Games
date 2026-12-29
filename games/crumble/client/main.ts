@@ -10,6 +10,7 @@ import { solids, stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { IDLE, Input, PREDICTED, TILE, type Command, type Fx, type GameState, type Player } from "../schema.ts";
 import { Admin } from "../../../core/client/admin.ts";
 import { audioState, played } from "../../../core/client/audio.ts";
+import { highlight } from "./highlight.ts";
 import { Controls } from "./controls.ts";
 import { setCrosshair } from "./crosshair.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
@@ -17,6 +18,7 @@ import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, lightAt, showLaws, mirror, saved, startSound } from "../../../core/client/session.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
@@ -41,13 +43,15 @@ if (noGraphics) {
 }
 
 const session = await Session.join<GameState, Content>("crumble"), { room, state, me, profile } = session;
+const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new View(canvas), controls = new Controls(canvas), touch = new Touch((on) => view.setMobile(on));
 view.setMobile(touch.active);
 let content: Content | null = null;
 
 /** Something happened, in the match or in practice. */
 function happened(f: Fx, state: GameState, content: Content, quiet = false): void { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state, me, view, quiet); }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state, content); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { if (!("id" in f) || !view.hidden.has(f.id)) replay.event(f); happened(f, state, content); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
@@ -187,6 +191,8 @@ function frame(now: number): void {
   menu.update(state, content!, me); choose();
   setCrosshair(colorOf(self));
   view.update(shown, settings, me, pos, aimAt, dt, state.phase === "lobby" || !real.inGame);
+  if (content!.modes[state.mode]?.winBy === "none") replay.clear();
+  else replay.frame(state, view.camera, view.renderer);
   hud.update(shown, settings, me, view, touch.active, (k) => !menu.visible && !select.open && (touch.active ? touch.down(k) : controls.down(k)), dt, state.practice);
   select.update(shown, settings, me);
   explain();

@@ -11,6 +11,7 @@ import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/m
 import { roundMusic } from "../../../core/client/round-music.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
@@ -22,6 +23,7 @@ import { lessonOf } from "../practice.ts";
 import { railsOf, type Rail } from "../rails.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
 import { KINDS, bagSize, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
+import { highlight } from "./highlight.ts";
 import { BreachHud } from "./hud.ts";
 import { impact } from "./impact.ts";
 import { BreachMusic, moodOf } from "./music.ts";
@@ -36,6 +38,8 @@ const canvas = document.getElementById("game") as HTMLCanvasElement, banner = do
 banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<BreachState, Content>("breach"), { room, me } = session, match = session.state;
+const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new BreachView(canvas); let thud = 0;
 view.clack = (x, y) => { const p = state.players.get(me); if (p) tone("clack", 0.5 * Math.max(0, 1 - Math.hypot(p.x - x, p.y - y) / 14)); };
 view.thud = (near) => { const t = performance.now(); if (t > thud) { thud = t + 90; tone("knock", 0.25 + near * 0.45); } };
@@ -82,7 +86,7 @@ function show(f: Fx): void {
   impact(f, { view, state, content: content!, known, me });
   hud.event(f, { state, content: content!, me, view, known });
 }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) show(f); });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { if ("x" in f && sees(f.x, f.y)) replay.event(f); show(f); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
@@ -315,6 +319,7 @@ function frame(now: number): void {
   const visited = spirits.update(state, p), following = visited ?? company(p, now), home = !p.alive && !following && downAt && now - downAt > 1000 ? view.coreAt(p.team) : null;
   view.glide = !p.alive;
   view.update(state, me, pos, dt, following ? pos(following) : home ?? at, lobby || now < peek, sees, (q) => Math.min(1, bagOf(q) / bagSize(content!.world.main, q.pick)));
+  replay.frame(match, view.camera, view.renderer);
   // A moment after the last blow you are in the hall of the clan that won.
   if (state.phase !== "results") over = final = 0; else if (!over) { over = now; if (blow && now - blow.at < 900) { final = now + FINAL + SETTLE; view.last(blow.x, blow.y, FINAL / 1000); } }
   view.celebrate(over && now > Math.max(over, final) + 900 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);
