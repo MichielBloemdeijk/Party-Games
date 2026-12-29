@@ -192,7 +192,7 @@ function setUp(sim: PartySim, me: string): void {
     case "cheers": {
       const tap = things("tap").find((t) => t.n)!, { x, y } = spout(tap), n = Math.cos(tap.a), m = Math.sin(tap.a), far = 3;
       // Start on the clear side of the table, with a rival to shove off the tap.
-      put(p, x + n * far + m * 0.65, y + m * far - n * 0.65, tap); p.meter = Math.min(p.meter, 0.1);
+      put(p, x + n * far + m * sim.radius, y + m * far - n * sim.radius, tap); p.meter = Math.min(p.meter, 0.1);
       put(bot, x, y, tap);
       bots.slice(1).forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.63 + i * 0.28), r * (0.15 - i * 0.3), mid));
       // Let the player see the result of the shove before the bots fight back.

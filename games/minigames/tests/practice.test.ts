@@ -171,3 +171,11 @@ it("keeps a longer shout from moving the player outside the pasture", () => {
   const { sim } = lessonOf(live.state, live.content, me, () => {}), p = sim.state.players.get(me)!;
   expect(Math.hypot(p.x, p.y) + sim.radius).toBeLessThan(sim.state.r);
 });
+
+it("lets a straight run into the Cheers barrel settle inside the tap ring", () => {
+  const live = countdown("cheers"), play = lessonOf(live.state, live.content, me, () => {});
+  const tap = [...play.sim.state.things.values()].find((t) => t.kind === "tap" && t.n)!;
+  for (let i = 0; i < 51; i++) play.step({ ...IDLE, mx: -Math.cos(tap.a), my: -Math.sin(tap.a) }, dt);
+  for (let i = 0; i < 60; i++) play.step(IDLE, dt);
+  expect(tap.owner).toBe(me);
+});
