@@ -128,6 +128,80 @@ describe("a party", () => {
     sim.addPlayer("dan", "dan"); sim.enter("dan"); sim.tick(0);
     expect(seen().guests.dan.points).toBe(6);
   });
+  it("credits the bot's last round to its replacement even if the result is still on the way", () => {
+    const { sim, to, seen, orders, run } = party({ people: ["ann"], bots: 1 });
+    sim.startMatch(); to("draw");
+    run(8, () => !!seen().invited.length);
+    sim.addPlayer("bob", "bob"); sim.enter("bob");
+    to("points");
+    expect(seen().guests.ann).toMatchObject({ place: 1, gain: 10 });
+    expect(seen().guests.bob).toMatchObject({ place: 2, gain: 8 });
+    to("play");
+    expect(orders[1].people.map((p) => p.id)).toEqual(["ann", "bob"]);
+    expect(orders[1].bots).toEqual([]);
+  });
+  it("preserves a shared win if a bot gives up its seat before the points arrive", () => {
+    const { sim, to, seen, run } = party({ people: ["ann"], bots: 1, came: () => ({ place: 1 }) });
+    sim.startMatch();
+    // The result is already queued but the points have not been handed out yet.
+    run(40, () => sim.stage === "play");
+    sim.addPlayer("bob", "bob"); sim.enter("bob");
+    to("points");
+    for (const g of Object.values(seen().guests)) expect(g).toMatchObject({ gain: 9, won: 1 });
+  });
+  it("shows who sat out and lets them come back to a game they were invited to", () => {
+    const { sim, to, seen, run } = party();
+    sim.startMatch(); to("draw");
+    run(8, () => !!seen().invited.length);
+    expect(seen().invited).toEqual(["ann", "bob"]);
+    sim.leaveMatch("bob"); sim.tick(0);
+    expect(seen().here).toEqual(["ann"]);
+    expect(seen().invited).toEqual(["ann"]);
+    sim.enter("bob"); sim.tick(0);
+    expect(seen().invited).toEqual(["ann", "bob"]);
+  });
+  it("returns to the lobby if everybody sits out before the prizes", () => {
+    const { sim, to, run } = party();
+    sim.content.modes.evening.rounds = 1;
+    sim.startMatch(); to("points");
+    sim.leaveMatch("ann"); sim.leaveMatch("bob"); run(20);
+    expect(sim.state.phase).toBe("lobby");
+    expect(sim.state.party).toBe("");
+  });
+  it("starts over with a fresh vote, scores and the requested number of bots", () => {
+    const { sim, to, seen } = party();
+    sim.startMatch(); to("points");
+    sim.setBots(2); sim.startMatch(); sim.tick(0);
+    expect(seen()).toMatchObject({ round: 1, stage: "vote", votes: {}, trip: null });
+    expect(seen().here).toHaveLength(4);
+    for (const g of Object.values(seen().guests)) expect(g).toMatchObject({ points: 0, won: 0, gain: 0 });
+  });
+  it("sends the comeback bonus to a guest who joined after the spin but before the invitation", () => {
+    const { sim, to, seen, orders } = party({ bots: 4 });
+    sim.startMatch(); to("points"); to("draw");
+    expect(seen().guests[seen().boost!.id].bot).toBe(true);
+    sim.addPlayer("cat", "cat"); sim.enter("cat");
+    to("points");
+    expect(orders[1].stake?.multipliers).toEqual({ cat: 1.5 });
+    expect(seen().guests.cat.gain).toBe(9);
+  });
+  it("waits for somebody to come back instead of opening a round nobody can enter", () => {
+    const { sim, to, run, orders } = party();
+    sim.startMatch(); to("draw");
+    sim.leaveMatch("ann"); sim.leaveMatch("bob"); run(30);
+    expect(orders).toHaveLength(0);
+    sim.enter("ann"); sim.enter("bob"); to("points");
+    expect(orders[0].people.map((p) => p.id)).toEqual(["ann", "bob"]);
+  });
+  it("keeps colours distinct when somebody comes back after a new guest joined", () => {
+    const { sim, to, orders } = party();
+    sim.startMatch(); sim.removePlayer("ann");
+    sim.addPlayer("cat", "cat"); sim.enter("cat");
+    sim.addPlayer("ann", "ann"); to("play");
+    const invited = orders[0].people;
+    expect(new Set(invited.map((p) => p.color)).size).toBe(3);
+    for (const p of invited) expect(sim.state.players.get(p.id)?.color).toBe(p.color);
+  });
   it("keeps every colour in use exactly once when replacing a bot in a full party", () => {
     const { sim, to, seen } = party({ people: ["ann", "bob", "cat", "dan"], bots: 8 });
     sim.startMatch(); to("points");
