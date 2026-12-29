@@ -72,7 +72,7 @@ function update(games: Record<string, GameInfo>) {
     button.classList.toggle("live", on);
     button.style.order = on ? "0" : info.people ? "1" : "2";
     setText(tag, on ? "Live" : info.people ? "Lobby" : "Standby");
-    const mode = game.rounds?.[info.mode]?.name;
+    const mode = info.mode;
     setText(line, info.people ? [on && mode !== game.name ? mode : "", count(info.people)].filter(Boolean).join(" · ") : "");
   }
   setText(note, live ? live + (live === 1 ? " game on air" : " games on air") + " · Pick a channel" : "Pick a channel before the match starts");

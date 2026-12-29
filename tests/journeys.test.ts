@@ -70,7 +70,8 @@ describe.concurrent("a match that others can join", () => {
       await tv.goto(url + "/?watch");
       const channels = tv.locator(".station");
       await expect.poll(() => channels.count(), { timeout: 20_000 }).toBe(openGames.length + Object.keys(tables).length);
-      await channels.filter({ has: tv.locator("strong", { hasText: /^Party$/i }) }).click();
+      const party = channels.filter({ has: tv.locator("strong", { hasText: /^Party$/i }) });
+      await party.click();
       const stage = tv.frameLocator(".channel-screen");
       await stage.locator("body.watch").waitFor();
       // Everybody votes at once, so that the round comes soon.
@@ -90,10 +91,13 @@ describe.concurrent("a match that others can join", () => {
       expect(link.searchParams.has("watch")).toBe(true);
       expect(link.searchParams.get("round")).toBe(new URL((await round.getAttribute("src"))!, url).searchParams.get("round"));
       await stage.frameLocator("#round").locator(".tv-show").waitFor({ timeout: 30_000 });
-      expect((await (await fetch(url + "/games")).json()).games.party.people).toBe(1);
+      const info = (await (await fetch(url + "/games")).json()).games.party;
+      expect(info.people).toBe(1);
       await tv.screenshot({ path: "test-results/party-tv.png" });
       await tv.getByRole("button", { name: "Channels" }).click();
       await channels.first().waitFor();
+      expect(info.mode).toBeTruthy();
+      await expect.poll(() => party.locator("small").innerText(), { timeout: 10_000 }).toContain(info.mode);
       expect(await tv.locator(".channel-screen").count()).toBe(0);
       // The next tests start a party of their own, with the normal settings.
       await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const key of ["vote", "draw"]) room.send("content", { op: "reset", group: "world", id: "main", key }); room.send("match", { lobby: true }); });
