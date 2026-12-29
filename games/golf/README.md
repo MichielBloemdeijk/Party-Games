@@ -4,13 +4,14 @@ Crazy minigolf in which everybody plays the same hole at the same time. You stan
 
 ## Playing
 
-Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. T is the console, H is help and Esc the menu.
+Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
 
 There are two modes: **Rush** and **Sabotage**.
 
 **Rush**
 
 - **First in wins.** Three holes, and the first one in gets 12 points, then 10, 8, 7, and so on. Whoever isn't in gets nothing. The last hole counts double.
+- **A calm start:** on every hole you are a ghost until your first shot has come to rest, and roll through everybody. After that you can bump, and be bumped by, everybody who isn't a ghost either.
 - **Hurry:** a hole takes a minute at most. When the first one is in, the others have 20 seconds left. When all people are in, the bots get 5.
 - **Water** costs a second, and puts you back to where you were hit from.
 - **At the next tee** whoever has the fewest points stands closest to the cup. On the first hole luck decides.
@@ -91,7 +92,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `sabotage.ts` keeps what everybody chose until all may see it. You send it with your input, and only you hear your three things (the message `hand`). Then it goes into `state.things`, with the id of whoever put it there.
 - After one shot, boosts and bumpers throw a ball at most six times on a hole with things on it, so it always comes to rest.
 - `practice.ts` is the lesson before the first match.
-- `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, and `client/hud.ts` the screen. `client/placing.ts` is choosing and dragging in Sabotage, and `client/things.ts` draws the things.
+- `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, `client/map.ts` the maps and the flag at the edge, and `client/hud.ts` the screen. `client/placing.ts` is choosing and dragging in Sabotage, and `client/things.ts` draws the things.
 
 A new thing needs an entry in `KINDS`, its line in `lineOf` and its size in `shapeOf` (`things.ts`), a model in `client/things.ts` and a drawing in `client/placing.ts`.
 

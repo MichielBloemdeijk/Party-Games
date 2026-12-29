@@ -29,13 +29,14 @@ class Sheet {
 export class World {
   readonly obj = new THREE.Group();
   readonly hole: Hole;
+  readonly level: LevelDef;
   private arms: { mesh: THREE.Object3D; turn: (t: number) => void }[] = [];
   private flag = new THREE.Group(); private cloth: THREE.Mesh;
   private chevrons: { mesh: THREE.Mesh; x: number; y: number; dx: number; dy: number; at: number }[] = [];
   private kicks = new Map<number, number>(); private bumpers: THREE.Object3D[] = [];
 
   constructor(hole: Hole, level: LevelDef, look: Look) {
-    this.hole = hole;
+    this.hole = hole; this.level = level;
     const h = hole, grass = new THREE.Color(level.grass), tone = (c: THREE.Color, l: number) => `#${c.clone().offsetHSL(0, 0, l).getHexString()}`;
     const a = new Sheet(), b = new Sheet(), sand = new Sheet(), ice = new Sheet(), slope = new Sheet(), tee = new Sheet(), sides: number[] = [];
     h.cells.forEach((k, i) => {

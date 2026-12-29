@@ -46,12 +46,15 @@ export class View {
   preview: { level: string; hole: string } | null = null;
   /** What you are putting on the hole now, whether your finger holds it, and the part of the screen that is free for the hole meanwhile. */
   placing: Thing | null = null; held = false; box: Free | null = null;
+  /** The hole in the picture, with everything that people put on it, for the map. */
+  get hole(): World["hole"] | undefined { return this.full ?? undefined; }
+  get level(): World["level"] | undefined { return this.world?.level; }
   /** For everything that moves by itself, smooth. */
   clock = 0;
   private scene = new THREE.Scene();
   private renderer: THREE.WebGLRenderer; private studio: Studio;
   private marks: Marks; private actors = new Map<string, Actor>();
-  private things = new Things(); private ghost = new Things();
+  private things = new Things(); private carried = new Things();
   /** The hole with everything that people put on it. */
   private full: World["hole"] | null = null; private flat = 0; /** Where the haze begins and ends. */ private haze: [number, number] | null = null; private glide: Point | null = null;
   private world: World | null = null; private key = "";
@@ -62,7 +65,7 @@ export class View {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day");
-    this.fx = new Effects(this.scene); this.marks = new Marks(this.scene); this.scene.add(this.things.obj, this.ghost.obj);
+    this.fx = new Effects(this.scene); this.marks = new Marks(this.scene); this.scene.add(this.things.obj, this.carried.obj);
     addEventListener("resize", () => this.resize()); this.resize();
   }
   setMobile(on: boolean): void { this.phone = on; this.resize(); }
@@ -81,7 +84,7 @@ export class View {
     let near = 99; for (const p of state.players.values()) if (p.inGame && !p.sunk && p.alive) { const at = pos(p); near = Math.min(near, Math.hypot(at.x - hole.cup.x, at.y - hole.cup.y)); }
     this.full = hole; const tint = (id: string) => colorOf(state.players.get(id));
     this.things.show(show ? [] : read(state.things), show ? "" : `${state.course} ${state.hole} ${state.things}`, hole, tint, state.stage === STAGE.show); this.things.update(this.clock, dt);
-    this.ghost.hold(this.placing, bare, tint); this.ghost.update(this.clock, dt); this.placingMarks(bare);
+    this.carried.hold(this.placing, bare, tint); this.carried.update(this.clock, dt); this.placingMarks(bare);
     this.world.update(this.clock, dt, state.phase === "playing" ? near : 99);
     this.people(state, content, me, pos, pull, dt);
     const self = state.players.get(me);
@@ -166,6 +169,12 @@ export class View {
   wipe(): void { for (const a of this.actors.values()) this.drop(a); this.actors.clear(); this.fx.trauma = 0; this.cut = true; }
   private drop(a: Actor): void { a.root.removeFromParent(); a.ribbon.dispose(); a.suit.dispose(); a.body.dispose(); }
 
+  private ghosts = new Map<string, THREE.Material>();
+  private ghost(color: string): THREE.Material {
+    let m = this.ghosts.get(color);
+    if (!m) this.ghosts.set(color, m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false }));
+    return m;
+  }
   private people(state: GolfState, content: Content, me: string, pos: Pos, pull: Pull | null, dt: number): void {
     const r = content.world.main.radius;
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.drop(a); this.actors.delete(id); }
@@ -192,6 +201,8 @@ export class View {
       const out = p.sunk || p.wet > 0; a.gone = out ? a.gone + dt : 0;
       const down = p.sunk ? Math.min(1.7, a.gone * 5) : p.wet > 0 ? Math.min(1.6, a.gone * 2.6) : 0;
       a.root.visible = !out || a.gone < 0.8; a.root.position.set(at.x, -down, at.y); a.ball.position.y = r; a.ball.scale.setScalar(r);
+      // Nobody can bump into them yet. Your own ball always looks solid.
+      const ghost = id !== me && p.ghost; a.body.obj.visible = !ghost; a.ball.castShadow = !ghost; a.ball.material = ghost ? this.ghost(color) : paint(color);
       // Up on their toes when it goes fast.
       a.body.obj.position.set(0, r * 1.92 + (v > 1 ? Math.abs(Math.sin(performance.now() / 70)) * 0.04 : 0), 0);
       a.suit.simple(this.phone && state.phase !== "countdown"); a.suit.through.visible = false; a.suit.edge.value = 0; a.suit.flash.value = 0;

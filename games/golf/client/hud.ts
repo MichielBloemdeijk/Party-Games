@@ -5,6 +5,7 @@ import type { HelpPart } from "../../../core/client/help.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { MiniMap, Pointer } from "./map.ts";
 import type { Pos, View } from "./view.ts";
 
 /** The text of the window that explains the game, with the numbers of this match. */
@@ -30,7 +31,8 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
         `Everybody plays at the same time. First in gets the most points, and there are ${m.holes} holes.`,
         `When the first one is in, the others have ${m.lastCall} seconds left.`,
       ]),
-      "Balls bump into each other. Knock somebody into the water, and they go back to where they hit from.",
+      ...(m.ghostShots ? [`${m.ghostShots === 1 ? "Your first shot" : `Your first ${m.ghostShots} shots`} on a hole can't be bumped. Once your ball lies still, it can.`] : []),
+      "Knock somebody into the water, and they go back to where they hit from.",
       `The last hole counts ${m.lastWorth === 2 ? "double" : `${m.lastWorth} times`}, and whoever is last stands in front at the next tee.`,
     ]],
     ...(touch ? [] : [["Keys", ["<kbd>H</kbd> this window, <kbd>T</kbd> console, <kbd>Esc</kbd> menu."]] as HelpPart]),
@@ -39,14 +41,14 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
 
 export class Hud {
   private kit: GameHud; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>();
-  private seen = ""; private used = false; private strokes = false;
+  private seen = ""; private used = false; private strokes = false; private map = new MiniMap(); private flag = new Pointer();
   private card: Card = {
     name: "Fore!", icon: '<path d="M10 1v14.200c-3.500.3-6 1.700-6 3.500C4 21 7.600 22.500 12 22.500s8-1.500 8-3.800c0-1.800-2.500-3.200-6-3.500V11l7-4z"/>',
     goal: "Get it in first!", tip: "Pull back, and let go.", about: "", colors: ["#2fa866", "#14603f", "#ffd23f"],
   };
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); }
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.getElementById("hud")!.prepend(this.map.root, this.flag.root); }
 
-  update(state: GolfState, content: Content, me: string, view: View, _pos: Pos, ready: boolean, touch: boolean, pulling: boolean, dt: number): void {
+  update(state: GolfState, content: Content, me: string, view: View, pos: Pos, ready: boolean, touch: boolean, pulling: boolean, dt: number): void {
     const mode = content.modes[state.mode] ?? Object.values(content.modes)[0], self = state.players.get(me), holes = state.course.split(","), playing = state.phase === "playing";
     if (!self) return;
     const strokes = mode.count === "strokes" && !practising(), above = playing && !practising() && (state.stage === STAGE.place || state.stage === STAGE.show); this.strokes = strokes;
@@ -69,6 +71,7 @@ export class Hud {
     else if (playing && strokes && self.shots) line = state.left <= mode.lastCall ? `Hurry! ${many}` : many;
     else if (playing && !strokes && first && state.stage === STAGE.play) line = `${first.name} is in. Hurry!`;
     else if (playing && !this.used && ready && !pulling) line = "Pull back and let go";
+    else if (playing && self.ghost && state.stage === STAGE.play) line = "First shot: no bumping";
     this.heads.clear(); let n = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
@@ -87,6 +90,9 @@ export class Hud {
       actions: touch || playing && !practising() ? [] : [{ label: "Putt", key: "Drag", how: "Pull back, let go", ready: ready ? 1 : 0, down: pulling }, ...(mode.placeTime > 0 && !practising() ? [{ label: "Place", key: "Drag", how: "Hide one thing" }] : [])],
     }, dt);
     view.free = this.kit.free;
+    const shown = playing && !practising() && self.inGame && state.stage !== STAGE.over;
+    this.map.update(shown && !above ? view : null, state, me, pos);
+    this.flag.update(shown && state.stage === STAGE.play && !self.sunk ? view : null);
   }
   tell(id: string, text: string): void { this.kit.tell(id, text); }
   event(f: Fx, me: string): void {

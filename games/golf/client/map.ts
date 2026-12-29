@@ -1,6 +1,9 @@
 import { drawing } from "../../../core/client/drawing.ts";
-import { CELL, CUP, holeFrom, middle } from "../course.ts";
+import { colorOf } from "../../../core/client/character.ts";
+import { CELL, CUP, holeFrom, middle, millAt, sliderAt, type Hole } from "../course.ts";
+import type { GolfState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
+import type { Pos, View } from "./view.ts";
 
 const FILL: Record<string, string> = { "~": "#3fa9d8", ",": "#e8cf8a", i: "#cfeffb" };
 /** A small drawing of a course: its first hole. */
@@ -22,4 +25,70 @@ export function levelMap(level: LevelDef, content: Content): SVGSVGElement {
     const r = Math.max(h.w, h.h) + 2;
     return { viewBox: `${h.w / 2 - r / 2} ${h.h / 2 - r / 2} ${r} ${r}`, svg };
   });
+}
+
+const INK = "#0b1030";
+/** The whole hole in the corner, with everybody on it. */
+export class MiniMap {
+  readonly root = document.createElement("canvas");
+  private base = document.createElement("canvas"); private of: Hole | null = null; private next = 0;
+  constructor() { this.root.className = "golf-map"; this.root.hidden = true; }
+  update(view: View | null, state: GolfState, me: string, pos: Pos): void {
+    const h = view?.hole, level = view?.level;
+    this.root.hidden = !h || !level;
+    if (!h || !level || performance.now() < this.next) return;
+    this.next = performance.now() + 60;
+    // Two dots of the picture for one on the screen, and a little room around the walls.
+    const edge = 1, k = 300 / Math.max(h.w + edge * 2, h.h + edge * 2), g = this.root.getContext("2d")!;
+    if (this.of !== h) {
+      this.of = h; for (const c of [this.root, this.base]) { c.width = Math.round((h.w + edge * 2) * k); c.height = Math.round((h.h + edge * 2) * k); }
+      this.root.style.setProperty("--wide", String(h.w + edge * 2)); this.root.style.setProperty("--high", String(h.h + edge * 2));
+      const b = this.base.getContext("2d")!; b.setTransform(k, 0, 0, k, edge * k, edge * k); b.lineCap = "round";
+      h.cells.forEach((c, i) => {
+        if (c === " " || c === "#") return;
+        const m = middle(h, i), x = m.x - CELL / 2, y = m.y - CELL / 2, side = h.half[i]; b.fillStyle = FILL[c] ?? level.grass;
+        if (!side) { b.fillRect(x, y, CELL + 0.05, CELL + 0.05); return; }
+        const [p, q] = c === "/" ? [[x, y + CELL], [x + CELL, y]] : [[x, y], [x + CELL, y + CELL]];
+        b.beginPath(); b.moveTo(p[0], p[1]); b.lineTo(q[0], q[1]); b.lineTo(m.x + Math.sign(side.x) * CELL / 2, m.y + Math.sign(side.y) * CELL / 2); b.fill();
+      });
+      b.strokeStyle = level.trim; b.lineWidth = 0.6; for (const w of h.walls) { b.beginPath(); b.moveTo(w.ax, w.ay); b.lineTo(w.bx, w.by); b.stroke(); }
+      for (const p of h.patches) { b.fillStyle = FILL[p.k]; b.beginPath(); b.arc(p.x, p.y, p.r, 0, 7); b.fill(); }
+      const dot = (x: number, y: number, r: number, c: string) => { b.fillStyle = c; b.beginPath(); b.arc(x, y, r, 0, 7); b.fill(); };
+      for (const p of h.posts) dot(p.x, p.y, p.r, p.bouncy ? "#ff5f8a" : level.trim);
+      for (const p of h.pipes) { dot(p.x, p.y, 0.8, INK); dot(p.tx, p.ty, 0.5, INK); }
+      for (const p of h.boosts) dot(p.x, p.y, 0.8, "#ffe45c");
+      for (const f of h.fans) dot(f.x, f.y, 0.8, "#39b6e8");
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.root.width, this.root.height); g.drawImage(this.base, 0, 0);
+    g.setTransform(k, 0, 0, k, edge * k, edge * k); g.lineCap = "round"; g.strokeStyle = "#ef476f"; g.lineWidth = 0.6;
+    const t = view!.clock;
+    for (const m of h.mills) for (let i = 0; i < m.arms; i++) { const a = millAt(m, t) + (i * Math.PI * 2) / m.arms; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(m.x + Math.cos(a) * m.long, m.y + Math.sin(a) * m.long); g.stroke(); }
+    g.fillStyle = "#ffb347"; for (const s of h.sliders) { const at = sliderAt(s, t); g.fillRect(at.x - s.w / 2, at.y - s.h / 2, s.w, s.h); }
+    const { cup } = h, line = 2.2 / k;
+    g.fillStyle = INK; g.beginPath(); g.arc(cup.x, cup.y, 0.9, 0, 7); g.fill();
+    g.lineWidth = line * 1.6; g.strokeStyle = "#fff"; g.beginPath(); g.moveTo(cup.x, cup.y); g.lineTo(cup.x, cup.y - 4.6); g.stroke();
+    g.fillStyle = "#ff3b5c"; g.lineWidth = line; g.beginPath(); g.moveTo(cup.x, cup.y - 4.6); g.lineTo(cup.x + 3, cup.y - 3.5); g.lineTo(cup.x, cup.y - 2.3); g.closePath(); g.fill(); g.stroke();
+    // You last, so on top.
+    for (const mine of [false, true]) for (const [id, p] of state.players) {
+      if ((id === me) !== mine || !p.inGame || !p.alive || p.sunk) continue;
+      const at = pos(p); g.fillStyle = colorOf(p); g.strokeStyle = mine ? "#fff" : INK; g.lineWidth = line * (mine ? 2 : 1); g.beginPath(); g.arc(at.x, at.y, mine ? 1.25 : 0.7, 0, 7); g.fill(); g.stroke();
+    }
+  }
+}
+
+/** A flag at the edge of the screen, with an arrow towards the cup, for when you can't see it. */
+export class Pointer {
+  readonly root = document.createElement("div");
+  constructor() {
+    this.root.className = "golf-flag"; this.root.hidden = true;
+    this.root.innerHTML = '<i></i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18" stroke="#fff" stroke-width="2.600" stroke-linecap="round"/><path d="M9 3l10 4.500L9 12z" fill="#ff3b5c"/></svg>';
+  }
+  update(view: View | null): void {
+    const cup = view?.hole?.cup; if (!view || !cup) { this.root.hidden = true; return; }
+    // The score, the clock and a line of text are at the top, and on a large screen the list is on the right.
+    const W = innerWidth, H = innerHeight, tall = H > W, m = 30, right = !tall && W > 860 ? 190 : m, at = view.toScreen(cup.x, 0, cup.y), low = Math.abs(at.x - W / 2) < 130 ? (tall ? 140 : H < 500 ? 76 : 106) : tall ? 62 : 56, top = low + 30;
+    const seen = at.x > 6 && at.x < W - (right === m ? 6 : right) && at.y > low && at.y < H - 6; this.root.hidden = seen; if (seen) return;
+    const x = Math.min(W - right, Math.max(m, at.x)), y = Math.min(H - m, Math.max(top, at.y));
+    this.root.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`; this.root.style.setProperty("--way", `${Math.atan2(at.y - y, at.x - x).toFixed(2)}rad`);
+  }
 }

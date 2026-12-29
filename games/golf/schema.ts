@@ -17,6 +17,7 @@ export const Player = schema({
   kicks: t.uint8().default(0), // how often something threw them since their shot
   // Only from the server
   set: t.boolean().default(false), // done with placing something. What it is stays secret
+  ghost: t.boolean().default(false), // nobody can bump them yet: their first shot is not over
   came: t.uint8().default(0), // in which place they got in on this hole. 0 = not yet
   got: t.uint8().default(0), // points for this hole
   firsts: t.uint8().default(0), // how many holes they won

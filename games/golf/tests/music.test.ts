@@ -38,9 +38,10 @@ test("every line of a tune is four whole bars", () => {
 
 test("everything is in the key of the hole, and easy on ears and phones", () => {
   everyBar((notes, s, bar) => {
-    const key = keyOf(s), where = `${JSON.stringify(s)} bar ${bar}`;
+    const key = keyOf(s), where = `${s.part} of seed ${s.seed}, hole ${s.hole}, bar ${bar}`;
     for (const n of notes) {
-      expect(n.at).toBeGreaterThanOrEqual(0); expect(n.at).toBeLessThan(4); expect(n.long).toBeGreaterThan(0.05);
+      // A call of expect for each of so many notes takes longer than everything else.
+      if (!(n.at >= 0 && n.at < 4 && n.long > 0.05)) expect.fail(`${n.voice} at ${n.at}, ${n.long} long, at ${where}`);
       if (!TUNED(n)) continue;
       if (![0, 2, 4, 5, 7, 9, 11].includes((n.pitch - key + 120) % 12)) expect.fail(`${n.voice} ${n.pitch} at ${where}`);
       if (n.pitch < (n.voice === "bass" ? 45 : 55) || n.pitch > (n.voice === "whistle" ? 93 : 84)) expect.fail(`${n.voice} ${n.pitch} at ${where}`);
