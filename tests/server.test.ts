@@ -94,6 +94,37 @@ test("a new tab keeps the seat even if the old socket comes back", async () => {
   await fresh.leave();
 });
 
+test.each(["before", "after"])("the first guest takes over if the host leaves %s that guest reconnects", async (when) => {
+  const room = await server.createRoom("crumble", {});
+  const join = async (uid: string) => {
+    const c = await server.connectTo(room, { uid });
+    c.onMessage("*", () => {});
+    return c;
+  };
+  const host = await join("host"), guest = await join("guest");
+  const later = when === "after" ? await join("later") : null;
+  expect((guest.state as any).players.get(playerId("guest")).host).toBe(false);
+
+  // Resume by hand to put the host's departure on either side of the reconnect.
+  guest.reconnection.enabled = false;
+  const dropped = new Promise<void>((done) => guest.onDrop(() => done()));
+  (room.clients.get(guest.sessionId)!.ref as any).terminate();
+  await dropped;
+  if (when === "before") await host.leave();
+  const back = await server.sdk.reconnect(guest.reconnectionToken);
+  back.onMessage("*", () => {});
+  await back.waitForInitialState();
+  if (when === "after") {
+    expect((back.state as any).players.get(playerId("host")).host).toBe(true);
+    await host.leave();
+  }
+  expect((room.state as any).players.get(playerId("guest")).host).toBe(true);
+  back.send("match", { start: true });
+  await expect.poll(() => (room.state as any).phase).not.toBe("lobby");
+  await back.leave();
+  await later?.leave();
+});
+
 test("the window of the server says why a connection ended", async () => {
   const lines: string[] = [], spy = vi.spyOn(console, "log").mockImplementation((l) => { lines.push(String(l)); });
   onTestFinished(() => spy.mockRestore());

@@ -331,6 +331,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       const since = this.resuming.get(client.sessionId);
       if (since === undefined) return client.leave(REPLACED);
       this.resuming.delete(client.sessionId);
+      // The host may have left while everybody else was offline.
+      this.pickHost();
       this.log(this.idOf(client), `is back after ${((Date.now() - since) / 1000).toFixed(1)} seconds`);
     }
 
@@ -371,9 +373,14 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
     /** The host keeps the role until they leave. Then it goes to somebody on the server's PC, or else to whoever has been here longest. */
     pickHost(leaving = "") {
-      const here = this.clients.filter((c) => this.ids.has(c.sessionId) && this.idOf(c) !== leaving && this.state.players.has(this.idOf(c)));
-      for (const session of this.resuming.keys()) if (this.ids.get(session) === this.hostId) return;
-      if (here.some((c) => this.idOf(c) === this.hostId)) return;
+      // A replacement socket goes to the back of the client list. The seats keep their original order.
+      const here: Client[] = [];
+      for (const [session, id] of this.ids) {
+        if (id === leaving || !this.state.players.has(id)) continue;
+        if (id === this.hostId) return; // Also keep the host's seat during a short drop.
+        const client = this.clients.get(session);
+        if (client) here.push(client);
+      }
       const host = here.find((c) => this.owns(c)) ?? here[0];
       this.applyHost(host ? this.idOf(host) : "");
       if (leaving) host?.send("toast", "You are the host now");
