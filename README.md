@@ -31,6 +31,7 @@ Friends on the same network scan the code in the main menu or the lobby with the
 - **Pick a channel.** **Stay here** keeps the current game on screen. **Auto TV** resumes switching, **Next** jumps to another live game, and **Channels** opens the guide. The camera button lets you follow one player inside a game. In Party, War and Flare the screen follows the players into the next game and back. Watching takes no player seat.
 - **Every game has its own lobby**, and all can be played at the same time. The main menu shows who is where, and brings you back to where you were.
 - **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, or does nothing for a minute in the lobby, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
+- **Teams are in the same place in every game**, next to what you play. The host picks a number, none, or Any to leave it to the mode. Modes and maps that don't go with it turn grey and say what they need. Your teams stay when everybody goes to another game that can be played like that.
 - **The lobby is a place.** Everybody who joins walks around in it while you wait, by tapping the ground or with WASD. You can wave, dance, cheer, jump and bump into each other.
 - **Menus work by touch, mouse, keyboard and controller.**
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.

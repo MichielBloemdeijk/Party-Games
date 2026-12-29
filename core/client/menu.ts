@@ -17,7 +17,9 @@ import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { face } from "./portraits.ts";
 import { Picker, type Choice, type Step } from "./picker.ts";
 import { saved, save, type Lounge as Said } from "./session.ts";
+import { Sides, leaveWith, shortName, splitBar } from "./split-bar.ts";
 import { steer } from "./steer.ts";
+import { MOST_TEAMS, splitName, teamsSeen } from "../shared/split.ts";
 import { LEFT, Wardrobe, icon } from "./wardrobe.ts";
 import { EMOTES, type Emote } from "./actor.ts";
 import type { SkinDef } from "../shared/common.ts";
@@ -68,6 +70,8 @@ export interface MenuOptions {
   mapNeeds?(content: never): unknown;
   /** How many teams there are right now, for games where that can be fewer than the mode allows. */
   teams?(state: MenuState): number;
+  /** How many teams have a place to start on a level. Left out: as many as there are. */
+  homes?(level: never): number;
   /** About how many minutes a match takes. Left out: what the time limit and the rounds say. */
   minutes?(mode: never, id: string): number | undefined;
   /** Extra personal settings, below the classes. */
@@ -151,7 +155,7 @@ export class Menu {
     this.normal = opts.store.defaultContent();
     world(GAMES[opts.game].image);
     this.wardrobe = new Wardrobe((p) => act.profile(p), () => { menuSounds.ready(); this.turn(""); });
-    this.picker = new Picker({ mode: (id) => act.match({ mode: id }), level: (id) => act.match({ level: id }), travel: (id, mode) => this.travel(id, mode), done: () => this.turn("") }, opts.pickerLabels);
+    this.picker = new Picker({ mode: (id) => act.match({ mode: id }), level: (id) => act.match({ level: id }), travel: (id, mode) => this.travel(id, mode), split: (split, more) => act.match({ split, ...more }), done: () => this.turn("") }, opts.pickerLabels);
     void name;
     const part = (id: string, tag: "div" | "nav" | "footer" = "div") => (this.parts[id] = { box: el(tag, { className: `part ${id}` }), key: "" }).box;
     const out = opts.back ?? { label: "Main menu", act: home };
@@ -159,7 +163,7 @@ export class Menu {
     this.root.append(
       el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", tip: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1", { className: GAMES[opts.game].name.length > 8 ? "long" : "" }, GAMES[opts.game].name)), part("last"), part("join"), this.records.root, part("desk")),
       el("section", { className: "mid" }, part("unfair"), part("players")),
-      el("div", { className: "what" }, part("now"), part("crew")),
+      el("div", { className: "what" }, part("now"), part("split"), part("crew")),
       el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), ...padSettings(), graphicsSettings(), ...accelerationHint()),
       el("section", { className: "match plate2" }, this.picker.root),
       el("section", { className: "host plate2" }, part("rules")),
@@ -168,7 +172,7 @@ export class Menu {
       el("div", { className: "dress" }, this.wardrobe.root),
     );
     act.onLobby?.((id, m) => {
-      if (m.go && GAMES[m.go]) { menuSounds.launch(); setTimeout(() => go(GAMES[m.go!].href, GAMES[m.go!].name, GAMES[m.go!].image), 500); return; }
+      if (m.go && GAMES[m.go]) { menuSounds.launch(); this.pack(m.go); setTimeout(() => go(GAMES[m.go!].href, GAMES[m.go!].name, GAMES[m.go!].image), 500); return; }
       this.lounge?.heard(id, m);
     });
     for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => wake());
@@ -221,7 +225,11 @@ export class Menu {
   }
   /** Everybody goes to another game, the host first. */
   /** On the way to another game. The lobby of this one goes on for a moment, and has nothing to say about that. */ private leaving = false;
+  /** The teams come along. */
+  private mine = { split: 0, team: 0 }; private sides?: Sides;
+  private pack(game: string): void { leaveWith(game, this.mine, this.sides); }
   private travel(id: string, mode = ""): void {
+    this.pack(id);
     menuSounds.launch(); this.leaving = true; const g = GAMES[id], image = mode ? roundImage(`${id}/${mode}`) : g.image, name = g.rounds?.[mode]?.name ?? g.name;
     // Whoever chose only the game goes on choosing there.
     if (!mode) try { sessionStorage.setItem("pick", id); } catch { /* private browsing */ }
@@ -292,7 +300,12 @@ export class Menu {
     document.body.classList.toggle("in-lobby", !pause);
 
     const act = this.act, draw = this.opts.map as (l: Level, c: MenuContent) => SVGSVGElement, levelMap = (l: Level) => draw(l, content), points = this.opts.points, mode = content.modes[state.mode], level = content.levels[state.level];
-    const teamCount = this.opts.teams?.(state) ?? (mode?.teams >= 2 ? Math.floor(mode.teams) : 0);
+    const teamCount = this.opts.teams?.(state) ?? teamsSeen(mode, state);
+    // ---- which modes and maps go with the teams
+    const live = lobby ? null : state.mode, homes = (id: string) => (this.opts.homes && content.levels[id] ? this.opts.homes(content.levels[id] as never) : MOST_TEAMS);
+    if (!this.sides?.same(content.modes, state.split, live)) this.sides = new Sides(this.opts.game, content.modes, content.levels, state.split, homes, live);
+    const sides = this.sides; this.mine = { split: state.split, team: teamCount ? self.team : 0 };
+    const wrong = sides.mode(state.mode) ? "round" : sides.level(state.level, state.mode) ? "place" : undefined, other = `Pick a ${(this.opts.pickerLabels?.[wrong ?? "round"] ?? (wrong === "place" ? "Place" : "Round")).toLowerCase()}`;
     const ids = new Map([...state.players].map(([id, p]) => [p, id])), players = [...ids.keys()], people = players.filter((p) => !p.bot), canEdit = self.host || state.openAdmin, host = people.find((p) => p.host);
     const many = Object.keys(content.classes).length > 1;
     const press = (f: () => void) => () => { menuSounds.press(); f(); };
@@ -355,10 +368,11 @@ export class Menu {
 
     // ---- the big button, and what you can do while you wait
     const guests = people.filter((p) => !p.host), ready = guests.filter((p) => p.ready).length;
-    this.part("go", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, self.name, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), many && content.classes[self.cls]?.name, this.act.ship?.there()], () => {
+    this.part("go", [pause, lobby, self.host, self.ready, ready, guests.length, host?.name, self.name, colorOf(self), content.skins[self.skin] ?? skinOf(content, self), wrong && [state.split, state.mode, state.level], many && content.classes[self.cls]?.name, this.act.ship?.there()], () => {
       if (pause) return [];
       const big = (label: string, onclick: () => void, on = false) => el("button", { className: "candy big" + (on ? " on" : " gold"), onclick: press(onclick) }, label);
       const [say, main] = !lobby ? ["A match is going on", big("Join match", () => act.enter())]
+        : self.host && wrong ? [`${wrong === "round" ? mode.name : level.name}: not with ${splitName(state.split)}`, big(other, () => this.turn("match"))]
         : self.host ? [guests.length ? `${ready} of ${guests.length} ${guests.length === 1 ? "friend" : "friends"} ready` : "", big("Start match", () => { const go = () => act.match({ start: true }); if (!this.lounge?.start()) go(); else { this.root.classList.add("going"); setTimeout(go, 560); } })]
         : [`Waiting for ${host?.name ?? "the host"}`, big(self.ready ? "Ready" : "I'm ready", () => act.profile({ ready: !self.ready }), self.ready)];
       const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
@@ -372,15 +386,19 @@ export class Menu {
     // ---- what you play: a card for everybody, and a wall of cards for whoever chooses
     // The host's bot target stays the same when people take seats. Show who is actually here.
     const crew = players.filter((p) => p.bot), count = crew.length, full = players.length >= MAX_PLAYERS;
-    this.part("now", [pause, canEdit, state.mode, state.level, count, mode, level, this.opts.mapNeeds?.(content as never)], () => {
+    this.part("now", [pause, canEdit, state.mode, state.level, wrong && state.split, count, mode, level, this.opts.mapNeeds?.(content as never)], () => {
       const sign = (GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined)?.[state.mode]?.icon, small = el("i"), facts = mode ? this.opts.facts?.(mode as never) ?? [] : [];
       // The front of the box, with a small sign on it: that of the round when there is one, and otherwise the map.
       if (sign && Object.keys(content.modes).length > 6) small.innerHTML = `<svg viewBox="0 0 24 24">${sign}</svg>`; else if (level) small.append(levelMap(level));
       const inner = [el("div", { className: "art" }, el("img", { src: stillOf(this.opts.game, "rounds", state.mode) ?? GAMES[this.opts.game].image, alt: "" }), small), el("b", {}, mode?.name ?? ""), el("span", {}, ...(facts.length ? [el("strong", {}, facts.join(", "))] : []), `${level?.name ?? ""}${count ? `, ${count}\u00a0${count === 1 ? "bot" : "bots"}` : ""}`)];
       const long = mode && !facts.length && Math.round(this.opts.minutes?.(mode as never, state.mode) ?? minutesOf(mode));
+      if (wrong) inner[2].prepend(el("strong", {}, `Not with ${splitName(state.split)}`));
       if (long) inner[2].append(el("strong", {}, `About ${long} ${long === 1 ? "minute" : "minutes"}`));
-      return [canEdit && !pause ? el("button", { className: "ticket", tip: mode && { name: mode.name, text: mode.about || GAMES[this.opts.game].rounds?.[state.mode]?.about || GAMES[this.opts.game].about }, onclick: press(() => this.turn("match")) }, ...inner, el("em", {}, "Change")) : el("div", { className: "ticket" }, ...inner)];
+      return [canEdit && !pause ? el("button", { className: "ticket" + (wrong ? " clash" : ""), tip: mode && { name: mode.name, text: mode.about || GAMES[this.opts.game].rounds?.[state.mode]?.about || GAMES[this.opts.game].about }, onclick: press(() => this.turn("match")) }, ...inner, el("em", {}, "Change")) : el("div", { className: "ticket" + (wrong ? " clash" : "") }, ...inner)];
     });
+    // ---- how people are divided, in the same place in every game
+    this.part("split", [lobby && !pause, canEdit, sides.id], () => (lobby && !pause ? [splitBar(sides, canEdit, (split) => act.match({ split })),
+      el("button", { className: "candy small split-open", disabled: !canEdit, onclick: press(() => this.turn("match")) }, `Teams: ${shortName(state.split)}`)] : []));
     // ---- the bots as small heads, wherever the host can change them
     const bots = () => el("div", { className: "bots" }, ...crew.map((p) => el("button", { className: "out", ariaLabel: `Send ${p.name} away`, tip: `Send ${p.name} away`, onclick: press(() => act.match({ botCount: count - 1 })) }, face(colorOf(p), skinOf(content, p)))), ...(!full && count < 8 ? [el("button", { className: "more", ariaLabel: "One more bot", tip: "One more bot", onclick: press(() => act.match({ botCount: count + 1 })) }, icon(PLUS))] : []));
     const heads = crew.map((p) => [p.color, p.skin, p.name]), alone = (count || !full) && canEdit && !pause && !document.body.classList.contains("round");
@@ -396,7 +414,7 @@ export class Menu {
       ...(!lobby && !pause && self.host ? [this.twice("End match for everyone", () => { this.turn(""); act.match({ lobby: true }); }, true)] : []))]));
     if (canEdit && this.page === "match") {
       const signs = GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined;
-      this.picker.update(content, { game: this.opts.game, mode: state.mode, level: state.level, travel: lobby && self.host && !this.opts.back }, () => ({
+      this.picker.update(content, { game: this.opts.game, mode: state.mode, level: state.level, sides, travel: lobby && self.host && !this.opts.back, live: !lobby, wrong }, () => ({
         modes: Object.entries(content.modes).map(([id, m]): Choice => ({ id, name: m.name, about: describeMode(m, points), image: stillOf(this.opts.game, "rounds", id) ?? (this.opts.modeMap ? undefined : GAMES[this.opts.game].image), draw: () => this.opts.modeMap!(m as never), facts: this.opts.facts?.(m as never), sign: signs?.[id]?.icon })),
         levels: Object.entries(content.levels).map(([id, l]): Choice => ({ id, name: l.name, about: (l as { about?: string }).about ?? "", image: stillOf(this.opts.game, "places", id), draw: () => levelMap(l) })) }));
     }

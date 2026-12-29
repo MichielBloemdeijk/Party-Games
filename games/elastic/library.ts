@@ -21,7 +21,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     // Two partners can save you instead of one, so everything hits harder and a yank takes longer to recharge. Then a trio falls about as often as a pair.
     trios: {
       name: "Trios", about: "Three on one band, with a knot in the middle. One point for every trio you knock off, and most points after 75 seconds wins.",
-      groupSize: 3, teams: 4, botGroups: 3, bandLength: 5, sweepKnock: 9, yankKnock: 9, yankCooldown: 4,
+      groupSize: 3, teams: 4, maxTeams: 4, botGroups: 3, bandLength: 5, sweepKnock: 9, yankKnock: 9, yankCooldown: 4,
     },
   },
 };

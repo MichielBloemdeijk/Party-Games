@@ -1,6 +1,6 @@
 /* What do we play: picker.ts */
-.picker { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; height: 100%; }
-.picker[data-step="game"] { grid-template-rows: auto minmax(0, 1fr); } .picker > [hidden] { display: none; }
+.picker { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; height: 100%; }
+.picker[data-step="game"] { grid-template-rows: auto auto minmax(0, 1fr); } .picker > [hidden] { display: none; }
 /* What is in it can change while you press it. */
 .pick-step * { pointer-events: none; }
 .picker .steps { display: flex; justify-content: center; gap: 14px; }

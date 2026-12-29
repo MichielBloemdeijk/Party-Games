@@ -29,7 +29,7 @@ export const SPEC = {
   skins: SKIN_FIELDS,
   levels: { name: text("New sides"), pairs: bool(false, "Two people win and lose together") },
   modes: {
-    ...(({ friendlyFire: _f, koTarget: _k, timeLimit: _t, teams: _n, ...rest }) => rest)(MODE_FIELDS),
+    ...(({ friendlyFire: _f, koTarget: _k, timeLimit: _t, teams: _n, maxTeams: _m, ...rest }) => rest)(MODE_FIELDS),
     respawn: bool(true),
     // A war has one winner by itself, see WarSim.forced().
     koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0), teams: num(0, 0, 0),

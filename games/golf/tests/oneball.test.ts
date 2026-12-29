@@ -40,6 +40,14 @@ describe("who play together", () => {
     for (const p of m.s.players.values()) expect(p.part).toBe(0);
     const at = [...m.s.players.values()].map((p) => `${p.x} ${p.y}`); expect(new Set(at).size).toBe(at.length);
   });
+  it("plays with as many pairs as the host chooses, or more when there are too many people", () => {
+    const m = match(["a", "b"], { bots: 3, start: false }); m.sim.setSplit(5); expect(m.s.players.size).toBe(10); m.go(); expect(m.pairs()).toHaveLength(5); for (const two of m.pairs()) expect(two).toHaveLength(2);
+    // During a match it starts again with the new number.
+    m.sim.setSplit(3); m.sim.tick(DT); expect(m.pairs()).toHaveLength(3);
+    m.sim.toLobby(); m.sim.setBots(6); expect([m.s.split, m.s.players.size]).toEqual([4, 8]);
+    m.sim.setSplit(0); expect(m.sim.suits).toBe(true); m.sim.setSplit(1); expect(m.sim.suits).toBe(false);
+    const many = match(["a", "b", "c", "d", "e"], { start: false }); many.sim.setSplit(2); many.go(); expect(many.pairs()).toHaveLength(3);
+  });
   it("adds and removes bots per pair", () => {
     const m = match(["a", "b"], { bots: 4, start: false }); expect(m.s.botCount).toBe(4); m.sim.setBots(5); expect(m.s.botCount).toBe(6); m.sim.setBots(5); expect(m.s.botCount).toBe(4); m.sim.setBots(3); m.sim.setBots(1); m.sim.setBots(0); expect(m.s.botCount).toBe(2);
   });

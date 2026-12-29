@@ -26,6 +26,7 @@
 | `core/arena/` | Simulated matches and the balance report. `plain.ts` makes them faster, see [Testing the balance](balance.md) |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), what the back button of a phone closes there (`back.ts`), the lobby and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
+| `core/shared/split.ts`, `core/client/split-bar.ts` | [Teams](#teams): what the host chose, what goes with it, and the row of buttons in every lobby |
 | `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
 | `core/shared/practice.ts`, `core/client/practice.ts`, `core/server/knowing.ts` | [Practice before a match](#practice): the small game, the window around it, and who knows which game |
 | `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
@@ -90,6 +91,16 @@ The title, the main menu, the dressing room and the lobby are places on one smal
 On a phone, tap the code in the lobby to see the full address. The host can open the gear at the top to add or remove bots. This leaves the floor clear for the characters, even with twelve players.
 
 People can put an outfit together from the parts of all skins. It travels as a short text (`core/shared/outfit.ts`), and the server refuses what does not exist. You can only change your character in the main menu and the lobby. **Start over** and **End match for everyone** ask once whether you are sure.
+
+## Teams
+
+The host chooses in the lobby how people are divided. That is `split` in the state of every game: 0 leaves it to the mode, 1 is everybody for themselves, and from 2 it is a number of teams. `core/shared/split.ts` has all the rules.
+
+- A mode says what it can do. `teams` is the number when nobody chooses, and with `maxTeams` the host can pick 2 up to that many. With `ownSides` the game divides people itself during the match, as in Infected. A mode never has both teams and no teams, so the wall of modes always has a clear answer.
+- A map can have room for fewer teams. Then the game overrides `teamHomes` in its rules and gives `homes` to its menu, as Splat does.
+- In the lobby the choice may not go with the mode. The menu greys out what doesn't fit, and the match does not start until the host picks something else. During a match only teams that the mode can do are possible, and the match starts again.
+- In the rules use `this.teams`. On a screen use `teamsIn(mode, state.split)` for the number. `mode.teams` alone only tells whether there are teams.
+- When the host takes everybody to another game, every page takes along `split` and its own team. The first one in the empty lobby sets it. A game that can't do it plays as usual, and the next one that can gets it back.
 
 ## Practice
 

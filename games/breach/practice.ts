@@ -116,7 +116,7 @@ export class PracticeSim extends BreachSim {
 
 /** Practice of the match that `live` is about to be. It never touches that. `map` gets what you know of the mountain, as in the match. */
 export function lessonOf(live: BreachState, content: Content, me: string, show: (f: Fx) => void, map: (m: CellsMessage) => void = () => {}): Lesson<PracticeSim, Fx> {
-  const { name, skin, color, team } = live.players.get(me)!, copy = structuredClone(content), { mode, level } = live;
+  const { name, skin, color, team } = live.players.get(me)!, copy = structuredClone(content), { mode, level, split } = live;
   Object.assign(copy.modes[mode], { countdown: 0, prepare: 1800 });
   // Only the sword can be paid, so there is one thing to choose.
   Object.assign(copy.world.main, { events: "off", respawn: BACK, guard: 0, lastLives: 0, startBombs: 0, coreHealth: CORE, swap: 0 });
@@ -127,7 +127,7 @@ export function lessonOf(live: BreachState, content: Content, me: string, show: 
       const sim = used ?? new PracticeSim({ content: copy, rng: () => rng(), emit, tell: (_id, type, data) => { if (type === "fx") for (const f of data as Fx[]) emit(f); else if (type === "cells") map(data as CellsMessage); } });
       if (!used) {
         sim.toLobby();
-        sim.state.mode = mode; sim.state.level = level; sim.state.botMode = "still";
+        sim.state.mode = mode; sim.state.level = level; sim.state.split = split; sim.state.botMode = "still";
         sim.addPlayer(me, name); sim.setProfile(me, { skin, color, team });
         sim.setBots(1); sim.setBotLevel("easy");
       }

@@ -210,3 +210,11 @@ export function fieldOf(level: Drawn): Field {
   }
   return f;
 }
+
+const counted = new WeakMap<object, number>();
+/** How many teams have a place to start on it. Asked in every frame of the lobby. */
+export function homesOf(level: Drawn): number {
+  let n = counted.get(level);
+  if (n === undefined) counted.set(level, (n = fieldOf(level).starts.filter((s) => s.length).length));
+  return n;
+}
