@@ -78,6 +78,7 @@ export const SPEC = {
     events: fair(anyway, pick("both", ["both", "quake", "vein", "off"], "What happens while everybody prepares: earthquakes that open tunnels, and gem veins that appear")),
     caveDamage: num(20, 0, 200, "Per second, for whoever is outside when the cave comes down"),
     caveRush: num(0.5, 0, 0.95, "The part of the cave that comes down fast"), caveRushTime: num(0.24, 0.02, 0.9, "In this part of the time. The rest goes slowly"),
+    coreLives: num(1, 0, 9, "Extra lives in the last stand for everybody in the clan that breaks a core, for each core"),
     standLives: num(1, 0, 9, "How often you come back in the last stand for every third of your core that still stood"), standBack: num(3, 0, 60, "Seconds until then"),
     standFury: num(1.6, 1, 5, "How much harder a clan hits in the last stand when its core was gone"),
     practice: practiceField(60),

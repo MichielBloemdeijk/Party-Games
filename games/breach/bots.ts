@@ -3,7 +3,7 @@ import { offer, pay, pileOf } from "./forge.ts";
 import { IDLE, bagOf, loadOf, type Command, type Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
 import { countAround, fort, opening, tacticOf } from "./tactics.ts";
-import { can, inCover, onFloor, outOfTheWay, underFire } from "./tricks.ts";
+import { can, easyCore, inCover, onFloor, outOfTheWay, underFire } from "./tricks.ts";
 import { GEAR, KINDS, MATERIALS, bagSize, isBuild, type Kind } from "./spec.ts";
 
 export interface Brain {
@@ -34,8 +34,10 @@ export interface Brain {
   hold: boolean;
   /** Seconds that they still stay in the barricade they put around themselves. */
   dug: number;
+  /** The clan whose core they go for. */
+  prey: number;
 }
-export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, at: 0, flee: undefined, want: 0, wait: 0, ordered: 99, hide: false, shot: 0, side: 1, fell: 0, out: 0, ride: 0, stuck: 0, hold: false, dug: 0 });
+export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, at: 0, flee: undefined, want: 0, wait: 0, ordered: 99, hide: false, shot: 0, side: 1, fell: 0, out: 0, ride: 0, stuck: 0, hold: false, dug: 0, prey: 0 });
 
 export type Type = "builder" | "rusher" | "mixed" | "archer";
 /** What each type saves for. */
@@ -268,7 +270,9 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   const empty = (t: number) => t !== p.team && sim.state.cores[t] > 0 && !foes.some((o) => Math.hypot(o.x - cores[t].x, o.y - cores[t].y) < 10);
   const sneaks = can(sim, b, "sneak") && holds && [1, 2, 3, 4].some(empty);
   if (sneaks && open && now > b.out && sim.state.safe === 1 && sim.state.cores[p.team] > 0 && crew[0] === p && crew.some((o) => o !== p && o.alive)) b.out = now + 6;
-  const raider = !guard || push || now < b.out || sim.state.safe < 1 || !(sim.state.cores[p.team] > 0);
+  // A broken core is worth a life, so later in the fight everybody goes for one. With two clans a fort is better off at home.
+  const hunts = open && can(sim, b, "hunt") && (teams > 2 || !holds) && now > sim.mode.prepare + sim.mode.fight * 0.4;
+  const raider = !guard || push || hunts || now < b.out || sim.state.safe < 1 || !(sim.state.cores[p.team] > 0);
   // Builders dig and shop first, and build when the wall is about to fall. Earlier costs them too much gear in long preparations.
   const buildTime = builder && p.pick > 1 && !open && sim.wallIn < 75;
   const nests = holds ? 3 : 2;
@@ -338,14 +342,17 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   }
   // What lies around from the last fight pays for the next one.
   if (open && !last && near > 5 && (!raider || p.bow > 0)) { let far = raider ? 4 : 10, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y); if (cost[i] < far) { far = cost[i]; at = i; } } if (at >= 0 && bagOf(p) < bagSize(sim.rules, p.pick) * 0.8) return go(at); if (bagOf(p) && !raider) return go(mine(6, mid - 1)); }
+  // A core that is almost gone, close by: everything else can wait.
+  const weak = open && sim.state.safe === 1 && can(sim, b, "hunt") ? best((i) => { const t = teamOf(known[i]); return isBuilt(known[i], "core") && t !== p.team && sim.state.cores[t] < sim.rules.coreHealth * 0.4 ? 1 : 0; }) : -1, snipe = weak >= 0 && cost[weak] < 22;
+  if (snipe) b.out = Math.max(b.out, now + 3);
   // Almost down: let the others of the clan take over, and heal out of sight.
-  if (open && (sim.state.safe < 1 || home > 12) && p.hp < sim.rules.health * 0.35 && near < 7 && b.dug <= 0 && crew.some((o) => o !== p && o.alive && Math.hypot(o.x - p.x, o.y - p.y) < 8) && can(sim, b, "retreat")) {
+  if (open && !snipe && (sim.state.safe < 1 || home > 12) && p.hp < sim.rules.health * 0.35 && near < 7 && b.dug <= 0 && crew.some((o) => o !== p && o.alive && Math.hypot(o.x - p.x, o.y - p.y) < 8) && can(sim, b, "retreat")) {
     const at = outOfTheWay(sim, p, known, { cost }, closest);
     if (at >= 0) { b.hold = true; return go(at); }
   }
   const hall = mine(6, mid - 1), size = bagSize(sim.rules, p.pick);
   // The treasure where the wall was, while there is time left to spend it. A fort leaves somebody at home.
-  const loots = can(sim, b, "treasure") && (holds ? crew.indexOf(p) < Math.max(1, crew.length - 1) : !builder);
+  const loots = can(sim, b, "treasure") && (holds ? crew.indexOf(p) < Math.max(1, crew.length - 1) : !builder) && !snipe;
   if (loots && open && !last && stands && near > 3) {
     if (bagOf(p) > size * 0.6 && cost[hall] < 60) { if (!hop(-1)) go(hall); return; }
     if (now < sim.mode.prepare + sim.mode.fight * 0.55) {
@@ -353,7 +360,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
       if (chest >= 0 && cost[chest] < 34 && bagOf(p) < size * 0.6) return go(chest);
     }
   }
-  if (open && !last && stands && near > 4) {
+  if (open && !last && stands && near > 4 && !snipe) {
     // Our own cart is only safe at home, so whoever is closest sends it there.
     if (ride && loadOf(ride.cart) > 5 && !ride.cart.home && !sim.riderOf(p.team) && cost[cartAt] < (raider ? 6 : 18)) {
       const far = (o: Player) => Math.hypot(o.x - ride.x, o.y - ride.y);
@@ -413,8 +420,8 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     if (raider) {
       // Alone or hurt you get nowhere, so heal at home, and wait for the others there.
       const full = sim.rules.health, inside = home < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
-      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < full * 0.22 || (inside && (p.hp < full * 0.7 || type !== "rusher" && together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < full * 0.45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) { if (inside || !hop(-1)) go(homeRow); return; }
-      const core = best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team && (!sneaks || empty(teamOf(known[i]))) ? 1 : 0));
+      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && !snipe && (p.hp < full * 0.22 || (inside && (p.hp < full * 0.7 || type !== "rusher" && together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < full * 0.45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) { if (inside || !hop(-1)) go(homeRow); return; }
+      const fits = (t: number) => !sneaks || empty(t), core = snipe ? weak : can(sim, b, "hunt") ? easyCore(sim, p, b, known, { cost }, foes, fits) : best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team && fits(teamOf(known[i])) ? 1 : 0));
       if (core >= 0 && sim.state.safe === 1 && b.ordered > 1.5) {
         const theirs = cores[teamOf(known[core])];
         // Close enough to hit it, and somebody can hit us: dig from inside a barricade.
