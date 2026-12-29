@@ -4,9 +4,10 @@ import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
+import { tune } from "../../../core/client/menu-sounds.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
-import { Session, saved, startSound } from "../../../core/client/session.ts";
+import { Session, lawsNow, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { lies, stepBall, type Ball } from "../ball.ts";
 import type { Point } from "../course.ts";
@@ -18,6 +19,7 @@ import type { Content } from "../spec.ts";
 import { Controls } from "./controls.ts";
 import { Hud, rulesText } from "./hud.ts";
 import { levelMap } from "./map.ts";
+import { GolfMusic } from "./music.ts";
 import { View } from "./view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -58,6 +60,12 @@ controls.onKey = (code) => {
   if (code === "Escape") menu.open = !menu.open;
 };
 startSound();
+const music = new GolfMusic();
+// A hidden page draws nothing, so it can't stop the music by itself.
+document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
+addEventListener("pagehide", () => music.quiet());
+/** The lobby has its own tune, and Musical Statues its own march that everybody has to hear stop. */
+const musical = () => tune.on && !document.hidden && !!state.players.get(me)?.inGame && !lawsNow().some((l) => l.law === "statues");
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (controls.touch && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
 });
@@ -98,6 +106,7 @@ function frame(now: number): void {
     input.send();
   }
 
+  music.follow(state, musical());
   help.set(rulesText(content!, state, controls.touch));
   menu.update(state, content!, me);
   const pull = busy || self.sunk ? null : controls.pull;
