@@ -307,7 +307,9 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     s.left = Math.max(0, s.left - dt);
     const busy = [...s.players.values()].filter((p) => p.inGame && !p.time);
     // Nobody has to wait for computer players only.
-    if (!busy.some((p) => !p.bot) && s.clock > 4) s.left = Math.min(s.left, busy.length ? 2 : 0);
+    // Whoever comes in last gets a moment too, before the points cover it.
+    let last = 0; for (const p of s.players.values()) if (p.inGame && !p.bot) last = Math.max(last, p.time);
+    if (!busy.some((p) => !p.bot) && s.clock > 4 && this.ranks.time - last > this.rules.lastLook) s.left = Math.min(s.left, busy.length ? 2 : 0);
     if (s.left <= 0) this.endRace();
   }
   private contacts(dt: number): void {

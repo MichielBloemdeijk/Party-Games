@@ -19,6 +19,7 @@ export const SPEC = {
     lightsHold: num(0.7, 0.2, 5, "At least this long all lights are on, before they go out"),
     lightsMore: num(1.5, 0, 5, "And at most this much longer. Nobody knows"),
     finishTime: num(22, 3, 60, "Seconds that the others have left when the first one is there. It stops as soon as all people are in"),
+    lastLook: num(2.6, 0, 10, "Seconds that you see the last one come in, before the points"),
     tableTime: num(6, 2, 20, "Seconds to look at the points between two races"),
     introTime: num(4, 0, 12, "Seconds to look at the next track before the lights"),
     catchUp: num(0.07, 0, 0.3, "How much faster the last one may be than the first one. 0 = no help"),

@@ -429,6 +429,14 @@ describe("the grand prix", () => {
     expect(r.s.phase).toBe("lobby"); expect(r.s.race).toBe(0);
     expect(r.p("cat").kos).toBe(0);
   });
+  test("whoever comes in last sees that for a moment, before the points are there", () => {
+    const r = race(["ann", "bob"], { mode: "grandprix" }), look = r.sim.content.rules.main.lastLook;
+    r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 320, -3, 60);
+    let i = 0; while (!r.p("ann").time && i++ < 900) r.run(1 / 60);
+    expect(r.p("ann").time).toBeGreaterThan(0); expect(r.s.clock).toBeGreaterThan(4);
+    r.run(look - 0.3); expect(r.s.stage).toBe("flag");
+    r.run(0.8); expect(r.s.stage).not.toBe("flag");
+  });
   test.each(["grandprix", "quick"])("joining after everyone has finished a %s cannot reopen the race", (mode) => {
     const r = race(["ann", "bob"], { mode });
     let results: string[] = [];
