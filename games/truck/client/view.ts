@@ -92,7 +92,7 @@ export class View {
 
   /** Since when it is over, and who the last picture is about. */ private over = 0;
   private winner(state: TruckState): [string, Player] | undefined { return [...state.players].filter(([, p]) => p.inGame).sort((a, b) => better(a[1], b[1]))[0]; }
-  /** How long the end still belongs to the truck of whoever won. */ get hailing(): boolean { return this.over > 0 && this.t - this.over < 2.3; }
+  /** How long the end still belongs to the truck of whoever won. An evening of several games goes on sooner. */ get hailing(): boolean { return this.over > 0 && this.t - this.over < (document.body.classList.contains("round") ? 1.4 : 2.3); }
 
   /** Everything beside the road, the rain, and lightning. Trucks and trailers knock things over. */
   private beside(state: TruckState, C: Country, pos: Pos, me: string, f: { x: number; y: number }, dt: number): void {
