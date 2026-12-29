@@ -14,6 +14,7 @@ import { Many } from "./shapes.ts";
 import { say } from "./sounds.ts";
 import { Ropes } from "./rope.ts";
 import { Splat } from "./splat.ts";
+import { Wanted } from "./wanted.ts";
 import { HITCH, type Spot, type Trucks } from "./trucks.ts";
 
 const N = new THREE.Matrix4(), T = new THREE.Matrix4(), V = new THREE.Vector3(), W = new THREE.Vector3(), COLOR = new THREE.Color(), clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -24,7 +25,7 @@ interface Mark { x: number; y: number; h: number; a: number; long: number; slope
 const LIFT = software ? 0.45 : 0, SMALL = software ? 0.62 : 1;
 /** Everything around the trucks that is gone in a moment: light on the road, smoke, dust, sparks, water, black lines from tyres, and what falls off. */
 export class Show {
-  private soon: { at: number; go: () => void }[] = []; private ropes = new Ropes();
+  private soon: { at: number; go: () => void }[] = []; private ropes = new Ropes(); private wanted = new Wanted();
   readonly beams = new Beams(); readonly debris: Debris; readonly arrivals: Arrivals; private splat = new Splat();
   private puff = 0; private smoke = new Map<string, number>(); private t = 0;
   /** 0 is day and 1 is dark, and how wet it is. Set by the view, because dark comes slowly. */ night = 0; wet = 0;
@@ -33,13 +34,13 @@ export class Show {
   /** One real lamp, for your own truck: it makes bumps, trees and trailers come out of the dark. Not with low graphics. */
   private spot: THREE.SpotLight | null = null;
   constructor(scene: THREE.Scene, private camera: THREE.Camera, private fx: Effects, private feel: Feel, readonly trucks: Trucks) {
-    this.arrivals = new Arrivals(trucks); scene.add(this.arrivals.obj, this.ropes.obj); this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
+    this.arrivals = new Arrivals(trucks); scene.add(this.arrivals.obj, this.ropes.obj, this.wanted.obj); this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
     if (!software) { this.spot = new THREE.SpotLight("#fff0c8", 0, 75, 0.52, 0.75, 1.1); scene.add(this.spot, this.spot.target); }
     trucks.loads.onLoss = (looks, color, n, at, m) => this.loss(looks, color, n, at, m.v);
   }
 
   update(state: TruckState, content: Content, C: Country, pos: (id: string, p: Player) => Spot, me: string, dt: number): void {
-    void content; void pos; this.t += dt; for (let i = this.soon.length - 1; i >= 0; i--) if (this.t >= this.soon[i].at) this.soon.splice(i, 1)[0].go(); this.ropes.update(state, C, this.trucks, me, dt); this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
+    void content; void pos; this.t += dt; for (let i = this.soon.length - 1; i >= 0; i--) if (this.t >= this.soon[i].at) this.soon.splice(i, 1)[0].go(); this.ropes.update(state, C, this.trucks, me, dt); this.wanted.update(state, C, this.trucks, me, dt); this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
     if (state.phase === "lobby") { this.debris.clear(); this.arrivals.clear(); }
   }
 
@@ -181,6 +182,9 @@ export class Show {
     else if (f.k === "cash" || f.k === "block") { K.cheer(f.id, 1); const q = this.on(f.id, 1, 3.4, 0); if (q) for (let i = 0; i < 6; i++) D.add("star", q.x, q.y, q.z, { up: 9, wild: 4, size: 0.75, life: 1.3 }); }
     // The victim got loose: the thief is thrown off, and shakes his head about it.
     else if (f.k === "shake") { this.ropes.end(f.by, false); K.fist(f.by); K.cheer(f.id, 1.2); K.knock(f.by, 12, 1); const q = this.on(f.by, 2.4, 4.6, 0); if (q) F.star(q.x, q.y, q.z, 2.6, "#8fe0ff"); F.sparks(f.x, h + 1.2, f.y, 16, "#8fe0ff"); F.ring(f.x, f.y, 6, "#8fe0ff", 0.4, h + 0.2); if (mine) this.feel.punch(0.25); }
+    else if (f.k === "order") { F.boom(f.x, h + 2, f.y, 2.4, "#ff6a4a"); F.ring(f.x, f.y, 12, "#ff6a4a", 0.7, h + 0.3); }
+    else if (f.k === "shine") { const q = this.on(f.id, -4.6, 5, 0); if (q) { F.star(q.x, q.y, q.z, 1.6, "#ffe27a", 0.2); for (let i = 0; i < 2; i++) this.debris.add("star", q.x, q.y, q.z, { up: 8, wild: 4 }); } }
+    else if (f.k === "out") { K.cheer(f.id, 1.2); F.ring(f.x, f.y, 5, "#ffffff", 0.35, h + 0.3); F.burst(f.x, h + 3.4, f.y, 10, "#ffffff", { speed: 6, up: 6, size: 0.3 }); }
     else if (f.k === "gold") { F.boom(f.x, h + 2, f.y, 3, "#ffd34d"); }
   }
 }

@@ -40,7 +40,7 @@ export class Prey {
       const l = (this.tags[n] ??= this.make()); n++;
       if (l.root.hidden) l.root.hidden = false;
       show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.pay, hunted ? "Get it back!" : `$${deliveryPay(t, state, content).pay}`); setText(l.far, off ? `${Math.round(Math.hypot(at.x - s.x, at.y - s.y) / 10) * 10} m` : "");
-      l.root.classList.toggle("hunted", hunted); l.root.dataset.off = String(off);
+      l.root.classList.toggle("hunted", hunted); l.root.classList.toggle("rush", t.rush > 0 || a.p.trailer === state.gold); l.root.dataset.off = String(off);
       l.root.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     });
     for (; n < this.tags.length; n++) if (!this.tags[n].root.hidden) this.tags[n].root.hidden = true;

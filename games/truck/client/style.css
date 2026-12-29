@@ -124,3 +124,20 @@ body.touch .tk-gauge { top: 23%; scale: .85; transform-origin: 0 0; } body.touch
 #menu.lobby[data-page="settings"] .you:has(.tk-truck) { width: min(860px, calc(100% - 24px)); } #menu.lobby[data-page="settings"] .kinds:has(.tk-truck) { grid-template-columns: repeat(5, 1fr); } #menu .kind:has(.tk-truck) { display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 11px 11px; }
 @media (max-aspect-ratio: 1/1) { #menu.lobby[data-page="settings"] .kinds:has(.tk-truck) { grid-template-columns: repeat(2, 1fr); } }
 @media (max-height: 520px) { #menu.lobby[data-page="settings"] .you:has(.tk-truck) { width: min(700px, calc(100% - 24px)); bottom: 74px; max-height: calc(100% - 138px); } #menu .kind .tk-truck + b { font-size: 16px; } #menu .kind:has(.tk-truck) span { font-size: 11px; } }
+/* ---- a load that everybody wants, and somebody who takes yours */
+.tk-cargo > u { display: none; position: absolute; left: calc(100 * var(--u)); top: calc(-24 * var(--u)); padding: calc(3 * var(--u)) calc(12 * var(--u)) calc(5 * var(--u)); text-decoration: none; font-size: calc(19 * var(--u)); line-height: 1; white-space: nowrap; background: #e2403a; border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); rotate: -2deg; } .tk-cargo.rush > u { display: block; animation: tk-red .5s infinite alternate; }
+body.touch .tk-cargo > u { top: auto; bottom: calc(-20 * var(--u)); left: calc(16 * var(--u)); font-size: max(12px, calc(17 * var(--u))); } body.tk-small .tk-cargo.rush > u { display: none; }
+.tk-sign.rush { background: #fff0ea; } .tk-sign.rush u { font-size: calc(17 * var(--u)); animation: tk-red .5s infinite alternate; } .tk-prey.rush { background: #7a3cc8; }
+.tk-cargo em { display: inline-block; } .tk-cargo.hurt em { animation: tk-ouch .5s; } @keyframes tk-ouch { 0% { scale: 1.35; color: #ff4a3c; } 60% { scale: 1; color: #ff4a3c; } }
+body:not(.touch) .tk-cargo s { top: calc(-50 * var(--u)); }
+/* Nothing is more urgent than a thief: the big word goes, and the edge of the picture turns red. */
+body.tk-robbing #gh .gh-calls { visibility: hidden; } #hud::before { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 calc(110 * clamp(.8px, 100vmin / 720, 2px)) #ff2a1a; opacity: 0; transition: opacity .2s; } body.tk-robbing #hud::before { opacity: .75; }
+/* The story of a shift comes when everybody stands where they belong. */
+.tk-stop .rows p { margin: calc(14 * var(--u)) 0 0; text-align: center; font-size: calc(24 * var(--u)); line-height: 1; color: #ffd34d; -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill; opacity: 0; } .tk-stop.told .rows p { opacity: 1; animation: tk-in .25s; } .tk-stop .row em { font-variant-numeric: tabular-nums; transform-origin: 100% 50%; }
+/* Only the buttons that do something now. While you back up there is one thing to press. */
+body.touch .act.hook.idle, body.touch.tk-backing :is(.act.boost, .act.honk) { opacity: 0; pointer-events: none; scale: .6; } .act { transition: opacity .15s, scale .15s; } .act.hook.hold:not(.away) { scale: .74; transform-origin: 100% 100%; opacity: .85; }
+@media (orientation: portrait) {
+  /* With a load the arrows on the road show the way, so the load gets the whole width. Without one the map says where to look. */
+  body.touch .tk-map { top: calc(max(12px, env(safe-area-inset-top)) + 100px); } body.touch:has(.tk-cargo:not([hidden])) .tk-map { visibility: hidden; }
+  body.touch:not(.tk-small) .tk-cargo { left: 50%; translate: -50% 0; width: min(330px, calc(100vw - 28px)); max-width: none; grid-template-columns: 56px 1fr auto; } body.touch:not(.tk-small) .tk-cargo .what { font-size: 16px; } body.touch:not(.tk-small) .tk-cargo em { font-size: 25px; } body.touch .tk-cargo.awake:not(.tk-small *) { animation: none; }
+}

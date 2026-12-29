@@ -28,6 +28,7 @@ export const ALL = {
   burst: [1.5, (s) => { s.air(0, 0.5, 150, (t) => 7000 * Math.exp(-t * 7) + 400, fade(1.5, 0.07)).tone(0, 0.35, (t) => 60 + 260 * Math.exp(-t * 18), fade(1, 0.06)); for (let i = 0; i < 9; i++) { const p = 180 + Math.random() * 420; s.tone(0.12 + Math.random() * 0.6, 0.1, (t) => p * (1 + t * 8), fade(0.3, 0.03), sine); } s.tone(0.42, 0.75, (t) => 1500 * Math.exp(-t * 2.3) + 60 * Math.sin(t * 44), (t) => 0.34 * Math.min(1, t * 20, (0.75 - t) * 7), sine).tone(1.2, 0.22, (t) => 70 + 130 * Math.exp(-t * 30), fade(0.9, 0.05)).air(1.2, 0.12, 200, 1800, fade(0.6, 0.02)); }],
   gold: [2, (s) => { [67, 71, 74, 79].forEach((p, i) => chord(s, i * 0.12, i === 3 ? 1.1 : 0.14, i === 3 ? [62, 67, 71, 74, 79] : [p, p - 5], i === 3 ? 0.14 : 0.22, brass, 0.05)); for (let i = 0; i < 16; i++) s.tone(0.5 + i * 0.07, 0.3, note(86 + [0, 5, 9, 12, 17][(i * 2) % 5]), fade(0.06, 0.05), sine); }],
   whistle: [0.9, (s) => s.tone(0, 0.16, (t) => 2300 + 70 * Math.sin(t * 190), 0.36, sine).tone(0.24, 0.55, (t) => 2350 + 80 * Math.sin(t * 190), (t) => 0.42 * Math.min(1, (0.55 - t) * 6), sine).air(0, 0.75, 1800, 3400, (t) => (t < 0.16 || t > 0.24 ? 0.16 : 0))],
+  bell: [1.1, (s) => { for (const at of [0, 0.13, 0.26, 0.52, 0.65, 0.78]) s.tone(at, 0.3, 1865, fade(0.34, 0.05)).tone(at, 0.22, 2794, fade(0.16, 0.04), sine).air(at, 0.02, 3000, 9000, 0.2); }],
   buy: [0.45, (s) => s.air(0, 0.03, 1500, 7000, 0.5).tone(0.02, 0.3, 988, fade(0.36, 0.05)).tone(0.1, 0.3, 1319, fade(0.36, 0.07))],
   beep: [0.34, (s) => s.tone(0, 0.32, 1046, (t) => 0.4 * Math.min(1, (0.32 - t) * 30), (p) => Math.sin(p) + 0.18 * Math.sin(p * 3))],
   tumble: [0.5, (s) => s.tone(0, 0.4, (t) => 90 + 190 * Math.exp(-t * 14), fade(0.7, 0.05)).tone(0.12, 0.3, (t) => 70 + 150 * Math.exp(-t * 16), fade(0.6, 0.05)).air(0, 0.2, 200, 1500, fade(0.6, 0.03)), 2],
@@ -103,12 +104,14 @@ export const ear = { x: 0, y: 0, rx: 1, ry: 0 };
 const side = (x: number, y: number): number => { const dx = x - ear.x, dy = y - ear.y, far = Math.hypot(dx, dy); return far < 3 ? 0 : Math.max(-0.7, Math.min(0.7, ((dx * ear.rx + dy * ear.ry) / far) * Math.min(1, far / 14))); };
 /** Coins right after each other sound higher and higher. */
 let row = 0, rowAt = 0;
-const SOUND: Partial<Record<Fx["k"], [SoundName, number]>> = { hitch: ["hitch", 0.9], coin: ["coin", 0.55], cash: ["cash", 0.85], block: ["cash", 0.8], burst: ["burst", 1], shake: ["boink", 0.85], drop: ["drop", 0.8], unhook: ["drop", 0.9], boink: ["boink", 0.8], shave: ["shave", 0.65], steal: ["steal", 0.85], wake: ["wake", 0.95], tumble: ["tumble", 0.6], bang: ["bang", 1], splash: ["splash", 0.95], back: ["back", 0.6], buy: ["buy", 0.7], geese: ["flap", 0.9], shoo: ["flap", 0.6], goose: ["honk", 1], guest: ["hop", 0.8], tip: ["cash", 0.8], record: ["perfect", 0.8], flash: ["flash", 0.7] };
+const SOUND: Partial<Record<Fx["k"], [SoundName, number]>> = { hitch: ["hitch", 0.9], coin: ["coin", 0.55], cash: ["cash", 0.85], block: ["cash", 0.8], burst: ["burst", 1], out: ["honk", 0.8], shake: ["boink", 0.85], drop: ["drop", 0.8], unhook: ["drop", 0.9], boink: ["boink", 0.8], shave: ["shave", 0.65], steal: ["steal", 0.85], wake: ["wake", 0.95], tumble: ["tumble", 0.6], bang: ["bang", 1], splash: ["splash", 0.95], back: ["back", 0.6], buy: ["buy", 0.7], geese: ["flap", 0.9], shoo: ["flap", 0.6], goose: ["honk", 1], guest: ["hop", 0.8], tip: ["cash", 0.8], record: ["perfect", 0.8], flash: ["flash", 0.7] };
 const ONLY_ME = new Set<Fx["k"]>(["shave", "back", "buy", "tip", "record", "coin", "cash"]);
 /** What everybody hears, wherever they are, and what only belongs to whoever it is about. */
 export function hear(f: Fx, me: string, far: number, chords: boolean): void {
   const near = Math.max(0, 1 - far / 90), mine = f.id === me || ("by" in f && f.by === me), pan = mine || !("x" in f) ? 0 : side(f.x, f.y), part = mine ? 1 : near * near * 0.6;
   if (f.k === "gold") return say("gold", 0.85);
+  if (f.k === "order") return say("bell", 0.6);
+  if (f.k === "shine") return f.id === me ? say("coin", 0.5, 0, 1.12) : undefined;
   if (f.k === "coin") { if (f.id !== me) return; const now = performance.now(); row = now - rowAt < 700 ? row + 1 : 0; rowAt = now; return say("coin", 0.5, 0, 0.94 + Math.min(8, row) * 0.06); }
   if (f.k === "stage") return say("whistle", 0.8);
   if (f.k === "paid") return near > 0 || f.id === me ? say(f.grade >= 90 ? "perfect" : "cash", f.id === me ? 0.95 : near * 0.35, pan) : undefined;

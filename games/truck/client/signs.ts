@@ -58,15 +58,15 @@ export class Signs {
     return { root, pic, name, pay, way, to, far, tag, key: "", x: 0, y: 0, id: "" };
   }
   private put(l: Label, a: Place, state: TruckState, content: Content, C: Country, touch: boolean, dt: number): void {
-    const t = state.trailers.get(a.id)!, K = content.loads[t.kind], pay = deliveryPay(t, state, content).pay, key = `${a.id}|${t.kind}|${t.to}|${pay}|${t.left.toFixed(2)}|${t.steals}`, k = l.root.hidden ? 1 : 1 - Math.exp(-14 * dt);
+    const t = state.trailers.get(a.id)!, K = content.loads[t.kind], pay = deliveryPay(t, state, content).pay, key = `${a.id}|${t.kind}|${t.to}|${pay}|${t.left.toFixed(2)}|${t.steals}|${t.rush}`, k = l.root.hidden ? 1 : 1 - Math.exp(-14 * dt);
     l.id = a.id; l.x += (a.x - l.x) * k; l.y += (a.y - l.y) * k;
     if (l.root.hidden) l.root.hidden = false;
     if (key !== l.key) {
       l.key = key;
       const want = state.want[t.to] ?? 1;
       show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.name, K?.name ?? t.kind); setText(l.pay, `$${pay}`); setText(l.to, C.depots[t.to]?.name ?? ""); const far = `${Math.round(C.guide(t.x, t.y, t.a, t.to, 1).left / 10) * 10} m`; setText(l.far, far); setText(l.way, far);
-      setText(l.tag, a.id === state.gold ? "GOLD" : t.steals > 1 ? `STOLEN ${t.steals}x` : t.steals ? "STOLEN" : want >= 1.6 ? "HUNGRY" : "");
-      l.root.style.setProperty("--c", yardColor(t.to)); l.root.classList.toggle("gold", a.id === state.gold); l.root.classList.toggle("hot", want >= 1.6 || t.steals > 0);
+      setText(l.tag, a.id === state.gold ? "GOLD" : t.rush ? `RUSH ${t.rush}` : t.steals > 1 ? `STOLEN ${t.steals}x` : t.steals ? "STOLEN" : want >= 1.6 ? "HUNGRY" : "");
+      l.root.style.setProperty("--c", yardColor(t.to)); l.root.classList.toggle("gold", a.id === state.gold); l.root.classList.toggle("hot", want >= 1.6 || t.steals > 0 || t.rush > 0); l.root.classList.toggle("rush", t.rush > 0);
     }
     l.root.classList.toggle("best", a.best); l.root.classList.toggle("key", a.best && !touch); l.root.dataset.off = String(a.off);
     l.root.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px) translate(-50%, -100%)`;

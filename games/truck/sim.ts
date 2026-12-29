@@ -298,6 +298,8 @@ export class TruckSim extends Match<Player, Content, Meta> {
   private stages(dt: number): void {
     const s = this.state, mode = this.mode;
     s.clock -= dt;
+    // Nobody waits for a shop where everybody is done.
+    if (this.stage === "rest" && s.shop.length && s.clock > 2.5 && s.clock < mode.rest - 4.5 && [...s.players.values()].every((p) => !p.inGame || p.picked)) s.clock = 2.5;
     if (s.clock > 0) return;
     if (this.stage === "shift") {
       this.wayside.close();
