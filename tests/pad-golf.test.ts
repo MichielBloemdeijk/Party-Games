@@ -42,7 +42,8 @@ test.skipIf(!browser)("you pull with the stick and putt with a button", { timeou
   await page.screenshot({ path: "test-results/golf-pad-pull.png" });
   await push(page, 0, 0); expect(await pull()).toBeNull();
   await press(page, A); expect(await shots()).toBe(0);
-  await push(page, 0, 0.6); await press(page, A);
+  // Away from the hole: once the ball is in there is nothing to pull.
+  await push(page, 0, -0.4); await press(page, A);
   await expect.poll(shots).toBe(1);
   // It has to come back to the middle before it pulls again.
   expect(await pull()).toBeNull(); await push(page, 0, 0); await push(page, 0, 0.5); expect(await pull()).not.toBeNull(); await push(page, 0, 0);

@@ -72,7 +72,7 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
       ...POWERS.filter(against).map((p) => `<b>${ABOUT[p].name}</b>: ${WHAT(content)[p]}`),
       "Nobody can hit you on your first shot, in the water, or just after somebody else did.",
     ]] as HelpPart] : []),
-    ...(touch || padOn() ? [] : [["Keys", ["<kbd>H</kbd> this window, <kbd>T</kbd> console, <kbd>Esc</kbd> menu."]] as HelpPart]),
+    ...(touch || padOn() ? [] : [["Keys", [`<kbd>H</kbd> this window, <kbd>${hint("T")}</kbd> console, <kbd>${hint("Esc")}</kbd> menu.`]] as HelpPart]),
   ];
 }
 
