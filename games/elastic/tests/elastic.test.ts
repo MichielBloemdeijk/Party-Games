@@ -169,6 +169,29 @@ describe("who plays with whom", () => {
     sim.leaveMatch("a"); expect(sizes(sim)).toEqual([2, 2, 2, 2]);
     sim.enter("a"); expect(sizes(sim)).toEqual([2, 2, 2, 2]);
   });
+  test.each(["pairs", "trios"])("sitting out at a full table leaves every band intact in %s", (mode) => {
+    const sim = new ElasticSim({ rng: rngFrom(2) });
+    sim.setBots(8); sim.setMode(mode); sim.toLobby();
+    for (const id of "abcdefghijk") sim.addPlayer(id, id);
+    sim.startMatch();
+    const { players } = sim.state, a = players.get("a")!, team = a.team, partner = mate(sim, "a")[0];
+    const full = () => {
+      const playing = [...players].filter(([, q]) => q.inGame);
+      expect(playing).toHaveLength(12);
+      for (const [id] of playing) expect(sim.bands.mates(id)).toHaveLength(sim.groupSize - 1);
+    };
+    a.kos = 3;
+    sim.leaveMatch("a"); full();
+    const substitute = sim.bands.mates(partner).find(([, q]) => q.bot)![1];
+    expect(substitute.kos).toBe(3);
+    sim.leaveMatch("b"); full();
+    expect(sim.bands.mates(partner).some(([, q]) => q === substitute)).toBe(true);
+    sim.enter("a"); full();
+    expect(a.team).toBe(team); expect(a.kos).toBe(3);
+    expect(sim.bands.mates("a").map(([id]) => id)).toContain(partner);
+    sim.toLobby(); full();
+    expect(players.size).toBe(12);
+  });
   test("the number of groups follows the number of people, and bots only fill the first few", () => {
     const count = (mode: string, people: number) => {
       const sim = new ElasticSim({ rng: rngFrom(2) }); sim.setBots(8); sim.setMode(mode); sim.toLobby();
