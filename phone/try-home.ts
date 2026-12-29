@@ -8,6 +8,12 @@ const who = (p: Page) => p.evaluate(() => { const code = localStorage.getItem("p
 const safari = await b.newContext(phone), one = await safari.newPage();
 await one.goto(at); await one.evaluate(() => { const code = localStorage.getItem("player")!, has: Record<string, object> = {}; for (let i = 0; i < 150; i++) has[`${["splat", "crumble", ""][i % 3]}/thing-${i}`] = { times: i + 1, earned: i % 2 ? "2026-12-29T10:00:00.000Z" : "" }; localStorage.setItem("name", "Zoë é"); localStorage.setItem(`book:${code}`, JSON.stringify({ name: "Zoë é", has })); });
 await one.reload(); await one.getByRole("button", { name: "Full screen" }).click(); await one.screenshot({ path: "test-results/home-help.png" });
+const door = await (await b.newContext({ ...phone, userAgent: "Android" })).newPage(); await door.goto(at); await door.getByRole("button", { name: "Host", exact: true }).click();
+const waits = await (await b.newContext(phone)).newPage(); await waits.goto(`${at}/j/${await door.locator(".code").textContent()}`);
+await waits.getByText("You are in!").waitFor({ timeout: 8000 }); await waits.screenshot({ path: "test-results/home-wait.png" });
+await waits.getByRole("button", { name: "Full screen" }).click(); await waits.getByRole("button", { name: "Back" }).click(); check("the steps are also there while you wait, and Back works", await waits.getByText("You are in!").isVisible());
+await waits.getByRole("button", { name: "Full screen" }).click(); await door.getByRole("button", { name: "Pick a game" }).click(); await door.waitForTimeout(2500); await inside(door)!.evaluate(() => { location.href = "/crumble"; });
+for (let i = 0; i < 80 && !await waits.locator("#shell").isHidden(); i++) await waits.waitForTimeout(100); check("the game opens over the steps", await waits.locator("#shell").isHidden()); await waits.close(); await door.close();
 const before = await who(one), home = await b.newContext(phone); await home.addCookies(await safari.cookies()); await safari.close();
 const host = await (await b.newContext({ ...phone, userAgent: "Android" })).newPage(); await host.goto(at); await host.evaluate(() => localStorage.setItem("name", "Jip")); await host.getByRole("button", { name: "Host", exact: true }).click(); await host.locator(".code").waitFor();
 const app = await home.newPage(), c = await home.newCDPSession(app); await c.send("Emulation.setSafeAreaInsetsOverride" as any, { insets: { top: 0, left: 59, right: 59, bottom: 21 } } as any);

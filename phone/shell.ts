@@ -37,11 +37,13 @@ function front(): void {
     el("div", { className: "row" }, big("Host", () => go({ host: "" }), true), big("Join", ask)),
     last() && big("Go on with your last game", () => go({ host: last()!.code })),
     el("p", {}, "Whoever hosts keeps this page open and the screen on."),
-    /iPhone|iPod/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone ? big("Full screen", icon) : null);
+    full(front));
 }
+/** Only for somebody in the browser of an iPhone. */
+function full(back: () => void): HTMLElement | null { return /iPhone|iPod/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone ? big("Full screen", () => icon(back)) : null; }
 /** Safari on an iPhone has no full screen for websites, but an icon on the home screen opens without its bars. */
-function icon(): void {
-  show(false, el("h2", { className: "fat" }, "Full screen on an iPhone"), el("ol", {}, el("li", {}, "Tap the share button of Safari: the square with an arrow. It can be behind the three dots."), el("li", {}, "Choose “Add to Home Screen”, and tap Add."), el("li", {}, "Open Party Games with the new icon. Your name and achievements come along.")), big("Back", front, true));
+function icon(back: () => void): void {
+  show(false, el("h2", { className: "fat" }, "Full screen on an iPhone"), el("ol", {}, el("li", {}, "Tap the share button of Safari: the square with an arrow. It can be behind the three dots."), el("li", {}, "Choose “Add to Home Screen”, and tap Add."), el("li", {}, "Open Party Games with the new icon. Your name and achievements come along.")), big("Back", back, true));
 }
 /** Games that somebody hosts on this network, so that nobody has to type a code. */
 function near(): Element {
@@ -133,7 +135,7 @@ function host(): void {
 function guest(): void {
   let place = "", run = "", waits = 0, linked = false;
   const line = strip(), tell = () => line(!place ? "" : !linked ? "Looking for the host…" : waits === 1 ? "The host is away for a moment. The game waits." : waits === 2 ? "Waiting until everybody is back…" : "");
-  const wait = (title: string, about: string) => show(false, el("h2", { className: "fat" }, title), el("p", {}, about), big("Leave", () => go({})));
+  const wait = (title: string, about: string): void => show(false, el("h2", { className: "fat" }, title), el("p", {}, about), el("div", { className: "row" }, ...[big("Leave", () => go({})), linked ? full(() => wait(title, about)) : null].filter((e) => !!e)));
   wait("Looking for the host…", `Code ${joining}`);
   let again = 0;
   hear((n) => {
