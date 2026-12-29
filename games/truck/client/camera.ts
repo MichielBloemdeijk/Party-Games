@@ -22,9 +22,9 @@ export class ChaseCamera {
 
   update(camera: THREE.PerspectiveCamera, C: Country, s: Spot, o: { tow: boolean; gas: number; stun: boolean; near: number; fov: number; side: number; /** How much the load hides the cab, 0 to 1. */ tall?: number }, dt: number): void {
     const aspect = innerWidth / Math.max(1, innerHeight), tall = Math.max(1, Math.min(1.75, 1.15 / aspect)), going = s.v < -0.35 || (o.gas < 0 && s.v < 0.6);
-    // It does not jump up for every small tap on the brake, and out on the road only when you really go backwards.
+    // It does not jump up for every small tap on the brake: at once in front of a bay, later in the rest of a yard, and out on the road only when you really go backwards.
     this.reverse = Math.max(0, Math.min(1.2, this.reverse + (o.tow && going ? dt : s.v > 1.2 || !o.tow ? -dt * 4 : 0)));
-    const on = this.reverse > (this.above > 0.3 || C.ground(s.x, s.y).depot >= 0 ? 0.16 : 1) ? 1 : 0, P = o.tow ? dockAt(s, C) : null, bay = on && P && P.deep < 26 && Math.abs(P.turn) < 1.2 ? 1 : 0;
+    const P = o.tow ? dockAt(s, C) : null, fits = !!P && P.deep < 26 && Math.abs(P.turn) < 1.2, on = this.reverse > (this.above > 0.3 || fits ? 0.16 : C.ground(s.x, s.y).depot >= 0 ? 0.6 : 1) ? 1 : 0, bay = on && fits ? 1 : 0;
     this.above += (on - this.above) * ease(dt, 3.4); this.bay += (bay - this.bay) * ease(dt, 2.6);
     if (P && bay) this.bayYaw = C.depots[P.depot].docks[P.n].a;
     const turn = o.tow ? s.dir + tame(s.tail - s.dir) * 0.42 : s.dir, want = turn + tame(s.tail - turn) * this.above, aim = want + tame(this.bayYaw - want) * this.bay * 0.85;
@@ -39,8 +39,8 @@ export class ChaseCamera {
     this.back += (far - this.back) * ease(dt, 2.5); this.high += (up - this.high) * ease(dt, 2.5);
     const c = Math.cos(this.yaw), z = Math.sin(this.yaw), A = this.above, mid = boxAt(s, -5), dock = P && this.bay > 0.02 ? C.depots[P.depot].docks[P.n] : null, k = dock ? this.bay * 0.3 : 0;
     // From above it is about the trailer and the place where it goes.
-    const lx = s.x + c * (6 + fast * 5), ly = s.y + z * (6 + fast * 5), // Upright the plates are above, so everything moves down a bit.
-      low = Math.max(0, tall - 1) * 5.5 - Math.max(-2.5, Math.min(1, ((P?.deep ?? 7) - 7) * 0.25)) * this.bay, tx = mid.x + c * low + ((dock?.x ?? mid.x) + (dock ? Math.cos(dock.a) * 5 : 0) - mid.x) * k, ty = mid.y + z * low + ((dock?.y ?? mid.y) + (dock ? Math.sin(dock.a) * 5 : 0) - mid.y) * k;
+    const lx = s.x + c * (6 + fast * 5), ly = s.y + z * (6 + fast * 5), // Upright, and on a small screen, the plates are above, so everything moves down a bit.
+      low = Math.max(0, tall - 1) * 5.5 + (aspect > 1.2 && innerHeight < 520 ? 4 * (1 - this.bay) : 0) - Math.max(-2.5, Math.min(1, ((P?.deep ?? 7) - 7) * 0.25)) * this.bay, tx = mid.x + c * low + ((dock?.x ?? mid.x) + (dock ? Math.cos(dock.a) * 5 : 0) - mid.x) * k, ty = mid.y + z * low + ((dock?.y ?? mid.y) + (dock ? Math.sin(dock.a) * 5 : 0) - mid.y) * k;
     const gx = lx + (tx - lx) * A, gy = ly + (ty - ly) * A, gh = C.height(s.x, s.y) + (1.9 + (0.5 - 1.9) * A), down = this.back + (8.5 * tall - this.back) * A, top = this.high + ((25 + (tall > 1.2 ? 0 : 3) + Math.max(0, Math.min(5, (P?.deep ?? 0) - 11)) * this.bay) * tall * o.near - this.high) * A;
     const ox = s.x + (tx - s.x) * A, oy = s.y + (ty - s.y) * A;
     let px = ox - c * down, py = oy - z * down;
@@ -48,11 +48,13 @@ export class ChaseCamera {
     const bend = tame(s.dir - s.tail); if (Math.abs(bend) > 0.1) this.pick = Math.sign(bend); else if (Math.abs(bend) < 0.03 && s.v > 3) this.pick = -1;
     this.past += (this.pick * (o.tall ?? 0) * (o.tow ? 1 : 0) * (1 - A) - this.past) * (this.fresh ? 1 : ease(dt, 1.5));
     const beside = this.past * 3.3, rise = Math.abs(this.past) * 1.6; px -= z * beside; py += c * beside;
-    // Something between you and the lens: look over it, or come closer when it is too high for that.
+    // Something between you and the lens: look over it, with room for the lens itself, or come closer when it is too high for that.
     let lift = 0, close = 1; const eye = C.height(s.x, s.y) + 2.4;
     if (A < 0.5) for (let k = 2; k <= 10; k++) {
       const f = k / 10, x = ox - c * down * f, y = oy - z * down * f, line = eye + (top - 2.4) * f;
-      for (const b of C.boxesAt(x, y)) { if (b.kind === "post" || !outOf(b, x, y, 1.3)) continue; const over = b.h + b.tall + 0.9 - line; if (over <= 0) continue; if (over / f < 6.5) lift = Math.max(lift, over / f); else close = Math.min(close, Math.max(0.28, f - 0.16)); }
+      for (const b of C.boxesAt(x, y)) { if (b.kind === "post" || !outOf(b, x, y, 1.3)) continue; const over = b.h + b.tall + 0.9 + Math.max(0, f - 0.7) * 11 - line; // The hall of a yard fills the screen even from above, and on an upright one every roof does: stay in front of it.
+        if ((b.kind === "shed" || (tall > 1.2 && f > 0.45)) && over > (b.kind === "shed" ? -5 : 0)) { close = Math.min(close, Math.max(0.5, f - 0.12)); continue; }
+        if (over <= 0) continue; if (over / f < 6.5) lift = Math.max(lift, over / f); else close = Math.min(close, Math.max(0.28, f - 0.16)); }
     }
     this.lift += (lift - this.lift) * ease(dt, lift > this.lift ? 9 : 2.5); this.close = this.fresh ? close : this.close + (close - this.close) * ease(dt, close < this.close ? 14 : 2.5);
     if (this.close < 0.995) { px = ox - c * down * this.close; py = oy - z * down * this.close; }
