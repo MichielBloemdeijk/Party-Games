@@ -15,8 +15,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   classes: {
     comet: { name: "Comet", team: "Nightshift Works", about: "Good at everything", charge: 1.03 },
-    badger: { name: "Badger", team: "Mudlark & Sons", about: "Heavy, and the fastest on a straight", top: 1.015, accel: 0.92, grip: 0.97, weight: 1.35 },
-    wasp: { name: "Wasp", team: "Honeycomb Racing", about: "Light, and it turns on a coin", top: 0.99, accel: 1.1, grip: 1.05, weight: 0.8 },
+    badger: { name: "Badger", team: "Mudlark & Sons", about: "Heavy, and the fastest on a straight", top: 1.021, accel: 0.92, grip: 0.97, weight: 1.35 },
+    wasp: { name: "Wasp", team: "Honeycomb Racing", about: "Light, and it turns on a coin", top: 0.986, accel: 1.1, grip: 1.05, weight: 0.8 },
     otter: { name: "Otter", team: "Low Tide Club", about: "Fills its battery fastest", top: 0.995, charge: 1.12, grip: 1, accel: 1 },
   },
   skins: SKINS,

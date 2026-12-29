@@ -25,7 +25,7 @@ export class Chase {
   event(f: Fx, get: (id: string) => Seen | undefined, me: string): void {
     if (!("id" in f)) return; const o = get(me); if (!o) return;
     if (f.k === "wall" && f.id === me) { this.push.v -= (Math.sign(o.p.lat) || 1) * 7 * f.p; this.lift.v -= 3 * f.p; }
-    else if (f.k === "bump" && (f.id === me || f.by === me)) { const q = get(f.id === me ? f.by : f.id); if (q) this.push.v -= Math.sign((q.y - o.y) * Math.cos(o.aim) - (q.x - o.x) * Math.sin(o.aim)) * (2 + 5 * f.p); }
+    else if ((f.k === "bump" || f.k === "shove") && (f.id === me || f.by === me)) { const q = get(f.id === me ? f.by : f.id); if (q) this.push.v -= Math.sign((q.y - o.y) * Math.cos(o.aim) - (q.x - o.x) * Math.sin(o.aim)) * (2 + 5 * (f.k === "bump" ? f.p : f.id === me ? 1.3 : 0.5)); }
     else if (f.k === "drift" && f.id === me && f.n) this.punched = [0, 6, 9, 13][f.n];
     else if (f.k === "hit" && f.id === me) { this.lift.v += 6; this.push.v += 3; }
   }

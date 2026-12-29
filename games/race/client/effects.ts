@@ -21,15 +21,17 @@ const SEA: Record<string, number> = { harbour: -2.4, funfair: -5 };
 interface Trail { k: number; kick: string; carry: number; burn: number; wait: number; sparks: number; stage: number; pop: number; wet: boolean; since: number; edge: number; push: number; fire: number; ribbon: number[] }
 /** A star that stays on a car: where it sits (forward, up, right), and how long. */
 interface Stuck { id: string; a: number; b: number; d: number; size: number; t: number; life: number; color: string; turn: number }
+/** One of the fireworks of the last lap: where it opens, and how long it has been open. Below zero it still climbs. */
+interface Rocket { x: number; y: number; z: number; t: number; color: string; size: number; turn: number }
 interface Streak { x: number; y: number; z: number; long: number; k: number }
 
 export class Show {
-  readonly fx: Effects; private cars: Cars; private marks: Marks; private sparks = new Sparks(); private puffs: Puffs; private wipe: HTMLElement | null = null; private wiped = 0; private sea: number | null = null; private trails = new Map<string, Trail>(); private wind: Streak[] = []; private stuck: Stuck[] = []; private soot = 0; private t = 0; private p = new THREE.Vector3(); private q = new THREE.Vector3(); private out = { s: 0, lat: 0 }; private blow = 0; private seed = 1;
+  readonly fx: Effects; private cars: Cars; private marks: Marks; private sparks = new Sparks(); private puffs: Puffs; private wipe: HTMLElement | null = null; private wiped = 0; private sea: number | null = null; private trails = new Map<string, Trail>(); private wind: Streak[] = []; private stuck: Stuck[] = []; private soot = 0; private rockets: Rocket[] = []; private fuse = 0; private t = 0; private p = new THREE.Vector3(); private q = new THREE.Vector3(); private out = { s: 0, lat: 0 }; private blow = 0; private seed = 1;
   constructor(scene: THREE.Scene, cars: Cars) { this.cars = cars; this.marks = new Marks(scene); this.puffs = new Puffs(scene); this.fx = new Effects(scene); }
   /** For another track. It also shows one of everything far below the ground, so that the graphics card has made it all before the race begins. */
   clear(track = ""): void {
     this.sea = SEA[track] ?? null; this.cars.sea = this.sea ?? -1e4; this.sparks.clear(); this.puffs.clear(); this.puffs.add(0, -900, 0, 0.1, 0.1, "#ffffff"); this.cars.glow.spike(0, -900, 0, 0.1, -900, 0, 0.01, "#ffffff");
-    this.marks.clear(); this.trails.clear(); this.wind.length = this.stuck.length = 0; const F = this.fx, y = -900;
+    this.marks.clear(); this.trails.clear(); this.wind.length = this.stuck.length = this.rockets.length = 0; const F = this.fx, y = -900;
     F.burst(0, y, 0, 10, "#ffffff"); F.burst(0, y, 0, 2, "#ffffff", { kind: "stars" }); F.burst(0, y, 0, 2, "#ffffff", { kind: "stones" }); F.confetti(0, y, 0, 2, { life: 0.3 }); F.flash(0, 0, 0.1, "#ffffff", 0.2, y); this.cars.glow.dot(0, y, 0, 0.1, "#ffffff"); this.cars.glow.spot(0, y, 0, this.p.set(0.1, 0, 0), this.q.set(0, 0, 0.1), "#ffffff", 0.01); this.cars.warm = 4;
   }
   private chance(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -105,7 +107,7 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
       if (near && on && v > 34) { const low = c.bones[BONE.body].position.y < -0.055, bump = c.rough > 0.35; t.wait -= dt; if ((low || bump && this.chance() < 0.3) && t.wait <= 0) { t.wait = 0.05; const a = at(-1.5, 0.08, (this.chance() - 0.5) * 0.9); F.sparks(a.x, a.y, a.z, low ? 7 : 2, "#ffb45a", { a: behind, cone: 0.45, speed: v * 0.3, up: 2.4, size: 0.035, life: 0.4 }); } }
       if (mine) this.air(o, c, t, camera, dt, rules.top);
     }
-    this.sparks.draw(G, dt); this.puffs.draw(dt); G.draw(); this.marks.draw(); this.curtain(dt); this.fx.update(dt); this.stuck = this.stuck.filter((q) => q.t < q.life);
+    this.sparks.draw(G, dt); this.puffs.draw(dt); G.draw(); this.marks.draw(); this.curtain(dt); this.fx.update(dt); this.sky(camera, dt); this.stuck = this.stuck.filter((q) => q.t < q.life);
   }
 
   /** Thin lines of wind that you drive through. They hang still in the air, so they tell how fast you are, and only at the edges of what you see. */
@@ -149,6 +151,19 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     this.wiped = Math.max(0, this.wiped - dt / 0.34); const u = 1 - this.wiped, x = u < 0.38 ? -100 + (u / 0.38) * 100 : u < 0.55 ? 0 : ((u - 0.55) / 0.45) * 100; this.wipe.style.transform = `skewX(-12deg) translateX(${x.toFixed(1)}%)`; this.wipe.hidden = this.wiped <= 0;
   }
 
+  /** The last lap is a party: rockets next to the road, and always where you look. */
+  finale = false;
+  private sky(camera: THREE.Camera, dt: number): void {
+    const G = this.cars.glow, e = camera.matrixWorld.elements, few = software ? 9 : 16;
+    if (this.finale && (this.fuse -= dt) <= 0 && this.rockets.length < 6) { this.fuse = 0.35 + this.chance() * 0.6; const ahead = 95 + this.chance() * 80, side = (this.chance() < 0.5 ? -1 : 1) * (16 + this.chance() * 46), d = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / d, fz = -e[10] / d; this.rockets.push({ x: e[12] + fx * ahead - fz * side, z: e[14] + fz * ahead + fx * side, y: e[13] + 22 + this.chance() * 20, t: -0.4, color: ["#ffd23d", "#ff5cf0", "#5dffc0", "#6fd0ff", "#ff7a4a"][Math.floor(this.chance() * 5)], size: 13 + this.chance() * 9, turn: this.chance() }); }
+    for (const r of this.rockets) {
+      r.t += dt; if (r.t < 0) { const y = r.y + r.t * 45; G.line(r.x, y - 5, r.z, r.x, y, r.z, 0.6, "#ffe9a8", 0, 1, 1); continue; }
+      const u = r.t / 1.15, R = r.size * (1 - (1 - Math.min(1, u)) ** 3), fall = u * u * 5, light = 1 - u ** 2; if (u >= 1) continue; if (r.t < 0.12) G.dot(r.x, r.y, r.z, r.size * 1.3, r.color, 1 - r.t / 0.12);
+      for (let ring = 0; ring < 2; ring++) for (let i = 0; i < few; i++) { const a = (i / few + r.turn + ring * 0.03) * 6.283, k = R * (ring ? 0.55 : 1), c = Math.cos(a), s = Math.sin(a), X = e[0] * c + e[4] * s, Y = e[1] * c + e[5] * s, Z = e[2] * c + e[6] * s; G.line(r.x + X * k * 0.78, r.y + Y * k * 0.78 - fall * 0.8, r.z + Z * k * 0.78, r.x + X * k, r.y + Y * k - fall, r.z + Z * k, 0.85, ring ? "#ffffff" : r.color, 0, light, 1); }
+    }
+    this.rockets = this.rockets.filter((r) => r.t < 1.15);
+  }
+
   event(f: Fx, get: (id: string) => Seen | undefined, state: RaceState, me: string): void {
     if (!("id" in f)) return;
     const o = get(f.id), c = this.cars.get(f.id); if (!o || !c || c.far > 130) return;
@@ -161,9 +176,12 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
       const side = Math.sign(o.p.lat) || 1; spray(8 + f.p * 26, 0.9, side * 0.95, -side * 0.6, 5, "#ffb84d");
       for (let i = 0; i < 2 + f.p * 5; i++) this.puffs.add(o.x + cx * 0.6 - cy * side, z - 0.35, o.y + cy * 0.6 + cx * side, 0.2 + f.p * 0.2 + this.chance() * 0.1, 0.4, "#e4e6f2", { vx: o.vx * 0.8 + cy * side * 3 + (this.chance() - 0.5) * 4, vz: o.vy * 0.8 - cx * side * 3 + (this.chance() - 0.5) * 4, vy: 1 + this.chance() * 2.5 });
       if (f.p > 0.3) star(f.id, 1.15, 0.55, side * 0.85, 0.45 + f.p * 0.75, "#ffd23d"); if (f.p > 0.45) F.burst(o.x + cx - cy * side, z, o.y + cy + cx * side, 5 + f.p * 8, colorOf(state.players.get(f.id)), { a: back, cone: 2, speed: 9, size: 0.24 }); shake(0.18 + f.p * 0.5);
-    } else if (f.k === "bump") {
-      const b = get(f.by); if (b) { const rx = b.x - o.x, ry = b.y - o.y, a = (rx * cx + ry * cy) / 2, d = (ry * cx - rx * cy) / 2; spray(8 + f.p * 16, a, d, 0, 11, "#ffe08a"); star(f.id, a, 0.6, d, 0.4 + f.p * 0.8, "#ffe27a", 0.22); }
-      if (mine || f.by === me) F.shake(0.15 + f.p * 0.35);
+    } else if (f.k === "bump" || f.k === "shove") {
+      const p = f.k === "bump" ? f.p : 1;
+      const b = get(f.by); if (b) { const rx = b.x - o.x, ry = b.y - o.y, a = (rx * cx + ry * cy) / 2, d = (ry * cx - rx * cy) / 2; spray(8 + p * 16, a, d, 0, 11, "#ffe08a"); star(f.id, a, 0.6, d, 0.4 + p * 0.8, f.k === "shove" ? "#7dffcf" : "#ffe27a", 0.22);
+        // What they lose comes to you.
+        if (f.k === "shove") for (let i = 0; i < 12; i++) this.sparks.add(o.x + (this.chance() - 0.5), o.z + 0.6 + this.chance() * 0.4, o.y + (this.chance() - 0.5), b.vx, b.vy, rx * 3.4 + (this.chance() - 0.5) * 3, 1.5 + this.chance() * 3, ry * 3.4 + (this.chance() - 0.5) * 3, 0.3 + this.chance() * 0.2, 0.5, 0.11, "#5dffc0"); }
+      if (mine || f.by === me) F.shake(0.15 + p * 0.35);
     }
     else if (f.k === "land") { shake(0.12 + f.p * 0.3); }
     else if (f.k === "drift" && f.n) {
@@ -171,6 +189,7 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
       const a = SPARKS[f.n], many = (6 + f.n * 7) * this.fx.amount; F.glow(o.x - cx * 2, o.z + 0.4, o.y - cy * 2, 1.3 + f.n * 0.4, a, 0.2);
       for (let i = 0; i < many; i++) { const d = 7 + this.chance() * 9, w = (this.chance() - 0.5) * 11; this.sparks.add(o.x - cx * 1.9, o.z + 0.3, o.y - cy * 1.9, o.vx, o.vy, -cx * d - cy * w, 1.5 + this.chance() * 5, -cy * d + cx * w, 0.2 + this.chance() * 0.2, 0.5 + f.n * 0.08, 0.075 + f.n * 0.02, a); }
     }
+    else if (f.k === "cell") { if (Math.hypot(o.x - (get(me)?.x ?? o.x), o.y - (get(me)?.y ?? o.y)) < 60) { star(f.id, 0.7, 0.5, 0, mine ? 0.6 : 0.4, "#5dffc0", 0.16); for (let i = 0; i < (mine ? 8 : 3) * low; i++) this.sparks.add(o.x + cx, o.z + 0.5, o.y + cy, o.vx, o.vy, (this.chance() - 0.5) * 5 - cx * 3, 3 + this.chance() * 4, (this.chance() - 0.5) * 5 - cy * 3, 0.3, 0.35, 0.08, "#8dffd6"); } }
     else if (f.k === "hit") {
       const own = colorOf(state.players.get(f.id)), toy = f.item === "toy"; star(f.id, 0.6, 0.7, 0, toy ? 2.3 : 1.5, toy ? "#ffb02e" : "#ffd23d", 0.24); spray(toy ? 34 : 16, 0.4, 0, 0, 16, toy ? "#ff9a2e" : "#ffd98a"); F.burst(o.x + o.vx * 0.05, z, o.y + o.vy * 0.05, 12, own, { speed: 10, size: 0.24 });
       // A ball of fire goes along with the car, and what is left of it hangs in the air behind it.

@@ -18,6 +18,8 @@ export interface Road {
   draft: number; wing: boolean; slow: number;
   /** Extra speed for whoever is behind, as a part of the top speed. */
   help: number;
+  /** What a boost costs, times the normal cost. */
+  use: number;
 }
 /** What happened in a step. The rules tell everybody, and the page of the driver does nothing with it. */
 export type Happened = { k: "wall" | "land"; p: number } | { k: "drift"; n: number } | { k: "pad" | "surge" | "trick" | "fall" | "back" };
@@ -128,7 +130,8 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   if (cmd.help && !w.frozen && !spinning && !flying && cmd.gas) {
     const h = helping(p, q, v) * R.help, own = Math.abs(want);
     // Nobody steers: it still brings you round the corner, but it takes no risk there.
-    if (!p.drift && own < STEER_FROM) calm = Math.sqrt(R.calm / Math.max(1e-4, bendNear(q, p.s, v)));
+    // Whoever steers may go faster, but not so fast that the road is not wide enough. Drifting or boosting is up to you.
+    if (!p.drift && (own < STEER_FROM || (!cmd.boost && p.kick <= 0))) calm = Math.sqrt((own < STEER_FROM ? R.calm : R.calmHands) / Math.max(1e-4, bendNear(q, p.s, v)));
     // Hands off: it does most of it. Hands on: only a little, and in a drift almost nothing, because there you want to go sideways.
     // Whoever holds a key too long would swing from wall to wall, so the key does less when the nose points far enough away from the road.
     if (!p.drift && own) { const rel = turn(p.aim - spot(q, p.s + v * 0.35, far).a) * Math.sign(want), k = clamp((rel - R.helpFrom) / (R.helpMost - R.helpFrom), 0, 1); want *= 1 - k * (1 + BACK / Math.max(BACK, own)); }
@@ -174,7 +177,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   let f = p.vx * cos + p.vy * sin, l = p.vy * cos - p.vx * sin;
   const surged = p.surge > 0;
   p.boosting = cmd.boost && !w.frozen && !spinning && p.power > (p.boosting ? 0 : R.boostFrom);
-  if (p.boosting) p.power = Math.max(0, p.power - R.boostUse * (surged ? R.surgeUse : 1) * dt);
+  if (p.boosting) p.power = Math.max(0, p.power - R.boostUse * (surged ? R.surgeUse : 1) * w.use * dt);
   else if (cmd.gas && !w.frozen) p.power = Math.max(0, p.power - R.drain * dt);
   if (!w.frozen && !flying) {
     const dirt = below === "grass" || below === "snow" ? R.grass : below === "sand" ? R.sand : below === "tarmac" && q.ground !== "tarmac" ? R.tarmac : 1, soft = p.boosting || p.kick > 0 ? dirt + (1 - dirt) * R.offBoost : dirt;
@@ -290,11 +293,11 @@ function edge(p: Car, t: Track, q: Path, R: Drive, dt: number, happened?: (h: Ha
   let go = p.vx * tx + p.vy * ty;
   // Almost straight into it: go on along the road and not back.
   if (Math.abs(go) < 0.25 * v) go = 0.25 * v;
-  go = Math.sign(go) * Math.max(Math.abs(go) * (1 - R.wallSlow * hard ** 1.25), v * R.wallKeep, Math.min(least, 0.96 * v));
+  go = Math.sign(go) * Math.max(Math.abs(go) * (1 - R.wallSlow * hard ** 1.25), hard < R.wallSkim ? Math.min(Math.abs(go), v * R.wallSlip) : 0, v * R.wallKeep, Math.min(least, 0.96 * v));
   p.vx = tx * go - nx * into * 0.12; p.vy = ty * go - ny * into * 0.12;
   const to = go >= 0 ? w.a : w.a + Math.PI, off = turn(to - sign * 0.03 - p.aim);
   // Only when the nose points into the wall, and not when the tail touches it.
-  if (off * sign < 0) p.aim += off * (hard > 0.12 ? R.wallTurn : 0.12);
+  if (off * sign < 0) p.aim += off * (hard > R.wallSkim ? R.wallTurn : hard > 0.12 ? Math.min(1, R.wallTurn * 1.5) : 0.12);
   if (hard > 0.3 && v > 14) { p.drift = 0; p.spark = 0; }
   if (hard > 0.07 && v > 8) happened?.({ k: "wall", p: clamp(hard * 1.4 * Math.min(1, v / 40), 0, 1) });
 }

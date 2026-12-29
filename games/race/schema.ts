@@ -78,6 +78,8 @@ export const RaceState = schema({
   lights: t.uint8().default(0), // how many are on
   things: t.map(Thing),
   taken: t.string().default(""), // per item box a 1 when it is empty
+  cells: t.string().default(""), // the same for the small batteries
+  final: t.boolean().default(false), // the last lap, for everybody at once
   // The Safety Car, when there is one
   safety: t.float32().default(0), // seconds left
   safetyS: t.float32().default(0), safetyFor: t.string().default(""),
@@ -114,6 +116,8 @@ export type Fx =
   | { k: "finish"; id: string; n: number; t: number }
   | { k: "points"; race: number } // the race is over, and everybody has points
   | { k: "box"; id: string; i: number } | { k: "item"; id: string; item: string } | { k: "use"; id: string; item: string }
+  | { k: "cell"; id: string; i: number } // drove over a small battery
+  | { k: "shove"; id: string; by: string } // boosted into the side of somebody
   | { k: "hit"; id: string; by: string; item: string } | { k: "saved"; id: string; by: string; item: string }
   | { k: "stopped"; id: string; x: number; y: number; z: number } // a Toy Car that was after this one hit a cone
   | { k: "safety"; id: string; by: string };

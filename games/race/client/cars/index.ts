@@ -67,6 +67,7 @@ export class Cars {
     if (f.k === "drift" && f.n) c.jolt.launch(0.4 + f.n * 0.22);
     else if (f.k === "wall") c.jolt.wall(f.p, Math.sign(o.p.lat) || 1, f.id === me);
     else if (f.k === "bump") { const q = get(f.by), d = this.cars.get(f.by); if (!q || !d) return; const [s, a] = right(o, q), [t, b] = right(q, o); c.jolt.bump(f.p, s, a, f.by, f.id === me); d.jolt.bump(f.p, t, b, f.id, f.by === me); }
+    else if (f.k === "shove") { const q = get(f.by), d = this.cars.get(f.by); if (!q || !d) return; const [s] = right(o, q), [t] = right(q, o); c.jolt.bump(1, s, 0, f.by, f.id === me); c.jolt.roll.v -= Math.sign(s) * 3; d.jolt.bump(0.5, t, 0, f.id, f.by === me, true); d.jolt.sign(1.2, t < 0 ? 1 : -1, true); }
     else if (f.k === "hit") {
       const q = get(f.by), way = q && f.by !== f.id ? -Math.sign(right(o, q)[0]) || 1 : c.seed > 5 ? 1 : -1; c.jolt.hit(f.item as Item, way, f.id === me);
       for (const [id, n] of this.cars) if (id !== f.id && Math.hypot(n.root.position.x - o.x, n.root.position.z - o.y) < 24) n.jolt.look(f.id, 1.1, 0.12);

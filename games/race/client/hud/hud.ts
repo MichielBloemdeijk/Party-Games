@@ -213,7 +213,7 @@ export class Hud {
       if (f.best === 2 && f.n > 1) this.say(`Fastest lap: ${mine ? "you" : name(f.id)}, ${clockOf(f.t)}`, 2.6, "record");
       else if (mine) this.say(`${clockOf(f.t)}${f.best ? ", your best" : ""}`, 2.4, f.best ? "best" : "");
     }
-    if (f.k === "last") { const p = self; if (f.id === me || !p || !p.time) this.kit.call("Last lap!", { small: f.id === me ? "You lead" : `${name(f.id)} leads`, seconds: 1.2, color: "#ffd23d" }); }
+    if (f.k === "last") { const p = self; if (!p?.time) this.kit.call(s.laps > 1 ? "Last lap!" : "Final sprint!", { small: "Boost is cheap now!", seconds: 1.6, color: "#ffd23d" }); }
     if (f.k === "finish") {
       if (mine) this.flag(f.n === 1 ? "You win!" : `${nth(f.n)}!`, clockOf(f.t), "mine"); else if (f.n === 1 && self?.inGame && !self.time) this.flag(`${name(f.id)} wins!`, `${this.rest} seconds left`, "small");
       const a = this.last && this.people.find((p) => p.id === this.last!.id), b = this.people.find((p) => p.id === f.id);

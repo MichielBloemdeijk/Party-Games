@@ -158,6 +158,12 @@ function place(sim: RaceSim, id: string, p: Player, b: Brain, now: number, v: nu
       if (far < least) { least = far; to = lat - lineAt(t, line, x.s); }
     }
   }
+  // Nothing else to do: a small battery is worth a little steering. And whoever is brave and has some boost leans on the one next to them.
+  if (near === 26 && to === b.side * 1.3) for (const [i, c] of t.cells.entries()) { const d = ahead(t, now, c.s); if (d > 6 && d < 42 && s.cells[i] !== "1" && p.power < 92) { to = c.lat - lineAt(t, line, c.s); break; } }
+  if (b.bold > 0.55 && p.power > 34 && v > 30) for (const o of sim.ranks.list) {
+    const q = o === id ? undefined : s.players.get(o); if (!q || q.path || q.back > 0 || q.ghost > 0 || q.safe > 0) continue;
+    const d = ahead(t, now, lapAt(t, q)), gap = q.lat - p.lat; if (d > -1.5 && d < 3.5 && Math.abs(gap) > 2 && Math.abs(gap) < 5.5 && sim.rng() < 0.3) { to = q.lat - lineAt(t, line, now); b.attack = Math.max(b.attack, 0.7); break; }
+  }
   for (const o of s.things.values()) {
     if (o.kind !== "cone") continue;
     const d = Math.hypot(o.x - p.x, o.y - p.y);

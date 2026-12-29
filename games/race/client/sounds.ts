@@ -12,7 +12,7 @@ import type { Seen } from "./seen.ts";
 // Everything you hear. An electric car has no roar: it sings. The tone goes up with your speed, and how hard it works makes it fuller.
 // Below that you hear the road, the tyres and the wind, and all of it is made here.
 
-type Kind = "beep" | "click" | "stage" | "kick" | "kick2" | "kick3" | "chirp" | "perfect" | "good" | "cough" | "siren" | "pop" | "wind" | "tick" | "splash" | "pad" | "surge" | "box" | "item" | "use" | "bump" | "scrape" | "land" | "wing" | "lap" | "best" | "last" | "pass" | "passed" | "back" | "trick" | "saved" | "finish";
+type Kind = "beep" | "click" | "stage" | "kick" | "kick2" | "kick3" | "chirp" | "perfect" | "good" | "cough" | "siren" | "pop" | "wind" | "tick" | "splash" | "pad" | "surge" | "box" | "item" | "use" | "bump" | "scrape" | "land" | "wing" | "lap" | "best" | "last" | "pass" | "passed" | "back" | "trick" | "saved" | "finish" | "cell" | "shove" | "honk";
 const TAU = Math.PI * 2, clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 /** How high every kind of car sings. */
 const VOICE: Record<string, number> = { comet: 1, badger: 0.8, wasp: 1.2, otter: 0.9 };
@@ -30,7 +30,7 @@ interface Bed {
 export class Sounds {
   private made: Partial<Record<Kind, AudioBuffer[]>> = {}; private bed: Bed | null = null; private stage = 0; private wing = false; private t = 0; private last = 0; private cheer = 0; private gust = 0;
   private list: readonly Seen[] = []; private cars: Cars | null = null; private track: Track | null = null; private camera: THREE.Camera | null = null;
-  private state: RaceState | null = null; private me = ""; private content: Content | null = null; readonly music = new RaceMusic(); private spoke = 0; private rank = 0; private ticks = 99; private toy = 0; private siren = 0; private drifts = false; private fading = 1;
+  private state: RaceState | null = null; private me = ""; private content: Content | null = null; readonly music = new RaceMusic(); private spoke = 0; private rank = 0; private ticks = 99; private toy = 0; private siren = 0; private drifts = false; private fading = 1; private run = 0; private ran = 0;
 
   /** Call after initAudio. */
   make(): void {
@@ -63,6 +63,8 @@ export class Sounds {
       land: makeSounds(sound(0.42, (t) => 96 - 48 * t, hit(2.4), { parts: [1.2, 0.4], noise: (t) => 0.9 * (1 - t) ** 5, dull: () => 0.2 }), 3), wing: makeSounds(sound(0.26, (t) => 640 + 260 * t, hit(2.2), { parts: [0.25], noise: (t) => 0.9 * (1 - t), dull: (t) => 0.5 + 0.3 * t }), 2),
       lap: makeSounds(notes(0.7, [[784, 0, 0.16], [1175, 0.11, 0.3]]), 1), best: makeSounds(notes(0.9, [[784, 0, 0.12], [988, 0.08, 0.12], [1175, 0.16, 0.12], [1568, 0.24, 0.36]]), 1), last: makeSounds(notes(1.1, [[784, 0, 0.14], [784, 0.16, 0.14], [784, 0.32, 0.14], [1175, 0.48, 0.4]], [1, 0.5, 0.3, 0.15]), 1),
       pass: makeSounds(notes(0.32, [[660, 0, 0.08], [990, 0.06, 0.14]]), 1), passed: makeSounds(notes(0.32, [[520, 0, 0.08], [390, 0.07, 0.14]]), 1), back: makeSounds(notes(0.8, [[523, 0, 0.12], [659, 0.08, 0.12], [784, 0.16, 0.12], [1046, 0.24, 0.3]]), 1), trick: makeSounds(notes(0.5, [[1175, 0, 0.08], [1480, 0.06, 0.08], [1760, 0.12, 0.2]]), 1),
+      cell: makeSounds(notes(0.16, [[1318, 0, 0.05], [1976, 0.025, 0.07, 0.6]]), 2), honk: makeSounds(sound(0.42, (t) => (t < 0.36 || t > 0.46 ? 392 : 380), (t) => (t > 0.36 && t < 0.46 ? 0 : Math.min(1, t * 60) * Math.min(1, (1 - t) * 14)), { parts: [0.7, 0.5, 0.45, 0.3, 0.2] }), 1),
+      shove: makeSounds(sound(0.4, (t) => 130 - 60 * t + 500 * Math.max(0, t - 0.3), (t) => Math.min(1, t * 90) * (1 - t) ** 1.7, { parts: [1.1, 0.5, 0.3], noise: (t) => 1.8 * (1 - t) ** 3, dull: (t) => 0.4 - 0.2 * t }), 2),
       saved: makeSounds(sound(0.36, (t) => 240 + 260 * Math.sin(t * 9) * (1 - t), hit(1.8), { parts: [1, 0.2], noise: (t) => 0.6 * (1 - t) ** 6, dull: () => 0.5 }), 2), finish: makeSounds(notes(1.8, [[523, 0, 0.2], [659, 0.12, 0.2], [784, 0.24, 0.2], [1046, 0.36, 0.7], [1319, 0.36, 0.7, 0.6], [784, 0.36, 0.7, 0.6]]), 1),
     };
   }
@@ -77,10 +79,12 @@ export class Sounds {
     if (!("id" in f)) return;
     const a = get(f.id), b = get(me), mine = f.id === me, near = mine ? 1 : a && b ? clamp(1 - Math.hypot(a.x - b.x, a.y - b.y) / 55) ** 1.5 * 0.55 : 0;
     if (f.k === "last" || f.k === "finish") this.cheer = 1;
-    if (near < 0.04 && !(f.k === "bump" && f.by === me) && !(f.k === "pass" && f.of === me)) return;
+    if (near < 0.04 && !((f.k === "bump" || f.k === "shove" || f.k === "hit") && f.by === me) && !(f.k === "pass" && f.of === me)) return;
     switch (f.k) {
       case "wall": this.say("scrape", near * (0.35 + f.p * 0.65), 1.15 - f.p * 0.3); if (f.p > 0.3) this.say("bump", near * f.p, 0.8); break;
       case "bump": this.say("bump", Math.max(near, f.by === me ? 1 : 0) * (0.4 + f.p * 0.7), 1.1 - f.p * 0.25); break;
+      case "shove": this.say("shove", f.by === me ? 1 : near); if (f.by === me) this.say("honk", 0.7, 1.1); break;
+      case "cell": if (mine) { const now = performance.now(); this.run = now - this.ran < 900 ? Math.min(9, this.run + 1) : 0; this.ran = now; this.say("cell", 0.8, 2 ** ((this.run * 2) / 12)); } break;
       case "drift": if (f.n) this.say((["kick", "kick", "kick2", "kick3"] as const)[f.n], near * (0.6 + f.n * 0.13)); break;
       case "start": if (mine) { if (f.t < 0) this.say("cough", 1); else if (f.t < 0.22) this.say("perfect", 1); else this.say("good", 0.8); } break;
       case "safety": this.say("siren", mine ? 1 : 0.45); break;
@@ -92,7 +96,7 @@ export class Sounds {
       case "finish": if (mine) { this.sing("finish", 1); if (f.n === 1) play("win", 0.8); } break;
       case "last": case "back": case "trick": case "box": case "item": if (mine) this.sing(f.k, 1); break;
       case "pad": case "surge": case "use": case "saved": this.say(f.k, near); break;
-      case "hit": play("boom", near * 0.8, 0.9); this.say("bump", near, 0.7); break;
+      case "hit": if (f.by === me && !mine) this.say("honk", 0.8); play("boom", near * 0.8, 0.9); this.say("bump", near, 0.7); break;
       case "fall": play("fall", near); break;
     }
   }
@@ -177,4 +181,4 @@ export class Sounds {
   }
 }
 /** How loud each sound is next to the others. */
-const LEVEL: Record<Kind, number> = { beep: 0.55, click: 0.4, stage: 0.36, kick: 0.5, kick2: 0.55, kick3: 0.6, chirp: 0.32, perfect: 0.55, good: 0.4, cough: 0.7, siren: 0.34, pop: 0.6, wind: 0.42, tick: 0.55, splash: 0.36, pad: 0.5, surge: 0.5, box: 0.5, item: 0.42, use: 0.5, bump: 0.75, scrape: 0.55, land: 0.75, wing: 0.4, lap: 0.5, best: 0.55, last: 0.6, pass: 0.38, passed: 0.34, back: 0.4, trick: 0.42, saved: 0.7, finish: 0.65 };
+const LEVEL: Record<Kind, number> = { beep: 0.55, click: 0.4, stage: 0.36, kick: 0.5, kick2: 0.55, kick3: 0.6, chirp: 0.32, perfect: 0.55, good: 0.4, cough: 0.7, siren: 0.34, pop: 0.6, wind: 0.42, tick: 0.55, splash: 0.36, pad: 0.5, surge: 0.5, box: 0.5, item: 0.42, use: 0.5, bump: 0.75, scrape: 0.55, land: 0.75, wing: 0.4, lap: 0.5, best: 0.55, last: 0.6, pass: 0.38, passed: 0.34, back: 0.4, trick: 0.42, saved: 0.7, finish: 0.65, cell: 0.3, shove: 0.8, honk: 0.3 };

@@ -33,7 +33,7 @@ export class Order {
   /** Who finished, in order. */
   done: string[] = [];
   leads = 0; passes = 0;
-  private bestSectors = [Infinity, Infinity, Infinity]; private lastLap = false; private beat = 0;
+  private bestSectors = [Infinity, Infinity, Infinity]; private beat = 0;
   private sim: RaceSim;
   constructor(sim: RaceSim) { this.sim = sim; }
 
@@ -85,8 +85,9 @@ export class Order {
           r.lapFrom = at; r.wholeLap = true;
           if (whole) sim.emit({ k: "lap", id, n: lap - 1, t: all, best: record ? 2 : mine ? 1 : 0 });
           if (!endless && r.far >= goal && !r.finished) { r.finished = p.time = at; there.push({ id, p, at }); }
-          else if (!endless && lap === s.laps && !this.lastLap) { this.lastLap = true; sim.emit({ k: "last", id }); }
-        }
+          }
+        // A race of one lap has a finale too: the last third.
+        if (!endless && !s.final && !r.finished && (s.laps > 1 ? lap === s.laps && n === 2 : r.sector === 2)) { s.final = true; sim.emit({ k: "last", id }); }
       }
       p.lap = endless ? Math.min(250, lap) : Math.min(s.laps, lap); p.lapTime = this.time - r.lapFrom;
     }
@@ -116,7 +117,7 @@ export class Order {
       const p = s.players.get(id)!, r = this.runs.get(id)!;
       if (p.place && n + 1 < p.place && this.time > 3 && !p.time) { this.passes += p.place - n - 1; if (this.time - r.passed > 1) { r.passed = this.time; const of = this.list[n + 1]; if (of && !s.players.get(of)!.time) this.sim.emit({ k: "pass", id, of, n: n + 1 }); } }
       if (p.place !== n + 1) p.place = n + 1;
-      p.help = Math.max(0, Math.min(1, (lead - r.far) / this.sim.content.world.main.catchGap));
+      p.help = this.help(lead - r.far, n ? this.runs.get(this.list[n - 1])!.far - r.far : 0);
       if (!count) return;
       p.gap = p.time ? p.time - (s.players.get(this.list[0])!.time || p.time) : n ? this.between(id, this.list[0]) : 0;
       p.ahead = n ? (p.time ? p.time - (s.players.get(this.list[n - 1])?.time ?? 0) : this.between(id, this.list[n - 1])) : 0;
@@ -124,10 +125,16 @@ export class Order {
     this.tow(dt);
   }
 
+  /** The help for whoever is behind. With few cars nobody else brings you back, so then it is stronger, but it stops just before you are there: the last bit is yours. */
+  private help(behind: number, next: number): number {
+    const R = this.sim.rules, few = this.list.length <= 4, more = (few ? R.fewHelp : 1) * (this.sim.state.final ? R.lastHelp : 1), k = Math.max(0, Math.min(1, behind / (few ? R.fewGap : R.catchGap)));
+    return more > 1 ? more * Math.min(k, Math.max(0, (next - 8) / 24)) : k;
+  }
+
   /** Slipstream and wing. */
   private tow(dt: number): void {
     // With two or three cars nobody else keeps you in the race, so the air helps from further away.
-    const { sim } = this, s = sim.state, R = sim.content.drive.main, t = sim.track, long = R.draftLong * (this.list.length <= 3 ? sim.rules.fewDraft : 1);
+    const { sim } = this, s = sim.state, R = sim.content.drive.main, t = sim.track, long = R.draftLong * (this.list.length <= 3 ? sim.rules.fewDraft : 1) * (s.final ? sim.rules.lastDraft : 1);
     for (const id of this.list) {
       const p = s.players.get(id)!, c = Math.cos(p.aim), n = Math.sin(p.aim), v = speedOf(p);
       let most = 0;

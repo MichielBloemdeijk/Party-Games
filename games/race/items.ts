@@ -23,7 +23,7 @@ const TOW_PART = 0.5, TOW_GAP = 28, TOW_END = 13;
 interface Toy { s: number; far: number; lat: number; life: number; age: number; path: number }
 
 export class Items {
-  private away: number[] = [];
+  private away: number[] = []; private cellAway: number[] = [];
   private lives = new Map<string, number>(); private toys = new Map<string, Toy>();
   private next = 1; private quiet = SAFETY_FROM;
   private sim: RaceSim;
@@ -36,6 +36,7 @@ export class Items {
   reset(): void {
     const s = this.sim.state;
     this.away = this.sim.track.boxes.map(() => 0); this.lives.clear(); this.toys.clear(); s.things.clear(); this.quiet = SAFETY_FROM;
+    this.cellAway = this.sim.track.cells.map(() => 0); s.cells = "0".repeat(this.cellAway.length);
     s.taken = this.on ? "0".repeat(this.away.length) : "1".repeat(this.away.length); s.safety = 0; s.safetyFor = "";
   }
   /** Somebody left: nothing drives after them any more. */
@@ -50,7 +51,7 @@ export class Items {
   private part(p: Player): number { const n = (p.place - 1) / Math.max(1, this.sim.ranks.list.length - 1); return this.twice ? 0.35 + 0.65 * n : n; }
   /** What somebody at this place gets, 0 = first and 1 = last. `lonely`: metres to the next car. */
   draw(part: number, lonely = 0): Item {
-    const k = part ** 0.8, weigh = ITEM_LIST.map((i) => ((i === "safety" && this.quiet > 0) || (i === "tow" && (part < TOW_PART || lonely < TOW_GAP)) ? 0 : ITEMS[i].first + (ITEMS[i].last - ITEMS[i].first) * k));
+    const k = part ** 0.8, weigh = ITEM_LIST.map((i) => ((i === "juice" && part === 0 && this.sim.state.final) || (i === "safety" && this.quiet > 0) || (i === "tow" && (part < TOW_PART || lonely < TOW_GAP)) ? 0 : ITEMS[i].first + (ITEMS[i].last - ITEMS[i].first) * k));
     let luck = this.sim.rng() * weigh.reduce((a, b) => a + b, 0);
     for (const [n, w] of weigh.entries()) if ((luck -= w) < 0) return ITEM_LIST[n];
     return "juice";
@@ -65,12 +66,13 @@ export class Items {
       for (const [id, p] of s.players) {
         if (!p.inGame || p.time || p.back > 0) continue;
         for (const [i, b] of t.boxes.entries()) if (this.away[i] <= 0 && Math.abs(b.x - p.x) < 2 && Math.abs(b.y - p.y) < 2 && Math.abs(b.z - p.z) < 2.2) {
-          this.away[i] = (R.back * (this.twice ? 0.5 : 1)) / (1 + 0.12 * Math.max(0, sim.ranks.list.length - 4)); changed = true; sim.emit({ k: "box", id, i });
+          this.away[i] = (R.back * (this.twice ? 0.5 : 1) * (s.final ? sim.rules.lastBack : 1)) / (1 + 0.12 * Math.max(0, sim.ranks.list.length - 4)); changed = true; sim.emit({ k: "box", id, i });
           if (!p.item && !p.roll) { p.item = this.draw(this.part(p), this.lonely(id)); p.roll = R.roll; }
         }
       }
       if (changed) s.taken = this.away.map((v) => (v > 0 ? 1 : 0)).join("");
     }
+    this.cells(dt);
     for (const [id, p] of s.players) {
       if (p.roll > 0 && (p.roll = Math.max(0, p.roll - dt)) === 0 && p.item) sim.emit({ k: "item", id, item: p.item });
       if (p.bag > 0) p.bag = Math.max(0, p.bag - dt);
@@ -90,6 +92,16 @@ export class Items {
       }
     }
     this.waiting(dt);
+  }
+  /** Small batteries on the straights: everybody picks up a bit by steering for it. */
+  private cells(dt: number): void {
+    const { sim } = this, s = sim.state, all = sim.track.cells; let changed = false;
+    this.cellAway.forEach((v, i) => { if (v > 0 && (this.cellAway[i] = v - dt) <= 0) changed = true; });
+    for (const [id, p] of s.players) {
+      if (!p.inGame || p.time || p.back > 0 || p.path || p.tow > 0) continue;
+      for (const [i, c] of all.entries()) if (this.cellAway[i] <= 0 && Math.abs(c.s - p.s) < 1.9 && Math.abs(c.lat - p.lat) < 1.7 && Math.abs(c.z - p.z) < 2) { this.cellAway[i] = sim.rules.cellBack; changed = true; p.power = Math.min(100, p.power + sim.rules.cell); sim.emit({ k: "cell", id, i }); }
+    }
+    if (changed) s.cells = this.cellAway.map((v) => (v > 0 ? 1 : 0)).join("");
   }
   private remove(k: string): void { this.lives.delete(k); this.toys.delete(k); this.sim.state.things.delete(k); }
 
