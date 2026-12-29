@@ -115,6 +115,8 @@ function decide(sim: TruckSim, id: string, p: Player, b: Brain, mean: number, sk
   const s = sim.state, C = sim.country, reach: number[] = [], drive = (d: number) => (reach[d] ??= Math.hypot(C.depots[d].x - p.x, C.depots[d].y - p.y) < 50 ? 0 : C.guide(p.x, p.y, p.dir, d, 1).left);
   for (const [k, until] of b.bored) if (until < sim.now) b.bored.delete(k);
   let best = -1, goal: Brain["goal"] = "look", want = "";
+  // Nobody robs whoever is last when somebody in front has something too.
+  const list = sim.ranking(), rich = (k: string) => 1.3 - 0.8 * (list.findIndex(([o]) => o === k) / Math.max(1, list.length - 1));
   for (const [k, t] of s.trailers) {
     if (b.bored.has(k)) continue;
     const far = Math.hypot(t.x - p.x, t.y - p.y), gold = k === s.gold, K = sim.loadDef(t.kind), wild = (K.trick === "sleeps" ? 0.35 : K.spill * 2 + K.fragile) * (s.weather === "storm" ? 1.3 : 1), good = Math.max(0, skill - 0.5) * 2,
@@ -124,10 +126,10 @@ function decide(sim: TruckSim, id: string, p: Player, b: Brain, mean: number, sk
       const q = s.players.get(t.by);
       if (!q || q === p) continue;
       const left = Math.hypot(C.depots[t.to].x - q.x, C.depots[t.to].y - q.y), back = sim.meta.get(id)!.grudge === t.by && sim.now < sim.meta.get(id)!.grudgeTill;
-      if ((q.safe > 3 && !back) || far > (gold ? 400 : back ? 140 : 70 + mean * 80) || (left < 90 && !gold)) continue;
+      if ((q.safe > 3 && !back) || far > (gold ? 400 : back ? 140 : 90 + mean * 90) || (left < 90 && !gold)) continue;
       // Once it is yours it is worth more, and the nearest yard takes it.
       const after = sim.rules.fence && !gold ? Math.min(...sim.jobs.open.map((d) => Math.hypot(C.depots[d].x - q.x, C.depots[d].y - q.y))) * 1.3 : left;
-      const score = worth * (1 + sim.rules.stealPay + sim.rules.stealCash) * (0.95 + mean * 0.75 + (back || gold ? 0.35 : 0)) / (10 + far / 5 + after / 19 + 13);
+      const score = worth * (1 + sim.rules.stealPay + sim.rules.stealCash) * (1.25 + mean * 0.9 + (back || gold ? 0.35 : 0)) * (back || gold ? 1 : rich(t.by)) / (10 + far / 5 + after / 19 + 13);
       if (score > best) { best = score; goal = "chase"; want = t.by; }
     } else {
       const crowd = sim.people().filter(([o, q]) => o !== id && !q.trailer && sim.meta.get(o)!.brain.want === k).length, luck = Math.sin(b.taste * 97 + t.x * 1.3 + t.to * 2.1),

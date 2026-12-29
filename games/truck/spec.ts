@@ -38,9 +38,9 @@ export const SPEC = {
     // Each other
     bump: num(1, 0, 4, "Multiplies how hard trucks push each other"),
     stealRange: num(8, 2, 20, "How close to the truck or the trailer of somebody else you have to be"),
-    stealTime: num(1.6, 0.1, 6, "Seconds. It runs back while the other one boosts"),
-    tugBack: num(0.7, 0, 4, "How fast a boost pulls your load back out of the hands of a thief"),
-    tired: num(2.2, 0, 20, "Seconds until a thief who was shaken off can try again"),
+    stealTime: num(1.35, 0.1, 6, "Seconds. It runs back while the other one boosts"),
+    tugBack: num(0.6, 0, 4, "How fast a boost pulls your load back out of the hands of a thief"),
+    tired: num(1.5, 0, 20, "Seconds until a thief who was shaken off can try again"),
     guard: num(5, 0, 30, "Seconds in which nobody can steal what you just hitched"),
     mercy: num(20, 0, 60, "The same for whoever was just robbed, with the next load"),
     calm: num(16, 0, 60, "Seconds at the start of a shift in which nobody can steal at all"),
