@@ -24,9 +24,11 @@ test.skipIf(!browser)("reflections return after graphics context loss", async (t
   try {
     await page.goto(`http://localhost:${server.config.server.port}/docs/gallery/check.html?restore`);
     await page.waitForFunction(() => "recovery" in window);
-    const count = await page.evaluate(() => (window as unknown as { recovery: { before: number; after: number } | null }).recovery);
+    const count = await page.evaluate(() => (window as unknown as { recovery: { before: number; after: number; gas: number; repainted: number } | null }).recovery);
     if (!count) return t.skip("No context loss extension");
     expect(count.before).toBeGreaterThan(100);
     expect(count.after).toBeCloseTo(count.before, -1);
+    expect(count.gas).toBeGreaterThan(0);
+    expect(count.repainted).toBe(count.gas);
   } finally { await page.close(); }
 }, 60_000);

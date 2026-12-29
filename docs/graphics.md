@@ -21,7 +21,7 @@ studio.resize(innerWidth, innerHeight, phone);
 studio.pace(milliseconds); studio.look(x, y, z, 14); studio.render(dt);
 ```
 
-- The rig rebuilds its last reflected sky after WebGL restores the context. Call `studio.dispose()` when retiring a studio so it stops listening. Games with other static render targets must repaint those too.
+- The rig rebuilds its last reflected sky after WebGL restores the context. Space also repaints its sky and cloud textures. Call `studio.dispose()` when retiring a studio so it stops listening. Games with other static render targets must repaint those too.
 - Make the renderer with `antialias: false`. The film does that itself.
 - `studio.set("night")` changes everything at once. `LOOKS` in `light.ts` has all colours, and `GRADES` in `film.ts` how the picture is coloured.
 - It gets lighter by itself when frames come late, on phones, and without a graphics card. Draw a round spot below everybody when `studio.shadows` is false.

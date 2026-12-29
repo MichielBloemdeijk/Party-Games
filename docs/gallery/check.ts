@@ -5,6 +5,7 @@ import { LOOKS, Lamps } from "../../core/client/light.ts";
 import { Marks, Scorch } from "../../core/client/marks.ts";
 import { flowers, grass, scatter, trees, water } from "../../core/client/nature.ts";
 import { rim } from "../../core/client/shade.ts";
+import { makePuffs } from "../../core/client/space.ts";
 import { Studio } from "../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../core/client/surface.ts";
 
@@ -59,13 +60,21 @@ async function reflections() {
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, image);
     return image.filter((v, i) => i % 4 === 0 && v > 30).length;
   };
-  const before = pixels();
+  const clouds = makePuffs(renderer), sample = new Uint16Array(32 * 32 * 4);
+  const density = () => {
+    sample.fill(0);
+    renderer.readRenderTargetPixels(clouds, 0, 0, 32, 32, sample);
+    return sample.reduce((sum, value) => sum + value, 0);
+  };
+  const before = pixels(), gas = density();
   await new Promise<void>(resolve => {
     canvas.addEventListener("webglcontextrestored", () => resolve(), { once: true });
     canvas.addEventListener("webglcontextlost", () => setTimeout(() => ext.restoreContext(), 150), { once: true });
     ext.loseContext();
   });
-  return { before, after: pixels() };
+  const result = { before, after: pixels(), gas, repainted: density() };
+  clouds.dispose();
+  return result;
 }
 if (location.search === "?restore") Object.assign(window, { recovery: await reflections() });
 else Object.assign(window, { check: { ...await flight(), hole: hole() } });
