@@ -67,8 +67,6 @@ let current: { room: Room; state: AnyState; me: string; skins?: Record<string, S
 export const now = (): Readonly<NonNullable<typeof current>> | null => current;
 /** Before the start: you have read it, and want to begin. The match starts as soon as everybody said so. */
 export const sayReady = (ready = true): void => { current?.room.send("profile", { ready } satisfies Profile); };
-/** Everybody knows this game, and you want to practise it anyway. */
-export const askPractice = (): void => { current?.room.send("practise"); };
 /** Is somebody ready to begin? Computer players always are. */
 export const isReady = (id: string): boolean => { const p = current?.state.players.get(id); return !!p && (p.bot || p.ready); };
 /** The laws of this round with who wrote them, as soon as the server told. They are in LAWS of core/shared/laws.ts. */

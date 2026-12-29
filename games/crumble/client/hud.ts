@@ -105,7 +105,7 @@ export class Hud {
     if (!live) { this.booed = false; this.told = -9; this.said = ""; this.last = false; if (!view.finishing) this.kos.clear(); }
     // A round of the big game has a card that says what it is about. Otherwise the first time shows pictures, and after that only the name.
     const before = state.phase === "countdown" ? state.timer - mode.countdown : 0, round = !!stakeOf(), taught = practice !== PRACTICE.none, card = this.cardOf(state, content, view);
-    // Where people practise the pictures would only say it again, and whoever knows the game gets the card that everybody knows. They come when practice is off.
+    // Where people practise the pictures would only say it again. They come when practice is off.
     const own = !round && !taught, picking = before > (taught ? mode.introTime : 0) + 0.02;
     document.body.classList.toggle("own-card", own);
     this.intro.update(state.phase !== "countdown" || !own || before > mode.introTime ? "" : before > 0.02 ? "how" : state.timer > 3.05 ? "name" : "", card.name, card.goal, card.colors);

@@ -229,7 +229,6 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         told.set(id, now);
         this.log(id, text);
       });
-      fromPlayer("practise", (c) => this.sim.askPractice(this.idOf(c)));
       fromPlayer("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
       fromPlayer("content", (c, op: ContentOp) => {
         if (!this.mayAdmin(c)) return;

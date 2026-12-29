@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNT, PRACTICE } from "../../../core/shared/match.ts";
+import { COUNT, KNOWN, PRACTICE } from "../../../core/shared/match.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import def from "../game.ts";
 import { lessonOf } from "../practice.ts";
@@ -66,13 +66,14 @@ describe("before a battle", () => {
     expect(sim.state.phase).toBe("playing");
     expect(sim.front!.state.left).toBeLessThan(left);
   });
-  it("only has the card for who knows it, and shows the map from the start", () => {
+  it("is shorter for who knows it, and shows the map from the start", () => {
     const { sim, run } = battle(["ann"], "quick", new Set(["ann"]));
     run(0.2);
-    expect(sim.state).toMatchObject({ phase: "countdown", practice: PRACTICE.offer });
+    expect(sim.state).toMatchObject({ phase: "countdown", practice: PRACTICE.on });
+    expect(sim.state.timer).toBeLessThanOrEqual(KNOWN + COUNT);
     expect((JSON.parse(sim.state.war) as Seen).stage).toBe("finale");
     expect(sim.order("ann", { k: "send", from: 0, to: 1, share: 1 })).toBe(false);
-    sim.askPractice("ann"); expect(sim.state.practice).toBe(PRACTICE.on);
+    sim.setProfile("ann", { ready: true }); run(0.1); expect(sim.state.practice).toBe(PRACTICE.over);
   });
 });
 

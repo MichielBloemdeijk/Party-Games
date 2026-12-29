@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD, PRACTICE } from "../../../core/shared/match.ts";
+import { COUNT, KNOWN, PRACTICE } from "../../../core/shared/match.ts";
 import { LOOK } from "../../../core/shared/practice.ts";
 import game from "../game.ts";
 import { defaultContent } from "../library.ts";
@@ -85,12 +85,13 @@ describe("practice of Crumble", () => {
     // And they do not come one match later either.
     sim.toLobby(); for (let i = 0; i < 90; i++) sim.tick(DT);
     sim.rehearsal!.knows = () => true; sim.startMatch();
-    // Only the card, and then no time to choose a fighter.
-    expect(sim.state.timer).toBe(CARD);
+    // The same window again, only shorter.
+    expect(sim.state.practice).toBe(PRACTICE.on);
+    expect(sim.state.timer).toBeCloseTo(KNOWN + COUNT);
   });
-  it.each(["first", "never"] as const)("whoever knows the game still chooses a fighter first (%s)", (when) => {
-    const sim = party(when, true), m = content.modes.korace;
-    expect(sim.state.practice).toBe(when === "never" ? PRACTICE.none : PRACTICE.offer);
+  it("without practice everybody still chooses a fighter first", () => {
+    const sim = party("never", true), m = content.modes.korace;
+    expect(sim.state.practice).toBe(PRACTICE.none);
     expect(sim.state.timer).toBeCloseTo(m.countdown + m.pickTime + m.introTime);
     say(sim); sim.tick(DT);
     expect(sim.state.timer).toBeLessThanOrEqual(m.countdown + m.introTime);
