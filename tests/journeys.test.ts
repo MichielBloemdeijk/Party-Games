@@ -61,10 +61,19 @@ describe.concurrent("a match that others can join", () => {
     } finally { await guest.close(); await host.close(); }
   }, 180_000);
 
-  inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async () => {
+  inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
     try {
       const { page, errors } = await visit(device, url + "/party?as=host");
+      const tv = await device.newPage();
+      tv.on("pageerror", e => errors.push(e.message));
+      await tv.goto(url + "/?watch");
+      const channels = tv.locator(".station");
+      await expect.poll(() => channels.count(), { timeout: 20_000 }).toBe(openGames.length + Object.keys(tables).length);
+      const party = channels.filter({ has: tv.locator("strong", { hasText: /^Party$/i }) });
+      await party.click();
+      const stage = tv.frameLocator(".channel-screen");
+      await stage.locator("body.watch").waitFor();
       // Everybody votes at once, so that the round comes soon.
       await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const [key, value] of [["vote", 6], ["draw", 6]]) room.send("content", { op: "set", group: "world", id: "main", key, value }); });
       await page.getByRole("button", { name: "Start match" }).click();
@@ -76,6 +85,20 @@ describe.concurrent("a match that others can join", () => {
       // It loads behind the wheel. After that, what is in the middle and in the corners is the round, and nothing of the party.
       await expect.poll(() => page.evaluate(() => [[640, 360], [5, 5], [1275, 5], [5, 715], [1275, 715]].map(([x, y]) => document.elementFromPoint(x, y)?.id)), { timeout: 30_000 }).toEqual(Array(5).fill("round"));
       await page.waitForTimeout(3000); await page.screenshot({ path: "test-results/party-round.png" });
+      const onAir = stage.locator("#round");
+      await onAir.waitFor({ state: "attached" });
+      const link = new URL((await onAir.getAttribute("src"))!, url);
+      expect(link.searchParams.has("watch")).toBe(true);
+      expect(link.searchParams.get("round")).toBe(new URL((await round.getAttribute("src"))!, url).searchParams.get("round"));
+      await stage.frameLocator("#round").locator(".tv-show").waitFor({ timeout: 30_000 });
+      const info = (await (await fetch(url + "/games")).json()).games.party;
+      expect(info.people).toBe(1);
+      await tv.screenshot({ path: "test-results/party-tv.png" });
+      await tv.getByRole("button", { name: "Channels" }).click();
+      await channels.first().waitFor();
+      expect(info.mode).toBeTruthy();
+      await expect.poll(() => party.locator("small").innerText(), { timeout: 10_000 }).toContain(info.mode);
+      expect(await tv.locator(".channel-screen").count()).toBe(0);
       // The next tests start a party of their own, with the normal settings.
       await page.evaluate(() => { const { room } = (window as unknown as { party: { room: Room } }).party; for (const key of ["vote", "draw"]) room.send("content", { op: "reset", group: "world", id: "main", key }); room.send("match", { lobby: true }); });
       await page.getByRole("button", { name: "Start match" }).waitFor({ timeout: 20_000 });
@@ -232,7 +255,7 @@ there("Low graphics keeps the same room and controls through repeated network dr
   } finally { await page.close(); }
 }, 45_000);
 
-there("the main menu shows every game", async () => {
+there("the main menu shows every game", async ({ expect }) => {
   const page = await browser!.newPage();
   await page.goto(url);
   await start(page);
