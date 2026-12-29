@@ -5,7 +5,7 @@ import type { View } from "./view.ts";
 import { tone, type ToneName } from "./sounds.ts";
 
 const TONE: Partial<Record<Fx["k"], [ToneName, number]>> = {
-  master: ["cash", 0.9],
+  master: ["cash", 0.9], guard: ["lock", 0.7], saved: ["free", 1],
   drop: ["drop", 0.6], throw: ["throw", 0.7], catch: ["grab", 0.8], load: ["cash", 0.8], heave: ["heave", 0.7], honk: ["honk", 0.7], bite: ["honk", 1], wake: ["huh", 1], splash: ["splash", 0.7],
   open: ["lock", 1], ram: ["ram", 0.9], shove: ["shove", 0.8], caught: ["cuffs", 1], free: ["free", 0.9], wriggle: ["wriggle", 0.5], camera: ["camera", 0.8], phone: ["phone", 1], dark: ["dark", 1], alarm: ["alarm", 1],
   sit: ["sit", 0.8], pull: ["pull", 1], kick: ["shove", 1], go: ["engine", 1], bin: ["bin", 0.9], cling: ["grab", 1], fall: ["fall", 0.9], cone: ["throw", 0.6], hit: ["bonk", 0.9], tally: ["tally", 0.9], smash: ["ram", 1], laser: ["zap", 0.9], full: ["gasp", 1], shut: ["slam", 1],

@@ -35,7 +35,6 @@ await broadcast<HeistState, Content, Fx>("heist", (canvas) => {
       const p = state.players.get(focus), mode = c.modes[state.mode] ?? Object.values(c.modes)[0];
       const wide = state.phase !== "playing" || state.stage === "plan" || state.stage === "tally";
       const clock = state.stage === "quiet" ? mode.quiet - state.clock : 0;
-      view.kinds = c.loot;
       view.shake = reduced ? 0 : c.view.main.shake;
       view.zoom = c.view.main.zoom * (p?.cuffs || p?.busy ? 0.62 : state.stage === "quiet" ? 0.8 : 1);
       view.update(state, c, ground, state.place, door || focus, (_id, p) => p, dt, wide, clock);

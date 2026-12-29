@@ -13,6 +13,7 @@ import { store } from "../library.ts";
 import { stepPlayer, type Lump, type Mover, type MoveWorld } from "../move.ts";
 import { lessonOf } from "../practice.ts";
 import { IDLE, Input, LIE, PREDICTED, type Command, type Fx, type HeistState, type Player } from "../schema.ts";
+import { lookout } from "../seats.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { highlight } from "./highlight.ts";
 import { Controls } from "./controls.ts";
@@ -58,6 +59,7 @@ const admin = new Admin({ store, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (!menu.visible && state.phase === "playing" && !lesson) {
     if (code === "KeyM") hud.map.toggle();
+    if (code === "KeyI") hud.toggleCargo();
   }
   if (code === "KeyT") admin.toggle();
   if (code === "Escape") menu.open = !menu.open;
@@ -101,7 +103,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  if (!session.update(admin, { content: (c) => { content = c; view.kinds = c.loot; view.shake = c.view.main.shake; view.zoom = c.view.main.zoom; } })) return;
+  if (!session.update(admin, { content: (c) => { content = c; view.shake = c.view.main.shake; view.zoom = c.view.main.zoom; } })) return;
   const c = content!, own = floor.build(match);
   if (!own) return;
   lesson = practice.update();
@@ -112,7 +114,7 @@ function frame(now: number): void {
   const self = state.players.get(me)!, g = lesson?.sim.ground ?? own;
   world = moving(own, c);
   mine ??= predict.reconciler(match.players.get(me)!, { input, fields: PREDICTED, smoothMs: 60, snap: 4, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt * (match.slow || 1)) });
-  const steps = predict.tick(now), busy = menu.visible;
+  const steps = predict.tick(now), busy = menu.visible || !document.getElementById("help")!.hidden;
   for (let i = 0; i < steps; i++) {
     const axis = busy ? { x: 0, y: 0 } : controls.axis(), d: Command = lesson ? { ...IDLE } : input.data;
     d.mx = Math.fround(axis.x * mirror); d.my = Math.fround(axis.y);
@@ -123,7 +125,7 @@ function frame(now: number): void {
   }
 
   menu.update(match as never, c as never, me);
-  help.set(rulesOf(c, state, controls.touching));
+  help.set(rulesOf(c, state, controls.touching, me));
   const playing = state.phase === "playing", wide = !self.inGame || state.phase === "lobby" || state.phase === "countdown" || state.phase === "results" || state.stage === "plan" || state.stage === "tally", mode = c.modes[state.mode] ?? Object.values(c.modes)[0];
   view.update(state, c, g, match.place, me, pos, dt, wide, playing && state.stage === "quiet" ? mode.quiet - state.clock : 0);
   replay.frame(match, view.camera, view.renderer);
@@ -131,11 +133,13 @@ function frame(now: number): void {
   if (lit) lightAt(lit);
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.inGame && p.alive && !p.seat ? pos(id, p) : null; }, 1.5);
   const R = c.world.main, ride = state.stage === "chase" ? self.seat || self.bumper : 0;
-  const dash = self.seat ? R.kickWait * (ride ? 0.5 : 1) : R.dashCooldown;
+  const watching = !!(self.seat && ride && lookout(state.cars[ride - 1], me));
+  const dash = watching ? R.guardWait : self.seat ? R.kickWait * (ride ? 0.5 : 1) : R.dashCooldown;
   const wait = self.can === "junk" ? R.tossWait : self.can === "cone" ? R.coneWait : 0;
-  const ready: [number, number, number] = [wait ? (now - lastThrow) / (1000 * wait) : 1, 1 - self.dashCd / Math.max(0.1, dash), self.shortcut ? 1 : 1 - self.whistleCd / Math.max(0.1, R.whistleWait)];
+  const horn = 1 - self.whistleCd / Math.max(0.1, R.whistleWait);
+  const ready: [number, number, number] = [self.bumper ? 1 - self.dashCd / R.guardWait : self.can === "honk" ? horn : wait ? (now - lastThrow) / (1000 * wait) : 1, 1 - self.dashCd / Math.max(0.1, dash), self.shortcut || (self.seat && !ride) ? 1 : horn];
   hud.update(state, c, g, me, view, controls.touching, dt, wide, (k) => !busy && controls.down(k), ready, lesson?.sim.todo ?? null);
-  controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan" && state.stage !== "door" && !state.cars[ride - 1]?.escaped, hud.labels, ready, ride ? view.carAt(ride - 1).a : null);
+  controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan" && state.stage !== "door" && !state.cars[ride - 1]?.escaped, hud.labels, ready, ride && !watching ? view.carAt(ride - 1).a : null, !self.seat || (!!ride && !watching));
 }
 requestAnimationFrame(frame);
 
