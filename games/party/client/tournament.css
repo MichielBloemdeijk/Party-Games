@@ -170,7 +170,7 @@
   #dock .close { text-align: center; }
 }
 
-#menu .cup-schedule:empty, #menu.pause .match:has(.cup-schedule:not(:empty)) .picker { display: none; }
+#menu .cup-schedule:empty, #menu:has(.cup-schedule:not(:empty)) :is(.match .picker, .what .crew, .ticket .art i) { display: none; }
 #menu .cup-schedule { max-height: 100%; padding: 18px; overflow-y: auto; }
 #menu .cup-schedule ol { margin: 14px 0 0; padding: 0; list-style-position: inside; }
 #menu .cup-schedule li { padding: .5em .7em; color: var(--cream); font: 750 17px/1.2 system-ui, sans-serif; }

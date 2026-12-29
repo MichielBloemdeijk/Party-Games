@@ -24,6 +24,8 @@ type Page = "Games" | "Playlist" | "Teams" | "Presets";
 export class TournamentEditor {
   readonly button = button("Tournament", () => this.state.setup ? this.show() : this.edit({ op: "open" }), { className: "candy open-tournament", hidden: true });
   readonly schedule = el("div", { className: "cup-schedule plate2" });
+  private readonly details = el("span");
+  private ticket?: { card: Element; original: Element[] };
   private readonly root = el("dialog", { className: "tourney", ariaLabel: "Tournament" });
   private readonly browser = el("section", { className: "browser" });
   private readonly order = el("section", { className: "playlist" });
@@ -69,11 +71,26 @@ export class TournamentEditor {
   showSchedule(s: Seen | null): void {
     const t = s?.tournament;
     if (!t || !s) { this.schedule.replaceChildren(); return; }
+    this.details.replaceChildren(el("strong", {}, `Round ${s.round} of ${s.rounds}`), format(t.teams));
     this.schedule.replaceChildren(el("h2", {}, `Tournament · ${format(t.teams)}`), note("Return to the lobby to change the playlist."),
       el("ol", {}, ...t.games.map((game, i) => el("li", { className: i + 1 === s.round ? "current" : "" }, gameName(game)))));
   }
+  /** Keep the menu's art and click handler. Restore its usual settings when the series ends. */
+  private showTicket(): void {
+    const card = this.button.previousElementSibling?.firstElementChild;
+    if (card !== this.ticket?.card) this.ticket = undefined;
+    if (!this.schedule.childElementCount) {
+      if (this.ticket) this.ticket.card.replaceChildren(...this.ticket.original);
+      this.ticket = undefined;
+    } else if (card && !this.ticket) {
+      const original = [...card.children];
+      this.ticket = { card, original };
+      card.replaceChildren(original[0], el("b", {}, "Tournament"), this.details, ...(card instanceof HTMLButtonElement ? [el("em", {}, "Playlist")] : []));
+    }
+  }
   update(content: Content): void {
     this.content = content;
+    if (this.ticket || this.schedule.childElementCount) this.showTicket();
     const hidden = this.state.phase !== "lobby" || !(this.self.host || this.state.setup);
     if (this.button.hidden !== hidden) this.button.hidden = hidden;
     if (!this.state.setup) {
