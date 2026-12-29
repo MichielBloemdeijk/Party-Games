@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { REPLACED } from "../core/shared/config.ts";
+import { DOZED, REPLACED } from "../core/shared/config.ts";
 import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
 import { hear, outbox } from "../core/server/room.ts";
@@ -266,6 +266,38 @@ test("a big screen can watch a full party without taking a seat or becoming host
   (room as any).empty = 21;
   await expect.poll(info).toMatchObject({ phase: "lobby" });
   await tv.leave();
+}, 30_000);
+
+test("whoever is away gives up the host role, and later leaves the lobby, but never a match", async () => {
+  const room = await server.createRoom("crumble", {}), state = room.state as any, inside = room as any;
+  const join = async (uid: string, says = true) => { const c = await server.connectTo(room, { uid, name: uid }); const heard: string[] = [], codes: number[] = []; c.onMessage("*", () => {}); c.onMessage("toast", (t: string) => heard.push(t)); c.onLeave((code: number) => codes.push(code)); if (says) c.send("awake", true); return { c, heard, codes, id: playerId(uid) }; };
+  const host = await join("host"), old = await join("old", false), guest = await join("guest");
+  const isHost = (p: { id: string }) => !!state.players.get(p.id)?.host;
+  /** As if this happened so many seconds ago. */
+  const ago = (p: typeof host, seen: number, hidden = 0) => inside.awake.set(p.c.sessionId, { seen: Date.now() - seen * 1000, hidden: hidden && Date.now() - hidden * 1000 });
+  await expect.poll(() => inside.awake.size).toBe(2);
+  await wait(1200); expect(isHost(host)).toBe(true);
+  ago(host, 50); await wait(1200); expect(isHost(host)).toBe(true);
+  // Nobody else is there either, so nothing changes.
+  ago(host, 70); ago(guest, 70); await wait(1200); expect(isHost(host)).toBe(true);
+  // A page that never says anything about this gets no role, and does not have to leave.
+  guest.c.send("awake", true); await expect.poll(() => isHost(guest)).toBe(true);
+  expect([guest.heard, host.heard]).toEqual([["host is away, so you are the host now"], ["You were away, so guest is the host now"]]);
+  host.c.send("awake", true); await wait(1200); expect(isHost(guest)).toBe(true);
+  // During a match everybody stays, and after it everybody gets time again.
+  guest.c.send("match", { mode: "practice", start: true }); await expect.poll(() => state.phase).toBe("playing");
+  await wait(1200); ago(guest, 999, 999); ago(host, 999); await wait(1200);
+  expect([isHost(guest), state.players.has(host.id)]).toEqual([true, true]);
+  guest.c.send("match", { lobby: true }); await wait(1200);
+  expect([isHost(guest), state.players.has(host.id)]).toEqual([true, true]);
+  // Out of sight counts sooner.
+  ago(guest, 40, 40); await expect.poll(() => isHost(host)).toBe(true); expect(state.players.has(guest.id)).toBe(true);
+  ago(guest, 70, 70); await expect.poll(() => guest.codes).toEqual([DOZED]);
+  expect([state.players.has(guest.id), state.players.has(old.id)]).toEqual([false, true]);
+  // Also when nobody else is waiting. Coming back at once does not bring the role back.
+  ago(host, 190); await expect.poll(() => host.codes).toEqual([DOZED]);
+  await expect.poll(() => isHost(old)).toBe(true);
+  const back = await join("host"); await wait(200); expect([isHost(back), state.players.has(back.id)]).toEqual([false, true]);
 }, 30_000);
 
 test("both games run side by side, each with its own lobby and host", async () => {
