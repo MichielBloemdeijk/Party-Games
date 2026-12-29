@@ -2,6 +2,7 @@ import type { Brain } from "./bots.ts";
 import { CELL, isBuilt, isSafe, teamOf } from "./cave.ts";
 import type { Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
+import { goodOf } from "./spec.ts";
 
 /**
  * What a good player does besides digging, forging and fighting:
@@ -13,8 +14,9 @@ import type { BreachSim } from "./sim.ts";
  * - retreat: step back and heal when they are almost down and others of their clan are close.
  * - sneak: with a fort, send one of them to a core that nobody guards.
  * - hunt: pick the core that is easy to break, finish one that is almost gone, and all go for one later in the fight.
+ * - bomb: throw where it does most, and not more than it takes. Turrets first, and what is left over at people.
  */
-export const TRICKS = ["treasure", "wait", "cover", "save", "finish", "retreat", "sneak", "hunt"] as const;
+export const TRICKS = ["treasure", "wait", "cover", "save", "finish", "retreat", "sneak", "hunt", "bomb"] as const;
 export type Trick = (typeof TRICKS)[number];
 /** Does this bot know this trick? Every bot knows other ones, and how many is up to the difficulty. */
 export const can = (sim: BreachSim, b: Brain, trick: Trick): boolean => (b.nature * 97 + TRICKS.indexOf(trick) * 0.618) % 1 < sim.bot.tricks;
@@ -44,6 +46,45 @@ export function outOfTheWay(sim: BreachSim, p: Player, known: Uint8Array, { cost
     if (!(cost[i] < 22) || !isSafe(x, y, w, h, sim.state.safe - 0.1)) continue;
     const like = Math.min(9, closest(x, y)) - (guns.some(([a, c]) => Math.hypot(a - x, c - y) < sim.rules.turretRange + 0.5) ? 5 : 0) - cost[i] * 0.15;
     if (like > top) { top = like; at = i; }
+  }
+  return at;
+}
+
+/** The best place to throw a bomb now, or nothing when it is a waste. */
+export function bombSpot(sim: BreachSim, p: Player, known: Uint8Array): { x: number; y: number } | undefined {
+  const { w, h } = sim.cave, R = sim.rules, r = R.bombRadius, far = Math.floor(R.bombThrow), px = Math.floor(p.x), py = Math.floor(p.y), stand = sim.state.safe < 1;
+  const falling = [...sim.state.bombs.values()].filter((q) => q.team === p.team), sent = (x: number, y: number) => falling.filter((q) => Math.hypot(q.tx - x, q.ty - y) < r).length;
+  // Everything in reach that is worth something: where, and how much.
+  const prizes: { x: number; y: number; much: number }[] = [], wide = Math.ceil(far + r);
+  const wallHealth = goodOf(sim.content, "barricade")?.power ?? 0;
+  let guns = 0;
+  for (let y = Math.max(0, py - wide); y <= Math.min(h - 1, py + wide); y++) for (let x = Math.max(0, px - wide); x <= Math.min(w - 1, px + wide); x++) {
+    const c = known[y * w + x], gun = isBuilt(c, "turret"), wall = isBuilt(c, "barricade");
+    if (!teamOf(c) || teamOf(c) === p.team || !(gun || wall || isBuilt(c, "spikes"))) continue;
+    if (gun) guns++;
+    // Not more bombs than it takes to break it.
+    if (sent(x + 0.5, y + 0.5) < Math.ceil((gun ? R.turretHealth : wall ? wallHealth : 1) / Math.max(0.1, R.bombDig))) prizes.push({ x: x + 0.5, y: y + 0.5, much: gun ? 5 : wall ? 0.8 : 0.3 });
+  }
+  // The last two are for a turret, which does far more than a bomb that people can walk away from.
+  const spare = stand ? !guns : p.bombs > 2;
+  const people: typeof prizes = [];
+  if (spare) for (const o of sim.state.players.values()) {
+    if (!o.alive || !o.inGame || o.team === p.team || o.guard > 0.8 || Math.hypot(o.x - p.x, o.y - p.y) > far + r) continue;
+    const c = known[Math.floor(o.y) * w + Math.floor(o.x)], still = Math.hypot(o.mx, o.my) < 1;
+    if (c === CELL.UNKNOWN || sent(o.x, o.y)) continue;
+    people.push({ x: o.x + (still ? 0 : o.mx * 0.4), y: o.y + (still ? 0 : o.my * 0.4), much: (isBuilt(c, "barricade") ? 5 : still ? 3 : 1.8) * (o.hp < R.health / 2 ? 1.5 : 1) });
+  }
+  const cores = sim.cave.cores.filter((q, t) => q && t && t !== p.team && sim.state.cores[t] > 0);
+  // What is left of the pile and the bag is worth nothing after the last stand.
+  let top = stand ? 1.7 : 3.4, at: { x: number; y: number } | undefined;
+  for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) {
+    const d = Math.hypot(dx, dy), x = px + dx + 0.5, y = py + dy + 0.5;
+    if (d < r + 0.5 || d > far || x < 1 || y < 1 || x > w - 1 || y > h - 1) continue;
+    let much = 0;
+    for (const q of prizes) if (Math.hypot(q.x - x, q.y - y) <= r) much += q.much;
+    for (const q of people) { const off = Math.hypot(q.x - x, q.y - y); if (off <= r) much += q.much * (1 - 0.5 * off / r); }
+    if (!guns || p.bombs > 2) for (const q of cores) if (Math.hypot(q.x - x, q.y - y) <= r) much += 3.5;
+    if (much > top) { top = much; at = { x, y }; }
   }
   return at;
 }
