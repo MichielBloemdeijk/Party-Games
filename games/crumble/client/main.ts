@@ -153,11 +153,11 @@ function frame(now: number): void {
   });
 
   const steps = predict.tick(now);
+  let touchAim: { x: number; y: number } | null = null;
   if (touch.active) {
-    const at = pos(self), enemies = [...shown.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !view.hidden.has(id) && !(!lesson && teams.count && p.team === self.team)).map(([, p]) => p);
-    const v = touch.update(shown, settings, self, at, enemies, !menu.visible && !select.open && state.phase !== "results");
-    aimAt = { x: at.x + v.x, y: at.y + v.y };
-    showHeld(self, at);
+    const enemies = [...shown.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !view.hidden.has(id) && !(!lesson && teams.count && p.team === self.team)).map(([, p]) => p);
+    // A stick gives a direction relative to the fighter, even during a dash.
+    touchAim = touch.update(shown, settings, self, lesson ? self : mine.state, enemies, !menu.visible && !select.open && state.phase !== "results");
   } else {
     aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
     document.getElementById("touch")!.hidden = true;
@@ -165,7 +165,7 @@ function frame(now: number): void {
     view.setGhosts(null, null);
   }
   for (let i = 0; i < steps; i++) {
-    const busy = menu.visible || select.open, s = lesson ? self : mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = aimAt.x - s.x, dy = aimAt.y - s.y;
+    const busy = menu.visible || select.open, s = lesson ? self : mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = touchAim?.x ?? aimAt.x - s.x, dy = touchAim?.y ?? aimAt.y - s.y;
     const d: Command = lesson ? { ...IDLE } : input.data;
     d.mx = Math.fround(axis.x * mirror);
     d.my = Math.fround(axis.y);
@@ -178,6 +178,12 @@ function frame(now: number): void {
     controls.used();
   }
 
+  // Sample the rendered position only after prediction has processed every input this frame.
+  if (touchAim) {
+    const at = pos(self);
+    aimAt = { x: at.x + touchAim.x, y: at.y + touchAim.y };
+    showHeld(self, at);
+  }
   menu.update(state, content!, me); choose();
   setCrosshair(colorOf(self));
   view.update(shown, settings, me, pos, aimAt, dt, state.phase === "lobby" || !real.inGame);

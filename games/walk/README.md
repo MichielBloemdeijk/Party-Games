@@ -19,7 +19,7 @@ T console, H help, Esc menu.
 - **A yellow pole** holds one person. The bell gives you nearly a second to get to one, and it is enough to keep Hold down while you run. A hand gets sweaty and slips after 2.4 seconds, but never while the bus brakes. Holding on through a stop gives a point.
 - **A shove** pushes somebody away and off their pole. If they fly out because of it you get a point. Hit nobody and you stumble yourself.
 - **Out?** You are back in two seconds. Choose where you come down, and drop on somebody.
-- **The last part of a ride:** the sides fall off, two buttons light up at once, and the village waits with everybody who is still awake. The last stop is nobody's fault.
+- **The last part of a ride:** the sides fall off, two buttons light up at once, and the village waits with everybody who is still awake. You can run up to the edge, but a swing or a shove can send you over it. The last stop is nobody's fault.
 
 **Practice.** Before the first match the wheel is free, right in front of you, and three people stand behind you. Swing them against the side, and from then on they want the wheel too. It takes a minute at most, and nothing of it counts.
 

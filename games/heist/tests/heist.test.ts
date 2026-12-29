@@ -4,7 +4,7 @@ import type { MatchResult } from "../../../core/shared/result.ts";
 import { TRICKS, playMatch } from "../arena.ts";
 import { gripSpot, stepBody, type Body } from "../body.ts";
 import { doorAt } from "../ground.ts";
-import { laserOn } from "../guards.ts";
+import { guardSight, laserOn } from "../guards.ts";
 import { defaultContent } from "../library.ts";
 import { CELL } from "../place.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
@@ -203,6 +203,62 @@ test("a belt gets loose with time, two pull faster than one, and taps help both 
   expect(pull({ tap: "in" })).toBeGreaterThan(fresh * 1.5);
 });
 
+test("sitting out frees the seat for the other players and clears the pull", () => {
+  const g = game(3);
+  g.clear();
+  g.sim.alarm();
+  for (const id of g.s.players.keys()) g.put(id, g.sim.ground.dock(0));
+  for (const id of g.s.players.keys()) g.press(id, { a: true });
+  expect([g.p(0).seat, g.p(1).seat, g.p(2).pulls]).toEqual([1, 1, 1]);
+  g.run(0.4);
+  expect(g.s.cars[0].who).toBe("p0");
+  g.sim.leaveMatch("p0");
+  g.run(0.1);
+  expect(g.s.cars[0].tug).toBe(0);
+  expect([...g.s.players.values()].map((p) => p.seat)).toEqual([0, 1, 1]);
+  expect(g.p(2).pulls).toBe(0);
+});
+
+test("a pull starts over when the seat changes hands in one step", () => {
+  const g = game(4);
+  g.sim.alarm();
+  for (const id of g.s.players.keys()) g.put(id, g.sim.ground.dock(0));
+  g.press("p0", { a: true });
+  g.press("p1", { a: true });
+  g.run(1);
+  const c = g.s.cars[0];
+  expect(c.tug).toBeGreaterThan(0.4);
+  g.sim.leaveMatch("p0");
+  g.press("p2", { a: true });
+  expect(c.who).toBe("p2");
+  expect(c.tug).toBeLessThan(0.02);
+});
+
+test("taps and throws work from the start of each robbery", () => {
+  const g = game(2), driver = "p0", rival = "p1";
+  for (const round of [1, 2]) {
+    expect(g.s.heist).toBe(round);
+    g.clear();
+    // In the second building the alarm rings earlier.
+    if (round === 1) g.run(5);
+    g.sim.alarm();
+    for (const id of [driver, rival]) g.put(id, g.sim.ground.dock(0));
+    g.press(driver, { a: true });
+    g.press(rival, { a: true });
+    g.run(0.3);
+    const tug = g.s.cars[0].tug;
+    g.press(driver, { a: true });
+    expect(g.s.cars[0].tug, "round " + round).toBeLessThan(tug);
+    g.put(rival, g.floor());
+    g.s.clock = 0.01;
+    g.run(g.sim.mode.door + DT * 3);
+    expect(g.s.stage).toBe("chase");
+    g.press(driver, { a: true });
+    expect(g.saw("junk")).toBe(round);
+    if (round === 1) g.run(g.s.clock + g.sim.mode.tally + g.sim.mode.plan + DT * 4);
+  }
+});
+
 test("the last fifteen seconds are a fight for every car", () => {
   let cars = 0, fights = 0, late = 0;
   for (const people of [4, 8, 12]) for (let seed = 1; seed <= 4; seed++) {
@@ -306,6 +362,24 @@ test("whoever dashes into a desk goes through it, and everybody hears that", () 
   expect([...g.s.broken]).toEqual([cell]);
   expect(g.sim.ground.solid(cell % P.w + 0.5, Math.floor(cell / P.w) + 0.5)).toBe(false);
   expect(g.s.heat).toBeGreaterThan(heat);
+});
+
+test("a guard sees to the edge of the light, including during an alarm or a blackout", () => {
+  const g = game(2, (c) => { c.levels.museum.guards = 1; c.world.main.guardSight = 4; });
+  const guard = g.s.guards[0], at = g.floor();
+  Object.assign(guard, { x: at.x - 2, y: at.y, a: 0 });
+  for (const alarm of [false, true]) {
+    if (alarm) g.sim.alarm();
+    for (const dark of [0, 1]) {
+      g.s.dark = dark;
+      const far = guardSight(g.sim.rules, g.s);
+      expect(far).toBeCloseTo((alarm ? 4.6 : 4) * (dark ? 0.42 : 1));
+      for (const offset of [-0.05, 0.05]) {
+        g.put("p0", { x: guard.x + far + offset, y: guard.y });
+        expect(g.sim.guards.sees(guard, g.p(0))).toBe(offset < 0);
+      }
+    }
+  }
 });
 
 test("a laser beeps for whoever walks through it, but only while it is on", () => {

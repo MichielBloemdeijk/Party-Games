@@ -32,7 +32,7 @@ Friends on the same network scan the code in the main menu or the lobby with the
 - **Menus work by touch, mouse, keyboard and controller.**
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.
 - **You stay the same player**, also after closing the browser. If your connection drops, you stay in the match for 15 seconds and carry on where you were. After that you still get your score back, as long as the match lasts. In Flare the computer plays for you until you return.
-- **On another device**, open Play on another device under your name and type the code there. Do this too when the address of the games changes, because browsers remember you per address.
+- **To play on another device**, open **Settings** in the main menu on your first device and press **Show code**. Keep it private. On the other device, replace the code in **Settings** with yours and press **Use**. Do this too when the address of the games changes, because browsers remember you per address.
 
 ## Work on it
 

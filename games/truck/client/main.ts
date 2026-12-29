@@ -42,7 +42,7 @@ const admin = new Admin({ store, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
   if (code === "Escape") menu.open = !menu.open;
-  if (/^Digit[123]$/.test(code) && state.stage === "rest") hud.pick = Number(code.slice(5));
+  if (/^Digit[123]$/.test(code) && state.stage === "rest") hud.stop.pick = Number(code.slice(5));
 };
 startSound(initTones);
 document.getElementById("menu")!.addEventListener("click", (e) => { if (controls.touching && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); });
@@ -103,7 +103,7 @@ function frame(now: number): void {
   for (let i = 0; i < steps; i++) {
     const d: Command = lesson ? { ...IDLE } : input.data;
     d.steer = busy ? 0 : Math.fround(controls.steer * mirror); d.gas = busy ? 0 : controls.gas;
-    d.boost = !busy && controls.down("boost"); d.hook = !busy && controls.down("hook"); d.honk = !busy && controls.down("honk"); d.pick = state.stage === "rest" ? hud.pick : 0;
+    d.boost = !busy && controls.down("boost"); d.hook = !busy && controls.down("hook"); d.honk = !busy && controls.down("honk"); d.pick = state.stage === "rest" ? hud.stop.pickFor(state.shift) : 0;
     gas = d.gas;
     if (lesson) { between.keep(lesson.sim.state.players, STEP); practice.step(d, STEP); Object.assign(input.data, IDLE); }
     input.send(); controls.used();

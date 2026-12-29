@@ -5,6 +5,7 @@ import { LOOKS, Lamps } from "../../core/client/light.ts";
 import { Marks, Scorch } from "../../core/client/marks.ts";
 import { flowers, grass, scatter, trees, water } from "../../core/client/nature.ts";
 import { rim } from "../../core/client/shade.ts";
+import { makePuffs } from "../../core/client/space.ts";
 import { Studio } from "../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../core/client/surface.ts";
 
@@ -43,4 +44,37 @@ function hole(): number {
   let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 200) dark++;
   return dark / (w * h);
 }
-Object.assign(window, { check: { ...await flight(), hole: hole() } });
+/** With no direct light, polished metal goes black if the graphics card forgets the sky. */
+async function reflections() {
+  const canvas = renderer.domElement, gl = renderer.getContext(), ext = gl.getExtension("WEBGL_lose_context");
+  if (!ext) return null;
+  scene.clear();
+  scene.background = new THREE.Color(0);
+  camera.position.set(0, 0, 5); camera.lookAt(0, 0, 0);
+  put(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.3 }), 0, 0, 0);
+  studio.rig.set(LOOKS.day);
+  studio.rig.set(LOOKS.night, false); // A change of light that deliberately keeps the previous reflections.
+  const pixels = () => {
+    renderer.render(scene, camera);
+    const image = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    return image.filter((v, i) => i % 4 === 0 && v > 30).length;
+  };
+  const clouds = makePuffs(renderer), sample = new Uint16Array(32 * 32 * 4);
+  const density = () => {
+    sample.fill(0);
+    renderer.readRenderTargetPixels(clouds, 0, 0, 32, 32, sample);
+    return sample.reduce((sum, value) => sum + value, 0);
+  };
+  const before = pixels(), gas = density();
+  await new Promise<void>(resolve => {
+    canvas.addEventListener("webglcontextrestored", () => resolve(), { once: true });
+    canvas.addEventListener("webglcontextlost", () => setTimeout(() => ext.restoreContext(), 150), { once: true });
+    ext.loseContext();
+  });
+  const after = pixels(), repainted = density();
+  clouds.dispose();
+  return { before, after, gas, repainted, error: gl.getError() };
+}
+if (location.search === "?restore") Object.assign(window, { recovery: await reflections() });
+else Object.assign(window, { check: { ...await flight(), hole: hole() } });

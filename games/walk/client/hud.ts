@@ -66,7 +66,9 @@ export class Hud {
     }
     if (f.k === "out") {
       const at = view.onScreen(Math.min(f.x, state.long / 2), f.y, 1.6); this.tale(f.id).flew++;
-      if (f.by && f.points) { this.earned += f.points; this.tale(f.by).thrown++; this.pop(at, `+${f.points}`, f.by === me ? "#ffd34d" : color(f.by), f.by === me); }
+      // STOP can throw more people out than it pays for.
+      if (f.by && f.n) this.tale(f.by).thrown++;
+      if (f.by && f.points) { this.earned += f.points; this.pop(at, `+${f.points}`, f.by === me ? "#ffd34d" : color(f.by), f.by === me); }
       if (f.by) this.kit.by(f.id, f.by);
       if (f.n >= 2 && f.by) this.say(name(f.by), color(f.by), `threw out ${f.n}!`, "", 1.3);
     }
@@ -92,6 +94,8 @@ export class Hud {
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) }); s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = p.kos; s.text = String(p.kos); s.out = false; s.place = p.place; s.why = p.title || undefined;
     }
     this.people.length = i;
+    // The first ride starts after practice or a previous match.
+    if (!live && this.tales.size) this.tales.clear();
     for (const w of state.wheels) if (w.driver && riding) { const t = this.tale(w.driver); t.best = Math.max(t.best, state.time - w.sat); }
     const seat = !!self?.seat;
     this.labels = !riding || !self?.inGame ? ["", ""] : !self.alive ? ["Drop", ""] : seat ? ["Honk", ""] : [within >= HANDLE && state.what === LIT ? "STOP!" : "Hold", "Shove"];
@@ -151,7 +155,7 @@ export class Hud {
       if (ready) this.board.replaceChildren(el("small", {}, `Ride ${state.ride + 1} of ${rides}`), el("strong", {}, twist?.[0] ?? "One more!"), el("span", {}, twist?.[1] ?? "Hold on to something"), el("i"));
       else {
         const all = [...this.tales].filter(([id]) => state.players.get(id)?.inGame), top = (k: keyof Tale) => all.reduce<[string, number]>((m, [id, t]) => (t[k] > m[1] ? [id, t[k]] : m), ["", 0]), rows: HTMLElement[] = [], drive = top("best"), threw = top("thrown"), flew = top("flew");
-        if (drive[0]) rows.push(el("p", {}, who(drive[0]), ` drove ${drive[1].toFixed(1)} s without a break`)); if (threw[0]) rows.push(el("p", {}, who(threw[0]), ` threw out ${threw[1]}`)); if (flew[0]) rows.push(el("p", {}, who(flew[0]), ` flew out ${flew[1]} times`));
+        if (drive[0]) rows.push(el("p", {}, who(drive[0]), ` drove ${drive[1].toFixed(1)} s without a break`)); if (threw[0]) rows.push(el("p", {}, who(threw[0]), ` threw out ${threw[1]}`)); if (flew[0]) rows.push(el("p", {}, who(flew[0]), flew[1] === 1 ? " flew out once" : ` flew out ${flew[1]} times`));
         // First where everybody stands, and then what was special about this ride.
         const list = [...state.players].filter(([, p]) => p.inGame).sort((a, b) => b[1].kos - a[1].kos), mine = list.findIndex(([id]) => id === me), shown = list.filter((_, i) => i < 3 || i === mine);
         const table = el("div", { className: "stand" }, ...shown.flatMap(([id, p]) => [el("em", {}, `${1 + list.filter(([, q]) => q.kos > p.kos).length}.`), who(id), el("b", {}, String(p.kos))])), left = rides - state.ride - 1;

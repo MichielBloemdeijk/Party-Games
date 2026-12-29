@@ -33,6 +33,8 @@ interface Place { wheel: THREE.Group; charge: Meter; pull: Meter; arrow: THREE.M
  */
 export class Bus {
   readonly obj = new THREE.Group(); readonly deck = new THREE.Group();
+  /** Front tyre on the right, along and across the bus. */
+  readonly frontWheel = new THREE.Vector2();
   private made = ""; private wheels: THREE.Object3D[] = []; private straps: THREE.Group[] = []; private buttons: Button[] = []; private rings: THREE.Mesh[] = []; private walls: { o: THREE.Object3D; side: number; v: THREE.Vector3; gone: number }[] = [];
   private lids: THREE.Group[] = []; private places: Place[] = []; private ice!: THREE.Mesh; private driver = new THREE.Group(); private head = new THREE.Group(); private brows: THREE.Mesh[] = []; private jaw!: THREE.Mesh; private arrow!: THREE.Mesh;
   readonly light = new THREE.SpotLight("#ffe0a4", 0, 60, 0.62, 0.75, 1.15);
@@ -80,7 +82,9 @@ export class Bus {
       const z = s * hy * 0.96; for (const e of [-1, 1]) rod(f, chrome, [e * (hx - 0.3), 0, z], [e * (hx - 0.3), 2.5, z], 0.035); rod(f, chrome, [-hx + 0.3, 2.5, z], [hx - 0.3, 2.5, z], 0.026);
       const k = Math.floor(long / 1.5); for (let i = 0; i < k; i++) { const g = new THREE.Group(); put(g, B, rubber, 0, -0.17, 0, [0.03, 0.34, 0.05], false); put(g, G.ring, cream, 0, -0.42, 0, [0.12, 0.3, 0.12], false).rotation.x = Math.PI / 2; g.position.set(-hx + 0.9 + (i * (long - 1.8)) / Math.max(1, k - 1), 2.5, z); D.add(g); this.straps.push(g); }
     }
-    for (const w of long > 15 ? [-hx + 1.7, -hx * 0.28, hx - 0.6] : [-hx + 1.7, hx - 0.6]) for (const s of [-1, 1]) { const o = new THREE.Group(); put(o, puck(0.52, 0.36, 0.1, 28).clone().rotateX(Math.PI / 2), dark); put(o, T, cream, 0, 0, s * 0.165, [0.31, 0.05, 0.31]).rotation.x = Math.PI / 2; for (let i = 0; i < 5; i++) put(o, S, chrome, Math.cos(i * 1.257) * 0.15, Math.sin(i * 1.257) * 0.15, s * 0.2, 0.04, false); still(o); o.position.set(w, 0.52, s * (hy - 0.05)); this.obj.add(o); this.wheels.push(o); }
+    // The wheels lift with the body when the bus tips forward under braking.
+    this.frontWheel.set(hx - 0.6, hy - 0.05);
+    for (const w of long > 15 ? [-hx + 1.7, -hx * 0.28, this.frontWheel.x] : [-hx + 1.7, this.frontWheel.x]) for (const s of [-1, 1]) { const o = new THREE.Group(); put(o, puck(0.52, 0.36, 0.1, 28).clone().rotateX(Math.PI / 2), dark); put(o, T, cream, 0, 0, s * 0.165, [0.31, 0.05, 0.31]).rotation.x = Math.PI / 2; for (let i = 0; i < 5; i++) put(o, S, chrome, Math.cos(i * 1.257) * 0.15, Math.sin(i * 1.257) * 0.15, s * 0.2, 0.04, false); still(o); o.position.set(w, 0.52 - FLOOR, s * this.frontWheel.y); D.add(o); this.wheels.push(o); }
     // Red buttons on a post, like the ones on every bus. They are small until one lights up.
     for (let i = 0; i < buttonsFor(wheels); i++) {
       const [x, y] = buttonAt(i, long, wide, wheels), g = new THREE.Group(), box = new THREE.Group(), glow = new THREE.MeshStandardMaterial({ color: "#8a2f2c", emissive: "#ff1408", emissiveIntensity: 0, roughness: 0.3 });
@@ -122,13 +126,13 @@ export class Bus {
     h.position.set(0.06, 0.7, 0); d.add(h); d.position.set(x, 0.28, z); d.scale.setScalar(1.12); this.deck.add(d);
   }
   update(m: Mood, dt: number, now: number): void {
-    const h = Math.min(dt, 0.03), F = m.brake, side = m.seats.reduce((n, q) => n + q.lean, 0) / Math.max(1, m.seats.length) * (m.seats.length > 1 ? 1.3 : 1), [long, wide] = this.made.split(" ").map(Number);
+    const h = Math.min(dt, 0.03), F = m.brake, side = m.seats.reduce((n, q) => n + q.lean, 0) / Math.max(1, m.seats.length) * (m.seats.length > 1 ? 1.3 : 1), [, wide] = this.made.split(" ").map(Number);
     for (const w of this.wheels) w.rotation.z -= (m.speed / 0.52) * dt;
     // The bus tips. The camera never does.
     this.noseV += ((-F * 0.17 - this.nose) * 130 - this.noseV * 11) * h; this.nose += this.noseV * h;
     this.tipV += ((side * 0.26 - this.tip) * 150 - this.tipV * 12) * h; this.tip += this.tipV * h;
     this.deck.rotation.z = this.nose + Math.sin(now * 2.1) * 0.004; this.deck.rotation.x = this.tip + Math.sin(now * 1.3) * 0.005;
-    this.deck.position.y = FLOOR + Math.sin(now * 31) * 0.005 + Math.abs(Math.sin(now * 2.3)) ** 8 * 0.04 + Math.abs(this.nose) * long * 0.42 + Math.abs(this.tip) * 1.6;
+    this.deck.position.y = FLOOR + Math.sin(now * 31) * 0.005 + Math.abs(Math.sin(now * 2.3)) ** 8 * 0.04 + Math.abs(this.nose) * this.frontWheel.x + Math.abs(this.tip) * this.frontWheel.y;
     this.svx += ((F * 1.25 - this.sx) * 70 - this.svx * 5) * h; this.sx += this.svx * h; this.svy += ((side * 1.25 - this.sy) * 70 - this.svy * 5) * h; this.sy += this.svy * h;
     this.straps.forEach((s, i) => { s.rotation.z = this.sx + Math.sin(now * 3 + i) * 0.05; s.rotation.x = -this.sy + Math.sin(now * 2.4 + i * 2) * 0.05; });
     this.buttons.forEach((b, i) => {

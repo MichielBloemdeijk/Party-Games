@@ -129,9 +129,10 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
   // Nobody walks off by accident. Only the bus or a shove takes you over the edge.
   if (!brake || p.x < 0) { const e = hx - r; if (Math.abs(p.x) > e) { p.x = clamp(p.x, -e, e); p.vx = 0; } }
   const wide = hy - r, side = Math.sign(p.y), v = p.vy * side;
-  if (Math.abs(p.y) > wide && !(G.open && (v > D.splat || p.stun > 0 || Math.abs(p.y) > hy))) {
+  const thrown = v > D.splat && (v > W.run || swing * side > 0 || p.dash > 0);
+  if (Math.abs(p.y) > wide && !(G.open && (thrown || p.stun > 0 || Math.abs(p.y) > hy))) {
     p.y = side * wide;
-    if (v > D.splat && !brake) { p.wall = side; p.stun = Math.max(p.stun, D.stuck); p.vx = 0; p.dash = 0; }
+    if (!G.open && v > D.splat && !brake) { p.wall = side; p.stun = Math.max(p.stun, D.stuck); p.vx = 0; p.dash = 0; }
     if (v > 0) p.vy = 0;
   }
 }

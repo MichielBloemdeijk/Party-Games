@@ -46,6 +46,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   readonly items: Items;
   /** Who starts where, the first one in front. */
   grid: string[] = [];
+  /** Drivers who asked to join while the last finisher still sees the flag. */
+  private arriving = new Set<string>();
   private hold = 1; private winner = ""; private world: Road;
   /** Where everybody was a moment ago, for the law that swaps people. */
   private spots = new Map<string, { x: number; y: number; far: number; lapFrom: number; car: object }>();
@@ -96,7 +98,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   loadLevel(): void {
     const s = this.state;
     s.race = 0; s.races = Math.max(1, Math.min(MAX_RACES, Math.floor(this.mode.races)));
-    this.winner = "";
+    this.winner = ""; this.arriving.clear();
     for (const m of this.meta.values()) m.places = [];
     this.grid = [...s.players].filter(([, p]) => p.inGame).map(([id]) => id);
     for (let i = this.grid.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [this.grid[i], this.grid[j]] = [this.grid[j], this.grid[i]]; }
@@ -118,17 +120,23 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     this.items.reset();
   }
   override removePlayer(id: string): void { super.removePlayer(id); this.gone(id, true); }
-  override leaveMatch(id: string): void { const was = this.state.players.get(id)?.inGame; super.leaveMatch(id); if (was && !this.state.players.get(id)?.inGame) this.gone(id, false); }
+  override leaveMatch(id: string): void { this.arriving.delete(id); const was = this.state.players.get(id)?.inGame; super.leaveMatch(id); if (was && !this.state.players.get(id)?.inGame) this.gone(id, false); }
   /** Nothing in the race waits for somebody who is not there, or drives after them. */
   private gone(id: string, all: boolean): void {
     this.ranks?.drop(id, all); this.items?.forget(id);
-    if (all) { this.grid = this.grid?.filter((o) => o !== id) ?? []; this.spots?.delete(id); }
+    if (all) { this.arriving.delete(id); this.grid = this.grid?.filter((o) => o !== id) ?? []; this.spots?.delete(id); }
   }
   /** On the grid, or behind everybody for whoever comes in halfway. */
   spawn(id: string): void {
     const s = this.state, p = s.players.get(id), m = this.meta.get(id);
     if (!p || !m) return;
+    // Returning from the menu after points were awarded must keep the result until the next grid.
+    if (s.stage === "table" && p.came) { p.alive = true; return; }
     const live = this.racing && this.ranks.time > 0, was = live ? this.ranks.runs.get(id) : undefined;
+    // After everyone crossed the line, spawning behind the last car would start beyond the finish.
+    if (s.stage === "flag" && !was && this.ranks.list.every((o) => s.players.get(o)?.time)) {
+      p.inGame = false; this.arriving.add(id); return;
+    }
     let s0: number, far: number, lat: number;
     if (live) {
       const last = this.ranks.list.filter((o) => o !== id && this.ranks.runs.has(o)).at(-1);
@@ -151,7 +159,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     if (p.bot) m.brain = newBrain(this.rng, m.brain);
     this.ranks.add(id, p, far);
     if (p.time && was) p.lap = s.laps;
-    if (!live) p.place = this.grid.indexOf(id) + 1;
+    if (!live && s.stage !== "table") p.place = this.grid.indexOf(id) + 1;
   }
 
   /** Called when somebody has driven all laps. */
@@ -172,6 +180,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   }
   private endRace(): void {
     const s = this.state, list = this.ranks.list.filter((id) => s.players.get(id)?.inGame && this.meta.has(id));
+    // With no drivers left to win the match, the final table would otherwise start an extra race.
+    if (!this.single && !list.length && s.race + 1 >= s.races) return this.toLobby();
     // Nobody hears that they were too late: whoever is still driving gets the time that they were going to have.
     this.ranks.close();
     list.forEach((id, n) => {
@@ -182,13 +192,13 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     });
     for (const p of s.players.values()) { p.item = ""; p.roll = 0; }
     this.emit({ k: "points", race: s.race });
-    if (s.race + 1 < s.races) { s.stage = "table"; s.clock = 0; return; }
+    // The table shows the race (came) and then the standings (place), with the same tie-break as the next grid.
     const order = this.standings();
     // Whoever never passed the start line has the same place as the others who did not.
     const drove = order.filter((id) => (this.ranks.runs.get(id)?.far ?? 0) > 0), still = s.races === 1 ? drove.length : order.length;
     order.forEach((id, n) => { s.players.get(id)!.place = still < order.length && !drove.includes(id) ? still + 1 : n + 1; });
     s.stage = "table"; s.clock = 0;
-    this.winner = order[0] ?? "";
+    if (s.race + 1 >= s.races) this.winner = order[0] ?? "";
   }
   /** Everybody by points. Whoever has the better races is first with as many points. */
   standings(): string[] {
@@ -266,6 +276,11 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     }
     if (this.single) for (const [id, p] of s.players) { const r = this.ranks.runs.get(id); if (r) this.spots.set(id, { x: p.x, y: p.y, far: r.far, lapFrom: r.lapFrom, car: { z: p.z, path: p.path, s: p.s, lat: p.lat, aim: p.aim, vx: p.vx, vy: p.vy } }); }
     this.stepPhase(dt);
+    // Only after stepPhase has recorded the result, so joining cannot earn a place or delay the finish.
+    if (s.stage === "table" && this.arriving.size) {
+      for (const id of this.arriving) this.enter(id);
+      this.arriving.clear();
+    }
     if (this.mode.winBy === "none" && s.phase === "playing" && s.stage === "lights") this.go();
   }
   private shine(n: number): void {

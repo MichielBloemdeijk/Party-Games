@@ -19,7 +19,7 @@ import { BOLT, CAR, DRIFT, ICONS, icon, picture } from "./icons.ts";
 import { MiniMap } from "./map.ts";
 import { Photo } from "./photo.ts";
 import { Table } from "./table.ts";
-import { clockOf, secondsOf } from "./times.ts";
+import { clockOf, lapsOf, secondsOf, showLap } from "./times.ts";
 import { Tower } from "./tower.ts";
 
 /** What the speed on the screen is, for one metre per second. A little more than real, because that is more fun. */
@@ -42,13 +42,14 @@ const STAR = "star", TIP = "Drift to fill your battery. Boost to spend it.";
 
 export function rulesText(content: Content, state: RaceState, touch: boolean): HelpPart[] {
   const m = content.modes[state.mode], items = m?.items && content.items.main.on;
+  const endless = !lapsOf(state, content);
   const rules: HelpPart = ["How to play", [
-    `${state.races > 1 ? `${state.races} races, with points for every place. Most points wins.` : `${state.laps > 1 ? `${state.laps} laps` : "One lap"}. First over the line wins.`} The gas goes by itself.`,
+    `${endless ? "Keep driving and try to beat your best lap." : state.races > 1 ? `${state.races} races, with points for every place. Most points wins.` : `${state.laps > 1 ? `${state.laps} laps` : "One lap"}. First over the line wins.`} The gas goes by itself.`,
     "Hold <b>Drift</b> while you steer into a corner. The longer and tighter you drift, the better the sparks: blue, orange, pink. Let go for a push and for battery.",
     "Your <b>battery</b> also fills when you brake late, and when you drive right behind somebody. <b>Boost</b> spends it.",
     "Close behind somebody on a straight with green lines? Your <b>wing</b> opens and you are faster.",
     "Drive over the pink arrows next to the road for <b>Surge</b>: you lose a moment, but your boost is stronger and cheaper for a while.",
-    "Press Boost the moment the lights go out. Too early costs you.",
+    ...(endless ? [] : ["Press Boost the moment the lights go out. Too early costs you."]),
   ]];
   const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often.", ...(m.double ? ["In this mode every item counts <b>twice</b>."] : [])]]] : [];
   return touch ? [["Controls", ["Left thumb: steer. Pull it down to brake.", "Buttons on the right: drift, boost and item."]], rules, ...boxes]
@@ -97,15 +98,17 @@ export class Hud {
     if (s.stage !== this.stage) { if (this.stage === "flag" && self.came < 0 && this.waved < 0.4) { this.flag("Time is up!", `${nth(-self.came)} place`); this.late = WAVE; } this.stage = s.stage; this.ticked = 99; }
     this.late -= dt; if (this.late > 0 && s.phase === "results") this.ended = 0;
     const own2 = this.long > 11 ? OWN : SHORT, hold = s.phase === "results" && (this.ended < own2 || this.photo.on > 0) && s.timer > 5, tabled = this.photo.on <= 0 && this.late <= 0 && ((playing && s.stage === "table") || hold);
-    for (const [id, p] of s.players) if (p.inGame) this.people.push({ id, name: p.name, color: colorOf(p), skin: skinOf(content, p), points: s.races > 1 ? p.kos : undefined, text: s.races > 1 ? undefined : p.came < 0 ? `about ${clockOf(Math.round(p.time)).slice(0, -3)}` : p.time ? clockOf(p.time) : "", place: s.phase === "results" ? p.place : undefined });
+    // After the flag only those awarded a place appear, even if somebody joins or opens the menu.
+    for (const [id, p] of s.players) if (s.stage === "table" ? p.came !== 0 : p.inGame) this.people.push({ id, name: p.name, color: colorOf(p), skin: skinOf(content, p), points: s.races > 1 ? p.kos : undefined, text: s.races > 1 ? undefined : p.came < 0 ? `about ${clockOf(Math.round(p.time)).slice(0, -3)}` : p.time ? clockOf(p.time) : "", place: s.phase === "results" ? p.place : undefined });
     const at0 = list.find((q) => q.mine);
     for (const q of list) { if (racing && at0 && !q.mine && Math.abs(q.x - at0.x) < NEAR && Math.hypot(q.x - at0.x, q.y - at0.y) < NEAR) continue; const at = view.toScreen(q.x, q.y, q.z + 1.9); if (!at.behind && (!racing || (at.x > 0 && at.x < innerWidth)) && (q.mine || Math.hypot(q.x - view.camera.position.x, q.y - view.camera.position.z) < 75)) this.heads.set(q.id, at); }
     // On the grid you look for yourself, so a name in the same place has to go.
     const you = this.heads.get(me); if (!waiting && racing) this.heads.delete(me); else if (you && !racing) for (const [id, at] of this.heads) if (id !== me && Math.abs(at.x - you.x) < 70 && Math.abs(at.y - you.y) < 60) this.heads.delete(id);
     const held = self.item && !self.roll ? (self.item as Item) : "";
     // The numbers of the kit would run at the same time as the lights, so it stops at the number that takes the card away.
+    const laps = lapsOf(s, content);
     const first = waiting && s.race === 0 && content.modes[s.mode]?.countdown > 0;
-    this.card.about = content.modes[s.mode]?.about ?? ""; this.card.tip = content.modes[s.mode]?.double ? "Every item counts twice!" : TIP; this.card.goal = s.races > 1 ? `${s.races} races, most points wins!` : `${content.levels[s.level]?.name ?? "Race"}, ${s.laps > 1 ? `${s.laps} laps` : "one lap"}`;
+    this.card.about = content.modes[s.mode]?.about ?? ""; this.card.tip = content.modes[s.mode]?.double ? "Every item counts twice!" : TIP; this.card.goal = !laps ? "Beat your best lap!" : s.races > 1 ? `${s.races} races, most points wins!` : `${content.levels[s.level]?.name ?? "Race"}, ${s.laps > 1 ? `${s.laps} laps` : "one lap"}`;
     if (s.phase === "countdown") { const was = this.kit.root.querySelector(".gh-card .gh-film:not(.race-film)"); if (was) was.replaceWith(film(this.people.find((p) => p.id === me)?.color ?? "#4dffc3")); }
     this.kit.update({
       phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null, hold,
@@ -119,8 +122,9 @@ export class Hud {
       const count = this.people.length, place = self.place || count;
       if (place !== this.was) { if (this.was && racing) { this.rank.classList.toggle("worse", place > this.was); again(this.rank, "moved"); } this.was = place; }
       setText(this.place, String(place)); setText(this.of, `${nth(place).replace(/\d+/, "")} / ${count}`);
-      const final = self.lap >= s.laps && s.laps > 1 && !self.time; this.lap.classList.toggle("final", final);
-      setText(this.lapNo, self.time ? "Finished" : final ? "Last lap" : s.laps > 1 ? `Lap ${self.lap}/${s.laps}` : "Race"); setText(this.lapTime, waiting ? "" : self.time ? clockOf(self.time) : `${Math.floor(self.lapTime / 60)}:${(self.lapTime % 60).toFixed(1).padStart(4, "0")}`);
+      const final = laps > 1 && self.lap >= laps && !self.time; this.lap.classList.toggle("final", final);
+      setText(this.lapNo, self.time ? "Finished" : !laps ? `Lap ${self.lap}` : final ? "Last lap" : laps > 1 ? `Lap ${self.lap}/${laps}` : "Race");
+      setText(this.lapTime, waiting ? "" : self.time ? clockOf(self.time) : clockOf(self.lapTime, true));
       setText(this.speed, String(Math.round((at0?.speed ?? 0) * SHOWN)));
       if ((this.often -= dt) <= 0) { this.often = OFTEN; this.map.draw(view.track, list); this.tower.update(s, this.people, me, small); this.near(s, me, self); }
     }
@@ -196,7 +200,7 @@ export class Hud {
     if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
 
-  event(f: Fx, s: RaceState, me: string): void {
+  event(f: Fx, s: RaceState, me: string, content: Content): void {
     const name = (id: string) => s.players.get(id)?.name ?? "", self = s.players.get(me);
     if (f.k === "go") { this.clear(); this.word("Boost!", "", "#35ff6e", 1); if (s.race > 0) sounds.go(); }
     if (f.k === "points" || !("id" in f)) return;
@@ -204,7 +208,7 @@ export class Hud {
     if (f.k === "start" && mine) { this.word(f.t < 0 ? "Too early!" : f.t < 0.22 ? "Perfect start!" : "Good start!", f.t > 0 ? `${f.t.toFixed(2)} seconds` : "Your motor stutters", f.t < 0 ? "#ff5a4f" : "#4dffc3", 1.3); }
     if (f.k === "drift" && mine && !f.n && this.empty < 2) { this.empty++; this.say("Hold it longer, until you see sparks", 1.8); }
     if (f.k === "surge" && mine) this.kit.call("Surge!", { small: "Stronger boost", color: "#ff5cf0", seconds: 1 });
-    if (f.k === "lap" && f.n < s.laps) {
+    if (f.k === "lap" && showLap(s, content, f.n)) {
       if (f.best === 2 && f.n > 1) this.say(`Fastest lap: ${mine ? "you" : name(f.id)}, ${clockOf(f.t)}`, 2.6, "record");
       else if (mine) this.say(`${clockOf(f.t)}${f.best ? ", your best" : ""}`, 2.4, f.best ? "best" : "");
     }

@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Controls, Looker } from "../client/controls.ts";
+import { Touch } from "../client/touch.ts";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -50,4 +51,27 @@ test("only filter the initial cursor warp, even when firing on slow frames", () 
   down(0);
   move(650);
   expect(look.yaw).toBeCloseTo(650 * 0.0022);
+});
+
+test("holding a finger on a reward uses it once while Shoot keeps firing", () => {
+  const page = new EventTarget(), buttons = new Map<string, EventTarget>();
+  const element = () => Object.assign(new EventTarget(), { append() {}, classList: { add() {}, remove() {}, toggle() {} } });
+  const root = Object.assign(new EventTarget(), { append(b: HTMLElement) { buttons.set(b.className, b); } });
+  vi.stubGlobal("document", { createElement: element, getElementById: () => root, body: element() });
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
+  const touch = new Touch(new Looker(), () => {});
+  const press = (key: string, pointerId: number) => buttons.get("act " + key)!.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerId, pointerType: "touch" }));
+  const release = (pointerId: number) => page.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId }));
+  press("use", 1); press("a", 2);
+  expect(touch.down("use")).toBe(true);
+  touch.used();
+  expect(touch.down("use")).toBe(false);
+  expect(touch.down("a")).toBe(true);
+  release(1); release(2);
+  press("use", 3); release(3);
+  expect(touch.down("use")).toBe(true);
+  expect(touch.down("a")).toBe(false);
+  touch.used();
+  expect(touch.down("use")).toBe(false);
 });

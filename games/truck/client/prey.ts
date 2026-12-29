@@ -1,6 +1,6 @@
 import { el, setText } from "../../../core/client/dom.ts";
 import type { Country } from "../country.ts";
-import type { Player, TruckState } from "../schema.ts";
+import { deliveryPay, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { loadPicture, show } from "./pictures.ts";
 import type { Pos, View } from "./view.ts";
@@ -39,7 +39,7 @@ export class Prey {
       } else y = Math.max(y, top * 0.75);
       const l = (this.tags[n] ??= this.make()); n++;
       if (l.root.hidden) l.root.hidden = false;
-      show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.pay, hunted ? "Get it back!" : `$${Math.round(t.pay * t.left)}`); setText(l.far, off ? `${Math.round(Math.hypot(at.x - s.x, at.y - s.y) / 10) * 10} m` : "");
+      show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.pay, hunted ? "Get it back!" : `$${deliveryPay(t, state, content).pay}`); setText(l.far, off ? `${Math.round(Math.hypot(at.x - s.x, at.y - s.y) / 10) * 10} m` : "");
       l.root.classList.toggle("hunted", hunted); l.root.dataset.off = String(off);
       l.root.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     });

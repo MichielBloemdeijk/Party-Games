@@ -94,6 +94,37 @@ test("a new tab keeps the seat even if the old socket comes back", async () => {
   await fresh.leave();
 });
 
+test.each(["before", "after"])("the first guest takes over if the host leaves %s that guest reconnects", async (when) => {
+  const room = await server.createRoom("crumble", {});
+  const join = async (uid: string) => {
+    const c = await server.connectTo(room, { uid });
+    c.onMessage("*", () => {});
+    return c;
+  };
+  const host = await join("host"), guest = await join("guest");
+  const later = when === "after" ? await join("later") : null;
+  expect((guest.state as any).players.get(playerId("guest")).host).toBe(false);
+
+  // Resume by hand to put the host's departure on either side of the reconnect.
+  guest.reconnection.enabled = false;
+  const dropped = new Promise<void>((done) => guest.onDrop(() => done()));
+  (room.clients.get(guest.sessionId)!.ref as any).terminate();
+  await dropped;
+  if (when === "before") await host.leave();
+  const back = await server.sdk.reconnect(guest.reconnectionToken);
+  back.onMessage("*", () => {});
+  await back.waitForInitialState();
+  if (when === "after") {
+    expect((back.state as any).players.get(playerId("host")).host).toBe(true);
+    await host.leave();
+  }
+  expect((room.state as any).players.get(playerId("guest")).host).toBe(true);
+  back.send("match", { start: true });
+  await expect.poll(() => (room.state as any).phase).not.toBe("lobby");
+  await back.leave();
+  await later?.leave();
+});
+
 test("the window of the server says why a connection ended", async () => {
   const lines: string[] = [], spy = vi.spyOn(console, "log").mockImplementation((l) => { lines.push(String(l)); });
   onTestFinished(() => spy.mockRestore());
@@ -294,19 +325,18 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const s = room.state as any, seat = () => [...s.seats].indexOf(playerId("bob-1"));
   // Both are new: ready ends the practice, and then the card.
   for (let i = 0; i < 40 && s.phase !== "playing"; i++) { for (const c of [ann, bob]) c.send("profile", { ready: true }); await wait(100); }
-  await wait(250);
-  expect([s.phase, s.seats.length, plans.ann.length > 0]).toEqual(["playing", 2, true]);
+  await expect.poll(() => [s.phase, s.seats.length, plans.ann.length > 0, plans.bob.length > 0], { timeout: 5000 }).toEqual(["playing", 2, true, true]);
   const count = plans.ann.length, at = [...s.builds].findIndex((b: number, i: number) => b === 1 && s.owners[i] === seat() + 1);
   bob.send("order", { k: "move", from: -1, to: "x" }); bob.send("order", null); bob.send("order", { k: "build", what: "ship1", at });
-  await wait(120);
-  expect([plans.bob.at(-1).ships[at], s.ships[at], plans.ann.length]).toEqual([1, 0, count]);
+  await expect.poll(() => plans.bob.at(-1)?.ships[at], { timeout: 5000 }).toBe(1);
+  expect([s.ships[at], plans.ann.length]).toEqual([0, count]);
 
   const mine = seat();
   await bob.leave(); await wait(100);
-  const back = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "back"); back.send("order", { k: "sync" }); await wait(150);
-  expect([s.seats[mine], plans.back.at(-1).ships[at]]).toEqual([playerId("bob-1"), 1]);
-  ann.send("order", { k: "end" }); back.send("order", { k: "end" }); await wait(1900);
-  expect([s.round, s.ships[at]]).toEqual([2, 1]);
+  const back = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "back"); back.send("order", { k: "sync" });
+  await expect.poll(() => [s.seats[mine], plans.back.at(-1)?.ships[at]], { timeout: 5000 }).toEqual([playerId("bob-1"), 1]);
+  ann.send("order", { k: "end" }); back.send("order", { k: "end" });
+  await expect.poll(() => [s.round, s.ships[at]], { timeout: 5000 }).toEqual([2, 1]);
 }, 15_000);
 
 test("you hear it when you go up on the leaderboard, and a match that the host stops is remembered", async () => {

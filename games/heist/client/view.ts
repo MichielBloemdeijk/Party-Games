@@ -9,13 +9,13 @@ import type { SkinDef } from "../../../core/shared/common.ts";
 import { gripSpot } from "../body.ts";
 import { BLOCK, HALF } from "../getaway.ts";
 import type { Ground } from "../ground.ts";
-import { CAMERA_WIDE, cameraAim, laserOn } from "../guards.ts";
+import { CAMERA_WIDE, cameraAim, guardSight, laserOn } from "../guards.ts";
 import { DOOR, LANE, onRoad, onWay, wayOut } from "../place.ts";
 import { CHASE, DIZZY, FLY, HELD, LOOK, type Fx, type Guard, type HeistState, type Loot, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { Beam, Cone, Glints, Puffs, Rays, puddle } from "./beams.ts";
 import { Building } from "./building.ts";
-import { BACK, Ride, policeCar, roofLights, seatsOf } from "./cars.ts";
+import { BACK, Ride, policeCar, roofLights } from "./cars.ts";
 import { Finale } from "./finale.ts";
 import { place as light } from "./glow.ts";
 import { filmed } from "./street.ts";
@@ -175,7 +175,7 @@ export class View {
     this.drawBlocks(loud && !this.fin, dt);
     this.drawLoot(state, content, pos, dt, wide);
     this.drawPeople(state, content, me, pos, dt);
-    this.drawGuards(state, content, ground, dt, dark, wide);
+    this.drawGuards(state, content, ground, dt, wide);
     this.drawBits(state, dt); this.opening(dt);
     if (!this.fin) this.drawPolice(state, ground, dt, loud, content);
     this.rays.step(dt); this.glints.step(dt); this.puffs.step(dt); puddle.uniforms.now.value = this.now;
@@ -195,6 +195,15 @@ export class View {
     this.rides.forEach((r, i) => {
       const c = state.cars[i];
       if (!c) return;
+      // Crews can grow or shrink before the alarm sets the final seat count.
+      if (r.car.seats !== c.seats) {
+        const car = new Ride(TEAM_COLORS[i + 1], i % 4, c.seats);
+        car.body.add(r.pile);
+        drop(r.car.obj);
+        this.scene.add(car.obj);
+        r.car = car;
+        r.crew = [];
+      }
       const k = Math.abs(c.s - r.s) > 5 ? 1 : 1 - Math.exp(-18 * dt), alarm = state.stage === "alarm" && state.phase === "playing";
       r.s += (c.s - r.s) * k; r.tilt += ((c.side - r.side) * 6 - r.tilt) * Math.min(1, dt * 8); r.side += (c.side - r.side) * k;
       const at = this.carAt(i), o = r.car.obj; o.visible = !this.fin || this.order.includes(i);
@@ -215,7 +224,7 @@ export class View {
       if (lead && r.car.tug === 0) { const v = (lead.y - at.y) * Math.cos(at.a) - (lead.x - at.x) * Math.sin(at.a); r.way = v >= 0 ? 1 : -1; }
       const now = [...state.players].filter(([, p]) => p.seat === i + 1).map(([id]) => id), n = r.car.seats;
       if (now.length !== r.crew.filter(Boolean).length || now.some((id) => !r.crew.includes(id))) { r.crew = Array.from({ length: n }, (_, q) => (now.includes(r.crew[q]) ? r.crew[q] : "")); for (const id of now) if (!r.crew.includes(id)) { const q = r.crew.indexOf(""); if (q >= 0) r.crew[q] = id; } }
-      if (c.who && lead) { const q = r.crew.indexOf(c.who), door = r.way > 0 ? n - 1 : 0; if (q >= 0 && q !== door) { [r.crew[q], r.crew[door]] = [r.crew[door], r.crew[q]]; } }
+      if (c.who && lead) { const q = r.crew.indexOf(c.who), door = r.way > 0 ? Math.min(n, 3) - 1 : 0; if (q >= 0 && q !== door) { [r.crew[q], r.crew[door]] = [r.crew[door], r.crew[q]]; } }
       r.car.tug = c.who && c.tug > 0 && alarm ? r.way : 0;
       r.car.show((q) => !!r.crew[q], alarm, this.now);
       r.car.step(dt, alarm ? 1 : 0, alarm ? 0.35 + 0.65 * Math.min(1, now.length / n) : state.stage === "door" ? 1 : 0, c.gone ? 1 : 0, r.tilt + (loud ? Math.sin(this.now * 31 + i) * 0.02 : 0) + r.car.tug * c.tug * 0.5);
@@ -288,7 +297,7 @@ export class View {
     if (!r || !c) return { ...at, h: 0 };
     const o = r.car.obj, facing = -o.rotation.y;
     if (p.seat) {
-      const q = Math.max(0, r.crew.indexOf(id)), to = seatsOf(r.car.seats)[Math.min(q, r.car.seats - 1)];
+      const q = Math.max(0, r.crew.indexOf(id)), to = r.car.places[q];
       if (a.as[0] !== "s") a.seat = [to[0], to[1]]; else { const k = Math.min(1, pose.dt * 9); a.seat[0] += (to[0] - a.seat[0]) * k; a.seat[1] += (to[1] - a.seat[1]) * k; }
       if (alarm && c.who === id && c.tug > 0) return pulled(r.car, a.seat, r.way, c.tug, r.jerk, pose);
       if (a.kick > 0) return boot(r.car, a.seat, a.kickSide, 1 - a.kick, pose);
@@ -299,7 +308,7 @@ export class View {
       else if (alarm && c.who && c.tug > 0.05) { pose.play = "laugh"; pose.face = "grin"; }
       else if (q === 0) { pose.play = "wheel"; const g = (z: number) => r.car.body.localToWorld(new THREE.Vector3(0.66, 1.08, a.seat[1] + z)); pose.left = g(-0.16); pose.right = g(0.16); pose.face = c.gone ? "grit" : p.belt > 0.35 ? "calm" : "wide"; }
       else pose.face = c.gone ? "grin" : p.belt > 0.35 ? "grin" : "wide";
-      return { x: w.x, y: w.z, aim: scene ? this.toCamera(facing) : facing, h: 0.5 };
+      return { x: w.x, y: w.z, aim: scene ? this.toCamera(facing) : facing, h: q < 3 ? 0.5 : 0.75 };
     }
     if (p.bumper) { const v = (p.y - o.position.z) * Math.cos(facing) - (p.x - o.position.x) * Math.sin(facing); a.seat[1] += (v - a.seat[1]) * Math.min(1, pose.dt * 12); return hangs(r.car, a.seat[1], this.now, pose); }
     if (!alarm) return { ...at, h: 0 };
@@ -383,7 +392,7 @@ export class View {
   point(at: { x: number; y: number; r: number; up?: number } | null): void { this.want.visible = this.point_.visible = !!at; if (at) { this.want.position.set(at.x, 0.05, at.y); this.want.scale.setScalar(at.r + Math.sin(this.now * 7) * 0.05); this.point_.position.set(at.x, (at.up ?? 1.4) + Math.abs(Math.sin(this.now * 5)) * 0.18, at.y); this.point_.rotation.y = this.now * 3; } }
   private dropActor(id: string, a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); this.actors.delete(id); }
 
-  private drawGuards(state: HeistState, content: Content, ground: Ground, dt: number, dark: boolean, wide: boolean): void {
+  private drawGuards(state: HeistState, content: Content, ground: Ground, dt: number, wide: boolean): void {
     while (this.watch.length < state.guards.length) {
       const g = state.guards[this.watch.length] as Guard, hero = new Hero("#39497f", GUARD_SKIN), cone = new Cone(1.05), mark = new THREE.Sprite();
       hero.wear(capModel()); mark.renderOrder = 8; this.scene.add(hero.obj, cone.obj, mark);
@@ -400,7 +409,7 @@ export class View {
       w.hero.obj.position.set(w.x, Math.sin(w.pop * Math.PI) * 0.3 * (g.mood === CHASE ? 1 : 0.4), w.y);
       w.hero.pose({ dt, speed: w.speed, aim: w.a, size: 1.1, flash: 0, body: "stand", ...(g.mood === DIZZY ? { spin: Math.sin(this.now * 5) * 0.8, lean: Math.sin(this.now * 7) * 0.3 } : { arms: "hold" as const, lean: g.mood === CHASE ? 0.24 : undefined }) });
       const R = content.world.main, sure = g.mood === CHASE ? 1 : g.sure;
-      if (w.cone.obj.visible) w.cone.set(ground, w.x + Math.cos(w.a) * 0.35, w.y + Math.sin(w.a) * 0.35, w.a, R.guardWide, R.guardSight * (dark ? 0.42 : 1), g.mood === CHASE ? "#ff3524" : g.mood === LOOK || sure > 0.15 ? "#ff9a1f" : "#ffe08a", g.mood === CHASE ? 1.25 : 0.85);
+      if (w.cone.obj.visible) w.cone.set(ground, w.x, w.y, w.a, R.guardWide, guardSight(R, state), g.mood === CHASE ? "#ff3524" : g.mood === LOOK || sure > 0.15 ? "#ff9a1f" : "#ffe08a", g.mood === CHASE ? 1.25 : 0.85);
       const text = g.mood === CHASE ? "!" : g.mood === LOOK || g.sure > 0.2 ? "?" : g.mood === DIZZY ? "★" : "";
       if (text && !gone) { w.mark.visible = true; w.mark.material = sign(text, g.mood === CHASE ? "#ff4a3a" : g.mood === DIZZY ? "#ffe066" : "#ffb52e"); w.mark.scale.setScalar((g.mood === CHASE ? 1.25 : 1) * (1 + w.pop * 0.8)); w.mark.position.set(w.x + (g.mood === DIZZY ? Math.cos(this.now * 6) * 0.4 : 0), 2.3 + Math.sin(this.now * 8) * 0.06, w.y + (g.mood === DIZZY ? Math.sin(this.now * 6) * 0.3 : 0)); }
       if (i < 24) this.torches.set(i, w.cone.obj.visible ? { x: w.x + Math.cos(w.a) * 0.55, y: 1.0, z: w.y + Math.sin(w.a) * 0.55, color: g.mood === CHASE ? "#ff6a4a" : "#fff0c0", size: 0.7, pool: 0 } : { x: 0, y: -90, z: 0, color: "#ffffff", size: 0.01, pool: 0 });
