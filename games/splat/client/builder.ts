@@ -121,7 +121,8 @@ export class Builder {
       put("paint", corrugated(w - 0.28, h - 0.2), u, y + h / 2, v + b * (Z - 0.02), color, b > 0 ? 0 : Math.PI);
       if (b < 0 || plain) put("paint", corrugated(d - 0.28, h - 0.2), u + b * (X - 0.02), y + h / 2, v, color, (b * Math.PI) / 2);
     }
-    put("paint", bevel(w - 0.06, 0.06, d - 0.06, 0.02), u, y + h - 0.031, v, light);
+    // The roof lies a bit lower than the frame around it: two faces at the same height flicker.
+    put("paint", bevel(w - 0.06, 0.06, d - 0.06, 0.02), u, y + h - 0.045, v, light);
     if (plain) return;
     // The doors.
     for (const b of [-1, 1]) {
@@ -164,7 +165,7 @@ export class Builder {
     const h = s.z1 - s.z0, along = s.w >= s.d, W = along ? s.w : s.d, D = along ? s.d : s.w, turn = along ? 0 : Math.PI / 2, at = (name: Stuff, g: THREE.BufferGeometry, p: number, y: number, q: number, c: string) => this.on(name, s, g, along ? p : q, y, along ? q : p, c, turn);
     if (step) { const n = Math.round(W / step); for (let i = 0; i < n; i++) at(top, bevel(W / n - 0.025, 0.1, D, 0.02), ((i + 0.5) / n - 0.5) * W, s.z1 - 0.05, 0, this.tone(color, (this.rnd() - 0.5) * 0.07)); }
     else at(top, bevel(W, 0.1, D - 0.16, 0.02), 0, s.z1 - 0.05, 0, color);
-    for (const b of [-1, 1]) at("paint", bevel(W, h - (step ? 0.1 : 0), 0.12, 0.02), 0, s.z0 + (h - (step ? 0.1 : 0)) / 2, b * (D / 2 - 0.06 - (step ? 0.12 : 0)), beam);
+    for (const b of [-1, 1]) at("paint", bevel(W, h - (step ? 0.1 : 0.012), 0.12, 0.02), 0, s.z0 + (h - (step ? 0.1 : 0.012)) / 2, b * (D / 2 - 0.06 - (step ? 0.12 : 0)), beam);
     const n = Math.max(1, Math.round(W / 1.4)); for (let i = 0; i <= n; i++) at("paint", bevel(0.1, h - 0.14, D - 0.3, 0.02), (i / n - 0.5) * (W - 0.12), s.z0 + (h - 0.14) / 2, 0, beam);
   }
   /** Loose pieces of rope or cable that hang between points. */

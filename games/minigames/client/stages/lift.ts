@@ -90,7 +90,7 @@ export class LiftStage extends Stage {
       const w = W - X0 - 0.2, x = s * (X0 + 0.2 + w / 2);
       add(bevel(w, HIGH - 0.3, 0.5, 0.05), paper("#2f6a68"), x, HIGH / 2, Z - 0.25); add(bevel(w, 1.5, 0.62, 0.05), dark, x, 0.75, Z - 0.22); add(bevel(w, 0.14, 0.76, 0.04), oak, x, 1.52, Z - 0.2); for (let i = 0; i < 7; i++) add(bevel(1.5, 0.95, 0.1, 0.05), oak, s * (X0 + 1.2 + i * 2), 0.72, Z + 0.11);
       // The door to the stairs, where everybody comes back.
-      const dx = s * (hx - 1.1); add(bevel(2.1, 3.5, 0.3, 0.08), oak, dx, 1.75, Z + 0.1); add(bevel(1.6, 3.1, 0.34, 0.04), mat("#1c1420"), dx, 1.6, Z + 0.12); for (let i = 0; i < 4; i++) add(bevel(1.5, 0.22, 0.3, 0.03), red, dx, 0.14 + i * 0.34, Z + 0.16 - i * 0.02); L.add({ x: dx, y: 2.9, z: Z + 0.7, color: "#ffb45a", size: 1.3, pool: 2.4, power: 0.55, floor: 0 });
+      const dx = s * (hx - 1.1); add(bevel(2.1, 3.5, 0.3, 0.08), oak, dx, 1.75, Z + 0.1); add(bevel(1.6, 3.1, 0.34, 0.04), mat("#1c1420"), dx, 1.6, Z + 0.12); for (let i = 0; i < 4; i++) add(bevel(1.5, 0.22, 0.3, 0.03), red, dx, 0.14 + i * 0.34, Z + 0.18 - i * 0.01); L.add({ x: dx, y: 2.9, z: Z + 0.7, color: "#ffb45a", size: 1.3, pool: 2.4, power: 0.55, floor: 0 });
       add(bevel(1.2, 0.34, 0.12, 0.04), mat("#ffe2a0", { glow: 1.3 }), dx, 3.75, Z + 0.22);
       // Lamps, and pictures that hang crooked.
       for (const q of [X0 + 0.9, hx + 1.2]) { add(puck(0.1, 0.3, 0.03, 12), brass, s * q, 3.1, Z + 0.2).rotation.x = 0.8; add(turned("cap", [[0.12, 0.42], [0.34, 0], [0.36, 0], [0.14, 0.44]], 20), mat("#ffcf86", { glow: 1.5, side: THREE.DoubleSide }), s * q, 3.15, Z + 0.45); L.add({ x: s * q, y: 3.3, z: Z + 0.7, color: "#ffb45a", size: 1.5, pool: 2.6, power: 0.55, floor: 0 }); }
