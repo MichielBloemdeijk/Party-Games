@@ -7,13 +7,13 @@ import { defaultContent } from "./library.ts";
 import { GolfState, IDLE, Player, STAGE, type Command, type Fx } from "./schema.ts";
 import type { Content } from "./spec.ts";
 
-interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched them last, and when. */ by: string; at: number; wasWet: boolean }
+interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched them last, and when. */ by: string; at: number; wasWet: boolean; /** When they became solid. */ solid: number }
 
 /** Points for the first one in, the second one, and so on. Whoever is not in gets nothing. */
 export const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1];
 /** A knock counts as the reason for this many seconds. */
 const BLAME = 4;
-/** When the calm start is over, balls that lie on top of each other part gently, for this many seconds. */
+/** Whoever becomes solid on top of somebody else parts gently from them, for this many seconds. */
 const PART = 1, PART_SPEED = 2;
 
 /** The hole that is being played, for the rules and for every page. */
@@ -28,8 +28,6 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   readonly rng: () => number;
   /** The last hole is over. */
   private finished = false;
-  /** Seconds since the calm start was over. */
-  private rough = 99;
   /** The holes of the last match that really began. */
   private lastHoles: string[] = [];
   protected emit: (fx: Fx) => void;
@@ -51,7 +49,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   active(p: Player): boolean { return p.alive && p.inGame && !p.sunk && p.wet <= 0; }
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
-  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? new Brain(this.rng()) : null, by: "", at: -99, wasWet: false }; }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? new Brain(this.rng()) : null, by: "", at: -99, wasWet: false, solid: -99 }; }
 
   // ---------------------------------------------------------------- holes
 
@@ -64,7 +62,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const many = Math.max(1, Math.floor(this.mode.holes));
     const drawn = all.length <= many ? all : all.map((id) => ({ id, luck: this.rng() + (this.lastHoles.includes(id) ? 1 : 0) })).sort((a, b) => a.luck - b.luck).slice(0, many).map((d) => d.id);
     s.course = all.filter((id) => drawn.includes(id)).join(",");
-    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0; s.calm = 0;
+    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0;
     this.finished = false;
     for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = 0; p.alive = false; }
   }
@@ -72,7 +70,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   /** The next hole. Whoever has the fewest points stands closest to the cup. */
   private nextHole(): void {
     const s = this.state;
-    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0; s.calm = 0;
+    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0;
     const order = [...s.players].filter(([, p]) => p.inGame).sort(([, a], [, b]) => a.kos - b.kos);
     for (const [, p] of order) p.alive = false;
     for (const [id] of order) this.spawn(id);
@@ -85,7 +83,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     // On the first hole luck decides who stands in front.
     const at = (this.state.hole ? free[0] : free[Math.floor(this.rng() * Math.min(free.length, 12))]) ?? this.hole.tees[0];
     Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, t: this.state.clock, shots: 0, wet: 0, sunk: false, came: 0, got: 0, alive: true });
-    m.by = ""; m.at = -99; m.wasWet = false;
+    m.by = ""; m.at = m.solid = -99; m.wasWet = false; p.ghost = this.mode.ghostShots > 0;
     m.brain?.reset();
     this.equip(p, m.nextClass);
   }
@@ -112,7 +110,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
       if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, dt), dt);
     }
     if (!this.frozen) {
-      if (s.calm > 0) { s.calm = Math.max(0, s.calm - dt); this.rough = 0; } else { this.contacts(dt); this.rough += dt; }
+      for (const [id, p] of s.players) if (p.ghost && p.shots >= this.mode.ghostShots && lies(p, this.rules)) { p.ghost = false; this.meta.get(id)!.solid = s.clock; }
+      this.contacts(dt);
       this.arrivals();
     }
     this.stepHole(dt);
@@ -120,11 +119,11 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   }
 
   private contacts(dt: number): void {
-    const all = [...this.state.players].filter(([, p]) => this.active(p)), R = this.rules, wide = R.radius * 2;
+    const all = [...this.state.players].filter(([, p]) => this.active(p) && !p.ghost), R = this.rules, wide = R.radius * 2;
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const [ida, a] = all[i], [idb, b] = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
       if (d >= wide) continue;
-      if (this.rough < PART && d < wide * 0.75 && Math.hypot(a.vx - b.vx, a.vy - b.vy) < 1) {
+      if (this.state.clock - Math.max(this.meta.get(ida)!.solid, this.meta.get(idb)!.solid) < PART && d < wide * 0.75 && Math.hypot(a.vx - b.vx, a.vy - b.vy) < 1) {
         const x = d > 0.01 ? dx / d : 1, y = d > 0.01 ? dy / d : 0, far = PART_SPEED * dt;
         a.x -= x * far; a.y -= y * far; b.x += x * far; b.y += y * far;
         continue;
@@ -170,7 +169,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
       s.stage = STAGE.over; s.left = mode.pause;
       if (s.hole === this.holes - 1) this.settle();
     } else if (s.left <= 0) {
-      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; s.calm = mode.calm; this.lastHoles = s.course.split(","); }
+      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; this.lastHoles = s.course.split(","); }
       else if (s.hole < this.holes - 1) this.nextHole();
       else this.finished = true;
     }

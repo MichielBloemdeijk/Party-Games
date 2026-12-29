@@ -15,6 +15,7 @@ export const Player = schema({
   bx: t.float64().default(0), // where they were hit from
   by: t.float64().default(0),
   // Only from the server
+  ghost: t.boolean().default(false), // nobody can bump them yet: their first shot is not over
   came: t.uint8().default(0), // in which place they got in on this hole. 0 = not yet
   got: t.uint8().default(0), // points for this hole
   firsts: t.uint8().default(0), // how many holes they won
@@ -35,7 +36,6 @@ export const GolfState = schema({
   hole: t.uint8().default(0), // which of those
   stage: t.uint8().default(0),
   left: t.float32().default(0), // seconds left of this stage
-  calm: t.float32().default(0), // seconds left in which balls roll through each other
   clock: t.float64().default(0), // for everything that moves by itself
 }, "GolfState");
 export type GolfState = SchemaType<typeof GolfState>;

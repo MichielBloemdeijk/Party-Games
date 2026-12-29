@@ -36,7 +36,7 @@ export class PracticeSim extends GolfSim {
       const { cup } = this.hole, off = (q: Point) => Math.abs(Math.hypot(q.x - cup.x, q.y - cup.y) - wanted(id)) + (id === me ? Math.abs(q.x - cup.x) * 0.3 - (q.y > cup.y ? 1 : 0) : 0);
       const at = free.sort((a, b) => off(a) - off(b))[0] ?? this.hole.tees[0];
       taken.push(at);
-      Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, shots: 0, wet: 0, sunk: false, came: 0 });
+      Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, shots: 0, wet: 0, sunk: false, came: 0, ghost: false });
     }
   }
   /** Dry grass from which you can see the cup. */

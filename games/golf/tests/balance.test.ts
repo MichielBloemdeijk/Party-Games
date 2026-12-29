@@ -19,7 +19,7 @@ describe("the balance of Rush", () => {
     for (const r of rounds(30, () => people(4, [{ plays: "person", skill: "good" }, { plays: "person", skill: "weak" }]))) for (const h of r.holes) { sum[0] += h[0].got; sum[1] += h[1].got; }
     expect(sum[0]).toBeGreaterThan(sum[1] * 1.15);
   }, 60_000);
-  it.each(["still", "full", "soft", "straight", "patient", "hasty", "masher", "hunter", "behind"])("one idea is not enough: %s", (plays) => {
+  it.each(["still", "full", "soft", "straight", "patient", "hasty", "masher", "hunter", "lurker", "behind"])("one idea is not enough: %s", (plays) => {
     // Points say more than wins after so few matches. 1 is as much as everybody else.
     let mine = 0, all = 0;
     for (const r of rounds(24, () => people(4, [{ plays, skill: "normal" }]))) for (const h of r.holes) { mine += h[0].got; all += h.reduce((v, p) => v + p.got, 0) / 4; }

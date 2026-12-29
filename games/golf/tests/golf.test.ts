@@ -92,21 +92,24 @@ describe("a match of Rush", () => {
     for (let i = 0; i < 5; i++) { sim.apply("ann", shot, DT); sim.tick(DT); }
     expect(p.shots).toBe(1); expect(fx.filter((f) => f.k === "hit")).toHaveLength(1);
   });
-  it("lets balls through each other at the start of a hole, and then parts them gently", () => {
+  it("makes you a ghost until your first shot is over, and then parts balls gently", () => {
     const { sim, fx } = match(1, 0); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob"); sim.startMatch(); while (sim.frozen) sim.tick(DT);
-    const a = sim.state.players.get("ann")!, b = sim.state.players.get("bob")!, tee = sim.hole.tees[0]; Object.assign(a, { x: tee.x, y: tee.y }); Object.assign(b, { x: tee.x, y: tee.y });
-    const step = () => { sim.apply("ann", IDLE, DT); sim.apply("bob", IDLE, DT); sim.tick(DT); };
-    while (sim.state.calm > 0) step();
-    expect(sim.state.left).toBeCloseTo(sim.mode.holeTime - 5, 0); expect([b.x, b.y]).toEqual([a.x, a.y]);
+    const a = sim.state.players.get("ann")!, b = sim.state.players.get("bob")!, step = (shot = IDLE) => { sim.apply("ann", shot, DT); sim.apply("bob", shot, DT); sim.tick(DT); };
+    Object.assign(b, { x: a.x, y: a.y });
+    // However long you wait, nobody pushes you off the tee.
+    for (let i = 0; i < 60 * 8; i++) step(); expect(a.ghost && b.ghost).toBe(true); expect([b.x, b.y]).toEqual([a.x, a.y]);
+    step({ aim: -Math.PI / 2, power: 0.2, hit: true }); expect(a.ghost).toBe(true);
+    for (let i = 0; i < 60 * 5 && a.ghost; i++) step(); expect(a.ghost || b.ghost).toBe(false); expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.2);
     let far = 0; for (let i = 0; i < 90; i++) { step(); far = Math.max(far, Math.hypot(a.vx, a.vy)); }
-    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(R.radius * 2 - 0.01); expect(far).toBeLessThan(1); expect(fx.filter((f) => f.k === "knock")).toHaveLength(0);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(R.radius * 2 - 0.01); expect(far).toBeLessThan(1.3); expect(fx.filter((f) => f.k === "knock")).toHaveLength(0);
+    // The next hole begins as a ghost again.
+    a.sunk = b.sunk = true; while (sim.state.hole === 0) step(); expect(a.ghost).toBe(true);
   });
   it("says who knocked somebody into the water", () => {
     const { sim, fx } = match(1, 0); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob");
     sim.content.holes = { x: { name: "x", map: "......O\n......~\nTTTTTT~" } }; sim.content.levels = { x: { ...sim.content.levels.garden, holes: "x" } }; sim.contentChanged(); sim.startMatch();
     while (sim.frozen) sim.tick(DT);
-    while (sim.state.calm > 0) { sim.apply("ann", IDLE, DT); sim.apply("bob", IDLE, DT); sim.tick(DT); }
-    const a = sim.state.players.get("ann")!, b = sim.state.players.get("bob")!; Object.assign(a, { x: 7, y: 5 }); Object.assign(b, { x: 10, y: 5, bx: 10, by: 5 });
+    const a = sim.state.players.get("ann")!, b = sim.state.players.get("bob")!; Object.assign(a, { x: 7, y: 5, ghost: false }); Object.assign(b, { x: 10, y: 5, bx: 10, by: 5, ghost: false });
     sim.apply("ann", { aim: 0, power: 0.7, hit: true }, DT);
     for (let i = 0; i < 90; i++) { sim.apply("ann", IDLE, DT); sim.apply("bob", IDLE, DT); sim.tick(DT); }
     expect(fx.find((f) => f.k === "splash" && f.id === "bob")).toMatchObject({ by: "ann" }); expect(b.falls).toBe(1);
