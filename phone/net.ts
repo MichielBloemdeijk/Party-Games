@@ -9,7 +9,7 @@ import { readBook, writeBook, type Book } from "./book.ts";
 
 const q = new URLSearchParams(location.search), hosting = q.has("host"), joining = q.get("join") ?? "";
 const RealSocket = window.WebSocket, realFetch = window.fetch.bind(window);
-const OURS = /^\/(play\/|(games|achievements|boards|practised|player|results)$)/;
+const OURS = /^\/(play\/|(games|achievements|boards|practised|player|results|loot)$)/;
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const random = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => LETTERS[b % 32]).join("");
 

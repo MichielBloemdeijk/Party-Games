@@ -93,6 +93,8 @@ function connect(from: number) {
       return [200, { when: readWhen(WHEN), yours: !from, games: {} }];
     }
     if (pathname === "/player") { const p = me && books.find(me); return p ? [200, p] : [404, {}]; }
+    // Bags and loot boxes are on the ship, which is not here yet.
+    if (pathname === "/loot") return [200, null];
     if (pathname === "/results") return [200, books.results(20)];
     if (pathname === "/achievements" || pathname === "/boards") {
       const all = await everything();
