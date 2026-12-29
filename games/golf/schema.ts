@@ -72,7 +72,8 @@ export const IDLE: Required<Command> = { aim: 0, power: 0, hit: false, use: fals
 export type Fx =
   | { k: "hit"; id: string; x: number; y: number; a: number; power: number }
   /** The ball of `id` ran into something. */
-  | { k: "wall" | "bumper" | "pipe" | "boost"; id: string; x: number; y: number; power: number }
+  | { k: "wall" | "pipe" | "boost"; id: string; x: number; y: number; power: number }
+  | { k: "bumper"; id: string; x: number; y: number; power: number }
   /** Two balls. `by` was the faster one. */
   | { k: "knock"; id: string; by: string; x: number; y: number; power: number }
   /** `by` knocked them in, or is "". */

@@ -78,7 +78,7 @@ export class Hud {
       const now = `${state.hole} ${state.stage}`;
       if (now !== this.seen) {
         this.seen = now; const last = state.hole === holes.length - 1;
-        if ((state.stage === STAGE.look || state.stage === STAGE.place) && state.hole) this.kit.call(last ? "Last hole!" : `Hole ${state.hole + 1}`, { small: last && mode.lastWorth > 1 ? `Counts ${mode.lastWorth === 2 ? "double" : `${mode.lastWorth} times`}` : content.holes[holes[state.hole]]?.name ?? "", seconds: state.stage === STAGE.place ? 1.1 : 1.8 });
+        if ((state.stage === STAGE.look || state.stage === STAGE.place) && state.hole) this.kit.call(last ? "Last hole!" : `Hole ${state.hole + 1}${holes.length > 3 ? ` of ${holes.length}` : ""}`, { small: last && mode.lastWorth > 1 ? `Counts ${mode.lastWorth === 2 ? "double" : `${mode.lastWorth} times`}` : content.holes[holes[state.hole]]?.name ?? "", seconds: state.stage === STAGE.place ? 1.1 : 1.8 });
         if (state.stage === STAGE.play && (state.hole || mode.placeTime > 0)) this.kit.call("Go!", { seconds: 0.8 });
       }
     } else this.seen = "";

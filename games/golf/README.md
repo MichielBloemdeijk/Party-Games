@@ -6,7 +6,7 @@ Crazy minigolf in which everybody plays the same hole at the same time. You stan
 
 Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
 
-There are two modes: **Rush** and **Sabotage**.
+There are three modes: **Rush**, **Grand Tour** and **Sabotage**.
 
 **Rush**
 
@@ -18,6 +18,12 @@ There are two modes: **Rush** and **Sabotage**.
 - **A tie** goes to whoever won the most holes, and then to whoever got further on the last one.
 
 - **Presents** lie on the grass, see [Power-ups](#power-ups).
+
+**Grand Tour**
+
+A long Rush. It plays every hole of the course (about 2.5 to 3 minutes), or nine in **All Over the Place** (about 5). That place has the holes of all courses, every hole keeps the look of its own course, and Rush and Sabotage can be played there too. The last hole counts triple, so whoever is behind still has a chance.
+
+**In Party and War** you play a short Rush: three holes of 40 seconds at most, and 15 once somebody is in. Together that takes about 75 seconds.
 
 **Sabotage**
 
@@ -35,6 +41,8 @@ There are two modes: **Rush** and **Sabotage**.
 | Boost | Shoots balls the way it points |
 | Wall | Stands in the way |
 | Block | Slides there and back |
+
+**On TV.** `/golf?watch` follows whoever has something going on. After a match you can watch the best moment again: a hole in one, a knock into the water, or a knock that helped somebody in.
 
 **Practice.** The first time, you lie in sight of the cup and putt it in. Then you start again a little further away, and the bots play along. Nothing of it counts.
 
@@ -120,6 +128,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `powers.ts` says where presents lie, what comes out and whom it hits. What a power-up does to a rolling ball is in `ball.ts`, and until when is in the state of the player, so your own browser, the dotted line and the bots know it too. The server decides who gets a present and who is hit.
 - `arena.ts` plays matches without a screen, for `npm run arena golf`. `npx tsx games/golf/balance.ts` uses it to answer the questions in [Balance](#balance).
 - `things.ts` is what people put down in Sabotage: what there is, where it fits, and `holeWith`, which adds it to a hole as lines of text. So the ball, the bots and the dotted line know nothing about people placing things. What moves stays a whole ball away from everything hard, so it squeezes nobody. The way to the cup is looked for as if everything that moves is everywhere at once.
+- `tour.ts` mixes the holes of courses for a level with `mixed`, and says of which course a hole has its look. Use `levelNow` for anything that you see of a course, not `content.levels[state.level]`.
 - `sabotage.ts` keeps what everybody chose until all may see it. You send it with your input, and only you hear your three things (the message `hand`). Then it goes into `state.things`, with the id of whoever put it there.
 - After one shot, boosts and bumpers throw a ball at most six times on a hole with things on it, so it always comes to rest.
 - `practice.ts` is the lesson before the first match.

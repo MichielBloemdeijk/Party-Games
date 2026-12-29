@@ -22,7 +22,7 @@ const SCENES: Record<string, Scene> = {
   cover: { level: "garden", hole: "garden-mill", at: [0.6, 3.6, 8.2], to: [-0.1, 1.5, -1.4], who: [] },
   "rounds/rush": { ...LOW, level: "garden", hole: "garden-pond", rush: true, who: [[-0.7, 1.7], [0.9, 3], [-2.1, 3.3], [2.7, 4], [-3.6, 4.6]] },
   "rounds/sabotage": { ...LOW, level: "castle", hole: "castle-hill", who: [[-1.9, 1.2], [1.7, 1.5], [-0.8, -2.2]], things: [{ kind: "fan", x: -3.9, y: 1.4, turn: 0 }, { kind: "mill", x: 4.4, y: 0.6, turn: 0 }, { kind: "bumper", x: 2.4, y: -2.8, turn: 0 }] },
-  "rounds/tour": { ...LEFT, to: [0.2, 1.1, -1.4], level: "pirates", hole: "pirate-treasure", rush: true, who: [[-0.8, 1.6], [1.3, 2.4], [-2.4, 2.6], [0.4, 4], [3.2, 3.6]] },
+  "rounds/tour": { ...LOW, level: "jungle", hole: "jungle-drums", rush: true, who: [[-0.9, 1.9], [1.1, 2.6], [-2.4, 3.4], [2.6, 3.8], [0.2, 4.4]] },
   "places/garden": { ...LOW, level: "garden", hole: "garden-mill" },
   "places/fair": { ...LOW, ...LEFT, who: PAIR, level: "fair", hole: "fair-carousel" },
   "places/snow": { ...LOW, who: PAIR, level: "snow", hole: "snow-curling" },

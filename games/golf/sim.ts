@@ -1,3 +1,4 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { lies, speedOf, stepBall, type Bump } from "./ball.ts";
@@ -37,6 +38,15 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   private sabotage: Sabotage;
   /** When each present is back. */
   private back: number[] = [];
+
+  readonly law: LawHooks = {
+    push: () => 0,
+    rank: (id) => { const p = this.state.players.get(id); return p ? [p.kos, p.firsts] : [0]; },
+    left: () => (this.state.hole < this.holes - 1 ? Infinity : this.state.left),
+    calm: () => this.state.stage === STAGE.play,
+    // They keep the place that the water brings them back to: that was a good one, and where the other rolls now may not be.
+    free: (id) => { const p = this.state.players.get(id); return !!p && !p.sunk && !p.ghost && p.wet <= 0; },
+  };
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number; tell?: (id: string, type: string, data: unknown) => void } = {}) {
     super();

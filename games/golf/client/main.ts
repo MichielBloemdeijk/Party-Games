@@ -8,6 +8,7 @@ import { Menu } from "../../../core/client/menu.ts";
 import { tune } from "../../../core/client/menu-sounds.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, lawsNow, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { lies, stepBall, type Ball } from "../ball.ts";
@@ -20,6 +21,7 @@ import { IDLE, Input, PREDICTED, STAGE, type Command, type Fx, type GolfState, t
 import { holeOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { Controls } from "./controls.ts";
+import { highlight } from "./highlight.ts";
 import { Hud, rulesText } from "./hud.ts";
 import { levelMap, modeMap } from "./map.ts";
 import { GolfMusic } from "./music.ts";
@@ -55,7 +57,9 @@ function happened(f: Fx, s: GolfState): void {
   hud.event(f, me);
   placer.event(f, s, me);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });
+const replay = new Replay<Fx, GolfState>(highlight, me);
+session.onResume(replay.clear);
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
@@ -128,6 +132,7 @@ function frame(now: number): void {
   menu.update(state, content!, me);
   const pull = busy || self.sunk ? null : controls.pull;
   view.update(shown, settings, me, pos, pull, ready, shown.clock, dt, state.phase === "lobby" || !real.inGame);
+  replay.frame(state, view.camera, view.renderer);
   hud.update(shown, settings, me, view, pos, ready, controls.touch, !!pull, dt);
 }
 requestAnimationFrame(frame);

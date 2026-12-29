@@ -92,7 +92,7 @@ There is one order everywhere: whoever the game gives `place` in a single round,
 
 When something worth a second look happens, **Replay** appears on the results screen. Tap it to watch the lead-up and the hit again at half speed. The small white mark shows when the hit lands. Tap **Skip** or press Escape to return. You can play it again while the results last. The next round always starts on time.
 
-Crumble, Splat, Elastic, Breach, Two Seats, Whoosh, Mind the Giraffe, Who Pressed STOP?!, the minigames and the races and battles between ships can pick highlights. The game favours moments that involve you. A shot from across the map, a whole group going over the edge or a goose at the wheel takes priority over a routine hit. Replays stay in this tab. They disappear when you hide the tab, reconnect or start the next round. Practice and rounds with the lights out are skipped.
+Crumble, Splat, Elastic, Breach, Two Seats, Whoosh, Mind the Giraffe, Who Pressed STOP?!, Fore!, the minigames and the races and battles between ships can pick highlights. The game favours moments that involve you. A shot from across the map, a whole group going over the edge or a goose at the wheel takes priority over a routine hit. Replays stay in this tab. They disappear when you hide the tab, reconnect or start the next round. Practice and rounds with the lights out are skipped.
 
 ### Adding a highlight
 
