@@ -39,11 +39,13 @@ export class RoundTrip<L extends string = string> {
     this.now = { id, room: "", game, laws, seconds, ...(stake && { stake }) };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */
-  ask(people: RoundPlayer[], bots: RoundPlayer[]): void {
+  ask(people: RoundPlayer[], bots: RoundPlayer[], pick?: { mode?: string; level?: string }): void {
     this.asked = true;
-    const { id, game, laws, seconds, stake } = this.now!, m = this.modeOf(game), [folder, mode] = game.split("/");
+    const { id, game, laws, seconds, stake } = this.now!, m = this.modeOf(game), [folder, base] = game.split("/");
     if (!this.send || !m) return this.roll([...people, ...bots].map((p) => p.id));
-    this.send({ id, game: folder, mode, level: m.levels?.[Math.floor(this.rng() * m.levels.length)], seconds, laws, written: this.written, people, bots, ...(stake && { stake }) });
+    const mode = pick?.mode ?? base, required = pick && m.tournament?.modes?.[mode]?.level;
+    const level = required ?? pick?.level ?? m.levels?.[Math.floor(this.rng() * m.levels.length)];
+    this.send({ id, game: folder, mode, ...(mode !== base && { variantOf: base }), level, seconds, laws, written: this.written, people, bots, ...(stake && { stake }) });
   }
   /** An answer came in. `knows` says who takes part. */
   hear(r: RoundReport, knows: (id: string) => boolean, everybody: () => string[]): boolean {

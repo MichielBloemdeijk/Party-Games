@@ -4,6 +4,25 @@ import type { GameDef } from "../core/shared/game.ts";
 import { LIVE } from "../core/shared/lawbook.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult } from "../core/shared/result.ts";
+import type { RoundOrder } from "../core/shared/round.ts";
+import { RoundTrip } from "../core/shared/trip.ts";
+
+test("scheduled variants do not change the pool or the next random round", () => {
+  const orders: RoundOrder[] = [];
+  const trip = new RoundTrip(() => 0, (o) => orders.push(o), { car: { spin: {
+    name: "Spin", laws: [], levels: ["a", "b"], tournament: { modes: { derby: { name: "Derby", about: "Bump", level: "c" } } },
+  } } });
+  expect(trip.games).toEqual(["car/spin"]);
+  trip.plan("x", "car/spin", [], 90);
+  trip.ask([], [], { level: "b" });
+  trip.plan("y", "car/spin", [], 30);
+  trip.ask([], [], { mode: "derby" });
+  trip.plan("z", "car/spin", [], 15);
+  trip.ask([], []);
+  expect(orders.map((o) => [o.mode, o.level, o.seconds, o.variantOf])).toEqual([
+    ["spin", "b", 90, undefined], ["derby", "c", 30, "spin"], ["spin", "a", 15, undefined],
+  ]);
+});
 
 // The rounds that games offer to the war and the party, without a server. How one game asks another for a round is in rounds.test.ts.
 test("game.json only offers modes and laws that exist", async () => {
@@ -13,6 +32,17 @@ test("game.json only offers modes and laws that exist", async () => {
     expect(Object.keys(content.modes)).toContain(mode);
     for (const k of Object.keys(m.set ?? {})) expect(Object.keys(content.modes[mode])).toContain(k);
     for (const l of m.levels ?? []) expect(Object.keys(content.levels)).toContain(l);
+    const menu = m.tournament;
+    if (menu?.modes) expect(Object.keys(menu.modes)).toContain(mode);
+    for (const [level, name] of Object.entries(menu?.maps ?? {})) expect(content.levels[level]?.name).toBe(name);
+    for (const [key, variant] of Object.entries(menu?.modes ?? {})) {
+      const option = content.modes[key];
+      expect(option?.name, id + "/" + key).toBe(variant.name);
+      expect(option.winBy).not.toBe("none");
+      if (variant.teams) expect(option.teams).toBe(variant.teams);
+      if (variant.level) expect(content.levels[variant.level]).toBeDefined();
+      for (const field of Object.keys(variant.set ?? m.set ?? {})) expect(Object.hasOwn(option, field)).toBe(true);
+    }
     for (const law of m.laws) {
       if (page.includes(law)) continue;
       const before = JSON.stringify(content);
