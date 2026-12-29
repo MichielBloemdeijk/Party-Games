@@ -3,6 +3,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 import { gunKind } from "../../../core/client/look.ts";
 import { portraits } from "./stage-light.ts";
@@ -31,9 +32,12 @@ const CARDS = ["#ffb02e", "#ff5a4a", "#33c8e8", "#b05cff", "#4ccf5a", "#ff6ac0"]
 
 interface Card { id: string; root: HTMLButtonElement; pic: HTMLElement; body: Fighter; stand: THREE.Mesh; scene: THREE.Scene; spin: number; hop: number }
 
-/** The screen where you choose your fighter: everybody big, alive and with their weapon, and three strengths that you see at a glance. */
+/**
+ * The screen where you choose your fighter: everybody big, alive and with their weapon, and three strengths that you see at a glance.
+ * It is a "pane", so the menu takes a controller through it: "next" is what is chosen first, and "close" is what the button for back presses.
+ */
 export class Select {
-  readonly root = el("div", { id: "select", hidden: true });
+  readonly root = el("div", { id: "select", className: "pane", hidden: true });
   /** For the menu: who you are now, and the way to this screen. */
   readonly button = el("button", { className: "fighter", type: "button" }, el("i", {}, sign("swap")), el("b"), el("span", {}, "Change fighter"));
   private title = el("h1");
@@ -47,10 +51,10 @@ export class Select {
   private canvas = el("canvas"); private row = el("div", { className: "cards" }); private renderer: THREE.WebGLRenderer | null = null; private camera = new THREE.PerspectiveCamera(26, 1, 0.1, 30);
   private cards: Card[] = []; private key = ""; private pick: (id: string) => void; private last = 0; private now = "";
   constructor(pick: (id: string) => void) {
-    this.pick = pick; const done = el("button", { className: "ok", type: "button", onclick: () => { this.open = false; } }, "Ready!");
+    this.pick = pick; const done = el("button", { className: "ok close", type: "button", onclick: () => { this.open = false; } }, "Ready!");
     this.root.append(el("div", { className: "rays" }), this.title, el("div", { className: "field" }, this.canvas, this.row), done); document.body.append(this.root);
     this.button.addEventListener("click", () => { this.open = true; });
-    addEventListener("keydown", (e) => { if (this.open && /^(Escape|Enter|Space|KeyC)$/.test(e.code)) { e.stopImmediatePropagation(); e.preventDefault(); this.open = false; } }, true);
+    addEventListener("keydown", (e) => { if (this.open && /^(Escape|Enter|Space|KeyC)$/.test(e.code)) { e.stopImmediatePropagation(); e.preventDefault(); const c = /^(Enter|Space)$/.test(e.code) && this.cards.find((v) => v.root === document.activeElement); if (c && c.id !== this.now) this.choose(c.id); else this.open = false; } }, true);
     this.camera.position.set(0, 1.3, 4.7); this.camera.lookAt(0, 0.98, 0);
   }
   /** Seconds left to choose, when a match is waiting for it, and how many there were. */
@@ -78,7 +82,7 @@ export class Select {
       this.empty(); this.key = key; this.row.style.setProperty("--n", String(all.length));
       all.forEach(([id, c], i) => {
         const [...v] = strengths(c, content, race), pic = el("div", { className: "pic" }), scene = new THREE.Scene(), body = fighter(color, skin, gunKind(content.weapons[c.primary]), content.weapons[c.primary]?.color), tint = CARDS[i % CARDS.length];
-        const root = el("button", { type: "button", className: "card", tip: { name: c.name, stats: STATS.map(([name], k) => `${name} ${v[k]}/5`).join(" · "), text: trick(c, content, health) }, onclick: () => this.choose(id) }, pic, el("div", { className: "words" }, el("b", {}, c.name), el("em", {}, trick(c, content, health)), ...STATS.map(([name, s], k) => { const bar = el("div", { className: "stat", tip: `${name} · ${v[k]} out of 5` }, sign(s), el("span", {}, name), el("u")); bar.style.setProperty("--v", String(v[k])); return bar; })), el("kbd", {}, String(i + 1)));
+        const root = el("button", { type: "button", className: "card", tip: { name: c.name, stats: STATS.map(([name], k) => `${name} ${v[k]}/5`).join(" · "), text: trick(c, content, health) }, onclick: () => { if (padOn() && id === this.now) this.open = false; else this.choose(id); } }, pic, el("div", { className: "words" }, el("b", {}, c.name), el("em", {}, trick(c, content, health)), ...STATS.map(([name, s], k) => { const bar = el("div", { className: "stat", tip: `${name} · ${v[k]} out of 5` }, sign(s), el("span", {}, name), el("u")); bar.style.setProperty("--v", String(v[k])); return bar; })), el("kbd", {}, String(i + 1)));
         root.style.setProperty("--c", tint); root.style.setProperty("--i", String(i)); this.row.append(root);
         const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.9, 0.18, 48), new THREE.MeshStandardMaterial({ color: "#2a3160", emissive: tint, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.3 })); stand.position.y = -0.09; portraits(scene, tint); scene.add(body.obj, stand);
         this.cards.push({ id, root, pic, body, stand, scene, spin: Math.random() * 6, hop: 0 });
@@ -89,7 +93,7 @@ export class Select {
     if (selected !== this.now) { this.now = selected; const c = this.cards.find((v) => v.id === selected); if (c) { c.hop = 1; c.body.act("shot"); } }
     R.setScissor(0, 0, w, h); R.setViewport(0, 0, w, h); R.setClearColor(0, 0); R.clear();
     for (const c of this.cards) {
-      const on = c.id === selected, at = c.pic.getBoundingClientRect(), C = content.classes[c.id]; c.root.classList.toggle("on", on); if (c.root.ariaPressed !== String(on)) c.root.ariaPressed = String(on); if (!at.width || !C) continue;
+      const on = c.id === selected, at = c.pic.getBoundingClientRect(), C = content.classes[c.id]; c.root.classList.toggle("on", on); c.root.classList.toggle("next", on); if (c.root.ariaPressed !== String(on)) c.root.ariaPressed = String(on); if (!at.width || !C) continue;
       c.spin += dt; c.hop = Math.max(0, c.hop - dt * 2.4); const jump = Math.sin(c.hop * Math.PI) * 0.16, y = box.bottom - at.bottom;
       // A three-quarter view keeps the longest barrels inside their cards.
       const heavy = c.body.kind === "minigun" || c.body.kind === "launcher";

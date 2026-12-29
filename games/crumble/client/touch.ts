@@ -96,6 +96,7 @@ export class Touch {
     addEventListener("pointercancel", (e) => end(e, true));
     addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") this.set(false); else this.enable(e); }, true);
     addEventListener("keydown", (e) => { if (/^(Key[WASD]|Arrow)/.test(e.code) && !(e.target as HTMLElement).matches?.("input, textarea")) this.set(false); });
+    addEventListener("pad-on", () => this.set(false));
     addEventListener("blur", () => this.release());
     if (matchMedia("(pointer: coarse)").matches) this.set(true);
   }
