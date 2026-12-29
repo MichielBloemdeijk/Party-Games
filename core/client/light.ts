@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { software } from "./device.ts";
 import type { Mood } from "./film.ts";
-import { airLight, clock, edgeLight } from "./shade.ts";
+import { SKY_LIGHT, airLight, clock, edgeLight, noiseUniform } from "./shade.ts";
 
 /** All colours of one kind of light, so that lamp, air and sky belong together. Change a copy for your own scene: `{ ...LOOKS.dusk, haze: "#ff9a6b" }`. */
 export interface Look {
@@ -59,7 +59,7 @@ export class Rig {
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, look: Look = LOOKS.day, reach = 16) {
     this.renderer = renderer; this.scene = scene; this.look = look;
-    const s = this.key.shadow; s.bias = -0.0004; s.normalBias = 0.035; s.radius = 1.3;
+    const s = this.key.shadow; s.bias = -0.00023; s.radius = 1.3;
     scene.add(this.key, this.key.target, this.fill, this.back);
     if (!software) {
       renderer.domElement.addEventListener("webglcontextlost", this.release);
@@ -73,7 +73,8 @@ export class Rig {
     this.key.color.set(look.key); this.key.intensity = look.power;
     this.fill.color.set(look.sky); this.fill.groundColor.set(look.ground); this.fill.intensity = look.fill * (software ? 1.5 : 1);
     this.way.set(...look.from).normalize();
-    this.back.color.set(look.edge); this.back.intensity = look.edgePower * 0.35; this.back.position.set(-this.way.x, 0.45, -this.way.z || -0.6).multiplyScalar(10);
+    this.back.color.set(look.edge); this.back.intensity = look.edgePower * (software ? 0.35 : 0.5);
+    this.back.position.set(-this.way.x, software ? 0.45 : 0.3, -this.way.z || -0.6).multiplyScalar(10);
     edgeLight.from.value.set(-this.way.x * 0.7, 0.75, -Math.abs(this.way.z) - 0.5).normalize();
     edgeLight.color.value.set(look.edge).multiplyScalar(look.edgePower);
     // Half from the key light and half from the sky, against a sunny day.
@@ -99,6 +100,8 @@ export class Rig {
     if (reach !== this.reach) { this.reach = reach; c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = reach * 5; c.updateProjectionMatrix(); }
     // Move in whole points of the shadow, otherwise its edges crawl.
     const step = (reach * 2) / this.key.shadow.mapSize.x, u = a.dot(this.x), v = a.dot(this.y);
+    // About one shadow texel keeps feet planted, even when the camera comes close.
+    this.key.shadow.normalBias = THREE.MathUtils.clamp(step * 1.15, 0.012, 0.04);
     a.addScaledVector(this.x, Math.round(u / step) * step - u).addScaledVector(this.y, Math.round(v / step) * step - v);
     this.key.target.position.copy(a); this.key.position.copy(a).addScaledVector(this.way, reach * 2.4);
     this.key.target.updateMatrixWorld();
@@ -108,13 +111,25 @@ export class Rig {
 
   private reflect(l: Look): void {
     const scene = new THREE.Scene(), box = new THREE.SphereGeometry(10, 32, 20), c = (v: string) => ({ value: new THREE.Color(v) });
-    const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { top: c(l.top), mid: c(l.mid), horizon: c(l.horizon), low: c(l.ground), sun: c(l.key), way: { value: new THREE.Vector3(...l.from).normalize() } },
+    const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: {
+      top: c(l.top), mid: c(l.mid), horizon: c(l.horizon), low: c(l.ground), sun: c(l.key), way: { value: new THREE.Vector3(...l.from).normalize() },
+      noise: noiseUniform, time: { value: 0 }, more: { value: new THREE.Vector4(l.clouds, 0, 0, l.moon) }, edge: { value: new THREE.Color(l.edge).multiplyScalar(l.edgePower) },
+    },
       vertexShader: "varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: `varying vec3 d; uniform vec3 top, mid, horizon, low, sun, way; void main() { vec3 n = normalize(d); float y = n.y;
-        vec3 c = mix(mix(horizon, mid, smoothstep(0., .35, y)), top, smoothstep(.25, .9, y)); c = mix(low * .55, c, smoothstep(-.12, .08, y));
-        // The lamp itself, and a big soft window on the other side, as in the studio of a photographer.
-        c += sun * (smoothstep(.93, .985, dot(n, way)) * 9. + smoothstep(.55, 1., dot(n, way)) * .5);
-        c += mix(vec3(1.), horizon, .5) * smoothstep(.8, .9, dot(n, normalize(vec3(-way.x, .7, -way.z)))) * 1.6; gl_FragColor = vec4(c, 1.); }` });
+      fragmentShader: `varying vec3 d; uniform vec3 low, edge; ${SKY_LIGHT}
+      void main() {
+        vec3 n = normalize(d); float s = max(0., dot(n, way));
+        vec3 c = cloudLayer(daylight(n, s), n, s);
+        vec3 bounce = low * (.3 - .48 * n.y) + horizon * .035;
+        c = mix(bounce, c, smoothstep(-.10, .05, n.y));
+        // A small hot key and a long, soft strip catch differently on glass and brushed metal.
+        c += sun * (smoothstep(.967, .991, s) * 10. + smoothstep(.66, 1., s) * 1.6);
+        float side = dot(n, normalize(vec3(-way.x, .38, -way.z)));
+        float strip = smoothstep(.61, .83, side) * (1. - smoothstep(.06, .20, abs(n.y - .46)));
+        c += (edge * 1.4 + horizon * .58) * strip;
+        c += mix(vec3(1.), horizon, .45) * .9 * smoothstep(.56, .94, side) * smoothstep(-.06, .25, n.y);
+        gl_FragColor = vec4(c, 1.);
+      }` });
     scene.add(new THREE.Mesh(box, mat));
     const p = new THREE.PMREMGenerator(this.renderer), old = this.env;
     this.env = p.fromScene(scene, 0.02); this.scene.environment = this.env.texture;
@@ -145,8 +160,32 @@ export class Lamps {
     const LIFE = "attribute vec4 at, tint; attribute vec2 more; uniform float time; varying vec2 p; varying vec3 c; float life() { float s = at.x * 7.1 + at.z * 3.3; return 1. - tint.a * (.5 + .5 * sin(time * 11. + s) * sin(time * 7.3 + s * 1.7)); }";
     const pool = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: clock }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: `${LIFE} void main() { p = position.xy; c = tint.rgb * life(); gl_Position = projectionMatrix * viewMatrix * vec4(at.x + p.x * more.x, more.y + .03, at.z - p.y * more.x, 1.); }`,
-      fragmentShader: `varying vec2 p; varying vec3 c; void main() { float r = dot(p, p); if (r > 1.) discard; float k = (1. - r) * (1. - r) / (1. + r * 7.); gl_FragColor = vec4(c * k * ${software ? "2." : "5."}, 1.); }` });
+      defines: software ? { SOFT: 1 } : {},
+      vertexShader: `${LIFE} varying vec3 glint;
+        void main() {
+          p = position.xy; c = tint.rgb * life();
+          vec3 floorAt = vec3(at.x, more.y + .03, at.z);
+          gl_Position = projectionMatrix * viewMatrix * vec4(floorAt + vec3(p.x, 0., -p.y) * more.x, 1.);
+          #ifndef SOFT
+          // Project the bulb mirrored below the floor onto the pool. Do this at the four corners only.
+          vec3 eye = cameraPosition - floorAt;
+          float height = max(0., at.y - floorAt.y);
+          vec2 dir = length(eye.xz) > .001 ? normalize(eye.xz) : vec2(0., 1.);
+          vec2 mirror = eye.xz * (height / max(.01, height + eye.y));
+          vec2 d = vec2(p.x, -p.y) - mirror / max(.01, more.x);
+          glint = vec3(dot(d, vec2(dir.y, -dir.x)) * 10., dot(d, dir) * 4., step(.01, min(min(eye.y, height), at.w)));
+          #endif
+        }`,
+      fragmentShader: `varying vec2 p; varying vec3 c, glint;
+        void main() {
+          float r = dot(p, p); if (r > 1.) discard;
+          float k = (1. - r) * (1. - r) / (1. + r * 7.);
+          #ifndef SOFT
+          float falloff = 1. / (1. + dot(glint.xy, glint.xy));
+          k += .55 * glint.z * (1. - r) * falloff * falloff;
+          #endif
+          gl_FragColor = vec4(c * k * ${software ? "2." : "5."}, 1.);
+        }` });
     const glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { time: clock }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: `${LIFE} void main() { p = position.xy; c = tint.rgb * life(); vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; gl_Position = projectionMatrix * m; m.z = min(-.3, m.z + at.w * .8); vec4 f = projectionMatrix * m; gl_Position.z = f.z / f.w * gl_Position.w; }`,
       fragmentShader: "varying vec2 p; varying vec3 c; void main() { float r = length(p), k = pow(max(0., 1. - r), 2.6); gl_FragColor = vec4(c * k * .55, 1.); }" });

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software } from "./device.ts";
 import type { Look } from "./light.ts";
-import { CLOUDS, airLight, clock, cloudShade, noiseUniform, patch, wind } from "./shade.ts";
+import { CLOUDS, SKY_BAND, airLight, clock, noiseUniform, outdoorShade, patch, wind } from "./shade.ts";
 import { bevel, surface } from "./surface.ts";
 
 /** Numbers that are always the same, so that a wood looks the same for everybody. */
@@ -18,7 +18,7 @@ export const feet = {
 const WIND = `uniform sampler2D noise; uniform float time; varying float vCloud; ${CLOUDS} uniform vec3 wind; uniform vec4 feet[${FEET}];
   vec3 blow(vec3 at) { vec4 a = texture2D(noise, at.xz * .021 - wind.xy * time * .035), b = texture2D(noise, at.xz * .09 - wind.xy * time * .09); float k = (a.r - .35) * 1.5 + (b.g - .5) * .55; return vec3(wind.x, 0., wind.y) * k * wind.z; }
   vec3 push(vec3 at) { vec3 o = vec3(0.); for (int i = 0; i < ${FEET}; i++) { vec2 d = at.xz - feet[i].xz; float l = length(d), k = smoothstep(feet[i].w, feet[i].w * .35, l) * step(abs(at.y - feet[i].y), 1.2); o += vec3(d.x / (l + .05), -.75, d.y / (l + .05)) * k; } return o; }`;
-const WINDY = { noise: noiseUniform, time: clock, wind, feet, clouds: cloudShade };
+const WINDY = { noise: noiseUniform, time: clock, wind, feet, clouds: outdoorShade };
 
 /** Puts each instance of a small plant in its place, turned, bent by the wind and pushed away by feet. */
 const PLANT = `vec4 p = vec4(transformed, 1.); float sn = sin(more.x), cs = cos(more.x); p.xz = mat2(cs, sn, -sn, cs) * p.xz; float up = p.y; p.xyz *= at.w;
@@ -267,6 +267,7 @@ export function water(x0: number, z0: number, x1: number, z1: number, y: number,
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, fog: true, defines: { LAMPS: o.lamps?.length ?? 0, ...(software ? { SOFT: 1 } : {}) }, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { shallow: c(o.shallow ?? "#7fe0d2"), dark: c(o.deep ?? "#1f7fae"), foam: c(o.foam ?? "#ffffff"), sky: c(look.mid), high: c(look.top), sun: c(look.key), way: { value: new THREE.Vector3(...look.from).normalize() }, most: { value: o.depth ?? 1.2 }, flow: { value: new THREE.Vector2(...(o.flow ?? [0.25, 0.12])) }, waves: { value: o.waves ?? 1 }, lampAt: { value: (o.lamps ?? []).map((l) => new THREE.Vector3(l.x, l.y, l.z)) }, lampColor: { value: (o.lamps ?? []).map((l) => new THREE.Color(l.color)) } }]),
     vertexShader: "attribute float deep; varying float vDeep; varying vec3 w;\n#include <fog_pars_vertex>\nvoid main() { vDeep = deep; vec4 a = modelMatrix * vec4(position, 1.); w = a.xyz; vec4 mvPosition = viewMatrix * a; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
     fragmentShader: `varying float vDeep; varying vec3 w; uniform sampler2D noise; uniform vec3 shallow, dark, foam, sky, high, sun, way, air;
+      ${SKY_BAND}
       #if LAMPS > 0
       uniform vec3 lampAt[LAMPS], lampColor[LAMPS];
       #endif
@@ -278,11 +279,20 @@ export function water(x0: number, z0: number, x1: number, z1: number, y: number,
         float k = smoothstep(0., most, d); vec3 c = mix(shallow, dark, k) * air; float alpha = mix(.55, .94, smoothstep(0., most * .5, d));
         #ifndef SOFT
         vec2 g = vec2(texture2D(noise, a + vec2(e, 0.)).g - na.g, texture2D(noise, a + vec2(0., e)).g - na.g) * 1.1 + vec2(texture2D(noise, b + vec2(e, 0.)).r - nb.r, texture2D(noise, b + vec2(0., e)).r - nb.r) * 1.5;
-        vec3 v = normalize(cameraPosition - w), n = normalize(vec3(-g.x * 2.2 * waves, 1., -g.y * 2.2 * waves)), r = reflect(-v, n); float f = .05 + .6 * pow(1. - max(0., dot(v, n)), 4.);
-        c = mix(c, mix(sky, high, max(0., r.y)), f); c *= .9 + .25 * n.z + .2 * (n.x + n.z);
+        vec3 v = normalize(cameraPosition - w), n = normalize(vec3(-g.x * 2.2 * waves, 1., -g.y * 2.2 * waves)), r = reflect(-v, n);
+        float f = .055 + .7 * pow(1. - clamp(dot(v, n), 0., 1.), 4.);
+        // Looking across the water, the reflection picks up the haze at the horizon. It changes with the weather.
+        vec3 horizon = sky;
+        #ifdef USE_FOG
+        horizon = mix(sky, fogColor, .82);
+        #endif
+        c = mix(c, skyBand(abs(r.y), horizon, sky, high), f); c *= .9 + .25 * n.z + .2 * (n.x + n.z);
         // Light nets on the bottom where it is shallow, and glints on top.
         float net = texture2D(noise, w.xz * .16 + (na.rg - .5) * .16 + time * .012).a, net2 = texture2D(noise, w.xz * .19 - (na.gr - .5) * .16 - time * .015).a; c += shallow * air * air * smoothstep(.52, .8, min(net, net2) + .16) * (1. - k) * .8;
-        c += sun * air * pow(max(0., dot(r, way)), 90.) * 2.6; alpha = max(alpha, f);
+        // The glint is sharp across the waves and stretches towards the viewer.
+        vec3 delta = r - way;
+        float streak = max(0., 1. - .5 * dot(delta.xz, delta.xz) - .08 * delta.y * delta.y);
+        c += sun * air * (pow(max(0., dot(r, way)), 90.) * 2.25 + pow(streak, 50.) * .55); alpha = max(alpha, f);
         // Below every lamp a stripe, that is long because only its height counts less.
         #if LAMPS > 0
         for (int i = 0; i < LAMPS; i++) { vec3 to = lampAt[i] - w; float far = length(to); to.y *= .3; vec3 q = vec3(r.x, r.y * .3, r.z); float s = max(0., dot(normalize(q), normalize(to))); s = pow(s, 260.) * 1.6 + pow(s, 40.) * .12; c += lampColor[i] * s * 9. / (4. + far * .5); alpha = max(alpha, min(1., s)); }
