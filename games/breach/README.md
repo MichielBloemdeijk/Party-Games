@@ -8,7 +8,7 @@ Open `/breach?watch` on a shared screen. While the clans prepare, the camera fol
 
 ## Playing
 
-WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, Q bomb, E the wheel of the forge (or 1-6 forge, 7-9 build), scroll to zoom, H how to play, T console, Esc menu. In the menu three small plays with your own dwarf show how the game goes (`client/story.ts`).
+WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, Q bomb, E the wheel of the forge (or 1-6 forge, 7-9 build), scroll or Z to zoom, H how to play, T console, Esc menu. In the menu three small plays with your own dwarf show how the game goes (`client/story.ts`).
 
 - **Walk up to rock and hold to dig.** The corners mark the block in reach. The line at the bottom shrinks with each hit.
 - **What you dig up goes into your bag.** It counts when you bring it home, to the core or the forge. It holds 24, and 12 more with every better pickaxe. With any room left a whole treasure still fits, but a full bag holds no more. Whoever is knocked out drops it for anybody to take. After the wall falls every knockout by another clan leaves a bit extra, so holding off a raid pays for the repairs. So every trip is a choice: home now, or a bit more. The best stuff is near the wall and in the corners.
@@ -42,6 +42,10 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 ## On a phone
 
 Sideways shows more, but upright works too. The left stick walks, and the right one aims, and digs and fights when you push it further. Tap the button of the bow or the bomb for the closest enemy it can reach, or drag it to aim, with a line that shows where it goes. The button with the hammer opens the wheel with everything you can make, and after a building you tap on the map where it goes. See `client/touch.ts` and `client/wheel.ts`. Phones get simpler shapes and no shadows, and any device that can't keep up draws less by itself (`keepUp` in `client/view.ts`).
+
+## With a controller
+
+The left stick walks and the right one aims. Without the right stick you look where you walk. ZR digs, fights and places, ZL shoots the bow or stops building, R throws a bomb (further when you push the stick further), the lowest button or L dashes, the top button opens the wheel, and pushing the right stick in zooms. In the wheel the right stick points and ZR or A takes it, while you still walk with the left. A ghost picks a name with the left stick or the arrows, and A sends it. An arrow goes right at somebody close to where you aim, the same as when you drag it on a phone. See `client/controls.ts`.
 
 ## Skins
 

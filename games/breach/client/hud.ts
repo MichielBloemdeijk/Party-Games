@@ -4,6 +4,7 @@ import { series } from "../../../core/client/game-bits.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { GAMES } from "../../../core/client/games.ts";
+import { hint, padOn, walkHint } from "../../../core/client/pad.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { CELL, built, isBuilt, teamOf } from "../cave.ts";
@@ -11,6 +12,7 @@ import { offer, pay, pileOf } from "../forge.ts";
 import { BAG, bagOf, loadOf, type BreachState, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, bagSize, goodOf, isBuild, isGear, type Build, type Content, type Kind, type Material } from "../spec.ts";
 import { BAG_ICON, BOW, CORE_ICON, HAMMER, goodIcon, materialIcon } from "./icons.ts";
+import { bowHint, digHint } from "./controls.ts";
 import { Faces, type Person } from "./faces.ts";
 import { Pointers } from "./pointers.ts";
 import { SKINS, say as say_, skinOf } from "./skins.ts";
@@ -170,7 +172,7 @@ export class BreachHud {
     // ---- one thing to do at a time
     const ride = self.riding, cart = view.carts.find((c) => c.team === self.team), load = state.carts.get(String(self.team)), byCart = cart && !ride ? Math.hypot(cart.x - self.x, cart.y - self.y) : Infinity;
     if (ride && alive) this.did.ride += dt;
-    const bag = bagOf(self) / bagSize(R, self.pick), digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, built(self.team, "core")), forge = this.find(known, built(self.team, "forge")), click = touch ? "Tap" : "Click";
+    const bag = bagOf(self) / bagSize(R, self.pick), digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, built(self.team, "core")), forge = this.find(known, built(self.team, "forge"));
     const alarm = state.open && !!core && state.cores[self.team] > 0 && since("alarm") < 3;
     const home = digging && (bag >= 1 || (bag > 0.45 && !this.did.bank));
     // The cart takes it too, when it waits closer by and has room.
@@ -180,7 +182,7 @@ export class BreachHud {
     let line = "", pic = false;
     if (live && !self.alive) line = (state.cores[self.team] > 0 || self.lives > 0) && self.inGame ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "";
     else if (alive && this.t < this.refusal.until) line = this.refusal.text;
-    else if (alive && building) line = `${click} where it goes${touch ? "" : ". Right click to stop"}`;
+    else if (alive && building) line = touch ? "Tap where it goes" : padOn() ? `Aim and press ${digHint()}. ${bowHint()} to stop` : "Click where it goes. Right click to stop";
     else if (alive && state.safe < 1 && since("cave") < 7) line = "The cave comes down. Run to the middle!";
     else if (alive && digging) {
       if (wall <= 10) line = "The wall is about to fall!";
@@ -189,8 +191,8 @@ export class BreachHud {
       else if (home) line = bag < 1 ? "Bring your haul home" : toCart ? "Bag full! Put it in the cart" : "Bag full! Bring it home";
       else if (makeNow && this.best) {
         pic = true;
-        line = atForge ? (touch ? "Tap the hammer to make gear" : "Press E to make gear") : "Go to your forge";
-      } else if (!this.did.dig) line = touch ? "At rock, push the right stick" : "Walk to rock and hold left click";
+        line = atForge ? (touch ? "Tap the hammer to make gear" : `Press ${hint("E")} to make gear`) : "Go to your forge";
+      } else if (!this.did.dig) line = touch ? "At rock, push the right stick" : `Walk to rock and hold ${digHint()}`;
       else if (vein) line = "Gems! First come, first served";
       else if (!this.did.bank) line = bag ? "Take supplies to your forge" : "Dig for wood and stone";
     }
@@ -220,7 +222,7 @@ export class BreachHud {
     const before = state.phase === "countdown" || practising(), make = say("Forge"), actions: Action[] = [
       { label: "Dash", key: "Space", ready: 1 - self.dashCd / R.dashCooldown, down: n.down("dash"), how: before ? "Dash" : undefined },
       { label: before || playing ? make : "", key: "E", sign: HAMMER, how: before ? say("Forge and build") : undefined, down: this.wheel.open },
-      { label: before ? "Dig and fight" : self.bow ? say("Bow") : "", key: before ? "Mouse" : "Right mouse", sign: before ? "hit" : BOW, down: n.down("shoot"), how: before ? "Dig and fight" : undefined },
+      { label: before ? "Dig and fight" : self.bow ? say("Bow") : "", key: padOn() ? hint(before ? "Left click" : "Right click") : before ? "Mouse" : "Right mouse", sign: before ? "hit" : BOW, down: n.down("shoot"), how: before ? "Dig and fight" : undefined },
       { label: !before && self.bombs ? `${say("Bomb")} ×${self.bombs}` : "", key: "Q", sign: "bomb", down: n.down("bomb") },
     ];
     this.kit.update({
@@ -241,7 +243,7 @@ export class BreachHud {
     if (document.body.dataset.step !== now) document.body.dataset.step = now;
     if (!step || !now) { this.guide.show(null, 0, "", "", "", ""); return; }
     const [icon, word, color, up, lift] = ({ dig: [goodIcon("pick", 1, this.skin), "Dig", "#ffc94d", 0.9, 92], forge: [goodIcon("sword", 2, this.skin), "Make a sword", "#ffc94d", 1.25, 14], fight: [goodIcon("sword", 2, this.skin), "Fight!", "#ff6a5c", 2.3, 22], core: [CORE_ICON, "Break their core", "#ff6a5c", 1.7, 14] } as const)[step.what];
-    const how = now === "walk" ? (touch ? "Walk there: left stick" : "Walk there: W A S D") : now === "forge" ? (touch ? "Tap the hammer" : "Press E") : touch ? "Push the right stick" : "Hold left click";
+    const how = now === "walk" ? (touch ? "Walk there: left stick" : `Walk there: ${walkHint()}`) : now === "forge" ? (touch ? "Tap the hammer" : `Press ${hint("E")}`) : touch ? "Push the right stick" : `Hold ${digHint()}`;
     this.guide.show(view.toScreen(step.x, step.y, up), lift, icon, say(word), how, color);
   }
   /** Everybody looks in the lists and in the lobby like they do in the cave. */
