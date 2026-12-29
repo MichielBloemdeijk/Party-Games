@@ -293,7 +293,8 @@ test("whoever is away gives up the host role, and later leaves the lobby, but ne
   // Out of sight counts sooner.
   ago(guest, 40, 40); await expect.poll(() => isHost(host)).toBe(true); expect(state.players.has(guest.id)).toBe(true);
   ago(guest, 70, 70); await expect.poll(() => guest.codes).toEqual([DOZED]);
-  expect([state.players.has(guest.id), state.players.has(old.id)]).toEqual([false, true]);
+  // The client can hear the close code before the server has removed the seat.
+  await expect.poll(() => [state.players.has(guest.id), state.players.has(old.id)]).toEqual([false, true]);
   // Also when nobody else is waiting. Coming back at once does not bring the role back.
   ago(host, 190); await expect.poll(() => host.codes).toEqual([DOZED]);
   await expect.poll(() => isHost(old)).toBe(true);
