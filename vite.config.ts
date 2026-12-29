@@ -3,6 +3,8 @@ import { defineConfig } from "vite";
 
 /** Every folder in games/ with an index.html is a page with the same name. */
 const games = readdirSync("games").filter((id) => existsSync(`games/${id}/index.html`));
+/** Other pages of a game, which open on top of it. They stay at the address of their file. */
+const pages = (id: string) => readdirSync(`games/${id}`).filter((f) => f.endsWith(".html") && f !== "index.html").map((f) => `games/${id}/${f}`);
 /** `npm run restart flare` only builds Flare. */
 const only = process.env.GAMES;
 
@@ -14,7 +16,7 @@ function flight(): string {
 }
 
 export default defineConfig({
-  build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: only ? [`games/${only}/index.html`] : ["index.html", ...games.map((id) => `games/${id}/index.html`)] } },
+  build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: only ? [`games/${only}/index.html`, ...pages(only)] : ["index.html", ...games.map((id) => `games/${id}/index.html`), ...games.flatMap(pages)] } },
   // Otherwise Vite finds some of these late, and then reloads every page that is open.
   optimizeDeps: { include: ["three", "@colyseus/sdk", ...["environments/RoomEnvironment", "geometries/RoundedBoxGeometry", "geometries/TeapotGeometry", "loaders/GLTFLoader", "utils/BufferGeometryUtils", "utils/SkeletonUtils"].map((f) => `three/examples/jsm/${f}.js`)] },
   plugins: [{

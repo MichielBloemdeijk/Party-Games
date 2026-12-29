@@ -2,6 +2,7 @@ import "./title.css";
 import type { GameInfo, Overview } from "../shared/game.ts";
 import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
 import { mixed } from "../shared/outfit.ts";
+import { whatIs } from "../shared/loot.ts";
 import { backCloses, wasOpen } from "./back.ts";
 import { Browser, type Pick } from "./browse.ts";
 import { Records, openPane } from "./records.ts";
@@ -9,6 +10,7 @@ import { COLORS } from "./character.ts";
 import { go, pilot, raise } from "./curtain.ts";
 import { $, el, setText, toast } from "./dom.ts";
 import { GAMES, count, overview, OWN } from "./games.ts";
+import { askLoot } from "./loot.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
@@ -76,6 +78,15 @@ const tiles = CHOICES.map((c) => {
   b.onfocus = () => { if (document.body.classList.contains("steered")) choose(c); };
   return b;
 });
+/** Bags and loot boxes that wait in your ship, in words. */
+let waits = "";
+const toOpen = el("em", { hidden: true });
+tiles[CHOICES.findIndex((c) => c.id === "ship")].append(toOpen);
+async function look(): Promise<void> {
+  const p = document.hidden ? null : await askLoot();
+  if (p) { const n = p.bags + p.boxes; waits = n ? whatIs(p) : ""; toOpen.hidden = !n; setText(toOpen, `Open ${n}`); words(); }
+  setTimeout(look, p ? 20000 : 3000);
+}
 /** The planet turns to this place. */
 function choose(c: Choice, quiet = false): void {
   if (c === chosen && page === "home" && name.textContent) return;
@@ -88,6 +99,7 @@ function words(): void {
   tiles.forEach((t, i) => t.classList.toggle("on", CHOICES[i] === chosen));
   if (name.textContent !== chosen.name) { setText(name, chosen.name); setText(say, chosen.say); for (const e of [name, say]) { e.getAnimations().forEach((a) => a.cancel()); e.animate([{ opacity: 0, transform: "translateX(-34px) skewX(8deg)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,1.5,.4,1)" }); } }
   const g = now?.games[chosen.id];
+  if (chosen.id === "ship") setText(say, waits ? `${waits.replace(/^./, (c) => c.toUpperCase())} to open.` : chosen.say);
   setText(busy, chosen.id === "arcade" || chosen.id === "mirror" || chosen.id === onward.dataset.game ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${chosen.id === "ship" ? "aboard now" : live(g) ? "playing now" : "in the lobby"}` : "");
 }
 const records = new Records(), recap = nightButton();
@@ -212,7 +224,7 @@ async function refresh(): Promise<void> {
   }
   setTimeout(refresh, 2000);
 }
-void refresh();
+void refresh(); void look();
 (function frame() { requestAnimationFrame(frame); if (!document.hidden) scene?.draw(); })();
 // The curtain goes up when everybody is there. Then the name falls out of the sky.
 void Promise.race([scene?.ready, new Promise((r) => setTimeout(r, 5000))]).finally(() => { raise(); if (!back) setTimeout(() => scene?.open(), 200); });
