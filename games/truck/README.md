@@ -82,6 +82,10 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `contacts.ts`, `traffic.ts` | Trucks that touch each other, and the small cars |
 | `bots.ts`, `arena.ts` | Bots, and matches between bots with one idea only: `npm run arena truck evening` |
 | `client/view.ts`, `world.ts`, `trucks.ts`, `loads.ts`, `shapes.ts` | The picture |
+| `client/land.ts`, `roads.ts`, `sea.ts`, `town.ts`, `landmarks.ts` | The country: hills and fields, tar, water, houses and yards, and everything that you steer by |
+| `client/plants.ts`, `props.ts`, `flock.ts` | Trees, crops, cones, fences and cows. `flock.ts` draws thousands of them at once and lets trucks knock them over, only on your own screen |
+| `client/kit.ts`, `clear.ts` | The one picture that all walls and signs share, and how you look through what stands in front of your truck |
+| `client/daylight.ts`, `rain.ts` | Every shift has its own light, from dusk to dawn, and rain that is snow in the mountains |
 | `client/camera.ts` | Behind the truck, and above it when you go backwards |
 | `client/glide.ts` | Keeps other trucks smooth between two messages of the server |
 | `client/hud.ts` | The screen: what you carry, the gauge for parking, warnings and all words above the road |
