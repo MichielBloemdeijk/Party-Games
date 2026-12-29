@@ -1,5 +1,10 @@
 import { BARRIER_HALF_THICK as T } from "./config.ts";
 
+/** The fittings on a slightly turned obstacle are hit on the side where they are drawn. */
+export function obstacleTurn(look: string, x: number, y: number): number {
+  return look === "pillar" ? 0 : look === "rock" ? x * 2.3 + y * 1.7 : Math.sin(x * 7.1 + y * 3.3) * 0.16;
+}
+
 export interface Wall { x: number; y: number; a: number; len: number; r?: undefined }
 export interface Round { x: number; y: number; r: number }
 /** Anything that stands in the way. */
