@@ -4,6 +4,12 @@ import type { Content } from "../../spec.ts";
 /** Zero means there is no final lap. The track still has its usual lap count in Free Driving. */
 export const lapsOf = (s: RaceState, content: Content): number => content.modes[s.mode]?.winBy === "none" ? 0 : s.laps;
 
+/** Only a finish replaces the usual lap notice. */
+export function showLap(s: RaceState, content: Content, lap: number): boolean {
+  const laps = lapsOf(s, content);
+  return !laps || lap < laps;
+}
+
 /** The live clock shows tenths. Round the whole time first so 59.999 becomes 1:00.00. */
 export function clockOf(t: number, live = false): string {
   const scale = live ? 10 : 100, ticks = Math.round(t * scale), minutes = Math.floor(ticks / (60 * scale));

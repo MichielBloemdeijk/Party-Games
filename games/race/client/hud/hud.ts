@@ -19,7 +19,7 @@ import { BOLT, CAR, DRIFT, ICONS, icon, picture } from "./icons.ts";
 import { MiniMap } from "./map.ts";
 import { Photo } from "./photo.ts";
 import { Table } from "./table.ts";
-import { clockOf, lapsOf, secondsOf } from "./times.ts";
+import { clockOf, lapsOf, secondsOf, showLap } from "./times.ts";
 import { Tower } from "./tower.ts";
 
 /** What the speed on the screen is, for one metre per second. A little more than real, because that is more fun. */
@@ -199,7 +199,7 @@ export class Hud {
     if (f.k === "start" && mine) { this.word(f.t < 0 ? "Too early!" : f.t < 0.22 ? "Perfect start!" : "Good start!", f.t > 0 ? `${f.t.toFixed(2)} seconds` : "Your motor stutters", f.t < 0 ? "#ff5a4f" : "#4dffc3", 1.3); }
     if (f.k === "drift" && mine && !f.n && this.empty < 2) { this.empty++; this.say("Hold it longer, until you see sparks", 1.8); }
     if (f.k === "surge" && mine) this.kit.call("Surge!", { small: "Stronger boost", color: "#ff5cf0", seconds: 1 });
-    if (f.k === "lap" && (!lapsOf(s, content) || f.n < s.laps)) {
+    if (f.k === "lap" && showLap(s, content, f.n)) {
       if (f.best === 2 && f.n > 1) this.say(`Fastest lap: ${mine ? "you" : name(f.id)}, ${clockOf(f.t)}`, 2.6, "record");
       else if (mine) this.say(`${clockOf(f.t)}${f.best ? ", your best" : ""}`, 2.4, f.best ? "best" : "");
     }

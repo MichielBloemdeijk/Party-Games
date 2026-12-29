@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { clockOf, lapsOf } from "../client/hud/times.ts";
+import { clockOf, lapsOf, showLap } from "../client/hud/times.ts";
+import { lessonOf } from "../practice.ts";
 import { RaceSim } from "../sim.ts";
 
 test("the clock carries a rounded second into the next minute", () => {
@@ -19,4 +20,15 @@ test("Free Driving has no last lap, even on a three-lap track", () => {
   expect(lapsOf(sim.state, sim.content)).toBe(3);
   sim.mode.winBy = "none";
   expect(lapsOf(sim.state, sim.content)).toBe(0);
+});
+
+test("a later lap still counts in an endless lesson for a race with a finish", () => {
+  const match = new RaceSim();
+  match.toLobby(); match.addPlayer("ann", "Ann"); match.startMatch();
+  const { sim } = lessonOf(match.state, match.content, "ann", () => {});
+  const last = match.state.laps;
+  expect(showLap(match.state, match.content, last - 1)).toBe(true);
+  expect(showLap(match.state, match.content, last)).toBe(false);
+  expect(showLap(sim.state, sim.content, last)).toBe(true);
+  expect(showLap(sim.state, sim.content, last + 1)).toBe(true);
 });
