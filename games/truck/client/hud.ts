@@ -101,9 +101,11 @@ export class Hud {
       if (mine) this.shout(`${word} +${money(f.n)}`, { small: parts.join(", "), color: f.grade >= W.perfectAt ? "#ffd34d" : f.grade >= W.goodAt ? "#7dff8f" : "#fff", seconds: 1.45 }, 3, true, late);
       else { if (this.quiet <= 0) this.say(`+${money(f.n)}`, f.x, f.y, 5, "#ffd34d"); if (K?.trick === "gold") kit.tell(f.id, `brought ${K.name.replace(/^The /, "the ")}`); }
     } else if (f.k === "steal") {
-      if (by === me) this.shout("Stolen!", { small: `Your ${kind(me)} now${this.loot ? `, +${money(this.loot)}` : ""}`, color: "#7dff8f", seconds: 1.4 }, 3);
-      else if (mine) { this.robber = { id: by, t: 12 }; this.shout("Robbed!", { small: "Get it back!", color: "#ff5a4f", seconds: 1.6 }, 3); }
-      kit.tell(by, "robbed", f.id);
+      // The best ones are the ones that were almost there.
+      const door = C.depots.some((d) => (state.want[d.n] ?? 0) > 0 && Math.hypot(d.x - f.x, d.y - f.y) < 80);
+      if (by === me) this.shout(door ? "Right at the door!" : "Stolen!", { small: `Your ${kind(me)} now${this.loot ? `, +${money(this.loot)}` : ""}`, color: "#7dff8f", seconds: 1.4 }, 3);
+      else if (mine) { this.robber = { id: by, t: 12 }; this.shout(door ? "At the door?!" : "Robbed!", { small: "Get it back!", color: "#ff5a4f", seconds: 1.6 }, 3); }
+      kit.tell(by, door ? "robbed at the door" : "robbed", f.id);
     } else if (f.k === "unhook") { if (mine) this.shout("Unhitched!", { small: "It is behind you", color: "#ff5a4f", seconds: 1.3 }, 3); else if (by === me) this.shout("Unhitched them!", { color: "#7dff8f", seconds: 1 }, 2); }
     else if (f.k === "wake") { if (!mine) this.say("AAAH!", f.x, f.y, 7, "#ffd34d", true); else this.shout("It is awake!", { small: "Drive smoothly, then it sleeps", color: "#ffb02e", seconds: 1.3 }); }
     else if (f.k === "shave" && mine) this.say(`Close! +${money(f.n)}`, f.x, f.y, 3, "#8fe0ff");

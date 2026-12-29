@@ -63,6 +63,7 @@ export const SPEC = {
     goldTick: num(8, 0, 100, "What whoever pulls the golden load gets, every second"),
     goldGuard: num(1, 0, 30, "Seconds in which nobody can take the golden load from whoever just got it"),
     orderPay: num(2, 1, 5, "Multiplies the pay of a load that a yard wants right now"),
+    orderTwo: num(5, 1, 12, "From this many people on two of those at once"),
     orderTime: num(38, 0, 120, "Seconds for that, on top of the way there at a normal speed"),
     consolation: num(0.35, 0, 1, "What you still get for a load that is ruined completely"),
     fright: num(3, 0, 20, "The first time a load would break it only just holds. Seconds in which nothing more can happen to it then. 0 = it breaks at once"),
@@ -164,7 +165,7 @@ export const SPEC = {
     stormPay: num(1.15, 1, 5, "Multiplies all pay in a storm"),
     goldAt: fair(anyway, num(22, 0, 600, "In the last shift: seconds until the golden load. 0 = never")),
     orderAt: fair(anyway, num(7, 0, 600, "From the second shift on: seconds until a yard wants one load right now, and pays extra for it. 0 = never")),
-    orderEvery: num(6, 1, 600, "Seconds from one of those to the next"),
+    orderEvery: num(3, 1, 600, "Seconds from one of those to the next"),
     shop: fair(anyway, bool(true, "Choose something for your truck between shifts")),
   },
 } as const satisfies Record<string, Record<string, Field>>;

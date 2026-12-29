@@ -22,7 +22,7 @@ export class Jobs {
   private want: number[] = []; private readonly plain = new Map<string, number>();
   private goldT = 0; private shine = 0;
   /** Seconds until a yard wants something right now, and how long the one that is out still has. */
-  private orderT = 0; private order = { id: "", left: 0 };
+  private orderT = 0; private order: { id: string; left: number }[] = [];
   private readonly sim: TruckSim;
   constructor(sim: TruckSim) { this.sim = sim; }
 
@@ -39,7 +39,7 @@ export class Jobs {
     this.wait = C.depots.map((d) => d.stands.map(() => 0));
     for (const n of this.open) C.depots[n].stands.forEach((_, k) => this.bring(C.depots[n], k));
     this.goldT = mode.goldAt && s.shift >= mode.shifts ? Math.min(mode.goldAt, this.sim.long * 0.4) : 0;
-    this.orderT = mode.orderAt && (s.shift > 1 || mode.shifts <= 1) ? mode.orderAt : 0; this.order = { id: "", left: 0 };
+    this.orderT = mode.orderAt && (s.shift > 1 || mode.shifts <= 1) ? mode.orderAt : 0; this.order = [];
     s.goldIn = this.shine = 0;
   }
 
@@ -148,26 +148,27 @@ export class Jobs {
     sim.fx("gold", s.gold, d);
   }
 
-  /** One load that a yard wants right now. It pays double for whoever brings it in time, and everybody sees it. */
+  /** A load that a yard wants right now, or two when there are more people. It pays double for whoever brings it in time, and everybody sees it. */
   private orders(dt: number): void {
-    const sim = this.sim, s = sim.state, R = sim.rules, o = this.order, t = s.trailers.get(o.id);
-    if (o.id) {
-      if (!t) { o.id = ""; this.orderT = sim.mode.orderEvery; return; }
+    const sim = this.sim, s = sim.state, R = sim.rules, many = sim.people().length >= R.orderTwo;
+    for (const o of this.order) {
+      const t = s.trailers.get(o.id); if (!t) { o.id = ""; this.orderT = Math.max(this.orderT, sim.mode.orderEvery); continue; }
       o.left -= dt; const now = Math.max(0, Math.ceil(o.left));
       if (t.rush !== now) t.rush = now;
-      if (o.left <= 0) { sim.fx("late", o.id, t); o.id = ""; this.orderT = sim.mode.orderEvery; }
-      return;
+      if (o.left <= 0) { sim.fx("late", o.id, t); o.id = ""; this.orderT = Math.max(this.orderT, sim.mode.orderEvery); }
     }
-    // Not next to the golden load: one thing to fight about is enough.
-    if (!this.orderT || s.gold || (this.goldT && this.goldT < 30) || s.clock < 40) return;
+    this.order = this.order.filter((o) => o.id);
+    // Next to the golden load there is only one of these, and only when there are people enough for both.
+    const gold = !!s.gold || (this.goldT > 0 && this.goldT < 20), most = (many ? 2 : 1) - (gold ? 1 : 0);
+    if (!this.orderT || this.order.length >= most || s.clock < 40) return;
     if ((this.orderT -= dt) > 0) return;
-    // Something that waits, close to whoever needs it most.
-    const low = sim.ranking().filter(([, p]) => !p.trailer), mid = (low.at(-1) ?? sim.ranking().at(-1))?.[1];
-    if (!mid) { this.orderT = 2; return; }
-    const all = [...s.trailers].filter(([k, q]) => q.stand >= 0 && k !== s.gold).map(([k, q]) => [k, q, Math.hypot(q.x - mid.x, q.y - mid.y) + 60 * sim.rng()] as const).sort((a, b) => a[2] - b[2])[0];
+    this.orderT = 0.001;
+    // Something that waits, close to whoever needs it most, and not in the yard of the other one.
+    const low = sim.ranking().filter(([, p]) => !p.trailer), mid = (low.at(-1) ?? sim.ranking().at(-1))?.[1], at = this.order.map((o) => s.trailers.get(o.id)?.home);
+    const all = mid ? [...s.trailers].filter(([k, q]) => q.stand >= 0 && k !== s.gold && !q.rush && !at.includes(q.home)).map(([k, q]) => [k, q, Math.hypot(q.x - mid.x, q.y - mid.y) + 60 * sim.rng()] as const).sort((a, b) => a[2] - b[2])[0] : undefined;
     if (!all) { this.orderT = 2; return; }
-    this.order = { id: all[0], left: R.orderTime + sim.country.between(all[1].home, all[1].to) / 13 }; this.orderT = 0;
-    all[1].rush = Math.ceil(this.order.left);
+    const left = R.orderTime + sim.country.between(all[1].home, all[1].to) / 10; this.order.push({ id: all[0], left }); this.orderT = sim.mode.orderEvery;
+    all[1].rush = Math.ceil(left);
     sim.fx("order", all[0], all[1], all[1].rush);
   }
 
@@ -296,7 +297,7 @@ export class Jobs {
     this.take(p, id, trailer, t, gold ? sim.rules.goldGuard : sim.rules.guard * (1 + t.steals * sim.rules.stealGuard));
     p.stolen++;
     // Off you go, with a full tank and a short way.
-    p.tank = 1; if (sim.rules.fence && !gold) t.to = this.fence(p);
+    p.tank = 1; if (sim.rules.fence && !gold && !t.rush) t.to = this.fence(p);
     // Everybody wants what was stolen, and a thief gets something at once. Only the first time, or two friends would hand it to each other all evening.
     if (fresh) {
       const cash = Math.round(t.pay * t.left * sim.rules.stealCash * (leads ? 2 : 1) * (gold ? 0.5 : 1));

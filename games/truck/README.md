@@ -37,7 +37,7 @@ T console, H how to play, Esc menu.
 
 | Mode | |
 |---|---|
-| **Three shifts** (`evening`) | Every shift is another game. The first is only loads. In the second, a night or a storm, rush orders come in: one load that a yard wants right now, under a red light, for double the pay when it is there in time. The last is the rush hour, where ordinary loads pay more, with the golden giraffe. About six and a half minutes. Between shifts you see who climbed, and you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost. When everybody has chosen it goes on |
+| **Three shifts** (`evening`) | Every shift is another game. The first is only loads. In the second, a night or a storm, rush orders come in: a load that a yard wants right now, under a red light, for double the pay when it is there in time. With five people or more there are two at once. The clock belongs to the load, so whoever steals it can still make it. The last is the rush hour, where ordinary loads pay more, with the golden giraffe. About six and a half minutes. Between shifts you see who climbed, and you can buy one of three things for your truck. The last third gets one for free. Skip the shop or choose your current gear to keep it at no cost. When everybody has chosen it goes on |
 | **One shift** (`shift`) | A rush hour of about two minutes, with the golden load. This is the one that other games can pick |
 
 Whoever has the most money wins. Ties go to the most perfect parkings. Everybody gets a silly title at the end, for what they did most.

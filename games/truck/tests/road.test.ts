@@ -367,3 +367,13 @@ test("boosting out of reach of a thief shakes them off, and rolling away does no
     expect(g.saw("shake").length).toBe(boost ? 1 : 0); expect(q.tug).toBe(0); expect(p.trailer).not.toBe("");
   }
 });
+
+test("with five people two yards are in a hurry at once, and a stolen rush order still goes to the same yard", () => {
+  for (const [people, most] of [[4, 1], [5, 2]] as const) {
+    const g = game(people, (c) => { c.modes.evening.shift = 90; c.modes.evening.rest = 2; }), rush = () => [...g.s.trailers].filter(([, t]) => t.rush); g.run(92.5);
+    let top = 0; for (let i = 0; i < 25; i++) { g.run(1); top = Math.max(top, rush().length); } expect(top).toBe(most);
+    if (most < 2) continue;
+    const [[id, t], [, o]] = rush(), J = g.sim.jobs as any; expect(t.home).not.toBe(o.home); const to = t.to;
+    J.hitch("p0", id); g.p(0).safe = 0; J.steal("p1", g.p(1), "p0", false); expect(g.p(1).trailer).toBe(id); expect(t.to).toBe(to); expect(t.rush).toBeGreaterThan(5);
+  }
+});
