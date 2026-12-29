@@ -85,12 +85,17 @@ export class ScoreStrip {
         this.choices.replaceChildren(pick("", "Auto camera"), ...list.map(e => pick(e.id, e.name, e.color)));
       }
     }
-    const rows = social || state.phase === "lobby" ? [] : this.standings(list, total).slice(0, 3);
-    const first = rows[0];
-    if (first && play && first.score > (rows[1]?.score ?? -Infinity)) {
-      if (this.lead && this.lead !== first.id && !wait && this.flash.hidden) {
-        this.flash.hidden = false; setText(this.flash, first.name + " takes the lead!");
-        clearTimeout(this.hide); this.hide = window.setTimeout(() => { this.flash.hidden = true; }, 1800);
+    const rows = social || state.phase === "lobby" ? [] : this.standings(list, total).slice(0, list.some(e => e.team) ? 4 : 3);
+    const first = rows[0], sole = first && play && first.score > (rows[1]?.score ?? -Infinity);
+    if (!sole || wait) this.flash.hidden = true;
+    if (sole) {
+      if (this.lead && this.lead !== first.id && !wait) {
+        // A second pass may happen before the call vanishes. Never announce the runner-up.
+        if (this.flash.hidden) {
+          this.flash.hidden = false;
+          clearTimeout(this.hide); this.hide = window.setTimeout(() => { this.flash.hidden = true; }, 1800);
+        }
+        setText(this.flash, first.name + " takes the lead!");
       }
       this.lead = first.id;
     }
