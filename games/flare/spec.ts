@@ -1,5 +1,5 @@
 import { MINDS, type MindId } from "./minds.ts";
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, noneOrHalf, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** What the galaxy looks and sounds like. See client/skins/. */
@@ -9,6 +9,7 @@ export type SkinId = (typeof SKIN_IDS)[number];
 export const SPEC = {
   world: {
     skin: fair(anyway, pick("space", SKIN_IDS, "Where you are. Only changes looks, sounds and words")),
+    practice: practiceField(60),
     factions: bool(false, "Everybody picks a faction with an advantage of its own. Off = all empires are equal"),
     startEnergy: num(14, 0, 200, "Energy everybody starts with"),
     systemYield: num(1, 0, 10, "Energy per round from a normal system"),
@@ -70,6 +71,7 @@ export const SPEC = {
     coreGives: num(1, 0, 10, "What a Capital gives per round of everything"),
     mineMinerals: num(3, 0, 20, "Extra minerals from a mining world at a red dwarf"),
     mineScience: num(2, 0, 20, "Extra science from a mining world at a nebula"),
+    aid: num(10, 0, 50, "Extra minerals per round for the half of the empires with the fewest stars, and half as much science. From the second chapter"),
     store: num(80, 10, 500, "How much minerals and science an empire can keep"),
     market: num(3, 1, 10, "What you pay at the market for one of something else"),
     ideaCost: num(12, 1, 200), ideaMore: num(8, 0, 100, "Every idea makes the next one this much more expensive"),
@@ -167,6 +169,13 @@ export const SPEC = {
     acts: num(4, 1, 8, "Acts of the finale of a campaign"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
+
+/** The tiny galaxy where people practise before a match, see practice.ts. */
+export const PRACTICE = {
+  /** Strength of your fleet, of the one next to it that you beat, and of the other one of your rival. */ fleet: 3, guard: 1, other: 1,
+  energy: 6,
+  /** A shorter film, because everybody wants to see what they did and go on. */ film: { reveal: 0.35, fly: 0.9, fight: 2.6, end: 0.5 },
+} as const;
 
 export type Group = keyof typeof SPEC;
 export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;

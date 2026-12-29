@@ -246,7 +246,8 @@ there("one tap in the main menu joins the live war, and the guest can still get 
     await page.getByRole("button", { name: "Start match" }).click();
     await phone.getByRole("button", { name: /^Join War/ }).tap();
     // A guest may inherit a bot's choice. Only a seated player gets the length vote.
-    await phone.getByRole("button", { name: "Length", exact: true }).waitFor();
+    // Without a graphics card a page can take half a minute to open.
+    await phone.getByRole("button", { name: "Length", exact: true }).waitFor({ timeout: 80_000 });
     expect(phone.url()).toBe(url + "/war?as=guest");
     expect(await phone.locator("#help").isVisible()).toBe(false);
     await phone.getByRole("button", { name: "How to play", exact: true }).tap();
@@ -266,7 +267,7 @@ there("one tap in the main menu joins the live war, and the guest can still get 
     await page.getByRole("button", { name: "Start match" }).waitFor();
     expect(errors).toEqual([]);
   } finally { await guest.close(); await host.close(); }
-}, 90_000);
+}, 180_000);
 
 there("the host changes the bots, and finds every setting on top of everything else", async () => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();

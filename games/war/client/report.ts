@@ -3,15 +3,14 @@ import { gameIcon, gameName } from "../../../core/client/long.ts";
 import type { News } from "../campaign.ts";
 import { GUESTS, HONOURS, MOTIONS, PLANS, RANKS, WONDERS, fleetName } from "../deck.ts";
 import { planetName } from "../spec.ts";
-import { aimCard, aimsOf, nth } from "./aim.ts";
+import { aimCard, aimsOf, nth, star } from "./aim.ts";
 import { art, chips, dot, goods, tile } from "./cards.ts";
-import { amount, icon } from "./icons.ts";
+import { icon } from "./icons.ts";
 import type { Context } from "./hud.ts";
 
-const star = (n: number | string = "+1"): Node => { const e = amount(n, "star"); e.classList.add("chip", "plus"); return e; };
 const badge = (name: Parameters<typeof icon>[0]) => el("i", { className: "art badge" }, icon(name));
 /** How much people want to hear about it. */
-const WEIGHT: Record<News["k"], number> = { title: 6, wonder: 9, comet: 8, bounty: 8, beat: 7, council: 9, domino: 6, culture: 7, friends: 6, plan: 5, dare: 5, found: 3, robbed: 4, rank: 3, work: 4, gain: 0, sunk: 0, lesson: 0 };
+const WEIGHT: Record<News["k"], number> = { title: 6, wonder: 9, comet: 8, bounty: 8, stood: 8, beat: 7, council: 9, domino: 6, culture: 7, friends: 6, plan: 5, dare: 5, found: 3, robbed: 4, rank: 3, work: 4, gain: 0, sunk: 0, lesson: 0 };
 
 /** Everything that the last turn brought: first what it did for you, then what everybody talks about. */
 export function report(x: Context): Node[] {
@@ -37,6 +36,8 @@ export function report(x: Context): Node[] {
     if (o === side) mine.push([8, tile("fort", [`${planetName(i)} held`], ["Nobody gets past you"], "good")]); else if (o >= 0) others.push([5, row(o, `${verb(o, "keeps", "keep")} ${planetName(i)}`)]);
   }
   for (const n of news) {
+    // The card about this planet already has the stars.
+    if (n.k === "stood") { if (n.side === side && !told.has(n.planet)) mine.push([WEIGHT.stood, tile("fort", [`You held ${planetName(n.planet)}`], [star(`+${n.n}`)], "good")]); continue; }
     if (n.k === "lesson" || (n.k === "work" && n.side === side && told.has(n.planet))) continue;
     if (n.k === "sunk") { if (n.side === side && !told.has(n.planet)) for (const f of n.names) mine.push([8, tile(badge("fleet"), [`${fleetName(f)} did not come back`], [`Lost at ${planetName(n.planet)}`], "ouch")]); continue; }
     const w = WEIGHT[n.k], own = "side" in n && n.side === side && side >= 0, to = own ? mine : others;

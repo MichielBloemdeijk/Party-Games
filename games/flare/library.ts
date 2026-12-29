@@ -41,14 +41,13 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   modes: {
     suns: { name: "Burning Suns", about: "Twelve rounds. The largest empire wins. Suns swell and burst, and they like big empires best.", suns: true, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
     sides: { name: "Burning Sides", about: "Burning Suns in two teams.", suns: true, teams: 2, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
-    conquest: { name: "Last Empire", about: "Be the last empire, or hold 60% of the galaxy.", dominion: 60 },
-    expansion: { name: "Expansion", winBy: "kos" },
-    alliance: { name: "Alliances", teams: 2 },
-    blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900 },
-    flares: { name: "Black Hole Flares", flareEvery: 4 },
+    conquest: { name: "Last Empire", about: "Be the last empire, or hold 60% of the galaxy.", countdown: 5, dominion: 60 },
+    alliance: { name: "Alliances", about: "Two teams. Be the last team, or hold 60% of the galaxy together.", countdown: 5, teams: 2, dominion: 60 },
+    blitz: { name: "Blitz", about: "25 seconds for every plan. Hold 40% of the galaxy, or be the largest after 15 minutes.", countdown: 5, winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900 },
+    flares: { name: "Black Hole Flares", about: "Last Empire, but every few rounds the black hole flares and hurts fleets without a shield.", countdown: 5, flareEvery: 4, dominion: 60 },
     evening: { name: "Campaign: One Evening", about: "Flare with all the other games in it: whoever plays well fights stronger. You move every fleet yourself, so it takes more thinking than War. Four chapters, about two and a half hours.", chapters: 4, finalRound: 0, turnTime: 90, winBy: "last", resultsTime: 15 },
     campaign: { name: "Campaign", about: "The same with twelve chapters, for a few days. It is saved after every step, so stop whenever you like.", chapters: 12, acts: 6, finalRound: 0, turnTime: 90, winBy: "last", resultsTime: 15 },
-    classic: { name: "One by One", together: false, turnTime: 60 },
+    classic: { name: "One by One", about: "Last Empire, but you move after each other.", countdown: 5, together: false, turnTime: 60, dominion: 60 },
   },
 };
 export const store = createStore<Content>(SPEC, LIBRARY, SINGLES);

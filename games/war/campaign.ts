@@ -90,7 +90,7 @@ export type Source = "palace" | "planets" | "wonders" | "titles" | "monuments" |
 /** Something that happened, in the order it happened. */
 export type News =
   | { k: "found"; side: number; planet: number } | { k: "friends"; side: number; planet: number } | { k: "beat"; side: number; planet: number; guest: "monster" | "pirates" | "natives" } | { k: "robbed"; side: number; planet: number }
-  | { k: "plan"; side: number; plan: Plan; ok: boolean; n: number; foe: number } | { k: "dare"; side: number; ok: boolean } | { k: "title"; title: Title; from: number; to: number } | { k: "bounty"; side: number; planet: number }
+  | { k: "plan"; side: number; plan: Plan; ok: boolean; n: number; foe: number } | { k: "dare"; side: number; ok: boolean } | { k: "title"; title: Title; from: number; to: number } | { k: "bounty"; side: number; planet: number } | { k: "stood"; side: number; planet: number; n: number }
   | { k: "comet"; side: number; planet: number } | { k: "council"; motion: Motion; yes: boolean; side: number } | { k: "wonder"; side: number; planet: number; what: Wonder; told?: boolean } | { k: "rank"; side: number; name: number; rank: number }
   | { k: "work"; side: number; planet: number; n: number } | { k: "domino"; side: number; planet: number } | { k: "culture"; side: number; planet: number; from: number } | { k: "gain"; side: number; goods: Goods } | { k: "sunk"; side: number; planet: number; names: number[] } | { k: "lesson"; side: number; planet: number; n: number };
 export interface Fall { planet: number; from: number; to: number }
@@ -700,7 +700,10 @@ export class Campaign {
       if (economy) for (const o of raiders) { const x = s.sides[o]; if (taken && o === to) { if (x.claim === i) x.claim = -1; } else { x.claim = i; this.add(o, { science: s.rules.lesson }); s.news.push({ k: "lesson", side: o, planet: i, n: s.rules.lesson }); } }
       if (!taken) {
         p.shield = true; learned(wall);
-        if (guards.length) fought.add(from);
+        if (guards.length) {
+          fought.add(from);
+          if (s.rules.hold) { const n = this.prize(s.rules.hold); s.sides[from].stars += n; s.news.push({ k: "stood", side: from, planet: i, n }); }
+        }
         for (const o of raiders) sink(above(o, i));
         continue;
       }

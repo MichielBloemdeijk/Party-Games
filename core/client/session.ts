@@ -12,6 +12,7 @@ import type { Camera } from "three";
 import { initAudio, play, speaker, unlockAudio, volume } from "./audio.ts";
 import { teams } from "./character.ts";
 import { raise } from "./curtain.ts";
+import { failed, loadingWas, patience } from "./download.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
@@ -64,15 +65,24 @@ export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 /** The page around this one takes over again. */
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
+/** A socket that is stuck while it opens never says so. After this many ms, try a new one. */
+const STUCK = 15_000;
+async function within(joining: Promise<Room>): Promise<Room> {
+  let timer = 0;
+  const late = new Promise<never>((_, no) => { timer = window.setTimeout(() => { void joining.then((r) => r.leave(), () => {}); no(new Error("joining took too long")); }, STUCK); });
+  try { return await Promise.race([joining, late]); } finally { clearTimeout(timer); }
+}
+
 async function connect(game: string, client: Client): Promise<Room> {
   const color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
   for (;;) {
     const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined };
-    try { return await (round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
+    try { return await within(round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
     catch (e) {
       // It is over already.
       if (round && /not found|locked/i.test(String(e))) { roundOver(); return new Promise(() => {}); }
       console.warn("Could not join", e);
+      if (!/full|locked/i.test(String(e))) failed(e instanceof Error ? e.message : "joining failed");
       raise();
       $("banner").textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
       await new Promise((r) => setTimeout(r, 1000));
@@ -139,13 +149,16 @@ export class Session<S extends object, C extends object> {
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
     // Name, skin and colour are the same in all games. Classes differ, so each game remembers its own.
     const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
-    const room = await connect(game, client);
+    const done = patience("Joining the game"), room = await connect(game, client);
     // Until we know our player id, a lost hello needs a fresh join.
     room.reconnection.enabled = false;
     let over = false;
     if (round) room.onMessage("over", () => { over = true; roundOver(); });
     room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game), client); });
+    // No answer on a socket that is open: start again.
+    const deaf = setTimeout(() => void comeBack(roomOf(game), client), STUCK);
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
+    clearTimeout(deaf); done();
     $("banner").textContent = "";
     // The main menu offers to go on here.
     if (!round && !visiting) { save("last", roomOf(game)); listen(roomOf(game), me); }
@@ -184,7 +197,7 @@ export class Session<S extends object, C extends object> {
       screen = new LawScreen(room, me, laws);
       this.onResume(() => room.send("law", {}));
     }
-    keepDiary(room, round ?? roomOf(game));
+    keepDiary(room, round ?? roomOf(game), loadingWas());
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));

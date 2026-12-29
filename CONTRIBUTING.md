@@ -75,7 +75,7 @@ The shared tests then check your game by themselves: twelve people fit in every 
 
 ## Practice
 
-Before a match that is new for somebody, everybody can try the game in a small window. The core does everything around it: who needs it, the window, the clock, the ready button, and the step to the match. Your game only gives the small part that people play. `games/splat/practice.ts` is a complete example, and `games/minigames/practice.ts` has eighteen small ones.
+Before a match that is new for somebody, everybody can try the game in a small window. The core does everything around it: who needs it, the window, the clock, the ready button, and the step to the match. Whoever practised a game gets only the card that explains it, until everybody is ready or 15 seconds are over, and can still press **Practise first**. A game that holds the mouse must ignore that it is gone while `mouseLent()` from `core/client/mouse.ts` is true. Your game only gives the small part that people play. `games/splat/practice.ts` is a complete example, and `games/minigames/practice.ts` has eighteen small ones.
 
 **What to add**
 
@@ -101,6 +101,6 @@ Before a match that is new for somebody, everybody can try the game in a small w
 - **In the same place.** Use the level of the match, so nothing has to be built again. If you leave something behind, such as paint, clean it up at the end.
 - **It fits.** The page is the window, so `innerWidth` and the camera are right by themselves. For a mouse or finger use `pointed(e)` from `core/client/frame.ts`, never `e.clientX` alone. Styles for only the window start with `html.framed`.
 
-**Test it** like `games/splat/tests/practice.test.ts`: whoever does it gets it soon, whoever does nothing never does, everybody waits first, and the match itself stays the same. Set **Practise before a game** to **Always** in the menu to see it every time.
+**Test it** like `games/splat/tests/practice.test.ts`: whoever does it gets it soon, whoever does nothing never does, everybody waits first, and the match itself stays the same. Choose **Always** in the window **Practice** (next to the leaderboards) to see it every time, or press **Again** there for one game.
 
 Making a version of a game in another engine? See [docs/porting.md](docs/porting.md).

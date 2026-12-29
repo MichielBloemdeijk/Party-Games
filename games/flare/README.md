@@ -11,6 +11,8 @@ A match is **Burning Suns**: twelve rounds, about ten minutes. Everybody plans i
 3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. Every round there is more fire inside that line. Your stars that will burn have a small flame, and the ones that a shield saves have a blue shield. Then it bursts, and all that is left there is coals. Get out, or put a shield there.
 4. **Pick a card**, every second round. They are better when you are behind. A sun that somebody cools down never swells again: it stays white, with frost on it.
 
+**Never played it?** Then you practise first, for as long as everybody else needs: a tiny galaxy with one fleet of yours and one weak star next to it. Send the fleet, press Done, and you have seen a whole round. Nothing in there counts. Campaigns have no practice. `practice.ts` makes the tiny galaxy, and its numbers are `PRACTICE` in `spec.ts`.
+
 **The final round is a gamble.** More suns start to flicker, with a question mark. Half of them burst, and nobody knows which.
 
 After round 12 the largest empire wins. Tied leaders compare energy. If that is equal too, they draw. Then the whole match plays once more in a few seconds, with a line for everybody and the moment that decided it. The first match shows you what to do, step by step, and its first round is longer.
@@ -77,7 +79,7 @@ In a campaign the calm music is for the map and the dark one for the finale. The
 - Factions are off. Turn them on in the console under World. The Guild pays 15% less for mines. The separate campaign idea still saves a quarter.
 - Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
 - In the mode Black Hole Flares, the black hole flares every few rounds in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
-- In Last Empire you win as soon as you hold 60% of all systems (`dominion`, a setting of the mode). A bar at the top shows how close the largest empire is, and everybody hears it when somebody is 10% away. With bots, 96 to 100% of the empires that got there also won when the match went on. After the final round (60, also a setting) only the largest empire survives.
+- In Last Empire, Alliances, Black Hole Flares and One by One you win as soon as you hold 60% of all systems, together with your team (`dominion`, a setting of the mode). In Blitz that is 40% (`koTarget`). A bar at the top shows how close the largest empire is, and everybody hears it when somebody is 10% away. With bots, 96 to 100% of the empires that got there also won when the match went on. After the final round (60, also a setting) only the largest empire survives.
 - If somebody leaves, the computer plays for them after 10 seconds. When they come back, they get their empire and plan back.
 
 ## Everybody at once
@@ -100,6 +102,7 @@ The mode Campaign: One Evening is Flare with the other games in it: four chapter
 - Nobody is ever out: a Capital and the systems next to it can't be taken. Without the second part, simulated empires could end with 2 systems.
 - Yellow stars and blue giants give energy for fleets, red dwarfs minerals for improvements, and nebulas science for ideas.
 - After a chapter there are stars for systems, for more than half of a sector (double for all of it), for wonders and for secret goals. Later chapters are worth more. Whoever is last picks a rule for the next one.
+- From chapter 2 the half of the empires with the fewest stars gets extra minerals and science every round (`aid`), so a campaign is not decided halfway.
 - Chapter 2 opens science, ideas, deals and the market, and chapter 3 wonders.
 - At the end there are two winners: most stars, and the finale. That is a battle in real time over the same galaxy, in acts, while the black hole eats it. The finale compares crowns, then surviving units. Whoever holds every place for 20 seconds ends the act, and wins the battle in the last one. Without any place your ships hit harder, and every place you take steals a tenth of the crowns of its owner. If both are tied, the game draws lots among those still tied.
 - It needs two thirds of the people. After a 20-minute wait half can resume and keep playing. If they pause again, two thirds must return before the next restart. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, Go on with it in the menu brings it back.

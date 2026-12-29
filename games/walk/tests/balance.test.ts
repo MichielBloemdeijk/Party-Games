@@ -1,31 +1,38 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { TRICKS, playMatch } from "../arena.ts";
 import { defaultContent } from "../library.ts";
 
 const content = defaultContent(), STEP = 1 / 30;
 for (const m of Object.values(content.modes)) m.countdown = 0;
+const normal = (n: number) => Array.from({ length: n }, () => ({ plays: "normal", skill: "normal" }));
 
-/** How often each sort of person wins, where 1 is as often as everybody else. */
-function wins(plays: string[], runs: number, mode = "dash") {
-  const won: Record<string, number> = {}, played: Record<string, number> = {};
-  for (let i = 0; i < runs; i++) {
-    const how = plays.map((_, k) => ({ plays: plays[(k + i) % plays.length], skill: "normal" })), r = playMatch(content, mode, Object.keys(content.levels)[i % 3], 500 + i, how, STEP);
-    how.forEach((h, k) => { played[h.plays] = (played[h.plays] ?? 0) + 1 / plays.length; if (r.places[k] === 1) won[h.plays] = (won[h.plays] ?? 0) + 1; });
-  }
-  return (who: string) => (won[who] ?? 0) / played[who];
+describe.each([2, 4, 6, 8, 12])("with %i people", (n) => {
+  it("takes as long as it should, gives everybody points, and nobody waits for long", () => {
+    let leads = 0;
+    for (let i = 0; i < 6; i++) {
+      const r = playMatch(content, "ride", Object.keys(content.levels)[i % 3], 40 + i, normal(n), STEP);
+      expect(r.seconds).toBeGreaterThan(60); expect(r.seconds).toBeLessThan(80);
+      expect(Math.min(...r.points)).toBeGreaterThan(0);
+      expect(Math.max(...r.points)).toBeGreaterThan(11); expect(Math.max(...r.points)).toBeLessThan(45);
+      expect(r.away).toBeLessThan(0.25);
+      leads += r.leads;
+    }
+    expect(leads / 6).toBeGreaterThan(n > 2 ? 1.5 : 0.5);
+  }, 30_000);
+});
+
+/** How often this trick wins, where 1 is as often as everybody else. */
+function wins(trick: string, n: number, runs = 36): number {
+  let won = 0;
+  for (let i = 0; i < runs; i++) { const how = normal(n); how[i % n].plays = trick; if (playMatch(content, "ride", "heath", 500 + i, how, STEP).places[i % n] === 1) won++; }
+  return (won / runs) * n;
 }
-it("only thinking of yourself does not always win, and only helping does not either", () => {
-  const w = wins(["selfish", "kind", "saint", "selfish", "kind", "normal", "careful", "saint"], 32);
-  for (const who of ["selfish", "kind", "saint"]) { expect(w(who), who).toBeGreaterThan(0.3); expect(w(who), who).toBeLessThan(2); }
-}, 20_000);
-it("one bad apple among friends does well, but does not win most of the time", () => {
-  expect(wins(["selfish", "kind", "kind", "kind", "kind", "kind", "kind", "kind"], 24)("selfish")).toBeLessThan(4);
-}, 20_000);
-it.each(Object.keys(TRICKS))("cannot be won by a simple trick: %s", (trick) => {
-  expect(wins([trick, "normal", "kind", "normal", "careful", "normal", "kind", "selfish"], 48)(trick)).toBeLessThan(1);
-}, 20_000);
-it("the bot levels differ", () => {
+it.each(Object.keys(TRICKS).flatMap((t) => [2, 6].map((n) => [t, n] as const)))("cannot be won by a simple trick: %s with %i people", (trick, n) => {
+  // The aim is 1.3 (see README.md). With so few matches chance does the rest.
+  expect(wins(trick, n)).toBeLessThan(1.7);
+}, 60_000);
+it("is won more often by whoever plays better", () => {
   let hard = 0;
-  for (let i = 0; i < 16; i++) { const r = playMatch(content, "dash", "heath", 900 + i, Array.from({ length: 8 }, (_, k) => ({ plays: "normal", skill: k % 2 ? "hard" : "easy" })), STEP); if (r.places.indexOf(1) % 2) hard++; }
-  expect(hard).toBeGreaterThan(9);
-}, 20_000);
+  for (let i = 0; i < 24; i++) { const r = playMatch(content, "ride", "heath", 900 + i, Array.from({ length: 6 }, (_, k) => ({ plays: "normal", skill: k % 2 ? "hard" : "easy" })), STEP); if (r.places.indexOf(1) % 2) hard++; }
+  expect(hard).toBeGreaterThan(13);
+}, 60_000);

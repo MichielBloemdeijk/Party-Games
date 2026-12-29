@@ -1,6 +1,7 @@
 import type { Content } from "../spec.ts";
 import type { GameState, Player } from "../schema.ts";
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 
 interface Vec { x: number; y: number }
 interface Stick { id: number; ox: number; oy: number; x: number; y: number; t: number; moved: boolean }
@@ -62,7 +63,7 @@ export class Touch {
     this.root.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       this.enable(e);
-      const left = e.clientX < innerWidth / 2;
+      const left = pointed(e).x < innerWidth / 2;
       if (left && !this.move) this.move = this.start(e);
       else if (!left && !this.aim) this.aim = this.start(e);
     });
@@ -107,7 +108,8 @@ export class Touch {
     document.body.classList.toggle("touch", on);
     this.onChange(on);
   }
-  private release(): void { this.move = this.aim = null; this.drags = {}; this.held = {}; this.shots.clear(); for (const b of Object.values(this.buttons)) b.classList.remove("down"); }
+  /** Lets go of everything. */
+  release(): void { this.move = this.aim = null; this.drags = {}; this.held = {}; this.shots.clear(); for (const b of Object.values(this.buttons)) b.classList.remove("down"); }
   private start(e: PointerEvent): Stick { return { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, t: performance.now(), moved: false }; }
   private vec(s: Stick | null): Vec | null {
     if (!s) return null;
@@ -161,7 +163,8 @@ export class Touch {
       for (const [k, s] of [["move", this.move], ["aim", this.aim]] as const) {
         const { base, knob } = this.bases[k], p = this.vec(s) ?? { x: 0, y: 0 };
         base.classList.toggle("live", !!s);
-        base.style.translate = s ? `${s.ox - base.offsetLeft - base.offsetWidth / 2}px ${s.oy - base.offsetTop - base.offsetHeight / 2}px` : "";
+        const o = s && pointed({ clientX: s.ox, clientY: s.oy });
+        base.style.translate = o ? `${o.x - base.offsetLeft - base.offsetWidth / 2}px ${o.y - base.offsetTop - base.offsetHeight / 2}px` : "";
         knob.style.translate = `${p.x * REACH}px ${p.y * REACH}px`;
       }
       const gun = content.weapons[self.a?.weapon ?? ""];

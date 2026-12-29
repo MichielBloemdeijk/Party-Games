@@ -23,6 +23,10 @@ export class View {
   readonly bands: BandsView;
   private actors = new Map<string, Actor>();
   private focus = new THREE.Vector3();
+  /** The camera is there at once. */
+  private cut = false;
+  /** In practice everything happens in one spot, so the camera stays close to it. */
+  near = false;
   private levelKey = "";
   private floorColor = "#8fa8c8";
   private spot = new THREE.CircleGeometry(0.52, 18).rotateX(-Math.PI / 2);
@@ -66,13 +70,16 @@ export class View {
       if (mates.length) { const c = knotOf(mates.map(pos)); x = p.x + (c.x - p.x) * V.partner; y = p.y + (c.y - p.y) * V.partner; }
       else { x = p.x + heading.x * 5 * V.lookAhead; y = p.y + heading.y * 5 * V.lookAhead; }
       // Look a little further into the arena near the rim, without losing either end of the band.
-      const centre = Math.max(0.72, 1 - 4 / Math.max(1, Math.hypot(x, y)));
+      const centre = this.near ? 1 : Math.max(0.72, 1 - 4 / Math.max(1, Math.hypot(x, y)));
       x *= 1 - (1 - centre) * Math.min(1, aspect * 0.7);
       y *= 1 - (1 - centre) * 0.55;
+      // The others stand in front of you, below where it says that you got it.
+      if (this.near) y -= 2;
       if (state.phase === "countdown" && this.free) { x = p.x; y = p.y; }
     } else if (self && !self.alive) height *= 1.25;
     else { x = this.focus.x; y = this.focus.z; }
-    const k = 1 - Math.exp(-V.follow * (overview ? 0.35 : self?.alive ? 1 : 0.25) * dt);
+    const k = this.cut ? 1 : 1 - Math.exp(-V.follow * (overview ? 0.35 : self?.alive ? 1 : 0.25) * dt);
+    this.cut = false;
     this.focus.x += (x - this.focus.x) * k;
     this.focus.z += (y - this.focus.z) * k;
     this.focus.y += (height - this.focus.y) * k;
@@ -87,6 +94,11 @@ export class View {
     this.stage.aim(this.focus.x + Math.sin(t * 61) * shake, this.focus.z + Math.cos(t * 53) * shake, this.focus.y * (1 - 0.85 * intro.z), V.tilt * (this.focus.y / V.height) * (1 - 0.56 * intro.z), intro.z);
   }
 
+  /** Everybody goes at once, because the next picture is of another game: practice, or the match after it. */
+  wipe(): void {
+    for (const a of this.actors.values()) this.drop(a);
+    this.actors.clear(); this.fx.trauma = 0; this.cut = true;
+  }
   private drop(a: Actor): void { this.stage.scene.remove(a.body.obj); a.ribbon.dispose(); a.suit.dispose(); a.body.dispose(); }
   private drawPlayers(state: ElasticState, content: Content, me: string, pos: Pos, dt: number): void {
     const mine = state.players.get(me)?.team;

@@ -19,7 +19,7 @@ export class Controls {
       if (!e.repeat) press(a);
     });
     addEventListener("keyup", (e) => { this.held.delete(BINDS[e.code]); });
-    addEventListener("blur", () => { this.held.clear(); this.tapped.clear(); });
+    addEventListener("blur", () => this.reset());
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch") return;
       (document.activeElement as HTMLElement | null)?.blur();
@@ -29,6 +29,9 @@ export class Controls {
     addEventListener("pointerup", () => { this.held.delete("yank"); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
+
+  /** Lets go of everything, when the match takes over from practice. */
+  reset(): void { this.held.clear(); this.tapped.clear(); }
 
   axis(): { x: number; y: number } {
     const h = (k: string) => (this.down(k) ? 1 : 0), x = h("right") - h("left"), y = h("down") - h("up"), d = Math.hypot(x, y) || 1;

@@ -4,18 +4,25 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { Effects } from "../../../core/client/effects.ts";
+import { pointed } from "../../../core/client/frame.ts";
+import type { Action, Card } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
+import { GAMES } from "../../../core/client/games.ts";
 import type { Help, HelpPart } from "../../../core/client/help.ts";
 import { ModernBody } from "../../../core/client/models.ts";
-import { lightAt, mirror } from "../../../core/client/session.ts";
+import { showPractice } from "../../../core/client/practice.ts";
+import { askPractice, lightAt, mirror } from "../../../core/client/session.ts";
+import { COUNT, PRACTICE } from "../../../core/shared/match.ts";
+import type { Lesson } from "../../../core/shared/practice.ts";
 import { TALENTS, middle, seatRoom, type Talent } from "../derby.ts";
-import { ON, type Pilot } from "../derbySchema.ts";
+import { ON, type DerbyFx, type Pilot } from "../derbySchema.ts";
+import { RIVALS, type PracticeSim } from "../practice.ts";
 import { C } from "../parts.ts";
 import { NOSE } from "../scrap.ts";
 import { ITEMS, type Item } from "../race.ts";
 import { NARROW, follow, pointAt, within } from "../course.ts";
 import type { Fx, Order, Ship, ShipState } from "../schema.ts";
-import type { Content } from "../spec.ts";
+import { PRACTICE as LESSON, type Content } from "../spec.ts";
 import { FIRE, clear, cone, dot, flame, free, fuse, group, mat, mesh } from "./kit.ts";
 import { GloveView } from "./glove.ts";
 import { part as model } from "./models.ts";
@@ -50,6 +57,7 @@ interface Flyer {
 }
 interface Needs { view: ShipView; state: ShipState; me: string; order: (o: Order) => void; menu: () => void; help: Help; touch: () => boolean; visiting: boolean; round: boolean }
 
+const GUARD = new THREE.Color("#ffffff"), ARMOUR = new THREE.Color("#5c6f86");
 /** The race and the scrapyard on the screen: the picture, the thumb and everything around it. Off while people walk around on their ships. */
 export class DerbyView {
   private n: Needs;
@@ -72,7 +80,7 @@ export class DerbyView {
   private stick: { id: number; ox: number; oy: number; x: number; y: number; at: number; moved: boolean } | null = null;
   private last = { x: 0, y: 0, until: 0 };
   private act = 0;
-  private was = { phase: "", count: 0, place: 0, on: 0, has: "", pest: false, burn: 0 };
+  private was = { phase: "", count: 0, place: 0, hits: 0, on: 0, has: "", pest: false, burn: 0 };
   private says: { text: string; until: number; big: boolean }[] = [];
   private boo = 0;
   // Everything over the picture.
@@ -92,13 +100,23 @@ export class DerbyView {
   private plan = el("div", { className: "plan" });
   private planKey = "";
   private home = el("div", { className: "home", hidden: true });
+  /** For somebody who knows it already, and wants to try it again. */
+  private first = el("button", { type: "button", className: "gh-try", hidden: true, onpointerdown: (e: Event) => e.stopPropagation(), onclick: () => askPractice() }, "Practise first");
+  /** In practice: what to do now, with an arrow to where. */
+  private hint = el("div", { className: "hint", hidden: true }, el("b"), el("i"));
+  /** They used what was in a box. */
+  private knows = false;
   private end = el("div", { className: "end", hidden: true });
   private endKey = "";
   /** After the end the best three stand on a stage. `over` counts the seconds since. */
   private stage: Stage | null = null; private over = 0;
 
+  /** Practice before the match: everything on the screen comes from there then. */
+  lesson: Lesson<PracticeSim, DerbyFx> | null = null;
+  private readonly live: ShipState;
+
   constructor(needs: Needs) {
-    this.n = needs;
+    this.n = needs; this.live = needs.state;
     this.scene.environment = needs.view.scene.environment;
     this.guards.renderOrder = 1;
     this.under.frustumCulled = this.guards.frustumCulled = false; this.scene.add(this.under, this.guards);
@@ -109,7 +127,7 @@ export class DerbyView {
     const menu = el("button", { className: "gh-menu", onclick: () => { needs.menu(); menu.blur(); } }, sign("menu"));
     menu.setAttribute("aria-label", "Menu");
     this.home.innerHTML = '<svg viewBox="0 0 60 44"><path d="M4 4l21 18L4 40V29l8-7-8-7Z" fill="#fff" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/><path d="M23 3l33 19-33 19 9-19Z" fill="#ffd166" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/></svg>';
-    this.root.append(this.wrap, this.pins, this.home, this.knob, this.top, this.place, this.plan, this.big, this.say, this.button, this.end, menu);
+    this.root.append(this.wrap, this.pins, this.home, this.knob, this.top, this.place, this.plan, this.big, this.say, this.button, this.hint, this.end, menu);
     document.getElementById("menu")!.before(this.root);
     this.button.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.press(); });
     this.end.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -117,17 +135,19 @@ export class DerbyView {
     this.root.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       (document.activeElement as HTMLElement | null)?.blur();
-      if (e.pointerType === "mouse") { this.mouse = { x: e.clientX, y: e.clientY }; this.press(); return; }
+      const { x, y } = pointed(e);
+      if (e.pointerType === "mouse") { this.mouse = { x, y }; this.press(); return; }
       this.mouse = null;
       // A second finger is the button.
       if (this.stick) { this.press(); return; }
-      this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, at: performance.now(), moved: false };
+      this.stick = { id: e.pointerId, ox: x, oy: y, x: 0, y: 0, at: performance.now(), moved: false };
     });
     addEventListener("pointermove", (e) => {
-      if (e.pointerType === "mouse") { this.mouse = { x: e.clientX, y: e.clientY }; return; }
+      const at = pointed(e);
+      if (e.pointerType === "mouse") { this.mouse = at; return; }
       const s = this.stick;
       if (!s || s.id !== e.pointerId) return;
-      let dx = e.clientX - s.ox, dy = e.clientY - s.oy;
+      let dx = at.x - s.ox, dy = at.y - s.oy;
       const d = Math.hypot(dx, dy);
       if (d > 10) s.moved = true;
       // The stick comes along with a thumb that goes far.
@@ -148,6 +168,14 @@ export class DerbyView {
     addEventListener("blur", () => { this.keys.clear(); this.stick = null; });
   }
   get on(): boolean { return this.n.state.derby !== ""; }
+  /** Shows a practice game instead of the match, or with null the match again. */
+  practise<L extends Lesson<PracticeSim, DerbyFx> | null>(lesson: L): L {
+    this.lesson = lesson; this.n.state = lesson?.sim.state ?? this.live;
+    // A mouse that nobody moved yet does not steer.
+    this.keys.clear(); this.mouse = this.stick = null; this.last.until = 0; this.act = 0;
+    this.says = []; this.shouted.until = 0; this.fresh = true; this.was.phase = ""; this.planKey = ""; this.knows = false; this.hint.hidden = true;
+    return lesson;
+  }
   private press(): void { this.act = 2; }
   private get self(): Pilot | undefined { return this.n.state.pilots.get(this.n.me); }
   private shipOf(id: string): Ship | undefined { return this.n.state.loaners.get(id) ?? this.n.state.ships.get(id); }
@@ -216,7 +244,7 @@ export class DerbyView {
     this.fx.update(dt);
     this.sound();
     this.root.hidden = busy;
-    if (!busy) { this.hud(now); this.guide(); }
+    if (!busy) { this.hud(now); this.guide(); if (this.lesson) this.teach(this.lesson); }
     this.n.help.set(this.rules());
     view.heavens(dt, this.camera, this.scene);
     view.renderer.render(this.scene, this.camera);
@@ -226,10 +254,10 @@ export class DerbyView {
   private get staged(): boolean { return this.over > 1.1; }
   private phase(to: string): void {
     const s = this.n.state, loan = s.loaners.has(this.n.me);
-    this.was = { phase: to, count: 99, place: 0, on: 0, has: "", pest: false, burn: 0 };
+    this.was = { phase: to, count: 99, place: 0, hits: 0, on: 0, has: "", pest: false, burn: 0 };
     // The big text says it in one line, and nobody wants to miss the start for the long version.
-    if (to === "countdown") { this.n.help.toggle(false); this.says = []; this.fresh = true; this.boo = 0; const p = this.self; this.lent = !p ? "" : loan ? "You borrow this ship. Build your own in Hang Out." : `${TALENTS[p.talent as Talent]?.[0] ?? "Your ship"}: ${TALENTS[p.talent as Talent]?.[1] ?? ""}`; }
-    if (to === "playing") { this.shout("GO!"); tune([523, 784, 1047], 0.07); }
+    if (to === "countdown") { this.n.help.toggle(false); this.says = []; this.fresh = true; this.boo = 0; const p = this.self; this.lent = !p ? "" : loan ? "You borrow this ship. Build your own in Hang Out." : `${TALENTS[p.talent as Talent]?.[0] ?? "Your ship"}: ${TALENTS[p.talent as Talent]?.[1] ?? ""}`; if (s.practice === PRACTICE.over) this.tell(this.lent, 3.6); }
+    if (to === "playing" && !this.lesson) { this.shout("GO!"); tune([523, 784, 1047], 0.07); }
   }
   private clear(): void {
     for (const f of this.flyers.values()) this.drop(f);
@@ -311,10 +339,12 @@ export class DerbyView {
       }
       f.circle.scale.setScalar(f.reach); f.circle.visible = !over;
       const boost = (p.on & ON.boost) !== 0;
-      if (boost && !p.pest && state.derby === "scrap" && state.phase === "playing" && content.scrap.main.guard > 0) {
+      // The nose is armour, and it blocks more during a ram. Then the arc is bright.
+      const block = boost ? content.scrap.main.guard : content.scrap.main.armour;
+      if (block > 0 && !p.pest && state.derby === "scrap" && state.phase === "playing") {
         const o = this.spot;
         o.position.set(f.x, -2, f.y); o.rotation.y = f.a; o.scale.setScalar(f.reach + 1.5);
-        o.updateMatrix(); this.guards.setMatrixAt(this.guards.count++, o.matrix);
+        o.updateMatrix(); this.guards.setColorAt(this.guards.count, boost ? GUARD : ARMOUR); this.guards.setMatrixAt(this.guards.count++, o.matrix);
       }
       f.flame.visible = p.burn && (!p.done || p.pest) && !over && !f.lift;
       f.flame.scale.set(boost ? 8 : 4, boost ? 8 : 4, boost ? 12 : 5);
@@ -333,7 +363,7 @@ export class DerbyView {
     }
   }
   private shades(): void {
-    if (this.guards.count) this.guards.instanceMatrix.needsUpdate = true;
+    if (this.guards.count) { this.guards.instanceMatrix.needsUpdate = true; if (this.guards.instanceColor) this.guards.instanceColor.needsUpdate = true; }
     let n = 0; const o = this.spot; o.rotation.y = 0;
     for (const f of this.flyers.values()) { if (n > 15 || !f.obj.visible) continue; o.position.set(f.x - 2.6, this.world instanceof RaceWorld ? -6.7 : -5.8, f.y + 2.3); o.scale.setScalar(f.reach * 1.5 * f.obj.scale.x); o.updateMatrix(); this.under.setMatrixAt(n++, o.matrix); }
     this.under.count = n; this.under.instanceMatrix.needsUpdate = true;
@@ -374,6 +404,10 @@ export class DerbyView {
       x = eye.x; y = eye.y; ax = p.vx * 0.5; ay = p.vy * 0.5;
       const l = Math.hypot(ax, ay), most = tall ? 24 : 26;
       if (l > most) { ax *= most / l; ay *= most / l; }
+      // In practice you see everything that it is about, a bit closer.
+      const first = this.lesson && !this.lesson.got ? (race ? this.lesson.sim.ring : this.flyers.get(RIVALS[0])) : null;
+      if (this.lesson) far *= race ? 0.92 : 0.86;
+      if (first) { ax = (first.x - x) * 0.5; ay = (first.y - y) * 0.5; }
       if (race && state.phase === "countdown") { const a = race.line[0].a; ax = Math.sin(a) * most; ay = Math.cos(a) * most; }
     }
     const k = this.fresh ? 1 : 1 - Math.exp(-dt * 2.2), q = this.fresh ? 1 : 1 - Math.exp(-dt * (eye && !lobby && !(self?.done && race) && state.phase !== "results" ? 14 : 2.4));
@@ -420,7 +454,7 @@ export class DerbyView {
       case "item": {
         const f = at(e.id), hit = e.to.includes(me), name = this.name(e.id);
         if (f && e.what === "horn") { this.fx.flash(f.x, f.y, 44, "#ffd166", 0.35, 1); note(190, 0.7, "sawtooth", 175, Math.max(this.near(f.x, f.y), hit ? 1 : 0)); }
-        if (mine) { const what = ITEMS[e.what as Item]?.name ?? ""; if (e.what === "sheep" && e.to[0]) this.tell(`A sheep for ${this.name(e.to[0])}`); else if (e.what === "swap" && e.to[0]) this.tell(`You took the place of ${this.name(e.to[0])}`); else this.tell(what); note(e.what === "soda" ? 260 : 440, 0.3, "triangle", e.what === "soda" ? 1000 : 620); }
+        if (mine) { this.knows = true; const what = ITEMS[e.what as Item]?.name ?? ""; if (e.what === "sheep" && e.to[0]) this.tell(`A sheep for ${this.name(e.to[0])}`); else if (e.what === "swap" && e.to[0]) this.tell(`You took the place of ${this.name(e.to[0])}`); else this.tell(what); note(e.what === "soda" ? 260 : 440, 0.3, "triangle", e.what === "soda" ? 1000 : 620); }
         if (e.what === "flush") { for (const id of e.to) { const q = at(id); if (q) this.fx.burst(q.x, 1, q.y, 10, "#54c6ff", { speed: 10, size: 1.2, life: 0.7 }); } if (hit || mine) note(500, 1, "sawtooth", 70); }
         if (hit && !mine) this.tell({ horn: `${name} honks at you`, sheep: `${name} sends you a sheep`, plunger: `${name} hangs on to you`, swap: `${name} took your place`, flush: `${name} flushed` }[e.what] ?? "");
         return;
@@ -469,6 +503,41 @@ export class DerbyView {
     const box = (art: string, text: string) => { const d = el("div"); d.innerHTML = `<svg viewBox="0 0 124 88">${art}</svg>`; d.append(el("span", {}, text)); return d; };
     const card = el("div", { className: "card" }, box(`${way}<g transform="translate(34 68) rotate(35)">${ship}</g>${hand}`, touch ? "Point with your thumb" : "Fly to your mouse"), box(press + what, `${touch ? "Tap" : "Click"} ${race ? "to use a box" : "to ram"}`)); card.style.setProperty("--ship", this.color(this.n.me)); return card;
   }
+  /** What to do, in a few words. The card before the match and the one next to practice say the same. */
+  private goal(race: boolean): string { return race ? "Fly to the toilet!" : "Ram them to pieces!"; }
+  /** Practice: what is on the card next to the window, and the one thing to do now, right where it is. */
+  private teach({ sim, got }: Lesson<PracticeSim, DerbyFx>): void {
+    const { state, me } = this.n, race = state.derby === "race", touch = this.n.touch(), p = this.self!, f = this.flyers.get(me), press = touch ? "Tap" : "Click";
+    const card: Card = { name: race ? "Toilet Race" : "Scrapyard", icon: GAMES.ship?.rounds?.[state.derby]?.icon ?? "", goal: this.goal(race), about: "", colors: race ? ["#3b4bb8", "#1d1b4f", "#ffd166"] : ["#7a4a2c", "#2a1d33", "#ffb13d"],
+      tip: `${touch ? "Hold your thumb down and point where to fly." : "Your ship flies to your mouse."} ${race ? "Rings push you." : `${press}${touch ? " Ram" : ""} to hit hard.`}` };
+    const actions: Action[] = [{ label: "", key: "Mouse", how: "Fly there", sign: "aim" }, { label: "", key: "Click", how: race ? "Use your box" : "Ram", sign: race ? "star" : "hit" }];
+    showPractice({ phase: "practice", timer: this.live.timer, me, touch, card, people: [], heads: new Map(), actions: touch ? [] : actions });
+    // One thing at a time, and only as long as it is new.
+    let text = "", at: { x: number; y: number } | null = null, button = false;
+    const place = (x: number, y: number, up: number) => { at = this.toScreen(x, up, y); };
+    if (!f) return;
+    if (race) {
+      const ring = sim.ring, box = got && !this.knows && !p.has ? [...state.loose.values()].filter((b) => b.kind === "box" && !b.off && Math.hypot(b.x - f.x, b.y - f.y) < 75).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
+      if (!got) { if (Math.hypot(ring.x - f.x, ring.y - f.y) > 16) text = "Fly through the ring"; place(ring.x, ring.y + 11, 2); }
+      else if (p.has && !this.knows) { text = `${press} to use it`; button = true; }
+      else if (box) { text = "Grab a box"; place(box.x, box.y, 5); }
+    } else if (!got) {
+      const q = this.flyers.get(RIVALS[0]), near = q && Math.hypot(q.x - f.x, q.y - f.y) < LESSON.scrap.near;
+      if (near && p.rest === 0) { text = touch ? "Now tap Ram!" : "Now click!"; button = touch; }
+      else if (!(p.on & ON.boost)) text = `Fly at ${this.name(RIVALS[0])}`;
+      if (q && !button) place(q.x, q.y, q.reach);
+    }
+    if (button) { const r = this.button.getBoundingClientRect(), q = pointed({ clientX: r.left + r.width / 2, clientY: r.top }); at = q; }
+    // Rings and rivals are worth looking for over the edge, a box is not.
+    const spot = at as { x: number; y: number } | null;
+    if (got && !button && spot && (spot.x < 0 || spot.x > innerWidth || spot.y < 0 || spot.y > innerHeight)) text = "";
+    this.button.classList.toggle("now", button);
+    this.hint.hidden = !text || !at;
+    if (!at) return;
+    setText(this.hint.firstChild as HTMLElement, text);
+    const { x, y } = at as { x: number; y: number }, half = this.hint.offsetWidth / 2 + 6, left = Math.max(half, Math.min(innerWidth - half, x)), top = Math.max(this.hint.offsetHeight + 16, Math.min(innerHeight - 10, y - 6));
+    this.hint.style.transform = `translate(${left}px, ${top}px) translate(-50%, -100%)`; this.hint.style.setProperty("--to", `${x - left}px`);
+  }
   /** The arrow gives a bearing before launch, when going backwards and when off the road.
    * In the yard it marks the nose so the pilot can line up a ram. */
   private guide(): void {
@@ -478,10 +547,11 @@ export class DerbyView {
     let x = f.x + Math.sin(f.a) * f.reach, y = f.y + Math.cos(f.a) * f.reach;
     const c = this.world instanceof RaceWorld ? this.world.course : null;
     if (c) {
-      const k = follow(c, f.x, f.y, p.far), q = pointAt(c, k.at + 32);
-      if (c.cuts.some((cut) => { const g = within(cut, f.x, f.y); return g.along > -10 && g.along < cut.long + 10 && Math.abs(g.side) < NARROW + 9; })) return;
-      if (k.at > 55 && k.off < this.rust.wide && (q.x - f.x) * p.vx + (q.y - f.y) * p.vy >= 0) return;
-      x = q.x; y = q.y;
+      const ring = this.lesson && !this.lesson.got ? this.lesson.sim.ring : null, k = follow(c, f.x, f.y, p.far), q = pointAt(c, k.at + 32);
+      if (ring) { x = ring.x; y = ring.y; }
+      else if (c.cuts.some((cut) => { const g = within(cut, f.x, f.y); return g.along > -10 && g.along < cut.long + 10 && Math.abs(g.side) < NARROW + 9; })) return;
+      else if (k.at > 55 && k.off < this.rust.wide && (q.x - f.x) * p.vx + (q.y - f.y) * p.vy >= 0) return;
+      else { x = q.x; y = q.y; }
     }
     const a = this.toScreen(f.x, 0, f.y), b = this.toScreen(x, 0, y);
     const radius = Math.max(26, Math.abs(this.toScreen(f.x + f.reach, 0, f.y).x - a.x));
@@ -526,17 +596,18 @@ export class DerbyView {
     setText(this.note, over ? "" : !live ? (race && this.world instanceof RaceWorld ? this.world.course.name : "Scrapyard")
       : race ? (first ? `${Math.max(0, Math.ceil(R.late - (state.timer - first[1].done)))} seconds left` : left < 30 ? `${left} seconds left` : "")
       : `${whole} ${whole === 1 ? "ship" : "ships"} left${state.timer > R.rust ? ", and everything rusts" : state.timer > R.shrinkFrom && state.timer < R.shrinkTo ? ", the press closes" : ""}`);
-    this.place.hidden = !p || over || !race || !live;
+    this.place.hidden = !p || over || !live;
     if (p && !this.place.hidden) {
-      if (this.was.place !== p.place) { this.place.replaceChildren(el("b", {}, String(p.place)), el("span", {}, nth(p.place).replace(/\d+/, "")), el("small", {}, `of ${all}`)); this.place.classList.remove("go"); void this.place.offsetWidth; this.place.classList.add("go"); this.was.place = p.place; }
+      if (this.was.place !== p.place || this.was.hits !== p.hits) { this.was.hits = p.hits; this.place.replaceChildren(el("b", {}, String(p.place)), el("span", {}, nth(p.place).replace(/\d+/, "")), el("small", {}, race ? `of ${all}` : `${p.hits} ${p.hits === 1 ? "point" : "points"}`)); this.place.classList.remove("go"); void this.place.offsetWidth; this.place.classList.add("go"); this.was.place = p.place; }
     }
     // The countdown.
     const count = Math.ceil(state.timer);
     if (state.phase === "countdown") {
       if (count !== this.was.count) { this.was.count = count; if (count <= 3 && count > 0) { this.shouted = { text: String(count), until: now + 950 }; this.big.classList.remove("go"); void this.big.offsetWidth; this.big.classList.add("go"); note(count === 3 ? 440 : 440, 0.14, "triangle"); } }
-      const how = count > 3;
+      this.first.hidden = state.practice !== PRACTICE.offer || state.timer <= COUNT + 0.5;
+      const how = count > 3 && state.practice !== PRACTICE.over;
       this.big.classList.toggle("how", how);
-      if (how) { const touch = this.n.touch(), key = `${race}${touch}${this.lent}`; if (this.howKey !== key) { this.howKey = key; this.big.replaceChildren(el("b", {}, race ? "Fly to the toilet!" : "Ram them to pieces!"), this.card(race, touch), ...(this.lent ? [el("small", {}, this.lent)] : [])); } this.shouted.text = ""; }
+      if (how) { const touch = this.n.touch(), key = `${race}${touch}${this.lent}`; if (this.howKey !== key) { this.howKey = key; this.big.replaceChildren(el("b", {}, this.goal(race)), this.card(race, touch), ...(this.lent ? [el("small", {}, this.lent)] : []), this.first); } this.shouted.text = ""; }
       else { this.howKey = ""; setText(this.big, this.shouted.text); }
     } else { this.big.classList.remove("how"); this.howKey = ""; setText(this.big, this.shouted.until > now ? this.shouted.text : ""); }
     this.says = this.says.filter((s) => s.until > now);
@@ -553,7 +624,7 @@ export class DerbyView {
   private rust = { wide: 34, late: 24, rust: 135, shrinkFrom: 35, shrinkTo: 120 };
   settings(c: Content): void { this.rust = { wide: c.race.main.wide, late: c.race.main.late, rust: c.scrap.main.rust, shrinkFrom: c.scrap.main.shrinkFrom, shrinkTo: c.scrap.main.shrinkTo }; }
   private do(p: Pilot | undefined, race: boolean, live: boolean): void {
-    this.button.hidden = !p || !live || (race && p.done > 0);
+    this.button.hidden = !p || !live || (race && (p.done > 0 || (!!this.lesson && !p.has && !this.knows)));
     if (!p || this.button.hidden) return;
     const what = (race ? p.has || "none" : p.pest && p.has ? "throw" : "ram") as keyof typeof ICONS, text = race ? (ITEMS[p.has as Item]?.name ?? "") : p.pest ? (p.has ? "Throw" : "Push") : "Ram";
     if (what !== this.was.has) { this.was.has = what; this.button.firstElementChild!.innerHTML = icon(what); this.button.lastElementChild!.textContent = text; this.button.classList.toggle("full", race && what !== "none"); }
@@ -582,7 +653,7 @@ export class DerbyView {
     if (key === this.endKey) return;
     this.endKey = key;
     const best = rows.filter(([, q]) => q.place === 1), time = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
-    const score = (q: Pilot) => (race ? (q.done ? time(q.done) : `${Math.round((q.far / (this.world instanceof RaceWorld ? this.world.course.long : 1)) * 100)}%`) : `${q.hits} broken`);
+    const score = (q: Pilot) => (race ? (q.done ? time(q.done) : `${Math.round((q.far / (this.world instanceof RaceWorld ? this.world.course.long : 1)) * 100)}%`) : `${q.points} ${q.points === 1 ? "point" : "points"}, ${q.hits} broken`);
     const again = el("button", { className: "again", disabled: !!this.self?.again && !host, onclick: () => order({ k: "again" }) }, this.self?.again && !host ? `Again (${votes})` : votes && !host ? `Again (${votes})` : "Again"), back = el("button", { onclick: () => order({ k: "ships" }) }, "Back to the ships");
     this.end.replaceChildren(
       el("h2", {}, best.length === 1 ? (best[0][0] === me ? "You win!" : `${state.players.get(best[0][0])?.name ?? "Somebody"} wins!`) : "Nobody wins"),
@@ -599,7 +670,7 @@ export class DerbyView {
       ["What is in the boxes", Object.values(ITEMS).map((i) => `<b>${i.name}</b>: ${i.about}.`)],
       ["Your ship", ["It flies the way you built it. Small ones turn fast, heavy ones are fast and push others away. An uneven ship turns faster one way but can still fly straight.", ...Object.values(TALENTS).map(([a, b]) => `<b>${a}</b>: ${b}.`)]],
     ] : [
-      ["Scrapyard", [steer, `${tap} for a run-up. Hit them with your nose. The blue arc blocks some of the hit. Aim for their sides.`, "Rooms break off where they are hit. The last one with more than a seat wins.", "Breaking a room of somebody repairs most of the damage on yours.", "The press gets smaller, and in the end everything rusts."]],
+      ["Scrapyard", [steer, `${tap} for a run-up. The blue arc on your nose is armour, and while you ram nothing gets through it. So turn it to whoever comes at you, and go around theirs: hits on the side or the back break the most.`, "Every room you break is a point. The ships that last longest get a few more. Most points wins.", "Breaking a room of somebody repairs most of the damage on yours.", "The press gets smaller, and in the end everything rusts."]],
       ["Only a seat left?", ["Then you are a <b>pest</b>. Nobody can hurt you. Fly over scrap to grab it, and throw it at whoever is still whole."]],
       ["Your ship", ["Nothing happens to your real ship. After this it is whole again.", ...Object.values(TALENTS).map(([a, b]) => `<b>${a}</b>: ${b}.`)]],
     ];

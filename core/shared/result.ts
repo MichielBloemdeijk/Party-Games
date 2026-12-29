@@ -37,7 +37,7 @@ export type Report =
   /** Somebody ended a match before it was decided. */
   | { k: "stopped"; game: string; mode: string; player: string }
   | { k: "progress"; game: string; list: Progress[] }
-  /** Somebody practised or finished this kind of game, so they know it from now on. */
+  /** Somebody practised this kind of game, so they know it from now on. */
   | { k: "learned"; game: string; player: string; name: string; kind: string };
 /**
  * What the front door answers. To progress and results: what somebody has now and did not have before.
@@ -46,7 +46,11 @@ export type Report =
 export type News = { k: "earned"; game: string; list: Progress[] } | { k: "standing"; game: string; player: string; list: Standing }
   /** Who moved up on the leaderboard of this game. `before` is 0 for somebody who was not on it yet. */
   | { k: "ranked"; game: string; list: { player: string; place: number; before: number }[] }
-  /** Which kinds of this game somebody practised, and which modes they finished. Also under the same name on another device. */
-  | { k: "knows"; game: string; player: string; kinds: string[]; modes: string[] };
+  /** Which kinds of this game somebody practised, also under the same name on another device. `all`: they know no others, because they want to practise again. */
+  | { k: "knows"; game: string; player: string; kinds: string[]; all?: boolean }
+  /** The choice of when to practise was changed outside of a game. */
+  | { k: "when"; when: string };
+/** What can be practised in each game, and what somebody did already, for the window that shows it. */
+export interface Practised { when: string; /** You may change that here. */ yours: boolean; games: Record<string, { id: string; name: string; done: boolean }[]> }
 /** What somebody chose, to bring along to another device. */
 export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string> }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadModel } from "./download.ts";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { fuse } from "./fuse.ts";
@@ -50,9 +50,8 @@ function joinLimbs(scene: THREE.Object3D): void {
 /** Loads the characters once. Body parts and animations: KayKit Adventurers by Kay Lousberg (CC0). */
 export function loadModels(): Promise<void> {
   return (loading ??= (async () => {
-    const loader = new GLTFLoader();
     await Promise.all(SUITS.map(async (name) => {
-      const gltf = await loader.loadAsync(`/models/${name}.glb`);
+      const gltf = await loadModel(`/models/${name}.glb`);
       let map: THREE.Texture | null = null;
       gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) map ??= toGrey((o.material as THREE.MeshStandardMaterial).map!); });
       gltf.scene.traverse((o) => {

@@ -45,6 +45,8 @@ Everything that you choose or order is white: the fleet, its lanes and the fligh
 
 **Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away.
 
+**Practice.** Before your first battle there is a small map with your ship and one weak planet next to it. Tap your ship and then that planet. Once you took it you got it, and from then on the other side plays too. After that there is 3, 2, 1, and the real battle begins. At the end of a whole war practice comes right before the last battle, only when somebody in that war never did it, and the war stands still meanwhile. Whoever knows the battle gets the card with **Practise first** on it instead, and time to look at the map (`countdown` of a battle, 12 seconds in a war).
+
 It has a room, settings and a big screen (`/war?table=battle&watch`) of its own, so a war of days waits while you play. A battle is not saved, and stops when everybody has gone. It uses the same rules as the end of a war, with `battle: true` in `sim.ts` and its modes in `library.ts`.
 
 ### Last Battle controls
@@ -78,6 +80,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `campaign.ts`, `map.ts` | The rules of the war, and the galaxy |
 | `deck.ts` | Everything you can pick, meet or build: technologies, leaders, plans, titles, wonders, natives, events and votes. Only names, texts and amounts |
 | `finale.ts` | The last battle |
+| `practice.ts`, `client/coach.ts` | Practice before the last battle, and what to tap now |
 | `story.ts`, `client/story.ts` | What everybody did, and the prizes and graphs at the end |
 | `sim.ts` | The stages of a turn, who may do what and when, saving, waiting, and asking for rounds of other games |
 | `bots.ts`, `simulate.ts` | Simulated players, and whole wars between them |
@@ -143,6 +146,7 @@ Everything happens at the same time and in secret, until the bell. The big butto
 4. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
 5. The finishing order settles all planets. A planet that nobody has goes to the best one who came. One that is somebody's and unguarded needs a place in the top two thirds. A guarded one needs the top half, and you have to beat whoever defends it. Whoever stayed at a planet that nobody attacked works there, and earns more with a better place.
    Before the round everybody sees what it is about for them, such as "Take Mopsy!", with the place they need. Fleets, technologies and leaders are counted in, so you can end below somebody and still win the planet. Then the result, the report and the planet window say why, such as "+2.5 places: fleet and leader". When two people come just as far, the smaller side gets the planet, and a guard keeps it.
+   In a quick war, whoever stayed at a planet that was attacked and kept it gets two stars, and more in the second chapter.
    If an attack fails, you learn from it: two science, and the next time at that planet your place counts one better.
    Whoever wins the round gets half a star on top. Then the map shows what changed: everything small at once, the three planets that people fought about most one by one, and at the end your own home. Tap to go faster. After that the result shows your place, what you got and what happened in the galaxy.
 6. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.

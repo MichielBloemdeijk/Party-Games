@@ -1,20 +1,18 @@
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 
 const KEYS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
-  Space: "a", KeyJ: "a", Enter: "a", ShiftLeft: "b", ShiftRight: "b", KeyK: "b", KeyE: "c", KeyF: "c", KeyL: "c", KeyQ: "c",
+  Space: "a", KeyJ: "a", Enter: "a", ShiftLeft: "b", ShiftRight: "b", KeyK: "b",
 };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const REACH = 52, DEAD = 0.13;
-export type Button = "a" | "b" | "c";
-const BUTTONS: Button[] = ["a", "b", "c"];
+export type Button = "a" | "b";
+const BUTTONS: Button[] = ["a", "b"];
 
-/** What does not fit on a round button. */
-const SHORT: Record<string, string> = { "Arm in arm": "Arm", Umbrella: "Take" };
-
-const MOUSE: Record<number, Button> = { 0: "a", 1: "c", 2: "b" };
+const MOUSE: Record<number, Button> = { 0: "a", 2: "b" };
 /**
- * One stick and three buttons: keyboard, mouse buttons, or touch. The stick starts wherever the left thumb lands.
+ * One stick and two buttons: keyboard, mouse buttons, or touch. The stick starts wherever the left thumb lands.
  * The touch buttons appear when the screen is touched, and disappear when a keyboard is used.
  */
 export class Controls {
@@ -25,14 +23,14 @@ export class Controls {
   private root = document.getElementById("touch")!;
   private knob = el("i");
   private base = el("div", { className: "stick left" }, this.knob);
-  private acts = { a: el("div", { className: "act one" }, el("span")), b: el("div", { className: "act two" }, el("span")), c: el("div", { className: "act three" }, el("span")) };
+  private acts = { a: el("div", { className: "act one" }, el("span")), b: el("div", { className: "act two" }, el("span")) };
   private fingers = new Map<number, Button>();
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
   private onChange: (touch: boolean) => void;
 
   constructor(canvas: HTMLElement, onChange: (touch: boolean) => void) {
     this.onChange = onChange;
-    this.root.append(this.base, this.acts.a, this.acts.b, this.acts.c);
+    this.root.append(this.base, this.acts.a, this.acts.b);
     const press = (k: string) => { this.held.add(k); this.tapped.add(k); };
     addEventListener("keydown", (e) => {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -63,13 +61,15 @@ export class Controls {
     });
     this.root.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (!this.stick && e.clientX < innerWidth * 0.6) this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+      const at = pointed(e);
+      if (!this.stick && at.x < innerWidth * 0.6) this.stick = { id: e.pointerId, ox: at.x, oy: at.y, x: 0, y: 0 };
     });
     addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") this.setTouch(true); }, true);
     addEventListener("pointermove", (e) => {
       const s = this.stick;
       if (s?.id !== e.pointerId) return;
-      s.x = (e.clientX - s.ox) / REACH; s.y = (e.clientY - s.oy) / REACH;
+      const at = pointed(e);
+      s.x = (at.x - s.ox) / REACH; s.y = (at.y - s.oy) / REACH;
       // The stick comes along when the thumb goes further, so turning around stays quick.
       const d = Math.hypot(s.x, s.y);
       if (d > 1.25) { const k = (d - 1.25) * REACH; s.ox += (s.x / d) * k; s.oy += (s.y / d) * k; }
@@ -89,6 +89,8 @@ export class Controls {
     if (matchMedia("(pointer: coarse)").matches) this.setTouch(true);
   }
 
+  /** Lets go of everything. */
+  reset(): void { this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null; for (const k of BUTTONS) this.acts[k].classList.remove("down"); }
   private setTouch(on: boolean): void {
     if (on === this.touching) return;
     this.touching = on;
@@ -99,9 +101,7 @@ export class Controls {
 
   axis(): { x: number; y: number } {
     if (this.stick) {
-      // A thumb sweeping forward tends to arc. Trim the first few degrees of sideways travel.
-      const { x: raw, y } = this.stick, drift = Math.abs(y) * DEAD;
-      const x = Math.sign(raw) * Math.max(0, Math.abs(raw) - drift) / (1 - DEAD), d = Math.hypot(x, y);
+      const { x, y } = this.stick, d = Math.hypot(x, y);
       return d < DEAD ? { x: 0, y: 0 } : { x: x / Math.max(1, d), y: y / Math.max(1, d) };
     }
     const h = (k: string) => (this.held.has(k) || this.tapped.has(k) ? 1 : 0), x = h("right") - h("left"), y = h("down") - h("up"), d = Math.hypot(x, y) || 1;
@@ -112,7 +112,7 @@ export class Controls {
   used(): void { this.tapped.clear(); }
 
   /** Shows the buttons with what they do right now. */
-  show(visible: boolean, labels: [string, string, string], ready: [number, number, number]): void {
+  show(visible: boolean, labels: [string, string], ready: [number, number]): void {
     this.root.hidden = !this.touching || !visible;
     if (this.root.hidden) return;
     const s = this.stick, d = s ? Math.max(1, Math.hypot(s.x, s.y)) : 1;
@@ -122,7 +122,7 @@ export class Controls {
     BUTTONS.forEach((k, i) => {
       const b = this.acts[k], r = Math.max(0, Math.min(1, ready[i]));
       b.hidden = !labels[i];
-      const word = SHORT[labels[i]] ?? labels[i];
+      const word = labels[i];
       if (b.textContent !== word) b.firstElementChild!.textContent = word;
       b.style.setProperty("--ready", `${Math.round(r * 100)}%`);
       b.classList.toggle("wait", r < 1);

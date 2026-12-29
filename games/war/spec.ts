@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { bool, num, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 import type { Building, Kind, Find } from "./map.ts";
 export { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
@@ -21,6 +21,7 @@ export const SPEC = {
     twist: num(40, 5, 300, "Seconds for the last side to pick the new rule"),
     act: num(150, 20, 600, "Seconds of an act of the finale"),
     absent: num(20, 3, 300, "Seconds after losing the connection before you count as away"),
+    practice: practiceField(60),
   },
   view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), volume: num(0.5, 0, 1) },
   classes: { name: text("Commander") },
@@ -36,6 +37,7 @@ export const SPEC = {
     chapters: num(4, 1, 40, "Chapters. The players can change it during the war"),
     turns: num(6, 2, 8, "Turns in a chapter"),
     economy: bool(true, "Resources, buildings, fleets and ideas"),
+    hold: num(0, 0, 10, "Stars for staying at a planet of your own and keeping it when somebody attacks"),
     acts: num(4, 1, 8, "Acts of the finale"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
@@ -46,14 +48,23 @@ export const HOLE_MEAL = { tremble: 0.45, first: 1.7, next: 0.32, lean: 0.24, sh
 
 /** What you can set for a battle without a war around it. */
 const BATTLE = {
+  countdown: num(12, 1, 30, "Seconds to look at the map before it begins. Everybody can agree to begin earlier"),
   acts: num(3, 1, 8, "Acts of the battle. The black hole eats a part of the map after every act but the last"),
   act: num(90, 20, 600, "Seconds of an act"),
   minigames: bool(false, "Everybody plays a game between two acts, for crowns and ships"),
   fleets: num(2, 0, 12, "Fleets that everybody starts with, of four ships each"),
   buildings: num(1, 0, 3, "Level of the forts and shipyards. With 1 they are only in the middle, where nobody lives yet"),
 };
-export const BATTLE_SPEC = { ...SPEC, modes: { ...(({ chapters: _c, turns: _t, economy: _e, acts: _a, ...rest }) => rest)(SPEC.modes), ...BATTLE } };
+export const BATTLE_SPEC = { ...SPEC, modes: { ...(({ chapters: _c, turns: _t, economy: _e, hold: _h, acts: _a, ...rest }) => rest)(SPEC.modes), ...BATTLE } };
 export type Battle = EntryOf<typeof BATTLE>;
+/** What the last battle is about, in a few words. */
+export const BATTLE_GOAL = "Take planets for crowns";
+/**
+ * Practice of the last battle: a small map for two. `near`: how far the planets in front of the ships are from the black hole. `middle`, `aside`: where the four in the middle are.
+ * `ships`: how many everybody has. `guard`: how few are on the planet next to you, and `others`: on the one next to the bot. `keen`: how often the bot looks for something to do,
+ * per second, once you took your first planet. `act`: seconds until it begins again.
+ */
+export const PRACTICE_MAP = { near: 2.15, middle: 0.95, aside: 1.2, ships: 10, guard: 2, others: 3, keen: 0.12, act: 600 };
 export type Group = keyof typeof SPEC;
 export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
 export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>> } & { skins: Record<string, SkinDef> };
@@ -107,6 +118,8 @@ export interface WarRules {
   finds: { fuel: number; coral: number; spice: number; relic: number };
   /** How many places better you must end to attack somebody who attacked nobody in this chapter. */
   calm: number;
+  /** Stars for a planet of your own where you stayed, somebody attacked, and it is still yours. */
+  hold: number;
   /** How many acts the finale has, of two and a half minutes each with a game in between. */
   acts: number;
   /** The most that a ship may bring in every chapter. */
@@ -118,11 +131,11 @@ export const defaultRules = (): WarRules => ({
   gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
   cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
   maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, escort: { first: 1.5, more: 0.5, rank: 0.34, learn: [1, 3, 6] },
-  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, claim: 1, lesson: 2, stretch: { free: 2, each: 1.25 }, calm: 1, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, acts: 4, shipGift: 2,
+  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, claim: 1, lesson: 2, stretch: { free: 2, each: 1.25 }, calm: 1, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, hold: 0, acts: 4, shipGift: 2,
 });
 /** What you can pick when you start a war. */
 export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }> = {
-  short: { name: "Quick war", rules: { chapters: 2, economy: false, acts: 3 } },
+  short: { name: "Quick war", rules: { chapters: 2, economy: false, hold: 2, acts: 3 } },
   every: { name: "Every game once", rules: { chapters: 3, turns: 8, acts: 3 } },
   evening: { name: "One evening", rules: { chapters: 4 } },
   campaign: { name: "Long war", rules: { chapters: 12, acts: 6 } },
