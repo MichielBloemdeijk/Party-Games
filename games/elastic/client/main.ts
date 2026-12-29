@@ -115,7 +115,7 @@ function frame(now: number): void {
   help.set(rulesText(content!, state, touch.active));
   menu.update(state, content!, me);
   touch.update(!menu.visible && state.phase !== "results", ready);
-  view.near = !!lesson;
+  view.near = !!lesson; hud.step = lesson?.sim.step ?? 0;
   view.update(shown, settings, me, pos, heading, dt, state.phase === "lobby" || !real.inGame);
   hud.update(shown, settings, me, view, pos, ready, touch.active, touch.active ? touch.yank : controls.down("yank"), dt);
 }

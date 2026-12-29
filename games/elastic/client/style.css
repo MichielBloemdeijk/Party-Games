@@ -38,3 +38,8 @@ body.gh-titled .gh-count i { width: calc(146 * var(--u)); }
   #gh .gh-clock.late ~ .gh-line { margin-top: calc(19 * var(--u)); }
   .bands:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(2, auto); }
 }
+
+/* In practice the stamp goes up into the empty sky, and never over the two who hang on each other. */
+#practice .got { top: calc(var(--fy) + var(--fh) * .09); }
+#practice .got .burst { width: calc(150 * var(--u)); height: calc(150 * var(--u)); }
+#practice .got b { font-size: calc(58 * var(--u)); }

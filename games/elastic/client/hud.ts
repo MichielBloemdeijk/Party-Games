@@ -1,4 +1,4 @@
-import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { colorOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { head, series } from "../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../core/client/game-hud.ts";
@@ -8,7 +8,7 @@ import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { hanging, holds, matesOf, tied } from "../group.ts";
 import type { ElasticState, Fx, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import type { Pos, View } from "./view.ts";
+import { teamSkin, type Pos, type View } from "./view.ts";
 
 /** The text of the window that explains the game, with the numbers of this match. */
 export function rulesText(content: Content, state: ElasticState, touch: boolean): HelpPart[] {
@@ -40,6 +40,9 @@ export class Hud {
     name: "Elastic", icon: '<path fill="none" stroke="currentColor" stroke-width="3" d="M1 12a6 6 0 1 0 12 0 6 6 0 1 0-12 0M11 12a6 6 0 1 0 12 0 6 6 0 1 0-12 0"/>',
     goal: "Sweep them off!", tip: "Walk apart to stretch the band.", about: "", colors: ["#584bce", "#252666", "#54fff2"],
   };
+
+  /** What practice is about right now, see PracticeSim. */
+  step = 0;
 
   constructor(onMenu: () => void) {
     this.kit = new GameHud({ menu: onMenu });
@@ -74,9 +77,9 @@ export class Hud {
     let count = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
-      const person = people[count] ??= { id, name: p.name, color: colorOf(p), skin: skinOf(content, p) };
+      const person = people[count] ??= { id, name: p.name, color: colorOf(p), skin: teamSkin(content, p) };
       count++;
-      person.id = id; person.name = p.name; person.color = colorOf(p); person.skin = skinOf(content, p);
+      person.id = id; person.name = p.name; person.color = colorOf(p); person.skin = teamSkin(content, p);
       person.points = scores.get(p.team) ?? 0;
       person.place = state.phase === "results" ? 1 + [...scores.values()].filter((n) => n > person.points!).length : undefined;
       if (tied(p)) {
@@ -91,8 +94,13 @@ export class Hud {
     }
     people.length = count;
     if (state.phase === "results") people.sort((a, b) => state.players.get(a.id)!.team - state.players.get(b.id)!.team);
-    // Before somebody ever played this, the name of a place says nothing.
-    this.card.name = practising() ? "Elastic" : content.levels[state.level]?.name ?? mode.name;
+    // First what the round is, as in every other game. The place is what you look at anyway.
+    const three = mode.groupSize > 2; this.card.name = practising() ? "Elastic" : mode.name; this.card.goal = three ? "Three on one band!" : "Sweep them off!";
+    this.card.tip = three && !practising() ? "Walk apart, and sweep the others off." : "Walk apart to stretch the band.";
+    // Practice teaches one thing at a time, and only shows the button that goes with it.
+    const saves = practising() && this.step === 2, sweeps = practising() && this.step === 1;
+    if (saves) { this.card.goal = "Save your partner!"; this.card.tip = touch ? "Tap Yank to pull them back up." : "Press Space to pull them back up."; }
+    else if (sweeps) this.card.tip = "Walk apart until the band lights up. Then walk into them.";
     this.kit.root.classList.toggle("rescue", help && ready >= 1);
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people, heads, line,
@@ -102,7 +110,7 @@ export class Hud {
         return hanging(mate) ? `Help! ${Math.ceil(mate.hang)}` : mate.name;
       },
       clock: mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null,
-      actions: [{ label: "Yank", key: "Space", how: "Yank to rescue", sign: "pull", ready, down }],
+      actions: [{ label: "Yank", key: "Space", how: sweeps ? "" : saves ? "Yank them back!" : "Yank to rescue", sign: "pull", ready, down }],
       winner: state.winner.split(" wins")[0], ...series(state, mode, TEAM_NAMES),
     }, dt);
     view.free = this.kit.free;
