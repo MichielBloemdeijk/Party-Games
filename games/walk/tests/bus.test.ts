@@ -169,7 +169,7 @@ describe("outside the bus", () => {
     expect(g.of("shove").at(-1)).toMatchObject({ id: "ann", to: "cat", how: "drop" });
   });
   it("can be shortened by dropping early", () => {
-    const g = ride(3), p = g.p("ann"); p.alive = false; p.up = 1.1; g.run(0.3); g.run(0.4, { ann: { a: true } });
+    const g = ride(3), p = g.p("ann"); p.alive = false; p.up = g.content.world.main.hang; g.run(0.3); g.run(0.4, { ann: { a: true } });
     expect(p.up).toBe(0);
   });
 });
