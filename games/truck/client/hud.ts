@@ -254,7 +254,8 @@ export class Hud {
     if (t || self.v < 2) { const q = t ? C.guide(self.x, self.y, self.dir, t.to, 16) : null; this.wrong = q && self.v > 1 && Math.abs(tame(Math.atan2(q.y - self.y, q.x - self.x) - self.dir)) > 2.1 ? this.wrong + dt : 0; } else this.wrong = 0;
     if (this.wrong > 0.7) return "Turn around!";
     if (this.t < this.news.until) return this.news.text;
-    if (!t) return this.signs.row ? "" : self.can === "hitch" ? "" : "Get a load!";
+    // Right after a robbery the sign above the thief says what to do.
+    if (!t) return this.signs.row || this.robber.t > 0 ? "" : self.can === "hitch" ? "" : "Get a load!";
     return "";
   }
   private board(state: TruckState, content: Content): void {
