@@ -686,4 +686,4 @@ function menuContent(c: Content): MenuContent {
 }
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { flare: { lesson: () => lesson, room, get state() { return state; }, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan, camp, send, replay, hud, card, where: (i: number) => [X(i), Z(i)] } });
+Object.assign(window, { flare: { lesson: () => lesson, room, get state() { return state; }, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, able: () => { const w = world(), power = powerCache(w); return [...(chosen ? sites(w, seat(), chosen, power) : selected >= 0 ? reach(w, selected, power) : new Map<number, number>()).keys()]; }, seen, plan: () => plan, camp, send, replay, hud, card, where: (i: number) => [X(i), Z(i)] } });

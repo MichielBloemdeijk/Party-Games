@@ -48,7 +48,8 @@ test.skipIf(!browser)("plays Burning Suns with a controller: fleets, the shop, u
   const { page, errors, close } = await start("pad", "suns"); onTestFinished(close);
   await page.waitForTimeout(1500);
   const plan = () => page.evaluate(() => { const p = (window as any).flare.plan(); return { moves: p.moves.length as number, energy: p.energy as number, locked: p.locked as boolean }; }), at = (what: string) => `(() => { const f = window.flare, i = ${what}; return f.view.project(i, 0.2); })()`;
-  const free = `(() => { const v = f.seen(), o = f.seat(), from = f.fresh()[0]; let best = -1, d = 1e9; v.owners.forEach((w, k) => { if (!w && f.state.land[k] && f.state.land[k] !== 4 && f.distance(from, k) < d) { const p = f.view.project(k); if (p.y < 540 && p.y > 120) { d = f.distance(from, k); best = k; } } }); return best; })()`;
+  // The nearest free star that the game lets you choose now: fleets go over lanes, so the nearest one can be too far.
+  const free = `(() => { const v = f.seen(), o = f.seat(), from = f.fresh()[0], able = f.able(); let best = -1, d = 1e9; v.owners.forEach((w, k) => { if (!w && able.includes(k) && f.state.land[k] && f.state.land[k] !== 4 && f.distance(from, k) < d) { const p = f.view.project(k); if (p.y < 540 && p.y > 120) { d = f.distance(from, k); best = k; } } }); return best; })()`;
   // The ring lands on your fleet, and A picks it. Then a star next to it.
   await ringTo(page, at("f.fresh()[0]"));
   await shot(page, "ring"); await press(page, A);
