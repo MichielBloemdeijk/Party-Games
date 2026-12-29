@@ -91,6 +91,8 @@ body.touch .tk-gauge { top: 23%; scale: .85; transform-origin: 0 0; } body.touch
   body.touch .tk-gauge { top: calc(max(8px, env(safe-area-inset-top)) + 66px); left: max(34px, env(safe-area-inset-left)); scale: .72; grid-template: auto auto / auto auto; justify-items: start; column-gap: calc(40 * var(--u)); } body.touch .tk-gauge .dial { grid-row: 1 / 3; } body.touch .tk-gauge span { align-self: end; font-size: calc(30 * var(--u)); } body.touch .tk-gauge em { align-self: start; font-size: calc(48 * var(--u)); }
   /* In a yard, and while you back up, it stands beside the load, so that the dial stays free. */
   body.touch.tk-small .tk-teach { top: max(8px, env(safe-area-inset-top)); left: auto; right: 10px; translate: 0; max-width: calc(100vw - 230px); font-size: calc(23 * var(--u)); }
+  /* The ring around its head counts already, and news can wait until you stand. */
+  body.touch.tk-small .tk-cargo.awake .zs { display: none; } body.touch.tk-backing .gh-feed { visibility: hidden; }
   #gh .gh-line-up .bar i { opacity: .25; }
   body.touch:has(.tk-teach:not([hidden])) .tk-map { visibility: hidden; }
   .tk-stop { --row: calc(47 * var(--u)); gap: calc(9 * var(--u)) calc(22 * var(--u)); padding-top: calc(10 * var(--u)); padding-bottom: calc(10 * var(--u)); padding-inline: max(calc(22 * var(--u)), env(safe-area-inset-left)) max(calc(22 * var(--u)), env(safe-area-inset-right)); }
