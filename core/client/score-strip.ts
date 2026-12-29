@@ -58,13 +58,13 @@ export class ScoreStrip {
     return [...groups.values()].sort((a, b) => b.score - a.score);
   }
   update(list: Entry[], focus: string, lock: string, state: MatchState<MatchPlayer>, mode: { name?: string; timeLimit: number } | undefined,
-      wait?: string, caption?: string, social?: boolean, total?: (team: number) => number, track = true) {
+      wait?: string, caption?: string, social?: boolean, total?: (team: number) => number, track = true, remaining?: number) {
     const play = state.phase === "playing", end = state.phase === "results";
-    const left = Math.max(0, Math.ceil(play && mode?.timeLimit ? mode.timeLimit - state.timer : state.timer));
+    const left = Math.max(0, Math.ceil(remaining ?? (play && mode?.timeLimit ? mode.timeLimit - state.timer : state.timer)));
     const status = play ? clock(left) : end ? "Results" : state.phase === "lobby" ? "Lobby" : state.practice === PRACTICE.on ? "Practice" : clock(left);
     setText(this.title, mode?.name || this.game.name);
     setText(this.status, status);
-    this.status.classList.toggle("closing", play && !!mode?.timeLimit && left <= 10);
+    this.status.classList.toggle("closing", play && (remaining !== undefined || !!mode?.timeLimit) && left <= 10);
     setText(this.caption, end && state.winner ? state.winner : caption || "");
     if (wait) this.wait(wait);
     else {

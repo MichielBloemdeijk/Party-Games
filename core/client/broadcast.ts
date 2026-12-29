@@ -41,6 +41,7 @@ interface Shot<S extends Field, C, F> {
   private?(state: S, content: C): string | undefined;
   track?(state: S, content: C): boolean;
   social?(state: S, content: C): boolean;
+  remaining?(state: S, content: C): number | undefined;
   caption?(state: S, content: C): string;
 }
 
@@ -109,7 +110,8 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
       else if (!on && !wait) volume.value = speaker.volume = content.view.main.volume;
       on = !wait;
       tv.update(entries, focus, director.lock, state, mode, wait, phase === "lobby" ? "" : shot.caption?.(state, content), phase === "lobby" || shot.social?.(state, content),
-        shot.team ? n => shot.team!(n, state, content!) : undefined, phase !== "lobby" && shot.track?.(state, content) !== false);
+        shot.team ? n => shot.team!(n, state, content!) : undefined, phase !== "lobby" && shot.track?.(state, content) !== false,
+        phase === "playing" ? shot.remaining?.(state, content) : undefined);
     }
     if (on && !hidden && director.focus) shot.draw(state, content, director.focus, dt, now);
   };
