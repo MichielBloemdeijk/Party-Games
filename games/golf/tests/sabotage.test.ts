@@ -7,7 +7,7 @@ import { defaultContent } from "../library.ts";
 import { IDLE, STAGE, type Fx } from "../schema.ts";
 import type { Hand } from "../sabotage.ts";
 import { GolfSim, POINTS } from "../sim.ts";
-import { KINDS, OFF_CUP, distance, fits, handFor, holeWith, near, read, sensible, settle, shapeOf, write, type Kind, type Thing } from "../things.ts";
+import { KINDS, OFF_CUP, distance, drag, fits, handFor, holeWith, near, read, sensible, settle, shapeOf, write, type Kind, type Thing } from "../things.ts";
 
 const DT = 1 / 60, R = defaultContent().world.main, ALL = Object.keys(KINDS) as Kind[];
 const maps = Object.values(COURSES).flatMap((c) => Object.entries(c.holes).map(([id, h]) => [id, h.map] as const));
@@ -31,6 +31,23 @@ describe("things on a hole", () => {
   it("lets a ball rest in the end, also between things that throw it back and forth", () => {
     const map = `......\n......\n.....O\nTTT...`, both = write([{ kind: "boost", x: 4, y: 3, turn: 0, by: "a" }, { kind: "boost", x: 8, y: 3, turn: 4, by: "b" }]), h = holeWith(map, both), b = ball(6, 3); hit(b, 0, 0.3, R);
     let t = 0; for (; t < 30 && !lies(b, R); t += DT) { b.t += DT; roll(b, h, R, DT); } expect(t).toBeLessThan(15);
+  });
+  it.each(maps)("%s: what you drag always fits, and it doesn't jump back and forth", (id, map) => {
+    const h = holeFrom(map), rng = rngFrom(5);
+    for (const kind of handFor(h, rng)) {
+      let t = near(h, [], { kind, x: h.w / 2, y: h.h / 2, turn: 0, by: "" })!, x = t.x, y = t.y;
+      for (let n = 0; n < 3; n++) {
+        const tx = rng() * h.w, ty = rng() * h.h, steps = Math.ceil(Math.hypot(tx - x, ty - y) / 0.2), sx = x, sy = y;
+        for (let i = 1; i <= steps; i++) {
+          x = sx + ((tx - sx) * i) / steps; y = sy + ((ty - sy) * i) / steps;
+          const to = drag(h, t, { x, y }); expect(fits(h, [], to), `${id} ${kind}`).toBe(true); t = to;
+          if (i % 5) continue;
+          // A finger is never still. That may move it to a better place once, but not back again.
+          let jumps = 0; for (let k = 0; k < 6; k++) { const next = drag(h, t, { x: x + (k % 2 ? -0.05 : 0.05), y: y + (k % 2 ? 0.05 : -0.05) }); if (Math.hypot(next.x - t.x, next.y - t.y) > 1) jumps++; t = next; }
+          expect(jumps, `${id} ${kind} at ${x} ${y}`).toBeLessThan(2);
+        }
+      }
+    }
   });
   it("is written and read without changing", () => { const list = settle(maps[0][1], wild(maps[0][1], 1)); expect(read(write(list))).toEqual(list); expect(list.length).toBeGreaterThan(5); });
   it.each(maps)("%s: twelve things at once leave a way to the cup, and nothing stands where it may not", (id, map) => {

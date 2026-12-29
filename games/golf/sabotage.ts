@@ -36,13 +36,13 @@ export class Sabotage {
     }
     return (people.length ? people : all).every(([, p]) => p.set);
   }
-  /** Everything together, where it fits, as text for the state. Luck decides whose thing goes first when two want the same place. */
+  /** Everything together, where it fits, as text for the state. People go before bots, because on a full hole the last things have no place. After that luck decides. */
   reveal(players: Iterable<[string, Player]>, hole: Hole, map: string): string {
     const all: { t: Thing; luck: number }[] = [];
     for (const [id, p] of players) {
       p.set = false; if (!p.inGame) continue;
       const kinds = this.hands.get(id)?.kinds ?? handFor(hole, this.rng), t = this.hands.get(id)?.mine ?? (kinds.length ? sensible(hole, kinds[Math.floor(this.rng() * kinds.length)], id, this.rng) : null);
-      if (t && KINDS[t.kind]) all.push({ t, luck: this.rng() });
+      if (t && KINDS[t.kind]) all.push({ t, luck: this.rng() + (p.bot ? 1 : 0) });
     }
     this.hands.clear();
     return write(settle(map, all.sort((a, b) => a.luck - b.luck).map((o) => o.t)));

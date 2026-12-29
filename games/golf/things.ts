@@ -91,6 +91,9 @@ export const OFF_CUP = CUP + 1.5;
 const OFF_TEE = 1.3, OFF_PIPE = PIPE + 0.8;
 /** The way to the cup is looked for in steps of this size, for a ball that needs this much room around its middle. */
 const GRID = 0.5, WIDTH = 0.9;
+/** That way stays further from what people put down: from everything hard, so that a narrow passage is never almost closed, and a bit from
+ * sand, ice and arrows, so that there is always a clean way too. `APART`: the room between two things. */
+const CLEAR = 2.1, SOFT = 0.5, APART = 1.5;
 
 interface Ground { hard: Shape[]; cols: number; rows: number; shut: Uint8Array; starts: number[]; ends: Uint8Array; pipes: { from: number[]; to: number }[]; /** The things that have a place here at all. */ room: Kind[] | null }
 const grounds = new WeakMap<Hole, Ground>();
@@ -118,8 +121,8 @@ function groundOf(h: Hole): Ground {
 function reaches(g: Ground, things: readonly Shape[]): boolean {
   const { cols, rows } = g, shut = things.length ? g.shut.slice() : g.shut, seen = new Uint8Array(shut.length);
   for (const s of things) {
-    const far = s.r + WIDTH, c0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - far) / GRID)), c1 = Math.min(cols - 1, Math.ceil((Math.max(s.ax, s.bx) + far) / GRID)), r0 = Math.max(0, Math.floor((Math.min(s.ay, s.by) - far) / GRID)), r1 = Math.min(rows - 1, Math.ceil((Math.max(s.ay, s.by) + far) / GRID));
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (distance(c * GRID, r * GRID, s) < WIDTH) shut[r * cols + c] = 1;
+    const wide = s.solid ? CLEAR : SOFT, far = s.r + wide, c0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - far) / GRID)), c1 = Math.min(cols - 1, Math.ceil((Math.max(s.ax, s.bx) + far) / GRID)), r0 = Math.max(0, Math.floor((Math.min(s.ay, s.by) - far) / GRID)), r1 = Math.min(rows - 1, Math.ceil((Math.max(s.ay, s.by) + far) / GRID));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (distance(c * GRID, r * GRID, s) < wide) shut[r * cols + c] = 1;
   }
   // 1 is a place from which there is a way, because we stop as soon as there is none. 2 is what we look at now.
   for (const start of g.starts) {
@@ -160,8 +163,8 @@ export function fits(h: Hole, others: readonly Thing[], t: Thing): boolean {
   // Nobody is blown away before they can hit.
   if (t.kind === "fan") { const d = direction(t.turn), wind = { x: t.x, y: t.y, dx: d.x, dy: d.y, long: 99 }; for (const p of h.tees) for (const [u, v] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (Math.hypot(p.x - t.x, p.y - t.y) < 9 && inWind(wind, p.x + u, p.y + v)) return false; }
   const all = others.map(shapeOf);
-  for (const o of all) if (between(s, o) < (solid && o.solid && (s.moves || o.moves) ? ROOM : 0.3)) return false;
-  return !solid || reaches(g, [...all.filter((o) => o.solid), s]);
+  for (const o of all) if (between(s, o) < (solid && o.solid && (s.moves || o.moves) ? Math.max(ROOM, APART) : APART)) return false;
+  return reaches(g, [...all, s]);
 }
 
 /** Places around the middle, the closest first. */
@@ -174,6 +177,31 @@ export function near(h: Hole, others: readonly Thing[], t: Thing): Thing | null 
     if (at.x >= 0 && at.y >= 0 && at.x <= h.w && at.y <= h.h && fits(h, others, at)) return at;
   }
   return null;
+}
+/** From a place where it fits as close to `to` as it gets in small steps, so along the edge of where it may not be. */
+function slide(h: Hole, from: Thing, to: Point): Thing {
+  let at = from, left = Math.hypot(at.x - to.x, at.y - to.y);
+  for (const step of [1, 0.5, 0.2, 0.05]) for (let n = 0, on = true; on && n < 40; n++) {
+    on = false;
+    for (let a = 0; a < 16; a++) {
+      const x = Math.round((at.x + Math.cos((a * Math.PI) / 8) * step) * 20) / 20, y = Math.round((at.y + Math.sin((a * Math.PI) / 8) * step) * 20) / 20, d = Math.hypot(x - to.x, y - to.y);
+      if (d < left - 0.001 && x >= 0 && y >= 0 && x <= h.w && y <= h.h && fits(h, [], { ...at, x, y })) { at = { ...at, x, y }; left = d; on = true; break; }
+    }
+  }
+  return at;
+}
+/** How much closer another place has to be before a thing jumps there. */
+const JUMP = 1;
+/** Where a thing goes that somebody drags. Where it doesn't fit it slides along the edge, and it doesn't jump back and forth between two places. */
+export function drag(h: Hole, last: Thing, to: Point): Thing {
+  const want = { ...last, x: Math.round(Math.min(h.w, Math.max(0, to.x)) * 20) / 20, y: Math.round(Math.min(h.h, Math.max(0, to.y)) * 20) / 20 };
+  if (fits(h, [], want)) return want;
+  const far = (t: Point) => Math.hypot(t.x - want.x, t.y - want.y), along = fits(h, [], last) ? slide(h, last, want) : null;
+  if (along && far(along) <= JUMP) return along;
+  const other = near(h, [], want);
+  // It only fits the other way around: then it stays where it was.
+  if (!other || (along && (other.turn !== last.turn || far(other) > far(along) - JUMP))) return along ?? last;
+  return slide(h, other, want);
 }
 /** Everything that people chose, one after the other. What doesn't fit moves to the closest place where it does, and what fits nowhere is gone. */
 export function settle(map: string, wanted: readonly Thing[]): Thing[] {
