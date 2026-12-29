@@ -6,7 +6,7 @@ import { BRIDGE, parts, rails, type Kind, type World } from "./road.ts";
 import type { Entry } from "../spec.ts";
 import { dress, type Piece } from "./dressing.ts";
 import { flora, type Flora, type Plant } from "./flora.ts";
-import { BANK, bank, colours, foam, mist, pooled, road, soil, water } from "./ground.ts";
+import { BANK, PAINT, bank, colours, foam, mist, pooled, road, soil, water } from "./ground.ts";
 import { FAR, NEAR, SEA, Path, WATER, bankTree, luck, noise } from "./path.ts";
 import { release } from "./release.ts";
 import { drawn } from "./shapes.ts";
@@ -188,7 +188,7 @@ export class Land {
   /** Points at every x and y, at the height that you say. `y` gives the outer lines when `ys` runs from 0 to 1. */
   private grid(g: THREE.Group, xs: number[], ys: number[], high: (x: number, y: number) => number, m: THREE.Material, strip?: Strip): THREE.Mesh {
     const P = this.path, n = ys.length, N = xs.length * n, pos = new Float32Array(N * 3), way = new Float32Array(N * 2), wild = new Float32Array(N), uv = new Float32Array(N * 2), idx: number[] = [], v = new THREE.Vector3(), col = software && m === soil ? new Float32Array(N * 3) : null, grass_ = new THREE.Color(this.L.grassColor), c = new THREE.Color();
-    xs.forEach((x, r) => { const s = strip?.(x), rock = P.river(x) * 0.85; ys.forEach((y0, k) => { const i = r * n + k, y = s ? s[0] + (s[1] - s[0]) * y0 : y0; P.at(x, y, high(x, y), v); pos.set([v.x, v.y, v.z], i * 3); way.set([x, y], i * 2); uv.set([x / 8, y0], i * 2); wild[i] = Math.min(1, rock); if (col) { c.copy(grass_).multiplyScalar(0.85 + luck(x * 3 + y, 5) * 0.25); col.set([c.r, c.g, c.b], i * 3); } }); });
+    xs.forEach((x, r) => { const s = strip?.(x), rock = P.river(x) * 0.85; ys.forEach((y0, k) => { const i = r * n + k, y = s ? s[0] + (s[1] - s[0]) * y0 : y0; P.at(x, y, high(x, y), v); pos.set([v.x, v.y, v.z], i * 3); way.set([x, y], i * 2); uv.set(software && m === road ? [x / PAINT.long, y / PAINT.wide + 0.5] : [x / 8, y0], i * 2); wild[i] = Math.min(1, rock); if (col) { c.copy(grass_).multiplyScalar(0.85 + luck(x * 3 + y, 5) * 0.25); col.set([c.r, c.g, c.b], i * 3); } }); });
     for (let r = 0; r < xs.length - 1; r++) for (let k = 0; k < n - 1; k++) { const a = r * n + k; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
     const geo = new THREE.BufferGeometry(), F = (name: string, a: Float32Array, s: number) => geo.setAttribute(name, new THREE.BufferAttribute(a, s));
     F("position", pos, 3); F("way", way, 2); F("wild", wild, 1); F("uv", uv, 2); if (col) F("color", col, 3); geo.setIndex(idx); geo.computeVertexNormals();

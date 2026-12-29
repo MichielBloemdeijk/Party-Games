@@ -218,9 +218,10 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   // A pair of striped beacons marks the turn into the village.
   const gate = at + 10;
   if (here(gate)) {
-    const posts = edge + 0.45;
+    // The right one is behind the camera, or it would hide whoever lands there.
+    const posts = edge + 0.45, wide = (t: number) => t * (t > 0 ? posts + 13 : posts);
     for (const side of [-1, 1]) {
-      const o = spot(gate, side * posts, 0);
+      const o = spot(gate, wide(side), 0);
       put(o, G.box, mat("#332337"), 0, 3.35, 0, [0.46, 6.7, 0.46]);
       for (let j = 0; j < 11; j++) put(o, G.box, j % 2 ? mat("#e73850") : WARM, 0, 0.5 + j * 0.56, 0, [0.53, 0.55, 0.53]);
       put(o, G.low, BULBS[0], 0, 6.9, 0, 0.39);
@@ -229,7 +230,7 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
         put(o, G.box, BULBS[0], -0.36, 3.25 + 0.27 * s, side * j * 0.78, [0.08, 0.81, 0.3], false).rotation.x = side * s * 0.72;
       }
     }
-    const cord = new THREE.CatmullRomCurve3([-1, -0.5, 0, 0.5, 1].map((t) => P.at(gate, t * posts, 5.85 + t * t * 0.75)));
+    const cord = new THREE.CatmullRomCurve3([-1, -0.5, 0, 0.5, 1].map((t) => P.at(gate, wide(t), 5.85 + t * t * 0.75)));
     put(o_(D), new THREE.TubeGeometry(cord, 20, 0.035, 4), mat("#241f30"), 0, 0, 0, 1, false).userData.own = true;
     flags(D, gate, cord);
   }
