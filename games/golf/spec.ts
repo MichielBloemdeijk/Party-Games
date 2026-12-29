@@ -17,6 +17,7 @@ export const SPEC = {
     knock: num(0.95, 0, 1.5, "The same when two balls hit each other"),
     bumper: num(14, 2, 40, "How fast a bumper kicks a ball away"),
     boost: num(21, 5, 45, "Speed after a boost"),
+    wind: num(13, 0, 40, "How hard a fan blows. More than the friction, or balls stay lying"),
     pipeOut: num(8, 1, 30, "The least speed when a ball comes out of a pipe"),
     restSpeed: num(1.2, 0.1, 4, "Below this speed you can hit again"),
     cupSpeed: num(12, 2, 45, "Faster than this a ball goes over the cup"),
@@ -68,6 +69,9 @@ export const SPEC = {
     botCall: fair(anyway, num(5, 0, 60, "Seconds that bots still get when all people are in")),
     look: fair(anyway, num(2.6, 0, 10, "Seconds to look at a new hole")),
     pause: fair(anyway, num(2.8, 0.5, 15, "Seconds between two holes")),
+    count: pick("first", ["first", "strokes"], "What wins a hole: being in first, or the fewest strokes"),
+    placeTime: fair(anyway, num(0, 0, 90, "Seconds in which everybody puts something on the hole. 0 for never")),
+    showTime: fair(anyway, num(3.5, 0, 15, "Seconds to see what everybody put there")),
     lastWorth: num(2, 1, 5, "How many times the last hole counts"),
   },
 } as const satisfies Record<string, Record<string, Field>>;

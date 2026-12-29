@@ -18,9 +18,19 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
       "The ring around your ball turns white when you can hit again.",
       `Changed your mind? Go back to where you started${touch ? "" : ", or press the right button"}.`,
     ]],
+    ...(m.placeTime > 0 ? [["Before every hole", [
+      `Choose one of three things and drag it to where you want it.${touch ? " Tap it to turn it." : " Click it to turn it, or press <kbd>R</kbd>."}`,
+      "Nobody sees what you do, until everybody is ready.",
+      "It can't lie on the tee or close to the cup, and there is always a way to get in. Did two people want the same place? Then one of the two moves.",
+    ]] as HelpPart] : []),
     ["How to play", [
-      `Everybody plays at the same time. First in gets the most points, and there are ${m.holes} holes.`,
-      `When the first one is in, the others have ${m.lastCall} seconds left.`,
+      ...(m.count === "strokes" ? [
+        `Everybody plays at the same time. The fewest strokes gets the most points, and there are ${m.holes} holes. With just as many strokes, whoever was in first wins.`,
+        `A hole takes ${m.holeTime} seconds at most. Whoever isn't in gets nothing.`,
+      ] : [
+        `Everybody plays at the same time. First in gets the most points, and there are ${m.holes} holes.`,
+        `When the first one is in, the others have ${m.lastCall} seconds left.`,
+      ]),
       ...(m.ghostShots ? [`${m.ghostShots === 1 ? "Your first shot" : `Your first ${m.ghostShots} shots`} on a hole can't be bumped. Once your ball lies still, it can.`] : []),
       "Knock somebody into the water, and they go back to where they hit from.",
       `The last hole counts ${m.lastWorth === 2 ? "double" : `${m.lastWorth} times`}, and whoever is last stands in front at the next tee.`,
@@ -31,7 +41,7 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
 
 export class Hud {
   private kit: GameHud; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>();
-  private seen = ""; private used = false; private map = new MiniMap(); private flag = new Pointer();
+  private seen = ""; private used = false; private strokes = false; private map = new MiniMap(); private flag = new Pointer();
   private card: Card = {
     name: "Fore!", icon: '<path d="M10 1v14.200c-3.500.3-6 1.700-6 3.500C4 21 7.600 22.500 12 22.500s8-1.500 8-3.800c0-1.800-2.500-3.200-6-3.500V11l7-4z"/>',
     goal: "Get it in first!", tip: "Pull back, and let go.", about: "", colors: ["#2fa866", "#14603f", "#ffd23f"],
@@ -41,21 +51,25 @@ export class Hud {
   update(state: GolfState, content: Content, me: string, view: View, pos: Pos, ready: boolean, touch: boolean, pulling: boolean, dt: number): void {
     const mode = content.modes[state.mode] ?? Object.values(content.modes)[0], self = state.players.get(me), holes = state.course.split(","), playing = state.phase === "playing";
     if (!self) return;
+    const strokes = mode.count === "strokes" && !practising(), above = playing && !practising() && (state.stage === STAGE.place || state.stage === STAGE.show); this.strokes = strokes;
     this.used ||= self.shots > 0;
     if (playing && !practising()) {
       const now = `${state.hole} ${state.stage}`;
       if (now !== this.seen) {
         this.seen = now; const last = state.hole === holes.length - 1;
-        if (state.stage === STAGE.look && state.hole) this.kit.call(last ? "Last hole!" : `Hole ${state.hole + 1}`, { small: last && mode.lastWorth > 1 ? `Counts ${mode.lastWorth === 2 ? "double" : `${mode.lastWorth} times`}` : content.holes[holes[state.hole]]?.name ?? "", seconds: 1.8 });
-        if (state.stage === STAGE.play && state.hole) this.kit.call("Go!", { seconds: 0.8 });
+        if ((state.stage === STAGE.look || state.stage === STAGE.place) && state.hole) this.kit.call(last ? "Last hole!" : `Hole ${state.hole + 1}`, { small: last && mode.lastWorth > 1 ? `Counts ${mode.lastWorth === 2 ? "double" : `${mode.lastWorth} times`}` : content.holes[holes[state.hole]]?.name ?? "", seconds: state.stage === STAGE.place ? 1.1 : 1.8 });
+        if (state.stage === STAGE.play && (state.hole || mode.placeTime > 0)) this.kit.call("Go!", { seconds: 0.8 });
       }
     } else this.seen = "";
-    const first = [...state.players].find(([, p]) => p.came === 1)?.[1]; let line = "";
+    const many = `${self.shots} ${self.shots === 1 ? "stroke" : "strokes"}`, first = [...state.players].find(([, p]) => p.came === 1)?.[1]; let line = "";
     if (!self.inGame) line = "You're in the next round";
+    else if (above) line = state.stage === STAGE.show ? "Look what they did!" : "";
+    else if (playing && strokes && self.came) line = state.stage === STAGE.over ? `${nth(self.came)} with ${many} · +${self.got}` : `In with ${many}`;
     else if (playing && state.stage === STAGE.over) line = self.came ? `${nth(self.came)} · +${self.got}` : "Not in";
     else if (playing && self.sunk) line = `${nth(self.came || 1)} in ${self.shots} ${self.shots === 1 ? "shot" : "shots"} · +${self.got}`;
     else if (playing && self.wet > 0) line = "Splash!";
-    else if (playing && first && state.stage === STAGE.play) line = `${first.name} is in. Hurry!`;
+    else if (playing && strokes && self.shots) line = state.left <= mode.lastCall ? `Hurry! ${many}` : many;
+    else if (playing && !strokes && first && state.stage === STAGE.play) line = `${first.name} is in. Hurry!`;
     else if (playing && !this.used && ready && !pulling) line = "Pull back and let go";
     else if (playing && self.ghost && state.stage === STAGE.play) line = "First shot: no bumping";
     this.heads.clear(); let n = 0;
@@ -63,23 +77,27 @@ export class Hud {
       if (!p.inGame) continue;
       const one = this.people[n] ??= { id, name: "", color: "", skin: skinOf(content, p) }; n++;
       one.id = id; one.name = p.name; one.color = colorOf(p); one.skin = skinOf(content, p); one.points = p.kos; one.place = state.phase === "results" ? p.place || undefined : undefined;
-      const at = view.head(id); if (at && !(id === me && pulling)) this.heads.set(id, at);
+      const at = above ? null : view.head(id); if (at && !(id === me && pulling)) this.heads.set(id, at);
     }
     this.people.length = n;
-    this.card.name = practising() ? "Fore!" : mode.name; this.card.tip = touch ? "Pull back anywhere, and let go." : "Hold the mouse, pull back, let go.";
+    this.card.name = practising() ? "Fore!" : mode.name; this.card.goal = strokes ? "Fewest strokes wins!" : "Get it in first!";
+    this.card.tip = mode.placeTime > 0 && !practising() ? "First, put something in their way." : touch ? "Pull back anywhere, and let go." : "Hold the mouse, pull back, let go.";
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, line,
       clock: playing && state.stage === STAGE.play && !practising() ? state.left : null,
       badge: (id) => { const p: Player | undefined = state.players.get(id); return p?.got && state.stage === STAGE.over ? `+${p.got}` : ""; },
       // Not a button, so it is only there to explain.
-      actions: touch || playing && !practising() ? [] : [{ label: "Putt", key: "Drag", how: "Pull back, let go", ready: ready ? 1 : 0, down: pulling }],
+      actions: touch || playing && !practising() ? [] : [{ label: "Putt", key: "Drag", how: "Pull back, let go", ready: ready ? 1 : 0, down: pulling }, ...(mode.placeTime > 0 && !practising() ? [{ label: "Place", key: "Drag", how: "Hide one thing" }] : [])],
     }, dt);
     view.free = this.kit.free;
     const shown = playing && !practising() && self.inGame && state.stage !== STAGE.over;
-    this.map.update(shown ? view : null, state, me, pos);
+    this.map.update(shown && !above ? view : null, state, me, pos);
     this.flag.update(shown && state.stage === STAGE.play && !self.sunk ? view : null);
   }
+  tell(id: string, text: string): void { this.kit.tell(id, text); }
   event(f: Fx, me: string): void {
+    // The place only counts once everybody is in.
+    if (f.k === "sunk" && this.strokes) { if (f.id === me) this.kit.call(f.shots === 1 ? "Hole in one!" : `In with ${f.shots}!`); else this.kit.tell(f.id, f.shots === 1 ? "hole in one!" : `is in with ${f.shots}`); return; }
     if (f.k === "sunk") { if (f.id !== me) this.kit.tell(f.id, f.shots === 1 ? "hole in one!" : `is in, ${nth(f.place)}`); else if (!practising()) this.kit.call(f.shots === 1 ? "Hole in one!" : `${nth(f.place)}!`, { small: `+${f.points}` }); }
     if (f.k === "splash" && f.by) this.kit.tell(f.by, "splashed", f.id);
   }

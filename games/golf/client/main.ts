@@ -13,6 +13,7 @@ import { lies, stepBall, type Ball } from "../ball.ts";
 import type { Point } from "../course.ts";
 import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
+import type { Hand } from "../sabotage.ts";
 import { IDLE, Input, PREDICTED, STAGE, type Command, type Fx, type GolfState, type Player } from "../schema.ts";
 import { holeOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
@@ -20,6 +21,7 @@ import { Controls } from "./controls.ts";
 import { Hud, rulesText } from "./hud.ts";
 import { levelMap } from "./map.ts";
 import { GolfMusic } from "./music.ts";
+import { Placer } from "./placing.ts";
 import { View } from "./view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -31,7 +33,8 @@ banner.textContent = "Loading…";
 await loadModels();
 
 const session = await Session.join<GolfState, Content>("golf"), { room, state, me } = session;
-const view = new View(canvas), controls = new Controls(canvas), help = new Help("golf");
+const view = new View(canvas), controls = new Controls(canvas), help = new Help("golf"), placer = new Placer(canvas, view);
+room.onMessage("hand", (h: Hand) => placer.hear(h));
 controls.onTouch = (on) => view.setMobile(on);
 controls.begin();
 let content: Content | null = null;
@@ -45,6 +48,7 @@ function happened(f: Fx, s: GolfState): void {
   }
   view.event(f, s, me);
   hud.event(f, me);
+  placer.event(f, s, me);
 }
 room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });
 
@@ -53,10 +57,12 @@ let lesson: ReturnType<typeof lessonOf> | null = null;
 const practice = new Practice(() => { view.wipe(); const begun = lessonOf(state, content!, me, (f) => happened(f, begun.sim.state)); return begun; }, () => { controls.reset(); view.wipe(); });
 
 const hud = new Hud(() => { menu.open = true; });
+placer.onCaught = (id, what) => hud.tell(id, `hit your ${what}!`);
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "golf", store, points: "points", map: levelMap as never, mapNeeds: (c: Content) => c.holes, teams: () => 0, help: () => help.toggle(true) });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
+  if (code === "KeyR") placer.turn();
   if (code === "Escape") menu.open = !menu.open;
 };
 startSound();
@@ -96,11 +102,14 @@ function frame(now: number): void {
 
   const still = lesson ? false : frozen(), busy = menu.visible, ready = !still && !busy && self.alive && self.inGame && lies(self, settings.world.main) && now - hitAt > 160;
   controls.full = Math.min(innerWidth, innerHeight) * settings.view.main.pull;
-  if (busy) controls.reset();
+  const above = !lesson && state.phase === "playing" && (state.stage === STAGE.place || state.stage === STAGE.show);
+  if (busy || above) controls.reset();
+  placer.update(state, content!, me, above, busy);
   const steps = predict.tick(now);
   for (let i = 0; i < steps; i++) {
     const shot = controls.take(ready && now - hitAt > 160), d: Command = lesson ? { ...IDLE } : input.data;
     d.hit = !!shot; d.aim = Math.fround(shot?.aim ?? 0); d.power = Math.fround(shot?.power ?? 0);
+    if (!lesson) placer.fill(d);
     if (shot) hitAt = now;
     if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE); }
     input.send();
@@ -116,4 +125,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { golf: { lesson: () => lesson, room, state, me, view, menu, controls, predict, reconciler: () => mine, pos, content: () => content } });
+Object.assign(window, { golf: { lesson: () => lesson, placer, room, state, me, view, menu, controls, predict, reconciler: () => mine, pos, content: () => content } });

@@ -181,6 +181,7 @@ export function sceneOf(s: Pick<GolfState, "phase" | "timer" | "stage" | "left" 
   if (s.phase === "countdown") return s.timer > COUNT ? { ...at, part: "card" } : null;
   if (s.phase !== "playing") return null;
   if (s.stage === STAGE.look) return s.hole ? { ...at, part: "look" } : null;
+  if (s.stage === STAGE.place || s.stage === STAGE.show) return { ...at, part: "look" };
   if (s.stage === STAGE.over) return { ...at, part: "over", up: first };
   return { ...at, part: s.left < SQUEEZE ? "squeeze" : first ? "rush" : "play", up: first };
 }

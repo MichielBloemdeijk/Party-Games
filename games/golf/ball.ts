@@ -1,4 +1,4 @@
-import { CELL, CUP, PIPE, SLOPES, THIN, cellAt, groundAt, millAt, sliderAt, type Hole, type Point } from "./course.ts";
+import { CELL, CUP, PIPE, SLOPES, THIN, cellAt, groundAt, gustAt, inWind, millAt, sliderAt, type Hole, type Point } from "./course.ts";
 import { wallsNear } from "./round.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
@@ -15,6 +15,8 @@ export interface Ball {
   sunk: boolean;
   /** Where it was hit last, not counting slopes, and comes back after the water. */
   bx: number; by: number;
+  /** How often something threw it since it was hit. */
+  kicks?: number;
 }
 /** What happened on the way, for the sound and the picture. */
 export type Bump = (what: "wall" | "bumper" | "pipe" | "boost" | "splash" | "sunk", x: number, y: number, speed: number) => void;
@@ -32,8 +34,14 @@ export function hit(b: Ball, aim: number, power: number, R: Rules): void {
   const v = hitSpeed(power, R);
   b.bx = b.x; b.by = b.y;
   b.vx = Math.cos(aim) * v; b.vy = Math.sin(aim) * v;
-  b.shots++;
+  b.shots++; b.kicks = 0;
 }
+
+/** Does a ball that lies here go somewhere by itself? */
+const drifts = (h: Hole, x: number, y: number): boolean => !!SLOPES[groundAt(h, x, y)] || h.fans.some((f) => inWind(f, x, y) > 0) || (h.throws > 0 && h.boosts.some((s) => on(s, x, y)));
+const on = (s: Point, x: number, y: number): boolean => Math.abs(x - s.x) < CELL / 2 && Math.abs(y - s.y) < CELL / 2;
+/** May it still be thrown before the next shot? */
+const loose = (b: Ball, h: Hole): boolean => !h.throws || (b.kicks ?? 0) < h.throws;
 
 /** One step for a player: their clock, their shot and their ball. */
 export function stepBall(b: Ball, cmd: Command, h: Hole, R: Rules, frozen: boolean, dt: number, bump: Bump = quiet): void {
@@ -47,8 +55,8 @@ export function stepBall(b: Ball, cmd: Command, h: Hole, R: Rules, frozen: boole
   if (cmd.hit && lies(b, R)) {
     const { bx, by } = b;
     hit(b, cmd.aim, cmd.power, R);
-    // Back on a slope would mean straight into the same water again.
-    if (SLOPES[groundAt(h, b.x, b.y)]) { b.bx = bx; b.by = by; }
+    // Back on a slope or in the wind would mean straight into the same water again.
+    if (drifts(h, b.x, b.y)) { b.bx = bx; b.by = by; }
   }
   roll(b, h, R, dt, bump);
 }
@@ -61,6 +69,7 @@ export function roll(b: Ball, h: Hole, R: Rules, dt: number, bump: Bump = quiet)
 function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): void {
   const ground = groundAt(h, b.x, b.y), slope = SLOPES[ground];
   if (slope) { b.vx += slope.x * R.slope * dt; b.vy += slope.y * R.slope * dt; }
+  if (h.fans.length) { const gust = gustAt(t) * R.wind * dt; if (gust) for (const f of h.fans) { const k = inWind(f, b.x, b.y) * gust; b.vx += f.dx * k; b.vy += f.dy * k; } }
   const v = speedOf(b);
   if (v > 0) {
     const grip = ground === "," ? R.sand : ground === "i" ? R.ice : 1, left = Math.max(0, v - (R.friction + R.drag * v) * grip * dt);
@@ -69,8 +78,9 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
   const fromX = b.x, fromY = b.y;
   b.x += b.vx * dt; b.y += b.vy * dt;
 
-  for (const s of h.boosts) if (Math.abs(b.x - s.x) < CELL / 2 && Math.abs(b.y - s.y) < CELL / 2 && b.vx * s.dx + b.vy * s.dy < R.boost - 0.5) {
+  for (const s of h.boosts) if (on(s, b.x, b.y) && b.vx * s.dx + b.vy * s.dy < R.boost - 0.5 && loose(b, h)) {
     b.vx = s.dx * R.boost; b.vy = s.dy * R.boost;
+    if (h.throws) b.kicks = (b.kicks ?? 0) + 1;
     bump("boost", b.x, b.y, R.boost);
   }
   for (const p of h.pipes) if (Math.hypot(b.x - p.x, b.y - p.y) < PIPE) {
@@ -129,7 +139,8 @@ function solid(b: Ball, h: Hole, R: Rules, t: number, bump: Bump): void {
     const into = (b.vx - wx) * nx + (b.vy - wy) * ny;
     if (into >= 0) continue;
     b.vx -= (1 + R.bounce) * into * nx; b.vy -= (1 + R.bounce) * into * ny;
-    if (bouncy) {
+    if (bouncy && loose(b, h)) {
+      if (h.throws) b.kicks = (b.kicks ?? 0) + 1;
       const out = b.vx * nx + b.vy * ny;
       if (out < R.bumper) { b.vx += (R.bumper - out) * nx; b.vy += (R.bumper - out) * ny; }
       bump("bumper", b.x, b.y, R.bumper);
