@@ -9,7 +9,7 @@ import type { SkinDef } from "../../../core/shared/common.ts";
 import { gripSpot } from "../body.ts";
 import { BLOCK, HALF } from "../getaway.ts";
 import type { Ground } from "../ground.ts";
-import { CAMERA_WIDE, cameraAim, laserOn } from "../guards.ts";
+import { CAMERA_WIDE, cameraAim, guardSight, laserOn } from "../guards.ts";
 import { DOOR, LANE, onRoad, onWay, wayOut } from "../place.ts";
 import { CHASE, DIZZY, FLY, HELD, LOOK, type Fx, type Guard, type HeistState, type Loot, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -175,7 +175,7 @@ export class View {
     this.drawBlocks(loud && !this.fin, dt);
     this.drawLoot(state, content, pos, dt, wide);
     this.drawPeople(state, content, me, pos, dt);
-    this.drawGuards(state, content, ground, dt, dark, wide);
+    this.drawGuards(state, content, ground, dt, wide);
     this.drawBits(state, dt); this.opening(dt);
     if (!this.fin) this.drawPolice(state, ground, dt, loud, content);
     this.rays.step(dt); this.glints.step(dt); this.puffs.step(dt); puddle.uniforms.now.value = this.now;
@@ -392,7 +392,7 @@ export class View {
   point(at: { x: number; y: number; r: number; up?: number } | null): void { this.want.visible = this.point_.visible = !!at; if (at) { this.want.position.set(at.x, 0.05, at.y); this.want.scale.setScalar(at.r + Math.sin(this.now * 7) * 0.05); this.point_.position.set(at.x, (at.up ?? 1.4) + Math.abs(Math.sin(this.now * 5)) * 0.18, at.y); this.point_.rotation.y = this.now * 3; } }
   private dropActor(id: string, a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); this.actors.delete(id); }
 
-  private drawGuards(state: HeistState, content: Content, ground: Ground, dt: number, dark: boolean, wide: boolean): void {
+  private drawGuards(state: HeistState, content: Content, ground: Ground, dt: number, wide: boolean): void {
     while (this.watch.length < state.guards.length) {
       const g = state.guards[this.watch.length] as Guard, hero = new Hero("#39497f", GUARD_SKIN), cone = new Cone(1.05), mark = new THREE.Sprite();
       hero.wear(capModel()); mark.renderOrder = 8; this.scene.add(hero.obj, cone.obj, mark);
@@ -409,7 +409,7 @@ export class View {
       w.hero.obj.position.set(w.x, Math.sin(w.pop * Math.PI) * 0.3 * (g.mood === CHASE ? 1 : 0.4), w.y);
       w.hero.pose({ dt, speed: w.speed, aim: w.a, size: 1.1, flash: 0, body: "stand", ...(g.mood === DIZZY ? { spin: Math.sin(this.now * 5) * 0.8, lean: Math.sin(this.now * 7) * 0.3 } : { arms: "hold" as const, lean: g.mood === CHASE ? 0.24 : undefined }) });
       const R = content.world.main, sure = g.mood === CHASE ? 1 : g.sure;
-      if (w.cone.obj.visible) w.cone.set(ground, w.x + Math.cos(w.a) * 0.35, w.y + Math.sin(w.a) * 0.35, w.a, R.guardWide, R.guardSight * (dark ? 0.42 : 1), g.mood === CHASE ? "#ff3524" : g.mood === LOOK || sure > 0.15 ? "#ff9a1f" : "#ffe08a", g.mood === CHASE ? 1.25 : 0.85);
+      if (w.cone.obj.visible) w.cone.set(ground, w.x, w.y, w.a, R.guardWide, guardSight(R, state), g.mood === CHASE ? "#ff3524" : g.mood === LOOK || sure > 0.15 ? "#ff9a1f" : "#ffe08a", g.mood === CHASE ? 1.25 : 0.85);
       const text = g.mood === CHASE ? "!" : g.mood === LOOK || g.sure > 0.2 ? "?" : g.mood === DIZZY ? "★" : "";
       if (text && !gone) { w.mark.visible = true; w.mark.material = sign(text, g.mood === CHASE ? "#ff4a3a" : g.mood === DIZZY ? "#ffe066" : "#ffb52e"); w.mark.scale.setScalar((g.mood === CHASE ? 1.25 : 1) * (1 + w.pop * 0.8)); w.mark.position.set(w.x + (g.mood === DIZZY ? Math.cos(this.now * 6) * 0.4 : 0), 2.3 + Math.sin(this.now * 8) * 0.06, w.y + (g.mood === DIZZY ? Math.sin(this.now * 6) * 0.3 : 0)); }
       if (i < 24) this.torches.set(i, w.cone.obj.visible ? { x: w.x + Math.cos(w.a) * 0.55, y: 1.0, z: w.y + Math.sin(w.a) * 0.55, color: g.mood === CHASE ? "#ff6a4a" : "#fff0c0", size: 0.7, pool: 0 } : { x: 0, y: -90, z: 0, color: "#ffffff", size: 0.01, pool: 0 });

@@ -40,7 +40,7 @@ Nobody has a fixed role, so a crew can split up as it likes.
 
 - **Carry.** Big things take two or three people. One can drag them, very slowly. Everybody who holds on pulls in their own direction, also people of another crew. With as many hands as the others, it goes into your car.
 - **Open.** Picking a lock is quiet, and faster together. Three dashes are quicker and loud. The vault takes longest.
-- **Look out.** A guard needs a moment to be sure of what he sees. A whistle sends him to where you are. A dash, something thrown or the goose makes him see stars.
+- **Look out.** A guard needs a moment to be sure of what he sees. Watch the light on the floor. It reaches farther during the alarm. A whistle sends him to where you are. A dash, something thrown or the goose makes him see stars.
 - **Cheat.** At another car, check the price and the time. Tap **Steal** and stay close. You take the most valuable thing you can carry alone, or the most valuable heavy item if that is all they have. The crew gets a warning as soon as you start. Finish and the horn brings guards and raises the noise bar. You can also give fresh loot to another crew for a 30% tip. Stolen goods pay no tip. The red telephone sends the guards to the richest crew.
 - **Mind the beams.** Lasers go on and off, first of all in front of the vault. Breaking one is loud and wakes up every guard nearby.
 - **Run through things.** A dash goes right through a desk or a table. That is quick and loud, and sometimes there is money in it. Large rooms have one big thing in the middle, such as a sphinx, a fountain or a pool table. It breaks as a whole, and everybody hears that.

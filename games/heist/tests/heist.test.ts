@@ -4,7 +4,7 @@ import type { MatchResult } from "../../../core/shared/result.ts";
 import { TRICKS, playMatch } from "../arena.ts";
 import { gripSpot, stepBody, type Body } from "../body.ts";
 import { doorAt } from "../ground.ts";
-import { laserOn } from "../guards.ts";
+import { guardSight, laserOn } from "../guards.ts";
 import { defaultContent } from "../library.ts";
 import { CELL } from "../place.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
@@ -362,6 +362,24 @@ test("whoever dashes into a desk goes through it, and everybody hears that", () 
   expect([...g.s.broken]).toEqual([cell]);
   expect(g.sim.ground.solid(cell % P.w + 0.5, Math.floor(cell / P.w) + 0.5)).toBe(false);
   expect(g.s.heat).toBeGreaterThan(heat);
+});
+
+test("a guard sees to the edge of the light, including during an alarm or a blackout", () => {
+  const g = game(2, (c) => { c.levels.museum.guards = 1; c.world.main.guardSight = 4; });
+  const guard = g.s.guards[0], at = g.floor();
+  Object.assign(guard, { x: at.x - 2, y: at.y, a: 0 });
+  for (const alarm of [false, true]) {
+    if (alarm) g.sim.alarm();
+    for (const dark of [0, 1]) {
+      g.s.dark = dark;
+      const far = guardSight(g.sim.rules, g.s);
+      expect(far).toBeCloseTo((alarm ? 4.6 : 4) * (dark ? 0.42 : 1));
+      for (const offset of [-0.05, 0.05]) {
+        g.put("p0", { x: guard.x + far + offset, y: guard.y });
+        expect(g.sim.guards.sees(guard, g.p(0))).toBe(offset < 0);
+      }
+    }
+  }
 });
 
 test("a laser beeps for whoever walks through it, but only while it is on", () => {
