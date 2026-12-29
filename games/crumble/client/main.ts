@@ -28,6 +28,7 @@ import { painter } from "./painter.ts";
 import { Select } from "./select.ts";
 import { Help } from "../../../core/client/help.ts";
 import { howTo } from "./intro.ts";
+import { initTones } from "./sounds.ts";
 import { Touch } from "./touch.ts";
 import { View } from "./view.ts";
 
@@ -82,7 +83,7 @@ controls.onKey = (code) => {
     if (cls) select.choose(cls);
   }
 };
-startSound();
+startSound(initTones);
 // Phones have little room, so the main menu button also hides the browser's bars where that is possible.
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (touch.active && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});

@@ -36,7 +36,7 @@ import { LiftShow } from "./lift.ts";
 import { Panels } from "./panels.ts";
 import { ShowView } from "./rewards.ts";
 import { Pictures } from "./pictures.ts";
-import { note } from "./sounds.ts";
+import { initTones, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { Teach } from "./teach.ts";
 import { ShipView, type At, type Orbit } from "./view.ts";
@@ -250,7 +250,7 @@ controls.onLock = (on) => {
   const own = meant || mouseLent() || (visiting && !document.hasFocus()); meant = false;
   if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
 };
-startSound();
+startSound(initTones);
 
 // ---------------------------------------------------------------- prediction
 

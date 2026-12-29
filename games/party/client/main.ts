@@ -1,5 +1,5 @@
 import { Admin } from "../../../core/client/admin.ts";
-import { play, speaker, volume } from "../../../core/client/audio.ts";
+import { speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS, skinOf } from "../../../core/client/character.ts";
 import { chime } from "../../../core/client/chime.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
@@ -24,11 +24,12 @@ import { worth, type Content } from "../spec.ts";
 import { teamScores, TournamentEditor, watchSetup } from "./tournament.ts";
 import { drawWheel } from "./wheel.ts";
 import { Prizes } from "./prizes.ts";
+import { initTones, wheel } from "./sounds.ts";
 import { Stage, type Actor } from "./stage.ts";
 
 const watch = new URLSearchParams(location.search).has("watch");
 $("banner").textContent = "Loading…";
-startSound();
+startSound(initTones);
 await loadModels();
 const session = watch ? null : await Session.join<PartyState, Content>("party"), room = session?.room ?? await joinToWatch("party"), me = session?.me ?? "", state = room.state as unknown as PartyState;
 const stage = new Stage($("game") as HTMLCanvasElement), send = (o: Order) => room.send("order", o);
@@ -365,7 +366,7 @@ function frame(at: number): void {
   }
   if ((seen?.stage ?? "") !== part) {
     part = seen?.stage ?? ""; since = 0; spin = null; shown = false; built = "";
-    if (part === "draw") whoosh(); else if (part === "points") play("break"); if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
+    if (part === "draw") whoosh(); else if (part === "points") wheel("points"); if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
     quiet();
     if (part !== "over") closeNight();
   }
@@ -390,7 +391,7 @@ function frame(at: number): void {
   if (part === "draw" && !shown) {
     const n = spin && since / turning();
     spin?.(Math.min(1, n!));
-    if (n && n >= 1) { spin = null; chord(); }
+    if (n && n >= 1) { spin = null; wheel("land"); }
     // The card of the game itself says all this again, so it only comes up for whoever still has to wait.
     if (since > content!.world.main.draw + 0.4) shown = true;
   }

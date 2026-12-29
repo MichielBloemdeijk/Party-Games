@@ -46,6 +46,8 @@ Sideways shows more, but upright works too. The left stick walks, and the right 
 
 The host picks a skin in the menu: dwarves in the mountain, penguins in the ice, or astronauts on an asteroid. It changes looks, sounds and words, and never the rules. `client/skins.ts` has the names and colours, `client/looks/` the shapes, `client/sounds.ts` the sounds and `client/music.ts` the music. All texts are written for the dwarves, and `say` puts them in the words of the other skins. Names and colours that you change in the console win from those of the skin.
 
+A pick leaves a short rattle of loose rock. In the ice the same hit crunches and crackles, and on the asteroid it has two pulses like a drill. The shorter knock means keep digging. A shower of fragments means the block gave way.
+
 ## Music
 
 All skins play the same tune in `client/music.ts`. The dwarves have it low, with open fifths and a hammer on the beat. For the astronauts it floats, with long echoes and small notes that go round. The penguins have a music box that waddles. It is calm while you dig, silent when the wall groans and falls, quicker in the fight, and in minor for the last stand. In the last ten seconds before the cave starts to fall and again as the safe ground runs out, the drum answers itself. At five seconds the bass gets a high echo. When the match is over you hear the start of the tune once more, and it ends high. It is much quieter than the sounds of the game, because those tell you something.

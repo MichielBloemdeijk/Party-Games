@@ -1,4 +1,4 @@
-import { audioState, speaker, volume } from "../../../core/client/audio.ts";
+import { playSound, volume } from "../../../core/client/audio.ts";
 import type { Fx } from "../schema.ts";
 import { foot } from "./motor.ts";
 import { brass, fade, fifth, note, reed, sine, sounds, type Sheet } from "./synth.ts";
@@ -10,32 +10,37 @@ const chord = (s: Sheet, at: number, long: number, pitches: number[], level: num
 /** Every sound: how long, how to make it, and how many versions. */
 export const ALL = {
   // Iron on iron, and then the lock
-  hitch: [0.6, (s) => s.tone(0, 0.4, (t) => 62 + 70 * Math.exp(-t * 30), fade(1, 0.05)).air(0, 0.1, 300, 2600, fade(0.8, 0.012)).tone(0.13, 0.3, 410, fade(0.4, 0.03), reed).tone(0.13, 0.3, 1130, fade(0.2, 0.02), sine).air(0.13, 0.08, 900, 6000, fade(0.7, 0.01)).tone(0.21, 0.3, 640, fade(0.3, 0.03), reed)],
+  hitch: [0.58, (s, n) => {
+    // The tongue slides in. Two steel teeth pass, then the pin drops home.
+    s.tone(0, 0.33, (t) => 64 + 106 * Math.exp(-t * 26), fade(0.94, 0.052)).air(0, 0.18, 220, 2200, fade(0.89, 0.029));
+    for (const at of [0.046, 0.094]) s.tone(at, 0.072, 521 + n * 42, fade(0.27, 0.015), reed).air(at, 0.03, 1400, 3800, fade(0.68, 0.009));
+    s.tone(0.152, 0.23, 228, fade(0.56, 0.034), reed).tone(0.156, 0.29, 695 + n * 27, fade(0.31, 0.053), sine).tone(0.18, 0.21, 1047, fade(0.19, 0.034), sine).air(0.15, 0.08, 620, 4200, fade(0.85, 0.015));
+  }, 3],
   drop: [0.6, (s) => s.tone(0, 0.2, (t) => 130 + 260 * Math.exp(-t * 20), fade(0.5, 0.03)).air(0, 0.08, 800, 5000, fade(0.5, 0.012)).tone(0.12, 0.4, (t) => 48 + 60 * Math.exp(-t * 22), fade(1, 0.06)).air(0.12, 0.3, 80, 900, fade(0.7, 0.04)).tone(0.3, 0.2, 240, fade(0.2, 0.02), reed)],
   bump: [0.55, (s, n) => s.tone(0, 0.5, (t) => 46 + (80 + n * 12) * Math.exp(-t * 26), fade(1, 0.055)).air(0, 0.35, 90, 1500, fade(1.1, 0.03)).tone(0.01, 0.3, 233 + n * 31, fade(0.32, 0.035), fifth).tone(0.015, 0.3, 367 + n * 40, fade(0.22, 0.03), fifth).air(0.04 + n * 0.02, 0.2, 1800, 7000, fade(0.3, 0.03)), 3],
   crash: [1.1, (s, n) => { s.tone(0, 0.7, (t) => 38 + 95 * Math.exp(-t * 20), fade(1.2, 0.08)).air(0, 0.6, 70, 2400, fade(1.5, 0.05)).tone(0, 0.6, 187 + n * 20, fade(0.4, 0.07), fifth).tone(0.02, 0.6, 311 + n * 24, fade(0.32, 0.06), fifth); for (let i = 0; i < 8; i++) s.tone(0.09 + Math.random() * 0.6, 0.14, 700 + Math.random() * 2600, fade(0.14, 0.02), reed); s.bite(1.2); }, 3],
   boink: [0.5, (s) => s.tone(0, 0.45, (t) => 230 + 420 * (1 - Math.exp(-t * 12)) + 60 * Math.sin(t * 95) * Math.exp(-t * 8), fade(0.8, 0.09)).tone(0, 0.2, (t) => 520 + 700 * (1 - Math.exp(-t * 14)), fade(0.25, 0.05)).air(0, 0.05, 300, 2500, fade(0.4, 0.01))],
   shave: [0.45, (s) => s.air(0, 0.32, (t) => 500 + t * 2600, (t) => 1500 + t * 6000, (t) => 0.8 * Math.sin(Math.min(1, t / 0.32) * Math.PI)).tone(0.12, 0.3, 1568, fade(0.24, 0.06), sine).tone(0.17, 0.26, 2093, fade(0.24, 0.06), sine)],
-  cash: [0.9, (s) => { for (const [at, p] of [[0, 1319], [0.07, 1568], [0.15, 2093]] as const) s.tone(at, 0.6, p, fade(0.4, 0.07)).tone(at, 0.4, p * 2.76, fade(0.12, 0.03), sine); s.air(0.02, 0.05, 3000, 9000, 0.3).air(0.15, 0.05, 3000, 9000, 0.4); }],
+  cash: [0.9, (s) => { for (const [at, p] of [[0, 784], [0.07, 988], [0.15, 1319]] as const) s.tone(at, 0.6, p, fade(0.4, 0.07)).tone(at, 0.4, p * 2.76, fade(0.084, 0.03), sine); s.air(0.02, 0.05, 3000, 9000, 0.3).air(0.15, 0.05, 3000, 9000, 0.4); }],
   perfect: [1.7, (s) => { [67, 71, 74, 79].forEach((p, i) => chord(s, i * 0.1, i === 3 ? 0.95 : 0.12, i === 3 ? [67, 74, 79, 83, 86] : [p, p - 12], i === 3 ? 0.13 : 0.24, brass, 0.05)); for (let i = 0; i < 9; i++) s.tone(0.45 + i * 0.07, 0.4, note(91 + [0, 4, 7, 12][i % 4]), fade(0.07, 0.07), sine); }],
   steal: [0.95, (s) => { chord(s, 0, 0.14, [60, 63], 0.24, brass, 0.06); chord(s, 0.16, 0.14, [59, 62], 0.24, brass, 0.06); s.tone(0.32, 0.6, (t) => note(58 - t * 7 + 0.35 * Math.sin(t * 40)), (t) => 0.4 * Math.min(1, (0.6 - t) * 5), brass).tone(0.32, 0.6, (t) => note(46 - t * 7), 0.24, brass); }],
   splash: [1.1, (s) => { s.air(0, 0.9, 200, (t) => 5200 * Math.exp(-t * 3) + 500, fade(1.3, 0.12)).tone(0, 0.3, (t) => 50 + 90 * Math.exp(-t * 16), fade(0.8, 0.05)); for (let i = 0; i < 9; i++) { const p = 320 + Math.random() * 700; s.tone(0.12 + Math.random() * 0.75, 0.09, (t) => p * (1 + t * 9), fade(0.22, 0.025), sine); } }],
   back: [0.6, (s) => { [60, 67, 72].forEach((p, i) => s.tone(i * 0.09, 0.3, note(p), fade(0.35, 0.06))); }],
   bang: [1.3, (s) => { s.tone(0, 0.16, (t) => 1500 - t * 5200, 0.22).air(0.13, 0.9, 60, (t) => 6000 * Math.exp(-t * 9) + 300, fade(1.4, 0.09)).tone(0.13, 0.6, (t) => 40 + 80 * Math.exp(-t * 15), fade(1.2, 0.1)); for (let i = 0; i < 16; i++) s.air(0.3 + Math.random() * 0.8, 0.03, 2500, 9000, fade(0.7, 0.006)); s.bite(1.1); }, 2],
   piano: [1.6, (s) => { for (const p of [36, 37, 42, 47, 54, 55, 61]) s.tone(0, 1.5, note(p), fade(0.2, 0.28), reed); s.air(0, 0.1, 100, 1800, fade(0.6, 0.015)); }],
-  coin: [0.45, (s) => s.tone(0, 0.08, 1568, fade(0.3, 0.04)).tone(0.055, 0.36, 2349, fade(0.34, 0.07)).tone(0.055, 0.2, 4698, fade(0.07, 0.03), sine)],
+  coin: [0.32, (s) => s.tone(0, 0.1, 784, fade(0.36, 0.024)).tone(0.04, 0.25, 1175, fade(0.31, 0.044)).tone(0.04, 0.14, 2937, fade(0.11, 0.022), sine).air(0, 0.021, 1300, 3600, 0.23)],
   // A splat, pieces that come down, and somebody who slides off the trailer
   burst: [1.5, (s) => { s.air(0, 0.5, 150, (t) => 7000 * Math.exp(-t * 7) + 400, fade(1.5, 0.07)).tone(0, 0.35, (t) => 60 + 260 * Math.exp(-t * 18), fade(1, 0.06)); for (let i = 0; i < 9; i++) { const p = 180 + Math.random() * 420; s.tone(0.12 + Math.random() * 0.6, 0.1, (t) => p * (1 + t * 8), fade(0.3, 0.03), sine); } s.tone(0.42, 0.75, (t) => 1500 * Math.exp(-t * 2.3) + 60 * Math.sin(t * 44), (t) => 0.34 * Math.min(1, t * 20, (0.75 - t) * 7), sine).tone(1.2, 0.22, (t) => 70 + 130 * Math.exp(-t * 30), fade(0.9, 0.05)).air(1.2, 0.12, 200, 1800, fade(0.6, 0.02)); }],
   gold: [2, (s) => { [67, 71, 74, 79].forEach((p, i) => chord(s, i * 0.12, i === 3 ? 1.1 : 0.14, i === 3 ? [62, 67, 71, 74, 79] : [p, p - 5], i === 3 ? 0.14 : 0.22, brass, 0.05)); for (let i = 0; i < 16; i++) s.tone(0.5 + i * 0.07, 0.3, note(86 + [0, 5, 9, 12, 17][(i * 2) % 5]), fade(0.06, 0.05), sine); }],
   whistle: [0.9, (s) => s.tone(0, 0.16, (t) => 2300 + 70 * Math.sin(t * 190), 0.36, sine).tone(0.24, 0.55, (t) => 2350 + 80 * Math.sin(t * 190), (t) => 0.42 * Math.min(1, (0.55 - t) * 6), sine).air(0, 0.75, 1800, 3400, (t) => (t < 0.16 || t > 0.24 ? 0.16 : 0))],
   buy: [0.45, (s) => s.air(0, 0.03, 1500, 7000, 0.5).tone(0.02, 0.3, 988, fade(0.36, 0.05)).tone(0.1, 0.3, 1319, fade(0.36, 0.07))],
-  beep: [0.34, (s) => s.tone(0, 0.32, 1046, (t) => 0.4 * Math.min(1, (0.32 - t) * 30), (p) => Math.sin(p) + 0.18 * Math.sin(p * 3))],
+  beep: [0.34, (s) => s.tone(0, 0.21, 784, (t) => 0.32 * Math.min(1, (0.21 - t) * 16), (p) => Math.sin(p) + 0.18 * Math.sin(p * 3))],
   tumble: [0.5, (s) => s.tone(0, 0.4, (t) => 90 + 190 * Math.exp(-t * 14), fade(0.7, 0.05)).tone(0.12, 0.3, (t) => 70 + 150 * Math.exp(-t * 16), fade(0.6, 0.05)).air(0, 0.2, 200, 1500, fade(0.6, 0.03)), 2],
   // The truck itself
   shift: [0.3, (s) => s.air(0, 0.2, 1200, 6500, fade(0.4, 0.03)).tone(0.02, 0.1, 150, fade(0.5, 0.018)), 2],
   blow: [0.7, (s) => s.air(0, 0.6, (t) => 1500 - t * 900, (t) => 6000 - t * 5000, (t) => 0.5 * Math.exp(-t * 6) * (0.65 + 0.35 * Math.sin(t * 6.283 * 24)))],
   hiss: [1, (s) => s.air(0, 0.07, 1500, 9000, 0.9).air(0.05, 0.9, 1800, 8000, (t) => 0.6 * Math.exp(-t * 4.2))],
-  squeal: [0.7, (s, n) => s.tone(0, 0.62, (t) => 1130 + n * 130 + 40 * Math.sin(t * 60) - t * 190, (t) => 0.3 * Math.min(1, t * 12, (0.62 - t) * 9), fifth).air(0, 0.6, 700, 3000, 0.2), 3],
+  squeal: [0.7, (s, n) => s.tone(0, 0.62, (t) => 828 + n * 90 + 28 * Math.sin(t * 60) - t * 240, (t) => 0.22 * Math.min(1, t * 12, (0.62 - t) * 9), sine).air(0, 0.6, 700, 3000, 0.2), 3],
   skid: [0.5, (s, n) => s.tone(0, 0.46, (t) => 610 + n * 90 + 25 * Math.sin(t * 160), (t) => 0.22 * Math.min(1, t * 14, (0.46 - t) * 8), reed).air(0, 0.46, 500, 2600, (t) => 0.55 * Math.min(1, t * 14, (0.46 - t) * 8)), 3],
   creak: [0.6, (s, n) => { let p = 0; for (let i = 0; i < 15 + n * 4; i++) { p += 0.012 + 0.022 * Math.abs(Math.sin(i * 0.31 + n)); if (p < 0.55) s.tone(p, 0.03, 340 + n * 80 + 130 * Math.sin(i * 0.33), fade(0.5, 0.005), reed); } }, 4],
   // Horns, one for every face
@@ -83,10 +88,10 @@ export function initTones(): void {
 }
 /** Plays something. `level` is 1 for what you do yourself, `pan` is -1 for left, and `speed` changes its pitch. */
 export function say(k: SoundName, level = 1, pan = 0, speed = 1): void {
-  const all = made.get(k); if (!all?.length || level < 0.02 || !loud() || audioState() !== "running") return;
-  const s = speaker(pan); if (!s) return;
-  const src = s.c.createBufferSource(), g = s.c.createGain(); src.buffer = all[Math.floor(Math.random() * all.length)]; src.playbackRate.value = speed; g.gain.value = level * 0.72; src.connect(g).connect(s.to); src.start();
-  if (pan) src.onended = () => s.to.disconnect();
+  const all = made.get(k);
+  if (!all) return;
+  // The stereo output here used to go through the quieter music channel.
+  playSound(all, level * 0.55, k === "whistle" ? speed * 0.76 : speed, 0, pan);
 }
 export const thunder = (near: number): void => say("thunder", 0.35 + near * 0.6, Math.random() - 0.5, 0.8 + Math.random() * 0.35);
 /** Something beside the road that a truck hit. `near` is 0 to 1. */
@@ -115,7 +120,7 @@ export function hear(f: Fx, me: string, far: number, chords: boolean): void {
   }
   if (f.k === "bump" || f.k === "crash") { const hard = Math.min(1, 0.3 + f.n * 0.06); say(f.n > 9 ? "crash" : "bump", hard * part, pan, 0.9 + Math.random() * 0.2); if (chords) say("piano", near * 0.8, pan); return; }
   const t = SOUND[f.k]; if (t) say(t[0], t[1] * part, pan, 0.96 + Math.random() * 0.08);
-  if (f.k === "geese") for (let i = 0; i < 3; i++) setTimeout(() => say("honk", 0.5 * part, pan, 0.85 + Math.random() * 0.45), 60 + i * 170);
+  if (f.k === "geese") for (let i = 0; i < 3; i++) setTimeout(() => { if (foot.on) say("honk", 0.5 * part, pan, 0.85 + Math.random() * 0.45); }, 60 + i * 170);
 }
 /** What your foot does. Everything that goes on, like motors and the radio, is in motor.ts. */
 export class Engine { update(_v: number, gas: number, _burn: boolean, on: boolean, _dt: number): void { foot.gas = gas; foot.on = on; } }

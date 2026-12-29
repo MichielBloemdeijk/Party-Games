@@ -105,7 +105,7 @@ The code is in `client/touch.ts`.
 - The background stays darker or paler than the floor, and effects stay behind the people. Keep it like that in a new place: you should always see yourself first.
 - Light, materials and effects come from the [graphics kit](../../docs/graphics.md). Almost everything is an instanced mesh: a full arena with nine people takes about 150 draw calls, and obstacles of the same kind are drawn in one go. Characters, helmets, hats and guns come from `core/client/models.ts`.
 - What a fighter carries (a shield, a drum of bullets, a scarf, a boxing glove, spare rockets) follows from their gun. The three strengths on the cards are worked out from the class and its weapons, so classes from the console get them too.
-- Sounds are made in `core/client/audio.ts`. The heavy ones (guns, hits, explosions, dash) are recipes in `core/client/blast.ts`: change a number to change the sound.
+- The shield rings when it locks in place and shatters when it breaks. `client/sounds.ts` gives wood, leaves, metal and rock their own impacts. The shared sounds are in `core/client/audio.ts`. The heavy ones (guns, hits, explosions, dash) are recipes in `core/client/blast.ts`: change a number to change the sound.
 - Guns are drawn and heard by what they do (pellets, explosion, range, fire rate), so new weapons from the console get fitting art by themselves. New skins combine a body, face, hat and colours.
 
 The body parts and animations of the characters come from [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) by Kay Lousberg (CC0, free to use). The originals are in `art/kaykit`; `node scripts/pack-models.mjs` makes the small files the game loads.

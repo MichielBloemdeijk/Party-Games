@@ -89,6 +89,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/building.ts`, `client/rooms.ts`, `client/furniture.ts` | How the building looks. Every kind of room has its own floor, walls, furniture and lamps |
 | `client/walls.ts` | Walls and cupboards that go down when they stand between you and the camera |
 | `client/showpieces.ts` | The big thing in the middle of a large room |
+| `client/sounds.ts` | The lock tumblers, the cash drawer, shattering glass, cameras and alarms |
 | `client/scuffle.ts` | How people pull and hold on at a car door |
 | `client/finale.ts` | The bridge at the end, and the cage with who was left behind |
 | `client/pictures.ts` | The three pictures that explain the game |
