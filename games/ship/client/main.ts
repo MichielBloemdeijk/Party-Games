@@ -63,6 +63,7 @@ if (prizeVisit) {
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
 const sendOrder = (o: Order) => room.send("order", o);
 // Aboard ship, "ships" opens Visit locally. On the podium it tells the server to take everybody home.
@@ -295,7 +296,8 @@ function frame(now: number): void {
   else menu.update(state as never, content as unknown as MenuContent, me);
   if (content) { derby.settings(content); practice.update(); }
   if (content && derby.frame(content, now, dt, busy)) {
-    replay.frame(state, derby.camera, view.renderer);
+    if (content.modes[state.mode]?.winBy === "none") replay.clear();
+    else replay.frame(state, derby.camera, view.renderer);
     show.update(now, false);
     if (tools.free) tools.set("");
     if (controls.locked) { meant = true; controls.unlock(); }

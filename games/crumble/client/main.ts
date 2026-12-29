@@ -44,6 +44,7 @@ if (noGraphics) {
 
 const session = await Session.join<GameState, Content>("crumble"), { room, state, me, profile } = session;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new View(canvas), controls = new Controls(canvas), touch = new Touch((on) => view.setMobile(on));
 view.setMobile(touch.active);
 let content: Content | null = null;

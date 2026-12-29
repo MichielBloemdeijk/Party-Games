@@ -30,6 +30,7 @@ banner.textContent = "Loading…";
 await loadHeroes();
 const session = await Session.join<BusState, Content>("walk"), { room, state, me } = session;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const help = new Help("walk"), view = new View(canvas), controls = new Controls(canvas, (on) => { view.setMobile(on); help.set(HELP(on)); });
 view.setMobile(controls.touching); help.set(HELP(controls.touching));
 let content: Content | null = null;
@@ -101,7 +102,8 @@ function frame(now: number): void {
   menu.update(state as never, content! as never, me);
   const p = own() ?? (self as Mover);
   view.update(shown, settings, me, pos, own(), dt);
-  replay.frame(state, view.camera, view.renderer);
+  if (content!.modes[state.mode]?.winBy === "none") replay.clear();
+  else replay.frame(state, view.camera, view.renderer);
   showLaws(view.camera, (id) => { const q = shown.players.get(id); if (!q?.inGame || !q.alive) return null; const o = pos(id, q), v = view.place(o.x, o.y, 0); return { x: v.x, y: v.z, z: v.y }; }, 1.75 * W.size);
   if (self.inGame) { const o = pos(me, self); lightAt(view.onScreen(o.x, o.y, 0.8)); }
   if (shown.phase === "playing" || shown.phase === "countdown") {

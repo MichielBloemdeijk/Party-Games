@@ -33,6 +33,7 @@ drawSimply();
 await loadModels();
 const session = await Session.join<PaintState, Content>("splat"), { room, state, me, profile } = session;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const look = new Looker(), view = new PaintView(canvas), controls = new Controls(canvas, look), touch = new Touch(look, (on) => view.setMobile(on));
 look.sensitivity = Number(saved("sensitivity")) || 1;
 view.third = saved("camera") === "third";

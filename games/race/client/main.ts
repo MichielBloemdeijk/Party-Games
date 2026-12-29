@@ -33,6 +33,7 @@ await loadModels();
 
 const session = await Session.join<RaceState, Content>("race"), { room, state, me } = session;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new View(canvas), controls = new Controls(canvas), touch = new Touch((on) => view.setPhone(on)), help = new Help("race"), all = new Everybody();
 view.setPhone(touch.active);
 let content: Content | null = null;

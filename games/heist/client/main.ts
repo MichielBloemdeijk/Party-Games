@@ -33,6 +33,7 @@ banner.textContent = "Loading…";
 await loadHeroes();
 const session = await Session.join<HeistState, Content>("heist"), { room, me } = session, match = session.state;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new View(canvas), controls = new Controls(canvas, () => {}), help = new Help("heist");
 /** What is on the screen now: the match, or in practice the lesson. */
 let state = match;

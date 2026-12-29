@@ -37,6 +37,7 @@ banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<TruckState, Content>("truck"), { room, state, me } = session;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new View(canvas), controls = new Controls(canvas), help = new Help("truck"), engine = new Engine();
 const hud = new Hud(() => { menu.open = true; });
 let content: Content | null = null;
@@ -121,7 +122,8 @@ function frame(now: number): void {
   view.goal = to; view.touch = controls.touching;
   pickup.update(on, country(), self, self.inGame && view.country ? pos(me, self) : null, dt);
   view.update(on, c, me, pos, gas, dt, wide);
-  replay.frame(state, view.camera, view.renderer);
+  if (content!.modes[state.mode]?.winBy === "none") replay.clear();
+  else replay.frame(state, view.camera, view.renderer);
   hud.step = lesson ? stepOf(lesson.sim, me, view.backing >= 0) : "";
   hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt);
   // With the lights out you see your truck and a bit of road, and who is parking looks behind it.

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { highlight as breach } from "../games/breach/client/highlight.ts";
+import { BreachState } from "../games/breach/schema.ts";
 import { highlight as crumble } from "../games/crumble/client/highlight.ts";
 import { highlight as elastic } from "../games/elastic/client/highlight.ts";
 import { highlight as heist } from "../games/heist/client/highlight.ts";
@@ -37,7 +38,9 @@ test("derby highlights use the pilot instead of a character walking aboard ship"
 });
 
 test("a knock, a whole group going over and missing the bus stop make different highlights", () => {
-  expect(breach({ k: "ko", ...pair })?.by).toBe("red");
+  const cave = new BreachState(); cave.safe = 0.1;
+  expect(breach({ k: "ko", ...pair }, cave)?.by).toBe("red");
+  expect(breach({ k: "ko", ...p, by: "" }, cave)).toBeUndefined();
   expect(crumble({ k: "fall", ...p, by: "" })?.rank).toBe(3);
   expect(elastic({ k: "out", ...pair })!.rank).toBeGreaterThan(elastic({ k: "fall", ...p })!.rank);
   expect(bus({ k: "out", ...pair, n: 2, points: 2, took: "gold", way: -1, drove: false })?.by).toBe("gold");

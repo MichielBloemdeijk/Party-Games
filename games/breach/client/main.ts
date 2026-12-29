@@ -39,6 +39,7 @@ banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<BreachState, Content>("breach"), { room, me } = session, match = session.state;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new BreachView(canvas); let thud = 0;
 view.clack = (x, y) => { const p = state.players.get(me); if (p) tone("clack", 0.5 * Math.max(0, 1 - Math.hypot(p.x - x, p.y - y) / 14)); };
 view.thud = (near) => { const t = performance.now(); if (t > thud) { thud = t + 90; tone("knock", 0.25 + near * 0.45); } };

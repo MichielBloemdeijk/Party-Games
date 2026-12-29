@@ -29,6 +29,7 @@ banner.textContent = "Loading…";
 await loadHeroes();
 const session = await Session.join<PartyState, Content>("minigames"), { room, state, me } = session;
 const replay = new Replay(highlight, me);
+session.onResume(replay.clear);
 const view = new View(canvas), controls = new Controls(canvas, (on) => view.setMobile(on));
 view.setMobile(controls.touching);
 let content: Content | null = null;
@@ -99,7 +100,8 @@ function frame(now: number): void {
   const player = shown.players.get(me)!;
   view.practice = !!lesson;
   view.update(shown, settings, me, at, dt, state.phase === "lobby" || !self.inGame);
-  replay.frame(state, view.camera, view.renderer);
+  if (content!.modes[state.mode]?.winBy === "none") replay.clear();
+  else replay.frame(state, view.camera, view.renderer);
   const s = view.stage!, ready: [number, number] = player.ghost ? [1 - player.barrierCd / Math.max(0.1, settings.world.main.ghostCooldown), 1] : [s.ready(player, 0), s.ready(player, 1)];
   hud.update(shown, settings, me, view, controls.touching, (k) => !busy && controls.down(k), ready, dt);
   const lit = at(me, player);
