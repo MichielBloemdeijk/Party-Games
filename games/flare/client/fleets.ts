@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ENGINES, makeShip } from "./art.ts";
 import { ADD, Many, SHARED, VEIL, clock, screen, shared } from "./look.ts";
 import type { Skin } from "./skins/skin.ts";
-import { bakeModel, discard, filmMaterial, modelMaterial } from "./models.ts";
+import { bakeModel, filmMaterial, modelMaterial, release } from "./models.ts";
 
 /** A fleet somewhere on the map, moving or not. */
 export interface Fleet {
@@ -94,7 +94,8 @@ export class Fleets {
     this.obj.add(...this.stars.map((m) => m.mesh), ...this.bits.flat().map((m) => m.mesh), this.spots.mesh, ...this.ships.map((m) => m.mesh), this.flames.mesh, this.pips.mesh, ...this.ghosts.map((m) => m.mesh));
   }
 
-  dispose(): void { discard(this.obj); this.numbers.dispose(); }
+  release(): void { release(this.obj); this.numbers.dispose(); }
+  dispose(): void { this.obj.removeFromParent(); this.release(); }
 
   draw(list: Iterable<Fleet>, color: (o: number) => THREE.Color, plates = true): void {
     const T = clock.value, { flames, pips, spots } = this;

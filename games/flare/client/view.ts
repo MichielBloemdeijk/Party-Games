@@ -14,7 +14,7 @@ import { Effects, FIRE, WHITE } from "./effects.ts";
 import { Fields, type Paint } from "./fields.ts";
 import { Fleets, type Fleet } from "./fleets.ts";
 import { Many, X, Z, clamp, clock, ease, mix, setScreen } from "./look.ts";
-import { bakeModel, discard, modelMaterial, starlight } from "./models.ts";
+import { bakeModel, discard, modelMaterial, release, starlight } from "./models.ts";
 import { Sky } from "./sky.ts";
 import { Stars } from "./stars.ts";
 import { Trails } from "./trails.ts";
@@ -79,6 +79,11 @@ export class FlareView {
     const key = new THREE.DirectionalLight("#dfe8ff", 2.4); key.position.set(-8, 16, 10);
     this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.space.obj, this.deep.mesh, this.fields.mesh, this.arrows.obj, this.stars.obj, this.storms.mesh, this.wrecks.mesh, this.fleets.obj, this.wall.obj, this.effects.obj, this.trails.obj);
     this.resize();
+    // Drop the bindings to the lost context before Three uploads the same meshes again.
+    canvas.addEventListener("webglcontextlost", () => {
+      this.space.release(); this.fleets.release(); release(this.deep.mesh); release(this.stars.obj);
+      if (this.hole) release(this.hole.obj);
+    });
     addEventListener("resize", () => this.resize());
   }
   private wet(): void { for (const x of [this.effects, this.wall, this.fields]) x.wear(!!this.skin?.water); }

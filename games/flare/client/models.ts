@@ -32,6 +32,11 @@ const materials = new Map<Skin | null, THREE.ShaderMaterial>(), closes = new Map
 /** Drop the meshes of a retired skin or map. The model shaders are shared, including with wrecks still on the map. */
 export function discard(obj: THREE.Object3D): void {
   obj.removeFromParent();
+  release(obj);
+}
+
+/** Release GPU resources but keep the objects, ready to upload again when WebGL returns. */
+export function release(obj: THREE.Object3D): void {
   const cached = new Set<THREE.Material>([...materials.values(), ...closes.values(), ...bodies.values()]);
   obj.traverse((part) => {
     if (!(part instanceof THREE.Mesh || part instanceof THREE.Points)) return;

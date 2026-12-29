@@ -6,12 +6,25 @@ import { Sky } from "../client/sky.ts";
 vi.mock("../../../core/client/device.ts", () => ({ software: true, colourTarget: THREE.UnsignedByteType }));
 afterEach(() => { vi.restoreAllMocks(); });
 
-test("changing skies releases the entire cube render target", () => {
+test("only the current sky is painted again when the graphics context returns", () => {
   // Skip just the drawing. The target and its texture are real.
-  vi.spyOn(THREE.CubeCamera.prototype, "update").mockImplementation(() => {});
-  const sky = new Sky({} as THREE.WebGLRenderer), released = vi.spyOn(THREE.WebGLCubeRenderTarget.prototype, "dispose");
+  const drawn: THREE.Texture[] = [];
+  vi.spyOn(THREE.CubeCamera.prototype, "update").mockImplementation(function (this: THREE.CubeCamera) { drawn.push(this.renderTarget.texture); });
+  const domElement = new EventTarget();
+  let lost = false;
+  const renderer = { domElement, getContext: () => ({ isContextLost: () => lost }) } as unknown as THREE.WebGLRenderer;
+  const sky = new Sky(renderer), released = vi.spyOn(THREE.WebGLCubeRenderTarget.prototype, "dispose");
+  expect(drawn).toHaveLength(1);
+  lost = true;
   sky.dispose();
   expect(released).toHaveBeenCalledOnce();
+  const next = new Sky(renderer);
+  expect(drawn).toHaveLength(1);
+  lost = false;
+  domElement.dispatchEvent(new Event("webglcontextrestored"));
+  expect(drawn).toHaveLength(2);
+  expect(drawn[1]).toBe(next.background);
+  next.dispose();
 });
 
 test("discarding a group releases its geometry and local shaders but keeps the shared model shader", () => {
