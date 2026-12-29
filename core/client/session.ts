@@ -3,13 +3,14 @@ import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import type { SkinDef } from "../shared/common.ts";
 import type { SignedLaw } from "../shared/laws.ts";
-import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
+import { DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import { withMixes } from "../shared/outfit.ts";
 import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
 import type { Camera } from "three";
 import { initAudio, play, speaker, unlockAudio, volume } from "./audio.ts";
+import { sayAwake, tellAround } from "./awake.ts";
 import { teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { failed, loadingWas, patience } from "./download.ts";
@@ -121,6 +122,13 @@ function elsewhere(): void {
   notice(el("b", {}, "You are playing somewhere else"), el("button", { onclick: () => location.reload() }, "Play here"));
 }
 
+/** Nobody was here for a while, so the others went on without waiting. */
+function dozed(): void {
+  notice(el("b", {}, "You were away for a while"), el("button", { onclick: () => location.reload() }, "I'm back"));
+  // Whoever left the page comes back by looking at it again.
+  if (document.hidden) document.addEventListener("visibilitychange", () => { if (!document.hidden) location.reload(); });
+}
+
 /** One person in the lobby: walks to a place on the floor, does something, or (only the host) takes everybody to another game. */
 export interface Lounge { x?: number; z?: number; /** Where they stand at this moment, for somebody who comes in later. */ now?: boolean; act?: string; go?: string }
 type AnyState = MatchState<MatchPlayer> & { botMode: string; botLevel?: string; openAdmin: boolean };
@@ -160,7 +168,7 @@ export class Session<S extends object, C extends object> {
       // A newer tab may have taken over before we heard who we are.
       clearTimeout(deaf); done();
       if (over) return;
-      if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game), client);
+      if (code === REPLACED) elsewhere(); else if (code === DOZED) dozed(); else void comeBack(roomOf(game), client);
     });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     clearTimeout(deaf); done();
@@ -203,6 +211,7 @@ export class Session<S extends object, C extends object> {
       this.onResume(() => room.send("law", {}));
     }
     keepDiary(room, round ?? roomOf(game), loadingWas());
+    if (round || visiting) { if (parent !== window) tellAround(); } else sayAwake(room);
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));

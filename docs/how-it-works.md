@@ -38,6 +38,8 @@ The server pings each browser every 3 seconds. It waits for four missed replies 
 
 A short drop keeps your place in the queue for host. If the host leaves while everyone else is offline, the first player back can start the game.
 
+A page that was left open does not keep the others waiting. Pages say when somebody touches them or when they go out of sight (`core/client/awake.ts`). In the lobby and on the results, the host role goes to somebody who is there after a minute, or after 30 seconds out of sight. Whoever is away for three minutes, or one minute out of sight, leaves the lobby and comes back with one tap. The times are in `AFK` in `core/shared/config.ts`. Nobody has to leave during a match.
+
 A restart or failed recovery sends the player through the usual fresh join once the game appears in the list and responds on a fresh socket. A newer tab takes priority over an old connection trying to return.
 
 The window of the server says when somebody lost the connection and why, whether they came back, and when they left. After more than 4 seconds without news, the browser tells the server how that looked from its side (`core/client/trouble.ts`): whether the page kept running, so the network was silent, or the page or the whole computer stood still.
