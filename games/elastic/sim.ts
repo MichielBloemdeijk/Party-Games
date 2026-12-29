@@ -1,4 +1,4 @@
-import { MAX_PLAYERS } from "../../core/shared/config.ts";
+import { MAX_PLAYERS, NUM_COLORS } from "../../core/shared/config.ts";
 import { HEX_FLOOR, TILE, buildFloor } from "../../core/shared/floor.ts";
 import { BOT_NAMES, Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -120,6 +120,11 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   }
   override addPlayer(id: string, name: string, bot = false): Player {
     const p = super.addPlayer(id, name, bot);
+    // A substitute can use its team colour, but a person needs a colour in the wardrobe.
+    if (!bot && p.color >= NUM_COLORS) {
+      const spare = [...this.state.players.values()].find((q) => q.bot && q.color < NUM_COLORS);
+      if (spare) this.setProfile(id, { color: spare.color });
+    }
     if (!bot && this.state.phase === "lobby") this.fill();
     return p;
   }

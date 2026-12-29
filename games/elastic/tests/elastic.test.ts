@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { NUM_COLORS } from "../../../core/shared/config.ts";
 import { TILE, HEX_FLOOR } from "../../../core/shared/floor.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
@@ -189,8 +190,13 @@ describe("who plays with whom", () => {
     sim.enter("a"); full();
     expect(a.team).toBe(team); expect(a.kos).toBe(3);
     expect(sim.bands.mates("a").map(([id]) => id)).toContain(partner);
+    // A newcomer can still choose an outfit while a substitute is on the floor.
+    const last = sim.addPlayer("l", "l");
+    expect(last.color).toBeLessThan(NUM_COLORS);
+    sim.enter("l"); full();
     sim.toLobby(); full();
     expect(players.size).toBe(12);
+    expect(new Set([...players.values()].map((p) => p.color)).size).toBe(12);
   });
   test("the number of groups follows the number of people, and bots only fill the first few", () => {
     const count = (mode: string, people: number) => {
