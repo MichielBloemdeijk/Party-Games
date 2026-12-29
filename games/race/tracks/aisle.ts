@@ -35,6 +35,7 @@ export const aisle: TrackDef = {
     { from: 3.1, to: 3.5, side: 1, wide: 7, ground: "tarmac" },
     { from: 5.9, to: 7.15, side: -1, wide: 5, ground: "snow" },
     { from: 10.7, to: 11.4, side: 1, wide: 5, ground: "tarmac" },
+    { from: 12.6, to: 14.4, side: 0, wide: 0.9, ground: "tarmac" }, // between the tills
   ],
   jumps: [{ at: 7.56, long: 24, high: 2.6, hole: 18 }],
   wings: [{ from: 15.05, to: 15.85 }, { from: 3.3, to: 3.85 }],
