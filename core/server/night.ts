@@ -20,6 +20,7 @@ export function nightOf(db: DatabaseSync, games: Record<string, StatInfo>, now: 
     ) r LEFT JOIN players p ON p.id = r.player`);
   const stats = db.prepare("SELECT player, stat, amount FROM stats WHERE match = ?");
   const beaten = db.prepare("SELECT player, victim, times FROM beaten WHERE match = ?");
+  const allies = db.prepare("SELECT player, ally FROM rival_allies WHERE match = ?");
   const promises = db.prepare("SELECT attackers, defenders, cost FROM broken_pacts WHERE match = ?");
   const pacts = new Map<string, NonNullable<Night["pact"]>>();
   const indexes = new Map<string, number>(), last = new Map<number, { game: string; place: number }>();
@@ -91,17 +92,24 @@ export function nightOf(db: DatabaseSync, games: Record<string, StatInfo>, now: 
       if (!night.pact || pact.cost > night.pact.cost || (pact.cost === night.pact.cost && pact.times > night.pact.times)) night.pact = pact;
     }
 
+    // A War pair can play a round with separate places and no numbered teams.
+    const partners = new Set<string>();
+    for (const r of allies.all(m.id)) {
+      const player = indexes.get(String(r.player)), ally = indexes.get(String(r.ally));
+      if (player !== undefined && ally !== undefined && present.has(player) && present.has(ally)) partners.add(`${player}/${ally}`);
+    }
     // Only a recorded hit against an earlier teammate counts, never just beating them on points.
     for (const b of beaten.all(m.id)) {
       const player = indexes.get(String(b.player)), victim = indexes.get(String(b.victim));
       if (player === undefined || victim === undefined || !present.has(player) || !present.has(victim)) continue;
       const pair = `${player}/${victim}`, together = teammates.get(pair);
-      if (!together || (m.teams && present.get(player) === present.get(victim))) continue;
+      if (!together || partners.has(pair) || (m.teams && present.get(player) === present.get(victim))) continue;
       const key = `${pair}/${game}`, hit = hits.get(key) ?? { player, victim, together, game, kind: info?.ko ?? "Hits", times: 0 };
       hit.times += Number(b.times);
       hits.set(key, hit);
       if (hit.times > (night.betrayal?.times ?? 0)) night.betrayal = hit;
     }
+    for (const pair of partners) teammates.set(pair, game);
     if (m.teams) for (const [i, team] of present) for (const [j, other] of present) {
       if (i !== j && team > 0 && team === other) teammates.set(`${i}/${j}`, game);
     }

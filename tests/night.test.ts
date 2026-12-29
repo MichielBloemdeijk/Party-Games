@@ -82,6 +82,18 @@ test("a betrayal needs both a former teammate and a later direct hit, on opposit
   expect(h.night(info).betrayal).toEqual({ player: 0, victim: 1, together: "test", game: "test", kind: "Splats", times: 3 });
 });
 
+test("a War pair can become rivals later, but hits while they are still allies never count", () => {
+  const h = history(), games = { splat: info.test };
+  const war: MatchResult = { mode: "short", level: "pairs", seconds: 180, teams: false, allies: [[b, a]], players: [person(a, 1), person(b, 1)] };
+  h.add({ k: "match", game: "war", tuned: false, result: war });
+  const players = [person(a, 1), person(b, 2)];
+  play(h, "splat", players, { beaten: [[a, b, 3]] });
+  const betrayal = { player: 0, victim: 1, together: "war", game: "splat", kind: "Splats", times: 3 };
+  expect(h.night(games).betrayal).toEqual(betrayal);
+  h.add({ k: "match", game: "splat", tuned: false, result: { ...war, players }, tally: { fair: 2, stats: {}, beaten: [[a, b, 5], [b, a, 6]] } });
+  expect(h.night(games).betrayal).toEqual(betrayal);
+});
+
 test("rare stats add up or keep their best, even for a player who left", () => {
   const h = history();
   for (const n of [2, 1]) play(h, "test", [person(a, 1), person(b, 2)], {
