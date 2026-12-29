@@ -1,4 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 
 const KEYS: Record<string, string> = {
   KeyW: "gas", ArrowUp: "gas", KeyS: "back", ArrowDown: "back", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
@@ -46,16 +47,18 @@ export class Controls {
     addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return;
       this.setTouch(true);
-      const t = e.target as HTMLElement;
-      if (!this.thumb && e.clientX < innerWidth * 0.55 && !t.closest?.("button, a, input, select, #menu, #help, #admin, .act")) this.thumb = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+      // During practice the game is a window in the middle, so count from its corner.
+      const t = e.target as HTMLElement, at = pointed(e);
+      if (!this.thumb && at.x >= 0 && at.x < innerWidth * 0.55 && at.y >= 0 && at.y <= innerHeight && !t.closest?.("button, a, input, select, #menu, #help, #admin, .act")) this.thumb = { id: e.pointerId, ox: at.x, oy: at.y, x: 0, y: 0 };
     }, true);
     addEventListener("pointermove", (e) => {
       const s = this.thumb;
       if (s?.id !== e.pointerId) return;
-      s.x = (e.clientX - s.ox) / REACH; s.y = (e.clientY - s.oy) / REACH;
+      const at = pointed(e);
+      s.x = (at.x - s.ox) / REACH; s.y = (at.y - s.oy) / REACH;
       // The wheel comes along sideways, so that steering the other way works at once.
-      if (Math.abs(s.x) > 1.15) s.ox = e.clientX - Math.sign(s.x) * 1.15 * REACH;
-      if (s.y < -0.6) s.oy = e.clientY + 0.6 * REACH;
+      if (Math.abs(s.x) > 1.15) s.ox = at.x - Math.sign(s.x) * 1.15 * REACH;
+      if (s.y < -0.6) s.oy = at.y + 0.6 * REACH;
     });
     const end = (e: PointerEvent) => {
       if (this.thumb?.id === e.pointerId) this.thumb = null;

@@ -8,7 +8,7 @@ import { yardColor } from "./world.ts";
 
 /** From here on they stand in a row, so that you can compare them. Further away they hang above the loads. */
 const ROW = 46, SEEN = 80;
-interface Label { root: HTMLElement; pic: HTMLElement; name: HTMLElement; pay: HTMLElement; to: HTMLElement; far: HTMLElement; tag: HTMLElement; key: string; x: number; y: number; id: string }
+interface Label { root: HTMLElement; pic: HTMLElement; name: HTMLElement; pay: HTMLElement; way: HTMLElement; to: HTMLElement; far: HTMLElement; tag: HTMLElement; key: string; x: number; y: number; id: string }
 interface Place { id: string; far: number; x: number; y: number; off: number; best: boolean }
 
 /** What waits close to you: what it is, where it goes and what it pays. Nobody has to look behind the truck for it. */
@@ -19,7 +19,7 @@ export class Signs {
 
   update(state: TruckState, content: Content, C: Country, self: Player | undefined, view: View, pos: Pos, me: string, on: boolean, touch: boolean, dt: number): void {
     const all: Place[] = [], W = innerWidth, H = innerHeight, tall = W < H, flat = !tall && H < 520, u = Math.max(0.8, Math.min(2, Math.min(W, H) / 720));
-    const wide = (tall ? 124 : 236) * u, high = (tall ? 132 : 82) * u, right = touch ? (flat ? W - 134 : W - 8) : W - 212 * u, left = 8;
+    const wide = (tall ? 138 : 236) * u, high = (tall ? 132 : 82) * u, right = touch ? (flat ? W - 134 : W - 8) : W - 212 * u, left = 8;
     this.row = false;
     if (on && self && !self.trailer) {
       const s = pos(me, self), c = Math.cos(s.dir), z = Math.sin(s.dir);
@@ -50,9 +50,9 @@ export class Signs {
     for (const l of this.labels) if (!l.id) { const a = left2.shift(); if (a) this.put(l, a, state, content, C, touch, 9); else if (!l.root.hidden) l.root.hidden = true; }
   }
   private make(): Label {
-    const pic = el("i", { className: "pic" }), name = el("b"), pay = el("em"), to = el("span"), far = el("small"), tag = el("u"), root = el("div", { className: "tk-sign", hidden: true }, pic, name, pay, el("div", {}, el("i"), to, far), tag);
+    const pic = el("i", { className: "pic" }), name = el("b"), pay = el("span"), way = el("small"), to = el("span"), far = el("small"), tag = el("u"), root = el("div", { className: "tk-sign", hidden: true }, pic, name, el("em", {}, pay, way), el("div", {}, el("i"), to, far), tag);
     document.getElementById("plates")!.append(root);
-    return { root, pic, name, pay, to, far, tag, key: "", x: 0, y: 0, id: "" };
+    return { root, pic, name, pay, way, to, far, tag, key: "", x: 0, y: 0, id: "" };
   }
   private put(l: Label, a: Place, state: TruckState, content: Content, C: Country, touch: boolean, dt: number): void {
     const t = state.trailers.get(a.id)!, K = content.loads[t.kind], key = `${a.id}|${t.to}|${t.pay}|${t.left.toFixed(2)}|${t.steals}`, k = l.root.hidden ? 1 : 1 - Math.exp(-14 * dt);
@@ -61,7 +61,7 @@ export class Signs {
     if (key !== l.key) {
       l.key = key;
       const want = state.want[t.to] ?? 1;
-      show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.name, K?.name ?? t.kind); setText(l.pay, `$${Math.round(t.pay * t.left)}`); setText(l.to, C.depots[t.to]?.name ?? ""); setText(l.far, `${Math.round(C.guide(t.x, t.y, t.a, t.to, 1).left / 10) * 10} m`);
+      show(l.pic, loadPicture(K?.looks ?? "", t.left)); setText(l.name, K?.name ?? t.kind); setText(l.pay, `$${Math.round(t.pay * t.left)}`); setText(l.to, C.depots[t.to]?.name ?? ""); const far = `${Math.round(C.guide(t.x, t.y, t.a, t.to, 1).left / 10) * 10} m`; setText(l.far, far); setText(l.way, far);
       setText(l.tag, a.id === state.gold ? "GOLD" : t.steals > 1 ? `STOLEN ${t.steals}x` : t.steals ? "STOLEN" : want >= 1.6 ? "HUNGRY" : "");
       l.root.style.setProperty("--c", yardColor(t.to)); l.root.classList.toggle("gold", a.id === state.gold); l.root.classList.toggle("hot", want >= 1.6 || t.steals > 0);
     }

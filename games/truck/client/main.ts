@@ -18,8 +18,10 @@ import { Controls } from "./controls.ts";
 import { Glide } from "./glide.ts";
 import { Hud } from "./hud.ts";
 import { countryMap } from "./map.ts";
+import { NEAR, Pickup } from "./pickup.ts";
 import { rulesOf } from "./rules.ts";
 import { Engine, hear, initTones } from "./sounds.ts";
+import { Steady } from "./steady.ts";
 import type { Spot } from "./trucks.ts";
 import { View, yardColor } from "./view.ts";
 
@@ -70,10 +72,10 @@ const world: DriveWorld = {
   get rules() { return content!.world.main; }, get country() { return country(); }, get frozen() { return state.phase !== "playing" || state.stage !== "shift"; },
   get loads() { return content!.loads; }, get gear() { return content!.gear; }, get grip() { return gripOf(state.weather); }, get wind() { return state.wind; },
 };
-const glide = new Glide();
+const glide = new Glide(), steady = new Steady(), pickup = new Pickup(); view.scene.add(pickup.obj);
 const exact = (p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), dir: predict.value(p, "dir"), tail: predict.value(p, "tail"), ox: predict.value(p, "ox"), oy: predict.value(p, "oy"), sway: predict.value(p, "sway"), v: predict.value(p, "v"), steer: predict.value(p, "steer"), burn: p.burn });
 /** Where to draw somebody. */
-const pos = (id: string, p: Player): Spot => (lesson ? between.at(id, p, STEP) : (id !== me && glide.get(id)) || exact(p));
+const pos = (id: string, p: Player): Spot => (lesson ? between.at(id, p, STEP) : id === me ? steady.at : glide.get(id) || exact(p));
 
 /** Where to go: the yard of your load, or the nearest yard with loads when you have none. */
 function goal(self: Player | undefined): { depot: number; color: string } | null {
@@ -83,7 +85,7 @@ function goal(self: Player | undefined): { depot: number; color: string } | null
   if (t) return { depot: t.to, color: yardColor(t.to) };
   let best = -1, least = 1e9;
   for (const d of C.depots) { const far = Math.hypot(d.x - self.x, d.y - self.y); if (far < least) { least = far; best = d.n; } }
-  return best < 0 || least < 45 ? null : { depot: best, color: "#ffffff" };
+  return best < 0 || least < NEAR ? null : { depot: best, color: "#ffffff" };
 }
 
 function frame(now: number): void {
@@ -97,6 +99,7 @@ function frame(now: number): void {
   mine ??= predict.reconciler(real, { input, fields: PREDICTED, smoothMs: 70, snap: 6, step: (ctx: { dt: number }, s: Rig, cmd: Command) => stepRig(s, cmd, world, ctx.dt) });
   const steps = predict.tick(now), busy = menu.visible;
   for (const [id, p] of state.players) if (id !== me && p.inGame) glide.step(id, exact(p), dt);
+  steady.step(exact(real), dt);
   between.time(now, STEP);
   for (let i = 0; i < steps; i++) {
     const d: Command = lesson ? { ...IDLE } : input.data;
@@ -110,6 +113,7 @@ function frame(now: number): void {
   help.set(rulesOf(c, controls.touching));
   const wide = !lesson && (!self.inGame || state.phase === "lobby" || state.phase === "results"), to = goal(self);
   view.goal = to; view.touch = controls.touching;
+  pickup.update(on, country(), self, self.inGame && view.country ? pos(me, self) : null, dt);
   view.update(on, c, me, pos, gas, dt, wide);
   hud.step = lesson ? stepOf(lesson.sim, me, view.backing >= 0) : "";
   hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt);

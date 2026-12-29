@@ -41,8 +41,6 @@ const GEAR: Record<string, string> = {
 GEAR.horn = `<path d="M4 26h14L54 8v48L18 38H4z" fill="#ffc93c"/><path d="M12 38h10l4 18H16z" fill="#d98a1a"/><ellipse cx="54" cy="32" rx="6" ry="24" fill="#8a5a1a"/>`;
 GEAR.leak = `<path d="M10 22h44v24q0 8-8 8H18q-8 0-8-8z" fill="#cfd6ea"/><ellipse cx="32" cy="22" rx="22" ry="7" fill="#f08a3c"/><path d="M2 28h8M54 28h8" fill="none" stroke-width="6"/><path d="M40 42q9 0 9 9t-3 12h-9q-3-4-1-10t4-11z" fill="#f08a3c"/>${dot(24, 21, 2.600, "#4f9a3f")}${dot(38, 23, 2.600, "#d8232f")}`;
 GEAR.pillow = `<path d="M8 16q24 7 48 0 6-2 5 4-5 14 0 27 1 6-5 4-24-7-48 0-6 2-5-4 5-13 0-27-1-6 5-4z" fill="#eef3ff"/>${line("M20 27l7 5-7 5M44 27l-7 5 7 5", 2.600, "#8f9cc9")}${star(52, 8, 7, "#ffd34d")}`;
-/** The goose in your cab. */
-export const goosePicture = `<svg viewBox="-3 -5 70 72" aria-hidden="true"><g stroke="${INK}" stroke-width="3" stroke-linejoin="round"><path d="M20 66q-2-22 4-32C16 26 18 6 34 5c14-1 19 10 16 19-3 8-9 9-9 16l5 26z" fill="#fff"/><path d="M47 14l18-4-12 10 11 6-16-1z" fill="#ff8a2c"/><circle cx="38" cy="16" r="3" fill="${INK}" stroke="none"/><path d="M31 8l12 4" fill="none"/></g></svg>`;
 const GIFT = '<path d="M8 26h48v32H8z" fill="#8f6bff"/><path d="M5 17h54v11H5z" fill="#a98bff"/><path d="M27 17h10v41H27z" fill="#ffd34d"/><path d="M32 17C22 17 16 11 20 6s11 2 12 11c1-9 8-16 12-11s-2 11-12 11z" fill="#ffd34d"/>';
 const art = (inside: string) => `<svg viewBox="-3 -5 70 72" aria-hidden="true"><g stroke="${INK}" stroke-width="3" stroke-linejoin="round">${inside}</g></svg>`;
 
