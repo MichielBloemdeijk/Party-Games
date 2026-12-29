@@ -21,14 +21,16 @@ const S = signs({
   swim: plain("NO SWIMMING", "#f4f6ff", "#e02a4a"),
   toast: plain("MARSHMALLOWS", "#ff7ab4", "#fff6e8", undefined, { edge: "#a3265f" }),
   spa: plain("HOT SPRING SPA", "#0f8f8a", "#eafffb", undefined, { edge: "#07504e" }),
+  gap: plain("LAKE VIEW AHEAD", "#1c6a86", "#eafcff", undefined, { size: 68 }),
   days: plain("0 DAYS SINCE ERUPTION", "#0f5c3a", "#eafff2", undefined, { size: 60 }),
   dig: plain("DIG DEEPER MINING", "#ffb52e", "#33160f", undefined, { size: 66 }),
   slag: plain("SLAG HEAP", "#4a3340", "#ffd9a0", undefined, { edge: "#22141c" }),
+  bones: plain("PLEASE DO NOT WAKE", "#2a1428", "#fff0dc", undefined, { size: 66 }),
   ice: plain("ICE CREAM (SOUP)", "#8fe6ff", "#8a2a6a", undefined, { size: 66 }),
 });
 
 const LAVA = -1.6, FLOOR = 0.4, ROCK = ["#4a3a52", "#5a4560", "#43334a", "#664d66", "#50405a"], TOP = "#7d6478", HOT = "#ff8a2a", GOLD = "#ffc24a";
-const LOOK = { hazeFrom: 140, hazeTo: 950, haze: "#94405c", power: 3.1, fill: 1.75, key: "#ffc8a4", sky: "#a690e8", ground: "#a85a50", top: "#2a1446", mid: "#8a2c52", horizon: "#ff8648", low: "#6a2f42", stars: 0.35, clouds: 0.9 };
+const LOOK = { hazeFrom: 140, hazeTo: 950, haze: "#8c3a4a", power: 3, fill: 1.75, key: "#ffd2b0", sky: "#a096f0", ground: "#a85a50", top: "#231240", mid: "#8c2438", horizon: "#ff8a3c", low: "#5a2836", stars: 0.35, clouds: 0.9 };
 /** Where the tube begins and ends, where the road is inside the crater, and where it goes over it, in metres of the lap. */
 const TUBE = { from: 392, to: 506 }, CLIMB = { from: 506, to: 878 }, OVER = { from: 1220, to: 1368 };
 /** The wall at the end of the tube stands straight across the road there. */
@@ -89,22 +91,27 @@ function* build(y: Yard, land: Shape): Steps {
   yield; for (const list of [RIVER, POND]) for (let i = 0; i + 1 < list.length; i++) { const [ax, az] = list[i], [bx, bz] = list[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 13); if (Math.abs(ax) > 450 || az > 420) continue; for (let j = 0; j < n; j++) y.light.add(mix(ax, bx, j / n), LAVA + 2.5, mix(az, bz, j / n), "#ff6a1f", 1.5, 19); }
 
   // The land. In front of the tube there is none, and in the crater the rock has a shape of its own.
-  const mouth = (x: number, z: number) => { const w = y.at(TUBE.from, 0), a = (x - w.x) * Math.cos(w.turn) + (z - w.z) * Math.sin(w.turn), b = -(x - w.x) * Math.sin(w.turn) + (z - w.z) * Math.cos(w.turn); return a > -6 && a < 12 && Math.abs(b) < 14; };
+  const mouth = (x: number, z: number) => { const w = y.at(TUBE.from, 0), a = (x - w.x) * Math.cos(w.turn) + (z - w.z) * Math.sin(w.turn), b = -(x - w.x) * Math.sin(w.turn) + (z - w.z) * Math.cos(w.turn); return a > -6 && a < 33 && Math.abs(b) < 14; };
   const ash = rgb("#5e5068"), dark = rgb("#3d3048"), warm = rgb("#7a5a62"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 3.2), b = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.sin(x * 0.034 + z * 0.023 + h * 0.12))); return [0, 1, 2].map((i) => mix(mix(ash[i], warm[i], b * 0.7), dark[i], a)) as unknown as RGB; };
   yield; y.extra.push(...yield* landOf({ xs: lines(-330, 480, 9, 420), zs: lines(-170, 400, 9, 420), high: land.slope, hole: (x, z) => land.inside(x, z) || mouth(x, z), color, style: 1, light: y.light }));
   yield; y.extra.push(lava());
   yield; yield* crater(y, land); yield; monster(y); yield; pipe(y, land);
 
   yield; chute(y, land, 263); yield; chute(y, land, 347); fall(y, 23, high(23, 100) + 1, 107, 13, 0, 7); fall(y, 168, high(158, 58) + 2, 62, 16, -Math.PI / 2, 8);
-  yield; camp(y, high); yield; digger(y, 446, 146, high); yield; carts(y, high); yield; spa(y, high);
+  yield; camp(y, high); yield; digger(y, 430, 64, high); yield; carts(y, high); yield; spa(y, high);
 
   // Stands, boards and lamps.
-  const beam = "#6a4c5c"; yield; y.stand(-48, 1, 60, { rows: 7, roof: "#ff5a2f", board: c.start, color: beam }); yield; y.stand(26, -1, 48, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(-120, -1, 36, { rows: 6, roof: "#3fb8b0", color: beam }); yield; y.stand(1052, -1, 48, { rows: 7, roof: "#3fb8b0", color: beam }); yield; y.stand(1538, 1, 36, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(330, -1, 36, { rows: 6, roof: "#ff5a2f", color: beam }); yield; y.stand(1900, -1, 36, { rows: 6, roof: "#ff5a2f", color: beam });
+  const beam = "#6a4c5c"; yield; y.stand(-48, 1, 60, { rows: 7, roof: "#ff5a2f", board: c.start, color: beam }); yield; y.stand(26, -1, 48, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(-120, -1, 36, { rows: 6, roof: "#3fb8b0", color: beam }); yield; y.stand(1052, -1, 48, { rows: 7, roof: "#3fb8b0", color: beam }); yield; y.stand(1538, 1, 36, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(222, -1, 24, { rows: 6, roof: GOLD, color: beam }); yield; y.stand(330, -1, 36, { rows: 6, roof: "#ff5a2f", color: beam }); yield; y.stand(1900, -1, 36, { rows: 6, roof: "#ff5a2f", color: beam });
   yield; for (let s = 16, n = 0; s < main.length; s += 40, n++) { if ((s > TUBE.from - 22 && s < TUBE.to + 24) || (s > OVER.from - 4 && s < OVER.to)) continue; y.post(s, s > CLIMB.from && s < CLIMB.to ? -1 : n % 2 ? 1 : -1, "#ffe0b4", { pole: "#5a4458", power: 1.7, reach: 19 }); }
   yield; for (const [s, side] of [[188, -1], [992, -1], [1664, -1], [1520, 1], [1880, -1]] as const) y.brake(s, side);
-  yield; y.arch(330, own.days, { high: 7.4, color: "#4a3650", lamp: "#ffd9a0", tall: 2 }); y.arch(1400, c.juice, { high: 7.4, color: "#4a3650", lamp: "#ffd9a0" }); y.arch(2010, own.floor, { high: 7.4, color: "#4a3650", lamp: "#ffd9a0", tall: 1.9 }); y.arch(1186, c.whoosh, { high: 7.8, color: "#4a3650", lamp: "#ffd9a0" });
+  yield; y.arch(330, own.days, { high: 7.4, color: "#4a3650", lamp: "#ffd9a0", tall: 2 }); y.arch(1400, c.juice, { high: 7.4, color: "#4a3650", lamp: "#ffd9a0" }); y.arch(2075, own.floor, { high: 7.4, color: "#4a3650", lamp: "#ffd9a0", tall: 1.9 }); y.arch(1186, own.gap, { high: 7.8, color: "#4a3650", lamp: "#ffd9a0" });
   y.way(1, own.slag, { color: GOLD, at: 40, high: 5, glow: 1.3 });
-  yield; for (const [s, side, cell] of [[84, 1, own.swim], [66, -1, c.nope], [120, -1, own.toast], [250, 1, c.soup], [366, 1, c.snore], [935, 1, own.spa], [970, -1, c.volt], [1130, -1, c.bzzt], [1440, -1, own.swim], [1465, 1, c.crumble], [1640, 1, own.dig], [1705, -1, c.flare], [1790, -1, c.moo], [1846, 1, own.dig], [1985, 1, c.wobble], [2040, -1, c.heist], [2110, 1, own.ice]] as const) y.sign(s, side, cell, { w: 6.6, up: 1.6, off: 2, glow: 0.7, pole: beam });
+  yield; for (const [s, side, cell] of [[84, 1, own.swim], [66, -1, c.nope], [120, -1, own.toast], [250, 1, c.soup], [366, 1, c.snore], [935, 1, own.spa], [970, -1, c.volt], [1130, -1, c.bzzt], [1440, -1, own.swim], [1465, 1, c.crumble], [1640, 1, own.dig], [1705, -1, c.flare], [1790, -1, c.moo], [1846, 1, own.dig], [2052, -1, c.heist], [2110, 1, own.ice]] as const) y.sign(s, side, cell, { w: 6.6, up: 1.6, off: 2, glow: 0.7, pole: beam });
+  yield; bones(y, 1962, high);
+  // Fires on both sides of the edge where everybody leaps, and of the place where they land.
+  for (const [s, size] of [[1277, 1.3], [1257, 1], [1237, 0.8], [1312, 1.1]] as const) for (const side of [-1, 1]) { const q = y.at(s, side * (y.wall(s, side) + 1)); k.put(q.x, q.y, q.z, 0, size); k.round(0, -1.4, 0, [[0.5, 0], [0.4, 3.4], [1.1, 4.3], [0.8, 4.4]], 7, { color: "#3a2c44" }); k.round(0, 2.7, 0, [[0.8, 0], [1, 0.7], [0.4, 2], [0, 3]], 6, { color: "#ff9a2c", glow: 1.45 }, { smooth: false }); k.round(0, 2.8, 0, [[0.5, 0], [0.55, 0.6], [0, 2]], 5, { color: "#ffb52e", glow: 2.2 }, { smooth: false }); y.lamp(q.x, q.y + 4, q.z, "#ff9a4a", { size: 3 * size, power: 1.7, reach: 17, bright: 0.5, floor: q.y }); }
+  // Beside the start the river comes down over a step of pillars.
+  yield; { const z = 268, h = 15; for (const [x, n, r, up] of [[-68, 13, 3.4, h + 4], [-36, 13, 3.2, h + 7], [-52, 7, 3.6, h - 1.2], [-86, 7, 2.6, 9], [-20, 7, 2.4, 8]] as const) { pillars(k, rnd, x, LAVA - 1, z - (x === -52 ? 6 : 1), n, r, up); y.taken.push({ x, z, r: r * 3.6 }); } k.put(-52, h - 0.6, z - 4); k.quad([-4.6, 0, 6.6], [4.6, 0, 6.6], [4.6, 0.3, -8], [-4.6, 0.3, -8], { color: "#ff9a2c", glow: 1.45 }); fall(y, -52, h - 0.4, z + 2.6, 9.4, 0, 4); }
   // Bulbs on posts where the wall is gone: you see from far where the road ends.
   yield; for (let s = 1564, n = 0; s < 1664; s += 4, n++) { const i = Math.round(s / main.step); if (!main.leftOpen[i]) continue; const q = y.at(s, -y.wall(s, -1) + 0.05); k.put(q.x, q.y, q.z); k.pole(0, -0.3, 0, 0.09, 0.9, { color: "#fff3dc" }, 5); k.round(0, 0.56, 0, [[0, 0], [0.25, 0.2], [0.25, 0.3], [0, 0.5]], 6, { color: n % 2 ? "#fff0c0" : "#5ce0ff", glow: 3.4 }); if (n % 2) y.light.add(q.x, q.y + 1, q.z, "#ffe0b0", 1, 8); }
   // People with a marshmallow on a stick, at the river.
@@ -148,19 +155,20 @@ function* crater(y: Yard, land: Shape): Steps {
   });
   for (let i = 0; i + 1 < steps.length; i++) { if (!(i & 7)) yield; const a = lines_[i], b = lines_[i + 1], hole = steps[i] >= 131 && steps[i + 1] <= 144; k.put(X + a[5][0], 0, Z + a[5][2]); const o = (v: V3): V3 => [v[0] - a[5][0], v[1], v[2] - a[5][2]];
     // Here and there something hot runs down, on both sides.
-    if (i % 7 === 3 && !hole) { const u = (j: number) => 0.5 + 0.22 * Math.sin(j * 1.9 + i), P = (j: number, e: number): V3 => { const w = u(j) + e * (0.05 + 0.03 * j / 4), v = o(a[j]), n = o(b[j]), g = ((steps[i] + 2.5) * DEG), out = j > 9 ? 0.12 : -0.2; return [mix(v[0], n[0], w) + Math.cos(g) * out, mix(v[1], n[1], w) + 0.16, mix(v[2], n[2], w) + Math.sin(g) * out]; }; for (let j = 5 + (i % 3); j + 1 < a.length; j++) k.quad(P(j, -1), P(j, 1), P(j + 1, 1), P(j + 1, -1), { color: "#ff7a22", glow: 1.7 }); const [lx, ly, lz] = [X + a[8][0] * 0.94, a[8][1], Z + a[8][2] * 0.94]; y.light.add(lx, ly, lz, "#ff6a1f", 1.1, 15); }
+    if (i % 7 === 3 && !hole) { const u = (j: number) => 0.5 + 0.22 * Math.sin(j * 1.9 + i), P = (j: number, e: number): V3 => { const w = u(j) + e * (0.05 + 0.03 * j / 4), v = o(a[j]), n = o(b[j]), g = ((steps[i] + 2.5) * DEG), out = j > 9 ? 0.12 : -0.2; return [mix(v[0], n[0], w) + Math.cos(g) * out, mix(v[1], n[1], w) + 0.16, mix(v[2], n[2], w) + Math.sin(g) * out]; }; for (let j = 5 + (i % 3); j + 1 < a.length; j++) k.quad(P(j, -1), P(j, 1), P(j + 1, 1), P(j + 1, -1), { color: "#ff9a2c", glow: 1.45 }); const [lx, ly, lz] = [X + a[8][0] * 0.94, a[8][1], Z + a[8][2] * 0.94]; y.light.add(lx, ly, lz, "#ff6a1f", 1.1, 15); }
     for (let j = 0; j + 1 < a.length; j++) { if (hole && j >= 5 && j < 10) continue; const flat = j === 2 || j === 4 || j === 7 || j === 9 || j === 10; k.quad(o(a[j]), o(b[j]), o(b[j + 1]), o(a[j + 1]), { color: j === 3 || j === 4 ? "#6a5464" : flat ? TOP : ROCK[(i * 3 + j) % 5], foot: flat ? 1 : 0.8 }); } }
 }
 
 /** The lava tube: rough walls with cracks that glow, a door of rock at each end, and lamps for who does not trust it. */
 function pipe(y: Yard, land: Shape): void {
   const { kit: k, main } = y, own = S(), half = (s: number) => y.wall(s, 1) + 1.1, wob = (n: number) => Math.sin(n * 12.9898) * 0.5; void land;
-  sweep(k, main, TUBE.from, TUBE.to, 4.2, (s, p) => bow(half(s), 8, 10, -0.9, 0.8).map(([a, b], i) => (p < 0.01 || p > 0.99 ? [a, b] : [a * (1 + 0.06 * wob(i + Math.round(s))), b + 0.4 * wob(i * 3 + Math.round(s) * 2)])), (i, j) => ((i * 7 + j * 5) % 17 === 0 ? { color: "#c2542a", glow: 0.9 } : { color: ["#6a4a5e", "#7a5468", "#5c4054", "#855c6c"][(i * 3 + j * 5) % 4] }));
+  sweep(k, main, TUBE.from, TUBE.to, 4.2, (s, p) => bow(half(s), 8, 10, -0.9, 0.8).map(([a, b], i) => (p < 0.01 || p > 0.99 ? [a, b] : [a * (1 + 0.06 * wob(i + Math.round(s))), b + 0.4 * wob(i * 3 + Math.round(s) * 2)])), (i, j) => ({ color: ["#6a4a5e", "#7a5468", "#5c4054", "#855c6c"][(i * 3 + j * 5) % 4] }));
+  for (let n = 0; n < 13; n++) { let s = TUBE.from + 5 + n * 7.7, g = 0.35 + 2.4 * ((n * 0.618) % 1), was: V3 | null = null; for (let i = 0; i < 6; i++) { const r = half(s) - 0.35, w = y.at(s, 0), p: V3 = [w.x - Math.sin(w.turn) * Math.cos(g) * r, w.y + Math.sin(g) ** 0.8 * 7.55, w.z + Math.cos(w.turn) * Math.cos(g) * r]; if (was) { k.put(...was); k.beam([0, 0, 0], [p[0] - was[0], p[1] - was[1], p[2] - was[2]], 0.34 - i * 0.04, { color: "#ff9a2c", glow: 1.45 }); } else y.light.add(p[0], p[1] - 1, p[2], "#ff6a1f", 1.3, 9); was = p; s += 1.3 + wob(n * 5 + i); g = Math.max(0.2, Math.min(2.95, g + 0.16 * Math.sin(n * 7.1 + i * 2.6))); } }
   for (let s = TUBE.from + 6, i = 0; s < TUBE.to - 3; s += 11, i++) { const e = i % 2 ? 1 : -1, q = y.at(s, e * (half(s) - 1.6), 5.4); k.put(q.x, q.y, q.z, q.turn); k.ball(0, 0, 0, 0.34, { color: "#ffe2b0", glow: 3.6 }, 1, 0); k.beam([0, 0.2, 0], [0, 1.4, e * 0.7], 0.12, { color: "#2a2030" }); y.lamp(q.x, q.y, q.z, "#ffb46a", { size: 1.6, power: 1.9, reach: 17, bright: 0.45, floor: q.y - 5.4 }); }
   // The door outside.
   const q = y.at(TUBE.from, 0), r = half(TUBE.from), inn = bow(r, 8, 10, -1, 0.8), out = bow(r + 9, 15.5, 10, -4, 0.62); k.put(q.x, q.y, q.z, q.turn);
-  const x = (j: number) => -1.6 + (j % 2) * 1.5, f = (v: readonly [number, number], d: number): V3 => [d, v[1], v[0]]; for (let j = 0; j < 10; j++) { k.quad(f(inn[j + 1], 0), f(inn[j], 0), f(out[j], x(j)), f(out[j + 1], x(j + 1)), { color: ROCK[(j * 2) % 5], foot: 0.85 }); k.quad(f(out[j + 1], x(j + 1)), f(out[j], x(j)), [16, out[j][1] - 3.5, out[j][0] * 0.96], [16, out[j + 1][1] - 3.5, out[j + 1][0] * 0.96], { color: j % 2 ? TOP : ROCK[1] }); }
-  for (let j = 1; j < 10; j++) k.beam([-0.25, inn[j][1], inn[j][0]], [-0.25, inn[j + 1]?.[1] ?? inn[j][1], inn[j + 1]?.[0] ?? inn[j][0]], 0.4, { color: "#ff7a2a", glow: 1.8 });
+  const x = (j: number) => -1.6 + (j % 2) * 1.5, f = (v: readonly [number, number], d: number): V3 => [d, v[1], v[0]]; for (let j = 0; j < 10; j++) { k.quad(f(inn[j + 1], 0), f(inn[j], 0), f(out[j], x(j)), f(out[j + 1], x(j + 1)), { color: ROCK[(j * 2) % 5], foot: 0.85 }); k.quad(f(out[j + 1], x(j + 1)), f(out[j], x(j)), [41, out[j][1] - 4.5, out[j][0] * 0.96], [41, out[j + 1][1] - 4.5, out[j + 1][0] * 0.96], { color: j % 2 ? TOP : ROCK[1] }); }
+  for (let j = 0; j < 10; j++) k.beam([-0.25, inn[j][1], inn[j][0]], [-0.25, inn[j + 1]?.[1] ?? inn[j][1], inn[j + 1]?.[0] ?? inn[j][0]], 0.4, { color: "#ff9a2c", glow: 1.45 });
   k.box(-2.1, 9.6, 0, 0.3, 2.9, 11.2, { color: "#2a1420", foot: 1 }, { under: true }); k.quad([-2.28, 9.75, -5.4], [-2.28, 9.75, 5.4], [-2.28, 12.35, 5.4], [-2.28, 12.35, -5.4], { color: "#ffffff", cell: own.tube, glow: 1.2 }); { const [a, b, d] = k.world(-4, 9, 0); y.lamp(a, b, d, "#ffb46a", { size: 3, power: 2, reach: 22, bright: 0.4, floor: q.y }); }
   // And the one in the crater: a flat wall across the road.
   { const w = y.at(TUBE.to, 0), h = 12.4, side = DOOR.half, arch = bow(half(TUBE.to), 8, 10, -1, 0.8); k.put(DOOR.x, w.y, FACE, -Math.PI / 2); const edge = arch.map(([a, b]): [number, number] => { const n = Math.max(Math.abs(a) / side, Math.max(0, b) / (h - w.y), 0.01); return [a / n, b < 0 ? b : b / n]; }); for (let j = 0; j < 10; j++) k.quad([0, edge[j][1], edge[j][0]], [0, arch[j][1], arch[j][0]], [0, arch[j + 1][1], arch[j + 1][0]], [0, edge[j + 1][1], edge[j + 1][0]], { color: ROCK[j % 5] }); }
@@ -190,7 +198,7 @@ function burnt(k: Kit, rnd: () => number, x: number, y: number, z: number): void
 }
 /** The ground is open here, and something shines through. */
 function crack(y: Yard, x: number, h: number, z: number): void {
-  const { kit: k, rnd } = y; k.put(x, h, z, rnd() * 6.3); const n = 4; let was: [number, number, number] = [-3, 0, 0]; for (let i = 1; i <= n; i++) { const now: [number, number, number] = [-3 + (i / n) * 6, (rnd() - 0.5) * 1.6, i === n ? 0 : 0.35 + rnd() * 0.3]; k.quad([was[0], 0.22, was[1] + was[2]], [now[0], 0.22, now[1] + now[2]], [now[0], 0.22, now[1] - now[2]], [was[0], 0.22, was[1] - was[2]], { color: "#ff7a22", glow: 1.7 }); was = now; }
+  const { kit: k, rnd } = y; k.put(x, h, z, rnd() * 6.3); const n = 4; let was: [number, number, number] = [-3, 0, 0]; for (let i = 1; i <= n; i++) { const now: [number, number, number] = [-3 + (i / n) * 6, (rnd() - 0.5) * 1.6, i === n ? 0 : 0.35 + rnd() * 0.3]; k.quad([was[0], 0.22, was[1] + was[2]], [now[0], 0.22, now[1] + now[2]], [now[0], 0.22, now[1] - now[2]], [was[0], 0.22, was[1] - was[2]], { color: "#ff9a2c", glow: 1.45 }); was = now; }
   for (let i = 0; i < 5; i++) k.box((rnd() - 0.5) * 5, -0.3, (rnd() < 0.5 ? -1 : 1) * (1 + rnd() * 0.8), 0.9, 0.6 + rnd() * 0.5, 0.7, { color: ROCK[i] }, { tip: 0.7 }); y.light.add(x, h + 0.9, z, "#ff6a1f", 1.2, 8);
 }
 
@@ -198,7 +206,7 @@ function crack(y: Yard, x: number, h: number, z: number): void {
 function chute(y: Yard, land: Shape, a: number): void {
   const { kit: k } = y, g = a * DEG, [, out] = land.shelf(a), W = land.wall(a) + 3, h = out + 9.4, c = Math.cos(g), s = Math.sin(g), at = (d: number): [number, number] => [CRATER.x + c * d, CRATER.y + s * d], [x, z] = at(W), long = W - 42;
   // x goes from the wall to the middle.
-  k.put(x, 0, z, g + Math.PI); for (let i = 0; i < 6; i++) { const u = (i / 6) * long, v = ((i + 1) / 6) * long, H = h + 1.6 - i * 0.3, G = H - 0.3; k.box((u + v) / 2, H - 2.4, 0, v - u, 1.9, 7 - (i % 2) * 0.5, { color: ROCK[i % 5], foot: 0.8 }, { under: true }); for (const e of [-1, 1]) k.box((u + v) / 2, H - 0.6, e * 3, v - u + 0.1, 1.2 + (i % 2) * 0.3, 1.1, { color: i % 2 ? TOP : ROCK[1] }); k.quad([u, H - 0.1, 2.5], [v, G - 0.1, 2.5], [v, G - 0.1, -2.5], [u, H - 0.1, -2.5], { color: "#ff7a22", glow: 1.7 }); }
+  k.put(x, 0, z, g + Math.PI); for (let i = 0; i < 6; i++) { const u = (i / 6) * long, v = ((i + 1) / 6) * long, H = h + 1.6 - i * 0.3, G = H - 0.3; k.box((u + v) / 2, H - 2.4, 0, v - u, 1.9, 7 - (i % 2) * 0.5, { color: ROCK[i % 5], foot: 0.8 }, { under: true }); for (const e of [-1, 1]) k.box((u + v) / 2, H - 0.6, e * 3, v - u + 0.1, 1.2 + (i % 2) * 0.3, 1.1, { color: i % 2 ? TOP : ROCK[1] }); k.quad([u, H - 0.1, 2.5], [v, G - 0.1, 2.5], [v, G - 0.1, -2.5], [u, H - 0.1, -2.5], { color: "#ff9a2c", glow: 1.45 }); }
   for (const e of [-1, 1]) k.beam([-1, h - 9, e * 2.6], [12, h - 1, e * 2.6], 1.5, { color: ROCK[2] });
   k.quad([1.2, h, 2.4], [1.2, h, -2.4], [-2.6, Math.min(land.rim(a) - 1, h + 14), -1.5], [-2.6, Math.min(land.rim(a) - 1, h + 14), 1.5], { color: "#ff8a2a", glow: 1.8 }); const [fx, fz] = at(42.4); fall(y, fx, h - 0.4, fz, 5.2, Math.atan2(c, -s), 3); const [lx, lz] = at(58); y.light.add(lx, h - 3.4, lz, "#ff7a2a", 1.2, 13);
 }
@@ -242,6 +250,19 @@ function carts(y: Yard, high: (x: number, z: number) => number): void {
   y.moving.push((time) => { for (let i = 0; i < many; i++) { const g = (time * 0.026 + Math.floor(i / 3) / 3 + (i % 3) * 0.0098) % 1, a = at(g), b = at((g + 0.004) % 1); o.position.set(...a); o.rotation.set(0, 0, 0); o.lookAt(v.set(...b)); o.rotateY(-Math.PI / 2); o.updateMatrix(); cars.setMatrixAt(i, o.matrix); } cars.instanceMatrix.needsUpdate = true; });
 }
 
+/** Something large slept here before there was a road. Nobody dared to move it, so you drive between its ribs. */
+function bones(y: Yard, from: number, high: (x: number, z: number) => number): void {
+  const { kit: k } = y, bone: Paint = { color: "#fff0dc", foot: 0.8, glow: 0.12 }, dim: Paint = { color: "#e2cdbf" }, many = 8, each = 8; for (let n = 0; n < many; n++) {
+    const s = from + n * each, q = y.at(s, 0), big = 0.72 + 0.28 * Math.sin(((n + 1.2) / (many + 0.6)) * 3.14), W = y.wall(s, 1) + 2.4 + big * 1.6, H = 13.5 * big + 0.5; k.put(q.x, q.y, q.z, q.turn);
+    const P = (u: number): V3 => { const a = u * 1.62; return [-(1 - u) * 0.6 - Math.sin(a * 1.6) * 1.6, H * Math.cos(a) ** 0.75 * (a < 1.57 ? 1 : 0) - (u > 0.94 ? 2.4 : 0), W * Math.sin(Math.min(1.57, a)) ** 0.8]; }; for (const e of [-1, 1]) for (let i = 0; i < 7; i++) { const f = (v: V3): V3 => [v[0], v[1], v[2] * e]; k.beam(f(P((i / 7) * 0.96)), f(P(((i + 1) / 7) * 0.96)), 1.15 - i * 0.1, bone, 1.5 - i * 0.12); }
+    k.ball(0, H + 0.5, 0, 1.5, dim, 0.8, 1); k.box(0, H + 0.9, 0, 1.3, 2.2, 0.6, bone, { tip: 0.4 }); k.beam([0, H + 0.3, 0], [each, 13.5 * (0.72 + 0.28 * Math.sin((Math.min(many, n + 2.2) / (many + 0.6)) * 3.14)) + 0.8, 0], 1.1, dim); y.light.add(q.x, q.y + 6, q.z, "#ffe0c0", 0.8, 15); }
+  // The neck goes down to the head, that lies beside the road and grins at who comes. The tail ends on the other side.
+  const a = y.at(from, 0), head = y.at(from - 26, -(y.wall(from - 26, -1) + 9)), h = high(head.x, head.z), line = (u: number): V3 => { const v = 1 - u, m = y.at(from - 16, -(y.wall(from, -1) + 3)); return [a.x * v * v + 2 * m.x * u * v + head.x * u * u, (a.y + 10.6) * v * v + 2 * (a.y + 15) * u * v + (h + 4.4) * u * u, a.z * v * v + 2 * m.z * u * v + head.z * u * u]; }; for (let i = 0; i < 8; i++) { const p = line(i / 8), q = line((i + 1) / 8); k.put(...p); k.beam([0, 0, 0], [q[0] - p[0], q[1] - p[1], q[2] - p[2]], 1, dim); k.ball(0, 0, 0, 1.35, bone, 0.85, 1); }
+  k.put(head.x, h, head.z, head.turn + 0.35); y.taken.push({ x: head.x, z: head.z, r: 9 }); k.box(-3, 2.6, 0, 11, 3.6, 6.4, bone, { tip: 0.72, tipX: 0.8, under: true }); k.box(1.6, 5.4, 0, 5.4, 2.6, 7, bone, { tip: 0.6 }); k.box(-3.6, -0.4, 0, 10.6, 1.4, 5.8, dim); for (const e of [-1, 1]) { k.ball(-0.6, 5.7, e * 2.7, 1.25, { color: "#2a1428" }, 1, 1); k.ball(-0.9, 5.7, e * 3.3, 0.42, { color: "#ffb52e", glow: 3 }, 1, 0); k.beam([1.6, 7, e * 2.4], [4.6, 10.6, e * 4], 0.9, dim); for (let i = 0; i < 6; i++) k.round(-7.8 + i * 1.6, 1.2, e * 2.7, [[0, 0], [0.42, 1.6]], 4, { color: "#ffffff" }); } for (const e of [-1.7, 0, 1.7]) k.round(-8.1, 1.2, e, [[0, 0], [0.42, 1.6]], 4, { color: "#ffffff" });
+  const end = from + (many - 1) * each, z0 = y.at(end, 0); for (let i = 0; i < 9; i++) { const P = (u: number): V3 => { const q = y.at(end + u * 34, u * u * (y.wall(end, 1) + 15)); return [q.x, u < 1 ? mix(z0.y + 10.2, high(q.x, q.z) + 0.5, u ** 1.5) + 3.5 * Math.sin(u * 3.14) : high(q.x, q.z), q.z]; }, p = P(i / 9), q = P((i + 1) / 9); k.put(...p); k.beam([0, 0, 0], [q[0] - p[0], q[1] - p[1], q[2] - p[2]], 1.1 - i * 0.09, dim); k.ball(0, 0, 0, 1.3 - i * 0.1, bone, 0.85, 0); }
+  y.sign(from - 44, -1, S().bones, { w: 7, up: 1.7, off: 2, glow: 0.9, pole: "#6a4c5c" });
+}
+
 /** Warm springs inside the horseshoe: everybody else takes it easy here. */
 function spa(y: Yard, high: (x: number, z: number) => number): void {
   const { kit: k, rnd } = y; for (const [dx, dz, r] of [[-6, -6, 11], [12, 7, 8], [-9, 14, 6.5]] as const) { const x = BEND.x + dx, z = BEND.y + dz, h = high(x, z); if (y.free(x, z) < r + 1) continue; y.taken.push({ x, z, r: r + 2 }); let top = h; for (let i = 0; i < 8; i++) top = Math.max(top, high(x + Math.cos(i * 0.785) * r, z + Math.sin(i * 0.785) * r)); k.put(x, top, z); k.round(0, -3, 0, [[r + 2.6, 0], [r + 1.6, 3.2], [r, 3.4], [r - 0.4, 3]], 14, (j, i) => ({ color: j ? "#e8dfe6" : i % 2 ? "#b8a8bc" : "#a898b0" }), { smooth: false }); k.round(0, 0.1, 0, [[r, 0], [0, 0.05]], 14, { color: "#2fd8d0", glow: 0.9 }); y.light.add(x, top + 3, z, "#5cf0e8", 1.4, r + 9);
@@ -256,7 +277,7 @@ function horizon(y: Yard): void {
     for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) far.quad(P(i + 1, rows[j]), P(i, rows[j]), P(i, rows[j + 1]), P(i + 1, rows[j + 1]), { color: ["#5c3a58", "#523352", "#6a4260"][(i + j) % 3] }); const t = P(i, 1), u = P(i + 1, 1), top = -14 + h * 0.9; far.tri(u, t, [x, top, z], { color: "#ff7a2a", glow: 2 });
       if (i % 3 === 1) { let w = 0.5; for (let j = 0; j < 12; j++) { const u0 = 1 - j / 13, u1 = 1 - (j + 1) / 13, b = Math.max(0.2, Math.min(0.8, w + Math.sin(j * 2.1 + i + a) * 0.16)), e = 0.1 * (1 - j / 14), L = (v: number, s: number): V3 => { const m = P(i, v), o = P(i + 1, v); return [mix(m[0], o[0], s) + (m[0] - x) * 0.012, mix(m[1], o[1], s) + 1, mix(m[2], o[2], s) + (m[2] - z) * 0.012]; }; far.quad(L(u1, b + e), L(u1, b - e), L(u0, w - e), L(u0, w + e), { color: "#ff6a1f", glow: 1.8 }); w = b; } } }
     y.glows.push({ x, y: h * 0.92, z, color: "#ff6a2a", size: r * 0.42, power: 0.3, floor: -400 }); }
-  y.extra.push(...far.meshes(false), skyline("mountains", { ...LOOKS.dusk, ...LOOK }, { near: 980, far: 1200, high: 170, foot: -30, layers: 2, color: "#5a2f52", seed: 8 }));
+  y.extra.push(...far.meshes(false), skyline("hills", { ...LOOKS.dusk, ...LOOK }, { near: 980, far: 1200, high: 150, foot: -30, layers: 2, color: "#4a2440", seed: 8 }));
 }
 
 /** Smoke from the top of the crater and steam from the ground: round puffs that rise and grow. All of them are one draw call. */
@@ -276,6 +297,6 @@ function embers(y: Yard): void {
 
 export const volcano: Site = {
   look: () => ({ mood: "dusk", light: { below: "none", look: LOOK }, air: 0.6, wet: 0, gate: { glow: 0.5, color: "#3a2c44", lamp: "#ffe2b0" }, sea: { high: LAVA, splash: "#ff9a3a" }, fence: "#6a5468", tyres: ["#ffffff", "#ff5a2f"],
-    road: { style: 1, road: "#4e5674", kerb: ["#e8322f", "#fff6ea"], line: "#fff6e6", ground: { tarmac: "#6c6f8c", grass: "#6f9a4a", sand: "#a79fb4", snow: "#eef4ff" }, wall: { tall: 0.95, color: "#cdbfd0", cap: "#ffd9a0", strip: "#ffcf8a", back: "#5a4660", boards: 0.4 }, deck: { color: "#5a4660", leg: "#8a6a5c", every: 22 }, sign: paper().cells.turn } }),
-  plan: (t) => { const land = shapeOf(t); return { ground: land.high, build: (y) => build(y, land), sides: { skip: (path, s) => !path && s > TUBE.from + 1 && s < TUBE.to - 1, low: (path, s, side) => !path && side > 0 && s > 540 && s < 870 } }; },
+    road: { style: 1, road: "#4e5674", kerb: ["#e8322f", "#fff6ea"], line: "#fff6e6", ground: { tarmac: "#6c6f8c", grass: "#6f9a4a", sand: "#8c86a2", snow: "#eef4ff" }, wall: { tall: 0.95, color: "#cdbfd0", cap: "#ffd9a0", strip: "#ffcf8a", back: "#5a4660", boards: 0.4 }, deck: { color: "#5a4660", leg: "#8a6a5c", every: 22 }, sign: paper().cells.turn } }),
+  plan: (t) => { const land = shapeOf(t); return { ground: land.high, build: (y) => build(y, land), sides: { skip: (path, s) => !path && s > TUBE.from + 1 && s < TUBE.to - 1, low: (path, s, side) => !path && ((side > 0 && s > 540 && s < 870) || (s > 66 && s < 118)) } }; },
 };
