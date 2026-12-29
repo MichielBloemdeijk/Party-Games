@@ -92,7 +92,7 @@ export class Hud {
   /** A hint: only when there is nothing else to read, only as long as it is true, and not too many. */
   private tip(key: keyof Hud["hints"], most: number, text: string, still: () => boolean, kind = "", seconds = 2.6): void { if (this.hinted > 0 || this.hints[key] >= most || !this.say.quiet) return; this.hints[key]++; this.hinted = HINTS; this.say.tell({ rank: RANK.hint, text, kind, seconds, still }); }
   /** Nothing from before is left, when a race or a practice begins. */
-  clear(): void { this.say.clear(); this.chat = 0; this.orderKey = this.newKey = ""; this.low = this.pressed = this.dry = 0; this.slid = 9; this.photo.clear(); this.table.clear(); this.last = null; this.slot = ""; this.fresh = 0; this.waved = this.worded = 0; this.soon = null; this.cloth.classList.remove("on"); }
+  clear(): void { for (const f of this.flies.splice(0)) f.e.remove(); this.say.clear(); this.chat = 0; this.orderKey = this.newKey = ""; this.low = this.pressed = this.dry = 0; this.slid = 9; this.photo.clear(); this.table.clear(); this.last = null; this.slot = ""; this.fresh = 0; this.waved = this.worded = 0; this.soon = null; this.cloth.classList.remove("on"); }
   /** The chequered flag, with who is there. */
   private flag(text: string, small: string, kind = ""): void { this.waved = WAVE; setText(this.cloth.children[1].children[0], text); setText(this.cloth.children[1].children[1], small); this.cloth.dataset.kind = kind; again(this.cloth, "in"); }
   /** One word in the place of the lamps. */
@@ -100,7 +100,7 @@ export class Hud {
 
   update(o: Shown): void {
     const { state: s, content, me, view, list, own, dt } = o, self = s.players.get(me)!, playing = s.phase === "playing", waiting = playing && (s.stage === "intro" || s.stage === "lights"), racing = playing && !waiting && s.stage !== "table", small = o.touch || Math.min(innerWidth, innerHeight) < 530;
-    this.touch = o.touch; this.people.length = 0; this.heads.clear();
+    this.touch = o.touch; this.view = view; this.people.length = 0; this.heads.clear();
     // The last race has its own order first, and the winner of everything after that.
     if (s.phase === "results") { this.long = Math.max(this.long, s.timer); this.ended += dt; } else this.long = this.ended = 0;
     this.rest = Math.round(content.world.main.finishTime);
@@ -149,7 +149,7 @@ export class Hud {
     this.behind.update(s, content, list, { power: own.power, item: held, bag: self.bag }, racing && !self.time, o.touch); this.root.classList.toggle("alarmed", this.behind.danger > 0);
     this.root.classList.toggle("known", !o.touch && !o.practice && (self.lap > 1 || s.race > 0 || !laps)); this.root.classList.toggle("holds", !!held); this.chat -= dt;
     this.energy(content, own, self, s);
-    if (at0 && racing) { const at = view.toScreen(at0.x, at0.y, at0.z + 0.35), tall = innerWidth < innerHeight, size = tall ? innerWidth * 0.46 : innerHeight * 0.35; this.ring.update(at.x, at.y, size, own.power, this.paying, this.freeSide(at0, list, s, view), dt); this.say.at(at.x, at.y - size * 0.42); }
+    if (at0 && racing) { const at = view.toScreen(at0.x, at0.y, at0.z + 0.35), tall = innerWidth < innerHeight, size = tall ? innerWidth * 0.46 : innerHeight * 0.35; this.ring.update(at.x, at.y, size, own.power, this.paying, this.freeSide(at0, list, s, view), dt); this.say.at(at.x, at.y - size * 0.42); this.flying(dt, size); }
     this.holding(self, held, dt); this.hint(racing && !self.time && !o.practice, own, o, dt);
     this.signals(s, content, self, waiting, playing, o); this.teach(o.practice, own, o.touch, dt);
     const full = wrong || waiting || tabled || this.worded > 0 || this.waved > 0 || (this.photo.on > 0 && self.time > 0);
@@ -223,6 +223,19 @@ export class Hud {
     if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
 
+  private view: View | null = null; private flies: { e: HTMLElement; x: number; y: number; t: number }[] = [];
+  /** A small battery jumps off the road and into the bar around your car. */
+  private fly(i: number): void {
+    const c = this.view?.track.cells[i]; if (!c || this.flies.length > 5) return this.ring.hit(); const at = this.view!.toScreen(c.x, c.y, c.z + 0.8), e = picture(BOLT, "race-fly"); this.root.append(e);
+    this.flies.push({ e, x: at.behind ? innerWidth / 2 : Math.max(0, Math.min(innerWidth, at.x)), y: at.behind ? innerHeight : Math.max(0, Math.min(innerHeight * 0.95, at.y)), t: 0 });
+  }
+  private flying(dt: number, size: number): void {
+    const to = this.ring.end(size); for (const f of this.flies) {
+      f.t += dt / 0.2; const u = Math.min(1, f.t), k = u * u, x = f.x + (to.x - f.x) * k, y = f.y + (to.y - f.y) * k - Math.sin(u * Math.PI) * size * 0.3, a = Math.atan2(to.y - f.y, to.x - f.x);
+      f.e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${(1.35 - u * 0.75).toFixed(3)})`; f.e.style.setProperty("--a", `${a.toFixed(2)}rad`); if (u >= 1) { f.e.remove(); this.ring.hit(); }
+    }
+    this.flies = this.flies.filter((f) => f.t < 1);
+  }
   event(f: Fx, s: RaceState, me: string, content: Content): void {
     const name = (id: string) => s.players.get(id)?.name ?? "", who = (id: string) => this.people.find((p) => p.id === id), self = s.players.get(me);
     if (f.k === "go") { this.clear(); this.word("Boost!", "", "#35ff6e", 1); if (s.race > 0) sounds.go(); }
@@ -233,7 +246,7 @@ export class Hud {
     if (f.k === "drift" && mine && f.n) this.say.word(["", "Nice!", "Super!", "PINK!"][f.n], SPARKS[f.n]);
     if (f.k === "snap" && mine) this.say.word(["", "Free boost!", "Free boost!", "MEGA BOOST!"][f.n], SPARKS[f.n], 0.75);
     if (f.k === "gold" && mine) { this.say.word("Catch up!", "#ffd23d", 0.7); this.ring.hit(); }
-    if (f.k === "cell" && mine) this.ring.hit();
+    if (f.k === "cell" && mine) this.fly(f.i);
     if (f.k === "trick" && mine) this.rolls = true;
     // The gas never stops, so somebody has to say that there is a brake.
     if (f.k === "wall" && mine && f.p > 0.45 && !s.practice && this.slid > 1 && self && self.boosting) this.tip("wall", 3, "Don't boost into a corner", () => this.slid > 0, "bad", 2.2); else if (f.k === "wall" && mine && f.p > 0.45 && !s.practice && this.slid > 1) this.tip("wall", 3, this.touch ? "Too fast! Pull your thumb down to brake" : "Too fast! Press S to brake", () => this.speedy > 12 && !this.sliding, "bad", 2.2);

@@ -85,8 +85,11 @@ export class Sounds {
       case "bump": this.say("bump", Math.max(near, f.by === me ? 1 : 0) * (0.4 + f.p * 0.7), 1.1 - f.p * 0.25); break;
       case "shove": this.say("shove", f.by === me ? 1 : near); if (f.by === me) this.say("honk", 0.7, 1.1); break;
       case "cell": if (mine) { const now = performance.now(); this.run = now - this.ran < 900 ? Math.min(9, this.run + 1) : 0; this.ran = now; this.say("cell", 0.8, 2 ** ((this.run * 2) / 12)); } break;
+      case "gold": if (mine) this.say("cell", 1, 1.5); this.say("kick", near * 0.6, 1.2); break;
+      case "snap": this.say((["kick", "kick", "kick2", "kick3"] as const)[f.n], near * 0.9, 1.25); this.say("pad", near * 0.7, 1.1); break;
+      case "alone": if (mine) this.say("item", 0.9, 1.2); break;
       case "drift": if (f.n) this.say((["kick", "kick", "kick2", "kick3"] as const)[f.n], near * (0.6 + f.n * 0.13)); break;
-      case "start": if (mine) { if (f.t < 0) this.say("cough", 1); else if (f.t < 0.22) this.say("perfect", 1); else this.say("good", 0.8); } break;
+      case "start": if (mine) { if (f.t < 0) { this.say("cough", 1); this.say("bump", 0.8, 0.7); } else if (f.t < 0.22) this.say("perfect", 1); else this.say("good", 0.8); } break;
       case "safety": this.say("siren", mine ? 1 : 0.45); break;
       case "stopped": this.say("pop", near); break;
       case "land": this.say("land", near * (0.35 + f.p * 0.65), 1.1 - f.p * 0.2); break;
@@ -129,7 +132,7 @@ export class Sounds {
     const live = o && p ? this.fading : 0, v = o ? o.speed / R.top : 0, shown = o && this.cars?.get(o.id), air = o && o.up > 0.2 ? 1 : 0, push = p && (p.boosting || p.kick > 0) ? 1 : 0, spin = p && p.spin > 0 ? 1 : 0, slide = shown?.slide ?? 0, rough = shown?.rough ?? 0;
     // How hard the motor works: full when you speed up, nothing when you brake. Then it sings a bit lower and hollow, because it fills the battery.
     const gain = o ? (o.speed - this.last) / dt : 0; this.last = o?.speed ?? 0; const load = clamp(0.5 + gain * 0.035 + push * 0.35 - (1 - v) * 0.05 + air * 0.3), brake = clamp(-gain / 22);
-    this.gust += ((Math.random() - 0.5) * 2 - this.gust) * 0.05; const pitch = (VOICE[p?.cls ?? ""] ?? 1) * (92 + 300 * v ** 0.92 + push * 34 + air * 22 - brake * 14) * (1 + this.gust * 0.004);
+    const rev = S?.stage === "lights" ? S.lights : 0; this.gust += ((Math.random() - 0.5) * 2 - this.gust) * 0.05; const pitch = (VOICE[p?.cls ?? ""] ?? 1) * (92 + 300 * v ** 0.92 + push * 34 + rev * 24 + air * 22 - brake * 14) * (1 + this.gust * 0.004);
     set(B.tones[0].frequency, pitch, 0.04); set(B.tones[1].frequency, pitch * 0.5, 0.04); set(B.tones[2].frequency, pitch * 5.02, 0.04); set(B.low.frequency, 420 + 900 * v + 1500 * load * v, 0.06);
     set(B.hum.gain, live * (0.05 + 0.075 * load) * (1 - spin * 0.5), 0.07); set(B.body.gain, live * (0.07 + 0.08 * load), 0.07); set(B.thin.gain, live * v * (0.004 + 0.012 * load + brake * 0.01), 0.07);
     // In the slipstream of somebody it is quiet around you.

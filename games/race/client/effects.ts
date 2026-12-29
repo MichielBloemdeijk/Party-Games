@@ -18,7 +18,9 @@ import type { Seen } from "./seen.ts";
 const DIRT: Partial<Record<Ground, string>> = { grass: "#8fb26a", sand: "#e8c48a", snow: "#f4f8ff", drop: "#d8c8b0" };
 /** How high the water is next to a road that you can fall off. */
 const SEA: Record<string, number> = { harbour: -2.4, funfair: -5 };
-interface Trail { k: number; kick: string; carry: number; burn: number; wait: number; sparks: number; stage: number; pop: number; wet: boolean; since: number; edge: number; push: number; fire: number; ribbon: number[] }
+/** The picture stays quiet for whoever asked for that. */
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+interface Trail { k: number; lit: boolean; kick: string; carry: number; burn: number; wait: number; sparks: number; stage: number; pop: number; wet: boolean; since: number; edge: number; push: number; fire: number; ribbon: number[] }
 /** A star that stays on a car: where it sits (forward, up, right), and how long. */
 interface Stuck { id: string; a: number; b: number; d: number; size: number; t: number; life: number; color: string; turn: number }
 /** One of the fireworks of the last lap: where it opens, and how long it has been open. Below zero it still climbs. */
@@ -40,7 +42,7 @@ export class Show {
     this.fx.amount = content.view.main.particles; this.t += dt; const G = this.cars.glow, F = this.fx, rules = content.drive.main;
     for (const o of list) {
       const { p } = o, c = this.cars.get(o.id); if (!c) continue; const far = c.far;
-      let t = this.trails.get(o.id); if (!t) this.trails.set(o.id, (t = { k: 0, kick: "#ffc04d", carry: 0, burn: 0, wait: 0, sparks: 0, stage: 0, pop: 1, wet: false, since: 0, edge: 0, push: 0, fire: 0, ribbon: [] }));
+      let t = this.trails.get(o.id); if (!t) this.trails.set(o.id, (t = { k: 0, lit: false, kick: "#ffc04d", carry: 0, burn: 0, wait: 0, sparks: 0, stage: 0, pop: 1, wet: false, since: 0, edge: 0, push: 0, fire: 0, ribbon: [] }));
       this.fallen(o, t, track, dt);
       if (far > 110 || p.back > 0) { t.stage = 0; t.k = 0; this.marks.add(`${o.id}0`, 0, 0, 0, 0, 0, 0, 0); this.marks.add(`${o.id}1`, 0, 0, 0, 0, 0, 0, 0); continue; }
       const e = c.root.matrixWorld.elements, fx = e[0], fy = e[1], fz = e[2], sx = e[8], sy = e[9], sz = e[10], ox = e[12], oy = e[13], oz = e[14], ux = e[4], uy = e[5], uz = e[6];
@@ -78,10 +80,13 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
       if (far < 70) { const hard = on && !dirt ? Math.max(c.slide > 0.25 ? 0.25 + c.slide * 0.4 : 0, p.spin > 0 ? 0.5 : 0) : 0; for (const side of [-1, 1]) { const w = R.w * 0.42; locate(path, ox + fx * R.x + sx * side * R.z, oz + fz * R.x + sz * side * R.z, p.s, this.out); const a = at(R.x, 0, side * R.z); this.marks.add(`${o.id}${side < 0 ? 0 : 1}`, a.x, hard ? heightAt(path, this.out.s, this.out.lat) + 0.025 : a.y, a.z, sx * w, sy * w, sz * w, hard); } }
 
       // ---- flames of a boost. The colour says why you are so fast
-      const push = p.boosting || p.kick > 0 || p.surge > 0 && v > 20 ? 1 : 0; t.fire = Math.max(0, t.fire - dt * 3.5); t.burn += (push - t.burn) * (1 - Math.exp(-dt * (push ? 16 : 7)));
+      const push = p.boosting || p.kick > 0 || p.surge > 0 && v > 20 ? 1 : 0; t.fire = Math.max(0, t.fire - dt * 3.5);
+      // A boost begins with a bang and ends with a puff.
+      if (p.boosting !== t.lit) { t.lit = p.boosting; if (t.lit) { t.fire = 1.5; t.burn = Math.max(t.burn, 0.75); if (near) F.glow(ox - fx * 2.2, oy + 0.45, oz - fz * 2.2, 1.5, p.surge > 0 ? SURGE : BOOST, 0.14, 1.1); }
+        if (near) for (let i = 0; i < (software ? 3 : 7); i++) { const a = at(c.plan.lamp.x - 0.2, 0.42, (this.chance() - 0.5) * 0.6), keep = t.lit ? 0.5 + this.chance() * 0.3 : 0.84 + this.chance() * 0.1; this.puffs.add(a.x, a.y, a.z, 0.2 + this.chance() * 0.16, 0.34 + this.chance() * 0.2, t.lit ? "#eafff5" : "#b9c4e2", { vx: o.vx * keep + (this.chance() - 0.5) * 4, vz: o.vy * keep + (this.chance() - 0.5) * 4, vy: 0.8 + this.chance() * 1.8 }); } } t.burn += (push - t.burn) * (1 - Math.exp(-dt * (push ? 16 : 7)));
       if (t.burn > 0.04) {
-        const color = p.surge > 0 ? SURGE : p.kick > 0 && !p.boosting ? t.kick : BOOST, L = (1 + 0.12 * Math.sin(this.t * 17 + ox)) * t.burn * (p.surge > 0 && p.boosting ? 2.8 : p.surge > 0 && !p.boosting ? 1.1 : p.boosting ? 2 : [1, 1.1, 1.8, 2.7][t.push]) * (1 + Math.max(0, t.fire) * 0.6);
-        for (const side of [-1, 1]) { const a = at(c.plan.lamp.x + 0.15, 0.4, side * 0.3), x = a.x, y = a.y, z = a.z, b = at(c.plan.lamp.x - L, 0.44, side * 0.26); G.jet(x, y, z, b.x, b.y, b.z, (0.27 + t.fire * 0.16) * (0.6 + 0.4 * t.burn), color, 1.15 * t.burn, side * 0.37 + ox * 0.001); }
+        const color = p.surge > 0 ? SURGE : p.kick > 0 && !p.boosting ? t.kick : BOOST, flick = still ? 1 : 1.05 + 0.2 * Math.sin(this.t * 47 + c.plan.lamp.x) + 0.15 * Math.sin(this.t * 83 + o.p.color), L = flick * t.burn * (p.surge > 0 && p.boosting ? 2.8 : p.surge > 0 && !p.boosting ? 1.1 : p.boosting ? 2.5 : [1, 1.1, 1.8, 2.7][t.push]) * (1 + Math.max(0, t.fire) * 0.6);
+        for (const side of [-1, 1]) { const a = at(c.plan.lamp.x + 0.15, 0.4, side * 0.3), x = a.x, y = a.y, z = a.z, b = at(c.plan.lamp.x - L, 0.44, side * 0.26); const bx = b.x, by = b.y, bz = b.z, w = (0.27 + t.fire * 0.16) * (0.6 + 0.4 * t.burn) * (0.85 + 0.15 * flick); G.jet(x, y, z, bx, by, bz, w, color, 1.15 * t.burn, side * 0.37 + ox * 0.001); if (p.boosting && near) G.jet(x, y, z, x + (bx - x) * 0.5, y + (by - y) * 0.5, z + (bz - z) * 0.5, w * 0.62, "#ffffff", 0.95 * t.burn, side * 0.61 + ox * 0.001); }
         const a = at(c.plan.lamp.x - 0.2, 0.42, 0); G.dot(a.x, a.y, a.z, 1.5, color, 0.45 * t.burn);
         if (near && this.chance() < dt * 24) { const b = at(c.plan.lamp.x - 0.4, 0.4, 0); F.sparks(b.x, b.y, b.z, 1, color, { a: behind, cone: 0.5, speed: 8, up: 1.4, size: 0.035, life: 0.35 }); }
       }
@@ -120,6 +125,14 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
       const d = (w.x - cx) * dx + (w.z - cz) * dy, near = Math.min(1, (d - 1) / 6) * Math.min(1, Math.max(0, (62 - d) / 24)), l = 0.8 + o.speed * 0.055 + t.burn * 1.6;
       if (near > 0 && this.blow > 0.02) G.line(w.x - dx * l, w.y, w.z - dy * l, w.x + dx * l, w.y, w.z + dy * l, 0.016, "#eaf4ff", 0.34 * this.blow * near * w.k, 0, 0.3);
     }
+    // In a boost lines run in from the edges of the picture. They are in front of the lens, so they are at every place the same.
+    const rush = still ? 0 : Math.max(0, t.burn - 0.25) * (p.boosting ? 1 : p.kick > 0 ? 0.6 : 0) / 0.75; if (rush > 0.02) {
+      const e = camera.matrixWorld.elements, cam = camera as THREE.PerspectiveCamera, D = 5, hy = Math.tan((cam.fov * Math.PI) / 360) * D, hx = hy * cam.aspect, many = software ? 7 : 15;
+      for (let i = 0; i < many; i++) {
+        const u = (this.t * (2.1 + (i % 4) * 0.35) + i * 0.618) % 1, a = i * 2.39996 + Math.floor(this.t * (2.1 + (i % 4) * 0.35) + i * 0.618) * 1.3, ca = Math.cos(a), sa = Math.sin(a), edge = 1 / Math.max(Math.abs(ca), Math.abs(sa)), r0 = 0.74 + u * 0.4, r1 = r0 + 0.1 + u * 0.24, spot = (r: number) => { const X = ca * edge * r * hx, Y = sa * edge * r * hy; return [e[12] + e[0] * X + e[4] * Y - e[8] * D, e[13] + e[1] * X + e[5] * Y - e[9] * D, e[14] + e[2] * X + e[6] * Y - e[10] * D] as const; };
+        G.line(...spot(r1), ...spot(r0), 0.026 + u * 0.03, "#eafff6", 0.95 * rush * Math.sin(u * Math.PI), 0, 0.15);
+      }
+    }
     // In the slipstream of somebody the air runs along both sides of your car.
     if (p.draft > 0.05) for (let i = 0; i < 6; i++) {
       const u = (this.t * 1.7 + i * 0.37) % 1, side = i % 2 ? 1 : -1, h = 0.35 + (i % 3) * 0.32, e = c.root.matrixWorld.elements, at = (f: number, r: number) => [e[12] + e[0] * f + e[8] * r, e[13] + e[1] * f + e[9] * r + h, e[14] + e[2] * f + e[10] * r] as const, wide = 1.25 + 0.25 * Math.sin(i * 2.4), a = at(5.2 - u * 8.5, side * wide * (0.75 + 0.25 * u)), b = at(5.2 - u * 8.5 + 1.5, side * wide * (0.72 + 0.25 * u));
@@ -129,8 +142,8 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
 
   /** All four wheels come down at once: clouds to all sides, and a short light below the car. */
   private lands(o: Seen, hard: number): void {
-    const k = Math.min(1, hard / 12), n = Math.round((software ? 7 : 14) * (0.5 + k * 0.5)); this.fx.glow(o.x, o.z + 0.1, o.y, 1.6 + k, "#ffd9a0", 0.12, 0.9);
-    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + this.chance() * 0.3, v = 4 + k * 5 + this.chance() * 2, x = Math.cos(a), y = Math.sin(a); this.puffs.add(o.x + x * 1.3, o.z + 0.12, o.y + y * 1.3, 0.16 + k * 0.16 + this.chance() * 0.1, 0.34 + k * 0.16, "#f1e6d6", { vx: o.vx * 0.82 + x * v, vz: o.vy * 0.82 + y * v, vy: 0.7 + this.chance(), drag: 3 }); }
+    const k = Math.min(1, hard / 11), n = Math.round((software ? 7 : 18) * (0.5 + k * 0.5)); this.fx.glow(o.x, o.z + 0.1, o.y, 1.6 + k, "#ffd9a0", 0.12, 0.9);
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + this.chance() * 0.3, v = 4 + k * 8 + this.chance() * 2.5, x = Math.cos(a), y = Math.sin(a); this.puffs.add(o.x + x * 1.3, o.z + 0.12, o.y + y * 1.3, 0.16 + k * 0.16 + this.chance() * 0.1, 0.34 + k * 0.16, "#f1e6d6", { vx: o.vx * 0.82 + x * v, vz: o.vy * 0.82 + y * v, vy: 0.7 + this.chance(), drag: 3 }); }
     if (k > 0.3) for (let i = 0; i < 6 + k * 10; i++) { const x = -Math.cos(o.aim) * 1.2, y = -Math.sin(o.aim) * 1.2, w = (this.chance() - 0.5) * 9; this.sparks.add(o.x + x, o.z + 0.1, o.y + y, o.vx, o.vy, x * 8 - y * w, 1 + this.chance() * 3, y * 8 + x * w, 0.22, 0.34, 0.05, "#ffb45a"); }
   }
 
@@ -193,6 +206,10 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
         if (f.k === "shove") for (let i = 0; i < 12; i++) this.sparks.add(o.x + (this.chance() - 0.5), o.z + 0.6 + this.chance() * 0.4, o.y + (this.chance() - 0.5), b.vx, b.vy, rx * 3.4 + (this.chance() - 0.5) * 3, 1.5 + this.chance() * 3, ry * 3.4 + (this.chance() - 0.5) * 3, 0.3 + this.chance() * 0.2, 0.5, 0.11, "#5dffc0"); }
       if (mine || f.by === me) F.shake(0.15 + p * 0.35);
     }
+    // Too early: a bang from the exhaust, and a black cloud around whoever did it.
+    else if (f.k === "start" && f.t < 0) { star(f.id, -2.1, 0.5, 0, 1.5, "#ff9a2e", 0.22); spray(18, -2, 0, 0, 9, "#ffb84d"); F.flash(o.x - cx * 2, o.y - cy * 2, 1.8, "#ffb04d", 0.14, z); for (let i = 0; i < 22 * low; i++) { const front = i % 3 === 0; this.puffs.add(o.x + cx * (front ? 0.1 : -2) + (this.chance() - 0.5), z + (front ? 0.5 : -0.1), o.y + cy * (front ? 0.1 : -2) + (this.chance() - 0.5), 0.24 + this.chance() * 0.3, 0.7 + this.chance() * 0.6, i % 2 ? "#3a3752" : "#57536f", { vx: (this.chance() - 0.5) * 5 - cx * (front ? 0 : 3), vz: (this.chance() - 0.5) * 5 - cy * (front ? 0 : 3), vy: 1.5 + this.chance() * 2.4 }); } shake(0.35); }
+    else if (f.k === "snap") { const a = SPARKS[f.n], T = this.trails.get(f.id); if (T) T.fire = 1.8; F.ring(o.x + o.vx * 0.04, o.y + o.vy * 0.04, 3.4 + f.n * 0.8, a, 0.34, o.z + 0.12, 1.5); star(f.id, -2.1, 0.5, 0, 0.9 + f.n * 0.35, a, 0.24); spray(10 + f.n * 6, -2, 0, 0, 13, a); }
+    else if (f.k === "gold") { F.glow(o.x + o.vx * 0.03, z, o.y + o.vy * 0.03, 2.4, "#ffd23d", 0.2, 1.1); star(f.id, 0.7, 0.6, 0, 0.9, "#ffd23d", 0.2); spray(12, 0.6, 0, 0, 10, "#ffe27a"); }
     else if (f.k === "land") { shake(0.12 + f.p * 0.3); }
     else if (f.k === "drift" && f.n) {
       const T = this.trails.get(f.id); if (T) { T.push = f.n; T.fire = 1; } F.ring(o.x + o.vx * 0.05 - cx * 1.5, o.y + o.vy * 0.05 - cy * 1.5, 2 + f.n * 1.1, SPARKS[f.n], 0.32, o.z + 0.1, 1.4); star(f.id, -2.05, 0.5, 0, 0.5 + f.n * 0.35, SPARKS[f.n], 0.2);
