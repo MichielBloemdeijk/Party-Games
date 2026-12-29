@@ -7,7 +7,7 @@ import type { GameStats } from "../shared/stats.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { Game, GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
-import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
+import { AFK, DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { describe } from "../shared/trouble.ts";
@@ -53,6 +53,7 @@ const AWAY = 15;
 export const PING = { every: 3000, missed: 4 };
 /** Why a connection ended, for the window of the server. */
 function reason(c: Client, code?: number): string {
+  if (code === DOZED) return "was away for too long, so they left the lobby";
   if (code === CloseCode.MAY_TRY_RECONNECT) return "lost the connection: their browser went offline";
   if (code === CloseCode.ABNORMAL_CLOSURE) return `lost the connection: ${((c.ref as { pingCount?: number }).pingCount ?? 0) >= PING.missed ? `no answer for ${(PING.every * PING.missed) / 1000} seconds` : "it broke"}`;
   if (code === CloseCode.WITH_ERROR) return "was sent away: an error, or too many messages";
@@ -120,6 +121,10 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     silent = new Map<string, number>();
     /** Session ids waiting for their socket to come back, still in the game with idle controls, and since when. */
     resuming = new Map<string, number>();
+    /** By session: when somebody last touched their page, and since when it is out of sight, or 0. Only pages that tell this are in it. */
+    awake = new Map<string, { seen: number; hidden: number }>();
+    /** The phase and the second in which `lookAround` was here last. */
+    looked = { phase: "", at: 0 };
     saveTimer?: NodeJS.Timeout;
 
     inputs = this.defineInput(def.input as any, {
@@ -177,6 +182,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         old?.send("toast", `${this.state.players.get(this.idOf(c))?.name} is the host again`);
       });
       fromPlayer("order", (c, o) => { this.sim.order?.(this.idOf(c), o); });
+      fromPlayer("awake", (c, here) => { const now = Date.now(), a = this.awake.get(c.sessionId); this.awake.set(c.sessionId, here === false ? { seen: a?.seen ?? now, hidden: a?.hidden || now } : { seen: now, hidden: 0 }); });
       // What people do while they wait: only for the eyes, so the rules never hear of it.
       const lately = new WeakMap<Client, { t: number; n: number }>();
       fromPlayer("lobby", (c, m: { x?: unknown; z?: unknown; now?: unknown; act?: unknown; go?: unknown }) => {
@@ -289,6 +295,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       for (const [session, player] of this.ids) if (player === id) {
         this.ids.delete(session);
         this.silent.delete(session);
+        this.awake.delete(session);
         this.resuming.delete(session);
         this.log(id, "opened the game again, so the older connection ends");
         this.clients.find((c) => c.sessionId === session)?.leave(REPLACED);
@@ -341,10 +348,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       const id = this.ids.get(client.sessionId);
       this.ids.delete(client.sessionId);
       this.silent.delete(client.sessionId);
+      this.awake.delete(client.sessionId);
       // Replaced by a newer connection of the same person.
       if (!id) return;
       this.log(id, waited ? "did not come back in time" : reason(client, code));
-      if (id === this.hostId) this.lastHost = { id, at: Date.now() };
+      if (id === this.hostId && code !== DOZED) this.lastHost = { id, at: Date.now() };
       // Games with seats let the computer take over by themselves.
       if (this.state.phase !== "lobby" && this.state.players.get(id)?.inGame && !this.sim.keepSeat) this.away.set(id, AWAY);
       else this.drop(id);
@@ -381,9 +389,34 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         const client = this.clients.get(session);
         if (client) here.push(client);
       }
-      const host = here.find((c) => this.owns(c)) ?? here[0];
+      const up = here.filter((c) => !this.isAway(c.sessionId, AFK.host)), from = up.length ? up : here, host = from.find((c) => this.owns(c)) ?? from[0];
       this.applyHost(host ? this.idOf(host) : "");
       if (leaving) host?.send("toast", "You are the host now");
+    }
+    isAway(session: string, after: { idle: number; hidden: number }): boolean {
+      const a = this.awake.get(session), now = Date.now();
+      return !!a && (now - a.seen > after.idle * 1000 || (a.hidden > 0 && now - a.hidden > after.hidden * 1000));
+    }
+    /** Once a second: nobody waits for a page that was left open. */
+    lookAround() {
+      const now = Date.now(), { phase } = this.state;
+      if (phase === this.looked.phase && now - this.looked.at < 1000) return;
+      // Watching the end of a match, or playing a round in another room, is not being away.
+      if (phase !== this.looked.phase) for (const a of this.awake.values()) { a.seen = now; if (a.hidden) a.hidden = now; }
+      this.looked = { phase, at: now };
+      if (phase !== "lobby" && phase !== "results") return;
+      const old = this.clients.find((c) => this.ids.get(c.sessionId) === this.hostId);
+      if (old && this.isAway(old.sessionId, AFK.host)) {
+        const here = [...this.ids.keys()].filter((s) => this.awake.has(s) && !this.resuming.has(s) && !this.isAway(s, AFK.host)).map((s) => this.clients.get(s)).filter((c) => !!c);
+        const next = here.find((c) => this.owns(c)) ?? here[0], name = (c: Client) => this.state.players.get(this.idOf(c))?.name;
+        if (next) {
+          this.setHost(this.idOf(next));
+          this.log(this.idOf(next), `is the host now, because ${name(old)} is away`);
+          next.send("toast", `${name(old)} is away, so you are the host now`);
+          old.send("toast", `You were away, so ${name(next)} is the host now`);
+        }
+      }
+      if (phase === "lobby") for (const c of [...this.clients]) if (this.ids.has(c.sessionId) && !this.resuming.has(c.sessionId) && this.isAway(c.sessionId, AFK.lobby)) c.leave(DOZED);
     }
     /** Gives the role to somebody on purpose, so the previous host does not get it back by reconnecting. */
     setHost(id: string) {
@@ -423,6 +456,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (left <= dt || this.state.phase === "lobby") this.drop(id);
         else { this.away.set(id, left - dt); rest(id); }
       }
+      this.lookAround();
       // Bots do not keep a match going on their own, so the next person starts in the lobby.
       this.empty = this.ids.size ? 0 : this.empty + dt;
       if (this.empty > 20 && !(this.sim.restore && (this.sim.stays?.() ?? true)) && this.state.phase !== "lobby") this.sim.toLobby();

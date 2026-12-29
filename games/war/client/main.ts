@@ -6,6 +6,7 @@ import { explain as hint } from "../../../core/client/tooltip.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
+import { home as toMenu } from "../../../core/client/curtain.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
@@ -301,7 +302,8 @@ const hud = new WarHud({ send, keys: () => guide.showModal(), next: () => nextFl
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
 const reveal = new Reveal(), ceremony = new Ceremony(), goal = new GoalSign();
 const visitingPrizes = prizeVisit(story, round);
-const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }));
+const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }), () => session?.room.send("match", { lobby: true }), toMenu);
+story.leave = toMenu;
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 /** Aboard your ship, or at the helm of your small rocket. */
 const flight = new Flight({ view, round, me, mirror: (look) => session?.profile(look), tint: () => state.players.get(me)?.color, seen: () => seen, clock: () => near(), side, chosen: () => mine.planet >= 0, busy: () => ceremony.on || reveal.running || opening.waits(mine.planet >= 0) || !!hud.panel || !!menu?.visible || watch || document.getElementById("help")?.hidden === false, tone: (n) => tone(n), map: () => (seen ? mapForShip(seen, side(), mine.planet, colors(), gameName) : null) },

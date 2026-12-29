@@ -1,46 +1,49 @@
 import "./browse.css";
 import type { Overview } from "../shared/game.ts";
 import { el, setText } from "./dom.ts";
-import { GAMES, count, roundImage } from "./games.ts";
+import { GAMES, MACHINES, count, roundImage } from "./games.ts";
 import { menuSounds } from "./menu-sounds.ts";
-import { MACHINES } from "./places.ts";
 import { save, saved } from "./player.ts";
 import type { Way } from "./steer.ts";
 import { LEFT, icon } from "./wardrobe.ts";
 
+const CHECK = '<path d="M9.300 20.500L1.800 13l3.500-3.500 4 4L18.700 4l3.500 3.500z"/>';
 /** Something to play from the menu: a big game, or one round of a collection. */
 export interface Pick { /** How it is remembered. */ key: string; /** Its room, to see who is there. */ room: string; name: string; about: string; image: string; href: string }
-interface Group { name: string; say: string; picks: Pick[]; /** The last tile, for whoever can't choose. */ extra: Extra }
-interface Extra { name: string; about: string; image: string; act(): void }
-interface Doing { /** The machine with this one comes to the front. */ show(list: Pick[], i: number, at: boolean): void; enter(p: Pick): void; party(): void; back(): void }
+interface Group { name: string; say: string; picks: Pick[]; /** The last tile, for whoever can't choose: the last one of `picks`, or any of them. */ extra: { name: string; about: string; image: string; any?: boolean } }
+interface Doing { /** This one comes to the front. */ show?(list: Pick[], i: number, at: boolean): void; enter(p: Pick): void; back?(): void; /** What the large button says. */ button?(p: Pick): string }
 
 const small = Object.keys(GAMES).filter((id) => GAMES[id].collection && !GAMES[id].hidden);
-const BIG: Pick[] = MACHINES.map((id) => ({ key: id, room: id, name: GAMES[id].name, about: GAMES[id].about ?? "", image: GAMES[id].image, href: GAMES[id].href }));
+const big = (id: string): Pick => ({ key: id, room: id, name: GAMES[id].name, about: GAMES[id].about ?? "", image: GAMES[id].image, href: GAMES[id].href });
 /** The lobby opens with this one on the card. */
 const SMALL: Pick[] = small.flatMap((id) => Object.entries(GAMES[id].rounds ?? {}).map(([mode, r]) => ({ key: `${id}/${mode}`, room: id, name: r.name, about: r.about ?? "", image: roundImage(`${id}/${mode}`), href: `${GAMES[id].href}${GAMES[id].href.includes("?") ? "&" : "?"}play=${mode}` })));
+/** The keys of the little games start with their room. */
+export const isSmall = (game: string): boolean => small.includes(game);
 
-/** Every game at once in two groups, and the one that you point at large next to them. */
+/** Every game at once in two groups, and the one that you point at large next to them. In the main menu, and in the lobby under What do we play. */
 export class Browser {
   readonly root: HTMLElement;
   private groups: Group[]; private group = 0; private at = [0, 0];
   private tabs: HTMLButtonElement[]; private people: HTMLElement[];
-  private tiles: HTMLElement[] = []; private extra!: HTMLButtonElement;
+  private tiles: HTMLElement[] = []; private extra!: HTMLElement;
   private shelf = el("div", { className: "cards" });
-  private name = el("h1"); private about = el("p"); private busy = el("p", { className: "busy" }); private cover = el("img", { alt: "", className: "large" });
+  private name = el("h2"); private about = el("p"); private busy = el("p", { className: "busy" }); private cover = el("img", { alt: "", className: "large" });
   private play = el("a", { className: "candy gold play", onclick: (e: MouseEvent) => this.follow(e, this.pick) }, "Play");
   private now: Overview | null = null; private turning = 0;
 
-  constructor(private readonly on: Doing) {
+  /** In the lobby you say with `here` what everybody is in now. Then the war is one of the big games, because there is no main menu around it. */
+  constructor(private readonly on: Doing, private here = "") {
+    const ids = [...(here && GAMES.war && !GAMES.war.hidden ? ["war"] : []), ...MACHINES], now = here.split("/")[0]; if (now && now !== "party" && !ids.includes(now) && !isSmall(now)) ids.unshift(now);
+    const party = GAMES.party && !GAMES.party.hidden ? [big("party")] : [];
     this.groups = [
-      { name: "Big games", say: "Longer matches", picks: BIG, extra: { name: "Can't choose?", about: "Party: you all vote", image: GAMES.party?.image ?? "", act: () => on.party() } },
-      { name: "Minigames", say: "About a minute each", picks: SMALL, extra: { name: "Surprise me", about: "Any minigame", image: GAMES[small[0]]?.image ?? "", act: () => this.surprise() } },
+      { name: "Big games", say: "Longer matches", picks: [...ids.map(big), ...party], extra: { name: "Can't choose?", about: "Party: you all vote", image: GAMES.party?.image ?? "" } },
+      { name: "Minigames", say: "About a minute each", picks: SMALL, extra: { name: "Surprise me", about: "Any minigame", image: GAMES[small[0]]?.image ?? "", any: true } },
     ].filter((g) => g.picks.length);
-    const before = saved("machine");
-    this.groups.forEach((g, i) => { const k = g.picks.findIndex((p) => p.key === before); if (k >= 0) { this.group = i; this.at[i] = k; } });
+    this.find(here || saved("machine"));
     this.people = this.groups.map(() => el("i"));
     this.tabs = this.groups.map((g, i) => el("button", { className: "set", onclick: () => { if (i === this.group) return; menuSounds.press(); this.turnTo(i); } }, el("b", {}, g.name), el("small", {}, g.say), this.people[i]));
-    this.root = el("section", { className: "free" },
-      el("header", {}, el("button", { className: "candy round back", ariaLabel: "Back", tip: "Main menu", onclick: () => on.back() }, icon(LEFT)), el("nav", { className: "sets" }, ...this.tabs)),
+    this.root = el("section", { className: `browse ${here ? "inside flat" : "free"}` },
+      el("div", { className: "top" }, ...(on.back ? [el("button", { className: "candy round back", ariaLabel: "Back", tip: "Main menu", onclick: () => on.back!() }, icon(LEFT))] : []), el("div", { className: "sets" }, ...this.tabs)),
       this.shelf, el("div", { className: "chosen" }, this.cover, el("div", { className: "about" }, this.name, this.about, this.busy), this.play));
     this.fill();
     addEventListener("resize", () => this.pave());
@@ -50,6 +53,9 @@ export class Browser {
   /** Where the arrow keys start. */
   get first(): HTMLElement { return this.tiles[this.at[this.group]]; }
 
+  private find(key: string): void { this.groups.forEach((g, i) => { const k = g.picks.findIndex((p) => p.key === key); if (k >= 0) { this.group = i; this.at[i] = k; } }); }
+  /** Everybody is somewhere else now, or somebody looks again. */
+  mark(here: string): void { this.here = here; this.find(here); this.fill(); this.pave(); this.choose(this.at[this.group], true); }
   /** The page came into view. */
   open(): void { this.pave(); this.choose(this.at[this.group], true); this.first.scrollIntoView({ block: "nearest" }); this.first.focus({ preventScroll: true }); }
   /** The machines moved by hand. */
@@ -59,7 +65,7 @@ export class Browser {
     const there = (p: Pick) => now?.games[p.room]?.people ?? 0;
     this.groups.forEach((g, i) => { const n = g.picks === SMALL ? small.reduce((a, id) => a + (now?.games[id]?.people ?? 0), 0) : g.picks.reduce((a, p) => a + there(p), 0); setText(this.people[i], n ? String(n) : ""); });
     // Nobody knows from here which minigame it is, so the tab says it for all of them.
-    if (this.list === BIG) this.tiles.forEach((t, i) => { const n = there(BIG[i]); setText(t.querySelector("i")!, n ? count(n) : ""); });
+    if (this.list !== SMALL) this.tiles.forEach((t, i) => { const n = there(this.list[i]), e = t.querySelector("i"); if (e) setText(e, n ? count(n) : ""); });
     this.state();
   }
   private state(): void {
@@ -83,28 +89,30 @@ export class Browser {
     const g = this.groups[this.group];
     this.tabs.forEach((t, i) => { t.classList.toggle("on", i === this.group); t.ariaPressed = String(i === this.group); });
     this.root.dataset.group = this.list === SMALL ? "small" : "big";
+    const more = g.extra, words = [el("img", { src: more.image, alt: "" }), el("b", {}, more.name), el("span", {}, more.about)];
     this.tiles = g.picks.map((p, i) => {
-      const a = el("a", { className: "game", href: p.href, tip: { name: p.name, text: p.about }, onclick: (e: MouseEvent) => { if (i === this.at[this.group]) this.follow(e, p); else if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); this.choose(i); } } }, el("img", { src: p.image, alt: "" }), el("i"), el("b", {}, p.name));
+      const last = !more.any && p.key === "party", a = el("a", { className: "game" + (last ? " extra" : "") + (p.key === this.here ? " here" : ""), href: p.href, tip: { name: p.name, text: p.about }, onclick: (e: MouseEvent) => { if (i === this.at[this.group]) this.follow(e, p); else if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); this.choose(i); } } }, ...(last ? words : [el("img", { src: p.image, alt: "" }), el("i"), el("b", {}, p.name)]), ...(p.key === this.here ? [icon(CHECK)] : []));
       a.style.animationDelay = `${Math.min(i, 14) * 18}ms`;
       a.onpointerenter = (e) => { if (e.pointerType === "mouse") menuSounds.hover(i % 8); };
       a.onfocus = () => { if (document.body.classList.contains("steered")) this.choose(i); };
       return a;
     });
-    this.extra = el("button", { className: "game extra", onclick: () => { menuSounds.press(); g.extra.act(); } }, el("img", { src: g.extra.image, alt: "" }), el("b", {}, g.extra.name), el("span", {}, g.extra.about));
-    this.shelf.replaceChildren(...this.tiles, this.extra);
+    if (more.any) this.shelf.replaceChildren(...this.tiles, (this.extra = el("button", { className: "game extra", onclick: () => { menuSounds.press(); this.surprise(); } }, ...words)));
+    else { this.shelf.replaceChildren(...this.tiles); this.extra = this.tiles.at(-1)!; }
   }
   private get columns(): number { return getComputedStyle(this.shelf).gridTemplateColumns.split(" ").length; }
   /** The last tile takes what is left of its row, so the rows are always full. */
   private pave(): void {
-    const cols = this.columns, left = this.tiles.length % cols;
+    const cols = this.columns, left = (this.shelf.childElementCount - 1) % cols;
     this.extra.style.gridColumn = `span ${cols - left}`;
   }
   private choose(i: number, quiet = false): void {
     const other = i !== this.at[this.group] || this.name.textContent !== this.list[i].name; this.at[this.group] = i;
     this.tiles.forEach((t, k) => t.classList.toggle("on", k === i));
-    const p = this.pick, list = this.list; save("machine", p.key);
+    const p = this.pick, list = this.list; if (!this.here) save("machine", p.key);
     // The arrow keys may pass many of them on their way. The machines only turn when they stop.
-    clearTimeout(this.turning); if (quiet) this.on.show(list, i, true); else this.turning = window.setTimeout(() => this.on.show(list, i, false), 70);
+    clearTimeout(this.turning); if (quiet) this.on.show?.(list, i, true); else this.turning = window.setTimeout(() => this.on.show?.(list, i, false), 70);
+    setText(this.play, this.on.button?.(p) ?? "Play");
     if (!other) return;
     if (!quiet) menuSounds.hover(i % 8);
     setText(this.name, p.name); setText(this.about, p.about); this.play.href = p.href; this.cover.src = p.image; this.state();

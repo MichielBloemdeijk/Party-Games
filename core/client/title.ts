@@ -8,12 +8,11 @@ import { Records, openPane } from "./records.ts";
 import { COLORS } from "./character.ts";
 import { go, pilot, raise } from "./curtain.ts";
 import { $, el, setText, toast } from "./dom.ts";
-import { GAMES, count, overview } from "./games.ts";
+import { GAMES, count, overview, OWN } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import type { Place } from "./party-planet.ts";
-import { OWN } from "./places.ts";
 import { becomePlayer, playerCode, save, saved } from "./player.ts";
 import { steer } from "./steer.ts";
 import { TitleScene } from "./title-scene.ts";
@@ -98,7 +97,7 @@ const gear = icon('<path fill-rule="evenodd" d="M10 0h4l.700 3.200 2.300 1 2.800
 const cog = el("button", { className: "candy round", ariaLabel: "Settings", tip: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
 
 /** Every game at once, next to its machine. */
-const browser = new Browser({ show: (list, i, at) => scene?.pick(list, i, at), enter: enterPick, party: () => enterIf("party"), back: () => { menuSounds.back(); show("home"); } });
+const browser = new Browser({ show: (list, i, at) => scene?.pick(list, i, at), enter: enterPick, back: () => { menuSounds.back(); show("home"); } });
 function enterPick(p: Pick): void { if (now && !now.games[p.room]) { toast("Not running on this computer"); return; } menuSounds.launch(); go(p.href, p.name, p.image); }
 if (scene) scene.onMachine = (steps, go) => browser.step(steps, go); else browser.root.classList.add("flat");
 

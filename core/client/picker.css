@@ -1,5 +1,6 @@
 /* What do we play: picker.ts */
 .picker { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 14px; height: 100%; }
+.picker[data-step="game"] { grid-template-rows: auto minmax(0, 1fr); } .picker > [hidden] { display: none; }
 .picker .steps { display: flex; justify-content: center; gap: 14px; }
 .picker .pick-step { --c: #4a37a8; position: relative; display: grid; grid-template: "i s" auto "i b" auto / auto 1fr; gap: 1px 12px; align-items: center; min-width: 0; width: min(310px, 30%); padding: 7px 16px 7px 7px; border: 4px solid var(--ink); border-radius: 21px; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #fff), var(--c)); color: #fff; text-align: left; box-shadow: inset 0 2px 0 #ffffff50, 0 5px 0 var(--ink); transition: transform .15s cubic-bezier(.3, 1.8, .5, 1); }
 .picker .pick-step i { grid-area: i; width: 96px; height: 60px; overflow: hidden; border: 3px solid var(--ink); border-radius: 13px; background: #2a1c70; } .picker .pick-step i :is(img, svg) { display: block; width: 100%; height: 100%; object-fit: cover; }
