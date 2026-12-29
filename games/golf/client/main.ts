@@ -1,0 +1,110 @@
+import { Predict } from "@colyseus/sdk";
+import { Admin } from "../../../core/client/admin.ts";
+import { noGraphics } from "../../../core/client/device.ts";
+import { el } from "../../../core/client/dom.ts";
+import { Help } from "../../../core/client/help.ts";
+import { Menu } from "../../../core/client/menu.ts";
+import { loadModels } from "../../../core/client/models.ts";
+import { Practice } from "../../../core/client/practice.ts";
+import { Session, saved, startSound } from "../../../core/client/session.ts";
+import { TICK_RATE } from "../../../core/shared/config.ts";
+import { lies, stepBall, type Ball } from "../ball.ts";
+import type { Point } from "../course.ts";
+import { store } from "../library.ts";
+import { lessonOf } from "../practice.ts";
+import { IDLE, Input, PREDICTED, STAGE, type Command, type Fx, type GolfState, type Player } from "../schema.ts";
+import { holeOf } from "../sim.ts";
+import type { Content } from "../spec.ts";
+import { Controls } from "./controls.ts";
+import { Hud, rulesText } from "./hud.ts";
+import { levelMap } from "./map.ts";
+import { View } from "./view.ts";
+
+const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
+if (noGraphics) {
+  banner.replaceChildren("This browser can't draw 3D", el("small", {}, "Turn on graphics acceleration in the browser's settings, restart it and try again"));
+  throw new Error("WebGL 2 is not available");
+}
+banner.textContent = "Loading…";
+await loadModels();
+
+const session = await Session.join<GolfState, Content>("golf"), { room, state, me } = session;
+const view = new View(canvas), controls = new Controls(canvas), help = new Help("golf");
+controls.onTouch = (on) => view.setMobile(on);
+controls.begin();
+let content: Content | null = null;
+
+/** Something happened, in the match or in practice. */
+function happened(f: Fx, s: GolfState): void {
+  if (controls.touch) {
+    if (f.k === "hit" && f.id === me) navigator.vibrate?.(8 + f.power * 25);
+    if (f.k === "knock" && f.id === me) navigator.vibrate?.(Math.min(60, 15 + f.power * 90));
+    if (f.k === "sunk" && f.id === me) navigator.vibrate?.([20, 40, 60]);
+  }
+  view.event(f, s, me);
+  hud.event(f, me);
+}
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });
+
+// The room owns the clock and who is ready. Only this browser sees the practice game.
+let lesson: ReturnType<typeof lessonOf> | null = null;
+const practice = new Practice(() => { view.wipe(); const begun = lessonOf(state, content!, me, (f) => happened(f, begun.sim.state)); return begun; }, () => { controls.reset(); view.wipe(); });
+
+const hud = new Hud(() => { menu.open = true; });
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "golf", store, points: "points", map: levelMap as never, mapNeeds: (c: Content) => c.holes, teams: () => 0, help: () => help.toggle(true) });
+const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
+controls.onKey = (code) => {
+  if (code === "KeyT") admin.toggle();
+  if (code === "Escape") menu.open = !menu.open;
+};
+startSound();
+document.getElementById("menu")!.addEventListener("click", (e) => {
+  if (controls.touch && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+});
+
+// ---------------------------------------------------------------- prediction
+
+const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
+predict.attachAll("players", { mode: "lerp", fields: ["x", "y"], snap: 2.5 });
+const input = (room as any).input({ type: Input }), frozen = () => state.phase !== "playing" || state.stage !== STAGE.play;
+let mine: any = null, last = performance.now();
+
+function pos(p: Player): Point {
+  if (lesson) for (const [id, q] of lesson.sim.state.players) if (p === q) return practice.at(id, p);
+  return { x: predict.value(p, "x"), y: predict.value(p, "y") };
+}
+/** The ball itself is a moment old on this page, so a shot that was just made counts as rolling. */
+let hitAt = -9999;
+
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  view.pace(now - last);
+  const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
+  last = now;
+  if (!session.update(admin, { content: (c) => { content = c; } }) || !state.course) return;
+  lesson = practice.update();
+  const real = state.players.get(me)!, shown = (lesson?.sim.state ?? state) as GolfState, settings = lesson?.sim.content ?? content!, self = shown.players.get(me)!;
+  mine ??= predict.reconciler(real, { input, fields: PREDICTED, step: (ctx: { dt: number }, b: Ball, cmd: Command) => stepBall(b, cmd, holeOf(content!, state), content!.world.main, frozen(), ctx.dt), smoothMs: 60, snap: 2.5 });
+
+  const still = lesson ? false : frozen(), busy = menu.visible, ready = !still && !busy && self.alive && self.inGame && lies(self, settings.world.main) && now - hitAt > 160;
+  controls.full = Math.min(innerWidth, innerHeight) * settings.view.main.pull;
+  if (busy) controls.reset();
+  const steps = predict.tick(now);
+  for (let i = 0; i < steps; i++) {
+    const shot = controls.take(ready && now - hitAt > 160), d: Command = lesson ? { ...IDLE } : input.data;
+    d.hit = !!shot; d.aim = Math.fround(shot?.aim ?? 0); d.power = Math.fround(shot?.power ?? 0);
+    if (shot) hitAt = now;
+    if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE); }
+    input.send();
+  }
+
+  help.set(rulesText(content!, state, controls.touch));
+  menu.update(state, content!, me);
+  const pull = busy || self.sunk ? null : controls.pull;
+  view.update(shown, settings, me, pos, pull, ready, shown.clock, dt, state.phase === "lobby" || !real.inGame);
+  hud.update(shown, settings, me, view, pos, ready, controls.touch, !!pull, dt);
+}
+requestAnimationFrame(frame);
+
+// For automated tests and debugging in the browser console.
+Object.assign(window, { golf: { lesson: () => lesson, room, state, me, view, menu, controls, predict, reconciler: () => mine, pos, content: () => content } });

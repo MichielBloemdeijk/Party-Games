@@ -1,0 +1,79 @@
+import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { nth } from "../../../core/client/game-bits.ts";
+import { GameHud, type Card, type Someone } from "../../../core/client/game-hud.ts";
+import type { HelpPart } from "../../../core/client/help.ts";
+import { practising } from "../../../core/client/practice.ts";
+import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import type { Pos, View } from "./view.ts";
+
+/** The text of the window that explains the game, with the numbers of this match. */
+export function rulesText(content: Content, state: GolfState, touch: boolean): HelpPart[] {
+  const m = content.modes[state.mode] ?? Object.values(content.modes)[0];
+  return [
+    ["Your shot", [
+      `${touch ? "Put your thumb anywhere" : "Hold the mouse button anywhere"}, pull back and let go. The further you pull, the harder.`,
+      "The dots show where it goes, until just after the first bounce.",
+      "The ring around your ball turns white when you can hit again.",
+      `Changed your mind? Go back to where you started${touch ? "" : ", or press the right button"}.`,
+    ]],
+    ["How to play", [
+      `Everybody plays at the same time. First in gets the most points, and there are ${m.holes} holes.`,
+      `When the first one is in, the others have ${m.lastCall} seconds left.`,
+      "Balls bump into each other. Knock somebody into the water, and they go back to where they hit from.",
+      `The last hole counts ${m.lastWorth === 2 ? "double" : `${m.lastWorth} times`}, and whoever is last stands in front at the next tee.`,
+    ]],
+    ...(touch ? [] : [["Keys", ["<kbd>H</kbd> this window, <kbd>T</kbd> console, <kbd>Esc</kbd> menu."]] as HelpPart]),
+  ];
+}
+
+export class Hud {
+  private kit: GameHud; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>();
+  private seen = ""; private used = false;
+  private card: Card = {
+    name: "Fore!", icon: '<path d="M10 1v14.200c-3.500.3-6 1.700-6 3.500C4 21 7.600 22.500 12 22.500s8-1.500 8-3.800c0-1.800-2.500-3.200-6-3.500V11l7-4z"/>',
+    goal: "Get it in first!", tip: "Pull back, and let go.", about: "", colors: ["#2fa866", "#14603f", "#ffd23f"],
+  };
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); }
+
+  update(state: GolfState, content: Content, me: string, view: View, _pos: Pos, ready: boolean, touch: boolean, pulling: boolean, dt: number): void {
+    const mode = content.modes[state.mode] ?? Object.values(content.modes)[0], self = state.players.get(me), holes = state.course.split(","), playing = state.phase === "playing";
+    if (!self) return;
+    this.used ||= self.shots > 0;
+    if (playing && !practising()) {
+      const now = `${state.hole} ${state.stage}`;
+      if (now !== this.seen) {
+        this.seen = now; const last = state.hole === holes.length - 1;
+        if (state.stage === STAGE.look && state.hole) this.kit.call(last ? "Last hole!" : `Hole ${state.hole + 1}`, { small: last && mode.lastWorth > 1 ? `Counts ${mode.lastWorth === 2 ? "double" : `${mode.lastWorth} times`}` : content.holes[holes[state.hole]]?.name ?? "", seconds: 1.8 });
+        if (state.stage === STAGE.play && state.hole) this.kit.call("Go!", { seconds: 0.8 });
+      }
+    } else this.seen = "";
+    const first = [...state.players].find(([, p]) => p.came === 1)?.[1]; let line = "";
+    if (!self.inGame) line = "You're in the next round";
+    else if (playing && state.stage === STAGE.over) line = self.came ? `${nth(self.came)} · +${self.got}` : "Not in";
+    else if (playing && self.sunk) line = `${nth(self.came || 1)} in ${self.shots} ${self.shots === 1 ? "shot" : "shots"} · +${self.got}`;
+    else if (playing && self.wet > 0) line = "Splash!";
+    else if (playing && first && state.stage === STAGE.play) line = `${first.name} is in. Hurry!`;
+    else if (playing && !this.used && ready && !pulling) line = "Pull back and let go";
+    this.heads.clear(); let n = 0;
+    for (const [id, p] of state.players) {
+      if (!p.inGame) continue;
+      const one = this.people[n] ??= { id, name: "", color: "", skin: skinOf(content, p) }; n++;
+      one.id = id; one.name = p.name; one.color = colorOf(p); one.skin = skinOf(content, p); one.points = p.kos; one.place = state.phase === "results" ? p.place || undefined : undefined;
+      const at = view.head(id); if (at && !(id === me && pulling)) this.heads.set(id, at);
+    }
+    this.people.length = n;
+    this.card.name = practising() ? "Fore!" : mode.name; this.card.tip = touch ? "Pull back anywhere, and let go." : "Hold the mouse, pull back, let go.";
+    this.kit.update({
+      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, line,
+      clock: playing && state.stage === STAGE.play && !practising() ? state.left : null,
+      badge: (id) => { const p: Player | undefined = state.players.get(id); return p?.got && state.stage === STAGE.over ? `+${p.got}` : ""; },
+      actions: touch ? [] : [{ label: "Putt", key: "Drag", how: "Pull back, let go", ready: ready ? 1 : 0, down: pulling }],
+    }, dt);
+    view.free = this.kit.free;
+  }
+  event(f: Fx, me: string): void {
+    if (f.k === "sunk") { if (f.id !== me) this.kit.tell(f.id, f.shots === 1 ? "hole in one!" : `is in, ${nth(f.place)}`); else if (!practising()) this.kit.call(f.shots === 1 ? "Hole in one!" : `${nth(f.place)}!`, { small: `+${f.points}` }); }
+    if (f.k === "splash" && f.by) this.kit.tell(f.by, "splashed", f.id);
+  }
+}

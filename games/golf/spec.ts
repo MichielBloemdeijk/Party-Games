@@ -1,0 +1,83 @@
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
+import { anyway, color, fair, halfOrMore, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+
+// Distances are in units: a cell of a map is 2 wide. Times are in seconds.
+export const SPEC = {
+  world: {
+    practice: practiceField(60),
+    radius: num(0.4, 0.2, 0.7, "Size of a ball"),
+    minShot: num(2.5, 0.5, 10, "Speed of the softest shot"),
+    maxShot: num(27, 8, 45, "Speed of the hardest shot"),
+    friction: num(3.4, 0.5, 20, "How fast a ball slows down"),
+    drag: num(0.75, 0, 4, "How much more a fast ball slows down"),
+    sand: num(5, 1, 15, "How many times more in sand"),
+    ice: num(0.16, 0, 1, "And on ice"),
+    slope: num(9, 0, 40, "How hard a slope pulls. More than the friction, or balls stay on it"),
+    bounce: num(0.72, 0, 1, "How much speed is left after a wall"),
+    knock: num(0.95, 0, 1.5, "The same when two balls hit each other"),
+    bumper: num(14, 2, 40, "How fast a bumper kicks a ball away"),
+    boost: num(21, 5, 45, "Speed after a boost"),
+    pipeOut: num(8, 1, 30, "The least speed when a ball comes out of a pipe"),
+    restSpeed: num(0.7, 0.1, 4, "Below this speed you can hit again"),
+    cupSpeed: num(12, 2, 45, "Faster than this a ball goes over the cup"),
+    lip: num(45, 0, 200, "How hard the edge of the cup pulls at a ball that is too fast"),
+    wetTime: num(1.1, 0.2, 5, "How long you are gone after the water"),
+    afterBounce: num(2.5, 0, 20, "How far the dotted line goes on after the first bounce"),
+  },
+  view: {
+    height: num(19, 8, 50, "Camera height"),
+    tilt: num(9, 0, 40, "How far the camera sits behind you"),
+    lead: num(3, 0, 10, "How far the camera looks ahead to the cup"),
+    follow: num(5, 1, 30, "Camera follow speed"),
+    pull: num(0.34, 0.1, 0.8, "How far you pull for a full shot, as a part of the short side of the screen"),
+    shake: num(1, 0, 4, "Screen shake"),
+    particles: num(1, 0, 3),
+    volume: num(0.5, 0, 1),
+  },
+  bots: {
+    think: num(1.1, 0.1, 5, "Seconds before they hit"),
+    tries: num(14, 1, 60, "How many shots they imagine first"),
+    wobble: num(0.05, 0, 0.6, "How far off they aim, in radians"),
+    sloppy: num(0.07, 0, 0.6, "How far off their power is"),
+    spread: num(0.6, 0, 1, "How much better one bot is than another"),
+  },
+  classes: { name: text("Player"), about: text("") },
+  skins: SKIN_FIELDS,
+  holes: {
+    name: text("New hole"),
+    map: text("..O..\n.....\n.....\n.TTT.", "See the README of golf", true),
+  },
+  levels: {
+    name: text("New course"),
+    holes: text("", "The holes, with a comma between them. A match plays the first ones", true),
+    mood: pick("day", ["day", "dusk", "night", "indoor", "party", "plain"], "Light and sky"),
+    grass: color("#58b368", "What you play on"),
+    trim: color("#f4efe6", "The walls"),
+    land: color("#7fae5a", "Everything around it"),
+    trees: pick("round", ["round", "tall", "pine", "bush", "none"]),
+  },
+  modes: {
+    ...(({ friendlyFire: _, teams: _t, ...rest }) => rest)(MODE_FIELDS),
+    teams: fair(anyway, num(0, 0, 0, "Everybody plays for themselves")),
+    about: text("", "Explains the mode in the menu", true),
+    winBy: pick("kos", ["kos"]),
+    koTarget: num(100, 1, 1000, "Not used: the last hole decides"),
+    holes: fair(halfOrMore, num(3, 1, 18, "How many holes a match has")),
+    holeTime: fair(halfOrMore, num(60, 10, 300, "At most this long for one hole")),
+    lastCall: fair(halfOrMore, num(20, 3, 120, "Seconds that are left once the first one is in")),
+    botCall: fair(anyway, num(5, 0, 60, "Seconds that bots still get when all people are in")),
+    look: fair(anyway, num(2.6, 0, 10, "Seconds to look at a new hole")),
+    pause: fair(anyway, num(2.8, 0.5, 15, "Seconds between two holes")),
+    lastWorth: num(2, 1, 5, "How many times the last hole counts"),
+  },
+} as const satisfies Record<string, Record<string, Field>>;
+
+export type Group = keyof typeof SPEC;
+export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
+export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>> } & { skins: Record<string, SkinDef> };
+export type Rules = Entry<"world">;
+export type LevelDef = Entry<"levels">;
+export type ModeDef = Entry<"modes">;
+
+/** Groups with exactly one entry, called "main". */
+export const SINGLES: readonly Group[] = ["world", "view", "bots"];

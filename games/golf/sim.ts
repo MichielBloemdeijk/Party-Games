@@ -1,0 +1,173 @@
+import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { Slot } from "../../core/shared/schema.ts";
+import { lies, speedOf, stepBall, type Bump } from "./ball.ts";
+import { Brain } from "./bots.ts";
+import { farFrom, holeFrom, type Hole } from "./course.ts";
+import { defaultContent } from "./library.ts";
+import { GolfState, IDLE, Player, STAGE, type Command, type Fx } from "./schema.ts";
+import type { Content } from "./spec.ts";
+
+interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched them last, and when. */ by: string; at: number; wasWet: boolean }
+
+/** Points for the first one in, the second one, and so on. Whoever is not in gets nothing. */
+export const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1];
+/** A knock counts as the reason for this many seconds. */
+const BLAME = 4;
+
+/** The hole that is being played, for the rules and for every page. */
+export function holeOf(content: Content, s: { course: string; hole: number }): Hole {
+  return holeFrom((content.holes[s.course.split(",")[s.hole]] ?? Object.values(content.holes)[0])?.map ?? "");
+}
+
+/** The authoritative game. It has no networking or rendering, so tests can run it directly. */
+export class GolfSim extends Match<Player, Content, PlayerMeta> {
+  readonly state = new GolfState();
+  content: Content;
+  readonly rng: () => number;
+  /** The last hole is over. */
+  private finished = false;
+  protected emit: (fx: Fx) => void;
+
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.emit = opts.emit ?? (() => {});
+    this.rng = opts.rng ?? Math.random;
+    this.contentChanged();
+    this.startMatch();
+  }
+
+  get rules() { return this.content.world.main; }
+  get hole(): Hole { return holeOf(this.content, this.state); }
+  get holes(): number { return this.state.course.split(",").length; }
+  /** Nobody can hit now. */
+  get frozen(): boolean { return this.state.phase !== "playing" || this.state.stage !== STAGE.play; }
+  active(p: Player): boolean { return p.alive && p.inGame && !p.sunk && p.wet <= 0; }
+
+  protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? new Brain(this.rng()) : null, by: "", at: -99, wasWet: false }; }
+
+  // ---------------------------------------------------------------- holes
+
+  loadLevel(): void {
+    const s = this.state, level = this.content.levels[s.level] ?? Object.values(this.content.levels)[0];
+    const all = level.holes.split(",").map((id) => id.trim()).filter((id) => Object.hasOwn(this.content.holes, id));
+    // Whoever deletes all holes in the console can still play one.
+    if (!all.length) all.push(Object.keys(this.content.holes)[0]);
+    s.course = all.slice(0, Math.max(1, Math.floor(this.mode.holes))).join(",");
+    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0;
+    this.finished = false;
+    for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = 0; p.alive = false; }
+  }
+
+  /** The next hole. Whoever has the fewest points stands closest to the cup. */
+  private nextHole(): void {
+    const s = this.state;
+    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0;
+    const order = [...s.players].filter(([, p]) => p.inGame).sort(([, a], [, b]) => a.kos - b.kos);
+    for (const [, p] of order) p.alive = false;
+    for (const [id] of order) this.spawn(id);
+    this.emit({ k: "hole", n: s.hole });
+  }
+
+  spawn(id: string): void {
+    const p = this.state.players.get(id)!, m = this.meta.get(id)!, others = [...this.state.players.values()].filter((q) => q !== p && this.active(q));
+    const free = this.hole.tees.filter((t) => others.every((q) => Math.hypot(q.x - t.x, q.y - t.y) > this.rules.radius * 2 + 0.05));
+    // On the first hole luck decides who stands in front.
+    const at = (this.state.hole ? free[0] : free[Math.floor(this.rng() * Math.min(free.length, 12))]) ?? this.hole.tees[0];
+    Object.assign(p, { x: at.x, y: at.y, bx: at.x, by: at.y, vx: 0, vy: 0, t: this.state.clock, shots: 0, wet: 0, sunk: false, came: 0, got: 0, alive: true });
+    m.by = ""; m.at = -99; m.wasWet = false;
+    m.brain?.reset();
+    this.equip(p, m.nextClass);
+  }
+
+  // ---------------------------------------------------------------- one step
+
+  apply(id: string, cmd: Command, dt: number): void {
+    const p = this.state.players.get(id), s = this.state;
+    if (!p || !p.alive || !p.inGame) return;
+    if (this.frozen || Math.abs(p.t - s.clock) > 0.2) p.t = s.clock;
+    const could = !this.frozen && lies(p, this.rules), shots = p.shots, bump: Bump = (what, x, y, speed) => {
+      if (what !== "splash" && what !== "sunk") this.emit({ k: what, id, x, y, power: speed / this.rules.maxShot });
+    };
+    if (cmd.hit && could) this.emit({ k: "hit", id, x: p.x, y: p.y, a: cmd.aim, power: cmd.power });
+    stepBall(p, cmd, this.hole, this.rules, this.frozen, dt, bump);
+    if (p.shots > shots) { p.aim = cmd.aim; const m = this.meta.get(id)!; m.by = ""; m.at = -99; }
+  }
+
+  tick(dt: number): void {
+    const s = this.state;
+    s.clock += dt;
+    for (const [id, p] of s.players) {
+      const brain = this.meta.get(id)?.brain;
+      if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, dt), dt);
+    }
+    if (!this.frozen) { this.contacts(); this.arrivals(); }
+    this.stepHole(dt);
+    this.stepPhase(dt);
+  }
+
+  private contacts(): void {
+    const all = [...this.state.players].filter(([, p]) => this.active(p)), R = this.rules, wide = R.radius * 2;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const [ida, a] = all[i], [idb, b] = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (d >= wide) continue;
+      const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0, push = (wide - d) / 2, into = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+      if (into <= 0) continue;
+      const fast = speedOf(a) >= speedOf(b), k = (into * (1 + R.knock)) / 2;
+      a.vx -= nx * k; a.vy -= ny * k; b.vx += nx * k; b.vy += ny * k;
+      if (into < 0.8) continue;
+      const [by, id] = fast ? [ida, idb] : [idb, ida], m = this.meta.get(id)!;
+      m.by = by; m.at = this.state.clock;
+      this.emit({ k: "knock", id, by, x: a.x + nx * R.radius, y: a.y + ny * R.radius, power: into / R.maxShot });
+    }
+  }
+
+  /** Who fell into the water, and who is in the cup. */
+  private arrivals(): void {
+    const s = this.state;
+    for (const [id, p] of s.players) {
+      const m = this.meta.get(id)!, by = s.clock - m.at < BLAME && s.players.has(m.by) ? m.by : "";
+      if (p.wet > 0 && !m.wasWet) { p.falls++; this.emit({ k: "splash", id, by, x: p.x, y: p.y }); }
+      m.wasWet = p.wet > 0;
+      if (!p.sunk || p.came || !p.inGame) continue;
+      p.came = 1 + Math.max(0, ...[...s.players.values()].map((q) => q.came));
+      p.got = (POINTS[p.came - 1] ?? 1) * (s.hole === this.holes - 1 ? this.mode.lastWorth : 1);
+      p.kos += p.got;
+      if (p.came === 1) { p.firsts++; s.left = Math.min(s.left, this.mode.lastCall); }
+      this.emit({ k: "sunk", id, by, place: p.came, shots: p.shots, points: p.got });
+    }
+  }
+
+  private stepHole(dt: number): void {
+    const s = this.state, mode = this.mode;
+    if (s.phase !== "playing" || this.finished) return;
+    // The card before the match was the time to look at the first hole.
+    if (s.stage === STAGE.look && s.hole === 0) s.left = 0;
+    s.left = Math.max(0, s.left - dt);
+    const all = [...s.players.values()].filter((p) => p.inGame), people = all.filter((p) => !p.bot);
+    if (s.stage === STAGE.play) {
+      if (people.length && people.every((p) => p.sunk)) s.left = Math.min(s.left, mode.botCall);
+      if (s.left > 0 && all.some((p) => !p.sunk)) return;
+      s.stage = STAGE.over; s.left = mode.pause;
+      if (s.hole === this.holes - 1) this.settle();
+    } else if (s.left <= 0) {
+      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; }
+      else if (s.hole < this.holes - 1) this.nextHole();
+      else this.finished = true;
+    }
+  }
+
+  /** The final order: points, then holes won, then who got further on the last hole. */
+  private settle(): void {
+    const all = [...this.state.players.values()].filter((p) => p.inGame), late = new Map(all.map((p) => [p, p.came || 100 + farFrom(this.hole, p.x, p.y)]));
+    all.sort((a, b) => b.kos - a.kos || b.firsts - a.firsts || late.get(a)! - late.get(b)!).forEach((p, i) => { p.place = i + 1; });
+  }
+
+  protected override forced(): string | undefined {
+    if (!this.finished) return "";
+    // Somebody may have left since.
+    return [...this.state.players].filter(([, p]) => p.inGame && p.place).sort(([, a], [, b]) => a.place - b.place)[0]?.[0] ?? undefined;
+  }
+}

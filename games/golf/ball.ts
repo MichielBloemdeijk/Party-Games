@@ -1,0 +1,147 @@
+import { CELL, CUP, PIPE, SLOPES, THIN, cellAt, groundAt, millAt, sliderAt, type Hole, type Point } from "./course.ts";
+import type { Command } from "./schema.ts";
+import type { Rules } from "./spec.ts";
+
+/** What moves over the grass. The server, your own browser and the bots all roll it with the same code. */
+export interface Ball {
+  x: number; y: number; vx: number; vy: number;
+  /** The clock of the hole for this ball, so that a mill is in the same place for the server and for you. */
+  t: number;
+  shots: number;
+  /** Above 0 in the water: seconds until it is back. */
+  wet: number;
+  /** In the cup. */
+  sunk: boolean;
+  /** Where it was hit last, and comes back after the water. */
+  bx: number; by: number;
+}
+/** What happened on the way, for the sound and the picture. */
+export type Bump = (what: "wall" | "bumper" | "pipe" | "boost" | "splash" | "sunk", x: number, y: number, speed: number) => void;
+const quiet: Bump = () => {};
+
+/** Never further than this at once, so that a ball can't jump through a wall. */
+const STEP = 0.2;
+
+export const speedOf = (b: { vx: number; vy: number }): number => Math.hypot(b.vx, b.vy);
+/** May it be hit now? */
+export const lies = (b: Pick<Ball, "vx" | "vy" | "wet" | "sunk">, R: Rules): boolean => !b.sunk && b.wet <= 0 && speedOf(b) < R.restSpeed;
+export const hitSpeed = (power: number, R: Rules): number => R.minShot + (R.maxShot - R.minShot) * Math.min(1, Math.max(0, power));
+
+export function hit(b: Ball, aim: number, power: number, R: Rules): void {
+  const v = hitSpeed(power, R);
+  b.bx = b.x; b.by = b.y;
+  b.vx = Math.cos(aim) * v; b.vy = Math.sin(aim) * v;
+  b.shots++;
+}
+
+/** One step for a player: their clock, their shot and their ball. */
+export function stepBall(b: Ball, cmd: Command, h: Hole, R: Rules, frozen: boolean, dt: number, bump: Bump = quiet): void {
+  b.t += dt;
+  if (frozen || b.sunk) return;
+  if (b.wet > 0) {
+    b.wet -= dt;
+    if (b.wet <= 0) { b.wet = 0; b.x = b.bx; b.y = b.by; b.vx = b.vy = 0; }
+    return;
+  }
+  if (cmd.hit && lies(b, R)) hit(b, cmd.aim, cmd.power, R);
+  roll(b, h, R, dt, bump);
+}
+
+export function roll(b: Ball, h: Hole, R: Rules, dt: number, bump: Bump = quiet): void {
+  const n = Math.max(1, Math.ceil((speedOf(b) * dt) / STEP)), part = dt / n;
+  for (let i = 0; i < n && !b.sunk && b.wet <= 0; i++) move(b, h, R, part, b.t - dt + part * (i + 1), bump);
+}
+
+function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): void {
+  const ground = groundAt(h, b.x, b.y), slope = SLOPES[ground];
+  if (slope) { b.vx += slope.x * R.slope * dt; b.vy += slope.y * R.slope * dt; }
+  const v = speedOf(b);
+  if (v > 0) {
+    const grip = ground === "," ? R.sand : ground === "i" ? R.ice : 1, left = Math.max(0, v - (R.friction + R.drag * v) * grip * dt);
+    b.vx *= left / v; b.vy *= left / v;
+  }
+  b.x += b.vx * dt; b.y += b.vy * dt;
+
+  for (const s of h.boosts) if (Math.abs(b.x - s.x) < CELL / 2 && Math.abs(b.y - s.y) < CELL / 2 && b.vx * s.dx + b.vy * s.dy < R.boost - 0.5) {
+    b.vx = s.dx * R.boost; b.vy = s.dy * R.boost;
+    bump("boost", b.x, b.y, R.boost);
+  }
+  for (const p of h.pipes) if (Math.hypot(b.x - p.x, b.y - p.y) < PIPE) {
+    const out = Math.max(R.pipeOut, speedOf(b));
+    b.x = p.tx; b.y = p.ty; b.vx = p.dx * out; b.vy = p.dy * out;
+    bump("pipe", p.x, p.y, out);
+    return;
+  }
+
+  solid(b, h, R, t, bump);
+
+  const dx = h.cup.x - b.x, dy = h.cup.y - b.y, d = Math.hypot(dx, dy);
+  if (d < CUP) {
+    if (speedOf(b) < R.cupSpeed) { b.sunk = true; b.vx = b.vy = 0; b.x = h.cup.x; b.y = h.cup.y; bump("sunk", b.x, b.y, 0); return; }
+    // Too fast, but the edge still pulls it aside.
+    b.vx += (dx / (d || 1)) * R.lip * dt; b.vy += (dy / (d || 1)) * R.lip * dt;
+  }
+  if (groundAt(h, b.x, b.y) === "~") { b.wet = R.wetTime; bump("splash", b.x, b.y, speedOf(b)); b.vx = b.vy = 0; }
+}
+
+/** Pushes the ball out of everything hard, the deepest first, because in a corner the other one is often solved with it. */
+function solid(b: Ball, h: Hole, R: Rules, t: number, bump: Bump): void {
+  const r = R.radius;
+  for (let turn = 0; turn < 4; turn++) {
+    let deep = 1e-6, nx = 0, ny = 0, wx = 0, wy = 0, bouncy = false;
+    const touch = (px: number, py: number, reach: number, vx = 0, vy = 0, kicks = false) => {
+      const dx = b.x - px, dy = b.y - py, d = Math.hypot(dx, dy), into = reach + r - d;
+      if (into <= deep || d < 1e-9) return;
+      deep = into; nx = dx / d; ny = dy / d; wx = vx; wy = vy; bouncy = kicks;
+    };
+    for (const w of h.walls) { const p = nearest(b, w.ax, w.ay, w.bx, w.by); touch(p.x, p.y, w.r); }
+    for (const p of h.posts) touch(p.x, p.y, p.r, 0, 0, p.bouncy);
+    for (const m of h.mills) {
+      if (Math.hypot(b.x - m.x, b.y - m.y) > m.long + r + THIN) continue;
+      for (let k = 0; k < m.arms; k++) {
+        const a = millAt(m, t) + (k * Math.PI * 2) / m.arms, p = nearest(b, m.x, m.y, m.x + Math.cos(a) * m.long, m.y + Math.sin(a) * m.long);
+        touch(p.x, p.y, THIN, -(p.y - m.y) * m.turn, (p.x - m.x) * m.turn);
+      }
+    }
+    for (const s of h.sliders) {
+      const at = sliderAt(s, t), px = Math.min(at.x + s.w / 2, Math.max(at.x - s.w / 2, b.x)), py = Math.min(at.y + s.h / 2, Math.max(at.y - s.h / 2, b.y));
+      if (px !== b.x || py !== b.y) { touch(px, py, 0, at.vx, at.vy); continue; }
+      // It rolled over the ball, so out through the closest side.
+      const sx = b.x < at.x ? -1 : 1, sy = b.y < at.y ? -1 : 1, ox = s.w / 2 - Math.abs(b.x - at.x), oy = s.h / 2 - Math.abs(b.y - at.y);
+      if (Math.min(ox, oy) + r > deep) { deep = Math.min(ox, oy) + r; nx = ox < oy ? sx : 0; ny = ox < oy ? 0 : sy; wx = at.vx; wy = at.vy; bouncy = false; }
+    }
+    if (!nx && !ny) return;
+    b.x += nx * deep; b.y += ny * deep;
+    const into = (b.vx - wx) * nx + (b.vy - wy) * ny;
+    if (into >= 0) continue;
+    b.vx -= (1 + R.bounce) * into * nx; b.vy -= (1 + R.bounce) * into * ny;
+    if (bouncy) {
+      const out = b.vx * nx + b.vy * ny;
+      if (out < R.bumper) { b.vx += (R.bumper - out) * nx; b.vy += (R.bumper - out) * ny; }
+      bump("bumper", b.x, b.y, R.bumper);
+    } else if (into < -1) bump("wall", b.x - nx * r, b.y - ny * r, -into);
+  }
+}
+
+function nearest(p: Point, ax: number, ay: number, bx: number, by: number): Point {
+  const dx = bx - ax, dy = by - ay, k = Math.min(1, Math.max(0, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return { x: ax + dx * k, y: ay + dy * k };
+}
+
+/** The dotted line: where a shot from here goes, until a little after its first bounce. */
+export function trace(from: Ball, aim: number, power: number, h: Hole, R: Rules): { points: Point[]; bounce: Point | null } {
+  const b: Ball = { x: from.x, y: from.y, vx: 0, vy: 0, t: from.t, shots: 0, wet: 0, sunk: false, bx: 0, by: 0 }, points: Point[] = [{ x: b.x, y: b.y }];
+  let bounce: Point | null = null, after = R.afterBounce, last: Point = b;
+  hit(b, aim, power, R);
+  for (let i = 0; i < 150 && after > 0; i++) {
+    last = { x: b.x, y: b.y }; b.t += 1 / 60;
+    roll(b, h, R, 1 / 60, (what) => { if (what === "wall" || what === "bumper") bounce ??= { x: b.x, y: b.y }; });
+    const far = Math.hypot(b.x - last.x, b.y - last.y);
+    // Through a pipe is a surprise.
+    if (far > 3) break;
+    points.push({ x: b.x, y: b.y });
+    if (bounce) after -= far;
+    if (b.sunk || b.wet > 0 || speedOf(b) < R.restSpeed || cellAt(h, b.x, b.y) < 0) break;
+  }
+  return { points, bounce };
+}

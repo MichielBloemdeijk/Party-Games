@@ -1,0 +1,4 @@
+#game { cursor: grab; touch-action: none; }
+#game.pulling { cursor: grabbing; }
+/* You pull with a finger or the mouse, so there is no stick and there are no arrow keys to show. */
+#practice .how .gh-stick, #practice .how .gh-wasd, #practice .how > :first-child { display: none; }
