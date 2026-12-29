@@ -3,19 +3,21 @@ import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import type { SkinDef } from "../shared/common.ts";
 import type { SignedLaw } from "../shared/laws.ts";
-import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
+import { DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import { withMixes } from "../shared/outfit.ts";
 import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
 import type { Camera } from "three";
 import { initAudio, play, speaker, unlockAudio, volume } from "./audio.ts";
+import { sayAwake, tellAround } from "./awake.ts";
 import { teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { failed, loadingWas, patience } from "./download.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
+import { joinInTime, roundGone, STUCK } from "./join.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
 import { keepDiary } from "./trouble.ts";
@@ -65,22 +67,14 @@ export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 /** The page around this one takes over again. */
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
-/** A socket that is stuck while it opens never says so. After this many ms, try a new one. */
-const STUCK = 15_000;
-async function within(joining: Promise<Room>): Promise<Room> {
-  let timer = 0;
-  const late = new Promise<never>((_, no) => { timer = window.setTimeout(() => { void joining.then((r) => r.leave(), () => {}); no(new Error("joining took too long")); }, STUCK); });
-  try { return await Promise.race([joining, late]); } finally { clearTimeout(timer); }
-}
-
 async function connect(game: string, client: Client): Promise<Room> {
   const color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
   for (;;) {
     const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined };
-    try { return await within(round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
+    try { return await joinInTime(round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
     catch (e) {
       // It is over already.
-      if (round && /not found|locked/i.test(String(e))) { roundOver(); return new Promise(() => {}); }
+      if (round && roundGone(e)) { roundOver(); return new Promise(() => {}); }
       console.warn("Could not join", e);
       if (!/full|locked/i.test(String(e))) failed(e instanceof Error ? e.message : "joining failed");
       raise();
@@ -119,6 +113,13 @@ function listen(game: string, me: string): void {
 /** The same person opened this game in another tab or on another device. */
 function elsewhere(): void {
   notice(el("b", {}, "You are playing somewhere else"), el("button", { onclick: () => location.reload() }, "Play here"));
+}
+
+/** Nobody was here for a while, so the others went on without waiting. */
+function dozed(): void {
+  notice(el("b", {}, "You were away for a while"), el("button", { onclick: () => location.reload() }, "I'm back"));
+  // Whoever left the page comes back by looking at it again.
+  if (document.hidden) document.addEventListener("visibilitychange", () => { if (!document.hidden) location.reload(); });
 }
 
 /** One person in the lobby: walks to a place on the floor, does something, or (only the host) takes everybody to another game. */
@@ -160,7 +161,7 @@ export class Session<S extends object, C extends object> {
       // A newer tab may have taken over before we heard who we are.
       clearTimeout(deaf); done();
       if (over) return;
-      if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game), client);
+      if (code === REPLACED) elsewhere(); else if (code === DOZED) dozed(); else void comeBack(roomOf(game), client);
     });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     clearTimeout(deaf); done();
@@ -203,6 +204,7 @@ export class Session<S extends object, C extends object> {
       this.onResume(() => room.send("law", {}));
     }
     keepDiary(room, round ?? roomOf(game), loadingWas());
+    if (round || visiting) { if (parent !== window) tellAround(); } else sayAwake(room);
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));

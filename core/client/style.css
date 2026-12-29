@@ -1,3 +1,4 @@
+@import "./tooltip.css";
 @import "./menu.css";
 :root {
   --bg: #0e1530e6; --line: #3b4a7d; --text: #eef2ff; --dim: #9fadd0; --accent: #ffc94d; color-scheme: dark;

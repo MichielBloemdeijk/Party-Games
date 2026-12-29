@@ -1,3 +1,4 @@
+import { urgency } from "../../../core/client/round-score.ts";
 import { audioState, speaker, volume } from "../../../core/client/audio.ts";
 import { heldByWall } from "../events.ts";
 import type { Rules, SkinId } from "../spec.ts";
@@ -248,7 +249,7 @@ export class BreachMusic {
   }
 
   /** Call every frame. */
-  update(skin: SkinId, mood: Mood | null, audible: boolean): void {
+  update(skin: SkinId, mood: Mood | null, audible: boolean, left = 0): void {
     const fresh = this.mood !== mood;
     if (fresh || this.skin !== skin) {
       this.quiet(mood ? 0.09 : 0.15);
@@ -267,7 +268,14 @@ export class BreachMusic {
       const n = notes[this.index], at = this.start + n.at;
       if (at > now + AHEAD) return;
       this.index++;
-      if (at >= now - 0.03) strike(this.out!, BANDS[skin].voices[n.voice], Math.max(at, now), n, LEVEL[mood]);
+      if (at < now - 0.03) continue;
+      const voices = BANDS[skin].voices, when = Math.max(at, now);
+      strike(this.out!, voices[n.voice], when, n, LEVEL[mood]);
+      // The drum answers itself before the cave falls. Then the bass doubles an octave up.
+      if ((mood === "last" || mood === "fight") && urgency(left)) {
+        if (n.voice === "drum") strike(this.out!, voices.drum, when + n.duration, { ...n, pitch: n.pitch + 7 }, 0.74);
+        if (n.voice === "bass" && urgency(left) === 2) strike(this.out!, voices.extra, when, { ...n, pitch: n.pitch + 12, duration: Math.min(n.duration, 0.17) }, 1);
+      }
     }
   }
 

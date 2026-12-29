@@ -38,7 +38,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `roombots.ts`, `paths.ts` | How bots fight in rooms, and find their way |
 | `client/view.ts` | What is where on the screen, the camera, and what every event looks like |
 | `client/intro.ts` | What everybody sees before the first match |
-| `client/ko.ts`, `client/faces.ts`, `client/finale.ts` | The card of a knockout, the row of faces with points, the arrows at the edge of the screen, and the music and heartbeat at the end |
+| `client/ko.ts`, `client/faces.ts` | The card of a knockout, the row of faces with points and the arrows at the edge of the screen |
 | `client/themes.ts` | The six places: meadow, blossom, ice, lava, ruins and city |
 | `client/arena.ts`, `client/decor.ts` | The tiles: their shape, material, cracks, how they shake and fall, and what grows on them |
 | `client/rooms.ts` | The rooms of a building: which there are, the colour of their light, their lamps and numbers |
@@ -46,7 +46,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `client/props.ts`, `client/actor.ts` | Crates, barrels, bombs, the star and the crown, and the fighters with what they carry |
 | `client/juice.ts` | Shots, explosions, hits, rings, beams and pieces that fly around |
 | `client/select.ts` | Choose your fighter |
-| `client/hud.ts` | The game screen, on top of `core/client/game-hud.ts` |
+| `client/hud.ts` | The game screen uses `core/client/game-hud.ts`. The shared [countdown tune](../../docs/screen.md#music-against-the-clock) starts with double points in KO Race and Team KO Race, or in the last 30 seconds of other timed modes |
 | `client/touch.ts` | Controls for phones and tablets |
 
 ## Tuning the brawl

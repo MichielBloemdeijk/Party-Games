@@ -91,6 +91,10 @@ Fire leaves a mark that stays until the next round: `const burnt = new Scorch(ro
 ## One draw call for a character: `weld.ts`
 `weld(rig, kind)` melts body, helmet, hat, cape and eyes into one mesh with cloth, gloss and seams. Its shadow comes from a rough copy, and `simple(true)` uses fewer corners on a small screen. `lighter(geo, small)` does the same for a model that is there many times. With `own: color` the lower half of a hat gets the colour of the player.
 
+The lights on the glass follow the curve of each helmet. `ModernBody.pose` picks an expression for a hit, a fall or a cheer. Set `expression` on a pose to tell a different story. A game with its own animation mixer can call `body.face.update(dt, "wink")` instead. The available expressions are in `face.ts`. After welding, only the part of the mesh with the lights changes. This works on Low too.
+
+In the lobby, a wave gets a wink, a bump a surprised look and a short frown. On the podium the winner gets stars in their eyes. These movements stay in the picture and leave the rules alone.
+
 Make `through.visible` true and a character shows as one flat colour where something solid stands in front of it. In a minigame that happens by itself. A stage where hiding is the game sets `outlines = false`.
 
 ## Good to know

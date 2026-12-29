@@ -4,7 +4,7 @@ import type { News } from "../campaign.ts";
 import { GUESTS, HONOURS, MOTIONS, PLANS, RANKS, WONDERS, fleetName } from "../deck.ts";
 import { planetName } from "../spec.ts";
 import { aimCard, aimsOf, nth, star } from "./aim.ts";
-import { art, chips, dot, goods, tile } from "./cards.ts";
+import { art, chips, dot, goods, tile, tip } from "./cards.ts";
 import { icon } from "./icons.ts";
 import type { Context } from "./hud.ts";
 
@@ -71,7 +71,7 @@ export function report(x: Context): Node[] {
     }
   }
   const sorted = (list: [number, Node][]) => [...list].sort((a, b) => b[0] - a[0]).map(([, n]) => n), places = [...last.places].sort((a, b) => a.place - b.place), my = places.find((p) => p.id === me), gain = war.news.find((n) => n.k === "gain" && n.side === side);
-  const table = el("div", { className: "podium-row" }, ...places.slice(0, 12).map((p) => { const s = x.c.sideOf(p.id), e = el("i", { className: p.id === me ? "me" : "" }, String(p.place)); e.style.setProperty("--who", colors[s]); e.dataset.tip = `${p.id === me ? "You" : seen.people[p.id]?.name}|${nth(p.place)}`; return e; }));
+  const table = el("div", { className: "podium-row" }, ...places.slice(0, 12).map((p) => { const s = x.c.sideOf(p.id), e = el("i", { className: p.id === me ? "me" : "" }, String(p.place)); e.style.setProperty("--who", colors[s]); return tip(e, p.id === me ? "You" : seen.people[p.id]?.name ?? "Player", nth(p.place)); }));
   return [
     ...aims.slice(0, 2).map((a) => aimCard(a, seen, art(war.planets[a.planet].great && x.c.done(a.planet) ? war.planets[a.planet].great! : a.how === "lost" && war.planets[a.planet].guest ? war.planets[a.planet].guest! : kind(a.planet)), name)),
     el("div", { className: "result-head" }, el("i", { className: `rosette${my && my.place === 1 ? " gold" : my && my.place <= Math.ceil(places.length / 3) ? " silver" : ""}` }, my ? String(my.place) : icon("star")), el("div", {}, el("small", {}, gameIcon(last.game), last.dice ? "Luck decided" : gameName(last.game)), el("b", {}, my ? `${nth(my.place)} of ${places.length}` : "This happened")), table),

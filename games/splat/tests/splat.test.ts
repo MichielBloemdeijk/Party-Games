@@ -134,6 +134,54 @@ describe("starting and coming back", () => {
   });
 });
 
+describe("breakable scenery", () => {
+  const glass = lane("....wWw...");
+  test("one hit breaks a pane at the crossing point and carries on to the player behind", () => {
+    const { sim, fx, put, run } = setup(glass, "a", "b");
+    put("a", 1.2, -3); put("b", 1.2, 3);
+    const fire = () => sim.shoot("a", "marker", sim.content.weapons.marker, 1.2, -3, 1.4, Math.PI / 2, 0, 0);
+    fire(); run(0.2); fire(); run(0.2);
+    expect(sim.state.broken).toHaveLength(1);
+    expect(sim.state.broken[0]).toMatchObject({ cell: 25, side: 1, u: expect.closeTo(0.2, 3) });
+    expect(fx.filter((e) => e.k === "hit" && e.id === "b")).toHaveLength(2);
+    expect(sim.state.players.get("a")!.painted).toBe(0);
+    sim.startMatch(); expect(sim.state.broken).toHaveLength(0);
+  });
+  test("the sill, a post and a player on this side keep the pane intact", () => {
+    const { sim, put, run } = setup(glass, "a", "b");
+    put("a", 1, -3); put("b", 1, -1.5);
+    for (const [x, z] of [[1, 1.5], [1.5, 0.7], [1.85, 1.5]]) sim.shoot("a", "longshot", sim.content.weapons.longshot, x, -3, z, Math.PI / 2, 0, 0);
+    run(0.15); expect(sim.state.broken).toHaveLength(0);
+  });
+  test("a throw through a sideways pane breaks it before the fuse runs out", () => {
+    const { sim, put, run } = setup(["..........", ".....w....", ".....W....", ".....w....", ".........."], "a");
+    put("a", 4, 0, 0, Math.PI);
+    run(0.25, { a: { b: true, pitch: -0.1 } });
+    expect(sim.state.bombs.size).toBe(1);
+    expect(sim.state.broken[0]).toMatchObject({ cell: 25, side: 2 });
+  });
+  test("a blast can reach the pane through open air only", () => {
+    const { sim } = setup(["..........", ".....w....", "....wWw...", "..........", ".........."]);
+    const blast = (y: number) => sim.explode(1, y, 1.4, "grenade", sim.content.weapons.grenade, "");
+    blast(-3); expect(sim.state.broken).toHaveLength(0);
+    blast(3); expect(sim.state.broken).toHaveLength(1);
+  });
+  test("a blast takes one exposed board and the crate shields the one behind it", () => {
+    const { sim } = setup(lane(".....xx..."));
+    sim.explode(-1, 0, 0.5, "grenade", sim.content.weapons.grenade, "");
+    expect(sim.state.broken).toHaveLength(1);
+    expect(sim.state.broken[0]).toMatchObject({ cell: 25, side: 2 });
+  });
+  test("crates shed only the boards hit, once per side, and keep stopping shots", () => {
+    const { sim, fx, run } = setup(lane(".....x...."));
+    const fire = (x: number, h: number) => sim.shoot("a", "longshot", sim.content.weapons.longshot, x, 0, h, x > 1 ? Math.PI : 0, 0, 0);
+    fire(4, 0.94); run(0.1); expect(sim.state.broken).toHaveLength(0);
+    fire(4, 0.55); fire(4, 0.55); fire(-4, 0.55); run(0.1);
+    expect(sim.state.broken.map((b) => b.side)).toEqual([0, 2]);
+    expect(fx.filter((f) => f.k === "splat")).toHaveLength(4);
+  });
+});
+
 describe("paint", () => {
   test("hits a player, helmets hurt more, and enough paint takes you out", () => {
     const g = setup(FLAT, "a", "b"); g.put("a", -4, 0); g.put("b", 4, 0);

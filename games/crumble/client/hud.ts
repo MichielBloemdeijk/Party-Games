@@ -13,7 +13,6 @@ import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { isFinale, racePlace, teamPlaces, warnEdge } from "../stakes.ts";
 import { Arrows, Score, boxOf, type Standing } from "./faces.ts";
-import { Finale } from "./finale.ts";
 import { Intro } from "./intro.ts";
 import { Knockouts } from "./ko.ts";
 import type { ThemeId } from "./themes.ts";
@@ -40,7 +39,7 @@ export class Hud {
   private hurt = document.getElementById("hurt")!; private plates = document.getElementById("plates")!;
 
   private totals = el("div", { className: "score team-score", hidden: true });
-  private kos = new Knockouts(); private score = new Score(); private arrows = new Arrows(); private music = new Finale(); private shown = 0; private saves = 0;
+  private kos = new Knockouts(); private score = new Score(); private arrows = new Arrows(); private shown = 0; private saves = 0;
 
   private intro: Intro;
   private rescue = el("div", { className: "rescue", hidden: true });
@@ -112,12 +111,13 @@ export class Hud {
     card.interactive = own; if (this.intro.named) this.heads.delete(me);
     this.kit.update({
       phase: view.finishing && state.phase === "results" ? "playing" : picking ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
+      music: mode.winBy !== "none" && { theme: "drive", from: mode.finale || 30 },
       line: !live ? "" : self?.ghost ? this.haunts < FIRST || this.booed ? "" : (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
       winner: state.phase === "results" && (teams || state.winner === "Draw") ? state.winner.split(" wins")[0] : undefined, ...series(state, mode, TEAM_NAMES),
       badge: (id) => { const p = state.players.get(id); if (p?.ghost && id === me) return "You"; return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
     view.free = taught && !picking ? this.kit.free : null;
-    this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt, mode.winBy === "last" && !mode.respawn); this.music.update(live && left !== null && mode.finale > 0 && left <= mode.finale ? left : null);
+    this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt, mode.winBy === "last" && !mode.respawn);
     this.arrows.update(this.people, me, live, touch ? 4 : 6, (id) => { const p = state.players.get(id), a = view.spot(id); if (!p?.alive || p.fall > 0 || !a || view.hidden.has(id)) return null; const at = view.toScreen(a.x, 0.9, a.y), o = view.spot(me); return { x: at.x, y: at.y, far: o ? Math.hypot(a.x - o.x, a.y - o.y) : 0 }; }, dt);
     this.versus(state, teams && live ? mode.teams : 0, byKos);
     if (touch) { const b = document.querySelectorAll<HTMLElement>("#touch .act"); if (actions[1].label) this.kit.dress(b[0], actions[1].label, actions[1].sign); this.kit.dress(b[1], "Wall", "cover"); this.kit.dress(b[2], actions[3].label, actions[3].sign); }

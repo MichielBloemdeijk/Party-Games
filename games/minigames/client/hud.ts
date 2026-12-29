@@ -7,6 +7,7 @@ import { LIT } from "../rules/rocket.ts";
 import type { Fx, PartyState } from "../schema.ts";
 import type { Content, MiniId } from "../spec.ts";
 import { Ghost } from "./ghost.ts";
+import { musicLeft, themes } from "./music.ts";
 import { RoundClock } from "./time.ts";
 import type { View } from "./view.ts";
 
@@ -101,9 +102,10 @@ export class Hud {
       { label: labels[0], key: "Space", how: how[0], ready: ready[0], down: down("a") },
       { label: labels[1], key: "Shift", how: how[1], ready: ready[1], down: down("b") },
     ];
+    const clock = this.clock.remaining(state, content) ?? null;
     this.kit.update({
       phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
-      clock: this.clock.remaining(state, content) ?? null,
+      clock, music: live && { theme: themes[game], left: musicLeft(game, state, content, clock) },
       line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
       badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },
     }, dt);

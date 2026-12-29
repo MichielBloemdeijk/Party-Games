@@ -43,7 +43,7 @@ function steady(b: HTMLButtonElement, does: (again: boolean) => void): HTMLButto
 }
 const TILT = new THREE.Quaternion();
 const swap = (v: THREE.Vector3): Vec => [v.x, v.z, v.y];
-const button = (text: string, onclick: () => void, title = "") => { const b = el("button", { onclick: () => { onclick(); b.blur(); }, title, ariaLabel: title || text }, text); return b; };
+const button = (text: string, onclick: () => void, title = "") => { const b = el("button", { onclick: () => { onclick(); b.blur(); }, tip: title, ariaLabel: title || text }, text); return b; };
 
 /** Everything that you hold in your hand to build: stickers, new pieces and pieces that you change. */
 export class Tools implements Hands, Pop {
@@ -550,10 +550,10 @@ export class Tools implements Hands, Pop {
     const fresh = this.key.split(",")[0] !== this.mode || !this.tray.children.length;
     this.key = key;
     this.tray.classList.toggle("covered", !!page);
-    const b = (name: string, title: string, does: () => void, on = false) => { const q = el("button", { title, ariaLabel: title, className: `r${on ? " on" : ""}`, onclick: () => { tick(700); does(); q.blur(); } }, icon(name)); return q; };
-    const t = (name: string, title: string, does: (again: boolean) => void) => steady(el("button", { title, ariaLabel: title, className: "r" }, icon(name)), does);
+    const b = (name: string, title: string, does: () => void, on = false) => { const q = el("button", { tip: title, ariaLabel: title, className: `r${on ? " on" : ""}`, onclick: () => { tick(700); does(); q.blur(); } }, icon(name)); return q; };
+    const t = (name: string, title: string, does: (again: boolean) => void) => steady(el("button", { tip: { name: title, repeat: true }, ariaLabel: title, className: "r" }, icon(name)), does);
     const word = (label: string, does: () => void, on = false) => { const q = button(label, () => { tick(700); does(); }); q.classList.toggle("on", on); return q; };
-    const pic = (node: Node, title: string, does: () => void) => { const q = el("button", { className: "r pick", title, ariaLabel: title, onclick: () => { does(); q.blur(); } }, node); return q; };
+    const pic = (node: Node, title: string, does: () => void) => { const q = el("button", { className: "r pick", tip: title, ariaLabel: title, onclick: () => { does(); q.blur(); } }, node); return q; };
     const undo = b("undo", "Undo", () => this.undo()), done = (does: () => void) => { const q = b("ok", "Done", does); q.classList.add("go"); return q; }, say = (text: string) => el("p", {}, text), row = (...k: Node[]) => el("div", { className: "row" }, ...k);
     // On a phone: what you need all the time, with a word below it. The rest waits behind a button.
     const w = (word: string, q: HTMLElement) => el("label", { className: "w" }, q, el("small", {}, word)), more = () => w(this.more ? "Less" : "More", b(this.more ? "up" : "down", this.more ? "Less" : "More", () => { this.more = !this.more; this.key = `${this.mode},`; }, this.more)), rest = (...k: Node[]) => (this.more && k.length ? [row(...k)] : []);

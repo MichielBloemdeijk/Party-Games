@@ -1,3 +1,4 @@
+import type { BrokenPact } from "../../core/shared/result.ts";
 import type { FinaleState } from "./finale.ts";
 import { STEP, gameAwards, handOut, some, times, type Prize, type Story as AnyStory } from "../../core/shared/story.ts";
 
@@ -9,6 +10,8 @@ export interface Counts { laws: number; taken: number; lost: number; broken: num
 export interface Story extends AnyStory<keyof Counts> {
   /** Planets of every side: at the start, and after every turn. */
   planets: number[][];
+  /** Absent in older saves and while every promise has been kept. */
+  betrayals?: BrokenPact[];
 }
 const none = (): Counts => ({ laws: 0, taken: 0, lost: 0, broken: 0, gave: 0, traded: 0, sent: 0, falls: 0, away: 0, slow: 0, picks: 0, learned: 0, wonders: 0, beaten: 0 });
 export const newStory = (ids: string[]): Story => ({ ids: [...ids], counts: ids.map(none), games: [], planets: [], stars: [], crowns: [], acts: [], hoard: [] });

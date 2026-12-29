@@ -11,7 +11,8 @@ export const stillOf = (game: string, kind: "rounds" | "places", id: string): st
 type GameCard = Omit<(typeof infos)[string], "tables"> & { href: string; /** Where friends find it, without anything that is only for you. */ path: string; image: string; /** It is another room of the game before it. */ table?: boolean };
 function address(id: string, table = ""): string {
   const q = new URLSearchParams(location.search);
-  q.delete("table");
+  // These say something about the game you are in, and not about the next one.
+  q.delete("table"); q.delete("play");
   if (table) q.set("table", table);
   return `/${id}${q.size ? `?${q}` : ""}`;
 }
@@ -21,6 +22,11 @@ export const GAMES: Record<string, GameCard> = Object.fromEntries(Object.entries
   // The picture of a table has its name.
   return [[id, { ...info, href: address(id), path: `/${id}`, image: image("cover") }], ...Object.entries(tables).map(([t, about]) => [`${id}-${t}`, { ...info, main: false, rounds: undefined, table: true, ...about, href: address(id, t), path: `/${id}?table=${t}`, image: image(t) }])] as [string, GameCard][];
 }));
+
+/** These have a large button of their own in the main menu. */
+export const OWN = ["party", "war", "ship"];
+/** The big games that you can play by themselves. In the main menu each has a machine, and the little games take their turn on those. */
+export const MACHINES = Object.keys(GAMES).filter((id) => !OWN.includes(id) && !GAMES[id].hidden && !GAMES[id].collection);
 
 /** The picture of a round like "crumble/korace". */
 export const roundImage = (game: string): string => { const [id, mode] = game.split("/"); return stillOf(id, "rounds", mode) ?? GAMES[id]?.image ?? ""; };
