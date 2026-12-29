@@ -29,7 +29,7 @@ export interface Driver {
   kind: BodyName; roll: number; was: number; pull: number; lean: Spring; dive: Spring; rise: Spring; hop: number; turned: number; look: number;
   /** Seconds left of being happy, of pulling the horn, of a thumb up and of a fist. */
   happy: number; hoot: number; thumb: number; fist: number;
-  /** Pulled aside by a rope, -1 to 1, and whether it was boosting. */ pulled: number; burnt: boolean; brake: number; seen: Spot; far: number;
+  /** Pulled aside by a rope, -1 to 1. */ pulled: number; brake: number; seen: Spot; far: number;
   /** Where the cabin is, for smoke, lamps and names. */ cab: THREE.Matrix4;
 }
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), T = new THREE.Matrix4(), U = new THREE.Matrix4();
@@ -125,14 +125,14 @@ export class Trucks {
       d.roll += (s.v * dt) / WHEEL; d.seen = s; d.happy = Math.max(0, d.happy - dt); d.hoot = Math.max(0, d.hoot - dt); d.thumb = Math.max(0, d.thumb - dt); d.fist = Math.max(0, d.fist - dt);
       // A rope between two trucks pulls both of them over.
       const other = p.thief ? p.thief : p.tug > 0 && !p.trailer ? p.what : "", o = other ? this.drivers.get(other)?.seen : undefined, hard = p.thief ? state.players.get(p.thief)?.tug ?? 0 : p.tug, aside = o ? Math.sign((o.y - s.y) * Math.cos(s.dir) - (o.x - s.x) * Math.sin(s.dir)) * (0.35 + 0.65 * hard) : 0;
-      d.pulled += (aside - d.pulled) * (1 - Math.exp(-dt * 9)); if (p.burn && !d.burnt) { d.dive.v += 2.6; d.rise.v += 1.2; } d.burnt = p.burn;
+      d.pulled += (aside - d.pulled) * (1 - Math.exp(-dt * 9)); 
       const pull = Math.max(-30, Math.min(30, (s.v - d.was) / Math.max(dt, 1e-3))); d.was = s.v; d.pull += (pull - d.pull) * (1 - Math.exp(-dt * 12));
       d.brake += ((d.pull < -3.5 && s.v > 0.3) || Math.abs(s.v) < 0.25 ? 1 - d.brake : -d.brake) * Math.min(1, dt * 16);
       d.far = Math.hypot(s.x - Fleet.eye.x, s.y - Fleet.eye.z);
       if (!seen(s.x, s.y, 16)) { d.who.body.obj.visible = false; continue; }
       // Heavy things lean outwards, dive when they brake and sit down when they pull up. The cabin does it later and more than the frame.
       const G = C.ground(s.x, s.y), bad = rough(G, C) ? Math.min(1, Math.abs(s.v) / 12) : 0, turn = Math.max(-1.3, Math.min(1.3, (p.yaw * s.v) / 15)), stun = p.stun > 0 ? Math.sin(this.t * 38) * 0.05 : 0, idle = Math.sin(this.t * 34 + s.x) * (Math.abs(s.v) < 1 ? 0.006 : 0.002);
-      d.lean.to(-turn * 0.15 * soft + d.pulled * (0.13 + Math.sin(this.t * 41) * 0.03) + bad * Math.sin(d.roll * 1.7) * 0.05 * soft, dt); d.dive.to(Math.max(-0.13, Math.min(0.15, d.pull * 0.0112 * soft + (p.burn ? 0.05 : 0))) + bad * Math.sin(d.roll * 2.3 + 1) * 0.02, dt); d.rise.to(bad * Math.sin(d.roll * 3.1) * 0.09, dt);
+      d.lean.to(-turn * 0.15 * soft + d.pulled * (0.13 + Math.sin(this.t * 41) * 0.03) + bad * Math.sin(d.roll * 1.7) * 0.05 * soft, dt); d.dive.to(Math.max(-0.13, Math.min(0.17, d.pull * 0.0112 * soft + (p.burn ? 0.075 : 0))) + bad * Math.sin(d.roll * 2.3 + 1) * 0.02, dt); d.rise.to(bad * Math.sin(d.roll * 3.1) * 0.09, dt);
       const at = this.stand(M, C, s.x, s.y, s.dir, FRONT, 0.3, d.lean.x * 0.35 + stun, d.dive.x * 0.4, 0), color = colorOf(p), hazard = p.thief || p.stun > 0 ? blink : 0, slow = Math.abs(s.v) < 14 && Math.abs(s.steer) > 0.5 ? blink : 0;
       const lit: Lit = [0.3 + d.brake * 1.1, Math.max(hazard, s.steer < 0 ? slow : 0), Math.max(hazard, s.steer > 0 ? slow : 0), head * (p.burn ? 1.6 : 1), s.v < -0.3 ? 1.2 : 0];
       U.copy(at); this.under.put(U, color, lit);
@@ -220,7 +220,7 @@ export class Trucks {
     if (was?.key === key) { was.kind = kind; return was; }
     if (was) this.drop(was);
     const who = new Person(colorOf(p), skin);
-    const d: Driver = { key, who, kind, roll: was?.roll ?? 0, was: s.v, pull: 0, lean: new Spring(62, 5.6), dive: new Spring(56, 5), rise: new Spring(190, 11), hop: 0, turned: 0, look: 0, happy: 0, hoot: 0, thumb: 0, fist: 0, pulled: 0, burnt: false, brake: 1, seen: s, far: 0, cab: new THREE.Matrix4() };
+    const d: Driver = { key, who, kind, roll: was?.roll ?? 0, was: s.v, pull: 0, lean: new Spring(62, 5.6), dive: new Spring(56, 5), rise: new Spring(190, 11), hop: 0, turned: 0, look: 0, happy: 0, hoot: 0, thumb: 0, fist: 0, pulled: 0, brake: 1, seen: s, far: 0, cab: new THREE.Matrix4() };
     this.drivers.set(id, d); this.obj.add(who.body.obj);
     return d;
   }

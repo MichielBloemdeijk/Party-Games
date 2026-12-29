@@ -9,6 +9,7 @@ import type { Content } from "../spec.ts";
 import { Arrivals } from "./arrive.ts";
 import { Beams } from "./beams.ts";
 import { BODIES } from "./bodies.ts";
+import { Boosts, CROUCH } from "./boost.ts";
 import { Debris } from "./debris.ts";
 import { Many } from "./shapes.ts";
 import { say } from "./sounds.ts";
@@ -25,7 +26,7 @@ interface Mark { x: number; y: number; h: number; a: number; long: number; slope
 const LIFT = software ? 0.45 : 0, SMALL = software ? 0.62 : 1;
 /** Everything around the trucks that is gone in a moment: light on the road, smoke, dust, sparks, water, black lines from tyres, and what falls off. */
 export class Show {
-  private soon: { at: number; go: () => void }[] = []; private ropes = new Ropes(); private wanted = new Wanted();
+  private soon: { at: number; go: () => void }[] = []; private ropes = new Ropes(); private wanted = new Wanted(); private boosts = new Boosts(); private hot = new Set<string>();
   readonly beams = new Beams(); readonly debris: Debris; readonly arrivals: Arrivals; private splat = new Splat();
   private puff = 0; private smoke = new Map<string, number>(); private t = 0;
   /** 0 is day and 1 is dark, and how wet it is. Set by the view, because dark comes slowly. */ night = 0; wet = 0;
@@ -34,14 +35,26 @@ export class Show {
   /** One real lamp, for your own truck: it makes bumps, trees and trailers come out of the dark. Not with low graphics. */
   private spot: THREE.SpotLight | null = null;
   constructor(scene: THREE.Scene, private camera: THREE.Camera, private fx: Effects, private feel: Feel, readonly trucks: Trucks) {
-    this.arrivals = new Arrivals(trucks); scene.add(this.arrivals.obj, this.ropes.obj, this.wanted.obj); this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
+    this.arrivals = new Arrivals(trucks); scene.add(this.arrivals.obj, this.ropes.obj, this.wanted.obj, this.boosts.obj); this.debris = new Debris(fx); this.lines.mesh.renderOrder = 1; scene.add(this.beams.obj, this.debris.obj, this.lines.mesh); trucks.camera = camera;
     if (!software) { this.spot = new THREE.SpotLight("#fff0c8", 0, 75, 0.52, 0.75, 1.1); scene.add(this.spot, this.spot.target); }
     trucks.loads.onLoss = (looks, color, n, at, m) => this.loss(looks, color, n, at, m.v);
   }
 
   update(state: TruckState, content: Content, C: Country, pos: (id: string, p: Player) => Spot, me: string, dt: number): void {
-    void content; void pos; this.t += dt; for (let i = this.soon.length - 1; i >= 0; i--) if (this.t >= this.soon[i].at) this.soon.splice(i, 1)[0].go(); this.ropes.update(state, C, this.trucks, me, dt); this.wanted.update(state, C, this.trucks, me, dt); this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
+    void content; void pos; this.t += dt; for (let i = this.soon.length - 1; i >= 0; i--) if (this.t >= this.soon[i].at) this.soon.splice(i, 1)[0].go(); this.ropes.update(state, C, this.trucks, me, dt); this.wanted.update(state, C, this.trucks, me, dt); this.boost(state, C, me); this.boosts.update(state, this.trucks, this.camera, me, dt); this.beam(state, C, me); this.dust(state, C, me, dt); this.tyres(state, C, dt); this.debris.update(C, dt);
     if (state.phase === "lobby") { this.debris.clear(); this.arrivals.clear(); }
+  }
+
+  /** The moment somebody pushes the button: down first, and then the nose goes up and everything behind it flies away. */
+  private boost(state: TruckState, C: Country, me: string): void {
+    for (const [id, p] of state.players) {
+      if (!p.burn || !p.inGame) { this.hot.delete(id); continue; } if (this.hot.has(id)) continue; this.hot.add(id);
+      const d = this.trucks.drivers.get(id); if (!d || d.far > 130) continue; d.dive.v -= 1.5; d.rise.v -= 1.6;
+      this.soon.push({ at: this.t + CROUCH, go: () => {
+        const s = d.seen, h = C.height(s.x, s.y); d.dive.v += 3.4; d.rise.v += 2.6; this.trucks.jolt(id, 2.4);
+        this.fx.ring(s.x, s.y, 6, "#fff1d6", 0.35, h + 0.25); this.fx.dust(s.x - Math.cos(s.dir), s.y - Math.sin(s.dir), software ? 3 : 8, { y: h + LIFT, size: 1.3 * SMALL, a: s.dir + Math.PI, cone: 1.2, speed: 6 }); if (id === me) this.fx.shake(0.16);
+      } });
+    }
   }
 
   /** The light of the headlamps on the road, for everybody, and red light behind whoever brakes. */
@@ -81,7 +94,7 @@ export class Show {
         wait = 0.42; const both = d.kind !== "tusk" && d.kind !== "loaf", hard = d.pull > 1.2;
         for (const side of both ? [1, -1] : [1]) {
           V.set(B.pipe[0], B.pipe[1], B.pipe[2] * side).applyMatrix4(d.cab);
-          if (s.burn) { F.smoke(V.x, V.y + 0.3, V.z, 2, "#ff8a2a", { speed: 1.5, up: 9, size: 0.56 * big, life: 0.34, glow: 2 }); F.sparks(V.x, V.y, V.z, 2, "#ffb347", { speed: 3, up: 7, size: 0.07 }); }
+          if (s.burn) F.sparks(V.x - c * 2, V.y + 0.8, V.z - z * 2, 2, "#ffb347", { speed: 4, up: 4, size: 0.07 });
           // Your own is thin and goes backwards, because the road is behind it. With low graphics a cloud is a disc, so it has to be small.
           else F.smoke(V.x, V.y + 0.2, V.z, 1, d.kind === "loaf" ? "#f2eef8" : hard ? (mine ? "#6a6274" : "#4d4656") : "#b9b2c2", { speed: mine ? 3.5 : 0.8, a, cone: 0.7, up: hard ? (mine ? 2.6 : 4) : 2, size: (hard ? 0.62 : 0.36) * big * (mine ? 0.6 : 1) * SMALL, life: mine ? 0.45 : hard ? 0.9 : 0.7, alpha: (hard ? (mine ? 0.3 : 0.55) : mine ? 0.2 : 0.34) * (software ? 0.5 : 1), gravity: -1 });
         }

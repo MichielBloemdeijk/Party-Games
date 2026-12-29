@@ -13,7 +13,7 @@ export class ChaseCamera {
   above = 0;
   /** The door that you back up to, and how much of its roof is open, 0 to 1. */ readonly door = { x: 0, y: 0, h: 0, k: 0 };
   /** 1 while it looks at your load going in. */ private show = 0;
-  private yaw = 0; private back = 11; private high = 5; private wide = 62;
+  private yaw = 0; private back = 11; private high = 5; private wide = 62; /** 1 when a boost begins, and then less and less. */ private kick = 0; private burnt = false;
   private at = new THREE.Vector3(); private to = new THREE.Vector3(); private fresh = true;
   /** Which side it looks past a tall load, -1 to 1, and which one it wants. */ private past = 0; private pick = -1;
   private reverse = 0; private bay = 0; private bayYaw = 0; private was = 0; private pull = 0; private tilt = 0; private lift = 0; private close = 1; private ahead = 0;
@@ -42,9 +42,10 @@ export class ChaseCamera {
     const bx = Math.cos(this.yaw), bz = Math.sin(this.yaw), big = o.tow || stay || this.parked.some((t) => { const q = { x: t.x - Math.cos(t.a) * 5, y: t.y - Math.sin(t.a) * 5 }, dx = q.x - s.x, dy = q.y - s.y, back = -(dx * bx + dy * bz); return back > -2 && back < 17 && Math.abs(dy * bx - dx * bz) < 5; });
     if (this.fresh) { this.was = s.v; this.pull = this.tilt = this.lift = 0; this.close = 1; }
     this.pull += (Math.max(-14, Math.min(14, (s.v - this.was) / Math.max(dt, 0.004))) - this.pull) * ease(dt, 5); this.was = s.v;
-    const fast = Math.max(0, s.v) / 27, far = (big ? 17.5 : 11) * o.near * (1 + (tall - 1) * 0.55) + fast * 2.2 + this.pull * 0.13, up = (big ? 9.2 : 5.4) * o.near * (1 + (tall - 1) * 0.5);
+    const fast = Math.max(0, s.v) / 27, far = (big ? 17.5 : 11) * o.near * (1 + (tall - 1) * 0.55) + fast * 2.2 + this.pull * 0.13 + (s.burn ? 1.5 : 0), up = (big ? 9.2 : 5.4) * o.near * (1 + (tall - 1) * 0.5);
     if (this.fresh) { this.back = far; this.high = up; }
-    this.back += (far - this.back) * ease(dt, 2.5); this.high += (up - this.high) * ease(dt, 2.5);
+    if (s.burn && !this.burnt) this.kick = 1; this.burnt = s.burn; this.kick = Math.max(0, this.kick - dt / 0.45);
+    this.back += (far - this.back) * ease(dt, s.burn ? 5 : 2.5); this.high += (up - this.high) * ease(dt, 2.5);
     const c = Math.cos(this.yaw), z = Math.sin(this.yaw), A = this.above, mid = boxAt(s, -5), dock = P && this.bay > 0.02 ? C.depots[P.depot].docks[P.n] : null, k = dock ? this.bay * 0.3 : 0;
     // From above it is about the trailer and the place where it goes.
     const lx = s.x + c * (6 + fast * 5), ly = s.y + z * (6 + fast * 5), // Upright, and on a small screen, the plates are above, so everything moves down a bit.
@@ -81,8 +82,8 @@ export class ChaseCamera {
     // It leans into a bend, a little.
     this.tilt += (Math.max(-0.045, Math.min(0.045, tame(aim - this.yaw) * 0.12)) * (1 - A) - this.tilt) * ease(dt, 4);
     camera.up.set(-Math.sin(this.yaw) * this.tilt, 1, Math.cos(this.yaw) * this.tilt); camera.lookAt(this.to);
-    const base = o.fov * (aspect < 1 ? 1.12 : 1) + (s.burn ? 9 : 0) + fast * 4;
-    this.wide += (base - this.wide) * ease(dt, 4);
+    const base = o.fov * (aspect < 1 ? 1.12 : 1) + (s.burn ? 9 + 5 * this.kick : 0) + fast * 4;
+    this.wide += (base - this.wide) * ease(dt, s.burn ? 13 : 2.6);
     if (Math.abs(camera.fov - this.wide) > 0.01) { camera.fov = this.wide; camera.updateProjectionMatrix(); }
   }
   /** Slowly around a place, for the lobby and the end. */

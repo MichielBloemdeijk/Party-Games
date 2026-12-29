@@ -94,7 +94,7 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `client/camera.ts` | Behind the truck, and above it in the yard of your load and when you go backwards |
 | `client/arrive.ts`, `dockhand.ts`, `purse.ts` | What happens when a load comes in: how it leaves the trailer, who shows you the way, and the money that flies to your name |
 | `client/rope.ts`, `wanted.ts` | The rope of a thief, and the light above what everybody wants |
-| `client/show.ts`, `debris.ts`, `splat.ts`, `beams.ts`, `coins.ts` | Dust, sparks and splashes, pieces of a load that bursts, what sticks to your windscreen, headlamps, and coins |
+| `client/show.ts`, `boost.ts`, `debris.ts`, `splat.ts`, `beams.ts`, `coins.ts` | Dust, sparks and splashes, flames and wind of a boost, pieces of a load that bursts, what sticks to your windscreen, headlamps, and coins |
 | `client/motor.ts`, `radio.ts`, `synth.ts` | Motors and the sounds around you, songs, and the instruments for them |
 | `client/glide.ts`, `steady.ts` | Keep other trucks smooth between two messages of the server, and your own when somebody bumps you |
 | `client/hud.ts` | The screen: what you carry, the gauge for parking, warnings and all words above the road |
