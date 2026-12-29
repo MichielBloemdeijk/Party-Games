@@ -50,6 +50,9 @@ const SIGNS: Record<string, Draw> = {
   noodles: plain("NOODLES", "#c21f3a", "#ffe9b0"), hotel: plain("HOTEL", "#1b2a6b", "#ffd98a"), arcade: plain("ARCADE", "#5a1fae", "#6dffea", undefined, { lean: 0.1 }), fish: plain("FRESH FISH", "#0e6f8f", "#ffffff"),
   tower: plain("HELTER SKELTER", "#ffcf3d", "#c2185b", undefined, { edge: "#fff6d0", size: 70 }), prizes: plain("PRIZES!", "#ff4fa0", "#fff6b0", undefined, { edge: "#8c1458" }), candy: plain("CANDY FLOSS", "#ff9ad5", "#7a1f6b"), ducks: plain("HOOK A DUCK", "#ffd23d", "#1668a8"),
   diner: plain("LAST DINER", "#12304a", "#ff6b8b", undefined, { lean: 0.08 }), charge: plain("CHARGE HERE", "#0f3d2e", "#8dffb8"), river: plain("DRY CREEK", "#7a3b1e", "#ffe6b8"), ferry: plain("NIGHT FERRY", "#f4f6ff", "#1d3f8f"),
+  bridge: plain("BRIDGE IS OPEN!", "#ffd23d", "#15182f", (g) => { for (let i = 0; i < 12; i++) for (const y of [0, 110]) poly(g, "#15182f", i * 48 - 10, y, i * 48 + 14, y, i * 48 + 2, y + 18, i * 48 - 22, y + 18); }, { size: 62 }),
+  // The side of a container: ribs of light and dark, in the colour of whoever paints it.
+  ribs: (g) => { for (let i = 0; i < 16; i++) { const x = i * 32; g.fillStyle = "#ffffff"; g.fillRect(x, 0, 12, H); g.fillStyle = "#8f8f9a"; g.fillRect(x + 12, 0, 5, H); g.fillStyle = "#c4c4cc"; g.fillRect(x + 17, 0, 10, H); g.fillStyle = "#e4e4ea"; g.fillRect(x + 27, 0, 5, H); } g.fillStyle = "#70707c"; g.fillRect(0, 0, W, 7); g.fillRect(0, H - 9, W, 9); },
 };
 /** Two or four small ones next to each other: how far it still is to the corner. */
 const SMALL: [string, Draw][] = [["150", (g) => number(g, "150")], ["100", (g) => number(g, "100")], ["50", (g) => number(g, "50")], ["blank", (g) => { g.fillStyle = "#fff"; g.fillRect(-20, -20, 200, 200); }]];

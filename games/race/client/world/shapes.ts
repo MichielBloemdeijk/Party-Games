@@ -1,4 +1,5 @@
 import type { Kit, Paint, V3 } from "./kit.ts";
+import { paper } from "./paper.ts";
 
 // Things that stand about, from a palm to a crane. Each is built where `kit.put` was called last.
 
@@ -21,7 +22,12 @@ export function mesa(k: Kit, rnd: () => number, x: number, y: number, z: number,
 }
 /** One stone. */
 export function stone(k: Kit, rnd: () => number, x: number, y: number, z: number, r: number, color: string): void { k.put(x, y, z, rnd() * 6.3); k.round(0, -r * 0.4, 0, [[r * 1.1, 0], [r, r * 0.6], [r * (0.5 + rnd() * 0.2), r * (1 + rnd() * 0.3)], [0, r * 1.25]], 6, { color, foot: 0.65 }, { smooth: false }); }
-export function container(k: Kit, x: number, y: number, z: number, turn: number, color: string): void { k.put(x, y, z, turn); k.box(0, 0, 0, 6.1, 2.5, 2.4, { color }); for (const e of [-1, 1]) { for (let i = 0; i < 6; i++) k.box(-2.5 + i, 0.2, e * 1.21, 0.4, 2.1, 0.1, { color, foot: 0.85 }); } k.box(0, 2.42, 0, 6.2, 0.14, 2.5, { color: "#20263f" }); }
+/** The ribs are in the picture and not in the shape: a harbour has hundreds of these. `top` is false when another one stands on it. */
+export function container(k: Kit, x: number, y: number, z: number, turn: number, color: string, top = true): void {
+  k.put(x, y, z, turn); const cell = paper().cells.ribs, half: readonly [number, number, number, number] = [cell[0], cell[1], cell[0] + (cell[2] - cell[0]) * 0.4, cell[3]], X = 3.05, Z = 1.2, H = 2.54;
+  k.quad([-X, 0, Z], [X, 0, Z], [X, H, Z], [-X, H, Z], { color, cell, foot: 0.8 }); k.quad([X, 0, -Z], [-X, 0, -Z], [-X, H, -Z], [X, H, -Z], { color, cell, foot: 0.8 }); k.quad([X, 0, Z], [X, 0, -Z], [X, H, -Z], [X, H, Z], { color, cell: half, foot: 0.8 }); k.quad([-X, 0, -Z], [-X, 0, Z], [-X, H, Z], [-X, H, -Z], { color, cell: half, foot: 0.8 });
+  if (top) k.quad([-X, H, Z], [X, H, Z], [X, H, -Z], [-X, H, -Z], { color, foot: 1 });
+}
 /** A crane on four legs with a long arm, for the ships. */
 export function crane(k: Kit, x: number, y: number, z: number, turn: number, color: string, arm = 34): void {
   k.put(x, y, z, turn); const c: Paint = { color }, w: Paint = { color: "#f1f3ff" }, H = 21;
@@ -40,7 +46,12 @@ export function ferry(k: Kit, x: number, y: number, z: number, turn: number, siz
   for (const [h, x0, x1, w] of [[6, -29, 14, 11.6], [9.2, -26, 9, 10.4], [12.4, -20, 3, 9]] as const) { k.box((x0 + x1) / 2, h, 0, x1 - x0, 3.1, w, { color: colors[1], foot: 0.86 }); for (const e of [-1, 1]) for (let i = x0 + 1.6; i < x1 - 1; i += 2.1) { const a: V3[] = [[i, h + 1, e * (w / 2 + 0.05)], [i + 1.3, h + 1, e * (w / 2 + 0.05)], [i + 1.3, h + 2.3, e * (w / 2 + 0.05)], [i, h + 2.3, e * (w / 2 + 0.05)]]; k.quad(...((e > 0 ? a : [a[1], a[0], a[3], a[2]]) as [V3, V3, V3, V3]), { color: "#ffdc94", glow: (i * 7) % 5 < 1.2 ? 0.3 : 1.9 }); } }
   k.quad([3.05, 13.3, 4], [3.05, 13.3, -4], [3.05, 14.8, -4], [3.05, 14.8, 4], { color: "#8fe0ff", glow: 1.4 }); k.round(-13, 15.5, 0, [[2.2, 0], [1.9, 2.4]], 12, { color: "#ff5a4a" }); k.round(-13, 17.9, 0, [[1.9, 0], [1.8, 1.2]], 12, { color: "#1a2040" }); k.pole(-1, 15.5, 0, 0.14, 6, { color: "#f4f6ff" }); k.ball(-1, 21.6, 0, 0.35, { color: "#ffffff", glow: 5 }, 1, 0);
 }
-export function boat(k: Kit, x: number, y: number, z: number, turn: number, color: string): void { k.put(x, y, z, turn); for (const e of [-1, 1]) { const f = (a: V3, b: V3, c: V3, d: V3, q: Paint) => (e > 0 ? k.quad(a, b, c, d, q) : k.quad(b, a, d, c, q)); f([-3.4, -0.3, e], [1.4, -0.3, e], [1.6, 1, e * 1.35], [-3.6, 1, e * 1.35], { color, foot: 0.6 }); f([1.4, -0.3, e], [3.4, -0.1, 0], [4.4, 1.4, 0], [1.6, 1, e * 1.35], { color, foot: 0.6 }); k.tri(...((e > 0 ? [[1.6, 0.98, e * 1.35], [4.4, 1.38, 0], [1.6, 0.98, 0]] : [[4.4, 1.38, 0], [1.6, 0.98, e * 1.35], [1.6, 0.98, 0]]) as [V3, V3, V3]), { color: "#d9b88a" }); } k.quad([-3.6, 0.9, 1.35], [1.6, 0.98, 1.35], [1.6, 0.98, -1.35], [-3.6, 0.9, -1.35], { color: "#d9b88a" }); k.quad([-3.6, 1, -1.35], [-3.6, 1, 1.35], [-3.4, -0.3, 1], [-3.4, -0.3, -1], { color }); k.box(-1.2, 0.9, 0, 2.2, 1.5, 1.8, { color: "#f4f6ff" }); k.quad([-0.08, 1.6, 0.7], [-0.08, 1.6, -0.7], [-0.08, 2.2, -0.7], [-0.08, 2.2, 0.7], { color: "#ffdc94", glow: 1.8 }); k.pole(-1.4, 2.4, 0, 0.06, 2.6, { color: "#e9ecff" }, 4); k.ball(-1.4, 5.1, 0, 0.14, { color: "#ffffff", glow: 4 }, 1, 0); }
+export function boat(k: Kit, x: number, y: number, z: number, turn: number, color: string, size = 1): void { k.put(x, y, z, turn, size); for (const e of [-1, 1]) { const f = (a: V3, b: V3, c: V3, d: V3, q: Paint) => (e > 0 ? k.quad(a, b, c, d, q) : k.quad(b, a, d, c, q)); f([-3.4, -0.3, e], [1.4, -0.3, e], [1.6, 1, e * 1.35], [-3.6, 1, e * 1.35], { color, foot: 0.6 }); f([1.4, -0.3, e], [3.4, -0.1, 0], [4.4, 1.4, 0], [1.6, 1, e * 1.35], { color, foot: 0.6 }); k.tri(...((e > 0 ? [[1.6, 0.98, e * 1.35], [4.4, 1.38, 0], [1.6, 0.98, 0]] : [[4.4, 1.38, 0], [1.6, 0.98, e * 1.35], [1.6, 0.98, 0]]) as [V3, V3, V3]), { color: "#d9b88a" }); } k.quad([-3.6, 0.9, 1.35], [1.6, 0.98, 1.35], [1.6, 0.98, -1.35], [-3.6, 0.9, -1.35], { color: "#d9b88a" }); k.quad([-3.6, 1, -1.35], [-3.6, 1, 1.35], [-3.4, -0.3, 1], [-3.4, -0.3, -1], { color }); k.box(-1.2, 0.9, 0, 2.2, 1.5, 1.8, { color: "#f4f6ff" }); k.quad([-0.08, 1.6, 0.7], [-0.08, 1.6, -0.7], [-0.08, 2.2, -0.7], [-0.08, 2.2, 0.7], { color: "#ffdc94", glow: 1.8 }); k.pole(-1.4, 2.4, 0, 0.06, 2.6, { color: "#e9ecff" }, 4); k.ball(-1.4, 5.1, 0, 0.14, { color: "#ffffff", glow: 4 }, 1, 0); }
+/** A sailing boat at anchor, with bulbs from its bow over the mast to its stern. */
+export function yacht(k: Kit, x: number, y: number, z: number, turn: number, color: string, bulbs: string[], size = 1.5): void {
+  boat(k, x, y, z, turn, color, size); const H = 10; k.pole(0.4, 0.8, 0, 0.09, H, { color: "#e9ecff" }, 5, 0.05); k.beam([0.4, 2.7, 0], [-3.4, 2.7, 0], 0.16, { color: "#e9ecff" }); k.beam([0.3, 2.95, 0], [-3.2, 2.95, 0], 0.4, { color: "#f4f6ff" });
+  for (const [a, n] of [[4.3, 7], [-3.6, 6]] as const) for (let i = 1; i < n; i++) { const t = i / n, px = 0.4 + (a - 0.4) * t, py = 0.8 + H * (1 - t) + 0.5 * t - Math.sin(t * Math.PI) * 0.5; k.round(px, py, 0, [[0, -0.13], [0.13, 0], [0, 0.13]], 4, { color: bulbs[i % bulbs.length], glow: 3.2 }); }
+}
 /** A round tent with stripes. */
 export function tent(k: Kit, x: number, y: number, z: number, r: number, a: string, b: string, flag = "#ffe14a"): void {
   k.put(x, y, z); const n = 16; k.round(0, 0, 0, [[r, 0], [r, r * 0.42]], n, (_, i) => ({ color: i % 2 ? a : b })); k.round(0, r * 0.42, 0, [[r * 1.12, 0], [r * 0.52, r * 0.42], [r * 0.12, r * 0.88], [0, r * 0.95]], n, (_, i) => ({ color: i % 2 ? a : b, foot: 0.86 })); k.round(0, r * 0.42 - r * 0.09, 0, [[r * 1.12, 0], [r * 1.12, r * 0.09]], n, (_, i) => ({ color: i % 2 ? b : a, glow: 0.35 }));

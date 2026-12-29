@@ -56,7 +56,10 @@ const SHADE = (style: number) => `
     // Cracks that somebody filled with tar.
     float cr = abs(nz(q * .043 + 7.).g - .5) + abs(nz(q * .17).r - .5) * .1; c = mix(c, c * .5, smoothstep(.012 + es * .05, .005, cr) * smoothstep(.5, .62, n.b + n.r * .3) * ${style ? "1." : ".7"});
     `}
-    ${style === 1 ? `float dust = smoothstep(.5, 1.05, abs(l) / half_ * .72 + (n.g - .5) * .9 + (m.r - .5) * .35 + .08); c = mix(c, sand * (.85 + .25 * m.g), dust * .8);` : ""}
+    ${style === 1 ? `// Sand that the wind blew in from the verge: tongues with a clear edge, never on the line where everybody drives.
+    float side_ = l > 0. ? 1. : -1., lane_ = side_ * 3.7 + 11., in_ = half_ - abs(l), blown = nz(vec2(s * .0135 + lane_, lane_)).r, long_ = nz(vec2(s * .052, lane_ * .7)).g, room_ = abs(vMore.x - side_ * half_) - 2.4;
+    float reach_ = min(smoothstep(.5, .78, blown) * (1.2 + 3.6 * long_) + (g.r - .5) * .35 + (t.b - .5) * .5, room_), dust = kind < .5 ? smoothstep(el, -el, in_ - reach_) * step(.3, reach_) : 0.;
+    vec3 heap = sand * (.9 + .16 * m.g) * (.93 + .12 * sin(l * 5.5 + s * 1.3 + m.r * 7.) * fade); heap *= mix(1., .8, smoothstep(.35, .0, reach_ - in_)); c = mix(c, heap, dust); c = mix(c, c * .72, (1. - dust) * smoothstep(.45, .0, in_ - reach_) * step(.3, reach_) * .6);` : ""}
     if (kind < .5) {
       // Rubber: two tracks on the ideal line, darker where everybody brakes and turns, with marks of tyres that slid.
       float off = l - vMore.x, tq = (abs(off) - .85) / .55, tr = exp(-tq * tq), wide = exp(-off * off / 9.), w = vMore.y, mark = smoothstep(.56, .7, nz(vec2(s * .0095, off * .62 + 3.)).r) * smoothstep(.45, .65, nz(vec2(s * .031, off * .2)).g);
@@ -133,8 +136,10 @@ export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THR
 }
 
 export interface Edge { /** Where walls stop because another road leaves there: for a sign. */ path: number; i: number; side: -1 | 1 }
+/** What a place wants different somewhere: no wall at all, or a low one that you can look over. */
+export interface Sides { skip?: (path: number, s: number, side: number) => boolean; low?: (path: number, s: number, side: number) => boolean }
 /** Walls, boards, fences, the sides of the road and what holds it up. `ground` is how high the land is there. */
-export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, z: number, y: number) => number, skip: (path: number, s: number, side: number) => boolean = () => false, bare: (s: number) => boolean = () => false): { fence: number[]; ends: Edge[] } {
+export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, z: number, y: number) => number, { skip = () => false, low: lower = () => false }: Sides = {}): { fence: number[]; ends: Edge[] } {
   const W = look.wall, D = look.deck, P = paper(), fence: number[] = [], ends: Edge[] = [], cap: Paint = { color: W.cap, foot: 1 }, side_: Paint = { color: D.color, foot: 0.6 }, back: Paint = { color: W.back }, base: Paint = { color: W.color, foot: 0.7 }, strip: Paint | null = W.strip ? { color: W.strip, glow: 2.2, foot: 1 } : null;
   t.paths.forEach((p, number) => {
     const count = p.closed ? p.n : p.n - 1, sink = number ? 0.035 : 0;
@@ -160,7 +165,7 @@ export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, 
           if (gap[i] === 2) { const s: Paint = { color: "#ffd23d", glow: 1.7 }; if (i % 2) { kit.quad(...((side > 0 ? [o(a, 0.02), o(a2, 0.02), o(b2, 0.02), o(b, 0.02)] : [o(b, 0.02), o(b2, 0.02), o(a2, 0.02), o(a, 0.02)]) as [V3, V3, V3, V3]), s); } }
           continue;
         }
-        const n = i >> 2, u = (i & 3) / 4, turn = arrows[i] === side, board = turn || (W.boards > 0 && ((n * 7 + number * 3 + (side > 0 ? 5 : 0)) % 10) / 10 < W.boards), H = turn ? Math.max(W.tall, 1.35) : W.tall;
+        const n = i >> 2, u = (i & 3) / 4, turn = arrows[i] === side, small = !turn && lower(number, i * p.step, side), board = !small && (turn || W.boards > 0 && ((n * 7 + number * 3 + (side > 0 ? 5 : 0)) % 10) / 10 < W.boards), H = turn ? Math.max(W.tall, 1.35) : small ? 0.62 : W.tall;
         if (board) {
           const c = turn ? look.sign : P.sponsors[(n * 5 + (side > 0 ? 3 : 0) + number) % P.sponsors.length], w = c[2] - c[0];
           const [u0, u1] = side < 0 ? [u, u + 0.25] : turn ? [u + 0.25, u] : [0.75 - u, 1 - u], cell: Cell = [c[0] + w * u0, c[1], c[0] + w * u1, c[3]];
@@ -168,7 +173,8 @@ export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, 
         } else { q(a, b, 0, H * 0.42, base); q(a, b, H * 0.42, H - 0.1, { color: W.color, foot: 1 }); }
         if (strip) q(a, b, H - 0.1, H, turn ? { color: "#ff3d5e", glow: 2.6 } : strip); else q(a, b, H - 0.1, H, cap);
         kit.quad(...((side > 0 ? [o(b, H), o(a, H), o(a2, H), o(b2, H)] : [o(a, H), o(b, H), o(b2, H), o(a2, H)]) as [V3, V3, V3, V3]), cap); flip(a2, b2, 0, H, back);
-        if (W.fence && !number && !bare(i * p.step)) { const m = by(p, i, e + T * 0.5), k = by(p, j, e2 + T * 0.5), s = i * p.step; fence.push(m[0], m[1] + H, m[2], s, 0, k[0], k[1] + H, k[2], s + p.step, 0, k[0], k[1] + H + 2.1, k[2], s + p.step, 2.1, m[0], m[1] + H + 2.1, m[2], s, 2.1); if ((i & 3) === 0) { kit.pole(m[0] - a[0], m[1] + H - 0.05, m[2] - a[2], 0.05, 2.2, { color: "#5a6390" }, 4); } }
+        // A fence only where somebody could fly out: outside the corners. Everywhere else it would hide what there is to see.
+        if (W.fence && turn) { const m = by(p, i, e + T * 0.5), k = by(p, j, e2 + T * 0.5), s = i * p.step; fence.push(m[0], m[1] + H, m[2], s, 0, k[0], k[1] + H, k[2], s + p.step, 0, k[0], k[1] + H + 2.1, k[2], s + p.step, 2.1, m[0], m[1] + H + 2.1, m[2], s, 2.1); if ((i & 3) === 0) { kit.pole(m[0] - a[0], m[1] + H - 0.05, m[2] - a[2], 0.05, 2.2, { color: "#5a6390" }, 4); } }
       }
       // Legs below the road.
       if (side > 0) for (let i = 0; i < count; i += Math.round(D.every / p.step)) {

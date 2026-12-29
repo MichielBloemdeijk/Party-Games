@@ -11,7 +11,10 @@ import type { Edge } from "./road.ts";
 
 // What all three places use: lamps, stands with people, boards, arches, arrows on the road. A place puts them where it wants.
 
-export interface Glow { x: number; y: number; z: number; color: string; size: number; power: number; /** Height of the floor below, for its reflection. */ floor: number }
+export interface Glow { x: number; y: number; z: number; color: string; size: number; power: number; /** Height of the floor below, for its reflection. */ floor: number; /** Below it is water: its reflection is long and broken, and you see it from far. */ sea?: boolean }
+
+/** Fans sit together, in the colour of whoever they shout for. */
+const TEAMS = ["#ff4d6d", "#ffd166", "#4cc9f0", "#6fe38c", "#ff9f1c", "#c77dff"];
 
 export class Yard {
   readonly t: Track; readonly main: Path; readonly light = new Light(); readonly kit = new Kit(this.light); readonly people = new People(); readonly rnd: () => number;
@@ -34,8 +37,8 @@ export class Yard {
   blocks(x: number, z: number, y: number, p: Path, room = 0.8): boolean { for (const q of this.t.paths) if (q !== p) for (let i = 0; i < q.n; i++) if (Math.abs(q.z[i] - y) < 5 && Math.hypot(q.x[i] - x, q.y[i] - z) < q.half[i] + Math.max(q.left[i], q.right[i]) + room) return true; return false; }
 
   /** A light that you see, and what it does to everything around it. */
-  lamp(x: number, y: number, z: number, color: string, o: { size?: number; power?: number; reach?: number; bright?: number; floor?: number } = {}): void {
-    this.light.add(x, y, z, color, o.power ?? 1.6, o.reach ?? 17); this.glows.push({ x, y, z, color, size: o.size ?? 1.5, power: o.bright ?? 0.8, floor: o.floor ?? this.ground(x, z) });
+  lamp(x: number, y: number, z: number, color: string, o: { size?: number; power?: number; reach?: number; bright?: number; floor?: number; sea?: boolean } = {}): void {
+    this.light.add(x, y, z, color, o.power ?? 1.6, o.reach ?? 17); this.glows.push({ x, y, z, color, size: o.size ?? 1.5, power: o.bright ?? 0.8, floor: o.floor ?? this.ground(x, z), sea: o.sea });
   }
   /** A street lamp at the wall that leans over the road. */
   post(s: number, side: number, color: string, o: { high?: number; pole?: string; p?: Path; reach?: number; power?: number } = {}): void {
@@ -51,12 +54,14 @@ export class Yard {
     for (let q = 0; q < n; q++) {
       // Always built looking at -z, so that one side of the road is only turned round.
       const u = (q - (n - 1) / 2) * each, turn = w.turn + (side > 0 ? 0 : Math.PI), way = side > 0 ? 1 : -1, x = w.x + Math.cos(w.turn) * u, z = w.z + Math.sin(w.turn) * u; k.put(x, w.y, z, turn); this.taken.push({ x: x + Math.sin(w.turn) * -way * rows * 0.5, z: z + Math.cos(w.turn) * way * rows * 0.5, r: Math.max(each, rows) * 0.55 });
-      const W = each - 0.12, low = 1.15; k.box(0, base, 0.1, W, low - base, 0.3, frame);
+      const W = each - 0.12, low = 1.15, team = TEAMS[(q + Math.floor(Math.abs(s) / 60)) % TEAMS.length], ends = [q === 0 ? 1.25 : 0.35, q === n - 1 ? 1.25 : 0.35]; k.box(0, base, 0.1, W, low + 0.5 - base, 0.3, frame, { top: { color: "#dfe4ff" } });
       for (let r = 0; r < rows; r++) {
         const y = low + r * 0.62, d = r * 0.95 + 0.25; k.quad([W / 2, y, d + 0.95], [-W / 2, y, d + 0.95], [-W / 2, y, d], [W / 2, y, d], { color: "#565e92" }); k.quad([W / 2, y, d + 0.95], [-W / 2, y, d + 0.95], [-W / 2, y + 0.62, d + 0.95], [W / 2, y + 0.62, d + 0.95], { color: seats[(q + (r >> 1)) % seats.length], foot: 0.8 });
-        for (let c = 0; c < W / 0.74; c++) if (this.rnd() < (o.full ?? 0.82)) { const [a, b, e] = k.world(-W / 2 + 0.45 + c * 0.74 + (this.rnd() - 0.5) * 0.16, y, d + 0.5); this.people.add(a, b, e, 0.92 + this.rnd() * 0.22); }
+        // A rail in front of every row, so that you see people from the waist up and nobody hangs in the air.
+        if (r) k.box(0, y, d + 0.04, W, 0.5, 0.08, { color: seats[(q + (r >> 1)) % seats.length], foot: 0.75 });
+        for (let x = -W / 2 + ends[0]; x < W / 2 - ends[1]; x += 0.74) if (this.rnd() < (o.full ?? 0.82)) { const [a, b, e] = k.world(x + (this.rnd() - 0.5) * 0.14, y - 0.22, d + 0.5); this.people.add(a, b, e, 0.92 + this.rnd() * 0.2, { color: this.rnd() < 0.72 ? team : undefined, close: r < 2, flag: r > 0 && this.rnd() < 0.05 }); }
       }
-      const top = low + rows * 0.62, deep = rows * 0.95 + 0.4; k.box(0, base, deep + 0.2, W, top + 3.4 - base, 0.3, frame); for (const e of [-1, 1]) { k.quad(...((e > 0 ? [[W / 2, base, deep], [W / 2, base, 0], [W / 2, low, 0], [W / 2, top + 0.6, deep]] : [[-W / 2, base, 0], [-W / 2, base, deep], [-W / 2, top + 0.6, deep], [-W / 2, low, 0]]) as [V3, V3, V3, V3]), frame); }
+      const top = low + rows * 0.62, deep = rows * 0.95 + 0.4; k.box(0, base, deep + 0.2, W, top + 3.4 - base, 0.3, frame); for (const e of [-1, 1]) { const X = (e * W) / 2, outer = e > 0 ? q === n - 1 : q === 0; if (!outer) continue; const wall = (x: number, way: number, c: Paint) => k.quad(...((way > 0 ? [[x, base, deep], [x, base, -0.05], [x, low + 0.9, -0.05], [x, top + 1.1, deep]] : [[x, base, -0.05], [x, base, deep], [x, top + 1.1, deep], [x, low + 0.9, -0.05]]) as [V3, V3, V3, V3]), c); wall(X, e, frame); wall(X - e * 0.14, -e, frame); k.quad(...((e > 0 ? [[X - 0.14, low + 0.9, -0.05], [X, low + 0.9, -0.05], [X, top + 1.1, deep], [X - 0.14, top + 1.1, deep]] : [[X, low + 0.9, -0.05], [X + 0.14, low + 0.9, -0.05], [X + 0.14, top + 1.1, deep], [X, top + 1.1, deep]]) as [V3, V3, V3, V3]), { color: "#dfe4ff" }); }
       // The roof hangs over it, with lamps below and a board on its edge.
       const h = top + 3.2; k.quad([W / 2 + 0.1, h + 0.5, deep + 0.4], [-W / 2 - 0.1, h + 0.5, deep + 0.4], [-W / 2 - 0.1, h + 1.1, -0.9], [W / 2 + 0.1, h + 1.1, -0.9], { color: o.roof ?? "#e8ecff" }); k.quad([-W / 2, h + 0.3, deep + 0.4], [W / 2, h + 0.3, deep + 0.4], [W / 2, h + 0.7, -0.9], [-W / 2, h + 0.7, -0.9], { color: "#8a92c0", foot: 0.8 });
       k.quad([W / 2, h + 0.35, -0.95], [-W / 2, h + 0.35, -0.95], [-W / 2, h + 1.35, -0.95], [W / 2, h + 1.35, -0.95], { color: "#ffffff", cell: o.board ?? paper().sponsors[(q * 3 + Math.floor(s / 40)) % 14], glow: 0.5 });
@@ -125,11 +130,11 @@ export function glowsOf(list: readonly Glow[], wet: number): THREE.Object3D[] {
   const lamps = new Lamps(Math.max(1, list.length)); for (const g of list) lamps.add({ x: g.x, y: g.y, z: g.z, color: g.color, size: g.size, pool: 0.01, floor: -500, power: g.power });
   const out: THREE.Object3D[] = [lamps.obj]; lamps.obj.userData.free = () => lamps.dispose();
   if (!wet || software) return out;
-  const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(list.length * 4), c = new Float32Array(list.length * 3), k = new THREE.Color(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  list.forEach((l, i) => { a.set([l.x, l.y, l.z, l.floor], i * 4); k.set(l.color).multiplyScalar(l.power * wet); c.set([k.r, k.g, k.b], i * 3); }); g.setAttribute("at", new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute("tint", new THREE.InstancedBufferAttribute(c, 3)); g.instanceCount = list.length;
+  const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(list.length * 4), c = new Float32Array(list.length * 4), k = new THREE.Color(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  list.forEach((l, i) => { a.set([l.x, l.y, l.z, l.floor], i * 4); k.set(l.color).multiplyScalar(l.sea ? l.power : l.power * wet); c.set([k.r, k.g, k.b, l.sea ? 1 : 0], i * 4); }); g.setAttribute("at", new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute("tint", new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = list.length;
   // Where a mirror on the ground would show the lamp, drawn long towards you, as on a wet street.
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, blending: THREE.AdditiveBlending, uniforms: { time: clock },
-    vertexShader: "attribute vec4 at; attribute vec3 tint; varying vec2 q; varying vec3 c; void main() { float hc = max(.4, cameraPosition.y - at.w), hl = max(.3, at.y - at.w); vec2 d = at.xz - cameraPosition.xz; float far = length(d); vec2 f = d / max(far, .01), r = vec2(-f.y, f.x); float m = far * hc / (hc + hl), w = .35 + far * .012, l0 = m * .72, l1 = m + (far - m) * .5; vec2 p = cameraPosition.xz + f * mix(l0, l1, position.y) + r * position.x * w; q = vec2(position.x, position.y * 2. - 1.); c = tint * smoothstep(130., 40., far) * smoothstep(4., 12., far); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, at.w + .05, p.y, 1.); }",
-    fragmentShader: "varying vec2 q; varying vec3 c; void main() { float k = pow(max(0., 1. - abs(q.x)), 2.2) * (1. - q.y * q.y); gl_FragColor = vec4(c * k * .5, 1.); }" });
+    vertexShader: "attribute vec4 at; attribute vec4 tint; varying vec2 q, w_; varying vec3 c; varying float sea; void main() { sea = tint.w; float hc = max(.4, cameraPosition.y - at.w), hl = max(.3, at.y - at.w); vec2 d = at.xz - cameraPosition.xz; float far = length(d); vec2 f = d / max(far, .01), r = vec2(-f.y, f.x); float m = far * hc / (hc + hl), w = mix(.35, .5, sea) + far * mix(.012, .009, sea), l0 = m * mix(.72, .5, sea), l1 = m + (far - m) * mix(.5, .8, sea); vec2 p = cameraPosition.xz + f * mix(l0, l1, position.y) + r * position.x * w; q = vec2(position.x, position.y * 2. - 1.); w_ = p; c = tint.rgb * mix(smoothstep(130., 40., far), smoothstep(620., 260., far), sea) * smoothstep(4., 12., far); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, at.w + mix(.05, .16, sea), p.y, 1.); }",
+    fragmentShader: "uniform float time; varying vec2 q, w_; varying vec3 c; varying float sea; void main() { float k = pow(max(0., 1. - abs(q.x)), 2.2) * (1. - q.y * q.y); if (sea > .5) { float a = sin(w_.x * .9 + w_.y * 1.7 + time * 1.3) + sin(w_.y * 2.9 - w_.x * .6 - time * 1.9) + sin(w_.x * 2.3 + w_.y * .7 + time * .8), e = min(1., fwidth(w_.y) + fwidth(w_.x)); k *= mix(smoothstep(-.5, 1.3, a) * 1.9, .85, smoothstep(.25, 1., e)); } gl_FragColor = vec4(c * k * .5, 1.); }" });
   const s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = 2; s.matrixAutoUpdate = false; out.push(s); return out;
 }

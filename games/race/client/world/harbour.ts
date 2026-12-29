@@ -6,16 +6,17 @@ import { skyline } from "../../../../core/client/sky.ts";
 import { Town } from "../../../../core/client/town.ts";
 import { nearest, type Track } from "../../track.ts";
 import type { RGB } from "./kit.ts";
-import { rgb } from "./kit.ts";
+import { rgb, type Paint, type V3 } from "./kit.ts";
 import { landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
-import { boat, container, crane, ferry, palm, stall, string } from "./shapes.ts";
+import type { Sides } from "./road.ts";
+import { boat, container, crane, ferry, palm, stall, string, yacht } from "./shapes.ts";
 
 // A harbour city by night, just after rain: the quay with ships, a drawbridge that stands open, a tunnel below a hotel, and the fish market.
 
 export const TUNNEL = [1168, 1292] as const;
-const CANAL = [109, 143] as const, QUAY = -19, WATER = -2.4, STREET = -0.24, WARM = "#ffb765", COLD = "#9fd8ff", PINK = "#ff5fc8", CYAN = "#3df0ff";
+const CANAL = [109, 143] as const, QUAY = -14.6, WATER = -2.4, STREET = -0.24, WARM = "#ffb765", COLD = "#9fd8ff", PINK = "#ff5fc8", CYAN = "#3df0ff";
 const inCanal = (x: number, z: number) => x > CANAL[0] && x < CANAL[1] && z > 178;
 const hole = (x: number, z: number) => z < QUAY || inCanal(x, z);
 
@@ -24,6 +25,9 @@ export function groundOf(t: Track): (x: number, z: number) => number {
   const low: [number, number, number, number][] = []; for (const p of t.paths) for (let i = 0; i < p.n; i += 2) { const wide = p.half[i] + Math.max(p.left[i], p.right[i]), down = STREET + 0.12 - (p.z[i] - Math.abs(p.tilt[i]) * wide); if (down > 0) low.push([p.x[i], p.y[i], wide, down]); }
   return (x, z) => { if (hole(x, z)) return WATER; let most = 0; for (const [a, b, wide, down] of low) { const f = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)) - wide; if (f < 20) most = Math.max(most, down * Math.min(1, (20 - f) / 8)); } return STREET - most; };
 }
+
+/** Low walls where there is water to look at: along the quay, and on the bridge over the canal. */
+export const low = (t: Track): NonNullable<Sides["low"]> => (path, s, side) => { if (path) return false; const p = t.paths[0], i = nearest(p, s), x = p.x[i], z = p.y[i]; return (side < 0 && Math.abs(z) < 3 && x > -240 && x < 306) || (z > 205 && x > CANAL[0] - 52 && x < CANAL[1] + 46); };
 
 /** The windows of the town are drawn by a shader. The light version of the graphics has none, so there the walls get a small picture with windows. */
 let panes: THREE.MeshLambertMaterial | null = null;
@@ -65,29 +69,37 @@ export function build(y: Yard): void {
   for (const [x, z, h, w] of [[60, 120, 74, 20], [28, 98, 58, 16], [96, 96, 66, 17], [250, 160, 86, 22], [286, 190, 60, 17], [395, 210, 52, 15], [-55, 190, 64, 18], [510, 60, 70, 20], [-300, 330, 70, 22], [40, 330, 80, 22], [200, 360, 66, 20], [-120, 360, 58, 20]] as const) { const t = town(x, z); if (y.free(x, z) < w * 0.75) continue; t.walls(x, z, w, w, STREET, h * 0.72, "#4f5d9c"); t.top(x, z, w, w, h * 0.72, "#30375f"); t.walls(x, z, w * 0.7, w * 0.7, h * 0.72, h, "#5f6db0"); t.top(x, z, w * 0.7, w * 0.7, h, "#30375f"); k.put(x, h, z); k.pole(0, 0, 0, 0.3, 9, { color: "#4a5488" }, 5, 0.1); y.glows.push({ x, y: h + 9, z, color: "#ff3048", size: 5, power: 0.8, floor: -400 }); for (const e of [-1, 1]) for (const f of [-1, 1]) k.box((e * w) / 2, -h * 0.28, (f * w) / 2, 0.35, 0.35, 0.35, { color: CYAN, glow: 2 }); for (const [a, b, u, v] of [[0, w / 2 + 0.1, w, 0.2], [0, -w / 2 - 0.1, w, 0.2], [w / 2 + 0.1, 0, 0.2, w], [-w / 2 - 0.1, 0, 0.2, w]]) k.box(a, -h * 0.28 - 0.25, b, u, 0.3, v, { color: [CYAN, PINK, "#ffd23d"][Math.floor(x + 400) % 3], glow: 2.2, foot: 1 }); }
   for (const t of towns) { const m = t.mesh(false); if (m.geometry.getAttribute("position").count) y.extra.push(lights(m)); }
 
-  // The quay: palms, lanterns, boats, a ferry, and cranes with containers.
-  for (let x = -250; x < 310; x += 15.5) if (Math.abs(x - 32) > 14) palm(k, rnd, x + rnd() * 2, STREET, -14.6 - (x > 170 ? 0 : rnd() * 0.8));
-  for (let x = -262; x < 330; x += 31) { k.put(x, STREET, QUAY + 1.4); k.pole(0, 0, 0, 0.1, 3.6, { color: "#2b3050" }); k.ball(0, 3.9, 0, 0.34, { color: "#ffe2b0", glow: 3.6 }, 1, 1); y.lamp(x, 3.9, QUAY + 1.4, "#ffc27a", { size: 1.2, power: 1.5, reach: 12, bright: 0.5, floor: WATER }); }
-  for (let x = -240; x < 320; x += 6) { k.put(x, STREET, QUAY + 0.5); k.round(0, 0, 0, [[0.26, 0], [0.2, 0.4], [0.34, 0.5], [0.3, 0.7], [0, 0.72]], 7, { color: "#1d2340" }); }
-  ferry(k, -70, WATER, -46, 0.03, 1.12); ferry(k, 262, WATER, -78, 0.5, 1.5, ["#a02348", "#fff4e6"]); ferry(k, -330, WATER, -120, -0.4, 1.3, ["#0f6a6a", "#f4f6ff"]);
-  for (let i = 0; i < 16; i++) boat(k, 60 + i * 9.5, WATER + 0.1, -25.5 - (i % 2) * 1.4, Math.PI / 2 + (rnd() - 0.5) * 0.2, ["#ff5a5a", "#3dbbff", "#ffd23d", "#5fe08c", "#f4f6ff"][i % 5]);
-  for (let i = 0; i < 6; i++) boat(k, CANAL[0] + 6 + (i % 2) * 20, WATER + 0.1, 198 + i * 34, Math.PI / 2 * (i % 2 ? 1 : 3), ["#ff5a5a", "#3dbbff", "#ffd23d"][i % 3]);
+  // The quay: palms, lanterns, and right behind the wall the water with boats, a ferry, and a crane on a barge.
+  for (let x = -243; x < 306; x += 31) palm(k, rnd, x + rnd() * 3, STREET, -13.7);
+  for (let x = -228; x < 300; x += 31) { k.put(x, STREET, QUAY + 0.8); k.pole(0, 0, 0, 0.1, 3.6, { color: "#2b3050" }); k.ball(0, 3.9, 0, 0.34, { color: "#ffe2b0", glow: 3.6 }, 1, 1); y.lamp(x, 3.9, QUAY + 0.8, "#ffc27a", { size: 1.2, power: 1.5, reach: 12, bright: 0.7, floor: WATER, sea: true }); }
+  for (let x = -240; x < 306; x += 7) { k.put(x, STREET, QUAY + 0.45); k.round(0, 0, 0, [[0.26, 0], [0.2, 0.4], [0.34, 0.5], [0.3, 0.7], [0, 0.72]], 6, { color: "#39427a" }); }
+  const PAINT = ["#ff5a5a", "#3dbbff", "#ffd23d", "#5fe08c", "#f4f6ff"], STRING = ["#ffd98a", "#ff8ad0", "#8ae6ff"], sea = (x: number, h: number, z: number, color: string, power = 0.7, size = 0) => { y.glows.push({ x, y: h, z, color, size, power, floor: WATER, sea: true }); };
+  ferry(k, -75, WATER, -46, 0.03, 1.12); ferry(k, 255, WATER, -84, 0.5, 1.5, ["#a02348", "#fff4e6"]); ferry(k, -330, WATER, -120, -0.4, 1.3, ["#0f6a6a", "#f4f6ff"]);
+  for (let i = 0; i < 7; i++) sea(-108 + i * 11, 6 + (i % 3) * 3, -38, "#ffcf8a", 0.55); for (let i = 0; i < 5; i++) sea(222 + i * 14, 8 + (i % 2) * 5, -68 - i * 6, "#ffcf8a", 0.55);
+  for (let i = 0; i < 22; i++) { const x = -236 + i * 24.5 + rnd() * 5; if (x < -20 && x > -130 && i % 2) continue; const z = -20.5 - rnd() * 3 - (i % 3 === 1 ? 9 : 0), a = (i % 2 ? 0 : Math.PI) + (rnd() - 0.5) * 0.5; if (i % 3 === 2) { yacht(k, x, WATER + 0.1, z - 4, a, PAINT[(i + 1) % 5], STRING); for (const [d, h] of [[-3, 5], [0.6, 12], [3.5, 6]]) sea(x + d, h, z - 4, STRING[(i + Math.round(h)) % 3], 0.5); } else { boat(k, x, WATER + 0.1, z, a, PAINT[i % 5], 1.25); sea(x, 3, z, "#ffdc94", 0.5); } }
+  { const x = 178, z = -44; k.put(x, WATER, z); k.box(0, -0.6, 0, 40, 2.6, 17, { color: "#7a2f3a" }); k.box(0, 2, 0, 40.6, 0.3, 17.6, { color: "#f4f6ff" }); crane(k, x + 6, WATER + 2.2, z, 0.25, "#ffd23d", 30); for (let i = 0; i < 6; i++) for (let n = 0; n < 2 + (i % 2); n++) container(k, x - 14 + Math.floor(i / 2) * 6.6, WATER + 2.3 + n * 2.55, z - 4 + (i % 2) * 5, 0, ["#d8453f", "#2f7fd0", "#e8a13a", "#2fa77a", "#e8ebf5"][(i * 3 + n) % 5], n === 1 + (i % 2)); y.lamp(x - 6, 16, z + 7, "#cfe4ff", { size: 4, power: 2.6, reach: 30, bright: 0.8, floor: WATER, sea: true }); sea(x + 6, 24, z + 4, "#ff3040", 0.9); }
+  // The other side of the harbour: houses with lights in the water below them.
+  { const shore = new Town({ street: WATER + 1.6, seed: 77, lit: 0.55, haze: "#6a4a3c", walls: ["#5c6aa8", "#7a63a8", "#a86f78", "#4a7fa8", "#9a7a62"], roofs: ["#4a4f86", "#6b4a78"] }), Z = -205; k.put(90, WATER - 1, Z); k.box(0, 0, -45, 900, 2.6, 116, { color: "#39406e" }, { top: { color: "#2f3764" } });
+    for (let x = -330, i = 0; x < 540; i++) { const w = 13 + rnd() * 9, tall = 8 + rnd() ** 2 * 34; shore.house({ x: x + w / 2, z: Z - 2 - rnd() * 9, w, d: 14, top: WATER + 4.8 + Math.round(tall / 1.9) * 1.9, roof: tall > 15 ? "flat" : undefined }); if (i % 2) sea(x + w / 2, 5 + tall * 0.6, Z + 6, ["#ffc27a", "#ffb765", "#ff9ad0", "#9fd8ff"][i % 4], 1.1); x += w + 1 + (rnd() < 0.2 ? 14 : 0); }
+    for (let x = -320; x < 540; x += 43) { k.put(x, WATER + 1.6, Z + 11); k.box(0, 0, 0, 0.3, 5, 0.3, { color: "#2b3050" }); k.ball(0, 5.3, 0, 0.6, { color: "#ffe2b0", glow: 3.4 }, 1, 0); y.glows.push({ x, y: 5, z: Z + 11, color: "#ffc27a", size: 3.4, power: 1.3, floor: WATER, sea: true }); } y.extra.push(lights(shore.mesh(false))); }
+  for (let i = 0; i < 6; i++) { const x = CANAL[0] + 6 + (i % 2) * 20, z = 190 + i * 17; if (Math.abs(z - 236) < 13) continue; boat(k, x, WATER + 0.1, z, Math.PI / 2 * (i % 2 ? 1 : 3), PAINT[i % 3], 1.2); sea(x, 2, z, "#ffdc94", 0.6); }
+  for (let i = 0; i < 9; i++) for (const e of [CANAL[0] + 0.7, CANAL[1] - 0.7]) { const z = 186 + i * 15; if (Math.abs(z - 236) < 11) continue; k.put(e, STREET, z); k.pole(0, 0, 0, 0.09, 3.2, { color: "#2b3050" }); k.ball(0, 3.4, 0, 0.3, { color: "#ffe2b0", glow: 3.4 }, 1, 0); y.lamp(e, 3.4, z, i % 3 ? "#ffc27a" : PINK, { size: 1.2, power: 1.4, reach: 12, bright: 0.8, floor: WATER, sea: true }); }
   // Docks to the east, between corner 2 and 3, where the big ships are unloaded.
   for (const [x, z, t] of [[500, 160, 0], [500, 205, 0], [505, 262, 0.1]] as const) crane(k, x, STREET, z, t + Math.PI / 2, ["#ff8a2b", "#ffd23d", "#ff5a4a"][Math.floor(z / 50) % 3], 30);
   const stack = ["#d8453f", "#2f7fd0", "#e8a13a", "#2fa77a", "#8a5ad0", "#e8ebf5"];
-  for (let x = 478; x < 560; x += 7) for (let z = 128; z < 300; z += 3.2) { if (y.free(x, z) < 7 || (Math.abs(x - 502) < 9 && [160, 205, 262].some((q) => Math.abs(q - z) < 8)) || rnd() < 0.3 || x > 520) continue; const n = 1 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) container(k, x, STREET + i * 2.55, z, rnd() < 0.5 ? 0 : Math.PI, stack[Math.floor(rnd() * 6)]); }
+  for (let x = 478; x < 560; x += 7) for (let z = 128; z < 300; z += 3.2) { if (y.free(x, z) < 7 || (Math.abs(x - 502) < 9 && [160, 205, 262].some((q) => Math.abs(q - z) < 8)) || rnd() < 0.3 || x > 520) continue; const n = 1 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) container(k, x, STREET + i * 2.55, z, 0, stack[Math.floor(rnd() * 6)], i === n - 1); }
   for (const z of [140, 182, 234, 286]) { k.put(486, STREET, z); k.pole(0, 0, 0, 0.2, 15, { color: "#3a4270" }); k.box(-0.4, 14.6, 0, 0.7, 0.8, 3, { color: "#eef4ff", glow: 3.2 }); y.lamp(484, 14.6, z, "#cfe4ff", { size: 4, power: 2.4, reach: 30, bright: 0.6 }); }
   // A lighthouse at the end of the pier, and light strings over the first street.
   k.put(388, WATER, -64); k.round(0, -1, 0, [[11, 0], [9.6, 3.4], [0, 3.5]], 10, { color: "#39406a" }); k.round(0, 2.3, 0, [[3.6, 0], [3.2, 6], [2.9, 12], [2.5, 18]], 14, (i) => ({ color: i % 2 ? "#f4f6ff" : "#ff4658" })); k.round(0, 20.3, 0, [[3.3, 0], [3.3, 0.5], [1.9, 0.5], [1.9, 3]], 14, (i) => (i === 2 ? { color: "#fff1c4", glow: 3.4 } : { color: "#2a3058" })); k.round(0, 23.3, 0, [[2.6, 0], [0, 2.2]], 14, { color: "#ff4658" }); y.lamp(388, 19.4, -64, "#fff1c4", { size: 12, bright: 0.9, power: 2, reach: 30, floor: WATER });
   for (const s of [318, 338, 358, 378]) { const a = y.at(s, -y.wall(s, -1) - 2.5, 6.6), b = y.at(s, y.wall(s, 1) + 2.5, 6.6); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 1.1, ["#ffd98a", "#ff8ad0", "#8ae6ff"]); for (const q of [a, b]) { k.put(q.x, STREET, q.z); k.pole(0, 0, 0, 0.09, 7, { color: "#2b3050" }); } y.light.add((a.x + b.x) / 2, 6, (a.z + b.z) / 2, "#ffc890", 1.2, 13); }
-  // People behind the fence of the quay, and at the corners.
-  for (const [from, to, side] of [[1960, 2040, -1], [70, 150, -1], [300, 370, -1], [1640, 1664, 1]] as const) for (let s = from; s < to; s += 0.95 + rnd() * 0.7) { const q = y.at(s, side * (y.wall(s, side) + 1.2 + rnd() * 1.4)); y.people.add(q.x, STREET, q.z, 0.95 + rnd() * 0.2); }
+  // People at the corners.
+  for (const [from, to, side] of [[300, 370, -1], [1640, 1664, 1]] as const) for (let s = from; s < to; s += 0.95 + rnd() * 0.7) { const q = y.at(s, side * (y.wall(s, side) + 1.2 + rnd() * 1.4)); y.people.add(q.x, STREET, q.z, 0.95 + rnd() * 0.2); }
   for (let i = 0; i < 9; i++) { const s = 158 + i * 13; y.sign(s, -1, P[(i * 3) % P.length], { w: 5.2, up: 1.3, off: 0.9, glow: 0.8, turn: Math.PI / 2 * 0.72 }); }
 
   const near = rgb("#6b75a6"), far = rgb("#4a5284"), color = (x: number, _y: number, z: number): RGB => (y.free(x, z) < 14 ? near : far);
-  const m = landOf({ xs: lines(-376, 568, 8, 380), zs: [-19, -13, -7, ...lines(0, 420, 8, 0).slice(0), 460, 540], high: y.ground, hole, color, style: 0, light: y.light, edge: { deep: 3.2, color: "#4a5280", cap: "#8f98c4" } }); y.extra.push(...m);
+  const m = landOf({ xs: lines(-376, 568, 8, 380), zs: [QUAY, -7, ...lines(0, 420, 8, 0), 460, 540], high: y.ground, hole, color, style: 0, light: y.light, edge: { deep: 3.2, color: "#4a5280", cap: "#8f98c4" } }); y.extra.push(...m);
   const look = { ...LOOKS.night, ...LOOK };
-  y.extra.push(water(-1500, -1500, 1500, QUAY + 0.5, WATER, look, () => 3, { shallow: "#1c4a78", deep: "#0f2350", foam: "#9fb4e8", depth: 2, waves: 1.15, parts: 8, lamps: [{ x: 388, y: 19, z: -64, color: "#fff1c4" }, { x: -70, y: 8, z: -40, color: "#ffcf8a" }, { x: 262, y: 9, z: -70, color: "#ffb0a0" }] }), water(CANAL[0], 170, CANAL[1], 700, WATER, look, () => 3, { shallow: "#1c4a78", deep: "#0f2350", foam: "#9fb4e8", depth: 2, waves: 1, parts: 4, lamps: [{ x: 126, y: 14, z: 236, color: "#ff5fc8" }] }));
+  y.extra.push(water(-1500, -1500, 1500, QUAY + 0.5, WATER, look, () => 3, { shallow: "#123058", deep: "#070f2c", foam: "#9fb4e8", depth: 2, waves: 1.3, parts: 8, lamps: [{ x: 388, y: 19, z: -64, color: "#fff1c4" }, { x: -70, y: 8, z: -40, color: "#ffcf8a" }, { x: 262, y: 9, z: -70, color: "#ffb0a0" }] }), water(CANAL[0], 170, CANAL[1], 700, WATER, look, () => 3, { shallow: "#123058", deep: "#070f2c", foam: "#9fb4e8", depth: 2, waves: 1.1, parts: 4, lamps: [{ x: 126, y: 14, z: 236, color: "#ff5fc8" }] }));
   const line = skyline("city", look, { near: 620, far: 900, high: 120, foot: -10, layers: 3, color: "#2b3272", seed: 8 }); line.position.set(90, 0, 160); y.extra.push(line);
   // Two spotlights that turn over the city.
   const beams = new THREE.Mesh(new THREE.ConeGeometry(16, 260, 20, 1, true).translate(0, -130, 0).rotateX(Math.PI), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: "varying vec2 q; varying float f; void main() { q = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); f = abs(dot(n, normalize(p.xyz))); gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec2 q; varying float f; void main() { gl_FragColor = vec4(vec3(.5, .62, 1.) * f * f * pow(clamp(q.y, .0001, 1.), 1.6) * .14, 1.); }" }));
@@ -107,7 +119,16 @@ function bridge(y: Yard): void {
     const way = s < a ? 1 : -1; for (const d of [5, 9, 13]) k.beam([0, 16.2, -side * 2], [way * d, 7.4, -side * 2.9], 0.12, { color: "#cfd6f5" });
   }
   for (const s of [a - 1.2, b + 1.2]) for (const side of [-1, 1]) { const q = y.at(s, side * (y.wall(s, side) + 0.2)); k.put(q.x, q.y, q.z, q.turn); k.box(0, 0, 0, 0.5, 4.2, 0.5, { color: "#1d2340" }); for (let i = 0; i < 4; i++) k.box(0, 0.5 + i * 0.95, 0, 0.56, 0.5, 0.56, { color: "#ffd23d", glow: 2.6, foot: 1 }); y.lamp(q.x, q.y + 3, q.z, "#ffd23d", { size: 1.4, power: 1.5, reach: 13, bright: 0.5 }); }
-  y.arch(a - 62, c.splat, { high: 7, lamp: "#9fd8ff" });
+  // Next to the road the bridge is open: two leaves on each side that stand up in the air, red and white, with lamps along their edges. That is what you see from far.
+  for (const [s, way] of [[a - 1.5, 1], [b + 1.5, -1]] as const) for (const side of [-1, 1]) {
+    const w = y.wall(s, side) + 2.7, q = y.at(s, side * w), L = 15, W = 1.9, tilt = 1.02, co = Math.cos(tilt), si = Math.sin(tilt), at = (d: number, u: number, z: number): V3 => [way * (d * co - u * si), d * si + u * co, z]; k.put(q.x, q.y - 0.4, q.z, q.turn);
+    const face = (p: V3, r: V3, v: V3, o: V3, paint: Paint) => (way > 0 ? k.quad(p, r, v, o, paint) : k.quad(r, p, o, v, paint)), N = 10;
+    for (let i = 0; i < N; i++) { const d0 = (i / N) * L, d1 = ((i + 1) / N) * L, red: Paint = i % 2 ? { color: "#ff3048", glow: 1.5 } : { color: "#ffffff", glow: 1.1 };
+      face(at(d0, 0.5, -W), at(d0, 0.5, W), at(d1, 0.5, W), at(d1, 0.5, -W), i % 2 ? { color: "#7a86b8" } : { color: "#6a76a8" }); face(at(d0, 0, W), at(d0, 0, -W), at(d1, 0, -W), at(d1, 0, W), i % 2 ? { color: "#ff3048", glow: 0.35 } : { color: "#f4f6ff", glow: 0.25 });
+      for (const e of [-1, 1]) { const E = e * W, O = e * (W + 0.3); face(at(d0, 0.75, Math.min(E, O)), at(d0, 0.75, Math.max(E, O)), at(d1, 0.75, Math.max(E, O)), at(d1, 0.75, Math.min(E, O)), red); face(at(d0, -0.25, Math.max(E, O)), at(d0, -0.25, Math.min(E, O)), at(d1, -0.25, Math.min(E, O)), at(d1, -0.25, Math.max(E, O)), red); if ((e > 0) === way > 0) k.quad(at(d0, -0.25, O), at(d1, -0.25, O), at(d1, 0.75, O), at(d0, 0.75, O), red); else k.quad(at(d1, -0.25, O), at(d0, -0.25, O), at(d0, 0.75, O), at(d1, 0.75, O), red); } }
+    const [tx, ty, tz] = k.world(...at(L, 0.6, 0)); k.ball(...at(L + 0.2, 0.5, 0), 0.45, { color: "#ff3048", glow: 4.5 }, 1, 0); y.lamp(tx, ty, tz, "#ff3048", { size: 3.4, power: 1, reach: 16, bright: 0.9, floor: WATER, sea: true });
+  }
+  y.arch(a - 62, c.bridge, { high: 7, lamp: "#ffd23d", glow: 1.3 });
 }
 
 /** Below the hotel: tiles, strips of light that rush by, and a front that you see from far. */

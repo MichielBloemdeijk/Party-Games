@@ -28,7 +28,7 @@ export const harbour: TrackDef = {
   verges: [
     { from: 1.42, to: 2.1, side: -1, wide: 8, ground: "tarmac" },
     { from: 7.8, to: 8.3, side: -1, wide: 6, ground: "tarmac" },
-    { from: 13.75, to: 0.25, side: -1, wide: 6, ground: "tarmac" },
+    { from: 13.4, to: 0.25, side: -1, wide: 4, ground: "tarmac" }, // the quay: the wall stands at the water
   ],
   jumps: [{ at: 5.6, long: 22, high: 3, hole: 14 }],
   wings: [{ from: 13.35, to: 13.9 }, { from: 6.2, to: 7.6 }],

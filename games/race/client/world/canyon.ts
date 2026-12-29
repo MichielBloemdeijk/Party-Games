@@ -41,7 +41,7 @@ export function build(y: Yard, high: (x: number, z: number) => number): void {
   const { kit: k, rnd, main, t } = y, c = paper().cells, P = paper().sponsors, mine = t.paths[1]; k.thinShadow = true;
   // In front of the mine there is no land: the doors stand there.
   const door = (x: number, z: number) => { for (const s of [MINE.from, MINE.to]) { const w = y.at(s, 0, 0, mine), co = Math.cos(w.turn), si = Math.sin(w.turn), a = (x - w.x) * co + (z - w.z) * si, b = -(x - w.x) * si + (z - w.z) * co; const inside = s === MINE.from ? a : -a; if (inside > -7.5 && inside < 13 && Math.abs(b) < 8.5) return true; } return false; };
-  const sand = rgb("#c67a4a"), rock = rgb("#b4533a"), pale = rgb("#dc9a62"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 3.4), b = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.sin(x * 0.03 + z * 0.021 + h * 0.1))); return [0, 1, 2].map((i) => (sand[i] + (pale[i] - sand[i]) * b * 0.6) * (1 - a) + rock[i] * a) as unknown as RGB; };
+  const sand = rgb("#d8a862"), rock = rgb("#b4533a"), pale = rgb("#ecc684"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 3.4), b = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.sin(x * 0.03 + z * 0.021 + h * 0.1))); return [0, 1, 2].map((i) => (sand[i] + (pale[i] - sand[i]) * b * 0.6) * (1 - a) + rock[i] * a) as unknown as RGB; };
   y.extra.push(...landOf({ xs: lines(-470, 460, 9, 420), zs: lines(-160, 470, 9, 420), high, hole: door, color, style: 1, light: y.light }));
 
   // Rock beside the road, small near it and large further away.
@@ -78,7 +78,7 @@ export function build(y: Yard, high: (x: number, z: number) => number): void {
   for (let i = 0; i < 60; i++) { const s = -112 + rnd() * 70, q = y.at(s, -(y.wall(s, -1) + 1.4 + rnd() * 1.6)); y.people.add(q.x, high(q.x, q.z), q.z, 1); }
   const line = skyline("mountains", look, { near: 880, far: 1100, high: 200, foot: -30, layers: 2, color: "#a05a68", seed: 5 }); y.extra.push(line);
 }
-export const LOOK = { hazeFrom: 130, hazeTo: 900, haze: "#eaa58a", power: 4.2, fill: 1.35 };
+export const LOOK = { hazeFrom: 130, hazeTo: 900, haze: "#e8b39a", power: 4, fill: 1.5, key: "#ffd2a0", sky: "#8fa4ff", ground: "#8a7078" };
 
 /** The old mine: beams, lamps, crystals that glow, and rails. */
 function shaft(y: Yard): void {
