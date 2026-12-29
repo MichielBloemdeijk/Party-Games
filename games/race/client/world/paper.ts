@@ -59,7 +59,7 @@ const SIGNS: Record<string, Draw> = {
 // The boards of one place are only in the picture while somebody drives there, or the picture would be too large for a phone with this many places.
 // There is room for two places: the one on the screen, and the next one, which is built while the points are shown.
 /** The most boards of its own that a place can have. */
-export const OWN = 16;
+export const OWN = 20;
 const ZONES: { mine: Record<string, Draw> | null; used: number }[] = [{ mine: null, used: 0 }, { mine: null, used: 0 }]; let uses = 0;
 /** The boards that all places have, with the row of small ones, and then the room for places. */
 const rowsOf = () => Math.ceil((Object.keys(SPONSORS).length + Object.keys(SIGNS).length + 1) / COLS);
