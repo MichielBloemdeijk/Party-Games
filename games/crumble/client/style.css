@@ -79,6 +79,12 @@ html.framed #swap { grid-auto-flow: column; gap: calc(7 * var(--u)); width: auto
 .score em { position: absolute; left: calc(-6 * var(--u)); top: calc(-5 * var(--u)); font: 900 calc(17 * var(--u))/1 var(--title); color: var(--accent); -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; }
 .score .me i { border-color: #fff; outline: calc(3 * var(--u)) solid var(--ink); } .score .me b { font-size: calc(32 * var(--u)); color: #fff; } .score .first b { color: var(--accent); } .score .out { filter: grayscale(1) brightness(.6); }
 .score .up b { animation: jump .5s var(--slam); } .score .up i { animation: gh-ready .4s var(--slam); }
+/* The last one standing: everybody, small and without a number, and how many are left next to the clock. */
+.score.all { --w: 42; width: calc(var(--n) * var(--w) * var(--u)); } .score.all.many { --w: 33; } .score.all > div { --s: calc((var(--w) - 5) * var(--u)); transform: translateX(calc(var(--i) * var(--w) * var(--u))); } .score.all :is(b, em) { display: none; } .score.all i { border-width: calc(3 * var(--u)); border-radius: calc(9 * var(--u)); }
+.score.all .out { filter: none; } .score.all .out i { filter: grayscale(1) brightness(.55); } .score.all .out::after { content: ""; position: absolute; inset: 8%; background: linear-gradient(45deg, transparent 43%, #ff4b3e 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, #ff4b3e 43% 57%, transparent 57%); animation: gh-ready .4s var(--slam); }
+.standing { position: absolute; top: calc(var(--safe-t) + 4 * var(--u)); left: calc(50% + 84 * var(--u)); font: 900 calc(34 * var(--u))/1.15 var(--title); text-transform: uppercase; white-space: nowrap; transform: skewX(-9deg); -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; } .standing.up { animation: standing .5s var(--slam); } .crumble:has(.gh-clock.late:not([hidden])) .standing { left: calc(50% + 150 * var(--u)); }
+.crumble:not(:has(.gh-clock:not([hidden]))) .standing { left: 50%; right: auto; translate: -50% 0; }
+@keyframes standing { 30% { scale: 1.5; color: var(--accent); } }
 .crumble .gh-stake { top: calc(var(--safe-t) + 54 * var(--u)); left: var(--safe-l); }
 
 /* ---- one knockout, one card */
@@ -100,10 +106,11 @@ html.framed #swap { grid-auto-flow: column; gap: calc(7 * var(--u)); width: auto
 .crumble .gh-clock.late { scale: 2.1; } .crumble .gh-clock.last { scale: 2.6; } .crumble:has(.gh-clock.late:not([hidden])) .kos { top: calc(var(--safe-t) + 136 * var(--u)); } .crumble:has(.gh-clock.late:not([hidden])) .gh-line { top: calc(var(--safe-t) + 140 * var(--u)); }
 @media (max-aspect-ratio: 9/10) {
   .crumble .gh-clock { left: auto; right: var(--safe-r); translate: 0 0; top: var(--safe-t); transform-origin: 100% 0; }
+  .standing { left: 50%; translate: -50% 0; } .crumble:has(.gh-clock.late:not([hidden])) .standing { left: calc(var(--safe-l) + 4 * var(--u)); top: calc(var(--safe-t) + 66 * var(--u)); translate: 0 0; }
   .score { scale: .84; transform-origin: 50% 0; right: auto; left: 50%; translate: -50% 0; top: calc(var(--safe-t) + 62 * var(--u)); } .kos { top: calc(var(--safe-t) + 146 * var(--u)); } .crumble .gh-line { top: calc(var(--safe-t) + 146 * var(--u)); } .crumble .gh-feed { display: none; } .crumble .gh-calls { inset: 25% 0 auto; }
-  .crumble:has(.gh-clock.late:not([hidden])) .score { top: calc(var(--safe-t) + 136 * var(--u)); } .crumble:has(.gh-clock.late:not([hidden])) .kos { top: calc(var(--safe-t) + 216 * var(--u)); }
+  .crumble:has(.gh-clock.late:not([hidden])) .score { top: calc(var(--safe-t) + 136 * var(--u)); } .crumble:has(.gh-clock.late:not([hidden])) .kos { top: calc(var(--safe-t) + 216 * var(--u)); } .crumble:has(.gh-clock.late:not([hidden])) .gh-line { top: calc(var(--safe-t) + 196 * var(--u)); }
 }
-@media (max-height: 480px) { .score { scale: .86; transform-origin: 100% 0; } .crumble .gh-feed { display: none; } .crumble .gh-calls { inset: 13% 0 auto; zoom: .8; } .kos, .crumble:has(.gh-clock.late:not([hidden])) .kos { zoom: .78; left: calc(var(--safe-l) + 10 * var(--u)); right: auto; top: calc(var(--safe-t) + 74 * var(--u)); justify-items: start; } }
+@media (max-height: 480px) { .standing { left: auto; right: calc(50% + 84 * var(--u)); } .crumble:has(.gh-clock.late:not([hidden])) .standing { left: auto; right: calc(50% + 140 * var(--u)); } .score { scale: .86; transform-origin: 100% 0; } .crumble .gh-feed { display: none; } .crumble .gh-calls { inset: 13% 0 auto; zoom: .8; } .kos, .crumble:has(.gh-clock.late:not([hidden])) .kos { zoom: .78; left: calc(var(--safe-l) + 10 * var(--u)); right: auto; top: calc(var(--safe-t) + 74 * var(--u)); justify-items: start; } }
 
 /* ---- before the start: three pictures the first time, and the name of the place */
 .own-card .gh-card { display: none; } .own-card .gh-count.side { padding-left: 0; }
