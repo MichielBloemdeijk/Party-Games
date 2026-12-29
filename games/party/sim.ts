@@ -63,6 +63,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   }
   private get rules() { return this.content.world.main; }
   private get on(): boolean { return this.stage !== ""; }
+  /** Announce the tournament to the main menu without replacing the selected Party settings. */
+  override get mode() { return this.tournament || this.editor.draft ? { ...super.mode, name: "Tournament" } : super.mode; }
   override get teams(): number { return this.tournament?.teams ?? 0; }
   get rounds(): number { return this.tournament?.games.length ?? Math.max(this.round, Math.round(this.mode.rounds)); }
   private get worthTimes(): number { return this.round >= this.rounds && this.rounds > 1 ? this.rules.final : 1; }
@@ -219,11 +221,14 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.stage = ""; this.guests = {}; this.dice = false;
     super.setBots(this.state.botCount);
     if (this.tournament) {
+      const available = this.editor.available(this.rules.skip);
+      const games = this.tournament.games.filter((g) => available.includes(g));
+      if (!games.length) return this.toLobby();
       const ids = [...this.state.players].filter(([, p]) => this.state.phase === "lobby" || p.inGame).map(([id]) => id);
       const n = Math.min(this.teams, Math.max(2, ids.length));
       const keep = seatTeams(ids, n, this.tournament.sides);
       const sides = new Set(Object.values(keep)).size === n ? keep : seatTeams(ids, n);
-      this.tournament = kickoff({ games: this.tournament.games, teams: n, sides }, this.rng);
+      this.tournament = kickoff({ games, teams: n, sides }, this.rng);
     }
     super.startMatch();
     const s = this.state, ids = [...s.players].filter(([, p]) => p.inGame).map(([id]) => id);
@@ -458,7 +463,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private publish(): void {
     this.state.party = JSON.stringify({
       ...(this.tournament && { tournament: { ...this.tournament, scores: standings(this.tournament) } }),
-      stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, boost: this.behind ? { id: this.behind, times: this.boost } : null, guests: this.guests, here: this.here, order: this.ranking,
+      stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, boost: this.behind ? { id: this.behind, times: this.boost } : null, guests: this.guests, here: this.here, order: this.stage === "over" ? this.finish : this.ranking,
       options: this.options, votes: this.votes, won: this.chosen, writer: this.writer, cards: this.cards, law: this.written, title: this.title,
       trip: this.trip.now && { ...this.trip.now }, invited: this.trip.now?.room ? this.invited.filter((id) => this.isHere(id)) : [], dice: this.dice, go: [...this.go],
     } satisfies Seen);

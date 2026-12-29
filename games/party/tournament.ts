@@ -62,11 +62,14 @@ export class Tournaments {
   constructor(modes: Record<string, RoundModes> = {}) {
     this.games = Object.entries(modes).flatMap(([id, modes]) => Object.keys(modes).map((mode) => `${id}/${mode}`));
   }
+  available(skip: string): string[] {
+    const out = new Set(skip.split(",").map((g) => g.trim()));
+    return this.games.filter((game) => !out.has(game));
+  }
   sync(ids: string[], skip: string): void {
     const d = this.draft;
     if (!d) return;
-    const out = new Set(skip.split(",").map((g) => g.trim()));
-    d.available = this.games.filter((game) => !out.has(game));
+    d.available = this.available(skip);
     d.sides = seatTeams(ids, d.teams, d.sides);
     for (const id of Object.keys(d.vetoes)) if (!ids.includes(id)) delete d.vetoes[id];
     d.presets = this.presets.map(({ name, games, teams }) => ({ name, rounds: games.length, teams }));
@@ -105,7 +108,7 @@ export class Tournaments {
         else return false;
         break;
       case "teams":
-        if (!validTeams(e.count)) return false;
+        if (!validTeams(e.count) || d.teams === e.count) return false;
         d.teams = e.count; d.sides = {};
         break;
       case "balance": d.sides = {}; break;
