@@ -126,7 +126,7 @@ function air(from: number, to: number, time: number, gain: number, type: BiquadF
 }
 
 /** The minigun fires all the time, so it has to be quieter than single shots. */
-const LEVEL = { blaster: 0.7, minigun: 0.4, sniper: 0.85, shotgun: 0.7, launcher: 0.6 };
+const LEVEL = { blaster: 0.55, minigun: 0.32, sniper: 0.73, shotgun: 0.65, launcher: 0.6 };
 
 /** Plays one of the computed heavy sounds. `speed` changes pitch and length together. */
 function blast(name: BlastName, gain: number, speed = 1): boolean {
