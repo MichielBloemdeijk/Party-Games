@@ -48,7 +48,7 @@ const SHADE = (style: number) => `
     // Planks across the pier, each with its own tone, and paint that wears off.
     float b = s / .46, id = floor(b), f = fract(b), tone = rnd(vec2(id, 3.)); c *= mix(1., .82 + .34 * tone, fade * .8 + .2); c *= .86 + .3 * n.r;
     c = mix(c, c * .42, smoothstep(.09, .03, min(f, 1. - f)) * fade); c *= mix(1., .9 + .2 * nz(vec2(l * .5, s * 3.)).g, fade);
-    if (kind < .5) { float a = abs(fract((s + abs(l) * .8) / 26.) - .5) * 26., id2 = mod(floor((s + abs(l) * .8) / 26.), 3.), w2 = es + el * .8; vec3 tint = id2 < .5 ? vec3(.86, .2, .46) : id2 < 1.5 ? vec3(.9, .55, .14) : vec3(.14, .5, .72); float keep = smoothstep(.22, .5, m.g + g.b * .3) * step(abs(l), half_ - .9); c = mix(c, tint * (.55 + .3 * n.r), (smoothstep(.85 + w2, .85 - w2, a) * .62 + smoothstep(.1 + w2, .1 - w2, abs(a - 1.35)) * .4) * keep); }` : `
+    if (kind < .5) { float a = abs(fract((s + abs(l) * .8) / 78.) - .5) * 78., id2 = mod(floor((s + abs(l) * .8) / 78.), 3.), w2 = es + el * .8; vec3 tint = id2 < .5 ? vec3(.86, .2, .46) : id2 < 1.5 ? vec3(.9, .55, .14) : vec3(.14, .5, .72); float keep = smoothstep(.22, .5, m.g + g.b * .3) * step(abs(l), half_ - .9); c = mix(c, tint * (.55 + .3 * n.r), (smoothstep(.85 + w2, .85 - w2, a) * .62 + smoothstep(.1 + w2, .1 - w2, abs(a - 1.35)) * .4) * keep); }` : `
     // Tarmac: large soft tones, stones in it, and strips where it was laid.
     c *= .8 + .32 * n.r; c *= .92 + .16 * t.g; c *= mix(1., .84 + .32 * g.b, fade); c *= mix(1., .86 + .28 * g2.r, fade);
     vec2 z = vec2(17., half_ * .66), pi_ = floor(vec2(s / z.x, (l + half_) / z.y)), pf = (fract(vec2(s / z.x, (l + half_) / z.y)) - .5) * z, big = vec2(2.2 + 5. * rnd(pi_ + 3.), .9 + 1.4 * rnd(pi_ + 7.)); float some = step(${style ? ".72" : ".66"}, rnd(pi_));
@@ -81,7 +81,8 @@ const SHADE = (style: number) => `
     ${style === 2 ? "float b = s / .46, f = fract(b); c *= mix(1., .85 + .3 * rnd(vec2(floor(b), 9.)), fade); c = mix(c, c * .5, smoothstep(.09, .03, min(f, 1. - f)) * fade);" : ""}
     c *= .82 + .34 * n.r; c *= mix(1., .82 + .36 * g.b, fade);
     // Where there is room beside the road in the city it has painted stripes: from far away you see where the corner goes.
-    float over = abs(l) - half_; if (vMore.y > .5) { float d = fract((s + abs(l) * 1.1) / 5.), a2 = (es + el) / 5.; c = mix(c, vMore.x > .5 ? kerbA * .8 : kerbB * .85, smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) * smoothstep(1.7, 2., over) * .72 * smoothstep(.12, .4, m.g + .1)); }
+    float over = abs(l) - half_; if (vMore.y > 1.5) { float d = fract((s - abs(l) * 1.1) / 2.4), a2 = (es + el) / 2.4; c = mix(vec3(.05, .045, .08), vec3(1., .62, .08), smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) + smoothstep(a2, -a2, d)) * (.8 + .3 * m.g); } // an open edge: you fall off here
+    else if (vMore.y > .5) { float d = fract((s + abs(l) * 1.1) / 5.), a2 = (es + el) / 5.; c = mix(c, vMore.x > .5 ? kerbA * .8 : kerbB * .85, smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) * smoothstep(1.7, 2., over) * .72 * smoothstep(.12, .4, m.g + .1)); }
   }
   diffuseColor.rgb = c;`;
 
@@ -123,7 +124,7 @@ export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THR
           const pair = (a: number, b: number, a2: number, b2: number, kind: number, c: RGB, m: [number, number], la: number, lb: number) => (side > 0 ? strip(i, j, a, b, a2, b2, kind, c, m, m, la, lb) : strip(i, j, -b, -a, -b2, -a2, kind, c, m, m, lb, la));
           const kc = bent && !number ? (software ? rgb(look.kerb[(i >> 1) & 1]) : white) : gc, kind = bent && !number ? 1 : 2;
           pair(h, h + k * 0.8, h2, h2 + k2 * 0.8, kind, kc, [0, 0], 0, up1); pair(h + k * 0.8, h + k, h2 + k2 * 0.8, h2 + k2, kind, kc, [0, 0], up1, 0);
-          if (wide[i] > k + 0.05 || wide[j] > k2 + 0.05) pair(h + k, h + wide[i], h2 + k2, h2 + wide[j], 2, gc, [side * p.bend[i] < 0 ? 1 : 0, ground === "tarmac" && wide[i] > 3 ? 1 : 0], 0, 0);
+          if (wide[i] > k + 0.05 || wide[j] > k2 + 0.05) pair(h + k, h + wide[i], h2 + k2, h2 + wide[j], 2, gc, [side * p.bend[i] < 0 ? 1 : 0, (side > 0 ? p.rightOpen : p.leftOpen)[i] ? 2 : ground === "tarmac" && wide[i] > 3 ? 1 : 0], 0, 0);
         }
       }
       if (!index.length) continue;

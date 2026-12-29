@@ -8,7 +8,7 @@ import { Kit, rgb, type Paint, type RGB, type V3 } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
-import { boat, palm, stall, string, tent } from "./shapes.ts";
+import { boat, palm, stall, string, tent, tube } from "./shapes.ts";
 
 // A funfair on a pier in the sea by night: a helter-skelter as high as a church, a wheel over the road, a roller coaster, tents, and a whale that swallows you.
 
@@ -27,9 +27,9 @@ export const ground = (pier: (x: number, z: number) => boolean) => (x: number, z
 
 export function build(y: Yard, pier: (x: number, z: number) => boolean): void {
   const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors, high = ground(pier);
-  // Lamps: candy canes that change colour along the lap. On the tower there are strings instead.
-  for (let s = 10, n = 0; s < main.length; s += 30, n++) { if ((s > 350 && s < 760) || Math.abs(s - 1355) < 22 || (s > 1138 && s < 1190)) continue; y.post(s, n % 2 ? 1 : -1, BULBS[(n >> 1) % 3], { pole: n % 2 ? "#ff5fa8" : "#f4f0ff", power: 1.8, reach: 18 }); }
-  for (let s = 352; s < 770; s += 13) for (const side of [1]) { const q = y.at(s, side * (y.wall(s, side) + 0.5)); k.put(q.x, q.y, q.z, q.turn); k.pole(0, -1, 0, 0.1, 4.6, { color: "#f4f0ff" }, 5); k.ball(0, 3.8, 0, 0.36, { color: BULBS[Math.floor(s / 13) % 4], glow: 3.2 }, 1, 1); y.lamp(q.x, q.y + 3.8, q.z, BULBS[Math.floor(s / 13) % 4], { size: 1.6, power: 1.9, reach: 15, bright: 0.55, floor: q.y }); }
+  // Lamps: warm light on the wood, so that the colours are for what you should look at. On the tower there are bulbs instead.
+  for (let s = 10, n = 0; s < main.length; s += 30, n++) { if ((s > 350 && s < 760) || Math.abs(s - 1355) < 22 || (s > 1138 && s < 1190)) continue; y.post(s, n % 2 ? 1 : -1, n % 5 === 4 ? PINK : "#ffc878", { pole: n % 2 ? "#ff5fa8" : "#f4f0ff", power: 1.8, reach: 18 }); }
+  for (let s = 352; s < 770; s += 13) for (const side of [1]) { const q = y.at(s, side * (y.wall(s, side) + 0.5)); k.put(q.x, q.y, q.z, q.turn); k.pole(0, -1, 0, 0.1, 4.6, { color: "#f4f0ff" }, 5); k.ball(0, 3.8, 0, 0.36, { color: BULBS[Math.floor(s / 13) % 4], glow: 3.2 }, 1, 1); y.lamp(q.x, q.y + 3.8, q.z, Math.floor(s / 13) % 4 ? "#ffc878" : PINK, { size: 1.6, power: 1.9, reach: 15, bright: 0.55, floor: q.y }); }
   y.stand(-52, -1, 48, { rows: 7, roof: "#ff5fa8", board: c.start }); y.stand(-105, 1, 36, { rows: 6, roof: "#ffd23d" }); y.stand(1092, 1, 36, { rows: 6, roof: "#3dbbff" }); y.stand(2094, -1, 36, { rows: 6, roof: "#7a5cff" }); y.stand(872, 1, 24, { rows: 5, roof: "#ff8a3d" });
   for (const [s, side] of [[860, 1], [1040, 1], [1595, -1], [1880, -1], [2076, -1]] as const) y.brake(s, side);
   y.arch(-150, c.candy, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1230, c.splat, { high: 7.4, color: "#6a3aa8", lamp: CYAN }); y.arch(1500, c.bzzt, { high: 7.4, color: "#6a3aa8", lamp: GOLD }); y.arch(812, c.prizes, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1930, c.juice, { high: 7.4, color: "#6a3aa8", lamp: GOLD });
@@ -52,19 +52,23 @@ export function build(y: Yard, pier: (x: number, z: number) => boolean): void {
   for (const [s, side] of [[60, -1], [100, 1], [840, 1], [920, 1], [985, -1], [1000, -1], [1210, 1], [1250, -1], [1410, -1], [1450, 1], [1540, 1], [1700, 1], [1790, 1], [1850, 1], [2030, -1], [2050, 1], [2170, 1]] as const) y.sign(s, side, P[Math.floor(rnd() * 14)], { w: 6, up: 1.5, off: 1.2, glow: 0.8, pole: "#6a3aa8", turn: 0 });
   // Strings of bulbs over the straights.
   for (const [from, to, every] of [[170, 330, 20], [780, 960, 22], [1200, 1320, 20], [1390, 1590, 22], [2170, 2290, 20]] as const) for (let s = from, i = 0; s < to; s += every, i++) { const a = y.at(s, -y.wall(s, -1) - 0.6, 6.8), b = y.at(s, y.wall(s, 1) + 0.6, 6.8); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 1.2, BULBS, 1.3, 0.17); for (const q of [a, b]) { k.put(q.x, q.y - 7.2, q.z); k.pole(0, 0, 0, 0.09, 7.4, { color: i % 2 ? PINK : "#f4f0ff" }, 5); } y.light.add((a.x + b.x) / 2, a.y - 1, (a.z + b.z) / 2, BULBS[i % 4], 1, 13); }
-  // Bulbs along the open edges, so that you see where it ends, and floats below.
-  const cut = y.t.paths[1]; for (const [p, from, to] of [[main, 1655, 1868], [main, 898, 964], [cut, 30, 185]] as const) for (let s = from; s < to; s += 7) for (const side of p === main ? [-1] : [-1, 1]) { const i = Math.round(s / p.step); if (p.hole[i] || !(side < 0 ? p.leftOpen[i] : p.rightOpen[i])) continue; const q = y.at(s, side * (y.wall(s, side, p) + 0.25), 0.15, p); k.put(q.x, q.y, q.z); k.ball(0, 0, 0, 0.2, { color: s % 2 ? PINK : CYAN, glow: 3.4 }, 1, 0); y.light.add(q.x, q.y + 1, q.z, s % 2 ? PINK : CYAN, 0.9, 8); }
+  // Posts with bright bulbs along the open edges, with stripes on the wood before them: you see from far where it ends.
+  const cut = y.t.paths[1]; for (const p of [main, cut]) for (let s = 0, n = 0; s < p.length; s += 4, n++) for (const side of [-1, 1]) {
+    const i = Math.min(p.n - 1, Math.round(s / p.step)); if (p.hole[i] || !(side < 0 ? p.leftOpen[i] : p.rightOpen[i])) continue; const q = y.at(s, side * (y.wall(s, side, p) - 0.05), 0, p); if (y.blocks(q.x, q.z, q.y, p, 0.2)) continue;
+    k.put(q.x, q.y, q.z); k.pole(0, -0.3, 0, 0.09, 0.9, { color: "#fff3dc" }, 5); k.round(0, 0.56, 0, [[0, 0], [0.25, 0.2], [0.25, 0.3], [0, 0.5]], 6, { color: n % 2 ? GOLD : "#ff4a6a", glow: 3.6 }); if (n % 2) y.light.add(q.x, q.y + 1, q.z, GOLD, 1.1, 8); if (n % 4 === 0) y.glows.push({ x: q.x, y: q.y + 0.8, z: q.z, color: GOLD, size: 1.1, power: 0.5, floor: SEA, sea: true });
+  }
+  octopus(y, 1742); ship(y, 300, -52, 1.62); drop(y, 1642, -1);
 
-  const planks = rgb("#8a6aa0"), dark = rgb("#5f4a88"), color = (x: number, _h: number, z: number): RGB => (Math.sin(x * 0.05) * Math.cos(z * 0.043) > 0.1 ? planks : dark);
-  y.extra.push(...landOf({ xs: lines(-424, 424, 8, 0), zs: lines(-256, 208, 8, 0), high: () => PIER, hole: (x, z) => !pier(x, z), color, style: 2, light: y.light, edge: { deep: 1.3, color: "#6a4a8c", cap: "#f0c8e8" } }));
+  const planks = rgb("#a87648"), dark = rgb("#83582f"), color = (x: number, _h: number, z: number): RGB => (Math.sin(x * 0.05) * Math.cos(z * 0.043) > 0.1 ? planks : dark);
+  y.extra.push(...landOf({ xs: lines(-424, 424, 8, 0), zs: lines(-256, 208, 8, 0), high: () => PIER, hole: (x, z) => !pier(x, z), color, style: 2, light: y.light, edge: { deep: 1.3, color: "#6e4a2c", cap: "#ffe2b0" } }));
   // Posts below the pier, and boats around it.
-  for (let x = -420; x < 420; x += 16) for (let z = -252; z < 204; z += 16) { if (!pier(x + 4, z + 4)) continue; if (pier(x + 20, z + 4) && pier(x - 12, z + 4) && pier(x + 4, z + 20) && pier(x + 4, z - 12)) continue; k.put(x + 4, SEA - 1, z + 4); k.pole(0, 0, 0, 0.42, SEA * -1 + PIER + 0.8, { color: "#5b3f78" }, 6); }
+  for (let x = -420; x < 420; x += 16) for (let z = -252; z < 204; z += 16) { if (!pier(x + 4, z + 4)) continue; if (pier(x + 20, z + 4) && pier(x - 12, z + 4) && pier(x + 4, z + 20) && pier(x + 4, z - 12)) continue; k.put(x + 4, SEA - 1, z + 4); k.pole(0, 0, 0, 0.42, SEA * -1 + PIER + 0.8, { color: "#5a4030" }, 6); }
   for (const [x, z, a] of [[262, -10, 0.4], [280, -78, 2], [244, -30, 4], [-285, -30, 1], [-250, -52, 3.4], [396, -40, 1.5], [402, 20, 1.7], [388, -110, 1.2], [300, 190, 0.2], [-400, 60, 1.5], [90, -190, 0.3], [-20, -170, 3]] as const) if (!pier(x, z) && y.free(x, z) > 5) { boat(k, x, SEA + 0.1, z, a, ["#ff5a7a", "#ffd23d", "#3dbbff", "#8a6aff"][Math.floor(rnd() * 4)]); y.light.add(x, SEA + 5, z, "#ffe0a0", 1, 10); }
-  const look = { ...LOOKS.night, ...LOOK }; y.extra.push(water(-1500, -1500, 1500, 1500, SEA, look, () => 3, { shallow: "#2a5f9a", deep: "#152a68", foam: "#d8c8ff", depth: 2, waves: 1.1, parts: 8, lamps: [{ x: TOWER.x, y: 30, z: TOWER.y, color: "#ffb0e0" }, { x: -86, y: 30, z: -56, color: "#ffd35a" }, { x: 160, y: 18, z: -14, color: "#3df0ff" }, { x: 344, y: 14, z: -40, color: "#ff5fc8" }] }));
-  const line = skyline("city", look, { near: 760, far: 980, high: 60, foot: -10, layers: 2, color: "#3a2a78", seed: 4 }); y.extra.push(line);
+  const look = { ...LOOKS.night, ...LOOK }; y.extra.push(water(-1500, -1500, 1500, 1500, SEA, look, () => 3, { shallow: "#1c5a96", deep: "#0d2258", foam: "#c8d8ff", depth: 2, waves: 1.1, parts: 8, lamps: [{ x: TOWER.x, y: 30, z: TOWER.y, color: "#ffb0e0" }, { x: -86, y: 30, z: -56, color: "#ffd35a" }, { x: 160, y: 18, z: -14, color: "#3df0ff" }, { x: 344, y: 14, z: -40, color: "#ff5fc8" }] }));
+  const line = skyline("city", look, { near: 760, far: 980, high: 60, foot: -10, layers: 2, color: "#27307c", seed: 4 }); y.extra.push(line);
   fireworks(y);
 }
-export const LOOK = { power: 2.1, fill: 1.6, hazeFrom: 90, hazeTo: 620, haze: "#5a3f98", top: "#130f42", mid: "#3a2a84", horizon: "#a0559c", low: "#2a1d5c" };
+export const LOOK = { power: 2.1, fill: 1.6, hazeFrom: 90, hazeTo: 620, haze: "#4a4699", top: "#0e0f42", mid: "#322c88", horizon: "#8062c4", low: "#241f60", key: "#ffdcb8", sky: "#8c9cff" };
 
 /** The tower in the middle of the spiral: stripes that turn with you, windows, a roof with a flag. */
 function tower(y: Yard): void {
@@ -77,6 +81,47 @@ function tower(y: Yard): void {
   k.put(x, PIER, z); for (let h = 4; h < H; h += 6.2) { const R = inner * (1 - 0.36 * (h / H)) + 0.35; for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.283; k.round(Math.cos(a) * R, h, Math.sin(a) * R, [[0, -0.24], [0.24, 0], [0, 0.24]], 4, { color: BULBS[i % 4], glow: 3.4 }); } } for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; y.light.add(x + Math.cos(a) * (inner + 5), 6 + (i % 3) * 7, z + Math.sin(a) * (inner + 5), i % 2 ? PINK : GOLD, 1.3, 20); y.light.add(x + Math.cos(a) * 20, 30 + (i % 2) * 14, z + Math.sin(a) * 20, "#ffc8e8", 0.9, 24); }
   // Beams from the tower that carry the road.
   for (let s = 380; s < 745; s += 21) { const q = y.at(s, -y.wall(s, -1) - 0.4), a = Math.atan2(q.z - z, q.x - x), far = Math.hypot(q.z - z, q.x - x), h = q.y - 1.7 - PIER, R0 = inner * (1 - 0.36 * (h / H)) - 0.6; if (h < 3) continue; k.beam([Math.cos(a) * R0, h, Math.sin(a) * R0], [Math.cos(a) * (far + 1), h, Math.sin(a) * (far + 1)], 0.8, { color: "#ffd35a" }); k.beam([Math.cos(a) * R0, Math.max(0.5, h - 6), Math.sin(a) * R0], [Math.cos(a) * far, h - 0.3, Math.sin(a) * far], 0.55, { color: "#ffd35a" }); } void main;
+}
+
+/** An octopus as big as a house that sits in the sea outside the bowl, with one arm over the road. */
+function octopus(y: Yard, s: number): void {
+  const { kit: k } = y, w = y.wall(s, -1), o = y.at(s, -(w + 25)), road = y.at(s, 0), skin = "#ff6b4a", pale = "#ffd9a8", turn = o.turn; k.put(o.x, SEA + 6, o.z, turn);
+  // x is along the road, z towards it.
+  k.round(0, 0, 0, [[12, -8], [9, 0], [10.5, 5], [9, 10], [10.8, 14], [13, 20], [12.4, 26], [8.6, 31], [3.6, 33.6], [0, 34]], 18, (j, i) => ({ color: j === 3 || (j > 5 && (i * 7 + j * 3) % 11 === 0) ? "#ff9a5a" : skin, glow: 0.16 }));
+  for (const e of [-1, 1]) { const x = -3.2 + e * 5.2, z = 10.4 - (e < 0 ? 2.2 : 0); k.ball(x, 21, z, 3.5, { color: "#fffdf2", glow: 0.75 }, 1.1, 2); k.ball(x - 1.5, 20.4, z + 2.4, 1.75, { color: "#15163a" }, 1.2, 1); k.ball(x - 2, 21.7, z + 3.7, 0.55, { color: "#ffffff", glow: 2 }, 1, 0); k.beam([x - 2.8, 25.4 + e * 0.6, z + 1.6], [x + 2.6, 25.4 - e * 0.6, z + 1.6], 0.8, { color: "#c23a2a" }); }
+  k.round(1.5, 33, 0, [[7, 0], [7, 0.8], [4.2, 1], [4.4, 6.4], [0, 6.6]], 16, (j, i) => ({ color: j === 2 ? (i % 2 ? "#3dbbff" : "#fff6e0") : "#2a3ba8", glow: 0.3 })); k.round(1.5, 34.2, 0, [[4.5, 0], [4.55, 1.2]], 16, () => ({ color: GOLD, glow: 1.6 }));
+  // Arms: each is a line through four places. The first two reach over the road and hold on to it.
+  const up = road.y - (SEA + 6), arms: [V3, V3, V3, V3, number][] = [
+    [[-7, -7, 8], [-14, up + 30, 14], [-12, up + 21, 25 + w], [-11, up - 1, 27 + w * 2.1], 2.1], [[8, -7, 5], [22, 20, 0], [24, up + 16, 14], [15, up + 9, 17], 1.9], [[-9, -7, 2], [-26, 14, -4], [-27, up + 15, 10], [-20, up + 7, 14], 1.9],
+    [[4, -7, -8], [16, 12, -16], [26, 30, -14], [19, 32, -8], 1.8], [[-5, -7, -8], [-20, 10, -18], [-30, 28, -16], [-23, 31, -9], 1.8]];
+  for (const [a, b, c2, d, r] of arms) { const at = (t: number): V3 => { const u = 1 - t, f = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; return [0, 1, 2].map((q) => a[q] * f[0] + b[q] * f[1] + c2[q] * f[2] + d[q] * f[3]) as unknown as V3; }, n = 16, line = Array.from({ length: n + 1 }, (_, i) => at(i / n)); tube(k, line, (t) => r * (1 - 0.78 * t), 7, (_, i) => ({ color: i === 0 || i === 6 ? pale : skin, glow: 0.18 }));
+    for (let i = 3; i < n; i++) { const [x, h, z] = line[i], R = r * (1 - (0.78 * i) / n); k.ball(x, h - R * 0.95, z, 0.28 + R * 0.14, { color: BULBS[i % 4], glow: 3 }, 1, 0); if (i % 4 === 0) { const [lx, ly, lz] = k.world(x, h - R - 1, z); y.light.add(lx, ly, lz, GOLD, 1.2, 14); } } }
+  for (const [x, h, z] of [[-14, 12, 16], [14, 14, 15], [0, 24, 20], [0, 8, 18]] as const) { const [a, b, c2] = k.world(x, h, z); y.light.add(a, b, c2, "#ffe0b8", 1.6, 24); } for (const e of [-9, 0, 9]) { const [a, , b] = k.world(e, 0, 11); y.glows.push({ x: a, y: 12, z: b, color: "#ff7a4a", size: 0, power: 0.8, floor: SEA, sea: true }); }
+}
+
+/** A pirate ship in the water between the Plank and the bowl. */
+function ship(y: Yard, x: number, z: number, turn: number): void {
+  const { kit: k } = y, N = 9, L = 17, wood = ["#8a4a2a", "#a45c34", "#6e3a22"]; k.put(x, SEA - 0.6, z, turn);
+  const half = (t: number) => 4.6 * Math.sin(Math.min(1, 0.32 + t * 0.95) * Math.PI) ** 0.55, deck = (t: number) => 5 + 3 * (2 * t - 1) ** 2 + (t < 0.24 ? 2.6 : 0), X = (t: number) => (t - 0.5) * L * 2;
+  for (let i = 0; i < N; i++) { const t = i / N, t2 = (i + 1) / N, a = half(t), b = Math.max(0.05, half(t2)), h = deck(t), h2 = i === 1 ? deck(0.239) : deck(t2);
+    for (const e of [-1, 1]) for (let j = 0; j < 3; j++) { const lo = j / 3, hi = (j + 1) / 3, f = 0.62 + 0.38 * lo, g = 0.62 + 0.38 * hi, A: V3 = [X(t), h * lo, e * a * f], B: V3 = [X(t2), h2 * lo, e * b * f], C: V3 = [X(t2), h2 * hi, e * b * g], D: V3 = [X(t), h * hi, e * a * g], q: Paint = { color: wood[j], foot: 0.85, glow: 0.05 }; if (e > 0) k.quad(A, B, C, D, q); else k.quad(B, A, D, C, q); }
+    k.quad([X(t), h - 0.7, a], [X(t2), h2 - 0.7, b], [X(t2), h2 - 0.7, -b], [X(t), h - 0.7, -a], { color: "#c99a62" }); for (const e of [-1, 1]) { k.beam([X(t), h + 0.1, e * a], [X(t2), h2 + 0.1, e * b], 0.34, { color: GOLD, glow: 0.7 }); if (i > 1 && i < 8) k.round(X(t) + 1.6, 3.1, e * (a * 0.93 + 0.05), [[0, -0.5], [0.55, 0], [0, 0.5]], 5, { color: "#ffd98a", glow: 1.8 }); } }
+  { const a = half(0); k.quad([-L, 0, -a * 0.62], [-L, 0, a * 0.62], [-L, deck(0), a], [-L, deck(0), -a], { color: "#7a3f24" }); for (const e of [-1, 0, 1]) k.quad([-L - 0.05, 6.6, e * 1.5 - 0.5], [-L - 0.05, 6.6, e * 1.5 + 0.5], [-L - 0.05, 8.4, e * 1.5 + 0.5], [-L - 0.05, 8.4, e * 1.5 - 0.5], { color: "#ffdc94", glow: 2 }); k.beam([L - 1.5, 7.4, 0], [L + 7, 11, 0], 0.5, { color: "#6e3a22" }); }
+  for (const [mx, H, sw] of [[-7, 24, 5.6], [5, 27, 6.4]] as const) { k.pole(mx, 4, 0, 0.36, H, { color: "#6e3a22" }, 7, 0.2); for (const [lo, hi, s2] of [[9, 16.5, 1], [17.6, 23, 0.74]] as const) { const w2 = sw * s2; k.beam([mx + 0.3, hi + 0.2, -w2 - 0.6], [mx + 0.3, hi + 0.2, w2 + 0.6], 0.3, { color: "#6e3a22" });
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const P = (u: number, v: number): V3 => [mx + 0.5 + 2.1 * Math.sin(v * Math.PI) * (1 - 0.5 * (2 * u - 1) ** 2), lo + (hi - lo) * v, (2 * u - 1) * w2 * (1.06 - 0.06 * v)], q: Paint = { color: i % 2 ? "#ff3f5f" : "#fff6e0", glow: 0.22 }, a = P(i / 6, j / 3), b = P((i + 1) / 6, j / 3), c = P((i + 1) / 6, (j + 1) / 3), d = P(i / 6, (j + 1) / 3); k.quad(a, b, c, d, q); k.quad(b, a, d, c, q); } }
+    for (const e of [-1, 1]) for (let i = 1; i < 9; i++) { const t = i / 9; k.round(mx, 4 + H * (1 - t) + 2.2 * t, e * 4.4 * t, [[0, 0], [0.2, 0.2], [0, 0.4]], 4, { color: BULBS[i % 4], glow: 3.2 }); } k.tri([mx, 4 + H + 1.8, 0], [mx, 4 + H, 0], [mx - 4, 4 + H + 0.9, 0], { color: "#ffd23d", glow: 0.5 }); k.tri([mx, 4 + H, 0], [mx, 4 + H + 1.8, 0], [mx - 4, 4 + H + 0.9, 0], { color: "#ffd23d", glow: 0.5 }); }
+  for (const [a, h, b] of [[-L - 0.6, 10.5, 0], [L + 6, 9.4, 0], [-1, 9, 4], [-1, 9, -4]] as const) { const [p, q, r] = k.world(a, h, b); k.ball(a, h, b, 0.42, { color: "#ffe0a0", glow: 3.4 }, 1.2, 0); y.lamp(p, q, r, "#ffc070", { size: 2.4, power: 2, reach: 18, bright: 0.6, floor: SEA, sea: true }); }
+  for (const e of [-1, 1]) for (const a of [-8, 6]) { const [p, q, r] = k.world(a + 6, 16, e * 6); y.light.add(p, q, r, "#ffe6c8", 1.5, 18); }
+}
+
+/** A tower that lifts a ring of seats and lets it fall. */
+function drop(y: Yard, s: number, side: number): void {
+  const { kit: k } = y, o = y.at(s, side * (y.wall(s, side) + 13)), H = 66, B = 1.5, w: Paint = { color: "#f4f0ff", glow: 0.12 }; k.put(o.x, SEA - 1, o.z, 0.4); k.round(0, 0, 0, [[7, 0], [7, 5], [0, 5.05]], 12, { color: "#8a5c34" }); k.round(0, 5, 0, [[4.4, 0], [4.4, 1.6], [0, 1.65]], 12, (_, i) => ({ color: i % 2 ? "#ff3f7f" : "#fff3dc", glow: 0.3 }));
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { k.beam([a * B, 5, b * B], [a * B, H, b * B], 0.42, { color: "#3dbbff", glow: 0.5 }); for (let h = 8; h < H - 1; h += 3) k.round(a * (B + 0.3), h, b * (B + 0.3), [[0, 0], [0.24, 0.24], [0, 0.48]], 4, { color: BULBS[(h / 3 + a) & 3], glow: 3.4 }); }
+  for (let h = 6; h < H - 4; h += 6) for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) k.beam([a * B, h, b * B], [c * B, h + 6, d * B], 0.2, w);
+  k.round(0, H, 0, [[2.6, 0], [3.4, 1.6], [0, 5]], 10, (_, i) => ({ color: i % 2 ? GOLD : "#ff3f7f", glow: 1.2 })); k.ball(0, H + 6, 0, 1.1, { color: GOLD, glow: 4 }, 1, 1); y.glows.push({ x: o.x, y: SEA + H + 5, z: o.z, color: GOLD, size: 9, power: 0.8, floor: SEA, sea: true }); for (let h = 8; h < H; h += 9) y.light.add(o.x, SEA + h, o.z, h % 2 ? "#ffd8a0" : CYAN, 1.2, 15);
+  const m = new Kit(y.light, true); m.put(0, 0, 0); m.round(0, 0, 0, [[2.2, 0], [3.6, 0.3], [3.6, 1], [2.2, 1.2]], 16, (j, i) => ({ color: j === 1 ? (i % 2 ? GOLD : "#ff5fa8") : "#fff3dc", glow: j === 1 ? 2 : 0.3 })); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, x = Math.cos(a) * 4, z = Math.sin(a) * 4; m.ball(x, 0.6, z, 0.42, { color: ["#ff5f5f", "#4cc9f0", "#ffd166", "#6fe38c"][i % 4], glow: 0.2 }, 1.2, 0); m.ball(x, 1.35, z, 0.36, { color: ["#ff5f5f", "#4cc9f0", "#ffd166", "#6fe38c"][i % 4], glow: 0.2 }, 1, 1); }
+  const ring = m.whole(false); ring.position.set(o.x, SEA + 8, o.z); y.extra.push(ring); y.moving.push((time) => { const t = (time % 11) / 11, h = t < 0.6 ? (t / 0.6) ** 0.9 : t < 0.74 ? 1 : t < 0.86 ? 1 - ((t - 0.74) / 0.12) ** 2 * 0.94 : 0.06 * (1 - (t - 0.86) / 0.14); ring.position.y = SEA + 8 + h * (H - 14); ring.rotation.y = time * 0.3; });
 }
 
 /** A big wheel that stands over the road. You drive through below its cabins. */
