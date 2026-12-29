@@ -20,6 +20,10 @@ The number above somebody is how hurt they are. Below 60% a hit makes them stumb
 - **Team scores:** the boxes in team colours show knockouts in Team KO Race and Team Shootout, or rounds won in Team Last Standing and Elimination.
 - **Last One Standing:** the edge falls from the start of the round. Even with only two players left, you can dash back just after you slip. Whoever is out haunts the others as a ghost. Everybody is at the top of the screen, crossed out once they are out, with how many are left next to the clock.
 
+## Watching on TV
+
+Open `/crumble?watch` on a second screen. The camera follows the action, with a white ring around the featured fighter. Tap the name at the bottom to follow someone else. In modes with limited sight, the TV shows scores during play so opponents stay hidden behind walls.
+
 ## Where things are
 
 Paths start in this folder, unless they start with `core/`, `games/`, `art/` or `scripts/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
