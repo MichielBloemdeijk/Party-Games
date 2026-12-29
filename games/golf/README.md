@@ -16,7 +16,7 @@ Put your thumb anywhere, or hold the mouse button, pull back and let go. The fur
 
 ## Making a hole
 
-Every course is a file in `courses/`, with a look and at least three holes. Add it to `courses/index.ts`. A match plays the first three. A hole is text, at most 2000 characters. You can also edit it in the console (T).
+Every course is a file in `courses/`, with a look and at least three holes. Add it to `courses/index.ts`. A match draws three of them, first those that weren't in the last match, and plays them in the order of the file. So put the easy ones first. A hole is text, at most 2000 characters. You can also edit it in the console (T).
 
 ```
  /.....\

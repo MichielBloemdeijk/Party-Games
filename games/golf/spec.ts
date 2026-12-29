@@ -53,7 +53,7 @@ export const SPEC = {
   },
   levels: {
     name: text("New course"),
-    holes: text("", "The holes, with a comma between them. A match plays the first ones", true),
+    holes: text("", "The holes, with a comma between them. A match draws some of them, and plays them in this order", true),
     mood: pick("day", ["day", "dusk", "night", "indoor", "party", "plain"], "Light and sky"),
     grass: color("#46a764", "What you play on"),
     trim: color("#f4efe6", "The walls"),
