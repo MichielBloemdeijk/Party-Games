@@ -52,6 +52,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/hero.ts`, `client/props.ts` | Camera, people and the crow that brings them back |
 | `client/hud.ts` | Who did it, what a button gives, and the board between two rides |
 | `client/road.ts`, `client/path.ts` | The road outside: which parts it has, and how it bends. The rules know nothing about it |
+| `client/sounds.ts` | The two notes of the stop bell, the hiss of the brakes and hands grabbing poles |
 | `client/air.ts`, `client/night.ts` | The light of the evening, street lamps and headlights |
 | `client/land.ts`, `client/ground.ts`, `client/flora.ts`, `client/dressing.ts`, `client/crowd.ts` | The landscape in pieces of 30 metres, plants, buildings, and the village at the end |
 
