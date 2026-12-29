@@ -69,9 +69,11 @@ export class Browser {
 
   /** To the group next to this one. */
   turn(d: -1 | 1): boolean { const i = this.group + d; if (!this.tabs[i]) return false; const there = this.root.contains(document.activeElement); menuSounds.press(); this.turnTo(i); if (there) (this.tabs.includes(document.activeElement as HTMLButtonElement) ? this.tabs[i] : this.first).focus({ preventScroll: true }); return true; }
-  /** Left and right on the names of the groups go to the other one, where the nearest button would be a game. Down goes back to the one you chose. */
+  /** Left and right on the names of the groups go to the other one, where the nearest button would be a game. Up from the first row goes to them, and down goes back to the one you chose. */
   way(w: Way): boolean {
-    if (!this.tabs.includes(document.activeElement as HTMLButtonElement)) return false;
+    const now = document.activeElement as HTMLElement, i = this.tiles.indexOf(now);
+    if (w === "up" && i >= 0 && i < this.columns) { this.tabs[this.group].focus({ preventScroll: true }); return true; }
+    if (!this.tabs.includes(now as HTMLButtonElement)) return false;
     if (w === "down") { this.first.focus({ preventScroll: true }); this.first.scrollIntoView({ block: "nearest" }); return true; }
     return w === "left" ? this.turn(-1) : w === "right" && (this.turn(1) || true);
   }
@@ -91,9 +93,10 @@ export class Browser {
     this.extra = el("button", { className: "game extra", onclick: () => { menuSounds.press(); g.extra.act(); } }, el("img", { src: g.extra.image, alt: "" }), el("b", {}, g.extra.name), el("span", {}, g.extra.about));
     this.shelf.replaceChildren(...this.tiles, this.extra);
   }
+  private get columns(): number { return getComputedStyle(this.shelf).gridTemplateColumns.split(" ").length; }
   /** The last tile takes what is left of its row, so the rows are always full. */
   private pave(): void {
-    const cols = getComputedStyle(this.shelf).gridTemplateColumns.split(" ").length, left = this.tiles.length % cols;
+    const cols = this.columns, left = this.tiles.length % cols;
     this.extra.style.gridColumn = `span ${cols - left}`;
   }
   private choose(i: number, quiet = false): void {

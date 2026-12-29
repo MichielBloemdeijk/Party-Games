@@ -255,6 +255,7 @@ there("the main menu shows every game", async () => {
     await expect.poll(async () => (await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort(), { timeout: 30_000 }).toEqual([...hrefs].sort());
     await expect.poll(() => page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   };
+  await page.locator("#title .free").waitFor({ timeout: 30_000 });
   await shown(single.filter((id) => !sets.includes(id)).map(pageOf));
   await page.screenshot({ path: "test-results/big-games.png" });
   // With only the arrow keys: up to the names of the groups, and to the other one.
