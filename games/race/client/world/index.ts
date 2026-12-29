@@ -6,15 +6,18 @@ import type { TrackId } from "../../tracks/index.ts";
 import { canyon } from "./canyon.ts";
 import { funfair } from "./funfair.ts";
 import { harbour } from "./harbour.ts";
+import { jungle } from "./jungle.ts";
 import type { Steps } from "./kit.ts";
 import { paper } from "./paper.ts";
 import { Yard, glowsOf, lanesOf } from "./parts.ts";
 import type { Place, Site } from "./place.ts";
 import { edgesOf, fenceOf, surfaceOf } from "./road.ts";
+import { snow } from "./snow.ts";
+import { volcano } from "./volcano.ts";
 
 // Everything that stands still, and the light. One World per race. What a place has of its own is in a file with its name (see place.ts); this puts it together.
 
-const SITES: Record<TrackId, Site> = { harbour, canyon, funfair };
+const SITES: Record<TrackId, Site> = { harbour, canyon, funfair, snow, jungle, volcano };
 
 export class World {
   readonly obj = new THREE.Group(); readonly place: Place; private site: Site;

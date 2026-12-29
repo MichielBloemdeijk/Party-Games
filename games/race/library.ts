@@ -24,12 +24,15 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     harbour: { name: "Harbour Lights", track: "harbour" },
     canyon: { name: "Red Canyon", track: "canyon" },
     funfair: { name: "Loop Island", track: "funfair" },
+    snow: { name: "Frostbite Pass", track: "snow" },
+    jungle: { name: "Jungle Temple", track: "jungle" },
+    volcano: { name: "Hot Lap", track: "volcano" },
   },
   modes: {
-    grandprix: { name: "Grand Prix", about: "Three races on three tracks. Most points wins.", races: 3 },
+    grandprix: { name: "Grand Prix", about: "Three races on the three tracks of a cup. Most points wins it.", races: 3 },
     quick: { name: "Quick Race", about: "One race. First over the line wins.", races: 1 },
     double: { name: "Double Trouble", about: "One race. Every item counts twice, and there are more of them.", races: 1, double: true },
-    pure: { name: "No Items", about: "A Grand Prix without boxes. Only driving counts.", races: 3, items: false },
+    pure: { name: "No Items", about: "The three tracks of a cup, without boxes. Only driving counts.", races: 3, items: false },
     free: { name: "Free Driving", about: "No finish. Learn the tracks and hunt for the fastest lap.", winBy: "none", races: 1, items: true, countdown: 0 },
   },
 };

@@ -1,6 +1,7 @@
 import { el, setText } from "../../../../core/client/dom.ts";
 import { head, type Someone } from "../../../../core/client/game-bits.ts";
 import { sounds } from "../../../../core/client/game-sounds.ts";
+import { cupOf, levelAt } from "../../cups.ts";
 import type { Player, RaceState } from "../../schema.ts";
 import { pointsFor, type Content } from "../../spec.ts";
 import { levelMap } from "./map.ts";
@@ -26,7 +27,7 @@ export class Table {
     if (key !== this.key) { this.key = key; this.build(s, content, people, me); }
     this.t += dt;
     const long = s.races > 1, turn = long && this.t > RACE;
-    if (turn && !this.turned) { this.turned = true; setText(this.title, s.race + 1 < s.races ? `After ${s.race + 1} of ${s.races} races` : "Grand Prix"); this.root.classList.add("sum"); sounds.up(); }
+    if (turn && !this.turned) { this.turned = true; const cup = cupOf(s.track)?.name; setText(this.title, s.race + 1 < s.races ? (cup ? `${cup}: ${s.race + 1} of ${s.races}` : `After ${s.race + 1} of ${s.races} races`) : cup ?? "Grand Prix"); this.root.classList.add("sum"); sounds.up(); }
     for (const r of this.rows) {
       r.e.style.setProperty("--n", String(turn ? r.then : r.first)); setText(r.n, String(turn ? r.place : r.came));
       // First the points of this race, and then they go into the total while everybody moves.
@@ -47,5 +48,5 @@ export class Table {
     const to = after ? this.after(s, content) : undefined;
     this.next.hidden = !to; if (to) this.next.replaceChildren(levelMap(to), el("div", {}, el("small", {}, "Next"), el("b", {}, to.name)));
   }
-  private after(s: RaceState, content: Content) { const ids = Object.keys(content.levels); return content.levels[ids[(Math.max(0, ids.indexOf(s.track)) + 1) % ids.length]]; }
+  private after(s: RaceState, content: Content) { return content.levels[levelAt(content.levels, s.track, 1)]; }
 }

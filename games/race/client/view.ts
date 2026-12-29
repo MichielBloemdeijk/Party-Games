@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { showLaws } from "../../../core/client/session.ts";
 import { Studio } from "../../../core/client/studio.ts";
+import { levelAt } from "../cups.ts";
 import type { Fx, RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { trackOf, type Track } from "../track.ts";
@@ -45,7 +46,7 @@ export class View {
   /** While you look at the points, the world of the next race is built a little in every frame, so that nothing stops when it starts. */
   private ahead(state: RaceState, content: Content): void {
     if (state.stage !== "table" || state.race + 1 >= state.races || state.phase !== "playing" || state.clock < 0.4) return;
-    const ids = Object.keys(content.levels), id = (content.levels[ids[(Math.max(0, ids.indexOf(state.track)) + 1) % ids.length]]?.track ?? "harbour") as TrackId;
+    const id = (content.levels[levelAt(content.levels, state.track, 1)]?.track ?? "harbour") as TrackId;
     if (this.key === id + JSON.stringify(TRACKS[id])) return;
     this.next ??= { id, ready: false, world: new World({ track: trackOf(TRACKS[id]), id, rules: content.drive.main }) };
     if (!this.next.ready && this.next.world.build(performance.now() + 6)) {

@@ -2,6 +2,9 @@ import type { TrackDef } from "../track.ts";
 import { canyon } from "./canyon.ts";
 import { funfair } from "./funfair.ts";
 import { harbour } from "./harbour.ts";
+import { jungle } from "./jungle.ts";
+import { snow } from "./snow.ts";
+import { volcano } from "./volcano.ts";
 
 // How to describe a track. All fields are explained in TrackDef (track.ts), and this is how to work with it:
 //
@@ -17,6 +20,6 @@ import { harbour } from "./harbour.ts";
 
 // - A spiral is a row of corners from `spiral` (shape.ts). Two pieces of road above each other need about 8 m between them.
 //
-/** All tracks by the name that a level uses. The order is the order in a Grand Prix. */
-export const TRACKS = { harbour, canyon, funfair } satisfies Record<string, TrackDef>;
+/** All tracks by the name that a level uses. Which ones make a Grand Prix together is in cups.ts. */
+export const TRACKS = { harbour, canyon, funfair, snow, jungle, volcano } satisfies Record<string, TrackDef>;
 export type TrackId = keyof typeof TRACKS;

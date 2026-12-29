@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { moodOf, write } from "../client/music.ts";
 import { defaultContent } from "../library.ts";
 import { Player, RaceState } from "../schema.ts";
+import { TRACKS } from "../tracks/index.ts";
 
 vi.mock("../../../core/client/round-music.ts", () => ({ roundMusic: {} }));
 
@@ -19,7 +20,7 @@ test("the flag gives unfinished drivers a sprint even in a one-lap race", () => 
   expect(moodOf(s, "driver", c)).toBe("end");
 });
 
-test.each(["harbour", "canyon", "funfair"])("%s keeps its key and quickens the opening phrase", (track) => {
+test.each(Object.keys(TRACKS))("%s keeps its key and quickens the opening phrase", (track) => {
   const lead = (part: "last" | "sprint") => write(track, part).notes.filter((n) => n.voice === "lead");
   const last = lead("last"), sprint = lead("sprint");
   expect(sprint[0].pitch).toBe(last[0].pitch);

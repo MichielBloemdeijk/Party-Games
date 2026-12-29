@@ -12,13 +12,16 @@ type Voice = "lead" | "answer" | "pad" | "pluck" | "bass" | "kick" | "snare" | "
 interface Note { at: number; pitch: number; long: number; voice: Voice; loud: number }
 interface Piece { notes: Note[]; length: number; /** Where it begins again. */ from: number }
 
-const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11] };
+const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10] };
 interface Way { key: number; scale: keyof typeof SCALES; roots: number[]; /** Where the second half of a beat falls. */ swing: number }
-/** The city by night, the dusty canyon, and the merry-go-round of the funfair. */
+/** The city by night, the dusty canyon, and the merry-go-round of the funfair. Then clear air in the mountains, a dance in the jungle, and trouble below the volcano. */
 const WAYS: Record<string, Way> = {
   harbour: { key: 45, scale: "minor", roots: [0, 5, 2, 6, 0, 5, 3, 4], swing: 0.5 },
   canyon: { key: 40, scale: "dorian", roots: [0, 0, 3, 6, 0, 3, 6, 4], swing: 0.58 },
   funfair: { key: 43, scale: "major", roots: [0, 5, 3, 4, 0, 5, 1, 4], swing: 0.6 },
+  snow: { key: 48, scale: "lydian", roots: [0, 1, 5, 4, 0, 1, 2, 4], swing: 0.5 },
+  jungle: { key: 41, scale: "mixolydian", roots: [0, 6, 3, 0, 0, 6, 3, 4], swing: 0.62 },
+  volcano: { key: 38, scale: "phrygian", roots: [0, 1, 0, 6, 0, 1, 5, 6], swing: 0.5 },
 };
 
 // Eight bars of eight eighths. A digit is a step of the scale, a point holds what sounds, and a line is silence.
