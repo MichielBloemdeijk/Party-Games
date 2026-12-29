@@ -1,7 +1,7 @@
 import { explain, type Hint } from "./tooltip.ts";
 
 export const $ = (id: string) => document.getElementById(id)!;
-export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { tip?: string | Hint } = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { tip?: string | Hint; title?: never } = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if ("tip" in props) {
     const { tip, ...attrs } = props;
