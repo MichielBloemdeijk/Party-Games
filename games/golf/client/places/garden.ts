@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ball, hoop, lathe, puffs, rod, type Clay } from "../../../../core/client/clay.ts";
 import { software } from "../../../../core/client/device.ts";
-import { fence, flowers, grass, rocks, trees } from "../../../../core/client/nature.ts";
+import { fence, flowers, grass } from "../../../../core/client/nature.ts";
 import { bevel, puck } from "../../../../core/client/surface.ts";
 import { at, duck, folk } from "../folk.ts";
 import { ROUND } from "../kerb.ts";
@@ -90,9 +90,9 @@ export default {
     // On the pieces of ground in the middle nothing grows higher than a knee.
     for (const b of y.beds()) for (const [i, p] of b.spots(9, 0.45).entries()) c.add(ball(10), i % 3 ? "#5fae4e" : PETALS[i % 6], p.x, 0.42, p.y, { size: [0.36, 0.28, 0.36], top: i % 3 ? "#a8dc6c" : PETALS[i % 6] });
 
-    y.add(trees("round", y.spots(software ? 10 : 22, 4.4, 1.5, { from: 4, to: 24, seed: 12, apart: 3.4 }).map((p, i) => ({ ...p, size: 0.95 + (i % 4) * 0.13 })), { dots: "#ff5a4a" }, 0.6));
-    y.add(trees("bush", y.spots(software ? 10 : 26, 1, 0.7, { from: 1.7, to: 15, seed: 21, apart: 2 }).map((p, i) => ({ ...p, size: 0.8 + (i % 3) * 0.25 })), { light: "#a2d05e", dots: "#ff8fb6" }, 0.5));
-    y.add(rocks(y.spots(12, 0.5, 0.4, { from: 1, to: 7, seed: 31 }).map((p, i) => ({ ...p, y: p.y - 0.05, size: 0.24 + (i % 3) * 0.12 })), "#c9c3c0", 4, "#8fb84f"));
+    y.trees("round", y.spots(software ? 8 : 16, 4.4, 1.5, { from: 4, to: 24, seed: 12, apart: 3.4 }).map((p, i) => ({ ...p, size: 0.95 + (i % 4) * 0.13 })), { dots: "#ff5a4a" }, 0.3);
+    y.trees("bush", y.spots(software ? 8 : 18, 1, 0.7, { from: 1.7, to: 15, seed: 21, apart: 2 }).map((p, i) => ({ ...p, size: 0.8 + (i % 3) * 0.25 })), { light: "#a2d05e", dots: "#ff8fb6" }, 0.2);
+    y.rocks(y.spots(12, 0.5, 0.4, { from: 1, to: 7, seed: 31 }).map((p, i) => ({ ...p, y: p.y - 0.05, size: 0.24 + (i % 3) * 0.12 })), "#c9c3c0", "#8fb84f");
     y.add(flowers(y.plants(software ? 1.2 : 3.4, (d, x, z, r) => (d < 1.45 ? (r() < 0.8 ? 1.15 + r() * 0.6 : 0) : Math.sin(x * 0.6) * Math.cos(z * 0.5) > 0.45 && r() < 0.3 ? 1 : 0)).map((s, i) => ({ ...s, color: PETALS[Math.floor(Math.abs(Math.sin(s.x * 0.45) + Math.cos(s.z * 0.5)) * 3 + (i % 5 ? 0 : 2)) % 6] })), 0.3));
     y.add(grass(y.plants(software ? 1.5 : 7, (d, _x, _z, r) => (d < 1.2 ? (r() < 0.25 ? 0.8 : 0) : r() < 0.62 ? 0.8 + r() * 0.8 : 0), 6), { color: "#4c8a3a", tip: "#a4cf5a", high: 0.36, blades: 5, wide: 0.055 }));
     const m = 13; y.add(fence([[-m, -m * 0.95], [w * 0.5, -m * 1.04], [w + m, -m * 0.95]], { color: "#fff3e2", tall: 1.2, high: (x, z) => y.y(x, z) })); for (const s of [-m, w + m]) y.add(fence([[s, -m * 0.95], [s, h + 6]], { color: "#fff3e2", tall: 1.2, high: (x, z) => y.y(x, z) }));

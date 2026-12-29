@@ -14,6 +14,8 @@ const REACH = 1.1;
 interface Shape {
   /** For every square of `DOT` which of the `KINDS` it is, plus one. 0 when nobody asked yet. */
   dots: Uint8Array;
+  /** Per cell its ground, when all cells around it are the same, and otherwise "". */
+  plain: string[];
   /** The edge of the grass, as rings. The grass is on the left when you walk along it. */
   rings: Point[][];
   /** The walls that are close to each cell. */
@@ -36,6 +38,8 @@ const wander = (x: number, y: number): Point => ({ x: x + WANDER * (0.7 * Math.s
 
 /** How much of the ground around here is of this kind, compared with all other ground: above 0.5 it wins when there are two kinds. */
 export function shareOf(h: Hole, kind: string, x: number, y: number): number {
+  // Far from any edge it is quick.
+  const same = shape(h).plain[Math.floor(y / CELL) * h.cols + Math.floor(x / CELL)]; if (same && x >= 0 && x < h.w && y >= 0) return same === kind ? 1 : 0;
   let own = 0, most = 0;
   const all: Record<string, number> = weigh(h, x, y, LOOSE.includes(kind));
   for (const k in all) if (k === kind) own = all[k]; else most = Math.max(most, all[k]);
@@ -81,7 +85,8 @@ const close = (h: Hole, i: number): Wall[] => { const x = (i % h.cols) * CELL, y
 
 function shape(h: Hole): Shape {
   let s = known.get(h); if (s) return s;
-  known.set(h, (s = { dots: new Uint8Array(Math.round(h.w / DOT) * Math.round(h.h / DOT)), rings: [], near: [], count: -1 })); s.rings = trace(h);
+  const plain = h.cells.map((k, i) => { const c = i % h.cols, r = Math.floor(i / h.cols), g = group(k); for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) if (group(cell(h, c + u, r + v)) !== g) return ""; return g; });
+  known.set(h, (s = { plain, dots: new Uint8Array(Math.round(h.w / DOT) * Math.round(h.h / DOT)), rings: [], near: [], count: -1 })); s.rings = trace(h);
   return s;
 }
 /** Walls along the edge of the grass. A straight piece is one wall, so a ball never trips over a seam. */

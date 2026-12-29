@@ -82,6 +82,6 @@ export class World {
     this.obj.removeFromParent(); for (const f of this.free) f();
     // Shapes of the kit and of the course are shared, so only what was made for this hole goes.
     this.obstacles.obj.traverse((o) => { o.userData.own = true; });
-    this.obj.traverse((o) => { if (o.userData.free) o.userData.free(); else if (o.userData.own) (o as THREE.Mesh).geometry?.dispose(); if (o.userData.own && o instanceof THREE.InstancedMesh) o.dispose(); });
+    this.obj.traverse((o) => { if (o.userData.free) o.userData.free(); else if (o.userData.own) (o as THREE.Mesh).geometry?.dispose(); if ((o.userData.own || o.userData.shared) && o instanceof THREE.InstancedMesh) o.dispose(); });
   }
 }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Clay } from "../../../core/client/clay.ts";
 import type { Grade } from "../../../core/client/film.ts";
 import type { Lamps, Look } from "../../../core/client/light.ts";
-import { dice, scatter, type PlantSpot } from "../../../core/client/nature.ts";
+import { dice, rocks, scatter, trees, type PlantSpot, type TreeColors, type TreeKind, type TreeSpot } from "../../../core/client/nature.ts";
 import type { Hole, Mill, Point, Post, Slider } from "../course.ts";
 import { within, type Fields } from "./fields.ts";
 import type { GroundLook, LandLook } from "./ground.ts";
@@ -92,6 +92,16 @@ export class Yard {
       return { ring, x: (a + b) / 2, z: (c + d) / 2, spots: (count: number, r: number, seed = 3) => { const rnd = dice(seed), out: Point[] = []; for (let i = 0; i < count * 20 && out.length < count; i++) { const p = { x: a + rnd() * (b - a), y: c + rnd() * (d - c) }; if (within(ring, p) && this.fields.edge(p.x, p.y) < -r - 0.4 && out.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > r * 1.7)) out.push(p); } return out; } };
     });
   }
+  /** Trees, bushes and stones like in core/client/nature.ts. Their shapes are made once for a course, so that the next hole appears without a hitch. */
+  trees(kind: TreeKind, spots: readonly TreeSpot[], colors: TreeColors = {}, fine = 0.4): void { this.grow(`${kind}${JSON.stringify(colors)}${fine}`, () => trees(kind, SEEDS, colors, fine), spots, 0.2, 0.25, 0.86); }
+  rocks(spots: readonly TreeSpot[], color = "#9a9aa8", moss?: string): void { this.grow(`rocks${color}${moss}`, () => rocks(SEEDS, color, 4, moss), spots, 0.08, 0.1, 0.88); }
+  private grow(key: string, make: () => THREE.Group, spots: readonly TreeSpot[], hue: number, sat: number, light: number): void {
+    let g = kept.get(key); if (!g) kept.set(key, (g = make())); const kinds = g.children as THREE.InstancedMesh[], o = new THREE.Object3D(), c = new THREE.Color(), rnd = dice(spots.length + 5);
+    kinds.forEach((k, n) => {
+      const mine = spots.filter((_, i) => i % kinds.length === n); if (!mine.length) return; const m = new THREE.InstancedMesh(k.geometry, k.material, mine.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.shared = true;
+      mine.forEach((s, i) => { o.position.set(s.x, s.y ?? 0, s.z); o.rotation.set(0, s.turn ?? rnd() * 6.283, 0); o.scale.setScalar(s.size ?? 0.85 + rnd() * 0.3); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, s.tint ? c.set(s.tint) : c.setHSL(hue + rnd() * 0.1, sat, light + rnd() * 0.08)); }); this.root.add(m);
+    });
+  }
   add<T extends THREE.Object3D>(o: T): T { this.root.add(o); return o; }
   tick(f: (t: number, dt: number) => void): void { this.ticks.push(f); }
   /** Something large that every hole of the course has. It is made once, and later holes only put it somewhere else. The `key` is unique for all courses. */
@@ -100,5 +110,6 @@ export class Yard {
     const o = g.clone(); o.position.set(x, y, z); o.rotation.y = turn; o.scale.setScalar(size); this.root.add(o); return o;
   }
 }
+const SEEDS = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 2, z: 0 }];
 const kept = new Map<string, THREE.Group>();
 const clamp = (v: number, most: number): number => Math.max(-most, Math.min(most, v));
