@@ -7,7 +7,7 @@ const KEYS: Record<string, string> = {
   Space: "a", KeyJ: "a", KeyE: "a", Enter: "a", ShiftLeft: "b", ShiftRight: "b", KeyK: "b", KeyQ: "c", KeyL: "c",
 };
 /** A controller, with the buttons counted by place: 0 is the lowest of the four. */
-padKeys("heist", [["Grab, get in", "Space", 0, 7], ["Dash, throw", "ShiftLeft", 1, 6], ["Whistle, get out", "KeyQ", 2], ["Floor plan", "KeyM", 3], ["Car contents", "KeyI", 4]]);
+padKeys("heist", [["Grab, get in, switch", "Space", 0, 7], ["Dash, throw, guard", "ShiftLeft", 1, 6], ["Whistle, exit, open", "KeyQ", 2], ["Floor plan", "KeyM", 3], ["Car contents", "KeyI", 4]]);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const ACTS = ["a", "b", "c"] as const, BUTTONS = ["a", "c", "b"] as const;
 type Act = (typeof ACTS)[number];
@@ -140,7 +140,7 @@ export class Controls {
     this.base.classList.toggle("live", !!s);
     this.base.classList.toggle("steer", road !== null);
     if (road !== null) this.base.style.setProperty("--road", `${road}rad`);
-    this.acts.a.classList.toggle("idle", ready[0] === 0 && (labels[0] === "Get in" || labels[0] === "Grab" || labels[0] === "Pull"));
+    this.acts.a.classList.toggle("idle", ready[0] === 0 && (labels[0] === "Get in" || labels[0] === "Zip in" || labels[0] === "Grab" || labels[0] === "Pull"));
     this.base.style.translate = s ? `${s.ox - this.base.offsetLeft - 62}px ${s.oy - this.base.offsetTop - 62}px` : "";
     this.knob.style.translate = s ? `${(s.x / d) * REACH}px ${(s.y / d) * REACH}px` : "";
     ACTS.forEach((k, i) => {

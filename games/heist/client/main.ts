@@ -11,6 +11,7 @@ import { TICK_RATE } from "../../../core/shared/config.ts";
 import type { Ground } from "../ground.ts";
 import { store } from "../library.ts";
 import { stepPlayer, type Lump, type Mover, type MoveWorld } from "../move.ts";
+import { canOpen } from "../gates.ts";
 import { lessonOf } from "../practice.ts";
 import { IDLE, Input, LIE, PREDICTED, type Command, type Fx, type HeistState, type Player } from "../schema.ts";
 import { lookout } from "../seats.ts";
@@ -132,12 +133,13 @@ function frame(now: number): void {
   const lit = view.spots.get(me);
   if (lit) lightAt(lit);
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.inGame && p.alive && !p.seat ? pos(id, p) : null; }, 1.5);
-  const R = c.world.main, ride = state.stage === "chase" ? self.seat || self.bumper : 0;
+  const R = c.world.main, aboard = self.seat || self.bumper, ride = state.cars[aboard - 1]?.gone ? aboard : 0;
   const watching = !!(self.seat && ride && lookout(state.cars[ride - 1], me));
   const dash = watching ? R.guardWait : self.seat ? R.kickWait * (ride ? 0.5 : 1) : R.dashCooldown;
   const wait = self.can === "junk" ? R.tossWait : self.can === "cone" ? R.coneWait : 0;
   const horn = 1 - self.whistleCd / Math.max(0.1, R.whistleWait);
-  const ready: [number, number, number] = [self.bumper ? 1 - self.dashCd / R.guardWait : self.can === "honk" ? horn : wait ? (now - lastThrow) / (1000 * wait) : 1, 1 - self.dashCd / Math.max(0.1, dash), self.shortcut || (self.seat && !ride) ? 1 : horn];
+  const ready: [number, number, number] = [self.bumper ? 1 - self.dashCd / R.guardWait : self.can === "cover" ? horn : wait ? (now - lastThrow) / (1000 * wait) : 1, 1 - self.dashCd / Math.max(0.1, dash), self.shortcut || (self.seat && !ride) ? 1 : horn];
+  if (ride && self.seat) ready[2] = canOpen(state.cars[ride - 1], R) ? 1 : 0;
   hud.update(state, c, g, me, view, controls.touching, dt, wide, (k) => !busy && controls.down(k), ready, lesson?.sim.todo ?? null);
   controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan" && state.stage !== "door" && !state.cars[ride - 1]?.escaped, hud.labels, ready, ride && !watching ? view.carAt(ride - 1).a : null, !self.seat || (!!ride && !watching));
 }

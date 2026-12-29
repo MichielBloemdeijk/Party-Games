@@ -1,5 +1,6 @@
 import { lap, onRoad, type Spot } from "./place.ts";
-import { HALF } from "./getaway.ts";
+import { binAhead, HALF } from "./getaway.ts";
+import { canOpen, gateTime } from "./gates.ts";
 import { CHASE, DIZZY, FLY, HELD, type Command, type Player } from "./schema.ts";
 import { beamGap, laserOn } from "./guards.ts";
 import { canBoard, lookout } from "./seats.ts";
@@ -30,9 +31,11 @@ export function botThink(sim: HeistSim, id: string, p: Player, b: Brain, dt: num
   const press = (k: "a" | "b" | "c", every = 0.3) => { if (b.tap <= 0) { cmd[k] = true; b.tap = every * (1.4 - B.skill * 0.5); } };
   if (p.cuffs > 0) { press("a", 0.42); return cmd; }
   if (p.stun > 0) return cmd;
-  if (sim.stage === "chase") return chase(sim, id, p, b, B.skill, dt, cmd, press);
+  if (p.can === "zip") { press("a"); return cmd; }
+  if (sim.stage === "chase" || (p.seat && s.cars[p.seat - 1].gone)) return chase(sim, id, p, b, B.skill, dt, cmd, press);
   if (p.seat) {
     const c = s.cars[p.seat - 1], thief = sim.getaway.pullers(p.seat).length > 0;
+    if (c.duo && p.whistleCd <= 0 && sim.people().some(([, q]) => q.team === p.team && !q.seat)) press("a");
     // Whoever is not the one that goes out is in less of a hurry.
     if (thief && p.dashCd <= 0) { if (!b.kick) b.kick = 0.3 + (1 - B.skill) * 1.3 + sim.rng() * 0.9 + (c.who === id ? 0 : 0.7); else if (b.kick <= dt * 1.5) cmd.b = true; }
     if (thief && c.who === id && c.tug > 0.5 * (1 - B.skill)) cmd.a = true;
@@ -194,11 +197,13 @@ function chase(sim: HeistSim, id: string, p: Player, b: Brain, skill: number, dt
     if (car.duo ? !passenger : sim.getaway.inside(p.seat)[0]?.[0] === id) {
       // The first thing on this half of the road, as far ahead as this one looks.
       const next = P.bins.map((k, i) => ({ side: k.side, far: s.bins[i] || (i * 7.3 + b.nerve * 5) % 1 > 0.55 + skill * 0.4 ? 99 : (((k.s - car.s) % L) + L) % L })).filter((k) => k.far < 5 + skill * 6).sort((x, y) => x.far - y.far)[0];
-      if (next && car.side * next.side > -HALF * 0.7) { const a = onRoad(P, car.s).a; cmd.mx = Math.sin(a) * -next.side; cmd.my = -Math.cos(a) * -next.side; }
+      const lane = gateTime(car) < 0.9 + skill && (car.passed + b.nerve) % 4 < 2.4 + skill * 1.6 ? car.lane : next ? -next.side : 0;
+      if (lane && car.side * lane < HALF * 0.85) { const a = onRoad(P, car.s).a; cmd.mx = Math.sin(a) * lane; cmd.my = -Math.cos(a) * lane; }
     }
+    if ((!car.duo || passenger || alone) && canOpen(car, sim.rules) && sim.rng() < dt * (1.5 + skill * 4)) cmd.c = true;
     if ((!car.duo || passenger || alone) && car.gap < 3 + b.taste * 3) press("a", 1.5 + (1 - skill));
     if (passenger && p.dashCd <= 0) {
-      const hazard = P.bins.some((bin, i) => !s.bins[i] && Math.abs(car.side - bin.side * HALF) < 1.15 && ((bin.s - car.s) % L + L) % L < 6);
+      const hazard = binAhead(s, P, car, 0.5);
       if ((hazard || car.gap < 1.5) && sim.rng() < skill * dt * 5) cmd.b = true;
     } else if (sim.getaway.hanging(p.seat).length && p.dashCd <= 0 && sim.rng() < 0.012 * skill) cmd.b = true;
     return cmd;

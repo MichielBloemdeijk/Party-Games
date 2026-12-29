@@ -188,7 +188,7 @@ export function lessonOf(live: HeistState, content: Content, me: string, show: (
   const mine = Math.max(1, Math.min(crews.length, team));
   // Only you decide when something happens.
   Object.assign(copy.modes[mode], { countdown: 0, quiet: 600, getaway: 300, chase: Math.max(8, copy.modes[mode].chase), timeLimit: 0 });
-  Object.assign(copy.world.main, { slowAt: 0, bumpers: 0 });
+  Object.assign(copy.world.main, { slowAt: 0, bumpers: 0, pickup: 0 });
   let rng = rngFrom(42);
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {

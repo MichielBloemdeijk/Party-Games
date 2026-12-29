@@ -13,10 +13,11 @@ Follow the action labels as they change. On a phone, steer with your left thumb 
 | Situation | Space or left click | Shift or right click | Q |
 |---|---|---|---|
 | Inside the building | Grab, let go or open | Dash or throw | Whistle for help |
-| At a car during the alarm | Get in, or hold to pull someone out | Dash | Whistle |
-| Seated before departure | Honk in a pair, hold to brace in a larger crew | Kick attackers in a larger crew | Get out |
-| Lookout in a pair | Throw junk at police | Guard the loot against one hit | Honk |
-| Driver or larger crew on the road | Throw if there is no lookout | Kick off bumper riders | Honk |
+| At a car during the alarm | Get in, zip in or hold to pull someone out | Dash | Whistle |
+| Seated before departure | Cover a partner or hold to brace in a larger crew | Kick attackers in a larger crew | Get out |
+| Driver with a lookout | Switch lanes | Kick off bumper riders | |
+| Lookout | Throw junk at police | Guard the loot against one hit | Open the gate |
+| Driving alone or in a larger crew | Throw junk at police | Kick off bumper riders | Open the gate |
 | On foot during the chase | Throw cones or grab the back of a car | Dash | Take a shortcut when available |
 | On the bumper | Brace against one hit | | |
 
@@ -26,11 +27,19 @@ Walk and steer with WASD or the arrows. E also works for Space. Open Help with H
 
 **Loot and keys.** Walk over the floating gold key to give your whole crew access to every locked door, including the vault. Tap **Unlock** at the door. You can still pick locks without it. Tap the map or press M to follow the route. Bring loot close to your car to load it automatically. Tap a car total or press I to check its contents. Noise fills the bell meter and can bring the alarm forward.
 
-**Pairs.** Both seats are reserved. First in drives and steers around bins. Second in throws junk at the police and times **Guard** to prevent a spill. Get out and back in during the alarm to swap jobs. When everyone has boarded the countdown drops to three seconds. If you miss the car, use **Shortcut** when it lights up and hold **Climb in** as the car passes to take your seat.
+**Pairs.** Both seats are reserved. First in drives, second is the lookout. Get in together and the car pulls away in half a second, even while rivals are boarding. Pick who drives before you board.
+
+**Partner still inside?** Press **Cover** while parked to free them from cuffs and keep guards away briefly. After 2.6 seconds the driver starts moving. Until the alarm ends, bring a last bag to the marked pickup bay and press **Zip in** there. Later, use **Shortcut** and hold **Climb in** as the car passes. Until the lookout joins, the driver steers with the stick or movement keys and can throw and open gates.
 
 **Larger crews.** One person starts without a seat. Board any unreserved car. At a full car hold **Pull** until the meter fills. Other pullers speed it up. Inside, hold **Brace** to resist and press **Kick** to knock attackers away. Belts loosen over time. Load loot during the alarm to earn a tighter belt. The last contested moments run in slow motion.
 
-**The chase.** Everyone seated in a larger crew can steer. Anyone left behind can grab a bumper, lean away from bins, time a brace against a kick, throw cones or pick up fallen loot. Use **Shortcut** once to get ahead of your pair’s car or the richest car still in town. Crossing the roadblock secures your escape. Empty cars stay behind with their loot.
+**The chase.** The police give chase as soon as your car moves. Once the last cars leave, you have 34 seconds of driving. The final jump out of town secures your escape.
+
+- **Driver.** Follow the gold arrows. Tap **Switch** to change lanes. Stay on green until you pass the gate. Dodge bins between gates.
+- **Lookout.** Wait for the driver to line up, then tap **Open** when prompted. Throw junk to keep police back. Time **Guard** to stop one hit from spilling loot or damaging the last items.
+- **Larger crews.** Everyone seated can steer, throw and open gates. Anyone left behind can grab a bumper, lean away from bins, brace against a kick, throw cones or collect fallen loot. Use **Shortcut** once to get ahead of a car.
+
+Each clean gate banks $1,000 plus 5% of the loot on board. Missing a gate costs 8% of your remaining loot. A hit from a bin or the police can knock out the cheapest items. The last half stay aboard but lose 5% of their value per unguarded hit. Banked gate cash is safe. Empty cars left at the building lose all their loot.
 
 **The money.** What is in a car is shared by its crew. A seat pays the full part, a bumper 60% and staying behind 30%. Whoever carried something gets half of its value on top when that car gets away, and 40% of that when left behind. Your own money adds up over the robberies, and the richest thief wins. Ties go to the biggest take in the last robbery, then a seat, then a bumper, then the fewest arrests.
 
@@ -85,6 +94,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `guards.ts` | Guards, cameras and lasers: seeing, hearing, chasing |
 | `keys.ts`, `seats.ts` | Where the crew keys go and who can board each car |
 | `getaway.ts` | Seats, pulling and kicking, the drive with bins and police, bumpers and traffic cones |
+| `gates.ts` and `client/road-gate.ts` | Police gate placement and timing, marked lanes and moving barriers |
 | `sim.ts` | The rest of the rules: carrying, tasks, the stages and the money |
 | `practice.ts` | Practice before the first match |
 | `bots.ts` | Bots. They look for what pays most for the time it takes, help each other carry, and all have another moment at which they run to the car |

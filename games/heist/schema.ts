@@ -61,13 +61,17 @@ export const Car = schema({
   seats: t.uint8().default(1),
   duo: t.boolean().default(false), driver: t.string().default(""),
   keyX: t.float32().default(-1), keyY: t.float32().default(-1), hasKey: t.boolean().default(false),
-  total: t.float32().default(0),
+  total: t.float32().default(0), gateCash: t.float32().default(0),
   things: t.uint8().default(0),
   cargo: t.string().default(""), // JSON rows of [loot kind, count, value] in the trunk
   haul: t.float32().default(0), // value of the next item a thief can take
   s: t.float32().default(0), side: t.float32().default(0), // where on the road
   escaped: t.boolean().default(false), // through the roadblock
   gone: t.boolean().default(false), // driving
+  depart: t.float32().default(0), // solo driver's countdown at the pickup bay
+  out: t.float32().default(0), speed: t.float32().default(0), // distance at the exit, speed on the road
+  gate: t.float32().default(0), lane: t.int8().default(0), open: t.boolean().default(false),
+  passed: t.uint16().default(0), cleared: t.uint16().default(0),
   beep: t.float32().default(0), // seconds in which nobody can steal from it
   who: t.string().default(""), tug: t.float32().default(0), // who is being pulled out, and how far, 0 to 1
   gap: t.float32().default(0), // how far away the police is, in the chase
@@ -110,13 +114,14 @@ export const Input = schema({
   mx: t.float32().default(0), my: t.float32().default(0),
   a: t.boolean().default(false), b: t.boolean().default(false), c: t.boolean().default(false),
 }, "HeistInput");
-/** a: grab, drop, open and so on. b: dash, throw or heave. c: whistle. */
+/** a: primary action. b: dash, throw or defend. c: whistle, exit, shortcut or open a gate. */
 export interface Command { mx: number; my: number; a: boolean; b: boolean; c: boolean }
 export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 
 /** One-shot effects. `id` is a player, a loot or a car, `n` a number that matters, `a` a direction. */
+export type GateResult = "clear" | "closed" | "crash";
 export type Fx =
-  | { k: "master" | "guard" | "saved"; id: string; x: number; y: number; n: number; a: number }
+  | { k: "master" | "guard" | "saved" | "gate" | "cover" | GateResult; id: string; x: number; y: number; n: number; a: number }
   | { k: "grab" | "drop" | "throw" | "catch" | "load" | "steal" | "bump" | "heave" | "honk" | "bite" | "wake" | "splash"
     | "open" | "ram" | "whistle" | "shove" | "spot" | "caught" | "free" | "wriggle" | "camera" | "phone" | "dark" | "alarm"
     | "sit" | "pull" | "kick" | "go" | "bin" | "cling" | "fall" | "cone" | "hit" | "tally" | "tick" | "smash" | "laser" | "full" | "shut" | "tug" | "prize" | "belt" | "spill" | "junk" | "ram2" | "block" | "shortcut"; id: string; x: number; y: number; n: number; a: number }
