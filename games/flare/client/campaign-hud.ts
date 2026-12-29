@@ -1,4 +1,5 @@
 import { explain } from "../../../core/client/tooltip.ts";
+import { hintsNow, padOn } from "../../../core/client/pad.ts";
 import { $, el } from "../../../core/client/dom.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
@@ -16,6 +17,7 @@ const UNIT = { dart: "Darts", tank: "Tanks", bomber: "Bombers" } as const satisf
 /** How long a round takes, for a guess of how long everything takes. */
 const MINUTES = 3;
 const dot = (color: string) => { const i = el("i", { className: "dot" }); i.style.background = color; return i; };
+const tap = () => (padOn() ? "Pick" : "Tap");
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const time = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
 const hours = (min: number) => (min < 55 ? `${Math.max(5, Math.round(min / 5) * 5)} minutes` : `${Math.round(min / 30) / 2} hours`);
@@ -116,8 +118,8 @@ export class CampaignHud {
     // ---- the card: what is happening now
     const order = s.empires.map((_, i) => i).sort((x, y) => s.empires[y].stars - s.empires[x].stars || x - y), sector = s.sectors[s.host], news = `${s.chapter}`;
     const v = front?.nodes[n.selected], gift = s.phase === "finale" ? null : seen.ship?.gifts[seat];
-    this.part("card", [stage, seat, watch, this.read, n.share, n.selected, n.house, seen.homes, front ? [front.act, front.pause > 0, front.winner, v && calm(v, seat), me && brave(front, seat)] : 0, seen.last, seen.go, seen.are, seen.here, seen.need, seen.waited, seen.trip, seen.got, seen.ship, !!seen.story, s.chapter, s.turn === 1, s.twists, s.host, s.writer, s.offer, s.emperor, s.standing, s.chapters], () => {
-      const owner = me ? seen.people[n.house] : undefined, tour = me && seen.homes ? [el("p", { className: "note" }, "Tap a name, or a Capital on the map, to visit the planet of that person.")] : [];
+    this.part("card", [hintsNow(), stage, seat, watch, this.read, n.share, n.selected, n.house, seen.homes, front ? [front.act, front.pause > 0, front.winner, v && calm(v, seat), me && brave(front, seat)] : 0, seen.last, seen.go, seen.are, seen.here, seen.need, seen.waited, seen.trip, seen.got, seen.ship, !!seen.story, s.chapter, s.turn === 1, s.twists, s.host, s.writer, s.offer, s.emperor, s.standing, s.chapters], () => {
+      const owner = me ? seen.people[n.house] : undefined, tour = me && seen.homes ? [el("p", { className: "note" }, `${tap()} a name, or a Capital on the map, to visit the planet of that person.`)] : [];
       if (owner) return [el("h2", {}, n.house === seat ? "Your Capital" : `The Capital of ${owner.name}`), el("p", {}, owner.bot ? "A bot lives here, and it never lets anybody in." : `${n.house === seat ? "You have" : `${owner.name} has`} a planet in the ship. Laws, sectors and prizes from every campaign stand there.`),
         ...(owner.bot ? [] : [b(n.house === seat ? "Go to your planet" : `Visit ${owner.name}`, () => this.does.board(owner.id), "wide main")]), b("Back", () => this.does.house(-1), "wide")];
       switch (stage) {
@@ -151,11 +153,11 @@ export class CampaignHud {
           ...(gift ? [el("p", { className: "news" }, `🛸 ${gift.by === seen.people[seat]?.id ? "Your ship" : "A ship"} brought ${gift.n} ${KIND[gift.kind]}, because ${WHY[gift.kind]}.`)] : []),
           ...(!me ? [] : seen.ship ? [el("div", { className: "foot" }, b(["Go to your ship ", el("small", {}, "Bags and crates for everybody")], () => this.does.board(), "wide main ship"), go)] : [go])];
         case "twist": return chooser ? [] : [el("p", { className: "note" }, "It counts for everybody. One of these:"), ...s.offer.map((t) => el("div", { className: "law" }, el("b", {}, TWISTS[t][0]), ` ${TWISTS[t][1]}`))];
-        case "wait": { const miss = seen.people.flatMap((p, i) => (p.bot || seen.here.includes(i) ? [] : [p.name])); return [el("p", {}, `Still needed: ${Math.max(0, seen.need - seen.are)} of ${list(miss)}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or taps the yellow strip in another game. ${seen.waited < 20 && !s.small ? `After ${20 - seen.waited} more minutes half of the people is enough. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...tour]; }
+        case "wait": { const miss = seen.people.flatMap((p, i) => (p.bot || seen.here.includes(i) ? [] : [p.name])); return [el("p", {}, `Still needed: ${Math.max(0, seen.need - seen.are)} of ${list(miss)}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or ${padOn() ? "picks" : "taps"} the yellow strip in another game. ${seen.waited < 20 && !s.small ? `After ${20 - seen.waited} more minutes half of the people is enough. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...tour]; }
         case "over": { const won = (i: number, text: string) => el("div", { className: "won" }, dot(n.colors[i]), el("b", {}, name(i)), el("span", {}, text)); return [...(s.emperor === s.standing ? [won(s.emperor, "won everything")] : [won(s.emperor, "ruled the galaxy, with the most stars"), won(s.standing, front?.swept ? "won the last battle, holding every place" : "won the last battle")]), ...(seen.story && !watch ? [b("Prizes and graphs", () => this.does.story(), "wide main")] : [])]; }
         case "finale": {
           if (!front || watch) return [];
-          if (front.pause > 0) return [...(front.act === 1 ? [el("p", {}, el("b", {}, "The galaxy comes alive. "), "Your places build ships by themselves. Everybody starts with two of them, and a large fleet brings more ships."), el("p", {}, "Tap one of yours and then a neighbour, or drag, to send ships there."), el("p", {}, `Every place gives crowns 👑 all the time, more in every act. The most crowns wins, or hold every place for ${FINALE.grip} seconds.`)] : [el("p", {}, `Places now give ${front.act} times as many crowns.`)]), ...(me ? [go] : [])];
+          if (front.pause > 0) return [...(front.act === 1 ? [el("p", {}, el("b", {}, "The galaxy comes alive. "), "Your places build ships by themselves. Everybody starts with two of them, and a large fleet brings more ships."), el("p", {}, padOn() ? "Pick one of yours and then a neighbour to send ships there." : "Tap one of yours and then a neighbour, or drag, to send ships there."), el("p", {}, `Every place gives crowns 👑 all the time, more in every act. The most crowns wins, or hold every place for ${FINALE.grip} seconds.`)] : [el("p", {}, `Places now give ${front.act} times as many crowns.`)]), ...(me ? [go] : [])];
           const hot = me && brave(front, seat) ? [el("p", { className: "note" }, `No places left, so your ships hit ${FINALE.brave} times as hard. Every place you take steals crowns.`)] : [];
           if (!v || v.gone || !me) return hot;
           const own = v.owner === seat, army = v.armies[seat];
@@ -176,7 +178,7 @@ export class CampaignHud {
           const now = seen.now[seat];
           return [el("h2", {}, "Stars"), ...(me ? [el("p", {}, `If the chapter ended now you would get ${stars(now.total)}★: ${parts(now)}.`)] : []), ...(n.mine.goal ? [el("p", {}, el("b", {}, `🤫 ${GOALS[n.mine.goal][0]}: `), goalText(n.mine.goal), n.mine.reached ? " ✓" : "")] : []),
             ...s.twists.map((t) => el("div", { className: "law" }, el("b", {}, TWISTS[t][0]), ` ${twistText(t)}`)), el("h3", {}, "Sectors: more than half gives stars, all of it gives double"),
-            ...s.sectors.map((x, k) => { const { by, all } = c.shares({ owner: n.world.start as number[] }, k), r = c.ruler({ owner: n.world.start as number[] }, k); return el("div", { className: "sector", onclick: () => { this.panel = ""; this.does.sector(k); } }, gameIcon(x.game), el("div", {}, el("b", {}, x.name, ...(s.gold === k ? [" ✨"] : [])), el("small", {}, `${gameName(x.game)}${x.laws.length ? `, with ${list(x.laws.map((l) => l.title || LAWS[l.law][0]))}` : ""}`)), ...(r >= 0 ? [dot(n.colors[r])] : []), el("em", {}, me ? `${by[seat]}/${all}` : r >= 0 ? name(r) : "")); }), shut()];
+            ...s.sectors.map((x, k) => { const { by, all } = c.shares({ owner: n.world.start as number[] }, k), r = c.ruler({ owner: n.world.start as number[] }, k); return el("div", { className: "sector", tabIndex: 0, onclick: () => { this.panel = ""; this.does.sector(k); } }, gameIcon(x.game), el("div", {}, el("b", {}, x.name, ...(s.gold === k ? [" ✨"] : [])), el("small", {}, `${gameName(x.game)}${x.laws.length ? `, with ${list(x.laws.map((l) => l.title || LAWS[l.law][0]))}` : ""}`)), ...(r >= 0 ? [dot(n.colors[r])] : []), el("em", {}, me ? `${by[seat]}/${all}` : r >= 0 ? name(r) : "")); }), shut()];
         }
         case "law": {
           const input = el("input", { maxLength: 28, placeholder: "The name of your law", value: this.title, ariaLabel: "The name of your law", autocomplete: "off" }); input.oninput = () => { this.title = input.value; };

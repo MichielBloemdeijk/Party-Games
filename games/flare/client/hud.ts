@@ -10,6 +10,7 @@ import { colorOf, teams } from "../../../core/client/character.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { GameHud, type Frame, type Someone } from "../../../core/client/game-hud.ts";
 import { explain } from "../../../core/client/tooltip.ts";
+import { hint as keyHint, hintsNow, padOn } from "../../../core/client/pad.ts";
 import { energyHint, shipHint, buildHint } from "./shop.ts";
 import { Ranks } from "./ranks.ts";
 import { standings } from "./television.ts";
@@ -27,6 +28,8 @@ const CHOICES: Partial<Record<Label["kind"], Drawn>> = { earn: "bolt", join: "pa
 const NAMES: Record<Improvement, string> = { mine: "Mine", shield: "Shield", fort: "Fortress", gate: "Gate" };
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 const drawn = (k: Drawn, cls = "") => sign(DRAWN[k], cls);
+/** With a controller: the button that does the same as this one on the screen. */
+const padKey = (key: string): Node[] => (padOn() ? [el("kbd", { className: "gh-key" }, keyHint(key))] : []);
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 /** The marks of ties between Dreadnoughts, one list for every place. */
 export const clashes = <B extends { from: number; to: number }>(all: Iterable<B>): B[][] => {
@@ -59,8 +62,12 @@ const fights = (together: boolean, campaign = false) => !together ? [
   ...(campaign ? [] : ["If the same Dreadnoughts tie there again in the next round, luck decides who breaks through, or nobody does. The marker shows your chance. Whoever loses has a better chance next time, and after two losses in a row you almost never lose the third. Merge back to 4 first."]),
 ];
 
-const FINGER = [
-  `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel.</span>`,
+const controls = () => padOn() ? [
+  `The left stick moves the ring. ${keyHint("Left click")} chooses what it is on, and ${keyHint("Right click")} cancels. The right stick moves the view, and ${keyHint("-")} and ${keyHint("=")} zoom.`,
+  `The arrows go through the shop, your cards and the other buttons. The left stick brings you back to the map.`,
+  `${keyHint("Space")} next fleet, ${keyHint("Z")} undo, ${keyHint("E")} done, ${keyHint("C")} whole galaxy.`,
+] : [
+  `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter or E done, right mouse button or X cancel.</span>`,
 ];
 /** For the short modes with burning suns. */
 export const sunsHelp = (together = true): HelpPart[] => [
@@ -85,7 +92,7 @@ export const sunsHelp = (together = true): HelpPart[] => [
     "In the final round more suns start to flicker, with a question mark. Only half of them burst, and nobody knows which.",
     "Every few rounds you can play one card. Small empires get better ones.",
   ]],
-  ["Controls", FINGER],
+  ["Controls", controls()],
 ];
 export const standardHelp = (together: boolean, campaign: boolean): HelpPart[] => [
   ["How to play", [
@@ -111,13 +118,14 @@ export const standardHelp = (together: boolean, campaign: boolean): HelpPart[] =
     "You also win as soon as you hold enough of the galaxy, together with your team if you have one. The bar at the top shows how close the largest one is.",
     "After the final round only the largest empire survives.",
   ]],
-  ["Controls", FINGER],
+  ["Controls", controls()],
 ];
 const ICON = '<path d="M12 1.500 14.600 9.400 22.500 12 14.600 14.600 12 22.500 9.400 14.600 1.500 12 9.400 9.400Z"/>';
 
 export class FlareHud {
   private keys: Record<string, string> = {};
   private act: HudActions;
+  private skipKey = el("kbd", { className: "gh-key" });
   readonly help: Help;
   readonly game: GameHud;
   private labels = new Map<string, { box: HTMLElement; key: string }>();
@@ -135,7 +143,7 @@ export class FlareHud {
       explain(el("button", { className: "finger gh-menu", onclick: act.overview }, drawn("galaxy")), { name: "Whole galaxy" }));
     this.help.set(sunsHelp());
     this.game = new GameHud({ menu: act.menu });
-    $("skip").append(drawn("skip"), el("b", {}, "Skip")); $("skip").onclick = () => { act.skip(); $("skip").blur(); };
+    $("skip").append(drawn("skip"), el("b", {}, "Skip"), this.skipKey); $("skip").onclick = () => { act.skip(); $("skip").blur(); };
   }
   explain(parts: HelpPart[]): void { this.help.set(parts); }
 
@@ -165,12 +173,12 @@ export class FlareHud {
       if (p) people.push({ id, name: p.name, color: color(n + 1), skin: (c.skins[p.skin] ?? Object.values(c.skins)[0]) as never, points: size[n], text: String(size[n]), out: !p.alive, ...(ranks ? { place: ranks[n] } : {}) });
     });
     const waiting = seats.filter((id) => { const p = s.players.get(id); return p?.alive && !p.locked && !p.bot && id !== me; }).map((id) => s.players.get(id)!.name);
-    const tap = document.body.classList.contains("touch") ? "Tap" : "Click", line = !playing || you.film ? "" : you.locked && waiting.length ? `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}` : !mode.together && !you.planning ? `${s.players.get(seats[s.turn])?.name ?? "Somebody"} is planning` : "";
+    const tap = padOn() ? "Pick" : document.body.classList.contains("touch") ? "Tap" : "Click", click = padOn() ? "Left click" : "Click", line = !playing || you.film ? "" : you.locked && waiting.length ? `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}` : !mode.together && !you.planning ? `${s.players.get(seats[s.turn])?.name ?? "Somebody"} is planning` : "";
     const aim = real.modes[s.mode];
     const f: Frame = {
       phase: hold && s.phase === "results" ? "playing" : s.phase, timer: s.timer, me, touch: document.body.classList.contains("touch"),
       card: { name: "Flare", icon: ICON, goal: aim?.suns ? "Rule the most stars" : holding(aim) ? `Hold ${holding(aim)}% of the galaxy` : "Conquer the galaxy", about: !mode?.together ? "Take turns planning. Press Done to carry out your orders." : mode.suns ? "Everybody plans in secret, and then it all happens at once. Get out before a sun bursts!" : "Everybody plans in secret, and then it all happens at once.", colors: ["#7a1f3d", "#1c0f33", "#ffb03b"], tip: practising() ? `${tap} your fleet, ${tap.toLowerCase()} a star next to it, and press Done.${mode?.together ? " Then everybody moves at once." : ""}` : !mode?.together ? "Take turns. Press Done and your fleets fly." : "Plan in secret. Then everybody moves at once!" },
-      people, actions: practising() ? [{ label: "", key: "Click", how: "Your fleet", sign: "launch" }, { label: "", key: "Click", how: "Then a star", sign: "star" }, { label: "", key: "Click", how: "Then Done", sign: "flag" }] : s.phase === "countdown" ? [{ label: "Fly", key: "Click", how: "Pick a fleet, then a star", sign: "launch" }, { label: "Done", key: "Enter", how: mode?.together ? "Done? All plans happen at once" : "Finish your turn", sign: "star" }] : [],
+      people, actions: practising() ? [{ label: "", key: click, how: "Your fleet", sign: "launch" }, { label: "", key: click, how: "Then a star", sign: "star" }, { label: "", key: padOn() ? "E" : click, how: "Then Done", sign: "flag" }] : s.phase === "countdown" ? [{ label: "Fly", key: click, how: "Pick a fleet, then a star", sign: "launch" }, { label: "Done", key: padOn() ? "E" : "Enter", how: mode?.together ? "Done? All plans happen at once" : "Finish your turn", sign: "star" }] : [],
       clock: playing && mode?.turnTime && you.planning ? s.clock : null, line, heads: you.film || !playing ? new Map() : capitals, hold, winner: teams.count && s.phase === "results" ? s.winner.replace(/ wins?(?: the (?:match|round))?!?$/, "") : undefined,
     };
     this.game.update(f, dt);
@@ -289,9 +297,9 @@ export class FlareHud {
     const ties = clashes(s.breakthroughs).filter((list) => list.some((b) => b.by === me)), mine = (list: Breakthrough[]) => list.find((b) => b.by === me)!;
     if (this.clashTurn !== s.serial || this.clashIndex >= ties.length) { this.clashIndex = -1; this.clashTurn = s.serial; }
     const clash = ties[Math.max(0, this.clashIndex)], odds = clash && this.odds(s, clash, me);
-    if (!$("helm").hidden) this.part("helm", [you.fresh, storms, r.stormReward, clash && [s.serial, me, odds, this.clashIndex, ties.length]], () => [
+    if (!$("helm").hidden) this.part("helm", [hintsNow(), you.fresh, storms, r.stormReward, clash && [s.serial, me, odds, this.clashIndex, ties.length]], () => [
       explain(el("button", { className: "gh-menu", onclick: this.act.overview }, drawn("galaxy")), { name: "Whole galaxy", key: "C" }),
-      explain(el("button", { className: "gh-menu next", ariaLabel: "Next fleet", disabled: !you.fresh, onclick: this.act.next }, drawn("fleet"), el("b", {}, String(you.fresh))), { name: "Next fleet", key: "Space" }),
+      explain(el("button", { className: "gh-menu next", ariaLabel: "Next fleet", disabled: !you.fresh, onclick: this.act.next }, drawn("fleet"), el("b", {}, String(you.fresh)), ...padKey("Space")), { name: "Next fleet", key: "Space" }),
       ...(clash ? [this.clashButton(mine(clash), odds, color(me), ties.length, () => {
         this.clashIndex = (this.clashIndex + 1) % ties.length;
         const { from, to } = mine(ties[this.clashIndex]);
@@ -301,7 +309,7 @@ export class FlareHud {
         name: "Green swirl · Storm", tap: "full", text: `Storms block energy and can spread to empty stars. Send a fleet to clear one for +${r.stormReward} energy.`,
       })] : []),
     ]);
-    $("skip").hidden = !you.film;
+    $("skip").hidden = !you.film; this.skipKey.hidden = !padOn(); if (you.film && this.skipKey.textContent !== keyHint("Space")) this.skipKey.textContent = keyHint("Space");
     document.body.classList.toggle("fl-film", you.film);
     $("bar").hidden = !self?.alive || !playing || you.film || (!!camp && !camp.planning);
     const showHand = you.planning && !camp && you.hand.length > 0 && !you.card;
@@ -310,7 +318,7 @@ export class FlareHud {
     if (me) { document.body.style.setProperty("--mine", color(me)); }
     const power = powerCache(w), open = sites(w, me, "mine", power).size;
     const active = you.planning, money = budget(w, me, power(me)), all: readonly Buildable[] = mode.suns ? ["ship1", "mine", "shield"] as Buildable[] : BUILDABLES, costs = all.map((b) => costOf(w, me, b)), left = you.energy + money.net, f = you.forecast;
-    this.part("bar", [active, you, money, mines, open, costs, w.content.ships, r, camp?.goods, camp?.wonder, s.mode], () => {
+    this.part("bar", [hintsNow(), active, you, money, mines, open, costs, w.content.ships, r, camp?.goods, camp?.wonder, s.mode], () => {
       const goods = camp?.goods, amount = (icon: string, k: Kind) => el("div", {}, icon, el("b", {}, String(goods!.purse[k])), el("small", {}, signed(goods!.yields[k])));
       const gain = f ? f.then - f.now + f.burning.filter((i) => w.start[i] === me).length : 0, loss = f ? f.burning.filter((i) => w.start[i] === me).length : 0;
       const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : "") }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []))
@@ -339,8 +347,8 @@ export class FlareHud {
       if (camp?.wonder) { const x = camp.wonder; items.push(explain(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`)), { name: "Wonder", tap: "full", text: "Each part earns stars for the system owner after each chapter." })); }
       const button = (kids: (Node | string)[], className: string, disabled: boolean, go: () => void, name: string) => explain(el("button", { className, disabled, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, ...kids), { name });
       return [wallet, el("div", { className: `items n${items.length}` }, ...items), el("div", { className: "acts" },
-        button([drawn("undo")], "undo", !active || !you.canUndo, this.act.undo, "Undo (Z)"),
-        you.locked ? button([drawn("close"), el("b", {}, "Wait!")], "end wait", !playing, this.act.end, "Change your plan (Enter)") : button([drawn("check"), el("b", {}, "Done")], "end" + (active && !you.fresh && !showHand ? " on" : ""), !active || you.blank, this.act.end, "Done (Enter)"))];
+        button([drawn("undo"), ...padKey("Z")], "undo", !active || !you.canUndo, this.act.undo, `Undo (${keyHint("Z")})`),
+        you.locked ? button([drawn("close"), el("b", {}, "Wait!"), ...padKey("E")], "end wait", !playing, this.act.end, `Change your plan (${padOn() ? keyHint("E") : "Enter"})`) : button([drawn("check"), el("b", {}, "Done"), ...padKey("E")], "end" + (active && !you.fresh && !showHand ? " on" : ""), !active || you.blank, this.act.end, `Done (${padOn() ? keyHint("E") : "Enter"})`))];
     });
   }
   /** Three cards in a fan. They step aside while you do something on the map. */

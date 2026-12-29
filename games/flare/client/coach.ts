@@ -1,6 +1,7 @@
 import "./practice.css";
 import { el } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
+import { padOn } from "../../../core/client/pad.ts";
 import { save, saved } from "../../../core/client/session.ts";
 
 /** What the first turn looks like now. Places are systems. */
@@ -28,7 +29,7 @@ export class Coach {
   /** `project` says where a system is on the screen, and `avoid` what the words may not cover. */
   update(l: Lesson, project: (i: number) => Point, avoid: () => Point[], fly: (i: number) => void): void {
     let text = "", at: Point | null = null, hot = false, button = false, beside: Point | null = null;
-    const tap = document.body.classList.contains("touch") ? "Tap" : "Click";
+    const tap = padOn() ? "Pick" : document.body.classList.contains("touch") ? "Tap" : "Click";
     const push = (q: string) => { const r = document.querySelector(q)?.getBoundingClientRect(); if (!r?.width) return null; button = true; beside = r.top > this.low + 30 ? { x: r.right, y: r.top + r.height / 2 } : null; return beside ? pointed({ clientX: beside.x, clientY: beside.y }) : pointed({ clientX: r.left + r.width / 2, clientY: r.top }); };
     if (l.practice) {
       if (l.got && l.planning) { this.done ||= performance.now() + 5500; const left = this.done - performance.now(); if (left > 0 && left < 3700) { text = `Yours! ${l.win}`; at = project(l.goal); } }

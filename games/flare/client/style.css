@@ -9,7 +9,9 @@ body.fl-kit #info { display: none !important; }
 body:not(.touch) .finger { display: none; }
 #labels, #marks { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .gh-line { top: calc(var(--safe-t) + 92 * var(--u)); }
-.gh-how > div:first-child { display: none; }
+body:not(.pad) .gh-how > div:first-child { display: none; }
+/* The button of a controller, on the corner of what it does. */
+#hud button > .gh-key { font-size: calc(12 * var(--u)); } #bar .acts button > .gh-key { position: absolute; right: calc(-5 * var(--u)); top: calc(-9 * var(--u)); }
 .gh-calls { inset: 17% 0 auto; }
 .gh-tag { font-size: calc(13 * var(--u)); }
 
