@@ -36,8 +36,11 @@ const BESIDE = 2.7;
 /** One driver of this level. The strong ones are a little better at everything, and brave ones brake later but slip more. */
 function own(K: BotDef, b: Brain): BotDef {
   const u = b.self * K.spread, w = (b.bold - 0.5) * K.spread, part = (v: number, d: number) => clamp(v + d, 0, 1);
-  return { ...K, pace: K.pace * (1 + u * 0.035), late: part(K.late, u * 0.1 + w * 0.3), drift: part(K.drift, u * 0.15 + w * 0.2), precise: part(K.precise, u * 0.15 - w * 0.2), boost: part(K.boost, u * 0.25), items: part(K.items, u * 0.1), slips: Math.max(0, K.slips * (1 - u * 0.4 + w * 0.5)) };
+  return { ...K, pace: K.pace * (1 + u * 0.035), straight: Math.min(1, K.straight * (1 + u * 0.015)), late: part(K.late, u * 0.1 + w * 0.3), drift: part(K.drift, u * 0.15 + w * 0.2), precise: part(K.precise, u * 0.15 - w * 0.2), boost: part(K.boost, u * 0.25), items: part(K.items, u * 0.1), slips: Math.max(0, K.slips * (1 - u * 0.4 + w * 0.5)) };
 }
+
+/** How much of the top speed this one uses. The weaker ones would otherwise only lose time in corners, and be much better on a track with few of them. */
+export const straightOf = (K: BotDef, b: Brain): number => (b.k ??= own(K, b)).straight;
 
 /** Whoever has finished drives on calmly, without anybody at the wheel. */
 export function cruise(sim: RaceSim, p: Player, top = 26): Command {

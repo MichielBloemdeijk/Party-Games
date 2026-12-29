@@ -182,6 +182,7 @@ export const SPEC = {
   bots: {
     name: text("New difficulty"),
     pace: num(1, 0.5, 1.2, "How much of the possible speed in a corner they dare"),
+    straight: num(1, 0.5, 1, "How much of their top speed they use. This also costs time on a straight"),
     late: num(1, 0, 1, "How late they brake"),
     drift: num(1, 0, 1, "How often they drift where they should"),
     precise: num(1, 0, 1, "How well they hold their line"),
