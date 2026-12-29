@@ -16,10 +16,12 @@ import { loadModels } from "../../../core/client/models.ts";
 import { closeNight, nightButton } from "../../../core/client/night.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { Session, giveStake, saved, startSound } from "../../../core/client/session.ts";
+import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { LAWS } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
 import type { Fx, Guest, Order, PartyState, Seen, Stage as Part } from "../schema.ts";
 import { worth, type Content } from "../spec.ts";
+import { teamScores, TournamentEditor, watchSetup } from "./tournament.ts";
 import { drawWheel } from "./wheel.ts";
 import { Prizes } from "./prizes.ts";
 import { Stage, type Actor } from "./stage.ts";
@@ -37,14 +39,20 @@ let come: (() => void) | null = null;
 round.gate = { come: (now) => { come = now; }, go: (now) => now() };
 let content: Content | null = null, seen: Seen | null = null, text = "", key = "", part: Part | "" = "", since = 0, ticked = -1;
 
+const editor = session && new TournamentEditor(state, me, send, (botCount) => session.actions.match({ botCount }), (ready) => session.profile({ ready }));
 const help = watch ? null : new Help("party");
 help?.set([
   ["The idea", ["Every round earns points for your pillar. <b>The highest score wins.</b>", "Last place gets a bonus with six or more players. The final counts double, including that bonus."]],
+  ["Tournament", ["The host builds a playlist in the lobby. Everybody can veto one game or change their mind before the start.", "Play solo or in teams. A team earns the average of its players’ points each round. The team with the most points wins."]],
   ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", pickerLabels: { round: "Length", place: "Games" }, facts: ({ rounds }: { rounds: number }) => [`${rounds} ${rounds === 1 ? "round" : "rounds"}`, `~${minutes(rounds)} min`], modeMap: course, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", teams: () => state.players.get(me)?.inGame ? seen?.tournament?.teams ?? 0 : 0, pickerLabels: { round: "Length", place: "Games" }, facts: ({ rounds }: { rounds: number }) => seen?.tournament ? [`Round ${seen.round} of ${seen.rounds}`] : [`${rounds} ${rounds === 1 ? "round" : "rounds"}`, `~${minutes(rounds)} min`], modeMap: course, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
 
+if (editor) {
+  $("menu").querySelector(".now")!.after(editor.button);
+  $("menu").querySelector(".match")!.append(editor.schedule);
+}
 if (menu) $("hud").append(el("button", { className: "gh-menu", ariaLabel: "Menu", tip: { name: "Menu", key: "Esc" }, onclick: () => { menu.open = true; } }, sign("menu")));
 
 /** A collection of games as a picture: small tiles are short games, wide ones are long. */
@@ -75,7 +83,7 @@ addEventListener("keydown", (e) => {
   if (e.repeat || round.frame || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
   if (e.code === "Escape" && menu) menu.open = !menu.open;
   const n = Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1;
-  if (seen?.stage === "vote" && seen.options[n] && !menu?.visible) vote(n);
+  if (seen?.stage === "vote" && !seen.tournament && seen.options[n] && !menu?.visible) vote(n);
 });
 room.onMessage("fx", (all: Fx[]) => { if (!round.frame && !document.hidden) for (const f of all) if (f.k === "vote" && f.id !== me) tick(); else if (f.k === "law") chord(true); });
 
@@ -97,7 +105,7 @@ const worths = () => [1, 2, 3].map((p) => Math.round(worth(content!.world.main.p
 
 function top(...kids: (Node | string)[]): void {
   const s = seen!, dots = el("div", { className: "dots", hidden: s.rounds > 12, ariaLabel: `Round ${s.round} of ${s.rounds}` }, ...Array.from({ length: s.rounds }, (_, i) => el("i", { className: `${i + 1 < s.round || part === "points" && i + 1 === s.round ? "done" : i + 1 === s.round ? "now" : ""}${i + 1 === s.rounds && s.rounds > 1 ? " last" : ""}` })));
-  $("top").replaceChildren(el("div", { className: "count" }, el("span", {}, `Round ${s.round} of ${s.rounds}`), dots), ...kids);
+  $("top").replaceChildren(el("div", { className: "count" }, el("span", {}, `Round ${s.round} of ${s.rounds}`), dots), ...kids, ...teamScores(s.tournament, me, s.stage === "points"));
 }
 const clock = el("em", { className: "clock" });
 const title = (words: string, ...rest: (Node | string)[]) => el("h1", {}, words, ...rest);
@@ -144,11 +152,16 @@ function build(): void {
   if (part === "vote") {
     const chosen = s.here.filter((id) => id in s.votes).length;
     const hint = !mine() ? "Everybody is voting" : s.votes[me] === undefined ? "Tap a game to add a ticket" : `${chosen} of ${s.here.length} voted`;
-    top(title(s.times > 1 ? `Final · ×${s.times} points` : "Pick a game"), el("p", {}, clock, hint));
-    ballot(cards, fresh);
+    if (s.tournament) {
+      top(title(gameName(s.options[0])), el("p", {}, clock, "Time for a law"));
+      cards.replaceChildren();
+    } else {
+      top(title(s.times > 1 ? `Final · ×${s.times} points` : "Pick a game"), el("p", {}, clock, hint));
+      ballot(cards, fresh);
+    }
     if (laws) {
       if (!dock.querySelector(".laws")) dock.replaceChildren(el("div", { className: "laws" },
-        el("p", {}, s.boost?.id === me ? `Comeback ×${s.boost.times} · Pick a law` : "You’re last. Pick a law"),
+        el("p", {}, s.boost?.id === me ? `Comeback ×${s.boost.times} · Pick a law` : s.tournament?.teams ? "Pick a law for everybody" : "You’re last. Pick a law"),
         lawCards(s.cards, s.law, (l) => { chime(true); send({ k: "law", law: l }); })));
     } else if (s.writer) {
       const by = s.writer === me ? "You" : name(s.writer);
@@ -157,6 +170,7 @@ function build(): void {
     } else dock.append(...behind());
   }
   if (part === "draw") {
+    if (s.tournament) return reveal();
     top(title(Object.keys(s.votes).length ? "Spin the wheel!" : "No votes? Lucky dip!"));
     if (fresh) spin = drawWheel(s, cards);
   }
@@ -173,7 +187,8 @@ function build(): void {
     const bonus = s.boost && s.guests[s.boost.id]?.gain ? s.boost.id : "";
     // Everybody's place in the round, with what it is worth. The points fly from here to the pillars.
     cards.replaceChildren(...Object.keys(s.guests).filter((id) => s.guests[id].place).sort((a, b) => s.guests[a].place - s.guests[b].place).map((id) => { const e = el("div", { className: `payer${id === me ? " me" : ""}` }, el("b", {}, String(s.guests[id].place)), mug(id), el("i", {}, `+${id === bonus ? Math.round(s.guests[id].gain / s.boost!.times) : s.guests[id].gain}`)); if (id === bonus) e.append(el("em", { className: "stamp" }, `×${s.boost!.times} comeback`)); e.dataset.id = id; e.style.setProperty("--c", color(s.guests[id])); return e; }));
-    if (counting) dock.append(el("p", { className: "close" }, close()));
+    const next = s.tournament?.games[s.round];
+    if (counting && (next || !s.tournament?.teams)) dock.append(el("p", { className: "close" }, next ? `Next · ${gameName(next)}` : close()));
     const people = s.here.filter((id) => !s.guests[id].bot), ready = people.filter((id) => s.go.includes(id)).length, all = people.length;
     if (g) dock.append(el("button", { className: "big", disabled: s.go.includes(me), onclick: () => { chime(true); send({ k: "go" }); } }, s.go.includes(me) ? "Ready" : s.round >= s.rounds ? "To the prizes" : "Go on", el("small", {}, all > 1 ? `${ready} of ${all}` : clock)));
   }
@@ -181,8 +196,8 @@ function build(): void {
     $("top").replaceChildren(); cards.replaceChildren();
     // First everybody sees who won.
     if (!prizes.done) return;
-    if (state.players.get(me)?.host) dock.append(el("button", { className: "big", onclick: () => { chime(true); room.send("match", { restart: true }); } }, "Another party"), el("button", { onclick: () => { chime(false); room.send("match", { lobby: true }); } }, "Back to the lobby"));
-    else if (mine()) dock.append(el("p", {}, "The host can start another party"));
+    if (state.players.get(me)?.host) dock.append(el("button", { className: "big", onclick: () => { chime(true); room.send("match", { restart: true }); } }, s.tournament ? "Play again" : "Another party"), el("button", { onclick: () => { chime(false); room.send("match", { lobby: true }); } }, "Back to the lobby"));
+    else if (mine()) dock.append(el("p", {}, s.tournament ? "The host can start a rematch" : "The host can start another party"));
     if (!watch) dock.append(nightButton());
   }
 }
@@ -247,6 +262,7 @@ function pay(): void {
   counting = true; key = ""; crowned = seen!.order[0];
   const s = seen!, up = before.some((id, i) => s.order[i] !== id);
   if (up) sounds.pass();
+  if (s.tournament?.teams) return;
   // In the first round nobody was in front yet.
   const lead = s.order[0], you = lead === me, ahead = level(s.order, (id) => s.guests[id].points), were = level(before, (id) => s.guests[id].points - s.guests[id].gain), new1 = s.round === 1 || ahead.length !== were.length || ahead.some((id) => !were.includes(id));
   if (ahead.length > 1) {
@@ -305,6 +321,9 @@ function tag(all: Actor[]): void {
     const g = seen?.guests[a.id], at = stage.label(a.id), hide = !g || !at || (!!star?.said && !star.who.includes(a.id));
     if (t.box.hidden !== hide) t.box.hidden = hide;
     if (hide || !g || !at) continue;
+    const team = seen?.tournament?.sides[a.id];
+    if (team && t.box.dataset.team !== TEAM_NAMES[team]) t.box.dataset.team = TEAM_NAMES[team];
+    if (!team && t.box.dataset.team) delete t.box.dataset.team;
     t.box.classList.toggle("me", a.id === me); t.box.classList.toggle("away", a.away);
     const width = Math.min(star?.said ? 400 : 150, at.scale * 1.5), called = a.id === me ? "You" : g.name;
     if (t.said !== called) { t.said = called; setText(t.name, called); ruler.font = `900 100px ${getComputedStyle(document.documentElement).getPropertyValue("--title") || "sans-serif"}`; t.long = ruler.measureText(called).width; }
@@ -333,6 +352,8 @@ function frame(at: number): void {
   if (state.party !== text) {
     const previous = seen?.order ?? [];
     text = state.party; seen = text ? JSON.parse(text) as Seen : null; key = "";
+    prizes.tournament = seen?.tournament;
+    editor?.showSchedule(seen);
     if (seen?.stage === "points") {
       if (part !== "points") plan(previous);
       else if (before.some((id) => !seen!.guests[id]) || before.length !== seen.order.length) {
@@ -348,7 +369,8 @@ function frame(at: number): void {
     quiet();
     if (part !== "over") closeNight();
   }
-  menu?.update(state as never, content as never, me);
+  menu?.update(state as never, editor!.forMenu(content!, seen) as never, me);
+  editor?.update(content!);
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
   giveStake(seen?.trip?.stake);
   round.show(!watch && (part === "play" || part === "draw") && seen!.invited.includes(me) ? seen!.trip : null);
@@ -372,7 +394,7 @@ function frame(at: number): void {
     // The card of the game itself says all this again, so it only comes up for whoever still has to wait.
     if (since > content!.world.main.draw + 0.4) shown = true;
   }
-  if (!seen && watch) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
+  if (!seen && watch && !watchSetup(state, $("top"), $("cards"))) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
   // ---- the stage
   if (part === "points") { pay(); leads(); }
   if (prizes.on) {
@@ -382,7 +404,7 @@ function frame(at: number): void {
     return;
   }
   const lobby = !seen, guests = seen?.guests ?? {};
-  const most = Math.max(12, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, had = (id: string) => guests[id].points - (part === "points" && !counting ? guests[id].gain : 0), leader = seen && order.length && level(order, had).length === 1 && had(order[0]) > 0 ? order[0] : "";
+  const most = Math.max(12, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, had = (id: string) => guests[id].points - (part === "points" && !counting ? guests[id].gain : 0), leader = seen && !seen.tournament?.teams && order.length && level(order, had).length === 1 && had(order[0]) > 0 ? order[0] : "";
   const actors: Actor[] = lobby ? [] : order.map((id) => { const g = guests[id]; return {
     id, color: color(g), skin: skin(g), high: (g.points - g.gain * (1 - paid(id))) / most, first: id === leader && (part !== "points" || !counting || id === crowned), away: !seen!.here.includes(id),
     happy: part === "points" && (star?.said ? id === star.id || (!star.id && star.who.includes(id)) : g.place === 1),
