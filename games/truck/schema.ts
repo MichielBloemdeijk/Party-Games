@@ -56,6 +56,8 @@ export const Trailer = schema({
   stand: t.int8().default(-1), // where in that yard, or -1 when it is on the road
   woke: t.uint8().default(0), // how often a giraffe woke up
   steals: t.uint8().default(0), // how often it was stolen. Every time makes it worth more
+  rush: t.uint8().default(0), // seconds in which it pays extra, because somebody wants it right now. 0 when nobody does
+  rope: t.uint8().default(0), // how often parking it went wrong. The dock helps more every time, and from the second time on somebody pulls it in
 }, "TruckTrailer");
 export type Trailer = SchemaType<typeof Trailer>;
 
@@ -122,13 +124,19 @@ export const IDLE: Command = { steer: 0, gas: 0, boost: false, hook: false, honk
 export type Fx =
   | { k: "hitch" | "drop" | "steal" | "unhook" | "honk" | "wake" | "bang" | "tumble" | "splash" | "lost" | "back" | "shave" | "bump" | "crash" | "boink" | "tug" | "gold" | "goldgone" | "stage" | "buy" | "slip" | "gone"
     /** Drove through geese. One of them got into the cab. A hoot scared them. */ | "geese" | "goose" | "shoo"
+    /** Threw the goose out, into the cab of `by` when somebody was close. */ | "out"
     /** A hitchhiker got in, and paid `n`. */ | "guest" | "tip"
     /** Past a speed camera with `n` km/h. `record` is the money for being the fastest so far, and `by` had it before. */ | "flash" | "record"
     /** This yard (`n`) pays double now. */ | "hungry"
+    /** A yard wants this one load right now, within `n` seconds. `id` is the trailer. Then somebody brought it (`by`), or it was too late. */ | "order" | "ordered" | "late"
+    /** Whoever pulls the golden load gets `n` dollars every second. */ | "shine"
     /** Picked up a coin of `n` dollars. A thief got `n` at once, or somebody ran into your road block. */ | "coin" | "cash" | "block"
-    /** A load is ruined and flies apart. `n` is what you still get. The victim shook off the thief `by`. */ | "burst" | "shake"; id: string; by: string; x: number; y: number; n: number }
-  /** A load is delivered. `grade` is 0 to 100, or -1 when it was only left there. The pay is base, times what is left, times the parking, times the weather, times `calm` for a giraffe that slept all the way. */
+    /** A load is ruined and flies apart. `n` is what you still get. It nearly did. Two times it did not fit, so the dock throws a rope. The victim shook off the thief `by`. */ | "burst" | "fright" | "rope" | "shake"; id: string; by: string; x: number; y: number; n: number }
+  /** A load is delivered. `grade` is 0 to 100, -1 when it was only left there, or `NOSE` when it was driven in the wrong way around. The pay is base, times what is left, times the parking, times the weather, times `calm` for a giraffe that slept all the way. */
   | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number; base: number; left: number; park: number; extra: number; calm: number };
+
+/** The grade of whoever drives into a bay with the nose first. */
+export const NOSE = -2;
 
 /** The most money, then the most perfect parkings, the most loads, and the fewest dents. */
 export const better = (a: Player, b: Player): number => b.kos - a.kos || b.perfects - a.perfects || b.loads - a.loads || a.dents - b.dents;
@@ -140,8 +148,8 @@ export const bonusOf = (weather: string, mode: { rushPay: number; stormPay: numb
 export function deliveryPay(t: Trailer, state: TruckState, content: Content, grade?: number) {
   const R = content.world.main, K = content.loads[t.kind] ?? Object.values(content.loads)[0];
   const mode = content.modes[state.mode] ?? Object.values(content.modes)[0];
-  const park = grade === undefined ? 1 : grade < 0 ? R.dump : grade >= 99 ? R.flawless : grade >= R.perfectAt ? R.perfect : grade >= R.goodAt ? R.good : R.sloppy;
-  const calm = K.trick === "sleeps" && !t.woke ? R.asleep : 1, extra = K.trick === "gold" ? 1 : bonusOf(state.weather, mode);
+  const park = grade === undefined ? 1 : grade === NOSE ? R.nose : grade < 0 ? R.dump : grade >= 99 ? R.flawless : grade >= R.perfectAt ? R.perfect : grade >= R.goodAt ? R.good : R.sloppy;
+  const calm = K.trick === "sleeps" && !t.woke ? R.asleep : 1, extra = (K.trick === "gold" ? 1 : bonusOf(state.weather, mode)) * (t.rush ? R.orderPay : 1);
   return { pay: Math.round(t.pay * t.left * park * extra * calm), park, extra, calm };
 }
 

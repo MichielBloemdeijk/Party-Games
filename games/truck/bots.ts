@@ -76,6 +76,8 @@ export function botThink(sim: TruckSim, id: string, p: Player, b: Brain, dt: num
   b.jam = Math.abs(cmd.gas) > 0.3 && Math.abs(p.v) < 0.8 ? b.jam + dt : 0;
   if (b.jam > 0.55) { b.jam = 0; b.flip = b.flip > 0 ? 0 : 0.9; b.turn = cmd.gas > 0 ? -1 : 1; }
   if (b.flip > 0) { b.flip -= dt; cmd.gas = b.turn; cmd.steer = -cmd.steer; cmd.boost = false; }
+  // A goose at the wheel.
+  if (p.goose > 0 && B.skill > 0.4 && b.clock % 5 < 1.6 && p.v > 4) cmd.steer = clamp(cmd.steer + Math.sin(b.clock * 14) * 0.9, -1, 1);
   // A hand that shakes.
   if (cmd.gas > 0) cmd.steer = clamp(cmd.steer + Math.sin(b.clock * 2.3 + b.taste * 9) * 0.22 * (1 - B.skill), -1, 1);
   onTheWay(sim, id, p, b, own, cmd, B.skill, kind.stop);
@@ -113,18 +115,21 @@ function decide(sim: TruckSim, id: string, p: Player, b: Brain, mean: number, sk
   const s = sim.state, C = sim.country, reach: number[] = [], drive = (d: number) => (reach[d] ??= Math.hypot(C.depots[d].x - p.x, C.depots[d].y - p.y) < 50 ? 0 : C.guide(p.x, p.y, p.dir, d, 1).left);
   for (const [k, until] of b.bored) if (until < sim.now) b.bored.delete(k);
   let best = -1, goal: Brain["goal"] = "look", want = "";
+  // Nobody robs whoever is last when somebody in front has something too.
+  const list = sim.ranking(), rich = (k: string) => 1.3 - 0.8 * (list.findIndex(([o]) => o === k) / Math.max(1, list.length - 1));
   for (const [k, t] of s.trailers) {
     if (b.bored.has(k)) continue;
     const far = Math.hypot(t.x - p.x, t.y - p.y), gold = k === s.gold, K = sim.loadDef(t.kind), wild = (K.trick === "sleeps" ? 0.35 : K.spill * 2 + K.fragile) * (s.weather === "storm" ? 1.3 : 1), good = Math.max(0, skill - 0.5) * 2,
       // Good drivers know what is usually left of it, and what a parking brings.
-      worth = t.pay * t.left * (1 - good * wild * 0.6) * (K.trick === "sleeps" && !t.woke ? 1 + 0.4 * good : 1);
+      worth = t.pay * t.left * (t.rush > 12 ? 1 + (sim.rules.orderPay - 1) * (0.4 + 0.6 * skill) : 1) * (1 - good * wild * 0.6) * (K.trick === "sleeps" && !t.woke ? 1 + 0.4 * good : 1);
     if (t.by) {
       const q = s.players.get(t.by);
       if (!q || q === p) continue;
       const left = Math.hypot(C.depots[t.to].x - q.x, C.depots[t.to].y - q.y), back = sim.meta.get(id)!.grudge === t.by && sim.now < sim.meta.get(id)!.grudgeTill;
-      if ((q.safe > 3 && !back) || far > (gold ? 260 : back ? 120 : 60 + mean * 70) || (left < 90 && !gold)) continue;
-      // Part of the way is behind them already, and it is worth more once it is yours.
-      const score = worth * (1 + sim.rules.stealPay + sim.rules.stealCash) * (0.95 + mean * 0.75 + (back ? 0.3 : 0)) / (12 + far / 5 + left / 19 + 13);
+      if ((q.safe > 3 && !back) || far > (gold ? 400 : back ? 140 : 90 + mean * 90) || (left < 90 && !gold)) continue;
+      // Once it is yours it is worth more, and the nearest yard takes it.
+      const after = sim.rules.fence && !gold ? Math.min(...sim.jobs.open.map((d) => Math.hypot(C.depots[d].x - q.x, C.depots[d].y - q.y))) * 1.3 : left;
+      const score = worth * (1 + sim.rules.stealPay + sim.rules.stealCash) * (1.25 + mean * 0.9 + (back || gold ? 0.35 : 0)) * (back || gold ? 1 : rich(t.by)) / (10 + far / 5 + after / 19 + 13);
       if (score > best) { best = score; goal = "chase"; want = t.by; }
     } else {
       const crowd = sim.people().filter(([o, q]) => o !== id && !q.trailer && sim.meta.get(o)!.brain.want === k).length, luck = Math.sin(b.taste * 97 + t.x * 1.3 + t.to * 2.1),

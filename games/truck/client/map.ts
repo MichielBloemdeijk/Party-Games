@@ -46,6 +46,7 @@ export class MiniMap {
     // Somebody there wants something badly.
     for (const d of C.depots) if ((state.want[d.n] ?? 1) >= 1.6) { const x = (d.x + 14) * k + 8, y = d.y * k - 9; g.fillStyle = "#ffd34d"; g.strokeStyle = "#0b1030"; g.lineWidth = 4; g.font = "900 19px sans-serif"; g.textAlign = "center"; g.strokeText("$$", x, y + 6); g.fillText("$$", x, y + 6); }
     const gold = state.gold ? state.trailers.get(state.gold) : undefined;
+    for (const [, q] of state.trailers) if (q.rush) { g.strokeStyle = "#ff5a4f"; g.fillStyle = "#ff5a4f66"; g.lineWidth = 3; g.beginPath(); g.arc(q.x * k, q.y * k, 8 + beat * 7, 0, 7); g.fill(); g.stroke(); }
     if (gold) { g.strokeStyle = "#ffd34d"; g.lineWidth = 3; g.beginPath(); g.arc(gold.x * k, gold.y * k, 10 + beat * 7, 0, 7); g.stroke(); }
     // Whoever has the most wears the crown.
     let lead = "", most = 0; for (const [id, p] of state.players) if (p.inGame && p.kos > most) { most = p.kos; lead = id; }

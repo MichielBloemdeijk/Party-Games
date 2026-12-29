@@ -7,6 +7,7 @@ import type { SignedLaw } from "../shared/laws.ts";
 import { DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import { withMixes } from "../shared/outfit.ts";
 import { ROUND_OVER, type Stake } from "../shared/round.ts";
+import { SHIP } from "../shared/ship.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
 import type { Camera } from "three";
@@ -19,6 +20,8 @@ import { GAMES, overview } from "./games.ts";
 import { rivalNotice } from "./rivals.ts";
 import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
+import { LootSign } from "./loot.ts";
+import type { MenuActions } from "./menu.ts";
 import { joinInTime, roundGone, STUCK } from "./join.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
@@ -147,6 +150,8 @@ export class Session<S extends object, C extends object> {
   private phase = "";
   private earned = new EarnedCard();
   private popup = new EarnedPopup();
+  /** The bags and boxes that wait for you. A round inside another game has none: that game is what brings them. */
+  readonly loot: LootSign | null;
 
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
@@ -175,6 +180,8 @@ export class Session<S extends object, C extends object> {
 
   private constructor(game: string, room: Room, me: string) {
     this.game = game;
+    this.loot = round || visiting && game !== SHIP ? null : new LootSign(roomOf(game));
+    if (this.loot && game !== SHIP) this.actions.ship = { there: () => this.loot!.ship, visit: () => this.loot!.visit() };
     this.room = room;
     this.state = room.state as unknown as S;
     this.me = me;
@@ -233,6 +240,8 @@ export class Session<S extends object, C extends object> {
   };
   /** What the menu can do in any game. */
   readonly actions = {
+    /** Your ship, while you wait in the lobby. Only when it runs on this computer. */
+    ship: undefined as MenuActions["ship"],
     profile: this.profile,
     match: (m: object) => this.room.send("match", m),
     enter: () => this.room.send("enter"),
@@ -283,6 +292,7 @@ export class Session<S extends object, C extends object> {
       on.phase?.(s.phase, before);
     }
     this.earned.place();
+    this.loot?.update(s.phase);
     return true;
   }
   private modes: Record<string, MatchMode> = {};

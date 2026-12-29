@@ -24,6 +24,8 @@ interface PlayerMeta extends MatchMeta {
   places: number[];
   /** Pushes that everybody has seen already do not need a sound again. */
   bumped: number;
+  /** Seconds of the race until which nobody can shove this one. */
+  shoved: number;
 }
 /** One more light every this many seconds. */
 const LIGHT = 0.5;
@@ -73,7 +75,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     this.rng = opts.rng ?? Math.random;
     this.items = new Items(this);
     const sim = this;
-    this.world = { get track() { return sim.track; }, get rules() { return sim.content.drive.main; }, car: Object.values(this.content.classes)[0], frozen: false, draft: 0, wing: false, slow: 1, help: 0 };
+    this.world = { get track() { return sim.track; }, get rules() { return sim.content.drive.main; }, car: Object.values(this.content.classes)[0], frozen: false, draft: 0, wing: false, slow: 1, help: 0, use: 1 };
     this.contentChanged();
     this.startMatch();
   }
@@ -104,7 +106,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   levelOf(race: number): string { const ids = Object.keys(this.content.levels); return ids[(Math.max(0, ids.indexOf(this.state.level)) + race) % ids.length]; }
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
-  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, boost: false, item: false, pressed: 9, react: 0, places: [], bumped: 0 }; }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, boost: false, item: false, pressed: 9, react: 0, places: [], bumped: 0, shoved: 0 }; }
 
   // ---------------------------------------------------------------- races
 
@@ -127,7 +129,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     // A round of another game has its own length.
     if (this.single && this.mode.timeLimit > 0) s.laps = Math.max(1, Math.min(s.laps, Math.round((this.mode.timeLimit - 10) / (this.track.length / CRUISE))));
     for (const p of s.players.values()) { p.came = 0; p.time = 0; }
-    s.clock = s.left = s.lights = s.record = 0; s.recordBy = ""; s.stage = "lights";
+    s.clock = s.left = s.lights = s.record = 0; s.recordBy = ""; s.final = false; s.stage = "lights";
     this.hold = this.rules.lightsHold + this.rng() * this.rules.lightsMore;
     this.ranks = new Order(this);
     this.items.reset();
@@ -168,7 +170,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     const keeps = was ? { power: Math.min(p.power, R.startCharge), best: p.best, time: p.time } : {};
     Object.assign(p, { power: R.startCharge, surge: 0, safe: 0, ghost: live ? R.ghostTime * 1.5 : 0, held: false, bog: 0, draft: 0, wing: false, slow: 1, help: 0, lap: 1, gap: 0, ahead: 0, lapTime: 0, best: 0, time: 0, item: "", roll: 0, bag: 0, place: 0, tow: 0, came: 0 }, keeps);
     put(p, this.track, s0, lat, live ? R.backSpeed : 0);
-    m.boost = m.item = false; m.pressed = 9; if (!was) m.react = 0;
+    m.boost = m.item = false; m.pressed = 9; m.shoved = m.bumped = 0; if (!was) m.react = 0;
     if (p.bot) m.brain = newBrain(this.rng, m.brain);
     this.ranks.add(id, p, far);
     if (p.time && was) p.lap = s.laps;
@@ -261,7 +263,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   }
   private move(id: string, p: Player, cmd: Command, dt: number): void {
     const w = this.world;
-    w.car = this.classOf(p); w.frozen = this.frozen; w.draft = p.draft; w.wing = p.wing; w.slow = p.slow; w.help = p.help * this.rules.catchUp;
+    w.car = this.classOf(p); w.frozen = this.frozen; w.draft = p.draft; w.wing = p.wing; w.slow = p.slow; w.help = p.help * this.rules.catchUp; w.use = this.state.final ? this.rules.lastUse : 1;
     stepCar(p, cmd, w, dt, (h) => {
       if (h.k === "fall") p.falls++;
       this.emit({ ...h, id } as Fx);
@@ -318,7 +320,9 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     s.left = Math.max(0, s.left - dt);
     const busy = [...s.players.values()].filter((p) => p.inGame && !p.time);
     // Nobody has to wait for computer players only.
-    if (!busy.some((p) => !p.bot) && s.clock > 4) s.left = Math.min(s.left, busy.length ? 2 : 0);
+    // Whoever comes in last gets a moment too, before the points cover it.
+    let last = 0; for (const p of s.players.values()) if (p.inGame && !p.bot) last = Math.max(last, p.time);
+    if (!busy.some((p) => !p.bot) && s.clock > 4 && this.ranks.time - last > this.rules.lastLook) s.left = Math.min(s.left, busy.length ? 2 : 0);
     if (s.left <= 0) this.endRace();
   }
   private contacts(dt: number): void {
@@ -326,11 +330,27 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const [ia, a] = all[i], [ib, b] = all[j];
       if (a.time && b.time) continue;
-      const hard = touch(a, b, this.classOf(a).weight, this.classOf(b).weight, push, dt);
+      const va = this.into(a, b), vb = this.into(b, a), hard = touch(a, b, this.classOf(a).weight, this.classOf(b).weight, push, dt);
       if (hard < 2.5) continue;
       const m = this.meta.get(ia)!, n = this.meta.get(ib)!, now = this.ranks.time;
+      // Whoever comes in harder does the shoving.
+      if (this.racing && !a.time && !b.time && (va >= vb ? this.shove(ia, a, ib, b, n, va) : this.shove(ib, b, ia, a, m, vb))) { m.bumped = n.bumped = now; continue; }
       if (now - m.bumped > 0.25 || now - n.bumped > 0.25) { m.bumped = n.bumped = now; this.emit({ k: "bump", id: ia, by: ib, p: Math.min(1, hard / 14) }); }
     }
+  }
+  /** How fast `a` moves sideways into the side of `b`, or 0 when it comes from behind or from the front. */
+  private into(a: Player, b: Player): number {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, c = Math.cos(b.aim), n = Math.sin(b.aim), side = Math.abs(dy * c - dx * n);
+    return side < 1.1 || Math.abs(dx * c + dy * n) > 3.4 ? 0 : Math.max(0, ((a.vx - b.vx) * -n + (a.vy - b.vy) * c) * Math.sign(dy * c - dx * n)) * Math.min(1, side / d + 0.3);
+  }
+  /** With a boost or a push on, you throw somebody aside and take some of their battery. Heavy cars do it better. */
+  private shove(by: string, a: Player, id: string, b: Player, n: PlayerMeta, hard: number): boolean {
+    const R = this.rules, now = this.ranks.time;
+    if (hard < R.shoveFrom || !(a.boosting || a.kick > 0) || now < n.shoved || b.safe > 0 || b.spin > 0) return false;
+    const c = Math.cos(b.aim), s = Math.sin(b.aim), way = Math.sign((b.y - a.y) * c - (b.x - a.x) * s) || 1, v = R.shoveSpeed * Math.max(0.6, Math.min(1.5, this.classOf(a).weight / this.classOf(b).weight)), took = Math.min(b.power, R.shoveSteal);
+    // Loose tyres make it a real slide, and whoever shoves keeps their line.
+    b.vx -= s * way * v; b.vy += c * way * v; b.loose = 1; b.drift = 0; b.spark = 0; b.power -= took; a.power = Math.min(100, a.power + took); n.shoved = now + R.shoveSafe;
+    this.emit({ k: "shove", id, by }); return true;
   }
   /** For laws and tests. */
   spin(id: string): void { const p = this.state.players.get(id); if (p) hitCar(p, this.content.drive.main); }

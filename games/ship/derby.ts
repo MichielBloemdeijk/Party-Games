@@ -184,7 +184,7 @@ export class Derby {
     f.down = cmd.jump;
   }
   /** While this goes on nobody builds, so that every ship stays what it is. */
-  may(k: string): boolean { return !this.rules || this.state.phase === "lobby" || ["mine", "board", "calm", "award"].includes(k); }
+  may(k: string): boolean { return !this.rules || this.state.phase === "lobby" || ["mine", "board", "calm"].includes(k); }
   order(id: string, k: "again" | "ships"): boolean {
     const all = this.state.players, player = all.get(id);
     if (!this.rules || this.state.phase !== "results" || !player?.inGame) return false;

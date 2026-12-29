@@ -97,8 +97,8 @@ export class Touch {
   /** Says below the stick that you can pull it, for who does not know yet. */
   teach(on: boolean): void { this.base.classList.toggle("teach", on); }
 
-  /** Call once per frame. `battery` is 0..1. */
-  update(visible: boolean, battery: number, item: boolean): void {
+  /** Call once per frame. `ready`: there is enough in the battery to boost. How much there is, the bar around your car says. */
+  update(visible: boolean, ready: boolean, item: boolean): void {
     const hide = !this.active || !visible; if (this.root.hidden !== hide) { this.root.hidden = hide; this.stale = true; }
     if (this.root.hidden) { if (this.wheel || this.down.size) this.release(); return; }
     this.measure();
@@ -108,7 +108,7 @@ export class Touch {
     const ox = w ? (frame.on ? Math.max(48, w.ox) : w.ox) : 0, oy = w ? (frame.on ? Math.min(innerHeight - 60, w.oy) : w.oy) : 0;
     this.style(base, "base", "translate", w ? `${Math.round(ox - this.home.x)}px ${Math.round(oy - this.home.y)}px` : "none");
     this.style(this.knob, "knob", "translate", w ? `${Math.round(Math.max(-1, Math.min(1, w.x)) * REACH)}px ${Math.round(Math.max(-0.3, Math.min(1, w.y)) * REACH)}px` : "none");
-    this.style(this.buttons.boost, "ready", "--ready", `${Math.round(battery * 100)}%`);
+    this.style(this.buttons.boost, "ready", "--ready", ready ? "100%" : "0%");
     this.buttons.item.classList.toggle("wait", !item);
   }
 }

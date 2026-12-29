@@ -121,6 +121,12 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
+## Bags and loot boxes
+
+Every match that counts brings something for your [ship](../games/ship/README.md). The front door tells the ship about each result (`core/server/loot.ts`), and the ship keeps a pile for everybody, also while they are elsewhere. A ship that is not running yet hears it later. Rounds that one game plays for another don’t count: the match they belong to does.
+
+`core/client/loot.ts` shows the button that opens everything, on the results and in the lobby. A game gets it by itself. It asks `POST /loot` with the code of the player, and the opening lies over the page, so nobody leaves the game for it. **My ship** in the lobby works the same way: when the match starts, you are back in time.
+
 ## Leaderboards
 
 **Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows skill, stats and awards for one game (and mode) or all of them, and for all time, this month or tonight. **Rivals** follows your opponents across games tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.

@@ -62,13 +62,17 @@ export class View {
     this.world?.update(state, dt); this.things?.update(state, dt, this.camera.position);
     this.cars.update(list, state, content, dt, this.camera, this.track);
     const o = list.find((q) => q.id === this.target) ?? list[0];
+    this.chase.beside = this.pictured || state.stage === "table" || state.phase === "results";
+    this.chase.grid = !state.practice && state.stage === "lights"; this.chase.lit = state.lights > 0;
     if (tour || !o) this.chase.tour(this.camera, this.track, this.time, content); else this.chase.update(this.camera, o, content, dt, this.show.fx.trauma, this.track);
-    this.show.update(list, content, this.camera, dt, this.track); this.sounds.hear(list, this.cars, this.track, this.camera, state, this.target);
+    this.show.finale = state.final && (state.stage === "race" || state.stage === "flag"); this.show.update(list, content, this.camera, dt, this.track); this.sounds.hear(list, this.cars, this.track, this.camera, state, this.target);
     if (o && !tour) this.studio.look(o.x, o.z, o.y, 30); else this.studio.look(this.camera.position.x, this.camera.position.y - 8, this.camera.position.z, 40);
     this.studio.render(dt);
     showLaws(this.camera, new Map(list.map((q) => [q.id, { x: q.x, y: q.y, z: q.z }])) as never, 1.6);
   }
-  event(f: Fx, get: (id: string) => Seen | undefined, state: RaceState, me: string): void { this.show.event(f, get, state, me); this.sounds.event(f, get, me); }
+  /** There is a large picture on the screen, next to your car. */
+  pictured = false;
+  event(f: Fx, get: (id: string) => Seen | undefined, state: RaceState, me: string): void { this.cars.event(f, get, me); this.chase.event(f, get, me); this.show.event(f, get, state, me); this.sounds.event(f, get, me); }
   /** Where a place in the world is on the screen, in pixels. */
   toScreen(x: number, y: number, z: number): { x: number; y: number; behind: boolean } {
     const p = this.p.set(x, z, y).project(this.camera);

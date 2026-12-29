@@ -55,6 +55,9 @@ function yard(k: Kit, C: Country, d: Depot, color: string, moves: Mover[]): void
   for (const s of [1, -1]) { const v = s * (L + 0.06), u = [B - X + 1.6, B - 1.6]; if (s < 0) u.reverse(); k.quad([[u[0], 1.8, v], [u[1], 1.8, v], [u[1], 6.7, v], [u[0], 6.7, v]], "#ffffff", `ad${(d.n * 2 + (s > 0 ? 1 : 0)) % ADS_MANY}`); }
   k.quad([[B, T - 0.15, L], [B, T - 0.15, -L], [B - X, T - 0.15, -L], [B - X, T - 0.15, L]], "#8d8494", "corrugated", 0, undefined, [10, 1]);
   for (const s of [1, -1]) k.box(color, B - X / 2, T + 0.15, s * L, X + 0.8, 0.7, 0.5); k.box(color, B, T + 0.15, 0, 0.5, 0.7, L * 2 + 0.5); k.box(color, B - X, T + 0.15, 0, 0.5, 0.7, L * 2 + 0.5);
+  // Inside: you see it when you back up and the roof opens.
+  k.quad([[B - 0.2, 0.86, 6], [B - 0.2, 0.86, -L + 0.5], [B - X + 0.3, 0.86, -L + 0.5], [B - X + 0.3, 0.86, 6]], "#b3a596", "stone", 0, undefined, [2, 6]); for (const [u, v, h, c] of [[-10, -29.6, 2.2, "#c98a4e"], [-8.4, -20.4, 1.4, "#5d86d0"], [-10.4, -20.2, 2.6, "#c98a4e"], [-10, -10.8, 1.8, "#e0a94e"], [-8.2, -10.6, 1.2, "#c98a4e"], [-10.4, -1.2, 2.4, "#5fa86a"]] as const) k.box(c, B + u, 0.86 + h / 2, v, 1.7, h, 1.7);
+  for (const q of [0, 1, 2]) { const v = -25 + q * 9.5; for (const s of [1.75, -1.75]) k.box("#ffd23f", B - 4.6, 0.9, v + s, 8.6, 0.04, 0.22); }
   for (const q of [0, 1, 2]) {
     const v = -25 + q * 9.5;
     k.box("#3a3646", B - 0.35, 2.8, v, 0.5, 5.6, 5.2, { open: true }); k.quad([[B + 0.02, 0.7, v + 2.3], [B + 0.02, 0.7, v - 2.3], [B + 0.02, 5.3, v - 2.3], [B + 0.02, 5.3, v + 2.3]], "#ffffff", "gate");

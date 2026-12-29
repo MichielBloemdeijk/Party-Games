@@ -144,7 +144,7 @@ function playWar(job: Job): Outcome {
   if (sim.stage === "over") {
     const w = sim.war!.state;
     if (job.people && !harbour.loot.ledger.heard.length) wrong("the ship never heard about a chapter");
-    if (new Set(harbour.loot.ledger.heard).size !== harbour.loot.ledger.waiting.length) wrong("a chapter came to the ship twice");
+    if (new Set(harbour.loot.ledger.heard).size !== harbour.loot.ledger.session) wrong("a chapter came to the ship twice");
     out.wonder = w.planets.reduce((a, p) => a + p.wonder, 0);
     out.winner = sim.nameOf(w.emperor) + (w.standing === w.emperor ? "" : ` and ${sim.nameOf(w.standing)}`);
     say(`over: ${sim.state.winner}`);

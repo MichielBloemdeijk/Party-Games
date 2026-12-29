@@ -91,7 +91,6 @@ export class Glove {
       if (q.seat) return no(`${q.name} is sitting down.`);
       if (q.held) return no("Somebody else has them already.");
       if (q.tumble || this.hand(prey.id).rest > 0) return no(`${q.name} has only just landed.`);
-      if (state.show.step) return no("Not while the crates are open.");
       this.free(prey.id);
       if (q.holds) this.host.drop(q);
       Object.assign(q, { held: id, dance: false, ground: false });

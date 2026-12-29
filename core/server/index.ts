@@ -10,13 +10,16 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import express from "express";
 import type { Overview } from "../shared/game.ts";
+import type { LootAsk } from "../shared/loot.ts";
 import type { Practised } from "../shared/result.ts";
+import { SHIP } from "../shared/ship.ts";
 import { PERIODS } from "../shared/stats.ts";
 import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
 import { compressed, forever } from "./files.ts";
 import { ROOT, pick, tables } from "./games.ts";
 import { History } from "./history.ts";
 import { isWhen, readWhen, writeWhen } from "./knowing.ts";
+import { LootDoor } from "./loot.ts";
 import { playerId } from "./player.ts";
 import { WorkerHost, passOn } from "./worker-host.ts";
 
@@ -65,7 +68,8 @@ process.env.HOSTED_GAMES = games.join(",");
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
 const whenFile = join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "practice.json");
-const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r), (m) => pass(m))]));
+const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => { loot.report(r); return history.report(r); }, (m) => { if (!loot.heard(m)) pass(m); })]));
+const loot = new LootDoor((m) => hosts.get(SHIP)?.tell(m) ?? false);
 history.onCollection = (n) => hosts.get(tables[n.game] ?? n.game)?.hear(n);
 // A table runs in the process of its game.
 const pass = passOn({ get: (id) => hosts.get(tables[id] ?? id) });
@@ -113,6 +117,14 @@ app.post("/boards", express.json({ limit: "1kb" }), async (req, res) => {
 app.post("/night", async (_req, res) => {
   const stats = await Promise.all([...hosts.values()].map((h) => h.stats()));
   res.set("Cache-Control", "no-store").json(history.night(Object.assign({}, ...stats)));
+});
+// The bags and loot boxes that somebody can open, on whatever page they are.
+app.post("/loot", express.json({ limit: "1kb" }), async (req, res) => {
+  const { code, open, pick } = req.body ?? {} as { code?: unknown } & LootAsk;
+  if (typeof code !== "string" || !code.trim()) return void res.sendStatus(400);
+  const answer = await loot.ask(playerId(code), { open: open === true, pick: Number.isInteger(pick) ? pick : undefined });
+  // No ship on this computer, or not yet: then there is nothing to open, and that is no mistake.
+  res.set("Cache-Control", "no-store").json(answer);
 });
 // What you practised, and whoever wants to practise something again. On this PC you also choose when that happens.
 app.post("/practised", express.json({ limit: "1kb" }), async (req, res) => {

@@ -17,7 +17,7 @@ export const SPEC = {
     shortRound: num(120, 10, 900, "Seconds of a game in the finale"),
     prize: num(0.5, 0, 5, "Stars for whoever wins a game between two turns"),
     result: num(26, 2, 60, "Seconds to see what the game changed on the map, and to read it. Everybody can agree to go on earlier"),
-    chapter: num(150, 2, 600, "Seconds after a chapter, long enough to open the crates in your ship and look around. Everybody can agree to go on earlier"),
+    chapter: num(150, 2, 600, "Seconds after a chapter, long enough to open your bags and loot boxes and look around. Everybody can agree to go on earlier"),
     twist: num(40, 5, 300, "Seconds for the last side to pick the new rule"),
     act: num(150, 20, 600, "Seconds of an act of the finale"),
     absent: num(20, 3, 300, "Seconds after losing the connection before you count as away"),
@@ -79,7 +79,7 @@ export type Goods = Record<Kind, number>;
 export interface WarRules {
   /** How many chapters the war has. The players can change this during the war, see Campaign.voteLength. */
   chapters: number;
-  /** Turns in a chapter. After the last one everybody gets stars and there are crates, and it is a good moment for a break. */
+  /** Turns in a chapter. After the last one everybody gets stars and there are loot boxes, and it is a good moment for a break. */
   turns: number;
   /** Resources, buildings, fleets and ideas. Without, only the planets themselves count. */
   economy: boolean;

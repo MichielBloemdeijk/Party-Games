@@ -79,7 +79,7 @@ export class Pictures {
   look(theme: number, part: string): HTMLCanvasElement { return this.get(`look ${theme} ${theme ? "" : part}`, () => shell({ part: theme || part === "bridge" ? "shed" : partOf(part).dome ? "chair" : part, x: 0, y: 0, color: 0, look: 0, theme }, (x, y) => x < 0 || y > 0, "#ff8a5b", true).obj, "room"); }
   /** A ball of a material. */
   stuff(look: number): HTMLCanvasElement { return this.get(`stuff ${look}`, () => pieceView({ what: "ball", out: false, color: BALLS[look] ?? 3, look, on: false }, "#ff8a5b").obj); }
-  /** A row of bags or crates, or nothing while there are no models. */
+  /** A row of bags or boxes, or nothing while there are no models. */
   loot(what: "lootbag" | "lootbox", ...colors: string[]): HTMLElement[] { return SHAPES.ready ? [el("div", { className: "loot" }, ...colors.map((c) => this.get(`${what}${c}`, () => toy(what, c)!)))] : []; }
   thing(kind: string): HTMLCanvasElement { return this.get(`thing ${kind}`, () => thingView(kind)); }
   art(n: number): HTMLCanvasElement { const c = el("canvas", { width: 96, height: 96, className: "pic" }); c.getContext("2d")!.drawImage(picture(n), 0, 0, 96, 96); return c; }

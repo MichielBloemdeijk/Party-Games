@@ -32,6 +32,12 @@ export const TRICKS: Record<string, Trick> = {
     const q = s.people().filter(([k, o]) => k !== id && o.trailer).sort((x, y) => far(x[1], p) + (left(x[1]) < 130 ? 500 : 0) - far(y[1], p) - (left(y[1]) < 130 ? 500 : 0))[0];
     if (q) { b.goal = "chase"; b.want = q[0]; b.next = 1; }
   } },
+  /** Takes what comes by, and fetches a load of its own when nobody does. */
+  robber: { mind: (s, id, p) => {
+    if (p.trailer) return;
+    const b = s.meta.get(id)!.brain, q = s.people().filter(([k, o]) => { const t = s.trailerOf(o); return k !== id && t && o.safe < 3 && far(o, p) < 120 && far(s.country.depots[t.to], o) > 100; }).sort((x, y) => far(x[1], p) - far(y[1], p))[0];
+    if (q) { b.goal = "chase"; b.want = q[0]; b.next = 1; } else if (b.goal === "chase") b.next = 0;
+  } },
   /** Never takes anything from anybody. */
   honest: { mind: (s, id, p) => { if (!p.trailer && s.meta.get(id)!.brain.goal === "chase") fetch(s, id, p, (k) => { const t = s.state.trailers.get(k)!; return -t.pay / (12 + far(t, p) / 8 + s.country.between(t.home, t.to) / 19); }); } },
   /** Full speed, always. */
