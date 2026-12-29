@@ -46,6 +46,8 @@ export class PaintView {
   readonly camera = new THREE.PerspectiveCamera(80, 1, 0.05, 420);
   readonly fx: Effects;
   third = false;
+  /** A TV can frame the action after the cover is up to date. The finale still owns its camera. */
+  track?: (solids: BunkerSolid[]) => number;
   /** Current zoom, 1 = none. Follows `aiming`. */
   zoom = 1;
   /** From 0 (gun at the hip) to 1 (looking along the sights). */
@@ -227,7 +229,7 @@ export class PaintView {
     const V = content.view.main, level = content.levels[state.level] ?? Object.values(content.levels)[0], self = state.players.get(me);
     this.time += dt;
     this.setLevel(level);
-    this.takePictures(content);
+    if (!this.track) this.takePictures(content);
     const scene = `${state.phase}${overview}${this.stage}${this.levelKey.length}`;
     if (scene !== this.scenery) { this.scenery = scene; this.soft.fresh(); }
     this.solids = [...this.field.solids, ...placedSolids(state)];
@@ -385,6 +387,7 @@ export class PaintView {
     if (this.stage === "cloud" || this.stage === "winner") fov = this.filmCamera(state, content, pos);
     else if (this.blocks) fov = this.blocksCamera();
     else if (this.replay) fov = this.replayCamera(state, pos);
+    else if (this.track) fov = this.track(this.solids);
     else if (overview || !self) fov = this.showCamera(t);
     else {
       const nose = self.alive && self.ride === RIDE.missile ? this.rewards.nose(me) : undefined;
