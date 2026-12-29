@@ -83,7 +83,7 @@ export function lessonOf(live: GolfState, content: Content, me: string, show: (f
     start: (emit, used) => {
       const sim = new PracticeSim({ content: own, rng: rngFrom(11 + round++), emit });
       sim.done = used ? used.done + Number(used.mine) : 0;
-      sim.setBots(0);
+      sim.setBots(0); sim.toLobby();
       sim.setMode(live.mode); sim.setLevel(live.level);
       sim.addPlayer(me, you.name); sim.setProfile(me, { skin: you.skin, color: you.color });
       sim.setBots(3);

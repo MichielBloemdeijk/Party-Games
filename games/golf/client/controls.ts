@@ -3,7 +3,7 @@ import { pointed } from "../../../core/client/frame.ts";
 /** A pull shorter than this part of a full one is no shot, so that you can change your mind. */
 const NOTHING = 0.07;
 /** Let go while the ball still rolls, and the shot waits this long for it, in ms. */
-const PATIENCE = 350;
+const PATIENCE = 900;
 
 export interface Pull { aim: number; power: number }
 

@@ -1,0 +1,70 @@
+# Fore!
+
+Crazy minigolf in which everybody plays the same hole at the same time. You stand on your own ball, and knock the others into the water. For 1 to 12 people, and bots fill the empty places.
+
+## Playing
+
+Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. T is the console, H is help and Esc the menu.
+
+- **Rush** is a race over three holes. The first one in gets 12 points, then 10, 8, 7, and so on. Whoever isn't in gets nothing. The last hole counts double.
+- **Hurry:** a hole takes a minute at most. When the first one is in, the others have 20 seconds left. When all people are in, the bots get 5.
+- **Water** costs a second, and puts you back to where you were hit from.
+- **At the next tee** whoever has the fewest points stands closest to the cup. On the first hole luck decides.
+- **A tie** goes to whoever won the most holes, and then to whoever got further on the last one.
+
+**Practice.** The first time, you lie in sight of the cup and putt it in. Then you start again a little further away, and the bots play along. Nothing of it counts.
+
+## Making a hole
+
+Every course is a file in `courses/`, with a look and at least three holes. Add it to `courses/index.ts`. A match plays the first three. A hole is text, at most 2000 characters. You can also edit it in the console (T).
+
+```
+ /.....\
+/...O...\
+.........
+~~~...~~~
+...B.B...
+  .TTT.
+  .TTT.
+---
+mill 4.5 5.5 1.5 4
+```
+
+Each character is a cell of 2 by 2. A ball is 0.8 wide, and the cup 1.4. Walls appear by themselves around everything you can play on.
+
+| | |
+|---|---|
+| space, `#` | Nothing, and a block of stone |
+| `.` | Grass |
+| `/` `\` | Half a cell of grass, for slanted corners. The grass is on the side where the cells next to it have it |
+| `T` | The tee. At least 3 cells, because four people fit in one |
+| `O` | The cup, exactly one |
+| `~` | Water. No wall between it and the grass |
+| `,` `i` | Sand, and ice |
+| `<` `>` `^` `v` | A slope that pulls the ball that way |
+| `B` | A bumper, which kicks the ball away |
+
+Below `---` come things in columns and rows, counted from 0 at the top left. 2.5 is the middle of the third column.
+
+| | |
+|---|---|
+| `wall x y x y` | A thin straight wall, at any angle |
+| `post x y r` | A round post |
+| `mill x y long seconds arms` | Arms that turn around a point. Negative seconds turn the other way. Two arms when left out |
+| `slide x y x y w h seconds` | A block that goes from the first place to the second and back |
+| `pipe x y x y n` | In at the first place and out at the second, in the direction `n`, `e`, `s` or `w` |
+| `boost x y e` | Shoots the ball away in that direction |
+
+`npx tsx games/golf/courses/look.ts <course or hole> --pictures` lets bots play it, says what is wrong, and puts a picture in `test-results/golf/`. The limits are in `courses/check.ts`, and the tests check every hole with them.
+
+## Where things are
+
+Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
+
+- `course.ts` turns the text of a hole into walls, water and the way to the cup. The rules, the bots and the drawing all use the result, so what you see is what you hit.
+- `ball.ts` rolls a ball: shots, grass, walls, everything that moves, the cup and the water. The server, your own browser, the dotted line and the bots use the same code. Every player has a clock of their own (`t`), so a mill stands in the same place for you and for the server.
+- `bots.ts`: a bot imagines a few shots, takes the best one, and then hits it a little wrong.
+- `practice.ts` is the lesson before the first match.
+- `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, and `client/hud.ts` the screen.
+
+All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you play.

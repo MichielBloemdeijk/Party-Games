@@ -68,7 +68,8 @@ export class Hud {
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, line,
       clock: playing && state.stage === STAGE.play && !practising() ? state.left : null,
       badge: (id) => { const p: Player | undefined = state.players.get(id); return p?.got && state.stage === STAGE.over ? `+${p.got}` : ""; },
-      actions: touch ? [] : [{ label: "Putt", key: "Drag", how: "Pull back, let go", ready: ready ? 1 : 0, down: pulling }],
+      // Not a button, so it is only there to explain.
+      actions: touch || playing && !practising() ? [] : [{ label: "Putt", key: "Drag", how: "Pull back, let go", ready: ready ? 1 : 0, down: pulling }],
     }, dt);
     view.free = this.kit.free;
   }

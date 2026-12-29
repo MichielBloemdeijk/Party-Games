@@ -40,6 +40,8 @@ export class View {
   readonly fx: Effects;
   /** The part of the screen that the card before the start leaves free. */
   free: Free | null = null;
+  /** Another hole than that of the match, for the pictures of courses/look.ts. */
+  preview: { level: string; hole: string } | null = null;
   /** For everything that moves by itself, smooth. */
   clock = 0;
   private scene = new THREE.Scene();
@@ -61,7 +63,7 @@ export class View {
   pace(ms: number): void { this.studio.pace(ms); }
 
   update(state: GolfState, content: Content, me: string, pos: Pos, pull: Pull | null, ready: boolean, t: number, dt: number, overview: boolean): void {
-    const level = content.levels[state.level] ?? Object.values(content.levels)[0], hole = holeOf(content, state), { holes: _, name: _n, ...looks } = level, key = JSON.stringify(looks), R = content.world.main;
+    const show = this.preview, level = content.levels[show?.level ?? state.level] ?? Object.values(content.levels)[0], hole = show ? holeOf(content, { course: show.hole, hole: 0 }) : holeOf(content, state), { holes: _, name: _n, ...looks } = level, key = JSON.stringify(looks), R = content.world.main;
     if (this.world?.hole !== hole || this.key !== key) {
       if (this.key !== key) this.studio.set(level.mood, { below: "none" });
       this.world?.dispose(); this.world = new World(hole, level, LOOKS[level.mood]); this.scene.add(this.world.obj); this.key = key; this.cut = true;
@@ -101,7 +103,7 @@ export class View {
     const V = content.view.main, hole = this.world!.hole, self = state.players.get(me), aspect = innerWidth / Math.max(1, innerHeight), tall = Math.min(1.5, Math.max(0.8, 0.78 / aspect));
     let x = hole.cup.x, y = hole.cup.y, high = V.height * tall, speed = V.follow, up = 0;
     const looking = state.phase === "playing" && state.stage === STAGE.look, all = Math.max(hole.h * 1.25 + 3, (hole.w + 4) / Math.max(0.3, aspect) * 1.15);
-    if (overview) { const middle = innerWidth <= 860 ? 1 : Math.max(0.35, (innerWidth - 640) / innerWidth); x = hole.w / 2; y = hole.h / 2; high = Math.max(hole.h * 1.3 + 3, ((hole.w + 4) * 1.2) / (aspect * middle)); speed = 3; }
+    if (overview) { const middle = this.preview || innerWidth <= 860 ? 1 : Math.max(0.35, (innerWidth - 640) / innerWidth); x = hole.w / 2; y = hole.h / 2; high = Math.max(hole.h * 1.3 + 3, ((hole.w + 4) * 1.2) / (aspect * middle)); speed = 3; }
     // First the cup, and then along the way to your own ball.
     else if (looking && state.left > content.modes[state.mode].look * 0.55) { high *= 0.85; speed = 6; }
     else if (looking) { x = hole.w / 2; y = hole.h / 2; high = Math.min(all, high * 1.9); speed = 3; }
@@ -109,7 +111,7 @@ export class View {
       const p = pos(self), to = ways(hole, p), goal = to[Math.min(to.length - 1, 4)] ?? hole.cup, dx = goal.x - p.x, dy = goal.y - p.y, d = Math.hypot(dx, dy), k = d ? Math.min(V.lead, d / 2) / d : 0;
       // It only looks ahead when you are not aiming, because then the picture has to stand still.
       if (!pulling) { const s = 1 - Math.exp(-2.5 * dt); this.lead.x += (dx * k - this.lead.x) * s; this.lead.y += (dy * k - this.lead.y) * s; }
-      x = p.x + this.lead.x * Math.min(1, aspect); y = p.y + this.lead.y;
+      x = p.x + this.lead.x * Math.min(1, aspect); y = p.y + this.lead.y * (aspect > 1 ? 1.3 : 1);
       if (state.phase === "countdown" && this.free) { x = p.x; y = p.y; high *= 0.42; up = 0.6; }
     } else high *= 0.9;
     const k = this.cut ? 1 : 1 - Math.exp(-speed * dt); this.cut = false;
