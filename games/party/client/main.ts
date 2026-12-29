@@ -348,7 +348,7 @@ function frame(at: number): void {
   menu?.update(state as never, content as never, me);
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
   giveStake(seen?.trip?.stake);
-  round.show(!watch && (part === "play" || part === "draw") && seen!.invited.includes(me) ? seen!.trip : null);
+  round.show((part === "play" || part === "draw") && (watch || seen!.invited.includes(me)) ? seen!.trip : null);
   if (!round.frame) come = null;
   if (come && (part === "play" || since > turning() + LANDED)) { const now = come; come = null; now(); }
   if (round.covers) return;
