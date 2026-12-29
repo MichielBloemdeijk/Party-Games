@@ -231,6 +231,7 @@ export class Borders {
     this.mat.uniforms.a.value = this.now.texture; this.mat.uniforms.b.value = this.old.texture; this.mat.uniforms.k.value = whole ? 1 : 0;
     if (colors[me]) (this.mat.uniforms.me.value as THREE.Vector3).set(colors[me].r, colors[me].g, colors[me].b); else (this.mat.uniforms.me.value as THREE.Vector3).set(-1, -1, -1);
   }
+  release(): void { this.now.dispose(); this.old.dispose(); }
   clear(): void { this.key = ""; this.mat.uniforms.show.value = 0; }
   update(dt: number, show: number): void { const u = this.mat.uniforms; u.k.value = Math.min(1, u.k.value + dt * 0.9); u.show.value += (show - u.show.value) * Math.min(1, dt * 5); this.mesh.visible = u.show.value > 0.01; }
 }

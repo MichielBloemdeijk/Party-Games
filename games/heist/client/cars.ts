@@ -4,13 +4,19 @@ import { G, mat, mix, put, shade, soft, still, turned } from "./shapes.ts";
 const H = Math.PI / 2, CHROME = () => mat("#e2e8f2", { metal: 0.95, rough: 0.12 }), DARK = () => mat("#211f29", { rough: 0.75 });
 /** Where people sit, for a car with one, two or three seats, and where the loot lies. There is never a spare seat. */
 export const SEATS: [number, number][][] = [[[0.24, 0]], [[0.24, -0.4], [0.24, 0.4]], [[0.24, -0.53], [0.24, 0], [0.24, 0.53]]], BACK = { x: -1.05, y: 0.74 };
-export const seatsOf = (n: number): [number, number][] => SEATS[Math.max(1, Math.min(3, n)) - 1];
+/** When more people join before the alarm, the extra passengers sit on the sides of the truck bed. */
+export function seatsOf(n: number): [number, number][] {
+  const places = [...SEATS[Math.max(1, Math.min(3, n)) - 1]];
+  for (let i = 3; i < n; i++) places.push([-0.53 - Math.floor((i - 3) / 2) * 0.44, i % 2 ? 0.8 : -0.8]);
+  return places;
+}
 
 /** A getaway car, 4 long and 2 wide, that looks along +x. Every crew has another one, and they all have a face. */
 export class Ride {
   readonly obj = new THREE.Group();
   /** Everything above the wheels: it rocks. */
   readonly body = new THREE.Group();
+  readonly places: [number, number][];
   private doors: THREE.Group[] = [];
   private lids: THREE.Group[] = [];
   private wheels: THREE.Group[] = [];
@@ -34,10 +40,13 @@ export class Ride {
     // Sides at the back, and the back itself.
     for (const z of [-1, 1]) { put(hull, soft(1.62, 0.36, 0.16, 0.07), paint, -1.1, 0.86, z * 0.8); put(hull, G.box, CHROME(), 0, 0.5, z * 0.9, [2.0, 0.05, 0.03]);  }
     put(hull, soft(0.16, 0.36, 1.62, 0.07), paint, -1.9, 0.86, 0); put(hull, soft(0.14, 0.5, 1.5, 0.06), low, -0.3, 0.9, 0);
-    const places = seatsOf(seats), wide = seats === 3 ? 0.5 : 0.62, trim = mat(mix(["#7a4a35", "#c9a47a", "#4d3b31", "#8c3a35"][kind], "#fff2dc", 0.35), { rough: 0.7 });
-    for (const [x, z] of places) {
+    const places = this.places = seatsOf(seats), wide = seats >= 3 ? 0.5 : 0.62, trim = mat(mix(["#7a4a35", "#c9a47a", "#4d3b31", "#8c3a35"][kind], "#fff2dc", 0.35), { rough: 0.7 });
+    for (const [x, z] of places.slice(0, 3)) {
       put(hull, soft(0.52, 0.16, wide, 0.07), seat, x + 0.02, 0.81, z); put(hull, soft(0.15, 0.62, wide - 0.02, 0.07), seat, x - 0.3, 1.06, z, 1, [0, 0, 0.12]); put(hull, soft(0.13, 0.17, wide * 0.6, 0.05), trim, x - 0.35, 1.42, z, 1, [0, 0, 0.12]); for (const v of [-0.12, 0.12]) put(hull, G.box, trim, x - 0.215, 1.06, z + v, [0.02, 0.46, 0.025], [0, 0, 0.12]);
-      const l = new THREE.Mesh(soft(0.46, 0.05, wide - 0.08, 0.02), new THREE.MeshBasicMaterial({ color: "#5dff9a", transparent: true, opacity: 0.9, toneMapped: false })); l.position.set(x + 0.03, 0.905, z); l.visible = false; l.layers.enable(1); b.add(l); this.free.push(l);
+    }
+    for (const [x, z] of places) {
+      const rail = x < 0;
+      const l = new THREE.Mesh(soft(rail ? 0.35 : 0.46, 0.05, rail ? 0.16 : wide - 0.08, 0.02), new THREE.MeshBasicMaterial({ color: "#5dff9a", transparent: true, opacity: 0.9, toneMapped: false })); l.position.set(x + 0.03, rail ? 1.05 : 0.905, z); l.visible = false; l.layers.enable(1); b.add(l); this.free.push(l);
     }
     // One seat only: a throne in the middle, and what is next to it is full.
     if (seats === 1) for (const z of [-1, 1]) { put(hull, soft(0.96, 0.24, 0.34, 0.07), low, 0.22, 0.84, z * 0.56); put(hull, G.tube, z > 0 ? mat("#f4f1ea", { rough: 0.5 }) : mat("#d9483b", { rough: 0.5 }), 0.42, 1.0, z * 0.56, [0.06, 0.14, 0.06]); put(hull, G.tube, DARK(), 0.42, 1.075, z * 0.56, [0.05, 0.015, 0.05]); }

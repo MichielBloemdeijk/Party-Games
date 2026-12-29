@@ -59,9 +59,12 @@ export function meal(before: Front | null, after: Front | null, side: number): M
     out.planets++; if (n.owner === side && side >= 0) out.yours++;
     for (const k in n.armies) lost[k] = (lost[k] ?? 0) + sizeOf(n.armies[k]);
   });
+  if (!out.planets) return null;
+  // A launch from a falling planet survives unless its destination also disappears.
+  for (const m of before.moves) if (after.nodes[m.to]?.gone) lost[m.side] = (lost[m.side] ?? 0) + sizeOf(m.army);
   out.ships = Math.round(lost[side] ?? 0);
   for (const k in lost) if (+k !== side && Math.round(lost[k]) > (out.worst?.ships ?? 0)) out.worst = { side: +k, ships: Math.round(lost[k]) };
-  return out.planets ? out : null;
+  return out;
 }
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 /** In one sentence. First what you lost, and otherwise who lost the most. */

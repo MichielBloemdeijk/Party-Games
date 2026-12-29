@@ -14,6 +14,9 @@ export class Cargo {
   private readonly last = new Map<string, { fell: number; x: number; y: number; kick: number; v: number; nap: number; calm: number }>();
   constructor(sim: TruckSim) { this.sim = sim; }
 
+  /** A new match reuses trailer ids, including the first giraffe in practice. */
+  reset(): void { this.last.clear(); }
+
   /** Part of the load is gone. */
   lose(t: Trailer, part: number): void {
     if (part <= 0) return;

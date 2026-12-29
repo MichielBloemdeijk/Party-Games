@@ -15,6 +15,8 @@ interface PlayerMeta extends MatchMeta {
   hands: Hands;
   /** When they lost their last life. Infinity while they are in. */
   outAt: number;
+  /** How somebody stood when only the leaders went on. */
+  finalRank?: number[];
   /** When their score last changed. Whoever had it first wins from somebody with the same score. */
   scoreAt: number;
   /** Decides when everything else is the same. */
@@ -39,6 +41,8 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   /** How often the best had to play on for points, and whether the first one to get something then wins at once. */
   private extra = 0; private golden = false;
   private starting = 0;
+  /** Joined as a ghost and hasn't earned a heart yet. */
+  private watching = new Set<Player>();
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
     super();
@@ -71,8 +75,8 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   /** Computer players do nothing for so many seconds. */
   rest(seconds: number): void { for (const m of this.meta.values()) if (m.brain) { m.brain.next = seconds; m.hands = newHands(); } }
 
-  /** Everybody who takes part, also those who are out. */
-  all(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame); }
+  /** Everybody who takes part, also those who are out. Late ghosts only count in the results. */
+  all(withWatchers = false): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame && (withWatchers || !this.watching.has(p))); }
   /** Everybody who can still win. */
   left(): [string, Player][] { return this.all().filter(([, p]) => p.lives > 0); }
   /** Everybody who is in the arena right now. */
@@ -95,7 +99,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
 
   loadLevel(): void {
     const s = this.state;
-    s.things.clear();
+    s.things.clear(); this.watching.clear();
     s.beat = s.clock = 0;
     this.winner = null;
     this.starting = this.sudden = this.extra = 0; this.golden = false;
@@ -108,7 +112,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     const at = this.mini.spot(n % Math.max(1, all.length), all.length);
     this.put(p, at.x, at.y, at.aim ?? Math.atan2(-at.y, -at.x));
     Object.assign(p, { ghost: false, tag: 0, meter: 0, score: 0, place: 0, lives: 1, hold: "", shield: 0, pace: 1, dashCd: 0 });
-    Object.assign(m, { outAt: Infinity, scoreAt: 0, luck: this.rng(), respawnIn: 0 });
+    Object.assign(m, { outAt: Infinity, finalRank: undefined, scoreAt: 0, luck: this.rng(), respawnIn: 0 });
     if (m.brain) { Object.assign(m.brain, newBrain()); m.hands = newHands(); }
     this.equip(p, m.nextClass);
     // The last one is here, so the game can hand out its things.
@@ -117,13 +121,37 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   private put(p: Player, x: number, y: number, aim: number): void {
     Object.assign(p, { x, y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, stun: 0, aim, alive: true });
   }
-  /** Joining halfway means watching, as a ghost. */
+  /** Set up the arena for the new head count without restarting the countdown or losing ready votes. */
+  private regroup(): void {
+    this.loadLevel();
+    const all = this.all();
+    for (const [id] of all) this.spawn(id);
+    this.contestants = this.teams ? new Set(all.map(([, p]) => p.team)).size : all.length;
+  }
   override enter(id: string): void {
-    super.enter(id);
     const p = this.state.players.get(id), m = this.meta.get(id);
-    if (!p || !m || p.alive || this.state.phase !== "playing") return;
-    Object.assign(p, { x: 0, y: 0, z: 0, vx: 0, vy: 0, mx: 0, my: 0, lives: 0, score: 0, tag: 0, hold: "", ghost: true });
-    m.outAt = -1;
+    if (!p || !m) return;
+    if (this.state.phase === "countdown" && !p.alive) {
+      p.inGame = true;
+      this.regroup();
+    }
+    if (this.state.phase !== "playing") return super.enter(id);
+    // Even in a solo round, spawning a newcomer would hand out everybody's starting gear again.
+    if (p.alive) return;
+    Object.assign(p, { inGame: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, lives: 0, score: 0, tag: 0, meter: 0, hold: "", ghost: true });
+    this.watching.add(p);
+    m.outAt = -1; m.respawnIn = 0; m.finalRank = undefined;
+  }
+  override leaveMatch(id: string): void {
+    const wasIn = this.state.players.get(id)?.inGame;
+    super.leaveMatch(id);
+    if (wasIn && this.state.phase === "countdown") this.regroup();
+  }
+  override removePlayer(id: string): void {
+    const p = this.state.players.get(id);
+    if (p) this.watching.delete(p);
+    super.removePlayer(id);
+    if (p?.inGame && this.state.phase === "countdown") this.regroup();
   }
 
   // ---------------------------------------------------------------- what the minigames use
@@ -208,6 +236,12 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   private now!: Ground;
   tick(dt: number): void {
     const s = this.state;
+    // Nobody left to finish. A ghost alone cannot win or start the next round.
+    if (s.phase === "playing" && !this.all().length) {
+      // A borrowed round must answer its caller, even when nobody earned a place.
+      if (this.single) this.onResult?.({ mode: s.mode, level: s.level, seconds: this.played, teams: !!this.teams, players: [] });
+      return this.toLobby();
+    }
     this.time += dt;
     this.now = this.ground();
     for (const [id, p] of s.players) {
@@ -221,6 +255,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
       for (const [id, p] of s.players) {
         const m = this.meta.get(id)!;
         if (!p.inGame || p.alive || p.lives <= 0 || (m.respawnIn -= dt) > 0) continue;
+        this.watching.delete(p); m.outAt = Infinity; m.finalRank = undefined;
         const at = this.mini.comeback();
         this.put(p, at.x, at.y, Math.atan2(-at.y, -at.x));
         p.shield = this.W.shield;
@@ -232,8 +267,12 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     }
     const was = s.phase;
     this.stepPhase(dt);
-    // The core knows one winner, but the win can be shared.
-    if (was === "playing" && s.phase === "results") { const best = this.all().filter(([, p]) => p.place === 1).map(([, p]) => p); if (best.length > 1) { for (const p of best) p.wins = Math.max(p.wins, ...best.map((q) => q.wins)); s.winner = `${best.map((p) => p.name).join(" and ")} win the match!`; } }
+    if (was === "playing" && s.phase === "results" && this.individualWins) {
+      const round = this.all(true).filter(([, p]) => p.place === 1).map(([, p]) => p);
+      const match = round.filter((p) => this.single || p.wins >= this.mode.winsNeeded);
+      const best = match.length ? match : round;
+      if (best.length > 1) s.winner = `${best.map((p) => p.name).join(" and ")} win the ${match.length ? "match!" : "round"}`;
+    }
     this.now = this.ground();
   }
 
@@ -266,11 +305,19 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
 
   // ---------------------------------------------------------------- the end
 
+  /** The core already credits everyone on a winning team. */
+  private get individualWins(): boolean { return !this.teams && this.mode.winBy !== "none"; }
+
   /** A mode with a time limit ends there, also with a complete order. */
   private get limit(): number { const t = this.mode.timeLimit; return t > 0 ? Math.min(t, this.mini.limit) : this.mini.limit; }
 
   /** The best first, by what everybody can see. */
-  private get standing(): { id: string; p: Player; rank: number[] }[] { return this.all().map(([id, p]) => ({ id, p, rank: this.mini.rank(id, p) })).sort((x, y) => compare(y.rank, x.rank)); }
+  private get standing(): { id: string; p: Player; rank: number[] }[] {
+    return this.all(true).map(([id, p]) => {
+      const rank = this.watching.has(p) ? [-Infinity] : this.meta.get(id)!.finalRank ?? this.mini.rank(id, p);
+      return { id, p, rank };
+    }).sort((x, y) => compare(y.rank, x.rank));
+  }
   /** Everybody who is first right now. */
   private get tied(): { id: string; p: Player; rank: number[] }[] { const all = this.standing; return all.filter((o) => compare(o.rank, all[0].rank) === 0); }
   /** It is over, but two or more people are first. With lives they play on with one each. With points they get one more turn, or until somebody gets something. The others are out in the order they were in. */
@@ -286,12 +333,14 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
       this.golden = clock; this.extra++;
     }
     this.sudden = now + (lives || this.golden ? this.W.sudden : 40);
-    all.slice(tied.length).forEach(({ id, p }, i) => {
-      if (this.outAt(id) !== Infinity) return;
+    for (const { id, p, rank } of all.slice(tied.length)) {
+      if (this.outAt(id) !== Infinity) continue;
+      // Keep their hearts and score for the order, also when somebody else fell on this very tick.
+      const m = this.meta.get(id)!;
+      m.finalRank = lives ? [now, ...rank.slice(1)] : rank;
       p.lives = 1;
-      if (!this.out(id, "", "poof")) { p.lives = 0; p.ghost = true; }
-      this.meta.get(id)!.outAt = now - 0.001 * i;
-    });
+      if (!this.out(id, "", "poof")) { p.lives = 0; p.ghost = true; m.outAt = now; }
+    }
     for (const { p } of tied) p.lives = 1;
     this.do("sudden", "", 0, 0, lives ? 0 : 1, this.sudden - now);
     return true;
@@ -311,7 +360,11 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     // The core counts by `kos`, so the points of the result go up by at least one per place.
     let kos = -1;
     for (let i = all.length - 1; i >= 0; i--) all[i].p.kos = kos = i < all.length - 1 && same(i + 1) ? kos : Math.max(kos + 1, Math.min(60000, Math.round(all[i].p.score)));
-    this.winner = all[0]?.id ?? "";
+    if (!this.individualWins) { this.winner = all[0]?.id ?? ""; return; }
+    // The core credits one winner and immediately reports the result. Credit the others first.
+    const best = all.filter(({ p }) => p.place === 1).sort((a, b) => b.p.wins - a.p.wins);
+    this.winner = best[0]?.id ?? "";
+    for (const { p } of best.slice(1)) p.wins++;
   }
   protected override forced(): string | undefined { return this.winner ?? ""; }
   /** Who got no point at all, in a minigame where points decide. */

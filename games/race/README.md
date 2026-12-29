@@ -30,11 +30,11 @@ Whoever is behind gets the strong things more often. A hit costs about a second,
 
 ### Modes
 
-A **Grand Prix** is three races on three tracks, about seven minutes in all. Every place gets points, and the fastest lap one more. From the second race on, whoever has the most points starts at the back. **Quick Race** is one race, in **Double Trouble** every item counts twice, **No Items** is a Grand Prix without boxes, and **Free Driving** never ends. When the first one is there, the others have 22 seconds left. Whoever is still driving then also gets a place and a time.
+A **Grand Prix** is three races on three tracks, about seven minutes in all. Every place gets points. The fastest lap earns one more for a driver in the top ten. Tied on points? The best finishes decide, then the most recent finish. From the second race on, whoever has the most points starts at the back. **Quick Race** is one race, in **Double Trouble** every item counts twice, **No Items** is a Grand Prix without boxes, and **Free Driving** keeps timing laps without a finish. When the first one is there, the others have 22 seconds left. Whoever is still driving then also gets a place and a time.
 
 The four cars differ a little, and the Car page in the menu shows how: the Badger is heavy and fast, the Wasp turns best, the Otter fills its battery fastest and the Comet is good at everything.
 
-People can come and go at any moment. Whoever joins halfway starts at the back, and the car of somebody who is away goes on slowly and is in nobody's way.
+People can come and go at any moment. Once everyone has crossed the line, new arrivals join at the points screen and enter the next race. Returning through the menu while the points are on screen keeps your place and time. Whoever joins halfway starts at the back, and the car of somebody who is away goes on slowly and is in nobody's way.
 
 Before the first race there is a short practice: a corner to drift through, a full battery to spend, and a car to overtake.
 

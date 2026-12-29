@@ -38,6 +38,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   private throws = new Map<string, { vx: number; vy: number; vz: number }>();
   /** Who still holds the second button since the last step. */
   private holding = new Set<string>();
+  /** A finger still on Faster or the heli gun must not fire the marker on landing. */
+  private airTrigger = new WeakSet<Player>();
   private shapes: BunkerSolid[] | null = null;
   private world: MoveWorld;
   readonly emit: (fx: Fx) => void;
@@ -153,6 +155,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const p = this.state.players.get(id)!, m = this.meta.get(id)!, spot = this.first(id) ?? this.place(p);
     Object.assign(p, { x: spot.x, y: spot.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, slide: 0, pitch: 0, dashT: 0, ride: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield, born: (p.born + 1) % 256 });
     p.aim = p.face = this.outlook(spot);
+    this.airTrigger.delete(p);
     Rewards.lose(p);
     m.lastHit = -99;
     if (m.brain) Object.assign(m.brain, newBrain(), { gaze: p.aim });
@@ -287,9 +290,12 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     if (!canAct) return;
     if (!dashing && p.dashT > 0) this.emit({ k: "dash", id });
     p.shield = Math.max(0, p.shield - dt);
+    // The last inputs from the air can still arrive after impact. Bots choose their shots directly.
+    if (!cmd.a) this.airTrigger.delete(p);
+    else if (p.ride && !p.bot) this.airTrigger.add(p);
     // Whoever steers something has no hands for anything else, but waiting goes on.
     if (p.ride) { this.rewards.steer(id, p, cmd, dt); cmd = IDLE; }
-    this.stepSlot(id, p, p.a, C.primary, cmd.a, cmd, dt);
+    this.stepSlot(id, p, p.a, C.primary, cmd.a && !this.airTrigger.has(p), cmd, dt);
     this.stepSlot(id, p, p.b, C.secondary, cmd.b, cmd, dt);
     if (cmd.b) this.holding.add(id); else this.holding.delete(id);
     if (cmd.use) this.rewards.use(id, p, cmd.use);

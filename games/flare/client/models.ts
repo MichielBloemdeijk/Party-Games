@@ -29,6 +29,22 @@ export function bakeModel(model: THREE.Object3D): THREE.BufferGeometry {
 /** The light of the star below a battle. */
 export const starlight = { value: new THREE.Color(1, 0.7, 0.4) };
 const materials = new Map<Skin | null, THREE.ShaderMaterial>(), closes = new Map<Skin | null, THREE.ShaderMaterial>(), bodies = new Map<Skin, THREE.ShaderMaterial>();
+/** Drop the meshes of a retired skin or map. The model shaders are shared, including with wrecks still on the map. */
+export function discard(obj: THREE.Object3D): void {
+  obj.removeFromParent();
+  release(obj);
+}
+
+/** Release GPU resources but keep the objects, ready to upload again when WebGL returns. */
+export function release(obj: THREE.Object3D): void {
+  const cached = new Set<THREE.Material>([...materials.values(), ...closes.values(), ...bodies.values()]);
+  obj.traverse((part) => {
+    if (!(part instanceof THREE.Mesh || part instanceof THREE.Points)) return;
+    part.geometry.dispose();
+    for (const m of [part.material].flat()) if (!cached.has(m)) m.dispose();
+  });
+}
+
 const once = <K>(all: Map<K, THREE.ShaderMaterial>, key: K, make: () => THREE.ShaderMaterial): THREE.ShaderMaterial => { let m = all.get(key); if (!m) all.set(key, (m = make())); return m; };
 const v3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(3)).join(", ")})`;
 /** Lit by the star of its own system (`lamp`), by a cool light from above, and along its edges. Set `lamp.w` to 1 when it goes around that star. */

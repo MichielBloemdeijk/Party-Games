@@ -52,6 +52,13 @@ test("the real thing has a game between the acts", () => {
   expect(seen().story!.games.map((g) => g.game)).toEqual(["one/race", "one/race", "one/race"]);
 });
 
+test("the next act reaches the map with its loss report even when the game already ended at the bell", () => {
+  const { sim, run, seen } = start(["ann"], "real");
+  run(240, () => sim.front!.state.act === 2);
+  expect(JSON.parse(sim.state.front).act).toBe(2);
+  expect(seen().stage).toBe("finale");
+});
+
 test("the next battle starts right away, and somebody new takes over a bot", () => {
   const { sim, run } = start(["ann"], "quick");
   run(60);

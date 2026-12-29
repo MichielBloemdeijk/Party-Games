@@ -1,6 +1,6 @@
 import { TRAILER, type Depot } from "./country.ts";
 import { boxAt, gradeOf, tame, type Parking } from "./drive.ts";
-import { bonusOf, Trailer, type Player } from "./schema.ts";
+import { bonusOf, deliveryPay, Trailer, type Player } from "./schema.ts";
 import type { Meta, TruckSim } from "./sim.ts";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -274,12 +274,12 @@ export class Jobs {
   deliver(id: string, p: Player, at: Parking | null): void {
     const sim = this.sim, R = sim.rules, t = sim.trailerOf(p), trailer = p.trailer;
     if (!t) return;
-    const grade = at ? gradeOf(at) : -1, times = !at ? R.dump : grade >= 99 ? R.flawless : grade >= R.perfectAt ? R.perfect : grade >= R.goodAt ? R.good : R.sloppy, K = sim.loadDef(t.kind), calm = K.trick === "sleeps" && !t.woke ? R.asleep : 1, extra = K.trick === "gold" ? 1 : this.bonus, pay = Math.round(t.pay * t.left * times * extra * calm);
+    const grade = at ? gradeOf(at) : -1, { pay, park, extra, calm } = deliveryPay(t, sim.state, sim.content, grade);
     this.earn(p, pay);
     p.loads++; p.best = Math.max(p.best, pay);
     if (grade >= R.perfectAt) p.perfects++; else if (grade < 0) p.tale.dumps++;
     const back = boxAt(p, -TRAILER.back / 2);
-    sim.emit({ k: "paid", id, x: back.x, y: back.y, n: pay, grade, load: t.kind, depot: t.to, base: t.pay, left: t.left, park: times, extra, calm });
+    sim.emit({ k: "paid", id, x: back.x, y: back.y, n: pay, grade, load: t.kind, depot: t.to, base: t.pay, left: t.left, park, extra, calm });
     if (trailer === sim.state.gold) sim.fx("goldgone", id, p, pay);
     p.trailer = p.tow = p.can = p.what = ""; p.grade = 0; p.dock = -1; p.tug = 0;
     sim.meta.get(id)!.task = null;

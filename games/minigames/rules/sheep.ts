@@ -107,7 +107,7 @@ export class Sheep extends Revenge {
   }
   /** A ghost looks for a sheep that has somebody in sight. */
   override haunting(_id: string, p: Player, b: Brain): void {
-    const t = this.flock.filter((o) => o.n === CALM && o.target).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0];
+    const t = this.flock.filter((o) => o.n === CALM && this.s.players.get(o.target)?.alive).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0];
     if (!t) { b.mood += (this.rng() - 0.5) * 1.6; b.mx = Math.cos(b.mood) * 0.5; b.my = Math.sin(b.mood) * 0.5; return stayIn(b, p, this.s.r); }
     go(b, p, t.x, t.y); const q = this.s.players.get(t.target)!; b.a = Math.hypot(t.x - p.x, t.y - p.y) < 1.2 && Math.abs(turn(t.a, Math.atan2(q.y - t.y, q.x - t.x))) < 0.2 && this.rng() < 0.3;
   }

@@ -38,7 +38,7 @@ The rules are in `goals.ts`. Their numbers are under Goals in the console, and w
 
 **Aiming and leaning.** While you aim you look along the sights, or through the scope of the Longshot. You walk slower, turn slower and shoot straighter. Hold Q or E while aiming to lean left or right, around a corner or a tree. Your head and gun really move there, so others can hit them. How slowly you turn while aiming is a slider in the menu, the rest is under World and Weapons in the console.
 
-**Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. The Shoot button shows the paint left. Tap Reload to fill up early. Jump or dash to stand up after crouching. A reward from a streak gets a button when you have it. The code is in `client/touch.ts`.
+**Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. The Shoot button shows the paint left. Tap Reload to fill up early. Jump or dash to stand up after crouching. Tap the star to use one reward at a time. In the heli, the star becomes Get out after one second. The code is in `client/touch.ts`.
 
 ## Where things are
 
@@ -49,7 +49,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `places.ts` | The six places: light, sky, what every block of a map looks like, and everything around the field |
 | `interiors.ts` | Walls, roofs, floors and furniture of houses. Every house and room gets its own colour |
 | `builder.ts`, `bits.ts`, `signs.ts` | Put thousands of small shapes and signs into a few objects |
-| `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down |
+| `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down. On Max, `stamps.ts` redraws the last 4,096 pieces of splats after a graphics reset. Older marks and dried drips can disappear |
 | `drops.ts`, `goo.ts` | Paint that flies around, and paint that runs down your screen |
 | `plants.ts` | Bark, pines, hedges and the logs of the forts |
 | `bunker.ts` | The blow-up bunkers: they fill up, wobble when they are hit, and go soft |
@@ -114,6 +114,8 @@ Splats in one life earn rewards, in the modes where you respawn:
 | 13 | Heli (N) | It flies around the field by itself, and you shoot from it with a machine gun for 25 seconds, or until you press N again. It takes 900 damage to shoot it down, and more when there are over five enemies. That does nothing to you: only your own body can be splatted. It stays behind, so hide first |
 | 14 | Golden Marker | Shoots faster, but everybody sees that you have it |
 | 16 | Nuke | Wins the match, or the round when a mode has more than one |
+
+If you hold Shoot to dive or fire the heli gun, let go and press again to shoot your marker when you are back on the ground.
 
 Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike, missile, rain or heli does. No more than two helis fly at the same time, and you cannot call one while you carry a flag. In realistic modes a heli still takes more than one hit, but it shoots slower. Ending a streak of 8 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the models of the sentry, missile and heli in `client/machines.ts`, and the nuke's animation is in `client/nuke.ts`.
 
