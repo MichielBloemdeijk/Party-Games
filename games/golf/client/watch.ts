@@ -34,13 +34,16 @@ await broadcast<GolfState, Content, Fx>("golf", (canvas) => {
     record(state) { return state.stage === STAGE.play; },
     // Of two with just as many points, whoever won more holes is ahead.
     score(p) { return p.kos + (p.place ? 1 / (1 + p.place) : p.firsts / 100); },
+    // Both of a pair get all the points of their ball, so together they still have them once.
+    team(team, state) { let most = 0; for (const p of state.players.values()) if (p.inGame && p.team === team) most = Math.max(most, p.kos); return most; },
     label(p) { return String(p.kos); },
-    eligible(p, _id, state) { return state.phase === "results" ? p.place === 1 : p.alive && !p.sunk; },
+    eligible(p, _id, state) { return state.phase === "results" ? p.place === 1 : p.alive && (!p.sunk || state.open > 0); },
     remaining(state) { return state.phase === "playing" ? state.left : undefined; },
     caption(state, content) {
       const all = state.course.split(","), name = content.holes[all[state.hole]]?.name ?? "";
+      if (state.open) return `${name} · Jackpot ${state.pot}`;
       return state.stage === STAGE.place ? "Everybody hides something" : `Hole ${state.hole + 1}/${all.length}: ${name}`;
     },
-    subject(f) { if (f.k === "splash" || f.k === "sunk") return f.id; if (f.k === "power") return f.to || f.id; },
+    subject(f) { if (f.k === "splash" || f.k === "sunk" || (f.k === "scored" && f.kind)) return f.id; if (f.k === "power") return f.to || f.id; },
   };
 });

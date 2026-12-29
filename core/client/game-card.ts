@@ -115,7 +115,7 @@ export class StartCard {
         ...(s ? [this.ribbon(s, f.people, me)] : []),
         el("h1", {}, ...words.map((w) => el("span", {}, w))),
         el("p", { className: "goal" }, card.goal), el("p", { className: "about" }, card.tip ?? short(card.about)),
-        el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, tiny && a.label && (a.how ?? "").length > 20 ? a.label : a.how ?? a.label))))),
+        el("div", { className: "gh-how" }, ...(card.still ? [] : [el("div", {}, move, el("span", {}, "Move"))]), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, tiny && a.label && (a.how ?? "").length > 20 ? a.label : a.how ?? a.label))))),
       ...(laws.length ? [el("div", { className: "gh-laws" }, ...laws.map((l) => { const by = f.people.find((p) => p.id === l.by); return lawCard(l.law, { ...(by ? { extra: head(by) } : {}), over: [l.title && l.title !== LAWS[l.law][0] ? `“${l.title}”` : "The law"] }); }))] : []),
       el("div", { className: "gh-crew" }, this.crew, this.button, this.try), this.wait,
     );

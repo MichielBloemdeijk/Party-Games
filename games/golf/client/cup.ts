@@ -5,8 +5,8 @@ import { CUP, type Hole } from "../course.ts";
 
 /** The hole in the ground with its white edge, and the flag that somebody lifts out when a ball comes close. */
 export class Cup {
-  readonly obj = new THREE.Group(); private flag = new THREE.Group(); private cloth: THREE.Mesh; private rest: Float32Array;
-  constructor(h: Hole) {
+  readonly obj = new THREE.Group(); readonly flag = new THREE.Group(); private cloth: THREE.Mesh; private rest: Float32Array;
+  constructor(h: Pick<Hole, "cup">) {
     const deep = 1.1, inner = new THREE.CylinderGeometry(CUP, CUP, deep, 28, 3, true), rgb: number[] = [], p = inner.getAttribute("position");
     // White at the top, and dark where the light doesn't come.
     for (let i = 0; i < p.count; i++) { const k = Math.max(0.02, ((p.getY(i) + deep / 2) / deep) ** 2.4); rgb.push(k * 0.8, k * 0.82, k * 0.9); }

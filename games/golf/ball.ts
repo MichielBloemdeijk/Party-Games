@@ -1,4 +1,4 @@
-import { type Boost, CELL, CUP, PIPE, SLOPES, THIN, cellAt, clear, groundAt, gustAt, inWind, millAt, sliderAt, type Hole, type Point } from "./course.ts";
+import { type Boost, CELL, CUP, PIPE, SLOPES, THIN, cellAt, clear, cupNear, groundAt, gustAt, inWind, millAt, sliderAt, type Hole, type Point } from "./course.ts";
 import { wallsNear } from "./round.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
@@ -93,7 +93,7 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
     // An egg rolls in a bend, the other way with every shot. The dotted line shows it.
     if ((b.egg ?? 0) > t) { const a = R.crooked * dt * (b.shots % 2 ? 1 : -1), c = Math.cos(a), s = Math.sin(a), { vx, vy } = b; b.vx = vx * c - vy * s; b.vy = vx * s + vy * c; }
     // Only a ball that rolls, so that everybody still has to hit it.
-    if ((b.magnet ?? 0) > t && left > R.restSpeed) { const x = h.cup.x - b.x, y = h.cup.y - b.y, d = Math.hypot(x, y); if (d < R.reach && d > 0.01 && clear(h, b, h.cup)) { b.vx += (x / d) * R.magnet * dt; b.vy += (y / d) * R.magnet * dt; } }
+    if ((b.magnet ?? 0) > t && left > R.restSpeed) { const cup = cupNear(h, b.x, b.y), x = cup.x - b.x, y = cup.y - b.y, d = Math.hypot(x, y); if (d < R.reach && d > 0.01 && clear(h, b, cup)) { b.vx += (x / d) * R.magnet * dt; b.vy += (y / d) * R.magnet * dt; } }
   }
   const fromX = b.x, fromY = b.y;
   b.x += b.vx * dt; b.y += b.vy * dt;
@@ -117,9 +117,9 @@ function move(b: Ball, h: Hole, R: Rules, dt: number, t: number, bump: Bump): vo
     if (outside(h, fromX, fromY)) { b.x = b.bx; b.y = b.by; } else { b.x = fromX; b.y = fromY; }
   }
 
-  const dx = h.cup.x - b.x, dy = h.cup.y - b.y, d = Math.hypot(dx, dy);
+  const cup = h.cups ? cupNear(h, b.x, b.y) : h.cup, dx = cup.x - b.x, dy = cup.y - b.y, d = Math.hypot(dx, dy);
   if (d < CUP) {
-    if (speedOf(b) < (glued ? R.sticks : R.cupSpeed)) { b.sunk = true; b.vx = b.vy = 0; b.x = h.cup.x; b.y = h.cup.y; bump("sunk", b.x, b.y, 0); return; }
+    if (speedOf(b) < (glued ? R.sticks : R.cupSpeed)) { b.sunk = true; b.vx = b.vy = 0; b.x = cup.x; b.y = cup.y; bump("sunk", b.x, b.y, 0); return; }
     // Too fast, but the edge still pulls it aside.
     b.vx += (dx / (d || 1)) * R.lip * dt; b.vy += (dy / (d || 1)) * R.lip * dt;
   }

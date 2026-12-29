@@ -98,9 +98,10 @@ export class Brain {
   private fresh = true;
   private best: { aim: number; power: number; end: number } | null = null;
   private pocket = new Pocket();
+  private goal: Point | null = null;
   constructor(skill: number) { this.skill = skill; }
   /** A new hole begins. */
-  reset(): void { this.wait = -1; this.best = null; this.fresh = true; }
+  reset(): void { this.wait = -1; this.best = null; this.goal = null; this.fresh = true; }
 
   think(sim: GolfSim, p: Player, dt: number): Command {
     // Their own ball rolls in another way then, so they aim again.
@@ -108,12 +109,15 @@ export class Brain {
     return this.shoot(sim, p, dt);
   }
   private shoot(sim: GolfSim, p: Player, dt: number): Command {
-    const B = sim.bot, R = sim.rules, h = sim.hole, rng = sim.rng, worse = 1 + B.spread * (1 - this.skill * 2), off = () => (rng() + rng() + rng() - 1.5) * worse, look = () => { this.left = Math.max(1, Math.round(B.tries / worse)); this.best = null; };
+    const B = sim.bot, R = sim.rules, h = sim.seen(p), rng = sim.rng, worse = 1 + B.spread * (1 - this.skill * 2), off = () => (rng() + rng() + rng() - 1.5) * worse, look = () => { this.left = Math.max(1, Math.round(B.tries / worse)); this.best = null; };
     if (!lies(p, R)) {
       // Somebody bumped them while they were aiming.
       if (this.wait >= 0 && p.wet <= 0) { this.wait = Math.max(this.wait, AGAIN); this.best = null; this.left = 0; } else this.wait = -1;
       return IDLE;
     }
+    // The cup that they aimed for has closed.
+    if (this.wait >= 0 && this.goal && this.goal !== h.cup && Math.hypot(this.goal.x - h.cup.x, this.goal.y - h.cup.y) > 1) { this.wait = Math.max(this.wait, AGAIN); this.best = null; this.left = 0; }
+    this.goal = h.cup;
     if (this.wait < 0) {
       this.wait = Math.max(B.least, B.think * (0.4 + worse * 0.6) * (0.75 + rng() * 0.5)) + (this.fresh ? B.first : 0) + (timed(h, p) ? B.timing : 0);
       this.late = off() * B.late; this.fresh = false; look();

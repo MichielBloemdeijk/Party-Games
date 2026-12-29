@@ -14,6 +14,7 @@ import { TICK_RATE } from "../../../core/shared/config.ts";
 import { lies, stepBall, type Ball } from "../ball.ts";
 import type { Point } from "../course.ts";
 import { store } from "../library.ts";
+import { pairOf, paired } from "../oneball.ts";
 import { powerOf, targetOf } from "../powers.ts";
 import { lessonOf } from "../practice.ts";
 import type { Hand } from "../sabotage.ts";
@@ -25,6 +26,7 @@ import { highlight } from "./highlight.ts";
 import { Hud, rulesText } from "./hud.ts";
 import { levelMap, modeMap } from "./map.ts";
 import { GolfMusic } from "./music.ts";
+import { Crew } from "./oneball.ts";
 import { Placer } from "./placing.ts";
 import { PowerButton } from "./powers.ts";
 import { View } from "./view.ts";
@@ -38,20 +40,23 @@ banner.textContent = "Loading…";
 await loadModels();
 
 const session = await Session.join<GolfState, Content>("golf"), { room, state, me } = session;
-const view = new View(canvas), controls = new Controls(canvas), help = new Help("golf"), placer = new Placer(canvas, view), powers = new PowerButton();
+const view = new View(canvas), controls = new Controls(canvas), help = new Help("golf"), placer = new Placer(canvas, view), powers = new PowerButton(), crew = new Crew();
 room.onMessage("hand", (h: Hand) => placer.hear(h));
 controls.onTouch = (on) => view.setMobile(on);
 controls.begin();
 let content: Content | null = null;
+/** Who has your ball: you, or in One Ball the first of the two on it. */
+const myself = me, leadIn = (s: GolfState) => (content && paired(content.modes[s.mode]) ? pairOf(s, myself)[0]?.[0] ?? myself : myself);
 
 /** Something happened, in the match or in practice. */
 function happened(f: Fx, s: GolfState): void {
+  const me = leadIn(s); if (f.k === "slept") { crew.slept(f.id, s, myself, hud); return; }
   if (controls.touch) {
     if (f.k === "hit" && f.id === me) buzz(8 + f.power * 25);
     if (f.k === "knock" && f.id === me) buzz(Math.min(60, 15 + f.power * 90));
     if (f.k === "pick" && f.id === me) buzz(15);
     if (f.k === "power" && f.to === me) buzz([40, 30, 40]);
-    if (f.k === "sunk" && f.id === me) buzz([20, 40, 60]);
+    if ((f.k === "sunk" || f.k === "scored") && f.id === me) buzz([20, 40, 60]);
   }
   view.event(f, s, me);
   hud.event(f, me);
@@ -66,8 +71,9 @@ let lesson: ReturnType<typeof lessonOf> | null = null;
 const practice = new Practice(() => { view.wipe(); const begun = lessonOf(state, content!, me, (f) => happened(f, begun.sim.state)); return begun; }, () => { controls.reset(); view.wipe(); });
 
 const hud = new Hud(() => { menu.open = true; });
+hud.self = me;
 placer.onCaught = (id, what) => hud.tell(id, `hit your ${what}!`);
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "golf", store, points: "points", map: levelMap as never, modeMap: modeMap as never, mapNeeds: (c: Content) => c.holes, teams: () => 0, help: () => help.toggle(true) });
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "golf", store, points: "points", map: levelMap as never, modeMap: modeMap as never, mapNeeds: (c: Content) => c.holes, teams: () => (content && paired(content.modes[state.mode]) ? Math.max(...[...state.players.values()].map((p) => p.team)) : 0), help: () => help.toggle(true) });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -95,6 +101,8 @@ let mine: any = null, last = performance.now();
 
 function pos(p: Player): Point {
   if (lesson) for (const [id, q] of lesson.sim.state.players) if (p === q) return practice.at(id, p);
+  // Nobody rolls a shared ball alone, so you see it like that of anybody else: a moment late, but smooth.
+  if (content && paired(content.modes[state.mode]) && p.team === state.players.get(me)?.team) p = pairOf(state, me).find(([id]) => id !== me)?.[1] ?? p;
   return { x: predict.value(p, "x"), y: predict.value(p, "y") };
 }
 /** The ball itself is a moment old on this page, so a shot that was just made counts as rolling. */
@@ -107,7 +115,7 @@ function frame(now: number): void {
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; } }) || !state.course) return;
   lesson = practice.update();
-  const real = state.players.get(me)!, shown = (lesson?.sim.state ?? state) as GolfState, settings = lesson?.sim.content ?? content!, self = shown.players.get(me)!;
+  const real = state.players.get(me)!, shown = (lesson?.sim.state ?? state) as GolfState, settings = lesson?.sim.content ?? content!, self = shown.players.get(me)!, pairs = paired(settings.modes[shown.mode]), lead = leadIn(shown);
   mine ??= predict.reconciler(real, { input, fields: PREDICTED, step: (ctx: { dt: number }, b: Ball, cmd: Command) => stepBall(b, cmd, holeOf(content!, state), content!.world.main, frozen(), ctx.dt), smoothMs: 60, snap: 2.5 });
 
   const still = lesson ? false : frozen(), busy = menu.visible, ready = !still && !busy && self.alive && self.inGame && lies(self, settings.world.main) && now - hitAt > 160;
@@ -117,11 +125,13 @@ function frame(now: number): void {
   placer.update(state, content!, me, above, busy);
   const power = !lesson && !still && !busy && self.alive && self.inGame && !self.sunk ? powerOf(self.item) : null, hit = power && targetOf(holeOf(content!, state), content!.world.main, state.players, real, power);
   view.target = hit?.[1] ?? null; powers.update(self.item, hit?.[1].name ?? null, !!power, controls.touch);
+  crew.update(pairs && !busy ? shown : null, settings, me, controls, dt);
   const steps = predict.tick(now);
   for (let i = 0; i < steps; i++) {
-    const shot = controls.take(ready && now - hitAt > 160), d: Command = lesson ? { ...IDLE } : input.data;
+    const shot = pairs ? null : controls.take(ready && now - hitAt > 160), d: Command = lesson ? { ...IDLE } : input.data;
     d.hit = !!shot; d.aim = Math.fround(shot?.aim ?? 0); d.power = Math.fround(shot?.power ?? 0);
     if (!lesson) { placer.fill(d); d.use = powers.take(); }
+    if (pairs) crew.fill(d);
     if (shot) hitAt = now;
     if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE); }
     input.send();
@@ -130,12 +140,13 @@ function frame(now: number): void {
   music.follow(state, musical());
   help.set(rulesText(content!, state, controls.touch));
   menu.update(state, content!, me);
-  const pull = busy || self.sunk ? null : controls.pull;
-  view.update(shown, settings, me, pos, pull, ready, shown.clock, dt, state.phase === "lobby" || !real.inGame);
+  const pull = busy || self.sunk ? null : pairs ? crew.pull : controls.pull;
+  view.pair = pairs ? crew : null;
+  view.update(shown, settings, lead, pos, pull, ready, shown.clock, dt, state.phase === "lobby" || !real.inGame);
   replay.frame(state, view.camera, view.renderer);
-  hud.update(shown, settings, me, view, pos, ready, controls.touch, !!pull, dt);
+  hud.update(shown, settings, lead, view, pos, ready, controls.touch, pairs ? false : !!pull, dt);
 }
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { golf: { lesson: () => lesson, placer, room, state, me, view, menu, controls, predict, reconciler: () => mine, pos, content: () => content } });
+Object.assign(window, { golf: { lesson: () => lesson, placer, crew, room, state, me, view, menu, controls, predict, reconciler: () => mine, pos, content: () => content } });

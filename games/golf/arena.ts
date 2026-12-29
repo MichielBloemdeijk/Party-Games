@@ -4,6 +4,7 @@ import type { MatchResult } from "../../core/shared/result.ts";
 import { lies } from "./ball.ts";
 import { Brain, Pocket, outcome, timed, ways } from "./bots.ts";
 import { CELL, farFrom } from "./course.ts";
+import { Goal } from "./jackpot.ts";
 import { type Fx, IDLE, STAGE, type Command, type Player } from "./schema.ts";
 import { powerOf } from "./powers.ts";
 import { GolfSim } from "./sim.ts";
@@ -17,7 +18,7 @@ const DEGREE = Math.PI / 180;
 
 /** Imagines this many shots like a bot does, and takes the best one. */
 function search(s: GolfSim, p: Player, rng: Rng, when: number, tries: number, low = 0.03, high = 1): Shot {
-  const h = s.hole, seen = ways(h, p), near = Math.hypot(h.cup.x - p.x, h.cup.y - p.y) < CELL * 5;
+  const h = s.seen(p), seen = ways(h, p), near = Math.hypot(h.cup.x - p.x, h.cup.y - p.y) < CELL * 5;
   const presents = p.item ? [] : s.pads; let best: Shot = { aim: 0, power: low }, end = Infinity;
   for (let k = 0; k < tries; k++) {
     const goal = seen.length ? seen[seen.length - 1 - Math.floor(rng() ** 2 * seen.length)] : null, wild = !goal || rng() < 0.25;
@@ -29,13 +30,13 @@ function search(s: GolfSim, p: Player, rng: Rng, when: number, tries: number, lo
 }
 const towards = (p: Player, q: { x: number; y: number }) => Math.atan2(q.y - p.y, q.x - p.x);
 /** The furthest place on the way that you can see from here. */
-const onward = (s: GolfSim, p: Player) => towards(p, ways(s.hole, p).at(-1) ?? s.hole.cup);
+const onward = (s: GolfSim, p: Player) => towards(p, ways(s.seen(p), p).at(-1) ?? s.seen(p).cup);
 
 /**
  * How somebody plays. `wait` is how long they look and aim once their ball lies still. The first shot on a hole takes `first` longer, and one past
  * something that moves `timing`. `aim` is in degrees, `power` is a part and `late` is in seconds, all as the usual mistake.
  */
-interface Way { wait: [number, number]; first: number; timing: number; aim: number; power: number; late: number; plan(s: GolfSim, p: Player, rng: Rng, when: number): Shot | null }
+interface Way { wait: [number, number]; first: number; timing: number; aim: number; power: number; late: number; /** On a field of Jackpot: how much they like hard cups, and which kinds they play for. */ dares?: number; only?: number[]; plan(s: GolfSim, p: Player, rng: Rng, when: number): Shot | null }
 /**
  * A person, which is an assumption and not a measurement. To see where the ball ended takes 0.3 seconds, a thumb on the glass 0.3, to choose 0.5 to 1,
  * and to pull, aim and let go 0.6 to 1.4. A thumb is a few pixels off, on a pull of 130 for a full shot. They see the dotted line, so they know what happens until the second bounce.
@@ -55,7 +56,7 @@ export const TRICKS: Record<string, Way> = {
   /** Only soft shots. */
   soft: like((s, p, rng, when) => search(s, p, rng, when, 10, 0.03, 0.3)),
   /** Always straight at the cup, whatever is in between. */
-  straight: like((s, p) => ({ aim: towards(p, s.hole.cup), power: Math.min(1, 0.08 + Math.hypot(s.hole.cup.x - p.x, s.hole.cup.y - p.y) / 26) })),
+  straight: like((s, p) => { const { cup } = s.seen(p); return { aim: towards(p, cup), power: Math.min(1, 0.08 + Math.hypot(cup.x - p.x, cup.y - p.y) / 26) }; }),
   /** Takes twice as long for every shot, and then hits it well. */
   patient: like((s, p, rng, when) => search(s, p, rng, when, 40), { wait: [4, 6], aim: 1, power: 0.04, late: 0.05 }),
   /** Hits as soon as the ball lies still, roughly the right way, and hard. */
@@ -69,12 +70,17 @@ export const TRICKS: Record<string, Way> = {
   /** Does nothing on the first hole, to stand in front on the second one. */
   behind: like((s, p, rng, when) => (s.state.hole ? search(s, p, rng, when, 10) : null)),
 };
+/** The same for Jackpot: normal people who only play for one kind of cup, or don't care what a cup pays, or hit without looking. */
+export const FIELD_TRICKS: Record<string, Way> = {
+  easy: { ...PEOPLE.normal, only: [0] }, hard: { ...PEOPLE.normal, only: [1] }, jackpot: { ...PEOPLE.normal, only: [2] },
+  closest: { ...PEOPLE.normal, dares: 0.3 }, still: TRICKS.still, full: TRICKS.full, hasty: TRICKS.hasty, masher: TRICKS.masher, patient: TRICKS.patient, hunter: TRICKS.hunter, straight: TRICKS.straight,
+};
 /** How good the bots of the game are for each word. In a real match every bot gets any number between 0 and 1, and that works here too. */
 export const SKILLS: Record<string, number> = { weak: 0.1, normal: 0.5, good: 0.9 };
 
 /** The hands of somebody who is not a bot. */
 class Hands {
-  private way: Way; private rng: Rng;
+  readonly way: Way; private rng: Rng;
   private left = -1; private fresh = true; private shot: Shot | null = null;
   private pocket = new Pocket();
   constructor(way: Way, rng: Rng) { this.way = way; this.rng = rng; }
@@ -89,7 +95,7 @@ class Hands {
       this.left = this.left >= 0 && p.wet <= 0 ? Math.max(this.left, Math.min(a, 0.8)) : -1;
       return IDLE;
     }
-    if (this.left < 0) { this.left = a + (b - a) * rng() + (this.fresh ? first : 0) + (timing && timed(s.hole, p) ? timing : 0); this.fresh = false; }
+    if (this.left < 0) { this.left = a + (b - a) * rng() + (this.fresh ? first : 0) + (timing && timed(s.seen(p), p) ? timing : 0); this.fresh = false; }
     this.left = Math.max(0, this.left - dt);
     // What moves is somewhere else than they thought when they let go.
     if (this.left < 0.1) this.shot ??= plan(s, p, rng, p.t + this.left + about(rng) * late);
@@ -107,14 +113,15 @@ export interface Round { places: number[]; seconds: number; result?: MatchResult
  * Plays one match. `plays` is "bot", "person" or one of the TRICKS. With `luck` the places at every tee are drawn, instead of the last one in front.
  */
 export function playMatch(content: Content, mode: string, level: string, seed: number, how: { plays: string; skill: string }[], luck = false, DT = 1 / 60, bots = "medium"): Round {
-  const powers = how.map(() => ({}) as Record<string, number>), count = (id: string, what: string) => { const o = powers[+id.slice(1)]; o[what] = (o[what] ?? 0) + 1; };
-  const emit = (f: Fx) => { if (f.k === "pick") count(f.id, `pick ${powerOf(f.power)}`); if (f.k === "power") { count(f.id, `use ${powerOf(f.power)}`); if (f.to) count(f.to, `hit ${powerOf(f.power)}`); } };
+  const powers = how.map(() => ({}) as Record<string, number>), count = (id: string, what: string, n = 1) => { const o = powers[+id.slice(1)]; o[what] = (o[what] ?? 0) + n; };
+  const emit = (f: Fx) => { if (f.k === "scored") { count(f.id, ["easy", "hard", "jackpot"][f.kind]); count(f.id, `${["easy", "hard", "jackpot"][f.kind]} points`, f.points); } if (f.k === "pick") count(f.id, `pick ${powerOf(f.power)}`); if (f.k === "power") { count(f.id, `use ${powerOf(f.power)}`); if (f.to) count(f.to, `hit ${powerOf(f.power)}`); } };
   const sim = new GolfSim({ content, rng: rngFrom(seed), emit }), s = sim.state, rng = rngFrom(seed + 0.5);
   sim.setBots(0); sim.toLobby(); sim.setMode(mode); sim.setLevel(level); sim.setBotLevel(bots);
   // They count as people, so the sim leaves the thinking to this file.
-  const ids = how.map((_, i) => { sim.addPlayer(`p${i}`, `P${i}`); return `p${i}`; }), hands = how.map(({ plays, skill }) => (plays === "bot" ? new Brain(SKILLS[skill] ?? Number(skill)) : new Hands(TRICKS[plays] ?? PEOPLE[skill], rng)));
+  const ids = how.map((_, i) => { sim.addPlayer(`p${i}`, `P${i}`); return `p${i}`; }), hands = how.map(({ plays, skill }) => (plays === "bot" ? new Brain(SKILLS[skill] ?? Number(skill)) : new Hands((mode === "jackpot" ? FIELD_TRICKS[plays] : null) ?? TRICKS[plays] ?? PEOPLE[skill], rng)));
   // Bots do not have to be waited for, unless there is nobody else.
   how.forEach(({ plays }, i) => { s.players.get(ids[i])!.bot = plays === "bot"; });
+  hands.forEach((h, i) => { if (h instanceof Hands) sim.goals.set(s.players.get(ids[i])!, new Goal(h.way.dares ?? 1, rng, h.way.only)); });
   let result: MatchResult | undefined; sim.onResult = (r) => { result = r; };
   sim.startMatch();
   const all = ids.map((id) => s.players.get(id)!), holes: Played[][] = [], long: number[] = [];
