@@ -1,8 +1,12 @@
+import { padKeys, stick } from "../../../../core/client/pad.ts";
+
 /** Keyboard and mouse. The gas goes by itself, so its keys do nothing but tell you that. A quick tap is remembered until a game step has used it. */
 const BINDS: Record<string, string> = {
   KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyS: "brake", ArrowDown: "brake",
   Space: "drift", ShiftLeft: "boost", ShiftRight: "boost", KeyW: "gas", ArrowUp: "gas", KeyE: "item", Enter: "item",
 };
+/** A controller, with the buttons counted by place: 0 is the lowest of the four. */
+padKeys("race", [["Drift", "Space", 0, 7], ["Boost", "ShiftLeft", 1, 5], ["Use item", "KeyE", 2, 4], ["Brake", "KeyS", 6]]);
 export type Key = "left" | "right" | "brake" | "drift" | "boost" | "item" | "gas";
 
 export class Controls {
@@ -27,7 +31,7 @@ export class Controls {
     addEventListener("pointerup", (e) => { this.held.delete(e.button === 2 ? "drift" : "item"); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
-  get steer(): number { const l = this.down("left"), r = this.down("right"); return l && r ? this.last : l ? -1 : r ? 1 : 0; }
+  get steer(): number { const pad = stick(); if (pad) return pad.x; const l = this.down("left"), r = this.down("right"); return l && r ? this.last : l ? -1 : r ? 1 : 0; }
   down(a: Key): boolean { return this.held.has(a) || this.tapped.has(a); }
   /** Call after each step. */
   used(): void { this.tapped.clear(); }

@@ -1,6 +1,8 @@
+import { asking, findPad, menuButtons, menuHasPad } from "./pad.ts";
+
 /**
  * Goes through a menu with the arrow keys or a controller: the focus moves to the nearest button on that side.
- * Enter or A presses it, and Escape or B goes back. A mouse or a finger never notices.
+ * Enter or A presses it, and Escape or B goes back, wherever A and B are on the controller. A mouse or a finger never notices.
  */
 const OK = "button:not(:disabled), a[href], input, select, summary, [tabindex]:not([tabindex='-1'])";
 export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean; /** The two buttons on the shoulders of a controller: the group before this one, or the next. */ turn?(d: -1 | 1): void }
@@ -42,18 +44,26 @@ export function steer(s: Steering): void {
   addEventListener("pointermove", (e) => { if (e.movementX || e.movementY) document.body.classList.remove("steered"); }, { passive: true });
 
   // ---- a controller
-  let old: boolean[] = [], held: Way | null = null, again = 0;
+  let old: boolean[] = [], open = false, held: Way | null = null, again = 0, place: HTMLElement | null = null, asked = 0;
   const poll = () => {
     requestAnimationFrame(poll);
-    const pad = navigator.getGamepads?.().find((p) => p?.connected); if (!pad || document.hidden || !document.hasFocus()) return;
-    const b = pad.buttons.map((q) => q.pressed), before = old, hit = (i: number) => b[i] && !before[i], [x = 0, y = 0] = pad.axes, now = performance.now(); old = b;
-    if (!s.root()) { held = null; return; }
+    // A game in a frame on this page has the controller for itself.
+    const pad = findPad(); if (!pad || document.hidden || !document.hasFocus() || document.activeElement instanceof HTMLIFrameElement) return;
+    const b = pad.buttons, [ok, no] = menuButtons(pad), before = old, hit = (i: number) => b[i] && !before[i], { x, y } = pad, now = performance.now(); old = b;
+    if (hit(8) || hit(9) || (place && hit(ok))) asked = now;
+    const root = s.root();
+    if (!root) { held = null; open = false; place = null; return; }
+    // Whoever opens something with the controller sees at once what is chosen. A menu that comes by itself waits, or a press meant for the game starts something.
+    if (root !== place) { if (!root.contains(document.activeElement) && now - asked < 700) { const f = s.first?.(); if (f && shown(f)) { document.body.classList.add("steered"); f.focus({ preventScroll: true }); } } if (root.contains(document.activeElement) || now - asked >= 700) place = root; }
+    menuHasPad();
+    // The press that opened this menu is not one in it, and neither is one that somebody chooses for a game.
+    if (!open || asking()) { open = true; return; }
     const way: Way | null = b[12] || y < -0.6 ? "up" : b[13] || y > 0.6 ? "down" : b[14] || x < -0.6 ? "left" : b[15] || x > 0.6 ? "right" : null;
     if (way && (way !== held || now > again)) { move(way); again = now + (way === held ? 130 : 380); }
     held = way;
     if (!before.length) return;
-    if (hit(0) || hit(9)) { dispatchEvent(new Event("pad")); const f = document.activeElement as HTMLElement | null, r = s.root(); if (f && r?.contains(f) && f.matches(OK)) f.click(); else s.first?.()?.focus(); }
-    if (hit(1)) s.back();
+    if (hit(ok) || hit(9)) { dispatchEvent(new Event("pad")); const f = document.activeElement as HTMLElement | null, r = s.root(); if (f && r?.contains(f) && f.matches(OK)) f.click(); else s.first?.()?.focus(); }
+    if (hit(no)) s.back();
     if (hit(4) || hit(5)) s.turn?.(hit(4) ? -1 : 1);
   };
   poll();

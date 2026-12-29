@@ -1,3 +1,4 @@
+import { hint } from "../../../../core/client/pad.ts";
 import { el, setText } from "../../../../core/client/dom.ts";
 import { colorOf, skinOf } from "../../../../core/client/character.ts";
 import { face } from "../../../../core/client/portraits.ts";
@@ -42,6 +43,6 @@ export class Behind {
     this.danger = 1 - toy / TOY;
     this.alarm.style.setProperty("--beat", `${(0.16 + 0.5 * (toy / TOY)).toFixed(2)}s`);
     setText(this.what, "Toy Car behind you!");
-    setText(this.how, own!.bag > 0 ? "Your Airbag takes it" : own!.item === "bag" ? "Use your Airbag!" : own!.item === "cone" ? "Drop your cone!" : own!.power > 25 ? (touch ? "Boost to lose it" : "Shift: boost to lose it") : "Drift, and boost away!");
+    setText(this.how, own!.bag > 0 ? "Your Airbag takes it" : own!.item === "bag" ? "Use your Airbag!" : own!.item === "cone" ? "Drop your cone!" : own!.power > 25 ? (touch ? "Boost to lose it" : `${hint("Shift")}: boost to lose it`) : "Drift, and boost away!");
   }
 }
