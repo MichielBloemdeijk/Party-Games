@@ -19,7 +19,7 @@ export class Signs {
 
   update(state: TruckState, content: Content, C: Country, self: Player | undefined, view: View, pos: Pos, me: string, on: boolean, touch: boolean, dt: number): void {
     const all: Place[] = [], W = innerWidth, H = innerHeight, tall = W < H, flat = !tall && H < 520, u = Math.max(0.8, Math.min(2, Math.min(W, H) / 720));
-    const wide = (tall ? 138 : 236) * u, high = (tall ? 132 : 82) * u, right = touch ? (flat ? W - 134 : W - 8) : W - 212 * u, left = 8;
+    const wide = (tall ? 176 : 236) * u, high = (tall ? 132 : 82) * u, right = touch ? (flat ? W - 150 : W - 8) : W - 212 * u, left = 8;
     this.row = false;
     if (on && self && !self.trailer) {
       const s = pos(me, self), c = Math.cos(s.dir), z = Math.sin(s.dir);
@@ -32,7 +32,7 @@ export class Signs {
         if (!near && (!at || off || at.y < 40 || at.y > H - 20)) continue;
         all.push({ id, far, x, y: near || !at ? 0 : at.y, off, best: self.can === "hitch" && self.what === id });
       }
-      all.sort((a, b) => Number(b.best) - Number(a.best) || a.far - b.far); all.length = Math.min(all.length, 3);
+      all.sort((a, b) => Number(b.best) - Number(a.best) || a.far - b.far); all.length = Math.min(all.length, touch ? 2 : 3);
       const row = all.filter((a) => !a.y).sort((a, b) => a.x - b.x || (a.id < b.id ? -1 : 1)), lane = tall ? 300 * u : flat ? 150 * u : 168 * u;
       this.row = row.length > 0;
       // As close to their loads as they can be without covering each other.

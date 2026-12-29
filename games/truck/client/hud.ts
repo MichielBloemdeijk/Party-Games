@@ -137,6 +137,7 @@ export class Hud {
 
   update(state: TruckState, content: Content, C: Country, me: string, view: View, pos: Pos, controls: Controls, goal: number, dt: number): void {
     const self = state.players.get(me), live = state.phase === "playing", drive = live && state.stage === "shift", touch = controls.touching, W = content.world.main, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], level = content.levels[state.level] ?? Object.values(content.levels)[0], sky = weatherOf(content, mode, state.shift + (state.stage === "rest" ? 1 : 0)), lesson = practising();
+    /** Somebody has a rope on somebody: nothing else is said until that is over. */ const pulls = (self?.tug ?? 0) > 0;
     this.t += dt; this.find = (x, y, up) => view.screen(x, y, up);
     const now = `${state.phase}${state.stage}${state.shift}`;
     if (now !== this.stage) {
@@ -166,7 +167,7 @@ export class Hud {
     this.card ??= { name: "Mind the Giraffe", icon: TRUCK, goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", demo: "haul", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
     this.card.about = `Hitch a load, bring it home in one piece, and back it into a bay. A perfect parking pays ${W.perfect} times as much. Most money wins.`;
     this.kit.update({
-      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson && !busy && !this.signs.row && !self?.thief ? this.line(state, self, C, back, dt) : "",
+      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson && !busy && !this.signs.row && !self?.thief && !pulls ? this.line(state, self, C, back, dt) : "",
       badge: (id) => { const p = state.players.get(id); return p?.trailer && p.trailer === state.gold ? "GOLD" : ""; },
     }, dt);
     controls.show(drive && !!self?.inGame);
@@ -185,11 +186,11 @@ export class Hud {
     // The keys stand in that corner at the very start.
     this.map.root.hidden = !drive || (this.since < 4 && !touch && state.shift === 1 && !lesson);
     if (drive) this.map.update(C, state, me, pos, goal, t ? yardColor(t.to) : "", dt);
-    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.mean > 0) && (state.shift === 1 || this.since > 1.5), touch, dt);
-    this.prey.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || (this.learned > 3 && !this.mean)) && !(this.big.level > 2 && this.t < this.big.until), this.signs.row, this.robber.t > 0 ? this.robber.id : "", touch);
+    this.signs.update(state, content, C, self, view, pos, me, drive && !pulls && this.quiet <= 0 && (!lesson || this.mean > 0) && (state.shift === 1 || this.since > 1.5), touch, dt);
+    this.prey.update(state, content, C, self, view, pos, me, drive && !pulls && this.quiet <= 0 && (!lesson || (this.learned > 3 && !this.mean)) && !(this.big.level > 2 && this.t < this.big.until), this.signs.row, this.robber.t > 0 ? this.robber.id : "", touch);
     document.body.classList.toggle("tk-picking", this.signs.row);
     this.stop.update(state, content, self, live && state.stage === "rest" && this.over > 1.35, sky[state.next]);
-    this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at || (this.signs.row && at.y < innerHeight * 0.36); if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
+    this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at || !drive || (this.signs.row && at.y < innerHeight * 0.36); if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
   }
   /** Seconds since you got it in practice, and since you robbed somebody there. */
   private learned = 0; private mean = 0;
