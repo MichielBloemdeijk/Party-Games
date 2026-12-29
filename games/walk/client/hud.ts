@@ -64,7 +64,9 @@ export class Hud {
     }
     if (f.k === "out") {
       const at = view.onScreen(Math.min(f.x, state.long / 2), f.y, 1.6); this.tale(f.id).flew++;
-      if (f.by && f.points) { this.earned += f.points; this.tale(f.by).thrown++; this.pop(at, `+${f.points}`, f.by === me ? "#ffd34d" : color(f.by), f.by === me); }
+      // STOP can throw more people out than it pays for.
+      if (f.by && f.n) this.tale(f.by).thrown++;
+      if (f.by && f.points) { this.earned += f.points; this.pop(at, `+${f.points}`, f.by === me ? "#ffd34d" : color(f.by), f.by === me); }
       if (f.by) this.kit.by(f.id, f.by);
       if (f.n >= 2 && f.by) this.say(name(f.by), color(f.by), `threw out ${f.n}!`, "", 1.3);
     }
@@ -90,6 +92,8 @@ export class Hud {
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) }); s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = p.kos; s.text = String(p.kos); s.out = false; s.place = p.place; s.why = p.title || undefined;
     }
     this.people.length = i;
+    // The first ride starts after practice or a previous match.
+    if (!live && this.tales.size) this.tales.clear();
     for (const w of state.wheels) if (w.driver && riding) { const t = this.tale(w.driver); t.best = Math.max(t.best, state.time - w.sat); }
     const seat = !!self?.seat;
     this.labels = !riding || !self?.inGame ? ["", ""] : !self.alive ? ["Drop", ""] : seat ? ["Honk", ""] : [within >= HANDLE && state.what === LIT ? "STOP!" : "Hold", "Shove"];
