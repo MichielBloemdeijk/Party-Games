@@ -175,3 +175,17 @@
 #menu .cup-schedule ol { margin: 14px 0 0; padding: 0; list-style-position: inside; }
 #menu .cup-schedule li { padding: .5em .7em; color: var(--cream); font: 750 17px/1.2 system-ui, sans-serif; }
 #menu .cup-schedule li.current { border-radius: 12px; background: var(--sun); color: var(--ink); }
+
+.tourney .round-name span { display: block; font-size: 14px; color: #e0d9ff; margin-top: 3px; }
+.tourney .round-row button.configure { color: var(--ink); background: var(--mint); font-size: 15px; }
+.tourney .round-row:has(.configure) { display: grid; grid-template-columns: 32px minmax(0,1fr); }
+.tourney .round-row:has(.configure) .controls { grid-column: 1 / -1; }
+.tourney .round-row:has(.configure) .controls button { flex: 1; }
+.cup-preview .schedule :is(span, small) { display: block; padding: 0 .35em .5em; font: 750 clamp(12px, 2.2vmin, 28px)/1.1 system-ui, sans-serif; overflow-wrap: anywhere; color: var(--sun); }
+.cup-preview .schedule small { color: var(--cream); font-size: clamp(12px, 1.8vmin, 22px); }
+@media (max-aspect-ratio: 1/1) {
+  .cup-preview .schedule { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; margin-block: 10px; }
+  .cup-preview .schedule > div { width: auto; }
+  .cup-preview .schedule img { max-height: 10vh; }
+}
+#cards .bill .pick-detail { color: var(--sun); }
