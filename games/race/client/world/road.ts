@@ -11,7 +11,7 @@ import { paper, type Cell } from "./paper.ts";
 // lap and how far from the middle it is, and paints everything on it: tarmac, rubber on the ideal line, patches, lines, kerbs, the grid and puddles.
 
 export interface RoadLook {
-  /** 0 is a street in the city, 1 an old desert road, 2 painted planks. */ style: 0 | 1 | 2;
+  /** 0 is a street in the city, 1 an old desert road, 2 painted planks. */ style: 0 | 1 | 2; /** Old slabs of stone instead of tarmac. */ slabs?: boolean;
   road: string; kerb: [string, string]; line: string;
   ground: Record<Exclude<Ground, "road" | "kerb" | "drop">, string>;
   /** The wall: how high, its colours, a strip of light on top, and a fence above it. */
@@ -40,7 +40,7 @@ export function crossed(t: Track, number: number, x: number, y: number, z: numbe
   return false;
 }
 
-const SHADE = (style: number) => `
+const SHADE = (style: number, slabs = false) => `
   float s = vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w; vec2 q = vec2(s, l); float es = fwidth(s) + .004, el = fwidth(l) + .004, fade = 1. - smoothstep(.03, .3, es);
   vec4 n = nz(q * .031), m = nz(q * vec2(.21, .27)), g = nz(mat2(.8, .6, -.6, .8) * q * .71), g2 = nz(mat2(.6, -.8, .8, .6) * q * 1.13), t = nz(vec2(s * .0061, l * .31)); vec3 c = diffuseColor.rgb; roadR = 0.;
   if (kind < .5 || kind > 2.5) {
@@ -55,6 +55,9 @@ const SHADE = (style: number) => `
     vec2 pd = abs(pf - (vec2(rnd(pi_ + 9.), rnd(pi_ + 4.)) - .5) * 4. * vec2(1., .3)) - big; float d_ = max(pd.x, pd.y); c = mix(c, c * (rnd(pi_ + 1.) > .5 ? 1.2 : .78), some * smoothstep(el, -el, d_)); c = mix(c, c * .55, some * smoothstep(.07 + el, .03, abs(d_)) * .8);
     // Cracks that somebody filled with tar.
     float cr = abs(nz(q * .043 + 7.).g - .5) + abs(nz(q * .17).r - .5) * .1; c = mix(c, c * .5, smoothstep(.012 + es * .05, .005, cr) * smoothstep(.5, .62, n.b + n.r * .3) * ${style ? "1." : ".7"});
+    ${slabs ? `// Slabs in rows, each with its own tone and a dark seam around it.
+    float row_ = floor(s / 2.8); vec2 sl = vec2(s / 2.8, l / half_ * 2.5 + mod(row_, 2.) * .5), si_ = floor(sl), sf = fract(sl); vec2 sd = min(sf, 1. - sf) * vec2(2.8, half_ / 2.5); float seam_ = min(sd.x + (m.g - .5) * .06, sd.y + (m.b - .5) * .06), sk = 1. - smoothstep(.12, .9, es);
+    c *= mix(1., .84 + .3 * rnd(si_), mix(.35, 1., sk)); c = mix(c, c * vec3(.5, .56, .4), smoothstep(.11 + el, .035, seam_) * sk * .85);` : ""}
     `}
     ${style === 1 ? `// Sand that the wind blew in from the verge: tongues with a clear edge, never on the line where everybody drives.
     float side_ = l > 0. ? 1. : -1., lane_ = side_ * 3.7 + 11., in_ = half_ - abs(l), blown = nz(vec2(s * .0135 + lane_, lane_)).r, long_ = nz(vec2(s * .052, lane_ * .7)).g, room_ = abs(vMore.x - side_ * half_) - 2.4;
@@ -91,9 +94,9 @@ function roadMaterial(look: RoadLook): THREE.Material {
   const key = JSON.stringify(look); let m = made.get(key); if (m) return m;
   const v = (c: string) => ({ value: new THREE.Color(c) });
   m = lamplit(patch(solid({ vertexColors: true, roughness: 0.84 }), {
-    key: `road${look.style}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand) }, attributes: "attribute vec4 road; attribute vec2 more;",
+    key: `road${look.style}${look.slabs ? "slabs" : ""}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand) }, attributes: "attribute vec4 road; attribute vec2 more;",
     head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand; float roadR; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
-    move: "vRoad = road; vMore = more;", color: SHADE(look.style), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .5, 1.);",
+    move: "vRoad = road; vMore = more;", color: SHADE(look.style, look.slabs), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .5, 1.);",
   }));
   made.set(key, m); return m;
 }
