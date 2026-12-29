@@ -26,8 +26,10 @@ export interface Gone {
   /** They could not come back into this match anyway. */
   out: boolean;
 }
+/** A side broke its promise to another side. Keep the people who were there at the time. */
+export interface BrokenPact { by: string[]; against: string[]; cost: number }
 /** A match that was played until somebody won. Practice and matches that the host stopped have no result. */
-export interface MatchResult { mode: string; level: string; seconds: number; teams: boolean; players: PlayerResult[]; left?: Gone[] }
+export interface MatchResult { mode: string; level: string; seconds: number; teams: boolean; players: PlayerResult[]; left?: Gone[]; betrayals?: BrokenPact[] }
 
 /** What the games tell the front door, which keeps it. */
 export type Report =

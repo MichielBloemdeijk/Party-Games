@@ -136,6 +136,18 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 A mode that people made themselves is compared with the built-in mode that looks most like it.
 
+## Night recap
+
+Open the camera on the main menu or the final standings of Party, War or Last Battle. The recap brings together everyone who played this evening. **New pose** takes another picture. **Save photo** downloads a PNG to this device. The photo contains the characters and the date. Names stay off the picture.
+
+The server builds the recap from finished matches in the history database each time you open it. An evening goes through midnight until 6 am on the host’s clock. A round in another game and the final standings are separate results. Special rules and playing against bots count too. Practice and stopped matches have no result. Bots and people without a player code stay out of the picture. People who played and then left can still appear.
+
+- **Biggest comeback** goes to whoever climbed the most places to first between two consecutive finishes.
+- **Biggest betrayal** shows the two sides whose broken pacts cost the most stars in total. When there were no broken pacts, look for a pair of former teammates and the most hits one landed on the other in a later game.
+- Each player gets their best finish and an unusual stat when available. Totals add up across matches of the same game. Records such as top speed keep the highest value.
+
+`core/server/night.ts` uses each player’s name from their last match of the evening and their latest saved outfit. `POST /night` returns positions in the group instead of player ids. The client draws the group in `core/client/night-photo.ts` using the portrait studio.
+
 ## Playing over the internet
 
 A tunnel gives friends outside your network an address, but it also makes all of them look like the PC that runs the server. Tell the server about it with the environment variable `TUNNEL`: the address that friends open, or `1` when you don't know it yet.

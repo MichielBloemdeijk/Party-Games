@@ -12,6 +12,7 @@ import { GAMES, count, overview } from "./games.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
+import { nightButton } from "./night.ts";
 import type { Place } from "./party-planet.ts";
 import { OWN } from "./places.ts";
 import { becomePlayer, playerCode, save, saved } from "./player.ts";
@@ -90,7 +91,9 @@ function words(): void {
   const g = now?.games[chosen.id];
   setText(busy, chosen.id === "arcade" || chosen.id === "mirror" || chosen.id === onward.dataset.game ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${chosen.id === "ship" ? "aboard now" : live(g) ? "playing now" : "in the lobby"}` : "");
 }
-const records = new Records();
+const records = new Records(), recap = nightButton();
+recap.classList.add("candy", "small");
+records.root.append(recap);
 const cover = el("img", { alt: "" }), action = el("b"), playing = el("small");
 const onward = el("button", { className: "candy gold onward", hidden: true }, cover, el("span", {}, action, playing), icon(RIGHT));
 const share = el("div", { className: "friends" });
