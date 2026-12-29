@@ -179,13 +179,15 @@ export class Menu {
     addEventListener("keydown", (e) => { if (e.key === "Escape" && this.visible && (this.page || invited())) { e.stopImmediatePropagation(); if (uninvite()) menuSounds.back(); else back(); } }, true);
     const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "host" ? ".host" : this.page === "settings" ? ".you" : "");
     const rules = openPane;
+    /** A window of the game itself over the menu, like the tournament of Party. The last one is on top. */
+    const modal = () => (this.visible ? [...document.querySelectorAll<HTMLDialogElement>("dialog:modal")].filter((d) => !d.querySelector(".pane")).at(-1) : null) ?? null;
     steer({
       // The rules stay open over the game after the menu has closed.
-      root: () => (!document.getElementById("admin")?.hidden ? null : !this.visible ? rules() : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
-      first: () => (rules() ? rules()!.querySelector<HTMLElement>("[autofocus]") ?? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
-      way: (w) => (this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
-      turn: (d) => { if (this.page === "match" && !invited() && !rules()) this.picker.games?.turn(d); },
-      back: () => { if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
+      root: () => (!document.getElementById("admin")?.hidden ? null : !this.visible ? rules() : modal() ?? invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
+      first: () => (modal() ? modal()!.querySelector<HTMLElement>("[aria-pressed=true]:not(:disabled)") ?? modal()!.querySelector<HTMLElement>("button:not(:disabled)") : rules() ? rules()!.querySelector<HTMLElement>("[autofocus]") ?? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.page === "match" ? this.picker.first : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
+      way: (w) => (!modal() && this.page === "match" && !invited() && !rules() && this.picker.games?.way(w)) || false,
+      turn: (d) => { const m = modal(); if (m) { const tabs = [...m.querySelectorAll<HTMLElement>("nav button")]; tabs[tabs.findIndex((t) => t.ariaPressed === "true") + d]?.click(); } else if (this.page === "match" && !invited() && !rules()) this.picker.games?.turn(d); },
+      back: () => { const m = modal(); if (m) { if (m.dispatchEvent(new Event("cancel", { cancelable: true }))) m.close(); } else if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
     });
     // The first time can fail, for example while the game is still starting.
     const poll = async () => { if (this.visible && !document.hidden && this.records.list.button.hidden) await this.records.list.refresh(); setTimeout(poll, 3000); };
