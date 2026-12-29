@@ -95,7 +95,7 @@ const cover = el("img", { alt: "" }), action = el("b"), playing = el("small");
 const onward = el("button", { className: "candy gold onward", hidden: true }, cover, el("span", {}, action, playing), icon(RIGHT));
 const share = el("div", { className: "friends" });
 const gear = icon('<path fill-rule="evenodd" d="M10 0h4l.700 3.200 2.300 1 2.800-1.800 2.800 2.800-1.800 2.800 1 2.300L24 11v4l-3.200.700-1 2.300 1.800 2.800-2.800 2.800-2.800-1.800-2.300 1L13 24h-3l-.700-3.200-2.300-1-2.800 1.800-2.800-2.800 1.800-2.800-1-2.300L0 13V10l3.200-.700 1-2.300L2.400 4.200l2.800-2.800L8 3.200l1.300-.500zM12 7.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9z"/>');
-const cog = el("button", { className: "candy round", ariaLabel: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
+const cog = el("button", { className: "candy round", ariaLabel: "Settings", tip: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
 
 /** Every game at once, next to its machine. */
 const browser = new Browser({ show: (list, i, at) => scene?.pick(list, i, at), enter: enterPick, party: () => enterIf("party"), back: () => { menuSounds.back(); show("home"); } });
@@ -104,7 +104,7 @@ if (scene) scene.onMachine = (steps, go) => browser.step(steps, go); else browse
 
 // Only what you need once in a long time: behind the small wheel.
 const code = el("input", { type: "password", value: playerCode, maxLength: 14, ariaLabel: "Player code", spellcheck: false, autocomplete: "off" }), said = el("p", { className: "note2" });
-const reveal = el("button", { className: "candy small", onclick: () => { menuSounds.press(); showCode(code.type === "password"); } }, "Show code");
+const reveal = el("button", { className: "candy small", tip: "Keep your code private. Only show it when you’re alone.", onclick: () => { menuSounds.press(); showCode(code.type === "password"); } }, "Show code");
 function showCode(show: boolean): void {
   code.type = show ? "text" : "password";
   setText(reveal, show ? "Hide code" : "Show code");
@@ -121,7 +121,7 @@ const screen = el("button", { className: "candy", onclick: () => { menuSounds.pr
 const music = el("button", { className: "candy", onclick: () => { tune.toggle(); menuSounds.press(); setText(music, tune.on ? "Music on" : "Music off"); } }, tune.on ? "Music on" : "Music off");
 const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (e.target === box) more(false); } }, el("div", { className: "plate2 box" },
   el("div", { className: "two" }, screen, music), graphicsSettings(true), ...accelerationHint(),
-  el("div", { className: "device" }, el("h2", { className: "fat" }, "Another device"), reveal), el("p", { className: "note2" }, "The same code makes you the same player there. Keep it to yourself."), el("div", { className: "code" }, code, el("button", { className: "candy", onclick: () => void use() }, "Use")), said,
+  el("div", { className: "device" }, el("h2", { className: "fat" }, "Another device"), reveal), el("p", { className: "note2" }, "The same code makes you the same player there. Keep it to yourself."), el("div", { className: "code" }, code, el("button", { className: "candy", tip: "Continue as this player on this device.", onclick: () => void use() }, "Use")), said,
   el("button", { className: "candy gold", onclick: () => { menuSounds.back(); more(false); } }, "Close")));
 function more(on: boolean): void {
   full = on; box.hidden = !on;

@@ -9,6 +9,7 @@ import { sign, signFor, type Sign } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
 import { practising, showPractice } from "./practice.ts";
 import { stakeOf } from "./session.ts";
+import { explain } from "./tooltip.ts";
 
 // The screen on top of a game, the same in every game: docs/screen.md tells how to use it.
 export type { Action, Card, Frame, Free, Someone } from "./game-bits.ts";
@@ -50,8 +51,7 @@ export class GameHud {
 
   /** `menu` is what the round button does. Names above heads go into `tags`, below everything else. */
   constructor(o: { menu: () => void; into?: HTMLElement; tags?: HTMLElement }) {
-    this.menu = el("button", { className: "gh-menu", title: "Menu (Esc)", onclick: (e) => { o.menu(); (e.currentTarget as HTMLElement).blur(); } }, sign("menu"));
-    this.menu.setAttribute("aria-label", "Menu");
+    this.menu = el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: (e) => { o.menu(); (e.currentTarget as HTMLElement).blur(); } }, sign("menu"));
     this.root.append(this.stakeChip, this.clock, this.line, this.board.root, this.acts, this.feed, this.calls, this.card.root, this.end.root, this.mine, this.count, this.menu);
     (o.into ?? document.getElementById("hud")!).append(this.root);
     this.tagsIn = o.tags ?? document.getElementById("plates")!;
@@ -138,6 +138,7 @@ export class GameHud {
   /** Another phase: put the old one away. */
   private turn(f: Frame): void {
     const before = this.phase;
+    explain(this.menu, { name: "Menu", key: "Esc", text: f.phase === "playing" ? f.card.goal : undefined });
     this.phase = f.phase; this.t = 0;
     if (f.phase === "countdown" || f.phase === "lobby" || f.phase === "practice") {
       this.board.clear(); this.card.clear(); this.losses = []; this.blame.clear(); this.calls.replaceChildren(); this.feed.replaceChildren();

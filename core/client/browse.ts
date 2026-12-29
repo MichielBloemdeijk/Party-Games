@@ -40,7 +40,7 @@ export class Browser {
     this.people = this.groups.map(() => el("i"));
     this.tabs = this.groups.map((g, i) => el("button", { className: "set", onclick: () => { if (i === this.group) return; menuSounds.press(); this.turnTo(i); } }, el("b", {}, g.name), el("small", {}, g.say), this.people[i]));
     this.root = el("section", { className: "free" },
-      el("header", {}, el("button", { className: "candy round back", ariaLabel: "Back", onclick: () => on.back() }, icon(LEFT)), el("nav", { className: "sets" }, ...this.tabs)),
+      el("header", {}, el("button", { className: "candy round back", ariaLabel: "Back", tip: "Main menu", onclick: () => on.back() }, icon(LEFT)), el("nav", { className: "sets" }, ...this.tabs)),
       this.shelf, el("div", { className: "chosen" }, this.cover, el("div", { className: "about" }, this.name, this.about, this.busy), this.play));
     this.fill();
     addEventListener("resize", () => this.pave());
@@ -84,7 +84,7 @@ export class Browser {
     this.tabs.forEach((t, i) => { t.classList.toggle("on", i === this.group); t.ariaPressed = String(i === this.group); });
     this.root.dataset.group = this.list === SMALL ? "small" : "big";
     this.tiles = g.picks.map((p, i) => {
-      const a = el("a", { className: "game", href: p.href, title: p.about, onclick: (e: MouseEvent) => { if (i === this.at[this.group]) this.follow(e, p); else if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); this.choose(i); } } }, el("img", { src: p.image, alt: "" }), el("i"), el("b", {}, p.name));
+      const a = el("a", { className: "game", href: p.href, tip: { name: p.name, text: p.about }, onclick: (e: MouseEvent) => { if (i === this.at[this.group]) this.follow(e, p); else if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); this.choose(i); } } }, el("img", { src: p.image, alt: "" }), el("i"), el("b", {}, p.name));
       a.style.animationDelay = `${Math.min(i, 14) * 18}ms`;
       a.onpointerenter = (e) => { if (e.pointerType === "mouse") menuSounds.hover(i % 8); };
       a.onfocus = () => { if (document.body.classList.contains("steered")) this.choose(i); };

@@ -18,6 +18,19 @@ The page needs a `#hud` and a `#plates` (names go in there, below everything els
 
 What is where: `game-hud.ts` is the only file that games import. `game-card.ts` is the card before the start, `game-board.ts` the board, `game-end.ts` the ending with `game-hero.ts` for the people on the stand and `game-paper.ts` for the confetti, and `game-bits.ts` what they share.
 
+## Hints for controls
+
+Point at a button, focus it with the keyboard or hold it with a finger to read a hint. Release after a hold and the button stays untouched. A quick tap still presses it. Move away, scroll, tap elsewhere or press Escape to dismiss the hint.
+
+Give `el` a `tip` in place of a browser `title`. Use a short label for an icon. For a choice, give the player enough detail to decide.
+
+```ts
+el("button", { tip: "Close", onclick: close }, icon);
+el("button", { tip: { name: "Shield", stats: "2 defence", text: "Protects this star and its neighbours." }, onclick: choose }, "Shield");
+```
+
+[The shared tooltip](../core/client/tooltip.ts) also exports `explain(node, hint)` for a control that already exists. Give `key` for a keyboard shortcut. It stays off touch screens. Supply `warning` when a purchase is out of reach. A readout can show its hint on a tap with `tap: "full"`. Use `tap: "short"` for a quick reminder with just the name and stats. Use `repeat: true` for buttons that already do something while held, such as turning a ship part. Mark a toolbar with `data-tip-row` to keep its other buttons clear. Keep essential instructions on screen and leave private data out of hints.
+
 ## What a frame says
 
 | Field | What it is |
