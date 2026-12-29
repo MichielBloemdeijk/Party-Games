@@ -78,7 +78,7 @@
   .tv-auto small { font-size: 13px; }
   .tv-remote button { min-height: 38px; padding-inline: 8px; }
 }
-@media (max-width: 540px) {
+@media (max-width: 540px) and (min-height: 440px) {
   .tv-remote { flex-direction: column; bottom: max(9px,env(safe-area-inset-bottom)); border-radius: 18px; }
   .tv-remote button { font-size: 12px; }
 }
