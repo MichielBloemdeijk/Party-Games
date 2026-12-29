@@ -3,12 +3,12 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { brakeTime, buttonAt, seatAt } from "../move.ts";
 import { HANDLE, IDLE, LIT, REST, STOP, type Command, type Fx } from "../schema.ts";
-import { BusSim, TWISTS, rideLength, ridesIn } from "../sim.ts";
+import { BusSim, TWISTS, mostNow, rideLength, ridesIn, worthOf } from "../sim.ts";
 
 const DT = 1 / 60, IDS = ["ann", "bob", "cat", "dan"];
 /** A ride with people who only do what the test says. */
 function ride(n = 3, change?: (c: ReturnType<typeof defaultContent>) => void, mode = "ride") {
-  const content = defaultContent(), fx: Fx[] = []; for (const m of Object.values(content.modes)) m.countdown = 0; change?.(content);
+  const content = defaultContent(), fx: Fx[] = []; for (const m of Object.values(content.modes)) m.countdown = 0; content.world.main.cases = 0; change?.(content);
   const sim = new BusSim({ content, rng: rngFrom(3), emit: (f) => fx.push(f) }), s = sim.state, ids = IDS.slice(0, n);
   sim.setBots(0); sim.toLobby(); sim.setMode(mode); ids.forEach((id) => sim.addPlayer(id, id)); sim.startMatch(); sim.tick(DT); fx.length = 0;
   const p = (id: string) => s.players.get(id)!;
@@ -45,11 +45,11 @@ describe("the wheel", () => {
 
 describe("when the sides come off", () => {
   it("keeps an unanswered button lit and adds another one", () => {
-    const g = ride(3); g.run(5);
+    const g = ride(3); while (g.s.lit < 0) g.run(DT);
     const first = g.s.lit;
     expect(first).toBeGreaterThanOrEqual(0);
     expect(g.s.lit2).toBe(-1);
-    g.run(44);
+    g.run(50 - g.s.time);
     expect(g.s.stage).toBe(1);
     expect(g.s.lit).toBe(first);
     expect(g.s.lit2).toBeGreaterThanOrEqual(0);
@@ -89,13 +89,31 @@ describe("when the sides come off", () => {
 
 describe("the STOP button", () => {
   it("throws out everybody without a pole, the driver too, and pays whoever pressed", () => {
-    const g = ride(4); g.seat("ann"); g.pole("cat"); g.put("dan", 0, 0); g.light("bob");
+    const g = ride(4); g.seat("ann"); g.pole("cat"); g.put("dan", 0, 0); g.light("bob"); g.s.since -= 5;
     g.run(0.05, { bob: { a: true }, cat: { a: true } });
     expect([g.s.what, g.s.by, g.p("bob").held]).toEqual([STOP, "bob", HANDLE + 1]);
     g.run(0.9 + brakeTime(g.s.long, g.content.bell.main), { cat: { a: true } });
     expect(g.of("out").map((f) => f.id).sort()).toEqual(["ann", "dan"]);
     expect(g.p("bob").kos).toBe(3); // two for the driver
     g.run(0.3, { cat: { a: true } }); expect(g.p("cat").kos).toBe(1);
+  });
+  it("gives more every moment that nobody presses it, but never more than there are people to throw out", () => {
+    const g = ride(4, (c) => { c.bell.main.crown = 0; }), B = g.content.bell.main; g.seat("ann"); g.put("cat", 0, 1); g.put("dan", 0, -1); g.light("bob");
+    expect(worthOf(g.s, B, "bob", 1)).toEqual({ now: B.first, later: 4 });
+    g.run(B.grow * 1.1); expect(mostNow(g.s, B)).toBe(B.first + 1);
+    g.run(B.grow * 9); expect(worthOf(g.s, B, "bob", 1).now).toBe(4); expect(mostNow(g.s, B)).toBe(B.most);
+    const h = ride(4); h.seat("ann"); h.put("cat", 0, 1); h.put("dan", 0, -1); h.light("bob"); h.run(0.05, { bob: { a: true } }); h.run(2.4);
+    expect(h.of("out").filter((f) => f.by === "bob")).toHaveLength(3); expect(h.p("bob").kos).toBe(B.first);
+  });
+  it("gives more for the crown, and counts double once a single ride is nearly over", () => {
+    const g = ride(3), B = g.content.bell.main; g.p("ann").kos = 9; g.put("ann", 0, 0); g.pole("cat"); g.light("bob"); g.run(0.05, { bob: { a: true }, cat: { a: true } }); g.run(2.4, { cat: { a: true } });
+    expect(g.of("out")[0]).toMatchObject({ id: "ann", crown: true, points: B.each + B.crown });
+    const h = ride(3, (c) => { c.bell.main.open = 0; }); h.put("ann", 0, 0); h.pole("cat"); h.run(0.1, { cat: { a: true } }); h.light("bob"); h.run(0.05, { bob: { a: true }, cat: { a: true } }); h.run(2.4, { cat: { a: true } });
+    expect(h.of("out")[0].points).toBe(B.each * B.final);
+  });
+  it("lights up at a moment that nobody can count on", () => {
+    const waits = Array.from({ length: 12 }, (_, i) => { const sim = new BusSim({ rng: rngFrom(i) }); sim.setBots(0); sim.toLobby(); sim.setMode("ride"); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob"); sim.startMatch(); while (sim.state.what === REST && sim.state.time < 30) sim.tick(DT); return sim.state.time; }), B = defaultContent().bell.main;
+    expect(Math.min(...waits)).toBeGreaterThan(B.rest * 0.8); expect(Math.max(...waits)).toBeLessThan(B.late + 0.1); expect(Math.max(...waits) - Math.min(...waits)).toBeGreaterThan(2);
   });
   it("comes before a pole when both are in reach", () => {
     const g = ride(3), [x, y] = buttonAt(1, g.s.long, g.s.wide, 1); g.s.poles = `${x + 0.4} ${y + 0.4}`; g.light("bob", 1); g.put("bob", x + 0.4, y + 0.3); g.run(0.05, { bob: { a: true } });
@@ -145,6 +163,35 @@ describe("a shove", () => {
     const g = ride(3); g.put("ann", -4, 1.4); g.put("cat", 4, -1.4); g.put("bob", -1, 0);
     g.run(0.02, { bob: { mx: 1, b: true } }); g.run(0.3, { bob: { mx: 1 } });
     expect(g.of("whiff")).toHaveLength(1); expect(g.p("bob").stun).toBeGreaterThan(0);
+  });
+});
+
+describe("a suitcase", () => {
+  const LUGGAGE = (c: ReturnType<typeof defaultContent>) => { c.world.main.cases = 0.4; };
+  /** Next to somebody, with the others out of the way. */
+  const bag = (g: ReturnType<typeof ride>, id: string, x = -1, y = 0) => { const c = g.s.cases[0]; for (const o of g.s.cases) { o.x = -5; o.y = 2; o.vx = o.vy = o.up = 0; } c.x = x; c.y = y; g.s.poles = "-4 -1"; g.put(id, x - 0.5, y); g.run(0.05, { [id]: { a: true } }); return c; };
+  it("is picked up and thrown with the same button, and knocks over whoever it hits", () => {
+    const g = ride(3, LUGGAGE); g.put("cat", 3, 0); g.put("ann", -5, -2); const c = bag(g, "bob");
+    expect([c.who, g.p("bob").bag]).toEqual(["bob", 1]);
+    g.run(0.05); g.run(0.5, { bob: { a: true } });
+    expect(g.p("bob").bag).toBe(0); expect(g.of("bump")).toHaveLength(1); expect(g.of("bump")[0]).toMatchObject({ id: "bob", to: "cat", seat: false });
+  });
+  it("throws a driver out of the seat, but not a new one, and pays for it", () => {
+    for (const [wait, out] of [[0, false], [2.2, true]] as const) {
+      const g = ride(4, LUGGAGE); g.put("cat", -5, -2); g.put("dan", -5, 0); g.seat("ann"); g.run(wait); bag(g, "bob"); g.run(0.05); g.run(0.6, { bob: { a: true } });
+      expect(g.of("bump")[0]).toMatchObject({ to: "ann", seat: out }); expect(g.p("ann").seat).toBe(out ? 0 : 1); expect(g.p("bob").kos).toBe(out ? g.content.bell.main.luggage : 0);
+    }
+  });
+  it("slides with every swing and knocks people over, and is on the floor again when you fall", () => {
+    const g = ride(3, LUGGAGE); g.seat("ann"); const c = bag(g, "bob"); g.s.players.get("bob")!.stun = 0.3; g.run(0.05);
+    expect([c.who, g.p("bob").bag]).toEqual(["", 0]);
+    g.put("bob", -5, -2); g.put("cat", 0, 2); c.x = 0; c.y = -1; c.vx = c.vy = 0; g.pole("cat"); g.s.poles = "0 1.6"; g.run(0.6, { cat: { a: true } }); g.put("cat", 0, 1.2); g.run(0.02, { cat: { a: true } });
+    g.run(1, { ann: { my: 1 }, cat: { a: true } });
+    expect(g.of("bump").at(-1)).toMatchObject({ id: "ann", to: "cat" });
+  });
+  it("flies out with the brakes, and another one falls in", () => {
+    const g = ride(3, LUGGAGE), c = bag(g, "bob"); g.light("ann"); g.run(0.05, { ann: { a: true } }); g.run(2.4);
+    expect(c.up).toBeGreaterThan(0); g.run(g.content.world.main.lost * 1.4); expect(c.up).toBe(0); expect(Math.abs(c.x)).toBeLessThan(g.s.long / 2);
   });
 });
 

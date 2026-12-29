@@ -4,7 +4,7 @@ import type { Rules } from "./spec.ts";
 /** The part of a player that movement touches. */
 export interface Mover {
   t: number; x: number; y: number; vx: number; vy: number; grip: number; stun: number; tough: number; dash: number; wall: number; slide: boolean;
-  held: number; air: number; aim: number; dashCd: number; seat: number; up: number;
+  held: number; air: number; aim: number; dashCd: number; seat: number; up: number; bag: number;
 }
 export type Spot = readonly [x: number, y: number];
 /** What a step needs to know about the bus. The rules and the browser both make one from what is synced. */
@@ -106,8 +106,8 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
   p.grip = Math.min(1, p.grip + dt / W.dry);
   p.stun = Math.max(0, p.stun - dt);
   if (!p.stun) p.wall = 0;
-  // Grab it as soon as you can reach it, also in the first moment of being thrown.
-  if (cmd.a && !G.frozen && p.stun <= 0 && p.dash <= 0 && p.grip >= W.again && !(brake && late)) {
+  // Grab it as soon as you can reach it, also in the first moment of being thrown. With a suitcase in your hands the button throws that, until the bell rings.
+  if (cmd.a && !G.frozen && p.stun <= 0 && p.dash <= 0 && p.grip >= W.again && !(brake && late) && (!p.bag || G.stopAt < Infinity)) {
     const pole = poleNear(p, G);
     if (pole) { p.held = pole; p.vx = p.vy = 0; p.slide = false; return; }
   }
@@ -119,7 +119,7 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
     if (p.dash <= 0) { p.vx *= 0.3; p.vy *= 0.3; }
   } else {
     p.slide = false;
-    const free = p.stun <= 0, k = (free ? (m > 0.05 ? W.accel : W.brake) : W.brake * 0.45) * (swing ? 0.1 : 1) * dt, tx = free ? mx * W.run : 0, ty = free ? my * W.run : 0, d = Math.hypot(tx - p.vx, ty - p.vy);
+    const free = p.stun <= 0, k = (free ? (m > 0.05 ? W.accel : W.brake) : W.brake * 0.45) * (swing ? 0.1 : 1) * dt, fast = W.run * (p.bag ? W.carry : 1), tx = free ? mx * fast : 0, ty = free ? my * fast : 0, d = Math.hypot(tx - p.vx, ty - p.vy);
     if (d <= k) { p.vx = tx; p.vy = ty; } else { p.vx += ((tx - p.vx) / d) * k; p.vy += ((ty - p.vy) / d) * k; }
     if (free && m > 0.1) p.aim = Math.atan2(my, mx);
     if (free && cmd.b && p.dashCd <= 0 && !G.frozen) { p.dash = W.dashTime; p.dashCd = W.dashCooldown; }

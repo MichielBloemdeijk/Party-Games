@@ -57,8 +57,8 @@ const input = (room as any).input({ type: Input });
 let mine: any = null, ground: Ground, last = performance.now();
 const own = () => (mine && !lesson ? (mine.state as Mover) : null);
 const pos = (id: string, p: Player): Place => (lesson ? { ...practice.at(id, p), z: 0, aim: p.aim } : { x: predict.value(p, "x"), y: predict.value(p, "y"), z: 0, aim: id === me && mine ? own()!.aim ?? p.aim : p.aim });
-/** What only the server knows, but a step depends on: which wheel you are at, and how long you are still out. */
-const given = (s: Mover, p: Player): Mover => Object.assign(s, { seat: p.seat, up: p.up });
+/** What only the server knows, but a step depends on: which wheel you are at, what you carry, and how long you are still out. */
+const given = (s: Mover, p: Player): Mover => Object.assign(s, { seat: p.seat, up: p.up, bag: p.bag });
 /** What is within reach, for the word on the button. */
 function within(p: Mover, s: BusState, G: Ground): number {
   if (s.what === LIT) for (const b of [s.lit, s.lit2]) if (b >= 0) { const [x, y] = buttonAt(b, s.long, s.wide, s.wheels.length); if (Math.hypot(p.x - x, p.y - y) < G.W.reach + 0.1) return HANDLE + b; }

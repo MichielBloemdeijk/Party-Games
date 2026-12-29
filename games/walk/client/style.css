@@ -13,6 +13,7 @@ body.shouting #gh .gh-clock:is(.late, .last) { visibility: hidden; }
 
 /* What the button gives */
 .worth { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font: 900 calc(34 * var(--u))/1 var(--title); color: #ffd34d; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; pointer-events: none; }
+.worth.more span::after { content: "\25B2"; margin-left: .12em; font-size: .5em; vertical-align: .3em; color: #9dffb0; animation: beat2 .5s infinite alternate; } @keyframes beat2 { from { opacity: .35; } } .worth.full { font-size: calc(46 * var(--u)); color: #ff8a3c; }
 .worth small { font-size: .62em; color: #fff; } .worth.new { animation: grow .22s; } @keyframes grow { from { scale: 1.6; color: #fff; } }
 .pop { position: absolute; translate: -50% -50%; font: 900 calc(24 * var(--u))/1 var(--title); -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; pointer-events: none; white-space: nowrap; animation: rise .9s cubic-bezier(.15, .8, .4, 1) forwards; }
 .pop.big { font-size: calc(42 * var(--u)); z-index: 2; } @keyframes rise { 0% { scale: .3; } 18% { scale: 1.25; } 30% { scale: 1; } 75% { opacity: 1; } 100% { margin-top: calc(-64 * var(--u)); opacity: 0; } }

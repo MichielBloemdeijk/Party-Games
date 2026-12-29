@@ -19,7 +19,7 @@ export class PracticeSim extends BusSim {
 
   begin(me: string): void {
     this.me = me; this.awake = false;
-    this.content.bell.main.rest = this.content.bell.main.end = 9999;
+    this.content.bell.main.rest = this.content.bell.main.late = 9999; this.content.bell.main.end = 1;
     // Every swing is a hard one, also when you never drive straight.
     this.usual = this.content.wheel.main.load; this.content.wheel.main.load = 0.4;
     this.startMatch();
@@ -27,7 +27,7 @@ export class PracticeSim extends BusSim {
   }
   wake(): void {
     const s = this.state, B = this.content.bell.main;
-    this.awake = true; B.rest = B.end = 3.5; this.content.wheel.main.load = this.usual; s.since = s.time;
+    this.awake = true; B.rest = B.late = 3.5; this.again(); this.content.wheel.main.load = this.usual; s.since = s.time;
     for (const [id, m] of this.meta) if (id !== this.me) m.brain = newBrain(this.rng);
   }
   /** You in front, and the others in the middle, where a swing takes them all. */
@@ -51,6 +51,8 @@ export class PracticeSim extends BusSim {
 export function lessonOf(live: BusState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
   const { name, skin, color } = live.players.get(me)!, copy = structuredClone(content), { mode, level, seed } = live;
   Object.assign(copy.modes[mode], { countdown: 0, timeLimit: 3600, rides: 1, longest: 3600, twists: "" });
+  // Nothing else in the way: suitcases are for later.
+  copy.world.main.cases = 0;
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
       const sim = used ?? new PracticeSim({ content: copy, rng: rngFrom(42), emit });

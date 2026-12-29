@@ -6,15 +6,16 @@ import { Feel } from "../../../core/client/feel.ts";
 import type { Look } from "../../../core/client/light.ts";
 import { feet } from "../../../core/client/nature.ts";
 import { Studio } from "../../../core/client/studio.ts";
-import { braking, buttonAt, groundOf, halfOf, polesOf, seatAt, type Mover } from "../move.ts";
+import { braking, buttonAt, groundOf, halfOf, poleNear, polesOf, seatAt, type Mover } from "../move.ts";
 import { HANDLE, LIT, STOP, type BusState, type Fx, type Player } from "../schema.ts";
-import { rideLength, rulesOf } from "../sim.ts";
+import { caseNear, rideLength, rulesOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { AIR, Air } from "./air.ts";
 import { Bus } from "./bus.ts";
 import { Crowd } from "./crowd.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { Land } from "./land.ts";
+import { Luggage } from "./luggage.ts";
 import { Street } from "./night.ts";
 import { Crow } from "./props.ts";
 import { ROAD } from "./road.ts";
@@ -45,7 +46,7 @@ export class View {
   /** What flies around on the bus drives along with it. What lies on the road stays behind. */
   readonly fx = new Effects(this.scene); readonly out = new Effects(this.scene);
   readonly land = new Land(this.scene); private air = new Air(this.scene); private street = new Street(this.scene); private crowd = new Crowd(this.scene); private cap = new THREE.Group(); private crown = new THREE.Group();
-  readonly bus = new Bus();
+  readonly bus = new Bus(); private luggage = new Luggage(this.bus.deck); /** The suitcase that you can pick up now, or -1. */ bag = -1;
   readonly spots = new Map<string, { x: number; y: number }>();
   private actors = new Map<string, Actor>(); mobile = false; private v = new THREE.Vector3(); private w = new THREE.Vector3(); private hand = new THREE.Vector3(); private q = new THREE.Quaternion(); private axis = new THREE.Vector3();
   /** How far the bus is and how fast it goes. */
@@ -131,6 +132,8 @@ export class View {
     const dx = this.mid.x - this.last.x, dz = this.mid.z - this.last.z; this.last.copy(this.mid);
     if (!this.fresh && Math.hypot(dx, dz) < 5) { const f = this.fx as unknown as Record<string, { x: number; z: number }[]>; for (const k of ["puffs", "bits", "flakes", "balls"]) for (const p of f[k]) { p.x += dx; p.z += dz; } }
     this.drawPeople(state, content, pos, own, dt, now);
+    const self = state.players.get(me), m = own ?? self; this.bag = self && m && self.alive && riding && !self.seat && !self.bag && !m.held && poleNear(m, G) < 0 ? caseNear(state, m, W.reach) : -1;
+    this.luggage.update(state, this.bag, (id) => { const a = this.actors.get(id); return a ? { x: a.root.position.x + Math.cos(a.aim) * 0.6, y: a.root.position.z + Math.sin(a.aim) * 0.6, h: a.root.position.y + 0.52, aim: a.aim } : null; }, this.fx, (x, y, h) => this.place(x, y, h), dt, now);
     if (this.speed > 3 && Math.random() < dt * 14) { this.v.set(-state.long / 2 - 0.2, -0.95, (Math.random() - 0.5) * state.wide); this.bus.obj.localToWorld(this.v); this.out.smoke(this.v.x, this.mid.y + 0.25, this.v.z, 1, "#b9a796", { speed: 0.5, up: 0.5, size: 0.5, life: 0.7, alpha: 0.22 }); }
     if (brake && this.speed > 1) for (const z of [-1, 1]) { this.v.set(this.bus.frontWheel.x, 0.1, z * this.bus.frontWheel.y); this.bus.obj.localToWorld(this.v); if (Math.random() < 0.6) this.out.smoke(this.v.x, this.v.y, this.v.z, 1, "#d8d2dc", { speed: 0.9, up: 0.7, size: 0.8, life: 0.8, alpha: 0.4 }); this.out.sparks(this.v.x, this.v.y, this.v.z, 1, "#ffb45a"); }
     if (this.ending > 0.2 && Math.random() < dt * 9) { this.place((Math.random() - 0.3) * state.long, (Math.random() - 0.5) * 9, 4.5); this.out.confetti(this.v.x, this.v.y, this.v.z, 5); }
@@ -204,6 +207,7 @@ export class View {
           if (held <= HANDLE && m.grip < 0.35 && !brake) { hx += Math.sin(now * 60) * 0.025; if (Math.random() < dt * 14) { this.place(o.x, o.y, 1.7); this.fx.burst(this.v.x, this.v.y, this.v.z, 1, "#9adcff", { speed: 1.6, up: 2, size: 0.05, life: 0.4 }); } }
         }
         if (a.squash > 0.02) { const k = 1 - a.squash * 0.5, fat = 1 + a.squash * 0.2; root.scale.set(fat, fat, k); if (stuck) { pose.body = "fall"; pose.arms = "up"; pose.lean = 0; pose.aim = m.wall * Math.PI / 2; } h += a.squash * 0.25; }
+        if (p.bag && !seat && !held && !slide) { pose.hands = this.place(hx + Math.cos(a.aim) * 0.62, hy + Math.sin(a.aim) * 0.62, 0.98, this.hand).clone(); pose.lean = -0.14; }
         if (upright && !(m.air > 0)) root.quaternion.slerp(this.q.identity(), Math.min(1, dt * 20));
         if (m.air <= 0) a.toss = 0;
         if (slide) h += 0.22; root.position.set(hx, h + 0.03, hy); a.h = h; root.updateMatrixWorld(true);
@@ -256,7 +260,7 @@ export class View {
   /** What happened, for eyes, ears and hands. */
   event(f: Fx): void {
     const mine = (id: string) => id === this.me, at = (x: number, y: number, h: number) => this.place(x, y, h), F = this.fx, col = (id: string) => { const p = this.state?.players.get(id); return p ? colorOf(p) : "#ffffff"; };
-    if (!this.state) return;
+    if (!this.state) return; const self = this.state.players.get(this.me);
     switch (f.k) {
       case "ding": {
         if (f.button >= 0) { const [x, y] = buttonAt(f.button, this.state.long, this.state.wide, this.state.wheels.length); at(x, y, 1.2); F.ring(this.v.x, this.v.z, 3.4, "#ff6a44", 0.45, this.v.y); F.star(this.v.x, this.v.y + 0.3, this.v.z, 1.1, "#ffd98a"); F.glow(this.v.x, this.v.y, this.v.z, 4, "#ff7a50", 0.35); this.actors.get(f.id)?.hero.act("throw"); }
@@ -272,6 +276,12 @@ export class View {
       case "splat": { at(f.x, f.y, 1); const c = Math.cos(this.a), s = Math.sin(this.a), near = mine(f.id) || f.by === this.me; this.feel.kick(-s * f.way, c * f.way, mine(f.id) ? 0.3 : 0.08); if (near) this.feel.hit(0.05); F.star(this.v.x, this.v.y, this.v.z, 1.1, "#ffffff"); F.burst(this.v.x, this.v.y, this.v.z, 8, col(f.id), { speed: 4, up: 3 }); tone("splat", mine(f.id) ? 0.9 : near ? 0.55 : 0.35); if (mine(f.id)) F.shake(0.35); break; }
       case "out": at(f.x, f.y, 0.8); F.burst(this.v.x, this.v.y, this.v.z, 8, col(f.id), { speed: 5, up: 3 }); tone("out", 0.4 + Math.min(4, f.n) * 0.12); F.shake(mine(f.id) ? 0.6 : 0.16); if (mine(f.id)) { this.feel.hit(0.1); navigator.vibrate?.(120); } else if (f.by === this.me) this.feel.hit(0.05); break;
       case "shove": { const a = this.actors.get(f.to); this.actors.get(f.id)?.hero.act("throw"); a?.hero.act("hit"); if (a) a.flash = 1; at(f.x, f.y, 1); F.star(this.v.x, this.v.y, this.v.z, 1); F.dust(this.v.x, this.v.z, 5, { y: this.v.y - 0.8 }); tone(f.how === "drop" ? "bowl" : "shove", mine(f.id) || mine(f.to) ? 0.95 : 0.4); if (mine(f.id) || mine(f.to)) { this.feel.hit(0.07); this.feel.kick(Math.cos(f.a + this.a), Math.sin(f.a + this.a), 0.22); F.shake(0.25); navigator.vibrate?.(35); } break; }
+      case "lift": at(f.x, f.y, 0.5); F.dust(this.v.x, this.v.z, 4, { y: this.v.y - 0.4 }); tone("grab", mine(f.id) ? 0.9 : 0.25); break;
+      case "throw": this.actors.get(f.id)?.hero.act("throw"); tone("whiff", mine(f.id) ? 1 : 0.4); if (mine(f.id)) this.feel.kick(Math.cos((self?.aim ?? 0) + this.a), Math.sin((self?.aim ?? 0) + this.a), 0.12); break;
+      case "bump": {
+        const a = this.actors.get(f.to), near = mine(f.id) || mine(f.to); if (a) { a.hero.act("hit"); a.flash = 1; } at(f.x, f.y, 0.9); F.star(this.v.x, this.v.y + 0.3, this.v.z, f.seat ? 1.6 : 1.1); F.burst(this.v.x, this.v.y, this.v.z, f.seat ? 20 : 9, a ? col(f.to) : "#ffffff", { speed: 5, up: 4 });
+        tone(f.seat ? "yank" : "bowl", near ? 0.95 : 0.4); if (near || f.seat) { this.feel.hit(f.seat ? 0.1 : 0.07); this.feel.kick(Math.cos(f.a + this.a), Math.sin(f.a + this.a), 0.25); F.shake(near ? 0.3 : 0.15); } if (near) navigator.vibrate?.(45); break;
+      }
       case "grab": at(f.x, f.y, 1.2); tone("grab", mine(f.id) ? 0.7 : 0.2); break;
       case "slip": at(f.x, f.y, 1.4); F.burst(this.v.x, this.v.y, this.v.z, 8, "#9adcff", { speed: 2.5, up: 3, size: 0.07 }); if (mine(f.id)) tone("slip", 0.8); break;
       case "whiff": if (mine(f.id)) tone("whiff", 0.7); break;

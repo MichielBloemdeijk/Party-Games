@@ -5,7 +5,7 @@ import { GAMES } from "../../../core/client/games.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { buttonAt } from "../move.ts";
 import { HANDLE, LIT, STOP, type BusState, type Fx } from "../schema.ts";
-import { rideLength, ridesIn } from "../sim.ts";
+import { isFinal, rideLength, ridesIn, worthOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { tone } from "./sounds.ts";
 import type { View } from "./view.ts";
@@ -20,11 +20,14 @@ export const HELP = (touch: boolean): [string, string[]][] => [
     "<b>Grab the wheel.</b> Every moment there gives points. Steer left or right to throw everybody through the bus: whoever hits the side can't pull you out. Drive straight for a moment first, that makes the next swing harder.",
     "<b>A red button lights up?</b> Press STOP and the bus slams its brakes. Whoever does not hold a pole flies out, and the driver always does. You get a point for each of them.",
     "<b>Hold a yellow pole</b> when the bell rings. One person fits on a pole, and your hand gets sweaty, so grab it when it matters.",
+    "<b>Wait with STOP and it gives more.</b> But somebody else may press it first. Whoever wears the crown gives extra points, and in the last ride a stop counts double.",
+    "<b>Suitcases</b> slide with the bus and knock people over. Pick one up and throw it at the driver.",
     "Out? You are back in two seconds. Come down on somebody and they fall over.",
   ]],
-  ["Buttons", [touch ? "<b>Left thumb</b>: walk. At the wheel: swing the bus." : "<b>WASD or arrows</b>: walk. At the wheel: swing the bus.", `<b>${touch ? "Hold" : "Space or click"}</b>: keep it down to hold on. At the red button it presses STOP.`, `<b>${touch ? "Shove" : "Shift or right click"}</b>: shove. If you miss, you stumble yourself.`]],
+  ["Buttons", [touch ? "<b>Left thumb</b>: walk. At the wheel: swing the bus." : "<b>WASD or arrows</b>: walk. At the wheel: swing the bus.", `<b>${touch ? "Hold" : "Space or click"}</b>: keep it down to hold on. At the red button it presses STOP, and at a suitcase it picks it up and throws it.`, `<b>${touch ? "Shove" : "Shift or right click"}</b>: shove. If you miss, you stumble yourself.`]],
 ];
 const HORN = '<path d="M2 9h5L19 3v18L7 15H2z"/><path d="M21 8.500h2.500v7H21z" opacity=".6"/>' as never;
+const BAG = '<path d="M8.500 3h7a2 2 0 0 1 2 2v2H15V5.500H9V7H6.500V5a2 2 0 0 1 2-2z"/><path d="M3 7.500h18a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9.500a2 2 0 0 1 2-2zM6 8v12.500M18 8v12.500" stroke="#0008" stroke-width="1.400"/>' as never;
 const YELLS = ["WHO PRESSED STOP?!", "WHO WAS THAT?!", "AGAIN?!", "MY POOR BRAKES!", "WHO PRESSED STOP?!", "I SAW THAT!", "THAT IS NOT A TOY!"];
 
 /** Seconds of a ride in which "You" stands above your own head. */
@@ -37,7 +40,7 @@ export class Hud {
   readonly kit: GameHud; labels: [string, string] = ["", ""];
   private people: Someone[] = []; private shoutFor = 0; private worth = [0, 1].map(() => el("b", { className: "worth", hidden: true }, el("small", {}, "STOP"), el("span"))); private was = [0, 0];
   private yell = el("div", { id: "yell", hidden: true }); private yelling = 0; private lines = 0;
-  private grip = el("div", { id: "grip", hidden: true }, el("i")); private tip = ""; private learned = { drive: 0, press: 0, hold: 0, drop: 0 }; private told = new Map<string, number>(); private sweat = 0; private swung = false;
+  private grip = el("div", { id: "grip", hidden: true }, el("i")); private tip = ""; private learned = { drive: 0, press: 0, hold: 0, drop: 0, lift: 0, hurl: 0, wait: 0 }; private told = new Map<string, number>(); private sweat = 0; private swung = false;
   private earned = 0; private tales = new Map<string, Tale>(); private board = el("div", { id: "ride", hidden: true }); private you = el("b", { id: "you", hidden: true }, "You"); private shown = "";
   private card: Card = { name: "Who Pressed STOP?!", icon: GAMES.walk?.rounds?.ride?.icon ?? "", goal: "Grab the wheel!", tip: "Somebody pressed STOP? Hold on to a pole!", about: "Points for every moment at the wheel, and for everybody you throw out with STOP.", colors: ["#e23b2e", "#5b2a63", "#ffd34d"] };
   constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(...this.worth, this.grip, this.you, this.yell, this.board); }
@@ -80,6 +83,9 @@ export class Hud {
       else { this.pop(at, `+${f.n}`, mine ? "#ffd34d" : color(f.id), mine); if (mine || f.to === me) this.kit.tell(f.id, f.why === "swing" ? "swung out" : "shoved out", f.to); }
     }
     if (f.k === "seat") { if (f.id === me) { this.learned.drive++; this.swung = false; } if (f.from === me) this.kit.tell(f.id, "took your wheel!", me); }
+    if (f.k === "lift" && f.id === me) this.learned.lift++;
+    if (f.k === "throw" && f.id === me) this.learned.hurl++;
+    if (f.k === "bump" && f.id && f.id !== f.to && (f.id === me || f.to === me || f.seat)) this.kit.tell(f.id, f.seat ? "threw a suitcase at" : "suitcase hit", f.to);
     if (f.k === "swing" && f.id === me) this.swung = true;
     if (f.k === "stage" && f.n && state.twist !== "open") { this.say("The sides are gone!", "#ff8a5a", "", state.lit2 < 0 && state.wheels.length < 2 ? "And two buttons at once" : "", 1.8); }
     if (f.k === "land" && f.id === me) this.learned.drop++;
@@ -98,18 +104,18 @@ export class Hud {
     if (!live && this.tales.size) this.tales.clear();
     for (const w of state.wheels) if (w.driver && riding) { const t = this.tale(w.driver); t.best = Math.max(t.best, state.time - w.sat); }
     const seat = !!self?.seat;
-    this.labels = !riding || !self?.inGame ? ["", ""] : !self.alive ? ["Drop", ""] : seat ? ["Honk", ""] : [within >= HANDLE && state.what === LIT ? "STOP!" : "Hold", "Shove"];
-    const words = riding ? this.labels : ["Hold", "Shove"], actions: Action[] = (["a", "b"] as const).map((k, n) => ({ label: words[n], key: HOW[k][0], how: live && !rehearsing ? undefined : HOW[k][1], ready: ready[n], down: down(k), sign: words[n] === "STOP!" ? "hit" : words[n] === "Hold" ? "five" : words[n] === "Drop" ? "jump" : words[n] === "Honk" ? HORN : "push" }));
+    this.labels = !riding || !self?.inGame ? ["", ""] : !self.alive ? ["Drop", ""] : seat ? ["Honk", ""] : [within >= HANDLE && state.what === LIT ? "STOP!" : self.bag && state.what !== STOP ? "Throw" : view.bag >= 0 && state.what !== STOP ? "Grab" : "Hold", "Shove"];
+    const words = riding ? this.labels : ["Hold", "Shove"], actions: Action[] = (["a", "b"] as const).map((k, n) => ({ label: words[n], key: HOW[k][0], how: live && !rehearsing ? undefined : HOW[k][1], ready: ready[n], down: down(k), sign: words[n] === "STOP!" ? "hit" : words[n] === "Hold" ? "five" : words[n] === "Drop" ? "jump" : words[n] === "Honk" ? HORN : words[n] === "Throw" || words[n] === "Grab" ? BAG : "push" }));
     const rides = ridesIn(mode), left = riding ? Math.max(0, rideLength(mode) - state.time) : null;
     this.kit.update({ phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: view.spots, clock: rehearsing ? null : left, hold: view.busy }, dt);
     if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, n) => { if (this.labels[n]) this.kit.dress(b, this.labels[n], actions[n].sign); });
     document.body.classList.toggle("can-stop", this.labels[0] === "STOP!"); document.body.classList.toggle("must-hold", riding && state.what === STOP && !own?.held && this.labels[0] === "Hold");
 
-    // What the button gives right now: everybody who would fly out.
-    let now = 0; for (const [id, p] of state.players) if (id !== me && p.inGame && p.alive && !p.held) now += p.seat ? B.driver : B.each; now = Math.min(B.most, now);
+    // What the button gives right now, and that it still grows.
+    const { now, later } = worthOf(state, B, me, rides), final = isFinal(state, rides);
     [state.lit, state.lit2].forEach((d, n) => {
       const e = this.worth[n], on = riding && state.what === LIT && d >= 0; if (e.hidden !== !on) e.hidden = !on; if (!on) { this.was[n] = 0; return; }
-      const [x, y] = buttonAt(d, state.long, state.wide, state.wheels.length), s = view.onScreen(x, y, 2.35); e.style.translate = `calc(${Math.max(34, Math.min(innerWidth - 34, s.x)).toFixed(1)}px - 50%) calc(${Math.max(e.offsetHeight + 4, s.y).toFixed(1)}px - 100%)`; setText(e.lastElementChild!, `+${now}`);
+      const [x, y] = buttonAt(d, state.long, state.wide, state.wheels.length), s = view.onScreen(x, y, 2.35); e.style.translate = `calc(${Math.max(34, Math.min(innerWidth - 34, s.x)).toFixed(1)}px - 50%) calc(${Math.max(e.offsetHeight + 4, s.y).toFixed(1)}px - 100%)`; setText(e.lastElementChild!, `+${now}`); setText(e.firstElementChild!, final ? "STOP x2" : "STOP"); e.classList.toggle("more", later > now); e.classList.toggle("full", now >= 6);
       if (now !== this.was[n]) { e.classList.remove("new"); void e.offsetWidth; if (now > this.was[n]) e.classList.add("new"); this.was[n] = now; }
     });
     // Your hand, above your own head and only while it matters
@@ -132,6 +138,8 @@ export class Hud {
       else if (alarm && !own.held) { if (this.learned.hold < 3) { text = `HOLD ON!${key("Space")}`; bad = true; } }
       else if (state.what === LIT && within >= HANDLE) { if (this.learned.press < 2) { text = `Press STOP!${key("Space")}`; bad = true; } }
       else if (own.held && own.held <= HANDLE && own.grip < 0.35 && !alarm) { text = "Your hand slips!"; bad = true; }
+      else if (self.bag && this.learned.hurl < 2) text = touch ? "THROW it at the driver!" : `Throw it at the driver!${key("Space")}`;
+      else if (state.what === LIT && within < 0 && later > now + 1 && this.learned.wait < 1 && this.learned.press > 0) text = "STOP gives more every second";
       else if (this.learned.drive < 1) text = "Run to the wheel, and stay close";
       else if (state.what === LIT && this.learned.press < 1) text = "STOP lights up. Be first!";
     }
