@@ -169,4 +169,4 @@ Difficulty levels are picked in the menu. Tune them, or Duplicate one to make yo
 
 `npx tsx games/splat/training.ts runner far=8` tells whether a class is played better with another number from `tactics.ts`. Without a number it tries them all, which takes long.
 
-The paint sounds are recipes in `client/sounds.ts`: change a number to change the sound.
+Two bright pops mean your paint hit somebody. A deeper splat means it hit you. On stereo speakers, listen left or right for other players firing and for paint hitting the walls. The paint sounds are recipes in `client/sounds.ts`.

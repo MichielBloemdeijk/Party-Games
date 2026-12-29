@@ -667,7 +667,9 @@ export class PaintView {
   /** Paint, particles, shake and sound for a one-shot event. */
   event(f: Fx, state: PaintState, content: Content, me: string): void {
     const actor = "id" in f ? this.actors.get(f.id) : undefined, p = "id" in f ? state.players.get(f.id) : undefined, mine = "id" in f && f.id === me, F = this.fx, size = content.view.main.splats;
-    const at = "x" in f ? f : { x: p?.x ?? 0, y: p?.y ?? 0, z: p?.z ?? 0 }, c = this.camera.position, near = Math.max(0, 1 - Math.hypot(at.x - c.x, at.y - c.z, at.z - c.y) / 45);
+    const at = "x" in f ? f : { x: p?.x ?? 0, y: p?.y ?? 0, z: p?.z ?? 0 }, c = this.camera.position, distance = Math.hypot(at.x - c.x, at.y - c.z, at.z - c.y), near = Math.max(0, 1 - distance / 45);
+    // The camera's right axis is also the listener's, even in the overhead view.
+    const right = this.camera.matrixWorld.elements, pan = 0.7 * ((at.x - c.x) * right[0] + (at.y - c.z) * right[2]) / Math.max(distance, 4);
     if (f.k === "out") this.last = { by: f.by, id: f.id, x: f.x, y: f.y, z: f.z, at: this.time };
     switch (f.k) {
       case "shot": {
@@ -675,11 +677,11 @@ export class PaintView {
         const wait = p && p.a.cd > 0.2 ? p.a.cd : 1 / (w?.fireRate || 1);
         if (f.w === "heli") {
           this.rewards.fired(f.id); if (mine) { this.recoil = 1; F.shake(0.02); }
-          playWet("sprayer", mine ? 0.8 : near * near * 0.9, 0.72); break;
+          playWet("sprayer", mine ? 0.8 : near * near * 0.9, 0.72, mine ? 0 : pan); break;
         }
         if (actor) { if (f.w === p?.a.weapon) { actor.loose = 0; actor.wait = wait; } else actor.busy = 0; actor.kick = 1; actor.body.act(w && w.look !== "gun" && w.look !== "bow" ? "throw" : "shot"); }
         if (mine) { const heavy = w ? Math.min(1, (w.damage * w.pellets) / 90) : 0; this.hands.shoot(heavy, wait, f.w === p?.a.weapon); F.shake(heavy > 0.6 ? 0.2 : 0.035); }
-        playWet(gunSound(w), mine ? 0.9 : near * near * 0.7);
+        playWet(gunSound(w), mine ? 0.9 : near * near * 0.7, 1, mine ? 0 : pan);
         break;
       }
       case "splat": {
@@ -688,7 +690,7 @@ export class PaintView {
         { const D = this.drops, x = f.x + f.nx * 0.05, y = f.z + f.nz * 0.05, z = f.y + f.ny * 0.05, how = { a: Math.atan2(f.ny, f.nx), cone: f.nz > 0.5 ? 6.3 : 2.6, life: 0.5 };
           D.burst(x, y, z, 9, color, { ...how, speed: 3.4, up: 3.2, size: 0.07 }); D.burst(x, y, z, 3, color, { ...how, speed: 3, up: 3, size: 0.06, thread: 1 });
           if (f.nz > 0.7 && near > 0.3) D.splash(f.x, f.z, f.y, 0.34 * Math.sqrt(f.s), color, 0.28); }
-        playWet("splat", near * near * 0.7);
+        playWet("splat", near * near * 0.7, 1, pan);
         break;
       }
       case "hit": {
@@ -698,7 +700,7 @@ export class PaintView {
         if (air && Math.random() < 0.5) F.sparks(f.x, f.z, f.y, 4);
         if (!mine || this.third && !air) { this.drops.burst(f.x, f.z, f.y, 16, color, { a: f.a + Math.PI, cone: 2.6, speed: 4.4, up: 3.4, size: 0.1, life: 0.5 }); this.drops.burst(f.x, f.z, f.y, 5, color, { a: f.a + Math.PI, cone: 2.8, speed: 3.6, up: 3.2, size: 0.09, life: 0.5, thread: 1 }); }
         if (mine) F.shake(air ? 0.14 : Math.min(0.6, 0.2 + f.damage / 150));
-        playWet("hit", mine || f.by === me ? 1 : near * 0.4, 1.1 - Math.min(3, f.damage / 25) * 0.08);
+        playWet(!mine && f.by === me ? "tag" : "hit", mine || f.by === me ? 1 : near * 0.4, 1.1 - Math.min(3, f.damage / 25) * 0.08);
         break;
       }
       case "out": {
@@ -728,7 +730,7 @@ export class PaintView {
         if (!small) playTune("blast", near * near, 1.25 - Math.min(0.4, f.r * 0.07));
         break;
       }
-      case "turret": this.rewards.shot(f.x, f.y); playWet("sprayer", near * near * 0.7, 0.85); break;
+      case "turret": this.rewards.shot(f.x, f.y); playWet("sprayer", near * near * 0.7, 0.85, pan); break;
       case "crash": F.boom(f.x, f.z, f.y, 2.6); F.smoke(f.x, f.z, f.y, 14, "#4d4658", { speed: 3, up: 1, size: 1.6, life: 1.8, alpha: 0.8 }); this.drops.burst(f.x, f.z, f.y, 60, colorOf(p), { speed: 8, up: 5, size: 0.24, life: 1.2 }); F.shake(mine ? 0.7 : 0.35 * near); playTune("blast", Math.max(mine ? 1 : 0, near), 0.85); play("break", near); break;
       case "prize": F.shake(0.15 * near); playTune("incoming", 0.5, 1.5); break;
       case "crown": playTune("reward", mine ? 1 : 0.35, 1.2); break;
