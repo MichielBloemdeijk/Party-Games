@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
@@ -89,6 +90,11 @@ export class TruckSim extends Match<Player, Content, Meta> {
     };
     this.contentChanged();
     this.startMatch();
+  }
+
+  tvCue(): TVCue | undefined {
+    if (this.stage === "rest") return "break";
+    if (this.state.clock <= 15) return this.state.shift >= this.mode.shifts ? "finish" : "action";
   }
 
   get rules(): Rules { return this.content.world.main; }

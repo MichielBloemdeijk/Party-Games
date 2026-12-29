@@ -130,7 +130,7 @@ export type Fx =
   | { k: "vein"; i: number }
   | { k: "ko"; id: string; by: string; x: number; y: number }
   | { k: "spirit"; id: string; to: string; cheer: boolean; until: number }
-  | { k: "core"; team: number }
+  | { k: "core"; team: number; by: number }
   | { k: "crack"; team: number; left: number; by: number }
   | { k: "alarm"; team: number }
   | { k: "knock"; x: number; y: number }

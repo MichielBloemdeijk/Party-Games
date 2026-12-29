@@ -40,23 +40,41 @@ async function orders(page: Page, id: string) {
 }
 let studio: Page;
 /** A small picture of the part in which the most happens, or nothing when all of it is black. */
-const still = (shot: Buffer) => studio.evaluate(async (src: string) => {
+const still = (shot: Buffer, size = 0.72) => studio.evaluate(async ([src, SIZE]) => {
   const i = new Image(); i.src = src; await i.decode();
-  const w = 96, h = 60, eye = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d")!; eye.drawImage(i, 0, 0, w, h); const px = eye.getImageData(0, 0, w, h).data, SIZE = 0.72;
+  const w = 96, h = 60, eye = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d")!; eye.drawImage(i, 0, 0, w, h); const px = eye.getImageData(0, 0, w, h).data;
   let light = 0; for (let k = 0; k < px.length; k++) if (k % 4 < 3) light += px[k]; if (light / (w * h * 3) < 5) return "";
   // How much every small square differs from the ones next to it. People, fire and colours do, an empty floor and the sky do not.
   let best = -1, at = [0, 0]; for (let y = 0; y <= h * (1 - SIZE); y += 2) for (let x = 0; x <= w * (1 - SIZE); x += 2) {
     let sum = 0; for (let v = y + 1; v < y + h * SIZE - 1; v++) for (let u = x + 1; u < x + w * SIZE - 1; u++) { const k = (v * w + u) * 4; sum += Math.min(60, Math.abs(px[k] - px[k + 4]) + Math.abs(px[k + 1] - px[k + 5]) + Math.abs(px[k + 2] - px[k + 6]) + Math.abs(px[k] - px[k + w * 4]) + Math.abs(px[k + 2] - px[k + w * 4 + 2])); }
     if (sum > best) { best = sum; at = [x / w, y / h]; } }
   const c = Object.assign(document.createElement("canvas"), { width: 512, height: 320 }), g = c.getContext("2d")!; g.filter = "saturate(1.15) contrast(1.05) brightness(1.06)"; g.imageSmoothingQuality = "high"; g.drawImage(i, i.width * at[0], i.height * at[1], i.width * SIZE, i.height * SIZE, 0, 0, 512, 320); return c.toDataURL("image/jpeg", 0.78);
-}, `data:image/jpeg;base64,${shot.toString("base64")}`);
+}, [`data:image/jpeg;base64,${shot.toString("base64")}`, size] as const);
+/** Slanted strips of a few stills next to each other, for a place that is a bit of everything. */
+const strips = async (list: Buffer[]): Promise<Buffer> => Buffer.from((await studio.evaluate(async (all) => {
+  const W = 512, H = 320, lean = 46, c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d")!, wide = (W + lean) / all.length;
+  for (const [n, src] of all.entries()) {
+    const i = new Image(); i.src = src; await i.decode(); const x = n * wide - lean, shape = new Path2D(`M${x + lean} 0H${x + lean + wide}L${x + wide} ${H}H${x}z`);
+    g.save(); g.clip(shape); g.drawImage(i, x + (wide + lean) / 2 - W / 2, 0, W, H); g.restore(); if (n) { g.strokeStyle = "#fff"; g.lineWidth = 6; g.beginPath(); g.moveTo(x + lean, -4); g.lineTo(x, H + 4); g.stroke(); }
+  }
+  return c.toDataURL("image/jpeg", 0.88);
+}, list.map((b) => `data:image/jpeg;base64,${b.toString("base64")}`))).split(",")[1], "base64");
 /** Every round and every place of a game, each a few seconds after the start, seen by somebody who plays. Every match shows a round and a place at the same time. */
 async function stills(id: string): Promise<void> {
   if (id.includes("-") || STILLS[id] === false) return; const how = STILLS[id] || {}, context = await browser!.newContext({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 }), page = await context.newPage();
   await page.goto(`${url}/${id}`); await page.locator("#menu .big").waitFor({ timeout: 240_000 });
   const { match, playing, content, level: first } = await orders(page, id), modes = Object.keys(content.modes), levels = Object.keys(content.levels), done = new Map<string, Buffer>();
   const jobs = Array.from({ length: Math.max(modes.length, levels.length > 1 ? levels.length : 0) }, (_, i) => ({ mode: modes[i % modes.length], level: levels[i % levels.length] ?? first }));
-  for (const j of jobs) {
+  if (how.stage) {
+    await match({ mode: modes[0], level: first, botCount: how.bots ?? 6 }); await wait(500); await match({ start: true }); for (let i = 0; i < 150 && !(await playing()); i++) await wait(100);
+    await page.addStyleTag({ content: HIDE });
+    for (const name of [...modes.map((m) => `rounds/${m}`), ...levels.map((l) => `places/${l}`)]) {
+      const scene = await page.evaluate(async ([file, n]) => (await import(file)).stage(n) as boolean | string[], [how.stage, name] as const);
+      if (!scene) { console.warn(`${id}: there is no scene of ${name}`); continue; }
+      if (Array.isArray(scene)) { done.set(name, await strips(scene.flatMap((s) => done.get(s) ?? []))); continue; }
+      await wait(1000 + (how.wait ?? 1) * 1000); done.set(name, Buffer.from((await still(await page.screenshot({ type: "jpeg", quality: 95 }), 1)).split(",")[1], "base64"));
+    }
+  } else for (const j of jobs) {
     await match({ lobby: true }); await wait(700); await match({ mode: j.mode, level: j.level, botCount: how.bots ?? 6 }); await wait(500); await match({ start: true });
     for (let i = 0; i < 150 && !(await playing()); i++) await wait(100); await wait((how.after?.[j.mode] ?? how.wait ?? 7) * 1000);
     await page.addStyleTag({ content: HIDE }); let small = "";
@@ -87,6 +105,7 @@ try {
       }
       await page.locator("#menu .big").click(); await page.locator("#menu").waitFor({ state: "hidden", timeout: 30_000 });
       await page.addStyleTag({ content: HIDE }); await page.waitForTimeout((r.wait ?? 10) * 1000);
+      const how = STILLS[id]; if (how && how.stage && await page.evaluate(async (file) => (await import(file)).stage("cover") as boolean, how.stage)) await wait(2000);
       const best = await busiest(page, 6, 700);
       writeFileSync(`${raw}/${id}.jpg`, best);
       const { crop, cast, glow, dark, confetti, rays } = r;

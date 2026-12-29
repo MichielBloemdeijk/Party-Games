@@ -85,7 +85,7 @@ The title, the main menu, the dressing room and the lobby are places on one smal
 
 **The dressing room** has two halves: `wardrobe.ts` is the row of pictures at the bottom, and `dressing.ts` is what you can touch in the room, such as the pots of paint.
 
-`steer.ts` lets the arrow keys and a controller move between buttons. `qr.ts` makes the code that friends scan.
+`steer.ts` lets the arrow keys and a controller move between buttons. `pad.ts` turns the buttons of a controller into the keys of a game, `pad-usb.ts` wakes a Switch 2 Pro Controller on a cable, and `pad-settings.ts` lets people choose other keys and buttons. `qr.ts` makes the code that friends scan.
 
 On a phone, tap the code in the lobby to see the full address. The host can open the gear at the top to add or remove bots. This leaves the floor clear for the characters, even with twelve players.
 
@@ -104,6 +104,8 @@ The host chooses first time, always or never in the menu. That is in `practice.j
 ## Players and results
 
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
+
+Whoever logs in with a name and PIN gets a pass instead of a code: the player id, signed with a key that is in `history.db`. The front door gives the key to the games, so each of them can check a pass by itself. The id never changes. A name only points to it (`core/server/accounts.ts`), so you can change your name, and another way to log in can be added without moving anybody. PINs are saved scrambled. After five wrong ones for a name everybody has to wait, longer each time. Who played before there were PINs, chooses one at the first login and gets everything back. A pass stays good until the key changes, also when the PIN changes.
 
 When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Practice and matches that the host stops have no result. People who left before the end are kept apart from it, for the leaderboards. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
 
@@ -202,6 +204,7 @@ Each round in `game.json` can offer a `tournament` menu with modes, named maps a
 - The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
 - There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`. An abandoned round can return an empty order so the caller can continue without awarding a win or recording a match.
 - A round without laws counts for the leaderboards, just like a match in the normal room. Nobody earns achievements in it.
+- **Partners stay together.** In a round with teams, everybody is on the side of their `mates`. With `"sides": 4` in `game.json` a mode can have up to four, so that every side of a war gets its own when they fit. With more, sides share as evenly as possible. Without partners the game divides people itself (`partnerTeams` in `core/shared/round.ts`).
 - `rounds` in `game.json` says which modes can be asked for, with their icon, on which levels, and which laws do something there. Most laws change settings (`laws` in `game.ts`). Three belong to the page: `wrong` swaps left and right, `dark` puts the lights out, and with `bob` everybody gets the same skin. A game may also do `wrong` in its own rules, as Minigames does.
 - Eight laws are played by the core on top of any game: `loud`, `cuffs`, `silent`, `swap`, `statues`, `cold`, `snitch` and `pass`. `LawBook` (`core/shared/lawbook.ts`, all numbers in `RULES`) sits around `apply()` and `tick()` of the game, and only when such a law counts. It pushes, swaps and freezes people, says who is judge or leader, and sends the page the message `law`. A game helps with an optional `law` (`LawHooks`): how hard to push, who may be moved right now, and what has to move along. Without it a law works as far as it can. The page shows them with one line per frame, `showLaws(camera, where)`.
 - Musical Statues sends the players who must freeze and the round time when the music returns in `LawNews.freeze`. If the room still has your player when you reconnect, you keep your place and see the current signal. When `law.free` turns true again, you get the usual grace period to stop. Bots can steer while exempt too.
@@ -234,6 +237,12 @@ If a match file cannot be read or the game reports an unknown format, the server
 Anything else goes with `say(to, id, what)`: the other game hears it in `onSay()`, and what that returns comes back in `onHeard()` with the same id (`core/shared/talk.ts`). The answer is `null` when the other game is not running or does not listen, so always make your game work without one. What the two say to each other is described in their own README, because neither may import the other.
 
 ## Cameras for the big screen
+
+`/?watch` opens the guide. A game link such as `/?watch=splat` stays on one channel. `/?watch=auto` waits for games, then follows them without a remote. The guide asks for a screen wake lock in Auto TV where the browser allows it. On a projector connected over plain HTTP, check the device's sleep settings.
+
+`core/client/auto-tv.ts` chooses between active channels from the existing `/games` overview. It gives each picture time, favours imminent finishes and public action, and revisits games that have waited. Only one channel is loaded at a time. A temporary game runs in its parent channel, so a Party round of Splat and a standalone match of Splat stay separate. Replays, camera picks and lead changes can hold a shot. The TV can leave a long round after 45 seconds. It gives the results time and can move on even if the ceremony stays open.
+
+A game can list public effects in `tvEvents` and return a public stage from `tvCue()` in its simulation. A stage takes priority over an effect. Use `quiet` for hidden action or a pause, `break` for a gap between games, `round` for a borrowed game, `action` for a moment about to happen and `finish` for an imminent finish. Only the short cue goes in the overview. Private messages, achievement notes and events from a borrowed room never promote the standalone channel. The projector records replays only for the game it is watching.
 
 Games with a TV view open their camera from a separate entry point when the URL contains `?watch`. The client calls `broadcast` in `core/client/broadcast.ts` with its renderer and scoring rules. No player session, controls or prediction run on this page. The director chooses a subject from the visible players, follows public events and returns to the leader. A viewer can also follow one person.
 

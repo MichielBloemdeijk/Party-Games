@@ -31,6 +31,7 @@ export function bodyOf(p: Leaning, radius: number): Solid[] {
 export interface Mover {
   x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number; pitch: number; duck: number; zoom: number; lean: number; air: number; slide: number;
   dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean; ride: number;
+  spring: number; hookT: number; hookX: number; hookY: number; hookZ: number;
 }
 /** A placed bunker as a shape. `id` tells the server which one was hit. */
 export type BunkerSolid = Solid & { id?: string };
@@ -46,6 +47,9 @@ export const placedSolids = (s: Pick<PaintState, "barriers" | "turrets">): Bunke
 export interface MoveWorld {
   rules: Entry<"world">;
   frozen: boolean;
+  tricks: Entry<"abilities">;
+  /** Is there soap here? */
+  slick?(x: number, y: number, z: number): boolean;
   hx: number; hy: number;
   solids(): readonly BunkerSolid[];
   /** Only those that somebody at this place can touch, in the same order. Saves the server a lot of work. */
@@ -88,12 +92,27 @@ function lean(p: Mover, cmd: Command, world: MoveWorld, dt: number): void {
   p.lean = to;
 }
 
+/** On the way to a hook. Jumping lets go, and so does getting there: with a hop, to get over the edge. */
+function pull(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number): boolean {
+  const dx = p.hookX - p.x, dy = p.hookY - p.y, dz = p.hookZ - p.z, d = Math.hypot(dx, dy, dz), flat = Math.hypot(dx, dy) || 1, v = world.tricks.hookSpeed;
+  p.hookT = Math.max(0, p.hookT - dt);
+  if (p.hookT > 0 && !cmd.jump && flat > 0.75 && d > 0.9) {
+    p.mx = (dx / d) * v; p.my = (dy / d) * v; p.vz = (dz / d) * v;
+    p.air = Math.max(p.air, 0.1);
+    return true;
+  }
+  const speed = C.moveSpeed * world.rules.speedScale;
+  p.hookT = p.hookT > 0 && !cmd.jump ? -0.5 : 0; p.mx = (dx / flat) * speed; p.my = (dy / flat) * speed; p.vz = C.jumpSpeed; p.air = 0.1;
+  return false;
+}
+
 function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number): void {
   const R = world.rules, r = R.playerRadius;
   p.aim = cmd.aim;
   p.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
   p.dashCd = Math.max(0, p.dashCd - dt);
   if (world.frozen) return;
+  if (p.spring > 0) p.spring = Math.max(0, p.spring - dt);
   const solids = world.near?.(p.x, p.y) ?? world.solids();
 
   // Crouching. You stay down while there is no room to stand up.
@@ -112,7 +131,14 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
   let ix = cmd.mx, iy = cmd.my;
   const len = Math.hypot(ix, iy);
   if (len > 1) { ix /= len; iy /= len; }
-  if (cmd.dash && p.dashCd <= 0 && p.dashT <= 0) {
+  const pulled = p.hookT > 0 && pull(p, cmd, C, world, dt);
+  // Up against the wall you keep going forward, so that you end up on top of it.
+  if (p.hookT < 0) {
+    const dx = p.hookX - p.x, dy = p.hookY - p.y, flat = Math.hypot(dx, dy);
+    p.hookT = flat < 0.3 || p.air === 0 ? 0 : Math.min(0, p.hookT + dt);
+    if (p.hookT < 0) { p.mx = (dx / flat) * C.moveSpeed * R.speedScale; p.my = (dy / flat) * C.moveSpeed * R.speedScale; }
+  }
+  if (!pulled && cmd.dash && p.dashCd <= 0 && p.dashT <= 0) {
     p.dashX = len > 0.1 ? ix / Math.min(len, 1) : Math.cos(cmd.aim);
     p.dashY = len > 0.1 ? iy / Math.min(len, 1) : Math.sin(cmd.aim);
     p.dashT = C.dashTime;
@@ -120,7 +146,10 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
   }
 
   const speed = C.moveSpeed * R.speedScale * (grounded ? 1 - 0.5 * p.duck : 1) * (1 - (1 - R.zoomSpeed) * p.zoom), decay = Math.exp(-R.knockDecay * dt), glide = (1 - decay) / R.knockDecay;
-  if (p.dashT > 0) {
+  if (pulled) {
+    p.x += p.mx * dt;
+    p.y += p.my * dt;
+  } else if (p.dashT > 0) {
     const part = Math.min(dt, p.dashT);
     p.x += p.dashX * C.dashSpeed * part;
     p.y += p.dashY * C.dashSpeed * part;
@@ -135,7 +164,7 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
     p.x += p.mx * dt;
     p.y += p.my * dt;
   } else {
-    const dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), max = C.moveAccel * (grounded ? 1 : R.airControl) * dt, k = d > max ? max / d : 1;
+    const dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), grip = grounded ? (world.slick?.(p.x, p.y, p.z) ? world.tricks.soapGrip : 1) : R.airControl, max = C.moveAccel * grip * dt, k = d > max ? max / d : 1;
     p.mx += dx * k;
     p.my += dy * k;
     p.x += p.mx * dt;
@@ -146,7 +175,7 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
   p.vx *= decay;
   p.vy *= decay;
 
-  if (cmd.jump && p.air < 0.1 && p.vz <= 0) { p.vz = C.jumpSpeed; p.air = 0.1; }
+  if (cmd.jump && p.air < 0.1 && p.vz <= 0) { p.vz = C.jumpSpeed * (p.spring > 0 ? world.tricks.springJump : 1); p.air = 0.1; }
 
   // Walls: everything too high to step onto and too low to walk under.
   for (let pass = 0; pass < 2; pass++) {
@@ -171,7 +200,7 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
 
   // Up and down. A dash floats, so that it can cross gaps.
   const from = p.z;
-  p.vz = p.dashT > 0 && p.vz <= 0 ? 0 : Math.max(-30, p.vz - R.gravity * dt);
+  if (!pulled) p.vz = p.dashT > 0 && p.vz <= 0 ? 0 : Math.max(-30, p.vz - R.gravity * dt);
   p.z += p.vz * dt;
   if (p.vz > 0) {
     for (const s of solids) {

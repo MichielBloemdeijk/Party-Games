@@ -6,7 +6,7 @@ On the TV, open `/race?watch`. The camera pulls back for a close pass and swings
 
 ## Playing
 
-The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu.
+The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu. With a controller: the left stick steers, the lowest button drifts, the right one boosts, the left one uses an item and the left trigger brakes.
 
 - **Drift**: hold it while you steer into a corner. The car goes sideways and turns much tighter. The longer and tighter, the better the sparks: blue, orange, pink. Let go for a push and for battery, and the car straightens out by itself. Boost within half a second after a drift and you get a free kick, bigger with better sparks.
 - **The battery** also fills when you brake from high speed and when you drive right behind somebody. The fuller it is, the harder a boost pushes, so little sips in between are worth less than one good boost. An empty one makes you a little slower, never more than that. What does not fit in a full one gives you a push instead. The bar around your car shows it.
@@ -57,7 +57,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `drive.ts` is the whole car: grip, drifting, battery, walls, jumps and getting back. The browser runs it too, for your own car.
 - `track.ts` turns the description of a track into numbers, and everything uses those: the rules, the bots, the map and the drawing. `tracks/` has the tracks, and `tracks/index.ts` says how to make one. `node --import tsx games/race/tracks/look.ts` draws them from above and says what is wrong.
 - `order.ts` has laps, places, gaps, the slipstream and the wing. `contact.ts` is what happens between two cars. `items.ts` is what is in the boxes.
-- `line.ts` works out the fastest way round. `bots.ts` drives along it with the same keys as everybody. The group `bots` in `spec.ts` says how well, and `spread` how much they differ: every bot has strong and weak points and its own side of the road, and keeps those for the whole match.
+- `line.ts` works out the fastest way round. `bots.ts` drives along it with the same keys as everybody. The group `bots` in `spec.ts` says how well, and `spread` how much they differ: every bot has strong and weak points and its own side of the road, and keeps those for the whole match. Every level is equally hard on every track: `tests/bots.test.ts` measures how far behind a perfect driver they are, on new tracks too.
 - `practice.ts` is the lesson before the first race. `achievements.ts` and `stats.ts` are what you can earn and what the leaderboards count.
 - `client/sounds.ts` has the clicks of a charging drift, the two thumps of the suspension on landing, and the bubbles when a car hits water.
 - `client/seen.ts` says where every car is at this moment. News about others is a moment old, and at 50 metres per second that is a whole car, so they are moved on along their curve.

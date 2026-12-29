@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { BAG_ART, FACES, FOUND_ART, FREE_ART, START_ART, photoOf, printOf } from "./art.ts";
@@ -161,6 +162,14 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
   private get hangout(): string { return Object.entries(this.content.modes).find(([, m]) => !m.derby)?.[0] ?? this.state.mode; }
   protected override forced(): string | undefined { return this.derby.on ? this.derby.verdict() : undefined; }
   protected override result(): MatchResult { return this.derby.places(super.result()); }
+
+  tvCue(): TVCue | undefined {
+    // Leave visits and changes aboard a ship out of the guide.
+    if (!this.state.derby) return "quiet";
+    if (this.state.derby === "race") {
+      for (const p of this.state.pilots.values()) if (p.done && p.place === 1 && p.done + this.content.race.main.late - this.state.timer <= 15) return "finish";
+    }
+  }
 
   get rules() { return this.content.world.main; }
   get frozen(): boolean { return this.state.phase === "countdown" || this.state.phase === "lobby"; }

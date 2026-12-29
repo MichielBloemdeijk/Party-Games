@@ -23,7 +23,7 @@ export function rulesOf(c: Content, state: BreachState, touch = false): HelpPart
     ]],
     ["After that", [
       `<b>Destroy ${teams > 2 ? "the other cores" : "their core"}.</b> As long as a core stands, that clan comes back after ${time(R.respawn)}. Without it, everybody has ${Math.floor(R.lastLives)} lives left.`,
-      `Every third of a core that you break <b>heals your clan</b> and drops loot.`,
+      `Every third of a core that you break <b>heals your clan</b> and drops loot.${R.coreLives >= 1 ? ` Whoever breaks the last bit gives their whole clan <b>${Math.floor(R.coreLives) === 1 ? "an extra life" : `${Math.floor(R.coreLives)} extra lives`}</b> in the last stand.` : ""}`,
       ...(R.cartLoad >= 1 ? ["<b>Rob their cart</b> by standing next to it. A cart with somebody in it can't be robbed, and it runs over whoever is in the way. Hit them with your sword or a bomb to throw them out, or block the rails with a barricade."] : []),
       `<b>The last stand</b> starts after ${time(m.fight)}: all cores go out and the cave comes down, from the outside to the middle. A core that is still whole gives its clan more lives, so hit it before that.`,
       `${touch ? "The right stick also swings your sword. Tap bow or bomb for the closest enemy, or drag it to aim." : "The left mouse button also swings your sword, the right one shoots your bow, and Q throws a bomb."} Shooting slows you down. Dash out of red circles, even your own.`,

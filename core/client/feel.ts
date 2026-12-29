@@ -1,8 +1,11 @@
 import type * as THREE from "three";
+import { rumble } from "./pad.ts";
 
-/** A round inside another game waits for its own first tap. TV only shows the hit. */
+/** Shakes the controller that somebody plays with, or else the phone. A round inside another game waits for its own first tap. TV only shows the hit. */
 export function buzz(pattern: VibratePattern): boolean {
-  if (document.hidden || navigator.userActivation?.hasBeenActive === false || new URLSearchParams(location.search).has("watch")) return false;
+  if (document.hidden || new URLSearchParams(location.search).has("watch")) return false;
+  if (rumble(pattern)) return true;
+  if (navigator.userActivation?.hasBeenActive === false) return false;
   return navigator.vibrate?.(pattern) ?? false;
 }
 

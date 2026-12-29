@@ -1,7 +1,8 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
-import { botThink, cruise, newBrain, type Brain } from "./bots.ts";
+import { botThink, cruise, newBrain, straightOf, type Brain } from "./bots.ts";
 import { touch } from "./contact.ts";
 import { hitCar, lapAt, put, speedOf, stepCar, type Road } from "./drive.ts";
 import { Items } from "./items.ts";
@@ -80,6 +81,18 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   }
 
   // ---------------------------------------------------------------- lookups
+
+  tvCue(): TVCue | undefined {
+    const s = this.state;
+    if (s.stage === "table" || s.stage === "intro") return "break";
+    if (s.stage === "flag") return s.left <= 15 ? "finish" : "action";
+    if (s.stage !== "race") return;
+    const first = s.players.get(this.ranks.list[0]), second = s.players.get(this.ranks.list[1]);
+    if (!first || first.lap < s.laps || first.far <= 0) return;
+    // A car parked before the line must not hold the TV indefinitely.
+    if (!first.back && this.ranks.goal - first.far < Math.min(CRUISE, speedOf(first)) * 15) return "finish";
+    if (second && second.gap < 1) return "action";
+  }
 
   get rules() { return this.content.world.main; }
   /** Nobody may drive yet. */
@@ -249,8 +262,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     this.move(id, p, cmd, dt);
   }
   private move(id: string, p: Player, cmd: Command, dt: number): void {
-    const w = this.world;
-    w.car = this.classOf(p); w.frozen = this.frozen; w.draft = p.draft; w.wing = p.wing; w.slow = p.slow; w.help = p.help * this.rules.catchUp; w.use = this.state.final ? this.rules.lastUse : 1;
+    const w = this.world, m = this.meta.get(id);
+    w.car = this.classOf(p); w.frozen = this.frozen; w.draft = p.draft; w.wing = p.wing; w.slow = p.slow * (m?.brain ? straightOf(this.skillOf(p), m.brain) : 1); w.help = p.help * this.rules.catchUp; w.use = this.state.final ? this.rules.lastUse : 1;
     stepCar(p, cmd, w, dt, (h) => {
       if (h.k === "fall") p.falls++;
       this.emit({ ...h, id } as Fx);

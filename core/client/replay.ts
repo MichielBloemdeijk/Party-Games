@@ -118,6 +118,8 @@ export class Replay<F, S extends State = State> {
   }
 
   get offered(): boolean { return this.button.isConnected; }
+  /** Keep a TV tuned in through the last frames of a hit and the replay itself. */
+  get busy(): boolean { return this.started !== null || !!this.film?.tape.finishing; }
   private get left(): number { return this.phase === "results" ? (this.state?.timer ?? Infinity) * 1000 : Infinity; }
   private play(time = performance.now()): void {
     const clip = this.film?.tape.clip;

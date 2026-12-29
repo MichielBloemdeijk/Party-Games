@@ -6,6 +6,7 @@ import { again, clamp, head, prizePicture, type Action, type Frame, type Free, t
 import { demoFor, film } from "./game-demos.ts";
 import { sign, signFor } from "./game-signs.ts";
 import { giveMouse, lendMouse } from "./mouse.ts";
+import { hint, hintsNow, padOn } from "./pad.ts";
 import { sounds } from "./game-sounds.ts";
 import { lawCard } from "./law-cards.ts";
 import { askPractice, isReady, lawsNow, now, sayReady } from "./session.ts";
@@ -22,7 +23,8 @@ export class StartCard {
   private readonly crew = el("div", { className: "crew" });
   private readonly button = el("div", { className: "gh-ready" });
   /** Everybody knows this game, but anybody can still want to practise it. The key is for whoever has no mouse to click with. */
-  private readonly try = el("button", { type: "button", className: "gh-try", hidden: true, onclick: () => this.practise() }, el("kbd", { className: "gh-key" }, "P"), "Practise first");
+  private readonly tryKey = el("kbd", { className: "gh-key" }, "P");
+  private readonly try = el("button", { type: "button", className: "gh-try", hidden: true, onclick: () => this.practise() }, this.tryKey, "Practise first");
   /** When the match starts by itself. */
   private readonly left = el("i", { className: "left" });
   private readonly wait = el("div", { className: "gh-wait" }, "Waiting for the others", el("i"), el("i"), el("i"));
@@ -38,6 +40,8 @@ export class StartCard {
       if ((e.code !== "Enter" && !wants) || !this.canSay || document.body.classList.contains("in-menu") || (e.target as HTMLElement).matches?.("button, input, select, textarea")) return;
       e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; if (wants) this.practise(); else this.say();
     }, true);
+    addEventListener("pad-ready", (e) => { if (this.canSay) { e.preventDefault(); this.say(); } });
+    addEventListener("pad-practise", (e) => { if (this.canSay && !this.try.hidden) { e.preventDefault(); this.practise(); } });
   }
   clear(): void { this.key = ""; this.total = 0; this.said = false; this.folded = false; this.try.disabled = false; this.stuck = 0; this.last = -1; this.who = ""; }
   private get canSay(): boolean { return !this.root.hidden && !this.folded && this.last > COUNT + 0.2; }
@@ -52,7 +56,7 @@ export class StartCard {
     const practice = now()?.state.practice;
     if (f.card.interactive || practice === PRACTICE.over || practice === PRACTICE.on) { this.folded = true; this.drop(false); giveMouse(); return; }
     this.total = Math.max(this.total, f.timer);
-    const laws = lawsNow(), key = [f.card.name, f.touch, innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
+    const laws = lawsNow(), key = [f.card.name, f.touch, hintsNow(), innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(f, stake, first); }
     // In a round of another game the start waits for everybody.
     this.stuck = f.timer === this.last ? this.stuck + 1 : 0; this.last = f.timer;
@@ -92,15 +96,16 @@ export class StartCard {
   private build(f: Frame, s: Stake | null, first: boolean): void {
     const { card, touch } = f, root = this.root, style = root.style, laws = lawsNow(), me = f.people.find((p) => p.id === f.me);
     style.setProperty("--a", card.colors[0]); style.setProperty("--b", card.colors[1]); style.setProperty("--c", card.colors[2]);
-    const keys = (a: Action, i: number) => touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : el("kbd", { className: "gh-key" }, a.key);
-    const move = touch ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => el("kbd", { className: "gh-key" }, k)));
+    const keys = (a: Action, i: number) => touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : el("kbd", { className: "gh-key" }, hint(a.key));
+    const move = touch || padOn() ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => el("kbd", { className: "gh-key" }, hint(k))));
     // On a phone there is only room for the word on the button.
     const tiny = Math.min(innerWidth, innerHeight) < 520;
     const words = card.name.split(" "), acts = f.actions.filter((a) => a.how ?? a.label);
     // As big as the longest word allows, and smaller for a name of many lines.
     let lines = 1, on = 0; const longest = Math.max(7, ...words.map((w) => w.length)); for (const w of words) { if (on && on + w.length + 1 > longest + 1) { lines++; on = 0; } on += w.length + 1; }
     style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5) * (s && lines > 1 ? 0.7 : 1)));
-    this.button.replaceChildren(touch ? el("i", { className: "tap" }) : el("kbd", { className: "gh-key" }, "Enter"), el("b", {}, touch ? "Tap when ready" : "Ready?"), el("em", {}, "Ready!"), this.left);
+    setText(this.tryKey, hint("P"));
+    this.button.replaceChildren(touch ? el("i", { className: "tap" }) : el("kbd", { className: "gh-key" }, hint("Enter")), el("b", {}, touch ? "Tap when ready" : "Ready?"), el("em", {}, "Ready!"), this.left);
     const first1 = acts[0], demo = card.demo ?? demoFor(first1 && (first1.sign ?? signFor(first1.label || first1.how || "")));
     root.replaceChildren(
       el("div", { className: "gh-panel back" }), el("div", { className: "gh-panel gold" }),
@@ -110,7 +115,7 @@ export class StartCard {
         ...(s ? [this.ribbon(s, f.people, me)] : []),
         el("h1", {}, ...words.map((w) => el("span", {}, w))),
         el("p", { className: "goal" }, card.goal), el("p", { className: "about" }, card.tip ?? short(card.about)),
-        el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, tiny && a.label && (a.how ?? "").length > 20 ? a.label : a.how ?? a.label))))),
+        el("div", { className: "gh-how" }, ...(card.still ? [] : [el("div", {}, move, el("span", {}, "Move"))]), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, tiny && a.label && (a.how ?? "").length > 20 ? a.label : a.how ?? a.label))))),
       ...(laws.length ? [el("div", { className: "gh-laws" }, ...laws.map((l) => { const by = f.people.find((p) => p.id === l.by); return lawCard(l.law, { ...(by ? { extra: head(by) } : {}), over: [l.title && l.title !== LAWS[l.law][0] ? `“${l.title}”` : "The law"] }); }))] : []),
       el("div", { className: "gh-crew" }, this.crew, this.button, this.try), this.wait,
     );

@@ -1,5 +1,5 @@
 import { NUM_COLORS } from "../../core/shared/config.ts";
-import type { Call } from "../../core/shared/game.ts";
+import type { Call, TVCue } from "../../core/shared/game.ts";
 import { Match, PRACTICE, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
 import { duelOf } from "../../core/shared/round.ts";
@@ -119,7 +119,25 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.contentChanged();
     this.toLobby();
   }
+
+  tvCue(): TVCue | undefined {
+    if (this.stage === "wait") return "quiet";
+    if (this.stage === "bell" || this.stage === "play") return "round";
+    if (this.stage === "result" || this.stage === "chapter" || this.stage === "twist") return "break";
+    if (this.stage === "finale") {
+      const f = this.front?.state;
+      if (f && f.act === f.acts && Math.min(f.left, f.grip?.left ?? Infinity) <= 15) return "finish";
+      return "action";
+    }
+  }
+
   get rules() { return this.content.world.main; }
+
+  override contentChanged(): void {
+    super.contentChanged();
+    // The room saves the setting separately. Keep the time left when the host changes it too.
+    if (this.war && this.stage === "choose") this.unkept = true;
+  }
 
   // ---------------------------------------------------------------- players
 
@@ -337,7 +355,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     for (const id of from.go ?? []) this.go.add(id);
     // The room of that round is gone, so it is played again.
     if (from.stage === "bell" || from.stage === "play") { this.begin("bell"); return; }
-    this.stage = from.stage; this.left = Math.max(5, from.left); this.ended = false; this.spare = 0;
+    this.stage = from.stage; this.ended = false; this.spare = 0;
+    // Give people time to come back to a running clock. A stopped clock keeps its exact time.
+    this.left = this.stage === "wait" || (this.stage === "choose" && !this.rules.turnTimer) ? from.left : Math.max(5, from.left);
     // It is already in the list of results.
     if (from.stage === "over") { this.end(); this.publish(); return; }
     this.think();
@@ -368,12 +388,14 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.ships.tick(dt);
     this.kept += dt;
     if (this.stage === "finale" && this.kept > 5) this.unkept = true;
-    this.state.clock = this.stage === "wait" || this.stage === "play" || this.stage === "over" || this.patient ? -1 : this.stage === "finale" ? Math.max(0, Math.ceil(this.front!.state.left)) : Math.max(0, Math.ceil(this.left));
+    this.state.clock = this.stage === "play" || this.stage === "over" || this.patient ? -1 : this.stage === "finale" ? Math.max(0, Math.ceil(this.front!.state.left)) : Math.max(0, Math.ceil(this.left));
     this.tidings();
   }
   private tidings(): void { if (this.stale && this.sent <= 0) { this.stale = false; this.sent = 0.1; this.publish(); } }
-  /** Nobody waits for somebody who plays with bots only, so what asks something of them has no clock. */
+  /** Turning off the timer pauses only planning. A solo player can also take time to read results and pick a twist. */
   private get patient(): boolean {
+    if (this.stage === "wait") return true;
+    if (this.stage === "choose" && !this.rules.turnTimer) return !this.ended;
     const [me, more] = this.around, s = this.war!.state;
     if (!me || more) return false;
     return this.stage === "choose" ? !this.ended : this.stage === "twist" ? !!s.sides[s.chooser]?.people.includes(me) : this.stage === "result" || this.stage === "chapter";
@@ -402,11 +424,13 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
         // A phone that loses the connection for a moment does not lose its turn.
         const all = this.crowd.filter((id) => this.isHere(id) || (this.gone.get(id) ?? 0) < this.rules.absent).every((id) => id in s.choices && (!s.rules.economy || this.go.has(id))) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
         // Nobody waits for the clock when everybody has ended their turn. Without anything to spend, choosing is all there is.
-        if (all && this.left > this.rules.ready) { this.spare = this.left; this.left = this.rules.ready; this.emit({ k: "stage", stage: "choose" }); }
+        if (all && !this.ended && (!this.rules.turnTimer || this.left > this.rules.ready)) {
+          this.spare = this.left; this.left = this.rules.ready; this.emit({ k: "stage", stage: "choose" });
+        }
         // Somebody changed their mind, and gets the rest of their time back.
         if (!all && this.spare) { this.left = this.spare; this.spare = 0; }
         this.ended = all;
-        if (this.left <= 0) this.ring();
+        if (this.left <= 0 && !this.patient) this.ring();
         break;
       }
       case "bell":
@@ -426,7 +450,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
         const minute = Math.floor(this.waited);
         this.waited += dt / 60;
         if (Math.floor(this.waited) !== minute) this.changed();
-        if (war.resume(this.around, this.waited)) { this.short = 0; this.waited = 0; this.begin(this.paused); }
+        if (war.resume(this.around, this.waited)) {
+          this.short = 0; this.waited = 0;
+          this.begin(this.paused, this.paused === "choose" && this.left > 0 ? this.left : undefined);
+        }
         break;
       }
     }
@@ -459,7 +486,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private waitForPeople(): void {
     this.short = 0; this.waited = 0; this.paused = this.stage;
     if (this.stage === "bell") this.trip.clear();
-    this.begin("wait");
+    // A restart can put a stopped turn into waiting before the first player reconnects.
+    this.begin("wait", this.stage === "choose" && !this.rules.turnTimer ? this.spare || this.left : 0);
   }
 
   // ---------------------------------------------------------------- a turn
@@ -804,7 +832,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (!this.war || this.battle || (this.state.phase !== "playing" && !this.rehearsing)) return undefined;
     const missing = this.crowd.filter((id) => !this.isHere(id));
     if (!missing.length) return undefined;
-    const text = this.stage === "wait" ? "is waiting for you" : this.stage === "finale" ? "The finale has started" : this.stage === "choose" && this.left <= this.rules.bell ? `${Math.max(0, Math.ceil(this.left))} seconds to the bell!` : this.stage === "choose" ? "Where do you go? Tap to choose" : "";
+    const text = this.stage === "wait" ? "is waiting for you" : this.stage === "finale" ? "The finale has started" : this.stage === "choose" && !this.patient && this.left <= this.rules.bell ? `${Math.max(0, Math.ceil(this.left))} seconds to the bell!` : this.stage === "choose" ? "Where do you go? Tap to choose" : "";
     return text ? { text, who: missing } : undefined;
   }
 

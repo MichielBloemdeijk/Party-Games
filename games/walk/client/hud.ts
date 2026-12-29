@@ -2,6 +2,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { GAMES } from "../../../core/client/games.ts";
+import { hint, orMouse, padOn, walkHint } from "../../../core/client/pad.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { buttonAt, polesOf, seatAt } from "../move.ts";
@@ -26,7 +27,7 @@ export const HELP = (touch: boolean): [string, string[]][] => [
     "<b>Suitcases</b> knock people over. Pick one up and throw it at the driver. In the last ride whoever is last gets a golden one: it pays for everybody who is ahead of you.",
     "Out? You are back in two seconds. Come down on somebody and they fall over.",
   ]],
-  ["Buttons", [touch ? "<b>Left thumb</b>: walk. At the wheel: swing the bus." : "<b>WASD or arrows</b>: walk. At the wheel: swing the bus.", `<b>${touch ? "Hold" : "Space or click"}</b>: keep it down to hold on. At the red button it presses STOP, and at a suitcase it picks it up and throws it.`, `<b>${touch ? "Shove" : "Shift or right click"}</b>: shove. If you miss, you stumble yourself.`]],
+  ["Buttons", [touch ? "<b>Left thumb</b>: walk. At the wheel: swing the bus." : `<b>${walkHint()}${padOn() ? "" : " or arrows"}</b>: walk. At the wheel: swing the bus.`, `<b>${touch ? "Hold" : orMouse("Space", "click")}</b>: keep it down to hold on. At the red button it presses STOP, and at a suitcase it picks it up and throws it.`, `<b>${touch ? "Shove" : orMouse("Shift", "right click")}</b>: shove. If you miss, you stumble yourself.`]],
 ];
 const HORN = '<path d="M2 9h5L19 3v18L7 15H2z"/><path d="M21 8.500h2.500v7H21z" opacity=".6"/>' as never;
 const BAG = '<path d="M8.500 3h7a2 2 0 0 1 2 2v2H15V5.500H9V7H6.500V5a2 2 0 0 1 2-2z"/><path d="M3 7.500h18a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9.500a2 2 0 0 1 2-2zM6 8v12.500M18 8v12.500" stroke="#0008" stroke-width="1.400"/>' as never;
@@ -172,14 +173,14 @@ export class Hud {
     view.guide = !free ? null : bell ? polesOf(state.poles).sort((a, b) => Math.hypot(a[0] - self.x, a[1] - self.y) - Math.hypot(b[0] - self.x, b[1] - self.y))[0] ?? null : part === 3 ? (state.what === LIT ? buttonAt(state.lit, state.long, state.wide, state.wheels.length) : null) : part !== 2 && this.learned.drive < 1 && state.what !== STOP && !state.wheels[0]?.driver ? seatAt(0, state.long) : null;
 
     // Only what you have not done yet
-    let text = "", bad = false; const key = (k: string) => (touch ? "" : ` (${k})`);
+    let text = "", bad = false; const key = (k: string) => (touch ? "" : ` (${hint(k)})`);
     if (riding && self?.inGame && own) {
       const alarm = state.what === STOP && state.time < state.since + B.warn + B.grace;
       const stop = state.what === STOP;
       // Step two and three of practice.
       if (part === 2 && self.alive && !seat && state.what !== REST) { bad = true; text = own.held && own.held <= HANDLE ? "Good! Don't let go!" : `${stop ? "BELL! " : ""}Hold on to a pole!${key("Space")}`; }
       else if (part === 3 && self.alive && !seat && (state.what === LIT || stop)) { bad = true; text = stop ? "" : own.held > HANDLE ? "More and more points. Let go to STOP!" : within >= HANDLE ? `Hand on STOP!${key("Space")}` : "Your turn! Run to STOP!"; }
-      else if (!self.alive) { if (this.learned.drop < 2 && self.up < W.hang) text = touch ? "Pick somebody, tap DROP" : "Pick somebody. Space drops you on them"; }
+      else if (!self.alive) { if (this.learned.drop < 2 && self.up < W.hang) text = touch ? "Pick somebody, tap DROP" : `Pick somebody. ${hint("Space")} drops you on them`; }
       else if (seat) { if (!this.swung && this.learned.drive < 3) text = touch ? "Push LEFT or RIGHT: swing the bus!" : "Left or right: swing the bus!"; }
       else if (alarm && !own.held) { if (this.learned.hold < 3) { text = `HOLD ON!${key("Space")}`; bad = true; } }
       else if (state.what === LIT && within >= HANDLE) { if (this.learned.press < 3) { text = own.held > HANDLE ? "It gives more and more. Let go to STOP!" : `Hand on STOP!${key("Space")}`; bad = true; } }

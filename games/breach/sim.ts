@@ -1,3 +1,4 @@
+import type { TVCue } from "../../core/shared/game.ts";
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -103,6 +104,14 @@ export class BreachSim extends Match<Player, Content, Meta> {
 
   // ---------------------------------------------------------------- the map
 
+  tvCue(): TVCue | undefined {
+    // All the audience sees before the wall falls is its countdown.
+    if (!this.state.open) return this.wallIn <= 8 ? "action" : "quiet";
+    const untilStand = this.wallIn + this.mode.fight;
+    if (untilStand + this.mode.collapse <= 15) return "finish";
+    if (untilStand > 0 && untilStand <= 8) return "action";
+  }
+
   /** Seconds until the wall falls. */
   get wallIn(): number { return this.state.phase === "playing" ? this.mode.prepare - this.state.timer : this.mode.prepare; }
   at(x: number, y: number): number { const { w, h } = this.cave; return x < 0 || y < 0 || x >= w || y >= h ? CELL.BEDROCK : this.cells[Math.floor(y) * w + Math.floor(x)]; }
@@ -119,7 +128,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.bare.clear();
     this.happenings = schedule(this.rules.events, this.mode.prepare, this.rng);
     this.peeking.fill(0);
-    this.coreless.clear();
+    this.coreless.clear(); this.trophies.fill(0);
     this.left.clear();
     this.alarmed.fill(0);
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
@@ -346,7 +355,9 @@ export class BreachSim extends Match<Player, Content, Meta> {
     // They all come back at once, one last time, and with rage. So whoever breaks a core still has to win the fight.
     for (const [id, p] of s.players) if (p.inGame && p.team === team) { p.lives = Math.round(this.rules.lastLives); if (p.alive) p.hp = this.rules.health; else this.spawn(id); }
     this.dropCore(team);
-    this.emit({ k: "core", team });
+    const winner = s.players.get(by)?.team ?? 0;
+    if (winner !== team) this.trophies[winner]++;
+    this.emit({ k: "core", team, by: winner });
     this.note({ k: "broke", id: by, team });
   }
   /** A third of the core breaks off. That is worth something right away: health for whoever did it, and loot on the floor. */
@@ -364,10 +375,18 @@ export class BreachSim extends Match<Player, Content, Meta> {
     const p = this.state.players.get(id), m = this.meta.get(id);
     if (!p || !m) return;
     // Next to the core, each in another spot.
-    const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 2.2, 3.2][Math.floor(n / 3) % 5]), left = at.x > this.cave.w / 2;
+    const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = this.freeSpot(p.team, spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 2.2, 3.2][Math.floor(n / 3) % 5])), left = at.x > this.cave.w / 2;
     Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, drawT: 0, riding: false, railV: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, guard: this.state.phase === "playing" ? this.rules.guard : 0, alive: true });
     Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0 });
     if (this.state.safe < 1) this.inside(p);
+  }
+  /** Here, or the closest free block when an enemy built something in this place. */
+  private freeSpot(team: number, at: { x: number; y: number }): { x: number; y: number } {
+    if (passable(this.at(at.x, at.y), team)) return at;
+    const { w } = this.cave;
+    let low = Infinity, best = at;
+    this.cells.forEach((c, i) => { const x = i % w + 0.5, y = Math.floor(i / w) + 0.5, d = Math.hypot(x - at.x, y - at.y); if (d < low && c !== CELL.HAZARD && passable(c, team)) { low = d; best = { x, y }; } });
+    return best;
   }
   /** Home came down. So you come back on your own side of what is left, as far from the others as you can. */
   private inside(p: Player): void {
@@ -513,6 +532,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
   furious(team: number): boolean { const s = this.state; return s.open && s.safe === 1 && !(s.cores[team] > 0) && this.clans().some((t) => s.cores[t] > 0); }
   /** The clans whose core was gone before the last stand. */
   private coreless = new Set<number>();
+  /** How many cores each clan broke this round. */
+  private trophies = [0, 0, 0, 0, 0];
   private rage(team: number): number { return this.furious(team) ? this.rules.fury : this.state.safe < 1 && this.coreless.has(team) && this.coreless.size < this.cave.teams ? this.rules.standFury : 1; }
 
   /** An arrow gets nothing from the rage of who shot it, or else losing your core would be good for somebody with a bow. */
@@ -633,6 +654,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
         this.coreless = new Set(this.clans().filter((t) => !(s.cores[t] > 0)));
         for (const [id, p] of s.players) if (p.inGame && s.cores[p.team] > 0) { if (!p.alive) this.spawn(id); p.lives = Math.round(R.standLives * Math.ceil(s.cores[p.team] / (R.coreHealth / 3) - 1e-6)); }
         for (const p of s.players.values()) if (this.coreless.has(p.team) && p.alive) p.lives = 0;
+        // Whoever broke a core gets something for it now, also when they were already out.
+        for (const p of s.players.values()) if (p.inGame && this.trophies[p.team]) { if (!p.alive && !p.lives) p.back = R.standBack; p.lives += Math.round(R.coreLives * this.trophies[p.team]); }
         for (const t of this.clans()) { s.cores[t] = 0; this.dropCore(t); }
         this.emit({ k: "cave" });
       }

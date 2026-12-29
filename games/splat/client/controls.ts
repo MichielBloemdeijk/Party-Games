@@ -2,7 +2,7 @@
 const BINDS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   Space: "jump", ShiftLeft: "dash", KeyE: "barrier", KeyQ: "b", KeyR: "reload",
-  KeyZ: "use1", KeyX: "use2", KeyG: "use3", KeyB: "use4", KeyN: "use5",
+  KeyZ: "use1", KeyX: "use2", KeyG: "use3", KeyB: "use4", KeyN: "use5", KeyY: "trick",
 };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const BUTTONS = ["a", "barrier", "zoom"];
@@ -46,7 +46,7 @@ export class Controls {
       if (this.toggleCrouch && a === "duck") { this.crouched = !this.crouched; return; }
       if (a === "jump" || a === "dash") this.crouched = false;
       // Holding a reward key must not use the next one too.
-      if (!a.startsWith("use")) this.held.add(a);
+      if (!a.startsWith("use") && a !== "trick") this.held.add(a);
       this.tapped.add(a);
     };
     const action = (code: string) => (this.crouchKey === "Ctrl" ? /^Control/ : /^KeyC$/).test(code) ? "duck" : this.held.has("zoom") && LEANS[code] || BINDS[code];

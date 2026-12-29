@@ -2,6 +2,7 @@ import "./title.css";
 import type { GameInfo, Overview } from "../shared/game.ts";
 import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
 import { mixed } from "../shared/outfit.ts";
+import { nameKey, PIN } from "../shared/login.ts";
 import { whatIs } from "../shared/loot.ts";
 import { backCloses, wasOpen } from "./back.ts";
 import { Browser, type Pick } from "./browse.ts";
@@ -12,11 +13,13 @@ import { $, el, setText, toast } from "./dom.ts";
 import { GAMES, count, overview, OWN } from "./games.ts";
 import { askLoot } from "./loot.ts";
 import { accelerationHint, graphicsSettings } from "./hint.ts";
+import { cableButton } from "./pad-usb.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { nightButton } from "./night.ts";
 import type { Place } from "./party-planet.ts";
-import { becomePlayer, playerCode, save, saved } from "./player.ts";
+import { askLogin, closeLogin, knowMe, loginOpen, pinField } from "./login.ts";
+import { loggedIn, logout, newPin, save, saved, whoAmI } from "./player.ts";
 import { steer } from "./steer.ts";
 import { TitleScene } from "./title-scene.ts";
 import { Wardrobe, icon, LEFT, RIGHT } from "./wardrobe.ts";
@@ -60,7 +63,7 @@ const wardrobe = new Wardrobe((p) => {
   dress();
 }, () => { settle(); menuSounds.ready(); show("home"); });
 /** From now on this is how you look, and the dressing room is only one of the ways to go. */
-function settle(): void { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); if (newHere) chosen = CHOICES[0]; newHere = false; }
+function settle(): void { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); void whoAmI(me.name); if (newHere) chosen = CHOICES[0]; newHere = false; }
 if (scene) scene.onTouch = (t) => { if (page === "you") wardrobe.touched(t); };
 wardrobe.onTab = (tab, coat) => scene?.choose(tab, coat);
 function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s); scene?.wear(COLORS[me.color], s); pilot(COLORS[me.color], s); }
@@ -124,33 +127,42 @@ function enterPick(p: Pick): void { if (now && !now.games[p.room]) { toast("Not 
 if (scene) scene.onMachine = (steps, go) => browser.step(steps, go); else browser.root.classList.add("flat");
 
 // Only what you need once in a long time: behind the small wheel.
-const code = el("input", { type: "password", value: playerCode, maxLength: 14, ariaLabel: "Player code", spellcheck: false, autocomplete: "off" }), said = el("p", { className: "note2" });
-const reveal = el("button", { className: "candy small", tip: "Keep your code private. Only show it when you’re alone.", onclick: () => { menuSounds.press(); showCode(code.type === "password"); } }, "Show code");
-function showCode(show: boolean): void {
-  code.type = show ? "text" : "password";
-  setText(reveal, show ? "Hide code" : "Show code");
-  if (show) code.scrollIntoView({ block: "nearest" });
+const account = el("div", { className: "account" }), pin = pinField("New PIN"), said = el("p", { className: "note2", role: "status" });
+const change = async () => { if (!PIN.test(pin.value)) { setText(said, "A PIN is four digits."); return pin.focus(); } setText(said, await newPin(pin.value) ? "From now on this is your PIN." : "That did not work. Try again."); pin.value = ""; };
+pin.oninput = () => setText(said, "");
+pin.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") void change(); };
+/** Under which name you log in on another device. Not known until the server has answered. */
+let known: string | undefined;
+function accountRow(): void {
+  const enter = el("button", { className: "candy gold", onclick: () => { menuSounds.press(); void who(); } }, "Log in");
+  account.replaceChildren(...(loggedIn() ? [
+    el("div", { className: "device" }, el("h2", { className: "fat" }, me.name), el("button", { className: "candy small", tip: "Somebody else can log in on this device. Your things stay with your name.", onclick: () => { menuSounds.back(); logout(); location.reload(); } }, "Log out")),
+    el("p", { className: "note2" }, known && known !== nameKey(me.name) ? `Somebody else is called ${me.name} too. On another device you log in as ${known}, with your PIN.` : "On another device you log in with this name and your PIN."),
+    el("div", { className: "code" }, pin, el("button", { className: "candy", onclick: () => { menuSounds.press(); void change(); } }, "Change PIN")), said,
+  ] : [el("div", { className: "device" }, el("h2", { className: "fat" }, "Your account"), enter), el("p", { className: "note2" }, "With a name and a PIN you keep everything, on every device.")]));
 }
-const use = async () => {
-  const typed = code.value, message = await becomePlayer(typed);
-  if (full && typed === code.value) said.textContent = message;
-};
-code.oninput = () => { said.textContent = ""; };
-code.onfocus = () => code.select();
-code.onkeydown = (e) => { if (e.key === "Enter") void use(); };
+/** Asks who you are. Somebody from before gets their own look, so then everything starts again. */
+async function who(): Promise<void> {
+  const how = await askLogin();
+  if (how === "old") { location.reload(); return; }
+  if (how === "new") { me.name = saved("name"); dress(); toast(`Hello ${me.name}!`); }
+  signIn.hidden = loggedIn(); keep();
+  // It came on top of the settings.
+  if (full) { accountRow(); account.querySelector("button")?.focus({ preventScroll: true }); }
+}
+const signIn = el("button", { className: "candy gold small sign-in", hidden: true, ariaLabel: "Log in", onclick: () => { menuSounds.press(); void who(); } }, icon('<path d="M12 1a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM1 23c0-6 5-8.500 11-8.500S23 17 23 23z"/>'), el("span", {}, "Log in"));
 const screen = el("button", { className: "candy", onclick: () => { menuSounds.press(); if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => toast("This browser can't do that")); } }, "Full screen");
 const music = el("button", { className: "candy", onclick: () => { tune.toggle(); menuSounds.press(); setText(music, tune.on ? "Music on" : "Music off"); } }, tune.on ? "Music on" : "Music off");
 const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (e.target === box) more(false); } }, el("div", { className: "plate2 box" },
-  el("div", { className: "two" }, screen, music), graphicsSettings(true), ...accelerationHint(),
-  el("div", { className: "device" }, el("h2", { className: "fat" }, "Another device"), reveal), el("p", { className: "note2" }, "The same code makes you the same player there. Keep it to yourself."), el("div", { className: "code" }, code, el("button", { className: "candy", tip: "Continue as this player on this device.", onclick: () => void use() }, "Use")), said,
+  el("div", { className: "two" }, screen, music), graphicsSettings(true), ...cableButton(), ...accelerationHint(),
+  account,
   el("button", { className: "candy gold", onclick: () => { menuSounds.back(); more(false); } }, "Close")));
 function more(on: boolean): void {
   full = on; box.hidden = !on;
-  if (!on) { showCode(false); code.value = playerCode; said.textContent = ""; }
+  if (on) { accountRow(); void whoAmI().then((n) => { known = n; if (full) accountRow(); }); } else { pin.value = ""; setText(said, ""); }
   (on ? screen : cog).focus({ preventScroll: true });
   keep();
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden && full) showCode(false); });
 
 // Voting and a planned tournament share one lobby. Friends follow the host's choice.
 function chooseParty(): void {
@@ -182,15 +194,15 @@ function partyOptions(open: boolean): void {
 
 const pages: Record<Page, HTMLElement> = {
   title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, el("span", {}, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start"))),
-  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy), onward, el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, tv, cog)),
+  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy), onward, el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, signIn, records.root, tv, cog)),
   you: el("section", { className: "you" }, wardrobe.root),
   free: browser.root,
 };
 $("title").append(...Object.values(pages), box, routes);
 /** Closes what is on top: a window, the settings, or a page over the main menu. */
-function close(): void { const p = openPane(); if (p) p.querySelector<HTMLElement>(".close")?.click(); else leave(); }
+function close(): void { if (loginOpen()) return closeLogin(); const p = openPane(); if (p) p.querySelector<HTMLElement>(".close")?.click(); else leave(); }
 const over = () => page === "free" || page === "you", before = wasOpen();
-const keep = backCloses({ deep: () => Number(over()) + Number(full) + Number(!routes.hidden) + Number(!!openPane()) + Number(!!invited()), close: () => { if (newHere) settle(); close(); }, name: () => routes.hidden ? page : "routes" });
+const keep = backCloses({ deep: () => Number(over()) + Number(full) + Number(!routes.hidden) + Number(!!openPane()) + Number(!!invited()) + Number(!!loginOpen()), close: () => { if (!loginOpen() && newHere) settle(); close(); }, name: () => routes.hidden ? page : "routes" });
 addEventListener("layer", keep);
 function show(next: Page, restoreRoutes = false): void {
   if (next === page) return;
@@ -210,7 +222,12 @@ function begin(): void {
   begun = true; wake(); session.set("in", "yes"); pages.title.classList.add("gone");
   // The first sound comes a moment after the device woke up.
   setTimeout(() => { scene?.start(); tune.play(); }, 40);
-  setTimeout(() => show(newHere ? "you" : "home"), scene ? 950 : 0);
+  setTimeout(async () => {
+    const how = await knowMe();
+    if (how === "old") { location.reload(); return; }
+    if (how === "new") { me.name = saved("name"); dress(); }
+    signIn.hidden = loggedIn(); show(newHere ? "you" : "home");
+  }, scene ? 950 : 0);
 }
 for (const type of ["pointerdown", "keydown", "pointerup"]) addEventListener(type, () => { wake(); if (begun) tune.play(); });
 addEventListener("pad", () => { wake(); begin(); });
@@ -220,7 +237,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") leave();
 });
 function leave(): void {
-  if (uninvite()) menuSounds.back();
+  if (loginOpen()) closeLogin();
+  else if (uninvite()) menuSounds.back();
   else if (!routes.hidden) { menuSounds.back(); partyOptions(false); }
   else if (full) { menuSounds.back(); more(false); }
   else if (page === "free" || (page === "you" && !newHere)) { menuSounds.back(); show("home"); }
@@ -228,12 +246,12 @@ function leave(): void {
 /** The games are what the keys steer now, and nothing is on top of them. */
 const onGames = () => page === "free" && !full && !invited() && !openPane();
 steer({
-  root: () => openPane() ?? invited() ?? (!routes.hidden ? routes : full ? box : page ? pages[page] : null),
-  first: () => openPane()?.querySelector<HTMLElement>(".close") ?? (!routes.hidden ? vote : page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? browser.first : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null),
+  root: () => loginOpen() ?? openPane() ?? invited() ?? (!routes.hidden ? routes : full ? box : page ? pages[page] : null),
+  first: () => loginOpen()?.querySelector<HTMLElement>("button") ?? openPane()?.querySelector<HTMLElement>(".close") ?? (!routes.hidden ? vote : page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? browser.first : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null),
   back: close, way: (w) => onGames() && browser.way(w), turn: (d) => { if (onGames()) browser.turn(d); },
 });
 dress();
-if (back) { begun = true; tune.play(); }
+if (back) { begun = true; tune.play(); void whoAmI().then(() => { signIn.hidden = loggedIn(); }); }
 show(back ? before === "free" || before === "you" ? before : "home" : "title", !!back && before === "routes");
 
 // ---------------------------------------------------------------- who is playing what

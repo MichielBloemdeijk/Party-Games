@@ -54,7 +54,7 @@ there("one hint follows a mouse and keyboard around a zoomed lobby", async ({ on
   expect(errors).toEqual([]);
 }, 90_000);
 
-there("a hold gives advice without showing the private player code", async ({ onTestFinished }) => {
+there("a hold gives advice, and does not log you out", async ({ onTestFinished }) => {
   const page = await browser!.newPage(phone);
   onTestFinished(() => page.close());
   await page.goto(site.url + "/?as=reader");
@@ -66,15 +66,18 @@ there("a hold gives advice without showing the private player code", async ({ on
   expect(await page.getByRole("tooltip").innerText()).toContain("Achievements");
   expect(await achievements.isVisible()).toBe(true);
   await page.getByRole("button", { name: "Settings" }).tap();
-  const reveal = page.getByRole("button", { name: "Show code" }), code = page.getByLabel("Player code");
-  await hold(page, reveal);
-  expect(await code.getAttribute("type")).toBe("password");
-  expect(await page.getByRole("tooltip").innerText()).not.toContain(await code.inputValue());
+  await page.locator(".account").getByRole("button", { name: "Log in" }).tap();
+  const login = page.locator(".login");
+  await login.getByLabel("Your name").fill("Reader"); await login.getByLabel("PIN", { exact: true }).fill("5091");
+  await page.getByRole("button", { name: "Let's go" }).tap();
+  await login.getByLabel("PIN once more").last().fill("5091"); await page.getByRole("button", { name: "Make it mine" }).tap();
+  await login.waitFor({ state: "detached" });
+  // Holding it only tells what it does.
+  const out = page.getByRole("button", { name: "Log out" });
+  await hold(page, out);
+  expect(await page.getByRole("tooltip").innerText()).toContain("stay with your name");
   expect(await fits(page)).toBe(true);
-  await reveal.tap();
-  expect(await code.getAttribute("type")).toBe("text");
-  expect(await page.getByRole("button", { name: "Hide code", exact: true }).isVisible()).toBe(true);
-  expect(await page.getByRole("tooltip").isVisible()).toBe(false);
+  expect(await out.isVisible()).toBe(true);
 }, 90_000);
 
 there("a long press in the shop explains a fleet and only the next tap chooses it", async ({ onTestFinished }) => {

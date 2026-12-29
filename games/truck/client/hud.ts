@@ -1,3 +1,4 @@
+import { hint } from "../../../core/client/pad.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { head } from "../../../core/client/game-bits.ts";
@@ -238,7 +239,7 @@ export class Hud {
     this.gauge.style.setProperty("--g", String(g)); this.gauge.style.setProperty("--good", String(W.goodAt)); this.gauge.style.setProperty("--top", String(W.perfectAt)); this.gauge.style.setProperty("--c", top ? "#ffd34d" : fine ? "#7dff8f" : g ? "#ff8f5c" : "#fff"); this.gauge.classList.toggle("top", top); this.gauge.classList.toggle("start", !g);
     const press = !g && self.v > -0.3; this.hand = { depot: t.to, bay: self.dock >= 0 ? self.dock : bay, what: top ? "top" : press ? "come" : way ? "steer" : "straight", way }; this.gauge.classList.toggle("press", press);
     this.gauge.dataset.way = way < 0 ? "left" : way > 0 ? "right" : "";
-    setText(this.gauge.querySelector("b")!, g ? String(g) : ""); setText(this.gauge.querySelector("span")!, this.roped ? "Got you. Let go!" : top ? "Perfect! Keep it there" : press ? (touch ? "Hold BACK" : "Hold S") : way < 0 ? "To the left" : way > 0 ? "To the right" : fine ? "Good" : "Straight back"); setText(this.gauge.querySelector("em")!, money(deliveryPay(t, state, content, g || (this.roped ? W.goodAt : W.perfectAt)).pay));
+    setText(this.gauge.querySelector("b")!, g ? String(g) : ""); setText(this.gauge.querySelector("span")!, this.roped ? "Got you. Let go!" : top ? "Perfect! Keep it there" : press ? (touch ? "Hold BACK" : `Hold ${hint("S")}`) : way < 0 ? "To the left" : way > 0 ? "To the right" : fine ? "Good" : "Straight back"); setText(this.gauge.querySelector("em")!, money(deliveryPay(t, state, content, g || (this.roped ? W.goodAt : W.perfectAt)).pay));
   }
   /** Which way to steer now, to get the tail in the middle of the bay: -1 is left on the screen, and 0 is fine as it is. */
   private wheel(p: Player, C: Country, depot: number, bay: number): number {
@@ -271,8 +272,8 @@ export class Hud {
   }
 
   private teach(step: ReturnType<typeof stepOf>, C: Country, t: Trailer | undefined, touch: boolean): string {
-    const yard = C.depots[t?.to ?? -1]?.name.replace(/^The /, "the ") ?? "the yard";
-    return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", first: touch ? "The giraffe first! Tap HITCH" : "The giraffe first! Press SPACE", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", steal: "Somebody has jelly. Drive next to it!", grab: touch ? "Tap STEAL!" : "Press SPACE!", done: "That was mean. Do it again!" }[step];
+    const yard = C.depots[t?.to ?? -1]?.name.replace(/^The /, "the ") ?? "the yard", key = hint("Space").toUpperCase();
+    return { hitch: touch ? "Tap HITCH to take the giraffe" : `Press ${key} to take the giraffe`, first: touch ? "The giraffe first! Tap HITCH" : `The giraffe first! Press ${key}`, near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : `Hold ${hint("S")}. Steer where the tail goes`, straight: "The straighter, the more money", steal: "Somebody has jelly. Drive next to it!", grab: touch ? "Tap STEAL!" : `Press ${key}!`, done: "That was mean. Do it again!" }[step];
   }
   private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, dt: number): string {
     if (!self?.inGame) return "";

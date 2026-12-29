@@ -32,6 +32,8 @@ button { background: linear-gradient(180deg, #2f3d72, #1c264d); color: var(--tex
 button:hover:enabled { filter: brightness(1.22); }
 button:active:enabled { transform: translateY(1px); }
 button.on { border-color: var(--accent); color: var(--accent); background: linear-gradient(180deg, #4b4326, #2a2b3f); }
+/* After a click with the mouse the browser hides what is chosen, also when somebody goes on with a controller. */
+.steered :is(button, a, input, select, summary, [tabindex]):focus:not(:focus-visible) { outline: 4px solid #fff; outline-offset: 3px; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #classes button { pointer-events: auto; padding: 3px 9px; font-size: 13px; opacity: .85; }
 #slots { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
@@ -69,7 +71,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 #admin svg { width: 100%; background: #0f1320; border-radius: 6px; margin: 8px 0; touch-action: none; cursor: pointer; }
 
 /* Touch controls */
-html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 input, textarea, .join strong { -webkit-user-select: text; user-select: text; }
 #touch { position: fixed; inset: 0; touch-action: none; --edge: max(22px, env(safe-area-inset-left)); --right: max(22px, env(safe-area-inset-right)); --bottom: max(26px, env(safe-area-inset-bottom)); }
 #touch[hidden] { display: none; }

@@ -59,6 +59,7 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
   await loadModels();
   const shot = make($("game") as HTMLCanvasElement);
   const replay = shot.highlight && new Replay<F, S>(shot.highlight);
+  const stay = (hold: boolean) => document.body.classList.toggle("tv-hold", hold);
   let heat: number | undefined, recording = false;
   const clear = () => { recording = false; replay?.clear(); };
   document.addEventListener("visibilitychange", () => { if (document.hidden) clear(); });
@@ -87,7 +88,7 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
     room.onMessage("screen", (data) => shot.extra!(data, state));
     room.send("screen");
   }
-  room.onLeave(() => { remember(); clear(); on = false; volume.value = speaker.volume = 0; tv.wait("Reconnecting…"); shot.pause?.(); });
+  room.onLeave(() => { remember(); clear(); stay(false); on = false; volume.value = speaker.volume = 0; tv.wait("Reconnecting…"); shot.pause?.(); });
   const draw = (now: number) => {
     if (!room.connection.isOpen) return;
     requestAnimationFrame(draw);
@@ -146,6 +147,7 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
         replay.frame(state, shot.camera, shot.renderer);
       } else if (recording) clear();
     } else if (recording) clear();
+    if (parent !== window) stay(on && (!!director.lock || tv.busy || !!replay?.busy));
   };
   requestAnimationFrame(draw);
 }

@@ -16,6 +16,8 @@ export interface GameDef<C, F> {
   bots: number;
   /** For games with a secret: nothing about achievements is shown, sent or stored before the round is over, because people look at each other's screens. */
   quiet?: boolean;
+  /** Public effect kinds that make this channel worth a look for a few seconds. */
+  tvEvents?: readonly string[];
   /** Level settings that can change without restarting the round. */
   cosmetic: RegExp;
   /** More rooms of this game that are always open next to the normal one, with rules of their own. `tables` in game.json has their names, and `?table=` in the address opens one. */
@@ -42,8 +44,10 @@ export interface GameDef<C, F> {
     /** What you can ask from which game. */
     rounds?: Record<string, RoundModes> }): Game<C>;
 }
+/** A public broadcast cue. Never include a player's identity, location or private orders. */
+export type TVCue = "quiet" | "action" | "finish" | "round" | "break";
 /** What people outside a game can see of it. */
-export interface GameInfo { people: number; phase: string; mode: string; /** The player id of the host. */ host?: string; /** Everybody may change things. */ openAdmin?: boolean; call?: Call }
+export interface GameInfo { people: number; phase: string; mode: string; tv?: TVCue; /** The player id of the host. */ host?: string; /** Everybody may change things. */ openAdmin?: boolean; call?: Call }
 /** A game that needs some people back who are now somewhere else. They see it in every other game. */
 export interface Call { text: string; who: string[] }
 
@@ -76,6 +80,8 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   onAchievements?(player: string, badges: Badge[]): void;
   /** Only for games that ask for rounds of other games. */
   onRound?(r: RoundReport): void;
+  /** Public stages such as a final lap, a hidden field or an upcoming round. */
+  tvCue?(): TVCue | undefined;
   /** Another game says something. What you return goes back as the answer. Don't trust it to look the way you expect. */
   onSay?(from: string, id: string, what: unknown): unknown;
   /** The answer to something you said: null when that game is not running, or does not listen. */

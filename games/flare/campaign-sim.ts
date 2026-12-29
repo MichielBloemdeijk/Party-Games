@@ -1,4 +1,4 @@
-import type { Call } from "../../core/shared/game.ts";
+import type { Call, TVCue } from "../../core/shared/game.ts";
 import { Finale, UNIT_IDS, command, sizeOf, type FinaleState, type Unit } from "../../core/shared/finale.ts";
 import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 import type { MatchMeta, Profile } from "../../core/shared/match.ts";
@@ -115,6 +115,20 @@ export class CampaignSim extends FlareSim {
     this.ships = new ShipTalk(opts.say, () => ({ who: (id) => this.people.find((p) => p.id === id), laws: (this.camp?.state.sectors ?? []).flatMap((x) => x.laws.map((l) => ({ by: this.people[l.by === "" ? -1 : +l.by]?.id ?? "", title: l.title }))) }));
     this.courier = new Courier(() => Object.fromEntries(this.people.filter((p) => !p.bot).map((p) => [p.id, p.name])), opts.say);
   }
+
+  tvCue(): TVCue | undefined {
+    // A regular game can follow a paused campaign. Use only its shared planning clock.
+    if (!this.camp || this.stage === "plan") return this.state.clock > 0 && this.state.clock <= 7 ? "action" : undefined;
+    if (this.stage === "wait") return "quiet";
+    if (this.stage === "bell" || this.stage === "play") return "round";
+    if (this.stage === "result" || this.stage === "chapter" || this.stage === "twist") return "break";
+    if (this.stage === "finale") {
+      const f = this.front?.state;
+      if (f && f.act === f.acts && Math.min(f.left, f.grip?.left ?? Infinity) <= 15) return "finish";
+      return "action";
+    }
+  }
+
   private get rules(): CampaignSettings { return this.content.campaign.main; }
   /** A campaign is going on, so nothing in the menu may end it by accident. */
   private get busy(): boolean { return !!this.camp && this.state.phase === "playing"; }

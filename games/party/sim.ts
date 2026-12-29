@@ -1,5 +1,5 @@
 import { NUM_COLORS, TEAM_NAMES } from "../../core/shared/config.ts";
-import type { Call } from "../../core/shared/game.ts";
+import type { Call, TVCue } from "../../core/shared/game.ts";
 import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
@@ -62,6 +62,12 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.contentChanged();
     this.toLobby();
   }
+
+  tvCue(): TVCue | undefined {
+    if (this.stage === "draw" || this.stage === "play") return "round";
+    if (this.stage === "vote" || this.stage === "points") return "break";
+  }
+
   private get rules() { return this.content.world.main; }
   private get selected() { return this.tournament?.games[this.round - 1]; }
   private get on(): boolean { return this.stage !== ""; }

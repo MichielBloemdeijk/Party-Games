@@ -6,8 +6,8 @@ import type { Achievements, Earned, Progress } from "../shared/achievements.ts";
 import type { RivalNews } from "../shared/rivals.ts";
 import type { GameStats } from "../shared/stats.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
-import type { Game, GameDef, GameInfo } from "../shared/game.ts";
-import type { Profile } from "../shared/match.ts";
+import type { Game, GameDef, GameInfo, TVCue } from "../shared/game.ts";
+import { PRACTICE, type Profile } from "../shared/match.ts";
 import { AFK, DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
@@ -15,6 +15,7 @@ import { describe } from "../shared/trouble.ts";
 import { isThisPc } from "./address.ts";
 import { rounds, tables } from "./games.ts";
 import { isWhen, knows, learn, readWhen, remember, writeWhen } from "./knowing.ts";
+import { cleanName } from "../shared/login.ts";
 import { isPlayerId, playerId } from "./player.ts";
 import { Tally } from "./tally.ts";
 import { Watcher } from "./watcher.ts";
@@ -68,6 +69,8 @@ function reason(c: Client, code?: number): string {
 const SAVE_EVERY = 5;
 /** Ending a match after less than this many seconds of playing is not worth mentioning. */
 const JUST_BEGUN = 30;
+/** Long enough for the next TV poll and a cut to the action. */
+const ON_AIR_MS = 7000;
 const nth = (n: number) => `${n}${["th", "st", "nd", "rd"][Math.floor(n / 10) % 10 === 1 ? 0 : n % 10] ?? "th"}`;
 
 function readSaved<C>(store: Store<C>, file: string): C {
@@ -79,7 +82,7 @@ function readSaved<C>(store: Store<C>, file: string): C {
   return store.defaultContent();
 }
 
-const cleanName = (n: unknown) => (typeof n === "string" ? n.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 14) : "") || "Player";
+const nameOr = (n: unknown) => cleanName(n) || "Player";
 
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
@@ -100,6 +103,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     maxMessagesPerSecond = 1500;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
+    private actionUntil = 0;
     watcher = new Watcher(achievements, def.store);
     tally = new Tally(stats, def.store);
     /** The last match that somebody won. */
@@ -159,7 +163,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.watcher.result(result, this.sim);
       };
       this.sim.onBell = (now) => {
-        if (now === "start") { this.tally.start(this.sim); this.shown = []; return this.progress(this.watcher.start(this.sim)); }
+        if (now === "start") { this.actionUntil = 0; this.tally.start(this.sim); this.shown = []; return this.progress(this.watcher.start(this.sim)); }
         const list = this.watcher.end();
         if (this.shown.length) this.broadcast("earned", this.shown);
         this.shown = [];
@@ -192,7 +196,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       };
       fromPlayer("profile", (c, p: Profile) => {
         if (!p || typeof p !== "object") return;
-        this.sim.setProfile(this.idOf(c), { ...p, name: p.name === undefined ? undefined : cleanName(p.name) });
+        this.sim.setProfile(this.idOf(c), { ...p, name: p.name === undefined ? undefined : nameOr(p.name) });
         // Being ready says nothing about who somebody is.
         if (p.ready === undefined) this.report(this.idOf(c), p.color);
       });
@@ -278,10 +282,25 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       if (learn(lesson, id, kind) && isPlayerId(id)) outbox.send({ k: "learned", game: lesson, player: id, name: this.state.players.get(id)?.name ?? "", kind });
     }
 
+    /** A hint for the projector, using the existing room list. No scores, event data or extra subscriptions. */
+    private cue(mode: { winBy?: string; timeLimit?: number }): TVCue | undefined {
+      const { phase, practice, timer } = this.state;
+      if (!this.ids.size || (phase !== "playing" && phase !== "countdown")) return;
+      if (def.quiet || practice === PRACTICE.on || mode.winBy === "none") return "quiet";
+      if (phase !== "playing") return;
+      const stage = this.sim.tvCue?.();
+      if (stage) return stage;
+      if (mode.timeLimit && timer >= mode.timeLimit - 15 && timer <= mode.timeLimit) return "finish";
+      if (this.actionUntil > performance.now()) return "action";
+    }
+
     announce() {
       if (this.sim.onRound) askers.set(game, (r) => this.sim.onRound!(r));
       ears.set(game, this.sim);
-      live.set(game, () => ({ people: this.ids.size, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
+      live.set(game, () => {
+        const mode = this.sim.mode;
+        return { people: this.ids.size, phase: this.state.phase, mode: mode.name ?? "", tv: this.cue(mode), host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() };
+      });
       modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));
       listeners.set(game, (n) => {
         if (n.k === "knows" || n.k === "when") return;
@@ -303,7 +322,12 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     progress(list: Progress[]) { if (list.length) outbox.send({ k: "progress", game, list }); }
     card({ player, name, color, title, about }: Progress): Earned { return { player, name, color: this.state.players.get(player)?.color ?? color, title, about }; }
     /** Looks for achievements and stats. The first match starts before the simulation is ready, and nobody is there yet. */
-    watch(f: { k: string }, visible = true) { if (this.sim) { this.watcher.see(f, this.sim); this.tally.see(f, this.sim, visible); } }
+    watch(f: { k: string }, visible = true) {
+      if (!this.sim) return;
+      // Private notes and temporary rounds do not advertise activity on a public channel.
+      if (visible && !this.sim.single && this.state.phase === "playing" && def.tvEvents?.includes(f.k)) this.actionUntil = performance.now() + ON_AIR_MS;
+      this.watcher.see(f, this.sim); this.tally.see(f, this.sim, visible);
+    }
 
     /** The player behind a connection. Somebody who comes back gets the same id again. */
     idOf(c: Client): string { return this.ids.get(c.sessionId) ?? c.sessionId; }
@@ -331,7 +355,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
       let p = this.state.players.get(id);
       if (!p) {
-        p = this.sim.addPlayer(id, cleanName(options.name));
+        p = this.sim.addPlayer(id, nameOr(options.name));
         // On a visit people keep the colour of the page they come from. It is not the one they chose, so it is not remembered.
         this.sim.setProfile(id, { color: options.tint ?? options.color, skin: options.skin, cls: options.cls });
         const before = this.remembered.get(id);
