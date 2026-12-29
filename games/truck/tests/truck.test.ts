@@ -237,6 +237,15 @@ test("trucks push each other, and nobody ends up inside somebody else", () => {
   expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(3);
 });
 
+test("nobody waits for a shop where everybody has chosen", () => {
+  const g = game(3, (c) => { c.modes.evening.shift = 60; c.modes.evening.rest = 12; c.modes.evening.goldAt = 0; });
+  g.run(60.1); expect(g.s.stage).toBe("rest");
+  // Everybody first sees how it went.
+  g.run(1, () => ({ pick: 1 })); expect(g.s.clock).toBeGreaterThan(9);
+  g.run(4); expect(g.s.clock).toBeLessThanOrEqual(2.5); expect(g.s.clock).toBeGreaterThan(0);
+  g.run(2.6); expect(g.s.stage).toBe("shift"); expect(g.s.shift).toBe(2);
+});
+
 test("the golden load is announced in the last shift, and stands somewhere that everybody can reach", () => {
   const g = game(3, (c) => { c.modes.evening.shifts = 2; c.modes.evening.shift = 60; c.modes.evening.rest = 2; c.modes.evening.goldAt = 12; });
   g.run(62.5); g.run(6);

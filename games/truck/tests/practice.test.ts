@@ -39,7 +39,9 @@ describe("practice of Mind the Giraffe", () => {
     let t = 0;
     for (; t < 50 && !lesson.got; t += DT) lesson.step(t < LOOK ? IDLE : p.trailer ? go(p) : { ...IDLE, hook: Math.floor(t * 4) % 2 === 0 }, DT);
     expect(lesson.got).toBe(true); expect(t).toBeLessThan(38);
-    const bot = [...sim.state.players].find(([id]) => id !== "ann")![1], was = { x: bot.x, y: bot.y };
+    // Somebody with a load comes past at once, and lets you take it.
+    const prey = [...sim.state.players].find(([, q]) => q.trailer === "prey")!; expect(prey).toBeTruthy(); expect(prey[1].safe).toBe(0); expect(Math.hypot(prey[1].x - p.x, prey[1].y - p.y)).toBeLessThan(120);
+    const bot = prey[1], was = { x: bot.x, y: bot.y };
     for (let i = 0; i < 60 * 12; i++) lesson.step(IDLE, DT);
     expect(Math.hypot(bot.x - was.x, bot.y - was.y)).toBeGreaterThan(10);
     expect(sim.state.phase).toBe("playing"); expect(JSON.stringify(match.state.toJSON())).toBe(before);

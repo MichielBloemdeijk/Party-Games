@@ -12,6 +12,8 @@ import type { Content } from "./spec.ts";
 const AWAY = 58, STRAIGHT = 40;
 /** The trailer that waits for you. */
 const FIRST = "first";
+/** The trailer of the first victim, and how far down somebody who pulls it pushes the pedal. */
+const PREY = "prey", LAZY = 0.45;
 interface Place { x: number; y: number; a: number }
 
 export class PracticeSim extends TruckSim {
@@ -46,11 +48,22 @@ export class PracticeSim extends TruckSim {
       this.astray = p.can === "hitch" || p.back > 0 ? 0 : this.astray + dt;
       if (this.astray > 0.8) { const t = this.state.trailers.get(FIRST)!; this.astray = 0; this.put(p, t.x + Math.cos(t.a) * 2.4, t.y + Math.sin(t.a) * 2.4, t.a); }
     } else if (id === this.me) this.eager = false;
+    else if (p?.trailer === PREY) cmd = { ...cmd, gas: Math.min(LAZY, cmd.gas), boost: false };
     super.apply(id, cmd, dt);
   }
   wake(): void {
     this.awake = true; this.state.botMode = "fight";
     for (const [id, m] of this.meta) if (id !== this.me) m.brain = newBrain();
+    this.tempt();
+  }
+  /** Somebody without a hurry comes past with a load, just when you know how it works. */
+  private tempt(): void {
+    const C = this.country, q = [...this.state.players].find(([id, p]) => id !== this.me && p.inGame && !p.trailer), { x, y, a } = this.place;
+    const to = C.depots.filter((d) => d.n !== this.yard && this.state.want[d.n] !== 0).sort((m, n) => C.between(this.yard, n.n) - C.between(this.yard, m.n))[0], kind = Object.entries(this.content.loads).find(([, l]) => l.looks === "jelly")?.[0] ?? Object.keys(this.content.loads)[0];
+    if (!q || !to) return;
+    const t = new Trailer(); Object.assign(t, { kind, x, y, a: a + Math.PI, to: to.n, pay: 320, home: this.yard, stand: -1 }); this.state.trailers.set(PREY, t);
+    // On the other side of the road, away from the yard.
+    this.put(q[1], x + Math.sin(a) * 6, y - Math.cos(a) * 6, a + Math.PI); this.jobs.hitch(q[0], PREY); q[1].safe = 0;
   }
   /** It was dumped or it is under water: once more, after you saw why. */
   get lost(): boolean { return !this.awake && this.gone > 1.4; }
