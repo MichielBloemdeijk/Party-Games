@@ -92,3 +92,28 @@
   .tv-tuning aside strong { font-size: min(4.5vw,19px); }
   .tv-tuning > div > strong { font-size: min(8.7vw,10vh); }
 }
+/* Keep all fourteen channels above the fold on a projector, including the last row of titles. */
+@media (min-width: 1050px) and (min-height: 660px) {
+  .tv-guide { --gap: clamp(12px,1.55vh,26px); display: grid; grid-template: auto auto minmax(0,1fr) / minmax(0,1fr); padding-block: max(2vh,env(safe-area-inset-top)) max(2.6vh,env(safe-area-inset-bottom)); }
+  .tv-guide header { width: 100%; margin-bottom: var(--gap); }
+  .tv-guide h1 { font-size: clamp(38px,6.6vh,82px); }
+  .tv-auto { --card: clamp(106px,16vh,200px); padding-block: clamp(13px,1.65vh,26px) clamp(17px,2.1vh,32px); }
+  .tv-signal { width: clamp(60px,9vh,106px); }
+  .stations { width: 100%; margin: 0 auto; grid-template-columns: repeat(5,minmax(0,1fr)); grid-auto-rows: minmax(124px,1fr); }
+  .station { width: 100%; aspect-ratio: auto; min-height: 0; max-height: 29vh; padding: clamp(9px,1.4vh,24px); }
+  .station strong { font-size: clamp(15px,min(1.7vw,2.75vh),32px); }
+  .station small { font-size: clamp(11px,min(.93vw,1.65vh),18px); }
+}
+@media (min-width: 1920px) and (min-height: 1081px) {
+  .tv-guide header, .tv-auto, .stations { max-width: 153vh; }
+  .tv-guide header .candy { font-size: 1.7vh; }
+  .tv-guide h1 { font-size: 6.6vh; }
+  .tv-guide p { font-size: 2.2vh; }
+  .tv-auto { --card: 16vh; padding: 1.8vh 2.6vh 2vh; gap: 2.4vh; }
+  .tv-auto strong { font-size: 5vh; }
+  .tv-auto small { font-size: 2.1vh; }
+  .tv-auto b { font-size: 2.7vh; }
+  .tv-signal { width: 9vh; }
+  .station strong { font-size: 2.75vh; }
+  .station span, .station small { font-size: 1.64vh; }
+}

@@ -235,6 +235,12 @@ Anything else goes with `say(to, id, what)`: the other game hears it in `onSay()
 
 ## Cameras for the big screen
 
+`/?watch` opens the guide. A game link such as `/?watch=splat` stays on one channel. `/?watch=auto` waits for games, then follows them without a remote. The guide asks for a screen wake lock in Auto TV where the browser allows it. On a projector connected over plain HTTP, check the device's sleep settings.
+
+`core/client/auto-tv.ts` chooses between active channels from the existing `/games` overview. It gives each picture time, favours imminent finishes and public action, and revisits games that have waited. Only one channel is loaded at a time. A temporary game runs in its parent channel, so a Party round of Splat and a standalone match of Splat stay separate. Replays, camera picks and lead changes can hold a shot. The TV can leave a long round after 45 seconds. It gives the results time and can move on even if the ceremony stays open.
+
+A game can list public effects in `tvEvents` and return a public stage from `tvCue()` in its simulation. A stage takes priority over an effect. Use `quiet` for hidden action or a pause, `break` for a gap between games, `round` for a borrowed game, `action` for a moment about to happen and `finish` for an imminent finish. Only the short cue goes in the overview. Private messages, achievement notes and events from a borrowed room never promote the standalone channel. The projector records replays only for the game it is watching.
+
 Games with a TV view open their camera from a separate entry point when the URL contains `?watch`. The client calls `broadcast` in `core/client/broadcast.ts` with its renderer and scoring rules. No player session, controls or prediction run on this page. The director chooses a subject from the visible players, follows public events and returns to the leader. A viewer can also follow one person.
 
 If the main channel loses its connection, it closes the round underneath its reconnect screen. When the picture comes back, the TV can follow the same player again. The camera checks a single choice in this tab, for up to 30 seconds, against the room, game mode, level, clock and visible players. Otherwise the director takes over.

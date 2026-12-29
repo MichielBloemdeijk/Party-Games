@@ -71,6 +71,10 @@ function waiting() {
 function ready(doc?: Document | null): boolean {
   return !!doc?.body?.classList.contains("watch") && !doc.getElementById("banner")?.textContent && !doc.querySelector(".tv-show.holding.standby");
 }
+// An interrupted navigation has no game code to reconnect itself.
+function startedViewer(frame: HTMLIFrameElement) {
+  return !!frame.contentDocument?.querySelector("body.watch, .tv-show");
+}
 
 /** Cover a cut with the game's artwork until its viewer can draw. Only one WebGL game loads at a time. */
 function tuneIn(frame: HTMLIFrameElement, game: typeof GAMES[string]) {
@@ -85,14 +89,15 @@ function tuneIn(frame: HTMLIFrameElement, game: typeof GAMES[string]) {
     if (screen !== frame || !tour) return;
     const age = now() - started;
     if (age < 8 && (age < .65 || !ready(frame.contentDocument))) { setTimeout(check, 100); return; }
+    if (!startedViewer(frame)) { setText(subtitle, "Reconnecting…"); setTimeout(check, 1000); return; }
     slate.classList.add("leaving");
     setTimeout(() => { if (screen === frame) slate.hidden = true; }, 280);
   };
   setTimeout(check, 650);
 }
 
-function show(id: string) {
-  if (channel === id && screen) { controls(); return; }
+function show(id: string, retry = false) {
+  if (channel === id && screen && !retry) { controls(); return; }
   screen?.remove(); screen = null; channel = id; started = now();
   slate.hidden = true;
   if (known(id)) {
@@ -110,13 +115,14 @@ function picture(): Picture {
   const visible = round?.contentDocument ?? doc;
   return {
     round: !!round,
-    hold: !!visible?.body?.matches(".tv-hold,.fl-film"),
+    hold: !slate.hidden || !!visible?.body?.matches(".tv-hold,.fl-film"),
     stalled: now() - started > 15 && !round && !ready(doc),
   };
 }
 function direct(skip = false) {
   if (!tour || !connected) return;
-  show(tour.pick(games, now(), picture(), skip));
+  const view = picture(), id = tour.pick(games, now(), view, skip);
+  show(id, !!(view.stalled && screen && channel === id && !startedViewer(screen)));
 }
 function pin() {
   if (!screen) return;
