@@ -32,7 +32,8 @@ import { Coach } from "./coach.ts";
 import { FINALE, UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
 import { builds, cap, cycle, digits, firstOrders, initialShare, keyGuide } from "./commands.ts";
 import { badge, destinations, fleet, fleetMarks } from "./fleets.ts";
-import { dangers, score, withOrders } from "./destinations.ts";
+import { fightWords } from "./aim.ts";
+import { dangers, withOrders } from "./destinations.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { bellClock } from "./boarding.ts";
 import { Flight } from "./flight.ts";
@@ -534,10 +535,10 @@ function drawLabels(dt: number): void {
     }
     // From far a planet says what you play there and how many fleets it has. The rest is for the one you point at, and for close by.
     const open = near?.has(i) ?? false, busy = (stage === "bell" || stage === "play") && w.host === i, chosen = mine.planet === i && stage === "choose", go = stage === "choose" ? 0 : count(seen!.choices, i), here = fleets(i), own = p.owner >= 0 ? all[p.owner] : "", asked = selected === i || hover === i, more = asked || !away, named = !tight || open || asked || chosen || busy;
-      const guest = !w.rules.economy || p.owner >= 0 ? "" : p.hidden ? "eye" : p.guest === "natives" ? "heart" : p.guest ? "shield" : "", comet = w.comet === i && stage === "choose", risk = !!exposed?.has(i), bare = risk && !chosen && !here.some(([k]) => k === s), fight = fought.find((x) => x.planet === i), told = fight ? score(fight, who) : null, along = chosen && p.owner !== s ? here.find(([k]) => k === s)?.[1] ?? 0 : 0, to = p.owner === s ? "you stay here" : `you go here${along ? ` with ${along}` : ""}`;
+      const guest = !w.rules.economy || p.owner >= 0 ? "" : p.hidden ? "eye" : p.guest === "natives" ? "heart" : p.guest ? "shield" : "", comet = w.comet === i && stage === "choose", risk = !!exposed?.has(i), bare = risk && !chosen && !here.some(([k]) => k === s), fight = fought.find((x) => x.planet === i), told = fight ? fightWords(fight, s, who).sum : "", along = chosen && p.owner !== s ? here.find(([k]) => k === s)?.[1] ?? 0 : 0, to = p.owner === s ? "you stay here" : `you go here${along ? ` with ${along}` : ""}`;
     add(i, { id: `p${i}`, key: JSON.stringify([big || p.game, go, p.dark, chosen, own, here, more, named, guest, comet, p.find, risk, bare, told]), keep: chosen, cls: `${near && !open && p.owner !== s && !asked ? "far" : ""}${open ? " open" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}${asked ? " asked" : ""}`, rank: (busy ? 50 : 0) + (chosen ? 200 : 0) + (told ? 15 : 0) + (asked ? 70 : 0) + (open ? 20 : 0) + (p.owner === s ? 12 : 0) + go, build: () => {
       const name = el("b", { className: own ? "own" : "" }, planetName(i)); if (own) name.style.setProperty("--own", own);
-      return [...(p.dark ? [] : [gameIcon(big || p.game)]), ...(named ? [name] : []), ...(more && w.rules.economy ? [el("span", { className: "res" }, icon(p.kind), ...(p.find ? [icon(FIND_ICONS[p.find])] : []))] : []), ...(guest && (more || open || guest !== "eye") ? [icon(guest)] : []), ...(comet ? [icon("comet")] : []), ...ships(along ? here.filter(([k]) => k !== s) : here, -1, p.owner), ...(risk ? [icon("swords")] : []), ...(p.dark && named ? [el("em", {}, "closed")] : []), ...(chosen ? [el("em", { className: "going" }, to)] : bare && named && (asked || !told) ? [el("em", { className: "risky" }, asked || !tight ? "Can be attacked" : "No guards")] : []), ...(told ? [el("em", { className: "told" }, `${told.left} ${told.a} : ${told.b} ${told.right}`)] : []), ...(go && stage !== "result" ? [el("em", {}, `${go} ${go === 1 ? "goes" : "go"} here`)] : [])];
+      return [...(p.dark ? [] : [gameIcon(big || p.game)]), ...(named ? [name] : []), ...(more && w.rules.economy ? [el("span", { className: "res" }, icon(p.kind), ...(p.find ? [icon(FIND_ICONS[p.find])] : []))] : []), ...(guest && (more || open || guest !== "eye") ? [icon(guest)] : []), ...(comet ? [icon("comet")] : []), ...ships(along ? here.filter(([k]) => k !== s) : here, -1, p.owner), ...(risk ? [icon("swords")] : []), ...(p.dark && named ? [el("em", {}, "closed")] : []), ...(chosen ? [el("em", { className: "going" }, to)] : bare && named && (asked || !told) ? [el("em", { className: "risky" }, asked || !tight ? "Can be attacked" : "No guards")] : []), ...(told ? [el("em", { className: "told" }, told)] : []), ...(go && stage !== "result" ? [el("em", {}, `${go} ${go === 1 ? "goes" : "go"} here`)] : [])];
     } });
   });
   w.sides.forEach((x, i) => {
@@ -841,7 +842,6 @@ function frame(now: number): void {
   }
   if (stage !== "choose") opening.stop(); else opening.update(dt);
   bell.update(dt, !round.visiting && !flight.moving);
-  if (seen && (stage === "play" || stage === "bell") && dirty) reveal.note(seen);
   if (seen && reveal.running) {
     reveal.wait = flight.moving || !!round.frame;
     if (reveal.update(view, { color: (k) => colors()[k], name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), head: headOf }, dt)) { dirty = true; fitKey = ""; }

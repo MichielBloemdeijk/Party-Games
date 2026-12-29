@@ -3,7 +3,8 @@ import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { place } from "../../../core/client/story.ts";
 import { PATIENT } from "../../../core/shared/long.ts";
 import { WHY } from "../../../core/shared/ship.ts";
-import { dangers, made, outlook, score, summary, takes, withOrders, type Outlook } from "./destinations.ts";
+import { dangers, made, outlook, summary, takes, withOrders, type Outlook } from "./destinations.ts";
+import { fightWords } from "./aim.ts";
 import type { Campaign, Side } from "../campaign.ts";
 import { EVENTS, GUESTS, HONOURS, LEADERS, PLANS, WONDERS, fleetName, sectorName, type Plan, type Title } from "../deck.ts";
 import { builds, cap, tagged } from "./commands.ts";
@@ -288,9 +289,7 @@ export class WarHud {
       const tour = seen.homes && side >= 0 && !n.watch ? [el("p", { className: "note" }, "Tap a friend’s home to visit them.")] : [];
       if (stage === "bell" || stage === "play") {
         const r = seen.round; if (!r) return [];
-        const at = new Map<number, string[]>(); for (const [id, k] of Object.entries(seen.choices)) at.set(k, [...(at.get(k) ?? []), id]);
-        const details = [el("div", { className: "battle-head" }, gameIcon(r.game), el("div", {}, el("small", {}, front ? "The next game" : `The battle of ${planetName(host)}`), el("b", {}, gameName(r.game)))), ...(r.laws.length ? laws(front ? [] : war.planets[host].laws) : []), ...(front ? [el("p", {}, "The best third gets crowns and 8 extra darts. Without planets, the top half lands again with new units.")]
-          : [...[...at].sort((q, w) => w[1].length - q[1].length).map(([k, ids]) => el("div", { className: "row went" }, el("b", {}, planetName(k)), ...ids.map(who)))])];
+        const details = [el("div", { className: "battle-head" }, gameIcon(r.game), el("div", {}, el("small", {}, "The next game"), el("b", {}, gameName(r.game)))), ...(r.laws.length ? laws(front ? [] : war.planets[host].laws) : []), ...(front ? [el("p", {}, "The best third gets crowns and 8 extra darts. Without planets, the top half lands again with new units.")] : [])];
         return late ? recap(details) : details;
       }
       if (stage === "result") return recap(eco ? report(x) : [el("div", { className: "places" }, ...seen.last!.places.slice(0, 16).sort((q, w) => q.place - w.place).map((q) => el("div", { className: q.id === me ? "me" : "" }, el("b", {}, place(q.place)), who(q.id)))),
@@ -348,8 +347,8 @@ export class WarHud {
       const out: Node[] = [head];
 
       // ---- the one thing to understand: your Power against its Defence
-      const fight = war.fights?.find((f) => f.planet === i), told = fight && score(fight, name);
-      if (told) out.push(el("div", { className: "told" }, el("b", {}, "Last turn ", el("span", {}, `${told.left} ${told.a} : ${told.b} ${told.right}`)), el("small", {}, told.why)));
+      const fight = war.fights?.find((f) => f.planet === i), told = fight && fightWords(fight, side, name);
+      if (told?.sum) out.push(el("div", { className: "told" }, el("b", {}, "Last turn ", el("span", {}, told.sum)), el("small", {}, `${told.reason} ${told.parts}`)));
       if (here) out.push(el("div", { className: "chosen" }, icon("check"), going(i)));
       const force = (who: Node | string, big: string, small: Node | string, color: string, className = "") => { const e = el("div", { className: `force ${className}` }, el("h4", {}, who), el("b", {}, big), el("small", {}, small)); e.style.setProperty("--who", color); return e; };
       const say = (...text: (Node | string)[]) => el("p", { className: "say" }, ...text), peace = taken && war.mood === "peace";
@@ -364,7 +363,7 @@ export class WarHud {
         else {
           const joins = S.fleets.length, power = force("You", `+${o.power.n}`, made(o.power) || (joins ? "No fleets yet" : "No fleets"), mineColor);
           out.push(el("div", { className: "powers" }, power, o.kind === "unknown" ? force("Defence", "?", "Nobody knows", "#7d8bc4") : o.kind === "free" ? force("Defence", "0", "Nobody lives here", "#7d8bc4") : force(taken ? el("span", {}, "Defence", el("i", {}, ` of ${foe}`)) : "Defence", String(o.defence.n), made(o.defence) || "Nothing", taken ? n.colors[p.owner] : "#ff9d5c")),
-            say("You also get 1 Power for everybody you beat.", ...(o.kind === "unknown" ? [] : [el("b", { className: "goal" }, icon("target"), takes(o))]), ...(taken && !war.sides[p.owner].away ? [el("small", {}, `More if ${foe} ${many(p.owner) ? "are" : "is"} there and ${many(p.owner) ? "do" : "does"} better.`)] : [])));
+            say("You also get 1 Power for everybody you beat.", ...(o.kind === "unknown" ? [] : [el("b", { className: "goal" }, icon("target"), takes(o))]), ...(taken && !war.sides[p.owner].away ? [el("small", {}, `Harder if ${foe} ${many(p.owner) ? "are" : "is"} there and ${many(p.owner) ? "do" : "does"} better.`)] : [])));
         }
         if (n.mine.plan === "dayoff") out.push(say(el("b", {}, "Day Off."), " You count as not being here. Only your guards do."));
       } else if ((choosing && !can) || p.dark) out.push(say(p.dark ? "Closed this turn, because everybody just fought here." : c.cradled(i) ? "Safe in the first chapter." : taken && war.sides[p.owner].safe ? `${verb(p.owner, "is", "are")} away, so nobody can attack this.` : p.shield ? "Defended last turn, so nobody can attack it now." : "Too far away. You can go to planets next to yours."));

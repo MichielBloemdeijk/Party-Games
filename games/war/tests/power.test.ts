@@ -174,7 +174,7 @@ test("a war from before Power and Defence goes on, with the new numbers and with
   old.planets[0].owner = 0; old.planets[1].owner = old.planets[2].owner = 1; Object.assign(old.sides[0], { claim: 1, fleets: [0, -1, -1], orders: [2, 1, 0], crew: [1, 2, 3].map((name) => ({ name, xp: 0 })) }); old.choices = { ann: 1 };
   old.aims = [{ side: 0, planet: 1, place: 3, need: 2, how: "lost", by: 1, plus: { n: 2.5, from: ["fleet", "claim"] }, over: { n: -1.25, from: ["size"] } }];
   const d = new Campaign(rngFrom(1), old), x = d.state.sides[0];
-  expect([x.orders, "claim" in x, "stretch" in d.state.rules, "claim" in d.state.rules, "calm" in d.state.rules, d.state.rules.escort]).toEqual([[0, 1, 0], false, false, false, false, { learn: [1, 3, 6] }]);
+  expect("aims" in d.state).toBe(false); expect([x.orders, "claim" in x, "stretch" in d.state.rules, "claim" in d.state.rules, "calm" in d.state.rules, d.state.rules.escort]).toEqual([[0, 1, 0], false, false, false, false, { learn: [1, 3, 6] }]);
   expect([d.power(0, 1).n, d.defence(0).n]).toEqual([1, 2]);
   expect(turn(d, { ann: 1 }, ["ann", "bob", "cat", "dan"]).find((f) => f.planet === 1)).toMatchObject({ from: 1, to: 0 });
   for (let i = 0; i < 30 && d.state.phase !== "finale"; i++) { if (d.state.phase === "twist") d.pickTwist(d.state.chooser, d.state.offer[0]); turn(d, {}, ["ann", "bob", "cat", "dan"]); }

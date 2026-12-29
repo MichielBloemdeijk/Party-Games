@@ -104,7 +104,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/hulls.ts`, `client/armada.ts` | The shapes of the ships, and how fleets fly, jump and fight |
 | `client/film.ts` | The last step of the picture: glow without flashes, and colours |
 | `client/bell.ts`, `client/intro.ts` | The bell, and the first time: three drawings and the flight to your home |
-| `client/aim.ts`, `client/goal.ts` | What you need to win your planet, in words, and the small sign on top of a game |
+| `client/aim.ts`, `client/goal.ts` | How a fight went, in words, and the small sign on top of a game. Everything that tells about a fight uses `fightWords` |
 | `client/ceremony.ts` | The end of a chapter: stars that pour in, places that change, and the crown after the last one |
 | `client/phone.css` | What makes room on a small screen. Comes after all other styles |
 | `client/labels.ts`, `client/fly.css` | Names on the map that never overlap, and how flying looks |
@@ -144,20 +144,22 @@ Everything happens at the same time and in secret, until the bell. The big butto
 
 **The clock.** Playing with bots only? Then there is no clock at all, results stay until you tap **Go on**, and an open menu stops the war. With more people a small clock at the top shows how long the turn still takes, and it stands out in the last twenty seconds. Whoever did not choose by then goes where they were heading or stays home. The times are in `world` in `spec.ts`.
 
-1. Tap a planet with four arrows around it, or tap **Choose a planet** to compare the games, current income and places you need. Tap a row to inspect that planet. The targets include your fleet orders. Other players can still send guards, and unexplored planets can surprise you. A white ring shows what you are looking at. Gold marks your pick. Tap **Attack**, **Go here** or **Defend it** to go there yourself. Tap **Compare planets** on your pick to look again.
-2. Pick a **plan** for the game, if you like. They are in a window of their own, as five cards. A plan is secret until the bell.
+1. Tap a planet with four arrows around it, or tap **Choose a planet** to compare the games, the income and your Power against each Defence. The window of a planet shows both numbers next to each other, and which place takes it. Tap **Attack**, **Go here** or **Stay and defend**. Other players can still send guards, and unexplored planets can surprise you.
+   A red ring with small swords marks a planet of yours that somebody can reach. It says what is possible, not what others chose.
+2. The same window then has your fleets: take some along, or tap a planet of your own and leave guards there. **Other planet** lets you choose again.
+   **Secret bet** is a bet on yourself for this turn, if you like. Nobody sees it until the result.
    - **Big Mouth:** say you end in the top third. Right brings four of everything, wrong costs two of everything.
    - **Grudge:** end above one person and take from them, or give it to them. The leader at the bell has the most to lose.
    - **Take Notes:** end better than you usually do for eight science. Otherwise you get two.
    - **All In:** pay four energy. Take a planet from somebody, or be there and hold yours when somebody attacks, for a star at once.
    - **Day Off:** get two of each resource, or four in the top half. You take and defend no planets yourself. Your guards do.
-3. Send your fleets, build, learn or make a deal. See [Resources](#resources).
+3. Build, learn or make a deal, see [Resources](#resources). Then **End turn** says in one line what you do, and which of your planets have no guards.
 4. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
 5. The finishing order settles all planets, with **Power** against **Defence**. See [Who gets a planet](#who-gets-a-planet). Whoever stayed at a planet that nobody attacked works there, and earns more with a better place.
-   Before the round everybody sees what it is about for them, such as "Take Mopsy!", and what they need for it. Fleets, technologies and leaders are counted in, so you can end below somebody and still win the planet.
+   At the bell you see your own fights first: where you attack, and who comes for a planet of yours with how many fleets. Before the round you read what it is about for you, such as "Take Mopsy! Beat Defence 3", and a small sign keeps both numbers in sight while you play.
    In a quick war, whoever stayed at a planet that was attacked and kept it gets two stars, and more in the second chapter.
    If an attack fails, you learn from it: two science.
-   Whoever wins the round gets half a star on top. Then the map shows what changed: everything small at once, the three planets that people fought about most one by one, and at the end your own home. Tap to go faster. After that the result shows your place, what you got and what happened in the galaxy.
+   Whoever wins the round gets half a star on top. Then you see your own fights, one by one: both numbers count up, and one line says what decided it. After that the map shows the rest. Tap to go faster. The report has the same for every fight of yours, with the fleets you lost, then what you got and what happened in the galaxy. The numbers stay on the map until you choose again.
 6. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
 
 Some turns bring more. On the second and fifth turn of a chapter something happens to everybody, with a choice of two. On the third there is a **vote**, in which whoever is last at the bell counts double. On the fourth a **comet** comes down close to whoever is last, and whoever wins there gets a star. Votes start in the second chapter.

@@ -42,7 +42,6 @@ export class Reveal {
   get running(): boolean { return this.at >= 0; }
   private get time() { return TIME[this.parts[this.at].k]; }
   /** Nothing is kept from before a round any more: a fight brings all its own numbers. */
-  note(_: Seen): void { /* main.ts still calls this */ }
   start(seen: Seen, me: string): void {
     this.seen = seen; this.at = -1;
     const side = seen.war.sides.findIndex((s) => s.people.includes(me)), own = fightsOf(seen, side, me), rest = elsewhere(seen, own.map((f) => f.planet)), name = (k: number) => (k === side ? "You" : seen.war.sides[k].people.map((id) => seen.people[id]?.name ?? "").join(" and "));

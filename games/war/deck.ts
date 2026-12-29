@@ -1,5 +1,3 @@
-import type { Plus } from "./campaign.ts";
-import { REASONS } from "./fight.ts";
 import type { Kind } from "./map.ts";
 
 /** Everything you can pick, meet or build in a war: only names, texts and amounts. What they do is in campaign.ts. Every picture has the same name as what is here. */
@@ -151,5 +149,3 @@ export const FLEET_NAMES = ["Soggy Biscuits", "Team Pyjama", "Flying Forks", "An
 export const fleetName = (n: number): string => FLEET_NAMES[n % FLEET_NAMES.length];
 export const RANKS = ["Rookies", "Veterans", "Heroes", "Legends"] as const;
 
-/** Goes away with the old screens: "+2 places: fleet and leader". */
-export const plusText = ({ n, from }: Plus): string => `${n > 0 ? "+" : "−"}${Math.abs(n)} ${Math.abs(n) === 1 ? "place" : "places"}${from.length ? `: ${from.map((b) => REASONS[b][0]).join(from.length > 2 ? ", " : " and ")}` : ""}`;

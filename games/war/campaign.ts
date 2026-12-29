@@ -48,10 +48,6 @@ export interface Side {
 }
 /** Where the stars of a chapter came from, for the show at the end of it. `per` is how much one star was worth. */
 export interface Tally { chapter: number; per: number; sides: { before: number; gain: number; from: [Source, number][] }[] }
-/** Goes away with the old screens, which can read `fights`. How it went for one side at one planet. `need` is the place they had to reach, and `by` who has it now or who came for it. */
-export interface Aim { side: number; planet: number; place: number; need: number; how: "won" | "lost" | "held" | "fell" | "calm"; by: number; /** Places that they counted better, or worse, and what gave them that. */ plus?: Plus; /** The same for whoever has it now or came for it. */ over?: Plus }
-/** Goes away with the old screens: how many places better or worse a side counts, and why. */
-export interface Plus { n: number; from: Reason[] }
 export type Phase = "twist" | "choose" | "play" | "finale" | "over";
 export interface WarState {
   rules: WarRules; phase: Phase; chapter: number; turn: number;
@@ -82,7 +78,7 @@ export interface WarState {
   /** What the last turn brought, for everybody to see. */
   news: News[];
   /** The same as `fights` for the old screens, and what the last chapter paid. */
-  aims?: Aim[]; tally?: Tally;
+  tally?: Tally;
   /** Every planet that somebody came for in the last turn. */
   fights?: Fight[];
 }
@@ -133,6 +129,7 @@ export class Campaign {
     for (const k of ["stretch", "claim", "calm"]) delete (rules as unknown as Numbers)[k];
     rules.escort = { learn };
     for (const x of sides) delete (x as unknown as Numbers).claim;
+    delete (this.state as unknown as Numbers).aims;
     this.recall();
   }
 
@@ -683,7 +680,7 @@ export class Campaign {
     /** The best place of a side in the game itself, without any help. Somebody who did not play comes after everybody. */
     const raw = s.sides.map((_, i) => Math.min(count + 1, ...Object.keys(places).filter((id) => this.sideOf(id) === i).map((id) => places[id])));
     /** Who took a planet from somebody, or was there and held one. */
-    const fought = new Set<number>(), refund = new Set<number>(), aims = this.oldAims(fights, places, count);
+    const fought = new Set<number>(), refund = new Set<number>();
     if (roundPrize && count) raw.forEach((place, i) => { if (place === 1) s.sides[i].stars += roundPrize; });
     const learned = (side: number, planet: number) => { for (const k of along(side, planet)) { const c = s.sides[side].crew[k]; if (c) this.train(side, c); } };
     for (const p of s.planets) { p.dark = false; p.shield = false; }
@@ -691,7 +688,6 @@ export class Campaign {
     for (const i of new Set(Object.values(s.choices))) {
       const p = s.planets[i], here = Object.keys(s.choices).filter((id) => s.choices[id] === i && this.goes(this.sideOf(id), i)), best = Math.min(...here.map((id) => places[id] ?? count + 1));
       if (!here.length || fights.some((f) => f.planet === i)) continue;
-      aims.push({ side: p.owner, planet: i, place: best, need: 0, how: "calm", by: p.owner });
       if (economy && best <= count) { const w = s.rules.work, n = Math.min(w.most, w.least + count - best) * (p.kind === s.boom ? 2 : 1); this.add(p.owner, { [p.kind]: n }); s.news.push({ k: "work", side: p.owner, planet: i, n }); }
     }
     for (const { planet: i, from, to, guest, raids, home } of fights) {
@@ -770,7 +766,7 @@ export class Campaign {
       this.decide(raw, lead);
       this.countTitles();
     }
-    s.choices = {}; s.fights = fights; s.aims = aims;
+    s.choices = {}; s.fights = fights;
     if (s.turn < s.rules.turns) { s.turn++; s.phase = "choose"; this.beginTurn(); } else this.endChapter();
     return falls;
   }
@@ -836,22 +832,7 @@ export class Campaign {
     return trim(this.walls(planet), this.most(side, n)).reduce((a, p) => a + p.n, 0) - Math.max(0, this.owned(side).length - s.rules.spread.free) * s.rules.spread.each;
   }
   /** The place somebody has to reach in the game itself to win a planet, as long as nobody else there does better. 0 when that is impossible. */
-  needs(side: number, planet: number, count: number, _wall?: boolean): number { const p = this.state.planets[planet]; return p.owner < 0 && !p.guest ? count : Math.max(0, Math.min(count, this.topOf(planet, count) + this.powerOf(side, planet, count).n)); }
-  /** Goes away with the old screens: `bonus` with the reasons. */
-  plus(side: number, planet: number): Plus { const own = this.state.planets[planet].owner === side, n = this.bonus(side, planet), parts = own ? this.defence(planet).parts.filter((p) => p.why !== "base") : this.power(side, planet).parts; return { n, from: parts.filter((p) => p.n * n > 0).map((p) => p.why) }; }
-  /** Goes away with the old screens: `top` of the sign, for one side. */
-  limit(side: number, planet: number, count: number, _wall?: boolean): number { const p = this.state.planets[planet]; return p.owner === side || (p.owner < 0 && !p.guest) ? 1e3 : this.topOf(planet, count); }
-  /** Goes away with the old screens: if the owner of a planet looks after it this turn. */
-  walled(i: number): boolean { const o = this.state.planets[i].owner; return o >= 0 && (this.state.sides[o].orders.includes(i) || this.goes(o, i)); }
-  /** Goes away with the old screens: the fights as they knew them. */
-  private oldAims(fights: Fight[], places: Record<string, number>, count: number): Aim[] {
-    return fights.flatMap((f): Aim[] => {
-      const why = (o: number, foe: number) => { const a = o >= 0 ? this.plus(o, f.planet) : undefined, b = foe >= 0 ? this.plus(foe, f.planet) : undefined; return { ...(a?.n && { plus: a }), ...(b?.n && { over: b }) }; }, free = f.from < 0 && !f.guest;
-      const all = f.raids.map((r): Aim => ({ side: r.side, planet: f.planet, place: r.id ? r.place : count + 1, need: free ? count : Math.max(0, Math.min(count, count - 1 - f.defence.n + this.power(r.side, f.planet).n)), how: f.to === r.side ? "won" : "lost", by: f.to, ...why(r.side, f.to === r.side ? f.from : f.to) }));
-      const by = f.to === f.from ? f.raids[0].side : f.to;
-      return f.from < 0 ? all : [...all, { side: f.from, planet: f.planet, place: f.home ? places[f.home] ?? count + 1 : 0, need: 0, how: f.to === f.from ? "held" : "fell", by, ...why(f.from, by) }];
-    });
-  }
+  needs(side: number, planet: number, count: number): number { const p = this.state.planets[planet]; return p.owner < 0 && !p.guest ? count : Math.max(0, Math.min(count, this.topOf(planet, count) + this.powerOf(side, planet, count).n)); }
   /** A good neighbour attacked nobody in this chapter. Everybody likes them, so all their planets are harder to take. */
   calm(side: number): boolean { const s = this.state; return s.rules.economy && !!s.sides[side] && !s.sides[side].raids && (s.turn > 1 || s.chapter > 1); }
   /** The war as one side knows it before the bell: where the fleets of others stand, not where they go. */

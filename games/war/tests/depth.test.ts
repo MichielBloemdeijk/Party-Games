@@ -143,8 +143,8 @@ describe("a plan for whoever would rather not fight", () => {
     rich(c); expect(c.palace(0)).toBe(false); expect(c.income(0)).toBe(before + 5);
   });
   test("a good neighbour is harder to attack, until they attack somebody", () => {
-    const c = start(); c.state.turn = 2; c.state.planets[4].owner = 1; const near = c.limit(0, 4, 8, false);
-    c.state.sides[1].raids = 1; expect(c.limit(0, 4, 8, false)).toBe(near + 1);
+    const c = start(); c.state.turn = 2; c.state.planets[4].owner = 1; const near = c.needs(0, 4, 8);
+    c.state.sides[1].raids = 1; expect(c.needs(0, 4, 8)).toBe(near + 1);
   });
   test("every quiet chapter in a row is worth more", () => {
     const c = start(), peace = () => Object.fromEntries(c.sources(0)).peace; c.state.planets[0].owner = 0;
@@ -196,15 +196,14 @@ describe("the first turns and the result", () => {
     const c = start(); c.state.planets[4].owner = 1; c.state.sides[1].raids = 1; c.state.sides[0].orders[0] = 4; const name = c.state.sides[0].crew[0].name;
     turn(c, { ann: 4, bob: 4, cat: 2, dan: 3 }, ["bob", "cat", "dan", "ann"]);
     expect(c.state.fights).toContainEqual({ planet: 4, from: 1, to: 1, guest: "", home: "bob", place: 1, defence: { n: 3, parts: [{ why: "beaten", n: 3 }] }, raids: [{ side: 0, id: "ann", place: 4, power: { n: 1, parts: [{ why: "beaten", n: 0 }, { why: "fleets", n: 1 }] }, sunk: [name] }], sunk: [] });
-    expect(c.state.aims).toContainEqual(expect.objectContaining({ side: 0, planet: 4, place: 4, how: "lost", by: 1 })); expect(c.state.aims).toContainEqual(expect.objectContaining({ side: 1, planet: 4, how: "held", by: 0 }));
     expect(c.state.news).toContainEqual({ k: "sunk", side: 0, planet: 4, names: [name] }); expect(c.state.news).toContainEqual({ k: "lesson", side: 0, planet: 4, n: 2 });
   });
   test("the place you need is exactly the place that wins", () => {
     for (let place = 1; place <= 8; place++) for (const fleet of [false, true]) {
       const all = ["ann", "bob", "cat", "dan", "eve", "fay", "gus", "hal"], c = Campaign.start(rngFrom(5), all.map((p) => [p])); for (const p of c.state.planets) { p.guest = ""; p.owner = -1; delete p.cradle; } for (const x of c.state.sides) x.leaders = [];
       c.state.planets[9].owner = 1; if (fleet) c.fly(0, 0, 9) || c.state.sides[0].orders.fill(9, 0, 1);
-      const order = all.slice(1); order.splice(place - 1, 0, "ann"); turn(c, Object.fromEntries(all.map((p, i) => [p, i ? i : 9])), order);
-      const aim = c.state.aims!.find((a) => a.side === 0)!; expect(aim.how, `${place} ${fleet} ${aim.need}`).toBe(place <= aim.need ? "won" : "lost");
+      const order = all.slice(1); order.splice(place - 1, 0, "ann"); const need = c.needs(0, 9, 8); turn(c, Object.fromEntries(all.map((p, i) => [p, i ? i : 9])), order);
+      expect(c.state.planets[9].owner === 0, `${place} ${fleet} ${need}`).toBe(place <= need);
     }
   });
   test("the end of a chapter adds up", () => {

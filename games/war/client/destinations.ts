@@ -1,8 +1,9 @@
 import { place } from "../../../core/client/story.ts";
 import { Campaign } from "../campaign.ts";
-import { REASONS, type Fight, type Force } from "../fight.ts";
+import type { Force } from "../fight.ts";
 import type { Mine, Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
+import { partWords } from "./aim.ts";
 
 // What a planet asks of you, in words and numbers. All of it comes from the rules, and nothing is decided here.
 
@@ -29,8 +30,8 @@ export function outlook(c: Campaign, side: number, i: number): Outlook {
 /** The plain target below the two numbers. */
 export const takes = (o: Outlook): string => o.kind === "free" ? "The highest Power gets it"
   : o.place < 1 ? "Too strong now. Bring more fleets" : o.place >= o.crowd ? "Even last place takes it" : o.place === 1 ? "Only 1st takes it" : `${place(o.place)} or better takes it`;
-/** Everything a number is made of: "3 planet, 2 guards". */
-export const made = (f: Force): string => f.parts.filter((p) => p.n).map(({ why, n }) => (n < 0 ? `${REASONS[why][1]} ${n}` : `${n} ${REASONS[why][n === 1 ? 0 : 1]}`)).join(", ");
+/** Everything a number is made of: "planet 3, 2 guards". */
+export const made = (f: Force, guest = ""): string => f.parts.filter((p) => p.n).map((p) => partWords(p, guest)).join(", ");
 
 /** One line for lists. The number of people playing is part of the rules now. */
 export function target(c: Campaign, side: number, i: number, _count?: number): string {
@@ -56,17 +57,8 @@ const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.
 /** Your whole turn in one line, and which planets nobody looks after. */
 export function summary(c: Campaign, side: number, to: number, danger: Map<number, number[]>): { does: string; warns: string } {
   const { planets, sides } = c.state, at = (i: number) => sides[side].orders.filter((o) => o === i).length, own = to >= 0 && planets[to].owner === side, n = to < 0 ? 0 : at(to);
-  const does = to < 0 ? [] : [`${own ? c.cradled(to) ? "Stay on" : "Defend" : planets[to].owner >= 0 ? "Attack" : "Go to"} ${planetName(to)}${n ? ` with ${n}` : ""}.`], posts = c.owned(side).filter((i) => i !== to && at(i));
-  if (posts.length > 2) does.push(`${posts.reduce((k, i) => k + at(i), 0)} guard ${posts.length} planets.`); else for (const i of posts) does.push(`${at(i)} ${at(i) === 1 ? "guards" : "guard"} ${planetName(i)}.`);
+  const does = to < 0 ? [] : [`${own ? c.cradled(to) ? "Stay on" : "Defend" : planets[to].owner >= 0 ? "Attack" : "Go to"} ${planetName(to)}${n ? ` with ${n} ${n === 1 ? "fleet" : "fleets"}` : ""}.`], posts = c.owned(side).filter((i) => i !== to && at(i));
+  if (posts.length > 2) does.push(`Guards on ${posts.length} planets.`); else if (posts.length) does.push(`Guards: ${posts.map((i) => `${planetName(i)} ${at(i)}`).join(", ")}.`);
   const bare = [...danger.keys()].filter((i) => i !== to && !at(i));
   return { does: does.join(" "), warns: !bare.length ? "" : bare.length > 2 ? `${bare.length} planets have no guards` : `${list(bare.map(planetName))} ${bare.length === 1 ? "has" : "have"} no guards` };
-}
-
-/** How a fight ended, for the map and for the window of the planet. Null when nobody was in the way. */
-export function score(f: Fight, name: (side: number) => string): { left: string; a: number; b: number; right: string; why: string } | null {
-  const [first, second] = f.raids, held = f.from >= 0 || !!f.guest;
-  if (!first || (!held && !second)) return null;
-  const low = (s: string) => (s === "You" ? "you" : s), right = held ? (f.from >= 0 ? name(f.from) : "defenders") : name(second.side), other = held ? f.defence : second.power;
-  const end = f.tie === "owner" ? "A tie, so the owner keeps it." : f.tie === "small" ? "A tie, so the smaller empire gets it." : "";
-  return { left: name(first.side), a: first.power.n, b: other.n, right: low(right), why: [`${name(first.side)}: ${made(first.power) || "nothing"}.`, `${right[0].toUpperCase()}${right.slice(1)}: ${made(other) || "nothing"}.`, end].filter(Boolean).join(" ") };
 }
