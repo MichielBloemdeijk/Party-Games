@@ -153,7 +153,11 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   // ---- turning
   const inside = p.drift ? clamp((p.steer * p.drift + 1) / 2, 0, 1) : 0, holds = q.closed ? bank(q, i) : 1;
   let yaw: number;
-  if (p.drift) yaw = p.drift * ((R.driftGrip * C.grip * holds) / Math.max(12, v)) * (R.driftWide + (1 - R.driftWide) * inside);
+  if (p.drift) {
+    // Slowly it would turn on the spot, so then it goes no faster than the wheels do.
+    yaw = p.drift * Math.min(R.turnMost, (R.driftGrip * C.grip * holds) / Math.max(12, v)) * (R.driftWide + (1 - R.driftWide) * inside);
+    if (cmd.help) yaw *= clamp((R.driftFar - turn(p.aim - spot(q, p.s + v * 0.35, far).a) * p.drift) * 4, 0, 1);
+  }
   else yaw = p.steer * Math.min(R.turnMost, (R.grip * C.grip * holds * (cmd.brake ? 1.12 : 1)) / Math.max(1, v)) * Math.min(1, v / 7);
   if (spinning) yaw = 0;
   if (flying) yaw *= R.airSteer;
@@ -275,12 +279,12 @@ function edge(p: Car, t: Track, q: Path, R: Drive, dt: number, happened?: (h: Ha
   p.x -= nx * over; p.y -= ny * over; p.lat = sign * most;
   if (into <= 0) return;
   // Leaning on a wall is never the fast way round.
-  const v = speedOf(p), rub = Math.max(0, 1 - (R.wallRub * dt) / Math.max(12, v)); p.vx *= rub; p.vy *= rub;
+  const v = speedOf(p), least = Math.min(v, R.wallLeast), rub = v > least ? Math.max(0, 1 - (R.wallRub * dt) / v) : 1; p.vx *= rub; p.vy *= rub;
   const hard = into / Math.max(1, v), tx = Math.cos(w.a), ty = Math.sin(w.a);
   let go = p.vx * tx + p.vy * ty;
   // Almost straight into it: go on along the road and not back.
   if (Math.abs(go) < 0.25 * v) go = 0.25 * v;
-  go = Math.sign(go) * Math.max(Math.abs(go) * (1 - R.wallSlow * hard ** 1.25), v > 14 ? v * R.wallKeep : 0);
+  go = Math.sign(go) * Math.max(Math.abs(go) * (1 - R.wallSlow * hard ** 1.25), v * R.wallKeep, Math.min(least, 0.96 * v));
   p.vx = tx * go - nx * into * 0.12; p.vy = ty * go - ny * into * 0.12;
   const to = go >= 0 ? w.a : w.a + Math.PI, off = turn(to - sign * 0.03 - p.aim);
   // Only when the nose points into the wall, and not when the tail touches it.

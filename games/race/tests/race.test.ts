@@ -99,6 +99,14 @@ describe("the car", () => {
     for (let t = 0; t < 2; t += DT) { c.run(DT); least = Math.min(least, speedOf(c.p)); }
     expect(c.heard.some((h) => h.k === "wall")).toBe(true); expect(least).toBeGreaterThan(14); expect(least).toBeLessThan(30);
   });
+  test("whoever keeps leaning on a wall, or holds the drift key when slow, still gets on", () => {
+    // Slow, next to a wall, in the long bend of the funfair: with every wrong key held down.
+    for (const help of [true, false]) for (const steer of [-0.8, -1]) for (const drift of [true, false]) for (const lat of [8, -8]) {
+      const c = car("funfair", 400, lat, 12); let most = 0; c.open();
+      for (let t = 0; t < 5; t += DT) { c.run(DT, { steer, drift, help }); if (t > 1) most = Math.max(most, 20 - speedOf(c.p)); }
+      expect(most, `${help} ${steer} ${drift} ${lat}`).toBeLessThan(1);
+    }
+  });
   test("the push after a drift is also felt while you boost", () => {
     const top = (kick: number) => { const c = car("canyon", 0, 0, 50); c.open(); c.p.power = 100; c.p.kick = kick; c.run(0.8, { boost: true, help: true }); return speedOf(c.p); };
     expect(top(1)).toBeGreaterThan(top(0) + 1.5);

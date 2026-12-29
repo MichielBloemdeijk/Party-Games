@@ -47,6 +47,7 @@ export const SPEC = {
     airSteer: num(0.45, 0, 1, "Steering in the air"),
 
     driftGrip: num(56, 10, 120, "The tightest that a drift goes, like grip"),
+    driftFar: num(0.95, 0.2, 3, "With the help on: a drift never turns you further away from the road than this, in radians"),
     driftWide: num(0.3, 0, 1, "The widest that a drift goes, as a part of that"),
     driftHold: num(3.7, 0.5, 20, "Lower = the tail comes out further"),
     driftKeep: num(0.93, 0, 1, "How much speed you keep in a drift"),
@@ -93,6 +94,7 @@ export const SPEC = {
     wallSlow: num(0.75, 0, 1, "How much a wall slows you down when you hit it straight on"),
     wallKeep: num(0.4, 0, 1, "The part of your speed that is always left after a wall"),
     wallRub: num(16, 0, 100, "Speed that you lose per second while you touch a wall"),
+    wallLeast: num(27, 0, 60, "A wall never makes you slower than this, also when you keep leaning on it"),
     wallTurn: num(0.55, 0, 1, "How much a wall turns you along"),
     spinTime: num(0.8, 0.1, 5, "How long you spin when something hits you"),
     spinSlow: num(0.42, 0, 1, "What is left of your speed then"),

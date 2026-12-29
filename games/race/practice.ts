@@ -42,11 +42,13 @@ export class PracticeSim extends RaceSim {
   since = 0; wait = LOOK;
   /** Seconds that you boosted in step 2. */
   boosted = 0;
+  /** You had sparks in this try, and the drift is over. Also when a wall ended it: you know how it works. */
+  sparked = false; private had = false;
   private me = ""; private set = false;
 
   /** You before the corner, or behind somebody when you know the corner already. */
   begin(me: string, first: boolean): void {
-    this.me = me; this.since = 0; this.boosted = 0; this.wait = first ? LOOK : AGAIN;
+    this.me = me; this.since = 0; this.boosted = 0; this.sparked = this.had = false; this.wait = first ? LOOK : AGAIN;
     if (first) this.step = 1;
     this.set = false; this.startMatch();
     this.corner = schoolOf(this.track, lineOf(this.track, this.content.drive.main).corners);
@@ -90,6 +92,7 @@ export class PracticeSim extends RaceSim {
     // Until you know how it works they wait for you, and then they drive slowly.
     if (this.step < 3 && this.set) for (const [id, m] of this.meta) if (id !== this.me && !m.brain) { const p = this.state.players.get(id)!; this.apply(id, this.step === 2 && this.since > this.wait ? cruise(this, p) : { ...IDLE, brake: true }, dt); }
     super.tick(dt);
+    if (this.set && this.step === 1) { if (this.sparks) this.had = true; else if (this.had && !this.state.players.get(this.me)?.drift) this.sparked = true; }
   }
   /** You drifted: the battery is full, and somebody is right in front of you. */
   drifted(): void { this.step = 2; this.boosted = 0; this.since = 99; const p = this.state.players.get(this.me)!; p.power = Math.max(p.power, FULL); }
@@ -119,7 +122,7 @@ export function lessonOf(live: RaceState, content: Content, me: string, show: (f
     },
     over: (sim) => (sim.step === 1 ? sim.beyond > MISSED && sim.beyond < FAR : sim.step === 2 ? sim.beyond > FAR && sim.beyond < FAR + 200 : false),
     got(sim, fx) {
-      if (sim.step === 1 && fx.some((f) => f.k === "drift" && f.id === me && f.n > 0)) sim.drifted();
+      if (sim.step === 1 && (sim.sparked || fx.some((f) => f.k === "drift" && f.id === me && f.n > 0))) sim.drifted();
       if (sim.step !== 2 || sim.boosted < BOOSTED || !sim.passed) return false;
       sim.wake();
       return true;
