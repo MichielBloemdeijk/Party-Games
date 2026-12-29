@@ -50,7 +50,7 @@ test("a better pickaxe comes with a bigger bag, and a whole treasure fits when t
   const at = sim.cave.spot(1, 15.5, 5.5), i = Math.floor(at.y) * sim.cave.w + Math.floor(at.x);
   (sim as any).set(i, CELL.CHEST); (sim as any).set(i - 1, CELL.FLOOR); Object.assign(ann, { x: at.x - 1, y: at.y, gotWood: 23 });
   (sim as any).hitCell(i, 99, "ann");
-  expect(bagOf(ann)).toBe(23 + 28); expect(sim.state.sacks.size).toBe(0);
+  expect(bagOf(ann)).toBe(23 + MATERIALS.reduce((n, m) => n + sim.content.blocks.chest[m], 0)); expect(sim.state.sacks.size).toBe(0);
 });
 
 test("the cart rolls along with the digging, takes a bag, and brings it home after a push", () => {
