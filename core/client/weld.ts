@@ -74,7 +74,9 @@ export function weld(rig: THREE.Object3D, kind: (o: THREE.Mesh) => number, o: { 
     }
     nm.getNormalMatrix(m); mid.set(0, 0, 0).applyMatrix4(m); up.set(0, 1, 0).transformDirection(new THREE.Matrix4().copy(body.skeleton.boneInverses[Math.max(0, headBone)]).invert());
     // The face is still on the same bone, but its vertices now live in this mesh.
-    Face.of(g)?.bind(geo, start, m);
+    // Games that move their own eyelids need the centre of the eyes in head space.
+    const face = Face.of(g);
+    if (face) { face.bind(geo, start, m); mid.set(0, 0.44, 0.5).applyMatrix4(m); }
     const double = mt.side === THREE.DoubleSide, glow = what === EYE ? 1 : mt.emissive && mt.emissive.r + mt.emissive.g + mt.emissive.b > 0.01 ? 0.5 : 0;
     for (let pass = 0; pass < (double ? 2 : 1); pass++) for (let i = 0; i < count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m); n.fromBufferAttribute(q, i).applyMatrix3(nm).normalize(); if (pass) { n.negate(); v.addScaledVector(n, 0.004); }

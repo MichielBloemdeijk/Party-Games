@@ -7,7 +7,7 @@ const moods: Expression[] = ["joy", "surprise", "victory", "sad", "wink", "focus
 const positions = (face: Face) => face.geometry.getAttribute("position") as THREE.BufferAttribute;
 
 test.each(SKIN_FIELDS.face.options)("%s keeps every expression on the curved glass and returns to its own eyes", (look) => {
-  const radius = 0.46 * 0.82, front = 0.22, face = new Face(look, radius, front);
+  const radius = 0.415 * 0.82, front = 0.2, face = new Face(look, radius, front);
   const p = positions(face), original = p.array.slice(), seen = new Set<string>(), index = face.geometry.index!.array;
   for (const mood of moods) {
     face.update(mood === "sad" ? 0.22 : 0.14, mood);

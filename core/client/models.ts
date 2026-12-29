@@ -104,6 +104,8 @@ const HELMETS: Record<SkinDef["shape"], { geo: THREE.BufferGeometry; s: [number,
   cone: { geo: sphere, s: [0.46, 0.6, 0.47], top: 1.02, front: 0.22 },
   box: { geo: new THREE.CapsuleGeometry(0.5, 0.5, 2, 4).rotateY(Math.PI / 4), s: [1.02, 0.62, 1.02], top: 0.9, front: 0.2 },
 };
+// The square shell is a rotated four-sided capsule. Its scale is not its radius.
+const halfWidth = (shape: SkinDef["shape"]) => shape === "box" ? 0.415 : HELMETS[shape].s[0];
 
 type Mat = Solid;
 type Add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, s?: [number, number, number]) => THREE.Mesh;
@@ -200,7 +202,7 @@ export class ModernBody implements Body {
     const bone = (n: string) => this.rig.getObjectByName(n)!;
     this.hand = bone("handslotr");
     const helmet = new THREE.Group(), H = HELMETS[def.shape];
-    this.face = new Face(def.face, H.s[0] * 0.82, H.front);
+    this.face = new Face(def.face, halfWidth(def.shape) * 0.82, H.front);
     // Keep the eyes first in the glow mesh. An antenna can share the rest of it.
     this.adder(helmet)(this.face.geometry, light, 0, 0, 0);
     this.buildHead(helmet, def, shell, glass, light, accent, mat);
@@ -232,10 +234,10 @@ export class ModernBody implements Body {
   }
 
   private buildHead(head: THREE.Object3D, def: SkinDef, shell: Mat, glass: Mat, light: Mat, accent: Mat, mat: (c: string, o?: THREE.MeshStandardMaterialParameters) => Mat): void {
-    const H = HELMETS[def.shape], add = this.adder(head), y = 0.44;
+    const H = HELMETS[def.shape], wide = halfWidth(def.shape), add = this.adder(head), y = 0.44;
     add(H.geo, shell, 0, y, 0, H.s);
-    add(sphere, glass, 0, y - 0.02, H.front, [H.s[0] * 0.82, 0.31, 0.32]);
-    for (const s of [-1, 1]) add(barrel, this.dark, s * H.s[0] * 0.96, y, 0, [0.13, 0.13, 0.09]).rotation.y = Math.PI / 2;
+    add(sphere, glass, 0, y - 0.02, H.front, [wide * 0.82, 0.31, 0.32]);
+    for (const s of [-1, 1]) add(barrel, this.dark, s * wide * 0.96, y, 0, [0.13, 0.13, 0.09]).rotation.y = Math.PI / 2;
 
     const model = hats.get(def.hat);
     if (model) {
