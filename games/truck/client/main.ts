@@ -99,7 +99,6 @@ function frame(now: number): void {
   mine ??= predict.reconciler(real, { input, fields: PREDICTED, smoothMs: 70, snap: 6, step: (ctx: { dt: number }, s: Rig, cmd: Command) => stepRig(s, cmd, world, ctx.dt) });
   const steps = predict.tick(now), busy = menu.visible;
   for (const [id, p] of state.players) if (id !== me && p.inGame) glide.step(id, exact(p), dt);
-  steady.step(exact(real), dt);
   between.time(now, STEP);
   for (let i = 0; i < steps; i++) {
     const d: Command = lesson ? { ...IDLE } : input.data;
@@ -109,6 +108,8 @@ function frame(now: number): void {
     if (lesson) { between.keep(lesson.sim.state.players, STEP); practice.step(d, STEP); Object.assign(input.data, IDLE); }
     input.send(); controls.used();
   }
+  // Only after this frame's input went out: before that your own place is one step old on a late frame.
+  steady.step(exact(real), dt);
   menu.update(state as never, content! as never, me);
   help.set(rulesOf(c, controls.touching));
   const wide = !lesson && (!self.inGame || state.phase === "lobby" || state.phase === "results"), to = goal(self);
