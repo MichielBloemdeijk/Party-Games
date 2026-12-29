@@ -99,10 +99,8 @@ describe("below the roof of a house", () => {
     for (let i = 0; i < 900 && sim.state.missiles.size; i++) { const m = sim.state.missiles.get("a")!; step({ a: true, aim: Math.atan2(-m.y, -m.x), pitch: Math.atan2(-m.z, Math.hypot(m.x, m.y)) }); }
     expect(sim.state.missiles.size).toBe(0); expect(p("b")).toMatchObject({ falls: 0, hp: 100 });
   });
-  test("you can call a heli, and you come back there", () => {
+  test("your body is safe while you are in a heli", () => {
     const { sim, p, step } = game("b", "heli"); for (let i = 0; i < 120; i++) step({ mx: 1 });
-    expect(p("b").ride).toBe(RIDE.heli); expect(p("b").z).toBeGreaterThan(8);
-    for (let i = 0; i < 60 * sim.content.streaks.main.heliTime; i++) step({});
-    expect(p("b")).toMatchObject({ ride: RIDE.none, x: 0, y: 0 }); expect(p("b").z).toBeLessThan(0.1);
+    expect(p("b")).toMatchObject({ ride: RIDE.heli, x: 0, y: 0 }); expect(sim.state.helis.get("b")!.z).toBeGreaterThan(8); expect(p("b").z).toBeLessThan(0.1);
   });
 });

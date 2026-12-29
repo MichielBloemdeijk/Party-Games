@@ -12,7 +12,7 @@ import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
 import { RIDE, placedSolids, stepPlayer, type BunkerSolid, type Mover, type MoveWorld } from "../move.ts";
 import { HELD, MISSILE_PITCH } from "../streaks.ts";
-import { IDLE, Input, PREDICTED, type Command, type Fx, type PaintState, type Player } from "../schema.ts";
+import { IDLE, Input, PREDICTED, type Command, type Fx, type Heli, type PaintState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { Controls, Looker } from "./controls.ts";
 import { drawSimply } from "./soft.ts";
@@ -165,11 +165,11 @@ startSound(initWet);
 
 const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
 predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z", "lean"], snap: 3 });
+predict.attachAll("helis", { mode: "lerp", fields: ["x", "y", "z"], snap: 6 });
 const input = (room as any).input({ type: Input });
 const field = () => fieldOf(content!.levels[state.level] ?? Object.values(content!.levels)[0]);
 const world: MoveWorld = {
   get rules() { return content!.world.main; },
-  get streaks() { return content!.streaks.main; },
   get frozen() { return state.phase === "countdown" || state.phase === "lobby"; },
   get hx() { return field().hx; },
   get hy() { return field().hy; },
@@ -180,6 +180,9 @@ const pos = (id: string, p: Player): Place => {
   const at = lesson ? { ...practice.at(id, p), lean: p.lean } : { x: predict.value(p, "x"), y: predict.value(p, "y"), z: predict.value(p, "z"), lean: predict.value(p, "lean") };
   return id === me && p.alive ? { ...at, aim: view.aim.yaw, pitch: view.aim.pitch } : { ...at, aim: p.aim, pitch: p.pitch };
 };
+
+/** Where a helicopter is, and where its gun points. */
+const sky = (id: string, h: Heli): Place => ({ x: predict.value(h, "x"), y: predict.value(h, "y"), z: predict.value(h, "z"), lean: 0, ...(id === me ? { aim: view.aim.yaw, pitch: view.aim.pitch } : { aim: h.aim, pitch: h.pitch }) });
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -198,9 +201,9 @@ function frame(now: number): void {
   // On a missile or in a helicopter you look down. After it you look where you looked before.
   if (self.ride !== riding) {
     if (!riding) kept = { yaw: look.yaw, pitch: look.pitch };
-    const m = shown.missiles.get(me);
+    const m = shown.missiles.get(me), h = shown.helis.get(me);
     riding = self.ride;
-    if (!riding) { if (self.alive && born === self.born) Object.assign(look, kept); } else { look.pitch = riding === RIDE.missile ? m?.pitch ?? -1.15 : -0.75; if (m) look.yaw = Math.atan2(Math.sin(m.aim), Math.cos(m.aim)); }
+    if (!riding) { if (self.alive && born === self.born) Object.assign(look, kept); } else { look.pitch = riding === RIDE.missile ? m?.pitch ?? -1.15 : -0.75; if (m) look.yaw = Math.atan2(Math.sin(m.aim), Math.cos(m.aim)); else if (h) look.yaw = Math.atan2(-h.y, -h.x); }
     controls.stand(); touch.stand();
   }
   if (riding === RIDE.missile) look.pitch = Math.max(MISSILE_PITCH.steep, Math.min(MISSILE_PITCH.flat, look.pitch));
@@ -239,10 +242,10 @@ function frame(now: number): void {
   const streaksText = `Kill streaks for everyone: ${content!.streaks.main.on ? "on" : "off"}`;
   if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
   menu.update(state as never, content as unknown as MenuContent, me);
-  view.update(shown, settings, me, pos, look, dt, state.phase === "lobby" || !real.inGame);
+  view.update(shown, settings, me, pos, sky, look, dt, state.phase === "lobby" || !real.inGame);
   hud.nuke(shown, settings, view.stage, soft);
   hud.match = content!;
-  hud.update(shown, settings, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
+  hud.update(shown, settings, me, view, pos, sky, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && shown.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
   lendMouse();
   explain();
   showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });

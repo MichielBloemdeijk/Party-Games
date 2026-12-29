@@ -1,6 +1,6 @@
 import { pointsOf } from "./goals.ts";
-import { RIDE, eyeOf, floorAt, flying, tallness, turretSolid } from "./move.ts";
-import { Crate, Missile, Strike, Turret, type Command, type PaintState, type Player } from "./schema.ts";
+import { HELI_EYE, HELI_TALL, RIDE, floorAt, tallness, turretSolid } from "./move.ts";
+import { Crate, Heli, Missile, Strike, Turret, type Command, type PaintState, type Player } from "./schema.ts";
 import { cellAt, covered, findPath, nodeAt, nodeSpot } from "./level.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
@@ -9,7 +9,7 @@ import { ROUND_OVERTIME, type Entry, type WeaponDef } from "./spec.ts";
 /** Rewards that you keep until you use them. The place in this list is the bit in `player.held`, and one less than the number in `cmd.use`. */
 export const HELD = ["drop", "sentry", "strike", "missile", "heli"] as const;
 export type Reward = "uav" | (typeof HELD)[number] | "rain" | "gold" | "nuke";
-export const REWARD_NAMES: Record<Reward, string> = { uav: "UAV", drop: "Paint Drop", sentry: "Sentry", strike: "Airstrike", missile: "Missile Strike", rain: "Paint Rain", gold: "Golden Marker", heli: "Heli", nuke: "Nuke" };
+export const REWARD_NAMES: Record<Reward, string> = { uav: "UAV", drop: "Paint Drop", sentry: "Sentry", strike: "Airstrike", missile: "Missile Strike", rain: "Paint Rain", heli: "Heli", gold: "Golden Marker", nuke: "Nuke" };
 type Settings = Entry<"streaks">;
 /** Its bit in `player.held`, or 0 for what works right away. */
 export const bitOf = (r: Reward): number => { const i = HELD.indexOf(r as (typeof HELD)[number]); return i < 0 ? 0 : 1 << i; };
@@ -42,8 +42,7 @@ export class Rewards {
   private wait = new Map<string, number>();
   private nextId = 1;
   private nextPrize = 0;
-  /** Where somebody called a helicopter, and what they had left there. They get it back when they land. */
-  private ground = new Map<string, { x: number; y: number; z: number; hp: number; maxHp: number }>();
+  /** When the gun of a helicopter may shoot again. */
   private guns = new Map<string, number>();
   private aims = new Map<string, { aim: number; pitch: number }>();
   constructor(sim: PaintSim) { this.sim = sim; }
@@ -135,7 +134,7 @@ export class Rewards {
       break;
     }
     const c = new Crate();
-    Object.assign(c, { ...at, fall: this.S.dropFall, life: this.S.dropLife, owner: id });
+    Object.assign(c, { ...at, fall: this.S.dropFall, life: this.S.dropLife, hold: this.S.dropHold, owner: id });
     this.sim.state.crates.set(`c${this.nextId++}`, c);
     return true;
   }
@@ -170,7 +169,7 @@ export class Rewards {
     return Math.abs(along) < s.len / 2 + extra && Math.abs(across) < s.wide / 2 + extra;
   }
 
-  // ---------------------------------------------------------------- what you steer yourself
+  // ---------------------------------------------------------------- a missile or a helicopter, while your body stays behind
 
   /** It starts high above you, a bit behind, so that you see the field in front of you. */
   private missile(id: string, p: Player): boolean {
@@ -182,15 +181,44 @@ export class Rewards {
     return true;
   }
   /** Is there room in the sky for one more? */
-  get sky(): boolean { return this.ground.size < Math.round(this.S.heliMost); }
+  get sky(): boolean { return this.sim.state.helis.size < Math.round(this.S.heliMost); }
   carries(id: string): boolean { return [...this.sim.state.flags.values()].some((f) => f.by === id); }
   private heli(id: string, p: Player): true | "flag" | "sky" {
     if (this.carries(id)) return "flag";
     if (!this.sky) return "sky";
-    const S = this.S, foes = [...this.sim.state.players].filter(([o, q]) => o !== id && q.inGame && !this.sim.sameTeam(p, q)).length, health = Math.round(S.heliHealth + S.heliCrowd * Math.max(0, foes - 5));
-    this.ground.set(id, { x: p.x, y: p.y, z: p.z, hp: p.hp, maxHp: p.maxHp });
-    Object.assign(p, { ride: RIDE.heli, rideT: S.heliTime, z: S.heliHeight + 6, hp: health, maxHp: health, shield: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, slide: 0, dashT: 0, air: 0 });
+    const { S, sim } = this, f = sim.field, all = [...sim.state.helis.values()], foes = [...sim.state.players].filter(([o, q]) => o !== id && q.inGame && !sim.sameTeam(p, q)).length, health = Math.round(S.heliHealth + S.heliCrowd * Math.max(0, foes - 5));
+    // It starts where it comes closest to you, or right across from another one. They go equally fast, so they never meet.
+    const h = new Heli(), turn = all.length ? all[0].turn + (Math.PI * 2 * all.length) / (all.length + 1) : Math.atan2(p.y / f.hy, p.x / f.hx), at = this.circle(turn);
+    Object.assign(h, { ...at, z: S.heliHeight + 6, turn, aim: Math.atan2(-at.y, -at.x), pitch: -0.75, hp: health, maxHp: health, left: S.heliTime });
+    sim.state.helis.set(id, h);
+    p.ride = RIDE.heli;
     return true;
+  }
+  /** Where a helicopter is on its way around the field. */
+  private circle(turn: number): { x: number; y: number } { const f = this.sim.field, k = this.S.heliCircle; return { x: Math.cos(turn) * f.hx * k, y: Math.sin(turn) * f.hy * k }; }
+  private stepHeli(h: Heli, dt: number): void {
+    const { S, sim: { field: f } } = this, bend = Math.hypot(Math.sin(h.turn) * f.hx, Math.cos(h.turn) * f.hy) * S.heliCircle;
+    if (bend > 0.1) h.turn = (h.turn + (S.heliSpeed * dt) / bend) % (Math.PI * 2);
+    const { x, y } = this.circle(h.turn);
+    h.mx = (x - h.x) / dt; h.my = (y - h.y) / dt; h.x = x; h.y = y;
+    h.z += Math.max(-9 * dt, Math.min(9 * dt, S.heliHeight - h.z));
+  }
+  /** Whoever was in it only has their own body to look after again. */
+  private endHeli(id: string): void {
+    const s = this.sim.state, p = s.players.get(id);
+    s.helis.delete(id); this.guns.delete(id);
+    if (p?.ride === RIDE.heli) p.ride = RIDE.none;
+  }
+  /** It takes more than one hit, in every mode. Shooting it down does nothing to whoever called it. `a` is the way the paint flies. */
+  hitHeli(id: string, damage: number, by: string, at: { x: number; y: number; z: number }, a: number): void {
+    const { sim } = this, h = sim.state.helis.get(id), p = sim.state.players.get(id), from = sim.state.players.get(by);
+    if (!h || !p || by === id || sim.state.phase !== "playing" || sim.goals.peace || (from && sim.sameTeam(from, p) && !sim.mode.friendlyFire)) return;
+    const hit = damage * sim.rules.damageScale;
+    h.hp = Math.max(0, h.hp - hit);
+    sim.emit({ k: "hit", x: at.x, y: at.y, z: at.z, a, id, by, damage: hit, head: false, air: true });
+    if (h.hp > 0) return;
+    sim.emit({ k: "crash", id, by, x: h.x, y: h.y, z: h.z + 1 });
+    this.endHeli(id);
   }
   /** What the hands of somebody do who steers something. */
   steer(id: string, p: Player, cmd: Command, dt: number): void {
@@ -201,40 +229,25 @@ export class Rewards {
       m.fast = cmd.a;
       return;
     }
-    const { sim, S } = this, w = sim.content.weapons.heli, wait = Math.max(0, (this.guns.get(id) ?? 0) - dt);
+    const { sim, S } = this, h = sim.state.helis.get(id), w = sim.content.weapons.heli, wait = Math.max(0, (this.guns.get(id) ?? 0) - dt);
+    if (!h) return;
     this.guns.set(id, wait);
+    h.aim = cmd.aim; h.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
     // Not right away, or whoever holds the key gets out again.
-    if (cmd.use === HELD.indexOf("heli") + 1 && p.rideT < S.heliTime - 1) return this.land(id, p);
+    if (cmd.use === HELD.indexOf("heli") + 1 && h.left < S.heliTime - 1) return this.endHeli(id);
     if (!cmd.a || wait > 0 || !w) return;
     // One hit takes you out in realistic modes, so it shoots slowly there, just like a sentry.
     this.guns.set(id, 1 / (w.fireRate * (sim.mode.oneHit ? 0.3 : 1)));
-    const eye = eyeOf(p);
-    sim.shoot(id, "heli", w, eye.x, eye.y, eye.z, p.aim, p.pitch, w.spread * (1 - (1 - sim.rules.zoomSpread) * p.zoom));
+    sim.shoot(id, "heli", w, h.x, h.y, h.z + HELI_EYE, h.aim, h.pitch, w.spread * (cmd.zoom ? sim.rules.zoomSpread : 1));
     sim.emit({ k: "shot", id, w: "heli" });
   }
-  /** Back to where they called it, with what they had left. */
-  private land(id: string, p: Player): void {
-    const at = this.ground.get(id);
-    this.ground.delete(id); this.guns.delete(id);
-    if (at) Object.assign(p, at, { shield: Math.max(p.shield, this.S.heliShield) });
-    Object.assign(p, { ride: RIDE.none, rideT: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, zoom: 0, air: 0 });
-  }
-  /** Somebody is out. A missile goes on without them. */
-  out(id: string, p: Player): void {
-    this.ground.delete(id); this.guns.delete(id);
-    Object.assign(p, { ride: RIDE.none, rideT: 0 });
-  }
-  /** The class or kit of a pilot changed: the new health is for when they land. */
-  refit(p: Player, max: number): boolean {
-    if (!flying(p)) return false;
-    for (const [id, at] of this.ground) if (this.sim.state.players.get(id) === p) Object.assign(at, { hp: (at.hp / at.maxHp) * max, maxHp: max });
-    return true;
-  }
-  /** Everybody back on their feet. */
+  /** Somebody is out. A helicopter leaves, but a missile goes on without them. */
+  out(id: string, p: Player): void { this.endHeli(id); p.ride = RIDE.none; }
+  /** Everybody has their hands free again. */
   private landAll(): void {
     const s = this.sim.state;
-    for (const [id, p] of s.players) if (flying(p)) this.land(id, p); else if (p.ride) p.ride = RIDE.none;
-    this.ground.clear(); this.guns.clear(); this.aims.clear(); s.missiles.clear();
+    for (const p of s.players.values()) if (p.ride) p.ride = RIDE.none;
+    this.guns.clear(); this.aims.clear(); s.missiles.clear(); s.helis.clear();
   }
   private stepMissile(id: string, m: Missile, dt: number): void {
     const { sim, S } = this, f = sim.field, w = sim.content.weapons.missile, want = this.aims.get(id) ?? m, step = S.missileTurn * dt, turn = Math.atan2(Math.sin(want.aim - m.aim), Math.cos(want.aim - m.aim));
@@ -275,17 +288,14 @@ export class Rewards {
     const s = this.sim.state;
     for (const p of s.players.values()) if (p.uav > 0) p.uav = Math.max(0, p.uav - dt);
     if (s.nukeBy) this.stepNuke(dt);
-    if (s.phase !== "playing") { if (this.ground.size || s.missiles.size) this.landAll(); return; }
+    if (s.phase !== "playing") { if (s.helis.size || s.missiles.size) this.landAll(); return; }
     this.crown(); this.prize(dt);
     const gone = (owner: string) => !s.players.get(owner)?.inGame;
     for (const [key, c] of [...s.crates]) this.stepCrate(key, c, dt);
     for (const [key, t] of [...s.turrets]) if (gone(t.owner) || (t.life -= dt) <= 0) this.breakTurret(key); else this.stepTurret(key, t, dt);
     for (const [key, a] of [...s.strikes]) this.stepStrike(key, a, dt);
     for (const [id, m] of [...s.missiles]) if (gone(id)) this.endMissile(id); else this.stepMissile(id, m, dt);
-    for (const id of [...this.ground.keys()]) {
-      const p = s.players.get(id);
-      if (!p?.inGame) { this.ground.delete(id); this.guns.delete(id); if (p) p.ride = RIDE.none; } else if ((p.rideT -= dt) <= 0) this.land(id, p);
-    }
+    for (const [id, h] of [...s.helis]) if (gone(id) || (h.left -= dt) <= 0) this.endHeli(id); else this.stepHeli(h, dt);
     this.rains = this.rains.filter((r) => !gone(r.owner) && this.stepRain(r, dt));
   }
 
@@ -293,8 +303,10 @@ export class Rewards {
     const s = this.sim.state;
     if (c.fall > 0) { c.fall = Math.max(0, c.fall - dt); return; }
     if ((c.life -= dt) <= 0) { s.crates.delete(key); return; }
+    // On a busy field somebody else would always be first. When its owner has left, it is for everybody.
+    c.hold = s.players.get(c.owner)?.inGame ? Math.max(0, c.hold - dt) : 0;
     for (const [id, p] of s.players) {
-      if (!p.alive || Math.hypot(p.x - c.x, p.y - c.y) > 1.1 || Math.abs(p.z - c.z) > 1.3) continue;
+      if (!p.alive || (c.hold > 0 && id !== c.owner) || Math.hypot(p.x - c.x, p.y - c.y) > 1.1 || Math.abs(p.z - c.z) > 1.3) continue;
       if (!c.owner) {
         p.gold = p.boost = true;
         p.extra = this.sim.content.weapons[p.b.weapon]?.kind === "lob" ? 1 : 0;
@@ -319,14 +331,14 @@ export class Rewards {
     const wait = Math.max(0, (this.wait.get(key) ?? 0.6) - dt);
     this.wait.set(key, wait);
     if (!w) return;
-    let best: Player | null = null, dist = Math.min(S.sentryRange, w.range);
-    for (const p of sim.state.players.values()) {
-      if (!p.alive || p.shield > 0 || sim.sameTeam(owner, p)) continue;
-      const d = Math.hypot(p.x - t.x, p.y - t.y);
-      if (d < dist && this.sees(key, t.x, t.y, z, p.x, p.y, p.z + tallness(p) * 0.6)) { best = p; dist = d; }
-    }
-    if (!best) return;
-    const fly = dist / w.speed, x = best.x + best.mx * fly * 0.7 - t.x, y = best.y + best.my * fly * 0.7 - t.y, up = best.z + tallness(best) * 0.6 + (w.drop * sim.rules.ballDrop * fly * fly) / 2 - z;
+    let best: Player | Heli | null = null, up = 0, dist = Math.min(S.sentryRange, w.range);
+    const check = (o: Player | Heli, mid: number) => { const d = Math.hypot(o.x - t.x, o.y - t.y); if (d < dist && this.sees(key, t.x, t.y, z, o.x, o.y, o.z + mid)) { best = o; dist = d; up = o.z + mid; } };
+    for (const p of sim.state.players.values()) if (p.alive && p.shield <= 0 && !sim.sameTeam(owner, p)) check(p, tallness(p) * 0.6);
+    for (const [id, h] of sim.state.helis) { const p = sim.state.players.get(id); if (p && !sim.sameTeam(owner, p)) check(h, HELI_TALL * 0.6); }
+    const to = best as Player | Heli | null;
+    if (!to) return;
+    const fly = dist / w.speed, x = to.x + to.mx * fly * 0.7 - t.x, y = to.y + to.my * fly * 0.7 - t.y;
+    up += (w.drop * sim.rules.ballDrop * fly * fly) / 2 - z;
     const want = Math.atan2(y, x), turn = Math.atan2(Math.sin(want - t.aim), Math.cos(want - t.aim)), step = S.sentryTurn * dt;
     t.aim += Math.max(-step, Math.min(step, turn));
     t.pitch = Math.atan2(up, Math.hypot(x, y));
