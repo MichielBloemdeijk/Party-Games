@@ -123,6 +123,7 @@ export class Yard {
     const o = g.clone(); o.position.set(x, y, z); o.rotation.y = turn; o.scale.setScalar(size); this.root.add(o); return o;
   }
 }
-const SEEDS = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 2, z: 0 }];
+/** Two different ones of everything that grows. */
+const SEEDS = [{ x: 0, z: 0 }, { x: 1, z: 0 }];
 const kept = new Map<string, THREE.Group>();
 const clamp = (v: number, most: number): number => Math.max(-most, Math.min(most, v));

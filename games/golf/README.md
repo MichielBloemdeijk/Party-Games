@@ -77,7 +77,7 @@ Below `---` come things in columns and rows, counted from 0 at the top left. 2.5
 | `pipe x y x y n` | In at the first place and out at the second, in the direction `n`, `e`, `s` or `w` |
 | `boost x y e` | Shoots the ball away in that direction. `ne`, `se`, `sw` and `nw` work too |
 
-`fan x y e`, `bumper x y`, `sand x y r` and `ice x y r` are there for Sabotage. The rules know them in the text of a hole too, but `client/world.ts` does not draw them.
+`fan x y e`, `bumper x y`, `sand x y r` and `ice x y r` are there for Sabotage. The rules know them in the text of a hole too, but `client/world.ts` does not draw them: `client/things.ts` does.
 
 `npx tsx games/golf/courses/look.ts <course or hole> --pictures` lets bots play it, says what is wrong, and puts a picture in `test-results/golf/`. The limits are in `courses/check.ts`, and the tests check every hole with them.
 
@@ -86,6 +86,7 @@ Below `---` come things in columns and rows, counted from 0 at the top left. 2.5
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
 
 - `course.ts` turns the text of a hole into walls, water and the way to the cup. The rules, the bots and the drawing all use the result, so what you see is what you hit.
+- `round.ts` makes the corners of a hole round. The map says what each cell is, and between the cells it changes smoothly. Straight walls stay where the map has them. The edge of water, sand and ice also wanders a little, never more than about half a cell. `kindAt` is what the ball feels, `wallsAround` what it hits, and `ringsOf` and `poolsOf` are the same lines for the drawing, so nothing you see is in another place than what you touch.
 - `ball.ts` rolls a ball: shots, grass, walls, everything that moves, the cup and the water. The server, your own browser, the dotted line and the bots use the same code. Every player has a clock of their own (`t`), so a mill stands in the same place for you and for the server.
 - `bots.ts`: a bot imagines a few shots, takes the best one, and then hits it a little wrong.
 - `things.ts` is what people put down in Sabotage: what there is, where it fits, and `holeWith`, which adds it to a hole as lines of text. So the ball, the bots and the dotted line know nothing about people placing things. What moves stays a whole ball away from everything hard, so it squeezes nobody. The way to the cup is looked for as if everything that moves is everywhere at once.
@@ -93,6 +94,17 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - After one shot, boosts and bumpers throw a ball at most six times on a hole with things on it, so it always comes to rest.
 - `practice.ts` is the lesson before the first match.
 - `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, `client/map.ts` the maps and the flag at the edge, and `client/hud.ts` the screen. `client/placing.ts` is choosing and dragging in Sabotage, and `client/things.ts` draws the things.
+
+### How a course looks
+
+The field `place` of a course picks a file in `client/places/`: the garden, the fair, the snow, the castle, the pirates, the jungle or the factory. Such a file has everything that makes it a place: the light, the colours and patterns of the ground, what the edge is made of, what stands on top of a block that slides, and what stands around the hole. `client/place.ts` explains every field. `grass` and `trim` of a course are its colour of the floor and, on the map, of the edge.
+
+- `client/fields.ts` measures how far every spot is from the edge, the water, the sand and the ice. `client/ground.ts` draws the whole floor from that in one draw call, and `client/kerb.ts` the edge.
+- `client/obstacles.ts` draws what stands in the way, from its shape in `course.ts` and the `Place`. A placed thing uses the same code, so it looks like the course that it is on.
+- **Red and cream stripes always mean: this moves and hits you.** Pink with a ring of light kicks you away, dark plates with yellow arrows shoot you, and blue blades blow. A place adds a ladybird or a knight on top, but keeps these.
+- `Yard` in `client/place.ts` finds spots around the hole. Ask it with `find`, `spots` or `free`, and nothing ever stands between the camera and the hole. Use `keep` for large things: they are made once for all holes. Everything small goes into `clay`, which costs at most three draw calls.
+- `client/props.ts` and `client/folk.ts` have what more than one course uses: palms, barrels, flags, small people and rubber ducks.
+- While everybody looks at who won a hole, `client/view.ts` already makes the next one, so it appears at once.
 
 A new thing needs an entry in `KINDS`, its line in `lineOf` and its size in `shapeOf` (`things.ts`), a model in `client/things.ts` and a drawing in `client/placing.ts`.
 

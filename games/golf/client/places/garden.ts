@@ -95,7 +95,7 @@ export default {
     y.rocks(y.spots(12, 0.5, 0.4, { from: 1, to: 7, seed: 31 }).map((p, i) => ({ ...p, y: p.y - 0.05, size: 0.24 + (i % 3) * 0.12 })), "#c9c3c0", "#8fb84f");
     y.add(flowers(y.plants(software ? 1.2 : 3.4, (d, x, z, r) => (d < 1.45 ? (r() < 0.8 ? 1.15 + r() * 0.6 : 0) : Math.sin(x * 0.6) * Math.cos(z * 0.5) > 0.45 && r() < 0.3 ? 1 : 0)).map((s, i) => ({ ...s, color: PETALS[Math.floor(Math.abs(Math.sin(s.x * 0.45) + Math.cos(s.z * 0.5)) * 3 + (i % 5 ? 0 : 2)) % 6] })), 0.3));
     y.add(grass(y.plants(software ? 1.5 : 7, (d, _x, _z, r) => (d < 1.2 ? (r() < 0.25 ? 0.8 : 0) : r() < 0.62 ? 0.8 + r() * 0.8 : 0), 6), { color: "#4c8a3a", tip: "#a4cf5a", high: 0.36, blades: 5, wide: 0.055 }));
-    const m = 13; y.add(fence([[-m, -m * 0.95], [w * 0.5, -m * 1.04], [w + m, -m * 0.95]], { color: "#fff3e2", tall: 1.2, high: (x, z) => y.y(x, z) })); for (const s of [-m, w + m]) y.add(fence([[s, -m * 0.95], [s, h + 6]], { color: "#fff3e2", tall: 1.2, high: (x, z) => y.y(x, z) }));
+    const m = 13; y.add(fence([[-m, h + 6], [-m, -m * 0.95], [w * 0.5, -m * 1.04], [w + m, -m * 0.95], [w + m, h + 6]], { color: "#fff3e2", tall: 1.2, high: (x, z) => y.y(x, z) }));
   },
 } satisfies Place;
 
