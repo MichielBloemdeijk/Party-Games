@@ -2,8 +2,10 @@ import { Client, type Room } from "@colyseus/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
+import { get as getSafely } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TLSSocket } from "node:tls";
 import { playerId } from "../core/server/player.ts";
 import { WorkerHost } from "../core/server/worker-host.ts";
 import { freePort } from "../scripts/site.ts";
@@ -222,3 +224,24 @@ test("serves the page of every running game and nothing of others", async () => 
   expect(await (await fetch(`${url}/flare`)).text()).toContain("<title>Flare</title>");
   expect((await fetch(`${url}/play/splat/info`)).status).toBe(404);
 });
+
+test("with HTTPS there is a second door, with a certificate that stays the same", async () => {
+  const port = await freePort(), safe = await freePort(), dir = join(saves, "https");
+  const ask = (path: string, headers = {}) => new Promise<{ status?: number; print: string }>((done, fail) => {
+    const req = getSafely({ host: "127.0.0.1", port: safe, path, headers, rejectUnauthorized: false, agent: false }, (res) => { const print = (res.socket as TLSSocket).getPeerCertificate().fingerprint256; res.resume(); done({ status: res.statusCode, print }); });
+    req.on("upgrade", (res, s) => { s.destroy(); done({ status: res.statusCode, print: "" }); }).on("error", fail);
+  });
+  const start = async () => {
+    const own = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", "crumble", "--serve"], { env: { ...process.env, GAME_PORT: String(port), HTTPS: String(safe), NO_OPEN: "1", SAVE_DIR: dir }, stdio: "ignore" });
+    const stop = async () => { if (own.exitCode !== null || own.signalCode !== null) return; const gone = new Promise((r) => own.once("exit", r)); own.kill(); await gone; };
+    onTestFinished(stop);
+    await until(async () => { try { return (await ask("/games")).status === 200; } catch { return false; } });
+    return stop;
+  };
+  const stop = await start(), first = await ask("/games");
+  const socket = (origin: string) => ask("/play/crumble/", { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==", Origin: origin }).then((r) => r.status, () => "closed");
+  expect([await socket("https://example.com"), await socket(`https://127.0.0.1:${safe}`)]).toEqual(["closed", 101]);
+  expect((await fetch(`http://localhost:${port}/games`)).status).toBe(200);
+  await stop(); await start();
+  expect((await ask("/games")).print).toBe(first.print);
+}, 40000);

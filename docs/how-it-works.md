@@ -198,6 +198,12 @@ On Windows, first `set TUNNEL=https://games.example.com` and then `npm start`. T
 - **`npm run restart` is off**, and so is a tunnel to `npm run dev`, which would let everybody read the files of the project.
 - **Everybody with the address can join.** There is no password.
 
+## https on your own network
+
+A browser only lets a page wake a Switch 2 Pro Controller on a cable over https, or on the PC of the server. `HTTPS=1 npm start` opens a second door for that, next to the normal one: on port 443, or 8443 when that is taken. Another number than 1 is the port to use. On Windows, first `set HTTPS=1` and then `npm start`.
+
+The server makes its own certificate and keeps it in `saves/`. Nobody else vouches for it, so everybody gets a warning the first time. Only go on when you know whose server it is. The code to scan keeps the normal address, so phones get no warning. For a browser the two addresses are different websites: log in with your name and PIN to be the same player on both.
+
 ## Settings and saves
 
 Everything in the console (T) comes from two files: `spec.ts` says which settings exist, and `library.ts` has the built-in content. Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
