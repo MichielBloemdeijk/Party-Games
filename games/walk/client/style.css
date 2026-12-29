@@ -35,7 +35,7 @@ body.touch #tip { bottom: calc(var(--safe-b) + 4 * var(--u)); max-width: 44vw; }
 /* Upright: who did it takes the place of the clock, and below that is what you can do. The bus starts under them */
 @media (max-aspect-ratio: 1/1) {
   #shout { top: calc(var(--safe-t) + 88 * var(--u)); } body.shouting #gh .gh-clock, #gh:has(.gh-call:not(.off)) .gh-clock { visibility: hidden; } #gh .gh-calls { top: calc(var(--safe-t) + 84 * var(--u)); }
-  #tip, body.touch #tip { bottom: auto; max-width: 92vw; top: calc(var(--safe-t) + 142 * var(--u)); } body.shouting #tip:not(.bad), body:has(#tip.bad:not([hidden])) #yell { display: none; }
+  #tip, body.touch #tip { max-width: 92vw; bottom: calc(var(--safe-b) + 186 * var(--u)); } body.shouting #tip:not(.bad), body:has(#tip.bad:not([hidden])) #yell { display: none; }
   #gh .gh-feed { top: calc(var(--safe-t) + 186 * var(--u)); }
   body #ride { left: 50%; top: 27%; }
 }
@@ -47,6 +47,9 @@ body.touch #tip { bottom: calc(var(--safe-b) + 4 * var(--u)); max-width: 44vw; }
 #ride::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #3a1f5c; border: calc(4 * var(--u)) solid var(--ink); border-bottom-width: calc(9 * var(--u)); border-radius: calc(10 * var(--u)); transform: skewX(-5deg); }
 #ride[hidden] { display: none; } #ride.new { animation: gh-pop .34s var(--slam); }
 #ride p { margin: 0; } #ride small { font-size: 1em; color: #ffd34d; } #ride span { opacity: .85; font-size: .92em; }
+#ride .stand { display: grid; grid-template-columns: auto 1fr auto; gap: calc(2 * var(--u)) calc(14 * var(--u)); min-width: 62%; margin: calc(2 * var(--u)) 0 calc(6 * var(--u)); font-size: 1.3em; text-align: left; } #ride .stand em { font-style: normal; opacity: .75; } #ride .stand b { font-weight: 900; } #ride .stand b:nth-child(3n) { text-align: right; }
+#ride .stand ~ p { font-size: .92em; }
+#you { position: absolute; left: 0; top: 0; font: 900 calc(24 * var(--u))/1 var(--title); text-transform: uppercase; color: #fff; -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; } #you[hidden] { display: none; }
 #ride strong { font: 900 min(11vw, calc(62 * var(--u)))/1 var(--title); color: #ffd34d; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; white-space: nowrap; }
 #ride i { font: 900 calc(58 * var(--u))/1 var(--title); font-style: normal; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; }
 body.between #tip, body.between #shout, body.between #yell { display: none; }

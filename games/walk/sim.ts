@@ -312,10 +312,11 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
     }
     void B;
     // Nobody stands inside somebody else.
+    const seats = s.wheels.map((_, n) => seatAt(n, s.long)), near = (o: Player) => seats.some(([x, y]) => Math.hypot(o.x - x, o.y - y) < this.D.seat + 0.6);
     for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) {
       const p = all[i][1], q = all[k][1];
       if (p.up || q.up || p.air || q.air || p.slide || q.slide) continue;
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), gap = W.body * 2 - d;
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), gap = W.body * 2 * (near(p) && near(q) ? this.D.ring : 1) - d;
       if (gap <= 0) continue;
       const nx = d > 1e-4 ? dx / d : 0, ny = d > 1e-4 ? dy / d : 1, fixed = (o: Player) => o.held > 0 || o.seat > 0, a = fixed(p) ? 0 : fixed(q) ? 1 : 0.5, b = fixed(q) ? 0 : fixed(p) ? 1 : 0.5, g = gap * 0.35;
       p.x -= nx * g * a; p.y -= ny * g * a; q.x += nx * g * b; q.y += ny * g * b;

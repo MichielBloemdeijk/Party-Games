@@ -27,6 +27,8 @@ export const HELP = (touch: boolean): [string, string[]][] => [
 const HORN = '<path d="M2 9h5L19 3v18L7 15H2z"/><path d="M21 8.500h2.500v7H21z" opacity=".6"/>' as never;
 const YELLS = ["WHO PRESSED STOP?!", "WHO WAS THAT?!", "AGAIN?!", "MY POOR BRAKES!", "WHO PRESSED STOP?!", "I SAW THAT!", "THAT IS NOT A TOY!"];
 
+/** Seconds of a ride in which "You" stands above your own head. */
+const FIND = 10;
 /** What somebody did in this ride. Only for the board between two rides. */
 interface Tale { best: number; thrown: number; flew: number }
 
@@ -36,9 +38,9 @@ export class Hud {
   private people: Someone[] = []; private shoutFor = 0; private worth = [0, 1].map(() => el("b", { className: "worth", hidden: true }, el("small", {}, "STOP"), el("span"))); private was = [0, 0];
   private yell = el("div", { id: "yell", hidden: true }); private yelling = 0; private lines = 0;
   private grip = el("div", { id: "grip", hidden: true }, el("i")); private tip = ""; private learned = { drive: 0, press: 0, hold: 0, drop: 0 }; private told = new Map<string, number>(); private sweat = 0; private swung = false;
-  private earned = 0; private tales = new Map<string, Tale>(); private board = el("div", { id: "ride", hidden: true }); private shown = "";
+  private earned = 0; private tales = new Map<string, Tale>(); private board = el("div", { id: "ride", hidden: true }); private you = el("b", { id: "you", hidden: true }, "You"); private shown = "";
   private card: Card = { name: "Who Pressed STOP?!", icon: GAMES.walk?.rounds?.ride?.icon ?? "", goal: "Grab the wheel!", tip: "Somebody pressed STOP? Hold on to a pole!", about: "Points for every moment at the wheel, and for everybody you throw out with STOP.", colors: ["#e23b2e", "#5b2a63", "#ffd34d"] };
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(...this.worth, this.grip, this.yell, this.board); }
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(...this.worth, this.grip, this.you, this.yell, this.board); }
 
   private pop(at: { x: number; y: number }, text: string, color: string, big = false): void {
     // Never over the words at the top.
@@ -109,6 +111,9 @@ export class Hud {
     // Your hand, above your own head and only while it matters
     const show = riding && !!self?.alive && !seat && !!own && own.grip < 0.98; if (this.grip.hidden !== !show) this.grip.hidden = !show;
     if (own && show) { const s = view.spots.get(me); if (s) this.grip.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y + 10).toFixed(1)}px) translate(-50%, 0)`; (this.grip.firstElementChild as HTMLElement).style.width = `${Math.round(own.grip * 100)}%`; this.grip.classList.toggle("low", own.grip < 0.35); if (own.held && own.grip < 0.4 && (this.sweat -= dt) < 0) { this.sweat = 0.16; tone("sweat", 0.6); } }
+    // The first seconds of a ride everybody runs at the wheel at once.
+    const here = riding && !rehearsing && state.time < FIND ? view.spots.get(me) : undefined; if (this.you.hidden !== !here) this.you.hidden = !here;
+    if (here) this.you.style.transform = `translate(${here.x.toFixed(1)}px, ${here.y.toFixed(1)}px) translate(-50%, calc(-100% - 20 * var(--u)))`;
     if ((this.shoutFor -= dt) < 0 || !live) $("shout").hidden = true;
     if ((this.yelling -= dt) < 0 || !live) this.yell.hidden = true;
     else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = view.upright ? $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4 : 0; this.yell.style.translate = `calc(${Math.max(half + 6, Math.min(innerWidth * (view.mobile ? 1 : 0.86) - half - 6, s.x)).toFixed(1)}px - 50%) calc(${Math.max(under, s.y).toFixed(1)}px - 100%)`; }
@@ -147,7 +152,10 @@ export class Hud {
       else {
         const all = [...this.tales].filter(([id]) => state.players.get(id)?.inGame), top = (k: keyof Tale) => all.reduce<[string, number]>((m, [id, t]) => (t[k] > m[1] ? [id, t[k]] : m), ["", 0]), rows: HTMLElement[] = [], drive = top("best"), threw = top("thrown"), flew = top("flew");
         if (drive[0]) rows.push(el("p", {}, who(drive[0]), ` drove ${drive[1].toFixed(1)} s without a break`)); if (threw[0]) rows.push(el("p", {}, who(threw[0]), ` threw out ${threw[1]}`)); if (flew[0]) rows.push(el("p", {}, who(flew[0]), ` flew out ${flew[1]} times`));
-        this.board.replaceChildren(el("small", {}, `End of ride ${state.ride + 1}`), ...rows, el("span", {}, "All points count"));
+        // First where everybody stands, and then what was special about this ride.
+        const list = [...state.players].filter(([, p]) => p.inGame).sort((a, b) => b[1].kos - a[1].kos), mine = list.findIndex(([id]) => id === me), shown = list.filter((_, i) => i < 3 || i === mine);
+        const table = el("div", { className: "stand" }, ...shown.flatMap(([id, p]) => [el("em", {}, `${1 + list.filter(([, q]) => q.kos > p.kos).length}.`), who(id), el("b", {}, String(p.kos))])), left = rides - state.ride - 1;
+        this.board.replaceChildren(el("small", {}, `After ride ${state.ride + 1} of ${rides}`), table, ...rows, el("span", {}, left === 1 ? "One more ride. All points count" : `${left} more rides. All points count`));
       }
       this.board.classList.remove("new"); void this.board.offsetWidth; this.board.classList.add("new");
     }

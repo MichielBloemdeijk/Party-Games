@@ -13,7 +13,7 @@ One stick and two buttons. The screen says what the buttons do right now.
 
 T console, H help, Esc menu.
 
-- **The wheel** is at the front. Walk into the seat when it is empty, or keep pushing against it to pull the driver out. The ring around the seat shows how far you are. You get a point for every 1.6 seconds at the wheel. Whoever is behind pulls faster.
+- **The wheel** is at the front. Walk into the seat when it is empty, or keep pushing against it to pull the driver out. The ring around the seat shows how far you are. The first two seconds nobody can pull out a new driver, so everybody gets one good swing. You get a point for every 1.6 seconds at the wheel. Whoever is behind pulls faster.
 - **Swinging:** left and right throw everybody through the bus. The longer you drive straight ahead, the harder the next swing. Whoever hits the side is stuck there for a moment, and can't pull you out.
 - **A red button** lights up somewhere else in the bus. The number above it is what it would give you right now: a point for everybody without a pole and two for a driver, with 5 as the most. Press it, and everybody reads your name.
 - **A yellow pole** holds one person. The bell gives you nearly a second to get to one, and it is enough to keep Hold down while you run. A hand gets sweaty and slips after 2.4 seconds, but never while the bus brakes. Holding on through a stop gives a point.
