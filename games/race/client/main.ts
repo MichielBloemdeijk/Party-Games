@@ -107,7 +107,7 @@ function frame(now: number): void {
   view.target = me;
   help.set(rulesText(settings, shown, touch.active));
   menu.update(state as never, content! as never, me); if (menu.visible) garage.update(content!, real);
-  touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table", exact.power / 100, !!self.item && !self.roll);
+  touch.update(!menu.visible && (shown.phase === "playing" || shown.phase === "countdown") && shown.stage !== "table" && !(real.time > 0), exact.power / 100, !!self.item && !self.roll);
   // The first lap says that you can pull to brake.
   touch.teach(!!lesson || (state.race === 0 && real.lap <= 1 && state.stage === "race"));
   if (view.things) view.things.cars = list;

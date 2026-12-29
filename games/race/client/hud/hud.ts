@@ -27,7 +27,7 @@ import { Tower } from "./tower.ts";
 /** What the speed on the screen is, for one metre per second. A little more than real, because that is more fun. */
 const SHOWN = 6.4;
 /** A finish this close, in seconds, gets a photo. */
-const CLOSE = 0.12;
+const CLOSE = 0.15;
 /** After the last race: seconds for its own order, before the winner of everything comes in. A round of another game has less time. */
 const OWN = 4.2, SHORT = 2.4;
 /** Seconds that the slot stays large after you got something. After that it is on the button. */
@@ -72,7 +72,7 @@ export class Hud {
   private speed = el("b"); private bar = el("i"); private bank = el("u"); private battery = el("div", { className: "race-battery" }, this.bar, this.bank, el("span"), picture(BOLT, "bolt"));
   private tag = el("div", { className: "race-tag" });
   private item = el("div", { className: "race-slot" }); private lamps = el("div", { className: "race-lights" }, el("div", {}, ...[0, 1, 2, 3, 4].map(() => el("i"))), el("p"), el("div", { className: "word" }, el("strong"), el("span"))); private note = el("div", { className: "race-note" }); private back2 = el("div", { className: "race-turn" }, picture('<path d="M5 22V9.500a7 7 0 0 1 14 0V13h4.500L16.500 23 9.500 13H14V9.500a2.200 2.200 0 0 0-4.500 0V22z"/>'), el("b", {}, "Turn around!"));
-  private cloth = el("div", { className: "race-flag" }, el("i"), el("div", {}, el("b"), el("span")), el("i")); private waved = 0; private late = 0; private stage = ""; private ticked = 99; private often = 0; private empty = 0; private worded = 0; private title = el("div", { className: "race-title" }, el("small"), el("b"), el("span"));
+  private cloth = el("div", { className: "race-flag" }, el("i"), el("div", {}, el("b"), el("span")), el("i")); private waved = 0; private soon: { text: string; small: string; t: number } | null = null; private late = 0; private stage = ""; private ticked = 99; private often = 0; private empty = 0; private worded = 0; private title = el("div", { className: "race-title" }, el("small"), el("b"), el("span"));
   private lesson = el("div", { className: "race-lesson" }); private step = ""; private stepped = 0; private map = new MiniMap(); private tower = new Tower(); private table = new Table();
   private root = el("div", { className: "race-hud" }, this.rank, this.lap, this.map.root, this.tower.root, this.item,
     el("div", { className: "race-dash" }, el("div", { className: "over" }, this.tag), el("div", { className: "race-speed" }, this.speed, el("span", {}, "km/h")), this.battery), this.ring.root, this.behind.root, this.moment.root, this.back2, this.lamps, this.title, this.lesson, this.note, this.cloth, this.table.root, this.photo.root);
@@ -88,7 +88,7 @@ export class Hud {
   /** A line below the lap. `kind` colours it. */
   say(text: string, seconds = 1.6, kind = ""): void { this.words = text; this.flash = seconds; this.note.dataset.kind = kind; }
   /** Nothing from before is left, when a race or a practice begins. */
-  clear(): void { this.flash = 0; this.moment.clear(); this.chat = this.place0 = 0; this.photo.clear(); this.table.clear(); this.last = null; this.slot = ""; this.fresh = 0; this.waved = this.worded = 0; this.cloth.classList.remove("on"); }
+  clear(): void { this.flash = 0; this.moment.clear(); this.chat = this.place0 = 0; this.photo.clear(); this.table.clear(); this.last = null; this.slot = ""; this.fresh = 0; this.waved = this.worded = 0; this.soon = null; this.cloth.classList.remove("on"); }
   /** The chequered flag, with who is there. */
   private flag(text: string, small: string, kind = ""): void { this.waved = WAVE; setText(this.cloth.children[1].children[0], text); setText(this.cloth.children[1].children[1], small); this.cloth.dataset.kind = kind; again(this.cloth, "in"); }
   /** One word in the place of the lamps. */
@@ -136,6 +136,7 @@ export class Hud {
     }
     const p0 = view.track.paths[own.path] ?? view.track.paths[0], wrong = racing && !self.time && own.lost > WARN && Math.cos(own.aim - p0.a[Math.min(p0.n - 1, Math.max(0, Math.round(own.s / p0.step)))]) < 0;
     this.back2.classList.toggle("on", wrong);
+    if (this.soon && (this.soon.t -= dt) <= 0) { this.flag(this.soon.text, this.soon.small, "mine"); this.soon = null; }
     this.waved -= dt; this.cloth.classList.toggle("on", this.waved > 0 && !tabled && this.photo.on <= 0);
     // The last seconds of whoever is not there yet.
     if (racing && s.stage === "flag" && !self.time) { const n = Math.ceil(s.left); if (n !== this.ticked && n > 0 && n <= 5) sounds.tick(n); this.ticked = n; }
@@ -149,7 +150,7 @@ export class Hud {
     if (this.flash <= 0) this.note.dataset.kind = "";
     setText(this.note, line); this.note.classList.toggle("on", !!line);
     if (playing && s.stage === "table") this.photo.hurry();
-    this.photo.update(dt); if (this.photo.on > 0 && !(racing || s.phase === "results" || tabled)) this.photo.clear();
+    view.pictured = this.photo.on > 0 && self.time > 0; this.photo.update(dt); if (this.photo.on > 0 && !(racing || s.phase === "results" || tabled)) this.photo.clear();
     // Nobody is at the wheel now, so nobody has to find their own car.
     this.root.classList.toggle("alone", tabled || (playing && s.stage === "intro"));
     if (tabled) this.table.update(s, content, this.people, me, dt);
@@ -217,9 +218,10 @@ export class Hud {
     }
     if (f.k === "last") { const p = self; if (!p?.time) this.kit.call(s.laps > 1 ? "Last lap!" : "Final sprint!", { small: "Boost is cheap now!", seconds: 1.6, color: "#ffd23d" }); }
     if (f.k === "finish") {
-      if (mine) this.flag(f.n === 1 ? "You win!" : `${nth(f.n)}!`, clockOf(f.t), "mine"); else if (f.n === 1 && self?.inGame && !self.time) this.flag(`${name(f.id)} wins!`, `${this.rest} seconds left`, "small");
+      // It waits as long as a photo can still come, because the photo says it too.
+      if (mine) this.soon = { text: f.n === 1 ? "You win!" : `${nth(f.n)}!`, small: clockOf(f.t), t: CLOSE + 0.02 }; else if (f.n === 1 && self?.inGame && !self.time) this.flag(`${name(f.id)} wins!`, `${this.rest} seconds left`, "small");
       const a = this.last && this.people.find((p) => p.id === this.last!.id), b = this.people.find((p) => p.id === f.id);
-      if (a && b && this.last!.n === f.n - 1 && f.t - this.last!.t < CLOSE && (f.n === 2 || mine || this.last!.id === me)) { this.photo.show(a, b, f.t - this.last!.t, s.players.get(f.id) ? Math.hypot(s.players.get(f.id)!.vx, s.players.get(f.id)!.vy) : 50, f.n - 1); this.photo.root.classList.toggle("aside", !self?.time && !mine); sounds.stamp(); }
+      if (a && b && this.last!.n === f.n - 1 && f.t - this.last!.t < CLOSE && (f.n === 2 || mine || this.last!.id === me)) { this.photo.show(a, b, f.t - this.last!.t, s.players.get(f.id) ? Math.hypot(s.players.get(f.id)!.vx, s.players.get(f.id)!.vy) : 50, f.n - 1, f.id === me ? "So close!" : this.last!.id !== me ? "" : f.n === 2 ? "You win!" : `${nth(f.n - 1)}!`); if (mine || this.last!.id === me) this.soon = null; this.photo.root.classList.toggle("aside", !self?.time && !mine); sounds.stamp(); }
       this.last = { id: f.id, n: f.n, t: f.t };
     }
     if (f.k === "hit") { if (mine) { if (f.by === me) this.say("Your own cone!", 1.3, "bad"); else this.moment.show(who(f.by), `${name(f.by)} got you!`, "bad", 1.4, 3); } else if (f.by === me) this.moment.show(who(f.id), `You got ${name(f.id)}!`, "ouch", 1.4, 3); }

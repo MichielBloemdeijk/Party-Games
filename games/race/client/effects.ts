@@ -31,7 +31,7 @@ export class Show {
   /** For another track. It also shows one of everything far below the ground, so that the graphics card has made it all before the race begins. */
   clear(track = ""): void {
     this.sea = SEA[track] ?? null; this.cars.sea = this.sea ?? -1e4; this.sparks.clear(); this.puffs.clear(); this.puffs.add(0, -900, 0, 0.1, 0.1, "#ffffff"); this.cars.glow.spike(0, -900, 0, 0.1, -900, 0, 0.01, "#ffffff");
-    this.marks.clear(); this.trails.clear(); this.wind.length = this.stuck.length = this.rockets.length = 0; const F = this.fx, y = -900;
+    this.marks.clear(); this.trails.clear(); this.joy = 0; this.wind.length = this.stuck.length = this.rockets.length = 0; const F = this.fx, y = -900;
     F.burst(0, y, 0, 10, "#ffffff"); F.burst(0, y, 0, 2, "#ffffff", { kind: "stars" }); F.burst(0, y, 0, 2, "#ffffff", { kind: "stones" }); F.confetti(0, y, 0, 2, { life: 0.3 }); F.flash(0, 0, 0.1, "#ffffff", 0.2, y); this.cars.glow.dot(0, y, 0, 0.1, "#ffffff"); this.cars.glow.spot(0, y, 0, this.p.set(0.1, 0, 0), this.q.set(0, 0, 0.1), "#ffffff", 0.01); this.cars.warm = 4;
   }
   private chance(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -107,7 +107,7 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
       if (near && on && v > 34) { const low = c.bones[BONE.body].position.y < -0.055, bump = c.rough > 0.35; t.wait -= dt; if ((low || bump && this.chance() < 0.3) && t.wait <= 0) { t.wait = 0.05; const a = at(-1.5, 0.08, (this.chance() - 0.5) * 0.9); F.sparks(a.x, a.y, a.z, low ? 7 : 2, "#ffb45a", { a: behind, cone: 0.45, speed: v * 0.3, up: 2.4, size: 0.035, life: 0.4 }); } }
       if (mine) this.air(o, c, t, camera, dt, rules.top);
     }
-    this.sparks.draw(G, dt); this.puffs.draw(dt); G.draw(); this.marks.draw(); this.curtain(dt); this.fx.update(dt); this.sky(camera, dt); this.stuck = this.stuck.filter((q) => q.t < q.life);
+    this.sparks.draw(G, dt); this.puffs.draw(dt); G.draw(); this.marks.draw(); this.party(list, dt); this.curtain(dt); this.fx.update(dt); this.sky(camera, dt); this.stuck = this.stuck.filter((q) => q.t < q.life);
   }
 
   /** Thin lines of wind that you drive through. They hang still in the air, so they tell how fast you are, and only at the edges of what you see. */
@@ -151,6 +151,12 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     this.wiped = Math.max(0, this.wiped - dt / 0.34); const u = 1 - this.wiped, x = u < 0.38 ? -100 + (u / 0.38) * 100 : u < 0.55 ? 0 : ((u - 0.55) / 0.45) * 100; this.wipe.style.transform = `skewX(-12deg) translateX(${x.toFixed(1)}%)`; this.wipe.hidden = this.wiped <= 0;
   }
 
+  /** Confetti that you drive through after your own finish: longer when you did better. */
+  private joy = 0; private drop = 0;
+  private party(list: readonly Seen[], dt: number): void {
+    if (this.joy <= 0) return; this.joy -= dt; if ((this.drop -= dt) > 0) return; this.drop = software ? 0.3 : 0.14;
+    const o = list.find((x) => x.mine); if (o) { const a = this.chance() * 6.28, r = 1.5 + this.chance() * 3; this.fx.confetti(o.x + o.vx * 0.45 + Math.cos(a) * r, o.z + 2.4 + this.chance() * 1.5, o.y + o.vy * 0.45 + Math.sin(a) * r, 14, { speed: 4 }); }
+  }
   /** The last lap is a party: rockets next to the road, and always where you look. */
   finale = false;
   private sky(camera: THREE.Camera, dt: number): void {
@@ -198,7 +204,7 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     }
     else if (f.k === "saved") { F.ring(o.x, o.y, 3.4, "#bfe9ff", 0.4, o.z + 0.3); F.flash(o.x, o.y, 2.6, "#8fd8ff", 0.35, z); F.burst(o.x, z, o.y, 8, "#bfe9ff", { gravity: 4 }); }
     else if (f.k === "box") F.confetti(o.x, z + 0.6, o.y, 10);
-    else if (f.k === "finish") { F.confetti(o.x, z + 2, o.y, 60, { speed: 7 }); }
+    else if (f.k === "finish") { F.confetti(o.x, z + 2, o.y, 60, { speed: 7 }); if (mine) this.joy = f.n === 1 ? 3.2 : f.n <= 3 ? 1.6 : 0.6; }
     else if (f.k === "trick") { F.ring(o.x, o.y, 2.2, "#ffe27a", 0.4, o.z + 0.4); F.burst(o.x, z, o.y, 8, "#ffe27a", { kind: "stars", speed: 5 }); }
     else if (f.k === "pad" || f.k === "surge") { const a = f.k === "pad" ? "#25e8ff" : SURGE; F.ring(o.x, o.y, 3.2, a, 0.4, o.z + 0.12, 1.5); F.sparks(o.x, o.z + 0.2, o.y, 14, a, { a: back, cone: 1.2, speed: 11, up: 3 }); F.glow(o.x, z, o.y, 2.2, a, 0.22, 1.2); }
     else if (f.k === "back") { F.flash(o.x, o.y, 2.6, "#c9b8ff", 0.45, z); F.ring(o.x, o.y, 2.8, "#c9b8ff", 0.45, o.z + 0.1); }

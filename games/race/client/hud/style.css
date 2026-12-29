@@ -17,7 +17,7 @@ body.touch .gh-how > div:first-child > span::after, body.touch #practice .how > 
 @media (max-height: 520px) { #menu.lobby[data-page="settings"] .you:has(.race-car) { width: min(600px, calc(100% - 24px)); bottom: 74px; max-height: calc(100% - 138px); } }
 @media (max-width: 620px) { #menu.lobby[data-page="settings"] .kinds { grid-template-columns: 1fr 1fr; } }
 body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition: opacity .2s; }
-.race-hud.tabled ~ .gh-calls, .race-hud.tabled ~ .gh-feed, .race-hud:is(.tabled, .alone) ~ .gh-acts, .race-hud:has(.race-flag.on) .race-note { visibility: hidden; } body:has(.race-hud.alone) :is(#plates, #touch) { opacity: 0; }
+.race-hud:has(.race-photo:not([hidden], .aside)) .race-flag { display: none; } .race-hud.tabled ~ .gh-calls, .race-hud:has(.race-photo:not([hidden], .aside)) ~ .gh-calls, .race-hud.tabled ~ .gh-feed, .race-hud:is(.tabled, .alone, .there) ~ .gh-acts, .race-hud:has(.race-flag.on) .race-note { visibility: hidden; } body:has(.race-hud.alone) :is(#plates, #touch) { opacity: 0; }
 /* The camera is always behind your own car, and from there your name would hang over the car in front of you. */
 .gh-tag.mine { visibility: hidden; }
 /* What is at stake: below the lap on a laptop, below the map on a phone. */
@@ -127,12 +127,17 @@ body:has(.race-hud.racing) .gh-card .gh-how { opacity: 0 !important; transition:
 .race-photo .paper { background: #fff; color: var(--ink); padding: calc(12 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u)); border: calc(4 * var(--u)) solid var(--ink); rotate: -2.500deg; box-shadow: 0 calc(12 * var(--u)) 0 #0b103066; text-align: center; } .race-photo svg { display: block; width: 100%; filter: saturate(.85); border: 2px solid var(--ink); }
 .race-photo svg text { font-family: var(--title); font-weight: 900; }
 .race-photo b { display: block; font-size: calc(32 * var(--u)); line-height: 1.1; margin-top: .25em; text-transform: uppercase; } .race-photo p { margin: 0; font-size: calc(21 * var(--u)); }
-.race-photo.in .paper { animation: race-photo .45s cubic-bezier(.2, 1.35, .35, 1), race-flash .5s; } .race-photo.out { opacity: 0; transition: opacity .22s; } @keyframes race-photo { from { transform: scale(1.7) rotate(9deg); opacity: 0; } } @keyframes race-flash { from { filter: brightness(3); } }
+.race-photo p { display: flex; justify-content: center; align-items: center; gap: .4em; } .race-photo p .gh-head { font-size: 1.15em; } .race-photo .paper { position: relative; }
+.race-photo .cars { animation: race-cars .55s cubic-bezier(.12, .7, .3, 1) both; } @keyframes race-cars { from { transform: translateX(-95px); } } .race-photo strong { position: absolute; left: 50%; top: 9%; translate: -50% -50%; rotate: -7deg; white-space: nowrap; font-size: min(calc(104 * var(--u)), 17vw); line-height: 1; font-style: italic; text-transform: uppercase; color: #ffd23d; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; animation: race-stamp .32s 1s cubic-bezier(.5, 0, .6, 1.4) both; } @keyframes race-stamp { from { scale: 3.4; opacity: 0; } 60% { opacity: 1; } }
+.race-photo.in .paper { animation: race-photo .4s cubic-bezier(.2, 1.35, .35, 1), race-flash .5s .55s; } .race-photo.out { opacity: 0; transition: opacity .22s; } @keyframes race-photo { from { transform: scale(1.7) rotate(9deg); opacity: 0; } } @keyframes race-flash { from { filter: brightness(4); } }
 /* You are still driving: small, at the side. */
 .race-photo.aside { left: auto; right: var(--safe-r); top: 50%; translate: 0 -50%; width: calc(250 * var(--u)); } .race-photo.aside b { font-size: calc(17 * var(--u)); } .race-photo.aside p { font-size: calc(14 * var(--u)); }
 
 /* ---- the points */
 .race-table { --high: calc(43 * var(--u)); position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(calc(640 * var(--u)), 94vw); display: none; padding: calc(14 * var(--u)) calc(18 * var(--u)) calc(16 * var(--u)); background: #1a1f52f5; border: calc(5 * var(--u)) solid var(--ink); border-radius: calc(20 * var(--u)); box-shadow: 0 calc(10 * var(--u)) 0 #0b103066; } .tabled .race-table { display: block; animation: race-table .35s cubic-bezier(.2, 1.35, .35, 1); } @keyframes race-table { from { transform: translateY(40px); opacity: 0; } }
+/* Wide: the table is on the left, and your car waves on the right. */
+@media (min-aspect-ratio: 5/4) { .race-table { left: 4vw; translate: 0 -50%; width: min(calc(600 * var(--u)), 52vw); } .race-photo:not(.aside) { left: 5vw; translate: 0 -46%; } .race-hud:has(.race-photo:not([hidden], .aside)) .race-tower { opacity: 0; } }
+@media (max-aspect-ratio: 1/1) { .race-table { top: calc(var(--safe-t) + 56px); translate: -50% 0; } .race-photo:not(.aside) { top: calc(var(--safe-t) + 100px); translate: -50% 0; } .race-hud:has(.race-photo:not([hidden], .aside)) :is(.race-tower, .race-map) { opacity: 0; } }
 .race-table.many { --high: calc(36 * var(--u)); }
 .race-table h2 { margin: 0 0 .3em; font-size: calc(32 * var(--u)); line-height: 1.1; text-align: center; text-transform: uppercase; font-style: italic; } .race-table.sum h2 { color: #ffd23d; }
 .race-table .rows { position: relative; height: calc(var(--count) * var(--high)); }
