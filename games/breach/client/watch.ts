@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { CELL, type Spot } from "../cave.ts";
@@ -18,6 +19,8 @@ await broadcast<BreachState, Content, Fx>("breach", (canvas) => {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   return {
+    highlight,
+    record: state => state.open && !sealed && !!shown && shown === incoming,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     sound: initTones,

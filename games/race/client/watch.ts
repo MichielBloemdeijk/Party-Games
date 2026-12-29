@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import type { Fx, RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -10,6 +11,8 @@ await broadcast<RaceState, Content, Fx>("race", (canvas) => {
   view.setPhone(matchMedia("(pointer: coarse)").matches);
   let race = -1, wide = 0;
   return {
+    highlight,
+    heat: state => state.stage === "table" ? -1 : state.race,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     sound() { view.sounds.make(); },

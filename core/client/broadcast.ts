@@ -11,13 +11,14 @@ import { $ } from "./dom.ts";
 import { GAMES } from "./games.ts";
 import { joinToWatch } from "./long.ts";
 import { loadModels } from "./models.ts";
+import { Replay, type Highlight } from "./replay.ts";
 import { startSound } from "./session.ts";
 import { ScoreStrip } from "./score-strip.ts";
 
 type Field = MatchState<MatchPlayer>;
 type Person<S extends Field> = NonNullable<ReturnType<S["players"]["get"]>>;
 interface Library {
-  modes: Record<string, { name?: string; teams: number; timeLimit: number }>;
+  modes: Record<string, { name?: string; teams: number; timeLimit: number; winBy?: string }>;
   view: { main: { volume: number } }; skins?: Record<string, SkinDef>;
 }
 
@@ -26,6 +27,11 @@ interface Shot<S extends Field, C, F> {
   readonly camera?: Camera;
   readonly renderer?: WebGLRenderer;
   draw(state: S, content: C, focus: string, dt: number, now: number): void;
+  highlight?(fx: F, state: S): Highlight | undefined;
+  /** A game can draw a holding shot before it is safe to show a replay. */
+  record?(state: S, content: C): boolean;
+  /** A new heat starts fresh even when the match, cameras and player pins continue. */
+  heat?(state: S): number;
   event?(fx: F, state: S, content: C, focus: string): void;
   extra?(data: unknown, state: S): void;
   sound?(): void;
@@ -52,6 +58,10 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
   if (noGraphics) { tv.wait("Turn on graphics acceleration to watch"); return; }
   await loadModels();
   const shot = make($("game") as HTMLCanvasElement);
+  const replay = shot.highlight && new Replay<F, S>(shot.highlight);
+  let heat: number | undefined, recording = false;
+  const clear = () => { recording = false; replay?.clear(); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) clear(); });
   startSound(() => shot.sound?.());
   volume.value = speaker.volume = 0;
   const room = await joinToWatch(game);
@@ -63,20 +73,21 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
       const who = shot.subject?.(fx, state, content);
       if (who) director.action(who, performance.now());
       shot.event?.(fx, state, content, director.focus);
+      if (recording && shot.record?.(state, content) !== false) replay?.event(fx);
     }
   });
   if (shot.extra) {
     room.onMessage("screen", (data) => shot.extra!(data, state));
     room.send("screen");
   }
-  room.onLeave(() => { on = false; volume.value = speaker.volume = 0; tv.wait("Reconnecting…"); shot.pause?.(); });
+  room.onLeave(() => { clear(); on = false; volume.value = speaker.volume = 0; tv.wait("Reconnecting…"); shot.pause?.(); });
   const draw = (now: number) => {
     if (!room.connection.isOpen) return;
     requestAnimationFrame(draw);
     const dt = Math.max(0, Math.min(0.08, (now - last) / 1000)); last = now;
     if (!state?.players || !state.content || state.content === "{}" || document.hidden) return;
     if (!content || text !== state.content) {
-      text = state.content;
+      clear(); text = state.content;
       content = JSON.parse(text) as C & Library;
       if (content.skins) content.skins = withMixes(content.skins);
       if (on) volume.value = speaker.volume = content.view.main.volume;
@@ -86,9 +97,11 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
     teams.count = mode?.teams >= 2 ? mode.teams : 0;
     const change = state.mode + "/" + state.level;
     if (change !== key || state.phase !== phase) {
-      if (change !== key || state.phase === "countdown" || state.phase === "lobby") { director.reset(); tv.reset(); }
+      if (change !== key || state.phase === "countdown" || state.phase === "lobby") { clear(); director.reset(); tv.reset(); }
       key = change; phase = state.phase; refresh = 0;
     }
+    const stage = shot.heat?.(state);
+    if (stage !== heat) { heat = stage; clear(); tv.resetLead(); refresh = 0; }
     const hidden = blackout && phase !== "results" ? "Lights out · Follow the scores" : phase === "lobby" ? undefined : shot.private?.(state, content);
     if ((hidden && on) || refresh <= now || (director.focus && !state.players.get(director.focus)?.inGame)) {
       refresh = now + 120;
@@ -113,7 +126,13 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
         shot.team ? n => shot.team!(n, state, content!) : undefined, phase !== "lobby" && shot.track?.(state, content) !== false,
         phase === "playing" ? shot.remaining?.(state, content) : undefined);
     }
-    if (on && !hidden && director.focus) shot.draw(state, content, director.focus, dt, now);
+    if (on && !hidden && director.focus) {
+      shot.draw(state, content, director.focus, dt, now);
+      if (replay && shot.camera && shot.renderer && mode?.winBy !== "none" && !shot.social?.(state, content) && shot.record?.(state, content) !== false) {
+        recording = true;
+        replay.frame(state, shot.camera, shot.renderer);
+      } else if (recording) clear();
+    } else if (recording) clear();
   };
   requestAnimationFrame(draw);
 }

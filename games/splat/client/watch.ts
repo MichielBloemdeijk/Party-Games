@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { CLEAN, pointsOf, scoresByTeam } from "../goals.ts";
 import { tallness } from "../move.ts";
@@ -31,6 +32,7 @@ await broadcast<PaintState, Content, Fx>("splat", (canvas) => {
   view.setMobile(matchMedia("(pointer: coarse)").matches);
   view.third = true;
   return {
+    highlight,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     sound: initWet,

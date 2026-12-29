@@ -1,3 +1,4 @@
+import { highlight } from "./highlight.ts";
 import { broadcast } from "../../../core/client/broadcast.ts";
 import { $, el } from "../../../core/client/dom.ts";
 import { placeOf } from "../rules/chairs.ts";
@@ -26,6 +27,7 @@ await broadcast<PartyState, Content, Fx>("minigames", (canvas) => {
   const places = new WeakMap<Player, Place>();
   const pos = (_: string, p: Player) => places.get(p) ?? p;
   return {
+    highlight,
     get camera() { return view.camera; },
     get renderer() { return view.renderer; },
     draw(state, content, focus, dt) {

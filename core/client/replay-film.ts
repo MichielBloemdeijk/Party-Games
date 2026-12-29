@@ -62,11 +62,13 @@ export class ReplayFilm {
     if (!show) return;
     const W = innerWidth, H = innerHeight, aspect = show.a.width / show.a.height;
     const w = Math.round(Math.min(W * (tv ? 0.36 : 1), H * (tv ? 0.38 : 1) * aspect)), h = Math.round(w / aspect);
-    const x = tv ? W - w - 18 : (W - w) / 2, y = tv ? 18 : (H - h) / 2;
+    // On a narrow display the channel switcher occupies the lower right corner.
+    const inset = parent !== window && W <= 640 ? 74 : 18;
+    const x = tv ? W - w - 18 : (W - w) / 2, y = tv ? inset : (H - h) / 2;
     const r = this.renderer, u = this.quad.material.uniforms, clear = r.autoClear;
     u.a.value = show.a.texture; u.b.value = show.b.texture; u.mixAt.value = show.mix;
     u.box.value.set((2 * x + w) / W - 1, (2 * y + h) / H - 1, w / W, h / H);
-    if (tv) Object.assign(frame.style, { width: w + "px", height: h + "px" });
+    if (tv) Object.assign(frame.style, { width: w + "px", height: h + "px", bottom: y + "px" });
     else if (x > 1 || y > 1) frame.style.setProperty("--bars", `${y}px ${x}px`);
     else frame.style.removeProperty("--bars");
     r.autoClear = !tv;
