@@ -70,7 +70,7 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       this.sim.waiting = true;
       this.book.send = (m) => this.broadcast("law", m);
       // A page asks what the laws are, or points at somebody who made a sound.
-      this.onMessage("law", (c, m) => { if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
+      this.onMessage("law", (c, m) => { if (!this.ids.has(c.sessionId)) return; if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
       this.sim.onResult = (r) => {
         this.result = r.players;
         // An empty order closes an abandoned round without adding a match to the leaderboards.
@@ -92,10 +92,12 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
     override mayAdmin(_c: Client) { return false; }
 
     override onAuth(c: Client, options: any, context: AuthContext) {
+      if (options?.watch === true && options.uid === "") return super.onAuth(c, options, context);
       if (options?.watch === true || !this.order.people.some((p) => p.id === playerId(String(options?.uid ?? "")))) throw new ServerError(4003, "You are not in this round");
       return super.onAuth(c, options, context);
     }
     override onJoin(client: Client, options: any) {
+      if (options.watch === true) return super.onJoin(client, options);
       const id = playerId(String(options.uid)), { name, color, skin } = this.order.people.find((p) => p.id === id)!;
       super.onJoin(client, { ...options, name, color, skin });
       // Reconnecting to a player we kept is different from arriving halfway through an elimination game.

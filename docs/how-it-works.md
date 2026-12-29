@@ -113,6 +113,7 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
+- A permanent room can implement `onAchievements(player, badges)` to hear which achievements a player has on arrival and whenever they earn another. The server sends only completed badges, each with a game and an id. An empty game means an achievement across games.
 - **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
@@ -197,3 +198,9 @@ If a match file cannot be read or the game reports an unknown format, the server
 ## One game says something to another
 
 Anything else goes with `say(to, id, what)`: the other game hears it in `onSay()`, and what that returns comes back in `onHeard()` with the same id (`core/shared/talk.ts`). The answer is `null` when the other game is not running or does not listen, so always make your game work without one. What the two say to each other is described in their own README, because neither may import the other.
+
+## Cameras for the big screen
+
+Games with a TV view open their camera from a separate entry point when the URL contains `?watch`. The client calls `broadcast` in `core/client/broadcast.ts` with its renderer and scoring rules. No player session, controls or prediction run on this page. The director chooses a subject from the visible players, follows public events and returns to the leader. A viewer can also follow one person.
+
+A TV connects without a player code. It takes no seat, receives no private orders and cannot move players, vote or start the game. This also applies when it follows a temporary round by room ID. Games can supply extra public information with `publicView`. Send an initial picture when a display subscribes, send changes to that display and return a function to detach it. Keep private maps and plans in player messages. The `private` camera callback covers the picture when watching would give an advantage. The `visible` callback removes people from camera choices and standings.

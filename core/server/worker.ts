@@ -25,7 +25,7 @@ process.on("message", (m) => {
       reply({});
     }
   } else if (isMessage(m)) void receive(m);
-  else if (["earned", "standing", "ranked", "knows", "when"].includes((m as Partial<News> | null)?.k ?? "")) hear(m as News);
+  else if (["earned", "standing", "ranked", "knows", "when", "collection"].includes((m as Partial<News> | null)?.k ?? "")) hear(m as News);
 });
 // Only this PC can reach the game directly. Everybody else comes through the front door.
 await app.listen(Number(process.env.WORKER_PORT), "127.0.0.1");

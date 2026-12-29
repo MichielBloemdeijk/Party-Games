@@ -17,6 +17,7 @@ import { failed, loadingWas, patience } from "./download.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
+import { joinInTime, roundGone, STUCK } from "./join.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
 import { keepDiary } from "./trouble.ts";
@@ -66,22 +67,14 @@ export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 /** The page around this one takes over again. */
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
-/** A socket that is stuck while it opens never says so. After this many ms, try a new one. */
-const STUCK = 15_000;
-async function within(joining: Promise<Room>): Promise<Room> {
-  let timer = 0;
-  const late = new Promise<never>((_, no) => { timer = window.setTimeout(() => { void joining.then((r) => r.leave(), () => {}); no(new Error("joining took too long")); }, STUCK); });
-  try { return await Promise.race([joining, late]); } finally { clearTimeout(timer); }
-}
-
 async function connect(game: string, client: Client): Promise<Room> {
   const color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
   for (;;) {
     const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined };
-    try { return await within(round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
+    try { return await joinInTime(round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
     catch (e) {
       // It is over already.
-      if (round && /not found|locked/i.test(String(e))) { roundOver(); return new Promise(() => {}); }
+      if (round && roundGone(e)) { roundOver(); return new Promise(() => {}); }
       console.warn("Could not join", e);
       if (!/full|locked/i.test(String(e))) failed(e instanceof Error ? e.message : "joining failed");
       raise();

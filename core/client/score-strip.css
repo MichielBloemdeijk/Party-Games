@@ -1,0 +1,39 @@
+@import "./party-ui.css";
+.on-air #game { cursor: auto; }
+.on-air #hud, .on-air #menu, .on-air #touch { display: none !important; }
+.tv-show { --edge: clamp(9px, 1.7vw, 36px); --tv: #1c1647f2; position: fixed; inset: 0; z-index: 18; pointer-events: none; font: 400 clamp(14px, 1.6vw, 36px)/1.1 var(--fat); text-transform: uppercase; color: white; }
+.tv-show [hidden] { display: none !important; }
+.tv-line, .tv-board > div, .tv-follow, .tv-picks, .tv-caption, .tv-call { position: absolute; background: var(--tv); border: .13em solid var(--ink); box-shadow: inset 0 .11em #ffffff24, 0 .17em 0 #0f092fb0, 0 .2em .8em #10042d4a; border-radius: .62em; }
+.tv-program, .tv-board { top: max(var(--edge), env(safe-area-inset-top)); }
+.tv-program, .tv-follow, .tv-picks { left: max(var(--edge), env(safe-area-inset-left)); }
+.tv-program { position: absolute; display: grid; justify-items: start; gap: .45em; max-width: 57vw; }
+.tv-line, .tv-caption { position: relative; }
+.tv-line { display: flex; align-items: center; max-width: 57vw; overflow: hidden; gap: .65em; padding: .23em .55em .23em .25em; }
+.tv-line b { display: flex; gap: .32em; align-items: center; padding: .4em .65em; background: #e53758; color: white; font: inherit; font-size: .83em; border-radius: .4em; }
+.tv-line b::before { content: ""; width: .56em; height: .56em; border-radius: 100%; background: white; }
+.tv-show strong, .tv-board b { font-weight: inherit; }
+.tv-line strong, .tv-board span, .tv-follow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-clock { color: var(--sun); font-variant-numeric: tabular-nums; }
+.tv-clock.closing { color: #ff8296; }
+.tv-caption { padding: .36em .74em; max-width: 48vw; color: var(--cream); }
+.tv-caption:empty { display: none; }
+.tv-board { position: absolute; right: max(var(--edge), env(safe-area-inset-right)); width: min(36vw, 12em); display: grid; gap: .3em; }
+.tv-board > div { position: relative; display: grid; grid-template-columns: 1.5em minmax(0, 1fr) auto; align-items: center; gap: .45em; font-size: .9em; padding: .22em .55em .22em .25em; }
+.tv-board i { font-style: normal; color: var(--ink); text-align: center; background: var(--who); border-radius: .35em; line-height: 1.45; }
+.tv-board b { color: var(--cream); }
+.tv-show button { pointer-events: auto; font: inherit; text-transform: uppercase; color: white; }
+.tv-follow { bottom: max(var(--edge), env(safe-area-inset-bottom)); max-width: 55vw; padding: .56em .85em; font-size: .84em; min-height: 42px; }
+.tv-follow::before { content: ""; display: inline-block; vertical-align: .04em; width: .72em; height: .72em; border-radius: 50%; background: var(--who); box-shadow: inset 0 .11em #ffffff50; margin-right: .55em; }
+.tv-picks { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + max(50px, 2.6em)); padding: .3em; display: grid; gap: .3em; width: min(83vw, 14em); max-height: 64vh; overflow-y: auto; pointer-events: auto; }
+.tv-picks button { min-height: 42px; background: #ffffff10; text-align: left; border: 0; border-left: .4em solid var(--who); padding: .5em; overflow-wrap: anywhere; }
+.tv-picks button[aria-pressed=true], .tv-picks button:hover { color: var(--ink); background: var(--cream); }
+.tv-call { bottom: 13%; left: 50%; text-align: center; color: var(--ink); background: var(--sun); padding: .45em .95em; transform: translateX(-50%) rotate(-2deg); }
+.tv-wait, .holding.standby .tv-program, .holding.standby .tv-board { display: none; }
+.holding .tv-wait { display: grid; align-content: center; justify-items: center; text-align: center; gap: .5em; position: absolute; inset: 0; background: linear-gradient(160deg,#17133555,#160b3cfa 93%), var(--still) center / cover, var(--ink); }
+.tv-wait strong { font-size: clamp(26px,5vw,110px); text-shadow: 0 .1em 0 var(--ink), 0 0 .35em #110c30; max-width: 90vw; }
+.tv-wait span { color: var(--sun); text-shadow: 0 .1em .33em var(--ink); max-width: 80vw; }
+@media (max-width: 550px) {
+  .tv-line { display: grid; grid-template-columns: auto 1fr; gap: .3em .65em; }
+  .tv-line strong { grid-row: 2; grid-column: span 2; white-space: normal; overflow-wrap: anywhere; font-size: .94em; padding: 0 .1em .12em; }
+  .tv-board > div { gap: .3em; padding-right: .26em; }
+}
