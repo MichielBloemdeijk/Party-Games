@@ -2,6 +2,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { GAMES } from "../../../core/client/games.ts";
+import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
 import { buttonAt } from "../move.ts";
 import { HANDLE, LIT, STOP, type BusState, type Fx } from "../schema.ts";
@@ -33,7 +34,13 @@ const YELLS = ["WHO PRESSED STOP?!", "WHO WAS THAT?!", "AGAIN?!", "MY POOR BRAKE
 /** Seconds of a ride in which "You" stands above your own head. */
 const FIND = 10;
 /** What somebody did in this ride. Only for the board between two rides. */
-interface Tale { best: number; thrown: number; flew: number }
+interface Tale { best: number; thrown: number; flew: number; cases: number; got: number }
+/** The one ticket that is handed out after a ride: what for, what it says, and how much of it is special. */
+const AWARDS: [keyof Tale, string, (n: number) => string, number][] = [
+  ["thrown", "Menace to the public", (n) => `threw out ${n} people`, 5], ["flew", "Frequent flyer", (n) => (n === 1 ? "flew out once" : `flew out ${n} times`), 4], ["best", "Nearly a bus driver", (n) => `drove ${n.toFixed(1)} s without a break`, 7], ["cases", "Baggage handler", (n) => (n === 1 ? "hit somebody with a suitcase" : `hit ${n} people with a suitcase`), 2.5],
+];
+/** Seconds after a ride in which there is only the pile of people on the road. */
+const PILE = 1.9;
 
 /** What the bus says on the screen: who pressed, what you can do now, and what everybody got. */
 export class Hud {
@@ -43,26 +50,35 @@ export class Hud {
   private grip = el("div", { id: "grip", hidden: true }, el("i")); private tip = ""; private learned = { drive: 0, press: 0, hold: 0, drop: 0, lift: 0, hurl: 0, wait: 0 }; private told = new Map<string, number>(); private sweat = 0; private swung = false;
   private earned = 0; private tales = new Map<string, Tale>(); private board = el("div", { id: "ride", hidden: true }); private you = el("b", { id: "you", hidden: true }, "You"); private shown = "";
   private card: Card = { name: "Who Pressed STOP?!", icon: GAMES.walk?.rounds?.ride?.icon ?? "", goal: "Grab the wheel!", tip: "Somebody pressed STOP? Hold on to a pole!", about: "Points for every moment at the wheel, and for everybody you throw out with STOP.", colors: ["#e23b2e", "#5b2a63", "#ffd34d"] };
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(...this.worth, this.grip, this.you, this.yell, this.board); }
+  /** What the crown gives to whoever throws it out. */
+  private bounty = el("b", { className: "bounty", hidden: true });
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(this.bounty, ...this.worth, this.grip, this.you, this.yell, this.board); }
 
   private pop(at: { x: number; y: number }, text: string, color: string, big = false): void {
     // Never over the words at the top.
     const low = innerHeight > innerWidth && !$("shout").hidden ? $("shout").getBoundingClientRect().bottom + 18 : 0;
     const e = el("b", { className: big ? "pop big" : "pop" }, text); e.style.left = `${at.x.toFixed(0)}px`; e.style.top = `${Math.max(low, at.y).toFixed(0)}px`; e.style.color = color; $("pops").append(e); setTimeout(() => e.remove(), 900);
   }
-  private say(name: string, color: string, text: string, small: string, seconds: number): void {
-    const e = $("shout"); e.hidden = false; e.style.setProperty("--who", color); e.replaceChildren(el("b", {}, name), el("span", {}, text), ...(small ? [el("small", {}, small)] : [])); e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); this.shoutFor = seconds;
+  /** One stop is one line: who, and then a number that keeps growing, with everybody who flew out under it. */
+  private say(id: string, name: string, color: string, text: string, small: string, seconds: number): void {
+    const e = $("shout"), pic = id ? this.portrait(id) : null; e.hidden = false; e.style.setProperty("--who", color); this.count.hidden = true; this.count.textContent = ""; this.heads.replaceChildren(); this.rolled = 0;
+    this.words.textContent = text; e.replaceChildren(...(pic ? [el("i", { className: "pic" }, pic)] : []), el("b", {}, name), this.words, this.count, this.heads, ...(small ? [el("small", {}, small)] : [])); e.classList.toggle("bare", !pic); e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); this.shoutFor = seconds;
   }
-  private tale(id: string): Tale { let t = this.tales.get(id); if (!t) this.tales.set(id, (t = { best: 0, thrown: 0, flew: 0 })); return t; }
+  private words = el("span"); private count = el("em", { hidden: true }); private heads = el("div", { className: "heads" }); private rolled = 0; private by = "";
+  private portrait(id: string): HTMLElement | null { const p = this.people.find((q) => q.id === id); return p ? (face(p.color, p.skin) as HTMLElement) : null; }
+  /** What the list shows. It waits until the camera is back, so that you see it happen. */
+  private shown2 = new Map<string, number>(); private away = false;
+  private tale(id: string): Tale { let t = this.tales.get(id); if (!t) this.tales.set(id, (t = { best: 0, thrown: 0, flew: 0, cases: 0, got: 0 })); return t; }
 
   event(f: Fx, state: BusState, me: string, view: View): void {
     const name = (id: string) => (id === me ? "You" : state.players.get(id)?.name ?? ""), color = (id: string) => { const p = state.players.get(id); return p ? colorOf(p) : "#fff"; };
     if (f.k === "ding") {
       this.earned = 0;
-      if (!f.id) this.say("LAST STOP!", "#ffd34d", "", "", 1.6);
+      this.by = f.id;
+      if (!f.id) this.say("", "LAST STOP!", "#ffd34d", "", "", 1.6);
       else {
         const late = f.late ? `${f.ago.toFixed(1)} s after ${f.late === me ? "you" : name(f.late)} let go` : "";
-        this.say(name(f.id), color(f.id), "pressed STOP!", late, 1.7);
+        this.say(f.id, name(f.id), color(f.id), "pressed STOP!", late, 1.9);
         this.yell.textContent = YELLS[this.lines++ % YELLS.length]; this.yell.hidden = false; this.yelling = 1.35; this.yell.classList.remove("new"); void this.yell.offsetWidth; this.yell.classList.add("new");
       }
       if (f.id === me) this.learned.press++;
@@ -71,14 +87,18 @@ export class Hud {
       const at = view.onScreen(Math.min(f.x, state.long / 2), f.y, 1.6); this.tale(f.id).flew++;
       // STOP can throw more people out than it pays for.
       if (f.by && f.n) this.tale(f.by).thrown++;
-      if (f.by && f.points) { this.earned += f.points; this.pop(at, `+${f.points}`, f.by === me ? "#ffd34d" : color(f.by), f.by === me); }
+      if (f.by && f.points) { this.earned += f.points; if (f.by !== this.by) this.pop(at, `+${f.points}`, f.by === me ? "#ffd34d" : color(f.by), f.by === me); }
       if (f.by) this.kit.by(f.id, f.by);
-      if (f.n >= 2 && f.by) this.say(name(f.by), color(f.by), `threw out ${f.n}!`, "", 1.3);
+      if (f.by && f.by === this.by && f.n) {
+        this.words.textContent = `threw out ${f.n}`; this.shoutFor = Math.max(this.shoutFor, 1.7); $("shout").querySelector("small")?.remove();
+        const pic = this.portrait(f.id); if (pic && this.heads.childElementCount < 9) { const i = el("i", { className: f.crown ? "pic king" : "pic" }, pic); i.style.setProperty("--who", color(f.id)); this.heads.append(i); }
+      }
     }
-    if (f.k === "stop" && f.id && !f.n) this.say(name(f.id), color(f.id), "threw out nobody", "", 1);
+    if (f.k === "stop" && f.id && !f.n) { this.words.textContent = "threw out nobody"; this.shoutFor = 1.1; }
+    if (f.k === "bump" && f.id) this.tale(f.id).cases++;
     if (f.k === "points") {
       const at = view.onScreen(f.x, f.y, 1.9), mine = f.id === me;
-      if (f.why === "stay") { if (mine) { this.pop(at, `+${f.n}`, "#9dffb0"); this.learned.hold++; } }
+      if (f.why === "stay") { if (mine) this.learned.hold++; }
       else if (f.why === "wheel") this.pop(at, `+${f.n}`, mine ? "#ffd34d" : color(f.id), mine);
       else { this.pop(at, `+${f.n}`, mine ? "#ffd34d" : color(f.id), mine); if (mine || f.to === me) this.kit.tell(f.id, f.why === "swing" ? "swung out" : "shoved out", f.to); }
     }
@@ -87,24 +107,30 @@ export class Hud {
     if (f.k === "throw" && f.id === me) this.learned.hurl++;
     if (f.k === "bump" && f.id && f.id !== f.to && (f.id === me || f.to === me || f.seat)) this.kit.tell(f.id, f.seat ? "threw a suitcase at" : "suitcase hit", f.to);
     if (f.k === "swing" && f.id === me) this.swung = true;
-    if (f.k === "stage" && f.n && state.twist !== "open") { this.say("The sides are gone!", "#ff8a5a", "", state.lit2 < 0 && state.wheels.length < 2 ? "And two buttons at once" : "", 1.8); }
+    if (f.k === "stage" && f.n && state.twist !== "open") { this.say("", "The sides are gone!", "#ff8a5a", "", state.lit2 < 0 && state.wheels.length < 2 ? "And two buttons at once" : "", 1.8); }
     if (f.k === "land" && f.id === me) this.learned.drop++;
-    if (f.k === "ride") { this.tales.clear(); this.kit.call("GO!", { seconds: 0.8, color: "#ffd34d" }); }
+    if (f.k === "ride") { this.tales.clear(); this.shown2.clear(); this.kit.call("GO!", { seconds: 0.8, color: "#ffd34d" }); }
   }
 
   update(state: BusState, content: Content, me: string, view: View, touch: boolean, own: { x: number; y: number; held: number; grip: number } | null, within: number, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number): void {
     const self = state.players.get(me), live = state.phase === "playing", riding = live && state.pause <= 0, B = content.bell.main, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], W = content.world.main, rehearsing = practising();
+    const start = mode.pause, pile = riding ? false : live && state.time > 0 && state.pause > start - PILE; this.away = live && !rehearsing && (view.shot > 0.25 || pile || (state.what === STOP && riding && state.time > state.since + B.warn));
+    document.body.classList.toggle("flying", this.away); const tally = live && !riding && !rehearsing && !pile && state.time > 0;
+    // As large as fits, for however many people there are.
+    if (tally && !document.body.classList.contains("tally")) { const low = Math.max(1, ...[...document.querySelectorAll("#gh .gh-row")].map((e) => e.getBoundingClientRect().bottom)); document.body.style.setProperty("--tally", Math.max(1, Math.min(1.75, (innerHeight * 0.97) / low)).toFixed(2)); }
+    document.body.classList.toggle("tally", tally);
+    if (this.count.isConnected && this.rolled !== this.earned) { this.rolled = Math.min(this.earned, this.rolled + 1); this.count.hidden = false; this.count.textContent = `+${this.rolled}`; this.count.classList.remove("new"); void this.count.offsetWidth; this.count.classList.add("new"); }
     let i = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
-      const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) }); s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = p.kos; s.text = String(p.kos); s.out = false; s.place = p.place; s.why = p.title || undefined;
+      const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) }); s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); if (!this.away || !this.shown2.has(id) || p.kos < this.shown2.get(id)!) this.shown2.set(id, p.kos); s.points = this.shown2.get(id)!; s.text = String(s.points); s.out = false; s.place = p.place; s.why = p.title || undefined;
     }
     this.people.length = i;
     // The first ride starts after practice or a previous match.
     if (!live && this.tales.size) this.tales.clear();
     for (const w of state.wheels) if (w.driver && riding) { const t = this.tale(w.driver); t.best = Math.max(t.best, state.time - w.sat); }
     const seat = !!self?.seat;
-    this.labels = !riding || !self?.inGame ? ["", ""] : !self.alive ? ["Drop", ""] : seat ? ["Honk", ""] : [within >= HANDLE && state.what === LIT ? "STOP!" : self.bag && state.what !== STOP ? "Throw" : view.bag >= 0 && state.what !== STOP ? "Grab" : "Hold", "Shove"];
+    this.labels = !riding || !self?.inGame ? ["", ""] : !self.alive ? [self.up < W.hang - 0.15 && self.up > W.dive ? "Drop" : "", ""] : seat ? ["Honk", ""] : [within >= HANDLE && state.what === LIT ? "STOP!" : self.bag && state.what !== STOP ? "Throw" : view.bag >= 0 && state.what !== STOP ? "Grab" : "Hold", "Shove"];
     const words = riding ? this.labels : ["Hold", "Shove"], actions: Action[] = (["a", "b"] as const).map((k, n) => ({ label: words[n], key: HOW[k][0], how: live && !rehearsing ? undefined : HOW[k][1], ready: ready[n], down: down(k), sign: words[n] === "STOP!" ? "hit" : words[n] === "Hold" ? "five" : words[n] === "Drop" ? "jump" : words[n] === "Honk" ? HORN : words[n] === "Throw" || words[n] === "Grab" ? BAG : "push" }));
     const rides = ridesIn(mode), left = riding ? Math.max(0, rideLength(mode) - state.time) : null;
     this.kit.update({ phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: view.spots, clock: rehearsing ? null : left, hold: view.busy }, dt);
@@ -118,6 +144,9 @@ export class Hud {
       const [x, y] = buttonAt(d, state.long, state.wide, state.wheels.length), s = view.onScreen(x, y, 2.35); e.style.translate = `calc(${Math.max(34, Math.min(innerWidth - 34, s.x)).toFixed(1)}px - 50%) calc(${Math.max(e.offsetHeight + 4, s.y).toFixed(1)}px - 100%)`; setText(e.lastElementChild!, `+${now}`); setText(e.firstElementChild!, final ? "STOP x2" : "STOP"); e.classList.toggle("more", later > now); e.classList.toggle("full", now >= 6);
       if (now !== this.was[n]) { e.classList.remove("new"); void e.offsetWidth; if (now > this.was[n]) e.classList.add("new"); this.was[n] = now; }
     });
+    // The crown is worth something to everybody else.
+    const rich = riding && state.hat !== me && state.what !== STOP && B.crown > 0 && (final || state.what === LIT) ? view.top : null; if (this.bounty.hidden !== !rich) this.bounty.hidden = !rich;
+    if (rich) { setText(this.bounty, `+${B.crown}`); this.bounty.style.transform = `translate(${rich.x.toFixed(1)}px, ${rich.y.toFixed(1)}px) translate(-50%, -190%)`; }
     // Your hand, above your own head and only while it matters
     const show = riding && !!self?.alive && !seat && !!own && own.grip < 0.98; if (this.grip.hidden !== !show) this.grip.hidden = !show;
     if (own && show) { const s = view.spots.get(me); if (s) this.grip.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y + 10).toFixed(1)}px) translate(-50%, 0)`; (this.grip.firstElementChild as HTMLElement).style.width = `${Math.round(own.grip * 100)}%`; this.grip.classList.toggle("low", own.grip < 0.35); if (own.held && own.grip < 0.4 && (this.sweat -= dt) < 0) { this.sweat = 0.16; tone("sweat", 0.6); } }
@@ -127,7 +156,7 @@ export class Hud {
     if ((this.shoutFor -= dt) < 0 || !live) $("shout").hidden = true;
     if ((this.yelling -= dt) < 0 || !live) this.yell.hidden = true;
     else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = view.upright ? $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4 : 0; this.yell.style.translate = `calc(${Math.max(half + 6, Math.min(innerWidth * (view.mobile ? 1 : 0.86) - half - 6, s.x)).toFixed(1)}px - 50%) calc(${Math.max(under, s.y).toFixed(1)}px - 100%)`; }
-    this.between(state, rides, live, rehearsing, me);
+    this.between(state, rides, live, rehearsing, me, pile, touch); view.guide = riding && !!self?.alive && !seat && !self.held && this.learned.drive < 1 && state.what !== STOP && !state.wheels[0]?.driver;
 
     // Only what you have not done yet
     let text = "", bad = false; const key = (k: string) => (touch ? "" : ` (${k})`);
@@ -153,21 +182,21 @@ export class Hud {
     if (text !== this.tip) { this.tip = text; const e = $("tip"); e.hidden = !text; e.classList.toggle("bad", bad); if (text) { e.replaceChildren(el("span", {}, text)); e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); } }
   }
 
-  /** The board between two rides: who did what, and what is different next. */
-  private between(state: BusState, rides: number, live: boolean, rehearsing: boolean, me: string): void {
-    const on = live && state.pause > 0 && !rehearsing, ready = on && state.time === 0, n = Math.ceil(state.pause), key = !on ? "" : ready ? `go ${state.ride}` : `over ${state.ride}`;
-    if (this.board.hidden !== !on) this.board.hidden = !on; document.body.classList.toggle("between", on);
+  /** Between two rides. First nothing but the pile of people on the road, then the list grows and counts, with one ticket for whoever earned it. At the end a sign says what is different now. */
+  private between(state: BusState, rides: number, live: boolean, rehearsing: boolean, me: string, pile: boolean, touch: boolean): void {
+    const on = live && state.pause > 0 && !rehearsing && !pile, ready = on && state.time === 0, n = Math.ceil(state.pause), key = !on ? "" : ready ? `go ${state.ride}` : `over ${state.ride}`;
+    if (this.board.hidden !== !on) this.board.hidden = !on; document.body.classList.toggle("between", live && state.pause > 0 && !rehearsing);
     if (key !== this.shown) {
       this.shown = key; if (!key) return;
-      const who = (id: string) => { const p = state.players.get(id), b = el("b", {}, id === me ? "You" : p?.name ?? "?"); b.style.color = p ? colorOf(p) : "#fff"; return b; }, twist = TWIST[ready ? state.twist : state.next];
-      if (ready) this.board.replaceChildren(el("small", {}, `Ride ${state.ride + 1} of ${rides}`), el("strong", {}, twist?.[0] ?? "One more!"), el("span", {}, twist?.[1] ?? "Hold on to something"), el("i"));
+      const last = state.ride + 1 >= rides, twist = TWIST[ready ? state.twist : state.next]; this.board.className = ready ? "sign" : "ticket";
+      if (ready) this.board.replaceChildren(el("small", {}, last ? "Last ride" : `Ride ${state.ride + 1} of ${rides}`), el("strong", {}, twist?.[0] ?? "One more!"), el("span", {}, last ? "Every STOP counts double. Get the crown!" : twist?.[1] ?? "Hold on to something"), el("i"));
       else {
-        const all = [...this.tales].filter(([id]) => state.players.get(id)?.inGame), top = (k: keyof Tale) => all.reduce<[string, number]>((m, [id, t]) => (t[k] > m[1] ? [id, t[k]] : m), ["", 0]), rows: HTMLElement[] = [], drive = top("best"), threw = top("thrown"), flew = top("flew");
-        if (drive[0]) rows.push(el("p", {}, who(drive[0]), ` drove ${drive[1].toFixed(1)} s without a break`)); if (threw[0]) rows.push(el("p", {}, who(threw[0]), ` threw out ${threw[1]}`)); if (flew[0]) rows.push(el("p", {}, who(flew[0]), flew[1] === 1 ? " flew out once" : ` flew out ${flew[1]} times`));
-        // First where everybody stands, and then what was special about this ride.
-        const list = [...state.players].filter(([, p]) => p.inGame).sort((a, b) => b[1].kos - a[1].kos), mine = list.findIndex(([id]) => id === me), shown = list.filter((_, i) => i < 3 || i === mine);
-        const table = el("div", { className: "stand" }, ...shown.flatMap(([id, p]) => [el("em", {}, `${1 + list.filter(([, q]) => q.kos > p.kos).length}.`), who(id), el("b", {}, String(p.kos))])), left = rides - state.ride - 1;
-        this.board.replaceChildren(el("small", {}, `After ride ${state.ride + 1} of ${rides}`), table, ...rows, el("span", {}, left === 1 ? "One more ride. All points count" : `${left} more rides. All points count`));
+        let best: { id: string; title: string; text: string } | null = null, most = 0;
+        for (const [id, t] of this.tales) if (state.players.get(id)?.inGame) for (const [k, title, text, usual] of AWARDS) if (t[k] / usual > most) { most = t[k] / usual; best = { id, title, text: text(t[k]) }; }
+        // A phone has no room for the whole list, so the ticket says where everybody stands.
+        const list = [...state.players].filter(([, p]) => p.inGame).sort((a, b) => b[1].kos - a[1].kos), mine = list.findIndex(([id]) => id === me), rows = !touch ? [] : list.filter((_, i) => i < 3 || i === mine).flatMap(([id, p]) => { const b = el("b", {}, id === me ? "You" : p.name); b.style.color = colorOf(p); return [el("em", {}, `${1 + list.filter(([, q]) => q.kos > p.kos).length}.`), b, el("b", {}, String(p.kos))]; });
+        const pic = best && this.portrait(best.id), p = best && state.players.get(best.id), who = el("b", {}, best?.id === me ? "You" : p?.name ?? ""); if (p) this.board.style.setProperty("--who", colorOf(p));
+        this.board.replaceChildren(...(rows.length ? [el("div", { className: "stand" }, ...rows)] : []), ...(best && pic ? [el("div", { className: "award" }, el("i", { className: "pic" }, pic), el("div", {}, el("strong", {}, best.title), el("p", {}, who, ` ${best.text}`)))] : [])); if (best) tone("hat", 0.5);
       }
       this.board.classList.remove("new"); void this.board.offsetWidth; this.board.classList.add("new");
     }
