@@ -23,6 +23,7 @@ const SCENES: Record<string, Scene> = {
   "rounds/rush": { ...LOW, level: "garden", hole: "garden-pond", rush: true, who: [[-0.7, 1.7], [0.9, 3], [-2.1, 3.3], [2.7, 4], [-3.6, 4.6]] },
   "rounds/sabotage": { ...LOW, level: "castle", hole: "castle-hill", who: [[-1.9, 1.2], [1.7, 1.5], [-0.8, -2.2]], things: [{ kind: "fan", x: -3.9, y: 1.4, turn: 0 }, { kind: "mill", x: 4.4, y: 0.6, turn: 0 }, { kind: "bumper", x: 2.4, y: -2.8, turn: 0 }] },
   "rounds/oneball": { ...LOW, level: "jungle", hole: "jungle-traps", pairs: true, who: [[-1.5, 2.4], [1.9, 2.9], [3.7, 0.3], [-3.9, 0.2]] },
+  "rounds/tour": { ...LOW, level: "jungle", hole: "jungle-drums", rush: true, who: [[-0.9, 1.9], [1.1, 2.6], [-2.4, 3.4], [2.6, 3.8], [0.2, 4.4]] },
   "places/garden": { ...LOW, level: "garden", hole: "garden-mill" },
   "places/fair": { ...LOW, ...LEFT, who: PAIR, level: "fair", hole: "fair-carousel" },
   "places/snow": { ...LOW, who: PAIR, level: "snow", hole: "snow-curling" },
@@ -31,8 +32,11 @@ const SCENES: Record<string, Scene> = {
   "places/jungle": { ...LOW, level: "jungle", hole: "jungle-traps" },
   "places/factory": { ...LOW, ...LEFT, who: ROW, level: "factory", hole: "factory-mixer" },
 };
-/** Shows this on the page of a match that is going on, until the next one. False when there is no scene of it. */
-export function stage(name: string): boolean {
+/** Places that are a bit of all these. */
+const MIXED: Record<string, string[]> = { "places/everywhere": ["places/fair", "places/snow", "places/pirates", "places/castle"] };
+/** Shows this on the page of a match that is going on, until the next one. False when there is no scene of it, and other pictures when it is made of those. */
+export function stage(name: string): boolean | string[] {
+  if (MIXED[name]) return MIXED[name];
   const scene = SCENES[name], { view, content } = (window as unknown as { golf: { view: View; content(): Content } }).golf; if (!scene) return false;
   const map = content().holes[scene.hole].map, { cup } = holeFrom(map), add = ([x, y, z]: [number, number, number]): [number, number, number] => [cup.x + x, y, cup.y + z];
   const things = scene.things ? write(settle(map, scene.things.map((t, i) => ({ ...t, x: cup.x + t.x, y: cup.y + t.y, by: `${i}` })))) : "";

@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import { lies } from "../ball.ts";
 import { defaultContent } from "../library.ts";
-import { OneBall, PART, pairOf, turnOf } from "../oneball.ts";
+import { OneBall, PART, both, pairOf, turnOf } from "../oneball.ts";
 import { lessonOf } from "../practice.ts";
 import { IDLE, STAGE, type Command, type Fx, type Player } from "../schema.ts";
 import { GolfSim, POINTS } from "../sim.ts";
@@ -124,4 +124,12 @@ it("practises with a bot on your ball", () => {
   const m = match(["ann"], { bots: 3 }), lesson = lessonOf(m.s, content, "ann", () => {}), s = lesson.sim.state, p = s.players.get("ann")!; expect(pairOf(s, "ann")).toHaveLength(2);
   for (let i = 0; i < 60 * 60 && !lesson.got; i++) { const { cup } = lesson.sim.hole, q = s.players.get("ann")!, d = Math.hypot(cup.x - q.x, cup.y - q.y); lesson.step({ ...IDLE, done: true, turn: turnOf(s, q), aim: Math.atan2(cup.y - q.y, cup.x - q.x), power: 0.2 + d / 45 }, DT); }
   expect(p.part).toBeGreaterThan(0); expect(lesson.got).toBe(true);
+});
+
+it("both of a pair get the credit for their ball", () => {
+  const content = defaultContent(), sim = new OneBall({ content, rng: rngFrom(3) });
+  sim.setBots(4); sim.toLobby(); sim.setMode("oneball"); sim.startMatch();
+  const [id, p] = [...sim.state.players][0], crew = both(sim, id);
+  expect(crew).toHaveLength(2); expect(crew).toContain(id); for (const c of crew) expect(sim.state.players.get(c)!.team).toBe(p.team);
+  sim.toLobby(); sim.setMode("rush"); expect(both(sim, id)).toEqual([id]);
 });

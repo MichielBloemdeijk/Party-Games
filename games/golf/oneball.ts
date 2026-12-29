@@ -279,3 +279,6 @@ export function shotOf(s: GolfState, content: Content, id: string): { aim: numbe
   const aims = two.find(([, q]) => q.part === PART.aim), pulls = two.find(([, q]) => q.part === PART.power);
   return { aim: aims?.[1].aim ?? 0, power: pulls?.[1].pull ?? 0, aims, pulls };
 }
+
+/** Whoever this ball is of: one person, or in One Ball the two of them. For what is counted. */
+export const both = (sim: { state: GolfState; mode: { teams: number } }, id: string): string[] => (paired(sim.mode) ? pairOf(sim.state, id).map(([one]) => one) : [id]);

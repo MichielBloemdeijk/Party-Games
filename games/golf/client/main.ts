@@ -2,11 +2,13 @@ import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { tune } from "../../../core/client/menu-sounds.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
+import { Replay } from "../../../core/client/replay.ts";
 import { Session, lawsNow, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { lies, stepBall, type Ball } from "../ball.ts";
@@ -20,6 +22,7 @@ import { IDLE, Input, PREDICTED, STAGE, type Command, type Fx, type GolfState, t
 import { holeOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { Controls } from "./controls.ts";
+import { highlight } from "./highlight.ts";
 import { Hud, rulesText } from "./hud.ts";
 import { levelMap, modeMap } from "./map.ts";
 import { GolfMusic } from "./music.ts";
@@ -49,17 +52,19 @@ const myself = me, leadIn = (s: GolfState) => (content && paired(content.modes[s
 function happened(f: Fx, s: GolfState): void {
   const me = leadIn(s); if (f.k === "slept") { crew.slept(f.id, s, myself, hud); return; }
   if (controls.touch) {
-    if (f.k === "hit" && f.id === me) navigator.vibrate?.(8 + f.power * 25);
-    if (f.k === "knock" && f.id === me) navigator.vibrate?.(Math.min(60, 15 + f.power * 90));
-    if (f.k === "pick" && f.id === me) navigator.vibrate?.(15);
-    if (f.k === "power" && f.to === me) navigator.vibrate?.([40, 30, 40]);
-    if (f.k === "sunk" && f.id === me) navigator.vibrate?.([20, 40, 60]);
+    if (f.k === "hit" && f.id === me) buzz(8 + f.power * 25);
+    if (f.k === "knock" && f.id === me) buzz(Math.min(60, 15 + f.power * 90));
+    if (f.k === "pick" && f.id === me) buzz(15);
+    if (f.k === "power" && f.to === me) buzz([40, 30, 40]);
+    if (f.k === "sunk" && f.id === me) buzz([20, 40, 60]);
   }
   view.event(f, s, me);
   hud.event(f, me);
   placer.event(f, s, me);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state); });
+const replay = new Replay<Fx, GolfState>(highlight, me);
+session.onResume(replay.clear);
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { replay.event(f); happened(f, state); } });
 
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 let lesson: ReturnType<typeof lessonOf> | null = null;
@@ -138,6 +143,7 @@ function frame(now: number): void {
   const pull = busy || self.sunk ? null : pairs ? crew.pull : controls.pull;
   view.pair = pairs ? crew : null;
   view.update(shown, settings, lead, pos, pull, ready, shown.clock, dt, state.phase === "lobby" || !real.inGame);
+  replay.frame(state, view.camera, view.renderer);
   hud.update(shown, settings, lead, view, pos, ready, controls.touch, pairs ? false : !!pull, dt);
 }
 requestAnimationFrame(frame);

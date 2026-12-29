@@ -1,3 +1,4 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { lies, speedOf, stepBall, type Bump } from "./ball.ts";
@@ -8,6 +9,7 @@ import { GolfState, IDLE, Player, STAGE, type Command, type Fx } from "./schema.
 import { Sabotage } from "./sabotage.ts";
 import type { Content } from "./spec.ts";
 import { holeWith } from "./things.ts";
+import { spread } from "./tour.ts";
 import { GRAB, against, draw, itemOf, padsOf, powerOf, targetOf } from "./powers.ts";
 
 interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched them last, and when. */ by: string; at: number; wasWet: boolean; /** When they became solid. */ solid: number }
@@ -36,6 +38,15 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   private sabotage: Sabotage;
   /** When each present is back. */
   private back: number[] = [];
+
+  readonly law: LawHooks = {
+    push: () => 0,
+    rank: (id) => { const p = this.state.players.get(id); return p ? [p.kos, p.firsts] : [0]; },
+    left: () => (this.state.hole < this.holes - 1 ? Infinity : this.state.left),
+    calm: () => this.state.stage === STAGE.play,
+    // They keep the place that the water brings them back to: that was a good one, and where the other rolls now may not be.
+    free: (id) => { const p = this.state.players.get(id); return !!p && !p.sunk && !p.ghost && p.wet <= 0; },
+  };
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number; tell?: (id: string, type: string, data: unknown) => void } = {}) {
     super();
@@ -75,9 +86,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     // Whoever deletes all holes in the console can still play one.
     if (!all.length) all.push(Object.keys(this.content.holes)[0]);
     // Any of them, but first those that weren't in the last match. They stay in the order of the course, which ends with the wildest.
-    const many = Math.max(1, Math.floor(this.mode.holes));
-    const drawn = all.length <= many ? all : all.map((id) => ({ id, luck: this.rng() + (this.lastHoles.includes(id) ? 1 : 0) })).sort((a, b) => a.luck - b.luck).slice(0, many).map((d) => d.id);
-    s.course = all.filter((id) => drawn.includes(id)).join(",");
+    const many = Math.max(1, Math.floor(this.mode.holes)), luck = all.map((id) => ({ id, luck: (level.mixed || all.length > many ? this.rng() : 0) + (this.lastHoles.includes(id) ? 1 : 0) })).sort((a, b) => a.luck - b.luck).map((d) => d.id);
+    s.course = (level.mixed ? spread(this.content, luck).slice(0, many) : all.filter((id) => luck.slice(0, many).includes(id))).join(",");
     s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0; s.things = ""; s.taken = 0; this.back = [];
     this.finished = false;
     for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = p.item = 0; p.alive = false; }
@@ -266,7 +276,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   }
 
   protected override forced(): string | undefined {
-    if (!this.finished) return "";
+    // Party and War can ask for a round that is too short for all holes. Then the points so far decide.
+    if (!this.finished) return this.mode.timeLimit > 0 && this.state.timer >= this.mode.timeLimit ? undefined : "";
     // Somebody may have left since.
     return [...this.state.players].filter(([, p]) => p.inGame && p.place).sort(([, a], [, b]) => a.place - b.place)[0]?.[0] ?? undefined;
   }
