@@ -333,7 +333,11 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
   return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
     + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
 });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], map: levelMap as (l: never) => SVGSVGElement });
+const timerLabel = el("span"), timerHint = el("p", { className: "note2", id: "timer-hint" });
+const timerSwitch = el("button", { className: "switch", ariaLabel: "Turn timer", onclick: () =>
+  session?.console.edit({ op: "set", group: "world", id: "main", key: "turnTimer", value: !content!.world.main.turnTimer }) }, timerLabel, el("i"));
+timerSwitch.setAttribute("aria-describedby", timerHint.id);
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: roomOf("war"), store: battle ? battleStore : store, points: battle ? "crowns" : "stars", help: () => help?.toggle(true), extra: [partners, revive, ...(battle ? [] : [musicButton, startButton]), screen_], hostOptions: battle ? [] : [el("div", {}, timerSwitch, timerHint)], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
 // Keep the shortcuts tied to the same controls as a tap. The helm has its own bindings.
 addEventListener("keydown", (e) => {
@@ -426,9 +430,17 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
 let menuKey = "";
 function updateMenu(): void {
   const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
-  const key = JSON.stringify([pairs, eco, lobby, others, self.partner, self.host, state.old]);
+  const { turnTimer, choose, think } = c.world.main;
+  const key = JSON.stringify([pairs, eco, lobby, others, self.partner, self.host, state.old, turnTimer, choose, think]);
   if (key === menuKey) return;
   menuKey = key;
+  if (!battle) {
+    timerSwitch.classList.toggle("on", turnTimer);
+    timerSwitch.setAttribute("aria-pressed", String(turnTimer));
+    setText(timerLabel, turnTimer ? "Turn timer on" : "Turn timer off");
+    setText(timerHint, turnTimer ? `Up to ${choose + (eco ? think : 0)} seconds to plan in multiplayer. Everyone can finish early.`
+      : eco ? "Play starts when everyone picks a planet and taps End turn." : "Play starts when everyone picks a planet.");
+  }
   help?.set(explain(eco, pairs)); if (!battle) shortHelp();
   partners.replaceChildren(...(pairs && lobby ? [el("h2", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: self.partner === id ? "on" : "", onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
   revive.replaceChildren(...(lobby && state.old && self.host ? [el("h2", {}, "The war before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${state.old}.`))] : []));
