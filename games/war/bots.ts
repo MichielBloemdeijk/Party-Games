@@ -43,36 +43,59 @@ export function decide(c: Campaign, side: number, style: Style, rng: () => numbe
   }
   if (c.has("goals") && s.turn === 1 && alone) c.setGoal(side, any(Object.keys(GOALS) as Goal[]));
   const taken = new Set<number>(), few = x.people.length > 1 ? 0 : 1, reach = c.reach(side), charm = x.charm;
-  // Use only what is visible on the map. An unexplored planet can still be worth a gamble.
-  const playing = s.sides.reduce((n, o) => n + (o.away ? 0 : o.people.length), 0);
-  const possible = reach.filter((i) => (s.planets[i].hidden && !c.sees(side)) || c.needs(side, i, playing) > 0);
+  // Use only what is visible on the map: where fleets of others stand, not where they go. An unexplored planet can still be worth a gamble.
+  const map = c.view(side), danger = threats(map, side), idle = () => x.fleets.flatMap((at, k) => (x.orders[k] === at ? [k] : [])), spare = alone && s.rules.economy ? idle().length : 0;
+  const odds = new Map(reach.map((i) => [i, s.planets[i].owner === side ? 1 : chance(map, side, i, spare)])), possible = reach.filter((i) => odds.get(i)! > 0);
   for (const id of x.people) {
     if (only && !only(id)) continue;
     let best = -1, high = -Infinity;
     for (const i of possible.length ? possible : reach) {
       const p = s.planets[i], own = p.owner === side;
       const v = (own ? style.defend : p.owner < 0 ? style.empty : p.owner === lead ? style.leader + (s.rules.economy && s.chapter > 1 ? 0.8 : 0) : 0) + (p.building === "fort" && !own ? -0.5 : 0) + (i === s.gold ? 0.7 : 0)
-        + (own && p.wonder ? 1.2 : 0) - (p.owner >= 0 && !own && !x.raids ? style.calm ?? 0 : 0) + (!own && p.owner >= 0 && c.done(i) ? 1.2 : 0) + (i === s.comet ? 1.2 : 0) + (i === x.claim && !own ? 0.8 : 0) + (p.owner < 0 && p.guest && !p.hidden ? 0.4 : 0) - (i === charm ? 3 * few : 0)
+        + (own && p.wonder ? 1.2 : 0) - (p.owner >= 0 && !own && !x.raids ? style.calm ?? 0 : 0) + (!own && p.owner >= 0 && c.done(i) ? 1.2 : 0) + (i === s.comet ? 1.2 : 0) + (own ? (danger.get(i) ?? 0) * DEFEND : (odds.get(i)! - 0.5) * ODDS) + (p.owner < 0 && p.guest && !p.hidden ? 0.4 : 0) - (i === charm ? 3 * few : 0)
         + (taken.has(i) ? style.together : 0) - (p.owner >= 0 && (c.allied(side, p.owner) || c.partners(side).includes(p.owner)) ? style.loyal : 0) - Math.log(-Math.log(rng() * 0.999 + 0.0005)) * style.luck;
       if (v > high) { high = v; best = i; }
     }
-    if (best >= 0) { taken.add(best); c.choose(id, best); if (alone && possible.length && rng() < style.fleets) c.escort(side, best); }
+    if (best < 0) continue;
+    taken.add(best); c.choose(id, best);
+    // Take along what helps, first the fleets that are at home, then guards of planets that nobody can reach. Not where even that is hopeless, and not when it is won already.
+    if (alone && possible.length) for (const k of idle().filter((q) => x.fleets[q] !== best).sort((a, b) => (danger.get(x.fleets[a]) ?? -1) - (danger.get(x.fleets[b]) ?? -1))) {
+      if (!map.room(side, best) || (s.planets[best].owner !== side && chance(map, side, best, 0) > SURE) || rng() > style.fleets * (danger.has(x.fleets[k]) ? 0.5 : 1)) break;
+      c.fly(side, k, best);
+    }
   }
-  // The other fleets take what is free, or guard a planet next to somebody else.
-  if (alone) x.fleets.forEach((at, k) => {
-    if (x.orders[k] !== at || taken.has(at)) return;
-    const free = reach.filter((i) => s.planets[i].owner < 0 && !(s.planets[i].guest && !s.planets[i].hidden) && !taken.has(i)), near = c.owned(side).filter((i) => !x.orders.includes(i) && s.planets[i].next.some((j) => s.planets[j].owner >= 0 && s.planets[j].owner !== side)), all = free.length && rng() < 0.8 ? free : near;
-    if (!all.length || (all === near && at >= 0)) return;
-    const to = any(all);
-    taken.add(to); c.fly(side, k, to);
+  // Whatever is still at home guards a planet that somebody can reach, the weakest first.
+  if (alone) for (const k of idle()) {
+    const weak = [...danger.keys()].filter((i) => map.room(side, i) > 0).sort((a, b) => map.defence(a).n - map.defence(b).n || danger.get(b)! - danger.get(a)!);
+    if (x.fleets[k] < 0 && weak.length && rng() < GUARD) c.fly(side, k, weak[0]);
+  }
+  if (s.rules.economy && alone && !x.plan) plan(c, side, style, [...taken][0] ?? -1, danger, rng);
+}
+/** How much a bot looks at the chance to win a planet, how much at the danger for its own, from which chance it sends no more fleets, and how often a fleet at home goes to guard something. */
+const ODDS = 2, DEFEND = 0.8, SURE = 0.9, GUARD = 0.8;
+/** How likely a side is to take a planet, from how it usually does in the games, what everybody can see there, and up to so many fleets more. */
+function chance(map: Campaign, side: number, i: number, more: number): number {
+  const p = map.state.planets[i], n = map.crowd(), [sum, games] = map.state.sides[side].form ?? [0, 0];
+  // Nobody knows what waits on an unexplored planet.
+  if (p.hidden) return 0.5;
+  if (p.owner < 0 && !p.guest) return 0.9;
+  const need = Math.min(n, n - 1 - map.defence(i).n + map.power(side, i).n + Math.min(more, map.room(side, i)));
+  return need < 1 ? 0 : 1 / (1 + Math.exp((1 + (sum + 1) / (games + 2) * (n - 1) - need - 0.5) / (0.16 * n)));
+}
+/** The planets of a side that somebody can reach, and how likely the best of those would take them when nobody is home. */
+function threats(map: Campaign, side: number): Map<number, number> {
+  const out = new Map<number, number>();
+  map.state.sides.forEach((x, o) => {
+    if (o === side || x.away) return;
+    for (const i of map.reach(o)) if (map.state.planets[i].owner === side && !map.cradled(i) && !map.allied(o, side)) out.set(i, Math.max(out.get(i) ?? 0, chance(map, o, i, 1)));
   });
-  if (s.rules.economy && alone && !x.plan) plan(c, side, style, [...taken][0] ?? -1, rng);
+  return out;
 }
 /** What the game of this turn is good for. */
-function plan(c: Campaign, side: number, style: Style, target: number, rng: () => number): void {
+function plan(c: Campaign, side: number, style: Style, target: number, danger: Map<number, number>, rng: () => number): void {
   const s = c.state, x = s.sides[side], p = s.planets[target], own = c.owned(side), like = (k: Plan) => (style.plans ? style.plans[k] ?? 0.15 : 1), v: [Plan | "", number][] = [["", 0.5]];
   for (const k of Object.keys(PLANS) as Plan[]) {
-    const fits = k === "allin" ? !!p && x.goods.energy >= s.rules.plans.allin : k === "dayoff" ? own.length >= 1 && (own.includes(target) || own.length >= 3) : k === "study" ? x.ideas.length < s.rules.maxIdeas && x.goods.science < c.ideaCost(side) : true;
+    const fits = k === "allin" ? !!p && p.owner >= 0 && (p.owner !== side || danger.has(target)) && x.goods.energy >= s.rules.plans.allin : k === "dayoff" ? own.length >= 1 && (own.includes(target) || own.length >= 3) : k === "study" ? x.ideas.length < s.rules.maxIdeas && x.goods.science < c.ideaCost(side) : true;
     if (fits) v.push([k, like(k)]);
   }
   let r = rng() * v.reduce((a, [, w]) => a + w, 0);

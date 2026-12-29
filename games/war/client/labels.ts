@@ -8,7 +8,7 @@ export interface Tag {
   id: string; /** Changes when the text does. */ key: string; cls?: string; build: () => (Node | string)[];
   /** Where it is on the screen, and how big the thing is that it belongs to. */ x: number; y: number; r: number; hidden?: boolean;
   /** Higher goes first. */ rank: number; /** Stays exactly where it is, such as an alarm. */ fixed?: boolean; /** Above the planet, and never outside the screen. For the one you look at from close by. */ over?: boolean;
-  /** Which planet it belongs to, see `Disc`. */ disc?: number;
+  /** Always there with all its words, even when it has to lie on something. */ keep?: boolean; /** Which planet it belongs to, see `Disc`. */ disc?: number;
 }
 /** A planet on the screen. */
 export interface Disc { i: number; x: number; y: number; r: number }
@@ -65,7 +65,8 @@ export class Labels {
       };
       let slot = 0;
       if (!t.fixed && !t.over) {
-        slot = SLOTS.findIndex((s, k) => (!s[3] || can) && this.free(spot(k), discs, t.disc));
+        slot = SLOTS.findIndex((s, k) => (!s[3] || (can && !t.keep)) && this.free(spot(k), discs, t.disc));
+        if (slot < 0 && t.keep) slot = Math.max(0, SLOTS.findIndex((s, k) => { const b = spot(k); return !s[3] && !this.walls.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0); }));
         // A better place has to stay free for a while before the name goes there, so that names never jump about.
         if (l.born && l.slot >= 0 && slot >= 0 && slot < l.slot && this.free(spot(l.slot), discs, t.disc)) { l.better += dt; if (l.better < 0.7) slot = l.slot; else l.better = 0; } else l.better = 0;
       }

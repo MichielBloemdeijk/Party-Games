@@ -35,9 +35,9 @@ export function cardOf(o: Look): Card | null {
     const work = own && c.cradled(at), aim = can ? target(c, side, at, seen.here.length) : "";
     text = p.dark ? "Closed this turn." : !can ? (p.owner >= 0 && war.sides[p.owner].safe ? "The owner is away. It is safe." : c.cradled(at) ? "Safe in the first chapter." : p.shield ? "Just defended, so safe this turn." : "Too far away.")
       : o.mine.plan === "dayoff" ? "Day Off. You can't capture or defend it."
-      : work ? "Safe this chapter. Stay to earn more." : own ? "Stay above attackers to defend it."
-      : p.hidden ? "Unexplored. Watch for defenders." : aim === "Peace" ? "Peace this turn. No attacks." : aim === "Too strong" ? "Too strong. Bring a fleet."
-      : `${aim}. Beat rivals here.`;
+      : work ? "Safe this chapter. Stay to earn more." : own ? `Your Defence here is ${c.defence(at).n}.`
+      : p.hidden ? "Unexplored. Watch for defenders." : aim === "Peace" ? "Peace this turn. No attacks." : p.owner < 0 && !p.guest ? "Nobody lives here. The highest Power gets it."
+      : `Defence ${c.defence(at).n}. More Power takes it.`;
     if (here) text = `Your pick. ${text}`;
     if (can && !here && !p.dark) acts.push({ text: own ? work ? "Stay and work" : "Defend it" : p.owner >= 0 ? "Attack" : "Go here", icon: "target", order: { k: "choose", planet: at }, main: true });
     if (eco && (can || own) && !p.dark) {

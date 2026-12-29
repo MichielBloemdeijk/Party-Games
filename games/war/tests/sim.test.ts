@@ -473,17 +473,17 @@ test("in a war without resources a ship brings nothing, but it is still there to
 });
 
 test("the round prize does not move the coalition target after the bell", () => {
-  const order = ["ann", "bob", "cat", "dan"], { sim, run, asked } = start(order);
+  const order = ["ann", "cat", "bob", "dan"], { sim, run, asked } = start(order);
   sim.startMatch();
   run(5, () => sim.stage === "choose", []);
   const war = sim.war!, s = war.state;
   s.twists = ["coalition"];
   s.planets[0].owner = war.sideOf("dan");
-  s.planets[0].building = "fort";
+  Object.assign(s.planets[0], { building: "fort", level: 1 });
   s.choices = { ann: 1, bob: 2, cat: 0, dan: 3 };
   expect(war.leader()).toBe(war.sideOf("dan"));
   run(30, () => sim.stage === "play", []);
-  expect(asked[0].stake!.goals!.cat.top).toBeUndefined();
+  expect(asked[0].stake!.goals!.cat.top).toBe(2);
   sim.onRound({ id: asked[0].id, players: order.map((id, i) => ({ id, name: id, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) });
   sim.tick(0.05);
   expect(s.planets[0].owner).toBe(war.sideOf("cat"));
@@ -502,7 +502,7 @@ test("orders stay private until the bell, then the escort counts in both views o
   expect(seen().war.sides[a].orders).toEqual([]);
   run(150, () => sim.stage === "play", []);
   expect(seen().war.sides[a].orders).toEqual([at, -1]);
-  expect(asked[0].stake!.goals!.ann.ahead!.ann).toBe(c.help(a, at));
+  expect(asked[0].stake!.goals!.ann.ahead!.ann).toBe(c.power(a, at).n);
 });
 
 test("a reconnect during the bell keeps a seat, and a newcomer before the call gets the right goal", () => {
