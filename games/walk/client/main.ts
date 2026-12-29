@@ -83,7 +83,7 @@ function frame(now: number): void {
   lesson = practice.update();
   // In practice everything on the screen comes from the lesson, and the match only hears that you do nothing.
   const real = state.players.get(me)!, shown = lesson?.sim.state ?? state, settings = lesson?.sim.content ?? content!, self = shown.players.get(me)!, W = settings.world.main;
-  view.practice = !!lesson; view.eager = !menu.visible && (controls.down("a") || controls.down("b")); ground = groundOf(state, rulesOf(content!, state.twist), me);
+  view.practice = !!lesson; view.part = lesson?.sim.part ?? 0; view.eager = !menu.visible && (controls.down("a") || controls.down("b")); ground = groundOf(state, rulesOf(content!, state.twist), me);
   mine ??= predict.reconciler(real, {
     input, fields: PREDICTED, smoothMs: 80, snap: 4,
     step: (ctx: { dt: number }, s: Mover, cmd: Command) => step(given(s, state.players.get(me)!), content!.world.main.mirror ? mirrored(cmd) : cmd, ground, ctx.dt),

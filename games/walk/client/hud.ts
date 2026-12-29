@@ -4,8 +4,8 @@ import { GameHud, type Action, type Card, type Someone } from "../../../core/cli
 import { GAMES } from "../../../core/client/games.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { practising } from "../../../core/client/practice.ts";
-import { buttonAt } from "../move.ts";
-import { HANDLE, LIT, STOP, type BusState, type Fx } from "../schema.ts";
+import { buttonAt, polesOf, seatAt } from "../move.ts";
+import { HANDLE, LIT, REST, STOP, type BusState, type Fx } from "../schema.ts";
 import { isFinal, rideLength, ridesIn, worthOf } from "../sim.ts";
 import type { Content } from "../spec.ts";
 import { tone } from "./sounds.ts";
@@ -150,7 +150,7 @@ export class Hud {
     // What the button gives right now, and that it still grows.
     const { now, later } = worthOf(state, B, me, rides), final = isFinal(state, rides);
     [state.lit, state.lit2].forEach((d, n) => {
-      const e = this.worth[n], on = riding && state.what === LIT && d >= 0; if (e.hidden !== !on) e.hidden = !on; if (!on) { this.was[n] = 0; return; }
+      const e = this.worth[n], on = riding && state.what === LIT && d >= 0 && !(rehearsing && view.part < 3); if (e.hidden !== !on) e.hidden = !on; if (!on) { this.was[n] = 0; return; }
       const [x, y] = buttonAt(d, state.long, state.wide, state.wheels.length), hand = [...state.players].find(([, q]) => q.held === HANDLE + d + 1), hot = near(state.grown / Math.max(1, B.most - B.first)), s = view.onScreen(x, y, 1.5), r = e.offsetWidth / 2, shout = $("shout"), under = shout.hidden ? 0 : shout.getBoundingClientRect().bottom + 6;
       // Next to the button, on the side where there is room, and never on the big words.
       const right = s.x < innerWidth * (view.mobile ? 0.72 : 0.78); e.style.translate = `${Math.max(4, Math.min(innerWidth - r * 2 - 4, right ? s.x + r : s.x - r * 3)).toFixed(1)}px ${Math.max(under, s.y - r).toFixed(1)}px`; setText(e.firstElementChild!, String(now)); (e.lastElementChild as HTMLElement).hidden = !final; e.classList.toggle("more", later > now); e.classList.toggle("held", !!hand); e.style.setProperty("--who", hand ? colorOf(hand[1]) : "#fff"); e.style.setProperty("--hot", hot.toFixed(2));
@@ -168,13 +168,18 @@ export class Hud {
     if ((this.shoutFor -= dt) < 0 || !live) $("shout").hidden = true;
     if ((this.yelling -= dt) < 0 || !live) this.yell.hidden = true;
     else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = $("shout").hidden ? 0 : $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4; this.yell.style.translate = `calc(${Math.max(half + 6, Math.min(innerWidth * (view.mobile ? 1 : 0.86) - half - 6, s.x)).toFixed(1)}px - 50%) calc(${Math.max(under, s.y).toFixed(1)}px - 100%)`; }
-    this.between(state, rides, live, rehearsing, me, pile, touch); view.guide = riding && !!self?.alive && !seat && !self.held && this.learned.drive < 1 && state.what !== STOP && !state.wheels[0]?.driver;
+    this.between(state, rides, live, rehearsing, me, pile, touch); const free = riding && !!self?.alive && !seat && !self.held, part = rehearsing ? view.part : 0, bell = part === 2 && state.what !== REST;
+    view.guide = !free ? null : bell ? polesOf(state.poles).sort((a, b) => Math.hypot(a[0] - self.x, a[1] - self.y) - Math.hypot(b[0] - self.x, b[1] - self.y))[0] ?? null : part === 3 ? (state.what === LIT ? buttonAt(state.lit, state.long, state.wide, state.wheels.length) : null) : part !== 2 && this.learned.drive < 1 && state.what !== STOP && !state.wheels[0]?.driver ? seatAt(0, state.long) : null;
 
     // Only what you have not done yet
     let text = "", bad = false; const key = (k: string) => (touch ? "" : ` (${k})`);
     if (riding && self?.inGame && own) {
       const alarm = state.what === STOP && state.time < state.since + B.warn + B.grace;
-      if (!self.alive) { if (this.learned.drop < 2 && self.up < W.hang) text = touch ? "Pick somebody, tap DROP" : "Pick somebody. Space drops you on them"; }
+      const stop = state.what === STOP;
+      // Step two and three of practice.
+      if (part === 2 && self.alive && !seat && state.what !== REST) { bad = true; text = own.held && own.held <= HANDLE ? "Good! Don't let go!" : `${stop ? "BELL! " : ""}Hold on to a pole!${key("Space")}`; }
+      else if (part === 3 && self.alive && !seat && (state.what === LIT || stop)) { bad = true; text = stop ? "" : own.held > HANDLE ? "More and more points. Let go to STOP!" : within >= HANDLE ? `Hand on STOP!${key("Space")}` : "Your turn! Run to STOP!"; }
+      else if (!self.alive) { if (this.learned.drop < 2 && self.up < W.hang) text = touch ? "Pick somebody, tap DROP" : "Pick somebody. Space drops you on them"; }
       else if (seat) { if (!this.swung && this.learned.drive < 3) text = touch ? "Push LEFT or RIGHT: swing the bus!" : "Left or right: swing the bus!"; }
       else if (alarm && !own.held) { if (this.learned.hold < 3) { text = `HOLD ON!${key("Space")}`; bad = true; } }
       else if (state.what === LIT && within >= HANDLE) { if (this.learned.press < 3) { text = own.held > HANDLE ? "It gives more and more. Let go to STOP!" : `Hand on STOP!${key("Space")}`; bad = true; } }

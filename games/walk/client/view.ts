@@ -51,12 +51,14 @@ const ease = (v: number, to: number, k: number, dt: number) => v + (to - v) * (1
 class Guide {
   private list: THREE.Mesh[] = []; private k = 0;
   constructor(deck: THREE.Object3D) { const s = new THREE.Shape([[-0.3, -0.42], [0, -0.42], [0.34, 0], [0, 0.42], [-0.3, 0.42], [0.04, 0]].map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(g, paint("#fff04a")); m.userData.hero = true; m.renderOrder = 2; m.visible = false; deck.add(m); this.list.push(m); } }
-  update(from: { x: number; y: number } | null, long: number, dt: number, now: number): void {
-    this.k = ease(this.k, from ? 1 : 0, 9, dt); if (!from || this.k < 0.02) { for (const m of this.list) m.visible = false; return; }
-    const [x, y] = seatAt(0, long), dx = x - from.x, dy = y - from.y, d = Math.hypot(dx, dy), step = 0.85; this.list.forEach((m, i) => { const at = 0.9 + i * step + ((now * 2.2) % step), end = d - 0.95, on = at < end; m.visible = on; if (!on) return; m.position.set(from.x + (dx / d) * at, 0.07, from.y + (dy / d) * at); m.rotation.y = -Math.atan2(dy, dx); (m.material as THREE.MeshBasicMaterial).opacity = this.k * near01((at - 0.9) * 2) * near01((end - at) * 3) * 0.95; m.scale.setScalar(1.3 + Math.sin(now * 9 - i) * 0.1); });
+  update(from: { x: number; y: number } | null, to: readonly [number, number] | null, dt: number, now: number): void {
+    this.k = ease(this.k, from && to ? 1 : 0, 9, dt); if (!from || !to || this.k < 0.02) { for (const m of this.list) m.visible = false; return; }
+    const [x, y] = to, dx = x - from.x, dy = y - from.y, d = Math.hypot(dx, dy), step = 0.85; this.list.forEach((m, i) => { const at = 0.9 + i * step + ((now * 2.2) % step), end = d - 0.95, on = at < end; m.visible = on; if (!on) return; m.position.set(from.x + (dx / d) * at, 0.07, from.y + (dy / d) * at); m.rotation.y = -Math.atan2(dy, dx); (m.material as THREE.MeshBasicMaterial).opacity = this.k * near01((at - 0.9) * 2) * near01((end - at) * 3) * 0.95; m.scale.setScalar(1.3 + Math.sin(now * 9 - i) * 0.1); });
   }
 }
 
+/** What the sign says while you practise. */
+const LESSON = ["1 SWING THEM", "2 HOLD A POLE", "3 PRESS STOP"];
 /** The bus from the side, on its way through the evening. It leans, and the camera never does. */
 export class View {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(33, 1, 0.1, 400);
@@ -64,7 +66,7 @@ export class View {
   /** What flies around on the bus drives along with it. What lies on the road stays behind. */
   readonly fx = new Effects(this.scene); readonly out = new Effects(this.scene);
   readonly land = new Land(this.scene); private air = new Air(this.scene); private street = new Street(this.scene); private crowd = new Crowd(this.scene); private cap = new THREE.Group(); private crown = new THREE.Group();
-  readonly bus = new Bus(); private luggage = new Luggage(this.bus.deck, this.scene); private junk = new Junk(this.bus.deck); private kicked = [0, 0]; /** What the sign on the bus says for a moment. */ private note = { text: "", left: 0, color: "" }; private scratches = new Scratches(this.bus.deck); /** The suitcase that you can pick up now, or -1. */ bag = -1; /** Where the crown is on the screen. */ top: { x: number; y: number } | null = null; /** Shows the way to an empty wheel. */ guide = false; private guides = new Guide(this.bus.deck); private ride = 0;
+  readonly bus = new Bus(); private luggage = new Luggage(this.bus.deck, this.scene); private junk = new Junk(this.bus.deck); private kicked = [0, 0]; /** What the sign on the bus says for a moment. */ private note = { text: "", left: 0, color: "" }; private scratches = new Scratches(this.bus.deck); /** The suitcase that you can pick up now, or -1. */ bag = -1; /** Where the crown is on the screen. */ top: { x: number; y: number } | null = null; /** Shows the way to an empty wheel, or in practice to a pole or a button. */ guide: readonly [number, number] | null = null; private guides = new Guide(this.bus.deck); private ride = 0;
   readonly spots = new Map<string, { x: number; y: number }>();
   private actors = new Map<string, Actor>(); mobile = false; private v = new THREE.Vector3(); private w = new THREE.Vector3(); private hand = new THREE.Vector3(); private q = new THREE.Quaternion(); private axis = new THREE.Vector3();
   /** How far the bus is and how fast it goes. */
@@ -73,7 +75,7 @@ export class View {
   /** The bus as a place: along, to the right, and its angle. */
   private mid = new THREE.Vector3(); private a = 0; private state!: BusState; private content!: Content; private me = "";
   /** The phone is upright: the bus drives up the screen. */
-  upright = false; /** Only practice: the bus never arrives. */ practice = false;
+  upright = false; /** Only practice: the bus never arrives. */ practice = false; /** Which of its three steps. */ part = 0;
   private wind: THREE.LineSegments; private lines = new Float32Array(24 * 6);
 
   constructor(canvas: HTMLCanvasElement) {
@@ -146,7 +148,7 @@ export class View {
     for (const [id, p] of state.players) { const held = id === me && own ? own.held : p.held; if (p.inGame && p.alive && held && held <= HANDLE) holders[held - 1] = colorOf(p); }
     const heat = state.what === LIT ? near01(state.grown / Math.max(1, R.B.most - R.B.first)) : 0; this.bus.update({ heat, eye: this.camera.quaternion, speed: this.speed, lit: riding && state.what === LIT ? [state.lit, state.lit2] : [], pressed: stop ? state.pressed : -1, brake: force, seats, open: state.stage > 0, holders, alarm: ding, ice: state.twist === "ice" }, dt, now);
     const sign = this.bus.sign; /* Upright the clock hangs there, and before a ride the sign on the screen says it. */ sign.obj.visible = riding ? !this.upright || this.practice : !(state.phase === "playing" && state.time === 0); if (this.upright) { sign.obj.position.set(state.long / 2 + 1.1, 1.9, 0); sign.obj.rotation.set(0, -Math.PI / 2, 0); sign.obj.rotateX(-0.5); } else { sign.obj.position.set(-state.long * 0.3, 2.75, -state.wide / 2 - 0.5); sign.obj.rotation.set(-0.5, 0, 0); }
-    const final = isFinal(state, mode.rides); this.note.left -= real; if (this.note.left > 0) sign.say(this.note.text, this.note.color); else sign.say(state.phase === "lobby" ? "13  NOWHERE" : stop && !state.last ? "STOPPING" : state.last || this.ending > 0 ? "LAST STOP" : final ? "STOP COUNTS x2" : SIGNS[state.twist] ?? "13  NOWHERE", stop || final ? "#ff5a4a" : "#ffb63c");
+    const final = isFinal(state, mode.rides); this.note.left -= real; if (this.note.left > 0) sign.say(this.note.text, this.note.color); else if (this.practice && this.part < 4) sign.say(LESSON[this.part - 1], "#7dff9a"); else sign.say(state.phase === "lobby" ? "13  NOWHERE" : stop && !state.last ? "STOPPING" : state.last || this.ending > 0 ? "LAST STOP" : final ? "STOP COUNTS x2" : SIGNS[state.twist] ?? "13  NOWHERE", stop || final ? "#ff5a4a" : "#ffb63c");
     this.bus.obj.updateMatrixWorld(true);
     for (const z of [-1, 1]) { this.place(state.long / 2 + 1.8, z * state.wide * 0.33, -0.2); this.street.extra(this.v.x, this.v.y, this.v.z, "#ffd68a", 1 + night, 0, 0, 0.5 + night * 0.5); }
     this.street.done();
@@ -156,7 +158,7 @@ export class View {
     if (!this.fresh && Math.hypot(dx, dz) < 5) { const f = this.fx as unknown as Record<string, { x: number; z: number }[]>; for (const k of ["puffs", "bits", "flakes", "balls"]) for (const p of f[k]) { p.x += dx; p.z += dz; } }
     this.drawPeople(state, content, pos, own, dt, now);
     const self = state.players.get(me), m = own ?? self; this.bag = self && m && self.alive && riding && !self.seat && !self.bag && !m.held && poleNear(m, G) < 0 ? caseNear(state, m, W.reach, self.place > 1) : -1;
-    this.guides.update(this.guide && m ? m : null, state.long, dt, now); this.scratches.update(dt); this.luggage.update(state, this.bag, (id) => { const a = this.actors.get(id); return a ? { x: a.root.position.x + Math.cos(a.aim) * 0.6, y: a.root.position.z + Math.sin(a.aim) * 0.6, h: a.root.position.y + 0.52, aim: a.aim } : null; }, (id) => { const p = state.players.get(id); return p ? colorOf(p) : "#ffffff"; }, this.fx, (x, y, h) => this.place(x, y, h), dt, now); this.junk.update(dt, state.long, state.wide, this.bus.leaning, brake);
+    this.guides.update(m ?? null, this.guide, dt, now); this.scratches.update(dt); this.luggage.update(state, this.bag, (id) => { const a = this.actors.get(id); return a ? { x: a.root.position.x + Math.cos(a.aim) * 0.6, y: a.root.position.z + Math.sin(a.aim) * 0.6, h: a.root.position.y + 0.52, aim: a.aim } : null; }, (id) => { const p = state.players.get(id); return p ? colorOf(p) : "#ffffff"; }, this.fx, (x, y, h) => this.place(x, y, h), dt, now); this.junk.update(dt, state.long, state.wide, this.bus.leaning, brake);
     if (this.speed > 3 && Math.random() < dt * 14) { this.v.set(-state.long / 2 - 0.2, -0.95, (Math.random() - 0.5) * state.wide); this.bus.obj.localToWorld(this.v); this.out.smoke(this.v.x, this.mid.y + 0.25, this.v.z, 1, "#b9a796", { speed: 0.5, up: 0.5, size: 0.5, life: 0.7, alpha: 0.22 }); }
     if (brake && this.speed > 1) for (const z of [-1, 1]) { this.v.set(this.bus.frontWheel.x, 0.1, z * this.bus.frontWheel.y); this.bus.obj.localToWorld(this.v); if (Math.random() < 0.6) this.out.smoke(this.v.x, this.v.y, this.v.z, 1, "#d8d2dc", { speed: 0.9, up: 0.7, size: 0.8, life: 0.8, alpha: 0.4 }); this.out.sparks(this.v.x, this.v.y, this.v.z, 1, "#ffb45a"); }
     if (this.ending > 0.2 && Math.random() < dt * 9) { this.place((Math.random() - 0.3) * state.long, (Math.random() - 0.5) * 9, 4.5); this.out.confetti(this.v.x, this.v.y, this.v.z, 5); }

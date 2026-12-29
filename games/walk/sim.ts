@@ -147,7 +147,7 @@ export class BusSim extends Match<Player, Content, RiderMeta> {
   }
 
   /** A button lights up where nobody stands, and never twice in the same place. So it does not help to wait next to one. */
-  private light(): void {
+  protected light(): void {
     const s = this.state, two = s.wheels.length > 1, all = Array.from({ length: buttonsFor(s.wheels.length) }, (_, i) => i), people = this.in.filter(([, p]) => !p.up && !p.seat);
     const score = (b: number) => { const [x, y] = buttonAt(b, s.long, s.wide, s.wheels.length); return Math.min(6, ...people.map(([, p]) => Math.hypot(p.x - x, p.y - y))) + this.rng() * 1.2 - (b === this.lastButton ? 9 : 0); };
     const best = all.map((b) => [score(b), b]).sort((a, b) => b[0] - a[0]).map(([, b]) => b);
