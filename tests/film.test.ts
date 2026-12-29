@@ -44,8 +44,8 @@ test.skipIf(!browser)("replays keep the live view on TV and give players the cho
     const red = [255, 0, 0], green = [0, 255, 0];
     const both = { masked: 0, showing: true, skipped: true, textures: 0, error: 0, cleared: true };
     expect(results).toEqual([
-      { ...both, live: green, corner: green, middle: red, late: green },
-      { ...both, live: green, corner: red, middle: green, late: null },
+      { ...both, live: green, corner: green, middle: red, late: green, resets: ["visibility", "timer"] },
+      { ...both, live: green, corner: red, middle: green, late: null, resets: [] },
     ]);
   } finally { await page.close(); }
 }, 60_000);

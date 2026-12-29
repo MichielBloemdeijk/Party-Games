@@ -35,7 +35,7 @@ export class Tape<T> {
     this.moment = m;
   }
 
-  /** Get rid of broken footage on suspending the tab or turning the phone. Keep a completed highlight. */
+  /** Get rid of broken footage on a hitch or when turning the phone. Keep a completed highlight. */
   interrupt(): void {
     this.moment = null;
     for (const s of this.recent) if (!this.clip?.shots.includes(s)) this.spare.push(s.picture);

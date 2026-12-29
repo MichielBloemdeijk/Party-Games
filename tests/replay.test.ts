@@ -30,7 +30,7 @@ test("the strongest moment in a pile-up wins, and a later routine hit cannot era
   expect(film.clip?.time).toBe(2100);
 });
 
-test("a hidden tab or rotation can break a recording without breaking an earlier highlight", () => {
+test("a hitch or rotation can break a recording without breaking an earlier highlight", () => {
   const film = new Tape<object>(20);
   for (let t = 0; t < 2000; t += 50) {
     if (t === 200 || t === 1000 || t === 1800) film.mark(moment(t));

@@ -42,8 +42,22 @@ function check(watch: boolean, antialias: boolean) {
   }
   state.phase = "countdown"; draw(6100, 0x00ff00);
   const textures = renderer.info.memory.textures, error = gl.getError();
+  const resets: string[] = [];
+  if (!watch) for (const reason of ["visibility", "timer"]) {
+    const start = time, mark = (title: string, rank: 2 | 3) => replay.event({ id: "pip", title, rank });
+    state.phase = "playing"; state.timer = 7;
+    for (let t = 0; t <= 3200; t += 50) { draw(start + t, 0xff0000); if (t === 2250) mark("Last round", 3); }
+    // Both results and countdown went by without a frame. A long absence can even land later on the clock.
+    if (reason === "visibility") document.dispatchEvent(new Event("visibilitychange"));
+    state.timer = reason === "timer" ? 1 : 8;
+    for (let t = 14000; t <= 16000; t += 100) { draw(start + t, 0x00ff00); if (t === 15000) mark(reason, 2); }
+    state.phase = "results"; state.timer = 9; draw(start + 16100, 0); draw(start + 17200, 0);
+    document.querySelector<HTMLButtonElement>(".reel-open")?.click();
+    resets.push(document.querySelector(".reel-caption b")?.textContent ?? "");
+    state.phase = "countdown"; draw(start + 17300, 0);
+  }
   renderer.dispose(); canvas.remove();
-  return { live, corner, masked, showing, middle, skipped, textures, error, late, cleared: !replay.offered && !document.querySelector(".reel") };
+  return { live, corner, masked, showing, middle, skipped, textures, error, late, resets, cleared: !replay.offered && !document.querySelector(".reel") };
 }
 
 Object.assign(window, { checked: [check(false, false), check(true, true)] });

@@ -22,6 +22,7 @@ export class Replay<F, S extends State = State> {
   private state: S | null = null;
   private phase = "";
   private since = 0;
+  private elapsed = 0;
   private live = false;
   private started: number | null = null;
   private cooldown = 0;
@@ -72,6 +73,10 @@ export class Replay<F, S extends State = State> {
   /** After drawing the game. Use the actual match state, also while practising. */
   frame(state: S, camera: Camera, renderer: WebGLRenderer): void {
     const time = performance.now(), playing = state.phase === "playing", over = state.phase === "results";
+    // A suspended page can miss the whole countdown. During play the match clock only counts up.
+    if (document.hidden) return this.clear();
+    if (playing && this.phase === "playing" && state.timer !== undefined && state.timer < this.elapsed) this.clear();
+    this.elapsed = state.timer ?? 0;
     if (state.phase !== this.phase) {
       if (!over) this.clear();
       this.phase = state.phase; this.since = time;
@@ -81,13 +86,14 @@ export class Replay<F, S extends State = State> {
     if (this.film && this.film.renderer !== renderer) this.clear();
     const body = document.body.classList;
     // Some laws mask the canvas in CSS. The whole canvas would show more than the player can see.
-    const canvas = renderer.domElement, hidden = document.hidden || body.contains("dark") || body.contains("in-menu") || body.contains("console");
+    const canvas = renderer.domElement, hidden = body.contains("dark") || body.contains("in-menu") || body.contains("console");
     if (hidden || canvas.id !== "game" || renderer.getRenderTarget() || !canvas.width || !canvas.height || renderer.getContext().isContextLost()) {
       this.stop(); this.button.remove(); this.film?.tape.interrupt(); return;
     }
     if (playing && !this.film) {
       this.film = new ReplayFilm(renderer);
       canvas.addEventListener("webglcontextlost", this.clear);
+      document.addEventListener("visibilitychange", this.clear);
       addEventListener("resize", this.turn);
     }
     const film = this.film;
@@ -145,6 +151,7 @@ export class Replay<F, S extends State = State> {
     this.stop(); this.button.remove(); this.cooldown = 0; this.shown = -1; this.live = this.finished = false;
     this.film.renderer.domElement.removeEventListener("webglcontextlost", this.clear);
     this.film.dispose(); this.film = null; this.camera = null; this.state = null;
+    document.removeEventListener("visibilitychange", this.clear);
     removeEventListener("resize", this.turn);
   };
 }
