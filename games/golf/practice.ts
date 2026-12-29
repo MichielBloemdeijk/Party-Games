@@ -79,6 +79,8 @@ export class PracticeSim extends GolfSim {
 export function lessonOf(live: GolfState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
   const own = structuredClone(content), you = live.players.get(me)!;
   let round = 0;
+  // The holes that were drawn for the match, and not others.
+  if (own.levels[live.level]) own.levels[live.level].holes = live.course;
   return new Lesson<PracticeSim, Fx>(me, {
     start: (emit, used) => {
       const sim = new PracticeSim({ content: own, rng: rngFrom(11 + round++), emit });

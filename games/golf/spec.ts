@@ -68,6 +68,7 @@ export const SPEC = {
     koTarget: num(100, 1, 1000, "Not used: the last hole decides"),
     holes: fair(halfOrMore, num(3, 1, 18, "How many holes a match has")),
     holeTime: fair(halfOrMore, num(60, 10, 300, "At most this long for one hole")),
+    calm: fair(anyway, num(5, 0, 30, "Seconds at the start of a hole in which balls roll through each other")),
     lastCall: fair(halfOrMore, num(25, 3, 120, "Seconds that are left once the first one is in")),
     botCall: fair(anyway, num(5, 0, 60, "Seconds that bots still get when all people are in")),
     look: fair(anyway, num(2.6, 0, 10, "Seconds to look at a new hole")),

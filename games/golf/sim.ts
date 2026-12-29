@@ -13,6 +13,8 @@ interface PlayerMeta extends MatchMeta { brain: Brain | null; /** Who touched th
 export const POINTS = [12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1];
 /** A knock counts as the reason for this many seconds. */
 const BLAME = 4;
+/** When the calm start is over, balls that lie on top of each other part gently, for this many seconds. */
+const PART = 1, PART_SPEED = 2;
 
 /** The hole that is being played, for the rules and for every page. */
 export function holeOf(content: Content, s: { course: string; hole: number }): Hole {
@@ -26,6 +28,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   readonly rng: () => number;
   /** The last hole is over. */
   private finished = false;
+  /** Seconds since the calm start was over. */
+  private rough = 99;
   /** The holes of the last match that really began. */
   private lastHoles: string[] = [];
   protected emit: (fx: Fx) => void;
@@ -60,7 +64,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     const many = Math.max(1, Math.floor(this.mode.holes));
     const drawn = all.length <= many ? all : all.map((id) => ({ id, luck: this.rng() + (this.lastHoles.includes(id) ? 1 : 0) })).sort((a, b) => a.luck - b.luck).slice(0, many).map((d) => d.id);
     s.course = all.filter((id) => drawn.includes(id)).join(",");
-    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0;
+    s.hole = 0; s.stage = STAGE.look; s.left = 0; s.clock = 0; s.calm = 0;
     this.finished = false;
     for (const p of s.players.values()) { p.kos = p.falls = p.firsts = p.place = p.came = p.got = 0; p.alive = false; }
   }
@@ -68,7 +72,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   /** The next hole. Whoever has the fewest points stands closest to the cup. */
   private nextHole(): void {
     const s = this.state;
-    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0;
+    s.hole++; s.stage = STAGE.look; s.left = this.mode.look; s.clock = 0; s.calm = 0;
     const order = [...s.players].filter(([, p]) => p.inGame).sort(([, a], [, b]) => a.kos - b.kos);
     for (const [, p] of order) p.alive = false;
     for (const [id] of order) this.spawn(id);
@@ -107,16 +111,24 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
       const brain = this.meta.get(id)?.brain;
       if (brain) this.apply(id, this.frozen || !p.alive ? IDLE : brain.think(this, p, dt), dt);
     }
-    if (!this.frozen) { this.contacts(); this.arrivals(); }
+    if (!this.frozen) {
+      if (s.calm > 0) { s.calm = Math.max(0, s.calm - dt); this.rough = 0; } else { this.contacts(dt); this.rough += dt; }
+      this.arrivals();
+    }
     this.stepHole(dt);
     this.stepPhase(dt);
   }
 
-  private contacts(): void {
+  private contacts(dt: number): void {
     const all = [...this.state.players].filter(([, p]) => this.active(p)), R = this.rules, wide = R.radius * 2;
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const [ida, a] = all[i], [idb, b] = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
       if (d >= wide) continue;
+      if (this.rough < PART && d < wide * 0.75 && Math.hypot(a.vx - b.vx, a.vy - b.vy) < 1) {
+        const x = d > 0.01 ? dx / d : 1, y = d > 0.01 ? dy / d : 0, far = PART_SPEED * dt;
+        a.x -= x * far; a.y -= y * far; b.x += x * far; b.y += y * far;
+        continue;
+      }
       const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0, push = (wide - d) / 2, into = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
       a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
       if (into <= 0) continue;
@@ -158,7 +170,7 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
       s.stage = STAGE.over; s.left = mode.pause;
       if (s.hole === this.holes - 1) this.settle();
     } else if (s.left <= 0) {
-      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; this.lastHoles = s.course.split(","); }
+      if (s.stage === STAGE.look) { s.stage = STAGE.play; s.left = mode.holeTime; s.calm = mode.calm; this.lastHoles = s.course.split(","); }
       else if (s.hole < this.holes - 1) this.nextHole();
       else this.finished = true;
     }

@@ -61,8 +61,8 @@ export const TRICKS: Record<string, Way> = {
   hasty: like((s, p, rng) => ({ aim: onward(s, p), power: 0.4 + rng() * 0.6 }), { ...HURRY, aim: 8, power: 0.1 }),
   /** The same in any direction. */
   masher: like((_s, _p, rng) => ({ aim: rng() * Math.PI * 2, power: 0.4 + rng() * 0.6 }), HURRY),
-  /** Hits the closest ball hard, and only plays on when nobody is left. */
-  hunter: like((s, p, rng, when) => { const q = [...s.state.players.values()].filter((o) => o !== p && s.active(o)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return q ? { aim: towards(p, q), power: 0.8 } : search(s, p, rng, when, 10); }),
+  /** Hits the closest ball hard. Only plays on in the calm start and when nobody is left. */
+  hunter: like((s, p, rng, when) => { const q = s.state.calm > 0 ? null : [...s.state.players.values()].filter((o) => o !== p && s.active(o)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; return q ? { aim: towards(p, q), power: 0.8 } : search(s, p, rng, when, 10); }),
   /** Does nothing on the first hole, to stand in front on the second one. */
   behind: like((s, p, rng, when) => (s.state.hole ? search(s, p, rng, when, 10) : null)),
 };

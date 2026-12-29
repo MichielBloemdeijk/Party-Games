@@ -4,9 +4,10 @@ Crazy minigolf in which everybody plays the same hole at the same time. You stan
 
 ## Playing
 
-Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. T is the console, H is help and Esc the menu.
+Put your thumb anywhere, or hold the mouse button, pull back and let go. The further you pull, the harder. Dots show where the ball goes, until just after the first bounce. The ring around your ball is white when you can hit. Did somebody bump you just before you let go? Then the shot waits for a moment until your ball lies still. Go back to where you started to cancel. The map in the corner shows the whole hole, and a flag at the edge of the screen points to the cup when you can't see it. T is the console, H is help and Esc the menu.
 
 - **Rush** is a race over three holes. The first one in gets 12 points, then 10, 8, 7, and so on. Whoever isn't in gets nothing. The last hole counts double.
+- **A calm start:** in the first 5 seconds of a hole balls roll through each other. After that they bump.
 - **Hurry:** a hole takes a minute at most. When the first one is in, the others have 25 seconds left. When all people are in, the bots get 5.
 - **Water** costs a second, and puts you back to where you were hit from.
 - **At the next tee** whoever has the fewest points stands closest to the cup. On the first hole luck decides.
@@ -66,6 +67,6 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `bots.ts`: a bot imagines a few shots, takes the best one, and then hits it a little wrong. It takes as long as a person to look and aim, and like you it does not know where a ball goes after the second bounce.
 - `arena.ts` plays matches without a screen, for `npm run arena golf`. `npx tsx games/golf/balance.ts` uses it to answer the questions in [Balance](#balance).
 - `practice.ts` is the lesson before the first match.
-- `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, and `client/hud.ts` the screen.
+- `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, `client/map.ts` the maps and the flag at the edge, and `client/hud.ts` the screen.
 
 All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you play.
