@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { face as portrait } from "../../../core/client/portraits.ts";
-import { hint as keyHint, hintsNow, padOn, stick as padStick } from "../../../core/client/pad.ts";
+import { hint as keyHint, hintsNow, padOn, stick as padStick, walkHint } from "../../../core/client/pad.ts";
 import { save, saved } from "../../../core/client/session.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Campaign } from "../campaign.ts";
@@ -197,7 +197,7 @@ export class Helm {
     document.body.classList.add("helm"); this.pad.hidden = this.root.hidden = false;
     helmTone("boost", 0.5);
     const touch = document.body.classList.contains("touch"), seen = Number(saved("war-flown") || 0); save("war-flown", String(seen + 1));
-    if (seen < 3) { this.hint.replaceChildren(...(padOn() ? [el("b", {}, "The left stick flies"), el("span", {}, `${keyHint("=")} boosts, ${keyHint("Left click")} does what the card says, ${keyHint("Right click")} goes back to the map`)] : touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, "or use W A S D. Shift boosts, E honks, Q waves")])); this.hint.hidden = false;  }
+    if (seen < 3) { this.hint.replaceChildren(...(padOn() ? [el("b", {}, "The left stick flies"), el("span", {}, `${keyHint("=")} boosts, ${keyHint("Left click")} does what the card says, ${keyHint("Right click")} goes back to the map`)] : touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, `or use ${walkHint()}. ${keyHint("Shift")} boosts, ${keyHint("E")} honks, ${keyHint("Q")} waves`)])); this.hint.hidden = false;  }
   }
   /** Back to the map. */
   stop(keep = false): void {

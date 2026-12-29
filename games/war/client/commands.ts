@@ -1,5 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
-import { hint, padOn } from "../../../core/client/pad.ts";
+import { hint, padOn, walkHint } from "../../../core/client/pad.ts";
 import { canSplit, sizeOf, type Army } from "../finale.ts";
 import type { Front } from "../schema.ts";
 
@@ -76,7 +76,7 @@ const groups = [
     ["+ / −", "Zoom in / out"], ["Z / X", "Rotate left / right"], ["H", "Game rules"], ["K", "Show or hide these keys"],
   ]],
   ["Flying", [
-    ["V", "Fly / return to map"], ["W A S D", "Steer · double tap A or D to roll"], ["Shift", "Boost while held"], ["E / Q", "Honk / wave"],
+    ["V", "Fly / return to map"], [walkHint(), "Steer · double tap A or D to roll"], ["Shift", "Boost while held"], ["E / Q", "Honk / wave"],
     ["1–3", "Use the numbered action nearby"], ["Enter", "Use the main action"],
   ]],
 ] as const;
