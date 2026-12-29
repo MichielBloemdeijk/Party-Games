@@ -17,8 +17,9 @@ export class ScoreStrip {
   private choices = el("div", { className: "tv-picks", hidden: true });
   private follow = el("button", { className: "tv-follow", type: "button", hidden: true, ariaExpanded: "false" });
   private root = el("div", { className: "tv-show" },
-    this.slate, el("div", { className: "tv-line" }, el("b", {}, "Live"), this.title, this.status),
-    this.board, this.caption, this.flash, this.follow, this.choices);
+    this.slate, el("div", { className: "tv-program" },
+      el("div", { className: "tv-line" }, el("b", {}, "Live"), this.title, this.status), this.caption),
+    this.board, this.flash, this.follow, this.choices);
   private lead = "";
   private hide = 0;
   private showing = "";
