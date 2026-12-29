@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { colorOf } from "../../../core/client/character.ts";
-import type { PaintState, Player } from "../schema.ts";
+import type { Heli, PaintState } from "../schema.ts";
 import type { Entry } from "../spec.ts";
-import { flying } from "../move.ts";
 import type { Place } from "./view.ts";
 import { castRay, type Solid } from "../solids.ts";
 import { software } from "../../../core/client/device.ts";
@@ -15,13 +14,13 @@ interface MissileMesh { obj: THREE.Group; flame: THREE.Object3D; at: THREE.Vecto
 interface HeliMesh { obj: THREE.Group; rotor: THREE.Object3D; tail: THREE.Object3D; gun: THREE.Object3D; x: number; y: number; vx: number; vy: number; aim: number; hp: number; shake: number; kick: number; smoke: number }
 /** What the view knows about what flies. */
 export interface Air {
-  S: Entry<"streaks">; pos: (id: string, p: Player) => Place;
+  S: Entry<"streaks">; sky: (id: string, h: Heli) => Place;
   /** Who looks out of it, so that it is not in the picture. */
   inside: string;
   trail: (x: number, y: number, z: number, kind: "fire" | "smoke") => void;
 }
 const gap = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
-interface CrateMesh { obj: THREE.Group; chute: THREE.Object3D; smoke: number }
+interface CrateMesh { obj: THREE.Group; chute: THREE.Object3D; lock: THREE.Mesh | null; smoke: number }
 
 /** Draws what kill streaks put into the world: crates, sentries, airstrike warnings, missiles and helicopters. */
 export class RewardView {
@@ -104,17 +103,17 @@ export class RewardView {
     }
   }
   private drawHelis(state: PaintState, dt: number, time: number, air: Air): void {
-    for (const [id, p] of state.players) {
-      if (!p.alive || !flying(p)) continue;
-      const at = air.pos(id, p); let v = this.helis.get(id);
+    for (const [id, p] of state.helis) {
+      const at = air.sky(id, p); let v = this.helis.get(id);
       if (!v) {
-        const g = this.shape("heli", colorOf(p), buildHeli), obj = new THREE.Group(), rotor = this.part(g.rotor), tail = this.part(g.tail), gun = this.part(g.gun), disc = new THREE.Mesh(this.geo.disc, this.blur);
+        const g = this.shape("heli", colorOf(state.players.get(id)), buildHeli), obj = new THREE.Group(), rotor = this.part(g.rotor), tail = this.part(g.tail), gun = this.part(g.gun), disc = new THREE.Mesh(this.geo.disc, this.blur);
         disc.scale.setScalar(HELI.blade); rotor.add(disc); rotor.position.copy(HELI.rotor); tail.position.copy(HELI.tail); gun.position.copy(HELI.gun); gun.rotation.order = obj.rotation.order = "YXZ"; obj.add(this.part(g.hull), rotor, tail, gun);
-        this.scene.add(obj); this.helis.set(id, (v = { obj, rotor, tail, gun, x: at.x, y: at.y, vx: 0, vy: 0, aim: at.aim, hp: p.hp, shake: 0, kick: 0, smoke: 0 }));
+        this.scene.add(obj); this.helis.set(id, (v = { obj, rotor, tail, gun, x: at.x, y: at.y, vx: 0, vy: 0, aim: Math.atan2(p.my, p.mx), hp: p.hp, shake: 0, kick: 0, smoke: 0 }));
       }
       const k = 1 - Math.exp(-5 * dt), c = Math.cos(v.aim), s = Math.sin(v.aim);
       v.vx += ((at.x - v.x) / Math.max(dt, 1e-3) - v.vx) * k; v.vy += ((at.y - v.y) / Math.max(dt, 1e-3) - v.vy) * k; v.x = at.x; v.y = at.y;
-      v.aim += gap(v.aim, at.aim) * k; if (p.hp < v.hp) v.shake = 1; v.hp = p.hp; v.shake = Math.max(0, v.shake - dt * 5); v.kick = Math.max(0, v.kick - dt * 14);
+      // It flies nose first, wherever its gun points.
+      if (Math.hypot(v.vx, v.vy) > 0.5) v.aim += gap(v.aim, Math.atan2(v.vy, v.vx)) * k; if (p.hp < v.hp) v.shake = 1; v.hp = p.hp; v.shake = Math.max(0, v.shake - dt * 5); v.kick = Math.max(0, v.kick - dt * 14);
       v.obj.visible = id !== air.inside;
       if (!v.obj.visible) continue;
       // Its nose goes down when it speeds up, and it hangs into a turn.
@@ -130,7 +129,7 @@ export class RewardView {
   update(state: PaintState, solids: Solid[], dt: number, time: number, smoke: (x: number, y: number, z: number, color: string) => void, air: Air): void {
     const drop = <T extends { obj: THREE.Object3D }>(all: Map<string, T>, live: { has(id: string): boolean }, gone?: (t: T) => void) => { for (const [id, v] of all) if (!live.has(id)) { this.scene.remove(v.obj); gone?.(v); all.delete(id); } };
     drop(this.turrets, state.turrets);
-    drop(this.crates, state.crates); drop(this.missiles, state.missiles); drop(this.helis, { has: (id) => { const p = state.players.get(id); return !!p?.alive && flying(p); } });
+    drop(this.crates, state.crates); drop(this.missiles, state.missiles); drop(this.helis, state.helis);
     this.drawMissiles(state, dt, air); this.drawHelis(state, dt, time, air);
     drop(this.strikes, state.strikes, (s) => s.mat.dispose());
 
@@ -165,13 +164,16 @@ export class RewardView {
         chute.add(this.mesh(this.geo.chute, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }), [0, 2.4, 0], [1.4, 0.9, 1.4]));
         for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const r = this.mesh(this.geo.tube, this.rope, [x * 0.65, 1.6, z * 0.65], [0.015, 1.75, 0.015]); r.rotation.set(z * 0.42, 0, -x * 0.42); chute.add(r); }
         obj.add(chute);
+        // As long as only one can take it, it lies under a dome in their colour.
+        const lock = c.hold > 0 ? new THREE.Mesh(this.geo.chute, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, fog: false })) : null; if (lock) obj.add(lock);
         this.scene.add(obj);
-        this.crates.set(id, (v = { obj, chute, smoke: 0 }));
+        this.crates.set(id, (v = { obj, chute, lock, smoke: 0 }));
       }
       const up = c.fall * 7;
       v.obj.position.set(c.x, c.z + up, c.y);
       v.obj.rotation.set(Math.sin(time * 2.2) * 0.1 * Math.min(1, c.fall), time * 0.5 * Math.min(1, c.fall), 0);
       v.chute.visible = c.fall > 0;
+      if (v.lock) { v.lock.visible = c.hold > 0 && c.fall <= 0; v.lock.scale.setScalar(1.15 + Math.sin(time * 5) * 0.03); (v.lock.material as THREE.MeshBasicMaterial).opacity = c.hold > 1 ? 0.35 : 0.2 + 0.2 * Math.sin(time * 18); }
       v.obj.visible = c.fall > 0 || c.life > 4 || Math.sin(time * 14) > -0.3;
       if ((v.smoke -= dt) <= 0) { v.smoke = 0.07; smoke(c.x, c.y, c.z + up + 0.9, color); }
     }
