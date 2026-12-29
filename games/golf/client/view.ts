@@ -112,6 +112,11 @@ export class View {
       // It only looks ahead when you are not aiming, because then the picture has to stand still.
       if (!pulling) { const s = 1 - Math.exp(-2.5 * dt); this.lead.x += (dx * k - this.lead.x) * s; this.lead.y += (dy * k - this.lead.y) * s; }
       x = p.x + this.lead.x * Math.min(1, aspect); y = p.y + this.lead.y * (aspect > 1 ? 1.3 : 1);
+      // At the tee it shows more of the way, and less of what lies behind it.
+      if (!this.free || state.phase !== "countdown") {
+        const back = V.tilt / V.height, down = Math.atan2(1, back) + THREE.MathUtils.degToRad(this.camera.fov / 2), below = high * (back - 1 / Math.tan(down));
+        y = Math.min(y, Math.max(hole.h / 2, hole.h + 2.5 - below, p.y - below * 0.62));
+      }
       if (state.phase === "countdown" && this.free) { x = p.x; y = p.y; high *= 0.42; up = 0.6; }
     } else high *= 0.9;
     const k = this.cut ? 1 : 1 - Math.exp(-speed * dt); this.cut = false;

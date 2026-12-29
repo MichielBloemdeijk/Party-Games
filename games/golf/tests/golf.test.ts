@@ -61,6 +61,11 @@ describe("a ball", () => {
     const b = ball(1, 3); hit(b, 0, 0.6, R); let wet = false;
     run(b, "O.....\n..~~~~\nTTT...", 3, (q) => { wet ||= q.wet > 0; }); expect(wet).toBe(true); expect([b.x, b.y]).toEqual([1, 3]);
   });
+  it("does not come back on a slope, where it would roll into the same water again", () => {
+    const h = holeFrom("O.....\n~<<...\nTTT..."), b = ball(9, 3), go = (aim: number, seconds: number) => { stepBall(b, { aim, power: 0.01, hit: true }, h, R, false, DT); for (let t = 0; t < seconds; t += DT) stepBall(b, IDLE, h, R, false, DT); };
+    go(0, 0.5); const { bx, by } = b; Object.assign(b, { x: 4.5, y: 3, vx: 0, vy: 0 });
+    go(Math.PI, 4); expect(b.shots).toBe(2); expect([b.x, b.y]).toEqual([bx, by]);
+  });
   it("is pushed by a mill, a slider, a slope and a boost, and moved by a pipe", () => {
     expect(Math.hypot(...((b) => [b.x - 7, b.y - 5])(run(ball(7, 5), `${"......\n".repeat(5)}O.TTT.\n---\nmill 2.5 2.5 1.5 2`, 2)))).toBeGreaterThan(1);
     expect(run(ball(6, 3), "......\n......\nO.TTT.\n---\nslide 0.5 1.5 3 1.5 1 1 2", 1).x).toBeGreaterThan(6.4);

@@ -12,7 +12,7 @@ export interface Ball {
   wet: number;
   /** In the cup. */
   sunk: boolean;
-  /** Where it was hit last, and comes back after the water. */
+  /** Where it was hit last, not counting slopes, and comes back after the water. */
   bx: number; by: number;
 }
 /** What happened on the way, for the sound and the picture. */
@@ -43,7 +43,12 @@ export function stepBall(b: Ball, cmd: Command, h: Hole, R: Rules, frozen: boole
     if (b.wet <= 0) { b.wet = 0; b.x = b.bx; b.y = b.by; b.vx = b.vy = 0; }
     return;
   }
-  if (cmd.hit && lies(b, R)) hit(b, cmd.aim, cmd.power, R);
+  if (cmd.hit && lies(b, R)) {
+    const { bx, by } = b;
+    hit(b, cmd.aim, cmd.power, R);
+    // Back on a slope would mean straight into the same water again.
+    if (SLOPES[groundAt(h, b.x, b.y)]) { b.bx = bx; b.by = by; }
+  }
   roll(b, h, R, dt, bump);
 }
 
