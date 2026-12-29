@@ -3,7 +3,7 @@ import type { SkinDef } from "../shared/common.ts";
 import type { MatchState, MatchPlayer } from "../shared/match.ts";
 import { withMixes } from "../shared/outfit.ts";
 import { speaker, volume } from "./audio.ts";
-import { colorOf, teams } from "./character.ts";
+import { COLORS, TEAM_COLORS, teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { noGraphics } from "./device.ts";
 import { Director } from "./director.ts";
@@ -35,6 +35,8 @@ interface Shot<S extends Field, C, F> {
   visible?(player: Person<S>, id: string, state: S, content: C): boolean;
   eligible?(player: Person<S>, id: string, state: S, content: C): boolean;
   subject?(fx: F, state: S, content: C): string | undefined;
+  /** Crews can change mid-match, independently of the teams in the lobby. */
+  group?(player: Person<S>, id: string, state: S, content: C): number;
   team?(team: number, state: S, content: C): number;
   private?(state: S, content: C): string | undefined;
   track?(state: S, content: C): boolean;
@@ -95,7 +97,9 @@ export async function broadcast<S extends Field, C, F>(game: string, make: (canv
         const p = person as Person<S>;
         if (shot.visible?.(p, id, state, content) === false) continue;
         const n = shot.score?.(p, id, state, content) ?? p.kos;
-        entries.push({ id, name: p.name, score: Number.isFinite(n) ? n : 0, color: colorOf(p), team: teams.count ? p.team : 0,
+        const team = shot.group?.(p, id, state, content) ?? (teams.count ? p.team : 0);
+        const color = (team && TEAM_COLORS[team]) || COLORS[p.color % COLORS.length];
+        entries.push({ id, name: p.name, score: Number.isFinite(n) ? n : 0, color, team,
           label: shot.label?.(p, id, state, content) ?? String(Math.round(n)), eligible: shot.eligible?.(p, id, state, content) ?? p.alive });
       }
       entries.sort((a, b) => b.score - a.score);
