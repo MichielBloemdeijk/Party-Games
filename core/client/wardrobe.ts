@@ -58,7 +58,7 @@ export class Wardrobe {
     this.coats = { body: coat("body", "Body"), hat: coat("hat", "Hat and cape") }; this.brush = el("div", { className: "coats" }, this.coats.body, this.coats.hat);
     this.swipe();
     this.root.append(el("label", { className: "player-name" }, this.name, svg('<path d="M3 16L15 4l5 5L8 21l-6 1zm13-13 2-2q1-1 2 0l3 3q1 1 0 2l-2 2z"/>')),
-      el("div", { className: "rack" }, el("nav", { className: "tabs" }, ...this.tabs), this.brush, this.strip),
+      el("div", { className: "rack" }, el("nav", { className: "tabs pad-tabs" }, ...this.tabs), this.brush, this.strip),
       el("div", { className: "end" }, el("button", { className: "candy round dice", ariaLabel: "Surprise me", tip: { name: "Surprise me", text: "Try a random outfit and colour." }, onclick: () => this.dice() }, svg(DICE)), el("button", { className: "candy gold done", onclick: done }, "Done")));
   }
   /** A mouse drags the row along as well, and the wheel turns it. */

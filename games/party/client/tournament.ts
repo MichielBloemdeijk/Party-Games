@@ -30,7 +30,7 @@ export class TournamentEditor {
   private readonly root = el("dialog", { className: "tourney", ariaLabel: "Tournament" });
   private readonly browser = el("section", { className: "browser" });
   private readonly order = el("section", { className: "playlist" });
-  private readonly tabs = el("nav");
+  private readonly tabs = el("nav", { className: "pad-tabs" });
   private readonly footer = el("footer");
   private readonly ready = el("span");
   private readonly name = el("input", { placeholder: "Preset name", ariaLabel: "Preset name", maxLength: NAME_LIMIT });

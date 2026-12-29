@@ -82,7 +82,7 @@ export class BoardsPane extends Pane {
       : this.tab === "rivals" ? (this.duels ? [rivalBoard(this.duels.me, list[this.rival])] : [])
       : this.data ? this[this.tab](this.data) : [];
     this.fill("Leaderboards", [
-      el("div", { className: "tabs" }, ...(Object.keys(TABS) as Tab[]).map((t) => el("button", { className: `candy small${t === this.tab ? " on" : ""}`, ariaPressed: String(t === this.tab), onclick: () => { menuSounds.press(); this.open(t); } }, TABS[t]))),
+      el("div", { className: "tabs pad-tabs" }, ...(Object.keys(TABS) as Tab[]).map((t) => el("button", { className: `candy small${t === this.tab ? " on" : ""}`, ariaPressed: String(t === this.tab), onclick: () => { menuSounds.press(); this.open(t); } }, TABS[t]))),
       this.tab === "rivals" ? el("div", { className: "filters rival-pick" }, el("span", {}, "Tonight"),
         ...(list.length > 1 ? [choose("Opponent", String(this.rival), list.map((r, i) => [String(i), r.who.name + (r.nemesis ? " ★" : "")]), (v) => {
           this.rival = Number(v); this.box.querySelector(".sheet")!.scrollTop = 0; this.draw();

@@ -380,6 +380,6 @@ export class Panels {
     const tab = (p: "rooms" | "drawings", text: string) => el("button", { className: this.page === p ? "on" : "", ariaPressed: String(this.page === p), onclick: () => { this.page = p; tune([523], 0.04); } }, text);
     const strip = el("div", { className: "strip" }, ...(this.page === "rooms" ? tiles : drawings));
     strip.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.scrollLeft += e.deltaY; };
-    return [stage, el("div", { className: "head" }, el("h2", {}, head[0]), ...(head[1] ? [el("p", {}, head[1])] : [])), tools, el("div", { className: "board" }, el("div", { className: "tabs" }, tab("rooms", "Rooms"), tab("drawings", "Drawings")), strip)];
+    return [stage, el("div", { className: "head" }, el("h2", {}, head[0]), ...(head[1] ? [el("p", {}, head[1])] : [])), tools, el("div", { className: "board" }, el("div", { className: "tabs pad-tabs" }, tab("rooms", "Rooms"), tab("drawings", "Drawings")), strip)];
   }
 }

@@ -34,6 +34,10 @@ button:active:enabled { transform: translateY(1px); }
 button.on { border-color: var(--accent); color: var(--accent); background: linear-gradient(180deg, #4b4326, #2a2b3f); }
 /* After a click with the mouse the browser hides what is chosen, also when somebody goes on with a controller. */
 .steered :is(button, a, input, select, summary, [tabindex]):focus:not(:focus-visible) { outline: 4px solid #fff; outline-offset: 3px; }
+/* Which buttons of a controller go through these tabs, on both sides of them. steer.ts says which. */
+body.pad .pad-tabs[data-l]::before, body.pad .pad-tabs[data-l]::after { content: attr(data-l); flex: none; align-self: center; display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; box-sizing: border-box; border: 3px solid var(--ink, #14182e); border-radius: 9px; background: #fff; color: #14182e; font: 900 14px/1 var(--title, sans-serif); }
+body.pad .pad-tabs[data-l]::after { content: attr(data-r); }
+body.pad .sets.pad-tabs[data-l] { display: flex; } body.pad .sets.pad-tabs[data-l] > * { flex: 1 1 0; min-width: 0; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #classes button { pointer-events: auto; padding: 3px 9px; font-size: 13px; opacity: .85; }
 #slots { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
