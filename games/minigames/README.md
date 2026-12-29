@@ -76,6 +76,10 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 The [countdown music](../../docs/screen.md#music-against-the-clock) follows the part you play. In Group Photo the last flash ends the tune so you can look at the album. In Cheers it ends at the toast. The music button in the lobby turns it off on this device.
 
+## Watching on TV
+
+Open `/minigames?watch` on a second screen. It follows each round automatically. Tap the name at the bottom to stay with one player. The TV leaves the faces off the glass bridge and hides the ghosts in Behind You until they are caught.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
