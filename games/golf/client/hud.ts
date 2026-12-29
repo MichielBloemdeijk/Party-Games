@@ -6,6 +6,7 @@ import { practising } from "../../../core/client/practice.ts";
 import { ABOUT, POWERS, against, powerOf, type Power } from "../powers.ts";
 import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { holesIn } from "../tour.ts";
 import { MiniMap, Pointer } from "./map.ts";
 import { tintOf } from "./powers.ts";
 import type { Pos, View } from "./view.ts";
@@ -38,10 +39,10 @@ export function rulesText(content: Content, state: GolfState, touch: boolean): H
     ]] as HelpPart] : []),
     ["How to play", [
       ...(m.count === "strokes" ? [
-        `Everybody plays at the same time. The fewest strokes gets the most points, and there are ${m.holes} holes. With just as many strokes, whoever was in first wins.`,
+        `Everybody plays at the same time. The fewest strokes gets the most points, and there are ${holesIn(content, state)} holes. With just as many strokes, whoever was in first wins.`,
         `A hole takes ${m.holeTime} seconds at most. Whoever isn't in gets nothing.`,
       ] : [
-        `Everybody plays at the same time. First in gets the most points, and there are ${m.holes} holes.`,
+        `Everybody plays at the same time. First in gets the most points, and there are ${holesIn(content, state)} holes.`,
         `When the first one is in, the others have ${m.lastCall} seconds left.`,
       ]),
       ...(m.ghostShots ? [`${m.ghostShots === 1 ? "Your first shot" : `Your first ${m.ghostShots} shots`} on a hole can't be bumped. Once your ball lies still, it can.`] : []),

@@ -16,7 +16,8 @@ import { itemOf, padsOf } from "../powers.ts";
 import { OFF_CUP, read, shapeOf, type Thing } from "../things.ts";
 import { STAGE, type Fx, type GolfState, type Player } from "../schema.ts";
 import { holeOf } from "../sim.ts";
-import type { Content } from "../spec.ts";
+import type { Content, LevelDef } from "../spec.ts";
+import { levelNow } from "../tour.ts";
 import type { Pull } from "./controls.ts";
 import { placeOf } from "./places/index.ts";
 import { Coat, Presents, tintOf } from "./powers.ts";
@@ -40,6 +41,9 @@ export function paint(color: string): THREE.Material {
   paints.set(color, (m = solid({ map, roughness: 0.3 }))); return m;
 }
 
+/** Everything of a course that you see, as one text. */
+const lookOf = ({ holes: _, name: _n, ...looks }: LevelDef): string => JSON.stringify(looks);
+
 /** Decides what is where on the screen. It only reads the state of the game and never changes it. */
 export class View {
   readonly camera = new THREE.PerspectiveCamera(46, 1, 0.1, 220);
@@ -62,7 +66,7 @@ export class View {
   /** For everything that moves by itself, smooth. */
   clock = 0;
   private scene = new THREE.Scene();
-  private renderer: THREE.WebGLRenderer; private studio: Studio;
+  readonly renderer: THREE.WebGLRenderer; private studio: Studio;
   private marks: Marks; private actors = new Map<string, Actor>();
   private things = new Things(); private carried = new Things(); private presents = new Presents(); /** From whom to whom a power-up just went. */ private bolts: { from: Point; to: Point; color: string; age: number }[] = [];
   /** The hole with everything that people put on it. */
@@ -85,15 +89,15 @@ export class View {
   pace(ms: number): void { this.studio.pace(ms); }
 
   update(state: GolfState, content: Content, me: string, pos: Pos, pull: Pull | null, ready: boolean, t: number, dt: number, overview: boolean): void {
-    const show = this.preview, level = content.levels[show?.level ?? state.level] ?? Object.values(content.levels)[0], hole = show ? holeOf(content, { course: show.hole, hole: 0 }) : holeOf(content, state), bare = show ? hole : holeOf(content, { course: state.course, hole: state.hole }), { holes: _, name: _n, ...looks } = level, key = JSON.stringify(looks), R = content.world.main;
+    const show = this.preview, level = show ? content.levels[show.level] ?? Object.values(content.levels)[0] : levelNow(content, state), hole = show ? holeOf(content, { course: show.hole, hole: 0 }) : holeOf(content, state), bare = show ? hole : holeOf(content, { course: state.course, hole: state.hole }), key = lookOf(level), R = content.world.main;
     if (this.world?.hole !== bare || this.key !== key) {
       const place = placeOf(level);
       if (this.key !== key) { this.studio.set(level.mood, { below: "none", look: place.look, grade: place.grade }); const f = this.scene.fog; this.haze = f instanceof THREE.Fog ? [f.near, f.far] : null; }
-      const made = this.key === key && this.next?.hole === bare ? this.next : null; if (!made) this.next?.dispose(); this.next = null;
+      const made = this.next?.hole === bare && lookOf(this.next.level) === key ? this.next : null; if (!made) this.next?.dispose(); this.next = null;
       this.world?.dispose(); this.world = made ?? new World(bare, level, { ...LOOKS[level.mood], ...place.look }); this.scene.add(this.world.obj); this.key = key; this.cut = true;
     }
     this.rest = !show && state.phase === "playing" && state.stage === STAGE.over ? this.rest + dt : 0;
-    if (this.rest > 0.9 && !this.next && state.hole + 1 < state.course.split(",").length) this.next = new World(holeOf(content, { course: state.course, hole: state.hole + 1 }), level, { ...LOOKS[level.mood], ...placeOf(level).look });
+    if (this.rest > 0.9 && !this.next && state.hole + 1 < state.course.split(",").length) { const to = levelNow(content, state, state.hole + 1); this.next = new World(holeOf(content, { course: state.course, hole: state.hole + 1 }), to, { ...LOOKS[to.mood], ...placeOf(to).look }); }
     // A new hole starts its clock again, and otherwise it only catches up.
     this.clock += dt; if (Math.abs(this.clock - t) > 0.3) this.clock = t; else this.clock += (t - this.clock) * Math.min(1, dt * 5);
     this.fx.amount = content.view.main.particles;

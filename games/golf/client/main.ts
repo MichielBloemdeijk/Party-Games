@@ -2,6 +2,7 @@ import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
+import { buzz } from "../../../core/client/feel.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { tune } from "../../../core/client/menu-sounds.ts";
@@ -44,11 +45,11 @@ let content: Content | null = null;
 /** Something happened, in the match or in practice. */
 function happened(f: Fx, s: GolfState): void {
   if (controls.touch) {
-    if (f.k === "hit" && f.id === me) navigator.vibrate?.(8 + f.power * 25);
-    if (f.k === "knock" && f.id === me) navigator.vibrate?.(Math.min(60, 15 + f.power * 90));
-    if (f.k === "pick" && f.id === me) navigator.vibrate?.(15);
-    if (f.k === "power" && f.to === me) navigator.vibrate?.([40, 30, 40]);
-    if (f.k === "sunk" && f.id === me) navigator.vibrate?.([20, 40, 60]);
+    if (f.k === "hit" && f.id === me) buzz(8 + f.power * 25);
+    if (f.k === "knock" && f.id === me) buzz(Math.min(60, 15 + f.power * 90));
+    if (f.k === "pick" && f.id === me) buzz(15);
+    if (f.k === "power" && f.to === me) buzz([40, 30, 40]);
+    if (f.k === "sunk" && f.id === me) buzz([20, 40, 60]);
   }
   view.event(f, s, me);
   hud.event(f, me);

@@ -64,6 +64,7 @@ export const SPEC = {
   levels: {
     name: text("New course"),
     holes: text("", "The holes, with a comma between them. A match draws some of them, and plays them in this order", true),
+    mixed: bool(false, "The holes are of other courses: each one keeps its own look, and a match takes them from as many courses as it can"),
     mood: pick("day", ["day", "dusk", "night", "indoor", "party", "plain"], "Light and sky"),
     place: pick("garden", ["garden", "fair", "snow", "castle", "pirates", "jungle", "factory"], "What stands around it, and what everything is made of"),
     grass: color("#4c8f47", "What you play on"),
