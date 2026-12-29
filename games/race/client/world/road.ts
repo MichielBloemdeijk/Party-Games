@@ -3,7 +3,7 @@ import { software, solid } from "../../../../core/client/device.ts";
 import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { lineOf } from "../../line.ts";
 import type { Drive } from "../../spec.ts";
-import { KERB, heightAt, locate, nearest, type Ground, type Path, type Track } from "../../track.ts";
+import { spot, KERB, heightAt, locate, nearest, type Ground, type Path, type Track } from "../../track.ts";
 import { lamplit, rgb, type Kit, type Light, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
 
@@ -58,7 +58,7 @@ const SHADE = (style: number) => `
     `}
     ${style === 1 ? `// Sand that the wind blew in from the verge: tongues with a clear edge, never on the line where everybody drives.
     float side_ = l > 0. ? 1. : -1., lane_ = side_ * 3.7 + 11., in_ = half_ - abs(l), blown = nz(vec2(s * .0135 + lane_, lane_)).r, long_ = nz(vec2(s * .052, lane_ * .7)).g, room_ = abs(vMore.x - side_ * half_) - 2.4;
-    float reach_ = min(smoothstep(.5, .78, blown) * (1.2 + 3.6 * long_) + (g.r - .5) * .35 + (t.b - .5) * .5, room_), dust = kind < .5 ? smoothstep(el, -el, in_ - reach_) * step(.3, reach_) : 0.;
+    float reach_ = min(smoothstep(.57, .74, blown) * (.9 + 3.8 * long_) + (g.r - .5) * .14 + (m.b - .5) * .5, room_), dust = kind < .5 ? smoothstep(el, -el, in_ - reach_) * step(.3, reach_) : 0.;
     vec3 heap = sand * (.9 + .16 * m.g) * (.93 + .12 * sin(l * 5.5 + s * 1.3 + m.r * 7.) * fade); heap *= mix(1., .8, smoothstep(.35, .0, reach_ - in_)); c = mix(c, heap, dust); c = mix(c, c * .72, (1. - dust) * smoothstep(.45, .0, in_ - reach_) * step(.3, reach_) * .6);` : ""}
     if (kind < .5) {
       // Rubber: two tracks on the ideal line, darker where everybody brakes and turns, with marks of tyres that slid.
@@ -119,6 +119,7 @@ export function* surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): St
         const h = p.half[i], h2 = p.half[j], own = p.ground === "road" ? main : rgb(look.ground[p.ground as "sand"] ?? look.road), m: [number, number] = [number ? 0 : line.lat[i], wear[i]], m2: [number, number] = [number ? 0 : line.lat[j], wear[j]], parts = number ? 2 : 4;
         for (let k = 0; k < parts; k++) { const a = (k / parts) * 2 - 1, b = ((k + 1) / parts) * 2 - 1; let c = own; if (software && !number) { const d = Math.abs((a + b) / 2 * h - line.lat[i]), w = 1 - 0.34 * Math.max(0, 1 - d / 4) * wear[i]; c = [own[0] * w, own[1] * w, own[2] * w]; } strip(i, j, a * h, b * h, a * h2, b * h2, number ? 3 : 0, c, m, m2); }
         if (software && !number && look.style !== 2 && i % 5 < 2) strip(i, j, -0.12, 0.12, -0.12, 0.12, 0, rgb(look.line), m, m2, 0.02, 0.02);
+        if (software && !number) for (const e of [-1, 1]) strip(i, j, e * (h - 0.34) - 0.1, e * (h - 0.34) + 0.1, e * (h2 - 0.34) - 0.1, e * (h2 - 0.34) + 0.1, 0, rgb(look.line), m, m2, 0.02, 0.02);
         const bent = Math.abs(p.bend[i]) > 0.004 || Math.abs(p.bend[(i + 7) % p.n]) > 0.006 || Math.abs(p.bend[(i + p.n - 7) % p.n]) > 0.006;
         for (const side of [-1, 1] as const) {
           const wide = side > 0 ? p.right : p.left, ground = GROUNDS[side > 0 ? p.rightGround[i] : p.leftGround[i]], gc = rgb(look.ground[ground as "sand"] ?? look.road), k = Math.min(KERB, wide[i]), k2 = Math.min(KERB, wide[j]), up1 = bent && !number ? 0.07 : 0;
@@ -127,6 +128,12 @@ export function* surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): St
           pair(h, h + k * 0.8, h2, h2 + k2 * 0.8, kind, kc, [0, 0], 0, up1); pair(h + k * 0.8, h + k, h2 + k2 * 0.8, h2 + k2, kind, kc, [0, 0], up1, 0);
           if (wide[i] > k + 0.05 || wide[j] > k2 + 0.05) pair(h + k, h + wide[i], h2 + k2, h2 + wide[j], 2, gc, [side * p.bend[i] < 0 ? 1 : 0, (side > 0 ? p.rightOpen : p.leftOpen)[i] ? 2 : ground === "tarmac" && wide[i] > 3 ? 1 : 0], 0, 0);
         }
+      }
+      // The shader paints the line and the start boxes. Slow computers do without it, so there they are little flat pieces.
+      if (software && !number && !from) {
+        const flat = (s0: number, s1: number, l0: number, l1: number, c: RGB) => { const k = at.length / 3; for (const [d, lat] of [[s0, l0], [s0, l1], [s1, l0], [s1, l1]]) { const q = (d + L) % L, w = spot(p, q), n = at.length; at.push(w.x - Math.sin(w.a) * lat, heightAt(p, q, lat) + 0.025, w.y + Math.cos(w.a) * lat); up.push(0, 1, 0); lit.push(0, 0, 0); light.on(at[n], at[n + 1], at[n + 2], 0, 1, 0, lit, n); for (let e = 0; e < 3; e++) col.push(c[e] * (1 + lit[n + e] * 0.7)); } index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); };
+        const wide = Math.floor(p.half[0] / 0.8), dark = rgb("#15131f"); for (let r = 0; r < 3; r++) for (let k = -wide; k < wide; k++) flat(r * 0.8, r * 0.8 + 0.8, k * 0.8, k * 0.8 + 0.8, (r + k) & 1 ? dark : white);
+        for (let k = 0; k < 12; k++) { const front = -4.3 - k * 6.5, mid = k & 1 ? 3 : -3; flat(front - 0.09, front + 0.09, mid - 1.45, mid + 1.45, rgb(look.line)); for (const e of [-1.4, 1.4]) flat(front - 1.3, front, mid + e - 0.09, mid + e + 0.09, rgb(look.line)); }
       }
       if (!index.length) continue;
       const g = new THREE.BufferGeometry(), f = (a: number[], w: number) => new THREE.Float32BufferAttribute(a, w);
