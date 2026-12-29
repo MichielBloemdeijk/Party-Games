@@ -7,6 +7,8 @@ import { ahead } from "./track.ts";
 
 /** Metres between two moments that are remembered of everybody, to know the gaps in seconds. */
 const MARK = 10;
+/** Seconds that somebody has to stay in front before everybody hears that they went past. */
+const CLEAR = 0.25;
 /** What the race remembers of one car. */
 export class Run {
   /** Metres since the start line, all laps together. Below 0 on the grid. */
@@ -17,7 +19,10 @@ export class Run {
   /** Whether this lap and this sector were driven from their beginning. Whoever comes in halfway has no time yet. */
   wholeLap = true; wholeSector = true;
   bestSectors = [Infinity, Infinity, Infinity];
-  finished = 0; passed = -9; pulled = false; seen = 0; quiet = 0;
+  finished = 0; passed = -9;
+  /** Whom this one just went past, and when. Only when it lasts is it news. */
+  over = ""; overAt = 0;
+  pulled = false; seen = 0; quiet = 0;
 }
 const mark = (r: Run, far: number): number => {
   const k = far / MARK, i = Math.floor(k), a = r.marks[i], b = r.marks[i + 1];
@@ -115,7 +120,12 @@ export class Order {
     this.beat -= dt; const count = this.beat <= 0; if (count) this.beat = 0.1;
     this.list.forEach((id, n) => {
       const p = s.players.get(id)!, r = this.runs.get(id)!;
-      if (p.place && n + 1 < p.place && this.time > 3 && !p.time) { this.passes += p.place - n - 1; if (this.time - r.passed > 1) { r.passed = this.time; const of = this.list[n + 1]; if (of && !s.players.get(of)!.time) this.sim.emit({ k: "pass", id, of, n: n + 1 }); } }
+      if (p.place && n + 1 < p.place && this.time > 3 && !p.time) { this.passes += p.place - n - 1; r.over = this.list[n + 1] ?? ""; r.overAt = this.time; }
+      if (r.over) {
+        // Two cars side by side change places many times. That is one pass: when it is clear, or after a moment.
+        const q = this.runs.get(r.over); if (!q || p.time || q.far > r.far || s.players.get(r.over)?.time) r.over = "";
+        else if (this.time - r.overAt > CLEAR || r.far - q.far > 2) { if (this.time - r.passed > 1) { r.passed = this.time; this.sim.emit({ k: "pass", id, of: r.over, n: n + 1 }); } r.over = ""; }
+      }
       if (p.place !== n + 1) p.place = n + 1;
       p.help = this.help(lead - r.far, n ? this.runs.get(this.list[n - 1])!.far - r.far : 0);
       if (!count) return;

@@ -5,12 +5,13 @@ import { clockOf, gapOf } from "./times.ts";
 
 interface Row { row: HTMLElement; n: HTMLElement; gap: HTMLElement; key: string; place: number; at: string }
 
-/** Everybody in order at the side. With little room it shows only the leader and whoever is right around you. */
+/** The leader and whoever is right around you, large enough to read while you drive. `full` is everybody. */
 export class Tower {
   readonly root = el("div", { className: "race-tower" });
   private rows = new Map<string, Row>(); private high = "";
 
-  update(s: RaceState, people: readonly Someone[], me: string, small: boolean): void {
+  update(s: RaceState, people: readonly Someone[], me: string, full: boolean): void {
+    const small = !full;
     for (const [id, r] of this.rows) if (!s.players.get(id)?.inGame) { r.row.remove(); this.rows.delete(id); }
     const mine = s.players.get(me)?.place ?? 0, count = people.length;
     // Your neighbours. At both ends of the race there are two on the same side.
