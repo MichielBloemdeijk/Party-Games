@@ -179,6 +179,40 @@ test("reloading during Musical Statues keeps your lives and the freeze, a late a
   expect(room.book.news.freeze.who).not.toContain(playerId("bob"));
 }, 15_000);
 
+test("an empty borrowed minigame waits for arrivals through the countdown", async () => {
+  const { room } = await start(order({ id: "empty", game: "minigames", mode: "midnight", bots: [] }));
+  room.step(1);
+  expect(room.started).toBe(false);
+  room.waited = 14; room.step(1 / 60);
+  expect(room.started).toBe(true);
+  expect(room.state.phase).toBe("countdown");
+  expect(heard).toHaveLength(1);
+  room.state.timer = 1 / 60;
+  room.step(1 / 60); room.step(1 / 60);
+  expect(heard.slice(1)).toEqual([{ id: "empty", players: [] }]);
+});
+
+test("an abandoned borrowed minigame returns an empty order without recording a match", async () => {
+  const sent: Report[] = [], send = outbox.send;
+  outbox.send = (r) => { if (r.k === "match" && r.game === "minigames" && r.result.mode === "behind") sent.push(r); };
+  onTestFinished(() => { outbox.send = send; });
+  const { room } = await start(order({ id: "abandoned", game: "minigames", mode: "behind", bots: [] }));
+  room.step(1);
+  expect(room.started).toBe(false);
+  expect(heard).toHaveLength(1);
+  const ann = await join_(room, "ann");
+  room.waited = 14; room.step(1 / 60);
+  expect(room.started).toBe(true);
+  room.state.phase = "playing"; room.state.timer = 1;
+  await join_(room, "bob");
+  expect(room.state.players.get(playerId("bob")).ghost).toBe(true);
+  expect(heard).toHaveLength(1);
+  ann.send("leave");
+  await until(() => heard.length > 1);
+  expect(heard.slice(1)).toEqual([{ id: "abandoned", players: [] }]);
+  expect(sent).toHaveLength(0);
+});
+
 test("nobody comes, or somebody stays away: it starts anyway and there is an order", async () => {
   const { room } = await start(order({ id: "r2" })), s = room.state;
   await join_(room, "bob");

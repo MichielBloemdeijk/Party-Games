@@ -197,8 +197,14 @@ export class Getaway {
     for (let i = 0; i < s.cars.length; i++) {
       const c = s.cars[i], my = this.cars[i], inCar = this.inside(i + 1), pull = this.pullers(i + 1);
       for (const [, p] of inCar) p.belt = Math.max(0, p.belt - dt / R.beltTime);
+      // If somebody left, the first puller can sit down without pulling at the next passenger.
+      if (inCar.length < c.seats) { c.who = ""; c.tug = 0; continue; }
       let who = inCar.find(([id]) => id === c.who);
-      if (!who && pull.length) who = [...inCar].sort((a, b) => a[1].belt - b[1].belt)[0];
+      // The seat may already have changed hands between two steps.
+      if (!who && pull.length) {
+        c.tug = 0;
+        who = [...inCar].sort((a, b) => a[1].belt - b[1].belt)[0];
+      }
       c.who = who?.[0] ?? "";
       if (!who) { c.tug = 0; continue; }
       pull.forEach(([, p], n) => { p.pulls = i + 1; p.row = Math.min(255, n); p.busy = Math.max(0.01, c.tug); });

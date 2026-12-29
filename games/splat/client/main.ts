@@ -219,7 +219,7 @@ function frame(now: number): void {
   view.aimDown(zooming, gun?.zoom ?? 1, dt);
   look.zoom = view.zoom;
   look.aiming = view.aiming;
-  touch.update(self, settings, !busy);
+  touch.update(self, settings, !busy, shown.helis.get(me));
   for (let i = 0; i < steps; i++) {
     const { f, r } = busy ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw) * mirror, d: Command = lesson ? { ...IDLE } : input.data;
     d.mx = Math.fround(c * f - s * r);

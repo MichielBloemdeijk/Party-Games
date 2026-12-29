@@ -16,6 +16,7 @@ Look for the arrow and white ring to find yourself. Your partners have a coloure
 - **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away, but a last piece always stays. Most points after 75 seconds wins.
 - **Trios** is the other mode. Three people each have a band to one knot in the middle, and a yank pulls both your partners. Anybody who still stands can save the others, also two at once, so everything hits harder and a yank takes 4 seconds to recharge.
 - **How many groups** follows from how many people there are: up to six pairs or four trios. With few people, bots fill up to four pairs or three trios.
+- **Sit out** from the pause menu and a bot takes your place, even on a full floor. Your team keeps its points. Join again to take the bot’s place if it is still free.
 - **Bots** get on both sides of somebody, push them outwards, and save each other. A bot that plays with a person is quicker to help, and yanks them around less.
 
 ## On a phone

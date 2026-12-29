@@ -341,6 +341,65 @@ describe("the computer players", () => {
 });
 
 describe("the grand prix", () => {
+  test("if every driver sits out at the final flag, a new arrival cannot start a second Quick Race", () => {
+    const r = race(["ann", "bob"]);
+    r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 10, -3, 48);
+    r.run(2); expect(r.s.stage).toBe("flag");
+    r.sim.leaveMatch("ann"); r.sim.leaveMatch("bob");
+    r.sim.addPlayer("cat", "cat"); r.sim.enter("cat");
+    r.run(12);
+    expect(r.s.phase).toBe("lobby"); expect(r.s.race).toBe(0);
+    expect(r.p("cat").kos).toBe(0);
+  });
+  test.each(["grandprix", "quick"])("joining after everyone has finished a %s cannot reopen the race", (mode) => {
+    const r = race(["ann", "bob"], { mode });
+    let results: string[] = [];
+    r.sim.onResult = ({ players }) => { results = players.map((q) => q.id); };
+    r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 10, -3, 48);
+    r.run(2);
+    expect(r.s.stage).toBe("flag"); expect(r.sim.ranks.done).toEqual(["bob", "ann"]);
+    r.sim.addPlayer("cat", "cat"); r.sim.enter("cat");
+    r.run(3);
+    expect(r.s.stage).toBe("table");
+    expect([r.p("cat").came, r.p("cat").kos]).toEqual([0, 0]);
+    if (mode === "quick") expect(results).toEqual(["bob", "ann"]);
+    else {
+      r.run(12, () => r.s.race === 1);
+      expect(r.sim.grid).toEqual(["cat", "ann", "bob"]);
+    }
+  });
+  test.each(["grandprix", "quick"])("joining at the %s results cannot change who finished where", (mode) => {
+    const r = race(["ann", "bob"], { mode });
+    r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 35, -3, 48);
+    r.run(8, () => r.s.stage === "table");
+    const result = () => [r.p("ann").came, r.p("ann").place, r.p("ann").time, r.p("ann").kos];
+    const before = result(); expect(before[0]).toBe(2);
+    r.sim.leaveMatch("ann"); r.sim.enter("ann");
+    r.sim.addPlayer("cat", "cat"); r.sim.enter("cat"); r.run(0.1);
+    expect(result()).toEqual(before);
+    expect([r.p("cat").came, r.p("cat").place, r.p("cat").kos]).toEqual([0, 0, 0]);
+    if (mode === "grandprix") {
+      r.run(12, () => r.s.race === 1);
+      expect(r.sim.grid).toEqual(["cat", "ann", "bob"]);
+      expect([r.p("cat").place, r.p("ann").time, r.p("ann").came]).toEqual([1, 0, 0]);
+    }
+  });
+  test("a tie between races uses the best finishes, just like the next grid", () => {
+    const r = race(["ann", "bob", "cat", "dan", "eve", "fay", "gus"], { mode: "grandprix" });
+    const finish = (ids: string[]) => {
+      ids.forEach((id, i) => r.at(id, r.sim.ranks.goal - 10 - 10 * i, 0, 48));
+      r.run(8, () => r.s.stage === "table"); expect(r.s.stage).toBe("table");
+    };
+    finish(["ann", "bob", "cat", "dan", "eve", "fay", "gus"]);
+    r.run(20, () => r.sim.racing);
+    finish(["cat", "dan", "bob", "eve", "fay", "gus", "ann"]);
+    // 1st + fastest lap + 7th = 2nd + 3rd. A win breaks the tie.
+    expect(r.p("ann").kos).toBe(r.p("bob").kos);
+    expect([r.p("ann").came, r.p("bob").came]).toEqual([7, 3]);
+    expect(r.p("ann").place).toBeLessThan(r.p("bob").place);
+    r.run(12, () => r.s.race === 2);
+    expect(r.sim.grid.indexOf("ann")).toBeGreaterThan(r.sim.grid.indexOf("bob"));
+  });
   test("three races on three tracks, points for everybody, under eight minutes", () => {
     const r = race(["ann"], { mode: "grandprix", bots: 7 }), tracks: string[] = []; r.cmds.ann = { help: true };
     const points: number[] = []; let result: { place: number }[] | undefined;

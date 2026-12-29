@@ -134,12 +134,14 @@ export class TruckSim extends Match<Player, Content, Meta> {
     const s = this.state;
     this.country = countryOf(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
     this.over = false; this.now = 0; this.gust = 0; this.left.clear();
-    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, goose: 0, guest: 0, tow: "", trailer: "", tale: new Tale() });
-    for (const [id, m] of this.meta) { m.task = null; m.brain = newBrain(); m.grudge = ""; m.tired = m.knocked = m.across = m.round = 0; m.blocked = []; m.quiet = 0; m.began = !!s.players.get(id)?.inGame; }
+    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, back: 0, honkCd: 0, safe: 0, grade: 0, dock: -1, goose: 0, guest: 0, tow: "", trailer: "", tale: new Tale() });
+    // The match clock starts at zero again. Its cooldowns and remembered inputs must start fresh too.
+    for (const [id, m] of this.meta) Object.assign(m, this.newMeta(m.nextClass), { began: !!s.players.get(id)?.inGame });
     s.spills.clear(); s.gold = ""; s.goldIn = 0; s.wind = 0; s.shop.clear();
     s.shift = 1; s.stage = "shift"; s.clock = this.long; this.days = this.mode.order.split(/\s+/).flatMap((w) => { const all = w.split("|").filter((x) => WEATHERS.includes(x)); return all.length ? [all[Math.floor(this.rng() * all.length)] as Weather] : []; });
     s.weather = this.weatherOf(1); s.next = this.weatherOf(2);
     this.jobs.reset();
+    this.cargo.reset();
     this.traffic.reset();
     this.wayside.reset();
     this.purse.newShift();
@@ -272,7 +274,10 @@ export class TruckSim extends Match<Player, Content, Meta> {
   /** Seconds next to somebody until their load is yours. */
   get stealTime(): number { return this.rules.stealTime * (this.state.weather === "night" ? this.rules.nightSteal : 1); }
   /** What a thing in the shop costs somebody. `n` is from 1. */
-  priceOf(n: number, p: Player): number { return priceFor(this.content.gear[this.state.shop[n - 1]]?.price ?? 0, p, this.state.players.values()); }
+  priceOf(n: number, p: Player): number {
+    const gear = this.state.shop[n - 1];
+    return priceFor(this.content.gear[gear]?.price ?? 0, p, this.state.players.values(), gear);
+  }
 
   private weather(dt: number): void {
     const s = this.state;

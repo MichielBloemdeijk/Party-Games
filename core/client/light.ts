@@ -49,12 +49,22 @@ export class Rig {
   look: Look;
   private scene: THREE.Scene; private renderer: THREE.WebGLRenderer;
   private env: THREE.WebGLRenderTarget | null = null;
+  private reflected?: Look;
+  // Three restores uploaded textures, but only we know how to repaint this generated sky.
+  private release = () => {
+    this.env?.dispose(); this.env = null; this.scene.environment = null;
+  };
+  private restore = () => { if (this.reflected) this.reflect(this.reflected); };
   private reach = 0; private way = new THREE.Vector3(); private x = new THREE.Vector3(); private y = new THREE.Vector3(); private at = new THREE.Vector3(); private tint = new THREE.Color();
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, look: Look = LOOKS.day, reach = 16) {
     this.renderer = renderer; this.scene = scene; this.look = look;
     const s = this.key.shadow; s.bias = -0.0004; s.normalBias = 0.035; s.radius = 1.3;
     scene.add(this.key, this.key.target, this.fill, this.back);
+    if (!software) {
+      renderer.domElement.addEventListener("webglcontextlost", this.release);
+      renderer.domElement.addEventListener("webglcontextrestored", this.restore);
+    }
     this.set(look); this.quality(0); this.follow(0, 0, 0, reach);
   }
   /** Another light. Give `false` to keep the reflections, for light that changes all the time. */
@@ -70,7 +80,11 @@ export class Rig {
     airLight.value.set(look.key).multiplyScalar(look.power * 0.17).add(this.tint.set(look.sky).multiplyScalar(look.fill * 0.34)); const most = Math.max(airLight.value.r, airLight.value.g, airLight.value.b); if (most > 1) airLight.value.multiplyScalar(1 / most);
     this.y.set(0, 1, 0); this.x.crossVectors(this.y, this.way).normalize(); this.y.crossVectors(this.way, this.x).normalize();
     if (look.haze) { const f = this.scene.fog as THREE.Fog | null; if (f instanceof THREE.Fog) { f.color.set(look.haze); f.near = look.hazeFrom ?? 30; f.far = look.hazeTo ?? 150; } else this.scene.fog = new THREE.Fog(look.haze, look.hazeFrom ?? 30, look.hazeTo ?? 150); } else this.scene.fog = null;
-    if (reflections && !software) this.reflect();
+    if (reflections && !software) {
+      // Some games animate this same Look in place but update reflections less often.
+      this.reflected = { ...look, from: [...look.from] };
+      if (!this.renderer.getContext().isContextLost()) this.reflect(this.reflected);
+    }
     this.scene.environmentIntensity = look.shine;
   }
   /** 0 is sharp and soft, 1 half as many points, 2 no shadows. Draw round spots under everybody then. */
@@ -92,9 +106,9 @@ export class Rig {
   /** Which way the key light comes from. */
   get from(): THREE.Vector3 { return this.way; }
 
-  private reflect(): void {
-    const l = this.look, scene = new THREE.Scene(), box = new THREE.SphereGeometry(10, 32, 20), c = (v: string) => ({ value: new THREE.Color(v) });
-    const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { top: c(l.top), mid: c(l.mid), horizon: c(l.horizon), low: c(l.ground), sun: c(l.key), way: { value: this.way } },
+  private reflect(l: Look): void {
+    const scene = new THREE.Scene(), box = new THREE.SphereGeometry(10, 32, 20), c = (v: string) => ({ value: new THREE.Color(v) });
+    const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { top: c(l.top), mid: c(l.mid), horizon: c(l.horizon), low: c(l.ground), sun: c(l.key), way: { value: new THREE.Vector3(...l.from).normalize() } },
       vertexShader: "varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: `varying vec3 d; uniform vec3 top, mid, horizon, low, sun, way; void main() { vec3 n = normalize(d); float y = n.y;
         vec3 c = mix(mix(horizon, mid, smoothstep(0., .35, y)), top, smoothstep(.25, .9, y)); c = mix(low * .55, c, smoothstep(-.12, .08, y));
@@ -106,7 +120,12 @@ export class Rig {
     this.env = p.fromScene(scene, 0.02); this.scene.environment = this.env.texture;
     p.dispose(); box.dispose(); mat.dispose(); old?.dispose();
   }
-  dispose(): void { this.scene.remove(this.key, this.key.target, this.fill, this.back); this.key.dispose(); this.env?.dispose(); this.scene.environment = null; this.scene.fog = null; }
+  dispose(): void {
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.release);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.restore);
+    this.scene.remove(this.key, this.key.target, this.fill, this.back);
+    this.key.dispose(); this.release(); this.scene.fog = null;
+  }
 }
 
 const quad = new THREE.PlaneGeometry(2, 2);

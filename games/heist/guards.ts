@@ -7,6 +7,9 @@ interface Mind { route: Spot[]; at: number; to: Spot | null; wait: number; lost:
 const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** Half of the angle that a camera sees. */
 export const CAMERA_WIDE = 0.34;
+/** Reach of the guard's light, both on the floor and when spotting a thief. */
+export const guardSight = (rules: { guardSight: number }, state: { dark: number; stage: string }): number =>
+  rules.guardSight * (state.dark > 0 ? 0.42 : 1) * (state.stage === "alarm" ? 1.15 : 1);
 /** Is this beam on? The pages use the same clock. */
 export const laserOn = (l: { phase: number }, now: number, R: { laserOn: number; laserOff: number }): boolean => (now + l.phase) % Math.max(0.1, R.laserOn + R.laserOff) < R.laserOn;
 /** How far a spot is from a beam. */
@@ -86,7 +89,7 @@ export class Guards {
 
   /** Can this guard see him now? */
   sees(g: Guard, p: Player): boolean {
-    const s = this.sim.state, R = this.sim.rules, d = Math.hypot(p.x - g.x, p.y - g.y), far = R.guardSight * (s.dark > 0 ? 0.42 : 1) * (this.sim.stage === "alarm" ? 1.15 : 1);
+    const s = this.sim.state, R = this.sim.rules, d = Math.hypot(p.x - g.x, p.y - g.y), far = guardSight(R, s);
     if (p.cuffs > 0 || p.safe > 0 || p.seat || d > far || !this.sim.ground.inside(p.x, p.y)) return false;
     return (d < 1 || Math.abs(turn(g.a, Math.atan2(p.y - g.y, p.x - g.x))) < R.guardWide) && this.sim.ground.sees(g.x, g.y, p.x, p.y);
   }

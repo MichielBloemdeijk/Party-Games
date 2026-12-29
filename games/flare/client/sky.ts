@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { colourTarget, software } from "../../../core/client/device.ts";
 import { ADD, SHARED, clock, shared } from "./look.ts";
+import { release } from "./models.ts";
 import type { Skin } from "./skins/skin.ts";
 
 const NOISE = `
@@ -16,11 +17,16 @@ float ridge(vec3 p) { float v = 0., k = .5; for (int i = 0; i < 5; i++) { float 
  */
 export class Sky {
   readonly obj = new THREE.Group();
-  readonly background: THREE.Texture;
-  private stars: THREE.Points;
-  constructor(renderer: THREE.WebGLRenderer, skin: Skin | null = null) {
-    const size = software ? 256 : renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches ? 1024 : 640;
-    const target = new THREE.WebGLCubeRenderTarget(size, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  private readonly target: THREE.WebGLCubeRenderTarget;
+  get background(): THREE.Texture { return this.target.texture; }
+  release(): void { release(this.obj); this.target.dispose(); }
+  dispose(): void {
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.paint);
+    this.obj.removeFromParent(); this.release();
+  }
+  /** The cube is painted on the GPU. Its pixels disappear with the context, even on Low. */
+  private paint = (): void => {
+    const { renderer, skin, target } = this;
     const ball = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthTest: false, toneMapped: false, uniforms: shared(), defines: { OCTAVES: software ? 4 : 7 },
       vertexShader: "varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
@@ -50,7 +56,13 @@ export class Sky {
     ball.frustumCulled = false;
     const scene = new THREE.Scene(), eye = new THREE.CubeCamera(0.1, 100, target); scene.add(ball); eye.update(renderer, scene);
     ball.geometry.dispose(); ball.material.dispose();
-    this.background = target.texture;
+  };
+  private stars: THREE.Points;
+  constructor(private renderer: THREE.WebGLRenderer, private skin: Skin | null = null) {
+    const size = software ? 256 : renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches ? 1024 : 640;
+    this.target = new THREE.WebGLCubeRenderTarget(size, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    renderer.domElement.addEventListener("webglcontextrestored", this.paint);
+    if (!renderer.getContext().isContextLost()) this.paint();
 
     // Loose stars between here and there, so that everything shifts when the camera moves.
     const count = software ? 160 : 700, at = new Float32Array(count * 3), tint = new Float32Array(count * 3), big = new Float32Array(count * 2), c = new THREE.Color();

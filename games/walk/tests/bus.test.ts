@@ -43,6 +43,50 @@ describe("the wheel", () => {
   });
 });
 
+describe("when the sides come off", () => {
+  it("keeps an unanswered button lit and adds another one", () => {
+    const g = ride(3); g.run(5);
+    const first = g.s.lit;
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(g.s.lit2).toBe(-1);
+    g.run(44);
+    expect(g.s.stage).toBe(1);
+    expect(g.s.lit).toBe(first);
+    expect(g.s.lit2).toBeGreaterThanOrEqual(0);
+    expect(g.s.lit2).not.toBe(first);
+    const [x, y] = buttonAt(g.s.lit2, g.s.long, g.s.wide, 1);
+    g.put("ann", x, y); g.run(DT, { ann: { a: true } });
+    expect(g.s.by).toBe("ann");
+  });
+  it("lets a passenger run up to an open side without falling out", () => {
+    const g = ride(3, (c) => { c.bell.main.open = 0; });
+    g.run(0.8, { cat: { my: 1 } });
+    expect(g.p("cat").falls).toBe(0);
+    expect(g.p("cat").y).toBeLessThan(g.s.wide / 2);
+    expect(g.p("cat").wall).toBe(0);
+  });
+  it("lets a stop finish before dropping the sides", () => {
+    const g = ride(3, (c) => { c.bell.main.open = 0.01; });
+    g.light("bob"); g.run(1, { bob: { a: true } });
+    expect(g.s.what).toBe(STOP);
+    expect(g.s.stage).toBe(0);
+    g.run(1.5);
+    expect(g.s.stage).toBe(1);
+    expect(g.of("stage")).toHaveLength(1);
+  });
+  it("finishes a swing even if the driver leaves while it is on the way", () => {
+    const g = ride(3, (c) => { c.bell.main.open = 0; });
+    g.seat("ann"); g.put("bob", 0, 0); g.run(1);
+    g.run(0.1, { ann: { my: 1 } });
+    expect(g.of("swing")).toHaveLength(1);
+    g.sim.leaveMatch("ann");
+    g.sim.removePlayer("ann");
+    g.run(0.8);
+    expect(g.of("out")).toContainEqual(expect.objectContaining({ id: "bob", by: "" }));
+    expect(g.s.wheels[0].driver).toBe("");
+  });
+});
+
 describe("the STOP button", () => {
   it("throws out everybody without a pole, the driver too, and pays whoever pressed", () => {
     const g = ride(4); g.seat("ann"); g.pole("cat"); g.put("dan", 0, 0); g.light("bob");
@@ -71,6 +115,9 @@ describe("the STOP button", () => {
   it("is also pressed when nobody does, at the end of the ride", () => {
     const g = ride(3); g.run(69); expect(g.of("brake")).toHaveLength(1); expect(g.of("brake")[0].last).toBe(true);
     expect(g.of("out").every((f) => !f.by && !f.points)).toBe(true);
+    g.run(1.2);
+    expect(g.s.winner).toBe("Draw");
+    expect(g.of("ding")).toHaveLength(1);
   });
 });
 

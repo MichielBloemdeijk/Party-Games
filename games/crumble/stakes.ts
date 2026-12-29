@@ -1,3 +1,4 @@
+import { TEAM_NAMES } from "../../core/shared/config.ts";
 import { TILE, type GameState, type Player } from "./schema.ts";
 import type { ModeDef } from "./spec.ts";
 
@@ -10,13 +11,36 @@ export function leaderOf(state: Pick<GameState, "players" | "phase">, mode: Mode
   for (const [i, p] of state.players as unknown as Iterable<[string, Player]>) { if (!p.inGame) continue; if (p.kos > best) { best = p.kos; id = i; } else if (p.kos === best) id = ""; }
   return id;
 }
+/** The live scoreboard and the final placings use the same order. */
+export const raceOrder = (pointsA: number, fallsA: number, pointsB: number, fallsB: number): number => pointsB - pointsA || fallsA - fallsB;
+
 /** KO Race breaks ties by fewer falls. Two equal winners still rank ahead of a third
  * who scored as many knockouts but fell more often. */
 export function racePlace(state: GameState, p: Player): number {
   let place = 1;
-  for (const q of state.players.values()) if (q.inGame && (q.kos > p.kos || (q.kos === p.kos && q.falls < p.falls))) place++;
+  for (const q of state.players.values()) if (q.inGame && raceOrder(q.kos, q.falls, p.kos, p.falls) < 0) place++;
   return place;
 }
+
+/** A whole team shares its place. Between rounds, show the team that just won first. */
+export function teamPlaces(state: GameState): Map<number, number> {
+  const totals = new Map<number, number>(), places = new Map<number, number>();
+  for (const p of state.players.values()) if (p.inGame) totals.set(p.team, (totals.get(p.team) ?? 0) + p.kos);
+  const winner = TEAM_NAMES.findIndex((name) => state.winner.startsWith(`${name} team wins`));
+  for (const [team, kos] of totals) {
+    let place = 1;
+    if (team !== winner) for (const [other, score] of totals) {
+      const wins = state.teamWins[other] - state.teamWins[team];
+      if (other === winner || wins > 0 || (wins === 0 && score > kos)) place++;
+    }
+    places.set(team, place);
+  }
+  return places;
+}
+
+/** Smaller groups lose the outside ring earlier. Warn them on the round's actual schedule. */
+export const warnEdge = (state: Pick<GameState, "timer" | "edge">): boolean => state.edge > 0 && state.timer > state.edge - 3.5;
+
 /** Are these the last seconds, in which everybody flies further and a knockout counts twice? */
 export const isFinale = (mode: ModeDef | undefined, timer: number): boolean => !!mode && mode.finale > 0 && mode.timeLimit > 0 && timer >= mode.timeLimit - mode.finale;
 /** How much further a push sends somebody with this much damage. A stumble when fresh, a real shove from about 60%, a launch from 120%. */

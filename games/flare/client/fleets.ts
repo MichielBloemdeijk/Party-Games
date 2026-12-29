@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ENGINES, makeShip } from "./art.ts";
 import { ADD, Many, SHARED, VEIL, clock, screen, shared } from "./look.ts";
 import type { Skin } from "./skins/skin.ts";
-import { bakeModel, filmMaterial, modelMaterial } from "./models.ts";
+import { bakeModel, filmMaterial, modelMaterial, release } from "./models.ts";
 
 /** A fleet somewhere on the map, moving or not. */
 export interface Fleet {
@@ -53,6 +53,7 @@ export class Fleets {
   readonly obj = new THREE.Group();
   private ships: Many<"at" | "turn" | "tint" | "lamp">[]; private stars: Many<"at" | "turn" | "tint" | "lamp">[]; private bits: Many<"at" | "turn" | "tint" | "lamp">[][];
   private flames: Many<"at" | "way" | "tint">; private pips: Many<"at" | "tint">; private ghosts: Many<"at" | "turn" | "tint">[]; private spots: Many<"at" | "tint">;
+  private readonly numbers = digits();
   private engines: typeof ENGINES; private flame: number;
   constructor(skin: Skin | null = null) {
     this.engines = skin?.engines ?? ENGINES; this.flame = skin?.flame ?? 1;
@@ -69,7 +70,7 @@ export class Fleets {
     // How strong it is: a number that is as big from far away as from close by. White: it can still go somewhere.
     // In a skin a fleet hangs lower, see berth in view.ts, and its number a little higher, so that a finger on it still means its own place.
     this.pips = new Many(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      ...VEIL, depthTest: false, uniforms: { ...shared(), scr: screen, num: { value: digits() } },
+      ...VEIL, depthTest: false, uniforms: { ...shared(), scr: screen, num: { value: this.numbers } },
       vertexShader: `uniform vec3 scr; uniform float t; attribute vec4 at, tint; varying vec2 p; varying vec4 c; void main() { float on = fract(tint.a) * 10., n = floor(tint.a); vec2 h = vec2(n > 9.5 ? 34. : 24., 22.) * (on > 2.5 ? 1.06 + .06 * sin(t * 5.) : on < 1.5 ? .86 : 1.); p = position.xy * vec2(h.x / 20., 1.); c = tint; vec4 m = projectionMatrix * viewMatrix * vec4(at.xyz, 1.); vec2 o = position.xy * h; m.xy += (o + vec2(33., ${skin ? "6." : "-26."})) * scr.z / (scr.xy * .5) * m.w; gl_Position = m; }`,
       fragmentShader: `varying vec2 p; varying vec4 c; uniform sampler2D num;
         float dig(vec2 q, float d) { if (abs(q.x) > .5 || abs(q.y) > .5) return 0.; return texture2D(num, vec2((d + q.x + .5) / 10., q.y + .5)).r; }
@@ -92,6 +93,9 @@ export class Fleets {
     }), 300, { at: 4, tint: 4 }, 2);
     this.obj.add(...this.stars.map((m) => m.mesh), ...this.bits.flat().map((m) => m.mesh), this.spots.mesh, ...this.ships.map((m) => m.mesh), this.flames.mesh, this.pips.mesh, ...this.ghosts.map((m) => m.mesh));
   }
+
+  release(): void { release(this.obj); this.numbers.dispose(); }
+  dispose(): void { this.obj.removeFromParent(); this.release(); }
 
   draw(list: Iterable<Fleet>, color: (o: number) => THREE.Color, plates = true): void {
     const T = clock.value, { flames, pips, spots } = this;

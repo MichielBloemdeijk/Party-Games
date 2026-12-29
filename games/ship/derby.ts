@@ -186,9 +186,13 @@ export class Derby {
   /** While this goes on nobody builds, so that every ship stays what it is. */
   may(k: string): boolean { return !this.rules || this.state.phase === "lobby" || ["mine", "board", "calm", "award"].includes(k); }
   order(id: string, k: "again" | "ships"): boolean {
-    const p = this.state.pilots.get(id), all = this.state.players, host = !!all.get(id)?.host || this.state.openAdmin;
-    if (!this.rules || this.state.phase !== "results" || !p) return false;
+    const all = this.state.players, player = all.get(id);
+    if (!this.rules || this.state.phase !== "results" || !player?.inGame) return false;
+    const host = player.host || this.state.openAdmin;
+    // A host who came back after the finish can take everyone home without a pilot on stage.
     if (k === "ships") { if (host) this.host.quit(); return host; }
+    const p = this.state.pilots.get(id);
+    if (!p) return false;
     p.again = true;
     const people = [...this.state.pilots].filter(([k]) => !all.get(k)?.bot);
     // The host decides alone, and otherwise more than half of the people.

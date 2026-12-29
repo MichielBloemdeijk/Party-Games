@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { CELL, buildCave, built } from "../cave.ts";
+import { CELL, buildCave, built, whyNotHere } from "../cave.ts";
 import { defaultContent } from "../library.ts";
 import { along } from "../rails.ts";
 import { IDLE, bagOf, loadOf, pileAt, type Command, type Fx, type Player } from "../schema.ts";
@@ -104,12 +104,16 @@ test("a dash takes you in, you steer along the rails faster than anybody runs, a
   expect(ann.riding).toBe(false); run(0.2); expect(ann.riding).toBe(false);
 });
 
-test("whoever rides to the end walks on, and what they brought is home", () => {
-  const { ann, cart, run, way, board, pile } = match();
+test.each([11, 12])("riding home from %i open cells unloads the cart before it rolls back out", (dug) => {
+  const { ann, cart, run, way, board, pile } = match(dug);
   run(3); ann.gotWood = 12; board(ann, "ann", -1);
   for (let t = 0; t < 3 && ann.riding; t += DT) run(DT, { ann: way(ann, -1) });
   run(DT * 3);
   expect([ann.riding, pile(), loadOf(cart)]).toEqual([false, 12, 0]);
+  expect(cart.s).toBe(0.5);
+  run(2);
+  expect(cart.s).toBeGreaterThan(1);
+  expect(pile()).toBe(12);
 });
 
 test("a ridden cart runs over an enemy, a barricade stops it, and a sword throws you out", () => {
@@ -127,6 +131,19 @@ test("a ridden cart runs over an enemy, a barricade stops it, and a sword throws
   put(ann, cart.s); run(2, {}); board(ann, "ann", -1);
   for (let t = 0; t < 3 && ann.riding; t += DT) run(DT, { ann: way(ann, -1) });
   expect(ann.riding).toBe(false); expect(cart.s).toBeGreaterThan(5.9);
+});
+
+test("the preview and the forge keep turrets off your own rails but allow them on enemy rails", () => {
+  const { sim, ann, bob, open, put, rails } = match(12, (c) => { c.goods.turret.wood = c.goods.turret.stone = c.goods.turret.iron = 0; });
+  open();
+  put(ann, 4.5); put(bob, 8.5);
+  const { i, x, y } = rails[6];
+  for (const p of [ann, bob]) {
+    const preview = whyNotHere("turret", sim.known[p.team][i], i, sim.cave.rails[p.team]);
+    expect(preview).toBe(p === ann ? "track" : "");
+    expect(sim.whyNot(p, "turret", x, y)).toBe(preview);
+  }
+  expect(whyNotHere("barricade", CELL.FLOOR, i, sim.cave.rails[ann.team])).toBe("");
 });
 
 test("a hard blow in a crowd never ends inside a barricade", () => {

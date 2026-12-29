@@ -24,7 +24,7 @@ export interface Meta extends MatchMeta {
   gift: boolean;
   /** When you last tapped, so that no machine can tap faster than people. */
   tapped: number;
-  /** Until when others notice that you heaved. */
+  /** Time of the last heave or throw during this robbery. */
   heaved: number;
   wriggled: boolean;
   /** People and guards that this dash has hit already. */
@@ -94,7 +94,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string): Meta {
-    return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { a: false, b: false, c: false }, task: null, gift: false, tapped: -9, heaved: -9, wriggled: false, hit: new Set(), slosh: 0, tips: 0, brain: newBrain() };
+    return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { a: false, b: false, c: false }, task: null, gift: false, tapped: -Infinity, heaved: -Infinity, wriggled: false, hit: new Set(), slosh: 0, tips: 0, brain: newBrain() };
   }
   active(p: Player): boolean { return p.alive; }
   /** What laws need to know. Whoever sits in a car, hangs on it or wears handcuffs stays there. */
@@ -117,7 +117,13 @@ export class HeistSim extends Match<Player, Content, Meta> {
   setBotLevel(level: string): void { if (Object.hasOwn(this.content.bots, level)) this.state.botLevel = level; }
 
   override removePlayer(id: string): void { this.letGo(id); super.removePlayer(id); }
-  override leaveMatch(id: string): void { this.letGo(id); super.leaveMatch(id); }
+  override leaveMatch(id: string): void {
+    this.letGo(id);
+    super.leaveMatch(id);
+    // Spectators stay in the room, but their old seat must show as free.
+    const p = this.state.players.get(id);
+    if (p && !p.inGame) p.seat = p.bumper = p.pulls = p.row = p.belt = 0;
+  }
 
   loadLevel(): void {
     this.over = false;
@@ -149,7 +155,8 @@ export class HeistSim extends Match<Player, Content, Meta> {
     for (const i of place.items) { const id = this.addLoot(i.kind, i.x, i.y, i.a, this.lootDef(i.kind).value); if (i.prize) s.loot.get(id)!.prize = true; }
     s.got = 0; this.wanted = 0;
     s.heat = s.dark = s.phone = 0;
-    for (const m of this.meta.values()) { m.task = null; m.tips = 0; m.gift = false; m.brain = newBrain(); }
+    // The clock starts at zero in each building. Old taps and throws would now be in the future.
+    for (const m of this.meta.values()) { m.tapped = m.heaved = -Infinity; m.task = null; m.tips = 0; m.gift = false; m.brain = newBrain(); }
     // Before the first robbery there is the countdown, to look around.
     s.stage = n === 1 ? "quiet" : "plan";
     s.clock = n === 1 ? this.mode.quiet : this.mode.plan;

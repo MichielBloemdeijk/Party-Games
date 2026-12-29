@@ -2,7 +2,7 @@ import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { series } from "../../../core/client/game-bits.ts";
-import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
+import { GameHud, type Action, type Card } from "../../../core/client/game-hud.ts";
 import { signFor, type Sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 import { GAMES } from "../../../core/client/games.ts";
@@ -11,8 +11,8 @@ import { PRACTICE } from "../../../core/shared/match.ts";
 import type { Slot } from "../../../core/shared/schema.ts";
 import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { isFinale, racePlace } from "../stakes.ts";
-import { Arrows, Score, boxOf } from "./faces.ts";
+import { isFinale, racePlace, teamPlaces, warnEdge } from "../stakes.ts";
+import { Arrows, Score, boxOf, type Standing } from "./faces.ts";
 import { Finale } from "./finale.ts";
 import { Intro } from "./intro.ts";
 import { Knockouts } from "./ko.ts";
@@ -31,7 +31,7 @@ const FIRST = 3;
 /** What the game says on the screen of core/client/game-hud.ts, a red edge when you are badly hurt, and numbers that fly off a hit. */
 export class Hud {
   readonly kit: GameHud;
-  private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private spots: { x: number; y: number }[] = [];
+  private people: Standing[] = []; private heads = new Map<string, { x: number; y: number }>(); private spots: { x: number; y: number }[] = [];
   private card: Card | null = null; private cardKey = "";
   /** You know how to haunt somebody, so it no longer has to be on the screen. */
   private booed = false; private haunts = 0;
@@ -39,6 +39,7 @@ export class Hud {
   private pops: { e: HTMLElement; x: number; y: number; t: number; up: number }[] = [];
   private hurt = document.getElementById("hurt")!; private plates = document.getElementById("plates")!;
 
+  private totals = el("div", { className: "score team-score", hidden: true });
   private kos = new Knockouts(); private score = new Score(); private arrows = new Arrows(); private music = new Finale(); private shown = 0; private saves = 0;
 
   private intro: Intro;
@@ -46,7 +47,7 @@ export class Hud {
   private strike = el("div", { className: "strike", hidden: true });
   private impact = { x: 0, y: 0, time: 0 };
 
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root, this.score.left); this.kit.root.append(this.kos.root, this.rescue, this.strike); this.intro = new Intro(this.kit.root); }
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root, this.score.left, this.totals); this.kit.root.append(this.kos.root, this.rescue, this.strike); this.intro = new Intro(this.kit.root); }
 
   private cardOf(state: GameState, content: Content, view: View): Card {
     const m = content.modes[state.mode], l = content.levels[state.level], key = [state.mode, state.level, m?.name, l?.name, view.theme.id].join();
@@ -66,16 +67,18 @@ export class Hud {
   update(state: GameState, content: Content, me: string, view: View, touch: boolean, down: (k: string) => boolean, dt: number, practice: number): void {
     const self = state.players.get(me), mode = content.modes[state.mode]; if (!mode) return;
     const live = state.phase === "playing", R = content.world.main, cd = R.cooldownScale, teams = mode.teams >= 2, byKos = mode.winBy === "kos" || mode.winBy === "none", guns = mode.health > 0;
+    const race = !teams && mode.winBy === "kos" && mode.finale > 0;
+    const places = teams && state.phase === "results" ? teamPlaces(state) : null;
     let i = 0; if (this.people.length > state.players.size) this.people.length = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.place = state.phase !== "results" ? undefined
-        : !teams && mode.winBy === "kos" && mode.finale > 0 ? racePlace(state, p) : placeOf(state, p, teams, byKos);
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.falls = race ? p.falls : undefined;
+      s.place = state.phase !== "results" ? undefined : places ? places.get(p.team) : race ? racePlace(state, p) : placeOf(state, p, byKos);
     }
     this.people.length = i;
 
-    const board = live && !this.score.root.hidden ? boxOf(this.score.root) : null;
+    const scores = teams ? this.totals : this.score.root, board = live && !scores.hidden ? boxOf(scores) : null;
     const top = live && this.kit.root.querySelector(".gh-clock:not([hidden])"), clock = top ? boxOf(top) : null;
     const covered = (rect: DOMRect | null | undefined, at: { x: number; y: number }) =>
       rect && at.x > rect.left - 20 && at.x < rect.right + 20 && at.y > rect.top && at.y < rect.bottom + 30;
@@ -92,7 +95,7 @@ export class Hud {
     }
     this.apart(innerHeight < 480 ? 30 : Math.max(34, innerHeight * 0.042), dt);
 
-    const actions = this.actions(content, self, cd, down, touch), left = mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, falling = !guns && mode.crumbleAfter > 0 && state.timer > mode.crumbleAfter - 3.5;
+    const actions = this.actions(content, self, cd, down, touch), left = mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, falling = !guns && warnEdge(state);
     this.haunts = self?.ghost ? this.haunts + dt : 0;
     this.ended = state.phase === "results" ? this.ended + dt : 0;
     if (live && falling && this.said !== "edge") { this.said = "edge"; if (!self?.ghost) this.kit.call("The edge is falling!", { small: "Stay in the middle", color: "#ff5a3c", seconds: 1.8 }); }
@@ -167,11 +170,16 @@ export class Hud {
   /** A dash in the air brought somebody back. */
   saved(a: { x: number; y: number }, mine: boolean): void { this.saves++; this.pop(mine ? "Phew!" : "Saved!", a.x, a.y, "#9af4ff", mine ? 1.7 : 1.1); }
 
-  /** What every team has, on both sides of the clock. */
+  /** Team points or round wins, even when the round has no clock. */
   private versus(state: GameState, teams: number, byKos: boolean): void {
     if (this.sides.length !== teams) {
-      for (const e of this.sides) e.remove();
-      const clock = document.querySelector(".gh-clock")!; this.sides = Array.from({ length: teams }, (_, i) => { const e = el("div", { className: `side ${i % 2 ? "right" : "left"}` }, el("b")); e.style.setProperty("--c", TEAM_COLORS[i + 1]); e.style.setProperty("--n", String(i >> 1)); clock.prepend(e); return e; });
+      this.totals.hidden = !teams;
+      this.sides = Array.from({ length: teams }, (_, i) => {
+        const e = el("span", { className: "side" }, el("b"));
+        e.style.setProperty("--c", TEAM_COLORS[i + 1]);
+        return e;
+      });
+      this.totals.replaceChildren(...this.sides);
     }
     for (let i = 0; i < this.sides.length; i++) {
       let sum = byKos ? 0 : state.teamWins[i + 1] ?? 0; if (byKos) for (const p of state.players.values()) if (p.inGame && p.team === i + 1) sum += p.kos;
@@ -224,8 +232,8 @@ export class Hud {
 }
 
 /** Who won, as the rules said it. The others come after that by their score. */
-function placeOf(state: GameState, p: Player, teams: boolean, byKos: boolean): number {
-  if (state.winner.startsWith(`${teams ? `${TEAM_NAMES[p.team]} team` : p.name} wins`)) return 1;
-  let place = 2; for (const o of state.players.values()) if (o.inGame && o !== p && !state.winner.startsWith(`${teams ? `${TEAM_NAMES[o.team]} team` : o.name} wins`) && (byKos ? o.kos > p.kos : o.wins > p.wins || (o.wins === p.wins && o.kos > p.kos))) place++;
+function placeOf(state: GameState, p: Player, byKos: boolean): number {
+  if (state.winner.startsWith(`${p.name} wins`)) return 1;
+  let place = 2; for (const o of state.players.values()) if (o.inGame && o !== p && !state.winner.startsWith(`${o.name} wins`) && (byKos ? o.kos > p.kos : o.wins > p.wins || (o.wins === p.wins && o.kos > p.kos))) place++;
   return state.winner === "Draw" ? place - 1 : place;
 }

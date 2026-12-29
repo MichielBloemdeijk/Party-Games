@@ -1,5 +1,6 @@
+import { MAX_PLAYERS, NUM_COLORS } from "../../core/shared/config.ts";
 import { HEX_FLOOR, TILE, buildFloor } from "../../core/shared/floor.ts";
-import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { BOT_NAMES, Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { Bands } from "./bands.ts";
 import { Crumble } from "./crumble.ts";
@@ -95,7 +96,19 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   private fill(): void {
     const n = this.teams;
     if (this.state.phase !== "lobby") this.playing = n;
-    super.setBots(Math.max(0, n * this.groupSize - this.people));
+    const count = Math.max(0, Math.min(MAX_PLAYERS, n * this.groupSize) - this.people);
+    const bots = [...this.state.players].filter(([, p]) => p.bot).map(([id]) => id);
+    if (this.state.players.size - bots.length + count <= MAX_PLAYERS) super.setBots(count);
+    else {
+      // The shared cap counts spectators too. On a full court keep the bots already playing
+      // (and their points) and fill only the places left by people sitting out.
+      this.state.botCount = count;
+      while (bots.length > count) this.removePlayer(bots.pop()!);
+      for (let i = bots.length; i < count; i++) {
+        const used = new Set([...this.state.players.values()].map((p) => p.name));
+        this.addPlayer(`bot${this.nextId++}`, BOT_NAMES.find((name) => !used.has(name)) ?? "Bot", true);
+      }
+    }
     this.balanceTeams();
   }
   /** The host changes the number of bots by one, but groups come and go as a whole. */
@@ -107,6 +120,11 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   }
   override addPlayer(id: string, name: string, bot = false): Player {
     const p = super.addPlayer(id, name, bot);
+    // A substitute can use its team colour, but a person needs a colour in the wardrobe.
+    if (!bot && p.color >= NUM_COLORS) {
+      const spare = [...this.state.players.values()].find((q) => q.bot && q.color < NUM_COLORS);
+      if (spare) this.setProfile(id, { color: spare.color });
+    }
     if (!bot && this.state.phase === "lobby") this.fill();
     return p;
   }

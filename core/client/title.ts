@@ -127,17 +127,33 @@ if (scene) scene.onMachine = (i, go) => { if (go) enterIf(single[i]); else machi
 const arrow = (label: string) => el("button", { className: "candy round back", ariaLabel: label, onclick: () => { menuSounds.back(); show("home"); } }, icon(LEFT));
 
 // Only what you need once in a long time: behind the small wheel.
-const code = el("input", { value: playerCode, maxLength: 14, ariaLabel: "Player code", spellcheck: false, autocomplete: "off" }), said = el("p", { className: "note2" });
-const use = async () => { said.textContent = await becomePlayer(code.value); };
+const code = el("input", { type: "password", value: playerCode, maxLength: 14, ariaLabel: "Player code", spellcheck: false, autocomplete: "off" }), said = el("p", { className: "note2" });
+const reveal = el("button", { className: "candy small", onclick: () => { menuSounds.press(); showCode(code.type === "password"); } }, "Show code");
+function showCode(show: boolean): void {
+  code.type = show ? "text" : "password";
+  setText(reveal, show ? "Hide code" : "Show code");
+  if (show) code.scrollIntoView({ block: "nearest" });
+}
+const use = async () => {
+  const typed = code.value, message = await becomePlayer(typed);
+  if (full && typed === code.value) said.textContent = message;
+};
+code.oninput = () => { said.textContent = ""; };
 code.onfocus = () => code.select();
 code.onkeydown = (e) => { if (e.key === "Enter") void use(); };
 const screen = el("button", { className: "candy", onclick: () => { menuSounds.press(); if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => toast("This browser can't do that")); } }, "Full screen");
 const music = el("button", { className: "candy", onclick: () => { tune.toggle(); menuSounds.press(); setText(music, tune.on ? "Music on" : "Music off"); } }, tune.on ? "Music on" : "Music off");
 const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (e.target === box) more(false); } }, el("div", { className: "plate2 box" },
   el("div", { className: "two" }, screen, music), graphicsSettings(true), ...accelerationHint(),
-  el("h2", { className: "fat" }, "Another device"), el("p", { className: "note2" }, "The same code makes you the same player there. Keep it to yourself."), el("div", { className: "code" }, code, el("button", { className: "candy", onclick: () => void use() }, "Use")), said,
+  el("div", { className: "device" }, el("h2", { className: "fat" }, "Another device"), reveal), el("p", { className: "note2" }, "The same code makes you the same player there. Keep it to yourself."), el("div", { className: "code" }, code, el("button", { className: "candy", onclick: () => void use() }, "Use")), said,
   el("button", { className: "candy gold", onclick: () => { menuSounds.back(); more(false); } }, "Close")));
-function more(on: boolean): void { full = on; box.hidden = !on; if (on) screen.focus({ preventScroll: true }); else cog.focus({ preventScroll: true }); keep(); }
+function more(on: boolean): void {
+  full = on; box.hidden = !on;
+  if (!on) { showCode(false); code.value = playerCode; said.textContent = ""; }
+  (on ? screen : cog).focus({ preventScroll: true });
+  keep();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && full) showCode(false); });
 
 const pages: Record<Page, HTMLElement> = {
   title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, el("span", {}, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start"))),

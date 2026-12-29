@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { software, type Solid as Lit } from "../../../core/client/device.ts";
 import { dice } from "../../../core/client/nature.ts";
 import { noiseUniform } from "../../../core/client/shade.ts";
+import { Stamps } from "./stamps.ts";
 import type { Field } from "../level.ts";
 import type { Solid } from "../solids.ts";
 
@@ -91,6 +92,8 @@ export class Paintwork {
   private scene = new THREE.Scene(); private eye = new THREE.Camera();
   private geo = new THREE.InstancedBufferGeometry();
   private rect = new Float32Array(STAMPS * 4); private span = new Float32Array(STAMPS * 4); private tint = new Float32Array(STAMPS * 4); private more = new Float32Array(STAMPS * 2);
+  private readonly recent = software ? null : new Stamps(4096, STAMPS, this.rect, this.span, this.tint, this.more);
+  private lost = false;
   private n = 0;
   private runs: Run[] = [];
   private wipe = true;
@@ -100,6 +103,16 @@ export class Paintwork {
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
+    if (this.recent) {
+      renderer.domElement.addEventListener("webglcontextlost", () => { this.lost = true; this.target?.dispose(); });
+      renderer.domElement.addEventListener("webglcontextrestored", () => {
+        this.lost = false;
+        if (!this.target) return;
+        // Pending splats are already in the history. Start a fresh picture even if the last round just ended.
+        this.n = 0; this.wipe = true;
+        this.draw(true);
+      });
+    }
     const g = this.geo; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     for (const [name, a, k] of [["rect", this.rect, 4], ["span", this.span, 4], ["tint", this.tint, 4], ["more", this.more, 2]] as const) g.setAttribute(name, new THREE.InstancedBufferAttribute(a, k).setUsage(THREE.DynamicDrawUsage));
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -119,7 +132,7 @@ export class Paintwork {
   /** Rolls out every side of the field and finds each a place in the picture. */
   lay(f: Field, phone: boolean): void {
     const F: Face[] = this.faces = [], V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), W = f.hx * 2, D = f.hy * 2;
-    this.bySolid.clear(); this.runs = []; this.n = 0;
+    this.bySolid.clear(); this.clear();
     const face = (solid: number, o: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, w: number, h: number, round?: Face["round"]) => { if (w > 0.05 && h > 0.05) F.push({ solid, o, u, v, n: round ? V(0, 0, 0) : u.clone().cross(v).normalize(), w, h, round, at: [0, 0], wall: Math.abs(v.y) > 0.7, pad: round ? 0.36 : 0 }); };
     face(-1, V(-f.hx, 0, f.hy), V(1, 0, 0), V(0, 0, -1), W, D);
     f.solids.forEach((s, i) => {
@@ -143,7 +156,7 @@ export class Paintwork {
     const fits = (M: number) => { let x = GAP, y = GAP, row = 0; for (const s of list) { if (long(s) + GAP * 2 > M) return false; if (x + long(s) + GAP > M) { x = GAP; y += row + GAP; row = 0; } if (y + s.h + GAP > M) return false; s.at = [x + s.pad, y]; x += long(s) + GAP; row = Math.max(row, s.h); } return true; };
     let M = Math.sqrt(F.reduce((t, s) => t + (long(s) + GAP) * (s.h + GAP), 0));
     while (!fits(M)) M *= 1.02;
-    this.metres = M; this.wipe = true;
+    this.metres = M;
     if (software) return;
     const size = Math.min(phone ? 1024 : 3072, this.renderer.capabilities.maxTextureSize);
     if (!this.target || this.size !== size) {
@@ -187,6 +200,7 @@ export class Paintwork {
     r[i] = (f.at[0] + x0) / M; r[i + 1] = (f.at[1] + y0) / M; r[i + 2] = (f.at[0] + x1) / M; r[i + 3] = (f.at[1] + y1) / M;
     s[i] = ox + ux * x0 + vx * y0; s[i + 1] = oy + uy * x0 + vy * y0; s[i + 2] = ux * (x1 - x0); s[i + 3] = uy * (x1 - x0); this.more[i / 2] = vx * (y1 - y0); this.more[i / 2 + 1] = vy * (y1 - y0);
     t[i] = color.r; t[i + 1] = color.g; t[i + 2] = color.b; t[i + 3] = kind;
+    if (kind >= 0) this.recent?.keep(i / 4);
   }
   private drop(f: Face, x: number, y: number, rx: number, ry: number, color: THREE.Color): void { this.stamp(f, x - rx, y - ry, x + rx, y + ry, [-x / rx, -y / ry, 1 / rx, 0, 0, 1 / ry], color, -1); }
 
@@ -222,7 +236,7 @@ export class Paintwork {
         this.runs.push({ face: f, x: x + (Math.random() - 0.5) * size * 0.5, y: y - size * 0.1 * Math.random(), left: size * (0.35 + Math.random() * 1.3), speed: 0.5 + Math.random() * 0.9, wide: 0.022 + Math.random() * 0.03, color: c.clone() });
     }
   }
-  clear(): void { this.wipe = true; this.runs = []; this.n = 0; }
+  clear(): void { this.recent?.clear(); this.wipe = true; this.runs = []; this.n = 0; }
   /** Covers everything within reach of the middle in one colour. 0 takes it away again. */
   flood(color: string, reach: number): void { tmp.color.set(color); uniforms.flood.value.set(tmp.color.r, tmp.color.g, tmp.color.b, reach); }
 
@@ -235,15 +249,24 @@ export class Paintwork {
       for (const s of r.face.round ? [0, -1, 1] : [0]) this.drop(r.face, r.x + s * r.face.w, r.y, r.wide * 1.9, r.wide * 2.1 + step, r.color);
       if (r.left < 0.015 || r.y < -0.05) this.runs.splice(i, 1);
     }
-    if (!this.n && !this.wipe) return;
+    if (this.lost) { this.n = 0; return; }
+    if (this.n || this.wipe) this.draw(false);
+  }
+
+  private draw(restore: boolean): void {
     const R = this.renderer, was = R.getRenderTarget(), auto = R.autoClear, tone = R.toneMapping;
     R.autoClear = false; R.toneMapping = THREE.NoToneMapping; R.setRenderTarget(this.target);
     if (this.wipe) { const a = R.getClearAlpha(); R.getClearColor(tmp.color); R.setClearColor("#000000", 0); R.clear(true, false, false); R.setClearColor(tmp.color, a); this.wipe = false; }
-    if (this.n) {
-      for (const k of ["rect", "span", "tint", "more"]) { const a = this.geo.getAttribute(k) as THREE.InstancedBufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
-      this.geo.instanceCount = this.n; const shadows = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.render(this.scene, this.eye); R.shadowMap.autoUpdate = shadows; this.n = 0;
-    }
+    if (restore) this.recent?.replay(count => this.batch(count));
+    else if (this.n) this.batch(this.n);
+    this.n = 0;
     R.setRenderTarget(was); R.autoClear = auto; R.toneMapping = tone;
+  }
+
+  private batch(count: number): void {
+    const R = this.renderer;
+    for (const k of ["rect", "span", "tint", "more"]) { const a = this.geo.getAttribute(k) as THREE.InstancedBufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, count * a.itemSize); a.needsUpdate = true; }
+    this.geo.instanceCount = count; const shadows = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.render(this.scene, this.eye); R.shadowMap.autoUpdate = shadows;
   }
 
   /** Old paint from earlier games, so that a field never looks brand new. */

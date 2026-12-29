@@ -227,6 +227,28 @@ describe("Armed Sheep", () => {
     run(16, () => { put(a, 3, 0); a.lives = b.lives = 3; });
     expect(did("shot")).toBeGreaterThan(0); expect(things("sheep").some((t) => t.n === CALM || t.n === EMPTY)).toBe(true);
   });
+  it("a ghost bot ignores a sheep whose target has just left", () => {
+    const { sim, flock } = field(-2, -5);
+    const ghost = sim.addPlayer("bot", "Bot", true);
+    put(ghost, 0, 0); flock[0].target = "f0";
+    sim.removePlayer("f0");
+    sim.content.bots.normal.slip = 0;
+    sim.tick(DT);
+    expect(ghost.ghost).toBe(true);
+    expect(flock[0].target).not.toBe("f0");
+  });
+  it("a late ghost that earns a heart can win", () => {
+    const { sim, people: [a, b, c], run, flock } = field(-2, -5);
+    const ghost = sim.addPlayer("late", "Late"); sim.enter("late");
+    put(a, 4, 0); put(b, -5, 2); put(c, -5, 0);
+    Object.assign(flock[0], { n: SCARED, v: DT, target: "f0", owner: "late" });
+    run(0.2);
+    expect(ghost.alive).toBe(true);
+    expect(sim.outAt("late")).toBe(Infinity);
+    sim.removePlayer("f0"); sim.removePlayer("f1"); sim.removePlayer("f2");
+    run(DT);
+    expect(ghost.place).toBe(1);
+  });
   it("a ghost that gets somebody hit comes back, once", () => {
     const { people: [a, b, c], run, flock, did } = field(-2, -5);
     put(a, 4, 0); put(b, -5, 2); put(c, -5, 0);

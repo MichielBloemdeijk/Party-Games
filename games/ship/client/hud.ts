@@ -44,7 +44,7 @@ export class ShipHud {
   private you = el("button", { className: "you", ariaLabel: LABEL });
   private looks = "";
   private way = el("button", { id: "way", hidden: true }, sign(BALL), el("span", {}, "Where to?"), el("kbd", {}, "Tab"));
-  private posts = [0, 1].map(() => { const e = el("button", { className: "post" }, el("i"), el("b"), el("small")); e.hidden = true; return { e, key: "", tap: () => {} }; });
+  private posts = [0, 1].map(() => { const e = el("button", { className: "signpost" }, el("i"), el("b"), el("small")); e.hidden = true; return { e, key: "", tap: () => {} }; });
   /** The planet that you point at while you fly, by its number, or 0. */
   aims = 0;
   private aimed = "";

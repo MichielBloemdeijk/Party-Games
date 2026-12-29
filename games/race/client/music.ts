@@ -1,6 +1,8 @@
 import { audioState, speaker, volume } from "../../../core/client/audio.ts";
 import { tune } from "../../../core/client/menu-sounds.ts";
 import type { RaceState } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import { lapsOf } from "./hud/times.ts";
 
 // One tune for the whole game, written out as notes. Every track plays it in its own key and scale, and every moment in its own way:
 // calm when you look around, with drums when you race, faster in the last lap, and a real ending for the podium.
@@ -68,11 +70,12 @@ const BAND: Record<Exclude<Voice, "kick" | "snare" | "hat">, Sound> = {
 const WAIT: Record<Mood, number> = { calm: 0.5, lights: 0.1, race: 0.45, last: 1.3, after: 2, end: 0.4 }, LOUD: Record<Mood, number> = { calm: 1.5, lights: 0.8, race: 0.62, last: 0.7, after: 1, end: 2.1 }, AHEAD = 0.25;
 
 /** What this moment sounds like. */
-export function moodOf(s: RaceState, me: string): Mood | null {
+export function moodOf(s: RaceState, me: string, content: Content): Mood | null {
   const p = s.players.get(me);
   if (s.phase === "results") return "end"; if (s.phase === "countdown") return s.lights > 0 ? "lights" : "calm"; if (s.phase !== "playing") return null;
   if (s.stage === "table" || s.stage === "intro") return "calm"; if (s.stage === "lights") return "lights"; if (p?.time) return "after";
-  return p?.inGame && s.laps > 1 && p.lap >= s.laps ? "last" : "race";
+  const laps = lapsOf(s, content);
+  return p?.inGame && laps > 1 && p.lap >= laps ? "last" : "race";
 }
 
 export class RaceMusic {
