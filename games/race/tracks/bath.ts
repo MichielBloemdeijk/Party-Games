@@ -45,7 +45,7 @@ export const bath: TrackDef = {
   jumps: [{ at: 10.62, long: 24, high: 2.6, hole: 18 }],
   wings: [{ from: 13.22, to: 13.9 }, { from: 3.25, to: 3.8 }],
   pads: [{ at: 2.24, side: 0.7 }, { at: 5.45, side: 0.6 }, { at: 11.75, side: -0.75 }],
-  boxes: [{ at: 13.7, count: 5 }, { at: 2.42, count: 5 }, { at: 4.5, count: 4, side: 0.12 }, { at: 10.3, count: 5 }],
+  boxes: [{ at: 13.8, count: 5 }, { at: 2.42, count: 5 }, { at: 4.5, count: 4, side: 0.12 }, { at: 10.3, count: 5 }],
   surges: [{ at: 11.45, side: 1.55, long: 28 }],
   cuts: [
     // It begins to turn at once, because whoever stays above the big road for 45 metres is still on it.
