@@ -373,10 +373,18 @@ export class BreachSim extends Match<Player, Content, Meta> {
     const p = this.state.players.get(id), m = this.meta.get(id);
     if (!p || !m) return;
     // Next to the core, each in another spot.
-    const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 2.2, 3.2][Math.floor(n / 3) % 5]), left = at.x > this.cave.w / 2;
+    const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = this.freeSpot(p.team, spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 2.2, 3.2][Math.floor(n / 3) % 5])), left = at.x > this.cave.w / 2;
     Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, drawT: 0, riding: false, railV: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, guard: this.state.phase === "playing" ? this.rules.guard : 0, alive: true });
     Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0 });
     if (this.state.safe < 1) this.inside(p);
+  }
+  /** Here, or the closest free block when an enemy built something in this place. */
+  private freeSpot(team: number, at: { x: number; y: number }): { x: number; y: number } {
+    if (passable(this.at(at.x, at.y), team)) return at;
+    const { w } = this.cave;
+    let low = Infinity, best = at;
+    this.cells.forEach((c, i) => { const x = i % w + 0.5, y = Math.floor(i / w) + 0.5, d = Math.hypot(x - at.x, y - at.y); if (d < low && c !== CELL.HAZARD && passable(c, team)) { low = d; best = { x, y }; } });
+    return best;
   }
   /** Home came down. So you come back on your own side of what is left, as far from the others as you can. */
   private inside(p: Player): void {
