@@ -160,6 +160,26 @@ test("a load can be stolen, but not right after somebody hitched it", () => {
   }
 });
 
+test("a thief gets a head start: a full tank, a short way, and a few seconds before it can be taken back", () => {
+  const g = game(2), R = content.world.main;
+  g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" })); g.run(1);
+  const [p, q] = [g.p(0), g.p(1)], t = g.s.trailers.get(p.trailer)!, pay = t.pay;
+  const beside = (a: number, b: number) => { const [x, y] = [g.p(a), g.p(b)]; g.put(a, { v: 0 }); Object.assign(y, { x: x.x - Math.sin(x.dir) * 4, y: x.y + Math.cos(x.dir) * 4, dir: x.dir, tail: x.dir, v: 0, trailer: "", tow: "" }); };
+  p.safe = 0; q.tank = 0.1; beside(0, 1); g.run(0.1); g.run(0.05, (id) => ({ hook: id === "p1" })); g.run(R.stealTime + 0.1);
+  expect(q.trailer).not.toBe("");
+  expect([q.tank, p.tank]).toEqual([1, 1]);
+  // Half of it more, and a quarter at once from whoever is not in front.
+  expect(t.pay).toBeGreaterThan(pay * 1.4); expect(q.kos).toBeGreaterThan(pay * 0.2);
+  // Of all yards that are open, the least driving.
+  const far = g.sim.jobs.open.map((d) => C.guide(q.x, q.y, q.dir, d, 1).left);
+  expect(C.guide(q.x, q.y, q.dir, t.to, 1).left).toBeCloseTo(Math.min(...far), 0);
+  // Too soon, and then not any more.
+  const again = () => { beside(1, 0); g.run(0.05); return p.can; };
+  expect(again()).not.toBe("steal");
+  g.run(R.stealBack);
+  expect(again()).toBe("steal");
+});
+
 test("nobody is robbed in the first moments of a shift", () => {
   const g = game(2, (c) => { c.world.main.calm = 16; });
   g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" }));

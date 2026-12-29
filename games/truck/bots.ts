@@ -122,9 +122,10 @@ function decide(sim: TruckSim, id: string, p: Player, b: Brain, mean: number, sk
       const q = s.players.get(t.by);
       if (!q || q === p) continue;
       const left = Math.hypot(C.depots[t.to].x - q.x, C.depots[t.to].y - q.y), back = sim.meta.get(id)!.grudge === t.by && sim.now < sim.meta.get(id)!.grudgeTill;
-      if ((q.safe > 3 && !back) || far > (gold ? 260 : back ? 120 : 60 + mean * 70) || (left < 90 && !gold)) continue;
-      // Part of the way is behind them already, and it is worth more once it is yours.
-      const score = worth * (1 + sim.rules.stealPay + sim.rules.stealCash) * (0.95 + mean * 0.75 + (back ? 0.3 : 0)) / (12 + far / 5 + left / 19 + 13);
+      if ((q.safe > 3 && !back) || far > (gold ? 260 : back ? 140 : 70 + mean * 80) || (left < 90 && !gold)) continue;
+      // Once it is yours it is worth more, and the nearest yard takes it.
+      const after = sim.rules.fence && !gold ? Math.min(...sim.jobs.open.map((d) => Math.hypot(C.depots[d].x - q.x, C.depots[d].y - q.y))) * 1.3 : left;
+      const score = worth * (1 + sim.rules.stealPay + sim.rules.stealCash) * (0.95 + mean * 0.75 + (back ? 0.3 : 0)) / (10 + far / 5 + after / 19 + 13);
       if (score > best) { best = score; goal = "chase"; want = t.by; }
     } else {
       const crowd = sim.people().filter(([o, q]) => o !== id && !q.trailer && sim.meta.get(o)!.brain.want === k).length, luck = Math.sin(b.taste * 97 + t.x * 1.3 + t.to * 2.1),
