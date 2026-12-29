@@ -7,7 +7,7 @@ import { lineOf } from "../line.ts";
 import { IDLE, type Command, Player, type Fx } from "../schema.ts";
 import { RaceSim } from "../sim.ts";
 import { POINTS, pointsFor } from "../spec.ts";
-import { ahead, along, groundAt, heightAt, trackOf } from "../track.ts";
+import { ahead, along, groundAt, heightAt, spot, trackOf, turn } from "../track.ts";
 import { TRACKS } from "../tracks/index.ts";
 
 const DT = 1 / 60, GAS: Command = { ...IDLE, gas: true, help: false };
@@ -93,6 +93,23 @@ describe("the car", () => {
       expect(speedOf(c.p)).toBeGreaterThan(8);
       expect(groundAt(c.track.paths[c.p.path], c.p.s, c.p.lat)).not.toBe("drop");
     }
+  });
+  test("straight into a wall costs speed, and a good part of it stays", () => {
+    const c = car("harbour", 20, 5, 45); c.p.aim += 1.3; c.p.vx = Math.cos(c.p.aim) * 45; c.p.vy = Math.sin(c.p.aim) * 45; let least = 99;
+    for (let t = 0; t < 2; t += DT) { c.run(DT); least = Math.min(least, speedOf(c.p)); }
+    expect(c.heard.some((h) => h.k === "wall")).toBe(true); expect(least).toBeGreaterThan(14); expect(least).toBeLessThan(30);
+  });
+  test("the push after a drift is also felt while you boost", () => {
+    const top = (kick: number) => { const c = car("canyon", 0, 0, 50); c.open(); c.p.power = 100; c.p.kick = kick; c.run(0.8, { boost: true, help: true }); return speedOf(c.p); };
+    expect(top(1)).toBeGreaterThan(top(0) + 1.5);
+  });
+  test("battery that does not fit becomes a longer push", () => {
+    const push = (power: number) => { const c = car("harbour", 0, 0, 40); c.open(); c.p.power = power; c.run(0.1, { steer: 1, drift: true }); c.p.spark = 9; c.run(DT, { steer: 1 }); return c.p.kick; };
+    expect(push(100)).toBeGreaterThan(push(40) + 0.2);
+  });
+  test("with help a key that is held too long does not turn you across the road, and without help it does", () => {
+    const most = (help: boolean) => { const c = car("canyon", 0, 0, 48); c.open(); let far = 0; for (let t = 0; t < 1.6; t += DT) { c.run(DT, { steer: 1, help }); far = Math.max(far, Math.abs(turn(c.p.aim - spot(c.track.paths[0], c.p.s, { x: 0, y: 0, z: 0, a: 0 } as never).a))); } return far; };
+    expect(most(true)).toBeLessThan(0.6); expect(most(false)).toBeGreaterThan(0.8);
   });
   test("with help and hands off you get round every track", () => {
     for (const id of Object.keys(TRACKS) as (keyof typeof TRACKS)[]) {

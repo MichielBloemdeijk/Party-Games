@@ -28,6 +28,8 @@ const place: { s: number; lat: number } = { s: 0, lat: 0 }, other: { s: number; 
 export const TURN = 2.2, WARN = 0.7;
 /** How high a Tow Drone lifts a car. */
 const LIFT = 0.55;
+/** How far the steering help turns the wheel back for whoever keeps turning away from the road. */
+const BACK = 0.35;
 /** Half as wide as a car, and as far as its wheels are from the wall. */
 export const WIDE = 0.95;
 /** A drift key without a corner waits for one. This much steering starts it. */
@@ -123,6 +125,8 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   if (cmd.help && !w.frozen && !spinning && !flying && cmd.gas) {
     const h = helping(p, q, v) * R.help, own = Math.abs(want);
     // Hands off: it does most of it. Hands on: only a little, and in a drift almost nothing, because there you want to go sideways.
+    // Whoever holds a key too long would swing from wall to wall, so the key does less when the nose points far enough away from the road.
+    if (!p.drift && own) { const rel = turn(p.aim - spot(q, p.s + v * 0.35, far).a) * Math.sign(want), k = clamp((rel - R.helpFrom) / (R.helpMost - R.helpFrom), 0, 1); want *= 1 - k * (1 + BACK / Math.max(BACK, own)); }
     want = clamp(p.drift ? want + h * 0.12 : want + h * (0.62 - 0.4 * Math.min(1, own * 1.6)), -1, 1);
   }
   const rate = Math.abs(want) < Math.abs(p.steer) || want * p.steer < 0 ? R.steerOut : R.steerIn;
@@ -133,7 +137,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   if (!press) {
     if (p.drift) {
       const n = stageOf(R, p.spark);
-      if (n) { p.kick = Math.max(p.kick, [0, R.kick1, R.kick2, R.kick3][n]); p.power = Math.min(100, p.power + [0, R.charge1, R.charge2, R.charge3][n] * C.charge); }
+      if (n) { p.kick = Math.max(p.kick, [0, R.kick1, R.kick2, R.kick3][n]); charge(p, R, [0, R.charge1, R.charge2, R.charge3][n] * C.charge); }
       happened?.({ k: "drift", n }); p.drift = 0; p.spark = 0;
     }
     p.held = false;
@@ -165,7 +169,8 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   else if (cmd.gas && !w.frozen) p.power = Math.max(0, p.power - R.drain * dt);
   if (!w.frozen && !flying) {
     const dirt = below === "grass" || below === "snow" ? R.grass : below === "sand" ? R.sand : below === "tarmac" && q.ground !== "tarmac" ? R.tarmac : 1, soft = p.boosting || p.kick > 0 ? dirt + (1 - dirt) * R.offBoost : dirt;
-    const push = Math.max(p.boosting ? R.boost + (surged ? R.surgeBoost : 0) : 0, p.kick > 0 ? R.kick : 0);
+    // They come on top of each other, so that letting go of a drift is always felt.
+    const own = p.boosting ? R.boost + (surged ? R.surgeBoost : 0) : 0, extra = p.kick > 0 ? R.kick : 0, push = Math.max(own, extra) + R.both * Math.min(own, extra);
     let top = R.top * C.top * (1 + w.help) * w.slow * (p.power <= 0 ? R.emptyTop : 1) * (p.drift ? R.driftTop : 1) + (push + w.draft * R.draft + (w.wing ? R.wing : 0)) * w.slow;
     top *= soft;
     if (spinning) top = Math.min(top, R.top * R.spinSlow);
@@ -199,7 +204,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   if (height >= fall - (flying ? 0 : 0.045)) {
     if (flying && p.air > 0.12) {
       happened?.({ k: "land", p: clamp(-p.vz / 14, 0, 1) });
-      if (p.trick) { p.kick = Math.max(p.kick, R.kick2); p.power = Math.min(100, p.power + R.charge1 * C.charge); }
+      if (p.trick) { p.kick = Math.max(p.kick, R.kick2); charge(p, R, R.charge1 * C.charge); }
     }
     const most = 2 + speedOf(p) * steepest(q, p.s); p.vz = flying ? 0 : clamp((height - p.z) / dt, -most, most); p.z = height; p.air = 0; p.trick = 0;
   } else {
@@ -224,6 +229,9 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     if (p.lost > (wrong ? TURN : 1.2)) { rescue(p, t, R); happened?.({ k: "back" }); }
   } else p.lost = Math.max(0, p.lost - dt * 0.7);
 }
+
+/** Battery that does not fit is not lost: you get a longer push. */
+function charge(p: Car, R: Drive, much: number): void { const all = p.power + much; if (all > 100) p.kick = Math.min(R.kick3 + 0.5, p.kick + (all - 100) * R.spill); p.power = Math.min(100, all); }
 
 /** Whoever falls drops down next to the road, and does not fly on into the distance. */
 function sink(p: Car, R: Drive, dt: number): void { const k = Math.exp(-R.fallDrag * dt); p.vx *= k; p.vy *= k; p.vz -= R.fallMore * dt; }
@@ -272,7 +280,7 @@ function edge(p: Car, t: Track, q: Path, R: Drive, dt: number, happened?: (h: Ha
   let go = p.vx * tx + p.vy * ty;
   // Almost straight into it: go on along the road and not back.
   if (Math.abs(go) < 0.25 * v) go = 0.25 * v;
-  go *= 1 - R.wallSlow * hard ** 1.25;
+  go = Math.sign(go) * Math.max(Math.abs(go) * (1 - R.wallSlow * hard ** 1.25), v > 14 ? v * R.wallKeep : 0);
   p.vx = tx * go - nx * into * 0.12; p.vy = ty * go - ny * into * 0.12;
   const to = go >= 0 ? w.a : w.a + Math.PI, off = turn(to - sign * 0.03 - p.aim);
   // Only when the nose points into the wall, and not when the tail touches it.

@@ -105,7 +105,7 @@ export function lessonOf(live: RaceState, content: Content, me: string, show: (f
   // One endless race without help for whoever is behind, because everybody is close here.
   Object.assign(copy.modes[mode], { winBy: "none", countdown: 0, timeLimit: 0, races: 1, items: false }); copy.world.main.catchUp = 0;
   // A little kinder than the race: the first sparks come sooner, and the tyres hold better.
-  copy.drive.main.stage1 *= 0.75; for (const c of Object.values(copy.classes)) c.grip *= 1.1;
+  copy.drive.main.stage1 *= 0.75; for (const c of Object.values(copy.classes)) c.grip *= 1.22;
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
       const sim = used ?? new PracticeSim({ content: copy, rng: rngFrom(42), emit });
