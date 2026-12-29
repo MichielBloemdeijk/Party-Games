@@ -194,6 +194,7 @@ export class PaintView {
   private rare: THREE.Group | null = null; private rareFor = 0;
   /** One of everything that comes by later, below the ground. The first time that a new kind of thing is drawn takes long, and like this that is before the match. It stays, hidden, because otherwise it is forgotten again. */
   private showRare(): void {
+    this.mesh?.fragments.warm();
     mixGoo(); this.drops.burst(0, -40, 0, 2, "#ffffff", { gravity: 0 }); this.drops.splash(0, -40, 0, 0.5, "#ffffff"); this.rareFor = 4; if (this.rare) { this.rare.visible = true; return; }
     const g = (this.rare = new THREE.Group()), one = <T extends object>(...all: T[]) => new Map(all.map((v, i) => [String(i), v])), at = { x: 0, y: 0, z: 0, owner: "", a: 0 };
     const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }, { ...at, owner: "?", fall: 0, life: 9, hold: 9 }), strikes: one({ ...at, len: 8, t: 1 }), missiles: one({ ...at, aim: 0, pitch: 0 }), helis: one({ ...at, mx: 0, my: 0, aim: 0, pitch: 0, hp: 1, maxHp: 1 }) } as unknown as PaintState;
@@ -247,6 +248,7 @@ export class PaintView {
     this.shades?.update([...this.actors.values()].filter((a) => a.body.obj.visible).map((a) => a.body.obj.position), this.solids);
     this.drawShots(state, content, me, dt);
     this.drawGrenades(state);
+    this.mesh!.fragments.update(state.broken, this.camera.position, dt * this.slow);
     this.bunkers.update(state, dt, (id) => this.splats?.drop(id));
     this.rewards.update(state, this.solids, dt, this.time, (x, y, z, c) => this.fx.burst(x, z, y, 2, c, { speed: 0.5, up: 1.6, size: 0.24, life: 1.6, gravity: -0.6 }), {
       S: content.streaks.main, sky, inside: away || flies ? me : "",
