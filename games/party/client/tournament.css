@@ -25,7 +25,7 @@
   #menu .what:has(.open-tournament:not([hidden])) { gap: 10px; }
 }
 @media (max-height: 390px) {
-  #menu .what:has(.open-tournament:not([hidden])) .ticket .art { display: none; }
+  #menu .what:has(.open-tournament:not([hidden])) .ticket .art { display: none; } #menu .what:has(.open-tournament:not([hidden])) .ticket { padding-top: 9px; }
 }
 
 /* One shared ticket. The games, teams and saved presets occupy the left half.
