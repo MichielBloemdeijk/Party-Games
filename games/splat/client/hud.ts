@@ -375,7 +375,7 @@ export class PaintHud {
     for (let t = 1; t <= n; t++) { let k = 0; if (last) k = state.teamWins[t] ?? 0; else if (sick) { for (const p of state.players.values()) if (p.inGame && p.team === t) k++; } else k = points.get(t) ?? 0; key += `,${k}`; }
     if (key === this.keys.sides) return;
     this.keys.sides = key; this.sides.hidden = !n;
-    this.sides.replaceChildren(...key.split(",").slice(1).map((k, i) => { const b = el("b", { title: TEAM_NAMES[i + 1] }, k); b.style.setProperty("--c", TEAM_COLORS[i + 1]); return b; }));
+    this.sides.replaceChildren(...key.split(",").slice(1).map((k, i) => { const b = el("b", { tip: TEAM_NAMES[i + 1] }, k); b.style.setProperty("--c", TEAM_COLORS[i + 1]); return b; }));
   }
 
   update(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place, sky: (id: string, h: Heli) => Place, pick: (cls: string) => void, needsClick: boolean, touch: boolean, down: (k: string) => boolean, dt: number): void {

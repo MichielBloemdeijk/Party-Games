@@ -19,7 +19,6 @@ import { brave, gripOf } from "./grip.ts";
 import { crownRace, launch, roster, unitKey } from "./fleets.ts";
 import { report } from "./report.ts";
 import { tone } from "./sounds.ts";
-import { startTips } from "./tips.ts";
 import { canWaitAboard, finishedTurn, planetResult, readyCount } from "./recap.ts";
 import { TWIST, WINDOWS, memory } from "./windows.ts";
 
@@ -71,7 +70,6 @@ export class WarHud {
     this.does = does;
     for (const id of ["bar", "top", "sides", "tasks", "card", "dock", "turn", "panel"]) this.parts[id] = { box: document.getElementById(id)!, key: "" };
     document.getElementById("hud")!.append(this.notice);
-    startTips();
   }
   private part(id: string, key: unknown, build: () => (Node | string)[]): void {
     const p = this.parts[id], k = JSON.stringify(key);
@@ -172,7 +170,7 @@ export class WarHud {
       this.find.hidden = !risk;
       this.find.onclick = risk ? () => this.does.findFleet(risk) : null;
     } else { const left = timed && !soon ? [this.timer] : []; this.part("top", [title, sub, small, soon, timed, turn.chapter, turn.turn, side >= 0 && !front], () => [
-      el("b", { className: soon ? "count" : title.length > 21 ? "long" : "" }, title), el("span", {}, sub), ...(small && side >= 0 && !front && !n.watch ? [(() => { const e = b([icon("clock"), el("span", { className: "all" }, small), el("span", { className: "few" }, `Chapter ${turn.chapter}  ·  ${turn.turn}/${war.rules.turns}`), ...left], () => this.open("length"), "length"); e.setAttribute("aria-label", "Length"); e.title = "How long the war takes"; return e; })()] : small ? [el("small", {}, small, ...left)] : []),
+      el("b", { className: soon ? "count" : title.length > 21 ? "long" : "" }, title), el("span", {}, sub), ...(small && side >= 0 && !front && !n.watch ? [(() => { const e = b([icon("clock"), el("span", { className: "all" }, small), el("span", { className: "few" }, `Chapter ${turn.chapter}  ·  ${turn.turn}/${war.rules.turns}`), ...left], () => this.open("length"), "length"); e.setAttribute("aria-label", "Length"); return tip(e, "How long the war takes"); })()] : small ? [el("small", {}, small, ...left)] : []),
     ]);
     if (timed) setText(this.timer, time(n.clock)); }
     top.classList.toggle("late", timed && !soon && n.clock <= n.warn);
@@ -404,7 +402,7 @@ export class WarHud {
     const court = busy && !rich && (S.palace ?? 0) < war.rules.maxPalace && eachKind((k) => S.goods[k] >= c.palaceCost(side)).every(Boolean);
     this.part("dock", [court, choosing, eco, cost, S?.goods.minerals, S?.fleets.length, learn, ring, rich, site, this.panel, c.has("pacts"), seen.offers.length], () => {
       if (n.watch || !choosing) return [];
-      const key = (id: PanelId, picture: Icon, text: string, extra: Node[] = [], className = "") => b([el("i", { className: "disc" }, icon(picture)), el("span", {}, text), ...extra], () => { tone("card", 0.35); this.open(id); }, `dock-key ${id}${this.panel === id ? " on" : ""} ${className}`);
+      const key = (id: PanelId, picture: Icon, text: string, extra: Node[] = [], className = "") => tip(b([el("i", { className: "disc" }, icon(picture)), el("span", {}, text), ...extra], () => { tone("card", 0.35); this.open(id); }, `dock-key ${id}${this.panel === id ? " on" : ""} ${className}`), text);
       if (!eco) return c.has("pacts") ? [key("trade", "deal", "Promises")] : [];
       const tech = key("ideas", "idea", "Technology", [], learn ? "hot" : ""); tech.style.setProperty("--done", String(ring));
       return [key("fleets", "fleet", "Fleets", [amount(cost, "minerals")]), tech, key("wonders", "wonder", "Wonders", site >= 0 ? [el("small", {}, `${war.planets[site].wonder}/${war.rules.maxWonder}`)] : [], rich ? "hot" : ""), key("trade", "deal", "Deals"), key("empire", "crown", "Empire", [], court ? "hot" : "")];

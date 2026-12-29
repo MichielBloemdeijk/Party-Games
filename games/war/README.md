@@ -111,7 +111,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `worlds.ts` | What kind of world a planet is and its two colours, the same on the map, in a round and in the result |
 | `client/recap.ts`, `client/reveal.ts` | What a round changed, one planet at a time on the map |
 | `client/cards.ts`, `client/pictures/` | The pictures, faces and what a choice costs. A picture has the name of what it is about, and [comes from Blender](../../art/cards/README.md) |
-| `client/tips.ts` | More about something: on hover, or when you hold a finger on it |
+| [Shared hints](../../core/client/tooltip.ts) | Hover, focus or hold to read more. A tap also works on readouts. |
 | `client/fleets.ts` | Fleet symbols, counts, formations and flight times in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 

@@ -71,7 +71,7 @@ export class Panels {
     const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "prizes" ? this.galleryKey() : mode === "mail" ? this.mailKey() : ["plan", this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
     if (mode === "plan") this.room3d();
     if (key === this.key || this.drag) return;
-    const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
+    const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", tip: "Close", onclick: () => this.tools.set("") }, "✕");
     const offset = this.key ? this.root.querySelector(".strip")?.scrollLeft : 0;
     this.key = key;
     this.root.classList.toggle("prize-room", mode === "prizes");
@@ -86,9 +86,9 @@ export class Panels {
   private ships(): Node[] {
     const { state, me } = this.desk, self = state.players.get(me)!, go = (o: { k: "visit" | "planet"; id: string }) => () => { this.desk.order(o); this.tools.set(""); tune([392, 587], 0.07); };
     const name = (text: string) => el("b", { className: "name" }, text), there = (yes: (q: Player) => boolean) => [...state.players.values()].filter((q) => q.alive && yes(q));
-    const port = (q: Player) => { const w = el("span", { className: "port", title: q.name }, face(colorOf(q), skinOf(this.desk.content() as never, q))); w.style.setProperty("--c", colorOf(q)); return w; };
+    const port = (q: Player) => { const w = el("span", { className: "port", tip: q.name }, face(colorOf(q), skinOf(this.desk.content() as never, q))); w.style.setProperty("--c", colorOf(q)); return w; };
     const globe = (id: string, label = "") => {
-      const h = state.homes.get(id)!, crowd = there((q) => q.on === HOME + h.slot), mail = id === me && h.unread, b = el("button", { className: `globe${self.on === HOME + h.slot ? " here" : ""}${mail ? " mail" : ""}`, ariaLabel: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, title: "Planet", onclick: go({ k: "planet", id }) }, el("i", {}, this.pics.home(id, h)), ...(label ? [name(label), ...(id !== me && keepsakes(h).length ? [el("small", {}, keepsakes(h)[0].title)] : [])] : []), ...(crowd.length ? [el("span", { className: "crowd" }, ...crowd.slice(0, 3).map(port))] : []));
+      const h = state.homes.get(id)!, crowd = there((q) => q.on === HOME + h.slot), mail = id === me && h.unread, b = el("button", { className: `globe${self.on === HOME + h.slot ? " here" : ""}${mail ? " mail" : ""}`, ariaLabel: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, tip: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, onclick: go({ k: "planet", id }) }, el("i", {}, this.pics.home(id, h)), ...(label ? [name(label), ...(id !== me && keepsakes(h).length ? [el("small", {}, keepsakes(h)[0].title)] : [])] : []), ...(crowd.length ? [el("span", { className: "crowd" }, ...crowd.slice(0, 3).map(port))] : []));
       b.style.setProperty("--c", colorOfHome(h)); return b;
     };
     if (document.body.classList.contains("flies")) return this.sights();
@@ -243,7 +243,7 @@ export class Panels {
       const { selectionStart, selectionEnd } = old;
       queueMicrotask(() => { input.focus(); input.setSelectionRange(selectionStart, selectionEnd); });
     }
-    const list = notes.map((n, i) => el("div", { className: "note" }, ...(n.art ? [this.pics.art(n.art)] : []), el("div", {}, ...(n.text ? [el("p", {}, n.text)] : []), el("small", {}, this.author(n.by))), ...(mine ? [el("button", { ariaLabel: "Throw this note away", onclick: () => this.desk.order({ k: "tear", n: i }) }, "✕")] : []))).reverse();
+    const list = notes.map((n, i) => el("div", { className: "note" }, ...(n.art ? [this.pics.art(n.art)] : []), el("div", {}, ...(n.text ? [el("p", {}, n.text)] : []), el("small", {}, this.author(n.by))), ...(mine ? [el("button", { ariaLabel: "Throw this note away", tip: "Throw this note away", onclick: () => this.desk.order({ k: "tear", n: i }) }, "✕")] : []))).reverse();
     const inbox = list.length ? [el("div", { className: "notes" }, ...list)] : [];
     const cards = keepsakes(b.h), at = Math.max(0, cards.findIndex((c) => c.id === this.card)), card = cards[at];
     const heading = el("h2", {}, mine ? "Your postcards" : `Postcards from ${b.h.name || "this planet"}`);
@@ -253,7 +253,7 @@ export class Panels {
     } }, list.length === 1 ? "1 note ↓" : `${list.length} notes ↓`));
     const kids: Node[] = [heading];
     if (card) {
-      const arrow = (back: boolean) => el("button", { ariaLabel: back ? "Previous postcard" : "Next postcard", onclick: () => {
+      const arrow = (back: boolean) => el("button", { ariaLabel: back ? "Previous postcard" : "Next postcard", tip: back ? "Previous postcard" : "Next postcard", onclick: () => {
         this.card = cards[(at + (back ? -1 : 1) + cards.length) % cards.length].id;
         tune(back ? [587, 440] : [440, 587], 0.045);
       } }, back ? "‹" : "›");
@@ -271,7 +271,7 @@ export class Panels {
     if (mine) kids.push(...inbox);
     if (b.mailbox) {
       const strip = el("div", { className: "strip" }, ...this.desk.album().album.map((n) => el("button", {
-        className: n === this.letter.art ? "on" : "", ariaLabel: artName(n), onclick: () => { this.letter.art = this.letter.art === n ? 0 : n; },
+        className: n === this.letter.art ? "on" : "", ariaLabel: artName(n), tip: artName(n), onclick: () => { this.letter.art = this.letter.art === n ? 0 : n; },
       }, this.pics.art(n))));
       kids.push(el("div", { className: "write" }, input, el("button", { className: "go", onclick: send }, "Post it")),
         el("p", {}, state.players.get(b.id)?.bot ? "Bots only keep notes for this visit." : "Leave a note or a sticker for everyone to see."), strip);
@@ -355,7 +355,7 @@ export class Panels {
     const tools = el("div", { className: "tools" }, ...(chosen && !fixed ? [but("fold", "trash", chosen.owner ? "Give back" : "Fold up", () => { this.desk.order({ k: "remove", x: chosen.x, y: chosen.y }); this.room = ""; tune([523, 392, 262], 0.06); })] : []), but("", "undo", "Undo", () => this.desk.order({ k: "back" })), but("", "shake", "Shake", () => this.desk.order({ k: "shake" })));
     const seen = PART_IDS.filter((id) => this.desk.may(id)), order = [...seen.filter((id) => mine.includes(id) && !aboard(ship, id)), ...seen.filter((id) => !(mine.includes(id) && !aboard(ship, id)))], shut = PART_IDS.length - seen.length;
     const tiles = order.map((id) => {
-      const gold = state.found.get(id) === me, b = el("button", { className: `tile${this.part === id ? " on" : ""}${gold ? " gold" : ""}${mine.includes(id) && !aboard(ship, id) ? " new" : ""}`, title: partOf(id).about, ariaLabel: partName(id), onclick: () => this.take(id) }, this.pics.part(id, gold), el("b", {}, PARTS[id].name), el("small", { className: PARTS[id].kind }, KIND[PARTS[id].kind]));
+      const gold = state.found.get(id) === me, b = el("button", { className: `tile${this.part === id ? " on" : ""}${gold ? " gold" : ""}${mine.includes(id) && !aboard(ship, id) ? " new" : ""}`, tip: { name: partName(id), text: partOf(id).about }, ariaLabel: partName(id), onclick: () => this.take(id) }, this.pics.part(id, gold), el("b", {}, PARTS[id].name), el("small", { className: PARTS[id].kind }, KIND[PARTS[id].kind]));
       b.style.setProperty("--c", colorOfRoom({ part: id, color: 0 })); b.addEventListener("pointerdown", (e) => this.follow(e, id, b)); b.ondragstart = () => false; return b;
     });
     if (shut) tiles.push(el("button", { className: "tile shut", disabled: true }, el("i", {}, "?"), el("b", {}, `${shut} more`), el("small", {}, "In crates")));

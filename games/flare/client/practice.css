@@ -1,5 +1,5 @@
 /* Practice before the match: only the map and Done are in the small window. What to do is next to it, see core/client/practice.ts. */
-html.framed :is(#track, #helm, #skip, #tip, #fl-hint, #hand, #toast, #bar .wallet, #bar .items, #bar .undo) { display: none !important; }
+html.framed :is(#track, #helm, #skip, #tip, #game-tips, #hand, #toast, #bar .wallet, #bar .items, #bar .undo) { display: none !important; }
 /* Nobody walks here. */
 html:has(body.fl-kit) #practice .how > div:first-child { display: none; }
 html.framed #bar { display: flex; width: auto; left: 50%; right: auto; }

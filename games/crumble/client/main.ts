@@ -56,7 +56,7 @@ const practice = new Practice(() => { view.wipe(); return lessonOf(state, conten
 const pick = (cls: string) => { profile({ cls }); lesson?.sim.setClass(me, cls); };
 const hud = new Hud(() => { menu.open = true; }), select = new Select(pick);
 // The same screen is one tap away during a match.
-const swap = el("button", { id: "swap", type: "button", title: "Change fighter", onclick: () => { select.open = true; } }, sign("swap"));
+const swap = el("button", { id: "swap", type: "button", tip: "Change fighter", onclick: () => { select.open = true; } }, sign("swap"));
 hud.kit.root.append(swap); view.onSave = (a, mine) => hud.saved(a, mine);
 const help = new Help("crumble");
 let explained: boolean | null = null;
