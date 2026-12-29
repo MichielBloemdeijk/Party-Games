@@ -62,4 +62,4 @@ export interface Badge { game: string; id: string }
 /** What can be practised in each game, and what somebody did already, for the window that shows it. */
 export interface Practised { when: string; /** You may change that here. */ yours: boolean; games: Record<string, { id: string; name: string; done: boolean }[]> }
 /** What somebody chose, to bring along to another device. */
-export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string> }
+export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string>; /** The name to log in with, for whoever has a PIN. */ login?: string }
