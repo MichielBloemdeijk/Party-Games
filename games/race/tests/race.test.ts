@@ -29,7 +29,7 @@ function race(ids: string[], { level = "harbour", mode = "quick", seed = 1, bots
 /** One car alone on a road, without a race. */
 function car(level: keyof typeof TRACKS, s: number, lat = 0, speed = 0) {
   const track = trackOf(TRACKS[level]), content = defaultContent(), p = new Player(), heard: Happened[] = [];
-  const road = { track, rules: content.drive.main, car: content.classes.comet, frozen: false, draft: 0, wing: false, slow: 1, help: 0 };
+  const road = { track, rules: content.drive.main, car: content.classes.comet, frozen: false, draft: 0, wing: false, slow: 1, help: 0, use: 1 };
   Object.assign(p, { power: 50, surge: 0, safe: 0, ghost: 0, held: false, bog: 0 });
   put(p, track, s, lat, speed);
   /** A wide road without walls, to turn as long as you want. */
@@ -69,8 +69,23 @@ describe("the car", () => {
     b.p.power = 0; b.run(1, { boost: true });
     expect(b.p.boosting).toBe(false); expect(speedOf(b.p)).toBeGreaterThan(b.R.top * 0.8);
   });
+  test("skimming a wall costs little and turns you along, and driving straight into it still hurts", () => {
+    const left = (angle: number) => { const c = car("harbour", 60, 0, 48), a = c.p.aim; c.p.aim += angle; c.p.vx = Math.cos(c.p.aim) * 48; c.p.vy = Math.sin(c.p.aim) * 48; for (let t = 0; t < 2 && !c.heard.some((h) => h.k === "wall"); t += DT) c.run(DT, { gas: true }); return { speed: speedOf(c.p), off: Math.abs(turn(c.p.aim - a)) }; };
+    const skim = left(0.3), hard = left(1); expect(skim.speed).toBeGreaterThan(41); expect(skim.off).toBeLessThan(0.1); expect(hard.speed).toBeLessThan(35);
+  });
+  test("whoever only holds left and right, with the help on, does not bounce from wall to wall", () => {
+    for (const level of Object.keys(TRACKS) as (keyof typeof TRACKS)[]) {
+      const c = car(level, 0, 0, 0); let key = 0, walls = 0;
+      // Somebody who looks four times per second, and only knows left, right and nothing.
+      for (let n = 0; n < 85 / DT; n++) {
+        if (n % 15 === 0) { const w = spot(c.track.paths[c.p.path], c.p.s + 12 + speedOf(c.p) * 0.22), off = turn(Math.atan2(w.y - c.p.y, w.x - c.p.x) - c.p.aim); key = Math.abs(off) > 0.09 ? Math.sign(off) : 0; }
+        stepCar(c.p, { ...GAS, help: true, steer: key }, c.road, DT, (h) => { if (h.k === "wall") walls++; });
+      }
+      expect(walls, level).toBeLessThan(5);
+    }
+  });
   test("a longer drift gives a better stage, more battery and a longer push", () => {
-    const pays = [0.3, 0.8, 1.6].map((seconds) => {
+    const pays = [0.3, 0.7, 1].map((seconds) => {
       const c = car("harbour", 0, -4, 40); c.p.power = 20;
       c.open();
       c.run(seconds, { drift: true, steer: 1 }); const angle = Math.abs(Math.sin(c.p.aim - Math.atan2(c.p.vy, c.p.vx))); c.run(DT);
@@ -81,6 +96,23 @@ describe("the car", () => {
     expect([pays[0].kick, pays[1].kick < pays[2].kick]).toEqual([0, true]);
     // It really goes sideways.
     expect(pays[2].angle).toBeGreaterThan(0.12);
+  });
+  test("after a drift the car comes straight by itself, with the help on", () => {
+    const after = (help: boolean) => { const c = car("harbour", 0, -4, 40); c.open(); c.run(0.8, { drift: true, steer: 1, help }); c.run(0.45, { help }); return Math.abs(turn(c.p.aim - spot(c.track.paths[0], c.p.s).a)); };
+    expect(after(true)).toBeLessThan(0.25); expect(after(false)).toBeGreaterThan(after(true) * 2);
+  });
+  test("a boost right after a drift with sparks pushes for free, and holding the key does not", () => {
+    const snaps = (wait: number, seconds: number, held = false) => { const c = car("harbour", 0, -4, 40); c.open(); c.p.power = 50; c.run(seconds, { drift: true, steer: 1, boost: held }); c.run(wait, { boost: held }); c.run(0.1, { boost: true }); return c.heard.filter((h) => h.k === "snap").map((h) => (h as { n: number }).n); };
+    expect(snaps(0.05, 1)).toEqual([2]); expect(snaps(0.05, 0.7)).toEqual([1]);
+    expect(snaps(0.05, 0.3)).toEqual([]); expect(snaps(0.8, 1)).toEqual([]); expect(snaps(0.05, 1, true)).toEqual([]);
+  });
+  test("a full battery pushes harder than the last bit of it", () => {
+    const gain = (power: number) => { const c = car("harbour", 0, 0, 40); c.open(); c.run(6); const from = speedOf(c.p); c.p.power = power; c.run(0.4, { boost: true }); return speedOf(c.p) - from; };
+    expect(gain(100)).toBeGreaterThan(gain(20) * 1.5); expect(gain(20)).toBeGreaterThan(0.5);
+  });
+  test("a boost behind somebody costs less", () => {
+    const cost = (draft: number) => { const c = car("harbour", 0, 0, 45); c.open(); c.road.draft = draft; c.p.power = 80; c.run(1, { boost: true }); return 80 - c.p.power; };
+    expect(cost(1)).toBeLessThan(cost(0) * 0.65);
   });
   test("a drift turns tighter than the tyres do", () => {
     const turned = (cmd: Partial<Command>) => { const c = car("harbour", 0, 0, 46), from = c.p.aim; c.open(); c.run(0.8, cmd); return c.p.aim - from; };
@@ -198,6 +230,29 @@ describe("the race", () => {
     r.at("ann", L + w.to + 60, 3, 50); r.at("bob", L + w.to + 40, -3, 50); r.run(DT * 2);
     expect(r.p("bob").wing).toBe(false);
   });
+  test("a boost into somebody's side throws them aside and takes battery, and not again right away", () => {
+    const after = (boost: boolean) => {
+      const r = race(["ann", "bob"]); r.run(3.2); r.at("ann", 60, -1.6, 46); r.at("bob", 60.5, 1, 46); for (const id of ["ann", "bob"]) r.p(id).power = 50;
+      r.cmds.ann = { boost, steer: 0.6 }; const from = r.p("bob").lat; r.run(0.5); return { r, moved: r.p("bob").lat - from };
+    };
+    const soft = after(false), hard = after(true); expect(soft.r.of("shove")).toHaveLength(0); expect(hard.r.of("shove")).toMatchObject([{ id: "bob", by: "ann" }]);
+    expect(hard.moved).toBeGreaterThan(soft.moved + 1); expect(hard.r.p("bob").power).toBeLessThan(38); expect(speedOf(hard.r.p("bob"))).toBeGreaterThan(35); expect(hard.r.p("bob").spin).toBe(0);
+    hard.r.at("ann", 160, -1.6, 46); hard.r.at("bob", 160.5, 1, 46); hard.r.run(0.5); expect(hard.r.of("shove")).toHaveLength(1);
+  });
+  test("small batteries lie on the straights, give a little and come back", () => {
+    for (const d of Object.values(TRACKS)) { const t = trackOf(d); expect(t.cells.length).toBeGreaterThan(12); for (const c of t.cells) expect(groundAt(t.paths[0], c.s, c.lat)).toBe("road"); }
+    const r = race(["ann"]); r.run(3.2); const c = r.sim.track.cells[0]; r.at("ann", c.s - 4, c.lat, 40); r.p("ann").power = 20; r.run(0.12);
+    expect(r.of("cell")).toMatchObject([{ id: "ann", i: 0 }]); expect(r.p("ann").power).toBeGreaterThan(24); expect(r.s.cells[0]).toBe("1"); r.run(r.sim.rules.cellBack + 0.1); expect(r.s.cells[0]).toBe("0");
+  });
+  test("the last lap is for everybody at once: a boost is cheaper then, and a race of one lap has it too", () => {
+    const r = race(["ann", "bob"]), L = r.sim.track.length, used = () => { r.p("bob").power = 90; r.cmds.bob = { boost: true, help: true }; r.sim.rules.cell = 0; r.run(1); return 90 - r.p("bob").power; };
+    r.run(3.2); r.at("bob", 30, 0, 46); const before = used(); r.at("ann", (r.s.laps - 1) * L - 10, 0, 46); r.run(0.5); expect(r.s.final).toBe(true); expect(r.of("last")).toHaveLength(1); r.at("bob", 30, 0, 46); expect(used()).toBeLessThan(before * 0.75);
+    const one = race(["ann"]); one.s.laps = 1; one.run(3.2); one.at("ann", L * 0.6, 0, 46); one.run(0.1); expect(one.s.final).toBe(false); one.at("ann", (L * 2) / 3 - 10, 0, 46); one.run(0.5); expect(one.s.final).toBe(true);
+  });
+  test("side by side is no pass until it lasts, and then it is one", () => {
+    const after = (seconds: number) => { const r = race(["ann", "bob"]); r.run(3.2); r.at("ann", 100, -3, 40); r.at("bob", 101, 3, 40); r.run(1.5); const from = r.of("pass").length; r.at("bob", 200, 3, 40); r.at("ann", 200.8, -3, 40); r.run(seconds); if (seconds < 0.2) { r.at("ann", 199, -3, 40); r.run(0.2); } return r.of("pass").slice(from); };
+    expect(after(0.1).filter((f) => (f as { id: string }).id === "ann")).toHaveLength(0); expect(after(0.6)).toMatchObject([{ id: "ann", of: "bob", n: 1 }]);
+  });
   test("a bump moves cars apart, and the heavy one less", () => {
     const r = race(["ann", "bob"]); r.run(3.2);
     r.sim.setClass("ann", "badger"); r.sim.setClass("bob", "wasp"); r.p("ann").cls = "badger"; r.p("bob").cls = "wasp";
@@ -257,7 +312,7 @@ describe("the boxes", () => {
       if (answer === "cone") give(r, "ann", "cone"); r.cmds.ann = { help: true, boost: answer === "boost" }; r.run(6);
       expect(r.of("hit").length, answer || "nothing").toBe(answer ? 0 : 1); expect(r.of("stopped").length).toBe(answer === "cone" ? 1 : 0); expect(toy()).toBeUndefined();
     }
-    const r = race(["ann", "bob"]); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 30, 0, 48); r.p("ann").power = r.p("bob").power = 20; r.run(0.1); give(r, "bob", "safety"); r.run(4);
+    const r = race(["ann", "bob"]); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 30, 0, 48); r.p("ann").power = r.p("bob").power = 20; r.sim.rules.cell = 0; r.run(0.1); give(r, "bob", "safety"); r.run(4);
     expect(r.p("ann").power).toBeGreaterThan(38); expect(r.p("bob").power).toBeLessThan(20);
   });
   test("behind the safety car the leader is slower, and so is whoever is close, but not whoever is far", () => {
@@ -271,6 +326,22 @@ describe("the boxes", () => {
     give(r, "ann", "cone"); r.run(0.1); give(r, "cat", "toy"); r.run(0.1);
     const all = [...r.s.things.values()], [a, b] = all.filter((o) => o.kind === "cone"); expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(4);
     expect(all.filter((o) => o.kind === "toy").map((o) => o.target).sort()).toEqual(["ann", "bob"]);
+  });
+  test("there is never a second Safety Car while people hold two", () => {
+    const r = race(["ann", "bob", "cat"]); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 200, 3, 48); r.at("cat", 150, 0, 48); r.run(0.1);
+    r.p("bob").item = r.p("cat").item = "safety"; r.p("bob").roll = r.p("cat").roll = 0; r.sim.items.use("bob", r.p("bob"));
+    expect(r.of("safety")).toHaveLength(1); expect(r.p("cat").item).not.toBe("safety"); expect(ITEM_LIST).toContain(r.p("cat").item);
+  });
+  test("whoever is alone gets golden batteries right in front of them, and nobody else does", () => {
+    const r = race(["ann", "bob"]); r.sim.content.world.main.catchUp = 0; r.cmds.ann = r.cmds.bob = { help: true }; r.run(3.2); r.at("ann", 400, 0, 48); r.at("bob", 60, 0, 46); r.p("bob").power = 10;
+    r.run(9, () => r.of("alone").length > 0);
+    expect(r.of("alone").map((f) => f.id)).toEqual(["bob"]); expect([...r.s.things.values()].filter((o) => o.kind === "gold")).toHaveLength(3);
+    const [gold] = r.s.things.values(); r.p("bob").x = gold.x; r.p("bob").y = gold.y; r.run(DT); expect(r.of("gold")[0]?.id).toBe("bob"); expect(r.p("bob").kick).toBeGreaterThan(0); expect(r.p("bob").power).toBeGreaterThan(20);
+  });
+  test("a Tow Drone brings the last one into the middle of the others", () => {
+    const r = race(["ann", "bob", "cat", "dan"]); for (const id of ["ann", "bob", "cat", "dan"]) r.cmds[id] = { help: true }; r.run(3.2);
+    r.at("ann", 320, 0, 46); r.at("bob", 300, 3, 46); r.at("cat", 285, -3, 46); r.at("dan", 60, 0, 46); r.run(0.1); r.p("dan").item = "tow"; r.p("dan").roll = 0; r.sim.items.use("dan", r.p("dan"));
+    r.run(8, () => !(r.p("dan").tow > 0)); expect(r.p("dan").place).toBeLessThan(4);
   });
   test("without items the boxes are gone", () => {
     const r = race(["ann"], { mode: "pure" }); expect(r.s.taken).not.toContain("0");
@@ -357,6 +428,14 @@ describe("the grand prix", () => {
     r.run(12);
     expect(r.s.phase).toBe("lobby"); expect(r.s.race).toBe(0);
     expect(r.p("cat").kos).toBe(0);
+  });
+  test("whoever comes in last sees that for a moment, before the points are there", () => {
+    const r = race(["ann", "bob"], { mode: "grandprix" }), look = r.sim.content.world.main.lastLook;
+    r.at("bob", r.sim.ranks.goal - 5, 3, 48); r.at("ann", r.sim.ranks.goal - 320, -3, 60);
+    let i = 0; while (!r.p("ann").time && i++ < 900) r.run(1 / 60);
+    expect(r.p("ann").time).toBeGreaterThan(0); expect(r.s.clock).toBeGreaterThan(4);
+    r.run(look - 0.3); expect(r.s.stage).toBe("flag");
+    r.run(0.8); expect(r.s.stage).not.toBe("flag");
   });
   test.each(["grandprix", "quick"])("joining after everyone has finished a %s cannot reopen the race", (mode) => {
     const r = race(["ann", "bob"], { mode });
