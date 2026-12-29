@@ -7,7 +7,7 @@ import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
 import { pointed } from "../../../core/client/frame.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
-import { SIGN } from "./hud.ts";
+import { SIGN } from "./gifts.ts";
 
 /** The biggest reward that somebody kept, as a number for `cmd.use`. */
 export const best = (held: number): number => (held ? 32 - Math.clz32(held) : 0);
