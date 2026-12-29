@@ -182,6 +182,13 @@ function contestedCar() {
 
 const holdPull = (id: string) => ({ a: id === "p2" });
 
+test.each(["camper", "thief", "bully"])("the %s arena strategy can take an undefended seat with a held pull", how => {
+  const g = contestedCar(), p = g.p(2), memory = { t: 0, mx: 0, my: 0, on: false };
+  const rng = rngFrom(12);
+  g.run(4, id => id === "p2" ? TRICKS[how](g.sim, p, memory, rng, id) : {});
+  expect(p.seat).toBe(1);
+});
+
 test("releasing Pull stops the attempt and the belt recovers", () => {
   const g = contestedCar(), car = g.s.cars[0], outside = g.p(2);
   expect(outside.can).toBe("pull");
