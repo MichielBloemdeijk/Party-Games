@@ -357,3 +357,13 @@ test("the dock helps whoever can not get in: first a bit, then with a rope that 
   place(11, 3.5, 0.35); g.run(8); const paid = g.saw("paid")[0] as { grade: number };
   expect(p.trailer).toBe(""); expect(paid.grade).toBeGreaterThan(20); expect(paid.grade).toBeLessThan(content.world.main.perfectAt);
 });
+
+test("boosting out of reach of a thief shakes them off, and rolling away does not", () => {
+  for (const boost of [true, false]) {
+    const g = game(2), p = g.p(0), q = g.p(1), J = g.sim.jobs as any; g.run(0.05); J.hitch("p0", [...g.s.trailers].find(([, t]) => t.stand >= 0)![0]); g.run(6);
+    const near = () => { g.put(0, { v: 10 }); g.put(1, { v: 10 }); q.x = p.x - Math.sin(p.dir) * 4; q.y = p.y + Math.cos(p.dir) * 4; }; near();
+    p.safe = 0; g.sim.meta.get("p1")!.tired = 0; g.run(0.05); g.run(0.4, (id) => ({ gas: 1, hook: id === "p1" })); expect(q.tug).toBeGreaterThan(0.1);
+    g.run(0.05, (id) => ({ gas: 1, hook: id === "p1", boost: boost && id === "p0" })); Object.assign(q, { x: q.x - Math.cos(p.dir) * 60, y: q.y - Math.sin(p.dir) * 60 }); g.run(0.1, (id) => ({ gas: 1, hook: id === "p1", boost: boost && id === "p0" }));
+    expect(g.saw("shake").length).toBe(boost ? 1 : 0); expect(q.tug).toBe(0); expect(p.trailer).not.toBe("");
+  }
+});

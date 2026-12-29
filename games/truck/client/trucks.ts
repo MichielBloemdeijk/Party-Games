@@ -29,7 +29,7 @@ export interface Driver {
   kind: BodyName; roll: number; was: number; pull: number; lean: Spring; dive: Spring; rise: Spring; hop: number; turned: number; look: number;
   /** Seconds left of being happy, of pulling the horn, of a thumb up and of a fist. */
   happy: number; hoot: number; thumb: number; fist: number;
-  /** Pulled aside by a rope, -1 to 1. */ pulled: number; brake: number; seen: Spot; far: number;
+  /** Pulled aside by a rope, -1 to 1. */ pulled: number; /** One pull on the rope after the other, 0 to 1. */ yank: number; /** Seconds that somebody who was shaken off still swings. */ daze: number; brake: number; seen: Spot; far: number;
   /** Where the cabin is, for smoke, lamps and names. */ cab: THREE.Matrix4;
 }
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), T = new THREE.Matrix4(), U = new THREE.Matrix4();
@@ -125,14 +125,16 @@ export class Trucks {
       d.roll += (s.v * dt) / WHEEL; d.seen = s; d.happy = Math.max(0, d.happy - dt); d.hoot = Math.max(0, d.hoot - dt); d.thumb = Math.max(0, d.thumb - dt); d.fist = Math.max(0, d.fist - dt);
       // A rope between two trucks pulls both of them over.
       const other = p.thief ? p.thief : p.tug > 0 && !p.trailer ? p.what : "", o = other ? this.drivers.get(other)?.seen : undefined, hard = p.thief ? state.players.get(p.thief)?.tug ?? 0 : p.tug, aside = o ? Math.sign((o.y - s.y) * Math.cos(s.dir) - (o.x - s.x) * Math.sin(s.dir)) * (0.35 + 0.65 * hard) : 0;
-      d.pulled += (aside - d.pulled) * (1 - Math.exp(-dt * 9)); 
+      d.pulled += (aside - d.pulled) * (1 - Math.exp(-dt * 9)); d.daze = Math.max(0, d.daze - dt);
+      // The thief pulls and the other one pulls back, turn by turn, faster and faster.
+      const beat = Math.sin(this.t * (9 + 6 * hard) + (p.thief ? Math.PI : 0)); d.yank = o ? Math.max(0, beat) ** 2 : d.yank * Math.exp(-dt * 12); 
       const pull = Math.max(-30, Math.min(30, (s.v - d.was) / Math.max(dt, 1e-3))); d.was = s.v; d.pull += (pull - d.pull) * (1 - Math.exp(-dt * 12));
       d.brake += ((d.pull < -3.5 && s.v > 0.3) || Math.abs(s.v) < 0.25 ? 1 - d.brake : -d.brake) * Math.min(1, dt * 16);
       d.far = Math.hypot(s.x - Fleet.eye.x, s.y - Fleet.eye.z);
       if (!seen(s.x, s.y, 16)) { d.who.body.obj.visible = false; continue; }
       // Heavy things lean outwards, dive when they brake and sit down when they pull up. The cabin does it later and more than the frame.
       const G = C.ground(s.x, s.y), bad = rough(G, C) ? Math.min(1, Math.abs(s.v) / 12) : 0, turn = Math.max(-1.3, Math.min(1.3, (p.yaw * s.v) / 15)), stun = p.stun > 0 ? Math.sin(this.t * 38) * 0.05 : 0, idle = Math.sin(this.t * 34 + s.x) * (Math.abs(s.v) < 1 ? 0.006 : 0.002);
-      d.lean.to(-turn * 0.15 * soft + d.pulled * (0.13 + Math.sin(this.t * 41) * 0.03) + bad * Math.sin(d.roll * 1.7) * 0.05 * soft, dt); d.dive.to(Math.max(-0.13, Math.min(0.17, d.pull * 0.0112 * soft + (p.burn ? 0.075 : 0))) + bad * Math.sin(d.roll * 2.3 + 1) * 0.02, dt); d.rise.to(bad * Math.sin(d.roll * 3.1) * 0.09, dt);
+      d.lean.to(-turn * 0.24 * soft + d.pulled * (0.1 + d.yank * 0.13) + Math.sin(d.daze * 21) * 0.2 * Math.min(1, d.daze * 1.6) + bad * Math.sin(d.roll * 1.7) * 0.05 * soft, dt); d.dive.to(Math.max(-0.13, Math.min(0.17, d.pull * 0.0112 * soft + (p.burn ? 0.075 : 0))) + bad * Math.sin(d.roll * 2.3 + 1) * 0.02, dt); d.rise.to(bad * Math.sin(d.roll * 3.1) * 0.09, dt);
       const at = this.stand(M, C, s.x, s.y, s.dir, FRONT, 0.3, d.lean.x * 0.35 + stun, d.dive.x * 0.4, 0), color = colorOf(p), hazard = p.thief || p.stun > 0 ? blink : 0, slow = Math.abs(s.v) < 14 && Math.abs(s.steer) > 0.5 ? blink : 0;
       const lit: Lit = [0.3 + d.brake * 1.1, Math.max(hazard, s.steer < 0 ? slow : 0), Math.max(hazard, s.steer > 0 ? slow : 0), head * (p.burn ? 1.6 : 1), s.v < -0.3 ? 1.2 : 0];
       U.copy(at); this.under.put(U, color, lit);
@@ -157,7 +159,7 @@ export class Trucks {
 
   /** The driver stands in the hatch with both hands on the wheel, turns around to back up, and shows what happens. */
   private drive(id: string, p: Player, s: Spot, d: Driver, B: Body, state: TruckState, dt: number): void {
-    const { body: b, suit } = d.who, back = s.v < -0.35 && !!p.tow, won = state.phase === "results" && p.place === 1, flail = p.stun > 0, happy = d.happy > 0 || won, near = d.far < 60;
+    const { body: b, suit } = d.who, rope = p.tug > 0 && !!p.what && !p.trailer, near0 = d.pulled > 0 ? -1 : 1, back = s.v < -0.35 && !!p.tow, won = state.phase === "results" && p.place === 1, flail = p.stun > 0 || d.daze > 0, happy = d.happy > 0 || won, near = d.far < 60;
     b.obj.visible = d.far < 150; if (!b.obj.visible) return;
     suit.simple(d.far > (software ? 0 : this.touch ? 14 : 22));
     d.turned += ((back ? 1 : 0) - d.turned) * (1 - Math.exp(-dt * 7));
@@ -168,10 +170,13 @@ export class Trucks {
     d.look += (Math.max(-1.5, Math.min(1.5, want)) - d.look) * (1 - Math.exp(-dt * 9));
     if (near && !happy) {
       d.who.turn("spine", 1, 0, 0, Math.max(-0.3, Math.min(0.45, -d.dive.x * 2.6)) * (1 - d.turned));
-      d.who.turn("spine", 0, 0, 1, Math.max(-0.3, Math.min(0.3, d.lean.x * 1.4 - s.steer * 0.12)) * (1 - d.turned)); d.who.turn("head", 0, 1, 0, -d.look);
+      d.who.turn("spine", 0, 0, 1, (rope ? d.pulled * (0.35 - d.yank * 0.75) : Math.max(-0.3, Math.min(0.3, d.lean.x * 1.4 - s.steer * 0.12))) * (1 - d.turned)); d.who.turn("head", 0, 1, 0, -d.look);
       for (const k of [1, -1] as const) {
-        const w = Math.sin(this.t * 11 + k), beck = Math.sin(this.t * 7);
+        const w = Math.sin(this.t * 11 + k), beck = Math.sin(this.t * 7), wave = Math.sin(this.t * 21);
         if (flail) d.who.arm(k, [1, 0.3 + w * 0.4, 0.1], [1, 0.8 + w * 0.9, 0.1]);
+        // Hanging out of the window with both hands on the rope. Whoever is robbed hits the wheel and shakes a fist.
+        else if (rope) d.who.arm(k, k === near0 ? [1, 0.25 + d.yank * 0.25, -0.15 - d.yank * 0.3] : [-0.55, 0.3, 0.75 - d.yank * 0.5], k === near0 ? [1 - d.yank * 1.3, 0.3 + d.yank * 0.5, -0.2] : [-1, 0.2 + d.yank * 0.5, 0.3]);
+        else if (p.thief) d.who.arm(k, k === near0 ? [1, 0.75, 0] : [0.5, 0.2 + d.yank * 0.6, 0.8], k === near0 ? [0.35 + wave * 0.6, 1, -0.1] : [-0.2, -0.3 + d.yank * 1.2, 0.95]);
         // A goose on your head: both hands up, and it does not help
         else if (p.goose > 0) d.who.arm(k, [1, 0.6 + w * 0.2, 0.1], [0.5 + w * 0.5, 1, 0.1]);
         else if (d.fist > 0 && k > 0) d.who.arm(k, [0.8, 0.7, 0.3], [0.2 + Math.sin(this.t * 19) * 0.5, 1, 0.4]);
@@ -182,7 +187,9 @@ export class Trucks {
         else { const tip = s.steer * k * 0.42; d.who.arm(k, [0.5, -0.12 + tip, 0.85], [-0.3, 0.12 + tip * 0.8, 0.95]); }
       }
     }
-    d.who.at(M.copy(d.cab).multiply(T.makeTranslation(B.seat, B.roof - LIFT + (happy ? 0.25 + Math.abs(Math.sin(this.t * 9)) * 0.3 : 0), 0))); void id;
+    // Halfway out of the cab, towards what they want.
+    const out = d.pulled * (rope ? 0.95 - d.yank * 0.6 : 0.35), swing = Math.sin(d.daze * 21) * 0.5 * Math.min(1, d.daze * 1.6);
+    d.who.at(M.copy(d.cab).multiply(T.makeTranslation(B.seat, B.roof - LIFT + (happy ? 0.25 + Math.abs(Math.sin(this.t * 9)) * 0.3 : 0) + Math.abs(out) * 0.35, out * 0.8)).multiply(T.makeRotationX(out * 0.75 + swing))); void id;
   }
   /** Parts from the shop are only made when somebody has them. Some look different on another cabin. */
   private gear(id: string, B: Body, kind: BodyName): Fleet | null {
@@ -209,6 +216,7 @@ export class Trucks {
   /** Something nice happened to somebody, or somebody pulls the horn. */
   cheer(id: string, seconds: number): void { const d = this.drivers.get(id); if (d) d.happy = Math.max(d.happy, seconds); }
   /** A thumb up, because it holds. */ thumb(id: string): void { const d = this.drivers.get(id); if (d) d.thumb = 0.9; }
+  /** Shaken off: the whole cab swings, and both arms with it. */ daze(id: string): void { const d = this.drivers.get(id); if (d) d.daze = 0.75; }
   /** Somebody took it. */ fist(id: string): void { const d = this.drivers.get(id); if (d) d.fist = 1.5; }
   /** What it carries feels the blow too. */ jolt(id: string, hard: number): void { const w = this.tows.get(id), m = w && this.mems.get(w.id); if (m) { m.bounce.v += hard; m.a.v += hard * 2.2; m.b.v += hard * 2.6; m.c.v += hard * 1.2; m.pitch.v -= hard * 0.35; } }
   hoot(id: string): void { const d = this.drivers.get(id); if (d) { d.hoot = 0.6; d.rise.v += 1.6; } }
@@ -220,7 +228,7 @@ export class Trucks {
     if (was?.key === key) { was.kind = kind; return was; }
     if (was) this.drop(was);
     const who = new Person(colorOf(p), skin);
-    const d: Driver = { key, who, kind, roll: was?.roll ?? 0, was: s.v, pull: 0, lean: new Spring(62, 5.6), dive: new Spring(56, 5), rise: new Spring(190, 11), hop: 0, turned: 0, look: 0, happy: 0, hoot: 0, thumb: 0, fist: 0, pulled: 0, brake: 1, seen: s, far: 0, cab: new THREE.Matrix4() };
+    const d: Driver = { key, who, kind, roll: was?.roll ?? 0, was: s.v, pull: 0, lean: new Spring(62, 5.6), dive: new Spring(56, 5), rise: new Spring(190, 11), hop: 0, turned: 0, look: 0, happy: 0, hoot: 0, thumb: 0, fist: 0, pulled: 0, yank: 0, daze: 0, brake: 1, seen: s, far: 0, cab: new THREE.Matrix4() };
     this.drivers.set(id, d); this.obj.add(who.body.obj);
     return d;
   }

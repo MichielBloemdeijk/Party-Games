@@ -212,7 +212,10 @@ export class Jobs {
         task.t += q.burn ? (p.burn ? 0.5 : -R.tugBack) * dt : dt; p.tug = clamp(task.t / sim.stealTime, 0, 1);
         if (task.t < 0) this.shake(id);
         else if (task.t >= sim.stealTime) this.steal(id, p, task.whom, p.can === "unhook");
-      } else { const q = s.players.get(task.whom); if (q?.thief === id) q.thief = ""; m.task = null; p.tug = 0; }
+      } else {
+        // Out of reach. Whoever boosted away did that on purpose.
+        const q = s.players.get(task.whom); if (q?.burn && q.trailer && task.t > 0.15) this.shake(id); else { if (q?.thief === id) q.thief = ""; m.task = null; p.tug = 0; }
+      }
     } else if (task) {
       task.t += dt; p.tug = Math.min(1, task.t / 0.6);
       if (!m.cmd.hook || p.can !== task.what) { m.task = null; p.tug = 0; } else if (task.t >= 0.6) { m.task = null; p.tug = 0; if (task.what === "dump") this.deliver(id, p, null); else this.drop(id); }
