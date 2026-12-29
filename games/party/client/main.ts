@@ -31,6 +31,9 @@ const session = watch ? null : await Session.join<PartyState, Content>("party"),
 const stage = new Stage($("game") as HTMLCanvasElement), send = (o: Order) => room.send("order", o);
 const prizes = new Prizes(); $("hud").before(prizes.root);
 const round = new RoundFrame(() => { key = ""; });
+/** The game loads behind the wheel. It comes into view when it has something to show and the wheel stands still. */
+let come: (() => void) | null = null;
+round.gate = { come: (now) => { come = now; }, go: (now) => now() };
 let content: Content | null = null, seen: Seen | null = null, text = "", key = "", part: Part | "" = "", since = 0, ticked = -1;
 
 const help = watch ? null : new Help("party");
@@ -51,8 +54,8 @@ function collection(l: { long: string }): SVGSVGElement {
   box.innerHTML = l.long === "none" ? small(12, 0) + small(32, 4) : l.long === "only" ? wide(12, 1) + wide(32, 2) : small(12, 0) + wide(32, 2);
   return box;
 }
-/** With the vote, the wheel and the points a round takes about four minutes. In steps of five, because nobody can say it better. */
-const minutes = (rounds: number): number => Math.max(5, Math.round((rounds * 4) / 5) * 5);
+/** With the vote, the wheel and the points a round takes a bit over three minutes. In steps of five, because nobody can say it better. */
+const minutes = (rounds: number): number => Math.max(5, Math.round((rounds * 3.5) / 5) * 5);
 /** A party as a picture: one tile for every round, and the last one is gold because it counts double. */
 function course({ rounds }: { rounds: number }): SVGSVGElement {
   const box = document.createElementNS("http://www.w3.org/2000/svg", "svg"), rows = Math.max(1, Math.round(Math.sqrt(rounds / 2.6))), cols = Math.ceil(rounds / rows), step = Math.min(24, 96 / cols), size = step * 0.86, high = rows * step + 4;
@@ -164,9 +167,11 @@ function build(): void {
     const best = s.order.filter((id) => s.guests[id].place === 1), g = mine();
     const played = gameName(s.options[s.won] ?? "");
     const winners = best.length > 2 ? `${best.length} players` : best.map((id) => id === me ? "You" : s.guests[id].name).join(" and ");
-    top(title(!best.length ? "Nobody won" : best.length > 1 ? `${winners} tied for first!` : `${winners} won${s.dice ? "" : ` ${played}`}!`), s.dice ? el("p", {}, "That game did not answer, so luck decided") : "");
+    top(title(!best.length ? "Nobody won" : best.length > 1 ? `${winners} share first place!` : `${winners} won${s.dice ? "" : ` ${played}`}!`), s.dice ? el("p", {}, "That game did not answer, so luck decided") : "");
+    // Whoever was last gets more for the same place, so everybody has to see why.
+    const bonus = s.boost && s.guests[s.boost.id]?.gain ? s.boost.id : "";
     // Everybody's place in the round, with what it is worth. The points fly from here to the pillars.
-    cards.replaceChildren(...Object.keys(s.guests).filter((id) => s.guests[id].place).sort((a, b) => s.guests[a].place - s.guests[b].place).map((id) => { const e = el("div", { className: `payer${id === me ? " me" : ""}` }, el("b", {}, String(s.guests[id].place)), mug(id), el("i", {}, `+${s.guests[id].gain}`)); e.dataset.id = id; e.style.setProperty("--c", color(s.guests[id])); return e; }));
+    cards.replaceChildren(...Object.keys(s.guests).filter((id) => s.guests[id].place).sort((a, b) => s.guests[a].place - s.guests[b].place).map((id) => { const e = el("div", { className: `payer${id === me ? " me" : ""}` }, el("b", {}, String(s.guests[id].place)), mug(id), el("i", {}, `+${id === bonus ? Math.round(s.guests[id].gain / s.boost!.times) : s.guests[id].gain}`)); if (id === bonus) e.append(el("em", { className: "stamp" }, `×${s.boost!.times} comeback`)); e.dataset.id = id; e.style.setProperty("--c", color(s.guests[id])); return e; }));
     if (counting) dock.append(el("p", { className: "close" }, close()));
     const people = s.here.filter((id) => !s.guests[id].bot), ready = people.filter((id) => s.go.includes(id)).length, all = people.length;
     if (g) dock.append(el("button", { className: "big", disabled: s.go.includes(me), onclick: () => { chime(true); send({ k: "go" }); } }, s.go.includes(me) ? "Ready" : s.round >= s.rounds ? "To the prizes" : "Go on", el("small", {}, all > 1 ? `${ready} of ${all}` : clock)));
@@ -179,6 +184,12 @@ function build(): void {
     else if (mine()) dock.append(el("p", {}, "The host can start another party"));
   }
 }
+/** Equal points in the final order. This says what put somebody above the next one, by the same rules as `ranking` in sim.ts. */
+function decided(i: number): string {
+  const s = seen!, g = s.guests[s.order[i]], next = s.guests[s.order[i + 1]];
+  if (!next || next.points !== g.points) return "";
+  return g.won !== next.won ? "Won more games" : (g.place || 99) !== (next.place || 99) ? "Best in the last game" : "Won the coin toss";
+}
 /** How far you are behind, or in front: what makes somebody want another round. */
 function close(): string {
   const s = seen!, i = s.order.indexOf(me), g = mine(), at = (k: number) => s.guests[s.order[k]];
@@ -186,7 +197,7 @@ function close(): string {
   const d = i ? at(i - 1).points - g.points : g.points - (at(1)?.points ?? 0), p = `${d} ${d === 1 ? "point" : "points"}`;
   if (d) return i ? `${p} behind ${at(i - 1).name}` : `You lead by ${p}`;
   if (i) return `Level on points with ${at(i - 1).name}`;
-  return g.won > at(1)?.won ? "You lead on wins" : "You lead on a tiebreak";
+  return `Level on points with ${at(1).name}`;
 }
 /** Show the combined prize, including the final round multiplier. */
 function behind(): HTMLElement[] {
@@ -211,9 +222,11 @@ interface Pay { id: string; from: number; coins: number; gain: number; sent: num
 /** Who gets paid when, the winner last. `done` is when everybody has their points, and `counting` when the new order stands. */
 let pays: Pay[] = [], done = 0, counting = false, before: string[] = [];
 const FLY = 0.55, COIN = 0.045;
+/** When the comeback bonus lands on the points of whoever was last. Their points fly after that. */
+const STAMP = 1.1;
 function plan(previous: string[]): void {
-  const s = seen!, was = (id: string) => s.guests[id].points - s.guests[id].gain, all = Object.keys(s.guests).filter((id) => s.guests[id].gain > 0).sort((a, b) => s.guests[b].place - s.guests[a].place), gap = Math.min(0.42, 2.8 / Math.max(1, all.length));
-  let at = 0.9; counting = false;
+  const s = seen!, was = (id: string) => s.guests[id].points - s.guests[id].gain, all = Object.keys(s.guests).filter((id) => s.guests[id].gain > 0).sort((a, b) => s.guests[b].place - s.guests[a].place), gap = Math.min(0.34, 2.2 / Math.max(1, all.length)), more = s.boost && s.guests[s.boost.id]?.gain;
+  let at = more ? STAMP + 0.6 : 0.8; counting = false;
   pays = all.map((id, i) => { if (i === all.length - 1) at += 0.35; const g = s.guests[id].gain, p = { id, from: at, coins: Math.min(14, g), gain: g, sent: 0, landed: 0 }; at += gap; return p; });
   done = Math.max(1.4, ...pays.map((p) => p.from + p.coins * COIN + FLY)) + 0.35;
   before = [...s.order].sort((a, b) => was(b) - was(a) || previous.indexOf(a) - previous.indexOf(b));
@@ -221,6 +234,8 @@ function plan(previous: string[]): void {
 /** How much of their points somebody has by now, 0..1. */
 const paid = (id: string): number => { if (part !== "points") return 1; const p = pays.find((q) => q.id === id); return !p ? 1 : p.landed / p.coins; };
 function pay(): void {
+  const more = seen!.boost, card = more && since > STAMP ? $("cards").querySelector<HTMLElement>(`[data-id="${CSS.escape(more.id)}"]:not(.boosted)`) : null;
+  if (card?.querySelector(".stamp")) { card.classList.add("boosted"); setText(card.querySelector(":scope > i:not(.mug)")!, `+${seen!.guests[more!.id].gain}`); sounds.stamp(); }
   for (const p of pays) {
     while (p.sent < p.coins && since >= p.from + p.sent * COIN) { if (!document.hidden) coin(p.id, p.sent); p.sent++; }
     const landed = Math.max(0, Math.min(p.coins, Math.floor((since - p.from - FLY) / COIN) + 1));
@@ -231,8 +246,11 @@ function pay(): void {
   const s = seen!, up = before.some((id, i) => s.order[i] !== id);
   if (up) sounds.pass();
   // In the first round nobody was in front yet.
-  const lead = s.order[0], you = lead === me, new1 = s.round === 1 || before[0] !== lead;
-  if (new1 && s.guests[lead].points) { crowned = ""; star = { id: lead, at: done + (up ? 0.95 : 0.3), said: false, who: s.round > 1 && s.guests[before[0]] ? [lead, before[0]] : [lead, s.order[1] ?? lead], words: [you ? "You" : s.guests[lead].name, s.round > 1 ? you ? "take the lead!" : "takes the lead!" : you ? "lead!" : "leads!"] }; }
+  const lead = s.order[0], you = lead === me, ahead = level(s.order, (id) => s.guests[id].points), were = level(before, (id) => s.guests[id].points - s.guests[id].gain), new1 = s.round === 1 || ahead.length !== were.length || ahead.some((id) => !were.includes(id));
+  if (ahead.length > 1) {
+    // Equal is equal: nobody gets the crown alone.
+    if (new1 && s.guests[lead].points) star = { id: "", at: done + (up ? 0.95 : 0.3), said: false, who: ahead.slice(0, 4), words: [ahead.length === s.order.length ? "Everybody" : ahead.length === 2 && ahead.includes(me) ? "You two" : ["", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][ahead.length] ?? "Many", ahead.length === s.order.length ? "is level!" : "share the lead!"] };
+  } else if (new1 && s.guests[lead].points) { crowned = ""; star = { id: lead, at: done + (up ? 0.95 : 0.3), said: false, who: s.round > 1 && s.guests[before[0]] ? [lead, before[0]] : [lead, s.order[1] ?? lead], words: [you ? "You" : s.guests[lead].name, s.round > 1 ? you ? "take the lead!" : "takes the lead!" : you ? "lead!" : "leads!"] }; }
 }
 function coin(id: string, k: number): void {
   const a = $("cards").querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect(), b = stage.label(id);
@@ -253,23 +271,26 @@ function leads(): void {
   if (t >= 0 && !star.said) {
     star.said = true; hud.classList.add("shot"); sounds.fanfare();
     // The words get the upper part, and no head comes into that.
-    const e = el("div", { className: "lead" }, el("b", {}, star.words[0]), el("em", {}, star.words[1])); e.style.setProperty("--c", color(seen!.guests[star.id])); e.style.setProperty("--n", String(star.words[0].length)); hud.append(e);
+    const e = el("div", { className: "lead" }, el("b", {}, star.words[0]), el("em", {}, star.words[1])); e.style.setProperty("--c", star.id ? color(seen!.guests[star.id]) : "#ffc94d"); e.style.setProperty("--n", String(star.words[0].length)); hud.append(e);
     const top = innerHeight * (innerWidth < innerHeight ? 0.33 : 0.35); stage.frame(star.who, { left: innerWidth * 0.06, top, width: innerWidth * 0.88, height: innerHeight - top });
   }
-  if (t > 0.75 && crowned !== star.id) crowned = star.id;
-  if (t > 0.75 + Stage.fall && star.words[0]) { star.words[0] = ""; stage.bump(star.id); sounds.stamp(); }
+  if (t > 0.75 && star.id && crowned !== star.id) crowned = star.id;
+  if (star.id && t > 0.75 + Stage.fall && star.words[0]) { star.words[0] = ""; stage.bump(star.id); sounds.stamp(); }
   if (t > STAY) quiet();
 }
-function quiet(): void { if (star) crowned = star.id; star = null; stage.frame([]); $("hud").classList.remove("shot"); $("hud").querySelector(".lead")?.remove(); }
+function quiet(): void { if (star?.id) crowned = star.id; star = null; stage.frame([]); $("hud").classList.remove("shot"); $("hud").querySelector(".lead")?.remove(); }
 /** Whose crown has landed. The new number one waits for it. */
 let crowned = "";
 
 // ---------------------------------------------------------------- names below the pillars
 
-/** Their place in the party. While the points of a round still fly it is the old one, and nobody has one before the first points. */
+/** Everybody at the top with as many points as the first. */
+function level(order: string[], points: (id: string) => number): string[] { return order.filter((id) => points(id) === points(order[0])); }
+/** Their place in the party. People with as many points share it. While the points of a round still fly it is the old one, and nobody has one before the first points. */
 function rank(id: string): string {
   const s = seen!, old = part === "points" && !counting, order = old ? before : s.order;
-  return s.round === 1 && (old || part !== "points") ? "" : String(order.indexOf(id) + 1);
+  const points = (o: string) => s.guests[o] ? s.guests[o].points - (old ? s.guests[o].gain : 0) : 0;
+  return s.round === 1 && (old || part !== "points") ? "" : String(1 + order.filter((o) => points(o) > points(id)).length);
 }
 interface Tag { box: HTMLElement; name: HTMLElement; points: HTMLElement; gain: HTMLElement; rank: HTMLElement; mug: HTMLElement; /** How wide the name is when it is 100 pixels high, and for which name. */ long: number; said: string }
 const tags = new Map<string, Tag>(), ruler = document.createElement("canvas").getContext("2d")!;
@@ -300,6 +321,8 @@ function tag(all: Actor[]): void {
 // ---------------------------------------------------------------- every frame
 
 let last = performance.now(), shown = false;
+/** How long the wheel turns, and how long you see what it became. */
+const turning = () => Math.min(3.4, content!.world.main.draw * 0.6), LANDED = 1.2;
 function frame(at: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (at - last) / 1000)); last = at; since += dt;
@@ -325,21 +348,26 @@ function frame(at: number): void {
   menu?.update(state as never, content as never, me);
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
   giveStake(seen?.trip?.stake);
-  round.show(!watch && part === "play" && seen!.invited.includes(me) ? seen!.trip : null);
-  if (round.frame) return;
+  round.show(!watch && (part === "play" || part === "draw") && seen!.invited.includes(me) ? seen!.trip : null);
+  if (!round.frame) come = null;
+  if (come && (part === "play" || since > turning() + LANDED)) { const now = come; come = null; now(); }
+  if (round.covers) return;
   if (state.clock !== ticked) { ticked = state.clock; setText(clock, state.clock >= 0 ? String(state.clock) : ""); if (part === "vote" && ticked > 0 && ticked <= 5 && seen!.votes[me] === undefined) tick(ticked === 1); }
   const now = `${part} ${state.players.get(me)?.host} ${shown} ${prizes.done}`;
-  if (seen && key !== now + text) {
+  // While a game comes into view nothing changes behind it.
+  if (seen && key !== now + text && !(round.frame && !round.waits)) {
     key = now + text;
-    if (part === "draw" && shown) {
-      // The room becoming ready must not restart the announcement.
+    if ((part === "draw" && shown) || (part === "play" && round.waits)) {
+      // Still loading. The room becoming ready must not restart the announcement.
       if (!$("cards").classList.contains("reveal")) reveal();
     } else build();
   }
   if (part === "draw" && !shown) {
-    const duration = Math.min(3.4, content!.world.main.draw * 0.4);
-    spin?.(Math.min(1, since / duration));
-    if (since > duration + 0.8) { shown = true; spin = null; chord(); }
+    const n = spin && since / turning();
+    spin?.(Math.min(1, n!));
+    if (n && n >= 1) { spin = null; chord(); }
+    // The card of the game itself says all this again, so it only comes up for whoever still has to wait.
+    if (since > content!.world.main.draw + 0.4) shown = true;
   }
   if (!seen && watch) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
   // ---- the stage
@@ -347,14 +375,14 @@ function frame(at: number): void {
   if (prizes.on) {
     // The ceremony covers everything, so the stage does not have to be drawn.
     $("labels").hidden = true; document.body.classList.toggle("done", prizes.done);
-    if (seen) prizes.draw(dt, seen.order.map((id, i) => { const g = seen!.guests[id]; return { id, name: g.name, color: color(g), skin: skin(g), points: g.points, won: g.won, place: i + 1 }; }), me);
+    if (seen) prizes.draw(dt, seen.order.map((id, i) => { const g = seen!.guests[id]; return { id, name: g.name, color: color(g), skin: skin(g), points: g.points, won: g.won, place: i + 1, why: decided(i) }; }), me);
     return;
   }
   const lobby = !seen, guests = seen?.guests ?? {};
-  const most = Math.max(12, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, leader = seen && order.length && guests[order[0]].points - (part === "points" && !counting ? guests[order[0]].gain : 0) > 0 ? order[0] : "";
+  const most = Math.max(12, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, had = (id: string) => guests[id].points - (part === "points" && !counting ? guests[id].gain : 0), leader = seen && order.length && level(order, had).length === 1 && had(order[0]) > 0 ? order[0] : "";
   const actors: Actor[] = lobby ? [] : order.map((id) => { const g = guests[id]; return {
     id, color: color(g), skin: skin(g), high: (g.points - g.gain * (1 - paid(id))) / most, first: id === leader && (part !== "points" || !counting || id === crowned), away: !seen!.here.includes(id),
-    happy: part === "points" && (star?.said ? id === star.id : g.place === 1),
+    happy: part === "points" && (star?.said ? id === star.id || (!star.id && star.who.includes(id)) : g.place === 1),
   }; });
   const box = $("floor").getBoundingClientRect();
   if (menu?.visible && lobby) return stage.draw(dt, [], { left: 0, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 });

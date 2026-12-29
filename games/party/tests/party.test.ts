@@ -68,6 +68,12 @@ describe("a party", () => {
       expect(seen().won).toBe(1);
     }
   });
+  it("does not wait long for the last vote, and asks for the game while the wheel turns", () => {
+    const { sim, orders, run } = party({ people: ["ann", "bob", "cat"] }); sim.startMatch(); run(1);
+    sim.order("ann", { k: "vote", n: 0 }); run(5); expect(sim.stage).toBe("vote");
+    sim.order("bob", { k: "vote", n: 0 }); expect(orders.length).toBe(0); run(defaultContent().world.main.hurry + 0.2); expect(sim.stage).toBe("draw");
+    expect(orders.length).toBe(1);
+  });
   it("goes on as soon as everybody has voted, and also when nobody does", () => {
     const { sim, run, to } = party(); sim.startMatch();
     sim.order("ann", { k: "vote", n: 0 }); run(3); expect(sim.stage).toBe("vote");
