@@ -111,6 +111,8 @@ export class BehindStage extends Stage {
       const k = Math.min(1, u.t * 7), pop = k < 1 ? k * 1.25 : 1 + Math.max(0, 0.25 - (u.t - 0.14) * 2), me = t.target === this.k.me; o.position.set(0, 0, 0); const loud = me || t.owner === this.k.me; u.s.position.set(from.x, 2.75, from.y); u.s.visible = loud || u.t < 0.9; u.s.scale.setScalar((loud ? 2.8 : 1.5) * pop); u.m.position.set(to.x + 0.5, 2.05 + Math.abs(Math.sin(T * 9)) * 0.2, to.y); u.m.scale.setScalar(me ? 1.1 : 0.7); return;
     }
     if (t.kind !== "ghost") return;
+    // A spectator mustn't give away a ghost that its owner can't see.
+    if (this.k.watch && !t.n && s.phase !== "results") { o.visible = false; return; }
     const me = s.players.get(this.k.me), mine = t.owner === this.k.me, hidden = mine && !!me?.alive && !t.n && s.phase === "playing" && this.scare <= 0, owner = this.k.actor(t.owner), d = owner ? Math.hypot(owner.x - t.x, owner.y - t.y) : 9, u = o.userData as Spook & { all: THREE.Material[]; seen?: number };
     if (this.curtain.set && owner) { const n = [...s.players.keys()].indexOf(t.owner), many = Math.max(1, s.players.size), a = T * 1.1 + (n / many) * Math.PI * 2, wide = this.upright ? 2.4 : 4.6; o.position.set(Math.cos(a) * wide, 3.3 + Math.sin(a) * 0.75 + Math.sin(T * 3 + n) * 0.12, -hall(s.r).hy + 0.75 + Math.sin(a) * 0.35); u.body.rotation.y = -Math.PI / 2 + Math.sin(T * 5 + n) * 0.6; u.body.rotation.z = Math.sin(T * 6 + n * 2) * 0.25; }
     // The whole game: you do not get to see your own.
@@ -165,7 +167,7 @@ export class BehindStage extends Stage {
     this.place.paintings.forEach(([x, y, z, w], i) => { const dx = Math.max(-1, Math.min(1, (this.eyes.x - x) / 6)); for (const k of [0, 1]) { o.position.set(x + (k ? 1 : -1) * w * 0.075 + dx * w * 0.022, y - 0.012 * w - clamp((this.eyes.z + hy) / (hy * 2)) * 0.02 * w, z); o.rotation.set(0, 0, 0); o.scale.set(w * 0.022, w * 0.03, 0.02); o.updateMatrix(); this.pupils.setMatrixAt(i * 2 + k, o.matrix); } }); this.pupils.instanceMatrix.needsUpdate = true;
 
     // Candles, that turn blue when any ghost is close. Yours too.
-    const ghosts: { x: number; y: number }[] = []; for (const t of s.things.values()) if (t.kind === "ghost" && !t.n) ghosts.push(t);
+    const ghosts: { x: number; y: number }[] = []; if (!this.k.watch) for (const t of s.things.values()) if (t.kind === "ghost" && !t.n) ghosts.push(t);
     this.dark.clear(); let n = 0, lamp = 0;
     const flame = (x: number, y: number, z: number, wide: number) => {
       let cold = 0; for (const g of ghosts) cold = Math.max(cold, clamp(1.5 - Math.hypot(g.x - x, g.y - z) / 2.2)); const life = this.lit, flick = 0.85 + 0.15 * Math.sin(T * 13 + x * 5 + z * 3) * Math.sin(T * 7.7 + z);

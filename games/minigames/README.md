@@ -74,6 +74,10 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 **The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. Players who are still tied share a place, even when the leaders play on. Everyone who shares first gets a win. The result of a match has it as `place`.
 
+## Watching on TV
+
+Open `/minigames?watch` on a second screen. It follows each round automatically. Tap the name at the bottom to stay with one player. The TV leaves the faces off the glass bridge and hides the ghosts in Behind You until they are caught.
+
 ## Where things are
 
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:

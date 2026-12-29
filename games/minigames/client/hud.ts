@@ -4,11 +4,10 @@ import { GameHud, type Action, type Card, type Someone } from "../../../core/cli
 import type { Demo } from "../../../core/client/game-demos.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { LIT } from "../rules/rocket.ts";
-import { MINIS } from "../rules/index.ts";
 import type { Fx, PartyState } from "../schema.ts";
-import type { PartySim } from "../sim.ts";
 import type { Content, MiniId } from "../spec.ts";
 import { Ghost } from "./ghost.ts";
+import { RoundClock } from "./time.ts";
 import type { View } from "./view.ts";
 
 /** What to do, how in at most nine words, and the film that shows it. The start card and the practice both say this. */
@@ -44,8 +43,7 @@ export class Hud {
   /** How long you are a ghost already. */
   private ghost = 0;
   private cursor = new Ghost();
-  private limitKey = ""; private limit = 0;
-  private ran = false;
+  private clock = new RoundClock();
   private card: Card | null = null; private cardKey = "";
   private people: Someone[] = [];
   /** By id: why they came before somebody with the same score. */
@@ -65,20 +63,11 @@ export class Hud {
       if (f.targets.includes(me)) this.kit.tell(f.id, "pushed you!");
     }
     if (f.k === "out") this.kit.by(f.id, f.by);
-    if (f.k === "do" && f.what === "sudden") { this.limit = state.timer + f.n; if (f.a) this.kit.call("One more!", { small: "First place is still open", color: "#ffc94d", seconds: 1.8 }); else this.kit.sudden(); }
+    if (f.k === "do" && f.what === "sudden") { this.clock.extend(state.timer, f.n); if (f.a) this.kit.call("One more!", { small: "First place is still open", color: "#ffc94d", seconds: 1.8 }); else this.kit.sudden(); }
     if (f.k === "do" && f.what === "none") this.none.add(f.id);
     if (f.k === "do" && f.what === "tie") this.why.set(f.id, "Got there first");
   }
 
-  /** Seconds that this minigame lasts at most. The rules know, and need nothing but the settings to say so. */
-  private lasts(state: PartyState, content: Content): number {
-    const mode = content.modes[state.mode], key = state.mode + state.content.length + mode.timeLimit;
-    if (key !== this.limitKey) {
-      this.limitKey = key; this.limit = 0;
-      try { const most = new MINIS[mode.game].rules({ content, state } as unknown as PartySim).limit; this.limit = mode.timeLimit > 0 ? Math.min(mode.timeLimit, most) : most; } catch { /* no clock then */ }
-    }
-    return this.limit;
-  }
   private cardOf(state: PartyState, content: Content): Card {
     const m = content.modes[state.mode], key = [state.mode, m.name, m.floorColor, m.edgeColor].join();
     if (key !== this.cardKey) { this.cardKey = key; this.card = { name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: WORDS[m.game][0], about: m.about, tip: WORDS[m.game][1], demo: WORDS[m.game][2], colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) }; }
@@ -94,7 +83,7 @@ export class Hud {
     const how = this.how = self ? stage.how(self) : labels, before = phase === "countdown";
     const hint = this.cursor.update(haunting ? self : undefined, view, dt);
 
-    if (before) { this.why.clear(); this.none.clear(); if (this.ran) { this.ran = false; this.limitKey = ""; } } else this.ran ||= live;
+    if (before) { this.why.clear(); this.none.clear(); }
     const game = content.modes[state.mode].game, n = state.players.size;
     if (this.people.length > n) this.people.length = 0;
     let i = 0, hearts = false;
@@ -114,7 +103,7 @@ export class Hud {
     ];
     this.kit.update({
       phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
-      clock: live && this.lasts(state, content) ? this.limit - state.timer : null,
+      clock: this.clock.remaining(state, content) ?? null,
       line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
       badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },
     }, dt);

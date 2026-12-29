@@ -204,7 +204,7 @@ export class ChairStage extends Stage {
   }
   override update(dt: number): void {
     super.update(dt);
-    const s = this.k.state(), p = s.players.get(this.k.me), a = this.k.actor(this.k.me), t = this.time, r = s.r, k = r / 24, c = course(r);
+    const s = this.k.state(), id = this.k.watch?.focus ?? this.k.me, p = s.players.get(id), a = this.k.actor(id), t = this.time, r = s.r, k = r / 24, c = course(r);
     // Foam on the floor
     let n = 0; for (const f of s.things.values()) if (f.kind === "foam" && n < 100) { const w = f.r, h = 0.24 + 0.52 * Math.min(1, f.r / 0.95); this.foam.set(n, f.x, 0.012 + (n % 7) * 0.002, f.y, f.a, w, h, w); n++; } this.foam.show(n);
     this.paper.update(t, dt); this.crowd.update(t, dt); if (s.phase === "lobby" || (s.phase === "playing" && s.timer < 2.5)) this.crowd.joy = Math.max(this.crowd.joy, 0.3);
@@ -220,7 +220,9 @@ export class ChairStage extends Stage {
     if (a && p) { const e = this.ahead(a.x, a.y, wayOf(p.tag), innerWidth < innerHeight ? 9 : 7), k = 1 - Math.exp(-5 * dt); this.lead.x += (e.x - a.x - this.lead.x) * k; this.lead.z += (e.y - a.y - this.lead.z) * k; }
     const C = this.k.content().chairs.main, open = cutOpen(s.timer, s.beat, C.cutOpen, C.cutEvery), soon = cutOpen(s.timer + 1.2, s.beat, C.cutOpen, C.cutEvery) !== open ? 1 : 0, mid = cutAt(c, c.cut.long / 2);
     this.passage.update(dt, t, open && s.phase !== "lobby", soon, this.k.near(mid.x, mid.y) * 0.6, this.inDoor);
-    this.flags.show(); this.race(p, a, dt);
+    this.flags.show();
+    if (this.k.watch) { this.race(undefined, undefined, dt); this.arrow.visible = false; return; }
+    this.race(p, a, dt);
     this.arrow.visible = !!p?.alive && !p.hold && s.phase !== "lobby" && !!a;
     this.late -= dt; this.newsFor -= dt;
     if (p?.alive && a) this.meet(p, a, dt);
