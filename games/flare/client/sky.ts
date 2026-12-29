@@ -60,7 +60,7 @@ export class Sky {
   private stars: THREE.Points;
   constructor(private renderer: THREE.WebGLRenderer, private skin: Skin | null = null) {
     const size = software ? 256 : renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches ? 1024 : 640;
-    this.target = new THREE.WebGLCubeRenderTarget(size, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.target = new THREE.WebGLCubeRenderTarget(size, { type: colourTarget, depthBuffer: false });
     renderer.domElement.addEventListener("webglcontextrestored", this.paint);
     if (!renderer.getContext().isContextLost()) this.paint();
 

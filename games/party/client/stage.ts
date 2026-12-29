@@ -50,7 +50,6 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement) {
     this.film = new Cinema(canvas, this.scene, this.camera);
     this.space = new Space(this.film.renderer, { colors: { a: "#7a3fd0", b: "#2f7fe0", sun: "#ffc27a" }, seed: 9, near: 46, far: 280, clouds: 9, rocks: 60, sun: new THREE.Vector3(-0.6, 0.2, -0.75) });
-    this.scene.background = this.space.background;
     this.scene.add(this.space.obj);
     const light = new THREE.Vector3(-0.5, 0.45, 0.35), big = new Planet("ocean", 70, 6, light), small = new Planet("desert", 9, 2, light), moon = new Planet("ice", 3, 4, light);
     big.obj.position.set(-24, -84, -70); big.obj.rotation.set(1.1, 0, 0.5); small.obj.position.set(52, 30, -130); small.ring(1.4, 2.1, "#ffd9a8", 0.4); small.obj.rotation.z = -0.4; moon.obj.position.set(-44, 26, -120);
