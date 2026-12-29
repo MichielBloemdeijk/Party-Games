@@ -18,7 +18,7 @@ import { Limbs } from "./limbs.ts";
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Seconds after the green light in which the plane still waits, and how many it takes to get from the edge to where you really are. */
-const LEAVE = 0.5, DIVE = 0.95, EDGE = 3.72;
+const LEAVE = 0.5, DIVE = 0.95, EDGE = 3.72, DEPARTED = 3.6;
 /** The floor of the plane, and the ramp behind it. */
 const deckAt = (z: number) => (z < 1.3 ? 0 : -0.02 - 0.162 * (z - 1.3));
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), roll = new THREE.Quaternion(), pitch = new THREE.Quaternion(), spot = new THREE.Vector3(), away = new THREE.Vector3(), line = new THREE.Vector3();
@@ -33,7 +33,7 @@ export class ChuteStage extends Stage {
   private frame = 1 / 60;
   private view = { tip: 0.4, long: 8, side: 0, look: 0, on: false };
   private outer!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private inner!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private shade!: Herd;
-  private bits = new Bits(80); private on = -9; private limbs = new Map<string, Limbs>(); private seats = new Map<string, { x: number; y: number; wait: number; run: number }>();
+  private bits = new Bits(80); private elapsed = -9; private limbs = new Map<string, Limbs>(); private seats = new Map<string, { x: number; y: number; wait: number; run: number }>();
   /** Points at the start of this jump, and seconds since somebody came down. */
   private before = new Map<string, number>(); private down = new Map<string, number>();
   private eye = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, on: false };
@@ -119,6 +119,8 @@ export class ChuteStage extends Stage {
     if (t.kind === "balloon") { const u = o.userData; u.hit = Math.max(0, (u.hit ?? 0) - dt * 1.8); const w = Math.sin(u.hit * 16) * 0.2 * u.hit; u.o.scale.set(1 + w, 1 - w, 1 + w); o.rotation.y = this.time * 0.15; }
   }
 
+  /** Practice starts in free fall. Skip the run across the ramp and its camera move together. */
+  private get on(): number { return this.k.practice() ? DEPARTED : this.elapsed; }
   /** Where the plane is, `on` seconds after the green light. */
   private fly(on: number, to: THREE.Vector3): THREE.Vector3 { const g = Math.max(0, on - LEAVE); return to.set(0, this.high + g * g * 3, -g * g * 13); }
   /** Who stands where in the plane, and when they start to run. You always stand in front. */
@@ -245,8 +247,8 @@ export class ChuteStage extends Stage {
     super.update(dt); this.frame = dt;
     const s = this.k.state(), C = this.k.content().chute.main, self = s.players.get(this.k.me), a = this.k.actor(this.k.me), playing = s.phase === "playing", raw = playing ? s.clock - C.wait : -1, t = this.time, F = this.k.fx, kind = kindOf(s.beat);
     if (s.beat !== this.jump) { this.jump = s.beat; this.steered = 0; this.opened.clear(); this.best = ""; this.down.clear(); for (const [id, p] of s.players) this.before.set(id, p.score); }
-    this.on = Math.abs(this.on - raw) > 0.2 ? raw : this.on + dt + (raw - this.on - dt) * 0.1; const gone = Math.max(0, this.on);
-    this.fly(this.on, this.plane.position); this.plane.position.x = Math.sin(t * 0.7) * 0.05; this.plane.position.y += Math.sin(t * 1.5) * 0.06; this.plane.rotation.set(-Math.min(0.2, Math.max(0, gone - LEAVE) * 0.14), 0, Math.sin(t * 0.9) * 0.012); this.plane.visible = gone < 3.6;
+    this.elapsed = Math.abs(this.elapsed - raw) > 0.2 ? raw : this.elapsed + dt + (raw - this.elapsed - dt) * 0.1; const gone = Math.max(0, this.on);
+    this.fly(this.on, this.plane.position); this.plane.position.x = Math.sin(t * 0.7) * 0.05; this.plane.position.y += Math.sin(t * 1.5) * 0.06; this.plane.rotation.set(-Math.min(0.2, Math.max(0, gone - LEAVE) * 0.14), 0, Math.sin(t * 0.9) * 0.012); this.plane.visible = gone < DEPARTED;
     if (this.plane.visible) { const wave = gone > 0; this.master.pose({ dt, speed: 0, aim: wave ? 0.9 : 0.15 + Math.sin(t * 0.8) * 0.12, size: 1.06, flash: 0, body: "stand" }); this.masterLimbs.fresh(); if (wave) { const w = Math.sin(t * 15) * 0.3; this.masterLimbs.arm(1, [0.9, 0.5, 0.6], [0.5 + w, 0.9, 0.7]); this.masterLimbs.nod("chest", 0.2); } else { const n = Math.max(0, -this.on), up = n < 0.5 ? 1.5 : 0.4 + 0.5 * Math.max(0, Math.cos(n * 6.283)); this.masterLimbs.arm(-1, [0.5, up, 0.5], [0.15, 1, 0.35]); this.masterLimbs.arm(1, [0.7, -0.8, 0.1], [-0.6, -0.3, 0.5]); } }
     for (const [i, o] of this.props.entries()) o.children[0].rotation.z = t * 38 + i;
     this.lamps.forEach((m, i) => m.color.set(gone > 0 ? "#5aff8a" : -this.on < 1.6 - i * 0.5 ? "#ff4a30" : "#5a2a2c"));
