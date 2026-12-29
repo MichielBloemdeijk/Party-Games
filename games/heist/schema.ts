@@ -24,6 +24,7 @@ export const Player = schema({
   bumper: t.uint8().default(0), // behind which car
   back: t.float32().default(0), lean: t.float32().default(0), // how far behind it, and to which side of the road
   belt: t.float32().default(0), // how tight you sit: 1 is just sat down, 0 is loose
+  guard: t.float32().default(0), // time left to absorb a hit on the road
   pulls: t.uint8().default(0), // at which car you pull somebody out
   row: t.uint8().default(0), // 0 has the arm of whoever is inside, 1 holds on to him, and so on
   left: t.boolean().default(false), // the cars left without you, so now you are a guard
@@ -31,6 +32,7 @@ export const Player = schema({
   whistleCd: t.float32().default(0),
   // This robbery, in thousands. The total is in `kos`.
   take: t.float32().default(0),
+  cut: t.float32().default(0), bonus: t.float32().default(0), // car share and carrying bonus at payday
   end: t.string().default(""), // seat, bumper, left or none
 }, "HeistPlayer");
 export type Player = SchemaType<typeof Player>;
@@ -57,9 +59,11 @@ export type Guard = SchemaType<typeof Guard>;
 
 export const Car = schema({
   seats: t.uint8().default(1),
+  duo: t.boolean().default(false), driver: t.string().default(""),
   keyX: t.float32().default(-1), keyY: t.float32().default(-1), hasKey: t.boolean().default(false),
   total: t.float32().default(0),
   things: t.uint8().default(0),
+  cargo: t.string().default(""), // JSON rows of [loot kind, count, value] in the trunk
   haul: t.float32().default(0), // value of the next item a thief can take
   s: t.float32().default(0), side: t.float32().default(0), // where on the road
   escaped: t.boolean().default(false), // through the roadblock
@@ -69,6 +73,8 @@ export const Car = schema({
   gap: t.float32().default(0), // how far away the police is, in the chase
 }, "HeistCar");
 export type Car = SchemaType<typeof Car>;
+/** A snapshot works for somebody who joins after the car was loaded, too. */
+export const cargoOf = (car: Car): [kind: string, count: number, value: number][] => car.cargo ? JSON.parse(car.cargo) : [];
 
 /** A traffic cone in the air, or water on the floor. */
 export const Bit = schema({ kind: t.string(), x: t.float32().default(0), y: t.float32().default(0), a: t.float32().default(0), r: t.float32().default(0.7) }, "HeistBit");
@@ -110,7 +116,7 @@ export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 
 /** One-shot effects. `id` is a player, a loot or a car, `n` a number that matters, `a` a direction. */
 export type Fx =
-  | { k: "master"; id: string; x: number; y: number; n: number; a: number }
+  | { k: "master" | "guard" | "saved"; id: string; x: number; y: number; n: number; a: number }
   | { k: "grab" | "drop" | "throw" | "catch" | "load" | "steal" | "bump" | "heave" | "honk" | "bite" | "wake" | "splash"
     | "open" | "ram" | "whistle" | "shove" | "spot" | "caught" | "free" | "wriggle" | "camera" | "phone" | "dark" | "alarm"
     | "sit" | "pull" | "kick" | "go" | "bin" | "cling" | "fall" | "cone" | "hit" | "tally" | "tick" | "smash" | "laser" | "full" | "shut" | "tug" | "prize" | "belt" | "spill" | "junk" | "ram2" | "block" | "shortcut"; id: string; x: number; y: number; n: number; a: number }

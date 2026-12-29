@@ -35,7 +35,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     medium: { name: "Medium" },
     hard: { name: "Hard", reaction: 0.22, skill: 0.95 },
   },
-  classes: { thief: { name: "Thief", about: "Carries, opens, distracts, and hopes for a seat." } },
+  classes: { thief: { name: "Thief", about: "Carries loot, opens locks and distracts guards." } },
   skins: SKINS,
   levels: {
     museum: { name: "The Museum", loot: "painting 4, vase 3, bag 2, crown 1, statue 2, bones 2, chandelier 1, cart 1", vault: "crown, duck", prize: "rex", cameras: 3, lasers: 3, wallColor: "#e6e0d2", floorColor: "#a98a63", rugColor: "#8a3a44" },
@@ -45,7 +45,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   modes: {
     evening: { name: "Three Robberies", about: "Three buildings, and new crews every time. The scores add up. About 6 minutes." },
-    job: { name: "One Robbery", about: "One building, one car, one seat too few. Two minutes.", heists: 1 },
+    job: { name: "One Robbery", about: "Two minutes to load up. Escape as a pair or fight for a seat in a larger crew.", heists: 1 },
   },
 };
 

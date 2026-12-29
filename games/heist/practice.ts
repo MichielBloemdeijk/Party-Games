@@ -3,17 +3,18 @@ import { rngFrom } from "../../core/shared/random.ts";
 import { fits, type Body } from "./body.ts";
 import { dock, type Spot } from "./place.ts";
 import { IDLE, type Command, type Fx, type HeistState, type Player } from "./schema.ts";
+import { lookout, seatsFor } from "./seats.ts";
 import { HeistSim, type Opts } from "./sim.ts";
 import type { Content } from "./spec.ts";
 
 // Practice before a match: something heavy stands on the pavement, a few steps from the car of your crew.
-// Grab it, somebody takes the other side, and together you bring it to the car. Then the alarm rings and there is one seat too few.
+// Bring it to the car together. Pairs can try both jobs on the road. Bigger crews can practise taking and keeping a seat.
 // It is the same building and the same car as in the match. See "Practice" in CONTRIBUTING.md.
 
 /** Seconds from the loot in the car to the alarm, and from your seat to the car that leaves. */
 const HUSH = 0.8, BELT = 1.3;
-/** Seconds that you see the car drive away. */
-const AWAY = 2.6;
+/** Time to practise steering or guarding, and on a second try to hold your seat. */
+const AWAY = 5, DEFEND = 4;
 /** Seconds after the alarm that the first of your crew sits, and that the last one does, once you know how it works. */
 const FIRST = 0.9, RACE = 3.6;
 /** Everybody has a seat and you do not: seconds to pull somebody out before it begins again. */
@@ -25,24 +26,27 @@ const FAR = [6.2, 6.6, 5.7, 7.2, 5.2, 4.7];
 const ASIDE = [-1.9, -1.4, -0.9, 0, 0.5];
 
 /** What you have to do now. */
-export type Step = "grab" | "carry" | "seat" | "pull";
-/** `seats` is how many your car has. There is one person more. */
-export interface Next { what: Step; x: number; y: number; near: boolean; seats: number; /** The thing you have to grab. */ id?: string }
+export type Step = "grab" | "carry" | "seat" | "pull" | "defend" | "drive" | "lookout";
+export interface Next { what: Step; x: number; y: number; near: boolean; seats: number; duo: boolean; /** The thing you have to grab. */ id?: string }
 
 export class PracticeSim extends HeistSim {
   private me = ""; private team = 1; private prop = "";
-  /** How many seats every car has. */
-  private seats: number[] = [];
+  /** Two seats can mean a pair or a crew of three. Keep the actual crew sizes. */
+  private readonly crews: number[];
   private lines = { loot: { x: 0, y: 0 }, way: { x: 1, y: 0 }, out: { x: 0, y: 1 } };
   /** You brought something to the car yourself, and after that you took a seat. */
   private brave = false; private sat = false; private got = false;
+  private retry = false; private partnerFirst = false;
   private since = 0; private hush = 0; private bell = 0; private belt = 0; private gone = 0;
   private taps = new Map<string, boolean>();
 
-  constructor(opts: Opts & { seats: number[] }) { super(opts); this.seats = opts.seats; }
+  constructor(opts: Opts & { crews: number[] }) { super(opts); this.crews = opts.crews; }
 
   begin(me: string, team: number): void {
     this.me = me; this.team = team; this.brave = this.sat = false;
+    this.retry = this.got;
+    this.partnerFirst = this.retry && !this.partnerFirst;
+    this.state.botMode = "still";
     this.since = this.hush = this.bell = this.belt = this.gone = 0;
     this.taps.clear();
     this.startMatch();
@@ -58,11 +62,16 @@ export class PracticeSim extends HeistSim {
 
   /** What to do now, where that is, and whether the button does it from here. */
   get todo(): Next | null {
-    const seats = this.car.seats, p = this.you, c = this.ground.place.cars[this.team - 1], l = this.state.loot.get(this.prop);
-    if (this.stage === "quiet") return p.hold ? { what: "carry", x: c.x, y: c.y, near: false, seats } : l ? { what: "grab", x: l.x, y: l.y, near: this.offer(this.me, p).what === "grab", seats, id: this.prop } : null;
-    if (this.stage !== "alarm" || p.seat) return null;
+    const p = this.you, ride = this.state.cars[(p.seat || this.team) - 1], { seats, duo } = ride, c = this.ground.place.cars[this.team - 1], l = this.state.loot.get(this.prop);
+    if (this.stage === "quiet") return p.hold ? { what: "carry", x: c.x, y: c.y, near: false, seats, duo } : l ? { what: "grab", x: l.x, y: l.y, near: this.offer(this.me, p).what === "grab", seats, duo, id: this.prop } : null;
+    if (this.stage === "chase" && p.seat && !ride.escaped) {
+      const partner = lookout(ride, this.me);
+      return { what: partner ? "lookout" : "drive", x: p.x, y: p.y, near: partner, seats, duo };
+    }
+    if (this.stage !== "alarm") return null;
+    if (p.seat) return this.contest && !this.free() ? { what: "defend", x: c.x, y: c.y, near: true, seats, duo } : null;
     const what = this.offer(this.me, p).what;
-    return { what: this.free() > 0 ? "seat" : "pull", x: c.x, y: c.y, near: what === "sit" || what === "pull", seats };
+    return { what: this.free() > 0 ? "seat" : "pull", x: c.x, y: c.y, near: what === "sit" || what === "pull", seats, duo };
   }
 
   protected override deal(playing: [string, Player][]): void { for (const [, p] of playing) p.team = this.team; }
@@ -92,7 +101,10 @@ export class PracticeSim extends HeistSim {
     // Next to the car of somebody else you would not know which one is yours.
     return g.place.cars.every((_, i) => i === this.team - 1 || g.gap(i, at.x, at.y) > 2.5);
   }
-  private sizes(): void { this.state.cars.forEach((c, i) => { c.seats = this.seats[i] ?? 1; }); }
+  private get contest(): boolean { return this.retry && this.crews[this.team - 1] > 2; }
+  private sizes(): void {
+    this.state.cars.forEach((c, i) => { c.duo = this.crews[i] === 2; c.seats = seatsFor(this.crews[i]); });
+  }
 
   override spawn(id: string): void {
     super.spawn(id);
@@ -112,12 +124,16 @@ export class PracticeSim extends HeistSim {
     super.stow(car, id);
     if (this.me && id === this.prop) this.hush = HUSH;
   }
-  override alarm(): void { super.alarm(); this.sizes(); this.bell = 0; }
+  override alarm(): void {
+    super.alarm(); this.sizes(); this.bell = 0;
+    // Let the player drive first. On the next try the partner takes the wheel.
+    if (this.car.duo && this.partnerFirst) this.getaway.sit(...this.mates[0], this.team);
+  }
 
   override tick(dt: number): void {
     this.since += dt;
     const on = this.me && this.state.phase === "playing";
-    if (on && this.since > LOOK) for (const [i, [id, p]] of this.mates.entries()) this.apply(id, this.think(i, id, p), dt);
+    if (on && this.since > LOOK && this.stage !== "chase") for (const [i, [id, p]] of this.mates.entries()) this.apply(id, this.think(i, id, p), dt);
     super.tick(dt);
     if (!on) return;
     if (this.hush > 0 && (this.hush -= dt) <= 0 && this.stage === "quiet") this.alarm();
@@ -125,7 +141,11 @@ export class PracticeSim extends HeistSim {
       this.bell += dt;
       if (this.you.seat && this.brave) this.sat = true;
       this.belt = this.you.seat ? this.belt + dt : 0;
-      if (this.belt > BELT && (!this.free() || this.belt > BELT * 4)) { this.state.stage = "chase"; this.state.clock = this.mode.chase; this.getaway.go(); }
+      // The helper may be far away, or you may have taken a rival’s car. Keep the lesson moving.
+      if (this.belt > (this.contest ? DEFEND : BELT) && (!this.free() || this.belt > BELT * 4)) {
+        this.state.stage = "chase"; this.state.clock = this.mode.chase; this.getaway.go();
+        if (this.car.duo) this.state.botMode = "wander";
+      }
     } else if (this.stage === "chase") this.gone += dt;
   }
   /** Your crew helps with what you do, and never does it for you. */
@@ -141,9 +161,18 @@ export class PracticeSim extends HeistSim {
       return cmd;
     }
     if (this.stage !== "alarm" || p.seat) return cmd;
-    // One seat is yours, for as long as you need. When you know how it works, it is for whoever is first.
-    const spare = this.mates.filter(([, q]) => q.seat).length < this.car.seats - 1, when = i === this.mates.length - 1 && this.mates.length > 1 ? FIRST : FIRST + i * 0.5, late = this.got && this.bell > RACE;
-    if ((spare && this.bell > when) || late) { if (this.offer(id, p).what === "sit") cmd.a = tap(true); else { go(c.x, c.y, 0.2); tap(false); } }
+    if (this.car.duo) {
+      if (this.you.seat) { if (this.offer(id, p).what === "sit") cmd.a = tap(true); else go(c.x, c.y, 0.2); }
+      return cmd;
+    }
+    // Give the player time to learn before adding a rival. They now have a chance to defend a seat, too.
+    if (this.contest && this.you.seat && !this.free()) {
+      if (this.offer(id, p).what === "pull") cmd.a = this.belt > BELT;
+      else go(c.x, c.y, 0.2);
+      return cmd;
+    }
+    const spare = this.mates.filter(([, q]) => q.seat).length < this.car.seats - 1, when = i === this.mates.length - 1 && this.mates.length > 1 ? FIRST : FIRST + i * 0.5;
+    if ((spare && this.bell > when) || (this.contest && this.bell > RACE)) { if (this.offer(id, p).what === "sit") cmd.a = tap(true); else { go(c.x, c.y, 0.2); tap(false); } }
     // Whoever has no seat comes running, and is too late.
     else if (this.you.seat) { const at = dock(c, i ? 0.6 : -0.6); go(at.x, at.y, 0.3); }
     return cmd;
@@ -152,8 +181,11 @@ export class PracticeSim extends HeistSim {
 
 /** Practice of the match that `live` is about to be. It never touches that. */
 export function lessonOf(live: HeistState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
-  const { name, skin, color, team } = live.players.get(me)!, copy = structuredClone(content), { mode, level, place } = live, seats = [...live.cars].map((c) => Math.max(1, Math.min(3, c.seats))), mine = Math.max(1, Math.min(seats.length, team));
+  const { name, skin, color, team } = live.players.get(me)!, copy = structuredClone(content), { mode, level, place } = live;
+  const crews = [...live.cars].map((_, i) => Math.max(1, [...live.players.values()].filter((p) => p.inGame && p.team === i + 1).length));
+  // The key spots belong to the cars, not the building plan. Reuse the positions, never the collected flags.
   const keys = [...live.cars].map(({ keyX, keyY }) => ({ keyX, keyY }));
+  const mine = Math.max(1, Math.min(crews.length, team));
   // Only you decide when something happens.
   Object.assign(copy.modes[mode], { countdown: 0, quiet: 600, getaway: 300, chase: Math.max(8, copy.modes[mode].chase), timeLimit: 0 });
   Object.assign(copy.world.main, { slowAt: 0, bumpers: 0 });
@@ -161,13 +193,13 @@ export function lessonOf(live: HeistState, content: Content, me: string, show: (
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
       rng = rngFrom(42);
-      const sim = used ?? new PracticeSim({ content: copy, rng: () => rng(), emit, place, seats });
+      const sim = used ?? new PracticeSim({ content: copy, rng: () => rng(), emit, place, crews });
       if (!used) {
         sim.toLobby();
         sim.state.mode = mode; sim.state.level = level; sim.state.botMode = "still";
         sim.addPlayer(me, name); sim.setProfile(me, { skin, color, team });
-        // Your crew, which is always one more than there are seats.
-        sim.setBots(seats[mine - 1] ?? 1); sim.setBotLevel("easy");
+        // Even a solo player needs a partner for the piano.
+        sim.setBots(Math.max(1, crews[mine - 1] - 1)); sim.setBotLevel("easy");
       }
       sim.begin(me, mine);
       sim.state.cars.forEach((car, i) => Object.assign(car, keys[i]));

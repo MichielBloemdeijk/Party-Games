@@ -1,6 +1,6 @@
 # Two Seats
 
-A heist for an evening with friends. Small crews rob the same building at the same time, and every getaway car has one seat less than its crew. For 2 to 12 people and bots, best with 6 to 12.
+Rob the building, load up a getaway car and outrun the police. Two friends get a car to themselves, even with bot opponents. Crews of three or more fight for the last seat. For 2 to 12 people and bots.
 
 ## Watching on TV
 
@@ -8,29 +8,29 @@ Open `/heist?watch` on a shared screen. The board shows the loot in each car in 
 
 ## Playing
 
-One stick and three buttons. The big button does whatever the screen says: grab, let go, open, get in, pull out, and so on.
+Follow the action labels as they change. On a phone, steer with your left thumb and tap the labelled buttons on the right. On a controller, move with the left stick and use the bottom, right and left face buttons in the same order as Space, Shift and Q.
 
-| | Move | Do it | Dash, throw or heave | Whistle |
-|---|---|---|---|---|
-| Phone | Left thumb, anywhere on the left | Big button | Second button | Small button |
-| Computer | WASD or the arrows | Space, E or click | Shift or right click | Q |
-| Controller | Left stick | Lowest button | Right button | Left button |
+| Situation | Space or left click | Shift or right click | Q |
+|---|---|---|---|
+| Inside the building | Grab, let go or open | Dash or throw | Whistle for help |
+| At a car during the alarm | Get in, or hold to pull someone out | Dash | Whistle |
+| Seated before departure | Honk in a pair, hold to brace in a larger crew | Kick attackers in a larger crew | Get out |
+| Lookout in a pair | Throw junk at police | Guard the loot against one hit | Honk |
+| Driver or larger crew on the road | Throw if there is no lookout | Kick off bumper riders | Honk |
+| On foot during the chase | Throw cones or grab the back of a car | Dash | Take a shortcut when available |
+| On the bumper | Brace against one hit | | |
 
-T console, H how to play, Esc menu.
+Walk and steer with WASD or the arrows. E also works for Space. Open Help with H, the menu with Esc and the console with T.
 
-**Practice.** Before the first match a piano stands on the road, a few steps from your own car. Grab it, somebody of your crew takes the other side, and you bring it to the car together. Then the alarm rings: get in, because there is one seat too few. The car leaves, somebody stays behind, and it begins again. From then on the others race you for the last seat, and you can pull somebody out. A balloon says what comes next and with which button. It takes a minute at most, nothing of it counts, and it is the same for both modes.
+**Practice.** Carry a piano to the car with a partner. Pairs take turns trying each job. Bigger crews can practise getting in, pulling someone out and defending a seat. Ready up to skip once everyone is ready.
 
-**Quiet, one minute.** Until the alarm, everybody carries whatever they can to the car in the colour of their crew. Loot goes in by itself once it is close. Too much noise brings the alarm early, and the bar with the bell below the clock shows how close that is. The star marks the prize: the one big thing that every crew wants. It stands about as far from every car.
+**Loot and keys.** Walk over the floating gold key to give your whole crew access to every locked door, including the vault. Tap **Unlock** at the door. You can still pick locks without it. Tap the map or press M to follow the route. Bring loot close to your car to load it automatically. Tap a car total or press I to check its contents. Noise fills the bell meter and can bring the alarm forward.
 
-**Alarm, about half a minute.** The guards run and the cars wait. The alarm sets the seat count for each crew. There is one seat too few, but always at least one. If people joined late, extra passengers can sit along the sides at the back. Any car will do. Once every seat is taken, only 13 seconds are left.
+**Pairs.** Both seats are reserved. First in drives and steers around bins. Second in throws junk at the police and times **Guard** to prevent a spill. Get out and back in during the alarm to swap jobs. When everyone has boarded the countdown drops to three seconds. If you miss the car, use **Shortcut** when it lights up and hold **Climb in** as the car passes to take your seat.
 
-- **Pull out.** Press fast to pull somebody out of a full car. It is quicker together.
-- **Hold tight.** Whoever is pulled presses fast to stay in. From a seat you can also kick everybody away.
-- **Belts.** A belt gets looser all the time, so sitting down early is risky. Whoever still brings loot during the alarm gets a tight one.
+**Larger crews.** One person starts without a seat. Board any unreserved car. At a full car hold **Pull** until the meter fills. Other pullers speed it up. Inside, hold **Brace** to resist and press **Kick** to knock attackers away. Belts loosen over time. Load loot during the alarm to earn a tighter belt. The last contested moments run in slow motion.
 
-The last moment goes in slow motion, the doors slam shut, and everybody sees who was left behind.
-
-**The cars leave.** They drive around the building with the police behind them. From a seat you steer around the bins and throw things at the police. Everyone steering shares the wheel. The arrows on the phone stick turn with the road. When the police gets you, loot falls out. Whoever has no seat can hold on to a bumper, or stays behind, throws traffic cones and picks up what falls on the road. When the road is empty, the whistle turns into **Shortcut** (Q). Use it once to cut ahead of the richest car still in town. You can try for the bumper or throw a cone. Once your car jumps the roadblock, even people on the bumper are safe. The cars meet on the bridge. A car without anybody in it stays, with all its loot.
+**The chase.** Everyone seated in a larger crew can steer. Anyone left behind can grab a bumper, lean away from bins, time a brace against a kick, throw cones or pick up fallen loot. Use **Shortcut** once to get ahead of your pair’s car or the richest car still in town. Crossing the roadblock secures your escape. Empty cars stay behind with their loot.
 
 **The money.** What is in a car is shared by its crew. A seat pays the full part, a bumper 60% and staying behind 30%. Whoever carried something gets half of its value on top when that car gets away, and 40% of that when left behind. Your own money adds up over the robberies, and the richest thief wins. Ties go to the biggest take in the last robbery, then a seat, then a bumper, then the fewest arrests.
 
@@ -41,11 +41,9 @@ The last moment goes in slow motion, the doors slam shut, and everybody sees who
 
 **Finding a route.** Walk straight through the entrance in front of your car for a first pickup. Every crew has a clear path back out. The open halls connect the street doors, so you can go around a guard. Look for an unlocked way through before picking a lock for a shortcut.
 
-**Master key.** Tap the map or press M to follow the route. Walk over the floating gold key to give your crew access to every locked door, including the vault. Tap **Unlock** at the door. You can still pick locks without the key. Carrying loot or hearing the alarm switches the route back to your car.
-
 ### Things to do
 
-Nobody has a fixed role, so a crew can split up as it likes.
+Before boarding, anyone can take any job in the building.
 
 - **Carry.** Big things take two or three people. One can drag them, very slowly. Everybody who holds on pulls in their own direction, also people of another crew. With as many hands as the others, it goes into your car.
 - **Open.** Picking a lock is quiet, and faster together. Three dashes are quicker and loud. The vault takes longest.
@@ -81,11 +79,11 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | Path | What it does |
 |---|---|
 | `place.ts` | Makes a building: rooms, doors, loot, guards, the road and the cars. Out of several tries it keeps the one where every crew is about as close to the loot |
-| `keys.ts`, `client/keys.ts`, `client/route.ts` | Crew key placement, the gold key stand and live floor plan |
 | `ground.ts` | What is in the way right now, what can be seen from where, and the way to somewhere |
 | `body.ts` | Big things that turn, slide and bump, and where the people around them stand |
 | `move.ts` | Walking and dashing, the same on the server and in the browser |
 | `guards.ts` | Guards, cameras and lasers: seeing, hearing, chasing |
+| `keys.ts`, `seats.ts` | Where the crew keys go and who can board each car |
 | `getaway.ts` | Seats, pulling and kicking, the drive with bins and police, bumpers and traffic cones |
 | `sim.ts` | The rest of the rules: carrying, tasks, the stages and the money |
 | `practice.ts` | Practice before the first match |
@@ -103,6 +101,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/glow.ts` | The light. For each building it works out once where the light of every lamp comes, as a small picture that all materials read. The alarm and the police come on top of that |
 | `client/things.ts`, `client/cars.ts` | Loot and cars |
 | `client/beams.ts` | Torches, lasers, smoke, water and glitter |
+| `client/keys.ts`, `client/route.ts`, `client/ride.ts` | Key stands, the floor plan, car contents and driver, lookout and seat prompts |
 | `client/hud.ts` | What this game adds to the shared screen: cars with seats, prices, noise, and who was left behind |
 
 **Why are all doors two squares wide?** Everything walks over the corners between the squares. A way that is free there always has room for a piano, so nothing that can be taken gets stuck, and the bots need only one map.
