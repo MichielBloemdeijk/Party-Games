@@ -28,7 +28,12 @@ export async function joinToWatch(game: string): Promise<Room> {
       if (round) room.onMessage("over", () => { over = true; roundOver(); });
       room.onLeave(() => {
         if (over) return;
-        if (!document.body.classList.contains("on-air")) document.body.append(el("div", { className: "notice", role: "status" }, "Reconnecting…"));
+        if (!document.body.classList.contains("on-air")) {
+          // The parent will load the round again. Stop its sound, camera and second reconnect screen.
+          document.getElementById("round")?.remove();
+          document.body.append(el("div", { className: "notice tv-wait", role: "status" },
+            el("strong", {}, GAMES[roomOf(game)].name), el("span", {}, "Reconnecting…")));
+        }
         const back = setInterval(async () => { if ((await overview())?.games[roomOf(game)]) { clearInterval(back); location.reload(); } }, 1000);
       });
       $("banner").textContent = "";
