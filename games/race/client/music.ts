@@ -26,16 +26,7 @@ const WAYS: Record<string, Way> = {
   harbour: { key: 45, scale: "minor", roots: [0, 5, 2, 6, 0, 5, 3, 4], swing: 0.5 },
   snow: { key: 48, scale: "lydian", roots: [0, 1, 5, 4, 0, 1, 2, 4], swing: 0.5 },
   jungle: { key: 41, scale: "mixolydian", roots: [0, 6, 3, 0, 0, 6, 3, 4], swing: 0.62 },
-  deep: { key: 38, scale: "dorian", roots: [0, 3, 0, 6, 0, 3, 2, 6], swing: 0.5 },
-  volcano: { key: 38, scale: "phrygian", roots: [0, 1, 0, 6, 0, 1, 5, 6], swing: 0.5 },
-  aisle: { key: 47, scale: "major", roots: [0, 5, 1, 4, 0, 5, 1, 4], swing: 0.56 },
-  house: { key: 43, scale: "dorian", roots: [0, 0, 6, 3, 0, 0, 2, 3], swing: 0.5 },
-  bath: { key: 44, scale: "major", roots: [0, 2, 3, 4, 0, 2, 3, 0], swing: 0.62 },
-  nap: { key: 45, scale: "minor", roots: [0, 3, 5, 4, 0, 3, 6, 4], swing: 0.56 },
-  funfair: { key: 43, scale: "major", roots: [0, 5, 3, 4, 0, 5, 1, 4], swing: 0.6 },
-  popup: { key: 48, scale: "major", roots: [0, 3, 4, 0, 5, 3, 4, 4], swing: 0.6 },
-  soup: { key: 39, scale: "minor", roots: [0, 5, 0, 4, 0, 5, 3, 4], swing: 0.66 },
-  moon: { key: 37, scale: "minor", roots: [0, 5, 2, 6, 3, 5, 6, 4], swing: 0.5 },
+  volcano: { key: 42, scale: "phrygian", roots: [0, 5, 1, 6, 0, 1, 5, 2], swing: 0.5 },
 };
 
 // Eight bars of eight eighths. A digit is a step of the scale, a point holds what sounds, and a line is silence.
