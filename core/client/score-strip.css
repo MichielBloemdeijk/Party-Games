@@ -28,7 +28,7 @@
 .tv-picks button { min-height: 42px; background: #ffffff10; text-align: left; border: 0; border-left: .4em solid var(--who); padding: .5em; overflow-wrap: anywhere; }
 .tv-picks button[aria-pressed=true], .tv-picks button:hover { color: var(--ink); background: var(--cream); }
 .tv-call { bottom: 13%; left: 50%; text-align: center; color: var(--ink); background: var(--sun); padding: .45em .95em; transform: translateX(-50%) rotate(-2deg); }
-.tv-wait { display: none; }
+.tv-wait, .holding.standby .tv-program, .holding.standby .tv-board { display: none; }
 .holding .tv-wait { display: grid; align-content: center; justify-items: center; text-align: center; gap: .5em; position: absolute; inset: 0; background: linear-gradient(160deg,#17133555,#160b3cfa 93%), var(--still) center / cover, var(--ink); }
 .tv-wait strong { font-size: clamp(26px,5vw,110px); text-shadow: 0 .1em 0 var(--ink), 0 0 .35em #110c30; max-width: 90vw; }
 .tv-wait span { color: var(--sun); text-shadow: 0 .1em .33em var(--ink); max-width: 80vw; }

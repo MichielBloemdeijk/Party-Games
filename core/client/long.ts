@@ -3,6 +3,7 @@ import { ROUND_OVER } from "../shared/round.ts";
 import type { Trip } from "../shared/trip.ts";
 import { $, el } from "./dom.ts";
 import { GAMES, overview } from "./games.ts";
+import { joinInTime, roundGone } from "./join.ts";
 import { roomOf, roundOver } from "./session.ts";
 
 // For the pages of long games, which play rounds of other games and can be shown on a big screen.
@@ -15,19 +16,20 @@ export async function joinToWatch(game: string): Promise<Room> {
   for (;;) {
     try {
       const display = { uid: "", watch: true };
-      const room = await (round ? client.joinById(round, display) : client.join(roomOf(game), display));
+      const room = await joinInTime(round ? client.joinById(round, display) : client.join(roomOf(game), display));
       room.reconnection.enabled = false;
       room.onMessage("*", () => {});
       let over = false;
       if (round) room.onMessage("over", () => { over = true; roundOver(); });
       room.onLeave(() => {
         if (over) return;
+        if (!document.body.classList.contains("on-air")) document.body.append(el("div", { className: "notice", role: "status" }, "Reconnecting…"));
         const back = setInterval(async () => { if ((await overview())?.games[roomOf(game)]) { clearInterval(back); location.reload(); } }, 1000);
       });
       $("banner").textContent = "";
       return room;
     } catch (e) {
-      if (round && /not found|locked|expired/i.test(String(e))) {
+      if (round && roundGone(e)) {
         if (parent !== window) roundOver();
         else $("banner").textContent = "This round is over";
         return new Promise(() => {});

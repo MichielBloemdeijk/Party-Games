@@ -31,14 +31,15 @@ export class ScoreStrip {
     this.slate.style.setProperty("--still", 'url("' + game.image + '")');
     this.wait("Joining…");
     this.follow.onclick = () => this.expand(!!this.choices.hidden);
-    addEventListener("keydown", e => { if (e.key === "Escape" && !this.choices.hidden) { this.expand(false); this.follow.focus(); } });
+    addEventListener("keydown", e => { if (e.key === "Escape" && !this.choices.hidden) { e.preventDefault(); this.expand(false); this.follow.focus(); } });
     document.addEventListener("pointerdown", e => { if (e.target !== this.follow && !this.choices.contains(e.target as Node)) this.expand(false); });
   }
   private expand(on: boolean) {
     this.choices.hidden = !on;
     this.follow.ariaExpanded = String(on);
   }
-  wait(message: string) {
+  wait(message: string, scores = false) {
+    this.root.classList.toggle("standby", !scores);
     this.root.classList.add("holding"); this.follow.hidden = true;
     if (this.showing === message) return;
     this.showing = message; this.flash.hidden = true;
@@ -67,7 +68,7 @@ export class ScoreStrip {
     setText(this.status, status);
     this.status.classList.toggle("closing", play && (remaining !== undefined || !!mode?.timeLimit) && left <= 10);
     setText(this.caption, end && state.winner ? state.winner : caption || "");
-    if (wait) this.wait(wait);
+    if (wait) this.wait(wait, play && list.length > 0);
     else {
       this.showing = ""; this.root.classList.remove("holding");
       this.follow.hidden = !track || list.length < 2;
