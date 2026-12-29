@@ -69,7 +69,9 @@ export function sense(sim: PaintSim, id: string, p: Player, s: Senses, B: Entry<
     if (now >= c.next) {
       const step = 0.1, tall = who ? tallness(who) : HELI_TALL, top = who ? eyeOf(who) : o, off = offCentre(sim, from, o.x, o.y), d = Math.hypot(o.x - from.x, o.y - from.y);
       c.next = now + step;
-      const body = off < 1 && sim.clear(eye.x, eye.y, eye.z, o.x, o.y, o.z + tall * 0.5), head = off < 1 && (body || sim.clear(eye.x, eye.y, eye.z, top.x, top.y, o.z + tall * 0.88));
+      // Behind a face full of paint you see nothing, and a barrel that stands still is a barrel, unless you just saw who climbed in.
+      const fooled = p.blind > 0 || (!!who && who.barrel > 0 && !c.seen && Math.hypot(who.mx, who.my) < 0.5 && d > 2.5 && now - c.at > 1);
+      const body = !fooled && off < 1 && sim.clear(eye.x, eye.y, eye.z, o.x, o.y, o.z + tall * 0.5), head = !fooled && off < 1 && (body || sim.clear(eye.x, eye.y, eye.z, top.x, top.y, o.z + tall * 0.88));
       c.line = head;
       c.onlyHead = head && !body;
       if (head) {
