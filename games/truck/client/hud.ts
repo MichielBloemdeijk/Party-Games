@@ -115,7 +115,7 @@ export class Hud {
     ];
     this.heads.clear();
     for (const [id, p] of state.players) if (p.inGame) { const s = pos(id, p), at = view.screen(s.x, s.y, 5.4); if (at && at.far < 150) this.heads.set(id, at); }
-    this.card ??= { name: "Mind the Giraffe", icon: TRUCK, goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
+    this.card ??= { name: "Mind the Giraffe", icon: TRUCK, goal: "Haul it. Park it backwards!", tip: "Hitch a load and follow the arrows.", about: "", demo: "haul", colors: ["#e0703a", "#4a2450", "#ffd34d"] };
     this.card.about = `Hitch a load, bring it home in one piece, and back it into a bay. A perfect parking pays ${W.perfect} times as much. Most money wins.`;
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, heads: this.heads, actions, clock: drive ? state.clock : null, line: drive && !lesson ? this.line(state, self, C, view.backing >= 0, touch) : "",
@@ -131,12 +131,12 @@ export class Hud {
     this.parking(self, t, drive, W, bonusOf(state.weather, mode));
     this.warn(state, content, self, t, me, drive, can, dt);
     this.learned = this.step === "done" ? this.learned + dt : 0;
-    const teach = this.step && lesson && this.learned < 5 ? this.teach(this.step, C, t, touch) : "";
+    const teach = this.step && lesson && (!this.learned || (this.learned > 2.2 && this.learned < 6)) ? this.teach(this.step, C, t, touch) : "";
     this.chip.hidden = !teach; if (teach && this.chip.textContent !== teach) { this.chip.textContent = teach; this.chip.classList.remove("new"); void this.chip.offsetWidth; this.chip.classList.add("new"); }
     // The keys stand in that corner at the very start.
     this.map.root.hidden = !drive || (this.since < 4 && !touch && state.shift === 1 && !lesson);
     if (drive) this.map.update(C, level, state, me, pos, goal, t ? yardColor(t.to) : "", dt);
-    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.learned > 5) && (state.shift === 1 || this.since > 1.5), touch, dt);
+    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.learned > 6) && (state.shift === 1 || this.since > 1.5), touch, dt);
     document.body.classList.toggle("tk-picking", this.signs.row);
     this.stop.update(state, content, self, live && state.stage === "rest", sky[state.next]);
     this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at; if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
