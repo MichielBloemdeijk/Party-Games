@@ -61,6 +61,29 @@ describe.concurrent("a match that others can join", () => {
     } finally { await guest.close(); await host.close(); }
   }, 180_000);
 
+  inOrder("a host can put two different Splat rounds on a tournament playlist from a phone", async ({ expect }) => {
+    const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    try {
+      const { page, errors } = await visit(device, url + "/party?as=planner");
+      const tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
+      await tap("Tournament");
+      await page.getByLabel("Find a game").fill("Capture the Flag");
+      await tap("Add Splat"); await tap("Capture the Flag"); await tap("Map"); await tap("Dry Crossing");
+      await tap("Rules"); await tap("1:30"); await tap("Add round");
+      await page.getByLabel("Find a game").fill("Splat");
+      await tap("Add Splat"); await tap("Gun Game"); await tap("Map"); await tap("Main Street");
+      await tap("Add round"); await tap("Playlist");
+      await tap("Edit Splat, row 2"); await tap("Rules"); await tap("1:00"); await tap("Save changes");
+      const row = (n: number) => page.locator(".round-name").nth(n).innerText();
+      await expect.poll(() => row(1)).toMatch(/Gun Game\s+Main Street · 1:00/i);
+      expect(await row(0)).toMatch(/Capture the Flag\s+Dry Crossing · 1:30/i);
+      await page.screenshot({ path: "test-results/tournament-playlist.png" });
+      await tap("Remove Splat, row 2"); await tap("Remove Splat, row 1"); await tap("Back to Party");
+      await page.locator("dialog.tourney").waitFor({ state: "hidden" });
+      expect(errors).toEqual([]);
+    } finally { await device.close(); }
+  }, 90_000);
+
   inOrder("the round of a party fills the screen, and its vote has a picture and a line for every game", async ({ expect }) => {
     const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } });
     try {

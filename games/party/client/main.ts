@@ -21,6 +21,7 @@ import { LAWS } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
 import type { Fx, Guest, Order, PartyState, Seen, Stage as Part } from "../schema.ts";
 import { worth, type Content } from "../spec.ts";
+import { ticket } from "./round-picker.ts";
 import { teamScores, TournamentEditor, watchSetup } from "./tournament.ts";
 import { drawWheel } from "./wheel.ts";
 import { Prizes } from "./prizes.ts";
@@ -154,7 +155,7 @@ function build(): void {
     const chosen = s.here.filter((id) => id in s.votes).length;
     const hint = !mine() ? "Everybody is voting" : s.votes[me] === undefined ? "Tap a game to add a ticket" : `${chosen} of ${s.here.length} voted`;
     if (s.tournament) {
-      top(title(gameName(s.options[0])), el("p", {}, clock, "Time for a law"));
+      top(title(ticket(s.tournament.games[s.round - 1]).title), el("p", {}, clock, "Time for a law"));
       cards.replaceChildren();
     } else {
       top(title(s.times > 1 ? `Final · ×${s.times} points` : "Pick a game"), el("p", {}, clock, hint));
@@ -176,12 +177,12 @@ function build(): void {
     if (fresh) spin = drawWheel(s, cards);
   }
   if (part === "play") {
-    top(title(gameName(s.trip?.game ?? "")), el("p", {}, watch ? "Round in progress" : s.invited.includes(me) ? "Waiting for the others" : "You join next round"));
+    top(title(s.tournament ? ticket(s.tournament.games[s.round - 1]).title : gameName(s.trip?.game ?? "")), el("p", {}, watch ? "Round in progress" : s.invited.includes(me) ? "Waiting for the others" : "You join next round"));
     cards.replaceChildren();
   }
   if (part === "points") {
     const best = s.order.filter((id) => s.guests[id].place === 1), g = mine();
-    const played = gameName(s.options[s.won] ?? "");
+    const played = s.tournament ? ticket(s.tournament.games[s.round - 1]).title : gameName(s.options[s.won] ?? "");
     const winners = best.length > 2 ? `${best.length} players` : best.map((id) => id === me ? "You" : s.guests[id].name).join(" and ");
     top(title(!best.length ? "Nobody won" : best.length > 1 ? `${winners} share first place!` : `${winners} won${s.dice ? "" : ` ${played}`}!`), s.dice ? el("p", {}, "That game did not answer, so luck decided") : "");
     // Whoever was last gets more for the same place, so everybody has to see why.
@@ -189,7 +190,7 @@ function build(): void {
     // Everybody's place in the round, with what it is worth. The points fly from here to the pillars.
     cards.replaceChildren(...Object.keys(s.guests).filter((id) => s.guests[id].place).sort((a, b) => s.guests[a].place - s.guests[b].place).map((id) => { const e = el("div", { className: `payer${id === me ? " me" : ""}` }, el("b", {}, String(s.guests[id].place)), mug(id), el("i", {}, `+${id === bonus ? Math.round(s.guests[id].gain / s.boost!.times) : s.guests[id].gain}`)); if (id === bonus) e.append(el("em", { className: "stamp" }, `×${s.boost!.times} comeback`)); e.dataset.id = id; e.style.setProperty("--c", color(s.guests[id])); return e; }));
     const next = s.tournament?.games[s.round];
-    if (counting && (next || !s.tournament?.teams)) dock.append(el("p", { className: "close" }, next ? `Next · ${gameName(next)}` : close()));
+    if (counting && (next || !s.tournament?.teams)) dock.append(el("p", { className: "close" }, next ? `Next · ${ticket(next).title}` : close()));
     const people = s.here.filter((id) => !s.guests[id].bot), ready = people.filter((id) => s.go.includes(id)).length, all = people.length;
     if (g) dock.append(el("button", { className: "big", disabled: s.go.includes(me), onclick: () => { chime(true); send({ k: "go" }); } }, s.go.includes(me) ? "Ready" : s.round >= s.rounds ? "To the prizes" : "Go on", el("small", {}, all > 1 ? `${ready} of ${all}` : clock)));
   }
@@ -226,11 +227,12 @@ function behind(): HTMLElement[] {
 /** After the wheel: what everybody is about to play. */
 function reveal(): void {
   const s = seen!, game = s.options[s.won], [a, b, c] = worths();
+  const chosen = s.tournament && ticket(s.tournament.games[s.round - 1], s.trip?.seconds);
   top();
   $("cards").className = "reveal";
   $("cards").replaceChildren(el("div", { className: "bill" },
     el("div", { className: "badge" }, el("i", { className: "burst" }), gameIcon(game)),
-    el("div", {}, el("small", {}, s.round >= s.rounds && s.rounds > 1 ? s.trip?.stake?.title ?? "" : "Next up"), el("h1", {}, gameName(game)), el("p", {}, gameAbout(game)), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, `×${s.times} final`)] : [])), ...behind(),
+    el("div", {}, el("small", {}, s.round >= s.rounds && s.rounds > 1 ? s.trip?.stake?.title ?? "" : "Next up"), el("h1", {}, chosen?.title ?? gameName(game)), el("p", {}, chosen?.about ?? gameAbout(game)), ...(chosen?.details ? [el("p", { className: "pick-detail" }, chosen.details)] : []), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, `×${s.times} final`)] : [])), ...behind(),
       ...(s.law ? [lawCard(s.law, { extra: mug(s.writer), over: [`“${s.title}”, by ${s.writer === me ? "you" : s.guests[s.writer]?.name ?? "nobody"}`] })] : s.writer ? [el("p", {}, "No laws in this game")] : []))));
 }
 
@@ -395,7 +397,7 @@ function frame(at: number): void {
     // The card of the game itself says all this again, so it only comes up for whoever still has to wait.
     if (since > content!.world.main.draw + 0.4) shown = true;
   }
-  if (!seen && watch && !watchSetup(state, $("top"), $("cards"))) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
+  if (!seen && watch && !watchSetup(state, $("top"), $("cards"), content!.world.main.round)) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
   // ---- the stage
   if (part === "points") { pay(); leads(); }
   if (prizes.on) {

@@ -26,13 +26,15 @@ Tap the menu button between rounds to open the menu. The host can choose **Start
 
 In the Party lobby, the host can choose **Tournament**. Everyone sees the playlist as it takes shape. The screen at `/party?watch` follows along without taking a seat.
 
-1. **Games.** Tap games in the order you want to play. Tap again for a repeat. Search by name or filter by length. The playlist can hold up to 40 rounds. Use the arrows to move a game and × to remove it. On a phone, open **List** for the order.
+1. **Games.** Search for a game or mode, or filter by length. Pick a mode, map and time limit where the game offers them. Tap **Add round**. Simple games go straight onto the list. Tap **Edit** to change one round or turn its law off. Use the arrows to move a game and × to remove it. On a phone, open **List** for the order. The playlist holds up to 40 rounds.
 2. **Veto.** Everybody has one veto. It skips every copy of that game. Tap a different game to move your veto, or **Undo** to take it back. A person who leaves the lobby takes their veto with them. If all games are out, add a game or take back a veto.
 3. **Teams.** Play solo or make two to six teams. The host can add bots, change each player’s team or tap **Balance** to divide everyone up again. Every team needs at least one player.
-4. **Presets.** Give the playlist a name and tap **Save**. This server keeps up to twelve presets, including team assignments. Players who join the lobby after you load a preset get their saved team. Vetoes belong to this lobby. Games that are missing or excluded on the server stay in the preset and are skipped when you play.
+4. **Presets.** Give the playlist a name and tap **Save**. This server keeps up to twelve presets, including each round's settings and team assignments. Older presets use the original defaults. Players who join the lobby after you load a preset get their saved team. Vetoes belong to this lobby. An unavailable game, mode or map stays in the preset. The round is skipped until you can play it or edit it.
 5. **Start tournament.** The games play in order, without a vote or a wheel. From the second round on, the last player on the trailing team can choose a law in games that allow one. The final counts double when there is more than one game.
 
-Each game keeps its own rules. Your pillar shows your individual points. A team earns the average of its players’ points each round, rounded to the nearest whole point. For example, 10 and 6 give the team 8. A player taking over a bot keeps its team and points. The personal comeback bonus only applies in solo play. Tied teams go by most rounds won, then the better final, then a coin toss. The whole winning team takes the podium.
+You can have **Splat** twice and play Capture the Flag on Dry Crossing for 90 seconds, then Gun Game on Main Street for a minute. Moving one round keeps its settings. Team modes keep your tournament sides when the team count matches and each team has a player. Otherwise the game picks teams for that round.
+
+Each game keeps its own rules. Your pillar shows your individual points. Teammates who finish together share the points for their places. In a two against two, the winners share first and second. If all four draw, each gets the same points. A tournament team earns the average of its players’ points each round, rounded to the nearest whole point. For example, 10 and 6 give the team 8. A player taking over a bot keeps its team and points. The personal comeback bonus only applies in solo play. Tied teams go by most rounds won, then the better final, then a coin toss. The whole winning team takes the podium.
 
 Between rounds, the host can open **What we play** in the menu to check the playlist. **Play again** repeats the games that made it past the vetoes with fresh scores. **Back to the lobby** keeps the regular Party settings. Open **Tournament** again to edit the playlist and give everybody a fresh veto.
 
@@ -44,6 +46,7 @@ The parts that every game has are in [How it works](../../docs/how-it-works.md#t
 |---|---|
 | `sim.ts` | The stages of a round, votes, the law and points. It asks for rounds with `core/shared/trip.ts` |
 | `tournament.ts` | Playlist edits, saved presets, team assignments and scoring |
+| `playlist.ts`, `client/round-picker.ts` | Per-round settings, compatible modes and maps, and the host's picker |
 | `client/tournament.ts` | Tournament setup, the TV preview and team scores |
 | `client/stage.ts` | The platform in space with everybody on a pillar |
 | `client/wheel.ts`, `client/sounds.ts` | The wheel, the pin tapping the rim and the chimes for the result and the points |

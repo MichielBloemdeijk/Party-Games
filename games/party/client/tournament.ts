@@ -1,13 +1,15 @@
 import { COLORS, skinOf, TEAM_COLORS } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { sign } from "../../../core/client/game-signs.ts";
-import { GAMES, roundImage } from "../../../core/client/games.ts";
+import { roundImage } from "../../../core/client/games.ts";
 import { gameName } from "../../../core/client/long.ts";
 import { menuSounds } from "../../../core/client/menu-sounds.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { MAX_PLAYERS, TEAM_NAMES } from "../../../core/shared/config.ts";
 import type { Order, PartyState, Seen } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { gameOf, type Entry } from "../playlist.ts";
+import { chooseRound, offeredModes, roundOf, ticket } from "./round-picker.ts";
 import { MAX_PRESETS, MAX_ROUNDS, MAX_TEAMS, NAME_LIMIT, playable, problem, type Edit, type Setup, type Tournament } from "../tournament.ts";
 import "./tournament.css";
 
@@ -17,7 +19,7 @@ type ButtonProps = Partial<Pick<HTMLButtonElement, "ariaLabel" | "ariaPressed" |
 const button = (label: string, press: () => void, props: ButtonProps = {}) =>
   el("button", { type: "button", ...props, onclick: () => { menuSounds.press(); press(); } }, label);
 const note = (text: string) => el("p", { className: "note2" }, text);
-const big = (game: string) => { const [id, mode] = game.split("/"); return GAMES[id]?.rounds?.[mode]?.big; };
+const big = (game: string) => roundOf(game)?.big;
 type Page = "Games" | "Playlist" | "Teams" | "Presets";
 
 /** A shared playlist in the lobby. Everybody can see the host's changes and move their own veto. */
@@ -34,6 +36,8 @@ export class TournamentEditor {
   private readonly name = el("input", { placeholder: "Preset name", ariaLabel: "Preset name", maxLength: NAME_LIMIT });
   private readonly search = el("input", { type: "search", placeholder: "Find a game", ariaLabel: "Find a game" });
   private readonly short = matchMedia("(max-width: 820px)");
+  private picker?: HTMLDialogElement;
+  private editing?: number;
   private page: Page = "Games";
   private filter = "All";
   private draft!: Setup;
@@ -72,7 +76,10 @@ export class TournamentEditor {
     const t = s?.tournament;
     if (!t || !s) { this.schedule.replaceChildren(); return; }
     this.schedule.replaceChildren(el("h2", {}, `Tournament · ${format(t.teams)}`), note("Return to the lobby to change the playlist."),
-      el("ol", {}, ...t.games.map((game, i) => el("li", { className: i + 1 === s.round ? "current" : "" }, gameName(game)))));
+      el("ol", {}, ...t.games.map((item, i) => {
+        const { name, title, details } = ticket(item, this.content?.world.main.round);
+        return el("li", { className: i + 1 === s.round ? "current" : "" }, [name, title !== name && title, details].filter(Boolean).join(" · "));
+      })));
   }
   /** Let the ticket and its hint describe this series without changing the saved Party settings. */
   forMenu(content: Content, s: Seen | null): Content {
@@ -96,6 +103,7 @@ export class TournamentEditor {
     }
     const hidden = this.state.phase !== "lobby" || !(this.self.host || this.state.setup);
     if (this.button.hidden !== hidden) this.button.hidden = hidden;
+    if (this.picker?.open && (!this.state.setup || !this.self.host)) this.picker.close();
     if (!this.state.setup) {
       this.key = "";
       if (this.root.open) this.root.close();
@@ -105,7 +113,10 @@ export class TournamentEditor {
     if (key === this.key) return;
     const first = !this.key;
     this.key = key;
-    this.draft = JSON.parse(this.state.setup) as Setup;
+    const next = JSON.parse(this.state.setup) as Setup;
+    if (this.picker?.open && (this.editing !== undefined && JSON.stringify(next.games[this.editing]) !== JSON.stringify(this.draft.games[this.editing])
+      || JSON.stringify(next.excluded) !== JSON.stringify(this.draft.excluded))) this.picker.close();
+    this.draft = next;
     if (first || (!this.root.open && this.self.host)) this.show();
     else if (this.root.open) this.render();
   }
@@ -131,31 +142,44 @@ export class TournamentEditor {
     if (this.root.open && label) [...this.root.querySelectorAll<HTMLElement>("[aria-label]")].find((e) => e.ariaLabel === label)?.focus({ preventScroll: true });
   }
 
+  private choose(item: Entry, index?: number): void {
+    const game = gameOf(item);
+    this.editing = index;
+    this.picker = chooseRound(item, this.draft, index, big(game) ?? this.content.world.main.round, (settings) => {
+      if (index === undefined) this.edit({ op: "add", game, settings });
+      else this.edit({ op: "configure", index, game, settings, previous: item });
+    });
+  }
+
   private catalogue(): HTMLElement[] {
     const d = this.draft, list = el("div", { className: "catalogue" });
     const filters = el("div", { className: "filters" }, this.search, ...["All", "Short", "Long"].map((kind) =>
       button(kind, () => { this.filter = kind; this.render(); }, { ariaLabel: kind, ariaPressed: String(this.filter === kind) })));
     const show = () => {
       const match = this.search.value.trim().toLowerCase();
-      const games = d.available.filter((g) => (this.filter === "All" || !!big(g) === (this.filter === "Long")) && gameName(g).toLowerCase().includes(match));
+      const games = d.available.filter((g) => (this.filter === "All" || !!big(g) === (this.filter === "Long")) &&
+        [gameName(g), ...offeredModes(g, d).map(([, v]) => v.name)].some((s) => s.toLowerCase().includes(match)));
       list.replaceChildren(...games.map((g) => {
-        const name = gameName(g), seconds = big(g), n = d.games.filter((game) => game === g).length;
-        const b = button("", () => this.edit({ op: "add", game: g }), { ariaLabel: `Add ${name}`, disabled: d.games.length >= MAX_ROUNDS });
-        b.append(el("img", { alt: "", src: roundImage(g) }), el("b", {}, name), el("small", {}, seconds ? `Up to ${Math.ceil(seconds / 60)} min` : "Short"), el("i", {}, "+"));
+        const name = gameName(g), seconds = big(g), n = d.games.filter((item) => gameOf(item) === g).length;
+        const menu = roundOf(g)?.tournament, variants = offeredModes(g, d).length;
+        const b = button("", () => menu ? this.choose(g) : this.edit({ op: "add", game: g }), { ariaLabel: `Add ${name}`, disabled: d.games.length >= MAX_ROUNDS });
+        const duration = seconds ? `Up to ${Math.ceil(seconds / 60)} min` : "Short";
+        const subtitle = variants > 1 ? `${variants} modes` : menu?.maps ? "Pick a map" : duration;
+        b.append(el("img", { alt: "", src: roundImage(g) }), el("b", {}, name), el("small", {}, subtitle), el("i", {}, menu ? "›" : "+"));
         if (n) b.append(el("strong", {}, `×${n}`));
         return b;
       }));
       if (!games.length) list.append(note(d.available.length ? "No games match this search." : "Start another game on this server to add it here."));
     };
     this.search.oninput = show; show();
-    const help = d.games.length >= MAX_ROUNDS ? note(`The playlist is full at ${MAX_ROUNDS} rounds.`) : note("Tap a game to add it. Tap again for a repeat.");
+    const help = d.games.length >= MAX_ROUNDS ? note(`The playlist is full at ${MAX_ROUNDS} rounds.`) : note("Choose a game. Each round can have different settings.");
     if (d.games.length < MAX_ROUNDS) help.classList.add("tap-hint");
     return [filters, help, list];
   }
 
   private playlist(): void {
     const d = this.draft, mine = d.vetoes[this.me], live = playable(d);
-    const hint = mine ? el("div", { className: "row" }, note(`Your veto · ${gameName(mine)}`), ...(!d.games.includes(mine) || !d.available.includes(mine) ? [button("Undo", () => this.edit({ op: "veto", game: "" }))] : [])) :
+    const hint = mine ? el("div", { className: "row" }, note(`Your veto · ${gameName(mine)}`), ...(!d.games.some((item, i) => gameOf(item) === mine && !d.unavailable.includes(i)) ? [button("Undo", () => this.edit({ op: "veto", game: "" }))] : [])) :
       note("One veto each. A veto skips every copy of a game.");
     this.order.replaceChildren(el("h2", {}, "Playlist"), hint);
     if (!d.games.length) {
@@ -163,16 +187,23 @@ export class TournamentEditor {
       if (this.self.host && this.short.matches) this.order.append(button("Add games", () => this.turn("Games"), { className: "candy" }));
     }
     let n = 0;
-    for (const [i, game] of d.games.entries()) {
-      const name = gameName(game), out = !d.available.includes(game), by = Object.keys(d.vetoes).filter((id) => d.vetoes[id] === game);
+    for (const [i, item] of d.games.entries()) {
+      const game = gameOf(item), { name, title, details } = ticket(item, this.content.world.main.round);
+      const out = d.unavailable.includes(i), by = Object.keys(d.vetoes).filter((id) => d.vetoes[id] === game);
       const skipped = out || !!by.length, at = skipped ? "×" : String(++n);
       const status = out ? "Unavailable" : by.length ? `Vetoed by ${by.map((id) => id === this.me ? "you" : this.state.players.get(id)?.name).join(", ")}` : n === live.length && n > 1 ? "Final" : "";
-      const row = el("div", { className: "round-row" + (skipped ? " skipped" : "") },
-        el("b", { className: "number" }, at), el("div", { className: "round-name" }, el("b", {}, name), ...(status ? [el("small", {}, status)] : [])));
+      const gameTitle = el("div", { className: "round-name" }, el("b", {}, name));
+      if (title !== name) gameTitle.append(el("span", {}, title));
+      if (details) gameTitle.append(el("span", {}, details));
+      if (status) gameTitle.append(el("small", {}, status));
+      const row = el("div", { className: "round-row" + (skipped ? " skipped" : "") }, el("b", { className: "number" }, at), gameTitle);
       const controls = el("div", { className: "controls" });
       if (!out) controls.append(button(mine === game ? "Undo" : "Veto", () => this.edit({ op: "veto", game: mine === game ? "" : game }),
         { ariaLabel: `${mine === game ? "Undo veto for" : "Veto"} ${name}, row ${i + 1}`, ariaPressed: String(mine === game) }));
       if (this.self.host) {
+        if (d.available.includes(game) && (roundOf(game)?.tournament || roundOf(game)?.laws.length)) {
+          controls.prepend(button("Edit", () => this.choose(item, i), { ariaLabel: `Edit ${name}, row ${i + 1}`, className: "configure" }));
+        }
         for (const by of [-1, 1] as const) controls.append(button(by < 0 ? "↑" : "↓", () => this.edit({ op: "move", index: i, by }),
           { ariaLabel: `Move ${name} ${by < 0 ? "up" : "down"}, row ${i + 1}`, disabled: !d.games[i + by] }));
         controls.append(button("×", () => this.edit({ op: "remove", index: i }), { ariaLabel: `Remove ${name}, row ${i + 1}`, className: "remove" }));
@@ -249,20 +280,23 @@ export function teamScores(t: Tournament | undefined, me: string, paid: boolean)
 
 /** A big screen sees what is coming, without joining the lobby or taking a veto. */
 let preview = "";
-export function watchSetup(state: PartyState, top: HTMLElement, cards: HTMLElement): boolean {
+export function watchSetup(state: PartyState, top: HTMLElement, cards: HTMLElement, seconds: number): boolean {
   if (!state.setup) { preview = ""; return false; }
-  const key = state.setup + [...state.players.values()].map((p) => p.name).join();
+  const key = state.setup + seconds + [...state.players.values()].map((p) => p.name).join();
   if (preview === key && cards.querySelector(".cup-preview")) return true;
   preview = key;
   const d = JSON.parse(state.setup) as Setup, games = playable(d);
   top.replaceChildren(el("h1", {}, "Tournament"), el("p", {}, `${rounds(games.length)} · ${format(d.teams)}`));
   const box = el("div", { className: "cup-preview" });
   if (games.length) {
-    box.append(el("div", { className: "schedule" }, ...games.slice(0, 4).map((game, i) =>
-      el("div", {}, el("img", { alt: "", src: roundImage(game) }), el("b", {}, `${i + 1}. ${gameName(game)}`)))));
+    box.append(el("div", { className: "schedule" }, ...games.slice(0, 4).map((item, i) => {
+      const { name, title, image, details } = ticket(item, seconds);
+      return el("div", {}, el("img", { alt: "", src: image }), el("b", {}, `${i + 1}. ${name}`),
+        ...(name !== title ? [el("span", {}, title)] : []), ...(details ? [el("small", {}, details)] : []));
+    })));
     if (games.length > 4) box.append(note(`And ${rounds(games.length - 4)} after that`));
   } else box.append(note("The host is picking games"));
-  const vetoed = [...new Set(Object.values(d.vetoes).filter((g) => d.games.includes(g)))];
+  const vetoed = [...new Set(Object.values(d.vetoes).filter((g) => d.games.some((item) => gameOf(item) === g)))];
   if (vetoed.length) box.append(note(`Vetoed · ${vetoed.map(gameName).join(", ")}`));
   if (d.teams) box.append(el("div", { className: "team-scores" }, ...TEAM_NAMES.slice(1, d.teams + 1).map((name, i) => {
     const people = [...state.players].filter(([id]) => d.sides[id] === i + 1).map(([, p]) => p.name);

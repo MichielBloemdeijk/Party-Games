@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import type { RoundOrder } from "../../../core/shared/round.ts";
+import { supported } from "../playlist.ts";
 import type { Seen } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 import { MAX_ROUNDS, playable, problem, type Edit, type Setup } from "../tournament.ts";
 
-const rounds = { a: { one: { name: "One", laws: ["tiny"] }, two: { name: "Two", laws: [] }, big: { name: "Long", laws: [], big: 300 } } };
+const rounds = { a: { one: { name: "One", laws: ["tiny"], tournament: {
+  modes: { one: { name: "Solo", about: "Score" }, pair: { name: "Pairs", about: "Two teams", teams: 2 },
+    large: { name: "Large", about: "Big arena", level: "fixed" } },
+  maps: { beach: "Beach", hill: "Hill", fixed: "Large map" }, seconds: [60, 90],
+} }, two: { name: "Two", laws: [] }, big: { name: "Long", laws: [], big: 300 } } };
 function lobby(ids = ["a", "b"], bots = 0) {
   const games: RoundOrder[] = [], results: MatchResult[] = [];
   const sim = new PartySim({ rounds, rng: rngFrom(3), ask: (o) => games.push(o) });
@@ -150,6 +155,103 @@ describe("tournament setup", () => {
     expect(send({ op: "start" })).toBe(false);
     send({ op: "close" }); sim.startMatch();
     expect(sim.stage).toBe("vote");
+  });
+});
+
+describe("individual rounds", () => {
+  const game = "a/one", solo = { mode: "one", level: "beach", seconds: 60, noLaw: true };
+  const team = { mode: "pair", level: "hill", seconds: 90 };
+  it("keeps compatible choices when repairing a preset and refuses a late edit after a move", () => {
+    const previous = { game, settings: team };
+    expect(supported({ game, settings: { ...team, level: "missing", noLaw: true } }, rounds.a.one, []))
+      .toEqual({ mode: "pair", seconds: 90, noLaw: true });
+    expect(supported(previous, rounds.a.one, ["a/pair"])).toEqual({ level: "hill", seconds: 90 });
+    const { send, setup } = lobby();
+    send({ op: "open" }); send({ op: "add", game, settings: team }); send({ op: "add", game, settings: solo });
+    send({ op: "move", index: 0, by: 1 });
+    expect(send({ op: "configure", index: 0, game, settings: {}, previous })).toBe(false);
+    expect(setup().games).toEqual([{ game, settings: solo }, previous]);
+  });
+  it.each([true, false])("shares the team's places after removing filler bots (draw %s)", (draw) => {
+    const { send, sim, games, seen, start } = lobby(["a", "b", "c", "d"]);
+    send({ op: "open" }); send({ op: "teams", count: 2 });
+    send({ op: "add", game, settings: team });
+    start(); sim.tick(1);
+    const order = games[0];
+    const players = order.people.map(({ id, team }) => ({
+      id, name: id, bot: false, team: team!, place: draw ? 1 : team!, score: id === "b" ? 9 : 0, wins: 0, falls: 0,
+    }));
+    sim.onRound({ id: order.id, players: [...players, { ...players[0], id: "extra", bot: true }] });
+    sim.tick(10); sim.tick(0);
+    const t = seen();
+    expect(t.stage).toBe("points");
+    for (const { id, team } of players) {
+      expect(t.guests[id]).toMatchObject({ place: draw || team === 1 ? 1 : 3, gain: draw ? 7 : team === 1 ? 9 : 6 });
+    }
+    expect(t.tournament!.scores.map((s) => s.gain)).toEqual(draw ? [7, 7] : [9, 6]);
+  });
+  it("carries each copy through editing, reordering, a saved preset, the actual match and a rematch", () => {
+    const a = lobby();
+    a.send({ op: "open" }); a.send({ op: "teams", count: 2 });
+    a.send({ op: "add", game, settings: team }); a.send({ op: "add", game });
+    expect(a.send({ op: "configure", index: 1, game, settings: solo })).toBe(true);
+    a.send({ op: "move", index: 1, by: -1 });
+    a.send({ op: "save", name: "Friday" });
+    a.send({ op: "configure", index: 0, game, settings: {} });
+    a.send({ op: "remove", index: 1 });
+    const b = lobby();
+    b.sim.restore(JSON.parse(JSON.stringify(a.sim.unsaved())));
+    b.send({ op: "open" }); b.send({ op: "load", name: "Friday" });
+    expect(b.setup().games).toEqual([{ game, settings: solo }, { game, settings: team }]);
+    b.send({ op: "move", index: 0, by: 1 });
+    b.start(); b.finish(["a", "b"]);
+    expect(b.games[0]).toMatchObject({ game: "a", mode: "pair", level: "hill", seconds: 90, people: [{ team: 1 }, { team: 2 }] });
+    b.go();
+    expect(b.sim.stage).toBe("draw"); // No law on this copy.
+    b.finish(["a", "b"]);
+    expect(b.games[1]).toMatchObject({ mode: "one", level: "beach", seconds: 60, laws: [] });
+    expect(b.games[1].people[0].team).toBeUndefined();
+    b.go(); b.sim.startMatch(); b.sim.tick(1);
+    expect(b.games[2]).toMatchObject({ mode: "pair", level: "hill", seconds: 90 });
+  });
+  it("keeps a veto on the game when the host changes a mode or repeats the game", () => {
+    const { send, setup } = lobby();
+    send({ op: "open" }); send({ op: "add", game, settings: team });
+    expect(send({ op: "veto", game }, "b")).toBe(true);
+    send({ op: "configure", index: 0, game, settings: solo }); send({ op: "add", game });
+    expect(playable(setup())).toEqual([]);
+    send({ op: "veto", game: "" }, "b");
+    expect(playable(setup())).toHaveLength(2);
+  });
+  it("rejects guest changes, wrong rows and settings outside the game's menu", () => {
+    const { send, setup } = lobby();
+    send({ op: "open" }); send({ op: "add", game });
+    const edit = { op: "configure", index: 0, game, settings: team } as const;
+    expect(send(edit, "b")).toBe(false);
+    expect(send({ ...edit, index: 1 })).toBe(false);
+    expect(send({ ...edit, game: "a/two" })).toBe(false);
+    for (const settings of [null, [], { mode: "practice" }, { mode: "__proto__" }, { mode: "constructor" }, { level: "nowhere" },
+      { level: "fixed" }, { mode: "large", level: "hill" }, { seconds: 0 }, { seconds: 61 }, { seconds: "60" }, { noLaw: 1 }, { set: { fill: 50 } }]) {
+      expect(send({ ...edit, settings } as Edit)).toBe(false);
+      expect(send({ op: "add", game, settings } as Edit)).toBe(false);
+    }
+    expect(setup().games).toEqual([game]);
+    expect(send({ ...edit, settings: { mode: "large" } })).toBe(true);
+    expect(send({ op: "configure", index: 0, game } as Edit)).toBe(false);
+    expect(setup().games).toEqual([{ game, settings: { mode: "large" } }]);
+    expect(send({ ...edit, settings: {} })).toBe(true);
+    expect(setup().games).toEqual([game]);
+  });
+  it("keeps missing settings in old playlists without playing a different mode", () => {
+    const { sim, send, setup, seen, start } = lobby();
+    const saved = [{ game, settings: { level: "missing" } }, { game, settings: team }, "a/two"];
+    sim.restore({ version: 2, presets: [{ name: "Now", games: saved, teams: 0, sides: {} }] });
+    sim.content.world.main.skip = "a/pair"; sim.contentChanged();
+    send({ op: "open" }); send({ op: "load", name: "Now" });
+    expect(setup().games).toEqual(saved);
+    expect(setup().unavailable).toEqual([0, 1]);
+    expect(send({ op: "add", game, settings: team })).toBe(false);
+    start(); expect(seen().tournament?.games).toEqual(["a/two"]);
   });
 });
 
