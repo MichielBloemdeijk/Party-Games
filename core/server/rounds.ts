@@ -73,6 +73,8 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       this.onMessage("law", (c, m) => { if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
       this.sim.onResult = (r) => {
         this.result = r.players;
+        // An empty order closes an abandoned round without adding a match to the leaderboards.
+        if (!r.players.length) return;
         // With a law it is no normal match. Without one, the tally looks at the settings of the round, as in any other match.
         const tally = this.tally.result(r, this.sim), tuned = this.order.laws.length > 0;
         outbox.send({ k: "match", game, tuned, result: r, tally: tuned ? { ...tally, fair: 0 } : tally });
