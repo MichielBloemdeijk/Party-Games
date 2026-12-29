@@ -41,7 +41,7 @@ export function rung(c: Content, mode: ModeDef, n: number): string {
 
 const walked = new WeakMap<Field, Place3[]>();
 /** Where everybody can walk to: no slopes and no bridges. */
-function reachable(f: Field): Place3[] {
+export function reachable(f: Field): Place3[] {
   let list = walked.get(f);
   if (list) return list;
   const from = f.starts[1][0] ?? f.open[0], start = from ? nodeAt(f, from.x, from.y, 0) : 0, seen = new Set([start]), queue = [start];

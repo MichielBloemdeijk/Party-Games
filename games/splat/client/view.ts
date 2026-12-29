@@ -7,6 +7,7 @@ import { Effects } from "../../../core/client/effects.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
+import { abilityOf } from "../abilities.ts";
 import { classFor, comesBack } from "../goals.ts";
 import { fieldOf, type Field } from "../level.ts";
 import { HELI_EYE, RIDE, TALL, bodyOf, eyeOf, heliSolid, placedSolids, tallness, type BunkerSolid } from "../move.ts";
@@ -22,6 +23,7 @@ import { Hands } from "./hands.ts";
 import { Bow, drawing, reach } from "./bow.ts";
 import { BOW, PARTS, buildMarker } from "./marker.ts";
 import { Paintwork } from "./paintwork.ts";
+import { AbilityView } from "./abilities.ts";
 import { ObjectiveView } from "./objectives.ts";
 import { BLOCKS_AT, Podium, SLOW } from "./podium.ts";
 import { placeOf } from "./places.ts";
@@ -107,6 +109,7 @@ export class PaintView {
   watching = "";
   private rewards = new RewardView(this.scene);
   private goals = new ObjectiveView(this.scene);
+  private tricks = new AbilityView(this.scene);
   private nuke = new NukeView(this.scene);
   /** What part of the nuke show everybody is looking at. */
   stage: NukeStage = "";
@@ -201,7 +204,7 @@ export class PaintView {
     const g = (this.rare = new THREE.Group()), one = <T extends object>(...all: T[]) => new Map(all.map((v, i) => [String(i), v])), at = { x: 0, y: 0, z: 0, owner: "", a: 0 };
     const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }, { ...at, owner: "?", fall: 0, life: 9, hold: 9 }), strikes: one({ ...at, len: 8, t: 1 }), missiles: one({ ...at, aim: 0, pitch: 0 }), helis: one({ ...at, mx: 0, my: 0, aim: 0, pitch: 0, hp: 1, maxHp: 1 }) } as unknown as PaintState;
     (state.players as Map<string, unknown>).set("?", { ...at, color: 0, team: 0, alive: true });
-    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {}, { S: { missileSpeed: 0, missileBoost: 1 } as Air["S"], sky: () => ({ ...at, aim: 0, pitch: 0, lean: 0 }), inside: "", trail: () => {} }); new ObjectiveView(g).update(ObjectiveView.samples(), 0, "", () => null);
+    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {}, { S: { missileSpeed: 0, missileBoost: 1 } as Air["S"], sky: () => ({ ...at, aim: 0, pitch: 0, lean: 0 }), inside: "", trail: () => {} }); new ObjectiveView(g).update(ObjectiveView.samples(), 0, "", () => null); new AbilityView(g).update(AbilityView.samples(), 0, 0, "", () => ({ ...at, aim: 0, pitch: 0, lean: 0 }), () => {});
     g.add(new THREE.Mesh(this.blot, solid({ color: "#ffffff", roughness: 0.14 })));
     g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -40; this.scene.add(g);
   }
@@ -258,6 +261,10 @@ export class PaintView {
     });
     this.hum(state, sky, me, dt);
     this.goals.update(state, this.time, first ? me : "", (id) => { const p = state.players.get(id); return p ? pos(id, p) : null; });
+    this.tricks.update(state, dt, this.time, first ? me : "", (id) => { const p = state.players.get(id); return p ? pos(id, p) : null; }, (x, y, z, color, a) => {
+      if (a === undefined) this.fx.smoke(x, z, y, 1, color, { size: 0.35, alpha: 0.6, life: 0.6, up: 0.9 });
+      else this.drops.burst(x, z, y, 1, color, { a, cone: 0.5, speed: 13, up: 0.6, size: 0.12, life: 0.5, gravity: 1 });
+    });
     // For a moment after the blast, time almost stands still.
     this.fx.update(this.stage === "blast" && state.nukeT - content.streaks.main.nukeDelay < 0.5 ? dt * 0.15 : dt);
 
@@ -492,7 +499,7 @@ export class PaintView {
       a.x = at.x; a.y = at.y;
       a.flash = Math.max(0, a.flash - dt * 6);
       a.kick *= Math.exp(-16 * dt);
-      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && row < 7 && (!many || stands >= 0 || this.inView(at) && (this.inSight(at) ? (a.sight = this.time, true) : this.time - a.sight < 0.3));
+      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && !(p.barrel > 0 && !show && stands < 0) && row < 7 && (!many || stands >= 0 || this.inView(at) && (this.inSight(at) ? (a.sight = this.time, true) : this.time - a.sight < 0.3));
       if (!a.body.obj.visible) continue;
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 20);
@@ -747,6 +754,19 @@ export class PaintView {
         F.shake(1);
         break;
       }
+      case "took": F.burst(f.x, f.z + 0.7, f.y, 18, "#ffffff", { speed: 3, up: 4, size: 0.11, life: 0.5 }); playTune("tick", mine ? 1 : near * 0.4, 1.3); break;
+      case "trick": {
+        const what = abilityOf(f.what), to = state.players.get(f.to), mark = (o: { x: number; y: number; z: number }) => { F.ring(o.x, o.y, 1.3, "#54d6ff", 0.35, o.z + 0.1, 1); F.smoke(o.x, o.z + 0.8, o.y, 8, "#bdeeff", { size: 0.7, alpha: 0.6, life: 0.5 }); };
+        actor?.body.act("throw");
+        if (what === "swap") { mark(f); if (to) mark(to); play("dash", mine || f.to === me ? 1 : near, 1.4); }
+        else if (what === "face") { this.drops.burst(f.x, f.z + 1.2, f.y, 60, colorOf(p), { speed: 7, up: 4, size: 0.2, life: 0.7 }); playWet("burst", mine ? 1 : near); }
+        else if (what === "blower") playTune("hiss", mine ? 1 : near, 0.7);
+        else play(what === "hook" || what === "potato" || what === "soap" ? "throw" : "wall", mine ? 1 : near * 0.8);
+        break;
+      }
+      case "passed": F.burst(f.x, f.z + 1.8, f.y, 14, "#ff7b3a", { speed: 3, up: 4, size: 0.13, life: 0.5 }); playTune("warning", mine ? 1 : near * 0.6, 1.4); break;
+      case "mirrored": F.sparks(f.x, f.z, f.y, 5); play("chip", Math.max(near, mine ? 1 : 0)); break;
+      case "plop": this.drops.burst(f.x, f.z, f.y, 8, colorOf(state.players.get(f.by)), { speed: 2.5, up: 2, size: 0.08, life: 0.4 }); playWet("splat", near * near * 0.7, 1.4, pan); break;
       case "bounce": play("chip", near * 0.7); break;
       case "wall": play("wall", near); break;
       case "break": F.smoke(f.x, f.z, f.y, 6, "#ffffff", { size: 0.5, alpha: 0.5, life: 0.5 }); play("break", near); break;

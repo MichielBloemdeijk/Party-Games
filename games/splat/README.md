@@ -129,6 +129,27 @@ If you hold Shoot to dive or fire the heli gun, let go and press again to shoot 
 
 Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike, missile, rain or heli does. No more than two helis fly at the same time, and you cannot call one while you carry a flag. In realistic modes a heli still takes more than one hit, but it shoots slower. Ending a streak of 8 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the models of the sentry, missile and heli in `client/machines.ts`, and the nuke's animation is in `client/nuke.ts`.
 
+## Abilities
+
+The host can switch these on in the menu, next to the kill streaks. They work in every mode, and are off until you do. Abilities then lie on the field under a big sign. Walk over one to take it, and use it with its own button, or Y on a keyboard. You hold one at a time and have to use it before you can take another. Somebody who is splatted drops theirs. A place has a new one 12 seconds after somebody took it.
+
+| Ability | What it does |
+| --- | --- |
+| Spring Shoes | You jump much higher for 8 seconds |
+| Swap | You trade places with whoever you aim at |
+| Grappling Hook | Pulls you to the wall you aim at, and on top of it when it is not too high |
+| Leaf Blower | Blows people, paint and grenades away from you |
+| Rubber Duck | Walks to the nearest rival and bursts. Shoot it to burst it early |
+| Giant Paintball | Rolls straight on, over everybody and through blow-up bunkers |
+| Bubble | A dome for 6 seconds. No paint gets in or out, but people do |
+| Mirror | Paint that hits your front goes back for 3 seconds, and is yours from then on |
+| Barrel | You look like a barrel until you shoot or are hit. It only works if you stand still |
+| Hot Potato | Sticks to whoever you aim at and bursts after 10 seconds. They pass it on by running into somebody |
+| Soap | A puddle on which nobody can stop or turn |
+| Paint Face | Covers the screen of every rival who looks at you, for 4 seconds |
+
+What abilities splat does not make a kill streak longer. Bots pick them up and use them too. A bot does not see through a barrel that stands still, and a bot with paint in its face sees nothing. There are none in the lesson for new players. All numbers are under Abilities in the console. The rules are in `abilities.ts`, what you see is in `client/abilities.ts`, and the signs are in `client/tricks.ts`.
+
 ## Coming back to life
 
 You start far from everybody who can hurt you, never close to them, and best where nobody looks. You face the way with the longest view, and nothing can hurt you for 4 seconds, or until you shoot. A test plays matches on every level and counts how many lives end within five seconds.
