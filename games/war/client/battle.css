@@ -39,6 +39,11 @@ body.fight #top.collapse { clip-path: none; border-radius: 0 0 14px 14px; }
   body.fight #card .send button { gap: 4px; }
   body.fight #card .send b { font-size: 16px; }
 }
+/* A narrow card on a phone that lies down. */
+@media (max-height: 520px) {
+  body.fight .target-hint { font-size: 14px; }
+  body.fight #card .send { grid-template-columns: 1fr 1fr; } body.fight #card .send > span { display: none; }
+}
 /* A low card leaves the map the height of an upright phone. */
 @media (max-width: 720px) and (min-height: 521px) {
   body.fight #card h3 { display: none; }

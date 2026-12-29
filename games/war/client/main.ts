@@ -441,7 +441,7 @@ function guideThem(): void {
     const tip = stage === "finale" && front && !watch && !omen.on && !flight.helm.on && !document.querySelector("dialog[open]") && !menu?.visible && rulesBox?.hidden !== false ? firstOrders(front, s, sent, selected) : null;
     if (!tip) return coach.show("", null);
     const picked = selected === tip.from, i = mapIndex(picked ? tip.to : tip.from), at = view.screen(i), tap = document.body.classList.contains("touch") ? "Tap" : "Click";
-    return coach.show(picked ? tip.text : `${tap} your ${front!.nodes[tip.from].home ? "ship" : "planet"}`, { x: at.x, y: at.y, r: view.sizeOf(i) });
+    return coach.show(picked ? tip.text : `${tap} your ${front!.nodes[tip.from].home ? "ship" : "planet"}`, { x: at.x, y: at.y, r: view.sizeOf(i) }, picked ? view.screen(mapIndex(tip.from)) : undefined);
   }
   if (stage !== "finale") return coach.show("", null);
   // What it was for. After that you are on your own.
