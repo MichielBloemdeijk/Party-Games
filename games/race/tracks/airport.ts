@@ -33,7 +33,7 @@ export const airport: TrackDef = {
   ],
   jumps: [{ at: 2.38, long: 24, high: 2.6, hole: 18 }, { at: 9.36, long: 22, high: 1.8, hole: 10 }],
   wings: [{ from: 11.12, to: 11.82 }, { from: 2.1, to: 2.8 }],
-  pads: [{ at: 2.3, side: 0 }, { at: 11.82, side: 0.72 }, { at: 7.35, side: 0.7 }, { at: 9.22, side: 0 }],
+  pads: [{ at: 2.3, side: 0 }, { at: 11.52, side: 0.72 }, { at: 7.35, side: 0.7 }, { at: 9.22, side: 0 }],
   boxes: [{ at: 11.67, count: 5 }, { at: 1.5, count: 5 }, { at: 3.5, count: 5 }, { at: 7.5, count: 5 }],
   surges: [{ at: 11.2, side: -1.3, long: 30 }],
   cuts: [
