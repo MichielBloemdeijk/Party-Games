@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { solid } from "../../../../core/client/device.ts";
 import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { heightAt, spot, type Path } from "../../track.ts";
-import { Bag, lamplit, rgb, type Kit, type Light, type Paint, type RGB, type V3 } from "./kit.ts";
+import { Bag, lamplit, rgb, type Kit, type Light, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 
 // The land below the road, and shapes that follow the road, like tunnels.
 
@@ -32,9 +32,9 @@ function landMaterial(style: 0 | 1 | 2): THREE.Material {
     vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;", color: SHADES[style], rough: "roughnessFactor = clamp(roughnessFactor + landR, .1, 1.);" })));
 }
 
-export function landOf(o: LandOptions): THREE.Mesh[] {
+export function* landOf(o: LandOptions): Steps<THREE.Mesh[]> {
   const { xs, zs } = o, X = xs.length, Z = zs.length, h = new Float64Array(X * Z), out: THREE.Mesh[] = [], PART = 27, at = (i: number, k: number) => h[Math.max(0, Math.min(X - 1, i)) + Math.max(0, Math.min(Z - 1, k)) * X];
-  for (let k = 0; k < Z; k++) for (let i = 0; i < X; i++) h[i + k * X] = o.high(xs[i], zs[k]);
+  for (let k = 0; k < Z; k++) { yield; for (let i = 0; i < X; i++) h[i + k * X] = o.high(xs[i], zs[k]); }
   const none = (i: number, k: number) => i < 0 || k < 0 || i >= X - 1 || k >= Z - 1 || !!o.hole?.((xs[i] + xs[i + 1]) / 2, (zs[k] + zs[k + 1]) / 2);
   for (let K = 0; K < Z - 1; K += PART) for (let I = 0; I < X - 1; I += PART) {
     const b = new Bag(), known = new Map<number, number>();
@@ -43,7 +43,7 @@ export function landOf(o: LandOptions): THREE.Mesh[] {
       const dx = (at(i + 1, k) - at(i - 1, k)) / (xs[Math.min(X - 1, i + 1)] - xs[Math.max(0, i - 1)]), dz = (at(i, k + 1) - at(i, k - 1)) / (zs[Math.min(Z - 1, k + 1)] - zs[Math.max(0, k - 1)]), l = Math.hypot(dx, 1, dz), y = h[key];
       n = b.point(xs[i], y, zs[k], -dx / l, 1 / l, -dz / l, o.color(xs[i], y, zs[k], 1 - 1 / l), 1, 0, 0, 0); known.set(key, n); return n;
     };
-    for (let k = K; k < Math.min(Z - 1, K + PART); k++) for (let i = I; i < Math.min(X - 1, I + PART); i++) {
+    for (let k = K; k < Math.min(Z - 1, K + PART); k++) for (let i = (yield, I); i < Math.min(X - 1, I + PART); i++) {
       if (none(i, k)) continue; const a = p(i, k), c = p(i + 1, k), d = p(i + 1, k + 1), e = p(i, k + 1);
       if (Math.abs(at(i, k) - at(i + 1, k + 1)) < Math.abs(at(i + 1, k) - at(i, k + 1))) b.index.push(a, d, c, a, e, d); else b.index.push(a, e, c, c, e, d);
       if (o.edge) for (const [di, dk, x0, z0, x1, z1] of [[-1, 0, i, k, i, k + 1], [1, 0, i + 1, k + 1, i + 1, k], [0, -1, i + 1, k, i, k], [0, 1, i, k + 1, i + 1, k + 1]] as const) {
@@ -52,7 +52,7 @@ export function landOf(o: LandOptions): THREE.Mesh[] {
         const q = ([[x0, z0, 1], [x1, z1, 1], [x1, z1, -1], [x0, z0, -1]] as const).map(([gx, gz, w]) => b.point(xs[gx] + di * w * 0.15 - (w < 0 ? di * 0.25 : 0), at(gx, gz) + 0.32, zs[gz] + dk * w * 0.15 - (w < 0 ? dk * 0.25 : 0), 0, 1, 0, cap, 1, 0, 0, 0)); b.index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
       }
     }
-    if (!b.index.length) continue; const m = new THREE.Mesh(b.shape(o.light), landMaterial(o.style)); m.receiveShadow = true; m.matrixAutoUpdate = false; out.push(m);
+    if (!b.index.length) continue; yield; const m = new THREE.Mesh(b.shape(o.light), landMaterial(o.style)); m.receiveShadow = true; m.matrixAutoUpdate = false; out.push(m);
   }
   return out;
 }

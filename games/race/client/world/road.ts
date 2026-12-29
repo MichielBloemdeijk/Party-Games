@@ -4,7 +4,7 @@ import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { lineOf } from "../../line.ts";
 import type { Drive } from "../../spec.ts";
 import { KERB, heightAt, locate, nearest, type Ground, type Path, type Track } from "../../track.ts";
-import { lamplit, rgb, type Kit, type Light, type Paint, type RGB, type V3 } from "./kit.ts";
+import { lamplit, rgb, type Kit, type Light, type Paint, type RGB, type Steps, type V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
 
 // The road: what you drive on, exactly as the rules see it, and what stands at its edges. The surface is one material that knows how far along the
@@ -99,11 +99,11 @@ function roadMaterial(look: RoadLook): THREE.Material {
 }
 
 /** The surface in pieces of about 130 m. */
-export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THREE.Mesh[] {
+export function* surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): Steps<THREE.Mesh[]> {
   const line = lineOf(t, R), out: THREE.Mesh[] = [], mat = roadMaterial(look), PART = 66, main = rgb(look.road), white = rgb("#ffffff"), L = t.length;
   // Where a shortcut leaves, the big road is the one you see.
   const lap = t.paths[0], under = (x: number, z: number, y: number) => { let k = 0, least = Infinity; for (let i = 0; i < lap.n; i++) { const d = (lap.x[i] - x) ** 2 + (lap.y[i] - z) ** 2; if (d < least) { least = d; k = i; } } if (least > 700 || Math.abs(lap.z[k] - y) > 2) return Infinity; locate(lap, x, z, k * lap.step, other); return Math.abs(other.lat) < lap.half[k] + (other.lat > 0 ? lap.right[k] : lap.left[k]) - 0.05 ? heightAt(lap, other.s, other.lat) - 0.12 : Infinity; };
-  t.paths.forEach((p, number) => {
+  for (const [number, p] of t.paths.entries()) {
     const sink = number ? 0.035 : 0, count = p.closed ? p.n : p.n - 1, wear = new Float64Array(p.n);
     if (!number) { for (let i = 0; i < p.n; i++) { const v = line.fast[i], w = line.fast[(i + 9) % p.n]; wear[i] = Math.min(1, 0.22 + Math.max(0, v - w) * 0.09 + Math.abs(line.bend[i]) * 16); } for (let k = 0; k < 6; k++) { const was = wear.slice(); for (let i = 0; i < p.n; i++) wear[i] = (was[(i + p.n - 1) % p.n] + was[i] * 2 + was[(i + 1) % p.n]) / 4; } }
     for (let from = 0; from < count; from += PART) {
@@ -114,6 +114,7 @@ export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THR
       };
       const strip = (i: number, j: number, a: number, b: number, a2: number, b2: number, kind: number, c: RGB, m: [number, number], m2: [number, number], la = 0, lb = 0) => { let s = i * p.step; if (!number && s > L / 2) s -= L; const s2 = s + p.step, q = [put(i, a, la, kind, c, ...m, s), put(i, b, lb, kind, c, ...m, s), put(j, a2, la, kind, c, ...m2, s2), put(j, b2, lb, kind, c, ...m2, s2)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); };
       for (let i = from; i < Math.min(count, from + PART); i++) {
+        if (!(i & 7)) yield;
         const j = (i + 1) % p.n; if (p.hole[i] || p.hole[j]) continue;
         const h = p.half[i], h2 = p.half[j], own = p.ground === "road" ? main : rgb(look.ground[p.ground as "sand"] ?? look.road), m: [number, number] = [number ? 0 : line.lat[i], wear[i]], m2: [number, number] = [number ? 0 : line.lat[j], wear[j]], parts = number ? 2 : 4;
         for (let k = 0; k < parts; k++) { const a = (k / parts) * 2 - 1, b = ((k + 1) / parts) * 2 - 1; let c = own; if (software && !number) { const d = Math.abs((a + b) / 2 * h - line.lat[i]), w = 1 - 0.34 * Math.max(0, 1 - d / 4) * wear[i]; c = [own[0] * w, own[1] * w, own[2] * w]; } strip(i, j, a * h, b * h, a * h2, b * h2, number ? 3 : 0, c, m, m2); }
@@ -132,7 +133,7 @@ export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THR
       g.setAttribute("position", f(at, 3)); g.setAttribute("normal", f(up, 3)); g.setAttribute("color", f(col, 3)); if (!software) { g.setAttribute("lit", f(lit, 3)); g.setAttribute("road", f(road, 4)); g.setAttribute("more", f(more, 2)); } g.setIndex(index); g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.castShadow = false; mesh.matrixAutoUpdate = false; out.push(mesh);
     }
-  });
+  }
   return out;
 }
 
@@ -140,18 +141,18 @@ export interface Edge { /** Where walls stop because another road leaves there: 
 /** What a place wants different somewhere: no wall at all, or a low one that you can look over. */
 export interface Sides { skip?: (path: number, s: number, side: number) => boolean; low?: (path: number, s: number, side: number) => boolean }
 /** Walls, boards, fences, the sides of the road and what holds it up. `ground` is how high the land is there. */
-export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, z: number, y: number) => number, { skip = () => false, low: lower = () => false }: Sides = {}): { fence: number[]; ends: Edge[] } {
+export function* edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, z: number, y: number) => number, { skip = () => false, low: lower = () => false }: Sides = {}): Steps<{ fence: number[]; ends: Edge[] }> {
   const W = look.wall, D = look.deck, P = paper(), fence: number[] = [], ends: Edge[] = [], cap: Paint = { color: W.cap, foot: 1 }, side_: Paint = { color: D.color, foot: 0.6 }, back: Paint = { color: W.back }, base: Paint = { color: W.color, foot: 0.7 }, strip: Paint | null = W.strip ? { color: W.strip, glow: 2.2, foot: 1 } : null;
-  t.paths.forEach((p, number) => {
+  for (const [number, p] of t.paths.entries()) {
     const count = p.closed ? p.n : p.n - 1, sink = number ? 0.035 : 0;
     // Corners where arrows should stand: the outside of everything that is tight.
     const arrows = new Int8Array(p.n);
     if (!number) for (let i = 0; i < p.n; i++) if (Math.abs(p.bend[i]) > 0.018) { const d = -Math.sign(p.bend[i]); for (let k = -4; k <= 10; k++) arrows[(i + k + p.n) % p.n] = d; }
     for (const side of [-1, 1] as const) {
       const wide = side > 0 ? p.right : p.left, open = side > 0 ? p.rightOpen : p.leftOpen, gap = new Uint8Array(p.n);
-      for (let i = 0; i < p.n; i++) { const e = side * (p.half[i] + wide[i]), [x, , y] = by(p, i, e); gap[i] = open[i] ? 2 : crossed(t, number, x, y, p.z[i]) ? 1 : 0; }
+      for (let i = 0; i < p.n; i++) { if (!(i & 15)) yield; const e = side * (p.half[i] + wide[i]), [x, , y] = by(p, i, e); gap[i] = open[i] ? 2 : crossed(t, number, x, y, p.z[i]) ? 1 : 0; }
       for (let i = 0; i < count; i++) {
-        const j = (i + 1) % p.n; if (p.hole[i] || p.hole[j]) continue;
+        if (!(i & 7)) yield; const j = (i + 1) % p.n; if (p.hole[i] || p.hole[j]) continue;
         const e = side * (p.half[i] + wide[i]), e2 = side * (p.half[j] + wide[j]), a = by(p, i, e, -sink), b = by(p, j, e2, -sink), low = Math.min(ground(a[0], a[2], a[1]), ground(b[0], b[2], b[1])), T = side * 0.34, a2 = by(p, i, e + T, -sink), b2 = by(p, j, e2 + T, -sink), high = a[1] - low > 1.7;
         kit.put(a[0], 0, a[2]); const o = (v: V3, y: number): V3 => [v[0] - a[0], v[1] + y, v[2] - a[2]];
         // As you see it from the road: on the right side the end that comes later is on the left.
@@ -179,6 +180,7 @@ export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, 
       }
       // Legs below the road.
       if (side > 0) for (let i = 0; i < count; i += Math.round(D.every / p.step)) {
+        yield;
         if (p.hole[i]) continue;
         const [x, y, z] = by(p, i, 0), low = ground(x, z, y); if (y - low < 3) continue;
         const reach = p.half[i] * 0.72; let free = true; for (const r of t.paths) for (let k = 0; k < r.n && free; k += 2) if (r.z[k] < y - 3.5 && r.z[k] > low - 1 && (r.x[k] - x) ** 2 + (r.y[k] - z) ** 2 < (r.half[k] + 9) ** 2) free = false;
@@ -188,7 +190,7 @@ export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, 
         if (top - low > 7) for (let h = low + 1; h + 5 < top; h += 6) { kit.beam([0, h, -reach], [0, h + 5, reach], 0.26, { color: D.leg }); kit.beam([0, h, reach], [0, h + 5, -reach], 0.26, { color: D.leg }); }
       }
     }
-  });
+  }
   return { fence, ends };
 }
 

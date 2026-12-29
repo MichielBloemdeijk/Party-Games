@@ -4,7 +4,7 @@ import { water } from "../../../../core/client/nature.ts";
 import { clock } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { TOWER } from "../../tracks/funfair.ts";
-import { Kit, rgb, type Paint, type RGB, type V3 } from "./kit.ts";
+import { Kit, rgb, type Paint, type RGB, type V3, type Steps } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
@@ -25,48 +25,49 @@ export function pierOf(y: Pick<Yard, "main" | "t">): (x: number, z: number) => b
 }
 export const ground = (pier: (x: number, z: number) => boolean) => (x: number, z: number): number => (pier(x, z) ? PIER : SEA - 1);
 
-export function build(y: Yard, pier: (x: number, z: number) => boolean): void {
+export function* build(y: Yard, pier: (x: number, z: number) => boolean): Steps {
   const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors, high = ground(pier);
   // Lamps: warm light on the wood, so that the colours are for what you should look at. On the tower there are bulbs instead.
-  for (let s = 10, n = 0; s < main.length; s += 30, n++) { if ((s > 350 && s < 760) || Math.abs(s - 1355) < 22 || (s > 1138 && s < 1190)) continue; y.post(s, n % 2 ? 1 : -1, n % 5 === 4 ? PINK : "#ffc878", { pole: n % 2 ? "#ff5fa8" : "#f4f0ff", power: 1.8, reach: 18 }); }
-  for (let s = 352; s < 770; s += 13) for (const side of [1]) { const q = y.at(s, side * (y.wall(s, side) + 0.5)); k.put(q.x, q.y, q.z, q.turn); k.pole(0, -1, 0, 0.1, 4.6, { color: "#f4f0ff" }, 5); k.ball(0, 3.8, 0, 0.36, { color: BULBS[Math.floor(s / 13) % 4], glow: 3.2 }, 1, 1); y.lamp(q.x, q.y + 3.8, q.z, Math.floor(s / 13) % 4 ? "#ffc878" : PINK, { size: 1.6, power: 1.9, reach: 15, bright: 0.55, floor: q.y }); }
-  y.stand(-52, -1, 48, { rows: 7, roof: "#ff5fa8", board: c.start }); y.stand(-105, 1, 36, { rows: 6, roof: "#ffd23d" }); y.stand(1092, 1, 36, { rows: 6, roof: "#3dbbff" }); y.stand(2094, -1, 36, { rows: 6, roof: "#7a5cff" }); y.stand(872, 1, 24, { rows: 5, roof: "#ff8a3d" });
-  for (const [s, side] of [[860, 1], [1040, 1], [1595, -1], [1880, -1], [2076, -1]] as const) y.brake(s, side);
-  y.arch(-150, c.candy, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1230, c.splat, { high: 7.4, color: "#6a3aa8", lamp: CYAN }); y.arch(1500, c.bzzt, { high: 7.4, color: "#6a3aa8", lamp: GOLD }); y.arch(812, c.prizes, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1930, c.juice, { high: 7.4, color: "#6a3aa8", lamp: GOLD });
-  y.way(1, c.plank, { color: GOLD, at: 40, high: 5, glow: 1.4 });
+  yield; for (let s = 10, n = 0; s < main.length; s += 30, n++) { if ((s > 350 && s < 760) || Math.abs(s - 1355) < 22 || (s > 1138 && s < 1190)) continue; y.post(s, n % 2 ? 1 : -1, n % 5 === 4 ? PINK : "#ffc878", { pole: n % 2 ? "#ff5fa8" : "#f4f0ff", power: 1.8, reach: 18 }); }
+  yield; for (let s = 352; s < 770; s += 13) for (const side of [1]) { const q = y.at(s, side * (y.wall(s, side) + 0.5)); k.put(q.x, q.y, q.z, q.turn); k.pole(0, -1, 0, 0.1, 4.6, { color: "#f4f0ff" }, 5); k.ball(0, 3.8, 0, 0.36, { color: BULBS[Math.floor(s / 13) % 4], glow: 3.2 }, 1, 1); y.lamp(q.x, q.y + 3.8, q.z, Math.floor(s / 13) % 4 ? "#ffc878" : PINK, { size: 1.6, power: 1.9, reach: 15, bright: 0.55, floor: q.y }); }
+  yield; y.stand(-52, -1, 48, { rows: 7, roof: "#ff5fa8", board: c.start }); yield; y.stand(-105, 1, 36, { rows: 6, roof: "#ffd23d" }); yield; y.stand(1092, 1, 36, { rows: 6, roof: "#3dbbff" }); yield; y.stand(2094, -1, 36, { rows: 6, roof: "#7a5cff" }); yield; y.stand(872, 1, 24, { rows: 5, roof: "#ff8a3d" });
+  yield; for (const [s, side] of [[860, 1], [1040, 1], [1595, -1], [1880, -1], [2076, -1]] as const) y.brake(s, side);
+  yield; y.arch(-150, c.candy, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1230, c.splat, { high: 7.4, color: "#6a3aa8", lamp: CYAN }); y.arch(1500, c.bzzt, { high: 7.4, color: "#6a3aa8", lamp: GOLD }); y.arch(812, c.prizes, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1930, c.juice, { high: 7.4, color: "#6a3aa8", lamp: GOLD });
+  yield; y.way(1, c.plank, { color: GOLD, at: 40, high: 5, glow: 1.4 });
 
-  tower(y); wheel(y); coaster(y, high); whale(y); 
+  yield; tower(y); yield; wheel(y); yield; coaster(y, high); yield; whale(y); 
 
   // Tents and stalls where there is room on the pier.
   const tents: [number, number, number, string, string][] = [[70, -8, 15, "#ff4f86", "#fff3e4"], [112, 26, 11, "#3d7bff", "#ffe9a8"], [30, -58, 12, "#ffb43d", "#7a2fb0"], [-130, 30, 17, "#e23a5e", "#fff3e4"], [-172, 4, 11, "#2fb8a0", "#fff3e4"], [-95, 0, 10, "#7a5cff", "#ffe14a"], [-190, 60, 12, "#ff8a3d", "#fff3e4"], [160, 60, 11, "#e23a5e", "#ffe9a8"], [-205, -60, 12, "#3d7bff", "#fff3e4"]];
   const taken: [number, number, number][] = []; const ok = (x: number, z: number, r: number) => y.free(x, z) > r + 1.5 && pier(x, z) && pier(x + r, z) && pier(x - r, z) && pier(x, z + r) && pier(x, z - r) && taken.every(([a, b, q]) => Math.hypot(a - x, b - z) > r + q + 1);
-  for (const [x, z, r, a, b] of tents) { if (!ok(x, z, r * 1.1)) continue; tent(k, x, PIER, z, r, a, b); taken.push([x, z, r * 1.2]); for (let i = 0; i < 8; i++) { const g = (i / 8) * 6.283; y.light.add(x + Math.cos(g) * r * 1.3, 5, z + Math.sin(g) * r * 1.3, i % 2 ? GOLD : PINK, 1, 12); } string(k, [x, PIER + r * 1.5, z], [x + r * 1.5, PIER + 4, z + r * 0.8], 0.6, BULBS); string(k, [x, PIER + r * 1.5, z], [x - r * 1.5, PIER + 4, z + r * 0.8], 0.6, BULBS); }
-  carousel(y, -60, 104, taken, ok);
+  yield; for (const [x, z, r, a, b] of tents) { if (!ok(x, z, r * 1.1)) continue; tent(k, x, PIER, z, r, a, b); taken.push([x, z, r * 1.2]); for (let i = 0; i < 8; i++) { const g = (i / 8) * 6.283; y.light.add(x + Math.cos(g) * r * 1.3, 5, z + Math.sin(g) * r * 1.3, i % 2 ? GOLD : PINK, 1, 12); } string(k, [x, PIER + r * 1.5, z], [x + r * 1.5, PIER + 4, z + r * 0.8], 0.6, BULBS); string(k, [x, PIER + r * 1.5, z], [x - r * 1.5, PIER + 4, z + r * 0.8], 0.6, BULBS); }
+  yield; carousel(y, -60, 104, taken, ok);
   const names = [c.prizes, c.candy, c.ducks, c.noodles, c.crumble, c.arcade, c.juice, c.fish], cols = [["#ff4f86", "#5b2f8f"], ["#3d9bff", "#23408f"], ["#ffb43d", "#8f3a2f"], ["#4ac07a", "#1f5f5a"]];
-  for (let s = 0, i = 0; s < main.length; s += 7.4) for (const side of [-1, 1]) {
+  yield; for (let s = 0, i = 0; s < main.length; s += 7.4) for (const side of [-1, 1]) {
+    yield;
     const lat = side * (y.wall(s, side) + 5.2 + rnd() * 1.5), q = y.at(s, lat), room = y.free(q.x, q.z); if (q.y > 3.4 || room < 3.4 || !ok(q.x, q.z, 3) || rnd() < 0.12) continue; const [a, b] = cols[i % 4]; stall(k, q.x, PIER, q.z, q.turn + (side > 0 ? Math.PI : 0), a, b, names[i++ % 8]); taken.push([q.x, q.z, 3.3]); const f = y.at(s, lat - side * 2.8); y.light.add(f.x, 2, f.z, "#ffcf80", 1.7, 10); if (rnd() < 0.75) for (let n = 0; n < 3; n++) { const g = y.at(s + (rnd() - 0.5) * 5, lat - side * (2.4 + rnd() * 0.8)); y.people.add(g.x, PIER, g.z, 0.95 + rnd() * 0.15); }
   }
   // Below the raised roads: lights on strings and more people walking about.
-  for (let i = 0; i < 500; i++) { const x = -400 + rnd() * 780, z = -240 + rnd() * 440; if (!ok(x, z, 0.8)) continue; y.people.add(x, PIER, z, 0.95 + rnd() * 0.15); }
-  for (let i = 0; i < 90; i++) { const x = -400 + rnd() * 780, z = -240 + rnd() * 440; if (!ok(x, z, 1.5)) continue; if (rnd() < 0.45) palm(k, rnd, x, PIER, z, 6 + rnd() * 2, "#3f9a83"); else { k.put(x, PIER, z); k.pole(0, 0, 0, 0.1, 4.4, { color: "#f4f0ff" }, 5); const col = BULBS[Math.floor(rnd() * 4)]; k.ball(0, 4.7, 0, 0.42, { color: col, glow: 3 }, 1, 1); y.lamp(x, PIER + 4.7, z, col, { size: 1.9, power: 1.7, reach: 15, bright: 0.5, floor: PIER }); } taken.push([x, z, 1.5]); }
-  for (const [s, side] of [[60, -1], [100, 1], [840, 1], [920, 1], [985, -1], [1000, -1], [1210, 1], [1250, -1], [1410, -1], [1450, 1], [1540, 1], [1700, 1], [1790, 1], [1850, 1], [2030, -1], [2050, 1], [2170, 1]] as const) y.sign(s, side, P[Math.floor(rnd() * 14)], { w: 6, up: 1.5, off: 1.2, glow: 0.8, pole: "#6a3aa8", turn: 0 });
+  yield; for (let i = 0; i < 500; i++) { if (!(i & 15)) yield; const x = -400 + rnd() * 780, z = -240 + rnd() * 440; if (!ok(x, z, 0.8)) continue; y.people.add(x, PIER, z, 0.95 + rnd() * 0.15); }
+  yield; for (let i = 0; i < 90; i++) { if (!(i & 7)) yield; const x = -400 + rnd() * 780, z = -240 + rnd() * 440; if (!ok(x, z, 1.5)) continue; if (rnd() < 0.45) palm(k, rnd, x, PIER, z, 6 + rnd() * 2, "#3f9a83"); else { k.put(x, PIER, z); k.pole(0, 0, 0, 0.1, 4.4, { color: "#f4f0ff" }, 5); const col = BULBS[Math.floor(rnd() * 4)]; k.ball(0, 4.7, 0, 0.42, { color: col, glow: 3 }, 1, 1); y.lamp(x, PIER + 4.7, z, col, { size: 1.9, power: 1.7, reach: 15, bright: 0.5, floor: PIER }); } taken.push([x, z, 1.5]); }
+  yield; for (const [s, side] of [[60, -1], [100, 1], [840, 1], [920, 1], [985, -1], [1000, -1], [1210, 1], [1250, -1], [1410, -1], [1450, 1], [1540, 1], [1700, 1], [1790, 1], [1850, 1], [2030, -1], [2050, 1], [2170, 1]] as const) y.sign(s, side, P[Math.floor(rnd() * 14)], { w: 6, up: 1.5, off: 1.2, glow: 0.8, pole: "#6a3aa8", turn: 0 });
   // Strings of bulbs over the straights.
-  for (const [from, to, every] of [[170, 330, 20], [780, 960, 22], [1200, 1320, 20], [1390, 1590, 22], [2170, 2290, 20]] as const) for (let s = from, i = 0; s < to; s += every, i++) { const a = y.at(s, -y.wall(s, -1) - 0.6, 6.8), b = y.at(s, y.wall(s, 1) + 0.6, 6.8); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 1.2, BULBS, 1.3, 0.17); for (const q of [a, b]) { k.put(q.x, q.y - 7.2, q.z); k.pole(0, 0, 0, 0.09, 7.4, { color: i % 2 ? PINK : "#f4f0ff" }, 5); } y.light.add((a.x + b.x) / 2, a.y - 1, (a.z + b.z) / 2, BULBS[i % 4], 1, 13); }
+  yield; for (const [from, to, every] of [[170, 330, 20], [780, 960, 22], [1200, 1320, 20], [1390, 1590, 22], [2170, 2290, 20]] as const) for (let s = from, i = 0; s < to; s += every, i++) { const a = y.at(s, -y.wall(s, -1) - 0.6, 6.8), b = y.at(s, y.wall(s, 1) + 0.6, 6.8); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 1.2, BULBS, 1.3, 0.17); for (const q of [a, b]) { k.put(q.x, q.y - 7.2, q.z); k.pole(0, 0, 0, 0.09, 7.4, { color: i % 2 ? PINK : "#f4f0ff" }, 5); } y.light.add((a.x + b.x) / 2, a.y - 1, (a.z + b.z) / 2, BULBS[i % 4], 1, 13); }
   // Posts with bright bulbs along the open edges, with stripes on the wood before them: you see from far where it ends.
   const cut = y.t.paths[1]; for (const p of [main, cut]) for (let s = 0, n = 0; s < p.length; s += 4, n++) for (const side of [-1, 1]) {
     const i = Math.min(p.n - 1, Math.round(s / p.step)); if (p.hole[i] || !(side < 0 ? p.leftOpen[i] : p.rightOpen[i])) continue; const q = y.at(s, side * (y.wall(s, side, p) - 0.05), 0, p); if (y.blocks(q.x, q.z, q.y, p, 0.2)) continue;
     k.put(q.x, q.y, q.z); k.pole(0, -0.3, 0, 0.09, 0.9, { color: "#fff3dc" }, 5); k.round(0, 0.56, 0, [[0, 0], [0.25, 0.2], [0.25, 0.3], [0, 0.5]], 6, { color: n % 2 ? GOLD : "#ff4a6a", glow: 3.6 }); if (n % 2) y.light.add(q.x, q.y + 1, q.z, GOLD, 1.1, 8); if (n % 4 === 0) y.glows.push({ x: q.x, y: q.y + 0.8, z: q.z, color: GOLD, size: 1.1, power: 0.5, floor: SEA, sea: true });
   }
-  octopus(y, 1742); ship(y, 300, -52, 1.62); drop(y, 1642, -1);
+  yield; octopus(y, 1742); yield; ship(y, 300, -52, 1.62); yield; drop(y, 1642, -1);
 
   const planks = rgb("#a87648"), dark = rgb("#83582f"), color = (x: number, _h: number, z: number): RGB => (Math.sin(x * 0.05) * Math.cos(z * 0.043) > 0.1 ? planks : dark);
-  y.extra.push(...landOf({ xs: lines(-424, 424, 8, 0), zs: lines(-256, 208, 8, 0), high: () => PIER, hole: (x, z) => !pier(x, z), color, style: 2, light: y.light, edge: { deep: 1.3, color: "#6e4a2c", cap: "#ffe2b0" } }));
+  yield; y.extra.push(...yield* landOf({ xs: lines(-424, 424, 8, 0), zs: lines(-256, 208, 8, 0), high: () => PIER, hole: (x, z) => !pier(x, z), color, style: 2, light: y.light, edge: { deep: 1.3, color: "#6e4a2c", cap: "#ffe2b0" } }));
   // Posts below the pier, and boats around it.
-  for (let x = -420; x < 420; x += 16) for (let z = -252; z < 204; z += 16) { if (!pier(x + 4, z + 4)) continue; if (pier(x + 20, z + 4) && pier(x - 12, z + 4) && pier(x + 4, z + 20) && pier(x + 4, z - 12)) continue; k.put(x + 4, SEA - 1, z + 4); k.pole(0, 0, 0, 0.42, SEA * -1 + PIER + 0.8, { color: "#5a4030" }, 6); }
-  for (const [x, z, a] of [[262, -10, 0.4], [280, -78, 2], [244, -30, 4], [-285, -30, 1], [-250, -52, 3.4], [396, -40, 1.5], [402, 20, 1.7], [388, -110, 1.2], [300, 190, 0.2], [-400, 60, 1.5], [90, -190, 0.3], [-20, -170, 3]] as const) if (!pier(x, z) && y.free(x, z) > 5) { boat(k, x, SEA + 0.1, z, a, ["#ff5a7a", "#ffd23d", "#3dbbff", "#8a6aff"][Math.floor(rnd() * 4)]); y.light.add(x, SEA + 5, z, "#ffe0a0", 1, 10); }
+  yield; for (let x = -420; x < 420; x += 16) for (let z = -252; z < 204; z += 16) { if (z === -252) yield; if (!pier(x + 4, z + 4)) continue; if (pier(x + 20, z + 4) && pier(x - 12, z + 4) && pier(x + 4, z + 20) && pier(x + 4, z - 12)) continue; k.put(x + 4, SEA - 1, z + 4); k.pole(0, 0, 0, 0.42, SEA * -1 + PIER + 0.8, { color: "#5a4030" }, 6); }
+  yield; for (const [x, z, a] of [[262, -10, 0.4], [280, -78, 2], [244, -30, 4], [-285, -30, 1], [-250, -52, 3.4], [396, -40, 1.5], [402, 20, 1.7], [388, -110, 1.2], [300, 190, 0.2], [-400, 60, 1.5], [90, -190, 0.3], [-20, -170, 3]] as const) if (!pier(x, z) && y.free(x, z) > 5) { boat(k, x, SEA + 0.1, z, a, ["#ff5a7a", "#ffd23d", "#3dbbff", "#8a6aff"][Math.floor(rnd() * 4)]); y.light.add(x, SEA + 5, z, "#ffe0a0", 1, 10); }
   const look = { ...LOOKS.night, ...LOOK }; y.extra.push(water(-1500, -1500, 1500, 1500, SEA, look, () => 3, { shallow: "#1c5a96", deep: "#0d2258", foam: "#c8d8ff", depth: 2, waves: 1.1, parts: 8, lamps: [{ x: TOWER.x, y: 30, z: TOWER.y, color: "#ffb0e0" }, { x: -86, y: 30, z: -56, color: "#ffd35a" }, { x: 160, y: 18, z: -14, color: "#3df0ff" }, { x: 344, y: 14, z: -40, color: "#ff5fc8" }] }));
   const line = skyline("city", look, { near: 760, far: 980, high: 60, foot: -10, layers: 2, color: "#27307c", seed: 4 }); y.extra.push(line);
-  fireworks(y);
+  yield; fireworks(y);
 }
 export const LOOK = { power: 2.1, fill: 1.6, hazeFrom: 90, hazeTo: 620, haze: "#4a4699", top: "#0e0f42", mid: "#322c88", horizon: "#8062c4", low: "#241f60", key: "#ffdcb8", sky: "#8c9cff" };
 

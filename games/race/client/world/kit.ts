@@ -13,6 +13,9 @@ interface Lit { x: number; y: number; z: number; c: RGB; reach: number }
 /** How a piece looks: a colour, how much it gives light itself, and how dark its foot is. */
 export interface Paint { color: string; /** 1 is a lit window, 2 and more glows. */ glow?: number; foot?: number; /** Part of the picture with boards. */ cell?: Cell }
 
+/** Work in small steps: it stops after each of them, so that a world can be built while the last one is still on the screen. */
+export type Steps<T = void> = Generator<void, T, void>;
+
 const CELL = 150, THIN = software ? 0.75 : 0.36, FAR = software ? 115 : 230, seen = new Map<string, RGB>(), tmp = new THREE.Color();
 export const rgb = (c: string): RGB => { let v = seen.get(c); if (!v) { tmp.set(c); seen.set(c, (v = [tmp.r, tmp.g, tmp.b])); } return v; };
 
@@ -137,11 +140,12 @@ export class Kit {
   /** The one shape of a thing that moves. */
   whole(shadow = true): THREE.Mesh { return this.meshes(shadow)[0] as THREE.Mesh; }
   /** The shapes, one for each piece of the world. */
-  meshes(shadow = true): THREE.Object3D[] {
+  meshes(shadow = true): THREE.Object3D[] { const g = this.pieces(shadow); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
+  *pieces(shadow = true): Steps<THREE.Object3D[]> {
     const out: THREE.Object3D[] = [], make = (b: Bag) => { const m = new THREE.Mesh(b.shape(this.light), kitMaterial()); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = this.single; return m; };
     if (this.single) { if (this.bag.n) out.push(make(this.bag)); return out; }
     for (const [big, fine] of this.bags.values()) {
-      if (big.n) out.push(make(big)); if (!fine.n) continue;
+      yield; if (big.n) out.push(make(big)); if (!fine.n) continue; yield;
       const m = make(fine); m.castShadow = shadow && this.thinShadow; const at = m.geometry.boundingSphere!.center.clone(), l = new THREE.LOD(); m.geometry.translate(-at.x, -at.y, -at.z); m.matrixAutoUpdate = l.matrixAutoUpdate = false; l.position.copy(at); l.addLevel(m, 0).addLevel(new THREE.Object3D(), FAR, 0.06); out.push(l);
     }
     this.bags.clear(); return out;
