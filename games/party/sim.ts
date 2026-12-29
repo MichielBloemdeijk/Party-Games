@@ -256,20 +256,13 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   // ---------------------------------------------------------------- one round
 
   private begin(stage: Stage, seconds: number): void {
-    // A seat is kept for a returning guest until the prizes start.
-    if (stage === "over") {
-      if (!this.here.length) return this.toLobby();
-      for (const id of Object.keys(this.guests)) if (!this.isHere(id)) delete this.guests[id];
-      const t = this.tournament;
-      if (t?.teams) t.scores = t.scores.filter((s) => this.here.some((id) => t.sides[id] === s.team));
-    }
     this.stage = stage; this.left = seconds;
     this.go.clear();
     this.emit({ k: "stage", stage });
     this.stale = true;
   }
   private nextRound(): void {
-    this.round++; this.replacements.clear();
+    this.round++; this.replacements.clear(); this.seats = [];
     this.votes = {}; this.chosen = -1; this.written = ""; this.title = ""; this.trip.clear();
     this.options = this.tournament ? [this.tournament.games[this.round - 1]] : this.deal();
     const last = this.finish.findLast((id) => this.isHere(id)) ?? "";
@@ -366,7 +359,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     this.trip.ask(this.invited.map(look), this.seats.filter((id) => this.guests[id].bot).map(look));
     this.stale = true;
   }
-  onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => !!this.guests[id] || this.replacements.has(id), () => this.here)) this.stale = true; }
+  onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => this.seats.includes(id), () => this.seats)) this.stale = true; }
 
   private score(): void {
     this.dice = this.trip.dice;
@@ -389,6 +382,15 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   // ---------------------------------------------------------------- time
 
   tick(dt: number): void {
+    // Settle the roster on the same tick as the official result. A guest can
+    // still leave or come back between the countdown and this tick.
+    if (this.stage === "over" && this.state.phase === "playing") {
+      const here = this.here;
+      if (!here.length) return this.toLobby();
+      for (const id of Object.keys(this.guests)) if (!here.includes(id)) delete this.guests[id];
+      const t = this.tournament;
+      if (t?.teams) t.scores = t.scores.filter((s) => here.some((id) => t.sides[id] === s.team));
+    }
     this.stepPhase(dt);
     if (this.stage === "over" && this.state.phase === "results") {
       const best = this.guests[this.finish[0]];
@@ -397,6 +399,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     }
     if (!this.on) return;
     if (this.stage !== "over") { this.left -= dt; this.step(dt); }
+    // The ceremony schedules its reveals once, using the final number of teams.
+    if (this.stage === "over" && this.state.phase !== "results") return;
     const clock = this.stage === "vote" || this.stage === "points" ? Math.max(0, Math.ceil(this.left)) : -1;
     if (this.state.clock !== clock) this.state.clock = clock;
     if (this.stale && this.on) { this.stale = false; this.publish(); }
@@ -426,10 +430,10 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
           this.ask();
         }
         if (this.left <= 0 && this.trip.ready) this.begin("play", 0);
-        else if (this.left < -15) this.trip.roll(this.here);
+        else if (this.left < -15) this.trip.roll(this.seats);
         break;
       case "play":
-        if (this.trip.late(dt)) this.trip.roll(this.here);
+        if (this.trip.late(dt)) this.trip.roll(this.seats);
         if (this.trip.places) this.score();
         break;
       case "points":

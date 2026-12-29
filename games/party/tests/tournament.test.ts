@@ -249,6 +249,46 @@ describe("playing a tournament", () => {
     sim.toLobby();
     expect([...sim.state.players.values()].map((p) => p.team)).toEqual([0, 0]);
   });
+  it.each(["failed", "draw timeout", "game timeout"])("rolls dice only for the invited seats on %s", (end) => {
+    const { sim, send, start, games, seen } = lobby();
+    send({ op: "open" }); send({ op: "teams", count: 2 }); start("a/two"); sim.tick(1);
+    sim.addPlayer("c", "c"); sim.enter("c");
+    const id = games[0].id;
+    if (end === "failed") sim.onRound({ id, failed: true });
+    if (end === "game timeout") sim.onRound({ id, room: "room" });
+    sim.tick(30); sim.tick(400); if (sim.stage === "play") sim.tick(0);
+    expect(seen()).toMatchObject({ stage: "points", dice: true, guests: { c: { place: 0, gain: 0 } } });
+    expect(seen().tournament?.scores.map((s) => s.gain)).toEqual([10, 8]);
+  });
+  it("gives a bot's place in a dice roll to its replacement", () => {
+    const { sim, send, start, games, seen } = lobby(["a"], 1);
+    send({ op: "open" }); send({ op: "teams", count: 2 }); start("a/two"); sim.tick(1);
+    sim.addPlayer("b", "b"); sim.enter("b");
+    sim.onRound({ id: games[0].id, failed: true }); sim.tick(10); sim.tick(0);
+    expect(seen().guests.b.gain).toBeGreaterThan(0);
+    expect(seen().tournament?.scores.map((s) => s.gain)).toEqual([10, 8]);
+  });
+  it.each([false, true])("settles the podium and history together when a player leaves on the last tick (all gone: %s)", (empty) => {
+    const { sim, send, start, finish, results, seen } = lobby();
+    send({ op: "open" }); send({ op: "teams", count: 2 }); start("a/two");
+    finish(["a", "b"]); sim.tick(12);
+    expect(sim.stage).toBe("over");
+    expect(sim.state.phase).toBe("playing");
+    expect(seen().stage).toBe("points");
+    sim.removePlayer("a");
+    if (empty) sim.removePlayer("b");
+    sim.tick(0.02);
+    if (empty) {
+      expect(sim.state.phase).toBe("lobby");
+      expect(sim.state.party).toBe("");
+      expect(results).toHaveLength(0);
+    } else {
+      expect(sim.state.winner).toBe("Blue wins!");
+      expect(seen()).toMatchObject({ stage: "over", order: ["b"], tournament: { scores: [{ team: 2, points: 8 }] } });
+      expect(results[0].players).toMatchObject([{ id: "b", team: 2, place: 1 }]);
+      expect(results[0].left).toMatchObject([{ id: "a" }]);
+    }
+  });
   it("settles scoreless ties once and shares the same order with the ceremony and match history", () => {
     const { sim, send, start, games, seen, results, go } = lobby(["a", "b", "c", "d"]);
     send({ op: "open" }); send({ op: "teams", count: 2 }); start("a/two"); sim.tick(1);
