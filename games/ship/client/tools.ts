@@ -597,4 +597,4 @@ export class Tools implements Hands, Pop {
   }
 }
 /** May this person use a part? The server checks it too. */
-export const mayUse = (state: ShipState, me: string, part: string, rules: Rules): boolean => isPart(part) && (!groupOf(part, rules) || state.shared.includes(part) || state.found.get(part) === me || (rules.shareNow && state.found.has(part)));
+export const mayUse = (state: ShipState, me: string, part: string, rules: Rules): boolean => isPart(part) && (!groupOf(part, rules) || state.shared.includes(part) || state.found.get(part) === me || !!state.ships.get(me)?.gold.includes(part) || (rules.shareNow && state.found.has(part)));

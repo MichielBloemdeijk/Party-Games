@@ -10,7 +10,7 @@ export function aboard(ship: Ship, id: PartId): boolean {
   return [...ship.rooms.values()].some((r) => !r.owner && r.part === id);
 }
 
-/** Keep the winner's choice first, then the other crates, then older finds. Gold paint isn't a find. */
+/** Keep the winner's choice first, then the other boxes, then older finds. Gold paint isn't a find. */
 export function finds(state: ShipState, me: string): PartId[] {
   const recent: PartId[] = [], older: PartId[] = [];
   for (const [part, by] of state.found) {
@@ -26,7 +26,7 @@ export type Reward =
   | { kind: "war"; card: Keepsake };
 
 /** Read the owner's durable inventories, even after the public reveal is gone.
- * Ship.gold also includes crate wins, and the full album contains free art and photos. */
+ * Ship.gold also includes loot box wins, and the full album contains free art and photos. */
 export function prizesOf(state: ShipState, me: string, album: Album): Reward[] {
   const prizes: Reward[] = finds(state, me).map((part) => ({ kind: "part", part }));
   const home = state.homes.get(me);

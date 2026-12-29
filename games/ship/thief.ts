@@ -85,7 +85,7 @@ export class Thief {
   private why(from: string, into: string): string {
     const { state, steal: S, rules: R } = this.host, a = state.ships.get(from)!, b = state.ships.get(into)!, thief = state.players.get(from), owner = state.players.get(into);
     this.renew();
-    if (!thief || !owner || state.phase !== "playing" || state.show.step) return "Nothing comes loose now.";
+    if (!thief || !owner || state.phase !== "playing") return "Nothing comes loose now.";
     if (thief.calm) return "You are left alone, so you leave others alone too.";
     if (owner.calm) return `${owner.name} is building, or wants to be left alone.`;
     if (b.at) return "A ship that has landed is safe.";
@@ -263,7 +263,7 @@ export class Thief {
       if (l?.thief === id) this.host.state.names.set((r.owner = l.owner), l.name); else this.purge(id, r.loan);
     }
   }
-  /** Everybody may steal and lose again after the crates, or after some hours. */
+  /** Everybody may steal and lose again in the next session, or after some hours. */
   private renew(): void {
     const L = this.ledger;
     if (L.session === this.host.state.session && L.age < this.host.steal.again) return;

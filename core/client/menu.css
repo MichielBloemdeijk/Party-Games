@@ -294,3 +294,5 @@ body.round #menu :is(.records, .unfair) { display: none; }
   #menu.lobby:not(.floating) .team .list { margin-top: 6px; gap: 2px; }
   #menu.lobby:not(.floating) .team .who { height: 20px; }
 }
+/* Your ship, next to how you look. */
+#menu .self.aboard { overflow: visible; background: radial-gradient(circle at 50% 30%, #ffd98a, #ff8a3d 85%); } #menu .self.aboard img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; border-radius: 21px; }

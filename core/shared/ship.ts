@@ -2,7 +2,7 @@
 export const SHIP = "ship";
 const KINDS = ["energy", "minerals", "science"] as const;
 export type Goods = (typeof KINDS)[number];
-/** A chapter that the ship still has to hear about, with everybody who took part, best first. There the bags and crates open. */
+/** A chapter that the ship still has to hear about, with everybody who took part, best first. It brings them bags and loot boxes. */
 export interface Told { id: string; ranking: string[] }
 /** What a ship is good for: which of its qualities bring which resource. In the order that decides when two are the same. */
 const GOOD_FOR: Record<Goods, readonly string[]> = { energy: ["speed", "attack"], minerals: ["defence", "supply"], science: ["mood"] };
@@ -50,7 +50,7 @@ export class ShipTalk {
   /** For another game, or the one from a file. */
   reset(told: Told[] = [], now: Harbour | null = null): void { this.told = told; this.now = now; this.again = 0; }
 
-  /** The bags and crates of this chapter open in the ship, with the best of the chapter first. Use an `id` that stays the same after a restart. */
+  /** Everybody in this chapter gets bags, and there are loot boxes, with the best of the chapter first. Use an `id` that stays the same after a restart. */
   chapter(id: string, ranking: string[]): void {
     this.now = null; this.again = 0;
     if (ranking.length && this.say) this.told = [...this.told, { id, ranking }].slice(-12);
@@ -73,7 +73,7 @@ export class ShipTalk {
     const about = from === SHIP && this.told[0]?.id === id ? readShips(answer) : null;
     if (!about) return false;
     this.told.shift(); this.again = 0;
-    // An older chapter only had to open its crates.
+    // An older chapter only had to bring its loot boxes.
     if (this.told.length) return true;
     this.now = {
       id, paint: Object.fromEntries(Object.entries(about).map(([p, x]) => [p, x.paint])),
