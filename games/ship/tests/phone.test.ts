@@ -115,3 +115,28 @@ there("the menu never comes back by itself after you join, however often you do 
   expect(errors).toEqual([]);
   await device.close();
 }, 240_000);
+
+// Run after the other visitors have left. Changing the mode affects everyone on this server.
+test.skipIf(!browser)("the host can return from the podium to the ships and visit friends", { concurrent: false, timeout: 120_000 }, async () => {
+  const page = await browser!.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  try {
+    await page.addInitScript(() => localStorage.setItem("pilot:ship-help", "seen"));
+    await page.goto(`${url}/ship?as=pilot`);
+    await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+    if (await page.locator("#help").isVisible()) await page.locator("#help button").last().tap();
+    await page.waitForFunction(() => { const s = (window as any).ship; return s.state.players.get(s.me)?.host; });
+    await page.evaluate(() => {
+      const { room } = (window as any).ship;
+      room.send("match", { lobby: true });
+      for (const [key, value] of [["timeLimit", 6], ["countdown", 0]]) room.send("content", { op: "set", group: "modes", id: "race", key, value });
+      room.send("match", { mode: "race" });
+    });
+    await page.waitForFunction(() => (window as any).ship.state.derby === "race");
+    await page.locator("#menu .big").tap();
+    await page.locator("#derby .status").filter({ hasText: /seconds left/ }).waitFor({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Back to the ships" }).tap();
+    await page.waitForFunction(() => { const s = (window as any).ship.state; return s.mode === "hangout" && s.phase === "playing"; });
+    await page.locator("#acts button").filter({ hasText: "Visit" }).tap();
+    await page.locator("#panel.visit").waitFor();
+  } finally { await page.close(); }
+});

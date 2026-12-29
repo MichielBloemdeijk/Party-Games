@@ -243,7 +243,7 @@ export class DerbyView {
     this.fx.update(dt);
     this.sound();
     this.root.hidden = busy;
-    if (!busy) { this.hud(now); this.guide(); if (this.lesson) this.teach(this.lesson); }
+    if (!busy) { this.hud(now, content.modes[state.mode]?.timeLimit || Infinity); this.guide(); if (this.lesson) this.teach(this.lesson); }
     this.n.help.set(this.rules());
     this.scene.environment = view.scene.environment;
     view.heavens(dt, this.camera, this.scene);
@@ -564,7 +564,7 @@ export class DerbyView {
     this.home.style.transform = `translate(${a.x}px, ${a.y}px) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad) translateX(${radius + 4}px)`;
   }
 
-  private hud(now: number): void {
+  private hud(now: number, limit: number): void {
     const { state, me } = this.n, p = this.self, race = state.derby === "race", live = state.phase === "playing", all = state.pilots.size, over = state.phase === "results";
     // Names, and at the edge where the others are.
     const shown: { x: number; y: number }[] = [];
@@ -592,9 +592,11 @@ export class DerbyView {
         d.style.left = `${(q.far / this.world.course.long) * 100}%`; d.style.background = this.color(id); d.classList.toggle("me", id === me);
       }
     } else if (this.note.parentElement !== this.top || this.top.childElementCount !== 1) this.top.replaceChildren(this.note);
-    const left = Math.max(0, Math.ceil((race ? 180 : 175) - state.timer)), whole = [...state.pilots.values()].filter((q) => !q.pest).length, first = [...state.pilots].find(([, q]) => q.done && q.place === 1), R = this.rust;
+    const whole = [...state.pilots.values()].filter((q) => !q.pest).length, first = [...state.pilots].find(([, q]) => q.done && q.place === 1), R = this.rust;
+    const until = first ? Math.min(limit, first[1].done + R.late) : limit;
+    const left = Math.max(0, Math.ceil(until - state.timer));
     setText(this.note, over ? "" : !live ? (race && this.world instanceof RaceWorld ? this.world.course.name : "Scrapyard")
-      : race ? (first ? `${Math.max(0, Math.ceil(R.late - (state.timer - first[1].done)))} seconds left` : left < 30 ? `${left} seconds left` : "")
+      : race ? (first || left < 30 ? `${left} ${left === 1 ? "second" : "seconds"} left` : "")
       : `${whole} ${whole === 1 ? "ship" : "ships"} left${state.timer > R.rust ? ", and everything rusts" : state.timer > R.shrinkFrom && state.timer < R.shrinkTo ? ", the press closes" : ""}`);
     this.place.hidden = !p || over || !live;
     if (p && !this.place.hidden) {

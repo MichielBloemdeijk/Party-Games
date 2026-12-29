@@ -145,7 +145,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     this.outings.sync();
     this.loot.sync();
     this.derby = new Derby({
-      state: this.state, rng: this.rng, emit: this.emit, get content() { return sim.content; }, get kind() { return sim.mode.derby; }, get frozen() { return sim.frozen; }, get limit() { return sim.mode.timeLimit; }, get single() { return sim.single; },
+      state: this.state, rng: this.rng, emit: this.emit, get content() { return sim.content; }, get kind() { return sim.mode.derby; }, get frozen() { return sim.frozen; }, get limit() { return sim.mode.timeLimit || Infinity; }, get single() { return sim.single; },
       again: () => this.startMatch(), quit: () => this.setMode(this.hangout),
     });
     this.contentChanged();
