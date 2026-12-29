@@ -121,6 +121,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     silent = new Map<string, number>();
     /** Session ids waiting for their socket to come back, still in the game with idle controls, and since when. */
     resuming = new Map<string, number>();
+    /** Displays have no identity, seat or input. Only those that need more than the public state subscribe. */
+    private screens = new Map<string, (() => void) | null>();
     /** By session: when somebody last touched their page, and since when it is out of sight, or 0. Only pages that tell this are in it. */
     awake = new Map<string, { seen: number; hidden: number }>();
     /** The phase and the second in which `lookAround` was here last. */
@@ -162,6 +164,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
       // Without this, Colyseus closes the connection with the name of the message as the reason. A long name does not fit, and that ended the whole game.
       this.onMessage("*", (c) => c.leave(CloseCode.WITH_ERROR, "Unknown message"));
+      // Start after the viewer has a listener for the first picture. No private requests or player messages.
+      this.onMessage("screen", c => {
+        if (this.screens.get(c.sessionId) === null && this.sim.publicView)
+          this.screens.set(c.sessionId, this.sim.publicView(data => c.send("screen", data)));
+      });
       // Tells somebody which player they are.
       this.onMessage("hello", (c) => c.send("you", this.idOf(c)));
       // A display has a connection, but never a player. Only the current seat can change the game.
@@ -293,7 +300,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     onJoin(client: Client, options: JoinOptions = {}) {
-      if (options.watch === true) return;
+      if (options.watch === true) { this.screens.set(client.sessionId, null); return; }
       const code = codeOf(options), id = code ? playerId(code) : client.sessionId;
       // The same person in a second tab, or back before the old connection was given up: the newest one counts.
       for (const [session, player] of this.ids) if (player === id) {
@@ -348,6 +355,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     onLeave(client: Client, code?: number) {
+      this.screens.get(client.sessionId)?.();
+      this.screens.delete(client.sessionId);
       const waited = this.resuming.delete(client.sessionId);
       const id = this.ids.get(client.sessionId);
       this.ids.delete(client.sessionId);
@@ -433,6 +442,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     onDispose() {
+      for (const stop of this.screens.values()) stop?.();
+      this.screens.clear();
       students.delete(this.student); clocks.delete(this.timing);
       this.progress(this.watcher.stop());
       if (this.saveTimer) { clearTimeout(this.saveTimer); this.writeSave(); }
