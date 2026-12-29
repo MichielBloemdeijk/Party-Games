@@ -13,7 +13,7 @@ interface Lit { x: number; y: number; z: number; c: RGB; reach: number }
 /** How a piece looks: a colour, how much it gives light itself, and how dark its foot is. */
 export interface Paint { color: string; /** 1 is a lit window, 2 and more glows. */ glow?: number; foot?: number; /** Part of the picture with boards. */ cell?: Cell }
 
-const CELL = 150, THIN = 0.36, FAR = 230, seen = new Map<string, RGB>(), tmp = new THREE.Color();
+const CELL = 150, THIN = software ? 0.75 : 0.36, FAR = software ? 115 : 230, seen = new Map<string, RGB>(), tmp = new THREE.Color();
 export const rgb = (c: string): RGB => { let v = seen.get(c); if (!v) { tmp.set(c); seen.set(c, (v = [tmp.r, tmp.g, tmp.b])); } return v; };
 
 /** The lamps of a place. Everything that is built can ask how much light there is. */
@@ -106,6 +106,7 @@ export class Kit {
   }
   /** Something round: a row of [radius, height] from low to high. */
   round(x: number, y: number, z: number, line: readonly (readonly [number, number])[], sides: number, q: Paint | ((ring: number, side: number) => Paint), o: { smooth?: boolean; sweep?: number; from?: number } = {}): void {
+    if (software && sides > 4 && Math.max(...line.map((v) => v[0])) * this.k < 0.7) sides = 4; // on slow computers small round things have corners
     const from = o.from ?? 0, sweep = o.sweep ?? Math.PI * 2; this.thin(typeof q !== "function" && !q.glow ? 2 * Math.max(...line.map((v) => v[0])) : 9);
     for (let j = 0; j + 1 < line.length; j++) {
       const [r0, y0] = line[j], [r1, y1] = line[j + 1], l = Math.hypot(r1 - r0, y1 - y0) || 1, ny = (r0 - r1) / l, nr = (y1 - y0) / l;
@@ -120,7 +121,7 @@ export class Kit {
   pole(x: number, y: number, z: number, r: number, h: number, q: Paint, sides = 6, r2 = r): void { this.round(x, y, z, [[r, 0], [r2, h]], sides, q); }
   /** A ball of a few flat sides, for leaves, balloons and lamps. */
   ball(x: number, y: number, z: number, r: number, q: Paint, high = 1, detail = 1, under = 0.62): void {
-    const g = ball(detail), col = rgb(q.color), glow = q.glow ?? 0, [u, v] = paper().blank; this.thin(q.glow ? r * 3 : r * 1.2); const first = this.bag.n;
+    const g = ball(software && r * this.k < 1.2 ? 0 : detail), col = rgb(q.color), glow = q.glow ?? 0, [u, v] = paper().blank; this.thin(q.glow ? r * 3 : r * 1.2); const first = this.bag.n;
     for (let i = 0; i < g.at.length; i += 3) { const [a, b, c] = [g.at[i], g.at[i + 1], g.at[i + 2]]; this.p(x + a * r, y + b * r * high, z + c * r, a, b, c, col, under + (1 - under) * (b * 0.5 + 0.5), u, v, glow); }
     for (const i of g.index) this.bag.index.push(first + i); this.bag = this.big;
   }
