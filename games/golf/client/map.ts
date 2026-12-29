@@ -52,10 +52,12 @@ export class MiniMap {
         b.beginPath(); b.moveTo(p[0], p[1]); b.lineTo(q[0], q[1]); b.lineTo(m.x + Math.sign(side.x) * CELL / 2, m.y + Math.sign(side.y) * CELL / 2); b.fill();
       });
       b.strokeStyle = level.trim; b.lineWidth = 0.6; for (const w of h.walls) { b.beginPath(); b.moveTo(w.ax, w.ay); b.lineTo(w.bx, w.by); b.stroke(); }
+      for (const p of h.patches) { b.fillStyle = FILL[p.k]; b.beginPath(); b.arc(p.x, p.y, p.r, 0, 7); b.fill(); }
       const dot = (x: number, y: number, r: number, c: string) => { b.fillStyle = c; b.beginPath(); b.arc(x, y, r, 0, 7); b.fill(); };
       for (const p of h.posts) dot(p.x, p.y, p.r, p.bouncy ? "#ff5f8a" : level.trim);
       for (const p of h.pipes) { dot(p.x, p.y, 0.8, INK); dot(p.tx, p.ty, 0.5, INK); }
       for (const p of h.boosts) dot(p.x, p.y, 0.8, "#ffe45c");
+      for (const f of h.fans) dot(f.x, f.y, 0.8, "#39b6e8");
     }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.root.width, this.root.height); g.drawImage(this.base, 0, 0);
     g.setTransform(k, 0, 0, k, edge * k, edge * k); g.lineCap = "round"; g.strokeStyle = "#ef476f"; g.lineWidth = 0.6;

@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { hit, lies, roll, stepBall, trace, type Ball } from "../ball.ts";
 import { clear, farFrom, groundAt, holeFrom } from "../course.ts";
 import { defaultContent } from "../library.ts";
-import { IDLE, STAGE, type Fx } from "../schema.ts";
+import { IDLE, STAGE, type Command, type Fx } from "../schema.ts";
 import { GolfSim, POINTS } from "../sim.ts";
 
 const DT = 1 / 60, R = defaultContent().world.main;
@@ -94,7 +94,7 @@ describe("a match of Rush", () => {
   });
   it("makes you a ghost until your first shot is over, and then parts balls gently", () => {
     const { sim, fx } = match(1, 0); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob"); sim.startMatch(); while (sim.frozen) sim.tick(DT);
-    const a = sim.state.players.get("ann")!, b = sim.state.players.get("bob")!, step = (shot = IDLE) => { sim.apply("ann", shot, DT); sim.apply("bob", shot, DT); sim.tick(DT); };
+    const a = sim.state.players.get("ann")!, b = sim.state.players.get("bob")!, step = (shot: Command = IDLE) => { sim.apply("ann", shot, DT); sim.apply("bob", shot, DT); sim.tick(DT); };
     Object.assign(b, { x: a.x, y: a.y });
     // However long you wait, nobody pushes you off the tee.
     for (let i = 0; i < 60 * 8; i++) step(); expect(a.ghost && b.ghost).toBe(true); expect([b.x, b.y]).toEqual([a.x, a.y]);

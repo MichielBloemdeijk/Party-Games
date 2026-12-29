@@ -12,6 +12,10 @@ export interface Slider { ax: number; ay: number; bx: number; by: number; w: num
 /** In at `x`, `y`, and out at `tx`, `ty` in the direction `dx`, `dy`. */
 export interface Pipe extends Point { tx: number; ty: number; dx: number; dy: number }
 export interface Boost extends Point { dx: number; dy: number }
+/** Blows balls away as far as `long`, on and off: see gustAt. */
+export interface Fan extends Point { dx: number; dy: number; long: number }
+/** A round piece of sand or ice on top of the grass. */
+export interface Patch extends Point { r: number; k: string }
 
 export interface Hole {
   cols: number; rows: number; w: number; h: number;
@@ -20,7 +24,9 @@ export interface Hole {
   /** For a cell with half its grass: which side has it, as a direction. Otherwise null. */
   half: (Point | null)[];
   tees: Point[]; cup: Point;
-  walls: Wall[]; posts: Post[]; mills: Mill[]; sliders: Slider[]; pipes: Pipe[]; boosts: Boost[];
+  walls: Wall[]; posts: Post[]; mills: Mill[]; sliders: Slider[]; pipes: Pipe[]; boosts: Boost[]; fans: Fan[]; patches: Patch[];
+  /** How often boosts and bumpers may throw a ball after one shot, so that it always comes to rest. 0 is no limit. */
+  throws: number;
   /** The way to the cup from the middle of each cell, in units. Infinity where you can't get there. */
   far: number[];
   /** What is wrong with the text. Such a hole can still be loaded, but not be shared. */
@@ -34,11 +40,16 @@ export const BUMPER = 0.75;
 /** Half the thickness of thin walls, arms and sliders' edges. */
 export const THIN = 0.16;
 export const PIPE = 0.8;
+/** The foot of a fan, how far it blows, and half the width of the wind. */
+export const FAN = 0.6, BLOWS = 7, WIDE = 1.3;
+/** Seconds that all fans blow, and then rest. Whoever lies in the wind can always play on in the quiet. */
+const GUST = 2.2, QUIET = 1.8;
 /** Players at the tee stand this far apart. */
 const APART = 1;
 /** So many people can play. */
 const SEATS = 12;
-const DIRS: Record<string, Point> = { n: { x: 0, y: -1 }, e: { x: 1, y: 0 }, s: { x: 0, y: 1 }, w: { x: -1, y: 0 } };
+const HALF = Math.SQRT1_2;
+const DIRS: Record<string, Point> = { n: { x: 0, y: -1 }, e: { x: 1, y: 0 }, s: { x: 0, y: 1 }, w: { x: -1, y: 0 }, ne: { x: HALF, y: -HALF }, se: { x: HALF, y: HALF }, sw: { x: -HALF, y: HALF }, nw: { x: -HALF, y: -HALF } };
 export const SLOPES: Record<string, Point> = { "<": DIRS.w, ">": DIRS.e, "^": DIRS.n, v: DIRS.s };
 const KNOWN = " #./\\TO~,i<>^vB";
 
@@ -61,9 +72,9 @@ export function groundAt(h: Hole, x: number, y: number): string {
   if (i < 0) return "";
   const k = h.cells[i], side = h.half[i];
   if (k === " " || k === "#") return "";
-  if (!side) return k;
-  const m = middle(h, i);
-  return (x - m.x) * side.x + (y - m.y) * side.y >= 0 ? "." : "";
+  if (side) { const m = middle(h, i); if ((x - m.x) * side.x + (y - m.y) * side.y < 0) return ""; }
+  if (k === "." || side) { for (const p of h.patches) if (Math.hypot(x - p.x, y - p.y) < p.r) return p.k; return "."; }
+  return k;
 }
 /** How far it still is to the cup from any place. */
 export function farFrom(h: Hole, x: number, y: number): number {
@@ -81,10 +92,9 @@ export function farFrom(h: Hole, x: number, y: number): number {
   return d < CELL * 2 && clear(h, { x, y }, h.cup) ? d : best;
 }
 
-const crosses = (a: Point, b: Point, w: Wall): boolean => {
-  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
-  return side(a.x, a.y, b.x, b.y, w.ax, w.ay) * side(a.x, a.y, b.x, b.y, w.bx, w.by) < 0 && side(w.ax, w.ay, w.bx, w.by, a.x, a.y) * side(w.ax, w.ay, w.bx, w.by, b.x, b.y) < 0;
-};
+/** On which side of the line from p to q this place is. */
+export const side = (px: number, py: number, qx: number, qy: number, x: number, y: number): number => (qx - px) * (y - py) - (qy - py) * (x - px);
+const crosses = (a: Point, b: Point, w: Wall): boolean => side(a.x, a.y, b.x, b.y, w.ax, w.ay) * side(a.x, a.y, b.x, b.y, w.bx, w.by) < 0 && side(w.ax, w.ay, w.bx, w.by, a.x, a.y) * side(w.ax, w.ay, w.bx, w.by, b.x, b.y) < 0;
 /** Is there no wall between these places? Things that move do not count. */
 export const clear = (h: Hole, a: Point, b: Point): boolean => !h.walls.some((w) => crosses(a, b, w));
 
@@ -95,7 +105,7 @@ function parse(text: string): Hole {
   // Somebody can empty the text in the console, and then there still has to be something to stand on.
   if (!rows.length) { errors.push("There is no map"); rows.push(" O ", "...", "TTT"); }
   const cols = Math.max(...rows.map((l) => l.length)), cells = rows.flatMap((l) => [...l.padEnd(cols)]);
-  const h: Hole = { cols, rows: rows.length, w: cols * CELL, h: rows.length * CELL, cells, half: [], tees: [], cup: { x: 0, y: 0 }, walls: [], posts: [], mills: [], sliders: [], pipes: [], boosts: [], far: [], errors };
+  const h: Hole = { cols, rows: rows.length, w: cols * CELL, h: rows.length * CELL, cells, half: [], tees: [], cup: { x: 0, y: 0 }, walls: [], posts: [], mills: [], sliders: [], pipes: [], boosts: [], fans: [], patches: [], throws: 0, far: [], errors };
   cells.forEach((k, i) => { if (!KNOWN.includes(k)) { errors.push(`Nobody knows what "${k}" is, in row ${Math.floor(i / cols) + 1}`); cells[i] = "."; } });
 
   const full = (c: number, r: number): boolean => c >= 0 && r >= 0 && c < cols && r < h.rows && !" #/\\".includes(cells[r * cols + c]);
@@ -136,6 +146,9 @@ function parse(text: string): Hole {
   cells.forEach((k, i) => { if (k === "B") h.posts.push({ ...middle(h, i), r: BUMPER, bouncy: true }); });
   things(h, rest.join("\n"));
 
+  // The wind stops at the first wall.
+  for (const f of h.fans) f.long = windFrom(h, f.x, f.y, f.dx, f.dy);
+
   const cups = cells.flatMap((k, i) => (k === "O" ? [i] : [])), tee = cells.flatMap((k, i) => (k === "T" ? [i] : []));
   if (cups.length !== 1) errors.push(`There has to be one cup (O), not ${cups.length}`);
   const cup = cups[0] ?? cells.findIndex((k) => !" #/\\~".includes(k));
@@ -161,7 +174,7 @@ function things(h: Hole, text: string): void {
     const n = args.map(Number), bad = (why: string) => h.errors.push(`"${raw.trim()}": ${why}`);
     /** The first `count` words have to be numbers. */
     const numbers = (count: number) => { const ok = n.length >= count && n.slice(0, count).every(Number.isFinite); if (!ok) bad(`needs ${count} numbers`); return ok; };
-    const dir = (word: string | undefined) => { const d = DIRS[word ?? ""]; if (!d) bad("the direction is n, e, s or w"); return d; };
+    const dir = (word: string | undefined) => { const d = DIRS[word ?? ""]; if (!d) bad("the direction is n, e, s or w, or two of them like ne"); return d; };
     if (what === "wall") { if (numbers(4)) h.walls.push({ ax: n[0] * CELL, ay: n[1] * CELL, bx: n[2] * CELL, by: n[3] * CELL, nx: 0, ny: 0, r: THIN }); }
     else if (what === "post") { if (numbers(3)) h.posts.push({ x: n[0] * CELL, y: n[1] * CELL, r: Math.max(0.1, n[2] * CELL), bouncy: false }); }
     else if (what === "mill") {
@@ -174,6 +187,12 @@ function things(h: Hole, text: string): void {
       h.sliders.push({ ax: n[0] * CELL, ay: n[1] * CELL, bx: n[2] * CELL, by: n[3] * CELL, w: n[4] * CELL, h: n[5] * CELL, time: n[6] });
     } else if (what === "pipe") { const d = numbers(4) && dir(args[4]); if (d) h.pipes.push({ x: n[0] * CELL, y: n[1] * CELL, tx: n[2] * CELL, ty: n[3] * CELL, dx: d.x, dy: d.y }); }
     else if (what === "boost") { const d = numbers(2) && dir(args[2]); if (d) h.boosts.push({ x: n[0] * CELL, y: n[1] * CELL, dx: d.x, dy: d.y }); }
+    else if (what === "bumper") { if (numbers(2)) h.posts.push({ x: n[0] * CELL, y: n[1] * CELL, r: BUMPER, bouncy: true }); }
+    else if (what === "sand" || what === "ice") { if (numbers(3)) h.patches.push({ x: n[0] * CELL, y: n[1] * CELL, r: Math.max(0.1, n[2] * CELL), k: what === "sand" ? "," : "i" }); }
+    else if (what === "fan") {
+      const d = numbers(2) && dir(args[2]);
+      if (d) { h.fans.push({ x: n[0] * CELL, y: n[1] * CELL, dx: d.x, dy: d.y, long: BLOWS }); h.posts.push({ x: n[0] * CELL, y: n[1] * CELL, r: FAN, bouncy: false }); }
+    }
     else bad("nobody knows this word");
   }
 }
@@ -207,4 +226,13 @@ export const millAt = (m: Mill, t: number): number => m.turn * t;
 export function sliderAt(s: Slider, t: number): { x: number; y: number; vx: number; vy: number } {
   const w = (Math.PI * 2) / s.time, k = (1 - Math.cos(w * t)) / 2, v = (Math.sin(w * t) * w) / 2, dx = s.bx - s.ax, dy = s.by - s.ay;
   return { x: s.ax + dx * k, y: s.ay + dy * k, vx: dx * v, vy: dy * v };
+}
+/** How hard all fans blow at this moment, 0..1. */
+export function gustAt(t: number): number { const k = ((t % (GUST + QUIET)) + GUST + QUIET) % (GUST + QUIET); return k > GUST ? 0 : Math.min(1, k / 0.25, (GUST - k) / 0.25); }
+/** How far a fan blows from here. */
+export function windFrom(h: Hole, x: number, y: number, dx: number, dy: number): number { let long = BLOWS; while (long > FAN && !clear(h, { x, y }, { x: x + dx * long, y: y + dy * long })) long -= 0.25; return long; }
+/** Is this place in the wind of a fan? 0 is no, and 1 right in front of it. */
+export function inWind(f: Fan, x: number, y: number): number {
+  const along = (x - f.x) * f.dx + (y - f.y) * f.dy, side = Math.abs((x - f.x) * f.dy - (y - f.y) * f.dx);
+  return along > 0 && along < f.long && side < WIDE ? 1 - (along / BLOWS) * 0.5 : 0;
 }
