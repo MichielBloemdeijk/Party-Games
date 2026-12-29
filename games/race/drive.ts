@@ -99,6 +99,9 @@ function helping(p: Car, q: Path, v: number): number {
   return clamp(off * 3.2, -1, 1);
 }
 
+/** The most that the road bends from here to a moment further on. */
+function bendNear(q: Path, s: number, v: number): number { let most = 0; for (let d = 0; d <= 4 + v * 0.5; d += 5) most = Math.max(most, Math.abs(q.bend[nearest(q, s + d)])); return most; }
+
 export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h: Happened) => void): void {
   const R = w.rules, C = w.car, t = w.track, less = (v: number) => (v > dt ? v - dt : 0);
   p.kick = less(p.kick); p.surge = less(p.surge); p.safe = less(p.safe); p.ghost = less(p.ghost); p.bog = less(p.bog);
@@ -121,9 +124,11 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
 
   // ---- the wheel
   const spinning = p.spin > 0; p.spin = less(p.spin);
-  let want = w.frozen || spinning ? 0 : clamp(cmd.steer, -1, 1);
+  let want = w.frozen || spinning ? 0 : clamp(cmd.steer, -1, 1), calm = Infinity;
   if (cmd.help && !w.frozen && !spinning && !flying && cmd.gas) {
     const h = helping(p, q, v) * R.help, own = Math.abs(want);
+    // Nobody steers: it still brings you round the corner, but it takes no risk there.
+    if (!p.drift && own < STEER_FROM) calm = Math.sqrt(R.calm / Math.max(1e-4, bendNear(q, p.s, v)));
     // Hands off: it does most of it. Hands on: only a little, and in a drift almost nothing, because there you want to go sideways.
     // Whoever holds a key too long would swing from wall to wall, so the key does less when the nose points far enough away from the road.
     if (!p.drift && own) { const rel = turn(p.aim - spot(q, p.s + v * 0.35, far).a) * Math.sign(want), k = clamp((rel - R.helpFrom) / (R.helpMost - R.helpFrom), 0, 1); want *= 1 - k * (1 + BACK / Math.max(BACK, own)); }
@@ -187,6 +192,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     else if (f < top) f = Math.min(top, f + Math.min(R.accel * C.accel * (push ? 1.7 : 1) * (p.bog > 0 ? 0.25 : 1), (top - f) * R.pull + 1.5) * dt);
     else f = Math.max(top, f - (f - top) * (soft < 0.9 ? 2.6 : spinning ? 3.4 : R.fade) * dt - 1.2 * dt);
     if (w.draft > 0) p.power = Math.min(100, p.power + R.chargeDraft * w.draft * C.charge * dt);
+    if (f > calm) f = Math.max(calm, f - R.calmBrake * dt);
     // What the tyres pull straight again mostly becomes speed.
     const grip = spinning ? 2.5 : R.hold + (R.driftHold - R.hold) * p.loose, keep = R.keep + (R.driftKeep - R.keep) * p.loose, was = Math.hypot(f, l);
     l *= Math.exp(-grip * dt);

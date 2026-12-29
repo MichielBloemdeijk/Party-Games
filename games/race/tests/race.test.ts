@@ -119,6 +119,13 @@ describe("the car", () => {
     const most = (help: boolean) => { const c = car("canyon", 0, 0, 48); c.open(); let far = 0; for (let t = 0; t < 1.6; t += DT) { c.run(DT, { steer: 1, help }); far = Math.max(far, Math.abs(turn(c.p.aim - spot(c.track.paths[0], c.p.s, { x: 0, y: 0, z: 0, a: 0 } as never).a))); } return far; };
     expect(most(true)).toBeLessThan(0.6); expect(most(false)).toBeGreaterThan(0.8);
   });
+  test("with help and hands off you go slowly through a corner, and fast again after it", () => {
+    for (const id of Object.keys(TRACKS) as (keyof typeof TRACKS)[]) {
+      const c = car(id, 0), slow = new Set<number>(); let walls = 0, fast = 0;
+      for (let t = 0; t < 40; t += DT) { stepCar(c.p, { ...GAS, help: true }, c.road, DT, (h) => { if (h.k === "wall") walls++; }); if (t > 3 && speedOf(c.p) < 36) slow.add(Math.round(t)); fast = Math.max(fast, speedOf(c.p)); }
+      expect(slow.size, id).toBeGreaterThan(3); expect(fast, id).toBeGreaterThan(44); expect(walls, id).toBeLessThan(8);
+    }
+  });
   test("with help and hands off you get round every track", () => {
     for (const id of Object.keys(TRACKS) as (keyof typeof TRACKS)[]) {
       const c = car(id, 0); let far = 0, last = 0;

@@ -4,7 +4,7 @@ A big racing game: your own electric race car, with the camera behind it. Drift 
 
 ## Playing
 
-The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with W or Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu.
+The gas goes by itself. Steer with A and D or the arrow keys, brake with S, drift with Space, boost with Shift, and use what you found with E or a click. H opens the rules, T opens the console and Esc opens the menu.
 
 - **Drift**: hold it while you steer into a corner. The car goes sideways and turns much tighter. The longer and tighter, the better the sparks: blue, orange, pink. Let go for a push and for battery. The push also counts while you boost.
 - **The battery** also fills when you brake from high speed and when you drive right behind somebody. An empty one makes you a little slower, never more than that. What does not fit in a full one gives you a longer push.
@@ -38,7 +38,7 @@ People can come and go at any moment. Whoever joins halfway starts at the back, 
 
 Before the first race there is a short practice: a corner to drift through, a full battery to spend, and a car to overtake.
 
-Steering help keeps you on the road a little, and stops you from turning too far when you hold a key too long. It is on at first, and everybody turns it off for themselves in the menu.
+Steering help keeps you on the road a little, and stops you from turning too far when you hold a key too long. When you do not steer at all it still brings you round, but slowly: `calm` in `spec.ts`. It is on at first, and everybody turns it off for themselves in the menu.
 
 ## On a phone
 
