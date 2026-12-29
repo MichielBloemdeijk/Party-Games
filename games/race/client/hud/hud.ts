@@ -147,7 +147,7 @@ export class Hud {
     this.behind.update(s, content, list, { power: own.power, item: held, bag: self.bag }, racing && !self.time, o.touch); this.root.classList.toggle("alarmed", this.behind.danger > 0);
     this.root.classList.toggle("known", !o.touch && !o.practice && (self.lap > 1 || s.race > 0 || !laps)); this.root.classList.toggle("holds", !!held); this.moment.update(dt); this.chat -= dt;
     this.energy(content, own, self, s);
-    if (at0 && racing) { const c = Math.cos(at0.aim), n = Math.sin(at0.aim), side = 1.5, back = 2.4, at = view.toScreen(at0.x - n * side - c * back, at0.y + c * side - n * back, at0.z + 0.35), gap = small ? 24 : 34; this.ring.update(Math.min(innerWidth - 34, at.x + gap), at.y, own.power, this.paying, dt); }
+    if (at0 && racing) { const at = view.toScreen(at0.x, at0.y, at0.z + 0.35), tall = innerWidth < innerHeight; this.ring.update(Math.min(innerWidth - 30, at.x + (tall ? innerWidth * 0.19 : innerHeight * 0.165)), at.y + 4, own.power, this.paying, dt); }
     this.holding(self, held, dt); this.hint(racing && !self.time && !o.practice, own, o, dt);
     this.signals(s, content, self, waiting, playing, o); this.teach(o.practice, own, o.touch, dt);
     this.flash -= dt; const line = this.flash > 0 ? this.words : racing && s.stage === "flag" ? (self.time ? "" : `${Math.ceil(s.left)} seconds left`) : "";

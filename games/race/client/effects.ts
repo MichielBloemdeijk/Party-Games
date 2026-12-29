@@ -160,12 +160,12 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
   /** The last lap is a party: rockets next to the road, and always where you look. */
   finale = false;
   private sky(camera: THREE.Camera, dt: number): void {
-    const G = this.cars.glow, e = camera.matrixWorld.elements, few = software ? 9 : 16;
-    if (this.finale && (this.fuse -= dt) <= 0 && this.rockets.length < 6) { this.fuse = 0.35 + this.chance() * 0.6; const ahead = 95 + this.chance() * 80, side = (this.chance() < 0.5 ? -1 : 1) * (16 + this.chance() * 46), d = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / d, fz = -e[10] / d; this.rockets.push({ x: e[12] + fx * ahead - fz * side, z: e[14] + fz * ahead + fx * side, y: e[13] + 22 + this.chance() * 20, t: -0.4, color: ["#ffd23d", "#ff5cf0", "#5dffc0", "#6fd0ff", "#ff7a4a"][Math.floor(this.chance() * 5)], size: 13 + this.chance() * 9, turn: this.chance() }); }
+    const G = this.cars.glow, e = camera.matrixWorld.elements, few = software ? 9 : 18;
+    if (this.finale && (this.fuse -= dt) <= 0 && this.rockets.length < 6) { this.fuse = 0.35 + this.chance() * 0.6; const ahead = 95 + this.chance() * 80, side = (this.chance() < 0.5 ? -1 : 1) * (16 + this.chance() * 46), d = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / d, fz = -e[10] / d; this.rockets.push({ x: e[12] + fx * ahead - fz * side, z: e[14] + fz * ahead + fx * side, y: e[13] + 13 + this.chance() * 17, t: -0.4, color: ["#ffd23d", "#ff5cf0", "#5dffc0", "#6fd0ff", "#ff7a4a"][Math.floor(this.chance() * 5)], size: 15 + this.chance() * 11, turn: this.chance() }); }
     for (const r of this.rockets) {
       r.t += dt; if (r.t < 0) { const y = r.y + r.t * 45; G.line(r.x, y - 5, r.z, r.x, y, r.z, 0.6, "#ffe9a8", 0, 1, 1); continue; }
       const u = r.t / 1.15, R = r.size * (1 - (1 - Math.min(1, u)) ** 3), fall = u * u * 5, light = 1 - u ** 2; if (u >= 1) continue; if (r.t < 0.12) G.dot(r.x, r.y, r.z, r.size * 1.3, r.color, 1 - r.t / 0.12);
-      for (let ring = 0; ring < 2; ring++) for (let i = 0; i < few; i++) { const a = (i / few + r.turn + ring * 0.03) * 6.283, k = R * (ring ? 0.55 : 1), c = Math.cos(a), s = Math.sin(a), X = e[0] * c + e[4] * s, Y = e[1] * c + e[5] * s, Z = e[2] * c + e[6] * s; G.line(r.x + X * k * 0.78, r.y + Y * k * 0.78 - fall * 0.8, r.z + Z * k * 0.78, r.x + X * k, r.y + Y * k - fall, r.z + Z * k, 0.85, ring ? "#ffffff" : r.color, 0, light, 1); }
+      for (let ring = 0; ring < 2; ring++) for (let i = 0; i < few; i++) { const a = (i / few + r.turn + ring * 0.03) * 6.283, k = R * (ring ? 0.55 : 1), c = Math.cos(a), s = Math.sin(a), X = e[0] * c + e[4] * s, Y = e[1] * c + e[5] * s, Z = e[2] * c + e[6] * s; G.line(r.x + X * k * 0.5, r.y + Y * k * 0.5 - fall * 0.6, r.z + Z * k * 0.5, r.x + X * k, r.y + Y * k - fall, r.z + Z * k, 0.4, ring ? "#ffffff" : r.color, 0, light, 1.6); if (!software && !ring) G.dot(r.x + X * k, r.y + Y * k - fall, r.z + Z * k, 1.9 * light, r.color, light); }
     }
     this.rockets = this.rockets.filter((r) => r.t < 1.15);
   }
