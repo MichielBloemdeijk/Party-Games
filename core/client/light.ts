@@ -94,6 +94,8 @@ export class Rig {
     k.castShadow = !software && q < 2;
     if (k.shadow.mapSize.x !== size) { k.shadow.mapSize.setScalar(size); k.shadow.map?.dispose(); k.shadow.map = null; }
   }
+  /** Lets go of the shadows while nobody sees them. The next picture makes them again. */
+  rest(): void { const s = this.key.shadow; s.map?.dispose(); s.map = null; }
   /** Shadows around this place, over `reach` metres to each side. Call it every frame. */
   follow(x: number, y: number, z: number, reach = this.reach): void {
     const c = this.key.shadow.camera, a = this.at.set(x, y, z);

@@ -17,12 +17,15 @@ const hats = new Map<string, { node: THREE.Mesh; map: THREE.Texture }>();
 let clips: Record<string, THREE.AnimationClip> = {};
 let loading: Promise<void> | null = null;
 
-/** Keeps the painted light and dark of the original texture but none of its colours, so suits can take any player colour. */
+/**
+ * Keeps the painted light and dark of the original texture but none of its colours, so suits can take any player colour.
+ * It only has flat colours and slow gradients, so a quarter of the size looks the same.
+ */
 function toGrey(map: THREE.Texture): THREE.Texture {
   const img = map.image as ImageBitmap, c = document.createElement("canvas");
-  c.width = img.width; c.height = img.height;
-  const g = c.getContext("2d")!;
-  g.drawImage(img, 0, 0);
+  c.width = img.width / 4; c.height = img.height / 4;
+  const g = c.getContext("2d")!; g.imageSmoothingQuality = "high";
+  g.drawImage(img, 0, 0, c.width, c.height);
   const d = g.getImageData(0, 0, c.width, c.height);
   for (let i = 0; i < d.data.length; i += 4) {
     const l = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) / 255;

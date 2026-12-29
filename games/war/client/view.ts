@@ -112,8 +112,7 @@ export class WarView {
     const key = new THREE.DirectionalLight("#fff0dc", 3), rim = new THREE.DirectionalLight("#7ea2ff", 1.5), warm = new THREE.PointLight("#ff9a4d", 1400, 90, 1.9);
     key.position.copy(SUN).multiplyScalar(50); rim.position.set(30, 8, -34);
     this.space = new Space(this.renderer, { colors: { a: "#5b3cc0", b: "#1576ad", sun: "#ffb27a" }, seed: 12, near: 170, far: 760, stars: 2.6, clouds: 10, rocks: 50, sun: SUN });
-    this.scene.background = this.space.background;
-    this.hole = new Hole(this.space.background);
+    this.hole = new Hole(this.space.picture);
     this.fights = new Fights(this.scene); this.scene.add(this.fights.obj);
     this.armada = new Armada((i, out) => { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; return out.set(o?.x ?? 0, o?.y ?? 0, o?.z ?? 0); }, this.fights, { flash: (p, c, big) => this.flash(p, c, big) });
     this.armada.hostile = (a, b) => a !== b && !this.allies.some((p) => p === `${a}-${b}` || p === `${b}-${a}`);

@@ -42,7 +42,7 @@ export class Help extends Pane {
     this.pages = parts.map(([title, items]) => el("div", { className: "page" }, el("h2", {}, title), el("ul", {}, ...items.map((t) => el("li", { innerHTML: t })))));
     const many = this.pages.length > 1;
     this.box.replaceChildren(...this.pages, el("div", { className: "foot" },
-      ...(many ? [el("div", { className: "turn" }, ...parts.map(([title], i) => el("button", { ariaLabel: title, tip: title, onclick: () => this.turn(i) }))), el("button", { className: "candy next", onclick: () => this.turn(this.page + 1) }, "Next")] : []),
+      ...(many ? [el("div", { className: "turn pad-tabs" }, ...parts.map(([title], i) => el("button", { ariaLabel: title, tip: title, onclick: () => this.turn(i) }))), el("button", { className: "candy next", onclick: () => this.turn(this.page + 1) }, "Next")] : []),
       el("button", { className: "candy gold close", onclick: () => this.toggle(false) }, "Got it")));
     this.turn(this.page);
   }

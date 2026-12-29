@@ -113,7 +113,7 @@ export class PartyPlanet {
     this.studio = new Studio(this.renderer, this.scene, this.camera, "party", { look: { from: [-0.55, 0.8, 0.62], key: "#ffe9cf", power: 3.5, sky: "#c9c2ff", ground: "#4b3f7a", fill: 1.15, edge: "#ff9ad8", edgePower: 1.5, stars: 1 }, grade: { bloom: 0.55, vignette: 0.26, tilt: 0.25 } });
     this.studio.sky.obj.visible = false;
     this.space = new Space(this.renderer, { colors: { a: "#3f49e8", b: "#c93fd0", sun: "#ffa36b" }, seed: 12, near: 40, far: 300, clouds: 10, rocks: 50, sun: new THREE.Vector3(0.7, 0.05, -0.8) });
-    this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.2;
+    this.scene.backgroundIntensity = 1.2;
     this.scene.add(this.space.obj, this.globe); this.effects = new Effects(this.scene); this.scene.add(this.puffs.obj);
     const sun = new THREE.Vector3(-0.5, 0.55, 0.6);
     if (!software) {
@@ -276,7 +276,7 @@ export class PartyPlanet {
     before?.();
     if (cpu && this.skip++ % 3) return;
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, size = `${w} ${h} ${phone}`;
-    if (size !== this.size) { this.size = size; const less = software ? 0.6 : 1; this.studio.resize(Math.round(w * less), Math.round(h * less), phone); this.camera.aspect = w / h; }
+    if (size !== this.size) { this.size = size; this.space.wake(); const less = software ? 0.6 : 1; this.studio.resize(Math.round(w * less), Math.round(h * less), phone); this.camera.aspect = w / h; }
     this.camera.updateProjectionMatrix();
     this.space.update(dt, this.camera, this.studio.film.height);
     this.studio.look(v.to.x, 1, 0, Math.max(9, v.from.distanceTo(v.to) * 0.55));
@@ -284,7 +284,7 @@ export class PartyPlanet {
     this.studio.render(dt);
   }
   /** Lets go of its large pictures. The next draw makes them again. */
-  shrink(): void { if (this.size) { this.size = ""; this.studio.resize(2, 2); } }
+  shrink(): void { if (this.size) { this.size = ""; this.studio.resize(2, 2); this.studio.rig.rest(); this.space.rest(); } }
   dispose(): void { this.studio.dispose(); this.space.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const TMP = new THREE.Vector3(), AXIS = new THREE.Vector3(0, 0, 1);
