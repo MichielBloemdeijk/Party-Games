@@ -15,7 +15,7 @@ export const Player = schema({
   lat: t.float64().default(0), // metres to the right of the middle
   drift: t.int8().default(0), // -1 left, 1 right
   loose: t.float64().default(0), // 0 grips .. 1 slides
-  spark: t.float64().default(0), // seconds of drifting, for the stages
+  spark: t.float64().default(0), // seconds of drifting, for the stages. Below zero just after a drift: see stageAfter in drive.ts
   power: t.float64().default(50), // the battery, 0 to 100
   boosting: t.boolean().default(false),
   kick: t.float64().default(0), // seconds of push left, after a drift or a pad
@@ -54,7 +54,7 @@ export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "aim", "yaw", "steer"
 
 /** A cone on the road, or a Toy Car on its way. */
 export const Thing = schema({
-  kind: t.string(), // cone | toy
+  kind: t.string(), // cone | toy | gold, a battery for whoever is alone
   x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0), a: t.float32().default(0),
   owner: t.string().default(""), target: t.string().default(""),
 }, "RaceThing");
@@ -106,6 +106,7 @@ export type Fx =
   | { k: "wall"; id: string; p: number } // p = how hard, 0..1
   | { k: "bump"; id: string; by: string; p: number }
   | { k: "drift"; id: string; n: number } // let go at stage n
+  | { k: "snap"; id: string; n: number } // boosted right after a drift that had stage n
   | { k: "pad"; id: string } | { k: "surge"; id: string } | { k: "wing"; id: string }
   | { k: "trick"; id: string } | { k: "land"; id: string; p: number }
   | { k: "fall"; id: string } | { k: "back"; id: string }
@@ -116,6 +117,8 @@ export type Fx =
   | { k: "finish"; id: string; n: number; t: number }
   | { k: "points"; race: number } // the race is over, and everybody has points
   | { k: "box"; id: string; i: number } | { k: "item"; id: string; item: string } | { k: "use"; id: string; item: string }
+  | { k: "alone"; id: string } // golden batteries drop in front of somebody who is alone
+  | { k: "gold"; id: string } // and drove over one of them
   | { k: "cell"; id: string; i: number } // drove over a small battery
   | { k: "shove"; id: string; by: string } // boosted into the side of somebody
   | { k: "hit"; id: string; by: string; item: string } | { k: "saved"; id: string; by: string; item: string }

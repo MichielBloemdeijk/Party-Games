@@ -85,7 +85,7 @@ describe("the car", () => {
     }
   });
   test("a longer drift gives a better stage, more battery and a longer push", () => {
-    const pays = [0.3, 0.7, 1.2].map((seconds) => {
+    const pays = [0.3, 0.7, 1].map((seconds) => {
       const c = car("harbour", 0, -4, 40); c.p.power = 20;
       c.open();
       c.run(seconds, { drift: true, steer: 1 }); const angle = Math.abs(Math.sin(c.p.aim - Math.atan2(c.p.vy, c.p.vx))); c.run(DT);
@@ -96,6 +96,23 @@ describe("the car", () => {
     expect([pays[0].kick, pays[1].kick < pays[2].kick]).toEqual([0, true]);
     // It really goes sideways.
     expect(pays[2].angle).toBeGreaterThan(0.12);
+  });
+  test("after a drift the car comes straight by itself, with the help on", () => {
+    const after = (help: boolean) => { const c = car("harbour", 0, -4, 40); c.open(); c.run(0.8, { drift: true, steer: 1, help }); c.run(0.45, { help }); return Math.abs(turn(c.p.aim - spot(c.track.paths[0], c.p.s).a)); };
+    expect(after(true)).toBeLessThan(0.25); expect(after(false)).toBeGreaterThan(after(true) * 2);
+  });
+  test("a boost right after a drift with sparks pushes for free, and holding the key does not", () => {
+    const snaps = (wait: number, seconds: number, held = false) => { const c = car("harbour", 0, -4, 40); c.open(); c.p.power = 50; c.run(seconds, { drift: true, steer: 1, boost: held }); c.run(wait, { boost: held }); c.run(0.1, { boost: true }); return c.heard.filter((h) => h.k === "snap").map((h) => (h as { n: number }).n); };
+    expect(snaps(0.05, 1)).toEqual([2]); expect(snaps(0.05, 0.7)).toEqual([1]);
+    expect(snaps(0.05, 0.3)).toEqual([]); expect(snaps(0.8, 1)).toEqual([]); expect(snaps(0.05, 1, true)).toEqual([]);
+  });
+  test("a full battery pushes harder than the last bit of it", () => {
+    const gain = (power: number) => { const c = car("harbour", 0, 0, 40); c.open(); c.run(6); const from = speedOf(c.p); c.p.power = power; c.run(0.4, { boost: true }); return speedOf(c.p) - from; };
+    expect(gain(100)).toBeGreaterThan(gain(20) * 1.5); expect(gain(20)).toBeGreaterThan(0.5);
+  });
+  test("a boost behind somebody costs less", () => {
+    const cost = (draft: number) => { const c = car("harbour", 0, 0, 45); c.open(); c.road.draft = draft; c.p.power = 80; c.run(1, { boost: true }); return 80 - c.p.power; };
+    expect(cost(1)).toBeLessThan(cost(0) * 0.65);
   });
   test("a drift turns tighter than the tyres do", () => {
     const turned = (cmd: Partial<Command>) => { const c = car("harbour", 0, 0, 46), from = c.p.aim; c.open(); c.run(0.8, cmd); return c.p.aim - from; };
@@ -309,6 +326,22 @@ describe("the boxes", () => {
     give(r, "ann", "cone"); r.run(0.1); give(r, "cat", "toy"); r.run(0.1);
     const all = [...r.s.things.values()], [a, b] = all.filter((o) => o.kind === "cone"); expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(4);
     expect(all.filter((o) => o.kind === "toy").map((o) => o.target).sort()).toEqual(["ann", "bob"]);
+  });
+  test("there is never a second Safety Car while people hold two", () => {
+    const r = race(["ann", "bob", "cat"]); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 200, 3, 48); r.at("cat", 150, 0, 48); r.run(0.1);
+    r.p("bob").item = r.p("cat").item = "safety"; r.p("bob").roll = r.p("cat").roll = 0; r.sim.items.use("bob", r.p("bob"));
+    expect(r.of("safety")).toHaveLength(1); expect(r.p("cat").item).not.toBe("safety"); expect(ITEM_LIST).toContain(r.p("cat").item);
+  });
+  test("whoever is alone gets golden batteries right in front of them, and nobody else does", () => {
+    const r = race(["ann", "bob"]); r.sim.content.world.main.catchUp = 0; r.cmds.ann = r.cmds.bob = { help: true }; r.run(3.2); r.at("ann", 400, 0, 48); r.at("bob", 60, 0, 46); r.p("bob").power = 10;
+    r.run(9, () => r.of("alone").length > 0);
+    expect(r.of("alone").map((f) => f.id)).toEqual(["bob"]); expect([...r.s.things.values()].filter((o) => o.kind === "gold")).toHaveLength(3);
+    const [gold] = r.s.things.values(); r.p("bob").x = gold.x; r.p("bob").y = gold.y; r.run(DT); expect(r.of("gold")[0]?.id).toBe("bob"); expect(r.p("bob").kick).toBeGreaterThan(0); expect(r.p("bob").power).toBeGreaterThan(20);
+  });
+  test("a Tow Drone brings the last one into the middle of the others", () => {
+    const r = race(["ann", "bob", "cat", "dan"]); for (const id of ["ann", "bob", "cat", "dan"]) r.cmds[id] = { help: true }; r.run(3.2);
+    r.at("ann", 320, 0, 46); r.at("bob", 300, 3, 46); r.at("cat", 285, -3, 46); r.at("dan", 60, 0, 46); r.run(0.1); r.p("dan").item = "tow"; r.p("dan").roll = 0; r.sim.items.use("dan", r.p("dan"));
+    r.run(8, () => !(r.p("dan").tow > 0)); expect(r.p("dan").place).toBeLessThan(4);
   });
   test("without items the boxes are gone", () => {
     const r = race(["ann"], { mode: "pure" }); expect(r.s.taken).not.toContain("0");
