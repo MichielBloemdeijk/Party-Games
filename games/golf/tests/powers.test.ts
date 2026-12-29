@@ -44,6 +44,10 @@ describe("presents on the grass", () => {
     put("ann", next.x, next.y); step({}, 30); expect(at("ann").item).toBe(item); expect(sim.pads).toContainEqual(next);
     step({}, Math.ceil(R.presentBack * 60)); expect(sim.pads).toContainEqual(pad);
   });
+  it("replace one against others when nobody else is left on the hole", () => {
+    const { sim, at, put, step, give } = rush(["ann", "bob"]), [pad] = padsOf(sim.hole); put("bob", 19, 1); put("ann", pad.x, pad.y); give("ann", "egg"); step(); expect(at("ann").item).toBe(itemOf("egg"));
+    at("bob").sunk = true; step(); expect(against(POWERS[at("ann").item - 1])).toBe(false);
+  });
   it("are nowhere in Sabotage and in practice, until somebody turns them on", () => {
     expect(content.modes.rush.powerUps).toBe(true); expect(content.modes.sabotage.powerUps).toBe(false);
     for (const on of [false, true]) {
@@ -117,6 +121,8 @@ describe("against others", () => {
     const hits = (me: ReturnType<typeof at>, you: ReturnType<typeof at>) => !!targetOf(h, R, [["me", me], ["you", you]] as const, me, "swap");
     expect(hits(at(15, 5), at(3, 5))).toBe(true); expect(hits(at(3, 5), at(15, 5))).toBe(false);
     expect(hits(at(15, 5, { vx: 5 }), at(3, 5))).toBe(false); expect(hits(at(15, 5), at(3, 5, { vx: 5 }))).toBe(false); expect(hits(at(15, 5), at(5, 3))).toBe(false);
+    // Nor where a block or a mill comes by, which could push somebody into the water.
+    for (const thing of ["slide 0.5 2.5 2.5 2.5 1 1 3", "mill 1.5 2.5 1.5 4"]) { const m = holeFrom(`O.........\n..........\n..........\n......TTT.\n---\n${thing}`); expect(!!targetOf(m, R, [["me", at(15, 5)], ["you", at(3, 5)]] as const, at(15, 5), "swap"), thing).toBe(false); }
   });
   it("nobody gets stuck on a boost after a swap, because the place they come back to moves along", () => {
     const { put, at, step, give } = rush(["ann", "bob"], `${"..........\n".repeat(9)}O...TTT...\n---\nboost 7.5 4.5 e`); put("ann", 15, 9); put("bob", 5, 12); give("ann", "swap"); step({ ann: { use: true } });
@@ -125,7 +131,7 @@ describe("against others", () => {
     // In front of the boost, with a wall behind them: away from it goes, straight through the boost.
     step({ bob: { aim: Math.PI, power: 0.6, hit: true } }, 240); expect(at("bob").x).toBeLessThan(13);
   });
-  it.each(["garden", "pirates", "castle", "factory"])("%s: nobody ends up in the water or in a wall because of a swap", (level) => {
+  it.each(Object.keys(content.levels))("%s: nobody ends up in the water or in a wall because of a swap", (level) => {
     const sim = new GolfSim({ rng: rngFrom(8), emit: (f) => { if (f.k === "power" && f.power === itemOf("swap")) swaps.push([f.id, f.to]); } }), swaps: [string, string][] = []; let checked = 0;
     sim.setBots(8); sim.toLobby(); sim.setLevel(level);
     for (let m = 0; m < 3; m++) {
@@ -133,7 +139,7 @@ describe("against others", () => {
       for (let t = 0; t < 60 * 150 && sim.state.phase !== "results"; t++) {
         for (const p of sim.state.players.values()) if (p.item) p.item = itemOf("swap");
         sim.tick(DT);
-        for (const id of swaps.splice(0).flat()) { const p = sim.state.players.get(id)!, b = ball(p.x, p.y, { t: p.t }); checked++; for (let k = 0; k < 120; k++) { b.t += DT; roll(b, sim.hole, R, DT); expect(b.wet).toBe(0); } expect(groundAt(sim.hole, b.x, b.y)).not.toBe(""); }
+        for (const id of swaps.splice(0).flat()) { const p = sim.state.players.get(id)!, b = ball(p.x, p.y, { t: p.t }); checked++; for (let k = 0; k < 240; k++) { b.t += DT; roll(b, sim.hole, R, DT); expect(b.wet).toBe(0); } expect(groundAt(sim.hole, b.x, b.y)).not.toBe(""); }
       }
       sim.toLobby();
     }

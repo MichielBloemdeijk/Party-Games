@@ -51,9 +51,9 @@ Roll over a present and you get what is in it. You hold one at a time, and use i
 | Freeze | For 8 seconds they slow down only 0.4 times as much |
 | Swap | You trade places |
 
-- **Whom it hits:** always whoever is closest to the hole, besides you. You see a ring around them and their name on the button. With nobody to hit you keep it.
+- **Whom it hits:** always whoever is closest to the hole, besides you. You see a ring around them and their name on the button. With nobody to hit you keep it. When everybody else is in, the next present replaces it.
 - **Who is safe:** ghosts, whoever is in or in the water, and whoever was just hit, until 3 seconds after it is over (5 seconds after a swap, for both). You can't hit others while you are a ghost yourself.
-- **Swap** needs somebody at least 2 closer to the hole, and both balls have to lie still on flat ground without wind or a boost. So nobody ends up in a wall or in the water.
+- **Swap** needs somebody at least 2 closer to the hole, and both balls have to lie still on flat ground, where there is no wind or boost and no block or mill comes by. So nobody ends up in a wall or in the water.
 - **Behind?** Whoever has the fewest points gets Magnet and Swap a bit more often.
 
 ## Making a hole

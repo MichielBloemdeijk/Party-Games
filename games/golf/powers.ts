@@ -57,20 +57,22 @@ const line = (x: number, y: number, s: { ax: number; ay: number; bx: number; by:
   const dx = s.bx - s.ax, dy = s.by - s.ay, k = Math.min(1, Math.max(0, ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(x - s.ax - dx * k, y - s.ay - dy * k);
 };
+/** Does something that moves come by here, with this much room next to it? */
+const swept = (h: Hole, x: number, y: number, room: number): boolean => h.mills.some((m) => Math.hypot(m.x - x, m.y - y) < m.long + THIN + room) || h.sliders.some((s) => line(x, y, s) < Math.hypot(s.w, s.h) / 2 + room);
 function roomy(h: Hole, x: number, y: number): boolean {
   const near = (p: Point, r: number) => Math.hypot(p.x - x, p.y - y) < r;
   if (near(h.cup, CUP + 3) || h.tees.some((t) => near(t, 3))) return false;
   if (groundAt(h, x, y) !== "." || [0, 1, 2, 3, 4, 5, 6, 7].some((a) => groundAt(h, x + Math.cos((a * Math.PI) / 4) * 0.9, y + Math.sin((a * Math.PI) / 4) * 0.9) !== ".")) return false;
-  if (h.walls.some((w) => line(x, y, w) < w.r + 0.9) || h.posts.some((p) => near(p, p.r + 1)) || h.mills.some((m) => near(m, m.long + THIN + 0.7))) return false;
-  if (h.sliders.some((s) => line(x, y, s) < Math.hypot(s.w, s.h) / 2 + 0.7) || h.boosts.some((b) => near(b, CELL)) || h.fans.some((f) => inWind(f, x, y) > 0)) return false;
+  if (h.walls.some((w) => line(x, y, w) < w.r + 0.9) || h.posts.some((p) => near(p, p.r + 1)) || swept(h, x, y, 0.7)) return false;
+  if (h.boosts.some((b) => near(b, CELL)) || h.fans.some((f) => inWind(f, x, y) > 0)) return false;
   return !h.pipes.some((p) => near(p, PIPE + 1.2) || near({ x: p.tx, y: p.ty }, PIPE + 1.2));
 }
 
 // ---------------------------------------------------------------- whom it hits
 
 export interface Target { x: number; y: number; vx: number; vy: number; t: number; wet: number; sunk: boolean; ghost: boolean; alive: boolean; inGame: boolean; /** Nobody can do anything to them before this moment of their clock. */ safe: number }
-/** Would a ball that is put here stay here? */
-const calm = (h: Hole, p: Point): boolean => { const k = groundAt(h, p.x, p.y); return (k === "." || k === "," || k === "i") && !SLOPES[k] && !h.fans.some((f) => inWind(f, p.x, p.y) > 0) && !h.boosts.some((b) => Math.abs(b.x - p.x) < CELL / 2 && Math.abs(b.y - p.y) < CELL / 2); };
+/** Would a ball that is put here stay here? A block that slides by could push it into the water. */
+const calm = (h: Hole, p: Point): boolean => { const k = groundAt(h, p.x, p.y); return (k === "." || k === "," || k === "i") && !SLOPES[k] && !swept(h, p.x, p.y, 0.5) && !h.fans.some((f) => inWind(f, p.x, p.y) > 0) && !h.boosts.some((b) => Math.abs(b.x - p.x) < CELL / 2 && Math.abs(b.y - p.y) < CELL / 2); };
 /** Trading places only pays when they are this much closer. */
 const WORTH = 2;
 /**

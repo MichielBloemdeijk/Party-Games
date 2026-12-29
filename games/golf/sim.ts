@@ -157,10 +157,12 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   /** Who rolls over a present, and which are back. */
   private presents(): void {
     const s = this.state; if (!this.mode.powerUps) return;
+    // Whoever is the last one on the hole can do nothing with one against others, so a new present replaces it.
+    const left = [...s.players.values()].filter((p) => p.inGame && p.alive && !p.sunk).length, room = (p: Player) => !p.item || (left < 2 && against(powerOf(p.item)));
     padsOf(this.hole).forEach((at, i) => {
       if (s.taken & (1 << i)) { if (s.clock < (this.back[i] ?? 0)) return; s.taken &= ~(1 << i); }
       let who: [string, Player] | null = null, least = GRAB;
-      for (const one of s.players) { const p = one[1], d = Math.hypot(p.x - at.x, p.y - at.y); if (d < least && !p.item && this.active(p)) { least = d; who = one; } }
+      for (const one of s.players) { const p = one[1], d = Math.hypot(p.x - at.x, p.y - at.y); if (d < least && room(p) && this.active(p)) { least = d; who = one; } }
       if (!who) return;
       const [id, p] = who, others = [...s.players.values()].filter((q) => q !== p && q.inGame);
       p.item = itemOf(draw(this.rng, others.filter((q) => q.kos > p.kos).length / Math.max(1, others.length), !others.some((q) => !q.sunk)));
