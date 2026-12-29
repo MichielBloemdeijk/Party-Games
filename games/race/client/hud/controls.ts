@@ -1,9 +1,9 @@
-/** Keyboard and mouse. A quick tap is remembered until a game step has used it. */
+/** Keyboard and mouse. The gas goes by itself, so its keys do nothing but tell you that. A quick tap is remembered until a game step has used it. */
 const BINDS: Record<string, string> = {
   KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", KeyS: "brake", ArrowDown: "brake",
-  Space: "drift", ShiftLeft: "boost", ShiftRight: "boost", KeyW: "boost", ArrowUp: "boost", KeyE: "item", Enter: "item",
+  Space: "drift", ShiftLeft: "boost", ShiftRight: "boost", KeyW: "gas", ArrowUp: "gas", KeyE: "item", Enter: "item",
 };
-export type Key = "left" | "right" | "brake" | "drift" | "boost" | "item";
+export type Key = "left" | "right" | "brake" | "drift" | "boost" | "item" | "gas";
 
 export class Controls {
   onKey: (code: string) => void = () => {};
