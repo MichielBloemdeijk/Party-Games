@@ -22,7 +22,7 @@ export class Picker {
   readonly root = el("div", { className: "picker" });
   private content?: object;
   private step: Step = "round"; private now!: Picked; private fresh = true; private came = false; /** The same screen as in the main menu. */ private browser?: Browser; private key = "";
-  private tabs = el("div", { className: "steps" }); private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" });
+  private tabs = el("div", { className: "steps" }); private buttons: Partial<Record<Step, HTMLButtonElement>> = {}; private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" });
   private act: { mode(id: string): void; level(id: string): void; /** Everybody goes to another game, and maybe to one round of it. */ travel(game: string, mode?: string): void; done(): void };
 
   constructor(act: Picker["act"], private labels: Partial<Record<Step, string>> = {}) { this.act = act; this.root.append(this.tabs, this.wall, this.bar); new ResizeObserver(() => this.fit()).observe(this.wall); }
@@ -51,7 +51,10 @@ export class Picker {
     const key = JSON.stringify([p, this.step]); if (key === this.key) return; this.key = key;
     const game = GAMES[p.game], round = p.modes.find((m) => m.id === p.mode), all = this.step === "round" ? p.modes : p.levels, on = this.step === "round" ? p.mode : p.level;
     const of = { game: little && round ? round : { id: p.game, name: game.name, about: game.about, image: game.image }, round, place: p.levels.find((l) => l.id === p.level) };
-    this.tabs.replaceChildren(...steps.map((s) => el("button", { ariaPressed: String(s === this.step), className: "pick-step" + (s === this.step ? " on" : ""), onclick: () => { menuSounds.press(); this.step = s; this.show(this.now); } }, this.picture(of[s]), el("span", {}, this.labels[s] ?? HEAD[s]), el("b", {}, of[s]?.name ?? ""))));
+    // The buttons stay, because a click on one that is replaced while it is pressed does nothing.
+    const tabs = steps.map((s) => (this.buttons[s] ??= el("button", { onclick: () => { menuSounds.press(); this.step = s; this.show(this.now); } })));
+    steps.forEach((s, i) => { const b = tabs[i]; b.className = "pick-step" + (s === this.step ? " on" : ""); b.ariaPressed = String(s === this.step); b.replaceChildren(this.picture(of[s]), el("span", {}, this.labels[s] ?? HEAD[s]), el("b", {}, of[s]?.name ?? "")); });
+    if (tabs.length !== this.tabs.childElementCount || tabs.some((b, i) => b !== this.tabs.children[i])) this.tabs.replaceChildren(...tabs);
     const next = () => { menuSounds.press(); const s = steps[steps.indexOf(this.step) + 1]; if (!s) { this.act.done(); return; } this.step = s; this.show(this.now); }, last = steps.indexOf(this.step) === steps.length - 1;
     this.root.dataset.step = this.step; this.wall.hidden = this.bar.hidden = this.step === "game";
     if (this.step === "game") { this.browse(little ? `${p.game}/${p.mode}` : p.game, last, next); return; }

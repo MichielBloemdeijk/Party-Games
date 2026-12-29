@@ -138,8 +138,18 @@ describe.concurrent.each(all)("%s", (id) => {
     expect(await page.evaluate(() => (window as any).minigames.state.mode)).toBe("sheep");
     await games.getByRole("link", { name: "Choose" }).tap();
     await expect.poll(() => page.evaluate(() => (window as any).minigames.state.mode)).toBe("magnets");
-    await page.locator("#menu .pick-step").first().tap();
-    await games.locator(".set", { hasText: "Big games" }).tap();
+    // A change that arrives while somebody presses a button does not eat the click.
+    const back = (await page.locator("#menu .pick-step").first().boundingBox())!;
+    await page.mouse.move(back.x + back.width / 2, back.y + back.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => (window as any).minigames.room.send("match", { mode: "rocket" }));
+    await page.locator("#menu .pick-step", { hasText: "Rocket Night" }).waitFor();
+    await page.mouse.up();
+    // This went wrong once in hundreds of times, so it says what was there instead.
+    await games.locator(".set", { hasText: "Big games" }).tap().catch(async (e: Error) => {
+      await page.screenshot({ path: "test-results/what-do-we-play-lost.png" });
+      throw new Error(`${e.message}\nThe page was ${await page.locator("#menu").getAttribute("data-page") || "the lobby"} at ${page.url()}, with ${(await page.locator("#menu .pick-step").evaluateAll((all) => all.map((b) => `${b.textContent}${b.classList.contains("on") ? " (on)" : ""}`))).join(", ")}`);
+    });
     await games.locator(".game", { hasText: "Splat" }).tap();
     await games.getByRole("link", { name: "Go there" }).tap();
     // Not with the minigame of before in its address.
