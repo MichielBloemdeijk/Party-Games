@@ -208,7 +208,7 @@ const input = (room as any).input({ type: Input });
 const world: MoveWorld = {
   get rules() { return dressed!.world.main; },
   get frozen() { return match.phase === "countdown" || match.phase === "lobby" || heldByWall(match, prepare(), dressed!.world.main); },
-  get self() { return match.players.get(me)!; }, get team() { return match.players.get(me)!.team; }, others: () => match.players.values() as never,
+  get self() { return match.players.get(me)!; }, get team() { return match.players.get(me)!.team; }, bow: () => match.players.get(me)!.bow > 0, others: () => match.players.values() as never,
   solid: (x, y) => !passable(cellAt(x, y), self().team) || (free && fallen(x, y, known!.w, known!.h, state.safe)),
   hazard: (x, y) => cellAt(x, y) === CELL.HAZARD,
 };

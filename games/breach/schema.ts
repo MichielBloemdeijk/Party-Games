@@ -14,6 +14,7 @@ export const Player = schema({
   dashT: t.float64().default(0),
   dashX: t.float64().default(0),
   dashY: t.float64().default(0),
+  drawT: t.float64().default(0), // still walks slowly because of a shot
   hp: t.float32().default(100),
   back: t.float32().default(0), // seconds until they are back
   guard: t.float32().default(0), // seconds that nobody can hurt them, because they only just came back
@@ -39,7 +40,7 @@ export const Player = schema({
 export type Player = SchemaType<typeof Player>;
 
 /** The fields the shared movement step reads or writes. */
-export const PREDICTED = ["x", "y", "vx", "vy", "mx", "my", "aim", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
+export const PREDICTED = ["x", "y", "vx", "vy", "mx", "my", "aim", "dashT", "dashX", "dashY", "dashCd", "drawT", "alive"] as const;
 
 /** Only the start is synced; both sides fly arrows in a straight line. */
 export const Arrow = schema({ x: t.float32(), y: t.float32(), vx: t.float32(), vy: t.float32(), team: t.uint8(), owner: t.string() }, "BreachArrow");

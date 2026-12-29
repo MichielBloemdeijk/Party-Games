@@ -19,6 +19,8 @@ export function swingBlock(p: { x: number; y: number; aim: number }, team: numbe
 export interface Mover {
   x: number; y: number; vx: number; vy: number; mx: number; my: number; aim: number;
   dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean;
+  /** Seconds that they still walk slowly because of a shot. */
+  drawT: number;
 }
 export interface MoveWorld {
   rules: Rules;
@@ -27,6 +29,8 @@ export interface MoveWorld {
   solid(x: number, y: number): boolean;
   /** Is this a hazard, that you can only wade through? */
   hazard(x: number, y: number): boolean;
+  /** Do they have a bow? */
+  bow?: () => boolean;
   /** Everybody else who stands here. Nobody can stand in an enemy. */
   others?: () => Iterable<{ x: number; y: number; alive: boolean; inGame: boolean; team: number }>;
   /** The one who moves, and their clan. */
@@ -39,6 +43,8 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
   const R = world.rules;
   p.aim = cmd.aim;
   p.dashCd = Math.max(0, p.dashCd - dt);
+  // A tap counts as much as holding the button, so clicking fast doesn't help.
+  p.drawT = cmd.shoot && !world.frozen && world.bow?.() ? R.bowSlowTime : Math.max(0, p.drawT - dt);
   let ix = world.frozen ? 0 : cmd.mx, iy = world.frozen ? 0 : cmd.my;
   const len = Math.hypot(ix, iy);
   if (len > 1) { ix /= len; iy /= len; }
@@ -55,7 +61,7 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
     p.dashT = p.dashT - dt < 1e-9 ? 0 : p.dashT - dt;
     p.mx = p.dashX * R.speed; p.my = p.dashY * R.speed;
   } else {
-    const speed = R.speed * (world.hazard(p.x, p.y) ? R.hazardSpeed : 1), dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), k = d > R.accel * dt ? R.accel * dt / d : 1;
+    const speed = R.speed * (world.hazard(p.x, p.y) ? R.hazardSpeed : 1) * (p.drawT > 0 ? R.bowSpeed : 1), dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), k = d > R.accel * dt ? R.accel * dt / d : 1;
     p.mx += dx * k; p.my += dy * k;
     p.x += (p.mx + p.vx) * dt; p.y += (p.my + p.vy) * dt;
   }

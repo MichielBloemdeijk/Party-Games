@@ -6,6 +6,7 @@ import { BLOCKS, CELL, buildCave, built, fallen, isBuilt, isSafe, passable, team
 import { defaultContent } from "./library.ts";
 import { RADIUS, stepPlayer, swingBlock, type MoveWorld } from "./move.ts";
 import { calm, crack, heldByWall, lode, schedule, type Happening } from "./events.ts";
+import { pickTactic, type Tactic } from "./tactics.ts";
 import { addTo, offer, pay, pileOf } from "./forge.ts";
 import { Arrow, BAG, Bomb, BreachState, Player, SPIRIT, Sack, bagOf, SYNC, pileAt, type CellsMessage, type Command, type Fx, type No, type Note } from "./schema.ts";
 import { BOT_SPIRIT_DELAY, SPIRIT_PAUSE, GEAR, KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
@@ -47,6 +48,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private fuses = new Map<string, number>();
   /** Kegs that were hit: how long until the bang, and who did it. */
   private kegs = new Map<number, { left: number; by: string }>();
+  /** How the bots of each clan play this round. */
+  tactics: Tactic[] = [];
   private alarmed = [0, 0, 0, 0, 0];
   private turn = false;
   private emit: (f: Fx) => void;
@@ -115,15 +118,17 @@ export class BreachSim extends Match<Player, Content, Meta> {
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
     for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = p.guard = p.lives = 0; p.wood = p.stone = p.iron = p.gem = 0; for (const b of BAG) p[b] = 0; }
     for (const m of this.meta.values()) { m.spiritAt = 0; m.has = 0; m.brain = newBrain(this.rng); }
+    this.tactics = [0, 1, 2, 3, 4].map((t) => this.newTactic(t));
     this.known = [];
     for (const t of this.clans()) this.known[t] = Uint8Array.from(this.cells, (_, i) => this.seen(t, i));
     this.dirty.clear();
   }
+  protected newTactic(_team: number): Tactic { return pickTactic(this.bot.tactics, this.rng); }
   private fullHealth(c: number): number {
     const kind = BLOCKS[c];
     if (kind) return this.content.blocks[kind]?.health ?? 1;
     if (isBuilt(c, "forge") || isBuilt(c, "core") || !teamOf(c)) return Infinity;
-    return isBuilt(c, "barricade") ? goodOf(this.content, "barricade")?.power ?? 10 : 8;
+    return isBuilt(c, "barricade") ? goodOf(this.content, "barricade")?.power ?? 10 : isBuilt(c, "turret") ? this.rules.turretHealth : this.rules.spikeHealth;
   }
   /** What a clan sees in a place. Nothing beyond the wall, and ore only close to where somebody dug. */
   private seen(team: number, i: number): number {
@@ -169,6 +174,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private hitCell(i: number, damage: number, by: string, spill = false): boolean {
     const c = this.cells[i], x = i % this.cave.w + 0.5, y = Math.floor(i / this.cave.w) + 0.5, p = this.state.players.get(by), owner = teamOf(c);
     if (c === CELL.FLOOR || c === CELL.HAZARD || (owner && owner === p?.team)) return false;
+    // Rage counts for buildings too, so whoever lost their core can still break into a fort.
+    if (owner && p) damage *= this.rage(p.team);
     if (c === CELL.WALL || c === CELL.BEDROCK || isBuilt(c, "forge")) { this.show({ k: "clink", x, y }, x, y); return true; }
     if (isBuilt(c, "core")) { this.hitCore(owner, damage, x, y, by); return true; }
     if (c === CELL.KEG) { this.light(i, by, this.rules.kegFuse); return true; }
@@ -247,7 +254,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     if (!p || !m) return;
     // Next to the core, each in another spot.
     const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 2.2, 3.2][Math.floor(n / 3) % 5]), left = at.x > this.cave.w / 2;
-    Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, guard: this.state.phase === "playing" ? this.rules.guard : 0, alive: true });
+    Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, drawT: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, guard: this.state.phase === "playing" ? this.rules.guard : 0, alive: true });
     Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0 });
     if (this.state.safe < 1) this.inside(p);
   }
@@ -294,7 +301,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private worldFor(p: Player): MoveWorld {
     const { w, h } = this.cave, s = this.state, free = s.safe < 1 && isSafe(p.x, p.y, w, h, s.safe);
     return {
-      rules: this.rules, frozen: this.held, team: p.team, self: p, others: () => s.players.values(), hazard: (x, y) => this.at(x, y) === CELL.HAZARD,
+      rules: this.rules, frozen: this.held, team: p.team, self: p, bow: () => p.bow > 0, others: () => s.players.values(), hazard: (x, y) => this.at(x, y) === CELL.HAZARD,
       // Nobody walks back into the part that came down.
       solid: (x, y) => !passable(this.at(x, y), p.team) || (free && fallen(x, y, w, h, s.safe)),
     };
@@ -367,7 +374,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
       else if (c === CELL.KEG) this.light(y * w + x, owner, 0.12 + Math.hypot(x + 0.5 - X, y + 0.5 - Y) * 0.05);
       else if (c !== CELL.WALL && c !== CELL.BEDROCK && !isBuilt(c, "forge")) this.hitCell(y * w + x, dig, owner, true);
     }
-    for (const core of cores) this.hitCore(core, dig, X, Y, owner);
+    for (const core of cores) this.hitCore(core, team ? R.bombCore * this.rage(team) : dig, X, Y, owner);
     for (const [id, p] of this.state.players) {
       const dx = p.x - X, dy = p.y - Y, d = Math.hypot(dx, dy);
       if (!p.alive || !p.inGame || d > r || (team && !this.canHurt(owner, p))) continue;
@@ -401,7 +408,9 @@ export class BreachSim extends Match<Player, Content, Meta> {
     m.spiritAt = this.state.timer + (p.bot ? BOT_SPIRIT_DELAY : 0);
     if (from && !this.sameTeam(from, p)) from.kos++;
     // Whatever they carried is for whoever gets there first.
-    this.drop(p.x, p.y, BAG.map((b) => p[b])); for (const b of BAG) p[b] = 0;
+    // After the wall fell there is always something, so holding out is worth it.
+    const prize = this.state.open && from && !this.sameTeam(from, p) ? Math.round(this.rules.koLoot) : 0;
+    this.drop(p.x, p.y, BAG.map((b) => p[b] + (b === "gotGem" ? 0 : prize))); for (const b of BAG) p[b] = 0;
     this.show({ k: "ko", id, by, x: p.x, y: p.y }, p.x, p.y);
   }
 
@@ -599,10 +608,13 @@ export class BreachSim extends Match<Player, Content, Meta> {
       // Two short steps, so that arrows don't skip anybody.
       for (let n = 0; f && n < 2 && !gone; n++) {
         f.x += a.vx * dt / 2; f.y += a.vy * dt / 2;
-        if (!passable(this.at(f.x, f.y), a.team)) { this.show({ k: "clink", x: f.x, y: f.y }, f.x, f.y); gone = true; break; }
+        if (!passable(this.at(f.x, f.y), a.team)) {
+          const c = this.at(f.x, f.y);
+          if (this.rules.arrowDig && (isBuilt(c, "barricade") || isBuilt(c, "turret"))) this.hitCell(Math.floor(f.y) * this.cave.w + Math.floor(f.x), f.damage * this.rules.arrowDig, a.owner);
+          this.show({ k: "clink", x: f.x, y: f.y }, f.x, f.y); gone = true; break; }
         for (const [pid, p] of s.players) {
           if (!p.alive || !p.inGame || p.team === a.team || Math.hypot(p.x - f.x, p.y - f.y) > RADIUS + 0.1) continue;
-          this.hurt(pid, f.damage, a.owner, a.vx * 0.2, a.vy * 0.2);
+          { const k = this.rules.arrowKnock / Math.hypot(a.vx, a.vy); this.hurt(pid, f.damage, a.owner, a.vx * k, a.vy * k); }
           gone = true;
           break;
         }
