@@ -79,7 +79,7 @@ export class Replay {
     view.speed = 3.2;
     if (a.k === "reveal") {
       const near = f.flights.filter((x) => x.by === me), all = (near.length ? [...near, ...f.flights.filter((x) => near.some((n) => Math.hypot(X(n.to) - X(x.to), Z(n.to) - Z(x.to)) < 5))] : f.flights).flatMap((x) => [x.from, x.to]);
-      const own = seen.owners.flatMap((o, i) => (o === me ? [i] : []));
+      const own = me ? seen.owners.flatMap((o, i) => (o === me ? [i] : [])) : [];
       if (!this.s.still()) view.shot({ ...view.frame([...all, ...own]), steep: 0.6 });
       this.arrows = f.flights.filter((x) => x.from !== x.to).map((x) => ({ from: x.from, to: x.to, owner: x.by, on: x.by === me ? 1 : 0, attack: x.claim && seen.owners[x.to] > 0, jump: x.jump }));
       tone("reveal", 0.5);

@@ -79,6 +79,12 @@ After the crates your bubble says **New** if you have a part to try. Open **Room
 
 **Rare parts** only come out of crates. The phone box calls a friend, who steps out of it when they pick up (P). The photo booth and the photocopier make stickers. The cannon fires whoever stands in front of it into another ship, or else you, and the washing machine gives you the colour of somebody else for two minutes. The garden gnome only moves when nobody looks. In the bouncy castle the floor and the walls throw you back, and the rope throws everybody at once. The fridge always has a cake with the face of whoever came last in the newest chapter. The cuckoo clock shouts the name of somebody who is not there yet. The inflatable crocodile goes flat while you sit on it, and can be pumped up until it bangs. There are also a fish tank, a bottle of shaken soda, a piano and a chicken coop.
 
+## Watch on a big screen
+
+Open `/ship?watch` to watch without taking a seat. In Hang Out the camera circles the outside of each ship. It skips anyone who is building or has **Leave me and my ship alone** on. It stays outside cabins and home planets and never shows mail.
+
+In Toilet Race and Scrapyard the camera follows pilots, turns with the course and catches big hits. Tap the name in the corner to follow a pilot, or choose **Auto camera** to see the action around the field. The board shows race progress or points, including the bonus for lasting longest once the match ends.
+
 ## Two games with your ship
 
 The host picks them under Mode in the menu. Everybody flies the ship they built, and how it is built decides how it flies. Whoever has not built anything yet borrows a good one. Nothing that happens here changes your real ship.
