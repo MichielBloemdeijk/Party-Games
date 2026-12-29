@@ -11,7 +11,7 @@ import { Replay } from "../../../core/client/replay.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { onSoap } from "../abilities.ts";
 import { classFor } from "../goals.ts";
-import { UNIT, fieldOf } from "../level.ts";
+import { UNIT, fieldOf, homesOf } from "../level.ts";
 import { store } from "../library.ts";
 import { lessonOf } from "../practice.ts";
 import { RIDE, placedSolids, stepPlayer, type BunkerSolid, type Mover, type MoveWorld } from "../move.ts";
@@ -142,7 +142,7 @@ function withField(m: { mode?: string; level?: string }): object {
 }
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(withField(m as { mode?: string; level?: string })); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks, tricks] });
+}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, homes: homesOf, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks, tricks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active && !padOn()) controls.lock(); }

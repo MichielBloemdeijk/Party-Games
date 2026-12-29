@@ -101,7 +101,7 @@ Levels are text maps in `library.ts` or the console. Each character is a square 
 | `,` | The floor of a room. It gets a roof, together with the walls around it, and you can walk on top |
 | `H` `T` | A hedge, and a tree (only the trunk stops paint) |
 | `o` `O` `x` | A low barrel, a tall one, and a crate |
-| `A` to `D` | Where teams start |
+| `A` to `D` | Where teams start. With all four, the modes without a goal of their own can be played with up to 4 teams |
 | `P` `F` | A checkpoint and a flag. Without them the game looks for good places itself, just as far from both teams |
 | `S` | Another place for a team to come back, when an enemy stands at home |
 

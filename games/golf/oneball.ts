@@ -1,5 +1,6 @@
 import { MAX_PLAYERS, NUM_COLORS } from "../../core/shared/config.ts";
 import { BOT_NAMES } from "../../core/shared/match.ts";
+import { allows, splitsOf } from "../../core/shared/split.ts";
 import { lies } from "./ball.ts";
 import { outcome, timed, ways } from "./bots.ts";
 import type { Hole } from "./course.ts";
@@ -108,7 +109,14 @@ export class OneBall extends GolfSim {
 
   // ---------------------------------------------------------------- who belong together
 
-  override get teams(): number { return this.pairs ? Math.min(MAX_PLAYERS / 2, Math.max(LEAST, this.playing || Math.ceil((this.people + this.asked) / 2), Math.ceil(this.people / 2))) : super.teams; }
+  override get teams(): number { return this.pairs ? Math.min(MAX_PLAYERS / 2, Math.max(LEAST, this.playing || this.chosen || Math.ceil((this.people + this.asked) / 2), Math.ceil(this.people / 2))) : super.teams; }
+  /** How many pairs the host asked for, or 0. */
+  private get chosen(): number { const { split } = this.state; return split >= LEAST && allows(this.mode, split) ? split : 0; }
+  override setSplit(split: number, mode?: string): void {
+    const playing = this.playing; this.playing = 0;
+    super.setSplit(split, mode);
+    if (this.state.phase !== "lobby") this.playing ||= playing; else if (this.pairs) this.fill();
+  }
   protected override get balls(): Iterable<[string, Player]> {
     if (!this.pairs) return super.balls;
     const seen = new Set<number>();
@@ -138,8 +146,10 @@ export class OneBall extends GolfSim {
   /** The host changes the number of bots by one, but a pair comes and goes as a whole. */
   override setBots(count: number): void {
     if (!this.pairs) { this.asked = count; return super.setBots(count); }
-    const pairs = (count + this.people) / 2;
-    this.asked = Math.max(0, 2 * (count < this.state.botCount ? Math.floor(pairs) : Math.ceil(pairs)) - this.people); this.playing = 0;
+    const pairs = (count + this.people) / 2, wish = count < this.state.botCount ? Math.floor(pairs) : Math.ceil(pairs);
+    // The number of pairs that was chosen moves along.
+    if (this.chosen) this.state.split = Math.max(LEAST, Math.min(Math.max(...splitsOf(this.mode)), wish));
+    this.asked = Math.max(0, 2 * wish - this.people); this.playing = 0;
     this.fill();
   }
   override setMode(mode: string): void {

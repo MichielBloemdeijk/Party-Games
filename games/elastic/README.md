@@ -41,4 +41,4 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 The band only changes how fast you go, never where you are, so nobody ever jumps. All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you play.
 
-Two people have one band between them. Three each have half a band to the knot, and are pulled towards it. `groupSize` in the settings of a mode says which of the two it is, and `teams` and `botGroups` how many groups there can be.
+Two people have one band between them. Three each have half a band to the knot, and are pulled towards it. `groupSize` in the settings of a mode says which of the two it is, and `teams` and `botGroups` how many groups there can be. When the host chooses a number of teams in the lobby, there are that many groups, or more when there are too many people for it.

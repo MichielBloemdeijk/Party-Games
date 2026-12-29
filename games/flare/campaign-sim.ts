@@ -201,6 +201,7 @@ export class CampaignSim extends FlareSim {
   override removePlayer(id: string): void { super.removePlayer(id); if (this.busy) this.changed(); }
   override leaveMatch(id: string): void { super.leaveMatch(id); if (this.busy) this.changed(); }
   override setMode(mode: string): void { if (!this.busy) super.setMode(mode); }
+  override setSplit(split: number, mode?: string): void { if (!this.busy) super.setSplit(split, mode); }
   override setLevel(level: string): void { if (!this.busy) super.setLevel(level); }
 
   // ---------------------------------------------------------------- the beginning and the end

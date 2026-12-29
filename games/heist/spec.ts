@@ -106,7 +106,7 @@ export const SPEC = {
     wallColor: color("#e9dfcf"), floorColor: color("#b98a5e"), rugColor: color("#8f3b46"), outColor: color("#33405f"),
   },
   modes: {
-    ...(({ respawn: _r, friendlyFire: _f, winBy: _w, koTarget: _k, timeLimit: _t, teams: _n, ...rest }) => rest)(MODE_FIELDS),
+    ...(({ respawn: _r, friendlyFire: _f, winBy: _w, koTarget: _k, timeLimit: _t, teams: _n, maxTeams: _m, ...rest }) => rest)(MODE_FIELDS),
     about: text("", "Shown in the menu"),
     // The crews change with every robbery, so for the core everybody plays for themselves.
     teams: num(0, 0, 0), respawn: bool(true), winBy: pick("last", ["last"]), koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0),

@@ -134,7 +134,8 @@ export const SPEC = {
   modes: {
     ...(({ respawn: _r, winBy: _w, koTarget: _k, timeLimit: _t, ...rest }) => rest)(MODE_FIELDS),
     about: text("", "Shown in the menu"),
-    teams: fair(anyway, num(2, 2, 4, "Clans")),
+    teams: fair(anyway, num(2, 2, 4, "How many clans, when the host doesn't choose")),
+    maxTeams: fair(anyway, num(4, 0, 4, "In the lobby the host can choose up to this many clans. 0 = only the number above")),
     winBy: pick("last", ["last"]),
     koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0),
     prepare: num(120, 5, 1800, "Seconds before the wall falls"),
