@@ -72,7 +72,8 @@ describe("a party", () => {
     const { sim, orders, run } = party({ people: ["ann", "bob", "cat"] }); sim.startMatch(); run(1);
     sim.order("ann", { k: "vote", n: 0 }); run(5); expect(sim.stage).toBe("vote");
     sim.order("bob", { k: "vote", n: 0 }); expect(orders.length).toBe(0); run(defaultContent().world.main.hurry + 0.2); expect(sim.stage).toBe("draw");
-    expect(orders.length).toBe(1);
+    // Halfway the wheel at the latest, because the game still has to load.
+    run(defaultContent().world.main.draw / 2 - 0.2); expect(sim.stage).toBe("draw"); expect(orders.length).toBe(1);
   });
   it("goes on as soon as everybody has voted, and also when nobody does", () => {
     const { sim, run, to } = party(); sim.startMatch();

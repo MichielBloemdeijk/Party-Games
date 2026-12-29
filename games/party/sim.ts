@@ -10,6 +10,9 @@ import { defaultContent } from "./library.ts";
 import { PartyState, Player, type Fx, type Guest, type Order, type Seen, type Stage } from "./schema.ts";
 import { worth, type Content } from "./spec.ts";
 
+/** Seconds after the vote in which somebody can still come in or leave before the invitations go out. */
+const SETTLE = 0.5;
+
 /** Round after round out of all games. The other games run by themselves, this only knows who came where. */
 export class PartySim extends Match<Player, Content, MatchMeta> {
   readonly state = new PartyState();
@@ -310,8 +313,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
         if (this.left <= 0) this.spin();
         break;
       case "draw":
-        // The game loads while the wheel turns.
-        if (!this.trip.asked) {
+        // The game loads while the wheel turns. Not at once, because a seat can still change hands when the vote ends.
+        if (!this.trip.asked && this.left <= this.rules.draw - SETTLE) {
           // A round with no players cannot finish or invite anybody who comes back.
           if (!this.here.length) { this.left = Math.max(this.left, 2.5); return; }
           this.ask();
