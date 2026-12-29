@@ -3,7 +3,7 @@ import { el, setText } from "../../../core/client/dom.ts";
 import { duelOf } from "../../../core/shared/round.ts";
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
-import { goalOf, nth, task, winning, type Goal } from "./aim.ts";
+import { dutiesOf, standing, type Duty } from "./aim.ts";
 import { art } from "./cards.ts";
 import { icon } from "./icons.ts";
 
@@ -14,15 +14,15 @@ function read(d: Document): Row[] {
   return [...d.querySelectorAll<HTMLElement>(".gh-board .gh-row[data-id][data-place]")].map((root) => ({ root, id: root.dataset.id!, place: Number(root.dataset.place) }));
 }
 
-/** A small sign on top of the game that everybody plays: what you fight for, and whether you have it right now. */
+/** A small sign on top of the game that everybody plays: your planet, and your number against theirs if it would end now. */
 export class GoalSign {
-  private title = el("b"); private text = el("span"); private place = el("em"); private view = el("i", { className: "wg-view" }); private plan = el("i", { className: "wg-plan" });
-  private root = el("div", { id: "war-goal", hidden: true }, this.view, el("div", {}, this.title, this.text), this.plan, this.place);
-  private goal: Goal | null = null; private key = ""; private looked = 0; private since = 0; private state = ""; private late = false; private low = 0; private stood = new Map<Element, string>();
+  private title = el("b"); private text = el("span"); private view = el("i", { className: "wg-view" });
+  private root = el("div", { id: "war-goal", hidden: true }, this.view, el("div", {}, this.title, this.text));
+  private goal: Duty | null = null; private against: string[] = []; private key = ""; private looked = 0; private since = 0; private state = ""; private late = false; private low = 0; private stood = new Map<Element, string>();
   constructor() { document.body.append(this.root); }
   update(seen: Seen | null, me: string, frame: HTMLIFrameElement | null, now: number): void {
     const key = seen && frame?.id === "round" && seen.stage === "play" && !seen.round?.finale ? `${seen.round?.id}` : "";
-    if (key !== this.key) { this.key = key; this.goal = key ? goalOf(seen!, me) : null; this.since = 0; this.state = ""; this.late = false; this.low = 0; this.stood.clear(); this.root.hidden = true; if (this.goal) this.build(seen!, this.goal, me); }
+    if (key !== this.key) { this.key = key; this.goal = (key && seen!.choices[me] !== undefined && dutiesOf(seen!, me)[0]) || null; this.since = 0; this.state = ""; this.late = false; this.low = 0; this.stood.clear(); this.root.hidden = true; if (this.goal) this.build(seen!, this.goal, me); }
     if (!this.goal || !seen || now - this.looked < 250) return; this.looked = now;
     let d: Document | null = null; try { d = frame!.contentDocument; } catch { /* a page from elsewhere */ } if (!d) return;
     // While the game explains itself, and after it, it says the same with large words.
@@ -38,10 +38,11 @@ export class GoalSign {
       this.root.style.top = `${top + this.below(d, top)}px`;
     }
     if (rows.length) this.mark(d, rows);
-    const g = this.goal, places = new Map(rows.map((r) => [r.id, r.place])), place = (id: string) => places.get(id) ?? g.count + 1;
-    const open = places.has(me) && rows.some((r) => r.place > 1), stake = seen.round?.stake?.goals?.[me];
-    const good = open && (stake ? duelOf(stake, me, rows).won : winning(g, me, place)) && g.foes.every((f) => place(f) > place(me)), state = !open ? "wait" : good ? "good" : "bad";
-    setText(this.place, open ? nth(place(me)) : "");
+    const g = this.goal, places = new Map(rows.map((r) => [r.id, r.place])), place = (id: string) => places.get(id) ?? Infinity, quiet = g.how === "rest" || g.how === "calm";
+    // The same goal that the game shows at the end decides the colour, so the sign and the result cannot disagree.
+    const open = !quiet && places.has(me) && rows.some((r) => r.place > 1), count = open ? standing(seen, me, place) : null, stake = seen.round?.stake?.goals?.[me];
+    const state = !count ? "wait" : (stake ? duelOf(stake, me, rows).won : count.ahead) ? "good" : "bad";
+    this.root.classList.toggle("counts", !!count); setText(this.text, count ? `${count.mine} against ${count.theirs}` : g.how === "rest" ? "Your day off" : g.how === "calm" ? "It is safe" : g.how === "defend" ? "Defend it" : "Take it");
     if (state !== this.state) { const old = this.state; this.state = state; this.root.classList.remove("good", "bad", "wait", "turned"); this.root.classList.add(state); if (old && old !== "wait") { void this.root.offsetWidth; this.root.classList.add("turned"); } }
     const late = !!d.querySelector(".gh-clock.late"); if (late !== this.late) { this.late = late; this.root.classList.toggle("late", late); }
   }
@@ -56,14 +57,15 @@ export class GoalSign {
     if (top <= most) this.low = top - from;
     return this.low;
   }
-  private build(seen: Seen, g: Goal, me: string): void {
-    const p = seen.war.planets[g.planet], eco = seen.war.rules.economy;
-    this.view.replaceChildren(eco ? art(p.guest && p.owner < 0 && !p.hidden ? p.guest : p.great || p.building || p.kind, "") : icon("planet")); this.plan.replaceChildren(...(g.plan ? [art(g.plan, "")] : [])); this.plan.hidden = !g.plan;
-    setText(this.title, planetName(g.planet)); setText(this.text, task(g, (id) => (id === me ? "you" : seen.people[id]?.name ?? "them")));
+  private build(seen: Seen, g: Duty, me: string): void {
+    const p = seen.war.planets[g.planet], mine = seen.war.sides.findIndex((s) => s.people.includes(me)), came = g.raids.filter((r) => r.side !== mine).flatMap((r) => seen.war.sides[r.side].people.filter((id) => seen.choices[id] === g.planet));
+    this.view.replaceChildren(seen.war.rules.economy ? art(p.guest && p.owner < 0 && !p.hidden ? p.guest : p.great || p.building || p.kind, "") : icon("planet"));
+    this.against = g.how === "rest" ? [] : g.how === "take" ? [...g.home, ...came] : came;
+    setText(this.title, planetName(g.planet));
   }
   /** Crossed swords at the names of the people that you fight. */
   private mark(d: Document, rows: Row[]): void {
-    const g = this.goal!, against = new Set([...g.rivals, ...g.foes]);
+    const against = new Set(this.against);
     if (!d.getElementById("war-marks")) { const s = d.createElement("style"); s.id = "war-marks"; s.textContent = `.war-mark { position: absolute; left: calc(-24 * var(--u)); top: 50%; width: calc(26 * var(--u)); height: calc(26 * var(--u)); translate: 0 -50%; z-index: 3; animation: war-mark 1.2s 3 ease-in-out; } .war-mark svg { display: block; width: 100%; height: 100%; } .gh-board.small .war-mark { left: calc(-9 * var(--u)); top: 10%; width: calc(17 * var(--u)); height: calc(17 * var(--u)); } @keyframes war-mark { 50% { transform: scale(1.5) rotate(12deg); } }`; d.head.append(s); }
     for (const r of rows) if (against.has(r.id) && !r.root.querySelector(".war-mark")) { const i = d.createElement("i"); i.className = "war-mark"; i.innerHTML = SWORDS; r.root.append(i); }
   }

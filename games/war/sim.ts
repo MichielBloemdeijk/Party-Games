@@ -15,7 +15,7 @@ import { Helm } from "./helm.ts";
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
-import { WONDERS, plusText } from "./deck.ts";
+import { WONDERS } from "./deck.ts";
 import { paintOf } from "./worlds.ts";
 import { LAWS, TITLES, planetName, type Battle, type Content, type Law } from "./spec.ts";
 import { STEP, count, newStory, prizes, withCounts, type Story } from "./story.ts";
@@ -522,47 +522,52 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const written = planet && !big ? planet.laws.map((l) => ({ ...l, name: this.people[l.by]?.name ?? "" })) : [], seconds = this.trip.modeOf(game)?.big ?? (finale ? this.rules.shortRound : this.rules.round);
     this.trip.plan(`w${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, written.map((l) => l.law), seconds, written, finale ? { title: `Act ${this.front!.state.act} is over`, prize: "gets the most crowns", about: "The best third gets crowns", color: "#ffc94d" } : this.stake());
   }
-  /** What the round is about: the busiest planet for everybody, and for each person the planet that they chose and the place they need there. */
+  /**
+   * What the round is about: the busiest planet for everybody, and for each person the planet they chose with the numbers there.
+   * The game only knows places, so Power against Defence becomes: `ahead` is the help of a side in whole places, and `top` the last place that beats the bare Defence.
+   */
   private stake(): Stake {
-    const war = this.war!, s = war.state, count = Object.keys(s.choices).length, prize = this.rules.prize, rich = s.rules.economy;
-    const called = new Set(Object.values(this.people).map((p) => p.name.trim().toLowerCase())), nameOf = (i: number) => (called.has(planetName(i).toLowerCase()) ? `planet ${planetName(i)}` : planetName(i));
+    const war = this.war!, s = war.state, n = war.crowd(), prize = this.rules.prize, rich = s.rules.economy;
+    const called = new Set(Object.values(this.people).map((p) => p.name.trim().toLowerCase())), nameOf = (i: number) => (called.has(planetName(i).toLowerCase()) ? `planet ${planetName(i)}` : planetName(i)), big = (t: string) => t[0].toUpperCase() + t.slice(1);
     const sideAt = (id: string) => war.sideOf(id), rests = (id: string) => s.sides[sideAt(id)].plan === "dayoff", size = (id: string) => war.owned(sideAt(id)).length, named = (id: string) => this.people[id]?.name ?? "somebody", owner = (i: number) => s.planets[i].owner;
-    // The same sums and the same order as in Campaign.settle: whoever has a day off does not count, and of two who come just as far the smaller side goes first.
-    const at = (i: number) => Object.keys(s.choices).filter((id) => s.choices[id] === i && !rests(id)).sort((a, b) => size(a) - size(b) || sideAt(a) - sideAt(b));
-    const ahead = (i: number) => Object.fromEntries(at(i).map((id) => [id, war.bonus(sideAt(id), i)] as const).filter(([, n]) => n)), limit = (id: string, i: number) => war.limit(sideAt(id), i, count, war.walled(i));
+    const list = (all: string[]) => (all.length > 2 ? `${all.length} others` : all.join(" and ")), signed = (k: number) => (k < 0 ? `−${-k}` : `+${k}`);
+    // The same order as in Campaign.settle: whoever has a day off does not count, and of two who are just as strong the smaller side goes first.
+    const at = (i: number) => Object.keys(s.choices).filter((id) => s.choices[id] === i && !rests(id)).sort((a, b) => size(a) - size(b) || sideAt(a) - sideAt(b)), wall = (i: number) => war.defence(i).n;
+    /** What helps the owner on top of their own result. Read from the numbers themselves: at the best result it counts, unless nothing the owner does can matter. */
+    const extra = (i: number) => { const best = war.defence(i, n - 1).n; return best > wall(i) ? best - (n - 1) : -n; };
+    const help = (id: string, i: number) => (sideAt(id) === owner(i) ? extra(i) : war.power(sideAt(id), i, 0).n), ahead = (i: number) => Object.fromEntries(at(i).map((id) => [id, help(id, i)] as const).filter(([, k]) => k));
+    // A free planet has no Defence at all: whoever is strongest gets it.
+    const open = (i: number) => owner(i) < 0 && !s.planets[i].guest, limit = (i: number) => n - 1 - wall(i);
     const goals: Record<string, Goal> = {}, first = prize ? `Play for the win: ${stars(prize)}` : "Just have fun";
     for (const [id, i] of Object.entries(s.choices)) {
-      const planet = nameOf(i), Planet = planet[0].toUpperCase() + planet.slice(1), mine = sideAt(id), home = owner(i), p = s.planets[i], look = paintOf(s, i);
-      if (rests(id)) { goals[id] = { title: "Your day off", about: `Nothing to win or lose for you on ${planet}. ${first}`, planet: look }; continue; }
-      const here = at(i), others = here.filter((q) => sideAt(q) !== mine), mates = here.filter((q) => q !== id && sideAt(q) === mine), guards = others.filter((q) => sideAt(q) === home), foes = [...guards, ...others.filter((q) => !guards.includes(q))];
-      const even = home === mine ? [] : others.filter((q) => sideAt(q) !== home && (size(id) - size(q) || mine - sideAt(q)) < 0), names = foes.length > 2 ? `${foes.length} others` : foes.map(named).join(" and ");
-      const ties = Object.fromEntries(others.map((q) => [q, home === mine || sideAt(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: first in the list gets it"]));
-      // Fleets and leaders move people up without the game knowing, so the result says it.
-      const plus = war.plus(mine, i), most = foes.map((id) => ({ id, plus: war.plus(sideAt(id), i) })).sort((a, b) => b.plus.n - a.plus.n), strong = most[0], weak = most.at(-1);
-      const ours = `${mates.length ? " The best of you counts" : ""}${plus.n > 0 ? `${mates.length ? "," : ""} ${plusText(plus)}` : weak && weak.plus.n < 0 && !mates.length ? ` ${named(weak.id)} had ${plusText(weak.plus)}` : ""}`;
-      const theirs = strong && strong.plus.n > Math.max(0, plus.n) ? `. ${named(strong.id)} had ${plusText(strong.plus)}` : plus.n < 0 ? `. You had ${plusText(plus)}` : "";
-      const counts = plus.n ? `. You count ${plusText(plus)}` : "";
-      const rest = { ...(even.length ? { even } : {}), ...(others.length ? { ties } : {}), planet: look, foes, ahead: ahead(i), ...(mates.length ? { mates } : {}) };
+      const planet = nameOf(i), Planet = big(planet), mine = sideAt(id), home = owner(i), look = paintOf(s, i);
+      // Somebody can come for another planet of yours at the same time.
+      const others = s.planets.flatMap((p, j) => (p.owner === mine && (j !== i || rests(id)) && at(j).some((q) => sideAt(q) !== mine) ? [j] : [])), hold = others.filter((j) => war.defence(j).parts.some((p) => p.why === "guards" && p.n > 0)), partner = others.length === 1 ? at(others[0]).find((q) => sideAt(q) === mine) : undefined;
+      const calm = rests(id) || (home === mine && !at(i).some((q) => sideAt(q) !== mine));
+      const also = others.length ? ` ${big(others.length > 2 ? `${others.length} of your planets` : others.map(nameOf).join(" and "))} ${others.length > 1 ? "are" : "is"} attacked${calm ? "" : " too"}${partner ? `. ${named(partner)} defends it` : hold.length === others.length ? `. Your guards defend ${others.length > 1 ? "them" : "it"}` : others.length === 1 ? ", without guards" : ""}.` : "";
+      if (rests(id)) { goals[id] = { title: "Your day off", about: `Nothing to win or lose for you on ${planet}.${also || ` ${first}`}`, planet: look }; continue; }
+      const here = at(i), rivals = here.filter((q) => sideAt(q) !== mine), mates = here.filter((q) => q !== id && sideAt(q) === mine), guards = rivals.filter((q) => sideAt(q) === home), foes = [...guards, ...rivals.filter((q) => !guards.includes(q))], own = help(id, i), real = foes.filter((q) => help(q, i) > -n), strong = [...real].sort((a, b) => help(b, i) - help(a, i))[0];
+      const even = home === mine ? [] : rivals.filter((q) => sideAt(q) !== home && (size(id) - size(q) || mine - sideAt(q)) < 0);
+      const ties = Object.fromEntries(rivals.map((q) => [q, home === mine || sideAt(q) === home ? "Tie: the owner keeps it" : size(q) !== size(id) ? "Tie: the side with fewer planets gets it" : "Tie: first in the list gets it"]));
+      // The end of the game only shows places. Whatever else counted is said there.
+      const what = (q: string) => (sideAt(q) === home ? "Defence" : "Power"), ours = `${mates.length ? " The best of you counts." : ""}${own > 0 ? ` You had ${signed(own)} ${what(id)}` : strong && help(strong, i) < 0 ? ` ${named(strong)} had ${signed(help(strong, i))} ${what(strong)}` : real.length < foes.length ? " Being there did not help the Defence" : ""}`.replace(/\.$/, "");
+      const theirs = strong && help(strong, i) > Math.max(0, own) ? `. ${named(strong)} had ${signed(help(strong, i))} ${what(strong)}` : own < 0 && own > -n ? `. You had ${signed(own)} ${what(id)}` : "";
+      const rest = { ...(even.length ? { even } : {}), ...(rivals.length ? { ties } : {}), planet: look, foes, ahead: ahead(i), ...(mates.length ? { mates } : {}) };
       if (home === mine) {
-        // Who comes here also has to be good enough, whatever you did.
-        const least = foes.length ? Math.max(...foes.map((q) => war.needs(sideAt(q), i, count, true))) : count, wall = least < 1 ? ". Too well defended today" : least < count ? `. It took ${least === 1 ? "a win" : `a top ${least}`} to get it` : "";
-        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}${counts}`, holds: true, tops: Object.fromEntries(others.map((q) => [q, limit(q, i)])), won: `${Planet} stays yours${wall && !ours ? wall : `!${ours}`}`, lost: `${theirs ? "You lose it" : `You lose ${planet}`}${theirs}` }
-          : { ...rest, title: `${Planet} is safe`, about: rich ? "Nobody attacks it. A better place gives you more" : `Nobody attacks it. ${first}`, won: `${Planet} stays yours` };
+        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Stop ${list(foes.map(named))}${strong && help(strong, i) > 0 ? ` (${signed(help(strong, i))})` : ""}. Your Defence is ${wall(i)} or more.${also}`, holds: true, top: limit(i), won: `${Planet} stays yours!${ours || (wall(i) ? ` Defence ${wall(i)} held` : "")}`, lost: `You lose ${planet}${theirs}` }
+          : { ...rest, title: `${Planet} is safe`, about: also ? also.trim() : rich ? "Nobody attacks it. A better place gives you more" : `Nobody attacks it. ${first}`, won: `${Planet} stays yours` };
         continue;
       }
-      const top = limit(id, i), need = war.needs(mine, i, count, war.walled(i)), bar = need === 1 ? "first" : `in the top ${need}`, goal = { ...rest, ...(top < 1e3 ? { top } : {}), won: `${Planet} is yours!${ours}`, lost: foes.length ? `${theirs ? "Not yours" : `${Planet} is not yours`}${theirs}` : `${Planet} holds` };
-      const wall = home < 0 ? { monster: "to beat the monster", natives: "to win over the natives", pirates: "to beat the pirates", "": "" }[p.guest || ""] : p.building === "fort" ? "to get past its fort" : war.walled(i) ? "to get past its fleet" : "to take it";
-      goals[id] = need < 1 ? { ...goal, title: `${Planet} is out of reach`, about: s.mood === "peace" && home >= 0 ? `The council wants peace. ${first}` : `Too well defended today. ${first}` }
-        : foes.length ? { ...goal, title: `Take ${planet}!`, about: need === 1 ? "Finish first" : `Finish above ${names}${need < count ? ` and ${bar}` : ""}${counts}` }
-        : need < count ? { ...goal, title: `Take ${planet}!`, about: `Finish ${bar} ${wall}` }
-        : { ...goal, title: `${Planet} is yours!`, about: `Nobody ${home >= 0 ? "defends" : "else wants"} it. ${first}` };
+      const need = wall(i), goal = { ...rest, ...(open(i) ? {} : { top: limit(i) }), won: `${Planet} is yours!${ours}`, lost: `${foes.length ? `${Planet} is not yours` : `${Planet} holds`}${theirs}` }, start = own ? ` You start with ${signed(own)}.` : "";
+      goals[id] = !open(i) && limit(i) + own < 1 ? { ...goal, title: `${Planet} is out of reach`, about: `${s.mood === "peace" && home >= 0 ? "The council wants peace" : `Defence ${need} is too much today`}.${also || ` ${first}`}` }
+        : real.length || !(open(i) || own > need) ? { ...goal, title: `Take ${planet}!`, about: `Beat ${[...(real.length ? [list(real.map(named))] : []), ...(open(i) || !need ? [] : [`Defence ${need}`])].join(" and ") || "one player"}.${start}${also}` }
+        : { ...goal, title: `${Planet} is yours!`, about: `${open(i) ? "Nobody else wants it" : `You already have more than Defence ${need}`}.${also || ` ${first}`}` };
     }
     const i = s.host, planet = nameOf(i), here = at(i), guards = here.filter((id) => sideAt(id) === owner(i)), raid = here.filter((id) => sideAt(id) !== owner(i));
-    // When not everybody needs the same place, or with two guards, only the map can tell.
-    const limits = new Set(raid.map((id) => limit(id, i))), top = [...limits][0] ?? 1e3;
     return {
-      title: `Battle for ${planet}`, planet: paintOf(s, i), prize: guards.length < 2 && limits.size === 1 ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, ahead: ahead(i), goals, ...(prize ? { spoils: `+${stars(prize)}` } : {}),
-      ...(guards.length ? { holder: guards[0] } : {}), ...(top < 1e3 ? { top } : {}),
+      // With two guards only the map can tell.
+      title: `Battle for ${planet}`, planet: paintOf(s, i), prize: guards.length < 2 ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, ahead: ahead(i), goals, ...(prize ? { spoils: `+${stars(prize)}` } : {}),
+      ...(guards.length ? { holder: guards[0] } : {}), ...(open(i) ? {} : { top: limit(i) }),
     };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */

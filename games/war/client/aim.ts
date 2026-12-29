@@ -1,72 +1,141 @@
 import { el } from "../../../core/client/dom.ts";
-import { Campaign, type Aim } from "../campaign.ts";
-import { fleetName, plusText, type Plan } from "../deck.ts";
+import { Campaign } from "../campaign.ts";
+import { fleetName } from "../deck.ts";
+import { REASONS, type Fight, type Force, type Raid, type Reason } from "../fight.ts";
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
-import { chips, medals } from "./cards.ts";
+import { chips } from "./cards.ts";
 import { amount, icon } from "./icons.ts";
 
 /** Stars you just got. */
 export const star = (n: number | string = "+1"): Node => { const e = amount(n, "star"); e.classList.add("chip", "plus"); return e; };
 export const nth = (n: number): string => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
-/** "3rd or better", or what else it takes. */
-export const needed = (need: number, count: number): string => (need < 1 ? "a miracle" : need === 1 ? "1st place" : need >= count ? "any place" : `${nth(need)} or better`);
+/** "2 guards", "1 fleet". */
+export const some = (n: number, why: Reason): string => `${n} ${REASONS[why][n === 1 ? 0 : 1]}`;
+/** How much of a number comes from one thing. */
+export const part = (f: Force, why: Reason): number => f.parts.reduce((n, p) => n + (p.why === why ? p.n : 0), 0);
+const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+/** Things that you can count have their number in front. All others say what they add. */
+const COUNTED: ReadonlySet<Reason> = new Set<Reason>(["beaten", "fleets", "guards"]);
+const WHO = { natives: "the natives", pirates: "the pirates", monster: "the monster" } as Record<string, string>;
+/** One thing that a number is made of: "2 guards", "technology +1", "pirates 1". */
+export const partWords = (p: Force["parts"][number], guest = ""): string => (p.why === "guest" || p.why === "base" ? `${p.why === "base" ? REASONS.base[0] : guest || "natives"} ${p.n}` : COUNTED.has(p.why) && p.n > 0 ? some(p.n, p.why) : `${REASONS[p.why][0].replace(/^your /, "")} ${signed(p.n)}`);
+/** Every number on the way to the sum, and which part of it that belongs to. What takes something off comes last. */
+export function steps(f: Force): { n: number; part: number }[] {
+  const all = f.parts.filter((p) => p.n), out: { n: number; part: number }[] = []; let n = 0;
+  for (const p of [...all.filter((p) => p.n > 0), ...all.filter((p) => p.n < 0)]) for (let i = 0; i < Math.abs(p.n); i++) out.push({ n: n += Math.sign(p.n), part: all.indexOf(p) });
+  return out;
+}
+const listed = (words: string[]): string => (words.length > 2 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words.join(" and "));
 
-/** How it went for one side at one planet, in words. `name` says "You" for yourself. */
-export function aimWords(a: Aim, count: number, name: (side: number) => string, guest = ""): { title: string; text: string; why?: string; good: boolean; quiet?: true } {
-  // In the game itself it can look the other way around, so say what moved people up.
-  const w = outcome(a, count, name, guest), [up, down] = w.good ? [a.plus, a.over] : [a.over, a.plus], you = "You", them = a.by >= 0 ? name(a.by) : "They";
-  const why = up && up.n > 0 ? `${w.good ? you : them} had ${plusText(up)}.` : down && down.n < 0 ? `${w.good ? them : you} had ${plusText(down)}.` : "";
-  return { ...w, ...(why && a.how !== "calm" && { why }) };
+/** One side of the comparison: who it is, and with how much. `side` is -1 for whoever lives there. */
+export interface Plate { side: number; who: string; force: Force }
+/** A fight in words. Everything that tells how a fight went reads this, so nothing can say something else. */
+export interface FightWords {
+  /** "You lost Snooze". */ title: string;
+  /** "cas 7 : 1 you", whoever attacks first. Empty when there was nothing to compare. */ sum: string;
+  /** What those two numbers are made of. */ parts: string;
+  /** The one thing that decided. */ reason: string;
+  /** It ended the way this side wanted, and if the fight was about this side at all. */ good: boolean; mine: boolean;
+  /** The two numbers, the attacker first. */ plates: Plate[];
 }
-function outcome(a: Aim, count: number, name: (side: number) => string, guest: string): { title: string; text: string; good: boolean; quiet?: true } {
-  const planet = planetName(a.planet), by = a.by < 0 ? (guest ? `The ${guest} there` : "Nobody") : name(a.by), many = a.by >= 0 && / and /.test(by) ? "" : "s", came = a.place > count ? "You were not there" : `You came ${nth(a.place)}`;
-  if (a.how === "won") return { title: `${planet} is yours!`, text: a.need >= count ? `${came}, and nobody there did better.` : `You needed ${needed(a.need, count)}. ${came}!`, good: true };
-  if (a.how === "held") return { title: `You keep ${planet}!`, text: `${by} came for it${a.place ? ", and has to fly home" : " and could not take it"}.`, good: true };
-  if (a.how === "fell") return { title: `You lost ${planet}`, text: a.place ? `${by} did better there. ${came}.` : `${by} took it while nobody was home.`, good: false };
-  if (a.how === "calm") return { title: `A quiet day on ${planet}`, text: "Nobody came, so everybody worked.", good: true, quiet: true };
-  if (a.need < 1) return { title: "Too strong for now", text: `Bring a fleet next time. ${by} keep${many} ${planet}.`, good: false };
-  if (a.place <= a.need) return { title: "Just beaten", text: `${came}, and that was enough. But ${by} did better and take${many} ${planet}.`, good: false };
-  return { title: a.place - a.need === 1 ? "So close!" : `${planet} got away`, text: `You needed ${needed(a.need, count)}. ${came}. ${by} ${a.by >= 0 && a.need >= count ? `take${many}` : `keep${many}`} ${planet}.`, good: false };
+/** `name` says "You" for the side that reads it. */
+export function fightWords(f: Fight, side: number, name: (side: number) => string): FightWords {
+  const planet = planetName(f.planet), raid = side < 0 ? undefined : f.raids.find((r) => r.side === side), owns = side >= 0 && f.from === side, best = f.raids[0] as Raid | undefined, won = f.to >= 0 && f.to !== f.from, open = f.from < 0 && !f.guest;
+  const lives = f.from >= 0 ? name(f.from) : WHO[f.guest] ?? "nobody", cap = (s: string) => (s === "you" || s.startsWith("the ") ? s[0].toUpperCase() + s.slice(1) : s), low = (s: string) => (s === "You" ? "you" : s), planetSide: Plate = { side: f.from, who: lives, force: f.defence }, plate = (r: Raid): Plate => ({ side: r.side, who: name(r.side), force: r.power });
+  // Whoever reads it stands on the plate with their own number. The other plate has whoever decided it.
+  const left = raid ?? best, other = raid && best && raid !== best && (won || open) ? plate(best) : open ? (f.raids[1] && left === best ? plate(f.raids[1]) : null) : planetSide, plates = left ? [plate(left), ...(other ? [other] : [])] : [];
+  const title = raid ? (f.to === side ? (open ? `${planet} is yours!` : `You took ${planet}!`) : `You did not get ${planet}`) : owns ? (won ? `You lost ${planet}` : `You kept ${planet}!`) : won ? `${name(f.to)} ${open ? "got" : "took"} ${planet}` : open ? `Nobody got ${planet}` : `${cap(lives)} kept ${planet}`;
+  const [a, b] = plates, sum = a && b ? `${a.who} ${a.force.n} : ${b.force.n} ${low(b.who)}` : "", made = (p: Plate) => `${cap(p.who)}: ${p.force.parts.filter((x) => x.n).map((x) => partWords(x, f.guest)).join(", ") || "0"}.`;
+  return { title, sum, parts: plates.map(made).join(" "), reason: decided(), good: raid ? f.to === side : owns ? !won : true, mine: !!raid || owns, plates };
+
+  function decided(): string {
+    if (!a) return "";
+    const tie: string = f.tie ?? "";
+    if (tie) return tie === "owner" ? (f.from < 0 ? "Tie. Whoever lives there keeps it." : "Tie. The owner keeps it.") : tie === "small" ? "Tie. The side with fewer planets gets it." : "Tie. Whoever is first in the list gets it.";
+    if (!b) return f.to < 0 ? "Nobody could take it." : "Nobody else wanted it.";
+    if (a.force.n === b.force.n) return "Just as strong, so nothing changed.";
+    if (!won && !open && a.force.n > b.force.n) return "Nobody could take it this time.";
+    const [w, l] = a.force.n > b.force.n ? [a, b] : [b, a];
+    // An open door is the reason, whatever the attacker brought.
+    if (won && l === planetSide && f.from >= 0 && !f.home) {
+      const wall = (["guards", "fort"] as const).flatMap((why) => { const n = part(l.force, why); return n > 0 ? [why === "fort" ? "the fort" : some(n, why)] : []; });
+      return wall.length ? `Nobody was home. ${cap(listed(wall))} ${wall.length > 1 || !/^(1|the) /.test(wall[0]) ? "were" : "was"} not enough.` : "Nobody was home, and there were no guards.";
+    }
+    return why(w, l);
+  }
+  /** What the winner had and the loser had not: first the game, and when that alone says the opposite, whatever turned it around. */
+  function why(w: Plate, l: Plate): string {
+    const own = (p: Plate) => part(p.force, "beaten") + part(p.force, "base") + part(p.force, "guest"), beat = (p: Plate) => part(p.force, "beaten"), folks = (n: number) => (n > 0 ? `${n} ${n === 1 ? "player" : "players"}` : "nobody");
+    if (own(w) > own(l)) return beat(w) ? (l === planetSide && !beat(l) ? `${cap(w.who)} beat ${folks(beat(w))} in the game.` : `${cap(w.who)} beat ${folks(beat(w))}, ${low(l.who)} beat ${beat(l) || "nobody"}.`) : `${cap(l.who)} beat ${beat(l) ? `only ${folks(beat(l))}` : "nobody"} in the game.`;
+    const ships = (p: Plate) => part(p.force, "fleets") + part(p.force, "guards"), word = (p: Plate) => (p === planetSide ? "guards" : "fleets") as Reason;
+    const all: { n: number; text: string }[] = [{ n: ships(w) - ships(l), text: `${cap(w.who)} had ${ships(l) ? `${some(ships(w), word(w))}, ${low(l.who)} had ${some(ships(l), word(l))}` : some(ships(w), word(w))}.` }];
+    const from = (k: Reason) => (k === "big" ? "a big empire" : REASONS[k][0].replace(/^your /, "")), count = (p: Plate) => (p === planetSide ? "Defence" : "Power");
+    for (const k of ["fort", "wonder", "tech", "leader", "friend", "big", "rule"] as const) {
+      const [x, y] = [part(w.force, k), part(l.force, k)];
+      if (x > 0) all.push({ n: x, text: `${cap(w.who)} had ${signed(x)} ${count(w)}: ${from(k)}.` });
+      if (y < 0) all.push({ n: -y, text: `${cap(l.who)} had ${signed(y)} ${count(l)}: ${from(k)}.` });
+    }
+    const top = all.reduce((p, q) => (q.n > p.n ? q : p));
+    return top.n > 0 ? top.text : `${cap(w.who)} had more ${count(w)}.`;
+  }
 }
 
-/** Everything about what you went for: first your own planet, then the others of your side. */
-export function aimsOf(seen: Seen, side: number, me: string): Aim[] {
-  const own = seen.last?.choices[me];
-  return (seen.war.aims ?? []).filter((a) => a.side === side).sort((a, b) => Number(b.planet === own) - Number(a.planet === own));
+/** The fights of a side: first the one where this person was, then a planet that was lost, then the rest. */
+export function fightsOf(seen: Pick<Seen, "war" | "last">, side: number, me: string): Fight[] {
+  const own = seen.last?.choices[me], rank = (f: Fight) => (f.planet === own ? 0 : f.from === side && f.to !== side ? 1 : 2);
+  return side < 0 ? [] : (seen.war.fights ?? []).filter((f) => f.from === side || f.raids.some((r) => r.side === side)).sort((a, b) => rank(a) - rank(b));
 }
-/** The fleets a side lost at a planet, by name. */
-export const lostAt = (seen: Seen, side: number, planet: number): string[] => seen.war.news.flatMap((n) => (n.k === "sunk" && n.side === side && n.planet === planet ? n.names.map(fleetName) : []));
+/** The fleets a side lost in a fight, by name. */
+export const lostIn = (f: Fight, side: number): string[] => [...(f.from === side ? f.sunk : []), ...(f.raids.find((r) => r.side === side)?.sunk ?? [])].map(fleetName);
 
-/** The first thing you read after a game: what you wanted, how close it was, and what it cost. */
-export function aimCard(a: Aim, seen: Seen, picture: Node, name: (side: number) => string): HTMLElement {
-  const count = seen.last?.places.length ?? 0, p = seen.war.planets[a.planet], w = aimWords(a, count, name, p.guest || ""), lost = lostAt(seen, a.side, a.planet), lesson = seen.war.news.find((n) => n.k === "lesson" && n.side === a.side && n.planet === a.planet), work = seen.war.news.find((n) => n.k === "work" && n.side === a.side && n.planet === a.planet), stood = seen.war.news.find((n) => n.k === "stood" && n.side === a.side && n.planet === a.planet);
-  return el("section", { className: `aim ${w.good ? "good" : "ouch"}${w.quiet ? " quiet" : ""}` }, el("div", { className: "aim-view" }, picture), el("div", { className: "aim-words" }, el("h2", {}, w.title), el("p", {}, w.text), ...(w.why ? [el("p", { className: "aim-why" }, w.why)] : [])),
-    ...((a.how === "won" || a.how === "lost") && a.need < count ? [medals(count, a.need, a.place)] : []),
-    ...lost.map((n) => el("div", { className: "wreck" }, el("i", {}, icon("fleet"), icon("fleet")), el("span", {}, el("b", {}, n), n.endsWith("s") ? " are lost" : " is lost"))),
-    ...(stood?.k === "stood" ? [el("div", { className: "aim-extra" }, star(`+${stood.n}`), "for holding it")] : []),
-    ...(work?.k === "work" ? [el("div", { className: "aim-extra" }, ...chips({ [p.kind]: work.n }, "+"), "from a day of work")] : []),
-    ...(lesson?.k === "lesson" ? [el("div", { className: "aim-extra" }, ...chips({ science: lesson.n }, "+"), "You know the way now. Next time here you count one place better.")] : []));
+/** The first thing you read after a game: how it ended, the two numbers, why, and what it cost. */
+export function fightCard(f: Fight, seen: Seen, side: number, picture: Node, name: (side: number) => string, colors: string[]): HTMLElement {
+  const w = fightWords(f, side, name), lost = lostIn(f, side), here = seen.war.news.filter((n) => "planet" in n && "side" in n && n.side === side && n.planet === f.planet), stood = here.find((n) => n.k === "stood"), lesson = here.find((n) => n.k === "lesson");
+  const plate = (p: Plate) => { const e = el("div", { className: `side${p.side === side ? " me" : ""}` }, el("span", {}, p.who), el("b", {}, String(p.force.n))); e.style.setProperty("--c", colors[p.side] ?? "#8892aa"); return e; };
+  return el("section", { className: `fought ${w.good ? "good" : "ouch"}` }, el("div", { className: "pic" }, picture), el("h2", {}, w.title),
+    ...(w.plates.length > 1 ? [el("div", { className: "plates", ariaLabel: w.sum }, plate(w.plates[0]), el("em", {}, ":"), plate(w.plates[1]))] : []),
+    el("p", { className: "why" }, w.reason), ...(w.plates.length > 1 ? [el("p", { className: "made" }, w.parts)] : []),
+    ...(lost.length ? [el("div", { className: "wreck" }, el("i", {}, icon("fleet"), icon("fleet")), el("span", {}, "Lost: ", el("b", {}, listed(lost))))] : []),
+    ...(stood?.k === "stood" ? [el("p", { className: "extra" }, star(`+${stood.n}`), "for holding it")] : []),
+    ...(lesson?.k === "lesson" ? [el("p", { className: "extra" }, ...chips({ science: lesson.n }, "+"), "for trying")] : []));
 }
 
-/** What the game that starts now means for one person. */
-export interface Goal { planet: number; how: "take" | "defend" | "calm" | "rest"; /** The worst place that can win here, before you look at the others who came. */ need: number; count: number; /** Who else fights for the same planet. */ rivals: string[]; plan: Plan | ""; foes: string[]; /** By id: how many places better somebody counts there. */ ahead: Record<string, number>; needs: Record<string, number>; owner: string[] }
-export function goalOf(seen: Seen, me: string): Goal | null {
-  const planet = seen.choices[me]; if (planet === undefined || !seen.war.planets[planet]) return null;
-  const c = new Campaign(() => 0, { ...seen.war, choices: seen.choices }), s = c.state, side = c.sideOf(me), count = Object.keys(seen.choices).length, own = s.planets[planet].owner === side, plan = s.sides[side].plan, wall = c.walled(planet);
-  const here = Object.keys(seen.choices).filter((id) => seen.choices[id] === planet && s.sides[c.sideOf(id)].plan !== "dayoff"), rivals = here.filter((id) => c.sideOf(id) !== side), at = (id: string) => c.sideOf(id);
-  return { planet, count, rivals, plan, how: plan === "dayoff" ? "rest" : own ? (rivals.length ? "defend" : "calm") : "take", need: own ? count : c.needs(side, planet, count, wall), foes: plan === "feud" && s.sides[side].foe >= 0 ? s.sides[s.sides[side].foe].people : [],
-    ahead: Object.fromEntries(here.map((id) => [id, c.bonus(at(id), planet)])), needs: Object.fromEntries(here.map((id) => [id, s.planets[planet].owner === at(id) ? count : c.needs(at(id), planet, count, wall)])), owner: here.filter((id) => at(id) === s.planets[planet].owner) };
+/** What the game that starts now means for one side at one planet. The numbers are from before the game. */
+export interface Duty { planet: number; how: "take" | "defend" | "rest" | "calm"; /** Attackers by side, with their fleets along. */ raids: { side: number; power: Force }[]; defence: Force; /** The people of the owner who are there. */ home: string[] }
+/** The war as it stands at the bell, when all choices are open. */
+const atBell = (seen: Seen): Campaign => new Campaign(() => 0, { ...seen.war, choices: seen.choices });
+const present = (c: Campaign, planet: number) => Object.keys(c.state.choices).filter((id) => c.state.choices[id] === planet && c.sideOf(id) >= 0 && c.state.sides[c.sideOf(id)].plan !== "dayoff");
+function dutyAt(c: Campaign, planet: number, side: number): Duty {
+  const here = present(c, planet), owner = c.state.planets[planet].owner, raids = [...new Set(here.map((id) => c.sideOf(id)).filter((k) => k !== owner))].map((k) => ({ side: k, power: c.power(k, planet) }));
+  return { planet, how: owner === side ? (raids.length ? "defend" : "calm") : "take", raids, defence: c.defence(planet), home: here.filter((id) => owner >= 0 && c.sideOf(id) === owner) };
 }
-/** Whether you have it when the game ends like this. */
-export function winning(g: Goal, me: string, place: (id: string) => number): boolean {
-  const eff = (id: string) => place(id) - (g.ahead[id] ?? 0), ok = (id: string) => place(id) <= (g.needs[id] ?? g.count);
-  if (g.how === "defend") return g.rivals.every((id) => !ok(id) || eff(id) > eff(me));
-  if (g.how !== "take") return true;
-  return ok(me) && g.rivals.every((id) => (g.owner.includes(id) || ok(id) ? eff(id) > eff(me) : true));
+/** What somebody does this turn, and then every other planet of theirs that somebody comes for. */
+export function dutiesOf(seen: Seen, me: string): Duty[] {
+  const c = atBell(seen), side = c.sideOf(me), planet = seen.choices[me]; if (side < 0) return [];
+  const rest = c.state.sides[side].plan === "dayoff", own = planet === undefined || !c.state.planets[planet] ? [] : [{ ...dutyAt(c, planet, side), ...(rest && { how: "rest" as const }) }];
+  const others = c.state.planets.flatMap((p, i) => (p.owner === side && (i !== planet || rest) ? [dutyAt(c, i, side)] : [])).filter((d) => d.how === "defend").sort((a, b) => b.raids.length - a.raids.length);
+  return [...own, ...others];
 }
-/** The task in a few words: "3rd or better", "Stay above Rook". */
-export function task(g: Goal, name: (id: string) => string): string {
-  const who = g.rivals.length < 3 ? g.rivals.map(name).join(" and ") : `${g.rivals.length} others`;
-  return g.how === "rest" ? "Your day off" : g.how === "calm" ? "Play well, earn more" : g.how === "defend" ? `Stay above ${who}` : g.need < 1 ? "Only a miracle" : g.rivals.length ? (g.need >= g.count ? `Beat ${who}` : `${needed(g.need, g.count)}, above ${who}`) : g.need >= g.count ? "It is yours" : needed(g.need, g.count);
+/** What you do there, for the bell: "You attack Waffle. bob defends." */
+export function dutyWords(d: Duty, side: number, name: (side: number) => string, people: (id: string) => string, owner: number, guest = ""): { text: string; more: string; danger: boolean } {
+  const planet = planetName(d.planet), others = d.raids.filter((r) => r.side !== side), them = listed(others.map((r) => name(r.side))), many = others.length > 1 || / and /.test(them), away = d.home.length === 0;
+  if (d.how === "rest") return { text: "Your day off", more: `Nothing to win or lose for you on ${planet}.`, danger: false };
+  if (d.how === "calm") return { text: `You stay on ${planet}`, more: "", danger: false };
+  if (d.how === "take") {
+    const rival = them ? `${them} ${many ? "want" : "wants"} it too.` : "", stands = owner >= 0 ? (away ? `Nobody is home. Defence ${d.defence.n}.` : `${listed(d.home.map(people))} ${d.home.length > 1 ? "defend" : "defends"}.`) : guest ? `${WHO[guest][0].toUpperCase()}${WHO[guest].slice(1)} ${guest === "monster" ? "defends" : "defend"}.` : rival ? "" : "Nobody else wants it.";
+    return { text: `You ${owner >= 0 || guest ? "attack" : "go to"} ${planet}`, more: [stands, rival].filter(Boolean).join(" "), danger: false };
+  }
+  const fleets = others.reduce((n, r) => n + part(r.power, "fleets"), 0), guards = part(d.defence, "guards"), with_ = guards ? `your ${some(guards, "guards")}` : "no guards";
+  return { text: `${them} ${many ? "attack" : "attacks"} ${planet}!`, more: !away ? `${fleets ? `${some(fleets, "fleets")} against ${with_}. ` : ""}${d.home.some((id) => people(id) === "You") ? "You defend it." : `${listed(d.home.map(people))} ${d.home.length > 1 ? "defend" : "defends"} it.`}` : fleets ? `${some(fleets, "fleets")} against ${with_}.` : guards ? `Your ${some(guards, "guards")} ${guards === 1 ? "defends" : "defend"} it.` : "Nobody guards it.", danger: true };
+}
+
+/** What you have at your planet when the game would end like this, against the strongest number in your way. */
+export function standing(seen: Seen, me: string, place: (id: string) => number): { mine: number; theirs: number; ahead: boolean } | null {
+  const planet = seen.choices[me], c = atBell(seen), side = c.sideOf(me), p = c.state.planets[planet]; if (planet === undefined || !p || side < 0) return null;
+  const here = present(c, planet), count = c.crowd(), beaten = (ids: string[]) => Math.max(0, ...ids.map((id) => count - place(id))), of = (k: number) => here.filter((id) => c.sideOf(id) === k), home = of(p.owner);
+  const defence = c.defence(planet, home.length ? beaten(home) : undefined).n, raids = [...new Set(here.map((id) => c.sideOf(id)))].filter((k) => k !== p.owner).map((k) => ({ k, n: c.power(k, planet, beaten(of(k))).n })), most = (all: typeof raids) => Math.max(0, ...all.map((r) => r.n));
+  if (p.owner === side) return { mine: defence, theirs: most(raids), ahead: defence >= most(raids) };
+  const mine = raids.find((r) => r.k === side)?.n ?? 0, theirs = Math.max(defence, most(raids.filter((r) => r.k !== side)));
+  return { mine, theirs, ahead: mine > theirs };
 }
