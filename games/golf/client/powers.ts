@@ -76,7 +76,7 @@ export class Coat {
     if (sticky || this.goo) { const o = (this.goo = hang(this.goo, s.blob, s.goo)); o.visible = sticky; o.position.y = r; o.scale.setScalar(r * 1.04); }
     this.shown = Math.max(0, Math.min(1, this.shown + (cold ? dt : -dt) * 4));
     if (cold || this.ice) {
-      const o = (this.ice = hang(this.ice, s.cube, s.ice)), w = (this.puddle = hang(this.puddle, s.round, s.puddle)); o.visible = w.visible = this.shown > 0; o.position.y = r * 1.1; o.scale.setScalar(Math.max(0.01, r * this.shown)); w.position.y = 0.03; w.scale.setScalar(Math.max(0.01, 1.15 * this.shown));
+      const o = (this.ice = hang(this.ice, s.cube, s.ice)), w = (this.puddle = hang(this.puddle, s.round, s.puddle)); o.visible = w.visible = this.shown > 0; o.position.y = r * 1.1; o.scale.setScalar(Math.max(0.01, r * this.shown)); w.position.y = 0.03; w.scale.setScalar(Math.max(0.01, 0.85 * this.shown));
     }
   }
 }
@@ -87,7 +87,7 @@ const NEW = 4200;
 /** At the bottom right, under a thumb. It only takes the touches on itself, so you can pull right next to it. */
 export class PowerButton {
   private button = el("button", { type: "button", className: "gp-power" }); private note = el("div", { className: "gp-note" }); private root = el("div", { className: "gp-hold" }, this.note, this.button);
-  private pic = el("i", { className: "pic" }); private word = el("b"); private key = el("kbd", {}, "Space"); private item = 0; private since = 0; private asked = false; private now = false; private target: string | null = null;
+  private pic = el("i", { className: "pic" }); private word = el("b"); private key = el("kbd", {}, "Space"); private item = 0; private since = 0; private asked = false; private sorry = false; private now = false; private target: string | null = null;
   constructor() {
     this.root.hidden = true; this.button.append(this.pic, this.word, this.key); document.getElementById("hud")!.prepend(this.root);
     this.button.addEventListener("pointerdown", (e) => { e.preventDefault(); if (e.button > 0) return; this.press(); });
@@ -97,20 +97,23 @@ export class PowerButton {
   press(): void {
     if (this.root.hidden || !this.item) return;
     if (this.now) { this.asked = true; return; }
-    play("chip", 0.7); this.button.classList.remove("no"); void this.button.offsetWidth; this.button.classList.add("no"); this.since = performance.now(); this.tell();
+    play("chip", 0.7); this.button.classList.remove("no"); void this.button.offsetWidth; this.button.classList.add("no"); this.since = performance.now(); this.tell(true);
   }
   /** True once after you pressed it. */
   take(): boolean { const a = this.asked && this.now; this.asked = false; return a; }
-  private tell(): void {
+  /** `failed`: you pressed it, and there is nobody. */
+  private tell(failed = false): void {
     const power = powerOf(this.item); if (!power) return;
-    const none = against(power) && !this.now;
-    this.note.replaceChildren(el("b", {}, ABOUT[power].name), el("span", {}, none ? (power === "swap" ? "Wait until you both lie still" : "Nobody to hit right now") : ABOUT[power].about));
+    this.sorry = failed;
+    this.note.replaceChildren(el("b", {}, ABOUT[power].name), el("span", {}, failed ? (power === "swap" ? "Wait until you both lie still" : "Nobody to hit right now") : ABOUT[power].about));
   }
   /** `who` is the name of whoever it hits, and null when there is nobody. */
   update(item: number, who: string | null, able: boolean, touch: boolean): void {
     const power = able ? powerOf(item) : null; this.root.hidden = !power; if (!power) { this.item = 0; this.asked = false; return; }
     const now = !against(power) || who !== null;
     if (item !== this.item) { this.item = item; this.since = performance.now(); this.target = null; this.now = now; this.pic.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${ART[power]}</svg>`; this.root.style.setProperty("--p", TINT[power]); this.root.classList.remove("in"); void this.root.offsetWidth; this.root.classList.add("in"); this.button.classList.remove("no"); this.tell(); }
+    // Now there is somebody.
+    if (now && this.sorry) this.tell();
     this.now = now; const word = against(power) ? who ?? "Nobody" : "Use it"; if (word !== this.target) { this.target = word; this.word.textContent = word; this.button.setAttribute("aria-label", `${ABOUT[power].name}: ${word}`); }
     this.button.classList.toggle("off", !now); this.key.hidden = touch; this.note.classList.toggle("gone", performance.now() - this.since > NEW);
   }

@@ -4,8 +4,8 @@ import { hit, lies, roll, stepBall, trace, type Ball } from "../ball.ts";
 import { CUP, PIPE, farFrom, groundAt, holeFrom, type Hole } from "../course.ts";
 import { defaultContent } from "../library.ts";
 import { lessonOf } from "../practice.ts";
-import { POWERS, draw, itemOf, padsOf, targetOf, type Power } from "../powers.ts";
-import { IDLE, STAGE, type Command, type Fx, type Player } from "../schema.ts";
+import { POWERS, against, draw, itemOf, padsOf, targetOf, type Power } from "../powers.ts";
+import { IDLE, PREDICTED, STAGE, type Command, type Fx, type Player } from "../schema.ts";
 import { GolfSim } from "../sim.ts";
 
 const DT = 1 / 60, content = defaultContent(), R = content.world.main, BOX = `${"..........\n".repeat(9)}O...TTT...`;
@@ -101,6 +101,9 @@ describe("against others", () => {
   it("swap: both get the place of the other, and come back there after water", () => {
     const { put, at, step, give } = rush(["ann", "bob"]); put("ann", 15, 3); put("bob", 5, 12); give("ann", "swap"); step({ ann: { use: true } });
     expect([at("ann").x, at("ann").y, at("ann").bx, at("ann").by]).toEqual([5, 12, 5, 12]); expect([at("bob").x, at("bob").y, at("bob").bx, at("bob").by]).toEqual([15, 3, 15, 3]);
+    // The other one can't swap right back.
+    give("bob", "swap"); step({ bob: { use: true } }); expect(at("bob").item).toBe(itemOf("swap")); expect(at("ann").x).toBe(5);
+    at("ann").safe = 0; step({ bob: { use: true } }); expect(at("ann").x).toBe(15);
   });
   it("never hits a ghost, somebody who is in, in the water, or was just hit. Then you keep it", () => {
     for (const power of ["egg", "freeze", "swap"] as const) for (const no of [{ ghost: true }, { sunk: true }, { wet: 0.5 }, { safe: 999 }]) {
@@ -115,7 +118,14 @@ describe("against others", () => {
     expect(hits(at(15, 5), at(3, 5))).toBe(true); expect(hits(at(3, 5), at(15, 5))).toBe(false);
     expect(hits(at(15, 5, { vx: 5 }), at(3, 5))).toBe(false); expect(hits(at(15, 5), at(3, 5, { vx: 5 }))).toBe(false); expect(hits(at(15, 5), at(5, 3))).toBe(false);
   });
-  it.each(["garden", "pirate", "castle", "factory"])("%s: nobody ends up in the water or in a wall because of a swap", (level) => {
+  it("nobody gets stuck on a boost after a swap, because the place they come back to moves along", () => {
+    const { put, at, step, give } = rush(["ann", "bob"], `${"..........\n".repeat(9)}O...TTT...\n---\nboost 7.5 4.5 e`); put("ann", 15, 9); put("bob", 5, 12); give("ann", "swap"); step({ ann: { use: true } });
+    expect(at("ann").x).toBe(15); expect(at("ann").item).toBe(itemOf("swap"));
+    put("ann", 17.5, 9); step({ ann: { use: true } }); expect([at("bob").x, at("bob").bx]).toEqual([17.5, 17.5]);
+    // In front of the boost, with a wall behind them: away from it goes, straight through the boost.
+    step({ bob: { aim: Math.PI, power: 0.6, hit: true } }, 240); expect(at("bob").x).toBeLessThan(13);
+  });
+  it.each(["garden", "pirates", "castle", "factory"])("%s: nobody ends up in the water or in a wall because of a swap", (level) => {
     const sim = new GolfSim({ rng: rngFrom(8), emit: (f) => { if (f.k === "power" && f.power === itemOf("swap")) swaps.push([f.id, f.to]); } }), swaps: [string, string][] = []; let checked = 0;
     sim.setBots(8); sim.toLobby(); sim.setLevel(level);
     for (let m = 0; m < 3; m++) {
@@ -138,6 +148,17 @@ describe("the same for everybody", () => {
       const from = ball(6, 14, { shots: 2, ...more }), { points } = trace(from, 2.6, 0.7, h, R), b = ball(6, 14, { shots: 2, ...more }); hit(b, 2.6, 0.7, R);
       for (const p of points.slice(1)) { b.t += DT; roll(b, h, R, DT); expect(Math.hypot(b.x - p.x, b.y - p.y), JSON.stringify(more)).toBeLessThan(1e-9); }
     }
+  });
+  it.each(POWERS)("%s: your own browser knows where your ball goes, from only what the server sends", (power) => {
+    const { sim, at, put, step, give } = rush(["ann", "bob"]); put("ann", 13, 5); put("bob", 6, 12); give(against(power) ? "bob" : "ann", power); if (power === "swap") put("bob", 15, 9);
+    // Something that somebody else does arrives first, and then the browser goes on by itself.
+    step(against(power) ? { bob: { use: true } } : {});
+    const real = at("ann"), guess = Object.fromEntries(PREDICTED.map((k) => [k, real[k]])) as unknown as Ball;
+    for (let i = 0; i < 240; i++) {
+      const cmd: Command = { ...IDLE, use: i === 5, hit: i === 10 || i === 150, aim: i < 100 ? 2.4 : 1.2, power: 0.6 };
+      sim.state.clock += DT; sim.apply("ann", cmd, DT); stepBall(guess, cmd, sim.hole, R, false, DT); for (const k of PREDICTED) expect(guess[k as keyof Ball], `${k} after ${i}`).toBe(real[k]);
+    }
+    expect(real.shots).toBeGreaterThan(0);
   });
   it.each(["easy", "medium", "hard"] as const)("%s bots pick them up and use them, and not at once", (level) => {
     const got = new Map<string, number>(), waits: number[] = []; let clock = 0;

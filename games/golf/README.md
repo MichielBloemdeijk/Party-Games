@@ -17,6 +17,8 @@ There are two modes: **Rush** and **Sabotage**.
 - **At the next tee** whoever has the fewest points stands closest to the cup. On the first hole luck decides.
 - **A tie** goes to whoever won the most holes, and then to whoever got further on the last one.
 
+- **Presents** lie on the grass, see [Power-ups](#power-ups).
+
 **Sabotage**
 
 - **Before every hole** everybody gets three random things, and secretly puts one of them on the hole. You see all of it from above. Tap a card, drag the thing to its place (it hangs a little above your finger), and tap it or press **Turn** (R) to turn it. After 15 seconds, or as soon as all people are ready, everybody sees who put what where. Whoever does nothing gets the first thing, where it already lies.
@@ -35,6 +37,24 @@ There are two modes: **Rush** and **Sabotage**.
 | Block | Slides there and back |
 
 **Practice.** The first time, you lie in sight of the cup and putt it in. Then you start again a little further away, and the bots play along. Nothing of it counts.
+
+## Power-ups
+
+Roll over a present and you get what is in it. You hold one at a time, and use it with the button at the bottom right, or **Space**. The present is back after 5 seconds. Four to six of them lie on every hole, on dry grass and never close to the tee, the cup, a pipe or something in the way. They are on in Rush and off in Sabotage: `powerUps` of a mode in the console. Practice has none.
+
+| | |
+|---|---|
+| Heavy ball | For 8 seconds you are 5 times as heavy: you knock everybody aside, and they hardly move you |
+| Sticky ball | Your next shot stops at the first wall, slopes and wind don't move it, and it drops into the cup up to a speed of 15 instead of 9 |
+| Magnet | For 8 seconds the hole pulls your ball when it rolls within 5 of the cup with nothing in between |
+| Egg | For 8 seconds their ball rolls in a bend, the other way with every shot. The dotted line shows it |
+| Freeze | For 8 seconds they slow down only 0.4 times as much |
+| Swap | You trade places |
+
+- **Whom it hits:** always whoever is closest to the hole, besides you. You see a ring around them and their name on the button. With nobody to hit you keep it.
+- **Who is safe:** ghosts, whoever is in or in the water, and whoever was just hit, until 3 seconds after it is over (5 seconds after a swap, for both). You can't hit others while you are a ghost yourself.
+- **Swap** needs somebody at least 2 closer to the hole, and both balls have to lie still on flat ground without wind or a boost. So nobody ends up in a wall or in the water.
+- **Behind?** Whoever has the fewest points gets Magnet and Swap a bit more often.
 
 ## Making a hole
 
@@ -97,12 +117,13 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `round.ts` makes the corners of a hole round. The map says what each cell is, and between the cells it changes smoothly. Straight walls stay where the map has them. The edge of water, sand and ice also wanders a little, never more than about half a cell. `kindAt` is what the ball feels, `wallsAround` what it hits, and `ringsOf` and `poolsOf` are the same lines for the drawing, so nothing you see is in another place than what you touch.
 - `ball.ts` rolls a ball: shots, grass, walls, everything that moves, the cup and the water. The server, your own browser, the dotted line and the bots use the same code. Every player has a clock of their own (`t`), so a mill stands in the same place for you and for the server.
 - `bots.ts`: how good they are is a setting in the lobby: Easy, Medium or Hard. A bot imagines a few shots, takes the best one, and then hits it a little wrong. It takes as long as a person to look and aim, and like you it does not know where a ball goes after the second bounce.
+- `powers.ts` says where presents lie, what comes out and whom it hits. What a power-up does to a rolling ball is in `ball.ts`, and until when is in the state of the player, so your own browser, the dotted line and the bots know it too. The server decides who gets a present and who is hit.
 - `arena.ts` plays matches without a screen, for `npm run arena golf`. `npx tsx games/golf/balance.ts` uses it to answer the questions in [Balance](#balance).
 - `things.ts` is what people put down in Sabotage: what there is, where it fits, and `holeWith`, which adds it to a hole as lines of text. So the ball, the bots and the dotted line know nothing about people placing things. What moves stays a whole ball away from everything hard, so it squeezes nobody. The way to the cup is looked for as if everything that moves is everywhere at once.
 - `sabotage.ts` keeps what everybody chose until all may see it. You send it with your input, and only you hear your three things (the message `hand`). Then it goes into `state.things`, with the id of whoever put it there.
 - After one shot, boosts and bumpers throw a ball at most six times on a hole with things on it, so it always comes to rest.
 - `practice.ts` is the lesson before the first match.
-- `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, `client/map.ts` the maps and the flag at the edge, and `client/hud.ts` the screen. `client/placing.ts` is choosing and dragging in Sabotage, and `client/things.ts` draws the things.
+- `client/world.ts` builds a hole, `client/view.ts` has the camera, the balls and what every event looks like, `client/controls.ts` the pull, `client/map.ts` the maps and the flag at the edge, and `client/hud.ts` the screen. `client/placing.ts` is choosing and dragging in Sabotage, and `client/things.ts` draws the things. `client/powers.ts` has the presents, the looks of a ball with a power-up, and the button.
 
 ### How a course looks
 

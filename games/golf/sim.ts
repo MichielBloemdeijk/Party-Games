@@ -147,6 +147,8 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
     if (power === "egg") q.egg = q.t + time;
     else if (power === "freeze") q.frost = q.t + time;
     else {
+      // Or the other one swaps right back.
+      p.safe = Math.max(p.safe, p.t + 5);
       // Both lie still on flat ground, so each of these is a good place for a ball.
       const mine = { x: p.x, y: p.y }, theirs = { x: q.x, y: q.y };
       for (const [b, at] of [[p, theirs], [q, mine]] as const) Object.assign(b, { ...at, bx: at.x, by: at.y, vx: 0, vy: 0, sticky: b.sticky === 1 ? 1 : 0 });
