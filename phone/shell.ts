@@ -78,7 +78,7 @@ async function warm(): Promise<void> {
 function open(path: string, arrived?: (path: string) => void): void {
   const to = path + (as ? `${path.includes("?") ? "&" : "?"}as=${encodeURIComponent(as)}` : "");
   if (!games) {
-    games = el("iframe", { id: "games", title: "Party Games", allow: "autoplay; fullscreen; gamepad; clipboard-write; screen-wake-lock" });
+    games = el("iframe", { id: "games", ariaLabel: "Party Games", allow: "autoplay; fullscreen; gamepad; clipboard-write; screen-wake-lock" });
     games.onload = () => { games?.contentWindow?.focus(); const at = where(); if (at) arrived?.(at); };
     games.src = to;
     document.body.append(games);

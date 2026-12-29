@@ -21,6 +21,9 @@ function clean(v: unknown): Book {
 }
 const empty = (): Book => ({ name: "", skin: "", color: 0, classes: {}, has: {}, matches: [], knows: [] });
 
+/** A bot that keeps the seat of somebody has their id, but only the person earns something. */
+const counts = (p: { id: string; bot?: boolean }): boolean => !p.bot && isPlayerId(p.id);
+
 type Row = Record<string, unknown>;
 /** The leaderboards of the server ask a database. These are the few questions that they ask, answered from the books. Whoever is not here is nobody in particular. */
 function asked(matches: Played[], here: Map<string, Book>, stopped: Row[]) {
@@ -28,7 +31,7 @@ function asked(matches: Played[], here: Map<string, Book>, stopped: Row[]) {
   matches.forEach(({ game, ended, tuned, result: m, tally }, i) => {
     const match = i + 1;
     rows.matches.push({ id: match, game, mode: m.mode, level: m.level, ended, seconds: m.seconds, teams: Number(m.teams), tuned: Number(tuned), fair: tally?.fair ?? null });
-    for (const p of m.players) { rows.results.push({ match, ...p, player: id(p.id), bot: Number(p.bot) }); if (id(p.id) && p.came !== undefined) rows.took.push({ match, player: p.id, name: p.name, team: p.team, came: p.came, stayed: 1 - p.came, gone: 0 }); }
+    for (const p of m.players) { rows.results.push({ match, ...p, player: p.bot ? null : id(p.id), bot: Number(p.bot) }); if (!p.bot && id(p.id) && p.came !== undefined) rows.took.push({ match, player: p.id, name: p.name, team: p.team, came: p.came, stayed: 1 - p.came, gone: 0 }); }
     for (const p of m.left ?? []) if (id(p.id)) rows.took.push({ match, player: p.id, name: p.name, team: p.team, came: p.came, stayed: p.stayed, gone: p.out ? 2 : 1 });
     for (const [player, all] of Object.entries(tally?.stats ?? {})) if (id(player)) for (const [stat, amount] of Object.entries(all)) rows.stats.push({ match, player, stat, amount });
     for (const [player, victim, times] of tally?.beaten ?? []) if (id(player) && id(victim)) rows.beaten.push({ match, player, victim, times });
@@ -58,7 +61,7 @@ export class Books {
     if (typeof code !== "string" || !code) return;
     const id = playerId(code), known = this.books.get(id), theirs = clean(book), all = known ? mix(theirs, known) : theirs;
     // Matches that somebody lost, with a new icon or phone, are also in the books of the others who were there.
-    const lost = [...this.books.values()].flatMap((b) => b.matches).filter((m) => !all.matches.some((n) => n.uid === m.uid) && m.result.players.some((p) => p.id === id)), full = lost.length ? mix(all, { matches: lost }) : all;
+    const lost = [...this.books.values()].flatMap((b) => b.matches).filter((m) => !all.matches.some((n) => n.uid === m.uid) && m.result.players.some((p) => !p.bot && p.id === id)), full = lost.length ? mix(all, { matches: lost }) : all;
     this.books.set(id, full); this.at.set(id, { link, code }); this.boards_ = null;
     if (!known && !lost.length) return;
     const has = Object.fromEntries(Object.entries(all.has).filter(([k, a]) => theirs.has[k]?.times !== a.times || theirs.has[k].earned !== a.earned)), had = new Set(theirs.matches.map((m) => m.uid));
@@ -76,21 +79,33 @@ export class Books {
     if (r.k === "player") {
       this.write(r.id, { name: r.name, skin: r.skin, color: r.color, classes: { [r.game]: r.cls } });
       const game = tables[r.game] ?? r.game;
-      return [{ k: "standing", game: r.game, player: r.id, list: this.standing(r.id, r.game) }, { k: "knows", game, player: r.id, kinds: this.knows(r.id, game) }];
+      return [{ k: "standing", game: r.game, player: r.id, list: this.standing(r.id, r.game) }, { k: "knows", game, player: r.id, kinds: this.knows(r.id, game) }, ...(r.collection ? this.collect(r.id, r.game) : [])];
     }
     if (r.k === "learned") { this.write(r.player, { knows: [...new Set([...this.of(r.player).knows, `${r.game}/${r.kind}`])] }); return []; }
     if (r.k === "stopped") { this.stopped.push({ player: r.player, game: r.game, mode: r.mode, ended: new Date().toISOString() }); this.boards_ = null; return []; }
+    // Duels between two people are not kept here yet.
+    if (r.k === "rival") return [];
     if (r.k === "progress") return this.earned(r.game, this.count(r.game, r.list, (old, more) => old + more));
     const before = this.leaderboards().places(r.game), played: Played = { uid: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, game: r.game, ended: new Date().toISOString(), tuned: r.tuned, result: r.result, tally: r.tally };
-    for (const id of new Set([...r.result.players, ...r.result.left ?? []].map((p) => p.id))) if (isPlayerId(id)) this.write(id, { matches: [played] });
+    for (const id of new Set([...r.result.players, ...r.result.left ?? []].filter(counts).map((p) => p.id))) this.write(id, { matches: [played] });
     this.boards_ = null;
-    const list = r.result.players.filter((p) => isPlayerId(p.id)).flatMap((p) => measure(p, played, this.of(p.id).matches).filter(([, n]) => n > 0)
+    const list = r.result.players.filter(counts).flatMap((p) => measure(p, played, this.of(p.id).matches).filter(([, n]) => n > 0)
       .map(([id, times]): Progress => ({ player: p.id, name: p.name, color: this.of(p.id).color, id, title: ACROSS[id].name, about: ACROSS[id].about, times, goal: ACROSS[id].goal })));
     const news = this.earned(r.game, this.count("", list, Math.max)), now = this.leaderboards().places(r.game);
-    const up = r.result.players.map((p) => ({ player: p.id, place: now.get(p.id) ?? 0, before: before.get(p.id) ?? 0 })).filter((p) => p.place && (!p.before || p.place < p.before));
+    const up = r.result.players.filter(counts).map((p) => ({ player: p.id, place: now.get(p.id) ?? 0, before: before.get(p.id) ?? 0 })).filter((p) => p.place && (!p.before || p.place < p.before));
     return up.length ? [...news, { k: "ranked", game: r.game, list: up }] : news;
   }
-  private earned(game: string, list: Progress[]): News[] { return list.length ? [{ k: "earned", game, list }] : []; }
+  /** The permanent games that want to know everything that somebody has. */
+  private collectors = new Set<string>();
+  private collect(player: string, game: string): News[] {
+    this.collectors.add(game);
+    const list = Object.entries(this.of(player).has).filter(([, a]) => a.earned).map(([k, a]) => ({ at: a.earned, game: k.slice(0, k.indexOf("/")), id: k.slice(k.indexOf("/") + 1) }));
+    const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    return [{ k: "collection", game, player, list: list.sort((a, b) => order(a.at, b.at) || order(a.game, b.game) || order(a.id, b.id)).map(({ game, id }) => ({ game, id })) }];
+  }
+  private earned(game: string, list: Progress[]): News[] {
+    return list.length ? [{ k: "earned", game, list }, ...[...new Set(list.map((p) => p.player))].flatMap((id) => [...this.collectors].flatMap((g) => this.collect(id, g)))] : [];
+  }
   /** Returns what somebody has now and did not have before. */
   private count(game: string, list: Progress[], add: (old: number, more: number) => number): Progress[] {
     return list.filter((p) => {
@@ -124,8 +139,8 @@ export class Books {
 /** How far somebody is with the achievements across all games, right after a match. The same as the questions in core/server/across.ts. */
 function measure(me: PlayerResult, now: Played, mine: Played[]): [id: keyof typeof ACROSS, times: number][] {
   const here = now.result.players, bots = here.filter((p) => p.bot), at = Date.parse(now.ended), hour = new Date(at).getHours();
-  const played = mine.map((m) => ({ ...m, self: m.result.players.find((p) => p.id === me.id) })).filter((m) => m.self), mates = new Set<string>();
-  for (const m of played) if (m.self!.team > 0) for (const p of m.result.players) if (isPlayerId(p.id) && p.id !== me.id && p.team === m.self!.team) mates.add(p.id);
+  const played = mine.map((m) => ({ ...m, self: m.result.players.find((p) => !p.bot && p.id === me.id) })).filter((m) => m.self), mates = new Set<string>();
+  for (const m of played) if (m.self!.team > 0) for (const p of m.result.players) if (counts(p) && p.id !== me.id && p.team === m.self!.team) mates.add(p.id);
   return [
     ["tour", new Set(played.map((m) => m.game)).size], ["butterfly", mates.size], ["house", Number(here.length - bots.length >= 10)],
     ["toasters", Number(bots.length >= 3 && bots.every((p) => p.place < me.place))], ["onemore", Number(played.filter((m) => { const ago = at - Date.parse(m.ended); return ago >= 0 && ago <= 6 * 3600_000; }).length >= 10)],
