@@ -66,14 +66,16 @@ export class Chase {
 
   /** Over the edge: the camera stays up on the road and looks after your car, until you are back. */
   private falls(camera: THREE.PerspectiveCamera, o: Seen, path: Path | undefined, dt: number): boolean {
-    const H = this.hold, far = Math.hypot(o.x - this.was.x, o.y - this.was.y), under = path && o.p.time <= 0 ? heightAt(path, o.p.s, 0) - o.z : 0; this.was.x = o.x; this.was.y = o.y;
-    if (this.down && (far > 5 || under < -0.5)) { this.down = false; this.cut(); return false; }
+    const H = this.hold, far = Math.hypot(o.x - this.was.x, o.y - this.was.y), flies = o.p.air > 0.12 || o.p.back > 0, under = path && o.p.time <= 0 && flies ? heightAt(path, o.p.s, o.p.lat) - o.z : 0; this.was.x = o.x; this.was.y = o.y;
+    if (this.down && (far > 5 || !flies || under < -0.5)) { this.down = false; this.cut(); return false; }
     if (!this.down) {
       const gone = this.started && far < 5 && under > 0.7 && o.up <= 0; if (!gone) { H.vx = (camera.position.x - this.eye.x) / Math.max(dt, 1e-3); H.vy = (camera.position.z - this.eye.y) / Math.max(dt, 1e-3); this.eye.x = camera.position.x; this.eye.y = camera.position.z; return false; }
       this.down = true; H.x = o.x; H.y = o.z + under; H.z = o.y; H.high = Math.max(camera.position.y, o.z + under + 2.6); const v = Math.hypot(H.vx, H.vy), k = v > 60 ? 60 / v : 1; H.vx *= k; H.vy *= k;
     }
     // It brakes at the edge, rises a little, and only turns.
     const slow = Math.exp(-dt * 5.5); H.vx *= slow; H.vy *= slow; camera.position.x += H.vx * dt; camera.position.z += H.vy * dt; camera.position.y += (H.high + 1 - camera.position.y) * damp(5, dt);
+    // It looks closer the further away you get, so that the splash is worth it.
+    const narrow = camera.fov + (Math.min(camera.fov, 40) - camera.fov) * damp(2.6, dt); if (Math.abs(narrow - camera.fov) > 0.02) { camera.fov = narrow; camera.updateProjectionMatrix(); }
     const k = damp(14, dt); H.x += (o.x - H.x) * k; H.z += (o.y - H.z) * k; H.y += (o.z - H.y) * k; camera.up.set(0, 1, 0); camera.lookAt(H.x, Math.max(H.y, camera.position.y - 22), H.z); return true;
   }
 

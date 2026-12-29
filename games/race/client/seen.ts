@@ -67,7 +67,8 @@ export class Everybody {
   private lean(q: Seen, p: Player, t: Track, dt: number): void {
     const path = t.paths[p.path] ?? t.paths[0]; locate(path, q.x, q.y, p.s, this.out);
     const { s, lat } = this.out, i = Math.min(path.n - 1, Math.max(0, Math.round(s / path.step))), rel = q.aim - path.a[i % path.n], slope = path.hole[i % path.n] ? 0 : (heightAt(path, s + 1.6, lat) - heightAt(path, s - 1.6, lat)) / 3.2, tilt = along(path, path.tilt, s);
-    q.up = Math.max(0, q.z - heightAt(path, s, lat));
+    // Below zero is only for whoever falls off: far below the road.
+    const up = q.z - heightAt(path, s, lat); q.up = up < -0.6 ? up : Math.max(0, up);
     const free = q.up > 0.15, pitch = free ? Math.max(-0.5, Math.min(0.4, p.vz / Math.max(20, q.speed))) : Math.atan(slope * Math.cos(rel) + tilt * Math.sin(rel)), roll = free ? 0 : Math.atan(tilt * Math.cos(rel) - slope * Math.sin(rel)), k = 1 - Math.exp(-dt * (free ? 5 : 16));
     q.pitch += (pitch - q.pitch) * k; q.roll += (roll - q.roll) * k;
   }

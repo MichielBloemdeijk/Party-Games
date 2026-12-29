@@ -86,7 +86,7 @@ export class Cars {
     order.forEach((o, rank) => {
       const { p, id } = o, key = [colorOf(p), p.skin, p.cls].join(); seen.add(id);
       let c = this.cars.get(id); if (c?.key !== key) { if (c) this.drop(c); this.cars.set(id, (c = this.make(p, content, key))); }
-      const v = o.speed, far = (c.far = this.away(o, camera)), k = (rate: number) => 1 - Math.exp(-dt * rate), on = o.up < 0.12 && p.back <= 0, B = c.bones;
+      const v = o.speed, far = (c.far = this.away(o, camera)), k = (rate: number) => 1 - Math.exp(-dt * rate), on = o.up < 0.12 && o.up > -0.6 && (p.air < 0.12 || o.up > 0) && p.back <= 0, B = c.bones;
       c.range = rank < detail && far < 45 ? c.near : c.small; c.mesh.geometry.setDrawRange(...c.range);
 
       // ---- what the body does on its springs
@@ -105,7 +105,8 @@ export class Cars {
       // ---- where it is, and which way it points
       if (p.spin > 0) { if (!c.spinFrom) c.spinFrom = p.spin; const t = 1 - p.spin / c.spinFrom; c.spin = (1 - (1 - t) ** 1.7) * Math.PI * 4; } else { c.spinFrom = 0; c.spin = 0; }
       // One trick is one roll. Back on its wheels too early, it goes to the nearest way up instead of finishing the turn on the road.
-      if (p.trick && !c.wasTrick && !on) { c.trickWay = p.trick; c.trick = 0; } c.wasTrick = !!p.trick;
+      // A tiny hop over a kerb is too short for it.
+      if (!p.trick) c.wasTrick = false; else if (!c.wasTrick && !on && p.air > 0.18) { c.wasTrick = true; c.trickWay = p.trick; c.trick = 0; }
       if (c.trickWay) { if (on) { const to = c.trick < 0.5 ? 0 : 1; c.trick += (to - c.trick) * k(26); if (Math.abs(to - c.trick) < 0.012) c.trickWay = c.trick = 0; } else if ((c.trick += dt * 2.9) >= 1) c.trickWay = c.trick = 0; }
       if (p.back > 0) c.gone = true; else if (c.gone) { c.gone = false; c.pop = 0; } c.pop = Math.min(1, c.pop + dt * 3.4);
       const flip = c.trick * c.trick * (3 - 2 * c.trick), size = 0.4 + 0.6 * (1 + 2.2 * (c.pop - 1) ** 3 + 1.2 * (c.pop - 1) ** 2), hop = p.spin > 0 && c.spinFrom ? Math.sin(Math.min(1, (1 - p.spin / c.spinFrom) * 2) * Math.PI) * 0.5 : 0;
@@ -161,7 +162,7 @@ export class Cars {
     const G = this.glow, { p } = o, e = c.root.matrixWorld.elements, f = this.f, s = this.s, at = this.p, lift = Math.max(0, o.up), close = Math.max(0, 1 - lift / 4);
     f.set(e[0], e[1], e[2]); s.set(e[8], e[9], e[10]);
     const x = o.x, y = o.z - o.up + 0.03, z = o.y, own = colorOf(p), spark = p.drift ? stageOf(content.drive.main, p.spark) : 0;
-    if (p.back <= 0) {
+    if (p.back <= 0 && o.up > -0.4) {
       // Neon around it: your own colour, soft as long as nothing happens. The stage of a drift goes first, because that is what you wait for.
       const neon = spark ? SPARKS[spark] : p.surge > 0 ? SURGE : p.boosting ? BOOST : own, strong = (spark ? 0.55 + spark * 0.1 : p.surge > 0 ? 0.75 + 0.15 * Math.sin(this.time * 7) : p.boosting ? 0.7 : 0.2) * close;
       if (far < 60) G.spot(x + f.x * 7.4, y + f.y * 7.4 + 0.02, z + f.z * 7.4, f.clone().multiplyScalar(5.6), s.clone().multiplyScalar(2.7), "#dfe8ff", (o.mine ? 0.2 : 0.14) * close, 0, "beam");

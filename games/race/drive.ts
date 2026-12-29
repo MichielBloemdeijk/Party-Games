@@ -106,7 +106,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
 
   // Fallen off: wait, and then stand on the road again.
   if (p.back > 0) {
-    p.back = less(p.back);
+    p.back = less(p.back); sink(p, R, dt);
     p.vz -= R.gravity * dt; p.z += p.vz * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.back === 0) { rescue(p, t, R); happened?.({ k: "back" }); }
     return;
@@ -206,6 +206,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     p.vz -= R.gravity * dt; p.z = Math.max(fall, -400); p.air += dt;
     // Down the side of the ramp, or into a hole.
     const road = along(q, q.z, p.s);
+    if (now === "drop" && p.z < road - 0.5) sink(p, R, dt);
     if (p.z < road - 3.5) { p.back = R.backTime; p.drift = 0; p.spark = 0; p.boosting = false; p.trick = 0; happened?.({ k: "fall" }); return; }
   }
 
@@ -223,6 +224,9 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     if (p.lost > (wrong ? TURN : 1.2)) { rescue(p, t, R); happened?.({ k: "back" }); }
   } else p.lost = Math.max(0, p.lost - dt * 0.7);
 }
+
+/** Whoever falls drops down next to the road, and does not fly on into the distance. */
+function sink(p: Car, R: Drive, dt: number): void { const k = Math.exp(-R.fallDrag * dt); p.vx *= k; p.vy *= k; p.vz -= R.fallMore * dt; }
 
 /** Nobody steers now: the car hangs on its hook and follows the middle of the road. */
 function towed(p: Car, t: Track, R: Drive, dt: number): void {

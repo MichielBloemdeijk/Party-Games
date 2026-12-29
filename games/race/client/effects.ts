@@ -42,7 +42,7 @@ export class Show {
       const e = c.root.matrixWorld.elements, fx = e[0], fy = e[1], fz = e[2], sx = e[8], sy = e[9], sz = e[10], ox = e[12], oy = e[13], oz = e[14], ux = e[4], uy = e[5], uz = e[6];
       /** A place on the car, in the world: forward, up, and to the right. */
       const at = (a: number, b: number, d: number) => this.p.set(ox + fx * a + ux * b + sx * d, oy + fy * a + uy * b + sy * d, oz + fz * a + uz * b + sz * d);
-      const on = o.up < 0.15, v = o.speed, n = p.drift ? stageOf(rules, p.spark) : 0, path = track.paths[p.path] ?? track.paths[0], ground = on ? groundAt(path, p.s, p.lat) : "road", dirt = DIRT[ground], R = c.plan.rear, behind = Math.atan2(-o.vy, -o.vx), near = far < 45, mine = o.mine;
+      const on = o.up < 0.15 && o.up > -0.6 && (p.air < 0.12 || o.up > 0), v = o.speed, n = p.drift ? stageOf(rules, p.spark) : 0, path = track.paths[p.path] ?? track.paths[0], ground = on ? groundAt(path, p.s, p.lat) : "road", dirt = DIRT[ground], R = c.plan.rear, behind = Math.atan2(-o.vy, -o.vx), near = far < 45, mine = o.mine;
       if (n) t.kick = SPARKS[n];
 
       // ---- how many puffs and sparks this frame may have, whatever the speed of the screen is
@@ -125,8 +125,8 @@ else if (slide > 0.2 && v > 9) { const w = side * (this.chance() - 0.35) * 0.55,
     const path = track.paths[o.p.path] ?? track.paths[0]; if (o.p.back <= 0) { t.wet = false; t.since = 0; t.edge = heightAt(path, o.p.s, 0); return; }
     t.since += dt; const deep = this.sea ?? t.edge - 11; if (o.mine && o.p.back < 0.13 && this.wiped <= 0) this.wiped = 1;
     if (t.wet || o.z > deep + 0.4) return; t.wet = true; const P = this.puffs, F = this.fx, wet = this.sea !== null, color = wet ? "#eefaff" : "#e9c49a", y = deep + 0.1, k = software ? 0.5 : 1;
-    for (let i = 0; i < 26 * k; i++) { const a = this.chance() * 6.283, v = 1 + this.chance() * 5, up = 7 + this.chance() * 9 * (1.2 - v / 7); P.add(o.x + Math.cos(a) * 0.8, y, o.y + Math.sin(a) * 0.8, 0.35 + this.chance() * 0.6, 0.9 + this.chance() * 0.35, color, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.45, pull: wet ? 22 : 4, drag: 0.4, floor: deep - 0.8, glow: 0.8 }); }
-    for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.6 + this.chance() * 0.4, 0.9, color, { vx: Math.cos(a) * 7, vz: Math.sin(a) * 7, vy: 1, drag: 2.2, glow: 0.7 }); }
+    for (let i = 0; i < 26 * k; i++) { const a = this.chance() * 6.283, v = 1 + this.chance() * 5, up = 9 + this.chance() * 12 * (1.2 - v / 7); P.add(o.x + Math.cos(a) * 0.8, y, o.y + Math.sin(a) * 0.8, 0.5 + this.chance() * 0.9, 0.9 + this.chance() * 0.35, color, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: wet ? up : up * 0.45, pull: wet ? 22 : 4, drag: 0.4, floor: deep - 0.8, glow: 0.8 }); }
+    for (let i = 0; i < 14 * k; i++) { const a = (i / (14 * k)) * 6.283; P.add(o.x + Math.cos(a) * 1.6, y, o.y + Math.sin(a) * 1.6, 0.9 + this.chance() * 0.5, 0.9, color, { vx: Math.cos(a) * 10, vz: Math.sin(a) * 10, vy: 1, drag: 2.2, glow: 0.7 }); }
     if (wet) { F.ring(o.x, o.y, 7, "#dff4ff", 0.8, y + 0.12, 1); F.ring(o.x, o.y, 4, "#ffffff", 0.5, y + 0.14, 1.2); } if (o.mine) F.shake(0.3);
   }
   /** A band that runs over the picture in a fifth of a second, while your car is put back. */
