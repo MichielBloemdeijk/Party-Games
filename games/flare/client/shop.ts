@@ -1,5 +1,5 @@
 import { fleetUpkeep, faction, isShip, shipDef, type Budget, type Buildable, type World } from "../rules.ts";
-import type { Hint } from "./tooltips.ts";
+import type { Hint } from "../../../core/client/tooltip.ts";
 
 const jobs = [
   "Claim open stars, clear storms and join another fleet to make it stronger.",

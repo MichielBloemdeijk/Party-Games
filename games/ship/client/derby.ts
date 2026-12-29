@@ -123,7 +123,7 @@ export class DerbyView {
     const sun = new THREE.DirectionalLight("#ffeccc", software ? 2.1 : 2.7);
     sun.position.set(0.5, 1, -0.45);
     this.scene.add(new THREE.HemisphereLight("#cfd8ff", "#7a5a9c", software ? 2.6 : 1.05), sun);
-    const menu = el("button", { className: "gh-menu", onclick: () => { needs.menu(); menu.blur(); } }, sign("menu"));
+    const menu = el("button", { className: "gh-menu", tip: { name: "Menu", key: "Esc" }, onclick: () => { needs.menu(); menu.blur(); } }, sign("menu"));
     menu.setAttribute("aria-label", "Menu");
     this.home.innerHTML = '<svg viewBox="0 0 60 44"><path d="M4 4l21 18L4 40V29l8-7-8-7Z" fill="#fff" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/><path d="M23 3l33 19-33 19 9-19Z" fill="#ffd166" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/></svg>';
     this.root.append(this.wrap, this.pins, this.home, this.knob, this.top, this.place, this.plan, this.big, this.say, this.button, this.hint, this.end, menu);

@@ -2,6 +2,7 @@ import { Admin } from "../../../core/client/admin.ts";
 import { speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { explain as hint } from "../../../core/client/tooltip.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
@@ -138,7 +139,7 @@ const aboardReady = el("button", { className: "main aboard-ready", hidden: true,
 } });
 $("visit").append(aboardReady);
 // The menu of the war is one tap away from the ship too. It needs the map below it.
-$("visit").append(el("button", { className: "visit-menu", title: "Menu", ariaLabel: "Menu", onclick: () => { round.leave(); if (menu) menu.open = true; } }, el("i"), el("i"), el("i")));
+$("visit").append(el("button", { className: "visit-menu", tip: "Menu", ariaLabel: "Menu", onclick: () => { round.leave(); if (menu) menu.open = true; } }, el("i"), el("i"), el("i")));
 
 // ---------------------------------------------------------------- taps
 
@@ -582,7 +583,7 @@ function aim(): void {
 let rulesOpen = false, rulesSeen = saved("war-rules");
 const ruled = () => !!seen && !front && !watch && stage === "choose" && selected < 0 && flying < 0;
 const folded = () => small() && ruled() && !rulesOpen;
-const rulesButton = el("button", { className: "rules-button", hidden: true, title: "The rules now", ariaLabel: "The rules now", onclick: () => { rulesOpen = !rulesOpen; tone("select"); dirty = true; } }, icon("law"));
+const rulesButton = el("button", { className: "rules-button", hidden: true, tip: "The rules now", ariaLabel: "The rules now", onclick: () => { rulesOpen = !rulesOpen; tone("select"); dirty = true; } }, icon("law"));
 $("hud").append(rulesButton);
 canvas.addEventListener("pointerdown", () => { if (rulesOpen) { rulesOpen = false; dirty = true; } });
 const lens = el("button", { className: "lens", onclick: () => look(selected) }); lens.innerHTML = `<svg viewBox="0 0 24 24" class="ico"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" d="M15.500 15.500 21 21M10 4a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13z"/></svg>`;
@@ -594,7 +595,8 @@ function fold(): void {
   document.body.classList.toggle("rules-folded", folded()); rulesButton.hidden = !(small() && ruled() && !$("card").hidden); rulesButton.classList.toggle("on", rulesOpen);
   const head = $("card").querySelector(":scope > header");
   if (head && !front && lens.parentElement !== head) head.append(lens);
-  const close = view.closeTo !== null && view.closeTo === selected; lens.classList.toggle("on", close); lens.title = lens.ariaLabel = close ? "Back to the map" : "Look from close by";
+  const close = view.closeTo !== null && view.closeTo === selected; lens.classList.toggle("on", close); const label = close ? "Back to the map" : "Look from close by";
+  if (lens.ariaLabel !== label) { lens.ariaLabel = label; hint(lens, label); }
 }
 /** Somebody's head in a window of their colour. */
 const headOf = (id: string): HTMLElement => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; };
