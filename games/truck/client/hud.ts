@@ -134,7 +134,7 @@ export class Hud {
     // Somebody who comes in halfway starts with some money, and wants to know that.
     const inside = live && !!self?.inGame; if (inside && !this.inside && drive && !lesson && self!.kos > 0 && !self!.loads) this.shout("Welcome!", { small: `You start with ${money(self!.kos)}`, color: "#7dff8f", seconds: 2 }, 2); this.inside = inside;
     const back = drive && view.backing >= 0 && !!self?.trailer, busy = this.t < this.big.until;
-    for (const [k, on] of [["tk-backing", back], ["tk-paid", this.quiet > 0]] as const) document.body.classList.toggle(k, on);
+    for (const [k, on] of [["tk-backing", back], ["tk-small", back || (touch && innerHeight < 520 && innerWidth > innerHeight && !this.cargo.hidden && this.cargo.classList.contains("here"))], ["tk-paid", this.quiet > 0]] as const) document.body.classList.toggle(k, on);
     this.board(state, content);
     const can = self?.can ?? "";
     const actions: Action[] = [
@@ -169,7 +169,7 @@ export class Hud {
     this.prey.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && !lesson, this.signs.row, this.robber.t > 0 ? this.robber.id : "", touch);
     document.body.classList.toggle("tk-picking", this.signs.row);
     this.stop.update(state, content, self, live && state.stage === "rest", sky[state.next]);
-    this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at; if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
+    this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at || (this.signs.row && at.y < innerHeight * 0.36); if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
   }
   /** Seconds since you got it in practice. */
   private learned = 0;
@@ -250,7 +250,7 @@ export class Hud {
     const t = self.trailer ? state.trailers.get(self.trailer) : undefined;
     if (self.grade) return "";
     if (t && back) return "";
-    if (t && C.ground(self.x, self.y).depot === t.to) return "Follow the arrows around";
+    if (t && C.ground(self.x, self.y).depot === t.to) return self.loads < 3 ? "Follow the arrows around" : "";
     // The arrows are behind you, so nobody sees them.
     if (t || self.v < 2) { const q = t ? C.guide(self.x, self.y, self.dir, t.to, 16) : null; this.wrong = q && self.v > 1 && Math.abs(tame(Math.atan2(q.y - self.y, q.x - self.x) - self.dir)) > 2.1 ? this.wrong + dt : 0; } else this.wrong = 0;
     if (this.wrong > 0.7) return "Turn around!";

@@ -34,7 +34,7 @@ export class PitStop {
   private build(state: TruckState, content: Content, self: Player, next: readonly [string, string, string] | undefined): void {
     const here = [...state.players].filter(([, p]) => p.inGame), titles = titlesOf(here), flat = innerHeight < 520, tall = innerWidth < innerHeight;
     const all = here.sort((a, b) => better(a[1], b[1])).map(([id, p], i) => ({ id, p, n: i + 1, me: p === self }));
-    const rows = rowsOf(all, tall ? 4 : flat ? 5 : 7).map(({ id, p, n, me }) => el("div", { className: `row${me ? " me" : ""}` }, el("u", {}, String(n)), head({ color: colorOf(p), skin: skinOf(content, p) }), el("div", {}, el("b", {}, me ? "You" : p.name), el("small", {}, titles.get(id)!.title)), el("em", {}, `$${p.kos}`), el("i", {}, p.earned ? `+${p.earned}` : "")));
+    const rows = rowsOf(all, tall ? 4 : flat ? 5 : 8).map(({ id, p, n, me }) => el("div", { className: `row${me ? " me" : ""}` }, el("u", {}, String(n)), head({ color: colorOf(p), skin: skinOf(content, p) }), el("div", {}, el("b", {}, me ? "You" : p.name), el("small", {}, titles.get(id)!.title)), el("em", {}, `$${p.kos}`), el("i", {}, p.earned ? `+${p.earned}` : "")));
     const things = [...state.shop].map((id, i) => {
       const g = content.gear[id], price = priceFor(g?.price ?? 0, self, state.players.values()), free = !price, mine = self.picked === i + 1, had = self.gear === id;
       return el("button", { type: "button", className: `${mine ? "on" : ""}${free && !mine ? " free" : ""}`, ariaLabel: g?.name ?? id, onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } },
