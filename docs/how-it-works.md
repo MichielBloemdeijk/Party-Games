@@ -104,9 +104,9 @@ The host chooses in the lobby how people are divided. That is `split` in the sta
 
 ## Practice
 
-Before the first round of a match, everybody can try the game for a moment when it is new for somebody. That is always the same, from the menu, in a party, in a war and with Play again.
+Before the first round of a match, everybody can try the game for a moment. After that comes 3, 2, 1, and nothing else. That is always the same, from the menu, in a party, in a war and with Play again.
 
-- **The match decides** (`core/shared/match.ts`): it stays in `countdown`, and `practice` in the state says whether people practise, are done, or can still ask for it. Bots do not count. Neither do people who watch or came in later, so they never hold anybody up. Whoever was ready and then asks for practice stays ready. With laws or a stake there is still time to read afterwards.
+- **The match decides** (`core/shared/match.ts`): it stays in `countdown`, and `practice` in the state says whether people practise or are done. When it is new for somebody it takes as long as the game says, and whoever knows it is ready from the start. When everybody knows it, it takes at most 15 seconds and waits for all of them. Bots do not count. Neither do people who watch or came in later, so they never hold anybody up. Laws and a stake are in the same window, and add a few seconds to it.
 - **The server remembers** (`core/server/knowing.ts`): per person and per kind of game whether they practised or finished it. It is in `history.db`, so it stays after a restart and on another device.
 - **The game runs in your own browser.** If the host switches game or level during practice, the browser starts a new lesson for that choice. The server only hears who is ready. So nothing from practice can reach the match.
 

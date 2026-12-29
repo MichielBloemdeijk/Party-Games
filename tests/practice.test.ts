@@ -6,7 +6,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { History } from "../core/server/history.ts";
 import { forget, writeWhen } from "../core/server/knowing.ts";
 import { playerId } from "../core/server/player.ts";
-import { CARD, COUNT, GROW, PRACTICE, type Rehearsal } from "../core/shared/match.ts";
+import { COUNT, GROW, KNOWN, PRACTICE, type Rehearsal } from "../core/shared/match.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
@@ -52,49 +52,44 @@ describe("the rules of the start", () => {
     expect([t.s.phase, t.s.practice]).toEqual(["playing", PRACTICE.none]);
   });
 
-  test("nobody is new: only the card, until everybody is ready, and anybody can still ask for practice", () => {
+  test("nobody is new: the same window, only shorter, and it waits for everybody", () => {
     const t = table({ ann: true, bob: true });
-    expect([t.s.phase, t.s.practice, t.ready("ann")]).toEqual(["countdown", PRACTICE.offer, false]);
-    expect(t.s.timer).toBe(CARD);
-    t.sim.askPractice("ann");
-    expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, false, true]);
-    t.say("ann"); t.run(dt);
-    expect(t.s.practice).toBe(PRACTICE.over);
-    // Once is enough.
-    t.sim.askPractice("bob");
-    expect(t.s.practice).toBe(PRACTICE.over);
-    // One of them went away, and the card does not wait for that.
-    const alone = table({ ann: true, bob: true });
-    alone.gone.add("bob"); alone.say("ann"); alone.run(dt);
-    expect(alone.s.timer).toBeLessThanOrEqual(COUNT);
-    const quick = table({ ann: true });
-    quick.say("ann"); quick.run(dt);
-    expect(quick.s.timer).toBeLessThanOrEqual(COUNT);
-    quick.sim.askPractice("ann");
-    expect(quick.s.practice).toBe(PRACTICE.offer);
-  });
-
-  test("whoever is ready and then asks for practice stays ready, and it lasts until the others are too", () => {
-    const t = table({ ann: true, bob: true });
-    t.say("ann"); t.sim.askPractice("ann"); t.run(5);
+    expect([t.s.phase, t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual(["countdown", PRACTICE.on, false, false]);
+    expect(t.s.timer).toBeCloseTo(KNOWN + COUNT, 1);
+    t.say("ann"); t.run(5);
     expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, true, false]);
     // Also when the host picks another arena meanwhile.
     t.sim.setLevel("small");
-    expect(t.ready("ann")).toBe(true);
+    expect([t.s.practice, t.ready("ann")]).toEqual([PRACTICE.on, true]);
     t.say("bob"); t.run(dt);
-    expect(t.s.timer).toBeLessThanOrEqual(COUNT + GROW);
-    // When everybody is ready the match starts, so there is nothing left to practise for.
-    const all = table({ ann: true });
-    all.say("ann"); all.sim.askPractice("ann");
-    expect(all.s.practice).toBe(PRACTICE.offer);
+    expect(t.s.practice).toBe(PRACTICE.over);
+    expect(t.s.timer).toBeCloseTo(COUNT + GROW, 1);
+    // One of them went away, and it does not wait for that.
+    const alone = table({ ann: true, bob: true });
+    alone.gone.add("bob"); alone.say("ann"); alone.run(dt);
+    expect(alone.s.practice).toBe(PRACTICE.over);
+    // Nobody says anything.
+    const still = table({ ann: true });
+    still.run(KNOWN - 0.5);
+    expect(still.s.practice).toBe(PRACTICE.on);
+    still.run(0.6);
+    expect(still.s.practice).toBe(PRACTICE.over);
   });
 
-  test("also a game with a short countdown shows the card long enough to ask for practice", () => {
+  test("also a game with a short countdown has the window", () => {
     const t = table({ ann: true }, "first", 3);
-    expect(t.s.practice).toBe(PRACTICE.offer);
-    expect(t.s.timer).toBe(CARD);
-    t.sim.askPractice("ann");
     expect(t.s.practice).toBe(PRACTICE.on);
+    expect(t.s.timer).toBeCloseTo(KNOWN + COUNT, 1);
+  });
+
+  test("in a round of another game that everybody knows, most of them ready is enough, but not when it is new for somebody", () => {
+    for (const eve of [true, false]) {
+      const t = table({ ann: true, bob: true, eve });
+      t.sim.single = true;
+      t.say("ann"); t.say("bob"); t.run(1);
+      expect(t.s.practice).toBe(PRACTICE.on);
+      expect(t.s.timer < COUNT + 4).toBe(eve);
+    }
   });
 
   test("somebody who does nothing keeps the others waiting until the limit, and not longer", () => {
@@ -142,23 +137,21 @@ describe("the rules of the start", () => {
     expect(never.s.practice).toBe(PRACTICE.none);
     // There is still a card to read.
     expect(never.s.timer).toBeGreaterThan(COUNT + 4);
-    never.sim.askPractice("ann");
-    expect(never.s.practice).toBe(PRACTICE.none);
   });
 
-  test("with laws or a stake there is time to read after practice", () => {
-    const t = table({ ann: false });
-    t.sim.reading = 4; t.sim.startMatch();
-    t.say("ann"); t.run(dt);
-    expect([t.s.practice, t.ready("ann")]).toEqual([PRACTICE.none, false]);
-    expect(t.s.timer).toBeGreaterThan(COUNT + 4);
-    t.sim.askPractice("ann");
-    expect(t.s.practice).toBe(PRACTICE.none);
-    t.say("ann"); t.run(dt);
-    expect(t.s.timer).toBeLessThanOrEqual(COUNT);
+  test("laws and a stake give more time in the same window, and nothing comes after it", () => {
+    for (const ann of [false, true]) {
+      const t = table({ ann });
+      t.sim.reading = 4; t.sim.startMatch();
+      expect([t.s.practice, t.ready("ann")]).toEqual([PRACTICE.on, false]);
+      expect(t.s.timer).toBeCloseTo((ann ? KNOWN : LIMIT) + 4 + COUNT, 1);
+      t.say("ann"); t.run(dt);
+      expect(t.s.practice).toBe(PRACTICE.over);
+      expect(t.s.timer).toBeCloseTo(COUNT + GROW, 1);
+    }
   });
 
-  test("a second round and another arena in the same match have no practice, a new match only when somebody is new", () => {
+  test("a second round and another arena in the same match have no practice, and every new match has", () => {
     const t = table({ ann: false });
     t.sim.mode.winsNeeded = 3;
     t.sim.setLevel("small");
@@ -169,9 +162,11 @@ describe("the rules of the start", () => {
     t.sim.setLevel("big");
     expect(t.s.practice).toBe(PRACTICE.none);
     t.sim.startMatch();
-    expect(t.s.practice).toBe(PRACTICE.offer);
-    t.sim.addPlayer("bob", "bob"); t.sim.enter("bob"); t.sim.startMatch();
     expect(t.s.practice).toBe(PRACTICE.on);
+    expect(t.s.timer).toBeCloseTo(KNOWN + COUNT, 1);
+    t.sim.addPlayer("bob", "bob"); t.sim.enter("bob"); t.sim.startMatch();
+    expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, true, false]);
+    expect(t.s.timer).toBeCloseTo(LIMIT + COUNT, 1);
   });
 
   test("the front door says a moment later that somebody knows it", () => {
@@ -179,7 +174,8 @@ describe("the rules of the start", () => {
     t.know.ann = true; t.sim.knew("ann");
     expect([t.s.practice, t.ready("ann")]).toEqual([PRACTICE.on, true]);
     t.know.bob = true; t.sim.knew("bob");
-    expect(t.s.practice).toBe(PRACTICE.offer);
+    expect([t.s.practice, t.ready("ann"), t.ready("bob")]).toEqual([PRACTICE.on, false, false]);
+    expect(t.s.timer).toBeCloseTo(KNOWN + COUNT, 1);
   });
 });
 
@@ -244,41 +240,44 @@ describe("on the server", async () => {
     const next = await round({ id: "r2" });
     await join_(next.room, "ann"); await join_(next.room, "bob");
     await until(() => next.room.started);
-    expect(next.s.practice).toBe(PRACTICE.offer);
+    expect([next.s.practice, next.s.players.get(playerId("ann")).ready]).toEqual([PRACTICE.on, false]);
+    expect(next.s.timer).toBeLessThanOrEqual(KNOWN + COUNT);
     const other = await round({ id: "r3", mode: "sheep" });
     await join_(other.room, "ann"); await join_(other.room, "bob");
     await until(() => other.room.started);
     expect(other.s.practice).toBe(PRACTICE.on);
+    expect(other.s.timer).toBeGreaterThan(KNOWN + COUNT + 5);
   }, 30_000);
 
-  test("somebody who stays away does not stop a round, and a law leaves time to read", async () => {
+  test("somebody who stays away does not stop a round, and a law gives more time", async () => {
     const { room, s } = await round({ laws: ["tiny"] }), ann = await join_(room, "ann");
     room.waited = 14;
     await until(() => room.started);
+    expect(s.practice).toBe(PRACTICE.on);
+    expect(s.timer).toBeGreaterThan(LIMIT + COUNT);
     ann.send("profile", { ready: true });
-    await until(() => s.practice === PRACTICE.none);
-    expect([s.phase, s.players.get(playerId("ann")).ready]).toEqual(["countdown", false]);
-    expect(s.timer).toBeGreaterThan(COUNT + 2);
+    await until(() => s.practice === PRACTICE.over);
+    expect(s.timer).toBeLessThanOrEqual(COUNT + GROW);
   }, 20_000);
 
   test("after a restart the front door says it again, only practice counts, and somebody can ask to do it all again", async () => {
     const room = await server.createRoom("minigames", {}) as any, s = room.state, id = playerId("ann"), ann = await join_(room, "ann");
     hear({ k: "knows", game: "minigames", player: id, kinds: ["sheep", "rocket"] });
     ann.send("match", { mode: "sheep", start: true }); await until(() => s.phase === "countdown");
-    expect(s.practice).toBe(PRACTICE.offer);
+    const short = () => s.practice === PRACTICE.on && s.timer <= KNOWN + COUNT;
+    expect(short()).toBe(true);
     ann.send("match", { mode: "rocket" }); await until(() => s.mode === "rocket");
-    expect(s.practice).toBe(PRACTICE.offer);
-    ann.send("practise"); await until(() => s.practice === PRACTICE.on);
+    expect(short()).toBe(true);
     ann.send("match", { mode: "magnets" }); await until(() => s.mode === "magnets");
-    expect([s.practice, s.players.get(id).ready]).toEqual([PRACTICE.on, false]);
+    expect([s.practice, s.players.get(id).ready, short()]).toEqual([PRACTICE.on, false, false]);
     // Nobody presses anything until the time is up. They were there, so they know it.
     room.setFixedTimestep(() => {}, 1);
     for (let i = 0; i < 60 * 60 && s.practice === PRACTICE.on; i++) room.step(dt);
     room.sim.startMatch();
-    expect(s.practice).toBe(PRACTICE.offer);
+    expect(short()).toBe(true);
     hear({ k: "knows", game: "minigames", player: id, kinds: [], all: true });
     room.sim.startMatch();
-    expect(s.practice).toBe(PRACTICE.on);
+    expect([s.practice, short()]).toEqual([PRACTICE.on, false]);
     // The choice can also be made outside of the game.
     hear({ k: "when", when: "never" });
     expect(s.rehearse).toBe("never");

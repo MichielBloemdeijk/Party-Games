@@ -63,7 +63,7 @@ A long Rush. It plays every hole of the course (about 2.5 to 3 minutes), or nine
 
 **On TV.** `/golf?watch` follows whoever has something going on. After a match you can watch the best moment again: a hole in one, a knock into the water, or a knock that helped somebody in.
 
-**Practice.** The first time, you lie in sight of the cup and putt it in. Then you start again a little further away, and the bots play along. Nothing of it counts.
+**Practice.** Before a match you lie in sight of the cup and putt it in. Then you start again a little further away, and the bots play along. Nothing of it counts.
 
 ## Power-ups
 

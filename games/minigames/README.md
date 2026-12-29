@@ -4,7 +4,7 @@ Short games of about a minute, for 3 to 12 people and bots. Everybody plays for 
 
 ## Playing
 
-The first time that somebody plays a minigame, everybody gets a short **Practice** in a small window, against three easy bots. **You got it!** appears when you did the one thing that the game is about. Press **I'm ready** or **Enter** when you know enough, and again to take it back. You can keep playing until the others are ready too, or until 40 seconds are over. Then the window grows and the match begins with **3, 2, 1**. Who knew the game already is ready from the start, and when everybody knows it there is only a card with **Practise first**. Nothing from practice counts. The host chooses in the menu whether this happens the first time, always or never.
+Before every minigame everybody gets a short **Practice** in a small window, against three easy bots. **You got it!** appears when you did the one thing that the game is about. Press **I'm ready** or **Enter** when you know enough, and again to take it back. You can keep playing until the others are ready too, or until 40 seconds are over. Then the window grows and the match begins with **3, 2, 1**. Who knew the game already is ready from the start, and when everybody knows it, it takes 15 seconds at most. Nothing from practice counts. The host chooses in the menu whether this happens the first time, always or never.
 
 One stick and at most two buttons. The screen says what the buttons do right now.
 

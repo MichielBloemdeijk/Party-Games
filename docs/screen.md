@@ -35,7 +35,7 @@ el("button", { tip: { name: "Shield", stats: "2 defence", text: "Protects this s
 
 | Field | What it is |
 |---|---|
-| `phase`, `timer` | Of the match: `countdown` shows the card and counts, `playing` the board, `results` the ending |
+| `phase`, `timer` | Of the match: `countdown` counts, and shows the card when there is no practice, `playing` the board, `results` the ending |
 | `card` | `goal` is three or four words. `tip` is the one thing people have to know, in at most eight words; without it the first sentence of `about` is there. `demo` picks a small film from `game-demos.ts` that shows what you do, and without it the first button picks one |
 | `people` | `id`, `name`, `color`, `skin`, and `hearts` or `points`. `text` is what the board shows instead of the number, such as "3/4". `out` when somebody can't win any more, `place` once it is over, and `why` when something decided it that nobody can see, like "Got there first". People may share a place |
 | `tie` | Only with hearts: the symbol of what `points` count, because those decide between people with as many hearts. Without it: how many they knocked out |
@@ -76,9 +76,9 @@ A game with its own soundtrack calls `roundMusic.own(() => music.quiet())` once.
 
 ## The start
 
-The card stays for nine seconds, and two more for every law and for a stake. Everybody can press or tap to say that they are ready, and when all people have, the count begins at once. When more than half of them have, the others get four more seconds before it begins. Bots are always ready. The kit does this with `sayReady()` and `isReady()` of `core/client/session.ts`, so a game only has to set the `countdown` of its mode to about nine. With a short countdown there is no row of heads.
+Every match starts with **practice**, and with 3, 2, 1 right after it. The page then becomes a small window (`core/client/frame.ts`), with the goal, the tip and the buttons next to it (`core/client/practice.ts`). What is at stake and the laws are in a strip above it, and on a phone below the goal. During practice the screen only shows what belongs to the game itself: no board, clock or count. A phone shows the goal and the tip, because its buttons already have words on them. [Practice](../CONTRIBUTING.md#practice) says how a game adds its own.
 
-**Practice** comes before all this when the game is new for somebody. The page then becomes a small window (`core/client/frame.ts`), with the goal, the tip and the buttons of the card next to it (`core/client/practice.ts`). During practice the screen only shows what belongs to the game itself: no board, clock or count. A phone shows the goal and the tip, because its buttons already have words on them. When everybody knows the game, the card has a button **Practise first**. [Practice](../CONTRIBUTING.md#practice) says how a game adds its own.
+The card is there instead when the host wants no practice, or when a mode has none. It never comes after practice, and not before the next round of the same match. It stays for nine seconds in a round of another game, and two more for every law and for a stake. Everybody can press or tap to say that they are ready, and when all people have, the count begins at once. When more than half of them have, the others get four more seconds before it begins. Bots are always ready. The kit does this with `sayReady()` and `isReady()` of `core/client/session.ts`, so a game only has to set the `countdown` of its mode to about nine. With a short countdown there is no row of heads.
 
 ## The order
 
@@ -104,11 +104,11 @@ Crumble, Splat, Elastic, Breach, Two Seats, Whoosh, Mind the Giraffe, Who Presse
 
 ## What is at stake
 
-When another game asked for the round it can say what it is about, with `stake` in `RoundOrder` (`core/shared/round.ts`). The kit shows it on the card, small during the game, and at the end: "Moss takes Grumble!". A game that uses the kit does nothing for this. A round without a stake just leaves it out.
+When another game asked for the round it can say what it is about, with `stake` in `RoundOrder` (`core/shared/round.ts`). The kit shows it in practice or on the card, small during the game, and at the end: "Moss takes Grumble!". A game that uses the kit does nothing for this. A round without a stake just leaves it out.
 
 Whoever asks can fill in:
 
-- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `top` is the last place that still works, and `tops` says that per foe when it differs. `tied` is what it says when they shared the place, `ties` who gets it then, by rival, and `behind` how many points you are behind each of them, so that "you pass Juno" is only there when it is true. `{foe}` in a text becomes a name. `duelOf()` decides how it ended.
+- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, practice only the `title` and `about`, and the ending comes as a strip: "5th lost to 1st, you lose Noodle". `top` is the last place that still works, and `tops` says that per foe when it differs. `tied` is what it says when they shared the place, `ties` who gets it then, by rival, and `behind` how many points you are behind each of them, so that "you pass Juno" is only there when it is true. `{foe}` in a text becomes a name. `duelOf()` decides how it ended.
 - `spoils`: what the winner of the round always gets, like "+10 points". It is stamped below their name.
 - `planet`: the two colours of what they play for. It is drawn wherever its name is, because a name like Mopsy could be somebody. `pays`: what every place gets. `payOf()` shares it between people with the same place.
 - `title` and `prize` ("Battle for Grumble", "takes Grumble") for everybody without a goal of their own, with who can win it (`wants`) and who has it (`holder`, `keeps`). `takerOf()` decides who gets it.

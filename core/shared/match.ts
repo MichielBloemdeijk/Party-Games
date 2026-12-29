@@ -48,16 +48,13 @@ export const PRACTICE = {
   /** There is none. */ none: 0,
   /** Everybody plays for themselves in their own window. The server only counts who is ready. */ on: 1,
   /** It is over, and the window grows into the match. */ over: 2,
-  /** Everybody here knows this game, so there is only the card. Anybody can still ask for practice. */ offer: 3,
 } as const;
 /** How long the window takes to grow into the match, before 3, 2, 1. */
 export const GROW = 1;
-/** At most this many seconds for the card before a match. Usually everybody is ready sooner. Every law and what is at stake add to it. */
-export const CARD = 15;
-/** The least of that when the host wants no practice at all. */
+/** At most this many seconds of practice when everybody knows the game. Usually they are ready sooner. Every law and what is at stake add to it. */
+export const KNOWN = 15;
+/** The least that the card stays, which only shows when the host wants no practice at all. */
 const BRIEF = 8;
-/** Seconds between practice and the start when there are laws or a stake to read, next to what those add themselves. */
-const READING = 2;
 /** News about somebody this shortly after practice began can still show that nobody needs it. */
 const JUST_NOW = 1.5;
 /** Who needs practice, and how long it may take. The room knows, because the rules have no memory of people. */
@@ -332,53 +329,37 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     const kept = this.said, votes = () => { for (const [id, p] of people) p.ready = kept.get(id) ?? p.ready; };
     if (!r || !this.fresh || s.phase !== "countdown" || !people.length || !r.kind()) return votes();
     if (r.when() === "never") { s.timer = Math.max(s.timer, BRIEF + this.reading); return votes(); }
-    if (people.every(([id]) => this.knows(id))) {
-      s.practice = PRACTICE.offer;
-      s.timer = CARD + this.reading;
-      return votes();
-    }
-    this.practise();
+    this.practise(people.every(([id]) => this.knows(id)));
     votes();
   }
-  /** Remember who was here at the start, also when a game introduces practice later in the match. */
-  protected practise(): void {
-    const s = this.state;
-    s.practice = PRACTICE.on;
-    s.timer = this.rehearsal!.seconds() + COUNT;
-    this.trying = new Set(this.humans.map(([id]) => id));
-    for (const [id, p] of this.humans) p.ready = this.knows(id);
-  }
   /**
-   * Somebody who knows the game wants to practise anyway. The others can wait or play along. Whoever was ready already stays ready
-   * and only passes the time, so then practice lasts until the ones who were not ready are.
+   * Everybody gets the same window before every match. When they all know the game it is short, and it waits for all of them. Otherwise
+   * it only waits for whoever is new. Remembers who was here at the start, also when a game introduces practice later in the match.
    */
-  askPractice(id: string): void {
-    const s = this.state, p = s.players.get(id);
-    if (s.practice !== PRACTICE.offer || !p?.inGame || s.timer <= COUNT || this.everybodyReady) return;
-    const was = p.ready ? new Map(this.humans.map(([id, q]) => [id, q.ready])) : null;
-    if (!was) this.said.clear();
-    this.practise();
-    if (was) for (const [id, q] of this.humans) q.ready = was.get(id)!;
-    else p.ready = false;
+  protected practise(known = false): void {
+    const s = this.state;
+    this.familiar = known;
+    s.practice = PRACTICE.on;
+    s.timer = this.trial + COUNT;
+    this.trying = new Set(this.humans.map(([id]) => id));
+    for (const [id, p] of this.humans) p.ready = !known && this.knows(id);
   }
+  private familiar = false;
+  private get trial(): number { return (this.familiar ? KNOWN : this.rehearsal!.seconds()) + this.reading; }
   /** It turned out that somebody knows this game already. */
   knew(id: string): void {
     const s = this.state, p = s.players.get(id);
     if (s.practice !== PRACTICE.on || !p?.inGame || this.said.has(id) || !this.knows(id)) return;
     p.ready = true;
     // Nobody saw the practice yet, so do as if it never began.
-    if (s.timer > this.rehearsal!.seconds() + COUNT - JUST_NOW) this.rehearse();
+    if (s.timer > this.trial + COUNT - JUST_NOW) this.rehearse();
   }
   private endPractice(): void {
     const s = this.state;
     this.fresh = false;
     for (const [id] of this.humans) if (this.trying.has(id) && this.rehearsal!.here(id)) this.rehearsal!.learned(id);
-    if (!this.reading) { s.practice = PRACTICE.over; s.timer = COUNT + GROW; return; }
-    // Practice does not show the laws in full, so now there is time to read them.
-    s.practice = PRACTICE.none;
-    s.timer = COUNT + READING + this.reading;
-    this.said.clear();
-    for (const [, p] of this.humans) p.ready = false;
+    s.practice = PRACTICE.over;
+    s.timer = COUNT + GROW;
   }
 
   /** Everybody who has to press a button did. Computer players always are. */
@@ -405,7 +386,11 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (s.phase === "countdown") {
       if (this.waiting) return;
       s.timer -= dt;
-      if (s.practice === PRACTICE.on) { if (s.timer <= COUNT || this.everybodyReady) this.endPractice(); return; }
+      if (s.practice === PRACTICE.on) {
+        if (this.familiar && s.timer > COUNT + HURRY && this.mostReady) s.timer = COUNT + HURRY;
+        if (s.timer <= COUNT || this.everybodyReady) this.endPractice();
+        return;
+      }
       if (s.timer > COUNT && s.practice !== PRACTICE.over && this.everybodyReady) s.timer = COUNT;
       else if (s.practice !== PRACTICE.over && s.timer > COUNT + HURRY && this.mostReady) s.timer = COUNT + HURRY;
       if (s.timer <= 0) { s.phase = "playing"; s.timer = s.practice = 0; this.fresh = false; this.said.clear(); }

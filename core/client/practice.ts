@@ -1,10 +1,12 @@
 import "./practice.css";
+import { LAWS } from "../shared/laws.ts";
 import { COUNT, GROW, PRACTICE } from "../shared/match.ts";
 import { colorOf, skinOf } from "./character.ts";
 import { el, setText } from "./dom.ts";
 import { frame, screenSize, setFrame, told } from "./frame.ts";
-import { again, clamp, head, type Action, type Frame, type Someone } from "./game-bits.ts";
-import { sign, signFor } from "./game-signs.ts";
+import { again, clamp, head, prizePicture, type Action, type Frame, type Someone } from "./game-bits.ts";
+import { stakeFor } from "./game-card.ts";
+import { LAW_SIGNS, sign, signFor } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
 import { hint, hintsNow, padOn } from "./pad.ts";
 import { lawsNow, now, sayReady, stakeOf } from "./session.ts";
@@ -33,7 +35,9 @@ class Around {
   private readonly goal = el("p", { className: "goal" });
   private readonly tip = el("p", { className: "tip" });
   private readonly how = el("div", { className: "how" });
-  private readonly laws = el("p", { className: "laws" });
+  /** What this round is about, and the laws that count in it. */
+  private readonly why = el("div", { className: "why", hidden: true });
+  private readonly card = el("div", { className: "card" });
   private readonly folk = el("div", { className: "folk" });
   private readonly word = el("b");
   private readonly wait = el("small");
@@ -48,13 +52,14 @@ class Around {
   private readonly badge = el("div", { className: "badge" });
   private readonly root = el("section", { id: "practice", hidden: true, ariaLabel: "Practice" },
     this.rim, this.stamp, this.more,
-    el("div", { className: "card" }, this.badge, this.title, el("div", { className: "say" }, this.goal, this.tip), this.how, this.laws), this.tag, this.folk, this.button);
+    this.card, this.tag, this.folk, this.button);
   /** Over the picture itself, so that it grows along. */
   private readonly curtain = el("div", { id: "practice-curtain", hidden: true }, el("i"));
   private since = 0; private frames = 0; private built = ""; private who = ""; private got = false; private second = 0;
   private lesson: Taught | null = null;
 
   constructor() {
+    this.card.append(this.badge, this.title, el("div", { className: "say" }, this.goal, this.tip), this.how);
     document.documentElement.append(this.behind, this.root);
     this.button.onpointerdown = (e) => e.stopPropagation();
     this.button.onclick = (e) => { e.stopPropagation(); this.button.blur(); this.toggle(); };
@@ -152,11 +157,13 @@ class Around {
   private place(): void {
     const { w: W, h: H } = screenSize(), shape = this.shape, u = clamp(Math.min(W, H) / 720, 0.8, 2);
     this.root.dataset.shape = this.behind.dataset.shape = shape;
+    // On a big screen what it is about stands above the window, and on a phone below the words.
+    const home = shape === "wide" ? this.root : this.card; if (this.why.parentElement !== home) home.append(this.why);
     let at: { x: number; y: number; w: number; h: number };
-    if (shape === "wide") { const pad = 26 * u, card = clamp(312 * u, 250, W * 0.3), top = 50 * u, foot = 92 * u; at = { x: pad, y: top, w: W - card - pad * 2.6, h: H - top - foot }; }
+    if (shape === "wide") { const pad = 26 * u, card = clamp(312 * u, 250, W * 0.3), top = (this.why.hidden ? 50 : 114) * u, foot = 92 * u; at = { x: pad, y: top, w: W - card - pad * 2.6, h: H - top - foot }; }
     else {
       // The card is as high as its words, and the picture gets the rest.
-      const edge = (side: string) => parseFloat(getComputedStyle(this.root).getPropertyValue(side)) || 0, box = (this.root.querySelector(".card") as HTMLElement).getBoundingClientRect();
+      const edge = (side: string) => parseFloat(getComputedStyle(this.root).getPropertyValue(side)) || 0, box = this.card.getBoundingClientRect();
       if (shape === "tall") { const top = Math.max(96, box.bottom) + 7 + (this.root.classList.contains("many") ? 38 : 0); at = { x: 7, y: top, w: W - 14, h: H - top - 8 - edge("padding-bottom") }; }
       else { const left = Math.max(150, box.right) + 9, right = 8 + edge("padding-right"); at = { x: left, y: 9, w: W - left - right, h: H - 18 }; }
     }
@@ -168,21 +175,27 @@ class Around {
   /** The game tells every frame what it is showing, see game-hud.ts. */
   show(f: Frame): void {
     if (!this.lesson || !this.on) return;
-    const s = now()!, { card } = f, laws = [stakeOf()?.goals?.[s.me]?.title ?? stakeOf()?.title, ...lawsNow().map((l) => l.title)].filter(Boolean).join(" · "), acts = f.actions.filter((a) => a.how ?? a.label);
-    const built = [card.name, f.touch, hintsNow(), laws, this.shape, ...acts.map((a) => a.how ?? a.label)].join("|");
-    if (built !== this.built) { this.built = built; this.build(f, acts, laws); if (this.boxed) this.place(); }
+    const s = now()!, { card } = f, stake = stakeOf(), why = [stake && Object.values(stakeFor(stake, s.me)).join(), ...lawsNow().map((l) => l.law + l.title)].join(), acts = f.actions.filter((a) => a.how ?? a.label);
+    const built = [card.name, f.touch, hintsNow(), why, this.shape, ...acts.map((a) => a.how ?? a.label)].join("|");
+    if (built !== this.built) { this.built = built; this.build(f, acts, s.me); if (this.boxed) this.place(); }
     const left = Math.max(0, Math.ceil(s.state.timer - COUNT));
     if (left !== this.second && s.state.practice === PRACTICE.on) { this.second = left; setText(this.clock, String(left)); this.tag.classList.toggle("late", left <= 10); if (left <= 5 && left > 0 && this.stage === "on") again(this.tag, "beat"); }
     this.ready(s.me);
     if (this.lesson.got && !this.got) { this.got = true; this.stamp.hidden = false; again(this.stamp, "in"); this.root.classList.add("done"); sounds.got(); }
   }
-  private build(f: Frame, acts: Action[], laws: string): void {
+  private about(me: string): void {
+    const stake = stakeOf(), s = stake && stakeFor(stake, me), item = (kind: string, picture: Node, title: string, text: string) => el("div", { className: kind }, picture, el("p", {}, el("b", {}, title), ...(text ? [el("small", {}, text)] : [])));
+    const all = [...(s ? [item("stake", s.planet ? prizePicture(s.planet) : sign("flag"), s.title, s.about)] : []), ...lawsNow().map((l) => item("law", sign(LAW_SIGNS[l.law]), l.title || LAWS[l.law][0], LAWS[l.law][1]))];
+    this.why.replaceChildren(...all); this.why.hidden = !all.length; this.root.classList.toggle("why-any", all.length > 0); this.root.classList.toggle("why-full", all.length > 2);
+    this.why.style.setProperty("--c", stake?.color ?? "#ffc94d");
+  }
+  private build(f: Frame, acts: Action[], me: string): void {
     const { card, touch } = f;
     card.colors.forEach((c, i) => document.documentElement.style.setProperty(`--practice-${"abc"[i]}`, c));
     this.behind.replaceChildren(this.behind.firstElementChild!, sign(card.icon, "ghosted"));
     this.curtain.firstElementChild!.replaceChildren(sign(card.icon));
     this.badge.replaceChildren(el("i", { className: "burst" }), sign(card.icon));
-    setText(this.title, card.name); setText(this.goal, card.goal); setText(this.tip, card.tip ?? ""); setText(this.laws, laws);
+    setText(this.title, card.name); setText(this.goal, card.goal); setText(this.tip, card.tip ?? ""); this.about(me);
     const longest = Math.max(7, ...card.name.split(" ").map((w) => w.length)); this.title.style.setProperty("--fit", String(Math.min(1, 10.5 / longest, 21 / card.name.length)));
     const move = touch || padOn() ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map((k) => key(hint(k))));
     setText(this.enter, hint("Enter"));

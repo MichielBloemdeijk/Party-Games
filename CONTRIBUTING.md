@@ -83,7 +83,7 @@ Every lobby has the same choice of teams, so don't make one of your own. Give a 
 
 ## Practice
 
-Before a match that is new for somebody, everybody can try the game in a small window. The core does everything around it: who needs it, the window, the clock, the ready button, and the step to the match. Whoever practised a game gets only the card that explains it, until everybody is ready or 15 seconds are over, and can still press **Practise first**. A game that holds the mouse must ignore that it is gone while `mouseLent()` from `core/client/mouse.ts` is true. Your game only gives the small part that people play. `games/splat/practice.ts` is a complete example, and `games/minigames/practice.ts` has eighteen small ones.
+Before every match everybody can try the game in a small window. It is the only thing between the lobby and 3, 2, 1, and it is the same in every game, so don't add a screen of your own. The core does everything around it: how long it takes, the window, the clock, the ready button, what is at stake, the laws, and the step to the match. When everybody knows the game it is over after 15 seconds, or as soon as they are all ready. A game that holds the mouse must ignore that it is gone while `mouseLent()` from `core/client/mouse.ts` is true. Your game only gives the small part that people play. `games/splat/practice.ts` is a complete example, and `games/minigames/practice.ts` has eighteen small ones.
 
 **What to add**
 

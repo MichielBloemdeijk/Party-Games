@@ -11,7 +11,7 @@ A match is **Burning Suns**: twelve rounds, about ten minutes. Everybody plans i
 3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. Every round there is more fire inside that line. Your stars that will burn have a small flame, and the ones that a shield saves have a blue shield. Then it bursts, and all that is left there is coals. Get out, or put a shield there.
 4. **Pick a card**, every second round. They are better when you are behind. A sun that somebody cools down never swells again: it stays white, with frost on it.
 
-**Never played it?** Then you practise first, for as long as everybody else needs: a tiny galaxy with one fleet of yours and one weak star next to it. Send the fleet, press Done, and you have seen a whole round. Nothing in there counts. Campaigns have no practice. `practice.ts` makes the tiny galaxy, and its numbers are `PRACTICE` in `spec.ts`.
+**Practice.** Before a match, for as long as everybody needs: a tiny galaxy with one fleet of yours and one weak star next to it. Send the fleet, press Done, and you have seen a whole round. Nothing in there counts. Campaigns have no practice. `practice.ts` makes the tiny galaxy, and its numbers are `PRACTICE` in `spec.ts`.
 
 **The final round is a gamble.** More suns start to flicker, with a question mark. Half of them burst, and nobody knows which.
 

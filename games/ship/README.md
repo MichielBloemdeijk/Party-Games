@@ -105,7 +105,7 @@ The host picks them under Mode in the menu. Everybody flies the ship they built,
 
 In **Leaderboards** open **Rivals** to compare finishes. In Scrapyard, whoever breaks your last room and leaves you with only a seat wins a duel against you.
 
-**Never played one of these?** Then you practise first, for as long as everybody else needs. In Toilet Race the first ring hangs right in front of you. In Scrapyard there is a ship with weak rooms to ram. Nothing in there counts, and your ship stays whole.
+**Practice.** Before a match, for as long as everybody needs. In Toilet Race the first ring hangs right in front of you. In Scrapyard there is a ship with weak rooms to ram. Nothing in there counts, and your ship stays whole.
 
 **What your ship is good for.** It has one talent, which the game tells you at the start. A Rocket has longer boosts, a Bully hits harder, a Brick is hard to push, a Hoarder gets more out of everything, and a Darling gets hurt less.
 
