@@ -32,6 +32,12 @@ export function flying(kind: Flight, t: number): Limbs {
     case "driver": return { wide: 1, feet: pair((s, i) => V(0.42, 0.4 + Math.sin(t * 22 + i * Math.PI) * 0.1, s * 0.2)), hands: pair((s) => V(0.4, 0.82 + Math.sin(t * 17) * s * 0.12, s * 0.2)) };
   }
 }
+/** On their face on the road, and still: one thumb in the air. */
+export const fine = (k: number, t: number): Limbs => ({ bend: -0.1, head: -0.2, wide: 0.3, feet: pair((s) => V(-0.12, 0.02, s * 0.2)), hands: pair((s, i) => (i ? V(0.05 - k * 0.72, 1.5 - k * 0.42 + Math.sin(t * 9) * 0.03, 0.26) : V(0.05, 1.45, s * 0.34))) });
+/** On their back, with both feet in the air. */
+export const flat = (t: number): Limbs => ({ wide: 1, feet: pair((s, i) => V(0.4, 0.42 + Math.sin(t * 9 + i * 2) * 0.06, s * 0.24)), hands: pair((s, i) => V(0.05, 0.95 + Math.sin(t * 7 + i) * 0.04, s * 0.62)) });
+/** Both arms after what they threw, and one leg up behind them. */
+export const follow = (k: number): Limbs => ({ wide: 0.4, bend: 0.35 * k, feet: pair((s, i) => (i ? V(0.16, 0, s * 0.14) : V(-0.3 * k, 0.4 * k, s * 0.16))), hands: pair((s) => V(0.3 + 0.45 * k, 0.95, s * 0.2)) });
 /** The bell rang, and there is nothing in your hands. */
 export const panic = (t: number): Limbs => ({ wide: 1, hands: pair((s, i) => V(0.05 + Math.sin(t * 31 + i * 2) * 0.1, 1.24 + Math.sin(t * 27 + i * 3) * 0.12, s * (0.3 + Math.sin(t * 24) * 0.08))) });
 /** They feel it coming: knees bent, arms wide. */

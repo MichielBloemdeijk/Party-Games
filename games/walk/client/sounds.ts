@@ -22,6 +22,11 @@ const TONES = {
   sweat: { length: 0.12, notes: [[0, 1250, 1100, 0.025, 0.18]] },
   toot: { length: 0.42, notes: [[0, 349, 349, 0.16, 0.4], [0, 440, 440, 0.16, 0.35], [0, 174, 174, 0.16, 0.35]] },
   gust: { length: 0.8, notes: [[0, 520, 180, 0.16, 0.14]], noise: [0.7, 0.24] },
+  creak: { length: 0.42, notes: [[0, 190, 330, 0.3, 0.2], [0.02, 283, 520, 0.34, 0.12], [0.12, 240, 610, 0.3, 0.1]], noise: [0.25, 0.3] },
+  step: { length: 0.22, notes: [[0, 700, 700, 0.05, 0.3], [0, 1400, 1400, 0.03, 0.12], [0.05, 880, 880, 0.07, 0.25]] },
+  king: { length: 0.8, notes: [[0, 659, 659, 0.08, 0.3], [0.08, 988, 988, 0.08, 0.3], [0.16, 1319, 1319, 0.3, 0.4], [0.16, 1976, 1976, 0.2, 0.15]] },
+  quack: { length: 0.24, notes: [[0, 640, 420, 0.07, 0.45], [0.01, 980, 640, 0.05, 0.3]], noise: [0.3, 0.05] },
+  photo: { length: 0.3, notes: [[0, 2400, 1800, 0.01, 0.4], [0.09, 1500, 900, 0.015, 0.4]], noise: [0.9, 0.025] },
   sit: { length: 0.3, notes: [[0, 180, 90, 0.05, 0.7], [0.08, 660, 660, 0.05, 0.22], [0.14, 990, 990, 0.08, 0.22]], noise: [0.3, 0.03] },
   yank: { length: 0.6, notes: [[0, 240, 80, 0.06, 0.9], [0.04, 480, 1400, 0.16, 0.3], [0.1, 784, 784, 0.07, 0.25], [0.18, 1175, 1175, 0.12, 0.25]], noise: [0.7, 0.04] },
 } satisfies Record<string, Tone>;
@@ -44,4 +49,5 @@ function render(t: Tone, rate: number): Float32Array<ArrayBuffer> {
 }
 let ready: Partial<Record<ToneName, AudioBuffer[]>> = {};
 export function initTones(): void { ready = Object.fromEntries(Object.entries(TONES).map(([k, t]) => [k, makeSounds((rate) => render(t, rate), 2)])); }
-export function tone(name: ToneName, gain = 1): void { const s = ready[name]; if (s?.length && gain > 0.02) playSound(s, gain); }
+/** `speed` above 1 is higher and shorter. */
+export function tone(name: ToneName, gain = 1, speed = 1): void { const s = ready[name]; if (s?.length && gain > 0.02) playSound(s, gain, speed); }

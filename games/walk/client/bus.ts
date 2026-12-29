@@ -22,7 +22,7 @@ function rod(to: THREE.Object3D, m: THREE.Material, a: [number, number, number],
 export interface SeatLook { color: string; /** How full the wheel is. */ charge: number; /** Nobody can pull them out yet. */ safe: boolean; /** The driver winds up for a swing to this side. */ wind: number; pull: number; puller: string; steer: number; /** Which way it leans, from -1 to 1. */ lean: number }
 export interface Mood { eye: THREE.Quaternion;
   speed: number; /** The buttons that are lit, and the one that was pressed. */ lit: readonly number[]; pressed: number;
-  /** How hard it brakes, from 0 to 1. */ brake: number; seats: readonly SeatLook[];
+  /** How much the button gives, from 0 to 1. */ heat: number; /** How hard it brakes, from 0 to 1. */ brake: number; seats: readonly SeatLook[];
   /** The walls at the side are gone. */ open: boolean; /** Colour of whoever holds each pole, or "". */ holders: readonly string[]; /** Hold on, everybody! */ alarm: boolean; ice: boolean;
 }
 interface Button { group: THREE.Group; box: THREE.Group; top: THREE.Mesh; glow: THREE.MeshStandardMaterial; ring: THREE.Mesh; beam: THREE.Mesh; push: number; up: number }
@@ -42,11 +42,15 @@ export class Bus {
   /** Leaning forward and to the right, on springs, and the same for the straps. */
   private nose = 0; private noseV = 0; private tip = 0; private tipV = 0; private sx = 0; private svx = 0; private sy = 0; private svy = 0; shout = 0;
   readonly sign = new Sign(); private stems = new THREE.Group(); private grown = 1; private grownV = 0; private sprouts = 9;
+  /** The driver throws the wheel around: the harder, the further it tips and the higher the rings fly. */
+  kick(way: number, power: number): void { this.tipV += way * power * power * 3.4; this.svy += way * power * 11; }
+  /** How far the bus leans over, for what slides on its floor. */
+  get leaning(): number { return this.tip; }
   /** All poles jump out of the floor. */
   sprout(): void { this.grown = this.grownV = this.sprouts = 0; }
   constructor() { this.deck.add(this.sign.obj); this.sign.say("13  NOWHERE"); this.obj.add(this.deck); this.deck.position.y = FLOOR; }
 
-  private torn = 0;
+  private torn = 0; private beat = 0;
   /** A wheel for whoever took it along. The bus gets another one when somebody sits down. */
   spare(): THREE.Group { const o = new THREE.Group(), w = this.places[0]?.wheel.clone(); if (w) { w.position.set(0, 0, 0); w.rotation.set(0, 0, 1); w.scale.setScalar(1); w.visible = true; o.add(w); } this.torn = 1.3; return o; }
 
@@ -139,16 +143,17 @@ export class Bus {
     // The bus tips. The camera never does.
     this.noseV += ((-F * 0.17 - this.nose) * 130 - this.noseV * 11) * h; this.nose += this.noseV * h; this.sign.update(dt); this.torn = Math.max(0, this.torn - dt);
     if ((this.sprouts += dt) < 4) { this.grownV += ((this.sprouts > 0.25 ? 1 : 0) - this.grown) * 190 * h - this.grownV * 11 * h; this.grown = Math.max(0.01, this.grown + this.grownV * h); this.stems.scale.y = this.grown; } else this.stems.scale.y = 1;
-    this.tipV += ((side * 0.36 - wind * 0.085 - this.tip) * 170 - this.tipV * 10) * h; this.tip += this.tipV * h;
+    this.tipV += ((side * 0.34 - wind * 0.1 - this.tip) * 170 - this.tipV * 10) * h; this.tip += this.tipV * h;
     this.deck.rotation.z = this.nose + Math.sin(now * 2.1) * 0.004; this.deck.rotation.x = this.tip + Math.sin(now * 1.3) * 0.005;
     this.deck.position.y = FLOOR + Math.sin(now * 31) * 0.005 + Math.abs(Math.sin(now * 2.3)) ** 8 * 0.04 + Math.abs(this.nose) * this.frontWheel.x + Math.abs(this.tip) * this.frontWheel.y;
     this.svx += ((F * 1.25 - this.sx) * 70 - this.svx * 5) * h; this.sx += this.svx * h; this.svy += ((side * 1.25 - this.sy) * 70 - this.svy * 5) * h; this.sy += this.svy * h;
     this.straps.forEach((s, i) => { s.rotation.z = this.sx + Math.sin(now * 3 + i) * 0.05; s.rotation.x = -this.sy + Math.sin(now * 2.4 + i * 2) * 0.05; });
+    this.beat += dt * (8 + m.heat * 22);
     this.buttons.forEach((b, i) => {
-      const lit = m.lit.includes(i), hit = m.pressed === i, beat = 0.5 + 0.5 * Math.sin(now * 9);
+      const lit = m.lit.includes(i), hit = m.pressed === i, beat = 0.5 + 0.5 * Math.sin(this.beat);
       b.push = ease(b.push, hit ? 1 : 0, 30, dt); b.up = ease(b.up, lit || hit ? 1 : 0, 12, dt); b.top.scale.y = 0.75 - b.push * 0.5;
-      b.glow.emissiveIntensity = hit ? 1.5 : lit ? 0.6 + beat * 0.55 : 0; b.glow.color.set(lit || hit ? "#e01b10" : "#8a2f2c"); b.box.scale.setScalar(0.72 + b.up * (0.5 + (lit ? beat * 0.12 : 0)));
-      (b.ring.material as THREE.MeshBasicMaterial).opacity = b.up * (lit ? 0.6 + beat * 0.35 : 0.3); b.ring.scale.setScalar(0.6 + b.up * 0.4);
+      b.glow.emissiveIntensity = hit ? 1.5 : lit ? 0.6 + beat * (0.5 + m.heat * 0.7) : 0; b.glow.color.set(lit || hit ? "#e01b10" : "#8a2f2c"); b.box.scale.setScalar(0.72 + b.up * (0.5 + (lit ? beat * 0.12 + m.heat * 0.34 : 0)));
+      (b.ring.material as THREE.MeshBasicMaterial).opacity = b.up * (lit ? 0.6 + beat * 0.35 : 0.3); b.ring.scale.setScalar(0.6 + b.up * (0.4 + (lit ? m.heat * 0.3 : 0)));
       const l = b.beam.material as THREE.MeshBasicMaterial; l.opacity = ease(l.opacity, lit ? 0.75 : 0, 14, dt); b.beam.visible = l.opacity > 0.01;
     });
     this.places.forEach((p, i) => {
