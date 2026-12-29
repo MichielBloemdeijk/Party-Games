@@ -2,6 +2,7 @@ import { Client, type Room } from "@colyseus/sdk";
 import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import type { SkinDef } from "../shared/common.ts";
+import type { RivalNews } from "../shared/rivals.ts";
 import type { SignedLaw } from "../shared/laws.ts";
 import { DOZED, REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import { withMixes } from "../shared/outfit.ts";
@@ -15,6 +16,7 @@ import { teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { failed, loadingWas, patience } from "./download.ts";
 import { GAMES, overview } from "./games.ts";
+import { rivalNotice } from "./rivals.ts";
 import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
 import { joinInTime, roundGone, STUCK } from "./join.ts";
@@ -207,6 +209,10 @@ export class Session<S extends object, C extends object> {
     if (round || visiting) { if (parent !== window) tellAround(); } else sayAwake(room);
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
+    room.onMessage("rival", (n: RivalNews) => {
+      const other = this.any.players?.get(n.by === me ? n.id : n.by);
+      if (other) this.popup.rival(rivalNotice(n, me, other.name));
+    });
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
 
@@ -272,7 +278,8 @@ export class Session<S extends object, C extends object> {
       if (s.phase === "results" && before) play("win");
       // The next round starts with its own title, in the same corner.
       if (s.phase !== "results") this.earned.hide();
-      if (s.phase === "results") this.popup.clear();
+      if (s.phase === "results") this.popup.end();
+      if (s.phase === "lobby" || s.phase === "countdown") this.popup.clear();
       on.phase?.(s.phase, before);
     }
     this.earned.place();

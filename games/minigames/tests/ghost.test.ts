@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { IDLE, type Fx } from "../schema.ts";
 import { PartySim } from "../sim.ts";
+import stats from "../stats.ts";
 
 const dt = 1 / 60;
 function roof() {
@@ -13,7 +14,7 @@ function roof() {
   sim.startMatch(); sim.tick(dt);
   const player = (id: string) => sim.state.players.get(id)!;
   const boos = () => effects.filter((f) => f.k === "boo");
-  return { sim, player, boos };
+  return { sim, player, boos, effects };
 }
 
 it("a knockout gives control of a ghost and a push within three seconds", () => {
@@ -62,4 +63,13 @@ it("a miss is distinct from a disabled ghost action", () => {
   sim.W.ghostPush = power;
   sim.apply("lee", { ...IDLE, a: true }, dt);
   expect(boos()).toMatchObject([{ id: "lee", targets: [] }]);
+});
+
+it("only losing the last heart counts as a knockout for rivals", () => {
+  const { sim, effects } = roof();
+  sim.out("ash", "pip");
+  for (let i = 0; i < 110; i++) sim.tick(dt);
+  sim.out("ash", "max");
+  const credited = effects.flatMap((f) => f.k === "out" && stats.ko.on.out!(f, sim, new Map()) ? [f.by] : []);
+  expect(credited).toEqual(["max"]);
 });

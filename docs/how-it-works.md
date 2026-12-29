@@ -119,7 +119,7 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 ## Leaderboards
 
-**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
+**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows skill, stats and awards for one game (and mode) or all of them, and for all time, this month or tonight. **Rivals** follows your opponents across games tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
 
 **Which matches count:** at least two people played against each other until somebody won, and the settings were close enough to normal. Bots are no opponents.
 
@@ -150,6 +150,16 @@ The server builds the recap from finished matches in the history database each t
 - Each player gets their best finish and an unusual stat when available. Totals add up across matches of the same game. Records such as top speed keep the highest value.
 
 `core/server/night.ts` uses each player’s name from their last match of the evening and their latest saved outfit. `POST /night` returns positions in the group instead of player ids. The client draws the group in `core/client/night-photo.ts` using the portrait studio.
+
+## Rivalries
+
+Open **Leaderboards** and choose **Rivals** to compare yourself with a friend. The left score is yours. The game cards show exactly what counted, including knockouts, splats, capitals taken, hits in a race and stolen loads. Every credited move wins one duel. Your nemesis is the opponent who got you most often, at least twice. A tie goes to the most recent.
+
+- Win consecutive duels against the same person for a streak. Win the next one after losing to them for revenge. Changing games or playing against somebody else in between keeps your history together. Only the two of you see the notice.
+- **Finished ahead** compares your places in matches, including games without knockouts. Both players must have joined in the first half and finished. Equal places are a draw.
+- Special rules are fine. Only opponents count. Practice, endless modes, bots, teammates and uncredited falls add nothing to your duels. A match the host stops keeps its duels but gives no places. Everything starts fresh at 6 in the morning.
+
+The server uses the same credit as `stats.ts`. Only public events from play can start a duel. The room sends the two player ids to the front door, which saves each move in order in `rival_hits` and sends the news back by room id. This keeps simultaneous rounds apart. `rival_allies` remembers partners from the game that asked for a round. A player requests their own record with their code by POST to `/rivals`. Older matches still give places. Their totals alone cannot tell the order of the moves.
 
 ## Playing over the internet
 

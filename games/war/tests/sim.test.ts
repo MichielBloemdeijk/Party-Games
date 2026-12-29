@@ -92,6 +92,10 @@ test.each([["short", "alone", 4, 0], ["short", "alone", 2, 3], ["evening", "pair
   w.run(6 * 3600, () => w.results.length > 0);
   const [r] = w.results, won = r.players.filter((p) => p.place === 1), everybody = r.players.length;
   expect(everybody).toBeGreaterThanOrEqual(Math.max(3, people + bots));
+  expect(r.allies).toHaveLength(level === "pairs" ? everybody / 2 : 0);
+  for (const round of w.asked) for (const p of round.people) {
+    expect(p.mates ?? []).toEqual(r.allies?.find((g) => g.includes(p.id))?.filter((id) => id !== p.id) ?? []);
+  }
   expect(won.length).toBeGreaterThanOrEqual(level === "pairs" ? 2 : 1);
   expect(won.length).toBeLessThanOrEqual(level === "pairs" ? 4 : 2);
   expect(w.asked.length).toBe(mode === "short" ? 2 * 6 + 2 : 4 * 6 + 3);

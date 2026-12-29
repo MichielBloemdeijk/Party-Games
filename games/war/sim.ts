@@ -283,7 +283,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const p = this.people[id];
       return { id, name: p.name, bot: p.bot, team: 0, place: first.has(i) ? 1 : 1 + first.size + rest.filter((j) => points(j) > points(i)).length, score: Math.round(points(i)), wins: this.battle ? Number(i === standing) : Number(i === emperor) + Number(i === standing), falls: 0 };
     }));
-    return { mode: this.state.mode, level: this.state.level, seconds: this.seconds, teams: false, betrayals: this.story.betrayals, players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
+    return { mode: this.state.mode, level: this.state.level, seconds: this.seconds, teams: false, betrayals: this.story.betrayals, allies: sides.filter((s) => s.people.length > 1).map((s) => s.people), players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
   }
 
   /** For the page and the ship: the names of a side. */
@@ -541,7 +541,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private askRound(): void {
     const s = this.war!.state, { laws } = this.trip.now!, bob = laws.includes("bob") ? s.planets[s.host].laws.findLast((l) => l.law === "bob")!.by : "";
     const away = new Set(s.sides.filter((x) => x.away).flatMap((x) => x.people));
-    const look = (id: string) => ({ id, name: this.people[id].name, color: this.people[id].color, skin: this.people[bob]?.skin ?? this.people[id].skin });
+    const look = (id: string) => {
+      const mates = s.sides[this.war!.sideOf(id)]?.people.filter((p) => p !== id) ?? [];
+      return { id, name: this.people[id].name, color: this.people[id].color, skin: this.people[bob]?.skin ?? this.people[id].skin, ...(mates.length && { mates }) };
+    };
     // A phone can briefly lose its connection between the bell and the room opening.
     this.invited = this.front ? this.around : this.crowd.filter((id) => id in s.choices);
     const bots = Object.keys(this.people).filter((id) => this.people[id].bot && !away.has(id));
