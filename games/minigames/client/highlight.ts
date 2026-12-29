@@ -11,7 +11,8 @@ export function highlight(f: Fx): Highlight | undefined {
     if (f.what === "swap" && f.n === 2) return { id: f.id, at: f, title: "Last second swap!", rank: 3 };
     if (f.what === "top") return { id: f.id, at: "all", title: "Picture perfect!", rank: 1 };
     if (f.what === "buck") return { id: f.id, at: f, title: "Out of the lift!", rank: 2 };
-    if (f.what === "crash") return { id: f.id, at: f, title: "Crash landing!", rank: 2 };
+    if (f.what === "fall" || f.what === "drop") return { id: f.id, at: f, title: "Watch your step!", rank: 2 };
+    if (f.what === "crash") return { id: f.id, at: f, title: "What a smash!", rank: 2 };
     if (f.what === "snatch") return { id: f.id, at: f, title: "Snack attack!", rank: 3 };
     if (f.what === "bonk" || f.what === "trip" || f.what === "slip") return { id: f.id, at: f, title: f.what === "bonk" ? "Direct hit!" : "Whoops!", rank: 1 };
   }

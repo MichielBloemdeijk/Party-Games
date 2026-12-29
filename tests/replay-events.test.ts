@@ -51,3 +51,12 @@ test("road highlights ignore routine scrapes", () => {
   expect(truck({ k: "crash", ...pair, n: 1 })).toBeUndefined();
   expect(truck({ k: "splash", ...pair, n: 0 })?.rank).toBe(3);
 });
+
+test("a broken tile needs a player, and a stolen seat needs a completed pull", () => {
+  const fall = { k: "do", what: "fall", ...p, n: 0, a: 0 } as const;
+  expect(mini(fall)?.rank).toBe(2);
+  expect(mini({ ...fall, what: "drop" })?.rank).toBe(2);
+  expect(mini({ ...fall, id: "" })).toBeUndefined();
+  expect(heist({ k: "pull", ...p, n: 1, a: 0 })?.id).toBe(p.id);
+  expect(heist({ k: "tug", ...p, n: 1, a: 0 })).toBeUndefined();
+});
