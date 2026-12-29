@@ -10,6 +10,7 @@ import { Land, fieldsOf, inside } from "./land.ts";
 import { Landmarks, signsOf } from "./landmarks.ts";
 import { lookAt } from "./clear.ts";
 import { plant } from "./plants.ts";
+import { Pools } from "./pools.ts";
 import { furnish } from "./props.ts";
 import { Roads } from "./roads.ts";
 import { Sea } from "./sea.ts";
@@ -23,7 +24,7 @@ export const yardColor = (n: number) => YARD_COLORS[n % YARD_COLORS.length];
 export class World {
   readonly obj = new THREE.Group(); readonly lamps = new Lamps(300); readonly flock = new Flock();
   private atlas: Atlas; private land: Land; private roads: Roads; private sea: Sea; private marks: Landmarks; private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private gone: { dispose(): void }[] = []; private night = -1; private cams: Speed;
+  private gone: { dispose(): void }[] = []; private night = -1; private cams: Speed; private pools: Pools;
   constructor(private C: Country, level: LevelDef, look: Look) {
     const signs = signsOf(C, yardColor), fields = fieldsOf(C); this.atlas = new Atlas(C, yardColor, signs.map((s) => s.rows));
     this.land = new Land(C, level, fields); this.roads = new Roads(C, level); this.sea = new Sea(C, level, look);
@@ -31,17 +32,18 @@ export class World {
     const k = new Kit(this.atlas), moves = build(k, C, yardColor); this.marks = new Landmarks(C, this.atlas, k, moves, signs, clear);
     for (const g of k.make()) { const m = new THREE.Mesh(g, this.atlas.look); m.castShadow = !software; m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = "built"; this.obj.add(m); this.gone.push(g); }
     plant(C, level, this.flock, fields); furnish(C, this.flock, fields, yardColor); this.flock.build();
-    for (const l of this.marks.lamps) this.lamps.add({ x: l.x, y: l.h, z: l.y, color: l.color, size: l.size, pool: l.pool, floor: l.floor, power: 0 });
+    for (const l of this.marks.lamps) this.lamps.add({ x: l.x, y: l.h, z: l.y, color: l.color, size: l.size, pool: 0, power: 0 });
+    this.pools = new Pools(C, this.marks.lamps); this.obj.add(this.pools.obj);
     this.ring = mountains(C); this.cams = new Speed(this.atlas);
     this.obj.add(this.land.obj, this.roads.obj, this.sea.obj, this.marks.obj, this.flock.obj, this.lamps.obj, this.ring, this.cams.obj); this.land.obj.name = "land"; this.flock.obj.name = "flock";
   }
   /** Another light: how dark and how wet it is, from 0 to 1. */
   light(look: Look, night: number, wet: number): void {
-    this.sea.set(look, 1 + wet * 0.7); this.atlas.glow = 0.12 + night * 1.25; this.roads.set(night, wet);
+    this.sea.set(look, 1 + wet * 0.7); this.atlas.glow = 0.12 + night * 1.6; this.roads.set(night, wet);
     this.ring.material.color.set(look.haze ?? look.horizon).lerp(tint.set(look.top), 0.24);
     if (Math.abs(night - this.night) < 0.02) return;
     this.night = night; const on = Math.max(0, (night - 0.2) / 0.8);
-    this.marks.lamps.forEach((l, i) => this.lamps.set(i, { x: l.x, y: l.h, z: l.y, color: l.color, size: l.size * (0.5 + on * 0.5), pool: l.pool, floor: l.floor, power: l.power * on }));
+    this.marks.lamps.forEach((l, i) => this.lamps.set(i, { x: l.x, y: l.h, z: l.y, color: l.color, size: l.size * (0.5 + on * 0.6), pool: 0, power: l.power * on * 1.15 })); this.pools.set(on * 1.1);
     this.lamps.obj.visible = on > 0.02;
   }
   update(camera: THREE.Vector3, frustum: THREE.Frustum, see: { x: number; y: number }, bodies: readonly Body[], cams: Iterable<Cam>, who: (id: string) => string, dt: number): void {
@@ -50,7 +52,7 @@ export class World {
   }
   /** A speed camera saw somebody. */
   flash(x: number, y: number): void { this.cams.flash(x, y); }
-  dispose(): void { this.obj.removeFromParent(); this.lamps.dispose(); this.land.dispose(); this.roads.dispose(); this.sea.dispose(); this.marks.dispose(); this.flock.dispose(); this.cams.dispose(); this.atlas.dispose(); this.ring.geometry.dispose(); this.ring.material.dispose(); for (const g of this.gone) g.dispose(); }
+  dispose(): void { this.obj.removeFromParent(); this.lamps.dispose(); this.pools.dispose(); this.land.dispose(); this.roads.dispose(); this.sea.dispose(); this.marks.dispose(); this.flock.dispose(); this.cams.dispose(); this.atlas.dispose(); this.ring.geometry.dispose(); this.ring.material.dispose(); for (const g of this.gone) g.dispose(); }
 }
 const tint = new THREE.Color();
 
