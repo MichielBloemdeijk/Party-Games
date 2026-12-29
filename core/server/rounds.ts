@@ -2,7 +2,7 @@ import { ServerError, matchMaker, type AuthContext, type Client } from "@colyseu
 import type { Game, GameDef } from "../shared/game.ts";
 import { LawBook } from "../shared/lawbook.ts";
 import type { PlayerResult } from "../shared/result.ts";
-import type { RoundOrder } from "../shared/round.ts";
+import { partnerTeams, type RoundOrder } from "../shared/round.ts";
 import type { GameStats } from "../shared/stats.ts";
 import type { GameMessage } from "../shared/talk.ts";
 import { rounds } from "./games.ts";
@@ -43,6 +43,13 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
   const offered = rounds[game]?.[order.variantOf ?? order.mode];
   const changes = (order.variantOf ? offered?.tournament?.modes?.[order.mode]?.set : undefined) ?? offered?.set;
   Object.assign(mode, changes, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + sim.reading, resultsTime: END });
+  // A mode from the menu says itself whether it has fixed teams: Infected makes up its own sides.
+  const everybody = [...order.people, ...order.bots], fixed = order.variantOf ? offered?.tournament?.modes?.[order.mode]?.teams ?? 0 : Math.floor(mode.teams ?? 0);
+  if (fixed >= 2 && !everybody.some((p) => p.team)) {
+    const teams = partnerTeams(everybody, order.variantOf ? fixed : offered?.sides ?? fixed), count = Math.max(0, ...Object.values(teams));
+    for (const p of everybody) if (teams[p.id]) p.team = teams[p.id];
+    if (count && !order.variantOf && offered?.sides) mode.teams = count;
+  }
   for (const law of order.laws) def.laws?.[law]?.(content);
   const book = new LawBook(sim as Game<any>, order);
   sim.contentChanged();
