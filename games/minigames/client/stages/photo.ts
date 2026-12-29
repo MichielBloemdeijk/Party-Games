@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
 import { el } from "../../../../core/client/dom.ts";
-import { buzz } from "../../../../core/client/feel.ts";
+import { buzz } from "../shake.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { sign, type Sign } from "../../../../core/client/game-signs.ts";
 import { Lamps } from "../../../../core/client/light.ts";

@@ -3,7 +3,7 @@ import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects, Ribbon } from "../../../core/client/effects.ts";
-import { buzz, Feel } from "../../../core/client/feel.ts";
+import { Feel } from "../../../core/client/feel.ts";
 import { Marks } from "../../../core/client/marks.ts";
 import type { Free } from "../../../core/client/game-hud.ts";
 import type { Mood } from "../../../core/client/film.ts";
@@ -16,11 +16,14 @@ import { Finale } from "./finale.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { MODELS } from "./models.ts";
 import { release } from "./release.ts";
+import { buzz } from "./shake.ts";
 import { paint } from "./shapes.ts";
 import type { Actor, Place, Stage } from "./stage.ts";
 import { sound } from "./sounds.ts";
 import { STAGES } from "./stages/index.ts";
 
+/** What you should feel when it happens to you, besides a bump, a fall and a stun. How long, in milliseconds. */
+const FELT: Record<string, number> = { slam: 90, light: 60, bump: 70, clang: 80, offduck: 60, boing: 80, bowl: 50, land: 40, stuck: 40, shoulder: 60, blocked: 40, foam: 60, splat: 80, leap: 50 };
 /** Seconds that somebody flies through the air before they are only a twinkle. */
 const GONE = 1.45;
 /** The light of minigames whose stage has no `mood` of its own, and what you see past the edge of the floor. */
@@ -138,6 +141,7 @@ export class View {
     const real = dt; dt = this.feel.step(this.finale.step(state, pos, dt)); this.blobs.visible = !this.studio.shadows; feet.clear();
     this.drawThings(state, dt);
     this.drawPlayers(state, content, pos, dt);
+    this.stun(state.players.get(me));
     stage.update(dt);
     this.cheer(state, dt);
     this.fx.update(dt);
@@ -409,10 +413,24 @@ export class View {
     for (const [id, p] of state.players) { const a2 = this.actors.get(id), o = a2?.hero.obj.position; if (o && p.alive && a2!.own.head !== null) { const s = this.toScreen(o.x, o.y + (a2!.own.head ? a2!.own.head[0] : a2!.hero.top - 0.1) * content.world.main.size, o.z + (a2!.own.head ? a2!.own.head[1] : 0)); this.spots.set(id, s); } else this.spots.delete(id); }
   }
 
+  private stunned = 0;
+  /** Whoever cannot move for a moment feels why. */
+  private stun(p: Player | undefined): void {
+    const now = p?.alive ? p.stun : 0;
+    if (now > this.stunned + 0.15 && this.state.phase === "playing") buzz(60);
+    this.stunned = now;
+  }
+  /** A bump names only one of the two, so for the other one it counts where it was: right between them. */
+  private touched(f: Fx): void {
+    const me = this.actors.get(this.me); if (!me?.alive) return;
+    if (f.k === "hit" && f.power > 0.7 && (f.id === this.me || Math.hypot(f.x - me.x, f.y - me.y) < 0.75 * this.content.world.main.size)) buzz(25 + f.power * 30);
+    if (f.k === "do" && f.id === this.me && FELT[f.what]) buzz(FELT[f.what]);
+  }
   /** Particles, shake and sound of an effect. */
   event(f: Fx): void {
     if (!this.stage || !this.state) return;
     this.finale.event(f);
+    this.touched(f);
     if (f.k === "do" && f.what === "hurry") { sound("tick", 0.9, 1 + (5 - f.n) * 0.1); return; }
     const near = this.near(f.x, f.y), mine = "id" in f && f.id === this.me, F = this.fx, a = "id" in f ? this.actors.get(f.id) : undefined;
     if (f.k === "out" && a) {
