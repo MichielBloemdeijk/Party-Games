@@ -22,6 +22,9 @@ export const RECIPES: Record<string, Recipe> = {
     { skin: "robot", color: C.blue, doing: "jump", when: 0.3, at: [-1.6, 0.35, 0.2], size: 1.4, turn: [0, 0.45, 0.32] }, { skin: "rookie", color: C.blue, run: 6, when: 0.15, at: [1.32, 0.05, 0.5], size: 1.35, turn: [0, -0.5, 0] } ] },
   flare: { file: "games/flare/cover.jpg", wait: 10, glow: "#ff6a3c", dark: "#0a0626", rays: 0.1, cast: [
     { toy: ["war", "dart", ["#ff9a3d"]], at: [-2.51, 2.55, -0.5], size: 2.7, turn: [0.2, 2.1, 0.5] }, { toy: ["war", "bomber", ["#7a8cff"]], at: [2.43, 2.7, -0.5], size: 2.9, turn: [0.2, -2.2, -0.4] }, { skin: "robot", color: C.orange, at: [-1.22, 0, 1], size: 1.55, turn: [0, 0.45, 0], doing: "look", when: 0.1 }, { skin: "angel", color: C.royal, doing: "cheer", when: 0.5, at: [1.29, 0, 1], size: 1.55, turn: [0, -0.4, 0] } ] },
+  golf: { file: "games/golf/cover.jpg", mode: "Rush", level: "The Garden", bots: 8, wait: 2, glow: "#ffe27a", dark: "#0d3b2a", rays: 0.12, cast: [
+    { own: ["/games/golf/client/cover.ts", "golfBall", C.blue, 0.3], at: [-1.45, -0.3, 0.8], size: 0.78 }, { skin: "viking", color: C.blue, doing: "cheer", when: 0.5, at: [-1.45, 1.2, 0.8], size: 1.2, turn: [0, 0.4, 0.06] },
+    { own: ["/games/golf/client/cover.ts", "golfBall", C.pink, -0.4], at: [1.75, -0.35, 1], size: 0.72 }, { skin: "bunny", color: C.pink, doing: "wave", when: 0.6, at: [1.75, 1.03, 1], size: 1.15, turn: [0, -0.45, -0.08] } ] },
   heist: { file: "games/heist/cover.jpg", wait: 16, crop: [0.5, 0.5, 1.2], glow: "#ffc93d", dark: "#10243f", cast: [
     { toy: ["ship", "piano", ["#8a4f2e"]], at: [0, 0.75, 0], size: 2.0, turn: [0, 0.25, 0.1] }, { skin: "gent", color: C.teal, run: 6, when: 0.12, at: [-1.9, 0, 0.8], size: 1.5, turn: [0, 0.9, 0] }, { skin: "rookie", color: C.red, run: 6, when: 0.3, at: [1.98, 0, 0.8], size: 1.5, turn: [0, 0.8, 0] }, { toy: ["ship", "t_trophy", []], at: [0.15, 2.62, 0], size: 2.6, turn: [0, 0.2, 0.3] } ] },
   minigames: { file: "games/minigames/cover.jpg", wait: 9, glow: "#a76bff", dark: "#1e0f4d", confetti: ["#ffd23f", "#4cc9f0", "#ff5fa8", "#ffffff"], cast: [
@@ -40,5 +43,6 @@ export const RECIPES: Record<string, Recipe> = {
     { skin: "party", color: C.pink, doing: "cheer", when: 0.5, at: [-0.15, 0.1, 0.4], size: 1.5, turn: [0, -0.45, 0.08] }, { skin: "captain", color: C.blue, doing: "bump", when: 0.2, at: [1.35, 0.75, 0.9], size: 1.35, turn: [0.2, -0.3, -0.6] }, { skin: "bear", color: C.green, doing: "bump", when: 0.3, at: [2.95, 2.35, -1.2], size: 1.1, turn: [0.4, -0.5, 0.8] } ] },
 };
 
-/** How to get a good still out of the rounds and places of a game: seconds after the start, and for a round that needs longer its own. `false`: this game has none. */
-export const STILLS: Record<string, false | { bots?: number; wait?: number; after?: Record<string, number> }> = { party: false, war: false, race: { wait: 2.5 } };
+/** How to get a good still out of the rounds and places of a game: seconds after the start, and for a round that needs longer its own. `false`: this game has none.
+ * `stage`: a file of the game with a function `stage(name)`, which shows a scene for "rounds/<mode>", "places/<level>" or "cover" by itself. */
+export const STILLS: Record<string, false | { bots?: number; wait?: number; after?: Record<string, number>; stage?: string }> = { party: false, war: false, race: { wait: 2.5 }, golf: { wait: 1, stage: "/games/golf/client/cover.ts" } };

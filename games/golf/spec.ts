@@ -36,6 +36,7 @@ export const SPEC = {
     volume: num(0.5, 0, 1),
   },
   bots: {
+    name: text("New difficulty"),
     think: num(2.6, 0.1, 8, "Seconds that they look and aim once their ball lies still"),
     least: num(1.2, 0, 5, "Even the best one takes this long"),
     first: num(1, 0, 5, "Extra seconds for the first shot on a hole"),
@@ -88,4 +89,4 @@ export type LevelDef = Entry<"levels">;
 export type ModeDef = Entry<"modes">;
 
 /** Groups with exactly one entry, called "main". */
-export const SINGLES: readonly Group[] = ["world", "view", "bots"];
+export const SINGLES: readonly Group[] = ["world", "view"];

@@ -88,7 +88,7 @@ export function lessonOf(live: GolfState, content: Content, me: string, show: (f
       sim.setBots(0); sim.toLobby();
       sim.setMode(live.mode); sim.setLevel(live.level);
       sim.addPlayer(me, you.name); sim.setProfile(me, { skin: you.skin, color: you.color });
-      sim.setBots(3);
+      sim.setBots(3); sim.setBotLevel("easy");
       sim.begin(me);
       return sim;
     },

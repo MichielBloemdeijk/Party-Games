@@ -7,7 +7,12 @@ import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   world: { main: {} },
   view: { main: {} },
-  bots: { main: {} },
+  // How they play next to people: npx tsx games/golf/balance.ts ask=6 bots=hard. Even the hard ones look and aim about as long as somebody who is good at it.
+  bots: {
+    easy: { name: "Easy" },
+    medium: { name: "Medium", think: 2.1, least: 1.1, first: 0.8, timing: 0.5, late: 0.14, tries: 22, wobble: 0.045, sloppy: 0.075, spread: 0.45 },
+    hard: { name: "Hard", think: 1.6, least: 1, first: 0.6, timing: 0.3, late: 0.06, tries: 36, wobble: 0.02, sloppy: 0.035, spread: 0.35 },
+  },
   // Everybody is equal here, but the lobby wants at least one class.
   classes: { player: { name: "Player" } },
   skins: SKINS,

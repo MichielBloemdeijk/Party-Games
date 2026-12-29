@@ -28,7 +28,7 @@ export type Pos = (p: Player) => Point;
 
 const paints = new Map<string, THREE.Material>();
 /** The colour of its player, with a white band and dimples, so that you see it roll. */
-function paint(color: string): THREE.Material {
+export function paint(color: string): THREE.Material {
   let m = paints.get(color); if (m) return m;
   const c = document.createElement("canvas"); c.width = 256; c.height = 128; const g = c.getContext("2d")!, dot = (x: number, y: number, r: number, fill: string) => { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, r / Math.max(0.25, Math.sin((y / 128) * Math.PI)), r, 0, 0, 7); g.fill(); };
   g.fillStyle = color; g.fillRect(0, 0, 256, 128); g.fillStyle = "#ffffff"; g.fillRect(0, 50, 256, 28); g.fillStyle = "#1a1c3055"; g.fillRect(0, 48, 256, 2); g.fillRect(0, 78, 256, 2);
@@ -46,6 +46,8 @@ export class View {
   free: Free | null = null;
   /** Another hole than that of the match, for the pictures of courses/look.ts. */
   preview: { level: string; hole: string } | null = null;
+  /** A camera that stands still, for the pictures of client/cover.ts: where it is, and what it looks at. */
+  eye: { at: [number, number, number]; to: [number, number, number] } | null = null;
   /** What you are putting on the hole now, whether your finger holds it, and the part of the screen that is free for the hole meanwhile. */
   placing: Thing | null = null; /** Where the finger is that holds it. */ wanted: Point | null = null; held = false; box: Free | null = null;
   /** The hole in the picture, with everything that people put on it, for the map. */
@@ -165,7 +167,9 @@ export class View {
     else if (box || this.glide) { const to = box ? middle(box) : { x: 0, y: 0 }, g = this.glide ??= { x: 0, y: 0 }; g.x += (to.x - g.x) * k; g.y += (to.y - g.y) * k; shift = g; }
     if (shift) this.camera.setViewOffset(innerWidth, innerHeight, -innerWidth * shift.x, -innerHeight * shift.y, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake;
-    this.camera.position.set(this.focus.x + sx, this.focus.y, this.focus.z + ((V.tilt * this.focus.y) / V.height) * (1 - this.flat * 0.6) + sy); this.camera.lookAt(this.focus.x + sx, up, this.focus.z + sy); this.camera.updateMatrixWorld();
+    this.camera.position.set(this.focus.x + sx, this.focus.y, this.focus.z + ((V.tilt * this.focus.y) / V.height) * (1 - this.flat * 0.6) + sy); this.camera.lookAt(this.focus.x + sx, up, this.focus.z + sy);
+    if (this.eye) { this.camera.clearViewOffset(); this.camera.position.set(...this.eye.at); this.camera.lookAt(...this.eye.to); }
+    this.camera.updateMatrixWorld();
   }
   toScreen(x: number, h: number, y: number): Point { const v = this.at.set(x, h, y).project(this.camera); return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }; }
 

@@ -1,4 +1,4 @@
-// Answers the questions about the balance of golf with simulated matches, on every course: npx tsx games/golf/balance.ts [matches] [threads=4] [ask=1,6] [tricks=hasty,full] [level=garden] [modes.rush.lastCall=15 ...]
+// Answers the questions about the balance of golf with simulated matches, on every course: npx tsx games/golf/balance.ts [matches] [threads=4] [ask=1,6] [tricks=hasty,full] [level=garden] [bots=easy] [modes.rush.lastCall=15 ...]
 // `matches` is for each line of a table. How people play is an assumption, see PEOPLE in arena.ts.
 import type { Fighter, Job, Outcome } from "../../core/arena/arena.ts";
 import { Pool } from "../../core/arena/pool.ts";
@@ -24,6 +24,7 @@ const add = (what: string, count: number, who: () => Fighter[], luck = false) =>
   for (let n = 0; n < count; n++) {
     const all = who(), turn = n % all.length, fighters = [...all.slice(turn), ...all.slice(0, turn)];
     if (luck) fighters[0] = { ...fighters[0], tee: "luck" };
+    if (opt("bots")) fighters[0] = { ...fighters[0], bots: opt("bots")! };
     jobs.push({ fighters, level: courses[n % courses.length], mode: "rush", seed: n + 1 }); about.push(what);
   }
 };

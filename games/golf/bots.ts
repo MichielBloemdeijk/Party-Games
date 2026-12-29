@@ -77,7 +77,7 @@ export class Brain {
   reset(): void { this.wait = -1; this.best = null; this.fresh = true; }
 
   think(sim: GolfSim, p: Player, dt: number): Command {
-    const B = sim.content.bots.main, R = sim.rules, h = sim.hole, rng = sim.rng, worse = 1 + B.spread * (1 - this.skill * 2), off = () => (rng() + rng() + rng() - 1.5) * worse, look = () => { this.left = Math.max(1, Math.round(B.tries / worse)); this.best = null; };
+    const B = sim.bot, R = sim.rules, h = sim.hole, rng = sim.rng, worse = 1 + B.spread * (1 - this.skill * 2), off = () => (rng() + rng() + rng() - 1.5) * worse, look = () => { this.left = Math.max(1, Math.round(B.tries / worse)); this.best = null; };
     if (!lies(p, R)) {
       // Somebody bumped them while they were aiming.
       if (this.wait >= 0 && p.wet <= 0) { this.wait = Math.max(this.wait, AGAIN); this.best = null; this.left = 0; } else this.wait = -1;

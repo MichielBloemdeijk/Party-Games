@@ -34,6 +34,7 @@ export const STAGE = { look: 0, play: 1, over: 2, /** Everybody puts something o
 export const GolfState = schema({
   ...matchFields({ mode: "rush", level: "garden", bots: 8 }),
   players: t.map(Player),
+  botLevel: t.string().default("medium"), // how good the bots are: an entry of the bots settings
   course: t.string().default(""), // the ids of the holes of this match, with commas
   hole: t.uint8().default(0), // which of those
   things: t.string().default(""), // what people put on this hole, once everybody may see it (see things.ts)

@@ -102,9 +102,9 @@ export interface Round { places: number[]; seconds: number; result?: MatchResult
 /**
  * Plays one match. `plays` is "bot", "person" or one of the TRICKS. With `luck` the places at every tee are drawn, instead of the last one in front.
  */
-export function playMatch(content: Content, mode: string, level: string, seed: number, how: { plays: string; skill: string }[], luck = false, DT = 1 / 60): Round {
+export function playMatch(content: Content, mode: string, level: string, seed: number, how: { plays: string; skill: string }[], luck = false, DT = 1 / 60, bots = "medium"): Round {
   const sim = new GolfSim({ content, rng: rngFrom(seed) }), s = sim.state, rng = rngFrom(seed + 0.5);
-  sim.setBots(0); sim.toLobby(); sim.setMode(mode); sim.setLevel(level);
+  sim.setBots(0); sim.toLobby(); sim.setMode(mode); sim.setLevel(level); sim.setBotLevel(bots);
   // They count as people, so the sim leaves the thinking to this file.
   const ids = how.map((_, i) => { sim.addPlayer(`p${i}`, `P${i}`); return `p${i}`; }), hands = how.map(({ plays, skill }) => (plays === "bot" ? new Brain(SKILLS[skill] ?? Number(skill)) : new Hands(TRICKS[plays] ?? PEOPLE[skill], rng)));
   // Bots do not have to be waited for, unless there is nobody else.
@@ -152,7 +152,7 @@ export default defineArena<Content>({
   balanced: [],
   mode: "rush", players: 8,
   play(settings, { fighters, level, mode, seed }) {
-    const r = playMatch(ready(settings), mode, level, seed, fighters.map((f: Fighter) => ({ plays: f.plays, skill: f.skill })), fighters[0].tee === "luck");
+    const r = playMatch(ready(settings), mode, level, seed, fighters.map((f: Fighter) => ({ plays: f.plays, skill: f.skill })), fighters[0].tee === "luck", undefined, fighters[0].bots);
     // Everything per hole, for balance.ts: start2 is the place at the tee of the second one.
     return { place: r.places, seconds: r.seconds, stats: fighters.map((_, i) => Object.fromEntries(r.holes.flatMap((h, n) => [...Object.entries(h[i]), ["long", r.long[n]]].map(([k, v]) => [`${k}${n + 1}`, v])))) };
   },

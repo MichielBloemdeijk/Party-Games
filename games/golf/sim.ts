@@ -54,6 +54,9 @@ export class GolfSim extends Match<Player, Content, PlayerMeta> {
   active(p: Player): boolean { return p.alive && p.inGame && !p.sunk && p.wet <= 0; }
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
+  /** How good the bots are now. */
+  get bot() { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
+  setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
   protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? new Brain(this.rng()) : null, by: "", at: -99, wasWet: false, solid: -99 }; }
 
   // ---------------------------------------------------------------- holes
