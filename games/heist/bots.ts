@@ -8,7 +8,7 @@ import type { HeistSim } from "./sim.ts";
 export interface Brain {
   next: number;
   /** What it is going to do there. */
-  goal: "loot" | "help" | "car" | "steal" | "run" | "seat" | "free" | "wait" | "left";
+  goal: "loot" | "help" | "car" | "steal" | "run" | "seat" | "free" | "wait" | "left" | "key";
   loot: string; car: number; to: Spot | null;
   /** How many seconds before the end it wants to be at the car. Everybody dares something else. */
   nerve: number;
@@ -67,6 +67,12 @@ export function botThink(sim: HeistSim, id: string, p: Player, b: Brain, dt: num
     if (p.can === (b.goal === "steal" ? "steal" : "sit") || (b.goal === "seat" && p.can === "pull")) { cmd.mx = cmd.my = 0; if (!sim.meta.get(id)!.task || p.can === "pull") press("a", 0.36); }
     // With nobody in the way it is only a matter of pushing.
     if (b.goal === "seat" && p.dashCd <= 0 && left < 2.5 && left > 1.2 && sim.people().some(([, q]) => q !== p && !q.seat && ahead(p, q, cmd))) cmd.b = true;
+  } else if (b.goal === "key" && b.to) {
+    if (s.cars[p.team - 1].hasKey) b.next = 0;
+    else {
+      const d = sim.ground.head(sim.ground.way(b.to), p);
+      cmd.mx = d.x; cmd.my = d.y;
+    }
   } else if (b.to) {
     if (Math.hypot(b.to.x - p.x, b.to.y - p.y) > 0.6) go(b.to);
     if (b.goal === "free" && p.can === "free") press("a");
@@ -74,7 +80,8 @@ export function botThink(sim: HeistSim, id: string, p: Player, b: Brain, dt: num
 
   // A lock on the way.
   const door = sim.ground.place.doors.findIndex((d, n) => { if (!s.locks[n]) return false; const x = d.flat ? d.x + 1 : d.x + 0.5, y = d.flat ? d.y + 0.5 : d.y + 1, w = Math.hypot(x - p.x, y - p.y); return w < 1.4 && (cmd.mx * (x - p.x) + cmd.my * (y - p.y)) / Math.max(0.1, w) > 0.35; });
-  if (door >= 0 && !big && !scared) {
+  if (door >= 0 && p.can === "unlock") press("a");
+  else if (door >= 0 && !big && !scared) {
     if (p.can === "open") { cmd.mx = cmd.my = 0; if (!sim.meta.get(id)!.task) press("a"); }
     else if (p.hold && !big) press("a", 0.6);
   }
@@ -131,6 +138,13 @@ function decide(sim: HeistSim, id: string, p: Player, b: Brain, skill: number): 
   if (chased) { b.goal = "run"; b.to = g.dock(p.team - 1); return; }
   const stuck = people.find(([, q]) => q !== p && q.cuffs > 1.5 && q.team === p.team && Math.hypot(q.x - p.x, q.y - p.y) < 5);
   if (stuck && skill > 0.3) { b.goal = "free"; b.to = { x: stuck[1].x, y: stuck[1].y }; return; }
+  // Send just one thief for a nearby key. Leave it behind once the locks are gone.
+  const car = s.cars[p.team - 1];
+  if (sim.stage === "quiet" && !car.hasKey && car.keyX >= 0 && s.clock > 12 && s.locks.some((n) => n > 0)
+    && !people.some(([k, q]) => k !== id && q.team === p.team && sim.meta.get(k)!.brain.goal === "key")) {
+    const key = { x: car.keyX, y: car.keyY };
+    if (g.steps(g.way(key), p) < 8 + skill * 10) { b.goal = "key"; b.to = key; return; }
+  }
 
   // What is worth the walk? Something heavy only with the others.
   const from = g.way(p, true), mates = people.filter(([, q]) => q.team === p.team), left = s.clock + (sim.stage === "quiet" ? sim.mode.getaway * 0.8 : 0) - b.nerve;

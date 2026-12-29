@@ -56,6 +56,9 @@ function plan(l: LevelDef): SVGSVGElement {
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "heist", store, points: "thousand", minutes: (m: Content["modes"][string]) => (m.heists * (m.quiet + m.getaway + m.chase + m.door + m.tally) + (m.heists - 1) * m.plan) / 60, map: plan as never, help: () => help.toggle(true) } satisfies MenuOptions);
 const admin = new Admin({ store, ...session.console, content: () => content! });
 controls.onKey = (code) => {
+  if (!menu.visible && state.phase === "playing" && !lesson) {
+    if (code === "KeyM") hud.map.toggle();
+  }
   if (code === "KeyT") admin.toggle();
   if (code === "Escape") menu.open = !menu.open;
 };

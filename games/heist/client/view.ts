@@ -16,6 +16,7 @@ import type { Content } from "../spec.ts";
 import { Beam, Cone, Glints, Puffs, Rays, puddle } from "./beams.ts";
 import { Building } from "./building.ts";
 import { BACK, Ride, policeCar, roofLights } from "./cars.ts";
+import { KeyStands } from "./keys.ts";
 import { Finale } from "./finale.ts";
 import { place as light } from "./glow.ts";
 import { filmed } from "./street.ts";
@@ -42,6 +43,7 @@ interface Shot { x: number; y: number; zoom: number; tilt: number; yaw: number }
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  private keys?: KeyStands;
   readonly camera = new THREE.PerspectiveCamera(30, 1, 1, 170);
   readonly fx = new Effects(this.scene);
   readonly feel = new Feel();
@@ -130,6 +132,8 @@ export class View {
     if (key === this.made && this.level === JSON.stringify(level)) return;
     this.made = key; this.level = JSON.stringify(level); this.cut = true;
     this.building?.dispose();
+    this.keys?.dispose();
+    this.keys = new KeyStands(this.scene, [...state.cars].map(c => ({ x: c.keyX, y: c.keyY })));
     for (const t of this.things.values()) drop(t.obj);
     for (const w of this.watch) { w.hero.obj.removeFromParent(); w.hero.dispose(); w.cone.free(); w.mark.removeFromParent(); }
     for (const c of this.eyes) c.free();
@@ -154,6 +158,12 @@ export class View {
     const dt = this.feel.step(real) * (state.slow || 1);
     this.now += dt;
     this.build(ground, key, state, content);
+    const owner = state.players.get(me), locked = state.locks.some(n => n > 0);
+    this.keys?.update(this.now, (i) => {
+      const car = state.cars[i];
+      return locked && !!car && car.keyX >= 0 && !car.hasKey && (!owner?.inGame || owner.team === i + 1)
+        && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "plan");
+    });
     const B = this.building!, R = content.world.main, dark = state.dark > 0, live = state.phase === "playing", loud = live && (state.stage === "alarm" || state.stage === "door" || state.stage === "chase"), self = state.players.get(me), mine = self ? this.actors.get(me) : undefined, inside = !!mine && !wide && ground.inside(mine.x, mine.y);
     const near = (v: number, to: number, speed: number) => v + (to - v) * (1 - Math.exp(-dt * speed));
     this.alarm = near(this.alarm, loud ? 1 : 0, 3);

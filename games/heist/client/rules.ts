@@ -39,5 +39,6 @@ export function rulesOf(c: Content, state: HeistState, touch = false): HelpPart[
   // Three pictures are enough to start. Whoever wants to know everything opens the rest.
   return [["How to play", [THREE_PICTURES,
     touch ? "<b>Left thumb</b> walks. <b>The big button</b> does what it says." : `<b>${walkHint()}</b> to walk. <b>${hint("Space")}</b> does what the screen says.`,
+    `${touch ? "Tap the map" : `Press <b>${hint("M")}</b>`} to find your <b>master key</b>. Walk over it. Everyone in your crew can unlock every door, including the vault.`,
     `<details><summary>More</summary>${more.map(([title, items]) => `<h2>${title}</h2><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("")}</details>`]]];
 }
