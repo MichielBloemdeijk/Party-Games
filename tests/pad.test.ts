@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { A, B, drawn, heard, PLUS, press, pretendPad, R } from "../scripts/pretend-pad.ts";
 import { openSite, testBrowser, visit } from "../scripts/site.ts";
 
-const GAMES = { elastic: "Yank", heist: "Grab, get in", minigames: "First button", walk: "Hold, press STOP", truck: "Hitch, steal", race: "Drift" };
+const GAMES = { elastic: "Yank", heist: "Grab, get in", minigames: "First button", walk: "Hold, press STOP", truck: "Hitch, steal", race: "Drift", golf: "Putt" };
 const browser = await testBrowser("low");
 let site: Awaited<ReturnType<typeof openSite>>;
 beforeAll(async () => { if (browser) site = await openSite(Object.keys(GAMES), { practice: false }); }, 60_000);
