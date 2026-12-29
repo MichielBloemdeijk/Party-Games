@@ -157,6 +157,24 @@ describe("rewards", () => {
   });
 });
 
+test.each(["missile", "heli"] as const)("holding the %s trigger never fires the marker until a fresh press", (reward) => {
+  const g = setup("splatrace", "a", "b"), p = g.p("a"), ammo = p.a.ammo, use = HELD.indexOf(reward) + 1;
+  g.put("a", -8, 0); g.put("b", 6, 6);
+  p.held = bitOf(reward);
+  g.run(DT, { a: { use } });
+  expect(p.ride).toBe(RIDE[reward]);
+  // Keep the trigger down through impact or getting out.
+  const held = { a: { a: true, pitch: -1.1 } };
+  g.run(1.5, held);
+  if (reward === "heli") g.run(DT, { a: { ...held.a, use } });
+  g.run(2, held);
+  expect(p.ride).toBe(RIDE.none);
+  expect(p.a.ammo).toBe(ammo);
+  g.run(DT);
+  g.run(DT, { a: { a: true } });
+  expect(p.a.ammo).toBe(ammo - 1);
+});
+
 describe("the missile you steer", () => {
   const launch = (mode?: string) => { const g = setup(mode, "a", "b"); g.put("a", -8, 0); g.put("b", 6, 0); g.p("a").held = bitOf("missile"); g.run(DT, { a: { use: HELD.indexOf("missile") + 1 } }); return g; };
   /** Looks at a spot, seen from the missile. */

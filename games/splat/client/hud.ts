@@ -446,7 +446,8 @@ export class PaintHud {
     }
     this.drawStreak(state, content, self);
     this.cross.classList.toggle("scope", view.scoped);
-    this.cross.classList.toggle("sights", view.aiming > 0.6 && !view.scoped && !view.third);
+    // Only the marker in your hands has sights that take the place of the crosshair.
+    this.cross.classList.toggle("sights", !rides && view.aiming > 0.6 && !view.scoped && !view.third);
     this.cross.classList.toggle("ring", self.ride === RIDE.missile || (w?.pellets ?? 1) > 1 || (w?.blastRadius ?? 0) > 0);
     this.set(this.cross, "--gap", `${Math.round(6 + (w?.spread ?? 0) * (1 - (1 - M.zoomSpread) * (self.ride ? view.aiming : self.zoom)) * 260 * view.zoom)}px`);
     // Health
@@ -460,8 +461,8 @@ export class PaintHud {
     // Paint
     const s = self.a, size = w ? magazineOf(self, w, second, content.streaks.main) : 1, load = s.reload > 0 && w ? 1 - s.reload / Math.max(0.01, w.reload * cd * (self.boost ? content.streaks.main.goldReload : 1)) : w?.magazine ? s.ammo / size : 1, ammo = w?.magazine ? String(s.ammo) : "";
     if (ammo !== this.keys.ammo) { if (Number(ammo) < Number(this.keys.ammo)) again(this.jar, "pop"); this.keys.ammo = ammo; setText(this.count, ammo); }
-    this.cross.classList.toggle("loading", s.reload > 0);
-    if (s.reload > 0) this.set(this.cross, "--fill", `${Math.max(0, Math.round(load * 100))}%`);
+    this.cross.classList.toggle("loading", !rides && s.reload > 0);
+    if (!rides && s.reload > 0) this.set(this.cross, "--fill", `${Math.max(0, Math.round(load * 100))}%`);
     this.set(this.jar, "--fill", `${Math.round(load * 100)}%`);
     this.jar.classList.toggle("load", s.reload > 0); this.jar.classList.toggle("low", !!w?.magazine && s.reload <= 0 && s.ammo <= size * 0.25); this.jar.classList.toggle("gold", self.gold);
     setText(this.jar.lastElementChild!, s.reload > 0 ? "Reload" : !refills(content, self) ? (s.ammo ? w?.name ?? "" : "Dash!") : w?.magazine && s.ammo <= size * 0.25 && !touch ? "Press R" : w?.name ?? "");

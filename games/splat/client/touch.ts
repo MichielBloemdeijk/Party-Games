@@ -88,7 +88,13 @@ export class Touch {
     const d = Math.hypot(this.move.x, this.move.y);
     return d < 0.18 ? { f: 0, r: 0 } : { f: -this.move.y / Math.max(1, d), r: this.move.x / Math.max(1, d) };
   }
-  down(k: string): boolean { return k === "duck" ? this.crouched : k === "zoom" ? this.zoomed : this.tapped.has(k) || [...this.held.values()].includes(k as Action); }
+  down(k: string): boolean {
+    if (k === "duck") return this.crouched;
+    if (k === "zoom") return this.zoomed;
+    // The next reward or "Get out" takes over the same button. It needs a new tap.
+    if (k === "use") return this.tapped.has(k);
+    return this.tapped.has(k) || [...this.held.values()].includes(k as Action);
+  }
   stand(): void { this.crouched = this.zoomed = false; }
   lean(): number { return this.zoomed ? Number(this.down("leanR")) - Number(this.down("leanL")) : 0; }
   used(): void { this.tapped.clear(); }
