@@ -110,7 +110,7 @@ The mode Campaign: One Evening is Flare with the other games in it: four chapter
 - Everybody also has a planet in the ship. Laws, sectors you won, finished wonders, wins and prizes from every campaign stand there. During a break a tap on a name or a Capital brings you to the planet of that person, when the ship is running.
 - Every second chapter ends with a big game of a few minutes, such as Breach, and without laws.
 - At the end everybody gets a prize, and there are graphs of the stars, systems, crowns and every game. They stay for half an hour, or until the host starts something new.
-- `/flare?watch` shows the map without buttons, for a big screen.
+- **Watch on a big screen.** Open `/flare?watch` without taking a seat. The camera visits Capitals while everyone plans in secret and follows fleets when the orders play out. The standings show how many systems each player or team holds. During a film the scores wait for the outcome. Drag or zoom to move the camera yourself for a few seconds.
 
 The games come from whichever other games are running and have `rounds` in their `game.json`, so start more than Flare alone: `npm run dev flare crumble splat`.
 

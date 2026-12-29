@@ -12,6 +12,7 @@ import { GameHud, type Frame, type Someone } from "../../../core/client/game-hud
 import { explain } from "../../../core/client/tooltip.ts";
 import { energyHint, shipHint, buildHint } from "./shop.ts";
 import { Ranks } from "./ranks.ts";
+import { standings } from "./television.ts";
 import { DOUBT } from "../suns.ts";
 import { unit } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
@@ -410,7 +411,20 @@ export class FlareHud {
   // ---------------------------------------------------------------- what is where
 
   /** On a big screen while nobody plays. */
-  idle(text: string): void { $("turn").hidden = false; this.part("turn", ["idle", text], () => [el("b", {}, "Flare"), el("span", {}, text)]); }
+  idle(text: string): void { $("scores").hidden = true; $("turn").hidden = false; this.part("turn", ["idle", text], () => [el("b", {}, "Flare"), el("span", {}, text)]); }
+  /** A film tells its own story. Only show current scores once the outcome is public. */
+  broadcast(s: FlareState, counts: readonly number[], content: Content, color: (seat: number) => string): void {
+    const mode = content.modes[s.mode], live = s.phase === "playing", last = mode?.suns ? mode.finalRound : 0;
+    const title = live ? `Round ${s.round}${last ? " of " + last : ""}` : mode?.name || "Flare";
+    const sub = s.phase === "results" ? s.winner : live ? mode.turnTime ? `${s.clock}s to plan` : "Choosing orders" : "Get ready";
+    $("turn").hidden = $("scores").hidden = false;
+    this.part("turn", ["live", title, sub], () => [el("b", {}, title), el("span", {}, sub)]);
+    const rows = standings(s, counts, !!teams.count).slice(0, 3).map(p => ({ ...p, color: color(p.seat) }));
+    this.part("scores", ["live", rows], () => rows.map(p => {
+      const dot = el("i"); dot.style.background = p.color;
+      return el("div", { className: "score" }, dot, el("span", {}, p.name), el("b", {}, String(p.score)));
+    }));
+  }
   private campaign(s: FlareState, w: World, camp: Campaigning, you: You, color: (o: number) => string): void {
     const together = !!w.content.modes[s.mode]?.together, me = you.owner, { title, sub, small } = camp.head, waiting = [...s.seats].map((id) => s.players.get(id)).filter((p) => p?.alive && !p.locked).map((p) => p!.name);
     const plan = s.phase === "results" ? s.winner : s.phase === "countdown" ? String(Math.max(1, Math.ceil(s.timer))) : you.planning ? "Plan your round" : !waiting.length ? "Here we go" : `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}`;

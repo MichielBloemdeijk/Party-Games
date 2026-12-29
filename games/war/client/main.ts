@@ -55,6 +55,7 @@ import { Ceremony } from "./ceremony.ts";
 import { Reveal } from "./reveal.ts";
 import { GoalSign } from "./goal.ts";
 import { WarView } from "./view.ts";
+import { Television } from "./television.ts";
 
 const query = new URLSearchParams(location.search), watch = query.has("watch"), battle = table === "battle", canvas = $("game") as HTMLCanvasElement;
 $("banner").textContent = "Loading…";
@@ -68,13 +69,14 @@ await loadModels();
 
 const session = watch ? null : await Session.join<WarRoomState, Content>("war"), room = session?.room ?? await joinToWatch("war"), me = session?.me ?? "", state = room.state as unknown as WarRoomState;
 const view = new WarView(canvas), labels = $("labels");
+const television = watch ? new Television(canvas, view) : null;
 let content: Content | null = null, seen: Seen | null = null, front: Front | null = null, mine: Mine = { planet: -1, orders: [], goal: "", plan: "", foe: -1, charm: -1 };
 /** The fleet you are sending somewhere, or -1. */
 let flying = -1;
 let warText = "", frontText = "", stage: Stage | "" = "", rang = false, holding = false, selected = -1, share = 0.5, dirty = true, whole = false, fitKey = "", turnKey = "", lastTick = -1;
 /** Your own small battle before the real one. As long as it is there, the map and your orders are for that. */
 let lesson: ReturnType<typeof lessonOf> | null = null, orders: Order[] = [], owedTime = 0;
-const send = (o: Order) => { if (lesson && o.k !== "hold") orders.push(o); else room.send("order", o); };
+const send = (o: Order) => { if (watch) return; if (lesson && o.k !== "hold") orders.push(o); else room.send("order", o); };
 /** Another map: nothing of the one before it stays. */
 const turnOver = () => { warText = frontText = "-"; stage = ""; seen = front = null; selected = lastLaunch = -1; orders = []; owedTime = took = 0; lead = holder = -1; owed = null; omen.stop(); spoils.clear(); danger = null; dirty = true; };
 const practice = new Practice(() => { turnOver(); return lessonOf(state, content!, me, (f) => happened([f])); }, () => { lesson = null; turnOver(); });
@@ -94,7 +96,7 @@ let hover = -1;
 const buzz = (ms: number) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
 const upright = () => innerWidth <= 720 && innerHeight > innerWidth;
 
-room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });
+if (!watch) room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });
 room.onMessage("fx", (all: Fx[]) => { if (!lesson) happened(all); });
 function happened(all: Fx[]): void {
   if (!seen) return;
@@ -552,7 +554,7 @@ function aim(): void {
   if (key === fitKey) return;
   fitKey = key;
   const tiny = small(), asked = selected >= 0;
-  view.walls = watch ? [{ x0: 0, y0: stage === "finale" ? innerHeight - 190 : 0, x1: 400, y1: innerHeight }, ...wallsNow(["card"])] : wallsNow(asked ? ["card"] : []);
+  view.walls = wallsNow(!watch && asked ? ["card"] : []);
   view.room = tiny ? { side: 15, low: 15 } : { side: 40, low: 22 };
   // In the small window there is nothing next to the map. Your ship is on the left, or below.
   if (lesson) { view.walls = []; view.room = { side: 30, low: 30 }; view.swing = innerHeight > innerWidth * 1.15 ? Math.PI / 2 : -Math.PI / 2; return view.show(); }
@@ -703,7 +705,11 @@ function frame(now: number): void {
   if (live.war !== warText) {
     warText = live.war;
     seen = warText ? JSON.parse(warText) as Seen : null;
-    if (!seen) { victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
+    if (!seen) {
+      // A host can reopen the lobby mid-reveal. Stop projecting routes before clearing their planets.
+      bell.stop(); reveal.stop(view); ceremony.end(); omen.stop(); spoils.clear();
+      victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; fitKey = "";
+    }
     dirty = true;
   }
   if (live.front !== frontText) { frontText = live.front; const before = front; front = frontText ? JSON.parse(frontText) as Front : null; if (front && soon()) front.pause = Math.max(0.1, state.timer); dirty = true; if (front && stage === "finale") { if (front.pause > 0) selected = lastLaunch = -1; else if (front.nodes[selected]?.gone) selected = -1; } if (stage === "finale" || seen?.stage === "finale") herald(before, front); }
@@ -781,8 +787,9 @@ function frame(now: number): void {
   }
   if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: ticks(), colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }, headOf), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
-  if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
+  if (!seen && watch) hud.idle(battle ? "Last Battle" : "War", state.winner);
   aim();
+  television?.update(seen, front, ticks(), now, dt, fingers.size > 0);
   if (!victory.root.hidden && !story.open && !menu?.visible) { victory.frame(dt); if (!victory.covers) view.render(dt); return; }
   view.render(dt); omens(now);
   drawLabels(dt); guideThem();

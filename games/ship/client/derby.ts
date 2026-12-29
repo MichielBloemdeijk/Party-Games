@@ -56,14 +56,18 @@ interface Flyer {
   far: FarShip; obj: THREE.Group; hull: THREE.Group; circle: THREE.Mesh; body: ModernBody; seat: THREE.Vector3; plate: HTMLElement;
   key: string; ship: Ship; mid: [number, number]; x: number; y: number; a: number; roll: number; gone: number; look: string; extra: Partial<Record<"sheep" | "duck" | "paper", THREE.Object3D>>; rope: THREE.Mesh | null; flame: THREE.Group; reach: number; /** The glove carries them from here. */ lift?: { x: number; y: number; a: number; t: number } | null; glove?: GloveView; from: [number, number]; pin: HTMLElement;
 }
-interface Needs { view: ShipView; state: ShipState; me: string; order: (o: Order) => void; menu: () => void; help: Help; touch: () => boolean; visiting: boolean; round: boolean }
+export type CameraShip = Pick<Flyer, "obj" | "reach" | "circle">;
+type Needs = { view: ShipView; state: ShipState } & (
+  | { watch: (camera: THREE.PerspectiveCamera, ships: ReadonlyMap<string, CameraShip>, dt: number) => THREE.Vector3; me: "" }
+  | { watch?: never; me: string; order: (o: Order) => void; menu: () => void; help: Help; touch: () => boolean; visiting: boolean; round: boolean }
+);
 
 const GUARD = new THREE.Color("#ffffff"), ARMOUR = new THREE.Color("#5c6f86");
 /** The race and the scrapyard on the screen: the picture, the thumb and everything around it. Off while people walk around on their ships. */
 export class DerbyView {
   private n: Needs;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(42, 1, 1, 900);
+  readonly camera = new THREE.PerspectiveCamera(42, 1, 1, 900);
   private fx = new Effects(this.scene);
   private world: World | null = null;
   private worldKey = "";
@@ -124,6 +128,8 @@ export class DerbyView {
     const sun = new THREE.DirectionalLight("#ffeccc", software ? 2.1 : 2.7);
     sun.position.set(0.5, 1, -0.45);
     this.scene.add(new THREE.HemisphereLight("#cfd8ff", "#7a5a9c", software ? 2.6 : 1.05), sun);
+    // A spectator gets the scene and effects without a game controller or a menu.
+    if (needs.watch) return;
     const menu = el("button", { className: "gh-menu", tip: { name: "Menu", key: "Esc" }, onclick: () => { needs.menu(); menu.blur(); } }, sign("menu"));
     menu.setAttribute("aria-label", "Menu");
     this.home.innerHTML = '<svg viewBox="0 0 60 44"><path d="M4 4l21 18L4 40V29l8-7-8-7Z" fill="#fff" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/><path d="M23 3l33 19-33 19 9-19Z" fill="#ffd166" stroke="#161b29" stroke-width="4" stroke-linejoin="round"/></svg>';
@@ -214,8 +220,8 @@ export class DerbyView {
   /** Returns false when nobody races now, so the ships are drawn as always. */
   frame(content: Content, now: number, dt: number, busy: boolean): boolean {
     const { state, view, me } = this.n;
-    if (document.body.classList.contains("derby") !== this.on) {
-      document.body.classList.toggle("derby", this.on);
+    if ((view.space.parent === this.scene) !== this.on) {
+      if (!this.n.watch) document.body.classList.toggle("derby", this.on);
       (this.on ? this.scene : view.scene).add(view.space);
       view.space.position.set(0, 0, 0);
       this.fresh = true; this.was.phase = "";
@@ -239,14 +245,18 @@ export class DerbyView {
     if (this.stage) this.stage.obj.visible = this.staged; this.world!.obj.visible = this.under.visible = !this.staged;
     if (this.staged) this.stage!.update(dt);
     this.ships(content, dt); this.shades();
-    if (this.staged) this.stage!.aim(this.camera, dt); else this.look(dt, lobby);
+    if (this.staged) this.stage!.aim(this.camera, dt, !!this.n.watch);
+    else if (this.n.watch) this.cam.copy(this.n.watch(this.camera, this.flyers, dt));
+    else this.look(dt, lobby);
     if (!this.staged && this.world instanceof RaceWorld) this.world.cull(this.camera);
     this.fx.update(dt);
-    this.sound();
-    this.root.hidden = busy;
-    if (busy) roundMusic.update(null);
-    else { this.hud(now, content.modes[state.mode]?.timeLimit || Infinity); this.guide(); if (this.lesson) this.teach(this.lesson); }
-    this.n.help.set(this.rules());
+    if (!this.n.watch) {
+      this.sound();
+      this.root.hidden = busy;
+      if (busy) roundMusic.update(null);
+      else { this.hud(now, content.modes[state.mode]?.timeLimit || Infinity); this.guide(); if (this.lesson) this.teach(this.lesson); }
+      this.n.help.set(this.rules());
+    }
     this.scene.environment = view.scene.environment;
     view.heavens(dt, this.camera, this.scene);
     view.renderer.render(this.scene, this.camera);
@@ -258,7 +268,7 @@ export class DerbyView {
     const s = this.n.state, loan = s.loaners.has(this.n.me);
     this.was = { phase: to, count: 99, place: 0, hits: 0, on: 0, has: "", pest: false, burn: 0 };
     // The big text says it in one line, and nobody wants to miss the start for the long version.
-    if (to === "countdown") { this.n.help.toggle(false); this.says = []; this.fresh = true; this.boo = 0; const p = this.self; this.lent = !p ? "" : loan ? "You borrow this ship. Build your own in Hang Out." : `${TALENTS[p.talent as Talent]?.[0] ?? "Your ship"}: ${TALENTS[p.talent as Talent]?.[1] ?? ""}`; if (s.practice === PRACTICE.over) this.tell(this.lent, 3.6); }
+    if (to === "countdown") { if (!this.n.watch) this.n.help.toggle(false); this.says = []; this.fresh = true; this.boo = 0; const p = this.self; this.lent = !p ? "" : loan ? "You borrow this ship. Build your own in Hang Out." : `${TALENTS[p.talent as Talent]?.[0] ?? "Your ship"}: ${TALENTS[p.talent as Talent]?.[1] ?? ""}`; if (s.practice === PRACTICE.over) this.tell(this.lent, 3.6); }
     if (to === "playing" && !this.lesson) { this.shout("GO!"); tune([523, 784, 1047], 0.07); }
   }
   private clear(): void {
@@ -509,6 +519,7 @@ export class DerbyView {
   private goal(race: boolean): string { return race ? "Fly to the toilet!" : "Ram them to pieces!"; }
   /** Practice: what is on the card next to the window, and the one thing to do now, right where it is. */
   private teach({ sim, got }: Lesson<PracticeSim, DerbyFx>): void {
+    if (this.n.watch) return;
     const { state, me } = this.n, race = state.derby === "race", touch = this.n.touch(), p = this.self!, f = this.flyers.get(me), press = touch ? "Tap" : "Click";
     const card: Card = { name: race ? "Toilet Race" : "Scrapyard", icon: GAMES.ship?.rounds?.[state.derby]?.icon ?? "", goal: this.goal(race), about: "", colors: race ? ["#3b4bb8", "#1d1b4f", "#ffd166"] : ["#7a4a2c", "#2a1d33", "#ffb13d"],
       tip: `${touch ? "Hold your thumb down and point where to fly." : "Your ship flies to your mouse."} ${race ? "Rings push you." : `${press}${touch ? " Ram" : ""} to hit hard.`}` };
@@ -567,6 +578,7 @@ export class DerbyView {
   }
 
   private hud(now: number, limit: number): void {
+    if (this.n.watch) return;
     const { state, me } = this.n, p = this.self, race = state.derby === "race", live = state.phase === "playing", all = state.pilots.size, over = state.phase === "results";
     // Names, and at the edge where the others are.
     const shown: { x: number; y: number }[] = [];
@@ -651,6 +663,7 @@ export class DerbyView {
     this.plan.innerHTML = `<svg viewBox="0 0 ${w * 10} ${h * 10}" width="${w * 15}" height="${h * 15}">${all.map(([k, r]) => { const x = (w - 1 - (r.x - x0)) * 10 + 0.8, y = (h - 1 - (r.y - y0)) * 10 + 0.8; return `<rect x="${x}" y="${y}" width="8.4" height="8.4" rx="2" fill="${lost.has(k) ? "none" : k === seat ? "#ffffff" : c}" stroke="${lost.has(k) ? "#ffffff40" : "none"}" stroke-width="1"/>`; }).join("")}</svg><u style="width:${100 - p.worn}%"></u>`;
   }
   private results(over: boolean, race: boolean): void {
+    if (this.n.watch) return;
     over &&= this.staged; this.end.hidden = !over; this.top.hidden = over;
     if (!over) { this.endKey = ""; return; }
     const { state, me, order } = this.n, rows = [...state.pilots].sort((a, b) => a[1].place - b[1].place), votes = rows.filter(([, q]) => q.again).length, self = state.players.get(me), host = !!self?.host || state.openAdmin;
@@ -668,6 +681,7 @@ export class DerbyView {
   }
 
   private rules(): HelpPart[] {
+    if (this.n.watch) return [];
     const on = this.n.touch(), steer = on ? "Put your thumb anywhere and point where you want to fly." : "Your ship flies to the mouse. <b>W A S D</b> also works.", tap = on ? "Tap" : "Click or press <b>Space</b>";
     return this.n.state.derby === "race" ? [
       ["Toilet Race", [steer, `Boxes give you something. ${tap} to use it, or wait and it goes off by itself.`, "Rings give you a push. Stay on the road. Next to it you are slow, and after a while the glove puts you back.", "Whoever is behind flies a bit faster and finds better things."]],

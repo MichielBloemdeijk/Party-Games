@@ -162,3 +162,28 @@ body.watch .mark { font-size: 18px; max-width: 220px; } body.watch .mark.busy { 
 @media (max-width: 640px) { body.campaign .items { flex-wrap: wrap; } body.campaign #bar .items .item.item { flex: 1 0 21%; width: auto; min-height: 58px; } body.campaign #bar .item em { font-size: 24px; } body.campaign #bar .item > span { font-size: 16px; } body.campaign #bar .acts .end { min-height: 50px; } }
 @media (max-height: 520px) { .wallet.goods.goods { padding: 0 9px; min-width: 84px; } .wallet.goods b { font-size: 16px; } }
 #panel .line { padding: 9px 14px; background: var(--box); border: 3px solid var(--ink); border-radius: 10px; box-shadow: inset 0 -4px 0 var(--box-low), inset 0 2px 0 var(--box-high); } #panel .line b { font: 900 18px/1.2 var(--title); } #panel .line span { font-size: 14.5px; color: #cfc8f2; } #panel .line.on, #panel .line:hover { background: #5b46b8; }
+
+/* Live scores between films, for viewers without a seat. */
+body.watch #scores .score { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 9px; font-weight: 800; border: 2px solid var(--ink); border-radius: 9px; background: var(--box); padding: 5px 10px; }
+body.watch #scores .score b { color: #ffe08a; }
+body.watch #scores .score span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.watch #hud #scores { max-width: 28vw; }
+body.watch #hud #skip { display: none; }
+@media (max-width: 820px), (max-height: 520px) {
+  body.watch #turn { min-width: 0; max-width: min(96vw, 360px); }
+  body.watch #turn b { font-size: 19px; }
+  body.watch #turn :is(span, small), body.watch #hud #scores { font-size: 14px; }
+  body.watch #hud #scores { min-width: 0; }
+  body.watch #card { max-width: calc(100vw - 20px); }
+  body.watch #hud #feed { top: 132px; font-size: 15px; }
+}
+@media (max-width: 760px) and (min-height: 521px) {
+  body.watch #hud #scores { max-width: none; }
+  body.watch:not(.campaign) #hud #scores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; left: 7px; right: 7px; top: 75px; }
+  body.watch #scores .score { gap: 4px; padding: 5px; }
+  body.watch.campaign #hud #scores { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 10px) / 3); padding: 0; top: 96px; left: 7px; right: 7px; gap: 5px; overflow-x: auto; }
+  body.watch.campaign #scores button { min-width: 0; padding: 3px 5px; gap: 4px; }
+  body.watch.campaign #scores span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.watch .mark { font-size: 13px; }
+  body.watch .sign { width: 20px; height: 20px; }
+}

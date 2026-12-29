@@ -233,7 +233,7 @@ export class Borders {
   }
   release(): void { this.now.dispose(); this.old.dispose(); }
   clear(): void { this.key = ""; this.mat.uniforms.show.value = 0; }
-  update(dt: number, show: number): void { const u = this.mat.uniforms; u.k.value = Math.min(1, u.k.value + dt * 0.9); u.show.value += (show - u.show.value) * Math.min(1, dt * 5); this.mesh.visible = u.show.value > 0.01; }
+  update(dt: number, show: number): void { if (!this.key) { this.mesh.visible = false; return; } const u = this.mat.uniforms; u.k.value = Math.min(1, u.k.value + dt * 0.9); u.show.value += (show - u.show.value) * Math.min(1, dt * 5); this.mesh.visible = u.show.value > 0.01; }
 }
 
 export interface Line { a: THREE.Vector3; b: THREE.Vector3; color: THREE.Color; width: number; /** 0 is a thin line of light, 1 is a way that somebody goes, with light that runs along it. */ flow: number; arc?: number }
