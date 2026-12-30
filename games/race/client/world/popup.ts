@@ -332,6 +332,19 @@ function* desk(y: Yard, c: ReturnType<typeof S>): Steps {
   y.extra.push(...k.meshes(false));
 }
 
+/** What the first page plays: notes and drums that stand up out of the paper beside the first straight, all of them well away from the road. */
+function orchestra(y: Yard, high: (x: number, z: number) => number, clear: (x: number, z: number, r: number) => boolean): void {
+  const { kit: k } = y, tilted = (x: number, h: number, r: number): P2[] => arc(0, 0, r, 0, 360, 16, 0.72).slice(0, 16).map(([a, b]) => [x + a * 0.94 - b * 0.34, h + b * 0.94 + a * 0.34]), bar = (x: number, h: number, w: number, tall: number, lean = 0): P2[] => [[x, h], [x + w, h + lean], [x + w, h + tall + lean], [x, h + tall]];
+  const note = (color: string, two: boolean, size: number) => {
+    const o = { rim: 0.28 * size, thick: 0.9 }, q: Paint = { color }, S = (p: P2[]): P2[] => p.map(([a, b]) => [a * size, b * size]);
+    for (const x of two ? [0, 4.6] : [0]) { card(k, S(tilted(x, 1.7, 1.75)), q, o); card(k, S(bar(x + 1.05, 1.9, 0.62, 7 + x * 0.16)), q, { ...o, at: [0, 0, 0.12] }); }
+    if (two) for (const h of [7.6, 5.9]) card(k, S(bar(1.05, h, 5.2, 1.15, 0.8)), q, { ...o, at: [0, 0, 0.24] }); else card(k, S([[1.6, 8.9], [1.6, 7.1], [3.6, 5.9], [4.3, 4.2], [4.9, 5.8], [3.9, 7.5]]), q, { ...o, at: [0, 0, 0.24] });
+  };
+  const drum = (a: string, b: string) => { const R = 3.6, N = 20; k.round(0, 0, 0, [[R, 0], [R, 4.6]], N, { color: a, foot: 0.8 }); for (const h of [0, 4.2]) k.round(0, h, 0, [[R + 0.25, 0], [R + 0.25, 0.7]], N, { color: b }); k.round(0, 4.85, 0, [[R, 0], [0, 0.05]], N, { color: WHITE }); for (let i = 0; i < 10; i++) { const p = (g: number, h: number): V3 => [Math.cos(g * 0.6283) * (R + 0.12), h, Math.sin(g * 0.6283) * (R + 0.12)]; k.beam(p(i, 0.7), p(i + 0.5, 4.2), 0.24, { color: WHITE }); k.beam(p(i + 0.5, 4.2), p(i + 1, 0.7), 0.24, { color: WHITE }); } for (const e of [-1, 1]) { k.beam([e * 0.4, 5.1, 0.6], [e * 3, 8.4, -0.8], 0.3, { color: BUTTER }); k.ball(e * 0.4, 5.25, 0.6, 0.5, { color: BUTTER }, 1, 1); } };
+  const PLAY: [number, number, number, () => void][] = [[74, 1, 8, () => note(RED, true, 1)], [92, 1, 15, () => note(BLUE, false, 1.35)], [108, 1, 7.5, () => drum(BLUE, YELLOW)], [124, 1, 13, () => note(YELLOW, true, 1.2)], [142, 1, 7.5, () => note(NAVY, false, 1)], [160, 1, 13, () => drum(RED, BUTTER)], [178, 1, 8, () => note(ROSE, true, 1)], [198, 1, 12, () => note(RED, false, 1.3)], [184, -1, 9, () => note(BLUE, true, 1.1)], [204, -1, 9, () => drum(YELLOW, RED)]];
+  for (const [s, side, off, make] of PLAY) { const q = y.at(s, side * (y.wall(s, side) + off)); if (y.free(q.x, q.z) < 5 || !clear(q.x, q.z, 3)) continue; k.put(q.x, high(q.x, q.z), q.z, q.turn + Math.PI / 2 + side * 0.4); make(); y.taken.push({ x: q.x, z: q.z, r: 5 }); }
+}
+
 function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const { kit: k, main } = y, c = S(), all = paper().cells, clear = (x: number, z: number, r: number) => y.taken.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + r);
   print(y.kit, y, "card");
@@ -339,6 +352,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; y.stand(-50, 1, 60, { rows: 7, roof: RED, board: all.start, color: NAVY, seats: [RED, YELLOW, BLUE] }); yield; y.stand(26, 1, 36, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, WHITE, RED] }); yield; y.stand(1430, 1, 24, { rows: 5, roof: BLUE, color: NAVY, seats: [RED, YELLOW, WHITE] }); yield; y.stand(1770, 1, 36, { rows: 6, roof: RED, color: NAVY, seats: [YELLOW, BLUE, WHITE] }); yield; y.stand(2110, -1, 48, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, RED, WHITE] });
   // The title, one word after the other along the start.
   yield; for (const [text, s, off, ink] of [["ONCE", 34, 14, RED], ["UPON", 78, 14, BLUE], ["A", 122, 16, YELLOW], ["TIME", 146, 14, RED]] as const) { const q = y.at(s, -(y.wall(s, -1) + off + text.length * 7.6)); k.put(q.x, PAGE, q.z, q.turn + Math.PI / 2 - 0.45); word(k, text, 13.5, [ink]); y.taken.push({ x: q.x + 10, z: q.z + 12, r: 24 }); }
+  if (!software) { yield; orchestra(y, high, clear); }
   yield* sea(y, c); yield* paperWave(y); pencil(y, PAGE); pagesOfRoad(y); yield; const now = turning(y); castle(y, c, now); yield; dragon(y, now); yield* lastPage(y, c); yield* life(y); yield* village(y, high, clear); yield* forest(y, high, clear, c); yield* scraps(y, high, clear);
   birds(y, [[-40, 26, -40], [150, 30, 20], [-240, 34, -60], [60, 38, 130]]);
 
