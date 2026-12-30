@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { firstOrders } from "../client/commands.ts";
+import { cycle, firstOrders } from "../client/commands.ts";
 import { destinations } from "../client/fleets.ts";
 import { armyOf, Finale, sizeOf } from "../finale.ts";
 import type { Front } from "../schema.ts";
@@ -53,4 +53,32 @@ test("the first orders: a free planet, and then the big fleet", () => {
   expect(firstOrders(front(f), 0, 1)).toMatchObject({ from: 3, to: 0 });
   expect(firstOrders(front(f), 0, 0, 3)).toMatchObject({ from: 3, to: 0 });
   expect(firstOrders(front(f), 0, 2)).toBeNull();
+});
+
+test("starting with Space still teaches how to take a free planet after reinforcing from home", () => {
+  const f = row(20), home = cycle(front(f), 0, -1, 1);
+  expect(home).toBe(3);
+  expect(f.send(0, home, 0, 0.5)).toBe(true);
+  for (const wait of [0, 5]) {
+    f.tick(wait);
+    expect(firstOrders(front(f), 0, 1, -1, home)).toMatchObject({ from: 0, to: 1 });
+    expect(firstOrders(front(f), 0, 1, 0, home)).toMatchObject({ from: 0, to: 1 });
+    expect(firstOrders(front(f), 0, 1, home, home)).toMatchObject({ from: home, to: 0 });
+  }
+  expect(f.send(0, 0, 1, 0.5)).toBe(true);
+  expect(firstOrders(front(f), 0, 2, -1, 0)).toBeNull();
+});
+
+test("the guide prefers a clear lane and stops when no free planet remains after reinforcing", () => {
+  const f = row(20), { nodes } = f.state;
+  const other = nodes.push({ ...nodes[1], next: [0], armies: {} }) - 1;
+  nodes[0].next.push(other);
+  expect(f.send(0, 3, 0, 0.5)).toBe(true);
+  expect(f.send(1, 2, 1)).toBe(true);
+  expect(firstOrders(front(f), 0, 1, -1, 3)).toMatchObject({ from: 0, to: other });
+  expect(firstOrders(front(f), 0, 1, 0, 3)).toMatchObject({ from: 0, to: other });
+  nodes[other].gone = true;
+  expect(firstOrders(front(f), 0, 1, -1, 3)).toMatchObject({ to: 1, text: "Ships are heading here too" });
+  f.tick(5);
+  expect(firstOrders(front(f), 0, 1, -1, 3)).toBeNull();
 });
