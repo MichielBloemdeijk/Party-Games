@@ -9,10 +9,12 @@ import { botThink, newBrain, type Brain } from "./bots.ts";
 import { Getaway } from "./getaway.ts";
 import { Ground, doorAt } from "./ground.ts";
 import { Guards } from "./guards.ts";
+import { keySpots } from "./keys.ts";
 import { defaultContent } from "./library.ts";
 import { stepPlayer, type Lump, type MoveWorld } from "./move.ts";
 import { DOOR, buildPlace, packPlace, readPlace, shuffle } from "./place.ts";
 import { better, Bit, FLY, HELD, HeistState, IDLE, LIE, Loot, Player, type Command, type Fx, type Stage } from "./schema.ts";
+import { canBoard, seatsFor } from "./seats.ts";
 import type { Content, LootDef, Rules } from "./spec.ts";
 
 export interface Meta extends MatchMeta {
@@ -23,8 +25,6 @@ export interface Meta extends MatchMeta {
   task: { what: "open" | "steal" | "phone" | "fuse" | "pull"; n: number; t: number; need: number } | null;
   /** Brought something during the alarm, so the next belt is tighter. */
   gift: boolean;
-  /** When you last tapped, so that no machine can tap faster than people. */
-  tapped: number;
   /** Time of the last heave or throw during this robbery. */
   heaved: number;
   wriggled: boolean;
@@ -45,6 +45,8 @@ export interface Opts {
 }
 
 const CREWS = 4, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Distance from a thief's centre to the small item in their hands. */
+const HAND = 0.5;
 
 /** The rules of a robbery. guards.ts has the guards and cameras, and getaway.ts the cars and who sits in them. */
 export class HeistSim extends Match<Player, Content, Meta> {
@@ -67,6 +69,8 @@ export class HeistSim extends Match<Player, Content, Meta> {
   private flip = false;
   private beat = 0;
   private rushed = false;
+  /** The original deadline while every player is safely seated. */
+  private deadline = 0;
   /** Which crew had its hands on the prize last. */
   private wanted = 0;
   private readonly given: string;
@@ -97,12 +101,14 @@ export class HeistSim extends Match<Player, Content, Meta> {
   fx(k: Exclude<Fx["k"], "say">, id: string, x: number, y: number, n = 0, a = 0): void { this.emit({ k, id, x, y, n, a } as Fx); }
   say(p: { x: number; y: number }, text: string, good: boolean, id = ""): void { this.emit({ k: "say", x: p.x, y: p.y, text, good, id }); }
   people(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame && p.alive); }
+  /** Stand still after loading a bag and the door must also be in reach. */
+  get doorReach(): number { return this.rules.loadReach + HAND; }
 
   // ---------------------------------------------------------------- what the core asks for
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string): Meta {
-    return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { a: false, b: false, c: false }, task: null, gift: false, tapped: -Infinity, heaved: -Infinity, wriggled: false, hit: new Set(), slosh: 0, tips: 0, brain: newBrain() };
+    return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { a: false, b: false, c: false }, task: null, gift: false, heaved: -Infinity, wriggled: false, hit: new Set(), slosh: 0, tips: 0, brain: newBrain() };
   }
   active(p: Player): boolean { return p.alive; }
   /** What laws need to know. Whoever sits in a car, hangs on it or wears handcuffs stays there. */
@@ -145,7 +151,9 @@ export class HeistSim extends Match<Player, Content, Meta> {
     s.heist = n;
     s.building = levels[(first + n - 1) % levels.length];
     const level = this.content.levels[s.building], playing = [...s.players].filter(([, p]) => p.inGame);
-    const crews = Math.max(playing.length >= 4 ? 2 : 1, Math.min(CREWS, Math.ceil(playing.length / Math.max(2, this.rules.crewSize))));
+    const pair = playing.filter(([, p]) => !p.bot).length === 2;
+    const crews = Math.min(CREWS, pair ? 1 + Math.ceil((playing.length - 2) / this.rules.crewSize)
+      : Math.max(playing.length >= 4 ? 2 : 1, Math.ceil(playing.length / this.rules.crewSize)));
     if (n === 1 || this.rules.crews !== "stay") this.deal(playing, crews);
     const place = this.given ? readPlace(this.given) : buildPlace(level, this.rng, crews, (kind) => { const d = this.content.loot[kind]; return d && { long: d.long, wide: d.wide, people: d.people, value: d.value }; });
     this.ground = new Ground(place);
@@ -158,13 +166,16 @@ export class HeistSim extends Match<Player, Content, Meta> {
     this.crew = place.cars.map((_, i) => Math.max(1, playing.filter(([, p]) => p.team === i + 1).length));
     this.swings.clear();
     this.getaway.reset(place);
+    if (!this.given) keySpots(place, (kind) => this.content.loot[kind]).forEach(({ x, y }, i) => {
+      s.cars[i].keyX = x; s.cars[i].keyY = y;
+    });
     this.guards.reset(place);
     this.refresh();
     for (const i of place.items) { const id = this.addLoot(i.kind, i.x, i.y, i.a, this.lootDef(i.kind).value); if (i.prize) s.loot.get(id)!.prize = true; }
     s.got = 0; this.wanted = 0;
     s.heat = s.dark = s.phone = 0;
     // The clock starts at zero in each building. Old taps and throws would now be in the future.
-    for (const m of this.meta.values()) { m.tapped = m.heaved = -Infinity; m.task = null; m.tips = 0; m.gift = false; m.brain = newBrain(); }
+    for (const m of this.meta.values()) { m.heaved = -Infinity; m.task = null; m.tips = 0; m.gift = false; m.brain = newBrain(); }
     // Before the first robbery there is the countdown, to look around.
     s.stage = n === 1 ? "quiet" : "plan";
     s.clock = n === 1 ? this.mode.quiet : this.mode.plan;
@@ -172,9 +183,13 @@ export class HeistSim extends Match<Player, Content, Meta> {
   }
   /** Who is in which crew. */
   protected deal(playing: [string, Player][], crews: number): void {
-    // People first, so that every crew has about as many of them.
-    const all = [...shuffle(this.rng, playing.filter(([, p]) => !p.bot)), ...shuffle(this.rng, playing.filter(([, p]) => p.bot))];
-    all.forEach(([, p], i) => { p.team = 1 + i % crews; });
+    const humans = shuffle(this.rng, playing.filter(([, p]) => !p.bot)), bots = shuffle(this.rng, playing.filter(([, p]) => p.bot));
+    // Two friends should still get to play together with the default opponents enabled.
+    if (humans.length === 2 && crews > 1) {
+      const team = 1 + Math.floor(this.rng() * crews);
+      for (const [, p] of humans) p.team = team;
+      bots.forEach(([, p], i) => { p.team = 1 + (team + i % (crews - 1)) % crews; });
+    } else [...humans, ...bots].forEach(([, p], i) => { p.team = 1 + i % crews; });
   }
   refresh(): void { this.ground.update((n) => this.state.locks[n] ?? 0, (n) => !!this.state.cars[n]?.gone, this.state.broken); }
 
@@ -189,6 +204,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
     const at = this.ground.near(...xy(this.ground.dock(p.team - 1, (n - (mates.length - 1) / 2) * 1.15)));
     Object.assign(p, { x: at.x, y: at.y, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, stun: 0, pace: 1, full: false, fixed: false, hold: "", can: "", busy: 0, cuffs: 0, safe: 0, seat: 0, belt: 0, pulls: 0, row: 0, bumper: 0, shortcut: false, whistleCd: 0, take: 0, end: "" });
     // The others are gone already, so there is only the uniform left.
+    p.guard = p.cut = p.bonus = 0;
     p.left = this.stage === "chase";
     p.aim = Math.atan2(this.ground.place.h / 2 - p.y, this.ground.place.w / 2 - p.x);
     p.alive = true;
@@ -287,7 +303,17 @@ export class HeistSim extends Match<Player, Content, Meta> {
     }
     return light ?? heavy;
   }
-  count(car: number): void { const c = this.state.cars[car], s = this.stock[car]; c.things = Math.min(255, s.length); c.total = s.reduce((a, i) => a + i.value, 0); c.haul = this.haul(car)?.value ?? 0; }
+  count(car: number): void {
+    const c = this.state.cars[car], s = this.stock[car];
+    c.things = Math.min(255, s.length); c.total = s.reduce((a, i) => a + i.value, 0); c.haul = this.haul(car)?.value ?? 0;
+    const cargo = new Map<string, { count: number; value: number }>();
+    for (const item of s) {
+      const group = cargo.get(item.kind) ?? { count: 0, value: 0 };
+      group.count++; group.value += item.value;
+      cargo.set(item.kind, group);
+    }
+    c.cargo = JSON.stringify([...cargo].map(([kind, group]) => [kind, group.count, Math.round(group.value * 10) / 10]));
+  }
 
   private stepLoot(dt: number): void {
     const R = this.rules, g = this.ground, s = this.state;
@@ -298,7 +324,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
       if (t.flight) { this.fly(id, l, t, dt); if (!s.loot.has(id)) continue; }
       else if (who.length && !big) {
         const p = who[0][1];
-        b.x = p.x + Math.cos(p.aim) * 0.5; b.y = p.y + Math.sin(p.aim) * 0.5; b.a = d.long > 1 ? p.aim + Math.PI / 2 : p.aim;
+        b.x = p.x + Math.cos(p.aim) * HAND; b.y = p.y + Math.sin(p.aim) * HAND; b.a = d.long > 1 ? p.aim + Math.PI / 2 : p.aim;
         if (d.trick === "goose" && (t.next -= dt) <= 0) { t.next = 2.6 + this.rng() * 2.6; const a = this.rng() * 7; p.vx += Math.cos(a) * 4; p.vy += Math.sin(a) * 4; this.fx("honk", id, l.x, l.y); this.noise(l.x, l.y, d.loud); }
       } else if (big && (who.length || Math.hypot(b.vx, b.vy) > 0.05)) this.drag(id, t, d, who, dt);
       else if (d.trick === "goose" && l.awake) this.goose(id, l, t, dt);
@@ -307,7 +333,9 @@ export class HeistSim extends Match<Player, Content, Meta> {
       const hands = (team: number) => who.filter(([, p]) => p.team === team).length, most = Math.max(0, ...who.map(([, p]) => hands(p.team)));
       for (const [, p] of who) {
         const car = p.team - 1;
-        if (hands(p.team) < most || s.cars[car].gone || !(big ? this.touches(car, b) : g.gap(car, b.x, b.y) < 1.2)) continue;
+        if (hands(p.team) < most || s.cars[car].gone) continue;
+        // Reaching the loading zone counts, even when backing in with the far end of a piano.
+        if (g.gap(car, p.x, p.y) >= R.loadReach && !(big ? this.touches(car, b) : g.gap(car, b.x, b.y) < R.loadReach)) continue;
         this.stow(car, id);
         break;
       }
@@ -438,11 +466,22 @@ export class HeistSim extends Match<Player, Content, Meta> {
     if (!this.running) return;
     if (p.cuffs > 0) { if ((cmd.a && !a) || (cmd.b && !b) || (cmd.c && !c)) { m.wriggled = true; p.cuffs = Math.max(0, p.cuffs - this.rules.wriggle); this.fx("wriggle", id, p.x, p.y); } return; }
     if (cmd.c && !c) {
+      // Getting out must never share a button with boarding or defending.
+      if (this.stage === "alarm" && p.seat) { this.getaway.leave(id, p); return; }
       if (this.stage === "chase" && p.left) { if (p.shortcut) this.getaway.cutAhead(id, p); }
-      else this.whistle(id, p);
+      else if (!p.bumper) this.whistle(id, p);
     }
-    if (cmd.a && !a && p.stun <= 0) this.act(id, p, m);
-    if (cmd.b && !b && p.seat) this.getaway.kick(id, p);
+    if (m.task?.what === "pull" && !cmd.a) { m.task = null; p.busy = 0; p.pulls = p.row = 0; }
+    if (cmd.a && p.stun <= 0) {
+      if (this.stage === "chase" && this.getaway.rejoining(p)) this.getaway.cling(id, p);
+      else if (!a) this.act(id, p, m);
+      else if (this.stage === "alarm" && !p.seat && !m.task && p.can === "pull") {
+        // Keep holding through a kick. Never trigger a different action when you get back.
+        const o = this.offer(id, p);
+        if (o.what === "pull") m.task = { what: "pull", n: o.n, t: 0, need: 1 };
+      }
+    }
+    if (cmd.b && !b && p.seat) this.getaway.defend(id, p);
     if (throws && p.hold && p.stun <= 0) { if (this.isBig(this.state.loot.get(p.hold)!)) this.heave(id, p); else this.toss(id, p); }
     if (p.dashT > 0) this.dashHits(id, p, m);
     if (m.task && ((Math.hypot(cmd.mx, cmd.my) > 0.3 && this.walksOff(p, m.task, cmd)) || p.stun > 0 || p.hold)) { m.task = null; p.busy = 0; }
@@ -451,7 +490,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
   private walksOff(p: Player, t: NonNullable<Meta["task"]>, cmd: Command): boolean {
     if (t.what !== "pull" && t.what !== "steal") return true;
     const c = this.ground.place.cars[t.n], flat = c.side % 2 === 0, dx = flat ? 0 : c.x - p.x, dy = flat ? c.y - p.y : 0, d = Math.hypot(dx, dy) || 1;
-    return (cmd.mx * dx + cmd.my * dy) / d < -0.35 || this.ground.gap(t.n, p.x, p.y) > (t.what === "steal" ? 1.15 : 1);
+    return (cmd.mx * dx + cmd.my * dy) / d < -0.35 || this.ground.gap(t.n, p.x, p.y) > (t.what === "steal" ? 1.15 : this.doorReach);
   }
   private lumps: Lump[] = [];
   private wet: { x: number; y: number; r: number }[] = [];
@@ -461,14 +500,29 @@ export class HeistSim extends Match<Player, Content, Meta> {
   offer(id: string, p: Player): { what: string; n: number; loot: string } {
     const s = this.state, g = this.ground, R = this.rules, none = { what: "", n: 0, loot: "" }, late = this.stage === "alarm";
     if (p.cuffs > 0) return { ...none, what: "wriggle" };
-    if (p.seat && s.cars[p.seat - 1].escaped) return none;
-    if (p.seat) return { ...none, what: this.stage === "chase" ? "junk" : this.stage === "alarm" && this.getaway.fought(p.seat) ? "hold" : "out" };
-    if (p.bumper) return none;
-    if (this.stage === "chase") return this.getaway.behind(p) >= 0 ? { ...none, what: "cling" } : { ...none, what: "cone" };
-    const cars = s.cars.length ? [...s.cars].map((c, n) => ({ c, n, gap: g.gap(n, p.x, p.y) })).filter((o) => !o.c.gone && o.gap < 1.15).sort((x, y) => x.gap - y.gap) : [], car = cars[0];
+    if ((p.seat || p.bumper) && s.cars[(p.seat || p.bumper) - 1].escaped) return none;
+    if (p.seat) {
+      const car = s.cars[p.seat - 1];
+      if (this.stage === "chase") return car.duo && car.driver === id && this.getaway.inside(p.seat).length > 1 ? none : { ...none, what: "junk" };
+      return { ...none, what: car.duo ? "honk" : "hold" };
+    }
+    if (p.bumper) return { ...none, what: "brace" };
+    if (this.stage === "chase") {
+      if (this.getaway.rejoining(p)) return { ...none, what: "climb" };
+      return this.getaway.behind(p) >= 0 ? { ...none, what: "cling" } : { ...none, what: "cone" };
+    }
+    const cars = s.cars.map((c, n) => ({ c, n, gap: g.gap(n, p.x, p.y) })).filter(o => !o.c.gone).sort((x, y) => x.gap - y.gap);
+    const car = cars.find(o => o.gap < 1.15);
+    const door = g.place.doors.findIndex((d, n) => (s.locks[n] ?? 0) > 0 && !this.swings.has(n) && Math.hypot(doorAt(d).x - p.x, doorAt(d).y - p.y) < 1.5);
+    const master = s.cars[p.team - 1]?.hasKey;
+    if (p.hold && master && door >= 0) return { ...none, what: "unlock", n: door };
     if (p.hold) return car && car.n !== p.team - 1 && !this.things.get(p.hold)?.stolen && !this.isBig(s.loot.get(p.hold)!) ? { ...none, what: "give", n: car.n } : { ...none, what: "drop" };
     for (const [, q] of this.people()) if (q !== p && q.cuffs > 0 && Math.hypot(q.x - p.x, q.y - p.y) < 1.4) return { ...none, what: "free" };
-    if (late && car) return { ...none, n: car.n, what: this.getaway.inside(car.n + 1).length < car.c.seats ? "sit" : "pull" };
+    if (late) {
+      const ride = cars.find(o => o.gap < this.doorReach && canBoard(s, p, o.n + 1));
+      if (ride && this.getaway.inside(ride.n + 1).length < ride.c.seats) return { ...none, n: ride.n, what: "sit" };
+      if (ride && !ride.c.duo) return { ...none, n: ride.n, what: "pull" };
+    }
     let best = "", near = R.reach;
     for (const [k, l] of s.loot) {
       if (l.state === FLY || (l.state === HELD && !this.isBig(l))) continue;
@@ -477,17 +531,15 @@ export class HeistSim extends Match<Player, Content, Meta> {
       if (d < near && g.sees(p.x, p.y, b.x, b.y)) { near = d; best = k; }
     }
     // A lock in front of you goes before what lies next to it.
-    const door = g.place.doors.findIndex((d, n) => (s.locks[n] ?? 0) > 0 && !this.swings.has(n) && Math.hypot(doorAt(d).x - p.x, doorAt(d).y - p.y) < 1.5), at = door >= 0 ? doorAt(g.place.doors[door]) : p;
+    const at = door >= 0 ? doorAt(g.place.doors[door]) : p;
     if (best && (door < 0 || Math.cos(Math.atan2(at.y - p.y, at.x - p.x) - p.aim) < 0.55)) return { ...none, what: "grab", loot: best };
-    if (door >= 0) return { ...none, what: "open", n: door };
+    if (door >= 0) return { ...none, what: master ? "unlock" : "open", n: door };
     if (car && car.n !== p.team - 1 && car.c.things > 0 && car.c.beep <= 0) return { ...none, what: "steal", n: car.n };
     if (s.phone <= 0 && Math.hypot(g.place.phone.x - p.x, g.place.phone.y - p.y) < 1.2) return { ...none, what: "phone" };
     if (s.dark <= 0 && Math.hypot(g.place.fuse.x - p.x, g.place.fuse.y - p.y) < 1.2) return { ...none, what: "fuse" };
     return none;
   }
   private act(id: string, p: Player, m: Meta): void {
-    const tap = () => { const ok = this.now - m.tapped > 0.11; if (ok) m.tapped = this.now; return ok; };
-    if (m.task?.what === "pull") { if (tap()) this.getaway.yank(m.task.n + 1, 1); return; }
     const o = this.offer(id, p), R = this.rules, start = (what: NonNullable<Meta["task"]>["what"], need: number) => { if (m.task?.what !== what || m.task.n !== o.n) m.task = { what, n: o.n, t: 0, need }; };
     if (o.what === "grab") this.grab(id, p, o.loot);
     else if (o.what === "drop") this.letGo(id);
@@ -498,13 +550,14 @@ export class HeistSim extends Match<Player, Content, Meta> {
       this.stow(o.n, p.hold);
     } else if (o.what === "free") {
       for (const [k, q] of this.people()) if (q !== p && q.cuffs > 0 && Math.hypot(q.x - p.x, q.y - p.y) < 1.4) { this.uncuff(k, q); break; }
-    } else if (o.what === "hold") { if (tap()) this.getaway.yank(p.seat, this.state.cars[p.seat - 1].who === id ? -1.1 : -0.5); }
+    } else if (o.what === "brace") this.getaway.guard(id, p);
+    else if (o.what === "honk") this.whistle(id, p);
     else if (o.what === "junk") this.getaway.junk(id, p);
     else if (o.what === "sit") this.getaway.sit(id, p, o.n + 1);
-    else if (o.what === "out") this.getaway.leave(id, p);
     else if (o.what === "cling") this.getaway.cling(id, p);
     else if (o.what === "cone") this.getaway.throwCone(id, p);
     else if (o.what === "pull") start("pull", 1);
+    else if (o.what === "unlock") this.pick(o.n, 100);
     else if (o.what === "open") start("open", 1);
     else if (o.what === "steal" && m.task?.what !== "steal") { start("steal", R.stealTime); this.fx("steal", String(o.n + 1), p.x, p.y, 0); }
     else if (o.what === "phone") start("phone", R.phoneTime);
@@ -516,6 +569,13 @@ export class HeistSim extends Match<Player, Content, Meta> {
     this.beat++;
     for (const [i, [id, p]] of this.people().entries()) {
       const m = this.meta.get(id)!;
+      const car = s.cars[p.team - 1];
+      if (car && car.keyX >= 0 && !car.hasKey && !p.seat && !p.cuffs && !p.stun && this.stage !== "chase" &&
+          Math.hypot(car.keyX - p.x, car.keyY - p.y) <= this.rules.keyReach && this.ground.sees(p.x, p.y, car.keyX, car.keyY) && s.locks.some(n => n > 0)) {
+        car.hasKey = true;
+        this.fx("master", id, car.keyX, car.keyY, p.team);
+      }
+      p.guard = Math.max(0, p.guard - dt);
       p.safe = Math.max(0, p.safe - dt);
       p.whistleCd = Math.max(0, p.whistleCd - dt);
       if (p.cuffs > 0 && !m.wriggled) p.cuffs = Math.max(0, p.cuffs - dt); else if (p.cuffs > 0) p.cuffs = Math.max(0, p.cuffs - dt * 0.6);
@@ -541,6 +601,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
   }
   private work(id: string, p: Player, m: Meta, t: NonNullable<Meta["task"]>, dt: number): void {
     const s = this.state, R = this.rules, g = this.ground, o = this.offer(id, p);
+    if (t.what === "open" && o.what === "unlock" && o.n === t.n) { m.task = null; return this.pick(t.n, 100); }
     if (t.what === "pull" && o.what === "sit" && o.n === t.n) return this.getaway.sit(id, p, t.n + 1);
     if (o.what !== t.what || o.n !== t.n) { m.task = null; return; }
     if (t.what === "open") {
@@ -629,6 +690,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
       if (q === p || m.hit.has(q) || Math.hypot(q.x - p.x, q.y - p.y) > 0.85) continue;
       m.hit.add(q);
       // Your own crew only stumbles, until there are too few seats.
+      if (q.team === p.team && this.state.cars[p.team - 1]?.duo) continue;
       if (q.team === p.team && this.stage === "quiet") { if (!q.fixed) { q.vx += p.dashX * 3; q.vy += p.dashY * 3; } continue; }
       if (q.safe > 0 && q.cuffs <= 0 && this.stage === "quiet") continue;
       this.shove(k, q, Math.atan2(p.dashY, p.dashX), 7);
@@ -676,9 +738,20 @@ export class HeistSim extends Match<Player, Content, Meta> {
       if (this.stage !== "chase" && s.clock > 0 && s.clock < 10 && Math.ceil(s.clock) !== before) this.fx("tick", "", 0, 0, Math.ceil(s.clock));
       if (this.stage === "quiet" && s.heat > 0.99) s.clock = 0;
       if (this.stage === "alarm") {
-        // Once every seat is taken there is nothing to wait for, except one last chance.
-        if (!this.rushed && [...s.cars].every((c, i) => this.getaway.inside(i + 1).length >= c.seats)) { this.rushed = true; if (s.clock > this.rules.rush) { s.clock = this.rules.rush; this.fx("full", "", 0, 0); } }
-        s.slow = s.clock < this.rules.slowAt && s.clock > 0 ? this.rules.slow : 1;
+        // A safe crew can leave promptly. Getting out to switch jobs restores only the time still owed.
+        const allIn = this.people().every(([, p]) => p.seat);
+        if (allIn && s.clock > this.rules.boarded) {
+          this.deadline = this.now + s.clock;
+          s.clock = this.rules.boarded;
+        } else if (!allIn && this.deadline) {
+          s.clock = Math.max(s.clock, this.deadline - this.now);
+          this.deadline = 0;
+        }
+        if (!allIn && !this.rushed && [...s.cars].every((c, i) => this.getaway.inside(i + 1).length >= c.seats)) {
+          this.rushed = true;
+          if (s.clock > this.rules.rush) { s.clock = this.rules.rush; this.fx("full", "", 0, 0); }
+        }
+        s.slow = !allIn && s.clock < this.rules.slowAt && s.clock > 0 ? this.rules.slow : 1;
       }
     }
     // Somebody else may have decided how long this can take.
@@ -698,9 +771,10 @@ export class HeistSim extends Match<Player, Content, Meta> {
   }
   alarm(): void {
     const s = this.state;
+    this.deadline = 0;
     s.stage = "alarm"; s.clock = this.mode.getaway; s.heat = 1;
     this.crew = [...s.cars].map((_, i) => Math.max(1, this.people().filter(([, p]) => p.team === i + 1).length));
-    [...s.cars].forEach((c, i) => { c.seats = Math.max(1, this.crew[i] - 1); });
+    [...s.cars].forEach((c, i) => { c.seats = seatsFor(this.crew[i]); c.duo = this.crew[i] === 2; });
     this.guards.alarm();
     this.fx("alarm", "", this.ground.place.w / 2, this.ground.place.h / 2);
   }
@@ -711,12 +785,20 @@ export class HeistSim extends Match<Player, Content, Meta> {
     [...s.cars].forEach((c, i) => {
       if (!c.gone) return;
       const share = c.total / this.crew[i];
-      for (const [, p] of this.people()) p.take += p.seat === i + 1 ? share : p.bumper === i + 1 ? share * R.bumperShare : p.team === i + 1 && !p.seat && !p.bumper ? share * R.leftShare : 0;
-      for (const item of this.stock[i]) for (const [id, part] of item.by) { const p = s.players.get(id); if (p) p.take += item.value * part * R.carryShare * (p.seat || p.bumper ? 1 : R.leftCarry); }
+      for (const [, p] of this.people()) {
+        if (p.seat === i + 1) p.cut = share;
+        else if (p.bumper === i + 1) p.cut = share * R.bumperShare;
+        else if (p.team === i + 1 && !p.seat && !p.bumper) p.cut = share * R.leftShare;
+      }
+      for (const item of this.stock[i]) for (const [id, part] of item.by) {
+        const p = s.players.get(id);
+        if (p) p.bonus += item.value * part * R.carryShare * (p.seat || p.bumper ? 1 : R.leftCarry);
+      }
     });
     for (const [id, p] of s.players) {
       if (!p.inGame) continue;
       this.letGo(id, true);
+      p.take += p.cut + p.bonus;
       p.end = p.seat ? "seat" : p.bumper ? "bumper" : "left";
       p.kos = Math.min(65535, p.kos + Math.round(p.take));
       p.can = ""; p.cuffs = 0;

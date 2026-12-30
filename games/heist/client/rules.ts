@@ -1,43 +1,73 @@
-import { hint, orMouse, padOn, walkHint } from "../../../core/client/pad.ts";
+import { hint, orMouse, walkHint } from "../../../core/client/pad.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import type { HeistState } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { THREE_PICTURES } from "./pictures.ts";
+import { pictures } from "./pictures.ts";
 
 const part = (n: number) => `${Math.round(n * 100)}%`;
-/** How to play, with the numbers of the settings. */
-export function rulesOf(c: Content, state: HeistState, touch = false): HelpPart[] {
-  const m = c.modes[state.mode] ?? Object.values(c.modes)[0], R = c.world.main, n = Math.floor(m.heists), big = Object.values(c.loot).filter((l) => l.people > 1).slice(0, 3).map((l) => l.name.split(",")[0].toLowerCase()).join(", a ");
-  const more: HelpPart[] = [
-    ["Rob the place", [
-      `You and your crew have <b>${Math.round(m.quiet)} seconds</b> to carry whatever you can to <b>the car in your colour</b>. Loot that comes close goes in by itself.`,
-      `<b>Big things need friends.</b> A ${big}: everybody who holds on helps to pull. Walls make dents, dents cost money, and guards hear it.`,
-      "<b>Locked doors</b> open by picking them, quicker together. Or dash into them, which is quick and very loud. The best stuff is in the <b>vault</b>.",
-      `<b>Guards</b> need a moment to be sure. Get out of the light, whistle to send them somewhere else, or dash into their back. Caught? ${touch ? "Tap" : "Press"} any button quickly to wriggle out, or let a friend free you. You are never out.`,
-      "<b>The red telephone</b> sends the guards to the richest other crew. <b>The fuse box</b> turns off the cameras and the lasers. The goose is angry with everybody.",
-      "<b>Red beams</b> go on and off. Walk through while they are off, or everybody hears it. Dash into a <b>desk</b> and it breaks, which is loud, and sometimes there is money in it.",
-      "<b>The star</b> marks the one big thing that every crew wants. You see who drags it, and you can grab hold of it too.",
-      `<b>Steal</b> at another car. Stay close for ${R.stealTime}s. Their crew gets a warning and the horn alerts guards. Give fresh loot for a ${part(R.tip)} tip. No tips on stolen goods.`,
-    ]],
-    ["One seat too few", [
-      `At the <b>alarm</b>, or sooner with too much noise, you have <b>${Math.round(m.getaway)} seconds</b> to get in a car. Every car has one seat less than its crew, and any car will do.`,
-      "All seats taken? <b>Pull</b> somebody out: press fast, and quicker together. Whoever is pulled can <b>hold tight</b>, and everybody in a seat can <b>kick</b>.",
-      "A <b>belt</b> gets looser all the time, so sitting down early is risky. Whoever brings loot during the alarm gets a tight belt.",
-      `Too late? <b>Hold on to a bumper</b> and stay away from the bins, for ${part(R.bumperShare)} of the loot. Or stay behind as a guard, and throw traffic cones at everybody.`,
-      "On the road, <b>steer</b> around the bins and <b>throw</b> things at the police. Past the roadblock, you are safe!",
-      ...(R.shortcut ? [`On foot on an empty road? ${touch ? "Tap <b>Shortcut</b>" : `Press <b>${hint("Q")}</b>`} once to get ahead of the richest car still in town.`] : []),
-      "A car without anybody in it stays, with all of its loot.",
-    ]],
-    ["Money", [
-      `What is in a car is shared by its crew. A seat pays the full part, a bumper ${part(R.bumperShare)}, and staying behind ${part(R.leftShare)}.`,
-      `Whoever <b>carried</b> something gets ${part(R.carryShare)} of its value on top, when that car gets away.`,
-      n > 1 ? `<b>${n} robberies</b>, ${R.crews === "mix" ? "each with new crews" : "with the same crew"}. Your own money adds up, and the richest thief wins.` : "The richest thief wins.",
-    ]],
-    touch ? ["On a phone", ["<b>Left thumb</b> walks. <b>The big button</b> does whatever it says. The others dash, throw and whistle."]]
-      : [padOn() ? "Buttons" : "Keys", [`<b>${walkHint()}</b> to walk, <b>${orMouse("Space", "left mouse button")}</b> for what the screen says, <b>${orMouse("Shift", "right mouse button")}</b> to dash, throw or push hard, <b>${hint("Q")}</b> to whistle.`]],
+
+/** Before crews are dealt, explain both kinds of car. During a robbery, lead with yours. */
+export function rulesOf(c: Content, state: HeistState, touch = false, me = ""): HelpPart[] {
+  const m = c.modes[state.mode] ?? Object.values(c.modes)[0], r = c.world.main;
+  const team = state.players.get(me)?.team, car = state.phase !== "lobby" && team ? state.cars[team - 1] : undefined;
+  const duo = car?.duo ?? (state.players.size === 2 || state.players.size === 4 || [...state.players.values()].filter((p) => !p.bot).length === 2);
+  const move = touch ? "the left stick" : walkHint();
+  const act = (label: string) => `<b>${touch ? label : hint("Space")}</b>`;
+  const dash = (label: string) => `<b>${touch ? label : hint("Shift")}</b>`;
+  const other = (label: string) => `<b>${touch ? label : hint("Q")}</b>`;
+  const map = touch ? "Tap the map" : `Press <b>${hint("M")}</b>`;
+  const partners = [
+    `<b>Two reserved seats.</b> Only your crew can board. Press ${act("Honk")} from a seat to call your partner.`,
+    `First in is the <b>driver</b>. Steer around bins with <b>${move}</b>. Second in is the <b>lookout</b>. Throw junk at the police with ${act("Throw")}. Press ${dash("Guard")} just before impact to block one hit.`,
+    `Missed the car? ${r.shortcut ? `Use ${other("Shortcut")} to cut ahead. ` : ""}Hold ${act("Climb in")} as it passes to take your seat.`,
   ];
-  // Three pictures are enough to start. Whoever wants to know everything opens the rest.
-  return [["How to play", [THREE_PICTURES,
-    touch ? "<b>Left thumb</b> walks. <b>The big button</b> does what it says." : `<b>${walkHint()}</b> to walk. <b>${hint("Space")}</b> does what the screen says.`,
-    `<details><summary>More</summary>${more.map(([title, items]) => `<h2>${title}</h2><ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul>`).join("")}</details>`]]];
+  const contest = [
+    "Crews of three or more are <b>one seat short</b>. You can board any car with unreserved seats.",
+    `<b>Outside?</b> Hold ${act("Pull")} at a full car to pull someone out and take their seat. Extra hands speed it up.`,
+    `<b>Inside?</b> Hold ${act("Brace")} to resist a pull. Press ${dash("Kick")} to send the attackers flying. Wait for it to recharge before kicking again.`,
+    "Your belt loosens over time. Load loot during the alarm for a tighter belt.",
+  ];
+  return [
+    ["How to play", [
+      pictures(duo),
+      `Move with <b>${move}</b>. Press ${act("Grab")} near loot. Carry it to your car to load it. Lift big prizes together.`,
+      car ? (duo ? `At the alarm, press ${act("Get in")} at your car. First in drives. Second in guards the loot.` : `Press ${act("Get in")} to board. Full? Hold ${act("Pull")} to pull someone out. Inside, hold ${act("Brace")} or press ${dash("Kick")} to kick attackers away.`) :
+        `At the alarm, press ${act("Get in")} at your car. Pairs drive and guard. Larger crews fight for seats.`,
+      `${map} to find your <b>gold key</b>. Walk over it, then use ${act("Unlock")} at any lock.`,
+    ]],
+    [duo ? "Escape together" : "The last seat", [
+      `Loot for up to <b>${Math.round(m.quiet)}s</b>. Noise sets off the alarm early. You then have up to <b>${Math.round(m.getaway)}s</b> to press ${act("Get in")} at your car.`,
+      ...(duo ? partners : contest),
+      `Press ${other("Get out")} to leave before the doors shut. Empty cars lose all their loot.`,
+    ]],
+    ["The chase", [
+      duo ? `Driving alone? Throw junk with ${act("Throw")} until your partner climbs in. The driver can also press ${dash("Kick")} to kick rivals off the bumper.` : `Everyone inside can steer with <b>${move}</b>. Dodge bins and press ${act("Throw")} to throw junk at the police. Hits can cost you loot.`,
+      ...(!duo && r.bumpers ? [
+        `<b>Missed a seat?</b> Get behind a car and press ${act("Hold on")} to grab the bumper. Lean with <b>${move}</b> to avoid bins. Press ${act("Brace")} just before a hit to stay on.`,
+        `From a seat, press ${dash("Kick")} to kick riders off your bumper.`,
+      ] : []),
+      duo ? `Hold ${act("Climb in")} near the back of your moving car to get in. Your partner can still drive and defend until then.` :
+        `On foot, pick up spilled loot or press ${act("Cone")} to throw cones.${r.shortcut ? ` Far from any car? Use ${other("Shortcut")} once to cut ahead of the richest car.` : ""}`,
+      "Once your car clears the roadblock, you’re safe.",
+    ]],
+    ["Keys and loot", [
+      `${map} to find your <b>master key</b>. Anyone in your crew can collect it. Each of you can then use ${act("Unlock")} at every lock for this robbery, including the vault.`,
+      `Without the key, press ${act("Pick lock")} and stand still. Picking together is quicker. Dashing into a lock is loud.`,
+      `The <b>star</b> marks the prize. Press ${other("Whistle")} to call for help with heavy loot. ${dash("Heave")} gives a push. Hitting walls costs money.`,
+      `${touch ? "Tap the car total" : `Press <b>${hint("I")}</b>`} to see who’s in the car and what you’ve loaded.`,
+      `Press ${act("Steal")} at a rival car and stay close for ${r.stealTime}s. The crew gets a warning. Giving fresh loot to another crew earns a ${part(r.tip)} tip.`,
+    ]],
+    ["Guards and controls", [
+      touch ? "The left stick moves you. Read the buttons on the right to see what you can do right now." :
+        `<b>${orMouse("Space", "left click")}</b> to grab, drop or interact. <b>${orMouse("Shift", "right click")}</b> to dash, throw or heave. ${other("Whistle")} to whistle.`,
+      `Step out of the light, lure guards away with ${other("Whistle")}, or dash into them with ${dash("Dash")}. If caught, tap any button quickly or have a friend free you.`,
+      "Wait for red beams to go dark. The <b>fuse box</b> disables cameras and lasers. The <b>red phone</b> sends guards to the richest other crew.",
+    ]],
+    ["Payday", [
+      duo ? "<b>Escape together.</b> Driver and lookout each earn a full share and the usual bonus for what they carried." : "You get a full share of the car you escape in.",
+      `${r.bumpers ? `A bumper pays ${part(r.bumperShare)} of a share. ` : ""}If your crew leaves you behind, you get ${part(r.leftShare)} of a share.`,
+      `You also earn ${part(r.carryShare)} of the value you carried if that loot escapes. Helpers split this bonus. Being left behind cuts your bonus to ${part(r.leftCarry)}.`,
+      Math.floor(m.heists) > 1 ? `Your earnings add up over ${Math.floor(m.heists)} robberies${r.crews === "mix" ? " with changing crews" : ""}. The richest thief wins.` : "The richest thief wins.",
+    ]],
+  ];
 }

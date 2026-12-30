@@ -1,10 +1,11 @@
 import { BLASTS, renderBlast, type BlastName } from "./blast.ts";
 import { renderCue, type Cue, Variations } from "./cue.ts";
+import { heard as wanted, onLevels, type Kind } from "./levels.ts";
 import { gunKind, type GunLook } from "./look.ts";
 
 /** All sounds are synthesized: so there are no audio files to load. */
 let ctx: AudioContext | null = null;
-let mix: GainNode, voices: GainNode, center: { c: AudioContext; to: AudioNode };
+let mix: GainNode, voices: GainNode, sides: GainNode, ways: Record<Kind, { c: AudioContext; to: GainNode }>;
 let bus: GainNode, loud: GainNode, punchy: GainNode, room: GainNode;
 let noise: AudioBuffer, impulse: AudioBuffer, echo: ConvolverNode;
 let echoUntil = 0;
@@ -12,14 +13,24 @@ let echoUntil = 0;
 const blasts = {} as Record<BlastName, AudioBuffer[]>;
 // Move the faders even for notes already queued, with a short ramp to avoid clicks.
 let effectsLevel = 0.5, voiceLevel = 0.5;
+/** How loud each fader is: what the host chose, times what somebody chose on this device. Nothing else needs to know about the second. */
+const faders = {
+  loud: () => effectsLevel * wanted("effects") * 1.1,
+  punchy: () => effectsLevel * wanted("effects") * 1.3,
+  voices: () => voiceLevel * 1.4,
+  effects: () => wanted("effects"),
+  music: () => wanted("music"),
+};
+function fade(): void {
+  const move = (g: GainNode | undefined, level: number) => g?.gain.setTargetAtTime(level, g.context.currentTime, 0.006);
+  move(loud, faders.loud()); move(punchy, faders.punchy()); move(voices, faders.voices());
+  move(sides, faders.effects()); move(ways?.effects.to, faders.effects()); move(ways?.music.to, faders.music());
+}
+onLevels(fade);
+/** The volume that the host chose, and 0 while a rule wants silence. */
 export const volume = {
   get value(): number { return effectsLevel; },
-  set value(level: number) {
-    effectsLevel = level;
-    if (!loud) return;
-    loud.gain.setTargetAtTime(level * 1.1, loud.context.currentTime, 0.006);
-    punchy.gain.setTargetAtTime(level * 1.3, punchy.context.currentTime, 0.006);
-  },
+  set value(level: number) { effectsLevel = level; fade(); },
 };
 
 /** Browsers keep audio paused until the first key press or click. */
@@ -42,10 +53,15 @@ export function openAudio(): void {
   mix.connect(limit).connect(c.destination);
   // Share the center channel. Reading the beat must not build audio nodes every frame.
   voices = c.createGain();
-  voices.gain.value = voiceLevel * 1.4;
+  voices.gain.value = faders.voices();
   voices.connect(mix);
-  center = { c, to: c.createStereoPanner() };
-  center.to.connect(voices);
+  const center = c.createStereoPanner();
+  center.connect(voices);
+  // Your own faders come before the one center. It plays mono softer than stereo, so music with a center of its own would be softer than next to a stereo motor.
+  const own = (level: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = level; g.connect(to); return g; };
+  ways = { effects: { c, to: own(faders.effects(), center) }, music: { c, to: own(faders.music(), center) } };
+  // Effects from the left or right have a panner already.
+  sides = own(faders.effects(), voices);
   // The network goes on behind another tab, so without this the game would keep making noise there.
   let slept = false;
   const visibility = () => {
@@ -78,7 +94,7 @@ export function initAudio(): void {
   low.type = "highpass"; low.frequency.value = 45;
   high.type = "highshelf"; high.frequency.value = 2200; high.gain.value = 5;
   loud = c.createGain();
-  loud.gain.value = effectsLevel * 1.1;
+  loud.gain.value = faders.loud();
   bus.connect(bite).connect(low).connect(high).connect(loud).connect(mix);
   const buffer = (seconds: number, make: (i: number, d: Float32Array) => number) => {
     const b = c.createBuffer(1, Math.floor(c.sampleRate * seconds), c.sampleRate), d = b.getChannelData(0);
@@ -86,7 +102,7 @@ export function initAudio(): void {
     return b;
   };
   punchy = c.createGain();
-  punchy.gain.value = effectsLevel * 1.3;
+  punchy.gain.value = faders.punchy();
   punchy.connect(mix);
   for (const name of Object.keys(BLASTS) as BlastName[]) blasts[name] = [0, 1, 2].map(() => {
     const d = renderBlast(BLASTS[name], c.sampleRate), b = c.createBuffer(1, d.length, c.sampleRate);
@@ -200,22 +216,19 @@ export function play(sound: Sound, near = 1, power = 1, weapon?: GunLook): void 
   if (modern(sound, crowded(near), Math.min(3, power), weapon)) played.count++;
 }
 
-/** For sounds that are made somewhere else: where they go, from the left (-1) to the right (1). Null as long as nothing can be heard. */
-function channel(pan = 0): { c: AudioContext; to: AudioNode } | null {
+/** For sounds that are made somewhere else: where they go, from the left (-1) to the right (1). Null as long as nothing can be heard. Music says so, and then follows the Music slider. It always comes from the middle. */
+function channel(pan = 0, kind: Kind = "effects"): { c: AudioContext; to: AudioNode } | null {
   if (ctx?.state !== "running" || document.hidden || voiceLevel <= 0) return null;
-  if (!pan) return center;
+  if (kind === "music" || !pan) return ways[kind];
   const p = ctx.createStereoPanner();
   p.pan.value = Math.max(-1, Math.min(1, pan));
-  p.connect(voices);
+  p.connect(sides);
   return { c: ctx, to: p };
 }
 /** A silent movie can turn down game effects and still play its own soundtrack. */
 export const speaker = Object.defineProperty(channel, "volume", {
   get: () => voiceLevel,
-  set(level: number) {
-    voiceLevel = level;
-    if (voices) voices.gain.setTargetAtTime(level * 1.4, voices.context.currentTime, 0.006);
-  },
+  set(level: number) { voiceLevel = level; fade(); },
 }) as typeof channel & { volume: number };
 
 /** Sounds that another game computes itself: a few versions, so that repeats do not sound like copies. */

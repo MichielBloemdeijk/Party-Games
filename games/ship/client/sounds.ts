@@ -1,11 +1,12 @@
 import { effect, prepareEffects, speaker, volume } from "../../../core/client/audio.ts";
 import type { Cue } from "../../../core/client/cue.ts";
+import type { Kind } from "../../../core/client/levels.ts";
 
 /** The mixer that all games share, or null while nothing may be heard. It already follows the volume. */
-const out = () => (volume.value > 0 ? speaker() : null);
-/** One note, that may slide to another pitch. */
-export function note(hz: number, time = 0.15, type: OscillatorType = "sine", to = hz, near = 1): void {
-  const s = near < 0.05 ? null : out(); if (!s) return;
+const out = (kind?: Kind) => (volume.value > 0 ? speaker(0, kind) : null);
+/** One note, that may slide to another pitch. As part of music it follows the Music slider. */
+export function note(hz: number, time = 0.15, type: OscillatorType = "sine", to = hz, near = 1, kind?: Kind): void {
+  const s = near < 0.05 ? null : out(kind); if (!s) return;
   const { c, to: end } = s, o = c.createOscillator(), g = c.createGain(), t = c.currentTime, loud = near * (type === "sine" ? 0.32 : type === "triangle" ? 0.29 : 0.1);
   o.type = type;
   o.frequency.setValueAtTime(hz, t);

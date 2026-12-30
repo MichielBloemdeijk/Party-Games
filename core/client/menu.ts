@@ -18,6 +18,7 @@ import { face } from "./portraits.ts";
 import { Picker, type Choice, type Step } from "./picker.ts";
 import { saved, save, type Lounge as Said } from "./session.ts";
 import { Sides, leaveWith, shortName, splitBar } from "./split-bar.ts";
+import { soundSettings } from "./sound-settings.ts";
 import { steer } from "./steer.ts";
 import { MOST_TEAMS, splitName, teamsSeen } from "../shared/split.ts";
 import { LEFT, Wardrobe, icon } from "./wardrobe.ts";
@@ -164,7 +165,7 @@ export class Menu {
       el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", tip: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1", { className: GAMES[opts.game].name.length > 8 ? "long" : "" }, GAMES[opts.game].name)), part("last"), part("join"), this.records.root, part("desk")),
       el("section", { className: "mid" }, part("unfair"), part("players")),
       el("div", { className: "what" }, part("now"), part("split"), part("crew")),
-      el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), ...padSettings(), graphicsSettings(), ...accelerationHint()),
+      el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), soundSettings(), ...padSettings(), graphicsSettings(), ...accelerationHint()),
       el("section", { className: "match plate2" }, this.picker.root),
       el("section", { className: "host plate2" }, part("rules")),
       part("pause", "nav"),
@@ -347,9 +348,9 @@ export class Menu {
 
     // ---- what only the host or the owner of the computer needs
     const fresh = !saved(`${this.opts.game}-help`);
-    this.part("desk", [pause, lobby, self.host, self.owner, canEdit, this.sure, !!this.opts.help, tune.on, fresh, this.page === "host"], () => (pause ? [] : [
+    this.part("desk", [pause, lobby, self.host, self.owner, canEdit, this.sure, !!this.opts.help, !!tune.shown(), fresh, this.page === "host"], () => (pause ? [] : [
       ...(self.owner && !self.host ? [el("button", { className: "candy small", onclick: press(() => act.claim()) }, "Take back host")] : []),
-      el("button", { className: "candy round note" + (tune.on ? "" : " off"), ariaLabel: tune.on ? "Music off" : "Music on", tip: tune.on ? "Music off" : "Music on", onclick: () => { tune.toggle(); menuSounds.press(); } }, icon(EMOTE_ICONS.dance)),
+      el("button", { className: "candy round note" + (tune.shown() ? "" : " off"), ariaLabel: tune.shown() ? "Music off" : "Music on", tip: tune.shown() ? "Music off" : "Music on", onclick: () => { tune.toggle(); menuSounds.press(); } }, icon(EMOTE_ICONS.dance)),
       ...(this.opts.help ? [el("button", { className: "candy round ask" + (fresh ? " fresh" : ""), ariaLabel: "How to play", tip: { name: "How to play", text: GAMES[this.opts.game].about }, onclick: press(() => { save(`${this.opts.game}-help`, "seen"); this.opts.help!(); }) }, "?", ...(fresh ? [el("span", {}, "New? Look here")] : []))] : []),
       ...(canEdit ? [el("button", { className: "candy round cog" + (this.page === "host" ? " on" : ""), ariaLabel: "For the host", tip: { name: "For the host", text: "Change the bots and rules for everyone." }, onclick: press(() => this.turn("host")) }, icon(GEAR))] : [])]));
 

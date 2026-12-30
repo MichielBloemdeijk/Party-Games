@@ -1,0 +1,104 @@
+/* Dashboard buttons always say what the key does, even on a second job. */
+#gh .gh-act.known { translate: 0 0; }
+#gh .gh-act.known .hint { opacity: 1; transform: none; }
+#gh .gh-act.known .round { scale: 1; }
+.hs-car { pointer-events: auto; appearance: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.hs-car:is(:focus-visible,[aria-expanded=true])::before { outline: 3px solid #ffd34d; }
+.hs-car kbd { font: 800 15px/1.1 var(--title); background: #d7e3ff; border-radius: 4px; color: #141d4e; padding: 1px 5px 3px; box-shadow: inset 0 -2px #aab9e1; }
+.hs-car:not(.me) kbd, body.touch .hs-car kbd { font: 900 20px/1 var(--title); color: inherit; background: none; box-shadow: none; padding: 0; }
+.hs-car.me kbd { color: #141d4e; }
+.hs-over.duo i.taken::before { display: none; }
+
+.hs-ride, .hs-trunk {
+  --band: #60d9ff;
+  position: absolute;
+  border: 3px solid #0b1030;
+  border-radius: 15px;
+  color: #fff;
+  background: #182253f5;
+  box-shadow: 0 4px 0 #080b24aa, inset 0 0 0 2px var(--band);
+  padding: 11px 16px 13px;
+  font: 750 clamp(14px, 1.95vmin, 21px)/1.2 var(--title);
+  z-index: 3;
+}
+.hs-ride[hidden], .hs-trunk[hidden], .hs-ride .meter[hidden] { display: none; }
+.hs-ride { left: 50%; translate: -50% 0; top: calc(var(--safe-t) + max(50px, 60 * var(--u))); width: min(94vw, clamp(300px, 44vmin, 490px)); }
+.hs-ride > div:first-child, .hs-trunk header, .hs-trunk .items div { display: flex; justify-content: space-between; align-items: center; gap: .55em; }
+.hs-ride b, .hs-trunk header b { color: #ffd34d; font: 400 1.45em/1.16 var(--fat); text-transform: uppercase; }
+.hs-ride b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hs-ride small { color: var(--band); font: 900 .92em/1.1 var(--title); flex: none; }
+.hs-ride span { display: block; margin-top: .22em; overflow-wrap: anywhere; }
+.hs-ride .meter { background: #070e30; margin-top: .5em; border-radius: 9px; overflow: hidden; }
+.hs-ride .meter i { display: block; height: .48em; border-radius: inherit; background: #80ffab; }
+.hs-ride.danger { --band: #ff8478; }
+.hs-ride.danger .meter i { background: var(--band); }
+.hs-trunk { --band: var(--paint); width: min(93vw, 320px); right: var(--safe-r); top: calc(var(--safe-t) + max(56px, 70 * var(--u))); pointer-events: auto; z-index: 6; max-height: 55vh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+.hs-trunk button { color: white; font: 800 24px/1 var(--title); cursor: pointer; background: #445599; border: 0; height: 36px; width: 36px; border-radius: 50%; }
+.hs-trunk p { color: #c9defe; margin: .25em 0 .45em; overflow-wrap: anywhere; white-space: pre-line; }
+.hs-trunk .items div { border-top: 1px solid #ffffff2b; padding: .23em 0; }
+.hs-trunk .items b { color: #80ffab; }
+.hs-trunk small { display: block; font-size: .96em; }
+.hs-left.duo h2 .to { display: block; font-size: .43em; margin-top: .32em; line-height: 1.1; color: #ffd34d; }
+.hs-tally:not([hidden]) { max-width: 96vw; bottom: max(14px, env(safe-area-inset-bottom)); }
+.hs-crew { max-width: calc(96vw / var(--n) - 16 * var(--u)); }
+.hs-one { min-width: 0; grid-template-columns: auto minmax(0, 1fr) auto; }
+.hs-slip { position: absolute; bottom: calc(100% + 10px); left: 50%; translate: -50% 0; width: max-content; max-width: 94vw; border: 3px solid #0b1030; padding: .4em .8em; border-radius: .75em; font: 900 clamp(14px, 2.4vmin, 27px)/1.25 var(--title); background: #17285a; color: white; text-align: center; }
+.hs-slip b { color: #ffd34d; margin-right: .55em; }
+
+#help li .hs-three b { color: var(--i); }
+#help li:has(> .hs-three), #help li:has(> details) { margin-left: 0; }
+@media (max-width: 480px) {
+  body.touch #help#help .turn { gap: 4px; }
+  body.touch #help#help .turn button { width: 12px; height: 12px; border-width: 2px; }
+  body.touch #help#help .foot { gap: 6px; padding-inline: 10px; }
+  body.touch #help#help :is(.next, .close) { min-width: 76px; min-height: 44px; padding-inline: 8px; font-size: 16px; }
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  #hud .hs-cars { gap: 3px; }
+  #hud .hs-car { padding: 0 7px; height: 26px; gap: 3px; }
+  #hud .hs-car.me { height: 37px; }
+  #hud .hs-car .seats { display: none; }
+  #hud .hs-car.me b { font-size: 19px; }
+  #hud .hs-car.me > .gh-sign { font-size: 22px; }
+  #hud:has(.hs-ride:not([hidden])) .hs-car:not(.me) { display: none; }
+  .hs-ride { font-size: 14px; padding: 8px 13px 10px; top: calc(var(--safe-t) + 55px); }
+  .hs-trunk { top: calc(var(--safe-t) + 50px); max-height: 44vh; }
+  .hs-tally .hs-crew { max-width: 100%; }
+  .hs-left.duo h2 .to { font-size: .36em; max-width: 90vw; }
+}
+body.touch #practice[data-shape="tall"] .ready { width: min(168px, 42vw); }
+#touch .stick[hidden] { display: none; }
+@media (max-height: 520px) {
+  #hud .hs-ride { width: min(46vw, 330px); top: calc(var(--safe-t) + 43px); font-size: 13px; padding: 7px 12px 9px; }
+  #hud .hs-ride b { font-size: 1.27em; }
+  #hud .hs-car .seats { display: none; }
+  #hud .hs-car { padding-inline: 6px; height: 26px; gap: 4px; }
+  #hud .hs-car.me { height: 36px; }
+  #hud .hs-car.me b { font-size: 20px; }
+  #hud .hs-car.me > .gh-sign { font-size: 24px; }
+  .hs-trunk { max-height: 68vh; }
+  .hs-left.duo h2 .to { font-size: .31em; }
+}
+/* Replace the initial alarm banner as soon as the player is at a door. */
+#hud:has(.hs-ride.alarm:not([hidden])) #gh .gh-calls { visibility: hidden; }
+#hud:has(.hs-ride:not([hidden])) #gh .gh-clock.last { scale: 1.24; }
+.hs-crew .head { gap: .28em; }
+.hs-crew .head span { min-width: 0; line-height: 1; text-align: center; }
+@media (max-width: 960px) {
+  .hs-tally:has(.hs-crew:nth-child(3)) .head .gh-sign { display: none; }
+  .hs-tally:has(.hs-crew:nth-child(3)) .head b { font-size: clamp(16px, 3vw, 23px); }
+  .hs-tally:has(.hs-crew:nth-child(3)) .head span { font-size: 13px; }
+  .hs-tally:has(.hs-crew:nth-child(3)) .hs-one > div b { font-size: 15px; }
+}
+/* A portrait tablet has room for two columns of crews, and full player names. */
+@media (orientation: portrait) and (min-width: 701px) {
+  #hud .hs-car .seats { display: none; }
+  .hs-tally:has(.hs-crew:nth-child(3)) { width: 92vw; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .hs-tally:has(.hs-crew:nth-child(3)) .hs-crew { width: 100%; max-width: 100%; padding: 6px 12px 10px; }
+}
+@media (orientation: landscape) and (max-width: 780px) {
+  .hs-tally:has(.hs-crew:nth-child(4)) .hs-crew { padding-inline: 8px; }
+  .hs-tally:has(.hs-crew:nth-child(4)) .hs-one { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 4px; font-size: 13px; }
+  .hs-tally:has(.hs-crew:nth-child(4)) .hs-one .pic { display: none; }
+  .hs-tally:has(.hs-crew:nth-child(4)) .hs-one small { font-size: 10px; }
+}

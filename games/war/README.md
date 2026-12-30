@@ -34,7 +34,7 @@ Everything works by touch and with a mouse. Tap a planet to read about it, and t
 
 Every empire has its own colour and its own emblem: on its land, at its name, on its fleets and in every list. The map always shows who owns what, also while the war waits for somebody.
 
-The map plays a short tune when you pick destinations. Other players’ choices answer it. The tune comes back faster just before the bell and stops just before the reveal. Tap **Music on** in your menu to turn it off on this device. You still hear the bell and the game sounds.
+The map plays a short tune when you pick destinations. Other players’ choices answer it. The tune comes back faster just before the bell and stops just before the reveal. Tap **Map music on** in your menu to turn only this tune off on this device. The Music slider there is for all music. You still hear the bell and the game sounds.
 
 - **Start:** pick a length under Mode, and Solo or In pairs under Level. In pairs, pick each other in the menu. If your partner is a bot, you give the orders to your shared fleets. Bots fill up the war. In Breach every side gets its own clan with up to four sides, and with more you are at least in the same clan as your partner. With resources on, bot empires favour battles, diplomacy, building or science. They try to avoid fights that even first place would lose.
 - **It is saved after every step.** Close it whenever you like, also in the middle of a turn. Whoever opens the page later has their own planets back, on any device with the same code. Whoever plays another game sees a yellow strip while the war waits for them.

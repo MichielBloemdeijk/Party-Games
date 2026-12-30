@@ -1,5 +1,5 @@
 import { openAudio, speaker, unlockAudio, volume } from "./audio.ts";
-import { save, saved } from "./player.ts";
+import { heard, musicOn, onLevels, switchMusic } from "./levels.ts";
 
 // Everything you hear in the title, the menu and the lobby: soft wood, air, paint, and a tune that everybody dances to.
 
@@ -71,7 +71,9 @@ const MELODY = [
 ];
 /** The music of the menus. Everything that dances follows `beat`. */
 export const tune = {
-  on: saved("tune") !== "off", loud: 0, want: 0, start: 0, next: 0, timer: 0,
+  get on(): boolean { return musicOn(); },
+  set on(on: boolean) { switchMusic(on); },
+  loud: 0, want: 0, start: 0, next: 0, timer: 0,
   bpm: 112, mix: null as GainNode | null,
   beat(): number | null {
     const now = this.mix?.context.currentTime ?? 0;
@@ -91,15 +93,19 @@ export const tune = {
     this.timer = this.want = 0;
     this.fade(0.055);
   },
+  /** How loud the music is for you, from 0 to 1: nothing while the switch is off. The switch and the slider both show this. */
+  shown(): number { return heard("music"); },
+  /** The switch, for all music. It is on again at the level from before. */
   toggle(): boolean {
-    this.on = !this.on;
-    save("tune", this.on ? "on" : "off");
-    if (this.on && this.want) this.play(this.want);
-    if (!this.on) { clearInterval(this.timer); this.timer = 0; this.fade(0.012); }
-    return this.on;
+    return (this.on = !this.shown());
+  },
+  /** The switch can also change with the slider, in another tab, or in a round in a frame. */
+  follow(): void {
+    if (this.on) { if (this.want) this.play(this.want); }
+    else if (this.timer) { clearInterval(this.timer); this.timer = 0; this.fade(0.012); }
   },
   step(): void {
-    const s = out();
+    const s = volume.value > 0 ? speaker(0, "music") : null;
     if (!s || document.hidden || !this.on || !this.want) { this.fade(0.012); return; }
     const { c } = s, half = 30 / this.bpm;
     if (!this.mix) {
@@ -142,3 +148,4 @@ export const tune = {
   },
 };
 document.addEventListener("visibilitychange", () => { if (document.hidden) tune.fade(0.012); });
+onLevels(() => tune.follow());

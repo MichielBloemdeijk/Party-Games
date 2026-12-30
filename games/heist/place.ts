@@ -57,13 +57,17 @@ export interface Sizes { long: number; wide: number; people: number; value: numb
 /** A new building. The same numbers always give the same one, so the pages build it again by themselves. */
 export function buildPlace(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) => Sizes | undefined): Place {
   let best: Place | null = null, least = Infinity;
+  const shared = parseLoot(level.loot).some((kind) => sizes(kind)?.people === 2);
   // Every crew should be about as close to the loot.
   for (let n = 0; n < 14; n++) {
     const p = draw(level, rng, crews, sizes);
-    // And there has to be something to take without opening a lock.
     const shut = new Set(p.doors.filter((d) => d.kind !== DOOR.OPEN).flatMap((d) => [d.y * p.w + d.x, (d.flat ? d.y : d.y + 1) * p.w + (d.flat ? d.x + 1 : d.x)]));
-    const poor = p.cars.some((c) => { const f = flood(p, nodeOf(p, dock(c)), (x, y) => shut.has(Math.floor(y) * p.w + Math.floor(x))); return p.items.filter((i) => f[nodeOf(p, i)] < 9999).length < 4; }), seen = p.doors.every((d) => d.kind !== DOOR.VAULT || (d.flat && p.rooms[d.rooms[0]].vault));
+    // Every car connects to the same pavement. Check the first trips with all locks shut.
+    const path = flood(p, nodeOf(p, dock(p.cars[0])), (x, y) => shut.has(Math.floor(y) * p.w + Math.floor(x)));
+    const easy = p.items.filter((i) => path[nodeOf(p, i)] < 9999);
+    const poor = easy.length < 4 || (shared && !easy.some((i) => !i.prize && sizes(i.kind)?.people === 2));
     // The door of the vault should face the camera, because everybody wants to see it open.
+    const seen = p.doors.every((d) => d.kind !== DOOR.VAULT || (d.flat && p.rooms[d.rooms[0]].vault));
     const off = unfair(p, sizes) + (poor ? 2 : 0) + (seen ? 0 : 0.6);
     if (off < least) { least = off; best = p; }
     if (least < 0.12) break;
@@ -73,10 +77,11 @@ export function buildPlace(level: LevelDef, rng: Rng, crews: number, sizes: (kin
 
 /** How much closer the luckiest crew is to the loot, as a part of the way. */
 export function unfair(p: Place, sizes: (kind: string) => Sizes | undefined): number {
-  if (p.cars.length < 2) return 0;
-  const far = p.cars.map((c) => { const f = flood(p, nodeOf(p, dock(c))); return p.items.reduce((a, i) => a + f[nodeOf(p, i)] / Math.max(1, sizes(i.kind)?.people ?? 1), 0); });
+  if (p.cars.length < 2 || !p.items.length) return 0;
+  const paths = p.cars.map((c) => flood(p, nodeOf(p, dock(c))));
+  const far = paths.map((f) => p.items.reduce((a, i) => a + f[nodeOf(p, i)] / Math.max(1, sizes(i.kind)?.people ?? 1), 0));
   // Nobody should have the big prize next to the car.
-  const star = p.items.find((i) => i.prize), way = star ? p.cars.map((c) => flood(p, nodeOf(p, dock(c)))[nodeOf(p, star)]) : [1];
+  const star = p.items.find((i) => i.prize), way = star ? paths.map((f) => f[nodeOf(p, star)]) : [1];
   return Math.max(...far) / Math.min(...far) - 1 + Math.max(0, 0.75 - Math.min(...way) / Math.max(...way)) * 1.5;
 }
 
@@ -90,10 +95,12 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
 
   // Rooms: cut the largest one in two, until there are enough.
   const SMALL = 5, rooms: Room[] = [{ x: OUTSIDE + 1, y: OUTSIDE + 1, w: bw - 2, h: bh - 2, vault: false }], want = Math.round(level.rooms * (crews > 2 ? grow * grow : 1));
+  // In a packed building like the hotel, make rows of matching rooms instead of long galleries.
+  const suites = want >= Math.round(rooms[0].w * rooms[0].h / (SMALL + 1) ** 2);
   while (rooms.length < want) {
     const order = rooms.filter((r) => Math.max(r.w, r.h) >= SMALL * 2 + 1).sort((a, b) => b.w * b.h - a.w * a.h), r = order[rng() < 0.75 ? 0 : Math.min(1, order.length - 1)];
     if (!r) break;
-    const tall = r.h > r.w || (r.h === r.w && rng() < 0.5), size = tall ? r.h : r.w, at = int(rng, SMALL, size - SMALL - 1);
+    const tall = r.h > r.w || (r.h === r.w && rng() < 0.5), size = tall ? r.h : r.w, at = suites ? Math.floor((size - 1) / 2) : int(rng, SMALL, size - SMALL - 1);
     if (tall) { for (let x = r.x; x < r.x + r.w; x++) set(x, r.y + at, CELL.WALL); rooms.push({ x: r.x, y: r.y + at + 1, w: r.w, h: r.h - at - 1, vault: false }); r.h = at; }
     else { for (let y = r.y; y < r.y + r.h; y++) set(r.x + at, y, CELL.WALL); rooms.push({ x: r.x + at + 1, y: r.y, w: r.w - at - 1, h: r.h, vault: false }); r.w = at; }
   }
@@ -115,42 +122,67 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   // Its door is in the wall at the bottom, because that is the one that everybody can see well.
   const front = (i: number) => could.filter((d) => d.flat && d.rooms[0] === i);
   for (const i of rooms.map((_, i) => i).sort((a, b) => Math.min(1, front(b).length) - Math.min(1, front(a).length) || Number(inner(rooms[b])) - Number(inner(rooms[a])) || rooms[a].w * rooms[a].h - rooms[b].w * rooms[b].h)) {
-    if (!could.some((d) => d.rooms.includes(i))) continue;
+    // A vault must not take up a whole side of the building and leave a car without an entrance.
+    if (!could.some((d) => d.rooms.includes(i)) || (rooms.length > 3 && (rooms[i].w === bw - 2 || rooms[i].h === bh - 2))) continue;
     tree = linked(i);
     if (tree) { vault = i; break; }
   }
   if (!tree) tree = linked(-1)!;
   const doors = [...tree];
-  for (const d of could) if (!doors.includes(d) && !d.rooms.includes(vault) && rng() < 0.5) doors.push(d);
-  for (const d of doors) if (rng() < level.locks) d.kind = DOOR.LOCKED;
+  // Keep the side passages. A locked shortcut can be worth opening on the way back.
+  for (const d of could) if (!doors.includes(d) && !d.rooms.includes(vault)) doors.push(d);
   if (vault >= 0) { rooms[vault].vault = true; const best = front(vault); doors.push({ ...some(rng, best.length ? best : could.filter((d) => d.rooms.includes(vault))), kind: DOOR.VAULT }); }
 
-  // Cars: each on another side of the building, with a way in across from it.
+  // Park in line with a wide entrance. Prefer a different room for every crew.
   const sides = crews === 1 ? [int(rng, 0, 3)] : crews === 2 ? (rng() < 0.5 ? [0, 2] : [1, 3]) : shuffle(rng, [0, 1, 2, 3]).slice(0, crews), cars: Parking[] = [];
+  const entries: number[] = [];
   const wayIn = (side: number, kind: number): Spot | null => {
-    const edge = rooms.map((r, i) => ({ r, i })).filter(({ r }) => !r.vault && (side === 0 ? r.y === OUTSIDE + 1 : side === 1 ? r.x + r.w === w - OUTSIDE - 1 : side === 2 ? r.y + r.h === h - OUTSIDE - 1 : r.x === OUTSIDE + 1)), { r, i } = edge.length ? some(rng, edge) : { r: null, i: 0 };
-    if (!r) return null;
-    const flat = side % 2 === 0, d: Door = { x: flat ? int(rng, r.x + 1, r.x + r.w - 3) : side === 1 ? w - OUTSIDE - 1 : OUTSIDE, y: flat ? (side === 0 ? OUTSIDE : h - OUTSIDE - 1) : int(rng, r.y + 1, r.y + r.h - 3), flat, kind, rooms: [i, -1] };
-    if (doors.some((o) => o.flat === flat && (flat ? o.y === d.y && Math.abs(o.x - d.x) < 4 : o.x === d.x && Math.abs(o.y - d.y) < 4))) return null;
-    doors.push(d);
-    return flat ? { x: d.x + 1, y: d.y } : { x: d.x, y: d.y + 1 };
+    const flat = side % 2 === 0;
+    const edge = rooms.map((r, i) => ({ r, i })).filter(({ r }) => !r.vault && (
+      side === 0 ? r.y === OUTSIDE + 1 : side === 1 ? r.x + r.w === w - OUTSIDE - 1 :
+      side === 2 ? r.y + r.h === h - OUTSIDE - 1 : r.x === OUTSIDE + 1));
+    for (const { r, i } of shuffle(rng, edge).sort((a, b) => Number(entries.includes(a.i)) - Number(entries.includes(b.i)))) {
+      const d: Door = {
+        x: flat ? int(rng, r.x + 1, r.x + r.w - 3) : side === 1 ? w - OUTSIDE - 1 : OUTSIDE,
+        y: flat ? (side === 0 ? OUTSIDE : h - OUTSIDE - 1) : int(rng, r.y + 1, r.y + r.h - 3),
+        flat, kind, rooms: [i, -1],
+      };
+      if (doors.some((o) => o.flat === flat && (flat ? o.y === d.y && Math.abs(o.x - d.x) < 4 : o.x === d.x && Math.abs(o.y - d.y) < 4))) continue;
+      doors.push(d);
+      if (kind === DOOR.OPEN) entries.push(i);
+      return flat ? { x: d.x + 1, y: d.y } : { x: d.x, y: d.y + 1 };
+    }
+    return null;
   };
   for (const side of sides) {
-    let at: Spot | null = null;
-    for (let n = 0; n < 9 && !at; n++) at = wayIn(side, DOOR.OPEN);
-    at ??= { x: Math.floor(w / 2), y: Math.floor(h / 2) };
-    const x = Math.max(12, Math.min(w - 12, at.x + int(rng, -3, 3))), y = Math.max(11, Math.min(h - 11, at.y + int(rng, -2, 2)));
+    const { x, y } = wayIn(side, DOOR.OPEN) ?? { x: Math.floor(w / 2), y: Math.floor(h / 2) };
     const spot = [{ x, y: LANE, a: 0 }, { x: w - LANE, y, a: Math.PI / 2 }, { x, y: h - LANE, a: Math.PI }, { x: LANE, y, a: -Math.PI / 2 }][side];
     cars.push({ ...spot, side, s: along({ w, h }, spot.x, spot.y) });
   }
-  // Somebody left a window open.
-  for (let n = 0; n < 1 + (crews > 2 ? 1 : 0); n++) wayIn(int(rng, 0, 3), rng() < 0.5 ? DOOR.LOCKED : DOOR.OPEN);
+  const lobbies = new Set(entries.map((i) => rooms[i]));
+  // With only one car there is still a second exit to shake off a guard.
+  if (crews === 1) {
+    for (const turn of [2, 1, 3]) if (wayIn((sides[0] + turn) % 4, DOOR.OPEN)) break;
+  } else for (let n = 0; n < (crews > 2 ? 2 : 1); n++) wayIn(int(rng, 0, 3), rng() < level.locks ? DOOR.LOCKED : DOOR.OPEN);
+
+  // Keep the paths between the entrances open. Locks guard side rooms and shortcuts.
+  const links = doors.filter((d) => d.rooms[1] >= 0 && d.kind === DOOR.OPEN);
+  const route = throughDoors(links, entries);
+  const optional = shuffle(rng, links.filter((d) => !route.has(d) || level.locks >= 1));
+  for (const d of optional.slice(0, Math.round(links.length * level.locks))) d.kind = DOOR.LOCKED;
   for (const d of doors) { set(d.x, d.y, CELL.FLOOR); if (d.flat) set(d.x + 1, d.y, CELL.FLOOR); else set(d.x, d.y + 1, CELL.FLOOR); }
 
+  // A clear first delivery from just inside the entrance straight back to the car.
+  const depth = OUTSIDE + 3;
+  const lanes = cars.map((c) => c.side % 2 === 0
+    ? { x: c.x, y: c.side === 0 ? depth : h - depth }
+    : { x: c.side === 3 ? depth : w - depth, y: c.y });
+  const aisle = (x: number, y: number) => lanes.some((l) => Math.abs(l.x - x) < 1 && Math.abs(l.y - y) < 1);
   const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, stage: null, islands: [], bins: [] };
   // The prize stands in the middle of a large room, about as far from every car, with nothing else around it.
   const worth = (r: Room) => { const far = cars.map((c) => Math.hypot(c.x - r.x - r.w / 2, c.y - r.y - r.h / 2)); return Math.min(r.w, r.h, 9) * 9 + r.w * r.h - (Math.min(r.w, r.h) < 6 ? 40 : 0) - (Math.max(...far) - Math.min(...far)) * 4; };
-  const hall = level.guarded && vault >= 0 ? rooms[vault] : rooms.filter((r) => !r.vault).sort((a, b) => worth(b) - worth(a))[0], prized = !!sizes(level.prize);
+  const open = rooms.filter((r) => !r.vault), innerHalls = open.filter((r) => !lobbies.has(r));
+  const hall = level.guarded && vault >= 0 ? rooms[vault] : [...(innerHalls.length ? innerHalls : open)].sort((a, b) => worth(b) - worth(a))[0], prized = !!sizes(level.prize);
   if (prized) place.stage = { x: Math.round(hall.x + hall.w / 2), y: Math.round(hall.y + hall.h / 2) };
   const byDoor = (x: number, y: number, far: number) => doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y) < far);
   // Something to hide behind, most of it along the walls, as in a real room. It never makes a way narrower than two squares.
@@ -159,7 +191,7 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
     if (r.vault || (place.stage && r === hall) || Math.min(r.w, r.h) < 6) continue;
     const long = Math.max(r.w, r.h) >= 7 ? 3 : 2, w_ = r.w >= r.h ? long : 2, h_ = r.w >= r.h ? 2 : long, x0 = r.x + Math.round((r.w - w_) / 2), y0 = r.y + Math.round((r.h - h_) / 2);
     let fits = true;
-    for (let y = y0; y < y0 + h_; y++) for (let x = x0; x < x0 + w_; x++) if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.3)) fits = false;
+    for (let y = y0; y < y0 + h_; y++) for (let x = x0; x < x0 + w_; x++) if (cells[y * w + x] !== CELL.FLOOR || aisle(x + 0.5, y + 0.5) || byDoor(x + 0.5, y + 0.5, 2.3)) fits = false;
     if (!fits) continue;
     for (let y = y0; y < y0 + h_; y++) for (let x = x0; x < x0 + w_; x++) set(x, y, CELL.LOW);
     if (roomy(place, r)) place.islands.push({ x: x0, y: y0, w: w_, h: h_ }); else for (let y = y0; y < y0 + h_; y++) for (let x = x0; x < x0 + w_; x++) set(x, y, CELL.FLOOR);
@@ -169,18 +201,22 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
     let x = int(rng, r.x, r.x + r.w - 1), y = int(rng, r.y, r.y + r.h - 1);
     if (n > r.w * r.h / 3) { const k = int(rng, 0, 4); if (k < 2) y = r.y; else if (k === 2) y = r.y + r.h - 1; else if (k === 3) x = r.x; else x = r.x + r.w - 1; }
     const back = y === r.y, wall = x === r.x || back || x === r.x + r.w - 1 || y === r.y + r.h - 1;
-    if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.6) || (place.stage && r === hall && Math.hypot(place.stage.x - x - 0.5, place.stage.y - y - 0.5) < (r.vault ? 1.9 : 2.7)) || (!wall && mid <= 0)) continue;
+    if (cells[y * w + x] !== CELL.FLOOR || aisle(x + 0.5, y + 0.5) || byDoor(x + 0.5, y + 0.5, 2.6) || (place.stage && r === hall && Math.hypot(place.stage.x - x - 0.5, place.stage.y - y - 0.5) < (r.vault ? 1.9 : 2.7)) || (!wall && mid <= 0)) continue;
     set(x, y, !wall || rng() < (back ? 0.4 : 0.8) ? CELL.LOW : CELL.TALL);
     if (!roomy(place, r)) set(x, y, CELL.FLOOR); else { left--; if (!wall) mid--; }
   }
 
   // Loot. Something big goes where it fits.
   const taken: { x: number; y: number; r: number }[] = [];
-  const put = (kind: string, where: Room[]): boolean => {
+  const put = (kind: string, where: Room[], at?: Spot): boolean => {
     const size = sizes(kind);
     if (!size) return false;
-    for (let n = 0; n < 40; n++) {
-      const r = some(rng, where), up = rng() < 0.5, x = int(rng, r.x + 1, r.x + r.w - 1), y = int(rng, r.y + 1, r.y + r.h - 1), dx = (up ? size.wide : size.long) / 2, dy = (up ? size.long : size.wide) / 2, big = Math.max(dx, dy);
+    for (let n = 0; n < (at ? 1 : 40); n++) {
+      const r = some(rng, where), up = rng() < 0.5;
+      const x = at?.x ?? int(rng, r.x + 1, r.x + r.w - 1), y = at?.y ?? int(rng, r.y + 1, r.y + r.h - 1);
+      const dx = (up ? size.wide : size.long) / 2, dy = (up ? size.long : size.wide) / 2, big = Math.max(dx, dy);
+      // A heavy piece beside the first pickup can steal the Grab prompt on the way in.
+      if (size.people > 1 && lanes.some((l) => Math.hypot(l.x - x, l.y - y) < big + 2)) continue;
       if (!free(place, x, y) || byDoor(x, y, big + 1.2) || taken.some((t) => Math.hypot(t.x - x, t.y - y) < t.r + big + 0.35)) continue;
       let fits = true;
       for (let yy = Math.floor(y - dy); yy <= Math.floor(y + dy - 0.01); yy++) for (let xx = Math.floor(x - dx); xx <= Math.floor(x + dx - 0.01); xx++) if (cells[yy * w + xx] !== CELL.FLOOR) fits = false;
@@ -191,12 +227,22 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
     }
     return false;
   };
-  const open = rooms.filter((r) => !r.vault), deck: string[] = [];
+  const deck: string[] = [];
   if (place.stage) { const size = sizes(level.prize)!; place.items.push({ kind: level.prize, x: place.stage.x, y: place.stage.y, a: 0, prize: true }); taken.push({ ...place.stage, r: Math.max(size.long, size.wide) / 2 + 0.4 }); }
   if (vault >= 0) for (const kind of parseLoot(level.vault)) put(kind, [rooms[vault]]);
   const heavy = crews + 1, many = place.items.length + heavy + 4 + crews * 3;
   let big = 0;
   const draws = parseLoot(level.loot);
+  // Same offer to every crew. Use the middle value so even the first trip is worth taking.
+  const singles = draws.filter((k) => sizes(k)?.people === 1).sort((a, b) => sizes(a)!.value - sizes(b)!.value);
+  const small = singles[Math.floor(singles.length / 2)];
+  if (small) lanes.forEach(({ x, y }, i) => {
+    const flat = cars[i].side % 2 === 0;
+    for (const n of [0, 1, -1]) if (put(small, open, { x: flat ? x + n : x, y: flat ? y : y + n })) break;
+  });
+  // Put the first shared load in a room reached along the open route.
+  const pairs = draws.filter((k) => sizes(k)?.people === 2), through = [...new Set([...route].flatMap((d) => d.rooms))];
+  if (pairs.length && through.length && put(some(rng, pairs), through.map((i) => rooms[i]))) big++;
   for (let n = 0; n < 90 && place.items.length < many && draws.length; n++) {
     if (!deck.length) deck.push(...shuffle(rng, [...draws]));
     // First enough big things, and small ones after that.
@@ -209,8 +255,13 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   // Guards, cameras, a telephone and the fuse box.
   const middle = (r: Room): Spot => { let at = { x: r.x + 1, y: r.y + 1 }, near = Infinity; for (let y = r.y + 1; y < r.y + r.h; y++) for (let x = r.x + 1; x < r.x + r.w; x++) { const d = Math.hypot(x - r.x - r.w / 2, y - r.y - r.h / 2); if (d < near && free(place, x, y)) { near = d; at = { x, y }; } } return at; };
   const guards = Math.max(level.guards > 0 ? 1 : 0, Math.round(level.guards * (0.4 + crews * 0.3)));
-  for (let n = 0; n < guards; n++) place.rounds.push(shuffle(rng, [...open]).slice(0, Math.min(open.length, 4)).map(middle));
-  for (const r of shuffle(rng, [...open]).slice(0, Math.round(level.cameras * (crews > 2 ? 1.3 : 1)))) {
+  // Give people a clear look at the first job before a patrol reaches the door.
+  const patrol = () => shuffle(rng, [...open]).sort((a, b) => Number(lobbies.has(a)) - Number(lobbies.has(b)));
+  for (let n = 0; n < guards; n++) {
+    const [start, ...rest] = patrol();
+    place.rounds.push([start, ...shuffle(rng, rest).slice(0, 3)].map(middle));
+  }
+  for (const r of patrol().slice(0, Math.round(level.cameras * (crews > 2 ? 1.3 : 1)))) {
     const left = rng() < 0.5, top = rng() < 0.5, x = left ? r.x + 0.25 : r.x + r.w - 0.25, y = top ? r.y + 0.25 : r.y + r.h - 0.25;
     place.cameras.push({ x, y, a: Math.atan2(r.y + r.h / 2 - y, r.x + r.w / 2 - x), phase: rng() * 6 });
   }
@@ -226,7 +277,15 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   for (const r of [...(before === undefined ? [] : [rooms[before]]), ...shuffle(rng, open.filter((r) => r !== rooms[before ?? -1]))]) {
     if (place.lasers.length >= Math.round(level.lasers * (crews > 2 ? 1.3 : 1))) break;
     const tall = r.h > r.w, lines: number[] = [];
-    for (let i = 2; i < (tall ? r.h : r.w) - 2; i++) { let clear = true; for (let k = 0; k < (tall ? r.w : r.h) && clear; k++) { const x = tall ? r.x + k : r.x + i, y = tall ? r.y + i : r.y + k; clear = cells[y * w + x] === CELL.FLOOR && !(place.stage && Math.hypot(place.stage.x - x - 0.5, place.stage.y - y - 0.5) < 2.2); } const x = tall ? r.x - 0.5 : r.x + i + 0.5, y = tall ? r.y + i + 0.5 : r.y - 0.5; if (clear && !byDoor(x, y, 1.6) && !byDoor(tall ? r.x + r.w + 0.5 : x, tall ? y : r.y + r.h + 0.5, 1.6)) lines.push(i); }
+    for (let i = 2; i < (tall ? r.h : r.w) - 2; i++) {
+      let clear = true;
+      for (let k = 0; k < (tall ? r.w : r.h) && clear; k++) {
+        const x = tall ? r.x + k : r.x + i, y = tall ? r.y + i : r.y + k;
+        clear = cells[y * w + x] === CELL.FLOOR && !aisle(x + 0.5, y + 0.5) && !(place.stage && Math.hypot(place.stage.x - x - 0.5, place.stage.y - y - 0.5) < 2.2);
+      }
+      const x = tall ? r.x - 0.5 : r.x + i + 0.5, y = tall ? r.y + i + 0.5 : r.y - 0.5;
+      if (clear && !byDoor(x, y, 1.6) && !byDoor(tall ? r.x + r.w + 0.5 : x, tall ? y : r.y + r.h + 0.5, 1.6)) lines.push(i);
+    }
     if (!lines.length) continue;
     const i = some(rng, lines) + 0.5;
     place.lasers.push({ ...(tall ? { x: r.x, y: r.y + i, x2: r.x + r.w, y2: r.y + i } : { x: r.x + i, y: r.y, x2: r.x + i, y2: r.y + r.h }), phase: Math.round(rng() * 60) / 10 });
@@ -237,6 +296,26 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   // Never right in front of a car that leaves, and mostly on another side than the one before.
   for (let s = 5, side = 1; s < round - 4; s += 7.5 + rng() * 3) if (cars.every((c) => { const d = (((s - c.s) % round) + round) % round; return d > 8 && d < round - 4.5; }) && !corner(place, s)) { if (rng() < 0.7) side = -side; place.bins.push({ s, side }); }
   return place;
+}
+
+/** Connect every unlocked street entrance to the first, using as few doors as possible. */
+function throughDoors(links: Door[], entries: number[]): Set<Door> {
+  const parent = new Map<number, Door>(), visit = entries.slice(0, 1);
+  const other = (d: Door, room: number) => d.rooms[0] === room ? d.rooms[1] : d.rooms[0];
+  for (const room of visit) for (const d of links) {
+    if (!d.rooms.includes(room)) continue;
+    const next = other(d, room);
+    if (next === entries[0] || parent.has(next)) continue;
+    parent.set(next, d);
+    visit.push(next);
+  }
+  const route = new Set<Door>();
+  for (let room of entries) while (parent.has(room)) {
+    const d = parent.get(room)!;
+    route.add(d);
+    room = other(d, room);
+  }
+  return route;
 }
 
 /** Whether every free square of a room still has a way of two squares wide to the rest of it. */

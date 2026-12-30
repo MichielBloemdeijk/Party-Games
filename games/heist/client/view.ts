@@ -11,11 +11,12 @@ import { BLOCK, HALF } from "../getaway.ts";
 import type { Ground } from "../ground.ts";
 import { CAMERA_WIDE, cameraAim, guardSight, laserOn } from "../guards.ts";
 import { DOOR, LANE, onRoad, onWay, wayOut } from "../place.ts";
-import { CHASE, DIZZY, FLY, HELD, LOOK, type Fx, type Guard, type HeistState, type Loot, type Player } from "../schema.ts";
+import { CHASE, DIZZY, FLY, HELD, LOOK, cargoOf, type Car, type Fx, type Guard, type HeistState, type Loot, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { Beam, Cone, Glints, Puffs, Rays, puddle } from "./beams.ts";
 import { Building } from "./building.ts";
 import { BACK, Ride, policeCar, roofLights } from "./cars.ts";
+import { KeyStands } from "./keys.ts";
 import { Finale } from "./finale.ts";
 import { place as light } from "./glow.ts";
 import { filmed } from "./street.ts";
@@ -30,7 +31,7 @@ export interface Spot { x: number; y: number; aim: number }
 interface Actor { hero: Hero; key: string; x: number; y: number; h: number; /** From where it was to where it is now, in a moment. */ ox: number; oy: number; as: string; seat: [number, number]; kick: number; kickSide: number; toss: number; joy: number; aim: number; speed: number; flash: number; hop: number; step: number; cuffs: THREE.Group; cap: THREE.Group }
 interface Thing { l: Loot; obj: THREE.Group; kind: string; x: number; y: number; a: number; h: number; wob: number; speed: number; tilt: number; lean: number }
 interface Watch { hero: Hero; x: number; y: number; a: number; speed: number; cone: Cone; mark: THREE.Sprite; pop: number; mood: number }
-interface Wheels { car: Ride; s: number; side: number; out: number; tilt: number; /** Fades out after every pull, 1 to 0, and on which side of the car they pull. */ jerk: number; way: number; crew: string[]; pile: THREE.Group; things: number; kinds: string[]; falling: { o: THREE.Object3D; h: number; v: number; to: number }[] }
+interface Wheels { car: Ride; s: number; side: number; out: number; tilt: number; /** Fades out after every pull, 1 to 0, and on which side of the car they pull. */ jerk: number; way: number; crew: string[]; pile: THREE.Group; cargo: string; falling: { o: THREE.Object3D; h: number; v: number; to: number }[] }
 interface Cop { obj: THREE.Group; red: THREE.Mesh; blue: THREE.Mesh; x: number; y: number; a: number }
 
 const small = matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) < 600;
@@ -42,6 +43,7 @@ interface Shot { x: number; y: number; zoom: number; tilt: number; yaw: number }
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  private keys?: KeyStands;
   readonly camera = new THREE.PerspectiveCamera(30, 1, 1, 170);
   readonly fx = new Effects(this.scene);
   readonly feel = new Feel();
@@ -130,6 +132,8 @@ export class View {
     if (key === this.made && this.level === JSON.stringify(level)) return;
     this.made = key; this.level = JSON.stringify(level); this.cut = true;
     this.building?.dispose();
+    this.keys?.dispose();
+    this.keys = new KeyStands(this.scene, [...state.cars].map(c => ({ x: c.keyX, y: c.keyY })));
     for (const t of this.things.values()) drop(t.obj);
     for (const w of this.watch) { w.hero.obj.removeFromParent(); w.hero.dispose(); w.cone.free(); w.mark.removeFromParent(); }
     for (const c of this.eyes) c.free();
@@ -154,6 +158,12 @@ export class View {
     const dt = this.feel.step(real) * (state.slow || 1);
     this.now += dt;
     this.build(ground, key, state, content);
+    const owner = state.players.get(me), locked = state.locks.some(n => n > 0);
+    this.keys?.update(this.now, (i) => {
+      const car = state.cars[i];
+      return locked && !!car && car.keyX >= 0 && !car.hasKey && (!owner?.inGame || owner.team === i + 1)
+        && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "plan");
+    });
     const B = this.building!, R = content.world.main, dark = state.dark > 0, live = state.phase === "playing", loud = live && (state.stage === "alarm" || state.stage === "door" || state.stage === "chase"), self = state.players.get(me), mine = self ? this.actors.get(me) : undefined, inside = !!mine && !wide && ground.inside(mine.x, mine.y);
     const near = (v: number, to: number, speed: number) => v + (to - v) * (1 - Math.exp(-dt * speed));
     this.alarm = near(this.alarm, loud ? 1 : 0, 3);
@@ -191,9 +201,41 @@ export class View {
 
   // ---------------------------------------------------------------- everything that moves
 
+  /** Keep existing models and take out the item actually stolen or spilled. The panel lists overflow beyond the 16 visible slots. */
+  private packCar(r: Wheels, car: Car, content: Content): void {
+    r.cargo = car.cargo;
+    const pending = cargoOf(car).flatMap(([kind, count]) => content.loot[kind] ? Array<string>(count).fill(kind) : []);
+    if (pending.length > 16) {
+      pending.sort((a, b) => Number(this.prized(b)) - Number(this.prized(a)));
+      pending.length = 16;
+    }
+    for (const g of [...r.pile.children]) {
+      const match = pending.indexOf(g.userData.kind);
+      if (match < 0) drop(g);
+      else pending.splice(match, 1);
+    }
+    r.falling = r.falling.filter(f => f.o.parent === r.pile);
+    const kept = r.pile.children.length;
+    for (const kind of pending) {
+      const d = content.loot[kind], model = lootModel(d), group = new THREE.Group();
+      model.scale.setScalar(d.people > 1 ? (this.prized(kind) ? 1.45 : 1.05) / Math.max(d.long, d.wide, 1.3) : 0.78);
+      group.userData.kind = kind;
+      group.add(model);
+      r.pile.add(group);
+    }
+    r.pile.children.forEach((g, n) => {
+      const to = BACK.y + 0.05 + Math.floor(n / 4) * 0.36;
+      g.position.set(BACK.x + (n % 2 ? 0.38 : -0.38) + (some(n + 2) - 0.5) * 0.12, to, (Math.floor(n / 2) % 2 ? 0.34 : -0.34) + (some(n) - 0.5) * 0.12);
+      g.rotation.set((some(n + 7) - 0.5) * 0.3, some(n + 4) * 6, (some(n + 8) - 0.5) * 0.3);
+      const falling = r.falling.find(f => f.o === g);
+      if (falling) falling.to = to;
+      else if (n >= kept && !this.cut) { g.position.y = to + 1.6; r.falling.push({ o: g, h: 1.6, v: 2.5, to }); }
+    });
+  }
+
   private drawCars(state: HeistState, content: Content, ground: Ground, dt: number, loud: boolean): void {
     const P = ground.place;
-    while (this.rides.length < state.cars.length) { const n = this.rides.length, c = state.cars[n], car = new Ride(TEAM_COLORS[n + 1], n % 4, c.seats), pile = new THREE.Group(); car.body.add(pile); this.scene.add(car.obj); this.rides.push({ car, s: c.s, side: c.side, out: wayOut(P, P.cars[n]?.s ?? c.s), tilt: 0, jerk: 0, way: 1, crew: [], pile, things: 0, kinds: [], falling: [] }); }
+    while (this.rides.length < state.cars.length) { const n = this.rides.length, c = state.cars[n], car = new Ride(TEAM_COLORS[n + 1], n % 4, c.seats), pile = new THREE.Group(); car.body.add(pile); this.scene.add(car.obj); this.rides.push({ car, s: c.s, side: c.side, out: wayOut(P, P.cars[n]?.s ?? c.s), tilt: 0, jerk: 0, way: 1, crew: [], pile, cargo: "", falling: [] }); }
     this.rides.forEach((r, i) => {
       const c = state.cars[i];
       if (!c) return;
@@ -225,23 +267,14 @@ export class View {
       let lead: Player | null = null; for (const p of state.players.values()) if (p.pulls === i + 1 && p.row === 0) lead = p;
       if (lead && r.car.tug === 0) { const v = (lead.y - at.y) * Math.cos(at.a) - (lead.x - at.x) * Math.sin(at.a); r.way = v >= 0 ? 1 : -1; }
       const now = [...state.players].filter(([, p]) => p.seat === i + 1).map(([id]) => id), n = r.car.seats;
+      if (c.duo && c.driver && r.crew[0] !== c.driver) r.crew = [c.driver, now.find(id => id !== c.driver) ?? ""];
       if (now.length !== r.crew.filter(Boolean).length || now.some((id) => !r.crew.includes(id))) { r.crew = Array.from({ length: n }, (_, q) => (now.includes(r.crew[q]) ? r.crew[q] : "")); for (const id of now) if (!r.crew.includes(id)) { const q = r.crew.indexOf(""); if (q >= 0) r.crew[q] = id; } }
       if (c.who && lead) { const q = r.crew.indexOf(c.who), door = r.way > 0 ? Math.min(n, 3) - 1 : 0; if (q >= 0 && q !== door) { [r.crew[q], r.crew[door]] = [r.crew[door], r.crew[q]]; } }
       r.car.tug = c.who && c.tug > 0 && alarm ? r.way : 0;
       r.car.show((q) => !!r.crew[q], alarm, this.now);
       r.car.step(dt, alarm ? 1 : 0, alarm ? 0.35 + 0.65 * Math.min(1, now.length / n) : state.stage === "door" ? 1 : 0, c.gone ? 1 : 0, r.tilt + (loud ? Math.sin(this.now * 31 + i) * 0.02 : 0) + r.car.tug * c.tug * 0.5);
       o.updateWorldMatrix(true, true);
-      // The more there is in the back, the higher it gets.
-      if (r.things !== c.things) {
-        while (r.pile.children.length > Math.min(c.things, 16)) drop(r.pile.children[r.pile.children.length - 1]);
-        while (r.pile.children.length < Math.min(c.things, 16)) {
-          const n = r.pile.children.length, all = Object.keys(content.loot), kind = r.kinds.shift() ?? all[Math.floor(some(n + i * 7) * all.length)], d = content.loot[kind], m = lootModel(d), s = d.people > 1 ? (this.prized(kind) ? 1.45 : 1.05) / Math.max(d.long, d.wide, 1.3) : 0.78, g = new THREE.Group();
-          m.scale.setScalar(s); g.add(m); const to = BACK.y + 0.05 + Math.floor(n / 4) * 0.36;
-          g.position.set(BACK.x + (n % 2 ? 0.38 : -0.38) + (some(n + 2) - 0.5) * 0.12, to, (Math.floor(n / 2) % 2 ? 0.34 : -0.34) + (some(n) - 0.5) * 0.12); g.rotation.set((some(n + 7) - 0.5) * 0.3, some(n + 4) * 6, (some(n + 8) - 0.5) * 0.3); r.pile.add(g);
-          if (!this.cut) { g.position.y = to + 1.6; r.falling.push({ o: g, h: 1.6, v: 2.5, to }); }
-        }
-        r.things = c.things;
-      }
+      if (r.cargo !== c.cargo) this.packCar(r, c, content);
       r.falling = r.falling.filter((f) => { f.v -= 22 * dt; f.h += f.v * dt; if (f.h < 0) { f.h = 0; if (f.v < -2.5) { r.car.bump(f.v * 0.35); f.v *= -0.35; } else { f.o.position.y = f.to; return false; } } f.o.position.y = f.to + f.h; return true; });
       const cos = Math.cos(at.a), sin = Math.sin(at.a);
       if (c.gone) { if (Math.random() < dt * 40) this.puffs.add(at.x - cos * 2.1, 0.3, at.y - sin * 2.1, { up: 1.3, vx: -cos * 1.4, vz: -sin * 1.4, wide: 1, size: 1.1, life: 0.9, alpha: 0.6 }); if (Math.random() < dt * 20) this.fx.burst(at.x - cos * 1.2, 0.1, at.y - sin * 1.2, 1, "#9fc6e8", { speed: 3, up: 2.4, size: 0.12, life: 0.4 }); }
@@ -462,9 +495,18 @@ export class View {
     switch (f.k) {
       case "bump": { const t = this.things.get(f.id); if (t) t.wob = 1; e.dust(f.x, f.y, 4); e.burst(f.x, 0.6, f.y, 6 + f.n * 10, "#e8dcc4", { speed: 4, size: 0.14 }); e.shake((0.1 + f.n * 0.14) * close); break; }
       case "load": {
-        const kinds = Object.keys(this.kinds), team = Number(f.id) - 1; this.rides[team]?.kinds.push(kinds[f.a] ?? "bag"); this.rides[team]?.car.bump(3);
+        const team = Number(f.id) - 1; this.rides[team]?.car.bump(3);
         e.sparks(f.x, 1, f.y, 8 + Math.min(16, f.n / 2), "#ffd84a", { speed: 4, up: 6 }); e.ring(f.x, f.y, 1.8, "#ffd84a", 0.45); e.glow(f.x, 1, f.y, 1.1, "#ffc83d", 0.3, 0.5); this.glints.add(f.x, 1.2, f.y, 2.6); if (team + 1 === state.players.get(me)?.team) F.punch(Math.min(0.5, 0.12 + f.n / 120)); break;
       }
+      case "master": {
+        if (state.players.get(me)?.team === f.n || !self) {
+          e.sparks(f.x, 1, f.y, 13, "#ffd34d", { speed: 3, up: 5 });
+          e.ring(f.x, f.y, 1.6, "#ffd34d", 0.4);
+        }
+        break;
+      }
+      case "guard": e.ring(f.x, f.y, 2.3, "#65dfff", 0.32); break;
+      case "saved": e.sparks(f.x, 1.2, f.y, 12, "#81ffb6", { speed: 3, up: 4 }); break;
       case "shortcut": if (mine) this.cut = true; e.dust(f.x, f.y, 9); e.ring(f.x, f.y, 1.7, "#ffd34d", 0.45); break;
       case "grab": e.dust(f.x, f.y, 3); break;
       case "drop": e.dust(f.x, f.y, 5); break;
@@ -547,8 +589,6 @@ export class View {
       b.broken += dt; b.obj.children.forEach((c, k) => { const f = b.flies[k]; f.y -= 20 * dt; c.position.x += f.x * dt; c.position.z += f.z * dt; c.position.y = Math.max(0.1, c.position.y + f.y * dt); if (c.position.y > 0.1) c.rotation.z -= f.r * dt; });
     });
   }
-  /** Names of the loot, in the order of the settings. */
-  kinds: Record<string, unknown> = {};
 
   // ---------------------------------------------------------------- camera
 
