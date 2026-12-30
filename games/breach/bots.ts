@@ -111,17 +111,17 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
   const foe = sim.state.players.get(b.foe);
   if (foe?.alive) {
     const dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy);
-    // Nobody runs far after somebody with a bow, who only has to walk back.
+    // Nobody runs after somebody with a bow, who only has to walk back. Going on to the core works better.
     // Whoever is busy with a wall or the core only stops for somebody who is close.
-    const busy = cmd.use && d > (isBuilt(known[next!], "core") ? 1.6 : 2.6), far = d > (foe.bow ? 4 : p.bow ? 3 : 4.5);
+    const busy = cmd.use && d > (isBuilt(known[next!], "core") ? 1.6 : 2.6), far = d > (foe.bow ? 2.5 : p.bow ? 3 : 4.5);
     const keeps = typeOf(sim, p, b.nature) === "archer" && p.bow > 0, hiding = b.hide || (b.hold && d > 3.5);
     if (!busy) {
       // An arrow takes a while to get there, and so does a good shot.
       const ahead = d > 1.4 && p.bow ? sim.bot.lead * d / sim.rules.arrowSpeed : 0;
       cmd.aim = Math.atan2(dy + foe.my * ahead, dx + foe.mx * ahead) + b.miss * Math.min(1, d / 4);
       cmd.use = d < sim.rules.swingReach + 0.2;
-      // A shot slows you down, so whoever runs after somebody with a sword only shoots from afar.
-      if (p.bow && b.shot <= 0 && d > (keeps || hiding ? 1.4 : 3)) { cmd.shoot = true; b.shot = sim.rules.bowTime + 0.02; }
+      // Until a sword gets there. It slows them down, but whoever holds their fire from close by only gets shot.
+      if (p.bow && b.shot <= 0 && d > 1.4) { cmd.shoot = true; b.shot = sim.rules.bowTime + 0.02; }
       const away = keeps && d < 5.5 ? stepBack(sim, p, dx / d, dy / d, d, b.side, known, w) : undefined;
       if (hiding) { /* Get there and stay there. */ }
       else if (away) { cmd.mx = away.x; cmd.my = away.y; if (d < 2.2 && p.dashCd <= 0 && !risky(away.x, away.y, 2.4)) cmd.dash = true; }

@@ -48,7 +48,7 @@ export const SPEC = {
     lastLives: num(3, 0, 9, "How often they still come back after their core broke"),
     respawn: num(4, 0, 60, "Seconds until you are back, as long as your core stands"),
     guard: num(1.5, 0, 20, "Seconds that nobody can hurt you when you are back. It ends as soon as you strike"),
-    coreHealth: num(42, 1, 2000),
+    coreHealth: num(60, 1, 2000),
     crackHeal: num(35, 0, 1000, "Health for the whole clan that breaks off a third of a core"),
     crackLoot: num(3, 0, 200, "How much of everything falls out of the core with every third"),
     koLoot: num(5, 0, 200, "How much wood, stone and iron somebody drops who is knocked out by another clan after the wall fell. So a raid that fails pays for the repairs"),
