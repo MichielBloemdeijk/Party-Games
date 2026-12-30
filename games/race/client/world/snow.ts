@@ -4,6 +4,9 @@ import { LOOKS } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { spot, type Track } from "../../track.ts";
+import { GLITTER, Pines, Puffs, ridged, Soft } from "./frost.ts";
+import { floorOf, roadsOf } from "./green.ts";
+import { dice } from "../../../../core/client/nature.ts";
 import { Kit, kitMaterial, lamplit, rgb, type Paint, type RGB, type V3, type Steps } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper, plain, poly, dot, signs } from "./paper.ts";
@@ -38,6 +41,10 @@ const shore = (x: number, z: number) => Math.hypot((x - LAKE.x) / LAKE.w, (z - L
 /** Mountains: middle, radius and height. */
 const PEAKS: [number, number, number, number][] = [[190, -390, 170, 190], [-20, -330, 120, 120], [400, -330, 130, 150], [-190, -210, 90, 84], [520, -120, 110, 120], [560, 110, 110, 104], [500, 330, 110, 118], [290, 520, 110, 96], [90, 600, 130, 124], [-250, 580, 120, 130], [-360, 330, 110, 104], [-400, 110, 100, 116], [-350, -90, 90, 92]];
 
+/** Where the brake boards and the boards beside the road stand: the banks of snow leave them free. */
+const BRAKES = [[455, -1], [795, -1], [1300, 1], [1440, -1], [2064, -1]] as const;
+const SIGNS = [[396, -1, "yeti"], [430, 1, "nope"], [566, 1, "lift"], [770, 1, "volt"], [900, 1, "snore"], [1290, -1, "socks"], [1470, 1, "fishing"], [1700, 1, "wobble"], [1800, -1, "yeti"], [1905, 1, "moo"], [1960, -1, "flare"], [2030, 1, "snowballs"], [2140, 1, "soup"]] as const;
+
 function shapeOf(t: Track): { land: (x: number, z: number) => number; ground: (x: number, z: number) => number } {
   const p = t.paths[0], at: [number, number, number, number][] = [], under: [number, number, number][] = [], lip = t.jumps[0].s;
   for (let i = 0; i < p.n; i += 2) {
@@ -70,10 +77,11 @@ function peak(k: Kit, rnd: () => number, x: number, y: number, z: number, r: num
   }
 }
 /** A fir with snow on its branches. */
-function fir(k: Kit, rnd: () => number, x: number, y: number, z: number, high = 6 + rnd() * 6, sides = 6): void {
-  k.put(x, y - 0.3, z, rnd() * 6.3); const r = high * 0.27, green = ["#2f7a5c", "#256a55", "#3a8a5f"][Math.floor(rnd() * 3)]; k.round(0, 0, 0, [[high * 0.045, 0], [high * 0.035, high * 0.2]], 4, { color: "#6a4630" });
+function fir(k: Kit, pines: Pines, rnd: () => number, x: number, y: number, z: number, high = 6 + rnd() * 6, sides = 6): void {
+  const turn = rnd() * 6.3; k.put(x, y - 0.3, z, turn); const r = high * 0.27, green = ["#2f7a5c", "#256a55", "#3a8a5f"][Math.floor(rnd() * 3)]; k.round(0, 0, 0, [[high * 0.045, 0], [high * 0.035, high * 0.2]], 4, { color: "#6a4630" });
   // Two layers for a small one, three for a tall one. The white caps are single triangles, because there are hundreds of these.
-  const n = high > 8 ? 3 : 2, cap: Paint = { color: "#f1f6ff", foot: 0.94 }; for (let i = 0; i < n; i++) { const t = i / n, q = r * (1 - t * 0.78), h = high * (0.14 + t * 0.75), l = high * (n > 2 ? 0.4 - i * 0.035 : 0.5 - i * 0.02), up = h + l * 0.42, o = i * 0.5; k.round(0, h, 0, [[q, 0], [q * 0.6, l * 0.42]], sides, { color: green, foot: 0.62 }, { smooth: false, from: o }); for (let j = 0; j < sides; j++) { const a = o + (j / sides) * 6.2832, b = o + ((j + 1) / sides) * 6.2832, R = q * 0.6; k.tri([Math.cos(b) * R, up, Math.sin(b) * R], [Math.cos(a) * R, up, Math.sin(a) * R], [0, h + l, 0], cap); } }
+  const n = high > 8 ? 3 : 2; if (!software) pines.add(x, y - 0.3, z, high, n, turn);
+  const cap: Paint = { color: "#f1f6ff", foot: 0.94 }; for (let i = 0; i < n; i++) { const t = i / n, q = r * (1 - t * 0.78), h = high * (0.14 + t * 0.75), l = high * (n > 2 ? 0.4 - i * 0.035 : 0.5 - i * 0.02), up = h + l * 0.42, o = i * 0.5; k.round(0, h, 0, [[q, 0], [q * 0.6, l * 0.42]], sides, { color: green, foot: 0.62 }, { smooth: false, from: o }); for (let j = 0; j < sides; j++) { const a = o + (j / sides) * 6.2832, b = o + ((j + 1) / sides) * 6.2832, R = q * 0.6; k.tri([Math.cos(b) * R, up, Math.sin(b) * R], [Math.cos(a) * R, up, Math.sin(a) * R], [0, h + l, 0], cap); } }
 }
 /** A wooden house with a thick white roof. It looks towards +z. */
 function chalet(k: Kit, rnd: () => number, x: number, y: number, z: number, turn: number, w: number, d: number, floors = 2): void {
@@ -87,6 +95,66 @@ function chalet(k: Kit, rnd: () => number, x: number, y: number, z: number, turn
   for (const e of [-1, 1]) for (let f = 0; f < floors; f++) for (const v of [-D * 0.45, D * 0.45]) { const h = 1.9 + f * 2.9, a: V3 = [e * (W + 0.05), h, v + 0.55], b: V3 = [e * (W + 0.05), h, v - 0.55], up = (q: V3): V3 => [q[0], h + 1.4, q[2]]; if (e > 0) k.quad(a, b, up(b), up(a), { color: "#ffcf7a", glow: 0.9 }); else k.quad(b, a, up(a), up(b), { color: "#ffcf7a", glow: 0.9 }); }
   if (floors > 1) { k.box(0, 4.2, D + 0.7, w * 0.94, 0.2, 1.4, { color: "#6a4028" }, { under: true }); k.box(0, 4.4, D + 1.35, w * 0.94, 0.8, 0.12, { color: "#c98a54" }); k.box(0, 5.2, D + 1.35, w * 0.96, 0.18, 0.3, { color: "#f3f7ff" }); }
   k.box(W * 0.45, H, -D * 0.4, 1.1, top - H + 1.6, 1.1, { color: "#98a2b8" }); k.box(W * 0.45, top + 1.6, -D * 0.4, 1.4, 0.4, 1.4, { color: "#f3f7ff" });
+}
+/** Smoke or steam that rises from a place and grows. */
+function smoke(puffs: Puffs, at: V3, life: number, size: number): void {
+  for (let i = 0; i < 9; i++) puffs.add(at, [0.25 * Math.sin(i * 2.3), 1.5, 0.25 * Math.cos(i * 1.7)], { life, from: i / 9, size, grow: 3.8, color: "#e6e9f6", alpha: 0.75 });
+}
+/** What makes a house warm: thick rounded snow on its roof, smoke from its chimney and lights along its eaves. The kit still stands where `chalet` put it. */
+function cosy(k: Kit, soft: Soft, puffs: Puffs, w: number, d: number, floors: number): void {
+  const H = 1.4 + floors * 2.9, W = w / 2, D = d / 2, top = H + w * 0.36, X = W + 1.3, Z = D + 1.6, low = H - (1.3 * (top - H)) / W, along = [-1, -0.5, 0, 0.5, 1];
+  soft.roll(along.map((u) => k.world(0, top + 0.55, u * (Z + 0.3))), 1.15, 0.95);
+  for (const e of [-1, 1]) { soft.roll(along.map((u) => k.world(e * (X - 0.25), low + 0.62, u * Z)), 0.6, (i) => 0.62 + 0.16 * (i % 2)); for (let z = -Z + 0.5; z < Z; z += 1.25) k.ball(e * (X + 0.04), low - 0.12 - 0.1 * Math.abs(Math.sin(z * 2.4)), z, 0.14, { color: BULBS[Math.abs(Math.round(z * 0.8)) % 4], glow: 1.6 }, 1.25, 0); }
+  const [cx, cy, cz] = k.world(W * 0.45, top + 2.05, -D * 0.4); soft.dome(cx, cy - 0.05, cz, 0.85 * k.size, 0.45, 7); smoke(puffs, [cx, cy + 0.4, cz], 6, 0.9);
+}
+/** Banks of snow behind the walls, rounded and lumpy, with powder that the wind takes off their tops. */
+function* banks(y: Yard, floor: (x: number, z: number) => number, door: (x: number, z: number) => boolean, soft: Soft, puffs: Puffs): Steps {
+  const p = y.main, L = p.length, rnd = dice(91), road = roadsOf(y.t, 0);
+  for (const side of [-1, 1]) {
+    let line: V3[] = [], high: number[] = [];
+    const end = () => { if (line.length > 2) { const h = high; soft.roll(line, (i) => 0.55 + h[i] * 0.55, (i) => h[i]); } line = []; high = []; };
+    for (let s = 0, n = 0; s < L; s += 3, n++) {
+      if (!(n & 15)) yield;
+      // Inside a corner it stays low, so that you see where the road goes.
+      const bend = Math.atan2(Math.sin(spot(p, s + 18).a - spot(p, s - 6).a), Math.cos(spot(p, s + 18).a - spot(p, s - 6).a)), inside = bend * side > 0.12;
+      // The wall is 1 m high and the land lies below the road: `over` is how high the crest comes above the road.
+      const over = inside ? 1.15 : 2.05 + 0.6 * Math.sin(s * 0.21 + side) * Math.sin(s * 0.057 + 2 * side) + rnd() * 0.2, wide = 1.6 + over * 0.55, lat = side * (y.wall(s, side) + wide + 0.3), q = y.at(s, lat), i = Math.round(s / p.step) % p.n;
+      const ground = floor(q.x, q.z);
+      if (p.hole[i] || SIGNS.some(([at, e]) => e === side && Math.abs(s - at) < 9) || BRAKES.some(([at, e]) => e === side && at - s > 25 && at - s < 100) || (s > CAVE.from - 8 && s < CAVE.to + 8) || door(q.x, q.z) || shore(q.x, q.z) < 1.06 || ground < q.y - 2.2 || ground > q.y + 3 || [0.9 - wide, 0, wide].some((d) => { const w = y.at(s, lat + d); return road(w.x, w.z); }) || y.taken.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 0.5)) { end(); continue; }
+      const base = Math.max(ground, q.y - 1) - 0.05, h = q.y + over - base;
+      line.push([q.x, base, q.z]); high.push(h); if (line.length === 14) { end(); line.push([q.x, base, q.z]); high.push(h); }
+      // Here and there the wind blows the top off a bank.
+      if (n % 9 === (side > 0 ? 0 : 4)) for (let j = 0; j < 14; j++) { const at: V3 = [q.x + (rnd() - 0.5) * 6 * Math.cos(q.turn), base + h * 0.85 + rnd() * 0.3, q.z + (rnd() - 0.5) * 6 * Math.sin(q.turn)]; puffs.add(at, [-Math.sin(q.turn) * side * 0.8 + Math.cos(q.turn) * 2.2, 0.5 + rnd() * 0.9, Math.cos(q.turn) * side * 0.8 + Math.sin(q.turn) * 2.2], { life: 1.6 + rnd(), from: rnd(), size: 0.22 + rnd() * 0.3, grow: 2.6, color: "#ffffff", alpha: 0.75, down: 0.5 }); }
+    }
+    end();
+  }
+}
+/** Two teams behind snow walls, and the balls that fly between them. */
+function fight(y: Yard, floor: (x: number, z: number) => number, puffs: Puffs): void {
+  const rnd = dice(53);
+  for (const [s, side] of [[300, -1], [930, -1], [1345, 1], [1930, 1]] as const) {
+    const lat = side * (y.wall(s, side) + 7), ends = [-6, 6].map((d) => { const q = y.at(s + d, lat); return [q.x, floor(q.x, q.z), q.z] as V3; });
+    if (ends.some(([x, , z]) => y.free(x, z) < 3 || shore(x, z) < 1.05)) continue;
+    ends.forEach(([x, g, z], team) => {
+      const [ox, og, oz] = ends[1 - team];
+      for (let i = 0; i < 4; i++) { const px = x + (rnd() - 0.5) * 3, pz = z + (rnd() - 0.5) * 3; y.people.add(px, floor(px, pz), pz, 1.15 + rnd() * 0.2, { color: team ? "#e8435a" : "#2f7fe0" }); const life = 1.1 + rnd() * 0.5, down = 9; puffs.add([px, g + 1.8, pz], [(ox - px) / life, (og - g) / life + (down * life) / 2, (oz - pz) / life], { life, from: rnd(), size: 0.42, color: "#ffffff", down, solid: true }); }
+    });
+  }
+}
+/** Where people ski beside the road: pieces of road and on which side. */
+const RUNS: [number, number][] = [[205, -1], [372, 1], [520, 1], [960, 1], [1010, -1], [1290, 1], [1890, -1], [2100, -1]];
+/** Skiers who carve from side to side along the road, some of them jumping. */
+function lanes(y: Yard, ground: (x: number, z: number) => number, claim: (x: number, z: number, r: number) => void): void {
+  const at = RUNS.map(([s, side]) => y.at(s, side * (y.wall(s, side) + 9))).filter((q) => y.free(q.x, q.z) > 6 && shore(q.x, q.z) > 1.08);
+  for (const q of at) claim(q.x, q.z, 7);
+  if (!at.length) return;
+  const s = new Kit(y.light, true); s.put(0, 0, 0, 0, 1.35); const suit: Paint = { color: "#ffffff" };
+  for (const e of [-0.24, 0.24]) { s.box(0.15, 0.02, e, 2.1, 0.07, 0.16, { color: "#e8283c" }, { under: true }); s.beam([0, 0.1, e], [0.15, 0.62, e], 0.2, { color: "#1f2a55" }); s.beam([0.1, 1.2, e * 1.8], [0.55, 0.85, e * 2.8], 0.14, suit); s.beam([0.55, 0.9, e * 2.8], [-0.5, 0.15, e * 3.2], 0.05, { color: "#1b2036" }); }
+  s.beam([0.1, 0.6, 0], [0.45, 1.35, 0], 0.52, suit); s.ball(0.55, 1.66, 0, 0.27, { color: "#ffd9b8" }, 1, 1); s.ball(0.53, 1.76, 0, 0.29, suit, 0.75, 1);
+  const N = at.length * 3, list = new THREE.InstancedMesh(s.whole(false).geometry, kitMaterial(), N), o = new THREE.Object3D(), col = new THREE.Color();
+  for (let i = 0; i < N; i++) list.setColorAt(i, col.set(["#ff4a5e", "#ffb000", "#3ad07a", "#3a9cff", "#c45cff"][i % 5]));
+  list.frustumCulled = false; y.extra.push(list);
+  y.moving.push((time) => { for (let i = 0; i < N; i++) { const q = at[i % at.length], g = time * 1.5 + i * 2.1, along = Math.sin(g * 0.42) * 6, across = Math.sin(g) * 2.6, c = Math.cos(q.turn), n = Math.sin(q.turn), x = q.x + c * along - n * across, z = q.z + n * along + c * across, va = Math.cos(g * 0.42) * 2.52, vc = Math.cos(g) * 2.6, jump = Math.max(0, Math.sin(g * 0.84 + 1) - 0.82) * 7; o.position.set(x, ground(x, z) + jump, z); o.rotation.set(Math.sin(g) * 0.3, -Math.atan2(n * va + c * vc, c * va - n * vc), 0, "YXZ"); o.updateMatrix(); list.setMatrixAt(i, o.matrix); } list.instanceMatrix.needsUpdate = true; });
 }
 /** A wooden stall with a striped roof below its snow. It looks towards +z. */
 function booth(k: Kit, x: number, y: number, z: number, turn: number, a: string, b: string, cell: readonly [number, number, number, number]): void {
@@ -110,11 +178,14 @@ function penguin(k: Kit, scarf: string): void {
 function* build(y: Yard, high: (x: number, z: number) => number, land: (x: number, z: number) => number): Steps {
   const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors, M = S(), L = main.length;
   const door = (x: number, z: number) => { for (const s of [CAVE.from, CAVE.to]) { const w = y.at(s, 0), co = Math.cos(w.turn), si = Math.sin(w.turn), a = ((x - w.x) * co + (z - w.z) * si) * (s === CAVE.from ? 1 : -1), b = -(x - w.x) * si + (z - w.z) * co; if (a > -9 && a < 11 && Math.abs(b) < 13) return true; } return false; };
+  const XS = lines(-290, 450, 9, 430), floor_ = floorOf(XS, XS, land);
   const white = rgb("#dfe9f8"), blue = rgb("#b9cdec"), rock = rgb("#74839f"), color = (x: number, _: number, z: number, steep: number): RGB => { const a = ease(0.2, 0.36, steep + 0.05 * Math.sin(x * 0.13 + z * 0.11)), b = 0.5 + 0.5 * Math.sin(x * 0.03 + z * 0.021); return [0, 1, 2].map((i) => (white[i] + (blue[i] - white[i]) * b * 0.45) * (1 - a) + rock[i] * a) as unknown as RGB; };
-  yield; const floor = yield* landOf({ xs: lines(-290, 450, 9, 430), zs: lines(-290, 450, 9, 430), high: land, hole: door, color, style: 1, light: y.light }); for (const m of floor) m.material = snowy(); y.extra.push(...floor);
+  yield; const floor = yield* landOf({ xs: XS, zs: XS, high: land, hole: door, color, style: 1, light: y.light }); for (const m of floor) m.material = snowy(); y.extra.push(...floor);
   yield; y.extra.push(lake());
-  for (const [x, z, r, h] of PEAKS) { yield; peak(k, rnd, x, 4, z, r, h, 14); }
-  const far = new Kit(y.light, true); far.put(0, 0, 0); for (let i = 0; i < 20; i++) { const a = (i / 20) * 6.283 + rnd() * 0.14, d = 700 + rnd() * 160; peak(far, rnd, 70 + Math.cos(a) * d, -10, 90 + Math.sin(a) * d, 120 + rnd() * 60, 130 + rnd() * 130, 9); } y.extra.push(...far.meshes(false));
+  // The same numbers are taken from the dice on Low and on Max, so that everything after it stands in the same place.
+  const mountain = (kit: Kit, x: number, y_: number, z: number, r: number, h: number, sides: number, fine: number) => { if (software) return peak(kit, rnd, x, y_, z, r, h, sides); const seed = Math.floor(rnd() * 1e6); for (let i = 0; i < 5 * sides; i++) rnd(); ridged(kit, seed, x, y_, z, r, h, fine); };
+  for (const [x, z, r, h] of PEAKS) { yield; mountain(k, x, 4, z, r, h, 14, 28); }
+  const far = new Kit(y.light, true); far.put(0, 0, 0); for (let i = 0; i < 20; i++) { const a = (i / 20) * 6.283 + rnd() * 0.14, d = 700 + rnd() * 160; mountain(far, 70 + Math.cos(a) * d, -10, 90 + Math.sin(a) * d, 120 + rnd() * 60, 130 + rnd() * 130, 9, 16); } y.extra.push(...far.meshes(false));
 
   const taken: [number, number, number][] = [], bare = (x: number, z: number) => PEAKS.every(([a, b, q]) => Math.hypot(a - x, b - z) > q * 1.2), ok = (x: number, z: number, r: number) => y.free(x, z) > r + 1 && !door(x, z) && taken.every(([a, b, q]) => Math.hypot(a - x, b - z) > r + q) && y.taken.every((q) => Math.hypot(q.x - x, q.z - z) > r + q.r + 1.5), claim = (x: number, z: number, r: number) => { taken.push([x, z, r]); };
   for (const [x, z] of LIFT) claim(x, z, 3);
@@ -123,7 +194,9 @@ function* build(y: Yard, high: (x: number, z: number) => number, land: (x: numbe
   yield; for (const side of [-1, 1]) { y.stand(1108, side, 48, { rows: 10, roof: side > 0 ? "#ffc93d" : "#e8435a", color: "#4a6496", off: 3 }); yield; } for (const [s, col] of [[1158, "#2f7fe0"], [1188, "#ffc93d"], [1218, "#e8435a"]] as const) { yield; y.stand(s, -1, 24, { rows: 9, roof: col, color: "#4a6496", off: 5, board: s === 1188 ? M.hugs : undefined }); }
   yield; y.stand(1590, -1, 36, { rows: 6, roof: "#2f7fe0", color: "#4a6496" }); yield; y.stand(330, 1, 12, { rows: 5, roof: "#ffc93d", color: "#4a6496" }); yield; y.stand(2062, -1, 24, { rows: 6, roof: "#e8435a", color: "#4a6496" });
 
-  yield; yield* village(y, high, ok, claim); yield; yield* cave(y); yield; lift(y, high); yield; jump(y, high); under(y, high, claim); yield; yield* onIce(y, claim);
+  const soft = new Soft(), pines = new Pines(), puffs = new Puffs();
+  if (!software) { yield; lanes(y, floor_, claim); }
+  yield; yield* village(y, high, ok, claim, soft, puffs); yield; yield* cave(y); yield; lift(y, high); yield; jump(y, high); under(y, high, claim); yield; yield* onIce(y, claim);
   // The one who is as high as a church and the one who came to see it fly.
   yield; snowman(k, -290, high(-290, 44) - 1, 44, -0.95, 10.5, "#243056", "#e8435a"); claim(-290, 44, 18); yield; yeti(y, 372, high(372, 268), 268);
 
@@ -135,24 +208,26 @@ function* build(y: Yard, high: (x: number, z: number) => number, land: (x: numbe
   // The one on the lake stands on blocks of ice.
   for (const e of [-1, 1]) { const q = y.at(1560, e * (y.wall(1560, e) + 0.9)); k.put(q.x, ICE - 0.2, q.z, q.turn); k.box(0, 0, 0, 1.7, q.y - ICE, 1.7, { color: "#c8ecff" }); }
   y.way(1, M.thin, { color: "#4ad8ff", at: 40, high: 5, glow: 0.5 });
-  yield; for (const [s, side] of [[455, -1], [795, -1], [1300, 1], [1440, -1], [2064, -1]] as const) y.brake(s, side);
-  yield; for (const [s, side, cell] of [[396, -1, M.yeti], [430, 1, c.nope], [566, 1, M.lift], [770, 1, c.volt], [900, 1, c.snore], [1290, -1, c.socks], [1470, 1, M.fishing], [1700, 1, c.wobble], [1800, -1, M.yeti], [1905, 1, c.moo], [1960, -1, c.flare], [2030, 1, M.snowballs], [2140, 1, c.soup]] as const) y.sign(s, side, cell, { w: 6.4, up: 1.6, off: 2.4, glow: 0.2, pole: "#6a4630" });
+  yield; for (const [s, side] of BRAKES) y.brake(s, side);
+  const cells: Record<string, typeof c.nope> = { ...c, ...M };
+  yield; for (const [s, side, cell] of SIGNS) y.sign(s, side, cells[cell], { w: 6.4, up: 1.6, off: 2.4, glow: 0.2, pole: "#6a4630" });
   // Poles for when the snow is deep, with flags between them.
   yield; for (let s = 8, n = 0; s < L; s += 16, n++) { const side = n % 2 ? 1 : -1, i = Math.round(s / main.step) % main.n; if (main.hole[i] || (s > CAVE.from - 12 && s < CAVE.to + 12) || y.taken.some((q) => { const w = y.at(s, side * (y.wall(s, side) + 1)); return Math.hypot(q.x - w.x, q.z - w.z) < q.r + 1; })) continue; const w = y.at(s, side * (y.wall(s, side) + 0.8)); if (y.blocks(w.x, w.z, w.y, main)) continue; const low = Math.min(0, high(w.x, w.z) - w.y); k.put(w.x, w.y, w.z, w.turn); for (let j = 0; j < 3; j++) k.pole(0, j ? j * 1.2 : low, 0, 0.1, j ? 1.2 : 1.2 - low, { color: j % 2 ? "#ffffff" : "#ff5a2a", foot: 1 }, 4); if (n % 3 === 0) { const col = BULBS[(n / 3) % 4]; for (const f of [1, -1]) { const a: V3 = [0, 3.5, 0], b: V3 = [0, 2.5, 0], d: V3 = [-1.5, 3, 0]; if (f > 0) k.tri(a, d, b, { color: col }); else k.tri(a, b, d, { color: col }); } } }
 
   // Forest, stones and snowmen: thick near the road, so that there is always something to pass.
   yield; for (let i = 0; i < 1100; i++) {
     if (!(i & 15)) yield; const s = rnd() * L, side = rnd() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 3 + rnd() ** 1.7 * 62)), f = y.free(q.x, q.z), h = high(q.x, q.z); if (f < 2 || (s > 1060 && s < 1236 && f < 14) || !bare(q.x, q.z) || shore(q.x, q.z) < 1.1 || q.z < -40 && q.x > 100 && Math.abs(q.x - 118 + (q.z - 48) * 0.19) < 6 || !ok(q.x, q.z, 1.2)) continue;
-    const kind = rnd(); if (kind < 0.62) { if (f < 2.6) continue; const tall = Math.min(5 + rnd() * 7, 3 + f * 0.9); fir(k, rnd, q.x, h, q.z, tall, tall > 7 ? 6 : 5); claim(q.x, q.z, tall * 0.17); } else if (kind < 0.8) { const r = 0.5 + rnd() * Math.min(2.4, f * 0.3); k.put(q.x, h, q.z, rnd() * 6.3); k.round(0, -0.4, 0, [[r * 1.15, 0], [r, r * 0.7], [r * 0.62, r * 1.15], [0, r * 1.3]], 6, (ring) => ({ color: ring ? "#f1f6ff" : ROCKS[i % 4], foot: 0.7 }), { smooth: false }); claim(q.x, q.z, r); } else if (kind < 0.988) { const r = 1 + rnd() * 1.8; k.put(q.x, h - 0.2, q.z, rnd() * 6); k.round(0, 0, 0, [[r, 0], [r * 0.72, r * 0.34], [0, r * 0.5]], 7, { color: "#f0f5ff", foot: 0.9 }); } else { snowman(k, q.x, h - 0.1, q.z, Math.atan2(Math.sin(q.turn + 1.57 * side), Math.cos(q.turn + 1.57 * side)) + 1.57 + 0.5, 0.75 + rnd() * 0.4, ["#243056", "#c8283c", "#2f7a5c"][i % 3], BULBS[i % 4]); claim(q.x, q.z, 1.6); }
+    const kind = rnd(); if (kind < 0.62) { if (f < 2.6) continue; const tall = Math.min(5 + rnd() * 7, 3 + f * 0.9); fir(k, pines, rnd, q.x, h, q.z, tall, tall > 7 ? 6 : 5); claim(q.x, q.z, tall * 0.17); } else if (kind < 0.8) { const r = 0.5 + rnd() * Math.min(2.4, f * 0.3); k.put(q.x, h, q.z, rnd() * 6.3); k.round(0, -0.4, 0, [[r * 1.15, 0], [r, r * 0.7], [r * 0.62, r * 1.15], [0, r * 1.3]], 6, (ring) => ({ color: ring ? "#f1f6ff" : ROCKS[i % 4], foot: 0.7 }), { smooth: false }); if (!software) soft.dome(q.x, h + r * 0.62, q.z, r * 0.82, r * 0.82); claim(q.x, q.z, r); } else if (kind < 0.988) { const r = 1 + rnd() * 1.8; k.put(q.x, h - 0.2, q.z, rnd() * 6); if (software) k.round(0, 0, 0, [[r, 0], [r * 0.72, r * 0.34], [0, r * 0.5]], 7, { color: "#f0f5ff", foot: 0.9 }); else soft.dome(q.x, floor_(q.x, q.z), q.z, r * 1.15, r * 0.6); } else { snowman(k, q.x, h - 0.1, q.z, Math.atan2(Math.sin(q.turn + 1.57 * side), Math.cos(q.turn + 1.57 * side)) + 1.57 + 0.5, 0.75 + rnd() * 0.4, ["#243056", "#c8283c", "#2f7a5c"][i % 3], BULBS[i % 4]); claim(q.x, q.z, 1.6); }
   }
-  yield; for (let i = 0; i < 130; i++) { if (!(i & 15)) yield; const a = rnd() * 6.283, d = 1.11 + rnd() ** 1.5 * 0.32, x = LAKE.x + Math.cos(a) * LAKE.w * d, z = LAKE.z + Math.sin(a) * LAKE.d * d; if (shore(x, z) > 1.09 && bare(x, z) && ok(x, z, 1.8)) { fir(k, rnd, x, high(x, z), z, 7 + rnd() * 7, 5); claim(x, z, 1.6); } }
-  yield; for (let i = 0; i < 400; i++) { if (!(i & 15)) yield; const x = -330 + rnd() * 830, z = -300 + rnd() * 790; if (shore(x, z) < 1.14 || !bare(x, z) || y.free(x, z) < 34 || !ok(x, z, 3)) continue; fir(k, rnd, x, high(x, z), z, 10 + rnd() * 6, 5); }
+  yield; for (let i = 0; i < 130; i++) { if (!(i & 15)) yield; const a = rnd() * 6.283, d = 1.11 + rnd() ** 1.5 * 0.32, x = LAKE.x + Math.cos(a) * LAKE.w * d, z = LAKE.z + Math.sin(a) * LAKE.d * d; if (shore(x, z) > 1.09 && bare(x, z) && ok(x, z, 1.8)) { fir(k, pines, rnd, x, high(x, z), z, 7 + rnd() * 7, 5); claim(x, z, 1.6); } }
+  yield; for (let i = 0; i < 400; i++) { if (!(i & 15)) yield; const x = -330 + rnd() * 830, z = -300 + rnd() * 790; if (shore(x, z) < 1.14 || !bare(x, z) || y.free(x, z) < 34 || !ok(x, z, 3)) continue; fir(k, pines, rnd, x, high(x, z), z, 10 + rnd() * 6, 5); }
+  if (!software) { yield; yield* banks(y, floor_, door, soft, puffs); yield; fight(y, floor_, puffs); yield; yield* pines.bake(y); yield* soft.bake(y); y.extra.push(puffs.mesh()); }
   if (!software) { yield; y.extra.push(flakes()); }
   y.extra.push(skyline("mountains", { ...LOOKS.day, ...LOOK }, { near: 1000, far: 1200, high: 210, foot: -30, layers: 2, color: "#8fb0dc", seed: 3 }));
 }
 
 /** The village on both sides of the start, with a market, a tree full of lights and a church. */
-function* village(y: Yard, high: (x: number, z: number) => number, ok: (x: number, z: number, r: number) => boolean, claim: (x: number, z: number, r: number) => void): Steps {
+function* village(y: Yard, high: (x: number, z: number) => number, ok: (x: number, z: number, r: number) => boolean, claim: (x: number, z: number, r: number) => void, soft: Soft, puffs: Puffs): Steps {
   const { kit: k, rnd } = y, M = S(), c = paper().cells;
   // The big tree, on the square behind the stand.
   { const x = 74, z = 44, h = high(x, z); k.put(x, h - 0.5, z); k.pole(0, 0, 0, 1.1, 5, { color: "#6a4630" }, 8); for (let i = 0; i < 5; i++) { const r = 8.6 - i * 1.55, b = 3 + i * 4.4; k.round(0, b, 0, [[r, 0], [r * 0.62, 3], [r * 0.3, 6.4]], 12, (ring) => ({ color: ring ? "#4a9a6c" : "#2a7a58", foot: 0.6 }), { smooth: false, from: i * 0.3 }); k.round(0, b - 0.1, 0, [[r * 1.03, 0], [r * 0.9, 0.7]], 12, { color: "#f3f7ff" }, { smooth: false, from: i * 0.3 }); for (let n = 0; n < 11; n++) { const a = (n / 11) * 6.283 + i; k.ball(Math.cos(a) * r * 0.86, b + 1.2, Math.sin(a) * r * 0.86, 0.5, { color: BULBS[(n + i) % 4], glow: 1.8 }, 1, 1); } }
@@ -162,11 +237,11 @@ function* village(y: Yard, high: (x: number, z: number) => number, ok: (x: numbe
     k.box(11, -4, 0, 6.4, 25, 6.4, { color: "#f0e6d6" }); k.box(11, 21, 0, 7.4, 0.8, 7.4, { color: "#f3f7ff" }); k.box(11, 21.8, 0, 6.6, 13, 6.6, { color: "#c8283c" }, { tip: 0 }); k.ball(11, 35, 0, 0.6, { color: "#ffd23d", glow: 0.6 }, 1, 1); for (const e of [-1, 1]) { k.quad(...((e > 0 ? [[9.4, 15.6, 3.24], [12.6, 15.6, 3.24], [12.6, 18.8, 3.24], [9.4, 18.8, 3.24]] : [[12.6, 15.6, -3.24], [9.4, 15.6, -3.24], [9.4, 18.8, -3.24], [12.6, 18.8, -3.24]]) as [V3, V3, V3, V3]), { color: "#243056" }); k.beam([11, 17.2, e * 3.3], [11, 18.5, e * 3.3], 0.18, { color: "#ffd23d" }); k.beam([11, 17.2, e * 3.3], [12, 16.8, e * 3.3], 0.18, { color: "#ffd23d" }); } claim(x, z, 12); claim(x + 11, z + 1, 6); }
   // Stalls along the street, then houses behind them.
   const names = [M.cocoa, M.waffles, M.mittens, M.snowballs, M.icecream, c.noodles, M.cocoa, c.candy], cols = [["#e8435a", "#8a4f2e"], ["#2f7fe0", "#6a4028"], ["#2f9e6b", "#8a4f2e"], ["#ffb83d", "#8a4f2e"]];
-  yield; for (let s = -150, i = 0; s < 196; s += 9) for (const side of [-1, 1]) { yield; const lat = side * (y.wall(s, side) + 5), q = y.at(s, lat); if (!ok(q.x, q.z, 2.9)) continue; const [a, b] = cols[i % 4], h = Math.max(high(q.x, q.z), q.y - 1); booth(k, q.x, h, q.z, q.turn + (side > 0 ? Math.PI : 0), a, b, names[i++ % 8]); claim(q.x, q.z, 3.2); for (let n = 0; n < 3; n++) { const g = y.at(s + (rnd() - 0.5) * 6, lat - side * (2.4 + rnd() * 0.7)); y.people.add(g.x, Math.max(high(g.x, g.z), g.y - 1), g.z, 0.95 + rnd() * 0.15); } }
+  yield; for (let s = -150, i = 0; s < 196; s += 9) for (const side of [-1, 1]) { yield; const lat = side * (y.wall(s, side) + 5), q = y.at(s, lat); if (!ok(q.x, q.z, 2.9)) continue; const [a, b] = cols[i % 4], h = Math.max(high(q.x, q.z), q.y - 1); booth(k, q.x, h, q.z, q.turn + (side > 0 ? Math.PI : 0), a, b, names[i++ % 8]); claim(q.x, q.z, 3.2); if (!software) { soft.roll([-3.1, -1.5, 0, 1.5, 3.1].map((u) => k.world(u, 3.02, 1.98)), 0.34, 0.42); if (i % 8 === 1) smoke(puffs, k.world(1.8, 4.2, -1.2), 5, 0.5); } for (let n = 0; n < 3; n++) { const g = y.at(s + (rnd() - 0.5) * 6, lat - side * (2.4 + rnd() * 0.7)); y.people.add(g.x, Math.max(high(g.x, g.z), g.y - 1), g.z, 0.95 + rnd() * 0.15); } }
   yield; const homes: [number, number, number, number][] = [[-178, -38, 13, 3], [-150, -34, 11, 2], [-118, -40, 14, 3], [-84, -44, 12, 2], [-50, -46, 13, 3], [-18, -40, 11, 2], [56, -38, 12, 2], [82, -44, 13, 3], [150, -36, 11, 2], [176, -40, 12, 2], [-150, 36, 12, 2], [-122, 40, 13, 3], [-92, 34, 11, 2], [-62, 42, 14, 3], [-30, 38, 12, 2], [2, 44, 13, 3], [36, 46, 11, 2], [140, 40, 13, 2], [168, 38, 12, 3], [-136, 76, 13, 2], [-88, 74, 13, 3], [-40, 80, 12, 2], [20, 82, 13, 2], [196, 72, 12, 2], [-108, -78, 13, 2], [-60, -84, 12, 2], [-168, 84, 12, 2]];
-  for (const [x, z, w, floors] of homes) { yield; if (!ok(x, z, w * 0.72)) continue; const h = Math.min(high(x, z), high(x + w / 2, z), high(x - w / 2, z), high(x, z + w / 2), high(x, z - w / 2)); chalet(k, rnd, x, h + 0.3, z, (z > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.3, w, w * 0.8, floors); claim(x, z, w * 0.72); }
+  for (const [x, z, w, floors] of homes) { yield; if (!ok(x, z, w * 0.72)) continue; const h = Math.min(high(x, z), high(x + w / 2, z), high(x - w / 2, z), high(x, z + w / 2), high(x, z - w / 2)); chalet(k, rnd, x, h + 0.3, z, (z > 0 ? Math.PI : 0) + (rnd() - 0.5) * 0.3, w, w * 0.8, floors); if (!software) cosy(k, soft, puffs, w, w * 0.8, floors); claim(x, z, w * 0.72); }
   // The hotel, straight ahead when you climb.
-  yield; { const x = -34, z = -122, h = high(x, z); chalet(k, rnd, x, h + 0.5, z, -1.5, 30, 16, 5); k.put(x, h, z, -1.5); k.box(0, 17, 10, 17, 4.6, 0.5, { color: "#1b2040" }); k.board(0, 17.2, 10.3, 16.4, 4.1, M.brrr, 0.7); claim(x, z, 21); }
+  yield; { const x = -34, z = -122, h = high(x, z); chalet(k, rnd, x, h + 0.5, z, -1.5, 30, 16, 5); if (!software) cosy(k, soft, puffs, 30, 16, 5); k.put(x, h, z, -1.5); k.box(0, 17, 10, 17, 4.6, 0.5, { color: "#1b2040" }); k.board(0, 17.2, 10.3, 16.4, 4.1, M.brrr, 0.7); claim(x, z, 21); }
   // Strings of lights over the street.
   yield; for (let s = -150; s < 200; s += 25) { if (s > -40 && s < 24) continue; const a = y.at(s, -y.wall(s, -1) - 0.7, 7), b = y.at(s, y.wall(s, 1) + 0.7, 7); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 1.3, BULBS, 1.9, 0.24); for (const q of [a, b]) { k.put(q.x, q.y - 7.5, q.z); k.pole(0, 0, 0, 0.12, 7.7, { color: "#c8283c" }, 6); for (let j = 0; j < 5; j++) k.round(0, 0.9 + j * 1.4, 0, [[0.14, 0], [0.14, 0.6]], 6, { color: "#ffffff" }); } }
 }
@@ -192,9 +267,11 @@ function frozen(y: Yard, high: (x: number, z: number) => number): void {
 
 /** The cave: walls of ice that glow, icicles, and things that froze long ago. */
 function* cave(y: Yard): Steps {
-  const { kit: k, rnd, main: p } = y, M = S(), half = (s: number) => y.wall(s, 1) + 0.5, wob = (n: number) => Math.sin(n * 12.9898) * 0.5, TINT = ["#2f8fe0", "#4ab4f0", "#2478cc", "#6fd0fa", "#3aa0ea"];
+  const { kit: k, rnd, main: p } = y, M = S(), half = (s: number) => y.wall(s, 1) + 0.5, wob = (n: number) => Math.sin(n * 12.9898) * 0.5, TINT = ["#2f8fe0", "#4ab4f0", "#2478cc", "#6fd0fa", "#3aa0ea"], DEEP = ["#0a2a78", "#0d3f9c", "#1260c0", "#1c86da", "#35b4ee"];
   const line = (s: number) => bow(half(s) + 0.6, 10, 10, -0.6, 0.72).map(([a, b], i): [number, number] => [a * (1 + (i % 10 ? 0.08 * wob(i * 5 + Math.round(s)) : 0)), b + (i % 10 ? 0.7 * wob(i * 3 + Math.round(s) * 2) : 0)]);
-  sweep(k, p, CAVE.from - 0.2, CAVE.to + 0.2, 4.6, (s) => line(s), (i, j) => ({ color: TINT[(i * 3 + j * 7) % 5], glow: 0.16 + ((i * 5 + j * 3) % 7 === 0 ? 0.5 : 0) + 0.1 * Math.sin(i * 0.7) }));
+  if (software) sweep(k, p, CAVE.from - 0.2, CAVE.to + 0.2, 4.6, (s) => line(s), (i, j) => ({ color: TINT[(i * 3 + j * 7) % 5], glow: 0.16 + ((i * 5 + j * 3) % 7 === 0 ? 0.5 : 0) + 0.1 * Math.sin(i * 0.7) }));
+  // Deep ice with light far inside it: slow waves of glow that run slanting up the walls.
+  else sweep(k, p, CAVE.from - 0.2, CAVE.to + 0.2, 2.3, (s) => line(s), (i, j) => { const w = Math.sin(i * 0.42 + j * 0.85) + Math.sin(i * 0.19 - j * 0.5 + 2), vein = Math.max(0, 1 - Math.abs(w - 0.6) * 2.6), n = (i * 7 + j * 13) % 5; return { color: vein > 0.45 ? (n < 2 ? "#63e8ff" : "#2fb8f4") : DEEP[Math.max(0, Math.min(4, Math.round(1.7 + w * 1.1 + (n - 2) * 0.3)))], glow: 0.06 + vein * 0.85 + (n === 0 ? 0.08 : 0) }; });
   for (let s = CAVE.from + 4, i = 0; s < CAVE.to; s += 5, i++) {
     if (!(i & 3)) yield; const q = y.at(s, 0), r = half(s); k.put(q.x, q.y, q.z, q.turn); for (let n = 0; n < 3; n++) { const z = (rnd() - 0.5) * r * 1.3, l = 0.8 + rnd() * 1.5; k.round(rnd() * 4, 9.4 - Math.abs(z) * 0.16, z, [[0, -l], [0.28, 0.5]], 5, { color: "#c8f2ff", glow: 0.7, foot: 1 }); }
     const e = i % 2 ? 1 : -1, col = i % 3 === 0 ? "#b48aff" : "#7ff0ff"; for (let n = 0; n < 4; n++) { const h = 1 + rnd() * 2.4; k.round(rnd() * 4, -0.2, e * (r + 0.1 - rnd() * 0.5), [[0.34, 0], [0.42, h * 0.65], [0, h]], 5, { color: col, glow: 1 }, { smooth: false }); }
@@ -248,7 +325,8 @@ let field: THREE.Material | null = null, ice: THREE.Material | null = null;
 const snowy = (): THREE.Material => (field ??= lamplit(patch(solid({ vertexColors: true, roughness: 0.9 }), { key: "racesnow", uniforms: { noise: noiseUniform }, head: "varying vec3 vAt, vUp; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal;",
   color: `vec2 q = vAt.xz; vec4 n = nz(q * .012), m = nz(q * .09), g = nz(q * .7); float e = fwidth(q.x) + fwidth(q.y), fade = 1. - smoothstep(.1, 1.2, e), steep = smoothstep(.8, .7, normalize(vUp).y + (m.r - .5) * .16 + (n.g - .5) * .08);
     float wave = sin(q.x * .5 + q.y * .9 + n.r * 16. + m.g * 3.) * .5 + .5; vec3 snow_ = vec3(.74, .82, .93) * mix(vec3(.86, .92, 1.), vec3(1.06, 1.04, 1.), n.r * .7 + m.b * .3) * (.95 + .07 * wave) * mix(1., .93 + .13 * g.b, fade); snow_ += step(.996, rnd(floor(q * 9.))) * fade * .25;
-    float y = vAt.y * .5 + (nz(q * .03).g - .5) * 3., band = rnd(vec2(floor(y), 3.)); vec3 rock = vec3(.2, .25, .36) * (.78 + .4 * band) * (.75 + .5 * m.b); rock = mix(rock, snow_, smoothstep(.56, .66, m.g * .6 + n.b * .4)); diffuseColor.rgb = mix(snow_, rock, steep);` })));
+    vec2 sun_ = vec2(-.8, .6); float hump = (nz(q * .021).g - nz(q * .021 + sun_ * .035).g) * 1.6 + (nz(q * .055).b - nz(q * .055 + sun_ * .045).b) * .9 + dot(normalize(vUp).xz, sun_) * .9; snow_ *= mix(vec3(1.), vec3(.7, .8, 1.), smoothstep(.03, .42, -hump)) * mix(vec3(1.), vec3(1.14, 1.07, .97), smoothstep(.03, .36, hump));
+    float y = vAt.y * .5 + (nz(q * .03).g - .5) * 3., band = rnd(vec2(floor(y), 3.)); vec3 rock = vec3(.2, .25, .36) * (.78 + .4 * band) * (.75 + .5 * m.b); rock = mix(rock, snow_, smoothstep(.56, .66, m.g * .6 + n.b * .4)); diffuseColor.rgb = mix(snow_, rock, steep); ${GLITTER}` })));
 /** The lake: blue ice with white cracks, snow that blew over it, and open water where the short way has a gap. */
 function lake(): THREE.Mesh {
   const at: number[] = [], up: number[] = [], col: number[] = [], index: number[] = [], N = 64, RINGS = [0, 0.12, 0.25, 0.4, 0.6, 0.8, 1, 1.12], a = rgb("#5fb0e0"), b = rgb("#a8daf4");
