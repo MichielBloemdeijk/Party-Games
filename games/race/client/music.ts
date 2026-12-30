@@ -33,7 +33,7 @@ const FALL: Partial<Record<Drum, { from: number; to: number; gain: number; long:
   conga: { from: 230, to: 165, gain: 0.17, long: 0.2 }, bongo: { from: 420, to: 330, gain: 0.11, long: 0.11 }, bubble: { from: 380, to: 950, gain: 0.06, long: 0.1 },
 };
 /** Seconds that a piece waits, because a jingle or the lights go first. */
-const WAIT: Record<Mood, number> = { calm: 0.5, lights: 0.1, race: 0.45, last: 1.3, sprint: 0.16, after: 2, end: 0.4 }, LOUD: Record<Mood, number> = { calm: 1.5, lights: 0.8, race: 0.62, last: 0.7, sprint: 0.7, after: 1, end: 2.1 }, AHEAD = 0.25;
+const WAIT: Record<Mood, number> = { calm: 0.5, lights: 0.1, race: 0.45, last: 1.3, sprint: 0.16, after: 2, end: 0.4 }, LOUD: Record<Mood, number> = { calm: 2.2, lights: 1.9, race: 2, last: 2.2, sprint: 2.2, after: 2, end: 2.4 }, AHEAD = 0.25;
 
 /** What this moment sounds like. */
 export function moodOf(s: RaceState, me: string, content: Content): Mood | null {
