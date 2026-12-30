@@ -3,6 +3,7 @@ import { software } from "../../../../core/client/device.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { clock } from "../../../../core/client/shade.ts";
+import type { RaceState } from "../../schema.ts";
 import { along, heightAt, nearest, spot, type Path, type Track } from "../../track.ts";
 import { Kit, Light, type Paint, type V3 } from "./kit.ts";
 import { paper, type Cell } from "./paper.ts";
@@ -20,8 +21,8 @@ export class Yard {
   readonly t: Track; readonly main: Path; readonly light = new Light(); readonly kit = new Kit(this.light); readonly people = new People(); readonly rnd: () => number;
   readonly glows: Glow[] = [];
   /** Where stands are, so that nothing else is built there. */ readonly taken: { x: number; z: number; r: number }[] = [];
-  /** Things that move: called every frame with the time in seconds. */
-  readonly moving: ((time: number, dt: number) => void)[] = [];
+  /** Things that move: called every frame with the time in seconds, and with the race for whoever wants to look at it. The first time there is none yet. */
+  readonly moving: ((time: number, dt: number, race?: RaceState) => void)[] = [];
   readonly extra: THREE.Object3D[] = [];
   readonly ground: (x: number, z: number, y?: number) => number;
   constructor(t: Track, seed: number, ground: (x: number, z: number, y?: number) => number) { this.t = t; this.main = t.paths[0]; this.rnd = dice(seed); this.ground = ground; }

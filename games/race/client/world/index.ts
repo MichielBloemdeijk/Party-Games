@@ -62,7 +62,7 @@ export class World {
   }
 
   update(state: RaceState, dt: number): void {
-    this.time += dt; for (const m of this.yard.moving) m(this.time, dt);
+    this.time += dt; for (const m of this.yard.moving) m(this.time, dt, state);
     const on = state.stage === "race" ? 0 : state.lights; if (on === this.shown) return; this.shown = on; // you go when they go out
     for (let i = 0; i < 5; i++) this.lights.setColorAt(i, on > i ? this.color.set("#ff2036").multiplyScalar(3.4) : this.color.set("#33151f")); this.lights.instanceColor!.needsUpdate = true;
   }
