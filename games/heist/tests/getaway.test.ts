@@ -82,7 +82,8 @@ test("swapping jobs restores the remaining alarm time, never an extra full alarm
   step({ a: true });
   expect([a.seat, b.seat, car.driver]).toEqual([a.team, a.team, "b"]);
   for (let n = 0; n < Math.ceil(sim.rules.boarded / dt) + 1; n++) step();
-  expect(s.stage).toBe("door");
+  expect(s.stage).toBe("chase");
+  expect(car.gone).toBe(true);
 });
 
 test("after a bag auto-loads you can board without inching forward again", () => {
@@ -137,13 +138,149 @@ test("guard prevents one real spill, goes on cooldown and keeps the trunk and pa
   expect(b.take).toBe(b.cut + b.bonus);
 });
 
-test("a protected final item never consumes guard or triggers a false save", () => {
+test("a full pair drives before rival crews finish boarding, with no second launch or camera stop", () => {
+  const { sim, a, b, car, s, step, board, load, effects } = job(5);
+  load(12); board();
+  const start = car.s;
+  for (let i = 0; i < TICK_RATE; i++) step();
+  expect(s.stage).toBe("alarm");
+  expect(car.gone).toBe(true);
+  expect(car.s).toBeGreaterThan(start + 1);
+  expect([a.seat, b.seat]).toEqual([a.team, a.team]);
+  const where = car.s;
+  step({ c: true }, { b: true });
+  expect(a.seat).toBe(a.team);
+  expect(b.guard).toBeGreaterThan(0);
+  s.clock = dt / 2; step();
+  expect(s.stage).toBe("chase");
+  expect(car.s).toBeGreaterThan(where);
+  expect(b.guard).toBeGreaterThan(0);
+  expect(effects.filter(f => f.k === "go")).toHaveLength(1);
+  expect(sim.mode.chase).toBeGreaterThanOrEqual(30);
+});
+
+test("the first driver can rescue a partner, start moving, then pick up both partner and loot at the bay", () => {
+  const { sim, a, b, car, s, step, effects } = job();
+  sim.alarm();
+  step({ a: true });
+  step();
+  b.cuffs = 5; b.fixed = true;
+  step({ a: true });
+  expect(b.cuffs).toBe(0);
+  expect(b.safe).toBeGreaterThan(1);
+  const at = sim.ground.dock(a.team - 1);
+  Object.assign(b, { x: at.x + 5, y: at.y + 5 });
+  for (let i = 0; i < 4 * TICK_RATE; i++) step();
+  expect(s.stage).toBe("alarm");
+  expect(car.gone).toBe(true);
+  expect(car.s).toBeGreaterThan(sim.ground.place.cars[a.team - 1].s + 1);
+  expect(sim.offer("b", b).what).not.toBe("zip");
+  Object.assign(b, at);
+  const id = sim.addLoot("bag", b.x, b.y, 0, 7);
+  sim.grab("b", b, id);
+  step();
+  expect(car.things).toBe(1);
+  expect(sim.offer("b", b).what).toBe("zip");
+  step({}, { a: true });
+  expect(b.seat).toBe(a.seat);
+  expect(car.driver).toBe("a");
+  expect(sim.offer("a", a).what).toBe("switch");
+  expect(sim.offer("b", b).what).toBe("junk");
+  car.gap = 0.1; step();
+  expect(car.things).toBe(1);
+  expect(car.total).toBeLessThan(7);
+  for (let i = 0; i < TICK_RATE; i++) step();
+  expect(s.stage).toBe("chase");
+  expect(effects.filter(f => f.k === "go")).toHaveLength(1);
+});
+
+test("a lookout can open a gate only in the marked lane, and the driver must stay there to cash in", () => {
+  for (const miss of ["none", "wrong lane", "no lookout", "leave lane"]) {
+    const { sim, car, step, board, load, leave, effects } = job();
+    load(10); board(); leave();
+    car.gate = car.s + 6; car.lane = 1;
+    car.side = miss === "wrong lane" ? -0.95 : 0.95;
+    step({ c: true });
+    expect(car.open).toBe(false);
+    step({}, { c: miss !== "no lookout" });
+    expect(car.open).toBe(miss === "none" || miss === "leave lane");
+    if (miss === "leave lane") car.side = -0.95;
+    for (let i = 0; i < TICK_RATE && !car.passed; i++) step();
+    expect(car.passed).toBe(1);
+    expect(car.cleared).toBe(miss === "none" ? 1 : 0);
+    expect(effects.some(f => f.k === (miss === "none" ? "clear" : miss === "no lookout" ? "closed" : "crash"))).toBe(true);
+    expect(car.gateCash).toBeCloseTo(miss === "none" ? sim.rules.gateCash + 10 * sim.rules.cleanGate : 0);
+    expect(car.total - car.gateCash).toBeCloseTo(10 * (miss === "none" ? 1 : 1 - sim.rules.gateLoss));
+    expect(JSON.parse(car.cargo)[0][2]).toBeCloseTo(car.total - car.gateCash, 1);
+    expect(car.open).toBe(false);
+  }
+});
+
+test("even the shortest configured route gives both partners a gate before leaving town", () => {
+  const { sim, car, step, board, leave } = job();
+  sim.mode.chase = 4;
+  sim.rules.roadSpeed = 16;
+  board(); leave();
+  expect(car.gate).toBeGreaterThan(car.s);
+  expect(car.gate).toBeLessThan(car.out);
+  for (let i = 0; i < TICK_RATE * 4 && !car.passed; i++) {
+    step({ a: car.side * car.lane < 0 && i % 20 === 0 }, { c: car.side * car.lane > 0.4 && i % 10 === 0 });
+  }
+  expect(car.cleared).toBe(1);
+});
+
+test("a delayed second tap keeps the car in gold, then Switch works normally after the gate", () => {
+  const { car, step, board, leave } = job();
+  board(); leave();
+  car.gate = car.s + 13; car.lane = -1; car.side = 0.95;
+  step({ a: true });
+  for (let i = 0; i < TICK_RATE / 2; i++) step();
+  expect(car.side).toBeLessThan(-0.4);
+  step({ a: true }, { c: true });
+  expect(car.open).toBe(true);
+  for (let i = 0; i < 2 * TICK_RATE && !car.passed; i++) step();
+  expect(car.cleared).toBe(1);
+  expect(car.lane).toBe(0);
+  step({ a: true });
+  for (let i = 0; i < TICK_RATE / 2; i++) step();
+  expect(car.side).toBeGreaterThan(0.4);
+});
+
+test("an empty car can still earn a shared payout, and the next gate cannot erase or multiply it", () => {
+  const { sim, a, b, car, s, step, board, leave } = job();
+  board(); leave();
+  for (const open of [true, false, true]) {
+    step();
+    car.gate = car.s + 1.81; car.lane = 1; car.side = 0.95;
+    step({}, { c: open });
+  }
+  expect(car.cleared).toBe(2);
+  expect(car.total).toBeCloseTo(2 * sim.rules.gateCash);
+  expect(car.things).toBe(0);
+  s.clock = dt / 2; step();
+  expect(a.take).toBeCloseTo(sim.rules.gateCash);
+  expect(b.take).toBeCloseTo(sim.rules.gateCash);
+});
+
+test("if the lookout leaves the match the driver can work the gate", () => {
+  const { sim, car, step, board, leave } = job();
+  board(); leave();
+  sim.removePlayer("b");
+  car.gate = car.s + 3; car.lane = 1; car.side = 0.95;
+  sim.apply("a", { ...IDLE, c: true }, dt);
+  expect(car.open).toBe(true);
+});
+
+test("a single item stays aboard, but it takes damage unless guarded", () => {
   const { b, car, board, load, leave, step, effects } = job();
   load(7); board(); leave();
   car.gap = 0.1; step({}, { b: true });
-  expect(b.guard).toBeGreaterThan(0);
+  expect(b.guard).toBe(0);
   expect(car.total).toBe(7);
-  expect(effects.some(f => f.k === "saved")).toBe(false);
+  expect(effects.some(f => f.k === "saved")).toBe(true);
+  car.gap = 0.1; step();
+  expect(car.total).toBeLessThan(7);
+  expect(car.things).toBe(1);
 });
 
 test("a late partner climbs into the free seat even with bumpers disabled", () => {
@@ -159,7 +296,7 @@ test("a late partner climbs into the free seat even with bumpers disabled", () =
   expect(sim.offer("b", b).what).toBe("climb");
   step({}, { a: true });
   expect([b.seat, b.left, b.bumper, car.driver]).toEqual([a.team, false, 0, "a"]);
-  expect(sim.offer("a", a).what).toBe("");
+  expect(sim.offer("a", a).what).toBe("switch");
 });
 
 test("Shortcut plus a held Climb in recovers a partner without firing a cone at the driver", () => {

@@ -177,7 +177,7 @@ Everything happens at the same time and in secret, until the bell. The big butto
    In a quick war, whoever stayed at a planet that was attacked and kept it gets two stars, and more in the second chapter.
    If an attack fails, you learn from it: two science.
    Whoever wins the round gets half a star on top. Then you see your own fights, one by one: both numbers count up, and one line says what decided it. After that the map shows the rest. Tap to go faster. The report has the same for every fight of yours, with the fleets you lost, then what you got and what happened in the galaxy. The numbers stay on the map until you choose again.
-6. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
+6. Last place on the busiest planet writes a law. A planet keeps up to two laws. Short games get a turn before any of them repeats. If the next game cannot use a law, it stays on the planet and sits that round out. Before the round you see the active laws and who wrote them. In a Silent Movie the writer is also the judge. Tap "Who laughed?" and then the person.
 
 Some turns bring more. On the second and fifth turn of a chapter something happens to everybody, with a choice of two. On the third there is a **vote**, in which whoever is last at the bell counts double. On the fourth a **comet** comes down close to whoever is last, and whoever wins there gets a star. Votes start in the second chapter.
 

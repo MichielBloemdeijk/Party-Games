@@ -21,7 +21,7 @@ import type { Three } from "./controls.ts";
 import type { View } from "./view.ts";
 
 export const money = (n: number) => `$${Math.round(n)}k`;
-const DOES: Record<string, string> = { grab: "Grab", drop: "Let go", give: "Give", free: "Free", sit: "Get in", pull: "Pull", steal: "Steal", open: "Pick lock", unlock: "Unlock", phone: "Call", fuse: "Lights out", wriggle: "Wriggle", cling: "Hold on", climb: "Climb in", cone: "Cone" };
+const DOES: Record<string, string> = { grab: "Grab", drop: "Let go", give: "Give", free: "Free", sit: "Get in", zip: "Zip in", pull: "Pull", steal: "Steal", open: "Pick lock", unlock: "Unlock", phone: "Call", fuse: "Lights out", wriggle: "Wriggle", cling: "Hold on", climb: "Climb in", cone: "Cone" };
 /** Symbols of this game, in the style of core/client/game-signs.ts. */
 const DRAWN = {
   key: '<path fill-rule="evenodd" d="M16 1a7 7 0 0 0-6.7 9L1 18.3V23h5v-3h3v-3h3l2.4-2.2A7 7 0 1 0 16 1zm1 3a2.6 2.6 0 1 1 0 5.2A2.6 2.6 0 1 1 17 4z"/>',
@@ -41,23 +41,24 @@ const DRAWN = {
 };
 type Drawn = keyof typeof DRAWN;
 const draw = (d: Drawn, how = "") => sign(DRAWN[d], how);
-const SIGN: Record<string, Sign | Drawn> = { Pull: "pull", Brace: "shield", Guard: "shield", Unlock: "key", Kick: "kick", Dash: "dash", Cone: "toss", Throw: "toss", Heave: "toss", "Get in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Give: "hand", Shortcut: "dash", Whistle: "whistle", Honk: "whistle", "Hold on": "hand", "Climb in": "seat" };
+const SIGN: Record<string, Sign | Drawn> = { Switch: "dash", Open: "key", Cover: "shield", Pull: "pull", Brace: "shield", Guard: "shield", Unlock: "key", Kick: "kick", Dash: "dash", Cone: "toss", Throw: "toss", Heave: "toss", "Get in": "seat", "Zip in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Give: "hand", Shortcut: "dash", Whistle: "whistle", "Hold on": "hand", "Climb in": "seat" };
 
 /** What the buttons do for this person right now. An empty text hides the button. */
 export function labelsOf(p: Player, state: HeistState, content: Content, me: string): Three<string> {
   if (state.phase !== "playing" || state.stage === "tally" || state.stage === "plan" || state.stage === "door") return ["", "", ""];
   if (p.cuffs > 0) return ["Wriggle", "", ""];
   const car = state.cars[(p.seat || p.bumper) - 1];
-  if (state.stage === "chase") {
+  if (car?.gone || state.stage === "chase") {
     if (car?.escaped) return ["", "", ""];
     if (p.bumper) return ["Brace", "", ""];
     if (p.left) return [DOES[p.can] ?? "", "Dash", p.shortcut ? "Shortcut" : ""];
     if (p.seat && car) {
       const kick = [...state.players.values()].some(q => q.bumper === p.seat);
-      return [p.can === "junk" ? "Throw" : "", lookout(car, me) ? "Guard" : kick ? "Kick" : "", "Honk"];
+      const driver = car.duo && car.driver === me && [...state.players.values()].some(q => q !== p && q.seat === p.seat);
+      return [driver ? "Switch" : "Throw", lookout(car, me) ? "Guard" : kick ? "Kick" : "", driver ? "" : "Open"];
     }
   }
-  if (p.seat) return car?.duo ? ["Honk", "", "Get out"] : ["Brace", "Kick", "Get out"];
+  if (p.seat) return car?.duo ? ["Cover", "", "Get out"] : ["Brace", "Kick", "Get out"];
   const big = (content.loot[state.loot.get(p.hold)?.kind ?? ""]?.people ?? 1) > 1;
   return [DOES[p.can] ?? "", p.hold ? (big ? "Heave" : "Throw") : "Dash", "Whistle"];
 }
@@ -114,8 +115,8 @@ export class Hud {
       seat: ["seat", todo.duo ? "Two seats. Get in!" : "Alarm! Get in!", todo.near ? (touch ? "Tap Get in" : `Press ${a}`) : todo.duo ? "Your partner can come too" : `${todo.seats + 1} people, ${todo.seats} seats`, "#ff7a6a"],
       pull: ["hand", "Take a seat!", todo.near ? (touch ? "Hold Pull" : `Hold ${a} to pull`) : "Run to the car", "#ff6a5a"],
       defend: ["shield", "Keep your seat", touch ? "Hold Brace · Tap Kick" : `Hold ${a} · ${b} to kick`, "#ffd34d"],
-      drive: ["car", "Driver", `${walk} · Dodge the bins`, "#7dff8f"],
-      lookout: ["shield", "Lookout", touch ? "Throw at police · Guard loot" : `${a} to throw · ${b} to guard`, "#7dff8f"],
+      drive: ["car", "Driver", todo.duo ? (touch ? "Switch to gold" : `${a} to switch lanes`) : `${walk} · Steer to gold`, "#7dff8f"],
+      lookout: ["shield", "Lookout", touch ? "Open when lined up" : `${hint("Q")} to open the gate`, "#7dff8f"],
     } as const)[todo.what];
     this.guide.show(view.toScreen(todo.x, todo.y, 1.6), todo.what === "grab" ? 10 : 24, DRAWN[icon], word, how, color, view.spots.get(this.me), touch);
   }
@@ -124,6 +125,8 @@ export class Hud {
   shout(name: string): void { this.kit.call(name, { small: "Everybody heard that", color: "#ffd34d", seconds: 1.5 }); }
   event(f: Fx, state: HeistState, me: string): void {
     const self = state.players.get(me), who = state.players.get(f.id), kit = this.kit;
+    if (f.k === "cover" && f.id === me) kit.call("You're covered!", { small: "Run to the car", color: "#7dff8f", seconds: 1.2 });
+    if ((f.k === "clear" || f.k === "crash" || f.k === "closed") && self?.seat === Number(f.id)) this.ride.result(f.k, f.n);
     if (f.k === "say") {
       const e = el("div", { className: `say ${f.good ? "good" : "bad"}${f.id === me ? " mine" : ""}` }, f.text);
       document.getElementById("plates")!.append(e);
@@ -139,8 +142,7 @@ export class Hud {
       kit.tell(f.id, "is waiting at the car");
     if (f.k === "load" && f.id === String(self?.team)) this.loaded = 2.4;
     if (f.k === "master" && self?.team === f.n && !practising()) kit.call("Master key!", { small: "Your crew can unlock every door", color: "#ffd34d", seconds: 1.4 });
-    if (f.k === "saved" && !practising() && self?.seat === f.n) kit.call("Loot saved!", { color: "#7dff8f", seconds: 0.8 });
-    if (f.k === "saved" && f.id === me && self?.bumper) kit.call("Held on!", { color: "#7dff8f", seconds: 0.7 });
+    if (f.k === "saved" && (self?.seat === f.n || (f.id === me && self?.bumper))) this.ride.saved();
     if (f.k === "alarm" && !practising()) kit.call("Alarm!", { small: state.cars[(self?.team ?? 0) - 1]?.duo ? "Two seats. Get back together!" : "Get to a car!", color: "#ff5a4f", seconds: 1.5 });
     // The words wait until the door swings.
     if (f.k === "open" && f.n === DOOR.VAULT) setTimeout(() => kit.call("Vault open!", { color: "#ffd34d", seconds: 1.3 }), 1500);
@@ -189,6 +191,10 @@ export class Hud {
     const a = (name: string) => touch ? name : hint("Space");
     if (s === "alarm") {
       if (self.seat || self.pulls) return "";
+      if (car?.gone && car.duo) {
+        if (self.can === "zip") return `${a("Zip in")} · Join your driver!`;
+        return self.hold ? "Load at the pickup bay, then zip in" : "Zip in at your parking spot";
+      }
       if (self.hold) return car?.duo ? "Load it, then get in" : "Load it for a tighter belt";
       if (self.can === "pull") return `Hold ${a("Pull")} to take a seat`;
       if (car?.duo) return self.can === "sit" ? `${a("Get in")} · Your seat is safe` : "Back to your car · Two seats";
@@ -211,27 +217,34 @@ export class Hud {
 
   update(state: HeistState, content: Content, ground: Ground, me: string, view: View, touch: boolean, dt: number, wide: boolean, down: (k: "a" | "b" | "c") => boolean, ready: Three<number>, todo: Next | null = null): void {
     const self = state.players.get(me), live = state.phase === "playing", mode = content.modes[state.mode] ?? Object.values(content.modes)[0], late = live && (state.stage === "alarm" || state.stage === "door"), level = content.levels[state.building];
+    const moving = !!state.cars[(self?.seat || self?.bumper || 0) - 1]?.gone;
     this.content = content; this.me = me;
     if (state.phase + state.stage !== this.stage) {
       this.stage = state.phase + state.stage; this.since = 0;
-      if (live && state.stage === "chase" && self?.inGame && !practising()) { if (self.seat) this.kit.call("Go go go!", { color: "#7dff8f", seconds: 1 }); else if (self.bumper) this.kit.call("Hanging on!", { small: "Lean left and right", color: "#ffd34d", seconds: 1.4 }); else this.kit.call("Left behind!", { small: "Catch the car from behind", color: "#ff5a4f", seconds: 1.6 }); }
+      if (live && state.stage === "chase" && self?.inGame && !practising() && !self.seat) { if (self.bumper) this.kit.call("Hanging on!", { small: "Lean left and right", color: "#ffd34d", seconds: 1.4 }); else this.kit.call("Left behind!", { small: "Catch the car from behind", color: "#ff5a4f", seconds: 1.6 }); }
     }
     this.loaded = Math.max(0, this.loaded - dt);
     this.since += dt; if (self?.hold !== this.held) { this.held = self?.hold ?? ""; this.heldFor = 0; } this.heldFor += dt;
     const labels = this.labels = self?.inGame ? labelsOf(self, state, content, me) : ["", "", ""], before = state.phase === "countdown", lesson = practising();
     // In the small window that button is in the way, and practice does not need it.
-    if (touch && lesson) labels[2] = "";
+    if (touch && lesson && !moving) labels[2] = "";
     if (self?.inGame && live && !labels[0] && (state.stage === "quiet" || state.stage === "alarm")) {
       const car = state.cars[self.team - 1];
       const full = state.stage === "alarm" && car && !car.duo && [...state.players.values()].filter(p => p.seat === self.team).length >= car.seats;
-      labels[0] = state.stage === "alarm" ? (full ? "Pull" : "Get in") : "Grab";
+      labels[0] = state.stage === "alarm" ? (full ? "Pull" : car?.gone && car.duo ? "Zip in" : "Get in") : "Grab";
       ready[0] = 0;
     }
     const duo = !!state.cars[(self?.team ?? 1) - 1]?.duo;
     this.card ??= { name: "Two Seats", icon: GAMES.heist.rounds?.job?.icon ?? DRAWN.car, goal: "", about: "", colors: ["#3d4fd6", "#1d2470", "#ffc02e"] };
     this.card.goal = duo ? "Load up. Escape together!" : "Load up. Fight for a seat!";
-    this.card.about = `${level?.name ?? ""}. Bring loot to your car. ${duo ? "First in drives. Second guards the loot." : "One seat short. Hold Pull or Brace when the alarm rings."}`;
-    this.card.tip = lesson ? (duo ? "Both partners have a seat." : "One seat short. Defend yours!") : undefined;
+    this.card.about = `${level?.name ?? ""}. Bring loot to your car. ${duo ? "First in drives. Second opens gates." : "One seat short. Hold Pull or Brace when the alarm rings."}`;
+    const watching = moving && labels[1] === "Guard";
+    this.card.still = watching;
+    this.card.tip = lesson ? (duo ? "First in drives. Second opens gates." : "One seat short. Defend yours!") : undefined;
+    if (lesson && moving) {
+      this.card.goal = watching ? "Open the gate!" : "Follow the gold arrows!";
+      this.card.tip = watching ? "Wait for the driver to line up." : labels[0] === "Switch" ? "Stay in lane while your partner opens." : "Open the gate when lined up.";
+    }
 
     let n = 0;
     for (const [id, p] of state.players) {
@@ -243,7 +256,7 @@ export class Hud {
     // The richest thief wins, and as rich is as good.
     if (state.phase === "results") for (const p of this.people) { const a = state.players.get(p.id)!; p.place = 1; for (const b of state.players.values()) if (b.inGame && better(b, a) < 0) p.place++; }
     const how: Three<string> = ["Grab, get in", "Dash, throw", "Call, get out"], keys = ["Space", "Shift", "Q"], acts = ["a", "b", "c"] as const;
-    const actions: Action[] = labels.map((label, i) => ({ label, key: keys[i], how: (before || lesson) && i < (touch ? 2 : 3) ? how[i] : undefined, ready: ready[i], down: down(acts[i]), sign: "star" as Sign }));
+    const actions: Action[] = labels.map((label, i) => ({ label, key: keys[i], how: (before || (lesson && !moving)) && i < (touch ? 2 : 3) ? how[i] : undefined, ready: ready[i], down: down(acts[i]), sign: "star" as Sign }));
     for (const a of actions) { const s = SIGN[before || !a.label ? (a.key === "Space" ? "Grab" : a.key === "Shift" ? "Dash" : "Whistle") : a.label] ?? "star"; a.sign = (s in DRAWN ? DRAWN[s as Drawn] : s) as Sign; }
     // Names only of those you see.
     this.heads.clear(); for (const [id, at] of view.spots) if (at.x > 8 && at.x < innerWidth - 8 && at.y > 8 && at.y < innerHeight - 4) this.heads.set(id, at);
@@ -252,7 +265,7 @@ export class Hud {
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: this.heads,
       music: (state.stage === "alarm" || state.stage === "chase") && { theme: "chase" },
-      clock: live && !escaped && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live && !lesson ? this.line(state, self, content, ground, touch) : "",
+      clock: live && !escaped && moving && state.stage === "alarm" ? state.clock + mode.chase : live && !escaped && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live && !lesson ? this.line(state, self, content, ground, touch) : "",
       badge: (id) => { const p = state.players.get(id); return p && p.cuffs > 0 ? String(Math.ceil(p.cuffs)) : ""; },
     }, dt);
     if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, i) => { if (labels[i]) this.kit.dress(b, labels[i], actions[i].sign); });
@@ -270,13 +283,13 @@ export class Hud {
     this.board(state, content, live, late, touch, dt);
     this.trunk.update(state, content, visible && !this.cars.hidden);
     this.map.update(state, ground, me, visible && !this.trunk.car && !self?.seat && !self?.pulls && (state.stage === "quiet" || state.stage === "alarm"));
-    this.ride.update(state, ground, content, me, visible, touch, down("a"));
+    this.ride.update(state, ground, content, me, visible || (lesson && moving), touch, down("a"));
     this.behind(state, content, me, live);
     this.loot(state, content, me, live && state.stage === "tally", mode.heists > 1, dt);
     this.busy(state, view, live);
-    if (lesson) this.lead(todo, view, touch, content.loot[state.loot.get(self?.hold || todo?.id || "")?.kind ?? ""]?.name.toLowerCase());
+    if (lesson) this.lead(moving ? null : todo, view, touch, content.loot[state.loot.get(self?.hold || todo?.id || "")?.kind ?? ""]?.name.toLowerCase());
     this.things(state, content, ground, self, view, live, wide, touch);
-    this.seats(state, content, view, late && !wide && state.stage === "alarm", self);
+    this.seats(state, content, view, late && !wide && !moving && state.stage === "alarm", self);
 
     this.texts = this.texts.filter((x) => {
       x.t += dt;
@@ -311,7 +324,8 @@ export class Hud {
       if (r.root.ariaExpanded !== expanded) r.root.ariaExpanded = expanded;
       setText(r.hint, mine && !touch ? hint("I") : "›");
       if (c.total !== r.was) { if (c.total > r.was && r.was >= 0) { r.root.classList.remove("up"); void r.root.offsetWidth; r.root.classList.add("up"); } r.was = c.total; }
-      r.shown += (c.total - r.shown) * Math.min(1, dt * 9); setText(r.value, money(Math.abs(c.total - r.shown) < 0.6 ? c.total : r.shown));
+      r.shown += (c.total - r.shown) * Math.min(1, dt * 9);
+      setText(r.value, Math.abs(c.total - r.shown) < 0.6 ? amount(c.total) : money(r.shown));
       this.chairs(r, state, content, i, c.seats);
     });
   }
@@ -332,7 +346,7 @@ export class Hud {
       const at = view.carAt(i);
       // Whoever stands behind the car stays in sight: then the seats hang higher.
       const hides = !!self && !self.seat && self.y < at.y - 0.3 && self.y > at.y - 3 && Math.abs(self.x - at.x) < 2.2; o.up += ((hides ? 4.9 : 3) - o.up) * 0.15;
-      const s = on ? view.toScreen(at.x, at.y, o.up) : null, seen = !!s && s.x > -40 && s.x < innerWidth + 40 && s.y > 0 && s.y < innerHeight + 60;
+      const s = on && !c.gone ? view.toScreen(at.x, at.y, o.up) : null, seen = !!s && s.x > -40 && s.x < innerWidth + 40 && s.y > 0 && s.y < innerHeight + 60;
       if (o.root.hidden === seen) o.root.hidden = !seen;
       if (!seen || !s) return;
       this.chairs(o, state, content, i, c.seats);
@@ -397,7 +411,10 @@ export class Hud {
       const extra = p.take - p.cut - p.bonus;
       const parts = [`${amount(p.cut)} share`, `${amount(p.bonus)} carry`];
       if (extra >= 0.05) parts.push(`${amount(extra)} extra`);
-      this.tally.append(el("div", { className: "hs-slip" }, el("b", {}, "You"), parts.join(" + ")));
+      const slip = el("div", { className: "hs-slip" }, el("b", {}, "You"), parts.join(" + "));
+      const ride = state.cars[(p.seat || p.bumper || p.team) - 1];
+      if (ride?.passed) slip.append(el("small", {}, `Crew · ${ride.cleared}/${ride.passed} gates · ${amount(ride.gateCash)} earned`));
+      this.tally.append(slip);
     }
     this.tally.style.setProperty("--n", String(state.cars.length));
   }
@@ -485,7 +502,10 @@ export class Hud {
       else if (self.can === "fuse") { tag(place.fuse.x, place.fuse.y, 2.2, "word", "fuse", "No cameras, no lasers", 0, 0, "#54d6ff"); point = { x: place.fuse.x, y: place.fuse.y, r: 0.6 }; }
       // Which way the car is, when it is off the screen
       if ((state.stage === "alarm" || (state.stage === "quiet" && held)) && place.cars[self.team - 1]) {
-        away = edge(arrow, view.carAt(self.team - 1), TEAM_COLORS[self.team], !!held || state.stage === "alarm");
+        const home = state.cars[self.team - 1], pickup = home.duo && home.gone;
+        const to = pickup ? place.cars[self.team - 1] : view.carAt(self.team - 1);
+        if (pickup) tag(to.x, to.y, 1.65, "pin", "car", "Pickup bay", 0, 0, TEAM_COLORS[self.team]);
+        away = edge(arrow, to, TEAM_COLORS[self.team], !!held || state.stage === "alarm");
       }
     }
     if (arrow.hidden === away) arrow.hidden = !away;

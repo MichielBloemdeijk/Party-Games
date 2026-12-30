@@ -45,7 +45,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   modes: {
     evening: { name: "Three Robberies", about: "Three buildings, and new crews every time. The scores add up. About 6 minutes." },
-    job: { name: "One Robbery", about: "Two minutes to load up. Escape as a pair or fight for a seat in a larger crew.", heists: 1 },
+    job: { name: "One Robbery", about: "Load up and beat the roadblocks together. Bigger crews fight for seats.", heists: 1 },
   },
 };
 

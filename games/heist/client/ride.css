@@ -1,4 +1,6 @@
 /* Dashboard buttons always say what the key does, even on a second job. */
+/* Keep focus on an off-centre button from scrolling the entire dashboard after a rotation. */
+#hud { overflow: clip; }
 #gh .gh-act.known { translate: 0 0; }
 #gh .gh-act.known .hint { opacity: 1; transform: none; }
 #gh .gh-act.known .round { scale: 1; }
@@ -32,6 +34,13 @@
 .hs-ride .meter i { display: block; height: .48em; border-radius: inherit; background: #80ffab; }
 .hs-ride.danger { --band: #ff8478; }
 .hs-ride.danger .meter i { background: var(--band); }
+.hs-ride[data-signal="aim"] { --band: #ffd34d; }
+.hs-ride[data-signal="open"] { --band: #ffce37; background: #482d19f7; }
+.hs-ride[data-signal="clear"] { --band: #70ffba; background: #0c3741f7; }
+.hs-ride[data-signal="hit"] { --band: #ff8478; }
+.hs-ride:is([data-signal="aim"], [data-signal="open"], [data-signal="clear"]) .meter i { background: var(--band); }
+.hs-ride:is([data-signal="clear"], [data-signal="hit"]) b { color: var(--band); }
+.hs-ride small { font-variant-numeric: tabular-nums; }
 .hs-trunk { --band: var(--paint); width: min(93vw, 320px); right: var(--safe-r); top: calc(var(--safe-t) + max(56px, 70 * var(--u))); pointer-events: auto; z-index: 6; max-height: 55vh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
 .hs-trunk button { color: white; font: 800 24px/1 var(--title); cursor: pointer; background: #445599; border: 0; height: 36px; width: 36px; border-radius: 50%; }
 .hs-trunk p { color: #c9defe; margin: .25em 0 .45em; overflow-wrap: anywhere; white-space: pre-line; }
@@ -44,6 +53,7 @@
 .hs-one { min-width: 0; grid-template-columns: auto minmax(0, 1fr) auto; }
 .hs-slip { position: absolute; bottom: calc(100% + 10px); left: 50%; translate: -50% 0; width: max-content; max-width: 94vw; border: 3px solid #0b1030; padding: .4em .8em; border-radius: .75em; font: 900 clamp(14px, 2.4vmin, 27px)/1.25 var(--title); background: #17285a; color: white; text-align: center; }
 .hs-slip b { color: #ffd34d; margin-right: .55em; }
+.hs-slip small { display: block; color: #80ffab; }
 
 #help li .hs-three b { color: var(--i); }
 #help li:has(> .hs-three), #help li:has(> details) { margin-left: 0; }
@@ -66,11 +76,20 @@
   .hs-tally .hs-crew { max-width: 100%; }
   .hs-left.duo h2 .to { font-size: .36em; max-width: 90vw; }
 }
-body.touch #practice[data-shape="tall"] .ready { width: min(168px, 42vw); }
+/* The practice card is next to body, outside the scaled play area. */
+html #practice[data-shape="tall"] .ready { width: min(168px, 42vw); }
+html:has(.hs-ride:not([hidden])) #practice .got { top: calc(var(--fy) + var(--fh) * .68); scale: .58; pointer-events: none; }
+@media (max-width: 370px) {
+  html #practice[data-shape="tall"] .tag { padding: 0 9px; gap: 5px; font-size: 17px; }
+  html #practice[data-shape="tall"] .ready { font-size: 17px; }
+}
 #touch .stick[hidden] { display: none; }
 @media (max-height: 520px) {
   #hud .hs-ride { width: min(46vw, 330px); top: calc(var(--safe-t) + 43px); font-size: 13px; padding: 7px 12px 9px; }
   #hud .hs-ride b { font-size: 1.27em; }
+  /* The practice timer is beside the road in landscape. Leave the car and arrows clear. */
+  html.framed #hud .hs-ride { top: calc(var(--safe-t) + 4px); left: 54%; }
+  html.framed #touch .act.three { right: calc(var(--right) + 16px); bottom: calc(var(--bottom) + 122px); }
   #hud .hs-car .seats { display: none; }
   #hud .hs-car { padding-inline: 6px; height: 26px; gap: 4px; }
   #hud .hs-car.me { height: 36px; }
@@ -79,8 +98,14 @@ body.touch #practice[data-shape="tall"] .ready { width: min(168px, 42vw); }
   .hs-trunk { max-height: 68vh; }
   .hs-left.duo h2 .to { font-size: .31em; }
 }
-/* Replace the initial alarm banner as soon as the player is at a door. */
-#hud:has(.hs-ride.alarm:not([hidden])) #gh .gh-calls { visibility: hidden; }
+/* The role panel takes over from the alarm, including for a car leaving early. */
+#hud:has(.hs-ride:not([hidden])) #gh .gh-calls { visibility: hidden; }
+#hud:has(.hs-ride[data-signal="open"]:not([hidden])) #gh .gh-act:nth-child(3) .round,
+body:has(.hs-ride[data-signal="open"]:not([hidden])) #touch .act.three {
+  outline: 4px solid #fff3a2;
+  outline-offset: 3px;
+  filter: drop-shadow(0 0 7px #ffae00);
+}
 #hud:has(.hs-ride:not([hidden])) #gh .gh-clock.last { scale: 1.24; }
 .hs-crew .head { gap: .28em; }
 .hs-crew .head span { min-width: 0; line-height: 1; text-align: center; }

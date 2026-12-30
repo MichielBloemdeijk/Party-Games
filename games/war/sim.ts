@@ -519,7 +519,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const war = this.war!, s = war.state, finale = !!this.front, planet = finale ? null : s.planets[s.host], big = finale ? "" : war.big;
     // Between two acts, whatever was played least.
     const fresh = s.games.filter((g) => g !== this.last?.game), some = fresh.length ? fresh : s.games, least = Math.min(...some.map((g) => war.timesPlayed(g))), all = some.filter((g) => war.timesPlayed(g) === least), game = big || (planet?.game ?? all[Math.floor(this.rng() * all.length)]);
-    const written = planet && !big ? planet.laws.map((l) => ({ ...l, name: this.people[l.by]?.name ?? "" })) : [], seconds = this.trip.modeOf(game)?.big ?? (finale ? this.rules.shortRound : this.rules.round);
+    const written = planet && !big ? war.activeLaws(planet).map((l) => ({ ...l, name: this.people[l.by]?.name ?? "" })) : [], seconds = this.trip.modeOf(game)?.big ?? (finale ? this.rules.shortRound : this.rules.round);
     this.trip.plan(`w${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, written.map((l) => l.law), seconds, written, finale ? { title: `Act ${this.front!.state.act} is over`, prize: "gets the most crowns", about: "The best third gets crowns", color: "#ffc94d" } : this.stake());
   }
   /**
@@ -842,9 +842,14 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   }
 
   private publish(): void {
-    const { choices, ...war } = this.war!.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
+    const campaign = this.war!, { choices, ...war } = campaign.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
+    const planets = war.planets.map((p) => {
+      const laws = campaign.activeLaws(p);
+      if (p.hidden) return { ...p, laws, guest: "" as const, find: undefined };
+      return laws === p.laws ? p : { ...p, laws };
+    });
     this.state.war = JSON.stringify({
-      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: open ? s.orders : [], ...(open ? {} : { plan: "" as const, foe: -1, charm: -1 }) })), planets: war.planets.map((p) => (p.hidden ? { ...p, guest: "" as const, find: undefined } : p)) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: this.state.phase === "countdown" ? [...this.state.players].filter(([, p]) => p.inGame && !p.bot && p.ready).map(([id]) => id) : [...this.go],
+      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: open ? s.orders : [], ...(open ? {} : { plan: "" as const, foe: -1, charm: -1 }) })), planets }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: this.state.phase === "countdown" ? [...this.state.players].filter(([, p]) => p.inGame && !p.bot && p.ready).map(([id]) => id) : [...this.go],
       choices: open ? choices : {}, flights: open && this.stage !== "finale" ? this.war!.flights() : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
     } satisfies Seen);
   }

@@ -17,8 +17,8 @@ export function rulesOf(c: Content, state: HeistState, touch = false, me = ""): 
   const other = (label: string) => `<b>${touch ? label : hint("Q")}</b>`;
   const map = touch ? "Tap the map" : `Press <b>${hint("M")}</b>`;
   const partners = [
-    `<b>Two reserved seats.</b> Only your crew can board. Press ${act("Honk")} from a seat to call your partner.`,
-    `First in is the <b>driver</b>. Steer around bins with <b>${move}</b>. Second in is the <b>lookout</b>. Throw junk at the police with ${act("Throw")}. Press ${dash("Guard")} just before impact to block one hit.`,
+    `<b>First in drives.</b> While parked, press ${act("Cover")} to free your partner and keep guards away for ${r.cover}s. Both in? You leave together right away.`,
+    r.pickup ? `After ${r.pickup}s the driver rolls out alone. Bring your last bag to the <b>pickup bay</b> and press ${act("Zip in")} before the alarm ends.` : "Your partner’s seat stays reserved until the alarm ends.",
     `Missed the car? ${r.shortcut ? `Use ${other("Shortcut")} to cut ahead. ` : ""}Hold ${act("Climb in")} as it passes to take your seat.`,
   ];
   const contest = [
@@ -31,23 +31,29 @@ export function rulesOf(c: Content, state: HeistState, touch = false, me = ""): 
     ["How to play", [
       pictures(duo),
       `Move with <b>${move}</b>. Press ${act("Grab")} near loot. Carry it to your car to load it. Lift big prizes together.`,
-      car ? (duo ? `At the alarm, press ${act("Get in")} at your car. First in drives. Second in guards the loot.` : `Press ${act("Get in")} to board. Full? Hold ${act("Pull")} to pull someone out. Inside, hold ${act("Brace")} or press ${dash("Kick")} to kick attackers away.`) :
-        `At the alarm, press ${act("Get in")} at your car. Pairs drive and guard. Larger crews fight for seats.`,
+      car ? (duo ? `At the alarm, press ${act("Get in")} at your car. First in steers into gold. Second opens gates.` : `Press ${act("Get in")} to board. Full? Hold ${act("Pull")} to pull someone out. Inside, hold ${act("Brace")} or press ${dash("Kick")} to kick attackers away.`) :
+        `At the alarm, press ${act("Get in")} at your car. Pairs clear gates together. Larger crews fight for seats.`,
       `${map} to find your <b>gold key</b>. Walk over it, then use ${act("Unlock")} at any lock.`,
     ]],
     [duo ? "Escape together" : "The last seat", [
       `Loot for up to <b>${Math.round(m.quiet)}s</b>. Noise sets off the alarm early. You then have up to <b>${Math.round(m.getaway)}s</b> to press ${act("Get in")} at your car.`,
       ...(duo ? partners : contest),
-      `Press ${other("Get out")} to leave before the doors shut. Empty cars lose all their loot.`,
+      `Press ${other("Get out")} to leave a parked car. Empty cars lose all their loot.`,
     ]],
     ["The chase", [
-      duo ? `Driving alone? Throw junk with ${act("Throw")} until your partner climbs in. The driver can also press ${dash("Kick")} to kick rivals off the bumper.` : `Everyone inside can steer with <b>${move}</b>. Dodge bins and press ${act("Throw")} to throw junk at the police. Hits can cost you loot.`,
+      ...(duo ? [
+        `<b>Driver</b> · Tap ${act("Switch")} to follow the gold arrows. Stay in lane until you pass the gate. Dodge bins between gates.`,
+        `<b>Lookout</b> · Press ${other("Open")} when you see <b>Open now!</b> Throw junk at the police with ${act("Throw")}. Press ${dash("Guard")} just before a hit to protect the loot.`,
+        `Driving alone? Steer with <b>${move}</b> and use ${other("Open")} and ${act("Throw")} until your partner joins.`,
+      ] : [
+        `Steer with <b>${move}</b>. Follow the gold arrows. Press ${other("Open")} when lined up and stay there until you pass the gate.`,
+        `Dodge bins. Press ${act("Throw")} to throw junk at the police. Hits cost you loot.`,
+      ]),
       ...(!duo && r.bumpers ? [
         `<b>Missed a seat?</b> Get behind a car and press ${act("Hold on")} to grab the bumper. Lean with <b>${move}</b> to avoid bins. Press ${act("Brace")} just before a hit to stay on.`,
         `From a seat, press ${dash("Kick")} to kick riders off your bumper.`,
       ] : []),
-      duo ? `Hold ${act("Climb in")} near the back of your moving car to get in. Your partner can still drive and defend until then.` :
-        `On foot, pick up spilled loot or press ${act("Cone")} to throw cones.${r.shortcut ? ` Far from any car? Use ${other("Shortcut")} once to cut ahead of the richest car.` : ""}`,
+      ...(!duo ? [`On foot, pick up spilled loot or press ${act("Cone")} to throw cones.${r.shortcut ? ` Far from any car? Use ${other("Shortcut")} once to cut ahead of the richest car.` : ""}`] : []),
       "Once your car clears the roadblock, you’re safe.",
     ]],
     ["Keys and loot", [
@@ -65,6 +71,7 @@ export function rulesOf(c: Content, state: HeistState, touch = false, me = ""): 
     ]],
     ["Payday", [
       duo ? "<b>Escape together.</b> Driver and lookout each earn a full share and the usual bonus for what they carried." : "You get a full share of the car you escape in.",
+      `Each gate pays <b>$${r.gateCash}k + ${part(r.cleanGate)}</b> of the loot on board. Crash and lose ${part(r.gateLoss)} of your loot. Gate cash stays safe.`,
       `${r.bumpers ? `A bumper pays ${part(r.bumperShare)} of a share. ` : ""}If your crew leaves you behind, you get ${part(r.leftShare)} of a share.`,
       `You also earn ${part(r.carryShare)} of the value you carried if that loot escapes. Helpers split this bonus. Being left behind cuts your bonus to ${part(r.leftCarry)}.`,
       Math.floor(m.heists) > 1 ? `Your earnings add up over ${Math.floor(m.heists)} robberies${r.crews === "mix" ? " with changing crews" : ""}. The richest thief wins.` : "The richest thief wins.",
