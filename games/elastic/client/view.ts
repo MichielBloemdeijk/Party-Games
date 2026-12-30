@@ -12,6 +12,7 @@ import type { ElasticState, Fx, Player } from "../schema.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Content } from "../spec.ts";
 import { BandsView, DANGLE } from "./bands.ts";
+import { rescueStep } from "./rescue.ts";
 import type { BandShot } from "./shot.ts";
 import { Stage } from "./stage.ts";
 import { band } from "./sounds.ts";
@@ -43,6 +44,8 @@ export class View {
   private floorColor = "#8fa8c8";
   private spot = new THREE.CircleGeometry(0.52, 18).rotateX(-Math.PI / 2);
   private marks: Marks;
+  /** The HUD and the arrow use the same predicted landing spots. */
+  stepBack: Point | null = null;
   private intro = new THREE.Vector3();
   free: Free | null = null;
 
@@ -176,6 +179,16 @@ export class View {
         this.marks.ring(at.x, at.y, 0.7 * size, colorOf(p), { width: 0.13 });
       }
     }
+    const self = state.players.get(me), mode = content.modes[state.mode];
+    this.stepBack = null;
+    if (!this.shot && mode && self && holds(self) && state.phase === "playing") {
+      const low = matesOf<Player>(state.players, me, mode.groupSize).map(([, p]) => p).filter(hanging);
+      if (low.length && (this.near || low.every((p) => p.hang > self.dashCd))) {
+        const from = pos(self);
+        this.stepBack = rescueStep(from, low.map(pos), (x, y) => state.tiles[HEX_FLOOR.at(x, y)] < TILE.FALLING, content.world.main.playerRadius);
+        if (this.stepBack) this.marks.line(from.x, from.y, this.stepBack.x, this.stepBack.y, "#71ffe0", { width: 0.32 });
+      }
+    }
     this.marks.draw();
   }
 
@@ -193,16 +206,22 @@ export class View {
         band("hit", mine || f.by === me ? 1 : near * 0.6, f.power);
         break;
       case "yank": {
-        let saved = false;
         a?.body.act("throw");
         F.ring(at.x, at.y, 1.65, colorOf(state.players.get(f.id)), 0.29);
         for (const to of f.to) {
           const b = this.actors.get(to);
           // Lines along the band, towards the one who pulls.
-          if (b && b.low > 0.25) { saved = true; F.confetti(at.x, 1, at.y, 15); }
           if (b) for (let i = 1; i < 8; i++) F.burst(b.x + ((at.x - b.x) * i) / 8, 0.6, b.y + ((at.y - b.y) * i) / 8, 1, "#ffffff", { a: Math.atan2(at.y - b.y, at.x - b.x), cone: 0.3, speed: 6, up: 0.8, life: 0.25, size: 0.16 });
         }
-        band(saved ? "save" : "yank", mine || f.to.includes(me) ? 1 : near * 0.6);
+        band("yank", mine || f.to.includes(me) ? 1 : near * 0.6);
+        break;
+      }
+      case "save": {
+        for (const id of f.who) {
+          const partner = this.actors.get(id);
+          if (partner) F.confetti(partner.x, 1, partner.y, 15);
+        }
+        band("save", mine || f.who.includes(me) ? 1 : near * 0.6);
         break;
       }
       case "fall": if (mine) { F.shake(0.4); play("down"); } play("fall", mine ? 1 : near); break;

@@ -34,8 +34,8 @@ function match() {
 test("yanking your partner to their doom", () => {
   expect(earned("oops", [[1, { k: "yank", id: "a", to: ["b"] }], [1.5, { k: "fall", id: "a" }], [1.5, { k: "fall", id: "b" }]])).toEqual(["a"]);
   expect(earned("oops", [[1, { k: "yank", id: "a", to: ["b"] }], [2.5, { k: "fall", id: "b" }]])).toEqual([]);
-  // A save that did not help.
-  expect(earned("oops", [[1, { k: "yank", id: "a", to: ["b"] }], [1, { k: "save", id: "a", who: ["b"] }], [1.5, { k: "fall", id: "b" }]])).toEqual([]);
+  // A rescue attempt that did not help.
+  expect(earned("oops", [[1, { k: "yank", id: "a", to: ["b"] }], [1, { k: "attempt", id: "a", who: ["b"] }], [1.5, { k: "fall", id: "b" }]])).toEqual([]);
 });
 test("winning without falling", () => {
   const wins = (place: number, ...happened: [string, Partial<Event>][]) => {
@@ -72,6 +72,8 @@ test("the rules tell a save from any other yank", () => {
   const g = match(); g.put("b", 4, 0); g.run(DT, { a: { yank: true } });
   expect([g.notes("yank").length, g.notes("save")]).toEqual([1, []]);
   g.run(2.5); g.put("a", 14, 0); g.put("b", 18, 0); g.run(0.2); g.run(DT, { a: { yank: true } });
+  expect(g.notes("save")).toEqual([]);
+  g.run(0.5);
   expect(g.notes("save")).toEqual([{ k: "save", id: "a", who: ["b"] }]);
 });
 test("the rules tell who was bowled over, and by whose yank", () => {
