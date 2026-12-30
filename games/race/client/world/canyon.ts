@@ -8,6 +8,7 @@ import { spot, type Track } from "../../track.ts";
 import { drift, floorOf, near, roadsOf, verge } from "./green.ts";
 import { Kit, rgb, type RGB, type V3, type Steps } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
+import { bushes, GORGE, gorge, mine as cave, trail } from "./deepcanyon.ts";
 import { birds, flags, lanes, stories, tumbleweeds, wisps } from "./canyonlife.ts";
 import { paper } from "./paper.ts";
 import type { Yard } from "./parts.ts";
@@ -31,7 +32,7 @@ function shapeOf(t: Track): (x: number, z: number) => number {
   const cut = t.paths[1], under: [number, number, number][] = []; for (let i = 0; i < cut.n; i += 2) { const s = i * cut.step; if (s >= MINE.from - 2 && s <= MINE.to + 2) under.push([cut.x[i], cut.y[i], cut.z[i]]); }
   // In front of its doors nothing lies on top.
   const ends = [MINE.from, MINE.to].map((s) => { const w = spot(cut, s), way = s === MINE.from ? 1 : -1; return { x: w.x, z: w.y, c: Math.cos(w.a) * way, s: Math.sin(w.a) * way }; });
-  return (x, z) => {
+  const known = new Map<number, Map<number, number>>(), high = (x: number, z: number): number => {
     let sum = 0, w = 0, free = Infinity, top = Infinity, lap = Infinity;
     for (const [a, b, h, wide, n] of at) { const d = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)), f = d - wide, e = d > 3 ? d : 3, k = 1 / (e * e * e); sum += h * k; w += k; if (f < free) free = f; if (!n && f < 12.8) lap = Math.min(lap, h - 0.6 + Math.max(0, f - 9) * 2); if (f < 17) top = Math.min(top, h - 0.6 + Math.max(0, f - 12.8) * 0.9); }
     const room = ease(12, 60, free); let y = sum / w - 0.8 + room * (3 + 5 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 2.5 * Math.sin(x * 0.06 + z * 0.045)) + ease(70, 220, free) * 9;
@@ -40,6 +41,8 @@ function shapeOf(t: Track): (x: number, z: number) => number {
     if (over > y && !ends.some((e) => { const a = (x - e.x) * e.c + (z - e.z) * e.s; return a < 0 && a > -24 && Math.abs((z - e.z) * e.c - (x - e.x) * e.s) < 24; })) y = Math.min(over, lap);
     const river = Math.min(lineTo(x, z, RIVER.slice(2)), Math.max(0, Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r), lineTo(x, z, [[90, 200], [104, 250]])); return LOW - 2.6 + (Math.max(y, Math.min(top, LOW + 0.5)) - LOW + 2.6) * ease(6, 19, river + Math.sin(x * 0.11 + z * 0.09) * 1.8);
   };
+  // Many ask for the same places, and it takes long to find out.
+  return (x, z) => { let row = known.get(x); if (!row) known.set(x, (row = new Map())); let h = row.get(z); if (h === undefined) row.set(z, (h = high(x, z))); return h; };
 }
 
 /** `mesa` draws this many numbers. They are still drawn when the rock is made another way, so that all that comes after stands where it did. */
@@ -50,7 +53,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   // In front of the mine there is no land: the doors stand there.
   const door = (x: number, z: number) => { for (const s of [MINE.from, MINE.to]) { const w = y.at(s, 0, 0, mine), co = Math.cos(w.turn), si = Math.sin(w.turn), a = (x - w.x) * co + (z - w.z) * si, b = -(x - w.x) * si + (z - w.z) * co; const inside = s === MINE.from ? a : -a; if (inside > -7.5 && inside < 13 && Math.abs(b) < 8.5) return true; } return false; };
   const sand = rgb("#d8a05c"), rock = rgb("#a8422e"), pale = rgb("#eec07e"), ochre = rgb("#c87436"), rose = rgb("#c4705a"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 3.4), b = ease(-0.6, 0.9, Math.sin(x * 0.043 + z * 0.028 + h * 0.1) + 0.5 * Math.sin(z * 0.061 - x * 0.019)), o = ease(0.2, 1.3, Math.sin(x * 0.031 - z * 0.012 + 2 + 2 * Math.sin(z * 0.023))), r = ease(0.4, 1.3, Math.sin(z * 0.037 + x * 0.008 + 4 + 2.4 * Math.sin(x * 0.017))); return [0, 1, 2].map((i) => { let v = sand[i] + (pale[i] - sand[i]) * b * 0.8; v += (ochre[i] - v) * o * 0.75; v += (rose[i] - v) * r * 0.7; return v * (1 - a) + rock[i] * a; }) as unknown as RGB; };
-  const XS = lines(-470, 460, 9, 420), ZS = lines(-160, 470, 9, 420), floor = floorOf(XS, ZS, high), red = software ? null : new Rock();
+  const XS = lines(-470, 460, 9, 420), ZS = lines(-160, 470, 9, 420), floor = floorOf(XS, ZS, high), red = software ? null : new Rock(), scrub: Spot[] = [];
   yield; y.extra.push(...yield* landOf({ xs: XS, zs: ZS, high, hole: door, color, style: 1, light: y.light }));
 
   // Rock beside the road, small near it and large further away.
@@ -60,7 +63,8 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
     const d = dice(400 + n), a = d() * 6.283, tx = x + Math.cos(a) * R * 1.55, tz = z + Math.sin(a) * R * 1.55, tr = R * (0.16 + d() * 0.1); if (n % 2 === 0 && y.free(tx, tz) > tr * 1.7 + 5) red.butte(`near${x > 0 ? 1 : 0}${z > 150 ? 1 : 0}`, 500 + n, tx, high(tx, tz) - 1, tz, tr, h * (0.45 + d() * 0.3), { sides: 18 }); }
   const far = new Kit(y.light, true); far.put(0, 0, 0); for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283 + rnd() * 0.12, d = 560 + rnd() * 260, x = Math.cos(a) * d * 1.05, z = 150 + Math.sin(a) * d, R = 50 + rnd() * 60, h = 70 + rnd() ** 2 * 120; if (!red) { mesa(far, rnd, x, 6, z, R, h, ROCKS, 9); continue; } skip(rnd, h, 9); yield; red.butte("far", 200 + i, x, 6, z, R, h, { sides: 28, cliffs: 3 }); } if (!red) y.extra.push(...far.meshes(false));
   // Rocks that stand on a thin neck, close enough to the road to drive past.
-  if (red) for (const [n, s] of [108, 250, 395, 540, 815, 930, 1140, 1360, 1480, 1665, 1905, 2060].entries()) { const d = dice(700 + n), side = d() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 13 + d() * 14)), R = 1.6 + d() * 2.2; if (y.free(q.x, q.z) < R * 2 + 6 || high(q.x, q.z) < LOW + 1) continue; yield; for (let i = 0; i < 2; i++) { const x = q.x + i * R * 2.1, z = q.z + i * R * 0.8, r = i ? R * 0.6 : R; if (y.free(x, z) > r * 1.7 + 5) red.butte(`near${x > 0 ? 1 : 0}${z > 150 ? 1 : 0}`, 800 + n * 2 + i, x, floor(x, z) - 0.6, z, r, r * (3 + d() * 2.5), { sides: 16, cliffs: 3, spread: 1.6, foot: 1.5 }); } }
+  if (red) for (const [n, s] of [108, 250, 395, 540, 815, 930, 1140, 1360, 1480, 1665, 1905, 2060].entries()) { const d = dice(700 + n), side = d() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 13 + d() * 14)), R = 1.6 + d() * 2.2; if (s === 1360 /* its foot would hang into the mine */ || y.free(q.x, q.z) < R * 2 + 6 || high(q.x, q.z) < LOW + 1) continue; yield; for (let i = 0; i < 2; i++) { const x = q.x + i * R * 2.1, z = q.z + i * R * 0.8, r = i ? R * 0.6 : R; if (y.free(x, z) > r * 1.7 + 5) red.butte(`near${x > 0 ? 1 : 0}${z > 150 ? 1 : 0}`, 800 + n * 2 + i, x, floor(x, z) - 0.6, z, r, r * (3 + d() * 2.5), { sides: 16, cliffs: 3, spread: 1.6, foot: 1.5 }); } }
+  if (red) { yield; gorge(y, red); }
   const tall: Spot[] = [], bloom: Spot[] = [], stones: Spot[] = [];
   yield; for (let i = 0; i < 900; i++) { if (!(i & 15)) yield; const s = rnd() * main.length, side = rnd() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 3 + rnd() ** 2 * 46)), f = y.free(q.x, q.z), h = high(q.x, q.z); if (f < 2 || h < LOW + 1 || door(q.x, q.z)) continue; const kind = rnd();
     if (kind < 0.2) { if (f <= 2.6) continue; if (software) { cactus(k, rnd, q.x, h, q.z); continue; }
@@ -69,19 +73,19 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
     else if (kind < 0.62) { const r = 0.4 + rnd() * Math.min(3.4, f * 0.35), color = ROCKS[Math.floor(rnd() * 6)]; if (software) { stone(k, rnd, q.x, h - 0.1, q.z, r, color); continue; } const turn = rnd() * 6.3; rnd(); rnd(); const at = { x: q.x, y: floor(q.x, q.z) - r * 0.15, z: q.z, s: r, turn, tint: color }; stones.push(at);
       // Small ones lie around it.
       const d = dice(i + 1); for (let n = 0; n < 2; n++) { const a = d() * 6.283, x = q.x + Math.cos(a) * r * 1.6, z = q.z + Math.sin(a) * r * 1.6; if (y.free(x, z) > 2) stones.push({ x, y: floor(x, z) - 0.08, z, s: 0.18 + d() * r * 0.22, turn: a, tint: ROCKS[(i + n) % 6] }); } }
-    else { k.put(q.x, h, q.z, rnd() * 6); const g = ["#7f8a4a", "#9a8f4a", "#6f8250"][Math.floor(rnd() * 3)]; for (let n = 0; n < 3; n++) k.ball(rnd() - 0.5, 0.2, rnd() - 0.5, 0.35 + rnd() * 0.4, { color: g }, 0.8, 0, 0.5); } }
+    else { k.put(q.x, h, q.z, rnd() * 6); const g = ["#7f8a4a", "#9a8f4a", "#6f8250"][Math.floor(rnd() * 3)]; if (!software) { for (let n = 0; n < 9; n++) rnd(); scrub.push({ x: q.x, y: floor(q.x, q.z), z: q.z, s: 0.8 + (i % 5) * 0.12, turn: i, tint: g }); continue; } for (let n = 0; n < 3; n++) k.ball(rnd() - 0.5, 0.2, rnd() - 0.5, 0.35 + rnd() * 0.4, { color: g }, 0.8, 0, 0.5); } }
 
   // Lamps of a race that goes on till dark, stands and boards.
-  yield; for (let s = 14, n = 0; s < main.length; s += 46, n++) { if (Math.abs(s - 915) < 30 || Math.abs(s - 1395) < 12) continue; y.post(s, n % 2 ? 1 : -1, "#ffd08a", { pole: "#5a3a34", power: 1.1, reach: 18 }); }
+  yield; for (let s = 14, n = 0; s < main.length; s += 46, n++) { if (Math.abs(s - 915) < 30 || Math.abs(s - 1395) < 12 || (red && s > GORGE.from && s < GORGE.to)) continue; y.post(s, n % 2 ? 1 : -1, "#ffd08a", { pole: "#5a3a34", power: 1.1, reach: 18 }); }
   yield; y.stand(-45, 1, 60, { rows: 7, roof: "#e8503a", board: c.start, color: "#6a4038" }); yield; y.stand(30, 1, 48, { rows: 6, roof: "#ffd23d", color: "#6a4038" }); yield; y.stand(-120, -1, 36, { rows: 6, roof: "#3fb0a0", color: "#6a4038" }); yield; y.stand(1612, -1, 48, { rows: 7, roof: "#ffd23d", color: "#6a4038" }); yield; y.stand(985, 1, 24, { rows: 5, roof: "#e8503a", color: "#6a4038" }); yield; y.stand(372, -1, 24, { rows: 5, roof: "#3fb0a0", color: "#6a4038" });
   yield; for (const [s, side] of [[172, -1], [340, -1], [646, -1], [1272, -1], [1575, -1], [1712, -1]] as const) y.brake(s, side);
   yield; y.arch(120, c.wobble, { high: 7.2, color: "#5a3a34", glow: 0.25 }); y.arch(560, c.crumble, { high: 7.2, color: "#5a3a34", glow: 0.25 }); y.arch(1080, c.river, { high: 7.2, color: "#5a3a34", glow: 0.25 }); y.arch(1990, c.juice, { high: 7.2, color: "#5a3a34", glow: 0.25 });
-  yield; for (const s of [20, 70, 230, 430, 600, 745, 1010, 1150, 1700, 1800, 2070, 2130]) { const side = rnd() < 0.5 ? -1 : 1; y.sign(s, side, P[Math.floor(rnd() * 14)], { w: 7, up: 1.6, off: 3, glow: 0.35, pole: "#6a4634" }); }
+  yield; for (const s of [20, 70, 230, 430, 600, 745, 1010, 1150, 1700, 1800, 2070, 2130]) { const side = rnd() < 0.5 ? -1 : 1, name = P[Math.floor(rnd() * 14)]; if (red && s > GORGE.from && s < GORGE.to) continue; y.sign(s, side, name, { w: 7, up: 1.6, off: 3, glow: 0.35, pole: "#6a4634" }); }
   // An arch of rock over the climb.
   if (red) { yield; arch(y, red, 462); }
   else for (const s of [462]) { const lean = (n: number) => 1 + 0.12 * Math.sin(n * 2.3); sweep(k, main, s - 7, s + 7, 3.5, (_, p) => bow(y.wall(s, 1) + 3.2 - Math.sin(p * 3.14) * 1.2, 13 - p * 1.4, 9, -3, 0.7), (i, j) => ({ color: ROCKS[(i + j * 2) % 6] })); sweep(k, main, s - 7, s + 7, 3.5, (_, p) => bow(y.wall(s, 1) + 9 * lean(p * 3) + 3, 21 * lean(p * 2 + 1), 9, -6, 0.8), (i, j) => ({ color: ROCKS[(i * 2 + j) % 6] }), false); for (const [at, way] of [[s - 7, 1], [s + 7, -1]] as const) { const p = way > 0 ? 0 : 1, a = bow(y.wall(s, 1) + 3.2, 13 - p * 1.4, 9, -3, 0.7), b = bow(y.wall(s, 1) + 9 * lean(p * 3) + 3, 21 * lean(p * 2 + 1), 9, -6, 0.8), q = y.at(at, 0); k.put(q.x, q.y, q.z, q.turn); for (let j = 0; j < 9; j++) { const A: V3 = [0, a[j][1], a[j][0]], B: V3 = [0, b[j][1], b[j][0]], C: V3 = [0, b[j + 1][1], b[j + 1][0]], D: V3 = [0, a[j + 1][1], a[j + 1][0]]; if (way > 0) k.quad(D, A, B, C, { color: ROCKS[j % 6] }); else k.quad(A, D, C, B, { color: ROCKS[j % 6] }); } } }
 
-  yield; shaft(y); train(y, high, red);
+  yield; if (red) { yield* cave(y, mine, MINE.from, MINE.to, floor); y.extra.push(trail(y)); } shaft(y, red); train(y, high, red);
 
   // The river, and the fall that feeds the lake.
   const look = { ...LOOKS.dusk, ...LOOK }, wet = (x: number, z: number) => LOW - high(x, z);
@@ -113,7 +117,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; flags(y, open, road);
   const roll = lanes(y, open, road, 6), clear = (p: Spot) => !y.taken.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + Math.min(p.s, 2)) && !roll.some((l) => l.points.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 1.6 + p.s));
   yield; tumbleweeds(y, roll, floor);
-  yield; y.extra.push(near(y, scatter(y, boulderShape(), stones.filter(clear), true), 175), near(y, scatter(y, cactusShape(false), tall.filter(clear), false), 210), near(y, scatter(y, cactusShape(true), bloom.filter(clear), false), 210));
+  yield; y.extra.push(near(y, scatter(y, boulderShape(), stones.filter(clear), true), 175), near(y, scatter(y, cactusShape(false), tall.filter(clear), false), 210), near(y, scatter(y, cactusShape(true), bloom.filter(clear), false), 210)); bushes(y, scrub.filter(clear));
   yield; yield* red!.bake(y);
   const bare = y.taken.slice();
   yield* verge(y, { floor, ok: (x, h, z) => h > LOW + 0.35 && !door(x, z) && bare.every((o) => (o.x - x) ** 2 + (o.z - z) ** 2 > o.r * o.r), grass: 3, flowers: 0.7, size: 3.6, look: { color: "#a0803c", tip: "#f0d480" }, colors: ["#ff5f9e", "#ffd23d", "#b06ae8", "#fff2dc"] });
@@ -137,23 +141,22 @@ function arch(y: Yard, red: Rock, s: number): void {
 }
 
 /** The old mine: beams, lamps, crystals that glow, and rails. */
-function shaft(y: Yard): void {
+function shaft(y: Yard, red: Rock | null): void {
   const { kit: k, rnd, t } = y, p = t.paths[1], c = paper().cells, half = (s: number) => y.wall(s, 1, p) + 1.5, wob = (n: number) => Math.sin(n * 12.9898) * 0.5;
   y.way(1, c.mine, { color: "#ffb24a", at: 50, high: 5.2, glow: 1.3 });
   if (software) sweep(k, p, MINE.from - 0.2, MINE.to + 0.2, 4, (s) => bow(half(s), 6, 8, -0.8, 0.72).map(([a, b], i) => [a * (1 + 0.07 * wob(i + Math.round(s))), b + 0.35 * wob(i * 3 + Math.round(s) * 2)]), (i, j) => ({ color: ["#7a4632", "#8f5238", "#6a3c30", "#9c5c3c"][(i * 3 + j * 5) % 4] }));
-  else {
-    const lump = (a: number, b: number) => Math.sin(a * 2.3 + b * 1.7) * Math.sin(a * 0.9 - b * 3.1), band = ["#5a2a26", "#a4583a", "#8a4432", "#c07a48", "#74362c", "#9c5036", "#6a3028"];
-    // Never further in than the flat rock was, so that nothing gets in the way.
-    sweep(k, p, MINE.from - 0.2, MINE.to + 0.2, 2, (s) => bow(half(s), 6, 16, -0.8, 0.72).map(([a, b], i) => { const n = Math.round(s / 2), grow = 1.02 + 0.13 * Math.max(0, lump(n, i)) + (i % 3 === 0 ? 0.05 : 0); return [a * grow, b * grow]; }), (i, j) => ({ color: band[(Math.min(j, 15 - j) + (lump(i * 0.21, 3) > 0.3 ? 1 : 0)) % band.length], foot: j === 0 || j === 15 ? 0.6 : 1 }));
-    // Seams of ore that glitter, and fallen stone along the foot.
-    const d = dice(19); for (let s = MINE.from + 5; s < MINE.to - 3; s += 3.4) { const e = d() < 0.5 ? -1 : 1, q = y.at(s, 0, 0, p); k.put(q.x, q.y, q.z, q.turn); for (let n = 0; n < 3; n++) k.ball(d() * 2, -0.1, e * (half(s) - 0.35 - d() * 0.2), 0.16 + d() * 0.3, { color: band[n + 1] }, 0.7, 0); if (d() < 0.55) { const h = 1.2 + d() * 2.6, z = e * (half(s) * (h > 3 ? 0.9 : 0.99)); for (let n = 0; n < 4; n++) k.ball(n * 0.35, h + d() * 0.5, z, 0.07 + d() * 0.06, { color: "#ffd860", glow: 2.6 }, 1, 0); } }
-  }
-  for (let s = MINE.from + 3, i = 0; s < MINE.to; s += 8, i++) { const q = y.at(s, 0, 0, p), r = half(s) - 0.35; k.put(q.x, q.y, q.z, q.turn); const w = { color: "#8a5a34" }; for (const e of [-1, 1]) k.box(0, -0.5, e * r, 0.5, 5.4, 0.5, w); k.box(0, 4.75, 0, 0.55, 0.5, r * 2 + 0.6, w, { under: true }); for (const e of [-1, 1]) k.beam([0, 3.7, e * r], [0, 4.8, e * (r - 1.3)], 0.32, w); k.ball(0, 4.3, 0, 0.2, { color: "#ffd08a", glow: 4 }, 1.3, 0); y.lamp(q.x, q.y + 4.2, q.z, "#ffb45a", { size: 1.4, power: 2.1, reach: 13, bright: 0.5, floor: q.y });
+  // On Max the mine is another one, see deepcanyon.ts. The numbers are drawn all the same.
+  for (let s = MINE.from + 3, i = 0; s < MINE.to; s += 8, i++) { if (red) { for (let n = 0; n < 12; n++) rnd(); continue; } const q = y.at(s, 0, 0, p), r = half(s) - 0.35; k.put(q.x, q.y, q.z, q.turn); const w = { color: "#8a5a34" }; for (const e of [-1, 1]) k.box(0, -0.5, e * r, 0.5, 5.4, 0.5, w); k.box(0, 4.75, 0, 0.55, 0.5, r * 2 + 0.6, w, { under: true }); for (const e of [-1, 1]) k.beam([0, 3.7, e * r], [0, 4.8, e * (r - 1.3)], 0.32, w); k.ball(0, 4.3, 0, 0.2, { color: "#ffd08a", glow: 4 }, 1.3, 0); y.lamp(q.x, q.y + 4.2, q.z, "#ffb45a", { size: 1.4, power: 2.1, reach: 13, bright: 0.5, floor: q.y });
     const e = i % 2 ? 1 : -1, col = i % 3 ? "#4af0ff" : "#ff6af0"; for (let n = 0; n < 4; n++) { const x = 2 + rnd() * 3, h = 0.9 + rnd() * 1.6; k.round(x, 0.5 + rnd(), e * (r + 0.1), [[0.22, 0], [0.26, h * 0.6], [0, h]], 5, { color: col, glow: 1.9 }); } y.light.add(...k.world(3.5, 1.6, e * (r - 1)), col, 1, 8); }
   for (const [s, way] of [[MINE.from, 1], [MINE.to, -1]] as const) {
     // The door: rock around it, a frame of beams, a name and lamps.
     const q = y.at(s, 0, 0, p), r = half(s); k.put(q.x, q.y, q.z, q.turn + (way > 0 ? 0 : Math.PI)); const w = { color: "#9a6438" }, rock = (a: V3, b: V3, d: V3, e: V3, n: number) => k.quad(a, b, d, e, { color: ROCKS[n % 6], foot: 0.8 });
-    const inn = bow(r, 6, 8, -1, 0.72), big = bow(r + 5.5, 12.5, 8, -4, 0.6), out = big.map((v, j): [number, number] => { let f = 1; for (; f > 0; f -= 0.1) { const a = inn[j][0] + (v[0] - inn[j][0]) * f, b = inn[j][1] + (v[1] - inn[j][1]) * f; if ([-1, 5, 12].every((x) => { const [wx, wy, wz] = k.world(x, b, a); return !y.blocks(wx, wz, Math.min(wy, y.main.z[0] + 4), p, 0.6); })) return [a, b]; } return inn[j]; }); for (let j = 0; j < 8; j++) { const f = (v: [number, number], x: number): V3 => [x, v[1], v[0]]; rock(f(inn[j + 1], -0.6), f(inn[j], -0.6), f(out[j], 0.9 + (j % 2) * 0.8), f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), j * 2 + 1); rock(f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), f(out[j], 0.9 + (j % 2) * 0.8), f([out[j][0] * 0.94, out[j][1] - 0.6], 12), f([out[j + 1][0] * 0.94, out[j + 1][1] - 0.6], 12), j); }
+    const inn = bow(r, 6, 8, -1, 0.72), big = bow(r + 5.5, 12.5, 8, -4, 0.6), out = big.map((v, j): [number, number] => { let f = 1; for (; f > 0; f -= 0.1) { const a = inn[j][0] + (v[0] - inn[j][0]) * f, b = inn[j][1] + (v[1] - inn[j][1]) * f; if ([-1, 5, 12].every((x) => { const [wx, wy, wz] = k.world(x, b, a); return !y.blocks(wx, wz, Math.min(wy, y.main.z[0] + 4), p, 0.6); })) return [a, b]; } return inn[j]; }); if (red) {
+      // On Max the rock around it is the same as everywhere.
+      const fine = (l: [number, number][]) => Array.from({ length: 25 }, (_, i): [number, number] => { const j = Math.min(7, Math.floor(i / 3)), f = i / 3 - j; return [l[j][0] + (l[j + 1][0] - l[j][0]) * f, l[j][1] + (l[j + 1][1] - l[j][1]) * f]; }), a = fine(inn), b = fine(out), d = dice(33 + way);
+      const row = (f: number, x: number, rough: number) => a.map(([l, h], j): V3 => { const g = f + (d() - 0.5) * rough; return k.world(x + (d() - 0.5) * rough * 4, h + (b[j][1] - h) * g, l + (b[j][0] - l) * g); }), near_ = `near${q.x > 0 ? 1 : 0}${q.z > 150 ? 1 : 0}`, rows = [a.map(([l, h]) => k.world(0.4, h, l)), row(0.06, -0.7, 0.05), row(0.4, -0.3, 0.16), row(0.75, 0.6, 0.16), row(0.97, 2.2, 0.05), /* only where there is room beside the tunnel does it go in further */ a.map(([l, h], j) => k.world(Math.hypot(b[j][0] - l, b[j][1] - h) > 2.5 ? 12 : 0.8, h + (b[j][1] - h) * 0.98, l + (b[j][0] - l) * 0.98))];
+      red.sheet(near_, rows, [1.1, 1.6, 1.4, 1.4, 1.3, 1], false, () => k.world(40, -6, 0));
+    } else for (let j = 0; j < 8; j++) { const f = (v: [number, number], x: number): V3 => [x, v[1], v[0]]; rock(f(inn[j + 1], -0.6), f(inn[j], -0.6), f(out[j], 0.9 + (j % 2) * 0.8), f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), j * 2 + 1); rock(f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), f(out[j], 0.9 + (j % 2) * 0.8), f([out[j][0] * 0.94, out[j][1] - 0.6], 12), f([out[j + 1][0] * 0.94, out[j + 1][1] - 0.6], 12), j); }
     for (const e of [-1, 1]) k.box(-1, -0.6, e * r, 0.8, 6.6, 0.8, w); k.box(-1, 5.8, 0, 0.9, 0.9, r * 2 + 2, w, { under: true }); k.box(-1.3, 6.9, 0, 0.2, 1.7, 6.8, { color: "#4a2a16" }); k.quad([-1.42, 7, -3.2], [-1.42, 7, 3.2], [-1.42, 8.5, 3.2], [-1.42, 8.5, -3.2], { color: "#ffffff", cell: c.mine, glow: 0.9 });
     for (const e of [-1, 1]) { k.ball(-1.6, 5.2, e * (r - 0.2), 0.26, { color: "#ffd08a", glow: 4 }, 1.2, 0); const [x, h, z] = k.world(-2, 5, e * (r - 0.4)); y.lamp(x, h, z, "#ffb45a", { size: 2, power: 2, reach: 15, bright: 0.6, floor: q.y }); }
   }
