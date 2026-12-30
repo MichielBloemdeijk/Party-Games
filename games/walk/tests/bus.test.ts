@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
+import { suitcaseToGrab } from "../client/cues.ts";
 import { defaultContent } from "../library.ts";
 import { brakeTime, buttonAt, seatAt } from "../move.ts";
 import { HANDLE, IDLE, LIT, REST, STOP, type Command, type Fx } from "../schema.ts";
@@ -189,6 +190,29 @@ describe("a shove", () => {
 
 describe("a suitcase", () => {
   const LUGGAGE = (c: ReturnType<typeof defaultContent>) => { c.world.main.cases = 0.4; };
+  it("offers Grab for the suitcase the next press picks up, then clears its ring", () => {
+    const g = ride(4, LUGGAGE), p = g.p("bob"), hint = () => suitcaseToGrab(g.s, p, p, g.sim.ground("bob"));
+    g.put("bob", -2, 0);
+    Object.assign(g.s.cases[0], { x: -1.6, y: 0 });
+    Object.assign(g.s.cases[1], { x: -2.9, y: 0 });
+    expect(hint()).toBe(0);
+    g.run(DT, { bob: { a: true } });
+    expect(g.s.cases[0].who).toBe("bob");
+    expect(hint()).toBe(-1);
+  });
+  it("keeps the suitcase ring off when the same button holds a pole or presses STOP", () => {
+    const g = ride(4, LUGGAGE), p = g.p("bob"), hint = () => suitcaseToGrab(g.s, p, p, g.sim.ground("bob"));
+    g.pole("bob"); Object.assign(g.s.cases[0], { x: p.x, y: p.y });
+    expect(hint()).toBe(-1);
+    g.run(DT, { bob: { a: true } });
+    expect(p.held).toBe(1);
+    g.run(DT);
+    g.light("bob"); Object.assign(g.s.cases[0], { x: p.x, y: p.y });
+    expect(hint()).toBe(-1);
+    g.tap("bob");
+    expect(g.s.by).toBe("bob");
+    expect(g.of("lift")).toHaveLength(0);
+  });
   /** Next to somebody, with the others out of the way. */
   const bag = (g: ReturnType<typeof ride>, id: string, x = -1, y = 0) => { const c = g.s.cases[0]; for (const o of g.s.cases) { o.x = -5; o.y = 2; o.vx = o.vy = o.up = 0; } c.x = x; c.y = y; g.s.poles = "-4 -1"; g.put(id, x - 0.5, y); g.run(0.05, { [id]: { a: true } }); return c; };
   it("is picked up and thrown with the same button, and knocks over whoever it hits", () => {
