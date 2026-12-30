@@ -57,7 +57,11 @@ export function dressHouses(light: Light): void {
           diffuseColor.rgb *= mix(vec3(1.), (.68 + .65 * hh(vec2(floor(a), row))) * vec3(.94, 1., 1.08) * (1. - .5 * joint), soft);
         } else diffuseColor.rgb *= (.74 + .5 * blot) * mix(vec3(.82, .9, 1.06), vec3(1.07, 1., .9), smoothstep(.35, .65, blot));
         float where_ = texture2D(noise, vAt.xz * .021).r, climb = smoothstep(.5, .62, where_) * smoothstep(0., .14, texture2D(noise, vec2(along, vAt.y * .6) * .09).r - .34 - vAt.y * .03);
-        if (climb > 0.) { float leaf = hh(floor(vec2(along, vAt.y) * 3.6)), far_ = smoothstep(.2, .8, fwidth(along * 3.6)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(vec3(.02, .075, .035), vec3(.12, .27, .06), leaf), vec3(.06, .15, .05), far_), climb * mix(smoothstep(.12, .3, leaf), .8, far_)); }
+        if (climb > 0.) {
+          vec2 q = vec2(along, vAt.y) * 3.3 + texture2D(noise, vec2(along, vAt.y) * .37).rg * 1.7; q.x += mod(floor(q.y), 2.) * .5;
+          float leaf = hh(floor(q)), d = length((fract(q) - .5) * vec2(1., 1.2) - vec2(leaf - .5, fract(leaf * 7.) - .5) * .25), far_ = smoothstep(.2, .8, fwidth(q.x)), one = smoothstep(.62, .48, d);
+          vec3 green = mix(vec3(.02, .07, .035), mix(vec3(.05, .17, .06), vec3(.16, .3, .06), leaf), one * (.6 + .8 * smoothstep(.7, .2, fract(q.y))));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(green, vec3(.06, .15, .05), far_), mix(max(one * smoothstep(0., .3, climb), smoothstep(.55, 1., climb)), climb * .85, far_)); }
       }
     }`,
     light: "if (abs(vUp.y) < .3 && vLit.r < 1.3) totalEmissiveRadiance += diffuseColor.rgb * vec3(.34, .2, .07) * smoothstep(7., 0., vAt.y);",
