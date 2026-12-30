@@ -185,6 +185,7 @@ export const SPEC = {
     straight: num(1, 0.5, 1, "How much of their top speed they use. This also costs time on a straight"),
     late: num(1, 0, 1, "How late they brake"),
     drift: num(1, 0, 1, "How often they drift where they should"),
+    snake: num(1, 0, 1, "On how many straights they snake: small drifts from side to side, for the push after each"),
     precise: num(1, 0, 1, "How well they hold their line"),
     boost: num(1, 0, 1, "How well they choose the moment to boost"),
     items: num(1, 0, 1, "How well they use items"),

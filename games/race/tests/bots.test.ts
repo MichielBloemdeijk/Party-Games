@@ -6,8 +6,8 @@ import { RaceSim } from "../sim.ts";
 import type { BotDef } from "../spec.ts";
 
 /** How much longer than a perfect driver the best of five takes for a race, and how far from that a track may be. */
-const BEHIND: Record<string, [much: number, slack: number]> = { easy: [0.177, 0.03], medium: [0.036, 0.012], hard: [0.016, 0.012] };
-const PERFECT: Partial<BotDef> = { pace: 1, straight: 1, late: 1, drift: 1, precise: 1, boost: 1, react: 0.2, slips: 0, spread: 0 };
+const BEHIND: Record<string, [much: number, slack: number]> = { easy: [0.184, 0.03], medium: [0.041, 0.012], hard: [0.025, 0.014] };
+const PERFECT: Partial<BotDef> = { pace: 1, straight: 1, late: 1, drift: 1, precise: 1, boost: 1, react: 0.2, slips: 0, spread: 0, snake: 1 };
 const DT = 1 / 60;
 
 /** Which way a driver always goes: past the arrows of a surge, or a shortcut by its number. */
@@ -29,14 +29,20 @@ function race(level: string, skill: Partial<BotDef>, seed: number, way?: Way): {
 }
 const over = (n: number, f: (seed: number) => number): number => { let sum = 0; for (let i = 0; i < n; i++) sum += f(100 + i); return sum / n; };
 
+test("snaking pays off: a perfect driver who does it is faster on a track with long straights", () => {
+  const way = { cut: 0, surge: false }, time = (snake: number) => over(5, (seed) => race("bath", { ...PERFECT, snake }, seed, way).time);
+  expect(time(1)).toBeLessThan(time(0) * 0.99);
+}, 60000);
+
 describe("every level of the computer players is equally hard on every track", () => {
   // A new track joins by itself. Is it out of line? Then change its `bots` in library.ts: one percent more is about one percent faster.
   test.each(Object.keys(defaultContent().levels))("%s", (level) => {
     const bots = defaultContent().bots, ways: Way[] = [{ cut: 0, surge: false }, { cut: 0, surge: true }], sim = new RaceSim({ content: defaultContent(), rng: rngFrom(1), emit: () => {} });
     sim.toLobby(); sim.setMode("quick"); sim.setLevel(level); sim.startMatch(); sim.track.cuts.forEach((_, i) => ways.push({ cut: i + 1, surge: false }));
     let best = Infinity;
-    for (const way of ways) {
-      const runs = Array.from({ length: 4 }, (_, i) => race(level, PERFECT, 100 + i, way)); best = Math.min(best, runs.reduce((a, r) => a + r.time, 0) / runs.length);
+    // Snaking is faster on most tracks, but not on all of them.
+    for (const snake of [0, 1]) for (const way of ways) {
+      const runs = Array.from({ length: 4 }, (_, i) => race(level, { ...PERFECT, snake }, 100 + i, way)); best = Math.min(best, runs.reduce((a, r) => a + r.time, 0) / runs.length);
       if (!way.cut) continue;
       const laps = runs.reduce((a, r) => a + r.laps, 0), took = runs.reduce((a, r) => a + r.cuts, 0), falls = runs.reduce((a, r) => a + r.falls, 0);
       expect(took / laps, `shortcut ${way.cut} of ${level}: a bot that wants to take it gets into it`).toBeGreaterThan(0.5);
