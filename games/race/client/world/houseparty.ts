@@ -98,6 +98,8 @@ const pow = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
 export class Deco {
   readonly wood = new Bag(); private walls = new Bag(); readonly soft = new Bag(); private gloss = new Bag(); private swayGloss: number[] = []; private fire = new Bag(); private swayFire: number[] = [];
   constructor(private y: Yard) {}
+  /** What everything soft is made of. */
+  get cloth(): THREE.Material { return material("weave"); }
 
   /** A flat piece with four corners, cut in `n` by `n`, so that light can lie on it. The corners go round like those of a `quad`. */
   sheet(bag: Bag, a: V3, b: V3, c: V3, d: V3, color: string, nx: number, ny: number): void {
