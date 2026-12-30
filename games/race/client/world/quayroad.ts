@@ -54,15 +54,15 @@ const PAINT = (L: number) => `
     } else if (steel) {
       // Painted plates with rivets along their seams. Over the canal the middle is an open grate.
       vec2 z = vec2(S / 6., l / 3.7 + .5), i = floor(z), k = min(fract(z), 1. - fract(z)) * vec2(6., 3.7); float d = min(k.x, k.y); c = mix(vec3(.04, .075, .1), vec3(.075, .125, .15), n.r * .4 + mix(.5, rnd(i + 3.), .3 + .7 * show) * .6) * (.88 + .24 * mix(.5, g.g, close_));
-      float rust = smoothstep(.55, .72, m.g * .6 + n.b * .5) * .55; c = mix(c, vec3(.15, .062, .03), rust); c *= 1. + .3 * smoothstep(.34 + e, .3, d) * show; c *= 1. - .72 * max(smoothstep(.03 + es, .01, k.x) * show, smoothstep(.03 + el, .01, k.y) * mix(.5, 1., show));
+      float rust = smoothstep(.56, .8, m.g * .6 + n.b * .5) * .4; c = mix(c, vec3(.1, .06, .05), rust); c *= 1. + .3 * smoothstep(.34 + e, .3, d) * show; c *= 1. - .72 * max(smoothstep(.03 + es, .01, k.x) * show, smoothstep(.03 + el, .01, k.y) * mix(.5, 1., show));
       vec2 r = vec2(k.x < k.y ? k.x : k.y, k.x < k.y ? l : S) - vec2(.17, 0.); r.y = (fract(r.y / .5) - .5) * .5; c *= 1. + close_ * (.9 * smoothstep(.06 + e * .4, .035, length(r - vec2(-.01, .012))) - .45 * smoothstep(.09 + e * .4, .05, length(r + vec2(.012, -.018))));
       c = mix(c, vec3(.17, .18, .2), worn * .3);
       if (S > ${f(ROAD.canal)} && S < ${f(ROAD.bank)} && drive) { float in_ = smoothstep(-el, el, 1.8 - a), bar = abs(fract(l / .15) - .5) * .15, tie = abs(fract(S / 1.5) - .5) * 1.5; float solid_ = max(mix(.4, smoothstep(.022 - el * .5, .03 + el * .5, bar), 1. - smoothstep(.03, .12, el)), smoothstep(.05 + es, .03, tie) * show); vec3 open_ = mix(vec3(.006, .016, .035), vec3(.03, .1, .16), smoothstep(.45, .7, m.r)); c = mix(c, mix(open_, vec3(.16, .18, .21), solid_), in_); c = mix(c, vec3(.2, .22, .25), smoothstep(.1 + el * .5, .07, abs(a - 1.86))); shine = mix(.6, .25, in_); }
       else dash = 1.;
     } else if (tiled) {
       // Clean tiles with a teal band at both sides, lit by the lamps above.
-      vec2 z = vec2(S, l) / 1.1, i = floor(z), k = min(fract(z), 1. - fract(z)) * 1.1; float d = min(k.x, k.y), band = smoothstep(.02 + el, 0., abs(floor((half_ - a) / 1.1) - 1.)); c = mix(vec3(.2, .19, .175), vec3(.27, .255, .23), mix(.5, rnd(i), show)) * (.92 + .16 * m.g);
-      c = mix(c, vec3(.022, .125, .14) * mix(1., .85 + .3 * rnd(i + 5.), show), band); c *= 1. - .5 * smoothstep(.035 + e, .01, d) * show; c *= 1. - worn * .55; dash = 1.; shine = .7;
+      vec2 z = vec2(S, l) / 1.1, i = floor(z), k = min(fract(z), 1. - fract(z)) * 1.1; float band = smoothstep(.02 + el, 0., abs(floor((half_ - a) / 1.1) - 1.)); c = mix(vec3(.135, .13, .125), vec3(.185, .178, .165), mix(.5, rnd(i), show)) * (.92 + .16 * m.g);
+      c = mix(c, vec3(.022, .125, .14) * mix(1., .85 + .3 * rnd(i + 5.), show), band); c *= 1. - .5 * max(smoothstep(.035 + el, .01, k.y) * show, smoothstep(.035 + es, .01, k.x) * close_ * .7); c *= 1. - worn * .55; dash = 1.; shine = .7;
     } else {
       // Setts, longer than wide and in rows along the road: only their short joints pass by, and those fade first.
       float w = .4, b = l / w + (n.g - .5) * .5, i = floor(b), o = S / .78 + rnd(vec2(i + 60., 2.)), j = floor(o); vec2 k = vec2(min(fract(o), 1. - fract(o)) * .78, min(fract(b), 1. - fract(b)) * w), id = vec2(j, i + 60.); float tone = rnd(id);
@@ -71,7 +71,7 @@ const PAINT = (L: number) => `
       if (lap) {
         // Two tracks of the old tram, in a bed of smooth stone. At the end of a street they turn off to the side.
         float go = max(max(smoothstep(312., 276., S), smoothstep(468., 508., S) * step(S, 600.)), max(smoothstep(1334., 1296., S) * step(1200., S), smoothstep(1796., 1834., S))), x = l - (S < 390. || S > 1500. ? 1. : -1.) * go * go * 17., t = abs(abs(x) - 2.35), bed = smoothstep(1.12 + el, 1.12 - el, t), r = abs(t - .72);
-        if (bed > 0. && drive) { float p = min(fract(S / 3.2), 1. - fract(S / 3.2)) * 3.2; vec3 slab = mix(vec3(.085, .086, .1), vec3(.15, .145, .15), n.r * .5 + m.g * .5) * (.88 + .24 * mix(.5, g.g, close_)); slab *= 1. - .5 * smoothstep(.04 + es, .01, p) * show; c = mix(c, slab, bed); c *= 1. - .55 * smoothstep(.14 + el, .07, r); c = mix(c, vec3(.36, .39, .46), smoothstep(.055 + el * .6, .04 - min(el * .3, .03), r) * mix(.55, 1., show)); }
+        if (bed > 0. && drive) { float p = min(fract(S / 3.2), 1. - fract(S / 3.2)) * 3.2; vec3 slab = mix(vec3(.085, .086, .1), vec3(.15, .145, .15), n.r * .5 + m.g * .5) * (.88 + .24 * mix(.5, g.g, close_)); slab *= 1. - .5 * smoothstep(.04 + es, .01, p) * show; c = mix(c, slab, bed); c *= 1. - .55 * smoothstep(.14 + el, .07, r); c = mix(c, vec3(.17, .185, .225), smoothstep(.05 + el * .5, .035 - min(el * .3, .03), r) * mix(.5, 1., show)); }
       } else { float d = abs(l); c *= 1. - .6 * smoothstep(.34 + el, .28, d); c = mix(c, vec3(.13, .14, .16), smoothstep(.03, .05 + el, abs(fract(S / .4) - .5) * .4) * smoothstep(.24 + el, .2, d) * close_ * .7); }
     }
     // A worn strip of steel where one changes into the other.
