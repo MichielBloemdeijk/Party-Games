@@ -19,7 +19,7 @@ export const FINALE = {
   fort: 1.5, yard: 1.5,
   /** How much faster a ship builds than a planet, normally and for a side that has no planet left. */
   ship: 1, lonely: 2,
-  /** Whoever holds every planet for so many seconds ends the act, and in the last act wins the battle. */
+  /** Seconds of uninterrupted control needed to end an act or win the battle. */
   grip: 20,
   /** How much harder a side without any planet hits. It has nothing to lose. */
   brave: 1.5,
@@ -119,7 +119,7 @@ export class Finale {
     if (s.phase === "map" && s.left <= 0) this.endAct();
   }
   /** With every planet in one hand there is nothing to wait for. Only taking one back stops the clock, because a single ship at a time could stretch it forever. */
-  private squeeze(dt: number): void {
+  protected squeeze(dt: number, decisive = this.state.act >= this.state.acts): void {
     const s = this.state, open = s.nodes.filter((n) => !n.gone && !n.home), side = open[0]?.owner ?? -1;
     if (side < 0 || open.some((n) => n.owner !== side)) { delete s.grip; return; }
     if (s.grip?.side !== side) s.grip = { side, left: FINALE.grip };
@@ -131,7 +131,7 @@ export class Finale {
     // They would have earned these anyway.
     s.crowns[side] += open.length * s.left / 10 * s.act;
     s.left = 0;
-    if (s.act >= s.acts) { s.swept = true; this.end(side); }
+    if (decisive) { s.swept = true; this.end(side); }
   }
   private fight(n: Node, dt: number): void {
     const here = Object.keys(n.armies).map(Number).filter((i) => sizeOf(n.armies[i]) > 0);

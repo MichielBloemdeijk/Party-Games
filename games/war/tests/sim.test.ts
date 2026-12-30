@@ -128,7 +128,10 @@ test.each([["short", "alone", 4, 0], ["short", "alone", 2, 3], ["evening", "pair
   }
   expect(won.length).toBeGreaterThanOrEqual(level === "pairs" ? 2 : 1);
   expect(won.length).toBeLessThanOrEqual(level === "pairs" ? 4 : 2);
-  expect(w.asked.length).toBe(mode === "short" ? 2 * 6 + 2 : 4 * 6 + 3);
+  const front = w.sim.front!.state;
+  expect(front.acts).toBe(mode === "short" ? 3 : 4);
+  if (front.act < front.acts) expect(front.swept).toBe(true);
+  expect(w.asked.length).toBe((mode === "short" ? 2 : 4) * 6 + front.act - 1);
   // Only laws that do something in that game.
   for (const o of w.asked) for (const l of o.laws) expect(ROUNDS[o.game][o.mode].laws).toContain(l);
   expect(w.asked.some((o) => o.laws.length)).toBe(true);
@@ -750,5 +753,33 @@ test.each(["short", "own", "evening"])("Expert finishes a whole %s war with the 
   expect(sim.stage).toBe("over");
   expect(results[0].players).toHaveLength(6);
   expect(results[0].players.some((p) => p.place === 1)).toBe(true);
-  expect(asked).toHaveLength(chapters * turns + acts - 1);
+  const front = sim.front!.state;
+  expect(front.act).toBe(front.swept ? sim.story.acts.length : acts);
+  expect(asked).toHaveLength(chapters * turns + front.act - 1);
+});
+
+test("a pair that holds the galaxy in act one settles the battle without another minigame", () => {
+  const w = start(["ann", "ben", "cam", "dot", "eve", "fay"], { mode: "own", level: "pairs" });
+  w.sim.content.modes.own.chapters = 1;
+  w.sim.startMatch();
+  w.run(3600, () => w.sim.stage === "finale");
+  const f = w.sim.front!.state, war = w.sim.war!.state, games = w.asked.length, emperor = war.emperor, side = (emperor + 1) % war.sides.length;
+  expect([war.sides.length, f.act, f.acts]).toEqual([3, 1, 3]);
+  // Nobody issues another order. Even a rival with more crowns loses the battle.
+  f.crowns[emperor] = 1000;
+  for (const n of f.nodes) if (!n.home) { n.owner = side; n.armies = { [side]: { dart: 10, tank: 0, bomber: 0 } }; }
+  w.run(60, () => !!f.grip, []);
+  expect(f.shield).toBeUndefined();
+  expect(f.grip!.left).toBeCloseTo(20, 0);
+  w.run(6, undefined, []);
+  expect(w.sim.tvCue()).toBe("finish");
+  w.run(16, () => w.sim.stage === "over", []);
+  expect(w.sim.stage).toBe("over");
+  expect(w.asked).toHaveLength(games);
+  expect(f).toMatchObject({ act: 1, phase: "over", winner: side, swept: true });
+  expect([war.emperor, war.standing]).toEqual([emperor, side]);
+  expect(w.results).toHaveLength(1);
+  expect(w.seen().story!.acts).toHaveLength(1);
+  expect(w.seen().story!.games.every((g) => g.turn > 0)).toBe(true);
+  for (const id of war.sides[side].people) expect(w.results[0].players.find((p) => p.id === id)).toMatchObject({ place: 1, wins: 1 });
 });

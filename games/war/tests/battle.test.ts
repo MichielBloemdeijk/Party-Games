@@ -28,7 +28,13 @@ test("the TV knows when the last battle is almost won", () => {
   expect(sim.tvCue()).toBe("action");
   f.act = f.acts;
   expect(sim.tvCue()).toBe("finish");
-  f.left = 60; f.grip = { side: 0, left: 8 };
+  f.act = 1; f.left = 60; f.grip = { side: 0, left: 8 };
+  expect(sim.tvCue()).toBe("action");
+  delete f.shield;
+  expect(sim.tvCue()).toBe("finish");
+  f.left = 6;
+  expect(sim.tvCue()).toBe("action");
+  f.act = f.acts;
   expect(sim.tvCue()).toBe("finish");
 });
 

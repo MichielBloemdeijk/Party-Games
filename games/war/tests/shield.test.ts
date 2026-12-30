@@ -35,7 +35,7 @@ test("without a planet your ship can land anywhere, and not on the ship of someb
   expect(f.state.nodes[3].next).toEqual([0]);
 });
 
-test("ships on their way to a planet that vanishes turn around when the act ends early", () => {
+test("a late fleet in flight cannot force another act or a black hole after a sweep", () => {
   const f = row(), s = f.state;
   s.nodes[2].doomed = true;
   for (const n of s.nodes) if (!n.home) { n.owner = 1; n.armies = { 1: armyOf(20) }; }
@@ -43,8 +43,9 @@ test("ships on their way to a planet that vanishes turn around when the act ends
   f.send(0, 3, 2);
   s.grip = { side: 1, left: 0.01 };
   f.tick(0.05);
-  expect(s.phase).toBe("game");
-  expect(sizeOf(s.nodes[3].armies[0])).toBeGreaterThanOrEqual(6);
+  expect(s).toMatchObject({ phase: "over", winner: 1, swept: true });
+  expect(s.nodes[2].gone).toBe(false);
+  expect(sizeOf(s.moves[0].army)).toBe(6);
 });
 
 test("the first orders: a free planet, and then the big fleet", () => {
@@ -81,4 +82,33 @@ test("the guide prefers a clear lane and stops when no free planet remains after
   expect(firstOrders(front(f), 0, 1, -1, 3)).toMatchObject({ to: 1, text: "Ships are heading here too" });
   f.tick(5);
   expect(firstOrders(front(f), 0, 1, -1, 3)).toBeNull();
+});
+
+test("a side that starts with everything has to hold it after the shields drop", () => {
+  const f = row(22), s = f.state;
+  for (const n of s.nodes) if (!n.home) { n.owner = 0; n.armies = { 0: armyOf(3) }; }
+  // Old saves may have started the countdown inside the opening shield.
+  s.grip = { side: 0, left: 1 };
+  f.tick(21.75);
+  expect([s.phase, s.grip]).toEqual(["map", undefined]);
+  f.tick(0.5);
+  expect(s.grip?.left).toBeCloseTo(19.75);
+  f.tick(19.5);
+  expect(s.phase).toBe("map");
+  f.tick(0.25);
+  expect(s).toMatchObject({ phase: "over", winner: 0, swept: true, act: 1 });
+});
+
+test("a real recapture cancels the win and a later sweep starts a fresh countdown", () => {
+  const f = row(), s = f.state;
+  for (const n of s.nodes) if (!n.home) { n.owner = 0; n.armies = { 0: armyOf(3) }; }
+  f.tick(19.75);
+  s.nodes[2].armies = { 1: armyOf(8) };
+  f.tick(0.25);
+  expect([s.phase, s.nodes[2].owner, s.grip]).toEqual(["map", 1, undefined]);
+  s.nodes[2].armies = { 0: armyOf(7) };
+  f.tick(0.25);
+  expect(s.grip?.left).toBeCloseTo(19.75);
+  f.tick(19.75);
+  expect(s).toMatchObject({ phase: "over", winner: 0, swept: true });
 });

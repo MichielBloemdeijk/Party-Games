@@ -128,7 +128,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (this.stage === "result" || this.stage === "chapter" || this.stage === "twist") return "break";
     if (this.stage === "finale") {
       const f = this.front?.state;
-      if (f && f.act === f.acts && Math.min(f.left, f.grip?.left ?? Infinity) <= 15) return "finish";
+      if (f && ((f.act === f.acts && f.left <= 15) || (f.grip && !f.shield && f.grip.left < f.left && f.grip.left <= 15))) return "finish";
       return "action";
     }
   }
