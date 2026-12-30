@@ -81,6 +81,17 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 The [countdown music](../../docs/screen.md#music-against-the-clock) follows the part you play. In Group Photo the last flash ends the tune so you can look at the album. In Cheers it ends at the toast. The music button in the lobby turns it off on this device.
 
+## Tips for a close finish
+
+- In **Rocket Night**, when everyone has a rocket, dodge and launch. The bots can shoot back even when nobody can take a pass.
+- In **Armed Sheep**, shout close enough for a sheep to hear you. In practice, make its shot hit a rival.
+- In **Airlock**, you are safe behind the last door until it opens. Be ready to grab a bar.
+- In **Let Go of Me**, you can bounce off the balloon once per jump.
+- In **One Blanket**, a loose end can slip towards the neighbour pulling beside you. Keep time even at the edge.
+- In **Your Floor, My Screen**, a bluff pays when the runner you warned turns onto a different fresh trap while your NO is still visible.
+- In **Walkies**, get your dog close to a free place at the giant sausage. The nearest dog gets the opening.
+- In the **Too Slow** finale, a full hand can score on contact if the other person keeps their hand down. High five, dodge or try to trick them.
+
 ## Watching on TV
 
 Open `/minigames?watch` on a second screen. It follows each round automatically. Tap the name at the bottom to stay with one player. The TV leaves the faces off the glass bridge and hides the ghosts in Behind You until they are caught.

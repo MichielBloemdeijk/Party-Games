@@ -357,6 +357,7 @@ export const SPEC = {
     row: num(0.35, 0, 3, "How much stronger a pull is after one good tap. Three in a row count, so up to three times this"),
     slack: num(3, 0.5, 60, "Seconds in the dark without pulling, before your blanket starts to slide off"),
     slip: num(0.05, 0, 1, "How much of it slides to your neighbours per second"),
+    edgeSlip: num(0.21, 0, 1, "How much blanket slides from an exposed end to an active neighbour per second"),
     learn: num(24, 0, 60, "Seconds at the start in which you get cold more slowly, so that everybody can learn it"),
     mild: num(0.1, 0, 1, "How fast you get cold at the very start. 1 is normal"),
     rhythm: num(0.36, 0.05, 2, "Seconds between two taps for the best pull. Faster taps are weaker"),

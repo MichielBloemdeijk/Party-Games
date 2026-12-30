@@ -303,7 +303,8 @@ export class Airlock extends Mini {
       // Whoever hangs on to somebody can dangle outside, and is back in when the door shuts.
       if (p.y < -s.r * DEEP - 0.5 && !windy && p.tag) p.y = -s.r * DEEP + 0.5;
       if (p.y < -s.r * DEEP - 0.5 && !(p.tag && chain(this.s, id, "") === "bar")) {
-        if (p.shield > 0) { p.y = -s.r * DEEP + 0.6; continue; }
+        // The last bar releases every grip. Keep finalists inside until the door opens.
+        if (p.shield > 0 || (this.finale && !windy)) { p.y = -s.r * DEEP + 0.6; continue; }
         // Two at once would leave nobody to win.
         if (S.lastOnes()) break;
         const by = this.last.get(id), who = by && s.timer - by.at < 3 ? by.by : "";

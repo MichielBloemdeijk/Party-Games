@@ -236,13 +236,15 @@ export class Rocket extends Revenge {
   }
 
   bot(_id: string, p: Player, b: Brain, skill: number): void {
-    const S = this.sim, others = S.up().filter(([, q]) => q !== p), clever = this.rng() < skill, joust = others.length === 1 && others[0][1].tag > 0 && p.tag > 0;
+    const S = this.sim, others = S.up().filter(([, q]) => q !== p), clever = this.rng() < skill;
     const near = (list: [string, Player][]) => list.map(([id, q]) => ({ id, q, d: Math.hypot(q.x - p.x, q.y - p.y) })).sort((x, y) => x.d - y.d);
     if (p.tag) {
-      const t = this.of(_id), prey = near(others.filter(([o, q]) => (joust || !q.tag) && q.shield <= 0 && !(t && t.r > 0 && t.target === o)))[0];
+      // When nobody can take a pass, aim and dodge just like in a duel.
+      const shootout = others.every(([, q]) => q.tag > 0);
+      const t = this.of(_id), prey = near(others.filter(([o, q]) => (shootout || !q.tag) && q.shield <= 0 && !(t && t.r > 0 && t.target === o)))[0];
       if (!prey) return void stayIn(b, p, this.s.r);
-      if (joust && p.tag === TAPED && prey.q.tag >= LIT && prey.d < 7) {
-        // The other one comes flying. Step aside, and shoot back.
+      if (shootout && p.tag === TAPED && prey.q.tag >= LIT && prey.d < 7) {
+        // Step aside for an incoming rocket, then shoot back.
         const side = Math.sign(Math.cos(prey.q.aim) * (p.y - prey.q.y) - Math.sin(prey.q.aim) * (p.x - prey.q.x)) || 1;
         b.mx = -Math.sin(prey.q.aim) * side; b.my = Math.cos(prey.q.aim) * side; b.a = clever && prey.q.tag === FLYING; return;
       }
@@ -251,8 +253,9 @@ export class Rocket extends Revenge {
       if (p.tag === TAPED) {
         // A dash makes it a slam.
         b.a = prey.d < 2.6 && prey.d > 1 && clever && this.rng() < 0.6;
-        // Close by and running out of time: light it.
-        b.b = !!t && prey.d < 5.5 && prey.d > 1.6 && t.v < (joust ? 4 : 2.2) && clever && this.rng() < (joust ? 0.12 : 0.35);
+        // In a crowded finale even an easy bot knows to launch up close. The duel timing staggers their shots.
+        const crowded = shootout && others.length > 1;
+        b.b = !!t && prey.d < 5.5 && (crowded || (prey.d > 1.6 && clever)) && t.v < (shootout ? 4 : 2.2) && this.rng() < (shootout ? 0.12 : 0.35);
       }
       this.around(b, p);
       return;

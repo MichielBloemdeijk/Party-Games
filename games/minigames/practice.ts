@@ -32,7 +32,7 @@ const GOT: Record<MiniId, Did> = {
   rocket: ({ me, p, was }, fx) => (was.tag === TAPED && p.tag === 0 && p.alive && doing(fx, "pass")) || fx.some((f) => f.k === "out" && f.by === me),
   bitterbal: ({ me }, fx) => doing(fx, "bite", me),
   magnets: ({ me }, fx) => doing(fx, "flip", me) && fx.some((f) => f.k === "do" && f.what === "sling" && f.id !== me),
-  sheep: ({ me }, fx) => doing(fx, "shot", me),
+  sheep: ({ me }, fx) => fx.some((f) => f.k === "out" && f.by === me),
   airlock: ({ p, was }, fx) => doing(fx, "close") && p.alive && (p.tag === BAR || was.tag === BAR),
   chairs: (t) => t.far > 14,
   chute: ({ p }) => p.tag === LANDED && p.score > 0,

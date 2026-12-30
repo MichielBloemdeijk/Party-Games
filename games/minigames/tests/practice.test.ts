@@ -164,6 +164,19 @@ it.each(["small", "normal", "big"])("Armed Sheep starts clear of the bales with 
   expect(play.got).toBe(true);
 });
 
+it("Armed Sheep does not award practice success for shooting only yourself", () => {
+  const live = countdown("sheep"), fx: Fx[] = [];
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f));
+  // Walk past the starting sheep and shout into its face.
+  for (let i = 0; i < 54; i++) play.step({ ...IDLE, mx: 1 }, dt);
+  play.step({ ...IDLE, a: true }, dt);
+  for (let i = 0; i < 40; i++) play.step(IDLE, dt);
+  expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "shot", id: me }));
+  expect(fx).toContainEqual(expect.objectContaining({ k: "out", id: me }));
+  expect(fx).not.toContainEqual(expect.objectContaining({ k: "out", by: me }));
+  expect(play.got).toBe(false);
+});
+
 it("keeps a longer shout from moving the player outside the pasture", () => {
   const live = countdown("sheep");
   live.state.level = "small";
