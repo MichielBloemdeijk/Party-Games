@@ -6,6 +6,7 @@ import { sweep } from "./land.ts";
 import { fill, paper, plain, poly, signs } from "./paper.ts";
 import type { Yard } from "./parts.ts";
 import type { Site } from "./place.ts";
+import { birds, horizon, print } from "./popprint.ts";
 import { string } from "./shapes.ts";
 
 // A pop-up book that lies open on a desk: a sea of paper waves, a forest of flat trees, and a castle with a dragon that folds up in front of you. It is printed in
@@ -104,7 +105,7 @@ function pageOf(t: Track): (x: number, z: number) => number {
 const inkOf = (x: number, z: number): string => (x > 30 && z < -44 ? "#b9d9fb" : x > -18 && z > 36 ? "#fff0bd" : x < -50 && z > 68 ? "#ffdfd4" : WHITE);
 
 function* page(y: Yard, high: (x: number, z: number) => number): Steps {
-  const k = new Kit(y.light), C = 8, B = 2 * C, { x0, x1, z0, z1, fold } = BOOK;
+  const k = new Kit(y.light), C = 8, B = 2 * C, { x0, x1, z0, z1, fold } = BOOK; print(k, y, "page");
   for (let x = x0; x < x1; x += B) { yield; for (let z = z0; z < z1; z += B) {
     k.put(x, 0, z); const h = Array.from({ length: 9 }, (_, i) => high(x + (i % 3) * C, z + Math.floor(i / 3) * C)), flat = h.every((v) => v === PAGE), n = flat ? 1 : 2, W = B / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -120,7 +121,7 @@ function* page(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; for (let i = 0; i < 8; i++) { const lo = PAGE - 3.2 * (i + 1), hi = lo + 3.2 - (i ? 0 : 0.05), o = i * 0.8 + (i % 2) * 0.5, q: Paint = { color: i % 2 ? "#e6dcc6" : WHITE, foot: 0.8 }; k.put(0, 0, 0); const a: P2[] = [[x0 - o, z1 + o], [x1 + o * 0.3, z1 + o], [x1 + o * 0.3, z0 - o], [x0 - o, z0 - o]]; for (let j = 0; j < 4; j++) { const [p, r] = [a[j], a[(j + 1) % 4]], parts = 8; for (let m = 0; m < parts; m++) { const f = (t: number): P2 => [p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t], s = f(m / parts), e = f((m + 1) / parts); k.put(s[0], 0, s[1]); k.quad([0, lo, 0], [e[0] - s[0], lo, e[1] - s[1]], [e[0] - s[0], hi, e[1] - s[1]], [0, hi, 0], q); } } }
   k.put(fold, DESK, -28); k.box(-8, 0, 0, x1 - x0 + 50, 4.6, z1 - z0 + 50, { color: RED });
   y.extra.push(...yield* k.pieces(false));
-  yield; const d = new Kit(y.light, true); d.put(0, DESK, 0); for (let i = -12; i < 12; i++) for (let j = -4; j < 4; j++) d.quad([j * 400, 0, i * 130 + 129], [j * 400 + 400, 0, i * 130 + 129], [j * 400 + 400, 0, i * 130], [j * 400, 0, i * 130], { color: ["#d9a066", "#d19658", "#dfaa72"][(((i * 5 + j * 3) % 3) + 3) % 3] }), d.quad([j * 400, 0, i * 130 + 130], [j * 400 + 400, 0, i * 130 + 130], [j * 400 + 400, 0, i * 130 + 129], [j * 400, 0, i * 130 + 129], { color: "#a8703f" }); y.extra.push(...d.meshes(false));
+  yield; const d = new Kit(y.light, true); print(d, y, "desk", true); d.put(0, DESK, 0); for (let i = -12; i < 12; i++) for (let j = -4; j < 4; j++) d.quad([j * 400, 0, i * 130 + 129], [j * 400 + 400, 0, i * 130 + 129], [j * 400 + 400, 0, i * 130], [j * 400, 0, i * 130], { color: ["#d9a066", "#d19658", "#dfaa72"][(((i * 5 + j * 3) % 3) + 3) % 3] }), d.quad([j * 400, 0, i * 130 + 130], [j * 400 + 400, 0, i * 130 + 130], [j * 400 + 400, 0, i * 130 + 129], [j * 400, 0, i * 130 + 129], { color: "#a8703f" }); y.extra.push(...d.meshes(false));
 }
 
 /** The corner of the page that somebody bent up: it stands over the road like a wave, with the next page printed on its other side. */
@@ -149,8 +150,8 @@ function turning(y: Yard): () => number {
 function rise(t: number, from: number, long = 0.75): number { if (t > TURN - 2.4) { const u = Math.min(1, (t - TURN + 2.4) / 0.8); return 1 - u * u; } const u = Math.max(0, Math.min(1, (t - from) / long)) - 1; return 1 + 2.6 * u ** 3 + 1.6 * u * u; }
 
 /** Something that is hinged on the page. It looks at who comes, and lies on its back until its turn. */
-function hinge(y: Yard, s: number, lat: number, lift: number, make: (k: Kit) => void): THREE.Group {
-  const q = y.at(s, lat), g = new THREE.Group(), m = new Kit(y.light, true); m.put(0, 0, 0); make(m); g.position.set(q.x, PAGE + lift, q.z); g.rotation.order = "YXZ"; g.rotation.y = -(q.turn + Math.PI / 2); g.add(m.whole()); y.extra.push(g); return g;
+function hinge(y: Yard, s: number, lat: number, lift: number, make: (k: Kit) => void, how?: "castle" | "dragon"): THREE.Group {
+  const q = y.at(s, lat), g = new THREE.Group(), m = new Kit(y.light, true); if (how) print(m, y, how, true); m.put(0, 0, 0); make(m); g.position.set(q.x, PAGE + lift, q.z); g.rotation.order = "YXZ"; g.rotation.y = -(q.turn + Math.PI / 2); g.add(m.whole()); y.extra.push(g); return g;
 }
 /** A wall of a castle from `x0` to `x1`, with teeth on top. */
 const wallOf = (x0: number, x1: number, h: number, teeth: number): P2[] => { const w = (x1 - x0) / (teeth * 2 - 1), o: P2[] = [[x0, 0], [x1, 0]]; for (let i = teeth * 2 - 2; i >= 0; i--) { const top = i % 2 ? h - w * 0.9 : h; o.push([x0 + (i + 1) * w, top], [x0 + i * w, top]); } return o; };
@@ -170,7 +171,7 @@ function castle(y: Yard, c: ReturnType<typeof S>, now: () => number): void {
       if (n < 2) for (let i = 0; i < 4; i++) window(k, X(wide * (0.42 + i * 0.13)), h * 0.12, 0.8, 0.3);
       // Up in the last tower a princess reads this same book.
       if (n === 3 && side > 0) { const x = R + 0.4, b = H * 0.5; card(k, box(x - 3.6, b, 7.2, 6.6), { color: INK }, { rim: 0.4, thick: 0.1, at: [0, 0, 1.4] }); card(k, [[x - 2, b], [x + 2, b], [x + 1, b + 2.6], [x - 1, b + 2.6]], { color: RED }, { thick: 0.2, at: [0, 0, 1.7] }); k.ball(x, b + 3.6, 1.8, 1.25, { color: "#ffd9b8" }, 1, 1); card(k, [[x - 1.2, b + 4.5], [x + 1.2, b + 4.5], [x + 1.4, b + 6], [x + 0.6, b + 5.2], [x, b + 6.2], [x - 0.6, b + 5.2], [x - 1.4, b + 6]], { color: YELLOW, glow: 0.4 }, { thick: 0.2, at: [0, 0, 2.4] }); card(k, box(x - 1.7, b + 0.7, 3.4, 1.9), { color: BLUE }, { rim: 0.2, thick: 0.3, at: [0, 0, 2.8] }); }
-    });
+    }, "castle");
     y.moving.push(() => { g.rotation.x = -(1 - rise(now(), n * 0.28)) * Math.PI * 0.5; });
   } });
   // The gate and the drawbridge are glued to the page, so nothing ever moves over the road.
@@ -188,18 +189,18 @@ function castle(y: Yard, c: ReturnType<typeof S>, now: () => number): void {
 function dragon(y: Yard, now: () => number): void {
   const s = 1352, off = -(y.wall(s, -1) + 24), red: Paint = { color: RED }, dark: Paint = { color: "#c62f1d" };
   const wing: P2[] = [[0, 0], [7, 3], [12, 0.5], [15, 5], [21, 3], [22, 9], [28, 10], [25, 17], [15, 24], [4, 17]];
-  const back = hinge(y, s + 4, off, 0.6, (k) => { for (const e of [-1, 1]) { const o = e > 0 ? wing : mirror(wing); card(k, o.map(([x, h]): P2 => [x + e * 3, h + 9]), { color: YELLOW }, { rim: 0.5, thick: 0.4 }); for (const [x, h] of [[12, 0.5], [21, 3], [28, 10]]) k.beam([e * 4, 25, 0.45], [e * (x + 3), h + 9, 0.45], 0.6, { color: "#e09a10" }); } });
+  const back = hinge(y, s + 4, off, 0.6, (k) => { for (const e of [-1, 1]) { const o = e > 0 ? wing : mirror(wing); card(k, o.map(([x, h]): P2 => [x + e * 3, h + 9]), { color: YELLOW }, { rim: 0.5, thick: 0.4 }); for (const [x, h] of [[12, 0.5], [21, 3], [28, 10]]) k.beam([e * 4, 25, 0.45], [e * (x + 3), h + 9, 0.45], 0.6, { color: "#e09a10" }); } }, "dragon");
   const body = hinge(y, s, off, 0.3, (k) => {
     card(k, [[-10, 0], [10, 0], [12, 4], [10.5, 10], [7, 16], [3, 20], [-3, 20], [-7, 16], [-10.5, 10], [-12, 4]], red, { rim: 0.5, thick: 0.6 }); for (let i = 0; i < 5; i++) { const w = 5.6 - Math.abs(i - 1.4) * 0.9; card(k, [[-w, 1.4 + i * 3.4], [w, 1.4 + i * 3.4], [w * 0.92, 4.2 + i * 3.4], [-w * 0.92, 4.2 + i * 3.4]], { color: i % 2 ? YELLOW : BUTTER }, { thick: 0.3, at: [0, 0, 0.6] }); }
     // Feet, and a tail that ends in a point.
     for (const e of [-1, 1]) { card(k, [[e * 8 - 4.5, 0], [e * 8 + 4.5, 0], [e * 8 + 3.4, 4], [e * 8 - 3.4, 4]], dark, { rim: 0.4, thick: 0.4, at: [0, 0, 1.6] }); for (let i = -1; i <= 1; i++) card(k, [[e * 8 + i * 2.8 - 0.9, 0], [e * 8 + i * 2.8 + 0.9, 0], [e * 8 + i * 2.8, 2]], { color: WHITE }, { thick: 0.2, at: [0, 0, 2.2] }); } card(k, [[-9, 1], [-20, 1.5], [-28, 7], [-31, 14], [-34, 13], [-31, 20], [-26, 15], [-28.5, 14], [-25, 9], [-19, 5.5], [-9, 7]].reverse() as P2[], red, { rim: 0.5, thick: 0.4, at: [0, 0, -0.6] });
-  });
+  }, "dragon");
   // The neck turns in its own layer, from behind the body to above the road, and is never lower than a lorry there.
-  const neck = new THREE.Group(), m = new Kit(y.light, true); m.put(0, 0, 0); neck.position.set(0, 15, 1.4); body.add(neck);
+  const neck = new THREE.Group(), m = new Kit(y.light, true); print(m, y, "dragon", true); m.put(0, 0, 0); neck.position.set(0, 15, 1.4); body.add(neck);
   const line: P2[] = [[-1, -2], [0, 3], [3, 7.5], [8, 10], [14, 10.6], [19, 9.6]], left: P2[] = [], right: P2[] = []; line.forEach(([x, h], i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(5, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), w = 4.4 - i * 0.42; left.push([x - ((b[1] - a[1]) / l) * w, h + ((b[0] - a[0]) / l) * w]); right.push([x + ((b[1] - a[1]) / l) * w, h - ((b[0] - a[0]) / l) * w]); });
   card(m, [...right, ...left.reverse()], red, { rim: 0.5, thick: 0.5 }); for (let i = 0; i < 5; i++) { const [x, h] = left[4 - i], a = Math.atan2(line[i + 1][1] - line[i][1], line[i + 1][0] - line[i][0]) + Math.PI / 2, c = Math.cos(a), n = Math.sin(a); card(m, [[x + n * 1.6, h - c * 1.6], [x + c * 3.4, h + n * 3.4], [x - n * 1.6, h + c * 1.6]], { color: YELLOW }, { rim: 0.2, thick: 0.3, at: [0, 0, -0.5] }); }
   // Its head looks straight at you: horns, eyes, nose, and a mouth with teeth.
-  const face = new THREE.Group(), f = new Kit(y.light, true); f.put(0, 0, 0); face.position.set(21, 9.5, 1);
+  const face = new THREE.Group(), f = new Kit(y.light, true); print(f, y, "dragon", true); f.put(0, 0, 0); face.position.set(21, 9.5, 1);
   for (const e of [-1, 1]) { const o: P2[] = [[2.2, 4.6], [4.2, 4], [6.6, 8], [6.2, 10.6]]; card(f, e > 0 ? o : mirror(o), { color: YELLOW }, { rim: 0.3, thick: 0.3, at: [0, 0, -0.4] }); }
   card(f, [[-3.4, -4.6], [3.4, -4.6], [4.6, -2.4], [4.4, 0.6], [6, 3], [4.4, 5.4], [1.6, 6], [-1.6, 6], [-4.4, 5.4], [-6, 3], [-4.4, 0.6], [-4.6, -2.4]], red, { rim: 0.5, thick: 0.6 }); card(f, [[-3.2, -4.2], [3.2, -4.2], [3.8, -2.4], [-3.8, -2.4]], { color: INK }, { thick: 0.2, at: [0, 0, 0.5] }); for (let i = -2; i <= 2; i++) card(f, [[i * 1.4 - 0.55, -2.4], [i * 1.4, -3.6], [i * 1.4 + 0.55, -2.4]], { color: WHITE }, { thick: 0.2, at: [0, 0, 0.7] });
   for (const e of [-1, 1]) { f.ball(e * 2.5, 3.1, 0.5, 1.55, { color: "#ffffff", glow: 0.5 }, 1.15, 1, 0.9); f.ball(e * 2.2, 2.8, 1.75, 0.7, { color: INK }, 1.2, 1); f.beam([e * 0.8, 4.4, 1.7], [e * 4.2, 5.4, 1.5], 0.5, { color: INK }); f.ball(e * 1.5, -0.9, 0.5, 0.6, { color: INK }, 0.8, 0); }
@@ -215,13 +216,13 @@ function dragon(y: Yard, now: () => number): void {
 // ---------------------------------------------------------------- the pages
 
 function* sea(y: Yard, c: ReturnType<typeof S>): Steps {
-  const { rnd } = y, blues = [NAVY, BLUE, "#6aa9ee"], rows = blues.map(() => { const k = new Kit(y.light, true); return k; });
+  const { rnd } = y, blues = [NAVY, BLUE, "#6aa9ee"], rows = blues.map(() => { const k = new Kit(y.light, true); print(k, y, "sea", true); return k; });
   // Rows of waves that slide past each other, as if somebody pulls a strip of card.
   let n = 0; for (let x = 44, r = 0; x < 326; x += software ? 24 : 15, r++) { yield; for (let z = -286 + (r % 2) * 6; z < -52; z += 12.6) { const f = y.free(x, z); if (f < 9.5 || !inBook(x, z, 9) || z > -50 || (x > 100 && x < 172 && z > -150 && z < -84) || (x > 246 && x < 300 && z < -206)) continue; const k = rows[r % 3], size = Math.min(1.35, 0.7 + f * 0.012 + rnd() * 0.15); k.put(x, PAGE, z, Math.PI / 2, size); card(k, WAVE, { color: blues[(r + n) % 3] }, { thick: 0.25 }); card(k, FOAM, { color: WHITE }, { thick: 0.6 }); } n++; }
-  rows.forEach((k, i) => { const m = k.whole(); y.extra.push(m); y.moving.push((t) => { m.position.set(0, -0.35 + Math.sin(t * 1.3 + i * 2.1) * 0.35, Math.sin(t * 0.7 + i * 2.1) * 2.6); }); });
+  rows.forEach((k, i) => { const m = k.whole(software); y.extra.push(m); y.moving.push((t) => { m.position.set(0, -0.35 + Math.sin(t * 1.3 + i * 2.1) * 0.35, Math.sin(t * 0.7 + i * 2.1) * 2.6); }); });
   // A ship of folded paper, on a stick.
-  yield; const m = new Kit(y.light, true), hull: P2[] = [[-5, 0], [5, 0], [9, 6.4], [2.6, 4.4], [-2.6, 4.4], [-9, 6.4]]; m.put(0, 0, 0, 0, 2.3); card(m, hull, { color: RED }, { rim: 0.25, at: [0, 0, 1] }); card(m, hull, { color: "#d63520" }, { rim: 0.25, at: [0, 0, -1] }); card(m, [[-4, 3], [4, 3], [0, 10.6]], { color: YELLOW }, { rim: 0.25 }); card(m, [[0.4, 11.6], [4.2, 12.8], [0.4, 14]], { color: BLUE }, { rim: 0.15 }); m.pole(0.2, 9, 0, 0.16, 5.2, { color: INK }, 5); for (const x of [-4.6, 0, 4.6]) m.round(x, 2.2, 1.2, [[0, 0], [0.8, 0.8], [0, 1.6]], 8, { color: WHITE });
-  const ship = m.whole(); ship.position.set(136, 6, -116); ship.rotation.order = "YXZ"; y.extra.push(ship); y.moving.push((t) => { ship.rotation.set(0, -0.5 - Math.PI / 2 + 0.7, Math.sin(t * 0.9) * 0.17); ship.position.y = 6.5 + Math.sin(t * 1.4) * 1.6; }); y.kit.put(136, PAGE, -116); y.kit.pole(0, 0, 0, 0.8, 9, { color: "#e8c48a" }, 6); y.kit.round(0, 0, 0, [[5, 0], [5, 0.5], [0, 0.55]], 12, { color: WHITE });
+  yield; const m = new Kit(y.light, true); print(m, y, "card", true); const hull: P2[] = [[-5, 0], [5, 0], [9, 6.4], [2.6, 4.4], [-2.6, 4.4], [-9, 6.4]]; m.put(0, 0, 0, 0, 2.3); card(m, hull, { color: RED }, { rim: 0.25, at: [0, 0, 1] }); card(m, hull, { color: "#d63520" }, { rim: 0.25, at: [0, 0, -1] }); card(m, [[-4, 3], [4, 3], [0, 10.6]], { color: YELLOW }, { rim: 0.25 }); card(m, [[0.4, 11.6], [4.2, 12.8], [0.4, 14]], { color: BLUE }, { rim: 0.15 }); m.pole(0.2, 9, 0, 0.16, 5.2, { color: INK }, 5); for (const x of [-4.6, 0, 4.6]) m.round(x, 2.2, 1.2, [[0, 0], [0.8, 0.8], [0, 1.6]], 8, { color: WHITE });
+  const ship = m.whole(software); ship.position.set(136, 6, -116); ship.rotation.order = "YXZ"; y.extra.push(ship); y.moving.push((t) => { ship.rotation.set(0, -0.5 - Math.PI / 2 + 0.7, Math.sin(t * 0.9) * 0.17); ship.position.y = 6.5 + Math.sin(t * 1.4) * 1.6; }); y.kit.put(136, PAGE, -116); y.kit.pole(0, 0, 0, 0.8, 9, { color: "#e8c48a" }, 6); y.kit.round(0, 0, 0, [[5, 0], [5, 0.5], [0, 0.55]], 12, { color: WHITE });
   // A lighthouse of a rolled up page.
   yield; const { kit: k } = y; k.put(272, PAGE, -246); k.round(0, 0, 0, [[8.6, 0], [7.8, 9], [7, 18], [6.2, 27], [5.4, 36], [4.6, 45]], 14, (j) => ({ color: j % 2 ? WHITE : RED, foot: 0.95 })); k.round(0, 45, 0, [[7, 0], [7, 1.2], [3.6, 1.3], [3.6, 7]], 14, (j) => (j === 2 ? { color: YELLOW, glow: 2 } : { color: INK })); k.round(0, 52, 0, [[5.4, 0], [0, 6]], 14, { color: BLUE }); y.lamp(272, PAGE + 48.5, -246, "#ffd76a", { size: 9, power: 1, reach: 30, bright: 0.5 });
   y.sign(232, 1, c.wet, { w: 8, up: 1.6, off: 2, glow: 0.2, pole: INK });
@@ -281,11 +282,11 @@ function* scraps(y: Yard, high: (x: number, z: number) => number, clear: (x: num
 /** Knights on sticks that hop up and down behind the wall, clouds on strings, and paper planes. */
 function* life(y: Yard): Steps {
   const o = new THREE.Object3D(), color = new THREE.Color(), many = (k: Kit, n: number, colors: string[]) => { const m = k.whole(false), all = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, n); for (let i = 0; i < n; i++) all.setColorAt(i, color.set(colors[i % colors.length])); all.frustumCulled = false; y.extra.push(all); return all; };
-  const kn = new Kit(y.light, true); kn.put(0, 0, 0); kn.box(0, -5, 0, 0.35, 6, 0.2, { color: "#e8c48a" }); card(kn, [[-1.5, 0.6], [1.5, 0.6], [1.9, 3.2], [1.1, 3.9], [-1.1, 3.9], [-1.9, 3.2]], { color: "#ffffff" }, { rim: 0.16, thick: 0.25 }); card(kn, [[-1, 4], [1, 4], [1.2, 5.6], [0.6, 6.5], [-0.6, 6.5], [-1.2, 5.6]], { color: "#dfe4ee" }, { rim: 0.16, thick: 0.25 }); card(kn, box(-0.85, 5, 1.7, 0.42), { color: INK }, { thick: 0.45 }); card(kn, [[-0.1, 6.5], [0.5, 6.5], [1.3, 8], [0.1, 8.2]], { color: RED }, { rim: 0.1, thick: 0.2 }); card(kn, [[-2.6, 1.2], [-1.5, 0.4], [-0.5, 1.2], [-0.5, 3], [-2.6, 3]], { color: YELLOW }, { rim: 0.14, thick: 0.3, at: [0, 0, 0.35] }); kn.beam([2, -0.5, 0.3], [2.5, 8.6, 0.3], 0.22, { color: "#e8c48a" });
+  const kn = new Kit(y.light, true); print(kn, y, "card", true); kn.put(0, 0, 0); kn.box(0, -5, 0, 0.35, 6, 0.2, { color: "#e8c48a" }); card(kn, [[-1.5, 0.6], [1.5, 0.6], [1.9, 3.2], [1.1, 3.9], [-1.1, 3.9], [-1.9, 3.2]], { color: "#ffffff" }, { rim: 0.16, thick: 0.25 }); card(kn, [[-1, 4], [1, 4], [1.2, 5.6], [0.6, 6.5], [-0.6, 6.5], [-1.2, 5.6]], { color: "#dfe4ee" }, { rim: 0.16, thick: 0.25 }); card(kn, box(-0.85, 5, 1.7, 0.42), { color: INK }, { thick: 0.45 }); card(kn, [[-0.1, 6.5], [0.5, 6.5], [1.3, 8], [0.1, 8.2]], { color: RED }, { rim: 0.1, thick: 0.2 }); card(kn, [[-2.6, 1.2], [-1.5, 0.4], [-0.5, 1.2], [-0.5, 3], [-2.6, 3]], { color: YELLOW }, { rim: 0.14, thick: 0.3, at: [0, 0, 0.35] }); kn.beam([2, -0.5, 0.3], [2.5, 8.6, 0.3], 0.22, { color: "#e8c48a" });
   const spots: { x: number; z: number; turn: number }[] = []; for (const [s, side] of [[1168, 1], [1176, -1], [1186, 1], [1192, -1], [1380, 1], [1392, 1], [1404, 1], [1530, -1], [1550, -1], [1600, -1], [1790, -1], [1808, -1]] as const) { const q = y.at(s, side * (y.wall(s, side) + 3.4)); if (y.free(q.x, q.z) > 2.4) { spots.push(q); y.taken.push({ x: q.x, z: q.z, r: 3 }); } }
   const knights = many(kn, spots.length, ["#ffffff", SKY, ROSE]); y.moving.push((t) => { spots.forEach((q, i) => { o.position.set(q.x, PAGE + 1 + Math.abs(Math.sin(t * 2.6 + i * 1.7)) * 1.8, q.z); o.rotation.set(0, -q.turn - Math.PI / 2, Math.sin(t * 2.6 + i * 1.7) * 0.1); o.scale.setScalar(1.05); o.updateMatrix(); knights.setMatrixAt(i, o.matrix); }); knights.instanceMatrix.needsUpdate = true; });
   // Clouds hang from strings. Nobody knows what those hang from.
-  yield; const cl = new Kit(y.light, true); cl.put(0, 0, 0); card(cl, CLOUD, { color: "#ffffff" }, { rim: 0.3, thick: 0.35, edge: SKY }); for (const x of [-3, 3]) cl.beam([x, 2.5, 0], [x, 42, 0], 0.09, { color: "#8a93b0" });
+  yield; const cl = new Kit(y.light, true); print(cl, y, "card", true); cl.put(0, 0, 0); card(cl, CLOUD, { color: "#ffffff" }, { rim: 0.3, thick: 0.35, edge: SKY }); for (const x of [-3, 3]) cl.beam([x, 2.5, 0], [x, 42, 0], 0.09, { color: "#8a93b0" });
   const sky: [number, number, number, number][] = [[-90, 52, -262, 2.6], [30, 62, -160, 3], [210, 58, -100, 2.4], [250, 70, 20, 3], [120, 60, 40, 2.4], [-30, 74, 90, 2.8], [-60, 64, -60, 3.4], [-230, 78, 20, 2.6], [-330, 66, -140, 2.6], [-400, 72, 40, 2.4], [330, 64, -200, 2.4], [60, 70, 215, 2.6]], clouds = many(cl, sky.length, ["#ffffff", "#eef4ff"]); y.moving.push((t) => { sky.forEach(([x, h, z, size], i) => { o.position.set(x, h + Math.sin(t * 0.5 + i) * 1.5, z); o.rotation.set(0, (i % 3) * 0.9 + Math.sin(t * 0.3 + i * 2) * 0.25, 0); o.scale.setScalar(size); o.updateMatrix(); clouds.setMatrixAt(i, o.matrix); }); clouds.instanceMatrix.needsUpdate = true; });
   yield; const pl = new Kit(y.light, true); pl.put(0, 0, 0); for (const e of [-1, 1]) { const a: V3 = [4, 0, 0], b: V3 = [-3, 0.5, e * 2.8], d: V3 = [-3, 0.2, e * 0.35], g: V3 = [-3, -1.3, 0], w: Paint = { color: "#ffffff" }, v: Paint = { color: "#cfd6e4" }; pl.tri(a, b, d, w); pl.tri(a, d, b, w); pl.tri(a, d, g, v); pl.tri(a, g, d, v); }
   const planes = many(pl, 6, [WHITE, YELLOW, WHITE, ROSE, WHITE, SKY]); y.moving.push((t) => { for (let i = 0; i < 6; i++) { const r = 60 + i * 17, a = t * (0.32 - i * 0.02) + i * 1.9, x = [150, -20, 60, -250, 200, -120][i], z = [-90, -40, 100, 10, 30, -110][i]; o.position.set(x + Math.cos(a) * r, 26 + i * 4 + Math.sin(a * 2 + i) * 6, z + Math.sin(a) * r * 0.75); o.rotation.set(Math.sin(a * 2) * 0.2 + 0.35, -a - Math.PI / 2, Math.cos(a * 2 + i) * 0.2); o.scale.setScalar(1.5); o.updateMatrix(); planes.setMatrixAt(i, o.matrix); } planes.instanceMatrix.needsUpdate = true; });
@@ -293,7 +294,8 @@ function* life(y: Yard): Steps {
 
 /** What stands on the desk around the book: a lamp like a sun, a mug full of pencils, coffee, a clock and other books. */
 function* desk(y: Yard, c: ReturnType<typeof S>): Steps {
-  const k = new Kit(y.light, true), up = (x: number, z: number, turn = 0) => k.put(x, DESK, z, turn), pencil = (a: V3, b: V3, r: number, color: string) => { const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; k.beam(at(0), at(0.84), r * 2, { color }); k.beam(at(0.84), at(0.94), r * 1.35, { color: "#f0cf9a" }); k.beam(at(0.94), at(1), r * 0.6, { color: INK }); };
+  // The layers of card around the page are in the same shape.
+  const k = new Kit(y.light, true); print(k, y, "back", true); const up = (x: number, z: number, turn = 0) => k.put(x, DESK, z, turn), pencil = (a: V3, b: V3, r: number, color: string) => { const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; k.beam(at(0), at(0.84), r * 2, { color }); k.beam(at(0.84), at(0.94), r * 1.35, { color: "#f0cf9a" }); k.beam(at(0.94), at(1), r * 0.6, { color: INK }); };
   // The lamp, seen from the last page.
   up(-660, -120); k.round(0, 0, 0, [[70, 0], [70, 10], [12, 18]], 20, { color: RED }); k.beam([0, 14, 0], [-60, 190, -20], 11, { color: INK }); k.beam([-60, 190, -20], [40, 300, 10], 11, { color: INK }); k.ball(-60, 190, -20, 13, { color: YELLOW }, 1, 1); k.round(52, 212, 14, [[84, 0], [74, 26], [40, 74], [16, 94], [0, 96]], 24, { color: RED, foot: 0.9 }); k.round(52, 211, 14, [[0, 6], [82, 0]], 24, { color: "#fff3c4", glow: 2.4 }); k.ball(52, 214, 14, 34, { color: "#fff6d8", glow: 3 }, 0.8, 1);
   // Pencils in a mug behind the forest.
@@ -306,16 +308,29 @@ function* desk(y: Yard, c: ReturnType<typeof S>): Steps {
   for (const [r, z, color, glow] of [[104, 0, RED, 0], [90, 3, WHITE, 0.25]] as const) { card(k, arc(0, 126, r, 0, 345, 23), { color, glow }, { thick: 50 + z * 2 }); } for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.2832; k.box(Math.sin(a) * 76, 122 + Math.cos(a) * 76, 29, i % 3 ? 5 : 9, i % 3 ? 8 : 14, 2, { color: INK, foot: 1 }); } k.beam([0, 126, 31], [-28, 160, 31], 9, { color: INK }, 5); k.beam([0, 126, 32], [-5, 192, 32], 6, { color: INK }, 5); k.ball(0, 126, 32, 7, { color: RED }, 1, 1);
   // A ruler, a rubber and scissors in the far north, behind the title.
   yield; up(-160, -520, 0.08); k.box(0, 0, 0, 560, 7, 62, { color: YELLOW }); for (let i = 0; i < 28; i++) k.box(-270 + i * 20, 7, 31 - (i % 5 ? 8 : 14), 2.4, 0.6, i % 5 ? 14 : 26, { color: INK, foot: 1 }); up(210, -440, -0.3); k.box(0, 0, 0, 110, 40, 60, { color: ROSE }); k.box(20, -0.5, 0, 72, 42, 62, { color: BLUE }); up(-330, 470, 0.5); pencil([-160, 10, 0], [190, 10, 0], 11, RED);
+  // What the book was made with, on the side of the desk where there is room for it: glue, a pot with scissors and paint brushes, and a pile of coloured paper.
+  if (!software) {
+    yield; up(448, 188); k.round(0, 0, 0, [[24, 0], [24, 8], [22, 10], [22, 92], [24, 94], [24, 100], [15, 101], [15, 116], [0, 117]], 20, (j) => ({ color: j < 2 || j === 4 || j === 5 ? RED : j > 5 ? WHITE : YELLOW, foot: 0.9 })); k.round(0, 34, 0, [[22.6, 0], [22.6, 34]], 20, { color: WHITE });
+    up(506, 44, -Math.PI / 2); k.round(0, 0, 0, [[36, 0], [40, 66], [35, 66], [33, 8]], 20, { color: "#2f9a86", foot: 0.85 });
+    k.round(0, 30, 0, [[37.6, 0], [39, 20]], 20, { color: BUTTER });
+    // Scissors, open: two blades that cross at a screw, and a handle with a hole for each.
+    for (const [e, ink] of [[-1, RED], [1, BLUE]] as const) { const blade: P2[] = [[-e * 4 - 8, 96], [-e * 4 + 8, 96], [-e * 34, 168]]; card(k, e < 0 ? blade : [blade[1], blade[0], blade[2]].reverse() as P2[], { color: "#dfe6f2" }, { thick: 3, edge: "#8a93b0", at: [0, 0, e * 2] }); k.beam([-e * 2, 98, e * 2], [e * 19, 62, e * 2], 11, { color: ink }, 6); const ring = arc(e * 29, 52, 14, 0, 360, 14, 1.2); for (let i = 0; i < 14; i++) k.beam([ring[i][0], ring[i][1] + 14, e * 2], [ring[i + 1][0], ring[i + 1][1] + 14, e * 2], 8, { color: ink }, 6); }
+    k.ball(0, 97, 4, 5, { color: INK }, 1, 0);
+    up(436, -95, 0.3); [RED, YELLOW, SKY, ROSE, WHITE, BLUE, BUTTER, NAVY].forEach((color, i) => { const s = Math.sin(i * 2.3) * 9; k.box(s, i * 4.2, -s, 110, 4, 90, { color, foot: 0.85 }); }); card(k, [[-30, 0], [30, 0], [30, 34], [10, 52], [-4, 34], [-18, 50], [-30, 30]], { color: YELLOW }, { rim: 3, thick: 3, at: [0, 34, 0] });
+  }
+  yield* horizon(y, k, PAGE, inBook, BOOK);
   y.extra.push(...k.meshes(false));
 }
 
 function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const { kit: k, main } = y, c = S(), all = paper().cells, clear = (x: number, z: number, r: number) => y.taken.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + r);
+  print(y.kit, y, "card");
   yield* page(y, high); yield; curl(y); yield* desk(y, c);
   yield; y.stand(-50, 1, 60, { rows: 7, roof: RED, board: all.start, color: NAVY, seats: [RED, YELLOW, BLUE] }); yield; y.stand(26, 1, 36, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, WHITE, RED] }); yield; y.stand(1430, 1, 24, { rows: 5, roof: BLUE, color: NAVY, seats: [RED, YELLOW, WHITE] }); yield; y.stand(1770, 1, 36, { rows: 6, roof: RED, color: NAVY, seats: [YELLOW, BLUE, WHITE] }); yield; y.stand(2110, -1, 48, { rows: 6, roof: YELLOW, color: NAVY, seats: [BLUE, RED, WHITE] });
   // The title, one word after the other along the start.
   yield; for (const [text, s, off, ink] of [["ONCE", 34, 14, RED], ["UPON", 78, 14, BLUE], ["A", 122, 16, YELLOW], ["TIME", 146, 14, RED]] as const) { const q = y.at(s, -(y.wall(s, -1) + off + text.length * 7.6)); k.put(q.x, PAGE, q.z, q.turn + Math.PI / 2 - 0.45); word(k, text, 13.5, [ink]); y.taken.push({ x: q.x + 10, z: q.z + 12, r: 24 }); }
   yield* sea(y, c); yield; const now = turning(y); castle(y, c, now); yield; dragon(y, now); yield* lastPage(y, c); yield* life(y); yield* village(y, high, clear); yield* forest(y, high, clear, c); yield* scraps(y, high, clear);
+  birds(y, [[-40, 26, -40], [150, 30, 20], [-240, 34, -60], [60, 38, 130]]);
 
   // Every fold has a dotted line, as in a book with things to cut out, and two flags where it ends.
   yield; for (const j of y.t.jumps) { const p = y.t.paths[j.path]; for (const [s, paint] of [[j.s - j.long, WHITE], [j.s - 1.2, YELLOW]] as const) { const half = p.half[nearest(p, s)] - 0.6; for (let lat = -half; lat < half - 0.8; lat += 2) { const a = y.at(s - 0.4, lat, 0.07, p), b = y.at(s + 0.4, lat, 0.07, p), d = y.at(s + 0.4, lat + 1.1, 0.07, p), e = y.at(s - 0.4, lat + 1.1, 0.07, p); k.put(a.x, 0, a.z); const o = (v: { x: number; y: number; z: number }): V3 => [v.x - a.x, v.y, v.z - a.z]; k.quad(o(e), o(d), o(b), o(a), { color: paint, glow: 0.3 }); } }
@@ -333,7 +348,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   yield; for (let i = 0; i < 160; i++) { const s = main.length - 120 + y.rnd() * 330, side = y.rnd() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 2 + y.rnd() * 3)); if (clear(q.x, q.z, 0.6)) y.people.add(q.x, high(q.x, q.z), q.z, 0.95 + y.rnd() * 0.2); }
 }
 
-const LOOK = { power: 3.1, fill: 1.35, from: [-0.5, 0.95, 0.42] as [number, number, number], key: "#fff6e2", sky: "#e6eeff", ground: "#d9c8a8", top: "#8fc0f2", mid: "#c4def6", horizon: "#fff1d8", low: "#e3c9a0", clouds: 0, stars: 0, haze: "#fbecd2", hazeFrom: 260, hazeTo: 1900 };
+const LOOK = { power: 3.1, fill: 1.35, from: [-0.5, 0.95, 0.42] as [number, number, number], key: "#fff6e2", sky: "#e6eeff", ground: "#d9c8a8", top: "#73aeee", mid: "#b9d8f6", horizon: "#fff1d8", low: "#e3c9a0", clouds: 0, stars: 0, haze: "#fbecd2", hazeFrom: 260, hazeTo: 1900 };
 
 export const popup: Site = {
   look: () => ({ mood: "day", grain: 0, light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: NAVY, lamp: "#fff0c0" }, fence: INK, tyres: [RED, WHITE],
