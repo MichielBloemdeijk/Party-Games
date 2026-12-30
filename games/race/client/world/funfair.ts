@@ -28,6 +28,8 @@ function pierOf(y: Pick<Yard, "main" | "t">): (x: number, z: number) => boolean 
 }
 const ground = (pier: (x: number, z: number) => boolean) => (x: number, z: number): number => (pier(x, z) ? PIER : SEA - 1);
 
+/** Where the brake boards and the signs stand beside the road: [metres, side]. */
+const BRAKES = [[860, 1], [1040, 1], [1595, -1], [1880, -1], [2076, -1]] as const, SIGNS = [[60, -1], [100, 1], [840, 1], [920, 1], [985, -1], [1000, -1], [1210, 1], [1250, -1], [1410, -1], [1450, 1], [1540, 1], [1700, 1], [1790, 1], [1850, 1], [2030, -1], [2050, 1], [2170, 1]] as const;
 /** Everything that shines on Max: filled while the place is built. */
 interface Shine { bulbs: Bulbs; pools: [number, number, number, number, string, number][]; glints: [number, number, string, number, number][]; smoke: [number, number, number, string, number, number][] }
 
@@ -37,7 +39,7 @@ function* build(y: Yard, pier: (x: number, z: number) => boolean): Steps {
   yield; for (let s = 10, n = 0; s < main.length; s += 30, n++) { if ((s > 350 && s < 760) || Math.abs(s - 1355) < 22 || (s > 1138 && s < 1190)) continue; y.post(s, n % 2 ? 1 : -1, n % 5 === 4 ? PINK : "#ffc878", { pole: n % 2 ? "#ff5fa8" : "#f4f0ff", power: 1.8, reach: 18 }); }
   yield; for (let s = 352; s < 770; s += 13) for (const side of [1]) { const q = y.at(s, side * (y.wall(s, side) + 0.5)); k.put(q.x, q.y, q.z, q.turn); k.pole(0, -1, 0, 0.1, 4.6, { color: "#f4f0ff" }, 5); k.ball(0, 3.8, 0, 0.36, { color: BULBS[Math.floor(s / 13) % 4], glow: 3.2 }, 1, 1); y.lamp(q.x, q.y + 3.8, q.z, Math.floor(s / 13) % 4 ? "#ffc878" : PINK, { size: 1.6, power: 1.9, reach: 15, bright: 0.55, floor: q.y }); }
   yield; y.stand(-52, -1, 48, { rows: 7, roof: "#ff5fa8", board: c.start }); yield; y.stand(-105, 1, 36, { rows: 6, roof: "#ffd23d" }); yield; y.stand(1092, 1, 36, { rows: 6, roof: "#3dbbff" }); yield; y.stand(2094, -1, 36, { rows: 6, roof: "#7a5cff" }); yield; y.stand(872, 1, 24, { rows: 5, roof: "#ff8a3d" });
-  yield; for (const [s, side] of [[860, 1], [1040, 1], [1595, -1], [1880, -1], [2076, -1]] as const) y.brake(s, side);
+  yield; for (const [s, side] of BRAKES) y.brake(s, side);
   yield; y.arch(-150, c.candy, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1230, c.splat, { high: 7.4, color: "#6a3aa8", lamp: CYAN }); y.arch(1500, c.bzzt, { high: 7.4, color: "#6a3aa8", lamp: GOLD }); y.arch(812, c.prizes, { high: 7.4, color: "#6a3aa8", lamp: PINK }); y.arch(1930, c.juice, { high: 7.4, color: "#6a3aa8", lamp: GOLD });
   yield; y.way(1, c.plank, { color: GOLD, at: 40, high: 5, glow: 1.4 });
 
@@ -56,7 +58,7 @@ function* build(y: Yard, pier: (x: number, z: number) => boolean): Steps {
   // Below the raised roads: lights on strings and more people walking about.
   yield; for (let i = 0; i < 500; i++) { if (!(i & 15)) yield; const x = -400 + rnd() * 780, z = -240 + rnd() * 440; if (!ok(x, z, 0.8)) continue; y.people.add(x, PIER, z, 0.95 + rnd() * 0.15); }
   yield; for (let i = 0; i < 90; i++) { if (!(i & 7)) yield; const x = -400 + rnd() * 780, z = -240 + rnd() * 440; if (!ok(x, z, 1.5)) continue; if (rnd() < 0.45) palm(k, rnd, x, PIER, z, 6 + rnd() * 2, "#3f9a83"); else { k.put(x, PIER, z); k.pole(0, 0, 0, 0.1, 4.4, { color: "#f4f0ff" }, 5); const col = BULBS[Math.floor(rnd() * 4)]; k.ball(0, 4.7, 0, 0.42, { color: col, glow: 3 }, 1, 1); y.lamp(x, PIER + 4.7, z, col, { size: 1.9, power: 1.7, reach: 15, bright: 0.5, floor: PIER }); shine.pools.push([x, PIER + 0.05, z, 7, col, 0.3]); } taken.push([x, z, 1.5]); }
-  yield; for (const [s, side] of [[60, -1], [100, 1], [840, 1], [920, 1], [985, -1], [1000, -1], [1210, 1], [1250, -1], [1410, -1], [1450, 1], [1540, 1], [1700, 1], [1790, 1], [1850, 1], [2030, -1], [2050, 1], [2170, 1]] as const) y.sign(s, side, P[Math.floor(rnd() * 14)], { w: 6, up: 1.5, off: 1.2, glow: 0.8, pole: "#6a3aa8", turn: 0 });
+  yield; for (const [s, side] of SIGNS) y.sign(s, side, P[Math.floor(rnd() * 14)], { w: 6, up: 1.5, off: 1.2, glow: 0.8, pole: "#6a3aa8", turn: 0 });
   // Strings of bulbs over the straights.
   yield; for (const [from, to, every] of [[170, 330, 20], [780, 960, 22], [1200, 1320, 20], [1390, 1590, 22], [2170, 2290, 20]] as const) for (let s = from, i = 0; s < to; s += every, i++) { const a = y.at(s, -y.wall(s, -1) - 0.6, 6.8), b = y.at(s, y.wall(s, 1) + 0.6, 6.8); string(k, [a.x, a.y, a.z], [b.x, b.y, b.z], 1.2, BULBS, 1.3, 0.17); for (const q of [a, b]) { k.put(q.x, q.y - 7.2, q.z); k.pole(0, 0, 0, 0.09, 7.4, { color: i % 2 ? PINK : "#f4f0ff" }, 5); } y.light.add((a.x + b.x) / 2, a.y - 1, (a.z + b.z) / 2, BULBS[i % 4], 1, 13); }
   // Posts with bright bulbs along the open edges, with stripes on the wood before them: you see from far where it ends.
@@ -108,7 +110,7 @@ function garlands(y: Yard, shine: Shine, pier: (x: number, z: number) => boolean
     let was: V3 | null = null;
     for (let s = 4, n = 0; s < main.length - 4; s += STEP, n++) {
       const bend = Math.atan2(Math.sin(aim(s + 18) - aim(s - 18)), Math.cos(aim(s + 18) - aim(s - 18))), i = Math.min(main.n - 1, Math.round(s / main.step));
-      if (Math.abs(bend) > 0.16 && Math.sign(bend) === side || (s > 1125 && s < 1205) || (s > 350 && s < 770 && side < 0) || Math.abs(s - 92) < 30 || main.hole[i] || (side < 0 ? main.leftOpen[i] : main.rightOpen[i])) { was = null; continue; }
+      if (Math.abs(bend) > 0.16 && Math.sign(bend) === side || (s > 1125 && s < 1205) || (s > 350 && s < 770 && side < 0) || Math.abs(s - 92) < 30 || main.hole[i] || [...BRAKES, ...SIGNS].some(([at, e]) => e === side && Math.abs(at - s - STEP / 2) < 12) || (side < 0 ? main.leftOpen[i] : main.rightOpen[i])) { was = null; continue; }
       const q = y.at(s, side * (y.wall(s, side) + 0.75)); if (y.blocks(q.x, q.z, q.y, main, 0.4)) { was = null; continue; }
       const top: V3 = [q.x, q.y + 4, q.z], set = sets[Math.floor(s / 130) % sets.length];
       k.put(q.x, q.y, q.z); k.pole(0, -0.8, 0, 0.09, 4.9, { color: n % 2 ? "#ff5fa8" : "#f4f0ff" }, 5); shine.bulbs.add(q.x, q.y + 4.3, q.z, set[0], n, 0.32);
