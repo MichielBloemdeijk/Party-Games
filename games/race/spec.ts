@@ -7,6 +7,8 @@ export const MAX_RACES = 5;
 /** Points by place. Everybody gets something, so the last race still matters. */
 export const POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 export const FASTEST_LAP = 1;
+/** Within this many metres a chasing Toy Car triggers the warning and a defensive cone drop. */
+export const TOY_WARNING = 90;
 /** What a place in a race pays. The point for the fastest lap is only for the first ten. */
 export const pointsFor = (place: number, fastest: boolean): number => (POINTS[place - 1] ?? 1) + (fastest && place <= 10 ? FASTEST_LAP : 0);
 
@@ -222,7 +224,7 @@ export const SPEC = {
     races: num(4, 1, MAX_RACES, "Races in a match. More than one starts at the first track of the cup"),
     lapsScale: num(1, 0.2, 4, "Multiplies the laps of every track"),
     items: bool(true, "Item boxes on the road"),
-    double: bool(false, "Every item counts twice, and boxes come back sooner"),
+    double: bool(false, "Stronger items and faster box refills"),
     reverse: bool(true, "After the first race, whoever has the most points starts at the back"),
   },
 } as const satisfies Record<string, Record<string, Field>>;

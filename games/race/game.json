@@ -9,7 +9,7 @@
       "tournament": {
         "modes": {
           "quick": {"name": "Quick Race", "about": "One race. Drift to charge your boost and pick up items."},
-          "double": {"name": "Double Trouble", "about": "Hold two items at once on a single race."},
+          "double": {"name": "Double Trouble", "about": "One race. Carry one stronger item at a time. Boxes refill faster."},
           "pure": {"name": "No Items", "about": "One race with no items. Win with clean corners and boosts."}
         },
         "maps": {"airport": "Gate Crash", "siesta": "Siesta", "canyon": "Red Canyon", "harbour": "Harbour Lights", "snow": "Frostbite Pass", "jungle": "Jungle Temple", "deep": "Deep End", "volcano": "Hot Lap", "aisle": "Aisle Be Back", "house": "House Party", "bath": "Bath Time", "nap": "Nap Time", "funfair": "Loop Island", "popup": "Pop-Up", "soup": "Pea Soup", "moon": "Fake Moon"}
