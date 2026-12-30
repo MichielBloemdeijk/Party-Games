@@ -283,7 +283,7 @@ function groundOf(t: Track): (x: number, z: number) => number {
 }
 
 export const aisle: Site = {
-  look: () => ({ mood: "indoor", light: { below: "none", look: { key: "#ffffff", power: 2.1, from: [-0.35, 1, 0.3], sky: "#e4f2ff", ground: "#9fc4b8", fill: 0.95, shine: 0.6, edge: "#dff4ff", edgePower: 0.8, top: "#4b5d6c", mid: "#8fb0b4", horizon: "#d3ebe4", low: "#bfe8d8", haze: "#d6ecea", hazeFrom: 180, hazeTo: 1100 }, grade: { saturation: 1.12, bloom: 0.55 } }, air: 0.85, wet: 0.35, gate: { glow: 0.7, color: "#4a6a78", lamp: WHITE }, sea: { high: 0, splash: "#c8f0ff" }, fence: "#5a7a88", tyres: [YELLOW, RED],
+  look: () => ({ mood: "indoor", grain: 0.25, light: { below: "none", look: { key: "#ffffff", power: 2.1, from: [-0.35, 1, 0.3], sky: "#e4f2ff", ground: "#9fc4b8", fill: 0.95, shine: 0.6, edge: "#dff4ff", edgePower: 0.8, top: "#4b5d6c", mid: "#8fb0b4", horizon: "#d3ebe4", low: "#bfe8d8", haze: "#d6ecea", hazeFrom: 180, hazeTo: 1100 }, grade: { saturation: 1.12, bloom: 0.55 } }, air: 0.85, wet: 0.35, gate: { glow: 0.7, color: "#4a6a78", lamp: WHITE }, sea: { high: 0, splash: "#c8f0ff" }, fence: "#5a7a88", tyres: [YELLOW, RED],
     road: { style: 0, road: "#7f8fa0", kerb: [RED, "#ffffff"], line: "#ffffff", ground: { tarmac: "#a8c8c4", grass: "#6fc27f", sand: "#e0c89a", snow: "#dff2ff" }, wall: { tall: 1.05, color: "#eef6f4", cap: RED, back: "#8fa6b8", boards: 0.45 }, deck: { color: "#9fb4c4", leg: "#8fa6b8", every: 22 }, sign: paper().cells.turn } }),
   plan: (t) => ({ ground: groundOf(t), build }),
 };

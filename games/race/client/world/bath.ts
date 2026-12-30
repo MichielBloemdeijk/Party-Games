@@ -293,7 +293,7 @@ const LOOK = { key: "#ffcf98", power: 2.25, from: [-0.12, 0.8, 0.62] as [number,
 const low = (t: Track): NonNullable<Sides["low"]> => { const { rim, slide } = partsOf(t); return (path, s) => path === 0 && s > rim && s < slide; };
 
 export const bath: Site = {
-  look: () => ({ mood: "indoor", light: { below: "none", look: LOOK }, air: 0.85, wet: 0.3, gate: { glow: 0.6, color: "#2a7f8c", lamp: "#fff0d0" }, sea: { high: WATER }, fence: "#e8fbff", tyres: [DUCK, FOAM],
+  look: () => ({ mood: "indoor", grain: 0.25, light: { below: "none", look: LOOK }, air: 0.85, wet: 0.3, gate: { glow: 0.6, color: "#2a7f8c", lamp: "#fff0d0" }, sea: { high: WATER }, fence: "#e8fbff", tyres: [DUCK, FOAM],
     road: { style: 0, road: "#727ea6", kerb: [CORAL, "#ffffff"], line: "#ffffff", ground: { tarmac: "#b9c6e0", grass: "#ff9a88", sand: "#ffdf6a", snow: "#ffd9ce" }, wall: { tall: 1, color: "#f4fbff", cap: TILE, strip: "#a8fff0", back: "#2a9fa8", boards: 0.4 }, deck: { color: "#e4f2f6", leg: "#f4fbff", every: 22 }, sign: paper().cells.turn } }),
   plan: (t) => { const { ring, foot } = tubOf(t), depth = depthOf(ring); return { ground: groundOf(t, depth), build: (y) => build(y, ring, foot, depth), sides: { low: low(t) } }; },
 };

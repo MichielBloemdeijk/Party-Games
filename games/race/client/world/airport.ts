@@ -281,7 +281,7 @@ function sky(y: Yard, student: readonly [number, number, number, number]): void 
 const LOOK = { from: [1, 0.3, -0.1] as [number, number, number], key: "#ffd29a", power: 4.2, sky: "#d6e0ff", ground: "#b8a08c", fill: 1.75, haze: "#ffcfae", hazeFrom: 150, hazeTo: 950, top: "#4a90e2", mid: "#f8b0b4", horizon: "#ffe2a6", low: "#f0c8a8", clouds: 0.8, edge: "#ffd2a4", edgePower: 1 };
 
 export const airport: Site = {
-  look: () => ({ mood: "day", light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: "#4a5270", lamp: "#ffe2b0" }, fence: "#6a7398", tyres: ["#ffffff", ORANGE],
+  look: () => ({ mood: "day", grain: 0.3, light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: "#4a5270", lamp: "#ffe2b0" }, fence: "#6a7398", tyres: ["#ffffff", ORANGE],
     road: { style: 0, road: "#5f6877", kerb: [ORANGE, "#fff6e8"], line: "#fff6e0", ground: { tarmac: "#9499a8", grass: "#86b654", sand: "#d8b888", snow: "#eef4ff" }, wall: { tall: 0.95, color: "#e2e3ec", cap: ORANGE, back: "#7a82a4", boards: 0.4 }, deck: { color: "#8d93ad", leg: "#a5a9bd", every: 24 }, sign: paper().cells.turn } }),
   plan: (t) => { const ground = groundOf(t); return { ground, build: (y) => build(y, t), sides: { low: (path) => path === 1 } }; },
 };

@@ -20,7 +20,7 @@ import { moon } from "./moon.ts";
 import type { Steps } from "./kit.ts";
 import { paper } from "./paper.ts";
 import { Yard, glowsOf, lanesOf } from "./parts.ts";
-import type { Place, Site } from "./place.ts";
+import { balanced, type Place, type Site } from "./place.ts";
 import { edgesOf, fenceOf, surfaceOf } from "./road.ts";
 import { snow } from "./snow.ts";
 import { volcano } from "./volcano.ts";
@@ -40,13 +40,13 @@ export class World {
   private yard!: Yard; private lights!: THREE.InstancedMesh; private shown = -2; private time = 0; private color = new THREE.Color(); private work: Steps | null;
 
   /** Nothing is built yet: `build` does that, all at once or a little in every frame. */
-  constructor(from: { track: Track; id: TrackId; rules: Drive }) { this.site = SITES[from.id] ?? harbour; this.place = this.site.look(); this.work = this.steps(from); }
+  constructor(from: { track: Track; id: TrackId; rules: Drive }) { this.site = SITES[from.id] ?? harbour; this.place = balanced(this.site.look()); this.work = this.steps(from); }
   /** Goes on until this time, in ms. True when everything is there. */
   build(until = Infinity): boolean { while (this.work) { if (this.work.next().done) this.work = null; else if (performance.now() > until) return false; } return true; }
 
   private *steps({ track: t, id, rules }: { track: Track; id: TrackId; rules: Drive }): Steps {
     const { place, obj } = this, plan = this.site.plan(t); yield;
-    const y = (this.yard = new Yard(t, id.length * 31 + 7, plan.ground)); yield;
+    const y = (this.yard = new Yard(t, id.length * 31 + 7, plan.ground)); y.light.grain = place.grain ?? 0.6; yield;
     // First everything that has lamps, because the road and the walls want to know how much light they get.
     this.lights = this.gate(place); yield; yield* plan.build(y);
     const edges = yield* edgesOf(t, place.road, y.kit, plan.ground, plan.sides); y.ends(edges.ends, place.tyres); yield;

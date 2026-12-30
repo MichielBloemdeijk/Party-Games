@@ -23,6 +23,7 @@ export const rgb = (c: string): RGB => { let v = seen.get(c); if (!v) { tmp.set(
 export class Light {
   private grid = new Map<number, Lit[]>();
   readonly all: Lit[] = [];
+  /** How painted the colours of every kit with this light look: see `Kit.grain`. The place says it. */ grain = 0;
   add(x: number, y: number, z: number, color: string, power = 1, reach = 14): void {
     const c = rgb(color), l: Lit = { x, y, z, c: [c[0] * power, c[1] * power, c[2] * power], reach }; this.all.push(l);
     for (let i = Math.floor((x - reach) / 16); i <= Math.floor((x + reach) / 16); i++) for (let k = Math.floor((z - reach) / 16); k <= Math.floor((z + reach) / 16); k++) { const key = i * 4096 + k; let a = this.grid.get(key); if (!a) this.grid.set(key, (a = [])); a.push(l); }
@@ -61,10 +62,15 @@ export const lamplit = <M extends THREE.Material>(m: M): M => patch(m, { key: "l
 let one: THREE.Material | null = null;
 export const kitMaterial = (): THREE.Material => (one ??= lamplit(solid({ vertexColors: true, map: paper().texture, roughness: 0.72 })));
 
-let grained: THREE.Material | null = null;
-/** The same, with soft spots of light and dark and of warm and cool in every colour, as if it was painted by hand. The spots are measured in the world, so they never stretch. On Low it is the same as the other. */
-const grainMaterial = (): THREE.Material => (grained ??= patch(lamplit(solid({ vertexColors: true, map: paper().texture, roughness: 0.8 })), { key: "grain", uniforms: { noise: noiseUniform }, head: "varying vec3 vSpot; uniform sampler2D noise;", vertex: "vSpot = (modelMatrix * vec4(transformed, 1.)).xyz;",
-  color: "float a = texture2D(noise, vSpot.xz * .031 + vSpot.y * vec2(.043, .027)).r, b = texture2D(noise, vec2(vSpot.x + vSpot.z * .7, vSpot.y * 1.3) * .17).g; diffuseColor.rgb *= (.62 + .4 * a + .36 * b) * mix(vec3(.93, 1.02, 1.05), vec3(1.07, 1., .9), smoothstep(.3, .7, a));" }));
+const grained = new Map<string, THREE.Material>();
+/** The same, with soft spots of light and dark and of warm and cool in every colour, as if it was painted by hand. The spots are measured in the world, so they never stretch, and on things that move they go along. Boards with a picture stay clean, and pale colours nearly, because there it looks like dirt. On Low it is the same as the other. */
+function grainMaterial(strong: number, own: boolean): THREE.Material {
+  if (software) return kitMaterial();
+  const key = `${strong}${own}`; let m = grained.get(key); if (m) return m; const [u, v] = paper().blank;
+  m = patch(lamplit(solid({ vertexColors: true, map: paper().texture, roughness: 0.8 })), { key: own ? "grainown" : "grain", uniforms: { noise: noiseUniform, strong: { value: strong }, blank: { value: new THREE.Vector2(u, v) } }, head: "varying vec3 vSpot; uniform sampler2D noise; uniform float strong; uniform vec2 blank;", vertex: own ? "vSpot = transformed;" : "vSpot = (modelMatrix * vec4(transformed, 1.)).xyz;",
+    color: "float a = texture2D(noise, vSpot.xz * .031 + vSpot.y * vec2(.043, .027)).r, b = texture2D(noise, vec2(vSpot.x + vSpot.z * .7, vSpot.y * 1.3) * .17).g; vec2 off = abs(vMapUv - blank); diffuseColor.rgb *= mix(vec3(1.), (.62 + .4 * a + .36 * b) * mix(vec3(.93, 1.02, 1.05), vec3(1.07, 1., .9), smoothstep(.3, .7, a)), strong * (1. - step(.0005, off.x + off.y)) * (1. - .7 * smoothstep(.15, .7, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)))));" });
+  grained.set(key, m); return m;
+}
 
 /** Builds shapes. `put` says where, and everything after it is measured from there: x along, y up, z to the right. */
 export class Kit {
@@ -75,7 +81,7 @@ export class Kit {
   private single: boolean;
   /** Do thin things throw a shadow? Only where there is sun. */ thinShadow = false;
   /** How round the edges of boxes are, in metres, like old stone. 0 is sharp. Set it around the big things close to the road; on Low they stay sharp. */ soft = 0;
-  /** Colours that look painted instead of flat, for a whole kit. */ grain = false;
+  /** Colours that look painted instead of flat, for a whole kit: 0 is flat, 1 is strong. Left out it is what the place says. Set it before `whole` or `pieces`. */ grain: number | undefined;
   constructor(light = new Light(), single = false) { this.light = light; this.single = single; }
 
   put(x: number, y: number, z: number, turn = 0, size = 1): this {
@@ -165,7 +171,7 @@ export class Kit {
   /** The shapes, one for each piece of the world. */
   meshes(shadow = true): THREE.Object3D[] { const g = this.pieces(shadow); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
   *pieces(shadow = true): Steps<THREE.Object3D[]> {
-    const out: THREE.Object3D[] = [], make = (b: Bag) => { const m = new THREE.Mesh(b.shape(this.light), this.grain ? grainMaterial() : kitMaterial()); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = this.single; return m; };
+    const strong = this.grain ?? this.light.grain, paint = strong ? grainMaterial(strong, this.single) : kitMaterial(), out: THREE.Object3D[] = [], make = (b: Bag) => { const m = new THREE.Mesh(b.shape(this.light), paint); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = this.single; return m; };
     if (this.single) { if (this.bag.n) out.push(make(this.bag)); return out; }
     for (const [big, fine] of this.bags.values()) {
       yield; if (big.n) out.push(make(big)); if (!fine.n) continue; yield;

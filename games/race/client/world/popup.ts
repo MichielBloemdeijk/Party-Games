@@ -336,7 +336,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
 const LOOK = { power: 3.1, fill: 1.35, from: [-0.5, 0.95, 0.42] as [number, number, number], key: "#fff6e2", sky: "#e6eeff", ground: "#d9c8a8", top: "#8fc0f2", mid: "#c4def6", horizon: "#fff1d8", low: "#e3c9a0", clouds: 0, stars: 0, haze: "#fbecd2", hazeFrom: 260, hazeTo: 1900 };
 
 export const popup: Site = {
-  look: () => ({ mood: "day", light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: NAVY, lamp: "#fff0c0" }, fence: INK, tyres: [RED, WHITE],
+  look: () => ({ mood: "day", grain: 0, light: { below: "none", look: LOOK }, air: 0.95, wet: 0, gate: { glow: 0.45, color: NAVY, lamp: "#fff0c0" }, fence: INK, tyres: [RED, WHITE],
     road: { style: 0, road: "#5c6a9e", kerb: [RED, WHITE], line: "#fffaf0", ground: { tarmac: "#8f9cc8", grass: "#6f9a4a", sand: "#e0c690", snow: "#f4f0e6" }, wall: { tall: 1, color: WHITE, cap: RED, back: "#d9cfba", boards: 0.4 }, deck: { color: "#efe5cf", leg: WHITE, every: 18 }, sign: paper().cells.turn } }),
   plan: (t) => { const high = pageOf(t); return { ground: high, build: (y) => build(y, high) }; },
 };

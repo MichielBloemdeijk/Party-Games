@@ -199,7 +199,7 @@ function head(y: Yard, s: number): void {
 }
 
 function* build(y: Yard, high: (x: number, z: number) => number): Steps {
-  const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors, J = S(); k.thinShadow = false; k.grain = true; const green = new Leaves(), XS = lines(-520, 440, 10, 460), ZS = lines(-460, 110, 10, 460);
+  const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors, J = S(); k.thinShadow = false; k.grain = 1; const green = new Leaves(), XS = lines(-520, 440, 10, 460), ZS = lines(-460, 110, 10, 460);
   const grass = rgb("#6c9c3c"), deep = rgb("#3f7836"), earth = rgb("#a8814e"), rock = rgb("#9a8f70"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, Math.max(0, steep - 0.12) * 4), b = 0.5 + 0.5 * Math.sin(x * 0.035 + z * 0.027) * Math.cos(z * 0.05 - x * 0.012), d = Math.max(0, Math.sin(x * 0.071 + 2) * Math.sin(z * 0.063) - 0.55) * 1.6, w = h < LOW + 1.2 ? 0.7 : 0; return [0, 1, 2].map((i) => { let v = grass[i] + (deep[i] - grass[i]) * b; v += (earth[i] - v) * Math.max(d, w); return v * (1 - a) + rock[i] * a; }) as unknown as RGB; };
   yield; y.extra.push(...yield* landOf({ xs: XS, zs: ZS, high, color, style: 3, light: y.light }));
 
@@ -228,7 +228,7 @@ function* build(y: Yard, high: (x: number, z: number) => number): Steps {
   const F = [{ from: [46, 57, -441], to: [46, LOW, -420], wide: 17 }, { from: [122, 57, -441], to: [120, LOW, -421], wide: 11 }, { from: [-214, 55, -441], to: [-213, LOW, -420], wide: 19 }] as { from: V3; to: V3; wide: number }[]; yield; y.extra.push(falls(F));
 
   // What grows low has no shadow and is left out from far away: there are thousands of leaves.
-  const low = new Kit(y.light), roof = new Kit(y.light, true); low.grain = roof.grain = true;
+  const low = new Kit(y.light), roof = new Kit(y.light, true); low.grain = roof.grain = 1;
   // What grows: giants first, then palms, then everything low that fills the ground between them. With the graphics on Low there is less of it, in simpler shapes.
   const clear = (x: number, z: number, r: number) => y.taken.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r) && big.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r), beams: V3[] = [], steep = (x: number, z: number) => Math.abs(high(x + 5, z) - high(x - 5, z)) + Math.abs(high(x, z + 5) - high(x, z - 5)) > 4.5 || (z < -385 && high(x, z) > 18), inTemple = (x: number, z: number) => x < 30 && x > -200 && z < -262 && z > -372;
   yield; for (let i = 0, n = 0; i < 900 && n < (software ? 90 : 120); i++) { if (!(i & 7)) yield; const s = rnd() * main.length, side = rnd() < 0.5 ? -1 : 1, q = y.at(s, side * (y.wall(s, side) + 8 + rnd() ** 1.5 * 95)), f = y.free(q.x, q.z), h = high(q.x, q.z); if (f < 9 || h < LOW + 2.5 || h > 50 || inTemple(q.x, q.z) || !clear(q.x, q.z, 7) || toWater(q.x, q.z) < 14 || (q.z < -346 && q.x > -10 && q.x < 170) || steep(q.x, q.z)) continue; const tall = 17 + rnd() * 11 + Math.min(8, f * 0.08); if ((q.x > 120 && q.x < 215 && Math.abs(q.z) < 46) || (Math.hypot(q.x - TREE.x, q.z - TREE.y) < 92 && q.x < TREE.x + 12 && q.z < -100 && q.z > -262)) continue; giant(k, green, rnd, q.x, h, q.z, tall, 7.5 + rnd() * 4, f < 42 ? 1 : 0); big.push({ x: q.x, z: q.z, r: 4 + rnd() * 3 }); if (n++ % 3 === 0 && f < 40) beams.push([q.x + 7, h + 0.5, q.z + 3]); }
