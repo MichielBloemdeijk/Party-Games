@@ -10,6 +10,9 @@ const f = (n: number) => n.toFixed(2);
 /** Where one changes into the other: a corner, a corner, an arch, the arch of the bridge, the far bank, the two mouths of the tunnel, and the corner onto the quay. */
 const ROAD = { town: 272, docks: 512, steel: 735, canal: 969, bank: 1092, tunnel: 1168, out: 1292, quay: 1838 } as const;
 
+/** Where all of the road is painted here: not at the start, where the squares and the grid of the road itself stay. */
+export const OWN_ROAD = "(vRoad.w < .5 || vRoad.w > 2.5) && (vRoad.x < -97. || vRoad.x > 9.)";
+
 /** The names of the bays in the yard, as a stencil leaves them. */
 function stencils(): THREE.CanvasTexture {
   const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d")!; g.fillStyle = "#000"; g.fillRect(0, 0, 512, 256); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 150px Arial, Helvetica, sans-serif";

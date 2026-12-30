@@ -3,6 +3,7 @@ import { software, solid } from "../../../../core/client/device.ts";
 import { clock, noiseUniform, patch, WORLD, WORLD_AT } from "../../../../core/client/shade.ts";
 import { lamplit, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { HS, NZ } from "./glsl.ts";
 
 // The large things of Pea Soup that you remember: a village that drowned in soup, a road of cobbles, roof tiles, painted china, wood, steel, bread and biscuit,
 // and a sausage, a ladle that pours, a spoon that drips and two leeks over it. None of it is for Low graphics: whoever calls this checks `software`.
@@ -13,7 +14,7 @@ export const KITCHEN_LAMP = { x: -222, y: 112, z: -218 };
 
 /** What anything smooth shows here: steam, light at the horizon and dark above, and the lamp in it. `soft` 0..1 blurs it. */
 const STEAM = `
-float hs(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+${HS}
 vec3 steamAt(vec3 p, vec3 r, float soft) {
   vec3 c = mix(vec3(.34, .44, .24), vec3(.05, .14, .13), smoothstep(-.05, .7, r.y)); float d = max(dot(r, normalize(vec3(${f(KITCHEN_LAMP.x)}, ${f(KITCHEN_LAMP.y)}, ${f(KITCHEN_LAMP.z)}) - p)), 0.);
   return c + vec3(1.7, 1.02, .36) * (pow(d, mix(120., 14., soft)) * mix(1.5, .5, soft) + .22 * pow(d, 5.));
@@ -125,7 +126,7 @@ const SHINE = `if (wet_ > .01) { vec3 V = vAt - cameraPosition, N = normalize(vU
 
 let food: THREE.Material | undefined;
 /** `dish.x`: 0 sausage, 1 metal, 2 soup that falls, 3 leek, 4 pea. `y`: metres along it, `z`: around it from 0 to 1, `w`: something of its own. */
-const foodMaterial = (): THREE.Material => (food ??= patch(solid({ roughness: 0.6, side: THREE.DoubleSide }), { key: "soupfood", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec4 dish;", head: `${WORLD}\nvarying vec4 vDish; uniform sampler2D noise; uniform float time; vec4 nz(vec2 p) { return texture2D(noise, p); } float gloss_ = 0., blur_ = .4; vec3 own_ = vec3(0.);${STEAM}`, vertex: `${WORLD_AT} vDish = dish;`,
+const foodMaterial = (): THREE.Material => (food ??= patch(solid({ roughness: 0.6, side: THREE.DoubleSide }), { key: "soupfood", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec4 dish;", head: `${WORLD}\nvarying vec4 vDish; uniform sampler2D noise; uniform float time; ${NZ} float gloss_ = 0., blur_ = .4; vec3 own_ = vec3(0.);${STEAM}`, vertex: `${WORLD_AT} vDish = dish;`,
   color: `float s = vDish.y, v = vDish.z; vec3 k; vec4 a = nz(vec2(s * .04, v * 1.)), b = nz(vec2(s * .17, v * 3.));
     if (vDish.x < .5) { // Smoked sausage: a tight skin with small folds, fat that shows through, and burnt stripes of the pan.
       k = mix(vec3(.26, .05, .022), vec3(.42, .105, .04), smoothstep(.3, .7, a.r * .6 + b.g * .4)); k = mix(k, vec3(.55, .25, .13), smoothstep(.6, .78, nz(vec2(s * .33, v * 6.)).g) * .3); float band = abs(fract((s + v * 2.) / 4.6) - .5) * 4.6; k *= 1. - .62 * smoothstep(.5, .25, band) * smoothstep(.3, .5, a.g + .12); k *= .85 + .3 * nz(vec2(s * .9, v * 2.)).b; if (vDish.w > .5) k = vec3(.5, .4, .24) * (.6 + .6 * step(.5, fract(v * 14. + s * 3.))); gloss_ = .75; blur_ = .35; own_ = k * vec3(.16, .1, .07);

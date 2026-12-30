@@ -5,6 +5,7 @@ import { clock, noiseUniform, patch, wind } from "../../../../core/client/shade.
 import { near } from "./green.ts";
 import { rgb, type Kit, type RGB, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { NZ } from "./glsl.ts";
 
 // What makes a snow place live: pines with snow on their branches, soft rounded snow, smoke and powder, and mountains with ridges. See snow.ts.
 // None of it is for Low graphics: whoever calls this checks `software`.
@@ -122,7 +123,7 @@ export class Puffs {
 let stone: THREE.Material | null = null;
 /** Snow and rock are painted on for every dot of the screen: a ragged snow line, snow that runs down the gullies, bands and streaks in the rock. */
 const mountainMaterial = () => (stone ??= patch(solid({ roughness: 0.95 }), {
-  key: "mountain", uniforms: { noise: noiseUniform }, attributes: "attribute vec3 place;", head: "varying vec3 vPlace, vAt, vUp; uniform sampler2D noise; vec4 nz(vec2 p) { return texture2D(noise, p); }", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vPlace = place;",
+  key: "mountain", uniforms: { noise: noiseUniform }, attributes: "attribute vec3 place;", head: "varying vec3 vPlace, vAt, vUp; uniform sampler2D noise; " + NZ, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vPlace = place;",
   // place: how high from 0 to 1, how far out on a spur, and the angle around.
   color: `vec3 up = normalize(vUp); float h = vPlace.x, spur = vPlace.y; vec2 round_ = vec2(vPlace.z, h);
     vec4 big = nz(round_ * vec2(.9, .7) + vAt.xz * .0021), streak = nz(round_ * vec2(5.5, .55)), fine = nz(vAt.xz * .031 + vAt.y * vec2(.019, .027));
@@ -172,7 +173,7 @@ export class Mountains {
 let blue: THREE.Material | null = null;
 /** Old ice that gives light from deep inside: what you see in it moves behind its skin as you drive past, with bright cracks on top. */
 const iceMaterial = () => (blue ??= patch(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), {
-  key: "cave", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec2 wall;", head: "varying vec3 vAt, vUp; varying vec2 vWall; uniform sampler2D noise; uniform float time; vec4 nz(vec2 p) { return texture2D(noise, p); }", vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vWall = wall;",
+  key: "cave", uniforms: { noise: noiseUniform, time: clock }, attributes: "attribute vec2 wall;", head: "varying vec3 vAt, vUp; varying vec2 vWall; uniform sampler2D noise; uniform float time; " + NZ, vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vUp = normal; vWall = wall;",
   // wall: metres along the road, and from one foot over the top to the other from 0 to 1.
   color: `vec2 q = vec2(vWall.x, vWall.y * 30.); vec3 eye = normalize(vAt - cameraPosition); vec2 deep = vec2(dot(eye.xz, vec2(.7, .7)), eye.y) * 6.;
     float far = nz((q + deep) * .021).r, mid = nz((q + deep * .4) * vec2(.06, .035) + 3.).g, skin = nz(q * vec2(.11, .05) + 7.).b;

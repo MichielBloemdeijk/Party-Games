@@ -4,6 +4,7 @@ import { dice } from "../../../../core/client/nature.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { Bag, lamplit, rgb, type RGB, type V3 } from "./kit.ts";
 import type { Yard } from "./parts.ts";
+import { RND } from "./glsl.ts";
 
 // What makes the living room of House Party soft and alive: a wooden floor with a rug and confetti, wallpaper, coloured party light that wanders over
 // both with the dots of the mirror ball, plump cushions, balloons that sway, flames that live and plants with real leaves. All of it is a handful of
@@ -16,7 +17,7 @@ const BULBS = ["#ff4fb0", "#ffb457", "#5cf0c0", "#4fa8ff"];
 // ---------------------------------------------------------------- shaders
 
 const HEAD = `varying vec3 vAt, vUp; uniform sampler2D noise; uniform float time;
-float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+${RND}
 vec3 bulb(float n) { return n < .25 ? vec3(1., .08, .43) : n < .5 ? vec3(1., .46, .1) : n < .75 ? vec3(.1, .87, .53) : vec3(.08, .39, 1.); }`;
 /** Wide pools of coloured light that wander, and the small spots that the mirror ball throws all round the room. */
 const PARTY = `
