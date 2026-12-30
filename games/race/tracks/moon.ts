@@ -3,7 +3,7 @@ import type { TrackDef } from "../track.ts";
 /** Where the Moon ends: a wall of painted stars along the whole set. North of it, with a smaller y, is the studio. The wall in the picture stands here too. */
 export const SKY = 10;
 /** The two craters that the road goes round: their middles, and how far the road stays from it. */
-export const CRATERS = [{ x: 250, y: 246, r: 54 }, { x: 166, y: 146, r: 60 }];
+export const CRATERS = [{ x: 264, y: 246, r: 54 }, { x: 136, y: 137, r: 60 }];
 
 /**
  * The greatest journey of mankind, recorded in a shed: past the lander, a long drift through one crater and the other way round through the next, flat out into the stars, which are paper,
@@ -29,7 +29,7 @@ export const moon: TrackDef = {
   widths: [[10.3, 20], [10.9, 19], [0, 18], [1, 17], [2, 17], [3, 15], [6, 15], [7, 15], [8, 15], [9, 17], [9.6, 18], [10, 20]],
   heights: [[10.2, 0], [10.9, 0], [0, -5], [1, -5], [1.5, 1], [2, -4.5], [2.4, 0], [9.08, 0], [9.24, 8], [9.32, 6], [9.5, 0]],
   banks: [[10.6, 0], [0, 13], [1, 14], [1.5, 0], [2, 14], [2.3, 0], [3, 0], [9, 3], [9.2, 0], [10, 9], [10.3, 0]],
-  verge: { wide: 6, ground: "sand" },
+  verge: { wide: 6, ground: "snow" },
   verges: [
     { from: 2.62, to: 9.24, side: 0, wide: 2, ground: "tarmac" }, // the studio is made of plywood
   ],
