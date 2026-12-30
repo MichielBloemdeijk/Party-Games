@@ -41,20 +41,21 @@ const PAINT = (L: number) => `
     else {
       vec3 sum = vec3(0.);
       if (snow_ > .01) {
+        float line_ = smoothstep(.2 + el, .17 - el * .5, abs(a - half_ + .36));
         // Snow that a machine rolled in lanes, with fine ridges along the road, and wheels that pressed it to a harder blue.
         float lane = (l + (nz(vec2(S * .0031, .7)).g - .5) * 3.) / 4.3, side = (fract(lane) - .5) * 4.3, fine = 1. - smoothstep(.05, .16, el), ridge = cos(l * 17.5) * fine;
-        vec3 roll = mix(vec3(.27, .37, .55), vec3(.42, .52, .68), smoothstep(.25, .75, n.r * .6 + m.b * .4)) * (.95 + .1 * hs_(vec2(floor(lane), 4.)));
+        vec3 roll = mix(vec3(.18, .285, .49), vec3(.3, .42, .63), smoothstep(.25, .75, n.r * .6 + m.b * .4)) * (.95 + .1 * hs_(vec2(floor(lane), 4.)));
         roll *= 1. + ridge * .11 * (1. - rut * .8); roll *= 1. + .2 * exp(-pow((abs(side) - 2.02) / .1, 2.)) * fine; roll *= .93 + .14 * mix(.5, g.g, near_);
-        float press = clamp((rut * .5 + exp(-off * off / 8.) * .16) * (.55 + .45 * vMore.y) + old * .2 * smoothstep(.3, .6, n.b), 0., .62); roll = mix(roll, vec3(.105, .175, .31), press); roll *= .84 + .16 * rim_;
+        float press = clamp((rut * .7 + exp(-off * off / 8.) * .16) * (.62 + .38 * vMore.y) + old * .34 * smoothstep(.3, .6, n.b), 0., .72); roll = mix(roll, vec3(.075, .14, .29), press); roll *= .84 + .16 * rim_;
         // White does not show here: the lines are dark blue.
-        roll = mix(roll, vec3(.6, .7, .86) * (.92 + .1 * m.g), light_ * (1. - edge_)); roll = mix(roll, vec3(.012, .045, .2), edge_ * (.86 + .14 * m.g)); sum += roll * snow_; roadG *= mix(1., .25, snow_);
+        roll = mix(roll, vec3(.6, .7, .86) * (.92 + .1 * m.g), light_ * (1. - line_)); roll = mix(roll, vec3(.008, .035, .2), line_); sum += roll * snow_; roadG *= mix(1., .25, snow_);
       }
       if (stone > .01) {
         // Setts in rows across the street, with two strips of long smooth slabs for the wheels of carts. Snow stays in the joints beside the line where everybody drives.
-        float strip = smoothstep(.03 + el, -.03, abs(a - half_ * .56) - .55), slab = step(abs(a - half_ * .56), .58); vec2 z = slab > .5 ? vec2(1.9, 1.16) : vec2(.62, .46), u = vec2(S, slab > .5 ? a - half_ * .56 + .58 : l + 40.) / z; float row = floor(u.y); u.x += .5 * mod(row, 2.); vec2 i = floor(u), fu = fract(u), d2 = min(fu, 1. - fu) * z; float show = 1. - smoothstep(.12, .6, e), joint = smoothstep(.055 + e * .6, .012, min(d2.x, d2.y) + (g.r - .5) * .03) * show, r = mix(.5, hs_(i + slab * 31.), show);
+        float strip = smoothstep(.03 + el, -.03, abs(a - half_ * .56) - .55), slab = step(abs(a - half_ * .56), .58); vec2 z = slab > .5 ? vec2(1.9, 1.16) : vec2(.5, .38), u = vec2(S, slab > .5 ? a - half_ * .56 + .58 : l + 40.) / z; float row = floor(u.y); u.x += .5 * mod(row, 2.); vec2 i = floor(u), fu = fract(u), d2 = min(fu, 1. - fu) * z; float show = 1. - smoothstep(.12, .6, e), joint = smoothstep(.055 + e * .6, .012, min(d2.x, d2.y) + (g.r - .5) * .03) * show, r = mix(.5, hs_(i + slab * 31.), show);
         vec3 rock = mix(vec3(.088, .086, .115), vec3(.2, .178, .188), r * .6 + n.r * .4); rock = mix(rock, vec3(.215, .15, .125), step(.8, r) * .5 * show); rock = mix(rock, vec3(.235, .235, .27) * (.85 + .3 * r), strip * .75); rock *= .88 + .24 * mix(.5, g.g, near_);
-        float dark = clamp((rut * .4 + exp(-off * off / 9.) * .28) * (.4 + .6 * vMore.y), 0., .6), wet = smoothstep(.42, .66, n.b * .55 + m.r * .45) * (1. - .5 * dark), white_ = smoothstep(.45, .62, n.g * .5 + m.g * .3 + .2 * a / half_) * (1. - dark);
-        rock *= 1. - .3 * wet; rock = mix(rock, mix(vec3(.03, .03, .045), vec3(.42, .5, .63), white_), joint * .72); rock = mix(rock, vec3(.3, .36, .46), white_ * .16 * (1. - show)); rock *= (1. - dark * .8) * (.74 + .26 * rim_);
+        float dark = clamp((rut * .4 + exp(-off * off / 9.) * .28) * (.4 + .6 * vMore.y), 0., .6), wet = smoothstep(.42, .66, n.b * .55 + m.r * .45) * (1. - .5 * dark), white_ = smoothstep(.5, .68, n.g * .45 + m.g * .25 + .3 * a / half_) * (1. - dark);
+        rock *= 1. - .3 * wet; rock = mix(rock, mix(vec3(.03, .03, .045), vec3(.32, .39, .5), white_), joint * .6); rock = mix(rock, vec3(.3, .36, .46), white_ * .16 * (1. - show)); rock *= (1. - dark * .8) * (.74 + .26 * rim_);
         sum += mix(rock, was, light_) * stone; shine_ += vec3(.36, .52, .72) * fres * wet * .2 * stone * (1. - light_) * (1. - joint);
       }
       if (boards > .5) {
@@ -65,13 +66,13 @@ const PAINT = (L: number) => `
       }
       if (ice > .01) {
         // Deep ice. A crack is a sheet that goes down: white on top, and pale and soft below, where you look into it at an angle. Wheels and brooms left it dull, so it holds.
-        vec2 p = at.xz + (nz(at.xz * .02).rg - .5) * 5., down = eye.xz / max(.2, -eye.y); vec2 top = plates(p / 8.5), low = plates((p + down * .55) / 8.5); float far_ = 1. - smoothstep(.15, 1.1, e);
+        vec2 p = at.xz + (nz(at.xz * .03).rg - .5) * 2.4 + (nz(at.xz * .21).rg - .5) * .22, down = eye.xz / max(.2, -eye.y); vec2 top = plates(p / 8.5), low = plates((p + down * .55) / 8.5); float far_ = 1. - smoothstep(.15, 1.1, e);
         vec4 deep = nz((at.xz + down * 1.6) * .03), cloud = nz((at.xz + down * .8) * .085), dust = nz(at.xz * .05 + 3.);
-        vec3 thick = cut ? mix(vec3(.03, .2, .33), vec3(.13, .42, .55), deep.r * .6 + cloud.g * .4) : mix(vec3(.008, .042, .125), vec3(.03, .15, .3), smoothstep(.25, .75, deep.r * .6 + cloud.g * .4)); thick *= .82 + .36 * top.y; vec3 pale = cut ? vec3(.45, .74, .86) : vec3(.2, .46, .66);
-        thick = mix(thick, pale, smoothstep(.1, .0, low.x) * .42 * far_); thick = mix(thick, vec3(.62, .78, .9), smoothstep(.014 + e * .05, .003, top.x) * .7 * far_);
+        vec3 thick = cut ? mix(vec3(.025, .13, .32), vec3(.1, .31, .55), deep.r * .6 + cloud.g * .4) : mix(vec3(.008, .042, .125), vec3(.03, .15, .3), smoothstep(.25, .75, deep.r * .6 + cloud.g * .4)); thick *= .82 + .36 * top.y; vec3 pale = cut ? vec3(.42, .64, .86) : vec3(.2, .46, .66);
+        thick = mix(thick, pale, smoothstep(.09, .0, low.x) * (.14 + .3 * smoothstep(.35, .6, deep.g)) * far_); thick = mix(thick, vec3(.62, .78, .9), smoothstep(.007 + e * .035, .001, top.x) * (.25 + .5 * smoothstep(.35, .6, deep.g)) * far_);
         // Air that froze on its way up, in small groups.
         vec2 v = (at.xz + down * .3) / .6, vi = floor(v); float bub = smoothstep(.16, .1, length(fract(v) - .5 - (vec2(hs_(vi), hs_(vi + 5.)) - .5) * .5) * (.6 + hs_(vi + 9.))) * smoothstep(.6, .72, cloud.r) * (1. - smoothstep(.03, .14, e)); thick = mix(thick, pale, bub * .4);
-        float dull = clamp(rut * .34 * (cut ? 0. : 1.) + old * .12 + smoothstep(.5, .75, dust.g * .6 + dust.b * .4) * .4 + smoothstep(1.6, .0, half_ - a) * .3, 0., .75); thick = mix(thick, cut ? vec3(.5, .68, .8) : vec3(.2, .31, .46), dull * (.75 + .5 * mix(.5, g.b, near_)));
+        float dull = clamp(rut * .34 * (cut ? 0. : 1.) + old * .12 + smoothstep(.5, .75, dust.g * .6 + dust.b * .4) * .4 + smoothstep(1.6, .0, half_ - a) * .3, 0., .75); thick = mix(thick, cut ? vec3(.46, .6, .8) : vec3(.13, .235, .41), dull * (.75 + .5 * mix(.5, g.b, near_)));
         // The sky and the mountains in it.
         vec2 way = normalize(eye.xz + 1e-4); float up = max(0., -eye.y), high = .03 + .34 * nz(way * .31 + .2).r * nz(way * .9).g; vec3 sky = mix(vec3(.5, .72, .9), vec3(.1, .34, .7), smoothstep(.0, .5, up)), hills = mix(vec3(.13, .2, .36), vec3(.5, .6, .76), smoothstep(.4, .6, nz(way * 2.3 + up).r)); mirror = mix(hills, sky, smoothstep(-.015, .03, up - high)) * .5;
         if (cave > .5) mirror = mix(vec3(.004, .05, .16), vec3(.03, .34, .62), smoothstep(.3, .7, nz(vec2(S * .02 + up, l * .05)).r));
