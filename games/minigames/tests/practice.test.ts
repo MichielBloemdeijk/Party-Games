@@ -7,6 +7,7 @@ import { defaultContent } from "../library.ts";
 import { lessonOf } from "../practice.ts";
 import { spout } from "../rules/cheers.ts";
 import { FALLING, OPEN, openingHeight } from "../rules/chute.ts";
+import { CALL } from "../rules/lift.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
@@ -178,4 +179,84 @@ it("lets a straight run into the Cheers barrel settle inside the tap ring", () =
   for (let i = 0; i < 51; i++) play.step({ ...IDLE, mx: -Math.cos(tap.a), my: -Math.sin(tap.a) }, dt);
   for (let i = 0; i < 60; i++) play.step(IDLE, dt);
   expect(tap.owner).toBe(me);
+});
+
+it.each(["small", "normal", "big"])("Chairs teaches a burst and release while steering forward on %s", (level) => {
+  const live = countdown("chairs");
+  live.state.level = level;
+  const start = () => lessonOf(live.state, live.content, me, () => {});
+  const play = start(), p = play.sim.state.players.get(me)!, mx = Math.sign(Math.cos(p.aim));
+  const straight = start(), wrong = start(), held = start(), turnBack = start();
+  for (let i = 0; i < 6 * 60; i++) {
+    play.step(IDLE, dt);
+    straight.step({ ...IDLE, a: i < 3 * 60 }, dt);
+    wrong.step({ ...IDLE, mx: -mx, a: i < 4 * 60 }, dt);
+    held.step({ ...IDLE, mx, a: true }, dt);
+    turnBack.step({ ...IDLE, mx: i < 60 ? mx : -mx, a: i < 60 }, dt);
+  }
+  expect(straight.got).toBe(false);
+  expect(wrong.got).toBe(false);
+  expect(held.got).toBe(false);
+  expect(turnBack.got).toBe(false);
+  expect(play.sim.state.timer).toBeLessThan(0.1);
+  for (let i = 0; i < 60; i++) play.step({ ...IDLE, mx, a: true }, dt);
+  expect(play.got).toBe(false);
+  for (let i = 0; i < 30; i++) play.step({ ...IDLE, mx }, dt);
+  expect(play.got).toBe(true);
+});
+
+it.each(["small", "normal", "big"])("One Too Many pays for riding, but a safety point outside does not pass practice on %s", (level) => {
+  const live = countdown("lift");
+  live.state.level = level;
+  const outside = lessonOf(live.state, live.content, me, () => {}), play = lessonOf(live.state, live.content, me, () => {});
+  const p = outside.sim.state.players.get(me)!;
+  for (let i = 0; i < 40 * 60 && !p.score; i++) outside.step({ ...IDLE, my: 1 }, dt);
+  expect(p.score).toBeGreaterThan(0);
+  expect(p.tag).toBe(0);
+  expect(outside.got).toBe(false);
+  for (let i = 0; i < 6 * 60; i++) play.step(IDLE, dt);
+  expect(play.sim.state.timer).toBeLessThan(0.1);
+  for (let i = 0; i < 6 * 60 && !play.got; i++) play.step({ ...IDLE, my: -1 }, dt);
+  expect(play.sim.state.players.get(me)!.tag).toBe(1);
+  expect(play.got).toBe(true);
+});
+
+it.each([1, 2])("One Too Many only counts a jump that earns points with two riders and %i places", (places) => {
+  const live = countdown("lift"), play = lessonOf(live.state, live.content, me, () => {}), s = play.sim.state;
+  const lift = [...s.things.values()].find((t) => t.kind === "lift")!, other = [...s.players.values()].find((p) => p.bot)!;
+  // Park one passenger to the side and board down the middle.
+  play.sim.rest(10);
+  lift.n = places;
+  Object.assign(other, { x: lift.x + 1.5, y: lift.y });
+  for (let i = 0; i < 4 * 60 && s.beat !== CALL; i++) play.step({ ...IDLE, my: -1 }, dt);
+  expect(s.beat).toBe(CALL);
+  expect([...s.players.values()].filter((p) => p.tag === 1)).toHaveLength(2);
+  play.step({ ...IDLE, b: true }, dt);
+  for (let i = 0; i < 2 * 60; i++) play.step(IDLE, dt);
+  expect(s.players.get(me)!.tag).toBe(2);
+  expect(play.got).toBe(places === 1);
+});
+
+it.each(["small", "normal", "big"])("Walkies keeps the opening throw lined up and recognises the dog it lures on %s", (level) => {
+  const live = countdown("walkies"), fx: Fx[] = [];
+  live.state.level = level;
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f));
+  for (let i = 0; i < 6 * 60; i++) play.step(IDLE, dt);
+  expect(play.sim.state.timer).toBeLessThan(0.1);
+  play.step({ ...IDLE, a: true }, dt);
+  expect(play.got).toBe(false);
+  for (let i = 0; i < 90 && !play.got; i++) play.step(IDLE, dt);
+  expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "leap" }));
+  expect(play.got).toBe(true);
+});
+
+it("Walkies ignores a rival falling on their own after a missed throw", () => {
+  const live = countdown("walkies"), fx: Fx[] = [];
+  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f));
+  play.step({ ...IDLE, a: true, mx: 1 }, dt);
+  for (let i = 0; i < 7 * 60; i++) play.step(IDLE, dt);
+  expect(fx).toContainEqual(expect.objectContaining({ k: "do", what: "throw", id: me }));
+  expect(fx.some((f) => f.k === "out" && f.id !== me && f.by !== me)).toBe(true);
+  expect(play.sim.state.players.get(me)!.score).toBe(0);
+  expect(play.got).toBe(false);
 });

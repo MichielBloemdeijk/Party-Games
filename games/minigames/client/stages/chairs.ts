@@ -362,7 +362,7 @@ export class ChairStage extends Stage {
     return true;
   }
   override buttons(): [string, string] { return ["Hold: spray", ""]; }
-  override how(): [string, string] { return ["Hold to spray: that drives you. Let go to refill and turn tighter", ""]; }
+  override how(): [string, string] { return ["Spray for a second. Let go and keep steering.", ""]; }
   override ready(p: Player): number { return p.dashCd > 0 ? 1 : p.meter > 0 ? p.meter : 0.05 + 0.05 * Math.sin(this.time * 45); }
   override plate(p: Player): string { return this.dry > 0.25 && this.dry < 1.6 && this.told <= 3 && p === this.k.state().players.get(this.k.me) ? "Let go!" : placeOf(p.tag) && this.time - (this.came.get(this.idOf(p)) ?? -9) > 1.6 && this.k.state().phase !== "results" ? nth(placeOf(p.tag)) : ""; }
   /** When somebody came in. Until the big number is gone, the small one waits. */
