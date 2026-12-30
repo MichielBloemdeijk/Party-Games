@@ -3,26 +3,21 @@ import { roundMusic } from "../../../core/client/round-music.ts";
 import type { RaceState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { lapsOf } from "./hud/times.ts";
+import { DAY, DAY_BANDS } from "./music/day.ts";
+import { arrange, clock, line, SCALES, type Band, type Drum, type Note, type Piece, type Sound, type Tune, type Voice } from "./music/writer.ts";
 
-// One tune for the whole game, written out as notes. Every track plays it in its own key and scale, and every moment in its own way:
+// All music, written out as notes. A cup has a tune, and each of its tracks a band that plays it (see music/). The cups that have none yet share the old tune, and then
+// every track plays that in its own key and scale. Every moment has its own way:
 // calm when you look around, with drums when you race, faster in the last lap, and a real ending for the podium.
 
 export type Mood = "calm" | "lights" | "race" | "last" | "sprint" | "after" | "end";
-type Voice = "lead" | "answer" | "pad" | "pluck" | "bass" | "kick" | "snare" | "hat";
-interface Note { at: number; pitch: number; long: number; voice: Voice; loud: number }
-interface Piece { notes: Note[]; length: number; /** Where it begins again. */ from: number }
-
-const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixolydian: [0, 2, 4, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10] };
 interface Way { key: number; scale: keyof typeof SCALES; roots: number[]; /** Where the second half of a beat falls. */ swing: number }
 /**
- * One Day: a bright morning, a lazy noon, the dusty canyon and the city by night. Wild: clear air in the mountains, a dance in the jungle, deep and rolling,
+ * Wild: clear air in the mountains, a dance in the jungle, deep and rolling,
  * and trouble below the volcano. Shrunk: the music of a shop, a club, something for in the bath and a lullaby. Make-Believe: the merry-go-round of the
  * funfair, a silent film, somebody who sneaks on big feet, and something grand for the Moon.
  */
 const WAYS: Record<string, Way> = {
-  airport: { key: 46, scale: "major", roots: [0, 4, 5, 3, 0, 4, 3, 4], swing: 0.5 },
-  siesta: { key: 42, scale: "major", roots: [0, 3, 0, 4, 0, 3, 1, 4], swing: 0.64 },
-  canyon: { key: 40, scale: "dorian", roots: [0, 0, 3, 6, 0, 3, 6, 4], swing: 0.58 },
   harbour: { key: 45, scale: "minor", roots: [0, 5, 2, 6, 0, 5, 3, 4], swing: 0.5 },
   snow: { key: 48, scale: "lydian", roots: [0, 1, 5, 4, 0, 1, 2, 4], swing: 0.5 },
   jungle: { key: 41, scale: "mixolydian", roots: [0, 6, 3, 0, 0, 6, 3, 4], swing: 0.62 },
@@ -42,15 +37,16 @@ const WAYS: Record<string, Way> = {
 const TUNE = "4.47.64. 5.42..4- 3.35.42. 1.24..-- 4.47.89. 8.75..45 7.54.23. 4...--4-", SONG = "7....... 5...7... 9....... 8...6... 7....... 9...8... 7...5... 4.......", HOOK = "4.47.89. b...----";
 // The two leaps of the hook answer each other faster once the flag is out.
 const SPRINT = "4.47.89. 7.64..47 5.57.98. 7..4--42 4.78.97. 5.54.24. 47.89.87 7...----";
-const line = (s: string): [at: number, step: number, long: number][] => {
-  const out: [number, number, number][] = []; [...s.replaceAll(" ", "")].forEach((c, i) => { if (c === "-") return; if (c === ".") { const last = out.at(-1); if (last && last[0] + last[2] === i) last[2]++; } else out.push([i, c === "b" ? 11 : +c, 1]); }); return out;
-};
 const BPM: Record<Mood, number> = { calm: 100, lights: 100, race: 132, last: 150, sprint: 168, after: 100, end: 116 };
+
+/** The tracks with a tune of their cup. */
+const CUPS: Record<string, [Tune, Band]> = Object.fromEntries(Object.entries(DAY_BANDS).map(([track, band]) => [track, [DAY, band]]));
 
 /** Writes out one piece. */
 export function write(track: string, mood: Mood): Piece {
+  const own = CUPS[track]; if (own) return arrange(own[0], own[1], mood, BPM[mood]);
   const W = WAYS[track] ?? WAYS.harbour, scale = SCALES[W.scale], half = 30 / BPM[mood], notes: Note[] = [], up = mood === "last" || mood === "sprint" ? 2 : 0, loud = mood === "race" || mood === "last" || mood === "sprint";
-  const pitch = (step: number) => W.key + up + 12 * Math.floor(step / 7) + scale[((step % 7) + 7) % 7], time = (e: number) => { const pair = Math.floor(e / 2), r = e - pair * 2; return (pair * 2 + (r < 1 ? r * 2 * W.swing : 2 * W.swing + (r - 1) * 2 * (1 - W.swing))) * half; };
+  const pitch = (step: number) => W.key + up + 12 * Math.floor(step / 7) + scale[((step % 7) + 7) % 7], time = clock(half, W.swing);
   const add = (voice: Voice, at: number, p: number, long: number, l = 1) => notes.push({ at: time(at), pitch: p, long: time(at + long) - time(at), voice, loud: l });
   const sing = (s: string, from: number, voice: Voice, octave: number, l = 1) => { for (const [at, step, long] of line(s)) add(voice, from + at, pitch(step) + 12 * octave, long * 0.96, l); };
   const chord = (root: number) => [0, 2, 4].map((n) => { const p = pitch(root + n) + 12; return p > W.key + up + 23 ? p - 12 : p; });
@@ -80,11 +76,17 @@ export function write(track: string, mood: Mood): Piece {
   notes.sort((a, b) => a.at - b.at); return { notes, length: time(start + form.length * 64), from: time(start) };
 }
 
-/** One instrument: how loud every overtone is, how loud all of it is, how it starts, and whether it holds. */
-interface Sound { tones: number[]; gain: number; attack: number; hold?: boolean; /** Two of them, a bit apart. */ wide?: number }
-const BAND: Record<Exclude<Voice, "kick" | "snare" | "hat">, Sound> = {
+const BAND: Record<Exclude<Voice, Drum>, Sound> = {
   lead: { tones: [1, 0.5, 0.33, 0.24, 0.14, 0.1], gain: 0.062, attack: 0.008, wide: 7 }, answer: { tones: [1, 0.05, 0.2, 0, 0.06], gain: 0.075, attack: 0.006 }, pad: { tones: [1, 0.35, 0.16, 0.08], gain: 0.016, attack: 0.16, hold: true, wide: 5 },
   pluck: { tones: [1, 0.2, 0.3, 0.05], gain: 0.03, attack: 0.004 }, bass: { tones: [1, 0.7, 0.4, 0.22, 0.12], gain: 0.105, attack: 0.008 },
+};
+/** What a drum is made of: a bit of noise through a filter, a tone that falls, or both. */
+const NOISE: Partial<Record<Drum, { type: BiquadFilterType; at: number; q: number; gain: number; attack: number; long: number }>> = {
+  hat: { type: "highpass", at: 7200, q: 0.6, gain: 0.032, attack: 0.002, long: 0.045 }, snare: { type: "bandpass", at: 1900, q: 0.6, gain: 0.17, attack: 0.002, long: 0.15 }, clap: { type: "bandpass", at: 1300, q: 1.1, gain: 0.22, attack: 0.002, long: 0.13 },
+  shaker: { type: "bandpass", at: 6000, q: 0.8, gain: 0.03, attack: 0.022, long: 0.07 }, brush: { type: "bandpass", at: 3000, q: 0.5, gain: 0.07, attack: 0.008, long: 0.09 }, splash: { type: "highpass", at: 5200, q: 0.4, gain: 0.03, attack: 0.004, long: 1.1 },
+};
+const FALL: Partial<Record<Drum, { from: number; to: number; gain: number; long: number }>> = {
+  kick: { from: 150, to: 48, gain: 0.24, long: 0.2 }, snare: { from: 260, to: 170, gain: 0.07, long: 0.09 }, tom: { from: 170, to: 82, gain: 0.2, long: 0.22 }, rim: { from: 900, to: 620, gain: 0.05, long: 0.04 },
 };
 /** Seconds that a piece waits, because a jingle or the lights go first. */
 const WAIT: Record<Mood, number> = { calm: 0.5, lights: 0.1, race: 0.45, last: 1.3, sprint: 0.16, after: 2, end: 0.4 }, LOUD: Record<Mood, number> = { calm: 1.5, lights: 0.8, race: 0.62, last: 0.7, sprint: 0.7, after: 1, end: 2.1 }, AHEAD = 0.25;
@@ -98,6 +100,13 @@ export function moodOf(s: RaceState, me: string, content: Content): Mood | null 
   if (p?.inGame && s.stage === "flag" && s.left <= 10) return "sprint";
   const laps = lapsOf(s, content);
   return p?.inGame && laps > 1 && p.lap >= laps ? "last" : "race";
+}
+
+/** How the pitch of a note moves, in cents: a slide to where it belongs, and then it starts to tremble. */
+function wobble(n: Note, vibrato: number, cents: number): Float32Array<ArrayBuffer> {
+  const count = Math.ceil(n.long * 80) + 2, out = new Float32Array(count);
+  for (let i = 0; i < count; i++) { const t = (i / (count - 1)) * n.long; out[i] = cents + (n.bend ?? 0) * Math.exp(-t / 0.028) + vibrato * Math.min(1, Math.max(0, (t - 0.2) / 0.3)) * Math.sin(t * 34); }
+  return out;
 }
 
 export class RaceMusic {
@@ -124,15 +133,21 @@ export class RaceMusic {
 
   private strike(c: AudioContext, n: Note, at: number): void {
     const out = this.out!.bus, g = c.createGain(); g.gain.setValueAtTime(0, at); g.connect(out);
-    if (n.voice === "hat" || n.voice === "snare") {
-      const hat = n.voice === "hat", long = hat ? 0.045 : 0.15, s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = this.noise; f.type = hat ? "highpass" : "bandpass"; f.frequency.value = hat ? 7200 : 1900; f.Q.value = 0.6; s.connect(f).connect(g);
-      g.gain.linearRampToValueAtTime((hat ? 0.032 : 0.17) * n.loud, at + 0.002); g.gain.exponentialRampToValueAtTime(0.0006, at + long); s.start(at, Math.random() * 0.7, long + 0.02); s.onended = () => g.disconnect(); if (hat) return;
+    const hiss = NOISE[n.voice as Drum], fall = FALL[n.voice as Drum];
+    if (hiss) {
+      const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = this.noise; f.type = hiss.type; f.frequency.value = hiss.at; f.Q.value = hiss.q; s.connect(f).connect(g);
+      g.gain.linearRampToValueAtTime(hiss.gain * n.loud, at + hiss.attack); let t = at;
+      // A clap is a few hands, never quite together.
+      if (n.voice === "clap") for (let i = 0; i < 2; i++) { t += 0.011; g.gain.linearRampToValueAtTime(hiss.gain * n.loud * 0.25, t - 0.001); g.gain.linearRampToValueAtTime(hiss.gain * n.loud, t); }
+      g.gain.exponentialRampToValueAtTime(0.0006, at + hiss.long); s.start(at, Math.random() * Math.max(0, 0.98 - hiss.long), hiss.long + 0.02); s.onended = () => g.disconnect();
     }
-    if (n.voice === "kick" || n.voice === "snare") {
-      const o = c.createOscillator(), k = c.createGain(), kick = n.voice === "kick"; o.frequency.setValueAtTime(kick ? 150 : 260, at); o.frequency.exponentialRampToValueAtTime(kick ? 48 : 170, at + 0.07); k.gain.setValueAtTime((kick ? 0.24 : 0.07) * n.loud, at); k.gain.exponentialRampToValueAtTime(0.0008, at + (kick ? 0.2 : 0.09)); o.connect(k).connect(out); o.start(at); o.stop(at + 0.24); o.onended = () => { k.disconnect(); if (kick) g.disconnect(); }; return;
+    if (fall) {
+      const o = c.createOscillator(), k = c.createGain(); o.frequency.setValueAtTime(fall.from, at); o.frequency.exponentialRampToValueAtTime(fall.to, at + 0.07); k.gain.setValueAtTime(fall.gain * n.loud, at); k.gain.exponentialRampToValueAtTime(0.0008, at + fall.long); o.connect(k).connect(out); o.start(at); o.stop(at + 0.24); o.onended = () => { k.disconnect(); if (!hiss) g.disconnect(); };
     }
-    const v = BAND[n.voice as keyof typeof BAND], end = at + n.long, peak = v.gain * n.loud, a = Math.min(v.attack, n.long * 0.4); let w = this.waves.get(v); if (!w) this.waves.set(v, (w = c.createPeriodicWave(new Float32Array(v.tones.length + 1), new Float32Array([0, ...v.tones]))));
+    if (hiss || fall) return;
+    const v = n.by ?? BAND[n.voice as keyof typeof BAND], end = at + n.long, peak = v.gain * n.loud, a = Math.min(v.attack, n.long * 0.4); let w = this.waves.get(v); if (!w) this.waves.set(v, (w = c.createPeriodicWave(new Float32Array(v.tones.length + 1), new Float32Array([0, ...v.tones]))));
     g.gain.linearRampToValueAtTime(peak, at + a); if (v.hold) { g.gain.setValueAtTime(peak, Math.max(at + a, end - 0.2)); g.gain.linearRampToValueAtTime(0, end); } else { g.gain.exponentialRampToValueAtTime(peak * 0.12, end); g.gain.linearRampToValueAtTime(0, end + 0.03); }
-    for (const cents of v.wide ? [-v.wide, v.wide] : [0]) { const o = c.createOscillator(); o.setPeriodicWave(w); o.frequency.value = 440 * 2 ** ((n.pitch - 69) / 12); o.detune.value = cents; o.connect(g); o.start(at); o.stop(end + 0.04); o.onended = () => g.disconnect(); }
+    let to: AudioNode = g; if (v.bite) { const f = c.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.5; f.frequency.setValueAtTime(v.bite[0], at); f.frequency.exponentialRampToValueAtTime(v.bite[1], at + Math.min(0.3, n.long)); f.connect(g); to = f; }
+    for (const cents of v.wide ? [-v.wide, v.wide] : [0]) { const o = c.createOscillator(); o.setPeriodicWave(w); o.frequency.value = 440 * 2 ** ((n.pitch - 69) / 12); if (n.bend || (v.vibrato && n.long > 0.35)) o.detune.setValueCurveAtTime(wobble(n, v.vibrato ?? 0, cents), at, n.long); else o.detune.value = cents; o.connect(to); o.start(at); o.stop(end + 0.04); o.onended = () => g.disconnect(); }
   }
 }
