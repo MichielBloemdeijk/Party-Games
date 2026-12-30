@@ -7,6 +7,7 @@ export type { Idea } from "./deck.ts";
 /** What can be tuned in the console. The rules themselves are further down. */
 export const SPEC = {
   world: {
+    expert: fair(anyway, bool(false, "Expert bots plan their purchases and fleet orders in War and the Last Battle. Minigames keep their own difficulty")),
     turnTimer: fair(anyway, bool(true, "Limit planning time. Turn it off to wait for everyone to pick a planet and, in games with resources, end their turn.")),
     without: fair(anyway, text("", "Games that the war leaves out, with commas between them, like minigames/chairs. Everything new takes part by itself", true)),
     bigGames: fair(anyway, num(1, 0, 8, "Big games in a chapter, spread over its turns. The last turn is one of them. 0 = only small games")),
@@ -56,6 +57,8 @@ export const HOLE_MEAL = { tremble: 0.45, first: 1.7, next: 0.32, lean: 0.24, sh
 
 /** Seconds at the start of the last battle in which nobody can attack a planet that belongs to somebody. Long enough to look around and take a free one. */
 export const SHIELD = 22;
+/** Time between two orders by an Expert opponent in the Last Battle. */
+export const EXPERT_ORDER_SECONDS = 3;
 
 /** What you can set for a battle without a war around it. */
 const BATTLE = {

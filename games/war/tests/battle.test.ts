@@ -113,3 +113,16 @@ test("a single act cannot earn an award for changing places after the first act"
   const awards = battlePrizes(s, s.ids, { winner: 0 }, id => s.ids.indexOf(id), g => g);
   expect(awards.map(p => p.text).join(" ")).not.toContain("after the first act");
 });
+
+test("a standalone Expert game finishes without sending the human's fleet", () => {
+  const { sim, run, results } = start(["ann"], "quick");
+  expect(sim.rules.expert).toBe(false);
+  sim.rules.expert = true;
+  const home = sim.war!.sideOf("ann");
+  run(25);
+  expect(sim.front!.state.moves.some((m) => m.side === home)).toBe(false);
+  expect(sim.story.crowns.length).toBeGreaterThan(0);
+  run(900, over(sim));
+  expect(sim.stage).toBe("over");
+  expect(results).toHaveLength(1);
+});

@@ -691,3 +691,39 @@ test("a fleet you buy during a turn takes nothing away from the orders of the ot
   const c = new Campaign(() => 0, { ...structuredClone(war.state), sides: war.state.sides.map((q) => ({ ...q, orders: [at, -1] })) });
   expect(c.state.sides[side].orders).toEqual([at, -1, -1]);
 });
+
+test("Expert is optional, changes how bot empires play and leaves shared resources in human hands", () => {
+  function planning(expert: boolean) {
+    const { sim, run } = start(["ann"], { level: "pairs", mode: "evening", bots: 5 });
+    expect(sim.rules.expert).toBe(false);
+    if (expert) {
+      expect(store.applyOp(sim.content, { op: "set", group: "world", id: "main", key: "expert", value: true })).toBeNull();
+      sim.contentChanged();
+    }
+    sim.startMatch();
+    const state = sim.war!.state, side = sim.war!.sideOf("ann"), mine = state.sides[side];
+    const before = structuredClone(mine.goods);
+    run(10, undefined, []);
+    expect(Object.keys(state.choices).sort()).toEqual([...state.bots].sort());
+    expect(mine.goods).toEqual(before);
+    expect(mine.ideas).toEqual([]);
+    expect(mine.leader).toBeFalsy();
+    expect(state.choices.ann).toBeUndefined();
+    return state.sides.filter((_, n) => n !== side).map((s) => [s.plan, s.leader, s.ideas, s.orders, s.goods]);
+  }
+  const ordinary = planning(false);
+  expect(planning(true)).not.toEqual(ordinary);
+  expect(planning(false)).toEqual(ordinary);
+});
+
+test.each(["short", "own", "evening"])("Expert finishes a whole %s war with the same games and prizes", (mode) => {
+  const { sim, run, results, asked } = start(["ann", "bob"], { mode, bots: 4 });
+  sim.rules.expert = true;
+  sim.startMatch();
+  const { chapters, turns, acts } = sim.war!.state.rules;
+  run(6 * 3600, () => results.length > 0);
+  expect(sim.stage).toBe("over");
+  expect(results[0].players).toHaveLength(6);
+  expect(results[0].players.some((p) => p.place === 1)).toBe(true);
+  expect(asked).toHaveLength(chapters * turns + acts - 1);
+});
