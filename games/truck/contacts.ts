@@ -2,6 +2,7 @@ import { TRAILER } from "./country.ts";
 import { BOX, CAB, boxAt, cabAt, shove } from "./drive.ts";
 import type { Player } from "./schema.ts";
 import type { TruckSim } from "./sim.ts";
+import { BLOW_RANGE } from "./spec.ts";
 
 interface Disc { x: number; y: number; r: number; part: 0 | 1; at: number; /** How fast this spot moves. */ vx: number; vy: number }
 /** Everything of one truck, as circles. */
@@ -96,8 +97,8 @@ export class Contacts {
     const sim = this.sim;
     for (const [k, q] of sim.people()) {
       const dx = q.x - p.x, dy = q.y - p.y, far = Math.hypot(dx, dy) || 1;
-      if (q === p || far > 15) continue;
-      this.kick(q, dx / far, dy / far, hard * (1.2 - far / 15));
+      if (q === p || far > BLOW_RANGE) continue;
+      this.kick(q, dx / far, dy / far, hard * (1.2 - far / BLOW_RANGE));
       const m = sim.meta.get(k)!;
       m.hitBy = id; m.hitAt = sim.now;
       if (p.thief === k) sim.jobs.shake(k);
